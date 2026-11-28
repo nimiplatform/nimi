@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/nimiplatform/nimi/runtime/internal/filedownload"
 )
@@ -16,7 +17,9 @@ import (
 type releaseArchiveDirectoryKey struct{}
 
 func (m *Manager) archiveContext(ctx context.Context) context.Context {
-	if ctx==nil {ctx=context.Background()}
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if m.sharedDepsDir == "" {
 		return ctx
 	}
@@ -26,6 +29,7 @@ func (m *Manager) archiveContext(ctx context.Context) context.Context {
 // The extractor always consumes its own staged file. A shared archive is
 // reusable only when the copied bytes match the publisher's pinned digest.
 func acquireReleaseArchive(ctx context.Context, url, expected, dest string, progress filedownload.ProgressFunc) (string, error) {
+	expected = strings.ToLower(strings.TrimSpace(expected))
 	dir, _ := ctx.Value(releaseArchiveDirectoryKey{}).(string)
 	if dir == "" {
 		return downloadURLToFileWithProgress(ctx, url, dest, progress)
@@ -51,7 +55,7 @@ func acquireReleaseArchive(ctx context.Context, url, expected, dest string, prog
 		}
 		err = copyReleaseArchive(ctx, source, output, expected)
 		if err = errors.Join(err, output.Close()); err != nil {
-			return "", err
+			return "", errors.Join(err, os.Remove(dest))
 		}
 		return expected, nil
 	}

@@ -57,6 +57,9 @@ var managedUVArchiveSpecs = []managedUVArchiveSpec{
 }
 
 func (m *Manager) EnsureUVToolDependency(ctx context.Context) (UVToolDependencyStatus, error) {
+	if err := m.verifyExecutionState(); err != nil {
+		return UVToolDependencyStatus{}, err
+	}
 	// Multiple admitted Python consumers share this exact executable. Keep
 	// verification and first materialization in one Manager-owned critical
 	// section so a later consumer cannot replace uv.exe after an earlier

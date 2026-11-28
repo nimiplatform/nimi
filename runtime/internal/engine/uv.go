@@ -393,7 +393,9 @@ func (m *Manager) EnsurePythonRuntimeDependency(ctx context.Context, uvPath stri
 		if !sameManagedPath(uvPath, managedUVPath(filepath.Join(m.depsDir, "uv"))) {
 			return PythonRuntimeDependencyStatus{}, errors.New("fixed service requires its verified private uv")
 		}
-		if pythonVersion=="" {pythonVersion=ManagedPythonVersion}
+		if pythonVersion == "" {
+			pythonVersion = ManagedPythonVersion
+		}
 		if version != "" && version != ManagedPythonVersion || pythonVersion != ManagedPythonVersion {
 			return PythonRuntimeDependencyStatus{}, errors.New("fixed service requires its pinned managed Python version")
 		}

@@ -196,6 +196,9 @@ func resolveAcceleratorAt(dependenciesPath, dependencyID, consumerID string) Sha
 
 // @nimi-authority: rule.nimi.runtime.local-compute.r051
 func (m *Manager) EnsureSharedAcceleratorDependency(ctx context.Context, dependencyID string) (SharedAcceleratorDependencyStatus, error) {
+	if err := m.verifyExecutionState(); err != nil {
+		return SharedAcceleratorDependencyStatus{}, err
+	}
 	// Recheck readiness under the physical install lock. Different consumers
 	// and a canceled Job's replacement must not race rename/backup/promotion.
 	m.mu.Lock()
@@ -463,7 +466,9 @@ func installManagedNVIDIACUDAUserSpaceRuntime(ctx context.Context, dependenciesP
 		return err
 	}
 	if private {
-		if err:=os.WriteFile(filepath.Join(stagedDir,".nimi-accelerator-family"),[]byte(spec.DependencyID),0600);err!=nil{return err}
+		if err := os.WriteFile(filepath.Join(stagedDir, ".nimi-accelerator-family"), []byte(spec.DependencyID), 0600); err != nil {
+			return err
+		}
 	}
 	targetDir := filepath.Join(dependenciesPath, source.InstallDirName)
 	if err := installManagedBinaryPayload(targetDir, stagedDir); err != nil {

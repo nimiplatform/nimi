@@ -68,6 +68,9 @@ func (m *Manager) EnsureManagedImageBackend(ctx context.Context, cfg *ManagedIma
 }
 
 func (m *Manager) EnsureManagedImageBackendDependency(ctx context.Context, cfg *ManagedImageBackendConfig) (ManagedImageBackendDependencyStatus, error) {
+	if err := m.verifyExecutionState(); err != nil {
+		return ManagedImageBackendDependencyStatus{}, err
+	}
 	normalized := normalizeManagedImageBackendConfig(cfg)
 	if !normalized.Enabled() {
 		return ManagedImageBackendDependencyStatus{}, nil

@@ -138,7 +138,7 @@ func (m *Manager) retirePrivateNativeVersions() error {
 			return err
 		}
 	}
-	return errors.Join(m.retirePrivateImageVersions(),m.retirePrivateAccelerators())
+	return errors.Join(m.retirePrivateImageVersions(), m.retirePrivateAccelerators())
 }
 
 // All currently admitted variants remain usable, including an explicitly
@@ -175,44 +175,69 @@ func (m *Manager) retirePrivateImageVersions() error {
 			}
 		}
 	}
-	return retirePrivateTrees(root,func(name string)(bool,error){
-		if admitted[name]{return false,nil}
-		record,err:=readManagedImageBackendMetadata(filepath.Join(root.Name(),name,"metadata.json"))
-		return record!=nil&&record.Name==name&&ready[record.Alias],err
-	})
-}
-
-func (m *Manager) retirePrivateAccelerators()error{
-	root,err:=os.OpenRoot(m.sharedAcceleratorDependenciesPath)
-	if errors.Is(err,fs.ErrNotExist){return nil}
-	if err!=nil{return err}
-	defer root.Close()
-	return retirePrivateTrees(root,func(name string)(bool,error){
-		data,err:=root.ReadFile(filepath.Join(name,".nimi-accelerator-family"))
-		if errors.Is(err,fs.ErrNotExist){return false,nil}
-		if err!=nil{return false,err}
-		id:=string(data)
-		spec,known:=sharedAcceleratorDependencySpecForID(id)
-		if !known||name==spec.ManagedSource.InstallDirName{return false,nil}
-		replacement:=m.ResolveSharedAcceleratorDependency(id,"")
-		return replacement.State==SharedAcceleratorDependencyReadyManaged||replacement.State==SharedAcceleratorDependencyReadySystem,nil
-	})
-}
-
-func retirePrivateTrees(root *os.Root,obsolete func(string)(bool,error))error{
-	entries,err:=fs.ReadDir(root.FS(),".")
-	if err!=nil{return err}
-	for _,entry:=range entries{
-		if !entry.IsDir(){continue}
-		name:=entry.Name()
-		if !strings.HasPrefix(name,".retired-"){
-			ready,err:=obsolete(name);if err!=nil{return err}
-			if !ready{continue}
-			trash:=".retired-"+name
-			if err:=root.Rename(name,trash);err!=nil{return err}
-			name=trash
+	return retirePrivateTrees(root, func(name string) (bool, error) {
+		if admitted[name] {
+			return false, nil
 		}
-		if err:=root.RemoveAll(name);err!=nil{return err}
+		record, err := readManagedImageBackendMetadata(filepath.Join(root.Name(), name, "metadata.json"))
+		return record != nil && record.Name == name && ready[record.Alias], err
+	})
+}
+
+func (m *Manager) retirePrivateAccelerators() error {
+	root, err := os.OpenRoot(m.sharedAcceleratorDependenciesPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return retirePrivateTrees(root, func(name string) (bool, error) {
+		data, err := root.ReadFile(filepath.Join(name, ".nimi-accelerator-family"))
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		id := string(data)
+		spec, known := sharedAcceleratorDependencySpecForID(id)
+		if !known || name == spec.ManagedSource.InstallDirName {
+			return false, nil
+		}
+		replacement := m.ResolveSharedAcceleratorDependency(id, "")
+		return replacement.State == SharedAcceleratorDependencyReadyManaged || replacement.State == SharedAcceleratorDependencyReadySystem, nil
+	})
+}
+
+func retirePrivateTrees(root *os.Root, obsolete func(string) (bool, error)) error {
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if !strings.HasPrefix(name, ".retired-") {
+			ready, err := obsolete(name)
+			if err != nil {
+				return err
+			}
+			if !ready {
+				continue
+			}
+			trash := ".retired-" + name
+			if err := root.Rename(name, trash); err != nil {
+				return err
+			}
+			name = trash
+		}
+		if err := root.RemoveAll(name); err != nil {
+			return err
+		}
 	}
 	return nil
 }
