@@ -26,7 +26,8 @@ func (m *checkSyncCUDAEngineManager) CheckSyncManagedEnvironment(context.Context
 }
 
 func checkSyncCUDAFixture(root string, dependencyID string, version string, artifacts []string) (localEnvironmentSelectedSourceRecordState, engine.SharedAcceleratorDependencyStatus, engine.ManagedEnvironmentCheckResult) {
-	canonicalRoot := filepath.Join(root, "dependencies", "accelerator-dependencies", dependencyID)
+	releaseDirectory := dependencyID + "-verified-release"
+	canonicalRoot := filepath.Join(root, "dependencies", "accelerator-dependencies", releaseDirectory)
 	detail := "nvidia_cuda_user_space_runtime state=ready_managed source=runtime_managed"
 	status := engine.SharedAcceleratorDependencyStatus{
 		DependencyID: dependencyID, Version: version, HostProfileID: "windows-amd64-nvidia-cuda",
@@ -49,7 +50,7 @@ func checkSyncCUDAFixture(root string, dependencyID string, version string, arti
 	record.RepairState = localEnvironmentRepairRequired
 	material := engine.ManagedEnvironmentCheckResult{
 		Kind: "accelerator_dependency", Reference: dependencyID + "/" + version,
-		Locator: filepath.ToSlash(filepath.Join("dependencies", "accelerator-dependencies", dependencyID)),
+		Locator: filepath.ToSlash(filepath.Join("dependencies", "accelerator-dependencies", releaseDirectory)),
 		Status:  "unavailable", Reason: "ACCELERATOR_DEPENDENCY_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED",
 	}
 	return record, status, material
@@ -94,6 +95,11 @@ func TestProductControlCheckSyncReopensBothManagedCUDASourcesFromCopiedRoot(t *t
 		_, status, material := checkSyncCUDAFixture(currentRoot, fixture.id, fixture.version, fixture.artifacts)
 		fake.statuses[fixture.id] = status
 		fake.material = append(fake.material, material)
+		inputOnly := material
+		inputOnly.InstallationMaterialOnly = true
+		inputOnly.Locator = filepath.ToSlash(filepath.Join("dependencies", "release-archives", "only-for-preparation"))
+		fake.material = append(fake.material, inputOnly)
+
 	}
 	second.SetEngineManager(fake)
 	result := second.reconcileProductControlCheckSyncEnvironments(context.Background(), ProductControlCheckSyncInput{RootActivationID: "rootact_test", DataRoot: currentRoot})
@@ -115,7 +121,7 @@ func TestProductControlCheckSyncReopensBothManagedCUDASourcesFromCopiedRoot(t *t
 			EnvironmentKey: localEnvironmentKey(localEnvironmentFamilyCUDA, fixture.id, "windows-amd64-nvidia-cuda", "windows/amd64", currentRoot),
 		})]
 		second.mu.RUnlock()
-		if reopened.RecordID != recordID || reopened.RepairState == localEnvironmentRepairRequired || reopened.LastVerifiedAt == "" || !productControlPathsEqual(reopened.CanonicalRoot, filepath.Join(currentRoot, "dependencies", "accelerator-dependencies", fixture.id)) {
+		if reopened.RecordID != recordID || reopened.RepairState == localEnvironmentRepairRequired || reopened.LastVerifiedAt == "" || !productControlPathsEqual(reopened.CanonicalRoot, fake.statuses[fixture.id].CanonicalRoot) {
 			t.Fatalf("CUDA record %s remains unverified: %+v", recordID, reopened)
 		}
 	}
@@ -175,5 +181,21 @@ func TestProductControlCheckSyncRejectsMismatchedCUDACustody(t *testing.T) {
 	statuses[record.DependencyID] = status
 	if productControlCheckSyncEnvironmentMaterialSupportsRecord(record, []engine.ManagedEnvironmentCheckResult{material}, statuses, root) {
 		t.Fatal("CUDA source promoted when the current owner material requires repair")
+	}
+}
+
+func TestPrivateExecutionSourceLocatorRoundTrip(t *testing.T) {
+	root := t.TempDir()
+	for _, relative := range []string{"core/engines/llama/b12823/llama-server", "core/engine-dependencies/accelerator-dependencies/version", "core/uv-cache"} {
+		expected := filepath.Join(root, filepath.FromSlash(relative))
+		record := localEnvironmentSelectedSourceRecordState{SourceKind: localEnvironmentSourceManaged, CanonicalRoot: expected, VerifiedArtifacts: []string{expected}}
+		stored := localEnvironmentSelectedSourceRecordForStorage(record, root)
+		loaded := localEnvironmentSelectedSourceRecordFromStorage(stored, root)
+		if stored.CanonicalRoot != relative || !productControlPathsEqual(loaded.CanonicalRoot, expected) {
+			t.Fatalf("private execution selection did not reopen: %+v / %+v", stored, loaded)
+		}
+	}
+	if localEnvironmentManagedOwnerLocator("core/memory.db") {
+		t.Fatal("account storage accepted as executable material")
 	}
 }

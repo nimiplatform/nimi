@@ -562,7 +562,12 @@ func localEnvironmentArtifactUsesOwnerLocator(storedRoot string, artifact string
 
 func localEnvironmentManagedOwnerLocator(value string) bool {
 	cleaned := filepath.ToSlash(filepath.Clean(filepath.FromSlash(strings.TrimSpace(value))))
-	return cleaned == "environments" || strings.HasPrefix(cleaned, "environments/") || cleaned == "dependencies" || strings.HasPrefix(cleaned, "dependencies/")
+	for _, prefix := range []string{"environments", "dependencies", "core/engines", "core/engine-dependencies", "core/uv-cache"} {
+		if cleaned == prefix || strings.HasPrefix(cleaned, prefix+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func localEnvironmentOwnerRelativeLocator(dataRoot string, value string) (string, bool) {

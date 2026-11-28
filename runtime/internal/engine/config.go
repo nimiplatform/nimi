@@ -126,13 +126,16 @@ func CheckSyncNextActions() []CheckSyncNextAction {
 }
 
 type ManagedEnvironmentCheckResult struct {
-	Kind       string
-	Reference  string
-	Locator    string
-	Status     string
-	Change     string
-	Reason     string
-	NextAction CheckSyncNextAction
+	// InstallationMaterialOnly describes shared input observed by a fixed service.
+	// It cannot revalidate a selection for private execution.
+	InstallationMaterialOnly bool
+	Kind                     string
+	Reference                string
+	Locator                  string
+	Status                   string
+	Change                   string
+	Reason                   string
+	NextAction               CheckSyncNextAction
 	// Ephemeral owner verification, consumed in-process by selected-source
 	// reconciliation; these are not a second persisted custody store.
 	// EngineSHA256 identifies the verified material by its registered llama

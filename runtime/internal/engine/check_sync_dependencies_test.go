@@ -52,19 +52,23 @@ func TestCheckSyncMediaCodecRequiresHashesAndExecutableProbe(t *testing.T) {
 		return nil
 	}
 	for range 2 {
-		row := checkSyncMediaCodec(context.Background(), root, spec, probe)
+		row := checkSyncMediaCodec(context.Background(), root, "dependencies", spec, probe)
 		if row.MediaCodec == nil || row.Reason != "MEDIA_CODEC_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED" {
 			t.Fatalf("healthy material rejected: %+v", row)
 		}
 	}
-	failed := checkSyncMediaCodec(context.Background(), root, spec, func(context.Context, string, string) error { return errors.New("cannot execute") })
+	inputOnly := checkSyncMediaCodec(context.Background(), root, "dependencies", spec, nil)
+	if inputOnly.MediaCodec != nil || inputOnly.Reason != "MEDIA_CODEC_PRIVATE_PREPARATION_REQUIRED" {
+		t.Fatalf("shared codec was admitted for fixed execution: %+v", inputOnly)
+	}
+	failed := checkSyncMediaCodec(context.Background(), root, "dependencies", spec, func(context.Context, string, string) error { return errors.New("cannot execute") })
 	if failed.MediaCodec != nil {
 		t.Fatal("failed executable probe promoted")
 	}
 	if err := os.WriteFile(filepath.Join(packageRoot, "bin", "ffprobe"), []byte("changed"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	failed = checkSyncMediaCodec(context.Background(), root, spec, probe)
+	failed = checkSyncMediaCodec(context.Background(), root, "dependencies", spec, probe)
 	if failed.MediaCodec != nil || probes != 2 {
 		t.Fatal("changed artifact promoted or executed")
 	}
@@ -114,7 +118,7 @@ func TestCheckSyncManagedImagePackageRetainsVerifiedArchiveCustody(t *testing.T)
 	}
 	currentPackage := filepath.Join(currentRoot, "environments", "managed-image-backends", spec.InstallDirName)
 	for range 2 {
-		row := checkSyncManagedImagePackage(currentRoot, spec)
+		row := checkSyncManagedImagePackage(currentRoot, "environments", spec)
 		if row.ImageBackend == nil || row.ImageBackend.CanonicalRoot != currentPackage {
 			t.Fatalf("verified/copied material rejected: %+v", row)
 		}
@@ -127,7 +131,7 @@ func TestCheckSyncManagedImagePackageRetainsVerifiedArchiveCustody(t *testing.T)
 	if err := os.Remove(metadataPath); err != nil {
 		t.Fatal(err)
 	}
-	if checkSyncManagedImagePackage(currentRoot, spec).ImageBackend != nil {
+	if checkSyncManagedImagePackage(currentRoot, "environments", spec).ImageBackend != nil {
 		t.Fatal("missing custody promoted")
 	}
 	if err := os.WriteFile(metadataPath, metadata, 0644); err != nil {
@@ -136,7 +140,7 @@ func TestCheckSyncManagedImagePackageRetainsVerifiedArchiveCustody(t *testing.T)
 	if err := os.WriteFile(filepath.Join(currentPackage, "ggml.dll"), []byte("corrupted"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if checkSyncManagedImagePackage(currentRoot, spec).ImageBackend != nil {
+	if checkSyncManagedImagePackage(currentRoot, "environments", spec).ImageBackend != nil {
 		t.Fatal("changed DLL promoted")
 	}
 	if requests != 2 {
@@ -147,7 +151,7 @@ func TestCheckSyncManagedImagePackageRetainsVerifiedArchiveCustody(t *testing.T)
 	if err := installManagedImageBackendFromDirectArchive(context.Background(), filepath.Dir(currentPackage), spec.BackendName, spec, nil); err != nil {
 		t.Fatal(err)
 	}
-	if checkSyncManagedImagePackage(currentRoot, spec).ImageBackend == nil {
+	if checkSyncManagedImagePackage(currentRoot, "environments", spec).ImageBackend == nil {
 		t.Fatal("explicit repair not reusable")
 	}
 }

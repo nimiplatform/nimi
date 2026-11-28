@@ -571,6 +571,12 @@ func (s *Service) reconcileProductControlCheckSyncEnvironments(ctx context.Conte
 	if ctx.Err() != nil {
 		return failedProductControlCheckSyncOwner(result.OwnerID, "RUN_INTERRUPTED")
 	}
+	var executionMaterial []engine.ManagedEnvironmentCheckResult
+	for _, row := range ownerMaterial {
+		if !row.InstallationMaterialOnly {
+			executionMaterial = append(executionMaterial, row)
+		}
+	}
 	acceleratorMaterial := make(map[string]engine.SharedAcceleratorDependencyStatus)
 	if ownerAvailable {
 		for _, dependencyID := range []string{engine.NVIDIACUDAUserSpaceRuntimeDependencyID, engine.NVIDIACUDA13UserSpaceRuntimeDependencyID} {
@@ -694,10 +700,10 @@ func (s *Service) reconcileProductControlCheckSyncEnvironments(ctx context.Conte
 		case validateLocalEnvironmentSelectedSourceLocalArtifacts(record) != nil:
 			markLocalEnvironmentCheckSyncRepair(&record, "CHECK_SYNC_OWNER_ARTIFACT_UNAVAILABLE")
 			status, reason = "unavailable", "ENVIRONMENT_OWNER_ARTIFACT_UNAVAILABLE"
-		case !productControlCheckSyncEnvironmentMaterialSupportsRecord(record, ownerMaterial, acceleratorMaterial, input.DataRoot):
+		case !productControlCheckSyncEnvironmentMaterialSupportsRecord(record, executionMaterial, acceleratorMaterial, input.DataRoot):
 			markLocalEnvironmentCheckSyncRepair(&record, "CHECK_SYNC_OWNER_MATERIAL_VERIFICATION_REQUIRED")
 			status, reason = "unavailable", "ENVIRONMENT_OWNER_MATERIAL_VERIFICATION_REQUIRED"
-			if item := productControlCheckSyncNativeEngineMaterial(record, ownerMaterial, input.DataRoot); item != nil &&
+			if item := productControlCheckSyncNativeEngineMaterial(record, executionMaterial, input.DataRoot); item != nil &&
 				item.Status == "incompatible" && item.Reason == "ENGINE_RELEASE_NOT_ADMITTED" {
 				status, reason = "incompatible", "ENGINE_RELEASE_NOT_ADMITTED"
 			}
@@ -1082,8 +1088,12 @@ func productControlCheckSyncEnvironmentMaterialSupportsRecord(record localEnviro
 			record.EnvironmentKey != localEnvironmentKey(localEnvironmentFamilyCUDA, record.DependencyID, status.HostProfileID, "windows/amd64", dataRoot) {
 			return false
 		}
-		expectedRoot := filepath.Join(dataRoot, "dependencies", "accelerator-dependencies", record.DependencyID)
-		if !productControlPathsEqual(record.CanonicalRoot, expectedRoot) || !productControlPathsEqual(status.CanonicalRoot, expectedRoot) ||
+		expectedRoot := filepath.Clean(status.CanonicalRoot)
+		parent := filepath.Dir(expectedRoot)
+		if !productControlPathsEqual(parent, filepath.Join(dataRoot, "dependencies", "accelerator-dependencies")) && !productControlPathsEqual(parent, filepath.Join(dataRoot, "core", "engine-dependencies", "accelerator-dependencies")) {
+			return false
+		}
+		if !productControlPathsEqual(record.CanonicalRoot, expectedRoot) ||
 			!reflect.DeepEqual(normalizeStringSlice(record.VerifiedArtifacts), normalizeStringSlice(status.RequiredArtifacts)) ||
 			record.Hashes["required_artifact_set"] != shortHash(strings.Join(normalizeStringSlice(status.RequiredArtifacts), "|")) ||
 			!stringSliceContains(record.CompatibilityEvidence, status.Detail) ||
@@ -1106,7 +1116,7 @@ func productControlCheckSyncEnvironmentMaterialSupportsRecord(record localEnviro
 		digest := strings.TrimSpace(record.Hashes["profile_digest"])
 		locator, ok := localEnvironmentOwnerRelativeLocator(dataRoot, record.CanonicalRoot)
 		expected := filepath.ToSlash(filepath.Join("environments", "python-profiles", digest))
-		return ok && locator == expected && match("python_profile", digest, expected, "PYTHON_PROFILE_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", false)
+		return ok && (locator == expected || locator == filepath.ToSlash(filepath.Join("core", "engines", "python-profiles", digest))) && match("python_profile", digest, locator, "PYTHON_PROFILE_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", false)
 	case localEnvironmentFamilyPythonTorchWheel:
 		return productControlCheckSyncTorchMaterialSupportsRecord(record, ownerMaterial, dataRoot, match)
 	case localEnvironmentFamilyMediaCodec, localEnvironmentFamilyNativeSDCPP:

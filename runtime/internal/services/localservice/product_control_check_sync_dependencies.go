@@ -14,6 +14,9 @@ type checkSyncMaterialMatch func(kind, reference, locator, reason string, requir
 // @nimi-authority: rule.nimi.runtime.local-compute.r077
 func productControlCheckSyncTorchMaterialSupportsRecord(record localEnvironmentSelectedSourceRecordState, material []engine.ManagedEnvironmentCheckResult, dataRoot string, match checkSyncMaterialMatch) bool {
 	cacheRoot := filepath.Join(dataRoot, "dependencies", "python-package-cache")
+	if productControlPathsEqual(record.CanonicalRoot, filepath.Join(dataRoot, "core", "uv-cache")) {
+		cacheRoot = record.CanonicalRoot
+	}
 	parts := strings.Split(record.EnvironmentKey, "|")
 	if record.SourceKind != localEnvironmentSourceManaged || len(parts) != 8 || !productControlPathsEqual(record.CanonicalRoot, cacheRoot) ||
 		len(record.VerifiedArtifacts) != 1 || !productControlPathsEqual(record.VerifiedArtifacts[0], cacheRoot) {
@@ -47,7 +50,11 @@ func productControlCheckSyncTorchMaterialSupportsRecord(record localEnvironmentS
 		for _, marker := range markers {
 			complete = complete && stringSliceContains(record.CompatibilityEvidence, marker)
 		}
-		locator := filepath.ToSlash(filepath.Join("environments", "python-profiles", profile.ProfileDigest))
+		environmentDir := "environments"
+		if productControlPathsEqual(cacheRoot, filepath.Join(dataRoot, "core", "uv-cache")) {
+			environmentDir = filepath.Join("core", "engines")
+		}
+		locator := filepath.ToSlash(filepath.Join(environmentDir, "python-profiles", profile.ProfileDigest))
 		if complete && match("python_profile", profile.ProfileDigest, locator, "PYTHON_PROFILE_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", false) {
 			return true
 		}

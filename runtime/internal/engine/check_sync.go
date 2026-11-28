@@ -34,6 +34,24 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 	if !sameManagedPath(base, expectedEnvironments) || !sameManagedPath(deps, expectedDependencies) {
 		return []ManagedEnvironmentCheckResult{{Kind: "environment_owner", Status: "failed", Reason: "ENVIRONMENT_MANAGER_ROOT_MISMATCH"}}
 	}
+	fixed := m.fixedService && m.sharedRegistry != nil
+	results := m.inspectEnvironmentRoots(ctx, dataRoot, platform, base, deps, filepath.Join(deps, "python-package-cache"), registry, fixed)
+	if fixed {
+		for i := range results {
+			results[i].InstallationMaterialOnly = true
+		}
+		if err := m.verifyExecutionState(); err != nil {
+			return append(results, ManagedEnvironmentCheckResult{Kind: "environment_owner", Status: "failed", Reason: "ENVIRONMENT_MANAGER_ROOT_MISMATCH"})
+		}
+		results = append(results, m.inspectEnvironmentRoots(ctx, dataRoot, platform, m.baseDir, m.depsDir, filepath.Join(m.privateState, "uv-cache"), m.registry, false)...)
+	}
+	return results
+}
+
+func (m *Manager) inspectEnvironmentRoots(ctx context.Context, dataRoot, platform, base, deps, cacheRoot string, registry *Registry, materialOnly bool) []ManagedEnvironmentCheckResult {
+	baseScope, _ := filepath.Rel(dataRoot, base)
+	depsScope, _ := filepath.Rel(dataRoot, deps)
+	cacheScope, _ := filepath.Rel(dataRoot, cacheRoot)
 	if ctx.Err() != nil {
 		return []ManagedEnvironmentCheckResult{{Kind: "environment_owner", Status: "failed", Reason: "RUN_INTERRUPTED"}}
 	}
@@ -95,7 +113,7 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 	uvReady := false
 	if spec, ok := managedUVArchiveSpecForCurrentHost(); ok {
 		uvStatus, uvReady = verifiedManagedUVToolStatus(uvRoot, spec)
-		uvLocator := filepath.ToSlash(filepath.Join("dependencies", "uv", filepath.Base(managedUVPath(uvRoot))))
+		uvLocator := filepath.ToSlash(filepath.Join(depsScope, "uv", filepath.Base(managedUVPath(uvRoot))))
 		result := ManagedEnvironmentCheckResult{Kind: "uv_tool", Reference: ManagedUVVersion, Locator: uvLocator, Status: "unavailable", Reason: "UV_TOOL_UNAVAILABLE"}
 		if uvReady {
 			result.Reason = "UV_TOOL_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED"
@@ -128,7 +146,6 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 		results = append(results, pythonResult)
 	}
 
-	cacheRoot := filepath.Join(deps, "python-package-cache")
 	profilesRoot := filepath.Join(base, "python-profiles")
 	rebuiltProfiles := make(map[string]struct{})
 	if entries, err := os.ReadDir(profilesRoot); err == nil {
@@ -136,7 +153,7 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 			if ctx.Err() != nil {
 				return append(results, ManagedEnvironmentCheckResult{Kind: "python_profile", Status: "failed", Reason: "RUN_INTERRUPTED"})
 			}
-			locator := filepath.ToSlash(filepath.Join("environments", "python-profiles", entry.Name()))
+			locator := filepath.ToSlash(filepath.Join(baseScope, "python-profiles", entry.Name()))
 			if !entry.IsDir() {
 				results = append(results, ManagedEnvironmentCheckResult{Kind: "python_profile", Locator: locator, Status: "unknown", Reason: "PYTHON_PROFILE_ENTRY_UNCLAIMED"})
 				continue
@@ -169,7 +186,7 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 						rebuiltProfiles[rebuilt.Identity.ProfileDigest] = struct{}{}
 						results = append(results, ManagedEnvironmentCheckResult{
 							Kind: "python_profile", Reference: rebuilt.Identity.ProfileDigest,
-							Locator: filepath.ToSlash(filepath.Join("environments", "python-profiles", rebuilt.Identity.ProfileDigest)),
+							Locator: filepath.ToSlash(filepath.Join(baseScope, "python-profiles", rebuilt.Identity.ProfileDigest)),
 							Status:  "unavailable", Change: "rebuilt", Reason: "PYTHON_PROFILE_REBUILT_SELECTION_REQUIRED",
 						})
 					}
@@ -200,7 +217,7 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 			status = "conflict"
 			reason = "PYTHON_PACKAGE_CACHE_INVALID"
 		}
-		results = append(results, ManagedEnvironmentCheckResult{Kind: "python_package_cache", Locator: "dependencies/python-package-cache", Status: status, Reason: reason})
+		results = append(results, ManagedEnvironmentCheckResult{Kind: "python_package_cache", Locator: filepath.ToSlash(cacheScope), Status: status, Reason: reason})
 	}
 	for _, dependencyID := range []string{NVIDIACUDAUserSpaceRuntimeDependencyID, NVIDIACUDA13UserSpaceRuntimeDependencyID} {
 		if ctx.Err() != nil {
@@ -214,7 +231,7 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 		}
 		result := ManagedEnvironmentCheckResult{
 			Kind: "accelerator_dependency", Reference: dependencyID + "/" + status.Version,
-			Locator: filepath.ToSlash(filepath.Join("dependencies", "accelerator-dependencies", spec.ManagedSource.InstallDirName)),
+			Locator: filepath.ToSlash(filepath.Join(depsScope, "accelerator-dependencies", spec.ManagedSource.InstallDirName)),
 			Status:  "unavailable", Reason: "ACCELERATOR_DEPENDENCY_OWNER_MATERIAL_UNAVAILABLE",
 		}
 		if status.State == SharedAcceleratorDependencyReadyManaged && sameManagedPath(status.CanonicalRoot, root) {
@@ -222,12 +239,12 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 		}
 		results = append(results, result)
 	}
-	results = append(results, checkSyncFixedDependencies(ctx, dataRoot)...)
-	results = append(results, unclaimedManagedRootEntries(base, "environments", claimedEnvironmentEntries)...)
-	results = append(results, unclaimedManagedRootEntries(filepath.Join(deps, "accelerator-dependencies"), "dependencies/accelerator-dependencies", map[string]struct{}{
+	results = append(results, checkSyncFixedDependencies(ctx, dataRoot, baseScope, depsScope, !materialOnly)...)
+	results = append(results, unclaimedManagedRootEntries(base, filepath.ToSlash(baseScope), claimedEnvironmentEntries)...)
+	results = append(results, unclaimedManagedRootEntries(filepath.Join(deps, "accelerator-dependencies"), filepath.ToSlash(filepath.Join(depsScope, "accelerator-dependencies")), map[string]struct{}{
 		nvidiaCUDAUserSpaceRuntimeManagedSource.InstallDirName: {}, nvidiaCUDA13UserSpaceRuntimeManagedSource.InstallDirName: {},
 	})...)
-	results = append(results, unclaimedManagedRootEntries(deps, "dependencies", map[string]struct{}{
+	results = append(results, unclaimedManagedRootEntries(deps, filepath.ToSlash(depsScope), map[string]struct{}{
 		"release-archives": {}, "wheels": {},
 		"uv": {}, "python-package-cache": {}, "accelerator-dependencies": {}, "media-codec": {},
 	})...)
@@ -307,7 +324,7 @@ func checkSyncProfileInterpreter(profileRoot, verifiedPython string, pythonReady
 func (m *Manager) verifyExistingPythonDependencyProfileForCheckSync(ctx context.Context, profileRoot, cacheRoot, uvPath string, manifest PythonDependencyProfileManifest) (PythonDependencyProfileStatus, error) {
 	// Discovery by the fixed service requires its own verification of this
 	// generation for both copied interpreters and venv links.
-	if m.fixedService {
+	if m.fixedService && (m.privateHandle == nil || !managedPathWithin(m.baseDir, profileRoot)) {
 		return PythonDependencyProfileStatus{}, errPythonProfileActivationCheckRequired
 	}
 	generationDigest, err := pythonDependencyProfileGenerationDigest(profileRoot)
