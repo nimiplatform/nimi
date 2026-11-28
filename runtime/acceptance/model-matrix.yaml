@@ -60,6 +60,21 @@ interpretation:
     evidence. Trace and Job IDs are diagnostic references, not public links. Commit and CI links are
     independently inspectable where access permits.
 environments:
+  macos_spacy_restart_20261129_installed:
+    os: macOS
+    arch: arm64
+    os_version: 27.2.1
+    hardware: Apple M4 Max with 128 GB unified memory
+    distribution: installed
+    observed_on: 2026-11-29
+    source_revision: 119378218e2fd8528824afd08dc4f3249b722669 # pragma: allowlist secret -- clean package source
+    runtime_revision: 119378218e2fd8528824afd08dc4f3249b722669 # pragma: allowlist secret -- observed installed Go build revision
+    runtime_modified: false
+    home_version: 0.2.5-rc.11
+    runtime_sha256: 98b98a45b8b22f44913f78370aabee50ba0b7ce448e241c1d2760aa06b4deaf8 # pragma: allowlist secret -- installed binary
+    package_sha256: 613462778f133c62594b01684986a9961364bbff7f6498105c4000f3b89e5bf1 # pragma: allowlist secret -- notarized package
+    entry: Installed Developer ID Home, launchd Runtime, local acceptance Realm and Home-supervised Nimi Lab 0.1.0.
+    default_status: NOT-VERIFIED
   macos_engine_upgrade_20261129_installed:
     os: macOS
     arch: arm64
@@ -371,6 +386,13 @@ environments:
       - The selected data root and offline backups are retained. The supervised Lab uses rebuilt workspace
         packages; this does not establish a separately packaged Lab distribution or every signed Home consumer.
 evidence_sources:
+  macos_spacy_restart_20261129:
+    availability: scenario-summary-in-repository
+    description: Home storage diagnostics identified the same two private selections before and after the upgrade.
+      Lab displayed token and dependency tables with a distinct job and trace for each service restart.
+      The installed Home and Runtime matched the notarized package build identity.
+    period_start: 2026-11-29
+    period_end: 2026-11-29
   macos_native_engines_20261129:
     availability: scenario-summary-in-repository
     description: Source Home prepared the upgraded engines for native Lab using existing model files.
@@ -4998,6 +5020,29 @@ capabilities:
       macos_development: SCENARIO-SPECIFIC
       macos_installed: SCENARIO-SPECIFIC
     scenarios:
+      - id: macos-20261129-installed-spacy-restart
+        route: local
+        models: [ en_core_web_md 3.8.0 F32 ]
+        environment: macos_spacy_restart_20261129_installed
+        observed_on: 2026-11-29
+        scenario: Upgrade in place from two pending verification notices, then annotate after each of two Runtime restarts.
+        result: { execution: PASS, quality: PASS }
+        summary: The previous package marked the prepared spaCy package set (src_dd9652844c64bf84) and virtual
+          environment (src_f0737914d17cf2bf) unavailable after restart. On the retained data root, the new Home
+          immediately offered to use the prepared configuration. It was enabled once for the test. After the first
+          restart, all 62 dependency and environment items were informational or unchanged. The two selections
+          showed automatic verification on use. Lab returned nine tokens and two sentences with opened and smiled
+          as the roots. After the second restart and a full Home relaunch, Lab used its saved intent directly.
+          It returned nine tokens and two sentences with packed and carried as the roots. Both original selections
+          then showed available. Neither run used Prepare Only. The profile directory, manifest, frozen lock,
+          interpreter link and both Drivers retained their original device, inode and size.
+        jobs: [ 01M8HVXZJD1GREX3XH600B7WJE, 01M8HW0ER4CC6SFHP02FVQ4RRP ]
+        traces: [ 01M8HVXZJD1GREX3XH60M8J9S9, 01M8HW0ER4CC6SFHP02KDD2BQP ]
+        accelerator: CPU
+        evidence:
+          - { source: macos_spacy_restart_20261129 }
+        limitations:
+          - Quality covers token counts, sentence boundaries and dependency roots for two short English inputs.
       - id: macos-20261111-installed-spacy-en
         route: local
         models: [ en_core_web_md 3.8.0 F32 ]
@@ -7862,6 +7907,16 @@ capabilities:
       macos_development: SCENARIO-SPECIFIC
       macos_installed: SCENARIO-SPECIFIC
     scenarios:
+      - id: macos-20261129-installed-sdcpp-1147-hyperflow-ref2va
+        route: local
+        models: [ HyperFlow H3 Flash Ref2VA INT8 ConvRot, MiniMax H3 combined Qwen3-VL Q4, Sol-H3-VAE, H3 audio VAE ]
+        environment: macos_engine_upgrade_20261129_installed
+        observed_on: 2026-11-29
+        scenario: Submit a reference image and five-frame request from a Lab supervised by the installed Home.
+        result: { execution: PASS, quality: NOT-VERIFIED }
+        summary: The fixed Runtime completed all six steps with the bundle-signed sd.cpp video library. Independent decoding returned five distinct 256x256 H.264 frames at 24 fps plus stereo AAC at 32 kHz.
+        evidence:
+          - { source: macos_native_engines_20261129 }
       - id: macos-20261129-sdcpp-1147-hyperflow
         route: local
         models: [ HyperFlow H3 Flash FL2VA and Ref2VA INT8 ConvRot, MiniMax H3 combined Qwen3-VL Q4, Sol-H3-VAE, H3 audio VAE ]
@@ -9165,6 +9220,16 @@ capabilities:
       macos_development: SCENARIO-SPECIFIC
       macos_installed: SCENARIO-SPECIFIC
     scenarios:
+      - id: macos-20261129-installed-audiocpp-096-vevo2
+        route: local
+        models: [ VeVo2 Q8 GGUF ]
+        environment: macos_engine_upgrade_20261129_installed
+        observed_on: 2026-11-29
+        scenario: Convert the same eight-second performance using the independent reference through the installed Home and its supervised Lab.
+        result: { execution: PASS, quality: NOT-VERIFIED }
+        summary: The service account ran the shared 0.9.6 CLI. Lab returned an eight-second 24 kHz mono float32 WAV with a measured peak of -4.4 dB.
+        evidence:
+          - { source: macos_native_engines_20261129 }
       - id: macos-20261129-audiocpp-096-vevo2
         route: local
         models: [ VeVo2 Q8 GGUF ]
