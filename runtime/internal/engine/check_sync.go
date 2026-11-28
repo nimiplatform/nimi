@@ -69,6 +69,9 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 			result.Reason = "ENGINE_PLATFORM_INCOMPATIBLE"
 		} else if result.Status != "failed" {
 			retired, err := m.checkSyncEngineRelease(entry)
+			if err == nil {
+				result.EngineSHA256 = strings.TrimSpace(entry.SHA256)
+			}
 			switch {
 			case err != nil:
 				result.Status, result.Reason = "unavailable", "ENGINE_REGISTRY_EVIDENCE_INCOMPLETE"

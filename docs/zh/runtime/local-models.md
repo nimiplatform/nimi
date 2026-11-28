@@ -34,6 +34,8 @@ H3 Image 可以复用已安装且兼容的 H3 编码器。HyperFlow 可以复用
 
 在 Apple M4 Max 原生开发环境中，ControlNet Canny 和 Tile 均生成了 1024×1024 PNG。RelayVSR 2x 和 4x 均完成图像和视频超分，两条视频保留原片全部 22 帧时间戳和 AAC 包内容。显式选用 Metal INT8 开发包后，H3 Image 完成 1024×1024 文生图和单参考图编辑。HyperFlow 六步路径也完成了两条 256×256、5 帧视频，均包含 32 kHz 双声道 AAC。FL2VA 使用原版 H3 视频 VAE，Ref2VA 使用 Sol-H3-VAE。SeedVR2 3B 和 7B Sharp 完成了小图、短视频样例，仍属实验性支持。具体 Job、引擎包和限制见[验收矩阵](https://github.com/nimiplatform/nimi/blob/main/runtime/acceptance/model-matrix.yaml)。
 
+在 M4 Max 开发机上，原生 Lab 通过官方 `master-1147-3b0426f` 包复用已有权重，分别用文本提示和 Canny 控制图生成了 512×512 的 SDXL 图像。HyperFlow 的文生视频和参考图生视频各生成了一段 256×256、5 帧的立体声短片。同一版本的 Runtime 原生测试还验证了 RelayVSR 和 SeedVR2 对灰度 PNG 和 JPEG 的处理。
+
 ## 状态指标与诊断排查
 
 为了便于系统监控与故障排查，各项状态指标对应了不同的生命周期阶段：

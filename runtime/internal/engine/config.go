@@ -135,6 +135,9 @@ type ManagedEnvironmentCheckResult struct {
 	NextAction CheckSyncNextAction
 	// Ephemeral owner verification, consumed in-process by selected-source
 	// reconciliation; these are not a second persisted custody store.
+	// EngineSHA256 identifies the verified material by its registered llama
+	// executable digest or its recorded audio.cpp source archive digest.
+	EngineSHA256  string
 	MediaCodec    *MediaCodecDependencyStatus
 	ImageBackend  *ManagedImageBackendDependencyStatus
 	PythonProfile *PythonDependencyProfileManifest

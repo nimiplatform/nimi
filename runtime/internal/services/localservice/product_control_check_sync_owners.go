@@ -2,6 +2,7 @@ package localservice
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -674,11 +675,6 @@ func (s *Service) reconcileProductControlCheckSyncEnvironments(ctx context.Conte
 		if mapKey == "" {
 			mapKey = candidate.originalMapKey
 		}
-		if record.RepairState == localEnvironmentRepairRequired && record.AuditReasonCode == "CHECK_SYNC_OWNER_MATERIAL_VERIFICATION_REQUIRED" {
-			record.RepairState = localEnvironmentRepairNone
-			record.LastVerifiedAt = nowISO()
-		}
-
 		status, reason := "available", "ENVIRONMENT_OWNER_RECORD_REUSED"
 		var change *string
 		switch {
@@ -692,7 +688,7 @@ func (s *Service) reconcileProductControlCheckSyncEnvironments(ctx context.Conte
 			status, reason = "unavailable", "ENVIRONMENT_OWNER_REOPEN_EVIDENCE_REQUIRED"
 		case candidate.keyUnverified:
 			status, reason = "unavailable", "ENVIRONMENT_KEY_REOPEN_EVIDENCE_REQUIRED"
-		case validateLocalEnvironmentSelectedSourceRecord(record) != nil:
+		case recheckLocalEnvironmentSelectedSourceEvidence(&record) != nil:
 			markLocalEnvironmentCheckSyncRepair(&record, "CHECK_SYNC_OWNER_EVIDENCE_INCOMPLETE")
 			status, reason = "unavailable", "ENVIRONMENT_OWNER_EVIDENCE_INCOMPLETE"
 		case validateLocalEnvironmentSelectedSourceLocalArtifacts(record) != nil:
@@ -701,6 +697,10 @@ func (s *Service) reconcileProductControlCheckSyncEnvironments(ctx context.Conte
 		case !productControlCheckSyncEnvironmentMaterialSupportsRecord(record, ownerMaterial, acceleratorMaterial, input.DataRoot):
 			markLocalEnvironmentCheckSyncRepair(&record, "CHECK_SYNC_OWNER_MATERIAL_VERIFICATION_REQUIRED")
 			status, reason = "unavailable", "ENVIRONMENT_OWNER_MATERIAL_VERIFICATION_REQUIRED"
+			if item := productControlCheckSyncNativeEngineMaterial(record, ownerMaterial, input.DataRoot); item != nil &&
+				item.Status == "incompatible" && item.Reason == "ENGINE_RELEASE_NOT_ADMITTED" {
+				status, reason = "incompatible", "ENGINE_RELEASE_NOT_ADMITTED"
+			}
 		case candidate.rebased:
 			value := "rebased"
 			change = &value
@@ -783,6 +783,20 @@ func (s *Service) reconcileProductControlCheckSyncEnvironments(ctx context.Conte
 	}
 	sortProductControlCheckSyncResources(result.Resources)
 	return result
+}
+
+// A previous disk check can be retried once the current root and selection
+// have been resolved. The artifact and owner checks still decide the result.
+func recheckLocalEnvironmentSelectedSourceEvidence(record *localEnvironmentSelectedSourceRecordState) error {
+	if record.RepairState == localEnvironmentRepairRequired {
+		switch record.AuditReasonCode {
+		case "CHECK_SYNC_OWNER_ARTIFACT_UNAVAILABLE", "CHECK_SYNC_OWNER_MATERIAL_VERIFICATION_REQUIRED":
+			record.RepairState = localEnvironmentRepairNone
+			record.LastVerifiedAt = nowISO()
+			record.AuditReasonCode = "ENVIRONMENT_OWNER_RECORD_REUSED"
+		}
+	}
+	return validateLocalEnvironmentSelectedSourceRecord(*record)
 }
 
 func markLocalEnvironmentCheckSyncRepair(record *localEnvironmentSelectedSourceRecordState, reason string) {
@@ -986,6 +1000,55 @@ func reconcileLocalEnvironmentPortableContracts(input map[string]localEnvironmen
 	return output, conflicts, changed
 }
 
+// Match the selected content to the engine owner's verification. A shared
+// package may have been replaced at the same path while this environment was stopped.
+func productControlCheckSyncNativeEngineMaterial(record localEnvironmentSelectedSourceRecordState, material []engine.ManagedEnvironmentCheckResult, dataRoot string) *engine.ManagedEnvironmentCheckResult {
+	binary := record.CanonicalRoot
+	platform := localRuntimeGOOS + "/" + localRuntimeGOARCH
+	var reference, environmentKey, digest string
+	switch record.DependencyFamily {
+	case localEnvironmentFamilyNativeLlama:
+		reference = string(engine.EngineLlama) + "/" + record.Version
+		environmentKey = localEnvironmentNativeLlamaKey(record.Version, platform)
+		digest = record.Hashes["sha256"]
+	case localEnvironmentFamilyNativeAudioCPP:
+		release, commit, ok := strings.Cut(record.Version, "@")
+		version, prefixed := strings.CutPrefix(release, "release-")
+		if !ok || !prefixed || version == "" || len(commit) != 40 {
+			return nil
+		}
+		if _, err := hex.DecodeString(commit); err != nil {
+			return nil
+		}
+		if version == engine.AudioCppPackageVersion && record.Version != engine.AudioCppSelectedSourceVersion {
+			return nil
+		}
+		binary = filepath.Join(binary, engine.AudioCppCLIExecutableForPlatform(platform))
+		reference = string(engine.EngineAudioCPP) + "/" + version
+		environmentKey = localEnvironmentKey(record.DependencyFamily, "audio.cpp.package", "", platform, dataRoot)
+		digest = record.Hashes["archive_sha256"]
+	default:
+		return nil
+	}
+	locator, ok := localEnvironmentOwnerRelativeLocator(dataRoot, binary)
+	if !ok || record.SourceKind != localEnvironmentSourceManaged || record.DependencyID != defaultLocalEnvironmentDependencyID("", record.DependencyFamily) ||
+		record.EnvironmentKey != environmentKey || digest == "" || !stringSliceContains(record.VerifiedArtifacts, binary) {
+		return nil
+	}
+	var found *engine.ManagedEnvironmentCheckResult
+	for i := range material {
+		item := &material[i]
+		if item.Kind != "engine_package" || item.Reference != reference {
+			continue
+		}
+		if found != nil || item.Locator != locator || !strings.EqualFold(item.EngineSHA256, digest) {
+			return nil
+		}
+		found = item
+	}
+	return found
+}
+
 func productControlCheckSyncEnvironmentMaterialSupportsRecord(record localEnvironmentSelectedSourceRecordState, ownerMaterial []engine.ManagedEnvironmentCheckResult, acceleratorMaterial map[string]engine.SharedAcceleratorDependencyStatus, dataRoot string) bool {
 	match := func(kind, reference, locator, reason string, requireAvailable bool) bool {
 		matched := 0
@@ -1030,17 +1093,9 @@ func productControlCheckSyncEnvironmentMaterialSupportsRecord(record localEnviro
 		}
 		locator, ok := localEnvironmentOwnerRelativeLocator(dataRoot, expectedRoot)
 		return ok && match("accelerator_dependency", record.DependencyID+"/"+record.Version, locator, "ACCELERATOR_DEPENDENCY_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", false)
-	case localEnvironmentFamilyNativeLlama:
-		version := strings.TrimSpace(record.Version)
-		locator, ok := localEnvironmentOwnerRelativeLocator(dataRoot, record.CanonicalRoot)
-		return ok && match("engine_package", string(engine.EngineLlama)+"/"+version, locator, "", true)
-	case localEnvironmentFamilyNativeAudioCPP:
-		binaryPath := filepath.Join(record.CanonicalRoot, engine.AudioCppCLIExecutableForPlatform(localRuntimeGOOS+"/"+localRuntimeGOARCH))
-		if !stringSliceContains(record.VerifiedArtifacts, binaryPath) {
-			return false
-		}
-		locator, ok := localEnvironmentOwnerRelativeLocator(dataRoot, binaryPath)
-		return ok && match("engine_package", string(engine.EngineAudioCPP)+"/"+engine.AudioCppPackageVersion, locator, "", true)
+	case localEnvironmentFamilyNativeLlama, localEnvironmentFamilyNativeAudioCPP:
+		item := productControlCheckSyncNativeEngineMaterial(record, ownerMaterial, dataRoot)
+		return item != nil && item.Status == "available"
 	case localEnvironmentFamilyPythonUV:
 		locator, ok := localEnvironmentOwnerRelativeLocator(dataRoot, record.CanonicalRoot)
 		return ok && match("uv_tool", engine.ManagedUVVersion, locator, "UV_TOOL_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", false)

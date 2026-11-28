@@ -11,6 +11,151 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/engine"
 )
 
+func TestRetiredEngineSelectionMatchesOnlyItsVerifiedOwnerPackage(t *testing.T) {
+	root := t.TempDir()
+	setLocalRuntimePlatformForTest(t, "darwin", "arm64")
+	const platform = "darwin/arm64"
+	for _, tc := range []struct{ family, id, version, binary, reference, hashKey string }{
+		{localEnvironmentFamilyNativeLlama, "llama.cpp.package", "b12648", "environments/llama/b12648/llama-server", "llama/b12648", "sha256"},
+		{localEnvironmentFamilyNativeAudioCPP, "audio.cpp.package", "release-0.9.3@" + strings.Repeat("a", 40), "environments/audio-cpp/0.9.3/audiocpp_cli", "audio-cpp/0.9.3", "archive_sha256"},
+	} {
+		t.Run(tc.family, func(t *testing.T) {
+			path := filepath.Join(root, filepath.FromSlash(tc.binary))
+			digest := sha256HexForTest([]byte(tc.id))
+			record := localEnvironmentSelectedSourceRecordState{
+				DependencyFamily: tc.family, DependencyID: tc.id, Version: tc.version, SourceKind: localEnvironmentSourceManaged,
+				CanonicalRoot: path, VerifiedArtifacts: []string{path}, Hashes: map[string]string{tc.hashKey: digest},
+				EnvironmentKey: localEnvironmentNativeLlamaKey(tc.version, platform),
+			}
+			if tc.family == localEnvironmentFamilyNativeAudioCPP {
+				record.CanonicalRoot = filepath.Dir(path)
+				record.EnvironmentKey = localEnvironmentKey(tc.family, tc.id, "", platform, root)
+			}
+			row := engine.ManagedEnvironmentCheckResult{Kind: "engine_package", Reference: tc.reference, Locator: tc.binary, Status: "incompatible", Reason: "ENGINE_RELEASE_NOT_ADMITTED", EngineSHA256: digest}
+			match := func(rows ...engine.ManagedEnvironmentCheckResult) bool {
+				return productControlCheckSyncNativeEngineMaterial(record, rows, root) != nil
+			}
+			if !match(row) || match(row, row) {
+				t.Fatal("expected exactly one matching retired owner")
+			}
+			if productControlCheckSyncEnvironmentMaterialSupportsRecord(record, []engine.ManagedEnvironmentCheckResult{row}, nil, root) {
+				t.Fatal("retired material granted availability")
+			}
+			other := row
+			other.Locator += ".other"
+			if match(other) {
+				t.Fatal("different file marked as retired")
+			}
+			other = row
+			other.EngineSHA256 = ""
+			if match(other) {
+				t.Fatal("material without a verified digest matched")
+			}
+			record.EnvironmentKey = strings.Replace(record.EnvironmentKey, platform, "windows/amd64", 1)
+			if match(row) {
+				t.Fatal("selected source for another platform matched")
+			}
+		})
+	}
+}
+
+func TestCheckSyncCurrentAudioSelectionRequiresExactBuild(t *testing.T) {
+	root := t.TempDir()
+	setLocalRuntimePlatformForTest(t, "darwin", "arm64")
+	const platform = "darwin/arm64"
+	dir := filepath.Join(root, "environments", "audio-cpp", engine.AudioCppPackageVersion)
+	binary := filepath.Join(dir, engine.AudioCppCLIExecutableForPlatform(platform))
+	digest := sha256HexForTest([]byte("current archive"))
+	record := localEnvironmentSelectedSourceRecordState{
+		DependencyFamily: localEnvironmentFamilyNativeAudioCPP, DependencyID: "audio.cpp.package", SourceKind: localEnvironmentSourceManaged,
+		EnvironmentKey: localEnvironmentKey(localEnvironmentFamilyNativeAudioCPP, "audio.cpp.package", "", platform, root),
+		Version:        engine.AudioCppSelectedSourceVersion, CanonicalRoot: dir, VerifiedArtifacts: []string{binary}, Hashes: map[string]string{"archive_sha256": digest},
+	}
+	material := []engine.ManagedEnvironmentCheckResult{{Kind: "engine_package", Reference: "audio-cpp/" + engine.AudioCppPackageVersion,
+		Locator: "environments/audio-cpp/" + engine.AudioCppPackageVersion + "/audiocpp_cli", EngineSHA256: digest, Status: "available"}}
+	if !productControlCheckSyncEnvironmentMaterialSupportsRecord(record, material, nil, root) {
+		t.Fatal("the selected current audio.cpp build should be available")
+	}
+	record.Version = "release-" + engine.AudioCppPackageVersion + "@" + strings.Repeat("0", 40)
+	if productControlCheckSyncEnvironmentMaterialSupportsRecord(record, material, nil, root) {
+		t.Fatal("a different commit for the same audio.cpp version was accepted")
+	}
+}
+
+func TestCheckSyncRetiredAudioSelectionRequiresMatchingArchive(t *testing.T) {
+	platform := engine.PlatformString()
+	identity, err := engine.AudioCppPackageForPlatform(platform)
+	if err != nil {
+		t.Skip("audio.cpp is not supported on this platform")
+	}
+	root := t.TempDir()
+	roots := engine.ManagedRoots{Environments: filepath.Join(root, "environments"), Dependencies: filepath.Join(root, "dependencies")}
+	manager, err := engine.NewManager(nil, roots, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const version = "0.9.3"
+	directory := filepath.Join(roots.Environments, string(engine.EngineAudioCPP), version)
+	if err := os.MkdirAll(directory, 0755); err != nil {
+		t.Fatal(err)
+	}
+	hashes := make(map[string]string)
+	for _, name := range identity.AdmittedFiles {
+		if err := os.WriteFile(filepath.Join(directory, name), []byte(name), 0755); err != nil {
+			t.Fatal(err)
+		}
+		hashes[name] = sha256HexForTest([]byte(name))
+	}
+	entry := &engine.RegistryEntry{
+		Engine: engine.EngineAudioCPP, Version: version, Platform: platform, BinaryPath: filepath.Join(directory, identity.ExecutableName),
+		AssetName: strings.Replace(identity.AssetName, engine.AudioCppPackageVersion, version, 1), AcceleratorPlane: identity.AcceleratorPlane,
+		SHA256: sha256HexForTest([]byte("old archive")), BinarySHA256: hashes[identity.ExecutableName], AudioCppFileSHA256: hashes,
+	}
+	if err := manager.Registry().Put(entry); err != nil {
+		t.Fatal(err)
+	}
+	service, err := NewWithProductControlDataRoot(slog.Default(), nil, filepath.Join(root, "core", "local-state.json"), 10, filepath.Join(root, "models"), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(service.Close)
+	service.SetEngineManager(engine.NewServiceAdapter(manager))
+	record := verifiedSelectedSourceRecordForTest(localEnvironmentSelectedSourceRecordState{
+		RecordID: "old-audio", SourceKind: localEnvironmentSourceManaged, DependencyFamily: localEnvironmentFamilyNativeAudioCPP, DependencyID: "audio.cpp.package",
+		Version: "release-" + version + "@" + strings.Repeat("a", 40), EnvironmentKey: localEnvironmentKey(localEnvironmentFamilyNativeAudioCPP, "audio.cpp.package", "", platform, root),
+		CanonicalRoot: directory, VerifiedArtifacts: []string{entry.BinaryPath}, Hashes: map[string]string{"archive_sha256": entry.SHA256}, LastVerifiedAt: nowISO(),
+	})
+	key := localEnvironmentSelectedSourceRecordKey(record)
+	expect := func(status, reason string) {
+		t.Helper()
+		report := service.reconcileProductControlCheckSyncEnvironments(t.Context(), ProductControlCheckSyncInput{DataRoot: root})
+		for _, row := range report.Resources {
+			if row.Reference != nil && *row.Reference == record.RecordID {
+				if row.Status != status || row.Reason != reason || service.localEnvironmentSelectedSources[key].RepairState != localEnvironmentRepairRequired {
+					t.Fatalf("selection: got %+v, want %s/%s and repair required", row, status, reason)
+				}
+				return
+			}
+		}
+		t.Fatalf("selected source missing from report: %+v", report)
+	}
+	service.localEnvironmentSelectedSources[key] = record
+	expect("incompatible", "ENGINE_RELEASE_NOT_ADMITTED")
+	expect("incompatible", "ENGINE_RELEASE_NOT_ADMITTED")
+	if err := os.Remove(entry.BinaryPath); err != nil {
+		t.Fatal(err)
+	}
+	expect("unavailable", "ENVIRONMENT_OWNER_ARTIFACT_UNAVAILABLE")
+	expect("unavailable", "ENVIRONMENT_OWNER_ARTIFACT_UNAVAILABLE")
+	if err := os.WriteFile(entry.BinaryPath, []byte(identity.ExecutableName), 0755); err != nil {
+		t.Fatal(err)
+	}
+	expect("incompatible", "ENGINE_RELEASE_NOT_ADMITTED")
+	record.Hashes = map[string]string{"archive_sha256": sha256HexForTest([]byte("different archive"))}
+	service.localEnvironmentSelectedSources[key] = record
+	expect("unavailable", "ENVIRONMENT_OWNER_MATERIAL_VERIFICATION_REQUIRED")
+}
+
 func checkSyncFixedDependencyFixtures(t *testing.T, root string) ([]localEnvironmentSelectedSourceRecordState, []engine.ManagedEnvironmentCheckResult) {
 	t.Helper()
 	codecRoot := filepath.Join(root, "dependencies", "media-codec", "fixture-codec")

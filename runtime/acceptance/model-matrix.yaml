@@ -4,8 +4,8 @@
 # Descriptive prose is English; observed_output preserves original evidence text.
 
 format_version: 1
-maintained_on: 2026-11-23
-evidence_cutoff: 2026-11-23
+maintained_on: 2026-11-29
+evidence_cutoff: 2026-11-29
 purpose: Versioned engineering acceptance summary. Not an input to Runtime catalog loading, routing,
   admission, or product authority.
 scope:
@@ -60,6 +60,35 @@ interpretation:
     evidence. Trace and Job IDs are diagnostic references, not public links. Commit and CI links are
     independently inspectable where access permits.
 environments:
+  macos_engine_upgrade_20261129_installed:
+    os: macOS
+    arch: arm64
+    os_version: 27.2.1
+    hardware: Apple M4 Max with 128 GB unified memory
+    distribution: installed
+    observed_on: 2026-11-29
+    source_revision: b4710a4497d80276e09736f6cc7fd3b3deef1701 # pragma: allowlist secret -- build base
+    runtime_revision: b4710a4497d80276e09736f6cc7fd3b3deef1701 # pragma: allowlist secret -- observed installed Go build revision
+    runtime_modified: true
+    home_version: 0.2.5-rc.11
+    runtime_sha256: 66824c477e9a5f82da88fc523ed9c2130a9cbe49824fdcabd1c8ac65492a6db6 # pragma: allowlist secret -- installed binary
+    package_sha256: 7380007a9b2b7a3ed2cc6979f2cc7b7beed5f59abeaf2b793d32698342fe5366 # pragma: allowlist secret -- notarized package
+    entry: Installed Developer ID Home and launchd Runtime, local acceptance Realm, existing shared model and engine directories.
+    default_status: NOT-VERIFIED
+  macos_engine_upgrade_20261129_source:
+    os: macOS
+    arch: arm64
+    os_version: 27.2.1
+    hardware: Apple M4 Max with 128 GB unified memory
+    distribution: development
+    observed_on: 2026-11-29
+    source_revision: b4710a4497d80276e09736f6cc7fd3b3deef1701 # pragma: allowlist secret -- public revision
+    runtime_revision: b4710a4497d80276e09736f6cc7fd3b3deef1701 # pragma: allowlist secret -- observed Go build revision
+    runtime_modified: true
+    runtime_sha256: 62c2e3c42f80f23e9e2bae52838485699ea72b51918be5173690be40764b7722 # pragma: allowlist secret -- observed executable
+    entry: Guarded source Home with local Realm and existing supervised Lab registration.
+    engines: [llama.cpp b12823, audio.cpp 0.9.6, stable-diffusion.cpp master-1147-3b0426f official Apple Silicon archive]
+    default_status: NOT-VERIFIED
   windows_development:
     os: Windows
     arch: amd64
@@ -342,6 +371,14 @@ environments:
       - The selected data root and offline backups are retained. The supervised Lab uses rebuilt workspace
         packages; this does not establish a separately packaged Lab distribution or every signed Home consumer.
 evidence_sources:
+  macos_native_engines_20261129:
+    availability: scenario-summary-in-repository
+    description: Source Home prepared the upgraded engines for native Lab using existing model files.
+      The recorded Lab outputs include independently decoded images, video and audio. A separate
+      Gemma request completed in the installed Home partner conversation. Runtime native upscale tests
+      exercised the CLI and media pipeline with real weights. The host retains the outputs and logs.
+    period_start: 2026-11-29
+    period_end: 2026-11-29
   macos_sdcpp_ref2va_budget_candidate_20261112:
     availability: scenario-summary-in-repository
     description: Exact signed CI candidate installed on Apple Silicon. Supervised Lab resumed the
@@ -426,6 +463,18 @@ evidence_sources:
     title: AI capability expansion historical acceptance details
     record_snapshot_on: 2026-10-02
 engineering_evidence:
+  - id: macos-20261129-sdcpp-1147-native-upscale
+    status: PASS
+    observed_on: 2026-11-29
+    environment: macos_engine_upgrade_20261129_source
+    scope: TestUpscaleWithNativeModels ran Runtime's still-image and video upscale paths with the official
+      sd-cli, the selected weights and VAEs, and managed FFmpeg tools.
+    result: RelayVSR 2x and 4x and SeedVR2 3B and 7B Sharp each processed an RGBA PNG, a grayscale PNG
+      and a grayscale JPEG. All twelve outputs passed PNG decoding and size checks. All four variants
+      also completed the frame-timeline and audio checks for a five-frame MP4 with AAC.
+    limitations: Product execution through Lab and visual reconstruction quality remain NOT-VERIFIED for these upscale runs.
+    evidence:
+      - { source: macos_native_engines_20261129 }
   - id: windows-20261123-llama-b12648-regression
     status: PASS
     observed_on: 2026-11-23
@@ -1660,6 +1709,26 @@ capabilities:
       macos_development: SCENARIO-SPECIFIC
       macos_installed: SCENARIO-SPECIFIC
     scenarios:
+      - id: macos-20261129-installed-b12823-gemma-text
+        route: local
+        models: [ Gemma 4 E2B Q8_0 GGUF ]
+        environment: macos_engine_upgrade_20261129_installed
+        observed_on: 2026-11-29
+        scenario: Reopen the existing Home partner conversation after the formal package upgrade and recheck its original Gemma selection.
+        result: { execution: PASS, quality: NOT-VERIFIED }
+        summary: The new request returned MACSIGNED12823. The fixed service ran the server from its protected APFS execution directory and reused the shared b12823 release.
+        evidence:
+          - { source: macos_native_engines_20261129 }
+      - id: macos-20261129-b12823-gemma-text
+        route: local
+        models: [ Gemma 4 E2B Q8_0 GGUF ]
+        environment: macos_engine_upgrade_20261129_source
+        observed_on: 2026-11-29
+        scenario: Prepare the selected text model in Home and issue a new request in Lab Text Studio.
+        result: { execution: PASS, quality: NOT-VERIFIED }
+        summary: The local result was MAC12823OK. The process loaded the shared b12823 server.
+        evidence:
+          - { source: macos_native_engines_20261129 }
       - id: windows-20261123-inkling2-mini-mainline-text-and-image
         route: local
         models: [ Inkling-2-Mini-UD-Q4_K_XL.gguf, mmproj-F16.gguf ]
@@ -5175,6 +5244,17 @@ capabilities:
       macos_development: SCENARIO-SPECIFIC
       macos_installed: SCENARIO-SPECIFIC
     scenarios:
+      - id: macos-20261129-b12823-nomic-embedding
+        route: local
+        models: [ Nomic Embed Text v1.5 Q4_K_M GGUF ]
+        environment: macos_engine_upgrade_20261129_source
+        observed_on: 2026-11-29
+        scenario: Submit a retrieval query in Lab using the Nomic model already present on the Mac.
+        result: { execution: PASS, quality: NOT-VERIFIED }
+        summary: The unqualified input requested a retrieval purpose. After selecting retrieval-query, Lab completed the embedding and displayed the returned embedding space.
+        traces: [ 01M8HNXRBR8SEWA7B34SCCWH1G ]
+        evidence:
+          - { source: macos_native_engines_20261129 }
       - id: macos-20261111-installed-openai-embedding-small
         route: openai-api
         models: [ text-embedding-3-small ]
@@ -6898,6 +6978,16 @@ capabilities:
       macos_development: SCENARIO-SPECIFIC
       macos_installed: SCENARIO-SPECIFIC
     scenarios:
+      - id: macos-20261129-sdcpp-1147-sdxl
+        route: local
+        models: [ SDXL Base 1.0 F16, SDXL ControlNet Union ProMax F16 ]
+        environment: macos_engine_upgrade_20261129_source
+        observed_on: 2026-11-29
+        scenario: Generate a 512x512 SDXL image in Lab. Bind the installed Union ProMax in Home and submit a second request with a same-size Canny control map.
+        result: { execution: PASS, quality: NOT-VERIFIED }
+        summary: Both PNGs decoded at 512x512. The first showed the requested indigo ceramic teapot. The Canny run used a prepared edge map derived from that output.
+        evidence:
+          - { source: macos_native_engines_20261129 }
       - id: macos-20261112-installed-sdxl-controlnet-union
         route: local
         models: [ SDXL Base 1.0 F16, SDXL ControlNet Union ProMax F16 ]
@@ -7772,6 +7862,16 @@ capabilities:
       macos_development: SCENARIO-SPECIFIC
       macos_installed: SCENARIO-SPECIFIC
     scenarios:
+      - id: macos-20261129-sdcpp-1147-hyperflow
+        route: local
+        models: [ HyperFlow H3 Flash FL2VA and Ref2VA INT8 ConvRot, MiniMax H3 combined Qwen3-VL Q4, Sol-H3-VAE, H3 audio VAE ]
+        environment: macos_engine_upgrade_20261129_source
+        observed_on: 2026-11-29
+        scenario: Submit six-step text and reference-image requests through native Lab and the official Darwin opaque video ABI. Use the first output frame as the owned Ref2VA input.
+        result: { execution: PASS, quality: NOT-VERIFIED }
+        summary: Each MP4 decoded to five distinct 256x256 H.264 frames with a nominal frame rate of 24 fps and a 32 kHz stereo AAC track. Peak audio levels were -13.3 dB for FL2VA and -19.2 dB for Ref2VA.
+        evidence:
+          - { source: macos_native_engines_20261129 }
       - id: macos-20261112-installed-hyperflow-ref2va-256-budget
         route: local
         models: [ HyperFlow H3 Flash Ref2VA INT8 ConvRot, MiniMax-H3 Qwen3-VL Q4_K_M,
@@ -9065,6 +9165,16 @@ capabilities:
       macos_development: SCENARIO-SPECIFIC
       macos_installed: SCENARIO-SPECIFIC
     scenarios:
+      - id: macos-20261129-audiocpp-096-vevo2
+        route: local
+        models: [ VeVo2 Q8 GGUF ]
+        environment: macos_engine_upgrade_20261129_source
+        observed_on: 2026-11-29
+        scenario: Use the official arm64 audio.cpp package and its admitted CPU route in Lab with two independent WAV inputs.
+        result: { execution: PASS, quality: NOT-VERIFIED }
+        summary: After confirming the existing media codec in Home, Lab converted an eight-second performance. The decoded result was an eight-second 24 kHz mono float32 WAV.
+        evidence:
+          - { source: macos_native_engines_20261129 }
       - id: macos-20261111-installed-vevo2-cpu
         route: local
         models: [ vevo2-q8_0.gguf ]

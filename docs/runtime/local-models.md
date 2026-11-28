@@ -32,6 +32,8 @@ The 2026-11-11 Windows RTX 5090 development runs used H3 Image INT8 ConvRot, Hyp
 
 On the Apple M4 Max development host, native Lab generated 1024×1024 ControlNet Canny and Tile PNGs, and RelayVSR 2x and 4x produced the requested PNGs and MP4s while preserving all 22 source frame timestamps and AAC packet contents. With the explicit Metal INT8 archive, Lab completed H3 Image text-to-image generation and single-reference editing at 1024×1024, plus both six-step HyperFlow paths at 256×256 with five frames and stereo 32 kHz AAC (FL2VA with the original H3 video VAE, and Ref2VA with Sol-H3-VAE). SeedVR2 3B and 7B Sharp completed their small image and video samples and remain experimental. See the [acceptance matrix](https://github.com/nimiplatform/nimi/blob/main/runtime/acceptance/model-matrix.yaml) for the exact jobs, engine packages, and limits.
 
+On the M4 Max development host, native Lab used the official `master-1147-3b0426f` package and existing model files to generate two 512×512 SDXL images, one from text alone and one with a Canny control map. HyperFlow generated five-frame 256×256 clips with stereo audio from text and from a reference image. Separate Runtime tests exercised RelayVSR and SeedVR2 with grayscale PNG and JPEG inputs.
+
 Use [multimodal requests](/runtime/multimodal) for media limits and typed fields, and [the Lab walkthrough](/start/use-nimi-lab#try-local-image-and-video-models) for a first run. New source capabilities require matching SDK, Kit and Runtime builds; they are not a promise that a previously published package contains the same implementation.
 
 ## Status Indicators and Diagnostics
