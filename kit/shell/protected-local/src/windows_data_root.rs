@@ -12,13 +12,13 @@ use windows_sys::Win32::Foundation::{
 };
 use windows_sys::Win32::Security::Authorization::{
     ConvertStringSidToSidW, GetNamedSecurityInfoW, SetEntriesInAclW, SetNamedSecurityInfoW,
-    ACCESS_MODE, EXPLICIT_ACCESS_W, NO_MULTIPLE_TRUSTEE, SET_ACCESS, SE_FILE_OBJECT,
+    ACCESS_MODE, EXPLICIT_ACCESS_W, GRANT_ACCESS, NO_MULTIPLE_TRUSTEE, SET_ACCESS, SE_FILE_OBJECT,
     TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
 };
 use windows_sys::Win32::Security::{
     EqualSid, GetAce, ACCESS_ALLOWED_ACE, ACL, CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION,
-    INHERITED_ACE, NO_PROPAGATE_INHERIT_ACE, OBJECT_INHERIT_ACE, PSECURITY_DESCRIPTOR, PSID,
-    TOKEN_QUERY,
+    INHERITED_ACE, INHERIT_ONLY_ACE, NO_PROPAGATE_INHERIT_ACE, OBJECT_INHERIT_ACE,
+    PSECURITY_DESCRIPTOR, PSID, TOKEN_QUERY,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     DELETE, FILE_ATTRIBUTE_REPARSE_POINT, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ,
@@ -327,9 +327,12 @@ struct FixedRuntimeServiceAclInspection {
     replaceable: bool,
 }
 
-fn inspect_fixed_runtime_service_acl_with_flags(
+fn inspect_access(
     path: &Path,
+    principal: &LocalAllocation,
+    required: u32,
     expected_flags: u8,
+    exact_control: bool,
 ) -> Result<FixedRuntimeServiceAclInspection, FixedRuntimeDataRootError> {
     let view = read_dacl(path, "inspect-service-root-acl")?;
     let dacl = view.dacl;
@@ -342,7 +345,8 @@ fn inspect_fixed_runtime_service_acl_with_flags(
         });
     }
 
-    let service_sid = fixed_runtime_service_sid("inspect-service-root-acl")?;
+    let mut allowed = 0u32;
+    let mut denied = 0u32;
 
     let mut matching_entries = 0usize;
     let mut exact_entry = false;
@@ -366,10 +370,20 @@ fn inspect_fixed_runtime_service_acl_with_flags(
                 continue;
             }
             let ace_sid = std::ptr::addr_of!(ace.SidStart).cast_mut().cast::<c_void>();
-            if EqualSid(ace_sid, service_sid.as_ptr()) == 0 {
+            if EqualSid(ace_sid, principal.as_ptr()) == 0 {
                 continue;
             }
             matching_entries += 1;
+            if u32::from(ace.Header.AceFlags) & INHERIT_ONLY_ACE == 0 {
+                if ace_type == ACCESS_DENIED_ACE_TYPE {
+                    denied |= ace.Mask;
+                } else if ace.Header.AceFlags & expected_flags == expected_flags
+                    && (expected_flags == 0
+                        || u32::from(ace.Header.AceFlags) & NO_PROPAGATE_INHERIT_ACE == 0)
+                {
+                    allowed |= ace.Mask;
+                }
+            }
             if ace_type == ACCESS_DENIED_ACE_TYPE
                 || u32::from(ace.Header.AceFlags) & INHERITED_ACE != 0
             {
@@ -377,22 +391,33 @@ fn inspect_fixed_runtime_service_acl_with_flags(
             }
             if ace_type == ACCESS_ALLOWED_ACE_TYPE
                 && ace.Header.AceFlags == expected_flags
-                && ace.Mask == FIXED_RUNTIME_SERVICE_MODIFY_ACCESS
+                && ace.Mask == required
             {
                 exact_entry = true;
             }
         }
     }
     Ok(FixedRuntimeServiceAclInspection {
-        exact: exact_entry && matching_entries == 1,
-        replaceable,
+        exact: if exact_control {
+            exact_entry && matching_entries == 1
+        } else {
+            allowed & required == required && denied & required == 0
+        },
+        replaceable: if exact_control {
+            replaceable
+        } else {
+            denied & required == 0
+        },
     })
 }
 
 fn fixed_runtime_service_acl_is_exact(path: &Path) -> Result<bool, FixedRuntimeDataRootError> {
-    Ok(inspect_fixed_runtime_service_acl_with_flags(
+    Ok(inspect_access(
         path,
+        &fixed_runtime_service_sid("inspect-service-root-acl")?,
+        FIXED_RUNTIME_SERVICE_MODIFY_ACCESS,
         FIXED_RUNTIME_SERVICE_ROOT_INHERITANCE as u8,
+        false,
     )?
     .exact)
 }
@@ -400,9 +425,12 @@ fn fixed_runtime_service_acl_is_exact(path: &Path) -> Result<bool, FixedRuntimeD
 fn fixed_runtime_product_control_acl_is_exact(
     path: &Path,
 ) -> Result<bool, FixedRuntimeDataRootError> {
-    Ok(inspect_fixed_runtime_service_acl_with_flags(
+    Ok(inspect_access(
         path,
+        &fixed_runtime_service_sid("inspect-service-root-acl")?,
+        FIXED_RUNTIME_SERVICE_MODIFY_ACCESS,
         FIXED_RUNTIME_PRODUCT_CONTROL_INHERITANCE as u8,
+        true,
     )?
     .exact)
 }
@@ -412,7 +440,24 @@ fn grant_fixed_runtime_service_acl_with(
     access: u32,
     inheritance: u32,
 ) -> Result<(), FixedRuntimeDataRootError> {
-    let inspection = inspect_fixed_runtime_service_acl_with_flags(path, inheritance as u8)?;
+    let sid = fixed_runtime_service_sid("prepare-service-root-acl")?;
+    grant_principal_access(
+        path,
+        &sid,
+        access,
+        inheritance,
+        inheritance == FIXED_RUNTIME_PRODUCT_CONTROL_INHERITANCE,
+    )
+}
+
+fn grant_principal_access(
+    path: &Path,
+    principal: &LocalAllocation,
+    access: u32,
+    inheritance: u32,
+    exact_control: bool,
+) -> Result<(), FixedRuntimeDataRootError> {
+    let inspection = inspect_access(path, principal, access, inheritance as u8, exact_control)?;
     if inspection.exact {
         return Ok(());
     }
@@ -429,8 +474,12 @@ fn grant_fixed_runtime_service_acl_with(
         return Ok(());
     }
 
-    let service_sid = fixed_runtime_service_sid("prepare-service-root-acl")?;
-    let explicit_access = service_explicit_access(&service_sid, SET_ACCESS, access, inheritance);
+    let mode = if exact_control {
+        SET_ACCESS
+    } else {
+        GRANT_ACCESS
+    };
+    let explicit_access = service_explicit_access(principal, mode, access, inheritance);
     let mut replacement_dacl: *mut ACL = null_mut();
     // SAFETY: the preflight proved every supported matching service entry is
     // an explicit allow. SET_ACCESS therefore replaces only those allows;
@@ -505,36 +554,39 @@ where
 #[cfg(not(feature = "windows-source-local-development"))]
 pub fn prepare_fixed_runtime_data_root(path: &Path) -> Result<(), FixedRuntimeDataRootError> {
     prepare_fixed_runtime_data_root_with(path, grant_fixed_runtime_service_acl)?;
-    let (user, _, _) = crate::windows_process_identity::current_process_user()
-        .map_err(|error| FixedRuntimeDataRootError::new("prepare-shared-access", error.to_string()))?;
+    let (user, _, _) =
+        crate::windows_process_identity::current_process_user().map_err(|error| {
+            FixedRuntimeDataRootError::new("prepare-shared-access", error.to_string())
+        })?;
     let user = local_sid(&user, "prepare-shared-access")?;
     let service = fixed_runtime_service_sid("prepare-shared-access")?;
-    for relative in ["models", "environments", "dependencies", "apps", "apps/packages", "logs", "audit"] {
+    for relative in [
+        "models",
+        "environments",
+        "dependencies",
+        "apps",
+        "apps/packages",
+        "logs",
+        "audit",
+    ] {
         let directory = path.join(relative);
         validate_selected_root(&directory)?;
         if matches!(relative, "apps" | "logs" | "audit") {
-            grant_fixed_runtime_service_acl_with(&directory, FIXED_RUNTIME_SERVICE_MODIFY_ACCESS, SHARED_INHERITANCE)?;
+            let flags = if relative == "apps" {
+                0
+            } else {
+                SHARED_INHERITANCE
+            };
+            grant_fixed_runtime_service_acl_with(
+                &directory,
+                FIXED_RUNTIME_SERVICE_MODIFY_ACCESS,
+                flags,
+            )?;
             continue;
         }
-        let view = read_dacl(&directory, "prepare-shared-access")?;
-        if view.dacl.is_null() {
-            return Err(FixedRuntimeDataRootError::new("prepare-shared-access", "shared directory requires a DACL"));
-        }
         let access = FIXED_RUNTIME_SERVICE_MODIFY_ACCESS | 0x40; // FILE_DELETE_CHILD
-        let entries = [
-            service_explicit_access(&user, SET_ACCESS, access, SHARED_INHERITANCE),
-            service_explicit_access(&service, SET_ACCESS, access, SHARED_INHERITANCE),
-        ];
-        let mut dacl = null_mut();
-        // SAFETY: the current ACL and trustees remain live through SetEntriesInAclW.
-        let status = unsafe { SetEntriesInAclW(entries.len() as u32, entries.as_ptr(), view.dacl, &mut dacl) };
-        if status != ERROR_SUCCESS {
-            return Err(FixedRuntimeDataRootError::new("prepare-shared-access", format!("SetEntriesInAclW failed with {status}")));
-        }
-        let _allocation = LocalAllocation::new(dacl.cast()).ok_or_else(|| {
-            FixedRuntimeDataRootError::new("prepare-shared-access", "SetEntriesInAclW returned no ACL")
-        })?;
-        set_dacl(&directory, dacl, "prepare-shared-access")?;
+        grant_principal_access(&directory, &user, access, SHARED_INHERITANCE, false)?;
+        grant_principal_access(&directory, &service, access, SHARED_INHERITANCE, false)?;
     }
     Ok(())
 }
@@ -624,9 +676,9 @@ mod tests {
     }
 
     #[test]
-    fn exact_fixed_service_sid_receives_only_selected_tree_inheritance() {
+    fn only_shared_children_propagate_service_access() {
         assert_eq!(
-            FIXED_RUNTIME_SERVICE_ROOT_INHERITANCE,
+            SHARED_INHERITANCE,
             OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE,
         );
         assert_eq!(

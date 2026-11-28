@@ -196,7 +196,7 @@ func (coordinator *Coordinator) cleanupJobArtifacts(jobID string) error {
 	}
 	return errors.Join(
 		coordinator.workRoot.RemoveAll(filepath.Join(packageWorkDirectory, jobID)),
-		coordinator.workRoot.RemoveAll(packageStagePrefix+jobID),
+		coordinator.programsRoot.RemoveAll(packageStagePrefix+jobID),
 	)
 }
 
@@ -305,11 +305,23 @@ func (coordinator *Coordinator) recoverLocked(ctx context.Context) error {
 	if err := coordinator.removeOrphanWork(keepWork); err != nil {
 		recoveryErr = errors.Join(recoveryErr, err)
 	}
-	return errors.Join(recoveryErr, coordinator.recoverRemovedSharedPrograms(ctx))
+	if recoveryErr != nil {
+		return recoveryErr
+	}
+	// A busy file or an unreadable foreign slot cannot prevent Home from starting.
+	// Refresh this slot even if recovery cannot settle foreign use yet.
+	if err := coordinator.reconcileUnusedPrograms(ctx); err != nil {
+		if coordinator.logger != nil {
+			coordinator.logger.Warn("App program cleanup pending", "error", err)
+		}
+		_, err = coordinator.publishUsage(ctx, "")
+		return err
+	}
+	return nil
 }
 
 func (coordinator *Coordinator) cleanupInterruptedArtifacts(jobID string, retained uint64) error {
-	if err := coordinator.workRoot.RemoveAll(packageStagePrefix + jobID); err != nil {
+	if err := coordinator.programsRoot.RemoveAll(packageStagePrefix + jobID); err != nil {
 		return err
 	}
 	if retained == 0 {

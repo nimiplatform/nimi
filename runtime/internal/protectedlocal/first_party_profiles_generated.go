@@ -153,10 +153,6 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUpdate":
 			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAppPackageService/ListSharedAppPrograms":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAppPackageService/RemoveSharedAppPackage":
-			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageRepair":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUninstall":
@@ -898,8 +894,6 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageInstall", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageUpdate", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUpdate", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAppPackageService/ListSharedAppPrograms", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAppPackageService/RemoveSharedAppPackage", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageRepair", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUninstall", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppPackageService/ListCommittedAppReleases", Kind: FirstPartyMethodUnary},

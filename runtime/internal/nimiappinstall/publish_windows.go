@@ -62,3 +62,16 @@ func publishPackageTree(work *os.Root, stagedName string, root *os.Root, finalNa
 	}
 	return nil
 }
+
+// Replace the shared reservation before SQLite can make the installation visible.
+func replaceUsageFile(root *os.Root, from, to string) error {
+	source, err := windows.UTF16PtrFromString(filepath.Join(root.Name(), from))
+	if err != nil {
+		return err
+	}
+	destination, err := windows.UTF16PtrFromString(filepath.Join(root.Name(), to))
+	if err != nil {
+		return err
+	}
+	return windows.MoveFileEx(source, destination, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
+}

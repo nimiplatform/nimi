@@ -21,7 +21,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/nimiapppackage"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	"github.com/nimiplatform/nimi/runtime/internal/publicappregistry"
-	"github.com/nimiplatform/nimi/runtime/internal/sharedpublish"
 	"golang.org/x/mod/semver"
 )
 
@@ -65,6 +64,7 @@ type targetDownloader interface {
 }
 
 type Coordinator struct {
+	reservedPrograms        map[string]string // guarded by sharedPackagesMu
 	logger                  *slog.Logger
 	audit                   *auditlog.Store
 	operations              sync.RWMutex
@@ -85,6 +85,8 @@ type Coordinator struct {
 	kernel                  *localappkernel.Kernel
 	lifecycle               *localappkernel.PackageLifecycleStore
 	packagesRoot            *os.Root
+	programsRoot            *os.Root
+	usageSlot               string
 	packagesPath            string
 	workRoot                *os.Root
 	workPath                string
@@ -208,6 +210,19 @@ func openPackageOwner(kernel *localappkernel.Kernel) (*Coordinator, error) {
 	if err := os.MkdirAll(filepath.Join(packagesPath, packageReleaseDirectory), 0o700); err != nil {
 		return nil, fmt.Errorf("create public App package release root: %w", err)
 	}
+	relative, err := filepath.Rel(root, filepath.Dir(workPath))
+	if err != nil {
+		return nil, err
+	}
+	slot := strings.ReplaceAll(filepath.ToSlash(relative), "/", "-")
+	switch slot {
+	case "core", "dev-local", "dev-official":
+	default:
+		return nil, ErrInvalidCoordinator
+	}
+	if err := os.MkdirAll(filepath.Join(packagesPath, "leases"), 0755); err != nil {
+		return nil, err
+	}
 	if err := preparePackageDirectories(packagesPath); err != nil {
 		return nil, err
 	}
@@ -220,10 +235,14 @@ func openPackageOwner(kernel *localappkernel.Kernel) (*Coordinator, error) {
 		_ = packagesRoot.Close()
 		return nil, fmt.Errorf("open private App package work root: %w", err)
 	}
+	programsRoot, err := packagesRoot.OpenRoot(packageReleaseDirectory)
+	if err != nil {
+		return nil, errors.Join(err, workRoot.Close(), packagesRoot.Close())
+	}
 	return &Coordinator{
 		kernel: kernel, lifecycle: kernel.PackageLifecycle(),
 		workRoot: workRoot, workPath: workPath,
-		packagesRoot: packagesRoot, packagesPath: packagesPath, workers: make(map[string]*installWorker), localCandidates: make(map[string]*localPackageCandidate), uninstalls: make(map[string]uninstallReservation),
+		reservedPrograms: make(map[string]string), programsRoot: programsRoot, usageSlot: slot, packagesRoot: packagesRoot, packagesPath: packagesPath, workers: make(map[string]*installWorker), localCandidates: make(map[string]*localPackageCandidate), uninstalls: make(map[string]uninstallReservation),
 		policyDenyBarriers: make(map[verifiedPolicyKey]verifiedPolicyDenyBarrier), policyAllowedWatermarks: make(map[verifiedPolicyKey]verifiedPolicyAllowedWatermark),
 	}, nil
 }
@@ -245,7 +264,7 @@ func (coordinator *Coordinator) Close() error {
 	if coordinator.packagesRoot == nil {
 		return stopErr
 	}
-	err := errors.Join(coordinator.packagesRoot.Close(), coordinator.workRoot.Close())
+	err := errors.Join(coordinator.packagesRoot.Close(), coordinator.workRoot.Close(), coordinator.programsRoot.Close())
 	coordinator.packagesRoot = nil
 	return errors.Join(stopErr, err)
 }
@@ -458,7 +477,12 @@ func (coordinator *Coordinator) runInstallLocked(
 	}
 	if digest := resolved.Target.PayloadRootDigest; digest != "" {
 		directory := coordinator.sharedReleasePath(digest)
-		if _, err := os.Lstat(directory); err == nil {
+		exists, err := coordinator.reserveSharedProgram(ctx, job.JobID, digest, directory)
+		if err != nil {
+			return InstallResult{}, coordinator.failInstall(ctx, job, err)
+		}
+		if exists {
+			defer coordinator.releaseReservation(job.JobID)
 			advanced, err := coordinator.advanceInstall(ctx, job, localappkernel.PackageJobVerifyingInstalled, 0)
 			if err != nil {
 				return InstallResult{}, coordinator.failInstall(ctx, job, err)
@@ -466,8 +490,6 @@ func (coordinator *Coordinator) runInstallLocked(
 			job = advanced
 			coordinator.releaseDownload(job.JobID)
 			return coordinator.finishPackageInstall(ctx, job, "", nil, expected, nimiapppackage.Materialized{Root: directory}, digest, registrationFor, revalidateCatalog)
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return InstallResult{}, coordinator.failInstall(ctx, job, err)
 		}
 	}
 	workRelative := filepath.Join(packageWorkDirectory, job.JobID)
@@ -596,7 +618,7 @@ func (coordinator *Coordinator) finishPackageInstall(ctx context.Context, job lo
 	job = advanced
 	stageName := packageStagePrefix + job.JobID
 	if jobRoot != nil {
-		materialized, err = nimiapppackage.Materialize(ctx, archivePath, coordinator.workRoot, stageName, packageExpected)
+		materialized, err = nimiapppackage.Materialize(ctx, archivePath, coordinator.programsRoot, stageName, packageExpected)
 		if err != nil {
 			return InstallResult{}, coordinator.failInstall(ctx, job, errors.Join(ErrInstallStaging, err))
 		}
@@ -621,6 +643,13 @@ func (coordinator *Coordinator) finishPackageInstall(ctx context.Context, job lo
 	}
 	coordinator.sharedPackagesMu.Lock()
 	defer coordinator.sharedPackagesMu.Unlock()
+	reservedDigest := approvedDigest
+	if jobRoot != nil {
+		reservedDigest = nimiapppackage.PayloadRootDigestRef(materialized.PayloadRootSHA256)
+	}
+	if _, err := coordinator.publishUsage(ctx, reservedDigest); err != nil {
+		return InstallResult{}, coordinator.failInstall(ctx, job, err)
+	}
 	if jobRoot == nil {
 		materialized, err = nimiapppackage.ReadApprovedMaterialized(ctx, materialized.Root, packageExpected, approvedDigest)
 		if err == nil && !managedWeb {
@@ -646,19 +675,11 @@ func (coordinator *Coordinator) finishPackageInstall(ctx context.Context, job lo
 			if _, err := nimiapppackage.VerifyMaterialized(ctx, final, packageExpected, digest, materialized.HostExecutableSHA256); err != nil {
 				return InstallResult{}, coordinator.failInstall(ctx, job, err)
 			}
-			if err := coordinator.workRoot.RemoveAll(stageName); err != nil {
+			if err := coordinator.programsRoot.RemoveAll(stageName); err != nil {
 				return InstallResult{}, coordinator.failInstall(ctx, job, err)
 			}
 		} else if errors.Is(err, os.ErrNotExist) {
-			releases, err := coordinator.packagesRoot.OpenRoot(packageReleaseDirectory)
-			if err != nil {
-				return InstallResult{}, coordinator.failInstall(ctx, job, err)
-			}
-			if err := sharedpublish.PrepareTree(materialized.Root, releases.Name()); err != nil {
-				_ = releases.Close()
-				return InstallResult{}, coordinator.failInstall(ctx, job, err)
-			}
-			if err := errors.Join(publishPackageTree(coordinator.workRoot, stageName, releases, filepath.Base(final)), releases.Close()); err != nil {
+			if err := publishStagedRelease(coordinator.programsRoot, stageName, filepath.Base(final)); err != nil {
 				return InstallResult{}, coordinator.failInstall(ctx, job, err)
 			}
 		} else {
@@ -696,6 +717,11 @@ func (coordinator *Coordinator) finishPackageInstall(ctx context.Context, job lo
 			result.Job = coordinator.recordPackageResult(result.Job, nil)
 		}
 		return result, resolveErr
+	}
+	if previous != nil && previous.PayloadRootDigest != commit.Release.PayloadRootDigest {
+		if _, cleanupErr := coordinator.finishUsage(commitContext, previous.PayloadRootDigest); cleanupErr != nil && coordinator.logger != nil {
+			coordinator.logger.Warn("previous App version cleanup pending", "error", cleanupErr)
+		}
 	}
 	commit.Job = coordinator.reportUnrecordedPackage(commit.Job, err)
 	if commit.Release.SourceClass == localappkernel.SourceClassVerified && initialPolicy != nil && initialPolicy.Status == localappkernel.VerifiedPolicyAllowed {

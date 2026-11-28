@@ -986,7 +986,7 @@ func (s *Service) materializeModelAssetView(modelsRoot string, asset *runtimev1.
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if err := os.MkdirAll(directory, 0o755); err != nil {
+	if err := makePublishedModelDirectory(directory); err != nil {
 		return fmt.Errorf("create ModelAsset view: %w", err)
 	}
 	for _, file := range asset.GetFiles() {
@@ -1008,7 +1008,7 @@ func (s *Service) materializeModelAssetView(modelsRoot string, asset *runtimev1.
 	}
 	writeManifest := s.writeModelAssetManifest
 	if writeManifest == nil {
-		writeManifest = func(path string, payload []byte) error { return writeFileAtomically(path, payload, 0o600) }
+		writeManifest = func(path string, payload []byte) error { return writeFileAtomically(path, payload, 0o644) }
 	}
 	if err := writeManifest(filepath.Join(directory, pendingModelAssetManifest), manifestPayload); err != nil {
 		return fmt.Errorf("commit ModelAsset manifest: %w", err)

@@ -1343,14 +1343,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "ListCommittedAppReleasesResponse"
   },
   {
-    "methodId": "/nimi.runtime.v1.RuntimeAppPackageService/ListSharedAppPrograms",
-    "service": "RuntimeAppPackageService",
-    "method": "ListSharedAppPrograms",
-    "kind": "unary",
-    "requestType": "ListSharedAppProgramsRequest",
-    "responseType": "ListSharedAppProgramsResponse"
-  },
-  {
     "methodId": "/nimi.runtime.v1.RuntimeAppPackageService/PauseAppPackageJob",
     "service": "RuntimeAppPackageService",
     "method": "PauseAppPackageJob",
@@ -1365,14 +1357,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "PrepareLocalAppPackageRequest",
     "responseType": "PrepareLocalAppPackageResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeAppPackageService/RemoveSharedAppPackage",
-    "service": "RuntimeAppPackageService",
-    "method": "RemoveSharedAppPackage",
-    "kind": "unary",
-    "requestType": "RemoveSharedAppPackageRequest",
-    "responseType": "RemoveSharedAppPackageResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeAppPackageService/ReorderAppPackageJob",

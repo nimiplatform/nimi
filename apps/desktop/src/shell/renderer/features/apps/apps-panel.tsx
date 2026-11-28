@@ -1,6 +1,7 @@
 import { useHomeNavigation, useHomeDestination, useHomeEntryKey } from '../../app-shell/providers/app-store.js';
 import type { GetAppPackageInfoRequest } from '@nimiplatform/sdk/runtime/wire-types';
-import { useCallback, type ReactElement } from 'react';
+import { useCallback, useState, type ReactElement } from 'react';
+import { Button, InlineAlert } from '@nimiplatform/kit/ui';
 import { useTranslation } from 'react-i18next';
 import type { HomeNavigation } from '../../app-shell/providers/home-navigation.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
@@ -12,7 +13,7 @@ import { finishInstalledAppUninstall } from './apps-installed-bridge.js';
 import { AppsLocalImportFeedback, useAppsLocalImport } from './apps-local-import.js';
 import { packageJobKey } from './apps-downloads-observer.js';
 import { useAppsDownloads } from './apps-downloads-context.js';
-import { catalogTargetMatchesJob } from './apps-downloads-view.js';
+import { catalogTargetMatchesJob, uninstallOutcomeKey } from './apps-downloads-view.js';
 import { resolveRequestedAppDetailEntry, timestampUnixMs, type DesktopAppsCatalogReadOptions, type DesktopAppsEntry } from './apps-panel-projection.js';
 import { AppPackageJobPhase, AppPackageJobKind, AppPackageSourceClass, ReasonCode, type AppPackageJob, type CancelAppPackageJobResponse } from '@nimiplatform/sdk/runtime/wire-types';
 
@@ -57,6 +58,7 @@ export function AppsPanel({
   const navigation = useHomeNavigation();
   const { t } = useTranslation();
   const downloads = useAppsDownloads();
+  const [uninstalledJobKey, setUninstalledJobKey] = useState<string | null>(null);
   if (!downloads) throw new Error('APPS_DOWNLOADS_PROVIDER_MISSING');
   const sdk = useDesktopRendererSdk();
   const requestedDetailAppId = useHomeDestination().appId ?? null;
@@ -126,6 +128,7 @@ export function AppsPanel({
     }
     try {
       await finishInstalledAppUninstall(job.jobId.slice(), selector);
+      setUninstalledJobKey(packageJobKey(job));
     } catch (error) {
       const current = await sdk.machineProduct().apps.getAppPackageJob({ jobId: job.jobId }).catch(() => null);
       if (current?.job?.phase === AppPackageJobPhase.QUEUED && current.job.cancelable) {
@@ -136,26 +139,21 @@ export function AppsPanel({
       await downloads.observer.refreshAfterMutation();
     }
   }, [sdk, downloads.observer]);
-  const sharedProgramAction = useCallback(async (action: 'repair' | 'remove-files', entry: DesktopAppsEntry) => {
+  const repairProgram = useCallback(async (entry: DesktopAppsEntry) => {
     const release = entry.committedRelease;
     if (!release) throw new Error('App registration unavailable');
     const client = sdk.machineProduct().apps;
     const request = { launchSelector: release.launchSelector };
-    if (action === 'repair') {
-      const response = await client.startAppPackageRepair(request);
-      const job = response.job;
-      if (response.reasonCode !== ReasonCode.ACTION_EXECUTED || !job?.jobId.length || job.kind !== AppPackageJobKind.REPAIR
-        || job.appId !== release.appId || job.sourceClass !== release.sourceClass || job.targetRef !== release.releaseRef) {
-        throw new Error('Runtime did not start the exact App repair');
-      }
-    } else {
-      const response = await client.removeSharedAppPackage(request);
-      if (response.reasonCode !== ReasonCode.ACTION_EXECUTED) throw new Error('Runtime did not remove the program files');
+    const response = await client.startAppPackageRepair(request);
+    const job = response.job;
+    if (response.reasonCode !== ReasonCode.ACTION_EXECUTED || !job?.jobId.length || job.kind !== AppPackageJobKind.REPAIR
+      || job.appId !== release.appId || job.sourceClass !== release.sourceClass || job.targetRef !== release.releaseRef) {
+      throw new Error('Runtime did not start the exact App repair');
     }
     await downloads.observer.refreshAfterMutation();
   }, [sdk, downloads.observer]);
   const controller = useAppsPanelController({
-    sharedProgramAction,
+    repairProgram,
     selectedEntryKey: requestedDetailEntryKey,
     cancelPackageJob,
     listApprovedCatalogTargets,
@@ -221,8 +219,14 @@ export function AppsPanel({
     else { void navigation.push({ id: 'apps', appId: job.appId }); setSearchQuery(job.appId); }
   };
 
+  const uninstalledJob = downloads.jobs.find((job) => job.phase === AppPackageJobPhase.COMPLETED && packageJobKey(job) === uninstalledJobKey);
+
   return (
     <div data-testid="apps-panel" className="flex min-h-0 flex-1 flex-col">
+      {uninstalledJob ? <InlineAlert tone="info" className="mx-4 mt-2" role="status">
+        <span>{t(uninstallOutcomeKey(uninstalledJob.reasonCode), { app: uninstalledJob.displayName || uninstalledJob.appId })}</span>
+        <Button tone="ghost" size="sm" onClick={() => setUninstalledJobKey(null)}>{t('Common.close')}</Button>
+      </InlineAlert> : null}
       <AppsLocalImportFeedback state={localImport} entries={projection?.status === 'loaded' ? projection.entries : []} />
       <AppsPanelView
         downloadsOnly={downloadsOnly}

@@ -664,12 +664,6 @@ services:
       - name: StartAppPackageUpdate
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUpdate
-      - name: ListSharedAppPrograms
-        type: unary
-        protected_transport_ref: /nimi.runtime.v1.RuntimeAppPackageService/ListSharedAppPrograms
-      - name: RemoveSharedAppPackage
-        type: unary
-        protected_transport_ref: /nimi.runtime.v1.RuntimeAppPackageService/RemoveSharedAppPackage
       - name: StartAppPackageRepair
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageRepair

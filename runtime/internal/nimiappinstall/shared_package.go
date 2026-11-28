@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"reflect"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/nimiplatform/nimi/runtime/internal/jsonstrict"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
-	"github.com/nimiplatform/nimi/runtime/internal/nimiapppackage"
 	"github.com/nimiplatform/nimi/runtime/internal/publicappregistry"
 )
 
@@ -100,70 +98,6 @@ func (coordinator *Coordinator) StartRepair(ctx context.Context, handle string, 
 	return job, nil
 }
 
-// @nimi-authority: rule.nimi.runtime.app-surface.r045
-func (coordinator *Coordinator) RemoveSharedPackage(ctx context.Context, handle, digest string, requireStopped func(string) error) error {
-	coordinator.operations.Lock()
-	defer coordinator.operations.Unlock()
-	coordinator.launchMu.Lock()
-	defer coordinator.launchMu.Unlock()
-	if coordinator.isClosing() {
-		return ErrInstallQuiescing
-	}
-	if (handle == "") == (digest == "") {
-		return ErrInstallTarget
-	}
-	if handle != "" {
-		binding, err := coordinator.resolveUninstall(ctx, handle)
-		if err != nil {
-			return err
-		}
-		digest = binding.release.PayloadRootDigest
-		if binding.registration.ProjectRoot != coordinator.sharedReleasePath(digest) {
-			return ErrInstallTarget
-		}
-	}
-	name, err := sharedProgramName(digest)
-	if err != nil {
-		return err
-	}
-	releases, err := coordinator.lifecycle.ListCommittedReleases(ctx)
-	if err != nil {
-		return err
-	}
-	for _, release := range releases {
-		if release.PayloadRootDigest != digest {
-			continue
-		}
-		if err := requireStopped(release.RegistrationHandle); err != nil {
-			return err
-		}
-		_, err := coordinator.lifecycle.GetActiveJob(ctx, release.AppID, release.SourceClass)
-		if err == nil {
-			return localappkernel.ErrPackageJobActive
-		}
-		if !errors.Is(err, localappkernel.ErrPackageJobNotFound) {
-			return err
-		}
-	}
-	coordinator.sharedPackagesMu.Lock()
-	defer coordinator.sharedPackagesMu.Unlock()
-	root, err := coordinator.packagesRoot.OpenRoot(packageReleaseDirectory)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	trash := removedSharedProgramPrefix + name
-	if err := root.RemoveAll(trash); err != nil {
-		return err
-	}
-	if err := root.Rename(name, trash); errors.Is(err, os.ErrNotExist) {
-		return nil
-	} else if err != nil {
-		return fmt.Errorf("withdraw shared package: %w", err)
-	}
-	return root.RemoveAll(trash)
-}
-
 // The rename commits an explicit withdrawal. Finish any interrupted deletion
 // without touching published programs, including a reinstalled copy.
 func (coordinator *Coordinator) recoverRemovedSharedPrograms(ctx context.Context) error {
@@ -194,8 +128,6 @@ func (coordinator *Coordinator) recoverRemovedSharedPrograms(ctx context.Context
 	return nil
 }
 
-type SharedProgram struct{ Digest, DisplayName, Version, TargetID string }
-
 func sharedProgramName(digest string) (string, error) {
 	value, ok := strings.CutPrefix(digest, "sha256:")
 	if !ok || len(value) != 64 || value != strings.ToLower(value) {
@@ -205,59 +137,4 @@ func sharedProgramName(digest string) (string, error) {
 		return "", ErrInstallTarget
 	}
 	return "sha256-" + value, nil
-}
-
-// The directory name identifies bytes. Optional App metadata only labels the
-// storage entry and is never used to admit, register, or launch a package.
-func (coordinator *Coordinator) ListSharedPrograms(ctx context.Context) ([]SharedProgram, error) {
-	coordinator.operations.RLock()
-	defer coordinator.operations.RUnlock()
-	if coordinator.isClosing() {
-		return nil, ErrInstallQuiescing
-	}
-	root, err := coordinator.packagesRoot.OpenRoot(packageReleaseDirectory)
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	entries, err := fs.ReadDir(root.FS(), ".")
-	if err != nil {
-		return nil, err
-	}
-	var programs []SharedProgram
-	for _, entry := range entries {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		value, ok := strings.CutPrefix(entry.Name(), "sha256-")
-		if !ok || !entry.IsDir() {
-			continue
-		}
-		program := SharedProgram{Digest: "sha256:" + value}
-		if _, err := sharedProgramName(program.Digest); err != nil {
-			continue
-		}
-		directory, err := root.OpenRoot(entry.Name())
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		info, statErr := directory.Lstat("app-info.json")
-		if statErr == nil && info.Mode().IsRegular() && info.Size() <= nimiapppackage.MaxAppInfoBytes {
-			if file, err := directory.Open("app-info.json"); err == nil {
-				raw, err := io.ReadAll(io.LimitReader(file, nimiapppackage.MaxAppInfoBytes+1))
-				file.Close()
-				if err == nil && len(raw) <= nimiapppackage.MaxAppInfoBytes {
-					if info, err := nimiapppackage.ParseAppInfo(raw); err == nil {
-						program.DisplayName, program.Version, program.TargetID = info.DisplayName, info.Version, info.TargetID
-					}
-				}
-			}
-		}
-		directory.Close()
-		programs = append(programs, program)
-	}
-	return programs, nil
 }

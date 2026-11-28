@@ -8,8 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/nimiplatform/nimi/runtime/internal/sharedpublish"
 )
 
 const managedPythonRuntimeManifestFileName = "python-runtime.manifest.json"
@@ -48,11 +46,6 @@ func writeManagedPythonRuntimeManifest(root string, interpreterPath string, vers
 		}
 		return errors.New("managed Python owner manifest differs from the verified interpreter")
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	// uv has finished populating the version root. Publish shared access,
-	// including the interpreter links, before making its receipt visible.
-	if err := sharedpublish.PrepareTree(root, filepath.Dir(root)); err != nil {
 		return err
 	}
 	return os.WriteFile(filename, payload, 0o444)

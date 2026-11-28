@@ -72,9 +72,7 @@ enum {
     NIMI_MACOS_ACL_PRODUCT_CONTROL_DIRECTORY = 2,
     NIMI_MACOS_ACL_DATA_DIRECTORY = 3,
     NIMI_MACOS_ACL_MODIFY_FILE = 4,
-    NIMI_MACOS_ACL_DATA_FILE = 5,
     NIMI_MACOS_ACL_SHARED_DIRECTORY = 6,
-    NIMI_MACOS_ACL_SHARED_FILE = 7,
     NIMI_MACOS_ACL_SELECTED_ROOT = 8,
 };
 
@@ -131,7 +129,7 @@ static int nimi_fixed_runtime_service_uid(uid_t *output) {
 }
 
 static bool nimi_acl_is_shared(int policy) {
-    return policy == NIMI_MACOS_ACL_SHARED_DIRECTORY || policy == NIMI_MACOS_ACL_SHARED_FILE;
+    return policy == NIMI_MACOS_ACL_SHARED_DIRECTORY;
 }
 
 static int nimi_acl_policy(int policy, mode_t file_mode,
@@ -164,14 +162,7 @@ static int nimi_acl_policy(int policy, mode_t file_mode,
             *expected_permissions = NIMI_MACOS_ACL_MODIFY_MASK | ACL_DELETE_CHILD;
             *expected_flags = ACL_ENTRY_DIRECTORY_INHERIT;
             return 0;
-        case NIMI_MACOS_ACL_SHARED_FILE:
-            if (!S_ISREG(file_mode)) return EINVAL;
-            *expected_permissions = NIMI_MACOS_ACL_MODIFY_MASK;
-            if ((file_mode & 0111) == 0) *expected_permissions &= ~ACL_EXECUTE;
-            *expected_flags = 0;
-            return 0;
         case NIMI_MACOS_ACL_MODIFY_FILE:
-        case NIMI_MACOS_ACL_DATA_FILE:
             if (!S_ISREG(file_mode)) return EINVAL;
             *expected_permissions = NIMI_MACOS_ACL_MODIFY_MASK;
             *expected_flags = 0;
@@ -260,7 +251,7 @@ static int nimi_inspect_fixed_runtime_acl(const char *path, uid_t expected_owner
     struct stat info;
     if (lstat(path, &info) != 0) return errno == 0 ? EIO : errno;
     int is_data_path = policy == NIMI_MACOS_ACL_SELECTED_ROOT || policy == NIMI_MACOS_ACL_DATA_DIRECTORY ||
-        policy == NIMI_MACOS_ACL_DATA_FILE || nimi_acl_is_shared(policy);
+        nimi_acl_is_shared(policy);
     int owner_is_admitted = is_data_path || info.st_uid == expected_owner ||
         (policy == NIMI_MACOS_ACL_MODIFY_FILE && info.st_uid == runtime_owner);
     if (S_ISLNK(info.st_mode) || !owner_is_admitted ||
@@ -278,7 +269,6 @@ static int nimi_inspect_fixed_runtime_acl(const char *path, uid_t expected_owner
         return errno == 0 ? EIO : errno;
     }
     int exact_owner_files = 0, exact_runtime_files = 0;
-    int matching_owner = 0;
     int exact_owner = 0;
     uuid_t owner_uuid;
     if (nimi_acl_is_shared(policy)) {
@@ -312,26 +302,30 @@ static int nimi_inspect_fixed_runtime_acl(const char *path, uid_t expected_owner
                 break;
             }
         }
+        uint32_t semantic_flags = flags & ~(uint32_t)ACL_ENTRY_INHERITED;
+        int applies = (flags & ACL_ENTRY_ONLY_INHERIT) == 0;
+        int sufficient = tag == ACL_EXTENDED_ALLOW && applies &&
+            (permissions & expected_permissions) == expected_permissions &&
+            (semantic_flags & expected_flags) == expected_flags;
+        acl_permset_mask_t file_access = NIMI_MACOS_ACL_MODIFY_MASK & ~(acl_permset_mask_t)ACL_EXECUTE;
         int shared_files = policy == NIMI_MACOS_ACL_SHARED_DIRECTORY && tag == ACL_EXTENDED_ALLOW &&
-            permissions == (NIMI_MACOS_ACL_MODIFY_MASK & ~(acl_permset_mask_t)ACL_EXECUTE) &&
-            (flags & ~(uint32_t)ACL_ENTRY_INHERITED) == NIMI_MACOS_ACL_SHARED_FILE_INHERITANCE;
+            (permissions & file_access) == file_access &&
+            (semantic_flags & NIMI_MACOS_ACL_SHARED_FILE_INHERITANCE) == NIMI_MACOS_ACL_SHARED_FILE_INHERITANCE;
         if (matches_runtime && shared_files) exact_runtime_files = 1;
         if (nimi_acl_is_shared(policy)) {
             int matches_owner = 0;
             status = nimi_acl_entry_matches_uuid(entry, owner_uuid, &matches_owner);
             if (status != 0) break;
             if (matches_owner) {
-                matching_owner++;
                 if (shared_files) exact_owner_files = 1;
-                if (tag == ACL_EXTENDED_ALLOW && permissions == expected_permissions &&
-                    (flags & ~(uint32_t)ACL_ENTRY_INHERITED) == expected_flags) exact_owner = 1;
+                if (tag == ACL_EXTENDED_DENY && (permissions & expected_permissions)) {status = EACCES; break;}
+                if (sufficient) exact_owner = 1;
             }
         }
         if (matches_runtime) {
             matching_entries++;
-            uint32_t semantic_flags = flags & ~(uint32_t)ACL_ENTRY_INHERITED;
-            if (tag == ACL_EXTENDED_ALLOW && permissions == expected_permissions &&
-                semantic_flags == expected_flags) {
+            if (is_data_path && tag == ACL_EXTENDED_DENY && (permissions & expected_permissions)) {status = EACCES; break;}
+            if (is_data_path ? sufficient : (tag == ACL_EXTENDED_ALLOW && permissions == expected_permissions && semantic_flags == expected_flags)) {
                 exact_entry = 1;
             }
         }
@@ -345,8 +339,8 @@ static int nimi_inspect_fixed_runtime_acl(const char *path, uid_t expected_owner
     acl_free(acl);
     if (status != 0) return status;
     int shared_directory = policy == NIMI_MACOS_ACL_SHARED_DIRECTORY;
-    *exact = matching_entries == 1 + shared_directory && exact_entry &&
-        (!nimi_acl_is_shared(policy) || (matching_owner == 1 + shared_directory && exact_owner)) &&
+    *exact = (is_data_path || matching_entries == 1) && exact_entry &&
+        (!nimi_acl_is_shared(policy) || exact_owner) &&
         (!shared_directory || (exact_runtime_files && exact_owner_files));
     return 0;
 }
@@ -487,7 +481,7 @@ static int nimi_prepare_acl_for_principals(const char *path, int policy, uid_t o
     struct stat info;
     if (lstat(path, &info) != 0) return errno == 0 ? EIO : errno;
     int is_data_path = policy == NIMI_MACOS_ACL_SELECTED_ROOT || policy == NIMI_MACOS_ACL_DATA_DIRECTORY ||
-        policy == NIMI_MACOS_ACL_DATA_FILE || nimi_acl_is_shared(policy);
+        nimi_acl_is_shared(policy);
     if (!is_data_path && info.st_uid == runtime_uid) return EACCES;
     acl_permset_mask_t expected_permissions = 0;
     uint32_t expected_flags = 0;
@@ -498,21 +492,18 @@ static int nimi_prepare_acl_for_principals(const char *path, int policy, uid_t o
     if (current == NULL && (errno == ENOENT || errno == ENOATTR)) current = acl_init(0);
     if (current == NULL) return errno == 0 ? EIO : errno;
     acl_t next = NULL;
-    status = nimi_copy_acl_without_runtime(
-        current, runtime_uuid, expected_permissions, expected_flags, !is_data_path, &next);
+    if (is_data_path) {
+        next = acl_dup(current);
+        status = next == NULL ? (errno ? errno : ENOMEM) : 0;
+    } else {
+        status = nimi_copy_acl_without_runtime(current, runtime_uuid, expected_permissions, expected_flags, 1, &next);
+    }
     acl_free(current);
     if (status != 0) return status;
     if (nimi_acl_is_shared(policy)) {
         uuid_t owner_uuid;
         status = mbr_uid_to_uuid(owner, owner_uuid);
-        acl_t without_owner = NULL;
-        if (status == 0) {
-            status = nimi_copy_acl_without_runtime(next, owner_uuid, expected_permissions, expected_flags, 0, &without_owner);
-        }
-        acl_free(next);
-        if (status != 0) return status;
-        next = without_owner;
-        status = nimi_append_fixed_runtime_acl_entry(&next, owner_uuid, expected_permissions, expected_flags);
+        if (status == 0) status = nimi_append_fixed_runtime_acl_entry(&next, owner_uuid, expected_permissions, expected_flags);
         if (status == 0 && policy == NIMI_MACOS_ACL_SHARED_DIRECTORY) {
             acl_permset_mask_t file_permissions = NIMI_MACOS_ACL_MODIFY_MASK & ~(acl_permset_mask_t)ACL_EXECUTE;
             status = nimi_append_fixed_runtime_acl_entry(&next, owner_uuid, file_permissions, NIMI_MACOS_ACL_SHARED_FILE_INHERITANCE);

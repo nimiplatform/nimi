@@ -106,7 +106,7 @@ func validateProductControlRootPlatform(root string, security ProductControlData
 // validateProductControlDataRootPlatform rejects reparse traversal before a
 // Product Control-selected path is admitted as Runtime data storage. Existing
 // owner and sharing ACLs remain user-controlled. Fixed-service topology only
-// verifies the one exact inheritable service ACE prepared by the native host.
+// checks the service grant needed to use the selected tree.
 func validateProductControlDataRootPlatform(root string, security ProductControlDataRootSecurityBinding) error {
 	volumeRoot := filepath.VolumeName(root) + string(filepath.Separator)
 	if volumeRoot == string(filepath.Separator) || !strings.HasPrefix(root, volumeRoot) {
@@ -173,33 +173,28 @@ func validateWindowsProductControlDataRootACL(root string, runtimeServiceSID str
 		return fmt.Errorf("read data root DACL: %w", err)
 	}
 	if dacl == nil {
-		return fmt.Errorf("read data root DACL: DACL is unavailable")
+		return nil // An existing null data-plane DACL already grants access.
 	}
-	expectedFlags := uint8(0)
-	matchingServiceEntries := 0
-	exactServiceEntry := false
+	var granted uint32
 	for index := uint32(0); index < uint32(dacl.AceCount); index++ {
 		var ace *windows.ACCESS_ALLOWED_ACE
 		if err := windows.GetAce(dacl, index, &ace); err != nil || ace == nil {
 			return fmt.Errorf("read data root DACL entry %d: %w", index, err)
 		}
-		if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE &&
-			ace.Header.AceType != windows.ACCESS_DENIED_ACE_TYPE {
+		if ace.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0 || (ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE && ace.Header.AceType != windows.ACCESS_DENIED_ACE_TYPE) {
 			continue
 		}
 		entrySID := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
 		if !windows.EqualSid(entrySID, expectedService) {
 			continue
 		}
-		matchingServiceEntries++
-		if ace.Header.AceType == windows.ACCESS_ALLOWED_ACE_TYPE &&
-			ace.Header.AceFlags == expectedFlags &&
-			uint32(ace.Mask) == windowsProductControlFileModifyAccess {
-			exactServiceEntry = true
+		if ace.Header.AceType == windows.ACCESS_DENIED_ACE_TYPE && uint32(ace.Mask)&windowsProductControlFileModifyAccess != 0 {
+			return fmt.Errorf("data root denies fixed Runtime service SID access")
 		}
+		granted |= uint32(ace.Mask)
 	}
-	if matchingServiceEntries != 1 || !exactServiceEntry {
-		return fmt.Errorf("data root DACL lacks the one exact non-inheritable fixed Runtime service SID entry")
+	if granted&windowsProductControlFileModifyAccess != windowsProductControlFileModifyAccess {
+		return fmt.Errorf("data root lacks required fixed Runtime service SID access")
 	}
 	return nil
 }

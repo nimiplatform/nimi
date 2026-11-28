@@ -68,6 +68,13 @@ func (s *Service) CheckSyncDataRoot(dataRoot string) error {
 	return nil
 }
 
+func (s *Service) CheckSharedPrograms(ctx context.Context) error {
+	if s.appInstallCoordinator == nil {
+		return nil
+	}
+	return s.appInstallCoordinator.CheckSharedPrograms(ctx)
+}
+
 func (s *Service) CheckSyncManagedOwner(ctx context.Context, dataRoot string, owner appstorage.ManagedOwner) (bool, error) {
 	if err := s.CheckSyncDataRoot(dataRoot); err != nil {
 		return false, err

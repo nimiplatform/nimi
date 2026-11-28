@@ -1,9 +1,4 @@
 {
-  "sharedAppPrograms": {
-    "title": "Shared app program files",
-    "show": "Show files on this device",
-    "empty": "There are no shared app programs on this device."
-  },
   "pageTitle": "Storage & Data",
   "pageDescription": "Manage your data and storage preferences",
   "cacheCleared": "Cache cleared successfully.",

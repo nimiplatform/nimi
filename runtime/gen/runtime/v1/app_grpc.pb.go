@@ -29,8 +29,6 @@ const (
 	RuntimeAppPackageService_ListAppPackageJobs_FullMethodName            = "/nimi.runtime.v1.RuntimeAppPackageService/ListAppPackageJobs"
 	RuntimeAppPackageService_GetAppPackageJob_FullMethodName              = "/nimi.runtime.v1.RuntimeAppPackageService/GetAppPackageJob"
 	RuntimeAppPackageService_StartAppPackageInstall_FullMethodName        = "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageInstall"
-	RuntimeAppPackageService_ListSharedAppPrograms_FullMethodName         = "/nimi.runtime.v1.RuntimeAppPackageService/ListSharedAppPrograms"
-	RuntimeAppPackageService_RemoveSharedAppPackage_FullMethodName        = "/nimi.runtime.v1.RuntimeAppPackageService/RemoveSharedAppPackage"
 	RuntimeAppPackageService_StartAppPackageRepair_FullMethodName         = "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageRepair"
 	RuntimeAppPackageService_StartAppPackageUpdate_FullMethodName         = "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUpdate"
 	RuntimeAppPackageService_StartAppPackageUninstall_FullMethodName      = "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUninstall"
@@ -58,8 +56,6 @@ type RuntimeAppPackageServiceClient interface {
 	ListAppPackageJobs(ctx context.Context, in *ListAppPackageJobsRequest, opts ...grpc.CallOption) (*ListAppPackageJobsResponse, error)
 	GetAppPackageJob(ctx context.Context, in *GetAppPackageJobRequest, opts ...grpc.CallOption) (*GetAppPackageJobResponse, error)
 	StartAppPackageInstall(ctx context.Context, in *StartAppPackageInstallRequest, opts ...grpc.CallOption) (*StartAppPackageInstallResponse, error)
-	ListSharedAppPrograms(ctx context.Context, in *ListSharedAppProgramsRequest, opts ...grpc.CallOption) (*ListSharedAppProgramsResponse, error)
-	RemoveSharedAppPackage(ctx context.Context, in *RemoveSharedAppPackageRequest, opts ...grpc.CallOption) (*RemoveSharedAppPackageResponse, error)
 	StartAppPackageRepair(ctx context.Context, in *StartAppPackageRepairRequest, opts ...grpc.CallOption) (*StartAppPackageRepairResponse, error)
 	StartAppPackageUpdate(ctx context.Context, in *StartAppPackageUpdateRequest, opts ...grpc.CallOption) (*StartAppPackageUpdateResponse, error)
 	StartAppPackageUninstall(ctx context.Context, in *StartAppPackageUninstallRequest, opts ...grpc.CallOption) (*StartAppPackageUninstallResponse, error)
@@ -177,26 +173,6 @@ func (c *runtimeAppPackageServiceClient) StartAppPackageInstall(ctx context.Cont
 	return out, nil
 }
 
-func (c *runtimeAppPackageServiceClient) ListSharedAppPrograms(ctx context.Context, in *ListSharedAppProgramsRequest, opts ...grpc.CallOption) (*ListSharedAppProgramsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListSharedAppProgramsResponse)
-	err := c.cc.Invoke(ctx, RuntimeAppPackageService_ListSharedAppPrograms_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *runtimeAppPackageServiceClient) RemoveSharedAppPackage(ctx context.Context, in *RemoveSharedAppPackageRequest, opts ...grpc.CallOption) (*RemoveSharedAppPackageResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RemoveSharedAppPackageResponse)
-	err := c.cc.Invoke(ctx, RuntimeAppPackageService_RemoveSharedAppPackage_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *runtimeAppPackageServiceClient) StartAppPackageRepair(ctx context.Context, in *StartAppPackageRepairRequest, opts ...grpc.CallOption) (*StartAppPackageRepairResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(StartAppPackageRepairResponse)
@@ -285,8 +261,6 @@ type RuntimeAppPackageServiceServer interface {
 	ListAppPackageJobs(context.Context, *ListAppPackageJobsRequest) (*ListAppPackageJobsResponse, error)
 	GetAppPackageJob(context.Context, *GetAppPackageJobRequest) (*GetAppPackageJobResponse, error)
 	StartAppPackageInstall(context.Context, *StartAppPackageInstallRequest) (*StartAppPackageInstallResponse, error)
-	ListSharedAppPrograms(context.Context, *ListSharedAppProgramsRequest) (*ListSharedAppProgramsResponse, error)
-	RemoveSharedAppPackage(context.Context, *RemoveSharedAppPackageRequest) (*RemoveSharedAppPackageResponse, error)
 	StartAppPackageRepair(context.Context, *StartAppPackageRepairRequest) (*StartAppPackageRepairResponse, error)
 	StartAppPackageUpdate(context.Context, *StartAppPackageUpdateRequest) (*StartAppPackageUpdateResponse, error)
 	StartAppPackageUninstall(context.Context, *StartAppPackageUninstallRequest) (*StartAppPackageUninstallResponse, error)
@@ -332,12 +306,6 @@ func (UnimplementedRuntimeAppPackageServiceServer) GetAppPackageJob(context.Cont
 }
 func (UnimplementedRuntimeAppPackageServiceServer) StartAppPackageInstall(context.Context, *StartAppPackageInstallRequest) (*StartAppPackageInstallResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method StartAppPackageInstall not implemented")
-}
-func (UnimplementedRuntimeAppPackageServiceServer) ListSharedAppPrograms(context.Context, *ListSharedAppProgramsRequest) (*ListSharedAppProgramsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListSharedAppPrograms not implemented")
-}
-func (UnimplementedRuntimeAppPackageServiceServer) RemoveSharedAppPackage(context.Context, *RemoveSharedAppPackageRequest) (*RemoveSharedAppPackageResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method RemoveSharedAppPackage not implemented")
 }
 func (UnimplementedRuntimeAppPackageServiceServer) StartAppPackageRepair(context.Context, *StartAppPackageRepairRequest) (*StartAppPackageRepairResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method StartAppPackageRepair not implemented")
@@ -560,42 +528,6 @@ func _RuntimeAppPackageService_StartAppPackageInstall_Handler(srv interface{}, c
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RuntimeAppPackageService_ListSharedAppPrograms_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListSharedAppProgramsRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAppPackageServiceServer).ListSharedAppPrograms(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAppPackageService_ListSharedAppPrograms_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAppPackageServiceServer).ListSharedAppPrograms(ctx, req.(*ListSharedAppProgramsRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RuntimeAppPackageService_RemoveSharedAppPackage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RemoveSharedAppPackageRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAppPackageServiceServer).RemoveSharedAppPackage(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAppPackageService_RemoveSharedAppPackage_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAppPackageServiceServer).RemoveSharedAppPackage(ctx, req.(*RemoveSharedAppPackageRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _RuntimeAppPackageService_StartAppPackageRepair_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(StartAppPackageRepairRequest)
 	if err := dec(in); err != nil {
@@ -768,14 +700,6 @@ var RuntimeAppPackageService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "StartAppPackageInstall",
 			Handler:    _RuntimeAppPackageService_StartAppPackageInstall_Handler,
-		},
-		{
-			MethodName: "ListSharedAppPrograms",
-			Handler:    _RuntimeAppPackageService_ListSharedAppPrograms_Handler,
-		},
-		{
-			MethodName: "RemoveSharedAppPackage",
-			Handler:    _RuntimeAppPackageService_RemoveSharedAppPackage_Handler,
 		},
 		{
 			MethodName: "StartAppPackageRepair",

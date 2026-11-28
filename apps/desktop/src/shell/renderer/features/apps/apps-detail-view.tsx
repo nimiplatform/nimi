@@ -597,7 +597,7 @@ function InstalledAppsDetailView({
   const catalog = entry.catalogTarget;
   const installedRun = entry.run && 'accessAvailable' in entry.run ? entry.run : null;
   const focusFailure = activeAction === 'launch' ? null : installedFocusFailure(installedRun);
-  const [confirmPackageAction, setConfirmPackageAction] = useState<'uninstall' | 'remove-files' | null>(null);
+  const [confirmUninstall, setConfirmUninstall] = useState(false);
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [copiedAppId, setCopiedAppId] = useState(false);
   const copyResetTimerRef = useRef<number | null>(null);
@@ -753,20 +753,13 @@ function InstalledAppsDetailView({
         : <Copy className="h-4 w-4" aria-hidden="true" />,
       onSelect: copyAppId,
     },
-    ...(canRequestUninstall(entry) && !entry.committedRelease?.programFilesMissing ? [{
-      id: 'remove-files',
-      label: t('Apps.action.removeFiles'),
-      icon: <Trash2 className="h-4 w-4" aria-hidden="true" />,
-      disabled: actionsDisabled || Boolean(installedRun?.state === 'running' || installedStartPending),
-      onSelect: () => setConfirmPackageAction('remove-files'),
-    }] : []),
     ...(canRequestUninstall(entry) ? [{
       id: 'uninstall',
       label: t('Apps.action.uninstall'),
       icon: <Trash2 className="h-4 w-4" aria-hidden="true" />,
       tone: 'danger' as const,
       disabled: actionsDisabled,
-      onSelect: () => setConfirmPackageAction('uninstall'),
+      onSelect: () => setConfirmUninstall(true),
     }] : []),
   ];
 
@@ -1101,18 +1094,18 @@ function InstalledAppsDetailView({
       />
 
       <ConfirmDialog
-        open={confirmPackageAction !== null}
-        title={t(confirmPackageAction === 'remove-files' ? 'Apps.action.removeFiles' : 'Apps.confirm.uninstall.title')}
-        message={t(confirmPackageAction === 'remove-files' ? 'Apps.confirm.removeFiles' : 'Apps.confirm.uninstall.message', { app: entry.identity.displayName })}
-        confirmLabel={t(confirmPackageAction === 'remove-files' ? 'Apps.action.removeFiles' : 'Apps.action.uninstall')}
+        open={confirmUninstall}
+        title={t('Apps.confirm.uninstall.title')}
+        message={t('Apps.confirm.uninstall.message', { app: entry.identity.displayName })}
+        confirmLabel={t('Apps.action.uninstall')}
         cancelLabel={t('Common.cancel')}
         confirmTone="danger"
-        pending={confirmPackageAction !== null && activeAction === confirmPackageAction}
+        pending={confirmUninstall && activeAction === 'uninstall'}
         onConfirm={() => {
-          if (confirmPackageAction) onAction(confirmPackageAction);
-          setConfirmPackageAction(null);
+          onAction('uninstall');
+          setConfirmUninstall(false);
         }}
-        onClose={() => setConfirmPackageAction(null)}
+        onClose={() => setConfirmUninstall(false)}
       />
     </div>
   );

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -79,7 +78,7 @@ func TestCheckSyncPreservesRetiredAudioPackageAndStillReportsDamage(t *testing.T
 		t.Fatal(err)
 	}
 	entry := &RegistryEntry{Engine: EngineAudioCPP, Version: old, Platform: identity.Platform, BinaryPath: filepath.Join(dir, identity.ExecutableName),
-		AssetName: strings.Replace(identity.AssetName, AudioCppPackageVersion, old, 1), AcceleratorPlane: identity.AcceleratorPlane,
+		AssetName: "audiocpp-previous-layout.zip", AcceleratorPlane: identity.AcceleratorPlane,
 		SHA256: sha256Hex([]byte("old archive")), BinarySHA256: hashes[identity.ExecutableName], AudioCppFileSHA256: hashes}
 	if err := manager.registry.Put(entry); err != nil {
 		t.Fatal(err)

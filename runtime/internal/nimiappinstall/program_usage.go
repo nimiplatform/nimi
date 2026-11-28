@@ -1,0 +1,272 @@
+package nimiappinstall
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/nimiplatform/nimi/runtime/internal/nimiapppackage"
+)
+
+const cleanupPending = "program-cleanup-pending"
+const programRetained = "program-retained"
+
+// @nimi-authority: rule.nimi.runtime.app-surface.r045
+// The existing package commit lock serializes reservations, registration commits,
+// snapshot publication and deletion. Only the currently bound slot writes.
+func (c *Coordinator) publishUsage(ctx context.Context, reserve string) (map[string]bool, error) {
+	used, err := c.lifecycle.InstalledProgramDigests(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, digest := range c.reservedPrograms {
+		used[digest] = true
+	}
+	if reserve != "" {
+		used[reserve] = true
+	}
+	names := slices.AppendSeq(make([]string, 0, len(used)), maps.Keys(used))
+	slices.Sort(names)
+	payload, err := json.Marshal(names)
+	if err != nil {
+		return nil, err
+	}
+	path := filepath.Join("leases", c.usageSlot+".json")
+	previous, err := c.packagesRoot.ReadFile(path)
+	if err == nil && bytes.Equal(payload, previous) {
+		return used, nil
+	}
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	tmp := filepath.Join("leases", "."+c.usageSlot+"-"+rand.Text())
+	f, err := c.packagesRoot.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+	if err != nil {
+		return nil, err
+	}
+	defer c.packagesRoot.Remove(tmp)
+	if _, err = f.Write(payload); err == nil {
+		err = f.Chmod(0644)
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if err = errors.Join(err, f.Close()); err != nil {
+		return nil, err
+	}
+	if err = replaceUsageFile(c.packagesRoot, tmp, path); err != nil {
+		return nil, err
+	}
+	return used, nil
+}
+
+func (c *Coordinator) reserveSharedProgram(ctx context.Context, jobID, digest, directory string) (bool, error) {
+	c.sharedPackagesMu.Lock()
+	defer c.sharedPackagesMu.Unlock()
+	if _, err := os.Lstat(directory); errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	c.reservedPrograms[jobID] = digest
+	if _, err := c.publishUsage(ctx, ""); err != nil {
+		delete(c.reservedPrograms, jobID)
+		return false, err
+	}
+	return true, nil
+}
+
+func (c *Coordinator) releaseReservation(jobID string) {
+	c.sharedPackagesMu.Lock()
+	defer c.sharedPackagesMu.Unlock()
+	delete(c.reservedPrograms, jobID)
+	ctx, cancel := context.WithTimeout(context.Background(), installCommitTimeout)
+	defer cancel()
+	if _, err := c.publishUsage(ctx, ""); err != nil && c.logger != nil {
+		c.logger.Warn("pending App program usage recovery", "error", err)
+	}
+}
+
+func (c *Coordinator) readUsage(slot string) ([]string, error) {
+	data, err := c.packagesRoot.ReadFile(filepath.Join("leases", slot+".json"))
+	if err != nil {
+		return nil, err
+	}
+	var values []string
+	if err := json.Unmarshal(data, &values); err != nil || values == nil {
+		return nil, fmt.Errorf("invalid App program use in %s", slot)
+	}
+	for _, digest := range values {
+		if _, err := sharedProgramName(digest); err != nil {
+			return nil, err
+		}
+	}
+	return values, nil
+}
+
+func (c *Coordinator) usedProgramDigests(ctx context.Context, candidates map[string]bool) (map[string]bool, error) {
+	// Capture an interrupted reservation before replacing our slot's projection.
+	if candidates != nil {
+		before, err := c.readUsage(c.usageSlot)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		for _, digest := range before {
+			candidates[digest] = true
+		}
+	}
+	used, err := c.publishUsage(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, slot := range []string{"core", "dev-local", "dev-official"} {
+		if slot == c.usageSlot {
+			continue
+		}
+		state := filepath.Join(c.kernel.DataRoot(), strings.Replace(slot, "-", string(filepath.Separator), 1))
+		info, statErr := os.Lstat(state)
+		absent := errors.Is(statErr, fs.ErrNotExist)
+		if absent && candidates == nil {
+			continue
+		}
+		if statErr == nil && (!info.IsDir() || info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0) {
+			return nil, fmt.Errorf("invalid App environment %s", slot)
+		}
+		values, err := c.readUsage(slot)
+		if absent && errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("App program use in %s is unknown: %w", slot, err)
+		}
+		for _, digest := range values {
+			if absent {
+				candidates[digest] = true
+			} else {
+				used[digest] = true
+			}
+		}
+	}
+	return used, nil
+}
+
+// A single rename withdraws the release. A busy file or interrupted removal
+// leaves either the original publication or the existing recoverable trash.
+func (c *Coordinator) removeUnusedProgram(digest string) error {
+	name, err := sharedProgramName(digest)
+	if err != nil {
+		return err
+	}
+	trash := removedSharedProgramPrefix + name
+	if err = c.programsRoot.RemoveAll(trash); err != nil {
+		return err
+	}
+	if err = c.programsRoot.Rename(name, trash); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return c.programsRoot.RemoveAll(trash)
+}
+
+func (c *Coordinator) finishUsage(ctx context.Context, digest string) (string, error) {
+	used, err := c.usedProgramDigests(ctx, nil)
+	if err != nil {
+		return cleanupPending, err
+	}
+	if used[digest] {
+		return programRetained, nil
+	}
+	if err = c.removeUnusedProgram(digest); err != nil {
+		return cleanupPending, err
+	}
+	return "", nil
+}
+
+// @nimi-authority: rule.nimi.platform.product-lifecycle.p-mig-006b
+func (c *Coordinator) CheckSharedPrograms(ctx context.Context) error {
+	c.operations.RLock()
+	defer c.operations.RUnlock()
+	c.sharedPackagesMu.Lock()
+	defer c.sharedPackagesMu.Unlock()
+	if c.isClosing() {
+		return ErrInstallQuiescing
+	}
+	return c.reconcileUnusedPrograms(ctx)
+}
+
+func (c *Coordinator) reconcileUnusedPrograms(ctx context.Context) error {
+	candidates := make(map[string]bool)
+	used, err := c.usedProgramDigests(ctx, candidates)
+	if err != nil {
+		return err
+	}
+	jobs, err := c.lifecycle.ListJobs(ctx)
+	if err != nil {
+		return err
+	}
+	for _, job := range jobs {
+		if job.PreviousRelease != nil {
+			candidates[job.PreviousRelease.PayloadRootDigest] = true
+		}
+	}
+	var pending error
+	if err := c.recoverRemovedSharedPrograms(ctx); err != nil {
+		pending = err
+	}
+	for digest := range candidates {
+		if used[digest] {
+			continue
+		}
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		name, err := sharedProgramName(digest)
+		if err != nil {
+			return err
+		}
+		dir := filepath.Join(c.programsRoot.Name(), name)
+		info, err := c.programsRoot.Lstat(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err == nil && (!info.IsDir() || info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0) {
+			err = ErrReleasePublication
+		}
+		// Require both owner evidence and matching bytes before orphan recovery.
+		if err == nil {
+			err = nimiapppackage.VerifyUnclaimedProgram(ctx, dir, digest)
+		}
+		if err == nil {
+			err = c.removeUnusedProgram(digest)
+		}
+		if err != nil {
+			pending = errors.Join(pending, fmt.Errorf("clean shared App %s: %w", digest, err))
+		}
+	}
+	if pending != nil {
+		return pending
+	}
+	for _, job := range jobs {
+		if job.ReasonCode == cleanupPending && job.PreviousRelease != nil {
+			reason := ""
+			if used[job.PreviousRelease.PayloadRootDigest] {
+				reason = programRetained
+			}
+			if _, err = c.lifecycle.SetUninstallCleanup(ctx, job.JobID, reason); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

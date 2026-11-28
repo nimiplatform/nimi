@@ -27,22 +27,26 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 	}
 	expectedEnvironments := filepath.Join(filepath.Clean(strings.TrimSpace(dataRoot)), "environments")
 	expectedDependencies := filepath.Join(filepath.Clean(strings.TrimSpace(dataRoot)), "dependencies")
-	if !sameManagedPath(m.baseDir, expectedEnvironments) || !sameManagedPath(m.depsDir, expectedDependencies) {
+	base, deps, registry := m.baseDir, m.depsDir, m.registry
+	if m.fixedService && m.sharedRegistry != nil {
+		base, deps, registry = m.sharedBaseDir, m.sharedDepsDir, m.sharedRegistry
+	}
+	if !sameManagedPath(base, expectedEnvironments) || !sameManagedPath(deps, expectedDependencies) {
 		return []ManagedEnvironmentCheckResult{{Kind: "environment_owner", Status: "failed", Reason: "ENVIRONMENT_MANAGER_ROOT_MISMATCH"}}
 	}
 	if ctx.Err() != nil {
 		return []ManagedEnvironmentCheckResult{{Kind: "environment_owner", Status: "failed", Reason: "RUN_INTERRUPTED"}}
 	}
-	rebasedEntries, rebaseErr := m.registry.commitPendingRebases()
+	rebasedEntries, rebaseErr := registry.commitPendingRebases()
 	results := make([]ManagedEnvironmentCheckResult, 0)
-	for _, conflict := range m.registry.Conflicts() {
+	for _, conflict := range registry.Conflicts() {
 		results = append(results, ManagedEnvironmentCheckResult{
 			Kind: "engine_registry", Reference: conflict.Reference, Status: "conflict", Reason: conflict.Reason,
 		})
 	}
 	platform = strings.ToLower(strings.TrimSpace(platform))
 	claimedEnvironmentEntries := map[string]struct{}{"registry.json": {}, "python-profiles": {}, "python": {}, "managed-image-backends": {}}
-	for _, entry := range m.registry.List() {
+	for _, entry := range registry.List() {
 		if ctx.Err() != nil {
 			return append(results, ManagedEnvironmentCheckResult{Kind: "engine_registry", Status: "failed", Reason: "RUN_INTERRUPTED"})
 		}
@@ -86,7 +90,7 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 		results = append(results, result)
 	}
 
-	uvRoot := filepath.Join(m.depsDir, "uv")
+	uvRoot := filepath.Join(deps, "uv")
 	var uvStatus UVToolDependencyStatus
 	uvReady := false
 	if spec, ok := managedUVArchiveSpecForCurrentHost(); ok {
@@ -101,7 +105,7 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 		}
 	}
 
-	pythonRoot := engineVersionDir(m.baseDir, EngineKind("python"), ManagedPythonVersion)
+	pythonRoot := engineVersionDir(base, EngineKind("python"), ManagedPythonVersion)
 	pythonPath, pythonFound, pythonDiscoverErr := discoverManagedPythonRuntime(pythonRoot, ManagedPythonVersion)
 	pythonReady := pythonDiscoverErr == nil && pythonFound && verifyManagedPythonRuntimeManifest(pythonRoot, pythonPath)
 	if _, err := os.Lstat(pythonRoot); err == nil || pythonFound {
@@ -124,8 +128,8 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 		results = append(results, pythonResult)
 	}
 
-	cacheRoot := filepath.Join(m.depsDir, "python-package-cache")
-	profilesRoot := filepath.Join(m.baseDir, "python-profiles")
+	cacheRoot := filepath.Join(deps, "python-package-cache")
+	profilesRoot := filepath.Join(base, "python-profiles")
 	rebuiltProfiles := make(map[string]struct{})
 	if entries, err := os.ReadDir(profilesRoot); err == nil {
 		for _, entry := range entries {
@@ -202,9 +206,9 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 		if ctx.Err() != nil {
 			return append(results, ManagedEnvironmentCheckResult{Kind: "accelerator_dependency", Reference: dependencyID, Status: "failed", Reason: "RUN_INTERRUPTED"})
 		}
-		status := m.ResolveSharedAcceleratorDependency(dependencyID, "")
+		status := resolveAcceleratorAt(filepath.Join(deps, "accelerator-dependencies"), dependencyID, "")
 		spec, _ := sharedAcceleratorDependencySpecForID(dependencyID)
-		root := filepath.Join(m.depsDir, "accelerator-dependencies", spec.ManagedSource.InstallDirName)
+		root := filepath.Join(deps, "accelerator-dependencies", spec.ManagedSource.InstallDirName)
 		if _, err := os.Lstat(root); os.IsNotExist(err) {
 			continue
 		}
@@ -219,11 +223,12 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 		results = append(results, result)
 	}
 	results = append(results, checkSyncFixedDependencies(ctx, dataRoot)...)
-	results = append(results, unclaimedManagedRootEntries(m.baseDir, "environments", claimedEnvironmentEntries)...)
-	results = append(results, unclaimedManagedRootEntries(filepath.Join(m.depsDir, "accelerator-dependencies"), "dependencies/accelerator-dependencies", map[string]struct{}{
+	results = append(results, unclaimedManagedRootEntries(base, "environments", claimedEnvironmentEntries)...)
+	results = append(results, unclaimedManagedRootEntries(filepath.Join(deps, "accelerator-dependencies"), "dependencies/accelerator-dependencies", map[string]struct{}{
 		nvidiaCUDAUserSpaceRuntimeManagedSource.InstallDirName: {}, nvidiaCUDA13UserSpaceRuntimeManagedSource.InstallDirName: {},
 	})...)
-	results = append(results, unclaimedManagedRootEntries(m.depsDir, "dependencies", map[string]struct{}{
+	results = append(results, unclaimedManagedRootEntries(deps, "dependencies", map[string]struct{}{
+		"release-archives": {}, "wheels": {},
 		"uv": {}, "python-package-cache": {}, "accelerator-dependencies": {}, "media-codec": {},
 	})...)
 	sort.Slice(results, func(i, j int) bool {
@@ -255,11 +260,23 @@ func (m *Manager) checkSyncEngineRelease(entry *RegistryEntry) (retired bool, er
 		if err != nil {
 			return true, err
 		}
-		name := strings.Replace(identity.AssetName, AudioCppPackageVersion, entry.Version, 1)
 		archiveHash, err := hex.DecodeString(entry.SHA256)
-		if err != nil || len(archiveHash) != sha256.Size || entry.AssetName != name || entry.AcceleratorPlane != identity.AcceleratorPlane {
+		if err != nil || len(archiveHash) != sha256.Size || !filepath.IsLocal(entry.AssetName) || filepath.Base(entry.AssetName) != entry.AssetName || entry.AcceleratorPlane == "" {
 			return true, errors.New("incomplete retired audio.cpp release identity")
 		}
+		// Retired archives may predate today's file list and naming scheme.
+		// Verify the recorded release's own files without admitting it to run.
+		if entry.AudioCppFileSHA256[identity.ExecutableName] == "" {
+			return true, errors.New("missing retired audio.cpp executable digest")
+		}
+		identity.AdmittedFiles = nil
+		for name := range entry.AudioCppFileSHA256 {
+			if !filepath.IsLocal(name) || name == "." || filepath.Base(name) != name || strings.ContainsAny(name, `\/:`) {
+				return true, errors.New("invalid retired audio.cpp file locator")
+			}
+			identity.AdmittedFiles = append(identity.AdmittedFiles, name)
+		}
+		sort.Strings(identity.AdmittedFiles)
 		_, err = verifyAudioCppRecordedFiles(entry, identity)
 		return true, err
 	default:
@@ -288,6 +305,11 @@ func checkSyncProfileInterpreter(profileRoot, verifiedPython string, pythonReady
 }
 
 func (m *Manager) verifyExistingPythonDependencyProfileForCheckSync(ctx context.Context, profileRoot, cacheRoot, uvPath string, manifest PythonDependencyProfileManifest) (PythonDependencyProfileStatus, error) {
+	// Discovery by the fixed service requires its own verification of this
+	// generation for both copied interpreters and venv links.
+	if m.fixedService {
+		return PythonDependencyProfileStatus{}, errPythonProfileActivationCheckRequired
+	}
 	generationDigest, err := pythonDependencyProfileGenerationDigest(profileRoot)
 	if err != nil {
 		return PythonDependencyProfileStatus{}, err
@@ -299,11 +321,6 @@ func (m *Manager) verifyExistingPythonDependencyProfileForCheckSync(ctx context.
 		status := clonePythonDependencyProfileStatus(cached.Status)
 		status.Reused = true
 		return status, nil
-	}
-	// Discovery by the fixed service requires its own verification of this
-	// generation for both copied interpreters and venv links.
-	if m.fixedService {
-		return PythonDependencyProfileStatus{}, errPythonProfileActivationCheckRequired
 	}
 	status, err := verifyPythonDependencyProfile(ctx, runCommandOutput, profileRoot, cacheRoot, uvPath, manifest.ValidationConsumer, manifest.Identity, true)
 	if err != nil {
@@ -320,6 +337,9 @@ func (m *Manager) verifyExistingPythonDependencyProfileForCheckSync(ctx context.
 }
 
 func (m *Manager) rebuildPythonDependencyProfileFromLocal(ctx context.Context, manifest PythonDependencyProfileManifest) (PythonDependencyProfileStatus, bool) {
+	if m.fixedService {
+		return PythonDependencyProfileStatus{}, false
+	}
 	spec, ok := managedUVArchiveSpecForCurrentHost()
 	if !ok {
 		return PythonDependencyProfileStatus{}, false

@@ -138,6 +138,7 @@ const (
 
 	macOSACLFileInherit      = uint32(C.ACL_ENTRY_FILE_INHERIT)
 	macOSACLDirectoryInherit = uint32(C.ACL_ENTRY_DIRECTORY_INHERIT)
+	macOSACLOnlyInherit      = uint32(C.ACL_ENTRY_ONLY_INHERIT)
 	macOSACLInherited        = uint32(C.ACL_ENTRY_INHERITED)
 	macOSACLSynchronize      = uint64(C.ACL_SYNCHRONIZE)
 
@@ -311,12 +312,22 @@ func validateMacOSDataRootRuntimeACL(
 	if err != nil {
 		return fmt.Errorf("read data root ACL: %w", err)
 	}
-	return validateMacOSRuntimeACLEntryState(
-		entries,
-		runtimeServiceUID,
-		expectedPermissions,
-		expectedFlags,
-	)
+	var allowed uint64
+	for _, entry := range entries {
+		if entry.identifierType != macOSACLIdentityUser || entry.identifier != runtimeServiceUID || entry.flags&macOSACLOnlyInherit != 0 {
+			continue
+		}
+		if entry.tagType != macOSACLAllow && entry.permissions&expectedPermissions != 0 {
+			return fmt.Errorf("data root denies fixed Runtime service UID access")
+		}
+		if entry.tagType == macOSACLAllow && entry.flags&expectedFlags == expectedFlags {
+			allowed |= entry.permissions
+		}
+	}
+	if allowed&expectedPermissions != expectedPermissions {
+		return fmt.Errorf("data root lacks required fixed Runtime service UID access")
+	}
+	return nil
 }
 
 func validateMacOSDirectDirectoryChain(root string) (os.FileInfo, error) {

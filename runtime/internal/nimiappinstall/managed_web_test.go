@@ -381,7 +381,8 @@ func TestVerifiedSharedPackageCommitsInSeparateEnvironmentWithoutDownload(t *tes
 		t.Fatal(err)
 	}
 	stopped := func(string) error { return nil }
-	if err := installed.RemoveSharedPackage(ctx, result.Registration.RegistrationHandle, "", stopped); err != nil {
+	// Simulate program bytes lost outside Nimi; the registration survives for repair.
+	if err := os.RemoveAll(result.Registration.ProjectRoot); err != nil {
 		t.Fatal(err)
 	}
 	for _, reg := range []localappkernel.Registration{original, result.Registration} {
@@ -425,6 +426,23 @@ func TestVerifiedSharedPackageCommitsInSeparateEnvironmentWithoutDownload(t *tes
 	if save, err := devData.Read(ctx, devOwner, "save.json"); err != nil || string(save.JSONValue) != `"dev"` {
 		t.Fatalf("source private save after restore: %q, %v", save.JSONValue, err)
 	}
+	// The same installation may own the same bytes through two source classes.
+	second, err := installed.PrepareLocalPackage(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	added, err := installed.StartLocalPackage(ctx, second.Selector, "", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	added = waitQueueJob(t, installed.kernel, added.JobID, func(j localappkernel.PackageJob) bool { return terminalPackagePhase(j.Phase) })
+	if added.Phase != localappkernel.PackageJobCompleted {
+		t.Fatalf("second source: %+v", added)
+	}
+	imported, err := installed.lifecycle.GetCommittedRelease(ctx, expected.AppID, localappkernel.SourceClassUserImported)
+	if err != nil {
+		t.Fatal(err)
+	}
 	uninstall, err := installed.StartUninstall(ctx, result.Registration.RegistrationHandle)
 	if err != nil {
 		t.Fatal(err)
@@ -435,10 +453,6 @@ func TestVerifiedSharedPackageCommitsInSeparateEnvironmentWithoutDownload(t *tes
 	if _, err := os.Stat(original.ProjectRoot); err != nil {
 		t.Fatalf("private uninstall removed shared package: %v", err)
 	}
-	programs, err := installed.ListSharedPrograms(ctx)
-	if err != nil || len(programs) != 1 || programs[0].Digest != original.PayloadRootDigest || programs[0].Version != expected.Version {
-		t.Fatalf("shared program inventory: %+v %v", programs, err)
-	}
 	// Emulate the residual directory after a previous removal was interrupted.
 	// A new installation of the same digest can already be present.
 	withdrawn := filepath.Join(filepath.Dir(original.ProjectRoot), removedSharedProgramPrefix+filepath.Base(original.ProjectRoot))
@@ -448,7 +462,7 @@ func TestVerifiedSharedPackageCommitsInSeparateEnvironmentWithoutDownload(t *tes
 	if err := os.WriteFile(filepath.Join(withdrawn, "remaining-file"), []byte("partial cleanup"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := installed.Recover(ctx); err != nil {
+	if err := installed.CheckSharedPrograms(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(withdrawn); !os.IsNotExist(err) {
@@ -457,11 +471,30 @@ func TestVerifiedSharedPackageCommitsInSeparateEnvironmentWithoutDownload(t *tes
 	if missing, err := ProgramFilesMissing(original); err != nil || missing {
 		t.Fatalf("published program after cleanup: missing=%v, err=%v", missing, err)
 	}
-	if err := installed.RemoveSharedPackage(ctx, "", programs[0].Digest, stopped); err != nil {
+	source, err = openPackageOwner(sourceKernel)
+	if err != nil {
 		t.Fatal(err)
 	}
-	programs, err = installed.ListSharedPrograms(ctx)
-	if err != nil || len(programs) != 0 {
-		t.Fatalf("shared program after removal: %+v %v", programs, err)
+	defer source.Close()
+	source.audit = auditlog.New(64, 16)
+	last, err := source.StartUninstall(ctx, original.RegistrationHandle)
+	if err != nil {
+		t.Fatal(err)
 	}
+	last, err = source.CompleteUninstall(ctx, last.JobID, original.RegistrationHandle)
+	if err != nil || last.ReasonCode != programRetained {
+		t.Fatalf("remaining imported use was lost: %+v %v", last, err)
+	}
+	last, err = installed.StartUninstall(ctx, imported.RegistrationHandle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last, err = installed.CompleteUninstall(ctx, last.JobID, imported.RegistrationHandle)
+	if err != nil || last.ReasonCode != "" {
+		t.Fatalf("last uninstall: %+v %v", last, err)
+	}
+	if _, err := os.Stat(original.ProjectRoot); !os.IsNotExist(err) {
+		t.Fatalf("last uninstall retained program: %v", err)
+	}
+
 }

@@ -123,6 +123,9 @@ func productControlCheckSyncOwners(
 				result.Resources = append(result.Resources, checkSyncResource("managed_app_storage", "failed", "APP_STORAGE_ROOT_MISMATCH"))
 				return result
 			}
+			if err := apps.CheckSharedPrograms(ctx); err != nil {
+				result.Resources = append(result.Resources, checkSyncResource("shared_app_programs", "unavailable", "APP_PROGRAM_CLEANUP_PENDING"))
+			}
 			provider, generationProvider := account.(interface {
 				AuthenticatedRuntimeSecurityContext(context.Context) (*runtimev1.AccountProjection, uint64, bool)
 			})

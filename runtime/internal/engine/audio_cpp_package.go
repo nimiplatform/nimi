@@ -65,7 +65,7 @@ func (m *Manager) ensureAudioCppBinaryDependency(ctx context.Context, cfg Engine
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
 	archivePath := filepath.Join(tmpDir, identity.AssetName)
-	archiveHash, err := downloadURLToFileWithProgress(ctx, identity.ArchiveURL, archivePath, downloadProgressFromContext(ctx))
+	archiveHash, err := acquireReleaseArchive(m.archiveContext(ctx), identity.ArchiveURL, identity.ArchiveSHA256, archivePath, downloadProgressFromContext(ctx))
 	if err != nil {
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("download audio.cpp package: %w", err)
 	}

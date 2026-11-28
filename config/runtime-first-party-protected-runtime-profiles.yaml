@@ -71,8 +71,6 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageInstall
       - method_id: /nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageUpdate
       - method_id: /nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUpdate
-      - method_id: /nimi.runtime.v1.RuntimeAppPackageService/ListSharedAppPrograms
-      - method_id: /nimi.runtime.v1.RuntimeAppPackageService/RemoveSharedAppPackage
       - method_id: /nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageRepair
       - method_id: /nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUninstall
       - method_id: /nimi.runtime.v1.RuntimeAppPackageService/ListCommittedAppReleases

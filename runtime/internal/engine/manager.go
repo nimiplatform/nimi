@@ -42,6 +42,8 @@ var ErrManagedRootUnresolved = errors.New("managed engine install root unresolve
 // home-directory fallback. (K-CFG-018, K-LENG-028)
 type ManagedRoots struct {
 	FixedService bool
+	// PrivateState is the service-owned partition already bound by Product Control.
+	PrivateState string
 	// Environments is the data-plane `environments` root: native engine
 	// packages, the managed Python interpreter, immutable dependency profiles,
 	// and the engine binary registry.
@@ -57,12 +59,18 @@ type ManagedRoots struct {
 
 // Manager is the facade for engine lifecycle management.
 type Manager struct {
-	fixedService bool
-	logger       *slog.Logger
-	baseDir      string
-	depsDir      string
-	registry     *Registry
-	onState      StateChangeFunc
+	nativeSetupMu  sync.Mutex
+	fixedService   bool
+	sharedBaseDir  string
+	sharedDepsDir  string
+	sharedRegistry *Registry
+	privateState   string
+	privateHandle  *os.File
+	logger         *slog.Logger
+	baseDir        string
+	depsDir        string
+	registry       *Registry
+	onState        StateChangeFunc
 
 	speechModelsPath                  string
 	speechQwen3TTSPackageSetRoot      string
@@ -101,7 +109,7 @@ type Manager struct {
 // resolved from the Runtime config data root; an empty Environments root fails
 // closed with ErrManagedRootUnresolved rather than guessing a home-directory
 // path. (K-CFG-018, K-LENG-004, K-LENG-028)
-func NewManager(logger *slog.Logger, roots ManagedRoots, onState StateChangeFunc) (*Manager, error) {
+func NewManager(logger *slog.Logger, roots ManagedRoots, onState StateChangeFunc) (_ *Manager, resultErr error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -127,7 +135,40 @@ func NewManager(logger *slog.Logger, roots ManagedRoots, onState StateChangeFunc
 		return nil, fmt.Errorf("create dependencies root directory: %w", err)
 	}
 
+	sharedBase, sharedDeps := baseDir, depsDir
+	var materialRegistry *Registry
+	var handle *os.File
+	if roots.FixedService {
+		expected := filepath.Join(filepath.Dir(baseDir), "core")
+		if !sameManagedPath(roots.PrivateState, expected) || filepath.Base(baseDir) != "environments" || !sameManagedPath(filepath.Dir(depsDir), filepath.Dir(baseDir)) {
+			return nil, fmt.Errorf("fixed engine partition: %w", ErrManagedRootUnresolved)
+		}
+		var err error
+		handle, err = openPrivateEngineState(expected)
+		if err != nil {
+			return nil, err
+		}
+		defer func() {
+			if resultErr != nil {
+				_ = handle.Close()
+			}
+		}()
+		materialRegistry, err = NewRegistry(sharedBase)
+		if err != nil {
+			return nil, err
+		}
+		baseDir = filepath.Join(expected, "engines")
+		depsDir = filepath.Join(expected, "engine-dependencies")
+		for _, directory := range []string{baseDir, depsDir} {
+			if err := os.MkdirAll(directory, 0700); err != nil {
+				return nil, err
+			}
+		}
+	}
 	registryPath := roots.RegistryPath
+	if roots.FixedService {
+		registryPath = filepath.Join(baseDir, "registry.json")
+	}
 	if registryPath == "" {
 		registryPath = filepath.Join(baseDir, "registry.json")
 	} else if !filepath.IsAbs(registryPath) {
@@ -142,7 +183,7 @@ func NewManager(logger *slog.Logger, roots ManagedRoots, onState StateChangeFunc
 
 	lifetime, endLifetime := context.WithCancel(context.Background())
 	return &Manager{
-		fixedService:                      roots.FixedService,
+		fixedService: roots.FixedService, sharedBaseDir: sharedBase, sharedDepsDir: sharedDeps, sharedRegistry: materialRegistry, privateState: roots.PrivateState, privateHandle: handle,
 		lifetime:                          lifetime,
 		endLifetime:                       endLifetime,
 		logger:                            logger,
@@ -241,6 +282,9 @@ func (m *Manager) EnsureEngine(ctx context.Context, cfg EngineConfig) (EngineCon
 // already been materialized and recorded. It never downloads or repairs.
 func (m *Manager) RequireEngineBinaryDependency(ctx context.Context, cfg EngineConfig) (EngineConfig, error) {
 	_ = ctx
+	if err := m.verifyExecutionState(); err != nil {
+		return cfg, err
+	}
 	switch cfg.Kind {
 	case EngineLlama:
 		return m.requireLlamaBinaryDependency(cfg)
@@ -252,6 +296,11 @@ func (m *Manager) RequireEngineBinaryDependency(ctx context.Context, cfg EngineC
 }
 
 func (m *Manager) EnsureEngineBinaryDependency(ctx context.Context, cfg EngineConfig) (EngineBinaryDependencyStatus, error) {
+	if err := m.verifyExecutionState(); err != nil {
+		return EngineBinaryDependencyStatus{}, err
+	}
+	m.nativeSetupMu.Lock()
+	defer m.nativeSetupMu.Unlock()
 	switch cfg.Kind {
 	case EngineLlama:
 		ensured, err := m.ensureLlama(ctx, cfg)
@@ -295,7 +344,7 @@ func (m *Manager) EnsureEngineBinaryDependency(ctx context.Context, cfg EngineCo
 }
 
 func (m *Manager) ensureLlama(ctx context.Context, cfg EngineConfig) (EngineConfig, error) {
-	return m.ensureLlamaWithDownloader(ctx, cfg, DownloadBinaryWithContext)
+	return m.ensureLlamaWithDownloader(m.archiveContext(ctx), cfg, DownloadBinaryWithContext)
 }
 
 func (m *Manager) ensureLlamaWithDownloader(ctx context.Context, cfg EngineConfig, download func(context.Context, string, EngineKind, string) (string, string, string, error)) (EngineConfig, error) {
@@ -330,13 +379,21 @@ func (m *Manager) ensureLlamaWithDownloader(ctx context.Context, cfg EngineConfi
 		// failed download cannot erase owner intent.
 	}
 
-	m.logger.Info("downloading llama binary",
-		"version", cfg.Version,
-	)
-
-	binaryPath, sha256hex, assetName, err := download(ctx, m.baseDir, EngineLlama, cfg.Version)
+	var binaryPath, sha256hex, assetName string
+	var err error
+	if material := m.sharedRegistry; entry == nil && material != nil && material.Get(EngineLlama, cfg.Version) != nil {
+		asset, resolveErr := llamaReleaseAssetByName(cfg.Version, preferredAssetName)
+		if resolveErr != nil {
+			return cfg, resolveErr
+		}
+		binaryPath, err = m.adoptSharedLlama(ctx, cfg.Version, asset)
+		sha256hex, assetName = asset.BinarySHA256, asset.Name
+	} else {
+		m.logger.Info("preparing llama binary", "version", cfg.Version)
+		binaryPath, sha256hex, assetName, err = download(ctx, m.baseDir, EngineLlama, cfg.Version)
+	}
 	if err != nil {
-		return cfg, fmt.Errorf("download llama: %w", err)
+		return cfg, fmt.Errorf("prepare llama: %w", err)
 	}
 
 	if err := m.registry.Put(&RegistryEntry{
@@ -379,29 +436,55 @@ func (m *Manager) requireLlamaBinaryDependency(cfg EngineConfig) (EngineConfig, 
 		detail = detail + "; preferred_asset=" + preferredAssetName
 		return cfg, fmt.Errorf("%w: %s", ErrEngineBinaryDependencyNotReady, detail)
 	}
-	if err := verifyLlamaRegistryEntryForCurrentHost(entry, preferredAssetName); err != nil {
-		return cfg, fmt.Errorf("%w: state=repair_required; dependency_family=native-engine-package.llama; dependency_id=llama.cpp.package; detail=%v", ErrEngineBinaryDependencyNotReady, err)
+	if !m.fixedService {
+		if err := verifyLlamaRegistryEntryForCurrentHost(entry, preferredAssetName); err != nil {
+			return cfg, fmt.Errorf("%w: state=repair_required; dependency_family=native-engine-package.llama; dependency_id=llama.cpp.package; detail=%v", ErrEngineBinaryDependencyNotReady, err)
+		}
 	}
 	binaryPath := strings.TrimSpace(entry.BinaryPath)
 	if m.fixedService {
 		asset, err := llamaReleaseAssetByName(cfg.Version, preferredAssetName)
-		if err != nil || entry.SHA256 != asset.BinarySHA256 || binaryPath != filepath.Join(m.baseDir, string(EngineLlama), cfg.Version, llamaBinaryName()) {
-			return cfg, fmt.Errorf("%w: shared llama package lacks matching release evidence", ErrEngineBinaryDependencyNotReady)
+		if err != nil || entry.SHA256 != asset.BinarySHA256 || !sameManagedPath(binaryPath, filepath.Join(m.baseDir, string(EngineLlama), cfg.Version, llamaBinaryName())) {
+			return cfg, fmt.Errorf("%w: private llama version does not match the approved release", ErrEngineBinaryDependencyNotReady)
 		}
-		m.mu.RLock()
-		work := m.runtimeWorkRoot
-		m.mu.RUnlock()
-		if !filepath.IsAbs(work) {
-			return cfg, fmt.Errorf("%w: private engine work directory unavailable", ErrEngineBinaryDependencyNotReady)
+		if err := m.verifyExecutionState(); err != nil {
+			return cfg, err
 		}
-		cfg.llamaExecution = &llamaExecutionProof{workRoot: work, bundleSHA256: asset.ExecutionSHA256}
+		if info, err := os.Lstat(binaryPath); err != nil || !info.Mode().IsRegular() {
+			return cfg, fmt.Errorf("%w: private llama executable missing", ErrEngineBinaryDependencyNotReady)
+		}
+		cfg.WorkingDir = filepath.Dir(binaryPath)
 	}
 	cfg.BinaryPath = binaryPath
 	return cfg, nil
 }
 
+// The private directory was validated when the engine owner acquired it.
+func (m *Manager) verifyExecutionState() error {
+	if !m.fixedService {
+		return nil
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if m.privateHandle == nil {
+		return ErrEngineManagerStopped
+	}
+	held, err := m.privateHandle.Stat()
+	if err != nil {
+		return err
+	}
+	current, err := os.Lstat(m.privateState)
+	if err != nil || !os.SameFile(held, current) {
+		return fmt.Errorf("fixed engine partition changed: %w", ErrManagedRootUnresolved)
+	}
+	return nil
+}
+
 // StartEngine starts the engine with the given configuration.
 func (m *Manager) StartEngine(ctx context.Context, cfg EngineConfig) error {
+	if err := m.verifyExecutionState(); err != nil {
+		return err
+	}
 	m.mu.RLock()
 	stopped := m.stopped
 	dataRootAdmissionClosed := m.dataRootAdmissionClosed
@@ -473,6 +556,9 @@ func (m *Manager) StartEngine(ctx context.Context, cfg EngineConfig) error {
 		}
 	}
 
+	if m.fixedService {
+		cfg.validateExecutionState = m.verifyExecutionState
+	}
 	sup := NewSupervisor(cfg, m.logger, m.onState)
 	m.mu.Lock()
 	if m.stopped || m.dataRootAdmissionClosed {
@@ -594,6 +680,24 @@ func (m *Manager) StopAllWithin(ctx, forceCtx context.Context) error {
 			errs = append(errs, errors.New("engine start cleanup remains active"))
 		}
 		m.mu.RUnlock()
+		if len(errs) == 0 && m.fixedService {
+			m.nativeSetupMu.Lock()
+			m.mu.RLock()
+			handle := m.privateHandle
+			m.mu.RUnlock()
+			if handle != nil {
+				if err := m.verifyExecutionState(); err != nil {
+					errs = append(errs, err)
+				} else if err := m.retirePrivateNativeVersions(); err != nil {
+					m.logger.Warn("retired private engine cleanup pending", "error", err)
+				}
+				m.mu.Lock()
+				m.privateHandle = nil
+				errs = append(errs, handle.Close())
+				m.mu.Unlock()
+			}
+			m.nativeSetupMu.Unlock()
+		}
 		return errors.Join(errs...)
 	}
 	select {
@@ -818,10 +922,6 @@ func (m *Manager) prepareLlamaStart(_ context.Context, cfg EngineConfig) (Engine
 	status := m.ResolveSharedAcceleratorDependency(NVIDIACUDAUserSpaceRuntimeDependencyID, "llama.cpp.cuda")
 	if status.State != SharedAcceleratorDependencyReadySystem && status.State != SharedAcceleratorDependencyReadyManaged {
 		return cfg, fmt.Errorf("llama.cpp CUDA package requires shared accelerator dependency %s to be ready before activation: state=%s detail=%s", status.DependencyID, status.State, status.Detail)
-	}
-	if cfg.llamaExecution != nil && status.State == SharedAcceleratorDependencyReadyManaged {
-		cfg.llamaExecution.cudaRoot = status.CanonicalRoot
-		return cfg, nil // The loader gets these pinned DLLs beside the verified executable.
 	}
 	env, err := m.SharedAcceleratorDependencyProcessEnv(NVIDIACUDAUserSpaceRuntimeDependencyID)
 	if err != nil {

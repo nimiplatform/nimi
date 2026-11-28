@@ -1,9 +1,4 @@
 {
-  "sharedAppPrograms": {
-    "title": "共享 App 程序文件",
-    "show": "查看本机文件",
-    "empty": "本机没有共享 App 程序文件。"
-  },
   "pageTitle": "存储与数据",
   "pageDescription": "管理你的数据与存储偏好",
   "cacheCleared": "缓存清理成功。",

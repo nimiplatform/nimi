@@ -206,7 +206,6 @@
   },
   "programFilesMissing": "程序文件缺失",
   "action": {
-    "removeFiles": "删除共享程序文件",
     "restoreFiles": "恢复程序文件",
     "focus": "显示窗口",
     "install": "安装",
@@ -550,10 +549,9 @@
     }
   },
   "confirm": {
-    "removeFiles": "删除 {{app}} 的共享程序文件？使用此版本的环境都需要恢复文件才能再次打开。各环境保留自己的登记、授权和存档。",
     "uninstall": {
       "title": "卸载 App",
-      "message": "从当前环境卸载 {{app}}？当前登记将被移除，共享程序文件仍可供其他环境使用。"
+      "message": "从当前环境卸载 {{app}}？存档和项目会保留。若没有其他安装使用此版本，也会移除程序文件。"
     },
     "removeDevelopment": {
       "title": "移除本地开发注册",
@@ -635,6 +633,9 @@
     "installVersion": "安装 {{version}}",
     "restoreVersion": "恢复 {{version}}",
     "restored": "已恢复 {{version}} 的程序文件。",
+    "cleanupPending": "已卸载 {{app}}。程序文件待清理，可在设置中运行“检查与同步”重试。",
+    "programRetained": "已卸载 {{app}}。其他安装仍在使用此版本，已保留程序文件。",
+    "uninstalled": "已卸载 {{app}}，用户项目和存档已保留。",
     "verifyingShared": "正在校验此设备上的共享程序文件。",
     "refresh": "重新获取状态",
     "loading": "正在读取应用任务…",

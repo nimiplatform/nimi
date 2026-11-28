@@ -36,7 +36,7 @@ func TestProductControlDataRootSecurityRejectsReparseAncestor(t *testing.T) {
 	}
 }
 
-func TestProductControlDataRootSecurityValidatesExactServiceSIDWithoutOwningTheDirectory(t *testing.T) {
+func TestProductControlDataRootSecurityAcceptsExistingInheritedServiceGrant(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "nimi-data")
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func TestProductControlDataRootSecurityValidatesExactServiceSIDWithoutOwningTheD
 	}
 }
 
-func TestProductControlDataRootSecurityRejectsServiceFullControl(t *testing.T) {
+func TestProductControlDataRootSecurityPreservesExistingServiceGrant(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "nimi-data")
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		t.Fatal(err)
@@ -136,9 +136,8 @@ func TestProductControlDataRootSecurityRejectsServiceFullControl(t *testing.T) {
 		InteractiveUserSID: tokenUser.User.Sid.String(),
 		RuntimeServiceSID:  windowsTestRuntimeServiceSID,
 	}
-	if err := validateProductControlDataRootPlatform(root, binding); err == nil ||
-		!strings.Contains(err.Error(), "fixed Runtime service SID") {
-		t.Fatalf("service Full Control was not rejected: %v", err)
+	if err := validateProductControlDataRootPlatform(root, binding); err != nil {
+		t.Fatalf("existing grant was rejected: %v", err)
 	}
 }
 

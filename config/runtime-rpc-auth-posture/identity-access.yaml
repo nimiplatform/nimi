@@ -48,10 +48,6 @@ methods:
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUpdate
     posture: protected_origin_required
-  - method_id: /nimi.runtime.v1.RuntimeAppPackageService/ListSharedAppPrograms
-    posture: protected_origin_required
-  - method_id: /nimi.runtime.v1.RuntimeAppPackageService/RemoveSharedAppPackage
-    posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageRepair
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUninstall

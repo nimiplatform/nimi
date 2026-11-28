@@ -10,7 +10,6 @@ import (
 	"math/rand/v2"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -68,7 +67,6 @@ const supervisorRecoverySuccessThreshold = 3
 const supervisorForceTerminationWait = 12 * time.Second
 
 type supervisedProcess struct {
-	releaseExecution     func()
 	cmd                  *exec.Cmd
 	done                 chan struct{}
 	lifecycle            *supervisorProcessLifecycle
@@ -347,26 +345,9 @@ func (s *Supervisor) spawn(ctx context.Context, epoch uint64, preSpawnVerified b
 		cmd *exec.Cmd
 		err error
 	)
-	var releaseExecution func()
-	defer func() {
-		if releaseExecution != nil {
-			releaseExecution()
-		}
-	}()
 	switch s.cfg.Kind {
 	case EngineLlama:
-		launch := s.cfg
-		if launch.llamaExecution != nil {
-			launch.BinaryPath, releaseExecution, err = launch.llamaExecution.prepare(ctx, launch.BinaryPath)
-			if err != nil {
-				cancel()
-				return err
-			}
-		}
-		cmd, err = llamaCommand(launch)
-		if err == nil && launch.llamaExecution != nil {
-			cmd.Dir = filepath.Dir(launch.BinaryPath)
-		}
+		cmd, err = llamaCommand(s.cfg)
 		if err != nil {
 			cancel()
 			return err
@@ -422,6 +403,10 @@ func (s *Supervisor) spawn(ctx context.Context, epoch uint64, preSpawnVerified b
 		return err
 	}
 	s.setStatus(StatusStarting, "spawning process")
+	var startErr error
+	if s.cfg.validateExecutionState != nil {
+		startErr = s.cfg.validateExecutionState()
+	}
 
 	s.mu.Lock()
 	if s.runEpoch != epoch {
@@ -429,7 +414,9 @@ func (s *Supervisor) spawn(ctx context.Context, epoch uint64, preSpawnVerified b
 		cancel()
 		return nil
 	}
-	startErr := cmd.Start()
+	if startErr == nil {
+		startErr = cmd.Start()
+	}
 	if ownerReader != nil {
 		_ = ownerReader.Close()
 		ownerReader = nil
@@ -481,14 +468,12 @@ func (s *Supervisor) spawn(ctx context.Context, epoch uint64, preSpawnVerified b
 	}
 	s.cmd = cmd
 	process := &supervisedProcess{
-		releaseExecution:     releaseExecution,
 		cmd:                  cmd,
 		done:                 make(chan struct{}),
 		lifecycle:            processLifecycle,
 		lifecycleWaitTimeout: supervisorLifecycleWaitTimeout(s.cfg.ShutdownTimeout),
 		ownerRelease:         ownerRelease,
 	}
-	releaseExecution = nil // The waiter owns the loaded files for the child lifetime.
 	s.process = process
 	s.pid = cmd.Process.Pid
 	s.startedAt = time.Now()

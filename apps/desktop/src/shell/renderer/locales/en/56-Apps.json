@@ -206,7 +206,6 @@
   },
   "programFilesMissing": "Program files missing",
   "action": {
-    "removeFiles": "Remove shared program files",
     "restoreFiles": "Restore program files",
     "focus": "Show window",
     "install": "Install",
@@ -550,10 +549,9 @@
     }
   },
   "confirm": {
-    "removeFiles": "Remove the shared program files for {{app}}? Every environment using this version will need to restore them to open the app. Each environment keeps its registration, permissions and saved data.",
     "uninstall": {
       "title": "Uninstall app",
-      "message": "Uninstall {{app}} from this environment? Its registration will be removed. The shared program files remain available to other environments."
+      "message": "Uninstall {{app}} from this environment? Your saves and projects will be kept. The program files will also be removed if no other installation uses this version."
     },
     "removeDevelopment": {
       "title": "Remove development registration",
@@ -635,6 +633,9 @@
     "installVersion": "Install {{version}}",
     "restoreVersion": "Restore {{version}}",
     "restored": "Program files for {{version}} were restored.",
+    "cleanupPending": "{{app}} was uninstalled. Program files still need cleanup. Run Check and Sync in Settings to retry.",
+    "programRetained": "{{app}} was uninstalled. Another installation still uses these program files.",
+    "uninstalled": "{{app}} was uninstalled. Your projects and saves were kept.",
     "verifyingShared": "Checking the shared program files on this device.",
     "refresh": "Refresh status",
     "loading": "Loading app tasks…",

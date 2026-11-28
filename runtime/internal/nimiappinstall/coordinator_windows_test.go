@@ -321,8 +321,8 @@ func TestUpdatePreservesSubjectDataAndOldReleaseThroughCancellationAndFailure(t 
 	}); err != nil {
 		t.Fatalf("updated release cannot launch: %v", err)
 	}
-	if _, err := os.Stat(initial.Registration.ProjectRoot); err != nil {
-		t.Fatalf("update removed shared previous program tree: %v", err)
+	if _, err := os.Stat(initial.Registration.ProjectRoot); !os.IsNotExist(err) {
+		t.Fatalf("update retained an unused previous program tree: %v", err)
 	}
 	// A crash after reserving another update keeps the committed release.
 	advanceInstallFixture(t, transport, "1.2.5")
@@ -512,7 +512,7 @@ func TestInstalledLaunchRechecksUninstallAfterSlowRegistryWithoutHoldingMutation
 	}
 }
 
-func TestUninstallReservesCancelsAndPreservesSharedRelease(t *testing.T) {
+func TestUninstallReservesCancelsAndReclaimsLastRelease(t *testing.T) {
 	ctx := context.Background()
 	coordinator, client, kernel, _ := newInstallFixture(t, false)
 	installed, err := coordinator.Install(ctx, resolveInstallFixture(t, client))
@@ -548,8 +548,8 @@ func TestUninstallReservesCancelsAndPreservesSharedRelease(t *testing.T) {
 	if err != nil || completed.Phase != localappkernel.PackageJobCompleted || completed.StepsCompleted != 2 {
 		t.Fatalf("uninstall = %+v %v", completed, err)
 	}
-	if _, err := os.Stat(installed.Registration.ProjectRoot); err != nil {
-		t.Fatalf("shared package was removed: %v", err)
+	if _, err := os.Stat(installed.Registration.ProjectRoot); !os.IsNotExist(err) {
+		t.Fatalf("unused program survived last uninstall: %v", err)
 	}
 	if _, err := kernel.PackageLifecycle().GetCommittedRelease(ctx, installed.Release.AppID, localappkernel.SourceClassVerified); !errors.Is(err, localappkernel.ErrCommittedReleaseNotFound) {
 		t.Fatal(err)

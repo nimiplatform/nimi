@@ -3,7 +3,6 @@ package nimiappinstall
 import (
 	"context"
 	"errors"
-	"path/filepath"
 
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/publicappregistry"
@@ -14,7 +13,6 @@ var ErrUninstall = errors.New("App uninstall failed")
 type uninstallReservation struct {
 	registration localappkernel.Registration
 	release      localappkernel.CommittedRelease
-	releaseName  string
 }
 
 // The existing durable queued job excludes every new package mutation and
@@ -40,7 +38,8 @@ func (coordinator *Coordinator) StartUninstall(ctx context.Context, handle strin
 	steps := uint64(2)
 	job, err := coordinator.lifecycle.Begin(ctx, localappkernel.BeginPackageJobInput{
 		AppID: reservation.release.AppID, SourceClass: reservation.release.SourceClass, Kind: localappkernel.PackageJobUninstall,
-		TargetRef: reservation.release.ReleaseRef, ProgressBasis: localappkernel.PackageProgressSteps, StepsTotal: &steps, Cancelable: true,
+		DisplayName: reservation.registration.DisplayName, TargetVersion: reservation.release.Version,
+		TargetRef: reservation.release.ReleaseRef, PreviousRelease: &reservation.release, ProgressBasis: localappkernel.PackageProgressSteps, StepsTotal: &steps, Cancelable: true,
 	})
 	if err != nil {
 		return localappkernel.PackageJob{}, err
@@ -58,11 +57,9 @@ func (coordinator *Coordinator) resolveUninstall(ctx context.Context, handle str
 	if err != nil || release.RegistrationHandle != handle || release.ReleaseRef != registration.ImmutableLineageID {
 		return uninstallReservation{}, errors.Join(ErrUninstall, err)
 	}
-	name, err := filepath.Rel(filepath.Join(coordinator.packagesPath, packageReleaseDirectory), registration.ProjectRoot)
-	if err != nil || !runtimeOwnedChild(name) || registration.ProjectRoot != filepath.Join(coordinator.packagesPath, packageReleaseDirectory, name) || registration.ManifestPath != filepath.Join(registration.ProjectRoot, "nimi.app.yaml") {
-		return uninstallReservation{}, errors.Join(ErrUninstall, err)
-	}
-	return uninstallReservation{registration: registration, release: release, releaseName: name}, nil
+	// Detach the verified registration even if its program is missing or was
+	// installed in a retired layout. Cleanup only addresses the content digest.
+	return uninstallReservation{registration: registration, release: release}, nil
 }
 
 func (coordinator *Coordinator) CancelUninstall(ctx context.Context, jobID string, expected localappkernel.PackageJobPhase, reason string) (localappkernel.PackageJob, error) {
@@ -117,7 +114,7 @@ func (coordinator *Coordinator) CompleteUninstall(ctx context.Context, jobID, ha
 		return localappkernel.PackageJob{}, localappkernel.ErrPackageJobPhase
 	}
 	current, err := coordinator.resolveUninstall(ctx, handle)
-	if err != nil || current.releaseName != expected.releaseName || current.release.ReleaseRef != expected.release.ReleaseRef ||
+	if err != nil || current.release.ReleaseRef != expected.release.ReleaseRef ||
 		current.registration.SourceGeneration != expected.registration.SourceGeneration || current.registration.DeclarationGeneration != expected.registration.DeclarationGeneration {
 		return localappkernel.PackageJob{}, errors.Join(ErrUninstall, err)
 	}
@@ -132,6 +129,8 @@ func (coordinator *Coordinator) CompleteUninstall(ctx context.Context, jobID, ha
 	job = advanced
 	commitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), installCommitTimeout)
 	defer cancel()
+	coordinator.sharedPackagesMu.Lock()
+	defer coordinator.sharedPackagesMu.Unlock()
 	var completed localappkernel.PackageJob
 	committed, commitErr := coordinator.commitRecordedPackage(job, func() error {
 		var err error
@@ -148,10 +147,17 @@ func (coordinator *Coordinator) CompleteUninstall(ctx context.Context, jobID, ha
 		}
 		completed = observed
 	}
-	completed = coordinator.reportUnrecordedPackage(completed, commitErr)
 	delete(coordinator.uninstalls, jobID)
 	coordinator.clearVerifiedPolicyStateForRelease(expected.release.AppID, expected.release.ReleaseRef)
-	return completed, nil
+	reason, cleanupErr := coordinator.finishUsage(commitCtx, expected.release.PayloadRootDigest)
+	if cleanupErr != nil && coordinator.logger != nil {
+		coordinator.logger.Warn("App unregistered; program cleanup pending", "error", cleanupErr)
+	}
+	completed, err = coordinator.lifecycle.SetUninstallCleanup(commitCtx, completed.JobID, reason)
+	if err != nil {
+		return completed, err
+	}
+	return coordinator.reportUnrecordedPackage(completed, commitErr), nil
 }
 
 func (coordinator *Coordinator) rollbackUninstall(ctx context.Context, job localappkernel.PackageJob, cause error) error {

@@ -19,11 +19,7 @@ const ACL_SELECTED_ROOT: i32 = 8;
 #[cfg(not(feature = "macos-source-local-development"))]
 const ACL_MODIFY_FILE: i32 = 4;
 #[cfg(not(feature = "macos-source-local-development"))]
-const ACL_DATA_FILE: i32 = 5;
-#[cfg(not(feature = "macos-source-local-development"))]
 const ACL_SHARED_DIRECTORY: i32 = 6;
-#[cfg(not(feature = "macos-source-local-development"))]
-const ACL_SHARED_FILE: i32 = 7;
 const PROFILE_BUFFER_BYTES: usize = 4096;
 
 unsafe extern "C" {
@@ -229,7 +225,10 @@ pub fn prepare_fixed_runtime_data_root(path: &Path) -> Result<(), FixedRuntimeDa
         let root = normalized_absolute_non_root(path, "validate-selected-root")?;
         let profile = current_process_profile_root()?;
         let control = fixed_product_control_root(&profile);
-        if control.starts_with(&root) || root.starts_with(&control) || root.starts_with(profile.join(".nimi")) {
+        if control.starts_with(&root)
+            || root.starts_with(&control)
+            || root.starts_with(profile.join(".nimi"))
+        {
             return Err(FixedRuntimeDataRootError::new(
                 "validate-selected-root",
                 "the selected data root must not overlap the user profile or fixed Product Control boundary",
@@ -242,14 +241,27 @@ pub fn prepare_fixed_runtime_data_root(path: &Path) -> Result<(), FixedRuntimeDa
             "create-selected-root",
             "prepare-service-root-acl",
         )?;
-        for relative in ["models", "environments", "dependencies", "apps", "apps/packages", "logs", "audit"] {
+        for relative in [
+            "models",
+            "environments",
+            "dependencies",
+            "apps",
+            "apps/packages",
+            "logs",
+            "audit",
+        ] {
             let directory = root.join(relative);
             validate_directory_chain(&directory, true, "validate-shared-directory")?;
             fs::create_dir_all(&directory).map_err(|error| {
                 FixedRuntimeDataRootError::new("create-shared-directory", error.to_string())
             })?;
-            let shared_publication = matches!(relative, "models" | "environments" | "dependencies" | "apps/packages");
-            let policy = if shared_publication {
+            let shared_publication = matches!(
+                relative,
+                "models" | "environments" | "dependencies" | "apps/packages"
+            );
+            let policy = if relative == "apps" {
+                ACL_SELECTED_ROOT
+            } else if shared_publication {
                 ACL_SHARED_DIRECTORY
             } else {
                 ACL_DATA_DIRECTORY
@@ -262,75 +274,9 @@ pub fn prepare_fixed_runtime_data_root(path: &Path) -> Result<(), FixedRuntimeDa
             if metadata.uid() == unsafe { libc::geteuid() } {
                 prepare_native_acl(&directory, policy, "prepare-shared-directory")?;
             }
-            if shared_publication {
-                prepare_existing_data_tree(&directory, shared_publication)?;
-            }
         }
         Ok(())
     }
-}
-
-#[cfg(not(feature = "macos-source-local-development"))]
-fn prepare_existing_data_tree(root: &Path, shared_publication: bool) -> Result<(), FixedRuntimeDataRootError> {
-    // SAFETY: this reads the same non-root interactive identity already checked
-    // by root preparation. Other owners retain their own access policy; Runtime
-    // and each Check & Sync owner still verify actual usability themselves.
-    let owner = unsafe { libc::geteuid() };
-    let mut pending = vec![root.to_path_buf()];
-    while let Some(directory) = pending.pop() {
-        let entries = match fs::read_dir(&directory) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
-                let metadata = fs::symlink_metadata(&directory).map_err(|error| {
-                    FixedRuntimeDataRootError::new(
-                        "prepare-existing-data-access",
-                        error.to_string(),
-                    )
-                })?;
-                if metadata.uid() != owner {
-                    continue;
-                }
-                return Err(FixedRuntimeDataRootError::new(
-                    "prepare-existing-data-access",
-                    error.to_string(),
-                ));
-            }
-            Err(error) => {
-                return Err(FixedRuntimeDataRootError::new(
-                    "prepare-existing-data-access",
-                    error.to_string(),
-                ))
-            }
-        };
-        for entry in entries {
-            let entry = entry.map_err(|error| {
-                FixedRuntimeDataRootError::new("prepare-existing-data-access", error.to_string())
-            })?;
-            let path = entry.path();
-            let metadata = fs::symlink_metadata(&path).map_err(|error| {
-                FixedRuntimeDataRootError::new("prepare-existing-data-access", error.to_string())
-            })?;
-            // Existing environments can contain links to system executables or
-            // shared caches. Preparing this root must never follow those links.
-            if metadata.file_type().is_symlink() {
-                continue;
-            }
-            let policy = if metadata.is_dir() {
-                if shared_publication { ACL_SHARED_DIRECTORY } else { ACL_DATA_DIRECTORY }
-            } else if metadata.is_file() {
-                if shared_publication { ACL_SHARED_FILE } else { ACL_DATA_FILE }
-            } else {
-                continue;
-            };
-            if metadata.uid() == owner {
-                prepare_native_acl(&path, policy, "prepare-existing-data-access")?;
-            }
-            if metadata.is_dir() {
-                pending.push(path);
-            }
-        }
-    }
-    Ok(())
 }
 
 #[cfg(feature = "macos-source-local-development")]
@@ -504,7 +450,7 @@ mod tests {
     #[cfg(not(feature = "macos-source-local-development"))]
     #[test]
     #[ignore = "requires the installed fixed Runtime service identity"]
-    fn existing_data_tree_gets_runtime_access_without_changing_material_or_following_links() {
+    fn selection_prepares_shared_boundaries_and_preserves_preexisting_material() {
         let fixture_root = fixture("existing-tree");
         let selected = fixture_root.join("selected");
         let nested = selected.join("models").join("existing");
@@ -523,12 +469,18 @@ mod tests {
         prepare_fixed_runtime_data_root(&selected).expect("prepare preseeded tree");
         prepare_fixed_runtime_data_root(&selected).expect("repeat without duplicate service ACEs");
         validate_native_acl(&selected, ACL_SELECTED_ROOT);
-        for relative in ["logs", "audit"] { validate_native_acl(&selected.join(relative), ACL_DATA_DIRECTORY); }
-        for directory in [&selected.join("models"), &nested, &selected.join("environments"), &selected.join("dependencies"), &selected.join("apps/packages")] {
+        for relative in ["logs", "audit"] {
+            validate_native_acl(&selected.join(relative), ACL_DATA_DIRECTORY);
+        }
+        for directory in [
+            &selected.join("models"),
+            &selected.join("environments"),
+            &selected.join("dependencies"),
+            &selected.join("apps/packages"),
+        ] {
             validate_native_acl(directory, ACL_SHARED_DIRECTORY);
         }
-        validate_native_acl(&material, ACL_SHARED_FILE);
-        let first = nested.join("new-publisher");
+        let first = selected.join("models/new-publisher");
         let second = first.join("model-view");
         fs::create_dir_all(&second).expect("create model directories after root preparation");
         validate_native_acl(&first, ACL_SHARED_DIRECTORY);
@@ -537,7 +489,6 @@ mod tests {
         fs::write(&inherited, b"data").expect("write inherited file");
         fs::set_permissions(&inherited, fs::Permissions::from_mode(0o600))
             .expect("apply the installed service file mode");
-        validate_native_acl(&inherited, ACL_SHARED_FILE);
         let encoded = path_c_string(&inherited, "test-path").unwrap();
         // SAFETY: the operand is a fixture file with a live C path.
         assert_ne!(unsafe { libc::access(encoded.as_ptr(), libc::X_OK) }, 0);
@@ -548,12 +499,7 @@ mod tests {
             fs::read(&material).expect("read material"),
             b"existing-model-material"
         );
-        let encoded = path_c_string(&outside, "test-path").expect("encode outside path");
-        // SAFETY: read-only ACL inspection of this test's outside fixture.
-        assert_ne!(
-            unsafe { nimi_macos_validate_fixed_runtime_path_acl(encoded.as_ptr(), ACL_SHARED_FILE) },
-            0
-        );
+        assert_eq!(fs::read(&outside).expect("read outside"), b"outside");
         fs::remove_dir_all(&fixture_root).expect("remove fixture");
     }
 

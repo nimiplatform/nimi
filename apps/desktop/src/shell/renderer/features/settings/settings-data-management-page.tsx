@@ -1,4 +1,3 @@
-import { SharedAppProgramsSection } from './settings-shared-app-programs.js';
 import { SupportAppHostCacheCard } from '../support/support-storage-tools.js';
 import { useProductUpdate } from '../home/product-update-context.js';
 import { useCallback, useEffect, useState } from 'react';
@@ -321,7 +320,7 @@ export function DataManagementPage() {
                     const name = resource.reference ?? resource.locator;
                     return (
                       <div
-                        key={`${resource.kind}-${resource.reference ?? resource.locator ?? index}`}
+                        key={`${resource.kind}-${resource.reference ?? resource.locator ?? ""}-${index}`}
                         className="space-y-1"
                         data-check-sync-next-action={resource.nextAction}
                         data-check-sync-change={resource.change}
@@ -409,7 +408,6 @@ export function DataManagementPage() {
         </Card>
       </Section>
 
-      <SharedAppProgramsSection />
       <SupportAppHostCacheCard />
       {update.status?.maintenanceAvailable ? <Section title={t('DataManagement.productVersions')}>
         <Card><Button variant="secondary" disabled={update.busy} onClick={update.openDetails}>{t('ProductUpdate.retention.open')}</Button></Card>

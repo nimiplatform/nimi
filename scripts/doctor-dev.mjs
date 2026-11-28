@@ -56,22 +56,23 @@ export function validateLocalDevelopmentPresence(value, nowUnixMs = Date.now()) 
   };
 }
 
+// Reading the installed SCM slot establishes running or on-demand state.
+// Protected peer admission and request readiness are established by Home.
 export function validateFixedRuntimeService(status) {
-  const healthy = status?.status === 'present'
-    && status?.state === 'running'
-    && status?.serviceAccountMatches === true
-    && status?.binaryPathMatches === true
-    && status?.serviceSidMatches === true
-    && status?.restrictedSid === true
-    && status?.desktopPipePresent === true
-    && status?.localAppPipePresent === true
-    && status?.runtimeBinaryMatchesCandidate === true
-    && status?.runtimeBuildRecordMatchesCandidate === true
-    && status?.signatureStatus === 'Valid'
-    && /^runtime-[0-9a-f]{32}$/u.test(status?.runtimeCandidateId ?? '');
-  return healthy
-    ? { state: 'ok', reason: 'fixed-runtime-service-healthy', candidateId: status.runtimeCandidateId }
-    : { state: 'error', reason: 'fixed-runtime-service-unhealthy' };
+  if (status?.status === 'absent') return { state: 'error', reason: 'fixed-runtime-service-not-registered' };
+  const match = /^"([^"]+)" serve$/iu.exec(status?.command ?? '');
+  const version = match && path.win32.basename(path.win32.dirname(path.win32.dirname(match[1])));
+  if (!version || !/^\d+\.\d+\.\d+(?:-(?:beta|rc)\.\d+)?$/u.test(version)
+    || typeof status.programFiles !== 'string' || !path.win32.isAbsolute(status.programFiles)
+    || match[1].toLowerCase() !== path.win32.join(status.programFiles, 'Nimi', 'Product', version, 'runtime', 'nimi.exe').toLowerCase()
+    || status.account !== 'LocalSystem' || status.sidType !== 3) {
+    return { state: 'error', reason: 'fixed-runtime-service-profile-mismatch' };
+  }
+  if (status.state === 'Stopped' && status.pid === 0) return { state: 'ok', reason: 'fixed-runtime-service-on-demand' };
+  if (status.state === 'Running' && Number.isSafeInteger(status.pid) && status.pid > 0) {
+    return { state: 'ok', reason: 'fixed-runtime-service-running', runtimePid: status.pid };
+  }
+  return { state: 'not-observed', reason: 'fixed-runtime-service-transitioning' };
 }
 
 export function findLegacyCarrierRows(rows, repo, activeDesktopPid = 0) {
@@ -98,9 +99,9 @@ async function inspectRuntimeTarget(host, realm, platform, input) {
   }));
   const queryFixed = input.queryFixedService ?? ((name) => queryFixedRuntimeService(platform, name));
   const fixed = host === 'installed' || !source.observed ? await queryFixed(realm.name) : null;
-  const fixedRunning = fixed?.reason === 'fixed-runtime-service-running' || fixed?.reason === 'fixed-runtime-service-healthy';
+  const fixedRunning = fixed?.reason === 'fixed-runtime-service-running';
   const observed = source.observed ?? {
-    host: fixedRunning ? 'installed' : null, realm: null, runtimePid: null,
+    host: fixedRunning ? 'installed' : null, realm: null, runtimePid: fixed?.runtimePid ?? null,
   };
   const service = host === 'source' ? {
     state: source.state === 'ready' ? 'ok' : ['unavailable', 'unconfirmed'].includes(source.state) ? 'not-observed' : 'error',
@@ -267,21 +268,15 @@ async function queryFixedRuntimeService(platform, realm) {
 
 async function queryWindowsFixedRuntimeService(platform) {
   if (platform !== 'win32') return { status: 'unsupported' };
-  const installerPath = path.join(
-    repoRoot,
-    'dist',
-    'windows-runtime-service-installer',
-    'install-nimi-runtime.ps1',
-  );
+  const command = [
+    "$ErrorActionPreference='Stop'",
+    "$s=Get-CimInstance Win32_Service -Filter \"Name='NimiRuntime'\"",
+    "if (!$s) { @{status='absent'} | ConvertTo-Json -Compress; exit }",
+    "$sid=(Get-ItemProperty -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\NimiRuntime').ServiceSidType",
+    "@{status='present';state=$s.State;pid=$s.ProcessId;command=$s.PathName;account=$s.StartName;sidType=$sid;programFiles=[Environment]::GetFolderPath('ProgramFiles')} | ConvertTo-Json -Compress",
+  ].join('; ');
   const result = await collectCommandResult(resolveWindowsPowerShell7(), [
-    '-NoProfile',
-    '-ExecutionPolicy',
-    'Bypass',
-    '-File',
-    installerPath,
-    '-Mode',
-    'Status',
-    '-Json',
+    '-NoProfile', '-Command', command,
   ], {
     cwd: repoRoot,
     env: process.env,

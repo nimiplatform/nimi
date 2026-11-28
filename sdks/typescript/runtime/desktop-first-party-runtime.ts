@@ -111,8 +111,6 @@ export type NimiDesktopMachineProductRuntimeClient = {
     | 'startLocalAppPackageInstall'
     | 'startLocalAppPackageUpdate'
     | 'startAppPackageUpdate'
-    | 'listSharedAppPrograms'
-    | 'removeSharedAppPackage'
     | 'startAppPackageRepair'
     | 'startAppPackageUninstall'
     | 'listCommittedAppReleases'
@@ -543,8 +541,6 @@ export function createNimiDesktopFirstPartyRuntimeClients(
           startLocalAppPackageInstall: machineProductRuntime.startLocalAppPackageInstall,
           startLocalAppPackageUpdate: machineProductRuntime.startLocalAppPackageUpdate,
           startAppPackageUpdate: machineProductRuntime.startAppPackageUpdate,
-          listSharedAppPrograms: machineProductRuntime.listSharedAppPrograms,
-          removeSharedAppPackage: machineProductRuntime.removeSharedAppPackage,
           startAppPackageRepair: machineProductRuntime.startAppPackageRepair,
           startAppPackageUninstall: machineProductRuntime.startAppPackageUninstall,
         listCommittedAppReleases: machineProductRuntime.listCommittedAppReleases,

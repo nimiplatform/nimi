@@ -76,7 +76,7 @@ func (m *Manager) EnsureUVToolDependency(ctx context.Context) (UVToolDependencyS
 	if status, ok := verifiedManagedUVToolStatus(uvRoot, spec); ok {
 		return status, nil
 	}
-	if err := installManagedUVTool(ctx, uvRoot, spec); err != nil {
+	if err := installManagedUVTool(m.archiveContext(ctx), uvRoot, spec); err != nil {
 		return UVToolDependencyStatus{}, err
 	}
 	status, ok := verifiedManagedUVToolStatus(uvRoot, spec)
@@ -127,7 +127,7 @@ func installManagedUVTool(ctx context.Context, root string, spec managedUVArchiv
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
 	archivePath := filepath.Join(tmpDir, strings.TrimSpace(spec.ArchiveName))
-	archiveHash, err := downloadURLToFileWithProgress(ctx, managedUVArchiveURL(spec), archivePath, downloadProgressFromContext(ctx))
+	archiveHash, err := acquireReleaseArchive(ctx, managedUVArchiveURL(spec), spec.SHA256, archivePath, downloadProgressFromContext(ctx))
 	if err != nil {
 		return fmt.Errorf("install uv tool: %w", err)
 	}

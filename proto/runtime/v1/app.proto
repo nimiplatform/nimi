@@ -661,28 +661,6 @@ message StartAppPackageInstallResponse {
   ReasonCode reason_code = 2;
 }
 
-message SharedAppProgram {
-  string payload_digest = 1;
-  string display_name = 2;
-  string version = 3;
-  string target_id = 4;
-}
-
-message ListSharedAppProgramsRequest {}
-message ListSharedAppProgramsResponse {
-  repeated SharedAppProgram programs = 1;
-  ReasonCode reason_code = 2;
-}
-
-message RemoveSharedAppPackageRequest {
-  bytes launch_selector = 1;
-  optional string payload_digest = 2;
-}
-
-message RemoveSharedAppPackageResponse {
-  ReasonCode reason_code = 1;
-}
-
 message StartAppPackageRepairRequest {
   bytes launch_selector = 1;
 }
@@ -842,8 +820,6 @@ service RuntimeAppPackageService {
   rpc ListAppPackageJobs(ListAppPackageJobsRequest) returns (ListAppPackageJobsResponse);
   rpc GetAppPackageJob(GetAppPackageJobRequest) returns (GetAppPackageJobResponse);
   rpc StartAppPackageInstall(StartAppPackageInstallRequest) returns (StartAppPackageInstallResponse);
-  rpc ListSharedAppPrograms(ListSharedAppProgramsRequest) returns (ListSharedAppProgramsResponse);
-  rpc RemoveSharedAppPackage(RemoveSharedAppPackageRequest) returns (RemoveSharedAppPackageResponse);
   rpc StartAppPackageRepair(StartAppPackageRepairRequest) returns (StartAppPackageRepairResponse);
   rpc StartAppPackageUpdate(StartAppPackageUpdateRequest) returns (StartAppPackageUpdateResponse);
   rpc StartAppPackageUninstall(StartAppPackageUninstallRequest) returns (StartAppPackageUninstallResponse);

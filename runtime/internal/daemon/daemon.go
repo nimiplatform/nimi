@@ -851,6 +851,7 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 	// rather than falling back to a home-directory tree. (K-CFG-018, K-LENG-004)
 	engineRoots := engine.ManagedRoots{
 		FixedService: d.fixedService,
+		PrivateState: filepath.Dir(d.cfg.LocalStatePath),
 		Environments: strings.TrimSpace(d.cfg.ManagedRoots.Environments),
 		Dependencies: strings.TrimSpace(d.cfg.ManagedRoots.Dependencies),
 		RegistryPath: d.cfg.EngineRegistryPath,

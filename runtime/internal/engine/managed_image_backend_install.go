@@ -434,7 +434,7 @@ func installManagedImageBackendFromDirectArchive(ctx context.Context, backendsPa
 			err = ctx.Err()
 		}
 	} else {
-		archiveHash, err = downloadURLToFileWithProgress(ctx, strings.TrimSpace(spec.ArchiveURL), archivePath, progress)
+		archiveHash, err = acquireReleaseArchive(ctx, strings.TrimSpace(spec.ArchiveURL), expectedArchiveSHA256, archivePath, progress)
 	}
 	if err != nil {
 		return fmt.Errorf("install managed image backend %s: %w", backendName, err)

@@ -83,7 +83,7 @@ func (m *Manager) EnsureManagedImageBackendDependency(ctx context.Context, cfg *
 		}
 	}
 	materializedStartedAt := time.Now()
-	resolved, err := ensureManagedImageBackendMaterializedBeforeInstall(ctx, backendsPath, sharedDependenciesPath, normalized, m.stopManagedImageBackend)
+	resolved, err := ensureManagedImageBackendMaterializedBeforeInstall(m.archiveContext(ctx), backendsPath, sharedDependenciesPath, normalized, m.stopManagedImageBackend)
 	if err != nil {
 		return ManagedImageBackendDependencyStatus{}, err
 	}
@@ -163,6 +163,9 @@ func (m *Manager) startManagedImageBackend(ctx context.Context, cfg EngineConfig
 	m.starting[engineManagedImageBackend] = true
 	if ok {
 		delete(m.supervisors, engineManagedImageBackend)
+	}
+	if m.fixedService {
+		cfg.validateExecutionState = m.verifyExecutionState
 	}
 	sup := NewSupervisor(cfg, m.logger, m.onState)
 	m.supervisors[engineManagedImageBackend] = sup

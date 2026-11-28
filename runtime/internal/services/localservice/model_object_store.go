@@ -10,10 +10,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
-	"github.com/nimiplatform/nimi/runtime/internal/sharedpublish"
 	"github.com/oklog/ulid/v2"
 )
 
@@ -181,7 +181,7 @@ func probeModelObjectLinkSupport(modelsRoot string) error {
 	}
 	for _, subtree := range []string{"resolved", "quarantine"} {
 		directory := filepath.Join(root, subtree)
-		if err := os.MkdirAll(directory, 0o755); err != nil {
+		if err := makePublishedModelDirectory(directory); err != nil {
 			return &modelObjectLinkSupportError{Root: root, Cause: fmt.Errorf("prepare %s: %w", subtree, err)}
 		}
 		if err := rejectModelStorageSubtreeLink(root, directory); err != nil {
@@ -362,11 +362,8 @@ func publishModelObjectIfAbsent(modelsRoot string, digest string, stagedPath str
 	if !stagedInfo.Mode().IsRegular() || stagedInfo.Mode()&os.ModeSymlink != 0 {
 		return modelFileIdentity{}, false, errors.New("staged model file is not a plain regular file")
 	}
-	if err := os.MkdirAll(filepath.Dir(objectPath), 0o755); err != nil {
+	if err := makePublishedModelDirectory(filepath.Dir(objectPath)); err != nil {
 		return modelFileIdentity{}, false, fmt.Errorf("prepare model object directory: %w", err)
-	}
-	if err := sharedpublish.PrepareTree(stagedPath, filepath.Dir(objectPath)); err != nil {
-		return modelFileIdentity{}, false, fmt.Errorf("prepare shared model object: %w", err)
 	}
 	linkErr := os.Link(stagedPath, objectPath)
 	if linkErr == nil {
@@ -396,7 +393,7 @@ func linkModelObjectIntoView(modelsRoot string, digest string, viewPath string) 
 	if err != nil {
 		return modelFileIdentity{}, err
 	}
-	if err := os.MkdirAll(filepath.Dir(viewPath), 0o755); err != nil {
+	if err := makePublishedModelDirectory(filepath.Dir(viewPath)); err != nil {
 		return modelFileIdentity{}, fmt.Errorf("prepare view directory: %w", err)
 	}
 	if err := os.Link(objectPath, viewPath); err != nil {
@@ -434,6 +431,38 @@ func viewFileLinkedToObject(modelsRoot string, digest string, viewPath string) (
 	return viewIdentity == objectIdentity, viewIdentity, nil
 }
 
+// Set modes when a published directory is first created. Existing user data
+// and directories owned by the other publisher keep their access policy.
+func makePublishedModelDirectory(path string) error {
+	if runtime.GOOS != "darwin" {
+		return os.MkdirAll(path, 0755)
+	}
+	info, err := os.Lstat(path)
+	if err == nil {
+		if info.IsDir() {
+			return nil
+		}
+		return fmt.Errorf("model directory %q is not direct", path)
+	}
+	if !os.IsNotExist(err) {
+		return err
+	}
+	parent := filepath.Dir(path)
+	if err := makePublishedModelDirectory(parent); err != nil {
+		return err
+	}
+	if err := os.Mkdir(path, 0755); err != nil {
+		if os.IsExist(err) {
+			info, err := os.Lstat(path)
+			if err == nil && info.IsDir() {
+				return nil
+			}
+		}
+		return err
+	}
+	return os.Chmod(path, 0755)
+}
+
 // normalizeModelPayloadPermissionsBeforePublish applies the shared-content
 // permission policy once, before the file becomes a published object: code
 // files and files carrying an execute bit lose execution. Published objects,
@@ -445,9 +474,9 @@ func normalizeModelPayloadPermissionsBeforePublish(path string, relativePath str
 	}
 	_, codeExtension := modelAssetCodeExtensions[strings.ToLower(filepath.Ext(relativePath))]
 	code := codeExtension || info.Mode().Perm()&0o111 != 0
-	if code {
-		if err := os.Chmod(path, 0o600); err != nil {
-			return false, fmt.Errorf("mark code file as non-executable content: %w", err)
+	if info.Mode().Perm() != 0644 {
+		if err := os.Chmod(path, 0644); err != nil {
+			return false, fmt.Errorf("set published model file permissions: %w", err)
 		}
 	}
 	return code, nil

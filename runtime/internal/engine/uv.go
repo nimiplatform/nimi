@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -385,6 +386,18 @@ func (m *Manager) EnsurePythonRuntimeDependency(ctx context.Context, uvPath stri
 	m.pythonRuntimeMu.Lock()
 	defer m.pythonRuntimeMu.Unlock()
 
+	if m.fixedService {
+		if err := m.verifyExecutionState(); err != nil {
+			return PythonRuntimeDependencyStatus{}, err
+		}
+		if !sameManagedPath(uvPath, managedUVPath(filepath.Join(m.depsDir, "uv"))) {
+			return PythonRuntimeDependencyStatus{}, errors.New("fixed service requires its verified private uv")
+		}
+		if pythonVersion=="" {pythonVersion=ManagedPythonVersion}
+		if version != "" && version != ManagedPythonVersion || pythonVersion != ManagedPythonVersion {
+			return PythonRuntimeDependencyStatus{}, errors.New("fixed service requires its pinned managed Python version")
+		}
+	}
 	trimmedEngine := strings.TrimSpace(engineName)
 	if trimmedEngine != "" && trimmedEngine != "python" {
 		return PythonRuntimeDependencyStatus{}, fmt.Errorf("python runtime dependency is not admitted for engine %s", engineName)

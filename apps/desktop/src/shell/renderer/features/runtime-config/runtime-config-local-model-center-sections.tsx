@@ -1,8 +1,7 @@
 import { useDesktopI18nResource } from '../../i18n/i18n-context';
 import type { RefObject } from 'react';
 
-import { ActionMenu, Popover, PopoverContent, PopoverTrigger, Tooltip, cn, type NimiMenuItem } from '@nimiplatform/kit/ui';
-import { Button } from './runtime-config-primitives';
+import { ActionMenu, Button, Popover, PopoverContent, PopoverTrigger, Tooltip, cn, type NimiMenuItem } from '@nimiplatform/kit/ui';
 import {
   DownloadIcon,
   FolderOpenIcon,
@@ -110,7 +109,7 @@ export function LocalModelCenterToolbar(props: ToolbarProps) {
           <PopoverTrigger asChild>
             <Button
               size="sm"
-              variant="secondary"
+              tone="secondary"
               disabled={props.runtimeWritesDisabled}
             >
               <DownloadIcon className="h-3.5 w-3.5" />

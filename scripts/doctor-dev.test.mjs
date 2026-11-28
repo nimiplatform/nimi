@@ -55,15 +55,15 @@ test('presence validation accepts only the exact fresh loopback descriptor', () 
   }, nowUnixMs).reason, 'desktop-presence-stale');
 });
 
-test('fixed service validation fails closed on any missing protected-service invariant', () => {
+test('Windows doctor observes the restricted formal SCM slot and its live PID', () => {
   const status = {
-    status: 'present', state: 'running', serviceAccountMatches: true, binaryPathMatches: true,
-    serviceSidMatches: true, restrictedSid: true, desktopPipePresent: true, localAppPipePresent: true,
-    runtimeBinaryMatchesCandidate: true, runtimeBuildRecordMatchesCandidate: true,
-    signatureStatus: 'Valid', runtimeCandidateId: 'runtime-0123456789abcdef0123456789abcdef',
+    status: 'present', state: 'Running', pid: 42, account: 'LocalSystem', sidType: 3,
+    programFiles: 'C:\\Program Files', command: '"C:\\Program Files\\Nimi\\Product\\0.2.5-rc.13\\runtime\\nimi.exe" serve',
   };
-  assert.equal(validateFixedRuntimeService(status).state, 'ok');
-  assert.equal(validateFixedRuntimeService({ ...status, localAppPipePresent: false }).state, 'error');
+  assert.deepEqual(validateFixedRuntimeService(status), { state: 'ok', reason: 'fixed-runtime-service-running', runtimePid: 42 });
+  assert.equal(validateFixedRuntimeService({ ...status, state: 'Stopped', pid: 0 }).reason, 'fixed-runtime-service-on-demand');
+  assert.equal(validateFixedRuntimeService({ ...status, sidType: 1 }).state, 'error');
+  assert.equal(validateFixedRuntimeService({ ...status, command: '"D:\\source\\nimi.exe" serve' }).state, 'error');
 });
 
 test('Mac fixed service reports launchd socket activation without inferring native readiness', async () => {

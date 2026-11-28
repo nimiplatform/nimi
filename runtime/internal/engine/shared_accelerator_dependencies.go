@@ -121,6 +121,13 @@ func sharedAcceleratorDependencySpecForID(raw string) (sharedAcceleratorDependen
 }
 
 func (m *Manager) ResolveSharedAcceleratorDependency(dependencyID string, consumerID string) SharedAcceleratorDependencyStatus {
+	m.mu.RLock()
+	dependenciesPath := strings.TrimSpace(m.sharedAcceleratorDependenciesPath)
+	m.mu.RUnlock()
+	return resolveAcceleratorAt(dependenciesPath, dependencyID, consumerID)
+}
+
+func resolveAcceleratorAt(dependenciesPath, dependencyID, consumerID string) SharedAcceleratorDependencyStatus {
 	normalizedID := NormalizeSharedAcceleratorDependencyID(dependencyID)
 	spec, supported := sharedAcceleratorDependencySpecForID(normalizedID)
 	// Identity, eligibility and system-source diagnostics use one current
@@ -159,9 +166,6 @@ func (m *Manager) ResolveSharedAcceleratorDependency(dependencyID string, consum
 	} else if strings.TrimSpace(detail) != "" {
 		status.Detail = detail
 	}
-	m.mu.RLock()
-	dependenciesPath := strings.TrimSpace(m.sharedAcceleratorDependenciesPath)
-	m.mu.RUnlock()
 	canonicalRoot, ready, repairDetail := verifiedManagedNVIDIACUDARuntimeRootForSpec(dependenciesPath, spec)
 	if ready {
 		status.State = SharedAcceleratorDependencyReadyManaged
@@ -231,7 +235,7 @@ func (m *Manager) EnsureSharedAcceleratorDependency(ctx context.Context, depende
 	if strings.TrimSpace(dependenciesPath) == "" {
 		return status, fmt.Errorf("shared accelerator dependency root is required")
 	}
-	if err := installManagedNVIDIACUDAUserSpaceRuntime(ctx, dependenciesPath, spec.ManagedSource, spec.RequiredArtifacts); err != nil {
+	if err := installManagedNVIDIACUDAUserSpaceRuntime(m.archiveContext(ctx), dependenciesPath, spec, m.fixedService); err != nil {
 		status.State = SharedAcceleratorDependencyFailed
 		status.Detail = err.Error()
 		return status, err
@@ -399,7 +403,8 @@ func artifactExistsCaseInsensitive(root string, artifactName string) (bool, erro
 	return false, nil
 }
 
-func installManagedNVIDIACUDAUserSpaceRuntime(ctx context.Context, dependenciesPath string, source sharedAcceleratorDependencyManagedSource, requiredArtifacts []string) error {
+func installManagedNVIDIACUDAUserSpaceRuntime(ctx context.Context, dependenciesPath string, spec sharedAcceleratorDependencySpec, private bool) error {
+	source, requiredArtifacts := spec.ManagedSource, spec.RequiredArtifacts
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -427,7 +432,7 @@ func installManagedNVIDIACUDAUserSpaceRuntime(ctx context.Context, dependenciesP
 		archiveName = "payload.zip"
 	}
 	archivePath := filepath.Join(tmpDir, archiveName)
-	archiveHash, err := downloadURLToFileWithProgress(ctx, archiveURL, archivePath, downloadProgressFromContext(ctx))
+	archiveHash, err := acquireReleaseArchive(ctx, archiveURL, archiveSHA256, archivePath, downloadProgressFromContext(ctx))
 	if err != nil {
 		return fmt.Errorf("download managed CUDA dependency: %w", err)
 	}
@@ -456,6 +461,9 @@ func installManagedNVIDIACUDAUserSpaceRuntime(ctx context.Context, dependenciesP
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if private {
+		if err:=os.WriteFile(filepath.Join(stagedDir,".nimi-accelerator-family"),[]byte(spec.DependencyID),0600);err!=nil{return err}
 	}
 	targetDir := filepath.Join(dependenciesPath, source.InstallDirName)
 	if err := installManagedBinaryPayload(targetDir, stagedDir); err != nil {

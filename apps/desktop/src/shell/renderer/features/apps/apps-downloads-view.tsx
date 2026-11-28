@@ -13,9 +13,17 @@ import { AppArtworkIcon } from './apps-card-visuals.js';
 import { appIconUrlsForEntries } from './apps-entry-groups.js';
 import type { DesktopAppsEntry } from './apps-panel-projection.js';
 
+export function uninstallOutcomeKey(reason: string): string {
+  if (reason === 'program-cleanup-pending') return 'Apps.downloads.cleanupPending';
+  if (reason === 'program-retained') return 'Apps.downloads.programRetained';
+  if (reason === 'AUDIT_RESULT_UNRECORDED') return 'Feedback.auditResultUnrecorded';
+  return 'Apps.downloads.uninstalled';
+}
+
 export function isAppDownloadJob(job: AppPackageJob): boolean {
   return [AppPackageSourceClass.VERIFIED, AppPackageSourceClass.USER_IMPORTED].includes(job.sourceClass)
-    && [AppPackageJobKind.INSTALL, AppPackageJobKind.UPDATE, AppPackageJobKind.REPAIR].includes(job.kind);
+    && ([AppPackageJobKind.INSTALL, AppPackageJobKind.UPDATE, AppPackageJobKind.REPAIR].includes(job.kind)
+      || (job.kind === AppPackageJobKind.UNINSTALL && job.reasonCode === 'program-cleanup-pending'));
 }
 
 export function catalogTargetMatchesJob(target: ApprovedAppCatalogTarget | null, job: AppPackageJob): boolean {
@@ -175,7 +183,9 @@ export function AppsDownloadsView({ downloads, entries, onViewApp, onRetry }: {
       case AppPackageJobPhase.COMMITTING: return t('Apps.downloads.committingHint');
       case AppPackageJobPhase.FAILED: return t(job.reasonCode === 'verification-failed' ? 'Apps.downloads.verificationFailed'
         : job.reasonCode === 'stale-selection' ? 'Apps.downloads.staleSelection' : job.reasonCode === 'policy-blocked' ? 'Apps.downloads.policyBlocked' : 'Apps.downloads.failedHint');
-      case AppPackageJobPhase.COMPLETED: return job.reasonCode === 'AUDIT_RESULT_UNRECORDED'
+      case AppPackageJobPhase.COMPLETED:
+        if (job.kind === AppPackageJobKind.UNINSTALL) return t(uninstallOutcomeKey(job.reasonCode), { app: job.displayName || job.appId });
+        return job.reasonCode === 'AUDIT_RESULT_UNRECORDED'
         ? t('Feedback.auditResultUnrecorded') : t(job.kind === AppPackageJobKind.REPAIR ? 'Apps.downloads.restored' : 'Apps.downloads.completedHint', { version: job.targetVersion });
       case AppPackageJobPhase.CANCELED: return t(job.sourceClass === AppPackageSourceClass.USER_IMPORTED ? 'Apps.localImport.canceledHint' : 'Apps.downloads.canceledHint');
       default: return null;
@@ -188,7 +198,7 @@ export function AppsDownloadsView({ downloads, entries, onViewApp, onRetry }: {
     const matchingEntry = entries.find((entry) => entry.identity.appId === job.appId && entry.identity.sourceClass === (job.sourceClass === AppPackageSourceClass.USER_IMPORTED ? 'user_imported' : 'verified'));
     const catalog = catalogTargetMatchesJob(matchingEntry?.catalogTarget ?? null, job) ? matchingEntry?.catalogTarget : null;
     const hint = phaseHint(job);
-    const showHint = hint && (!packageJobIsTerminal(job) || failedDownloadNeedsAttention(job, jobs) || expanded);
+    const showHint = hint && (!packageJobIsTerminal(job) || job.reasonCode === 'program-cleanup-pending' || failedDownloadNeedsAttention(job, jobs) || expanded);
     const isDragging = draggedId === id;
     const isDropTarget = dragOverId === id && draggedId !== null && draggedId !== id;
     return <li key={id} data-testid={`app-download-job-${id}`}

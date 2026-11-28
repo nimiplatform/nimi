@@ -479,6 +479,32 @@ func ReadApprovedMaterialized(ctx context.Context, rootPath string, expected Exp
 	return result, nil
 }
 
+// VerifyUnclaimedProgram recognizes a previously published package for storage cleanup.
+func VerifyUnclaimedProgram(ctx context.Context, directory, digest string) error {
+	root, err := os.OpenRoot(directory)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	file, err := root.Open("manifest.json")
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	var manifest Manifest
+	if err := json.NewDecoder(io.LimitReader(file, MaxAppInfoBytes)).Decode(&manifest); err != nil {
+		return err
+	}
+	if manifest.Format != packageFormat || manifest.RuntimeEntry == "" {
+		return ErrInvalidPackage
+	}
+	actual, _, _, _, err := digestMaterializedRoot(ctx, directory, manifest.OS, manifest.RuntimeEntry)
+	if err != nil || PayloadRootDigestRef(actual) != digest {
+		return errors.Join(ErrPackageIntegrity, err)
+	}
+	return nil
+}
+
 func verifyExpandedTree(ctx context.Context, rootPath string, expected Expected, payloadDigest string) (Materialized, error) {
 	if ctx == nil || !filepath.IsAbs(rootPath) || payloadDigest == "" {
 		return Materialized{}, ErrPackageIntegrity

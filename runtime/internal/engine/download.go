@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/nimiplatform/nimi/runtime/internal/filedownload"
-	"github.com/nimiplatform/nimi/runtime/internal/sharedpublish"
 )
 
 const (
@@ -93,7 +92,7 @@ func downloadManagedBinary(ctx context.Context, destDir string, spec managedBina
 	defer func() { _ = os.RemoveAll(tmpDir) }()
 
 	downloadPath := filepath.Join(tmpDir, asset.Name)
-	archiveHash, err := downloadURLToFileWithProgress(ctx, asset.DownloadURL, downloadPath, downloadProgressFromContext(ctx))
+	archiveHash, err := acquireReleaseArchive(ctx, asset.DownloadURL, asset.SHA256, downloadPath, downloadProgressFromContext(ctx))
 	if err != nil {
 		return "", "", "", err
 	}
@@ -409,10 +408,16 @@ func installManagedBinaryPayload(destDir string, stagedDir string) error {
 		return err
 	}
 
-	if err := sharedpublish.PrepareTree(candidate, parent); err != nil {
-		return fmt.Errorf("prepare shared engine payload: %w", err)
+	if err := os.Chmod(candidate, 0755); err != nil {
+		return fmt.Errorf("prepare published engine directory: %w", err)
 	}
 
+	return promoteManagedBinaryDirectory(destDir, candidate)
+}
+
+func promoteManagedBinaryDirectory(destDir, candidate string) error {
+	parent := filepath.Dir(destDir)
+	var err error
 	backup := ""
 	destinationExists := false
 	if _, statErr := os.Lstat(destDir); statErr == nil {
@@ -461,7 +466,7 @@ func copyManagedBinaryPayload(destDir string, stagedDir string) error {
 			if err := os.MkdirAll(destPath, 0o755); err != nil {
 				return fmt.Errorf("%w: create engine payload directory: %v", ErrEngineBinaryDownloadFailed, err)
 			}
-			return nil
+			return os.Chmod(destPath, 0755)
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
 			target, err := os.Readlink(path)

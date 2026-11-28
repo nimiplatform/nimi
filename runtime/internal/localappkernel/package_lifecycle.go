@@ -482,6 +482,27 @@ func (store *PackageLifecycleStore) GetCommittedRelease(ctx context.Context, app
 	return loadCommittedRelease(ctx, store.kernel.db, appID, sourceClass)
 }
 
+// InstalledProgramDigests retains committed installations even if the current host
+// cannot launch them. Loss of a binding does not uninstall a program.
+func (store *PackageLifecycleStore) InstalledProgramDigests(ctx context.Context) (map[string]bool, error) {
+	rows, err := store.kernel.db.QueryContext(ctx, `SELECT DISTINCT r.payload_root_digest FROM committed_app_release r
+		JOIN canonical_registration c USING (registration_handle)
+		WHERE c.state='active'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	values := make(map[string]bool)
+	for rows.Next() {
+		var digest string
+		if err := rows.Scan(&digest); err != nil {
+			return nil, err
+		}
+		values[digest] = true
+	}
+	return values, rows.Err()
+}
+
 func (store *PackageLifecycleStore) ListCommittedReleases(ctx context.Context) ([]CommittedRelease, error) {
 	if store == nil || store.kernel == nil {
 		return nil, ErrInvalidArgument
@@ -698,7 +719,7 @@ func (store *PackageLifecycleStore) CompleteUninstall(ctx context.Context, jobID
 	}
 	now := store.kernel.now().UTC()
 	result, err = tx.ExecContext(ctx, `UPDATE app_package_job SET phase = 'completed', completed_unix_nano = ?,
-		terminal_result = 'completed', reason_code = '', cancelable = 0, steps_completed = COALESCE(steps_total, steps_completed)
+		terminal_result = 'completed', reason_code = 'program-cleanup-pending', cancelable = 0, steps_completed = COALESCE(steps_total, steps_completed)
 		WHERE job_id = ? AND phase = 'unregistering' AND completed_unix_nano IS NULL`, now.UnixNano(), job.JobID)
 	if err != nil {
 		return PackageJob{}, fmt.Errorf("complete App uninstall job: %w", err)
@@ -713,6 +734,20 @@ func (store *PackageLifecycleStore) CompleteUninstall(ctx context.Context, jobID
 	return store.GetJob(ctx, job.JobID)
 }
 
+// SetUninstallCleanup records the disk outcome separately from the committed detach.
+func (store *PackageLifecycleStore) SetUninstallCleanup(ctx context.Context, id, reason string) (PackageJob, error) {
+	switch reason {
+	case "", "program-cleanup-pending", "program-retained":
+	default:
+		return PackageJob{}, ErrInvalidArgument
+	}
+	_, err := store.kernel.db.ExecContext(ctx, `UPDATE app_package_job SET reason_code=?, updated_unix_nano=? WHERE job_id=? AND kind='uninstall' AND phase='completed' AND reason_code<>?`, reason, store.kernel.now().UTC().UnixNano(), id, reason)
+	if err != nil {
+		return PackageJob{}, err
+	}
+	return store.GetJob(ctx, id)
+}
+
 func validateBeginPackageJob(input BeginPackageJobInput) error {
 	if requireExactText("app_id", input.AppID) != nil || requireExactText("target_ref", input.TargetRef) != nil || !packageSourceClass(input.SourceClass) || !packageJobKind(input.Kind) {
 		return ErrInvalidArgument
@@ -720,7 +755,7 @@ func validateBeginPackageJob(input BeginPackageJobInput) error {
 	if input.BytesTotal != nil && *input.BytesTotal > math.MaxInt64 || input.StepsTotal != nil && *input.StepsTotal > math.MaxInt64 {
 		return ErrPackageJobProgress
 	}
-	if input.PreviousRelease != nil && ((input.Kind != PackageJobUpdate && input.Kind != PackageJobRepair) || input.PreviousRelease.AppID != input.AppID || input.PreviousRelease.SourceClass != input.SourceClass) {
+	if input.PreviousRelease != nil && ((input.Kind != PackageJobUpdate && input.Kind != PackageJobRepair && input.Kind != PackageJobUninstall) || input.PreviousRelease.AppID != input.AppID || input.PreviousRelease.SourceClass != input.SourceClass) {
 		return ErrInvalidArgument
 	}
 	switch input.ProgressBasis {

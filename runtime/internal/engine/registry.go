@@ -10,8 +10,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-
-	"github.com/nimiplatform/nimi/runtime/internal/sharedpublish"
 )
 
 // RegistryEntry records a managed engine binary.
@@ -307,7 +305,7 @@ func (r *Registry) persist() error {
 	if err := os.WriteFile(tmpPath, data, 0o644); err != nil {
 		return fmt.Errorf("write engine registry temp: %w", err)
 	}
-	if err := sharedpublish.PrepareTree(tmpPath, filepath.Dir(r.path)); err != nil {
+	if err := os.Chmod(tmpPath, 0644); err != nil {
 		_ = os.Remove(tmpPath)
 		return fmt.Errorf("prepare shared engine registry: %w", err)
 	}

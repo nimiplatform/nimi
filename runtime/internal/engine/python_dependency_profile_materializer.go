@@ -11,8 +11,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-
-	"github.com/nimiplatform/nimi/runtime/internal/sharedpublish"
 )
 
 // @nimi-authority: rule.nimi.runtime.local-compute.r069
@@ -191,6 +189,18 @@ func (m *Manager) ensureResolvedPythonDependencyProfile(
 
 	profileRoot := filepath.Join(m.baseDir, "python-profiles", identity.ProfileDigest)
 	cacheRoot := filepath.Join(m.depsDir, "python-package-cache")
+	if m.fixedService {
+		cacheRoot = filepath.Join(m.privateState, "uv-cache")
+	}
+	// A failed or interrupted build owns only its own unfinished generation.
+	marker := filepath.Join(profileRoot, ".nimi-profile-building")
+	if pending, err := os.ReadFile(marker); err == nil && string(pending) == identity.ProfileDigest {
+		if _, err = os.Lstat(filepath.Join(profileRoot, PythonDependencyProfileManifestFileName)); errors.Is(err, os.ErrNotExist) {
+			if err = removePythonDependencyProfileTree(profileRoot); err != nil {
+				return PythonDependencyProfileStatus{}, err
+			}
+		}
+	}
 	if info, statErr := os.Lstat(profileRoot); statErr == nil {
 		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			return PythonDependencyProfileStatus{}, newPythonDependencyProfileVerificationError(
@@ -262,6 +272,9 @@ func (m *Manager) ensureResolvedPythonDependencyProfile(
 }
 
 func (m *Manager) validatePythonDependencyProfileTools(uvPath string, pythonRuntimePath string) error {
+	if err := m.verifyExecutionState(); err != nil {
+		return err
+	}
 	trimmedUVPath := strings.TrimSpace(uvPath)
 	expectedUVPath := managedUVPath(filepath.Join(m.depsDir, "uv"))
 	if !sameManagedPath(trimmedUVPath, expectedUVPath) {
@@ -415,11 +428,22 @@ func (m *Manager) materializePythonDependencyProfile(
 	if err := os.MkdirAll(cacheRoot, 0o755); err != nil {
 		return PythonDependencyProfileStatus{}, fmt.Errorf("create python dependency package cache: %w", err)
 	}
-	stagingRoot, err := os.MkdirTemp(profileParent, "."+identity.ProfileDigest+".staging-")
-	if err != nil {
-		return PythonDependencyProfileStatus{}, fmt.Errorf("create python dependency profile staging root: %w", err)
+	// A venv embeds its final prefix in its scripts. Publication is the
+	// verified profile manifest, not a rename of an already built interpreter.
+	stagingRoot := profileRoot
+	if err := os.Mkdir(stagingRoot, 0755); err != nil {
+		return PythonDependencyProfileStatus{}, fmt.Errorf("create final Python profile: %w", err)
 	}
-	defer func() { _ = os.RemoveAll(stagingRoot) }()
+	ready := false
+	defer func() {
+		if !ready {
+			_ = removePythonDependencyProfileTree(profileRoot)
+		}
+	}()
+	marker := filepath.Join(profileRoot, ".nimi-profile-building")
+	if err := os.WriteFile(marker, []byte(identity.ProfileDigest), 0600); err != nil {
+		return PythonDependencyProfileStatus{}, err
+	}
 	tempRoot := stagingRoot + ".tmp"
 	defer func() { _ = os.RemoveAll(tempRoot) }()
 	projectRoot, err := os.MkdirTemp(profileParent, "."+identity.ProfileDigest+".project-")
@@ -467,6 +491,13 @@ func (m *Manager) materializePythonDependencyProfile(
 		"--link-mode", linkMode,
 		"--project", projectRoot,
 	}
+	transportLock, err := m.privateWheelLock(ctx, run, uvPath, pythonRuntimePath, projectRoot, cacheRoot, materializeEnv)
+	if err != nil {
+		return PythonDependencyProfileStatus{}, err
+	}
+	if transportLock != "" {
+		syncArgs = []string{"pip", "sync", "--require-hashes", "--python", managedPythonPath(stagingRoot), "--link-mode", linkMode, transportLock}
+	}
 	syncCtx, cancel := contextWithManagedCommandTimeout(ctx, managedPythonPipCommandTimeout)
 	if _, err := run(syncCtx, projectRoot, materializeEnv, uvPath, syncArgs...); err != nil {
 		cancel()
@@ -487,47 +518,16 @@ func (m *Manager) materializePythonDependencyProfile(
 	if err := materializePythonPipelineServerScript(stagingRoot, consumer); err != nil {
 		return PythonDependencyProfileStatus{}, err
 	}
-	if err := writePythonDependencyProfileManifest(stagingRoot, consumer, identity); err != nil {
-		return PythonDependencyProfileStatus{}, err
-	}
-	if _, err := verifyPythonDependencyProfile(ctx, run, stagingRoot, cacheRoot, uvPath, consumer, identity, false); err != nil {
-		return PythonDependencyProfileStatus{}, fmt.Errorf(
-			"verify staged python dependency profile: %w",
-			newPythonDependencyProfileVerificationError(identity, stagingRoot, err),
-		)
-	}
-	if info, statErr := os.Lstat(profileRoot); statErr == nil {
-		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return PythonDependencyProfileStatus{}, fmt.Errorf("concurrent python dependency profile promotion produced an invalid root at %s", profileRoot)
-		}
-		status, verifyErr := verifyPythonDependencyProfile(ctx, run, profileRoot, cacheRoot, uvPath, consumer, identity, true)
-		if verifyErr != nil {
-			return PythonDependencyProfileStatus{}, newPythonDependencyProfileVerificationError(identity, profileRoot, verifyErr)
-		}
-		return status, nil
-	} else if !errors.Is(statErr, os.ErrNotExist) {
-		return PythonDependencyProfileStatus{}, fmt.Errorf("inspect python dependency profile promotion target %s: %w", profileRoot, statErr)
-	}
-	if err := sharedpublish.PrepareTree(stagingRoot, filepath.Dir(profileRoot)); err != nil {
-		return PythonDependencyProfileStatus{}, fmt.Errorf("prepare shared Python profile: %w", err)
-	}
-	if err := os.Rename(stagingRoot, profileRoot); err != nil {
-		if info, statErr := os.Lstat(profileRoot); statErr == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
-			status, verifyErr := verifyPythonDependencyProfile(ctx, run, profileRoot, cacheRoot, uvPath, consumer, identity, true)
-			if verifyErr != nil {
-				return PythonDependencyProfileStatus{}, newPythonDependencyProfileVerificationError(identity, profileRoot, verifyErr)
-			}
-			return status, nil
-		}
-		return PythonDependencyProfileStatus{}, fmt.Errorf("atomically promote python dependency profile %s: %w", identity.ProfileDigest, err)
-	}
 	status, err := verifyPythonDependencyProfile(ctx, run, profileRoot, cacheRoot, uvPath, consumer, identity, false)
 	if err != nil {
-		failure := newPythonDependencyProfileVerificationError(identity, profileRoot, err)
-		if removeErr := os.RemoveAll(profileRoot); removeErr != nil {
-			return PythonDependencyProfileStatus{}, fmt.Errorf("verify promoted python dependency profile: %v; remove failed candidate: %w", failure, removeErr)
-		}
-		return PythonDependencyProfileStatus{}, fmt.Errorf("verify promoted python dependency profile: %w", failure)
+		return PythonDependencyProfileStatus{}, newPythonDependencyProfileVerificationError(identity, profileRoot, err)
+	}
+	if err := writePythonDependencyProfileManifest(profileRoot, consumer, identity); err != nil {
+		return PythonDependencyProfileStatus{}, err
+	}
+	ready = true
+	if err := os.Remove(marker); err != nil {
+		return PythonDependencyProfileStatus{}, err
 	}
 	return status, nil
 }

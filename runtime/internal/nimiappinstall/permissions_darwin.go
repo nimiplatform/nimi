@@ -10,7 +10,7 @@ import (
 // The service writes public immutable software; the interactive user must be
 // able to traverse and execute it. Work files and App-private data stay private.
 func preparePackageDirectories(root string) error {
-	for _, directory := range []string{root, filepath.Join(root, packageReleaseDirectory)} {
+	for _, directory := range []string{root, filepath.Join(root, packageReleaseDirectory), filepath.Join(root, "leases")} {
 		info, err := os.Stat(directory)
 		if err != nil {
 			return err
