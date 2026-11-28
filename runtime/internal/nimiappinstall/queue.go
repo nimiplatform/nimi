@@ -47,7 +47,7 @@ func (coordinator *Coordinator) scheduleNext() {
 }
 
 func downloadJob(job localappkernel.PackageJob) bool {
-	return job.SourceClass == localappkernel.SourceClassVerified && (job.Kind == localappkernel.PackageJobInstall || job.Kind == localappkernel.PackageJobUpdate)
+	return job.SourceClass == localappkernel.SourceClassVerified && (job.Kind == localappkernel.PackageJobInstall || job.Kind == localappkernel.PackageJobUpdate || job.Kind == localappkernel.PackageJobRepair)
 }
 
 func (coordinator *Coordinator) runQueued(ctx context.Context, worker *installWorker, job localappkernel.PackageJob) {
@@ -66,16 +66,16 @@ func (coordinator *Coordinator) runQueued(ctx context.Context, worker *installWo
 	selector, err := publicSelector(job.TargetRef)
 	var resolved publicappregistry.ResolvedApprovedTarget
 	if err == nil {
-		resolved, err = coordinator.registry.Revalidate(ctx, selector)
+		resolved, err = coordinator.revalidatePackageJob(ctx, selector, job.Kind)
 	}
 	if err == nil {
-		_, err = validateResolvedInstallTarget(resolved)
+		_, err = validateResolvedPackageTarget(resolved, job.Kind == localappkernel.PackageJobRepair)
 		if resolved.AppID != job.AppID || resolved.Version != job.TargetVersion || job.BytesTotal == nil || *job.BytesTotal != uint64(resolved.Target.Size) {
 			err = ErrInstallTarget
 		}
 	}
 	if err != nil {
-		err = coordinator.failInstall(ctx, job, err, false)
+		err = coordinator.failInstall(ctx, job, err)
 	} else {
 		_, err = coordinator.runInstallLocked(ctx, selector, resolved, job)
 	}
@@ -198,18 +198,18 @@ func (coordinator *Coordinator) ResumeInstall(ctx context.Context, jobID string)
 	if err == nil {
 		var resolved publicappregistry.ResolvedApprovedTarget
 		observedSeq, observedAt := coordinator.BeginPolicyObservation()
-		resolved, err = coordinator.registry.Revalidate(ctx, selector)
+		resolved, err = coordinator.revalidatePackageJob(ctx, selector, job.Kind)
 		if err != nil {
 			coordinator.recordObservedPolicyBlock(ctx, selector, err, observedSeq, observedAt)
 		}
 		if err == nil {
-			_, err = validateResolvedInstallTarget(resolved)
+			_, err = validateResolvedPackageTarget(resolved, job.Kind == localappkernel.PackageJobRepair)
 		}
 		if err == nil && (resolved.AppID != job.AppID || resolved.Version != job.TargetVersion || job.BytesTotal == nil || *job.BytesTotal != uint64(resolved.Target.Size)) {
 			err = ErrInstallTarget
 		}
 	}
-	if err == nil && job.Kind == localappkernel.PackageJobUpdate {
+	if err == nil && (job.Kind == localappkernel.PackageJobUpdate || job.Kind == localappkernel.PackageJobRepair) {
 		var current localappkernel.CommittedRelease
 		current, err = coordinator.lifecycle.GetCommittedRelease(ctx, job.AppID, job.SourceClass)
 		if err == nil && (job.PreviousRelease == nil || !reflect.DeepEqual(current, *job.PreviousRelease)) {
@@ -224,7 +224,7 @@ func (coordinator *Coordinator) ResumeInstall(ctx context.Context, jobID string)
 				readErr = localappkernel.ErrPackageJobPhase
 			}
 			if readErr == nil {
-				readErr = coordinator.cleanupJobArtifacts(jobID, false)
+				readErr = coordinator.cleanupJobArtifacts(jobID)
 			}
 			if readErr == nil {
 				_, readErr = coordinator.lifecycle.Fail(ctx, jobID, current.Phase, installFailureReason(err))
@@ -293,7 +293,7 @@ func (coordinator *Coordinator) CancelInstall(ctx context.Context, jobID string,
 		coordinator.workersMu.Unlock()
 		return localappkernel.PackageJob{}, err
 	}
-	if !immutablePackageSource(job.SourceClass) || (job.Kind != localappkernel.PackageJobInstall && job.Kind != localappkernel.PackageJobUpdate) || job.Phase != expectedPhase {
+	if !immutablePackageSource(job.SourceClass) || (job.Kind != localappkernel.PackageJobInstall && job.Kind != localappkernel.PackageJobUpdate && job.Kind != localappkernel.PackageJobRepair) || job.Phase != expectedPhase {
 		coordinator.workersMu.Unlock()
 		return localappkernel.PackageJob{}, localappkernel.ErrPackageJobPhase
 	}
@@ -307,7 +307,7 @@ func (coordinator *Coordinator) CancelInstall(ctx context.Context, jobID string,
 			coordinator.workersMu.Unlock()
 			return localappkernel.PackageJob{}, localappkernel.ErrPackageJobNotCancelable
 		}
-		if err = coordinator.cleanupJobArtifacts(jobID, false); err == nil {
+		if err = coordinator.cleanupJobArtifacts(jobID); err == nil {
 			job, err = coordinator.lifecycle.Cancel(ctx, jobID, job.Phase, reasonCode)
 		}
 		coordinator.workersMu.Unlock()
@@ -363,7 +363,7 @@ func (coordinator *Coordinator) retainedPackageBytes(job localappkernel.PackageJ
 	var retained uint64
 	found := false
 	for _, name := range []string{downloadedPackageName, downloadedPackageName + ".download"} {
-		info, err := coordinator.packagesRoot.Lstat(filepath.Join(packageWorkDirectory, job.JobID, name))
+		info, err := coordinator.workRoot.Lstat(filepath.Join(packageWorkDirectory, job.JobID, name))
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}

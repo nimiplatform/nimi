@@ -321,7 +321,7 @@ it('local lifecycle refresh completes while Catalog is pending and does not refe
   const reloader = createAppsPanelProjectionReloader({
     source: {
       listApprovedCatalogTargets: () => { catalogCalls += 1; return new Promise((resolve) => { resolveCatalog = resolve; }); },
-      listCommittedReleases: async () => [{ displayName: 'Example', appAccess: [], appId: 'example.app', sourceClass: AppPackageSourceClass.VERIFIED, version, releaseRef: 'release', launchSelector: new Uint8Array([1]) }],
+      listCommittedReleases: async () => [{ displayName: 'Example', appAccess: [], programFilesMissing: false, appId: 'example.app', sourceClass: AppPackageSourceClass.VERIFIED, version, releaseRef: 'release', launchSelector: new Uint8Array([1]) }],
       listPackageJobs: async () => [], listRegistrations: async () => [], listRuns: async () => [],
     },
     getCurrent: () => current,
@@ -352,7 +352,7 @@ it('local lifecycle refresh completes while Catalog is pending and does not refe
 it('a late AI refresh cannot replace information from a newer installed release', () => {
   const entry = (version: string): DesktopAppsEntry => ({
     identity: { entryKey: 'verified:example.app', appId: 'example.app', sourceClass: 'verified', displayName: 'Example', updatedAtUnixMs: 1 },
-    committedRelease: { appId: 'example.app', sourceClass: AppPackageSourceClass.VERIFIED, displayName: 'Example', appAccess: [], version, releaseRef: `release:${version}`, launchSelector: new Uint8Array([1]) },
+    committedRelease: { appId: 'example.app', sourceClass: AppPackageSourceClass.VERIFIED, displayName: 'Example', appAccess: [], programFilesMissing: false, version, releaseRef: `release:${version}`, launchSelector: new Uint8Array([1]) },
     catalogTarget: null, localDevelopment: null, packageJob: null, run: null, aiConfigSummary: null,
     appInfoKey: `installed:01:release:${version}`, iconUrl: `icon:${version}`, summary: `summary:${version}`,
   });

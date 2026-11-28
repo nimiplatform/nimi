@@ -112,7 +112,7 @@ test('Home reads the recovered history for both accounts and partitions newly wr
   t.after(() => rm(dir, { recursive: true, force: true }));
   const source = path.join(dir, 'original.db');
   seedV2(source).close();
-  const folder = path.join(dir, 'apps', 'nimi.desktop', 'data', 'chat-ai');
+  const folder = path.join(dir, 'chat-ai');
   await mkdir(folder, { recursive: true });
   await recoverChatV2(source, path.join(folder, 'main.db'));
   const store = createDesktopChatAiStoreSession();

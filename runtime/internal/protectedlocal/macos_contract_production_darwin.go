@@ -1,12 +1,11 @@
-//go:build darwin && !nimi_macos_local_development && !nimi_macos_source_local_development
+//go:build darwin && !nimi_macos_source_local_development
 
 package protectedlocal
 
 const (
-	MacOSProductControlNamespace = ""
-	MacOSRequiredArchitecture    = "arm64"
-	MacOSRuntimeServiceLabel     = "ai.nimi.runtime"
-	MacOSRuntimeAccountName      = "_nimiruntime"
+	MacOSRequiredArchitecture = "arm64"
+	MacOSRuntimeServiceLabel  = "ai.nimi.runtime"
+	MacOSRuntimeAccountName   = "_nimiruntime"
 
 	MacOSRuntimeExecutablePath  = "/Applications/Nimi.app/Contents/Library/LaunchServices/nimi-runtime"
 	MacOSDesktopExecutablePath  = "/Applications/Nimi.app/Contents/MacOS/Nimi"

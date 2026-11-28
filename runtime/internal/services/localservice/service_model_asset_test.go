@@ -1168,3 +1168,122 @@ func TestModelAssetContentIDUsesCanonicalRelativePathOrderForQwenSpeechBundle(t 
 		t.Fatalf("recovery content ID = %q, want canonical ModelAsset identity %q", got, want)
 	}
 }
+
+func TestRuntimeReadsModelPublishedByAnotherEnvironmentWithoutReconciliation(t *testing.T) {
+	root := t.TempDir()
+	models := filepath.Join(root, "models")
+	open := func(state ...string) *Service {
+		t.Helper()
+		path := filepath.Join(append([]string{root}, state...)...)
+		service, err := NewRuntimeWithProductControlDataRoot(nil, nil, filepath.Join(path, "local-state.json"), 0, models, root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return service
+	}
+	producer := open("core")
+	source := filepath.Join(t.TempDir(), "shared.gguf")
+	if err := os.WriteFile(source, []byte("shared ModelAsset payload"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	imported := importModelAssetForTest(t, producer, source, "Shared model")
+	producer.Close()
+	consumer := open("dev", "local")
+	t.Cleanup(consumer.Close)
+	result, err := consumer.ListModelAssets(context.Background(), &runtimev1.ListModelAssetsRequest{})
+	if err != nil || len(result.GetAssets()) != 1 || result.GetAssets()[0].GetModelAssetId() != imported.GetModelAssetId() {
+		t.Fatalf("source Runtime did not read shared published model: %v, %v", result, err)
+	}
+	if !imported.GetUnclassified() || !result.GetAssets()[0].GetUnclassified() {
+		t.Fatal("an unrecognized model format must stay unclassified across environments")
+	}
+	asset := result.GetAssets()[0]
+	file := asset.GetFiles()[0]
+	view := filepath.Join(consumer.modelAssetDirectories[asset.GetModelAssetId()], file.GetRelativePath())
+	reads := 0
+	consumer.entryFileSHA256 = func(path string) (string, error) {
+		reads++
+		return computeFileSHA256Context(t.Context(), path)
+	}
+	for range 2 {
+		sum, err := consumer.cachedFileSHA256(t.Context(), view, nil, modelAssetFileVerificationGeneration(asset, file))
+		if err != nil || sum != file.GetSha256() {
+			t.Fatalf("verify published payload: %s, %v", sum, err)
+		}
+	}
+	if reads != 1 {
+		t.Fatalf("shared model must be verified once before reuse, got %d reads", reads)
+	}
+	if _, err := os.Stat(consumer.modelAssetStorePath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("read-only discovery wrote environment inventory: %v", err)
+	}
+}
+
+func TestSharedModelRemovalPreservesAnotherEnvironmentsTransfer(t *testing.T) {
+	root := t.TempDir()
+	models := filepath.Join(root, "models")
+	open := func(name string) *Service {
+		s, err := NewRuntimeWithProductControlDataRoot(nil, nil, filepath.Join(root, name, "local-state.json"), 0, models, root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open("core")
+	source := filepath.Join(t.TempDir(), "weight.gguf")
+	if err := os.WriteFile(source, []byte("keep these published bytes"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	asset := importModelAssetForTest(t, s, source, "Shared")
+	digest := asset.GetFiles()[0].GetSha256()
+	if err := s.pinModelObject(digest, "paused-transfer"); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	dev := open("dev/local")
+	defer dev.Close()
+	dev.OpenModelAssetReclamation()
+	result, err := dev.RemoveModelAsset(context.Background(), &runtimev1.RemoveModelAssetRequest{ModelAssetId: asset.GetModelAssetId(), Force: true})
+	if err != nil || result.GetCleanupPending() {
+		t.Fatalf("remove shared model: %v, %v", result, err)
+	}
+	object, err := modelObjectPath(models, digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bytes, err := os.ReadFile(object)
+	if err != nil || string(bytes) != "keep these published bytes" {
+		t.Fatalf("paused transfer lost its published object: %q, %v", bytes, err)
+	}
+}
+
+func TestSharedIncompatibleManifestRestrictsModelDomain(t *testing.T) {
+	root := t.TempDir()
+	models := filepath.Join(root, "models")
+	dir := filepath.Join(models, "resolved", "future")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, localAssetManifestFileName)
+	body := []byte(`{"schema_version":"9.0.0","storage_layout":"future","new_field":true}`)
+	if err := os.WriteFile(path, body, 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewRuntimeWithProductControlDataRoot(nil, nil, filepath.Join(root, "dev", "local", "local-state.json"), 0, models, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if r := s.ModelAssetInventoryRestriction(); r == nil || r.Path != path || r.ManifestVersion != "9.0.0" {
+		t.Fatalf("restriction = %+v", r)
+	}
+	check := s.reconcileProductControlCheckSyncModelAssets(t.Context(), ProductControlCheckSyncInput{DataRoot: root})
+	if len(check.Resources) != 1 || check.Resources[0].Status != "incompatible" || check.Resources[0].NextAction == nil ||
+		*check.Resources[0].NextAction != "run_local_model_offline_conversion" || check.Resources[0].Locator == nil ||
+		*check.Resources[0].Locator != "models/resolved/future/"+localAssetManifestFileName {
+		t.Fatalf("incompatible manifest needs an offline conversion: %+v", check)
+	}
+	if saved, err := os.ReadFile(path); err != nil || string(saved) != string(body) {
+		t.Fatalf("source manifest changed: %s, %v", saved, err)
+	}
+}

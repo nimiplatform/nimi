@@ -1,3 +1,4 @@
+import { SharedAppProgramsSection } from './settings-shared-app-programs.js';
 import { SupportAppHostCacheCard } from '../support/support-storage-tools.js';
 import { useProductUpdate } from '../home/product-update-context.js';
 import { useCallback, useEffect, useState } from 'react';
@@ -27,6 +28,40 @@ type StorageSnapshot = {
   estimatedUsageBytes: number;
   estimatedQuotaBytes: number;
 };
+
+type CheckSyncResource = NonNullable<DesktopRendererCheckSyncProjection['run']>['owners'][number]['resources'][number];
+
+function checkSyncNote(resource: CheckSyncResource) {
+  if (resource.nextAction) return null;
+  if (resource.status === 'unknown') {
+    switch (resource.reason) {
+      case 'OWNER_MATERIAL_UNRECOGNIZED':
+      case 'PYTHON_PROFILE_MANIFEST_MISSING':
+        return 'checkSyncUnregisteredFiles';
+      case 'PYTHON_PACKAGE_CACHE_PRESERVED_UNCLAIMED':
+        return 'checkSyncRetainedCache';
+    }
+  }
+  if (resource.status === 'incompatible' && ['ENGINE_RELEASE_NOT_ADMITTED', 'PYTHON_PROFILE_INPUTS_NOT_CURRENT'].includes(resource.reason)) {
+    return 'checkSyncRetainedVersion';
+  }
+  if (resource.status === 'unavailable') {
+    switch (resource.reason) {
+      case 'ENVIRONMENT_JOB_NOT_PORTABLE':
+        return 'checkSyncFinishedJob';
+      case 'PYTHON_PROFILE_ACTIVATION_VERIFICATION_REQUIRED':
+        return 'checkSyncVerifyOnUse';
+      case 'UV_TOOL_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED':
+      case 'PYTHON_RUNTIME_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED':
+      case 'PYTHON_PROFILE_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED':
+      case 'MEDIA_CODEC_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED':
+      case 'MANAGED_IMAGE_PACKAGE_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED':
+      case 'ACCELERATOR_DEPENDENCY_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED':
+        return 'checkSyncVerifiedMaterial';
+    }
+  }
+  return null;
+}
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {
@@ -264,8 +299,9 @@ export function DataManagementPage() {
                   const adoptedCount = owner.resources.filter((resource) => resource.change === 'adopted').length;
                   const rebasedCount = owner.resources.filter((resource) => resource.change === 'rebased').length;
                   const rebuiltCount = owner.resources.filter((resource) => resource.change === 'rebuilt').length;
-                  const attentionCount = owner.resources.filter((resource) => resource.status !== 'available').length;
-                  const highlighted = owner.resources.filter((resource) => Boolean(resource.change) || resource.status !== 'available');
+                  const notes = owner.resources.filter((resource) => checkSyncNote(resource));
+                  const highlighted = owner.resources.filter((resource) => !checkSyncNote(resource) && (resource.change || resource.status !== 'available'));
+                  const attentionCount = highlighted.filter((resource) => resource.status !== 'available').length;
                   const unchanged = owner.resources.filter((resource) => !resource.change && resource.status === 'available');
                   const collapseUnchanged = unchanged.length > 5;
                   const summaryParts = [
@@ -274,43 +310,49 @@ export function DataManagementPage() {
                     ...(rebasedCount > 0 ? [t('DataManagement.checkSyncSummaryRebased', { count: rebasedCount, defaultValue: '{{count}} path-updated' })] : []),
                     ...(rebuiltCount > 0 ? [t('DataManagement.checkSyncSummaryRebuilt', { count: rebuiltCount, defaultValue: '{{count}} rebuilt' })] : []),
                     ...(attentionCount > 0 ? [t('DataManagement.checkSyncSummaryAttention', { count: attentionCount, defaultValue: '{{count}} need attention' })] : []),
-                    ...(unchanged.length > 0 && (highlighted.length > 0 || collapseUnchanged)
+                    ...(notes.length > 0 ? [t('DataManagement.checkSyncSummaryNotes', { count: notes.length })] : []),
+                    ...(unchanged.length > 0 && (highlighted.length > 0 || notes.length > 0 || collapseUnchanged)
                       ? [t('DataManagement.checkSyncSummaryUnchanged', { count: unchanged.length, defaultValue: '{{count}} unchanged' })]
                       : []),
                   ];
-                  const renderResource = (resource: (typeof owner.resources)[number], index: number) => (
-                    <div
-                      key={`${resource.kind}-${resource.reference ?? resource.locator ?? index}`}
-                      className="space-y-1"
-                      data-check-sync-next-action={resource.nextAction}
-                      data-check-sync-change={resource.change}
-                    >
-                      <p className="text-xs text-[var(--nimi-text-secondary)]">
-                        {resource.nextAction === 'run_local_model_offline_conversion'
-                          ? t('DataManagement.checkSyncModelOfflineConversion')
-                          : resource.change
-                            ? `${t(`DataManagement.checkSyncResourceChange.${resource.change}`, { defaultValue: resource.change })}${resource.reference ? ` · ${resource.reference}` : ''}`
-                            : t(`DataManagement.checkSyncResourceStatus.${resource.status}`)}
-                      </p>
-                      <details className="text-xs text-[var(--nimi-text-muted)]">
-                        <summary className="cursor-pointer">{t('DataManagement.checkSyncTechnicalDetails')}</summary>
-                        <p className="mt-1 break-all">
-                          {[resource.kind, resource.reference ?? resource.locator, resource.status, resource.change, resource.reason, resource.nextAction]
-                            .filter(Boolean)
-                            .join(' · ')}
+                  const renderResource = (resource: CheckSyncResource, index: number) => {
+                    const note = checkSyncNote(resource);
+                    const label = note ? t(`DataManagement.${note}`) : t(`DataManagement.checkSyncResourceStatus.${resource.status}`);
+                    const name = resource.reference ?? resource.locator;
+                    return (
+                      <div
+                        key={`${resource.kind}-${resource.reference ?? resource.locator ?? index}`}
+                        className="space-y-1"
+                        data-check-sync-next-action={resource.nextAction}
+                        data-check-sync-change={resource.change}
+                      >
+                        <p className="text-xs text-[var(--nimi-text-secondary)]">
+                          {resource.nextAction === 'run_local_model_offline_conversion'
+                            ? t('DataManagement.checkSyncModelOfflineConversion')
+                            : resource.change
+                              ? `${t(`DataManagement.checkSyncResourceChange.${resource.change}`, { defaultValue: resource.change })}${resource.reference ? ` · ${resource.reference}` : ''}`
+                              : [label, name].filter(Boolean).join(' · ')}
                         </p>
-                      </details>
-                      {resource.nextAction && isExecutableCheckSyncNextAction(resource.nextAction) ? (
-                        <Button
-                          variant="secondary"
-                          disabled={dataRootBusy}
-                          onClick={() => { void handleCheckSync(); }}
-                        >
-                          {t('DataManagement.checkSyncRerun')}
-                        </Button>
-                      ) : null}
-                    </div>
-                  );
+                        <details className="text-xs text-[var(--nimi-text-muted)]">
+                          <summary className="cursor-pointer">{t('DataManagement.checkSyncTechnicalDetails')}</summary>
+                          <p className="mt-1 break-all">
+                            {[resource.kind, resource.reference ?? resource.locator, resource.status, resource.change, resource.reason, resource.nextAction]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        </details>
+                        {resource.nextAction && isExecutableCheckSyncNextAction(resource.nextAction) ? (
+                          <Button
+                            variant="secondary"
+                            disabled={dataRootBusy}
+                            onClick={() => { void handleCheckSync(); }}
+                          >
+                            {t('DataManagement.checkSyncRerun')}
+                          </Button>
+                        ) : null}
+                      </div>
+                    );
+                  };
                   return (
                     <div key={owner.ownerId} className="space-y-1 border-t border-[var(--nimi-border-subtle)] pt-2">
                       <p className="text-xs font-medium text-[var(--nimi-text-primary)]">
@@ -322,6 +364,12 @@ export function DataManagementPage() {
                         </p>
                       ) : null}
                       {highlighted.map(renderResource)}
+                      {notes.length > 0 ? (
+                        <details className="text-xs text-[var(--nimi-text-muted)]">
+                          <summary className="cursor-pointer">{t('DataManagement.checkSyncShowNotes', { count: notes.length })}</summary>
+                          <div className="mt-2 space-y-2">{notes.map(renderResource)}</div>
+                        </details>
+                      ) : null}
                       {collapseUnchanged ? (
                         <details className="text-xs text-[var(--nimi-text-muted)]">
                           <summary className="cursor-pointer">
@@ -361,6 +409,7 @@ export function DataManagementPage() {
         </Card>
       </Section>
 
+      <SharedAppProgramsSection />
       <SupportAppHostCacheCard />
       {update.status?.maintenanceAvailable ? <Section title={t('DataManagement.productVersions')}>
         <Card><Button variant="secondary" disabled={update.busy} onClick={update.openDetails}>{t('ProductUpdate.retention.open')}</Button></Card>

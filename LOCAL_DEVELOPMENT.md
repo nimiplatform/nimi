@@ -82,6 +82,12 @@ pnpm doctor:dev -- --host source --realm local
 
 首次设置 Home 时，需选择数据目录并通过浏览器完成登录。原生 App 在各自工程中运行 `pnpm dev`，由当前活动的 Home 监督启动。需要继续使用既有开发数据时，先运行 `pnpm dev -- --list-registrations`，再用本次列出的 `--resume <selector>`。若本机已有匹配的源码 Home，普通 App 开发也可以直接复用；安装包验证留给安装态任务。
 
+### 验证安装包
+
+在仓库根运行 `pnpm build:macos:release`，通过正式签名和公证流程构建 macOS PKG。退出 Nimi 后用正式卸载脚本，再安装新 PKG。官网下载的包和本地正式构建的包使用同一个安装槽。普通重装保留原数据目录和安装态状态。
+
+App 的普通卸载只解除当前环境的登记。要释放共享程序占用的空间，打开 Home 的「设置 → 存储与数据 → 共享 App 程序文件」。删除后，两边仍有登记的 App 会显示「程序文件缺失」。从 App 详情恢复原版本即可继续使用各自的授权和存档。本地导入的 App 需要重新选择原来的安装包。
+
 ### 切换会影响什么
 
 一台机器同时只运行一个 Runtime。切换前先与使用它的开发者协调，完成或停下进行中的生成、下载和验收。如果 App 终端需要收到停止回执，先在该终端按 `Ctrl+C`，等候 `stopped`。先退出 Home 时，App 终端可能失去连接并报告最终状态未知。
@@ -94,7 +100,7 @@ macOS 上，在 `pnpm dev:desktop` 的终端按一次 `Ctrl+C`，启动器会让
 | 源码安装身份 | 当前用户的 `RuntimeLocalDevelopment/official`、`RuntimeLocalDevelopment/local` 分别保留 `runtime/installation.json` 的 Runtime ID、Product Control 的 `.nimi/nimi.json`（安装 ID 和 dataRoot 选择）以及开发模式的 `runtime/local-development.db`。**两个不同的 local 部署会选中同一目录**，即使更改 API 地址或 `NIMI_DEV_REALM_ENVIRONMENT_ID`。同一地址背后的部署发生变化时，进程探测也无法识别它。 |
 | 主 Runtime 绑定 | Realm 保管账号的主绑定。本机证明密钥按 Product Control 安装 ID、操作系统用户、Realm 环境 ID 和账号 ID 区分。切回原环境需要原绑定和对应密钥仍有效。新环境提示其他主机已绑定时，先核对测试账号。重新初始化会改变 Web、Android 等远程客户端连接的主机。 |
 | App 登记、数据与会话 | 当前宿主按安装 ID 与操作系统用户查找登记。Runtime 托管的 App 存储按操作系统用户、账号和登记主体分区。Electron 浏览器配置按安装 ID、操作系统用户和登记主体定位。Runtime 重启后须建立新会话，使用原账号和登记可以继续访问对应的持久数据。App 自管的项目文件按该 App 的保存及打开方式核对。 |
-| 模型、引擎与数据库 | 兼容版本可以顺序指向同一个 dataRoot，复用模型与引擎包。源码 Runtime 按持久 Runtime ID 打开 `accounts/source-<runtimeId>/memory.db` 和 `apps/source-<runtimeId>/local-app-kernel.db`，引擎登记也按该 ID 保存。安装态使用 `accounts/runtime/memory.db` 与 `apps/local-app-kernel.db`。文件已在磁盘上，具体环境仍需有可用的模型配置。 |
+| 共享资源与私有数据 | 安装态和源码态可以顺序使用同一个 `dataRoot`。模型、引擎、依赖及已验证的 App 程序包可复用，当前环境的选用、App 登记与授权独立保存。安装态打开 `core/`，源码态打开 `dev/local/` 或 `dev/official/`。资产文件就绪后仍需设置当前环境的模型和 App 权限。 |
 
 若启动报告 `unsupported canonical_registration … constraint`，先核对报错的 App 登记库和当前代码要求的表约束。对工具支持的旧格式，`pnpm runtime:repair-app-source-schema --db <数据库绝对路径>` 只读预览。若报 `unsupported LocalAgent source snapshot schema`，受影响的是 Runtime 的 `memory.db`。这些属于数据库版本漂移；重新登录或重设主绑定无法修复表结构。实际修复应针对已确认的库，在停机后执行对应的离线工具。
 

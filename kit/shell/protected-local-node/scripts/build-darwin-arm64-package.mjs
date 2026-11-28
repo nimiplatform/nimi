@@ -12,18 +12,17 @@ if (process.platform !== 'darwin' || process.arch !== 'arm64') {
   throw new Error('darwin-arm64 protected-local package must be built natively on Apple Silicon');
 }
 
-const localDevelopment = process.argv.includes('--local-development');
 const sourceLocalDevelopment = process.argv.includes('--source-local-development');
 const layoutOnly = process.argv.includes('--layout-only');
-const knownArguments = new Set(['--local-development', '--source-local-development', '--layout-only']);
+const knownArguments = new Set(['--source-local-development', '--layout-only']);
 const unknownArgument = process.argv.slice(2).find((value) => !knownArguments.has(value));
 if (unknownArgument) throw new Error(`unsupported protected-local macOS build argument: ${unknownArgument}`);
-if ([localDevelopment, sourceLocalDevelopment, layoutOnly].filter(Boolean).length > 1) {
-  throw new Error('local-development, source-local-development, and layout-only builds are mutually exclusive');
+if ([sourceLocalDevelopment, layoutOnly].filter(Boolean).length > 1) {
+  throw new Error('source-local-development and layout-only builds are mutually exclusive');
 }
 
 const exactTeamId = (value) => /^[A-Z0-9]{10}$/.test(value);
-if (!layoutOnly && !localDevelopment && !sourceLocalDevelopment) {
+if (!layoutOnly && !sourceLocalDevelopment) {
   const teamId = String(process.env.NIMI_MACOS_TEAM_ID || '').trim();
   if (!exactTeamId(teamId)) {
     throw new Error('production macOS build requires exact NIMI_MACOS_TEAM_ID');
@@ -31,13 +30,12 @@ if (!layoutOnly && !localDevelopment && !sourceLocalDevelopment) {
 }
 
 const cargoArguments = ['build', '--locked', '--release', '--manifest-path', path.join(crateRoot, 'Cargo.toml')];
-if (localDevelopment) cargoArguments.push('--features', 'macos-local-development');
 if (sourceLocalDevelopment) cargoArguments.push('--features', 'macos-source-local-development');
 const cargoEnvironment = {
   ...process.env,
   CARGO_BUILD_JOBS: process.env.CARGO_BUILD_JOBS ?? '1',
 };
-if (layoutOnly || localDevelopment || sourceLocalDevelopment) {
+if (layoutOnly || sourceLocalDevelopment) {
   delete cargoEnvironment.NIMI_MACOS_TEAM_ID;
 }
 if (sourceLocalDevelopment) {
@@ -81,14 +79,5 @@ if (installName.status !== 0) {
 }
 if (existsSync(target) && readFileSync(target).equals(readFileSync(prepared))) unlinkSync(prepared);
 else renameSync(prepared, target);
-console.log(
-  `[protected-local] wrote ${path.relative(workspaceRoot, target)}${
-    localDevelopment
-      ? ' (local-development)'
-      : sourceLocalDevelopment
-        ? ' (source-local-development)'
-        : layoutOnly
-        ? ' (layout-only; direct trust disabled)'
-        : ' (production)'
-  }`,
-);
+const profile = sourceLocalDevelopment ? 'source-local-development' : layoutOnly ? 'layout-only' : 'production';
+console.log(`[protected-local] wrote ${path.relative(workspaceRoot, target)} (${profile})`);

@@ -135,6 +135,7 @@ type Service struct {
 	modelObjectLinkProbe                      map[string]error
 	transferPrivate                           map[string]*localTransferPrivateState
 	modelAssetStorePath                       string
+	readPublishedModelManifests               bool
 	saveModelAssetStore                       func(string, modelAssetStoreSnapshot) error
 	writeModelAssetManifest                   func(string, []byte) error
 	removeModelAssetDirectory                 func(string) error
@@ -146,34 +147,34 @@ type Service struct {
 	jobLifetimeCtx                            context.Context
 	jobLifetimeCancel                         context.CancelFunc
 
-	hfCatalogSearch         hfCatalogSearchFunc
-	hfCatalogVariants       hfCatalogVariantsFunc
-	hfCatalogEndpoint       string
-	hfDownloadBaseURL       string
-	hfHTTPClientOnce        sync.Once
-	hfHTTPClientInstance    *http.Client
-	hfCacheMu               sync.Mutex
-	hfVariantsCache         map[string]hfVariantsCacheEntry
-	hfCheckpointLayoutCache map[string]hfCheckpointLayoutCacheEntry
-	githubReleaseDownloadBaseURL  string
-	artifactDownloadTimeout       time.Duration
-	artifactDownloadMaxBodyBytes  int64
-	modelDownloadTimeout          time.Duration
-	modelDownloadMaxBodyBytes     int64
-	modelDownloadMaxAttempts      int
-	modelDownloadRetryDelays      []time.Duration
-	transfers                     map[string]*runtimev1.LocalTransferSessionSummary
-	managedModelDownloadSpecs     map[string]managedDownloadedModelSpec
-	transferControls              map[string]*localTransferControl
-	transferRates                 map[string]*filedownload.RateTracker
-	transferSubscribers           map[uint64]chan *runtimev1.LocalTransferProgressEvent
-	transferSubscriberSeq         uint64
-	entryHashCache                map[string]entryHashCacheState
-	entryFileSHA256               func(string) (string, error)
-	admissionDeviceProfile        func(context.Context) *runtimev1.LocalDeviceProfile
-	admissionHolds                map[string]*admissionPayloadHold
-	adoptResolvedModelImports     bool
-	managedPortAvailable          func(int) bool
+	hfCatalogSearch                  hfCatalogSearchFunc
+	hfCatalogVariants                hfCatalogVariantsFunc
+	hfCatalogEndpoint                string
+	hfDownloadBaseURL                string
+	hfHTTPClientOnce                 sync.Once
+	hfHTTPClientInstance             *http.Client
+	hfCacheMu                        sync.Mutex
+	hfVariantsCache                  map[string]hfVariantsCacheEntry
+	hfCheckpointLayoutCache          map[string]hfCheckpointLayoutCacheEntry
+	githubReleaseDownloadBaseURL     string
+	artifactDownloadTimeout          time.Duration
+	artifactDownloadMaxBodyBytes     int64
+	modelDownloadTimeout             time.Duration
+	modelDownloadMaxBodyBytes        int64
+	modelDownloadMaxAttempts         int
+	modelDownloadRetryDelays         []time.Duration
+	transfers                        map[string]*runtimev1.LocalTransferSessionSummary
+	managedModelDownloadSpecs        map[string]managedDownloadedModelSpec
+	transferControls                 map[string]*localTransferControl
+	transferRates                    map[string]*filedownload.RateTracker
+	transferSubscribers              map[uint64]chan *runtimev1.LocalTransferProgressEvent
+	transferSubscriberSeq            uint64
+	entryHashCache                   map[string]entryHashCacheState
+	entryFileSHA256                  func(string) (string, error)
+	admissionDeviceProfile           func(context.Context) *runtimev1.LocalDeviceProfile
+	admissionHolds                   map[string]*admissionPayloadHold
+	adoptResolvedModelImports        bool
+	managedPortAvailable             func(int) bool
 	modelIndexRefreshMu              sync.Mutex
 	modelIndexStateMu                sync.Mutex
 	modelIndexRefreshWG              sync.WaitGroup
@@ -182,15 +183,15 @@ type Service struct {
 	modelIndexLastRefreshReason      runtimev1.ReasonCode
 	modelIndexLastRefreshHasSnapshot bool
 	modelIndexRefreshWindow          time.Duration
-	modelIndexCacheWrite          func(string, []byte) error
-	deviceProfileMu               sync.Mutex
-	deviceProfileCached           *runtimev1.LocalDeviceProfile
-	deviceProfileCachedAt         time.Time
-	productControlCheckSyncMu     sync.RWMutex
-	productControlCheckSyncClosed bool
-	productControlCheckSyncRun    *productControlCheckSyncRun
-	productControlCheckSyncError  string
-	productControlCheckSyncOwners productControlCheckSyncRuntimeOwners
+	modelIndexCacheWrite             func(string, []byte) error
+	deviceProfileMu                  sync.Mutex
+	deviceProfileCached              *runtimev1.LocalDeviceProfile
+	deviceProfileCachedAt            time.Time
+	productControlCheckSyncMu        sync.RWMutex
+	productControlCheckSyncClosed    bool
+	productControlCheckSyncRun       *productControlCheckSyncRun
+	productControlCheckSyncError     string
+	productControlCheckSyncOwners    productControlCheckSyncRuntimeOwners
 }
 
 type entryHashCacheState struct {
@@ -201,9 +202,10 @@ type entryHashCacheState struct {
 }
 
 type serviceConstructionMode struct {
-	exclusiveStateAccess      bool
-	adoptResolvedModelImports bool
-	inspectConversionState    bool
+	exclusiveStateAccess        bool
+	adoptResolvedModelImports   bool
+	inspectConversionState      bool
+	readPublishedModelManifests bool
 }
 
 func New(logger *slog.Logger, store *auditlog.Store, stateStorePath string, localAuditCapacity int, localModelsPathOverride ...string) (*Service, error) {
@@ -253,7 +255,7 @@ func NewRuntimeWithProductControlDataRoot(logger *slog.Logger, store *auditlog.S
 	if err := validateProductControlDerivedLocalPaths(localModelsPath, dataRoot); err != nil {
 		return nil, err
 	}
-	return newService(logger, store, stateStorePath, localAuditCapacity, localModelsPath, dataRoot, serviceConstructionMode{exclusiveStateAccess: true})
+	return newService(logger, store, stateStorePath, localAuditCapacity, localModelsPath, dataRoot, serviceConstructionMode{exclusiveStateAccess: true, readPublishedModelManifests: true})
 }
 
 func newService(logger *slog.Logger, store *auditlog.Store, stateStorePath string, localAuditCapacity int, localModelsPath string, runtimeDataRoot string, mode serviceConstructionMode) (*Service, error) {
@@ -332,6 +334,7 @@ func newService(logger *slog.Logger, store *auditlog.Store, stateStorePath strin
 		modelObjectLinkProbe:                    make(map[string]error),
 		transferPrivate:                         make(map[string]*localTransferPrivateState),
 		modelAssetStorePath:                     resolveModelAssetStorePath(resolvedStateStorePath, resolveLocalModelsPath(localModelsPath)),
+		readPublishedModelManifests:             mode.readPublishedModelManifests,
 		saveModelAssetStore:                     saveModelAssetStore,
 		writeModelAssetManifest: func(path string, payload []byte) error {
 			return writeFileAtomically(path, payload, 0o600)

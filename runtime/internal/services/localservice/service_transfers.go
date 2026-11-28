@@ -979,7 +979,7 @@ func (s *Service) ResumeLocalTransfer(_ context.Context, req *runtimev1.ResumeLo
 
 	plan, reason, err := s.rebuildManagedModelDownloadResumePlan(summary.GetInstallSessionId())
 	if err != nil {
-		if persistErr := s.failTransferWithReason(sessionID, err.Error(), reason, false); persistErr != nil {
+		if persistErr := s.failTransferWithReason(sessionID, err.Error(), reason, reason != runtimev1.ReasonCode_AI_LOCAL_MANIFEST_INVALID.String()); persistErr != nil {
 			return nil, localTransferPersistenceError(persistErr)
 		}
 		return nil, err

@@ -102,7 +102,7 @@ func TestRuntimeProductControlCreatesAndSelectsDataRoot(t *testing.T) {
 		service.resolvedLocalModelsPath() != filepath.Join(dataRoot, "models") {
 		t.Fatalf("selected root was not applied to the Runtime in-memory data plane")
 	}
-	for _, dir := range []string{"models", "dependencies", "environments", "apps", "accounts", "logs", "audit"} {
+	for _, dir := range []string{"models", "dependencies", "environments", "apps", "logs", "audit"} {
 		if _, err := os.Stat(filepath.Join(dataRoot, dir)); err != nil {
 			t.Fatalf("expected data-root directory %s: %v", dir, err)
 		}
@@ -369,7 +369,7 @@ func TestRuntimeProductControlReplacesReadyRootAndKeepsFormerRootDetached(t *tes
 	service := newTestService(t)
 	current := filepath.Join(home, "ready-current-root")
 	ready := readyProductControlForReplacementTest(t, service, current)
-	formerPayload := filepath.Join(current, "accounts", "keep.txt")
+	formerPayload := filepath.Join(current, "logs", "keep.txt")
 	if err := os.WriteFile(formerPayload, []byte("former-root-remains-user-owned"), 0o600); err != nil {
 		t.Fatal(err)
 	}

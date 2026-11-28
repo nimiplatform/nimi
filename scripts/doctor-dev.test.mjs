@@ -269,12 +269,15 @@ test('fixed-service status can identify a running host but cannot establish its 
   assert.equal(idle.observed.host, null);
   assert.equal(idle.reuse.state, 'unknown');
 
-  const otherProfile = await runDevDoctor({ ...inputs, host: 'installed', queryFixedService: async name => ({
-    state: 'ok', reason: name === 'official' ? 'fixed-runtime-service-running' : 'fixed-runtime-service-on-demand',
-  }) });
-  assert.equal(otherProfile.observed.fixedServiceProfile, 'official');
-  assert.equal(otherProfile.observed.realm, null);
-  assert.equal(otherProfile.reuse.state, 'conflict');
+  let queries = 0;
+  const single = await runDevDoctor({ ...inputs, host: 'installed', queryFixedService: async () => {
+    queries++;
+    return { state: 'ok', reason: 'fixed-runtime-service-running' };
+  } });
+  assert.equal(queries, 1);
+  assert.equal(single.observed.host, 'installed');
+  assert.equal(single.observed.realm, null);
+  assert.equal(single.reuse.state, 'unknown');
 });
 
 test('an incomplete source selection remains unknown even when the requested HTTP endpoints respond', async () => {

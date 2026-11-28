@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/engine"
@@ -29,6 +30,8 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 )
+
+const pendingModelAssetManifest = ".nimi-pending-asset.manifest.json"
 
 const (
 	// Manifest 2.0.0 describes an object-linked view: every payload file is a
@@ -137,9 +140,13 @@ func (err *modelAssetReconciliationError) Unwrap() error {
 }
 
 func modelAssetRestrictionRPCError(restriction *modelAssetStoreRestriction) error {
+	version := restriction.ManifestVersion
+	if version == "" {
+		version = fmt.Sprintf("%d", restriction.SchemaVersion)
+	}
 	return grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_MODEL_STATE_OFFLINE_CONVERSION_REQUIRED, grpcerr.ReasonOptions{
 		Message: "ModelAsset inventory requires explicit offline conversion before the model domain is available", ActionHint: string(engine.CheckSyncNextActionLocalModelOfflineConversion),
-		Metadata: map[string]string{"schema_version": fmt.Sprintf("%d", restriction.SchemaVersion)},
+		Metadata: map[string]string{"schema_version": version},
 	})
 }
 
@@ -206,6 +213,20 @@ func (s *Service) ImportModelAsset(_ context.Context, req *runtimev1.ImportModel
 }
 
 func modelObjectLinkSupportRPCError(err error) error {
+	switch {
+	case errors.Is(err, os.ErrPermission):
+		return grpcerr.WrapWithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED, err, grpcerr.ReasonOptions{
+			Message: "Runtime cannot access the models directory with its current permissions", ActionHint: "repair_data_root_permissions",
+		})
+	case errors.Is(err, syscall.EROFS):
+		return grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_MODEL_UNAVAILABLE, err, grpcerr.ReasonOptions{
+			Message: "the models directory is read-only", ActionHint: "repair_data_root_permissions",
+		})
+	case errors.Is(err, syscall.ENOSPC):
+		return grpcerr.WrapWithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_AI_LOCAL_MODEL_UNAVAILABLE, err, grpcerr.ReasonOptions{
+			Message: "the models directory has insufficient disk space", ActionHint: "free_disk_space",
+		})
+	}
 	return grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_MODEL_STORAGE_LINK_UNSUPPORTED, err, grpcerr.ReasonOptions{
 		Message: "the models root cannot create same-volume file links required for managed model storage", ActionHint: "select_nimi_data_root",
 	})
@@ -344,10 +365,23 @@ func (s *Service) discardAcquisitionMaterial(transferID string) {
 		}
 	}
 	if !cleanupPending {
+		holds := s.modelObjectHoldsForTransfer(transferID)
 		s.releaseModelObjectHolds(transferID)
-		if err := s.reclaimUnreferencedModelObjects(); err != nil {
+		var reclaimErr error
+		if s.readPublishedModelManifests {
+			// Only clean this acquisition's known candidates. A different environment's
+			// view or paused transfer keeps a hard link to the same physical object.
+			for _, hold := range holds {
+				if hold.Kind == modelObjectHoldObject {
+					reclaimErr = errors.Join(reclaimErr, s.reclaimCapturedModelObject(modelsRoot, "", hold.Digest, nil))
+				}
+			}
+		} else {
+			reclaimErr = s.reclaimUnreferencedModelObjects()
+		}
+		if reclaimErr != nil {
 			cleanupPending = true
-			s.logger.Warn("acquisition object cleanup pending", "transfer_id", transferID, "error", err)
+			s.logger.Warn("acquisition object cleanup pending", "transfer_id", transferID, "error", reclaimErr)
 		}
 	}
 	s.setTransferCleanupPending(transferID, cleanupPending)
@@ -633,7 +667,9 @@ func (s *Service) importModelAssetContent(ctx context.Context, transferID string
 				s.addTransferVerifiedBytes(transferID, delta)
 				return checkActive()
 			}); verifyErr == nil {
-				s.pinModelObject(entry.digest, transferID)
+				if err := s.pinModelObject(entry.digest, transferID); err != nil {
+					return nil, err
+				}
 				reusedBytes += entry.size
 				s.updateTransferReuse(transferID, "verify", received, reusedBytes, "reusing verified local content for "+entry.relative)
 				continue
@@ -687,7 +723,9 @@ func (s *Service) importModelAssetContent(ctx context.Context, transferID string
 		if _, _, err := publishModelObjectIfAbsent(modelsRoot, entry.digest, target); err != nil {
 			return nil, err
 		}
-		s.pinModelObject(entry.digest, transferID)
+		if err := s.pinModelObject(entry.digest, transferID); err != nil {
+			return nil, err
+		}
 		received += entry.size
 		s.updateTransferReuse(transferID, "copy", received, reusedBytes, "copied "+entry.relative)
 	}
@@ -941,7 +979,7 @@ func (s *Service) commitManagedModelAssetView(ctx context.Context, transferID st
 }
 
 // materializeModelAssetView links every published object into the view
-// directory and writes the canonical manifest. The directory must not exist.
+// directory and prepares the manifest. Its final name is the inventory commit.
 func (s *Service) materializeModelAssetView(modelsRoot string, asset *runtimev1.ModelAssetRecord, directory string) error {
 	if _, err := os.Lstat(directory); err == nil {
 		return fmt.Errorf("ModelAsset view directory %q already exists", directory)
@@ -972,7 +1010,7 @@ func (s *Service) materializeModelAssetView(modelsRoot string, asset *runtimev1.
 	if writeManifest == nil {
 		writeManifest = func(path string, payload []byte) error { return writeFileAtomically(path, payload, 0o600) }
 	}
-	if err := writeManifest(filepath.Join(directory, localAssetManifestFileName), manifestPayload); err != nil {
+	if err := writeManifest(filepath.Join(directory, pendingModelAssetManifest), manifestPayload); err != nil {
 		return fmt.Errorf("commit ModelAsset manifest: %w", err)
 	}
 	return nil
@@ -1040,6 +1078,9 @@ func (s *Service) registerCreatedModelAssetView(transferID string, asset *runtim
 	}
 	if s.modelAssetDirectories == nil {
 		s.modelAssetDirectories = make(map[string]string)
+	}
+	if err := os.Rename(filepath.Join(directory, pendingModelAssetManifest), filepath.Join(directory, localAssetManifestFileName)); err != nil {
+		return nil, runtimev1.LocalTransferDisposition_LOCAL_TRANSFER_DISPOSITION_UNSPECIFIED, err
 	}
 	cleanDirectory := filepath.Clean(directory)
 	s.modelAssets[id] = cloneModelAsset(asset)
@@ -1173,7 +1214,7 @@ func safeModelAssetRelativePath(path string) bool {
 
 func isModelAssetControlFile(relativePath string) bool {
 	relative := filepath.ToSlash(strings.TrimSpace(relativePath))
-	return relative == localAssetManifestFileName || strings.EqualFold(filepath.Base(relative), "quarantine.manifest.json")
+	return strings.EqualFold(relative, pendingModelAssetManifest) || strings.EqualFold(relative, localAssetManifestFileName) || strings.EqualFold(filepath.Base(relative), "quarantine.manifest.json")
 }
 
 func boundedModelAssetFileFingerprint(path string, extension string) (string, map[string]any) {
@@ -1819,6 +1860,12 @@ func (s *Service) reclaimCapturedModelObject(modelsRoot, modelAssetID, digest st
 	if !info.Mode().IsRegular() {
 		return nil
 	}
+	if s.readPublishedModelManifests {
+		sole, err := modelObjectSoleLink(objectPath, info)
+		if err != nil || !sole {
+			return err
+		}
+	}
 	if len(captured) > 0 {
 		if _, ours := captured[identity]; !ours {
 			return nil
@@ -1959,7 +2006,11 @@ func (s *Service) persistModelAssetStoreLocked() error {
 	if len(s.modelAssetPendingDirectoryRebases) > 0 || len(s.modelAssetPendingCleanupRebases) > 0 {
 		return errors.New("ModelAsset store requires Check & Sync reconciliation before mutation")
 	}
-	snapshot, err := buildModelAssetStoreSnapshot(s.modelAssets, s.modelAssetDirectories, s.modelAssetCleanupObligations, s.modelObjectQuarantines, s.localModelsPath)
+	assets := s.modelAssets
+	if s.readPublishedModelManifests {
+		assets = nil // Only environment-owned recovery records are persisted here.
+	}
+	snapshot, err := buildModelAssetStoreSnapshot(assets, s.modelAssetDirectories, s.modelAssetCleanupObligations, s.modelObjectQuarantines, s.localModelsPath)
 	if err != nil {
 		return err
 	}
@@ -1979,6 +2030,11 @@ func (s *Service) restoreModelAssetStore() error {
 	if err != nil {
 		return err
 	}
+	if s.readPublishedModelManifests && decoded.Restriction == nil {
+		if err := s.readCommittedModelManifests(&decoded); err != nil {
+			return err
+		}
+	}
 	s.mu.Lock()
 	s.modelAssets = decoded.Assets
 	s.modelAssetDirectories = decoded.Directories
@@ -1988,7 +2044,7 @@ func (s *Service) restoreModelAssetStore() error {
 	s.modelAssetPendingCleanupRebases = decoded.PendingCleanupRebases
 	s.modelAssetRetainedRecords = cloneQuarantinedStateRecords(decoded.retainedRecords)
 	s.modelAssetStoreRestriction = decoded.Restriction
-	s.modelAssetInventoryReconciliationRequired = decoded.Restriction == nil && len(decoded.Assets) == 0 && !decoded.RewriteRequired &&
+	s.modelAssetInventoryReconciliationRequired = !s.readPublishedModelManifests && decoded.Restriction == nil && len(decoded.Assets) == 0 && !decoded.RewriteRequired &&
 		modelAssetStoreAbsent(s.modelAssetStorePath) && resolvedRootHoldsManagedViews(s.localModelsPath)
 	s.recordStartupStateIsolationDiagnostics(decoded.Diagnostics)
 	if decoded.RewriteRequired && decoded.Restriction == nil && len(decoded.PendingDirectoryRebases) == 0 && len(decoded.PendingCleanupRebases) == 0 {
@@ -1999,7 +2055,12 @@ func (s *Service) restoreModelAssetStore() error {
 		return err
 	}
 	if decoded.Restriction != nil {
-		s.logger.Warn("ModelAsset inventory is restricted until explicit offline conversion", "path", decoded.Restriction.Path, "schema_version", decoded.Restriction.SchemaVersion)
+		s.logger.Warn("ModelAsset inventory is restricted until explicit offline conversion", "path", decoded.Restriction.Path, "detail", decoded.Restriction.Reason)
+		return nil
+	}
+	if s.readPublishedModelManifests {
+		// Shared manifests describe content. The first use hashes the files
+		// before this Runtime caches a verification generation.
 		return nil
 	}
 	for id, asset := range decoded.Assets {
@@ -2008,6 +2069,104 @@ func (s *Service) restoreModelAssetStore() error {
 			directory = pending
 		}
 		s.restoreVerifiedModelAssetGeneration(asset, directory)
+	}
+	return nil
+}
+
+// @nimi-authority: rule.nimi.platform.core-protocol.development-topology
+func (s *Service) readCommittedModelManifests(decoded *decodedModelAssetStore) error {
+	decoded.Assets = make(map[string]*runtimev1.ModelAssetRecord)
+	decoded.Directories = make(map[string]string)
+	decoded.PendingDirectoryRebases = nil
+	modelsRoot := s.localModelsPathSnapshot()
+	if modelsRoot == "" {
+		return nil
+	}
+	resolvedRoot := filepath.Join(modelsRoot, "resolved")
+	entries, err := os.ReadDir(resolvedRoot)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read shared resolved models: %w", err)
+	}
+	if err := rejectModelStorageSubtreeLink(modelsRoot, resolvedRoot); err != nil {
+		return err
+	}
+	ambiguous := ambiguousProductControlCheckSyncModelAssetIDs(entries, resolvedRoot)
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		directory := filepath.Join(resolvedRoot, entry.Name())
+		path := filepath.Join(directory, localAssetManifestFileName)
+		diagnose := func(err error) {
+			reason := runtimev1.ReasonCode_AI_LOCAL_MODEL_UNAVAILABLE
+			if errors.Is(err, os.ErrPermission) {
+				reason = runtimev1.ReasonCode_AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED
+			}
+			decoded.Diagnostics = append(decoded.Diagnostics, stateIsolationDiagnostic{
+				Store: path, Level: stateIsolationLevelRecord, ReasonCode: reason.String(), Message: err.Error(), RecordIndex: -1,
+			})
+		}
+		if err := validateResolvedModelManifestPath(path, modelsRoot); err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				diagnose(err)
+			}
+			continue
+		}
+		payload, err := readResolvedModelManifest(path)
+		if err != nil {
+			diagnose(err)
+			continue
+		}
+		var version struct {
+			Schema string `json:"schema_version"`
+			Layout string `json:"storage_layout"`
+		}
+		if err := json.Unmarshal(payload, &version); err != nil {
+			diagnose(err)
+			continue
+		}
+		if version.Schema != "" && (version.Schema != modelAssetManifestSchemaVersion || version.Layout != modelAssetManifestStorageLayoutObjectLinked) {
+			reason := fmt.Sprintf("resolved manifest %s requires offline conversion (schema=%s, layout=%s)", path, version.Schema, version.Layout)
+			if decoded.Restriction == nil {
+				decoded.Restriction = &modelAssetStoreRestriction{Path: path, ManifestVersion: version.Schema, Reason: reason}
+			}
+			decoded.Diagnostics = append(decoded.Diagnostics, stateIsolationDiagnostic{Store: path, Level: stateIsolationLevelRestricted, ReasonCode: modelAssetStoreRestrictedReason, Message: reason, RecordIndex: -1})
+			continue
+		}
+		var manifest modelAssetManifest
+		if err := decodeStrictJSON(payload, &manifest); err != nil {
+			diagnose(err)
+			continue
+		}
+		if modelAssetManifestIncompatible(manifest) || ambiguous[manifest.ModelAssetID] {
+			diagnose(errors.New("invalid or ambiguous shared model manifest"))
+			continue
+		}
+		if _, removing := decoded.CleanupObligations[manifest.ModelAssetID]; removing {
+			continue
+		}
+		asset, err := modelAssetRecordFromCanonicalManifest(manifest)
+		if err != nil {
+			diagnose(err)
+			continue
+		}
+		row, err := protojson.Marshal(asset)
+		if err != nil {
+			return err
+		}
+		if err := validateStoredModelAssetRecord(modelsRoot, &modelAssetStoreRecord{Asset: row, ManagedDirectory: directory}); err != nil {
+			diagnose(err)
+			continue
+		}
+		if err := verifyModelAssetViewLinks(modelsRoot, asset, directory); err != nil {
+			diagnose(err)
+			continue
+		}
+		decoded.Assets[asset.GetModelAssetId()] = asset
+		decoded.Directories[asset.GetModelAssetId()] = directory
 	}
 	return nil
 }

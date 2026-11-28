@@ -204,7 +204,10 @@
     "installFailed": "Install failed",
     "uninstalling": "Uninstalling"
   },
+  "programFilesMissing": "Program files missing",
   "action": {
+    "removeFiles": "Remove shared program files",
+    "restoreFiles": "Restore program files",
     "focus": "Show window",
     "install": "Install",
     "open": "Open",
@@ -547,9 +550,10 @@
     }
   },
   "confirm": {
+    "removeFiles": "Remove the shared program files for {{app}}? Every environment using this version will need to restore them to open the app. Each environment keeps its registration, permissions and saved data.",
     "uninstall": {
       "title": "Uninstall app",
-      "message": "Stop {{app}} and remove its local package? App data, shared models and account data will be retained."
+      "message": "Uninstall {{app}} from this environment? Its registration will be removed. The shared program files remain available to other environments."
     },
     "removeDevelopment": {
       "title": "Remove development registration",
@@ -629,6 +633,9 @@
     "updateCommitting": "The update is being finalized, so this App cannot open yet. App data is retained.",
     "updateVersion": "Update {{from}} → {{version}}",
     "installVersion": "Install {{version}}",
+    "restoreVersion": "Restore {{version}}",
+    "restored": "Program files for {{version}} were restored.",
+    "verifyingShared": "Checking the shared program files on this device.",
     "refresh": "Refresh status",
     "loading": "Loading app tasks…",
     "disconnected": "Latest status unavailable. Showing last confirmed progress. Speed, time remaining, and controls will return when the connection recovers.",
@@ -692,6 +699,8 @@
     "failed": "Local import failed. Select the package again.",
     "invalidPreview": "Could not read valid package information. Please select the file again.",
     "newerVersionRequired": "Select a package with a newer version number.",
+    "originalPackageRequired": "Select the original package for version {{version}} to restore its program files.",
+    "restoreMessage": "Restore the program files for version {{version}}. Your app permissions and saved data are kept.",
     "wrongApp": "This package belongs to a different app. Select the correct package.",
     "invalidJob": "The installation task could not be confirmed. Check its actual state in app tasks.",
     "unsupportedPlatform": "This package does not support your system or processor. Select the matching version.",

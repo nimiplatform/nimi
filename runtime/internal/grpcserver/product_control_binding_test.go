@@ -227,7 +227,7 @@ func TestRuntimeOwnerStateDerivesFromActiveProductControlRoot(t *testing.T) {
 	dataRoot := filepath.Join(t.TempDir(), "active-nimi-data")
 	cfg := config.Config{LocalStatePath: filepath.Join(t.TempDir(), "service-state", "runtime", "local-state.json"), DataRootRef: dataRoot}
 	bindRuntimeOwnerStateToProductControlRoot(&cfg)
-	want := filepath.Join(dataRoot, "accounts", "runtime", "local-state.json")
+	want := filepath.Join(dataRoot, "core", "local-state.json")
 	if cfg.LocalStatePath != want {
 		t.Fatalf("Runtime owner state path = %q, want %q", cfg.LocalStatePath, want)
 	}

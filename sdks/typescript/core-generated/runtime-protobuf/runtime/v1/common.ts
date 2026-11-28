@@ -1648,7 +1648,11 @@ export enum ReasonCode {
     /**
      * @generated from protobuf enum value: AGENT_ALARM_BUDGET_EXCEEDED = 783;
      */
-    AGENT_ALARM_BUDGET_EXCEEDED = 783
+    AGENT_ALARM_BUDGET_EXCEEDED = 783,
+    /**
+     * @generated from protobuf enum value: AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED = 784;
+     */
+    AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED = 784
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.ExternalPrincipalType

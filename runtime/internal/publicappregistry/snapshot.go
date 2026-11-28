@@ -422,6 +422,7 @@ type Target struct {
 	Size                      int64        `json:"size"`
 	SHA256                    string       `json:"sha256"`
 	RuntimeEntry              string       `json:"runtime_entry"`
+	PayloadRootDigest         string       `json:"payload_root_digest,omitempty"`
 	ProvenanceAttestationRefs []string     `json:"provenance_attestation_refs"`
 	ExecutionProfileRef       string       `json:"execution_profile_ref"`
 	NativeTrust               NativeTrust  `json:"native_trust"`
@@ -516,23 +517,23 @@ type aggregateAsset struct {
 }
 
 type approvedCandidate struct {
-	AppID                           string         `json:"app_id"`
-	DisplayName                     string         `json:"display_name"`
-	Version                         string         `json:"version"`
-	Publisher                       Publisher      `json:"publisher"`
-	Source                          Source         `json:"source"`
-	Release                         Release        `json:"release"`
+	AppID                           string          `json:"app_id"`
+	DisplayName                     string          `json:"display_name"`
+	Version                         string          `json:"version"`
+	Publisher                       Publisher       `json:"publisher"`
+	Source                          Source          `json:"source"`
+	Release                         Release         `json:"release"`
 	Aggregate                       aggregateAsset  `json:"aggregate"`
 	StorefrontMedia                 *aggregateAsset `json:"storefront_media,omitempty"`
 	Package                         Package         `json:"package"`
-	AppAccess                       []string       `json:"app_access"`
-	CapabilityContractRefs          []string       `json:"capability_contract_refs"`
-	RequiredStandardizedFeatureRefs []string       `json:"required_standardized_feature_refs"`
-	StoragePolicy                   StoragePolicy  `json:"storage_policy"`
-	UpdateChannel                   string         `json:"update_channel"`
-	RollbackMarker                  string         `json:"rollback_marker"`
-	Support                         Support        `json:"support"`
-	Targets                         []Target       `json:"targets"`
+	AppAccess                       []string        `json:"app_access"`
+	CapabilityContractRefs          []string        `json:"capability_contract_refs"`
+	RequiredStandardizedFeatureRefs []string        `json:"required_standardized_feature_refs"`
+	StoragePolicy                   StoragePolicy   `json:"storage_policy"`
+	UpdateChannel                   string          `json:"update_channel"`
+	RollbackMarker                  string          `json:"rollback_marker"`
+	Support                         Support         `json:"support"`
+	Targets                         []Target        `json:"targets"`
 	// Optional in the shared schema_version 1 descriptor; historical descriptors omit it.
 	SafetyProfile *appsafety.Profile `json:"safety_profile,omitempty"`
 }

@@ -99,14 +99,8 @@ async function inspectRuntimeTarget(host, realm, platform, input) {
   const queryFixed = input.queryFixedService ?? ((name) => queryFixedRuntimeService(platform, name));
   const fixed = host === 'installed' || !source.observed ? await queryFixed(realm.name) : null;
   const fixedRunning = fixed?.reason === 'fixed-runtime-service-running' || fixed?.reason === 'fixed-runtime-service-healthy';
-  let fixedProfile = platform === 'darwin' && fixedRunning ? realm.name : null;
-  if (platform === 'darwin' && !fixedRunning && !source.observed) {
-    const other = realm.name === 'official' ? 'local' : 'official';
-    if ((await queryFixed(other)).reason === 'fixed-runtime-service-running') fixedProfile = other;
-  }
   const observed = source.observed ?? {
-    host: fixedRunning || fixedProfile ? 'installed' : null, realm: null, runtimePid: null,
-    ...(fixedProfile ? { fixedServiceProfile: fixedProfile } : {}),
+    host: fixedRunning ? 'installed' : null, realm: null, runtimePid: null,
   };
   const service = host === 'source' ? {
     state: source.state === 'ready' ? 'ok' : ['unavailable', 'unconfirmed'].includes(source.state) ? 'not-observed' : 'error',
@@ -119,8 +113,6 @@ async function inspectRuntimeTarget(host, realm, platform, input) {
   let reuse;
   if (observed.host && observed.host !== host) {
     reuse = { state: 'conflict', reason: `Detected a host of type ${observed.host}. Coordinate with its owner before switching to ${host}.` };
-  } else if (fixedProfile && fixedProfile !== realm.name) {
-    reuse = { state: 'conflict', reason: `The running macOS fixed service profile is ${fixedProfile}. The requested profile is ${realm.name}.` };
   } else if (host === 'source' && source.state === 'conflict') {
     reuse = { state: 'conflict', reason: source.detail };
   } else if (host === 'source' && source.state === 'ready') {
@@ -264,7 +256,7 @@ async function readPresenceDescriptor(nowUnixMs) {
 
 async function queryFixedRuntimeService(platform, realm) {
   try {
-    if (platform === 'darwin') return await queryMacFixedRuntimeService(realm);
+    if (platform === 'darwin') return await queryMacFixedRuntimeService();
     const status = await queryWindowsFixedRuntimeService(platform);
     if (status.status === 'present' || status.status === 'absent') return validateFixedRuntimeService(status);
   } catch {
@@ -301,10 +293,8 @@ async function queryWindowsFixedRuntimeService(platform) {
   return parseEmbeddedJson(result.stdout);
 }
 
-async function queryMacFixedRuntimeService(realm) {
-  const daemon = realm === 'local'
-    ? 'apps/desktop/macos/generated/ai.nimi.runtime.dev.plist'
-    : 'apps/desktop/macos/LaunchDaemons/ai.nimi.runtime.plist';
+async function queryMacFixedRuntimeService() {
+  const daemon = 'apps/desktop/macos/LaunchDaemons/ai.nimi.runtime.plist';
   const options = { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'] };
   const profile = await collectCommandResult('/usr/bin/plutil', ['-convert', 'json', '-o', '-', '--', daemon], options);
   if (profile.error || profile.status !== 0) {
@@ -422,7 +412,7 @@ function printHumanReport(report) {
   const describe = ({ host, realm }) => `host=${host ?? 'unknown'}  realm=${realm?.name ?? 'unknown'}  API=${realm?.origin ?? 'unknown'}  configured Realm ID=${realm?.environmentId ?? 'unknown'}`;
   process.stdout.write(`Requested Runtime  ${describe(requested)}\n`);
   const processInfo = observed.runtimePid ? `  PID=${observed.runtimePid}` : observed.host === 'source' ? '  supervisor only' : '';
-  process.stdout.write(`Observed Runtime   ${describe(observed)}${processInfo}${observed.fixedServiceProfile ? `  fixed profile=${observed.fixedServiceProfile}` : ''}\n`);
+  process.stdout.write(`Observed Runtime   ${describe(observed)}${processInfo}\n`);
   process.stdout.write(`Runtime reuse [${reuse.state}] ${reuse.reason}\n`);
   for (const row of report.tier1) {
     process.stdout.write(`[${row.state}] ${row.id}${row.origin ? ` (requested ${row.origin})` : ''}: ${row.reason}\n`);

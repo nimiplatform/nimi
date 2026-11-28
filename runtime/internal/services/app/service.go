@@ -54,7 +54,7 @@ func (s *Service) CheckSyncDataRoot(dataRoot string) error {
 	if configured == "." || expected == "." || !filepath.IsAbs(configured) || !equal {
 		return errors.New("App storage owner is not bound to the current data-root activation")
 	}
-	managedRoot := filepath.Join(configured, "managed-app-storage")
+	managedRoot := filepath.Join(s.appStorageStateDirectory(), "managed-app-storage")
 	info, err := os.Lstat(managedRoot)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -121,51 +121,52 @@ type Service struct {
 	logger *slog.Logger
 	audit  *auditlog.Store
 
-	mu                         sync.RWMutex
-	nextSeq                    uint64
-	nextSubID                  uint64
-	subscribers                map[uint64]subscriber
-	internalConsumers          map[string]InternalConsumer
-	now                        func() time.Time
-	rateLimiter                *appRateLimiter
-	loopDetector               *appLoopDetector
-	appStorageDataRoot         string
-	accountProjection          runtimeAccountProjectionProvider
-	accountSecurity            runtimeAccountSecurityContextProvider
-	localDevelopment           *localDevelopmentStore
-	localDevelopmentRegistry   *protectedlocal.LocalAppLaunchRegistry
-	localDevelopmentVerifier   protectedlocal.LocalDevelopmentProcessVerifier
-	directLocalAppLaunches     *protectedlocal.DirectLocalAppLaunches
-	perUserRuntimeRebind       bool
-	localDevelopmentArtifacts  runtimeartifactservice.Store
-	localAppKernel             *localappkernel.Kernel
-	approvedAppCatalog         ApprovedAppCatalogProvider
-	appInstallCoordinator      *nimiappinstall.Coordinator
-	managedWebCarrierResolver  protectedlocal.ManagedWebCarrierResolver
-	formalAppReleaseResolver   FormalAppReleaseResolver
-	formalAppSourceDevelopment bool
-	sourceDevelopmentHosts     map[string]protectedlocal.Identifier // guarded by installedAppRegistrationMu
-	localAppJSONStore          *appstorage.LocalAppJSONStore
-	localAppJSONStoreErr       error
-	finderViews                appstorage.AssetRevealViews
-	localAppAssetStoreOnce     sync.Once
-	localAppAssetStore         *appstorage.AssetStore
-	localAppAssetStoreErr      error
-	localAppAssetPolicy        appstorage.AssetPolicy
-	localAppSessionRebindMu    sync.Mutex
-	localAppRebindVerifier     func(context.Context, *protectedlocal.LocalAppConnection, localAppRuntimeSession) (localappkernel.Registration, error)
-	installedProcessVerifier   func(context.Context, uint32, protectedlocal.InstalledAppProcessPolicy) (protectedlocal.ProcessTuple, protectedlocal.DesktopProcessLiveness, error)
-	localAppSessionMu          sync.RWMutex
-	localAppSessions           map[*protectedlocal.LocalAppConnection]localAppRuntimeSession
-	remoteAppSessions          sync.Map
-	localAppSessionEntropy     io.Reader
-	localAppSessionTTL         time.Duration
-	localAppRuntimeGeneration  uint64
-	installedAppRegistrationMu sync.Mutex
-	installedLaunchMu          sync.Mutex
-	installedLaunches          map[protectedlocal.Identifier]*installedAppLaunch
-	formalAppMu                sync.Mutex
-	formalApps                 map[formalAppConnectionKey]*formalAppBinding
+	mu                          sync.RWMutex
+	nextSeq                     uint64
+	nextSubID                   uint64
+	subscribers                 map[uint64]subscriber
+	internalConsumers           map[string]InternalConsumer
+	now                         func() time.Time
+	rateLimiter                 *appRateLimiter
+	loopDetector                *appLoopDetector
+	appStorageDataRoot          string
+	appStorageStateRoot         string
+	accountProjection           runtimeAccountProjectionProvider
+	accountSecurity             runtimeAccountSecurityContextProvider
+	localDevelopment            *localDevelopmentStore
+	localDevelopmentRegistry    *protectedlocal.LocalAppLaunchRegistry
+	localDevelopmentVerifier    protectedlocal.LocalDevelopmentProcessVerifier
+	directLocalAppLaunches      *protectedlocal.DirectLocalAppLaunches
+	perUserRuntimeRebind        bool
+	localDevelopmentArtifacts   runtimeartifactservice.Store
+	localAppKernel              *localappkernel.Kernel
+	approvedAppCatalog          ApprovedAppCatalogProvider
+	appInstallCoordinator       *nimiappinstall.Coordinator
+	managedWebCarrierResolver   protectedlocal.ManagedWebCarrierResolver
+	formalAppReleaseResolver    FormalAppReleaseResolver
+	formalAppSourceDevelopment  bool
+	sourceDevelopmentHosts      map[string]protectedlocal.Identifier // guarded by installedAppRegistrationMu
+	localAppJSONStore           *appstorage.LocalAppJSONStore
+	localAppJSONStoreErr        error
+	finderViews                 appstorage.AssetRevealViews
+	localAppAssetStoreOnce      sync.Once
+	localAppAssetStore          *appstorage.AssetStore
+	localAppAssetStoreErr       error
+	localAppAssetPolicy         appstorage.AssetPolicy
+	localAppSessionRebindMu     sync.Mutex
+	localAppRebindVerifier      func(context.Context, *protectedlocal.LocalAppConnection, localAppRuntimeSession) (localappkernel.Registration, error)
+	installedProcessVerifier    func(context.Context, uint32, protectedlocal.InstalledAppProcessPolicy) (protectedlocal.ProcessTuple, protectedlocal.DesktopProcessLiveness, error)
+	localAppSessionMu           sync.RWMutex
+	localAppSessions            map[*protectedlocal.LocalAppConnection]localAppRuntimeSession
+	remoteAppSessions           sync.Map
+	localAppSessionEntropy      io.Reader
+	localAppSessionTTL          time.Duration
+	localAppRuntimeGeneration   uint64
+	installedAppRegistrationMu  sync.Mutex
+	installedLaunchMu           sync.Mutex
+	installedLaunches           map[protectedlocal.Identifier]*installedAppLaunch
+	formalAppMu                 sync.Mutex
+	formalApps                  map[formalAppConnectionKey]*formalAppBinding
 	catalogRefreshMu            sync.Mutex
 	catalogRefreshPersistMu     sync.Mutex
 	catalogRefreshClosed        bool
@@ -205,6 +206,17 @@ func WithAppStorageDataRoot(dataRootRef string) Option {
 	return func(s *Service) {
 		s.appStorageDataRoot = strings.TrimSpace(dataRootRef)
 	}
+}
+
+func WithAppStorageStateDirectory(directory string) Option {
+	return func(s *Service) { s.appStorageStateRoot = directory }
+}
+
+func (s *Service) appStorageStateDirectory() string {
+	if s.appStorageStateRoot != "" {
+		return s.appStorageStateRoot
+	}
+	return s.appStorageDataRoot
 }
 
 func WithNativeAssetReveals(views appstorage.AssetRevealViews) Option {
@@ -342,7 +354,7 @@ func New(logger *slog.Logger, opts ...Option) *Service {
 			opt(svc)
 		}
 	}
-	svc.localAppJSONStore, svc.localAppJSONStoreErr = appstorage.NewLocalAppJSONStore(svc.appStorageDataRoot)
+	svc.localAppJSONStore, svc.localAppJSONStoreErr = appstorage.NewLocalAppJSONStore(svc.appStorageStateDirectory())
 	return svc
 }
 

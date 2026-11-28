@@ -73,9 +73,16 @@ enum {
     NIMI_MACOS_ACL_DATA_DIRECTORY = 3,
     NIMI_MACOS_ACL_MODIFY_FILE = 4,
     NIMI_MACOS_ACL_DATA_FILE = 5,
+    NIMI_MACOS_ACL_SHARED_DIRECTORY = 6,
+    NIMI_MACOS_ACL_SHARED_FILE = 7,
+    NIMI_MACOS_ACL_SELECTED_ROOT = 8,
 };
 
 static const acl_permset_mask_t NIMI_MACOS_ACL_SEARCH_MASK = ACL_SEARCH;
+// File rights must propagate through newly created directories to reach their
+// children on APFS. Traversal/execute is granted separately to directories.
+static const uint32_t NIMI_MACOS_ACL_SHARED_FILE_INHERITANCE =
+    ACL_ENTRY_FILE_INHERIT | ACL_ENTRY_DIRECTORY_INHERIT;
 static const acl_permset_mask_t NIMI_MACOS_ACL_MODIFY_MASK =
     ACL_READ_DATA | ACL_WRITE_DATA | ACL_EXECUTE | ACL_DELETE | ACL_APPEND_DATA |
     ACL_READ_ATTRIBUTES | ACL_WRITE_ATTRIBUTES | ACL_READ_EXTATTRIBUTES |
@@ -123,6 +130,10 @@ static int nimi_fixed_runtime_service_uid(uid_t *output) {
     return nimi_fixed_runtime_service_identity(output, &ignored_gid, ignored_uuid);
 }
 
+static bool nimi_acl_is_shared(int policy) {
+    return policy == NIMI_MACOS_ACL_SHARED_DIRECTORY || policy == NIMI_MACOS_ACL_SHARED_FILE;
+}
+
 static int nimi_acl_policy(int policy, mode_t file_mode,
                            acl_permset_mask_t *expected_permissions,
                            uint32_t *expected_flags) {
@@ -138,10 +149,26 @@ static int nimi_acl_policy(int policy, mode_t file_mode,
             *expected_permissions = NIMI_MACOS_ACL_MODIFY_MASK;
             *expected_flags = ACL_ENTRY_FILE_INHERIT;
             return 0;
+        case NIMI_MACOS_ACL_SELECTED_ROOT:
+            if (!S_ISDIR(file_mode)) return ENOTDIR;
+            *expected_permissions = NIMI_MACOS_ACL_MODIFY_MASK;
+            *expected_flags = 0;
+            return 0;
         case NIMI_MACOS_ACL_DATA_DIRECTORY:
             if (!S_ISDIR(file_mode)) return ENOTDIR;
             *expected_permissions = NIMI_MACOS_ACL_MODIFY_MASK;
             *expected_flags = ACL_ENTRY_FILE_INHERIT | ACL_ENTRY_DIRECTORY_INHERIT;
+            return 0;
+        case NIMI_MACOS_ACL_SHARED_DIRECTORY:
+            if (!S_ISDIR(file_mode)) return ENOTDIR;
+            *expected_permissions = NIMI_MACOS_ACL_MODIFY_MASK | ACL_DELETE_CHILD;
+            *expected_flags = ACL_ENTRY_DIRECTORY_INHERIT;
+            return 0;
+        case NIMI_MACOS_ACL_SHARED_FILE:
+            if (!S_ISREG(file_mode)) return EINVAL;
+            *expected_permissions = NIMI_MACOS_ACL_MODIFY_MASK;
+            if ((file_mode & 0111) == 0) *expected_permissions &= ~ACL_EXECUTE;
+            *expected_flags = 0;
             return 0;
         case NIMI_MACOS_ACL_MODIFY_FILE:
         case NIMI_MACOS_ACL_DATA_FILE:
@@ -232,8 +259,8 @@ static int nimi_inspect_fixed_runtime_acl(const char *path, uid_t expected_owner
     *exact = 0;
     struct stat info;
     if (lstat(path, &info) != 0) return errno == 0 ? EIO : errno;
-    int is_data_path = policy == NIMI_MACOS_ACL_DATA_DIRECTORY ||
-        policy == NIMI_MACOS_ACL_DATA_FILE;
+    int is_data_path = policy == NIMI_MACOS_ACL_SELECTED_ROOT || policy == NIMI_MACOS_ACL_DATA_DIRECTORY ||
+        policy == NIMI_MACOS_ACL_DATA_FILE || nimi_acl_is_shared(policy);
     int owner_is_admitted = is_data_path || info.st_uid == expected_owner ||
         (policy == NIMI_MACOS_ACL_MODIFY_FILE && info.st_uid == runtime_owner);
     if (S_ISLNK(info.st_mode) || !owner_is_admitted ||
@@ -249,6 +276,14 @@ static int nimi_inspect_fixed_runtime_acl(const char *path, uid_t expected_owner
     if (acl == NULL) {
         if (errno == ENOENT || errno == ENOATTR) return 0;
         return errno == 0 ? EIO : errno;
+    }
+    int exact_owner_files = 0, exact_runtime_files = 0;
+    int matching_owner = 0;
+    int exact_owner = 0;
+    uuid_t owner_uuid;
+    if (nimi_acl_is_shared(policy)) {
+        status = mbr_uid_to_uuid(expected_owner, owner_uuid);
+        if (status != 0) { acl_free(acl); return status; }
     }
     int matching_entries = 0;
     int exact_entry = 0;
@@ -277,6 +312,21 @@ static int nimi_inspect_fixed_runtime_acl(const char *path, uid_t expected_owner
                 break;
             }
         }
+        int shared_files = policy == NIMI_MACOS_ACL_SHARED_DIRECTORY && tag == ACL_EXTENDED_ALLOW &&
+            permissions == (NIMI_MACOS_ACL_MODIFY_MASK & ~(acl_permset_mask_t)ACL_EXECUTE) &&
+            (flags & ~(uint32_t)ACL_ENTRY_INHERITED) == NIMI_MACOS_ACL_SHARED_FILE_INHERITANCE;
+        if (matches_runtime && shared_files) exact_runtime_files = 1;
+        if (nimi_acl_is_shared(policy)) {
+            int matches_owner = 0;
+            status = nimi_acl_entry_matches_uuid(entry, owner_uuid, &matches_owner);
+            if (status != 0) break;
+            if (matches_owner) {
+                matching_owner++;
+                if (shared_files) exact_owner_files = 1;
+                if (tag == ACL_EXTENDED_ALLOW && permissions == expected_permissions &&
+                    (flags & ~(uint32_t)ACL_ENTRY_INHERITED) == expected_flags) exact_owner = 1;
+            }
+        }
         if (matches_runtime) {
             matching_entries++;
             uint32_t semantic_flags = flags & ~(uint32_t)ACL_ENTRY_INHERITED;
@@ -294,7 +344,10 @@ static int nimi_inspect_fixed_runtime_acl(const char *path, uid_t expected_owner
     }
     acl_free(acl);
     if (status != 0) return status;
-    *exact = matching_entries == 1 && exact_entry;
+    int shared_directory = policy == NIMI_MACOS_ACL_SHARED_DIRECTORY;
+    *exact = matching_entries == 1 + shared_directory && exact_entry &&
+        (!nimi_acl_is_shared(policy) || (matching_owner == 1 + shared_directory && exact_owner)) &&
+        (!shared_directory || (exact_runtime_files && exact_owner_files));
     return 0;
 }
 
@@ -422,16 +475,9 @@ int nimi_macos_validate_fixed_runtime_path_acl(const char *path, int policy) {
     return exact ? 0 : EACCES;
 }
 
-int nimi_macos_prepare_fixed_runtime_path_acl(const char *path, int policy) {
-    uid_t runtime_uid = 0;
-    gid_t runtime_gid = 0;
-    uuid_t runtime_uuid;
-    int status = nimi_fixed_runtime_service_identity(&runtime_uid, &runtime_gid, runtime_uuid);
-    if (status != 0) return status;
-    (void)runtime_uid;
-    (void)runtime_gid;
-    uid_t owner = geteuid();
-    if (owner == 0 || getuid() != owner) return EACCES;
+static int nimi_prepare_acl_for_principals(const char *path, int policy, uid_t owner,
+                                           uid_t runtime_uid, const uuid_t runtime_uuid) {
+    int status;
     int exact = 0;
     status = nimi_inspect_fixed_runtime_acl(
         path, owner, runtime_uid, policy, runtime_uuid, &exact);
@@ -440,8 +486,8 @@ int nimi_macos_prepare_fixed_runtime_path_acl(const char *path, int policy) {
 
     struct stat info;
     if (lstat(path, &info) != 0) return errno == 0 ? EIO : errno;
-    int is_data_path = policy == NIMI_MACOS_ACL_DATA_DIRECTORY ||
-        policy == NIMI_MACOS_ACL_DATA_FILE;
+    int is_data_path = policy == NIMI_MACOS_ACL_SELECTED_ROOT || policy == NIMI_MACOS_ACL_DATA_DIRECTORY ||
+        policy == NIMI_MACOS_ACL_DATA_FILE || nimi_acl_is_shared(policy);
     if (!is_data_path && info.st_uid == runtime_uid) return EACCES;
     acl_permset_mask_t expected_permissions = 0;
     uint32_t expected_flags = 0;
@@ -456,6 +502,24 @@ int nimi_macos_prepare_fixed_runtime_path_acl(const char *path, int policy) {
         current, runtime_uuid, expected_permissions, expected_flags, !is_data_path, &next);
     acl_free(current);
     if (status != 0) return status;
+    if (nimi_acl_is_shared(policy)) {
+        uuid_t owner_uuid;
+        status = mbr_uid_to_uuid(owner, owner_uuid);
+        acl_t without_owner = NULL;
+        if (status == 0) {
+            status = nimi_copy_acl_without_runtime(next, owner_uuid, expected_permissions, expected_flags, 0, &without_owner);
+        }
+        acl_free(next);
+        if (status != 0) return status;
+        next = without_owner;
+        status = nimi_append_fixed_runtime_acl_entry(&next, owner_uuid, expected_permissions, expected_flags);
+        if (status == 0 && policy == NIMI_MACOS_ACL_SHARED_DIRECTORY) {
+            acl_permset_mask_t file_permissions = NIMI_MACOS_ACL_MODIFY_MASK & ~(acl_permset_mask_t)ACL_EXECUTE;
+            status = nimi_append_fixed_runtime_acl_entry(&next, owner_uuid, file_permissions, NIMI_MACOS_ACL_SHARED_FILE_INHERITANCE);
+            if (status == 0) status = nimi_append_fixed_runtime_acl_entry(&next, runtime_uuid, file_permissions, NIMI_MACOS_ACL_SHARED_FILE_INHERITANCE);
+        }
+        if (status != 0) { acl_free(next); return status; }
+    }
     status = nimi_append_fixed_runtime_acl_entry(
         &next, runtime_uuid, expected_permissions, expected_flags);
     if (status == 0 && acl_valid(next) != 0) status = errno == 0 ? EIO : errno;
@@ -464,7 +528,22 @@ int nimi_macos_prepare_fixed_runtime_path_acl(const char *path, int policy) {
     }
     acl_free(next);
     if (status != 0) return status;
-    return nimi_macos_validate_fixed_runtime_path_acl(path, policy);
+    exact = 0;
+    status = nimi_inspect_fixed_runtime_acl(path, owner, runtime_uid, policy, runtime_uuid, &exact);
+    return status ? status : (exact ? 0 : EACCES);
+}
+
+int nimi_macos_prepare_fixed_runtime_path_acl(const char *path, int policy) {
+    uid_t runtime_uid = 0;
+    gid_t runtime_gid = 0;
+    uuid_t runtime_uuid;
+    int status = nimi_fixed_runtime_service_identity(&runtime_uid, &runtime_gid, runtime_uuid);
+    if (status != 0) return status;
+    (void)runtime_uid;
+    (void)runtime_gid;
+    uid_t owner = geteuid();
+    if (owner == 0 || getuid() != owner) return EACCES;
+    return nimi_prepare_acl_for_principals(path, policy, owner, runtime_uid, runtime_uuid);
 }
 
 int nimi_macos_copy_current_user_profile(char *output, size_t output_size) {
@@ -650,11 +729,7 @@ static bool nimi_matches_runtime_socket_address(const struct sockaddr_un *addres
         if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) return false;
     }
     if (directory_id[10] != '/') return false;
-#ifdef NIMI_MACOS_LOCAL_DEVELOPMENT
-    const char *name = strcmp(expected_path, NIMI_MACOS_RUNTIME_SOCKET) == 0 ? "DesktopControlDev" : "LocalAppHostDev";
-#else
     const char *name = strcmp(expected_path, NIMI_MACOS_RUNTIME_SOCKET) == 0 ? "DesktopControl" : "LocalAppHost";
-#endif
     return strcmp(directory_id + 11, name) == 0;
 }
 
@@ -799,21 +874,11 @@ int nimi_macos_runtime_service_status(void) {
         if (![NSBundle.mainBundle.bundlePath isEqualToString:@NIMI_MACOS_DESKTOP_APPLICATION]) {
             return -2;
         }
-#ifdef NIMI_MACOS_LOCAL_DEVELOPMENT
-        struct stat definition;
-        if (lstat(NIMI_MACOS_LAUNCHD_PLIST, &definition) != 0) return 0;
-        if (!S_ISREG(definition.st_mode) || S_ISLNK(definition.st_mode) ||
-            definition.st_uid != 0 || definition.st_gid != 0 ||
-            (definition.st_mode & 0777) != 0644 || definition.st_nlink != 1) return -2;
-        return 1;
-#else
         SMAppService *service = [SMAppService daemonServiceWithPlistName:@"ai.nimi.runtime.plist"];
         return (int)service.status;
-#endif
     }
 }
 
-#ifndef NIMI_MACOS_LOCAL_DEVELOPMENT
 static int nimi_macos_register_service(SMAppService *service) {
     NSError *error = nil;
     if ([service registerAndReturnError:&error]) return (int)service.status;
@@ -822,7 +887,6 @@ static int nimi_macos_register_service(SMAppService *service) {
     }
     return -3;
 }
-#endif
 
 int nimi_macos_verify_outer_bundle(const char *expected_path,
                                    const char *expected_requirement,
@@ -925,12 +989,8 @@ int nimi_macos_register_runtime_service(void) {
         if (![NSBundle.mainBundle.bundlePath isEqualToString:@NIMI_MACOS_DESKTOP_APPLICATION]) {
             return -2;
         }
-#ifdef NIMI_MACOS_LOCAL_DEVELOPMENT
-        return -3;
-#else
         SMAppService *service = [SMAppService daemonServiceWithPlistName:@"ai.nimi.runtime.plist"];
         return nimi_macos_register_service(service);
-#endif
     }
 }
 
@@ -939,9 +999,6 @@ int nimi_macos_unregister_runtime_service(void) {
         if (![NSBundle.mainBundle.bundlePath isEqualToString:@NIMI_MACOS_DESKTOP_APPLICATION]) {
             return -2;
         }
-#ifdef NIMI_MACOS_LOCAL_DEVELOPMENT
-        return -3;
-#else
         SMAppService *service = [SMAppService daemonServiceWithPlistName:@"ai.nimi.runtime.plist"];
         if (service.status == SMAppServiceStatusNotRegistered) return 0;
         dispatch_semaphore_t completion = dispatch_semaphore_create(0);
@@ -956,7 +1013,6 @@ int nimi_macos_unregister_runtime_service(void) {
             return -3;
         }
         return (int)service.status;
-#endif
     }
 }
 

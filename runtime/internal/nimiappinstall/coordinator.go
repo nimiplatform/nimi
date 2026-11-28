@@ -21,6 +21,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/nimiapppackage"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	"github.com/nimiplatform/nimi/runtime/internal/publicappregistry"
+	"github.com/nimiplatform/nimi/runtime/internal/sharedpublish"
 	"golang.org/x/mod/semver"
 )
 
@@ -64,30 +65,33 @@ type targetDownloader interface {
 }
 
 type Coordinator struct {
-	logger          *slog.Logger
-	audit           *auditlog.Store
-	operations      sync.RWMutex
-	launchMu        sync.Mutex
-	uninstalls      map[string]uninstallReservation
-	workersMu       sync.Mutex
-	workers         map[string]*installWorker
-	localCandidates map[string]*localPackageCandidate
-	workersWG       sync.WaitGroup
-	closing         bool
-	quiescing       bool
-	quiesced        bool
-	downloadJob     string
-	registry        registryResolver
-	downloader      targetDownloader
-	carrierResolver protectedlocal.ManagedWebCarrierResolver
-	kernel          *localappkernel.Kernel
-	lifecycle       *localappkernel.PackageLifecycleStore
-	packagesRoot    *os.Root
-	packagesPath    string
-	clockMu         sync.RWMutex
-	clock           func() time.Time
-	policyPersistMu sync.Mutex
-	policyMu        sync.Mutex
+	logger                  *slog.Logger
+	audit                   *auditlog.Store
+	operations              sync.RWMutex
+	sharedPackagesMu        sync.Mutex
+	launchMu                sync.Mutex
+	uninstalls              map[string]uninstallReservation
+	workersMu               sync.Mutex
+	workers                 map[string]*installWorker
+	localCandidates         map[string]*localPackageCandidate
+	workersWG               sync.WaitGroup
+	closing                 bool
+	quiescing               bool
+	quiesced                bool
+	downloadJob             string
+	registry                registryResolver
+	downloader              targetDownloader
+	carrierResolver         protectedlocal.ManagedWebCarrierResolver
+	kernel                  *localappkernel.Kernel
+	lifecycle               *localappkernel.PackageLifecycleStore
+	packagesRoot            *os.Root
+	packagesPath            string
+	workRoot                *os.Root
+	workPath                string
+	clockMu                 sync.RWMutex
+	clock                   func() time.Time
+	policyPersistMu         sync.Mutex
+	policyMu                sync.Mutex
 	policyObservedSeq       uint64
 	policyDenyBarriers      map[verifiedPolicyKey]verifiedPolicyDenyBarrier
 	policyAllowedWatermarks map[verifiedPolicyKey]verifiedPolicyAllowedWatermark
@@ -197,7 +201,8 @@ func openPackageOwner(kernel *localappkernel.Kernel) (*Coordinator, error) {
 		return nil, ErrInvalidCoordinator
 	}
 	packagesPath := kernel.PackageRoot()
-	if err := os.MkdirAll(filepath.Join(packagesPath, packageWorkDirectory), 0o700); err != nil {
+	workPath := kernel.PackageWorkRoot()
+	if err := os.MkdirAll(filepath.Join(workPath, packageWorkDirectory), 0o700); err != nil {
 		return nil, fmt.Errorf("create public App package work root: %w", err)
 	}
 	if err := os.MkdirAll(filepath.Join(packagesPath, packageReleaseDirectory), 0o700); err != nil {
@@ -210,8 +215,14 @@ func openPackageOwner(kernel *localappkernel.Kernel) (*Coordinator, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open public App package owner root: %w", err)
 	}
+	workRoot, err := os.OpenRoot(workPath)
+	if err != nil {
+		_ = packagesRoot.Close()
+		return nil, fmt.Errorf("open private App package work root: %w", err)
+	}
 	return &Coordinator{
 		kernel: kernel, lifecycle: kernel.PackageLifecycle(),
+		workRoot: workRoot, workPath: workPath,
 		packagesRoot: packagesRoot, packagesPath: packagesPath, workers: make(map[string]*installWorker), localCandidates: make(map[string]*localPackageCandidate), uninstalls: make(map[string]uninstallReservation),
 		policyDenyBarriers: make(map[verifiedPolicyKey]verifiedPolicyDenyBarrier), policyAllowedWatermarks: make(map[verifiedPolicyKey]verifiedPolicyAllowedWatermark),
 	}, nil
@@ -234,7 +245,7 @@ func (coordinator *Coordinator) Close() error {
 	if coordinator.packagesRoot == nil {
 		return stopErr
 	}
-	err := coordinator.packagesRoot.Close()
+	err := errors.Join(coordinator.packagesRoot.Close(), coordinator.workRoot.Close())
 	coordinator.packagesRoot = nil
 	return errors.Join(stopErr, err)
 }
@@ -417,34 +428,84 @@ func (coordinator *Coordinator) runInstallLocked(
 	job localappkernel.PackageJob,
 ) (InstallResult, error) {
 	if !runtimeOwnedChild(job.JobID) {
-		return InstallResult{}, coordinator.failInstall(ctx, job, ErrInvalidCoordinator, false)
+		return InstallResult{}, coordinator.failInstall(ctx, job, ErrInvalidCoordinator)
+	}
+	expected := packageExpectation(resolved)
+	registrationFor := func(materialized nimiapppackage.Materialized) localappkernel.RegisterInstalledInput {
+		return coordinator.registrationInput(resolved, job.TargetRef, materialized)
+	}
+	revalidateCatalog := func() (*localappkernel.VerifiedPolicyVerification, error) {
+		observedSeq, observedAt := coordinator.BeginPolicyObservation()
+		current, err := coordinator.revalidatePackageJob(ctx, selector, job.Kind)
+		if err != nil {
+			coordinator.recordObservedPolicyBlock(ctx, selector, err, observedSeq, observedAt)
+			return nil, err
+		}
+		if !sameResolvedInstallTarget(resolved, current) {
+			return nil, ErrInstallTarget
+		}
+		return &localappkernel.VerifiedPolicyVerification{
+			AppID:            resolved.AppID,
+			ReleaseRef:       job.TargetRef,
+			DescriptorID:     selector.DescriptorID(),
+			TargetID:         selector.TargetID(),
+			Status:           localappkernel.VerifiedPolicyAllowed,
+			PolicyRevision:   current.KillSwitch.Revision,
+			RegistryRevision: current.RegistryRevision,
+			VerifiedAt:       observedAt,
+			ObservedAt:       observedAt,
+		}, nil
+	}
+	if digest := resolved.Target.PayloadRootDigest; digest != "" {
+		directory := coordinator.sharedReleasePath(digest)
+		if _, err := os.Lstat(directory); err == nil {
+			advanced, err := coordinator.advanceInstall(ctx, job, localappkernel.PackageJobVerifyingInstalled, 0)
+			if err != nil {
+				return InstallResult{}, coordinator.failInstall(ctx, job, err)
+			}
+			job = advanced
+			coordinator.releaseDownload(job.JobID)
+			return coordinator.finishPackageInstall(ctx, job, "", nil, expected, nimiapppackage.Materialized{Root: directory}, digest, registrationFor, revalidateCatalog)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return InstallResult{}, coordinator.failInstall(ctx, job, err)
+		}
 	}
 	workRelative := filepath.Join(packageWorkDirectory, job.JobID)
-	if err := coordinator.packagesRoot.Mkdir(workRelative, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
-		return InstallResult{}, coordinator.failInstall(ctx, job, fmt.Errorf("create public App install work root: %w", err), false)
+	if err := coordinator.workRoot.Mkdir(workRelative, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+		return InstallResult{}, coordinator.failInstall(ctx, job, fmt.Errorf("create public App install work root: %w", err))
 	}
-	if info, err := coordinator.packagesRoot.Lstat(workRelative); err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return InstallResult{}, coordinator.failInstall(ctx, job, errors.Join(ErrDownloadDestination, err), false)
+	if info, err := coordinator.workRoot.Lstat(workRelative); err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return InstallResult{}, coordinator.failInstall(ctx, job, errors.Join(ErrDownloadDestination, err))
 	}
-	jobRoot, err := coordinator.packagesRoot.OpenRoot(workRelative)
+	jobRoot, err := coordinator.workRoot.OpenRoot(workRelative)
 	if err != nil {
-		return InstallResult{}, coordinator.failInstall(ctx, job, fmt.Errorf("open public App install work root: %w", err), false)
+		return InstallResult{}, coordinator.failInstall(ctx, job, fmt.Errorf("open public App install work root: %w", err))
 	}
 	retained, err := coordinator.retainedPackageBytes(job)
 	if err != nil {
-		_ = jobRoot.Close()
-		return InstallResult{}, coordinator.failInstall(ctx, job, err, false)
+		if jobRoot != nil {
+			_ = jobRoot.Close()
+		}
+		return InstallResult{}, coordinator.failInstall(ctx, job, err)
 	}
 	advanced, err := coordinator.advanceInstall(ctx, job, localappkernel.PackageJobDownloading, retained)
 	if err != nil {
-		_ = jobRoot.Close()
-		return InstallResult{}, coordinator.failInstall(ctx, job, fmt.Errorf("start public App package download: %w", err), false)
+		if jobRoot != nil {
+			_ = jobRoot.Close()
+		}
+		return InstallResult{}, coordinator.failInstall(ctx, job, fmt.Errorf("start public App package download: %w", err))
 	}
 	job = advanced
 	var tracker filedownload.RateTracker
 	var eta int64
 	tracker.ObserveProjection(int64(retained), time.Now())
-	downloaded, err := coordinator.downloader.Download(ctx, resolved, jobRoot, DownloadHooks{
+	downloadTarget := resolved
+	if job.Kind == localappkernel.PackageJobRepair {
+		// As with Revalidate for a normal install, download lineage stays bound
+		// to the original selection. Installed policy uses the current revision.
+		downloadTarget.RegistryRevision = selector.ObservedRegistryCommit()
+	}
+	downloaded, err := coordinator.downloader.Download(ctx, downloadTarget, jobRoot, DownloadHooks{
 		Progress: func(completed, _ int64) {
 			now := time.Now()
 			speed, known, updated := tracker.ObserveProjection(completed, now)
@@ -470,137 +531,155 @@ func (coordinator *Coordinator) runInstallLocked(
 		PreservePartialOnError: func(cause error) bool { return coordinator.shouldPreserveDownload(job.JobID, cause) },
 	})
 	if err != nil {
-		_ = jobRoot.Close()
-		return InstallResult{}, coordinator.failInstall(ctx, job, err, false)
+		if jobRoot != nil {
+			_ = jobRoot.Close()
+		}
+		return InstallResult{}, coordinator.failInstall(ctx, job, err)
 	}
-	return coordinator.finishPackageInstall(ctx, job, downloaded.Path, jobRoot, packageExpectation(resolved),
-		func(materialized nimiapppackage.Materialized) localappkernel.RegisterInstalledInput {
-			return coordinator.registrationInput(resolved, job.TargetRef, job.JobID, materialized)
-		}, func() (*localappkernel.VerifiedPolicyVerification, error) {
-			observedSeq, observedAt := coordinator.BeginPolicyObservation()
-			current, err := coordinator.registry.Revalidate(ctx, selector)
-			if err != nil {
-				coordinator.recordObservedPolicyBlock(ctx, selector, err, observedSeq, observedAt)
-				return nil, err
-			}
-			if !sameResolvedInstallTarget(resolved, current) {
-				return nil, ErrInstallTarget
-			}
-			return &localappkernel.VerifiedPolicyVerification{
-				AppID:            resolved.AppID,
-				ReleaseRef:       job.TargetRef,
-				DescriptorID:     selector.DescriptorID(),
-				TargetID:         selector.TargetID(),
-				Status:           localappkernel.VerifiedPolicyAllowed,
-				PolicyRevision:   current.KillSwitch.Revision,
-				RegistryRevision: current.RegistryRevision,
-				VerifiedAt:       observedAt,
-				ObservedAt:       observedAt,
-			}, nil
-		})
+	return coordinator.finishPackageInstall(ctx, job, downloaded.Path, jobRoot, expected,
+		nimiapppackage.Materialized{}, resolved.Target.PayloadRootDigest, registrationFor, revalidateCatalog)
+
 }
 
 // Both immutable sources share materialization and one atomic release commit.
-func (coordinator *Coordinator) finishPackageInstall(ctx context.Context, job localappkernel.PackageJob, archivePath string, jobRoot *os.Root, packageExpected nimiapppackage.Expected, registrationFor func(nimiapppackage.Materialized) localappkernel.RegisterInstalledInput, revalidateCatalog func() (*localappkernel.VerifiedPolicyVerification, error)) (InstallResult, error) {
+func (coordinator *Coordinator) finishPackageInstall(ctx context.Context, job localappkernel.PackageJob, archivePath string, jobRoot *os.Root, packageExpected nimiapppackage.Expected, materialized nimiapppackage.Materialized, approvedDigest string, registrationFor func(nimiapppackage.Materialized) localappkernel.RegisterInstalledInput, revalidateCatalog func() (*localappkernel.VerifiedPolicyVerification, error)) (InstallResult, error) {
 	var previous *localappkernel.Registration
-	if job.Kind == localappkernel.PackageJobUpdate {
+	if job.Kind == localappkernel.PackageJobUpdate || job.Kind == localappkernel.PackageJobRepair {
 		release, err := coordinator.lifecycle.GetCommittedRelease(ctx, job.AppID, job.SourceClass)
 		if err != nil {
-			_ = jobRoot.Close()
-			return InstallResult{}, coordinator.failInstall(ctx, job, err, false)
+			if jobRoot != nil {
+				_ = jobRoot.Close()
+			}
+			return InstallResult{}, coordinator.failInstall(ctx, job, err)
 		}
 		if job.PreviousRelease == nil || !reflect.DeepEqual(release, *job.PreviousRelease) {
-			_ = jobRoot.Close()
-			return InstallResult{}, coordinator.failInstall(ctx, job, publicappregistry.ErrStaleSelection, false)
+			if jobRoot != nil {
+				_ = jobRoot.Close()
+			}
+			return InstallResult{}, coordinator.failInstall(ctx, job, publicappregistry.ErrStaleSelection)
 		}
 		registration, err := coordinator.kernel.Registrations().GetByHandle(ctx, release.RegistrationHandle)
 		if err != nil {
-			_ = jobRoot.Close()
-			return InstallResult{}, coordinator.failInstall(ctx, job, err, false)
+			if jobRoot != nil {
+				_ = jobRoot.Close()
+			}
+			return InstallResult{}, coordinator.failInstall(ctx, job, err)
 		}
 		previous = &registration
 	}
-	managedWeb := nimiapppackage.IsManagedWebTarget(packageExpected)
 	var probe nimiapppackage.RuntimeEntryProbe
-	if managedWeb {
-		_, inspectErr := nimiapppackage.Inspect(ctx, archivePath, packageExpected)
-		closeJobRootErr := jobRoot.Close()
-		if inspectErr != nil || closeJobRootErr != nil {
-			return InstallResult{}, coordinator.failInstall(ctx, job, errors.Join(inspectErr, closeJobRootErr), false)
+	managedWeb := nimiapppackage.IsManagedWebTarget(packageExpected)
+	if jobRoot != nil {
+		var inspectErr error
+		if managedWeb {
+			_, inspectErr = nimiapppackage.Inspect(ctx, archivePath, packageExpected)
+		} else {
+			verifier, err := nativeVerifierForExpected(packageExpected)
+			if err != nil {
+				inspectErr = err
+			} else {
+				probe, inspectErr = nimiapppackage.ProbeRuntimeEntry(ctx, archivePath, jobRoot, "native-probe", packageExpected, verifier)
+			}
 		}
-	} else {
-		nativeVerifier, err := nativeVerifierForExpected(packageExpected)
-		if err != nil {
-			_ = jobRoot.Close()
-			return InstallResult{}, coordinator.failInstall(ctx, job, err, false)
-		}
-		var probeErr error
-		probe, probeErr = nimiapppackage.ProbeRuntimeEntry(ctx, archivePath, jobRoot, "native-probe", packageExpected, nativeVerifier)
-		closeJobRootErr := jobRoot.Close()
-		if probeErr != nil || closeJobRootErr != nil {
-			return InstallResult{}, coordinator.failInstall(ctx, job, errors.Join(probeErr, closeJobRootErr), false)
+		if err := errors.Join(inspectErr, jobRoot.Close()); err != nil {
+			return InstallResult{}, coordinator.failInstall(ctx, job, err)
 		}
 	}
-	advanced, err := coordinator.advanceInstall(ctx, job, localappkernel.PackageJobStaging, uint64(packageExpected.ArchiveSize))
+	observedBytes := uint64(0)
+	if jobRoot != nil {
+		observedBytes = uint64(packageExpected.ArchiveSize)
+	}
+	advanced, err := coordinator.advanceInstall(ctx, job, localappkernel.PackageJobStaging, observedBytes)
 	if err != nil {
-		return InstallResult{}, coordinator.failInstall(ctx, job, fmt.Errorf("start public App package staging: %w", err), false)
+		return InstallResult{}, coordinator.failInstall(ctx, job, fmt.Errorf("start public App package staging: %w", err))
 	}
 	job = advanced
-	releasesRoot, err := coordinator.packagesRoot.OpenRoot(packageReleaseDirectory)
-	if err != nil {
-		return InstallResult{}, coordinator.failInstall(ctx, job, fmt.Errorf("open public App release root: %w", err), false)
-	}
 	stageName := packageStagePrefix + job.JobID
-	materialized, err := nimiapppackage.Materialize(ctx, archivePath, releasesRoot, stageName, packageExpected)
-	if err != nil {
-		_ = releasesRoot.Close()
-		return InstallResult{}, coordinator.failInstall(ctx, job, errors.Join(ErrInstallStaging, err), false)
-	}
-	if !managedWeb && materialized.HostExecutableSHA256 != probe.HostExecutableSHA256 {
-		_ = releasesRoot.Close()
-		return InstallResult{}, coordinator.failInstall(ctx, job,
-			fmt.Errorf("match observed and staged Runtime entry: %w", nimiapppackage.ErrPackageIntegrity), false)
+	if jobRoot != nil {
+		materialized, err = nimiapppackage.Materialize(ctx, archivePath, coordinator.workRoot, stageName, packageExpected)
+		if err != nil {
+			return InstallResult{}, coordinator.failInstall(ctx, job, errors.Join(ErrInstallStaging, err))
+		}
+		if (!managedWeb && materialized.HostExecutableSHA256 != probe.HostExecutableSHA256) ||
+			(approvedDigest != "" && nimiapppackage.PayloadRootDigestRef(materialized.PayloadRootSHA256) != approvedDigest) {
+			return InstallResult{}, coordinator.failInstall(ctx, job, nimiapppackage.ErrPackageIntegrity)
+		}
 	}
 	var initialPolicy *localappkernel.VerifiedPolicyVerification
 	if revalidateCatalog != nil {
 		var revalidateErr error
 		initialPolicy, revalidateErr = revalidateCatalog()
 		if revalidateErr != nil {
-			_ = releasesRoot.Close()
-			return InstallResult{}, coordinator.failInstall(ctx, job, revalidateErr, false)
+			return InstallResult{}, coordinator.failInstall(ctx, job, revalidateErr)
 		}
 	}
-	if job.Kind == localappkernel.PackageJobUpdate {
+	if job.Kind == localappkernel.PackageJobUpdate || job.Kind == localappkernel.PackageJobRepair {
 		baseline, err := coordinator.lifecycle.GetCommittedRelease(ctx, job.AppID, job.SourceClass)
 		if err != nil || job.PreviousRelease == nil || !reflect.DeepEqual(baseline, *job.PreviousRelease) {
-			_ = releasesRoot.Close()
-			return InstallResult{}, coordinator.failInstall(ctx, job, errors.Join(publicappregistry.ErrStaleSelection, err), false)
+			return InstallResult{}, coordinator.failInstall(ctx, job, errors.Join(publicappregistry.ErrStaleSelection, err))
 		}
 	}
-	advanced, err = coordinator.advanceInstall(ctx, job, localappkernel.PackageJobCommitting, uint64(packageExpected.ArchiveSize))
+	coordinator.sharedPackagesMu.Lock()
+	defer coordinator.sharedPackagesMu.Unlock()
+	if jobRoot == nil {
+		materialized, err = nimiapppackage.ReadApprovedMaterialized(ctx, materialized.Root, packageExpected, approvedDigest)
+		if err == nil && !managedWeb {
+			var verifier nimiapppackage.RuntimeEntryVerifier
+			verifier, err = nativeVerifierForExpected(packageExpected)
+			if err == nil {
+				err = verifier.Verify(ctx, materialized.RuntimeEntryPath, materialized.HostExecutableSHA256)
+			}
+		}
+		if err != nil {
+			return InstallResult{}, coordinator.failInstall(ctx, job, err)
+		}
+	}
+	advanced, err = coordinator.advanceInstall(ctx, job, localappkernel.PackageJobCommitting, observedBytes)
 	if err != nil {
-		_ = releasesRoot.Close()
-		return InstallResult{}, coordinator.failInstall(ctx, job, fmt.Errorf("start public App package commit: %w", err), false)
+		return InstallResult{}, coordinator.failInstall(ctx, job, err)
 	}
 	job = advanced
-	commitContext, cancelCommit := context.WithTimeout(context.WithoutCancel(ctx), installCommitTimeout)
-	defer cancelCommit()
-	if err := publishStagedRelease(releasesRoot, stageName, job.JobID); err != nil {
-		_ = releasesRoot.Close()
-		return InstallResult{}, coordinator.failInstall(ctx, job, err, true)
-	}
-	if err := releasesRoot.Close(); err != nil {
-		return InstallResult{}, coordinator.failInstall(ctx, job, fmt.Errorf("close public App release root: %w", err), true)
+	if jobRoot != nil {
+		digest := nimiapppackage.PayloadRootDigestRef(materialized.PayloadRootSHA256)
+		final := coordinator.sharedReleasePath(digest)
+		if _, err := os.Lstat(final); err == nil {
+			if _, err := nimiapppackage.VerifyMaterialized(ctx, final, packageExpected, digest, materialized.HostExecutableSHA256); err != nil {
+				return InstallResult{}, coordinator.failInstall(ctx, job, err)
+			}
+			if err := coordinator.workRoot.RemoveAll(stageName); err != nil {
+				return InstallResult{}, coordinator.failInstall(ctx, job, err)
+			}
+		} else if errors.Is(err, os.ErrNotExist) {
+			releases, err := coordinator.packagesRoot.OpenRoot(packageReleaseDirectory)
+			if err != nil {
+				return InstallResult{}, coordinator.failInstall(ctx, job, err)
+			}
+			if err := sharedpublish.PrepareTree(materialized.Root, releases.Name()); err != nil {
+				_ = releases.Close()
+				return InstallResult{}, coordinator.failInstall(ctx, job, err)
+			}
+			if err := errors.Join(publishPackageTree(coordinator.workRoot, stageName, releases, filepath.Base(final)), releases.Close()); err != nil {
+				return InstallResult{}, coordinator.failInstall(ctx, job, err)
+			}
+		} else {
+			return InstallResult{}, coordinator.failInstall(ctx, job, err)
+		}
+		materialized.Root = final
 	}
 	registration := registrationFor(materialized)
 	launchConfig, err := json.Marshal(installedLaunchConfig{Expected: packageExpected, DisplayName: registration.DisplayName})
 	if err != nil {
-		return InstallResult{}, coordinator.failInstall(ctx, job, err, true)
+		return InstallResult{}, coordinator.failInstall(ctx, job, err)
 	}
 	if previous != nil {
 		registration.ExistingRegistrationHandle = previous.RegistrationHandle
-		registration.ProvenanceRevision = previous.ProvenanceRevision + 1
+		registration.ProvenanceRevision = previous.ProvenanceRevision
+		if job.Kind == localappkernel.PackageJobUpdate {
+			registration.ProvenanceRevision++
+		}
 	}
+	commitContext, cancelCommit := context.WithTimeout(context.WithoutCancel(ctx), installCommitTimeout)
+	defer cancelCommit()
 	var commit localappkernel.CommitPackageReleaseResult
 	committed, err := coordinator.commitRecordedPackage(job, func() error {
 		var commitErr error
@@ -622,19 +701,15 @@ func (coordinator *Coordinator) finishPackageInstall(ctx context.Context, job lo
 	if commit.Release.SourceClass == localappkernel.SourceClassVerified && initialPolicy != nil && initialPolicy.Status == localappkernel.VerifiedPolicyAllowed {
 		coordinator.recordCommittedInitialAllowedPolicy(*initialPolicy)
 	}
-	_ = coordinator.packagesRoot.RemoveAll(filepath.Join(packageWorkDirectory, job.JobID))
-	if previous != nil {
-		oldRoot, err := filepath.Rel(filepath.Join(coordinator.packagesPath, packageReleaseDirectory), previous.ProjectRoot)
-		if err == nil && runtimeOwnedChild(oldRoot) && oldRoot != job.JobID {
-			// A failed cleanup can be retried by existing startup recovery. The
-			// committed new version remains the truthful successful result.
-			_ = coordinator.packagesRoot.RemoveAll(filepath.Join(packageReleaseDirectory, oldRoot))
-		}
-	}
+	_ = coordinator.workRoot.RemoveAll(filepath.Join(packageWorkDirectory, job.JobID))
 	return InstallResult{Job: commit.Job, Release: commit.Release, Registration: commit.Registration}, nil
 }
 
 func validateResolvedInstallTarget(resolved publicappregistry.ResolvedApprovedTarget) (string, error) {
+	return validateResolvedPackageTarget(resolved, false)
+}
+
+func validateResolvedPackageTarget(resolved publicappregistry.ResolvedApprovedTarget, installed bool) (string, error) {
 	_, expectedOS, expectedArch, platformErr := publicappregistry.CurrentPlatformTarget()
 	if platformErr != nil {
 		return "", ErrUnsupportedInstallPlatform
@@ -655,7 +730,7 @@ func validateResolvedInstallTarget(resolved publicappregistry.ResolvedApprovedTa
 	}
 	if err != nil || resolved.Selector.DescriptorID() != resolved.DescriptorID ||
 		resolved.Selector.TargetID() != resolved.Target.TargetID ||
-		resolved.Selector.ObservedRegistryCommit() != resolved.RegistryRevision || resolved.KillSwitch.Active ||
+		(!installed && resolved.Selector.ObservedRegistryCommit() != resolved.RegistryRevision) || resolved.KillSwitch.Active ||
 		resolved.Visibility != "public" || resolved.AppID == "" || resolved.DisplayName == "" || resolved.Version == "" ||
 		resolved.Package.Kind != "nimiapp" || !validRuntimeKind || resolved.Package.RegistrationMode != "app-managed" ||
 		!targetCompatible {
@@ -709,10 +784,9 @@ func nativeVerifierForExpected(expected nimiapppackage.Expected) (nimiapppackage
 func (coordinator *Coordinator) registrationInput(
 	resolved publicappregistry.ResolvedApprovedTarget,
 	selectorText string,
-	finalName string,
 	materialized nimiapppackage.Materialized,
 ) localappkernel.RegisterInstalledInput {
-	finalRoot := filepath.Join(coordinator.packagesPath, packageReleaseDirectory, finalName)
+	finalRoot := materialized.Root
 	var executableDigest protectedlocal.Identifier
 	copy(executableDigest[:], materialized.HostExecutableSHA256[:])
 	return localappkernel.RegisterInstalledInput{
@@ -736,6 +810,10 @@ func sameResolvedInstallTarget(left, right publicappregistry.ResolvedApprovedTar
 		left.Version == right.Version && reflect.DeepEqual(left.Release, right.Release) &&
 		reflect.DeepEqual(left.Package, right.Package) && reflect.DeepEqual(left.AppAccess, right.AppAccess) &&
 		reflect.DeepEqual(left.StoragePolicy, right.StoragePolicy) && reflect.DeepEqual(left.Target, right.Target)
+}
+
+func (coordinator *Coordinator) sharedReleasePath(payloadDigest string) string {
+	return filepath.Join(coordinator.packagesPath, packageReleaseDirectory, "sha256-"+strings.TrimPrefix(payloadDigest, "sha256:"))
 }
 
 func runtimeOwnedChild(value string) bool {

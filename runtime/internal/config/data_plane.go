@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-
-	"github.com/oklog/ulid/v2"
 )
 
 // DataPlaneRootID identifies a Runtime-managed root inside the user-selected
@@ -23,15 +21,22 @@ const (
 	DataPlaneRootAudit        DataPlaneRootID = "audit"
 )
 
-// SourceRuntimeDataDirectory isolates mutable owner data for each verified
-// source installation while keeping shared assets under the same data root.
+// EnvironmentStateDirectory locates the state of the formal installation or
+// of one explicitly selected source Realm under the active data root.
 // @nimi-authority: rule.nimi.platform.core-protocol.development-topology
-func SourceRuntimeDataDirectory(dataRoot string, owner DataPlaneRootID, runtimeID string) (string, error) {
-	id, err := ulid.ParseStrict(runtimeID)
-	if err != nil || id.String() != runtimeID {
-		return "", fmt.Errorf("source development requires a canonical Runtime installation identity")
+func EnvironmentStateDirectory(root string, sourceRealm string) (string, error) {
+	root = filepath.Clean(root)
+	if !filepath.IsAbs(root) || root == filepath.VolumeName(root)+string(filepath.Separator) {
+		return "", fmt.Errorf("environment state requires an absolute, non-volume data root")
 	}
-	return filepath.Join(dataRoot, string(owner), "source-"+runtimeID), nil
+	switch sourceRealm {
+	case "":
+		return filepath.Join(root, "core"), nil
+	case "official", "local":
+		return filepath.Join(root, "dev", sourceRealm), nil
+	default:
+		return "", fmt.Errorf("unsupported source Runtime Realm %q", sourceRealm)
+	}
 }
 
 // DataPlaneRoot is one Runtime-managed nimi_data directory entry. Owner and

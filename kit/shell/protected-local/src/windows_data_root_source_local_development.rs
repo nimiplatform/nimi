@@ -41,15 +41,15 @@ pub fn prepare_fixed_runtime_data_root(path: &Path) -> Result<(), FixedRuntimeDa
             "an absolute non-volume-root path is required",
         ));
     }
-    validate_direct_directory_chain(path, true)?;
+    validate_selected_root_chain(path, true)?;
     fs::create_dir_all(path).map_err(|error| {
         FixedRuntimeDataRootError::new("create-selected-root", error.to_string())
     })?;
-    validate_direct_directory_chain(path, false)?;
+    validate_selected_root_chain(path, false)?;
     Ok(())
 }
 
-fn validate_direct_directory_chain(
+pub(super) fn validate_selected_root_chain(
     path: &Path,
     allow_missing_tail: bool,
 ) -> Result<(), FixedRuntimeDataRootError> {

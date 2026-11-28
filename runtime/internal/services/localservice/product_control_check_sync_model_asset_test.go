@@ -12,6 +12,29 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
 
+func TestCheckSyncLoadoutDistinguishesOptionalSlotsFromMissingModels(t *testing.T) {
+	assetID := "primary"
+	service := &Service{modelAssets: map[string]*runtimev1.ModelAssetRecord{assetID: {ModelAssetId: assetID, ContentId: "content"}}}
+	for _, tc := range []struct {
+		name string
+		axis *runtimev1.LoadoutModelAxis
+		want string
+	}{
+		{"unconfigured optional projector", &runtimev1.LoadoutModelAxis{Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_OPTIONAL_CONDITIONAL, Resolution: runtimev1.LocalCapabilityRequirementResolution_LOCAL_CAPABILITY_REQUIREMENT_RESOLUTION_NOT_CONFIGURED}, "available"},
+		{"required model missing", &runtimev1.LoadoutModelAxis{Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED}, "unavailable"},
+		{"configured optional model missing", &runtimev1.LoadoutModelAxis{Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_OPTIONAL_CONDITIONAL, ModelAssetId: "missing", ExpectedContentId: "expected"}, "unavailable"},
+		{"wrong content", &runtimev1.LoadoutModelAxis{ModelAssetId: assetID, ExpectedContentId: "other"}, "conflict"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service.loadouts = map[string]*runtimev1.Loadout{"test": {LoadoutId: "test", ModelAxes: []*runtimev1.LoadoutModelAxis{{ModelAssetId: assetID, ExpectedContentId: "content"}, tc.axis}}}
+			got := service.projectProductControlCheckSyncLoadouts([]ProductControlCheckSyncResourceResult{{Kind: "model_asset", Reference: &assetID, Status: "available"}})
+			if len(got) != 1 || got[0].Status != tc.want {
+				t.Fatalf("loadout assessment = %+v, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestCheckSyncRejectsDuplicateCanonicalModelAssetManifestIdentityBeforeAdoption(t *testing.T) {
 	root := t.TempDir()
 	resolved := filepath.Join(root, "models", "resolved")

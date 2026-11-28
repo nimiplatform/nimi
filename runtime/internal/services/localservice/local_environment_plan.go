@@ -664,6 +664,18 @@ func (s *Service) resolveLocalEnvironmentDependencyWithID(def localComputePackDe
 		return s.resolveLocalEnvironmentCUDAProjection(dep, consumerScope)
 	}
 
+	if family == localEnvironmentFamilyNativeLlama {
+		version, valid := localEnvironmentNativeLlamaVersion(environmentKey)
+		if mgr := s.engineManagerOrNil(); valid && mgr != nil {
+			for _, info := range mgr.ListEngines() {
+				if info.Engine == "llama" && info.Version == version && info.BinaryPath != "" && mgr.VerifyEngineBinaryDependency("llama", version, info.BinaryPath) == nil {
+					dep.CanonicalRoot = info.BinaryPath
+					dep.Detail = "LOCAL_ENVIRONMENT_SHARED_PACKAGE_AVAILABLE"
+					break
+				}
+			}
+		}
+	}
 	dep.ConfirmationRequired = true
 	return dep
 }

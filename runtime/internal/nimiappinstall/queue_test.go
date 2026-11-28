@@ -237,7 +237,7 @@ func TestQueuePauseReleasesSocketResumesPrefixAndHonorsReorder(t *testing.T) {
 	if _, err := owner.CancelInstall(context.Background(), one.JobID, localappkernel.PackageJobPaused, "user-canceled"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(owner.packagesPath, packageWorkDirectory, one.JobID)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(owner.workPath, packageWorkDirectory, one.JobID)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("canceled partial remains: %v", err)
 	}
 }
@@ -368,7 +368,7 @@ func TestResumeRevalidatesBeforeQueueAndKnownIntegrityFailureStaysFailed(t *test
 	}
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
-	_ = owner.failInstall(canceled, invalid, filedownload.ErrHashMismatch, false)
+	_ = owner.failInstall(canceled, invalid, filedownload.ErrHashMismatch)
 	current, err = kernel.PackageLifecycle().GetJob(context.Background(), invalid.JobID)
 	if err != nil || current.Phase != localappkernel.PackageJobFailed || current.ReasonCode != "verification-failed" {
 		t.Fatalf("known bad content became cancellation: %+v err=%v", current, err)
@@ -394,7 +394,7 @@ func TestRecoveryReopensFullPartialAndVerifiesWithoutHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	work := filepath.Join(owner.packagesPath, packageWorkDirectory, job.JobID)
+	work := filepath.Join(owner.workPath, packageWorkDirectory, job.JobID)
 	if err := os.MkdirAll(filepath.Join(work, "native-probe"), 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -3,16 +3,11 @@ package nimiappinstall
 import (
 	"context"
 	"errors"
-	"fmt"
-	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/publicappregistry"
 )
-
-const uninstallRootPrefix = ".uninstall-"
 
 var ErrUninstall = errors.New("App uninstall failed")
 
@@ -126,22 +121,13 @@ func (coordinator *Coordinator) CompleteUninstall(ctx context.Context, jobID, ha
 		current.registration.SourceGeneration != expected.registration.SourceGeneration || current.registration.DeclarationGeneration != expected.registration.DeclarationGeneration {
 		return localappkernel.PackageJob{}, errors.Join(ErrUninstall, err)
 	}
-	root, err := coordinator.packagesRoot.OpenRoot(packageReleaseDirectory)
-	if err != nil {
-		return localappkernel.PackageJob{}, errors.Join(ErrUninstall, err)
-	}
-	defer func() { _ = root.Close() }()
-	quarantine := uninstallRootPrefix + jobID
 	job, err = coordinator.lifecycle.Advance(ctx, jobID, job.Phase, localappkernel.PackageJobRemovingPackage, localappkernel.PackageJobProgress{})
 	if err != nil {
 		return localappkernel.PackageJob{}, err
 	}
-	if err := detachInstalledRelease(ctx, root, current.releaseName, quarantine); err != nil {
-		return localappkernel.PackageJob{}, coordinator.rollbackUninstall(ctx, job, expected, err)
-	}
 	advanced, err := coordinator.lifecycle.Advance(ctx, jobID, job.Phase, localappkernel.PackageJobUnregistering, localappkernel.PackageJobProgress{StepsCompleted: 1})
 	if err != nil {
-		return localappkernel.PackageJob{}, coordinator.rollbackUninstall(ctx, job, expected, err)
+		return localappkernel.PackageJob{}, coordinator.rollbackUninstall(ctx, job, err)
 	}
 	job = advanced
 	commitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), installCommitTimeout)
@@ -158,45 +144,19 @@ func (coordinator *Coordinator) CompleteUninstall(ctx context.Context, jobID, ha
 			return localappkernel.PackageJob{}, errors.Join(ErrInstallRecoveryRequired, commitErr, readErr)
 		}
 		if observed.Phase != localappkernel.PackageJobCompleted {
-			return localappkernel.PackageJob{}, coordinator.rollbackUninstall(commitCtx, observed, expected, commitErr)
+			return localappkernel.PackageJob{}, coordinator.rollbackUninstall(commitCtx, observed, commitErr)
 		}
 		completed = observed
 	}
 	completed = coordinator.reportUnrecordedPackage(completed, commitErr)
 	delete(coordinator.uninstalls, jobID)
 	coordinator.clearVerifiedPolicyStateForRelease(expected.release.AppID, expected.release.ReleaseRef)
-	if err := root.RemoveAll(quarantine); err != nil {
-		return localappkernel.PackageJob{}, errors.Join(ErrUninstall, err)
-	}
 	return completed, nil
 }
 
-// App process-scope exit can precede Windows releasing the directory for a
-// rename. Keep this wait inside the reserved uninstall, before unregistering.
-func detachInstalledRelease(ctx context.Context, root *os.Root, source, destination string) error {
-	deadline := time.NewTimer(5 * time.Second)
-	defer deadline.Stop()
-	for {
-		err := publishStagedRelease(root, source, destination)
-		if err == nil || !isReleaseRenameBusy(err) {
-			return err
-		}
-		select {
-		case <-ctx.Done():
-			return errors.Join(err, ctx.Err())
-		case <-deadline.C:
-			return err
-		case <-time.After(100 * time.Millisecond):
-		}
-	}
-}
-
-func (coordinator *Coordinator) rollbackUninstall(ctx context.Context, job localappkernel.PackageJob, reservation uninstallReservation, cause error) error {
+func (coordinator *Coordinator) rollbackUninstall(ctx context.Context, job localappkernel.PackageJob, cause error) error {
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), installRecoveryTimeout)
 	defer cancel()
-	if err := coordinator.restoreUninstallRoot(job, reservation); err != nil {
-		return errors.Join(cause, ErrInstallRecoveryRequired, err)
-	}
 	current, err := coordinator.lifecycle.GetJob(cleanup, job.JobID)
 	if err != nil {
 		return errors.Join(cause, ErrInstallRecoveryRequired, err)
@@ -213,52 +173,10 @@ func (coordinator *Coordinator) rollbackUninstall(ctx context.Context, job local
 	return errors.Join(ErrUninstall, cause, err)
 }
 
-func (coordinator *Coordinator) restoreUninstallRoot(job localappkernel.PackageJob, reservation uninstallReservation) error {
-	root, err := coordinator.packagesRoot.OpenRoot(packageReleaseDirectory)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = root.Close() }()
-	quarantine := uninstallRootPrefix + job.JobID
-	if _, err := root.Lstat(quarantine); errors.Is(err, os.ErrNotExist) {
-		info, err := root.Lstat(reservation.releaseName)
-		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return errors.Join(ErrUninstall, err)
-		}
-		return nil
-	} else if err != nil {
-		return err
-	}
-	return publishStagedRelease(root, quarantine, reservation.releaseName)
-}
-
 func (coordinator *Coordinator) recoverUninstall(ctx context.Context, job localappkernel.PackageJob) error {
-	if !runtimeOwnedChild(job.JobID) {
-		return ErrInstallRecoveryRequired
-	}
-	if job.Phase == localappkernel.PackageJobCompleted {
-		return coordinator.packagesRoot.RemoveAll(filepath.Join(packageReleaseDirectory, uninstallRootPrefix+job.JobID))
-	}
 	if terminalPackagePhase(job.Phase) {
-		_, err := coordinator.packagesRoot.Lstat(filepath.Join(packageReleaseDirectory, uninstallRootPrefix+job.JobID))
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return errors.Join(ErrInstallRecoveryRequired, err)
+		return nil
 	}
-	release, err := coordinator.lifecycle.GetCommittedRelease(ctx, job.AppID, job.SourceClass)
-	if err != nil {
-		return errors.Join(ErrInstallRecoveryRequired, err)
-	}
-	reservation, err := coordinator.resolveUninstall(ctx, release.RegistrationHandle)
-	if err != nil || release.ReleaseRef != job.TargetRef {
-		return errors.Join(ErrInstallRecoveryRequired, err)
-	}
-	if err := coordinator.restoreUninstallRoot(job, reservation); err != nil {
-		return fmt.Errorf("restore interrupted App uninstall: %w", err)
-	}
-	if !terminalPackagePhase(job.Phase) {
-		_, err = coordinator.lifecycle.Fail(ctx, job.JobID, job.Phase, "runtime-restarted")
-	}
+	_, err := coordinator.lifecycle.Fail(ctx, job.JobID, job.Phase, "runtime-restarted")
 	return err
 }

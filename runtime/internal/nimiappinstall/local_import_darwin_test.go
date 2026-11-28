@@ -93,8 +93,8 @@ func TestLocalPackageCommitsPrivateCopyUpdatesAndRevalidatesInstalledLaunch(t *t
 			if err != nil || len(jobs) != 0 {
 				t.Fatalf("rejected selection created jobs: %v, %v", jobs, err)
 			}
-			for _, dir := range []string{packageWorkDirectory, packageReleaseDirectory} {
-				entries, err := os.ReadDir(filepath.Join(owner.packagesPath, dir))
+			for _, dir := range []string{filepath.Join(owner.workPath, packageWorkDirectory), filepath.Join(owner.packagesPath, packageReleaseDirectory)} {
+				entries, err := os.ReadDir(dir)
 				if err != nil || len(entries) != 0 {
 					t.Fatalf("rejected selection left bytes in %s: %v, %v", dir, entries, err)
 				}

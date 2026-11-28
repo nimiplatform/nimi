@@ -103,6 +103,19 @@ test('local import releases invalid previews and keeps confirmation failures ins
     assert.equal(state.phase, 'idle');
     assert.equal(state.intent, null);
     assert.match(state.error ?? '', /newer version/i);
+    const missing = { ...releases[0]!, programFilesMissing: true };
+    preview = { ...valid, version: '2.0.0' };
+    await act(async () => { await state.choose({ release: missing, action: 'repair' }); });
+    assert.equal(state.intent, null);
+    assert.match(state.error ?? '', /original package for version 1\.0\.0/i);
+    assert.deepEqual(discarded.at(-1), selector);
+    preview = valid;
+    await act(async () => { await state.choose({ release: missing, action: 'repair' }); });
+    assert.equal(state.intent?.action, 'repair');
+    const restore = dom.window.document.querySelector('[role="dialog"]');
+    assert.ok(restore);
+    assert.ok([...restore.querySelectorAll('button')].some(button => button.textContent === 'Restore program files'));
+    assert.doesNotMatch(restore.textContent ?? '', /update from a local package/i);
   } finally {
     await act(async () => { root.unmount(); });
     // Radix restores focus on the next task after unmount.

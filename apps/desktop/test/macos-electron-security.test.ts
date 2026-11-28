@@ -38,7 +38,7 @@ test('macOS Electron rejects CDP switches outside the explicit local-development
         'remote-debugging-address': '127.0.0.1',
         'remote-debugging-port': '19470',
       }),
-      localDevelopmentBuild: false,
+
     }),
     (error) => error instanceof Error
       && 'reasonCode' in error
@@ -53,7 +53,7 @@ test('macOS Electron admits only the exact loopback CDP shape for an explicit lo
       'remote-debugging-address': '127.0.0.1',
       'remote-debugging-port': '19470',
     }),
-    localDevelopmentBuild: true,
+    electronDevelopmentBuild: true,
   }));
 
   const rejectedSwitches: ReadonlyArray<Readonly<Record<string, string>>> = [
@@ -67,7 +67,7 @@ test('macOS Electron admits only the exact loopback CDP shape for an explicit lo
     assert.throws(() => assertMacOSElectronSecurity({
       platform: 'darwin',
       commandLine: commandLine(switches),
-      localDevelopmentBuild: true,
+      electronDevelopmentBuild: true,
     }), (error) => error instanceof Error
       && 'reasonCode' in error
       && error.reasonCode === 'macos-electron-unsafe-chromium-switch');
@@ -82,7 +82,7 @@ test('ordinary macOS workspace Electron development admits only loopback CDP', (
       'remote-debugging-port': '19470',
     }),
     electronDevelopmentBuild: true,
-    localDevelopmentBuild: false,
+
   }));
   assert.throws(() => assertMacOSElectronSecurity({
     platform: 'darwin',
@@ -91,7 +91,7 @@ test('ordinary macOS workspace Electron development admits only loopback CDP', (
       'remote-debugging-port': '19470',
     }),
     electronDevelopmentBuild: true,
-    localDevelopmentBuild: false,
+
   }), (error) => error instanceof Error
     && 'reasonCode' in error
     && error.reasonCode === 'macos-electron-unsafe-chromium-switch');
@@ -104,17 +104,13 @@ test('macOS Electron security guard is inert on other platforms', () => {
   }));
 });
 
-test('ad-hoc-signed macOS development candidates use local-development Runtime defaults', () => {
-  assert.equal(resolveElectronRuntimeDeploymentProfile({
-    electronDevelopmentBuild: false,
-    macOSLocalDevelopmentBuild: true,
-  }), 'local-development');
+test('source Electron development selects local-development Runtime defaults', () => {
   assert.equal(resolveElectronRuntimeDeploymentProfile({
     electronDevelopmentBuild: true,
-    macOSLocalDevelopmentBuild: false,
+
   }), 'local-development');
   assert.equal(resolveElectronRuntimeDeploymentProfile({
     electronDevelopmentBuild: false,
-    macOSLocalDevelopmentBuild: false,
+
   }), 'production');
 });

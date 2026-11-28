@@ -40,3 +40,11 @@ func validateProductControlDataRootPlatform(root string, security ProductControl
 	}
 	return nil
 }
+
+func createPrivateEnvironmentDirectory(path string, _ ProductControlDataRootSecurityBinding) error {
+	return os.Mkdir(path, 0o700)
+}
+
+func validatePrivateEnvironmentDirectory(_ string, _ os.FileInfo, _ ProductControlDataRootSecurityBinding) error {
+	return nil
+}

@@ -2,11 +2,16 @@ package engine
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 )
+
+var errPythonProfileActivationCheckRequired = errors.New("verify the linked Python environment during explicit activation")
 
 // CheckSyncManagedEnvironment performs owner-specific manifest and promoted
 // generation verification for the current managed roots. It never downloads
@@ -63,30 +68,16 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 			result.Status = "incompatible"
 			result.Reason = "ENGINE_PLATFORM_INCOMPATIBLE"
 		} else if result.Status != "failed" {
-			var verifyErr error
-			switch entry.Engine {
-			case EngineLlama:
-				preferredAsset, err := preferredLlamaAssetNameForCurrentHost(entry.Version)
-				if err != nil {
-					verifyErr = err
-				} else {
-					verifyErr = verifyLlamaRegistryEntryForCurrentHost(entry, preferredAsset)
-				}
-			case EngineAudioCPP:
-				_, verifyErr = m.audioCppStatusFromRegistryEntry(entry)
+			retired, err := m.checkSyncEngineRelease(entry)
+			switch {
+			case err != nil:
+				result.Status, result.Reason = "unavailable", "ENGINE_REGISTRY_EVIDENCE_INCOMPLETE"
+			case retired:
+				result.Status, result.Reason = "incompatible", "ENGINE_RELEASE_NOT_ADMITTED"
+			case result.Change == "rebased":
+				result.Status, result.Reason = "available", "ENGINE_REGISTRY_ENTRY_REBASED_AND_VERIFIED"
 			default:
-				verifyErr = os.ErrNotExist
-			}
-			if verifyErr == nil {
-				result.Status = "available"
-				if result.Change == "rebased" {
-					result.Reason = "ENGINE_REGISTRY_ENTRY_REBASED_AND_VERIFIED"
-				} else {
-					result.Reason = "ENGINE_REGISTRY_ENTRY_VERIFIED"
-				}
-			} else {
-				result.Status = "unavailable"
-				result.Reason = "ENGINE_REGISTRY_EVIDENCE_INCOMPLETE"
+				result.Status, result.Reason = "available", "ENGINE_REGISTRY_ENTRY_VERIFIED"
 			}
 		}
 		results = append(results, result)
@@ -109,6 +100,7 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 
 	pythonRoot := engineVersionDir(m.baseDir, EngineKind("python"), ManagedPythonVersion)
 	pythonPath, pythonFound, pythonDiscoverErr := discoverManagedPythonRuntime(pythonRoot, ManagedPythonVersion)
+	pythonReady := pythonDiscoverErr == nil && pythonFound && verifyManagedPythonRuntimeManifest(pythonRoot, pythonPath)
 	if _, err := os.Lstat(pythonRoot); err == nil || pythonFound {
 		pythonLocator := ""
 		if relative, err := filepath.Rel(dataRoot, managedPythonPath(pythonRoot)); err == nil && !filepath.IsAbs(relative) && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
@@ -123,7 +115,7 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 			Kind: "python_runtime", Reference: ManagedPythonVersion, Locator: pythonLocator,
 			Status: "unavailable", Reason: "PYTHON_RUNTIME_OWNER_EVIDENCE_INCOMPLETE",
 		}
-		if pythonDiscoverErr == nil && pythonFound && verifyManagedPythonRuntimeManifest(pythonRoot, pythonPath) {
+		if pythonReady {
 			pythonResult.Reason = "PYTHON_RUNTIME_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED"
 		}
 		results = append(results, pythonResult)
@@ -145,7 +137,16 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 			profileRoot := filepath.Join(profilesRoot, entry.Name())
 			manifest, err := ReadPythonDependencyProfileManifest(profileRoot)
 			if err != nil {
-				results = append(results, ManagedEnvironmentCheckResult{Kind: "python_profile", Locator: locator, Status: "unknown", Reason: "PYTHON_PROFILE_MANIFEST_UNAVAILABLE"})
+				status, reason := "conflict", "PYTHON_PROFILE_MANIFEST_INVALID"
+				switch {
+				case errors.Is(err, os.ErrNotExist):
+					status, reason = "unknown", "PYTHON_PROFILE_MANIFEST_MISSING"
+				case errors.Is(err, errPythonProfileInputsNotCurrent):
+					status, reason = "incompatible", "PYTHON_PROFILE_INPUTS_NOT_CURRENT"
+				case errors.Is(err, os.ErrPermission):
+					status, reason = "failed", "PYTHON_PROFILE_MANIFEST_UNREADABLE"
+				}
+				results = append(results, ManagedEnvironmentCheckResult{Kind: "python_profile", Locator: locator, Status: status, Reason: reason})
 				continue
 			}
 			result := ManagedEnvironmentCheckResult{
@@ -168,11 +169,13 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 				}
 			} else if err := VerifyPythonDependencyProfileStaticContent(profileRoot, manifest.ValidationConsumer, manifest.Identity); err != nil {
 				result.Status, result.Reason = "conflict", "PYTHON_PROFILE_STATIC_CONTENT_MISMATCH"
-			} else if info, err := os.Lstat(managedPythonPath(profileRoot)); err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			} else if !checkSyncProfileInterpreter(profileRoot, pythonPath, pythonReady) {
 				result.Status, result.Reason = "unavailable", "PYTHON_PROFILE_PROMOTED_INTERPRETER_UNAVAILABLE"
 			} else if !uvReady {
 				result.Status, result.Reason = "unavailable", "PYTHON_PROFILE_VERIFICATION_TOOL_UNAVAILABLE"
-			} else if _, err := m.verifyExistingPythonDependencyProfileForCheckSync(ctx, profileRoot, cacheRoot, uvStatus.ExecutablePath, manifest); err != nil {
+			} else if _, err := m.verifyExistingPythonDependencyProfileForCheckSync(ctx, profileRoot, cacheRoot, uvStatus.ExecutablePath, manifest); errors.Is(err, errPythonProfileActivationCheckRequired) {
+				result.Reason = "PYTHON_PROFILE_ACTIVATION_VERIFICATION_REQUIRED"
+			} else if err != nil {
 				result.Status, result.Reason = "conflict", "PYTHON_PROFILE_FULL_VERIFICATION_FAILED"
 			} else {
 				result.Status = "unavailable"
@@ -226,6 +229,61 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 	return results
 }
 
+func (m *Manager) checkSyncEngineRelease(entry *RegistryEntry) (retired bool, err error) {
+	switch entry.Engine {
+	case EngineLlama:
+		retired = entry.Version != defaultLlamaVersion
+		var name string
+		if retired {
+			name, err = llamaAssetName(entry.Version)
+		} else {
+			name, err = preferredLlamaAssetNameForCurrentHost(entry.Version)
+		}
+		if err != nil {
+			return retired, err
+		}
+		return retired, verifyLlamaRegistryEntryForCurrentHost(entry, name)
+	case EngineAudioCPP:
+		if entry.Version == AudioCppPackageVersion {
+			_, err := m.audioCppStatusFromRegistryEntry(entry)
+			return false, err
+		}
+		identity, err := AudioCppPackageForPlatform(entry.Platform)
+		if err != nil {
+			return true, err
+		}
+		name := strings.Replace(identity.AssetName, AudioCppPackageVersion, entry.Version, 1)
+		archiveHash, err := hex.DecodeString(entry.SHA256)
+		if err != nil || len(archiveHash) != sha256.Size || entry.AssetName != name || entry.AcceleratorPlane != identity.AcceleratorPlane {
+			return true, errors.New("incomplete retired audio.cpp release identity")
+		}
+		_, err = verifyAudioCppRecordedFiles(entry, identity)
+		return true, err
+	default:
+		return false, os.ErrNotExist
+	}
+}
+
+func checkSyncProfileInterpreter(profileRoot, verifiedPython string, pythonReady bool) bool {
+	path := managedPythonPath(profileRoot)
+	entry, err := os.Lstat(path)
+	if err != nil {
+		return false
+	}
+	if entry.Mode()&os.ModeSymlink == 0 {
+		return entry.Mode().IsRegular()
+	}
+	if !pythonReady {
+		return false
+	}
+	profile, err := os.Stat(path)
+	if err != nil || !profile.Mode().IsRegular() {
+		return false
+	}
+	managed, err := os.Stat(verifiedPython)
+	return err == nil && os.SameFile(profile, managed)
+}
+
 func (m *Manager) verifyExistingPythonDependencyProfileForCheckSync(ctx context.Context, profileRoot, cacheRoot, uvPath string, manifest PythonDependencyProfileManifest) (PythonDependencyProfileStatus, error) {
 	generationDigest, err := pythonDependencyProfileGenerationDigest(profileRoot)
 	if err != nil {
@@ -238,6 +296,11 @@ func (m *Manager) verifyExistingPythonDependencyProfileForCheckSync(ctx context.
 		status := clonePythonDependencyProfileStatus(cached.Status)
 		status.Reused = true
 		return status, nil
+	}
+	// Discovery by the fixed service requires its own verification of this
+	// generation for both copied interpreters and venv links.
+	if m.fixedService {
+		return PythonDependencyProfileStatus{}, errPythonProfileActivationCheckRequired
 	}
 	status, err := verifyPythonDependencyProfile(ctx, runCommandOutput, profileRoot, cacheRoot, uvPath, manifest.ValidationConsumer, manifest.Identity, true)
 	if err != nil {

@@ -45,7 +45,7 @@ func TestPackageOwnerRecordsOneResultPerTerminalJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = owner.failInstall(ctx, failed, filedownload.ErrHashMismatch, false)
+	_ = owner.failInstall(ctx, failed, filedownload.ErrHashMismatch)
 	records := packageAuditRecords(t, audit, "app_package.install")
 	if len(records) != 1 || records[0].GetReasonCode() != runtimev1.ReasonCode_APP_PACKAGE_INSTALL_UNAVAILABLE ||
 		records[0].GetAppId() != "publisher.one" || records[0].GetPayload().GetFields()["failure_reason"].GetStringValue() != "verification-failed" ||
@@ -61,7 +61,7 @@ func TestPackageOwnerRecordsOneResultPerTerminalJob(t *testing.T) {
 	}
 	canceledContext, cancel := context.WithCancel(ctx)
 	cancel()
-	_ = owner.failInstall(canceledContext, canceledJob, errors.New("requester stopped the install"), false)
+	_ = owner.failInstall(canceledContext, canceledJob, errors.New("requester stopped the install"))
 	if job, err := kernel.PackageLifecycle().GetJob(ctx, canceledJob.JobID); err != nil || job.Phase != localappkernel.PackageJobCanceled {
 		t.Fatalf("canceled job = %+v err=%v", job, err)
 	}

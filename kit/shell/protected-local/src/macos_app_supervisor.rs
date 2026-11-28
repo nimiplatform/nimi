@@ -109,8 +109,6 @@ fn directory() -> io::Result<PathBuf> {
     let uid = unsafe { libc::geteuid() };
     let profile = if cfg!(feature = "macos-source-local-development") {
         "source"
-    } else if cfg!(feature = "macos-local-development") {
-        "dev"
     } else {
         "product"
     };

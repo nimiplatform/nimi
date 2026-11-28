@@ -14,7 +14,8 @@ import { appIconUrlsForEntries } from './apps-entry-groups.js';
 import type { DesktopAppsEntry } from './apps-panel-projection.js';
 
 export function isAppDownloadJob(job: AppPackageJob): boolean {
-  return [AppPackageSourceClass.VERIFIED, AppPackageSourceClass.USER_IMPORTED].includes(job.sourceClass) && [AppPackageJobKind.INSTALL, AppPackageJobKind.UPDATE].includes(job.kind);
+  return [AppPackageSourceClass.VERIFIED, AppPackageSourceClass.USER_IMPORTED].includes(job.sourceClass)
+    && [AppPackageJobKind.INSTALL, AppPackageJobKind.UPDATE, AppPackageJobKind.REPAIR].includes(job.kind);
 }
 
 export function catalogTargetMatchesJob(target: ApprovedAppCatalogTarget | null, job: AppPackageJob): boolean {
@@ -28,7 +29,8 @@ export function appDownloadPhase(job: AppPackageJob): string {
     case AppPackageJobPhase.QUEUED: return 'queued';
     case AppPackageJobPhase.DOWNLOADING: return 'downloading';
     case AppPackageJobPhase.PAUSED: return 'paused';
-    case AppPackageJobPhase.VERIFYING: return 'verifying';
+    case AppPackageJobPhase.VERIFYING:
+    case AppPackageJobPhase.VERIFYING_INSTALLED: return 'verifying';
     case AppPackageJobPhase.STAGING: return 'staging';
     case AppPackageJobPhase.COMMITTING: return 'committing';
     case AppPackageJobPhase.COMPLETED: return 'completed';
@@ -168,12 +170,13 @@ export function AppsDownloadsView({ downloads, entries, onViewApp, onRetry }: {
       case AppPackageJobPhase.DOWNLOADING: return t('Apps.downloads.afterDownload');
       case AppPackageJobPhase.PAUSED: return t(['runtime-interrupted', 'download-interrupted'].includes(job.reasonCode) ? 'Apps.downloads.interruptedHint' : 'Apps.downloads.pausedHint');
       case AppPackageJobPhase.VERIFYING: return t(job.sourceClass === AppPackageSourceClass.USER_IMPORTED ? 'Apps.localImport.verifyingHint' : 'Apps.downloads.verifyingHint');
+      case AppPackageJobPhase.VERIFYING_INSTALLED: return t('Apps.downloads.verifyingShared');
       case AppPackageJobPhase.STAGING: return t('Apps.downloads.stagingHint');
       case AppPackageJobPhase.COMMITTING: return t('Apps.downloads.committingHint');
       case AppPackageJobPhase.FAILED: return t(job.reasonCode === 'verification-failed' ? 'Apps.downloads.verificationFailed'
         : job.reasonCode === 'stale-selection' ? 'Apps.downloads.staleSelection' : job.reasonCode === 'policy-blocked' ? 'Apps.downloads.policyBlocked' : 'Apps.downloads.failedHint');
       case AppPackageJobPhase.COMPLETED: return job.reasonCode === 'AUDIT_RESULT_UNRECORDED'
-        ? t('Feedback.auditResultUnrecorded') : t('Apps.downloads.completedHint', { version: job.targetVersion });
+        ? t('Feedback.auditResultUnrecorded') : t(job.kind === AppPackageJobKind.REPAIR ? 'Apps.downloads.restored' : 'Apps.downloads.completedHint', { version: job.targetVersion });
       case AppPackageJobPhase.CANCELED: return t(job.sourceClass === AppPackageSourceClass.USER_IMPORTED ? 'Apps.localImport.canceledHint' : 'Apps.downloads.canceledHint');
       default: return null;
     }
@@ -218,7 +221,7 @@ export function AppsDownloadsView({ downloads, entries, onViewApp, onRetry }: {
           {job.targetVersion || job.sourceClass === AppPackageSourceClass.USER_IMPORTED ? <p className="mt-1 break-words text-xs text-[var(--nimi-text-secondary)]">
             {job.targetVersion ? t(job.kind === AppPackageJobKind.UPDATE
               ? job.previousVersion ? 'Apps.downloads.updateVersion' : 'Apps.update.toVersion'
-              : 'Apps.downloads.installVersion', { from: job.previousVersion, version: job.targetVersion }) : null}
+              : job.kind === AppPackageJobKind.REPAIR ? 'Apps.downloads.restoreVersion' : 'Apps.downloads.installVersion', { from: job.previousVersion, version: job.targetVersion }) : null}
             {job.sourceClass === AppPackageSourceClass.USER_IMPORTED ? `${job.targetVersion ? ' · ' : ''}${t('Apps.localImport.localSource')}` : ''}
           </p> : null}
         </div>

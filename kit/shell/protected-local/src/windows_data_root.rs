@@ -32,7 +32,8 @@ const FIXED_RUNTIME_SERVICE_SID: &str =
     "S-1-5-80-152272774-1324336204-4147968316-71209937-3548791786";
 const FIXED_RUNTIME_SERVICE_MODIFY_ACCESS: u32 =
     FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE | DELETE;
-const FIXED_RUNTIME_SERVICE_ROOT_INHERITANCE: u32 = OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE;
+const FIXED_RUNTIME_SERVICE_ROOT_INHERITANCE: u32 = 0;
+const SHARED_INHERITANCE: u32 = OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE;
 const FIXED_RUNTIME_PRODUCT_CONTROL_INHERITANCE: u32 =
     OBJECT_INHERIT_ACE | NO_PROPAGATE_INHERIT_ACE;
 
@@ -77,7 +78,7 @@ fn validate_selected_root(path: &Path) -> Result<(), FixedRuntimeDataRootError> 
     validate_selected_root_chain(path, false)
 }
 
-fn validate_selected_root_chain(
+pub(super) fn validate_selected_root_chain(
     path: &Path,
     allow_missing_tail: bool,
 ) -> Result<(), FixedRuntimeDataRootError> {
@@ -143,7 +144,11 @@ impl Drop for LocalAllocation {
 fn fixed_runtime_service_sid(
     stage: &'static str,
 ) -> Result<LocalAllocation, FixedRuntimeDataRootError> {
-    let service_sid_wide = wide_null(std::ffi::OsStr::new(FIXED_RUNTIME_SERVICE_SID));
+    local_sid(FIXED_RUNTIME_SERVICE_SID, stage)
+}
+
+fn local_sid(sid: &str, stage: &'static str) -> Result<LocalAllocation, FixedRuntimeDataRootError> {
+    let service_sid_wide = wide_null(std::ffi::OsStr::new(sid));
     let mut service_sid: PSID = null_mut();
     // SAFETY: service_sid_wide is nul-terminated and service_sid is a valid
     // output pointer. The returned LocalAlloc-owned SID is adopted below.
@@ -499,7 +504,39 @@ where
 // @nimi-authority: rule.nimi.platform.product-lifecycle.p-cold-013b
 #[cfg(not(feature = "windows-source-local-development"))]
 pub fn prepare_fixed_runtime_data_root(path: &Path) -> Result<(), FixedRuntimeDataRootError> {
-    prepare_fixed_runtime_data_root_with(path, grant_fixed_runtime_service_acl)
+    prepare_fixed_runtime_data_root_with(path, grant_fixed_runtime_service_acl)?;
+    let (user, _, _) = crate::windows_process_identity::current_process_user()
+        .map_err(|error| FixedRuntimeDataRootError::new("prepare-shared-access", error.to_string()))?;
+    let user = local_sid(&user, "prepare-shared-access")?;
+    let service = fixed_runtime_service_sid("prepare-shared-access")?;
+    for relative in ["models", "environments", "dependencies", "apps", "apps/packages", "logs", "audit"] {
+        let directory = path.join(relative);
+        validate_selected_root(&directory)?;
+        if matches!(relative, "apps" | "logs" | "audit") {
+            grant_fixed_runtime_service_acl_with(&directory, FIXED_RUNTIME_SERVICE_MODIFY_ACCESS, SHARED_INHERITANCE)?;
+            continue;
+        }
+        let view = read_dacl(&directory, "prepare-shared-access")?;
+        if view.dacl.is_null() {
+            return Err(FixedRuntimeDataRootError::new("prepare-shared-access", "shared directory requires a DACL"));
+        }
+        let access = FIXED_RUNTIME_SERVICE_MODIFY_ACCESS | 0x40; // FILE_DELETE_CHILD
+        let entries = [
+            service_explicit_access(&user, SET_ACCESS, access, SHARED_INHERITANCE),
+            service_explicit_access(&service, SET_ACCESS, access, SHARED_INHERITANCE),
+        ];
+        let mut dacl = null_mut();
+        // SAFETY: the current ACL and trustees remain live through SetEntriesInAclW.
+        let status = unsafe { SetEntriesInAclW(entries.len() as u32, entries.as_ptr(), view.dacl, &mut dacl) };
+        if status != ERROR_SUCCESS {
+            return Err(FixedRuntimeDataRootError::new("prepare-shared-access", format!("SetEntriesInAclW failed with {status}")));
+        }
+        let _allocation = LocalAllocation::new(dacl.cast()).ok_or_else(|| {
+            FixedRuntimeDataRootError::new("prepare-shared-access", "SetEntriesInAclW returned no ACL")
+        })?;
+        set_dacl(&directory, dacl, "prepare-shared-access")?;
+    }
+    Ok(())
 }
 
 #[cfg(feature = "windows-source-local-development")]

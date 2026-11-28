@@ -13,6 +13,8 @@ import (
 
 const PythonDependencyProfileManifestFileName = "profile.manifest.json"
 
+var errPythonProfileInputsNotCurrent = errors.New("python dependency profile inputs are not admitted by this Runtime")
+
 type PythonDependencyProfileManifest struct {
 	SchemaVersion      int                             `json:"schema_version"`
 	ValidationConsumer string                          `json:"validation_consumer"`
@@ -60,13 +62,10 @@ func ReadPythonDependencyProfileManifest(profileRoot string) (PythonDependencyPr
 }
 
 func validatePythonDependencyProfileManifest(profileRoot string, manifest PythonDependencyProfileManifest) error {
-	if err := validatePythonDependencyProfileManifestIdentity(manifest); err != nil {
-		return err
-	}
 	if filepath.Base(filepath.Clean(profileRoot)) != manifest.Identity.ProfileDigest {
 		return errors.New("python dependency profile manifest does not match its owner directory")
 	}
-	return nil
+	return validatePythonDependencyProfileManifestIdentity(manifest)
 }
 
 func validatePythonDependencyProfileManifestIdentity(manifest PythonDependencyProfileManifest) error {
@@ -75,7 +74,11 @@ func validatePythonDependencyProfileManifestIdentity(manifest PythonDependencyPr
 	}
 	expected, err := ResolvePythonDependencyProfileIdentity(manifest.ValidationConsumer, manifest.Identity.PlatformTuple, manifest.Identity.AcceleratorPlane)
 	if err != nil || expected != manifest.Identity {
-		return errors.New("python dependency profile manifest does not match canonical owner inputs")
+		identity := manifest.Identity
+		if identity.ProfileDigest != pythonDependencyProfileDigest(identity) || identity.DependencyID != "python-profile."+identity.ProfileDigest {
+			return errors.New("python dependency profile manifest does not match its content identity")
+		}
+		return errPythonProfileInputsNotCurrent
 	}
 	return nil
 }

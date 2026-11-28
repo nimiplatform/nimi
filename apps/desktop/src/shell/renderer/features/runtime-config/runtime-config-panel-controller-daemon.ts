@@ -70,13 +70,14 @@ export function useRuntimeConfigDaemonController(
     setRuntimeDaemonBusyAction(action);
     setRuntimeDaemonError('');
     try {
-      const status = action === 'start'
+      const requested = action === 'start'
         ? await bindings.app.commands.runtimeDaemon.start()
         : await bindings.app.commands.runtimeDaemon.restart();
+      await runLocalHealthCheck();
+      const status = requested.running ? requested : await bindings.app.commands.runtimeDaemon.status();
       setRuntimeDaemonStatus(status);
       setRuntimeDaemonUpdatedAt(new Date(bindings.clock.now()).toISOString());
       applyRuntimeDaemonStatusToState(status, 'action');
-      await runLocalHealthCheck();
       const actionLabel = action === 'start'
         ? t('runtimeConfig.overview.daemonActionStart', { defaultValue: 'start' })
         : t('runtimeConfig.overview.daemonActionRestart', { defaultValue: 'restart' });

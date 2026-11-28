@@ -3,15 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 
-declare const __NIMI_MACOS_LOCAL_APP_HOST_PATH__: string;
-declare const __NIMI_MACOS_LOCAL_DEVELOPMENT_BUILD__: boolean;
 declare const __NIMI_ELECTRON_DEVELOPMENT_BUILD__: boolean;
 
-const MACOS_LOCAL_DEVELOPMENT_BUILD = typeof __NIMI_MACOS_LOCAL_DEVELOPMENT_BUILD__ !== 'undefined'
-  && __NIMI_MACOS_LOCAL_DEVELOPMENT_BUILD__;
-const MACOS_LOCAL_DEVELOPMENT_HOST_PATH = typeof __NIMI_MACOS_LOCAL_APP_HOST_PATH__ === 'string'
-  ? __NIMI_MACOS_LOCAL_APP_HOST_PATH__
-  : '';
 const ELECTRON_DEVELOPMENT_BUILD = typeof __NIMI_ELECTRON_DEVELOPMENT_BUILD__ !== 'undefined'
   && __NIMI_ELECTRON_DEVELOPMENT_BUILD__;
 const MACOS_PER_USER_RUNTIME_D2 = ELECTRON_DEVELOPMENT_BUILD
@@ -226,12 +219,7 @@ function parseAIConfigAllowedRoutes(value: unknown): readonly ElectronAIConfigAl
 
 function macOSLocalAppHostPath(): string {
   if (MACOS_PER_USER_RUNTIME_D2) return process.execPath;
-  if (!MACOS_LOCAL_DEVELOPMENT_BUILD) return MACOS_PRODUCTION_LOCAL_APP_HOST_PATH;
-  if (!path.isAbsolute(MACOS_LOCAL_DEVELOPMENT_HOST_PATH)
-    || path.normalize(MACOS_LOCAL_DEVELOPMENT_HOST_PATH) !== MACOS_LOCAL_DEVELOPMENT_HOST_PATH) {
-    fail('local-development-platform-unsupported');
-  }
-  return MACOS_LOCAL_DEVELOPMENT_HOST_PATH;
+  return MACOS_PRODUCTION_LOCAL_APP_HOST_PATH;
 }
 
 export async function canonicalElectronMain(plan: ElectronLocalDevelopmentPlan): Promise<string> {

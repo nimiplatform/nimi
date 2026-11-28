@@ -39,6 +39,7 @@ type Daemon struct {
 	maintenance             *grpcserver.MaintenanceServer
 	http                    *httpserver.Server
 	protected               bool
+	fixedService            bool
 	protectedStateClose     func() error
 	protectedStateCloseOnce sync.Once
 	protectedStateCloseErr  error
@@ -109,6 +110,7 @@ func NewProtected(cfg config.Config, logger *slog.Logger, version string, bindin
 		return nil, err
 	}
 	d.protected = true
+	d.fixedService = !bindings.PerUserRuntime
 	return d, nil
 }
 
@@ -848,6 +850,7 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 	// config carries no resolved data root the managed install fails closed
 	// rather than falling back to a home-directory tree. (K-CFG-018, K-LENG-004)
 	engineRoots := engine.ManagedRoots{
+		FixedService: d.fixedService,
 		Environments: strings.TrimSpace(d.cfg.ManagedRoots.Environments),
 		Dependencies: strings.TrimSpace(d.cfg.ManagedRoots.Dependencies),
 		RegistryPath: d.cfg.EngineRegistryPath,

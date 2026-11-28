@@ -233,6 +233,7 @@
     "hfRateLimitedWithSeconds": "Hugging Face rate limit reached. Try continuing in about {{seconds}} seconds. Verified model files already on this device will not be downloaded again.",
     "localModelsUnavailableTitle": "Local models unavailable",
     "localModelRecordsOutdated": "Model records on this device were saved by an earlier version of Nimi and need a format upgrade before local models can be used again. Cloud services aren't affected.",
+    "modelStoragePermissionDenied": "Nimi cannot access the model storage folder. Check its permissions for this Runtime and try again.",
     "modelStorageLinkUnsupported": "Nimi could not create file links in the model storage folder. In Settings → Storage & Data, choose a writable local data folder on a filesystem that supports hard links, then retry.",
     "machineSelectionCompleted": "The model on this device was changed successfully.",
     "ownerSaveUnknown": "Could not confirm whether the app settings were saved. Check the current settings before continuing—you won't need to prepare the model again.",
@@ -300,7 +301,8 @@
       "python.torch-wheel": "The PyTorch library used for model computation"
     },
     "componentState": {
-      "needs_confirmation": "To install",
+      "availableOnDisk": "On disk · confirm to use",
+      "needs_confirmation": "Needs confirmation",
       "missing": "To install",
       "stale": "To update",
       "repair_required": "To repair",

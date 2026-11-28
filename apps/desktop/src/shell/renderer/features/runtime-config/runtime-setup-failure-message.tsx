@@ -25,6 +25,10 @@ function setupFailureGuidance(failure: RuntimeSetupFailureNotice, t: TFunction):
       return t('runtimeConfig.setupTask.localModelRecordsOutdated', {
         defaultValue: "Model records on this device were saved by an earlier version of Nimi and need a format upgrade before local models can be used again. Cloud services aren't affected.",
       });
+    case 'AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED':
+      return t('runtimeConfig.setupTask.modelStoragePermissionDenied', {
+        defaultValue: 'Nimi cannot access the model storage folder. Check its permissions for this Runtime and try again.',
+      });
     case 'AI_LOCAL_MODEL_STORAGE_LINK_UNSUPPORTED':
       return t('runtimeConfig.setupTask.modelStorageLinkUnsupported', {
         defaultValue: 'Nimi could not create file links in the model storage folder. In Settings → Storage & Data, choose a writable local data folder on a filesystem that supports hard links, then retry.',

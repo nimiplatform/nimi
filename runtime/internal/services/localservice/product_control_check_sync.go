@@ -539,7 +539,7 @@ func scanProductControlCheckSyncUnclaimed(root string) []productControlCheckSync
 	}
 	known := map[string]struct{}{
 		"models": {}, "dependencies": {}, "environments": {}, "apps": {},
-		"accounts": {}, "logs": {}, "audit": {}, "managed-app-storage": {},
+		"core": {}, "dev": {}, "logs": {}, "audit": {},
 		apphostprofile.DirectoryName: {},
 	}
 	result := make([]productControlCheckSyncUnclaimed, 0)

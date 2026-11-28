@@ -360,7 +360,9 @@ func (s *Service) acquireManagedModelArchiveFiles(
 	}
 	if len(present) == len(spec.files) {
 		for _, relativeFile := range spec.files {
-			s.pinModelObject(present[relativeFile].SHA256, transferID)
+			if err := s.pinModelObject(present[relativeFile].SHA256, transferID); err != nil {
+				return result, err
+			}
 			result.files = append(result.files, present[relativeFile])
 		}
 		result.reusedBytes, result.transferTotal = presentBytes, presentBytes
@@ -417,7 +419,9 @@ func (s *Service) acquireManagedModelArchiveFiles(
 			return result, err
 		}
 		if file, ok := present[relativeFile]; ok {
-			s.pinModelObject(file.SHA256, transferID)
+			if err := s.pinModelObject(file.SHA256, transferID); err != nil {
+				return result, err
+			}
 			result.files = append(result.files, file)
 			continue
 		}
@@ -556,7 +560,9 @@ func (s *Service) publishManagedModelArchiveFile(
 		if err != nil {
 			return modelDistributionFile{}, err
 		}
-		s.pinModelObject(expected, transferID)
+		if err := s.pinModelObject(expected, transferID); err != nil {
+			return modelDistributionFile{}, err
+		}
 		return modelDistributionFile{RelativePath: relativeFile, SHA256: expected, SizeBytes: size, NonExecutableContent: nonExecutable}, nil
 	}
 	if entry.size <= 0 || entry.size > clampInt64Minimum(remainingBytes, 0) {
@@ -590,7 +596,9 @@ func (s *Service) publishManagedModelArchiveFile(
 	if _, _, err := publishModelObjectIfAbsent(modelsRoot, expected, targetPath); err != nil {
 		return modelDistributionFile{}, err
 	}
-	s.pinModelObject(expected, transferID)
+	if err := s.pinModelObject(expected, transferID); err != nil {
+		return modelDistributionFile{}, err
+	}
 	return modelDistributionFile{RelativePath: relativeFile, SHA256: expected, SizeBytes: size, NonExecutableContent: nonExecutable}, nil
 }
 

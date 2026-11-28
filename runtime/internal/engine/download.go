@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/nimiplatform/nimi/runtime/internal/filedownload"
+	"github.com/nimiplatform/nimi/runtime/internal/sharedpublish"
 )
 
 const (
@@ -406,6 +407,10 @@ func installManagedBinaryPayload(destDir string, stagedDir string) error {
 	defer func() { _ = os.RemoveAll(candidate) }()
 	if err := copyManagedBinaryPayload(candidate, stagedDir); err != nil {
 		return err
+	}
+
+	if err := sharedpublish.PrepareTree(candidate, parent); err != nil {
+		return fmt.Errorf("prepare shared engine payload: %w", err)
 	}
 
 	backup := ""

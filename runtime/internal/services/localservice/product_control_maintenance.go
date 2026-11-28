@@ -264,6 +264,9 @@ func productControlFolderViewMetadata(name string) bool {
 }
 
 func productControlRequiredLayoutDirectory(name string) bool {
+	if name == "core" || name == "dev" {
+		return true
+	}
 	for _, directory := range nimiDataRootRequiredDirectories {
 		if name == directory {
 			return true

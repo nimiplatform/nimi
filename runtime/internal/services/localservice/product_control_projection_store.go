@@ -203,7 +203,6 @@ var nimiDataRootRequiredDirectories = []string{
 	"dependencies",
 	"environments",
 	"apps",
-	"accounts",
 	"logs",
 	"audit",
 }
@@ -1034,12 +1033,11 @@ func ensureNimiDataRootLayout(root string, security ProductControlDataRootSecuri
 }
 
 func verifyNimiDataRootMutationAccess(root string) error {
-	directories := make([]string, 0, len(nimiDataRootRequiredDirectories)+1)
-	directories = append(directories, root)
+	// Selection validates the root and creates its layout directories. Runtime
+	// mutates files inside those directories; the root need not grant permission
+	// to unlink top-level entries belonging to other environments.
 	for _, dir := range nimiDataRootRequiredDirectories {
-		directories = append(directories, filepath.Join(root, dir))
-	}
-	for _, directory := range directories {
+		directory := filepath.Join(root, dir)
 		if err := verifyNimiDataRootDirectoryAccess(directory); err != nil {
 			return fmt.Errorf("directory %s: %w", directory, err)
 		}

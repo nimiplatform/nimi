@@ -26,9 +26,17 @@ func (s *Service) reconcileProductControlCheckSyncModelAssets(ctx context.Contex
 		return failedProductControlCheckSyncOwner(result.OwnerID, "RUN_INTERRUPTED")
 	}
 	if restriction := s.ModelAssetInventoryRestriction(); restriction != nil {
-		// A parseable older inventory is preserved untouched; nothing here may
-		// adopt, rebase, or reclaim until the explicit offline conversion runs.
-		return failedProductControlCheckSyncOwner(result.OwnerID, "MODEL_INVENTORY_OFFLINE_CONVERSION_REQUIRED")
+		nextAction := engine.CheckSyncNextActionLocalModelOfflineConversion
+		resource := ProductControlCheckSyncResourceResult{Kind: "model_asset_inventory", Status: "incompatible",
+			Reason: "MODEL_INVENTORY_OFFLINE_CONVERSION_REQUIRED", NextAction: &nextAction}
+		if restriction.ManifestVersion != "" {
+			resource.Kind, resource.Reason = "model_asset", "MODEL_MANIFEST_VERSION_INCOMPATIBLE"
+		}
+		if relative, err := filepath.Rel(input.DataRoot, restriction.Path); err == nil && filepath.IsLocal(relative) {
+			resource.Locator = optionalProductControlCheckSyncText(filepath.ToSlash(relative))
+		}
+		result.Resources = append(result.Resources, resource)
+		return result
 	}
 	defer s.finishProductControlCheckSyncModelAssets()
 	rebasedAssets, rebasedCleanup, commitErr := s.commitProductControlCheckSyncModelAssetRebases()
@@ -74,6 +82,9 @@ func (s *Service) reconcileProductControlCheckSyncModelAssets(ctx context.Contex
 		}
 		directory := filepath.Join(resolvedRoot, entry.Name())
 		if !entry.IsDir() {
+			if entry.Name() == ".DS_Store" && entry.Type().IsRegular() {
+				continue
+			}
 			locator := filepath.ToSlash(filepath.Join("models", "resolved", entry.Name()))
 			result.Resources = append(result.Resources, ProductControlCheckSyncResourceResult{
 				Kind: "model_asset_content", Locator: &locator, Status: "unknown", Reason: "MODEL_RESOLVED_ENTRY_UNCLAIMED",
@@ -81,7 +92,7 @@ func (s *Service) reconcileProductControlCheckSyncModelAssets(ctx context.Contex
 			continue
 		}
 		manifestPath := filepath.Join(directory, localAssetManifestFileName)
-		manifestPayload, readErr := os.ReadFile(manifestPath)
+		manifestPayload, readErr := readResolvedModelManifest(manifestPath)
 		if errors.Is(readErr, os.ErrNotExist) {
 			locator := filepath.ToSlash(filepath.Join("models", "resolved", entry.Name()))
 			result.Resources = append(result.Resources, ProductControlCheckSyncResourceResult{
@@ -279,6 +290,11 @@ func (s *Service) projectProductControlCheckSyncLoadouts(modelResults []ProductC
 		status := "available"
 		reason := "LOADOUT_INTENT_REUSED"
 		for _, axis := range loadout.GetModelAxes() {
+			// Validated Loadouts keep an unbound optional slot, for example a
+			// multimodal projector on a text-only configuration.
+			if axis.GetResolution() == runtimev1.LocalCapabilityRequirementResolution_LOCAL_CAPABILITY_REQUIREMENT_RESOLUTION_NOT_CONFIGURED {
+				continue
+			}
 			asset := assets[axis.GetModelAssetId()]
 			modelAssetStatus := modelStatus[axis.GetModelAssetId()]
 			if asset == nil || modelAssetStatus == "" || modelAssetStatus == "unavailable" || modelAssetStatus == "unknown" {
@@ -378,7 +394,7 @@ func ambiguousProductControlCheckSyncModelAssetIDs(entries []os.DirEntry, resolv
 		if !entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
 			continue
 		}
-		payload, err := os.ReadFile(filepath.Join(resolvedRoot, entry.Name(), localAssetManifestFileName))
+		payload, err := readResolvedModelManifest(filepath.Join(resolvedRoot, entry.Name(), localAssetManifestFileName))
 		if err != nil {
 			continue
 		}
@@ -447,6 +463,7 @@ func modelAssetRecordFromCanonicalManifest(manifest modelAssetManifest) (*runtim
 		ModelAssetId: manifest.ModelAssetID, ContentId: manifest.ContentID, DisplayName: manifest.DisplayName,
 		Entry: manifest.Entry, Files: files, TotalSizeBytes: manifest.TotalSizeBytes,
 		ContentVerified: manifest.ContentVerified, CatalogVerification: catalogVerification,
+		Unclassified:       len(fingerprint.GetFields()["formats"].GetListValue().GetValues()) == 0,
 		BoundedFingerprint: fingerprint, Provenance: provenance,
 		CreatedAt: manifest.CreatedAt, UpdatedAt: manifest.CreatedAt,
 		LatestIntegrityCheckedAt:  manifest.CreatedAt,

@@ -39,8 +39,6 @@ mod macos_data_root;
 mod macos_peer_trust;
 #[cfg(all(target_os = "macos", not(feature = "macos-source-local-development")))]
 mod macos_profile;
-#[cfg(all(target_os = "macos", feature = "macos-local-development"))]
-mod macos_profile_local_development;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod macos_service_control;
@@ -57,12 +55,6 @@ mod windows_asset_reveal;
     all(target_os = "windows", feature = "windows-source-local-development")
 ))]
 mod windows_source_policy;
-
-#[cfg(all(
-    feature = "macos-local-development",
-    feature = "macos-source-local-development"
-))]
-compile_error!("macos-local-development and macos-source-local-development are mutually exclusive");
 
 #[cfg(all(
     feature = "windows-source-local-development",

@@ -316,7 +316,7 @@ jobs:
         if: needs.changes.outputs.windows_runtime_changed == 'true'
         working-directory: runtime
         run: |
-          go test -count=1 -timeout=15m ./cmd/nimi ./cmd/nimi-source-supervisor ./internal/appstorage ./internal/daemon ./internal/daemonctl ./internal/engine ./internal/entrypoint ./internal/nimiappinstall ./internal/nimiappnative ./internal/nimiapppackage ./internal/productrelease ./internal/protectedlocal ./internal/services/app ./internal/services/localservice ./internal/videomedia ./tools/local-model-recovery ./tools/repair-local-agent-chat ./tools/windows-product-updater
+          go test -count=1 -timeout=15m ./cmd/nimi ./cmd/nimi-source-supervisor ./internal/appstorage ./internal/daemon ./internal/daemonctl ./internal/engine ./internal/entrypoint ./internal/grpcserver ./internal/nimiappinstall ./internal/nimiappnative ./internal/nimiapppackage ./internal/productrelease ./internal/protectedlocal ./internal/services/app ./internal/services/localservice ./internal/videomedia ./tools/local-model-recovery ./tools/repair-local-agent-chat ./tools/windows-product-updater
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go test -count=1 -timeout=10m -tags=nimi_windows_source_local_development ./internal/protectedlocal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -400,10 +400,8 @@ jobs:
       - name: Check Darwin Runtime and model storage
         if: needs.changes.outputs.native_runtime_changed == 'true'
         run: |
-          go -C runtime test -count=1 -timeout=10m ./cmd/nimi-source-supervisor ./internal/appstorage ./internal/daemon ./internal/entrypoint ./internal/localappkernel ./internal/managedimagebackend ./internal/nimiappinstall ./internal/nimiappnative ./internal/nimiapppackage ./internal/protectedlocal ./internal/services/app ./internal/services/localservice
+          go -C runtime test -count=1 -timeout=10m ./cmd/nimi-source-supervisor ./internal/appstorage ./internal/daemon ./internal/engine ./internal/entrypoint ./internal/grpcserver ./internal/localappkernel ./internal/managedimagebackend ./internal/nimiappinstall ./internal/nimiappnative ./internal/nimiapppackage ./internal/protectedlocal ./internal/services/app ./internal/services/localservice
           go -C runtime test -count=1 -timeout=10m -tags=nimi_macos_source_local_development ./internal/entrypoint ./internal/protectedlocal ./internal/services/app
-          go -C runtime test -count=1 -timeout=5m -tags=nimi_macos_local_development ./internal/protectedlocal
-          go -C runtime test -count=1 -timeout=5m -tags=nimi_macos_local_development ./internal/grpcserver -run 'TestFixedDevelopmentControlLocatorUsesVerifiedUsersSeparateDirectory'
 
       - name: Check default and source native carriers
         if: needs.changes.outputs.macos_carrier_changed == 'true'

@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/nimiplatform/nimi/runtime/internal/sharedpublish"
 )
 
 // @nimi-authority: rule.nimi.runtime.local-compute.r069
@@ -505,6 +507,9 @@ func (m *Manager) materializePythonDependencyProfile(
 		return status, nil
 	} else if !errors.Is(statErr, os.ErrNotExist) {
 		return PythonDependencyProfileStatus{}, fmt.Errorf("inspect python dependency profile promotion target %s: %w", profileRoot, statErr)
+	}
+	if err := sharedpublish.PrepareTree(stagingRoot, filepath.Dir(profileRoot)); err != nil {
+		return PythonDependencyProfileStatus{}, fmt.Errorf("prepare shared Python profile: %w", err)
 	}
 	if err := os.Rename(stagingRoot, profileRoot); err != nil {
 		if info, statErr := os.Lstat(profileRoot); statErr == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 {

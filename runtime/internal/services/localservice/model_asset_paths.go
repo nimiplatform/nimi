@@ -1,7 +1,9 @@
 package localservice
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path"
@@ -11,6 +13,34 @@ import (
 )
 
 const localAssetManifestFileName = "asset.manifest.json"
+
+// Discovery only reads a regular manifest through its verified file handle.
+func readResolvedModelManifest(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+		return nil, failModelAssetStoreAccess("inspect ModelAsset manifest", err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("ModelAsset manifest %q must be a regular file", path)
+	}
+	identity, err := preflightModelAssetSourceFile(path, info)
+	if err != nil {
+		return nil, failModelAssetStoreAccess("inspect ModelAsset manifest", err)
+	}
+	file, err := openVerifiedModelAssetSourceFile(path, identity)
+	if err != nil {
+		return nil, failModelAssetStoreAccess("open ModelAsset manifest", err)
+	}
+	defer file.Close()
+	payload, err := io.ReadAll(file)
+	if err != nil {
+		return nil, failModelAssetStoreAccess("read ModelAsset manifest", err)
+	}
+	return payload, nil
+}
 
 func validateManagedLogicalModelID(logicalModelID string) error {
 	value := strings.TrimSpace(logicalModelID)

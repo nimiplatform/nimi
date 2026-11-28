@@ -416,34 +416,14 @@ mod tests {
     }
 
     #[test]
-    fn ad_hoc_signing_policy_is_identifier_only_and_teamless() {
-        let policy = build_signing_policy("ai.nimi.runtime.dev", None, false, false, true)
-            .expect("ad-hoc local-development policy");
-        assert_eq!(
-            policy.requirement.to_str().expect("requirement"),
-            "identifier \"ai.nimi.runtime.dev\""
-        );
-        assert_eq!(policy.team.to_bytes(), b"");
-        assert_eq!(policy.identifier.to_bytes(), b"ai.nimi.runtime.dev");
-        assert!(policy.require_ad_hoc);
-        assert!(!policy.require_trusted_anchor);
-
-        assert!(build_signing_policy(
-            "ai.nimi.runtime.dev",
-            Some("ABCDE12345"),
-            false,
-            false,
-            true,
-        )
-        .is_err());
-        assert!(build_signing_policy("ai.nimi.runtime.dev", None, true, false, true,).is_err());
-    }
-
-    #[test]
     fn production_signing_policy_keeps_team_anchor_and_notarization() {
         let policy = build_signing_policy("ai.nimi.runtime", Some("ABCDE12345"), true, true, false)
             .expect("production signing policy");
         assert_eq!(policy.team.to_str().expect("team"), "ABCDE12345");
+        assert_eq!(
+            policy.identifier.to_str().expect("identifier"),
+            "ai.nimi.runtime"
+        );
         assert!(policy.require_trusted_anchor);
         assert!(!policy.require_ad_hoc);
         assert!(policy
@@ -500,18 +480,7 @@ pub(crate) fn supervisor_paths() -> Result<(PathBuf, PathBuf), ProtectedCarrierE
         let home = option_env!("NIMI_SUPERVISOR_SOURCE_HOME").ok_or_else(untrusted)?;
         return Ok((root.join("nimi-app-supervisor"), home.into()));
     }
-    #[cfg(all(
-        feature = "macos-local-development",
-        not(feature = "macos-source-local-development")
-    ))]
-    return Ok((
-        "/Applications/Nimi Dev.app/Contents/Helpers/nimi-app-supervisor".into(),
-        "/Applications/Nimi Dev.app/Contents/MacOS/Nimi Dev".into(),
-    ));
-    #[cfg(not(any(
-        feature = "macos-local-development",
-        feature = "macos-source-local-development"
-    )))]
+    #[cfg(not(feature = "macos-source-local-development"))]
     return Ok((
         "/Applications/Nimi.app/Contents/Helpers/nimi-app-supervisor".into(),
         "/Applications/Nimi.app/Contents/MacOS/Nimi".into(),
@@ -540,11 +509,10 @@ pub(crate) fn verify_supervisor_peer(fd: RawFd, server: bool) -> Result<(), Prot
     .map_err(|_| untrusted())?;
     #[cfg(not(feature = "macos-source-local-development"))]
     {
-        let identifier = match (server, cfg!(feature = "macos-local-development")) {
-            (true, false) => "ai.nimi.app-supervisor",
-            (true, true) => "ai.nimi.app-supervisor.dev",
-            (false, false) => "ai.nimi.apps.nimi.desktop",
-            (false, true) => "ai.nimi.apps.nimi.desktop.dev",
+        let identifier = if server {
+            "ai.nimi.app-supervisor"
+        } else {
+            "ai.nimi.apps.nimi.desktop"
         };
         let policy = signing_policy(identifier)?;
         peer_verification_result(unsafe {

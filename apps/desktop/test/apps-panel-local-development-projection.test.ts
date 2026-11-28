@@ -41,7 +41,7 @@ function run(): LocalDevelopmentRun {
 
 function release(sourceClass: AppPackageSourceClass, version: string): CommittedAppRelease {
   return {
-    displayName: 'Example installed App', appAccess: [], appId: 'example.shared', sourceClass, version, releaseRef: `release:${sourceClass}:${version}`,
+    displayName: 'Example installed App', appAccess: [], programFilesMissing: false, appId: 'example.shared', sourceClass, version, releaseRef: `release:${sourceClass}:${version}`,
     launchSelector: new Uint8Array([sourceClass]), committedAt: { seconds: '1788134400', nanos: 0 },
   };
 }

@@ -174,9 +174,6 @@ test('electron chat ai store persists the existing thread/message/draft schema',
 
   const database = new DatabaseSync(path.join(
     dataRoot,
-    'apps',
-    'nimi.desktop',
-    'data',
     'chat-ai',
     'main.db',
   ), {
@@ -318,9 +315,6 @@ test('electron chat ai store rejects the retired route-bound schema', async (t) 
   t.after(() => rm(dataRoot, { recursive: true, force: true }));
   const chatDirectory = path.join(
     dataRoot,
-    'apps',
-    'nimi.desktop',
-    'data',
     'chat-ai',
   );
   await mkdir(chatDirectory, { recursive: true });
@@ -363,9 +357,6 @@ test('electron chat ai store rejects an unknown existing schema version without 
   await invoke(host, 'chat_ai_list_threads', { payload: {} });
   const databasePath = path.join(
     dataRoot,
-    'apps',
-    'nimi.desktop',
-    'data',
     'chat-ai',
     'main.db',
   );
@@ -411,7 +402,7 @@ test('electron chat ai store does not recreate a missing ready data root', async
   );
 });
 
-test('electron chat ai store rejects an intermediate symlink before writing descendants', {
+test('electron chat ai store rejects a substituted state directory before writing descendants', {
   skip: process.platform === 'win32',
 }, async (t) => {
   const dataRoot = await temporaryDataRoot('intermediate-symlink');
@@ -420,16 +411,16 @@ test('electron chat ai store rejects an intermediate symlink before writing desc
     rm(dataRoot, { recursive: true, force: true }),
     rm(outsideRoot, { recursive: true, force: true }),
   ]));
-  await symlink(outsideRoot, path.join(dataRoot, 'apps'), 'dir');
+  await symlink(outsideRoot, path.join(dataRoot, 'selected-state'), 'dir');
   const host = createTestHost({
-    resolveSelectedDataRoot: () => dataRoot,
+    resolveSelectedDataRoot: () => path.join(dataRoot, 'selected-state'),
     workerUrl: CHAT_AI_STORE_WORKER_URL,
   });
   t.after(() => host.close());
 
   await assert.rejects(
     invoke(host, 'chat_ai_list_threads', { payload: {} }),
-    /chat-ai-data-root-escape/u,
+    /chat-ai-data-root-invalid/u,
   );
   assert.deepEqual(await readdir(outsideRoot), []);
 });
@@ -439,7 +430,7 @@ test('electron chat ai store rejects a sibling symlinked chat database directory
 }, async (t) => {
   const dataRoot = await temporaryDataRoot('symlink-root');
   t.after(() => rm(dataRoot, { recursive: true, force: true }));
-  const durableDataRoot = path.join(dataRoot, 'apps', 'nimi.desktop', 'data');
+  const durableDataRoot = dataRoot;
   await mkdir(durableDataRoot, { recursive: true });
   const siblingDirectory = path.join(durableDataRoot, 'other-chat');
   await mkdir(siblingDirectory);
@@ -554,7 +545,7 @@ test('bounded turn context reads complete parent pairs at 100, 1000 and 10000 tu
   t.after(async () => { await host.close(); await rm(dataRoot, { recursive: true, force: true }); });
   const thread = { id: 'long', title: 'Long', createdAtMs: 1, updatedAtMs: 1, lastMessageAtMs: null };
   await invoke(host, 'chat_ai_create_thread', { payload: thread });
-  const db = new DatabaseSync(path.join(dataRoot, 'apps', 'nimi.desktop', 'data', 'chat-ai', 'main.db'));
+  const db = new DatabaseSync(path.join(dataRoot, 'chat-ai', 'main.db'));
   const insert = db.prepare(`INSERT INTO ai_messages(id,thread_id,role,status,content_text,content_json,parent_message_id,created_at_ms,updated_at_ms)
     VALUES(?,'long',?,?,?,?,?,?,?)`);
   const add = (id: string, role: string, state: string, text: string, parent: string | null, time: number) =>

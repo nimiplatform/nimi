@@ -54,6 +54,9 @@ func waitSupervisorProcess(process *supervisedProcess) {
 	if process.lifecycleError() == nil {
 		process.releaseOwner()
 	}
+	if process.releaseExecution != nil {
+		process.releaseExecution()
+	}
 	close(process.done)
 }
 

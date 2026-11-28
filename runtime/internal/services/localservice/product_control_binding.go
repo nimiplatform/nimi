@@ -1,7 +1,9 @@
 package localservice
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 )
@@ -24,6 +26,36 @@ type ProductControlDataRootSecurityBinding struct {
 	InteractiveUserUID uint32
 	RuntimeServiceUID  uint32
 	PerUserRuntime     bool
+}
+
+// PrepareEnvironmentStateDirectory creates a private directory for the verified
+// Runtime identity. It never grants access to an existing directory.
+func PrepareEnvironmentStateDirectory(root, directory string, security ProductControlDataRootSecurityBinding) error {
+	relative, err := filepath.Rel(root, directory)
+	if err != nil || relative == "." || !filepath.IsLocal(relative) {
+		return fmt.Errorf("private Runtime state must be beneath the selected data root")
+	}
+	path := root
+	for _, part := range strings.Split(relative, string(filepath.Separator)) {
+		path = filepath.Join(path, part)
+		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			if err := createPrivateEnvironmentDirectory(path, security); err != nil {
+				return fmt.Errorf("create private Runtime state %q: %w", path, err)
+			}
+			info, err = os.Lstat(path)
+		}
+		if err != nil {
+			return fmt.Errorf("inspect Runtime state %q: %w", path, err)
+		}
+		if !info.IsDir() || info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			return fmt.Errorf("Runtime state %q must be a direct directory", path)
+		}
+		if err := validatePrivateEnvironmentDirectory(path, info, security); err != nil {
+			return fmt.Errorf("validate private Runtime state %q: %w", path, err)
+		}
+	}
+	return nil
 }
 
 // ProductControlDataRootRepairError reports a selected root which Product

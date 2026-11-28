@@ -21,3 +21,11 @@ func modelFileIdentityOf(path string) (modelFileIdentity, os.FileInfo, error) {
 	}
 	return modelFileIdentity{Volume: uint64(stat.Dev), Index: uint64(stat.Ino)}, info, nil
 }
+
+func modelObjectSoleLink(_ string, info os.FileInfo) (bool, error) {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return false, errors.New("file link count is unavailable")
+	}
+	return stat.Nlink == 1, nil
+}

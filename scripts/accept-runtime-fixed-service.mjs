@@ -9,7 +9,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parseMacOSDevRuntimeArguments, runMacOSDevRuntimeService } from './macos-dev-runtime-service.mjs';
 import {
   parsePowerShellJsonResult,
   resolveWindowsPowerShell7,
@@ -124,9 +123,6 @@ export function parseDevRuntimeArguments(args) {
 
 export async function runDevRuntimeService(input = {}) {
   const platform = input.platform ?? process.platform;
-  if (platform === 'darwin') {
-    return runMacOSDevRuntimeService(input);
-  }
   if (platform !== 'win32') {
     throw workflowError(
       `accept:runtime:fixed-service is available only on Windows, received ${platform}.`,
@@ -325,9 +321,7 @@ function isMainModule() {
 
 if (isMainModule()) {
   try {
-    const options = process.platform === 'darwin'
-      ? parseMacOSDevRuntimeArguments(process.argv.slice(2))
-      : parseDevRuntimeArguments(process.argv.slice(2));
+    const options = parseDevRuntimeArguments(process.argv.slice(2));
     const result = await runDevRuntimeService(options);
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   } catch (error) {

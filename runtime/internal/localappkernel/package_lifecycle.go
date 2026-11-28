@@ -323,7 +323,7 @@ func (store *PackageLifecycleStore) GetJob(ctx context.Context, jobID string) (P
 	job = store.projectObserved(job)
 	if isQueuedDownload(job) {
 		if err := store.kernel.db.QueryRowContext(ctx, `SELECT count(*) FROM app_package_job
-			WHERE phase = 'queued' AND source_class = 'verified' AND kind IN ('install','update')
+			WHERE phase = 'queued' AND source_class = 'verified' AND kind IN ('install','update','repair')
 			AND (queue_order < ? OR (queue_order = ? AND job_id <= ?))`, job.QueueOrder, job.QueueOrder, job.JobID).Scan(&job.QueuePosition); err != nil {
 			return PackageJob{}, fmt.Errorf("read App download queue position: %w", err)
 		}
@@ -720,7 +720,7 @@ func validateBeginPackageJob(input BeginPackageJobInput) error {
 	if input.BytesTotal != nil && *input.BytesTotal > math.MaxInt64 || input.StepsTotal != nil && *input.StepsTotal > math.MaxInt64 {
 		return ErrPackageJobProgress
 	}
-	if input.PreviousRelease != nil && (input.Kind != PackageJobUpdate || input.PreviousRelease.AppID != input.AppID || input.PreviousRelease.SourceClass != input.SourceClass) {
+	if input.PreviousRelease != nil && ((input.Kind != PackageJobUpdate && input.Kind != PackageJobRepair) || input.PreviousRelease.AppID != input.AppID || input.PreviousRelease.SourceClass != input.SourceClass) {
 		return ErrInvalidArgument
 	}
 	switch input.ProgressBasis {

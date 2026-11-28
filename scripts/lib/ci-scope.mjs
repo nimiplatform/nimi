@@ -67,7 +67,7 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   const macosHost = protectedLocalCore || macosCarrier
     || touches(/^(?:kit\/shell\/electron\/|apps\/desktop\/(?:src-electron\/|macos\/local-app-host\/))/u)
     || touches(/^apps\/desktop\/test\/(?:electron-(?:desktop-open-intent|support-logs|system-resources)-host|macos-(?:local-app-host-contract|release-policy))\.test\./u)
-    || touches(/^scripts\/(?:dev-app|dev-runtime|doctor-dev|macos-dev-runtime-service|build-supervised-app-electron)[^/]*\.mjs$/u)
+    || touches(/^scripts\/(?:dev-app|dev-runtime|doctor-dev|build-supervised-app-electron)[^/]*\.mjs$/u)
     || touches(/^scripts\/lib\/(?:dev-app-launch(?:\.test)?|electron-carrier-processes|supervised-app-electron-production|ci-scope)\.mjs$/u);
   const windowsRuntime = nativeRuntime || touches(/^config\/windows-/u) || touches(/^(?:scripts\/(?:install-windows-runtime-service\.ps1|accept-runtime-fixed-service(?:\.test)?\.mjs|windows-runtime-service-installer-contract\.test\.mjs|build-windows-runtime-service-installer\.mjs)|scripts\/lib\/windows-powershell\.mjs)$/u);
   const windowsAppTools = shared || touches(/^app-tools\//u);

@@ -15,9 +15,15 @@ const ACL_PRODUCT_CONTROL_DIRECTORY: i32 = 2;
 #[cfg(not(feature = "macos-source-local-development"))]
 const ACL_DATA_DIRECTORY: i32 = 3;
 #[cfg(not(feature = "macos-source-local-development"))]
+const ACL_SELECTED_ROOT: i32 = 8;
+#[cfg(not(feature = "macos-source-local-development"))]
 const ACL_MODIFY_FILE: i32 = 4;
 #[cfg(not(feature = "macos-source-local-development"))]
 const ACL_DATA_FILE: i32 = 5;
+#[cfg(not(feature = "macos-source-local-development"))]
+const ACL_SHARED_DIRECTORY: i32 = 6;
+#[cfg(not(feature = "macos-source-local-development"))]
+const ACL_SHARED_FILE: i32 = 7;
 const PROFILE_BUFFER_BYTES: usize = 4096;
 
 unsafe extern "C" {
@@ -231,18 +237,41 @@ pub fn prepare_fixed_runtime_data_root(path: &Path) -> Result<(), FixedRuntimeDa
         }
         prepare_directory(
             &root,
-            ACL_DATA_DIRECTORY,
+            ACL_SELECTED_ROOT,
             "validate-selected-root",
             "create-selected-root",
             "prepare-service-root-acl",
         )?;
-        prepare_existing_data_tree(&root)?;
+        for relative in ["models", "environments", "dependencies", "apps", "apps/packages", "logs", "audit"] {
+            let directory = root.join(relative);
+            validate_directory_chain(&directory, true, "validate-shared-directory")?;
+            fs::create_dir_all(&directory).map_err(|error| {
+                FixedRuntimeDataRootError::new("create-shared-directory", error.to_string())
+            })?;
+            let shared_publication = matches!(relative, "models" | "environments" | "dependencies" | "apps/packages");
+            let policy = if shared_publication {
+                ACL_SHARED_DIRECTORY
+            } else {
+                ACL_DATA_DIRECTORY
+            };
+            let metadata = fs::symlink_metadata(&directory).map_err(|error| {
+                FixedRuntimeDataRootError::new("prepare-shared-directory", error.to_string())
+            })?;
+            // Another Runtime may own this root. Selection still independently
+            // checks access under the actual fixed service identity.
+            if metadata.uid() == unsafe { libc::geteuid() } {
+                prepare_native_acl(&directory, policy, "prepare-shared-directory")?;
+            }
+            if shared_publication {
+                prepare_existing_data_tree(&directory, shared_publication)?;
+            }
+        }
         Ok(())
     }
 }
 
 #[cfg(not(feature = "macos-source-local-development"))]
-fn prepare_existing_data_tree(root: &Path) -> Result<(), FixedRuntimeDataRootError> {
+fn prepare_existing_data_tree(root: &Path, shared_publication: bool) -> Result<(), FixedRuntimeDataRootError> {
     // SAFETY: this reads the same non-root interactive identity already checked
     // by root preparation. Other owners retain their own access policy; Runtime
     // and each Check & Sync owner still verify actual usability themselves.
@@ -287,9 +316,9 @@ fn prepare_existing_data_tree(root: &Path) -> Result<(), FixedRuntimeDataRootErr
                 continue;
             }
             let policy = if metadata.is_dir() {
-                ACL_DATA_DIRECTORY
+                if shared_publication { ACL_SHARED_DIRECTORY } else { ACL_DATA_DIRECTORY }
             } else if metadata.is_file() {
-                ACL_DATA_FILE
+                if shared_publication { ACL_SHARED_FILE } else { ACL_DATA_FILE }
             } else {
                 continue;
             };
@@ -408,8 +437,6 @@ fn prepare_existing_product_control_record(
 
 #[cfg(not(feature = "macos-source-local-development"))]
 fn fixed_product_control_root(profile: &Path) -> PathBuf {
-    #[cfg(feature = "macos-local-development")]
-    let profile = profile.join(crate::macos_profile::PRODUCT_CONTROL_NAMESPACE);
     profile.join(".nimi")
 }
 
@@ -425,13 +452,6 @@ fn prepare_fixed_runtime_product_control_root_at(
         "prepare-product-control-profile-acl",
     )?;
     let control = fixed_product_control_root(&profile);
-    #[cfg(feature = "macos-local-development")]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        validate_directory_chain(&control, true, "validate-product-control-root")?;
-        fs::DirBuilder::new().mode(0o700).recursive(true).create(&control)
-            .map_err(|error| FixedRuntimeDataRootError::new("create-product-control-root", error.to_string()))?;
-    }
     let product_control_root = prepare_directory(
         &control,
         ACL_PRODUCT_CONTROL_DIRECTORY,
@@ -502,10 +522,25 @@ mod tests {
 
         prepare_fixed_runtime_data_root(&selected).expect("prepare preseeded tree");
         prepare_fixed_runtime_data_root(&selected).expect("repeat without duplicate service ACEs");
-        for directory in [&selected, &selected.join("models"), &nested] {
-            validate_native_acl(directory, ACL_DATA_DIRECTORY);
+        validate_native_acl(&selected, ACL_SELECTED_ROOT);
+        for relative in ["logs", "audit"] { validate_native_acl(&selected.join(relative), ACL_DATA_DIRECTORY); }
+        for directory in [&selected.join("models"), &nested, &selected.join("environments"), &selected.join("dependencies"), &selected.join("apps/packages")] {
+            validate_native_acl(directory, ACL_SHARED_DIRECTORY);
         }
-        validate_native_acl(&material, ACL_DATA_FILE);
+        validate_native_acl(&material, ACL_SHARED_FILE);
+        let first = nested.join("new-publisher");
+        let second = first.join("model-view");
+        fs::create_dir_all(&second).expect("create model directories after root preparation");
+        validate_native_acl(&first, ACL_SHARED_DIRECTORY);
+        validate_native_acl(&second, ACL_SHARED_DIRECTORY);
+        let inherited = second.join("asset.manifest.json");
+        fs::write(&inherited, b"data").expect("write inherited file");
+        fs::set_permissions(&inherited, fs::Permissions::from_mode(0o600))
+            .expect("apply the installed service file mode");
+        validate_native_acl(&inherited, ACL_SHARED_FILE);
+        let encoded = path_c_string(&inherited, "test-path").unwrap();
+        // SAFETY: the operand is a fixture file with a live C path.
+        assert_ne!(unsafe { libc::access(encoded.as_ptr(), libc::X_OK) }, 0);
         let metadata = fs::symlink_metadata(&material).expect("prepared material metadata");
         assert_eq!(metadata.uid(), owner);
         assert_eq!(metadata.mode() & 0o777, 0o664);
@@ -516,7 +551,7 @@ mod tests {
         let encoded = path_c_string(&outside, "test-path").expect("encode outside path");
         // SAFETY: read-only ACL inspection of this test's outside fixture.
         assert_ne!(
-            unsafe { nimi_macos_validate_fixed_runtime_path_acl(encoded.as_ptr(), ACL_DATA_FILE) },
+            unsafe { nimi_macos_validate_fixed_runtime_path_acl(encoded.as_ptr(), ACL_SHARED_FILE) },
             0
         );
         fs::remove_dir_all(&fixture_root).expect("remove fixture");
@@ -597,73 +632,6 @@ mod tests {
         assert_eq!(
             fs::symlink_metadata(&selected)
                 .expect("selected metadata after shared-mode admission")
-                .mode()
-                & 0o777,
-            0o775
-        );
-        fs::remove_dir_all(&root).expect("remove fixture");
-    }
-
-    #[cfg(feature = "macos-local-development")]
-    #[test]
-    fn selected_root_acl_is_exact_idempotent_and_preserves_owner() {
-        let root = fixture("selected");
-        let selected = root.join("selected");
-        fs::create_dir(&selected).expect("create selected root");
-        let owner = fs::symlink_metadata(&selected)
-            .expect("selected metadata")
-            .uid();
-        prepare_fixed_runtime_data_root(&selected).expect("first preparation");
-        validate_native_acl(&selected, ACL_DATA_DIRECTORY);
-        prepare_fixed_runtime_data_root(&selected).expect("idempotent preparation");
-        validate_native_acl(&selected, ACL_DATA_DIRECTORY);
-        assert_eq!(
-            fs::symlink_metadata(&selected)
-                .expect("selected metadata after preparation")
-                .uid(),
-            owner
-        );
-        fs::remove_dir_all(&root).expect("remove fixture");
-    }
-
-    #[cfg(feature = "macos-local-development")]
-    #[test]
-    fn product_control_bootstrap_prepares_existing_record_without_interpreting_it() {
-        let profile = fixture("product-control");
-        let product_control = fixed_product_control_root(&profile);
-        let production = profile.join(".nimi");
-        fs::create_dir(&production).unwrap();
-        std::os::unix::fs::symlink("not-a-development-record", production.join("nimi.json")).unwrap();
-        fs::create_dir_all(&product_control).expect("create product control root");
-        fs::write(product_control.join("nimi.json"), b"{")
-            .expect("write intentionally uninterpreted product control record");
-
-        prepare_fixed_runtime_product_control_root_at(&profile)
-            .expect("prepare product control bootstrap");
-        validate_native_acl(&profile, ACL_SEARCH_DIRECTORY);
-        validate_native_acl(&product_control, ACL_PRODUCT_CONTROL_DIRECTORY);
-        validate_native_acl(&product_control.join("nimi.json"), ACL_MODIFY_FILE);
-
-        prepare_fixed_runtime_product_control_root_at(&profile)
-            .expect("repeat product control bootstrap");
-        validate_native_acl(&product_control.join("nimi.json"), ACL_MODIFY_FILE);
-        fs::remove_dir_all(&profile).expect("remove fixture");
-    }
-
-    #[cfg(feature = "macos-local-development")]
-    #[test]
-    fn writable_group_or_other_root_is_preserved() {
-        let root = fixture("broad-mode");
-        let selected = root.join("selected");
-        fs::create_dir(&selected).expect("create selected root");
-        fs::set_permissions(&selected, fs::Permissions::from_mode(0o775))
-            .expect("widen selected root mode");
-        prepare_fixed_runtime_data_root(&selected)
-            .expect("group-writable selected root must remain admitted");
-        validate_native_acl(&selected, ACL_DATA_DIRECTORY);
-        assert_eq!(
-            fs::symlink_metadata(&selected)
-                .expect("selected metadata after fixed-service ACL preparation")
                 .mode()
                 & 0o777,
             0o775

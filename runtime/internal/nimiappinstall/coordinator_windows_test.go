@@ -146,8 +146,8 @@ func TestCoordinatorInstallsExactApprovedPackageAndRegistersAfterPublication(t *
 	if result.Registration.ManifestPath != filepath.Join(result.Registration.ProjectRoot, "nimi.app.yaml") {
 		t.Fatalf("manifest path = %q", result.Registration.ManifestPath)
 	}
-	assertInstallDirectoryNames(t, filepath.Join(kernel.DataRoot(), "apps", "packages", packageWorkDirectory), nil)
-	assertInstallDirectoryNames(t, filepath.Join(kernel.DataRoot(), "apps", "packages", packageReleaseDirectory), []string{result.Job.JobID})
+	assertInstallDirectoryNames(t, filepath.Join(kernel.PackageWorkRoot(), packageWorkDirectory), nil)
+	assertInstallDirectoryNames(t, filepath.Join(kernel.DataRoot(), "apps", "packages", packageReleaseDirectory), []string{filepath.Base(result.Registration.ProjectRoot)})
 	if transport.revision != installTestRegistryRevision {
 		t.Fatalf("Registry revision changed = %s", transport.revision)
 	}
@@ -321,8 +321,8 @@ func TestUpdatePreservesSubjectDataAndOldReleaseThroughCancellationAndFailure(t 
 	}); err != nil {
 		t.Fatalf("updated release cannot launch: %v", err)
 	}
-	if _, err := os.Stat(initial.Registration.ProjectRoot); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("retired package retained: %v", err)
+	if _, err := os.Stat(initial.Registration.ProjectRoot); err != nil {
+		t.Fatalf("update removed shared previous program tree: %v", err)
 	}
 	// A crash after reserving another update keeps the committed release.
 	advanceInstallFixture(t, transport, "1.2.5")
@@ -512,7 +512,7 @@ func TestInstalledLaunchRechecksUninstallAfterSlowRegistryWithoutHoldingMutation
 	}
 }
 
-func TestUninstallReservesCancelsAndRemovesOnlyExactManagedRelease(t *testing.T) {
+func TestUninstallReservesCancelsAndPreservesSharedRelease(t *testing.T) {
 	ctx := context.Background()
 	coordinator, client, kernel, _ := newInstallFixture(t, false)
 	installed, err := coordinator.Install(ctx, resolveInstallFixture(t, client))
@@ -548,8 +548,8 @@ func TestUninstallReservesCancelsAndRemovesOnlyExactManagedRelease(t *testing.T)
 	if err != nil || completed.Phase != localappkernel.PackageJobCompleted || completed.StepsCompleted != 2 {
 		t.Fatalf("uninstall = %+v %v", completed, err)
 	}
-	if _, err := os.Stat(installed.Registration.ProjectRoot); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("package remains: %v", err)
+	if _, err := os.Stat(installed.Registration.ProjectRoot); err != nil {
+		t.Fatalf("shared package was removed: %v", err)
 	}
 	if _, err := kernel.PackageLifecycle().GetCommittedRelease(ctx, installed.Release.AppID, localappkernel.SourceClassVerified); !errors.Is(err, localappkernel.ErrCommittedReleaseNotFound) {
 		t.Fatal(err)
@@ -568,7 +568,7 @@ func TestUninstallReservesCancelsAndRemovesOnlyExactManagedRelease(t *testing.T)
 	}
 }
 
-func TestUninstallRestartRestoresDetachedRootBeforeFailingJob(t *testing.T) {
+func TestUninstallRestartPreservesSharedRootAndFailsJob(t *testing.T) {
 	ctx := context.Background()
 	coordinator, client, kernel, _ := newInstallFixture(t, false)
 	installed, err := coordinator.Install(ctx, resolveInstallFixture(t, client))
@@ -583,19 +583,11 @@ func TestUninstallRestartRestoresDetachedRootBeforeFailingJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root, err := coordinator.packagesRoot.OpenRoot(packageReleaseDirectory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := publishStagedRelease(root, filepath.Base(installed.Registration.ProjectRoot), uninstallRootPrefix+job.JobID); err != nil {
-		t.Fatal(err)
-	}
-	_ = root.Close()
 	if err := coordinator.Recover(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(installed.Registration.ProjectRoot); err != nil {
-		t.Fatal("detached package was not restored", err)
+		t.Fatal("shared package was removed", err)
 	}
 	current, err := kernel.PackageLifecycle().GetJob(ctx, job.JobID)
 	if err != nil || current.Phase != localappkernel.PackageJobFailed || current.ReasonCode != "runtime-restarted" {
@@ -619,7 +611,7 @@ func TestCoordinatorRevalidatesBeforeCommitAndLeavesNoInstalledTruth(t *testing.
 	if err != nil || len(jobs) != 1 || jobs[0].Phase != localappkernel.PackageJobFailed || jobs[0].ReasonCode != "stale-selection" {
 		t.Fatalf("stale job=%+v err=%v", jobs, err)
 	}
-	assertInstallDirectoryNames(t, filepath.Join(kernel.DataRoot(), "apps", "packages", packageWorkDirectory), nil)
+	assertInstallDirectoryNames(t, filepath.Join(kernel.PackageWorkRoot(), packageWorkDirectory), nil)
 	assertInstallDirectoryNames(t, filepath.Join(kernel.DataRoot(), "apps", "packages", packageReleaseDirectory), nil)
 }
 
@@ -655,7 +647,7 @@ func TestCoordinatorStartAndCancelWaitsForCleanupBeforeTerminalState(t *testing.
 	if canceled.Phase != localappkernel.PackageJobCanceled || canceled.ReasonCode != "user-canceled" || canceled.Cancelable {
 		t.Fatalf("canceled job = %+v", canceled)
 	}
-	assertInstallDirectoryNames(t, filepath.Join(kernel.DataRoot(), "apps", "packages", packageWorkDirectory), nil)
+	assertInstallDirectoryNames(t, filepath.Join(kernel.PackageWorkRoot(), packageWorkDirectory), nil)
 	assertInstallDirectoryNames(t, filepath.Join(kernel.DataRoot(), "apps", "packages", packageReleaseDirectory), nil)
 }
 
@@ -694,14 +686,13 @@ func TestCoordinatorRecoveryFailsInterruptedJobAndPreservesCommittedRelease(t *t
 		}
 	}
 	packagesPath := filepath.Join(kernel.DataRoot(), "apps", "packages")
-	for _, relative := range []string{
-		filepath.Join(packageWorkDirectory, interrupted.JobID),
-		filepath.Join(packageReleaseDirectory, packageStagePrefix+interrupted.JobID),
-		filepath.Join(packageReleaseDirectory, interrupted.JobID),
-		filepath.Join(packageWorkDirectory, installed.Job.JobID),
-		filepath.Join(packageReleaseDirectory, "orphan-release"),
+	for _, directory := range []string{
+		filepath.Join(kernel.PackageWorkRoot(), packageWorkDirectory, interrupted.JobID),
+		filepath.Join(kernel.PackageWorkRoot(), packageStagePrefix+interrupted.JobID),
+		filepath.Join(kernel.PackageWorkRoot(), packageWorkDirectory, installed.Job.JobID),
+		filepath.Join(packagesPath, packageReleaseDirectory, "orphan-release"),
 	} {
-		if err := os.Mkdir(filepath.Join(packagesPath, relative), 0o700); err != nil {
+		if err := os.Mkdir(directory, 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -715,8 +706,8 @@ func TestCoordinatorRecoveryFailsInterruptedJobAndPreservesCommittedRelease(t *t
 	if _, err := os.Stat(installed.Registration.ProjectRoot); err != nil {
 		t.Fatalf("committed release was removed: %v", err)
 	}
-	assertInstallDirectoryNames(t, filepath.Join(packagesPath, packageWorkDirectory), nil)
-	assertInstallDirectoryNames(t, filepath.Join(packagesPath, packageReleaseDirectory), []string{installed.Job.JobID})
+	assertInstallDirectoryNames(t, filepath.Join(kernel.PackageWorkRoot(), packageWorkDirectory), nil)
+	assertInstallDirectoryNames(t, filepath.Join(packagesPath, packageReleaseDirectory), []string{filepath.Base(installed.Registration.ProjectRoot), "orphan-release"})
 }
 
 func TestPublishStagedReleaseNeverReplacesExistingFinal(t *testing.T) {
@@ -737,74 +728,11 @@ func TestPublishStagedReleaseNeverReplacesExistingFinal(t *testing.T) {
 	if err := publishStagedRelease(root, "stage", "final"); !errors.Is(err, ErrReleasePublication) {
 		t.Fatalf("existing final error = %v", err)
 	}
-	if err := detachInstalledRelease(context.Background(), root, "stage", "final"); !errors.Is(err, ErrReleasePublication) {
-		t.Fatalf("uninstall replaced existing final: %v", err)
-	}
 	if raw, err := os.ReadFile(filepath.Join(rootPath, "final", "sentinel")); err != nil || string(raw) != "existing" {
 		t.Fatalf("existing final changed: %q err=%v", raw, err)
 	}
 	if _, err := os.Stat(filepath.Join(rootPath, "stage")); err != nil {
 		t.Fatalf("stage disappeared after rejected publication: %v", err)
-	}
-}
-
-func TestUninstallDetachWaitsForDirectoryRelease(t *testing.T) {
-	for _, cancel := range []bool{false, true} {
-		name := "released"
-		if cancel {
-			name = "canceled"
-		}
-		t.Run(name, func(t *testing.T) {
-			rootPath := t.TempDir()
-			sourcePath := filepath.Join(rootPath, "installed")
-			if err := os.Mkdir(sourcePath, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			root, err := os.OpenRoot(rootPath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = root.Close() }()
-			pointer, err := windows.UTF16PtrFromString(sourcePath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			handle, err := windows.CreateFile(pointer, windows.FILE_LIST_DIRECTORY, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			held := os.NewFile(uintptr(handle), sourcePath)
-			defer func() { _ = held.Close() }()
-			if err := publishStagedRelease(root, "installed", "removed"); !isReleaseRenameBusy(err) {
-				t.Fatalf("open directory did not block rename: %v", err)
-			}
-			if cancel {
-				ctx, cancelContext := context.WithCancel(context.Background())
-				cancelContext()
-				if err := detachInstalledRelease(ctx, root, "installed", "removed"); !errors.Is(err, context.Canceled) {
-					t.Fatalf("canceled detach error = %v", err)
-				}
-				if _, err := root.Stat("installed"); err != nil {
-					t.Fatalf("canceled detach lost source: %v", err)
-				}
-				return
-			}
-			released := make(chan error, 1)
-			go func() {
-				time.Sleep(150 * time.Millisecond)
-				released <- held.Close()
-			}()
-			detachErr := detachInstalledRelease(context.Background(), root, "installed", "removed")
-			if err := <-released; err != nil {
-				t.Fatal(err)
-			}
-			if detachErr != nil {
-				t.Fatalf("detach after directory release: %v", detachErr)
-			}
-			if _, err := root.Stat("removed"); err != nil {
-				t.Fatalf("detached directory missing: %v", err)
-			}
-		})
 	}
 }
 
@@ -828,12 +756,12 @@ func TestRecoveryContinuesOtherJobsWhenCommittedPayloadIsMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workPath := filepath.Join(kernel.DataRoot(), "apps", "packages", packageWorkDirectory, interrupted.JobID)
+	workPath := filepath.Join(kernel.PackageWorkRoot(), packageWorkDirectory, interrupted.JobID)
 	if err := os.Mkdir(workPath, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := coordinator.Recover(context.Background()); !errors.Is(err, ErrInstallRecoveryRequired) {
-		t.Fatalf("missing committed payload recovery error = %v", err)
+	if err := coordinator.Recover(context.Background()); err != nil {
+		t.Fatalf("missing shared payload blocked unrelated recovery: %v", err)
 	}
 	recovered, err := kernel.PackageLifecycle().GetJob(context.Background(), interrupted.JobID)
 	if err != nil || recovered.Phase != localappkernel.PackageJobPaused {
@@ -881,7 +809,7 @@ func TestRecoveryPreservesUnboundInstalledPackageWithoutDisablingNewInstalls(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	workPath := filepath.Join(dataRoot, "apps", "packages", packageWorkDirectory, interrupted.JobID)
+	workPath := filepath.Join(kernel.PackageWorkRoot(), packageWorkDirectory, interrupted.JobID)
 	if err := os.Mkdir(workPath, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -949,7 +877,7 @@ func TestRecoveryReopensKernelAndPausesInterruptedJob(t *testing.T) {
 		t.Fatal(err)
 	}
 	dataRoot := kernel.DataRoot()
-	workPath := filepath.Join(dataRoot, "apps", "packages", packageWorkDirectory, interrupted.JobID)
+	workPath := filepath.Join(kernel.PackageWorkRoot(), packageWorkDirectory, interrupted.JobID)
 	if err := os.Mkdir(workPath, 0o700); err != nil {
 		t.Fatal(err)
 	}

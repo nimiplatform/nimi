@@ -957,6 +957,10 @@ export interface CommittedAppRelease {
      * @generated from protobuf field: repeated string app_access = 14
      */
     appAccess: string[];
+    /**
+     * @generated from protobuf field: bool program_files_missing = 15
+     */
+    programFilesMissing: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.AppPackageJob
@@ -1619,6 +1623,89 @@ export interface StartAppPackageInstallRequest {
  * @generated from protobuf message nimi.runtime.v1.StartAppPackageInstallResponse
  */
 export interface StartAppPackageInstallResponse {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.AppPackageJob job = 1
+     */
+    job?: AppPackageJob;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 2
+     */
+    reasonCode: ReasonCode;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.SharedAppProgram
+ */
+export interface SharedAppProgram {
+    /**
+     * @generated from protobuf field: string payload_digest = 1
+     */
+    payloadDigest: string;
+    /**
+     * @generated from protobuf field: string display_name = 2
+     */
+    displayName: string;
+    /**
+     * @generated from protobuf field: string version = 3
+     */
+    version: string;
+    /**
+     * @generated from protobuf field: string target_id = 4
+     */
+    targetId: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.ListSharedAppProgramsRequest
+ */
+export interface ListSharedAppProgramsRequest {
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.ListSharedAppProgramsResponse
+ */
+export interface ListSharedAppProgramsResponse {
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.SharedAppProgram programs = 1
+     */
+    programs: SharedAppProgram[];
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 2
+     */
+    reasonCode: ReasonCode;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.RemoveSharedAppPackageRequest
+ */
+export interface RemoveSharedAppPackageRequest {
+    /**
+     * @generated from protobuf field: bytes launch_selector = 1
+     */
+    launchSelector: Uint8Array;
+    /**
+     * @generated from protobuf field: optional string payload_digest = 2
+     */
+    payloadDigest?: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.RemoveSharedAppPackageResponse
+ */
+export interface RemoveSharedAppPackageResponse {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 1
+     */
+    reasonCode: ReasonCode;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.StartAppPackageRepairRequest
+ */
+export interface StartAppPackageRepairRequest {
+    /**
+     * @generated from protobuf field: bytes launch_selector = 1
+     */
+    launchSelector: Uint8Array;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.StartAppPackageRepairResponse
+ */
+export interface StartAppPackageRepairResponse {
     /**
      * @generated from protobuf field: nimi.runtime.v1.AppPackageJob job = 1
      */
@@ -5373,7 +5460,8 @@ class CommittedAppRelease$Type extends MessageType<CommittedAppRelease> {
             { no: 5, name: "launch_selector", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
             { no: 12, name: "committed_at", kind: "message", T: () => Timestamp },
             { no: 13, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 14, name: "app_access", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+            { no: 14, name: "app_access", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 15, name: "program_files_missing", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<CommittedAppRelease>): CommittedAppRelease {
@@ -5385,6 +5473,7 @@ class CommittedAppRelease$Type extends MessageType<CommittedAppRelease> {
         message.launchSelector = new Uint8Array(0);
         message.displayName = "";
         message.appAccess = [];
+        message.programFilesMissing = false;
         if (value !== undefined)
             reflectionMergePartial<CommittedAppRelease>(this, message, value);
         return message;
@@ -5417,6 +5506,9 @@ class CommittedAppRelease$Type extends MessageType<CommittedAppRelease> {
                     break;
                 case /* repeated string app_access */ 14:
                     message.appAccess.push(reader.string());
+                    break;
+                case /* bool program_files_missing */ 15:
+                    message.programFilesMissing = reader.bool();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -5454,6 +5546,9 @@ class CommittedAppRelease$Type extends MessageType<CommittedAppRelease> {
         /* repeated string app_access = 14; */
         for (let i = 0; i < message.appAccess.length; i++)
             writer.tag(14, WireType.LengthDelimited).string(message.appAccess[i]);
+        /* bool program_files_missing = 15; */
+        if (message.programFilesMissing !== false)
+            writer.tag(15, WireType.Varint).bool(message.programFilesMissing);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -7411,6 +7506,372 @@ class StartAppPackageInstallResponse$Type extends MessageType<StartAppPackageIns
  * @generated MessageType for protobuf message nimi.runtime.v1.StartAppPackageInstallResponse
  */
 export const StartAppPackageInstallResponse = new StartAppPackageInstallResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SharedAppProgram$Type extends MessageType<SharedAppProgram> {
+    constructor() {
+        super("nimi.runtime.v1.SharedAppProgram", [
+            { no: 1, name: "payload_digest", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "version", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "target_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<SharedAppProgram>): SharedAppProgram {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.payloadDigest = "";
+        message.displayName = "";
+        message.version = "";
+        message.targetId = "";
+        if (value !== undefined)
+            reflectionMergePartial<SharedAppProgram>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SharedAppProgram): SharedAppProgram {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string payload_digest */ 1:
+                    message.payloadDigest = reader.string();
+                    break;
+                case /* string display_name */ 2:
+                    message.displayName = reader.string();
+                    break;
+                case /* string version */ 3:
+                    message.version = reader.string();
+                    break;
+                case /* string target_id */ 4:
+                    message.targetId = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SharedAppProgram, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string payload_digest = 1; */
+        if (message.payloadDigest !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.payloadDigest);
+        /* string display_name = 2; */
+        if (message.displayName !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.displayName);
+        /* string version = 3; */
+        if (message.version !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.version);
+        /* string target_id = 4; */
+        if (message.targetId !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.targetId);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SharedAppProgram
+ */
+export const SharedAppProgram = new SharedAppProgram$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ListSharedAppProgramsRequest$Type extends MessageType<ListSharedAppProgramsRequest> {
+    constructor() {
+        super("nimi.runtime.v1.ListSharedAppProgramsRequest", []);
+    }
+    create(value?: PartialMessage<ListSharedAppProgramsRequest>): ListSharedAppProgramsRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<ListSharedAppProgramsRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ListSharedAppProgramsRequest): ListSharedAppProgramsRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ListSharedAppProgramsRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ListSharedAppProgramsRequest
+ */
+export const ListSharedAppProgramsRequest = new ListSharedAppProgramsRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ListSharedAppProgramsResponse$Type extends MessageType<ListSharedAppProgramsResponse> {
+    constructor() {
+        super("nimi.runtime.v1.ListSharedAppProgramsResponse", [
+            { no: 1, name: "programs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => SharedAppProgram },
+            { no: 2, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] }
+        ]);
+    }
+    create(value?: PartialMessage<ListSharedAppProgramsResponse>): ListSharedAppProgramsResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.programs = [];
+        message.reasonCode = 0;
+        if (value !== undefined)
+            reflectionMergePartial<ListSharedAppProgramsResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ListSharedAppProgramsResponse): ListSharedAppProgramsResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.SharedAppProgram programs */ 1:
+                    message.programs.push(SharedAppProgram.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* nimi.runtime.v1.ReasonCode reason_code */ 2:
+                    message.reasonCode = reader.int32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ListSharedAppProgramsResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.SharedAppProgram programs = 1; */
+        for (let i = 0; i < message.programs.length; i++)
+            SharedAppProgram.internalBinaryWrite(message.programs[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ReasonCode reason_code = 2; */
+        if (message.reasonCode !== 0)
+            writer.tag(2, WireType.Varint).int32(message.reasonCode);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ListSharedAppProgramsResponse
+ */
+export const ListSharedAppProgramsResponse = new ListSharedAppProgramsResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class RemoveSharedAppPackageRequest$Type extends MessageType<RemoveSharedAppPackageRequest> {
+    constructor() {
+        super("nimi.runtime.v1.RemoveSharedAppPackageRequest", [
+            { no: 1, name: "launch_selector", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
+            { no: 2, name: "payload_digest", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<RemoveSharedAppPackageRequest>): RemoveSharedAppPackageRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.launchSelector = new Uint8Array(0);
+        if (value !== undefined)
+            reflectionMergePartial<RemoveSharedAppPackageRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RemoveSharedAppPackageRequest): RemoveSharedAppPackageRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* bytes launch_selector */ 1:
+                    message.launchSelector = reader.bytes();
+                    break;
+                case /* optional string payload_digest */ 2:
+                    message.payloadDigest = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RemoveSharedAppPackageRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* bytes launch_selector = 1; */
+        if (message.launchSelector.length)
+            writer.tag(1, WireType.LengthDelimited).bytes(message.launchSelector);
+        /* optional string payload_digest = 2; */
+        if (message.payloadDigest !== undefined)
+            writer.tag(2, WireType.LengthDelimited).string(message.payloadDigest);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.RemoveSharedAppPackageRequest
+ */
+export const RemoveSharedAppPackageRequest = new RemoveSharedAppPackageRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class RemoveSharedAppPackageResponse$Type extends MessageType<RemoveSharedAppPackageResponse> {
+    constructor() {
+        super("nimi.runtime.v1.RemoveSharedAppPackageResponse", [
+            { no: 1, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] }
+        ]);
+    }
+    create(value?: PartialMessage<RemoveSharedAppPackageResponse>): RemoveSharedAppPackageResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.reasonCode = 0;
+        if (value !== undefined)
+            reflectionMergePartial<RemoveSharedAppPackageResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RemoveSharedAppPackageResponse): RemoveSharedAppPackageResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.ReasonCode reason_code */ 1:
+                    message.reasonCode = reader.int32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RemoveSharedAppPackageResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.ReasonCode reason_code = 1; */
+        if (message.reasonCode !== 0)
+            writer.tag(1, WireType.Varint).int32(message.reasonCode);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.RemoveSharedAppPackageResponse
+ */
+export const RemoveSharedAppPackageResponse = new RemoveSharedAppPackageResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class StartAppPackageRepairRequest$Type extends MessageType<StartAppPackageRepairRequest> {
+    constructor() {
+        super("nimi.runtime.v1.StartAppPackageRepairRequest", [
+            { no: 1, name: "launch_selector", kind: "scalar", T: 12 /*ScalarType.BYTES*/ }
+        ]);
+    }
+    create(value?: PartialMessage<StartAppPackageRepairRequest>): StartAppPackageRepairRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.launchSelector = new Uint8Array(0);
+        if (value !== undefined)
+            reflectionMergePartial<StartAppPackageRepairRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: StartAppPackageRepairRequest): StartAppPackageRepairRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* bytes launch_selector */ 1:
+                    message.launchSelector = reader.bytes();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: StartAppPackageRepairRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* bytes launch_selector = 1; */
+        if (message.launchSelector.length)
+            writer.tag(1, WireType.LengthDelimited).bytes(message.launchSelector);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.StartAppPackageRepairRequest
+ */
+export const StartAppPackageRepairRequest = new StartAppPackageRepairRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class StartAppPackageRepairResponse$Type extends MessageType<StartAppPackageRepairResponse> {
+    constructor() {
+        super("nimi.runtime.v1.StartAppPackageRepairResponse", [
+            { no: 1, name: "job", kind: "message", T: () => AppPackageJob },
+            { no: 2, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] }
+        ]);
+    }
+    create(value?: PartialMessage<StartAppPackageRepairResponse>): StartAppPackageRepairResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.reasonCode = 0;
+        if (value !== undefined)
+            reflectionMergePartial<StartAppPackageRepairResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: StartAppPackageRepairResponse): StartAppPackageRepairResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.AppPackageJob job */ 1:
+                    message.job = AppPackageJob.internalBinaryRead(reader, reader.uint32(), options, message.job);
+                    break;
+                case /* nimi.runtime.v1.ReasonCode reason_code */ 2:
+                    message.reasonCode = reader.int32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: StartAppPackageRepairResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.AppPackageJob job = 1; */
+        if (message.job)
+            AppPackageJob.internalBinaryWrite(message.job, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ReasonCode reason_code = 2; */
+        if (message.reasonCode !== 0)
+            writer.tag(2, WireType.Varint).int32(message.reasonCode);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.StartAppPackageRepairResponse
+ */
+export const StartAppPackageRepairResponse = new StartAppPackageRepairResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class StartAppPackageUpdateRequest$Type extends MessageType<StartAppPackageUpdateRequest> {
     constructor() {

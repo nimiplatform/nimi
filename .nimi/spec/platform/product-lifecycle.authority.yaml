@@ -53,7 +53,7 @@ units:
   - id: definition.nimi.platform.product-lifecycle.nimi-data-ownership
     kind: definition
     title: nimi_data ownership and cleanup boundary
-    meaning: Each first-level nimi_data directory has one canonical owner and cleanup rule, with Runtime management paths owning models, dependencies, and environments, Runtime-private Registered-App-Subject-scoped logical partitions isolating App data without a canonical physical layout, the current Host owning host technical profiles under app-hosts whose only clearable class is regenerable browser cache, and explicit user, export, or deletion policy protecting durable account and App data.
+    meaning: Each first-level nimi_data directory has one canonical owner and cleanup rule, with Runtime management paths owning shared model, dependency, environment, and App package payloads; current installation or source Realm state owns account data, selections, registration, grants, and Registered-App-Subject-scoped data in its private partition, the current Host owning host technical profiles under app-hosts whose only clearable class is regenerable browser cache, and explicit user, export, or deletion policy protecting durable account and App data.
   - id: definition.nimi.platform.product-lifecycle.host-technical-profile
     kind: definition
     title: Host technical profile
@@ -344,8 +344,8 @@ units:
     kind: rule
     title: P-COLD-015 Product Control survives service lifecycle
     modality: must_not
-    statement: Runtime restart, fixed-candidate replacement, installer install or uninstall, an existing Product Control record, or a damaged record silently creates a fresh Product Control record or resets completed first run in place.
-    condition: When Runtime or Desktop restarts, installs, uninstalls, replaces a development candidate, or encounters existing or damaged Product Control state.
+    statement: Runtime restart, installer install or uninstall, an existing Product Control record, or a damaged record silently creates a fresh Product Control record or resets completed first run in place.
+    condition: When Runtime or Desktop restarts, installs, uninstalls, or encounters existing or damaged Product Control state.
     failure: Preserve valid completed Product Control state, use the normal repair state machine for damaged state, and require an explicit destructive Product Control reset to start again.
     relations:
       - type: applies_to
@@ -354,7 +354,7 @@ units:
     kind: rule
     title: P-COLD-015 service consumers reuse canonical data-root selection
     modality: must
-    statement: Runtime, Desktop, fixed development candidate installation, and product operations consume dataRoot.path and rootActivationId only from the canonical Product Control record through the shared resolver; only the normal Product Control UI may establish an absent initial selection or explicitly request replacement of a valid selection through their distinct exact typed operations.
+    statement: Runtime, Desktop, formal installation, and product operations consume dataRoot.path and rootActivationId only from the canonical Product Control record through the shared resolver; only the normal Product Control UI may establish an absent initial selection or explicitly request replacement of a valid selection through their distinct exact typed operations.
     condition: When Runtime, Desktop, installation, update, or a product operation resolves the Nimi data root.
     failure: Reuse the valid canonical selection, route an absent selection to normal setup, route a user-explicit path-disjoint change to protected replacement, or route invalid and mismatched state to explicit repair without guessing, accepting a non-UI path authority, or recording another root.
     relations:
@@ -540,7 +540,7 @@ units:
     kind: rule
     title: P-MIG-006 protected durable directory semantics
     modality: must
-    statement: Models, dependencies, and environments change only through Runtime management or job paths; registered-App-subject-scoped data remains delete-only after record removal or tombstone until explicit user deletion; and durable account data requires explicit user, export, or delete policy.
+    statement: Models, dependencies, environments, and App package payloads change only through Runtime management or job paths; changing the current App registration or resetting its environment cannot implicitly remove shared payloads; registered-App-subject-scoped data remains delete-only after record removal or tombstone until explicit user deletion; and durable account data requires explicit user, export, or delete policy.
     condition: When protected nimi_data content changes or its owning record is removed.
     failure: Deny an ownerless, implicit, or unconfirmed durable-data mutation.
     relations:
@@ -610,7 +610,7 @@ units:
     kind: rule
     title: P-MIG-007 owner-aware Check and Sync
     modality: must
-    statement: Runtime starts owner-aware Check and Sync automatically after successful root activation and permits manual rerun through Desktop; it invokes only the fixed actual reconciliation owners, each owner compares active-root physical facts with its own canonical, managed, derived, and current-host state, results remain independent per owner and resource with available, unavailable, incompatible, unknown, conflict, or failed status and optional rebased, adopted, or rebuilt change, unknown content remains inert, and optional failures do not change Product Control ready_for_use.
+    statement: Runtime starts owner-aware Check and Sync automatically after successful root activation and permits manual rerun through Desktop; it invokes only the fixed actual reconciliation owners, each owner compares active-root physical facts with its own canonical, managed, derived, and current-host state, results remain independent per owner and resource with available, unavailable, incompatible, unknown, conflict, or failed status and optional rebased, adopted, or rebuilt change, unknown content remains inert, and optional failures do not change Product Control ready_for_use. Ordinary compatible Runtime switching discovers shared committed resources directly without requiring Check and Sync.
     condition: After explicit data-root activation, on interrupted activation recovery, or when the user manually requests Check and Sync.
     failure: Keep the active root and successful owner changes, expose typed partial or failed outcomes, retry only through idempotent owner paths, and never hide or collapse unavailable, incompatible, unknown, conflict, or failed state into available or Product Control readiness; run completion remains distinct from issue-free owner results.
     relations:
@@ -1390,7 +1390,7 @@ units:
     kind: rule
     title: P-COLD-015 product-control-record-schema installId immutability
     modality: must_not
-    statement: Runtime or Desktop restart, fixed-candidate replacement, update, or installer install changes installId, resets grants, abandons selected payloads, or creates a fresh Product Control record without an explicit destructive Product Control repair or reset.
+    statement: Runtime or Desktop restart, update, or installer install changes installId, resets grants, abandons selected payloads, or creates a fresh Product Control record without an explicit destructive Product Control repair or reset.
     condition: When an existing Product Control record is resumed, repaired, or used after service installation, replacement, or update.
     failure: Reject the replacement and preserve the existing installId and Product Control record.
     relations:

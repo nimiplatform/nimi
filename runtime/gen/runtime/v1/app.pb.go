@@ -3517,17 +3517,18 @@ func (x *RebindLocalAppProcessResponse) GetReasonCode() ReasonCode {
 }
 
 type CommittedAppRelease struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	AppId          string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
-	SourceClass    AppPackageSourceClass  `protobuf:"varint,2,opt,name=source_class,json=sourceClass,proto3,enum=nimi.runtime.v1.AppPackageSourceClass" json:"source_class,omitempty"`
-	Version        string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
-	ReleaseRef     string                 `protobuf:"bytes,4,opt,name=release_ref,json=releaseRef,proto3" json:"release_ref,omitempty"`
-	LaunchSelector []byte                 `protobuf:"bytes,5,opt,name=launch_selector,json=launchSelector,proto3" json:"launch_selector,omitempty"`
-	CommittedAt    *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=committed_at,json=committedAt,proto3" json:"committed_at,omitempty"`
-	DisplayName    string                 `protobuf:"bytes,13,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	AppAccess      []string               `protobuf:"bytes,14,rep,name=app_access,json=appAccess,proto3" json:"app_access,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	AppId               string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	SourceClass         AppPackageSourceClass  `protobuf:"varint,2,opt,name=source_class,json=sourceClass,proto3,enum=nimi.runtime.v1.AppPackageSourceClass" json:"source_class,omitempty"`
+	Version             string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
+	ReleaseRef          string                 `protobuf:"bytes,4,opt,name=release_ref,json=releaseRef,proto3" json:"release_ref,omitempty"`
+	LaunchSelector      []byte                 `protobuf:"bytes,5,opt,name=launch_selector,json=launchSelector,proto3" json:"launch_selector,omitempty"`
+	CommittedAt         *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=committed_at,json=committedAt,proto3" json:"committed_at,omitempty"`
+	DisplayName         string                 `protobuf:"bytes,13,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	AppAccess           []string               `protobuf:"bytes,14,rep,name=app_access,json=appAccess,proto3" json:"app_access,omitempty"`
+	ProgramFilesMissing bool                   `protobuf:"varint,15,opt,name=program_files_missing,json=programFilesMissing,proto3" json:"program_files_missing,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *CommittedAppRelease) Reset() {
@@ -3614,6 +3615,13 @@ func (x *CommittedAppRelease) GetAppAccess() []string {
 		return x.AppAccess
 	}
 	return nil
+}
+
+func (x *CommittedAppRelease) GetProgramFilesMissing() bool {
+	if x != nil {
+		return x.ProgramFilesMissing
+	}
+	return false
 }
 
 type AppPackageJob struct {
@@ -5521,6 +5529,354 @@ func (x *StartAppPackageInstallResponse) GetReasonCode() ReasonCode {
 	return ReasonCode_REASON_CODE_UNSPECIFIED
 }
 
+type SharedAppProgram struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PayloadDigest string                 `protobuf:"bytes,1,opt,name=payload_digest,json=payloadDigest,proto3" json:"payload_digest,omitempty"`
+	DisplayName   string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	Version       string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
+	TargetId      string                 `protobuf:"bytes,4,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SharedAppProgram) Reset() {
+	*x = SharedAppProgram{}
+	mi := &file_runtime_v1_app_proto_msgTypes[76]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SharedAppProgram) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SharedAppProgram) ProtoMessage() {}
+
+func (x *SharedAppProgram) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[76]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SharedAppProgram.ProtoReflect.Descriptor instead.
+func (*SharedAppProgram) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{76}
+}
+
+func (x *SharedAppProgram) GetPayloadDigest() string {
+	if x != nil {
+		return x.PayloadDigest
+	}
+	return ""
+}
+
+func (x *SharedAppProgram) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *SharedAppProgram) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *SharedAppProgram) GetTargetId() string {
+	if x != nil {
+		return x.TargetId
+	}
+	return ""
+}
+
+type ListSharedAppProgramsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSharedAppProgramsRequest) Reset() {
+	*x = ListSharedAppProgramsRequest{}
+	mi := &file_runtime_v1_app_proto_msgTypes[77]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSharedAppProgramsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSharedAppProgramsRequest) ProtoMessage() {}
+
+func (x *ListSharedAppProgramsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[77]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSharedAppProgramsRequest.ProtoReflect.Descriptor instead.
+func (*ListSharedAppProgramsRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{77}
+}
+
+type ListSharedAppProgramsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Programs      []*SharedAppProgram    `protobuf:"bytes,1,rep,name=programs,proto3" json:"programs,omitempty"`
+	ReasonCode    ReasonCode             `protobuf:"varint,2,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSharedAppProgramsResponse) Reset() {
+	*x = ListSharedAppProgramsResponse{}
+	mi := &file_runtime_v1_app_proto_msgTypes[78]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSharedAppProgramsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSharedAppProgramsResponse) ProtoMessage() {}
+
+func (x *ListSharedAppProgramsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[78]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSharedAppProgramsResponse.ProtoReflect.Descriptor instead.
+func (*ListSharedAppProgramsResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{78}
+}
+
+func (x *ListSharedAppProgramsResponse) GetPrograms() []*SharedAppProgram {
+	if x != nil {
+		return x.Programs
+	}
+	return nil
+}
+
+func (x *ListSharedAppProgramsResponse) GetReasonCode() ReasonCode {
+	if x != nil {
+		return x.ReasonCode
+	}
+	return ReasonCode_REASON_CODE_UNSPECIFIED
+}
+
+type RemoveSharedAppPackageRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	LaunchSelector []byte                 `protobuf:"bytes,1,opt,name=launch_selector,json=launchSelector,proto3" json:"launch_selector,omitempty"`
+	PayloadDigest  *string                `protobuf:"bytes,2,opt,name=payload_digest,json=payloadDigest,proto3,oneof" json:"payload_digest,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RemoveSharedAppPackageRequest) Reset() {
+	*x = RemoveSharedAppPackageRequest{}
+	mi := &file_runtime_v1_app_proto_msgTypes[79]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveSharedAppPackageRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveSharedAppPackageRequest) ProtoMessage() {}
+
+func (x *RemoveSharedAppPackageRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[79]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveSharedAppPackageRequest.ProtoReflect.Descriptor instead.
+func (*RemoveSharedAppPackageRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{79}
+}
+
+func (x *RemoveSharedAppPackageRequest) GetLaunchSelector() []byte {
+	if x != nil {
+		return x.LaunchSelector
+	}
+	return nil
+}
+
+func (x *RemoveSharedAppPackageRequest) GetPayloadDigest() string {
+	if x != nil && x.PayloadDigest != nil {
+		return *x.PayloadDigest
+	}
+	return ""
+}
+
+type RemoveSharedAppPackageResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ReasonCode    ReasonCode             `protobuf:"varint,1,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveSharedAppPackageResponse) Reset() {
+	*x = RemoveSharedAppPackageResponse{}
+	mi := &file_runtime_v1_app_proto_msgTypes[80]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveSharedAppPackageResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveSharedAppPackageResponse) ProtoMessage() {}
+
+func (x *RemoveSharedAppPackageResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[80]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveSharedAppPackageResponse.ProtoReflect.Descriptor instead.
+func (*RemoveSharedAppPackageResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{80}
+}
+
+func (x *RemoveSharedAppPackageResponse) GetReasonCode() ReasonCode {
+	if x != nil {
+		return x.ReasonCode
+	}
+	return ReasonCode_REASON_CODE_UNSPECIFIED
+}
+
+type StartAppPackageRepairRequest struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	LaunchSelector []byte                 `protobuf:"bytes,1,opt,name=launch_selector,json=launchSelector,proto3" json:"launch_selector,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *StartAppPackageRepairRequest) Reset() {
+	*x = StartAppPackageRepairRequest{}
+	mi := &file_runtime_v1_app_proto_msgTypes[81]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartAppPackageRepairRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartAppPackageRepairRequest) ProtoMessage() {}
+
+func (x *StartAppPackageRepairRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[81]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartAppPackageRepairRequest.ProtoReflect.Descriptor instead.
+func (*StartAppPackageRepairRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{81}
+}
+
+func (x *StartAppPackageRepairRequest) GetLaunchSelector() []byte {
+	if x != nil {
+		return x.LaunchSelector
+	}
+	return nil
+}
+
+type StartAppPackageRepairResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Job           *AppPackageJob         `protobuf:"bytes,1,opt,name=job,proto3" json:"job,omitempty"`
+	ReasonCode    ReasonCode             `protobuf:"varint,2,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StartAppPackageRepairResponse) Reset() {
+	*x = StartAppPackageRepairResponse{}
+	mi := &file_runtime_v1_app_proto_msgTypes[82]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StartAppPackageRepairResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StartAppPackageRepairResponse) ProtoMessage() {}
+
+func (x *StartAppPackageRepairResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_app_proto_msgTypes[82]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StartAppPackageRepairResponse.ProtoReflect.Descriptor instead.
+func (*StartAppPackageRepairResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{82}
+}
+
+func (x *StartAppPackageRepairResponse) GetJob() *AppPackageJob {
+	if x != nil {
+		return x.Job
+	}
+	return nil
+}
+
+func (x *StartAppPackageRepairResponse) GetReasonCode() ReasonCode {
+	if x != nil {
+		return x.ReasonCode
+	}
+	return ReasonCode_REASON_CODE_UNSPECIFIED
+}
+
 type StartAppPackageUpdateRequest struct {
 	state                  protoimpl.MessageState `protogen:"open.v1"`
 	ApprovedTargetSelector []byte                 `protobuf:"bytes,1,opt,name=approved_target_selector,json=approvedTargetSelector,proto3" json:"approved_target_selector,omitempty"`
@@ -5532,7 +5888,7 @@ type StartAppPackageUpdateRequest struct {
 
 func (x *StartAppPackageUpdateRequest) Reset() {
 	*x = StartAppPackageUpdateRequest{}
-	mi := &file_runtime_v1_app_proto_msgTypes[76]
+	mi := &file_runtime_v1_app_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5544,7 +5900,7 @@ func (x *StartAppPackageUpdateRequest) String() string {
 func (*StartAppPackageUpdateRequest) ProtoMessage() {}
 
 func (x *StartAppPackageUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[76]
+	mi := &file_runtime_v1_app_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5557,7 +5913,7 @@ func (x *StartAppPackageUpdateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartAppPackageUpdateRequest.ProtoReflect.Descriptor instead.
 func (*StartAppPackageUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{76}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *StartAppPackageUpdateRequest) GetApprovedTargetSelector() []byte {
@@ -5591,7 +5947,7 @@ type StartAppPackageUpdateResponse struct {
 
 func (x *StartAppPackageUpdateResponse) Reset() {
 	*x = StartAppPackageUpdateResponse{}
-	mi := &file_runtime_v1_app_proto_msgTypes[77]
+	mi := &file_runtime_v1_app_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5603,7 +5959,7 @@ func (x *StartAppPackageUpdateResponse) String() string {
 func (*StartAppPackageUpdateResponse) ProtoMessage() {}
 
 func (x *StartAppPackageUpdateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[77]
+	mi := &file_runtime_v1_app_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5616,7 +5972,7 @@ func (x *StartAppPackageUpdateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartAppPackageUpdateResponse.ProtoReflect.Descriptor instead.
 func (*StartAppPackageUpdateResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{77}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *StartAppPackageUpdateResponse) GetJob() *AppPackageJob {
@@ -5656,7 +6012,7 @@ type LocalAppPackagePreview struct {
 
 func (x *LocalAppPackagePreview) Reset() {
 	*x = LocalAppPackagePreview{}
-	mi := &file_runtime_v1_app_proto_msgTypes[78]
+	mi := &file_runtime_v1_app_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5668,7 +6024,7 @@ func (x *LocalAppPackagePreview) String() string {
 func (*LocalAppPackagePreview) ProtoMessage() {}
 
 func (x *LocalAppPackagePreview) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[78]
+	mi := &file_runtime_v1_app_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5681,7 +6037,7 @@ func (x *LocalAppPackagePreview) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppPackagePreview.ProtoReflect.Descriptor instead.
 func (*LocalAppPackagePreview) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{78}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *LocalAppPackagePreview) GetCandidateSelector() []byte {
@@ -5813,7 +6169,7 @@ type AppPackageInfo struct {
 
 func (x *AppPackageInfo) Reset() {
 	*x = AppPackageInfo{}
-	mi := &file_runtime_v1_app_proto_msgTypes[79]
+	mi := &file_runtime_v1_app_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5825,7 +6181,7 @@ func (x *AppPackageInfo) String() string {
 func (*AppPackageInfo) ProtoMessage() {}
 
 func (x *AppPackageInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[79]
+	mi := &file_runtime_v1_app_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5838,7 +6194,7 @@ func (x *AppPackageInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppPackageInfo.ProtoReflect.Descriptor instead.
 func (*AppPackageInfo) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{79}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *AppPackageInfo) GetAppId() string {
@@ -5993,7 +6349,7 @@ type GetAppPackageInfoRequest struct {
 
 func (x *GetAppPackageInfoRequest) Reset() {
 	*x = GetAppPackageInfoRequest{}
-	mi := &file_runtime_v1_app_proto_msgTypes[80]
+	mi := &file_runtime_v1_app_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6005,7 +6361,7 @@ func (x *GetAppPackageInfoRequest) String() string {
 func (*GetAppPackageInfoRequest) ProtoMessage() {}
 
 func (x *GetAppPackageInfoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[80]
+	mi := &file_runtime_v1_app_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6018,7 +6374,7 @@ func (x *GetAppPackageInfoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAppPackageInfoRequest.ProtoReflect.Descriptor instead.
 func (*GetAppPackageInfoRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{80}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *GetAppPackageInfoRequest) GetApprovedTargetSelector() []byte {
@@ -6052,7 +6408,7 @@ type GetAppPackageInfoResponse struct {
 
 func (x *GetAppPackageInfoResponse) Reset() {
 	*x = GetAppPackageInfoResponse{}
-	mi := &file_runtime_v1_app_proto_msgTypes[81]
+	mi := &file_runtime_v1_app_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6064,7 +6420,7 @@ func (x *GetAppPackageInfoResponse) String() string {
 func (*GetAppPackageInfoResponse) ProtoMessage() {}
 
 func (x *GetAppPackageInfoResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[81]
+	mi := &file_runtime_v1_app_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6077,7 +6433,7 @@ func (x *GetAppPackageInfoResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAppPackageInfoResponse.ProtoReflect.Descriptor instead.
 func (*GetAppPackageInfoResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{81}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *GetAppPackageInfoResponse) GetInfo() *AppPackageInfo {
@@ -6103,7 +6459,7 @@ type PrepareLocalAppPackageRequest struct {
 
 func (x *PrepareLocalAppPackageRequest) Reset() {
 	*x = PrepareLocalAppPackageRequest{}
-	mi := &file_runtime_v1_app_proto_msgTypes[82]
+	mi := &file_runtime_v1_app_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6115,7 +6471,7 @@ func (x *PrepareLocalAppPackageRequest) String() string {
 func (*PrepareLocalAppPackageRequest) ProtoMessage() {}
 
 func (x *PrepareLocalAppPackageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[82]
+	mi := &file_runtime_v1_app_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6128,7 +6484,7 @@ func (x *PrepareLocalAppPackageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareLocalAppPackageRequest.ProtoReflect.Descriptor instead.
 func (*PrepareLocalAppPackageRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{82}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *PrepareLocalAppPackageRequest) GetSourcePath() string {
@@ -6148,7 +6504,7 @@ type PrepareLocalAppPackageResponse struct {
 
 func (x *PrepareLocalAppPackageResponse) Reset() {
 	*x = PrepareLocalAppPackageResponse{}
-	mi := &file_runtime_v1_app_proto_msgTypes[83]
+	mi := &file_runtime_v1_app_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6160,7 +6516,7 @@ func (x *PrepareLocalAppPackageResponse) String() string {
 func (*PrepareLocalAppPackageResponse) ProtoMessage() {}
 
 func (x *PrepareLocalAppPackageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[83]
+	mi := &file_runtime_v1_app_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6173,7 +6529,7 @@ func (x *PrepareLocalAppPackageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PrepareLocalAppPackageResponse.ProtoReflect.Descriptor instead.
 func (*PrepareLocalAppPackageResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{83}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *PrepareLocalAppPackageResponse) GetPreview() *LocalAppPackagePreview {
@@ -6199,7 +6555,7 @@ type DiscardLocalAppPackageRequest struct {
 
 func (x *DiscardLocalAppPackageRequest) Reset() {
 	*x = DiscardLocalAppPackageRequest{}
-	mi := &file_runtime_v1_app_proto_msgTypes[84]
+	mi := &file_runtime_v1_app_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6211,7 +6567,7 @@ func (x *DiscardLocalAppPackageRequest) String() string {
 func (*DiscardLocalAppPackageRequest) ProtoMessage() {}
 
 func (x *DiscardLocalAppPackageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[84]
+	mi := &file_runtime_v1_app_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6224,7 +6580,7 @@ func (x *DiscardLocalAppPackageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiscardLocalAppPackageRequest.ProtoReflect.Descriptor instead.
 func (*DiscardLocalAppPackageRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{84}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *DiscardLocalAppPackageRequest) GetCandidateSelector() []byte {
@@ -6243,7 +6599,7 @@ type DiscardLocalAppPackageResponse struct {
 
 func (x *DiscardLocalAppPackageResponse) Reset() {
 	*x = DiscardLocalAppPackageResponse{}
-	mi := &file_runtime_v1_app_proto_msgTypes[85]
+	mi := &file_runtime_v1_app_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6255,7 +6611,7 @@ func (x *DiscardLocalAppPackageResponse) String() string {
 func (*DiscardLocalAppPackageResponse) ProtoMessage() {}
 
 func (x *DiscardLocalAppPackageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[85]
+	mi := &file_runtime_v1_app_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6268,7 +6624,7 @@ func (x *DiscardLocalAppPackageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiscardLocalAppPackageResponse.ProtoReflect.Descriptor instead.
 func (*DiscardLocalAppPackageResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{85}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *DiscardLocalAppPackageResponse) GetReasonCode() ReasonCode {
@@ -6287,7 +6643,7 @@ type StartLocalAppPackageInstallRequest struct {
 
 func (x *StartLocalAppPackageInstallRequest) Reset() {
 	*x = StartLocalAppPackageInstallRequest{}
-	mi := &file_runtime_v1_app_proto_msgTypes[86]
+	mi := &file_runtime_v1_app_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6299,7 +6655,7 @@ func (x *StartLocalAppPackageInstallRequest) String() string {
 func (*StartLocalAppPackageInstallRequest) ProtoMessage() {}
 
 func (x *StartLocalAppPackageInstallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[86]
+	mi := &file_runtime_v1_app_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6312,7 +6668,7 @@ func (x *StartLocalAppPackageInstallRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use StartLocalAppPackageInstallRequest.ProtoReflect.Descriptor instead.
 func (*StartLocalAppPackageInstallRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{86}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *StartLocalAppPackageInstallRequest) GetCandidateSelector() []byte {
@@ -6332,7 +6688,7 @@ type StartLocalAppPackageInstallResponse struct {
 
 func (x *StartLocalAppPackageInstallResponse) Reset() {
 	*x = StartLocalAppPackageInstallResponse{}
-	mi := &file_runtime_v1_app_proto_msgTypes[87]
+	mi := &file_runtime_v1_app_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6344,7 +6700,7 @@ func (x *StartLocalAppPackageInstallResponse) String() string {
 func (*StartLocalAppPackageInstallResponse) ProtoMessage() {}
 
 func (x *StartLocalAppPackageInstallResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[87]
+	mi := &file_runtime_v1_app_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6357,7 +6713,7 @@ func (x *StartLocalAppPackageInstallResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use StartLocalAppPackageInstallResponse.ProtoReflect.Descriptor instead.
 func (*StartLocalAppPackageInstallResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{87}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *StartLocalAppPackageInstallResponse) GetJob() *AppPackageJob {
@@ -6385,7 +6741,7 @@ type StartLocalAppPackageUpdateRequest struct {
 
 func (x *StartLocalAppPackageUpdateRequest) Reset() {
 	*x = StartLocalAppPackageUpdateRequest{}
-	mi := &file_runtime_v1_app_proto_msgTypes[88]
+	mi := &file_runtime_v1_app_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6397,7 +6753,7 @@ func (x *StartLocalAppPackageUpdateRequest) String() string {
 func (*StartLocalAppPackageUpdateRequest) ProtoMessage() {}
 
 func (x *StartLocalAppPackageUpdateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[88]
+	mi := &file_runtime_v1_app_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6410,7 +6766,7 @@ func (x *StartLocalAppPackageUpdateRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use StartLocalAppPackageUpdateRequest.ProtoReflect.Descriptor instead.
 func (*StartLocalAppPackageUpdateRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{88}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *StartLocalAppPackageUpdateRequest) GetCandidateSelector() []byte {
@@ -6444,7 +6800,7 @@ type StartLocalAppPackageUpdateResponse struct {
 
 func (x *StartLocalAppPackageUpdateResponse) Reset() {
 	*x = StartLocalAppPackageUpdateResponse{}
-	mi := &file_runtime_v1_app_proto_msgTypes[89]
+	mi := &file_runtime_v1_app_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6456,7 +6812,7 @@ func (x *StartLocalAppPackageUpdateResponse) String() string {
 func (*StartLocalAppPackageUpdateResponse) ProtoMessage() {}
 
 func (x *StartLocalAppPackageUpdateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[89]
+	mi := &file_runtime_v1_app_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6469,7 +6825,7 @@ func (x *StartLocalAppPackageUpdateResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use StartLocalAppPackageUpdateResponse.ProtoReflect.Descriptor instead.
 func (*StartLocalAppPackageUpdateResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{89}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *StartLocalAppPackageUpdateResponse) GetJob() *AppPackageJob {
@@ -6497,7 +6853,7 @@ type CancelAppPackageJobRequest struct {
 
 func (x *CancelAppPackageJobRequest) Reset() {
 	*x = CancelAppPackageJobRequest{}
-	mi := &file_runtime_v1_app_proto_msgTypes[90]
+	mi := &file_runtime_v1_app_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6509,7 +6865,7 @@ func (x *CancelAppPackageJobRequest) String() string {
 func (*CancelAppPackageJobRequest) ProtoMessage() {}
 
 func (x *CancelAppPackageJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[90]
+	mi := &file_runtime_v1_app_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6522,7 +6878,7 @@ func (x *CancelAppPackageJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelAppPackageJobRequest.ProtoReflect.Descriptor instead.
 func (*CancelAppPackageJobRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{90}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *CancelAppPackageJobRequest) GetJobId() []byte {
@@ -6556,7 +6912,7 @@ type CancelAppPackageJobResponse struct {
 
 func (x *CancelAppPackageJobResponse) Reset() {
 	*x = CancelAppPackageJobResponse{}
-	mi := &file_runtime_v1_app_proto_msgTypes[91]
+	mi := &file_runtime_v1_app_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6568,7 +6924,7 @@ func (x *CancelAppPackageJobResponse) String() string {
 func (*CancelAppPackageJobResponse) ProtoMessage() {}
 
 func (x *CancelAppPackageJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[91]
+	mi := &file_runtime_v1_app_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6581,7 +6937,7 @@ func (x *CancelAppPackageJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelAppPackageJobResponse.ProtoReflect.Descriptor instead.
 func (*CancelAppPackageJobResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{91}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *CancelAppPackageJobResponse) GetJob() *AppPackageJob {
@@ -6607,7 +6963,7 @@ type PauseAppPackageJobRequest struct {
 
 func (x *PauseAppPackageJobRequest) Reset() {
 	*x = PauseAppPackageJobRequest{}
-	mi := &file_runtime_v1_app_proto_msgTypes[92]
+	mi := &file_runtime_v1_app_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6619,7 +6975,7 @@ func (x *PauseAppPackageJobRequest) String() string {
 func (*PauseAppPackageJobRequest) ProtoMessage() {}
 
 func (x *PauseAppPackageJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[92]
+	mi := &file_runtime_v1_app_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6632,7 +6988,7 @@ func (x *PauseAppPackageJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseAppPackageJobRequest.ProtoReflect.Descriptor instead.
 func (*PauseAppPackageJobRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{92}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *PauseAppPackageJobRequest) GetJobId() []byte {
@@ -6652,7 +7008,7 @@ type PauseAppPackageJobResponse struct {
 
 func (x *PauseAppPackageJobResponse) Reset() {
 	*x = PauseAppPackageJobResponse{}
-	mi := &file_runtime_v1_app_proto_msgTypes[93]
+	mi := &file_runtime_v1_app_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6664,7 +7020,7 @@ func (x *PauseAppPackageJobResponse) String() string {
 func (*PauseAppPackageJobResponse) ProtoMessage() {}
 
 func (x *PauseAppPackageJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[93]
+	mi := &file_runtime_v1_app_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6677,7 +7033,7 @@ func (x *PauseAppPackageJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseAppPackageJobResponse.ProtoReflect.Descriptor instead.
 func (*PauseAppPackageJobResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{93}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *PauseAppPackageJobResponse) GetJob() *AppPackageJob {
@@ -6703,7 +7059,7 @@ type ResumeAppPackageJobRequest struct {
 
 func (x *ResumeAppPackageJobRequest) Reset() {
 	*x = ResumeAppPackageJobRequest{}
-	mi := &file_runtime_v1_app_proto_msgTypes[94]
+	mi := &file_runtime_v1_app_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6715,7 +7071,7 @@ func (x *ResumeAppPackageJobRequest) String() string {
 func (*ResumeAppPackageJobRequest) ProtoMessage() {}
 
 func (x *ResumeAppPackageJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[94]
+	mi := &file_runtime_v1_app_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6728,7 +7084,7 @@ func (x *ResumeAppPackageJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeAppPackageJobRequest.ProtoReflect.Descriptor instead.
 func (*ResumeAppPackageJobRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{94}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *ResumeAppPackageJobRequest) GetJobId() []byte {
@@ -6748,7 +7104,7 @@ type ResumeAppPackageJobResponse struct {
 
 func (x *ResumeAppPackageJobResponse) Reset() {
 	*x = ResumeAppPackageJobResponse{}
-	mi := &file_runtime_v1_app_proto_msgTypes[95]
+	mi := &file_runtime_v1_app_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6760,7 +7116,7 @@ func (x *ResumeAppPackageJobResponse) String() string {
 func (*ResumeAppPackageJobResponse) ProtoMessage() {}
 
 func (x *ResumeAppPackageJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[95]
+	mi := &file_runtime_v1_app_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6773,7 +7129,7 @@ func (x *ResumeAppPackageJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeAppPackageJobResponse.ProtoReflect.Descriptor instead.
 func (*ResumeAppPackageJobResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{95}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *ResumeAppPackageJobResponse) GetJob() *AppPackageJob {
@@ -6801,7 +7157,7 @@ type ReorderAppPackageJobRequest struct {
 
 func (x *ReorderAppPackageJobRequest) Reset() {
 	*x = ReorderAppPackageJobRequest{}
-	mi := &file_runtime_v1_app_proto_msgTypes[96]
+	mi := &file_runtime_v1_app_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6813,7 +7169,7 @@ func (x *ReorderAppPackageJobRequest) String() string {
 func (*ReorderAppPackageJobRequest) ProtoMessage() {}
 
 func (x *ReorderAppPackageJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[96]
+	mi := &file_runtime_v1_app_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6826,7 +7182,7 @@ func (x *ReorderAppPackageJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReorderAppPackageJobRequest.ProtoReflect.Descriptor instead.
 func (*ReorderAppPackageJobRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{96}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *ReorderAppPackageJobRequest) GetJobId() []byte {
@@ -6853,7 +7209,7 @@ type ReorderAppPackageJobResponse struct {
 
 func (x *ReorderAppPackageJobResponse) Reset() {
 	*x = ReorderAppPackageJobResponse{}
-	mi := &file_runtime_v1_app_proto_msgTypes[97]
+	mi := &file_runtime_v1_app_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6865,7 +7221,7 @@ func (x *ReorderAppPackageJobResponse) String() string {
 func (*ReorderAppPackageJobResponse) ProtoMessage() {}
 
 func (x *ReorderAppPackageJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_app_proto_msgTypes[97]
+	mi := &file_runtime_v1_app_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6878,7 +7234,7 @@ func (x *ReorderAppPackageJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReorderAppPackageJobResponse.ProtoReflect.Descriptor instead.
 func (*ReorderAppPackageJobResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_app_proto_rawDescGZIP(), []int{97}
+	return file_runtime_v1_app_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *ReorderAppPackageJobResponse) GetJob() *AppPackageJob {
@@ -7146,7 +7502,7 @@ const file_runtime_v1_app_proto_rawDesc = "" +
 	"\tlaunch_id\x18\x01 \x01(\fR\blaunchId\x12?\n" +
 	"\rbind_deadline\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\fbindDeadline\x12<\n" +
 	"\vreason_code\x18\x03 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
-	"reasonCode\"\x83\x04\n" +
+	"reasonCode\"\xb7\x04\n" +
 	"\x13CommittedAppRelease\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12I\n" +
 	"\fsource_class\x18\x02 \x01(\x0e2&.nimi.runtime.v1.AppPackageSourceClassR\vsourceClass\x12\x18\n" +
@@ -7157,7 +7513,8 @@ const file_runtime_v1_app_proto_rawDesc = "" +
 	"\fcommitted_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\vcommittedAt\x12!\n" +
 	"\fdisplay_name\x18\r \x01(\tR\vdisplayName\x12\x1d\n" +
 	"\n" +
-	"app_access\x18\x0e \x03(\tR\tappAccessJ\x04\b\x06\x10\fR\x13registration_handleR\x14immutable_lineage_idR\x1bprovenance_attestation_refsR\x13provenance_revisionR\x15execution_profile_refR\x16host_executable_digestR\x13payload_root_digest\"\xeb\t\n" +
+	"app_access\x18\x0e \x03(\tR\tappAccess\x122\n" +
+	"\x15program_files_missing\x18\x0f \x01(\bR\x13programFilesMissingJ\x04\b\x06\x10\fR\x13registration_handleR\x14immutable_lineage_idR\x1bprovenance_attestation_refsR\x13provenance_revisionR\x15execution_profile_refR\x16host_executable_digestR\x13payload_root_digest\"\xeb\t\n" +
 	"\rAppPackageJob\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\fR\x05jobId\x12\x15\n" +
 	"\x06app_id\x18\x02 \x01(\tR\x05appId\x12I\n" +
@@ -7342,6 +7699,29 @@ const file_runtime_v1_app_proto_rawDesc = "" +
 	"\x1eStartAppPackageInstallResponse\x120\n" +
 	"\x03job\x18\x01 \x01(\v2\x1e.nimi.runtime.v1.AppPackageJobR\x03job\x12<\n" +
 	"\vreason_code\x18\x02 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
+	"reasonCode\"\x93\x01\n" +
+	"\x10SharedAppProgram\x12%\n" +
+	"\x0epayload_digest\x18\x01 \x01(\tR\rpayloadDigest\x12!\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion\x12\x1b\n" +
+	"\ttarget_id\x18\x04 \x01(\tR\btargetId\"\x1e\n" +
+	"\x1cListSharedAppProgramsRequest\"\x9c\x01\n" +
+	"\x1dListSharedAppProgramsResponse\x12=\n" +
+	"\bprograms\x18\x01 \x03(\v2!.nimi.runtime.v1.SharedAppProgramR\bprograms\x12<\n" +
+	"\vreason_code\x18\x02 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
+	"reasonCode\"\x87\x01\n" +
+	"\x1dRemoveSharedAppPackageRequest\x12'\n" +
+	"\x0flaunch_selector\x18\x01 \x01(\fR\x0elaunchSelector\x12*\n" +
+	"\x0epayload_digest\x18\x02 \x01(\tH\x00R\rpayloadDigest\x88\x01\x01B\x11\n" +
+	"\x0f_payload_digest\"^\n" +
+	"\x1eRemoveSharedAppPackageResponse\x12<\n" +
+	"\vreason_code\x18\x01 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
+	"reasonCode\"G\n" +
+	"\x1cStartAppPackageRepairRequest\x12'\n" +
+	"\x0flaunch_selector\x18\x01 \x01(\fR\x0elaunchSelector\"\x8f\x01\n" +
+	"\x1dStartAppPackageRepairResponse\x120\n" +
+	"\x03job\x18\x01 \x01(\v2\x1e.nimi.runtime.v1.AppPackageJobR\x03job\x12<\n" +
+	"\vreason_code\x18\x02 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
 	"reasonCode\"\xae\x01\n" +
 	"\x1cStartAppPackageUpdateRequest\x128\n" +
 	"\x18approved_target_selector\x18\x01 \x01(\fR\x16approvedTargetSelector\x12'\n" +
@@ -7505,7 +7885,7 @@ const file_runtime_v1_app_proto_rawDesc = "" +
 	"'APP_PACKAGE_TERMINAL_RESULT_UNSPECIFIED\x10\x00\x12)\n" +
 	"%APP_PACKAGE_TERMINAL_RESULT_COMPLETED\x10\x01\x12&\n" +
 	"\"APP_PACKAGE_TERMINAL_RESULT_FAILED\x10\x02\x12(\n" +
-	"$APP_PACKAGE_TERMINAL_RESULT_CANCELED\x10\x032\xb5\x0f\n" +
+	"$APP_PACKAGE_TERMINAL_RESULT_CANCELED\x10\x032\xa0\x12\n" +
 	"\x18RuntimeAppPackageService\x12j\n" +
 	"\x11GetAppPackageInfo\x12).nimi.runtime.v1.GetAppPackageInfoRequest\x1a*.nimi.runtime.v1.GetAppPackageInfoResponse\x12y\n" +
 	"\x16PrepareLocalAppPackage\x12..nimi.runtime.v1.PrepareLocalAppPackageRequest\x1a/.nimi.runtime.v1.PrepareLocalAppPackageResponse\x12y\n" +
@@ -7517,6 +7897,9 @@ const file_runtime_v1_app_proto_rawDesc = "" +
 	"\x12ListAppPackageJobs\x12*.nimi.runtime.v1.ListAppPackageJobsRequest\x1a+.nimi.runtime.v1.ListAppPackageJobsResponse\x12g\n" +
 	"\x10GetAppPackageJob\x12(.nimi.runtime.v1.GetAppPackageJobRequest\x1a).nimi.runtime.v1.GetAppPackageJobResponse\x12y\n" +
 	"\x16StartAppPackageInstall\x12..nimi.runtime.v1.StartAppPackageInstallRequest\x1a/.nimi.runtime.v1.StartAppPackageInstallResponse\x12v\n" +
+	"\x15ListSharedAppPrograms\x12-.nimi.runtime.v1.ListSharedAppProgramsRequest\x1a..nimi.runtime.v1.ListSharedAppProgramsResponse\x12y\n" +
+	"\x16RemoveSharedAppPackage\x12..nimi.runtime.v1.RemoveSharedAppPackageRequest\x1a/.nimi.runtime.v1.RemoveSharedAppPackageResponse\x12v\n" +
+	"\x15StartAppPackageRepair\x12-.nimi.runtime.v1.StartAppPackageRepairRequest\x1a..nimi.runtime.v1.StartAppPackageRepairResponse\x12v\n" +
 	"\x15StartAppPackageUpdate\x12-.nimi.runtime.v1.StartAppPackageUpdateRequest\x1a..nimi.runtime.v1.StartAppPackageUpdateResponse\x12\x7f\n" +
 	"\x18StartAppPackageUninstall\x120.nimi.runtime.v1.StartAppPackageUninstallRequest\x1a1.nimi.runtime.v1.StartAppPackageUninstallResponse\x12p\n" +
 	"\x13CancelAppPackageJob\x12+.nimi.runtime.v1.CancelAppPackageJobRequest\x1a,.nimi.runtime.v1.CancelAppPackageJobResponse\x12m\n" +
@@ -7559,7 +7942,7 @@ func file_runtime_v1_app_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_app_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_runtime_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 99)
+var file_runtime_v1_app_proto_msgTypes = make([]protoimpl.MessageInfo, 106)
 var file_runtime_v1_app_proto_goTypes = []any{
 	(AppMessageEventType)(0),                      // 0: nimi.runtime.v1.AppMessageEventType
 	(AppStorageState)(0),                          // 1: nimi.runtime.v1.AppStorageState
@@ -7644,93 +8027,100 @@ var file_runtime_v1_app_proto_goTypes = []any{
 	(*GetAppPackageJobResponse)(nil),              // 80: nimi.runtime.v1.GetAppPackageJobResponse
 	(*StartAppPackageInstallRequest)(nil),         // 81: nimi.runtime.v1.StartAppPackageInstallRequest
 	(*StartAppPackageInstallResponse)(nil),        // 82: nimi.runtime.v1.StartAppPackageInstallResponse
-	(*StartAppPackageUpdateRequest)(nil),          // 83: nimi.runtime.v1.StartAppPackageUpdateRequest
-	(*StartAppPackageUpdateResponse)(nil),         // 84: nimi.runtime.v1.StartAppPackageUpdateResponse
-	(*LocalAppPackagePreview)(nil),                // 85: nimi.runtime.v1.LocalAppPackagePreview
-	(*AppPackageInfo)(nil),                        // 86: nimi.runtime.v1.AppPackageInfo
-	(*GetAppPackageInfoRequest)(nil),              // 87: nimi.runtime.v1.GetAppPackageInfoRequest
-	(*GetAppPackageInfoResponse)(nil),             // 88: nimi.runtime.v1.GetAppPackageInfoResponse
-	(*PrepareLocalAppPackageRequest)(nil),         // 89: nimi.runtime.v1.PrepareLocalAppPackageRequest
-	(*PrepareLocalAppPackageResponse)(nil),        // 90: nimi.runtime.v1.PrepareLocalAppPackageResponse
-	(*DiscardLocalAppPackageRequest)(nil),         // 91: nimi.runtime.v1.DiscardLocalAppPackageRequest
-	(*DiscardLocalAppPackageResponse)(nil),        // 92: nimi.runtime.v1.DiscardLocalAppPackageResponse
-	(*StartLocalAppPackageInstallRequest)(nil),    // 93: nimi.runtime.v1.StartLocalAppPackageInstallRequest
-	(*StartLocalAppPackageInstallResponse)(nil),   // 94: nimi.runtime.v1.StartLocalAppPackageInstallResponse
-	(*StartLocalAppPackageUpdateRequest)(nil),     // 95: nimi.runtime.v1.StartLocalAppPackageUpdateRequest
-	(*StartLocalAppPackageUpdateResponse)(nil),    // 96: nimi.runtime.v1.StartLocalAppPackageUpdateResponse
-	(*CancelAppPackageJobRequest)(nil),            // 97: nimi.runtime.v1.CancelAppPackageJobRequest
-	(*CancelAppPackageJobResponse)(nil),           // 98: nimi.runtime.v1.CancelAppPackageJobResponse
-	(*PauseAppPackageJobRequest)(nil),             // 99: nimi.runtime.v1.PauseAppPackageJobRequest
-	(*PauseAppPackageJobResponse)(nil),            // 100: nimi.runtime.v1.PauseAppPackageJobResponse
-	(*ResumeAppPackageJobRequest)(nil),            // 101: nimi.runtime.v1.ResumeAppPackageJobRequest
-	(*ResumeAppPackageJobResponse)(nil),           // 102: nimi.runtime.v1.ResumeAppPackageJobResponse
-	(*ReorderAppPackageJobRequest)(nil),           // 103: nimi.runtime.v1.ReorderAppPackageJobRequest
-	(*ReorderAppPackageJobResponse)(nil),          // 104: nimi.runtime.v1.ReorderAppPackageJobResponse
-	nil,                                           // 105: nimi.runtime.v1.AppStorefrontGalleryItem.CaptionEntry
-	(*structpb.Struct)(nil),                       // 106: google.protobuf.Struct
-	(ReasonCode)(0),                               // 107: nimi.runtime.v1.ReasonCode
-	(*timestamppb.Timestamp)(nil),                 // 108: google.protobuf.Timestamp
+	(*SharedAppProgram)(nil),                      // 83: nimi.runtime.v1.SharedAppProgram
+	(*ListSharedAppProgramsRequest)(nil),          // 84: nimi.runtime.v1.ListSharedAppProgramsRequest
+	(*ListSharedAppProgramsResponse)(nil),         // 85: nimi.runtime.v1.ListSharedAppProgramsResponse
+	(*RemoveSharedAppPackageRequest)(nil),         // 86: nimi.runtime.v1.RemoveSharedAppPackageRequest
+	(*RemoveSharedAppPackageResponse)(nil),        // 87: nimi.runtime.v1.RemoveSharedAppPackageResponse
+	(*StartAppPackageRepairRequest)(nil),          // 88: nimi.runtime.v1.StartAppPackageRepairRequest
+	(*StartAppPackageRepairResponse)(nil),         // 89: nimi.runtime.v1.StartAppPackageRepairResponse
+	(*StartAppPackageUpdateRequest)(nil),          // 90: nimi.runtime.v1.StartAppPackageUpdateRequest
+	(*StartAppPackageUpdateResponse)(nil),         // 91: nimi.runtime.v1.StartAppPackageUpdateResponse
+	(*LocalAppPackagePreview)(nil),                // 92: nimi.runtime.v1.LocalAppPackagePreview
+	(*AppPackageInfo)(nil),                        // 93: nimi.runtime.v1.AppPackageInfo
+	(*GetAppPackageInfoRequest)(nil),              // 94: nimi.runtime.v1.GetAppPackageInfoRequest
+	(*GetAppPackageInfoResponse)(nil),             // 95: nimi.runtime.v1.GetAppPackageInfoResponse
+	(*PrepareLocalAppPackageRequest)(nil),         // 96: nimi.runtime.v1.PrepareLocalAppPackageRequest
+	(*PrepareLocalAppPackageResponse)(nil),        // 97: nimi.runtime.v1.PrepareLocalAppPackageResponse
+	(*DiscardLocalAppPackageRequest)(nil),         // 98: nimi.runtime.v1.DiscardLocalAppPackageRequest
+	(*DiscardLocalAppPackageResponse)(nil),        // 99: nimi.runtime.v1.DiscardLocalAppPackageResponse
+	(*StartLocalAppPackageInstallRequest)(nil),    // 100: nimi.runtime.v1.StartLocalAppPackageInstallRequest
+	(*StartLocalAppPackageInstallResponse)(nil),   // 101: nimi.runtime.v1.StartLocalAppPackageInstallResponse
+	(*StartLocalAppPackageUpdateRequest)(nil),     // 102: nimi.runtime.v1.StartLocalAppPackageUpdateRequest
+	(*StartLocalAppPackageUpdateResponse)(nil),    // 103: nimi.runtime.v1.StartLocalAppPackageUpdateResponse
+	(*CancelAppPackageJobRequest)(nil),            // 104: nimi.runtime.v1.CancelAppPackageJobRequest
+	(*CancelAppPackageJobResponse)(nil),           // 105: nimi.runtime.v1.CancelAppPackageJobResponse
+	(*PauseAppPackageJobRequest)(nil),             // 106: nimi.runtime.v1.PauseAppPackageJobRequest
+	(*PauseAppPackageJobResponse)(nil),            // 107: nimi.runtime.v1.PauseAppPackageJobResponse
+	(*ResumeAppPackageJobRequest)(nil),            // 108: nimi.runtime.v1.ResumeAppPackageJobRequest
+	(*ResumeAppPackageJobResponse)(nil),           // 109: nimi.runtime.v1.ResumeAppPackageJobResponse
+	(*ReorderAppPackageJobRequest)(nil),           // 110: nimi.runtime.v1.ReorderAppPackageJobRequest
+	(*ReorderAppPackageJobResponse)(nil),          // 111: nimi.runtime.v1.ReorderAppPackageJobResponse
+	nil,                                           // 112: nimi.runtime.v1.AppStorefrontGalleryItem.CaptionEntry
+	(*structpb.Struct)(nil),                       // 113: google.protobuf.Struct
+	(ReasonCode)(0),                               // 114: nimi.runtime.v1.ReasonCode
+	(*timestamppb.Timestamp)(nil),                 // 115: google.protobuf.Timestamp
 }
 var file_runtime_v1_app_proto_depIdxs = []int32{
-	106, // 0: nimi.runtime.v1.SendAppMessageRequest.payload:type_name -> google.protobuf.Struct
-	107, // 1: nimi.runtime.v1.SendAppMessageResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	113, // 0: nimi.runtime.v1.SendAppMessageRequest.payload:type_name -> google.protobuf.Struct
+	114, // 1: nimi.runtime.v1.SendAppMessageResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	0,   // 2: nimi.runtime.v1.AppMessageEvent.event_type:type_name -> nimi.runtime.v1.AppMessageEventType
-	106, // 3: nimi.runtime.v1.AppMessageEvent.payload:type_name -> google.protobuf.Struct
-	107, // 4: nimi.runtime.v1.AppMessageEvent.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	108, // 5: nimi.runtime.v1.AppMessageEvent.timestamp:type_name -> google.protobuf.Timestamp
+	113, // 3: nimi.runtime.v1.AppMessageEvent.payload:type_name -> google.protobuf.Struct
+	114, // 4: nimi.runtime.v1.AppMessageEvent.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	115, // 5: nimi.runtime.v1.AppMessageEvent.timestamp:type_name -> google.protobuf.Timestamp
 	1,   // 6: nimi.runtime.v1.AppStorageProjection.state:type_name -> nimi.runtime.v1.AppStorageState
-	107, // 7: nimi.runtime.v1.AppStorageProjection.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 7: nimi.runtime.v1.AppStorageProjection.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	11,  // 8: nimi.runtime.v1.GetAppStorageResponse.projection:type_name -> nimi.runtime.v1.AppStorageProjection
-	107, // 9: nimi.runtime.v1.ReadLocalAppStorageJsonResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	107, // 10: nimi.runtime.v1.WriteLocalAppStorageJsonResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	107, // 11: nimi.runtime.v1.RemoveLocalAppStorageJsonResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	108, // 12: nimi.runtime.v1.LocalAppAssetRecord.created_at:type_name -> google.protobuf.Timestamp
-	108, // 13: nimi.runtime.v1.LocalAppAssetRecord.updated_at:type_name -> google.protobuf.Timestamp
+	114, // 9: nimi.runtime.v1.ReadLocalAppStorageJsonResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 10: nimi.runtime.v1.WriteLocalAppStorageJsonResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 11: nimi.runtime.v1.RemoveLocalAppStorageJsonResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	115, // 12: nimi.runtime.v1.LocalAppAssetRecord.created_at:type_name -> google.protobuf.Timestamp
+	115, // 13: nimi.runtime.v1.LocalAppAssetRecord.updated_at:type_name -> google.protobuf.Timestamp
 	20,  // 14: nimi.runtime.v1.StatLocalAppAssetResponse.asset:type_name -> nimi.runtime.v1.LocalAppAssetRecord
-	107, // 15: nimi.runtime.v1.StatLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 15: nimi.runtime.v1.StatLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	20,  // 16: nimi.runtime.v1.ListLocalAppAssetsResponse.assets:type_name -> nimi.runtime.v1.LocalAppAssetRecord
-	107, // 17: nimi.runtime.v1.ListLocalAppAssetsResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 17: nimi.runtime.v1.ListLocalAppAssetsResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	25,  // 18: nimi.runtime.v1.WriteLocalAppAssetRequest.metadata:type_name -> nimi.runtime.v1.WriteLocalAppAssetMetadata
 	26,  // 19: nimi.runtime.v1.WriteLocalAppAssetRequest.replace_metadata:type_name -> nimi.runtime.v1.ReplaceLocalAppAssetMetadata
 	20,  // 20: nimi.runtime.v1.WriteLocalAppAssetResponse.asset:type_name -> nimi.runtime.v1.LocalAppAssetRecord
-	107, // 21: nimi.runtime.v1.WriteLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 21: nimi.runtime.v1.WriteLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	20,  // 22: nimi.runtime.v1.ReadLocalAppAssetMetadata.asset:type_name -> nimi.runtime.v1.LocalAppAssetRecord
 	30,  // 23: nimi.runtime.v1.ReadLocalAppAssetMetadata.range:type_name -> nimi.runtime.v1.LocalAppAssetRange
 	31,  // 24: nimi.runtime.v1.ReadLocalAppAssetResponse.metadata:type_name -> nimi.runtime.v1.ReadLocalAppAssetMetadata
-	107, // 25: nimi.runtime.v1.RemoveLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 25: nimi.runtime.v1.RemoveLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	20,  // 26: nimi.runtime.v1.MoveLocalAppAssetResponse.asset:type_name -> nimi.runtime.v1.LocalAppAssetRecord
-	107, // 27: nimi.runtime.v1.MoveLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 27: nimi.runtime.v1.MoveLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	20,  // 28: nimi.runtime.v1.RevealLocalAppAssetResponse.asset:type_name -> nimi.runtime.v1.LocalAppAssetRecord
-	107, // 29: nimi.runtime.v1.RevealLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 29: nimi.runtime.v1.RevealLocalAppAssetResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	20,  // 30: nimi.runtime.v1.AdoptLocalAppArtifactResponse.asset:type_name -> nimi.runtime.v1.LocalAppAssetRecord
-	107, // 31: nimi.runtime.v1.AdoptLocalAppArtifactResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	108, // 32: nimi.runtime.v1.PrepareLocalAppLaunchResponse.bind_deadline:type_name -> google.protobuf.Timestamp
-	107, // 33: nimi.runtime.v1.PrepareLocalAppLaunchResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 31: nimi.runtime.v1.AdoptLocalAppArtifactResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	115, // 32: nimi.runtime.v1.PrepareLocalAppLaunchResponse.bind_deadline:type_name -> google.protobuf.Timestamp
+	114, // 33: nimi.runtime.v1.PrepareLocalAppLaunchResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	42,  // 34: nimi.runtime.v1.PrepareLocalAppLaunchResponse.host_storage:type_name -> nimi.runtime.v1.HostStorageProjection
-	108, // 35: nimi.runtime.v1.PrepareInstalledAppLaunchResponse.bind_deadline:type_name -> google.protobuf.Timestamp
-	107, // 36: nimi.runtime.v1.PrepareInstalledAppLaunchResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	115, // 35: nimi.runtime.v1.PrepareInstalledAppLaunchResponse.bind_deadline:type_name -> google.protobuf.Timestamp
+	114, // 36: nimi.runtime.v1.PrepareInstalledAppLaunchResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	42,  // 37: nimi.runtime.v1.PrepareInstalledAppLaunchResponse.host_storage:type_name -> nimi.runtime.v1.HostStorageProjection
 	59,  // 38: nimi.runtime.v1.StartAppPackageUninstallResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	107, // 39: nimi.runtime.v1.StartAppPackageUninstallResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 39: nimi.runtime.v1.StartAppPackageUninstallResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	59,  // 40: nimi.runtime.v1.CompleteAppPackageUninstallResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	107, // 41: nimi.runtime.v1.CompleteAppPackageUninstallResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	107, // 42: nimi.runtime.v1.EndInstalledAppRunResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	107, // 43: nimi.runtime.v1.GetInstalledAppRunAccessResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	108, // 44: nimi.runtime.v1.BindLocalAppProcessResponse.bind_deadline:type_name -> google.protobuf.Timestamp
-	107, // 45: nimi.runtime.v1.BindLocalAppProcessResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	108, // 46: nimi.runtime.v1.RebindLocalAppProcessResponse.bind_deadline:type_name -> google.protobuf.Timestamp
-	107, // 47: nimi.runtime.v1.RebindLocalAppProcessResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 41: nimi.runtime.v1.CompleteAppPackageUninstallResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 42: nimi.runtime.v1.EndInstalledAppRunResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 43: nimi.runtime.v1.GetInstalledAppRunAccessResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	115, // 44: nimi.runtime.v1.BindLocalAppProcessResponse.bind_deadline:type_name -> google.protobuf.Timestamp
+	114, // 45: nimi.runtime.v1.BindLocalAppProcessResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	115, // 46: nimi.runtime.v1.RebindLocalAppProcessResponse.bind_deadline:type_name -> google.protobuf.Timestamp
+	114, // 47: nimi.runtime.v1.RebindLocalAppProcessResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	2,   // 48: nimi.runtime.v1.CommittedAppRelease.source_class:type_name -> nimi.runtime.v1.AppPackageSourceClass
-	108, // 49: nimi.runtime.v1.CommittedAppRelease.committed_at:type_name -> google.protobuf.Timestamp
+	115, // 49: nimi.runtime.v1.CommittedAppRelease.committed_at:type_name -> google.protobuf.Timestamp
 	2,   // 50: nimi.runtime.v1.AppPackageJob.source_class:type_name -> nimi.runtime.v1.AppPackageSourceClass
 	3,   // 51: nimi.runtime.v1.AppPackageJob.kind:type_name -> nimi.runtime.v1.AppPackageJobKind
 	4,   // 52: nimi.runtime.v1.AppPackageJob.phase:type_name -> nimi.runtime.v1.AppPackageJobPhase
 	5,   // 53: nimi.runtime.v1.AppPackageJob.progress_basis:type_name -> nimi.runtime.v1.AppPackageProgressBasis
-	108, // 54: nimi.runtime.v1.AppPackageJob.started_at:type_name -> google.protobuf.Timestamp
-	108, // 55: nimi.runtime.v1.AppPackageJob.completed_at:type_name -> google.protobuf.Timestamp
+	115, // 54: nimi.runtime.v1.AppPackageJob.started_at:type_name -> google.protobuf.Timestamp
+	115, // 55: nimi.runtime.v1.AppPackageJob.completed_at:type_name -> google.protobuf.Timestamp
 	6,   // 56: nimi.runtime.v1.AppPackageJob.terminal_result:type_name -> nimi.runtime.v1.AppPackageTerminalResult
-	108, // 57: nimi.runtime.v1.AppPackageJob.progress_observed_at:type_name -> google.protobuf.Timestamp
-	108, // 58: nimi.runtime.v1.AppPackageJob.updated_at:type_name -> google.protobuf.Timestamp
+	115, // 57: nimi.runtime.v1.AppPackageJob.progress_observed_at:type_name -> google.protobuf.Timestamp
+	115, // 58: nimi.runtime.v1.AppPackageJob.updated_at:type_name -> google.protobuf.Timestamp
 	61,  // 59: nimi.runtime.v1.AppSafetyDeclaration.ai_outputs:type_name -> nimi.runtime.v1.AppSafetyOutputDeclaration
 	64,  // 60: nimi.runtime.v1.AppStorefrontLocale.highlights:type_name -> nimi.runtime.v1.AppStorefrontHighlight
 	66,  // 61: nimi.runtime.v1.AppStorefrontLocalizedImage.image:type_name -> nimi.runtime.v1.AppStorefrontImageRef
@@ -7738,7 +8128,7 @@ var file_runtime_v1_app_proto_depIdxs = []int32{
 	67,  // 63: nimi.runtime.v1.AppStorefrontCover.locales:type_name -> nimi.runtime.v1.AppStorefrontLocalizedImage
 	66,  // 64: nimi.runtime.v1.AppStorefrontGalleryItem.default_image:type_name -> nimi.runtime.v1.AppStorefrontImageRef
 	67,  // 65: nimi.runtime.v1.AppStorefrontGalleryItem.locales:type_name -> nimi.runtime.v1.AppStorefrontLocalizedImage
-	105, // 66: nimi.runtime.v1.AppStorefrontGalleryItem.caption:type_name -> nimi.runtime.v1.AppStorefrontGalleryItem.CaptionEntry
+	112, // 66: nimi.runtime.v1.AppStorefrontGalleryItem.caption:type_name -> nimi.runtime.v1.AppStorefrontGalleryItem.CaptionEntry
 	68,  // 67: nimi.runtime.v1.AppStorefrontMedia.cover:type_name -> nimi.runtime.v1.AppStorefrontCover
 	69,  // 68: nimi.runtime.v1.AppStorefrontMedia.gallery:type_name -> nimi.runtime.v1.AppStorefrontGalleryItem
 	65,  // 69: nimi.runtime.v1.AppStorefrontInfo.locales:type_name -> nimi.runtime.v1.AppStorefrontLocale
@@ -7747,120 +8137,131 @@ var file_runtime_v1_app_proto_depIdxs = []int32{
 	62,  // 72: nimi.runtime.v1.ApprovedAppCatalogTarget.safety_declaration:type_name -> nimi.runtime.v1.AppSafetyDeclaration
 	63,  // 73: nimi.runtime.v1.ApprovedAppCatalogTarget.product_upstream:type_name -> nimi.runtime.v1.AppProductUpstream
 	72,  // 74: nimi.runtime.v1.ListApprovedAppCatalogTargetsResponse.targets:type_name -> nimi.runtime.v1.ApprovedAppCatalogTarget
-	107, // 75: nimi.runtime.v1.ListApprovedAppCatalogTargetsResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	108, // 76: nimi.runtime.v1.ListApprovedAppCatalogTargetsResponse.updated_at:type_name -> google.protobuf.Timestamp
+	114, // 75: nimi.runtime.v1.ListApprovedAppCatalogTargetsResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	115, // 76: nimi.runtime.v1.ListApprovedAppCatalogTargetsResponse.updated_at:type_name -> google.protobuf.Timestamp
 	58,  // 77: nimi.runtime.v1.ListCommittedAppReleasesResponse.releases:type_name -> nimi.runtime.v1.CommittedAppRelease
-	107, // 78: nimi.runtime.v1.ListCommittedAppReleasesResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 78: nimi.runtime.v1.ListCommittedAppReleasesResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	59,  // 79: nimi.runtime.v1.ListAppPackageJobsResponse.jobs:type_name -> nimi.runtime.v1.AppPackageJob
-	107, // 80: nimi.runtime.v1.ListAppPackageJobsResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 80: nimi.runtime.v1.ListAppPackageJobsResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	59,  // 81: nimi.runtime.v1.GetAppPackageJobResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	107, // 82: nimi.runtime.v1.GetAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 82: nimi.runtime.v1.GetAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	59,  // 83: nimi.runtime.v1.StartAppPackageInstallResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	107, // 84: nimi.runtime.v1.StartAppPackageInstallResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	59,  // 85: nimi.runtime.v1.StartAppPackageUpdateResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	107, // 86: nimi.runtime.v1.StartAppPackageUpdateResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	108, // 87: nimi.runtime.v1.LocalAppPackagePreview.expires_at:type_name -> google.protobuf.Timestamp
-	86,  // 88: nimi.runtime.v1.LocalAppPackagePreview.info:type_name -> nimi.runtime.v1.AppPackageInfo
-	60,  // 89: nimi.runtime.v1.AppPackageInfo.os_storage_disclosure:type_name -> nimi.runtime.v1.ApprovedAppCatalogStorageDisclosure
-	62,  // 90: nimi.runtime.v1.AppPackageInfo.safety_declaration:type_name -> nimi.runtime.v1.AppSafetyDeclaration
-	71,  // 91: nimi.runtime.v1.AppPackageInfo.storefront:type_name -> nimi.runtime.v1.AppStorefrontInfo
-	86,  // 92: nimi.runtime.v1.GetAppPackageInfoResponse.info:type_name -> nimi.runtime.v1.AppPackageInfo
-	107, // 93: nimi.runtime.v1.GetAppPackageInfoResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	85,  // 94: nimi.runtime.v1.PrepareLocalAppPackageResponse.preview:type_name -> nimi.runtime.v1.LocalAppPackagePreview
-	107, // 95: nimi.runtime.v1.PrepareLocalAppPackageResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	107, // 96: nimi.runtime.v1.DiscardLocalAppPackageResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	59,  // 97: nimi.runtime.v1.StartLocalAppPackageInstallResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	107, // 98: nimi.runtime.v1.StartLocalAppPackageInstallResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	59,  // 99: nimi.runtime.v1.StartLocalAppPackageUpdateResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	107, // 100: nimi.runtime.v1.StartLocalAppPackageUpdateResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	4,   // 101: nimi.runtime.v1.CancelAppPackageJobRequest.expected_phase:type_name -> nimi.runtime.v1.AppPackageJobPhase
-	59,  // 102: nimi.runtime.v1.CancelAppPackageJobResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	107, // 103: nimi.runtime.v1.CancelAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	59,  // 104: nimi.runtime.v1.PauseAppPackageJobResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	107, // 105: nimi.runtime.v1.PauseAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	59,  // 106: nimi.runtime.v1.ResumeAppPackageJobResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	107, // 107: nimi.runtime.v1.ResumeAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	59,  // 108: nimi.runtime.v1.ReorderAppPackageJobResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
-	107, // 109: nimi.runtime.v1.ReorderAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	87,  // 110: nimi.runtime.v1.RuntimeAppPackageService.GetAppPackageInfo:input_type -> nimi.runtime.v1.GetAppPackageInfoRequest
-	89,  // 111: nimi.runtime.v1.RuntimeAppPackageService.PrepareLocalAppPackage:input_type -> nimi.runtime.v1.PrepareLocalAppPackageRequest
-	91,  // 112: nimi.runtime.v1.RuntimeAppPackageService.DiscardLocalAppPackage:input_type -> nimi.runtime.v1.DiscardLocalAppPackageRequest
-	93,  // 113: nimi.runtime.v1.RuntimeAppPackageService.StartLocalAppPackageInstall:input_type -> nimi.runtime.v1.StartLocalAppPackageInstallRequest
-	95,  // 114: nimi.runtime.v1.RuntimeAppPackageService.StartLocalAppPackageUpdate:input_type -> nimi.runtime.v1.StartLocalAppPackageUpdateRequest
-	73,  // 115: nimi.runtime.v1.RuntimeAppPackageService.ListApprovedAppCatalogTargets:input_type -> nimi.runtime.v1.ListApprovedAppCatalogTargetsRequest
-	75,  // 116: nimi.runtime.v1.RuntimeAppPackageService.ListCommittedAppReleases:input_type -> nimi.runtime.v1.ListCommittedAppReleasesRequest
-	77,  // 117: nimi.runtime.v1.RuntimeAppPackageService.ListAppPackageJobs:input_type -> nimi.runtime.v1.ListAppPackageJobsRequest
-	79,  // 118: nimi.runtime.v1.RuntimeAppPackageService.GetAppPackageJob:input_type -> nimi.runtime.v1.GetAppPackageJobRequest
-	81,  // 119: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageInstall:input_type -> nimi.runtime.v1.StartAppPackageInstallRequest
-	83,  // 120: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageUpdate:input_type -> nimi.runtime.v1.StartAppPackageUpdateRequest
-	48,  // 121: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageUninstall:input_type -> nimi.runtime.v1.StartAppPackageUninstallRequest
-	97,  // 122: nimi.runtime.v1.RuntimeAppPackageService.CancelAppPackageJob:input_type -> nimi.runtime.v1.CancelAppPackageJobRequest
-	99,  // 123: nimi.runtime.v1.RuntimeAppPackageService.PauseAppPackageJob:input_type -> nimi.runtime.v1.PauseAppPackageJobRequest
-	101, // 124: nimi.runtime.v1.RuntimeAppPackageService.ResumeAppPackageJob:input_type -> nimi.runtime.v1.ResumeAppPackageJobRequest
-	103, // 125: nimi.runtime.v1.RuntimeAppPackageService.ReorderAppPackageJob:input_type -> nimi.runtime.v1.ReorderAppPackageJobRequest
-	7,   // 126: nimi.runtime.v1.RuntimeAppService.SendAppMessage:input_type -> nimi.runtime.v1.SendAppMessageRequest
-	9,   // 127: nimi.runtime.v1.RuntimeAppService.SubscribeAppMessages:input_type -> nimi.runtime.v1.SubscribeAppMessagesRequest
-	12,  // 128: nimi.runtime.v1.RuntimeAppService.GetAppStorage:input_type -> nimi.runtime.v1.GetAppStorageRequest
-	14,  // 129: nimi.runtime.v1.RuntimeAppService.ReadLocalAppStorageJson:input_type -> nimi.runtime.v1.ReadLocalAppStorageJsonRequest
-	16,  // 130: nimi.runtime.v1.RuntimeAppService.WriteLocalAppStorageJson:input_type -> nimi.runtime.v1.WriteLocalAppStorageJsonRequest
-	18,  // 131: nimi.runtime.v1.RuntimeAppService.RemoveLocalAppStorageJson:input_type -> nimi.runtime.v1.RemoveLocalAppStorageJsonRequest
-	21,  // 132: nimi.runtime.v1.RuntimeAppService.StatLocalAppAsset:input_type -> nimi.runtime.v1.StatLocalAppAssetRequest
-	23,  // 133: nimi.runtime.v1.RuntimeAppService.ListLocalAppAssets:input_type -> nimi.runtime.v1.ListLocalAppAssetsRequest
-	27,  // 134: nimi.runtime.v1.RuntimeAppService.WriteLocalAppAsset:input_type -> nimi.runtime.v1.WriteLocalAppAssetRequest
-	29,  // 135: nimi.runtime.v1.RuntimeAppService.ReadLocalAppAsset:input_type -> nimi.runtime.v1.ReadLocalAppAssetRequest
-	33,  // 136: nimi.runtime.v1.RuntimeAppService.RemoveLocalAppAsset:input_type -> nimi.runtime.v1.RemoveLocalAppAssetRequest
-	35,  // 137: nimi.runtime.v1.RuntimeAppService.MoveLocalAppAsset:input_type -> nimi.runtime.v1.MoveLocalAppAssetRequest
-	37,  // 138: nimi.runtime.v1.RuntimeAppService.RevealLocalAppAsset:input_type -> nimi.runtime.v1.RevealLocalAppAssetRequest
-	39,  // 139: nimi.runtime.v1.RuntimeAppService.AdoptLocalAppArtifact:input_type -> nimi.runtime.v1.AdoptLocalAppArtifactRequest
-	41,  // 140: nimi.runtime.v1.RuntimeAppService.PrepareLocalAppLaunch:input_type -> nimi.runtime.v1.PrepareLocalAppLaunchRequest
-	45,  // 141: nimi.runtime.v1.RuntimeAppService.PrepareInstalledAppLaunch:input_type -> nimi.runtime.v1.PrepareInstalledAppLaunchRequest
-	44,  // 142: nimi.runtime.v1.RuntimeAppService.BindLocalAppProcess:input_type -> nimi.runtime.v1.BindLocalAppProcessRequest
-	47,  // 143: nimi.runtime.v1.RuntimeAppService.EndInstalledAppRun:input_type -> nimi.runtime.v1.EndInstalledAppRunRequest
-	53,  // 144: nimi.runtime.v1.RuntimeAppService.GetInstalledAppRunAccess:input_type -> nimi.runtime.v1.GetInstalledAppRunAccessRequest
-	50,  // 145: nimi.runtime.v1.RuntimeAppService.CompleteAppPackageUninstall:input_type -> nimi.runtime.v1.CompleteAppPackageUninstallRequest
-	56,  // 146: nimi.runtime.v1.RuntimeAppService.RebindLocalAppProcess:input_type -> nimi.runtime.v1.RebindLocalAppProcessRequest
-	88,  // 147: nimi.runtime.v1.RuntimeAppPackageService.GetAppPackageInfo:output_type -> nimi.runtime.v1.GetAppPackageInfoResponse
-	90,  // 148: nimi.runtime.v1.RuntimeAppPackageService.PrepareLocalAppPackage:output_type -> nimi.runtime.v1.PrepareLocalAppPackageResponse
-	92,  // 149: nimi.runtime.v1.RuntimeAppPackageService.DiscardLocalAppPackage:output_type -> nimi.runtime.v1.DiscardLocalAppPackageResponse
-	94,  // 150: nimi.runtime.v1.RuntimeAppPackageService.StartLocalAppPackageInstall:output_type -> nimi.runtime.v1.StartLocalAppPackageInstallResponse
-	96,  // 151: nimi.runtime.v1.RuntimeAppPackageService.StartLocalAppPackageUpdate:output_type -> nimi.runtime.v1.StartLocalAppPackageUpdateResponse
-	74,  // 152: nimi.runtime.v1.RuntimeAppPackageService.ListApprovedAppCatalogTargets:output_type -> nimi.runtime.v1.ListApprovedAppCatalogTargetsResponse
-	76,  // 153: nimi.runtime.v1.RuntimeAppPackageService.ListCommittedAppReleases:output_type -> nimi.runtime.v1.ListCommittedAppReleasesResponse
-	78,  // 154: nimi.runtime.v1.RuntimeAppPackageService.ListAppPackageJobs:output_type -> nimi.runtime.v1.ListAppPackageJobsResponse
-	80,  // 155: nimi.runtime.v1.RuntimeAppPackageService.GetAppPackageJob:output_type -> nimi.runtime.v1.GetAppPackageJobResponse
-	82,  // 156: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageInstall:output_type -> nimi.runtime.v1.StartAppPackageInstallResponse
-	84,  // 157: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageUpdate:output_type -> nimi.runtime.v1.StartAppPackageUpdateResponse
-	49,  // 158: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageUninstall:output_type -> nimi.runtime.v1.StartAppPackageUninstallResponse
-	98,  // 159: nimi.runtime.v1.RuntimeAppPackageService.CancelAppPackageJob:output_type -> nimi.runtime.v1.CancelAppPackageJobResponse
-	100, // 160: nimi.runtime.v1.RuntimeAppPackageService.PauseAppPackageJob:output_type -> nimi.runtime.v1.PauseAppPackageJobResponse
-	102, // 161: nimi.runtime.v1.RuntimeAppPackageService.ResumeAppPackageJob:output_type -> nimi.runtime.v1.ResumeAppPackageJobResponse
-	104, // 162: nimi.runtime.v1.RuntimeAppPackageService.ReorderAppPackageJob:output_type -> nimi.runtime.v1.ReorderAppPackageJobResponse
-	8,   // 163: nimi.runtime.v1.RuntimeAppService.SendAppMessage:output_type -> nimi.runtime.v1.SendAppMessageResponse
-	10,  // 164: nimi.runtime.v1.RuntimeAppService.SubscribeAppMessages:output_type -> nimi.runtime.v1.AppMessageEvent
-	13,  // 165: nimi.runtime.v1.RuntimeAppService.GetAppStorage:output_type -> nimi.runtime.v1.GetAppStorageResponse
-	15,  // 166: nimi.runtime.v1.RuntimeAppService.ReadLocalAppStorageJson:output_type -> nimi.runtime.v1.ReadLocalAppStorageJsonResponse
-	17,  // 167: nimi.runtime.v1.RuntimeAppService.WriteLocalAppStorageJson:output_type -> nimi.runtime.v1.WriteLocalAppStorageJsonResponse
-	19,  // 168: nimi.runtime.v1.RuntimeAppService.RemoveLocalAppStorageJson:output_type -> nimi.runtime.v1.RemoveLocalAppStorageJsonResponse
-	22,  // 169: nimi.runtime.v1.RuntimeAppService.StatLocalAppAsset:output_type -> nimi.runtime.v1.StatLocalAppAssetResponse
-	24,  // 170: nimi.runtime.v1.RuntimeAppService.ListLocalAppAssets:output_type -> nimi.runtime.v1.ListLocalAppAssetsResponse
-	28,  // 171: nimi.runtime.v1.RuntimeAppService.WriteLocalAppAsset:output_type -> nimi.runtime.v1.WriteLocalAppAssetResponse
-	32,  // 172: nimi.runtime.v1.RuntimeAppService.ReadLocalAppAsset:output_type -> nimi.runtime.v1.ReadLocalAppAssetResponse
-	34,  // 173: nimi.runtime.v1.RuntimeAppService.RemoveLocalAppAsset:output_type -> nimi.runtime.v1.RemoveLocalAppAssetResponse
-	36,  // 174: nimi.runtime.v1.RuntimeAppService.MoveLocalAppAsset:output_type -> nimi.runtime.v1.MoveLocalAppAssetResponse
-	38,  // 175: nimi.runtime.v1.RuntimeAppService.RevealLocalAppAsset:output_type -> nimi.runtime.v1.RevealLocalAppAssetResponse
-	40,  // 176: nimi.runtime.v1.RuntimeAppService.AdoptLocalAppArtifact:output_type -> nimi.runtime.v1.AdoptLocalAppArtifactResponse
-	43,  // 177: nimi.runtime.v1.RuntimeAppService.PrepareLocalAppLaunch:output_type -> nimi.runtime.v1.PrepareLocalAppLaunchResponse
-	46,  // 178: nimi.runtime.v1.RuntimeAppService.PrepareInstalledAppLaunch:output_type -> nimi.runtime.v1.PrepareInstalledAppLaunchResponse
-	55,  // 179: nimi.runtime.v1.RuntimeAppService.BindLocalAppProcess:output_type -> nimi.runtime.v1.BindLocalAppProcessResponse
-	52,  // 180: nimi.runtime.v1.RuntimeAppService.EndInstalledAppRun:output_type -> nimi.runtime.v1.EndInstalledAppRunResponse
-	54,  // 181: nimi.runtime.v1.RuntimeAppService.GetInstalledAppRunAccess:output_type -> nimi.runtime.v1.GetInstalledAppRunAccessResponse
-	51,  // 182: nimi.runtime.v1.RuntimeAppService.CompleteAppPackageUninstall:output_type -> nimi.runtime.v1.CompleteAppPackageUninstallResponse
-	57,  // 183: nimi.runtime.v1.RuntimeAppService.RebindLocalAppProcess:output_type -> nimi.runtime.v1.RebindLocalAppProcessResponse
-	147, // [147:184] is the sub-list for method output_type
-	110, // [110:147] is the sub-list for method input_type
-	110, // [110:110] is the sub-list for extension type_name
-	110, // [110:110] is the sub-list for extension extendee
-	0,   // [0:110] is the sub-list for field type_name
+	114, // 84: nimi.runtime.v1.StartAppPackageInstallResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	83,  // 85: nimi.runtime.v1.ListSharedAppProgramsResponse.programs:type_name -> nimi.runtime.v1.SharedAppProgram
+	114, // 86: nimi.runtime.v1.ListSharedAppProgramsResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 87: nimi.runtime.v1.RemoveSharedAppPackageResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	59,  // 88: nimi.runtime.v1.StartAppPackageRepairResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
+	114, // 89: nimi.runtime.v1.StartAppPackageRepairResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	59,  // 90: nimi.runtime.v1.StartAppPackageUpdateResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
+	114, // 91: nimi.runtime.v1.StartAppPackageUpdateResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	115, // 92: nimi.runtime.v1.LocalAppPackagePreview.expires_at:type_name -> google.protobuf.Timestamp
+	93,  // 93: nimi.runtime.v1.LocalAppPackagePreview.info:type_name -> nimi.runtime.v1.AppPackageInfo
+	60,  // 94: nimi.runtime.v1.AppPackageInfo.os_storage_disclosure:type_name -> nimi.runtime.v1.ApprovedAppCatalogStorageDisclosure
+	62,  // 95: nimi.runtime.v1.AppPackageInfo.safety_declaration:type_name -> nimi.runtime.v1.AppSafetyDeclaration
+	71,  // 96: nimi.runtime.v1.AppPackageInfo.storefront:type_name -> nimi.runtime.v1.AppStorefrontInfo
+	93,  // 97: nimi.runtime.v1.GetAppPackageInfoResponse.info:type_name -> nimi.runtime.v1.AppPackageInfo
+	114, // 98: nimi.runtime.v1.GetAppPackageInfoResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	92,  // 99: nimi.runtime.v1.PrepareLocalAppPackageResponse.preview:type_name -> nimi.runtime.v1.LocalAppPackagePreview
+	114, // 100: nimi.runtime.v1.PrepareLocalAppPackageResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	114, // 101: nimi.runtime.v1.DiscardLocalAppPackageResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	59,  // 102: nimi.runtime.v1.StartLocalAppPackageInstallResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
+	114, // 103: nimi.runtime.v1.StartLocalAppPackageInstallResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	59,  // 104: nimi.runtime.v1.StartLocalAppPackageUpdateResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
+	114, // 105: nimi.runtime.v1.StartLocalAppPackageUpdateResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	4,   // 106: nimi.runtime.v1.CancelAppPackageJobRequest.expected_phase:type_name -> nimi.runtime.v1.AppPackageJobPhase
+	59,  // 107: nimi.runtime.v1.CancelAppPackageJobResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
+	114, // 108: nimi.runtime.v1.CancelAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	59,  // 109: nimi.runtime.v1.PauseAppPackageJobResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
+	114, // 110: nimi.runtime.v1.PauseAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	59,  // 111: nimi.runtime.v1.ResumeAppPackageJobResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
+	114, // 112: nimi.runtime.v1.ResumeAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	59,  // 113: nimi.runtime.v1.ReorderAppPackageJobResponse.job:type_name -> nimi.runtime.v1.AppPackageJob
+	114, // 114: nimi.runtime.v1.ReorderAppPackageJobResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	94,  // 115: nimi.runtime.v1.RuntimeAppPackageService.GetAppPackageInfo:input_type -> nimi.runtime.v1.GetAppPackageInfoRequest
+	96,  // 116: nimi.runtime.v1.RuntimeAppPackageService.PrepareLocalAppPackage:input_type -> nimi.runtime.v1.PrepareLocalAppPackageRequest
+	98,  // 117: nimi.runtime.v1.RuntimeAppPackageService.DiscardLocalAppPackage:input_type -> nimi.runtime.v1.DiscardLocalAppPackageRequest
+	100, // 118: nimi.runtime.v1.RuntimeAppPackageService.StartLocalAppPackageInstall:input_type -> nimi.runtime.v1.StartLocalAppPackageInstallRequest
+	102, // 119: nimi.runtime.v1.RuntimeAppPackageService.StartLocalAppPackageUpdate:input_type -> nimi.runtime.v1.StartLocalAppPackageUpdateRequest
+	73,  // 120: nimi.runtime.v1.RuntimeAppPackageService.ListApprovedAppCatalogTargets:input_type -> nimi.runtime.v1.ListApprovedAppCatalogTargetsRequest
+	75,  // 121: nimi.runtime.v1.RuntimeAppPackageService.ListCommittedAppReleases:input_type -> nimi.runtime.v1.ListCommittedAppReleasesRequest
+	77,  // 122: nimi.runtime.v1.RuntimeAppPackageService.ListAppPackageJobs:input_type -> nimi.runtime.v1.ListAppPackageJobsRequest
+	79,  // 123: nimi.runtime.v1.RuntimeAppPackageService.GetAppPackageJob:input_type -> nimi.runtime.v1.GetAppPackageJobRequest
+	81,  // 124: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageInstall:input_type -> nimi.runtime.v1.StartAppPackageInstallRequest
+	84,  // 125: nimi.runtime.v1.RuntimeAppPackageService.ListSharedAppPrograms:input_type -> nimi.runtime.v1.ListSharedAppProgramsRequest
+	86,  // 126: nimi.runtime.v1.RuntimeAppPackageService.RemoveSharedAppPackage:input_type -> nimi.runtime.v1.RemoveSharedAppPackageRequest
+	88,  // 127: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageRepair:input_type -> nimi.runtime.v1.StartAppPackageRepairRequest
+	90,  // 128: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageUpdate:input_type -> nimi.runtime.v1.StartAppPackageUpdateRequest
+	48,  // 129: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageUninstall:input_type -> nimi.runtime.v1.StartAppPackageUninstallRequest
+	104, // 130: nimi.runtime.v1.RuntimeAppPackageService.CancelAppPackageJob:input_type -> nimi.runtime.v1.CancelAppPackageJobRequest
+	106, // 131: nimi.runtime.v1.RuntimeAppPackageService.PauseAppPackageJob:input_type -> nimi.runtime.v1.PauseAppPackageJobRequest
+	108, // 132: nimi.runtime.v1.RuntimeAppPackageService.ResumeAppPackageJob:input_type -> nimi.runtime.v1.ResumeAppPackageJobRequest
+	110, // 133: nimi.runtime.v1.RuntimeAppPackageService.ReorderAppPackageJob:input_type -> nimi.runtime.v1.ReorderAppPackageJobRequest
+	7,   // 134: nimi.runtime.v1.RuntimeAppService.SendAppMessage:input_type -> nimi.runtime.v1.SendAppMessageRequest
+	9,   // 135: nimi.runtime.v1.RuntimeAppService.SubscribeAppMessages:input_type -> nimi.runtime.v1.SubscribeAppMessagesRequest
+	12,  // 136: nimi.runtime.v1.RuntimeAppService.GetAppStorage:input_type -> nimi.runtime.v1.GetAppStorageRequest
+	14,  // 137: nimi.runtime.v1.RuntimeAppService.ReadLocalAppStorageJson:input_type -> nimi.runtime.v1.ReadLocalAppStorageJsonRequest
+	16,  // 138: nimi.runtime.v1.RuntimeAppService.WriteLocalAppStorageJson:input_type -> nimi.runtime.v1.WriteLocalAppStorageJsonRequest
+	18,  // 139: nimi.runtime.v1.RuntimeAppService.RemoveLocalAppStorageJson:input_type -> nimi.runtime.v1.RemoveLocalAppStorageJsonRequest
+	21,  // 140: nimi.runtime.v1.RuntimeAppService.StatLocalAppAsset:input_type -> nimi.runtime.v1.StatLocalAppAssetRequest
+	23,  // 141: nimi.runtime.v1.RuntimeAppService.ListLocalAppAssets:input_type -> nimi.runtime.v1.ListLocalAppAssetsRequest
+	27,  // 142: nimi.runtime.v1.RuntimeAppService.WriteLocalAppAsset:input_type -> nimi.runtime.v1.WriteLocalAppAssetRequest
+	29,  // 143: nimi.runtime.v1.RuntimeAppService.ReadLocalAppAsset:input_type -> nimi.runtime.v1.ReadLocalAppAssetRequest
+	33,  // 144: nimi.runtime.v1.RuntimeAppService.RemoveLocalAppAsset:input_type -> nimi.runtime.v1.RemoveLocalAppAssetRequest
+	35,  // 145: nimi.runtime.v1.RuntimeAppService.MoveLocalAppAsset:input_type -> nimi.runtime.v1.MoveLocalAppAssetRequest
+	37,  // 146: nimi.runtime.v1.RuntimeAppService.RevealLocalAppAsset:input_type -> nimi.runtime.v1.RevealLocalAppAssetRequest
+	39,  // 147: nimi.runtime.v1.RuntimeAppService.AdoptLocalAppArtifact:input_type -> nimi.runtime.v1.AdoptLocalAppArtifactRequest
+	41,  // 148: nimi.runtime.v1.RuntimeAppService.PrepareLocalAppLaunch:input_type -> nimi.runtime.v1.PrepareLocalAppLaunchRequest
+	45,  // 149: nimi.runtime.v1.RuntimeAppService.PrepareInstalledAppLaunch:input_type -> nimi.runtime.v1.PrepareInstalledAppLaunchRequest
+	44,  // 150: nimi.runtime.v1.RuntimeAppService.BindLocalAppProcess:input_type -> nimi.runtime.v1.BindLocalAppProcessRequest
+	47,  // 151: nimi.runtime.v1.RuntimeAppService.EndInstalledAppRun:input_type -> nimi.runtime.v1.EndInstalledAppRunRequest
+	53,  // 152: nimi.runtime.v1.RuntimeAppService.GetInstalledAppRunAccess:input_type -> nimi.runtime.v1.GetInstalledAppRunAccessRequest
+	50,  // 153: nimi.runtime.v1.RuntimeAppService.CompleteAppPackageUninstall:input_type -> nimi.runtime.v1.CompleteAppPackageUninstallRequest
+	56,  // 154: nimi.runtime.v1.RuntimeAppService.RebindLocalAppProcess:input_type -> nimi.runtime.v1.RebindLocalAppProcessRequest
+	95,  // 155: nimi.runtime.v1.RuntimeAppPackageService.GetAppPackageInfo:output_type -> nimi.runtime.v1.GetAppPackageInfoResponse
+	97,  // 156: nimi.runtime.v1.RuntimeAppPackageService.PrepareLocalAppPackage:output_type -> nimi.runtime.v1.PrepareLocalAppPackageResponse
+	99,  // 157: nimi.runtime.v1.RuntimeAppPackageService.DiscardLocalAppPackage:output_type -> nimi.runtime.v1.DiscardLocalAppPackageResponse
+	101, // 158: nimi.runtime.v1.RuntimeAppPackageService.StartLocalAppPackageInstall:output_type -> nimi.runtime.v1.StartLocalAppPackageInstallResponse
+	103, // 159: nimi.runtime.v1.RuntimeAppPackageService.StartLocalAppPackageUpdate:output_type -> nimi.runtime.v1.StartLocalAppPackageUpdateResponse
+	74,  // 160: nimi.runtime.v1.RuntimeAppPackageService.ListApprovedAppCatalogTargets:output_type -> nimi.runtime.v1.ListApprovedAppCatalogTargetsResponse
+	76,  // 161: nimi.runtime.v1.RuntimeAppPackageService.ListCommittedAppReleases:output_type -> nimi.runtime.v1.ListCommittedAppReleasesResponse
+	78,  // 162: nimi.runtime.v1.RuntimeAppPackageService.ListAppPackageJobs:output_type -> nimi.runtime.v1.ListAppPackageJobsResponse
+	80,  // 163: nimi.runtime.v1.RuntimeAppPackageService.GetAppPackageJob:output_type -> nimi.runtime.v1.GetAppPackageJobResponse
+	82,  // 164: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageInstall:output_type -> nimi.runtime.v1.StartAppPackageInstallResponse
+	85,  // 165: nimi.runtime.v1.RuntimeAppPackageService.ListSharedAppPrograms:output_type -> nimi.runtime.v1.ListSharedAppProgramsResponse
+	87,  // 166: nimi.runtime.v1.RuntimeAppPackageService.RemoveSharedAppPackage:output_type -> nimi.runtime.v1.RemoveSharedAppPackageResponse
+	89,  // 167: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageRepair:output_type -> nimi.runtime.v1.StartAppPackageRepairResponse
+	91,  // 168: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageUpdate:output_type -> nimi.runtime.v1.StartAppPackageUpdateResponse
+	49,  // 169: nimi.runtime.v1.RuntimeAppPackageService.StartAppPackageUninstall:output_type -> nimi.runtime.v1.StartAppPackageUninstallResponse
+	105, // 170: nimi.runtime.v1.RuntimeAppPackageService.CancelAppPackageJob:output_type -> nimi.runtime.v1.CancelAppPackageJobResponse
+	107, // 171: nimi.runtime.v1.RuntimeAppPackageService.PauseAppPackageJob:output_type -> nimi.runtime.v1.PauseAppPackageJobResponse
+	109, // 172: nimi.runtime.v1.RuntimeAppPackageService.ResumeAppPackageJob:output_type -> nimi.runtime.v1.ResumeAppPackageJobResponse
+	111, // 173: nimi.runtime.v1.RuntimeAppPackageService.ReorderAppPackageJob:output_type -> nimi.runtime.v1.ReorderAppPackageJobResponse
+	8,   // 174: nimi.runtime.v1.RuntimeAppService.SendAppMessage:output_type -> nimi.runtime.v1.SendAppMessageResponse
+	10,  // 175: nimi.runtime.v1.RuntimeAppService.SubscribeAppMessages:output_type -> nimi.runtime.v1.AppMessageEvent
+	13,  // 176: nimi.runtime.v1.RuntimeAppService.GetAppStorage:output_type -> nimi.runtime.v1.GetAppStorageResponse
+	15,  // 177: nimi.runtime.v1.RuntimeAppService.ReadLocalAppStorageJson:output_type -> nimi.runtime.v1.ReadLocalAppStorageJsonResponse
+	17,  // 178: nimi.runtime.v1.RuntimeAppService.WriteLocalAppStorageJson:output_type -> nimi.runtime.v1.WriteLocalAppStorageJsonResponse
+	19,  // 179: nimi.runtime.v1.RuntimeAppService.RemoveLocalAppStorageJson:output_type -> nimi.runtime.v1.RemoveLocalAppStorageJsonResponse
+	22,  // 180: nimi.runtime.v1.RuntimeAppService.StatLocalAppAsset:output_type -> nimi.runtime.v1.StatLocalAppAssetResponse
+	24,  // 181: nimi.runtime.v1.RuntimeAppService.ListLocalAppAssets:output_type -> nimi.runtime.v1.ListLocalAppAssetsResponse
+	28,  // 182: nimi.runtime.v1.RuntimeAppService.WriteLocalAppAsset:output_type -> nimi.runtime.v1.WriteLocalAppAssetResponse
+	32,  // 183: nimi.runtime.v1.RuntimeAppService.ReadLocalAppAsset:output_type -> nimi.runtime.v1.ReadLocalAppAssetResponse
+	34,  // 184: nimi.runtime.v1.RuntimeAppService.RemoveLocalAppAsset:output_type -> nimi.runtime.v1.RemoveLocalAppAssetResponse
+	36,  // 185: nimi.runtime.v1.RuntimeAppService.MoveLocalAppAsset:output_type -> nimi.runtime.v1.MoveLocalAppAssetResponse
+	38,  // 186: nimi.runtime.v1.RuntimeAppService.RevealLocalAppAsset:output_type -> nimi.runtime.v1.RevealLocalAppAssetResponse
+	40,  // 187: nimi.runtime.v1.RuntimeAppService.AdoptLocalAppArtifact:output_type -> nimi.runtime.v1.AdoptLocalAppArtifactResponse
+	43,  // 188: nimi.runtime.v1.RuntimeAppService.PrepareLocalAppLaunch:output_type -> nimi.runtime.v1.PrepareLocalAppLaunchResponse
+	46,  // 189: nimi.runtime.v1.RuntimeAppService.PrepareInstalledAppLaunch:output_type -> nimi.runtime.v1.PrepareInstalledAppLaunchResponse
+	55,  // 190: nimi.runtime.v1.RuntimeAppService.BindLocalAppProcess:output_type -> nimi.runtime.v1.BindLocalAppProcessResponse
+	52,  // 191: nimi.runtime.v1.RuntimeAppService.EndInstalledAppRun:output_type -> nimi.runtime.v1.EndInstalledAppRunResponse
+	54,  // 192: nimi.runtime.v1.RuntimeAppService.GetInstalledAppRunAccess:output_type -> nimi.runtime.v1.GetInstalledAppRunAccessResponse
+	51,  // 193: nimi.runtime.v1.RuntimeAppService.CompleteAppPackageUninstall:output_type -> nimi.runtime.v1.CompleteAppPackageUninstallResponse
+	57,  // 194: nimi.runtime.v1.RuntimeAppService.RebindLocalAppProcess:output_type -> nimi.runtime.v1.RebindLocalAppProcessResponse
+	155, // [155:195] is the sub-list for method output_type
+	115, // [115:155] is the sub-list for method input_type
+	115, // [115:115] is the sub-list for extension type_name
+	115, // [115:115] is the sub-list for extension extendee
+	0,   // [0:115] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_app_proto_init() }
@@ -7881,14 +8282,15 @@ func file_runtime_v1_app_proto_init() {
 	}
 	file_runtime_v1_app_proto_msgTypes[52].OneofWrappers = []any{}
 	file_runtime_v1_app_proto_msgTypes[65].OneofWrappers = []any{}
-	file_runtime_v1_app_proto_msgTypes[78].OneofWrappers = []any{}
+	file_runtime_v1_app_proto_msgTypes[79].OneofWrappers = []any{}
+	file_runtime_v1_app_proto_msgTypes[85].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_app_proto_rawDesc), len(file_runtime_v1_app_proto_rawDesc)),
 			NumEnums:      7,
-			NumMessages:   99,
+			NumMessages:   106,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

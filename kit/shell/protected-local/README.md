@@ -17,12 +17,9 @@ channel, and Runtime boot epoch privately.
 
 On macOS, the trust boundary relies on the fixed root-owned Runtime path and socket,
 `LOCAL_PEERTOKEN` / `LOCAL_PEERPID`, exact PID/EUID/start and exit/exec liveness, and
-strict SecCode validation. The local-development build requires an ad-hoc signature,
-exact signing identifiers, and hardened runtime without consuming a Team ID,
-Apple certificate chain, or notarization result. The mutually exclusive production
-build requires its compile-time Team ID, Apple trust anchor, Developer ID, and
-notarization policy. Neither path consumes release, role, compatibility,
-artifact-hash, or CDHash records.
+strict SecCode validation. Installed builds use the fixed service with the compiled Team ID,
+Apple trust anchor, Developer ID and notarization requirements. Source development
+uses the interactive user's supervised Runtime and its per-user socket.
 
 Windows source D2 derives owner-only named-pipe endpoints from the current OS
 user, binds the pipe server to Desktop's exact child Runtime process, and keeps

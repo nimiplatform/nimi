@@ -3,12 +3,8 @@ type ElectronCommandLine = {
   hasSwitch(name: string): boolean;
 };
 
-declare const __NIMI_MACOS_LOCAL_DEVELOPMENT_BUILD__: boolean;
 declare const __NIMI_ELECTRON_DEVELOPMENT_BUILD__: boolean;
 
-const MACOS_LOCAL_DEVELOPMENT_BUILD =
-  typeof __NIMI_MACOS_LOCAL_DEVELOPMENT_BUILD__ !== 'undefined'
-  && __NIMI_MACOS_LOCAL_DEVELOPMENT_BUILD__;
 const ELECTRON_DEVELOPMENT_BUILD =
   typeof __NIMI_ELECTRON_DEVELOPMENT_BUILD__ !== 'undefined'
   && __NIMI_ELECTRON_DEVELOPMENT_BUILD__;
@@ -29,9 +25,8 @@ const FORBIDDEN_CHROMIUM_SWITCHES = [
 
 export function resolveElectronRuntimeDeploymentProfile(input: {
   electronDevelopmentBuild: boolean;
-  macOSLocalDevelopmentBuild: boolean;
 }): 'local-development' | 'production' {
-  return input.electronDevelopmentBuild || input.macOSLocalDevelopmentBuild
+  return input.electronDevelopmentBuild
     ? 'local-development'
     : 'production';
 }
@@ -40,7 +35,6 @@ export function assertMacOSElectronSecurity(input: {
   platform: NodeJS.Platform;
   commandLine: ElectronCommandLine;
   electronDevelopmentBuild?: boolean;
-  localDevelopmentBuild?: boolean;
 }): void {
   if (input.platform !== 'darwin') return;
   const forbidden = FORBIDDEN_CHROMIUM_SWITCHES.find((name) => input.commandLine.hasSwitch(name));
@@ -52,12 +46,11 @@ export function assertMacOSElectronSecurity(input: {
   const hasRemoteDebuggingPort = input.commandLine.hasSwitch('remote-debugging-port');
   if (!hasRemoteDebuggingAddress && !hasRemoteDebuggingPort) return;
 
-  const localDevelopmentBuild = input.localDevelopmentBuild ?? MACOS_LOCAL_DEVELOPMENT_BUILD;
   const electronDevelopmentBuild = input.electronDevelopmentBuild ?? ELECTRON_DEVELOPMENT_BUILD;
   const address = input.commandLine.getSwitchValue('remote-debugging-address');
   const rawPort = input.commandLine.getSwitchValue('remote-debugging-port');
   const port = Number(rawPort);
-  if (!(localDevelopmentBuild || electronDevelopmentBuild)
+  if (!electronDevelopmentBuild
     || !hasRemoteDebuggingAddress
     || !hasRemoteDebuggingPort
     || address !== '127.0.0.1'

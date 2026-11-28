@@ -1,4 +1,9 @@
 {
+  "sharedAppPrograms": {
+    "title": "共享 App 程序文件",
+    "show": "查看本机文件",
+    "empty": "本机没有共享 App 程序文件。"
+  },
   "pageTitle": "存储与数据",
   "pageDescription": "管理你的数据与存储偏好",
   "cacheCleared": "缓存清理成功。",
@@ -36,6 +41,14 @@
   "checkSyncSummaryRebased": "{{count}} 项路径已更新",
   "checkSyncSummaryRebuilt": "{{count}} 项已重建",
   "checkSyncSummaryAttention": "{{count}} 项需要处理",
+  "checkSyncSummaryNotes": "{{count}} 项供参考",
+  "checkSyncShowNotes": "查看 {{count}} 项参考记录",
+  "checkSyncUnregisteredFiles": "磁盘文件已保留，当前未登记使用",
+  "checkSyncRetainedCache": "已保留可复用的包缓存",
+  "checkSyncRetainedVersion": "已保留当前 Runtime 不支持的版本",
+  "checkSyncFinishedJob": "已结束的环境准备任务",
+  "checkSyncVerifyOnUse": "已找到环境，设置此能力时校验运行模块",
+  "checkSyncVerifiedMaterial": "文件已校验，可按需选用",
   "checkSyncSummaryUnchanged": "{{count}} 项无变化",
   "checkSyncUnchangedToggle": "查看其余 {{count}} 项无变化记录",
   "checkSyncResourceChange": {

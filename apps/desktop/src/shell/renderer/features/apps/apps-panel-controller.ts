@@ -67,6 +67,7 @@ export interface AppsPanelControllerDeps {
   readonly cancelPackageJob: (job: AppPackageJob) => Promise<void>;
   readonly startInstall?: (approvedTargetSelector: Uint8Array) => Promise<AppsInstallStartResult>;
   readonly startUpdate?: (approvedTargetSelector: Uint8Array, launchSelector: Uint8Array, installedVersion: string) => Promise<AppsInstallStartResult>;
+  readonly sharedProgramAction?: (action: 'repair' | 'remove-files', entry: DesktopAppsEntry) => Promise<void>;
   readonly uninstall?: (entry: DesktopAppsEntry) => Promise<void>;
   readonly readAppAIConfig?: (
     appId: string,
@@ -515,6 +516,9 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
           } else {
             failAction(entryKey, appsInstallIntentFailure(result, t));
           }
+        } else if (action === 'repair' || action === 'remove-files') {
+          if (!entry.committedRelease || !deps.sharedProgramAction) throw new Error(t('Apps.actionFailed'));
+          await deps.sharedProgramAction(action, entry);
         } else if (action === 'uninstall') {
           if (!entry.committedRelease || !deps.uninstall) throw new Error('App uninstall is unavailable');
           await deps.uninstall(entry);
@@ -566,7 +570,7 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
         endPendingAction();
       }
     })();
-  }, [beginPendingAction, deps.cancelPackageJob, deps.uninstall, failAction, failActionWith, installIntentController, liveBridge, projection, reload, setProjection, t]);
+  }, [beginPendingAction, deps.cancelPackageJob, deps.sharedProgramAction, deps.uninstall, failAction, failActionWith, installIntentController, liveBridge, projection, reload, setProjection, t]);
 
   const retryProjection = useCallback((): void => {
     setActionFailure(null);

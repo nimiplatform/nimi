@@ -199,64 +199,73 @@ func (m *Manager) audioCppStatusFromRegistryEntry(entry *RegistryEntry) (EngineB
 	if err != nil || entry.Platform != identity.Platform {
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("audio.cpp package platform does not match the current host")
 	}
-	binaryPath := strings.TrimSpace(entry.BinaryPath)
-	if binaryPath == "" || filepath.Base(binaryPath) != identity.ExecutableName {
-		return EngineBinaryDependencyStatus{}, fmt.Errorf("audio.cpp package binary path is missing")
-	}
-	root := filepath.Dir(binaryPath)
-	if len(entry.AudioCppFileSHA256) != len(identity.AdmittedFiles) {
-		return EngineBinaryDependencyStatus{}, fmt.Errorf("audio.cpp package file evidence is incomplete")
-	}
-	for _, name := range identity.AdmittedFiles {
-		artifactPath := filepath.Join(root, name)
-		info, err := os.Lstat(artifactPath)
-		if err != nil {
-			return EngineBinaryDependencyStatus{}, fmt.Errorf("audio.cpp package artifact %s is missing: %w", name, err)
-		}
-		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
-			return EngineBinaryDependencyStatus{}, fmt.Errorf("audio.cpp package artifact %s must be a regular non-symlink file", name)
-		}
-		digest, digestErr := sha256File(artifactPath)
-		expectedDigest := strings.TrimSpace(entry.AudioCppFileSHA256[name])
-		if digestErr != nil || expectedDigest == "" || !strings.EqualFold(digest, expectedDigest) {
-			return EngineBinaryDependencyStatus{}, fmt.Errorf("audio.cpp package artifact %s SHA-256 evidence mismatch", name)
-		}
-	}
-	for _, rejected := range []string{"audiocpp_server.exe", "audiocpp_server", "audiocpp_gguf", "tools", "model_specs"} {
-		if _, err := os.Stat(filepath.Join(root, rejected)); err == nil {
-			return EngineBinaryDependencyStatus{}, fmt.Errorf("audio.cpp package contains rejected product entrypoint %s", rejected)
-		} else if !os.IsNotExist(err) {
-			return EngineBinaryDependencyStatus{}, fmt.Errorf("verify rejected audio.cpp package entrypoint %s: %w", rejected, err)
-		}
-	}
-	info, err := os.Lstat(binaryPath)
-	if err != nil {
-		return EngineBinaryDependencyStatus{}, fmt.Errorf("stat audio.cpp CLI: %w", err)
-	}
-	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || identity.Platform == "darwin/arm64" && info.Mode().Perm()&0111 == 0 {
-		return EngineBinaryDependencyStatus{}, fmt.Errorf("audio.cpp CLI must be a regular executable non-symlink file")
-	}
 	if !strings.EqualFold(strings.TrimSpace(entry.SHA256), identity.ArchiveSHA256) || strings.TrimSpace(entry.AssetName) != identity.AssetName || strings.TrimSpace(entry.AcceleratorPlane) != identity.AcceleratorPlane {
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("audio.cpp package source identity mismatch")
 	}
-	binaryDigest, err := sha256File(binaryPath)
-	if err != nil || strings.TrimSpace(entry.BinarySHA256) == "" || !strings.EqualFold(binaryDigest, strings.TrimSpace(entry.BinarySHA256)) {
-		return EngineBinaryDependencyStatus{}, fmt.Errorf("audio.cpp package binary SHA-256 evidence mismatch")
-	}
-	if !strings.EqualFold(strings.TrimSpace(entry.AudioCppFileSHA256[identity.ExecutableName]), strings.TrimSpace(entry.BinarySHA256)) {
-		return EngineBinaryDependencyStatus{}, fmt.Errorf("audio.cpp package CLI evidence is inconsistent")
+	size, err := verifyAudioCppRecordedFiles(entry, identity)
+	if err != nil {
+		return EngineBinaryDependencyStatus{}, err
 	}
 	return EngineBinaryDependencyStatus{
 		Engine:           string(EngineAudioCPP),
 		Version:          AudioCppPackageVersion,
-		BinaryPath:       binaryPath,
-		BinarySizeBytes:  info.Size(),
+		BinaryPath:       strings.TrimSpace(entry.BinaryPath),
+		BinarySizeBytes:  size,
 		SHA256:           identity.ArchiveSHA256,
 		Platform:         identity.Platform,
 		AssetName:        identity.AssetName,
 		AcceleratorPlane: identity.AcceleratorPlane,
 		Detail:           "audio.cpp v" + AudioCppPackageVersion + " official " + identity.Platform + " CLI package verified and promoted",
 	}, nil
+}
+
+// verifyAudioCppRecordedFiles checks the installed payload without granting execution to its version.
+func verifyAudioCppRecordedFiles(entry *RegistryEntry, identity AudioCppPackageIdentity) (int64, error) {
+	binaryPath := strings.TrimSpace(entry.BinaryPath)
+	if binaryPath == "" || filepath.Base(binaryPath) != identity.ExecutableName {
+		return 0, fmt.Errorf("audio.cpp package binary path is missing")
+	}
+	root := filepath.Dir(binaryPath)
+	if len(entry.AudioCppFileSHA256) != len(identity.AdmittedFiles) {
+		return 0, fmt.Errorf("audio.cpp package file evidence is incomplete")
+	}
+	for _, name := range identity.AdmittedFiles {
+		artifactPath := filepath.Join(root, name)
+		info, err := os.Lstat(artifactPath)
+		if err != nil {
+			return 0, fmt.Errorf("audio.cpp package artifact %s is missing: %w", name, err)
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			return 0, fmt.Errorf("audio.cpp package artifact %s must be a regular non-symlink file", name)
+		}
+		digest, digestErr := sha256File(artifactPath)
+		expectedDigest := strings.TrimSpace(entry.AudioCppFileSHA256[name])
+		if digestErr != nil || expectedDigest == "" || !strings.EqualFold(digest, expectedDigest) {
+			return 0, fmt.Errorf("audio.cpp package artifact %s SHA-256 evidence mismatch", name)
+		}
+	}
+	for _, rejected := range []string{"audiocpp_server.exe", "audiocpp_server", "audiocpp_gguf", "tools", "model_specs"} {
+		if _, err := os.Stat(filepath.Join(root, rejected)); err == nil {
+			return 0, fmt.Errorf("audio.cpp package contains rejected product entrypoint %s", rejected)
+		} else if !os.IsNotExist(err) {
+			return 0, fmt.Errorf("verify rejected audio.cpp package entrypoint %s: %w", rejected, err)
+		}
+	}
+	info, err := os.Lstat(binaryPath)
+	if err != nil {
+		return 0, fmt.Errorf("stat audio.cpp CLI: %w", err)
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || identity.Platform == "darwin/arm64" && info.Mode().Perm()&0111 == 0 {
+		return 0, fmt.Errorf("audio.cpp CLI must be a regular executable non-symlink file")
+	}
+	binaryDigest, err := sha256File(binaryPath)
+	if err != nil || strings.TrimSpace(entry.BinarySHA256) == "" || !strings.EqualFold(binaryDigest, strings.TrimSpace(entry.BinarySHA256)) {
+		return 0, fmt.Errorf("audio.cpp package binary SHA-256 evidence mismatch")
+	}
+	if !strings.EqualFold(strings.TrimSpace(entry.AudioCppFileSHA256[identity.ExecutableName]), strings.TrimSpace(entry.BinarySHA256)) {
+		return 0, fmt.Errorf("audio.cpp package CLI evidence is inconsistent")
+	}
+	return info.Size(), nil
 }
 
 func audioCppPackageFileSHA256(root string) (map[string]string, error) {

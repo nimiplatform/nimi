@@ -107,6 +107,9 @@ func (s *Service) rebuildManagedModelDownloadResumePlan(transferID string) (mana
 	}
 	bytesReceived, err := managedModelDownloadStagedBytes(modelsRoot, transferID, managedModelDownloadStagingFiles(spec))
 	if err != nil {
+		if errors.Is(err, os.ErrPermission) {
+			return managedModelDownloadResumePlan{}, runtimev1.ReasonCode_AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED.String(), modelObjectLinkSupportRPCError(err)
+		}
 		reason := runtimev1.ReasonCode_AI_LOCAL_MODEL_UNAVAILABLE.String()
 		return managedModelDownloadResumePlan{}, reason, grpcerr.WrapWithReasonCode(
 			codes.FailedPrecondition,
@@ -344,7 +347,12 @@ func (s *Service) installManagedDownloadedModelWithTransfer(
 		return cause
 	}
 	if err := s.ensureModelObjectLinkSupport(modelsRoot); err != nil {
-		return nil, transferID, fail(modelObjectLinkSupportRPCError(err), false)
+		cause := modelObjectLinkSupportRPCError(err)
+		// A fresh acquisition has no files to clean before the link probe.
+		// A resumed acquisition still owns its already staged data.
+		reason, _ := grpcerr.ExtractReasonCode(cause)
+		retryable := strings.TrimSpace(restoredTransferID) != ""
+		return nil, transferID, managedModelTransferTerminalError(cause, s.failTransferWithReason(transferID, cause.Error(), reason.String(), retryable))
 	}
 	checkActive := func() error {
 		if err := ctx.Err(); err != nil {
@@ -431,7 +439,9 @@ func (s *Service) installManagedDownloadedModelWithTransfer(
 				// object already exists, so this position is reused, not received.
 				_ = os.Remove(targetPath + ".download")
 				_ = os.Remove(targetPath)
-				s.pinModelObject(expected, transferID)
+				if err := s.pinModelObject(expected, transferID); err != nil {
+					return nil, transferID, fail(err, true)
+				}
 				reusedBytes += size
 				verifiedFiles = append(verifiedFiles, modelDistributionFile{RelativePath: relativeFile, SHA256: expected, SizeBytes: size, NonExecutableContent: nonExecutable})
 				s.updateTransferReuse(transferID, "verify", received+pendingStaged, reusedBytes, "reusing verified local content for "+relativeFile)
@@ -497,7 +507,9 @@ func (s *Service) installManagedDownloadedModelWithTransfer(
 		if _, _, err := publishModelObjectIfAbsent(modelsRoot, expected, targetPath); err != nil {
 			return nil, transferID, fail(err, false)
 		}
-		s.pinModelObject(expected, transferID)
+		if err := s.pinModelObject(expected, transferID); err != nil {
+			return nil, transferID, fail(err, true)
+		}
 		received += size
 		verifiedFiles = append(verifiedFiles, modelDistributionFile{RelativePath: relativeFile, SHA256: expected, SizeBytes: size, NonExecutableContent: nonExecutable})
 		s.updateTransferReuse(transferID, "download", received+pendingStaged, reusedBytes, "verified "+relativeFile)

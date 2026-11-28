@@ -151,14 +151,10 @@ import { CLOSE_PARTNER_CHAT_NOTICE, OPEN_PARTNER_CHAT_NOTICE, SHOW_PARTNER_CHAT_
 
 const APP_ID = 'nimi.desktop';
 const ELECTRON_RUNTIME_EVENT_CHANNEL_PREFIX = 'nimi:runtime:event:';
-declare const __NIMI_MACOS_LOCAL_DEVELOPMENT_BUILD__: boolean;
 declare const __NIMI_ELECTRON_DEVELOPMENT_BUILD__: boolean;
-const MACOS_LOCAL_DEVELOPMENT_BUILD = typeof __NIMI_MACOS_LOCAL_DEVELOPMENT_BUILD__ !== 'undefined'
-  && __NIMI_MACOS_LOCAL_DEVELOPMENT_BUILD__;
 const ELECTRON_DEVELOPMENT_BUILD = typeof __NIMI_ELECTRON_DEVELOPMENT_BUILD__ !== 'undefined'
   && __NIMI_ELECTRON_DEVELOPMENT_BUILD__;
 const SOURCE_PER_USER_RUNTIME_D2 = ELECTRON_DEVELOPMENT_BUILD
-  && !MACOS_LOCAL_DEVELOPMENT_BUILD
   && (
     (process.platform === 'darwin' && process.env.NIMI_MACOS_SOURCE_LOCAL_DEVELOPMENT === '1')
     || (process.platform === 'win32' && process.env.NIMI_WINDOWS_SOURCE_LOCAL_DEVELOPMENT === '1')
@@ -327,7 +323,7 @@ const desktopQuitCoordinator = createDesktopQuitCoordinator({
   },
 });
 
-app.setName(MACOS_LOCAL_DEVELOPMENT_BUILD ? 'Nimi Dev' : 'Nimi');
+app.setName('Nimi');
 if (process.platform === 'win32') {
   // Explorer resolves matching installed shortcuts before the window icon.
   // Keep the workspace Electron carrier separate from installed Home.
@@ -347,7 +343,7 @@ if (SOURCE_PER_USER_RUNTIME_D2) {
 configureDesktopElectronChromiumRuntime();
 
 const unregisterProductionService = process.platform === 'darwin' && app.isPackaged
-  && !ELECTRON_DEVELOPMENT_BUILD && !MACOS_LOCAL_DEVELOPMENT_BUILD
+  && !ELECTRON_DEVELOPMENT_BUILD
   && process.argv.includes('--unregister-runtime-service');
 // The single-instance lock keeps its fixed location: it is requested before
 // the profile preflight moves userData, so modes and roots never split Home.
@@ -528,7 +524,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
     const updateCacheRoot = process.platform === 'darwin'
       ? path.join(app.getPath('home'), 'Library', 'Caches', 'ai.nimi.product-update')
       : process.platform === 'win32' ? windowsUpdateCacheRoot() : path.join(app.getPath('userData'), 'product-updates');
-    const productionUpdate = app.isPackaged && !ELECTRON_DEVELOPMENT_BUILD && !MACOS_LOCAL_DEVELOPMENT_BUILD;
+    const productionUpdate = app.isPackaged && !ELECTRON_DEVELOPMENT_BUILD;
     productUpdateAdapter ??= process.platform === 'win32' ? new WindowsProductUpdateAdapter(updateCacheRoot, productionUpdate) : new MacOSProductUpdateAdapter(updateCacheRoot, productionUpdate);
     const windowsUpdate = productUpdateAdapter instanceof WindowsProductUpdateAdapter ? productUpdateAdapter : undefined;
     const updateFailureStore = new ProductUpdateFailureStore(updateCacheRoot, windowsUpdate ? (file) => windowsUpdate.validatePrivateFile(file) : undefined);
@@ -603,7 +599,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
     installedAppHost = createDesktopInstalledAppHost(undefined, appLaunchGate, executionNotices.observe, authorizeSystemEntryFocus);
     const runtimeDeploymentProfile = resolveElectronRuntimeDeploymentProfile({
       electronDevelopmentBuild: ELECTRON_DEVELOPMENT_BUILD,
-      macOSLocalDevelopmentBuild: MACOS_LOCAL_DEVELOPMENT_BUILD,
+
     });
     const fixedRuntimeLifecycleHost = fixedRuntimeHost ?? createNimiElectronRuntimeLifecycleHost(
       PROTECTED_DESKTOP_RUNTIME_TRANSPORT_REF,
@@ -802,7 +798,10 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       resolveDataRoot: resolveProductControlSupportDataRoot,
     });
     chatAiStoreHost = createDesktopElectronChatAiStoreHost({
-      resolveSelectedDataRoot: productControlHost.resolveReadyDataRoot,
+      resolveSelectedDataRoot: async () => {
+        await productControlHost.resolveReadyDataRoot();
+        return path.join(await productControlHost.resolveHostProfileScope(), 'desktop');
+      },
       resolveTurnScope: async () => {
         const signal = registeredRuntimeBridge?.captureDesktopFormalScope?.();
         const account = await registeredRuntimeBridge?.readDesktopAccountSessionStatus?.();
@@ -903,10 +902,9 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         return resolveDesktopAvatarFormalPresentation(host, request);
       },
       resolveAppPrivateDataRoot: async () => path.join(
-        await resolveProductControlDataRoot(),
-        'apps',
-        'nimi.avatar',
-        'data',
+        await productControlHost.resolveHostProfileScope(),
+        'desktop',
+        'bundled-avatar',
       ),
       localAssetProtocolHost,
       revalidateFormalPresentationForMaterialization: async ({
@@ -1392,7 +1390,6 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
     await shutdownBeforeQuit().catch(() => undefined);
     const failure = resolveDesktopBootstrapFailurePresentation(error, {
       sourcePerUserRuntimeD2: SOURCE_PER_USER_RUNTIME_D2,
-      macOSLocalDevelopmentBuild: MACOS_LOCAL_DEVELOPMENT_BUILD,
       avatarOnlyDevelopmentMode: AVATAR_ONLY_DEVELOPMENT_MODE,
     });
     for (const line of failure.stderrLines) {
@@ -1458,7 +1455,6 @@ function resolveDesktopBootstrapFailurePresentation(
   error: unknown,
   options: Readonly<{
     readonly sourcePerUserRuntimeD2: boolean;
-    readonly macOSLocalDevelopmentBuild: boolean;
     readonly avatarOnlyDevelopmentMode: boolean;
   }>,
 ): DesktopBootstrapFailurePresentation {
@@ -1493,11 +1489,7 @@ function resolveDesktopBootstrapFailurePresentation(
       ? (failureMessage && failureMessage !== failureCode
         ? `Nimi Home bootstrap failed (${failureCode}): ${failureMessage}`
         : `Nimi Home bootstrap failed (${failureCode}). Inspect the terminal output for details.`)
-      : options.macOSLocalDevelopmentBuild
-        ? (failureMessage && failureMessage !== failureCode
-          ? `Nimi Dev bootstrap failed (${failureCode}): ${failureMessage} Start it with "pnpm dev:runtime -- --desktop" and inspect the terminal output.`
-          : `Nimi Dev bootstrap failed (${failureCode}). Start it with "pnpm dev:runtime -- --desktop" and inspect the terminal output.`)
-        : 'The verified Desktop carrier could not be initialized. Repair the Nimi installation and try again.';
+      : 'The verified Desktop carrier could not be initialized. Repair the Nimi installation and try again.';
   return {
     failureCode,
     failureMessage,

@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/nimiplatform/nimi/runtime/internal/sharedpublish"
 	"github.com/oklog/ulid/v2"
 )
 
@@ -364,6 +365,9 @@ func publishModelObjectIfAbsent(modelsRoot string, digest string, stagedPath str
 	if err := os.MkdirAll(filepath.Dir(objectPath), 0o755); err != nil {
 		return modelFileIdentity{}, false, fmt.Errorf("prepare model object directory: %w", err)
 	}
+	if err := sharedpublish.PrepareTree(stagedPath, filepath.Dir(objectPath)); err != nil {
+		return modelFileIdentity{}, false, fmt.Errorf("prepare shared model object: %w", err)
+	}
 	linkErr := os.Link(stagedPath, objectPath)
 	if linkErr == nil {
 		identity, _, err := modelFileIdentityOf(objectPath)
@@ -501,14 +505,52 @@ func (s *Service) addModelObjectHoldLocked(digest string, transferID string, kin
 
 // pinModelObject converts or creates an object hold: the transfer references
 // a published object until its result commits or it is cancelled.
-func (s *Service) pinModelObject(digest string, transferID string) {
+func (s *Service) pinModelObject(digest string, transferID string) error {
 	key := normalizeExactSHA256Hex(digest)
+	if s.readPublishedModelManifests && transferID != "" {
+		if err := s.linkTransferObject(s.localModelsPathSnapshot(), key, transferID); err != nil {
+			return err
+		}
+	}
 	s.modelObjectMu.Lock()
 	defer s.modelObjectMu.Unlock()
 	if owner, active := s.modelObjectWriters[key]; active && owner == transferID {
 		delete(s.modelObjectWriters, key)
 	}
 	s.addModelObjectHoldLocked(key, transferID, modelObjectHoldObject)
+	return nil
+}
+
+// A private hard link protects a published object while this environment is
+// stopped. Another Runtime can see the link count without opening this store.
+func (s *Service) linkTransferObject(modelsRoot, digest, transferID string) error {
+	if !filepath.IsLocal(transferID) || filepath.Base(transferID) != transferID || !filepath.IsAbs(s.modelAssetStorePath) {
+		return errors.New("invalid private model transfer path")
+	}
+	object, err := modelObjectPath(modelsRoot, digest)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(filepath.Dir(s.modelAssetStorePath), "model-object-holds", transferID)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	pin := filepath.Join(dir, digest)
+	if err := os.Link(object, pin); !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	source, err := os.Lstat(object)
+	if err != nil {
+		return err
+	}
+	held, err := os.Lstat(pin)
+	if err != nil {
+		return err
+	}
+	if !source.Mode().IsRegular() || !os.SameFile(source, held) {
+		return errors.New("private transfer holds a different model object")
+	}
+	return nil
 }
 
 // Guard a potentially published object before inspecting its path. Preserve
@@ -554,6 +596,12 @@ func (s *Service) releaseModelObjectWriters(transferID string) {
 
 // releaseModelObjectHolds drops every hold and writer grant transferID owns.
 func (s *Service) releaseModelObjectHolds(transferID string) {
+	if s.readPublishedModelManifests && filepath.IsAbs(s.modelAssetStorePath) && filepath.IsLocal(transferID) && filepath.Base(transferID) == transferID {
+		dir := filepath.Join(filepath.Dir(s.modelAssetStorePath), "model-object-holds", transferID)
+		if err := os.RemoveAll(dir); err != nil {
+			s.logger.Warn("release private model object links", "error", err)
+		}
+	}
 	s.modelObjectMu.Lock()
 	defer s.modelObjectMu.Unlock()
 	for digest, owner := range s.modelObjectWriters {

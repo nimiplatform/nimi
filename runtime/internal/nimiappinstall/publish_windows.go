@@ -17,10 +17,14 @@ func isReleaseRenameBusy(err error) bool {
 }
 
 func publishStagedRelease(root *os.Root, stagedName, finalName string) error {
+	return publishPackageTree(root, stagedName, root, finalName)
+}
+
+func publishPackageTree(work *os.Root, stagedName string, root *os.Root, finalName string) error {
 	if root == nil || !runtimeOwnedChild(stagedName) || !runtimeOwnedChild(finalName) || stagedName == finalName {
 		return ErrReleasePublication
 	}
-	staged, err := root.Lstat(stagedName)
+	staged, err := work.Lstat(stagedName)
 	if err != nil || !staged.IsDir() || staged.Mode()&os.ModeSymlink != 0 {
 		return fmt.Errorf("validate staged App release: %w", errors.Join(ErrReleasePublication, err))
 	}
@@ -33,7 +37,7 @@ func publishStagedRelease(root *os.Root, stagedName, finalName string) error {
 	if !filepath.IsAbs(rootPath) || rootPath != root.Name() {
 		return ErrReleasePublication
 	}
-	stagedPath := filepath.Join(rootPath, stagedName)
+	stagedPath := filepath.Join(work.Name(), stagedName)
 	finalPath := filepath.Join(rootPath, finalName)
 	if !strings.EqualFold(filepath.VolumeName(stagedPath), filepath.VolumeName(finalPath)) {
 		return ErrReleasePublication
@@ -49,7 +53,7 @@ func publishStagedRelease(root *os.Root, stagedName, finalName string) error {
 	if err := windows.MoveFileEx(stagedPointer, finalPointer, windows.MOVEFILE_WRITE_THROUGH); err != nil {
 		return fmt.Errorf("durably publish App release: %w", errors.Join(ErrReleasePublication, err))
 	}
-	if _, err := root.Lstat(stagedName); !errors.Is(err, os.ErrNotExist) {
+	if _, err := work.Lstat(stagedName); !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("verify staged App release removal: %w", errors.Join(ErrReleasePublication, err))
 	}
 	final, err := root.Lstat(finalName)

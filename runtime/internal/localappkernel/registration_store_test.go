@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/nimiplatform/nimi/runtime/internal/config"
 )
 
 func TestCanonicalRegistrationDatabasePathAndHostInstallIDAreRequired(t *testing.T) {
@@ -20,7 +18,7 @@ func TestCanonicalRegistrationDatabasePathAndHostInstallIDAreRequired(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(root, "apps", "local-app-kernel.db"); path != want {
+	if want := filepath.Join(root, "core", "local-app-kernel.db"); path != want {
 		t.Fatalf("database path = %q, want %q", path, want)
 	}
 	identity := mustWindowsIdentity(t, "S-1-5-21-100-200-300-1001")
@@ -45,8 +43,8 @@ func TestSourceRegistrationSharesDataRootWithoutOpeningInstalledStore(t *testing
 		t.Fatal(err)
 	}
 	options := Options{HostInstallID: "source-home", DataRoot: root}
-	firstID := config.GenerateRuntimeID()
-	first, err := OpenSourceDevelopmentSQLite(ctx, identity, options, firstID)
+	firstDirectory := filepath.Join(root, "dev", "local")
+	first, err := OpenEnvironmentSQLite(ctx, firstDirectory, identity, options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,13 +52,13 @@ func TestSourceRegistrationSharesDataRootWithoutOpeningInstalledStore(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.DataRoot() != root || first.PackageRoot() == filepath.Join(root, "apps", "packages") {
+	if first.DataRoot() != root || first.PackageRoot() != filepath.Join(root, "apps", "packages") {
 		t.Fatalf("source root = %q, package root = %q", first.DataRoot(), first.PackageRoot())
 	}
 	if err := first.Close(); err != nil {
 		t.Fatal(err)
 	}
-	second, err := OpenSourceDevelopmentSQLite(ctx, identity, options, config.GenerateRuntimeID())
+	second, err := OpenEnvironmentSQLite(ctx, filepath.Join(root, "dev", "official"), identity, options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +66,7 @@ func TestSourceRegistrationSharesDataRootWithoutOpeningInstalledStore(t *testing
 	if rows, err := second.Registrations().ListStatuses(ctx); err != nil || len(rows) != 0 {
 		t.Fatalf("another source Runtime saw a registration: %+v, err = %v", rows, err)
 	}
-	resumed, err := OpenSourceDevelopmentSQLite(ctx, identity, options, firstID)
+	resumed, err := OpenEnvironmentSQLite(ctx, firstDirectory, identity, options)
 	if err != nil {
 		t.Fatal(err)
 	}

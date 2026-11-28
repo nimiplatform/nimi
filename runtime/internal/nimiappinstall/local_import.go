@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -73,16 +74,16 @@ func (coordinator *Coordinator) PrepareLocalPackage(ctx context.Context, selecte
 	}
 	selector := hex.EncodeToString(random[:])
 	directory := filepath.Join(packageWorkDirectory, "candidate-"+selector)
-	if err := coordinator.packagesRoot.Mkdir(directory, 0o700); err != nil {
+	if err := coordinator.workRoot.Mkdir(directory, 0o700); err != nil {
 		return LocalPackagePreview{}, err
 	}
 	retained := false
 	defer func() {
 		if !retained {
-			_ = coordinator.packagesRoot.RemoveAll(directory)
+			_ = coordinator.workRoot.RemoveAll(directory)
 		}
 	}()
-	root, err := coordinator.packagesRoot.OpenRoot(directory)
+	root, err := coordinator.workRoot.OpenRoot(directory)
 	if err != nil {
 		return LocalPackagePreview{}, err
 	}
@@ -107,7 +108,7 @@ func (coordinator *Coordinator) PrepareLocalPackage(ctx context.Context, selecte
 	if err := errors.Join(copyErr, syncErr, sealErr, closeErr); err != nil {
 		return LocalPackagePreview{}, fmt.Errorf("copy selected App package: %w", err)
 	}
-	archivePath := filepath.Join(coordinator.packagesPath, directory, "package.nimiapp")
+	archivePath := filepath.Join(coordinator.workPath, directory, "package.nimiapp")
 	metadata, err := nimiapppackage.InspectLocal(ctx, archivePath, targetOS, targetArch)
 	if err != nil {
 		return LocalPackagePreview{}, err
@@ -158,7 +159,7 @@ func (coordinator *Coordinator) DiscardLocalPackage(ctx context.Context, selecto
 	if candidate == nil {
 		return nil
 	}
-	if err := coordinator.packagesRoot.RemoveAll(candidate.directory); err != nil {
+	if err := coordinator.workRoot.RemoveAll(candidate.directory); err != nil {
 		return err
 	}
 	candidate.timer.Stop()
@@ -194,7 +195,7 @@ func (coordinator *Coordinator) StartLocalPackage(ctx context.Context, selector,
 		if current.RegistrationHandle != installedHandle || current.Version != installedVersion {
 			return localappkernel.PackageJob{}, ErrLocalCandidate
 		}
-		if semver.Compare("v"+metadata.Expected.Version, "v"+current.Version) <= 0 {
+		if semver.Compare("v"+metadata.Expected.Version, "v"+current.Version) < 0 {
 			return localappkernel.PackageJob{}, ErrAppAlreadyInstalled
 		}
 		if requireStopped == nil {
@@ -204,21 +205,47 @@ func (coordinator *Coordinator) StartLocalPackage(ctx context.Context, selector,
 			return localappkernel.PackageJob{}, err
 		}
 		kind, previous = localappkernel.PackageJobUpdate, &current
+		if metadata.Expected.Version == current.Version {
+			configJSON, err := coordinator.lifecycle.ReadLaunchConfig(ctx, installedHandle, current.ReleaseRef)
+			if err != nil {
+				return localappkernel.PackageJob{}, err
+			}
+			var config installedLaunchConfig
+			if err := json.Unmarshal(configJSON, &config); err != nil || config.Expected.ArchiveSHA256 != metadata.Expected.ArchiveSHA256 {
+				return localappkernel.PackageJob{}, ErrLocalCandidate
+			}
+			registration, err := coordinator.kernel.Registrations().GetByHandle(ctx, installedHandle)
+			if err != nil {
+				return localappkernel.PackageJob{}, err
+			}
+			missing, err := ProgramFilesMissing(registration)
+			if err != nil {
+				return localappkernel.PackageJob{}, err
+			}
+			if !missing {
+				return localappkernel.PackageJob{}, ErrAppAlreadyInstalled
+			}
+			kind = localappkernel.PackageJobRepair
+		}
 	} else if !errors.Is(err, localappkernel.ErrCommittedReleaseNotFound) {
 		return localappkernel.PackageJob{}, err
 	} else if installedHandle != "" || installedVersion != "" {
 		return localappkernel.PackageJob{}, ErrUpdateUnavailable
 	}
+	targetRef := localPackageLineageBase + selector
+	if kind == localappkernel.PackageJobRepair {
+		targetRef = current.ReleaseRef
+	}
 	total := uint64(metadata.Expected.ArchiveSize)
 	job, err := coordinator.lifecycle.Begin(ctx, localappkernel.BeginPackageJobInput{
 		AppID: metadata.Expected.AppID, SourceClass: localappkernel.SourceClassUserImported, Kind: kind,
-		TargetRef: localPackageLineageBase + selector, ProgressBasis: localappkernel.PackageProgressBytes, BytesTotal: &total, Cancelable: true,
+		TargetRef: targetRef, ProgressBasis: localappkernel.PackageProgressBytes, BytesTotal: &total, Cancelable: true,
 		DisplayName: metadata.DisplayName, TargetVersion: metadata.Expected.Version, TargetOS: metadata.Expected.OS, TargetArch: metadata.Expected.Arch, PreviousRelease: previous,
 	})
 	if err != nil {
 		return localappkernel.PackageJob{}, err
 	}
-	if err := coordinator.packagesRoot.Rename(candidate.directory, filepath.Join(packageWorkDirectory, job.JobID)); err != nil {
+	if err := coordinator.workRoot.Rename(candidate.directory, filepath.Join(packageWorkDirectory, job.JobID)); err != nil {
 		_, failErr := coordinator.lifecycle.Fail(context.WithoutCancel(ctx), job.JobID, job.Phase, "local-read-failed")
 		return localappkernel.PackageJob{}, errors.Join(err, failErr)
 	}
@@ -242,7 +269,7 @@ func (coordinator *Coordinator) runLocalPackage(ctx context.Context, worker *ins
 		coordinator.workersWG.Done()
 	}()
 	work := filepath.Join(packageWorkDirectory, job.JobID)
-	root, err := coordinator.packagesRoot.OpenRoot(work)
+	root, err := coordinator.workRoot.OpenRoot(work)
 	if err == nil {
 		var advanced localappkernel.PackageJob
 		advanced, err = coordinator.advanceInstall(ctx, job, localappkernel.PackageJobVerifying, uint64(metadata.Expected.ArchiveSize))
@@ -253,20 +280,20 @@ func (coordinator *Coordinator) runLocalPackage(ctx context.Context, worker *ins
 		}
 	}
 	if err != nil {
-		_ = coordinator.failInstall(ctx, job, err, false)
+		_ = coordinator.failInstall(ctx, job, err)
 		return
 	}
-	_, err = coordinator.finishPackageInstall(ctx, job, filepath.Join(coordinator.packagesPath, work, "package.nimiapp"), root, metadata.Expected,
+	_, err = coordinator.finishPackageInstall(ctx, job, filepath.Join(coordinator.workPath, work, "package.nimiapp"), root, metadata.Expected, nimiapppackage.Materialized{}, "",
 		func(materialized nimiapppackage.Materialized) localappkernel.RegisterInstalledInput {
-			return coordinator.localRegistrationInput(metadata, job.TargetRef, job.JobID, materialized)
+			return coordinator.localRegistrationInput(metadata, job.TargetRef, materialized)
 		}, nil)
 	if err != nil && coordinator.logger != nil {
 		coordinator.logger.Error("local App package operation failed", "job_id", job.JobID, "error", err)
 	}
 }
 
-func (coordinator *Coordinator) localRegistrationInput(metadata nimiapppackage.LocalMetadata, lineage, releaseName string, materialized nimiapppackage.Materialized) localappkernel.RegisterInstalledInput {
-	root := filepath.Join(coordinator.packagesPath, packageReleaseDirectory, releaseName)
+func (coordinator *Coordinator) localRegistrationInput(metadata nimiapppackage.LocalMetadata, lineage string, materialized nimiapppackage.Materialized) localappkernel.RegisterInstalledInput {
+	root := materialized.Root
 	var digest protectedlocal.Identifier
 	copy(digest[:], materialized.HostExecutableSHA256[:])
 	return localappkernel.RegisterInstalledInput{

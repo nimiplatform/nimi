@@ -1,4 +1,9 @@
 {
+  "sharedAppPrograms": {
+    "title": "Shared app program files",
+    "show": "Show files on this device",
+    "empty": "There are no shared app programs on this device."
+  },
   "pageTitle": "Storage & Data",
   "pageDescription": "Manage your data and storage preferences",
   "cacheCleared": "Cache cleared successfully.",
@@ -36,6 +41,14 @@
   "checkSyncSummaryRebased": "{{count}} path-updated",
   "checkSyncSummaryRebuilt": "{{count}} rebuilt",
   "checkSyncSummaryAttention": "{{count}} need attention",
+  "checkSyncSummaryNotes": "{{count}} informational",
+  "checkSyncShowNotes": "Show {{count}} informational items",
+  "checkSyncUnregisteredFiles": "Files kept on disk without an active registration",
+  "checkSyncRetainedCache": "Package cache kept for reuse",
+  "checkSyncRetainedVersion": "Files kept from a version this Runtime does not support",
+  "checkSyncFinishedJob": "Past setup job",
+  "checkSyncVerifyOnUse": "Environment found. Native modules are verified during setup",
+  "checkSyncVerifiedMaterial": "Files verified and available for selection",
   "checkSyncSummaryUnchanged": "{{count}} unchanged",
   "checkSyncUnchangedToggle": "Show {{count}} unchanged items",
   "checkSyncResourceChange": {

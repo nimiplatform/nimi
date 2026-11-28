@@ -18,7 +18,6 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/nimiplatform/nimi/runtime/internal/apphostprofile"
-	"github.com/nimiplatform/nimi/runtime/internal/config"
 )
 
 const identifierAllocationAttempts = 8
@@ -71,6 +70,7 @@ type Kernel struct {
 	hostInstallID    string
 	dataRoot         string
 	packageRoot      string
+	packageWorkRoot  string
 	random           io.Reader
 	now              func() time.Time
 	mu               sync.Mutex
@@ -94,18 +94,14 @@ func CanonicalRegistrationDatabasePath(dataRoot string) (string, error) {
 	if root == "." || !filepath.IsAbs(root) {
 		return "", fmt.Errorf("%w: data root", ErrInvalidArgument)
 	}
-	return filepath.Join(root, "apps", "local-app-kernel.db"), nil
+	return filepath.Join(root, "core", "local-app-kernel.db"), nil
 }
 
-// OpenSourceDevelopmentSQLite binds registration and package state to this
-// source Runtime's verified installation while retaining the selected data root.
+// OpenEnvironmentSQLite opens the store in the state directory already bound by
+// Runtime while keeping the logical data root for App identity and Host paths.
 // @nimi-authority: rule.nimi.platform.core-protocol.development-topology
-func OpenSourceDevelopmentSQLite(ctx context.Context, identity VerifiedLocalOSUserIdentity, options Options, runtimeID string) (*Kernel, error) {
-	directory, err := config.SourceRuntimeDataDirectory(options.DataRoot, config.DataPlaneRootApps, runtimeID)
-	if err != nil {
-		return nil, err
-	}
-	return openSQLite(ctx, filepath.Join(directory, "local-app-kernel.db"), identity, options)
+func OpenEnvironmentSQLite(ctx context.Context, stateDirectory string, identity VerifiedLocalOSUserIdentity, options Options) (*Kernel, error) {
+	return openSQLite(ctx, filepath.Join(stateDirectory, "local-app-kernel.db"), identity, options)
 }
 
 func OpenSelectedRootSQLite(ctx context.Context, identity VerifiedLocalOSUserIdentity, options Options) (*Kernel, error) {
@@ -153,9 +149,7 @@ func openSQLite(ctx context.Context, databasePath string, identity VerifiedLocal
 	if err != nil {
 		return nil, err
 	}
-	if err := prepareNewAppDirectory(filepath.Dir(absolutePath), identity); err != nil {
-		return nil, err
-	}
+	packageRoot := filepath.Join(dataRoot, "apps", "packages")
 	dsn := "file:" + filepath.ToSlash(absolutePath) + "?_pragma=foreign_keys(ON)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_txlock=immediate"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -165,8 +159,8 @@ func openSQLite(ctx context.Context, databasePath string, identity VerifiedLocal
 	db.SetMaxIdleConns(1)
 	kernel := &Kernel{
 		db: db, anchor: anchor, hostInstallID: options.HostInstallID, dataRoot: dataRoot,
-		packageRoot: filepath.Join(filepath.Dir(absolutePath), "packages"),
-		random:      options.Random, now: options.Now,
+		packageRoot: packageRoot, packageWorkRoot: filepath.Join(filepath.Dir(absolutePath), "package-work"),
+		random: options.Random, now: options.Now,
 	}
 	if kernel.random == nil {
 		kernel.random = rand.Reader
@@ -460,6 +454,10 @@ func (kernel *Kernel) DataRoot() string {
 }
 
 // PackageRoot is the managed software directory for this registration store.
+func (kernel *Kernel) PackageWorkRoot() string {
+	return kernel.packageWorkRoot
+}
+
 func (kernel *Kernel) PackageRoot() string {
 	return kernel.packageRoot
 }

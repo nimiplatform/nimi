@@ -576,6 +576,10 @@ func (s *Service) ListCommittedAppReleases(
 		if err != nil {
 			return nil, appPackageInventoryReadError(err)
 		}
+		value.ProgramFilesMissing, err = nimiappinstall.ProgramFilesMissing(registration)
+		if err != nil {
+			return nil, appPackageInventoryReadError(err)
+		}
 		value.DisplayName = registration.DisplayName
 		value.AppAccess = append([]string(nil), registration.RawDeclaration...)
 		projected = append(projected, value)
@@ -707,7 +711,7 @@ func (s *Service) CancelAppPackageJob(
 		return nil, appPackageLifecycleError("cancel App package job", err)
 	}
 	coordinatorOwned := (job.SourceClass == localappkernel.SourceClassVerified || job.SourceClass == localappkernel.SourceClassUserImported) &&
-		(job.Kind == localappkernel.PackageJobInstall || job.Kind == localappkernel.PackageJobUpdate || job.Kind == localappkernel.PackageJobUninstall)
+		(job.Kind == localappkernel.PackageJobInstall || job.Kind == localappkernel.PackageJobUpdate || (job.Kind == localappkernel.PackageJobRepair && job.PreviousRelease != nil) || job.Kind == localappkernel.PackageJobUninstall)
 	if coordinatorOwned && s.appInstallCoordinator == nil {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_APP_PACKAGE_INSTALL_UNAVAILABLE)
 	}

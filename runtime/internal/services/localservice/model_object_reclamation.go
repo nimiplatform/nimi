@@ -13,6 +13,12 @@ import (
 // Their canonical paths are enough to enumerate them after a crash; no second
 // inventory or permanent reference counter is needed.
 func (s *Service) reclaimUnreferencedModelObjects() error {
+	// Shared published objects can still be held by a different environment's
+	// paused transfers. The environment-neutral view inventory is not enough
+	// to prove that an object without a view may be swept.
+	if s.readPublishedModelManifests {
+		return nil
+	}
 	s.lockModelAssetMutation()
 	defer s.modelAssetMutationMu.Unlock()
 	s.mu.RLock()

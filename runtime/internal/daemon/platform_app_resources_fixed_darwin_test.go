@@ -10,7 +10,7 @@ import (
 )
 
 func TestFixedMacOSBundledAppsStayInSelectedDesktop(t *testing.T) {
-	for _, root := range []string{"/Applications/Nimi.app", "/Applications/Nimi Dev.app"} {
+	for _, root := range []string{"/Applications/Nimi.app"} {
 		resource := filepath.Join(root, "Contents", "Resources", "nimi-apps")
 		_, err := validateMacOSProtectedResourcePath(resource, true)
 		if root != protectedlocal.MacOSDesktopApplicationPath && err == nil {

@@ -12,7 +12,6 @@ path = "src/lib.rs"
 
 [features]
 default = []
-macos-local-development = []
 macos-source-local-development = []
 windows-source-local-development = []
 

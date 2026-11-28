@@ -108,23 +108,6 @@ func PythonDependencyProfileStaticFiles(consumer string, identity PythonDependen
 	return files, nil
 }
 
-type pythonDependencyProfileDigestInput struct {
-	PythonVersion      string
-	PythonABI          string
-	PlatformTuple      string
-	AcceleratorPlane   string
-	TorchVersion       string
-	CUDAABI            string
-	TorchWheelLockHash string
-	TorchWheelIndex    string
-	TorchPackageSource string
-	ExactLockDigest    string
-	ProjectInputDigest string
-	PackageSource      string
-	DriverProtocol     string
-	DriverBundleDigest string
-}
-
 func ResolvePythonDependencyProfileIdentity(consumer string, platformTuple string, acceleratorPlane string) (PythonDependencyProfileIdentity, error) {
 	trimmedConsumer := strings.TrimSpace(consumer)
 	trimmedPlatform := strings.ToLower(strings.TrimSpace(platformTuple))
@@ -163,7 +146,7 @@ func ResolvePythonDependencyProfileIdentity(consumer string, platformTuple strin
 	if err != nil {
 		return PythonDependencyProfileIdentity{}, err
 	}
-	input := pythonDependencyProfileDigestInput{
+	identity := PythonDependencyProfileIdentity{
 		PythonVersion:      ManagedPythonVersion,
 		PythonABI:          ManagedPythonABI,
 		PlatformTuple:      trimmedPlatform,
@@ -178,27 +161,11 @@ func ResolvePythonDependencyProfileIdentity(consumer string, platformTuple strin
 		PackageSource:      packageSource,
 		DriverProtocol:     driverProtocol,
 		DriverBundleDigest: driverBundleDigest,
-	}
-	digest := pythonDependencyProfileDigest(input)
-	return PythonDependencyProfileIdentity{
-		DependencyID:       "python-profile." + digest,
-		ProfileDigest:      digest,
-		PythonVersion:      input.PythonVersion,
-		PythonABI:          input.PythonABI,
-		PlatformTuple:      input.PlatformTuple,
-		AcceleratorPlane:   input.AcceleratorPlane,
-		TorchVersion:       input.TorchVersion,
-		CUDAABI:            input.CUDAABI,
-		TorchWheelLockHash: input.TorchWheelLockHash,
-		TorchWheelIndex:    input.TorchWheelIndex,
-		TorchPackageSource: input.TorchPackageSource,
-		ExactLockDigest:    input.ExactLockDigest,
-		ProjectInputDigest: input.ProjectInputDigest,
-		PackageSource:      input.PackageSource,
-		DriverProtocol:     input.DriverProtocol,
-		DriverBundleDigest: input.DriverBundleDigest,
 		SourceLabel:        sourceLabel,
-	}, nil
+	}
+	identity.ProfileDigest = pythonDependencyProfileDigest(identity)
+	identity.DependencyID = "python-profile." + identity.ProfileDigest
+	return identity, nil
 }
 
 func admitPythonDependencyProfilePlatform(platformTuple string, acceleratorPlane string) error {
@@ -433,7 +400,7 @@ func pythonDependencyProfileDriverBundleDigest(consumer string, driverProtocol s
 	return sha256Hex([]byte(strings.Join(lines, "\n") + "\n")), nil
 }
 
-func pythonDependencyProfileDigest(input pythonDependencyProfileDigestInput) string {
+func pythonDependencyProfileDigest(input PythonDependencyProfileIdentity) string {
 	lines := []string{
 		"python_version=" + strings.TrimSpace(input.PythonVersion),
 		"python_abi=" + strings.TrimSpace(input.PythonABI),

@@ -3,7 +3,7 @@ import semver from 'semver';
 
 // @nimi-authority: rule.nimi.desktop.shell-ui.r053
 
-export type AppCardActionId = 'details' | 'open-ai-config' | 'install' | 'update' | 'launch' | 'stop' | 'remove' | 'uninstall' | 'cancel-job';
+export type AppCardActionId = 'details' | 'open-ai-config' | 'install' | 'update' | 'launch' | 'stop' | 'remove' | 'uninstall' | 'remove-files' | 'repair' | 'cancel-job';
 
 export interface AppCardAction {
   readonly id: AppCardActionId;
@@ -21,7 +21,7 @@ type AppsActionEntry = {
     readonly approvedTargetSelector?: Uint8Array;
   } | null;
   readonly catalogStale?: boolean;
-  readonly committedRelease: Pick<CommittedAppRelease, 'sourceClass'> & { readonly version?: string } | null;
+  readonly committedRelease: Pick<CommittedAppRelease, 'sourceClass'> & { readonly version?: string; readonly programFilesMissing?: boolean } | null;
   readonly localDevelopment: unknown | null;
   readonly packageJob: Pick<AppPackageJob, 'cancelable' | 'phase'> | null;
   readonly run: { readonly state: string } | null;
@@ -103,6 +103,9 @@ export function actionPlanForLocalDevelopmentEntry(runState: string | null): App
 }
 
 export function actionPlanForEntry(entry: AppsActionEntry): AppCardActionPlan {
+  if (entry.committedRelease?.programFilesMissing && !entry.localDevelopment && !packageJobActive(entry.packageJob) && !isLocalDevelopmentRunActive(entry.run?.state ?? null)) {
+    return { primary: entry.catalogTarget?.policyBlocked ? null : { id: 'repair' }, secondary: [DETAILS] };
+  }
   const base = entry.localDevelopment
     ? actionPlanForLocalDevelopmentEntry(entry.run?.state ?? null)
     : isInstalledPackage(entry) && (!packageJobActive(entry.packageJob) || isLocalDevelopmentRunActive(entry.run?.state ?? null))

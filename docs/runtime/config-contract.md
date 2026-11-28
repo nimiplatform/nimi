@@ -2,7 +2,7 @@
 
 Runtime configuration and product-level control are strictly separated across distinct planes:
 
-- The authoritative Product Control record `nimi.json` declares `dataRoot.path`: `%USERPROFILE%\.nimi\nimi.json` on Windows and `~/.nimi/nimi.json` on macOS (or `~/.nimi-dev/.nimi/nimi.json` under the macOS local-development Product Control namespace `.nimi-dev`).
+- The authoritative Product Control record `nimi.json` declares `dataRoot.path`: `%USERPROFILE%\.nimi\nimi.json` on Windows and `~/.nimi/nimi.json` on macOS.
 - System-protected locations (such as `%ProgramData%\Nimi\Runtime\Protected` on Windows) store internal daemon credentials, session states, and verification proofs.
 - Runtime strictly conforms to the storage roots established by Product Control, ensuring consistency and safety across all platform surfaces.
 
@@ -14,8 +14,9 @@ In standard production environments, all critical local assets reside under the 
 <dataRoot>/models         # Local model weights and GGUF files
 <dataRoot>/dependencies   # Inference engine libraries and hardware accelerators
 <dataRoot>/environments   # Execution sandboxes and virtual environments
-<dataRoot>/apps           # Installed Nimi App packages
-<dataRoot>/accounts       # Local user accounts and authenticated sessions
+<dataRoot>/apps/packages  # Reusable Nimi App packages
+<dataRoot>/core           # Installed account, session, and App data
+<dataRoot>/dev/<realm>    # Private state per source development Realm
 <dataRoot>/logs           # Rotating daemon logs
 <dataRoot>/audit          # Local security audit ledger (SQLite)
 ```

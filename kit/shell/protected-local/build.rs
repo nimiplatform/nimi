@@ -54,9 +54,6 @@ fn main() {
             .flag("-fobjc-arc")
             .flag("-mmacosx-version-min=13.0")
             .warnings_into_errors(true);
-        if std::env::var_os("CARGO_FEATURE_MACOS_LOCAL_DEVELOPMENT").is_some() {
-            native.define("NIMI_MACOS_LOCAL_DEVELOPMENT", "1");
-        }
         if std::env::var_os("CARGO_FEATURE_MACOS_SOURCE_LOCAL_DEVELOPMENT").is_some() {
             native.define("NIMI_MACOS_SOURCE_LOCAL_DEVELOPMENT", "1");
         }

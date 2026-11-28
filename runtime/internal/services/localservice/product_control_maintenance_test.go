@@ -46,10 +46,10 @@ func newProductControlMaintenanceFixtureForTest(t *testing.T) *maintenanceFixtur
 	service := newTestService(t)
 	refused := filepath.Join(home, "refused-root")
 	ready := readyProductControlForReplacementTest(t, service, refused)
-	if err := os.MkdirAll(filepath.Join(refused, "accounts", "runtime"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(refused, "core"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(refused, "accounts", "runtime", "memory.db"), []byte("retired layout"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(refused, "core", "memory.db"), []byte("retired layout"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	recordPath, err := service.productControlRecordPath()
@@ -302,13 +302,13 @@ func TestMaintenanceTargetEmptinessIgnoresOnlyFolderViewMetadata(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.MkdirAll(filepath.Join(layout, "accounts", "runtime"), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(layout, "core"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if empty, err := productControlMaintenanceTargetEmpty(layout); err != nil || !empty {
 		t.Fatalf("Nimi's own empty layout = %v %v", empty, err)
 	}
-	if err := os.WriteFile(filepath.Join(layout, "accounts", "runtime", "memory.db"), []byte("x"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(layout, "core", "memory.db"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if empty, err := productControlMaintenanceTargetEmpty(layout); err != nil || empty {

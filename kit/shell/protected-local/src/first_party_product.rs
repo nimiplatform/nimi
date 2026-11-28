@@ -103,7 +103,7 @@ pub(crate) async fn invoke_machine_unary(
             .map_err(|_| DesktopFirstPartyProductError::new("invalid-payload", false))?
             .data_root,
         ),
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
         DesktopMachineProductUnaryMethod::ReplaceProductControlDataRoot => {
             match replacement_access_target(&request.request_bytes)? {
                 Some((root, activation))
@@ -150,7 +150,7 @@ pub(crate) async fn invoke_machine_unary(
     .await
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 fn replacement_access_target(
     bytes: &[u8],
 ) -> Result<Option<(String, Option<String>)>, DesktopFirstPartyProductError> {
@@ -176,7 +176,7 @@ fn replacement_access_target(
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 async fn replacement_target_needs_access(
     channel: &tonic::transport::Channel,
     target: &std::path::Path,
@@ -184,9 +184,8 @@ async fn replacement_target_needs_access(
     timeout: Option<Duration>,
 ) -> Result<bool, DesktopFirstPartyProductError> {
     use prost::Message;
-    let target =
-        crate::macos_data_root::normalized_absolute_non_root(target, "validate-selected-root")
-            .map_err(|_| DesktopFirstPartyProductError::new("invalid-payload", false))?;
+    let target = replacement_comparison_path(target)
+        .ok_or_else(|| DesktopFirstPartyProductError::new("invalid-payload", false))?;
     // Runtime supplies the canonical active path. Permission preparation must
     // not traverse that tree; Runtime still decides no-op/overlap and performs
     // the actual replacement through the original protected request.
@@ -217,7 +216,7 @@ async fn replacement_target_needs_access(
     replacement_target_is_disjoint(&target, &projection)
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 fn replacement_target_is_disjoint(
     target: &std::path::Path,
     projection: &serde_json::Value,
@@ -235,12 +234,40 @@ fn replacement_target_is_disjoint(
         .get("path")
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| DesktopFirstPartyProductError::new("runtime-service-untrusted", false))?;
-    let current = crate::macos_data_root::normalized_absolute_non_root(
-        std::path::Path::new(current),
-        "validate-current-root",
-    )
-    .map_err(|_| DesktopFirstPartyProductError::new("runtime-service-untrusted", false))?;
+    let current = replacement_comparison_path(std::path::Path::new(current))
+        .ok_or_else(|| DesktopFirstPartyProductError::new("runtime-service-untrusted", false))?;
     Ok(current != target && !current.starts_with(target) && !target.starts_with(&current))
+}
+
+#[cfg(target_os = "macos")]
+fn replacement_comparison_path(path: &std::path::Path) -> Option<std::path::PathBuf> {
+    crate::macos_data_root::normalized_absolute_non_root(path, "validate-selected-root").ok()
+}
+
+#[cfg(target_os = "windows")]
+fn replacement_comparison_path(path: &std::path::Path) -> Option<std::path::PathBuf> {
+    use std::path::{Component, PathBuf};
+
+    if !path.is_absolute()
+        || path.parent().is_none()
+        || path.components().any(|part| part == Component::ParentDir)
+    {
+        return None;
+    }
+    crate::windows_data_root::validate_selected_root_chain(path, true).ok()?;
+    // The requested directory may be new. Resolve the existing ancestor to
+    // compare aliases and drive-letter case before preparing access.
+    for ancestor in path.ancestors() {
+        match std::fs::canonicalize(ancestor) {
+            Ok(canonical) => {
+                let tail = path.strip_prefix(ancestor).ok()?;
+                return Some(PathBuf::from(canonical.join(tail).to_str()?.to_lowercase()));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return None,
+        }
+    }
+    None
 }
 
 #[cfg(any(target_os = "windows", target_os = "macos"))]
@@ -336,6 +363,27 @@ pub(crate) async fn invoke_account_client_stream(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_replacement_compares_missing_paths_without_preparing_them() {
+        let parent = std::env::temp_dir();
+        let current = parent.join(format!("nimi-replace-{}", std::process::id()));
+        let selected = serde_json::json!({ "dataRoot": { "path": current } });
+        let same_root = parent.join(current.file_name().unwrap().to_ascii_uppercase());
+        for (path, disjoint) in [
+            (same_root.clone(), false),
+            (same_root.join("models"), false),
+            (current.with_extension("other"), true),
+        ] {
+            let compared = replacement_comparison_path(&path).expect("resolve existing parent");
+            assert_eq!(
+                replacement_target_is_disjoint(&compared, &selected).unwrap(),
+                disjoint
+            );
+            assert!(!path.exists());
+        }
+    }
 
     #[cfg(target_os = "macos")]
     #[test]

@@ -15,6 +15,44 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
 
+// The selected root may permit creating layout directories without granting
+// permission to delete other people's top-level entries. Assets are published
+// inside their own directories.
+func TestDataRootMutationCheckUsesManagedDirectories(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("requires an unprivileged Runtime identity")
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	account, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	denyChildDeletion := func(path string) {
+		t.Helper()
+		entry := "user:" + account.Username + " deny delete_child"
+		if out, err := exec.Command("/bin/chmod", "+a", entry, path).CombinedOutput(); err != nil {
+			t.Fatalf("apply fixture ACL: %s: %v", out, err)
+		}
+		t.Cleanup(func() {
+			if out, err := exec.Command("/bin/chmod", "-a", entry, path).CombinedOutput(); err != nil {
+				t.Errorf("restore fixture ACL: %s: %v", out, err)
+			}
+		})
+	}
+	denyChildDeletion(root)
+	if err := ensureNimiDataRootLayout(root, ProductControlDataRootSecurityBinding{}); err != nil {
+		t.Fatalf("usable asset directories under a creation-only root: %v", err)
+	}
+	models := filepath.Join(root, "models")
+	denyChildDeletion(models)
+	if err := verifyNimiDataRootMutationAccess(root); err == nil || !strings.Contains(err.Error(), models) {
+		t.Fatalf("unusable model directory must still fail with its own location: %v", err)
+	}
+}
+
 func TestMacOSSourceFirstRunCanSelectInstalledDataRoot(t *testing.T) {
 	uid := uint32(os.Geteuid())
 	if uid == 0 {
@@ -22,7 +60,7 @@ func TestMacOSSourceFirstRunCanSelectInstalledDataRoot(t *testing.T) {
 	}
 	security := ProductControlDataRootSecurityBinding{InteractiveUserUID: uid, RuntimeServiceUID: uid, PerUserRuntime: true}
 	_, dataRoot := createProductControlBindingLayoutForTest(t)
-	stateDir := filepath.Join(dataRoot, "accounts", "runtime")
+	stateDir := filepath.Join(dataRoot, "core")
 	if err := os.Mkdir(stateDir, 0o000); err != nil {
 		t.Fatal(err)
 	}
@@ -250,5 +288,23 @@ func installMacOSTestACLEntry(t *testing.T, path string, entry string) {
 	output, err := exec.Command("/bin/chmod", "+a", entry, path).CombinedOutput()
 	if err != nil {
 		t.Fatalf("install macOS ACL entry %q: %v: %s", entry, err, strings.TrimSpace(string(output)))
+	}
+}
+
+func TestEnvironmentStateDoesNotInheritSharedDirectoryAccess(t *testing.T) {
+	root := t.TempDir()
+	name, _ := macOSTestRuntimeServiceIdentity(t)
+	installMacOSTestACLEntry(t, root, "user:"+name+" allow list,search,file_inherit,directory_inherit")
+	uid := uint32(os.Geteuid())
+	security := ProductControlDataRootSecurityBinding{InteractiveUserUID: uid, RuntimeServiceUID: uid, PerUserRuntime: true}
+	state := filepath.Join(root, "dev", "local")
+	if err := PrepareEnvironmentStateDirectory(root, state, security); err != nil {
+		t.Fatal(err)
+	}
+	if acl, err := readMacOSACLEntries(state); err != nil || len(acl) != 0 {
+		t.Fatalf("private state inherited shared access: %v, %v", acl, err)
+	}
+	if err := PrepareEnvironmentStateDirectory(root, state, security); err != nil {
+		t.Fatal("reopen private state:", err)
 	}
 }

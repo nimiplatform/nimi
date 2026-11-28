@@ -131,10 +131,10 @@ func TestServerCompositionOpensCanonicalOwnersUnderActiveDataRoot(t *testing.T) 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = server.Stop(context.Background()) })
-	if got, want := server.persistenceBackend.Path(), filepath.Join(dataRoot, "accounts", "runtime", "memory.db"); got != want {
+	if got, want := server.persistenceBackend.Path(), filepath.Join(dataRoot, "core", "memory.db"); got != want {
 		t.Fatalf("Runtime canonical owner store = %q, want %q", got, want)
 	}
-	if _, err := server.cognitionV1Owner.CheckSyncStateDirectory(context.Background(), filepath.Join(dataRoot, "accounts", "runtime")); err != nil {
+	if _, err := server.cognitionV1Owner.CheckSyncStateDirectory(context.Background(), filepath.Join(dataRoot, "core")); err != nil {
 		t.Fatal(err)
 	}
 	if err := server.appService.CheckSyncDataRoot(dataRoot); err != nil {

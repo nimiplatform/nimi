@@ -57,7 +57,7 @@ func TestRecoveryFailsInterruptedLocalImportJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	work := filepath.Join(root, "apps", "packages", "work", job.JobID)
+	work := filepath.Join(kernel.PackageWorkRoot(), packageWorkDirectory, job.JobID)
 	if err := os.MkdirAll(work, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestLocalPackageInvalidSelectionLeavesNoJobOrTemporaryBytes(t *testing.T) {
 	if err != nil || len(jobs) != 0 {
 		t.Fatalf("invalid selection created jobs: %+v, %v", jobs, err)
 	}
-	files, err := os.ReadDir(filepath.Join(root, "apps", "packages", "work"))
+	files, err := os.ReadDir(filepath.Join(kernel.PackageWorkRoot(), packageWorkDirectory))
 	if err != nil || len(files) != 0 || len(owner.localCandidates) != 0 {
 		t.Fatalf("invalid selection retained bytes: %v, %v", files, err)
 	}

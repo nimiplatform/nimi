@@ -3,10 +3,108 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestCheckSyncProfileInterpreterAcceptsOnlySharedManagedLink(t *testing.T) {
+	root := t.TempDir()
+	profile := managedPythonPath(filepath.Join(root, "profile"))
+	if err := os.MkdirAll(filepath.Dir(profile), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	managed := filepath.Join(root, "managed-python")
+	other := filepath.Join(root, "other-python")
+	for _, path := range []string{managed, other} {
+		if err := os.WriteFile(path, []byte("same bytes"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(managed, profile); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if !checkSyncProfileInterpreter(filepath.Join(root, "profile"), managed, true) {
+		t.Fatal("verified managed interpreter link rejected")
+	}
+	if checkSyncProfileInterpreter(filepath.Join(root, "profile"), managed, false) {
+		t.Fatal("unverified runtime accepted")
+	}
+	if checkSyncProfileInterpreter(filepath.Join(root, "profile"), other, true) {
+		t.Fatal("different executable with the same content accepted")
+	}
+}
+
+func TestFixedServiceDefersVerificationOfNewSharedPythonProfile(t *testing.T) {
+	root := t.TempDir()
+	interpreter := managedPythonPath(root)
+	if err := os.MkdirAll(filepath.Dir(interpreter), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(interpreter, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager := &Manager{fixedService: true}
+	_, err := manager.verifyExistingPythonDependencyProfileForCheckSync(t.Context(), root, t.TempDir(), "", PythonDependencyProfileManifest{})
+	if !errors.Is(err, errPythonProfileActivationCheckRequired) {
+		t.Fatalf("fixed service discovery of a copied interpreter: %v", err)
+	}
+}
+
+func TestCheckSyncPreservesRetiredAudioPackageAndStillReportsDamage(t *testing.T) {
+	identity, err := AudioCppPackageForPlatform(PlatformString())
+	if err != nil {
+		t.Skip("no audio.cpp package on this platform")
+	}
+	root := t.TempDir()
+	env := filepath.Join(root, "environments")
+	const old = "0.9.3"
+	dir := filepath.Join(env, string(EngineAudioCPP), old)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range identity.AdmittedFiles {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hashes, err := audioCppFilesSHA256(dir, identity.AdmittedFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager, err := NewManager(nil, ManagedRoots{Environments: env, Dependencies: filepath.Join(root, "dependencies")}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := &RegistryEntry{Engine: EngineAudioCPP, Version: old, Platform: identity.Platform, BinaryPath: filepath.Join(dir, identity.ExecutableName),
+		AssetName: strings.Replace(identity.AssetName, AudioCppPackageVersion, old, 1), AcceleratorPlane: identity.AcceleratorPlane,
+		SHA256: sha256Hex([]byte("old archive")), BinarySHA256: hashes[identity.ExecutableName], AudioCppFileSHA256: hashes}
+	if err := manager.registry.Put(entry); err != nil {
+		t.Fatal(err)
+	}
+	assess := func(status, reason string) {
+		t.Helper()
+		for _, item := range manager.CheckSyncManagedEnvironment(t.Context(), root) {
+			if item.Kind == "engine_package" && item.Reference == "audio-cpp/"+old {
+				if item.Status != status || item.Reason != reason {
+					t.Fatalf("retired audio package = %+v", item)
+				}
+				return
+			}
+		}
+		t.Fatal("retired audio package disappeared")
+	}
+	assess("incompatible", "ENGINE_RELEASE_NOT_ADMITTED")
+	if _, err := manager.audioCppStatusFromRegistryEntry(entry); err == nil {
+		t.Fatal("old release is executable")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "LICENSE"), []byte("changed"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	assess("unavailable", "ENGINE_REGISTRY_EVIDENCE_INCOMPLETE")
+}
 
 func TestManagedEnvironmentCheckSyncDoesNotPromoteStaticOnlyProfileAndPreservesUnknown(t *testing.T) {
 	dataRoot := t.TempDir()

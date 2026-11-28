@@ -8,6 +8,16 @@ package localservice
 #include <stdint.h>
 #include <stdlib.h>
 #include <sys/acl.h>
+#include <sys/stat.h>
+
+static int nimi_clear_new_private_directory_acl(const char *path) {
+	acl_t empty = acl_init(0);
+	if (empty == NULL) return errno;
+	int result = acl_set_file(path, ACL_TYPE_EXTENDED, empty);
+	int failure = result == 0 ? 0 : errno;
+	acl_free(empty);
+	return failure;
+}
 
 typedef struct {
 	uint32_t identifier;
@@ -32,10 +42,12 @@ static int nimi_macos_read_acl(
 	errno = 0;
 	acl_t acl = acl_get_file(path, ACL_TYPE_EXTENDED);
 	if (acl == NULL) {
-		if (errno == ENOATTR) {
+		int failure = errno;
+		struct stat info;
+		if (failure == ENOATTR || (failure == ENOENT && lstat(path, &info) == 0)) {
 			return 0;
 		}
-		*failure_errno = errno == 0 ? EIO : errno;
+		*failure_errno = failure == 0 ? EIO : failure;
 		return -1;
 	}
 
@@ -61,12 +73,20 @@ static int nimi_macos_read_acl(
 		if (acl_get_tag_type(entry, &tag) != 0 ||
 			acl_get_permset_mask_np(entry, &permissions) != 0 ||
 			acl_get_flagset_np(entry, &flagset) != 0 ||
-			(qualifier = acl_get_qualifier(entry)) == NULL ||
-			mbr_uuid_to_id((const unsigned char *)qualifier, &identifier, &identifier_type) != 0) {
+			(qualifier = acl_get_qualifier(entry)) == NULL) {
 			*failure_errno = errno == 0 ? EIO : errno;
 			if (qualifier != NULL) {
 				acl_free(qualifier);
 			}
+			acl_free(acl);
+			return -1;
+		}
+
+		int membership = mbr_uuid_to_id((const unsigned char *)qualifier, &identifier, &identifier_type);
+		if (membership != 0) {
+			acl_free(qualifier);
+			if (membership == ENOENT || membership == ESRCH) continue;
+			*failure_errno = membership;
 			acl_free(acl);
 			return -1;
 		}
@@ -151,6 +171,39 @@ type macOSACLEntry struct {
 	tagType        int32
 	permissions    uint64
 	flags          uint32
+}
+
+func createPrivateEnvironmentDirectory(path string, security ProductControlDataRootSecurityBinding) error {
+	if err := os.Mkdir(path, 0o700); err != nil {
+		return err
+	}
+	native := C.CString(path)
+	defer C.free(unsafe.Pointer(native))
+	if errno := C.nimi_clear_new_private_directory_acl(native); errno != 0 {
+		_ = os.Remove(path)
+		return syscall.Errno(errno)
+	}
+	return nil
+}
+
+func validatePrivateEnvironmentDirectory(path string, info os.FileInfo, security ProductControlDataRootSecurityBinding) error {
+	if security.RuntimeServiceUID == 0 {
+		return nil
+	}
+	if err := validateMacOSDirectoryOwner(info, security.RuntimeServiceUID); err != nil {
+		return err
+	}
+	if info.Mode().Perm() != 0o700 {
+		return fmt.Errorf("private directory must have mode 0700")
+	}
+	entries, err := readMacOSACLEntries(path)
+	if err != nil {
+		return err
+	}
+	if len(entries) != 0 {
+		return fmt.Errorf("private directory must have no extended ACL entries")
+	}
+	return nil
 }
 
 func validateProductControlRootPlatform(root string, security ProductControlDataRootSecurityBinding) error {
@@ -244,7 +297,7 @@ func validateProductControlDataRootPlatform(root string, security ProductControl
 		root,
 		runtimeServiceUID,
 		macOSProductControlModifyPermissions,
-		macOSACLFileInherit|macOSACLDirectoryInherit,
+		0,
 	)
 }
 

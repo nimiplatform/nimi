@@ -597,7 +597,7 @@ function InstalledAppsDetailView({
   const catalog = entry.catalogTarget;
   const installedRun = entry.run && 'accessAvailable' in entry.run ? entry.run : null;
   const focusFailure = activeAction === 'launch' ? null : installedFocusFailure(installedRun);
-  const [confirmingUninstall, setConfirmingUninstall] = useState(false);
+  const [confirmPackageAction, setConfirmPackageAction] = useState<'uninstall' | 'remove-files' | null>(null);
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [copiedAppId, setCopiedAppId] = useState(false);
   const copyResetTimerRef = useRef<number | null>(null);
@@ -753,13 +753,20 @@ function InstalledAppsDetailView({
         : <Copy className="h-4 w-4" aria-hidden="true" />,
       onSelect: copyAppId,
     },
+    ...(canRequestUninstall(entry) && !entry.committedRelease?.programFilesMissing ? [{
+      id: 'remove-files',
+      label: t('Apps.action.removeFiles'),
+      icon: <Trash2 className="h-4 w-4" aria-hidden="true" />,
+      disabled: actionsDisabled || Boolean(installedRun?.state === 'running' || installedStartPending),
+      onSelect: () => setConfirmPackageAction('remove-files'),
+    }] : []),
     ...(canRequestUninstall(entry) ? [{
       id: 'uninstall',
       label: t('Apps.action.uninstall'),
       icon: <Trash2 className="h-4 w-4" aria-hidden="true" />,
       tone: 'danger' as const,
       disabled: actionsDisabled,
-      onSelect: () => setConfirmingUninstall(true),
+      onSelect: () => setConfirmPackageAction('uninstall'),
     }] : []),
   ];
 
@@ -914,6 +921,10 @@ function InstalledAppsDetailView({
                     <AppsStartingStopButton testId="apps-installed-stop" disabled={stopDisabled} onStop={() => onAction('stop')} />
                   ) : null}
                 </>
+              ) : actionPlan.primary?.id === 'repair' ? (
+                <Button tone="primary" loading={activeAction === 'repair'} disabled={actionsDisabled} onClick={() => onAction('repair')}>
+                  {t('Apps.action.restoreFiles')}
+                </Button>
               ) : actionPlan.primary ? (
                 <Button
                   data-testid="apps-installed-launch"
@@ -1090,18 +1101,18 @@ function InstalledAppsDetailView({
       />
 
       <ConfirmDialog
-        open={confirmingUninstall}
-        title={t('Apps.confirm.uninstall.title')}
-        message={t('Apps.confirm.uninstall.message', { app: entry.identity.displayName })}
-        confirmLabel={t('Apps.action.uninstall')}
+        open={confirmPackageAction !== null}
+        title={t(confirmPackageAction === 'remove-files' ? 'Apps.action.removeFiles' : 'Apps.confirm.uninstall.title')}
+        message={t(confirmPackageAction === 'remove-files' ? 'Apps.confirm.removeFiles' : 'Apps.confirm.uninstall.message', { app: entry.identity.displayName })}
+        confirmLabel={t(confirmPackageAction === 'remove-files' ? 'Apps.action.removeFiles' : 'Apps.action.uninstall')}
         cancelLabel={t('Common.cancel')}
         confirmTone="danger"
-        pending={activeAction === 'uninstall'}
+        pending={confirmPackageAction !== null && activeAction === confirmPackageAction}
         onConfirm={() => {
-          setConfirmingUninstall(false);
-          onAction('uninstall');
+          if (confirmPackageAction) onAction(confirmPackageAction);
+          setConfirmPackageAction(null);
         }}
-        onClose={() => setConfirmingUninstall(false)}
+        onClose={() => setConfirmPackageAction(null)}
       />
     </div>
   );

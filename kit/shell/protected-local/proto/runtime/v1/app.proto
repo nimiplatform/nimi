@@ -434,6 +434,7 @@ message CommittedAppRelease {
   google.protobuf.Timestamp committed_at = 12;
   string display_name = 13;
   repeated string app_access = 14;
+  bool program_files_missing = 15;
 }
 
 message AppPackageJob {
@@ -660,6 +661,37 @@ message StartAppPackageInstallResponse {
   ReasonCode reason_code = 2;
 }
 
+message SharedAppProgram {
+  string payload_digest = 1;
+  string display_name = 2;
+  string version = 3;
+  string target_id = 4;
+}
+
+message ListSharedAppProgramsRequest {}
+message ListSharedAppProgramsResponse {
+  repeated SharedAppProgram programs = 1;
+  ReasonCode reason_code = 2;
+}
+
+message RemoveSharedAppPackageRequest {
+  bytes launch_selector = 1;
+  optional string payload_digest = 2;
+}
+
+message RemoveSharedAppPackageResponse {
+  ReasonCode reason_code = 1;
+}
+
+message StartAppPackageRepairRequest {
+  bytes launch_selector = 1;
+}
+
+message StartAppPackageRepairResponse {
+  AppPackageJob job = 1;
+  ReasonCode reason_code = 2;
+}
+
 message StartAppPackageUpdateRequest {
   bytes approved_target_selector = 1;
   bytes launch_selector = 2;
@@ -810,6 +842,9 @@ service RuntimeAppPackageService {
   rpc ListAppPackageJobs(ListAppPackageJobsRequest) returns (ListAppPackageJobsResponse);
   rpc GetAppPackageJob(GetAppPackageJobRequest) returns (GetAppPackageJobResponse);
   rpc StartAppPackageInstall(StartAppPackageInstallRequest) returns (StartAppPackageInstallResponse);
+  rpc ListSharedAppPrograms(ListSharedAppProgramsRequest) returns (ListSharedAppProgramsResponse);
+  rpc RemoveSharedAppPackage(RemoveSharedAppPackageRequest) returns (RemoveSharedAppPackageResponse);
+  rpc StartAppPackageRepair(StartAppPackageRepairRequest) returns (StartAppPackageRepairResponse);
   rpc StartAppPackageUpdate(StartAppPackageUpdateRequest) returns (StartAppPackageUpdateResponse);
   rpc StartAppPackageUninstall(StartAppPackageUninstallRequest) returns (StartAppPackageUninstallResponse);
   rpc CancelAppPackageJob(CancelAppPackageJobRequest) returns (CancelAppPackageJobResponse);

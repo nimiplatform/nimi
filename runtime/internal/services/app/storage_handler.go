@@ -26,7 +26,7 @@ func (s *Service) GetAppStorage(ctx context.Context, req *runtimev1.GetAppStorag
 		return nil, err
 	}
 
-	dataRootRef := strings.TrimSpace(s.appStorageDataRoot)
+	dataRootRef := strings.TrimSpace(s.appStorageStateDirectory())
 	if dataRootRef == "" {
 		return &runtimev1.GetAppStorageResponse{Projection: appStorageUnavailable(
 			appID,

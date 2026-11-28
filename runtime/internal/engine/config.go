@@ -191,9 +191,10 @@ func cloneManagedImageBackendConfig(input *ManagedImageBackendConfig) *ManagedIm
 
 // EngineConfig holds the configuration for a single engine instance.
 type EngineConfig struct {
-	Kind    EngineKind
-	Port    int
-	Version string
+	llamaExecution *llamaExecutionProof
+	Kind           EngineKind
+	Port           int
+	Version        string
 
 	// ExecutionHostIdentity is a Runtime-private lifecycle equality proof for
 	// capability Hosts whose resident process is bound to an immutable

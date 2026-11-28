@@ -41,6 +41,7 @@ var ErrManagedRootUnresolved = errors.New("managed engine install root unresolve
 // dataRootRef / managedRoots and injected at construction; there is no
 // home-directory fallback. (K-CFG-018, K-LENG-028)
 type ManagedRoots struct {
+	FixedService bool
 	// Environments is the data-plane `environments` root: native engine
 	// packages, the managed Python interpreter, immutable dependency profiles,
 	// and the engine binary registry.
@@ -56,11 +57,12 @@ type ManagedRoots struct {
 
 // Manager is the facade for engine lifecycle management.
 type Manager struct {
-	logger   *slog.Logger
-	baseDir  string
-	depsDir  string
-	registry *Registry
-	onState  StateChangeFunc
+	fixedService bool
+	logger       *slog.Logger
+	baseDir      string
+	depsDir      string
+	registry     *Registry
+	onState      StateChangeFunc
 
 	speechModelsPath                  string
 	speechQwen3TTSPackageSetRoot      string
@@ -140,6 +142,7 @@ func NewManager(logger *slog.Logger, roots ManagedRoots, onState StateChangeFunc
 
 	lifetime, endLifetime := context.WithCancel(context.Background())
 	return &Manager{
+		fixedService:                      roots.FixedService,
 		lifetime:                          lifetime,
 		endLifetime:                       endLifetime,
 		logger:                            logger,
@@ -380,6 +383,19 @@ func (m *Manager) requireLlamaBinaryDependency(cfg EngineConfig) (EngineConfig, 
 		return cfg, fmt.Errorf("%w: state=repair_required; dependency_family=native-engine-package.llama; dependency_id=llama.cpp.package; detail=%v", ErrEngineBinaryDependencyNotReady, err)
 	}
 	binaryPath := strings.TrimSpace(entry.BinaryPath)
+	if m.fixedService {
+		asset, err := llamaReleaseAssetByName(cfg.Version, preferredAssetName)
+		if err != nil || entry.SHA256 != asset.BinarySHA256 || binaryPath != filepath.Join(m.baseDir, string(EngineLlama), cfg.Version, llamaBinaryName()) {
+			return cfg, fmt.Errorf("%w: shared llama package lacks matching release evidence", ErrEngineBinaryDependencyNotReady)
+		}
+		m.mu.RLock()
+		work := m.runtimeWorkRoot
+		m.mu.RUnlock()
+		if !filepath.IsAbs(work) {
+			return cfg, fmt.Errorf("%w: private engine work directory unavailable", ErrEngineBinaryDependencyNotReady)
+		}
+		cfg.llamaExecution = &llamaExecutionProof{workRoot: work, bundleSHA256: asset.ExecutionSHA256}
+	}
 	cfg.BinaryPath = binaryPath
 	return cfg, nil
 }
@@ -802,6 +818,10 @@ func (m *Manager) prepareLlamaStart(_ context.Context, cfg EngineConfig) (Engine
 	status := m.ResolveSharedAcceleratorDependency(NVIDIACUDAUserSpaceRuntimeDependencyID, "llama.cpp.cuda")
 	if status.State != SharedAcceleratorDependencyReadySystem && status.State != SharedAcceleratorDependencyReadyManaged {
 		return cfg, fmt.Errorf("llama.cpp CUDA package requires shared accelerator dependency %s to be ready before activation: state=%s detail=%s", status.DependencyID, status.State, status.Detail)
+	}
+	if cfg.llamaExecution != nil && status.State == SharedAcceleratorDependencyReadyManaged {
+		cfg.llamaExecution.cudaRoot = status.CanonicalRoot
+		return cfg, nil // The loader gets these pinned DLLs beside the verified executable.
 	}
 	env, err := m.SharedAcceleratorDependencyProcessEnv(NVIDIACUDAUserSpaceRuntimeDependencyID)
 	if err != nil {

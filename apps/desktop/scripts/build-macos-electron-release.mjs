@@ -40,10 +40,6 @@ import {
   verifySignedMacOSInstaller,
   stageMacOSBuiltInputs,
 } from './lib/macos-release-process.mjs';
-import { MACOS_LOCAL_DEVELOPMENT_PROFILE } from './generated/macos-local-development-profile.mjs';
-import {
-  finalizeMacOSLocalDevelopmentCandidate,
-} from './lib/macos-local-development-release.mjs';
 import {
   MACOS_SDCPP_VIDEO_LIBRARY,
   MACOS_SDCPP_VIDEO_LICENSES,
@@ -59,11 +55,10 @@ const avatarRoot = path.join(repoRoot, 'apps', 'avatar');
 const zhiyuRoot = path.join(repoRoot, 'apps', 'zhiyu');
 const localRoot = path.join(repoRoot, '.nimi', 'local');
 const layoutOnly = process.argv.includes('--layout-only');
-const localDevelopment = process.argv.includes('--local-development-candidate');
 const production = process.argv.includes('--production');
-if ([layoutOnly, localDevelopment, production].filter(Boolean).length !== 1
-  || process.argv.slice(2).some((value) => !['--layout-only', '--local-development-candidate', '--production'].includes(value))) {
-  throw new Error('select exactly one macOS build mode: --production, --layout-only, or --local-development-candidate');
+if ([layoutOnly, production].filter(Boolean).length !== 1
+  || process.argv.slice(2).some((value) => !['--layout-only', '--production'].includes(value))) {
+  throw new Error('select exactly one macOS build mode: --production or --layout-only');
 }
 const selectedRealm = production ? macOSReleaseRealmBaseURL(process.env.NIMI_MACOS_RELEASE_REALM_URL) : undefined;
 if (production) requireMacOSProductUpdateTrust(selectedRealm,PRODUCT_UPDATE_POLICY.publicKey);
@@ -79,12 +74,12 @@ const electronPackage = JSON.parse(await readFile(path.join(desktopRoot, 'node_m
 const version = exactVersion(desktopPackage.version);
 const buildVersion = String(Math.floor(Date.now() / 1000));
 const electronVersion = exactVersion(electronPackage.version);
-const release = layoutOnly || localDevelopment ? undefined : readMacOSProductionInputs(process.env);
+const release = layoutOnly ? undefined : readMacOSProductionInputs(process.env);
 const sourceRevision = runReleaseCommand('git', ['rev-parse', 'HEAD'], { cwd: repoRoot }).stdout.trim();
 const dirtyInput = runReleaseCommand('git', ['status', '--porcelain', '--untracked-files=normal'], { cwd: repoRoot }).stdout.split('\n').filter(Boolean);
 if (publicProductRelease && dirtyInput.length) throw new Error('UPDATE_SOURCE_NOT_RELEASEABLE');
 if (production && release.teamId !== PRODUCT_UPDATE_POLICY.macOSTeamId) throw new Error('UPDATE_RELEASE_POLICY_MISMATCH');
-const outputName = layoutOnly ? `layout-${Date.now()}` : localDevelopment ? `local-development-${Date.now()}` : release.releaseId;
+const outputName = layoutOnly ? `layout-${Date.now()}` : release.releaseId;
 const outputRoot = resolveOutputRoot(process.env.NIMI_MACOS_RELEASE_OUTPUT, outputName);
 assertReleaseDebugSeparation(outputRoot, path.join(localRoot, 'debug-symbols'));
 await assertAbsent(outputRoot);
@@ -115,20 +110,20 @@ try {
     });
   }
   await withSdkDistLock('macOS Electron release inputs', () => (
-    buildReleaseInputs({ localDevelopment, release, sourceRoot, videoLibrary })
+    buildReleaseInputs({ release, sourceRoot, videoLibrary })
   ));
   await prepareElectronZip(electronVersion, electronZipRoot);
-  const localHostApp = await packageLocalAppHost({ electronVersion, electronZipRoot, localDevelopment, packageRoot, sourceRoot, version });
+  const localHostApp = await packageLocalAppHost({ electronVersion, electronZipRoot, packageRoot, sourceRoot, version });
   await stageNativeCarrier(localHostApp, sourceRoot);
   if (release) {
     await signMacOSApplication(localHostApp, release, { ignore: undefined });
   }
 
-  const desktopApp = await packageDesktop({ electronVersion, electronZipRoot, localDevelopment, packageRoot, sourceRoot, version });
+  const desktopApp = await packageDesktop({ electronVersion, electronZipRoot, packageRoot, sourceRoot, version });
   assertNoCompilerSourceMaps(listPackage(path.join(desktopApp, 'Contents', 'Resources', 'app.asar'), { isPack: false }));
-  const embeddedLocalHost = path.join(desktopApp, 'Contents', 'Frameworks', localDevelopment ? 'Nimi Local App Host Dev.app' : 'Nimi Local App Host.app');
+  const embeddedLocalHost = path.join(desktopApp, 'Contents', 'Frameworks', 'Nimi Local App Host.app');
   await runDittoCopy(localHostApp, embeddedLocalHost);
-  await stageDesktopNativeAssets(desktopApp, sourceRoot, localDevelopment);
+  await stageDesktopNativeAssets(desktopApp, sourceRoot);
   const supervisorPath = path.join(desktopApp, 'Contents/Helpers/nimi-app-supervisor');
   await mkdir(path.dirname(supervisorPath), {recursive:true});
   await cp(path.join(sourceRoot, 'nimi-app-supervisor'), supervisorPath);
@@ -137,15 +132,9 @@ try {
   process.stdout.write(`Private source maps (not release assets): ${debugPath}\n`);
 
   if (!release) {
-    const applicationName = localDevelopment ? 'Nimi Dev.app' : 'Nimi.app';
-    await runDittoCopy(desktopApp, path.join(candidateRoot, applicationName));
-    if (localDevelopment) {
-      await finalizeMacOSLocalDevelopmentCandidate({
-        candidateRoot,
-        sourceRoot,
-      });
-    }
-    await requireCandidateFuses(path.join(candidateRoot, applicationName), localDevelopment);
+    const applicationPath = path.join(candidateRoot, 'Nimi.app');
+    await runDittoCopy(desktopApp, applicationPath);
+    await requireCandidateFuses(applicationPath);
     await chmod(candidateRoot, 0o700);
     await rename(candidateRoot, outputRoot);
     completed = true;
@@ -228,7 +217,6 @@ try {
 }
 
 async function buildReleaseInputs({
-  localDevelopment: localDevelopmentBuild,
   release: releaseInput,
   sourceRoot,
   videoLibrary,
@@ -242,7 +230,6 @@ async function buildReleaseInputs({
   runReleaseCommand(process.execPath, [
     path.join(scriptRoot, 'bundle-electron-main.mjs'),
     '--release',
-    ...(localDevelopmentBuild ? ['--macos-local-development'] : []),
   ], {
     cwd: repoRoot,
     env: { ...process.env, NIMI_MACOS_RELEASE_REALM_URL: releaseInput?.realmBaseURL ?? 'https://realm.nimi.ai' },
@@ -253,18 +240,12 @@ async function buildReleaseInputs({
   const nativeBuildEnvironment = releaseCompileEnvironment({ release: releaseInput });
   runReleaseCommand(process.execPath, [
     path.join(repoRoot, 'kit', 'shell', 'protected-local-node', 'scripts', 'build-darwin-arm64-package.mjs'),
-    ...(localDevelopmentBuild ? ['--local-development'] : releaseInput ? [] : ['--layout-only']),
+    ...(releaseInput ? [] : ['--layout-only']),
   ], { cwd: repoRoot, env: nativeBuildEnvironment, inherit: true });
 
   const runtimeOutput = path.join(sourceRoot, 'nimi-runtime');
   const goArguments = ['build', '-trimpath', '-buildvcs=true', '-o', runtimeOutput];
-  if (localDevelopmentBuild) {
-    goArguments.push('-tags', 'nimi_macos_local_development');
-    goArguments.push(
-      '-ldflags',
-      `-X main.Version=${version}`,
-    );
-  } else if (releaseInput) {
+  if (releaseInput) {
     goArguments.push('-ldflags', [
       `-X main.Version=${version}`,
       `-X github.com/nimiplatform/nimi/runtime/internal/protectedlocal.MacOSTeamID=${releaseInput.teamId}`,
@@ -292,7 +273,7 @@ async function buildReleaseInputs({
     supervisorPath: path.join(repoRoot, 'kit', 'shell', 'protected-local-node', 'target', 'release', 'nimi-app-supervisor'),
   });
   const desktopSource = path.join(sourceRoot, 'desktop-app');
-  if (!localDevelopmentBuild) await buildMacOSProductUpdater(path.join(sourceRoot, 'product-updater'), releaseInput?.realmBaseURL);
+  await buildMacOSProductUpdater(path.join(sourceRoot, 'product-updater'), releaseInput?.realmBaseURL);
   await stageSharpRuntime(desktopSource);
   await writeManifest(path.join(desktopSource, 'package.json'), {
     main: 'dist-electron/main.js',
@@ -313,15 +294,15 @@ async function prepareElectronZip(electronVersionValue, electronZipRoot) {
 async function packageDesktop(input) {
   const source = path.join(input.sourceRoot, 'desktop-app');
   return packageElectronApplication({
-    appBundleId: input.localDevelopment ? MACOS_LOCAL_DEVELOPMENT_PROFILE.desktopSigningIdentifier : 'ai.nimi.apps.nimi.desktop',
+    appBundleId: 'ai.nimi.apps.nimi.desktop',
     appCategoryType: 'public.app-category.social-networking',
     dir: source,
     electronVersion: input.electronVersion,
     electronZipDir: input.electronZipRoot,
-    executableName: input.localDevelopment ? 'Nimi Dev' : 'Nimi',
+    executableName: 'Nimi',
     extraResource: path.join(desktopRoot, 'src', 'shell', 'renderer', 'assets', 'favicon-32x32.png'),
     icon: path.join(desktopRoot, 'assets', 'icon.icns'),
-    name: input.localDevelopment ? 'Nimi Dev' : 'Nimi',
+    name: 'Nimi',
     out: path.join(input.packageRoot, 'desktop'),
     version: input.version,
   });
@@ -332,15 +313,7 @@ async function packageLocalAppHost(input) {
   const buildStage = path.join(input.sourceRoot, 'local-app-host-build');
   await mkdir(source, { recursive: true });
   const contractSource = await readFile(path.join(desktopRoot, 'macos', 'local-app-host', 'contract.mjs'), 'utf8');
-  const productionPathLiteral = "'/Applications/Nimi.app/Contents/Frameworks/Nimi Local App Host.app/Contents/MacOS/Nimi Local App Host'";
-  const expectedOccurrenceCount = contractSource.split(productionPathLiteral).length - 1;
-  if (expectedOccurrenceCount !== 1) {
-    throw new Error('macOS local-app host executable contract is ambiguous');
-  }
-  const packagedContract = input.localDevelopment
-    ? contractSource.replace(productionPathLiteral, JSON.stringify(MACOS_LOCAL_DEVELOPMENT_PROFILE.localAppHostPath))
-    : contractSource;
-  await writeFile(path.join(buildStage, 'contract.mjs'), packagedContract, { encoding: 'utf8', flag: 'wx', mode: 0o644 });
+  await writeFile(path.join(buildStage, 'contract.mjs'), contractSource, { encoding: 'utf8', flag: 'wx', mode: 0o644 });
   const mainSource = await readFile(path.join(desktopRoot, 'macos', 'local-app-host', 'main.mjs'), 'utf8');
   const rewrittenMain = mainSource.replace(
     "'../../dist-electron/managed-web-carrier-runtime.js'",
@@ -372,14 +345,14 @@ async function packageLocalAppHost(input) {
     version: input.version,
   });
   return packageElectronApplication({
-    appBundleId: input.localDevelopment ? MACOS_LOCAL_DEVELOPMENT_PROFILE.localAppHostSigningIdentifier : 'ai.nimi.apps.nimi.local-app-host',
+    appBundleId: 'ai.nimi.apps.nimi.local-app-host',
     appCategoryType: 'public.app-category.developer-tools',
     dir: source,
     electronVersion: input.electronVersion,
     electronZipDir: input.electronZipRoot,
-    executableName: input.localDevelopment ? 'Nimi Local App Host Dev' : 'Nimi Local App Host',
+    executableName: 'Nimi Local App Host',
     icon: path.join(desktopRoot, 'assets', 'icon.icns'),
-    name: input.localDevelopment ? 'Nimi Local App Host Dev' : 'Nimi Local App Host',
+    name: 'Nimi Local App Host',
     out: path.join(input.packageRoot, 'local-host'),
     version: input.version,
   });
@@ -473,7 +446,7 @@ async function stageNativeCarrier(appPath, sourceRoot) {
   }
 }
 
-async function stageDesktopNativeAssets(desktopApp, sourceRoot, localDevelopmentBuild) {
+async function stageDesktopNativeAssets(desktopApp, sourceRoot) {
   await stageNativeCarrier(desktopApp, sourceRoot);
   // @nimi-authority: rule.nimi.platform.app-ecosystem.p-appacc-001
   // Runtime reads each formal App declaration from this fixed signed resource
@@ -492,7 +465,6 @@ async function stageDesktopNativeAssets(desktopApp, sourceRoot, localDevelopment
     await cp(path.join(desktopApp, 'Contents', 'Info.plist'), bundleInfo, { force: false });
     await chmod(bundleInfo, 0o644);
   }
-  if (localDevelopmentBuild) return;
   const updaterDirectory = path.join(desktopApp, 'Contents', 'Helpers');
   await mkdir(updaterDirectory, { recursive: true, mode: 0o755 });
   await cp(path.join(sourceRoot, 'product-updater', 'Nimi Product Updater'), path.join(updaterDirectory, 'Nimi Product Updater'));
@@ -518,10 +490,10 @@ async function stageDesktopNativeAssets(desktopApp, sourceRoot, localDevelopment
 
 // The final Home and its embedded Local App Host must still carry the fuse
 // wire after copying and signing; a mismatch fails the build.
-async function requireCandidateFuses(desktopApp, localDevelopment) {
+async function requireCandidateFuses(desktopApp) {
   await requireElectronFuses(desktopApp, HOME_MACOS_FUSES);
   await requireElectronFuses(
-    path.join(desktopApp, 'Contents', 'Frameworks', localDevelopment ? 'Nimi Local App Host Dev.app' : 'Nimi Local App Host.app'),
+    path.join(desktopApp, 'Contents', 'Frameworks', 'Nimi Local App Host.app'),
     HOME_MACOS_FUSES,
   );
 }

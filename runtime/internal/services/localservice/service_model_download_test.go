@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -774,6 +775,31 @@ func TestResumeRestoredDynamicHFDownloadUsesDurableTransferSpec(t *testing.T) {
 	}
 	defer restored.Close()
 	restored.hfDownloadBaseURL = server.URL
+	if runtime.GOOS != "windows" && os.Getuid() != 0 {
+		probe := filepath.Join(modelsRoot, modelObjectsSubtree)
+		if err := os.MkdirAll(probe, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(probe, 0500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(probe, 0700) })
+		request := &runtimev1.ResumeLocalTransferRequest{InstallSessionId: transfer.GetInstallSessionId()}
+		if _, err := restored.ResumeLocalTransfer(context.Background(), request); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for time.Now().Before(deadline) && restored.localTransferSummary(request.InstallSessionId).GetState() != localTransferStateFailed {
+			time.Sleep(5 * time.Millisecond)
+		}
+		failed := restored.localTransferSummary(request.InstallSessionId)
+		if !failed.GetRetryable() || failed.GetReasonCode() != runtimev1.ReasonCode_AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED.String() {
+			t.Fatalf("permission failure lost retry or diagnosis: %+v", failed)
+		}
+		if err := os.Chmod(probe, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	response, err := restored.ResumeLocalTransfer(context.Background(), &runtimev1.ResumeLocalTransferRequest{
 		InstallSessionId: transfer.GetInstallSessionId(),
 	})

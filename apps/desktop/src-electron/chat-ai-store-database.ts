@@ -31,9 +31,6 @@ import type {
 import { chatAiCommandUsesDraft, type ChatAiCommand } from './chat-ai-store-worker-protocol.js';
 
 const CHAT_AI_SCHEMA_VERSION = 3;
-const DESKTOP_APP_ID = 'nimi.desktop';
-const APPS_DIRECTORY = 'apps';
-const APP_DATA_DIRECTORY = 'data';
 const CHAT_AI_DIRECTORY = 'chat-ai';
 const CHAT_AI_DATABASE = 'main.db';
 type ChatAiDatabaseOperation = (database: DatabaseSync) => unknown;
@@ -200,19 +197,8 @@ async function resolveChatAiDatabasePath(selectedDataRootInput: unknown): Promis
     throw new Error('chat-ai-data-root-invalid');
   }
   const canonicalSelectedDataRoot = await realpath(selectedDataRoot);
-  // Keep the existing Runtime GetAppStorage durable-root layout while the
-  // protected Electron carrier derives it from the canonical Product Control root.
-  const appsRoot = await ensureFixedChildDirectory(
-    canonicalSelectedDataRoot,
-    APPS_DIRECTORY,
-  );
-  const desktopRoot = await ensureFixedChildDirectory(appsRoot, DESKTOP_APP_ID);
-  const canonicalDesktopDurableDataRoot = await ensureFixedChildDirectory(
-    desktopRoot,
-    APP_DATA_DIRECTORY,
-  );
   const canonicalChatDirectory = await ensureFixedChildDirectory(
-    canonicalDesktopDurableDataRoot,
+    canonicalSelectedDataRoot,
     CHAT_AI_DIRECTORY,
   );
   const databasePath = path.join(canonicalChatDirectory, CHAT_AI_DATABASE);

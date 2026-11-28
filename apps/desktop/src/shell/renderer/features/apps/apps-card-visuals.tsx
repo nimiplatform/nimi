@@ -138,9 +138,11 @@ export function AppPackageStatusLine({
   const phaseLabel = job
     ? phaseLocaleKey ? t(`Apps.phase.${phaseLocaleKey}`) : String(job.phase)
     : null;
-  if (!versionLabel && !updateAvailable && !phaseLabel && !failureReason) return null;
+  const missing = entry.committedRelease?.programFilesMissing;
+  if (!missing && !versionLabel && !updateAvailable && !phaseLabel && !failureReason) return null;
   return (
     <div className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[color:var(--nimi-text-secondary)] ${className}`}>
+      {missing ? <span>{t('Apps.programFilesMissing')}</span> : null}
       {versionLabel ? <span data-testid={`apps-entry-${entry.identity.entryKey}-installed-version`}>{versionLabel}</span> : null}
       {updateAvailable ? <span className="text-[var(--nimi-status-info)]" data-testid={`apps-entry-${entry.identity.entryKey}-available-version`}>{t('Apps.update.available', { version: entry.catalogTarget?.version })}</span> : null}
       {phaseLabel ? (

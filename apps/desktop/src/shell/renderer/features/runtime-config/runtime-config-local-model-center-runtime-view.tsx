@@ -18,6 +18,8 @@ export type LocalModelCenterSection = 'discover' | 'downloaded' | 'transfers';
 
 const importErrorKey: Readonly<Record<string, string | undefined>> = {
   'AI_LOCAL_MANIFEST_INVALID': 'runtimeConfig.localModelCenter.importSourceInvalid',
+  'AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED': 'runtimeConfig.setupTask.modelStoragePermissionDenied',
+  'AI_LOCAL_MODEL_STORAGE_LINK_UNSUPPORTED': 'runtimeConfig.setupTask.modelStorageLinkUnsupported',
   'model-import-source-unreadable': 'runtimeConfig.localModelCenter.importSelectedFileUnreadable',
   'model-import-source-changed': 'runtimeConfig.localModelCenter.importSelectedFileChanged',
   'model-import-storage-full': 'runtimeConfig.localModelCenter.importStorageFull',

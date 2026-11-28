@@ -58,14 +58,18 @@ type modelAssetStoreSnapshot struct {
 // quarantined, or cleared; inventory writes, execution over inventory, and
 // reclamation stay blocked until an explicit offline conversion.
 type modelAssetStoreRestriction struct {
-	Path          string
-	SchemaVersion int
-	Reason        string
+	ManifestVersion string
+	Path            string
+	SchemaVersion   int
+	Reason          string
 }
 
 func (r *modelAssetStoreRestriction) Error() string {
 	if r == nil {
 		return modelAssetStoreRestrictedReason
+	}
+	if r.ManifestVersion != "" {
+		return fmt.Sprintf("%s: %s", modelAssetStoreRestrictedReason, r.Reason)
 	}
 	return fmt.Sprintf("%s: %s (schemaVersion=%d)", modelAssetStoreRestrictedReason, r.Reason, r.SchemaVersion)
 }
@@ -565,19 +569,9 @@ func validateStoredModelAssetRecord(modelsRoot string, row *modelAssetStoreRecor
 		}
 		return err
 	}
-	manifestInfo, err := os.Lstat(manifestPath)
+	manifestPayload, err := readResolvedModelManifest(manifestPath)
 	if err != nil {
-		if !errors.Is(err, os.ErrNotExist) {
-			return failModelAssetStoreAccess("inspect ModelAsset manifest", err)
-		}
-		return fmt.Errorf("ModelAsset manifest must be an available non-link regular file: %w", os.ErrNotExist)
-	}
-	if !manifestInfo.Mode().IsRegular() || manifestInfo.Mode()&os.ModeSymlink != 0 {
-		return errors.New("ModelAsset manifest must be an available non-link regular file")
-	}
-	manifestPayload, err := os.ReadFile(manifestPath)
-	if err != nil {
-		return failModelAssetStoreAccess("read ModelAsset manifest", err)
+		return err
 	}
 	var manifest modelAssetManifest
 	if err := decodeStrictJSON(manifestPayload, &manifest); err != nil {

@@ -233,6 +233,7 @@
     "hfRateLimitedWithSeconds": "Hugging Face 请求触发限流，请约 {{seconds}} 秒后再继续；本机已校验通过的模型文件不会重复下载。",
     "localModelsUnavailableTitle": "本机模型暂不可用",
     "localModelRecordsOutdated": "这台设备上的模型记录由旧版 Nimi 保存，需要升级格式后才能继续使用本机模型。云服务不受影响。",
+    "modelStoragePermissionDenied": "Nimi 无法访问模型存储目录。请检查当前 Runtime 对该目录的权限后重试。",
     "modelStorageLinkUnsupported": "Nimi 无法在模型存储目录创建文件链接。请在「设置 → 存储与数据」中选择可写且支持硬链接的本地数据目录，然后重试。",
     "machineSelectionCompleted": "此设备的模型已成功切换。",
     "ownerSaveUnknown": "暂时无法确认应用设置是否已保存。请核对当前设置后继续，无需再次准备模型。",
@@ -300,7 +301,8 @@
       "python.torch-wheel": "模型计算所需的 PyTorch 库"
     },
     "componentState": {
-      "needs_confirmation": "待安装",
+      "availableOnDisk": "已在本机，待确认使用",
+      "needs_confirmation": "待确认",
       "missing": "待安装",
       "stale": "待更新",
       "repair_required": "需修复",

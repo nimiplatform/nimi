@@ -46,7 +46,9 @@ export function useAppEntryMenu(input: {
       icon: <Info className="h-4 w-4" aria-hidden="true" />,
       onSelect: () => onAction('details'),
     },
-    ...(actionPlan.primary ? [actionPlan.primary.id === 'stop'
+    ...(actionPlan.primary ? [actionPlan.primary.id === 'repair'
+      ? { id: 'repair', label: t('Apps.action.restoreFiles'), disabled: actionsDisabled, onSelect: () => onAction('repair') }
+      : actionPlan.primary.id === 'stop'
       ? {
         id: 'stop',
         label: t('Apps.action.stop'),

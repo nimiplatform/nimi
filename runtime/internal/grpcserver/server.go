@@ -292,15 +292,20 @@ func NewProtectedService(cfg *config.Config, state *health.State, logger *slog.L
 	}
 	bindings.serviceConfigPath = serviceConfigPath
 	bindings.productControlInstallID = productControlBinding.InstallID
-	if bindings.SourceLocalDevelopment && cfg.DataRootRef != "" {
-		stateDirectory, err := config.SourceRuntimeDataDirectory(cfg.DataRootRef, config.DataPlaneRootAccounts, cfg.RuntimeID)
+	if cfg.DataRootRef != "" {
+		sourceRealm := ""
+		if bindings.SourceLocalDevelopment {
+			sourceRealm = filepath.Base(filepath.Dir(productControlRoot))
+		}
+		stateDirectory, err := config.EnvironmentStateDirectory(cfg.DataRootRef, sourceRealm)
 		if err != nil {
 			return nil, err
 		}
+		if err := localservice.PrepareEnvironmentStateDirectory(cfg.DataRootRef, stateDirectory, productControlSecurity); err != nil {
+			return nil, err
+		}
 		cfg.LocalStatePath = filepath.Join(stateDirectory, "local-state.json")
-		cfg.EngineRegistryPath = filepath.Join(stateDirectory, "engine-registry.json")
-	} else {
-		bindRuntimeOwnerStateToProductControlRoot(cfg)
+		cfg.ManagedRoots.Accounts = stateDirectory
 	}
 	// @nimi-authority: rule.nimi.runtime.service-operations.r092
 	// Owners classify their stored data read-only before any of them opens,
@@ -332,7 +337,7 @@ func bindRuntimeOwnerStateToProductControlRoot(cfg *config.Config) {
 	if root == "" {
 		return
 	}
-	cfg.LocalStatePath = filepath.Join(root, "accounts", "runtime", "local-state.json")
+	cfg.LocalStatePath = filepath.Join(root, "core", "local-state.json")
 }
 
 func protectedProductControlDataRootSecurityBinding(bindings ProtectedServiceBindings) (localservice.ProductControlDataRootSecurityBinding, error) {
@@ -594,13 +599,9 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		localDevelopmentStore = developmentStore
 		if strings.TrimSpace(cfg.DataRootRef) != "" {
 			options := localappkernel.Options{HostInstallID: protected.productControlInstallID, DataRoot: cfg.DataRootRef}
-			var kernel *localappkernel.Kernel
-			var kernelErr error
-			if protected.SourceLocalDevelopment {
-				kernel, kernelErr = localappkernel.OpenSourceDevelopmentSQLite(context.Background(), protected.LocalOSUserIdentity, options, cfg.RuntimeID)
-			} else {
-				kernel, kernelErr = localappkernel.OpenSelectedRootSQLite(context.Background(), protected.LocalOSUserIdentity, options)
-			}
+			kernel, kernelErr := localappkernel.OpenEnvironmentSQLite(
+				context.Background(), filepath.Dir(cfg.LocalStatePath), protected.LocalOSUserIdentity, options,
+			)
 			if kernelErr != nil {
 				return nil, fmt.Errorf("open local-app kernel: %w", kernelErr)
 			}
@@ -998,6 +999,9 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		appservice.WithAppStorageDataRoot(cfg.DataRootRef),
 		appservice.WithRuntimeAccountProjectionProvider(accountSvc),
 		appservice.WithAuditStore(auditStore),
+	}
+	if cfg.DataRootRef != "" {
+		appOptions = append(appOptions, appservice.WithAppStorageStateDirectory(filepath.Dir(cfg.LocalStatePath)))
 	}
 	if protected != nil && localAppKernel != nil {
 		catalog, coordinator := composeVerifiedAppPackages(context.Background(), logger, localAppKernel, auditStore)

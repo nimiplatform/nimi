@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 
 	"github.com/nimiplatform/nimi/runtime/internal/filedownload"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
@@ -33,14 +34,13 @@ func (coordinator *Coordinator) failInstall(
 	callerContext context.Context,
 	job localappkernel.PackageJob,
 	cause error,
-	removeFinal bool,
 ) error {
 	cleanupContext, cancel := context.WithTimeout(context.Background(), installRecoveryTimeout)
 	defer cancel()
 	paused, pauseReason := coordinator.workerPause(job.JobID)
 	invalidContent := errors.Is(cause, filedownload.ErrHashMismatch) || errors.Is(cause, filedownload.ErrSizeMismatch) || errors.Is(cause, filedownload.ErrMaxBodyExceeded) || errors.Is(cause, nimiapppackage.ErrPackageIntegrity) || errors.Is(cause, nimiapppackage.ErrInvalidPackage) || errors.Is(cause, nimiappnative.ErrNativeVerification) || errors.Is(cause, nimiappnative.ErrNativePostureMismatch)
 	interrupted := errors.Is(cause, filedownload.ErrTransientAttemptsExhausted) || (job.Phase == localappkernel.PackageJobQueued && transientDownloadError(cause))
-	if job.SourceClass == localappkernel.SourceClassVerified && !invalidContent && !removeFinal && ((paused && callerContext != nil && callerContext.Err() != nil) || interrupted) {
+	if job.SourceClass == localappkernel.SourceClassVerified && !invalidContent && ((paused && callerContext != nil && callerContext.Err() != nil) || interrupted) {
 		current, err := coordinator.lifecycle.GetJob(cleanupContext, job.JobID)
 		if err != nil {
 			return errors.Join(cause, ErrInstallRecoveryRequired, err)
@@ -62,7 +62,7 @@ func (coordinator *Coordinator) failInstall(
 			return errors.Join(ErrInstallPaused, cause)
 		}
 	}
-	if err := coordinator.cleanupJobArtifacts(job.JobID, removeFinal); err != nil {
+	if err := coordinator.cleanupJobArtifacts(job.JobID); err != nil {
 		return errors.Join(cause, ErrInstallRecoveryRequired, err)
 	}
 	current, err := coordinator.lifecycle.GetJob(cleanupContext, job.JobID)
@@ -127,13 +127,13 @@ func (coordinator *Coordinator) resolveCommitError(
 	defer cancel()
 	result, committed, err := coordinator.observeCommitOutcome(recoveryContext, job, expected)
 	if committed {
-		_ = coordinator.packagesRoot.RemoveAll(filepath.Join(packageWorkDirectory, job.JobID))
+		_ = coordinator.workRoot.RemoveAll(filepath.Join(packageWorkDirectory, job.JobID))
 		return result, nil
 	}
 	if err != nil {
 		return InstallResult{}, errors.Join(commitErr, ErrCommitOutcomeUnknown, err)
 	}
-	return InstallResult{}, coordinator.failInstall(callerContext, job, commitErr, true)
+	return InstallResult{}, coordinator.failInstall(callerContext, job, commitErr)
 }
 
 func (coordinator *Coordinator) observeCommitOutcome(
@@ -150,7 +150,11 @@ func (coordinator *Coordinator) observeCommitOutcome(
 			return InstallResult{}, false, fmt.Errorf("unexpected App install phase %s", currentJob.Phase)
 		}
 		if release, releaseErr := coordinator.lifecycle.GetCommittedRelease(ctx, job.AppID, job.SourceClass); releaseErr == nil && release.ReleaseRef == job.TargetRef {
-			return InstallResult{}, false, ErrCommitOutcomeUnknown
+			// An exact repair starts with this release already committed. Its
+			// unchanged baseline and unfinished job identify a rolled-back transaction.
+			if job.Kind != localappkernel.PackageJobRepair || job.PreviousRelease == nil || !reflect.DeepEqual(release, *job.PreviousRelease) {
+				return InstallResult{}, false, ErrCommitOutcomeUnknown
+			}
 		} else if releaseErr != nil && !errors.Is(releaseErr, localappkernel.ErrCommittedReleaseNotFound) {
 			return InstallResult{}, false, releaseErr
 		}
@@ -186,25 +190,14 @@ func publicSelector(value string) (publicappregistry.ApprovedTargetSelector, err
 	return publicappregistry.ParseApprovedTargetSelector(value)
 }
 
-func (coordinator *Coordinator) cleanupJobArtifacts(jobID string, removeFinal bool) error {
-	if coordinator == nil || coordinator.packagesRoot == nil || !runtimeOwnedChild(jobID) {
+func (coordinator *Coordinator) cleanupJobArtifacts(jobID string) error {
+	if coordinator == nil || coordinator.workRoot == nil || !runtimeOwnedChild(jobID) {
 		return ErrInstallRecoveryRequired
 	}
-	var cleanupErrors []error
-	for _, relative := range []string{
-		filepath.Join(packageWorkDirectory, jobID),
-		filepath.Join(packageReleaseDirectory, packageStagePrefix+jobID),
-	} {
-		if err := coordinator.packagesRoot.RemoveAll(relative); err != nil {
-			cleanupErrors = append(cleanupErrors, err)
-		}
-	}
-	if removeFinal {
-		if err := coordinator.packagesRoot.RemoveAll(filepath.Join(packageReleaseDirectory, jobID)); err != nil {
-			cleanupErrors = append(cleanupErrors, err)
-		}
-	}
-	return errors.Join(cleanupErrors...)
+	return errors.Join(
+		coordinator.workRoot.RemoveAll(filepath.Join(packageWorkDirectory, jobID)),
+		coordinator.workRoot.RemoveAll(packageStagePrefix+jobID),
+	)
 }
 
 func (coordinator *Coordinator) Recover(ctx context.Context) error {
@@ -243,7 +236,7 @@ func (coordinator *Coordinator) recoverLocked(ctx context.Context) error {
 			}
 		}
 	}
-	protected, allowReleaseSweep, recoveryErr := coordinator.protectedReleaseRoots(ctx)
+	var recoveryErr error
 	keepWork := make(map[string]struct{})
 	for _, job := range jobs {
 		if !immutablePackageSource(job.SourceClass) {
@@ -255,22 +248,18 @@ func (coordinator *Coordinator) recoverLocked(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return errors.Join(recoveryErr, err)
 		}
-		if !runtimeOwnedChild(job.JobID) || (job.Kind != localappkernel.PackageJobInstall && job.Kind != localappkernel.PackageJobUpdate) {
+		if !runtimeOwnedChild(job.JobID) || (job.Kind != localappkernel.PackageJobInstall && job.Kind != localappkernel.PackageJobUpdate && job.Kind != localappkernel.PackageJobRepair) {
 			recoveryErr = errors.Join(recoveryErr, ErrInstallRecoveryRequired)
 			continue
 		}
 		if job.Phase == localappkernel.PackageJobCompleted {
-			if err := coordinator.cleanupJobArtifacts(job.JobID, false); err != nil {
+			if err := coordinator.cleanupJobArtifacts(job.JobID); err != nil {
 				recoveryErr = errors.Join(recoveryErr, ErrInstallRecoveryRequired, err)
 			}
 			continue
 		}
-		if _, referenced := protected[job.JobID]; referenced {
-			recoveryErr = errors.Join(recoveryErr, ErrCommitOutcomeUnknown)
-			continue
-		}
 		if job.SourceClass == localappkernel.SourceClassUserImported {
-			if err := coordinator.cleanupJobArtifacts(job.JobID, allowReleaseSweep); err != nil {
+			if err := coordinator.cleanupJobArtifacts(job.JobID); err != nil {
 				recoveryErr = errors.Join(recoveryErr, err)
 				continue
 			}
@@ -303,7 +292,7 @@ func (coordinator *Coordinator) recoverLocked(ctx context.Context) error {
 			}
 			continue
 		}
-		if err := coordinator.cleanupJobArtifacts(job.JobID, allowReleaseSweep); err != nil {
+		if err := coordinator.cleanupJobArtifacts(job.JobID); err != nil {
 			recoveryErr = errors.Join(recoveryErr, ErrInstallRecoveryRequired, err)
 			continue
 		}
@@ -313,74 +302,24 @@ func (coordinator *Coordinator) recoverLocked(ctx context.Context) error {
 			}
 		}
 	}
-	if err := coordinator.removeOrphanChildren(packageWorkDirectory, keepWork, false); err != nil {
+	if err := coordinator.removeOrphanWork(keepWork); err != nil {
 		recoveryErr = errors.Join(recoveryErr, err)
 	}
-	keepReleases := make(map[string]struct{}, len(protected))
-	for name := range protected {
-		keepReleases[name] = struct{}{}
-	}
-	if allowReleaseSweep {
-		recoveryErr = errors.Join(recoveryErr, coordinator.removeOrphanChildren(packageReleaseDirectory, keepReleases, false))
-	}
-	return recoveryErr
+	return errors.Join(recoveryErr, coordinator.recoverRemovedSharedPrograms(ctx))
 }
 
 func (coordinator *Coordinator) cleanupInterruptedArtifacts(jobID string, retained uint64) error {
-	if err := coordinator.packagesRoot.RemoveAll(filepath.Join(packageReleaseDirectory, packageStagePrefix+jobID)); err != nil {
+	if err := coordinator.workRoot.RemoveAll(packageStagePrefix + jobID); err != nil {
 		return err
 	}
 	if retained == 0 {
-		return coordinator.packagesRoot.RemoveAll(filepath.Join(packageWorkDirectory, jobID))
+		return coordinator.workRoot.RemoveAll(filepath.Join(packageWorkDirectory, jobID))
 	}
-	return coordinator.packagesRoot.RemoveAll(filepath.Join(packageWorkDirectory, jobID, "native-probe"))
+	return coordinator.workRoot.RemoveAll(filepath.Join(packageWorkDirectory, jobID, "native-probe"))
 }
 
-func (coordinator *Coordinator) protectedReleaseRoots(ctx context.Context) (map[string]struct{}, bool, error) {
-	result := make(map[string]struct{})
-	releases, err := coordinator.lifecycle.ListCommittedReleases(ctx)
-	if err != nil {
-		return result, false, fmt.Errorf("list committed App releases for recovery: %w", err)
-	}
-	releaseRootPath := filepath.Join(coordinator.packagesPath, packageReleaseDirectory)
-	allowSweep := true
-	var integrityErr error
-	for _, release := range releases {
-		if !immutablePackageSource(release.SourceClass) {
-			continue
-		}
-		registration, err := coordinator.kernel.Registrations().GetByHandle(ctx, release.RegistrationHandle)
-		// @nimi-authority: rule.nimi.runtime.app-surface.r051
-		if errors.Is(err, localappkernel.ErrRegistrationUnavailable) {
-			// Preserved registrations without this installation's exact binding
-			// remain inaccessible, but are not corrupt package-owner state. Their
-			// roots cannot be resolved by this host, so retain all release roots
-			// instead of treating them as orphans or disabling unrelated installs.
-			allowSweep = false
-			continue
-		}
-		if err != nil {
-			allowSweep = false
-			integrityErr = errors.Join(integrityErr, fmt.Errorf("resolve committed App registration for recovery: %w", err))
-			continue
-		}
-		relative, err := filepath.Rel(releaseRootPath, registration.ProjectRoot)
-		if err != nil || !runtimeOwnedChild(relative) || registration.ManifestPath != filepath.Join(registration.ProjectRoot, "nimi.app.yaml") {
-			allowSweep = false
-			integrityErr = errors.Join(integrityErr, ErrInstallRecoveryRequired, err)
-			continue
-		}
-		result[relative] = struct{}{}
-		info, err := coordinator.packagesRoot.Lstat(filepath.Join(packageReleaseDirectory, relative))
-		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			integrityErr = errors.Join(integrityErr, ErrInstallRecoveryRequired, err)
-		}
-	}
-	return result, allowSweep, integrityErr
-}
-
-func (coordinator *Coordinator) removeOrphanChildren(directory string, keep map[string]struct{}, removeAll bool) error {
-	root, err := coordinator.packagesRoot.OpenRoot(directory)
+func (coordinator *Coordinator) removeOrphanWork(keep map[string]struct{}) error {
+	root, err := coordinator.workRoot.OpenRoot(packageWorkDirectory)
 	if err != nil {
 		return errors.Join(ErrInstallRecoveryRequired, err)
 	}
@@ -399,7 +338,7 @@ func (coordinator *Coordinator) removeOrphanChildren(directory string, keep map[
 			_ = root.Close()
 			return errors.Join(ErrInstallRecoveryRequired, err)
 		}
-		if _, retained := keep[entry.Name()]; !removeAll && retained {
+		if _, retained := keep[entry.Name()]; retained {
 			continue
 		}
 		if err := root.RemoveAll(entry.Name()); err != nil {

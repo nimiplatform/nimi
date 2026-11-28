@@ -56,7 +56,7 @@ function loadBootstrapFailureHelpers() {
       error: unknown,
       options: Readonly<{
         readonly sourcePerUserRuntimeD2: boolean;
-        readonly macOSLocalDevelopmentBuild: boolean;
+
         readonly avatarOnlyDevelopmentMode: boolean;
       }>,
     ): BootstrapFailurePresentation;
@@ -65,7 +65,7 @@ function loadBootstrapFailureHelpers() {
 
 function loadBootstrapHostCatchFixture(options: {
   readonly sourcePerUserRuntimeD2: boolean;
-  readonly macOSLocalDevelopmentBuild: boolean;
+
   readonly avatarOnlyDevelopmentMode: boolean;
   readonly agentReferences?: ReadonlyArray<{ readonly agentHandle: string }>;
   readonly bootstrapError?: unknown;
@@ -89,7 +89,7 @@ function loadBootstrapHostCatchFixture(options: {
     DesktopSourceRuntimeUnavailableError,
     sourceRuntimeBootstrapFailureMessage,
     SOURCE_PER_USER_RUNTIME_D2: options.sourcePerUserRuntimeD2,
-    MACOS_LOCAL_DEVELOPMENT_BUILD: options.macOSLocalDevelopmentBuild,
+
     AVATAR_ONLY_DEVELOPMENT_MODE: options.avatarOnlyDevelopmentMode,
     app: {
       whenReady: async () => {
@@ -149,7 +149,7 @@ test('Source Runtime unavailable message is gated strictly on DesktopSourceRunti
   );
   const sourceReport = helpers.resolveDesktopBootstrapFailurePresentation(sourceError, {
     sourcePerUserRuntimeD2: true,
-    macOSLocalDevelopmentBuild: false,
+
     avatarOnlyDevelopmentMode: false,
   });
   assert.equal(sourceReport.isSourceRuntimeUnavailable, true);
@@ -162,7 +162,7 @@ test('Source Runtime unavailable message is gated strictly on DesktopSourceRunti
   const nonRuntimeError = new Error('Local companion catalog failed to initialize.');
   const nonRuntimeReport = helpers.resolveDesktopBootstrapFailurePresentation(nonRuntimeError, {
     sourcePerUserRuntimeD2: true,
-    macOSLocalDevelopmentBuild: false,
+
     avatarOnlyDevelopmentMode: false,
   });
   assert.equal(nonRuntimeReport.isSourceRuntimeUnavailable, false);
@@ -185,7 +185,7 @@ test('AVATAR_ONLY_DEVELOPMENT_MODE skips blocking dialog.showErrorBox and emits 
 
   const report = helpers.resolveDesktopBootstrapFailurePresentation(missingPartnerError, {
     sourcePerUserRuntimeD2: true,
-    macOSLocalDevelopmentBuild: false,
+
     avatarOnlyDevelopmentMode: true,
   });
   assert.equal(report.dialog, null, 'avatar-only mode must not block on dialog.showErrorBox');
@@ -212,7 +212,7 @@ test('bootstrapDesktopElectronHost catch path exits cleanly without dialog in av
   );
   const avatarOnlyFixture = loadBootstrapHostCatchFixture({
     sourcePerUserRuntimeD2: true,
-    macOSLocalDevelopmentBuild: false,
+
     avatarOnlyDevelopmentMode: true,
     bootstrapError: missingPartner,
   });
@@ -231,7 +231,7 @@ test('bootstrapDesktopElectronHost catch path exits cleanly without dialog in av
   );
   const desktopRuntimeFailureFixture = loadBootstrapHostCatchFixture({
     sourcePerUserRuntimeD2: true,
-    macOSLocalDevelopmentBuild: false,
+
     avatarOnlyDevelopmentMode: false,
     bootstrapError: runtimeUnavailable,
   });
@@ -242,7 +242,7 @@ test('bootstrapDesktopElectronHost catch path exits cleanly without dialog in av
 
   const otherDesktopFailureFixture = loadBootstrapHostCatchFixture({
     sourcePerUserRuntimeD2: true,
-    macOSLocalDevelopmentBuild: false,
+
     avatarOnlyDevelopmentMode: false,
     bootstrapError: new Error('Unexpected local host startup error.'),
   });
@@ -253,13 +253,13 @@ test('bootstrapDesktopElectronHost catch path exits cleanly without dialog in av
   assert.deepEqual(otherDesktopFailureFixture.exits, [1]);
 });
 
-test('packaged production and macOS local development error dialogs remain intact', () => {
+test('packaged production error dialog remains intact', () => {
   const helpers = loadBootstrapFailureHelpers();
   const error = new Error('Native carrier signature check failed.');
 
   const packagedReport = helpers.resolveDesktopBootstrapFailurePresentation(error, {
     sourcePerUserRuntimeD2: false,
-    macOSLocalDevelopmentBuild: false,
+
     avatarOnlyDevelopmentMode: false,
   });
   assert.ok(packagedReport.dialog);
@@ -270,15 +270,6 @@ test('packaged production and macOS local development error dialogs remain intac
   assert.ok(
     packagedReport.stderrLines.some((line) => line.includes('Native carrier signature check failed.')),
   );
-
-  const macLocalDevReport = helpers.resolveDesktopBootstrapFailurePresentation(error, {
-    sourcePerUserRuntimeD2: false,
-    macOSLocalDevelopmentBuild: true,
-    avatarOnlyDevelopmentMode: false,
-  });
-  assert.ok(macLocalDevReport.dialog);
-  assert.match(macLocalDevReport.dialog.message, /Nimi Dev bootstrap failed \(desktop-bootstrap-failed\)/u);
-  assert.match(macLocalDevReport.dialog.message, /Native carrier signature check failed\./u);
 });
 
 test('main.ts avatar-only 0-partner path throws structured missing-partner error and host locale store is wired', () => {

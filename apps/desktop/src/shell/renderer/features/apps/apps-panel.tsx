@@ -136,7 +136,26 @@ export function AppsPanel({
       await downloads.observer.refreshAfterMutation();
     }
   }, [sdk, downloads.observer]);
+  const sharedProgramAction = useCallback(async (action: 'repair' | 'remove-files', entry: DesktopAppsEntry) => {
+    const release = entry.committedRelease;
+    if (!release) throw new Error('App registration unavailable');
+    const client = sdk.machineProduct().apps;
+    const request = { launchSelector: release.launchSelector };
+    if (action === 'repair') {
+      const response = await client.startAppPackageRepair(request);
+      const job = response.job;
+      if (response.reasonCode !== ReasonCode.ACTION_EXECUTED || !job?.jobId.length || job.kind !== AppPackageJobKind.REPAIR
+        || job.appId !== release.appId || job.sourceClass !== release.sourceClass || job.targetRef !== release.releaseRef) {
+        throw new Error('Runtime did not start the exact App repair');
+      }
+    } else {
+      const response = await client.removeSharedAppPackage(request);
+      if (response.reasonCode !== ReasonCode.ACTION_EXECUTED) throw new Error('Runtime did not remove the program files');
+    }
+    await downloads.observer.refreshAfterMutation();
+  }, [sdk, downloads.observer]);
   const controller = useAppsPanelController({
+    sharedProgramAction,
     selectedEntryKey: requestedDetailEntryKey,
     cancelPackageJob,
     listApprovedCatalogTargets,
@@ -174,8 +193,8 @@ export function AppsPanel({
       ? projection.entries.find((candidate) => candidate.identity.entryKey === entryKey)
       : null;
     if (!entry) return;
-    if (action === 'update' && entry.committedRelease?.sourceClass === AppPackageSourceClass.USER_IMPORTED) {
-      void localImport.choose(entry.committedRelease);
+    if ((action === 'update' || action === 'repair') && entry.committedRelease?.sourceClass === AppPackageSourceClass.USER_IMPORTED) {
+      void localImport.choose({ release: entry.committedRelease, action });
       return;
     }
     dispatchAppsPanelCardAction({
@@ -212,9 +231,17 @@ export function AppsPanel({
           viewDownloadApp(job);
         }}
         onRetryDownload={(job) => {
+          if (job.kind === AppPackageJobKind.REPAIR) {
+            viewDownloadApp(job);
+            const entry = projection?.status === 'loaded' ? projection.entries.find(({ committedRelease }) =>
+              committedRelease?.appId === job.appId && committedRelease.sourceClass === job.sourceClass
+              && committedRelease.releaseRef === job.targetRef && committedRelease.programFilesMissing) : null;
+            if (entry) handleCardAction(entry.identity.entryKey, 'repair');
+            return;
+          }
           if (job.sourceClass === AppPackageSourceClass.USER_IMPORTED) {
             const installed = projection?.status === 'loaded' ? projection.entries.find((entry) => entry.identity.sourceClass === 'user_imported' && entry.identity.appId === job.appId)?.committedRelease ?? null : null;
-            void localImport.choose(job.kind === AppPackageJobKind.UPDATE ? installed : null);
+            void localImport.choose(job.kind === AppPackageJobKind.UPDATE && installed ? { release: installed, action: 'update' } : undefined);
             return;
           }
           const entry = projection?.status === 'loaded' ? projection.entries.find((candidate) => candidate.identity.appId === job.appId && candidate.identity.sourceClass === (job.sourceClass === AppPackageSourceClass.USER_IMPORTED ? 'user_imported' : 'verified')) : null;

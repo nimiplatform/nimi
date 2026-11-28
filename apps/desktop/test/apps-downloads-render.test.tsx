@@ -61,6 +61,16 @@ test('opening a recent task keeps it in history and leaves the current download 
   assert.equal((html.match(/data-testid="apps-download-detail"/g) ?? []).length, 1);
 });
 
+test('repairs stay visible through shared-file verification and restoration', async () => {
+  await initI18n(); await changeLocale('en');
+  const repair = { ...job(1, AppPackageJobPhase.VERIFYING_INSTALLED), kind: AppPackageJobKind.REPAIR };
+  const verifying = render([repair], '01');
+  assert.match(verifying, /Restore 2\.0\.0/);
+  assert.match(verifying, /Checking the shared program files/);
+  const completed = render([{ ...repair, phase: AppPackageJobPhase.COMPLETED }], '01');
+  assert.match(completed, /Program files for 2\.0\.0 were restored/);
+});
+
 test('in-flight tasks surface the dismissible background hint while settled history does not', async () => {
   await initI18n(); await changeLocale('en');
   const html = render([job(1)]);

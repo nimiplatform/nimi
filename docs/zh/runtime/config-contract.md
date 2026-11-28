@@ -2,7 +2,7 @@
 
 Runtime 的基础配置与产品控制（Product Control）遵循严格的分层设计：
 
-- 产品控制（Product Control）的权威记录文件 `nimi.json` 定义数据根目录 `dataRoot.path` 的基准路径：在 Windows 上位于 `%USERPROFILE%\.nimi\nimi.json`，在 macOS 上位于 `~/.nimi/nimi.json`（在 macOS 本地开发 Product Control 命名空间 `.nimi-dev` 下为 `~/.nimi-dev/.nimi/nimi.json`）。
+- 产品控制（Product Control）的权威记录文件 `nimi.json` 定义数据根目录 `dataRoot.path` 的基准路径：在 Windows 上位于 `%USERPROFILE%\.nimi\nimi.json`，在 macOS 上位于 `~/.nimi/nimi.json`。
 - 系统受保护区域（如 Windows 上的 `%ProgramData%\Nimi\Runtime\Protected`）保存服务内部凭据、会话状态与验证凭证。
 - Runtime 严格遵循 Product Control 声明的存储根路径，确保平台各层级数据的一致性与安全性。
 
@@ -14,8 +14,9 @@ Runtime 的基础配置与产品控制（Product Control）遵循严格的分层
 <dataRoot>/models         # 本地 AI 模型权重文件与 GGUF 存储
 <dataRoot>/dependencies   # 本地推理驱动及加速库依赖
 <dataRoot>/environments   # 运行时受控执行环境
-<dataRoot>/apps           # 安装的本地 Nimi App 程序包
-<dataRoot>/accounts       # 本地用户账户与会话数据
+<dataRoot>/apps/packages  # 可复用的 Nimi App 程序包
+<dataRoot>/core           # 安装态的账户、会话及 App 数据
+<dataRoot>/dev/<realm>    # 源码态按 Realm 保存的私有状态
 <dataRoot>/logs           # 系统滚动服务日志
 <dataRoot>/audit          # 本地安全审计账本（SQLite）
 ```

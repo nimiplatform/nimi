@@ -69,7 +69,7 @@ func (store *PackageLifecycleStore) projectObserved(job PackageJob) PackageJob {
 }
 
 func isQueuedDownload(job PackageJob) bool {
-	return job.Phase == PackageJobQueued && job.SourceClass == SourceClassVerified && (job.Kind == PackageJobInstall || job.Kind == PackageJobUpdate)
+	return job.Phase == PackageJobQueued && job.SourceClass == SourceClassVerified && (job.Kind == PackageJobInstall || job.Kind == PackageJobUpdate || job.Kind == PackageJobRepair)
 }
 
 // Pause checkpoints only after the owner has stopped I/O. Unlike Advance, its
@@ -90,7 +90,7 @@ func (store *PackageLifecycleStore) Pause(ctx context.Context, jobID string, exp
 	if err != nil {
 		return PackageJob{}, err
 	}
-	if job.Phase != expected || job.SourceClass != SourceClassVerified || (job.Kind != PackageJobInstall && job.Kind != PackageJobUpdate) {
+	if job.Phase != expected || job.SourceClass != SourceClassVerified || (job.Kind != PackageJobInstall && job.Kind != PackageJobUpdate && job.Kind != PackageJobRepair) {
 		return PackageJob{}, ErrPackageJobPhase
 	}
 	if isTerminalPackagePhase(job.Phase) {
@@ -129,7 +129,7 @@ func (store *PackageLifecycleStore) Resume(ctx context.Context, jobID string) (P
 	if err != nil {
 		return PackageJob{}, err
 	}
-	if job.Phase != PackageJobPaused || job.SourceClass != SourceClassVerified || (job.Kind != PackageJobInstall && job.Kind != PackageJobUpdate) {
+	if job.Phase != PackageJobPaused || job.SourceClass != SourceClassVerified || (job.Kind != PackageJobInstall && job.Kind != PackageJobUpdate && job.Kind != PackageJobRepair) {
 		return PackageJob{}, ErrPackageJobPhase
 	}
 	var order int64
@@ -159,7 +159,7 @@ func (store *PackageLifecycleStore) Reorder(ctx context.Context, jobID, beforeID
 		return PackageJob{}, fmt.Errorf("begin App queue reorder: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	rows, err := tx.QueryContext(ctx, `SELECT job_id FROM app_package_job WHERE phase = 'queued' AND source_class = 'verified' AND kind IN ('install','update') ORDER BY queue_order, job_id`)
+	rows, err := tx.QueryContext(ctx, `SELECT job_id FROM app_package_job WHERE phase = 'queued' AND source_class = 'verified' AND kind IN ('install','update','repair') ORDER BY queue_order, job_id`)
 	if err != nil {
 		return PackageJob{}, err
 	}

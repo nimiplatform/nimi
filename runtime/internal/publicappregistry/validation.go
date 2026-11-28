@@ -200,6 +200,10 @@ func validateCandidateFacts(candidate approvedCandidate) error {
 		targetIDs[target.TargetID] = struct{}{}
 		assetIDs[target.AssetID] = struct{}{}
 		assetNames[target.AssetName] = struct{}{}
+		if target.PayloadRootDigest != "" &&
+			(!strings.HasPrefix(target.PayloadRootDigest, "sha256:") || !sha256Text(strings.TrimPrefix(target.PayloadRootDigest, "sha256:"))) {
+			return fmt.Errorf("validate approved App expanded package digest: %w", ErrInvalidRegistrySnapshot)
+		}
 		if !targetIDPattern.MatchString(target.TargetID) || !strings.HasPrefix(target.RuntimeEntry, "payload/") ||
 			target.ProvenanceAttestationRefs == nil ||
 			len(target.ProvenanceAttestationRefs) == 0 || !exactText(target.ExecutionProfileRef) {

@@ -392,7 +392,7 @@ func (s *Service) localAppAssets() (*appstorage.AssetStore, error) {
 		return nil, appstorage.ErrAssetUnavailable
 	}
 	s.localAppAssetStoreOnce.Do(func() {
-		s.localAppAssetStore, s.localAppAssetStoreErr = appstorage.NewAssetStore(s.appStorageDataRoot, s.localAppAssetPolicy)
+		s.localAppAssetStore, s.localAppAssetStoreErr = appstorage.NewAssetStore(s.appStorageStateDirectory(), s.localAppAssetPolicy)
 		if s.localAppAssetStoreErr == nil {
 			s.localAppAssetStore.SetRevealViews(s.finderViews)
 		}

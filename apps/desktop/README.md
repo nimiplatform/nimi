@@ -69,29 +69,7 @@ Desktop source development resolves its Realm profile through `app-tools/lib/dev
 
 ## macOS Packaging & Local Service
 
-```bash
-# Verify application packaging layout without codesigning
-pnpm --filter @nimiplatform/desktop build:macos:electron:layout
-
-# Build local development candidate with ad-hoc signing
-pnpm --filter @nimiplatform/desktop build:macos:electron:dev-candidate
-```
-
-The layout target verifies package bundling structure. The local development candidate applies ad-hoc code signing with hardened runtime for developer testing without requiring a production Apple Developer Keychain certificate.
-
-For system service integration testing:
-
-```bash
-# Initial local service installation
-pnpm accept:runtime:fixed-service -- --install
-
-# Rebuild and upgrade local service candidate
-pnpm accept:runtime:fixed-service
-
-# Launch Desktop linked to the installed local service
-pnpm dev:macos:desktop:installed
-```
-
-- On macOS the fixed development Home and Runtime share the per-user control record `~/.nimi-dev/.nimi/nimi.json`. The production record stays at `~/.nimi/nimi.json`. On first use, select a separate development data folder.
-- Use `--install` only for first-time installation. Subsequent updates use `pnpm accept:runtime:fixed-service` to replace the development service binary under platform privilege while preserving service credentials.
-- Use `pnpm accept:runtime:fixed-service -- --uninstall` to cleanly remove local development service artifacts.
+Use `pnpm dev:desktop` for source development. To check the package layout, run
+`pnpm build:macos:electron:layout`. To verify installation and the system service,
+build a formal signed package with `pnpm build:macos:release`, quit Nimi, and use
+the normal installer and uninstaller for the same installation slot.

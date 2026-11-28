@@ -2,19 +2,13 @@ import { build } from 'esbuild';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { MACOS_LOCAL_DEVELOPMENT_PROFILE } from './generated/macos-local-development-profile.mjs';
 import { macOSReleaseRealmBaseURL } from './lib/macos-release-process.mjs';
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const releaseBuild = process.argv.includes('--release');
-const macOSLocalDevelopmentBuild = process.argv.includes('--macos-local-development');
-const supportedArguments = new Set(['--release', '--macos-local-development']);
+const supportedArguments = new Set(['--release']);
 const unknownArgument = process.argv.slice(2).find((value) => !supportedArguments.has(value));
 if (unknownArgument) throw new Error(`unsupported Electron main build argument: ${unknownArgument}`);
-if (macOSLocalDevelopmentBuild && !releaseBuild) {
-  throw new Error('macOS local-development Electron main requires the release packaging surface');
-}
-
 await build({
   entryPoints: [path.join(appRoot, 'src-electron/main.ts')],
   outfile: path.join(appRoot, 'dist-electron/main.js'),
@@ -28,12 +22,8 @@ await build({
     : ['electron', '@nimiplatform/*', 'yaml'],
   define: {
     __NIMI_ELECTRON_DEVELOPMENT_BUILD__: JSON.stringify(!releaseBuild),
-    __NIMI_MACOS_LOCAL_APP_HOST_PATH__: JSON.stringify(
-      macOSLocalDevelopmentBuild ? MACOS_LOCAL_DEVELOPMENT_PROFILE.localAppHostPath : '',
-    ),
-    __NIMI_MACOS_LOCAL_DEVELOPMENT_BUILD__: JSON.stringify(macOSLocalDevelopmentBuild),
     __NIMI_MACOS_RELEASE_REALM_BASE_URL__: JSON.stringify(
-      releaseBuild && !macOSLocalDevelopmentBuild
+      releaseBuild
         ? macOSReleaseRealmBaseURL(process.env.NIMI_MACOS_RELEASE_REALM_URL)
         : 'https://realm.nimi.ai',
     ),

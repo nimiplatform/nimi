@@ -1538,6 +1538,33 @@
           "response_stream": false
         },
         {
+          "name": "ListSharedAppPrograms",
+          "method_id": "/nimi.runtime.v1.RuntimeAppPackageService/ListSharedAppPrograms",
+          "kind": "unary",
+          "request_type": "ListSharedAppProgramsRequest",
+          "response_type": "ListSharedAppProgramsResponse",
+          "request_stream": false,
+          "response_stream": false
+        },
+        {
+          "name": "RemoveSharedAppPackage",
+          "method_id": "/nimi.runtime.v1.RuntimeAppPackageService/RemoveSharedAppPackage",
+          "kind": "unary",
+          "request_type": "RemoveSharedAppPackageRequest",
+          "response_type": "RemoveSharedAppPackageResponse",
+          "request_stream": false,
+          "response_stream": false
+        },
+        {
+          "name": "StartAppPackageRepair",
+          "method_id": "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageRepair",
+          "kind": "unary",
+          "request_type": "StartAppPackageRepairRequest",
+          "response_type": "StartAppPackageRepairResponse",
+          "request_stream": false,
+          "response_stream": false
+        },
+        {
           "name": "StartAppPackageUpdate",
           "method_id": "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUpdate",
           "kind": "unary",
@@ -3288,11 +3315,14 @@
     "/nimi.runtime.v1.RuntimeAppPackageService/ListAppPackageJobs",
     "/nimi.runtime.v1.RuntimeAppPackageService/ListApprovedAppCatalogTargets",
     "/nimi.runtime.v1.RuntimeAppPackageService/ListCommittedAppReleases",
+    "/nimi.runtime.v1.RuntimeAppPackageService/ListSharedAppPrograms",
     "/nimi.runtime.v1.RuntimeAppPackageService/PauseAppPackageJob",
     "/nimi.runtime.v1.RuntimeAppPackageService/PrepareLocalAppPackage",
+    "/nimi.runtime.v1.RuntimeAppPackageService/RemoveSharedAppPackage",
     "/nimi.runtime.v1.RuntimeAppPackageService/ReorderAppPackageJob",
     "/nimi.runtime.v1.RuntimeAppPackageService/ResumeAppPackageJob",
     "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageInstall",
+    "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageRepair",
     "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUninstall",
     "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUpdate",
     "/nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageInstall",
@@ -4781,6 +4811,14 @@
       "response_type": "ListCommittedAppReleasesResponse"
     },
     {
+      "method_id": "/nimi.runtime.v1.RuntimeAppPackageService/ListSharedAppPrograms",
+      "service": "RuntimeAppPackageService",
+      "method": "ListSharedAppPrograms",
+      "kind": "unary",
+      "request_type": "ListSharedAppProgramsRequest",
+      "response_type": "ListSharedAppProgramsResponse"
+    },
+    {
       "method_id": "/nimi.runtime.v1.RuntimeAppPackageService/PauseAppPackageJob",
       "service": "RuntimeAppPackageService",
       "method": "PauseAppPackageJob",
@@ -4795,6 +4833,14 @@
       "kind": "unary",
       "request_type": "PrepareLocalAppPackageRequest",
       "response_type": "PrepareLocalAppPackageResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeAppPackageService/RemoveSharedAppPackage",
+      "service": "RuntimeAppPackageService",
+      "method": "RemoveSharedAppPackage",
+      "kind": "unary",
+      "request_type": "RemoveSharedAppPackageRequest",
+      "response_type": "RemoveSharedAppPackageResponse"
     },
     {
       "method_id": "/nimi.runtime.v1.RuntimeAppPackageService/ReorderAppPackageJob",
@@ -4819,6 +4865,14 @@
       "kind": "unary",
       "request_type": "StartAppPackageInstallRequest",
       "response_type": "StartAppPackageInstallResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageRepair",
+      "service": "RuntimeAppPackageService",
+      "method": "StartAppPackageRepair",
+      "kind": "unary",
+      "request_type": "StartAppPackageRepairRequest",
+      "response_type": "StartAppPackageRepairResponse"
     },
     {
       "method_id": "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUninstall",
@@ -7407,6 +7461,14 @@
       "response_type": "ListCommittedAppReleasesResponse"
     },
     {
+      "method_id": "/nimi.runtime.v1.RuntimeAppPackageService/ListSharedAppPrograms",
+      "service": "RuntimeAppPackageService",
+      "method": "ListSharedAppPrograms",
+      "kind": "unary",
+      "request_type": "ListSharedAppProgramsRequest",
+      "response_type": "ListSharedAppProgramsResponse"
+    },
+    {
       "method_id": "/nimi.runtime.v1.RuntimeAppPackageService/PauseAppPackageJob",
       "service": "RuntimeAppPackageService",
       "method": "PauseAppPackageJob",
@@ -7421,6 +7483,14 @@
       "kind": "unary",
       "request_type": "PrepareLocalAppPackageRequest",
       "response_type": "PrepareLocalAppPackageResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeAppPackageService/RemoveSharedAppPackage",
+      "service": "RuntimeAppPackageService",
+      "method": "RemoveSharedAppPackage",
+      "kind": "unary",
+      "request_type": "RemoveSharedAppPackageRequest",
+      "response_type": "RemoveSharedAppPackageResponse"
     },
     {
       "method_id": "/nimi.runtime.v1.RuntimeAppPackageService/ReorderAppPackageJob",
@@ -7445,6 +7515,14 @@
       "kind": "unary",
       "request_type": "StartAppPackageInstallRequest",
       "response_type": "StartAppPackageInstallResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageRepair",
+      "service": "RuntimeAppPackageService",
+      "method": "StartAppPackageRepair",
+      "kind": "unary",
+      "request_type": "StartAppPackageRepairRequest",
+      "response_type": "StartAppPackageRepairResponse"
     },
     {
       "method_id": "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUninstall",
@@ -9312,6 +9390,8 @@
       "ListScenarioProfilesResponse",
       "ListSessionsRequest",
       "ListSessionsResponse",
+      "ListSharedAppProgramsRequest",
+      "ListSharedAppProgramsResponse",
       "ListSharedLocalAgentAIConfigOptionsRequest",
       "ListSharedLocalAgentAIConfigOptionsResponse",
       "ListUsageStatsRequest",
@@ -9659,6 +9739,8 @@
       "RemoveLocalDevelopmentRegistrationResponse",
       "RemoveModelAssetRequest",
       "RemoveModelAssetResponse",
+      "RemoveSharedAppPackageRequest",
+      "RemoveSharedAppPackageResponse",
       "RenderLocalAppConversationVoiceRequest",
       "RenderLocalAppConversationVoiceResponse",
       "RenewLocalAppSessionRequest",
@@ -9749,6 +9831,7 @@
       "SetRemoteAccessEnabledResponse",
       "SetRemoteSourcePausedRequest",
       "SetRemoteSourcePausedResponse",
+      "SharedAppProgram",
       "SharedLocalAgentPresetVoiceOption",
       "SharedLocalAgentPresetVoiceOptions",
       "SharedLocalAgentPresetVoiceOptionsQuery",
@@ -9773,6 +9856,8 @@
       "SplitOrRedirectInputResponse",
       "StartAppPackageInstallRequest",
       "StartAppPackageInstallResponse",
+      "StartAppPackageRepairRequest",
+      "StartAppPackageRepairResponse",
       "StartAppPackageUninstallRequest",
       "StartAppPackageUninstallResponse",
       "StartAppPackageUpdateRequest",
@@ -19970,6 +20055,13 @@
             "repeated": true,
             "optional": false,
             "number": 14
+          },
+          {
+            "name": "program_files_missing",
+            "type": "bool",
+            "repeated": false,
+            "optional": false,
+            "number": 15
           }
         ],
         "source_file": "proto/runtime/v1/app.proto"
@@ -29421,6 +29513,31 @@
           }
         ],
         "source_file": "proto/runtime/v1/agent_session.proto"
+      },
+      {
+        "name": "ListSharedAppProgramsRequest",
+        "fields": [],
+        "source_file": "proto/runtime/v1/app.proto"
+      },
+      {
+        "name": "ListSharedAppProgramsResponse",
+        "fields": [
+          {
+            "name": "programs",
+            "type": "SharedAppProgram",
+            "repeated": true,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "reason_code",
+            "type": "ReasonCode",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          }
+        ],
+        "source_file": "proto/runtime/v1/app.proto"
       },
       {
         "name": "ListSharedLocalAgentAIConfigOptionsRequest",
@@ -43957,6 +44074,39 @@
         "source_file": "proto/runtime/v1/local_runtime.proto"
       },
       {
+        "name": "RemoveSharedAppPackageRequest",
+        "fields": [
+          {
+            "name": "launch_selector",
+            "type": "bytes",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "payload_digest",
+            "type": "string",
+            "repeated": false,
+            "optional": true,
+            "number": 2
+          }
+        ],
+        "source_file": "proto/runtime/v1/app.proto"
+      },
+      {
+        "name": "RemoveSharedAppPackageResponse",
+        "fields": [
+          {
+            "name": "reason_code",
+            "type": "ReasonCode",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          }
+        ],
+        "source_file": "proto/runtime/v1/app.proto"
+      },
+      {
         "name": "RenderLocalAppConversationVoiceRequest",
         "fields": [
           {
@@ -47275,6 +47425,40 @@
         "source_file": "proto/runtime/v1/remote_access.proto"
       },
       {
+        "name": "SharedAppProgram",
+        "fields": [
+          {
+            "name": "payload_digest",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "display_name",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "version",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 3
+          },
+          {
+            "name": "target_id",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 4
+          }
+        ],
+        "source_file": "proto/runtime/v1/app.proto"
+      },
+      {
         "name": "SharedLocalAgentPresetVoiceOption",
         "fields": [
           {
@@ -47930,6 +48114,39 @@
       },
       {
         "name": "StartAppPackageInstallResponse",
+        "fields": [
+          {
+            "name": "job",
+            "type": "AppPackageJob",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "reason_code",
+            "type": "ReasonCode",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          }
+        ],
+        "source_file": "proto/runtime/v1/app.proto"
+      },
+      {
+        "name": "StartAppPackageRepairRequest",
+        "fields": [
+          {
+            "name": "launch_selector",
+            "type": "bytes",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          }
+        ],
+        "source_file": "proto/runtime/v1/app.proto"
+      },
+      {
+        "name": "StartAppPackageRepairResponse",
         "fields": [
           {
             "name": "job",
@@ -56250,7 +56467,8 @@
           "AGENT_SESSION_LEDGER_INVALID",
           "AGENT_SESSION_MEMORY_INVALIDATED",
           "AGENT_BODY_LEASE_CONFLICT",
-          "AGENT_ALARM_BUDGET_EXCEEDED"
+          "AGENT_ALARM_BUDGET_EXCEEDED",
+          "AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED"
         ],
         "source_file": "proto/runtime/v1/common.proto"
       },

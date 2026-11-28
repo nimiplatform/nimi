@@ -433,11 +433,54 @@ func materialize(ctx context.Context, archivePath string, ownerRoot *os.Root, st
 	}, nil
 }
 
-// VerifyMaterialized reuses the installation digest over every managed file.
-// The digest is the existing committed release fact, never a separate ledger.
+// VerifyMaterialized compares the current files with both committed digests.
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-014a
 func VerifyMaterialized(ctx context.Context, rootPath string, expected Expected, payloadDigest string, hostDigest [sha256.Size]byte) (Materialized, error) {
-	if ctx == nil || !filepath.IsAbs(rootPath) || payloadDigest == "" || hostDigest == ([sha256.Size]byte{}) {
+	if hostDigest == ([sha256.Size]byte{}) {
+		return Materialized{}, ErrPackageIntegrity
+	}
+	result, err := verifyExpandedTree(ctx, rootPath, expected, payloadDigest)
+	if err != nil || result.HostExecutableSHA256 != hostDigest {
+		return Materialized{}, errors.Join(ErrPackageIntegrity, err)
+	}
+	return result, nil
+}
+
+// ReadApprovedMaterialized opens a shared, already published tree using the
+// independently verified Registry target's expanded content digest.
+// @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-014a
+func ReadApprovedMaterialized(ctx context.Context, rootPath string, expected Expected, approvedDigest string) (Materialized, error) {
+	result, err := verifyExpandedTree(ctx, rootPath, expected, approvedDigest)
+	if err != nil {
+		return Materialized{}, err
+	}
+	root, err := os.OpenRoot(rootPath)
+	if err != nil {
+		return Materialized{}, err
+	}
+	defer root.Close()
+	file, err := root.Open("app-info.json")
+	if err != nil {
+		return Materialized{}, err
+	}
+	defer file.Close()
+	info, err := io.ReadAll(io.LimitReader(file, MaxAppInfoBytes+1))
+	if err != nil {
+		return Materialized{}, err
+	}
+	parsed, err := ParseAppInfo(info)
+	if err != nil {
+		return Materialized{}, err
+	}
+	if err := ValidateAppInfoSelection(parsed, info, expected); err != nil {
+		return Materialized{}, err
+	}
+	result.AppInfoJSON = info
+	return result, nil
+}
+
+func verifyExpandedTree(ctx context.Context, rootPath string, expected Expected, payloadDigest string) (Materialized, error) {
+	if ctx == nil || !filepath.IsAbs(rootPath) || payloadDigest == "" {
 		return Materialized{}, ErrPackageIntegrity
 	}
 	if err := validateExpectedTarget(expected); err != nil {
@@ -448,7 +491,7 @@ func VerifyMaterialized(ctx context.Context, rootPath string, expected Expected,
 		return Materialized{}, errors.Join(ErrPackageIntegrity, err)
 	}
 	digest, observedHost, names, total, err := digestMaterializedRoot(ctx, rootPath, expected.OS, expected.RuntimeEntry)
-	if err != nil || PayloadRootDigestRef(digest) != payloadDigest || observedHost != hostDigest {
+	if err != nil || PayloadRootDigestRef(digest) != payloadDigest {
 		return Materialized{}, errors.Join(ErrPackageIntegrity, err)
 	}
 	return Materialized{

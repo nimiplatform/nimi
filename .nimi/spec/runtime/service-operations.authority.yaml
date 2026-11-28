@@ -144,7 +144,7 @@ units:
     kind: rule
     title: Local state storage roles are disjoint
     modality: must
-    statement: Runtime keeps one protected local AI state for assets, transfers, dependency assets, setup jobs, cutover evidence, and health projection; its data-root reference and managed roots derive only from the canonical product-control selection, Runtime configuration records validation evidence but cannot reconcile to a different root, and the Nimi data directory is storage rather than private Runtime state truth.
+    statement: Runtime keeps one protected local AI state for asset selections, transfers, selected dependency sources, setup jobs, cutover evidence, and health projection; committed shared manifests and their verified payload links describe available content; its data-root reference and managed roots derive only from the canonical product-control selection, Runtime configuration records validation evidence but cannot reconcile to a different root, and the Nimi data directory is storage rather than private Runtime state truth.
     condition: Whenever Runtime or a host resolves local AI storage.
     failure: Reject a second Product Control or state file, a non-derived root, a retired-state fallback, a silent dual read or write, payload existence treated as state truth, and canonical-to-protected disagreement without explicit repair.
     relations:

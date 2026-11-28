@@ -178,7 +178,7 @@ func TestResolvePythonDependencyProfileIdentityDoesNotExpandLinuxAdmission(t *te
 }
 
 func TestPythonDependencyProfileDigestChangesForEveryCanonicalFactor(t *testing.T) {
-	base := pythonDependencyProfileDigestInput{
+	base := PythonDependencyProfileIdentity{
 		PythonVersion:      "3.12.15",
 		PythonABI:          "cp312",
 		PlatformTuple:      "windows/amd64",
@@ -195,29 +195,29 @@ func TestPythonDependencyProfileDigestChangesForEveryCanonicalFactor(t *testing.
 		DriverBundleDigest: strings.Repeat("3", 64),
 	}
 	baseDigest := pythonDependencyProfileDigest(base)
-	tests := map[string]func(*pythonDependencyProfileDigestInput){
-		"python version": func(input *pythonDependencyProfileDigestInput) { input.PythonVersion = "3.12.14" },
-		"python ABI":     func(input *pythonDependencyProfileDigestInput) { input.PythonABI = "cp313" },
-		"platform":       func(input *pythonDependencyProfileDigestInput) { input.PlatformTuple = "darwin/arm64" },
-		"accelerator":    func(input *pythonDependencyProfileDigestInput) { input.AcceleratorPlane = "cpu" },
-		"Torch":          func(input *pythonDependencyProfileDigestInput) { input.TorchVersion = "2.12.0" },
-		"CUDA ABI":       func(input *pythonDependencyProfileDigestInput) { input.CUDAABI = "cu126" },
-		"Torch wheel lock": func(input *pythonDependencyProfileDigestInput) {
+	tests := map[string]func(*PythonDependencyProfileIdentity){
+		"python version": func(input *PythonDependencyProfileIdentity) { input.PythonVersion = "3.12.14" },
+		"python ABI":     func(input *PythonDependencyProfileIdentity) { input.PythonABI = "cp313" },
+		"platform":       func(input *PythonDependencyProfileIdentity) { input.PlatformTuple = "darwin/arm64" },
+		"accelerator":    func(input *PythonDependencyProfileIdentity) { input.AcceleratorPlane = "cpu" },
+		"Torch":          func(input *PythonDependencyProfileIdentity) { input.TorchVersion = "2.12.0" },
+		"CUDA ABI":       func(input *PythonDependencyProfileIdentity) { input.CUDAABI = "cu126" },
+		"Torch wheel lock": func(input *PythonDependencyProfileIdentity) {
 			input.TorchWheelLockHash = strings.Repeat("7", 64)
 		},
-		"Torch wheel index": func(input *pythonDependencyProfileDigestInput) {
+		"Torch wheel index": func(input *PythonDependencyProfileIdentity) {
 			input.TorchWheelIndex += "/changed"
 		},
-		"Torch package source": func(input *pythonDependencyProfileDigestInput) {
+		"Torch package source": func(input *PythonDependencyProfileIdentity) {
 			input.TorchPackageSource += "-changed"
 		},
-		"exact lock":     func(input *pythonDependencyProfileDigestInput) { input.ExactLockDigest = strings.Repeat("4", 64) },
-		"project input":  func(input *pythonDependencyProfileDigestInput) { input.ProjectInputDigest = strings.Repeat("5", 64) },
-		"package source": func(input *pythonDependencyProfileDigestInput) { input.PackageSource += "/changed" },
-		"Driver protocol": func(input *pythonDependencyProfileDigestInput) {
+		"exact lock":     func(input *PythonDependencyProfileIdentity) { input.ExactLockDigest = strings.Repeat("4", 64) },
+		"project input":  func(input *PythonDependencyProfileIdentity) { input.ProjectInputDigest = strings.Repeat("5", 64) },
+		"package source": func(input *PythonDependencyProfileIdentity) { input.PackageSource += "/changed" },
+		"Driver protocol": func(input *PythonDependencyProfileIdentity) {
 			input.DriverProtocol = "speech-http-v2"
 		},
-		"Driver bundle": func(input *pythonDependencyProfileDigestInput) { input.DriverBundleDigest = strings.Repeat("6", 64) },
+		"Driver bundle": func(input *PythonDependencyProfileIdentity) { input.DriverBundleDigest = strings.Repeat("6", 64) },
 	}
 	for name, mutate := range tests {
 		t.Run(name, func(t *testing.T) {
