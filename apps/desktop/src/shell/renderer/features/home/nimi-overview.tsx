@@ -1,9 +1,9 @@
 import { useHomeNavigation, useHomeDestination } from '../../app-shell/providers/app-store.js';
-import { IntegrationsPanel, type IntegrationsPanelIntent } from '../integrations/integrations-panel.js';
+import type { IntegrationsPanelIntent } from '../integrations/integrations-panel.js';
 import { ScrollArea } from '@nimiplatform/kit/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SHELL_PAGE_WIDTH_CLASS } from '../../app-shell/layouts/shell-chrome-classes.js';
 import { useAppStore } from '../../app-shell/providers/app-store.js';
@@ -97,6 +97,9 @@ function resolvePcBodyCarrierEntry(
 }
 
 const HOME_RESOURCE_POLL_MS = 15_000;
+const IntegrationsPanel = lazy(async () => ({
+  default: (await import('../integrations/integrations-panel.js')).IntegrationsPanel,
+}));
 
 function greetingKey(hour: number): string {
   if (hour < 5) return 'runtimeConfig.overview.greetingNight';
