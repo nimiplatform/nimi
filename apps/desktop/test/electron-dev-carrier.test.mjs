@@ -8,6 +8,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { stageWindowsSourceNativeBinding, windowsSourceNativeBindingEntry } from '../../../scripts/lib/dev-carrier.mjs';
 
 import {
   resolveDesktopDevLaunchOptions,
@@ -22,6 +23,26 @@ import {
 } from '../scripts/lib/electron-dev-session-lock.mjs';
 
 const workspaceRoot = path.resolve(import.meta.dirname, '..', '..', '..');
+
+test('preparing the source Windows carrier preserves the installed service client', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nimi-source-binding-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const packagePath = path.join('kit', 'shell', 'protected-local-node', 'npm', 'win32-x64');
+  const published = path.join(root, packagePath);
+  fs.mkdirSync(published, { recursive: true });
+  const entryBytes = fs.readFileSync(path.join(workspaceRoot, packagePath, 'index.cjs'));
+  const name = 'nimi_shell_protected_local.node';
+  fs.writeFileSync(path.join(published, 'index.cjs'), entryBytes);
+  fs.writeFileSync(path.join(published, name), 'installed client');
+  const library = path.join(root, 'source.dll');
+  fs.writeFileSync(library, 'source client');
+  const staged = stageWindowsSourceNativeBinding(root, library);
+  assert.equal(staged, windowsSourceNativeBindingEntry(root));
+  assert.ok(staged.endsWith(path.sep + path.join(packagePath, 'index.cjs')));
+  assert.deepEqual(fs.readFileSync(staged), entryBytes);
+  assert.equal(fs.readFileSync(path.join(path.dirname(staged), name), 'utf8'), 'source client');
+  assert.equal(fs.readFileSync(path.join(published, name), 'utf8'), 'installed client');
+});
 
 function waitForChildOutput(child, marker, timeoutMs = 5_000) {
   return new Promise((resolve, reject) => {

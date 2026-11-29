@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { spawnCommand } from './lib/command-runner.mjs';
 import {
+  DEV_APP_DEFINITIONS,
   assertDevAppCdpPortAvailable,
   devAppLaunchSummary,
   resolveDevAppLaunch,
@@ -22,6 +25,14 @@ try {
     process.stdout.write(plan.output);
   } else {
     await assertDevAppCdpPortAvailable(plan.cdpPort);
+    if (process.platform === 'win32' && DEV_APP_DEFINITIONS[appName].supportsRegistrations && !plan.listRegistrations) {
+      const nativeRoot = path.join(repoRoot, 'kit', 'shell', 'protected-local-node');
+      if (!existsSync(path.join(nativeRoot, 'npm', 'win32-x64', 'nimi_shell_protected_local.node'))) {
+        execFileSync(process.execPath, [path.join(nativeRoot, 'scripts', 'build-windows-x64-package.mjs')], {
+          cwd: repoRoot, stdio: 'inherit',
+        });
+      }
+    }
     process.stdout.write(devAppLaunchSummary(plan));
     process.exitCode = await runLaunchPlan(plan);
   }

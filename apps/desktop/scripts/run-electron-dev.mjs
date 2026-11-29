@@ -13,7 +13,7 @@ import {
 } from './lib/electron-dev-carrier.mjs';
 import { acquireDesktopDevSessionLock } from './lib/electron-dev-session-lock.mjs';
 import { prepareDesktopDevDependencies } from '../../../scripts/lib/desktop-dev-dependencies.mjs';
-import { ensureManagedWebDevCarrier } from '../../../scripts/lib/dev-carrier.mjs';
+import { ensureManagedWebDevCarrier, windowsSourceNativeBindingEntry } from '../../../scripts/lib/dev-carrier.mjs';
 import { readDevelopmentRealm, developmentRealmEnvironment, parseRealmArguments } from '../../../scripts/lib/development-realm.mjs';
 
 const require = createRequire(import.meta.url);
@@ -32,15 +32,7 @@ const macOSSourceLocalDevelopmentNativeEntry = path.join(
   'darwin-arm64',
   'index.cjs',
 );
-const windowsSourceLocalDevelopmentNativeEntry = path.join(
-  workspaceRoot,
-  'kit',
-  'shell',
-  'protected-local-node',
-  'npm',
-  'win32-x64',
-  'index.cjs',
-);
+const windowsSourceLocalDevelopmentNativeEntry = windowsSourceNativeBindingEntry(workspaceRoot);
 const realmArguments = parseRealmArguments(process.argv.slice(2));
 const externalServiceEnvironment = { ...process.env };
 const developmentRealm = readDevelopmentRealm(workspaceRoot, realmArguments.realm);

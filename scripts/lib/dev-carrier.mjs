@@ -21,6 +21,28 @@ import path from 'node:path';
 const DEV_CARRIER_LOCK_TIMEOUT_MS = 30_000;
 const DEV_CARRIER_LOCK_STALE_MS = 120_000;
 const SLEEP_BUFFER = new Int32Array(new SharedArrayBuffer(4));
+const windowsBindingPackage = path.join('kit', 'shell', 'protected-local-node', 'npm', 'win32-x64');
+
+export function windowsSourceNativeBindingEntry(repoRoot) {
+  // Existing Kit clients validate this package-relative suffix. Stage the
+  // source flavor in the developer build root without replacing the SDK copy.
+  return path.join(repoRoot, '.nimi', 'local', 'imp6', windowsBindingPackage, 'index.cjs');
+}
+
+export function stageWindowsSourceNativeBinding(repoRoot, library) {
+  const entry = windowsSourceNativeBindingEntry(repoRoot);
+  const directory = path.dirname(entry);
+  mkdirSync(directory, { recursive: true });
+  for (const [from, to] of [
+    [library, path.join(directory, 'nimi_shell_protected_local.node')],
+    [path.join(repoRoot, windowsBindingPackage, 'index.cjs'), entry],
+  ]) {
+    // A running Electron process can keep an unchanged DLL open.
+    if (!existsSync(to) || !readFileSync(from).equals(readFileSync(to))) copyFileSync(from, to);
+  }
+  return entry;
+}
+
 const WINDOWS_ELECTRON_RUNTIME_FILES = [
   path.join('resources', 'default_app.asar'),
   'icudtl.dat',

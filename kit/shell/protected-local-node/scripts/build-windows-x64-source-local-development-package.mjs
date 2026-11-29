@@ -1,7 +1,8 @@
-import { copyFileSync, existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stageWindowsSourceNativeBinding } from '../../../../scripts/lib/dev-carrier.mjs';
 
 const crateRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -37,12 +38,8 @@ if (cargo.status !== 0) {
 }
 
 const source = path.join(cargoTargetRoot, 'release', 'nimi_shell_protected_local_node.dll');
-const target = path.join(crateRoot, 'npm', 'win32-x64', 'nimi_shell_protected_local.node');
 if (!existsSync(source)) {
   throw new Error(`native binding output is missing: ${source}`);
 }
-// A running consumer may lock this DLL. An unchanged build needs no replacement.
-if (!existsSync(target) || !readFileSync(source).equals(readFileSync(target))) {
-  copyFileSync(source, target);
-}
-process.stdout.write(`${target}\n`);
+const entry = stageWindowsSourceNativeBinding(path.resolve(crateRoot, '../../..'), source);
+process.stdout.write(`${entry}\n`);
