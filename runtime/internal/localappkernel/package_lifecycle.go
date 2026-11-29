@@ -491,7 +491,7 @@ func (store *PackageLifecycleStore) InstalledProgramDigests(ctx context.Context)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	values := make(map[string]bool)
 	for rows.Next() {
 		var digest string

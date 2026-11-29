@@ -45,10 +45,10 @@ func acquireReleaseArchive(ctx context.Context, url, expected, dest string, prog
 	if err != nil {
 		return "", err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	source, err := root.Open(expected)
 	if err == nil {
-		defer source.Close()
+		defer func() { _ = source.Close() }()
 		output, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
 			return "", err
@@ -73,12 +73,12 @@ func acquireReleaseArchive(ctx context.Context, url, expected, dest string, prog
 	if err != nil {
 		return "", err
 	}
-	defer source.Close()
+	defer func() { _ = source.Close() }()
 	tmp, err := os.CreateTemp(dir, ".archive-*")
 	if err != nil {
 		return "", err
 	}
-	defer os.Remove(tmp.Name())
+	defer func() { _ = os.Remove(tmp.Name()) }()
 	err = copyReleaseArchive(ctx, source, tmp, expected)
 	if err == nil {
 		err = tmp.Chmod(0644)

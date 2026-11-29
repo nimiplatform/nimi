@@ -475,7 +475,11 @@ func TestVerifiedSharedPackageCommitsInSeparateEnvironmentWithoutDownload(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer source.Close()
+	defer func() {
+		if err := source.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
 	source.audit = auditlog.New(64, 16)
 	last, err := source.StartUninstall(ctx, original.RegistrationHandle)
 	if err != nil {

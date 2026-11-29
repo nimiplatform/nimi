@@ -458,12 +458,12 @@ func ReadApprovedMaterialized(ctx context.Context, rootPath string, expected Exp
 	if err != nil {
 		return Materialized{}, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	file, err := root.Open("app-info.json")
 	if err != nil {
 		return Materialized{}, err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	info, err := io.ReadAll(io.LimitReader(file, MaxAppInfoBytes+1))
 	if err != nil {
 		return Materialized{}, err
@@ -485,12 +485,12 @@ func VerifyUnclaimedProgram(ctx context.Context, directory, digest string) error
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	file, err := root.Open("manifest.json")
 	if err != nil {
 		return err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	var manifest Manifest
 	if err := json.NewDecoder(io.LimitReader(file, MaxAppInfoBytes)).Decode(&manifest); err != nil {
 		return err

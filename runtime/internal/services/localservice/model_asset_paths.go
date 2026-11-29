@@ -34,7 +34,7 @@ func readResolvedModelManifest(path string) ([]byte, error) {
 	if err != nil {
 		return nil, failModelAssetStoreAccess("open ModelAsset manifest", err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	payload, err := io.ReadAll(file)
 	if err != nil {
 		return nil, failModelAssetStoreAccess("read ModelAsset manifest", err)

@@ -22,22 +22,22 @@ func openPrivateEngineState(path string) (*os.File, error) {
 	file := os.NewFile(uintptr(handle), path)
 	info, err := file.Stat()
 	if err != nil || !info.IsDir() || info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
-		file.Close()
+		_ = file.Close()
 		return nil, fmt.Errorf("invalid private engine directory %s", path)
 	}
 	descriptor, err := windows.GetSecurityInfo(handle, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
 	if err != nil {
-		file.Close()
+		_ = file.Close()
 		return nil, err
 	}
 	owner, _, err := descriptor.Owner()
 	if err != nil || owner == nil || owner.String() != protectedlocal.WindowsProductionServiceSID {
-		file.Close()
+		_ = file.Close()
 		return nil, fmt.Errorf("private engine directory is not owned by the fixed service")
 	}
 	control, _, err := descriptor.Control()
 	if err != nil || control&windows.SE_DACL_PROTECTED == 0 {
-		file.Close()
+		_ = file.Close()
 		return nil, fmt.Errorf("private engine directory lacks its protected DACL")
 	}
 	return file, nil

@@ -21,7 +21,7 @@ func (m *Manager) adoptSharedLlama(ctx context.Context, version string, asset ma
 	if err != nil {
 		return "", err
 	}
-	defer source.Close()
+	defer func() { _ = source.Close() }()
 	parent := filepath.Join(m.baseDir, string(EngineLlama))
 	if err = os.MkdirAll(parent, 0700); err != nil {
 		return "", err
@@ -30,7 +30,7 @@ func (m *Manager) adoptSharedLlama(ctx context.Context, version string, asset ma
 	if err != nil {
 		return "", err
 	}
-	defer os.RemoveAll(staged)
+	defer func() { _ = os.RemoveAll(staged) }()
 	entries, err := fs.ReadDir(source.FS(), ".")
 	if err != nil {
 		return "", err
@@ -65,8 +65,7 @@ func (m *Manager) adoptSharedLlama(ctx context.Context, version string, asset ma
 			}
 			output, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0700)
 			if err != nil {
-				input.Close()
-				return "", err
+				return "", errors.Join(err, input.Close())
 			}
 			sum := sha256.New()
 			_, copyErr := io.Copy(io.MultiWriter(output, sum), input)
@@ -75,7 +74,7 @@ func (m *Manager) adoptSharedLlama(ctx context.Context, version string, asset ma
 			}
 			record = "f:" + hex.EncodeToString(sum.Sum(nil))
 		}
-		fmt.Fprintf(bundle, "%s\x00%s\x00", name, record)
+		_, _ = fmt.Fprintf(bundle, "%s\x00%s\x00", name, record)
 	}
 	if hex.EncodeToString(bundle.Sum(nil)) != asset.ExecutionSHA256 {
 		return "", ErrEngineBinaryHashMismatch
@@ -152,7 +151,7 @@ func (m *Manager) retirePrivateImageVersions() error {
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	specs, err := managedImageBackendPackageSpecsFromAuthority()
 	if err != nil {
 		return err
@@ -192,7 +191,7 @@ func (m *Manager) retirePrivateAccelerators() error {
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	return retirePrivateTrees(root, func(name string) (bool, error) {
 		data, err := root.ReadFile(filepath.Join(name, ".nimi-accelerator-family"))
 		if errors.Is(err, fs.ErrNotExist) {

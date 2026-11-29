@@ -71,7 +71,9 @@ func TestCUDAMediaReleasesOnlyIdlePeerWorkers(t *testing.T) {
 	if substrate.stopCount() != 0 {
 		t.Fatal("peer stopped while output was being consumed")
 	}
-	body.Close()
+	if err := body.Close(); err != nil {
+		t.Fatal(err)
+	}
 	image.releaseIdlePeersForCUDA(nil)
 	if substrate.stopCount() != 0 {
 		t.Fatal("non-CUDA request evicted peer")

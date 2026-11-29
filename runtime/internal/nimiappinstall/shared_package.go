@@ -105,7 +105,7 @@ func (coordinator *Coordinator) recoverRemovedSharedPrograms(ctx context.Context
 	if err != nil {
 		return err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
 		return err

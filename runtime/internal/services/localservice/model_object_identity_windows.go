@@ -32,6 +32,6 @@ func modelObjectSoleLink(path string, _ os.FileInfo) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	defer windows.CloseHandle(handle)
+	defer func() { _ = windows.CloseHandle(handle) }()
 	return information.NumberOfLinks == 1, nil
 }

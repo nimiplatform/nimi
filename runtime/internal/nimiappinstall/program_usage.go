@@ -53,7 +53,7 @@ func (c *Coordinator) publishUsage(ctx context.Context, reserve string) (map[str
 	if err != nil {
 		return nil, err
 	}
-	defer c.packagesRoot.Remove(tmp)
+	defer func() { _ = c.packagesRoot.Remove(tmp) }()
 	if _, err = f.Write(payload); err == nil {
 		err = f.Chmod(0644)
 	}
