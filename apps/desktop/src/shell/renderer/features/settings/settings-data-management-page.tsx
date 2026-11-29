@@ -50,6 +50,8 @@ function checkSyncNote(resource: CheckSyncResource) {
         return 'checkSyncFinishedJob';
       case 'PYTHON_PROFILE_ACTIVATION_VERIFICATION_REQUIRED':
         return 'checkSyncVerifyOnUse';
+      case 'MEDIA_CODEC_PRIVATE_PREPARATION_REQUIRED':
+        return 'checkSyncSharedInstallMaterial';
       case 'UV_TOOL_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED':
       case 'PYTHON_RUNTIME_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED':
       case 'PYTHON_PROFILE_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED':

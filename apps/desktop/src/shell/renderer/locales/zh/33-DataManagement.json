@@ -44,6 +44,7 @@
   "checkSyncFinishedJob": "已结束的环境准备任务",
   "checkSyncVerifyOnUse": "已找到环境，设置此能力时校验运行模块",
   "checkSyncVerifiedMaterial": "文件已校验，可按需选用",
+  "checkSyncSharedInstallMaterial": "共享安装材料已校验",
   "checkSyncSummaryUnchanged": "{{count}} 项无变化",
   "checkSyncUnchangedToggle": "查看其余 {{count}} 项无变化记录",
   "checkSyncResourceChange": {

@@ -44,6 +44,7 @@
   "checkSyncFinishedJob": "Past setup job",
   "checkSyncVerifyOnUse": "Environment found. Native modules are verified during setup",
   "checkSyncVerifiedMaterial": "Files verified and available for selection",
+  "checkSyncSharedInstallMaterial": "Shared installation files verified",
   "checkSyncSummaryUnchanged": "{{count}} unchanged",
   "checkSyncUnchangedToggle": "Show {{count}} unchanged items",
   "checkSyncResourceChange": {

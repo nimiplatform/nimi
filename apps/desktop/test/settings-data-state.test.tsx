@@ -88,6 +88,7 @@ test('Check & Sync summarizes adopted disk assets separately from unchanged item
     { kind: 'model_asset', reference: 'asset-adopted-inkling', status: 'available' as const, change: 'adopted' as const, reason: 'MODEL_MANIFEST_ADOPTED' },
     { kind: 'model_asset', reference: 'asset-adopted-mmproj', status: 'available' as const, change: 'adopted' as const, reason: 'MODEL_MANIFEST_ADOPTED' },
     { kind: 'media_codec', reference: 'ffmpeg', status: 'unavailable' as const, reason: 'MEDIA_CODEC_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED' },
+    { kind: 'media_codec', reference: 'ffmpeg', status: 'unavailable' as const, reason: 'MEDIA_CODEC_PRIVATE_PREPARATION_REQUIRED' },
     { kind: 'loadout', reference: 'missing-model', status: 'unavailable' as const, reason: 'LOADOUT_MODEL_ASSET_UNAVAILABLE' },
   ];
   const bindings = { app: { commands: { settings: {
@@ -115,13 +116,14 @@ test('Check & Sync summarizes adopted disk assets separately from unchanged item
     </DesktopRendererBindingProvider></QueryClientProvider>); await new Promise(resolve => setTimeout(resolve, 20)); });
     const summary = dom.window.document.querySelector('[data-testid="data-management-check-sync-summary-local_model_assets"]');
     assert.ok(summary, 'expected Check & Sync owner summary');
-    assert.match(summary.textContent!, /10 checked/);
-    assert.match(summary.textContent!, /1 informational/);
+    assert.match(summary.textContent!, /11 checked/);
+    assert.match(summary.textContent!, /2 informational/);
     assert.match(summary.textContent!, /1 need attention/);
     assert.match(summary.textContent!, /2 re-registered from disk/);
     assert.match(summary.textContent!, /6 unchanged/);
     const checkSyncEl = dom.window.document.querySelector('[data-testid="data-management-check-sync"]')!;
     assert.match(checkSyncEl.textContent!, /Files verified and available for selection · ffmpeg/);
+    assert.match(checkSyncEl.textContent!, /Shared installation files verified · ffmpeg/);
     assert.match(checkSyncEl.textContent!, /missing-model/);
     assert.match(checkSyncEl.textContent!, /Re-registered from existing files on disk · asset-adopted-inkling/);
     assert.match(checkSyncEl.textContent!, /Re-registered from existing files on disk · asset-adopted-mmproj/);
