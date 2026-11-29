@@ -95,89 +95,12 @@ func (s *Service) SubmitScenarioJob(ctx context.Context, req *runtimev1.SubmitSc
 	if intentErr != nil {
 		return nil, intentErr
 	}
-	localImage := req.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE && intent.IsLocal()
-	localVideo := req.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE && intent.IsLocal()
-	localMusic := (req.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE || req.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_TRANSCRIBE || req.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_VOICE_CONVERT) && intent.IsLocal()
-	localSpeech := (req.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE ||
-		req.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE) && intent.IsLocal()
 	if err := s.reportScenarioSpendDisclosure(ctx, req.GetHead(), req.GetScenarioType()); err != nil {
 		return nil, err
 	}
-
-	switch req.GetScenarioType() {
-	case runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SPEAKER_EMBED:
-		if !intent.IsLocal() {
-			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
-		}
-		return s.submitLocalSpeakerEmbeddingScenarioJob(ctx, req, mode, ignored)
-	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE:
-		if !intent.IsLocal() {
-			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
-		}
-		return s.submitLocalAnnotationScenarioJob(ctx, req, mode, ignored)
-	case runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SEPARATE:
-		if !intent.IsLocal() {
-			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
-		}
-		return s.submitLocalSpeechScenarioJob(ctx, req, mode, ignored)
-	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_FACE_SWAP:
-		if !intent.IsLocal() {
-			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
-		}
-		return s.submitLocalVideoFaceSwapJob(ctx, req, mode, ignored)
-	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP:
-		if !intent.IsLocal() {
-			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
-		}
-		return s.submitLocalFaceSwapJob(ctx, req, mode, ignored)
-	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_UPSCALE, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE:
-		if !intent.IsLocal() {
-			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
-		}
-		return s.submitLocalUpscaleJob(ctx, req, mode, ignored)
-	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE:
-		if !intent.IsLocal() {
-			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
-		}
-		return s.submitLocalVisionScenarioJob(ctx, req, mode, ignored)
-	case runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE:
-		return s.submitVoiceWorkflowJob(ctx, req, ignored)
-
-	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE:
-		if localImage {
-			return s.submitLocalImageScenarioJob(ctx, req, mode, ignored)
-		}
-		if req.GetSpec().GetImageGenerate().GetControlImage() != nil {
-			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
-		}
-		return s.submitScenarioAsyncJob(ctx, req, mode, ignored)
-
-	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE:
-		if localVideo {
-			return s.submitLocalVideoScenarioJob(ctx, req, mode, ignored)
-		}
-		return s.submitScenarioAsyncJob(ctx, req, mode, ignored)
-
-	case runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE,
-		runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE:
-		if localSpeech {
-			return s.submitLocalSpeechScenarioJob(ctx, req, mode, ignored)
-		}
-		return s.submitScenarioAsyncJob(ctx, req, mode, ignored)
-
-	case runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_TRANSCRIBE, runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_VOICE_CONVERT:
-		if localMusic {
-			return s.submitLocalMusicScenarioJob(ctx, req, mode, ignored)
-		}
-		if req.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_TRANSCRIBE || req.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_VOICE_CONVERT {
-			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
-		}
-		return s.submitScenarioAsyncJob(ctx, req, mode, ignored)
-
-	case
-		runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE:
-		return s.submitScenarioAsyncJob(ctx, req, mode, ignored)
-	default:
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	adapter, ok := s.scenarioJobRouteAdapter(intent.Route)
+	if !ok {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}
+	return adapter.Submit(ctx, s, req, intent, mode, ignored)
 }

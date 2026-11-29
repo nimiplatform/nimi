@@ -436,14 +436,16 @@ func validateCloudResolvedAssemblyRequest(assembly *cloudResolvedAssembly, provi
 }
 
 func validateScenarioJobCapturedInputsPair(job *runtimev1.ScenarioJob, local *localResolvedAssembly, cloud *cloudResolvedAssembly) error {
+	return validateScenarioJobCapturedInputsWithRegistry(defaultScenarioJobRouteRegistry(), &scenarioJobRecord{
+		job:              job,
+		resolvedAssembly: local,
+		cloudAssembly:    cloud,
+	})
+}
+
+func validateCloudScenarioJobCapturedInputs(job *runtimev1.ScenarioJob, cloud *cloudResolvedAssembly) error {
 	if job == nil {
 		return fmt.Errorf("ScenarioJob is required")
-	}
-	if local != nil && cloud != nil {
-		return fmt.Errorf("ScenarioJob cannot contain both Local and Cloud resolved inputs")
-	}
-	if err := validateScenarioJobResolvedAssemblyPair(job, local); err != nil {
-		return err
 	}
 	if cloud != nil {
 		if isTerminalScenarioJobStatus(job.GetStatus()) && strings.TrimSpace(cloud.CredentialCustodyRef) == "" {

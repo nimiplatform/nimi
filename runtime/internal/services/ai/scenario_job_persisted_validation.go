@@ -15,6 +15,13 @@ import (
 // is validated independently from protobuf decoding; parseable zero values are
 // not a supported durable Job representation.
 func validatePersistedScenarioJob(job *runtimev1.ScenarioJob, createdAt, updatedAt, terminalAt time.Time) error {
+	return validatePersistedScenarioJobWithRegistry(defaultScenarioJobRouteRegistry(), job, createdAt, updatedAt, terminalAt)
+}
+
+func validatePersistedScenarioJobWithRegistry(registry *scenarioJobRouteRegistry, job *runtimev1.ScenarioJob, createdAt, updatedAt, terminalAt time.Time) error {
+	if registry == nil {
+		registry = defaultScenarioJobRouteRegistry()
+	}
 	if job == nil || strings.TrimSpace(job.GetJobId()) == "" || job.GetJobId() != strings.TrimSpace(job.GetJobId()) {
 		return fmt.Errorf("persisted ScenarioJob has no canonical Job identity")
 	}
@@ -26,9 +33,12 @@ func validatePersistedScenarioJob(job *runtimev1.ScenarioJob, createdAt, updated
 	if strings.TrimSpace(job.GetTraceId()) == "" || job.GetTraceId() != strings.TrimSpace(job.GetTraceId()) {
 		return fmt.Errorf("persisted ScenarioJob has no canonical trace identity")
 	}
-	if job.GetRouteDecision() != runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL &&
-		job.GetRouteDecision() != runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD {
+	routeAdapter, ok := registry.lookup(job.GetRouteDecision())
+	if !ok {
 		return fmt.Errorf("persisted ScenarioJob route is invalid")
+	}
+	if err := routeAdapter.ValidatePersistedJob(job); err != nil {
+		return err
 	}
 	if err := validateScenarioJobOutcomes(job); err != nil {
 		return err

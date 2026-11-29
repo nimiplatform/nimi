@@ -125,7 +125,11 @@ func newScenarioJobStoreForLocalStatePathBeforeStartupPrune(localStatePath strin
 }
 
 func newScenarioJobStoreForLocalStatePathWithStartupPrune(localStatePath string, prune bool) (*scenarioJobStore, error) {
-	store := newScenarioJobStore()
+	return newScenarioJobStoreForLocalStatePathWithRoutes(localStatePath, prune, defaultScenarioJobRouteRegistry())
+}
+
+func newScenarioJobStoreForLocalStatePathWithRoutes(localStatePath string, prune bool, routes *scenarioJobRouteRegistry) (*scenarioJobStore, error) {
+	store := newScenarioJobStoreWithRoutes(routes)
 	store.durablePath = scenarioJobStorePathForLocalStatePath(localStatePath)
 	if store.durablePath == "" {
 		return store, nil
@@ -175,6 +179,7 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 	for _, row := range replay.records.live() {
 		recordRows = append(recordRows, scenarioJobLoadRow{raw: row.value.Record, key: row.value.JobID, index: row.index, journalLine: row.line})
 	}
+	registry := s.routeRegistry()
 	for _, row := range recordRows {
 		var item scenarioJobDiskRecord
 		rowErr := decodeScenarioJobStrictJSON(row.raw, &item)
@@ -189,24 +194,34 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 		if rowErr == nil && row.journalLine > 0 && jobID != row.key {
 			rowErr = fmt.Errorf("journal row for scenario job %q holds scenario job %q", row.key, jobID)
 		}
-		var resolvedAssembly *localResolvedAssembly
-		if rowErr == nil && len(item.ResolvedAssembly) > 0 {
-			resolvedAssembly = &localResolvedAssembly{}
-			rowErr = decodeScenarioJobStrictJSON(item.ResolvedAssembly, resolvedAssembly)
-		}
-		var cloudAssembly *cloudResolvedAssembly
-		if rowErr == nil && len(item.CloudResolvedAssembly) > 0 {
-			cloudAssembly = &cloudResolvedAssembly{}
-			rowErr = decodeScenarioJobStrictJSON(item.CloudResolvedAssembly, cloudAssembly)
+		loadedRecord := &scenarioJobRecord{
+			publicEvicted:    item.PublicEvicted,
+			job:              &job,
+			dispatchPossible: item.DispatchPossible,
+			nativeReceipt:    item.NativeReceipt,
+			nativeResult:     item.NativeResult,
+			inputCleanup:     cloneInputCleanup(item.InputCleanup),
+			pikaUploads:      append([]nimillm.PikaInputUpload(nil), item.PikaUploads...),
+			bodyArtifactIDs:  item.BodyArtifactIDs,
+			resultCandidate:  item.ResultCandidate,
+			localAppOwner:    item.Owner,
+			musicSubmission:  item.MusicSubmission,
+			payload:          item.Payload,
+			createdAt:        item.CreatedAt,
+			updatedAt:        item.UpdatedAt,
+			terminalAt:       item.TerminalAt,
 		}
 		if rowErr == nil {
-			rowErr = validatePersistedScenarioJob(&job, item.CreatedAt, item.UpdatedAt, item.TerminalAt)
+			rowErr = registry.decodeDiskCaptures(&item, loadedRecord)
 		}
 		if rowErr == nil {
-			rowErr = validateScenarioJobPayload(&job, resolvedAssembly, cloudAssembly, item.Payload)
+			rowErr = validatePersistedScenarioJobWithRegistry(registry, &job, item.CreatedAt, item.UpdatedAt, item.TerminalAt)
 		}
 		if rowErr == nil {
-			rowErr = validateLocalAppMusicSubmission(item.MusicSubmission, item.Owner, &job, cloudAssembly)
+			rowErr = validateScenarioJobPayloadWithRegistry(registry, loadedRecord)
+		}
+		if rowErr == nil {
+			rowErr = validateLocalAppMusicSubmission(item.MusicSubmission, item.Owner, &job, loadedRecord.cloudAssembly)
 		}
 		if rowErr == nil && item.MusicSubmission != nil && s.musicSubmissionLocked(item.Owner, item.MusicSubmission.ID) != nil {
 			rowErr = errors.New("duplicate protected music submission binding")
@@ -230,7 +245,7 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 			rowErr = (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(item.VisionLocate, visionLocate)
 		}
 		if rowErr == nil {
-			rowErr = validateScenarioJobVisionResult(&job, resolvedAssembly, visionLocate)
+			rowErr = validateScenarioJobVisionResult(&job, loadedRecord.resolvedAssembly, visionLocate)
 		}
 		if rowErr == nil && (jobID == "" || item.CreatedAt.IsZero() || item.UpdatedAt.IsZero()) {
 			rowErr = errors.New("record has no stable identity or timestamps")
@@ -242,19 +257,15 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 			rowErr = errors.New("nonterminal Job cannot have terminal public eviction")
 		}
 		if rowErr == nil {
-			validatedRecord := &scenarioJobRecord{
-				job: &job, dispatchPossible: item.DispatchPossible, nativeReceipt: item.NativeReceipt, nativeResult: item.NativeResult, inputCleanup: cloneInputCleanup(item.InputCleanup), pikaUploads: append([]nimillm.PikaInputUpload(nil), item.PikaUploads...), bodyArtifactIDs: item.BodyArtifactIDs, resultCandidate: item.ResultCandidate,
-				resolvedAssembly: resolvedAssembly, cloudAssembly: cloudAssembly,
-				localAppOwner: item.Owner, musicSubmission: item.MusicSubmission, payload: item.Payload,
-				voiceAsset: voiceAsset, voiceReference: voiceReference, visionLocate: visionLocate,
-				createdAt: item.CreatedAt, updatedAt: item.UpdatedAt, terminalAt: item.TerminalAt,
-			}
-			rowErr = validateScenarioJobRecordSize(validatedRecord)
+			loadedRecord.voiceAsset = voiceAsset
+			loadedRecord.voiceReference = voiceReference
+			loadedRecord.visionLocate = visionLocate
+			rowErr = validateScenarioJobRecordSizeWithRegistry(registry, loadedRecord)
 			if rowErr == nil {
-				rowErr = validateInputCleanupRecord(validatedRecord)
+				rowErr = validateInputCleanupRecord(loadedRecord)
 			}
 			if rowErr == nil {
-				rowErr = validatePersistedNativeReceipt(validatedRecord)
+				rowErr = validatePersistedNativeReceiptWithRegistry(registry, loadedRecord)
 			}
 		}
 		if rowErr != nil {
@@ -263,7 +274,7 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 			})
 			continue
 		}
-		if !isTerminalScenarioJobStatus(job.GetStatus()) && item.NativeReceipt == nil && item.NativeResult == nil && item.ResultCandidate == nil {
+		if !isTerminalScenarioJobStatus(job.GetStatus()) && !registry.hasRecoveryHandle(loadedRecord) && item.NativeResult == nil && item.ResultCandidate == nil {
 			if scenarioDispatchKnownAbsent(item.DispatchPossible) {
 				job.SubmissionOutcome = runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_NOT_DISPATCHED
 			}
@@ -286,15 +297,24 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 			item.TerminalAt = now
 			s.markDurableJobChangedLocked(jobID)
 		}
-		record := &scenarioJobRecord{
-			publicEvicted:    item.PublicEvicted,
-			dispatchPossible: cloneScenarioDispatch(item.DispatchPossible), nativeReceipt: item.NativeReceipt, nativeResult: nimillm.CloneNativeTaskObservation(item.NativeResult), inputCleanup: cloneInputCleanup(item.InputCleanup), pikaUploads: append([]nimillm.PikaInputUpload(nil), item.PikaUploads...), bodyArtifactIDs: append([]string(nil), item.BodyArtifactIDs...), resultCandidate: cloneScenarioResultCandidate(item.ResultCandidate), payload: cloneEmbeddingPayload(item.Payload), job: cloneScenarioJob(&job), resolvedAssembly: resolvedAssembly, cloudAssembly: cloudAssembly, localAppOwner: cloneLocalAppJobOwner(item.Owner),
-			voiceAsset: cloneVoiceAsset(voiceAsset), voiceReference: cloneVoiceReference(voiceReference),
-			visionLocate: cloneVisionLocateResult(visionLocate),
-			events:       make([]*runtimev1.ScenarioJobEvent, 0, 1), subscribers: make(map[uint64]chan *runtimev1.ScenarioJobEvent),
-			musicSubmission: cloneLocalAppMusicSubmission(item.MusicSubmission),
-			done:            make(chan struct{}), createdAt: item.CreatedAt.UTC(), updatedAt: item.UpdatedAt.UTC(), terminalAt: item.TerminalAt.UTC(),
-		}
+		loadedRecord.dispatchPossible = cloneScenarioDispatch(item.DispatchPossible)
+		loadedRecord.nativeResult = nimillm.CloneNativeTaskObservation(item.NativeResult)
+		loadedRecord.bodyArtifactIDs = append([]string(nil), item.BodyArtifactIDs...)
+		loadedRecord.resultCandidate = cloneScenarioResultCandidate(item.ResultCandidate)
+		loadedRecord.payload = cloneEmbeddingPayload(item.Payload)
+		loadedRecord.job = cloneScenarioJob(&job)
+		loadedRecord.localAppOwner = cloneLocalAppJobOwner(item.Owner)
+		loadedRecord.voiceAsset = cloneVoiceAsset(voiceAsset)
+		loadedRecord.voiceReference = cloneVoiceReference(voiceReference)
+		loadedRecord.visionLocate = cloneVisionLocateResult(visionLocate)
+		loadedRecord.events = make([]*runtimev1.ScenarioJobEvent, 0, 1)
+		loadedRecord.subscribers = make(map[uint64]chan *runtimev1.ScenarioJobEvent)
+		loadedRecord.musicSubmission = cloneLocalAppMusicSubmission(item.MusicSubmission)
+		loadedRecord.done = make(chan struct{})
+		loadedRecord.createdAt = item.CreatedAt.UTC()
+		loadedRecord.updatedAt = item.UpdatedAt.UTC()
+		loadedRecord.terminalAt = item.TerminalAt.UTC()
+		record := loadedRecord
 		projectMusicRecoveryExpiry(record)
 		if isTerminalScenarioJobStatus(job.GetStatus()) {
 			record.doneClosed = true

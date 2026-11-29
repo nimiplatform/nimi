@@ -17,8 +17,8 @@ import (
 // The receipt is persisted with the original Job and never entered in a
 // separate task registry. A late receipt can only update private ownership.
 func (s *scenarioJobStore) bindNativeReceipt(jobID string, receipt *nimillm.NativeTaskReceipt, privateOnly ...bool) error {
-	if err := nimillm.ValidateNativeTaskReceipt(receipt); err != nil {
-		return err
+	if receipt == nil {
+		return fmt.Errorf("invalid original native task receipt")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -26,8 +26,12 @@ func (s *scenarioJobStore) bindNativeReceipt(jobID string, receipt *nimillm.Nati
 	if r == nil || r.job == nil {
 		return fmt.Errorf("native receipt has no original Job")
 	}
-	if r.job.GetExecutionMode() != runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB || r.job.GetRouteDecision() != runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD || r.cloudAssembly == nil || r.cloudAssembly.CredentialCustodyRef == "" {
-		return fmt.Errorf("native receipt has no captured Cloud Job owner")
+	adapter, ok := s.routeRegistry().lookup(r.job.GetRouteDecision())
+	if !ok {
+		return fmt.Errorf("native receipt has no supported Job route")
+	}
+	if err := adapter.ValidateNativeReceiptBind(r, receipt); err != nil {
+		return err
 	}
 	if r.job.GetSubmissionOutcome() != runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_UNKNOWN && r.job.GetSubmissionOutcome() != runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED {
 		return fmt.Errorf("native receipt has no durable possible-dispatch fact")
@@ -82,7 +86,14 @@ func (s *scenarioJobStore) originalNativeReceipt(jobID string) *nimillm.NativeTa
 }
 
 func validatePersistedNativeReceipt(record *scenarioJobRecord) error {
-	if err := validateScenarioDispatch(record); err != nil {
+	return validatePersistedNativeReceiptWithRegistry(defaultScenarioJobRouteRegistry(), record)
+}
+
+func validatePersistedNativeReceiptWithRegistry(registry *scenarioJobRouteRegistry, record *scenarioJobRecord) error {
+	if registry == nil {
+		registry = defaultScenarioJobRouteRegistry()
+	}
+	if err := validateScenarioDispatchWithRegistry(registry, record); err != nil {
 		return err
 	}
 	if err := validateScenarioResultCandidate(record); err != nil {
@@ -94,19 +105,14 @@ func validatePersistedNativeReceipt(record *scenarioJobRecord) error {
 	if len(record.bodyArtifactIDs) > 0 && record.job.GetExecutionMode() != runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB {
 		return fmt.Errorf("Job body candidates require an ASYNC_JOB owner")
 	}
-	if err := validateNativeResult(record); err != nil {
-		return err
+	adapter, ok := registry.lookup(record.job.GetRouteDecision())
+	if !ok {
+		return fmt.Errorf("persisted ScenarioJob route is invalid")
 	}
-	if record.nativeReceipt == nil || record.nativeReceiptPending {
-		return nil
-	}
-	if err := nimillm.ValidateNativeTaskReceipt(record.nativeReceipt); err != nil {
-		return err
-	}
-	job := record.job
-	if job.GetExecutionMode() != runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB || job.GetRouteDecision() != runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD || record.cloudAssembly == nil {
-		return fmt.Errorf("native receipt has no captured Cloud Job owner")
-	}
+	return adapter.ValidatePersistedReceiptAndResult(record)
+}
+
+func validatePersistedNativeReceiptDispatchFacts(job *runtimev1.ScenarioJob) error {
 	if job.GetSubmissionOutcome() != runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED && !(isTerminalScenarioJobStatus(job.GetStatus()) && job.GetSubmissionOutcome() == runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_UNKNOWN) {
 		return fmt.Errorf("native receipt disagrees with durable dispatch facts")
 	}
@@ -114,6 +120,10 @@ func validatePersistedNativeReceipt(record *scenarioJobRecord) error {
 }
 
 func validateNativeResult(record *scenarioJobRecord) error {
+	return validateCloudNativeResult(record)
+}
+
+func validateCloudNativeResult(record *scenarioJobRecord) error {
 	result := record.nativeResult
 	if result == nil {
 		return nil
@@ -223,7 +233,13 @@ func (s *scenarioJobStore) stageNativeResult(ctx context.Context, jobID string, 
 	if r.job.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE {
 		r.bodyArtifactIDs = append(r.bodyArtifactIDs, jobID+"-music-mix")
 	}
-	if err := validateNativeResult(r); err != nil {
+	adapter, ok := s.routeRegistry().lookup(r.job.GetRouteDecision())
+	if !ok {
+		r.nativeResult = previous
+		r.bodyArtifactIDs = previousIDs
+		return fmt.Errorf("native result has no supported Job route")
+	}
+	if err := adapter.ValidateNativeResult(r); err != nil {
 		r.nativeResult = previous
 		r.bodyArtifactIDs = previousIDs
 		return err

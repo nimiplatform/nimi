@@ -46,11 +46,28 @@ func validateNativeJobClaim(record *scenarioJobRecord, work []context.Context) e
 	return nil
 }
 
+func (s *scenarioJobStore) hasObservableScenarioJobWork(jobID string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	r := s.jobs[jobID]
+	if r == nil || r.job == nil {
+		return false
+	}
+	if r.resultCandidate != nil {
+		return true
+	}
+	adapter, ok := s.routeRegistry().lookup(r.job.GetRouteDecision())
+	if !ok {
+		return false
+	}
+	return adapter.HasObservationWork(r) || adapter.HasTerminalCleanupWork(r)
+}
+
 // A Get may admit one finite original-task observation. Its caller can detach
 // without cancelling the admitted work; an in-flight claim prevents a second
 // Get from starting another query or transfer.
 func (s *Service) observeScenarioNativeJob(ctx context.Context, jobID string) error {
-	if s.scenarioJobs.originalNativeReceipt(jobID) == nil && s.scenarioJobs.currentNativeResult(jobID) == nil && !s.scenarioJobs.hasResultCandidate(jobID) && !s.scenarioJobs.pikaInputCleanupPending(jobID) {
+	if !s.scenarioJobs.hasObservableScenarioJobWork(jobID) {
 		return nil
 	}
 	admitted, releaseUnused, err := s.admitJobSubmissionWork(ctx)
@@ -68,11 +85,22 @@ func (s *Service) observeScenarioNativeJob(ctx context.Context, jobID string) er
 			return runtimeJobStopping()
 		}
 		r := s.scenarioJobs.jobs[jobID]
-		cleanupPending := pikaInputCleanupPending(r)
-		if r == nil || r.executionStarted || r.pendingTerminal != nil || (r.nativeReceipt == nil && r.nativeResult == nil && r.resultCandidate == nil && !cleanupPending) || scenarioJobPublicExpired(r, time.Now()) || !scenarioNativeObservationAllowed(r.job) && !cleanupPending {
+		if r == nil || r.job == nil || r.executionStarted || r.pendingTerminal != nil || scenarioJobPublicExpired(r, time.Now()) {
 			return nil
 		}
-		if r.nativeReceipt == nil && isTerminalScenarioJobStatus(r.job.GetStatus()) && !cleanupPending {
+		adapter, ok := s.scenarioJobs.routeRegistry().lookup(r.job.GetRouteDecision())
+		if !ok {
+			return nil
+		}
+		hasObservationWork := adapter.HasObservationWork(r)
+		cleanupPending := adapter.HasTerminalCleanupWork(r)
+		if !hasObservationWork && r.resultCandidate == nil && !cleanupPending {
+			return nil
+		}
+		if !scenarioNativeObservationAllowed(r.job) && !cleanupPending {
+			return nil
+		}
+		if !adapter.HasRecoveryHandle(r) && isTerminalScenarioJobStatus(r.job.GetStatus()) && !cleanupPending {
 			return nil
 		}
 		machine, owner := 0, 0
@@ -135,6 +163,15 @@ func (s *Service) runNativeObservation(ctx context.Context, jobID string, versio
 			return
 		}
 	}
+	adapter, ok := s.scenarioJobRouteAdapterForJob(jobID)
+	if !ok {
+		s.setNativeObservationIssue(jobID, version, fmt.Errorf("ScenarioJob route adapter is unavailable"))
+		return
+	}
+	adapter.Observe(ctx, s, jobID, version)
+}
+
+func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, version uint64) {
 	if s.scenarioJobs.nativeReceiptNeedsPersistence(jobID) {
 		if err := s.publishScenarioNativeReceipt(jobID, s.scenarioJobs.originalNativeReceipt(jobID)); err != nil {
 			s.setNativeObservationIssue(jobID, version, err)
@@ -397,7 +434,7 @@ func (s *scenarioJobStore) confirmNativeStop(ctx context.Context, jobID string) 
 	if err := validateNativeJobClaim(r, []context.Context{ctx}); err != nil {
 		return err
 	}
-	if r.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED || r.nativeReceipt == nil {
+	if r.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED || !s.routeRegistry().hasRecoveryHandle(r) {
 		return nil
 	}
 	previous := r.job.StopOutcome

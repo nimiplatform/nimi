@@ -83,13 +83,20 @@ func setScenarioJobCancellationOutcome(job *runtimev1.ScenarioJob) {
 }
 
 func setScenarioJobTransitionOutcome(job *runtimev1.ScenarioJob) {
+	setScenarioJobTransitionOutcomeWithRegistry(defaultScenarioJobRouteRegistry(), job)
+}
+
+func setScenarioJobTransitionOutcomeWithRegistry(registry *scenarioJobRouteRegistry, job *runtimev1.ScenarioJob) {
+	if registry == nil {
+		registry = defaultScenarioJobRouteRegistry()
+	}
 	if job.GetExecutionMode() != runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB {
 		return
 	}
 	switch job.GetStatus() {
 	case runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_RUNNING:
 		if job.GetSubmissionOutcome() == runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_NOT_DISPATCHED {
-			if job.GetRouteDecision() == runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL {
+			if registry.acceptsExecutionOnRunning(job.GetRouteDecision()) {
 				job.SubmissionOutcome = runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED
 			} else {
 				job.SubmissionOutcome = runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_UNKNOWN

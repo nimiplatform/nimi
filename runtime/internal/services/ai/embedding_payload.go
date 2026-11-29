@@ -46,17 +46,34 @@ func cloneEmbeddingPayload(input *embeddingPayload) *embeddingPayload {
 }
 
 func validateScenarioJobPayload(job *runtimev1.ScenarioJob, local *localResolvedAssembly, cloud *cloudResolvedAssembly, payload *embeddingPayload) error {
+	return validateScenarioJobPayloadWithRegistry(defaultScenarioJobRouteRegistry(), &scenarioJobRecord{
+		job:              job,
+		resolvedAssembly: local,
+		cloudAssembly:    cloud,
+		payload:          payload,
+	})
+}
+
+func validateScenarioJobPayloadWithRegistry(registry *scenarioJobRouteRegistry, record *scenarioJobRecord) error {
+	if record == nil || record.job == nil {
+		return fmt.Errorf("ScenarioJob is required")
+	}
+	if registry == nil {
+		registry = defaultScenarioJobRouteRegistry()
+	}
+	job := record.job
+	payload := record.payload
 	if payload == nil {
-		return validateScenarioJobCapturedInputsPair(job, local, cloud)
+		return validateScenarioJobCapturedInputsWithRegistry(registry, record)
 	}
 	if !payload.Owner.valid() || job.GetScenarioType() != runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED || job.GetExecutionMode() != runtimev1.ExecutionMode_EXECUTION_MODE_SYNC || job.GetHead().GetSubjectUserId() == "" {
 		return fmt.Errorf("embedding payload owner is invalid")
 	}
 	switch payload.State {
 	case "retained", "pending":
-		return validateScenarioJobCapturedInputsPair(job, local, cloud)
+		return validateScenarioJobCapturedInputsWithRegistry(registry, record)
 	case "disposed":
-		if !isTerminalScenarioJobStatus(job.GetStatus()) || local != nil || cloud != nil || len(job.GetArtifacts()) != 0 {
+		if !isTerminalScenarioJobStatus(job.GetStatus()) || registry.hasAnyCapturedInputs(record) || len(job.GetArtifacts()) != 0 {
 			return fmt.Errorf("disposed embedding payload is not metadata-only")
 		}
 		clean := cloneScenarioJob(job)
@@ -159,7 +176,7 @@ func (s *Service) disposeEmbeddingPayloads(ctx context.Context, scope embeddingD
 				return ctx.Err()
 			}
 		}
-		if err := s.releaseCloudCredentialCustodyForJobDurably(target.id); err != nil {
+		if err := s.releaseRouteCredentialCustodyForJobDurably(target.id); err != nil {
 			return err
 		}
 	}
@@ -169,10 +186,9 @@ func (s *Service) disposeEmbeddingPayloads(ctx context.Context, scope embeddingD
 		return err
 	}
 	type previous struct {
-		record *scenarioJobRecord
-		local  *localResolvedAssembly
-		cloud  *cloudResolvedAssembly
-		job    *runtimev1.ScenarioJob
+		record  *scenarioJobRecord
+		restore func()
+		job     *runtimev1.ScenarioJob
 	}
 	var previousRecords []previous
 	for _, target := range targets {
@@ -183,11 +199,12 @@ func (s *Service) disposeEmbeddingPayloads(ctx context.Context, scope embeddingD
 		if record.executionStarted || !isTerminalScenarioJobStatus(record.job.GetStatus()) {
 			return fmt.Errorf("embedding payload execution has not stopped")
 		}
-		previousRecords = append(previousRecords, previous{record, record.resolvedAssembly, record.cloudAssembly, record.job})
+		previousRecords = append(previousRecords, previous{record: record, job: record.job})
 	}
-	for _, old := range previousRecords {
-		record := old.record
-		record.resolvedAssembly, record.cloudAssembly = nil, nil
+	registry := store.routeRegistry()
+	for i := range previousRecords {
+		record := previousRecords[i].record
+		previousRecords[i].restore = registry.clearAllCapturedInputs(record)
 		record.job = cloneScenarioJob(record.job)
 		stripEmbeddingFailureContent(record.job)
 		record.payload.State = "disposed"
@@ -200,7 +217,10 @@ func (s *Service) disposeEmbeddingPayloads(ctx context.Context, scope embeddingD
 	// disposed content on disk.
 	if err := store.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: scenarioJobPersistPayloadDispose}); err != nil {
 		for _, old := range previousRecords {
-			old.record.resolvedAssembly, old.record.cloudAssembly, old.record.job = old.local, old.cloud, old.job
+			if old.restore != nil {
+				old.restore()
+			}
+			old.record.job = old.job
 			old.record.payload.State = "pending"
 		}
 		return err

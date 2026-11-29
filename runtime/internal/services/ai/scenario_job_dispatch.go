@@ -27,6 +27,13 @@ func (s *scenarioJobStore) dispatchMayHaveOccurred(id string) bool {
 // Absence is historical uncertainty. A present false is explicit new-Job
 // evidence: the guarded transport has not crossed its durable intent point.
 func validateScenarioDispatch(record *scenarioJobRecord) error {
+	return validateScenarioDispatchWithRegistry(defaultScenarioJobRouteRegistry(), record)
+}
+
+func validateScenarioDispatchWithRegistry(registry *scenarioJobRouteRegistry, record *scenarioJobRecord) error {
+	if registry == nil {
+		registry = defaultScenarioJobRouteRegistry()
+	}
 	if record.dispatchPossible == nil {
 		return nil
 	}
@@ -38,7 +45,7 @@ func validateScenarioDispatch(record *scenarioJobRecord) error {
 	if *record.dispatchPossible && record.resultCandidate == nil && record.job.GetSubmissionOutcome() == runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_NOT_DISPATCHED {
 		return fmt.Errorf("possible dispatch contradicts non-dispatch outcome")
 	}
-	if !*record.dispatchPossible && (record.nativeReceipt != nil || record.resultCandidate != nil || record.job.GetSubmissionOutcome() == runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED) {
+	if !*record.dispatchPossible && (registry.hasRecoveryHandle(record) || record.resultCandidate != nil || record.job.GetSubmissionOutcome() == runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED) {
 		return fmt.Errorf("accepted execution contradicts non-dispatch evidence")
 	}
 	return nil
@@ -71,11 +78,18 @@ func (s *scenarioJobStore) markScenarioDispatchPossible(ctx context.Context, id 
 	return nil
 }
 func applyScenarioDispatchFacts(record *scenarioJobRecord) {
+	applyScenarioDispatchFactsWithRegistry(defaultScenarioJobRouteRegistry(), record)
+}
+
+func applyScenarioDispatchFactsWithRegistry(registry *scenarioJobRouteRegistry, record *scenarioJobRecord) {
+	if registry == nil {
+		registry = defaultScenarioJobRouteRegistry()
+	}
 	job := record.job
 	if job.GetExecutionMode() != runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB {
 		return
 	}
-	if job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || (job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_RUNNING && job.GetRouteDecision() == runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL) {
+	if job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || (job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_RUNNING && registry.acceptsExecutionOnRunning(job.GetRouteDecision())) {
 		record.dispatchPossible = proto.Bool(true)
 	}
 	if record.resultCandidate != nil && isTerminalScenarioJobStatus(job.GetStatus()) {

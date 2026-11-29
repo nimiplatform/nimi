@@ -74,7 +74,7 @@ func (s *Service) resolveScenarioExecutionIntent(
 		if intent.CapabilityContract != capabilityContract {
 			return ctx, executionintent.Intent{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 		}
-		if !intent.IsLocal() && !intent.IsCloud() {
+		if !s.scenarioJobRouteRegistry().validIntent(intent) {
 			return ctx, executionintent.Intent{}, missingAIConfigRouteError()
 		}
 		return executionintent.WithIntent(ctx, intent), intent, nil
@@ -217,7 +217,7 @@ func scenarioExecutionIntentFromContext(
 	if !ok || intent.CapabilityContract != strings.TrimSpace(capabilityContract) {
 		return executionintent.Intent{}, missingAIConfigRouteError()
 	}
-	if !intent.IsLocal() && !intent.IsCloud() {
+	if !defaultScenarioJobRouteRegistry().validIntent(intent) {
 		return executionintent.Intent{}, missingAIConfigRouteError()
 	}
 	return intent, nil

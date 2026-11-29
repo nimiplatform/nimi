@@ -274,7 +274,7 @@ func (s *Service) reconcileExpiredScenarioResources() {
 			s.logScenarioJobPersistenceFailure("expired Job body cleanup remains pending", "job_id", id, "error", err)
 			continue
 		}
-		s.releaseCloudCredentialCustodyForJob(id)
+		s.releaseRouteCredentialCustodyForJob(id)
 	}
 	if len(ids) == 0 {
 		return

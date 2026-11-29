@@ -42,7 +42,7 @@ func (s *scenarioJobStore) admitJobCapacityLocked(record *scenarioJobRecord) err
 	if s.recoveryIncomplete {
 		return errors.Join(errScenarioJobCapacity, errScenarioJobRecoveryIncomplete)
 	}
-	incoming, err := scenarioJobRecordCharge(record)
+	incoming, err := scenarioJobRecordChargeWithRegistry(s.routeRegistry(), record)
 	if err != nil {
 		return err
 	}
@@ -87,7 +87,7 @@ func (s *scenarioJobStore) currentJobRecordBytesLocked(record *scenarioJobRecord
 			return size, nil
 		}
 	}
-	return scenarioJobRecordCharge(record)
+	return scenarioJobRecordChargeWithRegistry(s.routeRegistry(), record)
 }
 
 // Reuse acknowledged sizes for unchanged records; only changed rows are
@@ -114,15 +114,24 @@ func (s *scenarioJobStore) validateJobCapacityLocked() error {
 	return nil
 }
 func scenarioJobRecordCharge(record *scenarioJobRecord) (int64, error) {
-	row, err := scenarioJobDiskRecordFor(record.job.GetJobId(), record, false)
+	return scenarioJobRecordChargeWithRegistry(defaultScenarioJobRouteRegistry(), record)
+}
+
+func scenarioJobRecordChargeWithRegistry(registry *scenarioJobRouteRegistry, record *scenarioJobRecord) (int64, error) {
+	row, err := scenarioJobDiskRecordForWithRegistry(registry, record.job.GetJobId(), record, false)
 	if err != nil {
 		return 0, err
 	}
 	raw, err := json.Marshal(row)
 	return int64(len(raw)), err
 }
+
 func validateScenarioJobRecordSize(record *scenarioJobRecord) error {
-	size, err := scenarioJobRecordCharge(record)
+	return validateScenarioJobRecordSizeWithRegistry(defaultScenarioJobRouteRegistry(), record)
+}
+
+func validateScenarioJobRecordSizeWithRegistry(registry *scenarioJobRouteRegistry, record *scenarioJobRecord) error {
+	size, err := scenarioJobRecordChargeWithRegistry(registry, record)
 	if err != nil {
 		return err
 	}

@@ -7,13 +7,29 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
+	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-func (s *Service) submitVoiceWorkflowJob(
+func (s *Service) submitLocalVoiceWorkflowScenarioJob(
+	ctx context.Context,
+	req *runtimev1.SubmitScenarioJobRequest,
+	intent executionintent.Intent,
+	ignored []*runtimev1.IgnoredScenarioExtension,
+) (*runtimev1.SubmitScenarioJobResponse, error) {
+	if req == nil || req.GetHead() == nil || req.GetSpec() == nil {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	}
+	if err := validateVoiceWorkflowSpec(req.GetScenarioType(), req.GetSpec()); err != nil {
+		return nil, err
+	}
+	return s.submitLocalVoiceWorkflowJob(ctx, req, intent, ignored)
+}
+
+func (s *Service) submitCloudVoiceWorkflowJob(
 	ctx context.Context,
 	req *runtimev1.SubmitScenarioJobRequest,
 	ignored []*runtimev1.IgnoredScenarioExtension,
@@ -24,12 +40,8 @@ func (s *Service) submitVoiceWorkflowJob(
 	if err := validateVoiceWorkflowSpec(req.GetScenarioType(), req.GetSpec()); err != nil {
 		return nil, err
 	}
-	intent, err := scenarioExecutionIntentFromContext(ctx, scenarioTargetCapability(req.GetScenarioType()))
-	if err != nil {
+	if _, err := scenarioExecutionIntentFromContext(ctx, scenarioTargetCapability(req.GetScenarioType())); err != nil {
 		return nil, err
-	}
-	if intent.IsLocal() {
-		return s.submitLocalVoiceWorkflowJob(ctx, req, intent, ignored)
 	}
 	if strings.TrimSpace(req.GetSpec().GetVoiceCreate().GetTargetModelId()) == "" {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_TARGET_MODEL_MISMATCH)

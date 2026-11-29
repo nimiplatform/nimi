@@ -29,7 +29,7 @@ func (s *Service) reportScenarioSpendDisclosure(ctx context.Context, head *runti
 		return nil
 	}
 	intent, present := executionintent.FromContext(ctx)
-	if !present || intent.CapabilityContract != capabilityID || (!intent.IsLocal() && !intent.IsCloud()) {
+	if !present || intent.CapabilityContract != capabilityID || !s.scenarioJobRouteRegistry().validIntent(intent) {
 		return missingAIConfigRouteError()
 	}
 	input := spendvisibility.ExecutionInput{

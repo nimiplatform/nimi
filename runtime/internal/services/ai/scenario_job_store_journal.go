@@ -119,7 +119,7 @@ func (s *scenarioJobStore) persistDurableJobsLocked(attempt scenarioJobPersisten
 	}()
 	s.markDurableJobChangedLocked(attempt.JobID)
 	if record := s.jobs[attempt.JobID]; record != nil {
-		if err := validateScenarioJobRecordSize(record); err != nil {
+		if err := validateScenarioJobRecordSizeWithRegistry(s.routeRegistry(), record); err != nil {
 			return err
 		}
 	}
@@ -471,7 +471,7 @@ func (s *scenarioJobStore) rewriteDurableStoreLocked(changes ...scenarioJobJourn
 }
 
 func (s *scenarioJobStore) encodeDurableJobRowLocked(jobID string, record *scenarioJobRecord, validate bool) ([]byte, error) {
-	row, err := scenarioJobDiskRecordFor(jobID, record, validate)
+	row, err := scenarioJobDiskRecordForWithRegistry(s.routeRegistry(), jobID, record, validate)
 	if err != nil {
 		return nil, err
 	}
@@ -488,6 +488,13 @@ func (s *scenarioJobStore) encodeDurableJobRowLocked(jobID string, record *scena
 // scenarioJobDiskRecordFor encodes one live Job row. A row whose captured
 // state changed since the durable document last held it is validated first.
 func scenarioJobDiskRecordFor(jobID string, record *scenarioJobRecord, validate bool) (scenarioJobDiskRecord, error) {
+	return scenarioJobDiskRecordForWithRegistry(defaultScenarioJobRouteRegistry(), jobID, record, validate)
+}
+
+func scenarioJobDiskRecordForWithRegistry(registry *scenarioJobRouteRegistry, jobID string, record *scenarioJobRecord, validate bool) (scenarioJobDiskRecord, error) {
+	if registry == nil {
+		registry = defaultScenarioJobRouteRegistry()
+	}
 	if record == nil || record.job == nil {
 		return scenarioJobDiskRecord{}, fmt.Errorf("scenario job %q has no record", jobID)
 	}
@@ -498,13 +505,13 @@ func scenarioJobDiskRecordFor(jobID string, record *scenarioJobRecord, validate 
 		if record.publicEvicted && !isTerminalScenarioJobStatus(record.job.GetStatus()) {
 			return scenarioJobDiskRecord{}, fmt.Errorf("nonterminal Job cannot have terminal public eviction")
 		}
-		if err := validatePersistedNativeReceipt(record); err != nil {
+		if err := validatePersistedNativeReceiptWithRegistry(registry, record); err != nil {
 			return scenarioJobDiskRecord{}, err
 		}
-		if err := validatePersistedScenarioJob(record.job, record.createdAt, record.updatedAt, record.terminalAt); err != nil {
+		if err := validatePersistedScenarioJobWithRegistry(registry, record.job, record.createdAt, record.updatedAt, record.terminalAt); err != nil {
 			return scenarioJobDiskRecord{}, fmt.Errorf("scenario job %q public record: %w", jobID, err)
 		}
-		if err := validateScenarioJobPayload(record.job, record.resolvedAssembly, record.cloudAssembly, record.payload); err != nil {
+		if err := validateScenarioJobPayloadWithRegistry(registry, record); err != nil {
 			return scenarioJobDiskRecord{}, fmt.Errorf("scenario job %q captured inputs: %w", jobID, err)
 		}
 		if err := validateScenarioJobTerminalResults(record); err != nil {
@@ -517,20 +524,6 @@ func scenarioJobDiskRecordFor(jobID string, record *scenarioJobRecord, validate 
 	raw, err := (protojson.MarshalOptions{UseProtoNames: true}).Marshal(record.job)
 	if err != nil {
 		return scenarioJobDiskRecord{}, err
-	}
-	var assemblyRaw json.RawMessage
-	if record.resolvedAssembly != nil {
-		assemblyRaw, err = json.Marshal(record.resolvedAssembly)
-		if err != nil {
-			return scenarioJobDiskRecord{}, fmt.Errorf("marshal scenario job %q ResolvedAssembly: %w", jobID, err)
-		}
-	}
-	var cloudAssemblyRaw json.RawMessage
-	if record.cloudAssembly != nil {
-		cloudAssemblyRaw, err = json.Marshal(record.cloudAssembly)
-		if err != nil {
-			return scenarioJobDiskRecord{}, fmt.Errorf("marshal scenario job %q Cloud ResolvedAssembly: %w", jobID, err)
-		}
 	}
 	var voiceAssetRaw json.RawMessage
 	if record.voiceAsset != nil {
@@ -557,16 +550,20 @@ func scenarioJobDiskRecordFor(jobID string, record *scenarioJobRecord, validate 
 	if record.nativeReceiptPending {
 		receipt = nil
 	}
-	return scenarioJobDiskRecord{
+	diskRow := scenarioJobDiskRecord{
 		InputCleanup:     cloneInputCleanup(record.inputCleanup),
 		PikaUploads:      append([]nimillm.PikaInputUpload(nil), record.pikaUploads...),
 		PublicEvicted:    record.publicEvicted,
-		DispatchPossible: cloneScenarioDispatch(record.dispatchPossible), NativeReceipt: receipt, NativeResult: record.nativeResult, BodyArtifactIDs: append([]string(nil), record.bodyArtifactIDs...), ResultCandidate: cloneScenarioResultCandidate(record.resultCandidate), Payload: cloneEmbeddingPayload(record.payload), Job: raw, ResolvedAssembly: assemblyRaw, CloudResolvedAssembly: cloudAssemblyRaw, Owner: cloneLocalAppJobOwner(record.localAppOwner),
+		DispatchPossible: cloneScenarioDispatch(record.dispatchPossible), NativeReceipt: receipt, NativeResult: record.nativeResult, BodyArtifactIDs: append([]string(nil), record.bodyArtifactIDs...), ResultCandidate: cloneScenarioResultCandidate(record.resultCandidate), Payload: cloneEmbeddingPayload(record.payload), Job: raw, Owner: cloneLocalAppJobOwner(record.localAppOwner),
 		VoiceAsset: voiceAssetRaw, VoiceReference: voiceReferenceRaw,
 		MusicSubmission: cloneLocalAppMusicSubmission(record.musicSubmission),
 		VisionLocate:    visionRaw,
 		CreatedAt:       record.createdAt, UpdatedAt: record.updatedAt, TerminalAt: record.terminalAt,
-	}, nil
+	}
+	if err := registry.encodeDiskCaptures(jobID, record, &diskRow); err != nil {
+		return scenarioJobDiskRecord{}, err
+	}
+	return diskRow, nil
 }
 
 func scenarioJobDiskPendingCustodyFor(jobID string, pending scenarioPendingCloudCustody) (scenarioJobDiskPendingCustody, error) {

@@ -66,6 +66,7 @@ type Service struct {
 	aiObservation                          *aitelemetry.Store
 	scheduler                              *scheduler.Scheduler
 	scenarioJobs                           *scenarioJobStore
+	scenarioJobRoutes                      *scenarioJobRouteRegistry
 	realtimeSessions                       *realtimeSessionStore
 	videoSessions                          *videoSessionStore
 	voiceAssets                            *voiceAssetStore
