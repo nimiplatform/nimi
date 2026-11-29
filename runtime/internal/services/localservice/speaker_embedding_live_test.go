@@ -11,6 +11,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/config"
@@ -73,8 +74,9 @@ func TestSpeakerEncoderActualLoadoutAndScenarioJob(t *testing.T) {
 	}
 	plan := resolvedPlan.GetPlan()
 	for _, dependency := range plan.GetDependencies() {
-		if dependency.GetConsumerScope() != engine.SpeakerEncoderConsumerID || dependency.GetDependencyFamily() == localEnvironmentFamilyPythonTorchWheel || dependency.GetDependencyFamily() == localEnvironmentFamilyCUDA {
-			t.Fatalf("speaker plan expanded into unrelated dependencies: %+v", dependency)
+		family := dependency.GetDependencyFamily()
+		if family != localEnvironmentFamilyNativeSherpaONNX && family != localEnvironmentFamilyMediaCodec {
+			t.Fatalf("native speaker plan expanded into unrelated dependencies: %+v", dependency)
 		}
 	}
 	applied, err := svc.ApplyLocalEnvironmentPlan(ctx, &runtimev1.ApplyLocalEnvironmentPlanRequest{Resolution: resolution, ExpectedPlanId: plan.GetPlanId(), Confirmed: true})
@@ -107,7 +109,7 @@ func TestSpeakerEncoderActualLoadoutAndScenarioJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if execution.EmbeddingDimension != 512 || len(execution.ExactDependencySources) != 1 {
+	if execution.EmbeddingDimension != 512 || len(execution.ExactDependencySources) != 2 {
 		t.Fatalf("actual model/dependency projection: %+v", execution)
 	}
 	aiState := filepath.Join(stateRoot, "ai.json")
@@ -116,7 +118,7 @@ func TestSpeakerEncoderActualLoadoutAndScenarioJob(t *testing.T) {
 		t.Fatal(err)
 	}
 	aiSvc.SetLocalExecutionResolver(svc)
-	aiSvc.SetLocalSpeakerEmbeddingExecutionHost(engine.NewSpeakerEmbeddingExecutionHost(manager))
+	aiSvc.SetLocalSpeakerEmbeddingExecutionHost(engine.NewSpeakerEmbeddingExecutionHost(manager, audiomedia.NewManaged(svc.ResolveMediaCodecDependency)))
 	owner := authn.WithIdentity(metadata.NewIncomingContext(ctx, metadata.Pairs("x-nimi-app-id", "actual-speaker-test")), &authn.Identity{SubjectUserID: "actual-speaker-test-user"})
 	intentCtx := executionintent.WithIntent(owner, executionintent.Intent{CapabilityContract: capabilitydriver.SpeakerEmbedContract, LocalLoadoutRef: loadout.GetLoadoutId(), Route: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL})
 	media, err := os.ReadFile(audio)

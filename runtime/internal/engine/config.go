@@ -17,6 +17,7 @@ const (
 	EngineSpeech      EngineKind = "speech"
 	EngineAudioCPP    EngineKind = "audio-cpp"
 	EngineONNXRuntime EngineKind = "onnxruntime"
+	EngineSherpaONNX  EngineKind = "sherpa-onnx"
 
 	engineManagedImageBackend EngineKind = "managed-image-backend"
 )
@@ -364,6 +365,16 @@ func DefaultONNXRuntimeConfig() EngineConfig {
 	return EngineConfig{
 		Kind:            EngineONNXRuntime,
 		Version:         ONNXRuntimePackageVersion,
+		ShutdownTimeout: 10 * time.Second,
+	}
+}
+
+// DefaultSherpaONNXConfig identifies the Runtime-private supervised Sherpa-ONNX
+// native library package (with its isolated paired ONNX Runtime shared library).
+func DefaultSherpaONNXConfig() EngineConfig {
+	return EngineConfig{
+		Kind:            EngineSherpaONNX,
+		Version:         SherpaPackageVersion,
 		ShutdownTimeout: 10 * time.Second,
 	}
 }

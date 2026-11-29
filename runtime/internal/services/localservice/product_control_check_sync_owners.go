@@ -1062,6 +1062,24 @@ func productControlCheckSyncNativeEngineMaterial(record localEnvironmentSelected
 		reference = string(engine.EngineONNXRuntime) + "/" + version
 		environmentKey = localEnvironmentKey(record.DependencyFamily, engine.ONNXRuntimeDependencyID, "", platform, dataRoot)
 		digest = record.Hashes["archive_sha256"]
+	case localEnvironmentFamilyNativeSherpaONNX:
+		version, prefixed := strings.CutPrefix(strings.TrimSpace(record.Version), "release-")
+		if !prefixed || version == "" {
+			return nil
+		}
+		if baseVersion, _, hasSuffix := strings.Cut(version, "+"); hasSuffix {
+			version = baseVersion
+		}
+		if version == "" {
+			return nil
+		}
+		if version == engine.SherpaPackageVersion && record.Version != engine.SherpaPackageSelectedSourceVersion {
+			return nil
+		}
+		binary = filepath.Join(binary, engine.SherpaPrimaryLibraryForPlatform(platform))
+		reference = string(engine.EngineSherpaONNX) + "/" + version
+		environmentKey = localEnvironmentKey(record.DependencyFamily, sherpaONNXPackageDependencyID, "", platform, dataRoot)
+		digest = record.Hashes["archive_sha256"]
 	default:
 		return nil
 	}
@@ -1132,7 +1150,7 @@ func productControlCheckSyncEnvironmentMaterialSupportsRecord(record localEnviro
 		}
 		locator, ok := localEnvironmentOwnerRelativeLocator(dataRoot, expectedRoot)
 		return ok && match("accelerator_dependency", record.DependencyID+"/"+record.Version, locator, "ACCELERATOR_DEPENDENCY_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", false)
-	case localEnvironmentFamilyNativeLlama, localEnvironmentFamilyNativeAudioCPP, localEnvironmentFamilyNativeONNXRuntime:
+	case localEnvironmentFamilyNativeLlama, localEnvironmentFamilyNativeAudioCPP, localEnvironmentFamilyNativeONNXRuntime, localEnvironmentFamilyNativeSherpaONNX:
 		item := productControlCheckSyncNativeEngineMaterial(record, ownerMaterial, dataRoot)
 		return item != nil && item.Status == "available"
 	case localEnvironmentFamilyPythonUV:

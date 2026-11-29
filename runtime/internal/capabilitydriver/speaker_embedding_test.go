@@ -74,3 +74,53 @@ func TestSpeakerEncoderExactImportedModelBinding(t *testing.T) {
 		t.Fatal("changed content was admitted")
 	}
 }
+
+func TestSpeakerEmbeddingNativePlanRequiresSherpaPackageAndMediaCodec(t *testing.T) {
+	driver := SherpaSpeakerEmbedDriver{}
+	if !driver.RequiresVideoCodec(SherpaSpeakerEmbedRecipeID, nil) {
+		t.Fatal("speaker embedding driver must require managed media-codec")
+	}
+	if SherpaSpeakerEmbedDriverDialect != "sherpa-onnx/speaker-embed/v2" {
+		t.Fatalf("unexpected speaker embedding dialect %q", SherpaSpeakerEmbedDriverDialect)
+	}
+	root := t.TempDir()
+	hash := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	base := SpeakerEmbeddingInvocationInput{
+		RecipeID:   SherpaSpeakerEmbedRecipeID,
+		Request:    &runtimev1.AudioSpeakerEmbedScenarioSpec{MimeType: "audio/wav"},
+		AudioBytes: []byte("fixture-audio"),
+		MIMEType:   "audio/wav",
+		Dimension:  512,
+		Bindings: []InvocationExactBinding{{
+			RequirementID: SpeakerEncoderSlot, ModelAssetID: "m1",
+			AbsolutePath: root + "/encoder.onnx", BundleDir: root,
+			DeclaredFiles: []string{"encoder.onnx"}, VerifiedContentID: "sha256:" + hash, EntrySHA256: hash,
+		}},
+	}
+	sherpa := InvocationExactDependencySource{
+		DependencyFamily: SherpaPackageDependencyFamily, DependencyID: SherpaPackageDependencyID,
+		ConsumerScope: SherpaSpeakerEmbedConsumerID, SelectedSourceRecordID: "sherpa-rec",
+		CanonicalRoot: root + "/sherpa", Version: "release-1.13.8+ort-1.31.0",
+		Hashes: map[string]string{"archive_sha256": hash, "ort_archive_sha256": hash, "package_digest": hash},
+	}
+	codec := InvocationExactDependencySource{
+		DependencyFamily: "native-tool.media-codec", DependencyID: "ffmpeg.codec",
+		ConsumerScope: "media-codec", SelectedSourceRecordID: "codec-rec",
+		CanonicalRoot: root + "/codec", Version: "9.0.2",
+	}
+	if _, err := driver.PlanSpeakerEmbeddingInvocation(base); err == nil {
+		t.Fatal("missing dependency sources accepted")
+	}
+	base.DependencySources = []InvocationExactDependencySource{sherpa}
+	if _, err := driver.PlanSpeakerEmbeddingInvocation(base); err == nil {
+		t.Fatal("missing media-codec accepted")
+	}
+	base.DependencySources = []InvocationExactDependencySource{sherpa, codec}
+	plan, err := driver.PlanSpeakerEmbeddingInvocation(base)
+	if err != nil {
+		t.Fatalf("PlanSpeakerEmbeddingInvocation: %v", err)
+	}
+	if plan.PackageRoot != sherpa.CanonicalRoot || plan.PackageDigest != hash || plan.PreprocessingID != SherpaSpeakerEmbedPreprocessingID {
+		t.Fatalf("unexpected speaker plan: %+v", plan)
+	}
+}

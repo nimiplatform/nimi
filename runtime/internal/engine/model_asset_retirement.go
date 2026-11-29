@@ -309,5 +309,5 @@ func (host *SpeechExecutionHost) releaseResident(id string, idleBefore time.Time
 		return false, nil
 	}
 	defer release()
-	return host.residentModelAssets.retire(id, idleBefore, host.materializer.StopSpeechExecutionHost)
+	return host.residentModelAssets.retire(id, idleBefore, host.stopResidentProcesses)
 }

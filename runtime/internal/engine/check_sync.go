@@ -72,7 +72,7 @@ func (m *Manager) inspectEnvironmentRoots(ctx context.Context, dataRoot, platfor
 			Kind: "engine_package", Reference: string(entry.Engine) + "/" + entry.Version,
 			Status: "unavailable", Reason: "ENGINE_REGISTRY_EVIDENCE_INCOMPLETE",
 		}
-		if entry.Engine == EngineLlama || entry.Engine == EngineAudioCPP || entry.Engine == EngineONNXRuntime {
+		if entry.Engine == EngineLlama || entry.Engine == EngineAudioCPP || entry.Engine == EngineONNXRuntime || entry.Engine == EngineSherpaONNX {
 			claimedEnvironmentEntries[string(entry.Engine)] = struct{}{}
 		}
 		if _, rebased := rebasedEntries[registryKey(entry.Engine, entry.Version)]; rebased {
@@ -326,6 +326,8 @@ func (m *Manager) checkSyncEngineRelease(entry *RegistryEntry) (retired bool, er
 		sort.Strings(identity.AdmittedFiles)
 		_, err = verifyONNXRuntimeRecordedFiles(entry, identity)
 		return true, err
+	case EngineSherpaONNX:
+		return m.checkSyncSherpaONNXRelease(entry)
 	default:
 		return false, os.ErrNotExist
 	}

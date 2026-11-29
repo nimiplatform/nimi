@@ -21,6 +21,7 @@ type RegistryEntry struct {
 	BinarySHA256       string            `json:"binary_sha256,omitempty"`
 	AudioCppFileSHA256 map[string]string `json:"audio_cpp_file_sha256,omitempty"`
 	PackageFileSHA256  map[string]string `json:"package_file_sha256,omitempty"`
+	SherpaFileSHA256   map[string]string `json:"sherpa_file_sha256,omitempty"`
 	Platform           string            `json:"platform"`
 	AssetName          string            `json:"asset_name,omitempty"`
 	AcceleratorPlane   string            `json:"accelerator_plane,omitempty"`
@@ -274,6 +275,12 @@ func cloneRegistryEntry(entry *RegistryEntry) *RegistryEntry {
 			cloned.PackageFileSHA256[name] = digest
 		}
 	}
+	if entry.SherpaFileSHA256 != nil {
+		cloned.SherpaFileSHA256 = make(map[string]string, len(entry.SherpaFileSHA256))
+		for name, digest := range entry.SherpaFileSHA256 {
+			cloned.SherpaFileSHA256[name] = digest
+		}
+	}
 	return &cloned
 }
 
@@ -376,6 +383,12 @@ func registryBinaryPathForOwnerIdentity(root string, kind EngineKind, version st
 			return "", false, err
 		}
 		return filepath.Join(root, string(EngineONNXRuntime), version, identity.LibraryName), true, nil
+	case EngineSherpaONNX:
+		identity, err := SherpaPackageForPlatform(currentGOOS() + "/" + currentGOARCH())
+		if err != nil {
+			return "", false, err
+		}
+		return filepath.Join(root, string(EngineSherpaONNX), version, identity.PrimaryLibraryName), true, nil
 	default:
 		return "", false, nil
 	}

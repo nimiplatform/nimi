@@ -90,14 +90,26 @@ func speakerEmbeddingJobFixture(t *testing.T) (*scenarioJobStore, *runtimev1.Sce
 		t.Fatal(err)
 	}
 	requirements, _ := (capabilitydriver.SherpaSpeakerEmbedDriver{}).ProjectRecipe(capabilitydriver.SherpaSpeakerEmbedRecipeID, nil, nil)
-	profile := strings.Repeat("a", 64)
+	digest := strings.Repeat("a", 64)
 	selected := &localexecution.SelectedLocalExecution{
 		LoadoutID: "speakerEmbedding-loadout", CapabilityContract: capabilitydriver.SpeakerEmbedContract, RecipeID: capabilitydriver.SherpaSpeakerEmbedRecipeID, RecipeRevision: "1",
-		DriverIdentity:         &runtimev1.CapabilityImplementationIdentity{ImplementationId: capabilitydriver.SherpaSpeakerEmbedImplementationID, DriverId: capabilitydriver.SherpaSpeakerEmbedDriverID, DriverDialect: capabilitydriver.SherpaSpeakerEmbedDriverDialect},
-		EmbeddingDimension:     512,
-		Requirements:           requirements,
-		ExactBindings:          []localexecution.ExactBinding{{RequirementID: capabilitydriver.SpeakerEncoderSlot, RequirementRole: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN, ModelAssetID: "speakerEmbedding-model", AbsolutePath: filepath.Join(root, "config.cfg"), BundleDir: root, DeclaredFiles: []string{"config.cfg"}, VerifiedContentID: "sha256:" + strings.Repeat("b", 64), EntrySHA256: strings.Repeat("c", 64)}},
-		ExactDependencySources: []localexecution.ExactDependencySource{{DependencyFamily: "python.package-set", DependencyID: "python-profile." + profile, ConsumerScope: capabilitydriver.SpeakerEncoderConsumerID, SelectedSourceRecordID: "profile-record", CanonicalRoot: filepath.Join(root, profile), Version: profile, Hashes: map[string]string{"profile_digest": profile, "driver_bundle_sha256": strings.Repeat("d", 64)}}},
+		DriverIdentity:     &runtimev1.CapabilityImplementationIdentity{ImplementationId: capabilitydriver.SherpaSpeakerEmbedImplementationID, DriverId: capabilitydriver.SherpaSpeakerEmbedDriverID, DriverDialect: capabilitydriver.SherpaSpeakerEmbedDriverDialect},
+		EmbeddingDimension: 512,
+		Requirements:       requirements,
+		ExactBindings:      []localexecution.ExactBinding{{RequirementID: capabilitydriver.SpeakerEncoderSlot, RequirementRole: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN, ModelAssetID: "speakerEmbedding-model", AbsolutePath: filepath.Join(root, "config.cfg"), BundleDir: root, DeclaredFiles: []string{"config.cfg"}, VerifiedContentID: "sha256:" + strings.Repeat("b", 64), EntrySHA256: strings.Repeat("c", 64)}},
+		ExactDependencySources: []localexecution.ExactDependencySource{
+			{
+				DependencyFamily: capabilitydriver.SherpaPackageDependencyFamily, DependencyID: capabilitydriver.SherpaPackageDependencyID,
+				ConsumerScope: capabilitydriver.SherpaSpeakerEmbedConsumerID, SelectedSourceRecordID: "sherpa-record",
+				CanonicalRoot: filepath.Join(root, "sherpa"), Version: "release-1.13.8+ort-1.31.0",
+				Hashes: map[string]string{"archive_sha256": digest, "ort_archive_sha256": strings.Repeat("d", 64), "package_digest": strings.Repeat("e", 64)},
+			},
+			{
+				DependencyFamily: "native-tool.media-codec", DependencyID: "ffmpeg.codec",
+				ConsumerScope: "media-codec", SelectedSourceRecordID: "codec-record",
+				CanonicalRoot: filepath.Join(root, "codec"), Version: "9.0.2",
+			},
+		},
 	}
 	spec := &runtimev1.AudioSpeakerEmbedScenarioSpec{MimeType: "audio/wav"}
 	plan, err := (capabilitydriver.SherpaSpeakerEmbedDriver{}).PlanSpeakerEmbeddingInvocation(capabilitydriver.SpeakerEmbeddingInvocationInput{RecipeID: selected.RecipeID, Request: spec, AudioBytes: []byte("explicit-fixture-audio"), MIMEType: "audio/wav", Dimension: 512, Bindings: projectInvocationExactBindings(selected.ExactBindings), DependencySources: invocationExactDependencySources(selected.ExactDependencySources)})

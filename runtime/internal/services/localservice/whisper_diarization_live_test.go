@@ -14,6 +14,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/config"
@@ -132,8 +133,14 @@ func TestWhisperDiarizationActualLoadoutAndScenarioJob(t *testing.T) {
 	}
 	plan := resolvedPlan.GetPlan()
 	for _, dependency := range plan.GetDependencies() {
-		if (dependency.GetConsumerScope() != capabilitydriver.WhisperDiarizationConsumerID && dependency.GetConsumerScope() != capabilitydriver.WhisperDiarizationConsumerID+".cpu") || dependency.GetDependencyFamily() == localEnvironmentFamilyCUDA {
-			t.Fatalf("diarized Whisper plan expanded into unrelated dependencies: %+v", dependency)
+		if dependency.GetDependencyFamily() == localEnvironmentFamilyCUDA {
+			t.Fatalf("diarized Whisper plan expanded into CUDA dependency: %+v", dependency)
+		}
+		switch dependency.GetConsumerScope() {
+		case capabilitydriver.FasterWhisperCPUConsumerID, capabilitydriver.FasterWhisperCPUConsumerID + ".cpu",
+			sherpaWhisperDiarizationCPUConsumerID, "media-codec":
+		default:
+			t.Fatalf("diarized Whisper plan expanded into unexpected consumer: %+v", dependency)
 		}
 	}
 	applied, err := svc.ApplyLocalEnvironmentPlan(ctx, &runtimev1.ApplyLocalEnvironmentPlanRequest{Resolution: resolution, ExpectedPlanId: plan.GetPlanId(), Confirmed: true})
@@ -166,7 +173,7 @@ func TestWhisperDiarizationActualLoadoutAndScenarioJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(execution.ExactBindings) != 4 || len(execution.ExactDependencySources) != 1 {
+	if len(execution.ExactBindings) != 4 || len(execution.ExactDependencySources) != 3 {
 		t.Fatalf("actual model/dependency projection: %+v", execution)
 	}
 	aiState := filepath.Join(stateRoot, "ai.json")
@@ -183,7 +190,9 @@ func TestWhisperDiarizationActualLoadoutAndScenarioJob(t *testing.T) {
 	if err := listener.Close(); err != nil {
 		t.Fatal(err)
 	}
-	aiSvc.SetLocalSpeechExecutionHost(observedDiarizedSpeechHost{SpeechExecutionHost: engine.NewSpeechExecutionHost(observedDiarizedSpeechMaterializer{Service: svc, t: t}, port, 0), t: t})
+	speechHost := engine.NewSpeechExecutionHost(observedDiarizedSpeechMaterializer{Service: svc, t: t}, port, 0)
+	speechHost.SetSherpaDiarization(audiomedia.NewManaged(svc.ResolveMediaCodecDependency), filepath.Join(root, "work"), nil)
+	aiSvc.SetLocalSpeechExecutionHost(observedDiarizedSpeechHost{SpeechExecutionHost: speechHost, t: t})
 	owner := authn.WithIdentity(metadata.NewIncomingContext(ctx, metadata.Pairs("x-nimi-app-id", "actual-speaker-test")), &authn.Identity{SubjectUserID: "actual-speaker-test-user"})
 	intentCtx := executionintent.WithIntent(owner, executionintent.Intent{CapabilityContract: capabilitydriver.AudioTranscribeContract, LocalLoadoutRef: loadout.GetLoadoutId(), Route: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL})
 	media, err := os.ReadFile(audio)

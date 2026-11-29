@@ -14,17 +14,24 @@ import (
 
 // @nimi-authority: rule.nimi.runtime.speaker-representation.sherpa-speaker-encoder
 const (
-	SpeakerEmbedContract               = "audio.speaker.embed"
-	SherpaSpeakerEmbedImplementationID = "local.audio.speaker.embed.sherpa-onnx"
-	SherpaSpeakerEmbedDriverID         = "nimi.runtime.driver.sherpa-speaker-encoder"
-	SherpaSpeakerEmbedDriverDialect    = "sherpa-onnx/speaker-embed/v1"
-	SherpaSpeakerEmbedRecipeID         = "sherpa-speaker-encoder.v1"
-	SpeakerEncoderSlot                 = "speaker.encoder"
-	SpeakerEncoderConsumerID           = "speech.speaker-encoder.python"
-	SpeakerEncoderProtocol             = "nimi-speaker-embed/1"
+	SpeakerEmbedContract                 = "audio.speaker.embed"
+	SherpaSpeakerEmbedImplementationID   = "local.audio.speaker.embed.sherpa-onnx"
+	SherpaSpeakerEmbedDriverID           = "nimi.runtime.driver.sherpa-speaker-encoder"
+	SherpaSpeakerEmbedDriverDialect      = "sherpa-onnx/speaker-embed/v2"
+	SherpaSpeakerEmbedRecipeID           = "sherpa-speaker-encoder.v1"
+	SpeakerEncoderSlot                   = "speaker.encoder"
+	SherpaPackageDependencyFamily        = "native-engine-package.sherpa-onnx"
+	SherpaPackageDependencyID            = "sherpa-onnx.package"
+	SherpaSpeakerEmbedConsumerID         = "sherpa-onnx.speaker-embed.cpu"
+	SherpaSpeakerEmbedPreprocessingID    = "audiomedia-ffmpeg-mono-16k-f32le/v1"
+	SpeakerEncoderProtocol               = "nimi-sherpa-worker/1"
 )
 
 type SherpaSpeakerEmbedDriver struct{}
+
+func (SherpaSpeakerEmbedDriver) RequiresVideoCodec(string, []string) bool {
+	return true
+}
 
 func (SherpaSpeakerEmbedDriver) EffectiveRequestDefaults(string, *structpb.Struct) map[string]string {
 	return nil
@@ -131,14 +138,17 @@ type SpeakerEmbeddingInvocationInput struct {
 	Dimension         int
 }
 type SpeakerEmbeddingInvocationPlan struct {
-	Request            *runtimev1.AudioSpeakerEmbedScenarioSpec
-	Binding            InvocationExactBinding
-	ProfileRoot        string
-	ProfileDigest      string
-	DriverBundleDigest string
-	AudioBytes         []byte
-	MIMEType           string
-	Dimension          int
+	Request          *runtimev1.AudioSpeakerEmbedScenarioSpec
+	Binding          InvocationExactBinding
+	PackageRoot      string
+	PackageVersion   string
+	PackageDigest    string
+	ArchiveSHA256    string
+	ORTArchiveSHA256 string
+	PreprocessingID  string
+	AudioBytes       []byte
+	MIMEType         string
+	Dimension        int
 }
 
 func (SherpaSpeakerEmbedDriver) PlanSpeakerEmbeddingInvocation(input SpeakerEmbeddingInvocationInput) (*SpeakerEmbeddingInvocationPlan, error) {
@@ -149,18 +159,41 @@ func (SherpaSpeakerEmbedDriver) PlanSpeakerEmbeddingInvocation(input SpeakerEmbe
 	if !filepath.IsAbs(binding.AbsolutePath) || binding.ModelAssetID == "" || binding.VerifiedContentID == "" || binding.EntrySHA256 == "" {
 		return nil, fmt.Errorf("speaker encoder binding was not captured")
 	}
-	var profile *InvocationExactDependencySource
+	var sherpaPkg *InvocationExactDependencySource
+	var mediaCodec *InvocationExactDependencySource
 	for index := range input.DependencySources {
 		source := &input.DependencySources[index]
-		if source.DependencyFamily == "python.package-set" && source.ConsumerScope == SpeakerEncoderConsumerID {
-			if profile != nil {
-				return nil, fmt.Errorf("speaker encoder dependency capture is ambiguous")
+		switch {
+		case source.DependencyFamily == SherpaPackageDependencyFamily && source.DependencyID == SherpaPackageDependencyID && source.ConsumerScope == SherpaSpeakerEmbedConsumerID:
+			if sherpaPkg != nil {
+				return nil, fmt.Errorf("speaker encoder native package dependency capture is ambiguous")
 			}
-			profile = source
+			sherpaPkg = source
+		case source.DependencyFamily == "native-tool.media-codec" && source.ConsumerScope == "media-codec":
+			if mediaCodec != nil {
+				return nil, fmt.Errorf("speaker encoder media codec dependency capture is ambiguous")
+			}
+			mediaCodec = source
 		}
 	}
-	if profile == nil || !filepath.IsAbs(profile.CanonicalRoot) || profile.SelectedSourceRecordID == "" || profile.Hashes["profile_digest"] == "" || profile.Hashes["driver_bundle_sha256"] == "" || profile.Version != profile.Hashes["profile_digest"] {
-		return nil, fmt.Errorf("speaker encoding requires an exact managed CPU profile")
+	if sherpaPkg == nil || !filepath.IsAbs(sherpaPkg.CanonicalRoot) || sherpaPkg.SelectedSourceRecordID == "" || sherpaPkg.Version == "" ||
+		sherpaPkg.Hashes["archive_sha256"] == "" || sherpaPkg.Hashes["package_digest"] == "" {
+		return nil, fmt.Errorf("speaker encoding requires a verified native Sherpa-ONNX package")
 	}
-	return &SpeakerEmbeddingInvocationPlan{Request: proto.Clone(input.Request).(*runtimev1.AudioSpeakerEmbedScenarioSpec), Binding: cloneInvocationExactBindings(input.Bindings)[0], ProfileRoot: profile.CanonicalRoot, ProfileDigest: profile.Version, DriverBundleDigest: profile.Hashes["driver_bundle_sha256"], AudioBytes: append([]byte(nil), input.AudioBytes...), MIMEType: input.MIMEType, Dimension: input.Dimension}, nil
+	if mediaCodec == nil || !filepath.IsAbs(mediaCodec.CanonicalRoot) || mediaCodec.SelectedSourceRecordID == "" {
+		return nil, fmt.Errorf("speaker encoding requires a verified managed media codec tool")
+	}
+	return &SpeakerEmbeddingInvocationPlan{
+		Request:          proto.Clone(input.Request).(*runtimev1.AudioSpeakerEmbedScenarioSpec),
+		Binding:          cloneInvocationExactBindings(input.Bindings)[0],
+		PackageRoot:      sherpaPkg.CanonicalRoot,
+		PackageVersion:   sherpaPkg.Version,
+		PackageDigest:    sherpaPkg.Hashes["package_digest"],
+		ArchiveSHA256:    sherpaPkg.Hashes["archive_sha256"],
+		ORTArchiveSHA256: sherpaPkg.Hashes["ort_archive_sha256"],
+		PreprocessingID:  SherpaSpeakerEmbedPreprocessingID,
+		AudioBytes:       append([]byte(nil), input.AudioBytes...),
+		MIMEType:         input.MIMEType,
+		Dimension:        input.Dimension,
+	}, nil
 }

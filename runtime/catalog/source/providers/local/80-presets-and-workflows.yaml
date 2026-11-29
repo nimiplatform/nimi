@@ -26,7 +26,7 @@ loadout_recipes:
     capability_contract: audio.transcribe
     implementation_id: local.audio.transcribe.faster-whisper-sherpa
     driver_id: nimi.runtime.driver.faster-whisper-sherpa
-    driver_dialect: faster-whisper-sherpa/audio-transcribe/v1
+    driver_dialect: faster-whisper-sherpa/audio-transcribe/v2
     default_options: {}
     supported_features: []
     custody: []
@@ -53,7 +53,7 @@ loadout_recipes:
     capability_contract: audio.speaker.embed
     implementation_id: local.audio.speaker.embed.sherpa-onnx
     driver_id: nimi.runtime.driver.sherpa-speaker-encoder
-    driver_dialect: sherpa-onnx/speaker-embed/v1
+    driver_dialect: sherpa-onnx/speaker-embed/v2
     default_options: {}
     supported_features: []
     custody: []

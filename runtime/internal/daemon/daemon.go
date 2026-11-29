@@ -910,7 +910,11 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 		aiSvc.SetLocalImageExecutionHost(d.imageExecutionHost)
 		visionHost := engine.NewVisionExecutionHost(mgr)
 		annotationHost := engine.NewTextAnnotationExecutionHost(mgr)
-		speakerHost := engine.NewSpeakerEmbeddingExecutionHost(mgr)
+		var managedAudioPrep *audiomedia.Processor
+		if svc != nil {
+			managedAudioPrep = audiomedia.NewManaged(svc.ResolveMediaCodecDependency)
+		}
+		speakerHost := engine.NewSpeakerEmbeddingExecutionHost(mgr, managedAudioPrep)
 		aiSvc.SetLocalSpeakerEmbeddingExecutionHost(speakerHost)
 		modelAssetHosts = append(modelAssetHosts, speakerHost)
 		faceSwapHost := engine.NewFaceSwapExecutionHost(mgr)
@@ -934,6 +938,7 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 			speechHost := engine.NewSpeechExecutionHost(svc, d.cfg.EngineSpeechPort, 0)
 			d.audioCppSpeechHost = engine.NewAudioCppSpeechExecutionHost(d.logger)
 			speechHost.SetAudioCppExecutionHost(d.audioCppSpeechHost)
+			speechHost.SetSherpaDiarization(managedAudioPrep, filepath.Join(filepath.Dir(d.cfg.LocalStatePath), "engine-work"), nil)
 			aiSvc.SetLocalSpeechExecutionHost(speechHost)
 			if speechHost != nil {
 				modelAssetHosts = append(modelAssetHosts, speechHost)

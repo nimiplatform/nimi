@@ -292,6 +292,8 @@ func (m *Manager) RequireEngineBinaryDependency(ctx context.Context, cfg EngineC
 		return m.requireAudioCppBinaryDependency(cfg)
 	case EngineONNXRuntime:
 		return m.requireONNXRuntimeBinaryDependency(cfg)
+	case EngineSherpaONNX:
+		return m.requireSherpaONNXBinaryDependency(cfg)
 	default:
 		return cfg, fmt.Errorf("engine binary dependency readiness is not admitted for %s", cfg.Kind)
 	}
@@ -342,6 +344,8 @@ func (m *Manager) EnsureEngineBinaryDependency(ctx context.Context, cfg EngineCo
 		return m.ensureAudioCppBinaryDependency(ctx, cfg)
 	case EngineONNXRuntime:
 		return m.ensureONNXRuntimeBinaryDependency(ctx, cfg)
+	case EngineSherpaONNX:
+		return m.ensureSherpaONNXBinaryDependency(ctx, cfg)
 	default:
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("engine binary dependency is not admitted for %s", cfg.Kind)
 	}
@@ -845,7 +849,7 @@ func (m *Manager) ListEngines() []SupervisorInfo {
 	m.mu.RLock()
 	running := make(map[EngineKind]SupervisorInfo, len(m.supervisors))
 	for kind, s := range m.supervisors {
-		if kind == engineManagedImageBackend || kind == engineImageExecutionHost || kind == engineVideoExecutionHost || kind == engineVisionExecutionHost || kind == engineFaceSwapExecutionHost || kind == engineTextAnnotationHost || kind == engineTextDecisionHost || kind == engineSpeakerEmbeddingHost {
+		if kind == engineManagedImageBackend || kind == engineImageExecutionHost || kind == engineVideoExecutionHost || kind == engineVisionExecutionHost || kind == engineFaceSwapExecutionHost || kind == engineTextAnnotationHost || kind == engineTextDecisionHost {
 			continue
 		}
 		running[kind] = s.Info()

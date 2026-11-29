@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"io"
 	"log/slog"
 	"os"
@@ -10,13 +9,15 @@ import (
 	"testing"
 	"time"
 
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 )
 
-// This opt-in check invokes the real managed dependency materializer, exact
-// captured model seal, supervised private Worker and actual encoder. It does
-// not establish a protected App session or recognition/matching quality.
+// This opt-in check invokes the real managed Sherpa-ONNX package materializer,
+// managed media-codec preparation, exact captured model seal, supervised native
+// worker and actual encoder.
 func TestSpeakerEncoderActualManagedExecution(t *testing.T) {
 	root := os.Getenv("NIMI_TEST_SPEAKER_LIVE_ROOT")
 	model := os.Getenv("NIMI_TEST_SPEAKER_ONNX_PATH")
@@ -39,15 +40,14 @@ func TestSpeakerEncoderActualManagedExecution(t *testing.T) {
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	uv, err := manager.EnsureUVToolDependency(ctx)
+	status, err := manager.EnsureEngineBinaryDependency(ctx, DefaultSherpaONNXConfig())
 	if err != nil {
 		t.Fatal(err)
 	}
-	python, err := manager.EnsurePythonRuntimeDependency(ctx, uv.ExecutablePath, "python", ManagedPythonVersion, ManagedPythonVersion)
-	if err != nil {
+	if _, err := manager.EnsureMediaCodecDependency(ctx); err != nil {
 		t.Fatal(err)
 	}
-	status, err := manager.EnsurePythonDependencyProfile(ctx, uv.ExecutablePath, python.InterpreterPath, SpeakerEncoderConsumerID, "windows/amd64", "cpu")
+	identity, err := SherpaPackageForPlatform("windows/amd64")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,17 +55,27 @@ func TestSpeakerEncoderActualManagedExecution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bytes, err := os.ReadFile(audio)
+	audioBytes, err := os.ReadFile(audio)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan := &capabilitydriver.SpeakerEmbeddingInvocationPlan{ProfileRoot: status.ProfileRoot, ProfileDigest: status.Identity.ProfileDigest, DriverBundleDigest: status.Identity.DriverBundleDigest,
-		Binding:    capabilitydriver.InvocationExactBinding{RequirementID: capabilitydriver.SpeakerEncoderSlot, ModelAssetID: "actual-input-model", AbsolutePath: model, BundleDir: filepath.Dir(model), DeclaredFiles: []string{filepath.Base(model)}, VerifiedContentID: "sha256:" + digest, EntrySHA256: digest},
-		AudioBytes: bytes, MIMEType: "audio/wav", Dimension: 512}
-	// Private plan needs the captured canonical spec even though the Worker
-	// receives only its exact media/model facts.
-	plan.Request = &runtimev1.AudioSpeakerEmbedScenarioSpec{MimeType: "audio/wav"}
-	host := NewSpeakerEmbeddingExecutionHost(manager)
+	plan := &capabilitydriver.SpeakerEmbeddingInvocationPlan{
+		Request:          &runtimev1.AudioSpeakerEmbedScenarioSpec{MimeType: "audio/wav"},
+		PackageRoot:      filepath.Dir(status.BinaryPath),
+		PackageVersion:   SherpaPackageSelectedSourceVersion,
+		PackageDigest:    SherpaPackageCompositeDigest(identity),
+		ArchiveSHA256:    identity.ArchiveSHA256,
+		ORTArchiveSHA256: identity.ORTArchiveSHA256,
+		PreprocessingID:  capabilitydriver.SherpaSpeakerEmbedPreprocessingID,
+		Binding: capabilitydriver.InvocationExactBinding{
+			RequirementID: capabilitydriver.SpeakerEncoderSlot, ModelAssetID: "actual-input-model",
+			AbsolutePath: model, BundleDir: filepath.Dir(model), DeclaredFiles: []string{filepath.Base(model)},
+			VerifiedContentID: "sha256:" + digest, EntrySHA256: digest,
+		},
+		AudioBytes: audioBytes, MIMEType: "audio/wav", Dimension: 512,
+	}
+	host := NewSpeakerEmbeddingExecutionHost(manager, audiomedia.NewManaged(manager.ResolveMediaCodecDependency))
+	defer func() { _ = host.stop() }()
 	result, err := host.ExecuteSpeakerEmbedding(ctx, plan, func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
@@ -73,5 +83,5 @@ func TestSpeakerEncoderActualManagedExecution(t *testing.T) {
 	if err := localexecution.ValidateSpeakerEmbeddingResult(result, 512, false); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("actual managed speaker vector width=%d", len(result.GetVector().GetValues()))
+	t.Logf("actual managed native speaker vector width=%d", len(result.GetVector().GetValues()))
 }

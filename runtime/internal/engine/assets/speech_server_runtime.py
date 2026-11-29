@@ -57,7 +57,6 @@ SPEECH_DRIVER_ENV_BY_KIND = {
     "voxcpm": VOXCPM_DRIVER_ENV,
 }
 REGISTERED_DRIVER_FACTS = {
-    "nimi.runtime.driver.faster-whisper-sherpa": {"driver": "faster_whisper", "family": "whisper", "backend": "ctranslate2", "capabilities": {"audio.transcribe"}},
     "nimi.runtime.driver.faster-whisper": {
         "driver": "faster_whisper", "family": "whisper", "backend": "ctranslate2",
         "capabilities": {"audio.transcribe"},
@@ -124,8 +123,6 @@ class SpeechModelState:
     workflow_model_bindings: dict[str, list[str]] = dataclasses.field(default_factory=dict)
     alignment: SpeechModelState | None = None
     vad: SpeechModelState | None = None
-    segmenter: SpeechModelState | None = None
-    speaker_encoder: SpeechModelState | None = None
     voice_design: SpeechModelState | None = None
 
 
@@ -482,21 +479,11 @@ def registered_speech_model_state(payload: dict[str, Any]) -> SpeechModelState:
         alignment = registered_speech_model_state(payload["alignment"])
     vad = None
     if payload.get("vad") is not None:
-        if driver_id not in ("nimi.runtime.driver.faster-whisper", "nimi.runtime.driver.faster-whisper-sherpa") or not isinstance(payload["vad"], dict) or any(payload["vad"].get(key) is not None for key in ("alignment", "vad", "voice_design")):
+        if driver_id != "nimi.runtime.driver.faster-whisper" or not isinstance(payload["vad"], dict) or any(payload["vad"].get(key) is not None for key in ("alignment", "vad", "voice_design")):
             raise ValueError("speech VAD binding is not admitted")
         vad = registered_speech_model_state(payload["vad"])
-    segmenter = speaker_encoder = None
-    if driver_id == "nimi.runtime.driver.faster-whisper-sherpa":
-        if vad is None or not isinstance(payload.get("segmenter"), dict) or not isinstance(payload.get("speaker_encoder"), dict):
-            raise ValueError("diarized speech requires all captured companions")
-        for key in ("segmenter", "speaker_encoder"):
-            companion = payload[key]
-            if companion.get("driver_id") != "nimi.runtime.driver.faster-whisper" or companion.get("capability") != "audio.transcribe" or any(companion.get(field) is not None for field in ("alignment", "vad", "voice_design", "segmenter", "speaker_encoder")):
-                raise ValueError("diarized speech companion is not admitted")
-        segmenter = registered_speech_model_state(payload["segmenter"])
-        speaker_encoder = registered_speech_model_state(payload["speaker_encoder"])
-    elif payload.get("segmenter") is not None or payload.get("speaker_encoder") is not None:
-        raise ValueError("speaker companions require the diarized Driver")
+    if payload.get("segmenter") is not None or payload.get("speaker_encoder") is not None:
+        raise ValueError("speaker diarization companions are executed by the native Sherpa worker")
     voice_design = None
     voice_library = capability == VOICE_CREATE_CAPABILITY and driver_id == "nimi.runtime.driver.qwen3-tts" and workflow_model_id == "qwen3-local-voice-library"
     if voice_library != (payload.get("voice_design") is not None):
@@ -525,8 +512,6 @@ def registered_speech_model_state(payload: dict[str, Any]) -> SpeechModelState:
         workflow_model_bindings=workflow_model_bindings,
         alignment=alignment,
         vad=vad,
-        segmenter=segmenter,
-        speaker_encoder=speaker_encoder,
         voice_design=voice_design,
     )
 
@@ -540,10 +525,6 @@ def sha256_file(path: pathlib.Path) -> str:
 
 
 def assert_registered_model_content(model: SpeechModelState) -> None:
-    if model.segmenter is not None:
-        assert_registered_model_content(model.segmenter)
-    if model.speaker_encoder is not None:
-        assert_registered_model_content(model.speaker_encoder)
     if model.voice_design is not None:
         assert_registered_model_content(model.voice_design)
     if model.vad is not None:
@@ -818,9 +799,6 @@ def transcribe_with_driver(
         request_payload = {**request_payload, "alignment": {"bundle_dir": model.alignment.bundle_dir, "entry_path": model.alignment.entry_path, "declared_files": model.alignment.declared_files}}
     if model.vad is not None:
         request_payload = {**request_payload, "vad": {"bundle_dir": model.vad.bundle_dir, "entry_path": model.vad.entry_path, "declared_files": model.vad.declared_files}}
-    if model.segmenter is not None and model.speaker_encoder is not None:
-        request_payload = {**request_payload, "segmenter": {"bundle_dir": model.segmenter.bundle_dir, "entry_path": model.segmenter.entry_path, "declared_files": model.segmenter.declared_files},
-                           "speaker_encoder": {"bundle_dir": model.speaker_encoder.bundle_dir, "entry_path": model.speaker_encoder.entry_path, "declared_files": model.speaker_encoder.declared_files}}
     response = run_driver_command(command, request_payload, cancel_event)
     text = str(response.get("text") or "").strip()
     if not text:

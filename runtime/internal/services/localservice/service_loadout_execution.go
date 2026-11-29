@@ -503,17 +503,31 @@ func (s *Service) resolveSelectedLocalExecutionDependencySourcesWithContextAndPr
 		}
 		return []localexecution.ExactDependencySource{{DependencyFamily: record.DependencyFamily, DependencyID: record.DependencyID, ConsumerScope: consumer, SelectedSourceRecordID: record.RecordID, CanonicalRoot: record.CanonicalRoot, Version: record.Version, VerifiedArtifacts: append([]string(nil), record.VerifiedArtifacts...), Hashes: cloneStringMap(record.Hashes)}}, nil
 	case capabilitydriver.FasterWhisperSherpaDriver:
-		record, _, ok, detail := s.selectedPythonPackageSetSourceForConsumerOnHost(capabilitydriver.WhisperDiarizationConsumerID, engine.SpeechFasterWhisperDriverPath, profile)
+		whisperRecord, _, ok, detail := s.selectedPythonPackageSetSourceForConsumerAndPlaneOnHost("speech.faster-whisper.python", "cpu", engine.SpeechFasterWhisperDriverPath, profile)
 		if !ok {
-			return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "Diarized Whisper environment is not ready", map[string]string{"detail": detail})
+			return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "Faster Whisper CPU recognition environment is not ready", map[string]string{"detail": detail})
 		}
-		return []localexecution.ExactDependencySource{{DependencyFamily: record.DependencyFamily, DependencyID: record.DependencyID, ConsumerScope: capabilitydriver.WhisperDiarizationConsumerID, SelectedSourceRecordID: record.RecordID, CanonicalRoot: record.CanonicalRoot, Version: record.Version, VerifiedArtifacts: append([]string(nil), record.VerifiedArtifacts...), Hashes: cloneStringMap(record.Hashes)}}, nil
+		sherpaSource, sherpaErr := s.captureVerifiedNativeSherpaONNXSource(sherpaWhisperDiarizationCPUConsumerID, host)
+		if sherpaErr != nil {
+			return nil, sherpaErr
+		}
+		whisperSource := localexecution.ExactDependencySource{
+			DependencyFamily:       whisperRecord.DependencyFamily,
+			DependencyID:           whisperRecord.DependencyID,
+			ConsumerScope:          "speech.faster-whisper.python",
+			SelectedSourceRecordID: whisperRecord.RecordID,
+			CanonicalRoot:          whisperRecord.CanonicalRoot,
+			Version:                whisperRecord.Version,
+			VerifiedArtifacts:      append([]string(nil), whisperRecord.VerifiedArtifacts...),
+			Hashes:                 cloneStringMap(whisperRecord.Hashes),
+		}
+		return []localexecution.ExactDependencySource{whisperSource, sherpaSource}, nil
 	case capabilitydriver.SherpaSpeakerEmbedDriver:
-		record, _, ok, detail := s.selectedPythonPackageSetSourceForConsumerOnHost(engine.SpeakerEncoderConsumerID, func(root string) string { return filepath.Join(root, "speaker_embedding_server.py") }, profile)
-		if !ok {
-			return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "Speaker encoder environment is not ready", map[string]string{"detail": detail})
+		sherpaSource, sherpaErr := s.captureVerifiedNativeSherpaONNXSource(sherpaSpeakerEmbedCPUConsumerID, host)
+		if sherpaErr != nil {
+			return nil, sherpaErr
 		}
-		return []localexecution.ExactDependencySource{{DependencyFamily: record.DependencyFamily, DependencyID: record.DependencyID, ConsumerScope: engine.SpeakerEncoderConsumerID, SelectedSourceRecordID: record.RecordID, CanonicalRoot: record.CanonicalRoot, Version: record.Version, VerifiedArtifacts: append([]string(nil), record.VerifiedArtifacts...), Hashes: cloneStringMap(record.Hashes)}}, nil
+		return []localexecution.ExactDependencySource{sherpaSource}, nil
 	case capabilitydriver.SpleeterDriver:
 		record, _, ok, detail := s.selectedPythonPackageSetSourceForConsumerOnHost(engine.SpleeterConsumerID, func(root string) string { return filepath.Join(root, "spleeter_driver.py") }, profile)
 		if !ok {

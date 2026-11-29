@@ -623,9 +623,6 @@ func verifyPythonDependencyProfile(
 		}
 	}
 	probeScript := pythonDependencyProfileTorchProbeScript(identity.AcceleratorPlane)
-	if strings.TrimSpace(consumer) == SpeakerEncoderConsumerID {
-		probeScript = "from speaker_embedding_driver import probe_environment; probe_environment()"
-	}
 	if strings.TrimSpace(consumer) == SpleeterConsumerID {
 		probeScript = "from spleeter_driver import probe_environment; probe_environment()"
 	}
@@ -659,8 +656,6 @@ func verifyPythonDependencyProfile(
 		err = verifyBasicPitchProfileProbe(observed, identity)
 	} else if strings.TrimSpace(consumer) == FaceSwapConsumerID {
 		err = verifyFaceSwapProfileProbe(observed, identity)
-	} else if strings.TrimSpace(consumer) == SpeakerEncoderConsumerID {
-		err = verifySpeakerEncoderProfileProbe(observed, identity)
 	} else if strings.TrimSpace(consumer) == TextAnnotationConsumerID {
 		err = verifyTextAnnotationProfileProbe(observed, identity)
 	} else {
@@ -845,9 +840,6 @@ func pythonDependencyProfileImportProbes(consumer string, identity PythonDepende
 	if err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(consumer) == SpeakerEncoderConsumerID {
-		return packageManifest.ImportProbes, nil
-	}
 	if strings.TrimSpace(consumer) == BasicPitchConsumerID || strings.TrimSpace(consumer) == SpleeterConsumerID {
 		return packageManifest.ImportProbes, nil
 	}
@@ -900,9 +892,6 @@ func pythonDependencyProfileImportProbes(consumer string, identity PythonDepende
 }
 
 func verifyPythonDependencyProfileDriverBundle(root string, consumer string) error {
-	if strings.TrimSpace(consumer) == SpeakerEncoderConsumerID {
-		return verifySpeakerEncoderDriverBundle(root)
-	}
 	trimmedConsumer := strings.TrimSpace(consumer)
 	if trimmedConsumer == SpleeterConsumerID {
 		return verifySpleeterDriverBundle(root)
@@ -937,9 +926,6 @@ func pythonDependencyProfileDriverCommands(root string, consumer string) map[str
 
 func pythonDependencyProfileDriverScripts(root string, consumer string) []string {
 	trimmedConsumer := strings.TrimSpace(consumer)
-	if trimmedConsumer == SpeakerEncoderConsumerID {
-		return []string{filepath.Join(root, "speaker_embedding_server.py")}
-	}
 	if trimmedConsumer == SpleeterConsumerID {
 		return []string{filepath.Join(root, "spleeter_driver.py")}
 	}

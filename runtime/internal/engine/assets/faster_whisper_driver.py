@@ -115,9 +115,8 @@ def handle_request(request: dict[str, Any]) -> dict[str, Any]:
                 "model_ref": recognition_root, "supports": ["audio.transcribe"]}
     if operation != "audio.transcribe":
         raise RuntimeError("unsupported Faster Whisper operation")
-    wants_diarization = request.get("diarization") is True
-    if (request.get("speaker_count") and not wants_diarization) or (wants_diarization and (not isinstance(request.get("segmenter"), dict) or not isinstance(request.get("speaker_encoder"), dict))):
-        raise WhisperUnsupportedError("speaker diarization requires its captured models")
+    if request.get("diarization") is True or request.get("speaker_count"):
+        raise WhisperUnsupportedError("speaker diarization is executed by the native Sherpa-ONNX worker")
     prompt = request.get("prompt", "")
     try:
         if not isinstance(prompt, str) or len(prompt.encode("utf-8")) > 4096:
@@ -149,15 +148,6 @@ def handle_request(request: dict[str, Any]) -> dict[str, Any]:
     duration = len(audio) / 16000
     if not 0 < duration <= 300 or not np.isfinite(audio).all():
         raise WhisperInputError("Whisper accepts finite nonempty audio up to 300 seconds")
-    diarization = None
-    if wants_diarization:
-        from speech_diarization import execute_diarization, DiarizationInputError, DiarizationUnsupportedError
-        try:
-            diarization = execute_diarization(audio, request["segmenter"], request["speaker_encoder"], request.get("speaker_count", 0))
-        except DiarizationInputError as error:
-            raise WhisperInputError(str(error)) from error
-        except DiarizationUnsupportedError as error:
-            raise WhisperUnsupportedError(str(error)) from error
     model, vad, _ = load_models(recognition_root, vad_entry)
     speech = get_speech_timestamps(torch.from_numpy(audio), vad, sampling_rate=16000,
                                    threshold=0.5, min_silence_duration_ms=2000, speech_pad_ms=400)
@@ -173,15 +163,11 @@ def handle_request(request: dict[str, Any]) -> dict[str, Any]:
                                       initial_prompt=prompt or None)
     segments = list(segments)
     if not segments and not speech:
-        if diarization and diarization["intervals"]:
-            raise RuntimeError("no-speech recognition contradicts actual speaker intervals")
-        return {"text": "", "no_speech": True, **({"diarization": diarization} if diarization is not None else {})}
+        return {"text": "", "no_speech": True}
     text, words = transcription_words(segments, duration)
     result = {"text": text, "language": "" if language else info.language}
     if request.get("timestamps"):
         result["words"] = words
-    if diarization is not None:
-        result["diarization"] = diarization
     return result
 
 

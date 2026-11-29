@@ -185,12 +185,12 @@ func localEnvironmentTargetForDriver(driver capabilitydriver.Driver, host localE
 		return "local-speech", "speech.faster-whisper.python", true
 	case capabilitydriver.FasterWhisperSherpaDriver:
 		if strings.EqualFold(host.OS, "windows") && strings.EqualFold(host.Arch, "amd64") {
-			return "local-speech", capabilitydriver.WhisperDiarizationConsumerID, true
+			return sherpaSpeechDiarizedPackID, sherpaWhisperDiarizationCPUConsumerID, true
 		}
 		return "", "", false
 	case capabilitydriver.SherpaSpeakerEmbedDriver:
 		if strings.EqualFold(host.OS, "windows") && strings.EqualFold(host.Arch, "amd64") {
-			return "local-speech", engine.SpeakerEncoderConsumerID, true
+			return sherpaSpeakerEmbedPackID, sherpaSpeakerEmbedCPUConsumerID, true
 		}
 		return "", "", false
 	case capabilitydriver.DemucsDriver:
@@ -233,7 +233,7 @@ func (s *Service) resolveLocalEnvironmentPlan(ctx context.Context, req localEnvi
 	if strings.TrimSpace(req.ConsumerScope) == audioCppInflectTTSConsumerID {
 		def.RequiredDependencyFamilies = append(def.RequiredDependencyFamilies, localEnvironmentFamilyESpeakNG)
 	}
-	if req.IncludeMediaCodec {
+	if req.IncludeMediaCodec && !stringSliceContains(def.RequiredDependencyFamilies, localEnvironmentFamilyMediaCodec) {
 		def.RequiredDependencyFamilies = append(def.RequiredDependencyFamilies, localEnvironmentFamilyMediaCodec)
 	}
 
@@ -433,7 +433,7 @@ func localEnvironmentDependencyStorageCategory(family string) string {
 	switch family {
 	case localEnvironmentFamilyCUDA, localEnvironmentFamilyMediaCodec, localEnvironmentFamilyESpeakNG, localEnvironmentFamilyPythonUV, localEnvironmentFamilyPythonTorchWheel:
 		return "dependencies"
-	case localEnvironmentFamilyNativeLlama, localEnvironmentFamilyNativeSDCPP, localEnvironmentFamilyNativeAudioCPP, localEnvironmentFamilyNativeONNXRuntime,
+	case localEnvironmentFamilyNativeLlama, localEnvironmentFamilyNativeSDCPP, localEnvironmentFamilyNativeAudioCPP, localEnvironmentFamilyNativeONNXRuntime, localEnvironmentFamilyNativeSherpaONNX,
 		localEnvironmentFamilyPythonRuntime, localEnvironmentFamilyPythonVenv, localEnvironmentFamilyPythonPackageSet:
 		return "environments"
 	default:
@@ -582,6 +582,13 @@ func (s *Service) resolveLocalEnvironmentDependencyWithID(def localComputePackDe
 			return dep
 		}
 	}
+	if family == localEnvironmentFamilyNativeSherpaONNX {
+		if _, err := engine.SherpaPackageForPlatform(platformTuple); err != nil || !stringSliceContains(sherpaONNXSelectedConsumersForPlatform(platformTuple), consumerScope) {
+			dep.State, dep.SourceKind, dep.ReasonCode = localEnvironmentStateUnsupported, localEnvironmentSourceUnavailable, "LOCAL_ENVIRONMENT_DEPENDENCY_UNSUPPORTED"
+			dep.ConfirmationRequired = false
+			return dep
+		}
+	}
 	if family == localEnvironmentFamilyMediaCodec && !engine.MediaCodecSupported(hostState.OS, hostState.Arch) {
 		dep.State, dep.SourceKind, dep.ReasonCode = localEnvironmentStateUnsupported, localEnvironmentSourceUnavailable, "LOCAL_ENVIRONMENT_DEPENDENCY_UNSUPPORTED"
 		dep.ConfirmationRequired = false
@@ -622,7 +629,7 @@ func (s *Service) resolveLocalEnvironmentDependencyWithID(def localComputePackDe
 			return dep
 		}
 		if family == localEnvironmentFamilyPythonPackageSet {
-			plane := localPythonAcceleratorPlane(dep.ConsumerScope, hostState)
+			plane := localPythonAcceleratorPlaneForPack(def.PackID, dep.ConsumerScope, hostState)
 			expectedProfile, err := engine.ResolvePythonDependencyProfileIdentity(dep.ConsumerScope, platformTuple, plane)
 			storedLockHash := strings.TrimSpace(record.Hashes["exact_lock_sha256"])
 			storedProfileDigest := strings.TrimSpace(record.Hashes["profile_digest"])
@@ -689,7 +696,7 @@ func (s *Service) resolveLocalEnvironmentDependencyWithID(def localComputePackDe
 }
 
 func (s *Service) resolveExpandedLocalEnvironmentDependencies(def localComputePackDefinition, family string, required bool, hostState localEnvironmentHostProfileState, platformTuple string, runtimeDataRoot string, consumerScope string) ([]localEnvironmentPlanDependency, bool) {
-	if def.PackID != "local-speech" && def.PackID != "local-vision" && def.PackID != "local-face-swap" && def.PackID != "local-nlp" && def.PackID != "local-nlp-transformer" && def.PackID != "local-music-notes" && def.PackID != "local-audio-separation" && def.PackID != localDecisionPackID {
+	if def.PackID != "local-speech" && def.PackID != sherpaSpeechDiarizedPackID && def.PackID != "local-vision" && def.PackID != "local-face-swap" && def.PackID != "local-nlp" && def.PackID != "local-nlp-transformer" && def.PackID != "local-music-notes" && def.PackID != "local-audio-separation" && def.PackID != localDecisionPackID {
 		return nil, false
 	}
 	if family != localEnvironmentFamilyPythonUV &&
@@ -704,6 +711,9 @@ func (s *Service) resolveExpandedLocalEnvironmentDependencies(def localComputePa
 		return nil, false
 	}
 	consumers := localSpeechPlanConsumers(consumerScope)
+	if def.PackID == sherpaSpeechDiarizedPackID {
+		consumers = []string{"speech.faster-whisper.python"}
+	}
 	if def.PackID == "local-audio-separation" {
 		consumers = []string{engine.SpleeterConsumerID}
 	}
@@ -731,15 +741,9 @@ func (s *Service) resolveExpandedLocalEnvironmentDependencies(def localComputePa
 	}
 	dependencies := make([]localEnvironmentPlanDependency, 0, len(consumers))
 	for _, consumer := range consumers {
-		if consumer == capabilitydriver.WhisperDiarizationConsumerID && family == localEnvironmentFamilyCUDA {
-			continue
-		}
-		if consumer == engine.SpeakerEncoderConsumerID && (family == localEnvironmentFamilyPythonTorchWheel || family == localEnvironmentFamilyCUDA) {
-			continue
-		}
 		dependencyID := defaultLocalEnvironmentDependencyID(def.PackID, family)
 		dependencyConsumer := consumer
-		plane := localPythonAcceleratorPlane(consumer, hostState)
+		plane := localPythonAcceleratorPlaneForPack(def.PackID, consumer, hostState)
 		if family == localEnvironmentFamilyPythonVenv || family == localEnvironmentFamilyPythonPackageSet {
 			identity, err := engine.ResolvePythonDependencyProfileIdentity(consumer, platformTuple, plane)
 			if err != nil {
@@ -776,10 +780,6 @@ func localEnvironmentUnsupportedPythonProfileDependency(family string, required 
 
 func localSpeechPlanConsumers(consumerScope string) []string {
 	switch strings.TrimSpace(consumerScope) {
-	case engine.SpeakerEncoderConsumerID:
-		return []string{engine.SpeakerEncoderConsumerID}
-	case capabilitydriver.WhisperDiarizationConsumerID:
-		return []string{capabilitydriver.WhisperDiarizationConsumerID}
 	case "speech.demucs.python":
 		return []string{"speech.demucs.python"}
 	case "speech.qwen3-asr.python":
@@ -814,9 +814,6 @@ func (s *Service) localEnvironmentFirstRunLlamaCUDARequired(def localComputePack
 }
 
 func localEnvironmentOptionalDependencyRequiredForConsumer(def localComputePackDefinition, family string, hostState localEnvironmentHostProfileState, consumerScope string, firstRunLlamaCUDARequired bool) bool {
-	if strings.TrimSpace(consumerScope) == capabilitydriver.WhisperDiarizationConsumerID && family == localEnvironmentFamilyCUDA {
-		return false
-	}
 	if family != localEnvironmentFamilyCUDA {
 		return false
 	}
@@ -970,6 +967,28 @@ func localComputePackDefinitions() []localComputePackDefinition {
 			CloudOnlyImpact:            "none",
 		},
 		{
+			PackID:                     sherpaSpeakerEmbedPackID,
+			ProductLabel:               "Local speaker embedding (sherpa-onnx)",
+			RequiredDependencyFamilies: []string{localEnvironmentFamilyNativeSherpaONNX, localEnvironmentFamilyMediaCodec},
+			OptionalDependencyFamilies: []string{},
+			CloudOnlyImpact:            "none",
+		},
+		{
+			PackID:       sherpaSpeechDiarizedPackID,
+			ProductLabel: "Local diarized speech (Faster Whisper + sherpa-onnx)",
+			RequiredDependencyFamilies: []string{
+				localEnvironmentFamilyPythonUV,
+				localEnvironmentFamilyPythonRuntime,
+				localEnvironmentFamilyPythonVenv,
+				localEnvironmentFamilyPythonPackageSet,
+				localEnvironmentFamilyPythonTorchWheel,
+				localEnvironmentFamilyNativeSherpaONNX,
+				localEnvironmentFamilyMediaCodec,
+			},
+			OptionalDependencyFamilies: []string{},
+			CloudOnlyImpact:            "none",
+		},
+		{
 			PackID:                     "local-gpu-support",
 			ProductLabel:               "Local GPU support",
 			RequiredDependencyFamilies: []string{localEnvironmentFamilyCUDA},
@@ -996,6 +1015,8 @@ func defaultLocalEnvironmentDependencyID(packID string, family string) string {
 		return "audio.cpp.package"
 	case localEnvironmentFamilyNativeONNXRuntime:
 		return engine.ONNXRuntimeDependencyID
+	case localEnvironmentFamilyNativeSherpaONNX:
+		return sherpaONNXPackageDependencyID
 	case localEnvironmentFamilyMediaCodec:
 		return engine.MediaCodecDependencyID
 	case localEnvironmentFamilyESpeakNG:
@@ -1015,11 +1036,15 @@ func defaultLocalEnvironmentDependencyID(packID string, family string) string {
 	}
 }
 
-func localPythonAcceleratorPlane(consumer string, host localEnvironmentHostProfileState) string {
-	if strings.TrimSpace(consumer) == capabilitydriver.WhisperDiarizationConsumerID {
+func localPythonAcceleratorPlaneForPack(packID string, consumer string, host localEnvironmentHostProfileState) string {
+	if strings.TrimSpace(packID) == sherpaSpeechDiarizedPackID {
 		return "cpu"
 	}
-	if strings.TrimSpace(consumer) != engine.SpeakerEncoderConsumerID && strings.TrimSpace(consumer) != engine.TextAnnotationConsumerID && strings.TrimSpace(consumer) != engine.TextAnnotationTrfConsumerID && strings.TrimSpace(consumer) != engine.BasicPitchConsumerID && strings.TrimSpace(consumer) != engine.SpleeterConsumerID && localEnvironmentHostSupportsCUDA(host) {
+	return localPythonAcceleratorPlane(consumer, host)
+}
+
+func localPythonAcceleratorPlane(consumer string, host localEnvironmentHostProfileState) string {
+	if strings.TrimSpace(consumer) != engine.TextAnnotationConsumerID && strings.TrimSpace(consumer) != engine.TextAnnotationTrfConsumerID && strings.TrimSpace(consumer) != engine.BasicPitchConsumerID && strings.TrimSpace(consumer) != engine.SpleeterConsumerID && localEnvironmentHostSupportsCUDA(host) {
 		return "cuda"
 	}
 	return "cpu"

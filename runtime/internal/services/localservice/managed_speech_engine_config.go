@@ -128,7 +128,8 @@ func (s *Service) MaterializeSpeechExecutionHost(ctx context.Context, capability
 	}
 	var cfg engine.EngineConfig
 	var err error
-	if driverID == capabilitydriver.FasterWhisperSherpaDriverID || driverID == capabilitydriver.Qwen3ASRDriverID || driverID == capabilitydriver.Qwen3ASRTransformersDriverID || driverID == capabilitydriver.Qwen3ASRAlignedDriverID {
+	_, hasCapturedSpeech := localexecution.CapturedSpeechSourceFromContext(ctx)
+	if (driverID == capabilitydriver.FasterWhisperDriverID && hasCapturedSpeech) || driverID == capabilitydriver.Qwen3ASRDriverID || driverID == capabilitydriver.Qwen3ASRTransformersDriverID || driverID == capabilitydriver.Qwen3ASRAlignedDriverID {
 		cfg, err = s.configuredCapturedSpeechEngine(ctx, capabilityContract, driverID, port)
 	} else {
 		cfg, err = s.configuredManagedSpeechEngineConfigForCapability(capabilityContract, driverID, port)
@@ -179,8 +180,8 @@ func (s *Service) configuredCapturedSpeechEngine(ctx context.Context, capability
 		consumer, requiredDriver, driverPath = "speech.qwen3-asr.python", engine.SpeechDriverQwen3ASR, engine.SpeechQwen3ASRDriverPath
 	case capabilitydriver.Qwen3ASRTransformersDriverID, capabilitydriver.Qwen3ASRAlignedDriverID:
 		consumer, requiredDriver, driverPath = "speech.qwen3-asr-transformers.python", engine.SpeechDriverQwen3ASRTransformers, engine.SpeechQwen3ASRTransformersDriverPath
-	case capabilitydriver.FasterWhisperSherpaDriverID:
-		consumer, requiredDriver, driverPath = capabilitydriver.WhisperDiarizationConsumerID, engine.SpeechDriverFasterWhisper, engine.SpeechFasterWhisperDriverPath
+	case capabilitydriver.FasterWhisperDriverID:
+		consumer, requiredDriver, driverPath = "speech.faster-whisper.python", engine.SpeechDriverFasterWhisper, engine.SpeechFasterWhisperDriverPath
 	default:
 		return engine.EngineConfig{}, fmt.Errorf("captured speech Driver is not admitted: %s", driverID)
 	}
@@ -347,7 +348,7 @@ func (s *Service) speechExecutionModelRegistrationPayload(registration engine.Sp
 	}
 	var vad *speechExecutionModelRegistrationPayload
 	if registration.VAD != nil {
-		if (driverID != capabilitydriver.FasterWhisperDriverID && driverID != capabilitydriver.FasterWhisperSherpaDriverID) || registration.VAD.Alignment != nil || registration.VAD.VAD != nil || registration.VAD.VoiceDesign != nil || registration.VAD.Segmenter != nil || registration.VAD.SpeakerEncoder != nil {
+		if driverID != capabilitydriver.FasterWhisperDriverID || registration.VAD.Alignment != nil || registration.VAD.VAD != nil || registration.VAD.VoiceDesign != nil || registration.VAD.Segmenter != nil || registration.VAD.SpeakerEncoder != nil {
 			return speechExecutionModelRegistrationPayload{}, fmt.Errorf("speech VAD binding is not admitted")
 		}
 		value, err := s.speechExecutionModelRegistrationPayload(*registration.VAD)
@@ -356,27 +357,8 @@ func (s *Service) speechExecutionModelRegistrationPayload(registration engine.Sp
 		}
 		vad = &value
 	}
-	var segmenter, speakerEncoder *speechExecutionModelRegistrationPayload
-	if driverID == capabilitydriver.FasterWhisperSherpaDriverID {
-		if registration.VAD == nil || registration.Segmenter == nil || registration.SpeakerEncoder == nil {
-			return speechExecutionModelRegistrationPayload{}, fmt.Errorf("diarized speech requires all captured companions")
-		}
-		for i, companion := range []*engine.SpeechExecutionModelRegistration{registration.Segmenter, registration.SpeakerEncoder} {
-			if companion.DriverID != capabilitydriver.FasterWhisperDriverID || companion.CapabilityContract != capabilitydriver.AudioTranscribeContract || companion.Alignment != nil || companion.VAD != nil || companion.VoiceDesign != nil || companion.Segmenter != nil || companion.SpeakerEncoder != nil {
-				return speechExecutionModelRegistrationPayload{}, fmt.Errorf("diarized speech companion is not admitted")
-			}
-			value, err := s.speechExecutionModelRegistrationPayload(*companion)
-			if err != nil {
-				return speechExecutionModelRegistrationPayload{}, err
-			}
-			if i == 0 {
-				segmenter = &value
-			} else {
-				speakerEncoder = &value
-			}
-		}
-	} else if registration.Segmenter != nil || registration.SpeakerEncoder != nil {
-		return speechExecutionModelRegistrationPayload{}, fmt.Errorf("speaker companions require the exact diarized Driver")
+	if registration.Segmenter != nil || registration.SpeakerEncoder != nil {
+		return speechExecutionModelRegistrationPayload{}, fmt.Errorf("speaker diarization companions are owned by the native Sherpa worker and not admitted in Python speech registration")
 	}
 	var voiceDesign *speechExecutionModelRegistrationPayload
 	voiceLibrary := capabilityContract == capabilitydriver.VoiceCreateContract && driverID == capabilitydriver.Qwen3TTSDriverID && workflowModelID == capabilitydriver.Qwen3VoiceLibraryRecipeID
@@ -395,7 +377,6 @@ func (s *Service) speechExecutionModelRegistrationPayload(registration engine.Sp
 		voiceDesign = &value
 	}
 	return speechExecutionModelRegistrationPayload{
-		Segmenter: segmenter, SpeakerEncoder: speakerEncoder,
 		VoiceDesign: voiceDesign,
 		Alignment:   alignment,
 		VAD:         vad,
@@ -431,7 +412,7 @@ func speechExecutionRegistrationDriverFacts(capabilityContract string, driverID 
 			break
 		}
 		return "qwen3_asr_transformers", "qwen3_asr", "transformers", nil
-	case capabilitydriver.FasterWhisperDriverID, capabilitydriver.FasterWhisperSherpaDriverID:
+	case capabilitydriver.FasterWhisperDriverID:
 		if capabilityContract != capabilitydriver.AudioTranscribeContract {
 			break
 		}
@@ -488,9 +469,17 @@ func (s *Service) selectedPythonPackageSetSourceForConsumerOnHost(consumer strin
 	if trimmedConsumer == "" || driverPath == nil {
 		return localEnvironmentSelectedSourceRecordState{}, engine.PythonDependencyProfileIdentity{}, false, "package-set consumer and driver path are required"
 	}
+	hostState := localEnvironmentHostProfileFromDeviceProfile(hostProfileOrCollected(profile))
+	return s.selectedPythonPackageSetSourceForConsumerAndPlaneOnHost(trimmedConsumer, localPythonAcceleratorPlane(trimmedConsumer, hostState), driverPath, profile)
+}
+
+func (s *Service) selectedPythonPackageSetSourceForConsumerAndPlaneOnHost(consumer string, acceleratorPlane string, driverPath func(string) string, profile *runtimev1.LocalDeviceProfile) (localEnvironmentSelectedSourceRecordState, engine.PythonDependencyProfileIdentity, bool, string) {
+	trimmedConsumer := strings.TrimSpace(consumer)
+	if trimmedConsumer == "" || driverPath == nil {
+		return localEnvironmentSelectedSourceRecordState{}, engine.PythonDependencyProfileIdentity{}, false, "package-set consumer and driver path are required"
+	}
 
 	hostState := localEnvironmentHostProfileFromDeviceProfile(hostProfileOrCollected(profile))
-	acceleratorPlane := localPythonAcceleratorPlane(trimmedConsumer, hostState)
 	identity, err := engine.ResolvePythonDependencyProfileIdentity(trimmedConsumer, localEnvironmentPlatformTuple(hostState), acceleratorPlane)
 	if err != nil {
 		return localEnvironmentSelectedSourceRecordState{}, engine.PythonDependencyProfileIdentity{}, false, "resolve current dependency profile: " + err.Error()

@@ -16,14 +16,19 @@ import (
 const (
 	FasterWhisperSherpaImplementationID = "local.audio.transcribe.faster-whisper-sherpa"
 	FasterWhisperSherpaDriverID         = "nimi.runtime.driver.faster-whisper-sherpa"
-	FasterWhisperSherpaDriverDialect    = "faster-whisper-sherpa/audio-transcribe/v1"
+	FasterWhisperSherpaDriverDialect    = "faster-whisper-sherpa/audio-transcribe/v2"
 	FasterWhisperSherpaRecipeID         = "faster-whisper-sherpa-diarized"
 	SpeechSegmenterSlot                 = "stt.segmenter"
 	SpeechSpeakerEncoderSlot            = "stt.speaker.encoder"
-	WhisperDiarizationConsumerID        = "speech.faster-whisper-sherpa.python"
+	FasterWhisperCPUConsumerID          = "speech.faster-whisper.python"
+	SherpaWhisperDiarizationConsumerID  = "sherpa-onnx.whisper-diarization.cpu"
 )
 
 type FasterWhisperSherpaDriver struct{}
+
+func (FasterWhisperSherpaDriver) RequiresVideoCodec(string, []string) bool {
+	return true
+}
 
 func (FasterWhisperSherpaDriver) EffectiveRequestDefaults(string, *structpb.Struct) map[string]string {
 	return nil
@@ -216,19 +221,40 @@ func (FasterWhisperSherpaDriver) PlanSpeechTranscribeInvocation(input SpeechTran
 	plan.driverID = FasterWhisperSherpaDriverID
 	plan.modelFiles = ordered
 	plan.request = request
-	var profile *InvocationExactDependencySource
+	var whisperProfile *InvocationExactDependencySource
+	var sherpaPkg *InvocationExactDependencySource
+	var mediaCodec *InvocationExactDependencySource
 	for i := range input.DependencySources {
 		source := &input.DependencySources[i]
-		if source.DependencyFamily == "python.package-set" && source.ConsumerScope == WhisperDiarizationConsumerID {
-			if profile != nil {
-				return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("captured diarized Whisper profile is ambiguous"))
+		switch {
+		case source.DependencyFamily == "python.package-set" && source.ConsumerScope == FasterWhisperCPUConsumerID:
+			if whisperProfile != nil {
+				return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("captured Faster Whisper CPU profile is ambiguous"))
 			}
-			profile = source
+			whisperProfile = source
+		case source.DependencyFamily == SherpaPackageDependencyFamily && source.DependencyID == SherpaPackageDependencyID && source.ConsumerScope == SherpaWhisperDiarizationConsumerID:
+			if sherpaPkg != nil {
+				return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("captured Sherpa-ONNX native package is ambiguous"))
+			}
+			sherpaPkg = source
+		case source.DependencyFamily == "native-tool.media-codec" && source.ConsumerScope == "media-codec":
+			if mediaCodec != nil {
+				return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("captured media codec dependency is ambiguous"))
+			}
+			mediaCodec = source
 		}
 	}
-	if profile == nil || !filepath.IsAbs(profile.CanonicalRoot) || profile.SelectedSourceRecordID == "" || profile.Version != profile.Hashes["profile_digest"] || profile.Hashes["profile_digest"] == "" || profile.Hashes["driver_bundle_sha256"] == "" {
-		return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("diarized Whisper requires its exact captured managed CPU profile"))
+	if whisperProfile == nil || !filepath.IsAbs(whisperProfile.CanonicalRoot) || whisperProfile.SelectedSourceRecordID == "" ||
+		whisperProfile.Version != whisperProfile.Hashes["profile_digest"] || whisperProfile.Hashes["profile_digest"] == "" || whisperProfile.Hashes["driver_bundle_sha256"] == "" {
+		return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("diarized Whisper requires its captured Faster Whisper CPU profile"))
 	}
-	plan.dependencySources = cloneInvocationExactDependencySources([]InvocationExactDependencySource{*profile})
+	if sherpaPkg == nil || !filepath.IsAbs(sherpaPkg.CanonicalRoot) || sherpaPkg.SelectedSourceRecordID == "" ||
+		sherpaPkg.Version == "" || sherpaPkg.Hashes["archive_sha256"] == "" || sherpaPkg.Hashes["package_digest"] == "" {
+		return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("diarized Whisper requires its verified native Sherpa-ONNX package"))
+	}
+	if mediaCodec == nil || !filepath.IsAbs(mediaCodec.CanonicalRoot) || mediaCodec.SelectedSourceRecordID == "" {
+		return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("diarized Whisper requires its verified managed media codec tool"))
+	}
+	plan.dependencySources = cloneInvocationExactDependencySources([]InvocationExactDependencySource{*whisperProfile, *sherpaPkg, *mediaCodec})
 	return plan, nil
 }

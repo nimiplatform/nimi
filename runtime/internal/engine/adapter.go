@@ -244,6 +244,8 @@ func resolveEngineBinaryDependencyConfig(engineName string, version string) (Eng
 		cfg = DefaultAudioCppConfig()
 	case "onnxruntime":
 		cfg = DefaultONNXRuntimeConfig()
+	case "sherpa-onnx":
+		cfg = DefaultSherpaONNXConfig()
 	default:
 		return EngineConfig{}, fmt.Errorf("engine binary dependency is not admitted for %q", engineName)
 	}
@@ -280,6 +282,8 @@ func publicEngineName(kind EngineKind) string {
 		return "audio-cpp"
 	case EngineONNXRuntime:
 		return "onnxruntime"
+	case EngineSherpaONNX:
+		return "sherpa-onnx"
 	case EngineKind("sidecar"):
 		return "sidecar"
 	default:

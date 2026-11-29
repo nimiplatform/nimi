@@ -14,10 +14,12 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
+	"github.com/nimiplatform/nimi/runtime/internal/sherpaworker"
 )
 
 // SpeechExecutionHost is the private transport adapter for the supervised
@@ -27,6 +29,9 @@ type SpeechExecutionHost struct {
 	residentModelAssets
 	materializer SpeechExecutionHostMaterializer
 	audioCppHost localexecution.SpeechExecutionHost
+	audioPrep    *audiomedia.Processor
+	sherpaWorker *sherpaworker.Client
+	workRoot     string
 	port         int
 	timeout      time.Duration
 	lease        speechExecutionLease
@@ -160,7 +165,10 @@ func (host *SpeechExecutionHost) ExecuteSpeechTranscription(ctx context.Context,
 		}
 		return host.audioCppHost.ExecuteSpeechTranscription(ctx, plan, onStart)
 	}
-	if host == nil || host.materializer == nil || plan == nil || strings.TrimSpace(plan.ModelAssetID()) == "" || (len(plan.ModelFiles()) != 1 && plan.DriverID() != capabilitydriver.Qwen3ASRAlignedDriverID && plan.DriverID() != capabilitydriver.FasterWhisperDriverID && plan.DriverID() != capabilitydriver.FasterWhisperSherpaDriverID) {
+	if plan != nil && plan.DriverID() == capabilitydriver.FasterWhisperSherpaDriverID {
+		return host.executeNativeDiarizedFasterWhisper(ctx, plan, onStart)
+	}
+	if host == nil || host.materializer == nil || plan == nil || strings.TrimSpace(plan.ModelAssetID()) == "" || (len(plan.ModelFiles()) != 1 && plan.DriverID() != capabilitydriver.Qwen3ASRAlignedDriverID && plan.DriverID() != capabilitydriver.FasterWhisperDriverID) {
 		return localexecution.SpeechTranscriptionResult{}, speechHostError(localexecution.FailureLoad, fmt.Errorf("local speech transcription host is unavailable"))
 	}
 	release, err := host.lease.acquire(ctx)
@@ -175,7 +183,7 @@ func (host *SpeechExecutionHost) ExecuteSpeechTranscription(ctx context.Context,
 		return localexecution.SpeechTranscriptionResult{}, err
 	}
 	modelFiles := plan.ModelFiles()
-	if plan.DriverID() == capabilitydriver.FasterWhisperSherpaDriverID || plan.DriverID() == capabilitydriver.Qwen3ASRDriverID || plan.DriverID() == capabilitydriver.Qwen3ASRTransformersDriverID || plan.DriverID() == capabilitydriver.Qwen3ASRAlignedDriverID {
+	if plan.DriverID() == capabilitydriver.Qwen3ASRDriverID || plan.DriverID() == capabilitydriver.Qwen3ASRTransformersDriverID || plan.DriverID() == capabilitydriver.Qwen3ASRAlignedDriverID {
 		captured, ok := plan.(interface {
 			DependencySources() []capabilitydriver.InvocationExactDependencySource
 		})
@@ -610,14 +618,10 @@ func speechExecutionModelRegistration(
 ) (SpeechExecutionModelRegistration, error) {
 	aligned := driverID == capabilitydriver.Qwen3ASRAlignedDriverID
 	withVAD := driverID == capabilitydriver.FasterWhisperDriverID
-	diarized := driverID == capabilitydriver.FasterWhisperSherpaDriverID
 	voiceLibrary := capabilityContract == capabilitydriver.VoiceCreateContract && driverID == capabilitydriver.Qwen3TTSDriverID && workflowModelID == capabilitydriver.Qwen3VoiceLibraryRecipeID
 	expected := 1
 	if aligned || withVAD || voiceLibrary {
 		expected = 2
-	}
-	if diarized {
-		expected = 4
 	}
 	if len(modelFiles) != expected || len(seals) != expected {
 		return SpeechExecutionModelRegistration{}, fmt.Errorf("captured speech model binding count is invalid")
@@ -630,9 +634,6 @@ func speechExecutionModelRegistration(
 	}
 	if withVAD && (capabilityContract != capabilitydriver.AudioTranscribeContract || modelFiles[0].RequirementID != capabilitydriver.Qwen3ASRModelRequirementID || modelFiles[1].RequirementID != capabilitydriver.FasterWhisperVADRequirementID) {
 		return SpeechExecutionModelRegistration{}, fmt.Errorf("Whisper model slots are invalid")
-	}
-	if diarized && (capabilityContract != capabilitydriver.AudioTranscribeContract || modelFiles[0].RequirementID != capabilitydriver.Qwen3ASRModelRequirementID || modelFiles[1].RequirementID != capabilitydriver.FasterWhisperVADRequirementID || modelFiles[2].RequirementID != capabilitydriver.SpeechSegmenterSlot || modelFiles[3].RequirementID != capabilitydriver.SpeechSpeakerEncoderSlot) {
-		return SpeechExecutionModelRegistration{}, fmt.Errorf("diarized speech model slots are invalid")
 	}
 	if voiceLibrary && (modelFiles[0].RequirementID != capabilitydriver.Qwen3VoiceLibraryBaseRequirementID || modelFiles[1].RequirementID != capabilitydriver.Qwen3VoiceLibraryDesignRequirementID) {
 		return SpeechExecutionModelRegistration{}, fmt.Errorf("voice library model slots are invalid")
@@ -668,15 +669,6 @@ func speechExecutionModelRegistration(
 	if withVAD {
 		registrations[0].VAD = &registrations[1]
 	}
-	if diarized {
-		// Companions are exact captured files, never independently executing models.
-		for i := 1; i < 4; i++ {
-			registrations[i].DriverID = capabilitydriver.FasterWhisperDriverID
-		}
-		registrations[0].VAD = &registrations[1]
-		registrations[0].Segmenter = &registrations[2]
-		registrations[0].SpeakerEncoder = &registrations[3]
-	}
 	if voiceLibrary {
 		// The companion is a captured design model, not a second voice.create registration.
 		registrations[1].CapabilityContract = capabilitydriver.AudioSynthesizeContract
@@ -709,7 +701,7 @@ func (host *SpeechExecutionHost) stopCanceledExecution(cancelErr error, executio
 }
 
 func (host *SpeechExecutionHost) stopInterruptedExecution(executionErr error) error {
-	if stopErr := host.materializer.StopSpeechExecutionHost(); stopErr != nil {
+	if stopErr := host.stopResidentProcesses(); stopErr != nil {
 		host.poisoned = fmt.Errorf("stop interrupted local speech ExecutionHost after execution error %v: %w", executionErr, stopErr)
 		return speechHostError(localexecution.FailureProcessCrash, host.poisoned)
 	}

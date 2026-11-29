@@ -35,17 +35,45 @@ func TestDiarizedWhisperRequiresFourActualModelContractsAndCapturedProfile(t *te
 		input.ExactBindings = append(input.ExactBindings, InvocationExactBinding{RequirementID: requirement.RequirementId, ModelAssetID: requirement.RequirementId, AbsolutePath: filepath.Join(root, requirement.RequirementId), VerifiedContentID: "sha256:" + hash, EntrySHA256: hash})
 	}
 	if _, err := driver.PlanSpeechTranscribeInvocation(input); err == nil {
-		t.Fatal("profile-less inference accepted")
+		t.Fatal("dependency-less inference accepted")
 	}
-	input.DependencySources = []InvocationExactDependencySource{{DependencyFamily: "python.package-set", ConsumerScope: WhisperDiarizationConsumerID, SelectedSourceRecordID: "declared-profile-record", CanonicalRoot: root, Version: hash, Hashes: map[string]string{"profile_digest": hash, "driver_bundle_sha256": hash}}}
+	whisperSource := InvocationExactDependencySource{
+		DependencyFamily: "python.package-set", ConsumerScope: FasterWhisperCPUConsumerID,
+		SelectedSourceRecordID: "declared-whisper-profile-record", CanonicalRoot: root, Version: hash,
+		Hashes: map[string]string{"profile_digest": hash, "driver_bundle_sha256": hash},
+	}
+	sherpaSource := InvocationExactDependencySource{
+		DependencyFamily: SherpaPackageDependencyFamily, DependencyID: SherpaPackageDependencyID,
+		ConsumerScope: SherpaWhisperDiarizationConsumerID, SelectedSourceRecordID: "declared-sherpa-record",
+		CanonicalRoot: filepath.Join(root, "sherpa"), Version: "release-1.13.8+ort-1.31.0",
+		Hashes: map[string]string{"archive_sha256": hash, "ort_archive_sha256": hash, "package_digest": hash},
+	}
+	codecSource := InvocationExactDependencySource{
+		DependencyFamily: "native-tool.media-codec", DependencyID: "ffmpeg.codec",
+		ConsumerScope: "media-codec", SelectedSourceRecordID: "declared-codec-record",
+		CanonicalRoot: filepath.Join(root, "codec"), Version: "9.0.2",
+	}
+	// Missing Sherpa package or media-codec must fail closed.
+	input.DependencySources = []InvocationExactDependencySource{whisperSource, sherpaSource}
+	if _, err := driver.PlanSpeechTranscribeInvocation(input); err == nil {
+		t.Fatal("missing media-codec accepted")
+	}
+	input.DependencySources = []InvocationExactDependencySource{whisperSource, codecSource}
+	if _, err := driver.PlanSpeechTranscribeInvocation(input); err == nil {
+		t.Fatal("missing sherpa native package accepted")
+	}
+	input.DependencySources = []InvocationExactDependencySource{whisperSource, sherpaSource, codecSource}
 	plan, err := driver.PlanSpeechTranscribeInvocation(input)
 	if err != nil {
 		t.Fatal(err)
 	}
 	input.Request.Prompt = "replaced"
 	input.DependencySources[0].Hashes["profile_digest"] = "replaced"
-	if plan.Request().Prompt != "原始词典" || plan.DependencySources()[0].Hashes["profile_digest"] != hash || len(plan.ModelFiles()) != 4 {
+	if plan.Request().Prompt != "原始词典" || plan.DependencySources()[0].Hashes["profile_digest"] != hash || len(plan.DependencySources()) != 3 || len(plan.ModelFiles()) != 4 {
 		t.Fatal("captured model/request/dependency inputs were mutable")
+	}
+	if !driver.RequiresVideoCodec(FasterWhisperSherpaRecipeID, nil) {
+		t.Fatal("diarized Whisper must declare managed media-codec requirement")
 	}
 }
 func TestActualRenamedSegmentationModelProbe(t *testing.T) {

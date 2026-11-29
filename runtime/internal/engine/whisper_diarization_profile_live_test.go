@@ -2,16 +2,38 @@ package engine
 
 import (
 	"context"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 )
 
-func TestWhisperDiarizationActualManagedProfile(t *testing.T) {
+func TestRetiredSherpaPythonProfilesAreRejected(t *testing.T) {
+	for _, retired := range []string{"speech.speaker-encoder.python", "speech.faster-whisper-sherpa.python"} {
+		if _, err := ResolvePythonDependencyProfileIdentity(retired, "windows/amd64", "cpu"); err == nil {
+			t.Fatalf("retired Python consumer %q must not resolve", retired)
+		}
+		if _, err := resolvePythonPackageSetManifest(retired); err == nil {
+			t.Fatalf("retired Python package-set manifest %q must not resolve", retired)
+		}
+	}
+	// Plain Faster Whisper CPU & CUDA profiles must remain intact.
+	for _, plane := range []string{"cpu", "cuda"} {
+		identity, err := ResolvePythonDependencyProfileIdentity(capabilitydriver.FasterWhisperCPUConsumerID, "windows/amd64", plane)
+		if err != nil {
+			t.Fatalf("Faster Whisper %s profile must remain intact: %v", plane, err)
+		}
+		if identity.ProfileDigest == "" {
+			t.Fatalf("Faster Whisper %s profile digest is empty", plane)
+		}
+	}
+}
+
+func TestWhisperDiarizationActualManagedNativeAndCPUProfile(t *testing.T) {
 	root := os.Getenv("NIMI_TEST_DIARIZATION_LIVE_ROOT")
 	if root == "" {
 		t.Skip("isolated live root not supplied")
@@ -31,6 +53,10 @@ func TestWhisperDiarizationActualManagedProfile(t *testing.T) {
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
+	sherpaStatus, err := manager.EnsureEngineBinaryDependency(ctx, DefaultSherpaONNXConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
 	uv, err := manager.EnsureUVToolDependency(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -39,12 +65,12 @@ func TestWhisperDiarizationActualManagedProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	profile, err := manager.EnsurePythonDependencyProfile(ctx, uv.ExecutablePath, python.InterpreterPath, capabilitydriver.WhisperDiarizationConsumerID, "windows/amd64", "cpu")
+	profile, err := manager.EnsurePythonDependencyProfile(ctx, uv.ExecutablePath, python.InterpreterPath, capabilitydriver.FasterWhisperCPUConsumerID, "windows/amd64", "cpu")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := VerifyPythonDependencyProfileStaticContent(profile.ProfileRoot, capabilitydriver.WhisperDiarizationConsumerID, profile.Identity); err != nil {
+	if err := VerifyPythonDependencyProfileStaticContent(profile.ProfileRoot, capabilitydriver.FasterWhisperCPUConsumerID, profile.Identity); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("actual managed CPU diarization profile=%s", profile.ProfileRoot)
+	t.Logf("actual managed native sherpa=%s faster-whisper-cpu=%s", sherpaStatus.BinaryPath, profile.ProfileRoot)
 }

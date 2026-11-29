@@ -22,10 +22,13 @@ import (
 )
 
 type localResolvedAssemblySpeakerEmbeddingPlan struct {
-	ProfileRoot        string `json:"profile_root"`
-	ProfileDigest      string `json:"profile_digest"`
-	DriverBundleDigest string `json:"driver_bundle_digest"`
-	Dimension          int    `json:"dimension"`
+	PackageRoot      string `json:"package_root"`
+	PackageVersion   string `json:"package_version"`
+	PackageDigest    string `json:"package_digest"`
+	ArchiveSHA256    string `json:"archive_sha256"`
+	ORTArchiveSHA256 string `json:"ort_archive_sha256,omitempty"`
+	PreprocessingID  string `json:"preprocessing_id"`
+	Dimension        int    `json:"dimension"`
 }
 type localSpeakerEmbeddingEffectiveInputs struct {
 	assembly    *localResolvedAssembly
@@ -144,7 +147,15 @@ func (s *Service) captureSpeakerAudio(ctx context.Context, head *runtimev1.Scena
 }
 
 func speakerEmbeddingResolvedPlan(plan *capabilitydriver.SpeakerEmbeddingInvocationPlan) *localResolvedAssemblySpeakerEmbeddingPlan {
-	return &localResolvedAssemblySpeakerEmbeddingPlan{ProfileRoot: plan.ProfileRoot, ProfileDigest: plan.ProfileDigest, DriverBundleDigest: plan.DriverBundleDigest, Dimension: plan.Dimension}
+	return &localResolvedAssemblySpeakerEmbeddingPlan{
+		PackageRoot:      plan.PackageRoot,
+		PackageVersion:   plan.PackageVersion,
+		PackageDigest:    plan.PackageDigest,
+		ArchiveSHA256:    plan.ArchiveSHA256,
+		ORTArchiveSHA256: plan.ORTArchiveSHA256,
+		PreprocessingID:  plan.PreprocessingID,
+		Dimension:        plan.Dimension,
+	}
 }
 func speakerEmbeddingPlanFromResolvedAssembly(assembly *localResolvedAssembly) (*capabilitydriver.SpeakerEmbeddingInvocationPlan, error) {
 	if assembly == nil || assembly.CapabilityContract != capabilitydriver.SpeakerEmbedContract || assembly.Request.Kind != capabilitydriver.SpeakerEmbedContract || assembly.LoadPlan.Kind != "speaker-embedding" || assembly.LoadPlan.SpeakerEmbedding == nil || assembly.DriverIdentity.DriverID != capabilitydriver.SherpaSpeakerEmbedDriverID || assembly.DriverIdentity.DriverDialect != capabilitydriver.SherpaSpeakerEmbedDriverDialect || assembly.DriverIdentity.ImplementationID != capabilitydriver.SherpaSpeakerEmbedImplementationID {
@@ -169,7 +180,16 @@ func speakerEmbeddingSpaceID(assembly *localResolvedAssembly) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	data, err := json.Marshal([]any{capabilitydriver.SpeakerEmbedContract, assembly.DriverIdentity, plan.Binding.VerifiedContentID, plan.Binding.EntrySHA256, plan.DriverBundleDigest, plan.ProfileDigest, plan.Dimension})
+	data, err := json.Marshal([]any{
+		capabilitydriver.SpeakerEmbedContract,
+		assembly.DriverIdentity,
+		plan.Binding.VerifiedContentID,
+		plan.Binding.EntrySHA256,
+		plan.PackageVersion,
+		plan.PackageDigest,
+		plan.PreprocessingID,
+		plan.Dimension,
+	})
 	if err != nil {
 		return "", err
 	}

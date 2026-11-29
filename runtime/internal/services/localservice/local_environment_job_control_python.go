@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"strings"
 
 	"github.com/nimiplatform/nimi/runtime/internal/engine"
@@ -492,8 +491,6 @@ func pythonSelectedConsumersForDependency(dependencyID string) []string {
 			"speech.qwen3-asr.python",
 			"speech.qwen3-asr-transformers.python",
 			"speech.faster-whisper.python",
-			capabilitydriver.WhisperDiarizationConsumerID,
-			engine.SpeakerEncoderConsumerID,
 			"speech.qwen3-tts.python",
 			"speech.voxcpm.python",
 			"speech.demucs.python",
@@ -510,17 +507,27 @@ func pythonSelectedConsumersForDependency(dependencyID string) []string {
 }
 
 func resolvePythonDependencyProfileForJob(job localEnvironmentDependencyJobState, requireProfileDependencyID bool) (engine.PythonDependencyProfileIdentity, string, error) {
-	consumer := pythonTorchWheelPrerequisiteConsumer(pythonMaterializerConsumerForJob(job))
+	rawConsumer := pythonMaterializerConsumerForJob(job)
+	consumer := pythonTorchWheelPrerequisiteConsumer(rawConsumer)
 	if !strings.HasPrefix(strings.TrimSpace(consumer), "speech.") && consumer != engine.FaceSwapConsumerID && consumer != engine.VisionLocateConsumerID && consumer != engine.GroundingDinoConsumerID && consumer != engine.TextAnnotationConsumerID && consumer != engine.TextAnnotationTrfConsumerID && consumer != engine.TextDecisionConsumerID && consumer != engine.BasicPitchConsumerID && consumer != engine.SpleeterConsumerID {
 		return engine.PythonDependencyProfileIdentity{}, "", fmt.Errorf("python dependency profile is not admitted for consumer %s", consumer)
 	}
 	hostState := localEnvironmentHostProfileFromDeviceProfile(hostProfileOrCollected(nil))
+	platformTuple := localEnvironmentPlatformTuple(hostState)
 	acceleratorPlane := localPythonAcceleratorPlane(consumer, hostState)
-	identity, err := engine.ResolvePythonDependencyProfileIdentity(consumer, localEnvironmentPlatformTuple(hostState), acceleratorPlane)
+	if strings.HasSuffix(strings.TrimSpace(rawConsumer), ".cpu") {
+		acceleratorPlane = "cpu"
+	}
+	identity, err := engine.ResolvePythonDependencyProfileIdentity(consumer, platformTuple, acceleratorPlane)
 	if err != nil {
 		return engine.PythonDependencyProfileIdentity{}, "", err
 	}
 	if requireProfileDependencyID && strings.TrimSpace(job.DependencyID) != identity.DependencyID {
+		if consumer == "speech.faster-whisper.python" && acceleratorPlane != "cpu" {
+			if cpuIdentity, cpuErr := engine.ResolvePythonDependencyProfileIdentity(consumer, platformTuple, "cpu"); cpuErr == nil && strings.TrimSpace(job.DependencyID) == cpuIdentity.DependencyID {
+				return cpuIdentity, consumer, nil
+			}
+		}
 		return engine.PythonDependencyProfileIdentity{}, "", fmt.Errorf("python dependency profile identity mismatch: requested=%s resolved=%s", strings.TrimSpace(job.DependencyID), identity.DependencyID)
 	}
 	return identity, consumer, nil
@@ -613,7 +620,7 @@ func pythonMaterializerConsumerForJob(job localEnvironmentDependencyJobState) st
 
 func pythonMaterializerConsumerScope(consumer string) bool {
 	trimmed := strings.TrimSpace(consumer)
-	return trimmed == capabilitydriver.WhisperDiarizationConsumerID || trimmed == capabilitydriver.WhisperDiarizationConsumerID+".cpu" || trimmed == engine.SpeakerEncoderConsumerID || trimmed == engine.SpleeterConsumerID || trimmed == engine.BasicPitchConsumerID || trimmed == engine.TextAnnotationConsumerID || trimmed == engine.TextAnnotationTrfConsumerID || trimmed == engine.TextAnnotationTrfConsumerID+".cpu" || trimmed == engine.VisionLocateConsumerID || trimmed == engine.VisionLocateConsumerID+".cpu" || trimmed == engine.VisionLocateConsumerID+".cuda" || trimmed == engine.GroundingDinoConsumerID || trimmed == engine.GroundingDinoConsumerID+".cuda" ||
+	return trimmed == engine.SpleeterConsumerID || trimmed == engine.BasicPitchConsumerID || trimmed == engine.TextAnnotationConsumerID || trimmed == engine.TextAnnotationTrfConsumerID || trimmed == engine.TextAnnotationTrfConsumerID+".cpu" || trimmed == engine.VisionLocateConsumerID || trimmed == engine.VisionLocateConsumerID+".cpu" || trimmed == engine.VisionLocateConsumerID+".cuda" || trimmed == engine.GroundingDinoConsumerID || trimmed == engine.GroundingDinoConsumerID+".cuda" ||
 		localDecisionPythonConsumerScope(trimmed) ||
 		strings.HasPrefix(trimmed, "stable-diffusion.cpp.") ||
 		trimmed == engine.FaceSwapConsumerID ||
