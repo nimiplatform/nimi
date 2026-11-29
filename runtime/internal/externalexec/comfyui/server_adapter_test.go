@@ -261,14 +261,18 @@ func TestServerAdapter_V03_EndToEndTextToImage_WSBeforePost_AndSeedPrecision(t *
 					_, _ = w.Write([]byte(defaultComfyObjectInfoJSON()))
 
 				case r.Method == http.MethodGet && r.URL.Path == "/ws":
+					// The client can dispatch as soon as Upgrade writes the handshake.
 					mu.Lock()
 					wsClientID = r.URL.Query().Get("clientId")
-					mu.Unlock()
 					conn, err := upgrader.Upgrade(w, r, nil)
+					if err == nil {
+						events = append(events, "ws_connect")
+					}
+					mu.Unlock()
 					if err != nil {
+						t.Errorf("upgrade test WebSocket: %v", err)
 						return
 					}
-					record("ws_connect")
 					wsConnReady <- conn
 					<-wsDone
 					_ = conn.Close()
