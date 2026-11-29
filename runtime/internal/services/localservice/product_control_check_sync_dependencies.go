@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/nimiplatform/nimi/runtime/internal/engine"
 )
@@ -105,4 +106,88 @@ func checkSyncArtifactSetsEqual(left, right []string) bool {
 	sort.Strings(left)
 	sort.Strings(right)
 	return reflect.DeepEqual(left, right)
+}
+
+type checkSyncJobScope struct{ key, family, id, consumer string }
+type checkSyncJobSuccesses map[checkSyncJobScope]time.Time
+
+// An old successful job is evidence only while its selected runtime material
+// is still verified. Do not let another platform, profile or consumer hide a failure.
+func verifiedEnvironmentJobSuccesses(jobs []localEnvironmentDependencyJobState, verified map[string]localEnvironmentSelectedSourceRecordState) checkSyncJobSuccesses {
+	successes := make(checkSyncJobSuccesses)
+	for _, job := range jobs {
+		if job.State != localEnvironmentStateReadyManaged && job.State != localEnvironmentStateReadySystem {
+			continue
+		}
+		source, ok := verified[job.SelectedSourceRecordID]
+		if !ok || job.EnvironmentKey != source.EnvironmentKey || job.DependencyID != source.DependencyID || job.DependencyFamily != source.DependencyFamily ||
+			job.SourceKind != source.SourceKind || job.CanonicalRoot == "" || !productControlPathsEqual(job.CanonicalRoot, source.CanonicalRoot) {
+			continue
+		}
+		start, err := time.Parse(time.RFC3339Nano, job.CreatedAt)
+		if err != nil {
+			continue
+		}
+		for _, consumer := range checkSyncJobConsumers(job) {
+			scope := checkSyncJobScope{job.EnvironmentKey, job.DependencyFamily, job.DependencyID, consumer}
+			if start.After(successes[scope]) {
+				successes[scope] = start
+			}
+		}
+	}
+	return successes
+}
+
+func checkSyncJobConsumers(job localEnvironmentDependencyJobState) []string {
+	if job.DependencyFamily == localEnvironmentFamilyCUDA {
+		return normalizeStringSlice(append([]string{job.ConsumerScope}, job.SharedConsumers...))
+	}
+	return normalizeStringSlice([]string{job.ConsumerScope})
+}
+
+func (s checkSyncJobSuccesses) supersede(job localEnvironmentDependencyJobState) bool {
+	end, err := time.Parse(time.RFC3339Nano, job.UpdatedAt)
+	consumers := checkSyncJobConsumers(job)
+	if err != nil || len(consumers) == 0 {
+		return false
+	}
+	for _, c := range consumers {
+		if !s[checkSyncJobScope{job.EnvironmentKey, job.DependencyFamily, job.DependencyID, c}].After(end) {
+			return false
+		}
+	}
+	return true
+}
+
+func checkSyncLlamaSelectionSuperseded(old localEnvironmentSelectedSourceRecordState, activeVersion string, verified map[string]localEnvironmentSelectedSourceRecordState) bool {
+	parts := strings.Split(old.EnvironmentKey, "|")
+	if old.DependencyFamily != localEnvironmentFamilyNativeLlama || old.SourceKind != localEnvironmentSourceManaged || len(parts) != 4 || !localEnvironmentPlatformKeyPart(parts[3]) ||
+		activeVersion == "" || old.Version == activeVersion || old.EnvironmentKey != localEnvironmentNativeLlamaKey(old.Version, parts[3]) || len(old.SelectedConsumers) == 0 {
+		return false
+	}
+	older, err := time.Parse(time.RFC3339Nano, old.SelectedAt)
+	if err != nil {
+		return false
+	}
+	currentKey := localEnvironmentNativeLlamaKey(activeVersion, parts[3])
+	for _, active := range verified {
+		if active.EnvironmentKey != currentKey || active.Version != activeVersion || active.DependencyFamily != old.DependencyFamily || active.DependencyID != old.DependencyID || active.SourceKind != localEnvironmentSourceManaged {
+			continue
+		}
+		newer, err := time.Parse(time.RFC3339Nano, active.SelectedAt)
+		if err != nil || !newer.After(older) {
+			continue
+		}
+		covers := true
+		for _, consumer := range old.SelectedConsumers {
+			if !stringSliceContains(active.SelectedConsumers, consumer) {
+				covers = false
+				break
+			}
+		}
+		if covers {
+			return true
+		}
+	}
+	return false
 }

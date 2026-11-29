@@ -305,3 +305,66 @@ func TestProductControlCheckSyncFixedDependenciesRejectMismatchedCustody(t *test
 		})
 	}
 }
+
+func TestCheckSyncReportsOnlyVerifiedSupersession(t *testing.T) {
+	old := localEnvironmentDependencyJobState{EnvironmentKey: "python.venv|profile-a", DependencyFamily: localEnvironmentFamilyPythonVenv, DependencyID: "profile-a", ConsumerScope: "text.spacy.python", State: localEnvironmentStateFailed, CreatedAt: "2026-11-29T05:23:51Z", UpdatedAt: "2026-11-29T05:23:52Z"}
+	next := old
+	next.CreatedAt = "2026-11-29T06:12:41Z"
+	next.UpdatedAt = "2026-11-29T06:12:50Z"
+	next.State = localEnvironmentStateReadyManaged
+	next.SourceKind = localEnvironmentSourceManaged
+	next.CanonicalRoot = filepath.Join(t.TempDir(), "core", "engines", "profile-a")
+	next.SelectedSourceRecordID = "ready-source"
+	valid := localEnvironmentSelectedSourceRecordState{RecordID: next.SelectedSourceRecordID, SourceKind: next.SourceKind, CanonicalRoot: next.CanonicalRoot, EnvironmentKey: next.EnvironmentKey, DependencyFamily: next.DependencyFamily, DependencyID: next.DependencyID}
+	verified := map[string]localEnvironmentSelectedSourceRecordState{valid.RecordID: valid}
+	for _, tc := range []struct {
+		name   string
+		mutate func(*localEnvironmentDependencyJobState)
+		want   bool
+	}{
+		{"later success", func(*localEnvironmentDependencyJobState) {}, true},
+		{"other consumer", func(j *localEnvironmentDependencyJobState) { j.ConsumerScope = "other" }, false},
+		{"other profile", func(j *localEnvironmentDependencyJobState) { j.EnvironmentKey = "other" }, false},
+		{"unverified selection", func(j *localEnvironmentDependencyJobState) { j.SelectedSourceRecordID = "other" }, false},
+		{"old success", func(j *localEnvironmentDependencyJobState) { j.CreatedAt = old.CreatedAt }, false},
+		{"replaced root", func(j *localEnvironmentDependencyJobState) { j.CanonicalRoot = filepath.Join(t.TempDir(), "other") }, false},
+		{"incomplete retry", func(j *localEnvironmentDependencyJobState) { j.State = localEnvironmentStateInstalling }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			j := next
+			tc.mutate(&j)
+			if got := verifiedEnvironmentJobSuccesses([]localEnvironmentDependencyJobState{old, j}, verified).supersede(old); got != tc.want {
+				t.Fatalf("superseded=%v", got)
+			}
+		})
+	}
+	if verifiedEnvironmentJobSuccesses([]localEnvironmentDependencyJobState{next}, nil).supersede(old) {
+		t.Fatal("unavailable material suppressed the current failure")
+	}
+	previous := localEnvironmentSelectedSourceRecordState{RecordID: "old", DependencyFamily: localEnvironmentFamilyNativeLlama, DependencyID: "llama.cpp.package", SourceKind: localEnvironmentSourceManaged, Version: "b12648", EnvironmentKey: localEnvironmentNativeLlamaKey("b12648", "darwin/arm64"), SelectedAt: old.CreatedAt, SelectedConsumers: []string{"llama.cpp.metal"}}
+	active := previous
+	active.RecordID = "new"
+	active.Version = "b12823"
+	active.EnvironmentKey = localEnvironmentNativeLlamaKey(active.Version, "darwin/arm64")
+	active.SelectedAt = next.CreatedAt
+	for _, tc := range []struct {
+		name   string
+		mutate func(*localEnvironmentSelectedSourceRecordState)
+		want   bool
+	}{
+		{"current version", func(*localEnvironmentSelectedSourceRecordState) {}, true},
+		{"different platform", func(r *localEnvironmentSelectedSourceRecordState) {
+			r.EnvironmentKey = localEnvironmentNativeLlamaKey(r.Version, "windows/amd64")
+		}, false},
+		{"different consumer", func(r *localEnvironmentSelectedSourceRecordState) { r.SelectedConsumers = []string{"llama.cpp.cuda"} }, false},
+		{"not later", func(r *localEnvironmentSelectedSourceRecordState) { r.SelectedAt = previous.SelectedAt }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := active
+			tc.mutate(&r)
+			if got := checkSyncLlamaSelectionSuperseded(previous, active.Version, map[string]localEnvironmentSelectedSourceRecordState{r.RecordID: r}); got != tc.want {
+				t.Fatalf("superseded=%v", got)
+			}
+		})
+	}
+}

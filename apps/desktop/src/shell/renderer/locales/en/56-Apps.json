@@ -551,7 +551,7 @@
   "confirm": {
     "uninstall": {
       "title": "Uninstall app",
-      "message": "Uninstall {{app}} from this environment? Your saves and projects will be kept. The program files will also be removed if no other installation uses this version."
+      "message": "Uninstall {{app}} from this environment? This registration’s access will end. Reinstall the same App from the same source in this environment to reopen your saves with this account. Your projects will be kept. The program files will also be removed if no other installation uses this version."
     },
     "removeDevelopment": {
       "title": "Remove development registration",
@@ -688,7 +688,7 @@
     "confirmTitle": "Install local app",
     "updateTitle": "Update from a local package",
     "updateAction": "Update from local file",
-    "sourceDisclosure": "This app comes from your selected local package and has not been reviewed by the Registry. You can run it from Apps after installation without enabling Developer Mode.",
+    "sourceDisclosure": "This app comes from your selected local package and has not been reviewed by the Registry. You can run it from Apps after installation without enabling Developer Mode. Reimporting the same verified program in this environment reopens this account’s saves.",
     "discardFailed": "The temporary package could not be removed. Try again or restart Nimi.",
     "selectionExpired": "This package selection has expired. Select the file again.",
     "alreadyInstalled": "This version is already installed. Select a newer version of the same app to update.",

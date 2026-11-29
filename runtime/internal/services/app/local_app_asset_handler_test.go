@@ -194,9 +194,9 @@ func writeAssetThroughService(t *testing.T, service *Service, ctx context.Contex
 	return stream.response.GetAsset()
 }
 
-func newLocalAppAssetFixture(t *testing.T) (localAppSessionFixture, func(localappop.Ingress) context.Context) {
+func newLocalAppAssetFixture(t *testing.T, domains ...string) (localAppSessionFixture, func(localappop.Ingress) context.Context) {
 	t.Helper()
-	f := newLocalAppSessionFixture(t, nil, WithAppStorageDataRoot(t.TempDir()))
+	f := newLocalAppSessionFixture(t, domains, WithAppStorageDataRoot(t.TempDir()))
 	t.Cleanup(f.service.CloseLocalAppStorage)
 	account := accountservice.New(nil, accountservice.WithAuditStore(auditlog.New(128, 128)), accountservice.WithNonProductionHarnessMode(), accountservice.WithClock(func() time.Time { return f.now }), accountservice.WithCustody(&localAppRefreshCustody{material: accountservice.AccountMaterial{AccountID: "account-1", RealmEnvironmentID: "realm-1", AccessToken: "access", RefreshToken: "refresh", AccessTokenExpires: f.now.Add(time.Hour)}}))
 	WithRuntimeAccountProjectionProvider(account)(f.service)

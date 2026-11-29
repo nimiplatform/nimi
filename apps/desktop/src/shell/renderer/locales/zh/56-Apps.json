@@ -551,7 +551,7 @@
   "confirm": {
     "uninstall": {
       "title": "卸载 App",
-      "message": "从当前环境卸载 {{app}}？存档和项目会保留。若没有其他安装使用此版本，也会移除程序文件。"
+      "message": "从当前环境卸载 {{app}}？本次授权会撤销。使用同一账户在这里重装同一来源的 App 可接回存档，用户项目会保留。若没有其他安装使用此版本，也会移除程序文件。"
     },
     "removeDevelopment": {
       "title": "移除本地开发注册",
@@ -688,7 +688,7 @@
     "confirmTitle": "安装本地应用",
     "updateTitle": "从本地安装包更新",
     "updateAction": "从本地文件更新",
-    "sourceDisclosure": "此应用来自你选择的本地安装包，未经过 Registry 审核。安装后可直接从应用中心运行，无需开启开发者模式。",
+    "sourceDisclosure": "此应用来自你选择的本地安装包，未经过 Registry 审核。安装后可直接从应用中心运行，无需开启开发者模式。同一账户在此环境重新导入已核验过的同一程序，可接回原存档。",
     "discardFailed": "暂存安装包未能清理，请重试或重启 Nimi。",
     "selectionExpired": "安装包选择已失效，请重新选择文件。",
     "alreadyInstalled": "此版本已安装。更新时请选择同一应用的较新版本。",

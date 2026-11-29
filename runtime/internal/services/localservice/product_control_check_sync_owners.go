@@ -667,6 +667,8 @@ func (s *Service) reconcileProductControlCheckSyncEnvironments(ctx context.Conte
 	}
 
 	reconciledRecords := make(map[string]localEnvironmentSelectedSourceRecordState, len(candidates))
+	verifiedSelections := make(map[string]localEnvironmentSelectedSourceRecordState)
+	unverifiedLlama := make(map[int]localEnvironmentSelectedSourceRecordState)
 	for _, candidate := range candidates {
 		record := candidate.record
 		collision := candidate.proposedMapKey != "" && proposedCounts[candidate.proposedMapKey] > 1
@@ -712,6 +714,11 @@ func (s *Service) reconcileProductControlCheckSyncEnvironments(ctx context.Conte
 			change = &value
 			reason = "ENVIRONMENT_OWNER_RECORD_REBASED"
 		}
+		if status == "available" && !isLocalEnvironmentRepairActive(record.RepairState) {
+			verifiedSelections[record.RecordID] = record
+		} else if reason == "ENVIRONMENT_OWNER_MATERIAL_VERIFICATION_REQUIRED" && record.DependencyFamily == localEnvironmentFamilyNativeLlama {
+			unverifiedLlama[len(result.Resources)] = record
+		}
 		reconciledRecords[mapKey] = record
 		if !localEnvironmentSelectedSourceRecordsEqual(candidate.original, record) || mapKey != candidate.originalMapKey {
 			changed = true
@@ -719,6 +726,11 @@ func (s *Service) reconcileProductControlCheckSyncEnvironments(ctx context.Conte
 		result.Resources = append(result.Resources, ProductControlCheckSyncResourceResult{
 			Kind: record.DependencyFamily, Reference: optionalProductControlCheckSyncText(record.RecordID), Status: status, Change: change, Reason: reason,
 		})
+	}
+	for index, old := range unverifiedLlama {
+		if checkSyncLlamaSelectionSuperseded(old, s.llamaEngineVersion, verifiedSelections) {
+			result.Resources[index].Reason = "ENVIRONMENT_SELECTION_SUPERSEDED"
+		}
 	}
 	s.localEnvironmentSelectedSources = reconciledRecords
 
@@ -757,6 +769,7 @@ func (s *Service) reconcileProductControlCheckSyncEnvironments(ctx context.Conte
 		}
 	}
 	s.mu.Unlock()
+	successes := verifiedEnvironmentJobSuccesses(jobs, verifiedSelections)
 	for _, job := range jobs {
 		if !localEnvironmentDependencyJobTerminal(job.State) {
 			continue
@@ -767,6 +780,9 @@ func (s *Service) reconcileProductControlCheckSyncEnvironments(ctx context.Conte
 		if job.State == localEnvironmentStateFailed || job.State == localEnvironmentStateRepairRequired {
 			status = "failed"
 			reason = "ENVIRONMENT_JOB_TERMINAL_AFTER_REOPEN"
+			if successes.supersede(job) {
+				reason = "ENVIRONMENT_JOB_SUPERSEDED"
+			}
 		}
 		result.Resources = append(result.Resources, ProductControlCheckSyncResourceResult{
 			Kind: "environment_job", Reference: optionalProductControlCheckSyncText(reference), Status: status, Reason: reason,

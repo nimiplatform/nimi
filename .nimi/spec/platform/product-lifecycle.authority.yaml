@@ -53,7 +53,7 @@ units:
   - id: definition.nimi.platform.product-lifecycle.nimi-data-ownership
     kind: definition
     title: nimi_data ownership and cleanup boundary
-    meaning: Each first-level nimi_data directory has one canonical owner and cleanup rule, with Runtime management paths owning shared model, dependency, environment, and App package payloads; current installation or source Realm state owns account data, selections, registration, grants, and Registered-App-Subject-scoped data in its private partition, the current Host owning host technical profiles under app-hosts whose only clearable class is regenerable browser cache, and explicit user, export, or deletion policy protecting durable account and App data.
+    meaning: Each first-level nimi_data directory has one canonical owner and cleanup rule, with Runtime management paths owning shared model, dependency, environment, and App package payloads; current installation or source Realm state owns account data, selections, registration, grants, and App saves in the account and environment partition resolved by Runtime, the current Host owning host technical profiles under app-hosts whose only clearable class is regenerable browser cache, and explicit user, export, or deletion policy protecting durable account and App data.
   - id: definition.nimi.platform.product-lifecycle.host-technical-profile
     kind: definition
     title: Host technical profile
@@ -204,7 +204,7 @@ units:
     modality: must_not
     statement: An app id becomes a positive storage key, a non-Runtime surface controls an app storage partition, or the displayed nimi_data skeleton admits immutable app release materialization before the source-defined 0P milestone.
     condition: When app storage beneath nimi_data is addressed or projected.
-    failure: Reject the path or selector and require a Runtime-private Registered-App-Subject-scoped logical partition whose physical layout remains implementation detail.
+    failure: Reject the path or selector and require a Runtime-private save partition resolved under P-NAPP-015a from the authenticated account and live registration.
     relations:
       - type: applies_to
         target: definition.nimi.platform.app-ecosystem.registered-app-subject
@@ -540,7 +540,7 @@ units:
     kind: rule
     title: P-MIG-006 protected durable directory semantics
     modality: must
-    statement: Models, dependencies, environments, and App package payloads change only through Runtime management or job paths; ordinary App uninstall releases this registration's use of its program and removes the published program after its last valid use across the installed and source environments ends. A reset releases only its own environment's use. Unknown use preserves the program. Model selections and environment activation do not implicitly delete shared model or dependency content. Registered-App-subject-scoped data remains delete-only after record removal or tombstone until explicit user deletion; and durable account data requires explicit user, export, or delete policy.
+    statement: Models, dependencies, environments, and App package payloads change only through Runtime management or job paths; ordinary App uninstall releases this registration's use of its program and removes the published program after its last valid use across the installed and source environments ends. A reset releases only its own environment's use. Unknown use preserves the program. Model selections and environment activation do not implicitly delete shared model or dependency content. App uninstall retains the account’s saves for a qualifying reinstall under P-NAPP-015a. Retired authorization remains revoked. Durable data deletion requires explicit user action or its owner’s delete policy.
     condition: When protected nimi_data content changes or its owning record is removed.
     failure: Deny an ownerless, implicit, or unconfirmed durable-data mutation.
     relations:
@@ -610,7 +610,7 @@ units:
     kind: rule
     title: P-MIG-007 owner-aware Check and Sync
     modality: must
-    statement: Runtime starts owner-aware Check and Sync automatically after successful root activation and permits manual rerun through Desktop; it invokes only the fixed actual reconciliation owners, each owner compares active-root physical facts with its own canonical, managed, derived, and current-host state, results remain independent per owner and resource with available, unavailable, incompatible, unknown, conflict, or failed status and optional rebased, adopted, or rebuilt change, unknown content remains inert, and optional failures do not change Product Control ready_for_use. Ordinary compatible Runtime switching discovers shared committed resources directly without requiring Check and Sync. The App package owner can settle pending release cleanup and reclaim known published programs with no valid or pending installation use. Uncertain environment state preserves the program.
+    statement: Runtime starts owner-aware Check and Sync automatically after successful root activation and permits manual rerun through Desktop; it invokes only the fixed actual reconciliation owners, each owner compares active-root physical facts with its own canonical, managed, derived, and current-host state, results remain independent per owner and resource with available, unavailable, incompatible, unknown, conflict, or failed status and optional rebased, adopted, or rebuilt change, unknown content remains inert, and optional failures do not change Product Control ready_for_use. A superseded preparation failure or selected component remains historical evidence. Home shows it as informational only when its owner proves a later successful replacement for the same dependency and consumer scope. Current failures and missing private preparation remain actionable. Ordinary compatible Runtime switching discovers shared committed resources directly without requiring Check and Sync. The App package owner can settle pending release cleanup and reclaim known published programs with no valid or pending installation use. Uncertain environment state preserves the program.
     condition: After explicit data-root activation, on interrupted activation recovery, or when the user manually requests Check and Sync.
     failure: Keep the active root and successful owner changes, expose typed partial or failed outcomes, retry only through idempotent owner paths, and never hide or collapse unavailable, incompatible, unknown, conflict, or failed state into available or Product Control readiness; run completion remains distinct from issue-free owner results.
     relations:

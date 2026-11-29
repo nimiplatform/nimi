@@ -1,8 +1,10 @@
 package appstorage
 
 import (
+	"context"
 	"encoding/base32"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,11 +57,60 @@ const managedStorageDirectory = "managed-app-storage"
 
 var ErrManagedOwnerInvalid = errors.New("managed App storage owner is invalid")
 
-// ManagedOwner is derived from the protected Runtime session. AppID is
-// deliberately absent: it is producer/catalog metadata, never a storage key.
+// ManagedOwner names an account and an opaque subject. At the storage boundary
+// the active registration resolves to its retained on-disk save subject.
+// This value never authorizes a session or an operation.
 type ManagedOwner struct {
 	AccountID            string
 	RegisteredAppSubject string
+}
+
+// HasCommittedSave inspects one previously registered partition for one account.
+// Empty directories left by reads, staging files and metadata alone are not saves.
+func HasCommittedSave(ctx context.Context, dataRoot string, owner ManagedOwner) (bool, error) {
+	root, err := managedOwnerPath(dataRoot, owner)
+	if err != nil {
+		return false, err
+	}
+	for _, kind := range []string{"json", "assets"} {
+		objects := filepath.Join(root, kind, "objects")
+		exists, err := ensureManagedParent(dataRoot, filepath.Join(objects, "entry"), false)
+		if err != nil {
+			return false, err
+		}
+		if !exists {
+			continue
+		}
+		found := false
+		err = filepath.WalkDir(objects, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if entry.IsDir() {
+				return nil
+			}
+			if !entry.Type().IsRegular() {
+				return ErrManagedOwnerInvalid
+			}
+			if kind == "json" {
+				found = entry.Name() == "document.json"
+			} else {
+				segments := encodeManagedComponent(entry.Name())
+				found = filepath.Base(filepath.Dir(path)) == segments[len(segments)-1]
+			}
+			if found {
+				return filepath.SkipAll
+			}
+			return nil
+		})
+		if err != nil || found {
+			return found, err
+		}
+	}
+	return false, nil
 }
 
 func (owner ManagedOwner) normalized() (ManagedOwner, error) {

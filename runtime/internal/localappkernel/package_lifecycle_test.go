@@ -447,3 +447,49 @@ func TestDownloadQueueReorderPauseResumeAndUpdateBaseline(t *testing.T) {
 		t.Fatalf("stale baseline committed: %v", err)
 	}
 }
+
+func TestVerifiedReinstallAcrossVersionsKeepsSaveButDropsOldAuthority(t *testing.T) {
+	ctx := t.Context()
+	k := openTestKernel(t, filepath.Join(t.TempDir(), "registered-app.db"), mustWindowsIdentity(t, "S-1-5-21-100-200-300-1001"), "host", 0x9c)
+	defer func() { _ = k.Close() }()
+	store := k.PackageLifecycle()
+	install := func(version string, domains []string) Registration {
+		t.Helper()
+		job := beginCommittingJob(t, ctx, store, PackageJobInstall, "release:"+version)
+		r := verifiedRegistrationInput("release:"+version, 1)
+		r.SourceRef = "public-registry-app:v1:nimi.example"
+		r.RawDeclaration = domains
+		c, err := store.CommitPackageRelease(ctx, CommitPackageReleaseInput{JobID: job.JobID, Version: version, Registration: r, LaunchConfigJSON: []byte("{}"), AppInfoJSON: []byte("{}")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Registration
+	}
+	old := install("1.0.0", []string{"runtime.consume"})
+	u, err := store.Begin(ctx, BeginPackageJobInput{AppID: old.AppID, SourceClass: old.SourceClass, Kind: PackageJobUninstall, TargetRef: "release:1.0.0", ProgressBasis: PackageProgressIndeterminate, Cancelable: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u = advanceJob(t, ctx, store, u, PackageJobRemovingPackage, PackageJobProgress{})
+	u = advanceJob(t, ctx, store, u, PackageJobUnregistering, PackageJobProgress{})
+	if _, err := store.CompleteUninstall(ctx, u.JobID, old.RegistrationHandle, old.SourceGeneration, old.DeclarationGeneration); err != nil {
+		t.Fatal(err)
+	}
+	current := install("2.0.0", []string{"app.activity"})
+	if current.RegisteredAppSubject == old.RegisteredAppSubject {
+		t.Fatal("reinstalled subject reused")
+	}
+	save, err := k.Registrations().ResolveSaveSubject(ctx, "account", current.RegisteredAppSubject, func(id string) (bool, error) { return id == old.RegisteredAppSubject, nil })
+	if err != nil || save != old.RegisteredAppSubject {
+		t.Fatalf("verified save owner=%q err=%v", save, err)
+	}
+	for _, r := range []Registration{old, current} {
+		err := k.Registrations().WithRegistrationAuthority(ctx, r.RegisteredAppSubject, r.SourceGeneration, r.DeclarationGeneration, "runtime.consume", func() error { t.Fatal("retired access authorized a new operation"); return nil })
+		if err == nil {
+			t.Fatal("previous grant survived uninstall")
+		}
+	}
+	if err := k.Registrations().WithRegistrationAuthority(ctx, current.RegisteredAppSubject, current.SourceGeneration, current.DeclarationGeneration, "app.activity", func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+}

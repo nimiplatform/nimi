@@ -364,7 +364,7 @@ func (a *publicationAssets) OpenOwnedIntegrationAsset(ctx context.Context, owner
 }
 
 func (a *publicationAssets) AdoptOwnedIntegrationMedia(ctx context.Context, owner appstorage.ManagedOwner, path string, input appstorage.VerifiedAssetInput, guard appstorage.AssetCommitGuard) (appstorage.AssetRecord, error) {
-	return a.store.AdoptGuarded(ctx, owner, path, input, func(candidate appstorage.AssetRecord, publish func() error) error {
+	return a.store.AdoptGuarded(ctx, owner, path, false, input, func(candidate appstorage.AssetRecord, publish func() error) error {
 		a.once.Do(func() { close(a.prepared) })
 		<-a.release
 		return guard(candidate, publish)

@@ -41,6 +41,8 @@
   "checkSyncUnregisteredFiles": "Files kept on disk without an active registration",
   "checkSyncRetainedCache": "Package cache kept for reuse",
   "checkSyncRetainedVersion": "Files kept from a version this Runtime does not support",
+  "checkSyncSupersededJob": "A later setup succeeded for this component",
+  "checkSyncSupersededSelection": "A newer verified selection is in use",
   "checkSyncFinishedJob": "Past setup job",
   "checkSyncVerifyOnUse": "Environment found. Native modules are verified during setup",
   "checkSyncVerifiedMaterial": "Files verified and available for selection",

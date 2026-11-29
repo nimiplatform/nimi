@@ -82,6 +82,10 @@ func (s *Service) CheckSyncManagedOwner(ctx context.Context, dataRoot string, ow
 	if s.localAppJSONStoreErr != nil || s.localAppJSONStore == nil {
 		return false, appstorage.ErrLocalAppJSONUnavailable
 	}
+	owner, err := s.resolveSaveOwner(ctx, owner)
+	if err != nil {
+		return false, err
+	}
 	exists, err := s.localAppJSONStore.Inspect(ctx, owner)
 	if err != nil || !exists {
 		return exists, err

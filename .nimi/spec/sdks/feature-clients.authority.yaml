@@ -338,9 +338,9 @@ units:
     kind: rule
     title: Private storage is subject-scoped and rootless
     modality: must
-    statement: Runtime private storage uses a Runtime-resolved current-account-plus-Registered-App-Subject logical partition and never AppID, while the SDK exposes no physical layout, absolute root, root accessor, account, subject, registration, partition identifier, operation identifier, or authority selector; its admitted storage surface is exactly the three JSON methods plus storage.assets stat, list, streamed write, immutable-source ranged read, idempotent remove, same-partition move, reveal, and artifact adoption; reveal accepts only a canonical App-relative committed asset path and returns only revealed true while the native Host privately resolves and reveals the validated payload file, and tombstoned data remains delete-only owner state that the SDK cannot inspect or rebind.
+    statement: Runtime private storage uses the authenticated account and the save partition resolved from the newly authorized registration under R040, while the SDK exposes no physical layout, absolute root, root accessor, account, subject, registration, partition identifier, operation identifier, or authority selector; its admitted storage surface is exactly the three JSON methods plus storage.assets stat, list, streamed write, immutable-source ranged read, idempotent remove, same-partition move, reveal, and artifact adoption; reveal accepts only a canonical App-relative committed asset path and returns only revealed true while the native Host privately resolves and reveals the validated payload file, and eligible installed App saves reopen through the same SDK methods without an SDK-selected owner or reuse of the old authorization.
     condition: Whenever local-app private storage is accessed or projected.
-    failure: Reject physical-layout exposure, root accessors, subject or partition selectors, and tombstone rebinds.
+    failure: Reject physical-layout exposure, root accessors, caller-selected save owners and reuse of revoked subjects.
     relations:
       - type: applies_to
         target: definition.nimi.platform.app-ecosystem.registered-app-subject
@@ -364,9 +364,9 @@ units:
     kind: rule
     title: Uninstall never grants destructive App data authority
     modality: must
-    statement: An admitted source-qualified immutable uninstall uses the protected Desktop machine-product lifecycle contract and does not grant the ordinary SDK App client a delete-data prompt, force-delete action, retain-or-delete choice, absolute data path, size-derived deletion decision or direct filesystem mutation. A Registered App Subject tombstone leaves retained durable data as Runtime-owned delete-only state that reinstall, reauthorization, the same App id, project or SDK inventory composition cannot rebind; any separate data deletion requires its exact owner-admitted operation and confirmation.
+    statement: An admitted source-qualified immutable uninstall uses the protected Desktop machine-product lifecycle contract and does not grant the ordinary SDK App client a delete-data prompt, force-delete action, retain-or-delete choice, absolute data path, size-derived deletion decision or direct filesystem mutation. Runtime revokes the uninstalled registration and retains its account-scoped saves for a qualifying reinstall under P-NAPP-015a. The SDK cannot choose the predecessor or access a save without a newly admitted registration. Data deletion requires its own admitted operation and confirmation.
     condition: Whenever local-app data deletion is approached.
-    failure: Reject ordinary App deletion surfaces, unadmitted data cleanup, subject or partition rebind and pseudo-success cleanup.
+    failure: Reject ordinary App deletion surfaces, unadmitted cleanup, revived authorization or caller-directed save rebinding.
     relations:
       - type: applies_to
         target: definition.nimi.sdks.feature-clients.app-client-plane

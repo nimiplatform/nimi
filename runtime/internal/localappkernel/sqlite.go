@@ -359,6 +359,14 @@ func (kernel *Kernel) initialize(ctx context.Context) error {
 		`CREATE UNIQUE INDEX IF NOT EXISTS current_host_binding_slot
 			ON current_host_binding(host_install_id, local_os_user_scope, binding_slot)
 			WHERE binding_slot <> ''`,
+		`CREATE TABLE IF NOT EXISTS installed_app_save_binding (
+			host_install_id TEXT NOT NULL, local_os_user_scope TEXT NOT NULL, account_id TEXT NOT NULL,
+			registration_handle TEXT NOT NULL, storage_subject TEXT NOT NULL,
+			PRIMARY KEY(host_install_id, local_os_user_scope, account_id, registration_handle),
+			FOREIGN KEY(host_install_id, local_os_user_scope, registration_handle)
+				REFERENCES current_host_binding(host_install_id, local_os_user_scope, registration_handle),
+			FOREIGN KEY(storage_subject) REFERENCES canonical_registration(registered_app_subject)
+		)`,
 		`CREATE TRIGGER IF NOT EXISTS canonical_registration_identity_immutable
 		BEFORE UPDATE ON canonical_registration
 		WHEN OLD.registration_handle <> NEW.registration_handle

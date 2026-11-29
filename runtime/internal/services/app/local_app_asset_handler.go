@@ -28,7 +28,7 @@ var (
 )
 
 func (s *Service) StatLocalAppAsset(ctx context.Context, req *runtimev1.StatLocalAppAssetRequest) (*runtimev1.StatLocalAppAssetResponse, error) {
-	decision, err := s.localAppStorageDecision(ctx, accountservice.LocalAppOperationStorageAssetStat)
+	_, owner, err := s.localAppStorageDecision(ctx, accountservice.LocalAppOperationStorageAssetStat)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +39,7 @@ func (s *Service) StatLocalAppAsset(ctx context.Context, req *runtimev1.StatLoca
 	if err != nil {
 		return nil, localAppAssetFailure(err)
 	}
-	record, err := store.Stat(ctx, localAppAssetOwner(decision), req.GetRelativePath())
+	record, err := store.Stat(ctx, owner, req.GetRelativePath())
 	if err != nil {
 		return nil, localAppAssetFailure(err)
 	}
@@ -47,7 +47,7 @@ func (s *Service) StatLocalAppAsset(ctx context.Context, req *runtimev1.StatLoca
 }
 
 func (s *Service) ListLocalAppAssets(ctx context.Context, req *runtimev1.ListLocalAppAssetsRequest) (*runtimev1.ListLocalAppAssetsResponse, error) {
-	decision, err := s.localAppStorageDecision(ctx, accountservice.LocalAppOperationStorageAssetList)
+	_, owner, err := s.localAppStorageDecision(ctx, accountservice.LocalAppOperationStorageAssetList)
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +58,7 @@ func (s *Service) ListLocalAppAssets(ctx context.Context, req *runtimev1.ListLoc
 	if err != nil {
 		return nil, localAppAssetFailure(err)
 	}
-	page, err := store.List(ctx, localAppAssetOwner(decision), req.GetPrefix(), req.GetCursor(), int(req.GetPageSize()))
+	page, err := store.List(ctx, owner, req.GetPrefix(), req.GetCursor(), int(req.GetPageSize()))
 	if err != nil {
 		return nil, localAppAssetFailure(err)
 	}
@@ -74,7 +74,7 @@ func (s *Service) WriteLocalAppAsset(stream runtimev1.RuntimeAppService_WriteLoc
 	if stream == nil {
 		return localAppAssetFailure(errLocalAppAssetFrameInvalid)
 	}
-	decision, err := s.localAppStorageDecision(stream.Context(), accountservice.LocalAppOperationStorageAssetWrite)
+	decision, owner, err := s.localAppStorageDecision(stream.Context(), accountservice.LocalAppOperationStorageAssetWrite)
 	if err != nil {
 		return err
 	}
@@ -101,7 +101,7 @@ func (s *Service) WriteLocalAppAsset(stream runtimev1.RuntimeAppService_WriteLoc
 	source := &localAppAssetWriteSource{stream: stream}
 	var commitErr error
 	record, err := store.WriteGuarded(
-		stream.Context(), localAppAssetOwner(decision), metadata.GetRelativePath(), metadata.GetMediaType(), metadata.GetOverwrite(), source,
+		stream.Context(), owner, metadata.GetRelativePath(), metadata.GetMediaType(), metadata.GetOverwrite(), source,
 		func(_ appstorage.AssetRecord, commit func() error) error {
 			commitErr = s.commitLocalAppStorage(stream.Context(), localappop.IngressStorageAssetWrite, decision, commit)
 			return commitErr
@@ -120,7 +120,7 @@ func (s *Service) ReadLocalAppAsset(req *runtimev1.ReadLocalAppAssetRequest, str
 	if stream == nil {
 		return localAppAssetFailure(appstorage.ErrAssetUnavailable)
 	}
-	decision, err := s.localAppStorageDecision(stream.Context(), accountservice.LocalAppOperationStorageAssetRead)
+	_, owner, err := s.localAppStorageDecision(stream.Context(), accountservice.LocalAppOperationStorageAssetRead)
 	if err != nil {
 		return err
 	}
@@ -131,7 +131,7 @@ func (s *Service) ReadLocalAppAsset(req *runtimev1.ReadLocalAppAssetRequest, str
 	if err != nil {
 		return localAppAssetFailure(err)
 	}
-	source, err := store.Open(stream.Context(), localAppAssetOwner(decision), req.GetRelativePath())
+	source, err := store.Open(stream.Context(), owner, req.GetRelativePath())
 	if err != nil {
 		return localAppAssetFailure(err)
 	}
@@ -184,7 +184,7 @@ func (s *Service) ReadLocalAppAsset(req *runtimev1.ReadLocalAppAssetRequest, str
 }
 
 func (s *Service) RemoveLocalAppAsset(ctx context.Context, req *runtimev1.RemoveLocalAppAssetRequest) (*runtimev1.RemoveLocalAppAssetResponse, error) {
-	decision, err := s.localAppStorageDecision(ctx, accountservice.LocalAppOperationStorageAssetRemove)
+	decision, owner, err := s.localAppStorageDecision(ctx, accountservice.LocalAppOperationStorageAssetRemove)
 	if err != nil {
 		return nil, err
 	}
@@ -195,7 +195,14 @@ func (s *Service) RemoveLocalAppAsset(ctx context.Context, req *runtimev1.Remove
 	if err != nil {
 		return nil, localAppAssetFailure(err)
 	}
-	removed, err := store.Remove(ctx, localAppAssetOwner(decision), req.GetRelativePath())
+	var commitErr error
+	removed, err := store.RemoveGuarded(ctx, owner, req.GetRelativePath(), func(commit func() error) error {
+		commitErr = s.commitLocalAppStorage(ctx, localappop.IngressStorageAssetRemove, decision, commit)
+		return commitErr
+	})
+	if commitErr != nil {
+		return nil, localAppStorageCommitFailure(commitErr)
+	}
 	if err != nil {
 		return nil, localAppAssetFailure(err)
 	}
@@ -203,7 +210,7 @@ func (s *Service) RemoveLocalAppAsset(ctx context.Context, req *runtimev1.Remove
 }
 
 func (s *Service) MoveLocalAppAsset(ctx context.Context, req *runtimev1.MoveLocalAppAssetRequest) (*runtimev1.MoveLocalAppAssetResponse, error) {
-	decision, err := s.localAppStorageDecision(ctx, accountservice.LocalAppOperationStorageAssetMove)
+	decision, owner, err := s.localAppStorageDecision(ctx, accountservice.LocalAppOperationStorageAssetMove)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +221,14 @@ func (s *Service) MoveLocalAppAsset(ctx context.Context, req *runtimev1.MoveLoca
 	if err != nil {
 		return nil, localAppAssetFailure(err)
 	}
-	record, err := store.Move(ctx, localAppAssetOwner(decision), req.GetFromRelativePath(), req.GetToRelativePath(), req.GetOverwrite())
+	var commitErr error
+	record, err := store.MoveGuarded(ctx, owner, req.GetFromRelativePath(), req.GetToRelativePath(), req.GetOverwrite(), func(commit func() error) error {
+		commitErr = s.commitLocalAppStorage(ctx, localappop.IngressStorageAssetMove, decision, commit)
+		return commitErr
+	})
+	if commitErr != nil {
+		return nil, localAppStorageCommitFailure(commitErr)
+	}
 	if err != nil {
 		return nil, localAppAssetFailure(err)
 	}
@@ -223,7 +237,7 @@ func (s *Service) MoveLocalAppAsset(ctx context.Context, req *runtimev1.MoveLoca
 
 // @nimi-authority: rule.nimi.platform.core-protocol.p-proto-046
 func (s *Service) RevealLocalAppAsset(ctx context.Context, req *runtimev1.RevealLocalAppAssetRequest) (*runtimev1.RevealLocalAppAssetResponse, error) {
-	decision, err := s.localAppStorageDecision(ctx, accountservice.LocalAppOperationStorageAssetReveal)
+	decision, owner, err := s.localAppStorageDecision(ctx, accountservice.LocalAppOperationStorageAssetReveal)
 	if err != nil {
 		return nil, err
 	}
@@ -234,7 +248,7 @@ func (s *Service) RevealLocalAppAsset(ctx context.Context, req *runtimev1.Reveal
 	if err != nil {
 		return nil, localAppAssetFailure(err)
 	}
-	record, absolutePath, err := s.resolveNativeAssetReveal(ctx, store, decision, req.GetRelativePath())
+	record, absolutePath, err := s.resolveNativeAssetReveal(ctx, store, decision, owner, req.GetRelativePath())
 	if err != nil {
 		return nil, localAppAssetFailure(err)
 	}
@@ -261,6 +275,10 @@ func (s *Service) AdoptLocalAppArtifact(ctx context.Context, req *runtimev1.Adop
 	if err := ctx.Err(); err != nil {
 		return nil, localAppAssetFailure(err)
 	}
+	owner, err := s.resolveSaveOwner(ctx, localAppAssetOwner(decision))
+	if err != nil {
+		return nil, localAppAssetFailure(err)
+	}
 	source, err := runtimeartifact.OpenAuthorizedLocalAppArtifact(ctx, s.localDevelopmentArtifacts, req.GetArtifactId(), runtimeartifact.LocalAppArtifactOwner{
 		AccountID: decision.AccountID, RegisteredAppSubject: decision.RegisteredAppSubject,
 	}, runtimeartifact.LocalAppArtifactUseAdoption)
@@ -272,12 +290,19 @@ func (s *Service) AdoptLocalAppArtifact(ctx context.Context, req *runtimev1.Adop
 		_ = source.Body.Close()
 		return nil, localAppAssetFailure(err)
 	}
-	record, err := store.Adopt(ctx, localAppAssetOwner(decision), targetPath, req.GetOverwrite(), appstorage.VerifiedAssetInput{
+	var commitErr error
+	record, err := store.AdoptGuarded(ctx, owner, targetPath, req.GetOverwrite(), appstorage.VerifiedAssetInput{
 		MediaType: source.Record.MimeType,
 		SizeBytes: source.Record.SizeBytes,
 		SHA256:    source.Record.ContentSHA256,
 		Body:      source.Body,
+	}, func(_ appstorage.AssetRecord, commit func() error) error {
+		commitErr = s.commitLocalAppStorage(ctx, localappop.IngressArtifactAdoptToStorage, decision, commit)
+		return commitErr
 	})
+	if commitErr != nil {
+		return nil, localAppStorageCommitFailure(commitErr)
+	}
 	if errors.Is(err, appstorage.ErrAssetCorrupt) {
 		return nil, localAppArtifactUnavailable()
 	}
@@ -409,6 +434,10 @@ func (s *Service) OpenOwnedAudioPreparationSource(ctx context.Context, owner app
 	if err != nil {
 		return nil, err
 	}
+	owner, err = s.resolveSaveOwner(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
 	return store.Open(ctx, owner, relativePath)
 }
 
@@ -425,6 +454,10 @@ func (s *Service) OpenOwnedIntegrationAsset(ctx context.Context, owner appstorag
 	if err != nil {
 		return nil, err
 	}
+	owner, err = s.resolveSaveOwner(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
 	return store.Open(ctx, owner, relativePath)
 }
 
@@ -436,7 +469,14 @@ func (s *Service) AdoptOwnedIntegrationMedia(ctx context.Context, owner appstora
 		}
 		return appstorage.AssetRecord{}, err
 	}
-	return store.AdoptGuarded(ctx, owner, relativePath, input, guard)
+	owner, err = s.resolveSaveOwner(ctx, owner)
+	if err != nil {
+		if input.Body != nil {
+			_ = input.Body.Close()
+		}
+		return appstorage.AssetRecord{}, err
+	}
+	return store.AdoptGuarded(ctx, owner, relativePath, false, input, guard)
 }
 
 func projectLocalAppAsset(record appstorage.AssetRecord) *runtimev1.LocalAppAssetRecord {

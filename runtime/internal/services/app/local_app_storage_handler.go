@@ -8,6 +8,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/appstorage"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc/codes"
@@ -15,14 +16,13 @@ import (
 )
 
 func (s *Service) ReadLocalAppStorageJson(ctx context.Context, req *runtimev1.ReadLocalAppStorageJsonRequest) (*runtimev1.ReadLocalAppStorageJsonResponse, error) {
-	decision, err := s.localAppStorageDecision(ctx, accountservice.LocalAppOperationStorageJSONRead)
+	decision, owner, err := s.localAppStorageDecision(ctx, accountservice.LocalAppOperationStorageJSONRead)
 	if err != nil {
 		return nil, err
 	}
 	if req == nil {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_APP_STORAGE_PATH_INVALID)
 	}
-	owner := appstorage.ManagedOwner{AccountID: decision.AccountID, RegisteredAppSubject: decision.RegisteredAppSubject}
 	document, readErr := s.localAppJSONStore.Read(ctx, owner, req.GetRelativePath())
 	if readErr != nil {
 		return nil, localAppStorageFailure(readErr)
@@ -38,14 +38,13 @@ func (s *Service) ReadLocalAppStorageJson(ctx context.Context, req *runtimev1.Re
 }
 
 func (s *Service) WriteLocalAppStorageJson(ctx context.Context, req *runtimev1.WriteLocalAppStorageJsonRequest) (*runtimev1.WriteLocalAppStorageJsonResponse, error) {
-	decision, err := s.localAppStorageDecision(ctx, accountservice.LocalAppOperationStorageJSONWrite)
+	decision, owner, err := s.localAppStorageDecision(ctx, accountservice.LocalAppOperationStorageJSONWrite)
 	if err != nil {
 		return nil, err
 	}
 	if req == nil {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
-	owner := appstorage.ManagedOwner{AccountID: decision.AccountID, RegisteredAppSubject: decision.RegisteredAppSubject}
 	var commitErr error
 	document, writeErr := s.localAppJSONStore.Write(ctx, owner, req.GetRelativePath(), req.GetJsonValue(), func(commit func() error) error {
 		commitErr = s.commitLocalAppStorage(ctx, localappop.IngressStorageJSONWrite, decision, commit)
@@ -65,14 +64,13 @@ func (s *Service) WriteLocalAppStorageJson(ctx context.Context, req *runtimev1.W
 }
 
 func (s *Service) RemoveLocalAppStorageJson(ctx context.Context, req *runtimev1.RemoveLocalAppStorageJsonRequest) (*runtimev1.RemoveLocalAppStorageJsonResponse, error) {
-	decision, err := s.localAppStorageDecision(ctx, accountservice.LocalAppOperationStorageJSONRemove)
+	decision, owner, err := s.localAppStorageDecision(ctx, accountservice.LocalAppOperationStorageJSONRemove)
 	if err != nil {
 		return nil, err
 	}
 	if req == nil {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_APP_STORAGE_PATH_INVALID)
 	}
-	owner := appstorage.ManagedOwner{AccountID: decision.AccountID, RegisteredAppSubject: decision.RegisteredAppSubject}
 	var commitErr error
 	removed, removeErr := s.localAppJSONStore.Remove(ctx, owner, req.GetRelativePath(), func(commit func() error) error {
 		commitErr = s.commitLocalAppStorage(ctx, localappop.IngressStorageJSONRemove, decision, commit)
@@ -87,12 +85,12 @@ func (s *Service) RemoveLocalAppStorageJson(ctx context.Context, req *runtimev1.
 	return &runtimev1.RemoveLocalAppStorageJsonResponse{Removed: removed, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}, nil
 }
 
-func (s *Service) localAppStorageDecision(ctx context.Context, operation accountservice.LocalAppOperation) (accountservice.LocalAppCallerDecision, error) {
+func (s *Service) localAppStorageDecision(ctx context.Context, operation accountservice.LocalAppOperation) (accountservice.LocalAppCallerDecision, appstorage.ManagedOwner, error) {
 	if s == nil || strings.TrimSpace(s.appStorageDataRoot) == "" || s.localAppJSONStoreErr != nil || s.localAppJSONStore == nil {
-		return accountservice.LocalAppCallerDecision{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+		return accountservice.LocalAppCallerDecision{}, appstorage.ManagedOwner{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 	}
 	if err := ctx.Err(); err != nil {
-		return accountservice.LocalAppCallerDecision{}, status.FromContextError(err).Err()
+		return accountservice.LocalAppCallerDecision{}, appstorage.ManagedOwner{}, status.FromContextError(err).Err()
 	}
 	decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(ctx)
 	if !ok || decision.Operation != operation || decision.AuthorityClass != localappop.AuthorityClassBase ||
@@ -100,9 +98,29 @@ func (s *Service) localAppStorageDecision(ctx context.Context, operation account
 		strings.TrimSpace(decision.AccountID) == "" || decision.AccountID != strings.TrimSpace(decision.AccountID) ||
 		strings.TrimSpace(decision.RegisteredAppSubject) == "" || decision.RegisteredAppSubject != strings.TrimSpace(decision.RegisteredAppSubject) ||
 		decision.ExpiresAt.IsZero() || !s.now().UTC().Before(decision.ExpiresAt.UTC()) {
-		return accountservice.LocalAppCallerDecision{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE)
+		return accountservice.LocalAppCallerDecision{}, appstorage.ManagedOwner{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE)
 	}
-	return decision, nil
+	owner, err := s.resolveSaveOwner(ctx, localAppAssetOwner(decision))
+	if err != nil {
+		return accountservice.LocalAppCallerDecision{}, appstorage.ManagedOwner{}, localAppStorageFailure(err)
+	}
+	return decision, owner, nil
+}
+
+// Only the storage calls receive the retained partition. Session checks and
+// authorization of Jobs and source artifacts continue to receive the live subject.
+// @nimi-authority: rule.nimi.runtime.app-surface.r040
+func (s *Service) resolveSaveOwner(ctx context.Context, caller appstorage.ManagedOwner) (appstorage.ManagedOwner, error) {
+	if s.localAppKernel == nil {
+		return caller, nil
+	}
+	key, err := s.localAppKernel.Registrations().ResolveSaveSubject(ctx, caller.AccountID, caller.RegisteredAppSubject, func(prior string) (bool, error) {
+		return appstorage.HasCommittedSave(ctx, s.appStorageStateDirectory(), appstorage.ManagedOwner{AccountID: caller.AccountID, RegisteredAppSubject: prior})
+	})
+	if err != nil {
+		return appstorage.ManagedOwner{}, err
+	}
+	return appstorage.ManagedOwner{AccountID: caller.AccountID, RegisteredAppSubject: key}, nil
 }
 
 // The owner was captured before preparation/queueing. Fresh admission must
@@ -132,7 +150,7 @@ func localAppStorageFailure(err error) error {
 		return status.FromContextError(err).Err()
 	case errors.Is(err, appstorage.ErrLocalAppJSONPathInvalid):
 		return grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_APP_STORAGE_PATH_INVALID, err, options)
-	case errors.Is(err, appstorage.ErrLocalAppJSONNotFound):
+	case errors.Is(err, appstorage.ErrLocalAppJSONNotFound), errors.Is(err, localappkernel.ErrNotFound), errors.Is(err, localappkernel.ErrRegistrationTombstoned):
 		return grpcerr.WrapWithReasonCode(codes.NotFound, runtimev1.ReasonCode_APP_STORAGE_ENTRY_NOT_FOUND, err, options)
 	case errors.Is(err, appstorage.ErrLocalAppJSONQuota):
 		return grpcerr.WrapWithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_APP_STORAGE_QUOTA_EXCEEDED, err, options)

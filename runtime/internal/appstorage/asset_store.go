@@ -194,7 +194,7 @@ func (store *AssetStore) WriteGuarded(ctx context.Context, owner ManagedOwner, r
 }
 
 // @nimi-authority: rule.nimi.runtime.app-surface.integration-asset-commit
-func (store *AssetStore) AdoptGuarded(ctx context.Context, owner ManagedOwner, relativePath string, input VerifiedAssetInput, guard AssetCommitGuard) (AssetRecord, error) {
+func (store *AssetStore) AdoptGuarded(ctx context.Context, owner ManagedOwner, relativePath string, overwrite bool, input VerifiedAssetInput, guard AssetCommitGuard) (AssetRecord, error) {
 	if guard == nil {
 		if input.Body != nil {
 			_ = input.Body.Close()
@@ -202,7 +202,7 @@ func (store *AssetStore) AdoptGuarded(ctx context.Context, owner ManagedOwner, r
 		return AssetRecord{}, ErrAssetUnavailable
 	}
 	verification := &assetVerification{SizeBytes: input.SizeBytes, SHA256: strings.ToLower(strings.TrimSpace(input.SHA256))}
-	return store.write(ctx, owner, relativePath, input.MediaType, false, input.Body, verification, guard, "")
+	return store.write(ctx, owner, relativePath, input.MediaType, overwrite, input.Body, verification, guard, "")
 }
 
 type assetVerification struct {
@@ -520,6 +520,15 @@ func (store *AssetStore) List(ctx context.Context, owner ManagedOwner, prefix st
 }
 
 func (store *AssetStore) Remove(ctx context.Context, owner ManagedOwner, relativePath string) (bool, error) {
+	return store.RemoveGuarded(ctx, owner, relativePath, commitStorageMutation)
+}
+
+func commitStorageMutation(commit func() error) error { return commit() }
+
+func (store *AssetStore) RemoveGuarded(ctx context.Context, owner ManagedOwner, relativePath string, guard CommitGuard) (bool, error) {
+	if guard == nil {
+		return false, ErrAssetUnavailable
+	}
 	normalizedPath, err := NormalizeAssetRelativePath(relativePath)
 	if err != nil {
 		return false, err
@@ -546,19 +555,29 @@ func (store *AssetStore) Remove(ctx context.Context, owner ManagedOwner, relativ
 	if err := store.ensureAssetIndex(ctx, state, objectsRoot); err != nil {
 		return false, err
 	}
-	if err := store.invalidateReveal(target); err != nil {
-		return false, err
-	}
-	if err := removeAssetPayload(target); err != nil {
-		state.indexReady = false
-		return false, ErrAssetUnavailable
-	}
-	state.updateAsset(normalizedPath, nil)
-	removeEmptyAssetParents(objectsRoot, filepath.Dir(target))
-	return true, nil
+	err = guard(func() error {
+		if err := store.invalidateReveal(target); err != nil {
+			return err
+		}
+		if err := removeAssetPayload(target); err != nil {
+			state.indexReady = false
+			return ErrAssetUnavailable
+		}
+		state.updateAsset(normalizedPath, nil)
+		removeEmptyAssetParents(objectsRoot, filepath.Dir(target))
+		return nil
+	})
+	return err == nil, err
 }
 
 func (store *AssetStore) Move(ctx context.Context, owner ManagedOwner, from string, to string, overwrite bool) (AssetRecord, error) {
+	return store.MoveGuarded(ctx, owner, from, to, overwrite, commitStorageMutation)
+}
+
+func (store *AssetStore) MoveGuarded(ctx context.Context, owner ManagedOwner, from string, to string, overwrite bool, guard CommitGuard) (AssetRecord, error) {
+	if guard == nil {
+		return AssetRecord{}, ErrAssetUnavailable
+	}
 	fromPath, err := NormalizeAssetRelativePath(from)
 	if err != nil {
 		return AssetRecord{}, err
@@ -594,17 +613,23 @@ func (store *AssetStore) Move(ctx context.Context, owner ManagedOwner, from stri
 	if err := store.ensureAssetIndex(ctx, state, objectsRoot); err != nil {
 		return AssetRecord{}, err
 	}
-	if err := store.invalidateReveal(fromTarget, toTarget); err != nil {
+	err = guard(func() error {
+		if err := store.invalidateReveal(fromTarget, toTarget); err != nil {
+			return err
+		}
+		if err := moveAssetPayload(fromTarget, toTarget); err != nil {
+			state.indexReady = false
+			return ErrAssetUnavailable
+		}
+		removeEmptyAssetParents(objectsRoot, filepath.Dir(fromTarget))
+		record.RelativePath = toPath
+		state.updateAsset(fromPath, nil)
+		state.updateAsset(toPath, &record)
+		return nil
+	})
+	if err != nil {
 		return AssetRecord{}, err
 	}
-	if err := moveAssetPayload(fromTarget, toTarget); err != nil {
-		state.indexReady = false
-		return AssetRecord{}, ErrAssetUnavailable
-	}
-	removeEmptyAssetParents(objectsRoot, filepath.Dir(fromTarget))
-	record.RelativePath = toPath
-	state.updateAsset(fromPath, nil)
-	state.updateAsset(toPath, &record)
 	return record, nil
 }
 

@@ -39,6 +39,8 @@ func (adoptionPatternReader) Read(target []byte) (int, error) {
 }
 
 func TestLocalAppArtifactAdoptionStreamsLargeVerifiedSourceAndDetachesLifecycle(t *testing.T) {
+	f, admit := newLocalAppAssetFixture(t, "runtime.consume")
+	service := f.service
 	artifacts, err := runtimeartifact.NewDiskStore(filepath.Join(t.TempDir(), "runtime-artifacts"))
 	if err != nil {
 		t.Fatal(err)
@@ -47,17 +49,14 @@ func TestLocalAppArtifactAdoptionStreamsLargeVerifiedSourceAndDetachesLifecycle(
 	if err := artifacts.PutStream(context.Background(), "large-video", runtimeartifact.ArtifactRecord{
 		MimeType: "video/mp4",
 		Owner: &runtimeartifact.ArtifactOwner{
-			SubjectUserID: "account-a", RegisteredAppSubject: "subject-a", AppID: "producer-metadata-only",
+			SubjectUserID: "account-1", RegisteredAppSubject: f.registration.RegisteredAppSubject, AppID: "producer-metadata-only",
 		},
 	}, io.NopCloser(io.LimitReader(adoptionPatternReader{}, sizeBytes))); err != nil {
 		t.Fatal(err)
 	}
-	service := newTestService(
-		WithAppStorageDataRoot(t.TempDir()),
-		WithLocalDevelopmentAuthority(nil, nil, nil, artifacts),
-	)
+	service.localDevelopmentArtifacts = artifacts
 	response, err := service.AdoptLocalAppArtifact(
-		localAppAdoptionTestContext(context.Background(), "account-a", "subject-a", "runtime.consume"),
+		admit(localappop.IngressArtifactAdoptToStorage),
 		&runtimev1.AdoptLocalAppArtifactRequest{ArtifactId: "large-video", RelativePath: "media/large.mp4"},
 	)
 	if err != nil {
@@ -75,7 +74,7 @@ func TestLocalAppArtifactAdoptionStreamsLargeVerifiedSourceAndDetachesLifecycle(
 	if err != nil {
 		t.Fatal(err)
 	}
-	opened, err := assetStore.Open(context.Background(), appstorage.ManagedOwner{AccountID: "account-a", RegisteredAppSubject: "subject-a"}, "media/large.mp4")
+	opened, err := assetStore.Open(context.Background(), appstorage.ManagedOwner{AccountID: "account-1", RegisteredAppSubject: f.registration.RegisteredAppSubject}, "media/large.mp4")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,17 +120,19 @@ func TestLocalAppArtifactAdoptionUnavailableClassHasNoOracleOrTargetMutation(t *
 }
 
 func TestLocalAppArtifactAdoptionDerivesRealExtensionFromVerifiedMIME(t *testing.T) {
+	f, admit := newLocalAppAssetFixture(t, "runtime.consume")
+	service := f.service
 	artifacts := runtimeartifact.NewMemoryStore()
 	payload := []byte("RIFF....WAVEpayload")
 	if err := artifacts.Put("music-wav", runtimeartifact.ArtifactRecord{
 		Bytes: payload, MimeType: "audio/wav",
-		Owner: &runtimeartifact.ArtifactOwner{SubjectUserID: "account-a", RegisteredAppSubject: "subject-a", AppID: "producer"},
+		Owner: &runtimeartifact.ArtifactOwner{SubjectUserID: "account-1", RegisteredAppSubject: f.registration.RegisteredAppSubject, AppID: "producer"},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	service := newTestService(WithAppStorageDataRoot(t.TempDir()), WithLocalDevelopmentAuthority(nil, nil, nil, artifacts))
+	service.localDevelopmentArtifacts = artifacts
 	response, err := service.AdoptLocalAppArtifact(
-		localAppAdoptionTestContext(context.Background(), "account-a", "subject-a", "runtime.consume"),
+		admit(localappop.IngressArtifactAdoptToStorage),
 		&runtimev1.AdoptLocalAppArtifactRequest{ArtifactId: "music-wav", RelativePath: "media/music/run.asset"},
 	)
 	if err != nil {
@@ -144,7 +145,7 @@ func TestLocalAppArtifactAdoptionDerivesRealExtensionFromVerifiedMIME(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, target, err := store.ResolveRevealTarget(context.Background(), appstorage.ManagedOwner{AccountID: "account-a", RegisteredAppSubject: "subject-a"}, "media/music/run.wav")
+	_, target, err := store.ResolveRevealTarget(context.Background(), appstorage.ManagedOwner{AccountID: "account-1", RegisteredAppSubject: f.registration.RegisteredAppSubject}, "media/music/run.wav")
 	if err != nil {
 		t.Fatal(err)
 	}

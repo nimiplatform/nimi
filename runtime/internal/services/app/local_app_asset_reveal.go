@@ -14,9 +14,9 @@ import (
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 )
 
-func (s *Service) resolveNativeAssetReveal(ctx context.Context, store *appstorage.AssetStore, d accountservice.LocalAppCallerDecision, path string) (appstorage.AssetRecord, string, error) {
+func (s *Service) resolveNativeAssetReveal(ctx context.Context, store *appstorage.AssetStore, d accountservice.LocalAppCallerDecision, owner appstorage.ManagedOwner, path string) (appstorage.AssetRecord, string, error) {
 	if s.finderViews == nil {
-		return store.ResolveRevealTarget(ctx, localAppAssetOwner(d), path)
+		return store.ResolveRevealTarget(ctx, owner, path)
 	}
 	// Only a verified local macOS connection has an OS principal. Remote
 	// requests and caller-selected uid/path values cannot authorize a view.
@@ -30,7 +30,7 @@ func (s *Service) resolveNativeAssetReveal(ctx context.Context, store *appstorag
 		return appstorage.AssetRecord{}, "", appstorage.ErrAssetUnavailable
 	}
 	if int(uid) == os.Geteuid() {
-		return store.ResolveRevealTarget(ctx, localAppAssetOwner(d), path)
+		return store.ResolveRevealTarget(ctx, owner, path)
 	}
 	handle, ok := conn.Session()
 	if !ok || handle.SessionID != d.SessionID {
@@ -48,7 +48,7 @@ func (s *Service) resolveNativeAssetReveal(ctx context.Context, store *appstorag
 			return appstorage.AssetRecord{}, "", appstorage.ErrAssetUnavailable
 		}
 	}
-	return store.PublishVerifiedReveal(ctx, localAppAssetOwner(d), path, session, uint32(uid), func(commit func() error) error {
+	return store.PublishVerifiedReveal(ctx, owner, path, session, uint32(uid), func(commit func() error) error {
 		return s.commitLocalAppStorage(ctx, localappop.IngressStorageAssetReveal, d, commit)
 	})
 }

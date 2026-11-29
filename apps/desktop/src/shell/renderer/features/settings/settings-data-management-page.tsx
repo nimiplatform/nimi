@@ -32,6 +32,7 @@ type CheckSyncResource = NonNullable<DesktopRendererCheckSyncProjection['run']>[
 
 function checkSyncNote(resource: CheckSyncResource) {
   if (resource.nextAction) return null;
+  if (resource.status === 'failed' && resource.reason === 'ENVIRONMENT_JOB_SUPERSEDED') return 'checkSyncSupersededJob';
   if (resource.status === 'unknown') {
     switch (resource.reason) {
       case 'OWNER_MATERIAL_UNRECOGNIZED':
@@ -46,6 +47,8 @@ function checkSyncNote(resource: CheckSyncResource) {
   }
   if (resource.status === 'unavailable') {
     switch (resource.reason) {
+      case 'ENVIRONMENT_SELECTION_SUPERSEDED':
+        return 'checkSyncSupersededSelection';
       case 'ENVIRONMENT_JOB_NOT_PORTABLE':
         return 'checkSyncFinishedJob';
       case 'PYTHON_PROFILE_ACTIVATION_VERIFICATION_REQUIRED':

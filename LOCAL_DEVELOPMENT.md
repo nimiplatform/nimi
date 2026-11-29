@@ -86,7 +86,7 @@ pnpm doctor:dev -- --host source --realm local
 
 在仓库根运行 `pnpm build:macos:release`，通过正式签名和公证流程构建 macOS PKG。退出 Nimi 后用正式卸载脚本，再安装新 PKG。官网下载的包和本地正式构建的包使用同一个安装槽。普通重装保留原数据目录和安装态状态。
 
-在 Home 中卸载 App 会解除当前登记，并保留用户项目和存档。同一版本仍有安装使用时会保留程序文件，最后一次卸载会释放程序空间。系统仍占用文件时，可以在「设置 → 存储与数据」运行「检查与同步」重试清理。
+在 Home 中卸载 App 会撤销本次登记和授权，保留项目和存档。同一账户在原环境重装同一 Registry App，或重新导入已安装过的同一份本地程序，可在新会话里直接打开原存档。同一版本仍有安装使用时会保留程序文件，最后一次卸载会释放程序空间。系统仍占用文件时，可以在「设置 → 存储与数据」运行「检查与同步」重试清理。
 
 ### 切换会影响什么
 
@@ -99,7 +99,7 @@ macOS 上，在 `pnpm dev:desktop` 的终端按一次 `Ctrl+C`，启动器会让
 | Realm 和账号 | Realm 管理云端账号和业务库。Runtime 按操作系统用户在其受保护的状态目录保管当前登录材料，其中记录登录时的 API origin 和 Realm 返回的环境 ID。恢复时 origin 不匹配会尝试清除旧凭据并要求重新登录。 |
 | 源码安装身份 | 当前用户的 `RuntimeLocalDevelopment/official`、`RuntimeLocalDevelopment/local` 分别保留 `runtime/installation.json` 的 Runtime ID、Product Control 的 `.nimi/nimi.json`（安装 ID 和 dataRoot 选择）以及开发模式的 `runtime/local-development.db`。**两个不同的 local 部署会选中同一目录**，即使更改 API 地址或 `NIMI_DEV_REALM_ENVIRONMENT_ID`。同一地址背后的部署发生变化时，进程探测也无法识别它。 |
 | 主 Runtime 绑定 | Realm 保管账号的主绑定。本机证明密钥按 Product Control 安装 ID、操作系统用户、Realm 环境 ID 和账号 ID 区分。切回原环境需要原绑定和对应密钥仍有效。新环境提示其他主机已绑定时，先核对测试账号。重新初始化会改变 Web、Android 等远程客户端连接的主机。 |
-| App 登记、数据与会话 | 当前宿主按安装 ID 与操作系统用户查找登记。Runtime 托管的 App 存储按操作系统用户、账号和登记主体分区。Electron 浏览器配置按安装 ID、操作系统用户和登记主体定位。Runtime 重启后须建立新会话，使用原账号和登记可以继续访问对应的持久数据。App 自管的项目文件按该 App 的保存及打开方式核对。 |
+| App 登记、数据与会话 | 当前宿主按安装 ID 与操作系统用户查找登记。Runtime 在当前环境和操作系统用户范围内，按账户与已确认的 App 安装来源接回托管存档。源码项目的独立注册仍使用各自的存储。Electron 浏览器配置按安装 ID、操作系统用户和登记主体定位。Runtime 重启后须建立新会话，使用原账号和登记可以继续访问对应的持久数据。App 自管的项目文件按该 App 的保存及打开方式核对。 |
 | 共享资源与私有数据 | 安装态和源码态可以顺序使用同一个 `dataRoot`。模型、引擎、依赖及已验证的 App 程序包可复用，当前环境的选用、App 登记与授权独立保存。安装态打开 `core/`，源码态打开 `dev/local/` 或 `dev/official/`。资产文件就绪后仍需设置当前环境的模型和 App 权限。 |
 
 若启动报告 `unsupported canonical_registration … constraint`，先核对报错的 App 登记库和当前代码要求的表约束。对工具支持的旧格式，`pnpm runtime:repair-app-source-schema --db <数据库绝对路径>` 只读预览。若报 `unsupported LocalAgent source snapshot schema`，受影响的是 Runtime 的 `memory.db`。这些属于数据库版本漂移；重新登录或重设主绑定无法修复表结构。实际修复应针对已确认的库，在停机后执行对应的离线工具。

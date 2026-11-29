@@ -11,10 +11,10 @@ import (
 
 const localAppJSONIdleOwners = 64
 
-// JSONCommitGuard invokes commit synchronously under the caller's current
+// CommitGuard invokes commit synchronously under the caller's current
 // Account, registration and technical-session fences. No preparation or scan
 // runs under those shared fences.
-type JSONCommitGuard func(commit func() error) error
+type CommitGuard func(commit func() error) error
 
 type jsonOwnerState struct {
 	writer     chan struct{}
@@ -225,7 +225,7 @@ func (s *LocalAppJSONStore) Read(ctx context.Context, owner ManagedOwner, relati
 	return doc, err
 }
 
-func (s *LocalAppJSONStore) Write(ctx context.Context, owner ManagedOwner, relativePath string, value []byte, guard JSONCommitGuard) (LocalAppJSONDocument, error) {
+func (s *LocalAppJSONStore) Write(ctx context.Context, owner ManagedOwner, relativePath string, value []byte, guard CommitGuard) (LocalAppJSONDocument, error) {
 	canonical, err := canonicalLocalAppJSON(value)
 	if err != nil {
 		return LocalAppJSONDocument{}, err
@@ -290,7 +290,7 @@ func (s *LocalAppJSONStore) Write(ctx context.Context, owner ManagedOwner, relat
 	return LocalAppJSONDocument{JSONValue: canonical, SizeBytes: int64(len(canonical))}, nil
 }
 
-func (s *LocalAppJSONStore) Remove(ctx context.Context, owner ManagedOwner, relativePath string, guard JSONCommitGuard) (bool, error) {
+func (s *LocalAppJSONStore) Remove(ctx context.Context, owner ManagedOwner, relativePath string, guard CommitGuard) (bool, error) {
 	if guard == nil {
 		return false, ErrLocalAppJSONUnavailable
 	}
