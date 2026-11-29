@@ -1,7 +1,7 @@
 /**
  * @generated
  * Source: runtime/catalog/providers/local.yaml
- *   sha256: fbf9079ab442ec1148e107d55eb18e8019a98db8538b51f518de1861a9606492
+ *   sha256: f349788901fd0d70c8ccc8ab55c332fc4583177b3c87cf675ee68052734db296
  * Generator: apps/web/scripts/generate-landing-data.mjs
  * DO NOT EDIT MANUALLY. Re-run generator (`pnpm prebuild` or
  * `node scripts/generate-landing-data.mjs` from apps/web/) to refresh.
@@ -28,6 +28,7 @@ export const LOCAL_MODEL_CATALOG: Readonly<Record<string, readonly LocalCapabili
     {"id":"qwen3-tts-local","label":"Qwen3-TTS CustomVoice"},
     {"id":"qwen3-tts-base-local","label":"Qwen3-TTS Base"},
     {"id":"qwen3-tts-voicedesign-local","label":"Qwen3-TTS VoiceDesign"},
+    {"id":"voxmel-tts-audio-cpp-local","label":"VoxMel 0.6B"},
     {"id":"chatterbox-audio-cpp-local","label":"Chatterbox"},
     {"id":"confucius4-tts-audio-cpp-local","label":"Confucius4-TTS"},
     {"id":"dots-tts-audio-cpp-local","label":"DotTTS"},
@@ -83,6 +84,7 @@ export const LOCAL_MODEL_CATALOG: Readonly<Record<string, readonly LocalCapabili
     {"id":"flux.1-schnell-local","label":"FLUX.1 Schnell"},
     {"id":"z-image-turbo-local","label":"Z-Image Turbo"},
     {"id":"ideogram4-local","label":"Ideogram4"},
+    {"id":"qwen-image-21-local","label":"Qwen Image 2.1"},
     {"id":"qwen-image-local","label":"Qwen Image"},
     {"id":"minimax-h3-image-local","label":"MiniMax-H3-Image"},
     {"id":"qwen-image-edit-2511-local","label":"Qwen Image Edit 2511"},
@@ -126,6 +128,8 @@ export const LOCAL_MODEL_CATALOG: Readonly<Record<string, readonly LocalCapabili
   ],
   "text.generate": [
     {"id":"gemma-4-e2b-it-local","label":"Gemma 4 E2B IT"},
+    {"id":"domyn-edge-sft-local","label":"Domyn-Edge-SFT"},
+    {"id":"raon-1-mini-preview-local","label":"Raon-1-mini-preview"},
     {"id":"gemma-4-12b-unified-local","label":"Gemma 4 12B Unified"},
   ],
   "video.face_swap": [
@@ -151,6 +155,7 @@ export const LOCAL_MODEL_CATALOG: Readonly<Record<string, readonly LocalCapabili
   "voice.create": [
     {"id":"qwen3-tts-base-local","label":"Qwen3-TTS Base"},
     {"id":"qwen3-tts-voicedesign-local","label":"Qwen3-TTS VoiceDesign"},
+    {"id":"voxmel-tts-audio-cpp-local","label":"VoxMel 0.6B"},
     {"id":"chatterbox-audio-cpp-local","label":"Chatterbox"},
     {"id":"confucius4-tts-audio-cpp-local","label":"Confucius4-TTS"},
     {"id":"dots-tts-audio-cpp-local","label":"DotTTS"},
