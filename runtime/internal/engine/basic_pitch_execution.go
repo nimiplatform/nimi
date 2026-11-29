@@ -41,6 +41,9 @@ func validateLocalMusicPlan(plan *capabilitydriver.MusicInvocationPlan) error {
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.basic-pitch-onnx-note-events
 func (h *MusicExecutionHost) runNativeBasicPitchProcess(ctx context.Context, plan *capabilitydriver.MusicInvocationPlan) (localexecution.MusicResult, error) {
+	if h.ortPoisoned != nil {
+		return localexecution.MusicResult{}, executionFailure(localexecution.FailureProcessCrash, fmt.Errorf("ONNX Runtime execution host poisoned after unconfirmed worker termination: %w", h.ortPoisoned))
+	}
 	if err := validateLocalMusicPlan(plan); err != nil {
 		return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, err)
 	}
@@ -82,9 +85,24 @@ func (h *MusicExecutionHost) runNativeBasicPitchProcess(ctx context.Context, pla
 		return localexecution.MusicResult{}, executionFailure(localexecution.FailureInference, err)
 	}
 
+	h.residentModelAssets.capture([]capabilitydriver.InvocationExactBinding{plan.ModelBinding()})
 	client, err := h.ensureORTWorker(ctx, o)
 	if err != nil {
-		if ctx.Err() != nil {
+		var we *ortworker.WorkerError
+		isWE := errors.As(err, &we) && we != nil
+		if isWE && we.Code == ortworker.ErrCodeTerminationUnconfirmed {
+			if h.ortPoisoned == nil {
+				h.ortPoisoned = err
+			}
+			return localexecution.MusicResult{}, executionFailure(localexecution.FailureProcessCrash, err)
+		}
+		if h.ortPoisoned != nil {
+			return localexecution.MusicResult{}, executionFailure(localexecution.FailureProcessCrash, err)
+		}
+		if h.ortClient == nil {
+			h.clearResidentModelAssets()
+		}
+		if ctx.Err() != nil && isWE && we.Code == ortworker.ErrCodeCanceled {
 			return localexecution.MusicResult{}, ortContextFailure(ctx.Err())
 		}
 		return localexecution.MusicResult{}, executionFailure(localexecution.FailureLoad, err)
@@ -95,17 +113,25 @@ func (h *MusicExecutionHost) runNativeBasicPitchProcess(ctx context.Context, pla
 	native, err := inferBasicPitchWithClient(ctx, client, o.ModelPath, samples)
 	computeMS := time.Since(started).Milliseconds()
 	if err != nil {
-		var closeErr error
+		var we *ortworker.WorkerError
+		isWE := errors.As(err, &we) && we != nil
+		if isWE && we.Code == ortworker.ErrCodeTerminationUnconfirmed {
+			if h.ortPoisoned == nil {
+				h.ortPoisoned = err
+			}
+			cleanupAudioCppStaging(plan.StagingOutputPaths()...)
+			return localexecution.MusicResult{}, executionFailure(localexecution.FailureProcessCrash, err)
+		}
 		if client.Poisoned() {
-			closeErr = h.closeORTWorkerWithError()
+			if closeErr := h.closeORTWorkerWithError(); closeErr != nil {
+				cleanupAudioCppStaging(plan.StagingOutputPaths()...)
+				return localexecution.MusicResult{}, executionFailure(localexecution.FailureProcessCrash, closeErr)
+			}
+			h.clearResidentModelAssets()
 		}
 		cleanupAudioCppStaging(plan.StagingOutputPaths()...)
-		if closeErr != nil {
-			return localexecution.MusicResult{}, executionFailure(localexecution.FailureProcessCrash, closeErr)
-		}
 		if ctx.Err() != nil {
-			var we *ortworker.WorkerError
-			if errors.As(err, &we) && we != nil && we.Code == ortworker.ErrCodeCanceled {
+			if isWE && we.Code == ortworker.ErrCodeCanceled {
 				return localexecution.MusicResult{}, ortContextFailure(ctx.Err())
 			}
 			return localexecution.MusicResult{}, executionFailure(localexecution.FailureProcessCrash, err)
@@ -114,7 +140,7 @@ func (h *MusicExecutionHost) runNativeBasicPitchProcess(ctx context.Context, pla
 	}
 	if err := ctx.Err(); err != nil {
 		cleanupAudioCppStaging(plan.StagingOutputPaths()...)
-		return localexecution.MusicResult{}, ortContextFailure(err)
+		return localexecution.MusicResult{}, musicContextFailure(err)
 	}
 
 	output, err := plan.NormalizeTranscription(nil, native)
@@ -126,6 +152,9 @@ func (h *MusicExecutionHost) runNativeBasicPitchProcess(ctx context.Context, pla
 }
 
 func (h *MusicExecutionHost) ensureORTWorker(ctx context.Context, o *capabilitydriver.ONNXRuntimeInvocationPlan) (*ortworker.Client, error) {
+	if h.ortPoisoned != nil {
+		return nil, fmt.Errorf("ONNX Runtime execution host poisoned after unconfirmed worker termination: %w", h.ortPoisoned)
+	}
 	if h.ortClient != nil && !h.ortClient.Poisoned() &&
 		sameManagedPath(h.ortLibraryPath, o.LibraryPath) &&
 		strings.EqualFold(h.ortArchiveSHA, o.ArchiveSHA256) {
@@ -150,6 +179,10 @@ func (h *MusicExecutionHost) ensureORTWorker(ctx context.Context, o *capabilityd
 	env := os.Environ()
 	if len(h.ortExtraEnv) > 0 {
 		env = append(append([]string(nil), env...), h.ortExtraEnv...)
+	}
+	waitTreeImpl := h.ortWaitTree
+	if waitTreeImpl == nil {
+		waitTreeImpl = waitORTProcessTreeExitBounded
 	}
 
 	client, err := ortworker.StartClient(ctx, ortworker.ClientConfig{
@@ -181,7 +214,7 @@ func (h *MusicExecutionHost) ensureORTWorker(ctx context.Context, o *capabilityd
 				return signalSupervisorProcessLifecycle(lifecycle, syscall.SIGKILL)
 			}
 			waitTree := func(waitCtx context.Context) error {
-				return waitAudioCppProcessTreeExit(waitCtx, lifecycle)
+				return waitTreeImpl(waitCtx, lifecycle)
 			}
 			return terminate, waitTree, nil
 		},
@@ -202,6 +235,37 @@ func (h *MusicExecutionHost) ensureORTWorker(ctx context.Context, o *capabilityd
 	return client, nil
 }
 
+// waitORTProcessTreeExitBounded waits for the captured ORT worker process tree
+// to exit within ctx's deadline, sending SIGKILL and returning an error if the
+// deadline expires before exit is confirmed.
+func waitORTProcessTreeExitBounded(ctx context.Context, lifecycle *supervisorProcessLifecycle) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+	killSent := false
+	for {
+		exited, err := supervisorProcessLifecycleExited(lifecycle)
+		if err == nil && exited {
+			return releaseSupervisorProcessLifecycle(lifecycle)
+		}
+		if !killSent {
+			killSent = signalSupervisorProcessLifecycle(lifecycle, syscall.SIGKILL) == nil
+		}
+		select {
+		case <-ctx.Done():
+			exited, checkErr := supervisorProcessLifecycleExited(lifecycle)
+			if checkErr == nil && exited {
+				return releaseSupervisorProcessLifecycle(lifecycle)
+			}
+			_ = signalSupervisorProcessLifecycle(lifecycle, syscall.SIGKILL)
+			return fmt.Errorf("ort worker process tree exit timed out: %w", ctx.Err())
+		case <-ticker.C:
+		}
+	}
+}
+
 func ortContextFailure(err error) error {
 	kind := localexecution.FailureCanceled
 	if errors.Is(err, context.DeadlineExceeded) {
@@ -218,8 +282,10 @@ func classifyORTExecutionError(err error) error {
 	var we *ortworker.WorkerError
 	if errors.As(err, &we) && we != nil {
 		switch we.Code {
+		case ortworker.ErrCodeTerminationUnconfirmed:
+			return executionFailure(localexecution.FailureProcessCrash, err)
 		case ortworker.ErrCodeCanceled:
-			return ortContextFailure(context.Canceled)
+			return executionFailure(localexecution.FailureCanceled, err)
 		case ortworker.ErrCodeLibraryLoad, ortworker.ErrCodeModelLoad:
 			return executionFailure(localexecution.FailureLoad, err)
 		default:

@@ -2,12 +2,14 @@ package localservice
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/engine"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 )
 
 func TestBasicPitchEnvironmentPlanBindsNativeONNXRuntimeAndMediaCodec(t *testing.T) {
@@ -137,5 +139,122 @@ func TestExecuteNativeONNXRuntimeEnvironmentDependencyJobAndCheckSyncMaterial(t 
 	}
 	if badRes.State != localEnvironmentStateRepairRequired {
 		t.Fatalf("expected repair_required on archive SHA mismatch, got: %+v", badRes)
+	}
+}
+
+type basicPitchAdmissionMockManager struct {
+	*mockEngineManager
+	ffmpegPath  string
+	ffprobePath string
+	codecErr    error
+}
+
+func (m *basicPitchAdmissionMockManager) ResolveMediaCodecDependency(context.Context) (string, string, error) {
+	if m.codecErr != nil {
+		return "", "", m.codecErr
+	}
+	return m.ffmpegPath, m.ffprobePath, nil
+}
+
+func TestBasicPitchAdmissionRequiresVerifiedONNXRuntimeAndMediaCodec(t *testing.T) {
+	platform := localRuntimeGOOS + "/" + localRuntimeGOARCH
+	identity, err := engine.ONNXRuntimePackageForPlatform(platform)
+	if err != nil {
+		t.Skipf("ONNX Runtime native package not admitted on %s: %v", platform, err)
+	}
+	svc := newLocalEnvironmentTestService(t)
+	defer svc.Close()
+
+	ortDir := filepath.Join(svc.runtimeDataRoot, "engines", "onnxruntime", engine.ONNXRuntimePackageVersion)
+	libPath := filepath.Join(ortDir, identity.LibraryName)
+	if err := os.MkdirAll(ortDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(libPath, []byte("ort-lib"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	codecRoot := filepath.Join(svc.runtimeDataRoot, "dependencies", "media-codec", "ffmpeg-test")
+	codecBinDir := filepath.Join(codecRoot, "bin")
+	if err := os.MkdirAll(codecBinDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ffmpegPath := filepath.Join(codecBinDir, "ffmpeg")
+	ffprobePath := filepath.Join(codecBinDir, "ffprobe")
+	if localRuntimeGOOS == "windows" {
+		ffmpegPath += ".exe"
+		ffprobePath += ".exe"
+	}
+	if err := os.WriteFile(ffmpegPath, []byte("ffmpeg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ffprobePath, []byte("ffprobe"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	mgr := &basicPitchAdmissionMockManager{
+		mockEngineManager: &mockEngineManager{},
+		ffmpegPath:        ffmpegPath,
+		ffprobePath:       ffprobePath,
+	}
+	svc.SetEngineManager(mgr)
+
+	ortEnvKey := localEnvironmentKey(localEnvironmentFamilyNativeONNXRuntime, engine.ONNXRuntimeDependencyID, "", platform, svc.runtimeDataRoot)
+	ortRecord := verifiedSelectedSourceRecordForTest(localEnvironmentSelectedSourceRecordState{
+		RecordID:          "ort-selected",
+		DependencyFamily:  localEnvironmentFamilyNativeONNXRuntime,
+		DependencyID:      engine.ONNXRuntimeDependencyID,
+		EnvironmentKey:    ortEnvKey,
+		CanonicalRoot:     ortDir,
+		Version:           engine.ONNXRuntimeSelectedSourceVersion,
+		VerifiedArtifacts: []string{libPath},
+		SelectedConsumers: []string{engine.ONNXRuntimeCPUConsumerID},
+		Hashes: map[string]string{
+			"archive_sha256": identity.ArchiveSHA256,
+			"library_sha256": identity.ExpectedFileSHA256[identity.LibraryName],
+		},
+	})
+	svc.upsertLocalEnvironmentSelectedSourceRecord(ortRecord)
+
+	bpIdentity := (&capabilitydriver.Identity{
+		ImplementationID: capabilitydriver.BasicPitchImplementationID,
+		DriverID:         capabilitydriver.BasicPitchDriverID,
+		DriverDialect:    capabilitydriver.BasicPitchDriverDialect,
+	}).Proto()
+	profile := &runtimev1.LocalDeviceProfile{Os: localRuntimeGOOS, Arch: localRuntimeGOARCH}
+
+	// Without media-codec ready, Basic Pitch admission must fail closed with AI_MEDIA_CODEC_UNAVAILABLE.
+	if _, err := svc.resolveSelectedLocalExecutionDependencySourcesWithContextAndProfile(context.Background(), capabilitydriver.MusicTranscribeCapabilityContract, capabilitydriver.BasicPitchDriver{}, bpIdentity, profile); err == nil {
+		t.Fatal("Basic Pitch admitted without verified media-codec")
+	} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_MEDIA_CODEC_UNAVAILABLE {
+		t.Fatalf("missing media-codec reason = %v, want AI_MEDIA_CODEC_UNAVAILABLE (err=%v)", reason, err)
+	}
+
+	// Once media-codec is ready and verified, admission succeeds and captures BOTH ORT and media-codec.
+	codecEnvKey := localEnvironmentKey(localEnvironmentFamilyMediaCodec, engine.MediaCodecDependencyID, "", platform, svc.runtimeDataRoot)
+	codecRecord := verifiedSelectedSourceRecordForTest(localEnvironmentSelectedSourceRecordState{
+		RecordID:          "media-codec-selected",
+		DependencyFamily:  localEnvironmentFamilyMediaCodec,
+		DependencyID:      engine.MediaCodecDependencyID,
+		EnvironmentKey:    codecEnvKey,
+		CanonicalRoot:     codecRoot,
+		Version:           "ffmpeg-9.0.2",
+		VerifiedArtifacts: []string{ffmpegPath, ffprobePath},
+		SelectedConsumers: []string{"media-codec"},
+	})
+	svc.upsertLocalEnvironmentSelectedSourceRecord(codecRecord)
+
+	sources, err := svc.resolveSelectedLocalExecutionDependencySourcesWithContextAndProfile(context.Background(), capabilitydriver.MusicTranscribeCapabilityContract, capabilitydriver.BasicPitchDriver{}, bpIdentity, profile)
+	if err != nil {
+		t.Fatalf("Basic Pitch admission with ORT + media-codec failed: %v", err)
+	}
+	if len(sources) != 2 {
+		t.Fatalf("expected 2 dependency sources (onnxruntime + media-codec), got %d: %+v", len(sources), sources)
+	}
+	if sources[0].DependencyFamily != localEnvironmentFamilyNativeONNXRuntime || sources[1].DependencyFamily != localEnvironmentFamilyMediaCodec {
+		t.Fatalf("unexpected dependency sources order/families: %+v", sources)
+	}
+	if mgr.verifyEngineBinaryDependencyCalls != 2 {
+		t.Fatalf("expected 2 fresh ORT owner verification calls across both admissions, got %d", mgr.verifyEngineBinaryDependencyCalls)
 	}
 }

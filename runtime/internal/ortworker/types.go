@@ -115,12 +115,13 @@ func (d TensorDType) ByteSize() (int, error) {
 type ErrorCode string
 
 const (
-	ErrCodeInvalidRequest ErrorCode = "invalid_request"
-	ErrCodeLibraryLoad    ErrorCode = "library_load"
-	ErrCodeModelLoad      ErrorCode = "model_load"
-	ErrCodeInference      ErrorCode = "inference"
-	ErrCodeUnsupported    ErrorCode = "unsupported"
-	ErrCodeCanceled       ErrorCode = "canceled"
+	ErrCodeInvalidRequest         ErrorCode = "invalid_request"
+	ErrCodeLibraryLoad            ErrorCode = "library_load"
+	ErrCodeModelLoad              ErrorCode = "model_load"
+	ErrCodeInference              ErrorCode = "inference"
+	ErrCodeUnsupported            ErrorCode = "unsupported"
+	ErrCodeCanceled               ErrorCode = "canceled"
+	ErrCodeTerminationUnconfirmed ErrorCode = "termination_unconfirmed"
 )
 
 type WorkerError struct {

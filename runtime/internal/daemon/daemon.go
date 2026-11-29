@@ -924,6 +924,7 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 		modelAssetHosts = append(modelAssetHosts, decisionHost)
 		d.musicExecutionHost = engine.NewMusicExecutionHostWithAudioMedia(d.logger, audiomedia.NewManaged(svc.ResolveMediaCodecDependency))
 		aiSvc.SetLocalMusicExecutionHost(d.musicExecutionHost)
+		modelAssetHosts = append(modelAssetHosts, d.musicExecutionHost)
 		d.videoExecutionHost = engine.NewVideoExecutionHost(mgr, d.logger, engine.VideoExecutionHostConfig{
 			PackageSource: strings.TrimSpace(d.cfg.EngineManagedImageBackendSource),
 		})

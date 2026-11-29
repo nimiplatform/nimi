@@ -267,7 +267,7 @@ func (s *Service) resolveLocalExecutionLockedWithProfile(ctx context.Context, pa
 			custody = append(custody, proto.Clone(item).(*runtimev1.LoadoutRecipeCustodyReference))
 		}
 	}
-	dependencySources, dependencyErr := s.resolveSelectedLocalExecutionDependencySourcesWithProfile(capabilityContract, driver, identity, profile)
+	dependencySources, dependencyErr := s.resolveSelectedLocalExecutionDependencySourcesWithContextAndProfile(ctx, capabilityContract, driver, identity, profile)
 	if dependencyErr != nil {
 		return nil, dependencyErr
 	}
@@ -448,6 +448,13 @@ func loadoutNeedsLlamaVideoCodec(driver capabilitydriver.Driver, loadout *runtim
 }
 
 func (s *Service) captureLlamaMediaCodecSource(ctx context.Context) (localexecution.ExactDependencySource, error) {
+	return s.captureMediaCodecSource(ctx, "Prepare the unified model's managed audio and video tools in AI Capabilities")
+}
+
+func (s *Service) captureMediaCodecSource(ctx context.Context, missingMessage string) (localexecution.ExactDependencySource, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	record, ready, _ := s.readySelectedSourceForFamilyAndConsumer(localEnvironmentFamilyMediaCodec, "media-codec")
 	if ready {
 		_, _, err := s.ResolveMediaCodecDependency(ctx)
@@ -455,24 +462,32 @@ func (s *Service) captureLlamaMediaCodecSource(ctx context.Context) (localexecut
 			return localexecution.ExactDependencySource{DependencyFamily: record.DependencyFamily, DependencyID: record.DependencyID, ConsumerScope: "media-codec", SelectedSourceRecordID: record.RecordID, CanonicalRoot: record.CanonicalRoot, Version: record.Version, VerifiedArtifacts: append([]string(nil), record.VerifiedArtifacts...), Hashes: cloneStringMap(record.Hashes)}, nil
 		}
 	}
-	return localexecution.ExactDependencySource{}, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_CODEC_UNAVAILABLE, "Prepare the unified model's managed audio and video tools in AI Capabilities", nil)
+	return localexecution.ExactDependencySource{}, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_CODEC_UNAVAILABLE, missingMessage, nil)
 }
 
 func (s *Service) resolveSelectedLocalExecutionDependencySources(capabilityContract string, driver capabilitydriver.Driver, identity *runtimev1.CapabilityImplementationIdentity) ([]localexecution.ExactDependencySource, error) {
-	return s.resolveSelectedLocalExecutionDependencySourcesWithProfile(capabilityContract, driver, identity, nil)
+	return s.resolveSelectedLocalExecutionDependencySourcesWithContextAndProfile(context.Background(), capabilityContract, driver, identity, nil)
 }
 
 func (s *Service) resolveSelectedLocalExecutionDependencySourcesWithProfile(capabilityContract string, driver capabilitydriver.Driver, identity *runtimev1.CapabilityImplementationIdentity, profile *runtimev1.LocalDeviceProfile) ([]localexecution.ExactDependencySource, error) {
+	return s.resolveSelectedLocalExecutionDependencySourcesWithContextAndProfile(context.Background(), capabilityContract, driver, identity, profile)
+}
+
+func (s *Service) resolveSelectedLocalExecutionDependencySourcesWithContextAndProfile(ctx context.Context, capabilityContract string, driver capabilitydriver.Driver, identity *runtimev1.CapabilityImplementationIdentity, profile *runtimev1.LocalDeviceProfile) ([]localexecution.ExactDependencySource, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	consumer := ""
 	type requiredDependency struct {
 		family, dependencyID, version string
 	}
 	var required []requiredDependency
+	requireMediaCodec := false
 	// One live device profile serves every dependency lookup of this admission.
 	// Callers on the dual-lock admission path collect it outside the mutation
 	// locks so slow host probing never stalls Loadout or ModelAsset writers.
 	if profile == nil {
-		profile = s.collectAdmissionDeviceProfile(context.Background())
+		profile = s.collectAdmissionDeviceProfile(ctx)
 	}
 	host := localEnvironmentHostProfileFromDeviceProfile(profile)
 	switch typed := driver.(type) {
@@ -512,6 +527,7 @@ func (s *Service) resolveSelectedLocalExecutionDependencySourcesWithProfile(capa
 		}
 		consumer = resolvedConsumer
 		required = append(required, requiredDependency{family: localEnvironmentFamilyNativeONNXRuntime, dependencyID: engine.ONNXRuntimeDependencyID})
+		requireMediaCodec = true
 	case capabilitydriver.SpacyDriver, capabilitydriver.SpacyTrfDriver:
 		annotationConsumer := engine.TextAnnotationConsumerID
 		if _, transformer := typed.(capabilitydriver.SpacyTrfDriver); transformer {
@@ -660,6 +676,13 @@ func (s *Service) resolveSelectedLocalExecutionDependencySourcesWithProfile(capa
 			hashes[key] = value
 		}
 		result = append(result, localexecution.ExactDependencySource{DependencyFamily: record.DependencyFamily, DependencyID: record.DependencyID, ConsumerScope: consumer, SelectedSourceRecordID: record.RecordID, CanonicalRoot: record.CanonicalRoot, Version: record.Version, VerifiedArtifacts: append([]string(nil), record.VerifiedArtifacts...), Hashes: hashes})
+	}
+	if requireMediaCodec {
+		codec, codecErr := s.captureMediaCodecSource(ctx, "Prepare the managed audio and video tools in AI Capabilities for music note estimation")
+		if codecErr != nil {
+			return nil, codecErr
+		}
+		result = append(result, codec)
 	}
 	return result, nil
 }

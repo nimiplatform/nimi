@@ -42,15 +42,19 @@ func runORTWorkerServe(args []string) error {
 		return fmt.Errorf("unexpected extra ort-worker args: %s", strings.Join(fs.Args(), " "))
 	}
 
-	// Reserve the real stdout exclusively for framed binary protocol output.
-	// Redirect Go os.Stdout to os.Stderr so accidental writes never pollute stdout.
-	protoStdout := os.Stdout
-	os.Stdout = os.Stderr
+	// Isolate OS-level stdout (FD 1 / Windows STD_OUTPUT_HANDLE) and Go os.Stdout
+	// onto stderr before loading any native ORT library so neither Go nor C/C++
+	// writes can pollute the binary-framed protocol stream.
+	protoStdout, err := isolateProtocolStdout()
+	if err != nil {
+		return fmt.Errorf("isolate ort-worker protocol stdout: %w", err)
+	}
+	defer func() { _ = protoStdout.Close() }()
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	err := ortworker.RunServer(ctx, ortworker.ServerConfig{
+	err = ortworker.RunServer(ctx, ortworker.ServerConfig{
 		LibraryPath:           strings.TrimSpace(*library),
 		ExpectedLibrarySHA256: strings.TrimSpace(*expectedLibSHA),
 		ExpectedArchiveSHA256: strings.TrimSpace(*expectedArchiveSHA),

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
@@ -33,19 +34,25 @@ type audioCppMusicRequest struct {
 // MusicExecutionHost owns one FIFO and executes captured audio.cpp or native
 // supervised ONNX Runtime music Jobs sequentially with private worker residency.
 type MusicExecutionHost struct {
+	residentModelAssets
+
 	logger     *slog.Logger
 	audioMedia *audiomedia.Processor
 	runCLI     audioCppCLIRunner
 
-	// Optional test override for spawning the ort-worker binary. Production
-	// leaves these zero so the current nimi executable is invoked directly.
+	// Optional test overrides for spawning/stopping the ort-worker binary.
+	// Production leaves these zero so the current nimi executable and bounded
+	// process-tree exit confirmation are used directly.
 	ortExecutablePath string
 	ortExtraArgs      []string
 	ortExtraEnv       []string
+	ortWaitTree       func(context.Context, *supervisorProcessLifecycle) error
 
+	ortLeaseMu     sync.Mutex
 	ortClient      *ortworker.Client
 	ortLibraryPath string
 	ortArchiveSHA  string
+	ortPoisoned    error
 	stopErr        error
 
 	mu           sync.Mutex
@@ -60,6 +67,8 @@ type MusicExecutionHost struct {
 }
 
 var _ localexecution.MusicExecutionHost = (*MusicExecutionHost)(nil)
+var _ localexecution.ModelAssetHostRetirer = (*MusicExecutionHost)(nil)
+var _ managedResidentHost = (*MusicExecutionHost)(nil)
 
 func NewMusicExecutionHost(logger *slog.Logger) *MusicExecutionHost {
 	return NewMusicExecutionHostWithAudioMedia(logger, nil)
@@ -102,13 +111,56 @@ func (h *MusicExecutionHost) runLocalMusicPlan(ctx context.Context, plan *capabi
 
 func (h *MusicExecutionHost) closeORTWorkerWithError() error {
 	if h.ortClient == nil {
-		return nil
+		return h.ortPoisoned
 	}
 	err := h.ortClient.Close()
+	if err != nil {
+		if h.ortPoisoned == nil {
+			h.ortPoisoned = err
+		}
+		return h.ortPoisoned
+	}
 	h.ortClient = nil
 	h.ortLibraryPath = ""
 	h.ortArchiveSHA = ""
-	return err
+	return nil
+}
+
+func (h *MusicExecutionHost) clearResidentModelAssets() {
+	h.residentModelAssets.mu.Lock()
+	h.residentModelAssets.ids = nil
+	if h.residentModelAssets.idleTimer != nil {
+		h.residentModelAssets.idleTimer.Stop()
+		h.residentModelAssets.idleTimer = nil
+	}
+	h.residentModelAssets.mu.Unlock()
+}
+
+func (h *MusicExecutionHost) RetireModelAsset(id string) (bool, error) {
+	return h.releaseResident(id, time.Time{})
+}
+
+func (h *MusicExecutionHost) releaseResident(id string, idleBefore time.Time) (bool, error) {
+	if h == nil || (idleBefore.IsZero() && !h.residentModelAssets.uses(id)) {
+		return true, nil
+	}
+	h.mu.Lock()
+	busy := h.active != nil || (!idleBefore.IsZero() && len(h.queue) > 0)
+	h.mu.Unlock()
+	if busy {
+		return false, nil
+	}
+	if !h.ortLeaseMu.TryLock() {
+		return false, nil
+	}
+	defer h.ortLeaseMu.Unlock()
+	h.mu.Lock()
+	busy = h.active != nil || (!idleBefore.IsZero() && len(h.queue) > 0)
+	h.mu.Unlock()
+	if busy {
+		return false, nil
+	}
+	return h.residentModelAssets.retire(id, idleBefore, h.closeORTWorkerWithError)
 }
 
 func (h *MusicExecutionHost) ExecuteMusic(ctx context.Context, plan *capabilitydriver.MusicInvocationPlan, onStart localexecution.MusicExecutionStartFunc) (localexecution.MusicResult, error) {
@@ -224,7 +276,9 @@ func (h *MusicExecutionHost) deliver(request *audioCppMusicRequest, outcome audi
 
 func (h *MusicExecutionHost) run() {
 	defer func() {
+		h.ortLeaseMu.Lock()
 		h.stopErr = h.closeORTWorkerWithError()
+		h.ortLeaseMu.Unlock()
 		close(h.stopped)
 	}()
 	for {
@@ -254,9 +308,12 @@ func (h *MusicExecutionHost) run() {
 				continue
 			}
 		}
+		h.ortLeaseMu.Lock()
 		result, err := h.runCLI(executionCtx, request.plan)
 		cancelExecution()
 		h.clearActive(request)
+		h.ortLeaseMu.Unlock()
+		h.residentModelAssets.notifyIdle()
 		h.deliver(request, audioCppCLIProcessResult{result: result, err: err})
 	}
 }

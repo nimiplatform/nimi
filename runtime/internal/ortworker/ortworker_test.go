@@ -11,6 +11,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -365,6 +366,10 @@ func TestORTWorkerInFlightCancelSubprocessHelper(t *testing.T) {
 		}
 		switch req.Op {
 		case opProbe:
+			if os.Getenv("NIMI_TEST_ORT_WORKER_STALL_PROBE") == "1" {
+				time.Sleep(30 * time.Second)
+				os.Exit(0)
+			}
 			_ = writeServerResponse(writer, wireResponse{
 				OK: true,
 				Probe: &ProbeResult{
@@ -433,6 +438,39 @@ func TestClientInFlightCancelKillsWorkerAndPoisonsClient(t *testing.T) {
 	// Subsequent calls on the poisoned client must fail closed immediately.
 	if _, err := client.Probe(context.Background()); err == nil {
 		t.Fatal("poisoned client accepted subsequent Probe")
+	}
+}
+
+func TestStartClientPropagatesTerminationUnconfirmedWhenWaitTreeFails(t *testing.T) {
+	testExe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fakeLib := filepath.Join(t.TempDir(), "onnxruntime.dll")
+	if err := os.WriteFile(fakeLib, []byte("stub"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Millisecond)
+	defer cancel()
+
+	// Helper stalls on opProbe when NIMI_TEST_ORT_WORKER_STALL_PROBE=1.
+	_, err = StartClient(ctx, ClientConfig{
+		ExecutablePath:  testExe,
+		ExtraArgsPrefix: []string{"-test.run=^TestORTWorkerInFlightCancelSubprocessHelper$", "--"},
+		LibraryPath:     fakeLib,
+		Env:             append(os.Environ(), "NIMI_TEST_ORT_WORKER_STALL_HELPER=1", "NIMI_TEST_ORT_WORKER_STALL_PROBE=1"),
+		BindLifecycle: func(cmd *exec.Cmd) (func() error, func(context.Context) error, error) {
+			return func() error { return cmd.Process.Kill() }, func(context.Context) error {
+				return errors.New("simulated process tree wait timeout")
+			}, nil
+		},
+	})
+	if err == nil {
+		t.Fatal("expected StartClient to fail on stalled Probe + failed waitTree")
+	}
+	var we *WorkerError
+	if !errors.As(err, &we) || we.Code != ErrCodeTerminationUnconfirmed {
+		t.Fatalf("expected ErrCodeTerminationUnconfirmed, got %T: %v", err, err)
 	}
 }
 

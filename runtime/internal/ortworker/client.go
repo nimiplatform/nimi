@@ -52,6 +52,7 @@ type Client struct {
 	release   func()
 	closed    bool
 	poisoned  bool
+	closeErr  error
 }
 
 func StartClient(ctx context.Context, cfg ClientConfig) (*Client, error) {
@@ -132,10 +133,25 @@ func StartClient(ctx context.Context, cfg ClientConfig) (*Client, error) {
 		terminateFn, waitTreeFn, err = cfg.BindLifecycle(cmd)
 		if err != nil {
 			_ = stdin.Close()
+			_ = stdout.Close()
 			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
+			bindWaitDone := make(chan error, 1)
+			go func() {
+				bindWaitDone <- cmd.Wait()
+			}()
+			bindTimer := time.NewTimer(workerForceKillTimeout)
+			exited := false
+			select {
+			case <-bindWaitDone:
+				exited = true
+			case <-bindTimer.C:
+			}
+			bindTimer.Stop()
 			if cfg.ReleaseOwnerGuard != nil {
 				cfg.ReleaseOwnerGuard()
+			}
+			if !exited {
+				return nil, workerError(ErrCodeTerminationUnconfirmed, fmt.Errorf("bind ort worker lifecycle (%w) and process exit timed out after %s", err, workerForceKillTimeout))
 			}
 			return nil, workerError(ErrCodeLibraryLoad, fmt.Errorf("bind ort worker lifecycle: %w", err))
 		}
@@ -160,7 +176,9 @@ func StartClient(ctx context.Context, cfg ClientConfig) (*Client, error) {
 
 	// Verify startup immediately via Probe so library/ABI mismatch fails fast.
 	if _, err := client.Probe(ctx); err != nil {
-		_ = client.Close()
+		if closeErr := client.Close(); closeErr != nil {
+			return nil, workerError(ErrCodeTerminationUnconfirmed, fmt.Errorf("ort worker startup failed (%v) and termination unconfirmed: %w", err, closeErr))
+		}
 		return nil, err
 	}
 	return client, nil
@@ -272,7 +290,13 @@ func (c *Client) call(ctx context.Context, req wireRequest, tensors []TensorValu
 	case outcome := <-done:
 		if outcome.err != nil {
 			diag := strings.TrimSpace(c.stderr.String())
-			_ = c.closeLocked(false)
+			closeErr := c.closeLocked(false)
+			if closeErr != nil {
+				if diag != "" {
+					return wireResponse{}, nil, workerError(ErrCodeTerminationUnconfirmed, fmt.Errorf("%w (stderr: %s); termination unconfirmed: %v", outcome.err, diag, closeErr))
+				}
+				return wireResponse{}, nil, workerError(ErrCodeTerminationUnconfirmed, fmt.Errorf("%w; termination unconfirmed: %v", outcome.err, closeErr))
+			}
 			if diag != "" {
 				return wireResponse{}, nil, workerError(ErrCodeInference, fmt.Errorf("%w (stderr: %s)", outcome.err, diag))
 			}
@@ -291,7 +315,7 @@ func (c *Client) call(ctx context.Context, req wireRequest, tensors []TensorValu
 		// before returning so no late output or live native call survives.
 		closeErr := c.closeLocked(false)
 		if closeErr != nil {
-			return wireResponse{}, nil, workerError(ErrCodeInference, fmt.Errorf("ort worker cancel termination unconfirmed: %w", closeErr))
+			return wireResponse{}, nil, workerError(ErrCodeTerminationUnconfirmed, fmt.Errorf("ort worker cancel termination unconfirmed: %w", closeErr))
 		}
 		<-done
 		return wireResponse{}, nil, workerError(ErrCodeCanceled, ctx.Err())
@@ -300,7 +324,7 @@ func (c *Client) call(ctx context.Context, req wireRequest, tensors []TensorValu
 
 func (c *Client) closeLocked(graceful bool) error {
 	if c.closed {
-		return nil
+		return c.closeErr
 	}
 	c.closed = true
 	c.poisoned = true
@@ -351,6 +375,7 @@ func (c *Client) closeLocked(graceful bool) error {
 		c.release()
 		c.release = nil
 	}
+	c.closeErr = treeErr
 	return treeErr
 }
 
