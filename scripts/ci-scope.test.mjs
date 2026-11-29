@@ -139,6 +139,7 @@ test('Web generator inputs, shared TypeScript config and lockfile reach their co
 
 test('authority and shared command changes retain complete checks, workflow-only changes retain lint', () => {
   assert.equal(selectCiScope(['.nimi/spec/platform/core.authority.md']).authority_changed, true);
+  assert.equal(selectCiScope(['scripts/run-runtime-go-tests.mjs']).runtime_changed, true);
   assert.equal(selectCiScope(['scripts/lib/ci-scope.mjs']).scripts_changed, true);
   assert.equal(selectCiScope(['.github/workflows/security.yml']).core_changed, true);
   const full = selectCiScope([], { full: true });

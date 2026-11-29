@@ -54,7 +54,7 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   const sdk = shared || config || proto || touches(/^(?:sdks\/|\.nimi\/spec\/sdks\/|tsconfig\.json$)/u);
   const kit = shared || config || sdk || touches(/^(?:kit\/|\.nimi\/spec\/platform\/ui-design-system\.authority\.)/u);
   const cognition = shared || touches(/^(?:nimi-cognition\/|go\.work(?:\.sum)?$)/u);
-  const runtime = cognition || config || proto || touches(/^(?:runtime\/|npm-packages\/|\.goreleaser\.yml$|\.nimi\/spec\/runtime\/|scripts\/(?:build-runtime|dev-runtime)\.mjs$)/u);
+  const runtime = cognition || config || proto || touches(/^(?:runtime\/|npm-packages\/|\.goreleaser\.yml$|\.nimi\/spec\/runtime\/|scripts\/(?:build-runtime|dev-runtime|run-runtime-go-tests)\.mjs$)/u);
   const macPackageFiles = /^kit\/shell\/protected-local-node\/(?:npm\/darwin-arm64\/|scripts\/build-darwin-arm64-package\.mjs$)/u;
   const windowsPackageFiles = /^kit\/shell\/protected-local-node\/(?:npm\/win32-x64\/|scripts\/build-windows-x64-package\.mjs$)/u;
   const carrierSource = codePaths.some(file => /^kit\/shell\/protected-local(?:-node)?\//u.test(file)

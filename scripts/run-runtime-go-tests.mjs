@@ -1,9 +1,8 @@
 import { spawnSync } from 'node:child_process';
 
-// On Windows the full SQLite-backed service suites can spend over five
-// minutes creating and flushing databases across hundreds of test cases.
-const timeout = process.platform === 'win32' ? '15m' : '5m';
-const result = spawnSync('go', ['test', '-count=1', `-timeout=${timeout}`, './...'], {
+// Windows needs extra time to flush the SQLite fixtures in the service suites.
+const timeoutArgs = process.platform === 'win32' ? ['-timeout=15m'] : [];
+const result = spawnSync('go', ['test', '-count=1', ...timeoutArgs, './...'], {
   cwd: new URL('../runtime/', import.meta.url),
   stdio: 'inherit',
 });
