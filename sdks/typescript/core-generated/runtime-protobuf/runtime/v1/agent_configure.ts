@@ -17,9 +17,13 @@ import { AgentResourcePackSelection } from "./agent_presentation";
 import { AgentPresentationProfile } from "./agent_presentation";
 import { Timestamp } from "../../google/protobuf/timestamp";
 import { Duration } from "../../google/protobuf/duration";
+import { AIConfigExternalTargetOptions } from "./capability_configuration";
+import { AIConfigExternalExecutorOptions } from "./capability_configuration";
 import { AIConfigCloudTargetOptions } from "./capability_configuration";
 import { AIConfigCloudConnectorOptions } from "./capability_configuration";
 import { AIConfigLocalLoadoutOptions } from "./capability_configuration";
+import { AIConfigExternalTargetOptionsQuery } from "./capability_configuration";
+import { AIConfigExternalExecutorOptionsQuery } from "./capability_configuration";
 import { AIConfigCloudTargetOptionsQuery } from "./capability_configuration";
 import { AIConfigCloudConnectorOptionsQuery } from "./capability_configuration";
 import { AIConfigLocalLoadoutOptionsQuery } from "./capability_configuration";
@@ -197,6 +201,18 @@ export interface ListLocalAppSharedLocalAgentAIConfigOptionsRequest {
          */
         voiceAssets: SharedLocalAgentVoiceAssetOptionsQuery;
     } | {
+        oneofKind: "externalExecutors";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery external_executors = 6
+         */
+        externalExecutors: AIConfigExternalExecutorOptionsQuery;
+    } | {
+        oneofKind: "externalTargets";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.AIConfigExternalTargetOptionsQuery external_targets = 7
+         */
+        externalTargets: AIConfigExternalTargetOptionsQuery;
+    } | {
         oneofKind: undefined;
     };
 }
@@ -237,6 +253,18 @@ export interface ListLocalAppSharedLocalAgentAIConfigOptionsResponse {
          * @generated from protobuf field: nimi.runtime.v1.SharedLocalAgentVoiceAssetOptions voice_assets = 6
          */
         voiceAssets: SharedLocalAgentVoiceAssetOptions;
+    } | {
+        oneofKind: "externalExecutors";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.AIConfigExternalExecutorOptions external_executors = 7
+         */
+        externalExecutors: AIConfigExternalExecutorOptions;
+    } | {
+        oneofKind: "externalTargets";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.AIConfigExternalTargetOptions external_targets = 8
+         */
+        externalTargets: AIConfigExternalTargetOptions;
     } | {
         oneofKind: undefined;
     };
@@ -1233,7 +1261,9 @@ class ListLocalAppSharedLocalAgentAIConfigOptionsRequest$Type extends MessageTyp
             { no: 2, name: "cloud_connectors", kind: "message", oneof: "query", T: () => AIConfigCloudConnectorOptionsQuery },
             { no: 3, name: "cloud_targets", kind: "message", oneof: "query", T: () => AIConfigCloudTargetOptionsQuery },
             { no: 4, name: "preset_voices", kind: "message", oneof: "query", T: () => SharedLocalAgentPresetVoiceOptionsQuery },
-            { no: 5, name: "voice_assets", kind: "message", oneof: "query", T: () => SharedLocalAgentVoiceAssetOptionsQuery }
+            { no: 5, name: "voice_assets", kind: "message", oneof: "query", T: () => SharedLocalAgentVoiceAssetOptionsQuery },
+            { no: 6, name: "external_executors", kind: "message", oneof: "query", T: () => AIConfigExternalExecutorOptionsQuery },
+            { no: 7, name: "external_targets", kind: "message", oneof: "query", T: () => AIConfigExternalTargetOptionsQuery }
         ]);
     }
     create(value?: PartialMessage<ListLocalAppSharedLocalAgentAIConfigOptionsRequest>): ListLocalAppSharedLocalAgentAIConfigOptionsRequest {
@@ -1278,6 +1308,18 @@ class ListLocalAppSharedLocalAgentAIConfigOptionsRequest$Type extends MessageTyp
                         voiceAssets: SharedLocalAgentVoiceAssetOptionsQuery.internalBinaryRead(reader, reader.uint32(), options, (message.query as any).voiceAssets)
                     };
                     break;
+                case /* nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery external_executors */ 6:
+                    message.query = {
+                        oneofKind: "externalExecutors",
+                        externalExecutors: AIConfigExternalExecutorOptionsQuery.internalBinaryRead(reader, reader.uint32(), options, (message.query as any).externalExecutors)
+                    };
+                    break;
+                case /* nimi.runtime.v1.AIConfigExternalTargetOptionsQuery external_targets */ 7:
+                    message.query = {
+                        oneofKind: "externalTargets",
+                        externalTargets: AIConfigExternalTargetOptionsQuery.internalBinaryRead(reader, reader.uint32(), options, (message.query as any).externalTargets)
+                    };
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -1305,6 +1347,12 @@ class ListLocalAppSharedLocalAgentAIConfigOptionsRequest$Type extends MessageTyp
         /* nimi.runtime.v1.SharedLocalAgentVoiceAssetOptionsQuery voice_assets = 5; */
         if (message.query.oneofKind === "voiceAssets")
             SharedLocalAgentVoiceAssetOptionsQuery.internalBinaryWrite(message.query.voiceAssets, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery external_executors = 6; */
+        if (message.query.oneofKind === "externalExecutors")
+            AIConfigExternalExecutorOptionsQuery.internalBinaryWrite(message.query.externalExecutors, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AIConfigExternalTargetOptionsQuery external_targets = 7; */
+        if (message.query.oneofKind === "externalTargets")
+            AIConfigExternalTargetOptionsQuery.internalBinaryWrite(message.query.externalTargets, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -1324,6 +1372,8 @@ class ListLocalAppSharedLocalAgentAIConfigOptionsResponse$Type extends MessageTy
             { no: 4, name: "cloud_targets", kind: "message", oneof: "result", T: () => AIConfigCloudTargetOptions },
             { no: 5, name: "preset_voices", kind: "message", oneof: "result", T: () => SharedLocalAgentPresetVoiceOptions },
             { no: 6, name: "voice_assets", kind: "message", oneof: "result", T: () => SharedLocalAgentVoiceAssetOptions },
+            { no: 7, name: "external_executors", kind: "message", oneof: "result", T: () => AIConfigExternalExecutorOptions },
+            { no: 8, name: "external_targets", kind: "message", oneof: "result", T: () => AIConfigExternalTargetOptions },
             { no: 2, name: "truncated", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
@@ -1370,6 +1420,18 @@ class ListLocalAppSharedLocalAgentAIConfigOptionsResponse$Type extends MessageTy
                         voiceAssets: SharedLocalAgentVoiceAssetOptions.internalBinaryRead(reader, reader.uint32(), options, (message.result as any).voiceAssets)
                     };
                     break;
+                case /* nimi.runtime.v1.AIConfigExternalExecutorOptions external_executors */ 7:
+                    message.result = {
+                        oneofKind: "externalExecutors",
+                        externalExecutors: AIConfigExternalExecutorOptions.internalBinaryRead(reader, reader.uint32(), options, (message.result as any).externalExecutors)
+                    };
+                    break;
+                case /* nimi.runtime.v1.AIConfigExternalTargetOptions external_targets */ 8:
+                    message.result = {
+                        oneofKind: "externalTargets",
+                        externalTargets: AIConfigExternalTargetOptions.internalBinaryRead(reader, reader.uint32(), options, (message.result as any).externalTargets)
+                    };
+                    break;
                 case /* bool truncated */ 2:
                     message.truncated = reader.bool();
                     break;
@@ -1403,6 +1465,12 @@ class ListLocalAppSharedLocalAgentAIConfigOptionsResponse$Type extends MessageTy
         /* nimi.runtime.v1.SharedLocalAgentVoiceAssetOptions voice_assets = 6; */
         if (message.result.oneofKind === "voiceAssets")
             SharedLocalAgentVoiceAssetOptions.internalBinaryWrite(message.result.voiceAssets, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AIConfigExternalExecutorOptions external_executors = 7; */
+        if (message.result.oneofKind === "externalExecutors")
+            AIConfigExternalExecutorOptions.internalBinaryWrite(message.result.externalExecutors, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AIConfigExternalTargetOptions external_targets = 8; */
+        if (message.result.oneofKind === "externalTargets")
+            AIConfigExternalTargetOptions.internalBinaryWrite(message.result.externalTargets, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

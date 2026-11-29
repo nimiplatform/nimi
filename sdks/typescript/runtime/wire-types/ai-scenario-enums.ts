@@ -478,6 +478,7 @@ export enum RoutePolicy {
   UNSPECIFIED = 0,
   LOCAL = 1,
   CLOUD = 2,
+  EXTERNAL = 3,
 }
 
 export enum RuntimeServiceMode {

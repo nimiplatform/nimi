@@ -61,6 +61,7 @@ enum RoutePolicy {
   ROUTE_POLICY_UNSPECIFIED = 0;
   ROUTE_POLICY_LOCAL = 1;
   ROUTE_POLICY_CLOUD = 2;
+  ROUTE_POLICY_EXTERNAL = 3;
 }
 
 enum FinishReason {
@@ -1247,7 +1248,7 @@ message ExecuteScenarioResponse {
   repeated IgnoredScenarioExtension ignored_extensions = 7;
   reserved 8;
   reserved "resolved_execution_binding";
-  // Public attribution of the exact Local request admission. Empty for Cloud.
+  // Public attribution of the exact Local request admission. Empty for Cloud and External.
   LoadoutEffectiveInputIdentity effective_input_identity = 9;
 }
 
@@ -1786,7 +1787,7 @@ message ScenarioStreamStarted {
   // UNSPECIFIED for non-speech scenario streams. Consumers must not infer
   // native realtime from event shape or from ScenarioStreamCompleted.stream_simulated.
   VoiceOutputMode voice_output_mode = 4;
-  // Public attribution of the exact Local request admission. Empty for Cloud.
+  // Public attribution of the exact Local request admission. Empty for Cloud and External.
   LoadoutEffectiveInputIdentity effective_input_identity = 5;
 }
 

@@ -1,0 +1,296 @@
+syntax = "proto3";
+
+package nimi.runtime.v1;
+
+option go_package = "github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1";
+
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+import "runtime/v1/common.proto";
+
+enum ExternalExecutorAdapterKind {
+  EXTERNAL_EXECUTOR_ADAPTER_KIND_UNSPECIFIED = 0;
+  EXTERNAL_EXECUTOR_ADAPTER_KIND_COMFYUI_SERVER = 1;
+  EXTERNAL_EXECUTOR_ADAPTER_KIND_COMFY_API_V2 = 2;
+  EXTERNAL_EXECUTOR_ADAPTER_KIND_OLLAMA = 3;
+}
+
+// Network locality and outbound policy classification only. External never
+// inherits Local strict local privacy guarantees regardless of locality.
+enum ExternalExecutorLocality {
+  EXTERNAL_EXECUTOR_LOCALITY_UNSPECIFIED = 0;
+  EXTERNAL_EXECUTOR_LOCALITY_SAME_HOST = 1;
+  EXTERNAL_EXECUTOR_LOCALITY_LAN = 2;
+  EXTERNAL_EXECUTOR_LOCALITY_CLOUD = 3;
+}
+
+enum ExternalExecutorAuthKind {
+  EXTERNAL_EXECUTOR_AUTH_KIND_UNSPECIFIED = 0;
+  EXTERNAL_EXECUTOR_AUTH_KIND_NONE = 1;
+  EXTERNAL_EXECUTOR_AUTH_KIND_BEARER_TOKEN = 2;
+}
+
+enum ExternalExecutorStatus {
+  EXTERNAL_EXECUTOR_STATUS_UNSPECIFIED = 0;
+  EXTERNAL_EXECUTOR_STATUS_ACTIVE = 1;
+  EXTERNAL_EXECUTOR_STATUS_DISABLED = 2;
+}
+
+enum ExternalComfyValueType {
+  EXTERNAL_COMFY_VALUE_TYPE_UNSPECIFIED = 0;
+  EXTERNAL_COMFY_VALUE_TYPE_STRING = 1;
+  EXTERNAL_COMFY_VALUE_TYPE_INT64 = 2;
+  EXTERNAL_COMFY_VALUE_TYPE_FLOAT64 = 3;
+  EXTERNAL_COMFY_VALUE_TYPE_BOOL = 4;
+  EXTERNAL_COMFY_VALUE_TYPE_IMAGE_REF = 5;
+}
+
+// Historical connectivity diagnostic for an ExternalExecutor. Informational
+// only; never substitutes for execution-time admission or endpoint validation.
+message ExternalExecutorHealth {
+  bool ok = 1;
+  ReasonCode reason_code = 2;
+  string detail = 3;
+  string server_version = 4;
+  int64 latency_ms = 5;
+  google.protobuf.Timestamp checked_at = 6;
+}
+
+// Management-only ExternalExecutor configuration persisted in Runtime's
+// private protected state partition. Secrets are stored in SecretStore and
+// never returned here.
+message ExternalExecutor {
+  string executor_id = 1;
+  string display_name = 2;
+  ExternalExecutorAdapterKind adapter_kind = 3;
+  ExternalExecutorLocality locality = 4;
+  // Management-only private origin (for example http://127.0.0.1:8188). Never
+  // projected to ordinary consumer Apps.
+  string base_url = 5;
+  ExternalExecutorAuthKind auth_kind = 6;
+  bool has_credential = 7;
+  ExternalExecutorStatus status = 8;
+  // Monotonically incremented whenever base_url or credential material changes.
+  uint64 generation = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+  ExternalExecutorHealth last_health = 12;
+}
+
+// Binds one logical Nimi capability input field (such as prompt,
+// negative_prompt, width, height, seed, or reference_image) to an exact node
+// input slot inside the frozen ComfyUI API prompt graph.
+message ExternalComfyInputBinding {
+  string logical_field = 1;
+  string node_id = 2;
+  string input_key = 3;
+  ExternalComfyValueType value_type = 4;
+  bool required = 5;
+  optional int64 min_int = 6;
+  optional int64 max_int = 7;
+  optional double min_float = 8;
+  optional double max_float = 9;
+  // When true for seed bindings, Runtime resolves a concrete 64-bit random seed
+  // into the immutable execution capture when the caller omits seed.
+  bool randomize_when_omitted = 10;
+}
+
+// Binds one exact ComfyUI output node bucket (such as images) to a canonical
+// Nimi artifact output slot (such as result_image).
+message ExternalComfyOutputBinding {
+  string output_slot = 1;
+  string node_id = 2;
+  string output_key = 3;
+  string expected_mime_type = 4;
+  bool required = 5;
+}
+
+// Management-only ComfyUI API workflow template and explicit I/O binding
+// manifest. Never projected to ordinary consumer Apps.
+message ExternalComfyWorkflowTemplate {
+  // Canonical ComfyUI workflow_api.json prompt graph (UTF-8 JSON object).
+  string api_prompt_json = 1;
+  repeated ExternalComfyInputBinding input_bindings = 2;
+  repeated ExternalComfyOutputBinding output_bindings = 3;
+  // Node class_type names extracted from api_prompt_json for /object_info
+  // preflight validation before dispatch.
+  repeated string required_node_classes = 4;
+}
+
+// Metadata discovered from an Ollama executor via /api/tags and /api/show.
+// supported_capabilities is always the intersection of declared_capabilities
+// and the capabilities implemented by Nimi's Ollama dialect.
+message ExternalOllamaTargetMetadata {
+  string model_name = 1;
+  string digest = 2;
+  // Raw capability tokens reported by Ollama /api/show (for example:
+  // completion, embedding, vision, tools, thinking).
+  repeated string declared_capabilities = 3;
+  // Effective Nimi CapabilityContracts admitted after intersecting model
+  // declarations with Nimi's implemented Ollama dialect support.
+  repeated string supported_capabilities = 4;
+  optional uint64 context_length = 5;
+  optional uint32 embedding_dimensions = 6;
+  string family = 7;
+  string parameter_size = 8;
+  string quantization_level = 9;
+  int64 size_bytes = 10;
+  google.protobuf.Timestamp modified_at = 11;
+}
+
+// Management-only executable target under an ExternalExecutor.
+// Saved targets (such as ComfyUI workflows) are updated in place without a
+// revision store; discovered targets (such as Ollama models) are projected
+// live from the executor without manual approval workflows.
+message ExternalTarget {
+  string target_id = 1;
+  string executor_id = 2;
+  string display_name = 3;
+  string capability_contract = 4;
+  repeated string supported_features = 5;
+  // Canonical SHA-256 of the saved template + binding manifest (ComfyUI) or
+  // observed model digest (Ollama).
+  string content_sha256 = 6;
+  oneof spec {
+    ExternalComfyWorkflowTemplate comfy_workflow = 7;
+    ExternalOllamaTargetMetadata ollama_model = 8;
+  }
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
+}
+
+message CreateExternalExecutorRequest {
+  string display_name = 1;
+  ExternalExecutorAdapterKind adapter_kind = 2;
+  ExternalExecutorLocality locality = 3;
+  string base_url = 4;
+  ExternalExecutorAuthKind auth_kind = 5;
+  // Write-only credential stored in Runtime's protected SecretStore when
+  // auth_kind is EXTERNAL_EXECUTOR_AUTH_KIND_BEARER_TOKEN. Never returned.
+  string bearer_token = 6;
+}
+
+message CreateExternalExecutorResponse {
+  ExternalExecutor executor = 1;
+}
+
+message UpdateExternalExecutorRequest {
+  string executor_id = 1;
+  optional string display_name = 2;
+  optional ExternalExecutorLocality locality = 3;
+  optional string base_url = 4;
+  optional ExternalExecutorAuthKind auth_kind = 5;
+  // Write-only replacement credential. Setting this rotates credential custody
+  // and increments ExternalExecutor.generation. Never returned.
+  optional string bearer_token = 6;
+  // Explicitly clears any stored credential when switching to NONE or revoking
+  // the current token. Mutually exclusive with a non-empty bearer_token.
+  bool clear_credential = 7;
+  ExternalExecutorStatus status = 8;
+  google.protobuf.FieldMask update_mask = 9;
+}
+
+message UpdateExternalExecutorResponse {
+  ExternalExecutor executor = 1;
+}
+
+message DeleteExternalExecutorRequest {
+  string executor_id = 1;
+}
+
+message DeleteExternalExecutorResponse {
+  Ack ack = 1;
+}
+
+message ListExternalExecutorsRequest {
+  int32 page_size = 1;
+  string page_token = 2;
+  ExternalExecutorAdapterKind adapter_kind_filter = 3;
+  ExternalExecutorLocality locality_filter = 4;
+  ExternalExecutorStatus status_filter = 5;
+}
+
+message ListExternalExecutorsResponse {
+  repeated ExternalExecutor executors = 1;
+  string next_page_token = 2;
+}
+
+message TestExternalExecutorRequest {
+  string executor_id = 1;
+}
+
+message TestExternalExecutorResponse {
+  ExternalExecutorHealth health = 1;
+  ExternalExecutor executor = 2;
+}
+
+message DiscoverExternalTargetsRequest {
+  string executor_id = 1;
+  // Optional filter to narrow discovery to one canonical CapabilityContract.
+  string capability_contract = 2;
+  bool force_refresh = 3;
+}
+
+message DiscoverExternalTargetsResponse {
+  repeated ExternalTarget targets = 1;
+  google.protobuf.Timestamp discovered_at = 2;
+  repeated string warnings = 3;
+}
+
+// Creates a new saved ExternalTarget (when target_id is empty) or updates an
+// existing target in place (when target_id is non-empty). In-place updates
+// recompute content_sha256 without creating a revision store or invalidating
+// AIConfig references.
+message SaveExternalTargetRequest {
+  string executor_id = 1;
+  string target_id = 2;
+  string display_name = 3;
+  string capability_contract = 4;
+  repeated string supported_features = 5;
+  oneof spec {
+    ExternalComfyWorkflowTemplate comfy_workflow = 6;
+  }
+}
+
+message SaveExternalTargetResponse {
+  ExternalTarget target = 1;
+}
+
+message DeleteExternalTargetRequest {
+  string executor_id = 1;
+  string target_id = 2;
+}
+
+message DeleteExternalTargetResponse {
+  Ack ack = 1;
+}
+
+message ListExternalTargetsRequest {
+  // Optional filter; empty lists saved targets across all executors owned by
+  // the current account.
+  string executor_id = 1;
+  string capability_contract = 2;
+  int32 page_size = 3;
+  string page_token = 4;
+}
+
+message ListExternalTargetsResponse {
+  repeated ExternalTarget targets = 1;
+  string next_page_token = 2;
+}
+
+// Trusted Home management service for explicitly registered ExternalExecutors
+// and saved ExternalTargets. Ordinary consumer Apps never call this service;
+// they consume configured External targets exclusively through AIConfig and
+// standard RuntimeAiService scenario RPCs.
+service RuntimeExternalExecutorService {
+  rpc CreateExternalExecutor(CreateExternalExecutorRequest) returns (CreateExternalExecutorResponse);
+  rpc UpdateExternalExecutor(UpdateExternalExecutorRequest) returns (UpdateExternalExecutorResponse);
+  rpc DeleteExternalExecutor(DeleteExternalExecutorRequest) returns (DeleteExternalExecutorResponse);
+  rpc ListExternalExecutors(ListExternalExecutorsRequest) returns (ListExternalExecutorsResponse);
+  rpc TestExternalExecutor(TestExternalExecutorRequest) returns (TestExternalExecutorResponse);
+  rpc DiscoverExternalTargets(DiscoverExternalTargetsRequest) returns (DiscoverExternalTargetsResponse);
+  rpc SaveExternalTarget(SaveExternalTargetRequest) returns (SaveExternalTargetResponse);
+  rpc DeleteExternalTarget(DeleteExternalTargetRequest) returns (DeleteExternalTargetResponse);
+  rpc ListExternalTargets(ListExternalTargetsRequest) returns (ListExternalTargetsResponse);
+}

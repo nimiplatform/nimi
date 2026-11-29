@@ -144,6 +144,15 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeConnectorService/DeleteConnector
       - method_id: /nimi.runtime.v1.RuntimeConnectorService/TestConnector
       - method_id: /nimi.runtime.v1.RuntimeConnectorService/ListConnectorModels
+      - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/CreateExternalExecutor
+      - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/UpdateExternalExecutor
+      - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalExecutor
+      - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalExecutors
+      - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/TestExternalExecutor
+      - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/DiscoverExternalTargets
+      - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/SaveExternalTarget
+      - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalTarget
+      - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalTargets
       - method_id: /nimi.runtime.v1.RuntimeAgentService/GetDelegatedControlSurfaceSnapshot
       - method_id: /nimi.runtime.v1.RuntimeAgentService/GetDelegatedReplayTrace
       - method_id: /nimi.runtime.v1.RuntimeAgentService/SubmitDelegatedApprovalDecision

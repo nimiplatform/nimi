@@ -86,6 +86,7 @@ fn main() {
     let ai_realtime_proto = proto_root.join("runtime/v1/ai_realtime.proto");
     let realm_realtime_proto = proto_root.join("runtime/v1/realm_realtime.proto");
     let local_runtime_proto = proto_root.join("runtime/v1/local_runtime.proto");
+    let external_executor_proto = proto_root.join("runtime/v1/external_executor.proto");
     let integration_proto = proto_root.join("runtime/v1/integration.proto");
     let agent_work_proto = proto_root.join("runtime/v1/agent_work.proto");
     let agent_session_proto = proto_root.join("runtime/v1/agent_session.proto");
@@ -109,6 +110,7 @@ fn main() {
                 ai_realtime_proto,
                 realm_realtime_proto,
                 local_runtime_proto,
+                external_executor_proto,
                 app_activity_proto,
                 integration_proto,
                 agent_work_proto,

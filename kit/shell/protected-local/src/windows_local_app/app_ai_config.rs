@@ -11,13 +11,16 @@ use crate::generated::{
     list_app_ai_config_options_request, list_app_ai_config_options_response, AiConfig,
     AiConfigCapabilityIntent, AiConfigCloudConnectorOptionsQuery, AiConfigCloudConnectorProjection,
     AiConfigCloudIntent, AiConfigCloudTargetOptionsQuery, AiConfigCloudTargetProjection,
-    AiConfigEffectiveSelection, AiConfigEffectiveState, AiConfigLocalIntent,
-    AiConfigLocalLoadoutOptionsQuery, AiConfigLocalResourceProjection,
-    AppAiConfigPresetVoiceOption, AppAiConfigPresetVoiceOptionsQuery,
-    CapabilityImplementationIdentity, GetAppAiConfigRequest, ListAppAiConfigOptionsRequest,
-    LocalCapabilityReason, OverwriteAppAiConfigRequest, OverwriteAppAiConfigResponse, ReasonCode,
-    TextBehaviorCapabilityProjection, TextBehaviorConfigurationState, TextBehaviorKind,
-    ToolChoiceMode, ToolSpecKind, ToolUseCapabilityProjection,
+    AiConfigEffectiveSelection, AiConfigEffectiveState, AiConfigExternalExecutorOptionsQuery,
+    AiConfigExternalExecutorProjection, AiConfigExternalIntent, AiConfigExternalTargetOptionsQuery,
+    AiConfigExternalTargetProjection, AiConfigLocalIntent, AiConfigLocalLoadoutOptionsQuery,
+    AiConfigLocalResourceProjection, AppAiConfigPresetVoiceOption,
+    AppAiConfigPresetVoiceOptionsQuery, CapabilityImplementationIdentity,
+    ExternalExecutorAdapterKind, ExternalExecutorLocality, GetAppAiConfigRequest,
+    ListAppAiConfigOptionsRequest, LocalCapabilityReason, OverwriteAppAiConfigRequest,
+    OverwriteAppAiConfigResponse, ReasonCode, TextBehaviorCapabilityProjection,
+    TextBehaviorConfigurationState, TextBehaviorKind, ToolChoiceMode, ToolSpecKind,
+    ToolUseCapabilityProjection,
 };
 use crate::grpc_status::local_app_error_from_status;
 use crate::{
@@ -152,9 +155,29 @@ pub async fn list_local_options(
                 search: request.search,
             },
         ),
+        "external-executors"
+            if request.connector_ref.is_empty() && request.executor_ref.is_empty() =>
+        {
+            list_app_ai_config_options_request::Query::ExternalExecutors(
+                AiConfigExternalExecutorOptionsQuery {
+                    capability_contract: required_text_value(&request.capability_contract)?,
+                    search: request.search,
+                },
+            )
+        }
+        "external-targets" if request.connector_ref.is_empty() => {
+            list_app_ai_config_options_request::Query::ExternalTargets(
+                AiConfigExternalTargetOptionsQuery {
+                    capability_contract: required_text_value(&request.capability_contract)?,
+                    executor_ref: required_text_value(&request.executor_ref)?,
+                    search: request.search,
+                },
+            )
+        }
         "preset-voices"
             if request.capability_contract.is_empty()
                 && request.connector_ref.is_empty()
+                && request.executor_ref.is_empty()
                 && request.search.is_empty() =>
         {
             list_app_ai_config_options_request::Query::PresetVoices(
@@ -208,6 +231,30 @@ pub async fn list_local_options(
                     .collect::<Result<Vec<_>, _>>()?,
             )
         }
+        list_app_ai_config_options_response::Result::ExternalExecutors(value)
+            if request.kind == "external-executors" =>
+        {
+            (
+                "external-executors",
+                value
+                    .options
+                    .into_iter()
+                    .map(project_external_executor)
+                    .collect::<Result<Vec<_>, _>>()?,
+            )
+        }
+        list_app_ai_config_options_response::Result::ExternalTargets(value)
+            if request.kind == "external-targets" =>
+        {
+            (
+                "external-targets",
+                value
+                    .options
+                    .into_iter()
+                    .map(project_external_target)
+                    .collect::<Result<Vec<_>, _>>()?,
+            )
+        }
         list_app_ai_config_options_response::Result::PresetVoices(value)
             if request.kind == "preset-voices" =>
         {
@@ -255,6 +302,13 @@ pub(super) fn project_effective_selection(
             "cloud": {
                 "connector": project_cloud_connector(cloud.connector.ok_or_else(untrusted)?)?,
                 "target": project_cloud_target(cloud.target.ok_or_else(untrusted)?)?,
+            },
+        }),
+        Some(ai_config_effective_selection::Resource::External(external)) => json!({
+            "oneofKind": "external",
+            "external": {
+                "executor": project_external_executor(external.executor.ok_or_else(untrusted)?)?,
+                "target": project_external_target(external.target.ok_or_else(untrusted)?)?,
             },
         }),
         None => JsonValue::Null,
@@ -439,6 +493,115 @@ pub(super) fn project_local_resource(
     Ok(projected)
 }
 
+pub(super) fn project_external_executor(
+    resource: AiConfigExternalExecutorProjection,
+) -> Result<JsonValue, LocalAppOperationError> {
+    if resource
+        .reasons
+        .iter()
+        .any(|reason| reason.is_empty() || reason.trim() != reason)
+    {
+        return Err(untrusted());
+    }
+    let state = project_effective_state(resource.state)?;
+    if !matches!(state, "ready" | "blocked") {
+        return Err(untrusted());
+    }
+    Ok(json!({
+        "executorRef": required_text_value(&resource.executor_ref).map_err(|_| untrusted())?,
+        "displayName": required_text_value(&resource.display_name).map_err(|_| untrusted())?,
+        "adapterKind": project_external_adapter_kind(resource.adapter_kind)?,
+        "locality": project_external_locality(resource.locality)?,
+        "state": state,
+        "reasons": resource.reasons,
+    }))
+}
+
+pub(super) fn project_external_target(
+    resource: AiConfigExternalTargetProjection,
+) -> Result<JsonValue, LocalAppOperationError> {
+    if resource
+        .supported_features
+        .iter()
+        .any(|feature| feature.is_empty() || feature.trim() != feature)
+        || resource
+            .reasons
+            .iter()
+            .any(|reason| reason.is_empty() || reason.trim() != reason)
+    {
+        return Err(untrusted());
+    }
+    let state = project_effective_state(resource.state)?;
+    if !matches!(state, "ready" | "blocked") {
+        return Err(untrusted());
+    }
+    let capability_contract =
+        required_text_value(&resource.capability_contract).map_err(|_| untrusted())?;
+    let mut projected = json!({
+        "executorRef": required_text_value(&resource.executor_ref).map_err(|_| untrusted())?,
+        "targetRef": required_text_value(&resource.target_ref).map_err(|_| untrusted())?,
+        "displayName": required_text_value(&resource.display_name).map_err(|_| untrusted())?,
+        "capabilityContract": capability_contract,
+        "adapterKind": project_external_adapter_kind(resource.adapter_kind)?,
+        "locality": project_external_locality(resource.locality)?,
+        "supportedFeatures": resource.supported_features,
+        "state": state,
+        "reasons": resource.reasons,
+    });
+    if !resource.content_sha256.is_empty() {
+        projected["contentSha256"] = JsonValue::String(
+            required_text_value(&resource.content_sha256).map_err(|_| untrusted())?,
+        );
+    }
+    if !resource.model_name.is_empty() {
+        projected["modelName"] =
+            JsonValue::String(required_text_value(&resource.model_name).map_err(|_| untrusted())?);
+    }
+    if let Some(context_length) = resource.context_length {
+        if context_length == 0 || context_length > 9_007_199_254_740_991 {
+            return Err(untrusted());
+        }
+        projected["contextLength"] = json!(context_length);
+    }
+    if let Some(embedding_dimensions) = resource.embedding_dimensions {
+        if embedding_dimensions == 0 {
+            return Err(untrusted());
+        }
+        projected["embeddingDimensions"] = json!(embedding_dimensions);
+    }
+    if !resource.text_behaviors.is_empty() {
+        if capability_contract != "text.generate" {
+            return Err(untrusted());
+        }
+        projected["textBehaviors"] = JsonValue::Array(
+            resource
+                .text_behaviors
+                .into_iter()
+                .map(project_text_behavior)
+                .collect::<Result<Vec<_>, _>>()?,
+        );
+    }
+    Ok(projected)
+}
+
+fn project_external_adapter_kind(value: i32) -> Result<&'static str, LocalAppOperationError> {
+    match ExternalExecutorAdapterKind::try_from(value).map_err(|_| untrusted())? {
+        ExternalExecutorAdapterKind::ComfyuiServer => Ok("comfyui_server"),
+        ExternalExecutorAdapterKind::ComfyApiV2 => Ok("comfy_api_v2"),
+        ExternalExecutorAdapterKind::Ollama => Ok("ollama"),
+        ExternalExecutorAdapterKind::Unspecified => Err(untrusted()),
+    }
+}
+
+fn project_external_locality(value: i32) -> Result<&'static str, LocalAppOperationError> {
+    match ExternalExecutorLocality::try_from(value).map_err(|_| untrusted())? {
+        ExternalExecutorLocality::SameHost => Ok("same_host"),
+        ExternalExecutorLocality::Lan => Ok("lan"),
+        ExternalExecutorLocality::Cloud => Ok("cloud"),
+        ExternalExecutorLocality::Unspecified => Err(untrusted()),
+    }
+}
+
 fn project_text_behavior(
     value: TextBehaviorCapabilityProjection,
 ) -> Result<JsonValue, LocalAppOperationError> {
@@ -620,6 +783,24 @@ fn parse_route(
                     implementation: Some(implementation),
                     provider_model_target,
                     connector_ref: required_text(cloud.get("connectorRef"))?,
+                },
+            ))
+        }
+        Some("external") => {
+            exact_keys(
+                object,
+                &["oneofKind", "external"],
+                &["oneofKind", "external"],
+            )?;
+            let external = exact_object(
+                object.get("external").ok_or_else(invalid_payload)?,
+                &["executorRef", "targetRef"],
+                &["executorRef", "targetRef"],
+            )?;
+            Ok(ai_config_capability_intent::Route::External(
+                AiConfigExternalIntent {
+                    executor_ref: required_text(external.get("executorRef"))?,
+                    target_ref: required_text(external.get("targetRef"))?,
                 },
             ))
         }
@@ -830,6 +1011,15 @@ pub(super) fn project_capability(
                 );
             }
             json!({ "oneofKind": "cloud", "cloud": projected })
+        }
+        ai_config_capability_intent::Route::External(external) => {
+            json!({
+                "oneofKind": "external",
+                "external": {
+                    "executorRef": required_text_value(&external.executor_ref).map_err(|_| untrusted())?,
+                    "targetRef": required_text_value(&external.target_ref).map_err(|_| untrusted())?,
+                },
+            })
         }
     };
     let mut projected = Map::from_iter([
@@ -1292,6 +1482,151 @@ mod tests {
         }]))
         .unwrap_err();
         assert_eq!(error.reason_code(), LocalAppReasonCode::InvalidPayload);
+    }
+
+    #[test]
+    fn capability_round_trip_preserves_external_intent_and_rejects_extra_keys() {
+        let source = json!([
+            {
+                "capabilityContract": "image.generate",
+                "requiredFeatures": ["input.image"],
+                "route": {
+                    "oneofKind": "external",
+                    "external": {
+                        "executorRef": "exec-comfy-local",
+                        "targetRef": "target-sdxl"
+                    }
+                }
+            }
+        ]);
+        let capabilities = parse_capabilities(source.clone()).unwrap();
+        let projected = project_config(AiConfig {
+            owner: Some(AiConfigOwner {
+                owner: Some(ai_config_owner::Owner::App(AiConfigAppOwner {
+                    app_id: "app.example".to_string(),
+                })),
+            }),
+            capabilities,
+        })
+        .unwrap();
+        assert_eq!(projected["capabilities"], source);
+
+        for invalid in [
+            json!([{
+                "capabilityContract": "image.generate",
+                "requiredFeatures": [],
+                "route": {
+                    "oneofKind": "external",
+                    "external": {
+                        "executorRef": "exec-1",
+                        "targetRef": "target-1",
+                        "baseUrl": "http://127.0.0.1:8188"
+                    }
+                }
+            }]),
+            json!([{
+                "capabilityContract": "image.generate",
+                "requiredFeatures": [],
+                "route": {
+                    "oneofKind": "external",
+                    "external": {
+                        "executorRef": "",
+                        "targetRef": "target-1"
+                    }
+                }
+            }]),
+        ] {
+            let error = parse_capabilities(invalid).unwrap_err();
+            assert_eq!(error.reason_code(), LocalAppReasonCode::InvalidPayload);
+        }
+    }
+
+    #[test]
+    fn external_executor_target_and_effective_selection_project_safe_fields_only() {
+        let executor = AiConfigExternalExecutorProjection {
+            executor_ref: "exec-ollama-1".into(),
+            display_name: "Local Ollama".into(),
+            adapter_kind: ExternalExecutorAdapterKind::Ollama as i32,
+            locality: ExternalExecutorLocality::SameHost as i32,
+            state: AiConfigEffectiveState::Ready as i32,
+            reasons: vec![],
+        };
+        let target = AiConfigExternalTargetProjection {
+            executor_ref: "exec-ollama-1".into(),
+            target_ref: "qwen3:8b".into(),
+            display_name: "Qwen 3 8B".into(),
+            capability_contract: "text.generate".into(),
+            adapter_kind: ExternalExecutorAdapterKind::Ollama as i32,
+            locality: ExternalExecutorLocality::SameHost as i32,
+            supported_features: vec![],
+            state: AiConfigEffectiveState::Ready as i32,
+            reasons: vec![],
+            content_sha256: "sha256:abc123".into(),
+            model_name: "qwen3:8b".into(),
+            context_length: Some(32768),
+            embedding_dimensions: None,
+            text_behaviors: vec![],
+        };
+        let projected_executor = project_external_executor(executor.clone()).unwrap();
+        assert_eq!(
+            projected_executor,
+            json!({
+                "executorRef": "exec-ollama-1",
+                "displayName": "Local Ollama",
+                "adapterKind": "ollama",
+                "locality": "same_host",
+                "state": "ready",
+                "reasons": [],
+            })
+        );
+        let projected_target = project_external_target(target.clone()).unwrap();
+        assert_eq!(
+            projected_target,
+            json!({
+                "executorRef": "exec-ollama-1",
+                "targetRef": "qwen3:8b",
+                "displayName": "Qwen 3 8B",
+                "capabilityContract": "text.generate",
+                "adapterKind": "ollama",
+                "locality": "same_host",
+                "supportedFeatures": [],
+                "state": "ready",
+                "reasons": [],
+                "contentSha256": "sha256:abc123",
+                "modelName": "qwen3:8b",
+                "contextLength": 32768,
+            })
+        );
+        assert!(projected_target.get("embeddingDimensions").is_none());
+        assert!(projected_target.get("textBehaviors").is_none());
+
+        let selection = project_effective_selection(AiConfigEffectiveSelection {
+            capability_contract: "text.generate".into(),
+            state: AiConfigEffectiveState::Ready as i32,
+            resource: Some(ai_config_effective_selection::Resource::External(
+                crate::generated::AiConfigExternalResourceProjection {
+                    executor: Some(executor.clone()),
+                    target: Some(target.clone()),
+                },
+            )),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(selection["resource"]["oneofKind"], "external");
+        assert_eq!(selection["resource"]["external"]["executor"], projected_executor);
+        assert_eq!(selection["resource"]["external"]["target"], projected_target);
+
+        let mut bad_adapter = executor.clone();
+        bad_adapter.adapter_kind = ExternalExecutorAdapterKind::Unspecified as i32;
+        assert!(project_external_executor(bad_adapter).is_err());
+
+        let mut bad_locality = executor;
+        bad_locality.locality = ExternalExecutorLocality::Unspecified as i32;
+        assert!(project_external_executor(bad_locality).is_err());
+
+        let mut bad_context = target;
+        bad_context.context_length = Some(0);
+        assert!(project_external_target(bad_context).is_err());
     }
 }
 

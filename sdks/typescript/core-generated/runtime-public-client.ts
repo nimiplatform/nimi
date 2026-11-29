@@ -1918,6 +1918,78 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "Ack"
   },
   {
+    "methodId": "/nimi.runtime.v1.RuntimeExternalExecutorService/CreateExternalExecutor",
+    "service": "RuntimeExternalExecutorService",
+    "method": "CreateExternalExecutor",
+    "kind": "unary",
+    "requestType": "CreateExternalExecutorRequest",
+    "responseType": "CreateExternalExecutorResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalExecutor",
+    "service": "RuntimeExternalExecutorService",
+    "method": "DeleteExternalExecutor",
+    "kind": "unary",
+    "requestType": "DeleteExternalExecutorRequest",
+    "responseType": "DeleteExternalExecutorResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalTarget",
+    "service": "RuntimeExternalExecutorService",
+    "method": "DeleteExternalTarget",
+    "kind": "unary",
+    "requestType": "DeleteExternalTargetRequest",
+    "responseType": "DeleteExternalTargetResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeExternalExecutorService/DiscoverExternalTargets",
+    "service": "RuntimeExternalExecutorService",
+    "method": "DiscoverExternalTargets",
+    "kind": "unary",
+    "requestType": "DiscoverExternalTargetsRequest",
+    "responseType": "DiscoverExternalTargetsResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalExecutors",
+    "service": "RuntimeExternalExecutorService",
+    "method": "ListExternalExecutors",
+    "kind": "unary",
+    "requestType": "ListExternalExecutorsRequest",
+    "responseType": "ListExternalExecutorsResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalTargets",
+    "service": "RuntimeExternalExecutorService",
+    "method": "ListExternalTargets",
+    "kind": "unary",
+    "requestType": "ListExternalTargetsRequest",
+    "responseType": "ListExternalTargetsResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeExternalExecutorService/SaveExternalTarget",
+    "service": "RuntimeExternalExecutorService",
+    "method": "SaveExternalTarget",
+    "kind": "unary",
+    "requestType": "SaveExternalTargetRequest",
+    "responseType": "SaveExternalTargetResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeExternalExecutorService/TestExternalExecutor",
+    "service": "RuntimeExternalExecutorService",
+    "method": "TestExternalExecutor",
+    "kind": "unary",
+    "requestType": "TestExternalExecutorRequest",
+    "responseType": "TestExternalExecutorResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeExternalExecutorService/UpdateExternalExecutor",
+    "service": "RuntimeExternalExecutorService",
+    "method": "UpdateExternalExecutor",
+    "kind": "unary",
+    "requestType": "UpdateExternalExecutorRequest",
+    "responseType": "UpdateExternalExecutorResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.RuntimeIntegrationService/CancelIntegrationCall",
     "service": "RuntimeIntegrationService",
     "method": "CancelIntegrationCall",

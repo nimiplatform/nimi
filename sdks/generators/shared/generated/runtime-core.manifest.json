@@ -29,6 +29,7 @@
     "proto/runtime/v1/delegated_control.proto",
     "proto/runtime/v1/development.proto",
     "proto/runtime/v1/external_agent.proto",
+    "proto/runtime/v1/external_executor.proto",
     "proto/runtime/v1/integration.proto",
     "proto/runtime/v1/local_runtime.proto",
     "proto/runtime/v1/local_runtime_asset_catalog.proto",
@@ -2282,6 +2283,93 @@
       ]
     },
     {
+      "name": "RuntimeExternalExecutorService",
+      "source_file": "proto/runtime/v1/external_executor.proto",
+      "methods": [
+        {
+          "name": "CreateExternalExecutor",
+          "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/CreateExternalExecutor",
+          "kind": "unary",
+          "request_type": "CreateExternalExecutorRequest",
+          "response_type": "CreateExternalExecutorResponse",
+          "request_stream": false,
+          "response_stream": false
+        },
+        {
+          "name": "UpdateExternalExecutor",
+          "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/UpdateExternalExecutor",
+          "kind": "unary",
+          "request_type": "UpdateExternalExecutorRequest",
+          "response_type": "UpdateExternalExecutorResponse",
+          "request_stream": false,
+          "response_stream": false
+        },
+        {
+          "name": "DeleteExternalExecutor",
+          "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalExecutor",
+          "kind": "unary",
+          "request_type": "DeleteExternalExecutorRequest",
+          "response_type": "DeleteExternalExecutorResponse",
+          "request_stream": false,
+          "response_stream": false
+        },
+        {
+          "name": "ListExternalExecutors",
+          "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalExecutors",
+          "kind": "unary",
+          "request_type": "ListExternalExecutorsRequest",
+          "response_type": "ListExternalExecutorsResponse",
+          "request_stream": false,
+          "response_stream": false
+        },
+        {
+          "name": "TestExternalExecutor",
+          "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/TestExternalExecutor",
+          "kind": "unary",
+          "request_type": "TestExternalExecutorRequest",
+          "response_type": "TestExternalExecutorResponse",
+          "request_stream": false,
+          "response_stream": false
+        },
+        {
+          "name": "DiscoverExternalTargets",
+          "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/DiscoverExternalTargets",
+          "kind": "unary",
+          "request_type": "DiscoverExternalTargetsRequest",
+          "response_type": "DiscoverExternalTargetsResponse",
+          "request_stream": false,
+          "response_stream": false
+        },
+        {
+          "name": "SaveExternalTarget",
+          "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/SaveExternalTarget",
+          "kind": "unary",
+          "request_type": "SaveExternalTargetRequest",
+          "response_type": "SaveExternalTargetResponse",
+          "request_stream": false,
+          "response_stream": false
+        },
+        {
+          "name": "DeleteExternalTarget",
+          "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalTarget",
+          "kind": "unary",
+          "request_type": "DeleteExternalTargetRequest",
+          "response_type": "DeleteExternalTargetResponse",
+          "request_stream": false,
+          "response_stream": false
+        },
+        {
+          "name": "ListExternalTargets",
+          "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalTargets",
+          "kind": "unary",
+          "request_type": "ListExternalTargetsRequest",
+          "response_type": "ListExternalTargetsResponse",
+          "request_stream": false,
+          "response_stream": false
+        }
+      ]
+    },
+    {
       "name": "RuntimeIntegrationService",
       "source_file": "proto/runtime/v1/integration.proto",
       "methods": [
@@ -3298,6 +3386,15 @@
     "/nimi.runtime.v1.RuntimeExternalAgentService/IssueExternalAgentToken",
     "/nimi.runtime.v1.RuntimeExternalAgentService/ListExternalAgentTokens",
     "/nimi.runtime.v1.RuntimeExternalAgentService/RevokeExternalAgentToken",
+    "/nimi.runtime.v1.RuntimeExternalExecutorService/CreateExternalExecutor",
+    "/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalExecutor",
+    "/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalTarget",
+    "/nimi.runtime.v1.RuntimeExternalExecutorService/DiscoverExternalTargets",
+    "/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalExecutors",
+    "/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalTargets",
+    "/nimi.runtime.v1.RuntimeExternalExecutorService/SaveExternalTarget",
+    "/nimi.runtime.v1.RuntimeExternalExecutorService/TestExternalExecutor",
+    "/nimi.runtime.v1.RuntimeExternalExecutorService/UpdateExternalExecutor",
     "/nimi.runtime.v1.RuntimeIntegrationService/CancelIntegrationCall",
     "/nimi.runtime.v1.RuntimeIntegrationService/CancelIntegrationConnectionSetup",
     "/nimi.runtime.v1.RuntimeIntegrationService/CompleteIntegrationProvider",
@@ -5286,6 +5383,78 @@
       "kind": "unary",
       "request_type": "ExternalAgentRevokeTokenRequest",
       "response_type": "Ack"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/CreateExternalExecutor",
+      "service": "RuntimeExternalExecutorService",
+      "method": "CreateExternalExecutor",
+      "kind": "unary",
+      "request_type": "CreateExternalExecutorRequest",
+      "response_type": "CreateExternalExecutorResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalExecutor",
+      "service": "RuntimeExternalExecutorService",
+      "method": "DeleteExternalExecutor",
+      "kind": "unary",
+      "request_type": "DeleteExternalExecutorRequest",
+      "response_type": "DeleteExternalExecutorResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalTarget",
+      "service": "RuntimeExternalExecutorService",
+      "method": "DeleteExternalTarget",
+      "kind": "unary",
+      "request_type": "DeleteExternalTargetRequest",
+      "response_type": "DeleteExternalTargetResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/DiscoverExternalTargets",
+      "service": "RuntimeExternalExecutorService",
+      "method": "DiscoverExternalTargets",
+      "kind": "unary",
+      "request_type": "DiscoverExternalTargetsRequest",
+      "response_type": "DiscoverExternalTargetsResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalExecutors",
+      "service": "RuntimeExternalExecutorService",
+      "method": "ListExternalExecutors",
+      "kind": "unary",
+      "request_type": "ListExternalExecutorsRequest",
+      "response_type": "ListExternalExecutorsResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalTargets",
+      "service": "RuntimeExternalExecutorService",
+      "method": "ListExternalTargets",
+      "kind": "unary",
+      "request_type": "ListExternalTargetsRequest",
+      "response_type": "ListExternalTargetsResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/SaveExternalTarget",
+      "service": "RuntimeExternalExecutorService",
+      "method": "SaveExternalTarget",
+      "kind": "unary",
+      "request_type": "SaveExternalTargetRequest",
+      "response_type": "SaveExternalTargetResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/TestExternalExecutor",
+      "service": "RuntimeExternalExecutorService",
+      "method": "TestExternalExecutor",
+      "kind": "unary",
+      "request_type": "TestExternalExecutorRequest",
+      "response_type": "TestExternalExecutorResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/UpdateExternalExecutor",
+      "service": "RuntimeExternalExecutorService",
+      "method": "UpdateExternalExecutor",
+      "kind": "unary",
+      "request_type": "UpdateExternalExecutorRequest",
+      "response_type": "UpdateExternalExecutorResponse"
     },
     {
       "method_id": "/nimi.runtime.v1.RuntimeIntegrationService/CancelIntegrationCall",
@@ -7858,6 +8027,78 @@
       "response_type": "Ack"
     },
     {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/CreateExternalExecutor",
+      "service": "RuntimeExternalExecutorService",
+      "method": "CreateExternalExecutor",
+      "kind": "unary",
+      "request_type": "CreateExternalExecutorRequest",
+      "response_type": "CreateExternalExecutorResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalExecutor",
+      "service": "RuntimeExternalExecutorService",
+      "method": "DeleteExternalExecutor",
+      "kind": "unary",
+      "request_type": "DeleteExternalExecutorRequest",
+      "response_type": "DeleteExternalExecutorResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalTarget",
+      "service": "RuntimeExternalExecutorService",
+      "method": "DeleteExternalTarget",
+      "kind": "unary",
+      "request_type": "DeleteExternalTargetRequest",
+      "response_type": "DeleteExternalTargetResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/DiscoverExternalTargets",
+      "service": "RuntimeExternalExecutorService",
+      "method": "DiscoverExternalTargets",
+      "kind": "unary",
+      "request_type": "DiscoverExternalTargetsRequest",
+      "response_type": "DiscoverExternalTargetsResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalExecutors",
+      "service": "RuntimeExternalExecutorService",
+      "method": "ListExternalExecutors",
+      "kind": "unary",
+      "request_type": "ListExternalExecutorsRequest",
+      "response_type": "ListExternalExecutorsResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalTargets",
+      "service": "RuntimeExternalExecutorService",
+      "method": "ListExternalTargets",
+      "kind": "unary",
+      "request_type": "ListExternalTargetsRequest",
+      "response_type": "ListExternalTargetsResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/SaveExternalTarget",
+      "service": "RuntimeExternalExecutorService",
+      "method": "SaveExternalTarget",
+      "kind": "unary",
+      "request_type": "SaveExternalTargetRequest",
+      "response_type": "SaveExternalTargetResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/TestExternalExecutor",
+      "service": "RuntimeExternalExecutorService",
+      "method": "TestExternalExecutor",
+      "kind": "unary",
+      "request_type": "TestExternalExecutorRequest",
+      "response_type": "TestExternalExecutorResponse"
+    },
+    {
+      "method_id": "/nimi.runtime.v1.RuntimeExternalExecutorService/UpdateExternalExecutor",
+      "service": "RuntimeExternalExecutorService",
+      "method": "UpdateExternalExecutor",
+      "kind": "unary",
+      "request_type": "UpdateExternalExecutorRequest",
+      "response_type": "UpdateExternalExecutorResponse"
+    },
+    {
       "method_id": "/nimi.runtime.v1.RuntimeIntegrationService/CancelIntegrationCall",
       "service": "RuntimeIntegrationService",
       "method": "CancelIntegrationCall",
@@ -8536,6 +8777,14 @@
       "AIConfigCloudTargetOptionsQuery",
       "AIConfigCloudTargetProjection",
       "AIConfigEffectiveSelection",
+      "AIConfigExternalExecutorOptions",
+      "AIConfigExternalExecutorOptionsQuery",
+      "AIConfigExternalExecutorProjection",
+      "AIConfigExternalIntent",
+      "AIConfigExternalResourceProjection",
+      "AIConfigExternalTargetOptions",
+      "AIConfigExternalTargetOptionsQuery",
+      "AIConfigExternalTargetProjection",
       "AIConfigLocalIntent",
       "AIConfigLocalLoadoutOptions",
       "AIConfigLocalLoadoutOptionsQuery",
@@ -8817,6 +9066,8 @@
       "CreateAlarmResponse",
       "CreateConnectorRequest",
       "CreateConnectorResponse",
+      "CreateExternalExecutorRequest",
+      "CreateExternalExecutorResponse",
       "CurrentUserDisplayProjection",
       "DelegatedApprovalRequest",
       "DelegatedControlSurfaceSnapshot",
@@ -8833,6 +9084,10 @@
       "DeleteCatalogModelOverlayResponse",
       "DeleteConnectorRequest",
       "DeleteConnectorResponse",
+      "DeleteExternalExecutorRequest",
+      "DeleteExternalExecutorResponse",
+      "DeleteExternalTargetRequest",
+      "DeleteExternalTargetResponse",
       "DeleteLoadoutRequest",
       "DeleteLoadoutResponse",
       "DeleteLocalAppVoiceAssetRequest",
@@ -8864,6 +9119,8 @@
       "DiscardLocalAppPackageResponse",
       "DisconnectRemoteConnectionRequest",
       "DisconnectRemoteConnectionResponse",
+      "DiscoverExternalTargetsRequest",
+      "DiscoverExternalTargetsResponse",
       "EmbeddingVector",
       "EnableAutonomyRequest",
       "EnableAutonomyResponse",
@@ -8888,6 +9145,13 @@
       "ExternalAgentListTokensResponse",
       "ExternalAgentRevokeTokenRequest",
       "ExternalAgentTokenRecord",
+      "ExternalComfyInputBinding",
+      "ExternalComfyOutputBinding",
+      "ExternalComfyWorkflowTemplate",
+      "ExternalExecutor",
+      "ExternalExecutorHealth",
+      "ExternalOllamaTargetMetadata",
+      "ExternalTarget",
       "FactoryProfileCapabilityApplicability",
       "FactoryProfileRecommendation",
       "ForgetLocalAppAgentMemoryRequest",
@@ -9073,6 +9337,10 @@
       "ListDesktopAuditEventsResponse",
       "ListDesktopConnectorReferencesRequest",
       "ListDesktopConnectorReferencesResponse",
+      "ListExternalExecutorsRequest",
+      "ListExternalExecutorsResponse",
+      "ListExternalTargetsRequest",
+      "ListExternalTargetsResponse",
       "ListFactoryProfileRecommendationsRequest",
       "ListFactoryProfileRecommendationsResponse",
       "ListFeaturedModelAssetsRequest",
@@ -9510,6 +9778,8 @@
       "RouteAndSubmitInputRequest",
       "RouteAndSubmitInputResponse",
       "RuntimeHealthEvent",
+      "SaveExternalTargetRequest",
+      "SaveExternalTargetResponse",
       "ScenarioArtifact",
       "ScenarioExtension",
       "ScenarioJob",
@@ -9646,6 +9916,8 @@
       "TerminateAgentResponse",
       "TestConnectorRequest",
       "TestConnectorResponse",
+      "TestExternalExecutorRequest",
+      "TestExternalExecutorResponse",
       "TextAnnotateScenarioSpec",
       "TextAnnotationDocument",
       "TextAnnotationResult",
@@ -9693,6 +9965,8 @@
       "UpdateAlarmResponse",
       "UpdateConnectorRequest",
       "UpdateConnectorResponse",
+      "UpdateExternalExecutorRequest",
+      "UpdateExternalExecutorResponse",
       "UpdateLoadoutRequest",
       "UpdateLoadoutResponse",
       "UpdateLocalAppAgentAutonomyRequest",
@@ -9869,6 +10143,11 @@
       "ExecutionInterruptionCause",
       "ExecutionMode",
       "ExecutionResubmitDisposition",
+      "ExternalComfyValueType",
+      "ExternalExecutorAdapterKind",
+      "ExternalExecutorAuthKind",
+      "ExternalExecutorLocality",
+      "ExternalExecutorStatus",
       "ExternalPrincipalType",
       "ExternalProofType",
       "FaceSwapNoFacePolicy",
@@ -12364,6 +12643,13 @@
             "repeated": false,
             "optional": false,
             "number": 5
+          },
+          {
+            "name": "external",
+            "type": "AIConfigExternalIntent",
+            "repeated": false,
+            "optional": false,
+            "number": 6
           }
         ],
         "source_file": "proto/runtime/v1/capability_configuration.proto"
@@ -12698,6 +12984,278 @@
             "repeated": false,
             "optional": false,
             "number": 11
+          },
+          {
+            "name": "external",
+            "type": "AIConfigExternalResourceProjection",
+            "repeated": false,
+            "optional": false,
+            "number": 12
+          }
+        ],
+        "source_file": "proto/runtime/v1/capability_configuration.proto"
+      },
+      {
+        "name": "AIConfigExternalExecutorOptions",
+        "fields": [
+          {
+            "name": "options",
+            "type": "AIConfigExternalExecutorProjection",
+            "repeated": true,
+            "optional": false,
+            "number": 1
+          }
+        ],
+        "source_file": "proto/runtime/v1/capability_configuration.proto"
+      },
+      {
+        "name": "AIConfigExternalExecutorOptionsQuery",
+        "fields": [
+          {
+            "name": "capability_contract",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "search",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          }
+        ],
+        "source_file": "proto/runtime/v1/capability_configuration.proto"
+      },
+      {
+        "name": "AIConfigExternalExecutorProjection",
+        "fields": [
+          {
+            "name": "executor_ref",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "display_name",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "adapter_kind",
+            "type": "ExternalExecutorAdapterKind",
+            "repeated": false,
+            "optional": false,
+            "number": 3
+          },
+          {
+            "name": "locality",
+            "type": "ExternalExecutorLocality",
+            "repeated": false,
+            "optional": false,
+            "number": 4
+          },
+          {
+            "name": "state",
+            "type": "AIConfigEffectiveState",
+            "repeated": false,
+            "optional": false,
+            "number": 5
+          },
+          {
+            "name": "reasons",
+            "type": "string",
+            "repeated": true,
+            "optional": false,
+            "number": 6
+          }
+        ],
+        "source_file": "proto/runtime/v1/capability_configuration.proto"
+      },
+      {
+        "name": "AIConfigExternalIntent",
+        "fields": [
+          {
+            "name": "executor_ref",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "target_ref",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          }
+        ],
+        "source_file": "proto/runtime/v1/capability_configuration.proto"
+      },
+      {
+        "name": "AIConfigExternalResourceProjection",
+        "fields": [
+          {
+            "name": "executor",
+            "type": "AIConfigExternalExecutorProjection",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "target",
+            "type": "AIConfigExternalTargetProjection",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          }
+        ],
+        "source_file": "proto/runtime/v1/capability_configuration.proto"
+      },
+      {
+        "name": "AIConfigExternalTargetOptions",
+        "fields": [
+          {
+            "name": "options",
+            "type": "AIConfigExternalTargetProjection",
+            "repeated": true,
+            "optional": false,
+            "number": 1
+          }
+        ],
+        "source_file": "proto/runtime/v1/capability_configuration.proto"
+      },
+      {
+        "name": "AIConfigExternalTargetOptionsQuery",
+        "fields": [
+          {
+            "name": "capability_contract",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "executor_ref",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "search",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 3
+          }
+        ],
+        "source_file": "proto/runtime/v1/capability_configuration.proto"
+      },
+      {
+        "name": "AIConfigExternalTargetProjection",
+        "fields": [
+          {
+            "name": "executor_ref",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "target_ref",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "display_name",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 3
+          },
+          {
+            "name": "capability_contract",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 4
+          },
+          {
+            "name": "adapter_kind",
+            "type": "ExternalExecutorAdapterKind",
+            "repeated": false,
+            "optional": false,
+            "number": 5
+          },
+          {
+            "name": "locality",
+            "type": "ExternalExecutorLocality",
+            "repeated": false,
+            "optional": false,
+            "number": 6
+          },
+          {
+            "name": "supported_features",
+            "type": "string",
+            "repeated": true,
+            "optional": false,
+            "number": 7
+          },
+          {
+            "name": "state",
+            "type": "AIConfigEffectiveState",
+            "repeated": false,
+            "optional": false,
+            "number": 8
+          },
+          {
+            "name": "reasons",
+            "type": "string",
+            "repeated": true,
+            "optional": false,
+            "number": 9
+          },
+          {
+            "name": "content_sha256",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 10
+          },
+          {
+            "name": "model_name",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 11
+          },
+          {
+            "name": "context_length",
+            "type": "uint64",
+            "repeated": false,
+            "optional": true,
+            "number": 12
+          },
+          {
+            "name": "embedding_dimensions",
+            "type": "uint32",
+            "repeated": false,
+            "optional": true,
+            "number": 13
+          },
+          {
+            "name": "text_behaviors",
+            "type": "TextBehaviorCapabilityProjection",
+            "repeated": true,
+            "optional": false,
+            "number": 14
           }
         ],
         "source_file": "proto/runtime/v1/capability_configuration.proto"
@@ -20984,6 +21542,67 @@
         "source_file": "proto/runtime/v1/connector.proto"
       },
       {
+        "name": "CreateExternalExecutorRequest",
+        "fields": [
+          {
+            "name": "display_name",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "adapter_kind",
+            "type": "ExternalExecutorAdapterKind",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "locality",
+            "type": "ExternalExecutorLocality",
+            "repeated": false,
+            "optional": false,
+            "number": 3
+          },
+          {
+            "name": "base_url",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 4
+          },
+          {
+            "name": "auth_kind",
+            "type": "ExternalExecutorAuthKind",
+            "repeated": false,
+            "optional": false,
+            "number": 5
+          },
+          {
+            "name": "bearer_token",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 6
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "CreateExternalExecutorResponse",
+        "fields": [
+          {
+            "name": "executor",
+            "type": "ExternalExecutor",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
         "name": "CurrentUserDisplayProjection",
         "fields": [
           {
@@ -21763,6 +22382,65 @@
           }
         ],
         "source_file": "proto/runtime/v1/account.proto"
+      },
+      {
+        "name": "DeleteExternalExecutorRequest",
+        "fields": [
+          {
+            "name": "executor_id",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "DeleteExternalExecutorResponse",
+        "fields": [
+          {
+            "name": "ack",
+            "type": "Ack",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "DeleteExternalTargetRequest",
+        "fields": [
+          {
+            "name": "executor_id",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "target_id",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "DeleteExternalTargetResponse",
+        "fields": [
+          {
+            "name": "ack",
+            "type": "Ack",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
       },
       {
         "name": "DeleteLoadoutRequest",
@@ -22811,6 +23489,60 @@
         "source_file": "proto/runtime/v1/remote_access.proto"
       },
       {
+        "name": "DiscoverExternalTargetsRequest",
+        "fields": [
+          {
+            "name": "executor_id",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "capability_contract",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "force_refresh",
+            "type": "bool",
+            "repeated": false,
+            "optional": false,
+            "number": 3
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "DiscoverExternalTargetsResponse",
+        "fields": [
+          {
+            "name": "targets",
+            "type": "ExternalTarget",
+            "repeated": true,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "discovered_at",
+            "type": "google.protobuf.Timestamp",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "warnings",
+            "type": "string",
+            "repeated": true,
+            "optional": false,
+            "number": 3
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
         "name": "EmbeddingVector",
         "fields": [
           {
@@ -23525,6 +24257,454 @@
           }
         ],
         "source_file": "proto/runtime/v1/external_agent.proto"
+      },
+      {
+        "name": "ExternalComfyInputBinding",
+        "fields": [
+          {
+            "name": "logical_field",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "node_id",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "input_key",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 3
+          },
+          {
+            "name": "value_type",
+            "type": "ExternalComfyValueType",
+            "repeated": false,
+            "optional": false,
+            "number": 4
+          },
+          {
+            "name": "required",
+            "type": "bool",
+            "repeated": false,
+            "optional": false,
+            "number": 5
+          },
+          {
+            "name": "min_int",
+            "type": "int64",
+            "repeated": false,
+            "optional": true,
+            "number": 6
+          },
+          {
+            "name": "max_int",
+            "type": "int64",
+            "repeated": false,
+            "optional": true,
+            "number": 7
+          },
+          {
+            "name": "min_float",
+            "type": "double",
+            "repeated": false,
+            "optional": true,
+            "number": 8
+          },
+          {
+            "name": "max_float",
+            "type": "double",
+            "repeated": false,
+            "optional": true,
+            "number": 9
+          },
+          {
+            "name": "randomize_when_omitted",
+            "type": "bool",
+            "repeated": false,
+            "optional": false,
+            "number": 10
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "ExternalComfyOutputBinding",
+        "fields": [
+          {
+            "name": "output_slot",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "node_id",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "output_key",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 3
+          },
+          {
+            "name": "expected_mime_type",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 4
+          },
+          {
+            "name": "required",
+            "type": "bool",
+            "repeated": false,
+            "optional": false,
+            "number": 5
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "ExternalComfyWorkflowTemplate",
+        "fields": [
+          {
+            "name": "api_prompt_json",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "input_bindings",
+            "type": "ExternalComfyInputBinding",
+            "repeated": true,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "output_bindings",
+            "type": "ExternalComfyOutputBinding",
+            "repeated": true,
+            "optional": false,
+            "number": 3
+          },
+          {
+            "name": "required_node_classes",
+            "type": "string",
+            "repeated": true,
+            "optional": false,
+            "number": 4
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "ExternalExecutor",
+        "fields": [
+          {
+            "name": "executor_id",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "display_name",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "adapter_kind",
+            "type": "ExternalExecutorAdapterKind",
+            "repeated": false,
+            "optional": false,
+            "number": 3
+          },
+          {
+            "name": "locality",
+            "type": "ExternalExecutorLocality",
+            "repeated": false,
+            "optional": false,
+            "number": 4
+          },
+          {
+            "name": "base_url",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 5
+          },
+          {
+            "name": "auth_kind",
+            "type": "ExternalExecutorAuthKind",
+            "repeated": false,
+            "optional": false,
+            "number": 6
+          },
+          {
+            "name": "has_credential",
+            "type": "bool",
+            "repeated": false,
+            "optional": false,
+            "number": 7
+          },
+          {
+            "name": "status",
+            "type": "ExternalExecutorStatus",
+            "repeated": false,
+            "optional": false,
+            "number": 8
+          },
+          {
+            "name": "generation",
+            "type": "uint64",
+            "repeated": false,
+            "optional": false,
+            "number": 9
+          },
+          {
+            "name": "created_at",
+            "type": "google.protobuf.Timestamp",
+            "repeated": false,
+            "optional": false,
+            "number": 10
+          },
+          {
+            "name": "updated_at",
+            "type": "google.protobuf.Timestamp",
+            "repeated": false,
+            "optional": false,
+            "number": 11
+          },
+          {
+            "name": "last_health",
+            "type": "ExternalExecutorHealth",
+            "repeated": false,
+            "optional": false,
+            "number": 12
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "ExternalExecutorHealth",
+        "fields": [
+          {
+            "name": "ok",
+            "type": "bool",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "reason_code",
+            "type": "ReasonCode",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "detail",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 3
+          },
+          {
+            "name": "server_version",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 4
+          },
+          {
+            "name": "latency_ms",
+            "type": "int64",
+            "repeated": false,
+            "optional": false,
+            "number": 5
+          },
+          {
+            "name": "checked_at",
+            "type": "google.protobuf.Timestamp",
+            "repeated": false,
+            "optional": false,
+            "number": 6
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "ExternalOllamaTargetMetadata",
+        "fields": [
+          {
+            "name": "model_name",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "digest",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "declared_capabilities",
+            "type": "string",
+            "repeated": true,
+            "optional": false,
+            "number": 3
+          },
+          {
+            "name": "supported_capabilities",
+            "type": "string",
+            "repeated": true,
+            "optional": false,
+            "number": 4
+          },
+          {
+            "name": "context_length",
+            "type": "uint64",
+            "repeated": false,
+            "optional": true,
+            "number": 5
+          },
+          {
+            "name": "embedding_dimensions",
+            "type": "uint32",
+            "repeated": false,
+            "optional": true,
+            "number": 6
+          },
+          {
+            "name": "family",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 7
+          },
+          {
+            "name": "parameter_size",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 8
+          },
+          {
+            "name": "quantization_level",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 9
+          },
+          {
+            "name": "size_bytes",
+            "type": "int64",
+            "repeated": false,
+            "optional": false,
+            "number": 10
+          },
+          {
+            "name": "modified_at",
+            "type": "google.protobuf.Timestamp",
+            "repeated": false,
+            "optional": false,
+            "number": 11
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "ExternalTarget",
+        "fields": [
+          {
+            "name": "target_id",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "executor_id",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "display_name",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 3
+          },
+          {
+            "name": "capability_contract",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 4
+          },
+          {
+            "name": "supported_features",
+            "type": "string",
+            "repeated": true,
+            "optional": false,
+            "number": 5
+          },
+          {
+            "name": "content_sha256",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 6
+          },
+          {
+            "name": "comfy_workflow",
+            "type": "ExternalComfyWorkflowTemplate",
+            "repeated": false,
+            "optional": false,
+            "number": 7
+          },
+          {
+            "name": "ollama_model",
+            "type": "ExternalOllamaTargetMetadata",
+            "repeated": false,
+            "optional": false,
+            "number": 8
+          },
+          {
+            "name": "created_at",
+            "type": "google.protobuf.Timestamp",
+            "repeated": false,
+            "optional": false,
+            "number": 9
+          },
+          {
+            "name": "updated_at",
+            "type": "google.protobuf.Timestamp",
+            "repeated": false,
+            "optional": false,
+            "number": 10
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
       },
       {
         "name": "FactoryProfileCapabilityApplicability",
@@ -27312,6 +28492,20 @@
             "repeated": false,
             "optional": false,
             "number": 5
+          },
+          {
+            "name": "external_executors",
+            "type": "AIConfigExternalExecutorOptionsQuery",
+            "repeated": false,
+            "optional": false,
+            "number": 6
+          },
+          {
+            "name": "external_targets",
+            "type": "AIConfigExternalTargetOptionsQuery",
+            "repeated": false,
+            "optional": false,
+            "number": 7
           }
         ],
         "source_file": "proto/runtime/v1/capability_configuration.proto"
@@ -27353,6 +28547,20 @@
             "repeated": false,
             "optional": false,
             "number": 5
+          },
+          {
+            "name": "external_executors",
+            "type": "AIConfigExternalExecutorOptions",
+            "repeated": false,
+            "optional": false,
+            "number": 6
+          },
+          {
+            "name": "external_targets",
+            "type": "AIConfigExternalTargetOptions",
+            "repeated": false,
+            "optional": false,
+            "number": 7
           }
         ],
         "source_file": "proto/runtime/v1/capability_configuration.proto"
@@ -28133,6 +29341,121 @@
         "source_file": "proto/runtime/v1/capability_configuration.proto"
       },
       {
+        "name": "ListExternalExecutorsRequest",
+        "fields": [
+          {
+            "name": "page_size",
+            "type": "int32",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "page_token",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "adapter_kind_filter",
+            "type": "ExternalExecutorAdapterKind",
+            "repeated": false,
+            "optional": false,
+            "number": 3
+          },
+          {
+            "name": "locality_filter",
+            "type": "ExternalExecutorLocality",
+            "repeated": false,
+            "optional": false,
+            "number": 4
+          },
+          {
+            "name": "status_filter",
+            "type": "ExternalExecutorStatus",
+            "repeated": false,
+            "optional": false,
+            "number": 5
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "ListExternalExecutorsResponse",
+        "fields": [
+          {
+            "name": "executors",
+            "type": "ExternalExecutor",
+            "repeated": true,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "next_page_token",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "ListExternalTargetsRequest",
+        "fields": [
+          {
+            "name": "executor_id",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "capability_contract",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "page_size",
+            "type": "int32",
+            "repeated": false,
+            "optional": false,
+            "number": 3
+          },
+          {
+            "name": "page_token",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 4
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "ListExternalTargetsResponse",
+        "fields": [
+          {
+            "name": "targets",
+            "type": "ExternalTarget",
+            "repeated": true,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "next_page_token",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
         "name": "ListFactoryProfileRecommendationsRequest",
         "fields": [
           {
@@ -28507,6 +29830,20 @@
             "repeated": false,
             "optional": false,
             "number": 5
+          },
+          {
+            "name": "external_executors",
+            "type": "AIConfigExternalExecutorOptionsQuery",
+            "repeated": false,
+            "optional": false,
+            "number": 6
+          },
+          {
+            "name": "external_targets",
+            "type": "AIConfigExternalTargetOptionsQuery",
+            "repeated": false,
+            "optional": false,
+            "number": 7
           }
         ],
         "source_file": "proto/runtime/v1/agent_configure.proto"
@@ -28555,6 +29892,20 @@
             "repeated": false,
             "optional": false,
             "number": 6
+          },
+          {
+            "name": "external_executors",
+            "type": "AIConfigExternalExecutorOptions",
+            "repeated": false,
+            "optional": false,
+            "number": 7
+          },
+          {
+            "name": "external_targets",
+            "type": "AIConfigExternalTargetOptions",
+            "repeated": false,
+            "optional": false,
+            "number": 8
           }
         ],
         "source_file": "proto/runtime/v1/agent_configure.proto"
@@ -29145,6 +30496,20 @@
             "repeated": false,
             "optional": false,
             "number": 5
+          },
+          {
+            "name": "external_executors",
+            "type": "AIConfigExternalExecutorOptionsQuery",
+            "repeated": false,
+            "optional": false,
+            "number": 6
+          },
+          {
+            "name": "external_targets",
+            "type": "AIConfigExternalTargetOptionsQuery",
+            "repeated": false,
+            "optional": false,
+            "number": 7
           }
         ],
         "source_file": "proto/runtime/v1/agent_service.proto"
@@ -29186,6 +30551,20 @@
             "repeated": false,
             "optional": false,
             "number": 5
+          },
+          {
+            "name": "external_executors",
+            "type": "AIConfigExternalExecutorOptions",
+            "repeated": false,
+            "optional": false,
+            "number": 6
+          },
+          {
+            "name": "external_targets",
+            "type": "AIConfigExternalTargetOptions",
+            "repeated": false,
+            "optional": false,
+            "number": 7
           }
         ],
         "source_file": "proto/runtime/v1/agent_service.proto"
@@ -44894,6 +46273,67 @@
         "source_file": "proto/runtime/v1/audit.proto"
       },
       {
+        "name": "SaveExternalTargetRequest",
+        "fields": [
+          {
+            "name": "executor_id",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "target_id",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "display_name",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 3
+          },
+          {
+            "name": "capability_contract",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 4
+          },
+          {
+            "name": "supported_features",
+            "type": "string",
+            "repeated": true,
+            "optional": false,
+            "number": 5
+          },
+          {
+            "name": "comfy_workflow",
+            "type": "ExternalComfyWorkflowTemplate",
+            "repeated": false,
+            "optional": false,
+            "number": 6
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "SaveExternalTargetResponse",
+        "fields": [
+          {
+            "name": "target",
+            "type": "ExternalTarget",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
         "name": "ScenarioArtifact",
         "fields": [
           {
@@ -49563,6 +51003,39 @@
         "source_file": "proto/runtime/v1/connector.proto"
       },
       {
+        "name": "TestExternalExecutorRequest",
+        "fields": [
+          {
+            "name": "executor_id",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "TestExternalExecutorResponse",
+        "fields": [
+          {
+            "name": "health",
+            "type": "ExternalExecutorHealth",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "executor",
+            "type": "ExternalExecutor",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
         "name": "TextAnnotateScenarioSpec",
         "fields": [
           {
@@ -51103,6 +52576,88 @@
           }
         ],
         "source_file": "proto/runtime/v1/connector.proto"
+      },
+      {
+        "name": "UpdateExternalExecutorRequest",
+        "fields": [
+          {
+            "name": "executor_id",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "display_name",
+            "type": "string",
+            "repeated": false,
+            "optional": true,
+            "number": 2
+          },
+          {
+            "name": "locality",
+            "type": "ExternalExecutorLocality",
+            "repeated": false,
+            "optional": true,
+            "number": 3
+          },
+          {
+            "name": "base_url",
+            "type": "string",
+            "repeated": false,
+            "optional": true,
+            "number": 4
+          },
+          {
+            "name": "auth_kind",
+            "type": "ExternalExecutorAuthKind",
+            "repeated": false,
+            "optional": true,
+            "number": 5
+          },
+          {
+            "name": "bearer_token",
+            "type": "string",
+            "repeated": false,
+            "optional": true,
+            "number": 6
+          },
+          {
+            "name": "clear_credential",
+            "type": "bool",
+            "repeated": false,
+            "optional": false,
+            "number": 7
+          },
+          {
+            "name": "status",
+            "type": "ExternalExecutorStatus",
+            "repeated": false,
+            "optional": false,
+            "number": 8
+          },
+          {
+            "name": "update_mask",
+            "type": "google.protobuf.FieldMask",
+            "repeated": false,
+            "optional": false,
+            "number": 9
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "UpdateExternalExecutorResponse",
+        "fields": [
+          {
+            "name": "executor",
+            "type": "ExternalExecutor",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          }
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
       },
       {
         "name": "UpdateLoadoutRequest",
@@ -54811,6 +56366,56 @@
         "source_file": "proto/runtime/v1/ai.proto"
       },
       {
+        "name": "ExternalComfyValueType",
+        "values": [
+          "EXTERNAL_COMFY_VALUE_TYPE_UNSPECIFIED",
+          "EXTERNAL_COMFY_VALUE_TYPE_STRING",
+          "EXTERNAL_COMFY_VALUE_TYPE_INT64",
+          "EXTERNAL_COMFY_VALUE_TYPE_FLOAT64",
+          "EXTERNAL_COMFY_VALUE_TYPE_BOOL",
+          "EXTERNAL_COMFY_VALUE_TYPE_IMAGE_REF"
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "ExternalExecutorAdapterKind",
+        "values": [
+          "EXTERNAL_EXECUTOR_ADAPTER_KIND_UNSPECIFIED",
+          "EXTERNAL_EXECUTOR_ADAPTER_KIND_COMFYUI_SERVER",
+          "EXTERNAL_EXECUTOR_ADAPTER_KIND_COMFY_API_V2",
+          "EXTERNAL_EXECUTOR_ADAPTER_KIND_OLLAMA"
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "ExternalExecutorAuthKind",
+        "values": [
+          "EXTERNAL_EXECUTOR_AUTH_KIND_UNSPECIFIED",
+          "EXTERNAL_EXECUTOR_AUTH_KIND_NONE",
+          "EXTERNAL_EXECUTOR_AUTH_KIND_BEARER_TOKEN"
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "ExternalExecutorLocality",
+        "values": [
+          "EXTERNAL_EXECUTOR_LOCALITY_UNSPECIFIED",
+          "EXTERNAL_EXECUTOR_LOCALITY_SAME_HOST",
+          "EXTERNAL_EXECUTOR_LOCALITY_LAN",
+          "EXTERNAL_EXECUTOR_LOCALITY_CLOUD"
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
+        "name": "ExternalExecutorStatus",
+        "values": [
+          "EXTERNAL_EXECUTOR_STATUS_UNSPECIFIED",
+          "EXTERNAL_EXECUTOR_STATUS_ACTIVE",
+          "EXTERNAL_EXECUTOR_STATUS_DISABLED"
+        ],
+        "source_file": "proto/runtime/v1/external_executor.proto"
+      },
+      {
         "name": "ExternalPrincipalType",
         "values": [
           "EXTERNAL_PRINCIPAL_TYPE_UNSPECIFIED",
@@ -55972,7 +57577,8 @@
         "values": [
           "ROUTE_POLICY_UNSPECIFIED",
           "ROUTE_POLICY_LOCAL",
-          "ROUTE_POLICY_CLOUD"
+          "ROUTE_POLICY_CLOUD",
+          "ROUTE_POLICY_EXTERNAL"
         ],
         "source_file": "proto/runtime/v1/ai.proto"
       },

@@ -5,6 +5,7 @@ use crate::generated::{
     ai_config_owner, list_local_app_shared_local_agent_ai_config_options_request,
     list_local_app_shared_local_agent_ai_config_options_response, AiConfig,
     AiConfigCloudConnectorOptionsQuery, AiConfigCloudTargetOptionsQuery,
+    AiConfigExternalExecutorOptionsQuery, AiConfigExternalTargetOptionsQuery,
     AiConfigLocalLoadoutOptionsQuery, GetLocalAppSharedLocalAgentAiConfigRequest,
     ListLocalAppSharedLocalAgentAiConfigOptionsRequest, LocalAgentCapabilityParticipation,
     LocalAgentCapabilityParticipationRole, LocalAppSharedLocalAgentAiConfigProjection,
@@ -21,7 +22,8 @@ use crate::{
 
 use super::app_ai_config::{
     parse_capabilities, project_capability, project_cloud_connector, project_cloud_target,
-    project_effective_selection, project_local_resource, required_text_value,
+    project_effective_selection, project_external_executor, project_external_target,
+    project_local_resource, required_text_value,
 };
 use super::untrusted;
 
@@ -111,6 +113,25 @@ pub(super) async fn list_local_options(
                 },
             )
         }
+        "external-executors"
+            if request.connector_ref.is_empty() && request.executor_ref.is_empty() =>
+        {
+            list_local_app_shared_local_agent_ai_config_options_request::Query::ExternalExecutors(
+                AiConfigExternalExecutorOptionsQuery {
+                    capability_contract: required_text_value(&request.capability_contract)?,
+                    search: request.search,
+                },
+            )
+        }
+        "external-targets" if request.connector_ref.is_empty() => {
+            list_local_app_shared_local_agent_ai_config_options_request::Query::ExternalTargets(
+                AiConfigExternalTargetOptionsQuery {
+                    capability_contract: required_text_value(&request.capability_contract)?,
+                    executor_ref: required_text_value(&request.executor_ref)?,
+                    search: request.search,
+                },
+            )
+        }
         "preset-voices" => {
             list_local_app_shared_local_agent_ai_config_options_request::Query::PresetVoices(
                 SharedLocalAgentPresetVoiceOptionsQuery {},
@@ -159,6 +180,26 @@ pub(super) async fn list_local_options(
                 .options
                 .into_iter()
                 .map(project_cloud_target)
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+        list_local_app_shared_local_agent_ai_config_options_response::Result::ExternalExecutors(
+            value,
+        ) if request.kind == "external-executors" => (
+            "external-executors",
+            value
+                .options
+                .into_iter()
+                .map(project_external_executor)
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+        list_local_app_shared_local_agent_ai_config_options_response::Result::ExternalTargets(
+            value,
+        ) if request.kind == "external-targets" => (
+            "external-targets",
+            value
+                .options
+                .into_iter()
+                .map(project_external_target)
                 .collect::<Result<Vec<_>, _>>()?,
         ),
         list_local_app_shared_local_agent_ai_config_options_response::Result::PresetVoices(

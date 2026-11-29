@@ -67,6 +67,8 @@ message ListLocalAppSharedLocalAgentAIConfigOptionsRequest {
     AIConfigCloudTargetOptionsQuery cloud_targets = 3;
     SharedLocalAgentPresetVoiceOptionsQuery preset_voices = 4;
     SharedLocalAgentVoiceAssetOptionsQuery voice_assets = 5;
+    AIConfigExternalExecutorOptionsQuery external_executors = 6;
+    AIConfigExternalTargetOptionsQuery external_targets = 7;
   }
 }
 message ListLocalAppSharedLocalAgentAIConfigOptionsResponse {
@@ -76,6 +78,8 @@ message ListLocalAppSharedLocalAgentAIConfigOptionsResponse {
     AIConfigCloudTargetOptions cloud_targets = 4;
     SharedLocalAgentPresetVoiceOptions preset_voices = 5;
     SharedLocalAgentVoiceAssetOptions voice_assets = 6;
+    AIConfigExternalExecutorOptions external_executors = 7;
+    AIConfigExternalTargetOptions external_targets = 8;
   }
   bool truncated = 2;
 }

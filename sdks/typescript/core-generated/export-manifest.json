@@ -29,6 +29,7 @@
     "proto/runtime/v1/delegated_control.proto",
     "proto/runtime/v1/development.proto",
     "proto/runtime/v1/external_agent.proto",
+    "proto/runtime/v1/external_executor.proto",
     "proto/runtime/v1/integration.proto",
     "proto/runtime/v1/local_runtime.proto",
     "proto/runtime/v1/local_runtime_asset_catalog.proto",

@@ -7,6 +7,7 @@ option go_package = "github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtime
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 import "runtime/v1/common.proto";
+import "runtime/v1/external_executor.proto";
 import "runtime/v1/local_runtime_recommendation.proto";
 
 // CapabilityImplementationIdentity identifies the implementation vocabulary
@@ -426,10 +427,19 @@ message AIConfigCloudIntent {
   string connector_ref = 4;
 }
 
+// AIConfigExternalIntent names an explicitly registered ExternalExecutor and
+// its target without carrying endpoint URLs, credentials, or workflow graphs.
+// Immutability of an execution is captured at submission time by Runtime.
+message AIConfigExternalIntent {
+  string executor_ref = 1;
+  string target_ref = 2;
+}
+
 // AIConfigCapabilityIntent is consumer intent only. Local carries no resource
-// reference; Cloud names an exact safe Connector and target. Neither branch
-// embeds Loadout content, assets, bindings, Driver state, credentials,
-// endpoints, process state, or readiness.
+// reference; Cloud names an exact safe Connector and target; External names an
+// exact registered ExternalExecutor and target. No branch embeds Loadout
+// content, assets, bindings, Driver state, credentials, endpoints, workflow
+// graphs, process state, or readiness.
 message AIConfigCapabilityIntent {
   string capability_contract = 1;
   repeated string required_features = 2;
@@ -437,6 +447,7 @@ message AIConfigCapabilityIntent {
   oneof route {
     AIConfigLocalIntent local = 4;
     AIConfigCloudIntent cloud = 5;
+    AIConfigExternalIntent external = 6;
   }
 }
 
@@ -577,12 +588,49 @@ message AIConfigCloudResourceProjection {
   AIConfigCloudTargetProjection target = 2;
 }
 
+// Safe consumer-facing projection of a registered ExternalExecutor. Never
+// exposes base_url, raw network addresses, credentials, or workflow graphs.
+message AIConfigExternalExecutorProjection {
+  string executor_ref = 1;
+  string display_name = 2;
+  ExternalExecutorAdapterKind adapter_kind = 3;
+  ExternalExecutorLocality locality = 4;
+  AIConfigEffectiveState state = 5;
+  repeated string reasons = 6;
+}
+
+// Safe consumer-facing projection of an External target for Home, Kit, and SDK
+// selection surfaces. Never exposes base_url, raw network addresses,
+// credentials, or raw ComfyUI workflow graphs.
+message AIConfigExternalTargetProjection {
+  string executor_ref = 1;
+  string target_ref = 2;
+  string display_name = 3;
+  string capability_contract = 4;
+  ExternalExecutorAdapterKind adapter_kind = 5;
+  ExternalExecutorLocality locality = 6;
+  repeated string supported_features = 7;
+  AIConfigEffectiveState state = 8;
+  repeated string reasons = 9;
+  string content_sha256 = 10;
+  string model_name = 11;
+  optional uint64 context_length = 12;
+  optional uint32 embedding_dimensions = 13;
+  repeated TextBehaviorCapabilityProjection text_behaviors = 14;
+}
+
+message AIConfigExternalResourceProjection {
+  AIConfigExternalExecutorProjection executor = 1;
+  AIConfigExternalTargetProjection target = 2;
+}
+
 message AIConfigEffectiveSelection {
   string capability_contract = 1;
   AIConfigEffectiveState state = 2;
   oneof resource {
     AIConfigLocalResourceProjection local = 3;
     AIConfigCloudResourceProjection cloud = 5;
+    AIConfigExternalResourceProjection external = 12;
   }
   repeated string reasons = 4;
   // Present only for a ready text.generate selection. Informational adapter
@@ -664,6 +712,25 @@ message AIConfigCloudTargetOptions {
   repeated AIConfigCloudTargetProjection options = 1;
 }
 
+message AIConfigExternalExecutorOptionsQuery {
+  string capability_contract = 1;
+  string search = 2;
+}
+
+message AIConfigExternalExecutorOptions {
+  repeated AIConfigExternalExecutorProjection options = 1;
+}
+
+message AIConfigExternalTargetOptionsQuery {
+  string capability_contract = 1;
+  string executor_ref = 2;
+  string search = 3;
+}
+
+message AIConfigExternalTargetOptions {
+  repeated AIConfigExternalTargetProjection options = 1;
+}
+
 message AppAIConfigPresetVoiceOptionsQuery {}
 
 message AppAIConfigPresetVoiceOption {
@@ -682,6 +749,8 @@ message ListAppAIConfigOptionsRequest {
     AIConfigCloudConnectorOptionsQuery cloud_connectors = 2;
     AIConfigCloudTargetOptionsQuery cloud_targets = 3;
     AppAIConfigPresetVoiceOptionsQuery preset_voices = 5;
+    AIConfigExternalExecutorOptionsQuery external_executors = 6;
+    AIConfigExternalTargetOptionsQuery external_targets = 7;
   }
   // Desktop manager consistency assertion. Protected App callers omit it and
   // Runtime derives the self owner from the admitted session.
@@ -694,6 +763,8 @@ message ListAppAIConfigOptionsResponse {
     AIConfigCloudConnectorOptions cloud_connectors = 3;
     AIConfigCloudTargetOptions cloud_targets = 4;
     AppAIConfigPresetVoiceOptions preset_voices = 5;
+    AIConfigExternalExecutorOptions external_executors = 6;
+    AIConfigExternalTargetOptions external_targets = 7;
   }
   bool truncated = 2;
 }

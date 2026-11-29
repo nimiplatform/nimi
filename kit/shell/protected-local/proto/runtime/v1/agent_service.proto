@@ -1122,6 +1122,8 @@ message ListSharedLocalAgentAIConfigOptionsRequest {
     AIConfigCloudConnectorOptionsQuery cloud_connectors = 3;
     AIConfigCloudTargetOptionsQuery cloud_targets = 4;
     SharedLocalAgentPresetVoiceOptionsQuery preset_voices = 5;
+    AIConfigExternalExecutorOptionsQuery external_executors = 6;
+    AIConfigExternalTargetOptionsQuery external_targets = 7;
   }
 }
 message ListSharedLocalAgentAIConfigOptionsResponse {
@@ -1130,6 +1132,8 @@ message ListSharedLocalAgentAIConfigOptionsResponse {
     AIConfigCloudConnectorOptions cloud_connectors = 3;
     AIConfigCloudTargetOptions cloud_targets = 4;
     SharedLocalAgentPresetVoiceOptions preset_voices = 5;
+    AIConfigExternalExecutorOptions external_executors = 6;
+    AIConfigExternalTargetOptions external_targets = 7;
   }
   bool truncated = 2;
 }

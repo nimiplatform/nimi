@@ -288,6 +288,24 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeConnectorService/ListConnectorModels":
 			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeExternalExecutorService/CreateExternalExecutor":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeExternalExecutorService/UpdateExternalExecutor":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalExecutor":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalExecutors":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeExternalExecutorService/TestExternalExecutor":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeExternalExecutorService/DiscoverExternalTargets":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeExternalExecutorService/SaveExternalTarget":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalTarget":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalTargets":
+			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAgentService/GetDelegatedControlSurfaceSnapshot":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAgentService/GetDelegatedReplayTrace":
@@ -963,6 +981,15 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeConnectorService/DeleteConnector", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeConnectorService/TestConnector", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeConnectorService/ListConnectorModels", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeExternalExecutorService/CreateExternalExecutor", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeExternalExecutorService/UpdateExternalExecutor", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalExecutor", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalExecutors", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeExternalExecutorService/TestExternalExecutor", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeExternalExecutorService/DiscoverExternalTargets", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeExternalExecutorService/SaveExternalTarget", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalTarget", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalTargets", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetDelegatedControlSurfaceSnapshot", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/GetDelegatedReplayTrace", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/SubmitDelegatedApprovalDecision", Kind: FirstPartyMethodUnary},

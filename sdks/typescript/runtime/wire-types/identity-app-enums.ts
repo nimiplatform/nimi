@@ -247,6 +247,41 @@ export enum ConnectorStatus {
   DISABLED = 2,
 }
 
+export enum ExternalComfyValueType {
+  UNSPECIFIED = 0,
+  STRING = 1,
+  INT64 = 2,
+  FLOAT64 = 3,
+  BOOL = 4,
+  IMAGE_REF = 5,
+}
+
+export enum ExternalExecutorAdapterKind {
+  UNSPECIFIED = 0,
+  COMFYUI_SERVER = 1,
+  COMFY_API_V2 = 2,
+  OLLAMA = 3,
+}
+
+export enum ExternalExecutorAuthKind {
+  UNSPECIFIED = 0,
+  NONE = 1,
+  BEARER_TOKEN = 2,
+}
+
+export enum ExternalExecutorLocality {
+  UNSPECIFIED = 0,
+  SAME_HOST = 1,
+  LAN = 2,
+  CLOUD = 3,
+}
+
+export enum ExternalExecutorStatus {
+  UNSPECIFIED = 0,
+  ACTIVE = 1,
+  DISABLED = 2,
+}
+
 export enum ExternalPrincipalType {
   UNSPECIFIED = 0,
   AGENT = 1,

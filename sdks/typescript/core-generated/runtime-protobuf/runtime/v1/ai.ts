@@ -2830,7 +2830,7 @@ export interface ExecuteScenarioResponse {
      */
     ignoredExtensions: IgnoredScenarioExtension[];
     /**
-     * Public attribution of the exact Local request admission. Empty for Cloud.
+     * Public attribution of the exact Local request admission. Empty for Cloud and External.
      *
      * @generated from protobuf field: nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity = 9
      */
@@ -4358,7 +4358,7 @@ export interface ScenarioStreamStarted {
      */
     voiceOutputMode: VoiceOutputMode;
     /**
-     * Public attribution of the exact Local request admission. Empty for Cloud.
+     * Public attribution of the exact Local request admission. Empty for Cloud and External.
      *
      * @generated from protobuf field: nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity = 5
      */
@@ -5467,7 +5467,11 @@ export enum RoutePolicy {
     /**
      * @generated from protobuf enum value: ROUTE_POLICY_CLOUD = 2;
      */
-    CLOUD = 2
+    CLOUD = 2,
+    /**
+     * @generated from protobuf enum value: ROUTE_POLICY_EXTERNAL = 3;
+     */
+    EXTERNAL = 3
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.FinishReason

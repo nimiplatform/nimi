@@ -254,6 +254,7 @@ const (
 	RoutePolicy_ROUTE_POLICY_UNSPECIFIED RoutePolicy = 0
 	RoutePolicy_ROUTE_POLICY_LOCAL       RoutePolicy = 1
 	RoutePolicy_ROUTE_POLICY_CLOUD       RoutePolicy = 2
+	RoutePolicy_ROUTE_POLICY_EXTERNAL    RoutePolicy = 3
 )
 
 // Enum value maps for RoutePolicy.
@@ -262,11 +263,13 @@ var (
 		0: "ROUTE_POLICY_UNSPECIFIED",
 		1: "ROUTE_POLICY_LOCAL",
 		2: "ROUTE_POLICY_CLOUD",
+		3: "ROUTE_POLICY_EXTERNAL",
 	}
 	RoutePolicy_value = map[string]int32{
 		"ROUTE_POLICY_UNSPECIFIED": 0,
 		"ROUTE_POLICY_LOCAL":       1,
 		"ROUTE_POLICY_CLOUD":       2,
+		"ROUTE_POLICY_EXTERNAL":    3,
 	}
 )
 
@@ -11098,7 +11101,7 @@ type ExecuteScenarioResponse struct {
 	ModelResolved     string                      `protobuf:"bytes,5,opt,name=model_resolved,json=modelResolved,proto3" json:"model_resolved,omitempty"`
 	TraceId           string                      `protobuf:"bytes,6,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	IgnoredExtensions []*IgnoredScenarioExtension `protobuf:"bytes,7,rep,name=ignored_extensions,json=ignoredExtensions,proto3" json:"ignored_extensions,omitempty"`
-	// Public attribution of the exact Local request admission. Empty for Cloud.
+	// Public attribution of the exact Local request admission. Empty for Cloud and External.
 	EffectiveInputIdentity *LoadoutEffectiveInputIdentity `protobuf:"bytes,9,opt,name=effective_input_identity,json=effectiveInputIdentity,proto3" json:"effective_input_identity,omitempty"`
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
@@ -15402,7 +15405,7 @@ type ScenarioStreamStarted struct {
 	// UNSPECIFIED for non-speech scenario streams. Consumers must not infer
 	// native realtime from event shape or from ScenarioStreamCompleted.stream_simulated.
 	VoiceOutputMode VoiceOutputMode `protobuf:"varint,4,opt,name=voice_output_mode,json=voiceOutputMode,proto3,enum=nimi.runtime.v1.VoiceOutputMode" json:"voice_output_mode,omitempty"`
-	// Public attribution of the exact Local request admission. Empty for Cloud.
+	// Public attribution of the exact Local request admission. Empty for Cloud and External.
 	EffectiveInputIdentity *LoadoutEffectiveInputIdentity `protobuf:"bytes,5,opt,name=effective_input_identity,json=effectiveInputIdentity,proto3" json:"effective_input_identity,omitempty"`
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
@@ -19732,11 +19735,12 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x1aEXECUTION_MODE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13EXECUTION_MODE_SYNC\x10\x01\x12\x19\n" +
 	"\x15EXECUTION_MODE_STREAM\x10\x02\x12\x1c\n" +
-	"\x18EXECUTION_MODE_ASYNC_JOB\x10\x03*[\n" +
+	"\x18EXECUTION_MODE_ASYNC_JOB\x10\x03*v\n" +
 	"\vRoutePolicy\x12\x1c\n" +
 	"\x18ROUTE_POLICY_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12ROUTE_POLICY_LOCAL\x10\x01\x12\x16\n" +
-	"\x12ROUTE_POLICY_CLOUD\x10\x02*\xb7\x01\n" +
+	"\x12ROUTE_POLICY_CLOUD\x10\x02\x12\x19\n" +
+	"\x15ROUTE_POLICY_EXTERNAL\x10\x03*\xb7\x01\n" +
 	"\fFinishReason\x12\x1d\n" +
 	"\x19FINISH_REASON_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12FINISH_REASON_STOP\x10\x01\x12\x18\n" +

@@ -12,6 +12,8 @@ import type { PartialMessage } from "@protobuf-ts/runtime";
 import { reflectionMergePartial } from "@protobuf-ts/runtime";
 import { MessageType } from "@protobuf-ts/runtime";
 import { Timestamp } from "../../google/protobuf/timestamp";
+import { ExternalExecutorLocality } from "./external_executor";
+import { ExternalExecutorAdapterKind } from "./external_executor";
 import { LocalRecommendationApplicability } from "./local_runtime_recommendation";
 import { ModelAssetMarketCandidate } from "./local_runtime_recommendation";
 import { ReasonCode } from "./common";
@@ -992,10 +994,28 @@ export interface AIConfigCloudIntent {
     connectorRef: string;
 }
 /**
+ * AIConfigExternalIntent names an explicitly registered ExternalExecutor and
+ * its target without carrying endpoint URLs, credentials, or workflow graphs.
+ * Immutability of an execution is captured at submission time by Runtime.
+ *
+ * @generated from protobuf message nimi.runtime.v1.AIConfigExternalIntent
+ */
+export interface AIConfigExternalIntent {
+    /**
+     * @generated from protobuf field: string executor_ref = 1
+     */
+    executorRef: string;
+    /**
+     * @generated from protobuf field: string target_ref = 2
+     */
+    targetRef: string;
+}
+/**
  * AIConfigCapabilityIntent is consumer intent only. Local carries no resource
- * reference; Cloud names an exact safe Connector and target. Neither branch
- * embeds Loadout content, assets, bindings, Driver state, credentials,
- * endpoints, process state, or readiness.
+ * reference; Cloud names an exact safe Connector and target; External names an
+ * exact registered ExternalExecutor and target. No branch embeds Loadout
+ * content, assets, bindings, Driver state, credentials, endpoints, workflow
+ * graphs, process state, or readiness.
  *
  * @generated from protobuf message nimi.runtime.v1.AIConfigCapabilityIntent
  */
@@ -1027,6 +1047,12 @@ export interface AIConfigCapabilityIntent {
          * @generated from protobuf field: nimi.runtime.v1.AIConfigCloudIntent cloud = 5
          */
         cloud: AIConfigCloudIntent;
+    } | {
+        oneofKind: "external";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.AIConfigExternalIntent external = 6
+         */
+        external: AIConfigExternalIntent;
     } | {
         oneofKind: undefined;
     };
@@ -1423,6 +1449,116 @@ export interface AIConfigCloudResourceProjection {
     target?: AIConfigCloudTargetProjection;
 }
 /**
+ * Safe consumer-facing projection of a registered ExternalExecutor. Never
+ * exposes base_url, raw network addresses, credentials, or workflow graphs.
+ *
+ * @generated from protobuf message nimi.runtime.v1.AIConfigExternalExecutorProjection
+ */
+export interface AIConfigExternalExecutorProjection {
+    /**
+     * @generated from protobuf field: string executor_ref = 1
+     */
+    executorRef: string;
+    /**
+     * @generated from protobuf field: string display_name = 2
+     */
+    displayName: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ExternalExecutorAdapterKind adapter_kind = 3
+     */
+    adapterKind: ExternalExecutorAdapterKind;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ExternalExecutorLocality locality = 4
+     */
+    locality: ExternalExecutorLocality;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.AIConfigEffectiveState state = 5
+     */
+    state: AIConfigEffectiveState;
+    /**
+     * @generated from protobuf field: repeated string reasons = 6
+     */
+    reasons: string[];
+}
+/**
+ * Safe consumer-facing projection of an External target for Home, Kit, and SDK
+ * selection surfaces. Never exposes base_url, raw network addresses,
+ * credentials, or raw ComfyUI workflow graphs.
+ *
+ * @generated from protobuf message nimi.runtime.v1.AIConfigExternalTargetProjection
+ */
+export interface AIConfigExternalTargetProjection {
+    /**
+     * @generated from protobuf field: string executor_ref = 1
+     */
+    executorRef: string;
+    /**
+     * @generated from protobuf field: string target_ref = 2
+     */
+    targetRef: string;
+    /**
+     * @generated from protobuf field: string display_name = 3
+     */
+    displayName: string;
+    /**
+     * @generated from protobuf field: string capability_contract = 4
+     */
+    capabilityContract: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ExternalExecutorAdapterKind adapter_kind = 5
+     */
+    adapterKind: ExternalExecutorAdapterKind;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ExternalExecutorLocality locality = 6
+     */
+    locality: ExternalExecutorLocality;
+    /**
+     * @generated from protobuf field: repeated string supported_features = 7
+     */
+    supportedFeatures: string[];
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.AIConfigEffectiveState state = 8
+     */
+    state: AIConfigEffectiveState;
+    /**
+     * @generated from protobuf field: repeated string reasons = 9
+     */
+    reasons: string[];
+    /**
+     * @generated from protobuf field: string content_sha256 = 10
+     */
+    contentSha256: string;
+    /**
+     * @generated from protobuf field: string model_name = 11
+     */
+    modelName: string;
+    /**
+     * @generated from protobuf field: optional uint64 context_length = 12
+     */
+    contextLength?: string;
+    /**
+     * @generated from protobuf field: optional uint32 embedding_dimensions = 13
+     */
+    embeddingDimensions?: number;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors = 14
+     */
+    textBehaviors: TextBehaviorCapabilityProjection[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.AIConfigExternalResourceProjection
+ */
+export interface AIConfigExternalResourceProjection {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.AIConfigExternalExecutorProjection executor = 1
+     */
+    executor?: AIConfigExternalExecutorProjection;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.AIConfigExternalTargetProjection target = 2
+     */
+    target?: AIConfigExternalTargetProjection;
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.AIConfigEffectiveSelection
  */
 export interface AIConfigEffectiveSelection {
@@ -1449,6 +1585,12 @@ export interface AIConfigEffectiveSelection {
          * @generated from protobuf field: nimi.runtime.v1.AIConfigCloudResourceProjection cloud = 5
          */
         cloud: AIConfigCloudResourceProjection;
+    } | {
+        oneofKind: "external";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.AIConfigExternalResourceProjection external = 12
+         */
+        external: AIConfigExternalResourceProjection;
     } | {
         oneofKind: undefined;
     };
@@ -1650,6 +1792,54 @@ export interface AIConfigCloudTargetOptions {
     options: AIConfigCloudTargetProjection[];
 }
 /**
+ * @generated from protobuf message nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery
+ */
+export interface AIConfigExternalExecutorOptionsQuery {
+    /**
+     * @generated from protobuf field: string capability_contract = 1
+     */
+    capabilityContract: string;
+    /**
+     * @generated from protobuf field: string search = 2
+     */
+    search: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.AIConfigExternalExecutorOptions
+ */
+export interface AIConfigExternalExecutorOptions {
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.AIConfigExternalExecutorProjection options = 1
+     */
+    options: AIConfigExternalExecutorProjection[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.AIConfigExternalTargetOptionsQuery
+ */
+export interface AIConfigExternalTargetOptionsQuery {
+    /**
+     * @generated from protobuf field: string capability_contract = 1
+     */
+    capabilityContract: string;
+    /**
+     * @generated from protobuf field: string executor_ref = 2
+     */
+    executorRef: string;
+    /**
+     * @generated from protobuf field: string search = 3
+     */
+    search: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.AIConfigExternalTargetOptions
+ */
+export interface AIConfigExternalTargetOptions {
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.AIConfigExternalTargetProjection options = 1
+     */
+    options: AIConfigExternalTargetProjection[];
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.AppAIConfigPresetVoiceOptionsQuery
  */
 export interface AppAIConfigPresetVoiceOptionsQuery {
@@ -1712,6 +1902,18 @@ export interface ListAppAIConfigOptionsRequest {
          */
         presetVoices: AppAIConfigPresetVoiceOptionsQuery;
     } | {
+        oneofKind: "externalExecutors";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery external_executors = 6
+         */
+        externalExecutors: AIConfigExternalExecutorOptionsQuery;
+    } | {
+        oneofKind: "externalTargets";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.AIConfigExternalTargetOptionsQuery external_targets = 7
+         */
+        externalTargets: AIConfigExternalTargetOptionsQuery;
+    } | {
         oneofKind: undefined;
     };
     /**
@@ -1753,6 +1955,18 @@ export interface ListAppAIConfigOptionsResponse {
          * @generated from protobuf field: nimi.runtime.v1.AppAIConfigPresetVoiceOptions preset_voices = 5
          */
         presetVoices: AppAIConfigPresetVoiceOptions;
+    } | {
+        oneofKind: "externalExecutors";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.AIConfigExternalExecutorOptions external_executors = 6
+         */
+        externalExecutors: AIConfigExternalExecutorOptions;
+    } | {
+        oneofKind: "externalTargets";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.AIConfigExternalTargetOptions external_targets = 7
+         */
+        externalTargets: AIConfigExternalTargetOptions;
     } | {
         oneofKind: undefined;
     };
@@ -5180,6 +5394,61 @@ class AIConfigCloudIntent$Type extends MessageType<AIConfigCloudIntent> {
  */
 export const AIConfigCloudIntent = new AIConfigCloudIntent$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class AIConfigExternalIntent$Type extends MessageType<AIConfigExternalIntent> {
+    constructor() {
+        super("nimi.runtime.v1.AIConfigExternalIntent", [
+            { no: 1, name: "executor_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "target_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<AIConfigExternalIntent>): AIConfigExternalIntent {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.executorRef = "";
+        message.targetRef = "";
+        if (value !== undefined)
+            reflectionMergePartial<AIConfigExternalIntent>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AIConfigExternalIntent): AIConfigExternalIntent {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string executor_ref */ 1:
+                    message.executorRef = reader.string();
+                    break;
+                case /* string target_ref */ 2:
+                    message.targetRef = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AIConfigExternalIntent, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string executor_ref = 1; */
+        if (message.executorRef !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.executorRef);
+        /* string target_ref = 2; */
+        if (message.targetRef !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.targetRef);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AIConfigExternalIntent
+ */
+export const AIConfigExternalIntent = new AIConfigExternalIntent$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class AIConfigCapabilityIntent$Type extends MessageType<AIConfigCapabilityIntent> {
     constructor() {
         super("nimi.runtime.v1.AIConfigCapabilityIntent", [
@@ -5187,7 +5456,8 @@ class AIConfigCapabilityIntent$Type extends MessageType<AIConfigCapabilityIntent
             { no: 2, name: "required_features", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "defaults", kind: "message", T: () => Struct },
             { no: 4, name: "local", kind: "message", oneof: "route", T: () => AIConfigLocalIntent },
-            { no: 5, name: "cloud", kind: "message", oneof: "route", T: () => AIConfigCloudIntent }
+            { no: 5, name: "cloud", kind: "message", oneof: "route", T: () => AIConfigCloudIntent },
+            { no: 6, name: "external", kind: "message", oneof: "route", T: () => AIConfigExternalIntent }
         ]);
     }
     create(value?: PartialMessage<AIConfigCapabilityIntent>): AIConfigCapabilityIntent {
@@ -5225,6 +5495,12 @@ class AIConfigCapabilityIntent$Type extends MessageType<AIConfigCapabilityIntent
                         cloud: AIConfigCloudIntent.internalBinaryRead(reader, reader.uint32(), options, (message.route as any).cloud)
                     };
                     break;
+                case /* nimi.runtime.v1.AIConfigExternalIntent external */ 6:
+                    message.route = {
+                        oneofKind: "external",
+                        external: AIConfigExternalIntent.internalBinaryRead(reader, reader.uint32(), options, (message.route as any).external)
+                    };
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -5252,6 +5528,9 @@ class AIConfigCapabilityIntent$Type extends MessageType<AIConfigCapabilityIntent
         /* nimi.runtime.v1.AIConfigCloudIntent cloud = 5; */
         if (message.route.oneofKind === "cloud")
             AIConfigCloudIntent.internalBinaryWrite(message.route.cloud, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AIConfigExternalIntent external = 6; */
+        if (message.route.oneofKind === "external")
+            AIConfigExternalIntent.internalBinaryWrite(message.route.external, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6288,6 +6567,295 @@ class AIConfigCloudResourceProjection$Type extends MessageType<AIConfigCloudReso
  */
 export const AIConfigCloudResourceProjection = new AIConfigCloudResourceProjection$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class AIConfigExternalExecutorProjection$Type extends MessageType<AIConfigExternalExecutorProjection> {
+    constructor() {
+        super("nimi.runtime.v1.AIConfigExternalExecutorProjection", [
+            { no: 1, name: "executor_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "adapter_kind", kind: "enum", T: () => ["nimi.runtime.v1.ExternalExecutorAdapterKind", ExternalExecutorAdapterKind, "EXTERNAL_EXECUTOR_ADAPTER_KIND_"] },
+            { no: 4, name: "locality", kind: "enum", T: () => ["nimi.runtime.v1.ExternalExecutorLocality", ExternalExecutorLocality, "EXTERNAL_EXECUTOR_LOCALITY_"] },
+            { no: 5, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.AIConfigEffectiveState", AIConfigEffectiveState] },
+            { no: 6, name: "reasons", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<AIConfigExternalExecutorProjection>): AIConfigExternalExecutorProjection {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.executorRef = "";
+        message.displayName = "";
+        message.adapterKind = 0;
+        message.locality = 0;
+        message.state = 0;
+        message.reasons = [];
+        if (value !== undefined)
+            reflectionMergePartial<AIConfigExternalExecutorProjection>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AIConfigExternalExecutorProjection): AIConfigExternalExecutorProjection {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string executor_ref */ 1:
+                    message.executorRef = reader.string();
+                    break;
+                case /* string display_name */ 2:
+                    message.displayName = reader.string();
+                    break;
+                case /* nimi.runtime.v1.ExternalExecutorAdapterKind adapter_kind */ 3:
+                    message.adapterKind = reader.int32();
+                    break;
+                case /* nimi.runtime.v1.ExternalExecutorLocality locality */ 4:
+                    message.locality = reader.int32();
+                    break;
+                case /* nimi.runtime.v1.AIConfigEffectiveState state */ 5:
+                    message.state = reader.int32();
+                    break;
+                case /* repeated string reasons */ 6:
+                    message.reasons.push(reader.string());
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AIConfigExternalExecutorProjection, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string executor_ref = 1; */
+        if (message.executorRef !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.executorRef);
+        /* string display_name = 2; */
+        if (message.displayName !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.displayName);
+        /* nimi.runtime.v1.ExternalExecutorAdapterKind adapter_kind = 3; */
+        if (message.adapterKind !== 0)
+            writer.tag(3, WireType.Varint).int32(message.adapterKind);
+        /* nimi.runtime.v1.ExternalExecutorLocality locality = 4; */
+        if (message.locality !== 0)
+            writer.tag(4, WireType.Varint).int32(message.locality);
+        /* nimi.runtime.v1.AIConfigEffectiveState state = 5; */
+        if (message.state !== 0)
+            writer.tag(5, WireType.Varint).int32(message.state);
+        /* repeated string reasons = 6; */
+        for (let i = 0; i < message.reasons.length; i++)
+            writer.tag(6, WireType.LengthDelimited).string(message.reasons[i]);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AIConfigExternalExecutorProjection
+ */
+export const AIConfigExternalExecutorProjection = new AIConfigExternalExecutorProjection$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class AIConfigExternalTargetProjection$Type extends MessageType<AIConfigExternalTargetProjection> {
+    constructor() {
+        super("nimi.runtime.v1.AIConfigExternalTargetProjection", [
+            { no: 1, name: "executor_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "target_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "capability_contract", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "adapter_kind", kind: "enum", T: () => ["nimi.runtime.v1.ExternalExecutorAdapterKind", ExternalExecutorAdapterKind, "EXTERNAL_EXECUTOR_ADAPTER_KIND_"] },
+            { no: 6, name: "locality", kind: "enum", T: () => ["nimi.runtime.v1.ExternalExecutorLocality", ExternalExecutorLocality, "EXTERNAL_EXECUTOR_LOCALITY_"] },
+            { no: 7, name: "supported_features", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.AIConfigEffectiveState", AIConfigEffectiveState] },
+            { no: 9, name: "reasons", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 10, name: "content_sha256", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 11, name: "model_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 12, name: "context_length", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ },
+            { no: 13, name: "embedding_dimensions", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
+            { no: 14, name: "text_behaviors", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => TextBehaviorCapabilityProjection }
+        ]);
+    }
+    create(value?: PartialMessage<AIConfigExternalTargetProjection>): AIConfigExternalTargetProjection {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.executorRef = "";
+        message.targetRef = "";
+        message.displayName = "";
+        message.capabilityContract = "";
+        message.adapterKind = 0;
+        message.locality = 0;
+        message.supportedFeatures = [];
+        message.state = 0;
+        message.reasons = [];
+        message.contentSha256 = "";
+        message.modelName = "";
+        message.textBehaviors = [];
+        if (value !== undefined)
+            reflectionMergePartial<AIConfigExternalTargetProjection>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AIConfigExternalTargetProjection): AIConfigExternalTargetProjection {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string executor_ref */ 1:
+                    message.executorRef = reader.string();
+                    break;
+                case /* string target_ref */ 2:
+                    message.targetRef = reader.string();
+                    break;
+                case /* string display_name */ 3:
+                    message.displayName = reader.string();
+                    break;
+                case /* string capability_contract */ 4:
+                    message.capabilityContract = reader.string();
+                    break;
+                case /* nimi.runtime.v1.ExternalExecutorAdapterKind adapter_kind */ 5:
+                    message.adapterKind = reader.int32();
+                    break;
+                case /* nimi.runtime.v1.ExternalExecutorLocality locality */ 6:
+                    message.locality = reader.int32();
+                    break;
+                case /* repeated string supported_features */ 7:
+                    message.supportedFeatures.push(reader.string());
+                    break;
+                case /* nimi.runtime.v1.AIConfigEffectiveState state */ 8:
+                    message.state = reader.int32();
+                    break;
+                case /* repeated string reasons */ 9:
+                    message.reasons.push(reader.string());
+                    break;
+                case /* string content_sha256 */ 10:
+                    message.contentSha256 = reader.string();
+                    break;
+                case /* string model_name */ 11:
+                    message.modelName = reader.string();
+                    break;
+                case /* optional uint64 context_length */ 12:
+                    message.contextLength = reader.uint64().toString();
+                    break;
+                case /* optional uint32 embedding_dimensions */ 13:
+                    message.embeddingDimensions = reader.uint32();
+                    break;
+                case /* repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors */ 14:
+                    message.textBehaviors.push(TextBehaviorCapabilityProjection.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AIConfigExternalTargetProjection, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string executor_ref = 1; */
+        if (message.executorRef !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.executorRef);
+        /* string target_ref = 2; */
+        if (message.targetRef !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.targetRef);
+        /* string display_name = 3; */
+        if (message.displayName !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.displayName);
+        /* string capability_contract = 4; */
+        if (message.capabilityContract !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.capabilityContract);
+        /* nimi.runtime.v1.ExternalExecutorAdapterKind adapter_kind = 5; */
+        if (message.adapterKind !== 0)
+            writer.tag(5, WireType.Varint).int32(message.adapterKind);
+        /* nimi.runtime.v1.ExternalExecutorLocality locality = 6; */
+        if (message.locality !== 0)
+            writer.tag(6, WireType.Varint).int32(message.locality);
+        /* repeated string supported_features = 7; */
+        for (let i = 0; i < message.supportedFeatures.length; i++)
+            writer.tag(7, WireType.LengthDelimited).string(message.supportedFeatures[i]);
+        /* nimi.runtime.v1.AIConfigEffectiveState state = 8; */
+        if (message.state !== 0)
+            writer.tag(8, WireType.Varint).int32(message.state);
+        /* repeated string reasons = 9; */
+        for (let i = 0; i < message.reasons.length; i++)
+            writer.tag(9, WireType.LengthDelimited).string(message.reasons[i]);
+        /* string content_sha256 = 10; */
+        if (message.contentSha256 !== "")
+            writer.tag(10, WireType.LengthDelimited).string(message.contentSha256);
+        /* string model_name = 11; */
+        if (message.modelName !== "")
+            writer.tag(11, WireType.LengthDelimited).string(message.modelName);
+        /* optional uint64 context_length = 12; */
+        if (message.contextLength !== undefined)
+            writer.tag(12, WireType.Varint).uint64(message.contextLength);
+        /* optional uint32 embedding_dimensions = 13; */
+        if (message.embeddingDimensions !== undefined)
+            writer.tag(13, WireType.Varint).uint32(message.embeddingDimensions);
+        /* repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors = 14; */
+        for (let i = 0; i < message.textBehaviors.length; i++)
+            TextBehaviorCapabilityProjection.internalBinaryWrite(message.textBehaviors[i], writer.tag(14, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AIConfigExternalTargetProjection
+ */
+export const AIConfigExternalTargetProjection = new AIConfigExternalTargetProjection$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class AIConfigExternalResourceProjection$Type extends MessageType<AIConfigExternalResourceProjection> {
+    constructor() {
+        super("nimi.runtime.v1.AIConfigExternalResourceProjection", [
+            { no: 1, name: "executor", kind: "message", T: () => AIConfigExternalExecutorProjection },
+            { no: 2, name: "target", kind: "message", T: () => AIConfigExternalTargetProjection }
+        ]);
+    }
+    create(value?: PartialMessage<AIConfigExternalResourceProjection>): AIConfigExternalResourceProjection {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<AIConfigExternalResourceProjection>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AIConfigExternalResourceProjection): AIConfigExternalResourceProjection {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.AIConfigExternalExecutorProjection executor */ 1:
+                    message.executor = AIConfigExternalExecutorProjection.internalBinaryRead(reader, reader.uint32(), options, message.executor);
+                    break;
+                case /* nimi.runtime.v1.AIConfigExternalTargetProjection target */ 2:
+                    message.target = AIConfigExternalTargetProjection.internalBinaryRead(reader, reader.uint32(), options, message.target);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AIConfigExternalResourceProjection, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.AIConfigExternalExecutorProjection executor = 1; */
+        if (message.executor)
+            AIConfigExternalExecutorProjection.internalBinaryWrite(message.executor, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AIConfigExternalTargetProjection target = 2; */
+        if (message.target)
+            AIConfigExternalTargetProjection.internalBinaryWrite(message.target, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AIConfigExternalResourceProjection
+ */
+export const AIConfigExternalResourceProjection = new AIConfigExternalResourceProjection$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class AIConfigEffectiveSelection$Type extends MessageType<AIConfigEffectiveSelection> {
     constructor() {
         super("nimi.runtime.v1.AIConfigEffectiveSelection", [
@@ -6295,6 +6863,7 @@ class AIConfigEffectiveSelection$Type extends MessageType<AIConfigEffectiveSelec
             { no: 2, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.AIConfigEffectiveState", AIConfigEffectiveState] },
             { no: 3, name: "local", kind: "message", oneof: "resource", T: () => AIConfigLocalResourceProjection },
             { no: 5, name: "cloud", kind: "message", oneof: "resource", T: () => AIConfigCloudResourceProjection },
+            { no: 12, name: "external", kind: "message", oneof: "resource", T: () => AIConfigExternalResourceProjection },
             { no: 4, name: "reasons", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 6, name: "text_replay", kind: "message", T: () => TextReplayCompatibility },
             { no: 7, name: "reasoning_input", kind: "message", T: () => ReasoningInputCapabilities },
@@ -6335,6 +6904,12 @@ class AIConfigEffectiveSelection$Type extends MessageType<AIConfigEffectiveSelec
                     message.resource = {
                         oneofKind: "cloud",
                         cloud: AIConfigCloudResourceProjection.internalBinaryRead(reader, reader.uint32(), options, (message.resource as any).cloud)
+                    };
+                    break;
+                case /* nimi.runtime.v1.AIConfigExternalResourceProjection external */ 12:
+                    message.resource = {
+                        oneofKind: "external",
+                        external: AIConfigExternalResourceProjection.internalBinaryRead(reader, reader.uint32(), options, (message.resource as any).external)
                     };
                     break;
                 case /* repeated string reasons */ 4:
@@ -6403,6 +6978,9 @@ class AIConfigEffectiveSelection$Type extends MessageType<AIConfigEffectiveSelec
         /* nimi.runtime.v1.StructuredOutputCapabilityProjection structured_output = 11; */
         if (message.structuredOutput)
             StructuredOutputCapabilityProjection.internalBinaryWrite(message.structuredOutput, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AIConfigExternalResourceProjection external = 12; */
+        if (message.resource.oneofKind === "external")
+            AIConfigExternalResourceProjection.internalBinaryWrite(message.resource.external, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -7012,6 +7590,218 @@ class AIConfigCloudTargetOptions$Type extends MessageType<AIConfigCloudTargetOpt
  */
 export const AIConfigCloudTargetOptions = new AIConfigCloudTargetOptions$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class AIConfigExternalExecutorOptionsQuery$Type extends MessageType<AIConfigExternalExecutorOptionsQuery> {
+    constructor() {
+        super("nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery", [
+            { no: 1, name: "capability_contract", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "search", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<AIConfigExternalExecutorOptionsQuery>): AIConfigExternalExecutorOptionsQuery {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.capabilityContract = "";
+        message.search = "";
+        if (value !== undefined)
+            reflectionMergePartial<AIConfigExternalExecutorOptionsQuery>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AIConfigExternalExecutorOptionsQuery): AIConfigExternalExecutorOptionsQuery {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string capability_contract */ 1:
+                    message.capabilityContract = reader.string();
+                    break;
+                case /* string search */ 2:
+                    message.search = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AIConfigExternalExecutorOptionsQuery, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string capability_contract = 1; */
+        if (message.capabilityContract !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.capabilityContract);
+        /* string search = 2; */
+        if (message.search !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.search);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery
+ */
+export const AIConfigExternalExecutorOptionsQuery = new AIConfigExternalExecutorOptionsQuery$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class AIConfigExternalExecutorOptions$Type extends MessageType<AIConfigExternalExecutorOptions> {
+    constructor() {
+        super("nimi.runtime.v1.AIConfigExternalExecutorOptions", [
+            { no: 1, name: "options", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => AIConfigExternalExecutorProjection }
+        ]);
+    }
+    create(value?: PartialMessage<AIConfigExternalExecutorOptions>): AIConfigExternalExecutorOptions {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.options = [];
+        if (value !== undefined)
+            reflectionMergePartial<AIConfigExternalExecutorOptions>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AIConfigExternalExecutorOptions): AIConfigExternalExecutorOptions {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.AIConfigExternalExecutorProjection options */ 1:
+                    message.options.push(AIConfigExternalExecutorProjection.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AIConfigExternalExecutorOptions, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.AIConfigExternalExecutorProjection options = 1; */
+        for (let i = 0; i < message.options.length; i++)
+            AIConfigExternalExecutorProjection.internalBinaryWrite(message.options[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AIConfigExternalExecutorOptions
+ */
+export const AIConfigExternalExecutorOptions = new AIConfigExternalExecutorOptions$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class AIConfigExternalTargetOptionsQuery$Type extends MessageType<AIConfigExternalTargetOptionsQuery> {
+    constructor() {
+        super("nimi.runtime.v1.AIConfigExternalTargetOptionsQuery", [
+            { no: 1, name: "capability_contract", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "executor_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "search", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<AIConfigExternalTargetOptionsQuery>): AIConfigExternalTargetOptionsQuery {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.capabilityContract = "";
+        message.executorRef = "";
+        message.search = "";
+        if (value !== undefined)
+            reflectionMergePartial<AIConfigExternalTargetOptionsQuery>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AIConfigExternalTargetOptionsQuery): AIConfigExternalTargetOptionsQuery {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string capability_contract */ 1:
+                    message.capabilityContract = reader.string();
+                    break;
+                case /* string executor_ref */ 2:
+                    message.executorRef = reader.string();
+                    break;
+                case /* string search */ 3:
+                    message.search = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AIConfigExternalTargetOptionsQuery, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string capability_contract = 1; */
+        if (message.capabilityContract !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.capabilityContract);
+        /* string executor_ref = 2; */
+        if (message.executorRef !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.executorRef);
+        /* string search = 3; */
+        if (message.search !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.search);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AIConfigExternalTargetOptionsQuery
+ */
+export const AIConfigExternalTargetOptionsQuery = new AIConfigExternalTargetOptionsQuery$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class AIConfigExternalTargetOptions$Type extends MessageType<AIConfigExternalTargetOptions> {
+    constructor() {
+        super("nimi.runtime.v1.AIConfigExternalTargetOptions", [
+            { no: 1, name: "options", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => AIConfigExternalTargetProjection }
+        ]);
+    }
+    create(value?: PartialMessage<AIConfigExternalTargetOptions>): AIConfigExternalTargetOptions {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.options = [];
+        if (value !== undefined)
+            reflectionMergePartial<AIConfigExternalTargetOptions>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AIConfigExternalTargetOptions): AIConfigExternalTargetOptions {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.AIConfigExternalTargetProjection options */ 1:
+                    message.options.push(AIConfigExternalTargetProjection.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AIConfigExternalTargetOptions, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.AIConfigExternalTargetProjection options = 1; */
+        for (let i = 0; i < message.options.length; i++)
+            AIConfigExternalTargetProjection.internalBinaryWrite(message.options[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AIConfigExternalTargetOptions
+ */
+export const AIConfigExternalTargetOptions = new AIConfigExternalTargetOptions$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class AppAIConfigPresetVoiceOptionsQuery$Type extends MessageType<AppAIConfigPresetVoiceOptionsQuery> {
     constructor() {
         super("nimi.runtime.v1.AppAIConfigPresetVoiceOptionsQuery", []);
@@ -7167,6 +7957,8 @@ class ListAppAIConfigOptionsRequest$Type extends MessageType<ListAppAIConfigOpti
             { no: 2, name: "cloud_connectors", kind: "message", oneof: "query", T: () => AIConfigCloudConnectorOptionsQuery },
             { no: 3, name: "cloud_targets", kind: "message", oneof: "query", T: () => AIConfigCloudTargetOptionsQuery },
             { no: 5, name: "preset_voices", kind: "message", oneof: "query", T: () => AppAIConfigPresetVoiceOptionsQuery },
+            { no: 6, name: "external_executors", kind: "message", oneof: "query", T: () => AIConfigExternalExecutorOptionsQuery },
+            { no: 7, name: "external_targets", kind: "message", oneof: "query", T: () => AIConfigExternalTargetOptionsQuery },
             { no: 4, name: "owner", kind: "message", T: () => AIConfigOwner }
         ]);
     }
@@ -7206,6 +7998,18 @@ class ListAppAIConfigOptionsRequest$Type extends MessageType<ListAppAIConfigOpti
                         presetVoices: AppAIConfigPresetVoiceOptionsQuery.internalBinaryRead(reader, reader.uint32(), options, (message.query as any).presetVoices)
                     };
                     break;
+                case /* nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery external_executors */ 6:
+                    message.query = {
+                        oneofKind: "externalExecutors",
+                        externalExecutors: AIConfigExternalExecutorOptionsQuery.internalBinaryRead(reader, reader.uint32(), options, (message.query as any).externalExecutors)
+                    };
+                    break;
+                case /* nimi.runtime.v1.AIConfigExternalTargetOptionsQuery external_targets */ 7:
+                    message.query = {
+                        oneofKind: "externalTargets",
+                        externalTargets: AIConfigExternalTargetOptionsQuery.internalBinaryRead(reader, reader.uint32(), options, (message.query as any).externalTargets)
+                    };
+                    break;
                 case /* nimi.runtime.v1.AIConfigOwner owner */ 4:
                     message.owner = AIConfigOwner.internalBinaryRead(reader, reader.uint32(), options, message.owner);
                     break;
@@ -7236,6 +8040,12 @@ class ListAppAIConfigOptionsRequest$Type extends MessageType<ListAppAIConfigOpti
         /* nimi.runtime.v1.AppAIConfigPresetVoiceOptionsQuery preset_voices = 5; */
         if (message.query.oneofKind === "presetVoices")
             AppAIConfigPresetVoiceOptionsQuery.internalBinaryWrite(message.query.presetVoices, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery external_executors = 6; */
+        if (message.query.oneofKind === "externalExecutors")
+            AIConfigExternalExecutorOptionsQuery.internalBinaryWrite(message.query.externalExecutors, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AIConfigExternalTargetOptionsQuery external_targets = 7; */
+        if (message.query.oneofKind === "externalTargets")
+            AIConfigExternalTargetOptionsQuery.internalBinaryWrite(message.query.externalTargets, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -7254,6 +8064,8 @@ class ListAppAIConfigOptionsResponse$Type extends MessageType<ListAppAIConfigOpt
             { no: 3, name: "cloud_connectors", kind: "message", oneof: "result", T: () => AIConfigCloudConnectorOptions },
             { no: 4, name: "cloud_targets", kind: "message", oneof: "result", T: () => AIConfigCloudTargetOptions },
             { no: 5, name: "preset_voices", kind: "message", oneof: "result", T: () => AppAIConfigPresetVoiceOptions },
+            { no: 6, name: "external_executors", kind: "message", oneof: "result", T: () => AIConfigExternalExecutorOptions },
+            { no: 7, name: "external_targets", kind: "message", oneof: "result", T: () => AIConfigExternalTargetOptions },
             { no: 2, name: "truncated", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
@@ -7294,6 +8106,18 @@ class ListAppAIConfigOptionsResponse$Type extends MessageType<ListAppAIConfigOpt
                         presetVoices: AppAIConfigPresetVoiceOptions.internalBinaryRead(reader, reader.uint32(), options, (message.result as any).presetVoices)
                     };
                     break;
+                case /* nimi.runtime.v1.AIConfigExternalExecutorOptions external_executors */ 6:
+                    message.result = {
+                        oneofKind: "externalExecutors",
+                        externalExecutors: AIConfigExternalExecutorOptions.internalBinaryRead(reader, reader.uint32(), options, (message.result as any).externalExecutors)
+                    };
+                    break;
+                case /* nimi.runtime.v1.AIConfigExternalTargetOptions external_targets */ 7:
+                    message.result = {
+                        oneofKind: "externalTargets",
+                        externalTargets: AIConfigExternalTargetOptions.internalBinaryRead(reader, reader.uint32(), options, (message.result as any).externalTargets)
+                    };
+                    break;
                 case /* bool truncated */ 2:
                     message.truncated = reader.bool();
                     break;
@@ -7324,6 +8148,12 @@ class ListAppAIConfigOptionsResponse$Type extends MessageType<ListAppAIConfigOpt
         /* nimi.runtime.v1.AppAIConfigPresetVoiceOptions preset_voices = 5; */
         if (message.result.oneofKind === "presetVoices")
             AppAIConfigPresetVoiceOptions.internalBinaryWrite(message.result.presetVoices, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AIConfigExternalExecutorOptions external_executors = 6; */
+        if (message.result.oneofKind === "externalExecutors")
+            AIConfigExternalExecutorOptions.internalBinaryWrite(message.result.externalExecutors, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AIConfigExternalTargetOptions external_targets = 7; */
+        if (message.result.oneofKind === "externalTargets")
+            AIConfigExternalTargetOptions.internalBinaryWrite(message.result.externalTargets, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

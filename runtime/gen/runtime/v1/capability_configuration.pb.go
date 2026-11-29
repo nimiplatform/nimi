@@ -3410,10 +3410,66 @@ func (x *AIConfigCloudIntent) GetConnectorRef() string {
 	return ""
 }
 
+// AIConfigExternalIntent names an explicitly registered ExternalExecutor and
+// its target without carrying endpoint URLs, credentials, or workflow graphs.
+// Immutability of an execution is captured at submission time by Runtime.
+type AIConfigExternalIntent struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ExecutorRef   string                 `protobuf:"bytes,1,opt,name=executor_ref,json=executorRef,proto3" json:"executor_ref,omitempty"`
+	TargetRef     string                 `protobuf:"bytes,2,opt,name=target_ref,json=targetRef,proto3" json:"target_ref,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AIConfigExternalIntent) Reset() {
+	*x = AIConfigExternalIntent{}
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AIConfigExternalIntent) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AIConfigExternalIntent) ProtoMessage() {}
+
+func (x *AIConfigExternalIntent) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AIConfigExternalIntent.ProtoReflect.Descriptor instead.
+func (*AIConfigExternalIntent) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *AIConfigExternalIntent) GetExecutorRef() string {
+	if x != nil {
+		return x.ExecutorRef
+	}
+	return ""
+}
+
+func (x *AIConfigExternalIntent) GetTargetRef() string {
+	if x != nil {
+		return x.TargetRef
+	}
+	return ""
+}
+
 // AIConfigCapabilityIntent is consumer intent only. Local carries no resource
-// reference; Cloud names an exact safe Connector and target. Neither branch
-// embeds Loadout content, assets, bindings, Driver state, credentials,
-// endpoints, process state, or readiness.
+// reference; Cloud names an exact safe Connector and target; External names an
+// exact registered ExternalExecutor and target. No branch embeds Loadout
+// content, assets, bindings, Driver state, credentials, endpoints, workflow
+// graphs, process state, or readiness.
 type AIConfigCapabilityIntent struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	CapabilityContract string                 `protobuf:"bytes,1,opt,name=capability_contract,json=capabilityContract,proto3" json:"capability_contract,omitempty"`
@@ -3423,6 +3479,7 @@ type AIConfigCapabilityIntent struct {
 	//
 	//	*AIConfigCapabilityIntent_Local
 	//	*AIConfigCapabilityIntent_Cloud
+	//	*AIConfigCapabilityIntent_External
 	Route         isAIConfigCapabilityIntent_Route `protobuf_oneof:"route"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3430,7 +3487,7 @@ type AIConfigCapabilityIntent struct {
 
 func (x *AIConfigCapabilityIntent) Reset() {
 	*x = AIConfigCapabilityIntent{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[39]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3442,7 +3499,7 @@ func (x *AIConfigCapabilityIntent) String() string {
 func (*AIConfigCapabilityIntent) ProtoMessage() {}
 
 func (x *AIConfigCapabilityIntent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[39]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3455,7 +3512,7 @@ func (x *AIConfigCapabilityIntent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AIConfigCapabilityIntent.ProtoReflect.Descriptor instead.
 func (*AIConfigCapabilityIntent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{39}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *AIConfigCapabilityIntent) GetCapabilityContract() string {
@@ -3504,6 +3561,15 @@ func (x *AIConfigCapabilityIntent) GetCloud() *AIConfigCloudIntent {
 	return nil
 }
 
+func (x *AIConfigCapabilityIntent) GetExternal() *AIConfigExternalIntent {
+	if x != nil {
+		if x, ok := x.Route.(*AIConfigCapabilityIntent_External); ok {
+			return x.External
+		}
+	}
+	return nil
+}
+
 type isAIConfigCapabilityIntent_Route interface {
 	isAIConfigCapabilityIntent_Route()
 }
@@ -3516,9 +3582,15 @@ type AIConfigCapabilityIntent_Cloud struct {
 	Cloud *AIConfigCloudIntent `protobuf:"bytes,5,opt,name=cloud,proto3,oneof"`
 }
 
+type AIConfigCapabilityIntent_External struct {
+	External *AIConfigExternalIntent `protobuf:"bytes,6,opt,name=external,proto3,oneof"`
+}
+
 func (*AIConfigCapabilityIntent_Local) isAIConfigCapabilityIntent_Route() {}
 
 func (*AIConfigCapabilityIntent_Cloud) isAIConfigCapabilityIntent_Route() {}
+
+func (*AIConfigCapabilityIntent_External) isAIConfigCapabilityIntent_Route() {}
 
 // AIConfig is the complete current capability intent for exactly one owner.
 // Revision is transported by owner operation results rather than embedded in
@@ -3533,7 +3605,7 @@ type AIConfig struct {
 
 func (x *AIConfig) Reset() {
 	*x = AIConfig{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[40]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3545,7 +3617,7 @@ func (x *AIConfig) String() string {
 func (*AIConfig) ProtoMessage() {}
 
 func (x *AIConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[40]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3558,7 +3630,7 @@ func (x *AIConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AIConfig.ProtoReflect.Descriptor instead.
 func (*AIConfig) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{40}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *AIConfig) GetOwner() *AIConfigOwner {
@@ -3590,7 +3662,7 @@ type VoiceReferenceInputCapabilities struct {
 
 func (x *VoiceReferenceInputCapabilities) Reset() {
 	*x = VoiceReferenceInputCapabilities{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[41]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3602,7 +3674,7 @@ func (x *VoiceReferenceInputCapabilities) String() string {
 func (*VoiceReferenceInputCapabilities) ProtoMessage() {}
 
 func (x *VoiceReferenceInputCapabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[41]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3615,7 +3687,7 @@ func (x *VoiceReferenceInputCapabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VoiceReferenceInputCapabilities.ProtoReflect.Descriptor instead.
 func (*VoiceReferenceInputCapabilities) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{41}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *VoiceReferenceInputCapabilities) GetSupportsBytes() bool {
@@ -3677,7 +3749,7 @@ type MusicGenerationInputProfile struct {
 
 func (x *MusicGenerationInputProfile) Reset() {
 	*x = MusicGenerationInputProfile{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[42]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3689,7 +3761,7 @@ func (x *MusicGenerationInputProfile) String() string {
 func (*MusicGenerationInputProfile) ProtoMessage() {}
 
 func (x *MusicGenerationInputProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[42]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3702,7 +3774,7 @@ func (x *MusicGenerationInputProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MusicGenerationInputProfile.ProtoReflect.Descriptor instead.
 func (*MusicGenerationInputProfile) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{42}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *MusicGenerationInputProfile) GetLyricsMode() string {
@@ -3830,7 +3902,7 @@ type SpeechInputCapabilities struct {
 
 func (x *SpeechInputCapabilities) Reset() {
 	*x = SpeechInputCapabilities{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[43]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3842,7 +3914,7 @@ func (x *SpeechInputCapabilities) String() string {
 func (*SpeechInputCapabilities) ProtoMessage() {}
 
 func (x *SpeechInputCapabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[43]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3855,7 +3927,7 @@ func (x *SpeechInputCapabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeechInputCapabilities.ProtoReflect.Descriptor instead.
 func (*SpeechInputCapabilities) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{43}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *SpeechInputCapabilities) GetSupportsIdentityAudio() bool {
@@ -3904,7 +3976,7 @@ type MusicInputCapabilities struct {
 
 func (x *MusicInputCapabilities) Reset() {
 	*x = MusicInputCapabilities{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[44]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3916,7 +3988,7 @@ func (x *MusicInputCapabilities) String() string {
 func (*MusicInputCapabilities) ProtoMessage() {}
 
 func (x *MusicInputCapabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[44]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3929,7 +4001,7 @@ func (x *MusicInputCapabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MusicInputCapabilities.ProtoReflect.Descriptor instead.
 func (*MusicInputCapabilities) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{44}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *MusicInputCapabilities) GetGeneration() []*MusicGenerationInputProfile {
@@ -3968,7 +4040,7 @@ type MusicTranscriptionInputProfile struct {
 
 func (x *MusicTranscriptionInputProfile) Reset() {
 	*x = MusicTranscriptionInputProfile{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[45]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3980,7 +4052,7 @@ func (x *MusicTranscriptionInputProfile) String() string {
 func (*MusicTranscriptionInputProfile) ProtoMessage() {}
 
 func (x *MusicTranscriptionInputProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[45]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3993,7 +4065,7 @@ func (x *MusicTranscriptionInputProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MusicTranscriptionInputProfile.ProtoReflect.Descriptor instead.
 func (*MusicTranscriptionInputProfile) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{45}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *MusicTranscriptionInputProfile) GetFormats() []string {
@@ -4052,7 +4124,7 @@ type VoiceConvertInputProfile struct {
 
 func (x *VoiceConvertInputProfile) Reset() {
 	*x = VoiceConvertInputProfile{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[46]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4064,7 +4136,7 @@ func (x *VoiceConvertInputProfile) String() string {
 func (*VoiceConvertInputProfile) ProtoMessage() {}
 
 func (x *VoiceConvertInputProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[46]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4077,7 +4149,7 @@ func (x *VoiceConvertInputProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VoiceConvertInputProfile.ProtoReflect.Descriptor instead.
 func (*VoiceConvertInputProfile) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{46}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *VoiceConvertInputProfile) GetSourceKinds() []string {
@@ -4170,7 +4242,7 @@ type AIConfigLocalResourceProjection struct {
 
 func (x *AIConfigLocalResourceProjection) Reset() {
 	*x = AIConfigLocalResourceProjection{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[47]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4182,7 +4254,7 @@ func (x *AIConfigLocalResourceProjection) String() string {
 func (*AIConfigLocalResourceProjection) ProtoMessage() {}
 
 func (x *AIConfigLocalResourceProjection) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[47]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4195,7 +4267,7 @@ func (x *AIConfigLocalResourceProjection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AIConfigLocalResourceProjection.ProtoReflect.Descriptor instead.
 func (*AIConfigLocalResourceProjection) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{47}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *AIConfigLocalResourceProjection) GetLoadoutRef() string {
@@ -4295,7 +4367,7 @@ type AIConfigCloudConnectorProjection struct {
 
 func (x *AIConfigCloudConnectorProjection) Reset() {
 	*x = AIConfigCloudConnectorProjection{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[48]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4307,7 +4379,7 @@ func (x *AIConfigCloudConnectorProjection) String() string {
 func (*AIConfigCloudConnectorProjection) ProtoMessage() {}
 
 func (x *AIConfigCloudConnectorProjection) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[48]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4320,7 +4392,7 @@ func (x *AIConfigCloudConnectorProjection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AIConfigCloudConnectorProjection.ProtoReflect.Descriptor instead.
 func (*AIConfigCloudConnectorProjection) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{48}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *AIConfigCloudConnectorProjection) GetConnectorRef() string {
@@ -4378,7 +4450,7 @@ type AIConfigCloudTargetProjection struct {
 
 func (x *AIConfigCloudTargetProjection) Reset() {
 	*x = AIConfigCloudTargetProjection{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[49]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4390,7 +4462,7 @@ func (x *AIConfigCloudTargetProjection) String() string {
 func (*AIConfigCloudTargetProjection) ProtoMessage() {}
 
 func (x *AIConfigCloudTargetProjection) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[49]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4403,7 +4475,7 @@ func (x *AIConfigCloudTargetProjection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AIConfigCloudTargetProjection.ProtoReflect.Descriptor instead.
 func (*AIConfigCloudTargetProjection) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{49}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *AIConfigCloudTargetProjection) GetConnectorRef() string {
@@ -4500,7 +4572,7 @@ type AIConfigCloudResourceProjection struct {
 
 func (x *AIConfigCloudResourceProjection) Reset() {
 	*x = AIConfigCloudResourceProjection{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[50]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4512,7 +4584,7 @@ func (x *AIConfigCloudResourceProjection) String() string {
 func (*AIConfigCloudResourceProjection) ProtoMessage() {}
 
 func (x *AIConfigCloudResourceProjection) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[50]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4525,7 +4597,7 @@ func (x *AIConfigCloudResourceProjection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AIConfigCloudResourceProjection.ProtoReflect.Descriptor instead.
 func (*AIConfigCloudResourceProjection) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{50}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *AIConfigCloudResourceProjection) GetConnector() *AIConfigCloudConnectorProjection {
@@ -4542,6 +4614,295 @@ func (x *AIConfigCloudResourceProjection) GetTarget() *AIConfigCloudTargetProjec
 	return nil
 }
 
+// Safe consumer-facing projection of a registered ExternalExecutor. Never
+// exposes base_url, raw network addresses, credentials, or workflow graphs.
+type AIConfigExternalExecutorProjection struct {
+	state         protoimpl.MessageState      `protogen:"open.v1"`
+	ExecutorRef   string                      `protobuf:"bytes,1,opt,name=executor_ref,json=executorRef,proto3" json:"executor_ref,omitempty"`
+	DisplayName   string                      `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	AdapterKind   ExternalExecutorAdapterKind `protobuf:"varint,3,opt,name=adapter_kind,json=adapterKind,proto3,enum=nimi.runtime.v1.ExternalExecutorAdapterKind" json:"adapter_kind,omitempty"`
+	Locality      ExternalExecutorLocality    `protobuf:"varint,4,opt,name=locality,proto3,enum=nimi.runtime.v1.ExternalExecutorLocality" json:"locality,omitempty"`
+	State         AIConfigEffectiveState      `protobuf:"varint,5,opt,name=state,proto3,enum=nimi.runtime.v1.AIConfigEffectiveState" json:"state,omitempty"`
+	Reasons       []string                    `protobuf:"bytes,6,rep,name=reasons,proto3" json:"reasons,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AIConfigExternalExecutorProjection) Reset() {
+	*x = AIConfigExternalExecutorProjection{}
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[52]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AIConfigExternalExecutorProjection) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AIConfigExternalExecutorProjection) ProtoMessage() {}
+
+func (x *AIConfigExternalExecutorProjection) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[52]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AIConfigExternalExecutorProjection.ProtoReflect.Descriptor instead.
+func (*AIConfigExternalExecutorProjection) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{52}
+}
+
+func (x *AIConfigExternalExecutorProjection) GetExecutorRef() string {
+	if x != nil {
+		return x.ExecutorRef
+	}
+	return ""
+}
+
+func (x *AIConfigExternalExecutorProjection) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *AIConfigExternalExecutorProjection) GetAdapterKind() ExternalExecutorAdapterKind {
+	if x != nil {
+		return x.AdapterKind
+	}
+	return ExternalExecutorAdapterKind_EXTERNAL_EXECUTOR_ADAPTER_KIND_UNSPECIFIED
+}
+
+func (x *AIConfigExternalExecutorProjection) GetLocality() ExternalExecutorLocality {
+	if x != nil {
+		return x.Locality
+	}
+	return ExternalExecutorLocality_EXTERNAL_EXECUTOR_LOCALITY_UNSPECIFIED
+}
+
+func (x *AIConfigExternalExecutorProjection) GetState() AIConfigEffectiveState {
+	if x != nil {
+		return x.State
+	}
+	return AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_UNSPECIFIED
+}
+
+func (x *AIConfigExternalExecutorProjection) GetReasons() []string {
+	if x != nil {
+		return x.Reasons
+	}
+	return nil
+}
+
+// Safe consumer-facing projection of an External target for Home, Kit, and SDK
+// selection surfaces. Never exposes base_url, raw network addresses,
+// credentials, or raw ComfyUI workflow graphs.
+type AIConfigExternalTargetProjection struct {
+	state               protoimpl.MessageState              `protogen:"open.v1"`
+	ExecutorRef         string                              `protobuf:"bytes,1,opt,name=executor_ref,json=executorRef,proto3" json:"executor_ref,omitempty"`
+	TargetRef           string                              `protobuf:"bytes,2,opt,name=target_ref,json=targetRef,proto3" json:"target_ref,omitempty"`
+	DisplayName         string                              `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	CapabilityContract  string                              `protobuf:"bytes,4,opt,name=capability_contract,json=capabilityContract,proto3" json:"capability_contract,omitempty"`
+	AdapterKind         ExternalExecutorAdapterKind         `protobuf:"varint,5,opt,name=adapter_kind,json=adapterKind,proto3,enum=nimi.runtime.v1.ExternalExecutorAdapterKind" json:"adapter_kind,omitempty"`
+	Locality            ExternalExecutorLocality            `protobuf:"varint,6,opt,name=locality,proto3,enum=nimi.runtime.v1.ExternalExecutorLocality" json:"locality,omitempty"`
+	SupportedFeatures   []string                            `protobuf:"bytes,7,rep,name=supported_features,json=supportedFeatures,proto3" json:"supported_features,omitempty"`
+	State               AIConfigEffectiveState              `protobuf:"varint,8,opt,name=state,proto3,enum=nimi.runtime.v1.AIConfigEffectiveState" json:"state,omitempty"`
+	Reasons             []string                            `protobuf:"bytes,9,rep,name=reasons,proto3" json:"reasons,omitempty"`
+	ContentSha256       string                              `protobuf:"bytes,10,opt,name=content_sha256,json=contentSha256,proto3" json:"content_sha256,omitempty"`
+	ModelName           string                              `protobuf:"bytes,11,opt,name=model_name,json=modelName,proto3" json:"model_name,omitempty"`
+	ContextLength       *uint64                             `protobuf:"varint,12,opt,name=context_length,json=contextLength,proto3,oneof" json:"context_length,omitempty"`
+	EmbeddingDimensions *uint32                             `protobuf:"varint,13,opt,name=embedding_dimensions,json=embeddingDimensions,proto3,oneof" json:"embedding_dimensions,omitempty"`
+	TextBehaviors       []*TextBehaviorCapabilityProjection `protobuf:"bytes,14,rep,name=text_behaviors,json=textBehaviors,proto3" json:"text_behaviors,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *AIConfigExternalTargetProjection) Reset() {
+	*x = AIConfigExternalTargetProjection{}
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[53]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AIConfigExternalTargetProjection) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AIConfigExternalTargetProjection) ProtoMessage() {}
+
+func (x *AIConfigExternalTargetProjection) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[53]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AIConfigExternalTargetProjection.ProtoReflect.Descriptor instead.
+func (*AIConfigExternalTargetProjection) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{53}
+}
+
+func (x *AIConfigExternalTargetProjection) GetExecutorRef() string {
+	if x != nil {
+		return x.ExecutorRef
+	}
+	return ""
+}
+
+func (x *AIConfigExternalTargetProjection) GetTargetRef() string {
+	if x != nil {
+		return x.TargetRef
+	}
+	return ""
+}
+
+func (x *AIConfigExternalTargetProjection) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+func (x *AIConfigExternalTargetProjection) GetCapabilityContract() string {
+	if x != nil {
+		return x.CapabilityContract
+	}
+	return ""
+}
+
+func (x *AIConfigExternalTargetProjection) GetAdapterKind() ExternalExecutorAdapterKind {
+	if x != nil {
+		return x.AdapterKind
+	}
+	return ExternalExecutorAdapterKind_EXTERNAL_EXECUTOR_ADAPTER_KIND_UNSPECIFIED
+}
+
+func (x *AIConfigExternalTargetProjection) GetLocality() ExternalExecutorLocality {
+	if x != nil {
+		return x.Locality
+	}
+	return ExternalExecutorLocality_EXTERNAL_EXECUTOR_LOCALITY_UNSPECIFIED
+}
+
+func (x *AIConfigExternalTargetProjection) GetSupportedFeatures() []string {
+	if x != nil {
+		return x.SupportedFeatures
+	}
+	return nil
+}
+
+func (x *AIConfigExternalTargetProjection) GetState() AIConfigEffectiveState {
+	if x != nil {
+		return x.State
+	}
+	return AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_UNSPECIFIED
+}
+
+func (x *AIConfigExternalTargetProjection) GetReasons() []string {
+	if x != nil {
+		return x.Reasons
+	}
+	return nil
+}
+
+func (x *AIConfigExternalTargetProjection) GetContentSha256() string {
+	if x != nil {
+		return x.ContentSha256
+	}
+	return ""
+}
+
+func (x *AIConfigExternalTargetProjection) GetModelName() string {
+	if x != nil {
+		return x.ModelName
+	}
+	return ""
+}
+
+func (x *AIConfigExternalTargetProjection) GetContextLength() uint64 {
+	if x != nil && x.ContextLength != nil {
+		return *x.ContextLength
+	}
+	return 0
+}
+
+func (x *AIConfigExternalTargetProjection) GetEmbeddingDimensions() uint32 {
+	if x != nil && x.EmbeddingDimensions != nil {
+		return *x.EmbeddingDimensions
+	}
+	return 0
+}
+
+func (x *AIConfigExternalTargetProjection) GetTextBehaviors() []*TextBehaviorCapabilityProjection {
+	if x != nil {
+		return x.TextBehaviors
+	}
+	return nil
+}
+
+type AIConfigExternalResourceProjection struct {
+	state         protoimpl.MessageState              `protogen:"open.v1"`
+	Executor      *AIConfigExternalExecutorProjection `protobuf:"bytes,1,opt,name=executor,proto3" json:"executor,omitempty"`
+	Target        *AIConfigExternalTargetProjection   `protobuf:"bytes,2,opt,name=target,proto3" json:"target,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AIConfigExternalResourceProjection) Reset() {
+	*x = AIConfigExternalResourceProjection{}
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[54]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AIConfigExternalResourceProjection) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AIConfigExternalResourceProjection) ProtoMessage() {}
+
+func (x *AIConfigExternalResourceProjection) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[54]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AIConfigExternalResourceProjection.ProtoReflect.Descriptor instead.
+func (*AIConfigExternalResourceProjection) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{54}
+}
+
+func (x *AIConfigExternalResourceProjection) GetExecutor() *AIConfigExternalExecutorProjection {
+	if x != nil {
+		return x.Executor
+	}
+	return nil
+}
+
+func (x *AIConfigExternalResourceProjection) GetTarget() *AIConfigExternalTargetProjection {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
 type AIConfigEffectiveSelection struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	CapabilityContract string                 `protobuf:"bytes,1,opt,name=capability_contract,json=capabilityContract,proto3" json:"capability_contract,omitempty"`
@@ -4550,6 +4911,7 @@ type AIConfigEffectiveSelection struct {
 	//
 	//	*AIConfigEffectiveSelection_Local
 	//	*AIConfigEffectiveSelection_Cloud
+	//	*AIConfigEffectiveSelection_External
 	Resource isAIConfigEffectiveSelection_Resource `protobuf_oneof:"resource"`
 	Reasons  []string                              `protobuf:"bytes,4,rep,name=reasons,proto3" json:"reasons,omitempty"`
 	// Present only for a ready text.generate selection. Informational adapter
@@ -4571,7 +4933,7 @@ type AIConfigEffectiveSelection struct {
 
 func (x *AIConfigEffectiveSelection) Reset() {
 	*x = AIConfigEffectiveSelection{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[51]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4583,7 +4945,7 @@ func (x *AIConfigEffectiveSelection) String() string {
 func (*AIConfigEffectiveSelection) ProtoMessage() {}
 
 func (x *AIConfigEffectiveSelection) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[51]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4596,7 +4958,7 @@ func (x *AIConfigEffectiveSelection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AIConfigEffectiveSelection.ProtoReflect.Descriptor instead.
 func (*AIConfigEffectiveSelection) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{51}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *AIConfigEffectiveSelection) GetCapabilityContract() string {
@@ -4633,6 +4995,15 @@ func (x *AIConfigEffectiveSelection) GetCloud() *AIConfigCloudResourceProjection
 	if x != nil {
 		if x, ok := x.Resource.(*AIConfigEffectiveSelection_Cloud); ok {
 			return x.Cloud
+		}
+	}
+	return nil
+}
+
+func (x *AIConfigEffectiveSelection) GetExternal() *AIConfigExternalResourceProjection {
+	if x != nil {
+		if x, ok := x.Resource.(*AIConfigEffectiveSelection_External); ok {
+			return x.External
 		}
 	}
 	return nil
@@ -4699,9 +5070,15 @@ type AIConfigEffectiveSelection_Cloud struct {
 	Cloud *AIConfigCloudResourceProjection `protobuf:"bytes,5,opt,name=cloud,proto3,oneof"`
 }
 
+type AIConfigEffectiveSelection_External struct {
+	External *AIConfigExternalResourceProjection `protobuf:"bytes,12,opt,name=external,proto3,oneof"`
+}
+
 func (*AIConfigEffectiveSelection_Local) isAIConfigEffectiveSelection_Resource() {}
 
 func (*AIConfigEffectiveSelection_Cloud) isAIConfigEffectiveSelection_Resource() {}
+
+func (*AIConfigEffectiveSelection_External) isAIConfigEffectiveSelection_Resource() {}
 
 // Primitive format and delivery support of the uniquely selected text adapter.
 type StructuredOutputCapabilityProjection struct {
@@ -4716,7 +5093,7 @@ type StructuredOutputCapabilityProjection struct {
 
 func (x *StructuredOutputCapabilityProjection) Reset() {
 	*x = StructuredOutputCapabilityProjection{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[52]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4728,7 +5105,7 @@ func (x *StructuredOutputCapabilityProjection) String() string {
 func (*StructuredOutputCapabilityProjection) ProtoMessage() {}
 
 func (x *StructuredOutputCapabilityProjection) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[52]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4741,7 +5118,7 @@ func (x *StructuredOutputCapabilityProjection) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use StructuredOutputCapabilityProjection.ProtoReflect.Descriptor instead.
 func (*StructuredOutputCapabilityProjection) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{52}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *StructuredOutputCapabilityProjection) GetJsonObjectSync() bool {
@@ -4789,7 +5166,7 @@ type ReasoningInputCapabilities struct {
 
 func (x *ReasoningInputCapabilities) Reset() {
 	*x = ReasoningInputCapabilities{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[53]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4801,7 +5178,7 @@ func (x *ReasoningInputCapabilities) String() string {
 func (*ReasoningInputCapabilities) ProtoMessage() {}
 
 func (x *ReasoningInputCapabilities) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[53]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4814,7 +5191,7 @@ func (x *ReasoningInputCapabilities) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReasoningInputCapabilities.ProtoReflect.Descriptor instead.
 func (*ReasoningInputCapabilities) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{53}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *ReasoningInputCapabilities) GetFollowsModelDefault() bool {
@@ -4877,7 +5254,7 @@ type TextReplayCarrierFormat struct {
 
 func (x *TextReplayCarrierFormat) Reset() {
 	*x = TextReplayCarrierFormat{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[54]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4889,7 +5266,7 @@ func (x *TextReplayCarrierFormat) String() string {
 func (*TextReplayCarrierFormat) ProtoMessage() {}
 
 func (x *TextReplayCarrierFormat) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[54]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4902,7 +5279,7 @@ func (x *TextReplayCarrierFormat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextReplayCarrierFormat.ProtoReflect.Descriptor instead.
 func (*TextReplayCarrierFormat) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{54}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *TextReplayCarrierFormat) GetKind() string {
@@ -4935,7 +5312,7 @@ type TextReplayCompatibility struct {
 
 func (x *TextReplayCompatibility) Reset() {
 	*x = TextReplayCompatibility{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[55]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4947,7 +5324,7 @@ func (x *TextReplayCompatibility) String() string {
 func (*TextReplayCompatibility) ProtoMessage() {}
 
 func (x *TextReplayCompatibility) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[55]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4960,7 +5337,7 @@ func (x *TextReplayCompatibility) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextReplayCompatibility.ProtoReflect.Descriptor instead.
 func (*TextReplayCompatibility) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{55}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *TextReplayCompatibility) GetAcceptedCarriers() []*TextReplayCarrierFormat {
@@ -4980,7 +5357,7 @@ type AIConfigLocalLoadoutOptionsQuery struct {
 
 func (x *AIConfigLocalLoadoutOptionsQuery) Reset() {
 	*x = AIConfigLocalLoadoutOptionsQuery{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[56]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4992,7 +5369,7 @@ func (x *AIConfigLocalLoadoutOptionsQuery) String() string {
 func (*AIConfigLocalLoadoutOptionsQuery) ProtoMessage() {}
 
 func (x *AIConfigLocalLoadoutOptionsQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[56]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5005,7 +5382,7 @@ func (x *AIConfigLocalLoadoutOptionsQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AIConfigLocalLoadoutOptionsQuery.ProtoReflect.Descriptor instead.
 func (*AIConfigLocalLoadoutOptionsQuery) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{56}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *AIConfigLocalLoadoutOptionsQuery) GetCapabilityContract() string {
@@ -5031,7 +5408,7 @@ type AIConfigLocalLoadoutOptions struct {
 
 func (x *AIConfigLocalLoadoutOptions) Reset() {
 	*x = AIConfigLocalLoadoutOptions{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[57]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5043,7 +5420,7 @@ func (x *AIConfigLocalLoadoutOptions) String() string {
 func (*AIConfigLocalLoadoutOptions) ProtoMessage() {}
 
 func (x *AIConfigLocalLoadoutOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[57]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5056,7 +5433,7 @@ func (x *AIConfigLocalLoadoutOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AIConfigLocalLoadoutOptions.ProtoReflect.Descriptor instead.
 func (*AIConfigLocalLoadoutOptions) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{57}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *AIConfigLocalLoadoutOptions) GetOptions() []*AIConfigLocalResourceProjection {
@@ -5076,7 +5453,7 @@ type AIConfigCloudConnectorOptionsQuery struct {
 
 func (x *AIConfigCloudConnectorOptionsQuery) Reset() {
 	*x = AIConfigCloudConnectorOptionsQuery{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[58]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5088,7 +5465,7 @@ func (x *AIConfigCloudConnectorOptionsQuery) String() string {
 func (*AIConfigCloudConnectorOptionsQuery) ProtoMessage() {}
 
 func (x *AIConfigCloudConnectorOptionsQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[58]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5101,7 +5478,7 @@ func (x *AIConfigCloudConnectorOptionsQuery) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use AIConfigCloudConnectorOptionsQuery.ProtoReflect.Descriptor instead.
 func (*AIConfigCloudConnectorOptionsQuery) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{58}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *AIConfigCloudConnectorOptionsQuery) GetCapabilityContract() string {
@@ -5127,7 +5504,7 @@ type AIConfigCloudConnectorOptions struct {
 
 func (x *AIConfigCloudConnectorOptions) Reset() {
 	*x = AIConfigCloudConnectorOptions{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[59]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5139,7 +5516,7 @@ func (x *AIConfigCloudConnectorOptions) String() string {
 func (*AIConfigCloudConnectorOptions) ProtoMessage() {}
 
 func (x *AIConfigCloudConnectorOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[59]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5152,7 +5529,7 @@ func (x *AIConfigCloudConnectorOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AIConfigCloudConnectorOptions.ProtoReflect.Descriptor instead.
 func (*AIConfigCloudConnectorOptions) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{59}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *AIConfigCloudConnectorOptions) GetOptions() []*AIConfigCloudConnectorProjection {
@@ -5173,7 +5550,7 @@ type AIConfigCloudTargetOptionsQuery struct {
 
 func (x *AIConfigCloudTargetOptionsQuery) Reset() {
 	*x = AIConfigCloudTargetOptionsQuery{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[60]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5185,7 +5562,7 @@ func (x *AIConfigCloudTargetOptionsQuery) String() string {
 func (*AIConfigCloudTargetOptionsQuery) ProtoMessage() {}
 
 func (x *AIConfigCloudTargetOptionsQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[60]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5198,7 +5575,7 @@ func (x *AIConfigCloudTargetOptionsQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AIConfigCloudTargetOptionsQuery.ProtoReflect.Descriptor instead.
 func (*AIConfigCloudTargetOptionsQuery) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{60}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *AIConfigCloudTargetOptionsQuery) GetCapabilityContract() string {
@@ -5231,7 +5608,7 @@ type AIConfigCloudTargetOptions struct {
 
 func (x *AIConfigCloudTargetOptions) Reset() {
 	*x = AIConfigCloudTargetOptions{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[61]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5243,7 +5620,7 @@ func (x *AIConfigCloudTargetOptions) String() string {
 func (*AIConfigCloudTargetOptions) ProtoMessage() {}
 
 func (x *AIConfigCloudTargetOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[61]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5256,10 +5633,210 @@ func (x *AIConfigCloudTargetOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AIConfigCloudTargetOptions.ProtoReflect.Descriptor instead.
 func (*AIConfigCloudTargetOptions) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{61}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *AIConfigCloudTargetOptions) GetOptions() []*AIConfigCloudTargetProjection {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+type AIConfigExternalExecutorOptionsQuery struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	CapabilityContract string                 `protobuf:"bytes,1,opt,name=capability_contract,json=capabilityContract,proto3" json:"capability_contract,omitempty"`
+	Search             string                 `protobuf:"bytes,2,opt,name=search,proto3" json:"search,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *AIConfigExternalExecutorOptionsQuery) Reset() {
+	*x = AIConfigExternalExecutorOptionsQuery{}
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[66]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AIConfigExternalExecutorOptionsQuery) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AIConfigExternalExecutorOptionsQuery) ProtoMessage() {}
+
+func (x *AIConfigExternalExecutorOptionsQuery) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[66]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AIConfigExternalExecutorOptionsQuery.ProtoReflect.Descriptor instead.
+func (*AIConfigExternalExecutorOptionsQuery) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{66}
+}
+
+func (x *AIConfigExternalExecutorOptionsQuery) GetCapabilityContract() string {
+	if x != nil {
+		return x.CapabilityContract
+	}
+	return ""
+}
+
+func (x *AIConfigExternalExecutorOptionsQuery) GetSearch() string {
+	if x != nil {
+		return x.Search
+	}
+	return ""
+}
+
+type AIConfigExternalExecutorOptions struct {
+	state         protoimpl.MessageState                `protogen:"open.v1"`
+	Options       []*AIConfigExternalExecutorProjection `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AIConfigExternalExecutorOptions) Reset() {
+	*x = AIConfigExternalExecutorOptions{}
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[67]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AIConfigExternalExecutorOptions) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AIConfigExternalExecutorOptions) ProtoMessage() {}
+
+func (x *AIConfigExternalExecutorOptions) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[67]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AIConfigExternalExecutorOptions.ProtoReflect.Descriptor instead.
+func (*AIConfigExternalExecutorOptions) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{67}
+}
+
+func (x *AIConfigExternalExecutorOptions) GetOptions() []*AIConfigExternalExecutorProjection {
+	if x != nil {
+		return x.Options
+	}
+	return nil
+}
+
+type AIConfigExternalTargetOptionsQuery struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	CapabilityContract string                 `protobuf:"bytes,1,opt,name=capability_contract,json=capabilityContract,proto3" json:"capability_contract,omitempty"`
+	ExecutorRef        string                 `protobuf:"bytes,2,opt,name=executor_ref,json=executorRef,proto3" json:"executor_ref,omitempty"`
+	Search             string                 `protobuf:"bytes,3,opt,name=search,proto3" json:"search,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *AIConfigExternalTargetOptionsQuery) Reset() {
+	*x = AIConfigExternalTargetOptionsQuery{}
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[68]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AIConfigExternalTargetOptionsQuery) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AIConfigExternalTargetOptionsQuery) ProtoMessage() {}
+
+func (x *AIConfigExternalTargetOptionsQuery) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[68]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AIConfigExternalTargetOptionsQuery.ProtoReflect.Descriptor instead.
+func (*AIConfigExternalTargetOptionsQuery) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{68}
+}
+
+func (x *AIConfigExternalTargetOptionsQuery) GetCapabilityContract() string {
+	if x != nil {
+		return x.CapabilityContract
+	}
+	return ""
+}
+
+func (x *AIConfigExternalTargetOptionsQuery) GetExecutorRef() string {
+	if x != nil {
+		return x.ExecutorRef
+	}
+	return ""
+}
+
+func (x *AIConfigExternalTargetOptionsQuery) GetSearch() string {
+	if x != nil {
+		return x.Search
+	}
+	return ""
+}
+
+type AIConfigExternalTargetOptions struct {
+	state         protoimpl.MessageState              `protogen:"open.v1"`
+	Options       []*AIConfigExternalTargetProjection `protobuf:"bytes,1,rep,name=options,proto3" json:"options,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AIConfigExternalTargetOptions) Reset() {
+	*x = AIConfigExternalTargetOptions{}
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[69]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AIConfigExternalTargetOptions) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AIConfigExternalTargetOptions) ProtoMessage() {}
+
+func (x *AIConfigExternalTargetOptions) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[69]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AIConfigExternalTargetOptions.ProtoReflect.Descriptor instead.
+func (*AIConfigExternalTargetOptions) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *AIConfigExternalTargetOptions) GetOptions() []*AIConfigExternalTargetProjection {
 	if x != nil {
 		return x.Options
 	}
@@ -5274,7 +5851,7 @@ type AppAIConfigPresetVoiceOptionsQuery struct {
 
 func (x *AppAIConfigPresetVoiceOptionsQuery) Reset() {
 	*x = AppAIConfigPresetVoiceOptionsQuery{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[62]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5286,7 +5863,7 @@ func (x *AppAIConfigPresetVoiceOptionsQuery) String() string {
 func (*AppAIConfigPresetVoiceOptionsQuery) ProtoMessage() {}
 
 func (x *AppAIConfigPresetVoiceOptionsQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[62]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5299,7 +5876,7 @@ func (x *AppAIConfigPresetVoiceOptionsQuery) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use AppAIConfigPresetVoiceOptionsQuery.ProtoReflect.Descriptor instead.
 func (*AppAIConfigPresetVoiceOptionsQuery) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{62}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{70}
 }
 
 type AppAIConfigPresetVoiceOption struct {
@@ -5313,7 +5890,7 @@ type AppAIConfigPresetVoiceOption struct {
 
 func (x *AppAIConfigPresetVoiceOption) Reset() {
 	*x = AppAIConfigPresetVoiceOption{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[63]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5325,7 +5902,7 @@ func (x *AppAIConfigPresetVoiceOption) String() string {
 func (*AppAIConfigPresetVoiceOption) ProtoMessage() {}
 
 func (x *AppAIConfigPresetVoiceOption) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[63]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5338,7 +5915,7 @@ func (x *AppAIConfigPresetVoiceOption) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppAIConfigPresetVoiceOption.ProtoReflect.Descriptor instead.
 func (*AppAIConfigPresetVoiceOption) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{63}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *AppAIConfigPresetVoiceOption) GetVoiceId() string {
@@ -5371,7 +5948,7 @@ type AppAIConfigPresetVoiceOptions struct {
 
 func (x *AppAIConfigPresetVoiceOptions) Reset() {
 	*x = AppAIConfigPresetVoiceOptions{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[64]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5383,7 +5960,7 @@ func (x *AppAIConfigPresetVoiceOptions) String() string {
 func (*AppAIConfigPresetVoiceOptions) ProtoMessage() {}
 
 func (x *AppAIConfigPresetVoiceOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[64]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5396,7 +5973,7 @@ func (x *AppAIConfigPresetVoiceOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppAIConfigPresetVoiceOptions.ProtoReflect.Descriptor instead.
 func (*AppAIConfigPresetVoiceOptions) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{64}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *AppAIConfigPresetVoiceOptions) GetOptions() []*AppAIConfigPresetVoiceOption {
@@ -5414,6 +5991,8 @@ type ListAppAIConfigOptionsRequest struct {
 	//	*ListAppAIConfigOptionsRequest_CloudConnectors
 	//	*ListAppAIConfigOptionsRequest_CloudTargets
 	//	*ListAppAIConfigOptionsRequest_PresetVoices
+	//	*ListAppAIConfigOptionsRequest_ExternalExecutors
+	//	*ListAppAIConfigOptionsRequest_ExternalTargets
 	Query isListAppAIConfigOptionsRequest_Query `protobuf_oneof:"query"`
 	// Desktop manager consistency assertion. Protected App callers omit it and
 	// Runtime derives the self owner from the admitted session.
@@ -5424,7 +6003,7 @@ type ListAppAIConfigOptionsRequest struct {
 
 func (x *ListAppAIConfigOptionsRequest) Reset() {
 	*x = ListAppAIConfigOptionsRequest{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[65]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5436,7 +6015,7 @@ func (x *ListAppAIConfigOptionsRequest) String() string {
 func (*ListAppAIConfigOptionsRequest) ProtoMessage() {}
 
 func (x *ListAppAIConfigOptionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[65]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5449,7 +6028,7 @@ func (x *ListAppAIConfigOptionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAppAIConfigOptionsRequest.ProtoReflect.Descriptor instead.
 func (*ListAppAIConfigOptionsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{65}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *ListAppAIConfigOptionsRequest) GetQuery() isListAppAIConfigOptionsRequest_Query {
@@ -5495,6 +6074,24 @@ func (x *ListAppAIConfigOptionsRequest) GetPresetVoices() *AppAIConfigPresetVoic
 	return nil
 }
 
+func (x *ListAppAIConfigOptionsRequest) GetExternalExecutors() *AIConfigExternalExecutorOptionsQuery {
+	if x != nil {
+		if x, ok := x.Query.(*ListAppAIConfigOptionsRequest_ExternalExecutors); ok {
+			return x.ExternalExecutors
+		}
+	}
+	return nil
+}
+
+func (x *ListAppAIConfigOptionsRequest) GetExternalTargets() *AIConfigExternalTargetOptionsQuery {
+	if x != nil {
+		if x, ok := x.Query.(*ListAppAIConfigOptionsRequest_ExternalTargets); ok {
+			return x.ExternalTargets
+		}
+	}
+	return nil
+}
+
 func (x *ListAppAIConfigOptionsRequest) GetOwner() *AIConfigOwner {
 	if x != nil {
 		return x.Owner
@@ -5522,6 +6119,14 @@ type ListAppAIConfigOptionsRequest_PresetVoices struct {
 	PresetVoices *AppAIConfigPresetVoiceOptionsQuery `protobuf:"bytes,5,opt,name=preset_voices,json=presetVoices,proto3,oneof"`
 }
 
+type ListAppAIConfigOptionsRequest_ExternalExecutors struct {
+	ExternalExecutors *AIConfigExternalExecutorOptionsQuery `protobuf:"bytes,6,opt,name=external_executors,json=externalExecutors,proto3,oneof"`
+}
+
+type ListAppAIConfigOptionsRequest_ExternalTargets struct {
+	ExternalTargets *AIConfigExternalTargetOptionsQuery `protobuf:"bytes,7,opt,name=external_targets,json=externalTargets,proto3,oneof"`
+}
+
 func (*ListAppAIConfigOptionsRequest_LocalLoadouts) isListAppAIConfigOptionsRequest_Query() {}
 
 func (*ListAppAIConfigOptionsRequest_CloudConnectors) isListAppAIConfigOptionsRequest_Query() {}
@@ -5529,6 +6134,10 @@ func (*ListAppAIConfigOptionsRequest_CloudConnectors) isListAppAIConfigOptionsRe
 func (*ListAppAIConfigOptionsRequest_CloudTargets) isListAppAIConfigOptionsRequest_Query() {}
 
 func (*ListAppAIConfigOptionsRequest_PresetVoices) isListAppAIConfigOptionsRequest_Query() {}
+
+func (*ListAppAIConfigOptionsRequest_ExternalExecutors) isListAppAIConfigOptionsRequest_Query() {}
+
+func (*ListAppAIConfigOptionsRequest_ExternalTargets) isListAppAIConfigOptionsRequest_Query() {}
 
 type ListAppAIConfigOptionsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -5538,6 +6147,8 @@ type ListAppAIConfigOptionsResponse struct {
 	//	*ListAppAIConfigOptionsResponse_CloudConnectors
 	//	*ListAppAIConfigOptionsResponse_CloudTargets
 	//	*ListAppAIConfigOptionsResponse_PresetVoices
+	//	*ListAppAIConfigOptionsResponse_ExternalExecutors
+	//	*ListAppAIConfigOptionsResponse_ExternalTargets
 	Result        isListAppAIConfigOptionsResponse_Result `protobuf_oneof:"result"`
 	Truncated     bool                                    `protobuf:"varint,2,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -5546,7 +6157,7 @@ type ListAppAIConfigOptionsResponse struct {
 
 func (x *ListAppAIConfigOptionsResponse) Reset() {
 	*x = ListAppAIConfigOptionsResponse{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[66]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5558,7 +6169,7 @@ func (x *ListAppAIConfigOptionsResponse) String() string {
 func (*ListAppAIConfigOptionsResponse) ProtoMessage() {}
 
 func (x *ListAppAIConfigOptionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[66]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5571,7 +6182,7 @@ func (x *ListAppAIConfigOptionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAppAIConfigOptionsResponse.ProtoReflect.Descriptor instead.
 func (*ListAppAIConfigOptionsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{66}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *ListAppAIConfigOptionsResponse) GetResult() isListAppAIConfigOptionsResponse_Result {
@@ -5617,6 +6228,24 @@ func (x *ListAppAIConfigOptionsResponse) GetPresetVoices() *AppAIConfigPresetVoi
 	return nil
 }
 
+func (x *ListAppAIConfigOptionsResponse) GetExternalExecutors() *AIConfigExternalExecutorOptions {
+	if x != nil {
+		if x, ok := x.Result.(*ListAppAIConfigOptionsResponse_ExternalExecutors); ok {
+			return x.ExternalExecutors
+		}
+	}
+	return nil
+}
+
+func (x *ListAppAIConfigOptionsResponse) GetExternalTargets() *AIConfigExternalTargetOptions {
+	if x != nil {
+		if x, ok := x.Result.(*ListAppAIConfigOptionsResponse_ExternalTargets); ok {
+			return x.ExternalTargets
+		}
+	}
+	return nil
+}
+
 func (x *ListAppAIConfigOptionsResponse) GetTruncated() bool {
 	if x != nil {
 		return x.Truncated
@@ -5644,6 +6273,14 @@ type ListAppAIConfigOptionsResponse_PresetVoices struct {
 	PresetVoices *AppAIConfigPresetVoiceOptions `protobuf:"bytes,5,opt,name=preset_voices,json=presetVoices,proto3,oneof"`
 }
 
+type ListAppAIConfigOptionsResponse_ExternalExecutors struct {
+	ExternalExecutors *AIConfigExternalExecutorOptions `protobuf:"bytes,6,opt,name=external_executors,json=externalExecutors,proto3,oneof"`
+}
+
+type ListAppAIConfigOptionsResponse_ExternalTargets struct {
+	ExternalTargets *AIConfigExternalTargetOptions `protobuf:"bytes,7,opt,name=external_targets,json=externalTargets,proto3,oneof"`
+}
+
 func (*ListAppAIConfigOptionsResponse_LocalLoadouts) isListAppAIConfigOptionsResponse_Result() {}
 
 func (*ListAppAIConfigOptionsResponse_CloudConnectors) isListAppAIConfigOptionsResponse_Result() {}
@@ -5651,6 +6288,10 @@ func (*ListAppAIConfigOptionsResponse_CloudConnectors) isListAppAIConfigOptionsR
 func (*ListAppAIConfigOptionsResponse_CloudTargets) isListAppAIConfigOptionsResponse_Result() {}
 
 func (*ListAppAIConfigOptionsResponse_PresetVoices) isListAppAIConfigOptionsResponse_Result() {}
+
+func (*ListAppAIConfigOptionsResponse_ExternalExecutors) isListAppAIConfigOptionsResponse_Result() {}
+
+func (*ListAppAIConfigOptionsResponse_ExternalTargets) isListAppAIConfigOptionsResponse_Result() {}
 
 // App AIConfig mutation is whole-object only. The owner carried here is a
 // consistency assertion checked against Runtime-authenticated caller truth;
@@ -5667,7 +6308,7 @@ type AppAIConfigRecord struct {
 
 func (x *AppAIConfigRecord) Reset() {
 	*x = AppAIConfigRecord{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[67]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5679,7 +6320,7 @@ func (x *AppAIConfigRecord) String() string {
 func (*AppAIConfigRecord) ProtoMessage() {}
 
 func (x *AppAIConfigRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[67]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5692,7 +6333,7 @@ func (x *AppAIConfigRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppAIConfigRecord.ProtoReflect.Descriptor instead.
 func (*AppAIConfigRecord) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{67}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *AppAIConfigRecord) GetConfigRef() string {
@@ -5736,7 +6377,7 @@ type GetAppAIConfigRequest struct {
 
 func (x *GetAppAIConfigRequest) Reset() {
 	*x = GetAppAIConfigRequest{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[68]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5748,7 +6389,7 @@ func (x *GetAppAIConfigRequest) String() string {
 func (*GetAppAIConfigRequest) ProtoMessage() {}
 
 func (x *GetAppAIConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[68]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5761,7 +6402,7 @@ func (x *GetAppAIConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAppAIConfigRequest.ProtoReflect.Descriptor instead.
 func (*GetAppAIConfigRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{68}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *GetAppAIConfigRequest) GetOwner() *AIConfigOwner {
@@ -5797,7 +6438,7 @@ type ListDesktopConnectorReferencesRequest struct {
 
 func (x *ListDesktopConnectorReferencesRequest) Reset() {
 	*x = ListDesktopConnectorReferencesRequest{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[69]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5809,7 +6450,7 @@ func (x *ListDesktopConnectorReferencesRequest) String() string {
 func (*ListDesktopConnectorReferencesRequest) ProtoMessage() {}
 
 func (x *ListDesktopConnectorReferencesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[69]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5822,7 +6463,7 @@ func (x *ListDesktopConnectorReferencesRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ListDesktopConnectorReferencesRequest.ProtoReflect.Descriptor instead.
 func (*ListDesktopConnectorReferencesRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{69}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *ListDesktopConnectorReferencesRequest) GetConnectorRef() string {
@@ -5859,7 +6500,7 @@ type DesktopConnectorReference struct {
 
 func (x *DesktopConnectorReference) Reset() {
 	*x = DesktopConnectorReference{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[70]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5871,7 +6512,7 @@ func (x *DesktopConnectorReference) String() string {
 func (*DesktopConnectorReference) ProtoMessage() {}
 
 func (x *DesktopConnectorReference) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[70]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5884,7 +6525,7 @@ func (x *DesktopConnectorReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DesktopConnectorReference.ProtoReflect.Descriptor instead.
 func (*DesktopConnectorReference) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{70}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *DesktopConnectorReference) GetOwner() *AIConfigOwner {
@@ -5934,7 +6575,7 @@ type ListDesktopConnectorReferencesResponse struct {
 
 func (x *ListDesktopConnectorReferencesResponse) Reset() {
 	*x = ListDesktopConnectorReferencesResponse{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[71]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5946,7 +6587,7 @@ func (x *ListDesktopConnectorReferencesResponse) String() string {
 func (*ListDesktopConnectorReferencesResponse) ProtoMessage() {}
 
 func (x *ListDesktopConnectorReferencesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[71]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5959,7 +6600,7 @@ func (x *ListDesktopConnectorReferencesResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use ListDesktopConnectorReferencesResponse.ProtoReflect.Descriptor instead.
 func (*ListDesktopConnectorReferencesResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{71}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *ListDesktopConnectorReferencesResponse) GetReferences() []*DesktopConnectorReference {
@@ -5999,7 +6640,7 @@ type AppAIConfigDirectory struct {
 
 func (x *AppAIConfigDirectory) Reset() {
 	*x = AppAIConfigDirectory{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[72]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6011,7 +6652,7 @@ func (x *AppAIConfigDirectory) String() string {
 func (*AppAIConfigDirectory) ProtoMessage() {}
 
 func (x *AppAIConfigDirectory) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[72]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6024,7 +6665,7 @@ func (x *AppAIConfigDirectory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppAIConfigDirectory.ProtoReflect.Descriptor instead.
 func (*AppAIConfigDirectory) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{72}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *AppAIConfigDirectory) GetRecords() []*AppAIConfigRecord {
@@ -6047,7 +6688,7 @@ type GetAppAIConfigResponse struct {
 
 func (x *GetAppAIConfigResponse) Reset() {
 	*x = GetAppAIConfigResponse{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[73]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6059,7 +6700,7 @@ func (x *GetAppAIConfigResponse) String() string {
 func (*GetAppAIConfigResponse) ProtoMessage() {}
 
 func (x *GetAppAIConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[73]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6072,7 +6713,7 @@ func (x *GetAppAIConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAppAIConfigResponse.ProtoReflect.Descriptor instead.
 func (*GetAppAIConfigResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{73}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *GetAppAIConfigResponse) GetConfig() *AIConfig {
@@ -6128,7 +6769,7 @@ type AppAIConfigRecordEdit struct {
 
 func (x *AppAIConfigRecordEdit) Reset() {
 	*x = AppAIConfigRecordEdit{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[74]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6140,7 +6781,7 @@ func (x *AppAIConfigRecordEdit) String() string {
 func (*AppAIConfigRecordEdit) ProtoMessage() {}
 
 func (x *AppAIConfigRecordEdit) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[74]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6153,7 +6794,7 @@ func (x *AppAIConfigRecordEdit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppAIConfigRecordEdit.ProtoReflect.Descriptor instead.
 func (*AppAIConfigRecordEdit) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{74}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *AppAIConfigRecordEdit) GetConfigRef() string {
@@ -6245,7 +6886,7 @@ type OverwriteAppAIConfigRequest struct {
 
 func (x *OverwriteAppAIConfigRequest) Reset() {
 	*x = OverwriteAppAIConfigRequest{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[75]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6257,7 +6898,7 @@ func (x *OverwriteAppAIConfigRequest) String() string {
 func (*OverwriteAppAIConfigRequest) ProtoMessage() {}
 
 func (x *OverwriteAppAIConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[75]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6270,7 +6911,7 @@ func (x *OverwriteAppAIConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OverwriteAppAIConfigRequest.ProtoReflect.Descriptor instead.
 func (*OverwriteAppAIConfigRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{75}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *OverwriteAppAIConfigRequest) GetConfig() *AIConfig {
@@ -6307,7 +6948,7 @@ type OverwriteAppAIConfigResponse struct {
 
 func (x *OverwriteAppAIConfigResponse) Reset() {
 	*x = OverwriteAppAIConfigResponse{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[76]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6319,7 +6960,7 @@ func (x *OverwriteAppAIConfigResponse) String() string {
 func (*OverwriteAppAIConfigResponse) ProtoMessage() {}
 
 func (x *OverwriteAppAIConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[76]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6332,7 +6973,7 @@ func (x *OverwriteAppAIConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OverwriteAppAIConfigResponse.ProtoReflect.Descriptor instead.
 func (*OverwriteAppAIConfigResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{76}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *OverwriteAppAIConfigResponse) GetRecord() *AppAIConfigRecord {
@@ -6382,7 +7023,7 @@ type LoadoutRecipeCustodyDescriptor struct {
 
 func (x *LoadoutRecipeCustodyDescriptor) Reset() {
 	*x = LoadoutRecipeCustodyDescriptor{}
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[77]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6394,7 +7035,7 @@ func (x *LoadoutRecipeCustodyDescriptor) String() string {
 func (*LoadoutRecipeCustodyDescriptor) ProtoMessage() {}
 
 func (x *LoadoutRecipeCustodyDescriptor) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[77]
+	mi := &file_runtime_v1_capability_configuration_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6407,7 +7048,7 @@ func (x *LoadoutRecipeCustodyDescriptor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoadoutRecipeCustodyDescriptor.ProtoReflect.Descriptor instead.
 func (*LoadoutRecipeCustodyDescriptor) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{77}
+	return file_runtime_v1_capability_configuration_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *LoadoutRecipeCustodyDescriptor) GetFile() string {
@@ -6442,7 +7083,7 @@ var File_runtime_v1_capability_configuration_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_capability_configuration_proto_rawDesc = "" +
 	"\n" +
-	")runtime/v1/capability_configuration.proto\x12\x0fnimi.runtime.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17runtime/v1/common.proto\x1a-runtime/v1/local_runtime_recommendation.proto\"\x93\x01\n" +
+	")runtime/v1/capability_configuration.proto\x12\x0fnimi.runtime.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17runtime/v1/common.proto\x1a\"runtime/v1/external_executor.proto\x1a-runtime/v1/local_runtime_recommendation.proto\"\x93\x01\n" +
 	" CapabilityImplementationIdentity\x12+\n" +
 	"\x11implementation_id\x18\x01 \x01(\tR\x10implementationId\x12\x1b\n" +
 	"\tdriver_id\x18\x02 \x01(\tR\bdriverId\x12%\n" +
@@ -6693,13 +7334,18 @@ const file_runtime_v1_capability_configuration_proto_rawDesc = "" +
 	"\x13AIConfigCloudIntent\x12Y\n" +
 	"\x0eimplementation\x18\x01 \x01(\v21.nimi.runtime.v1.CapabilityImplementationIdentityR\x0eimplementation\x12K\n" +
 	"\x15provider_model_target\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x13providerModelTarget\x12#\n" +
-	"\rconnector_ref\x18\x04 \x01(\tR\fconnectorRefJ\x04\b\x03\x10\x04R\x12connector_grant_id\"\xb2\x02\n" +
+	"\rconnector_ref\x18\x04 \x01(\tR\fconnectorRefJ\x04\b\x03\x10\x04R\x12connector_grant_id\"Z\n" +
+	"\x16AIConfigExternalIntent\x12!\n" +
+	"\fexecutor_ref\x18\x01 \x01(\tR\vexecutorRef\x12\x1d\n" +
+	"\n" +
+	"target_ref\x18\x02 \x01(\tR\ttargetRef\"\xf9\x02\n" +
 	"\x18AIConfigCapabilityIntent\x12/\n" +
 	"\x13capability_contract\x18\x01 \x01(\tR\x12capabilityContract\x12+\n" +
 	"\x11required_features\x18\x02 \x03(\tR\x10requiredFeatures\x123\n" +
 	"\bdefaults\x18\x03 \x01(\v2\x17.google.protobuf.StructR\bdefaults\x12<\n" +
 	"\x05local\x18\x04 \x01(\v2$.nimi.runtime.v1.AIConfigLocalIntentH\x00R\x05local\x12<\n" +
-	"\x05cloud\x18\x05 \x01(\v2$.nimi.runtime.v1.AIConfigCloudIntentH\x00R\x05cloudB\a\n" +
+	"\x05cloud\x18\x05 \x01(\v2$.nimi.runtime.v1.AIConfigCloudIntentH\x00R\x05cloud\x12E\n" +
+	"\bexternal\x18\x06 \x01(\v2'.nimi.runtime.v1.AIConfigExternalIntentH\x00R\bexternalB\a\n" +
 	"\x05route\"\x8f\x01\n" +
 	"\bAIConfig\x124\n" +
 	"\x05owner\x18\x01 \x01(\v2\x1e.nimi.runtime.v1.AIConfigOwnerR\x05owner\x12M\n" +
@@ -6799,12 +7445,43 @@ const file_runtime_v1_capability_configuration_proto_rawDesc = "" +
 	"\x0etext_behaviors\x18\f \x03(\v21.nimi.runtime.v1.TextBehaviorCapabilityProjectionR\rtextBehaviors\"\xba\x01\n" +
 	"\x1fAIConfigCloudResourceProjection\x12O\n" +
 	"\tconnector\x18\x01 \x01(\v21.nimi.runtime.v1.AIConfigCloudConnectorProjectionR\tconnector\x12F\n" +
-	"\x06target\x18\x02 \x01(\v2..nimi.runtime.v1.AIConfigCloudTargetProjectionR\x06target\"\xde\x06\n" +
+	"\x06target\x18\x02 \x01(\v2..nimi.runtime.v1.AIConfigCloudTargetProjectionR\x06target\"\xdb\x02\n" +
+	"\"AIConfigExternalExecutorProjection\x12!\n" +
+	"\fexecutor_ref\x18\x01 \x01(\tR\vexecutorRef\x12!\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12O\n" +
+	"\fadapter_kind\x18\x03 \x01(\x0e2,.nimi.runtime.v1.ExternalExecutorAdapterKindR\vadapterKind\x12E\n" +
+	"\blocality\x18\x04 \x01(\x0e2).nimi.runtime.v1.ExternalExecutorLocalityR\blocality\x12=\n" +
+	"\x05state\x18\x05 \x01(\x0e2'.nimi.runtime.v1.AIConfigEffectiveStateR\x05state\x12\x18\n" +
+	"\areasons\x18\x06 \x03(\tR\areasons\"\x88\x06\n" +
+	" AIConfigExternalTargetProjection\x12!\n" +
+	"\fexecutor_ref\x18\x01 \x01(\tR\vexecutorRef\x12\x1d\n" +
+	"\n" +
+	"target_ref\x18\x02 \x01(\tR\ttargetRef\x12!\n" +
+	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\x12/\n" +
+	"\x13capability_contract\x18\x04 \x01(\tR\x12capabilityContract\x12O\n" +
+	"\fadapter_kind\x18\x05 \x01(\x0e2,.nimi.runtime.v1.ExternalExecutorAdapterKindR\vadapterKind\x12E\n" +
+	"\blocality\x18\x06 \x01(\x0e2).nimi.runtime.v1.ExternalExecutorLocalityR\blocality\x12-\n" +
+	"\x12supported_features\x18\a \x03(\tR\x11supportedFeatures\x12=\n" +
+	"\x05state\x18\b \x01(\x0e2'.nimi.runtime.v1.AIConfigEffectiveStateR\x05state\x12\x18\n" +
+	"\areasons\x18\t \x03(\tR\areasons\x12%\n" +
+	"\x0econtent_sha256\x18\n" +
+	" \x01(\tR\rcontentSha256\x12\x1d\n" +
+	"\n" +
+	"model_name\x18\v \x01(\tR\tmodelName\x12*\n" +
+	"\x0econtext_length\x18\f \x01(\x04H\x00R\rcontextLength\x88\x01\x01\x126\n" +
+	"\x14embedding_dimensions\x18\r \x01(\rH\x01R\x13embeddingDimensions\x88\x01\x01\x12X\n" +
+	"\x0etext_behaviors\x18\x0e \x03(\v21.nimi.runtime.v1.TextBehaviorCapabilityProjectionR\rtextBehaviorsB\x11\n" +
+	"\x0f_context_lengthB\x17\n" +
+	"\x15_embedding_dimensions\"\xc0\x01\n" +
+	"\"AIConfigExternalResourceProjection\x12O\n" +
+	"\bexecutor\x18\x01 \x01(\v23.nimi.runtime.v1.AIConfigExternalExecutorProjectionR\bexecutor\x12I\n" +
+	"\x06target\x18\x02 \x01(\v21.nimi.runtime.v1.AIConfigExternalTargetProjectionR\x06target\"\xb1\a\n" +
 	"\x1aAIConfigEffectiveSelection\x12/\n" +
 	"\x13capability_contract\x18\x01 \x01(\tR\x12capabilityContract\x12=\n" +
 	"\x05state\x18\x02 \x01(\x0e2'.nimi.runtime.v1.AIConfigEffectiveStateR\x05state\x12H\n" +
 	"\x05local\x18\x03 \x01(\v20.nimi.runtime.v1.AIConfigLocalResourceProjectionH\x00R\x05local\x12H\n" +
-	"\x05cloud\x18\x05 \x01(\v20.nimi.runtime.v1.AIConfigCloudResourceProjectionH\x00R\x05cloud\x12\x18\n" +
+	"\x05cloud\x18\x05 \x01(\v20.nimi.runtime.v1.AIConfigCloudResourceProjectionH\x00R\x05cloud\x12Q\n" +
+	"\bexternal\x18\f \x01(\v23.nimi.runtime.v1.AIConfigExternalResourceProjectionH\x00R\bexternal\x12\x18\n" +
 	"\areasons\x18\x04 \x03(\tR\areasons\x12I\n" +
 	"\vtext_replay\x18\x06 \x01(\v2(.nimi.runtime.v1.TextReplayCompatibilityR\n" +
 	"textReplay\x12T\n" +
@@ -6853,26 +7530,41 @@ const file_runtime_v1_capability_configuration_proto_rawDesc = "" +
 	"\rconnector_ref\x18\x02 \x01(\tR\fconnectorRef\x12\x16\n" +
 	"\x06search\x18\x03 \x01(\tR\x06search\"f\n" +
 	"\x1aAIConfigCloudTargetOptions\x12H\n" +
-	"\aoptions\x18\x01 \x03(\v2..nimi.runtime.v1.AIConfigCloudTargetProjectionR\aoptions\"$\n" +
+	"\aoptions\x18\x01 \x03(\v2..nimi.runtime.v1.AIConfigCloudTargetProjectionR\aoptions\"o\n" +
+	"$AIConfigExternalExecutorOptionsQuery\x12/\n" +
+	"\x13capability_contract\x18\x01 \x01(\tR\x12capabilityContract\x12\x16\n" +
+	"\x06search\x18\x02 \x01(\tR\x06search\"p\n" +
+	"\x1fAIConfigExternalExecutorOptions\x12M\n" +
+	"\aoptions\x18\x01 \x03(\v23.nimi.runtime.v1.AIConfigExternalExecutorProjectionR\aoptions\"\x90\x01\n" +
+	"\"AIConfigExternalTargetOptionsQuery\x12/\n" +
+	"\x13capability_contract\x18\x01 \x01(\tR\x12capabilityContract\x12!\n" +
+	"\fexecutor_ref\x18\x02 \x01(\tR\vexecutorRef\x12\x16\n" +
+	"\x06search\x18\x03 \x01(\tR\x06search\"l\n" +
+	"\x1dAIConfigExternalTargetOptions\x12K\n" +
+	"\aoptions\x18\x01 \x03(\v21.nimi.runtime.v1.AIConfigExternalTargetProjectionR\aoptions\"$\n" +
 	"\"AppAIConfigPresetVoiceOptionsQuery\"v\n" +
 	"\x1cAppAIConfigPresetVoiceOption\x12\x19\n" +
 	"\bvoice_id\x18\x01 \x01(\tR\avoiceId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12'\n" +
 	"\x0fsupported_langs\x18\x03 \x03(\tR\x0esupportedLangs\"h\n" +
 	"\x1dAppAIConfigPresetVoiceOptions\x12G\n" +
-	"\aoptions\x18\x01 \x03(\v2-.nimi.runtime.v1.AppAIConfigPresetVoiceOptionR\aoptions\"\xd1\x03\n" +
+	"\aoptions\x18\x01 \x03(\v2-.nimi.runtime.v1.AppAIConfigPresetVoiceOptionR\aoptions\"\x9b\x05\n" +
 	"\x1dListAppAIConfigOptionsRequest\x12Z\n" +
 	"\x0elocal_loadouts\x18\x01 \x01(\v21.nimi.runtime.v1.AIConfigLocalLoadoutOptionsQueryH\x00R\rlocalLoadouts\x12`\n" +
 	"\x10cloud_connectors\x18\x02 \x01(\v23.nimi.runtime.v1.AIConfigCloudConnectorOptionsQueryH\x00R\x0fcloudConnectors\x12W\n" +
 	"\rcloud_targets\x18\x03 \x01(\v20.nimi.runtime.v1.AIConfigCloudTargetOptionsQueryH\x00R\fcloudTargets\x12Z\n" +
-	"\rpreset_voices\x18\x05 \x01(\v23.nimi.runtime.v1.AppAIConfigPresetVoiceOptionsQueryH\x00R\fpresetVoices\x124\n" +
+	"\rpreset_voices\x18\x05 \x01(\v23.nimi.runtime.v1.AppAIConfigPresetVoiceOptionsQueryH\x00R\fpresetVoices\x12f\n" +
+	"\x12external_executors\x18\x06 \x01(\v25.nimi.runtime.v1.AIConfigExternalExecutorOptionsQueryH\x00R\x11externalExecutors\x12`\n" +
+	"\x10external_targets\x18\a \x01(\v23.nimi.runtime.v1.AIConfigExternalTargetOptionsQueryH\x00R\x0fexternalTargets\x124\n" +
 	"\x05owner\x18\x04 \x01(\v2\x1e.nimi.runtime.v1.AIConfigOwnerR\x05ownerB\a\n" +
-	"\x05query\"\xa7\x03\n" +
+	"\x05query\"\xe7\x04\n" +
 	"\x1eListAppAIConfigOptionsResponse\x12U\n" +
 	"\x0elocal_loadouts\x18\x01 \x01(\v2,.nimi.runtime.v1.AIConfigLocalLoadoutOptionsH\x00R\rlocalLoadouts\x12[\n" +
 	"\x10cloud_connectors\x18\x03 \x01(\v2..nimi.runtime.v1.AIConfigCloudConnectorOptionsH\x00R\x0fcloudConnectors\x12R\n" +
 	"\rcloud_targets\x18\x04 \x01(\v2+.nimi.runtime.v1.AIConfigCloudTargetOptionsH\x00R\fcloudTargets\x12U\n" +
-	"\rpreset_voices\x18\x05 \x01(\v2..nimi.runtime.v1.AppAIConfigPresetVoiceOptionsH\x00R\fpresetVoices\x12\x1c\n" +
+	"\rpreset_voices\x18\x05 \x01(\v2..nimi.runtime.v1.AppAIConfigPresetVoiceOptionsH\x00R\fpresetVoices\x12a\n" +
+	"\x12external_executors\x18\x06 \x01(\v20.nimi.runtime.v1.AIConfigExternalExecutorOptionsH\x00R\x11externalExecutors\x12[\n" +
+	"\x10external_targets\x18\a \x01(\v2..nimi.runtime.v1.AIConfigExternalTargetOptionsH\x00R\x0fexternalTargets\x12\x1c\n" +
 	"\ttruncated\x18\x02 \x01(\bR\ttruncatedB\b\n" +
 	"\x06result\"\x81\x01\n" +
 	"\x11AppAIConfigRecord\x12\x1d\n" +
@@ -7015,7 +7707,7 @@ func file_runtime_v1_capability_configuration_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_capability_configuration_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
-var file_runtime_v1_capability_configuration_proto_msgTypes = make([]protoimpl.MessageInfo, 79)
+var file_runtime_v1_capability_configuration_proto_msgTypes = make([]protoimpl.MessageInfo, 87)
 var file_runtime_v1_capability_configuration_proto_goTypes = []any{
 	(LocalCapabilityInterpretability)(0),            // 0: nimi.runtime.v1.LocalCapabilityInterpretability
 	(LocalCapabilityRequirementResolution)(0),       // 1: nimi.runtime.v1.LocalCapabilityRequirementResolution
@@ -7066,189 +7758,216 @@ var file_runtime_v1_capability_configuration_proto_goTypes = []any{
 	(*AIConfigOwner)(nil),                           // 46: nimi.runtime.v1.AIConfigOwner
 	(*AIConfigLocalIntent)(nil),                     // 47: nimi.runtime.v1.AIConfigLocalIntent
 	(*AIConfigCloudIntent)(nil),                     // 48: nimi.runtime.v1.AIConfigCloudIntent
-	(*AIConfigCapabilityIntent)(nil),                // 49: nimi.runtime.v1.AIConfigCapabilityIntent
-	(*AIConfig)(nil),                                // 50: nimi.runtime.v1.AIConfig
-	(*VoiceReferenceInputCapabilities)(nil),         // 51: nimi.runtime.v1.VoiceReferenceInputCapabilities
-	(*MusicGenerationInputProfile)(nil),             // 52: nimi.runtime.v1.MusicGenerationInputProfile
-	(*SpeechInputCapabilities)(nil),                 // 53: nimi.runtime.v1.SpeechInputCapabilities
-	(*MusicInputCapabilities)(nil),                  // 54: nimi.runtime.v1.MusicInputCapabilities
-	(*MusicTranscriptionInputProfile)(nil),          // 55: nimi.runtime.v1.MusicTranscriptionInputProfile
-	(*VoiceConvertInputProfile)(nil),                // 56: nimi.runtime.v1.VoiceConvertInputProfile
-	(*AIConfigLocalResourceProjection)(nil),         // 57: nimi.runtime.v1.AIConfigLocalResourceProjection
-	(*AIConfigCloudConnectorProjection)(nil),        // 58: nimi.runtime.v1.AIConfigCloudConnectorProjection
-	(*AIConfigCloudTargetProjection)(nil),           // 59: nimi.runtime.v1.AIConfigCloudTargetProjection
-	(*AIConfigCloudResourceProjection)(nil),         // 60: nimi.runtime.v1.AIConfigCloudResourceProjection
-	(*AIConfigEffectiveSelection)(nil),              // 61: nimi.runtime.v1.AIConfigEffectiveSelection
-	(*StructuredOutputCapabilityProjection)(nil),    // 62: nimi.runtime.v1.StructuredOutputCapabilityProjection
-	(*ReasoningInputCapabilities)(nil),              // 63: nimi.runtime.v1.ReasoningInputCapabilities
-	(*TextReplayCarrierFormat)(nil),                 // 64: nimi.runtime.v1.TextReplayCarrierFormat
-	(*TextReplayCompatibility)(nil),                 // 65: nimi.runtime.v1.TextReplayCompatibility
-	(*AIConfigLocalLoadoutOptionsQuery)(nil),        // 66: nimi.runtime.v1.AIConfigLocalLoadoutOptionsQuery
-	(*AIConfigLocalLoadoutOptions)(nil),             // 67: nimi.runtime.v1.AIConfigLocalLoadoutOptions
-	(*AIConfigCloudConnectorOptionsQuery)(nil),      // 68: nimi.runtime.v1.AIConfigCloudConnectorOptionsQuery
-	(*AIConfigCloudConnectorOptions)(nil),           // 69: nimi.runtime.v1.AIConfigCloudConnectorOptions
-	(*AIConfigCloudTargetOptionsQuery)(nil),         // 70: nimi.runtime.v1.AIConfigCloudTargetOptionsQuery
-	(*AIConfigCloudTargetOptions)(nil),              // 71: nimi.runtime.v1.AIConfigCloudTargetOptions
-	(*AppAIConfigPresetVoiceOptionsQuery)(nil),      // 72: nimi.runtime.v1.AppAIConfigPresetVoiceOptionsQuery
-	(*AppAIConfigPresetVoiceOption)(nil),            // 73: nimi.runtime.v1.AppAIConfigPresetVoiceOption
-	(*AppAIConfigPresetVoiceOptions)(nil),           // 74: nimi.runtime.v1.AppAIConfigPresetVoiceOptions
-	(*ListAppAIConfigOptionsRequest)(nil),           // 75: nimi.runtime.v1.ListAppAIConfigOptionsRequest
-	(*ListAppAIConfigOptionsResponse)(nil),          // 76: nimi.runtime.v1.ListAppAIConfigOptionsResponse
-	(*AppAIConfigRecord)(nil),                       // 77: nimi.runtime.v1.AppAIConfigRecord
-	(*GetAppAIConfigRequest)(nil),                   // 78: nimi.runtime.v1.GetAppAIConfigRequest
-	(*ListDesktopConnectorReferencesRequest)(nil),   // 79: nimi.runtime.v1.ListDesktopConnectorReferencesRequest
-	(*DesktopConnectorReference)(nil),               // 80: nimi.runtime.v1.DesktopConnectorReference
-	(*ListDesktopConnectorReferencesResponse)(nil),  // 81: nimi.runtime.v1.ListDesktopConnectorReferencesResponse
-	(*AppAIConfigDirectory)(nil),                    // 82: nimi.runtime.v1.AppAIConfigDirectory
-	(*GetAppAIConfigResponse)(nil),                  // 83: nimi.runtime.v1.GetAppAIConfigResponse
-	(*AppAIConfigRecordEdit)(nil),                   // 84: nimi.runtime.v1.AppAIConfigRecordEdit
-	(*OverwriteAppAIConfigRequest)(nil),             // 85: nimi.runtime.v1.OverwriteAppAIConfigRequest
-	(*OverwriteAppAIConfigResponse)(nil),            // 86: nimi.runtime.v1.OverwriteAppAIConfigResponse
-	(*LoadoutRecipeCustodyDescriptor)(nil),          // 87: nimi.runtime.v1.LoadoutRecipeCustodyDescriptor
-	nil,                                             // 88: nimi.runtime.v1.MachineLoadouts.SelectionRevisionsEntry
-	(ToolSpecKind)(0),                               // 89: nimi.runtime.v1.ToolSpecKind
-	(ToolChoiceMode)(0),                             // 90: nimi.runtime.v1.ToolChoiceMode
-	(TextBehaviorKind)(0),                           // 91: nimi.runtime.v1.TextBehaviorKind
-	(*structpb.Struct)(nil),                         // 92: google.protobuf.Struct
-	(ReasonCode)(0),                                 // 93: nimi.runtime.v1.ReasonCode
-	(*ModelAssetMarketCandidate)(nil),               // 94: nimi.runtime.v1.ModelAssetMarketCandidate
-	(LocalRecommendationApplicability)(0),           // 95: nimi.runtime.v1.LocalRecommendationApplicability
-	(*timestamppb.Timestamp)(nil),                   // 96: google.protobuf.Timestamp
+	(*AIConfigExternalIntent)(nil),                  // 49: nimi.runtime.v1.AIConfigExternalIntent
+	(*AIConfigCapabilityIntent)(nil),                // 50: nimi.runtime.v1.AIConfigCapabilityIntent
+	(*AIConfig)(nil),                                // 51: nimi.runtime.v1.AIConfig
+	(*VoiceReferenceInputCapabilities)(nil),         // 52: nimi.runtime.v1.VoiceReferenceInputCapabilities
+	(*MusicGenerationInputProfile)(nil),             // 53: nimi.runtime.v1.MusicGenerationInputProfile
+	(*SpeechInputCapabilities)(nil),                 // 54: nimi.runtime.v1.SpeechInputCapabilities
+	(*MusicInputCapabilities)(nil),                  // 55: nimi.runtime.v1.MusicInputCapabilities
+	(*MusicTranscriptionInputProfile)(nil),          // 56: nimi.runtime.v1.MusicTranscriptionInputProfile
+	(*VoiceConvertInputProfile)(nil),                // 57: nimi.runtime.v1.VoiceConvertInputProfile
+	(*AIConfigLocalResourceProjection)(nil),         // 58: nimi.runtime.v1.AIConfigLocalResourceProjection
+	(*AIConfigCloudConnectorProjection)(nil),        // 59: nimi.runtime.v1.AIConfigCloudConnectorProjection
+	(*AIConfigCloudTargetProjection)(nil),           // 60: nimi.runtime.v1.AIConfigCloudTargetProjection
+	(*AIConfigCloudResourceProjection)(nil),         // 61: nimi.runtime.v1.AIConfigCloudResourceProjection
+	(*AIConfigExternalExecutorProjection)(nil),      // 62: nimi.runtime.v1.AIConfigExternalExecutorProjection
+	(*AIConfigExternalTargetProjection)(nil),        // 63: nimi.runtime.v1.AIConfigExternalTargetProjection
+	(*AIConfigExternalResourceProjection)(nil),      // 64: nimi.runtime.v1.AIConfigExternalResourceProjection
+	(*AIConfigEffectiveSelection)(nil),              // 65: nimi.runtime.v1.AIConfigEffectiveSelection
+	(*StructuredOutputCapabilityProjection)(nil),    // 66: nimi.runtime.v1.StructuredOutputCapabilityProjection
+	(*ReasoningInputCapabilities)(nil),              // 67: nimi.runtime.v1.ReasoningInputCapabilities
+	(*TextReplayCarrierFormat)(nil),                 // 68: nimi.runtime.v1.TextReplayCarrierFormat
+	(*TextReplayCompatibility)(nil),                 // 69: nimi.runtime.v1.TextReplayCompatibility
+	(*AIConfigLocalLoadoutOptionsQuery)(nil),        // 70: nimi.runtime.v1.AIConfigLocalLoadoutOptionsQuery
+	(*AIConfigLocalLoadoutOptions)(nil),             // 71: nimi.runtime.v1.AIConfigLocalLoadoutOptions
+	(*AIConfigCloudConnectorOptionsQuery)(nil),      // 72: nimi.runtime.v1.AIConfigCloudConnectorOptionsQuery
+	(*AIConfigCloudConnectorOptions)(nil),           // 73: nimi.runtime.v1.AIConfigCloudConnectorOptions
+	(*AIConfigCloudTargetOptionsQuery)(nil),         // 74: nimi.runtime.v1.AIConfigCloudTargetOptionsQuery
+	(*AIConfigCloudTargetOptions)(nil),              // 75: nimi.runtime.v1.AIConfigCloudTargetOptions
+	(*AIConfigExternalExecutorOptionsQuery)(nil),    // 76: nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery
+	(*AIConfigExternalExecutorOptions)(nil),         // 77: nimi.runtime.v1.AIConfigExternalExecutorOptions
+	(*AIConfigExternalTargetOptionsQuery)(nil),      // 78: nimi.runtime.v1.AIConfigExternalTargetOptionsQuery
+	(*AIConfigExternalTargetOptions)(nil),           // 79: nimi.runtime.v1.AIConfigExternalTargetOptions
+	(*AppAIConfigPresetVoiceOptionsQuery)(nil),      // 80: nimi.runtime.v1.AppAIConfigPresetVoiceOptionsQuery
+	(*AppAIConfigPresetVoiceOption)(nil),            // 81: nimi.runtime.v1.AppAIConfigPresetVoiceOption
+	(*AppAIConfigPresetVoiceOptions)(nil),           // 82: nimi.runtime.v1.AppAIConfigPresetVoiceOptions
+	(*ListAppAIConfigOptionsRequest)(nil),           // 83: nimi.runtime.v1.ListAppAIConfigOptionsRequest
+	(*ListAppAIConfigOptionsResponse)(nil),          // 84: nimi.runtime.v1.ListAppAIConfigOptionsResponse
+	(*AppAIConfigRecord)(nil),                       // 85: nimi.runtime.v1.AppAIConfigRecord
+	(*GetAppAIConfigRequest)(nil),                   // 86: nimi.runtime.v1.GetAppAIConfigRequest
+	(*ListDesktopConnectorReferencesRequest)(nil),   // 87: nimi.runtime.v1.ListDesktopConnectorReferencesRequest
+	(*DesktopConnectorReference)(nil),               // 88: nimi.runtime.v1.DesktopConnectorReference
+	(*ListDesktopConnectorReferencesResponse)(nil),  // 89: nimi.runtime.v1.ListDesktopConnectorReferencesResponse
+	(*AppAIConfigDirectory)(nil),                    // 90: nimi.runtime.v1.AppAIConfigDirectory
+	(*GetAppAIConfigResponse)(nil),                  // 91: nimi.runtime.v1.GetAppAIConfigResponse
+	(*AppAIConfigRecordEdit)(nil),                   // 92: nimi.runtime.v1.AppAIConfigRecordEdit
+	(*OverwriteAppAIConfigRequest)(nil),             // 93: nimi.runtime.v1.OverwriteAppAIConfigRequest
+	(*OverwriteAppAIConfigResponse)(nil),            // 94: nimi.runtime.v1.OverwriteAppAIConfigResponse
+	(*LoadoutRecipeCustodyDescriptor)(nil),          // 95: nimi.runtime.v1.LoadoutRecipeCustodyDescriptor
+	nil,                                             // 96: nimi.runtime.v1.MachineLoadouts.SelectionRevisionsEntry
+	(ToolSpecKind)(0),                               // 97: nimi.runtime.v1.ToolSpecKind
+	(ToolChoiceMode)(0),                             // 98: nimi.runtime.v1.ToolChoiceMode
+	(TextBehaviorKind)(0),                           // 99: nimi.runtime.v1.TextBehaviorKind
+	(*structpb.Struct)(nil),                         // 100: google.protobuf.Struct
+	(ReasonCode)(0),                                 // 101: nimi.runtime.v1.ReasonCode
+	(*ModelAssetMarketCandidate)(nil),               // 102: nimi.runtime.v1.ModelAssetMarketCandidate
+	(LocalRecommendationApplicability)(0),           // 103: nimi.runtime.v1.LocalRecommendationApplicability
+	(ExternalExecutorAdapterKind)(0),                // 104: nimi.runtime.v1.ExternalExecutorAdapterKind
+	(ExternalExecutorLocality)(0),                   // 105: nimi.runtime.v1.ExternalExecutorLocality
+	(*timestamppb.Timestamp)(nil),                   // 106: google.protobuf.Timestamp
 }
 var file_runtime_v1_capability_configuration_proto_depIdxs = []int32{
-	89,  // 0: nimi.runtime.v1.ToolUseCapabilityProjection.supported_tool_spec_kinds:type_name -> nimi.runtime.v1.ToolSpecKind
-	90,  // 1: nimi.runtime.v1.ToolUseCapabilityProjection.supported_tool_choice_modes:type_name -> nimi.runtime.v1.ToolChoiceMode
-	91,  // 2: nimi.runtime.v1.TextBehaviorCapabilityProjection.kind:type_name -> nimi.runtime.v1.TextBehaviorKind
+	97,  // 0: nimi.runtime.v1.ToolUseCapabilityProjection.supported_tool_spec_kinds:type_name -> nimi.runtime.v1.ToolSpecKind
+	98,  // 1: nimi.runtime.v1.ToolUseCapabilityProjection.supported_tool_choice_modes:type_name -> nimi.runtime.v1.ToolChoiceMode
+	99,  // 2: nimi.runtime.v1.TextBehaviorCapabilityProjection.kind:type_name -> nimi.runtime.v1.TextBehaviorKind
 	6,   // 3: nimi.runtime.v1.TextBehaviorCapabilityProjection.configuration_state:type_name -> nimi.runtime.v1.TextBehaviorConfigurationState
 	5,   // 4: nimi.runtime.v1.TextBehaviorCapabilityProjection.reasons:type_name -> nimi.runtime.v1.LocalCapabilityReason
 	11,  // 5: nimi.runtime.v1.TextBehaviorCapabilityProjection.implementation_tool_use:type_name -> nimi.runtime.v1.ToolUseCapabilityProjection
 	11,  // 6: nimi.runtime.v1.TextBehaviorCapabilityProjection.configured_tool_use:type_name -> nimi.runtime.v1.ToolUseCapabilityProjection
 	4,   // 7: nimi.runtime.v1.LocalCapabilityRequirement.role:type_name -> nimi.runtime.v1.LocalCapabilityRequirementRole
 	2,   // 8: nimi.runtime.v1.LocalCapabilityRequirement.policy:type_name -> nimi.runtime.v1.LocalCapabilityRequirementPolicy
-	92,  // 9: nimi.runtime.v1.LocalCapabilityRequirement.compatibility_constraints:type_name -> google.protobuf.Struct
+	100, // 9: nimi.runtime.v1.LocalCapabilityRequirement.compatibility_constraints:type_name -> google.protobuf.Struct
 	3,   // 10: nimi.runtime.v1.LocalCapabilityRequirement.presence:type_name -> nimi.runtime.v1.LocalCapabilityRequirementPresence
-	93,  // 11: nimi.runtime.v1.LoadoutModelAxis.reasons:type_name -> nimi.runtime.v1.ReasonCode
+	101, // 11: nimi.runtime.v1.LoadoutModelAxis.reasons:type_name -> nimi.runtime.v1.ReasonCode
 	3,   // 12: nimi.runtime.v1.LoadoutModelAxis.presence:type_name -> nimi.runtime.v1.LocalCapabilityRequirementPresence
 	1,   // 13: nimi.runtime.v1.LoadoutModelAxis.resolution:type_name -> nimi.runtime.v1.LocalCapabilityRequirementResolution
 	10,  // 14: nimi.runtime.v1.Loadout.implementation:type_name -> nimi.runtime.v1.CapabilityImplementationIdentity
-	92,  // 15: nimi.runtime.v1.Loadout.options:type_name -> google.protobuf.Struct
+	100, // 15: nimi.runtime.v1.Loadout.options:type_name -> google.protobuf.Struct
 	15,  // 16: nimi.runtime.v1.Loadout.model_axes:type_name -> nimi.runtime.v1.LoadoutModelAxis
 	16,  // 17: nimi.runtime.v1.Loadout.recipe_custody:type_name -> nimi.runtime.v1.LoadoutRecipeCustodyReference
 	7,   // 18: nimi.runtime.v1.Loadout.validation_state:type_name -> nimi.runtime.v1.LoadoutValidationState
-	93,  // 19: nimi.runtime.v1.Loadout.reasons:type_name -> nimi.runtime.v1.ReasonCode
-	92,  // 20: nimi.runtime.v1.Loadout.provenance:type_name -> google.protobuf.Struct
+	101, // 19: nimi.runtime.v1.Loadout.reasons:type_name -> nimi.runtime.v1.ReasonCode
+	100, // 20: nimi.runtime.v1.Loadout.provenance:type_name -> google.protobuf.Struct
 	12,  // 21: nimi.runtime.v1.Loadout.text_behaviors:type_name -> nimi.runtime.v1.TextBehaviorCapabilityProjection
-	92,  // 22: nimi.runtime.v1.LoadoutSelection.effective_defaults:type_name -> google.protobuf.Struct
+	100, // 22: nimi.runtime.v1.LoadoutSelection.effective_defaults:type_name -> google.protobuf.Struct
 	17,  // 23: nimi.runtime.v1.MachineLoadouts.loadouts:type_name -> nimi.runtime.v1.Loadout
 	18,  // 24: nimi.runtime.v1.MachineLoadouts.selections:type_name -> nimi.runtime.v1.LoadoutSelection
-	88,  // 25: nimi.runtime.v1.MachineLoadouts.selection_revisions:type_name -> nimi.runtime.v1.MachineLoadouts.SelectionRevisionsEntry
-	92,  // 26: nimi.runtime.v1.LoadoutRecipeContextFit.recommended_options:type_name -> google.protobuf.Struct
-	94,  // 27: nimi.runtime.v1.LoadoutRecipeOfferDescriptor.candidate:type_name -> nimi.runtime.v1.ModelAssetMarketCandidate
-	95,  // 28: nimi.runtime.v1.LoadoutRecipeOfferDescriptor.applicability:type_name -> nimi.runtime.v1.LocalRecommendationApplicability
-	93,  // 29: nimi.runtime.v1.LoadoutRecipeOfferDescriptor.reasons:type_name -> nimi.runtime.v1.ReasonCode
+	96,  // 25: nimi.runtime.v1.MachineLoadouts.selection_revisions:type_name -> nimi.runtime.v1.MachineLoadouts.SelectionRevisionsEntry
+	100, // 26: nimi.runtime.v1.LoadoutRecipeContextFit.recommended_options:type_name -> google.protobuf.Struct
+	102, // 27: nimi.runtime.v1.LoadoutRecipeOfferDescriptor.candidate:type_name -> nimi.runtime.v1.ModelAssetMarketCandidate
+	103, // 28: nimi.runtime.v1.LoadoutRecipeOfferDescriptor.applicability:type_name -> nimi.runtime.v1.LocalRecommendationApplicability
+	101, // 29: nimi.runtime.v1.LoadoutRecipeOfferDescriptor.reasons:type_name -> nimi.runtime.v1.ReasonCode
 	22,  // 30: nimi.runtime.v1.LoadoutRecipeOfferDescriptor.context_fit:type_name -> nimi.runtime.v1.LoadoutRecipeContextFit
-	92,  // 31: nimi.runtime.v1.LoadoutRecipeSlotDescriptor.model_contract:type_name -> google.protobuf.Struct
+	100, // 31: nimi.runtime.v1.LoadoutRecipeSlotDescriptor.model_contract:type_name -> google.protobuf.Struct
 	3,   // 32: nimi.runtime.v1.LoadoutRecipeSlotDescriptor.presence:type_name -> nimi.runtime.v1.LocalCapabilityRequirementPresence
 	23,  // 33: nimi.runtime.v1.LoadoutRecipeSlotDescriptor.offers:type_name -> nimi.runtime.v1.LoadoutRecipeOfferDescriptor
-	95,  // 34: nimi.runtime.v1.LoadoutRecipeSlotDescriptor.applicability:type_name -> nimi.runtime.v1.LocalRecommendationApplicability
-	93,  // 35: nimi.runtime.v1.LoadoutRecipeSlotDescriptor.reasons:type_name -> nimi.runtime.v1.ReasonCode
+	103, // 34: nimi.runtime.v1.LoadoutRecipeSlotDescriptor.applicability:type_name -> nimi.runtime.v1.LocalRecommendationApplicability
+	101, // 35: nimi.runtime.v1.LoadoutRecipeSlotDescriptor.reasons:type_name -> nimi.runtime.v1.ReasonCode
 	22,  // 36: nimi.runtime.v1.LoadoutRecipeSlotDescriptor.recommended_context_fit:type_name -> nimi.runtime.v1.LoadoutRecipeContextFit
 	10,  // 37: nimi.runtime.v1.LoadoutRecipeDescriptor.implementation:type_name -> nimi.runtime.v1.CapabilityImplementationIdentity
-	92,  // 38: nimi.runtime.v1.LoadoutRecipeDescriptor.default_options:type_name -> google.protobuf.Struct
+	100, // 38: nimi.runtime.v1.LoadoutRecipeDescriptor.default_options:type_name -> google.protobuf.Struct
 	24,  // 39: nimi.runtime.v1.LoadoutRecipeDescriptor.slots:type_name -> nimi.runtime.v1.LoadoutRecipeSlotDescriptor
-	87,  // 40: nimi.runtime.v1.LoadoutRecipeDescriptor.custody:type_name -> nimi.runtime.v1.LoadoutRecipeCustodyDescriptor
-	95,  // 41: nimi.runtime.v1.LoadoutRecipeDescriptor.applicability:type_name -> nimi.runtime.v1.LocalRecommendationApplicability
-	93,  // 42: nimi.runtime.v1.LoadoutRecipeDescriptor.reasons:type_name -> nimi.runtime.v1.ReasonCode
-	92,  // 43: nimi.runtime.v1.LoadoutRecipeDescriptor.recommended_options:type_name -> google.protobuf.Struct
+	95,  // 40: nimi.runtime.v1.LoadoutRecipeDescriptor.custody:type_name -> nimi.runtime.v1.LoadoutRecipeCustodyDescriptor
+	103, // 41: nimi.runtime.v1.LoadoutRecipeDescriptor.applicability:type_name -> nimi.runtime.v1.LocalRecommendationApplicability
+	101, // 42: nimi.runtime.v1.LoadoutRecipeDescriptor.reasons:type_name -> nimi.runtime.v1.ReasonCode
+	100, // 43: nimi.runtime.v1.LoadoutRecipeDescriptor.recommended_options:type_name -> google.protobuf.Struct
 	25,  // 44: nimi.runtime.v1.ListLoadoutRecipesResponse.recipes:type_name -> nimi.runtime.v1.LoadoutRecipeDescriptor
 	19,  // 45: nimi.runtime.v1.GetMachineLoadoutsResponse.aggregate:type_name -> nimi.runtime.v1.MachineLoadouts
 	17,  // 46: nimi.runtime.v1.GetLoadoutResponse.loadout:type_name -> nimi.runtime.v1.Loadout
-	92,  // 47: nimi.runtime.v1.PrepareLoadoutRequest.options:type_name -> google.protobuf.Struct
+	100, // 47: nimi.runtime.v1.PrepareLoadoutRequest.options:type_name -> google.protobuf.Struct
 	20,  // 48: nimi.runtime.v1.PrepareLoadoutRequest.model_axes:type_name -> nimi.runtime.v1.LoadoutModelAxisInput
-	92,  // 49: nimi.runtime.v1.PrepareLoadoutRequest.provenance:type_name -> google.protobuf.Struct
+	100, // 49: nimi.runtime.v1.PrepareLoadoutRequest.provenance:type_name -> google.protobuf.Struct
 	17,  // 50: nimi.runtime.v1.PrepareLoadoutResponse.proposed_loadout:type_name -> nimi.runtime.v1.Loadout
 	21,  // 51: nimi.runtime.v1.PrepareLoadoutResponse.impact:type_name -> nimi.runtime.v1.LoadoutImpactProjection
 	17,  // 52: nimi.runtime.v1.CommitLoadoutResponse.loadout:type_name -> nimi.runtime.v1.Loadout
-	92,  // 53: nimi.runtime.v1.UpdateLoadoutRequest.options:type_name -> google.protobuf.Struct
+	100, // 53: nimi.runtime.v1.UpdateLoadoutRequest.options:type_name -> google.protobuf.Struct
 	20,  // 54: nimi.runtime.v1.UpdateLoadoutRequest.model_axes:type_name -> nimi.runtime.v1.LoadoutModelAxisInput
-	92,  // 55: nimi.runtime.v1.UpdateLoadoutRequest.provenance:type_name -> google.protobuf.Struct
+	100, // 55: nimi.runtime.v1.UpdateLoadoutRequest.provenance:type_name -> google.protobuf.Struct
 	17,  // 56: nimi.runtime.v1.UpdateLoadoutResponse.loadout:type_name -> nimi.runtime.v1.Loadout
 	18,  // 57: nimi.runtime.v1.SelectLoadoutResponse.selection:type_name -> nimi.runtime.v1.LoadoutSelection
-	93,  // 58: nimi.runtime.v1.SelectLoadoutResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	101, // 58: nimi.runtime.v1.SelectLoadoutResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	3,   // 59: nimi.runtime.v1.LoadoutEffectiveModelAxisIdentity.presence:type_name -> nimi.runtime.v1.LocalCapabilityRequirementPresence
 	10,  // 60: nimi.runtime.v1.LoadoutEffectiveInputIdentity.implementation:type_name -> nimi.runtime.v1.CapabilityImplementationIdentity
-	92,  // 61: nimi.runtime.v1.LoadoutEffectiveInputIdentity.options:type_name -> google.protobuf.Struct
+	100, // 61: nimi.runtime.v1.LoadoutEffectiveInputIdentity.options:type_name -> google.protobuf.Struct
 	42,  // 62: nimi.runtime.v1.LoadoutEffectiveInputIdentity.model_axes:type_name -> nimi.runtime.v1.LoadoutEffectiveModelAxisIdentity
 	16,  // 63: nimi.runtime.v1.LoadoutEffectiveInputIdentity.recipe_custody:type_name -> nimi.runtime.v1.LoadoutRecipeCustodyReference
-	91,  // 64: nimi.runtime.v1.LoadoutEffectiveInputIdentity.admitted_text_behaviors:type_name -> nimi.runtime.v1.TextBehaviorKind
+	99,  // 64: nimi.runtime.v1.LoadoutEffectiveInputIdentity.admitted_text_behaviors:type_name -> nimi.runtime.v1.TextBehaviorKind
 	44,  // 65: nimi.runtime.v1.AIConfigOwner.app:type_name -> nimi.runtime.v1.AIConfigAppOwner
 	45,  // 66: nimi.runtime.v1.AIConfigOwner.runtime_local_agent_subsystem:type_name -> nimi.runtime.v1.AIConfigRuntimeLocalAgentSubsystemOwner
 	10,  // 67: nimi.runtime.v1.AIConfigCloudIntent.implementation:type_name -> nimi.runtime.v1.CapabilityImplementationIdentity
-	92,  // 68: nimi.runtime.v1.AIConfigCloudIntent.provider_model_target:type_name -> google.protobuf.Struct
-	92,  // 69: nimi.runtime.v1.AIConfigCapabilityIntent.defaults:type_name -> google.protobuf.Struct
+	100, // 68: nimi.runtime.v1.AIConfigCloudIntent.provider_model_target:type_name -> google.protobuf.Struct
+	100, // 69: nimi.runtime.v1.AIConfigCapabilityIntent.defaults:type_name -> google.protobuf.Struct
 	47,  // 70: nimi.runtime.v1.AIConfigCapabilityIntent.local:type_name -> nimi.runtime.v1.AIConfigLocalIntent
 	48,  // 71: nimi.runtime.v1.AIConfigCapabilityIntent.cloud:type_name -> nimi.runtime.v1.AIConfigCloudIntent
-	46,  // 72: nimi.runtime.v1.AIConfig.owner:type_name -> nimi.runtime.v1.AIConfigOwner
-	49,  // 73: nimi.runtime.v1.AIConfig.capabilities:type_name -> nimi.runtime.v1.AIConfigCapabilityIntent
-	52,  // 74: nimi.runtime.v1.MusicInputCapabilities.generation:type_name -> nimi.runtime.v1.MusicGenerationInputProfile
-	55,  // 75: nimi.runtime.v1.MusicInputCapabilities.transcription:type_name -> nimi.runtime.v1.MusicTranscriptionInputProfile
-	56,  // 76: nimi.runtime.v1.MusicInputCapabilities.voice_convert:type_name -> nimi.runtime.v1.VoiceConvertInputProfile
-	10,  // 77: nimi.runtime.v1.AIConfigLocalResourceProjection.implementation:type_name -> nimi.runtime.v1.CapabilityImplementationIdentity
-	8,   // 78: nimi.runtime.v1.AIConfigLocalResourceProjection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
-	12,  // 79: nimi.runtime.v1.AIConfigLocalResourceProjection.text_behaviors:type_name -> nimi.runtime.v1.TextBehaviorCapabilityProjection
-	51,  // 80: nimi.runtime.v1.AIConfigLocalResourceProjection.reference_audio_input:type_name -> nimi.runtime.v1.VoiceReferenceInputCapabilities
-	54,  // 81: nimi.runtime.v1.AIConfigLocalResourceProjection.music_input:type_name -> nimi.runtime.v1.MusicInputCapabilities
-	53,  // 82: nimi.runtime.v1.AIConfigLocalResourceProjection.speech_input:type_name -> nimi.runtime.v1.SpeechInputCapabilities
-	8,   // 83: nimi.runtime.v1.AIConfigCloudConnectorProjection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
-	10,  // 84: nimi.runtime.v1.AIConfigCloudTargetProjection.implementation:type_name -> nimi.runtime.v1.CapabilityImplementationIdentity
-	92,  // 85: nimi.runtime.v1.AIConfigCloudTargetProjection.provider_model_target:type_name -> google.protobuf.Struct
-	8,   // 86: nimi.runtime.v1.AIConfigCloudTargetProjection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
-	51,  // 87: nimi.runtime.v1.AIConfigCloudTargetProjection.reference_audio_input:type_name -> nimi.runtime.v1.VoiceReferenceInputCapabilities
-	54,  // 88: nimi.runtime.v1.AIConfigCloudTargetProjection.music_input:type_name -> nimi.runtime.v1.MusicInputCapabilities
-	53,  // 89: nimi.runtime.v1.AIConfigCloudTargetProjection.speech_input:type_name -> nimi.runtime.v1.SpeechInputCapabilities
-	12,  // 90: nimi.runtime.v1.AIConfigCloudTargetProjection.text_behaviors:type_name -> nimi.runtime.v1.TextBehaviorCapabilityProjection
-	58,  // 91: nimi.runtime.v1.AIConfigCloudResourceProjection.connector:type_name -> nimi.runtime.v1.AIConfigCloudConnectorProjection
-	59,  // 92: nimi.runtime.v1.AIConfigCloudResourceProjection.target:type_name -> nimi.runtime.v1.AIConfigCloudTargetProjection
-	8,   // 93: nimi.runtime.v1.AIConfigEffectiveSelection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
-	57,  // 94: nimi.runtime.v1.AIConfigEffectiveSelection.local:type_name -> nimi.runtime.v1.AIConfigLocalResourceProjection
-	60,  // 95: nimi.runtime.v1.AIConfigEffectiveSelection.cloud:type_name -> nimi.runtime.v1.AIConfigCloudResourceProjection
-	65,  // 96: nimi.runtime.v1.AIConfigEffectiveSelection.text_replay:type_name -> nimi.runtime.v1.TextReplayCompatibility
-	63,  // 97: nimi.runtime.v1.AIConfigEffectiveSelection.reasoning_input:type_name -> nimi.runtime.v1.ReasoningInputCapabilities
-	62,  // 98: nimi.runtime.v1.AIConfigEffectiveSelection.structured_output:type_name -> nimi.runtime.v1.StructuredOutputCapabilityProjection
-	9,   // 99: nimi.runtime.v1.TextReplayCarrierFormat.execution_modes:type_name -> nimi.runtime.v1.TextReplayExecutionMode
-	64,  // 100: nimi.runtime.v1.TextReplayCompatibility.accepted_carriers:type_name -> nimi.runtime.v1.TextReplayCarrierFormat
-	57,  // 101: nimi.runtime.v1.AIConfigLocalLoadoutOptions.options:type_name -> nimi.runtime.v1.AIConfigLocalResourceProjection
-	58,  // 102: nimi.runtime.v1.AIConfigCloudConnectorOptions.options:type_name -> nimi.runtime.v1.AIConfigCloudConnectorProjection
-	59,  // 103: nimi.runtime.v1.AIConfigCloudTargetOptions.options:type_name -> nimi.runtime.v1.AIConfigCloudTargetProjection
-	73,  // 104: nimi.runtime.v1.AppAIConfigPresetVoiceOptions.options:type_name -> nimi.runtime.v1.AppAIConfigPresetVoiceOption
-	66,  // 105: nimi.runtime.v1.ListAppAIConfigOptionsRequest.local_loadouts:type_name -> nimi.runtime.v1.AIConfigLocalLoadoutOptionsQuery
-	68,  // 106: nimi.runtime.v1.ListAppAIConfigOptionsRequest.cloud_connectors:type_name -> nimi.runtime.v1.AIConfigCloudConnectorOptionsQuery
-	70,  // 107: nimi.runtime.v1.ListAppAIConfigOptionsRequest.cloud_targets:type_name -> nimi.runtime.v1.AIConfigCloudTargetOptionsQuery
-	72,  // 108: nimi.runtime.v1.ListAppAIConfigOptionsRequest.preset_voices:type_name -> nimi.runtime.v1.AppAIConfigPresetVoiceOptionsQuery
-	46,  // 109: nimi.runtime.v1.ListAppAIConfigOptionsRequest.owner:type_name -> nimi.runtime.v1.AIConfigOwner
-	67,  // 110: nimi.runtime.v1.ListAppAIConfigOptionsResponse.local_loadouts:type_name -> nimi.runtime.v1.AIConfigLocalLoadoutOptions
-	69,  // 111: nimi.runtime.v1.ListAppAIConfigOptionsResponse.cloud_connectors:type_name -> nimi.runtime.v1.AIConfigCloudConnectorOptions
-	71,  // 112: nimi.runtime.v1.ListAppAIConfigOptionsResponse.cloud_targets:type_name -> nimi.runtime.v1.AIConfigCloudTargetOptions
-	74,  // 113: nimi.runtime.v1.ListAppAIConfigOptionsResponse.preset_voices:type_name -> nimi.runtime.v1.AppAIConfigPresetVoiceOptions
-	46,  // 114: nimi.runtime.v1.GetAppAIConfigRequest.owner:type_name -> nimi.runtime.v1.AIConfigOwner
-	46,  // 115: nimi.runtime.v1.DesktopConnectorReference.owner:type_name -> nimi.runtime.v1.AIConfigOwner
-	80,  // 116: nimi.runtime.v1.ListDesktopConnectorReferencesResponse.references:type_name -> nimi.runtime.v1.DesktopConnectorReference
-	96,  // 117: nimi.runtime.v1.ListDesktopConnectorReferencesResponse.observed_at:type_name -> google.protobuf.Timestamp
-	77,  // 118: nimi.runtime.v1.AppAIConfigDirectory.records:type_name -> nimi.runtime.v1.AppAIConfigRecord
-	50,  // 119: nimi.runtime.v1.GetAppAIConfigResponse.config:type_name -> nimi.runtime.v1.AIConfig
-	61,  // 120: nimi.runtime.v1.GetAppAIConfigResponse.effective_selections:type_name -> nimi.runtime.v1.AIConfigEffectiveSelection
-	77,  // 121: nimi.runtime.v1.GetAppAIConfigResponse.record:type_name -> nimi.runtime.v1.AppAIConfigRecord
-	82,  // 122: nimi.runtime.v1.GetAppAIConfigResponse.directory:type_name -> nimi.runtime.v1.AppAIConfigDirectory
-	50,  // 123: nimi.runtime.v1.OverwriteAppAIConfigRequest.config:type_name -> nimi.runtime.v1.AIConfig
-	84,  // 124: nimi.runtime.v1.OverwriteAppAIConfigRequest.record:type_name -> nimi.runtime.v1.AppAIConfigRecordEdit
-	77,  // 125: nimi.runtime.v1.OverwriteAppAIConfigResponse.record:type_name -> nimi.runtime.v1.AppAIConfigRecord
-	50,  // 126: nimi.runtime.v1.OverwriteAppAIConfigResponse.config:type_name -> nimi.runtime.v1.AIConfig
-	93,  // 127: nimi.runtime.v1.OverwriteAppAIConfigResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	128, // [128:128] is the sub-list for method output_type
-	128, // [128:128] is the sub-list for method input_type
-	128, // [128:128] is the sub-list for extension type_name
-	128, // [128:128] is the sub-list for extension extendee
-	0,   // [0:128] is the sub-list for field type_name
+	49,  // 72: nimi.runtime.v1.AIConfigCapabilityIntent.external:type_name -> nimi.runtime.v1.AIConfigExternalIntent
+	46,  // 73: nimi.runtime.v1.AIConfig.owner:type_name -> nimi.runtime.v1.AIConfigOwner
+	50,  // 74: nimi.runtime.v1.AIConfig.capabilities:type_name -> nimi.runtime.v1.AIConfigCapabilityIntent
+	53,  // 75: nimi.runtime.v1.MusicInputCapabilities.generation:type_name -> nimi.runtime.v1.MusicGenerationInputProfile
+	56,  // 76: nimi.runtime.v1.MusicInputCapabilities.transcription:type_name -> nimi.runtime.v1.MusicTranscriptionInputProfile
+	57,  // 77: nimi.runtime.v1.MusicInputCapabilities.voice_convert:type_name -> nimi.runtime.v1.VoiceConvertInputProfile
+	10,  // 78: nimi.runtime.v1.AIConfigLocalResourceProjection.implementation:type_name -> nimi.runtime.v1.CapabilityImplementationIdentity
+	8,   // 79: nimi.runtime.v1.AIConfigLocalResourceProjection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
+	12,  // 80: nimi.runtime.v1.AIConfigLocalResourceProjection.text_behaviors:type_name -> nimi.runtime.v1.TextBehaviorCapabilityProjection
+	52,  // 81: nimi.runtime.v1.AIConfigLocalResourceProjection.reference_audio_input:type_name -> nimi.runtime.v1.VoiceReferenceInputCapabilities
+	55,  // 82: nimi.runtime.v1.AIConfigLocalResourceProjection.music_input:type_name -> nimi.runtime.v1.MusicInputCapabilities
+	54,  // 83: nimi.runtime.v1.AIConfigLocalResourceProjection.speech_input:type_name -> nimi.runtime.v1.SpeechInputCapabilities
+	8,   // 84: nimi.runtime.v1.AIConfigCloudConnectorProjection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
+	10,  // 85: nimi.runtime.v1.AIConfigCloudTargetProjection.implementation:type_name -> nimi.runtime.v1.CapabilityImplementationIdentity
+	100, // 86: nimi.runtime.v1.AIConfigCloudTargetProjection.provider_model_target:type_name -> google.protobuf.Struct
+	8,   // 87: nimi.runtime.v1.AIConfigCloudTargetProjection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
+	52,  // 88: nimi.runtime.v1.AIConfigCloudTargetProjection.reference_audio_input:type_name -> nimi.runtime.v1.VoiceReferenceInputCapabilities
+	55,  // 89: nimi.runtime.v1.AIConfigCloudTargetProjection.music_input:type_name -> nimi.runtime.v1.MusicInputCapabilities
+	54,  // 90: nimi.runtime.v1.AIConfigCloudTargetProjection.speech_input:type_name -> nimi.runtime.v1.SpeechInputCapabilities
+	12,  // 91: nimi.runtime.v1.AIConfigCloudTargetProjection.text_behaviors:type_name -> nimi.runtime.v1.TextBehaviorCapabilityProjection
+	59,  // 92: nimi.runtime.v1.AIConfigCloudResourceProjection.connector:type_name -> nimi.runtime.v1.AIConfigCloudConnectorProjection
+	60,  // 93: nimi.runtime.v1.AIConfigCloudResourceProjection.target:type_name -> nimi.runtime.v1.AIConfigCloudTargetProjection
+	104, // 94: nimi.runtime.v1.AIConfigExternalExecutorProjection.adapter_kind:type_name -> nimi.runtime.v1.ExternalExecutorAdapterKind
+	105, // 95: nimi.runtime.v1.AIConfigExternalExecutorProjection.locality:type_name -> nimi.runtime.v1.ExternalExecutorLocality
+	8,   // 96: nimi.runtime.v1.AIConfigExternalExecutorProjection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
+	104, // 97: nimi.runtime.v1.AIConfigExternalTargetProjection.adapter_kind:type_name -> nimi.runtime.v1.ExternalExecutorAdapterKind
+	105, // 98: nimi.runtime.v1.AIConfigExternalTargetProjection.locality:type_name -> nimi.runtime.v1.ExternalExecutorLocality
+	8,   // 99: nimi.runtime.v1.AIConfigExternalTargetProjection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
+	12,  // 100: nimi.runtime.v1.AIConfigExternalTargetProjection.text_behaviors:type_name -> nimi.runtime.v1.TextBehaviorCapabilityProjection
+	62,  // 101: nimi.runtime.v1.AIConfigExternalResourceProjection.executor:type_name -> nimi.runtime.v1.AIConfigExternalExecutorProjection
+	63,  // 102: nimi.runtime.v1.AIConfigExternalResourceProjection.target:type_name -> nimi.runtime.v1.AIConfigExternalTargetProjection
+	8,   // 103: nimi.runtime.v1.AIConfigEffectiveSelection.state:type_name -> nimi.runtime.v1.AIConfigEffectiveState
+	58,  // 104: nimi.runtime.v1.AIConfigEffectiveSelection.local:type_name -> nimi.runtime.v1.AIConfigLocalResourceProjection
+	61,  // 105: nimi.runtime.v1.AIConfigEffectiveSelection.cloud:type_name -> nimi.runtime.v1.AIConfigCloudResourceProjection
+	64,  // 106: nimi.runtime.v1.AIConfigEffectiveSelection.external:type_name -> nimi.runtime.v1.AIConfigExternalResourceProjection
+	69,  // 107: nimi.runtime.v1.AIConfigEffectiveSelection.text_replay:type_name -> nimi.runtime.v1.TextReplayCompatibility
+	67,  // 108: nimi.runtime.v1.AIConfigEffectiveSelection.reasoning_input:type_name -> nimi.runtime.v1.ReasoningInputCapabilities
+	66,  // 109: nimi.runtime.v1.AIConfigEffectiveSelection.structured_output:type_name -> nimi.runtime.v1.StructuredOutputCapabilityProjection
+	9,   // 110: nimi.runtime.v1.TextReplayCarrierFormat.execution_modes:type_name -> nimi.runtime.v1.TextReplayExecutionMode
+	68,  // 111: nimi.runtime.v1.TextReplayCompatibility.accepted_carriers:type_name -> nimi.runtime.v1.TextReplayCarrierFormat
+	58,  // 112: nimi.runtime.v1.AIConfigLocalLoadoutOptions.options:type_name -> nimi.runtime.v1.AIConfigLocalResourceProjection
+	59,  // 113: nimi.runtime.v1.AIConfigCloudConnectorOptions.options:type_name -> nimi.runtime.v1.AIConfigCloudConnectorProjection
+	60,  // 114: nimi.runtime.v1.AIConfigCloudTargetOptions.options:type_name -> nimi.runtime.v1.AIConfigCloudTargetProjection
+	62,  // 115: nimi.runtime.v1.AIConfigExternalExecutorOptions.options:type_name -> nimi.runtime.v1.AIConfigExternalExecutorProjection
+	63,  // 116: nimi.runtime.v1.AIConfigExternalTargetOptions.options:type_name -> nimi.runtime.v1.AIConfigExternalTargetProjection
+	81,  // 117: nimi.runtime.v1.AppAIConfigPresetVoiceOptions.options:type_name -> nimi.runtime.v1.AppAIConfigPresetVoiceOption
+	70,  // 118: nimi.runtime.v1.ListAppAIConfigOptionsRequest.local_loadouts:type_name -> nimi.runtime.v1.AIConfigLocalLoadoutOptionsQuery
+	72,  // 119: nimi.runtime.v1.ListAppAIConfigOptionsRequest.cloud_connectors:type_name -> nimi.runtime.v1.AIConfigCloudConnectorOptionsQuery
+	74,  // 120: nimi.runtime.v1.ListAppAIConfigOptionsRequest.cloud_targets:type_name -> nimi.runtime.v1.AIConfigCloudTargetOptionsQuery
+	80,  // 121: nimi.runtime.v1.ListAppAIConfigOptionsRequest.preset_voices:type_name -> nimi.runtime.v1.AppAIConfigPresetVoiceOptionsQuery
+	76,  // 122: nimi.runtime.v1.ListAppAIConfigOptionsRequest.external_executors:type_name -> nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery
+	78,  // 123: nimi.runtime.v1.ListAppAIConfigOptionsRequest.external_targets:type_name -> nimi.runtime.v1.AIConfigExternalTargetOptionsQuery
+	46,  // 124: nimi.runtime.v1.ListAppAIConfigOptionsRequest.owner:type_name -> nimi.runtime.v1.AIConfigOwner
+	71,  // 125: nimi.runtime.v1.ListAppAIConfigOptionsResponse.local_loadouts:type_name -> nimi.runtime.v1.AIConfigLocalLoadoutOptions
+	73,  // 126: nimi.runtime.v1.ListAppAIConfigOptionsResponse.cloud_connectors:type_name -> nimi.runtime.v1.AIConfigCloudConnectorOptions
+	75,  // 127: nimi.runtime.v1.ListAppAIConfigOptionsResponse.cloud_targets:type_name -> nimi.runtime.v1.AIConfigCloudTargetOptions
+	82,  // 128: nimi.runtime.v1.ListAppAIConfigOptionsResponse.preset_voices:type_name -> nimi.runtime.v1.AppAIConfigPresetVoiceOptions
+	77,  // 129: nimi.runtime.v1.ListAppAIConfigOptionsResponse.external_executors:type_name -> nimi.runtime.v1.AIConfigExternalExecutorOptions
+	79,  // 130: nimi.runtime.v1.ListAppAIConfigOptionsResponse.external_targets:type_name -> nimi.runtime.v1.AIConfigExternalTargetOptions
+	46,  // 131: nimi.runtime.v1.GetAppAIConfigRequest.owner:type_name -> nimi.runtime.v1.AIConfigOwner
+	46,  // 132: nimi.runtime.v1.DesktopConnectorReference.owner:type_name -> nimi.runtime.v1.AIConfigOwner
+	88,  // 133: nimi.runtime.v1.ListDesktopConnectorReferencesResponse.references:type_name -> nimi.runtime.v1.DesktopConnectorReference
+	106, // 134: nimi.runtime.v1.ListDesktopConnectorReferencesResponse.observed_at:type_name -> google.protobuf.Timestamp
+	85,  // 135: nimi.runtime.v1.AppAIConfigDirectory.records:type_name -> nimi.runtime.v1.AppAIConfigRecord
+	51,  // 136: nimi.runtime.v1.GetAppAIConfigResponse.config:type_name -> nimi.runtime.v1.AIConfig
+	65,  // 137: nimi.runtime.v1.GetAppAIConfigResponse.effective_selections:type_name -> nimi.runtime.v1.AIConfigEffectiveSelection
+	85,  // 138: nimi.runtime.v1.GetAppAIConfigResponse.record:type_name -> nimi.runtime.v1.AppAIConfigRecord
+	90,  // 139: nimi.runtime.v1.GetAppAIConfigResponse.directory:type_name -> nimi.runtime.v1.AppAIConfigDirectory
+	51,  // 140: nimi.runtime.v1.OverwriteAppAIConfigRequest.config:type_name -> nimi.runtime.v1.AIConfig
+	92,  // 141: nimi.runtime.v1.OverwriteAppAIConfigRequest.record:type_name -> nimi.runtime.v1.AppAIConfigRecordEdit
+	85,  // 142: nimi.runtime.v1.OverwriteAppAIConfigResponse.record:type_name -> nimi.runtime.v1.AppAIConfigRecord
+	51,  // 143: nimi.runtime.v1.OverwriteAppAIConfigResponse.config:type_name -> nimi.runtime.v1.AIConfig
+	101, // 144: nimi.runtime.v1.OverwriteAppAIConfigResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	145, // [145:145] is the sub-list for method output_type
+	145, // [145:145] is the sub-list for method input_type
+	145, // [145:145] is the sub-list for extension type_name
+	145, // [145:145] is the sub-list for extension extendee
+	0,   // [0:145] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_capability_configuration_proto_init() }
@@ -7257,34 +7976,42 @@ func file_runtime_v1_capability_configuration_proto_init() {
 		return
 	}
 	file_runtime_v1_common_proto_init()
+	file_runtime_v1_external_executor_proto_init()
 	file_runtime_v1_local_runtime_recommendation_proto_init()
 	file_runtime_v1_capability_configuration_proto_msgTypes[36].OneofWrappers = []any{
 		(*AIConfigOwner_App)(nil),
 		(*AIConfigOwner_RuntimeLocalAgentSubsystem)(nil),
 	}
-	file_runtime_v1_capability_configuration_proto_msgTypes[39].OneofWrappers = []any{
+	file_runtime_v1_capability_configuration_proto_msgTypes[40].OneofWrappers = []any{
 		(*AIConfigCapabilityIntent_Local)(nil),
 		(*AIConfigCapabilityIntent_Cloud)(nil),
+		(*AIConfigCapabilityIntent_External)(nil),
 	}
-	file_runtime_v1_capability_configuration_proto_msgTypes[51].OneofWrappers = []any{
+	file_runtime_v1_capability_configuration_proto_msgTypes[53].OneofWrappers = []any{}
+	file_runtime_v1_capability_configuration_proto_msgTypes[55].OneofWrappers = []any{
 		(*AIConfigEffectiveSelection_Local)(nil),
 		(*AIConfigEffectiveSelection_Cloud)(nil),
+		(*AIConfigEffectiveSelection_External)(nil),
 	}
-	file_runtime_v1_capability_configuration_proto_msgTypes[65].OneofWrappers = []any{
+	file_runtime_v1_capability_configuration_proto_msgTypes[73].OneofWrappers = []any{
 		(*ListAppAIConfigOptionsRequest_LocalLoadouts)(nil),
 		(*ListAppAIConfigOptionsRequest_CloudConnectors)(nil),
 		(*ListAppAIConfigOptionsRequest_CloudTargets)(nil),
 		(*ListAppAIConfigOptionsRequest_PresetVoices)(nil),
+		(*ListAppAIConfigOptionsRequest_ExternalExecutors)(nil),
+		(*ListAppAIConfigOptionsRequest_ExternalTargets)(nil),
 	}
-	file_runtime_v1_capability_configuration_proto_msgTypes[66].OneofWrappers = []any{
+	file_runtime_v1_capability_configuration_proto_msgTypes[74].OneofWrappers = []any{
 		(*ListAppAIConfigOptionsResponse_LocalLoadouts)(nil),
 		(*ListAppAIConfigOptionsResponse_CloudConnectors)(nil),
 		(*ListAppAIConfigOptionsResponse_CloudTargets)(nil),
 		(*ListAppAIConfigOptionsResponse_PresetVoices)(nil),
+		(*ListAppAIConfigOptionsResponse_ExternalExecutors)(nil),
+		(*ListAppAIConfigOptionsResponse_ExternalTargets)(nil),
 	}
-	file_runtime_v1_capability_configuration_proto_msgTypes[68].OneofWrappers = []any{}
-	file_runtime_v1_capability_configuration_proto_msgTypes[70].OneofWrappers = []any{}
-	file_runtime_v1_capability_configuration_proto_msgTypes[74].OneofWrappers = []any{
+	file_runtime_v1_capability_configuration_proto_msgTypes[76].OneofWrappers = []any{}
+	file_runtime_v1_capability_configuration_proto_msgTypes[78].OneofWrappers = []any{}
+	file_runtime_v1_capability_configuration_proto_msgTypes[82].OneofWrappers = []any{
 		(*AppAIConfigRecordEdit_CreateName)(nil),
 		(*AppAIConfigRecordEdit_RenameTo)(nil),
 		(*AppAIConfigRecordEdit_MakeDefault)(nil),
@@ -7296,7 +8023,7 @@ func file_runtime_v1_capability_configuration_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_capability_configuration_proto_rawDesc), len(file_runtime_v1_capability_configuration_proto_rawDesc)),
 			NumEnums:      10,
-			NumMessages:   79,
+			NumMessages:   87,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -48,6 +48,24 @@ methods:
     posture: authenticated_required
   - method_id: /nimi.runtime.v1.RuntimeConnectorService/DeleteCatalogModelOverlay
     posture: authenticated_required
+  - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/CreateExternalExecutor
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/UpdateExternalExecutor
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalExecutor
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalExecutors
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/TestExternalExecutor
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/DiscoverExternalTargets
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/SaveExternalTarget
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalTarget
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalTargets
+    posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeLocalService/ImportModelAsset
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile

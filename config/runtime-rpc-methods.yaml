@@ -11,6 +11,7 @@ surfaces:
   - RuntimeAiVideoSessionService
   - RuntimeRealmRealtimeService
   - ConnectorService
+  - RuntimeExternalExecutorService
   - RuntimeLocalService
   - RuntimeAuthService
   - RuntimeServiceControlService
@@ -212,6 +213,36 @@ services:
         type: unary
       - name: DeleteCatalogModelOverlay
         type: unary
+  - name: RuntimeExternalExecutorService
+    source_rule: K-RPC-003
+    methods:
+      - name: CreateExternalExecutor
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeExternalExecutorService/CreateExternalExecutor
+      - name: UpdateExternalExecutor
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeExternalExecutorService/UpdateExternalExecutor
+      - name: DeleteExternalExecutor
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalExecutor
+      - name: ListExternalExecutors
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalExecutors
+      - name: TestExternalExecutor
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeExternalExecutorService/TestExternalExecutor
+      - name: DiscoverExternalTargets
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeExternalExecutorService/DiscoverExternalTargets
+      - name: SaveExternalTarget
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeExternalExecutorService/SaveExternalTarget
+      - name: DeleteExternalTarget
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalTarget
+      - name: ListExternalTargets
+        type: unary
+        protected_transport_ref: /nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalTargets
   - name: RuntimeLocalService
     source_rule: K-RPC-004
     methods:

@@ -1059,6 +1059,7 @@ pub struct LocalAppSharedAgentAIConfigLocalOptionsRequest {
     pub kind: String,
     pub capability_contract: String,
     pub connector_ref: String,
+    pub executor_ref: String,
     pub search: String,
 }
 
@@ -1074,6 +1075,7 @@ pub struct LocalAppAIConfigLocalOptionsRequest {
     pub kind: String,
     pub capability_contract: String,
     pub connector_ref: String,
+    pub executor_ref: String,
     pub search: String,
 }
 
