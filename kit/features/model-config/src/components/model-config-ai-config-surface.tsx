@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   createNimiCloudAIConfigCapabilityIntent,
+  createNimiExternalAIConfigCapabilityIntent,
   createNimiLocalAIConfigCapabilityIntent,
   nimiProviderUsesChatGPTPlan,
   runtimeAIConfigStructToJson,
   type NimiAIConfigCloudConnectorOption,
   type NimiAIConfigCloudTargetOption,
+  type NimiAIConfigExternalAdapterKind,
+  type NimiAIConfigExternalExecutorOption,
+  type NimiAIConfigExternalLocality,
+  type NimiAIConfigExternalTargetOption,
   type NimiPortableAppAIConfigIntent,
 } from '@nimiplatform/kit/core/sdk-contract';
 import {
@@ -35,6 +40,7 @@ import {
   modelConfigCapabilityFallbackLabel,
   modelConfigCapabilityPosture,
   modelConfigHasExactCloudTarget,
+  modelConfigHasExactExternalTarget,
   modelConfigJsonHasExactCloudTarget,
   modelConfigMissingRequiredFeatures,
 } from '../projection.js';
@@ -85,13 +91,25 @@ type ModelConfigRouteChoice =
       readonly connectorRef: string;
       readonly connectorLabel: string;
       readonly target: NimiAIConfigCloudTargetOption;
+    }
+  | {
+      readonly id: string;
+      readonly route: 'external';
+      readonly label: string;
+      readonly description: string;
+      readonly executorRef: string;
+      readonly executorLabel: string;
+      readonly targetRef: string;
+      readonly adapterKind?: NimiAIConfigExternalAdapterKind;
+      readonly locality?: NimiAIConfigExternalLocality;
+      readonly target?: NimiAIConfigExternalTargetOption;
     };
 
 export type ModelConfigAllowedRoute = ModelConfigRouteChoice['route'];
 
 export type { ModelConfigCapabilitySection } from '../types.js';
 
-const DEFAULT_ALLOWED_ROUTES: readonly ModelConfigAllowedRoute[] = ['local', 'cloud'];
+const DEFAULT_ALLOWED_ROUTES: readonly ModelConfigAllowedRoute[] = ['local', 'cloud', 'external'];
 
 export type ModelConfigAIConfigSurfaceProps = {
   readonly context: ModelConfigAIConfigOwnerContext;
@@ -158,15 +176,19 @@ function statusBadge(
   switch (posture) {
     case 'local-configured':
     case 'cloud-configured':
+    case 'external-configured':
       return { label: copy.configuredLabel, tone: 'success' };
     case 'local-selection-missing':
     case 'cloud-selection-missing':
+    case 'external-selection-missing':
       return { label: copy.selectionRequiredLabel, tone: 'warning' };
     case 'local-configuration-blocked':
     case 'cloud-configuration-blocked':
+    case 'external-configuration-blocked':
       return { label: withMissingFeatures(copy.blockedLabel), tone: 'warning' };
     case 'local-configuration-unavailable':
     case 'cloud-configuration-unavailable':
+    case 'external-configuration-unavailable':
       return { label: copy.unavailableLabel, tone: 'warning' };
     case 'local-feature-mismatch':
       return { label: withMissingFeatures(copy.mismatchLabel), tone: 'warning' };
@@ -287,12 +309,99 @@ function cloudOptionChoice(
   };
 }
 
+function externalChoiceId(input: {
+  readonly executorRef: string;
+  readonly targetRef: string;
+  readonly capabilityContract: string;
+}): string {
+  return JSON.stringify([
+    'external',
+    input.executorRef,
+    input.targetRef,
+    input.capabilityContract,
+  ]);
+}
+
+function externalAdapterLabel(
+  adapterKind: NimiAIConfigExternalAdapterKind | undefined,
+  copy: ResolvedCopy,
+): string {
+  switch (adapterKind) {
+    case 'comfyui_server': return copy.externalAdapterComfyuiServerLabel;
+    case 'comfy_api_v2': return copy.externalAdapterComfyApiV2Label;
+    case 'ollama': return copy.externalAdapterOllamaLabel;
+    default: return copy.externalLabel;
+  }
+}
+
+function externalLocalityLabel(
+  locality: NimiAIConfigExternalLocality | undefined,
+  copy: ResolvedCopy,
+): string {
+  switch (locality) {
+    case 'same_host': return copy.externalLocalitySameHostLabel;
+    case 'lan': return copy.externalLocalityLanLabel;
+    case 'cloud': return copy.externalLocalityCloudLabel;
+    default: return copy.externalLabel;
+  }
+}
+
+function externalOptionChoice(
+  executor: NimiAIConfigExternalExecutorOption,
+  target: NimiAIConfigExternalTargetOption,
+  copy: ResolvedCopy,
+): Extract<ModelConfigRouteChoice, { readonly route: 'external' }> {
+  return {
+    id: externalChoiceId({
+      executorRef: executor.executorRef,
+      targetRef: target.targetRef,
+      capabilityContract: target.capabilityContract,
+    }),
+    route: 'external',
+    label: target.displayName,
+    description: `${executor.displayName} · ${externalLocalityLabel(executor.locality, copy)}`,
+    executorRef: executor.executorRef,
+    executorLabel: executor.displayName,
+    targetRef: target.targetRef,
+    adapterKind: target.adapterKind,
+    locality: target.locality,
+    target,
+  };
+}
+
 function currentRouteChoice(
   intent: NimiPortableAppAIConfigIntent | null,
   selection: ModelConfigEffectiveSelectionProjection | null | undefined,
   copy: ResolvedCopy,
 ): ModelConfigRouteChoice | null {
   if (intent?.route.oneofKind === 'local') return localChoice(selection, copy, true, intent);
+  if (intent?.route.oneofKind === 'external') {
+    if (!modelConfigHasExactExternalTarget(intent)) return null;
+    const { executorRef, targetRef } = intent.route.external;
+    const effectiveExternal = selection?.resource?.oneofKind === 'external' ? selection.resource.external : null;
+    const executorLabel = effectiveExternal?.executor.displayName || executorRef;
+    const label = effectiveExternal?.target.displayName || targetRef;
+    const adapterKind = effectiveExternal?.target.adapterKind ?? effectiveExternal?.executor.adapterKind;
+    const locality = effectiveExternal?.target.locality ?? effectiveExternal?.executor.locality;
+    return {
+      id: externalChoiceId({
+        executorRef,
+        targetRef,
+        capabilityContract: intent.capabilityContract,
+      }),
+      route: 'external',
+      label,
+      description: locality
+        ? `${executorLabel} · ${externalLocalityLabel(locality, copy)}`
+        : executorLabel,
+      executorRef,
+      executorLabel,
+      targetRef,
+      adapterKind,
+      locality,
+      ...(effectiveExternal?.target ? { target: effectiveExternal.target } : {}),
+    };
+  }
   if (intent?.route.oneofKind !== 'cloud') return null;
   const cloud = intent.route.cloud;
   const target = runtimeAIConfigStructToJson(cloud.providerModelTarget);
@@ -355,6 +464,11 @@ function capabilitySummary(
   }
   if (posture === 'cloud-configured') {
     return cloudModelLabel(intent) || statusBadge(posture, copy).label;
+  }
+  if (posture === 'external-configured') {
+    const external = selection?.resource?.oneofKind === 'external' ? selection.resource.external : null;
+    const fallbackRef = intent?.route.oneofKind === 'external' ? intent.route.external.targetRef : null;
+    return external?.target.displayName || fallbackRef || statusBadge(posture, copy).label;
   }
   if (posture !== 'not-configured') return statusBadge(posture, copy, modelConfigMissingRequiredFeatures(intent, selection)).label;
   return descriptorDescription(intent?.capabilityContract || descriptor?.capabilityId || '', descriptor, copy);
@@ -758,11 +872,15 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
   const [connectors, setConnectors] = useState<readonly NimiAIConfigCloudConnectorOption[]>([]);
   const [connectorRef, setConnectorRef] = useState(currentChoice?.route === 'cloud' ? currentChoice.connectorRef : '');
   const [pickerConnectorRef, setPickerConnectorRef] = useState(currentChoice?.route === 'cloud' ? currentChoice.connectorRef : '');
+  const [executors, setExecutors] = useState<readonly NimiAIConfigExternalExecutorOption[]>([]);
+  const [executorRef, setExecutorRef] = useState(currentChoice?.route === 'external' ? currentChoice.executorRef : '');
+  const [pickerExecutorRef, setPickerExecutorRef] = useState(currentChoice?.route === 'external' ? currentChoice.executorRef : '');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerLocalSelection, setPickerLocalSelection] = useState<ModelConfigEffectiveSelectionProjection>();
   const [saving, setSaving] = useState(false);
   const [mutationKind, setMutationKind] = useState<'save' | 'clear' | null>(null);
   const [cloudError, setCloudError] = useState('');
+  const [externalError, setExternalError] = useState('');
   const [saveFailure, setSaveFailure] = useState<ModelConfigFormattedError | null>(null);
   const [conflictCurrent, setConflictCurrent] = useState<{
     readonly revision: string;
@@ -776,11 +894,18 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
     const preserveConnector = currentChoice?.route === 'cloud'
       && draftChoice?.route === 'cloud'
       && currentChoice.id === draftChoice.id;
+    const preserveExecutor = currentChoice?.route === 'external'
+      && draftChoice?.route === 'external'
+      && currentChoice.id === draftChoice.id;
     setDraftChoice(currentChoice);
     setDraftDefaults(currentDefaults);
     if (!preserveConnector) {
       setConnectorRef(currentChoice?.route === 'cloud' ? currentChoice.connectorRef : '');
       setPickerConnectorRef(currentChoice?.route === 'cloud' ? currentChoice.connectorRef : '');
+    }
+    if (!preserveExecutor) {
+      setExecutorRef(currentChoice?.route === 'external' ? currentChoice.executorRef : '');
+      setPickerExecutorRef(currentChoice?.route === 'external' ? currentChoice.executorRef : '');
     }
     setSaveFailure(null);
     setConflictCurrent(null);
@@ -821,7 +946,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
           capabilityContract: props.capabilityContract,
           requiredFeatures: [...(props.currentIntent?.requiredFeatures || [])],
         });
-    const locals: readonly Extract<ModelConfigRouteChoice, { readonly route: 'local' }>[] = props.allowedRoutes.includes('local')
+    const choices: ModelConfigRouteChoice[] = props.allowedRoutes.includes('local')
       ? [localChoice(
           localSelection,
           props.copy,
@@ -830,28 +955,57 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
         )]
       : [];
     setCloudError('');
-    if (!props.allowedRoutes.includes('cloud')) return locals;
-    try {
-      const connectorResult = await props.listOptions!({
-        kind: 'cloud-connectors', capabilityContract: props.capabilityContract,
-      });
-      if (connectorResult.kind !== 'cloud-connectors') throw new Error('Cloud Connector options mismatch');
-      setConnectors(connectorResult.options);
-      const connector = connectorResult.options.find((entry) => entry.connectorRef === pickerConnectorRef && entry.state === 'ready');
-      if (!connector) return locals;
-      const targetResult = await props.listOptions!({
-        kind: 'cloud-targets', capabilityContract: props.capabilityContract,
-        connectorRef: connector.connectorRef,
-      });
-      if (targetResult.kind !== 'cloud-targets') throw new Error('Cloud target options mismatch');
-      return [...locals, ...targetResult.options
-        .filter((target) => target.state === 'ready')
-        .map((target) => cloudOptionChoice(connector, target))];
-    } catch {
-      setCloudError(props.copy.cloudLoadFailed);
-      return locals;
+    if (props.allowedRoutes.includes('cloud')) {
+      try {
+        const connectorResult = await props.listOptions!({
+          kind: 'cloud-connectors', capabilityContract: props.capabilityContract,
+        });
+        if (connectorResult.kind !== 'cloud-connectors') throw new Error('Cloud Connector options mismatch');
+        setConnectors(connectorResult.options);
+        const connector = connectorResult.options.find((entry) => entry.connectorRef === pickerConnectorRef && entry.state === 'ready');
+        if (connector) {
+          const targetResult = await props.listOptions!({
+            kind: 'cloud-targets', capabilityContract: props.capabilityContract,
+            connectorRef: connector.connectorRef,
+          });
+          if (targetResult.kind !== 'cloud-targets') throw new Error('Cloud target options mismatch');
+          choices.push(
+            ...targetResult.options
+              .filter((target) => target.state === 'ready')
+              .map((target) => cloudOptionChoice(connector, target)),
+          );
+        }
+      } catch {
+        setCloudError(props.copy.cloudLoadFailed);
+      }
     }
-  }, [pickerConnectorRef, allowedRoutesKey, props.capabilityContract]);
+    setExternalError('');
+    if (props.allowedRoutes.includes('external')) {
+      try {
+        const executorResult = await props.listOptions!({
+          kind: 'external-executors', capabilityContract: props.capabilityContract,
+        });
+        if (executorResult.kind !== 'external-executors') throw new Error('External executor options mismatch');
+        setExecutors(executorResult.options);
+        const executor = executorResult.options.find((entry) => entry.executorRef === pickerExecutorRef && entry.state === 'ready');
+        if (executor) {
+          const targetResult = await props.listOptions!({
+            kind: 'external-targets', capabilityContract: props.capabilityContract,
+            executorRef: executor.executorRef,
+          });
+          if (targetResult.kind !== 'external-targets') throw new Error('External target options mismatch');
+          choices.push(
+            ...targetResult.options
+              .filter((target) => target.state === 'ready')
+              .map((target) => externalOptionChoice(executor, target, props.copy)),
+          );
+        }
+      } catch {
+        setExternalError(props.copy.externalLoadFailed);
+      }
+    }
+    return choices;
+  }, [pickerConnectorRef, pickerExecutorRef, allowedRoutesKey, props.capabilityContract]);
 
   const pickerAdapter = useMemo<ModelPickerCandidateAdapter<ModelConfigRouteChoice>>(() => ({
     listCandidates: listChoices,
@@ -860,23 +1014,38 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
     getDescription: (choice) => choice.description,
     getSource: (choice) => choice.route,
     getBadges: (choice) => [{
-      label: choice.route === 'cloud' ? choice.provider : props.copy.localLabel,
-      tone: choice.route === 'cloud' ? 'neutral' : choice.state === 'ready' ? 'success' : 'warning',
+      label: choice.route === 'cloud'
+        ? choice.provider
+        : choice.route === 'external'
+          ? externalAdapterLabel(choice.adapterKind, props.copy)
+          : props.copy.localLabel,
+      tone: choice.route === 'local'
+        ? (choice.state === 'ready' ? 'success' : 'warning')
+        : 'neutral',
     }],
     getSearchText: (choice) => choice.route === 'cloud'
       ? JSON.stringify(choice.target.providerModelTarget)
-      : `${choice.label} ${choice.description}`,
+      : choice.route === 'external'
+        ? `${choice.label} ${choice.executorLabel} ${choice.targetRef} ${choice.target?.modelName || ''}`
+        : `${choice.label} ${choice.description}`,
     getDetailRows: (choice) => choice.route === 'cloud'
       ? Object.entries(choice.target.providerModelTarget).map(([label, value]) => ({
           label,
           value: typeof value === 'string' ? value : JSON.stringify(value),
         }))
-      : [],
-  }), [listChoices, props.copy.localLabel]);
+      : choice.route === 'external'
+        ? [
+            { label: props.copy.externalExecutorPickerLabel, value: choice.executorLabel },
+            { label: props.copy.externalLabel, value: externalAdapterLabel(choice.adapterKind, props.copy) },
+            ...(choice.locality ? [{ label: props.copy.routeLabel, value: externalLocalityLabel(choice.locality, props.copy) }] : []),
+          ]
+        : [],
+  }), [listChoices, props.copy]);
 
-  // A committed Connector that is no longer offered, such as one whose provider
-  // was retired, reads as unselected so the owner is asked to choose another.
+  // A committed Connector or ExternalExecutor that is no longer offered reads
+  // as unselected so the owner is asked to choose another.
   const pickerConnectorOffered = connectors.some((entry) => entry.connectorRef === pickerConnectorRef && entry.state === 'ready');
+  const pickerExecutorOffered = executors.some((entry) => entry.executorRef === pickerExecutorRef && entry.state === 'ready');
   const selectedConnector = draftChoice?.route === 'cloud'
     ? connectors.find((entry) => entry.connectorRef === draftChoice.connectorRef) || {
         connectorRef: draftChoice.connectorRef,
@@ -886,8 +1055,21 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
         reasons: [],
       }
     : null;
+  const selectedExecutor = draftChoice?.route === 'external'
+    ? executors.find((entry) => entry.executorRef === draftChoice.executorRef) || {
+        executorRef: draftChoice.executorRef,
+        displayName: draftChoice.executorLabel,
+        adapterKind: draftChoice.adapterKind,
+        locality: draftChoice.locality,
+        state: 'ready' as const,
+        reasons: [],
+      }
+    : null;
   const exactCloudSelection = draftChoice?.route === 'cloud'
     && modelConfigJsonHasExactCloudTarget(draftChoice.target.providerModelTarget);
+  const exactExternalSelection = draftChoice?.route === 'external'
+    && Boolean(draftChoice.executorRef.trim())
+    && Boolean(draftChoice.targetRef.trim());
   const localDraftSelection = props.currentIntent?.route.oneofKind === 'local' ? props.selection : pickerLocalSelection;
   const localDraftIntent = draftChoice?.route === 'local'
     ? props.currentIntent?.route.oneofKind === 'local' ? props.currentIntent : createNimiLocalAIConfigCapabilityIntent({
@@ -911,6 +1093,15 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
       if (draftChoice.route === 'local') {
         intent = createNimiLocalAIConfigCapabilityIntent({
           capabilityContract: props.capabilityContract,
+          requiredFeatures,
+          ...(defaults ? { defaults } : {}),
+        });
+      } else if (draftChoice.route === 'external') {
+        if (!exactExternalSelection) return;
+        intent = createNimiExternalAIConfigCapabilityIntent({
+          capabilityContract: props.capabilityContract,
+          executorRef: draftChoice.executorRef,
+          targetRef: draftChoice.targetRef,
           requiredFeatures,
           ...(defaults ? { defaults } : {}),
         });
@@ -990,6 +1181,8 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
       setDraftDefaults({});
       setConnectorRef('');
       setPickerConnectorRef('');
+      setExecutorRef('');
+      setPickerExecutorRef('');
       setConflictCurrent(null);
       setSaveFailure(null);
     } catch (error) {
@@ -1011,13 +1204,23 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
       ? currentChoice?.id === draftChoice.id
         ? modelConfigCapabilityPosture(props.currentIntent, props.selection)
         : exactCloudSelection ? 'cloud-configured' : 'not-configured'
-      : 'not-configured';
+      : draftChoice?.route === 'external'
+        ? currentChoice?.id === draftChoice.id
+          ? modelConfigCapabilityPosture(props.currentIntent, props.selection)
+          : exactExternalSelection ? 'external-configured' : 'not-configured'
+        : 'not-configured';
   const draftBadge = statusBadge(draftPosture, props.copy, missingFeatures);
   const routeDisabled = Boolean(props.disabled) || saving || !props.descriptor;
   const draftRouteAllowed = draftChoice ? props.allowedRoutes.includes(draftChoice.route) : true;
   const modelDetail = draftChoice?.route === 'local'
     ? props.copy.localLabel
-    : draftChoice?.route === 'cloud' ? draftChoice.provider : null;
+    : draftChoice?.route === 'cloud'
+      ? draftChoice.provider
+      : draftChoice?.route === 'external'
+        ? (draftChoice.adapterKind
+            ? `${props.copy.externalLabel} · ${externalAdapterLabel(draftChoice.adapterKind, props.copy)}`
+            : props.copy.externalLabel)
+        : null;
   const modelDetailStatus = draftChoice
     ? draftBadge.tone === 'success' ? props.copy.activeModelConfiguredLabel : props.copy.activeModelSetupPendingLabel
     : null;
@@ -1041,21 +1244,29 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
     : committedCloudReasons.includes('AI_REMOTE_MODEL_CATALOG_STALE')
       ? props.copy.cloudCatalogStaleLabel
       : props.copy.cloudBlockedLabel;
+  const committedExternalBlocked = draftChoice?.route === 'external'
+    && currentChoice?.route === 'external'
+    && currentChoice.id === draftChoice.id
+    && props.selection !== undefined
+    && props.selection?.state !== 'ready';
+  const committedExternalReasons = committedExternalBlocked ? props.selection?.reasons || [] : [];
   const ownerConfigurationLabel = useMemo(
     () => resolveModelConfigOwnerConfigurationLabel(props.language),
     [props.language],
   );
   const showOwnerConfigurationCta = Boolean(props.onOpenOwnerConfiguration)
     && draftPosture !== 'local-configured'
-    && draftPosture !== 'cloud-configured';
+    && draftPosture !== 'cloud-configured'
+    && draftPosture !== 'external-configured';
   // The committed intent already matches the draft: Save reads as done until
-  // the owner changes the model or a parameter. A blocked Cloud target stays
-  // savable so the owner can choose it again from the current list.
+  // the owner changes the model or a parameter. A blocked Cloud or External
+  // target stays savable so the owner can choose it again from the current list.
   const draftMatchesCommitted = Boolean(props.currentIntent)
     && Boolean(draftChoice)
     && draftChoice?.id === currentChoice?.id
     && canonicalJson(draftDefaults) === canonicalJson(runtimeAIConfigStructToJson(props.currentIntent?.defaults))
     && !committedCloudBlocked
+    && !committedExternalBlocked
     && !saveFailure;
 
   return (
@@ -1083,6 +1294,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
           dataTestId={`model-config-model-trigger:${props.capabilityContract}`}
           onClick={() => {
             setPickerConnectorRef(connectorRef);
+            setPickerExecutorRef(executorRef);
             setPickerOpen(true);
           }}
         />
@@ -1101,17 +1313,72 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
             searchPlaceholder: props.copy.modelPickerSearchPlaceholder,
             sourceFilterLabel: props.copy.routeLabel,
             loadingLabel: props.copy.modelPickerLoadingLabel,
-            emptyLabel: cloudError || (connectors.length === 0
+            emptyLabel: props.copy.modelPickerEmptyLabel,
+            sourceEmptyLabels: {
+              cloud: cloudError || (connectors.length === 0
                 ? props.copy.cloudNoConnectorsLabel
                 : !pickerConnectorOffered
                   ? props.copy.cloudConnectorSelectionRequired
                   : props.copy.modelPickerEmptyLabel),
+              external: externalError || (executors.length === 0
+                ? props.copy.externalNoExecutorsLabel
+                : !pickerExecutorOffered
+                  ? props.copy.externalExecutorSelectionRequired
+                  : props.copy.modelPickerEmptyLabel),
+            },
             retryLabel: props.copy.retryLabel,
-            sourceLabels: { local: props.copy.localLabel, cloud: props.copy.cloudLabel },
+            sourceLabels: {
+              local: props.copy.localLabel,
+              cloud: props.copy.cloudLabel,
+              external: props.copy.externalLabel,
+            },
             cancelLabel: props.copy.cancelLabel,
             confirmLabel: props.copy.confirmSelectionLabel,
           }}
           renderSourceControls={({ source, isLoading, clearSelection }) => {
+            if (source === 'external') {
+              return (
+                <div className="space-y-2.5">
+                  <InlineAlert tone="warning" data-nimi-model-config-external-picker-notice="true">
+                    {props.copy.externalNoticeDescription}
+                  </InlineAlert>
+                  {executors.length === 0 ? (
+                    !isLoading && !externalError && props.onOpenOwnerConfiguration ? (
+                      <Button
+                        size="sm"
+                        tone="secondary"
+                        onClick={props.onOpenOwnerConfiguration}
+                        data-nimi-model-config-owner-handoff="true"
+                      >
+                        {ownerConfigurationLabel}
+                      </Button>
+                    ) : null
+                  ) : (
+                    <label
+                      className="grid gap-1.5 text-xs font-semibold text-[var(--nimi-text-primary)]"
+                      data-nimi-model-config-external-executor-picker="true"
+                    >
+                      <span>{props.copy.externalExecutorPickerLabel}</span>
+                      <SelectField
+                        aria-label={props.copy.externalExecutorPickerLabel}
+                        value={pickerExecutorOffered ? pickerExecutorRef : ''}
+                        placeholder={props.copy.externalExecutorPickerPlaceholder}
+                        contentLayer="dialog"
+                        options={executors.filter((entry) => entry.state === 'ready').map((entry) => ({
+                          value: entry.executorRef,
+                          label: `${entry.displayName} · ${externalAdapterLabel(entry.adapterKind, props.copy)} · ${externalLocalityLabel(entry.locality, props.copy)}`,
+                        }))}
+                        onValueChange={(value) => {
+                          clearSelection();
+                          setPickerExecutorRef(value);
+                          setExternalError('');
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+              );
+            }
             if (source !== 'cloud') return null;
             if (connectors.length === 0) {
               return !isLoading && !cloudError && props.onOpenOwnerConfiguration ? (
@@ -1180,6 +1447,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
           onConfirm={(choice) => {
             setDraftChoice(choice);
             setConnectorRef(choice.route === 'cloud' ? choice.connectorRef : '');
+            setExecutorRef(choice.route === 'external' ? choice.executorRef : '');
             setSaveFailure(null);
           }}
         />
@@ -1230,6 +1498,43 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
         </div>
       ) : null}
 
+      {draftChoice?.route === 'external' ? (
+        <div
+          className="space-y-3 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-3"
+          data-nimi-model-config-external="true"
+        >
+          <div data-nimi-model-config-external-privacy-notice="true">
+            <div className="text-xs font-semibold text-[var(--nimi-text-primary)]">{props.copy.externalNoticeLabel}</div>
+            <p className="m-0 mt-1 text-[length:var(--nimi-type-overline-size)] leading-relaxed text-[var(--nimi-text-muted)]">
+              {props.copy.externalNoticeDescription}
+            </p>
+          </div>
+          {externalError ? <InlineAlert tone="warning">{externalError}</InlineAlert> : null}
+          <InlineAlert tone="info">
+            <div className="font-semibold">
+              {selectedExecutor
+                ? [
+                    selectedExecutor.displayName,
+                    selectedExecutor.adapterKind ? externalAdapterLabel(selectedExecutor.adapterKind, props.copy) : null,
+                    selectedExecutor.locality ? externalLocalityLabel(selectedExecutor.locality, props.copy) : null,
+                  ].filter(Boolean).join(' · ')
+                : props.copy.externalExecutorSelectionRequired}
+            </div>
+          </InlineAlert>
+          {committedExternalBlocked ? (
+            <div className="space-y-2" data-nimi-model-config-external-blocked="true">
+              <InlineAlert tone="warning">{props.copy.externalBlockedLabel}</InlineAlert>
+              {committedExternalReasons.length > 0 ? (
+                <details className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] p-2 text-xs text-[var(--nimi-text-secondary)]">
+                  <summary className={cn('cursor-pointer rounded-sm font-semibold', FOCUS_RING_CLASS_NAME)}>{props.copy.technicalDetailsLabel}</summary>
+                  <pre className="mt-2 whitespace-pre-wrap break-words font-mono text-[length:var(--nimi-type-overline-size)]">{committedExternalReasons.join('\n')}</pre>
+                </details>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       <CapabilityDefaultsEditor
         capabilityContract={props.capabilityContract}
         value={draftDefaults}
@@ -1246,6 +1551,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
           listPlaceholder: props.copy.defaultsListPlaceholder,
           localEffectivePlaceholder: props.copy.defaultsLocalEffectivePlaceholder,
           cloudEffectivePlaceholder: props.copy.defaultsCloudEffectivePlaceholder,
+          externalEffectivePlaceholder: props.copy.defaultsExternalEffectivePlaceholder,
           randomValue: props.copy.defaultsRandomValue,
         }}
       />
@@ -1264,7 +1570,9 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
                   ? props.copy.localLabel
                   : conflictCurrent.intent?.route.oneofKind === 'cloud'
                     ? `${props.copy.cloudLabel} · ${cloudModelLabel(conflictCurrent.intent) || conflictCurrent.intent.route.cloud.connectorRef}`
-                    : props.copy.notConfiguredLabel,
+                    : conflictCurrent.intent?.route.oneofKind === 'external'
+                      ? `${props.copy.externalLabel} · ${conflictCurrent.intent.route.external.targetRef}`
+                      : props.copy.notConfiguredLabel,
               )}
             </p>
           ) : null}
@@ -1302,7 +1610,8 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
         <Button
           tone="primary"
           disabled={routeDisabled || draftMatchesCommitted || !draftRouteAllowed || !draftChoice || !props.revision
-            || (draftChoice.route === 'cloud' && (!selectedConnector || !exactCloudSelection))}
+            || (draftChoice.route === 'cloud' && (!selectedConnector || !exactCloudSelection))
+            || (draftChoice.route === 'external' && !exactExternalSelection)}
           onClick={() => { void commit(); }}
           data-testid={`model-config-save:${props.capabilityContract}`}
           data-nimi-model-config-saved={draftMatchesCommitted ? 'true' : undefined}
@@ -1310,7 +1619,11 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
           {saving && mutationKind === 'save'
             ? props.copy.savingLabel
             : draftMatchesCommitted ? props.copy.savedLabel
-            : draftChoice?.route === 'cloud' ? props.copy.saveCloudLabel : props.copy.saveLocalLabel}
+            : draftChoice?.route === 'cloud'
+              ? props.copy.saveCloudLabel
+              : draftChoice?.route === 'external'
+                ? props.copy.saveExternalLabel
+                : props.copy.saveLocalLabel}
         </Button>
       </div>
     </div>

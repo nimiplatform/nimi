@@ -36,7 +36,11 @@ export type ModelConfigCapabilityPosture =
   | 'cloud-selection-missing'
   | 'cloud-configuration-blocked'
   | 'cloud-configuration-unavailable'
-  | 'cloud-configured';
+  | 'cloud-configured'
+  | 'external-selection-missing'
+  | 'external-configuration-blocked'
+  | 'external-configuration-unavailable'
+  | 'external-configured';
 
 export type ModelConfigFormattedError = {
   readonly message: string;
@@ -79,8 +83,10 @@ export type ModelConfigCopy = Partial<{
   readonly routeLabel: string;
   readonly localLabel: string;
   readonly cloudLabel: string;
+  readonly externalLabel: string;
   readonly saveLocalLabel: string;
   readonly saveCloudLabel: string;
+  readonly saveExternalLabel: string;
   readonly savingLabel: string;
   readonly savedLabel: string;
   readonly clearLabel: string;
@@ -100,6 +106,7 @@ export type ModelConfigCopy = Partial<{
   readonly defaultsListPlaceholder: string;
   readonly defaultsLocalEffectivePlaceholder: (value: string) => string;
   readonly defaultsCloudEffectivePlaceholder: string;
+  readonly defaultsExternalEffectivePlaceholder: string;
   readonly defaultsRandomValue: string;
   readonly localChoiceDescription: string;
   readonly localSelectedLabel: string;
@@ -128,6 +135,20 @@ export type ModelConfigCopy = Partial<{
   readonly cloudLoadFailed: string;
   readonly cloudBlockedLabel: string;
   readonly cloudCatalogStaleLabel: string;
+  readonly externalExecutorPickerLabel: string;
+  readonly externalExecutorPickerPlaceholder: string;
+  readonly externalExecutorSelectionRequired: string;
+  readonly externalNoExecutorsLabel: string;
+  readonly externalNoticeLabel: string;
+  readonly externalNoticeDescription: string;
+  readonly externalLocalitySameHostLabel: string;
+  readonly externalLocalityLanLabel: string;
+  readonly externalLocalityCloudLabel: string;
+  readonly externalAdapterComfyuiServerLabel: string;
+  readonly externalAdapterComfyApiV2Label: string;
+  readonly externalAdapterOllamaLabel: string;
+  readonly externalLoadFailed: string;
+  readonly externalBlockedLabel: string;
   readonly retryLabel: string;
   readonly loadFailed: string;
   readonly saveFailed: string;
@@ -168,6 +189,7 @@ export type ModelConfigCurrentMachineLocalActionCopy = Readonly<{
   readonly currentConfigEmptyLabel: string;
   readonly currentConfigLocalLabel: string;
   readonly currentConfigCloudLabel: string;
+  readonly currentConfigExternalLabel: string;
   readonly currentConfigUnsetLabel: string;
   readonly failedLabel: string;
   readonly unavailableLabel: string;

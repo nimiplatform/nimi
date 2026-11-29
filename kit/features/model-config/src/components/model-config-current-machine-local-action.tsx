@@ -51,7 +51,9 @@ function configSummary(
       ? copy.currentConfigLocalLabel
       : intent.route.oneofKind === 'cloud'
         ? copy.currentConfigCloudLabel
-        : copy.currentConfigUnsetLabel}`
+        : intent.route.oneofKind === 'external'
+          ? copy.currentConfigExternalLabel
+          : copy.currentConfigUnsetLabel}`
   )).join(', ');
 }
 

@@ -5,7 +5,7 @@ import { FOCUS_RING_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 export type ModelSelectorTriggerProps = {
   readonly label: string | null;
   readonly detail?: string | null;
-  readonly source?: 'local' | 'cloud' | null;
+  readonly source?: 'local' | 'cloud' | 'external' | null;
   readonly detailStatus?: string | null;
   readonly detailTone?: 'success' | 'warning' | 'neutral';
   readonly hoverBorderTone?: 'neutral' | 'success';
@@ -26,6 +26,14 @@ const LOCAL_ICON = (
 const CLOUD_ICON = (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
+  </svg>
+);
+
+const EXTERNAL_ICON = (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="2" y="3" width="20" height="7" rx="2" />
+    <rect x="2" y="14" width="20" height="7" rx="2" />
+    <path d="M6 6.5h.01M6 17.5h.01" />
   </svg>
 );
 
@@ -67,7 +75,7 @@ export function ModelSelectorTrigger({
     >
       {hasModel && source ? (
         <span className="shrink-0 text-[var(--nimi-text-muted)]">
-          {source === 'local' ? LOCAL_ICON : CLOUD_ICON}
+          {source === 'local' ? LOCAL_ICON : source === 'external' ? EXTERNAL_ICON : CLOUD_ICON}
         </span>
       ) : null}
       <span className="min-w-0 flex-1">

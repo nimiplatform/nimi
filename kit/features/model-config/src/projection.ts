@@ -27,6 +27,14 @@ export function modelConfigJsonHasExactCloudTarget(
     && Boolean(exactCloudTargetText(fields.remoteModelCatalogId));
 }
 
+export function modelConfigHasExactExternalTarget(
+  intent: NimiPortableAppAIConfigIntent | null | undefined,
+): boolean {
+  if (intent?.route.oneofKind !== 'external') return false;
+  return Boolean(exactCloudTargetText(intent.route.external.executorRef))
+    && Boolean(exactCloudTargetText(intent.route.external.targetRef));
+}
+
 const LOCAL_CAPABILITY_MISMATCH_REASON = 'AI_LOCAL_CAPABILITY_MISMATCH';
 
 export function modelConfigMissingRequiredFeatures(
@@ -57,6 +65,16 @@ export function modelConfigCapabilityPosture(
     return selection.resource?.oneofKind === 'cloud'
       ? 'cloud-configured'
       : 'cloud-configuration-unavailable';
+  }
+  if (intent.route.oneofKind === 'external') {
+    if (!modelConfigHasExactExternalTarget(intent)) return 'not-configured';
+    if (selection === undefined) return 'external-configured';
+    if (selection === null || selection.state === 'unavailable') return 'external-configuration-unavailable';
+    if (selection.state === 'missing') return 'external-selection-missing';
+    if (selection.state === 'blocked') return 'external-configuration-blocked';
+    return selection.resource?.oneofKind === 'external'
+      ? 'external-configured'
+      : 'external-configuration-unavailable';
   }
   // Protected Apps can configure the shared LocalAgent intent without receiving
   // the separate machine-owner Loadout projection. Only observed absence is a

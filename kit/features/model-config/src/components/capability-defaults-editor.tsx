@@ -17,6 +17,7 @@ export type CapabilityDefaultsEditorCopy = {
   readonly listPlaceholder: string;
   readonly localEffectivePlaceholder: (value: string) => string;
   readonly cloudEffectivePlaceholder: string;
+  readonly externalEffectivePlaceholder?: string;
   readonly randomValue: string;
 };
 
@@ -25,7 +26,7 @@ export type CapabilityDefaultsEditorProps = {
   readonly value: NimiJsonObject;
   readonly onChange: (value: NimiJsonObject) => void;
   readonly copy: CapabilityDefaultsEditorCopy;
-  readonly route: 'local' | 'cloud' | null;
+  readonly route: 'local' | 'cloud' | 'external' | null;
   readonly effectiveDefaults?: Readonly<Record<string, string>> | null;
   readonly disabled?: boolean;
 };
@@ -112,7 +113,7 @@ function DefaultFieldControl(props: {
   readonly rootValue: NimiJsonObject;
   readonly onChange: (value: NimiJsonObject) => void;
   readonly copy: CapabilityDefaultsEditorCopy;
-  readonly route: 'local' | 'cloud' | null;
+  readonly route: 'local' | 'cloud' | 'external' | null;
   readonly effectiveDefaults?: Readonly<Record<string, string>> | null;
   readonly disabled?: boolean;
 }) {
@@ -124,11 +125,13 @@ function DefaultFieldControl(props: {
   const effectiveValue = props.effectiveDefaults?.[parameterPath];
   const unsetPlaceholder = props.route === 'cloud'
     ? props.copy.cloudEffectivePlaceholder
-    : props.route === 'local' && effectiveValue
-      ? props.copy.localEffectivePlaceholder(
-          effectiveValue === 'random' ? props.copy.randomValue : effectiveValue,
-        )
-      : props.copy.unsetLabel;
+    : props.route === 'external'
+      ? (props.copy.externalEffectivePlaceholder ?? props.copy.unsetLabel)
+      : props.route === 'local' && effectiveValue
+        ? props.copy.localEffectivePlaceholder(
+            effectiveValue === 'random' ? props.copy.randomValue : effectiveValue,
+          )
+        : props.copy.unsetLabel;
 
   if (props.field.kind === 'object') {
     const nested = asRecord(value);

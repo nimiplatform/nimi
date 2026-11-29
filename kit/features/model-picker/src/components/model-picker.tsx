@@ -47,6 +47,14 @@ const CLOUD_ICON = (
   </svg>
 );
 
+const EXTERNAL_ICON = (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="2" y="3" width="20" height="7" rx="2" />
+    <rect x="2" y="14" width="20" height="7" rx="2" />
+    <path d="M6 6.5h.01M6 17.5h.01" />
+  </svg>
+);
+
 const CHECK_ICON = (
   <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M4 10l4 4 8-8" />
@@ -124,7 +132,13 @@ function RouteModelPicker<TCandidate>(props: {
             items={state.sourceOptions.map((source) => ({
               value: source,
               label: copy.sourceLabels?.[source] || source,
-              icon: source === 'local' ? LOCAL_ICON : source === 'cloud' ? CLOUD_ICON : undefined,
+              icon: source === 'local'
+                ? LOCAL_ICON
+                : source === 'cloud'
+                  ? CLOUD_ICON
+                  : source === 'external'
+                    ? EXTERNAL_ICON
+                    : undefined,
             }))}
           />
         </div>
@@ -152,7 +166,7 @@ function RouteModelPicker<TCandidate>(props: {
           error={state.error}
           isEmpty={!state.isLoading && !state.error && state.filteredCandidates.length === 0}
           loadingLabel={copy.loadingLabel}
-          emptyLabel={copy.emptyLabel}
+          emptyLabel={copy.sourceEmptyLabels?.[state.sourceFilter] ?? copy.emptyLabel}
           retryLabel={copy.retryLabel}
           onRetry={() => { void state.refresh(); }}
         />

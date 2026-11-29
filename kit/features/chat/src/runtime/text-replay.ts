@@ -66,7 +66,9 @@ export function planAppAiChatReplay(input: {
   const { selection } = input;
   if (selection.capabilityContract !== 'text.generate' || selection.state !== 'ready') throw new Error('The text model is unavailable. Review the model configuration.');
   const features = selection.resource?.oneofKind === 'local' ? selection.resource.local.configuredFeatures
-    : selection.resource?.oneofKind === 'cloud' ? selection.resource.cloud.target.supportedFeatures : [];
+    : selection.resource?.oneofKind === 'cloud' ? selection.resource.cloud.target.supportedFeatures
+      : selection.resource?.oneofKind === 'external' ? selection.resource.external.target.supportedFeatures
+        : [];
   const hasMedia = input.history.some((message) => Array.isArray(message.content) && message.content.some((part) => part.type !== 'text'));
   if (hasMedia && !features.includes('input.image')) throw new Error('This model cannot accept the historical images. Choose an image-capable model or explicitly start a separate text-only conversation; the original media is preserved.');
   const mode = input.executionMode ?? 'stream';

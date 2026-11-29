@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createNimiCloudAIConfigCapabilityIntent,
+  createNimiExternalAIConfigCapabilityIntent,
   createNimiLocalAIConfigCapabilityIntent,
   runtimeAIConfigStructToJson,
   type NimiAIConfigEffectiveSelection,
@@ -121,6 +122,16 @@ async function renderSurface(
             truncated: false,
           };
           if (query.kind === 'preset-voices') return {
+            kind: query.kind,
+            options: [],
+            truncated: false,
+          };
+          if (query.kind === 'external-executors') return {
+            kind: query.kind,
+            options: [],
+            truncated: false,
+          };
+          if (query.kind === 'external-targets') return {
             kind: query.kind,
             options: [],
             truncated: false,
@@ -886,6 +897,7 @@ describe('public Model Config contract', () => {
         truncated: false,
       };
       if (query.kind === 'preset-voices') return { kind: query.kind, options: [], truncated: false };
+      if (query.kind === 'external-executors' || query.kind === 'external-targets') return { kind: query.kind, options: [], truncated: false } as never;
       return {
         kind: query.kind,
         options: [{
@@ -930,6 +942,11 @@ describe('public Model Config contract', () => {
         options: [],
         truncated: false,
       };
+      if (query.kind === 'external-executors' || query.kind === 'external-targets') return {
+        kind: query.kind,
+        options: [],
+        truncated: false,
+      } as never;
       return {
         kind: query.kind,
         options: [{
@@ -981,6 +998,11 @@ describe('public Model Config contract', () => {
         options: [],
         truncated: false,
       };
+      if (query.kind !== 'cloud-targets') return {
+        kind: query.kind,
+        options: [],
+        truncated: false,
+      } as never;
       const target = (providerModelId: string) => ({
         connectorRef: query.connectorRef,
         label: providerModelId,
@@ -1385,5 +1407,142 @@ describe('Model Config capability sections', () => {
     const busyTrigger = container.querySelector('button[aria-label="Configuration"]') as HTMLButtonElement;
     expect(busyTrigger).toBeTruthy();
     expect(busyTrigger.disabled).toBe(true);
+  });
+
+  it.each([
+    ['missing', 'external-selection-missing'],
+    ['blocked', 'external-configuration-blocked'],
+    ['unavailable', 'external-configuration-unavailable'],
+  ] as const)('projects an observed External %s state without reporting it configured', (state, posture) => {
+    const intent = createNimiExternalAIConfigCapabilityIntent({
+      capabilityContract: 'image.generate',
+      executorRef: 'exec-comfy-local',
+      targetRef: 'target-sdxl',
+    });
+    expect(modelConfigCapabilityPosture(intent, {
+      capabilityContract: 'image.generate',
+      state,
+      resource: null,
+      reasons: ['AI_EXTERNAL_EXECUTOR_DISABLED'],
+    })).toBe(posture);
+  });
+
+  it('supports switching to External, displays non-local privacy boundary notice, and saves only executorRef + targetRef', async () => {
+    const onOverwrite = committedOverwrite();
+    const listOptions = vi.fn<ModelConfigListOptions>(async (query) => {
+      if (query.kind === 'local-loadouts') return { kind: query.kind, options: [], truncated: false };
+      if (query.kind === 'cloud-connectors') return { kind: query.kind, options: [], truncated: false };
+      if (query.kind === 'external-executors') return {
+        kind: query.kind,
+        options: [{
+          executorRef: 'exec-comfy-local',
+          displayName: 'Studio ComfyUI',
+          adapterKind: 'comfyui_server',
+          locality: 'same_host',
+          state: 'ready',
+          reasons: [],
+        }],
+        truncated: false,
+      };
+      if (query.kind === 'external-targets') return {
+        kind: query.kind,
+        options: [{
+          executorRef: query.executorRef,
+          targetRef: 'target-sdxl',
+          displayName: 'SDXL Portrait',
+          capabilityContract: query.capabilityContract,
+          adapterKind: 'comfyui_server',
+          locality: 'same_host',
+          supportedFeatures: ['input.image'],
+          state: 'ready',
+          reasons: [],
+          contentSha256: 'b'.repeat(64),
+        }],
+        truncated: false,
+      };
+      return { kind: query.kind, options: [], truncated: false } as never;
+    });
+
+    const node = await renderSurface(onOverwrite, vi.fn(), {
+      listOptions,
+      capabilityContracts: ['image.generate'],
+      initialCapabilityContract: 'image.generate',
+      capabilities: [],
+      effectiveSelections: [],
+    });
+
+    act(() => {
+      (node.querySelector('[data-testid="model-config-model-trigger:image.generate"]') as HTMLButtonElement).click();
+    });
+    await flush();
+
+    const externalTab = Array.from(document.body.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'External') as HTMLButtonElement;
+    expect(externalTab).toBeTruthy();
+    act(() => { externalTab.click(); });
+    await flush();
+
+    expect(document.body.querySelector('[data-nimi-model-config-external-picker-notice="true"]')?.textContent)
+      .toContain('do not inherit Nimi on-device local privacy guarantees');
+
+    await selectField(document.body, 'External executor', 'Studio ComfyUI');
+    expect(listOptions).toHaveBeenCalledWith({
+      kind: 'external-targets',
+      capabilityContract: 'image.generate',
+      executorRef: 'exec-comfy-local',
+    });
+
+    const candidate = document.body.querySelector('[data-nimi-model-picker-source="external"]') as HTMLButtonElement;
+    expect(candidate?.textContent).toContain('SDXL Portrait');
+    act(() => { candidate.click(); });
+    const confirm = Array.from(document.body.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Use selection') as HTMLButtonElement;
+    act(() => { confirm.click(); });
+    await flush();
+
+    const externalCard = node.querySelector('[data-nimi-model-config-external="true"]');
+    expect(externalCard?.textContent).toContain('do not inherit Nimi on-device local privacy guarantees');
+    expect(externalCard?.textContent).toContain('Studio ComfyUI');
+    expect(externalCard?.textContent).toContain('ComfyUI Server');
+    expect(externalCard?.textContent).toContain('Same host');
+
+    act(() => {
+      (node.querySelector('[data-testid="model-config-save:image.generate"]') as HTMLButtonElement).click();
+    });
+    await flush();
+
+    expect(onOverwrite).toHaveBeenCalledTimes(1);
+    const saved = onOverwrite.mock.calls[0]?.[0].capabilities.find(
+      (intent) => intent.capabilityContract === 'image.generate',
+    );
+    expect(saved?.route).toEqual({
+      oneofKind: 'external',
+      external: {
+        executorRef: 'exec-comfy-local',
+        targetRef: 'target-sdxl',
+      },
+    });
+  });
+
+  it('displays blocked status and technical reasons when an External executor becomes disabled', async () => {
+    const intent = createNimiExternalAIConfigCapabilityIntent({
+      capabilityContract: 'text.generate',
+      executorRef: 'exec-ollama-1',
+      targetRef: 'qwen3:8b',
+    });
+    const node = await renderSurface(committedOverwrite(), vi.fn(), {
+      initialCapabilityContract: 'text.generate',
+      capabilities: [intent],
+      effectiveSelections: [{
+        capabilityContract: 'text.generate',
+        state: 'blocked',
+        resource: null,
+        reasons: ['AI_EXTERNAL_EXECUTOR_DISABLED'],
+      }],
+    });
+
+    const blocked = node.querySelector('[data-nimi-model-config-external-blocked="true"]');
+    expect(blocked?.textContent).toContain('This External selection cannot run right now');
+    expect(blocked?.textContent).toContain('AI_EXTERNAL_EXECUTOR_DISABLED');
   });
 });

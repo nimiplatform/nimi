@@ -40,6 +40,7 @@ export type ModelPickerCopy = Partial<{
   readonly allLabel: string;
   readonly loadingLabel: ReactNode;
   readonly emptyLabel: ReactNode;
+  readonly sourceEmptyLabels: Readonly<Record<string, ReactNode>>;
   readonly retryLabel: string;
   readonly sourceLabels: Readonly<Record<string, string>>;
   readonly detailEmptyLabel: string;
