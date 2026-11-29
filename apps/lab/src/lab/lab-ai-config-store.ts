@@ -54,6 +54,14 @@ export function projectLabAIConfigCapabilities(
         route: { oneofKind: 'cloud', cloud: { ...route.cloud } },
       };
     }
+    if (route.oneofKind === 'external' && 'external' in route) {
+      return {
+        capabilityContract: intent.capabilityContract,
+        requiredFeatures: [...intent.requiredFeatures],
+        ...(intent.defaults ? { defaults: intent.defaults } : {}),
+        route: { oneofKind: 'external', external: { ...route.external } },
+      };
+    }
     throw new Error(`AIConfig route is missing for ${intent.capabilityContract}.`);
   });
 }

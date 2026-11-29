@@ -364,7 +364,7 @@ export type StudioFlatRunRecord = StudioRunHistoryRecord & {
 };
 
 export type StudioRunStatusTone = 'success' | 'warning' | 'danger' | 'info';
-export type StudioRunIntentSource = 'local' | 'cloud' | 'unknown';
+export type StudioRunIntentSource = 'local' | 'cloud' | 'external' | 'unknown';
 type StudioNonSuccessRunResult = Extract<StudioCapabilityRunResult, { ok: false }>;
 type StudioNonSuccessHistorySnapshot = Extract<StudioRunHistoryResultSnapshot, { ok: false }>;
 export type StudioRunPromptControlFact = {
@@ -1025,6 +1025,7 @@ export function getStudioRunIntentSource(record: StudioRunHistoryRecord): Studio
   const targetSource = record.runConfig?.target.source;
   if (targetSource === 'local') return 'local';
   if (targetSource === 'cloud') return 'cloud';
+  if (targetSource === 'external') return 'external';
   return 'unknown';
 }
 

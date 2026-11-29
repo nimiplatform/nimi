@@ -1,7 +1,7 @@
 import type { NimiAIConfigEffectiveSelection } from '@nimiplatform/sdk/ai';
 import type { StudioRunHistoryResultSnapshot } from './history.js';
 
-export type StudioRunTargetSource = 'local' | 'cloud' | 'unknown';
+export type StudioRunTargetSource = 'local' | 'cloud' | 'external' | 'unknown';
 
 export type StudioParameterRouteState =
   | { readonly kind: 'supported' }

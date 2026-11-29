@@ -129,6 +129,7 @@
     "source": {
       "local": "本地",
       "cloud": "云端",
+      "external": "外部执行器",
       "unknown": "未知"
     },
     "canceled": "已取消",
@@ -196,9 +197,9 @@
       "voiceUnavailable": "选择的音色已不可用。",
       "catalogStale": "选择这个模型之后，云端模型目录已经更新，保存的选择需要重新确认。本次请求没有发送给云服务。",
       "catalogMismatch": "这个云端嵌入模型没有经过验证的固定输出维度，因此无法运行。本次请求没有发送给云服务。",
-      "connectorDisabled": "此能力使用的云服务连接已停用。本次请求没有发送给云服务。",
-      "connectorCredentialMissing": "此能力使用的云服务连接没有可用的 API 密钥或登录。本次请求没有发送给云服务。",
-      "connectorNotFound": "此能力使用的云服务连接已不存在。本次请求没有发送给云服务。",
+      "connectorDisabled": "所选连接已停用，无法继续访问该服务。",
+      "connectorCredentialMissing": "所选连接缺少可用的凭证，无法继续访问该服务。",
+      "connectorNotFound": "所选连接已不存在，无法继续访问该服务。",
       "configInvalid": "此能力保存的 AI 配置无法在当前 Runtime 中运行，例如所用的云服务已不再支持。",
       "modelNotFound": "所选模型不可用：其云端账户未提供该模型，或没有可用的已准入实现。本次没有生成内容。",
       "localAssetSlotMissing": "这次请求需要一个当前本机 Loadout 尚未绑定的可选伴生模型槽位（如 ControlNet 或多模态视觉投影组件）。本次没有生成内容。",
@@ -240,9 +241,9 @@
       "voiceUnavailable": "打开「参数」选择当前模型兼容的有效音色；重复使用已删除或过期的音色无法恢复它。",
       "catalogStale": "打开 App AI 配置，从当前列表为此能力重新选择模型，然后重新运行。",
       "catalogMismatch": "打开 App AI 配置，选择已验证输出维度的嵌入模型，然后重新运行。",
-      "connectorDisabled": "打开 App AI 配置，改选可用云服务或本机的模型，然后重新运行。",
-      "connectorCredentialMissing": "在 Desktop 的「云服务」中为这个连接添加 API 密钥或重新登录，或打开 App AI 配置改选其他模型，然后重新运行。",
-      "connectorNotFound": "打开 App AI 配置，为此能力重新选择模型，然后重新运行。",
+      "connectorDisabled": "打开 App AI 配置，选择可用的执行来源后重新运行。",
+      "connectorCredentialMissing": "在 Nimi Home 更新该连接的凭证，或在 App AI 配置中选择其他执行来源。",
+      "connectorNotFound": "打开 App AI 配置，为此能力重新选择执行来源。",
       "configInvalid": "打开 App AI 配置，为此能力重新选择模型，然后重新运行。",
       "modelNotFound": "打开 App AI 配置，为此能力选择一个可用的模型，然后重新运行。",
       "localAssetSlotMissing": "打开 App AI 配置切换到已绑定对应伴生槽位的本机 Loadout，或在 Nimi Home 中补齐该伴生模型资产后再重新运行。",
@@ -369,6 +370,7 @@
       "intentSummary": "下次运行 · {{intent}}",
       "routeLocal": "本地",
       "routeCloud": "云端",
+      "routeExternal": "外部执行器",
       "checkingTarget": "正在检查配置",
       "routeUnknown": "路由未知"
     },
@@ -394,7 +396,7 @@
       "runtimeChecking": "正在检查 Runtime",
       "runtimeUnavailable": "Runtime 不可用",
       "targetChanged": "模型配置已更新。请确认当前模型，然后重新运行。",
-      "effectiveTargetUnavailable": "已配置的目标不可用。请检查所选模型或 Loadout。",
+      "effectiveTargetUnavailable": "已配置的执行目标不可用。请在 App AI 配置中检查所选来源。",
       "retryPreparation": "重新检查"
     },
     "drawerError": {

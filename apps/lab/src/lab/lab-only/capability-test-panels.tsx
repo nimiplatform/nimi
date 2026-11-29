@@ -252,7 +252,9 @@ export function LabTextExchangeParameterPanel(props: StudioParameterPanelProps) 
     ? resource.local.textBehaviors
     : resource?.oneofKind === 'cloud'
       ? (resource.cloud.target.textBehaviors ?? [])
-      : [];
+      : resource?.oneofKind === 'external'
+        ? (resource.external.target.textBehaviors ?? [])
+        : [];
   const activeBehaviorKind = scenario === 'tool-call' ? 'tool-use' : 'structured-output';
   const activeBehavior = behaviors.find((item) => item.kind === activeBehaviorKind);
   const behaviorSummary = activeBehavior

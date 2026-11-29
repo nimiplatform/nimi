@@ -129,6 +129,7 @@
     "source": {
       "local": "Local",
       "cloud": "Cloud",
+      "external": "External",
       "unknown": "Unknown"
     },
     "canceled": "Canceled",
@@ -196,9 +197,9 @@
       "voiceUnavailable": "The selected voice is no longer available.",
       "catalogStale": "The cloud model catalog changed after this model was chosen, so the saved choice has to be confirmed again. Nothing was sent to the cloud service.",
       "catalogMismatch": "This cloud embedding model has no verified fixed output size, so it cannot run. Nothing was sent to the cloud service.",
-      "connectorDisabled": "The cloud connection this capability uses is turned off. Nothing was sent to the cloud service.",
-      "connectorCredentialMissing": "The cloud connection this capability uses has no usable API key or sign-in. Nothing was sent to the cloud service.",
-      "connectorNotFound": "The cloud connection this capability uses no longer exists. Nothing was sent to the cloud service.",
+      "connectorDisabled": "The selected connection is disabled. Further requests to this service are blocked.",
+      "connectorCredentialMissing": "The selected connection needs valid credentials for further requests.",
+      "connectorNotFound": "The selected connection no longer exists. Further requests to this service are blocked.",
       "configInvalid": "This capability's saved AI configuration can't run on the current Runtime, for example because its cloud service is no longer supported.",
       "modelNotFound": "The selected model is not available: its cloud account does not offer it, or no admitted implementation exists for it. Nothing was generated.",
       "localAssetSlotMissing": "This request requires an optional companion model slot (such as ControlNet or multimodal vision projection) that is not bound in the current local Loadout. Nothing was generated.",
@@ -240,9 +241,9 @@
       "voiceUnavailable": "Open Parameters and choose an active voice compatible with this speech model. Repeating the deleted or expired voice request cannot restore it.",
       "catalogStale": "Open App AI configuration, choose this capability's model again from the current list, then run it again.",
       "catalogMismatch": "Open App AI configuration and choose an embedding model with a verified output size, then run it again.",
-      "connectorDisabled": "Open App AI configuration and choose a model from an available cloud service or this device, then run it again.",
-      "connectorCredentialMissing": "In Desktop Cloud Services, add an API key to this connection or sign in to it again, or open App AI configuration and choose another model, then run it again.",
-      "connectorNotFound": "Open App AI configuration, choose a model for this capability again, then run it again.",
+      "connectorDisabled": "Open App AI configuration, choose an available execution source, and run again.",
+      "connectorCredentialMissing": "Update the connection credentials in Nimi Home or choose another execution source in App AI configuration.",
+      "connectorNotFound": "Open App AI configuration and choose an execution source for this capability again.",
       "configInvalid": "Open App AI configuration, choose a model for this capability again, then run it again.",
       "modelNotFound": "Open App AI configuration, choose an available model for this capability, then run it again.",
       "localAssetSlotMissing": "Open App AI configuration to switch to a local Loadout with that companion slot bound, or bind the missing companion asset in Nimi Home and run again.",
@@ -369,6 +370,7 @@
       "intentSummary": "Next run · {{intent}}",
       "routeLocal": "Local",
       "routeCloud": "Cloud",
+      "routeExternal": "External",
       "checkingTarget": "Checking configuration",
       "routeUnknown": "Route unknown"
     },
@@ -394,7 +396,7 @@
       "runtimeChecking": "Checking Runtime",
       "runtimeUnavailable": "Runtime unavailable",
       "targetChanged": "The model configuration changed. Review the current model, then run again.",
-      "effectiveTargetUnavailable": "The configured target is unavailable. Check the selected model or Loadout.",
+      "effectiveTargetUnavailable": "The configured target is unavailable. Check its source in App AI configuration.",
       "retryPreparation": "Check again"
     },
     "drawerError": {

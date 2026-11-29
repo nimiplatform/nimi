@@ -3,6 +3,7 @@ import type { NimiPortableAppAIConfig } from '@nimiplatform/sdk/ai';
 import {
   findStudioCapabilityIntent,
   studioCloudIntentHasExactTarget,
+  studioExternalIntentHasExactTarget,
 } from './ai-config.js';
 import type { StudioRunTargetSummary } from './history.js';
 import type { StudioCapabilityDescriptor } from './module-registration.js';
@@ -111,13 +112,23 @@ export function createStudioRunTargetSummary(input: {
       canDispatch: true,
     };
   }
+  if (intent.route.oneofKind === 'external' && studioExternalIntentHasExactTarget(intent)) {
+    return {
+      ...base,
+      status: 'configured',
+      source: 'external',
+      intentLabel: 'External',
+      detail: 'The App owner committed a registered External executor and target. External executors run outside Nimi and do not inherit Nimi on-device local privacy guarantees.',
+      canDispatch: true,
+    };
+  }
 
   return {
     ...base,
     status: 'blocked',
     source: 'unknown',
     intentLabel: 'Invalid configuration',
-    detail: 'The capability has no supported Local or Cloud intent.',
+    detail: 'The capability has no supported Local, Cloud, or External intent.',
     canDispatch: false,
   };
 }

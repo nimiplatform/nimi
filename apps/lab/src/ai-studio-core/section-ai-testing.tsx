@@ -325,14 +325,18 @@ function TextStudioShell({
             ? 'local'
             : refreshedResource?.oneofKind === 'cloud'
               ? 'cloud'
-              : 'unknown';
+              : refreshedResource?.oneofKind === 'external'
+                ? 'external'
+                : 'unknown';
           const refreshedTargetRef = refreshedResource?.oneofKind === 'local'
             ? refreshedResource.local.loadoutRef
             : refreshedResource?.oneofKind === 'cloud'
               ? (typeof refreshedResource.cloud.target.providerModelTarget.providerModelId === 'string'
                   ? refreshedResource.cloud.target.providerModelTarget.providerModelId
                   : undefined)
-              : undefined;
+              : refreshedResource?.oneofKind === 'external'
+                ? `${refreshedResource.external.executor.executorRef}:${refreshedResource.external.target.targetRef}`
+                : undefined;
           if (refreshedSelection.localLoadoutRevision !== runTarget.effectiveSelection?.localLoadoutRevision
             || (refreshedSource !== 'unknown' && refreshedSource !== runTarget.source)
             || (runTarget.targetRef && refreshedTargetRef && refreshedTargetRef !== runTarget.targetRef)) {

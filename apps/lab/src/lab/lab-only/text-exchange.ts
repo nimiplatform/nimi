@@ -56,7 +56,9 @@ export function supportsLabTextExchange(
   if (scenario === 'tool-call') {
     const resource = selection.resource;
     const behaviors = resource?.oneofKind === 'local' ? resource.local.textBehaviors
-      : resource?.oneofKind === 'cloud' ? resource.cloud.target.textBehaviors : undefined;
+      : resource?.oneofKind === 'cloud' ? resource.cloud.target.textBehaviors
+        : resource?.oneofKind === 'external' ? resource.external.target.textBehaviors
+          : undefined;
     const tool = behaviors?.find(entry => entry.kind === 'tool-use' && entry.configurationState === 'configured')?.configuredToolUse;
     return Boolean(tool?.supportsToolResultRoundTrip && (delivery === 'sync' ? tool.supportsSync : tool.supportsStream));
   }

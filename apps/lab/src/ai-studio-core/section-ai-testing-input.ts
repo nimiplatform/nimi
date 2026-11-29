@@ -43,6 +43,9 @@ export function textStudioMediaInputAvailable(snapshot: NimiAIConfigSnapshot, me
   if (resource?.oneofKind === 'local') {
     return resource.local.state === 'ready' && (required ? resource.local.configuredFeatures.includes(required) && resource.local.implementationSupportedFeatures.includes(required) : ['input.image', 'input.audio', 'input.video'].some((feature) => resource.local.configuredFeatures.includes(feature) && resource.local.implementationSupportedFeatures.includes(feature)));
   }
+  if (resource?.oneofKind === 'external') {
+    return resource.external.target.state === 'ready' && (required ? resource.external.target.supportedFeatures.includes(required) : ['input.image', 'input.audio', 'input.video'].some((feature) => resource.external.target.supportedFeatures.includes(feature)));
+  }
   return false;
 }
 

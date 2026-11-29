@@ -80,7 +80,7 @@
     "mismatchLabel": "功能不匹配",
     "runtimeConnected": "已连接 Runtime",
     "runtimeUnavailable": "Runtime 不可用",
-    "headerDescription": "为各项能力选择本地或云端路由，再保存 Nimi Lab 的 AI 设置。",
+    "headerDescription": "为各项能力选择执行来源，再保存 Nimi Lab 的 AI 设置。",
     "footerNote": "相同配置也可以在 Nimi Desktop 中统一查看和管理。"
   }
 }

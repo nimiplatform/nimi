@@ -80,7 +80,7 @@
     "mismatchLabel": "Feature mismatch",
     "runtimeConnected": "Connected to Runtime",
     "runtimeUnavailable": "Runtime unavailable",
-    "headerDescription": "Choose a Local or Cloud route for each capability, then save Nimi Lab’s AI settings.",
+    "headerDescription": "Choose an execution source for each capability, then save Nimi Lab’s AI settings.",
     "footerNote": "You can also view and manage this configuration centrally in Nimi Desktop."
   }
 }

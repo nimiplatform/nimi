@@ -79,10 +79,20 @@ test('lab refreshes the canonical AIConfig projection when another manager retur
 test('lab clones the immutable AIConfig projection for the Kit editor', async () => {
   const { projectLabAIConfigCapabilities } = await importBehaviorModule('lab/lab-ai-config-store.js');
   const intent = localIntent('text.generate');
-  const projected = projectLabAIConfigCapabilities([intent]);
-  assert.deepEqual(projected, [intent]);
+  const externalIntent = {
+    capabilityContract: 'image.generate',
+    requiredFeatures: ['seed'],
+    route: {
+      oneofKind: 'external',
+      external: { executorRef: 'ext_comfy_lan', targetRef: 'wf_flux_dev' },
+    },
+  };
+  const projected = projectLabAIConfigCapabilities([intent, externalIntent]);
+  assert.deepEqual(projected, [intent, externalIntent]);
   assert.notEqual(projected[0], intent);
   assert.notEqual(projected[0].requiredFeatures, intent.requiredFeatures);
+  assert.notEqual(projected[1], externalIntent);
+  assert.notEqual(projected[1].route.external, externalIntent.route.external);
 });
 
 test('lab shared Model Config inventory covers every Lab entry and deduplicates studio aliases', async () => {
@@ -407,4 +417,63 @@ test('lab run history presents only the configured capability intent', async () 
   };
   assert.equal(getStudioRunIntentSource(record), 'local');
   assert.equal(getStudioRunIntentLabel(record), 'Local');
+
+  const externalRecord = {
+    ...record,
+    id: 'run-external-intent',
+    runConfig: {
+      ...record.runConfig,
+      target: {
+        ...record.runConfig.target,
+        source: 'external',
+        intentLabel: 'External',
+      },
+    },
+  };
+  assert.equal(getStudioRunIntentSource(externalRecord), 'external');
+  assert.equal(getStudioRunIntentLabel(externalRecord), 'External');
+});
+
+test('lab admits an exact External executor and target with explicit non-local notice and blocks incomplete External intent', async () => {
+  const { createLabRunTargetSummary } = await importBehaviorModule('lab/lab-run-target.js');
+  const capability = {
+    id: 'image.generate', label: 'Image Generate', group: 'media', section: 'image', summary: '', surface: '', execution: 'runtime-sdk', capabilityContract: 'image.generate',
+  };
+  const runtime = { status: 'connected', mode: 'electron-local-app', detail: 'connected' };
+  const externalIntent = {
+    capabilityContract: 'image.generate',
+    requiredFeatures: [],
+    route: {
+      oneofKind: 'external',
+      external: {
+        executorRef: 'ext_comfy_lan',
+        targetRef: 'wf_flux_dev',
+      },
+    },
+  };
+
+  const configured = createLabRunTargetSummary({ capability, runtime, config: config(externalIntent) });
+  assert.equal(configured.status, 'configured');
+  assert.equal(configured.source, 'external');
+  assert.equal(configured.intentLabel, 'External');
+  assert.equal(configured.canDispatch, true);
+  assert.match(configured.detail, /External executor/u);
+  assert.match(configured.detail, /do not inherit Nimi on-device local privacy guarantees/u);
+
+  const missingTarget = {
+    capabilityContract: 'image.generate',
+    requiredFeatures: [],
+    route: {
+      oneofKind: 'external',
+      external: {
+        executorRef: 'ext_comfy_lan',
+        targetRef: '   ',
+      },
+    },
+  };
+  const blocked = createLabRunTargetSummary({ capability, runtime, config: config(missingTarget) });
+  assert.equal(blocked.status, 'blocked');
+  assert.equal(blocked.source, 'unknown');
+  assert.equal(blocked.canDispatch, false);
+  assert.equal(blocked.intentLabel, 'Invalid configuration');
 });

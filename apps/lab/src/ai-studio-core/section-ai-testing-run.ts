@@ -82,7 +82,8 @@ export function studioConfiguredTargetLabel(
   if (target?.status === 'checking') return translate('Studio.composer.checkingTarget');
   const route = target?.source === 'local' ? translate('Studio.composer.routeLocal')
     : target?.source === 'cloud' ? translate('Studio.composer.routeCloud')
-      : translate('Studio.composer.routeUnknown');
+      : target?.source === 'external' ? translate('Studio.composer.routeExternal')
+        : translate('Studio.composer.routeUnknown');
   return target?.targetLabel ? `${route} · ${target.targetLabel}` : route;
 }
 
@@ -212,12 +213,17 @@ export function useStudioRunTargetSummary(
     const configuredCloudModel = intent?.route.oneofKind === 'cloud'
       ? runtimeAIConfigStructToJson(intent.route.cloud.providerModelTarget).providerModelId
       : undefined;
+    const configuredExternalTarget = intent?.route.oneofKind === 'external'
+      ? intent.route.external.targetRef
+      : undefined;
     const label = resource?.oneofKind === 'local' ? resource.local.label
       : resource?.oneofKind === 'cloud' ? resource.cloud.target.label
-        : configuredCloudModel;
+        : resource?.oneofKind === 'external' ? resource.external.target.displayName
+          : configuredCloudModel ?? configuredExternalTarget;
     const targetLabel = typeof label === 'string' && label.trim() ? label : undefined;
     const targetRef = resource?.oneofKind === 'local' ? resource.local.loadoutRef
-      : typeof configuredCloudModel === 'string' ? configuredCloudModel : undefined;
+      : resource?.oneofKind === 'external' ? `${resource.external.executor.executorRef}:${resource.external.target.targetRef}`
+        : typeof configuredCloudModel === 'string' ? configuredCloudModel : configuredExternalTarget;
     const recordedConfig = {
       targetLabel,
       targetRef,

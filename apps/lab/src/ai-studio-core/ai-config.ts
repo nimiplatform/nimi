@@ -102,6 +102,18 @@ export function studioCloudIntentHasExactTarget(
     && exactText(target.remoteModelCatalogId);
 }
 
+export function studioExternalIntentHasExactTarget(
+  intent: NimiPortableAppAIConfigIntent,
+): boolean {
+  if (intent.route.oneofKind !== 'external') return false;
+  const route = intent.route;
+  if (!('external' in route)) return false;
+  const exactText = (value: unknown): boolean => (
+    typeof value === 'string' && value.length > 0 && value.trim() === value
+  );
+  return exactText(route.external.executorRef) && exactText(route.external.targetRef);
+}
+
 function isStudioAIConfigNotFound(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const record = error as Record<string, unknown>;

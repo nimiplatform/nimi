@@ -24,6 +24,7 @@ await build({
 const {
   canCancelStudioCapabilityRun,
   hasStudioCapabilityRunInput,
+  textStudioMediaInputAvailable,
   usesVerbatimStudioPrompt,
 } = await import(
   pathToFileURL(path.join(buildDir, 'section-ai-testing-input.mjs')).href
@@ -80,4 +81,43 @@ test('streamed text and async result kinds expose the product cancellation actio
   // A synchronous decision call honors its AbortSignal, so it can be stopped.
   assert.equal(canCancelStudioCapabilityRun({ capabilityId: 'text.decide', resultKind: 'text-decision' }), true);
   assert.equal(canCancelStudioCapabilityRun({ capabilityId: 'text.embed', resultKind: 'embedding' }), false);
+});
+
+test('external text.generate selections expose media inputs strictly from ready target supportedFeatures', () => {
+  const readySnapshot = {
+    config: null,
+    revision: '1',
+    effectiveSelections: [{
+      capabilityContract: 'text.generate',
+      state: 'ready',
+      resource: {
+        oneofKind: 'external',
+        external: {
+          executor: {
+            executorRef: 'ext_ollama_lan',
+            displayName: 'LAN Ollama',
+            adapterKind: 'ollama',
+            locality: 'lan',
+            state: 'ready',
+            reasons: [],
+          },
+          target: {
+            executorRef: 'ext_ollama_lan',
+            targetRef: 'ollama:qwen3-vl:8b',
+            displayName: 'Qwen3 VL 8B',
+            capabilityContract: 'text.generate',
+            adapterKind: 'ollama',
+            locality: 'lan',
+            supportedFeatures: ['input.image'],
+            state: 'ready',
+            reasons: [],
+          },
+        },
+      },
+      reasons: [],
+    }],
+  };
+  assert.equal(textStudioMediaInputAvailable(readySnapshot), true);
+  assert.equal(textStudioMediaInputAvailable(readySnapshot, 'image/png'), true);
+  assert.equal(textStudioMediaInputAvailable(readySnapshot, 'audio/wav'), false);
 });

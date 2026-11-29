@@ -201,7 +201,12 @@ function ImageFields(props: StudioParameterPanelProps) {
         ? ('ready' as const)
         : ('slot-missing' as const);
     }
-    return selection.resource.cloud.target.supportedFeatures.includes('input.image')
+    if (selection.resource.oneofKind === 'cloud') {
+      return selection.resource.cloud.target.supportedFeatures.includes('input.image')
+        ? ('ready' as const)
+        : ('unsupported' as const);
+    }
+    return selection.resource.external.target.supportedFeatures.includes('input.image')
       ? ('ready' as const)
       : ('unsupported' as const);
   })();

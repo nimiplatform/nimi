@@ -314,6 +314,7 @@ export function CapabilityRunHistory({
     const source = getStudioRunIntentSource(record);
     if (source === 'local') return t('History.source.local');
     if (source === 'cloud') return t('History.source.cloud');
+    if (source === 'external') return t('History.source.external');
     return t('History.source.unknown');
   }
 
