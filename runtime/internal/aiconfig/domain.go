@@ -118,8 +118,12 @@ func canonicalizeCapability(capability *runtimev1.AIConfigCapabilityIntent) erro
 		if err := validateCloudIntent(route.Cloud); err != nil {
 			return fmt.Errorf("capability %q: %w", contract, err)
 		}
+	case *runtimev1.AIConfigCapabilityIntent_External:
+		if err := validateExternalIntent(route.External); err != nil {
+			return fmt.Errorf("capability %q: %w", contract, err)
+		}
 	default:
-		return fmt.Errorf("capability %q: route must be Local or Cloud", contract)
+		return fmt.Errorf("capability %q: route must be Local, Cloud, or External", contract)
 	}
 	return nil
 }
@@ -184,6 +188,28 @@ func validateCloudIntent(cloud *runtimev1.AIConfigCloudIntent) error {
 		if value == nil || value.GetStringValue() == "" || strings.TrimSpace(value.GetStringValue()) != value.GetStringValue() {
 			return fmt.Errorf("provider_model_target.%s is required", key)
 		}
+	}
+	return nil
+}
+
+func validateExternalIntent(external *runtimev1.AIConfigExternalIntent) error {
+	if external == nil {
+		return fmt.Errorf("External intent is required for External route")
+	}
+	if len(external.ProtoReflect().GetUnknown()) != 0 {
+		return fmt.Errorf("External intent contains unknown wire fields")
+	}
+	if err := requireExactNonEmpty("executor_ref", external.GetExecutorRef()); err != nil {
+		return err
+	}
+	if err := requireExactNonEmpty("target_ref", external.GetTargetRef()); err != nil {
+		return err
+	}
+	if isExplicitMachinePrivateReference(external.GetExecutorRef()) || isExplicitMachinePrivateReference(external.GetTargetRef()) {
+		return fmt.Errorf("External intent contains a machine-private value")
+	}
+	if isURLReference(external.GetExecutorRef()) || isURLReference(external.GetTargetRef()) {
+		return fmt.Errorf("External intent must not contain URL destinations")
 	}
 	return nil
 }
@@ -266,7 +292,7 @@ var forbiddenDefaultsKeys = map[string]struct{}{
 	"binding": {}, "bindingid": {}, "bindings": {}, "configurationid": {}, "connector": {},
 	"connectorgrant": {}, "connectorgrantid": {}, "connectorid": {}, "credential": {}, "credentials": {},
 	"driver": {}, "driverdialect": {}, "driverid": {}, "endpoint": {}, "engine": {}, "enginekind": {},
-	"exactbinding": {}, "executionhost": {}, "filepath": {}, "grant": {}, "grantid": {}, "health": {}, "host": {},
+	"exactbinding": {}, "executionhost": {}, "executor": {}, "executorid": {}, "executorref": {}, "filepath": {}, "grant": {}, "grantid": {}, "health": {}, "host": {},
 	"implementation": {}, "implementationid": {}, "lcc": {},
 	"localasset": {}, "localassetid": {}, "localcapabilityconfiguration": {}, "localcapabilityconfigurationid": {},
 	"localpath": {}, "mainmodel": {}, "mmproj": {}, "model": {}, "modelid": {}, "modelpath": {}, "node": {},
@@ -284,7 +310,7 @@ var forbiddenCloudTargetKeys = map[string]struct{}{
 	"authorization": {}, "authorizationheader": {}, "authtoken": {}, "baseurl": {}, "bearer": {}, "clientsecret": {},
 	"binding": {}, "bindingid": {}, "connector": {}, "connectorgrant": {}, "connectorgrantid": {}, "connectorid": {},
 	"credential": {}, "credentials": {}, "driver": {}, "driverdialect": {}, "driverid": {}, "endpoint": {},
-	"engine": {}, "enginekind": {}, "executionhost": {}, "filepath": {}, "grant": {}, "grantid": {}, "health": {},
+	"engine": {}, "enginekind": {}, "executionhost": {}, "executor": {}, "executorid": {}, "executorref": {}, "filepath": {}, "grant": {}, "grantid": {}, "health": {},
 	"host":       {},
 	"localasset": {}, "localassetid": {}, "localpath": {}, "node": {}, "nodeid": {}, "password": {}, "path": {},
 	"privatekey": {}, "probe": {}, "proberesult": {}, "process": {}, "processstate": {}, "providersecret": {},
@@ -308,6 +334,14 @@ func isExplicitMachinePrivateReference(value string) bool {
 	return strings.HasPrefix(lower, "file://") ||
 		strings.HasPrefix(lower, "local-asset:") ||
 		strings.HasPrefix(lower, "local_asset:")
+}
+
+func isURLReference(value string) bool {
+	lower := strings.ToLower(strings.TrimSpace(value))
+	return strings.HasPrefix(lower, "http://") ||
+		strings.HasPrefix(lower, "https://") ||
+		strings.HasPrefix(lower, "ws://") ||
+		strings.HasPrefix(lower, "wss://")
 }
 
 func requireExactNonEmpty(name string, value string) error {

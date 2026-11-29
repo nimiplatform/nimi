@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"unicode"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimeidentity"
@@ -36,6 +37,9 @@ type Intent struct {
 	// CloudTarget remains for Runtime-private non-AIConfig callers that already
 	// captured a connector/catalog binding. AIConfig conversion never writes it.
 	CloudTarget *runtimeidentity.CloudTarget
+	// External executor and target references for ROUTE_POLICY_EXTERNAL.
+	ExternalExecutorRef string
+	ExternalTargetRef   string
 }
 
 func (i Intent) IsLocal() bool {
@@ -57,6 +61,12 @@ func (i Intent) IsAIConfigCloud() bool {
 		strings.TrimSpace(i.ConnectorRef) != "" &&
 		i.CloudImplementation != nil && exactImplementation(i.CloudImplementation) &&
 		len(i.ProviderModelTarget.GetFields()) > 0
+}
+
+func (i Intent) IsExternal() bool {
+	return i.Route == runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL &&
+		exactCanonicalText(i.ExternalExecutorRef) &&
+		exactCanonicalText(i.ExternalTargetRef)
 }
 
 func (i Intent) ModelID() string {
@@ -81,13 +91,16 @@ func (i Intent) ConnectorID() string {
 
 func Clone(input Intent) Intent {
 	out := Intent{
-		AppConfigRef: input.AppConfigRef, AppConfigRevision: input.AppConfigRevision,
-		CapabilityContract: strings.TrimSpace(input.CapabilityContract),
-		RequiredFeatures:   append([]string(nil), input.RequiredFeatures...),
-		Route:              input.Route,
-		LocalLoadoutRef:    strings.TrimSpace(input.LocalLoadoutRef),
-		ConnectorRef:       strings.TrimSpace(input.ConnectorRef),
-		CloudTarget:        input.CloudTarget.Clone(),
+		AppConfigRef:        input.AppConfigRef,
+		AppConfigRevision:   input.AppConfigRevision,
+		CapabilityContract:  strings.TrimSpace(input.CapabilityContract),
+		RequiredFeatures:    append([]string(nil), input.RequiredFeatures...),
+		Route:               input.Route,
+		LocalLoadoutRef:     strings.TrimSpace(input.LocalLoadoutRef),
+		ConnectorRef:        strings.TrimSpace(input.ConnectorRef),
+		CloudTarget:         input.CloudTarget.Clone(),
+		ExternalExecutorRef: strings.TrimSpace(input.ExternalExecutorRef),
+		ExternalTargetRef:   strings.TrimSpace(input.ExternalTargetRef),
 	}
 	if input.Defaults != nil {
 		out.Defaults, _ = proto.Clone(input.Defaults).(*structpb.Struct)
@@ -134,9 +147,31 @@ func FromCapability(capability *runtimev1.AIConfigCapabilityIntent) (Intent, err
 		out.CloudImplementation, _ = proto.Clone(route.Cloud.GetImplementation()).(*runtimev1.CapabilityImplementationIdentity)
 		out.ProviderModelTarget, _ = proto.Clone(route.Cloud.GetProviderModelTarget()).(*structpb.Struct)
 		return out, nil
+	case *runtimev1.AIConfigCapabilityIntent_External:
+		if route.External == nil || len(route.External.ProtoReflect().GetUnknown()) != 0 ||
+			!exactCanonicalText(route.External.GetExecutorRef()) ||
+			!exactCanonicalText(route.External.GetTargetRef()) {
+			return Intent{}, fmt.Errorf("AIConfig External executor_ref and target_ref are required")
+		}
+		out.Route = runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL
+		out.ExternalExecutorRef = route.External.GetExecutorRef()
+		out.ExternalTargetRef = route.External.GetTargetRef()
+		return out, nil
 	default:
 		return Intent{}, fmt.Errorf("AIConfig capability route is required")
 	}
+}
+
+func exactCanonicalText(value string) bool {
+	if value == "" || strings.TrimSpace(value) != value {
+		return false
+	}
+	for _, r := range value {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
 }
 
 func exactImplementation(value *runtimev1.CapabilityImplementationIdentity) bool {

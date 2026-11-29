@@ -78,7 +78,7 @@ func TestCanonicalizeEnforcesLocalCloudStructure(t *testing.T) {
 
 	missingRoute := localIntent(t, "image.generate", nil, nil)
 	missingRoute.Route = nil
-	assertCanonicalizeFails(t, missingRoute, "route must be Local or Cloud")
+	assertCanonicalizeFails(t, missingRoute, "route must be Local, Cloud, or External")
 
 	cloudWithSecretTarget := cloudIntent(t, "image.generate")
 	cloudWithSecretTarget.GetCloud().ProviderModelTarget = mustStruct(t, map[string]any{"provider": "provider-a", "api_key": "secret"})
@@ -113,6 +113,51 @@ func TestCanonicalizeRejectsRemovedLocalLoadoutWireField(t *testing.T) {
 	capability.GetLocal().ProtoReflect().SetUnknown(unknown)
 
 	assertCanonicalizeFails(t, capability, "Local intent contains unknown wire fields")
+}
+
+func TestCanonicalizeExternalIntentStructure(t *testing.T) {
+	validComfy := externalIntent(t, "image.generate", "exec-comfy-local", "target-sdxl-portrait", []string{"input.image"})
+	validOllamaChat := externalIntent(t, "text.generate", "exec-ollama-lan", "qwen3:8b", nil)
+	validOllamaEmbed := externalIntent(t, "text.embed", "exec-ollama-lan", "nomic-embed-text:latest", nil)
+	canonical, err := Canonicalize(&runtimev1.AIConfig{
+		Owner: appOwner("app.external"),
+		Capabilities: []*runtimev1.AIConfigCapabilityIntent{
+			validOllamaChat,
+			validComfy,
+			validOllamaEmbed,
+		},
+	})
+	if err != nil {
+		t.Fatalf("valid External intents: %v", err)
+	}
+	if len(canonical.GetCapabilities()) != 3 {
+		t.Fatalf("capabilities count = %d, want 3", len(canonical.GetCapabilities()))
+	}
+	if got := canonical.GetCapabilities()[0].GetExternal(); got == nil || got.GetExecutorRef() != "exec-comfy-local" || got.GetTargetRef() != "target-sdxl-portrait" {
+		t.Fatalf("unexpected canonical external intent: %+v", got)
+	}
+
+	if err := validateExternalIntent(nil); err == nil || !strings.Contains(err.Error(), "External intent is required") {
+		t.Fatalf("validateExternalIntent(nil) = %v, want External intent is required", err)
+	}
+	assertCanonicalizeFails(t, &runtimev1.AIConfigCapabilityIntent{
+		CapabilityContract: "image.generate",
+		Route:              &runtimev1.AIConfigCapabilityIntent_External{External: nil},
+	}, "executor_ref must be non-empty canonical text")
+	assertCanonicalizeFails(t, externalIntent(t, "image.generate", "", "target-1", nil), "executor_ref must be non-empty canonical text")
+	assertCanonicalizeFails(t, externalIntent(t, "image.generate", " exec-1", "target-1", nil), "executor_ref must be non-empty canonical text")
+	assertCanonicalizeFails(t, externalIntent(t, "image.generate", "exec-1", "", nil), "target_ref must be non-empty canonical text")
+	assertCanonicalizeFails(t, externalIntent(t, "image.generate", "exec-1", "target-1 ", nil), "target_ref must be non-empty canonical text")
+	assertCanonicalizeFails(t, externalIntent(t, "image.generate", "http://127.0.0.1:8188", "target-1", nil), "must not contain URL destinations")
+	assertCanonicalizeFails(t, externalIntent(t, "image.generate", "exec-1", "https://cloud.comfy.org/wf", nil), "must not contain URL destinations")
+	assertCanonicalizeFails(t, externalIntent(t, "image.generate", "file:///tmp/exec", "target-1", nil), "machine-private value")
+	assertCanonicalizeFails(t, localIntent(t, "image.generate", nil, map[string]any{"executorRef": "exec-1"}), "canonical AIConfig")
+
+	withUnknown := externalIntent(t, "image.generate", "exec-1", "target-1", nil)
+	unknown := protowire.AppendTag(nil, 3, protowire.BytesType)
+	unknown = protowire.AppendString(unknown, "unadmitted-revision")
+	withUnknown.GetExternal().ProtoReflect().SetUnknown(unknown)
+	assertCanonicalizeFails(t, withUnknown, "External intent contains unknown wire fields")
 }
 
 func TestCanonicalizeRejectsDuplicateAndForbiddenLocalTruth(t *testing.T) {
@@ -190,6 +235,18 @@ func cloudIntent(t *testing.T, contract string) *runtimev1.AIConfigCapabilityInt
 				"providerModelId":      "image-1",
 				"remoteModelCatalogId": "remote-model-catalog-image-1",
 			}),
+		}},
+	}
+}
+
+func externalIntent(t *testing.T, contract, executorRef, targetRef string, features []string) *runtimev1.AIConfigCapabilityIntent {
+	t.Helper()
+	return &runtimev1.AIConfigCapabilityIntent{
+		CapabilityContract: contract,
+		RequiredFeatures:   features,
+		Route: &runtimev1.AIConfigCapabilityIntent_External{External: &runtimev1.AIConfigExternalIntent{
+			ExecutorRef: executorRef,
+			TargetRef:   targetRef,
 		}},
 	}
 }

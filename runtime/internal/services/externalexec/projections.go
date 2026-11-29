@@ -1,0 +1,783 @@
+package externalexec
+
+import (
+	"context"
+	"errors"
+	"sort"
+	"strings"
+	"time"
+
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"google.golang.org/grpc/codes"
+)
+
+const (
+	discoveryCacheTTL   = 15 * time.Second
+	maxSafeJSIntegerU64 = uint64(9007199254740991)
+)
+
+// ResolvedExecution holds the validated endpoint and target definition resolved
+// at execution admission time for services/ai and services/runtimeagent.
+type ResolvedExecution struct {
+	Executor   ExecutorRecord
+	Endpoint   externalexec.ResolvedEndpoint
+	Target     *TargetRecord
+	Discovered *externalexec.DiscoveredTarget
+}
+
+type discoveryCacheKey struct {
+	executorID string
+	generation uint64
+}
+
+type discoveryCacheEntry struct {
+	targets      []externalexec.DiscoveredTarget
+	discoveredAt time.Time
+}
+
+// @nimi-authority: rule.nimi.runtime.security-core.external-executor-app-isolation
+// ListExecutorProjections returns safe consumer-facing projections for all
+// ExternalExecutors owned by accountID. It never exposes base_url, raw IP
+// addresses, Bearer tokens, or raw ComfyUI workflow graphs.
+func (s *Service) ListExecutorProjections(accountID string) ([]*runtimev1.AIConfigExternalExecutorProjection, error) {
+	projections, _, err := s.ListExecutorProjectionsForCapability(accountID, "", "", 0)
+	return projections, err
+}
+
+// ListExecutorProjectionsForCapability returns safe consumer-facing executor
+// projections filtered by optional capabilityContract and search query.
+// Search matches only safe display_name and adapter_kind (never base_url).
+func (s *Service) ListExecutorProjectionsForCapability(
+	accountID string,
+	capabilityContract string,
+	search string,
+	limit int,
+) ([]*runtimev1.AIConfigExternalExecutorProjection, bool, error) {
+	accountID = strings.TrimSpace(accountID)
+	capabilityContract = strings.TrimSpace(capabilityContract)
+	searchLower := strings.ToLower(strings.TrimSpace(search))
+	if accountID == "" {
+		return nil, false, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+	if capabilityContract != "" && !aicapabilities.IsCanonicalCatalogCapability(capabilityContract) {
+		return nil, false, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+	records, err := s.store.ListExecutors(accountID)
+	if err != nil {
+		return nil, false, s.internalError("list_executor_projections", err)
+	}
+	out := make([]*runtimev1.AIConfigExternalExecutorProjection, 0, len(records))
+	for _, rec := range records {
+		if capabilityContract != "" && !adapterSupportsCapability(rec.AdapterKind, capabilityContract) {
+			continue
+		}
+		if searchLower != "" {
+			haystack := strings.ToLower(rec.DisplayName + " " + string(rec.AdapterKind))
+			if !strings.Contains(haystack, searchLower) {
+				continue
+			}
+		}
+		out = append(out, executorRecordToSafeProjection(rec))
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].GetDisplayName() != out[j].GetDisplayName() {
+			return out[i].GetDisplayName() < out[j].GetDisplayName()
+		}
+		return out[i].GetExecutorRef() < out[j].GetExecutorRef()
+	})
+	if limit > 0 && len(out) > limit {
+		return out[:limit], true, nil
+	}
+	return out, false, nil
+}
+
+// @nimi-authority: rule.nimi.runtime.security-core.external-executor-app-isolation
+// ListTargetProjections returns safe consumer-facing target projections for an
+// account (optionally scoped to executorID and capabilityContract). It never
+// exposes base_url, raw IP addresses, Bearer tokens, or raw ComfyUI workflow graphs.
+func (s *Service) ListTargetProjections(
+	ctx context.Context,
+	accountID string,
+	executorID string,
+	capabilityContract string,
+) ([]*runtimev1.AIConfigExternalTargetProjection, error) {
+	projections, _, err := s.ListTargetProjectionsFiltered(ctx, accountID, executorID, capabilityContract, "", 0)
+	return projections, err
+}
+
+// ListTargetProjectionsFiltered returns safe consumer-facing target projections
+// with optional search filtering and result limit.
+func (s *Service) ListTargetProjectionsFiltered(
+	ctx context.Context,
+	accountID string,
+	executorID string,
+	capabilityContract string,
+	search string,
+	limit int,
+) ([]*runtimev1.AIConfigExternalTargetProjection, bool, error) {
+	accountID = strings.TrimSpace(accountID)
+	executorID = strings.TrimSpace(executorID)
+	capabilityContract = strings.TrimSpace(capabilityContract)
+	searchLower := strings.ToLower(strings.TrimSpace(search))
+	if accountID == "" {
+		return nil, false, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+	if capabilityContract != "" && !aicapabilities.IsCanonicalCatalogCapability(capabilityContract) {
+		return nil, false, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+
+	var executors []ExecutorRecord
+	if executorID != "" {
+		rec, found, err := s.store.GetExecutor(accountID, executorID)
+		if err != nil {
+			return nil, false, s.internalError("list_target_projections.load_executor", err)
+		}
+		if !found {
+			return nil, false, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		}
+		executors = []ExecutorRecord{rec}
+	} else {
+		var err error
+		executors, err = s.store.ListExecutors(accountID)
+		if err != nil {
+			return nil, false, s.internalError("list_target_projections.list_executors", err)
+		}
+	}
+
+	execByID := make(map[string]ExecutorRecord, len(executors))
+	for _, rec := range executors {
+		execByID[rec.ExecutorID] = rec
+	}
+
+	out := make([]*runtimev1.AIConfigExternalTargetProjection, 0)
+
+	// Saved targets (ComfyUI workflows).
+	savedTargets, err := s.store.ListTargets(accountID, executorID, capabilityContract)
+	if err != nil {
+		return nil, false, s.internalError("list_target_projections.list_targets", err)
+	}
+	for _, target := range savedTargets {
+		execRec, ok := execByID[target.ExecutorID]
+		if !ok {
+			continue
+		}
+		if searchLower != "" {
+			haystack := strings.ToLower(target.DisplayName + " " + target.TargetID + " " + target.CapabilityContract)
+			if !strings.Contains(haystack, searchLower) {
+				continue
+			}
+		}
+		out = append(out, savedTargetToSafeProjection(execRec, target))
+	}
+
+	// Live-discovered targets (Ollama models) for active executors with registered inspector.
+	for _, execRec := range executors {
+		if execRec.AdapterKind != externalexec.AdapterOllama {
+			continue
+		}
+		if capabilityContract != "" && !adapterSupportsCapability(execRec.AdapterKind, capabilityContract) {
+			continue
+		}
+		state, _ := executorEffectiveState(execRec)
+		if state != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY {
+			continue
+		}
+		discovered, _, discErr := s.discoverTargetsForExecutor(ctx, execRec, false)
+		if discErr != nil {
+			if executorID != "" {
+				return nil, false, discErr
+			}
+			continue
+		}
+		for _, item := range discovered {
+			if capabilityContract != "" && item.CapabilityContract != capabilityContract {
+				continue
+			}
+			proj := discoveredTargetToSafeProjection(execRec, item)
+			if proj == nil {
+				continue
+			}
+			if searchLower != "" {
+				haystack := strings.ToLower(proj.GetDisplayName() + " " + proj.GetTargetRef() + " " + proj.GetModelName())
+				if !strings.Contains(haystack, searchLower) {
+					continue
+				}
+			}
+			out = append(out, proj)
+		}
+	}
+
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].GetDisplayName() != out[j].GetDisplayName() {
+			return out[i].GetDisplayName() < out[j].GetDisplayName()
+		}
+		if out[i].GetExecutorRef() != out[j].GetExecutorRef() {
+			return out[i].GetExecutorRef() < out[j].GetExecutorRef()
+		}
+		return out[i].GetTargetRef() < out[j].GetTargetRef()
+	})
+	if limit > 0 && len(out) > limit {
+		return out[:limit], true, nil
+	}
+	return out, false, nil
+}
+
+// ProjectEffectiveSelection projects one committed AIConfig External intent
+// (executorRef + targetRef) into a safe consumer-facing resource projection
+// without exposing base_url, raw IP, credentials, or raw workflow graphs.
+//
+// Wire contract invariant (matching projectCloudEffectiveSelection and
+// kit/shell/protected-local app_ai_config.rs):
+//   - Returns nil resource whenever the executor or target cannot be completely
+//     resolved into valid READY/BLOCKED projections (for example: missing
+//     executor, missing target, discovery unavailable, store error, or invalid
+//     capability mismatch).
+//   - Whenever a non-nil AIConfigExternalResourceProjection is returned, BOTH
+//     Executor and Target are complete valid projections with non-empty
+//     display_name, valid adapter_kind/locality, and state strictly in {READY, BLOCKED}.
+func (s *Service) ProjectEffectiveSelection(
+	ctx context.Context,
+	accountID string,
+	executorRef string,
+	targetRef string,
+	capabilityContract string,
+) (*runtimev1.AIConfigExternalResourceProjection, runtimev1.AIConfigEffectiveState, []string) {
+	executorRef = strings.TrimSpace(executorRef)
+	targetRef = strings.TrimSpace(targetRef)
+	capabilityContract = strings.TrimSpace(capabilityContract)
+
+	if executorRef == "" || targetRef == "" || (capabilityContract != "" && !aicapabilities.IsCanonicalCatalogCapability(capabilityContract)) {
+		return nil,
+			runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED,
+			[]string{runtimev1.ReasonCode_AI_CONFIG_INVALID.String()}
+	}
+
+	execRec, found, err := s.store.GetExecutor(accountID, executorRef)
+	if err != nil {
+		return nil,
+			runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_UNAVAILABLE,
+			[]string{runtimev1.ReasonCode_AI_PROVIDER_INTERNAL.String()}
+	}
+	if !found {
+		return nil,
+			runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_MISSING,
+			[]string{runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND.String()}
+	}
+
+	if capabilityContract != "" && !adapterSupportsCapability(execRec.AdapterKind, capabilityContract) {
+		return nil,
+			runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED,
+			[]string{runtimev1.ReasonCode_AI_CONFIG_INVALID.String()}
+	}
+
+	execProj := executorRecordToSafeProjection(execRec)
+
+	if execRec.AdapterKind.IsComfy() {
+		targetRec, targetFound, targetErr := s.store.GetTarget(accountID, execRec.ExecutorID, targetRef)
+		if targetErr != nil {
+			return nil,
+				runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_UNAVAILABLE,
+				[]string{runtimev1.ReasonCode_AI_PROVIDER_INTERNAL.String()}
+		}
+		if !targetFound {
+			return nil,
+				runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_MISSING,
+				[]string{runtimev1.ReasonCode_AI_MODEL_NOT_FOUND.String()}
+		}
+		if capabilityContract != "" && targetRec.CapabilityContract != capabilityContract {
+			return nil,
+				runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED,
+				[]string{runtimev1.ReasonCode_AI_CONFIG_INVALID.String()}
+		}
+		targetProj := savedTargetToSafeProjection(execRec, targetRec)
+		return &runtimev1.AIConfigExternalResourceProjection{Executor: execProj, Target: targetProj},
+			targetProj.GetState(),
+			append([]string(nil), targetProj.GetReasons()...)
+	}
+
+	// Ollama live target projection.
+	if execProj.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY {
+		if capabilityContract == "" {
+			return nil, execProj.GetState(), append([]string(nil), execProj.GetReasons()...)
+		}
+		targetProj := &runtimev1.AIConfigExternalTargetProjection{
+			ExecutorRef:        execRec.ExecutorID,
+			TargetRef:          targetRef,
+			DisplayName:        targetRef,
+			CapabilityContract: capabilityContract,
+			AdapterKind:        execRec.AdapterKind.Proto(),
+			Locality:           execRec.Locality.Proto(),
+			ModelName:          targetRef,
+			State:              execProj.GetState(),
+			Reasons:            append([]string(nil), execProj.GetReasons()...),
+		}
+		return &runtimev1.AIConfigExternalResourceProjection{Executor: execProj, Target: targetProj},
+			execProj.GetState(),
+			append([]string(nil), execProj.GetReasons()...)
+	}
+
+	discovered, _, discErr := s.discoverTargetsForExecutor(ctx, execRec, false)
+	if discErr != nil {
+		reason := runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE
+		if extracted, ok := grpcerr.ExtractReasonCode(discErr); ok {
+			reason = extracted
+		}
+		return nil,
+			runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_UNAVAILABLE,
+			[]string{reason.String()}
+	}
+	if match := findDiscoveredTarget(discovered, targetRef, capabilityContract); match != nil {
+		targetProj := discoveredTargetToSafeProjection(execRec, *match)
+		if targetProj != nil {
+			return &runtimev1.AIConfigExternalResourceProjection{Executor: execProj, Target: targetProj},
+				targetProj.GetState(),
+				append([]string(nil), targetProj.GetReasons()...)
+		}
+	}
+	return nil,
+		runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_MISSING,
+		[]string{runtimev1.ReasonCode_AI_MODEL_NOT_FOUND.String()}
+}
+
+// ValidateAIConfigSelection validates an AIConfigExternalIntent at OverwriteAppAIConfig time.
+func (s *Service) ValidateAIConfigSelection(
+	ctx context.Context,
+	accountID string,
+	executorRef string,
+	targetRef string,
+	capabilityContract string,
+) error {
+	accountID = strings.TrimSpace(accountID)
+	executorRef = strings.TrimSpace(executorRef)
+	targetRef = strings.TrimSpace(targetRef)
+	capabilityContract = strings.TrimSpace(capabilityContract)
+	if accountID == "" || executorRef == "" || targetRef == "" || !aicapabilities.IsCanonicalCatalogCapability(capabilityContract) {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+	execRec, found, err := s.store.GetExecutor(accountID, executorRef)
+	if err != nil {
+		return s.internalError("validate_ai_config_selection", err)
+	}
+	if !found {
+		return grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+	}
+	if !adapterSupportsCapability(execRec.AdapterKind, capabilityContract) {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+	if execRec.AdapterKind.IsComfy() {
+		targetRec, targetFound, targetErr := s.store.GetTarget(accountID, execRec.ExecutorID, targetRef)
+		if targetErr != nil {
+			return s.internalError("validate_ai_config_selection.target", targetErr)
+		}
+		if !targetFound {
+			return grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_MODEL_NOT_FOUND)
+		}
+		if targetRec.CapabilityContract != capabilityContract {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+		}
+		return nil
+	}
+	// For Ollama live targets, reject control chars in model name.
+	if strings.ContainsAny(targetRef, "\r\n\t") {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+	return nil
+}
+
+// ResolveForExecution verifies account ownership and active status, validates
+// the endpoint under its locality policy, opens any optional Bearer credential,
+// and resolves the target definition without capability filtering. Prefer
+// ResolveForCapabilityExecution when dispatching a specific CapabilityContract
+// (especially for multi-capability Ollama models).
+func (s *Service) ResolveForExecution(
+	ctx context.Context,
+	accountID string,
+	executorID string,
+	targetID string,
+) (*ResolvedExecution, error) {
+	return s.ResolveForCapabilityExecution(ctx, accountID, executorID, targetID, "")
+}
+
+// ResolveForCapabilityExecution verifies account ownership and active status,
+// validates the endpoint under its locality policy, opens any optional Bearer
+// credential, and resolves the exact target definition matching capabilityContract
+// (filtering both saved ComfyUI targets and multi-capability live Ollama targets).
+func (s *Service) ResolveForCapabilityExecution(
+	ctx context.Context,
+	accountID string,
+	executorID string,
+	targetID string,
+	capabilityContract string,
+) (*ResolvedExecution, error) {
+	accountID = strings.TrimSpace(accountID)
+	executorID = strings.TrimSpace(executorID)
+	targetID = strings.TrimSpace(targetID)
+	capabilityContract = strings.TrimSpace(capabilityContract)
+	if accountID == "" || executorID == "" || targetID == "" {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+	if capabilityContract != "" && !aicapabilities.IsCanonicalCatalogCapability(capabilityContract) {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+
+	rec, token, err := s.store.CaptureEndpoint(accountID, executorID)
+	if err != nil {
+		if errors.Is(err, ErrExecutorNotFound) {
+			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		}
+		if _, typed := grpcerr.ExtractReasonCode(err); typed {
+			return nil, err
+		}
+		return nil, s.internalError("resolve_for_execution.load_executor", err)
+	}
+	if rec.Status != externalexec.StatusActive {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+	}
+	if capabilityContract != "" && !adapterSupportsCapability(rec.AdapterKind, capabilityContract) {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+
+	normalizedOrigin, err := externalexec.ValidateBaseURLWithResolver(ctx, s.resolver, rec.Locality, rec.BaseURL)
+	if err != nil {
+		return nil, err
+	}
+
+	ep := externalexec.ResolvedEndpoint{
+		ExecutorID:  rec.ExecutorID,
+		AdapterKind: rec.AdapterKind,
+		Locality:    rec.Locality,
+		BaseURL:     normalizedOrigin,
+		AuthKind:    rec.AuthKind,
+		BearerToken: token,
+		Generation:  rec.Generation,
+	}
+
+	if rec.AdapterKind.IsComfy() {
+		target, found, targetErr := s.store.GetTarget(accountID, rec.ExecutorID, targetID)
+		if targetErr != nil {
+			return nil, s.internalError("resolve_for_execution.load_target", targetErr)
+		}
+		if !found {
+			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_MODEL_NOT_FOUND)
+		}
+		if capabilityContract != "" && target.CapabilityContract != capabilityContract {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+		}
+		targetCopy := target.Clone()
+		return &ResolvedExecution{
+			Executor: rec,
+			Endpoint: ep,
+			Target:   &targetCopy,
+		}, nil
+	}
+
+	// Embedding compatibility is determined by the model served for this call.
+	// Never use the options picker's cached digest for the execution capture.
+	if capabilityContract != aicapabilities.TextEmbed {
+		discovered, _, err := s.discoverTargetsWithEndpoint(ctx, rec, ep, false)
+		if err != nil {
+			return nil, err
+		}
+		if match := findDiscoveredTarget(discovered, targetID, capabilityContract); match != nil {
+			return &ResolvedExecution{Executor: rec, Endpoint: ep, Discovered: match}, nil
+		}
+	}
+	refreshed, refreshErr := s.inspectTargets(ctx, rec.OwnerAccountID, ep, targetID)
+	if refreshErr != nil {
+		return nil, refreshErr
+	}
+
+	if match := findDiscoveredTarget(refreshed, targetID, capabilityContract); match != nil {
+		return &ResolvedExecution{
+			Executor:   rec,
+			Endpoint:   ep,
+			Discovered: match,
+		}, nil
+	}
+	return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_MODEL_NOT_FOUND)
+}
+
+// CheckExecutionAccess checks ownership, active status, credential presence, and
+// optional generation match for in-flight revocation / generation checks.
+func (s *Service) CheckExecutionAccess(accountID, executorID string, expectedGeneration uint64) (ExecutorRecord, error) {
+	return s.store.CheckExecutionAccess(accountID, executorID, expectedGeneration)
+}
+
+// OpenCredentialForCapture checks that executorID is still owned by accountID
+// and active (not disabled or deleted) and resolves its credential without
+// mutating the captured resolved_origin of an in-flight ExternalExecutionCapture.
+func (s *Service) OpenCredentialForCapture(accountID, executorID string, authKind externalexec.AuthKind) (string, error) {
+	return s.store.OpenCredentialForCapture(accountID, executorID, authKind)
+}
+
+// BeginJobOutbound linearizes one outbound handoff against ExternalExecutor mutations.
+func (s *Service) BeginJobOutbound(
+	ctx context.Context,
+	accountID, executorID string,
+	expectedGeneration uint64,
+	handoff func() error,
+) error {
+	return s.store.BeginJobOutbound(ctx, accountID, executorID, expectedGeneration, handoff)
+}
+
+func (s *Service) discoverTargetsForExecutor(
+	ctx context.Context,
+	rec ExecutorRecord,
+	forceRefresh bool,
+) ([]externalexec.DiscoveredTarget, time.Time, error) {
+	capturedRec, token, err := s.store.CaptureEndpoint(rec.OwnerAccountID, rec.ExecutorID)
+	if err != nil {
+		if errors.Is(err, ErrExecutorNotFound) {
+			return nil, time.Time{}, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		}
+		if _, typed := grpcerr.ExtractReasonCode(err); typed {
+			return nil, time.Time{}, err
+		}
+		return nil, time.Time{}, s.internalError("discover_targets.capture", err)
+	}
+	if capturedRec.Status != externalexec.StatusActive {
+		return nil, time.Time{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+	}
+	normalizedOrigin, err := externalexec.ValidateBaseURLWithResolver(ctx, s.resolver, capturedRec.Locality, capturedRec.BaseURL)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	ep := externalexec.ResolvedEndpoint{
+		ExecutorID:  capturedRec.ExecutorID,
+		AdapterKind: capturedRec.AdapterKind,
+		Locality:    capturedRec.Locality,
+		BaseURL:     normalizedOrigin,
+		AuthKind:    capturedRec.AuthKind,
+		BearerToken: token,
+		Generation:  capturedRec.Generation,
+	}
+	return s.discoverTargetsWithEndpoint(ctx, capturedRec, ep, forceRefresh)
+}
+
+func (s *Service) discoverTargetsWithEndpoint(
+	ctx context.Context,
+	rec ExecutorRecord,
+	ep externalexec.ResolvedEndpoint,
+	forceRefresh bool,
+) ([]externalexec.DiscoveredTarget, time.Time, error) {
+	key := discoveryCacheKey{executorID: rec.ExecutorID, generation: rec.Generation}
+	now := s.store.now()
+	if !forceRefresh {
+		s.cacheMu.RLock()
+		entry, ok := s.discoveryCache[key]
+		s.cacheMu.RUnlock()
+		if ok && now.Sub(entry.discoveredAt) < discoveryCacheTTL {
+			return cloneDiscoveredTargets(entry.targets), entry.discoveredAt, nil
+		}
+	}
+
+	targets, err := s.inspectTargets(ctx, rec.OwnerAccountID, ep, "")
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	discoveredAt := s.store.now()
+	s.cacheMu.Lock()
+	if s.discoveryCache == nil {
+		s.discoveryCache = make(map[discoveryCacheKey]discoveryCacheEntry)
+	}
+	s.discoveryCache[key] = discoveryCacheEntry{
+		targets:      cloneDiscoveredTargets(targets),
+		discoveredAt: discoveredAt,
+	}
+	s.cacheMu.Unlock()
+	return cloneDiscoveredTargets(targets), discoveredAt, nil
+}
+
+// inspectTargets bypasses the picker cache when capturing a specific model.
+func (s *Service) inspectTargets(ctx context.Context, accountID string, ep externalexec.ResolvedEndpoint, targetID string) ([]externalexec.DiscoveredTarget, error) {
+	inspector, ok := s.registry.Inspector(ep.AdapterKind)
+	if !ok {
+		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+
+	probeCtx, cancel := context.WithTimeout(ctx, executorProbeTimeout)
+	defer cancel()
+
+	probeCtx = externalexec.WithOutboundCheck(probeCtx, func() error { _, err := s.CheckExecutionAccess(accountID, ep.ExecutorID, 0); return err })
+	targets, err := inspector.DiscoverTargets(probeCtx, ep, targetID)
+	if err != nil {
+		if _, typed := grpcerr.ExtractReasonCode(err); typed {
+			return nil, err
+		}
+		return nil, grpcerr.WrapWithReasonCode(
+			codes.Unavailable,
+			runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE,
+			err,
+			grpcerr.ReasonOptions{Message: "external target discovery failed"},
+		)
+	}
+	return targets, nil
+}
+
+func (s *Service) invalidateDiscoveryCache(executorID string) {
+	s.cacheMu.Lock()
+	defer s.cacheMu.Unlock()
+	for k := range s.discoveryCache {
+		if k.executorID == executorID {
+			delete(s.discoveryCache, k)
+		}
+	}
+}
+
+func findDiscoveredTarget(
+	targets []externalexec.DiscoveredTarget,
+	targetID string,
+	capabilityContract string,
+) *externalexec.DiscoveredTarget {
+	for i := range targets {
+		if capabilityContract != "" && strings.TrimSpace(targets[i].CapabilityContract) != capabilityContract {
+			continue
+		}
+		if strings.TrimSpace(targets[i].TargetID) == targetID {
+			cp := cloneDiscoveredTarget(targets[i])
+			return &cp
+		}
+		if targets[i].OllamaModel != nil && strings.TrimSpace(targets[i].OllamaModel.ModelName) == targetID {
+			cp := cloneDiscoveredTarget(targets[i])
+			return &cp
+		}
+	}
+	return nil
+}
+
+func cloneDiscoveredTargets(in []externalexec.DiscoveredTarget) []externalexec.DiscoveredTarget {
+	out := make([]externalexec.DiscoveredTarget, len(in))
+	for i, item := range in {
+		out[i] = cloneDiscoveredTarget(item)
+	}
+	return out
+}
+
+func cloneDiscoveredTarget(item externalexec.DiscoveredTarget) externalexec.DiscoveredTarget {
+	cp := item
+	cp.SupportedFeatures = append([]string(nil), item.SupportedFeatures...)
+	cp.Warnings = append([]string(nil), item.Warnings...)
+	cp.OllamaModel = item.OllamaModel.Clone()
+	return cp
+}
+
+func adapterSupportsCapability(kind externalexec.AdapterKind, capabilityContract string) bool {
+	switch kind {
+	case externalexec.AdapterComfyUIServer, externalexec.AdapterComfyAPIV2:
+		return capabilityContract == aicapabilities.ImageGenerate || capabilityContract == aicapabilities.VideoGenerate
+	case externalexec.AdapterOllama:
+		return capabilityContract == aicapabilities.TextGenerate || capabilityContract == aicapabilities.TextEmbed
+	default:
+		return false
+	}
+}
+
+func executorEffectiveState(rec ExecutorRecord) (runtimev1.AIConfigEffectiveState, []string) {
+	reasons := make([]string, 0, 2)
+	if rec.Status != externalexec.StatusActive {
+		reasons = append(reasons, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED.String())
+	}
+	if rec.AuthKind == externalexec.AuthBearerToken && !rec.HasCredential {
+		reasons = append(reasons, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING.String())
+	}
+	if len(reasons) > 0 {
+		return runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED, reasons
+	}
+	return runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY, nil
+}
+
+func executorRecordToSafeProjection(rec ExecutorRecord) *runtimev1.AIConfigExternalExecutorProjection {
+	state, reasons := executorEffectiveState(rec)
+	displayName := strings.TrimSpace(rec.DisplayName)
+	if displayName == "" {
+		displayName = strings.TrimSpace(rec.ExecutorID)
+	}
+	return &runtimev1.AIConfigExternalExecutorProjection{
+		ExecutorRef: strings.TrimSpace(rec.ExecutorID),
+		DisplayName: displayName,
+		AdapterKind: rec.AdapterKind.Proto(),
+		Locality:    rec.Locality.Proto(),
+		State:       state,
+		Reasons:     reasons,
+	}
+}
+
+func savedTargetToSafeProjection(execRec ExecutorRecord, target TargetRecord) *runtimev1.AIConfigExternalTargetProjection {
+	state, reasons := executorEffectiveState(execRec)
+	displayName := strings.TrimSpace(target.DisplayName)
+	if displayName == "" {
+		displayName = strings.TrimSpace(target.TargetID)
+	}
+	return &runtimev1.AIConfigExternalTargetProjection{
+		ExecutorRef:        strings.TrimSpace(execRec.ExecutorID),
+		TargetRef:          strings.TrimSpace(target.TargetID),
+		DisplayName:        displayName,
+		CapabilityContract: strings.TrimSpace(target.CapabilityContract),
+		AdapterKind:        execRec.AdapterKind.Proto(),
+		Locality:           execRec.Locality.Proto(),
+		SupportedFeatures:  trimmedNonEmptyStrings(target.SupportedFeatures),
+		State:              state,
+		Reasons:            reasons,
+		ContentSha256:      strings.TrimSpace(target.ContentSHA256),
+	}
+}
+
+func discoveredTargetToSafeProjection(execRec ExecutorRecord, item externalexec.DiscoveredTarget) *runtimev1.AIConfigExternalTargetProjection {
+	targetRef := strings.TrimSpace(item.TargetID)
+	capabilityContract := strings.TrimSpace(item.CapabilityContract)
+	if targetRef == "" || capabilityContract == "" {
+		return nil
+	}
+	displayName := strings.TrimSpace(item.DisplayName)
+	if displayName == "" {
+		if item.OllamaModel != nil && strings.TrimSpace(item.OllamaModel.ModelName) != "" {
+			displayName = strings.TrimSpace(item.OllamaModel.ModelName)
+		} else {
+			displayName = targetRef
+		}
+	}
+	state, reasons := executorEffectiveState(execRec)
+	out := &runtimev1.AIConfigExternalTargetProjection{
+		ExecutorRef:        strings.TrimSpace(execRec.ExecutorID),
+		TargetRef:          targetRef,
+		DisplayName:        displayName,
+		CapabilityContract: capabilityContract,
+		AdapterKind:        execRec.AdapterKind.Proto(),
+		Locality:           execRec.Locality.Proto(),
+		SupportedFeatures:  trimmedNonEmptyStrings(item.SupportedFeatures),
+		State:              state,
+		Reasons:            reasons,
+		ContentSha256:      strings.TrimSpace(item.ContentSHA256),
+	}
+	if capabilityContract == aicapabilities.TextGenerate && len(item.TextBehaviors) > 0 {
+		out.TextBehaviors = item.TextBehaviors
+	}
+	if item.OllamaModel != nil {
+		out.ModelName = strings.TrimSpace(item.OllamaModel.ModelName)
+		if item.OllamaModel.ContextLength != nil && *item.OllamaModel.ContextLength > 0 && *item.OllamaModel.ContextLength <= maxSafeJSIntegerU64 {
+			v := *item.OllamaModel.ContextLength
+			out.ContextLength = &v
+		}
+		if item.OllamaModel.EmbeddingDimensions != nil && *item.OllamaModel.EmbeddingDimensions > 0 {
+			v := *item.OllamaModel.EmbeddingDimensions
+			out.EmbeddingDimensions = &v
+		}
+	}
+	return out
+}
+
+func trimmedNonEmptyStrings(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		if trimmed := strings.TrimSpace(v); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
