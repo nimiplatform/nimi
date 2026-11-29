@@ -226,6 +226,48 @@ func TestVerifyPythonDependencyProfileInterpreterProbeRejectsIdentityDrift(t *te
 	}
 }
 
+func TestPrivateProfileGenerationUsesOnlyPromotedInputs(t *testing.T) {
+	const consumer = "speech.qwen3-tts.python"
+	identity, err := ResolvePythonDependencyProfileIdentity(consumer, "darwin/arm64", "cpu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager, uv, python := newPythonDependencyProfileTestManager(t)
+	runner := &pythonDependencyProfileTestRunner{t: t, uvPath: uv, runtimePath: python, platformTuple: identity.PlatformTuple}
+	profile, err := manager.ensureResolvedPythonDependencyProfile(t.Context(), uv, python, consumer, identity, runner.run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.fixedService = true
+	nested := filepath.Join(profile.ProfileRoot, "wheel-data")
+	if err := os.Mkdir(nested, 0700); err != nil {
+		t.Fatal(err)
+	}
+	generation := func() string {
+		t.Helper()
+		sum, err := manager.pythonDependencyProfileGenerationDigest(profile.ProfileRoot, consumer, identity)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sum
+	}
+	original := generation()
+	if err := os.WriteFile(filepath.Join(nested, "unrelated"), []byte("wheel data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if generation() != original {
+		t.Fatal("private profile verification traversed undeclared wheel contents")
+	}
+	driver := SpeechQwen3TTSDriverPath(profile.ProfileRoot)
+	changed := time.Now().Add(2 * time.Second)
+	if err := os.Chtimes(driver, changed, changed); err != nil {
+		t.Fatal(err)
+	}
+	if generation() == original {
+		t.Fatal("updated private driver was reused as the same generation")
+	}
+}
+
 func TestEnsurePythonDependencyProfileStagesPromotesAndReusesReadOnly(t *testing.T) {
 	platform := currentGOOS() + "/" + currentGOARCH()
 	identity, err := ResolvePythonDependencyProfileIdentity("speech.qwen3-tts.python", platform, "cpu")

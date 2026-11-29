@@ -196,7 +196,7 @@ func (s *Service) configuredCapturedSpeechEngine(ctx context.Context, capability
 	if manifest.ValidationConsumer != consumer {
 		return engine.EngineConfig{}, fmt.Errorf("captured speech profile consumer differs")
 	}
-	root := filepath.Join(s.localEnvironmentRuntimeDataRoot(), "environments", "python-profiles", identity.ProfileDigest)
+	root := s.managedPythonProfileRoot(identity.ProfileDigest)
 	if !sameLocalEnvironmentPath(root, source.CanonicalRoot) || source.Version != identity.ProfileDigest || source.DependencyID != identity.DependencyID {
 		return engine.EngineConfig{}, fmt.Errorf("captured speech profile identity differs")
 	}
@@ -522,8 +522,7 @@ func (s *Service) selectedPythonPackageSetSourceForConsumerOnHost(consumer strin
 			return localEnvironmentSelectedSourceRecordState{}, identity, false, "selected source consumption projection has stale " + key
 		}
 	}
-	runtimeDataRoot := s.localEnvironmentRuntimeDataRoot()
-	expectedRoot := filepath.Join(runtimeDataRoot, "environments", "python-profiles", identity.ProfileDigest)
+	expectedRoot := s.managedPythonProfileRoot(identity.ProfileDigest)
 	if !sameLocalEnvironmentPath(record.CanonicalRoot, expectedRoot) {
 		return localEnvironmentSelectedSourceRecordState{}, identity, false, "selected source consumption projection has non-canonical profile root"
 	}
@@ -551,6 +550,17 @@ func (s *Service) selectedPythonPackageSetSourceForConsumerOnHost(consumer strin
 		return localEnvironmentSelectedSourceRecordState{}, identity, false, "selected source consumption projection has static content drift: " + err.Error()
 	}
 	return record, identity, true, ""
+}
+
+// The same private selection can only authorize a profile in this Runtime's execution partition.
+func (s *Service) managedPythonProfileRoot(digest string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	security := s.productControlDataRootSecurity
+	if !security.PerUserRuntime && (security.RuntimeServiceUID != 0 || security.RuntimeServiceSID != "") {
+		return filepath.Join(s.runtimeDataRoot, "core", "engines", "python-profiles", digest)
+	}
+	return filepath.Join(s.runtimeDataRoot, "environments", "python-profiles", digest)
 }
 
 func localEnvironmentArtifactPathsContain(values []string, expected string) bool {

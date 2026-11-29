@@ -330,7 +330,7 @@ func (m *Manager) verifyExistingPythonDependencyProfileForCheckSync(ctx context.
 	if m.fixedService && (m.privateHandle == nil || !managedPathWithin(m.baseDir, profileRoot)) {
 		return PythonDependencyProfileStatus{}, errPythonProfileActivationCheckRequired
 	}
-	generationDigest, err := pythonDependencyProfileGenerationDigest(profileRoot)
+	generationDigest, err := m.pythonDependencyProfileGenerationDigest(profileRoot, manifest.ValidationConsumer, manifest.Identity)
 	if err != nil {
 		return PythonDependencyProfileStatus{}, err
 	}

@@ -55,6 +55,26 @@ func TestSelectedSpeechPackageSetSourceRequiresCurrentProfileConsumptionEvidence
 	}
 }
 
+func TestFixedRuntimeConsumesOnlyItsPreparedPythonProfile(t *testing.T) {
+	setLocalRuntimePlatformForTest(t, "darwin", "arm64")
+	setManagedImageHostForTest(t, "Apple M4 Max")
+	svc := newLocalEnvironmentTestService(t)
+	t.Cleanup(svc.Close)
+	if err := svc.SetProductControlDataRootSecurityBinding(ProductControlDataRootSecurityBinding{InteractiveUserUID: 501, RuntimeServiceUID: 450}); err != nil {
+		t.Fatal(err)
+	}
+	consumer := "speech.qwen3-tts.python"
+	shared := currentSpeechDependencyProfileRootForTest(t, svc, consumer)
+	private := filepath.Join(svc.localEnvironmentRuntimeDataRoot(), "core", "engines", "python-profiles", filepath.Base(shared))
+	for _, root := range []string{shared, private} {
+		upsertVerifiedSpeechPackageSetForTest(t, svc, consumer, root, "NIMI_RUNTIME_SPEECH_QWEN3_TTS_CMD", engine.SpeechQwen3TTSDriverPath)
+		_, _, ready, detail := svc.selectedPythonPackageSetSourceForConsumer(consumer, engine.SpeechQwen3TTSDriverPath)
+		if ready != (root == private) {
+			t.Fatalf("consume %s: ready=%t, %s", root, ready, detail)
+		}
+	}
+}
+
 func TestMaterializeSpeechExecutionHostUsesOnlyExactCapabilityPackageSet(t *testing.T) {
 	setLocalRuntimePlatformForTest(t, "darwin", "arm64")
 	setManagedImageHostForTest(t, "Apple M4 Max")

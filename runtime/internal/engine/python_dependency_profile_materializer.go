@@ -209,7 +209,7 @@ func (m *Manager) ensureResolvedPythonDependencyProfile(
 				fmt.Errorf("promoted root must be a non-symlink directory"),
 			)
 		}
-		generationDigest, generationErr := pythonDependencyProfileGenerationDigest(profileRoot)
+		generationDigest, generationErr := m.pythonDependencyProfileGenerationDigest(profileRoot, trimmedConsumer, identity)
 		if generationErr != nil {
 			return PythonDependencyProfileStatus{}, newPythonDependencyProfileVerificationError(identity, profileRoot, generationErr)
 		}
@@ -229,14 +229,14 @@ func (m *Manager) ensureResolvedPythonDependencyProfile(
 				return PythonDependencyProfileStatus{}, ctxErr
 			}
 			failure := newPythonDependencyProfileVerificationError(identity, profileRoot, verifyErr)
-			if currentGeneration, stampErr := pythonDependencyProfileGenerationDigest(profileRoot); stampErr == nil {
+			if currentGeneration, stampErr := m.pythonDependencyProfileGenerationDigest(profileRoot, trimmedConsumer, identity); stampErr == nil {
 				m.cachePythonDependencyProfileVerification(identity.ProfileDigest, pythonDependencyProfileVerificationCacheEntry{
 					ProfileRoot: profileRoot, GenerationDigest: currentGeneration, Failure: failure,
 				})
 			}
 			return PythonDependencyProfileStatus{}, clonePythonDependencyProfileVerificationError(failure)
 		}
-		currentGeneration, generationErr := pythonDependencyProfileGenerationDigest(profileRoot)
+		currentGeneration, generationErr := m.pythonDependencyProfileGenerationDigest(profileRoot, trimmedConsumer, identity)
 		if generationErr != nil {
 			return PythonDependencyProfileStatus{}, newPythonDependencyProfileVerificationError(identity, profileRoot, generationErr)
 		}
@@ -261,7 +261,7 @@ func (m *Manager) ensureResolvedPythonDependencyProfile(
 	if err != nil {
 		return PythonDependencyProfileStatus{}, err
 	}
-	generationDigest, generationErr := pythonDependencyProfileGenerationDigest(profileRoot)
+	generationDigest, generationErr := m.pythonDependencyProfileGenerationDigest(profileRoot, trimmedConsumer, identity)
 	if generationErr != nil {
 		return PythonDependencyProfileStatus{}, newPythonDependencyProfileVerificationError(identity, profileRoot, generationErr)
 	}
@@ -330,30 +330,40 @@ func (m *Manager) cachePythonDependencyProfileVerification(profileDigest string,
 	m.pythonProfileVerifications[strings.TrimSpace(profileDigest)] = entry
 }
 
-func pythonDependencyProfileGenerationDigest(profileRoot string) (string, error) {
-	trimmedRoot := strings.TrimSpace(profileRoot)
+// A promoted private profile is immutable and only the service can replace it.
+// Its receipt, interpreter and declared inputs identify the generation without
+// walking every installed wheel on each diagnostic or explicit preparation.
+func (m *Manager) pythonDependencyProfileGenerationDigest(profileRoot, consumer string, identity PythonDependencyProfileIdentity) (string, error) {
 	var facts strings.Builder
-	err := filepath.Walk(trimmedRoot, func(path string, info os.FileInfo, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		relative, err := filepath.Rel(trimmedRoot, path)
+	stamp := func(path string, info os.FileInfo) {
+		fmt.Fprintf(&facts, "%s\x00%d\x00%d\x00%d\n", path, info.Mode(), info.Size(), info.ModTime().UnixNano())
+	}
+	if m.fixedService {
+		inputs, err := PythonDependencyProfileStaticFiles(consumer, identity)
 		if err != nil {
-			return err
+			return "", err
 		}
-		_, _ = fmt.Fprintf(
-			&facts,
-			"%s\x00%d\x00%d\x00%d\x00%d\n",
-			filepath.ToSlash(relative),
-			info.Mode(),
-			info.Size(),
-			info.ModTime().UnixNano(),
-			info.Mode()&os.ModeSymlink,
-		)
-		return nil
-	})
-	if err != nil {
-		return "", fmt.Errorf("capture python dependency profile generation metadata: %w", err)
+		paths := []string{profileRoot, filepath.Join(profileRoot, PythonDependencyProfileManifestFileName), managedPythonPath(profileRoot)}
+		for _, input := range inputs {
+			paths = append(paths, filepath.Join(profileRoot, input.RelativePath))
+		}
+		for _, path := range paths {
+			info, err := os.Stat(path)
+			if err != nil {
+				return "", err
+			}
+			stamp(path, info)
+		}
+	} else {
+		err := filepath.Walk(profileRoot, func(path string, info os.FileInfo, err error) error {
+			if err == nil {
+				stamp(path, info)
+			}
+			return err
+		})
+		if err != nil {
+			return "", fmt.Errorf("capture python dependency profile generation metadata: %w", err)
+		}
 	}
 	return sha256Hex([]byte(facts.String())), nil
 }
