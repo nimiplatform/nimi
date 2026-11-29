@@ -193,12 +193,17 @@ func (m *Manager) ensureResolvedPythonDependencyProfile(
 		cacheRoot = filepath.Join(m.privateState, "uv-cache")
 	}
 	// A failed or interrupted build owns only its own unfinished generation.
-	marker := filepath.Join(profileRoot, ".nimi-profile-building")
-	if pending, err := os.ReadFile(marker); err == nil && string(pending) == identity.ProfileDigest {
+	marker := pythonProfileBuildMarker(profileRoot)
+	if pending, err := os.Lstat(marker); err == nil && pending.IsDir() {
 		if _, err = os.Lstat(filepath.Join(profileRoot, PythonDependencyProfileManifestFileName)); errors.Is(err, os.ErrNotExist) {
 			if err = removePythonDependencyProfileTree(profileRoot); err != nil {
 				return PythonDependencyProfileStatus{}, err
 			}
+		} else if err != nil {
+			return PythonDependencyProfileStatus{}, err
+		}
+		if err = os.Remove(marker); err != nil {
+			return PythonDependencyProfileStatus{}, err
 		}
 	}
 	if info, statErr := os.Lstat(profileRoot); statErr == nil {
@@ -441,19 +446,22 @@ func materializePythonDependencyProfile(
 	// A venv embeds its final prefix in its scripts. Publication is the
 	// verified profile manifest, not a rename of an already built interpreter.
 	stagingRoot := profileRoot
+	// uv owns the venv directory and can recreate it during frozen sync.
+	// Keep our unfinished-build marker outside that directory.
+	marker := pythonProfileBuildMarker(profileRoot)
+	if err := os.Mkdir(marker, 0700); err != nil {
+		return PythonDependencyProfileStatus{}, fmt.Errorf("mark Python profile preparation: %w", err)
+	}
 	if err := os.Mkdir(stagingRoot, 0755); err != nil {
+		_ = os.Remove(marker)
 		return PythonDependencyProfileStatus{}, fmt.Errorf("create final Python profile: %w", err)
 	}
 	ready := false
 	defer func() {
-		if !ready {
-			_ = removePythonDependencyProfileTree(profileRoot)
+		if !ready && removePythonDependencyProfileTree(profileRoot) == nil {
+			_ = os.Remove(marker)
 		}
 	}()
-	marker := filepath.Join(profileRoot, ".nimi-profile-building")
-	if err := os.WriteFile(marker, []byte(identity.ProfileDigest), 0600); err != nil {
-		return PythonDependencyProfileStatus{}, err
-	}
 	tempRoot := stagingRoot + ".tmp"
 	defer func() { _ = os.RemoveAll(tempRoot) }()
 	projectRoot, err := os.MkdirTemp(profileParent, "."+identity.ProfileDigest+".project-")
@@ -472,8 +480,7 @@ func materializePythonDependencyProfile(
 		profileParent,
 		materializeEnv,
 		uvPath,
-		// We exclusively created this directory and own its unfinished-build marker.
-		"venv", "--allow-existing",
+		"venv",
 		"--python", pythonRuntimePath,
 		"--no-python-downloads",
 		stagingRoot,
@@ -534,6 +541,10 @@ func materializePythonDependencyProfile(
 		return PythonDependencyProfileStatus{}, err
 	}
 	return status, nil
+}
+
+func pythonProfileBuildMarker(root string) string {
+	return filepath.Join(filepath.Dir(root), "."+filepath.Base(root)+".building")
 }
 
 func removePythonDependencyProfileTree(root string) error {

@@ -230,6 +230,48 @@ func TestVerifyPythonDependencyProfileInterpreterProbeRejectsIdentityDrift(t *te
 	}
 }
 
+func TestInterruptedPythonProfilePreparationKeepsOnlyPublishedGeneration(t *testing.T) {
+	const consumer = "speech.qwen3-tts.python"
+	identity, err := ResolvePythonDependencyProfileIdentity(consumer, "darwin/arm64", "cpu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager, uv, python := newPythonDependencyProfileTestManager(t)
+	root := filepath.Join(manager.baseDir, "python-profiles", identity.ProfileDigest)
+	marker := pythonProfileBuildMarker(root)
+	if err := os.MkdirAll(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	partial := filepath.Join(root, "interrupted")
+	if err := os.WriteFile(partial, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	runner := &pythonDependencyProfileTestRunner{t: t, uvPath: uv, runtimePath: python, platformTuple: identity.PlatformTuple}
+	receipt := filepath.Join(root, PythonDependencyProfileManifestFileName)
+	var published os.FileInfo
+	for attempt := 0; attempt < 2; attempt++ {
+		if err := os.Mkdir(marker, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := manager.ensureResolvedPythonDependencyProfile(t.Context(), uv, python, consumer, identity, runner.run); err != nil {
+			t.Fatal(err)
+		}
+		for _, absent := range []string{partial, marker} {
+			if _, err := os.Lstat(absent); !os.IsNotExist(err) {
+				t.Fatalf("unexpected unfinished material at %s: %v", absent, err)
+			}
+		}
+		info, err := os.Stat(receipt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if published != nil && !os.SameFile(published, info) {
+			t.Fatal("a completed profile with a trailing build marker was replaced")
+		}
+		published = info
+	}
+}
+
 func TestPrivateProfileGenerationUsesOnlyPromotedInputs(t *testing.T) {
 	const consumer = "speech.qwen3-tts.python"
 	identity, err := ResolvePythonDependencyProfileIdentity(consumer, "darwin/arm64", "cpu")
