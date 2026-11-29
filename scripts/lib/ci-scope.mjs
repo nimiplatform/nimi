@@ -37,8 +37,13 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   const touches = (pattern) => full || codePaths.some((file) => pattern.test(file));
   const shared = touches(/^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.pnpmfile\.cjs|\.node-version|\.github\/workflows\/ci\.yml)$/u);
   const scripts = touches(/^scripts\//u);
-  const checkerOnly = /^(?:scripts\/(?:ci-scope\.test|check-eol-noise|check-text-encoding-gate)\.mjs|scripts\/lib\/text-encoding-gate\.mjs)$/u;
-  const productScripts = full || codePaths.some((file) => file.startsWith('scripts/') && !checkerOnly.test(file));
+  const checkerOnly = /^(?:scripts\/(?:ci-scope\.test|docs-source\.test|source-boundary-checks\.test|check-(?:eol-noise|text-encoding-gate|docs-source|apps-avatar-isolation|no-public-runtime-account-token|no-desktop-as-user-facing-name|ui-glass-boundary|no-app-realm-rest-bypass|app-identity-surfaces|runtime-broker-operation-policy|license-headers|actionlint|markdown|no-absolute-user-paths)|generate-first-party-protected-runtime-profiles(?:\.test)?)\.mjs|scripts\/lib\/(?:text-encoding-gate|docs-source|first-party-protected-runtime-profile-compiler)\.mjs)$/u;
+  const desktopOnlyScript = /^scripts\/check-desktop-(?:scroll-shell|design-contract|cloud-runtime-only)\.mjs$/u;
+  const productScripts = full || codePaths.some((file) => file.startsWith('scripts/') && !checkerOnly.test(file) && !desktopOnlyScript.test(file));
+  const firstPartyProtectedProfiles = shared || touches(/^(?:config\/runtime-(?:first-party-protected-runtime-profiles|rpc-methods)\.yaml|scripts\/generate-first-party-protected-runtime-profiles(?:\.test)?\.mjs|scripts\/lib\/first-party-protected-runtime-profile-compiler\.mjs|runtime\/internal\/(?:protectedlocal\/(?:first_party_profiles_generated|bundled_app_profiles_generated)|bundledavatar\/profile_generated)\.go|kit\/shell\/protected-local\/src\/(?:first_party_profiles_generated|bundled_app_profiles_generated)\.rs|kit\/shell\/electron\/src\/main\/(?:first-party-protected-runtime-profiles|bundled-avatar-profile|bundled-app-profiles)\.generated\.ts|sdks\/typescript\/runtime\/first-party-protected-runtime-profiles\.generated\.ts)$/u);
+  const avatarIsolation = shared || touches(/^(?:apps\/avatar\/(?:src\/|tsconfig\.json$|vendored\/)|scripts\/check-apps-avatar-isolation\.mjs$)/u);
+  const publicAccountToken = shared || touches(/^(?:proto\/runtime\/v1\/account\.proto$|runtime\/(?:gen\/runtime\/v1\/|internal\/(?:services\/account\/|grpcserver\/))|sdks\/typescript\/(?:core-generated\/|runtime\/)|kit\/|apps\/|scripts\/check-no-public-runtime-account-token\.mjs$)/u);
+  const sourceBoundaryChecks = shared || touches(/^scripts\/(?:check-no-app-realm-rest-bypass|check-ui-glass-boundary|source-boundary-checks\.test)\.mjs$/u);
   const productAuthority = full || codePaths.some((file) => file.startsWith('.nimi/')
     && !file.startsWith('.nimi/methodology/')
     && file !== '.nimi/config/authority-verifiers.yaml'
@@ -76,6 +81,7 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   // pnpm resolves transitive workspace consumers; only source-copy dependencies
   // that are not package dependencies need an explicit edge here.
   if (shared || productScripts || config || productAuthority) filters.add('*');
+  if (touches(desktopOnlyScript)) filters.add('./apps/desktop');
   if (sdk) filters.add('...@nimiplatform/sdk');
   else if (kit) filters.add('...@nimiplatform/kit');
   if (sdk || kit) filters.add('@nimiplatform/app-tools');
@@ -99,14 +105,19 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
     || touches(/^scripts\/prepare-docs-mobile-reference\.mjs$/u)
     || paths.some(file => /^examples\/remote-runtime-/u.test(file))
     || docsReviewTargets.some(file => remoteGuide.test(file));
-  const docsSourceChecks = touches(/^scripts\/(?:check-docs-source|docs-source\.test|ci-scope\.test|lib\/docs-source)\.mjs$/u);
+  const docsSourceChecks = touches(/^scripts\/(?:check-docs-source|check-markdown|check-no-absolute-user-paths|docs-source\.test|ci-scope\.test|lib\/docs-source)\.mjs$/u);
 
   return {
     remote_clients_changed: remoteClients,
     docs_changed: full || remoteClients || docsSourceChecks || docsReviewTargets.length > 0
       || paths.some((file) => /^(?:docs\/|examples\/)|\.(?:md|mdx)$/u.test(file)),
     core_changed: shared || scripts || config || authority || productWorkspaces
+      || firstPartyProtectedProfiles || avatarIsolation || publicAccountToken || sourceBoundaryChecks
       || touches(/^(?:\.github\/|licenses\/|LICENSE$|\.gitignore$|\.gitattributes$|\.editorconfig$)/u),
+    first_party_protected_profiles_changed: firstPartyProtectedProfiles,
+    avatar_isolation_changed: avatarIsolation,
+    public_account_token_changed: publicAccountToken,
+    source_boundary_checks_changed: sourceBoundaryChecks,
     workspace_changed: filters.size > 0,
     workspace_filters: [...filters],
     scripts_changed: scripts || shared,

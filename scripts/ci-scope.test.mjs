@@ -302,3 +302,107 @@ test('RC component publication selects pre and keeps stable dependency checks', 
   assert.throws(() => npmDependencyFloor('1.2.3', '^1.0.0-rc.2'));
   assert.throws(() => npmDependencyFloor('1.2.3-rc.4', 'latest'));
 });
+
+test('first-party protected profiles, avatar isolation, and public account token gates match real inputs and activate core-static', () => {
+  for (const file of [
+    'config/runtime-first-party-protected-runtime-profiles.yaml',
+    'config/runtime-rpc-methods.yaml',
+    'scripts/generate-first-party-protected-runtime-profiles.mjs',
+    'scripts/generate-first-party-protected-runtime-profiles.test.mjs',
+    'scripts/lib/first-party-protected-runtime-profile-compiler.mjs',
+    'runtime/internal/protectedlocal/first_party_profiles_generated.go',
+    'runtime/internal/bundledavatar/profile_generated.go',
+    'runtime/internal/protectedlocal/bundled_app_profiles_generated.go',
+    'kit/shell/protected-local/src/first_party_profiles_generated.rs',
+    'kit/shell/protected-local/src/bundled_app_profiles_generated.rs',
+    'kit/shell/electron/src/main/first-party-protected-runtime-profiles.generated.ts',
+    'kit/shell/electron/src/main/bundled-avatar-profile.generated.ts',
+    'kit/shell/electron/src/main/bundled-app-profiles.generated.ts',
+    'sdks/typescript/runtime/first-party-protected-runtime-profiles.generated.ts',
+  ]) {
+    const scope = selectCiScope([file]);
+    assert.equal(scope.first_party_protected_profiles_changed, true, file);
+    assert.equal(scope.core_changed, true, file);
+  }
+  assert.equal(selectCiScope(['runtime/internal/protectedlocal/local_app_revalidation_darwin.go']).first_party_protected_profiles_changed, false);
+
+  for (const file of [
+    'apps/avatar/src/index.ts',
+    'apps/avatar/tsconfig.json',
+    'apps/avatar/vendored/lib.ts',
+    'scripts/check-apps-avatar-isolation.mjs',
+  ]) {
+    const scope = selectCiScope([file]);
+    assert.equal(scope.avatar_isolation_changed, true, file);
+    assert.equal(scope.core_changed, true, file);
+  }
+  for (const file of ['apps/desktop/src/shell/renderer/main.tsx', 'apps/zhiyu/src/index.ts']) {
+    const scope = selectCiScope([file]);
+    assert.equal(scope.avatar_isolation_changed, false, file);
+  }
+
+  for (const file of [
+    'proto/runtime/v1/account.proto',
+    'runtime/gen/runtime/v1/account.pb.go',
+    'runtime/internal/services/account/service.go',
+    'runtime/internal/grpcserver/server.go',
+    'sdks/typescript/core-generated/runtime-client.ts',
+    'sdks/typescript/runtime/client.ts',
+    'kit/core/src/index.ts',
+    'apps/web/src/main.tsx',
+    'scripts/check-no-public-runtime-account-token.mjs',
+  ]) {
+    const scope = selectCiScope([file]);
+    assert.equal(scope.public_account_token_changed, true, file);
+    assert.equal(scope.core_changed, true, file);
+  }
+});
+
+test('confirmed single-domain scripts avoid full workspace fan-out while preserving expected consumers', () => {
+  const desktopScript = selectCiScope(['scripts/check-desktop-scroll-shell.mjs']);
+  assert.equal(desktopScript.core_changed, true);
+  assert.deepEqual(desktopScript.workspace_filters, ['./apps/desktop']);
+  assert.equal(desktopScript.workspace_filters.includes('*'), false);
+
+  for (const file of [
+    'scripts/check-docs-source.mjs',
+    'scripts/docs-source.test.mjs',
+    'scripts/lib/docs-source.mjs',
+  ]) {
+    const scope = selectCiScope([file]);
+    assert.equal(scope.docs_changed, true, file);
+    assert.equal(scope.core_changed, true, file);
+    assert.deepEqual(scope.workspace_filters, [], file);
+  }
+
+  const profileCompiler = selectCiScope(['scripts/lib/first-party-protected-runtime-profile-compiler.mjs']);
+  assert.equal(profileCompiler.first_party_protected_profiles_changed, true);
+  assert.equal(profileCompiler.core_changed, true);
+  assert.deepEqual(profileCompiler.workspace_filters, []);
+
+  for (const file of [
+    'scripts/check-ui-glass-boundary.mjs',
+    'scripts/check-no-app-realm-rest-bypass.mjs',
+    'scripts/source-boundary-checks.test.mjs',
+  ]) {
+    const scope = selectCiScope([file]);
+    assert.equal(scope.source_boundary_checks_changed, true, file);
+    assert.equal(scope.core_changed, true, file);
+    assert.deepEqual(scope.workspace_filters, [], file);
+  }
+
+  for (const file of [
+    'scripts/check-no-absolute-user-paths.mjs',
+    'scripts/check-markdown.mjs',
+  ]) {
+    const scope = selectCiScope([file]);
+    assert.equal(scope.docs_changed, true, file);
+    assert.equal(scope.core_changed, true, file);
+    assert.deepEqual(scope.workspace_filters, [], file);
+  }
+
+  // Desktop shell-ui authority has Kit and SDK consumers; keep broad coverage.
+  const shellUiSpec = selectCiScope(['.nimi/spec/desktop/shell-ui.authority.yaml']);
+  assert.equal(shellUiSpec.authority_changed, true);
+  assert.ok(shellUiSpec.workspace_filters.includes('*'));
+});

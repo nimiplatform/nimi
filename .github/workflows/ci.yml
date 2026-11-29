@@ -20,6 +20,10 @@ jobs:
       docs_changed: ${{ steps.detect.outputs.docs_changed }}
       remote_clients_changed: ${{ steps.detect.outputs.remote_clients_changed }}
       core_changed: ${{ steps.detect.outputs.core_changed }}
+      first_party_protected_profiles_changed: ${{ steps.detect.outputs.first_party_protected_profiles_changed }}
+      avatar_isolation_changed: ${{ steps.detect.outputs.avatar_isolation_changed }}
+      public_account_token_changed: ${{ steps.detect.outputs.public_account_token_changed }}
+      source_boundary_checks_changed: ${{ steps.detect.outputs.source_boundary_checks_changed }}
       workspace_changed: ${{ steps.detect.outputs.workspace_changed }}
       workspace_filters: ${{ steps.detect.outputs.workspace_filters }}
       scripts_changed: ${{ steps.detect.outputs.scripts_changed }}
@@ -185,6 +189,15 @@ jobs:
 
       - name: gate.runtime.realm-broker-policy
         run: pnpm check:runtime-broker-operation-policy
+      - name: gate.runtime.first-party-protected-profiles
+        if: needs.changes.outputs.first_party_protected_profiles_changed == 'true'
+        run: pnpm check:first-party-protected-runtime-profiles
+      - name: gate.apps.avatar-isolation
+        if: needs.changes.outputs.avatar_isolation_changed == 'true'
+        run: pnpm check:apps-avatar-isolation
+      - name: gate.runtime.no-public-account-token
+        if: needs.changes.outputs.public_account_token_changed == 'true'
+        run: pnpm check:no-public-runtime-account-token
       - name: gate.realm.no-app-rest-bypass
         run: pnpm check:no-app-realm-rest-bypass
       - name: gate.app.identity-surfaces
@@ -193,6 +206,9 @@ jobs:
         run: pnpm check:no-desktop-as-user-facing-name
       - name: gate.ui.glass-boundary
         run: pnpm check:ui-glass-boundary
+      - name: gate.scripts.source-boundary-checks
+        if: needs.changes.outputs.source_boundary_checks_changed == 'true'
+        run: node --test scripts/source-boundary-checks.test.mjs
       - name: Check Kit contracts
         if: needs.changes.outputs.kit_changed == 'true'
         run: pnpm check:nimi-kit
