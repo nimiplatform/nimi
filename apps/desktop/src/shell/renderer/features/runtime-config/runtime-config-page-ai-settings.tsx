@@ -3,7 +3,7 @@ import { useHomeNavigation, useHomeDestination, useHomeEntryKey } from '../../ap
 import { capabilityIcon, Button, ConfirmDialog, InlineAlert, ScrollArea, Surface, Tooltip } from '@nimiplatform/kit/ui';
 import { DesktopModuleSidebar } from '../../components/desktop-module-sidebar.js';
 import type { NimiLoadoutRecipe, NimiMachineLoadout } from '@nimiplatform/sdk/runtime';
-import { CircleDashed, FolderOpen, LayoutGrid, LoaderCircle, SlidersHorizontal } from 'lucide-react';
+import { CircleDashed, FolderOpen, LayoutGrid, LoaderCircle, Server, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -58,6 +58,7 @@ import { useRuntimeModelLibrary } from './use-runtime-model-library.js';
 
 export type AiSettingsPageProps = {
   readonly advancedDiagnostics?: { readonly content: ReactNode; readonly onClose: () => void };
+  readonly externalExecutors?: { readonly content: ReactNode; readonly onClose: () => void };
   readonly modelFiles?: ReactNode;
   readonly runtimeWritesDisabled: boolean;
   readonly focusedTaskId: string | null;
@@ -70,6 +71,7 @@ export type AiSettingsPageProps = {
   readonly onOpenModelImport?: () => void;
   readonly onOpenSavedConfigs: (context?: RuntimeConfigLoadoutNavigationContext) => void;
   readonly onOpenModelMarket: (context: RuntimeConfigModelMarketContext) => void;
+  readonly onOpenExternalExecutors?: () => void;
   readonly onOpenAdvancedDiagnostics: () => void;
   readonly onOpenCloudServices: () => void;
   readonly onClearActionFocus: () => void;
@@ -113,8 +115,9 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
   const destination = useHomeDestination();
   const position = destination.runtime;
   const modelFilesActive = props.modelFiles != null;
+  const externalExecutorsActive = props.externalExecutors != null;
   const inventoryEnabled = destination.id === 'diagnostics'
-    || destination.id === 'runtime' && ((position?.page ?? 'aiSettings') === 'aiSettings' || modelFilesActive);
+    || destination.id === 'runtime' && ((position?.page ?? 'aiSettings') === 'aiSettings' || modelFilesActive || externalExecutorsActive);
   const store = getRuntimeSetupTaskStore();
   const localEnvironment = useRuntimeConfigLocalEnvironmentClient();
   const ports = useMemo(() => createRuntimeSetupTaskRunnerPorts(sdk, localEnvironment), [sdk, localEnvironment]);
@@ -145,8 +148,9 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
   const focusedReturnTarget = resolveRuntimeSetupReturnTarget(focusedTask?.source.returnFocus);
   const cloudEntryTask = focusedReturnTarget?.kind === 'destination' && focusedReturnTarget.destination.id === 'cloud';
   const activeNavigationItem = props.advancedDiagnostics ? 'advancedDiagnostics'
+    : externalExecutorsActive ? 'externalExecutors'
     : modelFilesActive ? 'modelLibrary' : focusedTask?.capabilityContract ?? capability;
-  const toolActive = activeNavigationItem === 'advancedDiagnostics' || activeNavigationItem === 'modelLibrary';
+  const toolActive = activeNavigationItem === 'advancedDiagnostics' || activeNavigationItem === 'externalExecutors' || activeNavigationItem === 'modelLibrary';
   const visibleCapability = toolActive ? null : activeNavigationItem;
   const inventory = useCapabilityInventory({
     enabled: inventoryEnabled,
@@ -158,7 +162,7 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
   const diagnosticsActive = !!props.advancedDiagnostics;
   useEffect(() => {
     resetRuntimePageViewport(contentViewportRef.current);
-  }, [diagnosticsActive, modelFilesActive, visibleCapability, section, props.focusedTaskId, modelConfiguration?.loadoutId, position?.profileViewId, position?.profileTaskDetailId]);
+  }, [diagnosticsActive, externalExecutorsActive, modelFilesActive, visibleCapability, section, props.focusedTaskId, modelConfiguration?.loadoutId, position?.profileViewId, position?.profileTaskDetailId]);
   const appsColumn = useCapabilityAppsColumn(visibleCapability);
   const label = (id: string) => displayRuntimeConfigCapabilityLabel(id, t);
 
@@ -640,6 +644,17 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
           <button
             type="button"
             className="desktop-sidebar__row flex w-full min-w-0 items-center text-left"
+            data-active={activeNavigationItem === 'externalExecutors'}
+            aria-current={activeNavigationItem === 'externalExecutors' ? 'page' : undefined}
+            data-testid="ai-capabilities-external-executors"
+            onClick={props.onOpenExternalExecutors ?? (() => { void navigation.push(homeRuntimeDestination('externalExecutors')); })}
+          >
+            <Server size={16} className="shrink-0 text-[var(--nimi-text-muted)]" aria-hidden="true" />
+            <span className="desktop-sidebar__label min-w-0 flex-1 truncate text-[var(--nimi-text-primary)]">{t('runtimeConfig.nav.externalExecutors')}</span>
+          </button>
+          <button
+            type="button"
+            className="desktop-sidebar__row flex w-full min-w-0 items-center text-left"
             data-active={activeNavigationItem === 'modelLibrary'}
             aria-current={activeNavigationItem === 'modelLibrary' ? 'page' : undefined}
             data-testid="ai-capabilities-model-files"
@@ -676,6 +691,8 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
         {modelFilesActive ? props.modelFiles : <ScrollArea viewportRef={contentViewportRef} className="min-h-0 flex-1" viewportClassName="[&>div]:!block" contentClassName="desktop-module-content">
           {props.advancedDiagnostics ? (
             props.advancedDiagnostics.content
+          ) : props.externalExecutors ? (
+            props.externalExecutors.content
           ) : (
             <div className="mx-auto w-full max-w-6xl min-w-0">
               {inventory.isError ? (

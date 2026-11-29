@@ -1117,6 +1117,7 @@
         "modelLibrary": "本地模型库",
         "aiProfiles": "AI 配置方案",
         "cloudServices": "云服务连接",
+        "externalExecutors": "外部执行器",
         "connections": "连接与远程接入",
         "integrations": "外部服务集成",
         "downloads": "全局下载与准备",
@@ -2901,6 +2902,7 @@
     "aiSettings": "AI 设置",
     "modelLibrary": "模型库",
     "cloudServices": "云服务",
+    "externalExecutors": "外部执行器",
     "advancedDiagnostics": "高级与诊断"
   },
   "modelLibrary": {
@@ -3803,5 +3805,213 @@
     "cancel": "取消",
     "loadFailed": "无法读取当前模型目录，请重试。",
     "saveFailed": "无法保存。请核对每个调用 ID 是否对应所选模型或其系统推理配置。"
+  },
+  "externalExecutors": {
+    "pageDescription": "接入用户自部署的 ComfyUI、Ollama 或 Comfy API v2 服务，作为与「本地」和「云服务」并列的第三种 External AI 执行来源。",
+    "registerAction": "注册执行器",
+    "editAction": "编辑",
+    "deleteAction": "删除",
+    "testAction": "测试连接",
+    "enableAction": "启用",
+    "disableAction": "停用",
+    "listAriaLabel": "已注册的外部执行器",
+    "privacy": {
+      "title": "外部执行信任与隐私边界说明",
+      "formTitle": "连接目的地：{{destination}}（{{locality}}）",
+      "body": "外部执行器由部署方自行运行和维护，不受 Nimi 进程监管。无论端点位于本机、局域网还是云端，External 执行均不继承 Nimi「本地」模式的严格本地隐私承诺，其内部节点或模型仍可能发起外部网络请求或产生计费。",
+      "destinationReminder": "发往该执行器的请求将连接至 {{destination}}（{{locality}}）。该服务由部署方自管，不继承 Nimi 的严格本地隐私承诺，可能发起外部联网请求或产生费用。"
+    },
+    "adapter": {
+      "comfyuiServer": "ComfyUI Server（原生直连）",
+      "comfyApiV2": "Comfy API v2（云端 / 代理）",
+      "ollama": "Ollama（原生直连）",
+      "unspecified": "未指定"
+    },
+    "locality": {
+      "sameHost": "本机",
+      "lan": "局域网",
+      "cloud": "云端",
+      "unspecified": "未指定"
+    },
+    "auth": {
+      "none": "无认证",
+      "bearerToken": "Bearer 令牌",
+      "credentialStored": "已保存令牌",
+      "credentialAbsent": "未保存令牌"
+    },
+    "status": {
+      "active": "已启用",
+      "disabled": "已停用",
+      "unspecified": "未指定"
+    },
+    "health": {
+      "reachable": "可连接",
+      "unreachable": "不可达",
+      "notTested": "未测试",
+      "latency": "{{ms}} ms"
+    },
+    "empty": {
+      "title": "尚未注册外部执行器",
+      "description": "注册本机或局域网中的 ComfyUI、Ollama 服务，或 Comfy API v2 端点，之后各应用即可在 AIConfig 中将能力路由到外部执行器。"
+    },
+    "detail": {
+      "adapterLabel": "适配器方言",
+      "localityLabel": "网络位置",
+      "authLabel": "认证方式",
+      "generationLabel": "配置代次"
+    },
+    "form": {
+      "createTitle": "注册外部执行器",
+      "editTitle": "编辑外部执行器",
+      "description": "端点地址与可选令牌仅保存在 Runtime 的私有受保护状态分区中，绝不暴露给普通消费应用。",
+      "displayNameLabel": "展示名称",
+      "displayNamePlaceholder": "例如：本机 ComfyUI 或 工作室 Ollama",
+      "adapterLabel": "适配器方言",
+      "localityLabel": "网络位置",
+      "localityHint": "仅用于区分网络位置与出站路由策略，不代表隐私等级承诺。",
+      "baseUrlLabel": "服务端点地址（Base URL）",
+      "baseUrlHint": "本机或局域网可使用 http:// 或 https://；云端位置必须使用 https://。",
+      "authKindLabel": "认证方式",
+      "statusLabel": "状态",
+      "bearerTokenLabel": "Bearer 令牌（只写）",
+      "bearerTokenPlaceholder": "输入 Bearer 令牌",
+      "bearerTokenRotatePlaceholder": "留空以保留已保存的令牌，或输入新令牌进行轮换",
+      "bearerTokenWriteOnlyHint": "令牌会加密保存在 Runtime 受保护密钥存储中，保存后不会再次显示原文。",
+      "clearCredentialLabel": "清除已保存的令牌",
+      "showToken": "显示令牌",
+      "hideToken": "隐藏令牌",
+      "destinationUnset": "未填写",
+      "registerAction": "注册",
+      "saveAction": "保存更改"
+    },
+    "deleteConfirm": {
+      "title": "删除外部执行器？",
+      "body": "确定从当前账户移除「{{name}}」及其保存的凭据吗？当前路由到该执行器的应用会显示路线不可用，直到重新配置。"
+    },
+    "feedback": {
+      "registered": "已注册外部执行器「{{name}}」。",
+      "updated": "已更新外部执行器「{{name}}」。",
+      "deleted": "已删除外部执行器「{{name}}」。",
+      "enabled": "已启用「{{name}}」。",
+      "disabled": "已停用「{{name}}」。",
+      "testPassed": "「{{name}}」连接成功（{{version}}）。",
+      "testFailed": "「{{name}}」连接测试失败：{{detail}}"
+    },
+    "errors": {
+      "loadFailed": "无法读取外部执行器列表",
+      "saveFailed": "无法保存外部执行器",
+      "deleteFailed": "无法删除外部执行器",
+      "testFailed": "连接测试失败",
+      "statusFailed": "无法更新执行器状态",
+      "loadTargetsFailed": "无法读取已保存的目标",
+      "discoverFailed": "无法发现 Ollama 模型",
+      "displayNameRequired": "请填写展示名称。",
+      "adapterKindRequired": "请选择适配器方言。",
+      "localityRequired": "请选择网络位置。",
+      "baseUrlRequired": "请填写端点基础地址。",
+      "baseUrlInvalid": "请填写有效的 http:// 或 https:// 地址。",
+      "cloudRequiresHttps": "云端位置端点必须使用 https://。",
+      "bearerTokenRequired": "选择 Bearer 令牌认证时必须输入令牌。"
+    },
+    "ollama": {
+      "title": "已发现的 Ollama 模型",
+      "description": "通过 /api/tags 与 /api/show 实时发现模型，无需手工准入审批。Nimi 支持能力为模型声明能力与 Nimi Ollama 方言已实现能力的交集。",
+      "discoverAction": "发现模型",
+      "lastDiscovered": "最近发现时间：{{time}}",
+      "disabledHint": "请先启用此执行器再发现模型。",
+      "discoveringTitle": "正在发现模型…",
+      "emptyTitle": "暂未发现模型",
+      "emptyDescription": "在 Ollama 中拉取模型（例如执行 ollama pull）后，点击「发现模型」。",
+      "digestLabel": "摘要 {{digest}}",
+      "contextLength": "上下文 {{count}}",
+      "embeddingDims": "{{count}} 维",
+      "supportedCapabilitiesLabel": "Nimi 支持能力（交集准入）",
+      "declaredCapabilitiesLabel": "Ollama 声明能力（/api/show）",
+      "noneSupported": "无可用的 Nimi 能力",
+      "noneDeclared": "未上报"
+    },
+    "comfy": {
+      "sectionTitle": "已保存的 ComfyUI 工作流",
+      "sectionDescription": "导入 ComfyUI 的 workflow_api.json 并勾选最小输入与输出节点映射。编辑现有目标将原地更新。",
+      "importAction": "导入工作流",
+      "emptyTitle": "尚未导入工作流",
+      "emptyDescription": "导入在 ComfyUI 中通过「Save (API Format)」导出的工作流，之后应用即可通过该执行器运行 image.generate。",
+      "targetSummary": "输入：{{inputs}} · 输出：{{output}} · {{nodes}} 个节点类",
+      "shaLabel": "sha256 {{hash}}",
+      "createTitle": "导入 ComfyUI 工作流",
+      "editTitle": "编辑 ComfyUI 工作流目标",
+      "description": "上传或粘贴 ComfyUI API 格式工作流 JSON，并绑定该工作流暴露的最小能力字段。",
+      "displayNameLabel": "目标展示名称",
+      "displayNamePlaceholder": "例如：SDXL 文生图工作流",
+      "capabilityLabel": "能力契约",
+      "textToImageOnly": "仅文生图",
+      "workflowJsonLabel": "ComfyUI workflow_api.json",
+      "workflowJsonHint": "请在 ComfyUI 中使用「Save (API Format)」导出。可将 .json 文件拖放到此处、点击「上传 JSON」或直接粘贴。",
+      "workflowJsonPlaceholder": "{\"3\": {\"class_type\": \"KSampler\", \"inputs\": {...}}}",
+      "uploadFileAction": "上传 JSON",
+      "autoDetectAction": "自动识别绑定",
+      "fileReadFailed": "无法读取所选工作流文件。",
+      "parsedSummary": "已解析 {{nodes}} 个节点，共 {{classes}} 个所需节点类（派发前将通过 /object_info 预检）。",
+      "inputBindingsTitle": "输入字段绑定",
+      "inputBindingsHint": "将 image.generate 逻辑字段映射到工作流中的未连线字面量输入槽位。",
+      "outputBindingTitle": "输出节点绑定",
+      "outputBindingHint": "选择产出 result_image 的 ComfyUI 输出节点（如 SaveImage 或 PreviewImage）。",
+      "outputNodeLabel": "输出节点",
+      "outputKeyLabel": "输出桶键名",
+      "expectedMimeLabel": "期望 MIME 类型",
+      "selectNodePlaceholder": "选择节点…",
+      "selectNodeAria": "为{{field}}选择节点",
+      "selectInputKeyPlaceholder": "选择输入键…",
+      "selectInputKeyAria": "为{{field}}选择输入键",
+      "selectOutputNodePlaceholder": "选择输出节点…",
+      "noBindableInputs": "该节点无可用字面量输入",
+      "requiredBadge": "必填",
+      "optionalBadge": "可选",
+      "randomizeSeedLabel": "调用方未传种子时自动生成 64 位随机种子",
+      "referenceFeatureNote": "绑定后自动启用 input.image",
+      "saveAction": "保存目标",
+      "updateAction": "更新目标",
+      "fields": {
+        "prompt": "正向提示词",
+        "negative_prompt": "负向提示词",
+        "width": "宽度",
+        "height": "高度",
+        "seed": "随机种子",
+        "reference_image": "参考图"
+      },
+      "parseErrors": {
+        "emptyJson": "请粘贴或上传 ComfyUI workflow_api.json 文件。",
+        "invalidJson": "JSON 语法无效：{{detail}}",
+        "notObject": "工作流 JSON 顶层必须是以节点 ID 为键的对象。",
+        "uiWorkflowUnsupported": "检测到 ComfyUI 编辑器画布格式（包含 nodes/links 数组）。请在 ComfyUI 中改用「Save (API Format)」重新导出。",
+        "emptyGraph": "工作流 JSON 不包含任何节点。",
+        "invalidNodeEntry": "节点「{{nodeId}}」必须是包含非空 class_type 与 inputs 对象的结构。"
+      },
+      "validation": {
+        "displayNameRequired": "请为该工作流目标填写展示名称。",
+        "workflowInvalid": "保存前请提供有效的 ComfyUI workflow_api.json。",
+        "promptBindingRequired": "必须将正向提示词映射到有效的节点与输入键。",
+        "inputNodeMissing": "请为{{field}}选择有效的工作流节点。",
+        "inputKeyMissing": "请为{{field}}选择有效的字面量输入键。",
+        "inputSlotLinked": "{{field}}不能绑定到已连线的输入槽位 {{slot}}，请选择未连线的字面量输入。",
+        "duplicateInputSlot": "{{field}}与其他字段重复绑定了 {{slot}}，同一节点输入仅可绑定一次。",
+        "outputNodeRequired": "请为 result_image 选择输出节点。",
+        "outputNodeMissing": "所选输出节点在当前工作流 JSON 中不存在。",
+        "outputKeyRequired": "请填写输出桶键名（例如 images）。"
+      },
+      "deleteConfirm": {
+        "title": "删除工作流目标？",
+        "body": "确定从此执行器移除「{{name}}」吗？已路由到该目标的应用需要重新选择目标。"
+      },
+      "feedback": {
+        "saved": "已保存工作流目标「{{name}}」。",
+        "updated": "已更新工作流目标「{{name}}」。",
+        "deleted": "已删除工作流目标「{{name}}」。"
+      },
+      "errors": {
+        "saveFailed": "无法保存工作流目标",
+        "deleteFailed": "无法删除工作流目标"
+      }
+    }
   }
 }

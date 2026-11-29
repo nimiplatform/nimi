@@ -12,9 +12,10 @@ export function collectAppsAIConfigIssues(entries: readonly DesktopAppsEntry[]):
   for (const group of groupAppsEntries(entries)) {
     for (const entry of group.entries) {
       for (const issue of entry.aiConfigSummary?.issues ?? []) {
-        // All Local intents consume the same machine selection. Cloud belongs
-        // to its App owner, irrespective of how many source registrations exist.
-        const key = JSON.stringify([issue.route, issue.route === 'cloud' ? group.appId : '', issue.capabilityContract]);
+        // All Local intents consume the same machine selection. Cloud and
+        // External intents belong to their App owner, irrespective of how many
+        // source registrations exist.
+        const key = JSON.stringify([issue.route, issue.route === 'local' ? '' : group.appId, issue.capabilityContract]);
         let collected = issues.get(key);
         if (!collected) { collected = { issue, apps: [] }; issues.set(key, collected); }
         if (!collected.apps.some(app => app.identity.appId === group.appId)) collected.apps.push(entry);

@@ -17,6 +17,7 @@ import {
   Layers,
   Network,
   Plug,
+  Server,
   UserRound,
   Wrench,
 } from 'lucide-react';
@@ -53,6 +54,7 @@ export type HomeQuickJumpActions = Readonly<{
   onOpenModelLibrary: () => void;
   onOpenAIProfiles: () => void;
   onOpenCloud: () => void;
+  onOpenExternalExecutors?: () => void;
   onOpenConnections: () => void;
   onOpenIntegrations: () => void;
   onOpenDownloads: () => void;
@@ -191,6 +193,14 @@ export function buildHomeQuickJumpItems(input: {
       icon: <Cloud size={15} aria-hidden="true" />,
       onSelect: actions.onOpenCloud,
     },
+    ...(actions.onOpenExternalExecutors ? [{
+      id: 'page:external-executors',
+      group: 'pages' as const,
+      label: t('runtimeConfig.overview.quickJump.items.externalExecutors'),
+      keywords: `${t('runtimeConfig.overview.quickJump.items.externalExecutors')} external executor comfyui ollama workflow`,
+      icon: <Server size={15} aria-hidden="true" />,
+      onSelect: actions.onOpenExternalExecutors,
+    }] : []),
     {
       id: 'page:ai-activity',
       group: 'pages',

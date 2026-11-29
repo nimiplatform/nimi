@@ -24,6 +24,7 @@ export type RuntimePageIdV11 =
   | 'aiSettings'
   | 'modelLibrary'
   | 'cloudServices'
+  | 'externalExecutors'
   | 'advancedDiagnostics';
 /** Sub-panes of the Advanced & Diagnostics page; deep-linkable from other surfaces. */
 export type RuntimeAdvancedDiagnosticsPane = 'services' | 'activity' | 'access' | 'data';

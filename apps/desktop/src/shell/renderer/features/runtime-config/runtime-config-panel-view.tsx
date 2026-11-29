@@ -20,6 +20,9 @@ const importDiscoverChunk = () => import('./runtime-config-page-recommend');
 const CloudServicesPage = lazy(async () => ({
   default: (await import('./runtime-config-page-cloud')).CloudServicesPage,
 }));
+const ExternalExecutorsPage = lazy(async () => ({
+  default: (await import('./runtime-config-page-external-executors')).ExternalExecutorsPage,
+}));
 const AdvancedDiagnosticsPage = lazy(async () => ({
   default: (await import('./runtime-config-page-advanced-diagnostics')).AdvancedDiagnosticsPage,
 }));
@@ -42,7 +45,7 @@ export function RuntimeConfigPanelView(props: { model: RuntimeConfigPanelControl
   const daemonRunning = model.runtimeDaemonStatus?.running === true;
   const activePage = model.activePage;
   const modelFilesActive = activePage === 'modelLibrary' && !model.modelMarketContext;
-  const workspaceActive = activePage === 'aiSettings' || activePage === 'advancedDiagnostics' || modelFilesActive;
+  const workspaceActive = activePage === 'aiSettings' || activePage === 'advancedDiagnostics' || activePage === 'externalExecutors' || modelFilesActive;
   const browseContext = activePage === 'modelLibrary' && model.modelMarketContext?.kind === 'browse'
     ? model.modelMarketContext
     : null;
@@ -126,6 +129,14 @@ export function RuntimeConfigPanelView(props: { model: RuntimeConfigPanelControl
               ),
               onClose: () => model.onChangePage('aiSettings'),
             } : undefined}
+            externalExecutors={activePage === 'externalExecutors' ? {
+              content: (
+                <Suspense fallback={<RuntimeSkeletonBlock className="h-64 w-full" />}>
+                  <ExternalExecutorsPage model={model} />
+                </Suspense>
+              ),
+              onClose: () => model.onChangePage('aiSettings'),
+            } : undefined}
             runtimeWritesDisabled={model.runtimeWritesDisabled}
             focusedTaskId={model.setupTaskFocus?.taskId ?? null}
             actionFocus={model.actionFocus}
@@ -137,6 +148,7 @@ export function RuntimeConfigPanelView(props: { model: RuntimeConfigPanelControl
             onOpenModelFiles={model.onOpenModelFiles}
             onOpenModelImport={model.onOpenModelImport}
             onOpenModelMarket={model.onOpenModelMarket}
+            onOpenExternalExecutors={() => model.onChangePage('externalExecutors')}
             onOpenAdvancedDiagnostics={() => model.onChangePage('advancedDiagnostics')}
             onOpenCloudServices={() => model.onChangePage('cloudServices')}
             onClearActionFocus={model.clearActionFocus}

@@ -1424,3 +1424,133 @@ test('Home Dock and Quick Jump disambiguate local-dev Zhiyu by appId with DEV ba
   assert.equal(harnessQuickJump?.badge, 'DEV', 'local-dev app renders DEV badge in Quick Jump');
   await changeLocale('zh');
 });
+
+test('Apps home attention surfaces blocked External routes and links to External Executors or App AI config', async () => {
+  const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost', pretendToBeVisual: true });
+  const values = {
+    window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
+    HTMLElement: dom.window.HTMLElement, HTMLButtonElement: dom.window.HTMLButtonElement,
+    HTMLInputElement: dom.window.HTMLInputElement, Element: dom.window.Element,
+    Node: dom.window.Node, NodeFilter: dom.window.NodeFilter,
+    DocumentFragment: dom.window.DocumentFragment, MutationObserver: dom.window.MutationObserver,
+    CustomEvent: dom.window.CustomEvent, Event: dom.window.Event,
+    getComputedStyle: dom.window.getComputedStyle,
+    requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window),
+    cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window),
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  const previous = new Map(Object.keys(values).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(values)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const { createRoot } = await import('react-dom/client');
+  await initI18n();
+
+  const disabledExternalApp: DesktopAppsEntry = {
+    ...entry({ selector: 'dev-lab', appId: 'nimi.lab', displayName: 'Nimi Lab' }),
+    aiConfigSummary: {
+      routePosture: 'partial-external',
+      healthPosture: 'blocked',
+      intentCount: 1,
+      total: 21,
+      blockedCount: 1,
+      localCount: 0,
+      cloudCount: 0,
+      externalCount: 1,
+      issues: [{
+        capabilityContract: 'image.generate',
+        route: 'external',
+        reasons: ['AI_CONNECTOR_DISABLED'],
+        executorRef: 'ext_comfy_lan',
+      }],
+    },
+  };
+  const deletedExternalApp: DesktopAppsEntry = {
+    ...entry({ selector: 'dev-zhiyu', appId: 'nimi.zhiyu', displayName: 'Zhiyu' }),
+    aiConfigSummary: {
+      routePosture: 'partial-external',
+      healthPosture: 'blocked',
+      intentCount: 1,
+      total: 21,
+      blockedCount: 1,
+      localCount: 0,
+      cloudCount: 0,
+      externalCount: 1,
+      issues: [{
+        capabilityContract: 'text.generate',
+        route: 'external',
+        reasons: ['AI_CONNECTOR_NOT_FOUND'],
+        executorRef: 'ext_removed',
+      }],
+    },
+  };
+
+  const actions: Array<{ entryKey: string; action: string }> = [];
+  const root = createRoot(dom.window.document.getElementById('root')!);
+  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
+  try {
+    await act(async () => changeLocale('en'));
+    await act(async () => {
+      root.render(
+        <AppStoreProvider store={store}>
+          <TooltipProvider>
+            <AppsPanelView
+              {...baseProps({
+                projection: {
+                  status: 'loaded',
+                  entries: [disabledExternalApp, deletedExternalApp],
+                  catalogStatus: 'not-implemented',
+                  runtimeError: null,
+                },
+                onCardAction: (entryKey, action) => { actions.push({ entryKey, action }); },
+              })}
+            />
+          </TooltipProvider>
+        </AppStoreProvider>,
+      );
+    });
+
+    const disabledItem = dom.window.document.querySelector('[data-testid="apps-external-issue:nimi.lab:image.generate"]');
+    assert.ok(disabledItem, 'disabled External executor issue must render in attention choices');
+    assert.match(disabledItem.textContent ?? '', /disabled or missing credentials/i);
+
+    const deletedItem = dom.window.document.querySelector('[data-testid="apps-external-issue:nimi.zhiyu:text.generate"]');
+    assert.ok(deletedItem, 'missing External executor issue must render in attention choices');
+    assert.match(deletedItem.textContent ?? '', /Review the external executor and target/i);
+
+    const manageDisabledBtn = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="apps-external-manage:nimi.lab:image.generate"]');
+    assert.ok(manageDisabledBtn);
+    await act(async () => manageDisabledBtn.click());
+    assert.deepEqual(store.navigation.getSnapshot().current.destination, {
+      id: 'runtime',
+      runtime: { page: 'externalExecutors', executorId: 'ext_comfy_lan' },
+    });
+
+    const manageDeletedBtn = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="apps-external-manage:nimi.zhiyu:text.generate"]');
+    assert.ok(manageDeletedBtn);
+    await act(async () => manageDeletedBtn.click());
+    assert.deepEqual(store.navigation.getSnapshot().current.destination, {
+      id: 'runtime',
+      runtime: { page: 'externalExecutors' },
+    });
+
+    const reviewBtn = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="apps-external-review:nimi.lab:image.generate"]');
+    assert.ok(reviewBtn);
+    await act(async () => reviewBtn.click());
+    assert.deepEqual(actions, [{ entryKey: disabledExternalApp.identity.entryKey, action: 'open-ai-config' }]);
+
+    await act(async () => changeLocale('zh'));
+    assert.match(
+      dom.window.document.querySelector('[data-testid="apps-external-issue:nimi.lab:image.generate"]')?.textContent ?? '',
+      /外部执行器/,
+    );
+  } finally {
+    await act(async () => root.unmount());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    store.navigation.dispose();
+    dom.window.close();
+    for (const [key, descriptor] of previous.entries()) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete (globalThis as Record<string, unknown>)[key];
+    }
+    await changeLocale('zh');
+  }
+});

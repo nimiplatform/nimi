@@ -1117,6 +1117,7 @@
         "modelLibrary": "Local model library",
         "aiProfiles": "AI profiles",
         "cloudServices": "Cloud services",
+        "externalExecutors": "External executors",
         "connections": "Connections & remote access",
         "integrations": "Integrations",
         "downloads": "Downloads & setup",
@@ -2901,6 +2902,7 @@
     "aiSettings": "AI Settings",
     "modelLibrary": "Model Library",
     "cloudServices": "Cloud Services",
+    "externalExecutors": "External Executors",
     "advancedDiagnostics": "Advanced & Diagnostics"
   },
   "modelLibrary": {
@@ -3803,5 +3805,213 @@
     "cancel": "Cancel",
     "loadFailed": "Could not load the model catalog. Try again.",
     "saveFailed": "Could not save. Check that each invocation ID names the selected model or its system inference profile."
+  },
+  "externalExecutors": {
+    "pageDescription": "Connect self-managed ComfyUI, Ollama, or Comfy API v2 servers as an External AI execution source alongside Local and Cloud.",
+    "registerAction": "Register Executor",
+    "editAction": "Edit",
+    "deleteAction": "Delete",
+    "testAction": "Test Connection",
+    "enableAction": "Enable",
+    "disableAction": "Disable",
+    "listAriaLabel": "Registered external executors",
+    "privacy": {
+      "title": "External execution trust & privacy boundary",
+      "formTitle": "Destination: {{destination}} ({{locality}})",
+      "body": "External Executors are operated by their deployer, not supervised by Nimi. Regardless of whether an endpoint is on this machine, your LAN, or the cloud, External execution does not inherit Nimi's strict Local privacy promise and may perform external network calls or incur billing.",
+      "destinationReminder": "Requests to this executor are sent to {{destination}} ({{locality}}). Operated by its deployer; does not inherit Nimi's strict Local privacy promise and may make outbound requests or incur billing."
+    },
+    "adapter": {
+      "comfyuiServer": "ComfyUI Server (Native)",
+      "comfyApiV2": "Comfy API v2 (Cloud / Proxy)",
+      "ollama": "Ollama (Native)",
+      "unspecified": "Unspecified"
+    },
+    "locality": {
+      "sameHost": "Same host",
+      "lan": "LAN",
+      "cloud": "Cloud",
+      "unspecified": "Unspecified"
+    },
+    "auth": {
+      "none": "No authentication",
+      "bearerToken": "Bearer token",
+      "credentialStored": "Token stored",
+      "credentialAbsent": "No token stored"
+    },
+    "status": {
+      "active": "Active",
+      "disabled": "Disabled",
+      "unspecified": "Unspecified"
+    },
+    "health": {
+      "reachable": "Reachable",
+      "unreachable": "Unreachable",
+      "notTested": "Not tested",
+      "latency": "{{ms}} ms"
+    },
+    "empty": {
+      "title": "No external executors registered",
+      "description": "Register a local or LAN ComfyUI or Ollama server, or a Comfy API v2 endpoint, so Apps can route capabilities to it through AIConfig."
+    },
+    "detail": {
+      "adapterLabel": "Adapter dialect",
+      "localityLabel": "Network locality",
+      "authLabel": "Authentication",
+      "generationLabel": "Configuration generation"
+    },
+    "form": {
+      "createTitle": "Register External Executor",
+      "editTitle": "Edit External Executor",
+      "description": "Endpoints and optional tokens stay in Runtime's private management storage and are never exposed to consumer Apps.",
+      "displayNameLabel": "Display name",
+      "displayNamePlaceholder": "e.g. Local ComfyUI or Studio Ollama",
+      "adapterLabel": "Adapter dialect",
+      "localityLabel": "Network locality",
+      "localityHint": "Classifies outbound routing policy only; not a privacy guarantee.",
+      "baseUrlLabel": "Endpoint base URL",
+      "baseUrlHint": "Use http:// or https:// for same-host/LAN endpoints; https:// is required for Cloud locality.",
+      "authKindLabel": "Authentication",
+      "statusLabel": "Status",
+      "bearerTokenLabel": "Bearer token (write-only)",
+      "bearerTokenPlaceholder": "Enter bearer token",
+      "bearerTokenRotatePlaceholder": "Leave empty to keep stored token, or enter a new token",
+      "bearerTokenWriteOnlyHint": "Stored securely in Runtime's protected secret store and never displayed again.",
+      "clearCredentialLabel": "Clear stored token",
+      "showToken": "Show token",
+      "hideToken": "Hide token",
+      "destinationUnset": "Not set",
+      "registerAction": "Register",
+      "saveAction": "Save changes"
+    },
+    "deleteConfirm": {
+      "title": "Delete external executor?",
+      "body": "Remove \"{{name}}\" and its saved credentials from this account? Apps currently routed to this executor will report an unavailable route until updated."
+    },
+    "feedback": {
+      "registered": "Registered external executor \"{{name}}\".",
+      "updated": "Updated external executor \"{{name}}\".",
+      "deleted": "Deleted external executor \"{{name}}\".",
+      "enabled": "Enabled \"{{name}}\".",
+      "disabled": "Disabled \"{{name}}\".",
+      "testPassed": "\"{{name}}\" is reachable ({{version}}).",
+      "testFailed": "\"{{name}}\" check failed: {{detail}}"
+    },
+    "errors": {
+      "loadFailed": "Could not load external executors",
+      "saveFailed": "Could not save external executor",
+      "deleteFailed": "Could not delete external executor",
+      "testFailed": "Connection test failed",
+      "statusFailed": "Could not update executor status",
+      "loadTargetsFailed": "Could not load saved targets",
+      "discoverFailed": "Could not discover Ollama models",
+      "displayNameRequired": "Enter a display name.",
+      "adapterKindRequired": "Select an adapter dialect.",
+      "localityRequired": "Select a network locality.",
+      "baseUrlRequired": "Enter the endpoint base URL.",
+      "baseUrlInvalid": "Enter a valid http:// or https:// URL.",
+      "cloudRequiresHttps": "Cloud locality endpoints must use https://.",
+      "bearerTokenRequired": "Enter a bearer token when Bearer token authentication is selected."
+    },
+    "ollama": {
+      "title": "Discovered Ollama Models",
+      "description": "Models are discovered live from /api/tags and /api/show without manual approval. Supported Nimi capabilities show the intersection of what the model declares and what Nimi's Ollama dialect implements.",
+      "discoverAction": "Discover Models",
+      "lastDiscovered": "Last discovered: {{time}}",
+      "disabledHint": "Enable this executor to discover available models.",
+      "discoveringTitle": "Discovering models...",
+      "emptyTitle": "No models discovered",
+      "emptyDescription": "Pull a model in Ollama (for example via ollama pull) and click Discover Models.",
+      "digestLabel": "digest {{digest}}",
+      "contextLength": "{{count}} ctx",
+      "embeddingDims": "{{count}} dims",
+      "supportedCapabilitiesLabel": "Supported in Nimi (admitted intersection)",
+      "declaredCapabilitiesLabel": "Declared by Ollama (/api/show)",
+      "noneSupported": "No supported Nimi capability",
+      "noneDeclared": "None reported"
+    },
+    "comfy": {
+      "sectionTitle": "Saved ComfyUI Workflows",
+      "sectionDescription": "Import a ComfyUI workflow_api.json and map its minimal inputs and output node. Editing updates the saved target in place.",
+      "importAction": "Import Workflow",
+      "emptyTitle": "No workflows imported",
+      "emptyDescription": "Import a ComfyUI workflow exported with Save (API Format) so Apps can run image.generate through this executor.",
+      "targetSummary": "Inputs: {{inputs}} · Output: {{output}} · {{nodes}} node classes",
+      "shaLabel": "sha256 {{hash}}",
+      "createTitle": "Import ComfyUI Workflow",
+      "editTitle": "Edit ComfyUI Workflow Target",
+      "description": "Upload or paste a ComfyUI API-format workflow JSON and bind only the capability fields this workflow exposes.",
+      "displayNameLabel": "Target display name",
+      "displayNamePlaceholder": "e.g. SDXL Text-to-Image",
+      "capabilityLabel": "Capability contract",
+      "textToImageOnly": "Text-to-image only",
+      "workflowJsonLabel": "ComfyUI workflow_api.json",
+      "workflowJsonHint": "Export from ComfyUI using Save (API Format). Drop a .json file here, click Upload JSON, or paste below.",
+      "workflowJsonPlaceholder": "{\"3\": {\"class_type\": \"KSampler\", \"inputs\": {...}}}",
+      "uploadFileAction": "Upload JSON",
+      "autoDetectAction": "Auto-detect bindings",
+      "fileReadFailed": "Could not read the selected workflow file.",
+      "parsedSummary": "Parsed {{nodes}} nodes across {{classes}} required node classes (checked via /object_info before dispatch).",
+      "inputBindingsTitle": "Input bindings",
+      "inputBindingsHint": "Map logical image.generate fields to literal (unlinked) node inputs in the imported workflow.",
+      "outputBindingTitle": "Output binding",
+      "outputBindingHint": "Select the ComfyUI output node (such as SaveImage or PreviewImage) that emits result_image.",
+      "outputNodeLabel": "Output node",
+      "outputKeyLabel": "Output bucket key",
+      "expectedMimeLabel": "Expected MIME type",
+      "selectNodePlaceholder": "Select node...",
+      "selectNodeAria": "Select node for {{field}}",
+      "selectInputKeyPlaceholder": "Select input key...",
+      "selectInputKeyAria": "Select input key for {{field}}",
+      "selectOutputNodePlaceholder": "Select output node...",
+      "noBindableInputs": "No literal inputs on this node",
+      "requiredBadge": "Required",
+      "optionalBadge": "Optional",
+      "randomizeSeedLabel": "Randomize 64-bit seed when omitted by caller",
+      "referenceFeatureNote": "Automatically enables input.image",
+      "saveAction": "Save target",
+      "updateAction": "Update target",
+      "fields": {
+        "prompt": "Prompt",
+        "negative_prompt": "Negative prompt",
+        "width": "Width",
+        "height": "Height",
+        "seed": "Seed",
+        "reference_image": "Reference image"
+      },
+      "parseErrors": {
+        "emptyJson": "Paste or upload a ComfyUI workflow_api.json file.",
+        "invalidJson": "Invalid JSON syntax: {{detail}}",
+        "notObject": "Workflow JSON must be a top-level JSON object keyed by node ID.",
+        "uiWorkflowUnsupported": "This looks like a ComfyUI editor workflow file (nodes/links array). Re-export it in ComfyUI using Save (API Format).",
+        "emptyGraph": "Workflow JSON contains no nodes.",
+        "invalidNodeEntry": "Node \"{{nodeId}}\" must be an object with a non-empty class_type and inputs object."
+      },
+      "validation": {
+        "displayNameRequired": "Enter a display name for this workflow target.",
+        "workflowInvalid": "Provide a valid ComfyUI workflow_api.json before saving.",
+        "promptBindingRequired": "Map the required Prompt field to a node and input key.",
+        "inputNodeMissing": "Select a valid workflow node for {{field}}.",
+        "inputKeyMissing": "Select a valid literal input key for {{field}}.",
+        "inputSlotLinked": "{{field}} cannot bind to linked input {{slot}}; choose an unlinked literal input.",
+        "duplicateInputSlot": "{{field}} duplicates input slot {{slot}}; each node input can only be bound once.",
+        "outputNodeRequired": "Select an output node for result_image.",
+        "outputNodeMissing": "Selected output node does not exist in the current workflow JSON.",
+        "outputKeyRequired": "Enter the output bucket key (for example images)."
+      },
+      "deleteConfirm": {
+        "title": "Delete workflow target?",
+        "body": "Remove \"{{name}}\" from this executor? Apps routed to this target will need to select another target."
+      },
+      "feedback": {
+        "saved": "Saved workflow target \"{{name}}\".",
+        "updated": "Updated workflow target \"{{name}}\".",
+        "deleted": "Deleted workflow target \"{{name}}\"."
+      },
+      "errors": {
+        "saveFailed": "Could not save workflow target",
+        "deleteFailed": "Could not delete workflow target"
+      }
+    }
   }
 }

@@ -279,6 +279,7 @@ export function getDesktopAccountProductClient(): DesktopRendererAccountProductC
     sessions: client.sessions,
     appMessages: client.appMessages,
     artifacts: client.artifacts,
+    externalExecutors: client.externalExecutors,
     materializeRealmSource: client.materializeRealmSource,
   });
 }

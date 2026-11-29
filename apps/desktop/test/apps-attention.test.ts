@@ -3,7 +3,12 @@ import test from 'node:test';
 import { summarizeAppAIConfig, type DesktopAppsEntry } from '../src/shell/renderer/features/apps/apps-panel-projection.js';
 import { collectAppsAIConfigIssues } from '../src/shell/renderer/features/apps/apps-attention.js';
 import { entryNeedsAttention } from '../src/shell/renderer/features/apps/apps-card-fields.js';
-import { createNimiLocalAIConfigCapabilityIntent, createNimiCloudAIConfigCapabilityIntent, type NimiAIConfigSnapshot } from '@nimiplatform/kit/core/sdk-contract';
+import {
+  createNimiLocalAIConfigCapabilityIntent,
+  createNimiCloudAIConfigCapabilityIntent,
+  createNimiExternalAIConfigCapabilityIntent,
+  type NimiAIConfigSnapshot,
+} from '@nimiplatform/kit/core/sdk-contract';
 
 const snapshot: NimiAIConfigSnapshot = {
   revision: '1', config: { capabilities: [
@@ -49,4 +54,63 @@ test('unread declarations and unavailable observations are not user decisions', 
   assert.equal(unavailable.healthPosture, 'unavailable');
   assert.deepEqual(unavailable.issues, []);
   assert.equal(entryNeedsAttention({ ...entry('lab', 'one', []), aiConfigSummary: unavailable }), false);
+});
+
+test('external issues preserve executorRef and merge only within their App owner', () => {
+  const externalSnapshot: NimiAIConfigSnapshot = {
+    revision: '3',
+    config: {
+      capabilities: [
+        createNimiExternalAIConfigCapabilityIntent({
+          capabilityContract: 'image.generate',
+          executorRef: 'ext_comfy_lan',
+          targetRef: 'wf_flux_dev',
+        }),
+      ],
+    },
+    effectiveSelections: [
+      {
+        capabilityContract: 'image.generate',
+        state: 'blocked',
+        resource: null,
+        reasons: ['AI_CONNECTOR_DISABLED'],
+      },
+    ],
+  };
+  const summary = summarizeAppAIConfig(externalSnapshot, ['image.generate']);
+  assert.equal(summary.routePosture, 'partial-external');
+  assert.equal(summary.externalCount, 1);
+  assert.equal(summary.blockedCount, 1);
+  assert.deepEqual(summary.issues, [{
+    capabilityContract: 'image.generate',
+    route: 'external',
+    reasons: ['AI_CONNECTOR_DISABLED'],
+    executorRef: 'ext_comfy_lan',
+  }]);
+
+  const externalEntry = (appId: string, selector: string): DesktopAppsEntry => ({
+    identity: { entryKey: selector, appId, displayName: appId, sourceClass: 'local_development', updatedAtUnixMs: 1 },
+    localDevelopment: null,
+    catalogTarget: null,
+    committedRelease: null,
+    packageJob: null,
+    run: null,
+    iconUrl: null,
+    summary: null,
+    aiConfigSummary: summary,
+  });
+
+  const collected = collectAppsAIConfigIssues([
+    externalEntry('lab', 'lab-1'),
+    externalEntry('lab', 'lab-2'),
+    externalEntry('studio', 'studio-1'),
+  ]);
+  assert.equal(collected.length, 2);
+  assert.deepEqual(collected.map(issue => issue.route), ['external', 'external']);
+  assert.deepEqual(collected.map(issue => issue.executorRef), ['ext_comfy_lan', 'ext_comfy_lan']);
+  assert.deepEqual(
+    collected.map(issue => issue.apps.map(app => app.identity.appId)),
+    [['lab'], ['studio']],
+  );
+  assert.equal(entryNeedsAttention(externalEntry('lab', 'lab-1')), true);
 });

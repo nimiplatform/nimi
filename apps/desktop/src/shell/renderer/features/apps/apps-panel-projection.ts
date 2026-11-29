@@ -27,17 +27,20 @@ export type DesktopAppAIConfigRoutePosture =
   | 'unconfigured'
   | 'partial-local'
   | 'partial-cloud'
+  | 'partial-external'
   | 'partial-mixed'
   | 'local'
   | 'cloud'
+  | 'external'
   | 'mixed';
 
 export type DesktopAppAIConfigHealthPosture = 'healthy' | 'blocked' | 'unavailable';
 
 export interface DesktopAppAIConfigIssue {
   readonly capabilityContract: string;
-  readonly route: 'local' | 'cloud';
+  readonly route: 'local' | 'cloud' | 'external';
   readonly reasons: readonly string[];
+  readonly executorRef?: string;
 }
 
 export interface DesktopAppAIConfigSummary {
@@ -48,6 +51,7 @@ export interface DesktopAppAIConfigSummary {
   readonly blockedCount: number;
   readonly localCount: number;
   readonly cloudCount: number;
+  readonly externalCount?: number;
   /** Actionable failures within this source's declared usage; empty declarations cover saved intent. */
   readonly issues: readonly DesktopAppAIConfigIssue[];
 }
@@ -755,12 +759,14 @@ export function summarizeAppAIConfig(
   const capabilities = config?.capabilities ?? [];
   const localCount = capabilities.filter((entry) => entry.route.oneofKind === 'local').length;
   const cloudCount = capabilities.filter((entry) => entry.route.oneofKind === 'cloud').length;
-  const intentCount = localCount + cloudCount;
+  const externalCount = capabilities.filter((entry) => entry.route.oneofKind === 'external').length;
+  const intentCount = localCount + cloudCount + externalCount;
   const total = CANONICAL_CAPABILITY_IDS.length;
   const partial = intentCount > 0 && intentCount < total;
-  const route = localCount > 0 && cloudCount > 0
+  const activeRouteKinds = (localCount > 0 ? 1 : 0) + (cloudCount > 0 ? 1 : 0) + (externalCount > 0 ? 1 : 0);
+  const route = activeRouteKinds > 1
     ? 'mixed'
-    : cloudCount > 0 ? 'cloud' : 'local';
+    : externalCount > 0 ? 'external' : cloudCount > 0 ? 'cloud' : 'local';
   const routePosture: DesktopAppAIConfigRoutePosture = intentCount === 0
     ? 'unconfigured'
     : partial ? `partial-${route}` : route;
@@ -784,10 +790,18 @@ export function summarizeAppAIConfig(
     if (relevant.size > 0 && !relevant.has(capability.capabilityContract)) return [];
     const selection = effectiveByCapability.get(capability.capabilityContract);
     const route = capability.route.oneofKind;
-    if (!selection || !['missing', 'blocked'].includes(selection.state) || (route !== 'local' && route !== 'cloud')) return [];
-    return [{ capabilityContract: capability.capabilityContract, route, reasons: selection.reasons }];
+    if (!selection || !['missing', 'blocked'].includes(selection.state) || (route !== 'local' && route !== 'cloud' && route !== 'external')) return [];
+    const executorRef = capability.route.oneofKind === 'external'
+      ? capability.route.external.executorRef.trim()
+      : '';
+    return [{
+      capabilityContract: capability.capabilityContract,
+      route,
+      reasons: selection.reasons,
+      ...(executorRef ? { executorRef } : {}),
+    }];
   });
-  return { routePosture, healthPosture, intentCount, total, blockedCount, localCount, cloudCount, issues };
+  return { routePosture, healthPosture, intentCount, total, blockedCount, localCount, cloudCount, externalCount, issues };
 }
 
 function unavailableAIConfigSummary(
@@ -802,6 +816,7 @@ function unavailableAIConfigSummary(
     blockedCount: 0,
     localCount: 0,
     cloudCount: 0,
+    externalCount: 0,
     issues: [],
   };
 }

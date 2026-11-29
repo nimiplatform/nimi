@@ -565,6 +565,7 @@ export function NimiOverview() {
           onOpenModelLibrary: () => void navigation.push({ id: 'runtime', runtime: { page: 'modelLibrary' } }),
           onOpenAIProfiles: () => void navigation.push({ id: 'runtime', runtime: { page: 'aiSettings' } }),
           onOpenCloud: () => void navigation.push({ id: 'cloud' }),
+          onOpenExternalExecutors: () => void navigation.push({ id: 'runtime', runtime: { page: 'externalExecutors' } }),
           onOpenConnections: () => void navigation.push({ id: 'connections' }),
           onOpenIntegrations: () => openIntegrations(),
           onOpenDownloads: () => void navigation.push({ id: 'downloads' }),

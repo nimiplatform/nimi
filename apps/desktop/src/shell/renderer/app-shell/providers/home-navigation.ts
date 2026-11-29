@@ -8,7 +8,7 @@ import type { RuntimeConfigProfileUseOwner } from '../../features/runtime-config
 import type { AgentCenterSectionId } from '@nimiplatform/kit/features/agent-center';
 
 export type HomeRuntimePosition = {
-  readonly page?: 'aiSettings' | 'modelLibrary';
+  readonly page?: 'aiSettings' | 'modelLibrary' | 'externalExecutors';
   readonly section?: 'models' | 'saved' | 'discover' | 'downloaded';
   readonly capabilityContract?: string;
   readonly setupTaskId?: string;
@@ -20,6 +20,7 @@ export type HomeRuntimePosition = {
   readonly preselectedAssetId?: string;
   readonly market?: 'browse' | 'slot'; readonly offerRef?: string;
   readonly connectorId?: string;
+  readonly executorId?: string;
   readonly pane?: RuntimeAdvancedDiagnosticsPane;
 };
 
@@ -159,19 +160,27 @@ export function validateHomeDestination(value: unknown): HomeDestination {
     if (!position || typeof position !== 'object' || Array.isArray(position)) throw new Error('Invalid Runtime position.');
     const fields = position as Record<string, unknown>;
     const allowed = id === 'cloud' ? ['connectorId'] : id === 'diagnostics' ? ['pane']
-      : ['page', 'section', 'capabilityContract', 'setupTaskId', 'profileViewId', 'profileTaskDetailId', 'loadoutId', 'profileOwner', 'recipeId', 'recipeRevision', 'slotId', 'preselectedAssetId', 'market', 'offerRef'];
+      : ['page', 'section', 'capabilityContract', 'setupTaskId', 'profileViewId', 'profileTaskDetailId', 'loadoutId', 'profileOwner', 'recipeId', 'recipeRevision', 'slotId', 'preselectedAssetId', 'market', 'offerRef', 'executorId'];
     if (Object.keys(fields).some(key => !allowed.includes(key))) throw new Error('Unexpected Runtime position fields.');
     const normalized: Record<string, unknown> = {};
     for (const key of allowed) if (fields[key] !== undefined) normalized[key] = fields[key];
-    for (const key of ['capabilityContract', 'setupTaskId', 'profileViewId', 'profileTaskDetailId', 'loadoutId', 'recipeId', 'recipeRevision', 'slotId', 'preselectedAssetId', 'offerRef', 'connectorId']) if (normalized[key] !== undefined) normalized[key] = stringRef(normalized[key]);
+    for (const key of ['capabilityContract', 'setupTaskId', 'profileViewId', 'profileTaskDetailId', 'loadoutId', 'recipeId', 'recipeRevision', 'slotId', 'preselectedAssetId', 'offerRef', 'connectorId', 'executorId']) if (normalized[key] !== undefined) normalized[key] = stringRef(normalized[key]);
     if (id === 'runtime') {
       normalized.page ??= 'aiSettings';
-      if (!['aiSettings', 'modelLibrary'].includes(normalized.page as string)) throw new Error('Invalid Runtime page.');
+      if (!['aiSettings', 'modelLibrary', 'externalExecutors'].includes(normalized.page as string)) throw new Error('Invalid Runtime page.');
       if ((normalized.profileViewId || normalized.profileTaskDetailId) && normalized.page !== 'aiSettings') throw new Error('Profile views require AI Capabilities.');
       if (normalized.profileTaskDetailId && !normalized.setupTaskId) throw new Error('Profile item detail requires its setup task.');
-      const sections = normalized.page === 'aiSettings' ? ['models', 'saved'] : ['discover', 'downloaded'];
-      normalized.section ??= sections[0];
-      if (!sections.includes(normalized.section as string)) throw new Error('Invalid Runtime section.');
+      if (normalized.page === 'externalExecutors') {
+        if (normalized.section !== undefined) throw new Error('Invalid Runtime section.');
+        if (['capabilityContract', 'setupTaskId', 'loadoutId', 'profileOwner', 'recipeId', 'recipeRevision', 'slotId', 'preselectedAssetId', 'market', 'offerRef'].some(key => normalized[key] !== undefined)) {
+          throw new Error('Unexpected Runtime position fields.');
+        }
+      } else {
+        if (normalized.executorId !== undefined) throw new Error('External executor selection requires External Executors.');
+        const sections = normalized.page === 'aiSettings' ? ['models', 'saved'] : ['discover', 'downloaded'];
+        normalized.section ??= sections[0];
+        if (!sections.includes(normalized.section as string)) throw new Error('Invalid Runtime section.');
+      }
       if (normalized.market !== undefined && !['browse', 'slot'].includes(normalized.market as string)) throw new Error('Invalid model market position.');
       if (normalized.market && (normalized.page !== 'modelLibrary' || !normalized.capabilityContract)) throw new Error('Model market requires its capability.');
       if (normalized.market === 'slot' && ['recipeId', 'recipeRevision', 'slotId', 'offerRef'].some(key => !normalized[key])) throw new Error('Model slot requires its exact references.');
