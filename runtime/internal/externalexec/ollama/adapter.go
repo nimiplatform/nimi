@@ -1,0 +1,962 @@
+// Package ollama implements Nimi's native Ollama ExternalExecutor dialect for
+// endpoint health inspection, live model discovery (/api/tags + /api/show with
+// strict capability intersection), synchronous and NDJSON streaming text
+// generation (/api/chat), and synchronous batch embeddings (/api/embed).
+package ollama
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"google.golang.org/grpc/codes"
+)
+
+const (
+	defaultProbeTimeout       = 15 * time.Second
+	defaultDiscoverTimeout    = 30 * time.Second
+	defaultRequestTimeout     = 5 * time.Minute
+	maxErrorBodyBytes         = 64 * 1024
+	maxMetadataResponseBytes  = 16 * 1024 * 1024
+	maxChatResponseBytes      = 32 * 1024 * 1024
+	maxEmbedResponseBytes     = 64 * 1024 * 1024
+	maxConcurrentShowRequests = 4
+)
+
+// @nimi-authority: rule.nimi.runtime.ai-provider.external-ollama-execution
+// dialectImplementedCapabilities defines the exact Nimi CapabilityContracts
+// currently implemented by this Ollama wire dialect (text.generate via /api/chat
+// and text.embed via /api/embed). Unimplemented Ollama model capabilities (such
+// as tools, vision, thinking, or insert) are intentionally absent so capability
+// projection is strictly the intersection of /api/show declarations and
+// implemented dialect support — never a per-model hardcoded whitelist.
+var dialectImplementedCapabilities = map[string]string{
+	"completion": aicapabilities.TextGenerate,
+	"embedding":  aicapabilities.TextEmbed,
+}
+
+// Options configures optional Adapter collaborators and timeouts.
+// Production callers should use NewAdapter() directly.
+type Options struct {
+	ClientOptions   externalexec.ClientOptions
+	ProbeTimeout    time.Duration
+	DiscoverTimeout time.Duration
+	RequestTimeout  time.Duration
+	StreamTimeout   time.Duration
+	Now             func() time.Time
+}
+
+// @nimi-authority: rule.nimi.runtime.ai-provider.external-ollama-execution
+// Adapter implements externalexec.EndpointInspector and externalexec.TextEmbedExecutor
+// for native Ollama HTTP endpoints.
+type Adapter struct {
+	clientOptions   externalexec.ClientOptions
+	probeTimeout    time.Duration
+	discoverTimeout time.Duration
+	requestTimeout  time.Duration
+	streamTimeout   time.Duration
+	now             func() time.Time
+}
+
+var (
+	_ externalexec.EndpointInspector = (*Adapter)(nil)
+	_ externalexec.TextEmbedExecutor = (*Adapter)(nil)
+)
+
+// NewAdapter constructs a native Ollama ExternalExecutor adapter with production defaults.
+func NewAdapter() *Adapter {
+	return NewAdapterWithOptions(Options{})
+}
+
+// NewAdapterWithOptions constructs a native Ollama ExternalExecutor adapter with custom options.
+func NewAdapterWithOptions(opts Options) *Adapter {
+	probeTimeout := opts.ProbeTimeout
+	if probeTimeout <= 0 {
+		probeTimeout = defaultProbeTimeout
+	}
+	discoverTimeout := opts.DiscoverTimeout
+	if discoverTimeout <= 0 {
+		discoverTimeout = defaultDiscoverTimeout
+	}
+	requestTimeout := opts.RequestTimeout
+	if requestTimeout <= 0 {
+		requestTimeout = defaultRequestTimeout
+	}
+	nowFn := opts.Now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	return &Adapter{
+		clientOptions:   opts.ClientOptions,
+		probeTimeout:    probeTimeout,
+		discoverTimeout: discoverTimeout,
+		requestTimeout:  requestTimeout,
+		streamTimeout:   opts.StreamTimeout,
+		now:             nowFn,
+	}
+}
+
+// Kind identifies this adapter as the native Ollama dialect.
+func (a *Adapter) Kind() externalexec.AdapterKind {
+	return externalexec.AdapterOllama
+}
+
+// CheckEndpoint probes an Ollama endpoint via GET /api/version, falling back
+// gracefully to GET /api/tags on older servers that do not expose /api/version.
+func (a *Adapter) CheckEndpoint(ctx context.Context, ep externalexec.ResolvedEndpoint) (externalexec.EndpointHealth, error) {
+	started := a.now()
+	makeUnhealthy := func(err error, fallbackDetail string) (externalexec.EndpointHealth, error) {
+		checkedAt := a.now()
+		reason := runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE
+		if extracted, ok := grpcerr.ExtractReasonCode(err); ok {
+			reason = extracted
+		}
+		detail := fallbackDetail
+		if pubMsg, ok := grpcerr.ExtractPublicMessage(err); ok && strings.TrimSpace(pubMsg) != "" {
+			detail = pubMsg
+		}
+		return externalexec.EndpointHealth{
+			OK:         false,
+			ReasonCode: reason,
+			Detail:     detail,
+			LatencyMs:  nonNegativeMillis(checkedAt.Sub(started)),
+			CheckedAt:  checkedAt,
+		}, err
+	}
+
+	if err := validateEndpointMeta(ep); err != nil {
+		return makeUnhealthy(err, "invalid ollama executor configuration")
+	}
+	probeCtx, cancel := withDefaultTimeout(ctx, a.probeTimeout)
+	defer cancel()
+
+	client, err := a.newPinnedClient(probeCtx, ep, a.probeTimeout)
+	if err != nil {
+		return makeUnhealthy(err, "ollama endpoint rejected by locality policy")
+	}
+	defer client.CloseIdleConnections()
+
+	statusCode, body, err := a.doRequest(probeCtx, client, ep, http.MethodGet, "/api/version", nil, "application/json", maxMetadataResponseBytes)
+	if err != nil {
+		return makeUnhealthy(err, "ollama endpoint unreachable")
+	}
+
+	if statusCode == http.StatusOK {
+		var verResp ollamaVersionResponse
+		if unmarshalErr := json.Unmarshal(body, &verResp); unmarshalErr != nil {
+			outErr := invalidOutputError("check_endpoint.version", "ollama version response is invalid", unmarshalErr)
+			return makeUnhealthy(outErr, "ollama version response is invalid")
+		}
+		if version := strings.TrimSpace(verResp.Version); version != "" {
+			checkedAt := a.now()
+			return externalexec.EndpointHealth{
+				OK:            true,
+				ReasonCode:    runtimev1.ReasonCode_ACTION_EXECUTED,
+				Detail:        "ollama endpoint reachable",
+				ServerVersion: version,
+				LatencyMs:     nonNegativeMillis(checkedAt.Sub(started)),
+				CheckedAt:     checkedAt,
+			}, nil
+		}
+		// Valid JSON without a version string: verify /api/tags to confirm Ollama identity.
+	} else if statusCode != http.StatusNotFound && statusCode != http.StatusMethodNotAllowed && statusCode != http.StatusNotImplemented {
+		httpErr := mapHTTPError("check_endpoint.version", statusCode, body, ep)
+		return makeUnhealthy(httpErr, "ollama endpoint health check failed")
+	}
+
+	// Fallback probe: GET /api/tags.
+	tagsStatus, tagsBody, tagsErr := a.doRequest(probeCtx, client, ep, http.MethodGet, "/api/tags", nil, "application/json", maxMetadataResponseBytes)
+	if tagsErr != nil {
+		return makeUnhealthy(tagsErr, "ollama endpoint unreachable")
+	}
+	if tagsStatus != http.StatusOK {
+		httpErr := mapHTTPError("check_endpoint.tags", tagsStatus, tagsBody, ep)
+		return makeUnhealthy(httpErr, "ollama endpoint health check failed")
+	}
+	if _, parseErr := parseTagsResponse(tagsBody, ep); parseErr != nil {
+		return makeUnhealthy(parseErr, "ollama tags response is invalid")
+	}
+
+	checkedAt := a.now()
+	return externalexec.EndpointHealth{
+		OK:         true,
+		ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED,
+		Detail:     "ollama endpoint reachable",
+		LatencyMs:  nonNegativeMillis(checkedAt.Sub(started)),
+		CheckedAt:  checkedAt,
+	}, nil
+}
+
+// @nimi-authority: rule.nimi.runtime.ai-provider.external-ollama-execution
+// DiscoverTargets enumerates installed models via GET /api/tags and inspects
+// each model via POST /api/show, intersecting /api/show declared capabilities
+// with Nimi's implemented Ollama dialect capabilities.
+func (a *Adapter) DiscoverTargets(ctx context.Context, ep externalexec.ResolvedEndpoint, targetID string) ([]externalexec.DiscoveredTarget, error) {
+	if err := validateEndpointMeta(ep); err != nil {
+		return nil, err
+	}
+	discCtx, cancel := withDefaultTimeout(ctx, a.discoverTimeout)
+	defer cancel()
+
+	client, err := a.newPinnedClient(discCtx, ep, a.discoverTimeout)
+	if err != nil {
+		return nil, err
+	}
+	defer client.CloseIdleConnections()
+
+	tags, err := a.fetchTags(discCtx, client, ep)
+	if err != nil {
+		return nil, err
+	}
+	if targetID != "" {
+		selected := findMatchingTagModel(tags, targetID)
+		if selected == nil {
+			return nil, nil
+		}
+		tags = []ollamaTagModel{*selected}
+	}
+	if len(tags) == 0 {
+		return []externalexec.DiscoveredTarget{}, nil
+	}
+
+	type inspectResult struct {
+		targets []externalexec.DiscoveredTarget
+		warning string
+		err     error
+		fatal   bool
+	}
+
+	results := make([]inspectResult, len(tags))
+	sem := make(chan struct{}, maxConcurrentShowRequests)
+	var wg sync.WaitGroup
+	inspectCtx, cancelInspect := context.WithCancel(discCtx)
+	defer cancelInspect()
+
+	for idx, entry := range tags {
+		wg.Add(1)
+		go func(i int, tag ollamaTagModel) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-inspectCtx.Done():
+				results[i] = inspectResult{
+					err:   mapTransportError(inspectCtx, "discover_targets.show", inspectCtx.Err(), ep),
+					fatal: true,
+				}
+				return
+			}
+
+			showResp, showErr := a.fetchShow(inspectCtx, client, ep, tag.resolvedName())
+			if showErr != nil {
+				fatal := isFatalDiscoveryError(showErr)
+				if fatal {
+					cancelInspect()
+				}
+				results[i] = inspectResult{
+					err:     showErr,
+					fatal:   fatal,
+					warning: fmt.Sprintf("skipped ollama model %s: metadata inspection unavailable", tag.resolvedName()),
+				}
+				return
+			}
+
+			results[i] = inspectResult{
+				targets: buildDiscoveredTargets(tag, showResp),
+			}
+		}(idx, entry)
+	}
+	wg.Wait()
+
+	var (
+		allTargets    []externalexec.DiscoveredTarget
+		skipWarnings  []string
+		firstShowErr  error
+		succeededShow int
+	)
+	for _, res := range results {
+		if res.err != nil {
+			if res.fatal {
+				return nil, res.err
+			}
+			if firstShowErr == nil {
+				firstShowErr = res.err
+			}
+			if res.warning != "" {
+				skipWarnings = append(skipWarnings, res.warning)
+			}
+			continue
+		}
+		succeededShow++
+		allTargets = append(allTargets, res.targets...)
+	}
+
+	if succeededShow == 0 && firstShowErr != nil {
+		return nil, firstShowErr
+	}
+
+	sort.Slice(allTargets, func(i, j int) bool {
+		if allTargets[i].TargetID != allTargets[j].TargetID {
+			return allTargets[i].TargetID < allTargets[j].TargetID
+		}
+		return allTargets[i].CapabilityContract < allTargets[j].CapabilityContract
+	})
+
+	if len(skipWarnings) > 0 && len(allTargets) > 0 {
+		allTargets[0].Warnings = append(allTargets[0].Warnings, skipWarnings...)
+	}
+	if allTargets == nil {
+		allTargets = []externalexec.DiscoveredTarget{}
+	}
+	return allTargets, nil
+}
+
+func isFatalDiscoveryError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	reason, ok := grpcerr.ExtractReasonCode(err)
+	if !ok {
+		return false
+	}
+	switch reason {
+	case runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED,
+		runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN,
+		runtimev1.ReasonCode_AI_PROVIDER_TASK_CANCELED,
+		runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT,
+		runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING,
+		runtimev1.ReasonCode_AI_CONNECTOR_INVALID:
+		return true
+	default:
+		return false
+	}
+}
+
+// --- Ollama metadata wire types ---
+
+type ollamaVersionResponse struct {
+	Version string `json:"version"`
+}
+
+type ollamaModelDetails struct {
+	ParentModel       string   `json:"parent_model"`
+	Format            string   `json:"format"`
+	Family            string   `json:"family"`
+	Families          []string `json:"families"`
+	ParameterSize     string   `json:"parameter_size"`
+	QuantizationLevel string   `json:"quantization_level"`
+}
+
+type ollamaTagModel struct {
+	Name       string             `json:"name"`
+	Model      string             `json:"model"`
+	ModifiedAt string             `json:"modified_at"`
+	Size       int64              `json:"size"`
+	Digest     string             `json:"digest"`
+	Details    ollamaModelDetails `json:"details"`
+}
+
+func (m ollamaTagModel) resolvedName() string {
+	if name := strings.TrimSpace(m.Name); name != "" {
+		return name
+	}
+	return strings.TrimSpace(m.Model)
+}
+
+type ollamaTagsResponse struct {
+	Models []ollamaTagModel `json:"models"`
+	Error  string           `json:"error"`
+}
+
+type ollamaShowRequest struct {
+	Model string `json:"model"`
+}
+
+type ollamaShowResponse struct {
+	Modelfile    string             `json:"modelfile"`
+	Parameters   string             `json:"parameters"`
+	Template     string             `json:"template"`
+	Digest       string             `json:"digest"`
+	Details      ollamaModelDetails `json:"details"`
+	ModelInfo    map[string]any     `json:"model_info"`
+	Capabilities *[]string          `json:"capabilities"`
+	ModifiedAt   string             `json:"modified_at"`
+	Error        string             `json:"error"`
+}
+
+func parseTagsResponse(body []byte, ep externalexec.ResolvedEndpoint) ([]ollamaTagModel, error) {
+	// Require a JSON object containing a "models" key so arbitrary non-Ollama JSON
+	// (such as {"status":"ok"}) is rejected instead of appearing as an empty Ollama instance.
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return nil, invalidOutputError("tags.decode", "ollama tags response is malformed JSON", err)
+	}
+	if rawErr, exists := raw["error"]; exists {
+		var msg string
+		if json.Unmarshal(rawErr, &msg) == nil && strings.TrimSpace(msg) != "" {
+			return nil, mapOllamaErrorMessage("tags.error", http.StatusOK, msg, ep)
+		}
+	}
+	if _, hasModels := raw["models"]; !hasModels {
+		return nil, invalidOutputError("tags.decode", "ollama tags response missing models field", nil)
+	}
+	var parsed ollamaTagsResponse
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return nil, invalidOutputError("tags.decode", "ollama tags response is invalid", err)
+	}
+	out := make([]ollamaTagModel, 0, len(parsed.Models))
+	seen := make(map[string]struct{}, len(parsed.Models))
+	for _, m := range parsed.Models {
+		name := m.resolvedName()
+		if name == "" || strings.ContainsAny(name, "\r\n\t") {
+			continue
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		m.Name = name
+		m.Digest = strings.TrimSpace(m.Digest)
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+func (a *Adapter) fetchTags(ctx context.Context, client *http.Client, ep externalexec.ResolvedEndpoint) ([]ollamaTagModel, error) {
+	statusCode, body, err := a.doRequest(ctx, client, ep, http.MethodGet, "/api/tags", nil, "application/json", maxMetadataResponseBytes)
+	if err != nil {
+		return nil, err
+	}
+	if statusCode != http.StatusOK {
+		return nil, mapHTTPError("discover_targets.tags", statusCode, body, ep)
+	}
+	return parseTagsResponse(body, ep)
+}
+
+func (a *Adapter) fetchShow(ctx context.Context, client *http.Client, ep externalexec.ResolvedEndpoint, modelName string) (ollamaShowResponse, error) {
+	payload, err := json.Marshal(ollamaShowRequest{Model: modelName})
+	if err != nil {
+		return ollamaShowResponse{}, invalidInputError("failed to encode ollama show request")
+	}
+	statusCode, body, err := a.doRequest(ctx, client, ep, http.MethodPost, "/api/show", payload, "application/json", maxMetadataResponseBytes)
+	if err != nil {
+		return ollamaShowResponse{}, err
+	}
+	if statusCode != http.StatusOK {
+		return ollamaShowResponse{}, mapHTTPError("discover_targets.show", statusCode, body, ep)
+	}
+	var parsed ollamaShowResponse
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return ollamaShowResponse{}, invalidOutputError("discover_targets.show", "ollama show response is malformed JSON", err)
+	}
+	if strings.TrimSpace(parsed.Error) != "" {
+		return ollamaShowResponse{}, mapOllamaErrorMessage("discover_targets.show", http.StatusOK, parsed.Error, ep)
+	}
+	return parsed, nil
+}
+
+func buildDiscoveredTargets(tag ollamaTagModel, show ollamaShowResponse) []externalexec.DiscoveredTarget {
+	modelName := tag.resolvedName()
+	digest := strings.TrimSpace(show.Digest)
+	if digest == "" {
+		digest = strings.TrimSpace(tag.Digest)
+	}
+
+	declaredCaps, supportedCaps, warnings := intersectCapabilities(show)
+	if len(supportedCaps) == 0 {
+		return nil
+	}
+
+	ctxLen, embLen := extractModelInfoMetrics(show.ModelInfo)
+
+	family := strings.TrimSpace(show.Details.Family)
+	if family == "" {
+		family = strings.TrimSpace(tag.Details.Family)
+	}
+	paramSize := strings.TrimSpace(show.Details.ParameterSize)
+	if paramSize == "" {
+		paramSize = strings.TrimSpace(tag.Details.ParameterSize)
+	}
+	quant := strings.TrimSpace(show.Details.QuantizationLevel)
+	if quant == "" {
+		quant = strings.TrimSpace(tag.Details.QuantizationLevel)
+	}
+	modifiedAt := parseOllamaTimestamp(show.ModifiedAt)
+	if modifiedAt.IsZero() {
+		modifiedAt = parseOllamaTimestamp(tag.ModifiedAt)
+	}
+
+	targets := make([]externalexec.DiscoveredTarget, 0, len(supportedCaps))
+	for _, contract := range supportedCaps {
+		meta := &externalexec.OllamaTargetMetadata{
+			ModelName:             modelName,
+			Digest:                digest,
+			DeclaredCapabilities:  append([]string(nil), declaredCaps...),
+			SupportedCapabilities: append([]string(nil), supportedCaps...),
+			Family:                family,
+			ParameterSize:         paramSize,
+			QuantizationLevel:     quant,
+			SizeBytes:             tag.Size,
+			ModifiedAt:            modifiedAt,
+		}
+		if ctxLen != nil {
+			v := *ctxLen
+			meta.ContextLength = &v
+		}
+		if contract == aicapabilities.TextEmbed && embLen != nil {
+			v := *embLen
+			meta.EmbeddingDimensions = &v
+		}
+
+		target := externalexec.DiscoveredTarget{
+			TargetID:           modelName,
+			DisplayName:        modelName,
+			CapabilityContract: contract,
+			ContentSHA256:      digest,
+			OllamaModel:        meta,
+			Warnings:           append([]string(nil), warnings...),
+		}
+		if contract == aicapabilities.TextGenerate {
+			target.TextBehaviors = unavailableOllamaTextBehaviors()
+		}
+		targets = append(targets, target)
+	}
+	return targets
+}
+
+// intersectCapabilities computes `/api/show` declared capabilities ∩ Nimi Ollama
+// dialect implemented capabilities. When modern Ollama supplies a `capabilities`
+// field (even if empty), only explicit intersection is used. Only when an older
+// Ollama omits `capabilities` entirely does structural GGUF metadata fallback run.
+func intersectCapabilities(show ollamaShowResponse) (declared []string, supported []string, warnings []string) {
+	if show.Capabilities != nil {
+		seenDecl := make(map[string]struct{}, len(*show.Capabilities))
+		seenSupp := make(map[string]struct{}, len(dialectImplementedCapabilities))
+		for _, raw := range *show.Capabilities {
+			token := strings.ToLower(strings.TrimSpace(raw))
+			if token == "" {
+				continue
+			}
+			if _, exists := seenDecl[token]; exists {
+				continue
+			}
+			seenDecl[token] = struct{}{}
+			declared = append(declared, token)
+
+			if contract, implemented := dialectImplementedCapabilities[token]; implemented {
+				if _, ok := seenSupp[contract]; !ok {
+					seenSupp[contract] = struct{}{}
+					supported = append(supported, contract)
+				}
+			}
+		}
+		sortSupportedContracts(supported)
+		return declared, supported, nil
+	}
+
+	// Legacy Ollama fallback (server omitted `capabilities` field completely):
+	// inspect structural GGUF pooling metadata rather than model names.
+	warnings = []string{"ollama server omitted /api/show capabilities; inferred contract from structural metadata"}
+	if hasStructuralEmbeddingPooling(show.ModelInfo) && strings.TrimSpace(show.Template) == "" {
+		return nil, []string{aicapabilities.TextEmbed}, warnings
+	}
+	return nil, []string{aicapabilities.TextGenerate}, warnings
+}
+
+func sortSupportedContracts(contracts []string) {
+	sort.Slice(contracts, func(i, j int) bool {
+		// Deterministic canonical ordering: text.generate before text.embed.
+		return contractOrder(contracts[i]) < contractOrder(contracts[j])
+	})
+}
+
+func contractOrder(c string) int {
+	switch c {
+	case aicapabilities.TextGenerate:
+		return 0
+	case aicapabilities.TextEmbed:
+		return 1
+	default:
+		return 2
+	}
+}
+
+func hasStructuralEmbeddingPooling(modelInfo map[string]any) bool {
+	if len(modelInfo) == 0 {
+		return false
+	}
+	for k := range modelInfo {
+		lower := strings.ToLower(strings.TrimSpace(k))
+		if lower == "pooling_type" || strings.HasSuffix(lower, ".pooling_type") {
+			return true
+		}
+	}
+	return false
+}
+
+// unavailableOllamaTextBehaviors explicitly marks tool-use, reasoning, and
+// structured-output text behaviors as unavailable until implemented in the
+// Ollama dialect — ensuring unimplemented capabilities (e.g. `tools`) are never
+// mis-projected to consumer Apps even when a model declares them in /api/show.
+func unavailableOllamaTextBehaviors() []*runtimev1.TextBehaviorCapabilityProjection {
+	kinds := []runtimev1.TextBehaviorKind{
+		runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_TOOL_USE,
+		runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_REASONING,
+		runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_STRUCTURED_OUTPUT,
+	}
+	out := make([]*runtimev1.TextBehaviorCapabilityProjection, len(kinds))
+	for i, kind := range kinds {
+		out[i] = &runtimev1.TextBehaviorCapabilityProjection{
+			Kind:                    kind,
+			ImplementationSupported: false,
+			ConfigurationState:      runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE,
+			Reasons: []runtimev1.LocalCapabilityReason{
+				runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_TEXT_BEHAVIOR_UNAVAILABLE,
+			},
+		}
+	}
+	return out
+}
+
+func extractModelInfoMetrics(modelInfo map[string]any) (contextLength *uint64, embeddingDimensions *uint32) {
+	if len(modelInfo) == 0 {
+		return nil, nil
+	}
+	arch := ""
+	if rawArch, ok := modelInfo["general.architecture"].(string); ok {
+		arch = strings.TrimSpace(rawArch)
+	}
+
+	if v, ok := lookupModelInfoUint64(modelInfo, arch, "context_length"); ok && v > 0 {
+		contextLength = &v
+	}
+	if v, ok := lookupModelInfoUint64(modelInfo, arch, "embedding_length"); ok && v > 0 && v <= math.MaxUint32 {
+		dim := uint32(v)
+		embeddingDimensions = &dim
+	}
+	return contextLength, embeddingDimensions
+}
+
+func lookupModelInfoUint64(modelInfo map[string]any, arch, suffix string) (uint64, bool) {
+	if arch != "" {
+		if v, ok := parsePositiveUint64(modelInfo[arch+"."+suffix]); ok {
+			return v, true
+		}
+	}
+	if v, ok := parsePositiveUint64(modelInfo[suffix]); ok {
+		return v, true
+	}
+
+	keys := make([]string, 0, len(modelInfo))
+	for k := range modelInfo {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	dotSuffix := "." + suffix
+	// First pass: skip multimodal sub-encoder keys (vision/audio/clip) so primary
+	// text/embedding model metrics take precedence.
+	for _, k := range keys {
+		lower := strings.ToLower(k)
+		if !strings.HasSuffix(lower, dotSuffix) {
+			continue
+		}
+		if strings.Contains(lower, ".vision.") || strings.Contains(lower, ".audio.") || strings.HasPrefix(lower, "clip.") {
+			continue
+		}
+		if v, ok := parsePositiveUint64(modelInfo[k]); ok {
+			return v, true
+		}
+	}
+	return 0, false
+}
+
+func parsePositiveUint64(raw any) (uint64, bool) {
+	switch v := raw.(type) {
+	case float64:
+		if math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 || math.Trunc(v) != v || v > float64(math.MaxUint64) {
+			return 0, false
+		}
+		return uint64(v), true
+	case int:
+		if v <= 0 {
+			return 0, false
+		}
+		return uint64(v), true
+	case int64:
+		if v <= 0 {
+			return 0, false
+		}
+		return uint64(v), true
+	case uint64:
+		if v == 0 {
+			return 0, false
+		}
+		return v, true
+	case json.Number:
+		i, err := v.Int64()
+		if err != nil || i <= 0 {
+			return 0, false
+		}
+		return uint64(i), true
+	default:
+		return 0, false
+	}
+}
+
+func parseOllamaTimestamp(raw string) time.Time {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return time.Time{}
+	}
+	if ts, err := time.Parse(time.RFC3339Nano, trimmed); err == nil {
+		return ts.UTC()
+	}
+	if ts, err := time.Parse(time.RFC3339, trimmed); err == nil {
+		return ts.UTC()
+	}
+	return time.Time{}
+}
+
+// --- Shared HTTP / Auth / Digest helpers ---
+
+func validateEndpointMeta(ep externalexec.ResolvedEndpoint) error {
+	if ep.AdapterKind != "" && ep.AdapterKind != externalexec.AdapterOllama {
+		return grpcerr.WithReasonCodeOptions(
+			codes.InvalidArgument,
+			runtimev1.ReasonCode_AI_CONNECTOR_INVALID,
+			grpcerr.ReasonOptions{Message: "resolved endpoint adapter kind does not match ollama"},
+		)
+	}
+	switch ep.AuthKind {
+	case "", externalexec.AuthNone:
+		return nil
+	case externalexec.AuthBearerToken:
+		token := strings.TrimSpace(ep.BearerToken)
+		if token == "" {
+			return grpcerr.WithReasonCodeOptions(
+				codes.FailedPrecondition,
+				runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING,
+				grpcerr.ReasonOptions{Message: "ollama bearer token credential is missing"},
+			)
+		}
+		if strings.ContainsAny(token, "\r\n\t") {
+			return grpcerr.WithReasonCodeOptions(
+				codes.InvalidArgument,
+				runtimev1.ReasonCode_AI_CONNECTOR_INVALID,
+				grpcerr.ReasonOptions{Message: "ollama bearer token contains invalid control characters"},
+			)
+		}
+		return nil
+	default:
+		return grpcerr.WithReasonCodeOptions(
+			codes.InvalidArgument,
+			runtimev1.ReasonCode_AI_CONNECTOR_INVALID,
+			grpcerr.ReasonOptions{Message: "unsupported external executor auth kind"},
+		)
+	}
+}
+
+func (a *Adapter) newPinnedClient(ctx context.Context, ep externalexec.ResolvedEndpoint, timeout time.Duration) (*http.Client, error) {
+	return externalexec.NewPinnedClientWithOptions(ctx, ep.Locality, ep.BaseURL, timeout, a.clientOptions)
+}
+
+func joinEndpointURL(baseURL, apiPath string) string {
+	return strings.TrimRight(strings.TrimSpace(baseURL), "/") + apiPath
+}
+
+func newHTTPRequest(ctx context.Context, ep externalexec.ResolvedEndpoint, method, apiPath string, body []byte, accept string) (*http.Request, error) {
+	var bodyReader io.Reader
+	if body != nil {
+		bodyReader = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, joinEndpointURL(ep.BaseURL, apiPath), bodyReader)
+	if err != nil {
+		return nil, grpcerr.WithReasonCodeOptions(
+			codes.InvalidArgument,
+			runtimev1.ReasonCode_AI_CONNECTOR_INVALID,
+			grpcerr.ReasonOptions{Message: "failed to construct ollama request"},
+		)
+	}
+	if accept != "" {
+		req.Header.Set("Accept", accept)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if ep.AuthKind == externalexec.AuthBearerToken {
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(ep.BearerToken))
+	}
+	return req, nil
+}
+
+func (a *Adapter) doRequest(
+	ctx context.Context,
+	client *http.Client,
+	ep externalexec.ResolvedEndpoint,
+	method string,
+	apiPath string,
+	reqBody []byte,
+	accept string,
+	maxRespBytes int64,
+) (int, []byte, error) {
+	req, err := newHTTPRequest(ctx, ep, method, apiPath, reqBody, accept)
+	if err != nil {
+		return 0, nil, err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, nil, mapTransportError(ctx, method+" "+apiPath, err, ep)
+	}
+	defer resp.Body.Close()
+
+	limit := maxRespBytes
+	if resp.StatusCode != http.StatusOK && limit > maxErrorBodyBytes {
+		limit = maxErrorBodyBytes
+	}
+	body, readErr := readBoundedBody(resp.Body, limit)
+	if readErr != nil {
+		if errors.Is(readErr, errBodyTooLarge) {
+			return resp.StatusCode, nil, invalidOutputError(method+" "+apiPath, "ollama response exceeded maximum size limit", readErr)
+		}
+		return resp.StatusCode, nil, mapTransportError(ctx, method+" "+apiPath, readErr, ep)
+	}
+	return resp.StatusCode, body, nil
+}
+
+var errBodyTooLarge = errors.New("response body exceeded limit")
+
+func readBoundedBody(r io.Reader, maxBytes int64) ([]byte, error) {
+	if maxBytes <= 0 {
+		return io.ReadAll(r)
+	}
+	limited := io.LimitReader(r, maxBytes+1)
+	data, err := io.ReadAll(limited)
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, errBodyTooLarge
+	}
+	return data, nil
+}
+
+// resolveModelDigestAndDims resolves a model's live digest (and optional /api/show
+// embedding_length) via GET /api/tags and POST /api/show when not pre-populated
+// in EmbedCapture.
+func (a *Adapter) resolveModelDigestAndDims(
+	ctx context.Context,
+	client *http.Client,
+	ep externalexec.ResolvedEndpoint,
+	modelNames ...string,
+) (digest string, embeddingDims int, err error) {
+	tags, tagsErr := a.fetchTags(ctx, client, ep)
+	if tagsErr == nil {
+		for _, candidate := range modelNames {
+			if matched := findMatchingTagModel(tags, candidate); matched != nil && matched.Digest != "" {
+				digest = matched.Digest
+				break
+			}
+		}
+	} else if isFatalDiscoveryError(tagsErr) {
+		return "", 0, tagsErr
+	}
+
+	if digest != "" {
+		return digest, 0, nil
+	}
+
+	// Fall back to POST /api/show (for proxies or Ollama builds where /api/show returns digest).
+	primaryModel := ""
+	for _, candidate := range modelNames {
+		if trimmed := strings.TrimSpace(candidate); trimmed != "" {
+			primaryModel = trimmed
+			break
+		}
+	}
+	if primaryModel != "" {
+		showResp, showErr := a.fetchShow(ctx, client, ep, primaryModel)
+		if showErr != nil {
+			if tagsErr != nil {
+				return "", 0, tagsErr
+			}
+			return "", 0, showErr
+		}
+		digest = strings.TrimSpace(showResp.Digest)
+		_, embLen := extractModelInfoMetrics(showResp.ModelInfo)
+		if embLen != nil {
+			embeddingDims = int(*embLen)
+		}
+	}
+	if digest == "" && tagsErr != nil {
+		return "", embeddingDims, tagsErr
+	}
+	return digest, embeddingDims, nil
+}
+
+func findMatchingTagModel(tags []ollamaTagModel, requested string) *ollamaTagModel {
+	reqTrim := strings.TrimSpace(requested)
+	if reqTrim == "" {
+		return nil
+	}
+	for i := range tags {
+		if tags[i].resolvedName() == reqTrim {
+			return &tags[i]
+		}
+	}
+	reqCanonical := canonicalOllamaModelName(reqTrim)
+	for i := range tags {
+		if canonicalOllamaModelName(tags[i].resolvedName()) == reqCanonical {
+			return &tags[i]
+		}
+	}
+	return nil
+}
+
+func canonicalOllamaModelName(name string) string {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return ""
+	}
+	if !strings.Contains(trimmed, ":") {
+		return trimmed + ":latest"
+	}
+	return trimmed
+}
+
+func withDefaultTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if timeout <= 0 {
+		return ctx, func() {}
+	}
+	if _, hasDeadline := ctx.Deadline(); hasDeadline {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, timeout)
+}
+
+func nonNegativeMillis(d time.Duration) int64 {
+	ms := d.Milliseconds()
+	if ms < 0 {
+		return 0
+	}
+	return ms
+}
