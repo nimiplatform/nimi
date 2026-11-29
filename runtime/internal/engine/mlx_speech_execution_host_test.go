@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -157,11 +158,16 @@ func TestMLXRunnerHelperProcess(t *testing.T) {
 				})
 				continue
 			}
+			// Mirror Swift BundlePathValidator returning canonical realpath(output_path).
+			reportedPath := outPath
+			if resolved, err := filepath.EvalSymlinks(outPath); err == nil {
+				reportedPath = filepath.Clean(resolved)
+			}
 			emitHelperJSON(map[string]any{
 				"ok":                  true,
 				"request_id":          reqID,
 				"protocol":            MLXRunnerProtocolVersion,
-				"audio_path":          outPath,
+				"audio_path":          reportedPath,
 				"content_type":        "audio/wav",
 				"sample_rate_hz":      48000,
 				"sample_count":        4,
@@ -460,6 +466,192 @@ func TestMLXSpeechExecutionHostQueuedCancellationPreservesActiveJob(t *testing.T
 	defer func() { _ = os.Remove(res.StagingWAVPath) }()
 	if res.SizeBytes != 52 {
 		t.Fatalf("unexpected active job WAV size: %d", res.SizeBytes)
+	}
+}
+
+func TestMLXSpeechExecutionHostCanonicalizesSymlinkedAncestorWorkRoot(t *testing.T) {
+	t.Setenv("HF_TOKEN", "should-be-stripped")
+	t.Setenv(testMLXHelperEnv, "1")
+	t.Setenv(testMLXHelperModeEnv, "")
+	t.Setenv(testMLXHelperSignalFileEnv, "")
+	t.Setenv(testMLXHelperPIDLogEnv, "")
+
+	root := t.TempDir()
+	realParent := filepath.Join(root, "private-var")
+	realWork := filepath.Join(realParent, "work")
+	if err := os.MkdirAll(realWork, 0o755); err != nil {
+		t.Fatalf("mkdir realWork: %v", err)
+	}
+	linkParent := filepath.Join(root, "var-link")
+	createTestDirLink(t, realParent, linkParent)
+
+	// Leaf workRoot itself as a symlink must be rejected fail-closed.
+	leafLink := filepath.Join(root, "work-leaf-link")
+	createTestDirLink(t, realWork, leafLink)
+	runnerStub := filepath.Join(root, MLXRunnerExecutableName)
+	metallibStub := filepath.Join(root, MLXMetallibFilename)
+	bundleDir := filepath.Join(root, "bundle")
+	if err := os.MkdirAll(bundleDir, 0o755); err != nil {
+		t.Fatalf("mkdir bundle: %v", err)
+	}
+	if err := os.WriteFile(runnerStub, []byte("stub-runner"), 0o755); err != nil {
+		t.Fatalf("write runner: %v", err)
+	}
+	if err := os.WriteFile(metallibStub, []byte("stub-metallib"), 0o644); err != nil {
+		t.Fatalf("write metallib: %v", err)
+	}
+
+	if _, err := newMLXSpeechExecutionHost(MLXSpeechHostConfig{
+		TrustConfig: MLXBundleTrustConfig{DevRunnerPath: runnerStub, DevMetallibPath: metallibStub},
+		WorkRoot:    leafLink,
+	}, nil); err == nil {
+		t.Fatal("expected symlink leaf workRoot to be rejected")
+	}
+
+	// Non-symlink leaf under a symlinked ancestor (like macOS /var -> /private/var)
+	// must canonicalize cleanly and match Swift realpath() audio_path responses.
+	aliasedWork := filepath.Join(linkParent, "work")
+	host, err := newMLXSpeechExecutionHost(MLXSpeechHostConfig{
+		TrustConfig: MLXBundleTrustConfig{DevRunnerPath: runnerStub, DevMetallibPath: metallibStub},
+		WorkRoot:    aliasedWork,
+		Timeout:     10 * time.Second,
+	}, func(_ MLXResolvedBundle, _ string) *exec.Cmd {
+		return exec.Command(os.Args[0], "-test.run=^TestMLXRunnerHelperProcess$")
+	})
+	if err != nil {
+		t.Fatalf("newMLXSpeechExecutionHost(symlinked ancestor) failed: %v", err)
+	}
+	t.Cleanup(func() { _ = host.Stop() })
+
+	expectedCanonicalWork, err := filepath.EvalSymlinks(realWork)
+	if err != nil {
+		t.Fatalf("EvalSymlinks(realWork): %v", err)
+	}
+	if host.workRoot != filepath.Clean(expectedCanonicalWork) {
+		t.Fatalf("host.workRoot = %q, want canonical %q", host.workRoot, filepath.Clean(expectedCanonicalWork))
+	}
+
+	res, err := host.Synthesize(context.Background(), MLXSpeechSynthesizeRequest{
+		Text:              "Ancestor symlink canonicalization check.",
+		BundleDir:         bundleDir,
+		VerifiedContentID: "sha256:model-v1",
+		DeclaredFiles:     []string{"config.json", "model.safetensors"},
+	}, nil)
+	if err != nil {
+		t.Fatalf("Synthesize under symlinked ancestor work root failed: %v", err)
+	}
+	defer func() { _ = os.Remove(res.StagingWAVPath) }()
+	if filepath.Dir(res.StagingWAVPath) != filepath.Clean(expectedCanonicalWork) {
+		t.Fatalf("StagingWAVPath = %q, want under %q", res.StagingWAVPath, expectedCanonicalWork)
+	}
+}
+
+func TestMLXSpeechExecutionHostConcurrentStopDoesNotRace(t *testing.T) {
+	signalFile := filepath.Join(t.TempDir(), "stop-race-started")
+	host, bundleDir := newTestMLXHost(t, "hang_until_killed", signalFile, "")
+
+	synthErrCh := make(chan error, 1)
+	go func() {
+		_, err := host.Synthesize(context.Background(), MLXSpeechSynthesizeRequest{
+			Text:              "Active synthesis during concurrent Stop",
+			BundleDir:         bundleDir,
+			VerifiedContentID: "sha256:model-v1",
+			DeclaredFiles:     []string{"config.json", "model.safetensors"},
+		}, nil)
+		synthErrCh <- err
+	}()
+
+	waitForFile(t, signalFile, 5*time.Second)
+
+	stopErrCh := make(chan error, 2)
+	for range 2 {
+		go func() {
+			stopErrCh <- host.Stop()
+		}()
+	}
+
+	for range 2 {
+		if err := <-stopErrCh; err != nil {
+			t.Fatalf("concurrent Stop() returned error: %v", err)
+		}
+	}
+	synthErr := <-synthErrCh
+	if synthErr == nil {
+		t.Fatal("expected synthesis interrupted by Stop() to fail")
+	}
+
+	// Host must refuse new work after Stop().
+	_, afterErr := host.Preflight(context.Background())
+	if localexecution.FailureKindOf(afterErr) != localexecution.FailureCanceled {
+		t.Fatalf("expected FailureCanceled after Stop(), got %v", afterErr)
+	}
+}
+
+func TestMLXSpeechExecutionHostFailedStopPoisonsHost(t *testing.T) {
+	signalFile := filepath.Join(t.TempDir(), "poison-started")
+	host, bundleDir := newTestMLXHost(t, "hang_until_killed", signalFile, "")
+	host.terminateTimeout = 40 * time.Millisecond
+	host.forceWaitTimeout = 40 * time.Millisecond
+
+	var leakedProc atomic.Pointer[mlxRunnerProcess]
+	host.processKiller = func(proc *mlxRunnerProcess) {
+		leakedProc.Store(proc)
+		// Intentionally do not kill proc to simulate an unkillable stuck child.
+	}
+	t.Cleanup(func() {
+		if proc := leakedProc.Load(); proc != nil && proc.cmd != nil && proc.cmd.Process != nil {
+			defaultMLXProcessKiller(proc)
+			_ = waitMLXProcessExit(proc.exited, 3*time.Second)
+			if proc.lifecycle != nil {
+				_ = releaseSupervisorProcessLifecycle(proc.lifecycle)
+			}
+			if proc.ownerRelease != nil {
+				proc.ownerRelease.release()
+			}
+		}
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	errCh := make(chan error, 1)
+	go func() {
+		_, err := host.Synthesize(ctx, MLXSpeechSynthesizeRequest{
+			Text:              "Trigger failed stop poisoning",
+			BundleDir:         bundleDir,
+			VerifiedContentID: "sha256:model-v1",
+			DeclaredFiles:     []string{"config.json", "model.safetensors"},
+		}, nil)
+		errCh <- err
+	}()
+
+	waitForFile(t, signalFile, 5*time.Second)
+	cancel()
+
+	err := <-errCh
+	if err == nil {
+		t.Fatal("expected failed-stop cancellation to return error")
+	}
+	var execErr *localexecution.ExecutionError
+	if !errors.As(err, &execErr) || execErr.Kind != localexecution.FailureProcessCrash || execErr.ProcessExitConfirmed {
+		t.Fatalf("expected unconfirmed FailureProcessCrash on failed stop, got %#v (%v)", execErr, err)
+	}
+
+	// Poisoned host must refuse lease reuse until explicit recovery.
+	_, nextErr := host.Preflight(context.Background())
+	if localexecution.FailureKindOf(nextErr) != localexecution.FailureProcessCrash {
+		t.Fatalf("expected poisoned host to reject next Preflight with FailureProcessCrash, got %v", nextErr)
+	}
+}
+
+func createTestDirLink(t *testing.T, target, linkPath string) {
+	t.Helper()
+	if err := os.Symlink(target, linkPath); err == nil {
+		return
+	}
+	// Windows without Developer Mode may disallow os.Symlink; directory junctions
+	// report ModeSymlink on Lstat and resolve through filepath.EvalSymlinks.
+	cmd := exec.Command("cmd", "/c", "mklink", "/J", linkPath, target)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("create directory link %s -> %s: %v (%s)", linkPath, target, err, strings.TrimSpace(string(out)))
 	}
 }
 

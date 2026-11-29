@@ -37,6 +37,7 @@ const (
 	mlxGracefulShutdownWait  = 3 * time.Second
 	mlxProcessForceWait      = 3 * time.Second
 	mlxProcessTerminationMax = 15 * time.Second
+	mlxProcessTreeExitMax    = 3 * time.Second
 )
 
 // MLXSpeechHostConfig configures a supervised MLXSpeechExecutionHost using
@@ -91,6 +92,7 @@ type MLXSpeechSynthesizeRequest struct {
 }
 
 type mlxCommandBuilder func(bundle MLXResolvedBundle, workRoot string) *exec.Cmd
+type mlxProcessKiller func(proc *mlxRunnerProcess)
 
 type mlxRunnerProcess struct {
 	cmd             *exec.Cmd
@@ -103,20 +105,75 @@ type mlxRunnerProcess struct {
 	runnerSHA256    string
 	metallibSHA256  string
 	loadingIdentity string
+
+	stdinMu     sync.Mutex
+	stdinClosed bool
+	busy        bool
+
+	termOnce sync.Once
+	termErr  error
+}
+
+func (p *mlxRunnerProcess) beginWrite(wire []byte) error {
+	p.stdinMu.Lock()
+	defer p.stdinMu.Unlock()
+	if p.stdinClosed {
+		return fmt.Errorf("MLX runner stdin is closed")
+	}
+	p.busy = true
+	if _, err := p.stdin.Write(wire); err != nil {
+		p.busy = false
+		return err
+	}
+	return nil
+}
+
+func (p *mlxRunnerProcess) endRoundTrip() {
+	p.stdinMu.Lock()
+	p.busy = false
+	p.stdinMu.Unlock()
+}
+
+// closeStdin atomically closes stdin and only emits worker.shutdown when the
+// worker is idle so Stop() never races with an active roundTrip write.
+func (p *mlxRunnerProcess) closeStdin(sendShutdownIfIdle bool) bool {
+	p.stdinMu.Lock()
+	defer p.stdinMu.Unlock()
+	if p.stdinClosed {
+		return false
+	}
+	sentShutdown := false
+	if sendShutdownIfIdle && !p.busy {
+		shutdownLine := fmt.Sprintf(
+			`{"protocol":%q,"request_id":"shutdown","operation":"worker.shutdown"}`+"\n",
+			MLXRunnerProtocolVersion,
+		)
+		if _, err := io.WriteString(p.stdin, shutdownLine); err == nil {
+			sentShutdown = true
+		}
+	}
+	_ = p.stdin.Close()
+	p.stdinClosed = true
+	return sentShutdown
 }
 
 // MLXSpeechExecutionHost supervises one resident macOS arm64 MLX runner child
 // process over a bounded stdio JSON-line protocol with FIFO single-owner lease
-// serialization and confirmed process-tree cleanup on cancellation.
+// serialization and bounded process-tree cleanup on cancellation.
 type MLXSpeechExecutionHost struct {
-	trustConfig    MLXBundleTrustConfig
-	workRoot       string
-	timeout        time.Duration
-	logger         *slog.Logger
-	commandBuilder mlxCommandBuilder
+	trustConfig      MLXBundleTrustConfig
+	workRoot         string
+	timeout          time.Duration
+	terminateTimeout time.Duration
+	forceWaitTimeout time.Duration
+	treeExitTimeout  time.Duration
+	logger           *slog.Logger
+	commandBuilder   mlxCommandBuilder
+	processKiller    mlxProcessKiller
 
 	lease    speechExecutionLease
 	seq      atomic.Uint64
+	stopping atomic.Bool
 	procMu   sync.Mutex
 	proc     *mlxRunnerProcess
 	poisoned error
@@ -142,6 +199,12 @@ func newMLXSpeechExecutionHost(cfg MLXSpeechHostConfig, builder mlxCommandBuilde
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, fmt.Errorf("create MLX speech host: work root must be a non-symlink directory")
 	}
+	// Resolve ancestor symlinks (e.g. macOS /var -> /private/var) so Go staging
+	// paths match the Swift runner's canonical realpath() responses.
+	resolvedWorkRoot, err := filepath.EvalSymlinks(workRoot)
+	if err != nil {
+		return nil, fmt.Errorf("resolve MLX speech host work root realpath: %w", err)
+	}
 	timeout := cfg.Timeout
 	if timeout <= 0 || timeout > maxSpeechExecutionHostTimeout {
 		timeout = maxSpeechExecutionHostTimeout
@@ -154,11 +217,15 @@ func newMLXSpeechExecutionHost(cfg MLXSpeechHostConfig, builder mlxCommandBuilde
 		builder = defaultMLXCommandBuilder
 	}
 	return &MLXSpeechExecutionHost{
-		trustConfig:    cfg.TrustConfig,
-		workRoot:       workRoot,
-		timeout:        timeout,
-		logger:         logger,
-		commandBuilder: builder,
+		trustConfig:      cfg.TrustConfig,
+		workRoot:         filepath.Clean(resolvedWorkRoot),
+		timeout:          timeout,
+		terminateTimeout: mlxProcessTerminationMax,
+		forceWaitTimeout: mlxProcessForceWait,
+		treeExitTimeout:  mlxProcessTreeExitMax,
+		logger:           logger,
+		commandBuilder:   builder,
+		processKiller:    defaultMLXProcessKiller,
 	}, nil
 }
 
@@ -170,6 +237,12 @@ func defaultMLXCommandBuilder(bundle MLXResolvedBundle, workRoot string) *exec.C
 	)
 }
 
+func defaultMLXProcessKiller(proc *mlxRunnerProcess) {
+	if err := signalSupervisorProcessLifecycle(proc.lifecycle, syscall.SIGKILL); err != nil && proc.cmd != nil && proc.cmd.Process != nil {
+		_ = proc.cmd.Process.Kill()
+	}
+}
+
 // Preflight verifies the runner bundle and exchanges a bounded driver.preflight
 // check with the supervised MLX runner process.
 func (h *MLXSpeechExecutionHost) Preflight(ctx context.Context) (MLXPreflightResult, error) {
@@ -179,12 +252,18 @@ func (h *MLXSpeechExecutionHost) Preflight(ctx context.Context) (MLXPreflightRes
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if h.stopping.Load() {
+		return MLXPreflightResult{}, executionFailure(localexecution.FailureCanceled, fmt.Errorf("MLX speech host is stopped"))
+	}
 	release, err := h.lease.acquire(ctx)
 	if err != nil {
 		return MLXPreflightResult{}, mlxContextFailure(err)
 	}
 	defer release()
 
+	if h.stopping.Load() {
+		return MLXPreflightResult{}, executionFailure(localexecution.FailureCanceled, fmt.Errorf("MLX speech host is stopped"))
+	}
 	if poisoned := h.poisonError(); poisoned != nil {
 		return MLXPreflightResult{}, executionFailure(localexecution.FailureProcessCrash, poisoned)
 	}
@@ -227,7 +306,9 @@ func (h *MLXSpeechExecutionHost) Preflight(ctx context.Context) (MLXPreflightRes
 		Detail                        string   `json:"detail"`
 	}
 	if err := decodeStrictJSONLine(raw, &resp); err != nil {
-		_ = h.killProcess(proc)
+		if stopErr := h.killProcess(proc); stopErr != nil {
+			return MLXPreflightResult{}, stopErr
+		}
 		return MLXPreflightResult{}, executionFailure(localexecution.FailureProcessCrash, fmt.Errorf("decode MLX preflight response: %w", err))
 	}
 	if !resp.OK {
@@ -240,7 +321,9 @@ func (h *MLXSpeechExecutionHost) Preflight(ctx context.Context) (MLXPreflightRes
 		!slices.Contains(resp.Supports, capabilitydriver.AudioSynthesizeContract) ||
 		!slices.Contains(resp.SupportedModules, MLXModelModuleVoxCPM2) ||
 		strings.TrimSpace(resp.MetalArchitecture) == "" {
-		_ = h.killProcess(proc)
+		if stopErr := h.killProcess(proc); stopErr != nil {
+			return MLXPreflightResult{}, stopErr
+		}
 		return MLXPreflightResult{}, executionFailure(localexecution.FailureLoad, fmt.Errorf("MLX runner preflight contract mismatch"))
 	}
 
@@ -276,6 +359,9 @@ func (h *MLXSpeechExecutionHost) Synthesize(
 	if err := validateMLXSpeechSynthesizeRequest(req); err != nil {
 		return localexecution.SpeechSynthesisResult{}, err
 	}
+	if h.stopping.Load() {
+		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureCanceled, fmt.Errorf("MLX speech host is stopped"))
+	}
 
 	release, err := h.lease.acquire(ctx)
 	if err != nil {
@@ -283,6 +369,9 @@ func (h *MLXSpeechExecutionHost) Synthesize(
 	}
 	defer release()
 
+	if h.stopping.Load() {
+		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureCanceled, fmt.Errorf("MLX speech host is stopped"))
+	}
 	if poisoned := h.poisonError(); poisoned != nil {
 		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureProcessCrash, poisoned)
 	}
@@ -300,7 +389,10 @@ func (h *MLXSpeechExecutionHost) Synthesize(
 		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureLoad, err)
 	}
 
-	canonicalBundleDir := filepath.Clean(strings.TrimSpace(req.BundleDir))
+	canonicalBundleDir, err := canonicalNonSymlinkDirectory(req.BundleDir, "VoxCPM MLX bundle_dir")
+	if err != nil {
+		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureLoad, err)
+	}
 	loadingIdentity := bundle.RunnerSHA256 + "\n" + bundle.MetallibSHA256 + "\n" + canonicalBundleDir + "\n" + strings.TrimSpace(req.VerifiedContentID)
 
 	proc, err := h.ensureProcess(ctx, bundle, loadingIdentity)
@@ -372,18 +464,24 @@ func (h *MLXSpeechExecutionHost) Synthesize(
 		Detail            string `json:"detail"`
 	}
 	if err := decodeStrictJSONLine(raw, &resp); err != nil {
-		_ = h.killProcess(proc)
+		if stopErr := h.killProcess(proc); stopErr != nil {
+			return localexecution.SpeechSynthesisResult{}, stopErr
+		}
 		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureProcessCrash, fmt.Errorf("decode MLX synthesize response: %w", err))
 	}
 	if !resp.OK {
 		return localexecution.SpeechSynthesisResult{}, classifyMLXRunnerFailure(resp.ReasonCode, resp.Detail)
 	}
 	if resp.Protocol != MLXRunnerProtocolVersion || resp.RequestID != reqID {
-		_ = h.killProcess(proc)
+		if stopErr := h.killProcess(proc); stopErr != nil {
+			return localexecution.SpeechSynthesisResult{}, stopErr
+		}
 		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureProcessCrash, fmt.Errorf("MLX runner response identity mismatch"))
 	}
 	if filepath.Clean(resp.AudioPath) != stagingPath || resp.ContentType != "audio/wav" {
-		_ = h.killProcess(proc)
+		if stopErr := h.killProcess(proc); stopErr != nil {
+			return localexecution.SpeechSynthesisResult{}, stopErr
+		}
 		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("MLX runner returned unexpected staging output identity"))
 	}
 
@@ -414,12 +512,14 @@ func (h *MLXSpeechExecutionHost) Synthesize(
 	}, nil
 }
 
-// Stop terminates any running supervised MLX runner process and confirms
+// Stop prevents new work, safely shuts down an idle worker or immediately
+// terminates an active worker without racing on stdin, and confirms bounded
 // process-tree exit before returning.
 func (h *MLXSpeechExecutionHost) Stop() error {
 	if h == nil {
 		return nil
 	}
+	h.stopping.Store(true)
 	h.procMu.Lock()
 	proc := h.proc
 	h.proc = nil
@@ -465,6 +565,9 @@ func (h *MLXSpeechExecutionHost) ensureProcess(
 		}
 	}
 
+	if h.stopping.Load() {
+		return nil, executionFailure(localexecution.FailureCanceled, fmt.Errorf("MLX speech host is stopped"))
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, mlxContextFailure(err)
 	}
@@ -486,7 +589,7 @@ func (h *MLXSpeechExecutionHost) ensureProcess(
 	stderrBuf := &boundedAudioCppOutput{limit: mlxMaxStderrBytes}
 	cmd.Stderr = stderrBuf
 
-	ownerReader, ownerRelease, guardErr := guardSupervisorProcessOwner(cmd, mlxProcessForceWait)
+	ownerReader, ownerRelease, guardErr := guardSupervisorProcessOwner(cmd, h.forceWaitTimeout)
 	if guardErr != nil {
 		_ = stdinPipe.Close()
 		_ = stdoutPipe.Close()
@@ -533,6 +636,11 @@ func (h *MLXSpeechExecutionHost) ensureProcess(
 	}
 
 	h.procMu.Lock()
+	if h.stopping.Load() {
+		h.procMu.Unlock()
+		_ = h.terminateProcess(proc, false)
+		return nil, executionFailure(localexecution.FailureCanceled, fmt.Errorf("MLX speech host is stopped"))
+	}
 	h.proc = proc
 	h.procMu.Unlock()
 	return proc, nil
@@ -549,10 +657,16 @@ func (h *MLXSpeechExecutionHost) roundTrip(
 		return nil, executionFailure(localexecution.FailureInputInvalid, fmt.Errorf("encode MLX request %s: %w", reqID, err))
 	}
 	wire = append(wire, '\n')
-	if _, err := proc.stdin.Write(wire); err != nil {
-		_ = h.killProcess(proc)
+	if err := proc.beginWrite(wire); err != nil {
+		if stopErr := h.killProcess(proc); stopErr != nil {
+			return nil, stopErr
+		}
+		if h.stopping.Load() {
+			return nil, executionFailure(localexecution.FailureCanceled, fmt.Errorf("MLX speech host is stopped"))
+		}
 		return nil, executionFailure(localexecution.FailureProcessCrash, fmt.Errorf("write MLX request %s: %w", reqID, err))
 	}
+	defer proc.endRoundTrip()
 
 	type readResult struct {
 		line []byte
@@ -567,11 +681,21 @@ func (h *MLXSpeechExecutionHost) roundTrip(
 	select {
 	case res := <-resultCh:
 		if res.err != nil {
-			_ = h.killProcess(proc)
+			stopErr := h.killProcess(proc)
+			if stopErr != nil {
+				return nil, stopErr
+			}
 			if ctx.Err() != nil {
 				return nil, &localexecution.ExecutionError{
 					Kind:                 mlxContextFailureKind(ctx.Err()),
 					Err:                  ctx.Err(),
+					ProcessExitConfirmed: true,
+				}
+			}
+			if h.stopping.Load() {
+				return nil, &localexecution.ExecutionError{
+					Kind:                 localexecution.FailureCanceled,
+					Err:                  fmt.Errorf("MLX speech host stopped during request"),
 					ProcessExitConfirmed: true,
 				}
 			}
@@ -584,11 +708,11 @@ func (h *MLXSpeechExecutionHost) roundTrip(
 		return res.line, nil
 	case <-ctx.Done():
 		stopErr := h.killProcess(proc)
-		// Drain reader goroutine now that child stdout is closed by kill.
-		<-resultCh
 		if stopErr != nil {
 			return nil, stopErr
 		}
+		// Child exit is confirmed so stdout pipe is closed; drain reader goroutine.
+		<-resultCh
 		return nil, &localexecution.ExecutionError{
 			Kind:                 mlxContextFailureKind(ctx.Err()),
 			Err:                  ctx.Err(),
@@ -610,41 +734,58 @@ func (h *MLXSpeechExecutionHost) terminateProcess(proc *mlxRunnerProcess, tryGra
 	if proc == nil {
 		return nil
 	}
-	if tryGraceful && !processExited(proc.exited) {
-		shutdownLine := fmt.Sprintf(
-			`{"protocol":%q,"request_id":"shutdown","operation":"worker.shutdown"}`+"\n",
-			MLXRunnerProtocolVersion,
-		)
-		_, _ = io.WriteString(proc.stdin, shutdownLine)
-		_ = proc.stdin.Close()
-		_ = waitMLXProcessExit(proc.exited, mlxGracefulShutdownWait)
-	} else {
-		_ = proc.stdin.Close()
-	}
-
-	if !processExited(proc.exited) {
-		if err := signalSupervisorProcessLifecycle(proc.lifecycle, syscall.SIGKILL); err != nil {
-			_ = proc.cmd.Process.Kill()
+	proc.termOnce.Do(func() {
+		sentShutdown := proc.closeStdin(tryGraceful)
+		if sentShutdown && !processExited(proc.exited) {
+			_ = waitMLXProcessExit(proc.exited, mlxGracefulShutdownWait)
 		}
-		if !waitMLXProcessExit(proc.exited, mlxProcessTerminationMax) {
-			for {
-				_ = signalSupervisorProcessLifecycle(proc.lifecycle, syscall.SIGKILL)
-				_ = proc.cmd.Process.Kill()
-				if waitMLXProcessExit(proc.exited, mlxProcessForceWait) {
-					break
+		if !processExited(proc.exited) {
+			h.processKiller(proc)
+			if !waitMLXProcessExit(proc.exited, h.terminateTimeout) {
+				h.processKiller(proc)
+				if !waitMLXProcessExit(proc.exited, h.forceWaitTimeout) {
+					poisoned := fmt.Errorf("MLX runner failed to exit within stop budget; poisoning host")
+					h.setPoisoned(poisoned)
+					proc.termErr = executionFailure(localexecution.FailureProcessCrash, poisoned)
+					return
 				}
 			}
 		}
-	}
 
-	treeErr := waitAudioCppProcessTreeExit(context.Background(), proc.lifecycle)
-	proc.ownerRelease.release()
-	if treeErr != nil {
-		poisoned := fmt.Errorf("confirm MLX runner process-tree exit: %w", treeErr)
-		h.setPoisoned(poisoned)
-		return executionFailure(localexecution.FailureProcessCrash, poisoned)
+		treeErr := waitMLXProcessTreeExitBounded(proc.lifecycle, h.treeExitTimeout)
+		proc.ownerRelease.release()
+		if treeErr != nil {
+			poisoned := fmt.Errorf("confirm MLX runner process-tree exit: %w", treeErr)
+			h.setPoisoned(poisoned)
+			proc.termErr = executionFailure(localexecution.FailureProcessCrash, poisoned)
+		}
+	})
+	return proc.termErr
+}
+
+func waitMLXProcessTreeExitBounded(lifecycle *supervisorProcessLifecycle, budget time.Duration) error {
+	if budget <= 0 {
+		budget = mlxProcessTreeExitMax
 	}
-	return nil
+	deadline := time.Now().Add(budget)
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+
+	killSent := false
+	for {
+		exited, err := supervisorProcessLifecycleExited(lifecycle)
+		if err == nil && exited {
+			return releaseSupervisorProcessLifecycle(lifecycle)
+		}
+		if !killSent {
+			killSent = signalSupervisorProcessLifecycle(lifecycle, syscall.SIGKILL) == nil
+		}
+		if time.Now().After(deadline) {
+			_ = signalSupervisorProcessLifecycle(lifecycle, syscall.SIGKILL)
+			return fmt.Errorf("timed out waiting for MLX runner process tree to exit")
+		}
+		<-ticker.C
+	}
 }
 
 func (h *MLXSpeechExecutionHost) allocateStagingWAVPath() (string, error) {
@@ -653,6 +794,26 @@ func (h *MLXSpeechExecutionHost) allocateStagingWAVPath() (string, error) {
 		return "", fmt.Errorf("allocate MLX staging token: %w", err)
 	}
 	return filepath.Join(h.workRoot, "mlx-voxcpm-"+hex.EncodeToString(token[:])+".wav"), nil
+}
+
+func canonicalNonSymlinkDirectory(rawPath, label string) (string, error) {
+	trimmed := strings.TrimSpace(rawPath)
+	if trimmed == "" || !filepath.IsAbs(trimmed) || strings.ContainsRune(trimmed, 0) {
+		return "", fmt.Errorf("%s must be a canonical absolute directory", label)
+	}
+	cleaned := filepath.Clean(trimmed)
+	info, err := os.Lstat(cleaned)
+	if err != nil {
+		return "", fmt.Errorf("inspect %s: %w", label, err)
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("%s must be a non-symlink directory", label)
+	}
+	resolved, err := filepath.EvalSymlinks(cleaned)
+	if err != nil {
+		return "", fmt.Errorf("resolve %s realpath: %w", label, err)
+	}
+	return filepath.Clean(resolved), nil
 }
 
 func validateMLXSpeechSynthesizeRequest(req MLXSpeechSynthesizeRequest) error {

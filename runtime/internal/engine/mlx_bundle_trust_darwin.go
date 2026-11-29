@@ -6,13 +6,18 @@
 package engine
 
 import (
+	"context"
+	"debug/macho"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 )
+
+const macOSMLXCodesignTimeout = 15 * time.Second
 
 // DefaultMLXBundleTrustConfig constructs the darwin/arm64 bundle trust config
 // from build-sealed product identities and native codesign verification.
@@ -33,35 +38,50 @@ func DefaultMLXBundleTrustConfig(devRunnerPath, devMetallibPath string) (MLXBund
 	}, nil
 }
 
-// verifyMacOSMLXRunnerSignature enforces Hardened Runtime, Library Validation
-// (no forbidden entitlements), exact signing identifier, Team ID, and single
-// native arm64 Mach-O slice.
+// verifyMacOSMLXRunnerSignature enforces single-arch arm64 Mach-O executable
+// layout via Go's stdlib debug/macho (without Xcode CLT shims), cryptographic
+// Apple Developer ID trust anchor + Team ID + signing identifier via codesign
+// requirement evaluation, Hardened Runtime, and Library Validation compliance.
 func verifyMacOSMLXRunnerSignature(executablePath, signingIdentifier, teamID string) error {
-	if out, err := exec.Command("/usr/bin/codesign", "--verify", "--strict", "--verbose=4", executablePath).CombinedOutput(); err != nil {
-		return fmt.Errorf("codesign verify failed: %w (%s)", err, strings.TrimSpace(string(out)))
+	if !isSafeMacOSSigningIdentifier(signingIdentifier) {
+		return fmt.Errorf("signing identifier %q is invalid", signingIdentifier)
 	}
-	detailOut, err := exec.Command("/usr/bin/codesign", "--display", "--verbose=4", executablePath).CombinedOutput()
+	if !isValidMacOSTeamID(teamID) {
+		return fmt.Errorf("macOS Team ID is invalid")
+	}
+	if err := verifyMacOSArm64MachOExecutable(executablePath); err != nil {
+		return err
+	}
+
+	// Cryptographically enforce exact signing identifier, Apple Developer ID
+	// trust anchor, Developer ID leaf extension OID, and exact Team ID.
+	requirement := fmt.Sprintf(
+		`=identifier "%s" and anchor apple generic and certificate leaf[subject.OU] = "%s" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists`,
+		signingIdentifier,
+		teamID,
+	)
+	if out, err := runBoundedCodesign("--verify", "--strict", "--verbose=4", "-R", requirement, executablePath); err != nil {
+		return fmt.Errorf("codesign verify failed: %w (%s)", err, strings.TrimSpace(out))
+	}
+
+	detail, err := runBoundedCodesign("--display", "--verbose=4", executablePath)
 	if err != nil {
-		return fmt.Errorf("codesign display failed: %w (%s)", err, strings.TrimSpace(string(detailOut)))
+		return fmt.Errorf("codesign display failed: %w (%s)", err, strings.TrimSpace(detail))
 	}
-	detail := string(detailOut)
 	if !hasExactLine(detail, "Identifier="+signingIdentifier) {
 		return fmt.Errorf("codesign identifier mismatch for %s", signingIdentifier)
 	}
 	if !hasExactLine(detail, "TeamIdentifier="+teamID) {
 		return fmt.Errorf("codesign TeamIdentifier mismatch")
 	}
-	if !strings.Contains(detail, "Authority=Developer ID Application:") ||
-		!strings.Contains(detail, "Timestamp=") ||
-		!hasHardenedRuntimeFlag(detail) {
+	if !strings.Contains(detail, "Timestamp=") || !hasHardenedRuntimeFlag(detail) {
 		return fmt.Errorf("codesign output does not satisfy hardened Developer ID policy")
 	}
 
-	entitlementsOut, err := exec.Command("/usr/bin/codesign", "--display", "--entitlements", ":-", executablePath).CombinedOutput()
+	entitlements, err := runBoundedCodesign("--display", "--entitlements", ":-", executablePath)
 	if err != nil {
 		return fmt.Errorf("codesign entitlements inspection failed: %w", err)
 	}
-	entitlements := string(entitlementsOut)
 	for _, forbidden := range []string{
 		"com.apple.security.cs.disable-library-validation",
 		"com.apple.security.cs.allow-unsigned-executable-memory",
@@ -72,15 +92,39 @@ func verifyMacOSMLXRunnerSignature(executablePath, signingIdentifier, teamID str
 			return fmt.Errorf("forbidden macOS entitlement %s present on MLX runner", forbidden)
 		}
 	}
+	return nil
+}
 
-	archsOut, err := exec.Command("/usr/bin/lipo", "-archs", executablePath).CombinedOutput()
+func verifyMacOSArm64MachOExecutable(executablePath string) error {
+	native, err := macho.Open(executablePath)
 	if err != nil {
-		return fmt.Errorf("lipo inspect MLX runner failed: %w", err)
+		return fmt.Errorf("inspect MLX runner Mach-O header: %w", err)
 	}
-	if strings.TrimSpace(string(archsOut)) != "arm64" {
-		return fmt.Errorf("MLX runner architecture must be exact arm64, got %q", strings.TrimSpace(string(archsOut)))
+	defer func() { _ = native.Close() }()
+	if native.Cpu != macho.CpuArm64 || native.Type != macho.TypeExec {
+		return fmt.Errorf("MLX runner must be a single-arch arm64 Mach-O executable")
 	}
 	return nil
+}
+
+func runBoundedCodesign(args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), macOSMLXCodesignTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "/usr/bin/codesign", args...).CombinedOutput()
+	return string(out), err
+}
+
+func isSafeMacOSSigningIdentifier(value string) bool {
+	if value == "" || len(value) > 128 {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
 }
 
 func hasExactLine(multiline, expected string) bool {

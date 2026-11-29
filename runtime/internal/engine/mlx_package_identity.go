@@ -203,12 +203,20 @@ func resolveDevelopmentMLXBundle(cfg MLXBundleTrustConfig) (MLXResolvedBundle, e
 	if err != nil {
 		return MLXResolvedBundle{}, fmt.Errorf("resolve development MLX bundle: %w", err)
 	}
+	canonicalRunner, err := filepath.EvalSymlinks(runnerPath)
+	if err != nil {
+		return MLXResolvedBundle{}, fmt.Errorf("resolve development MLX bundle runner realpath: %w", err)
+	}
+	canonicalMetallib, err := filepath.EvalSymlinks(metallibPath)
+	if err != nil {
+		return MLXResolvedBundle{}, fmt.Errorf("resolve development MLX bundle metallib realpath: %w", err)
+	}
 
 	return MLXResolvedBundle{
 		Mode:           MLXBundleModeDevelopment,
-		RunnerPath:     runnerPath,
+		RunnerPath:     filepath.Clean(canonicalRunner),
 		RunnerSHA256:   runnerSHA256,
-		MetallibPath:   metallibPath,
+		MetallibPath:   filepath.Clean(canonicalMetallib),
 		MetallibSHA256: metallibSHA256,
 	}, nil
 }

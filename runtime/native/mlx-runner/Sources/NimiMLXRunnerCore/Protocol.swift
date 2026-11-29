@@ -478,6 +478,26 @@ public enum BundlePathValidator {
         return URL(fileURLWithPath: canonical)
     }
 
+    /// Requires an explicit MLX metallib path (via CLI `--metallib` or
+    /// `NIMI_RUNTIME_MLX_METALLIB_PATH`) and fails closed instead of falling
+    /// back to sibling files or ambient MLX shader discovery.
+    public static func resolveRequiredMetallibURL(
+        explicitPath: String?,
+        environment: [String: String]
+    ) throws -> URL {
+        let cliCandidate = explicitPath?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let envCandidate = environment[MLXRunnerConstants.metallibPathEnv]?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let chosen = !cliCandidate.isEmpty ? cliCandidate : envCandidate
+        guard !chosen.isEmpty else {
+            throw RunnerFailure(
+                .loadFailed,
+                "explicit MLX metallib path is required (--metallib or \(MLXRunnerConstants.metallibPathEnv))"
+            )
+        }
+        return try validateRegularNonSymlinkFile(chosen, label: "MLX metallib")
+    }
+
     public static func isNonSymlinkDirectory(_ path: String) -> Bool {
         var st = stat()
         guard lstat(path, &st) == 0 else { return false }

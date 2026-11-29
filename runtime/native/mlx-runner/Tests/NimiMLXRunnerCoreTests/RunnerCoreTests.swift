@@ -160,4 +160,31 @@ struct RunnerCoreTests {
         }
         #expect(nanErr?.reasonCode == .outputInvalid)
     }
+
+    @Test func requiresExplicitNonSymlinkMetallibPath() throws {
+        let missingErr = #expect(throws: RunnerFailure.self) {
+            _ = try BundlePathValidator.resolveRequiredMetallibURL(explicitPath: nil, environment: [:])
+        }
+        #expect(missingErr?.reasonCode == .loadFailed)
+
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("nimi-mlx-metallib-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let metallib = tempRoot.appendingPathComponent("mlx.metallib")
+        try Data("MTLB".utf8).write(to: metallib)
+
+        let viaCLI = try BundlePathValidator.resolveRequiredMetallibURL(
+            explicitPath: metallib.path,
+            environment: [:]
+        )
+        #expect(viaCLI.lastPathComponent == "mlx.metallib")
+
+        let viaEnv = try BundlePathValidator.resolveRequiredMetallibURL(
+            explicitPath: nil,
+            environment: [MLXRunnerConstants.metallibPathEnv: metallib.path]
+        )
+        #expect(viaEnv.path == viaCLI.path)
+    }
 }

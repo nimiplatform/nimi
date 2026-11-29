@@ -340,28 +340,6 @@ private func parseCLIOptions(_ arguments: [String]) throws -> CLIOptions {
     )
 }
 
-private func resolveMetallibURL(explicitPath: String?) throws -> URL? {
-    let envPath = ProcessInfo.processInfo.environment[MLXRunnerConstants.metallibPathEnv]?
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-    let chosen = explicitPath?.trimmingCharacters(in: .whitespacesAndNewlines)
-        ?? (envPath?.isEmpty == false ? envPath : nil)
-    if let chosen {
-        return try BundlePathValidator.validateRegularNonSymlinkFile(chosen, label: "MLX metallib")
-    }
-
-    // Source-development fallback: sibling mlx.metallib or default.metallib next to executable.
-    if let executablePath = BundlePathValidator.canonicalRealPath(CommandLine.arguments[0]) {
-        let dir = URL(fileURLWithPath: executablePath).deletingLastPathComponent()
-        for name in ["mlx.metallib", "default.metallib"] {
-            let candidate = dir.appendingPathComponent(name).path
-            if BundlePathValidator.isNonSymlinkRegularFile(candidate) {
-                return URL(fileURLWithPath: candidate)
-            }
-        }
-    }
-    return nil
-}
-
 @main
 enum RunnerApp {
     static func main() async {
@@ -389,13 +367,14 @@ enum RunnerApp {
             exit(2)
         }
 
-        let metallibURL: URL?
+        let metallibURL: URL
         do {
-            metallibURL = try resolveMetallibURL(explicitPath: options.metallibPath)
-            if let metallibURL {
-                GPU.metallib = metallibURL
-                logStderr("[mlx-runner] configured metallib=\(metallibURL.path)")
-            }
+            metallibURL = try BundlePathValidator.resolveRequiredMetallibURL(
+                explicitPath: options.metallibPath,
+                environment: ProcessInfo.processInfo.environment
+            )
+            GPU.metallib = metallibURL
+            logStderr("[mlx-runner] configured metallib=\(metallibURL.path)")
         } catch let failure as RunnerFailure {
             logStderr("[mlx-runner] metallib validation failed: \(failure.detail)")
             exit(2)
@@ -485,7 +464,7 @@ enum RunnerApp {
                 exit(0)
 
             case .preflight(let requestID):
-                var payload: [String: Any] = [
+                let payload: [String: Any] = [
                     "ok": true,
                     "request_id": requestID,
                     "protocol": MLXRunnerConstants.protocolVersion,
@@ -498,10 +477,8 @@ enum RunnerApp {
                     "metal_architecture": deviceInfo.architecture,
                     "memory_size_bytes": deviceInfo.memorySize,
                     "max_recommended_working_set_bytes": deviceInfo.maxRecommendedWorkingSetSize,
+                    "metallib_path": metallibURL.path,
                 ]
-                if let metallibURL {
-                    payload["metallib_path"] = metallibURL.path
-                }
                 if !emit(payload) {
                     exit(1)
                 }
