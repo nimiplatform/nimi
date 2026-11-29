@@ -34,7 +34,7 @@ func (s *Service) reportScenarioSpendDisclosure(ctx context.Context, head *runti
 	}
 	input := spendvisibility.ExecutionInput{
 		CapabilityID:  capabilityID,
-		IsCloudRoute:  intent.IsCloud(),
+		IsCloudRoute:  intent.IsCloud() || intent.IsExternal(),
 		BillingScope:  strings.TrimSpace(head.GetAppId()),
 		PolicyVersion: runtimeAISpendPolicyVersion,
 	}

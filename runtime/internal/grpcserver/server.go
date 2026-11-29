@@ -20,6 +20,9 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/config"
+	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
+	"github.com/nimiplatform/nimi/runtime/internal/externalexec/comfyui"
+	"github.com/nimiplatform/nimi/runtime/internal/externalexec/ollama"
 	"github.com/nimiplatform/nimi/runtime/internal/health"
 	"github.com/nimiplatform/nimi/runtime/internal/idempotency"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
@@ -39,6 +42,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/services/cognitionmemory"
 	connectorservice "github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	externalagentservice "github.com/nimiplatform/nimi/runtime/internal/services/externalagent"
+	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/services/integration"
 	localservice "github.com/nimiplatform/nimi/runtime/internal/services/localservice"
 	realmrealtimeservice "github.com/nimiplatform/nimi/runtime/internal/services/realmrealtime"
@@ -67,6 +71,8 @@ type Server struct {
 	accountService        *accountservice.Service
 	authService           *authservice.Service
 	aiSvc                 *aiservice.Service
+	externalExecRegistry  *externalexec.Registry
+	externalExecService   *externalexecservice.Service
 	appService            *appservice.Service
 	localService          *localservice.Service
 	persistenceBackend    *runtimepersistence.Backend
@@ -723,6 +729,21 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	if err := connStore.ReconcileStartup(); err != nil {
 		return nil, fmt.Errorf("reconcile connector store: %w", err)
 	}
+	// @nimi-authority: rule.nimi.runtime.security-core.r012
+	// ExternalExecutor metadata and optional credential custody stay strictly under
+	// the current Runtime's private protected state partition, never DataRootRef.
+	externalExecStateRoot := filepath.Dir(cfg.LocalStatePath)
+	var externalExecSecrets connectorservice.SecretStore
+	if protected != nil {
+		externalExecStateRoot = protected.ServiceStateRoot
+		externalExecSecrets = protected.ConnectorSecrets
+	}
+	externalExecStore := externalexecservice.NewStore(externalExecStateRoot, externalExecSecrets)
+	if err := externalExecStore.ReconcileStartup(); err != nil {
+		return nil, fmt.Errorf("reconcile external executor store: %w", err)
+	}
+	externalExecRegistry := NewDefaultExternalExecutorRegistry()
+	externalExecSvc := externalexecservice.New(logger, externalExecStore, externalExecRegistry, auditStore)
 	artifactStore, err := runtimeartifactservice.NewDiskStoreForLocalStatePath(cfg.LocalStatePath)
 	if err != nil {
 		return nil, fmt.Errorf("init runtime artifact store: %w", err)
@@ -742,6 +763,8 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	}
 	aiSvc.SetRuntimeArtifactStore(artifactStore)
 	aiSvc.SetAIObservationStore(aiObservation)
+	aiSvc.SetExternalExecutorRegistry(externalExecRegistry)
+	aiSvc.SetExternalExecutorService(externalExecSvc)
 	if err := aiSvc.ReconcileNativeBodyPublications(); err != nil {
 		return nil, fmt.Errorf("recover native Job body publication: %w", err)
 	}
@@ -818,6 +841,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	agentSvc.SetAIConfigStore(aiConfigStore)
 	agentSvc.SetAIProfileStore(aiProfileStore)
 	agentSvc.SetConnectorStore(connStore)
+	agentSvc.SetExternalExecutorService(externalExecSvc)
 	agentSvc.SetModelCatalog(aiSvc.SpeechCatalogResolver())
 	if cfg.RuntimeID == "" {
 		logger.Warn("source materialization disabled; Runtime identity is not configured")
@@ -918,6 +942,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	connSvc.SetCloudProvider(aiSvc.CloudProvider())
 	connSvc.SetModelCatalogResolver(aiSvc.SpeechCatalogResolver())
 	runtimev1.RegisterRuntimeConnectorServiceServer(g, connSvc)
+	runtimev1.RegisterRuntimeExternalExecutorServiceServer(g, externalExecSvc)
 	logger.Info("runtime in-process mode enabled")
 
 	cognitionSvc := composeCognitionV1Owner(logger, cfg)
@@ -1113,6 +1138,10 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	if protected != nil {
 		protectedGRPCServer = newProtectedDesktopRPCServer(runtimeControlSvc, authSvc, accountSvc, realmRealtimeSvc, auditSvc, localSvc, aiSvc, agentSvc, connSvc, externalAgentSvc, appSvc, appSvc, artifactSvc, protected.DesktopSessions, accountSvc, appOwnerAdmission, appSvc, rpcRegistry, desktopRefusals)
 		runtimev1.RegisterRuntimeAppPackageServiceServer(protectedGRPCServer, appSvc)
+		// @nimi-authority: rule.nimi.runtime.security-core.external-executor-app-isolation
+		// ExternalExecutor management is exposed ONLY on the verified Desktop
+		// control transport, never on localAppGRPCServer or remote access.
+		runtimev1.RegisterRuntimeExternalExecutorServiceServer(protectedGRPCServer, externalExecSvc)
 		localAppGRPCServer = newProtectedLocalAppRPCServer(runtimeControlSvc, authSvc, accountSvc, realmRealtimeSvc, localSvc, aiSvc, agentSvc, appSvc, rpcRegistry, localAppRefusals)
 		runtimev1.RegisterRuntimeAppActivityServiceServer(protectedGRPCServer, activitySvc)
 		runtimev1.RegisterRuntimeAppActivityServiceServer(localAppGRPCServer, activitySvc)
@@ -1190,6 +1219,8 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		accountService:        accountSvc,
 		authService:           authSvc,
 		aiSvc:                 aiSvc,
+		externalExecRegistry:  externalExecRegistry,
+		externalExecService:   externalExecSvc,
 		appService:            appSvc,
 		localService:          localSvc,
 		persistenceBackend:    backend,
@@ -1252,4 +1283,39 @@ func (s *Server) AgentService() *runtimeagentservice.Service {
 
 func (s *Server) AgentSessionService() *agentsession.Service {
 	return s.agentSessionService
+}
+
+// ExternalExecutorService returns the wired RuntimeExternalExecutorService.
+func (s *Server) ExternalExecutorService() *externalexecservice.Service {
+	if s == nil {
+		return nil
+	}
+	return s.externalExecService
+}
+
+// ExternalExecutorRegistry returns the wired ExternalExecutor adapter registry.
+func (s *Server) ExternalExecutorRegistry() *externalexec.Registry {
+	if s == nil {
+		return nil
+	}
+	return s.externalExecRegistry
+}
+
+// NewDefaultExternalExecutorRegistry constructs an ExternalExecutor adapter
+// registry populated with all built-in ExternalExecutor dialects:
+// ollama (EndpointInspector + TextEmbedExecutor),
+// comfyui_server (EndpointInspector + MediaJobExecutor), and
+// comfy_api_v2 (EndpointInspector + MediaJobExecutor).
+func NewDefaultExternalExecutorRegistry() *externalexec.Registry {
+	reg := externalexec.NewRegistry()
+	ollamaAdapter := ollama.NewAdapter()
+	reg.RegisterInspector(ollamaAdapter)
+	reg.RegisterTextEmbed(ollamaAdapter.Kind(), ollamaAdapter)
+	comfyServerAdapter := comfyui.NewServerAdapter()
+	reg.RegisterInspector(comfyServerAdapter)
+	reg.RegisterMediaJob(comfyServerAdapter.Kind(), comfyServerAdapter)
+	comfyV2Adapter := comfyui.NewV2Adapter()
+	reg.RegisterInspector(comfyV2Adapter)
+	reg.RegisterMediaJob(comfyV2Adapter.Kind(), comfyV2Adapter)
+	return reg
 }

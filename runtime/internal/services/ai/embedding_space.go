@@ -9,6 +9,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/grpc/codes"
@@ -124,6 +125,50 @@ func cloudEmbeddingSpaceParts(effective *cloudEmbedEffectiveInputs) []proto.Mess
 		connectorTarget.Fields["embeddingProtocol"] = structpb.NewStringValue(string(protocol))
 	}
 	return []proto.Message{effective.implementation, target, effective.defaults, connectorTarget}
+}
+
+func externalEmbeddingSpaceID(
+	capture *externalexec.ExternalExecutionCapture,
+	observedDigest string,
+	vectors []*runtimev1.EmbeddingVector,
+) (string, error) {
+	if capture == nil {
+		return "", grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+	}
+	executorID := strings.TrimSpace(capture.ExecutorID)
+	adapterKind := strings.TrimSpace(string(capture.AdapterKind))
+	driverDialect := strings.TrimSpace(capture.DriverDialect)
+	if driverDialect == "" {
+		driverDialect = strings.TrimSpace(capture.AdapterKind.DriverDialect())
+	}
+	if driverDialect == "" {
+		driverDialect = adapterKind
+	}
+	modelName := ""
+	digest := strings.TrimSpace(observedDigest)
+	truncate := false
+	if capture.Embed != nil {
+		modelName = strings.TrimSpace(capture.Embed.ModelName)
+		if digest == "" {
+			digest = strings.TrimSpace(capture.Embed.ModelDigest)
+		}
+		truncate = capture.Embed.Truncate
+	}
+	if modelName == "" {
+		modelName = strings.TrimSpace(capture.TargetID)
+	}
+	if executorID == "" || adapterKind == "" || modelName == "" || digest == "" {
+		return "", grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+	}
+	semantics := &structpb.Struct{Fields: map[string]*structpb.Value{
+		"adapterKind":             structpb.NewStringValue(adapterKind),
+		"driverDialect":           structpb.NewStringValue(driverDialect),
+		"modelName":               structpb.NewStringValue(modelName),
+		"modelDigest":             structpb.NewStringValue(digest),
+		"truncate":                structpb.NewBoolValue(truncate),
+		"embeddingRepresentation": structpb.NewStringValue(capabilitydriver.EmbeddingRepresentationNativeV1),
+	}}
+	return embeddingSpaceID("external", executorID, vectors, semantics)
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.embedding-output-contract

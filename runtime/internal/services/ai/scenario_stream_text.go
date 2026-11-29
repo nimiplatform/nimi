@@ -8,6 +8,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/rpcctx"
@@ -36,6 +37,9 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 	}
 	if localText {
 		return streamLocalTextGenerateScenario(localCtx, s, req, stream)
+	}
+	if intent, ok := executionintent.FromContext(localCtx); ok && intent.IsExternal() {
+		return streamExternalTextGenerateScenario(localCtx, s, req, intent, stream)
 	}
 	stream = &executionIntentScenarioStream{ServerStreamingServer: stream, ctx: localCtx}
 	prepareStartedAt := time.Now()

@@ -1,0 +1,442 @@
+package ai
+
+import (
+	"context"
+	"errors"
+	"google.golang.org/protobuf/proto"
+	"io"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
+	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/protobuf/types/known/structpb"
+)
+
+type stubExternalTextEmbedAdapter struct {
+	mu               sync.Mutex
+	discovered       []externalexec.DiscoveredTarget
+	syncFn           func(ctx context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.TextCapture) (externalexec.TextOutcome, error)
+	streamFn         func(ctx context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.TextCapture, emit externalexec.TextDeltaFunc) (externalexec.TextOutcome, error)
+	embedFn          func(ctx context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.EmbedCapture) (externalexec.EmbedOutcome, error)
+	lastTextCapture  *externalexec.TextCapture
+	lastEmbedCapture *externalexec.EmbedCapture
+	lastEndpoint     externalexec.ResolvedEndpoint
+	syncCalls        int
+	streamCalls      int
+	embedCalls       int
+}
+
+func (a *stubExternalTextEmbedAdapter) Kind() externalexec.AdapterKind {
+	return externalexec.AdapterOllama
+}
+
+func (a *stubExternalTextEmbedAdapter) CheckEndpoint(_ context.Context, _ externalexec.ResolvedEndpoint) (externalexec.EndpointHealth, error) {
+	return externalexec.EndpointHealth{OK: true, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}, nil
+}
+
+func (a *stubExternalTextEmbedAdapter) DiscoverTargets(_ context.Context, _ externalexec.ResolvedEndpoint, _ string) ([]externalexec.DiscoveredTarget, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]externalexec.DiscoveredTarget(nil), a.discovered...), nil
+}
+
+func (a *stubExternalTextEmbedAdapter) ExecuteTextSync(ctx context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.TextCapture) (externalexec.TextOutcome, error) {
+	a.mu.Lock()
+	a.syncCalls++
+	a.lastEndpoint = ep
+	a.lastTextCapture = cap
+	fn := a.syncFn
+	a.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, ep, cap)
+	}
+	return externalexec.TextOutcome{
+		Text:          "hello from external",
+		FinishReason:  runtimev1.FinishReason_FINISH_REASON_STOP,
+		ModelResolved: cap.ModelName,
+	}, nil
+}
+
+func (a *stubExternalTextEmbedAdapter) ExecuteTextStream(ctx context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.TextCapture, emit externalexec.TextDeltaFunc) (externalexec.TextOutcome, error) {
+	a.mu.Lock()
+	a.streamCalls++
+	a.lastEndpoint = ep
+	a.lastTextCapture = cap
+	fn := a.streamFn
+	a.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, ep, cap, emit)
+	}
+	if err := emit(externalexec.TextDelta{Text: "hello "}); err != nil {
+		return externalexec.TextOutcome{}, err
+	}
+	if err := emit(externalexec.TextDelta{Text: "world"}); err != nil {
+		return externalexec.TextOutcome{}, err
+	}
+	return externalexec.TextOutcome{
+		Text:          "hello world",
+		FinishReason:  runtimev1.FinishReason_FINISH_REASON_STOP,
+		ModelResolved: cap.ModelName,
+	}, nil
+}
+
+func (a *stubExternalTextEmbedAdapter) ExecuteEmbed(ctx context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.EmbedCapture) (externalexec.EmbedOutcome, error) {
+	a.mu.Lock()
+	a.embedCalls++
+	a.lastEndpoint = ep
+	a.lastEmbedCapture = cap
+	fn := a.embedFn
+	a.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, ep, cap)
+	}
+	return externalexec.EmbedOutcome{
+		Vectors:       [][]float64{{0.1, 0.2, 0.3}},
+		Dimensions:    3,
+		ModelResolved: cap.ModelName,
+		ModelDigest:   cap.ModelDigest,
+	}, nil
+}
+
+type recordingScenarioStream struct {
+	grpc.ServerStream
+	ctx     context.Context
+	trailer metadata.MD
+	events  []*runtimev1.StreamScenarioEvent
+}
+
+func (r *recordingScenarioStream) Context() context.Context  { return r.ctx }
+func (r *recordingScenarioStream) SetTrailer(md metadata.MD) { r.trailer = md }
+func (r *recordingScenarioStream) Send(event *runtimev1.StreamScenarioEvent) error {
+	r.events = append(r.events, event)
+	return nil
+}
+
+func newExternalSyncTestFixture(t *testing.T, adapter *stubExternalTextEmbedAdapter) (*Service, *externalexecservice.Service, string) {
+	t.Helper()
+	svc := newTestService(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	reg := externalexec.NewRegistry()
+	reg.RegisterInspector(adapter)
+	reg.RegisterTextEmbed(adapter.Kind(), adapter)
+	store := externalexecservice.NewStoreWithMemorySecrets(t.TempDir())
+	extSvc := externalexecservice.New(slog.New(slog.NewTextHandler(io.Discard, nil)), store, reg, nil)
+	svc.SetExternalExecutorRegistry(reg)
+	svc.SetExternalExecutorService(extSvc)
+
+	rec, err := store.CreateExecutor(externalexecservice.ExecutorRecord{
+		OwnerAccountID: "acct-ext-1",
+		DisplayName:    "LAN Ollama",
+		AdapterKind:    externalexec.AdapterOllama,
+		Locality:       externalexec.LocalityLAN,
+		BaseURL:        "http://192.168.1.99:11434",
+		AuthKind:       externalexec.AuthBearerToken,
+	}, "super-secret-bearer-token-999", 64)
+	if err != nil {
+		t.Fatalf("CreateExecutor: %v", err)
+	}
+	return svc, extSvc, rec.ExecutorID
+}
+
+func TestExternalTextSyncAndStreamAndRevocation(t *testing.T) {
+	ctxLen := uint64(8192)
+	adapter := &stubExternalTextEmbedAdapter{
+		discovered: []externalexec.DiscoveredTarget{
+			{
+				TargetID:           "qwen3:0.6b",
+				DisplayName:        "qwen3:0.6b",
+				CapabilityContract: aicapabilities.TextGenerate,
+				SupportedFeatures:  []string{"text.generate"},
+				OllamaModel: &externalexec.OllamaTargetMetadata{
+					ModelName:             "qwen3:0.6b",
+					Digest:                "sha256:textdigest1",
+					DeclaredCapabilities:  []string{"completion"},
+					SupportedCapabilities: []string{aicapabilities.TextGenerate},
+					ContextLength:         &ctxLen,
+				},
+			},
+		},
+	}
+	svc, extSvc, execID := newExternalSyncTestFixture(t, adapter)
+	baseCtx := scenarioJobUserContext("app.ext", "acct-ext-1")
+	textIntent := executionintent.Intent{
+		CapabilityContract:  aicapabilities.TextGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: execID,
+		ExternalTargetRef:   "qwen3:0.6b",
+		Defaults:            &structpb.Struct{Fields: map[string]*structpb.Value{"temperature": structpb.NewNumberValue(0.3)}},
+	}
+	ctx := executionintent.WithIntent(baseCtx, textIntent)
+
+	// 1. Happy-path sync text.generate with ROUTE_POLICY_EXTERNAL.
+	adapter.syncFn = func(_ context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.TextCapture) (externalexec.TextOutcome, error) {
+		if ep.BaseURL != "http://192.168.1.99:11434" || ep.BearerToken != "super-secret-bearer-token-999" {
+			t.Errorf("unexpected endpoint resolved: %v", ep)
+		}
+		if cap.Temperature == nil || *cap.Temperature != 0.3 {
+			t.Errorf("default temperature not applied: %v", cap.Temperature)
+		}
+		return externalexec.TextOutcome{
+			Text:          "final answer",
+			FinishReason:  runtimev1.FinishReason_FINISH_REASON_STOP,
+			Usage:         &runtimev1.UsageStats{InputTokens: 12, OutputTokens: 6},
+			ModelResolved: "qwen3:0.6b",
+		}, nil
+	}
+	resp, err := svc.ExecuteScenario(ctx, &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ext", SubjectUserId: "acct-ext-1"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{Role: "user", Content: "ping"}},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("ExecuteScenario external text failed: %v", err)
+	}
+	if resp.GetRouteDecision() != runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL {
+		t.Fatalf("RouteDecision = %v, want EXTERNAL", resp.GetRouteDecision())
+	}
+	if got := resp.GetOutput().GetTextGenerate().GetText(); got != "final answer" {
+		t.Fatalf("output text = %q, want final answer", got)
+	}
+	if got := resp.GetOutput().GetTextGenerate().GetReasoningSummary(); got != "" {
+		t.Fatalf("unexpected reasoning summary: %q", got)
+	}
+
+	// 2. Secret & base_url redaction in errors (NEVER leak IP/URL/Bearer token).
+	adapter.syncFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.TextCapture) (externalexec.TextOutcome, error) {
+		return externalexec.TextOutcome{}, errors.New("dial tcp http://192.168.1.99:11434 failed with Bearer super-secret-bearer-token-999")
+	}
+	_, err = svc.ExecuteScenario(ctx, &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ext", SubjectUserId: "acct-ext-1"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{Role: "user", Content: "ping"}},
+			},
+		}},
+	})
+	if err == nil {
+		t.Fatal("expected error when adapter fails")
+	}
+	if strings.Contains(err.Error(), "192.168.1.99") || strings.Contains(err.Error(), "super-secret-bearer-token-999") || strings.Contains(err.Error(), "http://") {
+		t.Fatalf("error leaked base_url or Bearer token: %v", err)
+	}
+
+	// 3. V02: App-injected IMAGE_URL rejected BEFORE reaching adapter.
+	beforeCalls := adapter.syncCalls
+	_, err = svc.ExecuteScenario(ctx, &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ext", SubjectUserId: "acct-ext-1"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{
+					Role: "user",
+					Parts: []*runtimev1.ChatContentPart{{
+						Type:    runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_IMAGE_URL,
+						Content: &runtimev1.ChatContentPart_ImageUrl{ImageUrl: &runtimev1.ChatContentImageURL{Url: "http://169.254.169.254/latest/meta-data"}},
+					}},
+				}},
+			},
+		}},
+	})
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
+		t.Fatalf("expected AI_INPUT_INVALID for IMAGE_URL, got err=%v", err)
+	}
+	if adapter.syncCalls != beforeCalls {
+		t.Fatal("adapter was called despite forbidden IMAGE_URL input")
+	}
+
+	// 4. Streaming happy path + mid-stream disconnect failure (NEVER emits COMPLETED on broken stream).
+	adapter.streamFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.TextCapture, emit externalexec.TextDeltaFunc) (externalexec.TextOutcome, error) {
+		if err := emit(externalexec.TextDelta{Text: "chunk-1 "}); err != nil {
+			return externalexec.TextOutcome{}, err
+		}
+		if err := emit(externalexec.TextDelta{Text: "chunk-2"}); err != nil {
+			return externalexec.TextOutcome{}, err
+		}
+		return externalexec.TextOutcome{
+			FinishReason:  runtimev1.FinishReason_FINISH_REASON_STOP,
+			Usage:         &runtimev1.UsageStats{InputTokens: 4, OutputTokens: 2},
+			ModelResolved: cap.ModelName,
+		}, nil
+	}
+	recStream := &recordingScenarioStream{ctx: ctx}
+	if err := svc.StreamScenario(&runtimev1.StreamScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ext", SubjectUserId: "acct-ext-1"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{Role: "user", Content: "stream me"}},
+			},
+		}},
+	}, recStream); err != nil {
+		t.Fatalf("StreamScenario external failed: %v", err)
+	}
+	if len(recStream.events) < 4 ||
+		recStream.events[0].GetStarted().GetRouteDecision() != runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL ||
+		recStream.events[len(recStream.events)-1].GetEventType() != runtimev1.StreamEventType_STREAM_EVENT_COMPLETED {
+		t.Fatalf("unexpected stream events: %+v", recStream.events)
+	}
+
+	// Broken stream mid-flight must emit STREAM_EVENT_FAILED (with OUTCOME_UNCERTAIN), NEVER COMPLETED.
+	adapter.streamFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.TextCapture, emit externalexec.TextDeltaFunc) (externalexec.TextOutcome, error) {
+		_ = emit(externalexec.TextDelta{Text: "partial"})
+		return externalexec.TextOutcome{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_STREAM_BROKEN)
+	}
+	brokenStream := &recordingScenarioStream{ctx: ctx}
+	if err := svc.StreamScenario(&runtimev1.StreamScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ext", SubjectUserId: "acct-ext-1"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{Role: "user", Content: "break mid stream"}},
+			},
+		}},
+	}, brokenStream); err != nil {
+		t.Fatalf("StreamScenario broken returned transport error instead of FAILED event: %v", err)
+	}
+	last := brokenStream.events[len(brokenStream.events)-1]
+	if last.GetEventType() != runtimev1.StreamEventType_STREAM_EVENT_FAILED {
+		t.Fatalf("last event = %v, want STREAM_EVENT_FAILED", last.GetEventType())
+	}
+	if last.GetFailed().GetReasonCode() != runtimev1.ReasonCode_AI_STREAM_BROKEN {
+		t.Fatalf("failed reason = %v, want AI_STREAM_BROKEN", last.GetFailed().GetReasonCode())
+	}
+	if last.GetFailed().GetInterruption().GetResubmitDisposition() != runtimev1.ExecutionResubmitDisposition_EXECUTION_RESUBMIT_DISPOSITION_OUTCOME_UNCERTAIN {
+		t.Fatalf("expected OUTCOME_UNCERTAIN on post-dispatch broken stream, got %+v", last.GetFailed().GetInterruption())
+	}
+
+	// 5. V02: Disabling executor mid-flight blocks returning sync output and blocks streaming completion.
+	disabledStatus := externalexec.StatusDisabled
+	adapter.syncFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.TextCapture) (externalexec.TextOutcome, error) {
+		if _, err := extSvc.Store().UpdateExecutor("acct-ext-1", execID, externalexecservice.ExecutorMutations{
+			Status: &disabledStatus,
+		}); err != nil {
+			t.Fatalf("disable executor mid-flight: %v", err)
+		}
+		return externalexec.TextOutcome{Text: "should never be published"}, nil
+	}
+	_, err = svc.ExecuteScenario(ctx, &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ext", SubjectUserId: "acct-ext-1"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{Role: "user", Content: "disable me"}},
+			},
+		}},
+	})
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_CONNECTOR_DISABLED {
+		t.Fatalf("expected AI_CONNECTOR_DISABLED on mid-flight disable, got err=%v", err)
+	}
+}
+
+func TestExternalTextEmbedAndDigestSpaceID(t *testing.T) {
+	dims := uint32(3)
+	adapter := &stubExternalTextEmbedAdapter{
+		discovered: []externalexec.DiscoveredTarget{
+			{
+				TargetID:           "nomic-embed-text:latest",
+				DisplayName:        "nomic-embed-text:latest",
+				CapabilityContract: aicapabilities.TextEmbed,
+				SupportedFeatures:  []string{"text.embed"},
+				OllamaModel: &externalexec.OllamaTargetMetadata{
+					ModelName:             "nomic-embed-text:latest",
+					Digest:                "sha256:digest-v1",
+					DeclaredCapabilities:  []string{"embedding"},
+					SupportedCapabilities: []string{aicapabilities.TextEmbed},
+					EmbeddingDimensions:   &dims,
+				},
+			},
+		},
+	}
+	svc, _, execID := newExternalSyncTestFixture(t, adapter)
+	ctx := executionintent.WithIntent(scenarioJobUserContext("app.ext", "acct-ext-1"), executionintent.Intent{
+		CapabilityContract:  aicapabilities.TextEmbed,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: execID,
+		ExternalTargetRef:   "nomic-embed-text:latest",
+	})
+
+	currentDigest := "sha256:digest-v1"
+	adapter.embedFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.EmbedCapture) (externalexec.EmbedOutcome, error) {
+		if cap.Truncate {
+			t.Error("EmbedCapture.Truncate must be explicitly false (V06)")
+		}
+		if cap.ExpectedDimensions != 3 {
+			t.Errorf("ExpectedDimensions = %d, want 3", cap.ExpectedDimensions)
+		}
+		return externalexec.EmbedOutcome{
+			Vectors:       [][]float64{{0.1, 0.2, 0.3}, {0.4, 0.5, 0.6}},
+			Dimensions:    3,
+			ModelResolved: cap.ModelName,
+			ModelDigest:   currentDigest,
+			Usage:         &runtimev1.UsageStats{InputTokens: 8},
+		}, nil
+	}
+
+	req := &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ext", SubjectUserId: "acct-ext-1"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextEmbed{
+			TextEmbed: &runtimev1.TextEmbedScenarioSpec{Inputs: []string{"alpha", "beta"}},
+		}},
+	}
+	for _, spec := range []*runtimev1.TextEmbedScenarioSpec{
+		{Inputs: []string{"x"}, Dimensions: proto.Uint32(2)},
+		{Inputs: []string{"x"}, Purpose: runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_QUERY},
+	} {
+		testReq := proto.Clone(req).(*runtimev1.ExecuteScenarioRequest)
+		testReq.Spec.GetTextEmbed().Dimensions = spec.Dimensions
+		testReq.Spec.GetTextEmbed().Purpose = spec.Purpose
+		if _, err := svc.ExecuteScenario(ctx, testReq); err == nil {
+			t.Fatal("unmapped embedding control accepted")
+		}
+	}
+	resp1, err := svc.ExecuteScenario(ctx, req)
+	if err != nil {
+		t.Fatalf("ExecuteScenario embed v1 failed: %v", err)
+	}
+	if resp1.GetRouteDecision() != runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL {
+		t.Fatalf("RouteDecision = %v, want EXTERNAL", resp1.GetRouteDecision())
+	}
+	space1 := resp1.GetOutput().GetTextEmbed().GetSpaceId()
+	if !strings.HasPrefix(space1, "emb-v1-") {
+		t.Fatalf("unexpected space1 = %q", space1)
+	}
+
+	// V06: Same model name, same dimensions, NEW observed model_digest -> MUST produce a new space_id!
+	currentDigest = "sha256:digest-v2"
+	if _, err := svc.ExecuteScenario(ctx, req); err == nil {
+		t.Fatal("mid-call model replacement published vectors under another identity")
+	}
+	adapter.discovered[0].OllamaModel.Digest = currentDigest
+	resp2, err := svc.ExecuteScenario(ctx, req)
+	if err != nil {
+		t.Fatalf("ExecuteScenario embed v2 failed: %v", err)
+	}
+	space2 := resp2.GetOutput().GetTextEmbed().GetSpaceId()
+	if space2 == space1 {
+		t.Fatalf("expected different space_id after model_digest change, both were %q", space1)
+	}
+
+	// Deterministic stability for identical digest.
+	resp3, err := svc.ExecuteScenario(ctx, req)
+	if err != nil {
+		t.Fatalf("ExecuteScenario embed v2 repeat failed: %v", err)
+	}
+	if resp3.GetOutput().GetTextEmbed().GetSpaceId() != space2 {
+		t.Fatalf("expected identical space_id for same digest: %q vs %q", resp3.GetOutput().GetTextEmbed().GetSpaceId(), space2)
+	}
+}

@@ -295,6 +295,13 @@ func isWriteMethod(fullMethod string) bool {
 		"/nimi.runtime.v1.RuntimeConnectorService/DeleteModelCatalogProvider",
 		"/nimi.runtime.v1.RuntimeConnectorService/UpsertCatalogModelOverlay",
 		"/nimi.runtime.v1.RuntimeConnectorService/DeleteCatalogModelOverlay",
+		"/nimi.runtime.v1.RuntimeExternalExecutorService/CreateExternalExecutor",
+		"/nimi.runtime.v1.RuntimeExternalExecutorService/UpdateExternalExecutor",
+		"/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalExecutor",
+		"/nimi.runtime.v1.RuntimeExternalExecutorService/TestExternalExecutor",
+		"/nimi.runtime.v1.RuntimeExternalExecutorService/DiscoverExternalTargets",
+		"/nimi.runtime.v1.RuntimeExternalExecutorService/SaveExternalTarget",
+		"/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalTarget",
 		"/nimi.runtime.v1.RuntimeAuditService/ExportAuditEvents":
 		return true
 	default:

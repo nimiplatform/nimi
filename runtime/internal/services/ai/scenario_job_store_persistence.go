@@ -88,8 +88,9 @@ type scenarioJobDiskRecord struct {
 	BodyArtifactIDs       []string                       `json:"body_artifact_ids,omitempty"`
 	Payload               *embeddingPayload              `json:"embedding_payload,omitempty"`
 	Job                   json.RawMessage                `json:"job"`
-	ResolvedAssembly      json.RawMessage                `json:"resolved_assembly,omitempty"`
-	CloudResolvedAssembly json.RawMessage                `json:"cloud_resolved_assembly,omitempty"`
+	ResolvedAssembly         json.RawMessage                `json:"resolved_assembly,omitempty"`
+	CloudResolvedAssembly    json.RawMessage                `json:"cloud_resolved_assembly,omitempty"`
+	ExternalResolvedAssembly json.RawMessage                `json:"external_resolved_assembly,omitempty"`
 	VoiceAsset            json.RawMessage                `json:"voice_asset,omitempty"`
 	VoiceReference        json.RawMessage                `json:"voice_reference,omitempty"`
 	VisionLocate          json.RawMessage                `json:"vision_locate,omitempty"`

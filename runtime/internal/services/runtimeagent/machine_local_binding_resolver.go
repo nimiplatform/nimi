@@ -110,6 +110,14 @@ func (r *selectedLocalMachineExecutionBindingResolver) ResolveMachineExecutionBi
 			bindings[capabilityContract] = binding
 			continue
 		}
+		if intent.GetExternal() != nil {
+			binding, err := r.resolveExternalMachineExecutionBinding(accountNamespace, intent)
+			if err != nil {
+				return nil, err
+			}
+			bindings[capabilityContract] = binding
+			continue
+		}
 		if intent.GetLocal() == nil {
 			continue
 		}
@@ -198,6 +206,35 @@ func (r *selectedLocalMachineExecutionBindingResolver) resolveCloudMachineExecut
 		RoutePolicy: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD, ConnectorID: connectorRecord.ConnectorID, TargetRef: target,
 		ExecutionIntent: executionintent.Clone(intent), SelectedParams: clonePublicChatSelectedParams(intent.Defaults),
 		CapabilityContract: intent.CapabilityContract, RequiredFeatures: append([]string(nil), intent.RequiredFeatures...),
+	}, nil
+}
+
+func (r *selectedLocalMachineExecutionBindingResolver) resolveExternalMachineExecutionBinding(
+	accountNamespace string,
+	capability *runtimev1.AIConfigCapabilityIntent,
+) (publicChatExecutionBinding, error) {
+	intent, err := executionintent.FromCapability(capability)
+	if err != nil || !intent.IsExternal() {
+		return publicChatExecutionBinding{}, machineExecutionProjectionError(runtimev1.ReasonCode_AI_CONFIG_INVALID, "External AIConfig execution intent is invalid", nil)
+	}
+	if r == nil || r.owner == nil || r.owner.externalExecSvc == nil {
+		return publicChatExecutionBinding{}, machineExecutionProjectionError(runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE, "ExternalExecutor service is unavailable", nil)
+	}
+	if _, err := r.owner.externalExecSvc.CheckExecutionAccess(accountNamespace, intent.ExternalExecutorRef, 0); err != nil {
+		reason := runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE
+		if extracted, ok := grpcerr.ExtractReasonCode(err); ok {
+			reason = extracted
+		}
+		return publicChatExecutionBinding{}, machineExecutionProjectionError(reason, "External AIConfig selected executor is not executable", nil)
+	}
+	return publicChatExecutionBinding{
+		BindingAlias:       intent.ExternalExecutorRef,
+		ModelID:            intent.ExternalTargetRef,
+		RoutePolicy:        runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExecutionIntent:    executionintent.Clone(intent),
+		SelectedParams:     clonePublicChatSelectedParams(intent.Defaults),
+		CapabilityContract: intent.CapabilityContract,
+		RequiredFeatures:   append([]string(nil), intent.RequiredFeatures...),
 	}, nil
 }
 

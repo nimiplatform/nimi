@@ -34,6 +34,8 @@ func executeTextDecideScenario(ctx context.Context, s *Service, req *runtimev1.E
 	var execution textDecisionExecution
 	if intent.IsLocal() {
 		execution, err = s.executeLocalTextDecision(ctx, req.GetHead(), spec, ignored)
+	} else if intent.IsExternal() {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	} else {
 		execution, err = s.executeCloudTextDecision(ctx, req.GetHead(), spec, ignored)
 	}

@@ -80,6 +80,7 @@ type scenarioJobRecord struct {
 	job                     *runtimev1.ScenarioJob
 	resolvedAssembly        *localResolvedAssembly
 	cloudAssembly           *cloudResolvedAssembly
+	externalAssembly        *externalResolvedAssembly
 	ephemeralCustody        bool
 	ephemeralCustodyRelease func()
 	localAppOwner           *localAppJobOwner
@@ -270,7 +271,7 @@ func (s *scenarioJobStore) createOwnedAndBindCloudAssemblyChecked(
 	cloudAssembly *cloudResolvedAssembly,
 	payload ...*embeddingPayload,
 ) (*runtimev1.ScenarioJob, bool, error) {
-	return s.createOwnedAndBindCapturedInputsWithCustodyModeChecked(job, cancel, owner, idempotencyScope, nil, cloudAssembly, true, nil, nil, payload...)
+	return s.createOwnedAndBindCapturedInputsWithCustodyModeChecked(job, cancel, owner, idempotencyScope, nil, cloudAssembly, nil, true, nil, nil, payload...)
 }
 
 func (s *scenarioJobStore) createOwnedAndBindImmediateCloudAssemblyChecked(
@@ -282,7 +283,7 @@ func (s *scenarioJobStore) createOwnedAndBindImmediateCloudAssemblyChecked(
 	releaseEphemeralCustody func(),
 	payload ...*embeddingPayload,
 ) (*runtimev1.ScenarioJob, bool, error) {
-	return s.createOwnedAndBindCapturedInputsWithCustodyModeChecked(job, cancel, owner, idempotencyScope, nil, cloudAssembly, false, releaseEphemeralCustody, nil, payload...)
+	return s.createOwnedAndBindCapturedInputsWithCustodyModeChecked(job, cancel, owner, idempotencyScope, nil, cloudAssembly, nil, false, releaseEphemeralCustody, nil, payload...)
 }
 
 func (s *scenarioJobStore) createOwnedAndBindCapturedInputsChecked(
@@ -297,7 +298,7 @@ func (s *scenarioJobStore) createOwnedAndBindCapturedInputsChecked(
 	payload ...*embeddingPayload,
 ) (*runtimev1.ScenarioJob, bool, error) {
 	return s.createOwnedAndBindCapturedInputsWithCustodyModeChecked(
-		job, cancel, owner, idempotencyScope, resolvedAssembly, cloudAssembly,
+		job, cancel, owner, idempotencyScope, resolvedAssembly, cloudAssembly, nil,
 		consumePendingCloudCustody, nil, submission, payload...,
 	)
 }
@@ -309,6 +310,7 @@ func (s *scenarioJobStore) createOwnedAndBindCapturedInputsWithCustodyModeChecke
 	idempotencyScope string,
 	resolvedAssembly *localResolvedAssembly,
 	cloudAssembly *cloudResolvedAssembly,
+	externalAssembly *externalResolvedAssembly,
 	consumePendingCloudCustody bool,
 	releaseEphemeralCustody func(),
 	submission *localAppMusicSubmission,
@@ -346,6 +348,10 @@ func (s *scenarioJobStore) createOwnedAndBindCapturedInputsWithCustodyModeChecke
 	if err != nil {
 		return nil, false, fmt.Errorf("clone Cloud ResolvedAssembly: %w", err)
 	}
+	capturedExternal, err := cloneExternalResolvedAssembly(externalAssembly)
+	if err != nil {
+		return nil, false, err
+	}
 	var capturedPayload *embeddingPayload
 	if len(payload) > 0 {
 		capturedPayload = cloneEmbeddingPayload(payload[0])
@@ -354,6 +360,7 @@ func (s *scenarioJobStore) createOwnedAndBindCapturedInputsWithCustodyModeChecke
 		job:              job,
 		resolvedAssembly: capturedAssembly,
 		cloudAssembly:    capturedCloudAssembly,
+		externalAssembly: capturedExternal,
 		payload:          capturedPayload,
 	}
 	registry := s.routeRegistry()
@@ -368,6 +375,7 @@ func (s *scenarioJobStore) createOwnedAndBindCapturedInputsWithCustodyModeChecke
 		job:                     cloneScenarioJob(job),
 		resolvedAssembly:        capturedAssembly,
 		cloudAssembly:           capturedCloudAssembly,
+		externalAssembly:        capturedExternal,
 		ephemeralCustody:        releaseEphemeralCustody != nil,
 		ephemeralCustodyRelease: releaseEphemeralCustody,
 		localAppOwner:           cloneLocalAppJobOwner(owner),
@@ -505,9 +513,10 @@ func (s *scenarioJobStore) createOwnedAndBindCapturedInputsWithCustodyModeChecke
 		permit.jobID = id
 		permit.adopted.Store(true)
 	}
+	snapshot := cloneScenarioJob(record.job)
 	s.mu.Unlock()
 	published = true
-	return cloneScenarioJob(record.job), true, nil
+	return snapshot, true, nil
 }
 
 func (s *scenarioJobStore) beginCloudCredentialCustody(jobID string, ref string) error {

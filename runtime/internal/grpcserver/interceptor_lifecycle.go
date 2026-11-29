@@ -42,6 +42,8 @@ var readOnlyMethods = map[string]bool{
 	"/nimi.runtime.v1.RuntimeConnectorService/ListModelCatalogProviders":         true,
 	"/nimi.runtime.v1.RuntimeConnectorService/ListCatalogProviderModels":         true,
 	"/nimi.runtime.v1.RuntimeConnectorService/GetCatalogModelDetail":             true,
+	"/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalExecutors":      true,
+	"/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalTargets":        true,
 	"/nimi.runtime.v1.RuntimeLocalService/ListModelAssets":                       true,
 	"/nimi.runtime.v1.RuntimeLocalService/GetModelAsset":                         true,
 	"/nimi.runtime.v1.RuntimeLocalService/ListLoadoutRecipes":                    true,

@@ -23,6 +23,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/config"
+	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
@@ -31,6 +32,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/runtimeidentity"
 	"github.com/nimiplatform/nimi/runtime/internal/scheduler"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
+	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"github.com/nimiplatform/nimi/runtime/internal/videomedia"
 )
@@ -78,6 +80,8 @@ type Service struct {
 	aiConfigStore                          aiconfig.Store
 	spendDisclosureReporter                SpendDisclosureReporter
 	connStore                              *connector.ConnectorStore
+	externalExecSvc                        *externalexecservice.Service
+	externalExecRegistry                   *externalexec.Registry
 	localExecution                         localexecution.Resolver
 	localTextHost                          localexecution.TextExecutionHost
 	textRisk                               *riskcontrol.Detector
@@ -663,6 +667,53 @@ func (s *Service) CloudProvider() *nimillm.CloudProvider {
 		return nil
 	}
 	return s.cloudProvider
+}
+
+// SetExternalExecutorService wires the Runtime-owned ExternalExecutor service
+// into RuntimeAiService for AIConfig validation, projections, and execution.
+func (s *Service) SetExternalExecutorService(svc *externalexecservice.Service) {
+	if s == nil {
+		return
+	}
+	s.externalExecSvc = svc
+	if svc != nil && s.externalExecRegistry == nil {
+		s.externalExecRegistry = svc.Registry()
+	}
+	if svc != nil {
+		if err := s.ReconcileExternalCredentialCustody(); err != nil {
+			s.logScenarioJobPersistenceFailure("recovered terminal External ScenarioJob credential custody could not be released", "error", err)
+		}
+	}
+}
+
+// ExternalExecutorService returns the wired ExternalExecutor service, if any.
+func (s *Service) ExternalExecutorService() *externalexecservice.Service {
+	if s == nil {
+		return nil
+	}
+	return s.externalExecSvc
+}
+
+// SetExternalExecutorRegistry wires the ExternalExecutor adapter registry.
+func (s *Service) SetExternalExecutorRegistry(reg *externalexec.Registry) {
+	if s == nil {
+		return
+	}
+	s.externalExecRegistry = reg
+}
+
+// ExternalExecutorRegistry returns the active ExternalExecutor adapter registry.
+func (s *Service) ExternalExecutorRegistry() *externalexec.Registry {
+	if s == nil {
+		return nil
+	}
+	if s.externalExecRegistry != nil {
+		return s.externalExecRegistry
+	}
+	if s.externalExecSvc != nil {
+		return s.externalExecSvc.Registry()
+	}
+	return nil
 }
 
 // SpeechCatalogResolver exposes the runtime speech catalog resolver for other

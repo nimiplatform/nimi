@@ -121,6 +121,20 @@ func (s *Service) ListSharedLocalAgentAIConfigOptions(
 		}
 		response.Result = &runtimev1.ListSharedLocalAgentAIConfigOptionsResponse_PresetVoices{PresetVoices: options}
 		response.Truncated = truncated
+	case *runtimev1.ListSharedLocalAgentAIConfigOptionsRequest_ExternalExecutors:
+		options, truncated, err := s.listSharedAIConfigExternalExecutorOptions(caller.accountNamespace, query.ExternalExecutors)
+		if err != nil {
+			return nil, err
+		}
+		response.Result = &runtimev1.ListSharedLocalAgentAIConfigOptionsResponse_ExternalExecutors{ExternalExecutors: &runtimev1.AIConfigExternalExecutorOptions{Options: options}}
+		response.Truncated = truncated
+	case *runtimev1.ListSharedLocalAgentAIConfigOptionsRequest_ExternalTargets:
+		options, truncated, err := s.listSharedAIConfigExternalTargetOptions(ctx, caller.accountNamespace, query.ExternalTargets)
+		if err != nil {
+			return nil, err
+		}
+		response.Result = &runtimev1.ListSharedLocalAgentAIConfigOptionsResponse_ExternalTargets{ExternalTargets: &runtimev1.AIConfigExternalTargetOptions{Options: options}}
+		response.Truncated = truncated
 	default:
 		return nil, invalidSharedLocalAgentAIConfigError()
 	}

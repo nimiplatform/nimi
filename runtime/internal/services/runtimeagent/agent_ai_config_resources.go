@@ -72,6 +72,21 @@ func (s *Service) validateChangedSharedAIConfigResourceReferences(
 			); err != nil {
 				return err
 			}
+			continue
+		}
+		if ext := capability.GetExternal(); ext != nil {
+			if s == nil || s.externalExecSvc == nil {
+				return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+			}
+			if err := s.externalExecSvc.ValidateAIConfigSelection(
+				ctx,
+				accountNamespace,
+				ext.GetExecutorRef(),
+				ext.GetTargetRef(),
+				capability.GetCapabilityContract(),
+			); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -89,6 +104,10 @@ func (s *Service) projectSharedAIConfigEffectiveSelections(
 		}
 		if cloud := capability.GetCloud(); cloud != nil {
 			result = append(result, s.projectSharedCloudEffectiveSelection(ctx, accountNamespace, capability.GetCapabilityContract(), cloud))
+			continue
+		}
+		if ext := capability.GetExternal(); ext != nil {
+			result = append(result, s.projectSharedExternalEffectiveSelection(ctx, accountNamespace, capability.GetCapabilityContract(), ext, capability.GetRequiredFeatures()))
 			continue
 		}
 		local := capability.GetLocal()
@@ -205,6 +224,107 @@ func (s *Service) projectSharedCloudEffectiveSelection(
 		},
 	}}
 	return selection
+}
+
+func (s *Service) projectSharedExternalEffectiveSelection(
+	ctx context.Context,
+	accountNamespace string,
+	capabilityContract string,
+	ext *runtimev1.AIConfigExternalIntent,
+	requiredFeatures []string,
+) *runtimev1.AIConfigEffectiveSelection {
+	selection := &runtimev1.AIConfigEffectiveSelection{CapabilityContract: capabilityContract}
+	if s == nil || s.externalExecSvc == nil {
+		selection.State = runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_UNAVAILABLE
+		selection.Reasons = []string{runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE.String()}
+		return selection
+	}
+	res, state, reasons := s.externalExecSvc.ProjectEffectiveSelection(
+		ctx,
+		accountNamespace,
+		ext.GetExecutorRef(),
+		ext.GetTargetRef(),
+		capabilityContract,
+	)
+	if res != nil && res.GetTarget() != nil && state == runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY &&
+		!sharedExternalSupportedFeaturesMatch(requiredFeatures, res.GetTarget().GetSupportedFeatures()) {
+		state = runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED
+		reasons = appendSharedReasonOnce(reasons, runtimev1.ReasonCode_AI_CONFIG_INVALID.String())
+		res.Target.State = state
+		res.Target.Reasons = append([]string(nil), reasons...)
+	}
+	selection.State = state
+	selection.Reasons = reasons
+	if res != nil {
+		// ContextWindowTokens is Local-only (capability_configuration.proto);
+		// External selections project context length on target.ContextLength.
+		selection.Resource = &runtimev1.AIConfigEffectiveSelection_External{External: res}
+	}
+	return selection
+}
+
+func sharedExternalSupportedFeaturesMatch(required []string, supported []string) bool {
+	if len(required) == 0 {
+		return true
+	}
+	set := make(map[string]struct{}, len(supported))
+	for _, f := range supported {
+		if trimmed := strings.TrimSpace(f); trimmed != "" {
+			set[trimmed] = struct{}{}
+		}
+	}
+	for _, req := range required {
+		if trimmed := strings.TrimSpace(req); trimmed != "" {
+			if _, ok := set[trimmed]; !ok {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (s *Service) listSharedAIConfigExternalExecutorOptions(
+	accountNamespace string,
+	query *runtimev1.AIConfigExternalExecutorOptionsQuery,
+) ([]*runtimev1.AIConfigExternalExecutorProjection, bool, error) {
+	if query == nil || strings.TrimSpace(query.GetCapabilityContract()) == "" ||
+		strings.TrimSpace(query.GetCapabilityContract()) != query.GetCapabilityContract() ||
+		strings.TrimSpace(query.GetSearch()) != query.GetSearch() {
+		return nil, false, invalidSharedLocalAgentAIConfigError()
+	}
+	if s == nil || s.externalExecSvc == nil {
+		return nil, false, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	return s.externalExecSvc.ListExecutorProjectionsForCapability(
+		accountNamespace,
+		query.GetCapabilityContract(),
+		query.GetSearch(),
+		sharedAIConfigOptionsLimit,
+	)
+}
+
+func (s *Service) listSharedAIConfigExternalTargetOptions(
+	ctx context.Context,
+	accountNamespace string,
+	query *runtimev1.AIConfigExternalTargetOptionsQuery,
+) ([]*runtimev1.AIConfigExternalTargetProjection, bool, error) {
+	if query == nil || strings.TrimSpace(query.GetCapabilityContract()) == "" ||
+		strings.TrimSpace(query.GetCapabilityContract()) != query.GetCapabilityContract() ||
+		strings.TrimSpace(query.GetExecutorRef()) == "" || strings.TrimSpace(query.GetExecutorRef()) != query.GetExecutorRef() ||
+		strings.TrimSpace(query.GetSearch()) != query.GetSearch() {
+		return nil, false, invalidSharedLocalAgentAIConfigError()
+	}
+	if s == nil || s.externalExecSvc == nil {
+		return nil, false, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	return s.externalExecSvc.ListTargetProjectionsFiltered(
+		ctx,
+		accountNamespace,
+		query.GetExecutorRef(),
+		query.GetCapabilityContract(),
+		query.GetSearch(),
+		sharedAIConfigOptionsLimit,
+	)
 }
 
 func (s *Service) listSharedAIConfigLocalOptions(

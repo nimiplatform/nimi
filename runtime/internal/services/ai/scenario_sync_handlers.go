@@ -6,6 +6,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
 )
@@ -24,6 +25,9 @@ func executeTextGenerateScenario(ctx context.Context, s *Service, req *runtimev1
 	}
 	if localText {
 		return executeLocalTextGenerateScenario(capturedCtx, s, req, ignored)
+	}
+	if intent, ok := executionintent.FromContext(capturedCtx); ok && intent.IsExternal() {
+		return executeExternalTextGenerateScenario(capturedCtx, s, req, intent, ignored)
 	}
 	effective, err := s.captureCloudTextEffectiveInputs(capturedCtx, req.GetHead(), req, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC)
 	if err != nil {
@@ -118,6 +122,9 @@ func executeTextEmbedScenario(ctx context.Context, s *Service, req *runtimev1.Ex
 	}
 	if intent.IsLocal() {
 		return executeLocalTextEmbedScenario(ctx, s, req, ignored)
+	}
+	if intent.IsExternal() {
+		return executeExternalTextEmbedScenario(ctx, s, req, intent, ignored)
 	}
 
 	effective, err := s.captureCloudEmbedEffectiveInputs(ctx, req.GetHead(), req)

@@ -18,6 +18,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/config"
 	"github.com/nimiplatform/nimi/runtime/internal/engine"
+	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcserver"
 	"github.com/nimiplatform/nimi/runtime/internal/health"
 	"github.com/nimiplatform/nimi/runtime/internal/httpserver"
@@ -26,6 +27,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	connectorservice "github.com/nimiplatform/nimi/runtime/internal/services/connector"
+	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/videomedia"
 )
 
@@ -964,3 +966,19 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 
 // ProductStopRequested distinguishes an explicit product exit from failure recovery.
 func (d *Daemon) ProductStopRequested() bool { return d != nil && d.productStopRequested.Load() }
+
+// ExternalExecutorService returns the wired RuntimeExternalExecutorService, if available.
+func (d *Daemon) ExternalExecutorService() *externalexecservice.Service {
+	if d == nil || d.grpc == nil {
+		return nil
+	}
+	return d.grpc.ExternalExecutorService()
+}
+
+// ExternalExecutorRegistry returns the wired ExternalExecutor adapter registry, if available.
+func (d *Daemon) ExternalExecutorRegistry() *externalexec.Registry {
+	if d == nil || d.grpc == nil {
+		return nil
+	}
+	return d.grpc.ExternalExecutorRegistry()
+}

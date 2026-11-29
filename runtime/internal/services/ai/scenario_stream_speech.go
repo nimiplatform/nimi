@@ -41,6 +41,9 @@ func streamSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenarioReq
 	if intent.IsLocal() {
 		return streamLocalSpeechSynthesizeScenario(s, req, stream)
 	}
+	if intent.IsExternal() {
+		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	}
 
 	capturedRequest := &runtimev1.SubmitScenarioJobRequest{
 		Head:          cloneScenarioHead(req.GetHead()),

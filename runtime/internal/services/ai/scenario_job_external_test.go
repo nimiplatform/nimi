@@ -1,0 +1,1026 @@
+package ai
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/config"
+	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
+	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
+	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
+	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+)
+
+const testComfyBasicWorkflowJSON = `{
+  "3": {"class_type": "KSampler", "inputs": {"seed": 9007199254740993, "steps": 20, "cfg": 7.5}},
+  "5": {"class_type": "EmptyLatentImage", "inputs": {"width": 512, "height": 512, "batch_size": 1}},
+  "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "default prompt"}},
+  "9": {"class_type": "SaveImage", "inputs": {"images": ["3", 0]}}
+}`
+
+const testComfyI2IWorkflowJSON = `{
+  "3": {"class_type": "KSampler", "inputs": {"seed": 42, "steps": 20}},
+  "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "default prompt"}},
+  "10": {"class_type": "LoadImage", "inputs": {"image": "placeholder.png"}},
+  "9": {"class_type": "SaveImage", "inputs": {"images": ["3", 0]}}
+}`
+
+type stubExternalMediaAdapter struct {
+	mu          sync.Mutex
+	kind        externalexec.AdapterKind
+	submitFn    func(ctx context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error)
+	observeFn   func(ctx context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture, receipt externalexec.ExternalJobReceipt, onProgress externalexec.ProgressFunc) (externalexec.ExternalJobObservation, error)
+	cancelFn    func(ctx context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture, receipt externalexec.ExternalJobReceipt) (externalexec.ExternalCancelOutcome, error)
+	collectFn   func(ctx context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture, obs externalexec.ExternalJobObservation, sink externalexec.ArtifactSink) ([]externalexec.CollectedArtifact, error)
+	submitCalls atomic.Int32
+	obsCalls    atomic.Int32
+	cancelCalls atomic.Int32
+	lastCap     *externalexec.MediaJobCapture
+	lastEp      externalexec.ResolvedEndpoint
+}
+
+func (a *stubExternalMediaAdapter) Kind() externalexec.AdapterKind { return a.kind }
+
+func (a *stubExternalMediaAdapter) CheckEndpoint(_ context.Context, _ externalexec.ResolvedEndpoint) (externalexec.EndpointHealth, error) {
+	return externalexec.EndpointHealth{OK: true, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}, nil
+}
+
+func (a *stubExternalMediaAdapter) DiscoverTargets(_ context.Context, _ externalexec.ResolvedEndpoint, _ string) ([]externalexec.DiscoveredTarget, error) {
+	return nil, nil
+}
+
+func (a *stubExternalMediaAdapter) SubmitMediaJob(ctx context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+	a.submitCalls.Add(1)
+	a.mu.Lock()
+	a.lastCap = cap
+	a.lastEp = ep
+	fn := a.submitFn
+	a.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, ep, cap)
+	}
+	if cap.OnDispatchPossible != nil {
+		if err := cap.OnDispatchPossible(); err != nil {
+			return externalexec.ExternalJobReceipt{}, err
+		}
+	}
+	receipt := externalexec.ExternalJobReceipt{
+		RemoteJobID:       "remote-prompt-1",
+		IdempotencyKey:    cap.IdempotencyKey,
+		SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED,
+	}
+	if cap.OnReceiptAccepted != nil {
+		if err := cap.OnReceiptAccepted(receipt); err != nil {
+			return externalexec.ExternalJobReceipt{}, err
+		}
+	}
+	return receipt, nil
+}
+
+func (a *stubExternalMediaAdapter) ObserveMediaJob(ctx context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture, receipt externalexec.ExternalJobReceipt, onProgress externalexec.ProgressFunc) (externalexec.ExternalJobObservation, error) {
+	a.obsCalls.Add(1)
+	a.mu.Lock()
+	a.lastEp = ep
+	fn := a.observeFn
+	a.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, ep, cap, receipt, onProgress)
+	}
+	if onProgress != nil {
+		onProgress(externalexec.ExternalJobProgress{CurrentStep: 1, TotalSteps: 2, Percent: 50})
+	}
+	return externalexec.ExternalJobObservation{
+		State: externalexec.ExternalJobStateCompleted,
+		Outputs: []externalexec.ExternalOutputLocator{
+			{OutputSlot: "primary_image", NodeID: "9", OutputKey: "images", Filename: "out.png", ExpectedMimeType: "image/png"},
+		},
+	}, nil
+}
+
+func (a *stubExternalMediaAdapter) CancelMediaJob(ctx context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture, receipt externalexec.ExternalJobReceipt) (externalexec.ExternalCancelOutcome, error) {
+	a.cancelCalls.Add(1)
+	a.mu.Lock()
+	fn := a.cancelFn
+	a.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, ep, cap, receipt)
+	}
+	return externalexec.ExternalCancelOutcome{
+		StopOutcome: runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_CONFIRMED,
+		ReasonCode:  runtimev1.ReasonCode_ACTION_EXECUTED,
+	}, nil
+}
+
+func (a *stubExternalMediaAdapter) CollectMediaArtifacts(ctx context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture, obs externalexec.ExternalJobObservation, sink externalexec.ArtifactSink) ([]externalexec.CollectedArtifact, error) {
+	a.mu.Lock()
+	fn := a.collectFn
+	a.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, ep, cap, obs, sink)
+	}
+	art, err := sink.PutStream(ctx, "primary_image", "image/png", bytes.NewReader([]byte("\x89PNG\r\n\x1a\nfake-png-bytes")), 18)
+	if err != nil {
+		return nil, err
+	}
+	return []externalexec.CollectedArtifact{art}, nil
+}
+
+type externalMediaTestFixture struct {
+	svc            *Service
+	extSvc         *externalexecservice.Service
+	extStore       *externalexecservice.Store
+	reg            *externalexec.Registry
+	adapter        *stubExternalMediaAdapter
+	localStatePath string
+	execID         string
+	targetBasicID  string
+	targetI2IID    string
+}
+
+func newExternalMediaTestFixture(t *testing.T, kind externalexec.AdapterKind, authKind externalexec.AuthKind) *externalMediaTestFixture {
+	t.Helper()
+	dir := t.TempDir()
+	localStatePath := filepath.Join(dir, "runtime", "local-state.json")
+	cfg := config.Config{LocalStatePath: localStatePath}
+	svc, err := New(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, cfg)
+	if err != nil {
+		t.Fatalf("ai.New: %v", err)
+	}
+	svc.SetRuntimeArtifactStore(runtimeartifact.NewMemoryStore())
+
+	adapter := &stubExternalMediaAdapter{kind: kind}
+	reg := externalexec.NewRegistry()
+	reg.RegisterInspector(adapter)
+	reg.RegisterMediaJob(kind, adapter)
+
+	extStore := externalexecservice.NewStoreWithMemorySecrets(filepath.Join(dir, "protected-state"))
+	extSvc := externalexecservice.New(slog.New(slog.NewTextHandler(io.Discard, nil)), extStore, reg, nil)
+	svc.SetExternalExecutorRegistry(reg)
+	svc.SetExternalExecutorService(extSvc)
+
+	baseURL := "http://127.0.0.1:8188"
+	locality := externalexec.LocalitySameHost
+	token := ""
+	if authKind == externalexec.AuthBearerToken {
+		token = "comfy-secret-token-xyz-123"
+	}
+	if kind == externalexec.AdapterComfyAPIV2 {
+		baseURL = "https://cloud.comfy.example"
+		locality = externalexec.LocalityCloud
+	}
+	execRec, err := extStore.CreateExecutor(externalexecservice.ExecutorRecord{
+		OwnerAccountID: "acct-media",
+		DisplayName:    "Test Comfy",
+		AdapterKind:    kind,
+		Locality:       locality,
+		BaseURL:        baseURL,
+		AuthKind:       authKind,
+	}, token, 64)
+	if err != nil {
+		t.Fatalf("CreateExecutor: %v", err)
+	}
+
+	basicTpl := externalexec.ComfyWorkflowTemplate{
+		APIPromptJSON: testComfyBasicWorkflowJSON,
+		InputBindings: []externalexec.ComfyInputBinding{
+			{LogicalField: "prompt", NodeID: "6", InputKey: "text", ValueType: externalexec.ComfyValueString, Required: true},
+			{LogicalField: "width", NodeID: "5", InputKey: "width", ValueType: externalexec.ComfyValueInt64},
+			{LogicalField: "height", NodeID: "5", InputKey: "height", ValueType: externalexec.ComfyValueInt64},
+			{LogicalField: "seed", NodeID: "3", InputKey: "seed", ValueType: externalexec.ComfyValueInt64, RandomizeWhenOmitted: true},
+		},
+		OutputBindings: []externalexec.ComfyOutputBinding{
+			{OutputSlot: "primary_image", NodeID: "9", OutputKey: "images", ExpectedMimeType: "image/png", Required: true},
+		},
+	}
+	basicValidated, err := externalexec.ValidateComfyWorkflowTemplate(aicapabilities.ImageGenerate, nil, basicTpl)
+	if err != nil {
+		t.Fatalf("ValidateComfyWorkflowTemplate basic: %v", err)
+	}
+	basicTarget, err := extStore.SaveTarget(externalexecservice.TargetRecord{
+		OwnerAccountID:     "acct-media",
+		ExecutorID:         execRec.ExecutorID,
+		DisplayName:        "Basic SDXL",
+		CapabilityContract: aicapabilities.ImageGenerate,
+		SupportedFeatures:  basicValidated.SupportedFeatures,
+		ContentSHA256:      basicValidated.ContentSHA256,
+		ComfyWorkflow:      &basicValidated.Template,
+	})
+	if err != nil {
+		t.Fatalf("SaveTarget basic: %v", err)
+	}
+
+	i2iTpl := externalexec.ComfyWorkflowTemplate{
+		APIPromptJSON: testComfyI2IWorkflowJSON,
+		InputBindings: []externalexec.ComfyInputBinding{
+			{LogicalField: "prompt", NodeID: "6", InputKey: "text", ValueType: externalexec.ComfyValueString, Required: true},
+			{LogicalField: "reference_image", NodeID: "10", InputKey: "image", ValueType: externalexec.ComfyValueImageRef, Required: true},
+		},
+		OutputBindings: []externalexec.ComfyOutputBinding{
+			{OutputSlot: "primary_image", NodeID: "9", OutputKey: "images", ExpectedMimeType: "image/png", Required: true},
+		},
+	}
+	i2iValidated, err := externalexec.ValidateComfyWorkflowTemplate(aicapabilities.ImageGenerate, []string{"input.image"}, i2iTpl)
+	if err != nil {
+		t.Fatalf("ValidateComfyWorkflowTemplate i2i: %v", err)
+	}
+	i2iTarget, err := extStore.SaveTarget(externalexecservice.TargetRecord{
+		OwnerAccountID:     "acct-media",
+		ExecutorID:         execRec.ExecutorID,
+		DisplayName:        "SDXL I2I",
+		CapabilityContract: aicapabilities.ImageGenerate,
+		SupportedFeatures:  i2iValidated.SupportedFeatures,
+		ContentSHA256:      i2iValidated.ContentSHA256,
+		ComfyWorkflow:      &i2iValidated.Template,
+	})
+	if err != nil {
+		t.Fatalf("SaveTarget i2i: %v", err)
+	}
+
+	return &externalMediaTestFixture{
+		svc:            svc,
+		extSvc:         extSvc,
+		extStore:       extStore,
+		reg:            reg,
+		adapter:        adapter,
+		localStatePath: localStatePath,
+		execID:         execRec.ExecutorID,
+		targetBasicID:  basicTarget.TargetID,
+		targetI2IID:    i2iTarget.TargetID,
+	}
+}
+
+func waitForScenarioJobStatus(t *testing.T, svc *Service, ctx context.Context, jobID string, want runtimev1.ScenarioJobStatus) *runtimev1.GetScenarioJobResponse {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		resp, err := svc.GetScenarioJob(ctx, &runtimev1.GetScenarioJobRequest{JobId: jobID})
+		if err == nil && resp.GetJob().GetStatus() == want {
+			return resp
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	resp, err := svc.GetScenarioJob(ctx, &runtimev1.GetScenarioJobRequest{JobId: jobID})
+	t.Fatalf("timed out waiting for job %s status=%v; last status=%v err=%v", jobID, want, resp.GetJob().GetStatus(), err)
+	return nil
+}
+
+func TestExternalAIConfigThreeStateAndOptions(t *testing.T) {
+	f := newExternalMediaTestFixture(t, externalexec.AdapterComfyUIServer, externalexec.AuthBearerToken)
+	writeCtx := protectedAppAIConfigPrincipalContext("acct-media", "app.studio")
+	readCtx := localAppAIConfigContext("acct-media", "app.studio", accountservice.LocalAppOperationAppAIConfigRead)
+	optCtx := localAppAIConfigContext("acct-media", "app.studio", accountservice.LocalAppOperationAppAIConfigOptionsList)
+
+	// 1. Options list ExternalExecutors & ExternalTargets with zero base_url / token / api_prompt_json leakage.
+	execOpts, err := f.svc.ListAppAIConfigOptions(optCtx, &runtimev1.ListAppAIConfigOptionsRequest{
+		Query: &runtimev1.ListAppAIConfigOptionsRequest_ExternalExecutors{
+			ExternalExecutors: &runtimev1.AIConfigExternalExecutorOptionsQuery{CapabilityContract: aicapabilities.ImageGenerate},
+		},
+	})
+	if err != nil {
+		t.Fatalf("ListAppAIConfigOptions(ExternalExecutors): %v", err)
+	}
+	if len(execOpts.GetExternalExecutors().GetOptions()) != 1 {
+		t.Fatalf("expected 1 external executor option, got %d", len(execOpts.GetExternalExecutors().GetOptions()))
+	}
+	rawExecOpts, _ := protojson.Marshal(execOpts)
+	if strings.Contains(string(rawExecOpts), "127.0.0.1") || strings.Contains(string(rawExecOpts), "comfy-secret-token-xyz-123") {
+		t.Fatalf("executor options leaked secret/origin: %s", string(rawExecOpts))
+	}
+
+	targetOpts, err := f.svc.ListAppAIConfigOptions(optCtx, &runtimev1.ListAppAIConfigOptionsRequest{
+		Query: &runtimev1.ListAppAIConfigOptionsRequest_ExternalTargets{
+			ExternalTargets: &runtimev1.AIConfigExternalTargetOptionsQuery{
+				CapabilityContract: aicapabilities.ImageGenerate,
+				ExecutorRef:        f.execID,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("ListAppAIConfigOptions(ExternalTargets): %v", err)
+	}
+	if len(targetOpts.GetExternalTargets().GetOptions()) != 2 {
+		t.Fatalf("expected 2 external target options, got %d", len(targetOpts.GetExternalTargets().GetOptions()))
+	}
+	rawTargetOpts, _ := protojson.Marshal(targetOpts)
+	if strings.Contains(string(rawTargetOpts), "KSampler") || strings.Contains(string(rawTargetOpts), "127.0.0.1") {
+		t.Fatalf("target options leaked raw workflow graph or origin: %s", string(rawTargetOpts))
+	}
+
+	// 2. Save 3-state AIConfig (Local text.generate + External image.generate) and verify effective selection.
+	cfg := appAIConfig("app.studio",
+		localAppAIConfigIntent(aicapabilities.TextGenerate),
+		&runtimev1.AIConfigCapabilityIntent{
+			CapabilityContract: aicapabilities.ImageGenerate,
+			Route: &runtimev1.AIConfigCapabilityIntent_External{
+				External: &runtimev1.AIConfigExternalIntent{
+					ExecutorRef: f.execID,
+					TargetRef:   f.targetBasicID,
+				},
+			},
+		},
+	)
+	saved, err := f.svc.OverwriteAppAIConfig(writeCtx, &runtimev1.OverwriteAppAIConfigRequest{
+		Config:           cfg,
+		ExpectedRevision: "0",
+	})
+	if err != nil || !saved.GetCommitted() {
+		t.Fatalf("OverwriteAppAIConfig(external): committed=%v err=%v", saved.GetCommitted(), err)
+	}
+	got, err := f.svc.GetAppAIConfig(readCtx, &runtimev1.GetAppAIConfigRequest{})
+	if err != nil {
+		t.Fatalf("GetAppAIConfig: %v", err)
+	}
+	var imgSel *runtimev1.AIConfigEffectiveSelection
+	for _, sel := range got.GetEffectiveSelections() {
+		if sel.GetCapabilityContract() == aicapabilities.ImageGenerate {
+			imgSel = sel
+		}
+	}
+	if imgSel == nil || imgSel.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY || imgSel.GetExternal() == nil {
+		t.Fatalf("expected READY external effective selection, got %+v", imgSel)
+	}
+
+	// 3. Disabling executor transitions effective selection to BLOCKED; deleting transitions to MISSING with nil resource.
+	disabled := externalexec.StatusDisabled
+	if _, err := f.extStore.UpdateExecutor("acct-media", f.execID, externalexecservice.ExecutorMutations{
+		Status: &disabled,
+	}); err != nil {
+		t.Fatalf("disable executor: %v", err)
+	}
+	gotBlocked, _ := f.svc.GetAppAIConfig(readCtx, &runtimev1.GetAppAIConfigRequest{})
+	for _, sel := range gotBlocked.GetEffectiveSelections() {
+		if sel.GetCapabilityContract() == aicapabilities.ImageGenerate {
+			if sel.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED {
+				t.Fatalf("expected BLOCKED when disabled, got %v", sel.GetState())
+			}
+		}
+	}
+	if _, err := f.extStore.DeleteExecutor("acct-media", f.execID); err != nil {
+		t.Fatalf("delete executor: %v", err)
+	}
+	gotMissing, _ := f.svc.GetAppAIConfig(readCtx, &runtimev1.GetAppAIConfigRequest{})
+	for _, sel := range gotMissing.GetEffectiveSelections() {
+		if sel.GetCapabilityContract() == aicapabilities.ImageGenerate {
+			if sel.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_MISSING || sel.GetExternal() != nil {
+				t.Fatalf("expected MISSING with nil resource after delete, got state=%v res=%+v", sel.GetState(), sel.GetExternal())
+			}
+		}
+	}
+}
+
+func TestExternalMediaJobSecurityFreezeAndRevocation(t *testing.T) {
+	f := newExternalMediaTestFixture(t, externalexec.AdapterComfyUIServer, externalexec.AuthNone)
+	ownerCtx := scenarioJobUserContext("app.studio", "acct-media")
+	basicCtx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.ImageGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: f.execID,
+		ExternalTargetRef:   f.targetBasicID,
+	})
+	i2iCtx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.ImageGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: f.execID,
+		ExternalTargetRef:   f.targetI2IID,
+	})
+
+	// Seed an owned artifact and a foreign account's artifact.
+	ownedArtID := "art-owned-img"
+	foreignArtID := "art-foreign-img"
+	_ = f.svc.runtimeArtifacts.Put(ownedArtID, runtimeartifact.ArtifactRecord{
+		MimeType: "image/png",
+		Bytes:    []byte("\x89PNG\r\n\x1a\ninput-img"),
+		Owner:    &runtimeartifact.ArtifactOwner{AppID: "app.studio", SubjectUserID: "acct-media"},
+	})
+	_ = f.svc.runtimeArtifacts.Put(foreignArtID, runtimeartifact.ArtifactRecord{
+		MimeType: "image/png",
+		Bytes:    []byte("\x89PNG\r\n\x1a\nforeign-img"),
+		Owner:    &runtimeartifact.ArtifactOwner{AppID: "app.studio", SubjectUserID: "acct-other"},
+	})
+
+	// V02.1: Reject raw ReferenceImages URL BEFORE dispatch.
+	_, err := f.svc.SubmitScenarioJob(basicCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt:          "cat",
+				ReferenceImages: []string{"http://169.254.169.254/latest"},
+			},
+		}},
+	})
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
+		t.Fatalf("expected AI_INPUT_INVALID for ReferenceImages URL, got %v", err)
+	}
+
+	// V02.2: Reject input.image BEFORE dispatch when target lacks input.image.
+	_, err = f.svc.SubmitScenarioJob(basicCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt:                   "cat",
+				ReferenceImageArtifactId: ownedArtID,
+			},
+		}},
+	})
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
+		t.Fatalf("expected AI_MEDIA_OPTION_UNSUPPORTED when target lacks input.image, got %v", err)
+	}
+
+	// V02.3: Reject cross-account / foreign artifact_id BEFORE dispatch.
+	_, err = f.svc.SubmitScenarioJob(i2iCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt:                   "stylize",
+				ReferenceImageArtifactId: foreignArtID,
+			},
+		}},
+	})
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_ARTIFACT_FORBIDDEN {
+		t.Fatalf("expected ARTIFACT_FORBIDDEN for cross-account artifact, got %v", err)
+	}
+	if f.adapter.submitCalls.Load() != 0 {
+		t.Fatalf("adapter should never have been called for rejected inputs, got %d", f.adapter.submitCalls.Load())
+	}
+
+	// V02.3b: Owned ReferenceImageArtifactId on i2i target streams exact artifact via OpenInputArtifact.
+	var uploadedBytes []byte
+	var uploadedMime string
+	f.adapter.submitFn = func(ctx context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+		if len(cap.InputArtifacts) != 1 || cap.InputArtifacts[0].ArtifactID != ownedArtID {
+			t.Errorf("unexpected frozen input artifacts: %+v", cap.InputArtifacts)
+		}
+		rc, mime, _, openErr := cap.OpenInputArtifact(ctx, ownedArtID)
+		if openErr != nil {
+			return externalexec.ExternalJobReceipt{}, openErr
+		}
+		uploadedBytes, _ = io.ReadAll(rc)
+		_ = rc.Close()
+		uploadedMime = mime
+		_ = cap.OnDispatchPossible()
+		r := externalexec.ExternalJobReceipt{RemoteJobID: "prompt-i2i-1", SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED}
+		_ = cap.OnReceiptAccepted(r)
+		return r, nil
+	}
+	subI2I, err := f.svc.SubmitScenarioJob(i2iCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt:                   "stylize owned",
+				ReferenceImageArtifactId: ownedArtID,
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob(i2i owned): %v", err)
+	}
+	waitForScenarioJobStatus(t, f.svc, ownerCtx, subI2I.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
+	if uploadedMime != "image/png" || !bytes.Equal(uploadedBytes, []byte("\x89PNG\r\n\x1a\ninput-img")) {
+		t.Fatalf("OpenInputArtifact streamed (%q, %q), want image/png exact bytes", uploadedMime, string(uploadedBytes))
+	}
+
+	// V03: prompt_id persisted via OnReceiptAccepted BEFORE fatal node_errors failure.
+	f.adapter.submitFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+		_ = cap.OnDispatchPossible()
+		r := externalexec.ExternalJobReceipt{
+			RemoteJobID:       "prompt-node-err-1",
+			SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED,
+			NodeErrors:        map[string]any{"9": "required output failed"},
+		}
+		_ = cap.OnReceiptAccepted(r)
+		return externalexec.ExternalJobReceipt{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL)
+	}
+	subNodeErr, err := f.svc.SubmitScenarioJob(basicCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "node error test"},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob(node_err): %v", err)
+	}
+	nodeErrDone := waitForScenarioJobStatus(t, f.svc, ownerCtx, subNodeErr.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED)
+	if nodeErrDone.GetJob().GetProviderJobId() != "prompt-node-err-1" ||
+		nodeErrDone.GetJob().GetSubmissionOutcome() != runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED {
+		t.Fatalf("expected persisted ProviderJobId + ACCEPTED after node_errors, got id=%q outcome=%v",
+			nodeErrDone.GetJob().GetProviderJobId(), nodeErrDone.GetJob().GetSubmissionOutcome())
+	}
+
+	// V02.4: Explicit seed=0 preserved verbatim & in-flight job freezes ResolvedOrigin across base_url and target edits!
+	submitGate := make(chan struct{})
+	submitted := make(chan struct{})
+	var observedOriginDuringPoll string
+	var observedPromptJSON string
+	f.adapter.submitFn = func(_ context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+		observedPromptJSON = cap.FrozenAPIPromptJSON
+		_ = cap.OnDispatchPossible()
+		receipt := externalexec.ExternalJobReceipt{
+			RemoteJobID:       "prompt-freeze-1",
+			SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED,
+		}
+		_ = cap.OnReceiptAccepted(receipt)
+		close(submitted)
+		return receipt, nil
+	}
+	f.adapter.observeFn = func(_ context.Context, ep externalexec.ResolvedEndpoint, _ *externalexec.MediaJobCapture, _ externalexec.ExternalJobReceipt, _ externalexec.ProgressFunc) (externalexec.ExternalJobObservation, error) {
+		<-submitGate
+		observedOriginDuringPoll = ep.BaseURL
+		return externalexec.ExternalJobObservation{
+			State: externalexec.ExternalJobStateCompleted,
+			Outputs: []externalexec.ExternalOutputLocator{
+				{OutputSlot: "primary_image", NodeID: "9", OutputKey: "images", Filename: "frozen.png"},
+			},
+		}, nil
+	}
+	seedZero := int64(0)
+	subResp, err := f.svc.SubmitScenarioJob(basicCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt: "frozen sunrise",
+				Size:   "768x512",
+				Seed:   &seedZero,
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob(basic): %v", err)
+	}
+	<-submitted
+	// Mutate executor base_url (bumps generation) AND edit target template while job is in flight!
+	newURL := "http://127.0.0.1:18188"
+	if _, err := f.extStore.UpdateExecutor("acct-media", f.execID, externalexecservice.ExecutorMutations{
+		BaseURL: &newURL,
+	}); err != nil {
+		t.Fatalf("UpdateExecutor base_url: %v", err)
+	}
+	close(submitGate)
+
+	done := waitForScenarioJobStatus(t, f.svc, ownerCtx, subResp.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
+	if observedOriginDuringPoll != "http://127.0.0.1:8188" {
+		t.Fatalf("in-flight job mutated origin to %q, want frozen http://127.0.0.1:8188", observedOriginDuringPoll)
+	}
+	var parsedGraph map[string]map[string]any
+	if err := json.Unmarshal([]byte(observedPromptJSON), &parsedGraph); err != nil {
+		t.Fatalf("parse frozen prompt JSON: %v", err)
+	}
+	if seedVal := parsedGraph["3"]["inputs"].(map[string]any)["seed"]; seedVal != float64(0) {
+		t.Fatalf("explicit seed=0 was not preserved, got %v", seedVal)
+	}
+	if len(done.GetJob().GetArtifacts()) != 1 {
+		t.Fatalf("expected 1 completed artifact, got %d", len(done.GetJob().GetArtifacts()))
+	}
+
+	// V02.5: Disabling executor while in flight IMMEDIATELY blocks observation & publication!
+	disableGate := make(chan struct{})
+	submitted2 := make(chan struct{})
+	var collectCalled atomic.Bool
+	f.adapter.submitFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+		_ = cap.OnDispatchPossible()
+		r := externalexec.ExternalJobReceipt{RemoteJobID: "prompt-disable-2", SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED}
+		_ = cap.OnReceiptAccepted(r)
+		close(submitted2)
+		return r, nil
+	}
+	f.adapter.observeFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.MediaJobCapture, _ externalexec.ExternalJobReceipt, _ externalexec.ProgressFunc) (externalexec.ExternalJobObservation, error) {
+		<-disableGate
+		return externalexec.ExternalJobObservation{State: externalexec.ExternalJobStateCompleted}, nil
+	}
+	f.adapter.collectFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.MediaJobCapture, _ externalexec.ExternalJobObservation, _ externalexec.ArtifactSink) ([]externalexec.CollectedArtifact, error) {
+		collectCalled.Store(true)
+		return nil, nil
+	}
+	subResp2, err := f.svc.SubmitScenarioJob(basicCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "will be disabled"},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob(disable): %v", err)
+	}
+	<-submitted2
+	disabled := externalexec.StatusDisabled
+	if _, err := f.extStore.UpdateExecutor("acct-media", f.execID, externalexecservice.ExecutorMutations{
+		Status: &disabled,
+	}); err != nil {
+		t.Fatalf("disable executor: %v", err)
+	}
+	close(disableGate)
+
+	failedResp := waitForScenarioJobStatus(t, f.svc, ownerCtx, subResp2.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED)
+	if collectCalled.Load() {
+		t.Fatal("CollectMediaArtifacts was called after executor was disabled!")
+	}
+	if len(failedResp.GetJob().GetArtifacts()) != 0 {
+		t.Fatalf("artifacts were published despite disabled executor: %+v", failedResp.GetJob().GetArtifacts())
+	}
+}
+
+func TestExternalMediaJobBearerCustodyCancelAndR10RestartRecovery(t *testing.T) {
+	f := newExternalMediaTestFixture(t, externalexec.AdapterComfyAPIV2, externalexec.AuthBearerToken)
+	ownerCtx := scenarioJobUserContext("app.studio", "acct-media")
+	intentCtx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.ImageGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: f.execID,
+		ExternalTargetRef:   f.targetBasicID,
+	})
+
+	// 1. Bearer custody captured, NEVER written in plaintext to scenario-jobs.json, and released on terminal COMPLETED!
+	var seenToken string
+	f.adapter.submitFn = func(_ context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+		seenToken = ep.BearerToken
+		_ = cap.OnDispatchPossible()
+		r := externalexec.ExternalJobReceipt{RemoteJobID: "v2-job-1", IdempotencyKey: cap.IdempotencyKey, SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED}
+		_ = cap.OnReceiptAccepted(r)
+		return r, nil
+	}
+	sub1, err := f.svc.SubmitScenarioJob(intentCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "bearer ok"},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob(bearer): %v", err)
+	}
+	waitForScenarioJobStatus(t, f.svc, ownerCtx, sub1.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
+	if seenToken != "comfy-secret-token-xyz-123" {
+		t.Fatalf("adapter did not receive bearer token from sealed custody, got %q", seenToken)
+	}
+	diskBytes, err := os.ReadFile(scenarioJobStorePathForLocalStatePath(f.localStatePath))
+	if err != nil {
+		t.Fatalf("read scenario-jobs.json: %v", err)
+	}
+	if strings.Contains(string(diskBytes), "comfy-secret-token-xyz-123") {
+		t.Fatal("raw Bearer token was persisted to scenario-jobs.json!")
+	}
+	// Custody ref cleared after terminal completion.
+	if asm, ok := f.svc.scenarioJobs.externalResolvedAssembly(sub1.GetJob().GetJobId()); ok && asm.Capture.CredentialRef != "" {
+		t.Fatalf("expected terminal CredentialRef to be released, still %q", asm.Capture.CredentialRef)
+	}
+
+	// 2. Honest UNCONFIRMED cancel -> subsequent GetScenarioJob confirms stop -> CONFIRMED.
+	cancelStarted := make(chan struct{})
+	f.adapter.submitFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+		_ = cap.OnDispatchPossible()
+		r := externalexec.ExternalJobReceipt{RemoteJobID: "v2-cancel-1", SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED}
+		_ = cap.OnReceiptAccepted(r)
+		close(cancelStarted)
+		return r, nil
+	}
+	f.adapter.observeFn = func(ctx context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.MediaJobCapture, _ externalexec.ExternalJobReceipt, _ externalexec.ProgressFunc) (externalexec.ExternalJobObservation, error) {
+		return externalexec.ExternalJobObservation{State: externalexec.ExternalJobStateRunning}, nil
+	}
+	f.adapter.cancelFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.MediaJobCapture, _ externalexec.ExternalJobReceipt) (externalexec.ExternalCancelOutcome, error) {
+		if f.adapter.cancelCalls.Load() == 1 {
+			return externalexec.ExternalCancelOutcome{
+				StopOutcome: runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED,
+				ReasonCode:  runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE,
+			}, nil
+		}
+		return externalexec.ExternalCancelOutcome{
+			StopOutcome: runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_CONFIRMED,
+			ReasonCode:  runtimev1.ReasonCode_ACTION_EXECUTED,
+		}, nil
+	}
+	subCancel, err := f.svc.SubmitScenarioJob(intentCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "cancel me"},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob(cancel): %v", err)
+	}
+	<-cancelStarted
+	cancelResp, err := f.svc.CancelScenarioJob(ownerCtx, &runtimev1.CancelScenarioJobRequest{JobId: subCancel.GetJob().GetJobId()})
+	if err != nil {
+		t.Fatalf("CancelScenarioJob: %v", err)
+	}
+	if cancelResp.GetJob().GetStopOutcome() != runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED {
+		t.Fatalf("expected honest UNCONFIRMED stop outcome on first cancel, got %v", cancelResp.GetJob().GetStopOutcome())
+	}
+	// Wait for initial execution goroutine to exit, then GetScenarioJob retries stop observation -> CONFIRMED!
+	deadline := time.Now().Add(3 * time.Second)
+	confirmed := false
+	for time.Now().Before(deadline) {
+		got, err := f.svc.GetScenarioJob(ownerCtx, &runtimev1.GetScenarioJobRequest{JobId: subCancel.GetJob().GetJobId()})
+		if err == nil && got.GetJob().GetStopOutcome() == runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_CONFIRMED {
+			confirmed = true
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !confirmed {
+		t.Fatal("expected subsequent GetScenarioJob to confirm remote stop")
+	}
+
+	// 3. R10 / V07: Live lost receipt / 422 idempotency_key_reuse stays RUNNING + UNKNOWN + observation_issue (NO REPLAY!),
+	//    AND after Runtime restart without remote receipt -> FAILED / AI_EXECUTION_INTERRUPTED / OUTCOME_UNCERTAIN!
+	f.adapter.submitCalls.Store(0)
+	conflictReason := runtimev1.ReasonCode_AI_MEDIA_IDEMPOTENCY_CONFLICT
+	uncertainDone := make(chan struct{})
+	f.adapter.submitFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+		_ = cap.OnDispatchPossible()
+		defer close(uncertainDone)
+		return externalexec.ExternalJobReceipt{
+			IdempotencyKey:    cap.IdempotencyKey,
+			SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_UNKNOWN,
+			ObservationIssue:  &conflictReason,
+		}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_IDEMPOTENCY_CONFLICT)
+	}
+	subUncertain, err := f.svc.SubmitScenarioJob(intentCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:           &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType:   runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		IdempotencyKey: "v07-anti-replay-key",
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "uncertain submit"},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob(uncertain): %v", err)
+	}
+	<-uncertainDone
+	// Wait briefly for worker goroutine to settle.
+	time.Sleep(30 * time.Millisecond)
+	liveGet, err := f.svc.GetScenarioJob(ownerCtx, &runtimev1.GetScenarioJobRequest{JobId: subUncertain.GetJob().GetJobId()})
+	if err != nil {
+		t.Fatalf("GetScenarioJob(live uncertain): %v", err)
+	}
+	if liveGet.GetJob().GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_RUNNING {
+		t.Fatalf("live uncertain job status = %v, want RUNNING", liveGet.GetJob().GetStatus())
+	}
+	if liveGet.GetJob().GetSubmissionOutcome() != runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_UNKNOWN {
+		t.Fatalf("live uncertain submission_outcome = %v, want UNKNOWN", liveGet.GetJob().GetSubmissionOutcome())
+	}
+	if liveGet.GetObservationIssue().GetReasonCode() != runtimev1.ReasonCode_AI_MEDIA_IDEMPOTENCY_CONFLICT {
+		t.Fatalf("live uncertain observation_issue = %v, want AI_MEDIA_IDEMPOTENCY_CONFLICT", liveGet.GetObservationIssue())
+	}
+	if f.adapter.submitCalls.Load() != 1 {
+		t.Fatalf("R10 anti-replay violated: SubmitMediaJob called %d times, want 1", f.adapter.submitCalls.Load())
+	}
+
+	// 4. Also create a job WITH a persisted remote receipt that hits a transient poll error before restart ->
+	//    after restart, GetScenarioJob MUST recover it to COMPLETED!
+	recoverSubmitted := make(chan struct{})
+	f.adapter.submitFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+		_ = cap.OnDispatchPossible()
+		r := externalexec.ExternalJobReceipt{RemoteJobID: "v2-survive-restart-99", SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED}
+		_ = cap.OnReceiptAccepted(r)
+		close(recoverSubmitted)
+		return r, nil
+	}
+	f.adapter.observeFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.MediaJobCapture, _ externalexec.ExternalJobReceipt, _ externalexec.ProgressFunc) (externalexec.ExternalJobObservation, error) {
+		return externalexec.ExternalJobObservation{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	subRecover, err := f.svc.SubmitScenarioJob(intentCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "survive restart"},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob(recover): %v", err)
+	}
+	<-recoverSubmitted
+	time.Sleep(50 * time.Millisecond)
+
+	// Simulate Runtime restart by creating a brand-new ai.Service pointing at the SAME localStatePath!
+	restartedSvc, err := New(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, config.Config{LocalStatePath: f.localStatePath})
+	if err != nil {
+		t.Fatalf("restarted ai.New: %v", err)
+	}
+	restartedSvc.SetRuntimeArtifactStore(runtimeartifact.NewMemoryStore())
+	restartedSvc.SetExternalExecutorRegistry(f.reg)
+	restartedSvc.SetExternalExecutorService(f.extSvc)
+
+	// Uncertain job WITHOUT remote receipt MUST be FAILED / AI_EXECUTION_INTERRUPTED / OUTCOME_UNCERTAIN!
+	afterRestartUncertain, err := restartedSvc.GetScenarioJob(ownerCtx, &runtimev1.GetScenarioJobRequest{JobId: subUncertain.GetJob().GetJobId()})
+	if err != nil {
+		t.Fatalf("GetScenarioJob(after restart uncertain): %v", err)
+	}
+	if afterRestartUncertain.GetJob().GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED ||
+		afterRestartUncertain.GetJob().GetReasonCode() != runtimev1.ReasonCode_AI_EXECUTION_INTERRUPTED ||
+		afterRestartUncertain.GetJob().GetInterruption().GetResubmitDisposition() != runtimev1.ExecutionResubmitDisposition_EXECUTION_RESUBMIT_DISPOSITION_OUTCOME_UNCERTAIN {
+		t.Fatalf("unexpected post-restart uncertain job: status=%v reason=%v interruption=%+v",
+			afterRestartUncertain.GetJob().GetStatus(), afterRestartUncertain.GetJob().GetReasonCode(), afterRestartUncertain.GetJob().GetInterruption())
+	}
+
+	// Job WITH persisted remote receipt stays RUNNING across restart and converges to COMPLETED on GetScenarioJob!
+	f.adapter.observeFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.MediaJobCapture, receipt externalexec.ExternalJobReceipt, _ externalexec.ProgressFunc) (externalexec.ExternalJobObservation, error) {
+		if receipt.RemoteJobID != "v2-survive-restart-99" {
+			t.Errorf("recovered remote job id = %q, want v2-survive-restart-99", receipt.RemoteJobID)
+		}
+		return externalexec.ExternalJobObservation{
+			State: externalexec.ExternalJobStateCompleted,
+			Outputs: []externalexec.ExternalOutputLocator{
+				{OutputSlot: "primary_image", NodeID: "9", OutputKey: "images", Filename: "recovered.png"},
+			},
+		}, nil
+	}
+	afterRestartRecovered, err := restartedSvc.GetScenarioJob(ownerCtx, &runtimev1.GetScenarioJobRequest{JobId: subRecover.GetJob().GetJobId()})
+	if err != nil {
+		t.Fatalf("GetScenarioJob(after restart recovered): %v", err)
+	}
+	if afterRestartRecovered.GetJob().GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
+		t.Fatalf("recovered job status = %v, want COMPLETED (issue=%v)", afterRestartRecovered.GetJob().GetStatus(), afterRestartRecovered.GetObservationIssue())
+	}
+	if len(afterRestartRecovered.GetJob().GetArtifacts()) != 1 {
+		t.Fatalf("recovered job missing artifact: %+v", afterRestartRecovered.GetJob().GetArtifacts())
+	}
+
+	// Ensure proto unused import isn't an issue (verify proto.Equal on artifact).
+	if !proto.Equal(afterRestartRecovered.GetJob().GetArtifacts()[0], afterRestartRecovered.GetJob().GetArtifacts()[0]) {
+		t.Fatal("unreachable")
+	}
+}
+
+func TestExternalMediaJobVerifierRegressions(t *testing.T) {
+	f := newExternalMediaTestFixture(t, externalexec.AdapterComfyUIServer, externalexec.AuthNone)
+	ownerCtx := scenarioJobUserContext("app.studio", "acct-media")
+	basicCtx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.ImageGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: f.execID,
+		ExternalTargetRef:   f.targetBasicID,
+	})
+
+	// Regression 1: Explicit HTTP 400/401/403/422 REJECTED after OnDispatchPossible()
+	// MUST fail cleanly as FAILED + SCENARIO_JOB_SUBMISSION_OUTCOME_REJECTED (not trapped RUNNING + UNKNOWN).
+	f.adapter.submitFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+		if err := cap.OnDispatchPossible(); err != nil {
+			return externalexec.ExternalJobReceipt{}, err
+		}
+		return externalexec.ExternalJobReceipt{
+			IdempotencyKey:    cap.IdempotencyKey,
+			SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_REJECTED,
+		}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+	}
+	subRej, err := f.svc.SubmitScenarioJob(basicCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "explicit reject"},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob(explicit reject): %v", err)
+	}
+	rejDone := waitForScenarioJobStatus(t, f.svc, ownerCtx, subRej.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED)
+	if rejDone.GetJob().GetSubmissionOutcome() != runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_REJECTED {
+		t.Fatalf("explicit reject SubmissionOutcome = %v, want REJECTED", rejDone.GetJob().GetSubmissionOutcome())
+	}
+	if rejDone.GetJob().GetReasonCode() != runtimev1.ReasonCode_AI_INPUT_INVALID {
+		t.Fatalf("explicit reject ReasonCode = %v, want AI_INPUT_INVALID", rejDone.GetJob().GetReasonCode())
+	}
+
+	// Regression 2 + 4: Live observation uses the full live budget (>4m, NOT capped at 30s)
+	// and ExternalExecutionCapture records canonical DriverDialect ("external/comfyui_server/v1").
+	var liveObserveRemaining time.Duration
+	f.adapter.submitFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+		_ = cap.OnDispatchPossible()
+		r := externalexec.ExternalJobReceipt{
+			RemoteJobID:       "prompt-live-budget-1",
+			SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED,
+		}
+		_ = cap.OnReceiptAccepted(r)
+		return r, nil
+	}
+	f.adapter.observeFn = func(ctx context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.MediaJobCapture, _ externalexec.ExternalJobReceipt, _ externalexec.ProgressFunc) (externalexec.ExternalJobObservation, error) {
+		if deadline, ok := ctx.Deadline(); ok {
+			liveObserveRemaining = time.Until(deadline)
+		}
+		return externalexec.ExternalJobObservation{
+			State: externalexec.ExternalJobStateCompleted,
+			Outputs: []externalexec.ExternalOutputLocator{
+				{OutputSlot: "primary_image", NodeID: "9", OutputKey: "images", Filename: "ok.png"},
+			},
+		}, nil
+	}
+	subBudget, err := f.svc.SubmitScenarioJob(basicCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "live budget check"},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob(live budget): %v", err)
+	}
+	waitForScenarioJobStatus(t, f.svc, ownerCtx, subBudget.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
+	if liveObserveRemaining < 4*time.Minute {
+		t.Fatalf("live ObserveMediaJob deadline remaining = %v, want >= 4m (must not prematurely abort at 30s)", liveObserveRemaining)
+	}
+	asm, ok := f.svc.scenarioJobs.externalResolvedAssembly(subBudget.GetJob().GetJobId())
+	if !ok || asm.Capture.DriverDialect != "external/comfyui_server/v1" {
+		t.Fatalf("ExternalExecutionCapture.DriverDialect = %q, want external/comfyui_server/v1", asm.Capture.DriverDialect)
+	}
+
+	// Regression 3: Multi-binding random seed workflow freezes ONE shared random seed across all seed bindings.
+	multiSeedWorkflow := `{
+  "3": {"class_type": "KSampler", "inputs": {"seed": 1}},
+  "13": {"class_type": "KSampler", "inputs": {"seed": 2}},
+  "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "default"}},
+  "9": {"class_type": "SaveImage", "inputs": {"images": ["13", 0]}}
+}`
+	multiTpl := externalexec.ComfyWorkflowTemplate{
+		APIPromptJSON: multiSeedWorkflow,
+		InputBindings: []externalexec.ComfyInputBinding{
+			{LogicalField: "prompt", NodeID: "6", InputKey: "text", ValueType: externalexec.ComfyValueString, Required: true},
+			{LogicalField: "seed", NodeID: "3", InputKey: "seed", ValueType: externalexec.ComfyValueInt64, RandomizeWhenOmitted: true},
+			{LogicalField: "seed", NodeID: "13", InputKey: "seed", ValueType: externalexec.ComfyValueInt64, RandomizeWhenOmitted: true},
+		},
+		OutputBindings: []externalexec.ComfyOutputBinding{
+			{OutputSlot: "primary_image", NodeID: "9", OutputKey: "images", ExpectedMimeType: "image/png", Required: true},
+		},
+	}
+	validatedMulti, err := externalexec.ValidateComfyWorkflowTemplate(aicapabilities.ImageGenerate, nil, multiTpl)
+	if err != nil {
+		t.Fatalf("ValidateComfyWorkflowTemplate multi-seed: %v", err)
+	}
+	multiTarget, err := f.extStore.SaveTarget(externalexecservice.TargetRecord{
+		OwnerAccountID:     "acct-media",
+		ExecutorID:         f.execID,
+		DisplayName:        "Multi-Sampler SDXL",
+		CapabilityContract: aicapabilities.ImageGenerate,
+		SupportedFeatures:  validatedMulti.SupportedFeatures,
+		ContentSHA256:      validatedMulti.ContentSHA256,
+		ComfyWorkflow:      &validatedMulti.Template,
+	})
+	if err != nil {
+		t.Fatalf("SaveTarget multi-seed: %v", err)
+	}
+	multiCtx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.ImageGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: f.execID,
+		ExternalTargetRef:   multiTarget.TargetID,
+	})
+	var capturedMultiPrompt string
+	var capturedResolvedSeed *int64
+	f.adapter.submitFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+		capturedMultiPrompt = cap.FrozenAPIPromptJSON
+		capturedResolvedSeed = cap.ResolvedSeed
+		_ = cap.OnDispatchPossible()
+		r := externalexec.ExternalJobReceipt{RemoteJobID: "prompt-multi-seed", SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED}
+		_ = cap.OnReceiptAccepted(r)
+		return r, nil
+	}
+	subMulti, err := f.svc.SubmitScenarioJob(multiCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "two samplers one seed"},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob(multi-seed): %v", err)
+	}
+	waitForScenarioJobStatus(t, f.svc, ownerCtx, subMulti.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
+	if capturedResolvedSeed == nil {
+		t.Fatal("expected non-nil ResolvedSeed when omitted with RandomizeWhenOmitted")
+	}
+	dec := json.NewDecoder(strings.NewReader(capturedMultiPrompt))
+	dec.UseNumber()
+	var multiGraph map[string]map[string]any
+	if err := dec.Decode(&multiGraph); err != nil {
+		t.Fatalf("decode multi-seed prompt JSON: %v", err)
+	}
+	seed3, err3 := multiGraph["3"]["inputs"].(map[string]any)["seed"].(json.Number).Int64()
+	seed13, err13 := multiGraph["13"]["inputs"].(map[string]any)["seed"].(json.Number).Int64()
+	if err3 != nil || err13 != nil {
+		t.Fatalf("seed decode errors: %v / %v", err3, err13)
+	}
+	if seed3 != seed13 || seed3 != *capturedResolvedSeed {
+		t.Fatalf("multi-binding seeds diverged: node3=%d node13=%d resolved=%d", seed3, seed13, *capturedResolvedSeed)
+	}
+}

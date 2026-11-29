@@ -128,6 +128,8 @@ func voiceArtifactRoutePolicy(policy runtimev1.RoutePolicy) string {
 		return "local"
 	case runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD:
 		return "cloud"
+	case runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL:
+		return "external"
 	default:
 		return ""
 	}

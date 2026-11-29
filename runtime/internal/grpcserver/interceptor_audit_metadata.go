@@ -241,6 +241,8 @@ func methodDescriptor(fullMethod string) (string, string, string) {
 		domain = "runtime.audit"
 	case strings.Contains(service, "RuntimeConnectorService"):
 		domain = "runtime.connector"
+	case strings.Contains(service, "RuntimeExternalExecutorService"):
+		domain = "runtime.external_executor"
 	}
 
 	operation := camelToSnake(method)

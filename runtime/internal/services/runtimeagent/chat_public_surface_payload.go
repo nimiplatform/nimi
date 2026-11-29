@@ -200,8 +200,10 @@ func parsePublicChatRoutePolicy(value string) (runtimev1.RoutePolicy, error) {
 		return runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL, nil
 	case "cloud", "route_policy_cloud":
 		return runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD, nil
+	case "external", "route_policy_external":
+		return runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL, nil
 	default:
-		return runtimev1.RoutePolicy_ROUTE_POLICY_UNSPECIFIED, status.Error(codes.InvalidArgument, "public chat execution binding route must be local or cloud")
+		return runtimev1.RoutePolicy_ROUTE_POLICY_UNSPECIFIED, status.Error(codes.InvalidArgument, "public chat execution binding route must be local, cloud, or external")
 	}
 }
 func parseOptionalPublicChatRoutePolicy(value string) (runtimev1.RoutePolicy, error) {
@@ -289,6 +291,8 @@ func publicChatRouteLabel(route runtimev1.RoutePolicy) string {
 		return "cloud"
 	case runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL:
 		return "local"
+	case runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL:
+		return "external"
 	default:
 		return "unspecified"
 	}

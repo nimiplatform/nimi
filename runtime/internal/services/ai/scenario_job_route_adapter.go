@@ -119,6 +119,7 @@ type scenarioJobRouteRegistry struct {
 var builtinScenarioJobRouteRegistry = newScenarioJobRouteRegistry(
 	localScenarioJobRouteAdapter{},
 	cloudScenarioJobRouteAdapter{},
+	externalScenarioJobRouteAdapter{},
 )
 
 func defaultScenarioJobRouteRegistry() *scenarioJobRouteRegistry {

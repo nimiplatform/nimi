@@ -19,6 +19,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/services/cognitionmemory"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"github.com/nimiplatform/nimi/runtime/internal/services/delegation"
+	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 )
 
@@ -126,6 +127,7 @@ type Service struct {
 	aiConfigStore                            aiconfig.Store
 	aiProfileStore                           aiprofile.Store
 	connectorStore                           *connector.ConnectorStore
+	externalExecSvc                          *externalexecservice.Service
 	modelCatalog                             *aicatalog.Resolver
 	sharedPresetVoices                       sharedLocalAgentPresetVoiceResolver
 	auditStore                               *auditlog.Store
@@ -401,4 +403,14 @@ func (s *Service) StopLifeFrameLoop() {
 	if done != nil {
 		<-done
 	}
+}
+
+// SetExternalExecutorService wires the Runtime-owned ExternalExecutor service
+// into RuntimeAgentService for shared LocalAgent AIConfig validation, options,
+// and effective selection projection.
+func (s *Service) SetExternalExecutorService(svc *externalexecservice.Service) {
+	if s == nil {
+		return
+	}
+	s.externalExecSvc = svc
 }

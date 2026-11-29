@@ -172,12 +172,13 @@ func (a testCustomKeylessRouteAdapter) ReleaseTerminalCustody(_ *Service, _ stri
 
 func TestScenarioJobRouteRegistryLookupImmutabilityAndOrdering(t *testing.T) {
 	base := defaultScenarioJobRouteRegistry()
-	if len(base.adapters) != 2 {
-		t.Fatalf("default route count = %d, want 2 (Local, Cloud)", len(base.adapters))
+	if len(base.adapters) != 3 {
+		t.Fatalf("default route count = %d, want 3 (Local, Cloud, External)", len(base.adapters))
 	}
 	if base.adapters[0].Route() != runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL ||
-		base.adapters[1].Route() != runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD {
-		t.Fatalf("unexpected default route order: %v, %v", base.adapters[0].Route(), base.adapters[1].Route())
+		base.adapters[1].Route() != runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD ||
+		base.adapters[2].Route() != runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL {
+		t.Fatalf("unexpected default route order: %v, %v, %v", base.adapters[0].Route(), base.adapters[1].Route(), base.adapters[2].Route())
 	}
 	if _, ok := base.lookup(runtimev1.RoutePolicy_ROUTE_POLICY_UNSPECIFIED); ok {
 		t.Fatal("UNSPECIFIED route must not resolve")
@@ -193,7 +194,7 @@ func TestScenarioJobRouteRegistryLookupImmutabilityAndOrdering(t *testing.T) {
 	if _, ok := base.lookup(testCustomKeylessRoute); ok {
 		t.Fatal("withAdapters mutated base registry")
 	}
-	if len(base.adapters) != 2 || len(extended.adapters) != 3 {
+	if len(base.adapters) != 3 || len(extended.adapters) != 4 {
 		t.Fatalf("unexpected lengths base=%d extended=%d", len(base.adapters), len(extended.adapters))
 	}
 }
