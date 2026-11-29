@@ -4,12 +4,14 @@ package nimiappinstall
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"golang.org/x/sys/windows"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
+
+	"golang.org/x/sys/windows"
 )
 
 // Exercise actual kernel reads on both sides of publication. The reader uses
@@ -93,7 +95,28 @@ func TestUninstallKeepsUnknownSlotUntilReconciled(t *testing.T) {
 	if _, err := os.Stat(program.Registration.ProjectRoot); err != nil {
 		t.Fatal(err)
 	}
+	lease := filepath.Join("leases", "dev-local.json")
+	snapshot, err := json.Marshal([]string{program.Release.PayloadRootDigest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.packagesRoot.WriteFile(lease, snapshot, 0644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Remove(slot); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(program.Registration.ProjectRoot, "manifest.json")
+	if err := os.Rename(manifest, manifest+".pending"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.CheckSharedPrograms(ctx); err == nil {
+		t.Fatal("incomplete program was reclaimed")
+	}
+	if _, err := c.packagesRoot.Lstat(lease); err != nil {
+		t.Fatalf("cleanup lost the stale slot's recovery evidence: %v", err)
+	}
+	if err := os.Rename(manifest+".pending", manifest); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.CheckSharedPrograms(ctx); err != nil {
@@ -101,6 +124,9 @@ func TestUninstallKeepsUnknownSlotUntilReconciled(t *testing.T) {
 	}
 	if _, err := os.Stat(program.Registration.ProjectRoot); !os.IsNotExist(err) {
 		t.Fatalf("unclaimed tree survived: %v", err)
+	}
+	if _, err := c.packagesRoot.Lstat(lease); !os.IsNotExist(err) {
+		t.Fatalf("deleted slot's usage snapshot survived: %v", err)
 	}
 	job, err = c.GetJob(ctx, job.JobID)
 	if err != nil || job.ReasonCode != "" {

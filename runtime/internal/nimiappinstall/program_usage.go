@@ -113,15 +113,20 @@ func (c *Coordinator) readUsage(slot string) ([]string, error) {
 	return values, nil
 }
 
-func (c *Coordinator) usedProgramDigests(ctx context.Context, candidates map[string]bool) (map[string]bool, error) {
+type programRecovery struct {
+	candidates       map[string]bool
+	absentSlotLeases map[string]string // private slot directory to observed lease file
+}
+
+func (c *Coordinator) usedProgramDigests(ctx context.Context, recovery *programRecovery) (map[string]bool, error) {
 	// Capture an interrupted reservation before replacing our slot's projection.
-	if candidates != nil {
+	if recovery != nil {
 		before, err := c.readUsage(c.usageSlot)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
 		for _, digest := range before {
-			candidates[digest] = true
+			recovery.candidates[digest] = true
 		}
 	}
 	used, err := c.publishUsage(ctx, "")
@@ -135,7 +140,7 @@ func (c *Coordinator) usedProgramDigests(ctx context.Context, candidates map[str
 		state := filepath.Join(c.kernel.DataRoot(), strings.Replace(slot, "-", string(filepath.Separator), 1))
 		info, statErr := os.Lstat(state)
 		absent := errors.Is(statErr, fs.ErrNotExist)
-		if absent && candidates == nil {
+		if absent && recovery == nil {
 			continue
 		}
 		if statErr == nil && (!info.IsDir() || info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0) {
@@ -148,12 +153,13 @@ func (c *Coordinator) usedProgramDigests(ctx context.Context, candidates map[str
 		if err != nil {
 			return nil, fmt.Errorf("App program use in %s is unknown: %w", slot, err)
 		}
+		dest := used
+		if absent {
+			dest = recovery.candidates
+			recovery.absentSlotLeases[state] = filepath.Join("leases", slot+".json")
+		}
 		for _, digest := range values {
-			if absent {
-				candidates[digest] = true
-			} else {
-				used[digest] = true
-			}
+			dest[digest] = true
 		}
 	}
 	return used, nil
@@ -206,8 +212,8 @@ func (c *Coordinator) CheckSharedPrograms(ctx context.Context) error {
 }
 
 func (c *Coordinator) reconcileUnusedPrograms(ctx context.Context) error {
-	candidates := make(map[string]bool)
-	used, err := c.usedProgramDigests(ctx, candidates)
+	recovery := programRecovery{candidates: make(map[string]bool), absentSlotLeases: make(map[string]string)}
+	used, err := c.usedProgramDigests(ctx, &recovery)
 	if err != nil {
 		return err
 	}
@@ -217,14 +223,14 @@ func (c *Coordinator) reconcileUnusedPrograms(ctx context.Context) error {
 	}
 	for _, job := range jobs {
 		if job.PreviousRelease != nil {
-			candidates[job.PreviousRelease.PayloadRootDigest] = true
+			recovery.candidates[job.PreviousRelease.PayloadRootDigest] = true
 		}
 	}
 	var pending error
 	if err := c.recoverRemovedSharedPrograms(ctx); err != nil {
 		pending = err
 	}
-	for digest := range candidates {
+	for digest := range recovery.candidates {
 		if used[digest] {
 			continue
 		}
@@ -256,6 +262,13 @@ func (c *Coordinator) reconcileUnusedPrograms(ctx context.Context) error {
 	}
 	if pending != nil {
 		return pending
+	}
+	for state, lease := range recovery.absentSlotLeases {
+		if _, err := os.Lstat(state); errors.Is(err, fs.ErrNotExist) {
+			if err := c.packagesRoot.Remove(lease); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("remove stale App use %s: %w", lease, err)
+			}
+		}
 	}
 	for _, job := range jobs {
 		if job.ReasonCode == cleanupPending && job.PreviousRelease != nil {

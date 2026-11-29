@@ -245,8 +245,11 @@ func (m *Manager) inspectEnvironmentRoots(ctx context.Context, dataRoot, platfor
 		nvidiaCUDAUserSpaceRuntimeManagedSource.InstallDirName: {}, nvidiaCUDA13UserSpaceRuntimeManagedSource.InstallDirName: {},
 	})...)
 	results = append(results, unclaimedManagedRootEntries(deps, filepath.ToSlash(depsScope), map[string]struct{}{
-		"release-archives": {}, "wheels": {},
-		"uv": {}, "python-package-cache": {}, "accelerator-dependencies": {}, "media-codec": {},
+		"release-archives":         {},
+		"uv":                       {},
+		"python-package-cache":     {},
+		"accelerator-dependencies": {},
+		"media-codec":              {},
 	})...)
 	sort.Slice(results, func(i, j int) bool {
 		return results[i].Kind+"|"+results[i].Reference+"|"+results[i].Locator < results[j].Kind+"|"+results[j].Reference+"|"+results[j].Locator

@@ -66,6 +66,9 @@ func MediaCodecSupported(goos, goarch string) bool {
 
 // ResolveMediaCodecDependency is read-only: ordinary requests never download.
 func (m *Manager) ResolveMediaCodecDependency(ctx context.Context) (string, string, error) {
+	if err := m.verifyExecutionState(); err != nil {
+		return "", "", err
+	}
 	spec, err := mediaCodecSpecFor(currentGOOS(), currentGOARCH())
 	if err != nil {
 		return "", "", err
@@ -84,6 +87,9 @@ func (m *Manager) ResolveMediaCodecDependency(ctx context.Context) (string, stri
 // @nimi-authority: rule.nimi.runtime.local-compute.media-codec-dependency
 // Called only by the explicit RuntimeLocalService dependency job executor.
 func (m *Manager) EnsureMediaCodecDependency(ctx context.Context) (MediaCodecDependencyStatus, error) {
+	if err := m.verifyExecutionState(); err != nil {
+		return MediaCodecDependencyStatus{}, err
+	}
 	spec, err := mediaCodecSpecFor(currentGOOS(), currentGOARCH())
 	if err != nil {
 		return MediaCodecDependencyStatus{}, err
@@ -107,7 +113,7 @@ func (m *Manager) EnsureMediaCodecDependency(ctx context.Context) (MediaCodecDep
 	payload := filepath.Join(stage, "payload")
 	for index, archive := range spec.archives {
 		file := filepath.Join(stage, fmt.Sprintf("%d.zip", index))
-		hash, err := downloadURLToFileWithProgress(ctx, archive.url, file, downloadProgressFromContext(ctx))
+		hash, err := acquireReleaseArchive(m.archiveContext(ctx), archive.url, archive.sha256, file, downloadProgressFromContext(ctx))
 		if err != nil {
 			return MediaCodecDependencyStatus{}, err
 		}

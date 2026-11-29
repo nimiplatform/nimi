@@ -248,7 +248,7 @@ func (m *Manager) ensureResolvedPythonDependencyProfile(
 		return PythonDependencyProfileStatus{}, fmt.Errorf("inspect python dependency profile root %s: %w", profileRoot, statErr)
 	}
 
-	status, err := m.materializePythonDependencyProfile(
+	status, err := materializePythonDependencyProfile(
 		profileCtx,
 		run,
 		uvPath,
@@ -393,7 +393,7 @@ func newPythonDependencyProfileVerificationError(identity PythonDependencyProfil
 	}
 }
 
-func (m *Manager) materializePythonDependencyProfile(
+func materializePythonDependencyProfile(
 	ctx context.Context,
 	run pythonDependencyProfileCommandRunner,
 	uvPath string,
@@ -490,13 +490,6 @@ func (m *Manager) materializePythonDependencyProfile(
 		"--python", managedPythonPath(stagingRoot),
 		"--link-mode", linkMode,
 		"--project", projectRoot,
-	}
-	transportLock, err := m.privateWheelLock(ctx, run, uvPath, pythonRuntimePath, projectRoot, cacheRoot, materializeEnv)
-	if err != nil {
-		return PythonDependencyProfileStatus{}, err
-	}
-	if transportLock != "" {
-		syncArgs = []string{"pip", "sync", "--require-hashes", "--python", managedPythonPath(stagingRoot), "--link-mode", linkMode, transportLock}
 	}
 	syncCtx, cancel := contextWithManagedCommandTimeout(ctx, managedPythonPipCommandTimeout)
 	if _, err := run(syncCtx, projectRoot, materializeEnv, uvPath, syncArgs...); err != nil {

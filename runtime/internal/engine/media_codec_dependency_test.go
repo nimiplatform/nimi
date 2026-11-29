@@ -3,13 +3,25 @@ package engine
 import (
 	"archive/zip"
 	"context"
-	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
-	"github.com/nimiplatform/nimi/runtime/internal/videomedia"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
+	"github.com/nimiplatform/nimi/runtime/internal/videomedia"
 )
+
+func TestMediaCodecRequiresLivePrivateState(t *testing.T) {
+	manager := &Manager{fixedService: true}
+	if _, err := manager.EnsureMediaCodecDependency(context.Background()); !errors.Is(err, ErrEngineManagerStopped) {
+		t.Fatalf("preparing a codec without service custody: %v", err)
+	}
+	if _, _, err := manager.ResolveMediaCodecDependency(context.Background()); !errors.Is(err, ErrEngineManagerStopped) {
+		t.Fatalf("probing a codec without service custody: %v", err)
+	}
+}
 
 func TestMediaCodecPinsAndIncompleteArchives(t *testing.T) {
 	for _, tuple := range [][2]string{{"windows", "amd64"}, {"darwin", "arm64"}} {
@@ -69,6 +81,16 @@ func TestMediaCodecCleanAcquisition(t *testing.T) {
 	}
 	if len(supply.VerifiedArtifacts) != 2 {
 		t.Fatal(supply)
+	}
+	spec, err := mediaCodecSpecFor(currentGOOS(), currentGOARCH())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, archive := range spec.archives {
+		info, err := os.Stat(filepath.Join(root, "dependencies", "release-archives", archive.sha256))
+		if err != nil || info.Size() != archive.bytes {
+			t.Fatalf("pinned codec archive was not published for reuse: %v", err)
+		}
 	}
 	ffmpeg, probe, err := manager.ResolveMediaCodecDependency(context.Background())
 	if err != nil {
