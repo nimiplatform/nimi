@@ -10,6 +10,9 @@ import type {
   AIConfigCloudIntent,
   AIConfigCloudConnectorProjection,
   AIConfigCloudTargetProjection,
+  AIConfigExternalExecutorProjection,
+  AIConfigExternalIntent,
+  AIConfigExternalTargetProjection,
   AIConfigLocalResourceProjection,
   AIConfigLocalIntent,
   AIConfigOwner,
@@ -23,6 +26,10 @@ import type {
 } from '../../core-generated/runtime-protobuf/runtime/v1/capability_configuration';
 import { Struct as RuntimeStruct } from '../../core-generated/runtime-protobuf/google/protobuf/struct';
 import { AIConfigEffectiveState } from '../../core-generated/runtime-protobuf/runtime/v1/capability_configuration';
+import {
+  ExternalExecutorAdapterKind,
+  ExternalExecutorLocality,
+} from '../../core-generated/runtime-protobuf/runtime/v1/external_executor';
 import { ReasonCode as RuntimeReasonCode } from '../../core-generated/runtime-protobuf/runtime/v1/common';
 import type { RuntimeTypedCallOptions } from '../../core-generated/runtime-typed-client';
 import { withNimiRuntimeIdempotencyMetadata } from '../../runtime/scenario-jobs';
@@ -32,7 +39,10 @@ import {
 } from '../../runtime/text-behavior-projections';
 import { createNimiClientId, createNimiError, ReasonCode } from '../../types';
 import type { NimiJsonObject } from '../contracts/index.js';
-import { assertRouteOnlyLocalAIConfigIntents } from './capability-configuration-local-intent.js';
+import {
+  assertExactExternalAIConfigIntents,
+  assertRouteOnlyLocalAIConfigIntents,
+} from './capability-configuration-local-intent.js';
 
 const APP_PRESET_VOICE_OPTIONS_LIMIT = 100;
 const APP_PRESET_VOICE_ID_MAX_SCALARS = 128;
@@ -131,6 +141,7 @@ export type NimiAIConfigEffectiveSelection = {
   readonly resource:
     | { readonly oneofKind: 'local'; readonly local: NimiAIConfigLocalLoadoutOption }
     | { readonly oneofKind: 'cloud'; readonly cloud: NimiAIConfigCloudResource }
+    | { readonly oneofKind: 'external'; readonly external: NimiAIConfigExternalResource }
     | null;
   readonly reasons: readonly string[];
 };
@@ -171,6 +182,8 @@ export type NimiAIConfigOptionsQuery =
   | { readonly kind: 'local-loadouts'; readonly capabilityContract: string; readonly search?: string }
   | { readonly kind: 'cloud-connectors'; readonly capabilityContract: string; readonly search?: string }
   | { readonly kind: 'cloud-targets'; readonly capabilityContract: string; readonly connectorRef: string; readonly search?: string }
+  | { readonly kind: 'external-executors'; readonly capabilityContract: string; readonly search?: string }
+  | { readonly kind: 'external-targets'; readonly capabilityContract: string; readonly executorRef: string; readonly search?: string }
   | { readonly kind: 'preset-voices' };
 
 export type NimiSharedLocalAgentAIConfigOptionsQuery =
@@ -240,6 +253,41 @@ export type NimiSharedLocalAgentVoiceAssetOption = {
   readonly voiceAssetId: string;
 };
 
+export type NimiAIConfigExternalAdapterKind = 'comfyui_server' | 'comfy_api_v2' | 'ollama';
+
+export type NimiAIConfigExternalLocality = 'same_host' | 'lan' | 'cloud';
+
+export type NimiAIConfigExternalExecutorOption = {
+  readonly executorRef: string;
+  readonly displayName: string;
+  readonly adapterKind: NimiAIConfigExternalAdapterKind;
+  readonly locality: NimiAIConfigExternalLocality;
+  readonly state: 'ready' | 'blocked';
+  readonly reasons: readonly string[];
+};
+
+export type NimiAIConfigExternalTargetOption = {
+  readonly executorRef: string;
+  readonly targetRef: string;
+  readonly displayName: string;
+  readonly capabilityContract: string;
+  readonly adapterKind: NimiAIConfigExternalAdapterKind;
+  readonly locality: NimiAIConfigExternalLocality;
+  readonly supportedFeatures: readonly string[];
+  readonly state: 'ready' | 'blocked';
+  readonly reasons: readonly string[];
+  readonly contentSha256?: string;
+  readonly modelName?: string;
+  readonly contextLength?: number;
+  readonly embeddingDimensions?: number;
+  readonly textBehaviors?: readonly NimiTextBehaviorCapabilityProjection[];
+};
+
+export type NimiAIConfigExternalResource = {
+  readonly executor: NimiAIConfigExternalExecutorOption;
+  readonly target: NimiAIConfigExternalTargetOption;
+};
+
 export type NimiAIConfigCloudResource = {
   readonly connector: NimiAIConfigCloudConnectorOption;
   readonly target: NimiAIConfigCloudTargetOption;
@@ -249,6 +297,8 @@ export type NimiAIConfigOptionsResult =
   | { readonly kind: 'local-loadouts'; readonly options: readonly NimiAIConfigLocalLoadoutOption[]; readonly truncated: boolean }
   | { readonly kind: 'cloud-connectors'; readonly options: readonly NimiAIConfigCloudConnectorOption[]; readonly truncated: boolean }
   | { readonly kind: 'cloud-targets'; readonly options: readonly NimiAIConfigCloudTargetOption[]; readonly truncated: boolean }
+  | { readonly kind: 'external-executors'; readonly options: readonly NimiAIConfigExternalExecutorOption[]; readonly truncated: boolean }
+  | { readonly kind: 'external-targets'; readonly options: readonly NimiAIConfigExternalTargetOption[]; readonly truncated: boolean }
   | { readonly kind: 'preset-voices'; readonly options: readonly NimiAppAIConfigPresetVoiceOption[]; readonly truncated: boolean };
 
 export type NimiSharedLocalAgentAIConfigOptionsResult =
@@ -363,6 +413,7 @@ function createAppAIConfigOperations(
         return invalidConfiguration('App AIConfig capabilities must be an array');
       }
       assertRouteOnlyLocalAIConfigIntents(input.capabilities, invalidConfiguration);
+      assertExactExternalAIConfigIntents(input.capabilities, invalidConfiguration);
       const response = await client.overwriteAppAIConfig(
         {
           config: {
@@ -399,7 +450,7 @@ function createAppAIConfigOperations(
       });
     },
     async listOptions(query: NimiAIConfigOptionsQuery, callOptions?: RuntimeTypedCallOptions) {
-      if (!query || !['local-loadouts', 'cloud-connectors', 'cloud-targets', 'preset-voices'].includes(query.kind)) {
+      if (!query || !['local-loadouts', 'cloud-connectors', 'cloud-targets', 'external-executors', 'external-targets', 'preset-voices'].includes(query.kind)) {
         return invalidConfiguration('App AIConfig options query is invalid');
       }
       let wireQuery: ListAppAIConfigOptionsRequest['query'];
@@ -413,14 +464,25 @@ function createAppAIConfigOperations(
           ? { oneofKind: 'localLoadouts', localLoadouts: { capabilityContract, search } }
           : query.kind === 'cloud-connectors'
             ? { oneofKind: 'cloudConnectors', cloudConnectors: { capabilityContract, search } }
-            : {
-                oneofKind: 'cloudTargets',
-                cloudTargets: {
-                  capabilityContract,
-                  connectorRef: requireText(query.connectorRef, 'App AIConfig Cloud targets require connectorRef'),
-                  search,
-                },
-              };
+            : query.kind === 'cloud-targets'
+              ? {
+                  oneofKind: 'cloudTargets',
+                  cloudTargets: {
+                    capabilityContract,
+                    connectorRef: requireText(query.connectorRef, 'App AIConfig Cloud targets require connectorRef'),
+                    search,
+                  },
+                }
+              : query.kind === 'external-executors'
+                ? { oneofKind: 'externalExecutors', externalExecutors: { capabilityContract, search } }
+                : {
+                    oneofKind: 'externalTargets',
+                    externalTargets: {
+                      capabilityContract,
+                      executorRef: requireText(query.executorRef, 'App AIConfig External targets require executorRef'),
+                      search,
+                    },
+                  };
       }
       const response = await client.listAppAIConfigOptions({
         query: wireQuery,
@@ -447,6 +509,20 @@ function createAppAIConfigOperations(
 	      truncated: response.truncated,
 	    });
       }
+	  if (query.kind === 'external-executors' && response.result.oneofKind === 'externalExecutors') {
+	    return Object.freeze({
+	      kind: 'external-executors' as const,
+	      options: Object.freeze(response.result.externalExecutors.options.map(projectExternalExecutorResource)),
+	      truncated: response.truncated,
+	    });
+	  }
+	  if (query.kind === 'external-targets' && response.result.oneofKind === 'externalTargets') {
+	    return Object.freeze({
+	      kind: 'external-targets' as const,
+	      options: Object.freeze(response.result.externalTargets.options.map(projectExternalTargetResource)),
+	      truncated: response.truncated,
+	    });
+	  }
 	  if (query.kind === 'preset-voices' && response.result.oneofKind === 'presetVoices') {
 	    if (response.result.presetVoices.options.length > APP_PRESET_VOICE_OPTIONS_LIMIT) {
 	      return invalidConfiguration('App AIConfig preset voice options exceed the row bound');
@@ -511,6 +587,19 @@ function projectEffectiveSelection(value: GetAppAIConfigResponse['effectiveSelec
             target: projectCloudTargetResource(value.resource.cloud.target!),
           }),
         }
+      : value.resource.oneofKind === 'external'
+        ? (() => {
+            if (!value.resource.external.executor || !value.resource.external.target) {
+              return invalidConfiguration('AIConfig External effective resource is incomplete');
+            }
+            return {
+              oneofKind: 'external' as const,
+              external: Object.freeze({
+                executor: projectExternalExecutorResource(value.resource.external.executor),
+                target: projectExternalTargetResource(value.resource.external.target),
+              }),
+            };
+          })()
     : null;
   return Object.freeze({
     capabilityContract: requireText(value.capabilityContract, 'AIConfig effective capability is invalid'),
@@ -567,6 +656,79 @@ function projectCloudTargetResource(value: AIConfigCloudTargetProjection): NimiA
     ...(value.textBehaviors?.length ? { textBehaviors: projectNimiTextBehaviorCapabilities(value.textBehaviors) } : {}),
     state: value.state === AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY ? 'ready' : 'blocked',
     reasons: Object.freeze([...value.reasons]),
+  });
+}
+
+function projectExternalAdapterKind(value: ExternalExecutorAdapterKind): NimiAIConfigExternalAdapterKind {
+  switch (value) {
+    case ExternalExecutorAdapterKind.COMFYUI_SERVER: return 'comfyui_server';
+    case ExternalExecutorAdapterKind.COMFY_API_V2: return 'comfy_api_v2';
+    case ExternalExecutorAdapterKind.OLLAMA: return 'ollama';
+    default: return invalidConfiguration('AIConfig External adapterKind is invalid');
+  }
+}
+
+function projectExternalLocality(value: ExternalExecutorLocality): NimiAIConfigExternalLocality {
+  switch (value) {
+    case ExternalExecutorLocality.SAME_HOST: return 'same_host';
+    case ExternalExecutorLocality.LAN: return 'lan';
+    case ExternalExecutorLocality.CLOUD: return 'cloud';
+    default: return invalidConfiguration('AIConfig External locality is invalid');
+  }
+}
+
+function projectExternalExecutorResource(value: AIConfigExternalExecutorProjection): NimiAIConfigExternalExecutorOption {
+  return Object.freeze({
+    executorRef: requireText(value.executorRef, 'AIConfig External executorRef is invalid'),
+    displayName: requireText(value.displayName, 'AIConfig External executor displayName is invalid'),
+    adapterKind: projectExternalAdapterKind(value.adapterKind),
+    locality: projectExternalLocality(value.locality),
+    state: value.state === AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY ? 'ready' : 'blocked',
+    reasons: Object.freeze([...value.reasons]),
+  });
+}
+
+function projectExternalTargetResource(value: AIConfigExternalTargetProjection): NimiAIConfigExternalTargetOption {
+  const capabilityContract = requireText(value.capabilityContract, 'AIConfig External target capability is invalid');
+  const contentSha256 = value.contentSha256
+    ? requireText(value.contentSha256, 'AIConfig External target contentSha256 is invalid')
+    : undefined;
+  const modelName = value.modelName
+    ? requireText(value.modelName, 'AIConfig External target modelName is invalid')
+    : undefined;
+  let contextLength: number | undefined;
+  if (value.contextLength !== undefined) {
+    const parsed = Number(value.contextLength);
+    if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+      return invalidConfiguration('AIConfig External target contextLength is invalid');
+    }
+    contextLength = parsed;
+  }
+  let embeddingDimensions: number | undefined;
+  if (value.embeddingDimensions !== undefined) {
+    if (!Number.isSafeInteger(value.embeddingDimensions) || value.embeddingDimensions <= 0) {
+      return invalidConfiguration('AIConfig External target embeddingDimensions is invalid');
+    }
+    embeddingDimensions = value.embeddingDimensions;
+  }
+  if (value.textBehaviors?.length && capabilityContract !== 'text.generate') {
+    return invalidConfiguration('AIConfig External target textBehaviors are only valid for text.generate');
+  }
+  return Object.freeze({
+    executorRef: requireText(value.executorRef, 'AIConfig External target executorRef is invalid'),
+    targetRef: requireText(value.targetRef, 'AIConfig External target targetRef is invalid'),
+    displayName: requireText(value.displayName, 'AIConfig External target displayName is invalid'),
+    capabilityContract,
+    adapterKind: projectExternalAdapterKind(value.adapterKind),
+    locality: projectExternalLocality(value.locality),
+    supportedFeatures: Object.freeze([...value.supportedFeatures]),
+    state: value.state === AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY ? 'ready' : 'blocked',
+    reasons: Object.freeze([...value.reasons]),
+    ...(contentSha256 !== undefined ? { contentSha256 } : {}),
+    ...(modelName !== undefined ? { modelName } : {}),
+    ...(contextLength !== undefined ? { contextLength } : {}),
+    ...(embeddingDimensions !== undefined ? { embeddingDimensions } : {}),
+    ...(value.textBehaviors?.length ? { textBehaviors: projectNimiTextBehaviorCapabilities(value.textBehaviors) } : {}),
   });
 }
 

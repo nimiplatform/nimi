@@ -107,6 +107,7 @@ export {
 export type { NimiLocalAppAIConsumptionClient, NimiLocalAppAssetBody } from '@nimiplatform/sdk/app';
 export {
   createNimiCloudAIConfigCapabilityIntent,
+  createNimiExternalAIConfigCapabilityIntent,
   createNimiLocalAIConfigCapabilityIntent,
   runtimeAIConfigStructToJson,
 } from '@nimiplatform/sdk/ai';
@@ -118,6 +119,11 @@ export type {
   NimiAIConfigLocalLoadoutOption,
   NimiAIConfigCloudConnectorOption,
   NimiAIConfigCloudTargetOption,
+  NimiAIConfigExternalAdapterKind,
+  NimiAIConfigExternalExecutorOption,
+  NimiAIConfigExternalLocality,
+  NimiAIConfigExternalResource,
+  NimiAIConfigExternalTargetOption,
   NimiAIConfigOptionsQuery,
   NimiAIConfigOptionsResult,
   NimiAIConfigOverwriteInput,
@@ -131,6 +137,7 @@ export type {
   NimiSharedLocalAgentAIConfigOptionsResult,
   NimiSharedLocalAgentPresetVoiceOption,
   NimiCloudAIConfigCapabilityInput,
+  NimiExternalAIConfigCapabilityInput,
   NimiPortableAppAIConfig,
   NimiPortableAppAIConfigIntent,
 } from '@nimiplatform/sdk/ai';

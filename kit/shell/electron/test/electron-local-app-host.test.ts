@@ -771,6 +771,61 @@ describe('Electron protected local-app host', () => {
     ]);
   });
 
+  it('forwards External AIConfig option projections and rejects leaked endpoint or secret fields', async () => {
+    const calls: Array<{ method: string; input?: unknown }> = [];
+    const executorOption = {
+      executorRef: 'exec-comfy-local',
+      displayName: 'Local ComfyUI',
+      adapterKind: 'comfyui_server',
+      locality: 'same_host',
+      state: 'ready',
+      reasons: [],
+    };
+    const targetOption = {
+      executorRef: 'exec-comfy-local',
+      targetRef: 'target-sdxl',
+      displayName: 'SDXL Portrait',
+      capabilityContract: 'image.generate',
+      adapterKind: 'comfyui_server',
+      locality: 'same_host',
+      supportedFeatures: [],
+      state: 'ready',
+      reasons: [],
+      contentSha256: 'a'.repeat(64),
+    };
+    const host = createNimiElectronLocalAppHostForBinding({
+      ...binding(calls),
+      localAppAIConfigLocalOptions: async (input: Record<string, unknown>) => {
+        calls.push({ method: 'localAppAIConfigLocalOptions', input });
+        if (input.kind === 'external-executors') {
+          return { status: 'ok' as const, value: { kind: 'external-executors', options: [executorOption], truncated: false } };
+        }
+        return { status: 'ok' as const, value: { kind: 'external-targets', options: [targetOption], truncated: false } };
+      },
+    });
+    await expect(host.aiConfigLocalOptions({ kind: 'external-executors', capabilityContract: 'image.generate', search: '' }))
+      .resolves.toEqual({ kind: 'external-executors', options: [executorOption], truncated: false });
+    await expect(host.aiConfigLocalOptions({ kind: 'external-targets', capabilityContract: 'image.generate', executorRef: 'exec-comfy-local', search: '' }))
+      .resolves.toEqual({ kind: 'external-targets', options: [targetOption], truncated: false });
+
+    for (const leaked of [
+      { ...executorOption, baseUrl: 'http://127.0.0.1:8188' },
+      { ...targetOption, apiPromptJson: '{"1":{}}' },
+      { ...executorOption, bearerToken: 'secret' },
+      { ...targetOption, targetRevision: '1' },
+    ]) {
+      const leakyHost = createNimiElectronLocalAppHostForBinding({
+        ...binding([]),
+        localAppAIConfigLocalOptions: async () => ({
+          status: 'ok' as const,
+          value: { kind: 'external-executors', options: [leaked], truncated: false },
+        }),
+      });
+      await expect(leakyHost.aiConfigLocalOptions({ kind: 'external-executors', capabilityContract: 'image.generate', search: '' }))
+        .rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted', retryable: false });
+    }
+  });
+
   it('rebinds after invalidation but never supplies new-account data to the old business read', async () => {
     const calls: Array<{ method: string; input?: unknown }> = [];
     let sessionChanges = 0;

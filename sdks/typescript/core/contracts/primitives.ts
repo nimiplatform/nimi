@@ -182,7 +182,7 @@ export type NimiRunEvent =
       readonly traceId?: string;
       readonly model?: NimiModelRef;
       readonly admission?: NimiAIExecutionAdmission;
-      readonly routeDecision?: 'local' | 'cloud' | 'unspecified';
+      readonly routeDecision?: 'local' | 'cloud' | 'external' | 'unspecified';
     }
   | {
       readonly type: 'text-delta';
@@ -248,7 +248,7 @@ export type NimiRunEvent =
       readonly message: string;
       readonly cause?: unknown;
       readonly actionHint?: string;
-      readonly routeDecision?: 'local' | 'cloud' | 'unspecified';
+      readonly routeDecision?: 'local' | 'cloud' | 'external' | 'unspecified';
       readonly interruption?: NimiExecutionInterruption;
     };
 

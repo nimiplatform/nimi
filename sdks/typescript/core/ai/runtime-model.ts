@@ -177,6 +177,7 @@ export function createNimiRuntimeAIModel(options: NimiRuntimeAIModelOptions): Ni
             observedTraceId = event.traceId ?? observedTraceId;
             if (event.routeDecision === 'local') observedRoute = 'local';
             else if (event.routeDecision === 'cloud') observedRoute = 'cloud';
+            else if (event.routeDecision === 'external') observedRoute = 'external';
           }
           if (event.type === 'done') {
             observedTerminal = true;
@@ -299,7 +300,7 @@ export async function* runtimeScenarioStreamToNimiEvents(
       }
       started = true;
       observedRoute = resolveImmediateExecutionRoute(event.payload.started.routeDecision);
-      const routeDecision = routePolicyName(event.payload.started.routeDecision) as 'local' | 'cloud' | 'unspecified';
+      const routeDecision = routePolicyName(event.payload.started.routeDecision) as 'local' | 'cloud' | 'external' | 'unspecified';
       yield {
         type: 'start',
         traceId: normalizeText(event.traceId) || undefined,
@@ -439,9 +440,15 @@ export async function* runtimeScenarioStreamToNimiEvents(
       yield {
         type: 'error',
         code: runtimeReasonCodeName(event.payload.failed.reasonCode),
-        message: outcomeUncertain ? ensureOutcomeUncertainMessage(rawMessage) : rawMessage,
+        message: outcomeUncertain ? ensureOutcomeUncertainMessage(rawMessage, observedRoute) : rawMessage,
         ...(outcomeUncertain ? { actionHint: NIMI_OUTCOME_UNCERTAIN_ACTION_HINT } : {}),
-        ...(observedRoute === 'local' ? { routeDecision: 'local' as const } : observedRoute === 'cloud' ? { routeDecision: 'cloud' as const } : {}),
+        ...(observedRoute === 'local'
+          ? { routeDecision: 'local' as const }
+          : observedRoute === 'cloud'
+            ? { routeDecision: 'cloud' as const }
+            : observedRoute === 'external'
+              ? { routeDecision: 'external' as const }
+              : {}),
         ...(interruption ? { interruption } : {}),
       };
       return;
@@ -461,10 +468,10 @@ export async function* runtimeScenarioStreamToNimiEvents(
   yield {
     type: 'error',
     code: 'SDK_AI_STREAM_TERMINAL_EVIDENCE_MISSING',
-    message: ensureOutcomeUncertainMessage('Nimi stream ended without done evidence'),
+    message: ensureOutcomeUncertainMessage('Nimi stream ended without done evidence', observedRoute),
     actionHint: NIMI_OUTCOME_UNCERTAIN_ACTION_HINT,
     interruption: { cause: 'unspecified', resubmitDisposition: 'outcome-uncertain' },
-    routeDecision: observedRoute === 'cloud' ? 'cloud' : 'unspecified',
+    routeDecision: observedRoute === 'cloud' ? 'cloud' : observedRoute === 'external' ? 'external' : 'unspecified',
   };
 }
 
@@ -761,6 +768,7 @@ function toNimiUsage(usage: UsageStats | undefined): NimiUsage | undefined {
 function routePolicyName(routePolicy: RoutePolicy): string {
   if (routePolicy === RoutePolicy.LOCAL) return 'local';
   if (routePolicy === RoutePolicy.CLOUD) return 'cloud';
+  if (routePolicy === RoutePolicy.EXTERNAL) return 'external';
   return 'unspecified';
 }
 

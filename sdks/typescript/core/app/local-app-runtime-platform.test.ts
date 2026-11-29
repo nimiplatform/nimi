@@ -1690,6 +1690,103 @@ test('App AIConfig exposes self-owner CAS and bounded Local/Cloud/preset options
     () => createNimiLocalAppClient({ standardShell: unsafeShell }).aiConfig.listOptions({ kind: 'preset-voices' }),
     (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_PROJECTION_INVALID',
   );
+
+  const externalExecutor = {
+    executorRef: 'exec-ollama-1',
+    displayName: 'Local Ollama',
+    adapterKind: 'ollama',
+    locality: 'same_host',
+    state: 'ready',
+    reasons: [],
+  } as const;
+  const externalTarget = {
+    executorRef: 'exec-ollama-1',
+    targetRef: 'qwen3:8b',
+    displayName: 'Qwen3 8B',
+    capabilityContract: 'text.generate',
+    adapterKind: 'ollama',
+    locality: 'same_host',
+    supportedFeatures: [],
+    state: 'ready',
+    reasons: [],
+    modelName: 'qwen3:8b',
+    contextLength: 32768,
+  } as const;
+  const externalConfig = {
+    owner: { owner: { oneofKind: 'app' as const, app: { appId: 'app.local' } } },
+    capabilities: [{
+      capabilityContract: 'text.generate',
+      requiredFeatures: [],
+      route: { oneofKind: 'external' as const, external: { executorRef: 'exec-ollama-1', targetRef: 'qwen3:8b' } },
+    }],
+  };
+  const externalEffective = [{
+    capabilityContract: 'text.generate',
+    state: 'ready' as const,
+    resource: { oneofKind: 'external' as const, external: { executor: externalExecutor, target: externalTarget } },
+    reasons: [],
+  }];
+  const externalShell: NimiLocalAppStandardShell = {
+    ...base,
+    aiConfig: {
+      get: async () => ({ config: externalConfig, revision: '3', effectiveSelections: externalEffective }),
+      overwrite: async () => ({ outcome: 'committed', config: externalConfig, revision: '4' }),
+      listOptions: async (query) => query.kind === 'external-executors'
+        ? ({ kind: query.kind, options: [externalExecutor], truncated: false })
+        : ({ kind: 'external-targets', options: [externalTarget], truncated: false }),
+    },
+  };
+  const externalClient = createNimiLocalAppClient({ standardShell: externalShell });
+  const extSnapshot = await externalClient.aiConfig.get();
+  assert.equal(extSnapshot.config?.capabilities[0]?.route.oneofKind, 'external');
+  assert.equal(extSnapshot.effectiveSelections[0]?.resource?.oneofKind, 'external');
+  assert.deepEqual(
+    (await externalClient.aiConfig.listOptions({ kind: 'external-executors', capabilityContract: 'text.generate' })).options,
+    [externalExecutor],
+  );
+  assert.deepEqual(
+    (await externalClient.aiConfig.listOptions({
+      kind: 'external-targets', capabilityContract: 'text.generate', executorRef: 'exec-ollama-1',
+    })).options,
+    [externalTarget],
+  );
+  assert.equal(
+    (await externalClient.aiConfig.overwrite({ expectedRevision: '3', capabilities: externalConfig.capabilities })).outcome,
+    'committed',
+  );
+  // Reject targetRevision on input
+  await assert.rejects(
+    () => externalClient.aiConfig.overwrite({
+      expectedRevision: '3',
+      capabilities: [{
+        capabilityContract: 'text.generate',
+        requiredFeatures: [],
+        route: {
+          oneofKind: 'external',
+          external: { executorRef: 'exec-ollama-1', targetRef: 'qwen3:8b', targetRevision: '1' },
+        },
+      } as never],
+    }),
+    (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_INPUT_INVALID',
+  );
+  // Reject leaked baseUrl / workflow graph on projection
+  const leakedExternalShell: NimiLocalAppStandardShell = {
+    ...base,
+    aiConfig: {
+      ...externalShell.aiConfig,
+      listOptions: async () => ({
+        kind: 'external-executors',
+        truncated: false,
+        options: [{ ...externalExecutor, baseUrl: 'http://127.0.0.1:11434' }],
+      }),
+    },
+  };
+  await assert.rejects(
+    () => createNimiLocalAppClient({ standardShell: leakedExternalShell }).aiConfig.listOptions({
+      kind: 'external-executors', capabilityContract: 'text.generate',
+    }),
+    (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_PROJECTION_INVALID',
+  );
 });
 
 test('WorldCore list accepts the exact owner DTO and rejects raw or credential-adjacent projections', async () => {

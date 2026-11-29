@@ -34,10 +34,14 @@ describe('App-owned Node services on the existing protected Host', () => {
     await owner.services.aiConfig.listOptions({ kind: 'local-loadouts', capabilityContract: 'audio.synthesize' });
     await owner.services.aiConfig.listOptions({ kind: 'cloud-connectors', capabilityContract: 'audio.synthesize', search: 'speech' });
     await owner.services.aiConfig.listOptions({ kind: 'cloud-targets', capabilityContract: 'audio.synthesize', connectorRef: 'connector-1' });
+    await owner.services.aiConfig.listOptions({ kind: 'external-executors', capabilityContract: 'image.generate' });
+    await owner.services.aiConfig.listOptions({ kind: 'external-targets', capabilityContract: 'image.generate', executorRef: 'executor-1', search: 'sdxl' });
     expect(requests).toEqual([
       { kind: 'local-loadouts', capabilityContract: 'audio.synthesize', search: '' },
       { kind: 'cloud-connectors', capabilityContract: 'audio.synthesize', search: 'speech' },
       { kind: 'cloud-targets', capabilityContract: 'audio.synthesize', connectorRef: 'connector-1', search: '' },
+      { kind: 'external-executors', capabilityContract: 'image.generate', search: '' },
+      { kind: 'external-targets', capabilityContract: 'image.generate', executorRef: 'executor-1', search: 'sdxl' },
     ]);
     owner.close();
   });

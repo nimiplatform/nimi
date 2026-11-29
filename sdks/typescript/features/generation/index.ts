@@ -704,6 +704,7 @@ function toNimiGenerationJobEventType(eventType: ScenarioJobEventType): NimiRunt
 function routePolicyName(policy: RoutePolicy): string {
   if (policy === RoutePolicy.LOCAL) return 'local';
   if (policy === RoutePolicy.CLOUD) return 'cloud';
+  if (policy === RoutePolicy.EXTERNAL) return 'external';
   return 'unspecified';
 }
 

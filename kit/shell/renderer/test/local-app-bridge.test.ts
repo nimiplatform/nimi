@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   createNimiClient,
   createNimiCloudAIConfigCapabilityIntent,
+  createNimiExternalAIConfigCapabilityIntent,
   createNimiLocalAIConfigCapabilityIntent,
   createNimiLocalAppAgentConfigureRuntimeShell,
   RuntimeReasonCode,
@@ -572,6 +573,92 @@ describe('renderer local-app standard-shell surface', () => {
     await expect(client.listOptions(query)).resolves.toEqual(result);
     result = {kind:'cloud-targets',options:[{...target,referenceAudioInput:{...input,textMode:'guess'}}],truncated:false};
     await expect(client.listOptions(query)).rejects.toThrow();
+  });
+
+  it('carries safe External AIConfig options, selections, and intents while rejecting private endpoint or workflow fields', async () => {
+    const executor = {
+      executorRef: 'exec-comfy-local',
+      displayName: 'Studio ComfyUI',
+      adapterKind: 'comfyui_server',
+      locality: 'same_host',
+      state: 'ready',
+      reasons: [],
+    };
+    const target = {
+      executorRef: 'exec-comfy-local',
+      targetRef: 'target-sdxl',
+      displayName: 'SDXL Base',
+      capabilityContract: 'image.generate',
+      adapterKind: 'comfyui_server',
+      locality: 'same_host',
+      supportedFeatures: ['input.image'],
+      state: 'ready',
+      reasons: [],
+      contentSha256: 'c'.repeat(64),
+    };
+    const intent = createNimiExternalAIConfigCapabilityIntent({
+      capabilityContract: 'image.generate',
+      executorRef: 'exec-comfy-local',
+      targetRef: 'target-sdxl',
+      requiredFeatures: ['input.image'],
+    });
+    const config = {
+      owner: { owner: { oneofKind: 'app', app: { appId: 'app.example' } } },
+      capabilities: [intent],
+    };
+    const snapshot = {
+      config,
+      revision: '3',
+      effectiveSelections: [{
+        capabilityContract: 'image.generate',
+        state: 'ready',
+        reasons: [],
+        resource: { oneofKind: 'external', external: { executor, target } },
+      }],
+    };
+    const invocations: Array<{ command: string; payload: unknown }> = [];
+    (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
+      invoke: async (command: string, payload: unknown) => {
+        invocations.push({ command, payload });
+        if (command === 'nimi.shell.localApp.aiConfigGet') return structuredClone(snapshot);
+        if (command === 'nimi.shell.localApp.aiConfigOverwrite') return { outcome: 'committed', config: structuredClone(config), revision: '4' };
+        const q = payload as { kind: string };
+        return q.kind === 'external-executors'
+          ? { kind: 'external-executors', options: [structuredClone(executor)], truncated: false }
+          : { kind: 'external-targets', options: [structuredClone(target)], truncated: false };
+      },
+      listen: () => () => {},
+    };
+
+    const aiConfig = createNimiLocalAppStandardShellSurface().aiConfig;
+    await expect(aiConfig.get()).resolves.toEqual(snapshot);
+    await expect(aiConfig.listOptions({ kind: 'external-executors', capabilityContract: 'image.generate' }))
+      .resolves.toEqual({ kind: 'external-executors', options: [executor], truncated: false });
+    await expect(aiConfig.listOptions({ kind: 'external-targets', capabilityContract: 'image.generate', executorRef: 'exec-comfy-local' }))
+      .resolves.toEqual({ kind: 'external-targets', options: [target], truncated: false });
+    await expect(aiConfig.overwrite({ expectedRevision: '3', capabilities: [intent] }))
+      .resolves.toEqual({ outcome: 'committed', config, revision: '4' });
+
+    // Reject baseUrl leak from host
+    (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
+      invoke: async () => ({
+        kind: 'external-executors',
+        options: [{ ...executor, baseUrl: 'http://127.0.0.1:8188' }],
+        truncated: false,
+      }),
+      listen: () => () => {},
+    };
+    await expect(aiConfig.listOptions({ kind: 'external-executors', capabilityContract: 'image.generate' })).rejects.toThrow();
+
+    // Reject targetRevision on overwrite input
+    expect(() => aiConfig.overwrite({
+      expectedRevision: '3',
+      capabilities: [{
+        capabilityContract: 'image.generate',
+        requiredFeatures: [],
+        route: { oneofKind: 'external', external: { executorRef: 'exec-comfy-local', targetRef: 'target-sdxl', targetRevision: '1' } },
+      } as never],
+    })).toThrow();
   });
 
   it('carries bounded speech conditions through Local and Cloud AIConfig projections', async () => {

@@ -335,9 +335,10 @@ const ADMITTED_REASON_METADATA_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 const FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS: ReadonlySet<string> = new Set([
-  'account', 'accountid', 'accesstoken', 'authorization', 'binding', 'bindingid',
-  'connectorgrant', 'connectorgrantid', 'credential', 'custody', 'custodymaterial',
-  'grantid', 'providercredential', 'refreshtoken', 'token',
+  'account', 'accountid', 'accesstoken', 'apipromptjson', 'authorization', 'baseurl',
+  'bearertoken', 'binding', 'bindingid', 'connectorgrant', 'connectorgrantid',
+  'credential', 'custody', 'custodymaterial', 'grantid', 'providercredential',
+  'refreshtoken', 'targetrevision', 'token',
 ]);
 
 const FORBIDDEN_PROJECTION_KEYS: ReadonlySet<string> = new Set([

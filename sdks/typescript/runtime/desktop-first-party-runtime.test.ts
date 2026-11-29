@@ -494,3 +494,38 @@ test('the Home machine product uses its admitted methods for model inventory and
   await assert.rejects(clients.machineProduct.audit.getRuntimeHealth({}), ownerFailure);
   assert.deepEqual(calls, ['/nimi.runtime.v1.RuntimeLocalService/ListModelAssets', '/nimi.runtime.v1.RuntimeAuditService/GetRuntimeHealth']);
 });
+
+test('the Home account product exposes all 9 ExternalExecutor management RPCs', async () => {
+  const calls: string[] = [];
+  const clients = createNimiDesktopFirstPartyRuntimeClients({
+    appId: 'nimi.desktop',
+    transport: {
+      async unary<Response>(req: CoreUnaryRequest): Promise<Response> {
+        calls.push(req.methodId);
+        return { executors: [], nextPageToken: '' } as Response;
+      },
+      async *serverStream<Response>(): AsyncIterable<Response> {
+        throw new Error('unexpected stream');
+      },
+    },
+  });
+  assert.deepEqual(Object.keys(clients.accountProduct.externalExecutors).sort(), [
+    'createExternalExecutor',
+    'deleteExternalExecutor',
+    'deleteExternalTarget',
+    'discoverExternalTargets',
+    'listExternalExecutors',
+    'listExternalTargets',
+    'saveExternalTarget',
+    'testExternalExecutor',
+    'updateExternalExecutor',
+  ]);
+  await clients.accountProduct.externalExecutors.listExternalExecutors({
+    pageSize: 20,
+    pageToken: '',
+    adapterKindFilter: 0,
+    localityFilter: 0,
+    statusFilter: 0,
+  });
+  assert.deepEqual(calls, ['/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalExecutors']);
+});

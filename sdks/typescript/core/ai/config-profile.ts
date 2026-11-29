@@ -87,6 +87,14 @@ export interface NimiCloudAIConfigCapabilityInput {
   readonly providerModelTarget: NimiJsonObject;
 }
 
+export interface NimiExternalAIConfigCapabilityInput {
+  readonly capabilityContract: string;
+  readonly executorRef: string;
+  readonly targetRef: string;
+  readonly requiredFeatures?: readonly string[];
+  readonly defaults?: NimiJsonObject;
+}
+
 export interface NimiAppAIProfilePreview {
   /** Portable source remains non-committing until exact resources are selected. */
   readonly source: NimiPortableAIProfile;
@@ -284,6 +292,26 @@ export function createNimiLocalAIConfigCapabilityIntent(input: {
     requiredFeatures: [...parseRequiredFeatures(input.requiredFeatures, capabilityContract)],
     ...(input.defaults ? { defaults: toRuntimeStruct(normalizeJsonObject(input.defaults, 'Local defaults')) } : {}),
     route: { oneofKind: 'local', local: {} },
+  };
+}
+
+export function createNimiExternalAIConfigCapabilityIntent(
+  input: NimiExternalAIConfigCapabilityInput,
+): AIConfigCapabilityIntent {
+  const capabilityContract = requireText(input.capabilityContract, 'External CapabilityContract is required');
+  const executorRef = requireText(input.executorRef, 'External executorRef is required');
+  const targetRef = requireText(input.targetRef, 'External targetRef is required');
+  return {
+    capabilityContract,
+    requiredFeatures: [...parseRequiredFeatures(input.requiredFeatures, capabilityContract)],
+    ...(input.defaults ? { defaults: toRuntimeStruct(normalizeJsonObject(input.defaults, 'External defaults')) } : {}),
+    route: {
+      oneofKind: 'external',
+      external: {
+        executorRef,
+        targetRef,
+      },
+    },
   };
 }
 

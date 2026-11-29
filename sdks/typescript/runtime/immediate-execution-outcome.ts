@@ -7,10 +7,11 @@ export const NIMI_CALLER_MAY_RESUBMIT_ACTION_HINT = 'resubmit_request';
 export const NIMI_PRESENTATION_CANCELED_AFTER_COMPLETION_ACTION_HINT = 'presentation_canceled_after_owner_completion';
 export const NIMI_POST_TERMINAL_CLEANUP_ACTION_HINT = 'inspect_stream_cleanup_without_replaying_completed_request';
 export const NIMI_OUTCOME_UNCERTAIN_BILLING_NOTICE = 'Original request outcome is unknown and cloud charges may already have accrued. Confirm outcome and charges before starting a new request, which may incur additional charges.';
+export const NIMI_EXTERNAL_OUTCOME_UNCERTAIN_NOTICE = 'Original external request outcome is unknown and the external executor may still be running or may have incurred charges. Confirm the outcome before starting a new request.';
 const UNKNOWN_ROUTE_OUTCOME_NOTICE = 'The request outcome is unknown. If a cloud provider handled it, charges may already have accrued. Confirm the outcome before submitting again.';
 export const NIMI_LOCAL_OUTCOME_UNCERTAIN_NOTICE = 'Local request ended without terminal confirmation. Do not assume local execution has already stopped before starting a new request.';
 
-export type ImmediateExecutionRoute = 'local' | 'cloud' | 'unknown';
+export type ImmediateExecutionRoute = 'local' | 'cloud' | 'external' | 'unknown';
 
 const IMMEDIATE_EXECUTION_METHODS = new Set<string>([
   '/nimi.runtime.v1.RuntimeAiService/ExecuteScenario',
@@ -69,7 +70,11 @@ export function isImmediateExecutionMethod(methodId: string): boolean {
 }
 
 export function ensureOutcomeUncertainMessage(message: string, route: ImmediateExecutionRoute = 'unknown'): string {
-  const notice = route === 'cloud' ? NIMI_OUTCOME_UNCERTAIN_BILLING_NOTICE : UNKNOWN_ROUTE_OUTCOME_NOTICE;
+  const notice = route === 'cloud'
+    ? NIMI_OUTCOME_UNCERTAIN_BILLING_NOTICE
+    : route === 'external'
+      ? NIMI_EXTERNAL_OUTCOME_UNCERTAIN_NOTICE
+      : UNKNOWN_ROUTE_OUTCOME_NOTICE;
   const trimmed = String(message || '').trim();
   const lower = trimmed.toLowerCase();
   if ((lower.includes('unknown') || lower.includes('uncertain')) && (lower.includes('charge') || lower.includes('bill'))) {
@@ -149,14 +154,27 @@ function isExplicitCloudRouteRequest(requestBody: unknown): boolean {
   return (head as { readonly routePolicy?: unknown }).routePolicy === RoutePolicy.CLOUD;
 }
 
+function isExplicitExternalRouteRequest(requestBody: unknown): boolean {
+  if (!requestBody || typeof requestBody !== 'object') {
+    return false;
+  }
+  const head = (requestBody as { readonly head?: unknown }).head;
+  if (!head || typeof head !== 'object') {
+    return false;
+  }
+  return (head as { readonly routePolicy?: unknown }).routePolicy === RoutePolicy.EXTERNAL;
+}
+
 export function resolveImmediateExecutionRoute(
   routePolicy?: RoutePolicy,
   requestBody?: unknown,
 ): ImmediateExecutionRoute {
   if (routePolicy === RoutePolicy.LOCAL) return 'local';
   if (routePolicy === RoutePolicy.CLOUD) return 'cloud';
+  if (routePolicy === RoutePolicy.EXTERNAL) return 'external';
   if (isExplicitLocalRouteRequest(requestBody)) return 'local';
   if (isExplicitCloudRouteRequest(requestBody)) return 'cloud';
+  if (isExplicitExternalRouteRequest(requestBody)) return 'external';
   return 'unknown';
 }
 
@@ -332,7 +350,7 @@ function withOutcomeUncertain(
       cause: interruption.cause,
       resubmitDisposition: interruption.resubmitDisposition,
     },
-    ...(route === 'cloud' ? { route: 'cloud' } : {}),
+    ...(route === 'cloud' || route === 'external' ? { route } : {}),
     ...(canceled ? { canceled: true } : {}),
     ...(cancelReasonText ? { cancelReason: cancelReasonText } : {}),
   };
@@ -366,6 +384,7 @@ function withLocalOutcomeUnknown(
   delete details.interruption;
   const cleanedMessage = error.message
     .replace(NIMI_OUTCOME_UNCERTAIN_BILLING_NOTICE, '')
+    .replace(NIMI_EXTERNAL_OUTCOME_UNCERTAIN_NOTICE, '')
     .replace(UNKNOWN_ROUTE_OUTCOME_NOTICE, '')
     .trim();
   return createNimiError({

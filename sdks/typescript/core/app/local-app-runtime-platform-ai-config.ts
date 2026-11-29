@@ -90,11 +90,19 @@ export function validateCapabilityIntents(
     }
     if (intent.defaults !== undefined && !isRuntimeStruct(intent.defaults)) invalidIntent(`capability ${index} defaults`);
     const route = asRecord(intent.route);
-    if (!route || (route.oneofKind !== 'local' && route.oneofKind !== 'cloud')) invalidIntent(`capability ${index} route`);
+    if (!route || (route.oneofKind !== 'local' && route.oneofKind !== 'cloud' && route.oneofKind !== 'external')) invalidIntent(`capability ${index} route`);
     if (route.oneofKind === 'local') {
       assertExactKeys(route, ['oneofKind', 'local'], `AIConfig capability ${index} route`);
       const local = asRecord(route.local);
       assertExactKeys(local, [], `AIConfig capability ${index} local route`);
+      return;
+    }
+    if (route.oneofKind === 'external') {
+      assertExactKeys(route, ['oneofKind', 'external'], `AIConfig capability ${index} route`);
+      const external = asRecord(route.external);
+      assertExactKeys(external, ['executorRef', 'targetRef'], `AIConfig capability ${index} external route`);
+      requireText(external.executorRef, `ai_config_external_executor_ref_${index}`);
+      requireText(external.targetRef, `ai_config_external_target_ref_${index}`);
       return;
     }
     assertExactKeys(route, ['oneofKind', 'cloud'], `AIConfig capability ${index} route`);
@@ -142,13 +150,16 @@ function validateOptionsQuery(query: NimiAIConfigOptionsQuery): void {
       ? ['kind']
       : query.kind === 'cloud-targets'
         ? ['kind', 'capabilityContract', 'connectorRef', 'search']
-        : ['kind', 'capabilityContract', 'search'],
+        : query.kind === 'external-targets'
+          ? ['kind', 'capabilityContract', 'executorRef', 'search']
+          : ['kind', 'capabilityContract', 'search'],
     'AIConfig options query',
   );
-  if (!['local-loadouts', 'cloud-connectors', 'cloud-targets', 'preset-voices'].includes(query.kind)) invalidIntent('options query kind');
+  if (!['local-loadouts', 'cloud-connectors', 'cloud-targets', 'external-executors', 'external-targets', 'preset-voices'].includes(query.kind)) invalidIntent('options query kind');
   if (query.kind === 'preset-voices') return;
   requireText(query.capabilityContract, 'ai_config_options_capability_contract');
   if (query.kind === 'cloud-targets') requireText(query.connectorRef, 'ai_config_options_connector_ref');
+  if (query.kind === 'external-targets') requireText(query.executorRef, 'ai_config_options_executor_ref');
   if (query.search !== undefined && (typeof query.search !== 'string' || query.search.trim() !== query.search)) {
     invalidIntent('options search');
   }
@@ -193,7 +204,7 @@ function projectAppAIConfigOptions(value: unknown): NimiAIConfigOptionsResult {
   const result = asRecord(value);
   assertExactProjectionKeys(result, ['kind', 'options', 'truncated'], 'App AIConfig options');
   assertSafeProjection(result);
-  if (!['local-loadouts', 'cloud-connectors', 'cloud-targets', 'preset-voices'].includes(String(result.kind))
+  if (!['local-loadouts', 'cloud-connectors', 'cloud-targets', 'external-executors', 'external-targets', 'preset-voices'].includes(String(result.kind))
     || !Array.isArray(result.options) || typeof result.truncated !== 'boolean') {
     return localAppProjectionError('App AIConfig options');
   }
@@ -209,7 +220,9 @@ function projectAppAIConfigOptions(value: unknown): NimiAIConfigOptionsResult {
   }
   if (result.kind === 'local-loadouts') result.options.forEach(projectLocalOption);
   else if (result.kind === 'cloud-connectors') result.options.forEach(projectCloudConnectorOption);
-  else result.options.forEach(projectCloudTargetOption);
+  else if (result.kind === 'cloud-targets') result.options.forEach(projectCloudTargetOption);
+  else if (result.kind === 'external-executors') result.options.forEach(projectExternalExecutorOption);
+  else result.options.forEach(projectExternalTargetOption);
   return Object.freeze({
     kind: result.kind,
     options: Object.freeze([...result.options]),
@@ -249,13 +262,21 @@ function projectCapabilityIntent(value: unknown, index: number): void {
     localAppProjectionError(`App AIConfig capability ${index} features`);
   }
   const route = asRecord(intent.route);
-  if (!route || (route.oneofKind !== 'local' && route.oneofKind !== 'cloud')) {
+  if (!route || (route.oneofKind !== 'local' && route.oneofKind !== 'cloud' && route.oneofKind !== 'external')) {
     localAppProjectionError(`App AIConfig capability ${index} route`);
   }
   if (route.oneofKind === 'local') {
     assertExactProjectionKeys(route, ['oneofKind', 'local'], `App AIConfig capability ${index} Local route`);
     const local = asRecord(route.local);
     assertExactProjectionKeys(local, [], `App AIConfig capability ${index} Local route marker`);
+    return;
+  }
+  if (route.oneofKind === 'external') {
+    assertExactProjectionKeys(route, ['oneofKind', 'external'], `App AIConfig capability ${index} External route`);
+    const external = asRecord(route.external);
+    assertExactProjectionKeys(external, ['executorRef', 'targetRef'], `App AIConfig capability ${index} External resource`);
+    projectionText(external.executorRef, `App AIConfig capability ${index} executorRef`);
+    projectionText(external.targetRef, `App AIConfig capability ${index} targetRef`);
     return;
   }
   assertExactProjectionKeys(route, ['oneofKind', 'cloud'], `App AIConfig capability ${index} Cloud route`);
@@ -303,6 +324,12 @@ function projectEffectiveSelection(value: unknown, index: number): void {
       assertExactProjectionKeys(cloud, ['connector', 'target'], `App AIConfig effective selection ${index} Cloud resource`);
       projectCloudConnectorOption(cloud.connector, index);
       projectCloudTargetOption(cloud.target, index);
+    } else if (resource.oneofKind === 'external') {
+      assertExactProjectionKeys(resource, ['oneofKind', 'external'], `App AIConfig effective selection ${index} External resource`);
+      const external = asRecord(resource.external);
+      assertExactProjectionKeys(external, ['executor', 'target'], `App AIConfig effective selection ${index} External resource`);
+      projectExternalExecutorOption(external.executor, index);
+      projectExternalTargetOption(external.target, index);
     } else {
       localAppProjectionError(`App AIConfig effective selection ${index} resource kind`);
     }
@@ -370,6 +397,70 @@ function projectCloudTargetOption(value: unknown, index: number): void {
   if (!asRecord(option.providerModelTarget) || !Array.isArray(option.supportedFeatures)
     || !Array.isArray(option.reasons) || !['ready', 'blocked'].includes(String(option.state))) {
     localAppProjectionError(`App AIConfig Cloud target option ${index}`);
+  }
+}
+
+function projectExternalExecutorOption(value: unknown, index: number): void {
+  const option = asRecord(value);
+  assertExactProjectionKeys(
+    option,
+    ['executorRef', 'displayName', 'adapterKind', 'locality', 'state', 'reasons'],
+    `App AIConfig External executor option ${index}`,
+  );
+  projectionText(option.executorRef, `App AIConfig External executor option ${index} ref`);
+  projectionText(option.displayName, `App AIConfig External executor option ${index} displayName`);
+  if (!['comfyui_server', 'comfy_api_v2', 'ollama'].includes(String(option.adapterKind))
+    || !['same_host', 'lan', 'cloud'].includes(String(option.locality))
+    || !Array.isArray(option.reasons)
+    || option.reasons.some((reason) => typeof reason !== 'string' || !reason || reason.trim() !== reason)
+    || !['ready', 'blocked'].includes(String(option.state))) {
+    localAppProjectionError(`App AIConfig External executor option ${index}`);
+  }
+}
+
+function projectExternalTargetOption(value: unknown, index: number): void {
+  const option = asRecord(value);
+  if (option && Object.hasOwn(option, 'textBehaviors')) {
+    if (option.capabilityContract !== 'text.generate'
+      || !Array.isArray(option.textBehaviors)
+      || !option.textBehaviors.every(validTextBehaviorProjection)) {
+      localAppProjectionError(`App AIConfig External target option ${index} textBehaviors`);
+    }
+  }
+  assertExactProjectionKeys(option, [
+    'executorRef', 'targetRef', 'displayName', 'capabilityContract', 'adapterKind', 'locality',
+    'supportedFeatures', 'state', 'reasons',
+    ...(option && Object.hasOwn(option, 'contentSha256') ? ['contentSha256'] : []),
+    ...(option && Object.hasOwn(option, 'modelName') ? ['modelName'] : []),
+    ...(option && Object.hasOwn(option, 'contextLength') ? ['contextLength'] : []),
+    ...(option && Object.hasOwn(option, 'embeddingDimensions') ? ['embeddingDimensions'] : []),
+    ...(option && Object.hasOwn(option, 'textBehaviors') ? ['textBehaviors'] : []),
+  ], `App AIConfig External target option ${index}`);
+  projectionText(option.executorRef, `App AIConfig External target option ${index} executorRef`);
+  projectionText(option.targetRef, `App AIConfig External target option ${index} targetRef`);
+  projectionText(option.displayName, `App AIConfig External target option ${index} displayName`);
+  projectionText(option.capabilityContract, `App AIConfig External target option ${index} capability`);
+  if (Object.hasOwn(option, 'contentSha256')) {
+    projectionText(option.contentSha256, `App AIConfig External target option ${index} contentSha256`);
+  }
+  if (Object.hasOwn(option, 'modelName')) {
+    projectionText(option.modelName, `App AIConfig External target option ${index} modelName`);
+  }
+  if (Object.hasOwn(option, 'contextLength')
+    && (typeof option.contextLength !== 'number' || !Number.isSafeInteger(option.contextLength) || option.contextLength <= 0)) {
+    localAppProjectionError(`App AIConfig External target option ${index} contextLength`);
+  }
+  if (Object.hasOwn(option, 'embeddingDimensions')
+    && (typeof option.embeddingDimensions !== 'number' || !Number.isSafeInteger(option.embeddingDimensions) || option.embeddingDimensions <= 0)) {
+    localAppProjectionError(`App AIConfig External target option ${index} embeddingDimensions`);
+  }
+  if (!['comfyui_server', 'comfy_api_v2', 'ollama'].includes(String(option.adapterKind))
+    || !['same_host', 'lan', 'cloud'].includes(String(option.locality))
+    || !validCanonicalStrings(option.supportedFeatures)
+    || !Array.isArray(option.reasons)
+    || option.reasons.some((reason) => typeof reason !== 'string' || !reason || reason.trim() !== reason)
+    || !['ready', 'blocked'].includes(String(option.state))) {
+    localAppProjectionError(`App AIConfig External target option ${index}`);
   }
 }
 

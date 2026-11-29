@@ -11,6 +11,11 @@ import {
   GetAppAIConfigResponse,
   ListAppAIConfigOptionsResponse,
 } from '../../core-generated/runtime-protobuf/runtime/v1/capability_configuration';
+import {
+  ExternalExecutorAdapterKind,
+  ExternalExecutorLocality,
+} from '../../core-generated/runtime-protobuf/runtime/v1/external_executor';
+import { createNimiExternalAIConfigCapabilityIntent } from './config-profile';
 
 test('formal Local App AIConfig derives owner without a caller selector', async () => {
 	const requests: unknown[] = [];
@@ -280,4 +285,148 @@ test('effective text context capacity preserves unknown and rejects invalid wire
   await assert.rejects(() => client.get(), /capacity is invalid/u);
   state = AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY;
   for (window of ['0', '9007199254740992']) await assert.rejects(() => client.get(), /capacity is invalid/u);
+});
+
+test('App AIConfig client supports External route round-trip, options, effective selection, and fail-closed validation', async () => {
+  const owner = createNimiAppAIConfigOwner('app.external');
+  const requests: unknown[] = [];
+  const externalIntent = createNimiExternalAIConfigCapabilityIntent({
+    capabilityContract: 'image.generate',
+    executorRef: 'exec-comfy-local',
+    targetRef: 'target-sdxl',
+    requiredFeatures: ['input.image'],
+  });
+  const executorProto = {
+    executorRef: 'exec-comfy-local',
+    displayName: 'Local ComfyUI',
+    adapterKind: ExternalExecutorAdapterKind.COMFYUI_SERVER,
+    locality: ExternalExecutorLocality.SAME_HOST,
+    state: AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY,
+    reasons: [],
+  };
+  const targetProto = {
+    executorRef: 'exec-comfy-local',
+    targetRef: 'target-sdxl',
+    displayName: 'SDXL Base Workflow',
+    capabilityContract: 'image.generate',
+    adapterKind: ExternalExecutorAdapterKind.COMFYUI_SERVER,
+    locality: ExternalExecutorLocality.SAME_HOST,
+    supportedFeatures: ['input.image'],
+    state: AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY,
+    reasons: [],
+    contentSha256: 'a'.repeat(64),
+    modelName: '',
+    textBehaviors: [],
+  };
+  const decodedGet = GetAppAIConfigResponse.fromBinary(GetAppAIConfigResponse.toBinary(GetAppAIConfigResponse.create({
+    config: { owner, capabilities: [externalIntent] },
+    revision: '2',
+    effectiveSelections: [{
+      capabilityContract: 'image.generate',
+      state: AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY,
+      resource: {
+        oneofKind: 'external',
+        external: {
+          executor: executorProto,
+          target: targetProto,
+        },
+      },
+      reasons: [],
+    }],
+  })));
+  const decodedExecutors = ListAppAIConfigOptionsResponse.fromBinary(ListAppAIConfigOptionsResponse.toBinary(
+    ListAppAIConfigOptionsResponse.create({
+      result: { oneofKind: 'externalExecutors', externalExecutors: { options: [executorProto] } },
+      truncated: false,
+    }),
+  ));
+  const decodedTargets = ListAppAIConfigOptionsResponse.fromBinary(ListAppAIConfigOptionsResponse.toBinary(
+    ListAppAIConfigOptionsResponse.create({
+      result: { oneofKind: 'externalTargets', externalTargets: { options: [targetProto] } },
+      truncated: false,
+    }),
+  ));
+
+  const client = createNimiAppAIConfigClient({
+    appId: 'app.external',
+    runtime: {
+      async getAppAIConfig() { return decodedGet; },
+      async overwriteAppAIConfig(request) {
+        requests.push(request);
+        return { config: request.config, revision: '3', committed: true, reasonCode: 0 };
+      },
+      async listAppAIConfigOptions(request) {
+        requests.push(request);
+        if (request.query.oneofKind === 'externalExecutors') return decodedExecutors;
+        if (request.query.oneofKind === 'externalTargets') return decodedTargets;
+        return { result: { oneofKind: undefined }, truncated: false };
+      },
+    },
+  });
+
+  const snapshot = await client.get();
+  assert.equal(snapshot.config?.capabilities[0]?.route.oneofKind, 'external');
+  if (snapshot.config?.capabilities[0]?.route.oneofKind !== 'external') assert.fail('expected external route');
+  assert.deepEqual(snapshot.config.capabilities[0].route.external, {
+    executorRef: 'exec-comfy-local',
+    targetRef: 'target-sdxl',
+  });
+  const selection = snapshot.effectiveSelections[0];
+  assert.equal(selection?.resource?.oneofKind, 'external');
+  if (selection?.resource?.oneofKind !== 'external') assert.fail('expected external resource');
+  assert.deepEqual(selection.resource.external.executor, {
+    executorRef: 'exec-comfy-local',
+    displayName: 'Local ComfyUI',
+    adapterKind: 'comfyui_server',
+    locality: 'same_host',
+    state: 'ready',
+    reasons: [],
+  });
+  assert.deepEqual(selection.resource.external.target, {
+    executorRef: 'exec-comfy-local',
+    targetRef: 'target-sdxl',
+    displayName: 'SDXL Base Workflow',
+    capabilityContract: 'image.generate',
+    adapterKind: 'comfyui_server',
+    locality: 'same_host',
+    supportedFeatures: ['input.image'],
+    state: 'ready',
+    reasons: [],
+    contentSha256: 'a'.repeat(64),
+  });
+  assert.equal('baseUrl' in selection.resource.external.executor, false);
+  assert.equal('apiPromptJson' in selection.resource.external.target, false);
+
+  const executors = await client.listOptions({ kind: 'external-executors', capabilityContract: 'image.generate' });
+  assert.equal(executors.kind, 'external-executors');
+  if (executors.kind !== 'external-executors') assert.fail('expected external-executors');
+  assert.equal(executors.options[0]?.adapterKind, 'comfyui_server');
+  assert.equal(executors.options[0]?.locality, 'same_host');
+
+  const targets = await client.listOptions({
+    kind: 'external-targets',
+    capabilityContract: 'image.generate',
+    executorRef: 'exec-comfy-local',
+  });
+  assert.equal(targets.kind, 'external-targets');
+  if (targets.kind !== 'external-targets') assert.fail('expected external-targets');
+  assert.equal(targets.options[0]?.targetRef, 'target-sdxl');
+
+  const saved = await client.overwrite({ expectedRevision: '2', capabilities: [externalIntent] });
+  assert.equal(saved.outcome, 'committed');
+
+  await assert.rejects(
+    () => client.overwrite({
+      expectedRevision: '2',
+      capabilities: [{
+        capabilityContract: 'image.generate',
+        requiredFeatures: [],
+        route: {
+          oneofKind: 'external',
+          external: { executorRef: 'exec-comfy-local', targetRef: 'target-sdxl', targetRevision: '1' },
+        },
+      } as never],
+    }),
+    /must contain only executorRef and targetRef/u,
+  );
 });

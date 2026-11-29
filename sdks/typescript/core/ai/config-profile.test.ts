@@ -8,6 +8,7 @@ import {
 import {
   createNimiAppAIProfileClient,
   createNimiCloudAIConfigCapabilityIntent,
+  createNimiExternalAIConfigCapabilityIntent,
   parseNimiPortableAIProfile,
   projectNimiPortableLoadoutIntent,
   runtimeAIConfigStructToJson,
@@ -87,6 +88,33 @@ test('Cloud AIConfig constructor rejects alias or incomplete durable target iden
     implementation,
     providerModelTarget: { provider: 'openai', providerModelId: 'gpt-test' },
   }), /remoteModelCatalogId is required/u);
+});
+
+test('External AIConfig constructor carries only executorRef and targetRef', () => {
+  const intent = createNimiExternalAIConfigCapabilityIntent({
+    capabilityContract: 'image.generate',
+    executorRef: 'exec-comfy-local',
+    targetRef: 'target-sdxl',
+    requiredFeatures: ['input.image'],
+    defaults: { seed: 42 },
+  });
+  assert.equal(intent.route.oneofKind, 'external');
+  if (intent.route.oneofKind !== 'external') assert.fail('expected External intent');
+  assert.deepEqual(intent.route.external, {
+    executorRef: 'exec-comfy-local',
+    targetRef: 'target-sdxl',
+  });
+  assert.deepEqual(runtimeAIConfigStructToJson(intent.defaults), { seed: 42 });
+  assert.throws(() => createNimiExternalAIConfigCapabilityIntent({
+    capabilityContract: 'image.generate',
+    executorRef: '   ',
+    targetRef: 'target-sdxl',
+  }), /executorRef is required/u);
+  assert.throws(() => createNimiExternalAIConfigCapabilityIntent({
+    capabilityContract: 'image.generate',
+    executorRef: 'exec-comfy-local',
+    targetRef: '',
+  }), /targetRef is required/u);
 });
 
 test('portable Cloud AIProfile uses the same exact provider-model target contract', () => {

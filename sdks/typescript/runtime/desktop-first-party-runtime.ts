@@ -181,6 +181,16 @@ export type NimiDesktopAccountProductRuntimeClient = {
     | 'deleteConnector'
     | 'testConnector'
     | 'listConnectorModels'>;
+  readonly externalExecutors: Pick<DesktopAccountProductRuntimeMethods,
+    | 'createExternalExecutor'
+    | 'updateExternalExecutor'
+    | 'deleteExternalExecutor'
+    | 'listExternalExecutors'
+    | 'testExternalExecutor'
+    | 'discoverExternalTargets'
+    | 'saveExternalTarget'
+    | 'deleteExternalTarget'
+    | 'listExternalTargets'>;
   readonly appMessages: Pick<DesktopAccountProductRuntimeMethods,
     | 'sendAppMessage'
     | 'subscribeAppMessages'>;
@@ -604,6 +614,17 @@ export function createNimiDesktopFirstPartyRuntimeClients(
         deleteConnector: runtime.connectors.deleteConnector,
         testConnector: runtime.connectors.testConnector,
         listConnectorModels: runtime.connectors.listConnectorModels,
+      }),
+      externalExecutors: Object.freeze({
+        createExternalExecutor: protectedGenerated.createExternalExecutor.bind(protectedGenerated),
+        updateExternalExecutor: protectedGenerated.updateExternalExecutor.bind(protectedGenerated),
+        deleteExternalExecutor: protectedGenerated.deleteExternalExecutor.bind(protectedGenerated),
+        listExternalExecutors: protectedGenerated.listExternalExecutors.bind(protectedGenerated),
+        testExternalExecutor: protectedGenerated.testExternalExecutor.bind(protectedGenerated),
+        discoverExternalTargets: protectedGenerated.discoverExternalTargets.bind(protectedGenerated),
+        saveExternalTarget: protectedGenerated.saveExternalTarget.bind(protectedGenerated),
+        deleteExternalTarget: protectedGenerated.deleteExternalTarget.bind(protectedGenerated),
+        listExternalTargets: protectedGenerated.listExternalTargets.bind(protectedGenerated),
       }),
       appMessages: Object.freeze({
         sendAppMessage: runtime.appMessages.sendAppMessage,

@@ -160,13 +160,17 @@ export async function collectNimiTextStream(events: AsyncIterable<NimiRunEvent>)
         observedRoute = 'local';
       } else if (event.routeDecision === 'cloud') {
         observedRoute = 'cloud';
+      } else if (event.routeDecision === 'external') {
+        observedRoute = 'external';
       }
     } else if (event.type === 'error') {
       const route: ImmediateExecutionRoute = event.routeDecision === 'local'
         ? 'local'
         : event.routeDecision === 'cloud'
           ? 'cloud'
-          : observedRoute;
+          : event.routeDecision === 'external'
+            ? 'external'
+            : observedRoute;
       const localUnknown = route === 'local' && (
         event.actionHint === NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT
         || event.code === 'SDK_AI_STREAM_TERMINAL_EVIDENCE_MISSING'
@@ -186,7 +190,7 @@ export async function collectNimiTextStream(events: AsyncIterable<NimiRunEvent>)
       }
       const outcomeUncertain = event.interruption?.resubmitDisposition === 'outcome-uncertain';
       throw createNimiError({
-        message: outcomeUncertain ? ensureOutcomeUncertainMessage(event.message) : event.message,
+        message: outcomeUncertain ? ensureOutcomeUncertainMessage(event.message, route) : event.message,
         code: event.code,
         reasonCode: event.code,
         actionHint: outcomeUncertain
@@ -201,7 +205,7 @@ export async function collectNimiTextStream(events: AsyncIterable<NimiRunEvent>)
               cause: event.interruption.cause,
               resubmitDisposition: event.interruption.resubmitDisposition,
             },
-            ...(route === 'cloud' ? { route: 'cloud' } : {}),
+            ...(route === 'cloud' || route === 'external' ? { route } : {}),
           },
         } : {}),
         ...(event.cause !== undefined ? { cause: event.cause } : {}),
@@ -230,13 +234,13 @@ export async function collectNimiTextStream(events: AsyncIterable<NimiRunEvent>)
     }
     const interruption = { cause: 'unspecified' as const, resubmitDisposition: 'outcome-uncertain' as const };
     throw createNimiError({
-      message: ensureOutcomeUncertainMessage('Nimi stream ended without done evidence'),
+      message: ensureOutcomeUncertainMessage('Nimi stream ended without done evidence', observedRoute),
       code: 'SDK_AI_STREAM_TERMINAL_EVIDENCE_MISSING',
       reasonCode: 'SDK_AI_STREAM_TERMINAL_EVIDENCE_MISSING',
       actionHint: NIMI_OUTCOME_UNCERTAIN_ACTION_HINT,
       retryable: false,
       interruption,
-      details: { interruption, ...(observedRoute === 'cloud' ? { route: 'cloud' } : {}) },
+      details: { interruption, ...(observedRoute === 'cloud' || observedRoute === 'external' ? { route: observedRoute } : {}) },
       source: 'sdk',
     });
   }

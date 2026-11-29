@@ -38,9 +38,10 @@ const MAX_TEXT_CANDIDATE_PROMPT_BYTES = 64 * 1024;
 const MAX_TEXT_CANDIDATE_TOKENS = 4096;
 const LOCAL_APP_PRESENTATION_COMMIT_MAX_BYTES = 32 * 1024 * 1024;
 const FORBIDDEN_PORTABLE_APP_AI_CONFIG_FIELDS = new Set([
-  'account', 'accountid', 'accesstoken', 'authorization', 'binding', 'bindingid',
-  'connectorgrant', 'connectorgrantid', 'credential', 'custody', 'custodymaterial',
-  'grantid', 'owner', 'appid', 'providercredential', 'refreshtoken', 'token',
+  'account', 'accountid', 'accesstoken', 'apipromptjson', 'authorization', 'baseurl',
+  'bearertoken', 'binding', 'bindingid', 'connectorgrant', 'connectorgrantid',
+  'credential', 'custody', 'custodymaterial', 'grantid', 'owner', 'appid',
+  'providercredential', 'refreshtoken', 'targetrevision', 'token',
 ]);
 const FORBIDDEN_RENDERER_FIELDS = new Set([
   'endpoint', 'authorization', 'token', 'localAppPrincipalId', 'localAppRecordId',
@@ -463,6 +464,7 @@ function validatePayload(
       }
       assertNoPortableAppAIConfigFields(payload.capabilities, command);
       validateJsonValue(payload.capabilities, command, 4 * 1024 * 1024);
+      validateAIConfigCapabilities(payload.capabilities, command);
       return {
         ...(payload.record===undefined?{}:{record:validateAIConfigEdit(payload.record)}),
         expectedRevision: payload.expectedRevision,
@@ -479,6 +481,7 @@ function validatePayload(
       }
       assertNoPortableAppAIConfigFields(payload.capabilities, command);
       validateJsonValue(payload.capabilities, command, 4 * 1024 * 1024);
+      validateAIConfigCapabilities(payload.capabilities, command);
       return {
         expectedRevision: payload.expectedRevision,
         capabilities: payload.capabilities as NimiElectronLocalAppRecord[string],
@@ -1205,6 +1208,85 @@ function presentationIntentPayload(
   return projected;
 }
 
+function validateAIConfigCapabilities(capabilities: readonly unknown[], command: string): void {
+  for (let index = 0; index < capabilities.length; index += 1) {
+    const entry = capabilities[index];
+    if (!isPlainRecord(entry)) {
+      throw invalidPayload(command, `capabilities[${index}] is invalid`);
+    }
+    assertAllowedKeys(
+      entry,
+      ['capabilityContract', 'requiredFeatures', 'defaults', 'route'],
+      ['capabilityContract', 'requiredFeatures', 'route'],
+      command,
+    );
+    requiredText(entry.capabilityContract, `capabilities[${index}].capabilityContract`, command, MAX_IDENTIFIER_LENGTH);
+    if (!Array.isArray(entry.requiredFeatures)) {
+      throw invalidPayload(command, `capabilities[${index}].requiredFeatures is invalid`);
+    }
+    for (const feature of entry.requiredFeatures) {
+      requiredText(feature, `capabilities[${index}].requiredFeatures`, command, MAX_IDENTIFIER_LENGTH);
+    }
+    if (entry.defaults !== undefined && !isPlainRecord(entry.defaults)) {
+      throw invalidPayload(command, `capabilities[${index}].defaults is invalid`);
+    }
+    validateAIConfigRoute(entry.route, index, command);
+  }
+}
+
+function validateAIConfigRoute(value: unknown, index: number, command: string): void {
+  if (!isPlainRecord(value)) {
+    throw invalidPayload(command, `capabilities[${index}].route is invalid`);
+  }
+  if (value.oneofKind === 'local') {
+    assertExactKeys(value, ['oneofKind', 'local'], command);
+    if (!isPlainRecord(value.local)) {
+      throw invalidPayload(command, `capabilities[${index}].route.local is invalid`);
+    }
+    assertExactKeys(value.local, [], command);
+    return;
+  }
+  if (value.oneofKind === 'cloud') {
+    assertExactKeys(value, ['oneofKind', 'cloud'], command);
+    if (!isPlainRecord(value.cloud)) {
+      throw invalidPayload(command, `capabilities[${index}].route.cloud is invalid`);
+    }
+    assertAllowedKeys(
+      value.cloud,
+      ['connectorRef', 'implementation', 'providerModelTarget'],
+      ['connectorRef', 'implementation'],
+      command,
+    );
+    requiredText(value.cloud.connectorRef, 'connectorRef', command, MAX_IDENTIFIER_LENGTH);
+    if (!isPlainRecord(value.cloud.implementation)) {
+      throw invalidPayload(command, `capabilities[${index}].route.cloud.implementation is invalid`);
+    }
+    assertExactKeys(
+      value.cloud.implementation,
+      ['implementationId', 'driverId', 'driverDialect'],
+      command,
+    );
+    requiredText(value.cloud.implementation.implementationId, 'implementationId', command, MAX_IDENTIFIER_LENGTH);
+    requiredText(value.cloud.implementation.driverId, 'driverId', command, MAX_IDENTIFIER_LENGTH);
+    requiredText(value.cloud.implementation.driverDialect, 'driverDialect', command, MAX_IDENTIFIER_LENGTH);
+    if (value.cloud.providerModelTarget !== undefined && !isPlainRecord(value.cloud.providerModelTarget)) {
+      throw invalidPayload(command, `capabilities[${index}].route.cloud.providerModelTarget is invalid`);
+    }
+    return;
+  }
+  if (value.oneofKind === 'external') {
+    assertExactKeys(value, ['oneofKind', 'external'], command);
+    if (!isPlainRecord(value.external)) {
+      throw invalidPayload(command, `capabilities[${index}].route.external is invalid`);
+    }
+    assertExactKeys(value.external, ['executorRef', 'targetRef'], command);
+    requiredText(value.external.executorRef, 'executorRef', command, MAX_IDENTIFIER_LENGTH);
+    requiredText(value.external.targetRef, 'targetRef', command, MAX_IDENTIFIER_LENGTH);
+    return;
+  }
+  throw invalidPayload(command, `capabilities[${index}].route is invalid`);
+}
+
 function aiConfigOptionsPayload(
   payload: Readonly<Record<string, unknown>>,
   command: string,
@@ -1217,14 +1299,22 @@ function aiConfigOptionsPayload(
     }
     return { kind, capabilityContract: '', search: '' };
   }
-  if (kind !== 'local-loadouts' && kind !== 'cloud-connectors' && kind !== 'cloud-targets') {
+  if (
+    kind !== 'local-loadouts'
+    && kind !== 'cloud-connectors'
+    && kind !== 'cloud-targets'
+    && kind !== 'external-executors'
+    && kind !== 'external-targets'
+  ) {
     throw invalidPayload(command, 'AIConfig options kind is invalid');
   }
   assertExactKeys(
     payload,
     kind === 'cloud-targets'
       ? ['kind', 'capabilityContract', 'connectorRef', 'search']
-      : ['kind', 'capabilityContract', 'search'],
+      : kind === 'external-targets'
+        ? ['kind', 'capabilityContract', 'executorRef', 'search']
+        : ['kind', 'capabilityContract', 'search'],
     command,
   );
   return {
@@ -1232,6 +1322,9 @@ function aiConfigOptionsPayload(
     capabilityContract: requiredText(payload.capabilityContract, 'capabilityContract', command, MAX_IDENTIFIER_LENGTH),
     ...(kind === 'cloud-targets'
       ? { connectorRef: requiredText(payload.connectorRef, 'connectorRef', command, MAX_IDENTIFIER_LENGTH) }
+      : {}),
+    ...(kind === 'external-targets'
+      ? { executorRef: requiredText(payload.executorRef, 'executorRef', command, MAX_IDENTIFIER_LENGTH) }
       : {}),
     search: optionalExactText(payload.search, 'search', command, 256),
   };

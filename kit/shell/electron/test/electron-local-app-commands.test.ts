@@ -1196,6 +1196,105 @@ describe('Electron local-app standard-shell operations', () => {
     expect(calls).toHaveLength(17);
   });
 
+  it('admits External AIConfig options and overwrite routes while rejecting forbidden or unknown fields', async () => {
+    const ipcMain = new FakeIpcMain();
+    const calls: unknown[] = [];
+    registerBridge(ipcMain, calls);
+
+    const validOptions = [
+      ['local-app.aiConfigLocalOptions', 'aiConfigLocalOptions', { kind: 'external-executors', capabilityContract: 'image.generate', search: '' }],
+      ['local-app.aiConfigLocalOptions', 'aiConfigLocalOptions', { kind: 'external-executors', capabilityContract: 'text.generate', search: 'ollama' }],
+      ['local-app.aiConfigLocalOptions', 'aiConfigLocalOptions', { kind: 'external-targets', capabilityContract: 'image.generate', executorRef: 'exec-comfy-1', search: '' }],
+      ['local-app.aiConfigLocalOptions', 'aiConfigLocalOptions', { kind: 'external-targets', capabilityContract: 'text.embed', executorRef: 'exec-ollama-1', search: 'nomic' }],
+      ['local-app.sharedAgentAIConfigLocalOptions', 'sharedAgentAIConfigLocalOptions', { kind: 'external-executors', capabilityContract: 'text.generate', search: '' }],
+      ['local-app.sharedAgentAIConfigLocalOptions', 'sharedAgentAIConfigLocalOptions', { kind: 'external-targets', capabilityContract: 'text.generate', executorRef: 'exec-ollama-1', search: 'qwen' }],
+    ] as const;
+    for (const [operation, method, payload] of validOptions) {
+      await expect(invokeBridge(ipcMain, createInvokeEvent().event, {
+        command: NIMI_STANDARD_SHELL_COMMANDS[operation],
+        payload: { payload },
+      })).resolves.toBeDefined();
+      expect(calls.at(-1)).toEqual([method, payload]);
+    }
+    expect(calls).toHaveLength(validOptions.length);
+
+    for (const operation of ['local-app.aiConfigLocalOptions', 'local-app.sharedAgentAIConfigLocalOptions'] as const) {
+      for (const payload of [
+        { kind: 'external-executors', capabilityContract: '', search: '' },
+        { kind: 'external-executors', capabilityContract: 'image.generate', executorRef: 'exec-1', search: '' },
+        { kind: 'external-executors', capabilityContract: 'image.generate', connectorRef: 'conn-1', search: '' },
+        { kind: 'external-targets', capabilityContract: 'image.generate', search: '' },
+        { kind: 'external-targets', capabilityContract: 'image.generate', executorRef: '', search: '' },
+        { kind: 'external-targets', capabilityContract: 'image.generate', executorRef: ' exec-1 ', search: '' },
+        { kind: 'external-targets', capabilityContract: 'image.generate', executorRef: 'exec-1', connectorRef: 'conn-1', search: '' },
+        { kind: 'external-targets', capabilityContract: 'image.generate', executorRef: 'exec-1', search: '', extra: 'x' },
+      ]) {
+        await expect(invokeBridge(ipcMain, createInvokeEvent().event, {
+          command: NIMI_STANDARD_SHELL_COMMANDS[operation],
+          payload: { payload },
+        })).rejects.toMatchObject({ code: 'invalid-payload' });
+      }
+    }
+    expect(calls).toHaveLength(validOptions.length);
+
+    const validCapabilities = [
+      {
+        capabilityContract: 'image.generate',
+        requiredFeatures: [],
+        route: { oneofKind: 'external', external: { executorRef: 'exec-comfy-1', targetRef: 'target-sdxl' } },
+      },
+      {
+        capabilityContract: 'text.generate',
+        requiredFeatures: ['streaming'],
+        route: { oneofKind: 'local', local: {} },
+      },
+      {
+        capabilityContract: 'text.embed',
+        requiredFeatures: [],
+        route: {
+          oneofKind: 'cloud',
+          cloud: {
+            connectorRef: 'conn-1',
+            implementation: { implementationId: 'impl-1', driverId: 'driver-1', driverDialect: 'openai' },
+          },
+        },
+      },
+    ];
+    for (const [operation, method] of [
+      ['local-app.aiConfigOverwrite', 'aiConfigOverwrite'],
+      ['local-app.sharedAgentAIConfigOverwrite', 'sharedAgentAIConfigOverwrite'],
+    ] as const) {
+      await expect(invokeBridge(ipcMain, createInvokeEvent().event, {
+        command: NIMI_STANDARD_SHELL_COMMANDS[operation],
+        payload: { payload: { expectedRevision: '3', capabilities: validCapabilities } },
+      })).resolves.toBeDefined();
+      expect(calls.at(-1)).toEqual([method, { expectedRevision: '3', capabilities: validCapabilities }]);
+    }
+    const callsAfterValid = calls.length;
+
+    const invalidCapabilityLists = [
+      [{ capabilityContract: 'image.generate', requiredFeatures: [], route: { oneofKind: 'external', external: { executorRef: 'exec-1', targetRef: 'target-1', targetRevision: '1' } } }],
+      [{ capabilityContract: 'image.generate', requiredFeatures: [], route: { oneofKind: 'external', external: { executorRef: 'exec-1', targetRef: 'target-1', baseUrl: 'http://127.0.0.1:8188' } } }],
+      [{ capabilityContract: 'image.generate', requiredFeatures: [], route: { oneofKind: 'external', external: { executorRef: 'exec-1', targetRef: 'target-1', apiPromptJson: '{}' } } }],
+      [{ capabilityContract: 'image.generate', requiredFeatures: [], route: { oneofKind: 'external', external: { executorRef: 'exec-1', targetRef: 'target-1', bearerToken: 'secret' } } }],
+      [{ capabilityContract: 'image.generate', requiredFeatures: [], route: { oneofKind: 'external', external: { executorRef: 'exec-1', targetRef: 'target-1', extra: 'nope' } } }],
+      [{ capabilityContract: 'image.generate', requiredFeatures: [], route: { oneofKind: 'external', external: { executorRef: 'exec-1' } } }],
+      [{ capabilityContract: 'image.generate', requiredFeatures: [], route: { oneofKind: 'external', external: { targetRef: 'target-1' } } }],
+      [{ capabilityContract: 'image.generate', requiredFeatures: [], route: { oneofKind: 'external', external: { executorRef: ' exec-1', targetRef: 'target-1' } } }],
+      [{ capabilityContract: 'image.generate', requiredFeatures: [], defaults: { baseUrl: 'http://127.0.0.1:8188' }, route: { oneofKind: 'external', external: { executorRef: 'exec-1', targetRef: 'target-1' } } }],
+      [{ capabilityContract: 'image.generate', requiredFeatures: [], route: { oneofKind: 'unknown', external: { executorRef: 'exec-1', targetRef: 'target-1' } } }],
+    ];
+    for (const operation of ['local-app.aiConfigOverwrite', 'local-app.sharedAgentAIConfigOverwrite'] as const) {
+      for (const capabilities of invalidCapabilityLists) {
+        await expect(invokeBridge(ipcMain, createInvokeEvent().event, {
+          command: NIMI_STANDARD_SHELL_COMMANDS[operation],
+          payload: { payload: { expectedRevision: '3', capabilities } },
+        })).rejects.toMatchObject({ code: 'invalid-payload' });
+      }
+    }
+    expect(calls).toHaveLength(callsAfterValid);
+  });
+
   it('defaults and bounds opaque Memory pagination selectors before protected carriage', async () => {
     const ipcMain = new FakeIpcMain();
     const calls: unknown[] = [];

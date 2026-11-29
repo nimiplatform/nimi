@@ -8,14 +8,24 @@ import type {
   AIConfigCloudConnectorProjection,
   AIConfigCloudTargetProjection,
   AIConfigEffectiveSelection,
+  AIConfigExternalExecutorProjection,
+  AIConfigExternalTargetProjection,
   AIConfigLocalResourceProjection,
 } from '../core-generated/runtime-protobuf/runtime/v1/capability_configuration';
 import { AIConfigEffectiveState } from '../core-generated/runtime-protobuf/runtime/v1/capability_configuration';
+import {
+  ExternalExecutorAdapterKind,
+  ExternalExecutorLocality,
+} from '../core-generated/runtime-protobuf/runtime/v1/external_executor';
 import { Struct as RuntimeStruct } from '../core-generated/runtime-protobuf/google/protobuf/struct';
 import type {
   NimiAIConfigEffectiveSelection,
   NimiAIConfigCloudConnectorOption,
   NimiAIConfigCloudTargetOption,
+  NimiAIConfigExternalAdapterKind,
+  NimiAIConfigExternalExecutorOption,
+  NimiAIConfigExternalLocality,
+  NimiAIConfigExternalTargetOption,
   NimiAIConfigLocalLoadoutOption,
   NimiSharedLocalAgentAIConfigOptionsQuery,
   NimiSharedLocalAgentAIConfigOptionsResult,
@@ -45,7 +55,10 @@ import {
   type NimiPortableAIProfile,
   type NimiPortableAIProfileInput,
 } from '../core/ai/config-profile';
-import { assertRouteOnlyLocalAIConfigIntents } from '../core/ai/capability-configuration-local-intent.js';
+import {
+  assertExactExternalAIConfigIntents,
+  assertRouteOnlyLocalAIConfigIntents,
+} from '../core/ai/capability-configuration-local-intent.js';
 import { createNimiClientId, createNimiError } from '../types';
 import { withNimiRuntimeIdempotencyMetadata } from './scenario-jobs';
 import { projectNimiTextBehaviorCapabilities } from './text-behavior-projections';
@@ -204,6 +217,7 @@ export function createNimiSharedLocalAgentAISurface(
         inputError('Shared LocalAgent AIConfig capabilities must be an array');
       }
       assertRouteOnlyLocalAIConfigIntents(input.capabilities, inputError);
+      assertExactExternalAIConfigIntents(input.capabilities, inputError);
       requireRevision(input.expectedRevision, 'OverwriteSharedLocalAgentAIConfig');
       const method = requireMethod(runtime.agent.overwriteSharedLocalAgentAIConfig, 'overwriteSharedLocalAgentAIConfig');
       const subjectUserId = await resolveSubject(input.subjectUserId);
@@ -236,9 +250,10 @@ export function createNimiSharedLocalAgentAISurface(
 
     async listOptions(input: NimiSharedLocalAgentAIConfigOptionsInput, options?: RuntimeTypedCallOptions) {
       assertSharedAIConfigOptionsInputKeys(input);
-      if (!['local-loadouts', 'cloud-connectors', 'cloud-targets', 'preset-voices'].includes(input.kind)
+      if (!['local-loadouts', 'cloud-connectors', 'cloud-targets', 'external-executors', 'external-targets', 'preset-voices'].includes(input.kind)
         || (input.kind !== 'preset-voices' && !normalizeNimiRuntimeAgentText(input.capabilityContract))
         || (input.kind === 'cloud-targets' && !normalizeNimiRuntimeAgentText(input.connectorRef))
+        || (input.kind === 'external-targets' && !normalizeNimiRuntimeAgentText(input.executorRef))
         || ('search' in input && input.search !== undefined && input.search.trim() !== input.search)) {
         inputError('Shared LocalAgent AIConfig options query is invalid');
       }
@@ -253,7 +268,11 @@ export function createNimiSharedLocalAgentAISurface(
               ? { oneofKind: 'cloudConnectors', cloudConnectors: { capabilityContract: input.capabilityContract, search: input.search ?? '' } }
               : input.kind === 'cloud-targets'
                 ? { oneofKind: 'cloudTargets', cloudTargets: { capabilityContract: input.capabilityContract, connectorRef: input.connectorRef, search: input.search ?? '' } }
-                : { oneofKind: 'presetVoices', presetVoices: {} },
+                : input.kind === 'external-executors'
+                  ? { oneofKind: 'externalExecutors', externalExecutors: { capabilityContract: input.capabilityContract, search: input.search ?? '' } }
+                  : input.kind === 'external-targets'
+                    ? { oneofKind: 'externalTargets', externalTargets: { capabilityContract: input.capabilityContract, executorRef: input.executorRef, search: input.search ?? '' } }
+                    : { oneofKind: 'presetVoices', presetVoices: {} },
         }, mergeSharedAIConfigCallOptions(callOptions, options))
       ));
       if (input.kind === 'local-loadouts' && response.result.oneofKind === 'localLoadouts') {
@@ -264,6 +283,12 @@ export function createNimiSharedLocalAgentAISurface(
       }
       if (input.kind === 'cloud-targets' && response.result.oneofKind === 'cloudTargets') {
         return Object.freeze({ kind: input.kind, options: Object.freeze(response.result.cloudTargets.options.map(projectCloudTargetOption)), truncated: response.truncated });
+      }
+      if (input.kind === 'external-executors' && response.result.oneofKind === 'externalExecutors') {
+        return Object.freeze({ kind: input.kind, options: Object.freeze(response.result.externalExecutors.options.map(projectExternalExecutorOption)), truncated: response.truncated });
+      }
+      if (input.kind === 'external-targets' && response.result.oneofKind === 'externalTargets') {
+        return Object.freeze({ kind: input.kind, options: Object.freeze(response.result.externalTargets.options.map(projectExternalTargetOption)), truncated: response.truncated });
       }
       if (input.kind === 'preset-voices' && response.result.oneofKind === 'presetVoices') {
         if (response.result.presetVoices.options.length > SHARED_PRESET_VOICE_OPTIONS_LIMIT) {
@@ -390,6 +415,19 @@ function projectEffectiveSelections(
               target: projectCloudTargetOption(selection.resource.cloud.target!),
             }),
           })
+        : selection.resource.oneofKind === 'external'
+          ? (() => {
+              if (!selection.resource.external.executor || !selection.resource.external.target) {
+                invalidResponse('Shared LocalAgent AIConfig External resource is incomplete');
+              }
+              return Object.freeze({
+                oneofKind: 'external' as const,
+                external: Object.freeze({
+                  executor: projectExternalExecutorOption(selection.resource.external.executor),
+                  target: projectExternalTargetOption(selection.resource.external.target),
+                }),
+              });
+            })()
       : null,
     reasons: Object.freeze([...selection.reasons]),
   })));
@@ -423,6 +461,85 @@ function projectCloudTargetOption(value: AIConfigCloudTargetProjection): NimiAIC
     ...(value.textBehaviors?.length ? { textBehaviors: projectNimiTextBehaviorCapabilities(value.textBehaviors) } : {}),
     state,
     reasons: Object.freeze([...value.reasons]),
+  });
+}
+
+function projectExternalAdapterKind(value: ExternalExecutorAdapterKind): NimiAIConfigExternalAdapterKind {
+  switch (value) {
+    case ExternalExecutorAdapterKind.COMFYUI_SERVER: return 'comfyui_server';
+    case ExternalExecutorAdapterKind.COMFY_API_V2: return 'comfy_api_v2';
+    case ExternalExecutorAdapterKind.OLLAMA: return 'ollama';
+    default: invalidResponse('Shared AIConfig External adapterKind is invalid');
+  }
+}
+
+function projectExternalLocality(value: ExternalExecutorLocality): NimiAIConfigExternalLocality {
+  switch (value) {
+    case ExternalExecutorLocality.SAME_HOST: return 'same_host';
+    case ExternalExecutorLocality.LAN: return 'lan';
+    case ExternalExecutorLocality.CLOUD: return 'cloud';
+    default: invalidResponse('Shared AIConfig External locality is invalid');
+  }
+}
+
+function projectExternalExecutorOption(value: AIConfigExternalExecutorProjection): NimiAIConfigExternalExecutorOption {
+  const state = projectEffectiveState(value.state);
+  if (state !== 'ready' && state !== 'blocked') invalidResponse('Shared AIConfig External executor state is invalid');
+  if (!normalizeNimiRuntimeAgentText(value.executorRef) || !normalizeNimiRuntimeAgentText(value.displayName)) {
+    invalidResponse('Shared AIConfig External executor identity is invalid');
+  }
+  return Object.freeze({
+    executorRef: value.executorRef,
+    displayName: value.displayName,
+    adapterKind: projectExternalAdapterKind(value.adapterKind),
+    locality: projectExternalLocality(value.locality),
+    state,
+    reasons: Object.freeze([...value.reasons]),
+  });
+}
+
+function projectExternalTargetOption(value: AIConfigExternalTargetProjection): NimiAIConfigExternalTargetOption {
+  const state = projectEffectiveState(value.state);
+  if (state !== 'ready' && state !== 'blocked') invalidResponse('Shared AIConfig External target state is invalid');
+  if (!normalizeNimiRuntimeAgentText(value.executorRef)
+    || !normalizeNimiRuntimeAgentText(value.targetRef)
+    || !normalizeNimiRuntimeAgentText(value.displayName)
+    || !normalizeNimiRuntimeAgentText(value.capabilityContract)) {
+    invalidResponse('Shared AIConfig External target identity is invalid');
+  }
+  let contextLength: number | undefined;
+  if (value.contextLength !== undefined) {
+    const parsed = Number(value.contextLength);
+    if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+      invalidResponse('Shared AIConfig External target contextLength is invalid');
+    }
+    contextLength = parsed;
+  }
+  let embeddingDimensions: number | undefined;
+  if (value.embeddingDimensions !== undefined) {
+    if (!Number.isSafeInteger(value.embeddingDimensions) || value.embeddingDimensions <= 0) {
+      invalidResponse('Shared AIConfig External target embeddingDimensions is invalid');
+    }
+    embeddingDimensions = value.embeddingDimensions;
+  }
+  if (value.textBehaviors?.length && value.capabilityContract !== 'text.generate') {
+    invalidResponse('Shared AIConfig External target textBehaviors are only valid for text.generate');
+  }
+  return Object.freeze({
+    executorRef: value.executorRef,
+    targetRef: value.targetRef,
+    displayName: value.displayName,
+    capabilityContract: value.capabilityContract,
+    adapterKind: projectExternalAdapterKind(value.adapterKind),
+    locality: projectExternalLocality(value.locality),
+    supportedFeatures: Object.freeze([...value.supportedFeatures]),
+    state,
+    reasons: Object.freeze([...value.reasons]),
+    ...(value.contentSha256 ? { contentSha256: value.contentSha256 } : {}),
+    ...(value.modelName ? { modelName: value.modelName } : {}),
+    ...(contextLength !== undefined ? { contextLength } : {}),
+    ...(embeddingDimensions !== undefined ? { embeddingDimensions } : {}),
+    ...(value.textBehaviors?.length ? { textBehaviors: projectNimiTextBehaviorCapabilities(value.textBehaviors) } : {}),
   });
 }
 
@@ -487,7 +604,9 @@ function assertSharedAIConfigOptionsInputKeys(input: NimiSharedLocalAgentAIConfi
     ? ['kind', 'subjectUserId']
     : input.kind === 'cloud-targets'
       ? ['kind', 'capabilityContract', 'connectorRef', 'search', 'subjectUserId']
-      : ['kind', 'capabilityContract', 'search', 'subjectUserId'];
+      : input.kind === 'external-targets'
+        ? ['kind', 'capabilityContract', 'executorRef', 'search', 'subjectUserId']
+        : ['kind', 'capabilityContract', 'search', 'subjectUserId'];
   const allowed = new Set(expected);
   if (Object.keys(input).some((key) => !allowed.has(key))) {
     inputError('Shared LocalAgent AIConfig options query contains unknown fields');

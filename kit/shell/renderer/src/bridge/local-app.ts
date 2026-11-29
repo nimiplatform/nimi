@@ -877,6 +877,9 @@ export function listNimiLocalAppAIConfigOptions(
         ...(query.kind === 'cloud-targets'
           ? { connectorRef: requiredText(query.connectorRef, 'connectorRef', command, MAX_IDENTIFIER_LENGTH) }
           : {}),
+        ...(query.kind === 'external-targets'
+          ? { executorRef: requiredText(query.executorRef, 'executorRef', command, MAX_IDENTIFIER_LENGTH) }
+          : {}),
         search: query.search ?? '',
       };
   return invokeChecked(command, payload, (value) => parseAppAIConfigOptions(value, command));
@@ -1453,6 +1456,9 @@ export function listNimiLocalAppSharedAgentAIConfigOptions(
       : requiredText(query.capabilityContract, 'capabilityContract', command, MAX_IDENTIFIER_LENGTH),
     ...(query.kind === 'cloud-targets'
       ? { connectorRef: requiredText(query.connectorRef, 'connectorRef', command, MAX_IDENTIFIER_LENGTH) }
+      : {}),
+    ...(query.kind === 'external-targets'
+      ? { executorRef: requiredText(query.executorRef, 'executorRef', command, MAX_IDENTIFIER_LENGTH) }
       : {}),
     search: voiceOptionsQuery ? '' : query.search ?? '',
   }, (value) => parseSharedAgentAIConfigOptions(value, command));
@@ -3942,14 +3948,16 @@ function parseAppAIConfigOptions(value: unknown, command: string): NimiAIConfigO
   const result = parseSafeProjection(value, command);
   rejectPortableAppAIConfigFields(result, command);
   assertProjectionKeys(result, ['kind', 'options', 'truncated'], command, 'App AIConfig options');
-  if (!['local-loadouts', 'cloud-connectors', 'cloud-targets', 'preset-voices'].includes(String(result.kind)) || !Array.isArray(result.options)
+  if (!['local-loadouts', 'cloud-connectors', 'cloud-targets', 'external-executors', 'external-targets', 'preset-voices'].includes(String(result.kind)) || !Array.isArray(result.options)
     || result.options.length > 100 || typeof result.truncated !== 'boolean') {
     throw new Error(`${command}: options result is invalid`);
   }
   if (result.kind === 'preset-voices') return parsePresetVoiceOptionsResult(result, command);
   if (result.kind === 'local-loadouts') result.options.forEach((option) => parseLocalResource(option, command));
   else if (result.kind === 'cloud-connectors') result.options.forEach((option) => parseCloudConnectorResource(option, command));
-  else result.options.forEach((option) => parseCloudTargetResource(option, command));
+  else if (result.kind === 'cloud-targets') result.options.forEach((option) => parseCloudTargetResource(option, command));
+  else if (result.kind === 'external-executors') result.options.forEach((option) => parseExternalExecutorResource(option, command));
+  else result.options.forEach((option) => parseExternalTargetResource(option, command));
   return Object.freeze({ kind: result.kind, options: Object.freeze([...result.options]), truncated: result.truncated }) as NimiAIConfigOptionsResult;
 }
 
@@ -4070,6 +4078,12 @@ function parseEffectiveSelection(value: unknown, command: string): void {
       assertProjectionKeys(cloud, ['connector', 'target'], command, 'effective Cloud resource');
       parseCloudConnectorResource(cloud.connector, command);
       parseCloudTargetResource(cloud.target, command);
+    } else if (resource.oneofKind === 'external') {
+      assertProjectionKeys(resource, ['oneofKind', 'external'], command, 'effective External resource');
+      const external = assertRecord(resource.external, `${command}: effective External resource is invalid`);
+      assertProjectionKeys(external, ['executor', 'target'], command, 'effective External resource');
+      parseExternalExecutorResource(external.executor, command);
+      parseExternalTargetResource(external.target, command);
     } else throw new Error(`${command}: effective resource kind is invalid`);
   }
 }
@@ -4121,6 +4135,71 @@ function parseCloudTargetResource(value: unknown, command: string): void {
   if (!Array.isArray(resource.supportedFeatures) || !Array.isArray(resource.reasons)
     || !['ready', 'blocked'].includes(String(resource.state))) {
     throw new Error(`${command}: Cloud target resource is invalid`);
+  }
+}
+
+function parseExternalExecutorResource(value: unknown, command: string): void {
+  const resource = assertRecord(value, `${command}: External executor resource is invalid`);
+  assertProjectionKeys(
+    resource,
+    ['executorRef', 'displayName', 'adapterKind', 'locality', 'state', 'reasons'],
+    command,
+    'External executor resource',
+  );
+  requiredText(resource.executorRef, 'executorRef', command, MAX_IDENTIFIER_LENGTH);
+  requiredText(resource.displayName, 'displayName', command, MAX_IDENTIFIER_LENGTH);
+  if (!['comfyui_server', 'comfy_api_v2', 'ollama'].includes(String(resource.adapterKind))
+    || !['same_host', 'lan', 'cloud'].includes(String(resource.locality))
+    || !Array.isArray(resource.reasons)
+    || !resource.reasons.every((reason) => typeof reason === 'string' && reason.length > 0 && reason.trim() === reason)
+    || !['ready', 'blocked'].includes(String(resource.state))) {
+    throw new Error(`${command}: External executor resource is invalid`);
+  }
+}
+
+function parseExternalTargetResource(value: unknown, command: string): void {
+  const resource = assertRecord(value, `${command}: External target resource is invalid`);
+  assertProjectionKeys(resource, [
+    'executorRef', 'targetRef', 'displayName', 'capabilityContract', 'adapterKind', 'locality',
+    'supportedFeatures', 'state', 'reasons',
+    ...(Object.hasOwn(resource, 'contentSha256') ? ['contentSha256'] : []),
+    ...(Object.hasOwn(resource, 'modelName') ? ['modelName'] : []),
+    ...(Object.hasOwn(resource, 'contextLength') ? ['contextLength'] : []),
+    ...(Object.hasOwn(resource, 'embeddingDimensions') ? ['embeddingDimensions'] : []),
+    ...(Object.hasOwn(resource, 'textBehaviors') ? ['textBehaviors'] : []),
+  ], command, 'External target resource');
+  requiredText(resource.executorRef, 'executorRef', command, MAX_IDENTIFIER_LENGTH);
+  requiredText(resource.targetRef, 'targetRef', command, MAX_IDENTIFIER_LENGTH);
+  requiredText(resource.displayName, 'displayName', command, MAX_IDENTIFIER_LENGTH);
+  requiredText(resource.capabilityContract, 'capabilityContract', command, MAX_IDENTIFIER_LENGTH);
+  if (Object.hasOwn(resource, 'contentSha256')) {
+    requiredText(resource.contentSha256, 'contentSha256', command, MAX_IDENTIFIER_LENGTH);
+  }
+  if (Object.hasOwn(resource, 'modelName')) {
+    requiredText(resource.modelName, 'modelName', command, MAX_IDENTIFIER_LENGTH);
+  }
+  if (Object.hasOwn(resource, 'contextLength')
+    && (typeof resource.contextLength !== 'number' || !Number.isSafeInteger(resource.contextLength) || resource.contextLength <= 0)) {
+    throw new Error(`${command}: External target resource contextLength is invalid`);
+  }
+  if (Object.hasOwn(resource, 'embeddingDimensions')
+    && (typeof resource.embeddingDimensions !== 'number' || !Number.isSafeInteger(resource.embeddingDimensions) || resource.embeddingDimensions <= 0)) {
+    throw new Error(`${command}: External target resource embeddingDimensions is invalid`);
+  }
+  if (Object.hasOwn(resource, 'textBehaviors')
+    && (resource.capabilityContract !== 'text.generate'
+      || !Array.isArray(resource.textBehaviors)
+      || !resource.textBehaviors.every(validTextBehaviorProjection))) {
+    throw new Error(`${command}: External target resource text behaviors are invalid`);
+  }
+  if (!['comfyui_server', 'comfy_api_v2', 'ollama'].includes(String(resource.adapterKind))
+    || !['same_host', 'lan', 'cloud'].includes(String(resource.locality))
+    || !Array.isArray(resource.supportedFeatures)
+    || !resource.supportedFeatures.every((feature) => typeof feature === 'string' && feature.length > 0 && feature.trim() === feature)
+    || !Array.isArray(resource.reasons)
+    || !resource.reasons.every((reason) => typeof reason === 'string' && reason.length > 0 && reason.trim() === reason)
+    || !['ready', 'blocked'].includes(String(resource.state))) {
+    throw new Error(`${command}: External target resource is invalid`);
   }
 }
 
@@ -4367,6 +4446,18 @@ function canonicalAIConfigRoute(route: JsonObject, index: number, command: strin
     return {
       oneofKind: 'local',
       local: {},
+    };
+  }
+  if (route.oneofKind === 'external') {
+    assertProjectionKeys(route, ['oneofKind', 'external'], command, `capabilities[${index}].route`);
+    const external = assertRecord(route.external, `${command}: capabilities[${index}].route.external is invalid`);
+    assertProjectionKeys(external, ['executorRef', 'targetRef'], command, `capabilities[${index}].route.external`);
+    return {
+      oneofKind: 'external',
+      external: {
+        executorRef: requiredText(external.executorRef, 'executorRef', command, MAX_IDENTIFIER_LENGTH),
+        targetRef: requiredText(external.targetRef, 'targetRef', command, MAX_IDENTIFIER_LENGTH),
+      },
     };
   }
   if (route.oneofKind !== 'cloud') {

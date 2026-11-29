@@ -22,6 +22,35 @@ export function assertRouteOnlyLocalAIConfigIntents(
   });
 }
 
+/**
+ * Rejects External intents carrying unexpected keys (such as a retired
+ * targetRevision field) before protobuf serialization can silently strip them.
+ */
+export function assertExactExternalAIConfigIntents(
+  capabilities: readonly unknown[],
+  invalid: (message: string) => never,
+): void {
+  capabilities.forEach((value, index) => {
+    const intent = asRecord(value);
+    const route = asRecord(intent?.route);
+    if (route?.oneofKind !== 'external') return;
+
+    if (!hasExactKeys(route, ['oneofKind', 'external'])) {
+      invalid(`AIConfig capability ${index} External route must contain only the External intent`);
+    }
+    const external = asRecord(route.external);
+    if (!external || !hasExactKeys(external, ['executorRef', 'targetRef'])) {
+      invalid(`AIConfig capability ${index} External intent must contain only executorRef and targetRef`);
+    }
+    if (typeof external.executorRef !== 'string' || !external.executorRef.trim() || external.executorRef.trim() !== external.executorRef) {
+      invalid(`AIConfig capability ${index} External executorRef is invalid`);
+    }
+    if (typeof external.targetRef !== 'string' || !external.targetRef.trim() || external.targetRef.trim() !== external.targetRef) {
+      invalid(`AIConfig capability ${index} External targetRef is invalid`);
+    }
+  });
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
