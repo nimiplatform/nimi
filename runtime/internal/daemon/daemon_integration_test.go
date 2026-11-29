@@ -172,7 +172,6 @@ func TestDaemonRunNeverBootstrapsPrivateLlamaWorker(t *testing.T) {
 	cfg := config.Config{
 		GRPCAddr:             "127.0.0.1:0",
 		HTTPAddr:             "127.0.0.1:0",
-		ShutdownTimeout:      2 * time.Second,
 		LocalStatePath:       filepath.Join(t.TempDir(), "local-state.json"),
 		AuditRingBufferSize:  64,
 		UsageStatsBufferSize: 64,

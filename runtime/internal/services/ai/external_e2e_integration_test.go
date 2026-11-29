@@ -1456,6 +1456,8 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 
 func TestExternalE2E_V07_ComfyAPIV2RealAdapterRedirectAntiReplayAndRestartRecovery(t *testing.T) {
 	const bearerToken = "v2-cloud-secret-bearer-token-555"
+	firstSurvivePoll := make(chan struct{})
+	notifySurvivePoll := sync.OnceFunc(func() { close(firstSurvivePoll) })
 
 	var (
 		mu                  sync.Mutex
@@ -1531,6 +1533,7 @@ func TestExternalE2E_V07_ComfyAPIV2RealAdapterRedirectAntiReplayAndRestartRecove
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v2/jobs/v2-survive-e2e-1":
 			if !surviveReady.Load() {
 				w.WriteHeader(http.StatusServiceUnavailable)
+				notifySurvivePoll()
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
@@ -1742,16 +1745,17 @@ func TestExternalE2E_V07_ComfyAPIV2RealAdapterRedirectAntiReplayAndRestartRecove
 	if err != nil {
 		t.Fatalf("SubmitScenarioJob(survive): %v", err)
 	}
-	deadline = time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		g, _ := stack.aiSvc.GetScenarioJob(ownerCtx, &runtimev1.GetScenarioJobRequest{JobId: subSurvive.GetJob().GetJobId()})
-		if g.GetJob().GetProviderJobId() == "v2-survive-e2e-1" && g.GetObservationIssue() != nil {
-			break
-		}
-		time.Sleep(15 * time.Millisecond)
+	select {
+	case <-firstSurvivePoll:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the original Runtime did not poll the accepted job")
+	}
+	shutdownCtx, cancelShutdown := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancelShutdown()
+	if err := stack.aiSvc.DrainRuntimeJobs(shutdownCtx); err != nil {
+		t.Fatalf("drain jobs before restart: %v", err)
 	}
 
-	// Simulate full Runtime restart on the same durable localStatePath!
 	restartedAI, err := New(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, config.Config{LocalStatePath: stack.localStatePath})
 	if err != nil {
 		t.Fatalf("restarted ai.New: %v", err)
