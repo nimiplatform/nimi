@@ -472,7 +472,7 @@ func mapOllamaErrorMessage(op string, statusCode int, rawMsg string, ep external
 }
 
 func invalidOutputError(op, publicMsg string, cause error) error {
-	wrapped := ErrInvalidResponse
+	var wrapped error
 	if cause != nil {
 		wrapped = fmt.Errorf("%w: %s: %w", ErrInvalidResponse, op, cause)
 	} else {

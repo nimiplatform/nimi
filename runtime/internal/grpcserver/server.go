@@ -2,6 +2,7 @@ package grpcserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/nimiplatform/nimi/runtime/internal/appstorage"
 	"log/slog"
@@ -742,7 +743,10 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	if err := externalExecStore.ReconcileStartup(); err != nil {
 		return nil, fmt.Errorf("reconcile external executor store: %w", err)
 	}
-	externalExecRegistry := NewDefaultExternalExecutorRegistry()
+	externalExecRegistry, err := NewDefaultExternalExecutorRegistry()
+	if err != nil {
+		return nil, fmt.Errorf("register built-in external executors: %w", err)
+	}
 	externalExecSvc := externalexecservice.New(logger, externalExecStore, externalExecRegistry, auditStore)
 	artifactStore, err := runtimeartifactservice.NewDiskStoreForLocalStatePath(cfg.LocalStatePath)
 	if err != nil {
@@ -1306,16 +1310,20 @@ func (s *Server) ExternalExecutorRegistry() *externalexec.Registry {
 // ollama (EndpointInspector + TextEmbedExecutor),
 // comfyui_server (EndpointInspector + MediaJobExecutor), and
 // comfy_api_v2 (EndpointInspector + MediaJobExecutor).
-func NewDefaultExternalExecutorRegistry() *externalexec.Registry {
+func NewDefaultExternalExecutorRegistry() (*externalexec.Registry, error) {
 	reg := externalexec.NewRegistry()
 	ollamaAdapter := ollama.NewAdapter()
-	reg.RegisterInspector(ollamaAdapter)
-	reg.RegisterTextEmbed(ollamaAdapter.Kind(), ollamaAdapter)
 	comfyServerAdapter := comfyui.NewServerAdapter()
-	reg.RegisterInspector(comfyServerAdapter)
-	reg.RegisterMediaJob(comfyServerAdapter.Kind(), comfyServerAdapter)
 	comfyV2Adapter := comfyui.NewV2Adapter()
-	reg.RegisterInspector(comfyV2Adapter)
-	reg.RegisterMediaJob(comfyV2Adapter.Kind(), comfyV2Adapter)
-	return reg
+	if err := errors.Join(
+		reg.RegisterInspector(ollamaAdapter),
+		reg.RegisterTextEmbed(ollamaAdapter.Kind(), ollamaAdapter),
+		reg.RegisterInspector(comfyServerAdapter),
+		reg.RegisterMediaJob(comfyServerAdapter.Kind(), comfyServerAdapter),
+		reg.RegisterInspector(comfyV2Adapter),
+		reg.RegisterMediaJob(comfyV2Adapter.Kind(), comfyV2Adapter),
+	); err != nil {
+		return nil, err
+	}
+	return reg, nil
 }

@@ -65,7 +65,7 @@ func TestValidateBaseURL_LocalityRules(t *testing.T) {
 		{name: "same_host rejects ipv4-mapped metadata", locality: LocalitySameHost, rawURL: "http://[::ffff:169.254.169.254]:80", wantOK: false},
 		{name: "same_host rejects public ip", locality: LocalitySameHost, rawURL: "https://93.184.216.34", wantOK: false},
 		{name: "same_host rejects unspecified", locality: LocalitySameHost, rawURL: "http://0.0.0.0:8188", wantOK: false},
-		{name: "same_host rejects userinfo", locality: LocalitySameHost, rawURL: "http://user:pass@127.0.0.1:8188", wantOK: false},
+		{name: "same_host rejects userinfo", locality: LocalitySameHost, rawURL: "http://user:pass@127.0.0.1:8188", wantOK: false}, // pragma: allowlist secret -- synthetic URL credentials for the rejection test
 		{name: "same_host rejects query string", locality: LocalitySameHost, rawURL: "http://127.0.0.1:8188?foo=bar", wantOK: false},
 		{name: "same_host rejects fragment", locality: LocalitySameHost, rawURL: "http://127.0.0.1:8188#frag", wantOK: false},
 		{name: "same_host rejects ftp scheme", locality: LocalitySameHost, rawURL: "ftp://127.0.0.1:21", wantOK: false},
@@ -429,7 +429,9 @@ func TestAccessWithdrawalStopsNextRequestOnAnOpenClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	if err := resp.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
 	allowed = false
 	if _, err := client.Do(req); err == nil || hits.Load() != 1 {
 		t.Fatalf("access withdrawal allowed another poll: hits=%d err=%v", hits.Load(), err)

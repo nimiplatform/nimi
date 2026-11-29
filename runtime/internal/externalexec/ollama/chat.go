@@ -171,7 +171,7 @@ func (a *Adapter) ExecuteTextStream(
 	if err != nil {
 		return externalexec.TextOutcome{}, mapTransportError(streamCtx, "execute_text_stream.chat", err, ep)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		errBody, readErr := readBoundedBody(resp.Body, maxErrorBodyBytes)

@@ -194,7 +194,7 @@ test('ExternalExecutorsPage displays honest privacy notice, supports test/toggle
     displayName: 'SDXL Img2Img Workflow',
     capabilityContract: 'image.generate',
     supportedFeatures: ['input.image'],
-    contentSha256: '0123456789abcdef0123456789abcdef',
+    contentSha256: 'a'.repeat(64),
     spec: {
       oneofKind: 'comfyWorkflow',
       comfyWorkflow: {
@@ -343,7 +343,7 @@ test('ExternalExecutorsPage supports registering an executor and importing a Com
           displayName: req.displayName,
           capabilityContract: req.capabilityContract,
           supportedFeatures: req.supportedFeatures,
-          contentSha256: 'deadbeef00112233',
+          contentSha256: 'b'.repeat(64),
           spec: req.spec,
         },
       };

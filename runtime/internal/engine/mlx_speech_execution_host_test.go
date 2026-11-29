@@ -338,7 +338,9 @@ func TestMLXResidentModelVerifiedUntilNextLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	os.Remove(result.StagingWAVPath)
+	if err := os.Remove(result.StagingWAVPath); err != nil {
+		t.Fatal(err)
+	}
 	if !host.HasVerifiedResidentMLXModel(dir, req.VerifiedContentID) {
 		t.Fatal("successful load did not publish resident identity")
 	}
@@ -349,7 +351,9 @@ func TestMLXResidentModelVerifiedUntilNextLoad(t *testing.T) {
 	if err != nil {
 		t.Fatalf("same resident model was reopened: %v", err)
 	}
-	os.Remove(result.StagingWAVPath)
+	if err := os.Remove(result.StagingWAVPath); err != nil {
+		t.Fatal(err)
+	}
 	host.InvalidateModelAssetVerification()
 	if host.HasVerifiedResidentMLXModel(dir, req.VerifiedContentID) {
 		t.Fatal("invalidated worker still authorizes warm admission")
@@ -374,7 +378,11 @@ func TestMLXSpeechHostPublishesCompleteAudioBody(t *testing.T) {
 	if result.AudioBody == nil || result.StagingWAVPath != "" || len(result.AudioBytes) != 0 {
 		t.Fatal("MLX output did not supply a single readable artifact body")
 	}
-	defer result.AudioBody.Close()
+	t.Cleanup(func() {
+		if err := result.AudioBody.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	entries, err := os.ReadDir(host.workRoot)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("private MLX staging contains %v: %v", entries, err)

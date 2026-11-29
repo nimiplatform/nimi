@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
@@ -97,16 +98,12 @@ func newE2EStack(t *testing.T, v2RootCAs *x509.CertPool) *e2eStack {
 
 	reg := externalexec.NewRegistry()
 	ollamaAdapter := ollama.NewAdapter()
-	reg.RegisterInspector(ollamaAdapter)
-	reg.RegisterTextEmbed(ollamaAdapter.Kind(), ollamaAdapter)
 
 	comfySrv := comfyui.NewServerAdapterWithOptions(comfyui.ServerOptions{
 		HistoryPollInterval: 15 * time.Millisecond,
 		WSFallbackPoll:      25 * time.Millisecond,
 	})
 	t.Cleanup(func() { comfySrv.Close() })
-	reg.RegisterInspector(comfySrv)
-	reg.RegisterMediaJob(comfySrv.Kind(), comfySrv)
 
 	v2Opts := comfyui.V2Options{
 		PollInterval: 15 * time.Millisecond,
@@ -115,8 +112,16 @@ func newE2EStack(t *testing.T, v2RootCAs *x509.CertPool) *e2eStack {
 		v2Opts.ClientOptions = externalexec.ClientOptions{RootCAs: v2RootCAs}
 	}
 	comfyV2 := comfyui.NewV2AdapterWithOptions(v2Opts)
-	reg.RegisterInspector(comfyV2)
-	reg.RegisterMediaJob(comfyV2.Kind(), comfyV2)
+	if err := errors.Join(
+		reg.RegisterInspector(ollamaAdapter),
+		reg.RegisterTextEmbed(ollamaAdapter.Kind(), ollamaAdapter),
+		reg.RegisterInspector(comfySrv),
+		reg.RegisterMediaJob(comfySrv.Kind(), comfySrv),
+		reg.RegisterInspector(comfyV2),
+		reg.RegisterMediaJob(comfyV2.Kind(), comfyV2),
+	); err != nil {
+		t.Fatal(err)
+	}
 
 	extStore := externalexecservice.NewStoreWithMemorySecrets(filepath.Join(dir, "protected-state"))
 	if err := extStore.ReconcileStartup(); err != nil {
@@ -238,7 +243,7 @@ func TestExternalE2E_V01_V02_ConfigIsolationFreezeRevocationAndRedaction(t *test
 			if err != nil {
 				return
 			}
-			defer conn.Close()
+			defer func() { _ = conn.Close() }()
 			for {
 				if _, _, err := conn.ReadMessage(); err != nil {
 					return
@@ -278,7 +283,7 @@ func TestExternalE2E_V01_V02_ConfigIsolationFreezeRevocationAndRedaction(t *test
 				return
 			}
 			if waiting {
-				fmt.Fprint(w, "{}")
+				_, _ = fmt.Fprint(w, "{}")
 				return
 			}
 			pid := strings.TrimPrefix(r.URL.Path, "/history/")
@@ -586,7 +591,7 @@ func TestExternalE2E_V03_ComfyUIServerSeedsPreflightNodeErrorsWSAndCancel(t *tes
 			if err != nil {
 				return
 			}
-			defer conn.Close()
+			defer func() { _ = conn.Close() }()
 			for {
 				if _, _, err := conn.ReadMessage(); err != nil {
 					return
@@ -642,7 +647,7 @@ func TestExternalE2E_V03_ComfyUIServerSeedsPreflightNodeErrorsWSAndCancel(t *tes
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"cancelled":true}`))
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/jobs/"):
-			fmt.Fprintf(w, `{"id":%q,"status":"cancelled"}`, strings.TrimPrefix(r.URL.Path, "/api/jobs/"))
+			_, _ = fmt.Fprintf(w, `{"id":%q,"status":"cancelled"}`, strings.TrimPrefix(r.URL.Path, "/api/jobs/"))
 		case r.URL.Path == "/interrupt":
 			interruptCalls.Add(1)
 			w.WriteHeader(http.StatusOK)
@@ -931,7 +936,7 @@ func TestExternalE2E_V04_ComfyUIServerInputImageEmptyOutputAndWSFallback(t *test
 				_ = conn.Close()
 				return
 			}
-			defer conn.Close()
+			defer func() { _ = conn.Close() }()
 			for {
 				if _, _, err := conn.ReadMessage(); err != nil {
 					return
@@ -1806,7 +1811,7 @@ func TestExternalE2E_ProtectedLocalAppWorkPermitAdoptionAndRevocation(t *testing
 			if err != nil {
 				return
 			}
-			defer conn.Close()
+			defer func() { _ = conn.Close() }()
 			for {
 				if _, _, err := conn.ReadMessage(); err != nil {
 					return

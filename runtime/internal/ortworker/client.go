@@ -136,9 +136,10 @@ func StartClient(ctx context.Context, cfg ClientConfig) (*Client, error) {
 			_ = stdin.Close()
 			_ = stdout.Close()
 			_ = cmd.Process.Kill()
-			bindWaitDone := make(chan error, 1)
+			bindWaitDone := make(chan struct{})
 			go func() {
-				bindWaitDone <- cmd.Wait()
+				_ = cmd.Wait()
+				close(bindWaitDone)
 			}()
 			bindTimer := time.NewTimer(workerForceKillTimeout)
 			exited := false

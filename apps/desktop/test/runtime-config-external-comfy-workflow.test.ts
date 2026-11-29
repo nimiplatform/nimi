@@ -306,7 +306,7 @@ test('buildSaveExternalTargetRequest rejects linked slots, duplicate slots, and 
     displayName: 'Existing Img2Img',
     capabilityContract: EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE,
     supportedFeatures: [EXTERNAL_COMFY_FEATURE_INPUT_IMAGE],
-    contentSha256: 'abc123def456',
+    contentSha256: 'a'.repeat(64),
     spec: {
       oneofKind: 'comfyWorkflow',
       comfyWorkflow: {

@@ -343,7 +343,7 @@ func (a *V2Adapter) SubmitMediaJob(
 		grpcCode, reason, detail, _ := sanitizeTransportError(doErr, "comfy_api_v2 /api/v2/jobs submission")
 		return a.buildUnknownSubmissionResult(idempotencyKey, grpcCode, reason, false, detail)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, maxV2ResponseBodyBytes))
 	if readErr != nil {
@@ -793,7 +793,7 @@ func (a *V2Adapter) uploadAsset(
 		_, _, _, wrapped := sanitizeTransportError(err, "comfy_api_v2 /api/v2/assets upload")
 		return "", wrapped
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	respBytes, readErr := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
 	if readErr != nil {
@@ -864,7 +864,7 @@ func (a *V2Adapter) queryJobStatus(
 		_, _, _, wrapped := sanitizeTransportError(err, "comfy_api_v2 job status query")
 		return externalexec.ExternalJobObservation{}, false, wrapped
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	bodyBytes, readErr := io.ReadAll(io.LimitReader(resp.Body, maxV2ResponseBodyBytes))
 	if readErr != nil {
@@ -986,7 +986,7 @@ func (a *V2Adapter) consumeOptionalSSE(
 	if err != nil {
 		return
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))

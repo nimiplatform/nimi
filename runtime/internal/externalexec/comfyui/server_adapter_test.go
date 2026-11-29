@@ -759,7 +759,7 @@ func TestServerAdapter_V03_AtomicCancelAnd404UnconfirmedNeverCallsInterrupt(t *t
 			},
 			wantOutcome: runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED,
 		},
-		{name: "accepted_interrupt_still_running", cancelResp: func(w http.ResponseWriter) { fmt.Fprint(w, `{"cancelled":true}`) }, wantOutcome: runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED},
+		{name: "accepted_interrupt_still_running", cancelResp: func(w http.ResponseWriter) { _, _ = fmt.Fprint(w, `{"cancelled":true}`) }, wantOutcome: runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED},
 		{
 			name: "older_comfyui_404_unconfirmed",
 			cancelResp: func(w http.ResponseWriter) {
@@ -781,9 +781,9 @@ func TestServerAdapter_V03_AtomicCancelAnd404UnconfirmedNeverCallsInterrupt(t *t
 					tc.cancelResp(w)
 				case "/api/jobs/pid-cancel-1":
 					if tc.name == "v0_46_cancelled_true" {
-						fmt.Fprint(w, `{"id":"pid-cancel-1","status":"cancelled"}`)
+						_, _ = fmt.Fprint(w, `{"id":"pid-cancel-1","status":"cancelled"}`)
 					} else {
-						fmt.Fprint(w, `{"id":"pid-cancel-1","status":"in_progress"}`)
+						_, _ = fmt.Fprint(w, `{"id":"pid-cancel-1","status":"in_progress"}`)
 					}
 				case "/interrupt", "/queue":
 					forbiddenInterruptOrQueueHits.Add(1)

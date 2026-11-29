@@ -656,7 +656,7 @@ func TestV2Adapter_V07_CancelInputImageRejectionAndOutputShapes(t *testing.T) {
 			case "/api/v2/jobs/job-arr":
 				_, _ = w.Write([]byte(`{"id":"job-arr","status":"succeeded","outputs":[{"node_id":"other","type":"image","url":"/unrelated"},{"node_id":"9","type":"image","name":"img.png","url":"/api/v2/assets/ast-99/content"}]}`))
 			case "/api/v2/jobs/job-expired":
-				fmt.Fprint(w, `{"id":"job-expired","status":"expired"}`)
+				_, _ = fmt.Fprint(w, `{"id":"job-expired","status":"expired"}`)
 			case "/api/v2/jobs/job-empty":
 				_, _ = w.Write([]byte(`{"id":"job-empty","status":"succeeded","outputs":[]}`))
 			default:

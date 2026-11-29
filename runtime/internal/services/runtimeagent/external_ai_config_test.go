@@ -50,7 +50,9 @@ func TestSharedLocalAgentExternalAIConfigOptionsValidationAndProjections(t *test
 		},
 	}
 	reg := externalexec.NewRegistry()
-	reg.RegisterInspector(inspector)
+	if err := reg.RegisterInspector(inspector); err != nil {
+		t.Fatal(err)
+	}
 	extStore := externalexecservice.NewStoreWithMemorySecrets(t.TempDir())
 	extSvc := externalexecservice.New(slog.New(slog.NewTextHandler(io.Discard, nil)), extStore, reg, nil)
 	svc.SetExternalExecutorService(extSvc)

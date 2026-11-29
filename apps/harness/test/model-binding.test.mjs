@@ -26,7 +26,9 @@ test('a missing or changed binding preserves history and requires a confirmed re
       if (!records.has(ref)) throw new NimiElectronLocalAppHostError('ai-config-not-found', false);
       return { record: { configRef: ref, name: ref, revision: records.get(ref), isDefault: ref === 'main' }, effectiveSelections: [{
         capabilityContract: 'text.generate', state: 'ready',
-        resource: { oneofKind: 'local', local: { label: ref, loadoutRef: 'loadout', implementation: { implementationId: 'text' }, configuredFeatures: [] } },
+        resource: ref === alternate
+          ? { oneofKind: 'external', external: { target: { displayName: 'External text model', supportedFeatures: ['input.image'] } } }
+          : { oneofKind: 'local', local: { label: ref, loadoutRef: 'loadout', implementation: { implementationId: 'text' }, configuredFeatures: [] } },
       }] };
     } },
     ai: { text: { async streamTurn(input) {
@@ -87,6 +89,7 @@ test('a missing or changed binding preserves history and requires a confirmed re
     await harness.close();
     harness = await open();
     assert.equal((await harness.snapshot()).configRef, alternate);
+    assert.equal((await harness.snapshot()).model, 'External text model');
     assert.equal((await harness.snapshot()).failure, undefined);
     await send('Second input');
     assert.deepEqual(dispatched.map(guard => [guard.configRef, guard.expectedRevision]), [['main','1'],[alternate,'2']]);

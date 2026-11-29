@@ -160,7 +160,7 @@ func RunServer(ctx context.Context, cfg ServerConfig, stdin io.Reader, stdout io
 
 		resp := worker.handle(ctx, req)
 		if writeErr := writeJSONLine(writer, resp); writeErr != nil {
-			fmt.Fprintf(stderr, "sherpa-worker write response failed: %v\n", writeErr)
+			_, _ = fmt.Fprintf(stderr, "sherpa-worker write response failed: %v\n", writeErr)
 			return fmt.Errorf("write worker response: %w", writeErr)
 		}
 	}

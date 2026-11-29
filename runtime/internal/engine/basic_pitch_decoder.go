@@ -59,7 +59,7 @@ func basicPitchHZToMIDI(hz float64) float64 {
 	return 12.0*(math.Log2(hz)-math.Log2(440.0)) + 69.0
 }
 
-// basicPitchGetInferredOnsets matches get_infered_onsets in basic_pitch_decoder.py.
+// basicPitchGetInferredOnsets combines onset scores with positive frame differences.
 func basicPitchGetInferredOnsets(onsets [][]float64, frames [][]float64, nDiff int) [][]float64 {
 	nFrames := len(frames)
 	if nFrames == 0 {

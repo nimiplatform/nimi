@@ -126,8 +126,12 @@ func newExternalSyncTestFixture(t *testing.T, adapter *stubExternalTextEmbedAdap
 	t.Helper()
 	svc := newTestService(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	reg := externalexec.NewRegistry()
-	reg.RegisterInspector(adapter)
-	reg.RegisterTextEmbed(adapter.Kind(), adapter)
+	if err := reg.RegisterInspector(adapter); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.RegisterTextEmbed(adapter.Kind(), adapter); err != nil {
+		t.Fatal(err)
+	}
 	store := externalexecservice.NewStoreWithMemorySecrets(t.TempDir())
 	extSvc := externalexecservice.New(slog.New(slog.NewTextHandler(io.Discard, nil)), store, reg, nil)
 	svc.SetExternalExecutorRegistry(reg)

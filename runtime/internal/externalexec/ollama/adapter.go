@@ -824,7 +824,7 @@ func (a *Adapter) doRequest(
 	if err != nil {
 		return 0, nil, mapTransportError(ctx, method+" "+apiPath, err, ep)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	limit := maxRespBytes
 	if resp.StatusCode != http.StatusOK && limit > maxErrorBodyBytes {

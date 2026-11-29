@@ -1793,12 +1793,25 @@ async function readSessionModel(
   if (!config.record || selection?.state !== 'ready' || !resource) {
     return undefined;
   }
-  const label = resource.oneofKind === 'local' ? resource.local.label : resource.cloud.target.label;
+  let label: string;
+  let features: readonly string[];
+  switch (resource.oneofKind) {
+    case 'local':
+      label = resource.local.label;
+      features = resource.local.configuredFeatures;
+      break;
+    case 'cloud':
+      label = resource.cloud.target.label;
+      features = resource.cloud.target.supportedFeatures;
+      break;
+    case 'external':
+      label = resource.external.target.displayName;
+      features = resource.external.target.supportedFeatures;
+      break;
+  }
   // v2.1 invariant: stable logical model ID prevents failNoModel when switching
   // a LocalAgent's underlying model in Nimi Home while preserving guard confirmation.
   const modelId = logicalAgentModelId(agentBinding ?? config.record.configRef);
-  const imageInput = resource.oneofKind === 'local' ? resource.local.configuredFeatures.includes('input.image')
-    : resource.cloud.target.supportedFeatures.includes('input.image');
   const guard = {
     configRef: config.record.configRef, expectedRevision: config.record.revision,
     ...(resource.oneofKind === 'local' && selection.localLoadoutRevision ? {
@@ -1811,7 +1824,7 @@ async function readSessionModel(
     modelId,
     label,
     Boolean(selection.reasoningInput),
-    imageInput,
+    features.includes('input.image'),
     selection.contextWindowTokens,
     guard,
     () => buildReasoningOptions(selection.reasoningInput, getReasoningEffort()),

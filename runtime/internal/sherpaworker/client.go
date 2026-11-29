@@ -48,7 +48,7 @@ type workerProcess struct {
 	stdin      io.WriteCloser
 	stdout     *bufio.Scanner
 	stderr     *boundedTailBuffer
-	waitDone   chan error
+	waitDone   chan struct{}
 }
 
 // Client supervises one private resident Sherpa-ONNX stdio worker process with
@@ -287,9 +287,9 @@ func (c *Client) ensureRunningLocked(ctx context.Context, packageDir string) err
 		return wrapError(ErrorKindLoad, fmt.Errorf("bind sherpa worker lifecycle: %w", guardErr))
 	}
 
-	waitDone := make(chan error, 1)
+	waitDone := make(chan struct{})
 	go func() {
-		waitDone <- cmd.Wait()
+		_ = cmd.Wait()
 		close(waitDone)
 	}()
 

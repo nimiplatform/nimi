@@ -72,9 +72,10 @@ func TestResolveMLXRunnerBundleSignedProductContract(t *testing.T) {
 		t.Fatalf("hash metallib: %v", err)
 	}
 
+	const testTeamID = "TESTTEAM01"
 	verifiedCalls := 0
 	baseCfg := MLXBundleTrustConfig{
-		TeamID:                         "ABCDE12345",
+		TeamID:                         testTeamID,
 		InstalledRuntimeExecutablePath: runtimeExe,
 		CurrentExecutablePath:          runtimeExe,
 		ExpectedMetallibSHA256:         metallibSHA,
@@ -82,7 +83,7 @@ func TestResolveMLXRunnerBundleSignedProductContract(t *testing.T) {
 		DevMetallibPath:                devMetallibPath,
 		CodeSignatureVerifier: func(execPath, signingID, teamID string) error {
 			verifiedCalls++
-			if execPath != runnerPath || signingID != MLXSigningIdentifier || teamID != "ABCDE12345" {
+			if execPath != runnerPath || signingID != MLXSigningIdentifier || teamID != testTeamID {
 				return errors.New("unexpected signature verifier arguments")
 			}
 			return nil
@@ -98,7 +99,7 @@ func TestResolveMLXRunnerBundleSignedProductContract(t *testing.T) {
 		resolved.RunnerSHA256 != runnerSHA ||
 		resolved.MetallibPath != metallibPath ||
 		resolved.MetallibSHA256 != metallibSHA ||
-		resolved.TeamID != "ABCDE12345" ||
+		resolved.TeamID != testTeamID ||
 		verifiedCalls != 1 {
 		t.Fatalf("unexpected resolved signed bundle: %+v calls=%d", resolved, verifiedCalls)
 	}

@@ -154,6 +154,12 @@ type externalMediaTestFixture struct {
 	targetI2IID    string
 }
 
+type mediaTestResolver map[string][]string
+
+func (r mediaTestResolver) LookupHost(_ context.Context, host string) ([]string, error) {
+	return r[host], nil
+}
+
 func newExternalMediaTestFixture(t *testing.T, kind externalexec.AdapterKind, authKind externalexec.AuthKind) *externalMediaTestFixture {
 	t.Helper()
 	dir := t.TempDir()
@@ -167,11 +173,16 @@ func newExternalMediaTestFixture(t *testing.T, kind externalexec.AdapterKind, au
 
 	adapter := &stubExternalMediaAdapter{kind: kind}
 	reg := externalexec.NewRegistry()
-	reg.RegisterInspector(adapter)
-	reg.RegisterMediaJob(kind, adapter)
+	if err := reg.RegisterInspector(adapter); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.RegisterMediaJob(kind, adapter); err != nil {
+		t.Fatal(err)
+	}
 
 	extStore := externalexecservice.NewStoreWithMemorySecrets(filepath.Join(dir, "protected-state"))
-	extSvc := externalexecservice.New(slog.New(slog.NewTextHandler(io.Discard, nil)), extStore, reg, nil)
+	resolver := mediaTestResolver{"cloud.comfy.example": {"93.184.216.34"}}
+	extSvc := externalexecservice.New(slog.New(slog.NewTextHandler(io.Discard, nil)), extStore, reg, nil, externalexecservice.WithHostResolver(resolver))
 	svc.SetExternalExecutorRegistry(reg)
 	svc.SetExternalExecutorService(extSvc)
 

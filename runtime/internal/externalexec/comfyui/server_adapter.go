@@ -614,7 +614,7 @@ func (a *ServerAdapter) SubmitMediaJob(
 		}
 		return unknownReceipt, grpcerr.WrapWithReasonCode(grpcCode, reason, subErr, grpcerr.ReasonOptions{Message: detail})
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	respBody, readErr := io.ReadAll(io.LimitReader(resp.Body, maxPromptResponseBytes))
 	if readErr != nil {
@@ -991,7 +991,7 @@ func (a *ServerAdapter) CancelMediaJob(
 			_, _, _, safeErr := sanitizeTransportError(err, "observe ComfyUI cancellation")
 			return unconfirmed, safeErr
 		}
-		defer snapshot.Body.Close()
+		defer func() { _ = snapshot.Body.Close() }()
 		var current struct {
 			ID     string `json:"id"`
 			Status string `json:"status"`
@@ -1206,7 +1206,7 @@ func (a *ServerAdapter) getInstalledNodeClasses(
 		_, _, _, wrapped := sanitizeTransportError(err, "comfyui_server /object_info preflight")
 		return nil, wrapped
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxErrorBodyBytes))
@@ -1342,7 +1342,7 @@ func (a *ServerAdapter) uploadInputImage(
 		_, _, _, wrapped := sanitizeTransportError(err, "comfyui_server /upload/image")
 		return "", wrapped
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	respBytes, readErr := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes))
 	if readErr != nil {
@@ -1628,7 +1628,7 @@ func (a *ServerAdapter) queryHistory(
 		_, _, _, wrapped := sanitizeTransportError(err, "comfyui_server /history query")
 		return externalexec.ExternalJobObservation{}, false, wrapped
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxErrorBodyBytes))

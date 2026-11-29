@@ -15,7 +15,10 @@ import (
 )
 
 func TestDefaultExternalExecutorRegistryRegistersNarrowAdapters(t *testing.T) {
-	reg := NewDefaultExternalExecutorRegistry()
+	reg, err := NewDefaultExternalExecutorRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	for _, kind := range []externalexec.AdapterKind{
 		externalexec.AdapterOllama,
