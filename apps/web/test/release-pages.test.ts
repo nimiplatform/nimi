@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { DownloadPageView, PUBLIC_PAGE_CONTENT } from '../src/pages/release-pages.js';
+import { CodeSigningPolicyPage, DownloadPageView, PUBLIC_PAGE_CONTENT } from '../src/pages/release-pages.js';
 
 const REQUIRED_ATTRIBUTION = 'Free code signing provided by SignPath.io, certificate by SignPath Foundation.';
 
@@ -44,8 +44,9 @@ test('metadata verification does not imply Authenticode or broaden planned SignP
     const page = PUBLIC_PAGE_CONTENT[locale].policy;
     const text = JSON.stringify(page);
     assert.match(text, /Ed25519/);
-    assert.match(text, /P-SUPD-012/);
-    assert.match(text, /NotSigned/);
+    assert.doesNotMatch(text, /P-SUPD-012/);
+    assert.match(page.statusBody, /without Authenticode signing|尚无 Authenticode 签名/u);
+    assert.match(page.status.paragraphs.join('\n'), /without Windows Authenticode signing|未进行 Authenticode 签名/u);
     assert.match(page.scope.paragraphs[0] ?? '', /initial SignPath application scope remains|SignPath 初始申请范围仍是/u);
     assert.match(page.scope.paragraphs[0] ?? '', /Runtime.*nimi\.exe/);
     assert.match(page.scope.items?.join('\n') ?? '', /outside that initial SignPath request|不在该 SignPath 初始申请范围/u);
@@ -132,6 +133,17 @@ test('rendered download page presents Beta scope, signing and sign-in requiremen
     const macHeroActions = macHtml.slice(0, macHtml.indexOf('id="download-desktop"'));
     assert.match(macHeroActions, /Nimi-0\.2\.4-macos-arm64\.pkg/);
     assert.doesNotMatch(macHeroActions, /Nimi-0\.2\.4-windows-amd64\.exe/);
+  }
+});
+
+test('rendered code signing policy folds historical prototype cleanup and states Ed25519 verification accurately', () => {
+  for (const locale of ['en', 'zh'] as const) {
+    const html = renderToStaticMarkup(createElement(MemoryRouter, {
+      initialEntries: [`/code-signing?lang=${locale}`],
+    }, createElement(CodeSigningPolicyPage)));
+    assert.match(html, /<details class="release-details">/);
+    assert.doesNotMatch(html, /P-SUPD-012/);
+    assert.doesNotMatch(html, /signed with[^.]{0,80}public key/i);
   }
 });
 

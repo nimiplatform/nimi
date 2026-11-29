@@ -1,7 +1,15 @@
 # Acme Widget
 
-Acme Widget is a new Nimi App under development. Its author has not yet supplied a finished product description or confirmed its user workflows.
+*(Draft introduction — replace this copy with your App's real description before publishing.)*
 
-Open it from Nimi Home when its author makes it available. Keep Nimi running while using the App. Follow the App's available controls and configure the resources required by the task before using AI features.
+Acme Widget helps you [describe the main task in one clear sentence].
 
-Feature availability, data handling, limitations and support information still need to be supplied by the author. This starter introduction does not establish a completed or released product.
+## Get Started
+
+1. Open Acme Widget from Nimi Home while Nimi is running.
+2. Choose a local or cloud AI model in Settings when a task needs AI.
+
+## Data, Limits & Help
+
+- Explain what stays on the user's computer and when requests go to a chosen cloud provider (cloud calls may incur provider charges).
+- Note any important current limitations and where users can get support.

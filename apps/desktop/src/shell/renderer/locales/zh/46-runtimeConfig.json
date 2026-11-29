@@ -2258,6 +2258,7 @@
     "importLibraryFailed": "未能导入配置。请检查文件或重试。",
     "importLibrarySavedTitle": "已保存到配置库",
     "importLibrarySavedName": "「{{name}}」",
+    "importLibrarySavedNextHint": "点击“现在使用”可查看将准备哪些能力，并在确认后才开始下载或切换生效。",
     "importLibraryFile": "选择配置文件",
     "importLibraryFormat": "支持 JSON 格式的配置文件（.json）",
     "importLibraryJson": "粘贴配置内容",

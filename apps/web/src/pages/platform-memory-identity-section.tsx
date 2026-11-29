@@ -559,8 +559,8 @@ export function PlatformMemoryIdentitySection({
                       <ShieldCheck size={13} aria-hidden="true" />
                       <span>
                         {memoryForgotten
-                          ? (isZh ? '防复活屏障：已拦截' : 'Forget Barrier: Active')
-                          : (isZh ? '防复活屏障：待命' : 'Forget Barrier: Ready')}
+                          ? (isZh ? '已阻止恢复' : 'Re-index Guard: Active')
+                          : (isZh ? '永久删除保护就绪' : 'Delete Protection: Ready')}
                       </span>
                     </span>
                   </div>
@@ -575,7 +575,7 @@ export function PlatformMemoryIdentitySection({
                         </p>
                         <small>
                           {memoryRefined
-                            ? (isZh ? '已原子更新 · 原对话出处完整保留' : 'Atomically updated · Original provenance preserved')
+                            ? (isZh ? '已更新 · 原对话出处完整保留' : 'Updated · Original conversation source preserved')
                             : (isZh ? '出处：上周三 21:14 方案讨论' : 'Source: Last Wed 9:14 PM draft review')}
                         </small>
                       </div>
@@ -593,12 +593,12 @@ export function PlatformMemoryIdentitySection({
                       <div className="platform-mind-ledger-body">
                         <p>
                           {memoryForgotten
-                            ? (isZh ? '已彻底抹除，防复活屏障已生效。' : 'Permanently erased—Non-Resurrection Barrier active.')
+                            ? (isZh ? '这条记忆已删除，重建索引时也不会恢复。' : 'Deleted permanently—won’t come back on re-index.')
                             : (isZh ? '下周二下午计划去城西拜访老陶艺工坊。' : 'Planning to visit the west-side ceramics workshop next Tuesday.')}
                         </p>
                         <small>
                           {memoryForgotten
-                            ? (isZh ? '全文与向量索引同步清除 · 重建索引绝不复活' : 'FTS & vector indexes purged · Cannot revive on re-index')
+                            ? (isZh ? '全文与向量检索索引已同步移除' : 'Removed from full-text and vector search indexes')
                             : (isZh ? '出处：前天 16:40 织羽闲聊 · 仅限当前伙伴可见' : 'Source: Two days ago in Zhiyu · Private to this companion')}
                         </small>
                       </div>
@@ -608,7 +608,7 @@ export function PlatformMemoryIdentitySection({
                         onClick={() => setMemoryForgotten((prev) => !prev)}
                       >
                         {memoryForgotten ? <RotateCcw size={13} aria-hidden="true" /> : <Trash2 size={13} aria-hidden="true" />}
-                        <span>{memoryForgotten ? (isZh ? '恢复演示' : 'Restore') : (isZh ? '彻底遗忘' : 'Forget')}</span>
+                        <span>{memoryForgotten ? (isZh ? '恢复演示' : 'Reset demo') : (isZh ? '彻底遗忘' : 'Forget')}</span>
                       </button>
                     </div>
                   </div>

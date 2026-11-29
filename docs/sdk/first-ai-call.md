@@ -99,7 +99,7 @@ When troubleshooting, distinguish between a request that is still in flight and 
 | :--- | :--- | :--- |
 | `AI_CONFIG_NOT_FOUND` | No model preference has been saved for this capability | Open App Settings, choose a local or cloud model for `text.generate`, and click Save. |
 | `principal-unauthorized` | The current session or caller is not authorized for this operation. | Check sign-in and this app’s Nimi Access status in Nimi Home, then verify the required access declarations in `nimi.app.yaml`; AI calls require `runtime.consume`. |
-| `runtime-unavailable` | Local Runtime service is not running | Ensure `pnpm dev:runtime` is active in your terminal. |
+| `runtime-unavailable` | Local Runtime service is not running | Open or restart Nimi Home and confirm Runtime is running (monorepo source contributors can also check `pnpm dev:runtime`). |
 | Timeout / Unresponsive | Insufficient local VRAM or remote network latency | Check Runtime terminal output, switch to a smaller model, or verify internet connectivity. |
 
 ---

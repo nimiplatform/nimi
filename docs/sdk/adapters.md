@@ -11,7 +11,7 @@ Published `@nimiplatform/sdk-adapter-vercel-ai@0.6.2` declares SDK `^0.22.2`, AI
 After installing the selected combination, reuse the native App's current host client:
 
 ```ts
-import { stepCountIs, streamText } from 'ai';
+import { isStepCount, streamText } from 'ai';
 import { createNimiLocalAppVercelLanguageModel } from '@nimiplatform/sdk-adapter-vercel-ai';
 import { getNimiLocalAppClient } from './shell/auth/local-app-client.js';
 
@@ -22,7 +22,7 @@ const model = createNimiLocalAppVercelLanguageModel({
 const result = streamText({
   model,
   prompt: 'Summarize this note in three sentences.',
-  stopWhen: stepCountIs(5),
+  stopWhen: isStepCount(5),
 });
 ```
 

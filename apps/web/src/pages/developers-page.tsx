@@ -18,12 +18,15 @@ import { useCopyCommand } from '../landing/components/use-copy-command.js';
 import { getStoryCopy, type StoryText } from '../landing/content/story-copy.js';
 import { CREATE_APP_COMMAND } from '../landing/content/story-model.js';
 import type { LandingLocale } from '../landing/i18n/locale.js';
+import { getEcosystemAppCounts } from './app-ecosystem-data.js';
 import {
   PublicSiteShell,
   usePublicDocumentMetadata,
   useResolvedPublicLinks,
 } from './public-site-shell.js';
 import { usePublicPageLocale } from './use-page-locale.js';
+
+const DEVELOPER_APP_COUNTS = getEcosystemAppCounts('en');
 
 const TOOLCHAIN_PACKAGES = [
   {
@@ -133,7 +136,7 @@ const DEVELOPERS_COPY: Readonly<Record<LandingLocale, {
     title: '不用塞几个 G 模型，专注做你的好软件',
     lead: '把模型环境、密钥托管和跨应用记忆交给 Nimi——你的安装包轻巧干净，用户装上就能直接用。',
     guideCta: '阅读创建指南',
-    adaptationsCta: '看 13 款开源适配案例',
+    adaptationsCta: `看 ${DEVELOPER_APP_COUNTS.adapted} 款开源适配案例`,
     repoCta: 'GitHub 仓库',
     highlights: [
       '零 Python / CUDA 打包体积负担',
@@ -237,8 +240,8 @@ const DEVELOPERS_COPY: Readonly<Record<LandingLocale, {
     },
     references: {
       bindings: {
-        label: '浏览多语言协议绑定',
-        description: '仓库内维护的 Rust、Go 与 Python Runtime 绑定。',
+        label: '浏览 TypeScript SDK 与生成契约',
+        description: '主仓库 sdks/ 目录内维护的 @nimiplatform/sdk 源码、契约生成器与一致性测试（旧多语言源码绑定已退役）。',
       },
       spec: {
         label: '查阅平台协议规范',
@@ -247,7 +250,7 @@ const DEVELOPERS_COPY: Readonly<Record<LandingLocale, {
     },
     adaptationBannerTitle: '想看看现成开源项目接入后长什么样？',
     adaptationBannerBody: '先去应用生态页在线试玩 Vane、Next AI Draw.io、OpenMontage 等改造实例，再动手跑你的第一个工程。',
-    adaptationBannerAction: '试玩 23 款已接入应用',
+    adaptationBannerAction: `试玩 ${DEVELOPER_APP_COUNTS.total} 款已接入应用`,
   },
   en: {
     metaTitle: 'Developers: Ship Lightweight AI Apps Without Model Bloat | Nimi',
@@ -256,7 +259,7 @@ const DEVELOPERS_COPY: Readonly<Record<LandingLocale, {
     title: 'Skip multi-GB model bundles. Just build your app',
     lead: 'Let Nimi handle model runtimes, API keys, and cross-app memory—so your installer stays tiny and works out of the box.',
     guideCta: 'Read Creation Guide',
-    adaptationsCta: 'See 13 Open-Source Examples',
+    adaptationsCta: `See ${DEVELOPER_APP_COUNTS.adapted} Open-Source Examples`,
     repoCta: 'GitHub Repository',
     highlights: [
       'Zero bundled Python / CUDA runtime bloat',
@@ -360,8 +363,8 @@ const DEVELOPERS_COPY: Readonly<Record<LandingLocale, {
     },
     references: {
       bindings: {
-        label: 'Browse Rust, Go & Python bindings',
-        description: 'Protocol bindings maintained inside the monorepo.',
+        label: 'Browse TypeScript SDK & Generators',
+        description: 'TypeScript SDK source, contract generators, and conformance suites under sdks/ (retired Rust/Go/Python source SDKs are no longer active).',
       },
       spec: {
         label: 'Read the platform specification',
@@ -370,7 +373,7 @@ const DEVELOPERS_COPY: Readonly<Record<LandingLocale, {
     },
     adaptationBannerTitle: 'Want to see adapted open-source apps in action first?',
     adaptationBannerBody: 'Try Vane, Next AI Draw.io, OpenMontage, and SillyTavern right in your browser on the Apps page.',
-    adaptationBannerAction: 'Preview 23 Live Apps',
+    adaptationBannerAction: `Preview ${DEVELOPER_APP_COUNTS.total} Live Apps`,
   },
 };
 

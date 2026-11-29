@@ -2258,6 +2258,7 @@
     "importLibraryFailed": "The setup could not be imported. Check the file or try again.",
     "importLibrarySavedTitle": "Saved to your library",
     "importLibrarySavedName": "“{{name}}”",
+    "importLibrarySavedNextHint": "Click “Use now” to review which capabilities to prepare and confirm before downloading or switching your setup.",
     "importLibraryFile": "Choose a setup file",
     "importLibraryFormat": "Supports JSON setup files (.json)",
     "importLibraryJson": "Paste setup contents",

@@ -5,7 +5,10 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { LandingLocale } from '../landing/i18n/locale.js';
+import { getEcosystemAppCounts } from './app-ecosystem-data.js';
 import { CAPABILITY_LABELS } from './informational-content.js';
+
+const PLATFORM_APP_COUNTS = getEcosystemAppCounts('en');
 import { PlatformCapabilityPreview, SAMPLE_ICONS } from './platform-capability-preview.js';
 import { PlatformCapabilityRouteCounts } from './platform-capability-routes.js';
 import {
@@ -145,7 +148,7 @@ const PLATFORM_COPY: Readonly<Record<LandingLocale, {
     blueprintTopTierNote: '不再各自捆绑庞大模型或圈占数据——即插即用，切换无损',
     blueprintSurfaces: [
       { name: 'Nimi Home', tag: '已落地' },
-      { name: '23 款精选应用', tag: '已落地' },
+      { name: `${PLATFORM_APP_COUNTS.total} 款精选应用`, tag: '已落地' },
       { name: '有声常驻伙伴', tag: '已落地' },
       { name: '授权网页与手机', tag: '协议就绪' },
       { name: '家庭节点与泛在空间终端', tag: '持续延伸', isFuture: true },
@@ -241,7 +244,7 @@ const PLATFORM_COPY: Readonly<Record<LandingLocale, {
         milestones: [
           '20 项本机引擎与云端连接器统一装配调度',
           'Nimi Home、织羽与微信/QQ/Telegram/MCP 安全贯通',
-          '10 款官方应用与 13 款开源工具现已接入',
+          `${PLATFORM_APP_COUNTS.official} 款官方应用与 ${PLATFORM_APP_COUNTS.adapted} 款开源工具现已接入`,
         ],
       },
       {
@@ -308,7 +311,7 @@ const PLATFORM_COPY: Readonly<Record<LandingLocale, {
     blueprintTopTierNote: 'Zero bundled model bloat or trapped context—plug in and switch surfaces without friction',
     blueprintSurfaces: [
       { name: 'Nimi Home Hub', tag: 'Live Today' },
-      { name: '23 Curated Apps', tag: 'Live Today' },
+      { name: `${PLATFORM_APP_COUNTS.total} Curated Apps`, tag: 'Live Today' },
       { name: 'Voiced Companions', tag: 'Live Today' },
       { name: 'Admitted Web & Mobile', tag: 'Protocol Ready' },
       { name: 'Home Nodes & Ambient Endpoints', tag: 'Expanding', isFuture: true },
@@ -404,7 +407,7 @@ const PLATFORM_COPY: Readonly<Record<LandingLocale, {
         milestones: [
           '20 capabilities orchestrated across local GPUs and cloud connectors',
           'Zero-exposure links to WeChat, QQ, Telegram, Feishu, and MCP',
-          '10 Official apps and 13 adapted open-source tools ready to explore',
+          `${PLATFORM_APP_COUNTS.official} Official apps and ${PLATFORM_APP_COUNTS.adapted} adapted open-source tools ready to explore`,
         ],
       },
       {

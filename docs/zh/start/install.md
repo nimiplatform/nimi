@@ -2,27 +2,45 @@
 
 # 开发环境准备
 
-先选择实际制品和 App 载体，再安装依赖。已发布包与本地源码归档可能使用相同版本号，却提供不同的接口。
+安装 **Nimi Home**，确认本地 Node.js 与 pnpm 版本匹配，再按目标平台选择对应的已发布 npm 包即可开始开发。
 
-## 选择实际制品
+## 基础要求
 
-| 制品 | 内容与适用方式 |
+- **Node.js**：`>=24.22.3 <25`
+- **pnpm**：`10.34.7`
+- **桌面宿主**：安装 [Nimi Beta `nimi/v0.2.4`](https://github.com/nimiplatform/nimi/releases/tag/nimi%2Fv0.2.4)（macOS arm64 或 Windows x86_64）并在 Nimi Home 完成登录；使用 `pnpm dev` 调试本地 App 前，先在 Home 设置中开启开发者模式。
+
+## 已发布制品（外部 App 开发者）
+
+### 原生桌面 App（稳定通道）
+
+| 制品 | 用途说明 |
 | --- | --- |
-| [Nimi Beta `nimi/v0.2.4`](https://github.com/nimiplatform/nimi/releases/tag/nimi%2Fv0.2.4) | macOS arm64 与 Windows x86_64 安装版。请遵循该版本的兼容性与恢复说明；该安装版不包含后续源码新增的接口。 |
-| [npm SDK `0.22.2`](https://registry.npmjs.org/@nimiplatform%2fsdk/0.22.2) | 已发布的原生 App 接口；该制品不包含 `runtime/remote` 和 `realm/runtime-client` 入口。 |
-| [npm Kit `0.22.1`](https://registry.npmjs.org/@nimiplatform%2fkit/0.22.1) | 已发布的组件与工具包；该制品不包含 `auth/app/*` 和 `core/app-session` 入口。 |
-| [npm App Tools `0.14.0`](https://registry.npmjs.org/@nimiplatform%2fapp-tools/0.14.0) | 原生应用开发 CLI；该制品不包含 Web 导出或 `--platform` 入口。 |
-| [npm Vercel 适配器 `0.6.2`](https://registry.npmjs.org/@nimiplatform%2fsdk-adapter-vercel-ai/0.6.2) | 已发布，声明依赖 SDK `^0.22.2`、AI SDK `^7.0.0` 与 provider `^4.0.0`。实际兼容性仍需在目标宿主组合中验证，不能仅凭依赖范围推定。 |
+| [Nimi Beta `nimi/v0.2.4`](https://github.com/nimiplatform/nimi/releases/tag/nimi%2Fv0.2.4) | macOS arm64 与 Windows x86_64 安装版，请遵循该版本的兼容性与恢复说明。 |
+| [npm App Tools `0.14.0`](https://registry.npmjs.org/@nimiplatform%2fapp-tools/0.14.0) | 原生应用脚手架与生命周期 CLI（不包含 Web 导出或 `--platform` 参数）。 |
+| [npm SDK `0.22.2`](https://registry.npmjs.org/@nimiplatform%2fsdk/0.22.2) | 原生 App 的 Runtime 与 AI 客户端接口（不包含 `runtime/remote` 和 `realm/runtime-client` 入口）。 |
+| [npm Kit `0.22.1`](https://registry.npmjs.org/@nimiplatform%2fkit/0.22.1) | 共享界面组件与工具包（不包含 `auth/app/*` 和 `core/app-session` 入口）。 |
+| [npm Vercel 适配器 `0.6.2`](https://registry.npmjs.org/@nimiplatform%2fsdk-adapter-vercel-ai/0.6.2) | Vercel AI SDK 7 适配器（`@nimiplatform/sdk ^0.22.2`、`ai ^7.0.0`、`@ai-sdk/provider ^4.0.0`）。 |
 
-上表列出公开 Beta 和 npm 稳定包。开发 Web 或 Android 客户端时，请使用支持远程接入的 Home 和 Runtime，并选用配套的预发布包。已发布的一组是 App Tools `0.16.0-rc.10`、SDK `0.24.0-rc.10` 和 Kit `0.24.0-rc.16`。创建工程后，沿用脚手架生成的版本组合并提交锁文件。需要测试尚未发布的源码改动时，再使用下文的完整归档。
+### Web 与 Android App（已发布预发行通道）
 
-## 工具链与源码组合
+开发 Web 或 Android 客户端时，请配合支持远程接入的 Home 与 Runtime，并选用已发布的 npm 预发行组合：
 
-使用 Node `>=24.22.3 <25`、pnpm `10.34.7`。原生源码构建还需目标系统的构建工具；Android 另需 JDK、Android SDK、原生工程与设备条件。
+- **App Tools**：`0.16.0-rc.10`
+- **SDK**：`0.24.0-rc.10`
+- **Kit**：`0.24.0-rc.16`
 
-源码联调以所选 App Tools 包的 `nimiScaffoldVersions` 和 App 锁文件为准，其中声明了配套的 SDK、Kit 和工具版本；详见 [App Tools 清单](https://github.com/nimiplatform/nimi/blob/main/app-tools/package.json)。
+Android 开发另需准备 JDK、Android SDK 与原生工程前置条件。创建工程后请沿用脚手架生成的版本组合并提交锁文件。
 
-## 源码包归档 {#source-package-archives}
+---
+
+## 源码仓库贡献者与未发布构建
+
+以下内容仅在参与 Nimi 源码仓库开发或联调尚未发布的本地构建时需要。本地源码归档可能与已发布 npm 包使用相同版本号但接口不同，请勿混用。
+
+### 源码包归档 {#source-package-archives}
+
+源码联调以所选 App Tools 包的 `nimiScaffoldVersions` 和 App 锁文件为准，详见 [App Tools 清单](https://github.com/nimiplatform/nimi/blob/main/app-tools/package.json)；原生源码构建另需目标系统的构建工具。
 
 按 [App Tools 本地包流程](https://github.com/nimiplatform/nimi/blob/main/app-tools/README.md#local-development-packages)构建完整包后，在独立 App 的 `pnpm-workspace.yaml` 中填入实际归档路径。下例使用相邻的 `nimi-packages` 目录，请将版本占位符替换为对应归档文件的实际版本。
 
@@ -38,9 +56,9 @@ overrides:
 
 Windows x86_64 请将 Darwin 包换为匹配版本的 `kit-protected-local-win32-x64` 归档。原生可选包必须与 Kit 配套；Web App 不会因安装这些包而获得原生 Host 身份。
 
-执行 `pnpm install`，再依次运行 App 的 init/check、类型检查、测试与构建。请保留所选源码版本的 revision 和 lockfile integrity；归档内容更新后，请换用新的候选版本并重新安装依赖，切勿直接修补已安装的依赖文件，也不要改为源码目录依赖。注意，生成本地归档并不代表已发布至 npm，也不等同于真实 Runtime 调用已经走通。
+执行 `pnpm install`，再依次运行 App 的 `init`/`check`、类型检查、测试与构建。归档内容更新后，请换用新的候选版本并重新安装依赖，切勿直接修补已安装文件或改为源码目录依赖。
 
-## 启动源码主机
+### 启动源码主机
 
 普通原生 App 开发默认用已安装 Nimi 和官方 Realm。修改 Home、Runtime、SDK 或 Kit 时，按[仓库入门指南](https://github.com/nimiplatform/nimi/blob/main/ONBOARDING.md)准备 Go 和原生工具。公开仓库的源码 Runtime 默认连接官方 Realm。
 

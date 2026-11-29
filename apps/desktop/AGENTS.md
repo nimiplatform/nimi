@@ -19,6 +19,10 @@
 
 ## Product Presentation
 - Main usage flows explain the user's task, current state, action, and consequence. Runtime summaries distinguish recommendations, compatibility, installed/configured models, current selection, and actual execution; internal values belong in relevant technical details when they do not help the immediate choice.
+- Prefer plain, consequence-accurate phrasing over internal architecture names in everyday Home flows:
+  - Distinguish machine-wide model setups (`Loadout`) from an individual App's selection in context (e.g. "本机模型配置" vs. "当前应用配置"), rather than surfacing raw `Loadout` or `CapabilityContract` labels on consumer views.
+  - When an action mutates local state, reflect that side effect accurately (e.g. label `Check & Sync` as "检查并修复本地资源" / "Verify & repair local files", not a read-only check).
+  - When an in-flight or unconfirmed handoff could run alongside a new request, state the consequence directly in plain language (e.g. "作为新任务发送，上一项可能仍在执行").
 - Judge the specific module's audience. Profile creation and other advanced editing retain precise fields, validation, and control; they do not inherit an introductory interface merely because Desktop's main experience serves ordinary users.
 
 ## Settings-like Surfaces (IA ownership)

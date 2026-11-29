@@ -279,6 +279,9 @@ export function DataManagementPage() {
                 {t('DataManagement.checkSyncButton')}
               </Button>
             </div>
+            <p className="text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-muted)]">
+              {t('DataManagement.checkSyncHelp')}
+            </p>
             {dataRootBusy ? (
               <p role="status" className="text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-secondary)]">
                 {t('DataManagement.replaceDataRootProgress')}

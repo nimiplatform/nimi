@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppWindow, ArrowDown, Check, Cpu, HardDrive, RefreshCw, Sparkles, X, Zap } from 'lucide-react';
 import type { LandingLocale } from '../landing/i18n/locale.js';
+import { getEcosystemAppCounts } from './app-ecosystem-data.js';
+
+const STACK_APP_COUNTS = getEcosystemAppCounts('en');
 
 // @nimi-authority: rule.nimi.runtime.service-operations.r003
 interface SurfaceItem {
@@ -120,8 +123,8 @@ const STAGE_COPY: Readonly<Record<LandingLocale, StageCopy>> = {
     silosDesktop: ['搜索研究软件', '音视频创作软件', '日常笔记工具', '网页聊天窗口'],
     silosMobile: ['搜索研究', '影音创作', '日常笔记', '网页聊天'],
     siloSubTag: '孤立黑盒',
-    surfacesDesktop: ['Nimi Home', '23 款精选应用', '有声常驻伙伴', '授权网页与手机', '家庭与泛在空间'],
-    surfacesMobile: ['Nimi Home', '23 款应用', '有声伙伴', '网页与手机', '空间节点'],
+    surfacesDesktop: ['Nimi Home', `${STACK_APP_COUNTS.total} 款精选应用`, '有声常驻伙伴', '授权网页与手机', '家庭与泛在空间'],
+    surfacesMobile: ['Nimi Home', `${STACK_APP_COUNTS.total} 款应用`, '有声伙伴', '网页与手机', '空间节点'],
     gpuClashTitle: '⚡ 本机唯一 GPU 与显存池：4 个独立模型进程同时盲目争抢',
     gpuClashTitleMobile: '⚡ 本机唯一显卡：多进程同时盲目抢卡',
     gpuClashMeter: '争抢过载',
@@ -200,8 +203,8 @@ const STAGE_COPY: Readonly<Record<LandingLocale, StageCopy>> = {
     silosDesktop: ['Research App', 'Media Studio', 'Notes Tool', 'Web Chat Tab'],
     silosMobile: ['Research', 'Media', 'Notes', 'Web Chat'],
     siloSubTag: 'Isolated Silo',
-    surfacesDesktop: ['Nimi Home Hub', '23 Curated Apps', 'Voiced Companions', 'Web & Mobile', 'Ambient Spaces'],
-    surfacesMobile: ['Nimi Home', '23 Apps', 'Companions', 'Web/Mobile', 'Ambient'],
+    surfacesDesktop: ['Nimi Home Hub', `${STACK_APP_COUNTS.total} Curated Apps`, 'Voiced Companions', 'Web & Mobile', 'Ambient Spaces'],
+    surfacesMobile: ['Nimi Home', `${STACK_APP_COUNTS.total} Apps`, 'Companions', 'Web/Mobile', 'Ambient'],
     gpuClashTitle: '⚡ Shared Local GPU & VRAM: 4 Isolated Model Processes Colliding at Once',
     gpuClashTitleMobile: '⚡ One GPU: 4 Processes Colliding at Once',
     gpuClashMeter: 'OVERLOAD',

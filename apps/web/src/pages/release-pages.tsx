@@ -181,10 +181,10 @@ const EN_COPY: PublicPageCopy = {
     status: {
       title: 'Status',
       paragraphs: [
-        "On October 14, 2026, Nimi published the immutable public Beta prerelease nimi/v0.2.4 on GitHub Releases for macOS arm64 (Nimi-0.2.4-macos-arm64.pkg) and Windows x86_64 (Nimi-0.2.4-windows-amd64.exe). Both platforms publish build metadata, alongside update manifests verified under the repository's Ed25519 platform public key (channel=beta, minimum OS versions macOS 13.0 and Windows 10 10.0.19041). Formal SignPath Windows code-signing integration is not confirmed or active.",
-        "Platform-signed metadata (Ed25519) binds the exact artifact SHA-256, size, and cohort, but it is not Windows Authenticode. The Windows x86_64 Beta installer in nimi/v0.2.4 is explicitly unsigned (NotSigned) and does not use or require any development self-signed certificate. Under P-SUPD-012, the Windows Beta establishes protected-local trust by verifying the Ed25519-signed platform metadata, the complete Windows installed inventory JSON, and protected Program Files ownership and locked bytes.",
-        "For macOS arm64, the platform release workflow requires Apple Developer ID signing, notarization, and stapling for admitted PKG installers. On Windows, Authenticode-signed RC and Stable releases remain gated on connecting a formal production Authenticode signer. The beta channel remains independent from Stable, and arbitrary unsigned files or a bare NotSigned state never grant protected-local permissions.",
-        'Until approval and production workflow integration are complete, Nimi will not imply that SignPath or SignPath Foundation has signed any artifact.',
+        "On October 14, 2026, Nimi published the immutable public Beta prerelease nimi/v0.2.4 on GitHub Releases for macOS arm64 (Nimi-0.2.4-macos-arm64.pkg) and Windows x86_64 (Nimi-0.2.4-windows-amd64.exe). Both platforms publish build metadata and update manifests signed by Nimi; you can verify them with the Ed25519 platform public key in the repository (channel=beta, minimum OS versions macOS 13.0 and Windows 10 10.0.19041). Formal SignPath Windows code-signing integration is not yet active.",
+        "Platform-signed metadata (Ed25519) binds the exact artifact SHA-256, size, and cohort, but it is not Windows Authenticode. The Windows x86_64 Beta installer in nimi/v0.2.4 is published without Windows Authenticode signing and never uses or requires any development self-signed certificate. Instead, the Windows Beta establishes protected-local trust by verifying the Ed25519-signed release metadata, the complete Windows installed inventory JSON, and protected Program Files ownership and locked bytes.",
+        "For macOS arm64, the platform release workflow requires Apple Developer ID signing, notarization, and stapling for admitted PKG installers. On Windows, Authenticode-signed RC and Stable releases remain gated on connecting a formal production Authenticode signer. The beta channel remains independent from Stable, and arbitrary unsigned files never grant protected-local permissions.",
+        'Until approval and production workflow integration are complete, Nimi does not claim or imply that SignPath or SignPath Foundation has signed any artifact.',
       ],
     },
     attributionTitle: 'Planned attribution',
@@ -192,12 +192,12 @@ const EN_COPY: PublicPageCopy = {
       'If the application is approved and the production signing workflow is enabled, Nimi plans to use the following attribution:',
     attribution: 'Free code signing provided by SignPath.io, certificate by SignPath Foundation.',
     attributionPending:
-      "This attribution applies only after formal SignPath approval and production signing workflow integration. Current Windows Beta artifacts in nimi/v0.2.4 are unsigned for Authenticode and carry no SignPath signature.",
+      "This attribution applies only after formal SignPath approval and production signing workflow integration. Current Windows Beta artifacts in nimi/v0.2.4 carry no Authenticode or SignPath signature.",
     scope: {
       title: 'Scope of signed artifacts',
       paragraphs: [
         "The current Beta signs product update manifests with the platform Ed25519 key. The previously stated initial SignPath application scope remains the Nimi-owned Windows x86_64 Runtime executable nimi.exe; publishing the Beta does not expand that separate planned signing scope.",
-        "While Windows Authenticode signing is not yet connected, the Windows Beta installer establishes protected-local trust through P-SUPD-012 (verified Ed25519 platform metadata, complete Windows installed inventory, and protected Program Files ownership/locked bytes). Nimi signs only its own reviewed public-source artifacts and never uses its signing identities to sign third-party Apps or upstream binaries.",
+        "While Windows Authenticode signing is pending, the Windows Beta establishes protected-local trust through verified Ed25519 release metadata, the complete Windows installed inventory, and protected Program Files ownership and locked bytes. Nimi signs only its own reviewed public-source artifacts and never uses its signing identities to sign third-party Apps or upstream binaries.",
       ],
       items: [
         "Platform metadata signing (active in Beta): Ed25519-signed update manifests binding release installers, SHA-256 digests, sizes, cohorts, and the Windows installed inventory.",
@@ -217,7 +217,7 @@ const EN_COPY: PublicPageCopy = {
         'The source repository is https://github.com/nimiplatform/nimi. GitHub Actions is the only production build system. Production signing does not accept arbitrary binaries uploaded from a developer workstation.',
         "Each release freezes the declared product or component version. Tags retain their owner prefix: nimi/v<version> for the complete Desktop + Runtime + Avatar product (such as nimi/v0.2.4), desktop/v<version> for Desktop, runtime/v<version> for Runtime, or the governed library prefix. Release stage is defined by the prerelease marker and signed metadata.channel (for example, channel=beta), not by tag suffix alone. Unsigned Windows Beta binaries are never promoted into Authenticode-signed RC or Stable releases.",
         "In the current Public Beta workflow, GitHub Actions builds the macOS arm64 PKG and Windows x86_64 installer, generates the platform build metadata and Windows installed inventory JSON, and signs the update manifests with the platform Ed25519 key. Unsigned Windows binaries are never retroactively signed or promoted into Stable.",
-        'Every future SignPath signing request requires explicit human approval. Any production signing workflow and all build scripts must live with the source and be reviewed through the repository contribution process. The production SignPath workflow is not integrated today.',
+        'Every future SignPath signing request requires explicit human approval. Any production signing workflow and all build scripts live with the source and are reviewed through the repository contribution process.',
       ],
     },
     team: {
@@ -237,7 +237,7 @@ const EN_COPY: PublicPageCopy = {
       paragraphs: [
         'The GitHub organization currently enforces MFA for its members. SignPath access has not been granted; no future SignPath membership or production-signing access may be granted until MFA is enabled and verified for that member.',
         'Signing-approver assignment is distinct from ordinary contribution permission, and every request requires the signing approver to act explicitly. SignPath and GitHub tokens are never committed to the repository. Before production activation, any signing credential must be restricted to the protected workflow.',
-        "The protected SignPath signing environment and its manual approval rule are not configured today. That missing enforcement blocks Authenticode-signed RC and Stable Windows releases (the current Windows Beta is published unsigned under P-SUPD-012).",
+        "The protected SignPath signing environment and its manual approval rule are not yet configured, so Authenticode-signed Windows RC and Stable releases remain blocked until that integration is complete.",
       ],
     },
     metadata: {
@@ -248,13 +248,13 @@ const EN_COPY: PublicPageCopy = {
       ],
     },
     metadataBlocker:
-      "Formal SignPath Windows Authenticode signing is not yet integrated. Until the Authenticode-signed workflow is implemented and verified, Windows Beta installers remain explicitly unsigned for Authenticode and rely on P-SUPD-012 metadata and inventory verification.",
+      "Formal SignPath Windows Authenticode signing is not yet integrated. Until that workflow is active, Windows Beta installers remain unsigned for Authenticode and are verified through Ed25519-signed release metadata and the installed file inventory.",
     verificationTitle: 'Verification instructions',
     verificationIntro:
-      "Verify any downloaded Nimi installer before running it. For the current Public Beta (nimi/v0.2.4), Nimi-0.2.4-windows-amd64.exe is expected to report Authenticode NotSigned; verify its SHA-256 digest and byte size against the Ed25519-signed Windows update manifest from the same release. When formal Windows Authenticode signing is enabled for future production releases, also require the Authenticode checks below.",
+      "Verify any downloaded Nimi installer before running it. For the current Public Beta (nimi/v0.2.4), Nimi-0.2.4-windows-amd64.exe has no Windows Authenticode signature; verify its SHA-256 digest and byte size against the Ed25519-signed Windows update manifest from the same release. Once Windows Authenticode signing is enabled for future production releases, also require the Authenticode checks below.",
     verificationChecks: [
       "Current Beta: Ed25519 signature on the update manifest verifies against the repository's platform public key, with channel=beta.",
-      "Future Authenticode-signed releases: Authenticode Status is Valid and Publisher is SignPath Foundation (only after formal SignPath enablement; current Windows Beta is NotSigned).",
+      "Future Authenticode-signed releases: Authenticode Status is Valid and Publisher is SignPath Foundation (applicable only after formal SignPath enablement; current Windows Beta installers are unsigned).",
       "The asset version, platform, and minimum OS version (macOS 13.0 or Windows 10.0.19041) match the release metadata.",
       "The installer and metadata files came from https://nimi.ai/download or https://github.com/nimiplatform/nimi/releases.",
       "The file's SHA-256 digest and byte size match the release-owned build and update metadata JSON files attached to that same release.",
@@ -270,11 +270,9 @@ const EN_COPY: PublicPageCopy = {
       title: 'System changes',
       paragraphs: [
         "Current Public Beta (nimi/v0.2.4): The Windows x86_64 installer (Nimi-0.2.4-windows-amd64.exe) and macOS arm64 package (Nimi-0.2.4-macos-arm64.pkg) are full product installers rather than portable ZIPs. They install Desktop, Runtime, Avatar, and required system services/helpers into protected system locations (including Program Files on Windows).",
-        "Windows Beta trust model (P-SUPD-012): The Windows Beta installer establishes protected-local trust by verifying Ed25519-signed platform metadata, the complete Windows installed inventory JSON, and protected Program Files ownership and locked bytes. It does not import any development self-signed certificate into LocalMachine Root or TrustedPublisher and does not require disabling OS security controls.",
-        "User data separation: Models, dependencies, environments, app/account data, app/account-scoped cache data, and configured logs/audit roots are stored under the user-selected nimi_data root, separate from installed program files. No independent shared cache root is defined.",
-        "Runtime logging: Protected Runtime emits ordinary logs to standard output and writes failure events to the OS log (such as Windows Event Log) on a best-effort basis. The configured nimi_data logs root is not claimed here as an observed persistent service log file destination.",
-        "Historical withdrawn portable bootstrap: The earlier withdrawn portable Windows Runtime ZIP (.\\nimi.exe version --json) had no installer or service, did not modify Program Files, ProgramData, PATH, or certificate stores, and did not enable protected-local operation.",
-        "Historical Windows local-development prototype: An earlier local-development service prototype wrote Runtime versions under %ProgramFiles%\\Nimi\\Runtime\\versions, protected state under %ProgramData%\\Nimi\\Runtime\\Protected (with repair-local-agent-chat.exe backups/sidecars for memory.db), created the LocalSystem service NimiRuntime, and imported a local self-signed certificate into LocalMachine Root and TrustedPublisher. That self-signed certificate behavior applies only to the historical local-development prototype and never to public releases.",
+        "Windows Beta verification: The Windows Beta establishes protected-local trust using Ed25519-signed release metadata, the complete Windows installed inventory JSON, and protected Program Files permissions. It never installs a development self-signed certificate into LocalMachine Root or TrustedPublisher and never requires disabling OS security controls.",
+        "User data separation: Models, dependencies, environments, app/account data, and scoped caches are stored under the user-selected nimi_data folder, separate from installed program files. Protected Runtime writes standard logs to stdout and best-effort failure events to the OS log (such as Windows Event Log).",
+        "Historical preview/dev builds: Earlier withdrawn portable ZIPs and a retired Windows local-development service prototype used separate paths (%ProgramFiles%\\Nimi\\Runtime, %ProgramData%\\Nimi\\Runtime\\Protected, and a local-dev self-signed certificate). Those paths and certificates apply only to retired development builds and never to public releases.",
       ],
     },
     uninstall: {
@@ -369,92 +367,90 @@ const ZH_COPY: PublicPageCopy = {
     status: {
       title: '当前状态',
       paragraphs: [
-        "2026 年 10 月 14 日，Nimi 在官方 GitHub Releases 发布了不可变公开 Beta 预发布版 nimi/v0.2.4，提供 macOS arm64（Nimi-0.2.4-macos-arm64.pkg）与 Windows x86_64（Nimi-0.2.4-windows-amd64.exe）安装包。双平台均随附 build metadata，以及经仓库平台 Ed25519 公钥验签的 update manifest（channel=beta，最低系统版本分别为 macOS 13.0 与 Windows 10 10.0.19041）。目前尚无已确认接入的正式 SignPath Windows 代码签名。",
-        "平台签名元数据（Ed25519）严格绑定制品的精确 SHA-256、文件大小与 cohort，但不等同于 Windows Authenticode。nimi/v0.2.4 的 Windows x86_64 Beta 安装程序明确为未签名状态（NotSigned），且不使用或要求任何本地开发自签证书。根据 P-SUPD-012，Windows 未签名 Beta 通过校验平台 Ed25519 签名元数据、完整 Windows installed inventory JSON，以及受保护 Program Files 所有权与锁定字节来建立受保护本地信任。",
-        "在 macOS arm64 平台，发行脚本要求准入的 PKG 安装包完成 Apple Developer ID 签名、公证与钉合（staple）。在 Windows 平台，具备 Authenticode 签名的 RC 与 Stable 正式版仍以接入正式生产签名服务为前提。beta 通道与 Stable 稳定通道相互独立，单纯的 NotSigned 状态或任意未签名文件本身绝不会获得受保护本地权限。",
-        '在获批并接通 production workflow 前，Nimi 不会暗示任何制品已由 SignPath 或 SignPath Foundation 签名。',
+        "2026 年 10 月 14 日，Nimi 在官方 GitHub Releases 发布了不可变公开 Beta 预发布版 nimi/v0.2.4，提供 macOS arm64（Nimi-0.2.4-macos-arm64.pkg）与 Windows x86_64（Nimi-0.2.4-windows-amd64.exe）安装包。双平台均随附构建元数据，以及经仓库平台 Ed25519 公钥验签的更新清单（channel=beta，最低系统版本分别为 macOS 13.0 与 Windows 10 10.0.19041）。正式的 SignPath Windows 代码签名尚未启用。",
+        "平台签名元数据（Ed25519）严格绑定制品的精确 SHA-256 哈希、文件大小与版本组合，但不等同于 Windows Authenticode 签名。nimi/v0.2.4 的 Windows x86_64 Beta 安装程序未进行 Authenticode 签名，也绝不使用或要求任何本地开发自签证书；它通过校验平台 Ed25519 签名元数据、完整 Windows 安装文件清单，以及受保护 Program Files 目录权限与只读锁定文件来建立受保护本地信任。",
+        "在 macOS arm64 平台，发行流程要求准入的 PKG 安装包完成 Apple Developer ID 签名、公证与钉合（staple）。在 Windows 平台，具备 Authenticode 签名的 RC 与 Stable 正式版仍以接入正式生产签名服务为前提。beta 通道与 Stable 稳定通道相互独立，任意未签名文件绝不会获得受保护本地权限。",
+        '在获批并接通生产签名流程前，Nimi 不会声称或暗示任何制品已由 SignPath 或 SignPath Foundation 签名。',
       ],
     },
     attributionTitle: '计划中的归属声明',
-    attributionIntro: '如果申请获批并正式启用 production signing workflow，Nimi 计划使用以下归属语句：',
+    attributionIntro: '如果申请获批并正式启用生产签名工作流，Nimi 计划使用以下归属语句：',
     attribution: 'Free code signing provided by SignPath.io, certificate by SignPath Foundation.',
-    attributionPending: "上述归属声明仅在正式获批并接通 SignPath 生产签名工作流后适用。当前 nimi/v0.2.4 中的 Windows Beta 制品未进行 Authenticode 签名，不包含 SignPath 签名。",
+    attributionPending: "上述归属声明仅在正式获批并接通 SignPath 生产签名工作流后适用。当前 nimi/v0.2.4 中的 Windows Beta 制品不包含 Authenticode 或 SignPath 签名。",
     scope: {
       title: '签名制品范围',
       paragraphs: [
         "当前 Beta 使用平台 Ed25519 密钥签署产品更新清单。此前公布的 SignPath 初始申请范围仍是 Nimi 自有的 Windows x86_64 Runtime 可执行文件 nimi.exe；Beta 发布不扩大这项独立的签名申请范围。",
-        "在尚未接入 Windows Authenticode 签名期间，Windows Beta 安装包依据 P-SUPD-012 建立受保护本地信任（校验平台 Ed25519 签名元数据、完整 Windows installed inventory 以及受保护 Program Files 所有权与锁定字节）。Nimi 仅对经过审查的自有公开源码制品进行签名，绝不使用自身签名身份为第三方 App 或上游二进制文件签名。",
+        "在尚未接入 Windows Authenticode 签名期间，Windows Beta 通过平台 Ed25519 签名元数据、完整 Windows 安装清单及受保护 Program Files 目录权限建立受保护本地信任。Nimi 仅对经过审查的自有公开源码制品签名，绝不使用自身签名身份为第三方 App 或上游二进制文件签名。",
       ],
       items: [
-        "平台元数据签名（当前 Beta 已启用）：使用 Ed25519 签署 update manifest，绑定安装包、SHA-256 摘要、文件大小、cohort 与 Windows installed inventory。",
+        "平台元数据签名（当前 Beta 已启用）：使用 Ed25519 签署更新清单，绑定安装包、SHA-256 摘要、文件大小、组件组合与 Windows 安装文件清单。",
         "计划中的 SignPath 初始范围：Nimi 自有的 Windows x86_64 Runtime 可执行文件 nimi.exe。",
         "第三方 App、上游二进制、安装程序、服务与修复辅助程序，以及 Kit .node 扩展，均不在该 SignPath 初始申请范围内。",
       ],
     },
     upstream: {
       title: '第三方与上游二进制',
-      paragraphs: ["Nimi 不使用自己的签名身份为第三方 App 或上游二进制文件签名。当前公开 Beta 发布 build/update 元数据与 Windows installed inventory JSON，不单独附带独立 SBOM 文件；未来的生产级签名版本将通过随附的许可证与 SBOM 材料披露所含组件。"],
+      paragraphs: ["Nimi 不使用自己的签名身份为第三方 App 或上游二进制文件签名。当前公开 Beta 发布构建/更新元数据与 Windows 安装文件清单，不单独附带独立 SBOM 文件；未来的生产级签名版本将通过随附的许可证与 SBOM 材料披露所含组件。"],
     },
     build: {
       title: '构建来源与发布流程',
       paragraphs: [
-        '源代码仓库是 https://github.com/nimiplatform/nimi。GitHub Actions 是唯一 production build system，production signing 不接受开发者工作站任意上传的二进制。',
-        "每次发布均冻结所声明产品或组件的版本。标签保留归属前缀：完整 Desktop + Runtime + Avatar 产品为 nimi/v<version>（如 nimi/v0.2.4），Desktop 为 desktop/v<version>，Runtime 为 runtime/v<version>，各库使用各自受治理的组件前缀。发布阶段由 prerelease 标记与签名元数据中的 metadata.channel（如 channel=beta）决定，而非仅看标签后缀。未进行 Authenticode 签名的 Windows Beta 二进制文件绝不会直接晋升为已签名的 RC 或 Stable 版本。",
-        "在当前公开 Beta 发布流程中，GitHub Actions 构建 macOS arm64 PKG 与 Windows x86_64 安装程序，生成平台 build metadata 与 Windows installed inventory JSON，并使用平台 Ed25519 密钥签署 update manifest。未签名的 Windows 二进制文件绝不会被追溯补签或直接晋升为稳定版。",
-        '未来每次 SignPath signing request 都必须由人工明确批准。任何 production signing workflow 与全部 build scripts 都必须跟源码一起接受仓库 review；production SignPath workflow 当前尚未接入。',
+        '源代码仓库是 https://github.com/nimiplatform/nimi。GitHub Actions 是唯一的生产构建系统，生产签名不接受开发者工作站上传的任意二进制文件。',
+        "每次发布均冻结所声明产品或组件的版本。标签保留归属前缀：完整 Desktop + Runtime + Avatar 产品为 nimi/v<version>（如 nimi/v0.2.4），Desktop 为 desktop/v<version>，Runtime 为 runtime/v<version>，各库使用各自受治理的组件前缀。发布阶段由预发布标记与签名元数据中的 metadata.channel（如 channel=beta）决定，而非仅看标签后缀。未进行 Authenticode 签名的 Windows Beta 二进制文件绝不会直接晋升为已签名的 RC 或 Stable 版本。",
+        "在当前公开 Beta 发布流程中，GitHub Actions 构建 macOS arm64 PKG 与 Windows x86_64 安装程序，生成平台构建元数据与 Windows 安装文件清单，并使用平台 Ed25519 密钥签署更新清单。未签名的 Windows 二进制文件绝不会被追溯补签或直接晋升为稳定版。",
+        '未来每次 SignPath 签名请求都必须由人工明确批准。任何生产签名工作流与全部构建脚本均随源码一起接受仓库代码审查。',
       ],
     },
     team: {
       title: '团队角色与审批职责',
       paragraphs: ['Nimi 目前是由已注册主体 Nimi Network Limited 支持的单维护者开源项目。'],
       items: [
-        'Authors / Committers：@snowzane 负责项目代码的创作与提交。',
-        'Reviewers：@snowzane 在 merge 前审查外部贡献。',
-        'Signing Approvers：@snowzane 是指定的唯一 signing approver；在 provider 与受保护 workflow 可用前，不存在可发起的 production signing request。',
-        'Signing approval 是一次明确的 release 操作。GitHub commit 权限本身不等于批准 signing request；当前同一名维护者同时承担两个角色。',
+        '作者与提交者（Authors / Committers）：@snowzane 负责项目代码的编写与提交。',
+        '代码审查者（Reviewers）：@snowzane 在合并前审查外部贡献。',
+        '签名审批人（Signing Approvers）：@snowzane 是指定的唯一签名审批人；在签名服务与受保护工作流启用前，无法发起任何生产签名请求。',
+        '签名审批是一次明确的发布操作。GitHub 提交权限本身不等于批准签名请求，即便当前由同一名维护者兼任这两个角色。',
       ],
     },
     access: {
       title: '多因素认证与访问控制',
       paragraphs: [
-        'GitHub 组织当前强制成员启用 MFA。SignPath access 尚未授予；未来任何 SignPath membership 或 production-signing access 都必须在该成员启用并验证 MFA 之后才能授予。',
-        'Signing approver assignment 与普通 contribution permission 分开，每次请求均需 approver 明确操作。SignPath/GitHub token 不进入仓库；正式启用前，任何 signing credential 都必须限制在受保护 workflow 内。',
-        "受保护的 SignPath 签名环境及其人工批准规则当前尚未配置；在完成配置前，具备 Authenticode 签名的 Windows RC 与 Stable 版本保持阻断（当前 Windows Beta 依 P-SUPD-012 以未签名安装包发布）。",
+        'GitHub 组织当前强制成员启用 MFA。SignPath 访问权限尚未授予；未来任何 SignPath 成员资格或生产签名权限都必须在该成员启用并验证 MFA 后方可授予。',
+        '签名审批权限与普通代码贡献权限分离，每次签名请求均需审批人明确操作。SignPath 与 GitHub 令牌绝不提交进仓库；正式启用前，任何签名凭据都必须限制在受保护工作流内使用。',
+        "受保护的 SignPath 签名环境及其人工审批规则尚未配置，因此具备 Authenticode 签名的 Windows RC 与 Stable 正式版在接入完成前保持阻断。",
       ],
     },
     metadata: {
       title: '制品身份与元数据校验',
       paragraphs: [
         "Beta 的签名更新清单绑定产品版本、通道、平台、组件组合、安装包摘要与大小，以及兼容性要求。构建元数据与 Windows 安装清单是另外的发布资产。后续 Authenticode 签名还需满足声明的 PE 身份、SHA-256 签名与 RFC 3161 时间戳要求。",
-        "在当前 Beta 中，发布准入要求 update manifest 通过 schema、freshness 与平台公钥 Ed25519 验签，并与制品哈希和 installed inventory 精确匹配；当前版本不单独发布独立的 checksums 文本文件或 SBOM。在未来准入具备 Authenticode 签名的 Windows 稳定版前，工作流还必须在签名后复核所有 Authenticode 签名并发布 SHA-256 校验清单、SBOM 与配套校验材料；签名身份、版本或哈希任一不匹配均会阻断发布。",
+        "在当前 Beta 中，发布准入要求更新清单通过格式校验、时效检查与平台公钥 Ed25519 验签，并与制品哈希和安装清单精确匹配；当前版本不单独发布独立的 checksums 文本文件或 SBOM。在未来准入具备 Authenticode 签名的 Windows 稳定版前，工作流还必须在签名后复核所有 Authenticode 签名并发布 SHA-256 校验清单、SBOM 与配套校验材料；签名身份、版本或哈希任一不匹配均会阻断发布。",
       ],
     },
-    metadataBlocker: "正式的 SignPath Windows Authenticode 签名工作流尚未接入。在该签名路径完成实现与验证前，Windows Beta 安装包保持明确的 Authenticode 未签名状态，并依据 P-SUPD-012 通过平台签名元数据与安装清单校验建立信任。",
+    metadataBlocker: "正式的 SignPath Windows Authenticode 签名工作流尚未接入。在该流程启用前，Windows Beta 安装包保持未签名状态，通过 Ed25519 签名元数据与安装文件清单校验建立信任。",
     verificationTitle: '安装包校验说明',
-    verificationIntro: "运行下载的 Nimi 安装包前请先完成校验。对于当前公开 Beta（nimi/v0.2.4），Nimi-0.2.4-windows-amd64.exe 的 Authenticode 状态预期为 NotSigned；请对照同一 Release 中经 Ed25519 签名的 Windows update 清单核验其 SHA-256 摘要与字节大小。未来启用正式 Windows Authenticode 签名后，还需满足下列 Authenticode 校验项。",
+    verificationIntro: "运行下载的 Nimi 安装包前请先完成校验。当前公开 Beta（nimi/v0.2.4）中的 Nimi-0.2.4-windows-amd64.exe 尚无 Windows Authenticode 签名，请对照同一 Release 中经 Ed25519 签名的 Windows 更新清单核验其 SHA-256 摘要与字节大小。未来正式启用 Windows Authenticode 签名后，还需满足下列 Authenticode 校验项。",
     verificationChecks: [
-      "当前 Beta：update manifest 的 Ed25519 签名可通过仓库平台公钥验证，且 channel=beta。",
-      "未来 Authenticode 签名版本：Authenticode Status 为 Valid，且仅在正式启用 SignPath 后 Publisher 为 SignPath Foundation（当前 Windows Beta 为 NotSigned）。",
+      "当前 Beta：更新清单的 Ed25519 签名可通过仓库平台公钥验证，且 channel=beta。",
+      "未来 Authenticode 签名版本：Authenticode 状态为有效（Valid），且仅在正式启用 SignPath 后发布者为 SignPath Foundation（当前 Windows Beta 安装包未签名）。",
       "资产版本、平台及最低系统版本要求（macOS 13.0 或 Windows 10.0.19041）与发布元数据一致。",
       "安装包与元数据文件来自 https://nimi.ai/download 或 https://github.com/nimiplatform/nimi/releases。",
-      "文件的 SHA-256 摘要与字节大小同该 Release 随附的 build 与 update 元数据 JSON 完全一致。",
+      "文件的 SHA-256 摘要与字节大小同该 Release 随附的构建与更新元数据 JSON 完全一致。",
     ],
     privacy: {
       title: '隐私与网络行为边界',
       paragraphs: [
-        'Local-first 不等于永不联网。本地功能与本地 Runtime 会在设备上处理符合条件的任务；用户明确选择 cloud provider 后，请求内容与必要 metadata 会发送到该 provider，并受其条款约束。',
-        'Realm/account 操作会向 Nimi Realm 服务发送完成认证、账号管理、生态身份和所选同步所需的信息。网站 analytics、cookies、日志和 browser storage 以 Privacy Policy 为准。',
+        '本地优先（Local-first）不等于永不联网。本地功能与本地 Runtime 会在设备上处理符合条件的任务；当你明确选择云端服务商后，请求内容与必要元数据会发送至该服务商，并受其条款约束。',
+        'Realm 与账号操作会向 Nimi Realm 服务发送完成认证、账号管理、生态身份和所选同步所需的信息。网站访问统计、Cookie、日志与浏览器存储以隐私政策为准。',
       ],
     },
     system: {
       title: '系统变更与目录说明',
       paragraphs: [
         "当前公开 Beta（nimi/v0.2.4）：Windows x86_64 安装程序（Nimi-0.2.4-windows-amd64.exe）与 macOS arm64 安装包（Nimi-0.2.4-macos-arm64.pkg）均为完整产品安装程序，而非便携式 ZIP。它们会将 Desktop、Runtime、Avatar 及所需系统服务/辅助程序安装至受保护的系统位置（包括 Windows 的 Program Files）。",
-        "Windows Beta 信任机制（P-SUPD-012）：Windows Beta 安装包通过校验平台 Ed25519 签名元数据、完整 Windows installed inventory JSON 以及受保护 Program Files 所有权与锁定字节来建立受保护本地信任。它绝不会向 LocalMachine Root 或 TrustedPublisher 导入任何本地开发自签证书，也不要求关闭系统安全防护。",
-        "用户数据分离：模型、依赖、运行环境、应用/账号数据、应用/账号范围内的缓存数据，以及配置中的 logs/audit 根目录均存放在用户选定的 nimi_data 根目录下，与已安装的程序文件分离；当前不设独立的共享缓存（shared cache）根目录。",
-        "Runtime 日志：受保护的 Runtime 将常规日志输出到标准输出，并尽力将失败事件写入系统日志（如 Windows Event Log）。本政策不将配置中的 nimi_data logs 根目录声称为已验证的服务端持久化日志文件目标。",
-        "历史已撤回的便携启动包：早期已撤回的便携式 Windows Runtime 解压包（.\\nimi.exe version --json）不包含安装程序或服务，不修改 Program Files、ProgramData、PATH 或证书库，也不支持受保护本地运行。",
-        "历史 Windows 本地开发原型：早期仅供本地开发测试的服务原型会将 Runtime 版本写入 %ProgramFiles%\\Nimi\\Runtime\\versions，将受保护状态写入 %ProgramData%\\Nimi\\Runtime\\Protected（含针对 memory.db 的 repair-local-agent-chat.exe 备份与 sidecar 文件），创建 LocalSystem 服务 NimiRuntime，并将本地开发自签证书导入 LocalMachine Root 与 TrustedPublisher。导入开发自签证书仅存在于该历史本地开发原型中，绝不出现在公开版本中。",
+        "Windows Beta 校验机制：Windows Beta 通过校验平台 Ed25519 签名元数据、完整 Windows 安装文件清单以及受保护 Program Files 目录权限建立受保护本地信任。它绝不会向 LocalMachine Root 或 TrustedPublisher 导入任何本地开发自签证书，也不要求关闭系统安全防护。",
+        "用户数据分离：模型、依赖、运行环境、应用/账号数据及范围缓存均存放在用户选定的 nimi_data 文件夹下，与已安装的程序文件分离。受保护的 Runtime 将常规日志输出到标准输出，并尽力将失败事件写入系统日志（如 Windows Event Log）。",
+        "历史预览与开发原型说明：早期已撤回的便携式解压包与退役的 Windows 本地开发服务原型曾使用单独路径（%ProgramFiles%\\Nimi\\Runtime、%ProgramData%\\Nimi\\Runtime\\Protected 及本地开发自签证书）。这些路径与证书仅适用于历史开发原型，绝不出现在公开版本中。",
       ],
     },
     uninstall: {
@@ -476,15 +472,15 @@ const ZH_COPY: PublicPageCopy = {
     incident: {
       title: '吊销与安全事件响应',
       paragraphs: [
-        'SignPath Foundation 或项目可因滥用、违规或 credential compromise 撤销签名授权。发现签名异常时，Nimi 会停止分发、撤下受影响 artifact、调查 release path，并在恢复分发前发布 security advisory。',
+        'SignPath Foundation 或项目方可因滥用、违规或凭据泄露撤销签名授权。如发现疑似签名安全事件，Nimi 会立即停止分发、撤下受影响制品、排查发布链路，并在恢复分发前发布安全公告。',
         '请通过 GitHub Security Advisories 或 security@nimi.ai 私下报告签名或安全问题。',
       ],
     },
     license: {
       title: '开源许可证与源码边界',
       paragraphs: [
-        '进入签名范围的 Nimi 自有 Windows artifacts 由公开仓库中采用 OSI-approved Apache-2.0 或 MIT 许可证的代码构建。Realm 私有实现不在该公开仓库，也不进入已签名 Windows artifacts。',
-        "文档与规范（Docs/spec）内容适用独立的内容许可证，不等同于二进制软件许可证。第三方组件及其许可证通过仓库的许可证材料（以及未来生产签名版本随附的 SBOM 材料）独立披露。",
+        '进入签名范围的 Nimi 自有 Windows 制品由公开仓库中采用 OSI 认证的 Apache-2.0 或 MIT 许可证的代码构建。Realm 私有实现不在该公开仓库，也不进入已签名 Windows 制品。',
+        "文档与规范内容适用独立的内容许可证，不等同于二进制软件许可证。第三方组件及其许可证通过仓库的许可证材料（以及未来生产签名版本随附的 SBOM 材料）独立披露。",
       ],
     },
   },
@@ -969,7 +965,17 @@ export function CodeSigningPolicyPage() {
       </PageSection>
 
       <PageSection id="uninstallation" title={page.uninstall.title}>
-        <TextSectionContent section={page.uninstall} />
+        {page.uninstall.paragraphs.slice(0, 2).map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+        {page.uninstall.paragraphs.length > 2 ? (
+          <details className="release-details">
+            <summary>
+              {locale === 'zh'
+                ? '历史本地开发原型与已撤回预览版清理说明'
+                : 'Historical development-prototype & withdrawn preview cleanup'}
+            </summary>
+            {page.uninstall.paragraphs.slice(2).map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+          </details>
+        ) : null}
       </PageSection>
 
       {[page.historical, page.incident, page.license].map((section) => (

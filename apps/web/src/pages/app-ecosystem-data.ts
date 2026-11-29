@@ -111,6 +111,20 @@ export function getEcosystemApps(locale: LandingLocale): ReadonlyArray<Ecosystem
   });
 }
 
+export function getEcosystemAppCounts(locale: LandingLocale = 'en'): Readonly<{
+  total: number;
+  official: number;
+  adapted: number;
+}> {
+  const apps = getEcosystemApps(locale);
+  const official = apps.filter((item) => item.origin === 'nimi-official').length;
+  return {
+    total: apps.length,
+    official,
+    adapted: apps.length - official,
+  };
+}
+
 export type EcosystemFilterId = 'all' | 'nimi-official' | 'open-source-adapted' | 'community';
 
 export const APP_ECOSYSTEM_COPY: Readonly<Record<LandingLocale, {

@@ -173,6 +173,13 @@ export function ProfileImportWizard(props: ProfileImportWizardProps) {
           <p className="mt-1 max-w-full break-words text-sm text-[var(--nimi-text-secondary)]">
             {t('runtimeConfig.profiles.importLibrarySavedName', { defaultValue: '“{{name}}”', name: imported.source.title })}
           </p>
+          {props.onUseImported ? (
+            <p className="mt-2 max-w-md text-xs text-[var(--nimi-text-secondary)]">
+              {t('runtimeConfig.profiles.importLibrarySavedNextHint', {
+                defaultValue: 'Click “Use now” to review which capabilities to prepare and confirm before downloading or switching your setup.',
+              })}
+            </p>
+          ) : null}
           <div className="mt-6 flex flex-wrap justify-center gap-2">
             <Button ref={props.onUseImported ? undefined : focusStepAction} tone="secondary" onClick={props.onClose} data-testid="runtime-profile-import-done">
               {t('runtimeConfig.profiles.importLibraryDone', { defaultValue: 'Done' })}

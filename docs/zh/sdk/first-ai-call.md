@@ -99,7 +99,7 @@ export function FirstAIExample() {
 | :--- | :--- | :--- |
 | `AI_CONFIG_NOT_FOUND` | 尚未保存该能力的模型偏好 | 打开 App 设置，为 `text.generate` 选择本地或云端模型并保存。 |
 | `principal-unauthorized` | 当前会话或调用主体未获准执行该操作。 | 检查 Nimi Home 的登录与该应用的 Nimi Access 状态，并核对 `nimi.app.yaml` 中所需的访问声明；AI 调用需要 `runtime.consume`。 |
-| `runtime-unavailable` | 本地 Runtime 服务未启动 | 检查终端中的 `pnpm dev:runtime` 是否正在运行。 |
+| `runtime-unavailable` | 本地 Runtime 服务未启动 | 打开或重启 Nimi Home 并确认 Runtime 已就绪（源码仓库贡献者也可检查终端中的 `pnpm dev:runtime`）。 |
 | 模型无响应 / 超时 | 本地显存不足或远端网络延迟 | 查看 Runtime 终端输出，切换至更轻量的模型或检查网络连接。 |
 
 ---

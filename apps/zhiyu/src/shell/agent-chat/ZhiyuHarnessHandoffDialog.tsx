@@ -630,7 +630,7 @@ export function ZhiyuHarnessHandoffDialog({
               <div className="flex items-start gap-2">
                 <Clock size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
                 <span>
-                  已向 {NAMED_HARNESS_DISPLAY_NAME} ({NAMED_HARNESS_APP_ID}) 发出请求，尚无权威回执（请求编号已锁定，不会重复创建同一版本任务）。
+                  已向 {NAMED_HARNESS_DISPLAY_NAME} 发出请求，投递尚未确认（同一内容重试不会重复创建任务）。
                 </span>
               </div>
               <div className="rounded-lg bg-[var(--nimi-surface-panel)] px-2.5 py-1.5 text-[11px]">
@@ -713,14 +713,14 @@ export function ZhiyuHarnessHandoffDialog({
                 className={`mt-0.5 ${focusRingClassName}`}
               />
               <span>
-                我已核对上方修改后的最终简报，确认作为新的一笔交给 {NAMED_HARNESS_DISPLAY_NAME} ({NAMED_HARNESS_APP_ID})
+                作为新任务发送给 {NAMED_HARNESS_DISPLAY_NAME}
                 {inFlightSubmission
-                  ? `（原已在途版本 ${inFlightSubmission.receipt.resolvedWorkSessionRef} 仍保留给原接收方，不会自动撤回）`
+                  ? `（上一项任务 ${inFlightSubmission.receipt.resolvedWorkSessionRef} 已入队，可能已开始执行；发送新任务不会撤回上一项）`
                   : activeRequest
-                    ? '（上一笔请求仍在等待回执，新提交会作为独立任务发送）'
+                    ? '（上一项请求仍在等待确认，可能继续执行）'
                     : unconfirmedAttempt
-                      ? '（上一笔未获权威回执的请求可能已送达，新提交会作为独立任务发送）'
-                      : ''}。
+                      ? '（上一项投递未确认，可能仍在执行）'
+                      : '（将作为独立任务执行）'}。
               </span>
             </label>
           ) : null}

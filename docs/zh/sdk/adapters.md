@@ -11,7 +11,7 @@
 安装所选组合后，复用原生 App 的当前宿主客户端：
 
 ```ts
-import { stepCountIs, streamText } from 'ai';
+import { isStepCount, streamText } from 'ai';
 import { createNimiLocalAppVercelLanguageModel } from '@nimiplatform/sdk-adapter-vercel-ai';
 import { getNimiLocalAppClient } from './shell/auth/local-app-client.js';
 
@@ -22,7 +22,7 @@ const model = createNimiLocalAppVercelLanguageModel({
 const result = streamText({
   model,
   prompt: '请用三句话总结这份笔记。',
-  stopWhen: stepCountIs(5),
+  stopWhen: isStepCount(5),
 });
 ```
 

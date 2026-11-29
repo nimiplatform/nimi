@@ -10,21 +10,10 @@
 
 ## 1. 使用脚手架生成工程
 
-打开终端，进入工作目录并运行脚手架命令：
+打开终端，进入工作目录并运行已发布的 App Tools 脚手架命令：
 
 ```bash
-# 使用已发布的 App Tools（请选用与当前宿主匹配的发布版本）：
 pnpm dlx --package @nimiplatform/app-tools@0.14.0 nimi-app create \
-  --dir my-nimi-app \
-  --profile standalone \
-  --features studio-create \
-  --app-id example.app \
-  --title "My Nimi App" \
-  --package-name my-nimi-app \
-  --author "Your Name"
-
-# 或者使用本地构建的离线归档包（适用于源码仓库开发环境）：
-pnpm dlx --package=file:./nimi-packages/nimiplatform-app-tools-0.14.0.tgz nimi-app create \
   --dir my-nimi-app \
   --profile standalone \
   --features studio-create \
@@ -48,11 +37,9 @@ cd my-nimi-app
 
 ---
 
-## 2. 检查与配置依赖
+## 2. 确认依赖版本
 
-按[环境准备](/zh/start/install)选择制品，并保留所选 App Tools 生成的依赖组合。使用源码工具归档时，必须同时选择完整、匹配的 SDK、Kit 和目标原生包，配置方式见[源码包归档](/zh/start/install#source-package-archives)。不要将新版源码工具与同数字版本的旧 npm 包混用。
-
-上面的 `0.14.0` 示例适用于原生 App。开发 Web 或 Android 客户端时，请按[开发环境准备](/zh/start/install)选择配套的候选包和宿主。
+保留脚手架生成的依赖组合并提交锁文件。上面的 `0.14.0` 示例适用于原生桌面 App；如果要开发 **Web 或 Android** 客户端，请选用[开发环境准备](/zh/start/install)中列出的已发布 npm 预发行包组合与匹配宿主。
 
 ---
 
@@ -91,6 +78,23 @@ pnpm exec nimi-app pack --target windows-x86_64 --production
 ```
 
 `pack --production` 会校验构建产物的代码签名与运行前置条件，生成可用于本地导入（Local Import）测试的安装包。请注意，打包成功仅代表产物符合打包规范，实际安装体验与业务流程仍需在宿主环境中完成验收。若计划将应用上架至官方 Registry，还需通过完整的平台预检与审核流程。
+
+---
+
+## 使用本地源码归档（源码仓库贡献者）
+
+仅在联调未发布的 Nimi 源码构建时需要。使用本地 `.tgz` 归档生成工程，并通过[源码包归档](/zh/start/install#source-package-archives)同时配置匹配的 SDK、Kit 和原生包（勿将新版源码归档与同数字版本的旧 npm 包混用）：
+
+```bash
+pnpm dlx --package=file:./nimi-packages/nimiplatform-app-tools-<version>.tgz nimi-app create \
+  --dir my-nimi-app \
+  --profile standalone \
+  --features studio-create \
+  --app-id example.app \
+  --title "My Nimi App" \
+  --package-name my-nimi-app \
+  --author "Your Name"
+```
 
 ---
 
