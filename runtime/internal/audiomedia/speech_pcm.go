@@ -18,7 +18,7 @@ import (
 
 const (
 	SpeechMonoSampleRateHz uint32 = 16000
-	speechFormatWhitelist         = "wav,mp3,flac,ogg,matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,aiff,aac"
+	speechFormatWhitelist         = "wav,mp3,flac,ogg,matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,aiff,aac,amr,amrnb,amrwb"
 )
 
 // SpeechPCMInput configures single-pass preparation of 16 kHz mono float32 PCM
@@ -240,16 +240,19 @@ func admittedSpeechInputMIME(raw string) bool {
 		trimmed = strings.TrimSpace(mediaType)
 	}
 	switch trimmed {
-	case "",
-		"application/octet-stream",
-		"audio/wav", "audio/wave", "audio/x-wav",
-		"audio/mpeg", "audio/mp3",
+	case "application/octet-stream",
+		"audio/wav", "audio/wave", "audio/x-wav", "audio/vnd.wave",
+		"audio/mpeg", "audio/mp3", "audio/x-mp3",
 		"audio/flac", "audio/x-flac",
-		"audio/ogg", "application/ogg",
+		"audio/ogg", "application/ogg", "audio/opus",
 		"audio/webm", "video/webm",
 		"audio/mp4", "audio/m4a", "audio/x-m4a", "video/mp4",
-		"audio/aac", "audio/x-aac",
-		"audio/aiff", "audio/x-aiff":
+		"audio/aac", "audio/x-aac", "audio/aacp",
+		"audio/3gpp", "video/3gpp", "audio/3gpp2", "video/3gpp2",
+		"audio/amr", "audio/amr-wb",
+		"audio/aiff", "audio/x-aiff",
+		"audio/x-matroska", "video/x-matroska",
+		"audio/quicktime", "video/quicktime":
 		return true
 	default:
 		return false

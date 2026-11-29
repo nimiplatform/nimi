@@ -68,15 +68,26 @@ func TestBasicPitchInvocationCapturesNativeONNXRuntimePackage(t *testing.T) {
 	)
 	archiveSHA := strings.Repeat("a", 64)
 	libSHA := strings.Repeat("c", 64)
+	ffmpegSHA := strings.Repeat("1", 64)
+	ffprobeSHA := strings.Repeat("2", 64)
+	codecRoot := filepath.Join(root, "media-codec")
 	input := MusicTranscriptionInvocationInput{
 		LoadoutID: "basic-pitch-test", RecipeID: BasicPitchRecipeID,
 		ExactBindings: []InvocationExactBinding{{RequirementID: BasicPitchRequirementID, VerifiedContentID: testContentID, EntrySHA256: strings.Repeat("b", 64),
 			BundleDir: root, AbsolutePath: filepath.Join(root, filepath.FromSlash(testModelRel)), DeclaredFiles: []string{"LICENSE", "NOTICE", testModelRel}}},
-		DependencySources: []InvocationExactDependencySource{{
-			DependencyFamily: BasicPitchONNXRuntimeDependencyFamily, DependencyID: BasicPitchONNXRuntimeDependencyID, ConsumerScope: BasicPitchONNXRuntimeConsumerID,
-			CanonicalRoot: ortRoot, SelectedSourceRecordID: "exact-ort-source", Version: BasicPitchONNXRuntimeSelectedVersion,
-			Hashes: map[string]string{"archive_sha256": archiveSHA, "library_sha256": libSHA},
-		}},
+		DependencySources: []InvocationExactDependencySource{
+			{
+				DependencyFamily: BasicPitchONNXRuntimeDependencyFamily, DependencyID: BasicPitchONNXRuntimeDependencyID, ConsumerScope: BasicPitchONNXRuntimeConsumerID,
+				CanonicalRoot: ortRoot, SelectedSourceRecordID: "exact-ort-source", Version: BasicPitchONNXRuntimeSelectedVersion,
+				Hashes: map[string]string{"archive_sha256": archiveSHA, "library_sha256": libSHA},
+			},
+			{
+				DependencyFamily: MediaCodecDependencyFamily, DependencyID: MediaCodecDependencyID, ConsumerScope: MediaCodecConsumerScope,
+				CanonicalRoot: codecRoot, SelectedSourceRecordID: "exact-codec-source", Version: "9.0.2-gyan",
+				VerifiedArtifacts: []string{filepath.Join(codecRoot, "bin", "ffmpeg.exe"), filepath.Join(codecRoot, "bin", "ffprobe.exe")},
+				Hashes:            map[string]string{"bin/ffmpeg.exe": ffmpegSHA, "bin/ffprobe.exe": ffprobeSHA},
+			},
+		},
 		Request: &runtimev1.MusicTranscribeScenarioSpec{SourceAudio: &runtimev1.MusicAudioInput{ArtifactId: "owned-source"},
 			RequestedParts:   []runtimev1.MusicTranscriptionPart{runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS},
 			RequestedFormats: []runtimev1.MusicTranscriptionFormat{runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_MIDI, runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_TIMELINE}},
@@ -97,6 +108,10 @@ func TestBasicPitchInvocationCapturesNativeONNXRuntimePackage(t *testing.T) {
 	if err != nil || plan.ONNXRuntimeTranscription() == nil || plan.ONNXRuntimeTranscription().LibraryPath != libPath || plan.PythonTranscription() != nil {
 		t.Fatal("native ONNX Runtime package capture is incorrect", plan.ONNXRuntimeTranscription(), err)
 	}
+	gotCodec := plan.ONNXRuntimeTranscription().MediaCodec
+	if gotCodec == nil || gotCodec.FFmpegPath != filepath.Join(codecRoot, "bin", "ffmpeg.exe") || gotCodec.FFprobePath != filepath.Join(codecRoot, "bin", "ffprobe.exe") || gotCodec.FFmpegSHA256 != ffmpegSHA || gotCodec.FFprobeSHA256 != ffprobeSHA {
+		t.Fatalf("captured media codec plan is incorrect: %+v", gotCodec)
+	}
 	if plan.AudioCppPackageID() != "" || plan.CUDA13DependencyID() != "" || plan.TranscriptionRequest().GetSourceAudio().GetRange().GetEndFrame() != input.SourceInfo.FrameCount {
 		t.Fatal("CPU transcription substrate or source capture changed")
 	}
@@ -104,6 +119,12 @@ func TestBasicPitchInvocationCapturesNativeONNXRuntimePackage(t *testing.T) {
 	changed, err := (BasicPitchDriver{}).PlanMusicTranscriptionInvocation(input)
 	if err != nil || changed.ProcessKey() == plan.ProcessKey() || plan.ONNXRuntimeTranscription().LibrarySHA256 != libSHA {
 		t.Fatal("ONNX Runtime package identity was not captured immutably", err)
+	}
+	// Missing media-codec must fail closed.
+	noCodec := input
+	noCodec.DependencySources = input.DependencySources[:1]
+	if _, err := (BasicPitchDriver{}).PlanMusicTranscriptionInvocation(noCodec); err == nil {
+		t.Fatal("missing media-codec was erroneously accepted by native ORT BasicPitchDriver")
 	}
 	// Reject legacy Python dependency sources without fallback.
 	input.DependencySources = []InvocationExactDependencySource{{

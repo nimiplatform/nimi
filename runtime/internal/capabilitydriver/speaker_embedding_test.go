@@ -3,6 +3,7 @@ package capabilitydriver
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -103,10 +104,13 @@ func TestSpeakerEmbeddingNativePlanRequiresSherpaPackageAndMediaCodec(t *testing
 		CanonicalRoot: root + "/sherpa", Version: "release-1.13.8+ort-1.31.0",
 		Hashes: map[string]string{"archive_sha256": hash, "ort_archive_sha256": hash, "package_digest": hash},
 	}
+	codecRoot := filepath.Join(root, "codec")
 	codec := InvocationExactDependencySource{
-		DependencyFamily: "native-tool.media-codec", DependencyID: "ffmpeg.codec",
-		ConsumerScope: "media-codec", SelectedSourceRecordID: "codec-rec",
-		CanonicalRoot: root + "/codec", Version: "9.0.2",
+		DependencyFamily: MediaCodecDependencyFamily, DependencyID: MediaCodecDependencyID,
+		ConsumerScope: MediaCodecConsumerScope, SelectedSourceRecordID: "codec-rec",
+		CanonicalRoot: codecRoot, Version: "9.0.2-gyan",
+		VerifiedArtifacts: []string{filepath.Join(codecRoot, "bin", "ffmpeg.exe"), filepath.Join(codecRoot, "bin", "ffprobe.exe")},
+		Hashes:            map[string]string{"bin/ffmpeg.exe": hash, "bin/ffprobe.exe": hash},
 	}
 	if _, err := driver.PlanSpeakerEmbeddingInvocation(base); err == nil {
 		t.Fatal("missing dependency sources accepted")
@@ -115,12 +119,19 @@ func TestSpeakerEmbeddingNativePlanRequiresSherpaPackageAndMediaCodec(t *testing
 	if _, err := driver.PlanSpeakerEmbeddingInvocation(base); err == nil {
 		t.Fatal("missing media-codec accepted")
 	}
+	codecMissingHashes := codec
+	codecMissingHashes.Hashes = nil
+	base.DependencySources = []InvocationExactDependencySource{sherpa, codecMissingHashes}
+	if _, err := driver.PlanSpeakerEmbeddingInvocation(base); err == nil {
+		t.Fatal("media-codec without hashes accepted")
+	}
 	base.DependencySources = []InvocationExactDependencySource{sherpa, codec}
 	plan, err := driver.PlanSpeakerEmbeddingInvocation(base)
 	if err != nil {
 		t.Fatalf("PlanSpeakerEmbeddingInvocation: %v", err)
 	}
-	if plan.PackageRoot != sherpa.CanonicalRoot || plan.PackageDigest != hash || plan.PreprocessingID != SherpaSpeakerEmbedPreprocessingID {
+	if plan.PackageRoot != sherpa.CanonicalRoot || plan.PackageDigest != hash || plan.PreprocessingID != SherpaSpeakerEmbedPreprocessingID ||
+		plan.MediaCodec == nil || plan.MediaCodec.FFmpegPath != filepath.Join(codecRoot, "bin", "ffmpeg.exe") || plan.MediaCodec.FFmpegSHA256 != hash {
 		t.Fatalf("unexpected speaker plan: %+v", plan)
 	}
 }

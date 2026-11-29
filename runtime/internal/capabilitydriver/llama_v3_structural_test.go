@@ -537,11 +537,18 @@ func TestBasicPitchAdmitsUniqueONNXInDirectoryAndRejectsAmbiguousBundles(t *test
 				BundleDir: root, AbsolutePath: filepath.Join(root, "LICENSE"),
 				DeclaredFiles: []string{"LICENSE", "custom/pitch_v2.onnx"},
 			}},
-			DependencySources: []InvocationExactDependencySource{{
-				DependencyFamily: BasicPitchONNXRuntimeDependencyFamily, DependencyID: BasicPitchONNXRuntimeDependencyID, ConsumerScope: BasicPitchONNXRuntimeConsumerID,
-				CanonicalRoot: ortRoot, SelectedSourceRecordID: "src", Version: BasicPitchONNXRuntimeSelectedVersion,
-				Hashes: map[string]string{"archive_sha256": strings.Repeat("a", 64), "library_sha256": strings.Repeat("b", 64)},
-			}},
+			DependencySources: []InvocationExactDependencySource{
+				{
+					DependencyFamily: BasicPitchONNXRuntimeDependencyFamily, DependencyID: BasicPitchONNXRuntimeDependencyID, ConsumerScope: BasicPitchONNXRuntimeConsumerID,
+					CanonicalRoot: ortRoot, SelectedSourceRecordID: "src", Version: BasicPitchONNXRuntimeSelectedVersion,
+					Hashes: map[string]string{"archive_sha256": strings.Repeat("a", 64), "library_sha256": strings.Repeat("b", 64)},
+				},
+				{
+					DependencyFamily: MediaCodecDependencyFamily, DependencyID: MediaCodecDependencyID, ConsumerScope: MediaCodecConsumerScope,
+					CanonicalRoot: filepath.Join(root, "media-codec"), SelectedSourceRecordID: "codec-src", Version: "9.0.2-gyan",
+					Hashes: map[string]string{"bin/ffmpeg.exe": strings.Repeat("1", 64), "bin/ffprobe.exe": strings.Repeat("2", 64)},
+				},
+			},
 			Request: &runtimev1.MusicTranscribeScenarioSpec{
 				SourceAudio:      &runtimev1.MusicAudioInput{ArtifactId: "audio-1"},
 				RequestedParts:   []runtimev1.MusicTranscriptionPart{runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS},

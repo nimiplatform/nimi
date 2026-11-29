@@ -48,10 +48,13 @@ func TestDiarizedWhisperRequiresFourActualModelContractsAndCapturedProfile(t *te
 		CanonicalRoot: filepath.Join(root, "sherpa"), Version: "release-1.13.8+ort-1.31.0",
 		Hashes: map[string]string{"archive_sha256": hash, "ort_archive_sha256": hash, "package_digest": hash},
 	}
+	codecRoot := filepath.Join(root, "codec")
 	codecSource := InvocationExactDependencySource{
-		DependencyFamily: "native-tool.media-codec", DependencyID: "ffmpeg.codec",
-		ConsumerScope: "media-codec", SelectedSourceRecordID: "declared-codec-record",
-		CanonicalRoot: filepath.Join(root, "codec"), Version: "9.0.2",
+		DependencyFamily: MediaCodecDependencyFamily, DependencyID: MediaCodecDependencyID,
+		ConsumerScope: MediaCodecConsumerScope, SelectedSourceRecordID: "declared-codec-record",
+		CanonicalRoot: codecRoot, Version: "9.0.2-gyan",
+		VerifiedArtifacts: []string{filepath.Join(codecRoot, "bin", "ffmpeg.exe"), filepath.Join(codecRoot, "bin", "ffprobe.exe")},
+		Hashes:            map[string]string{"bin/ffmpeg.exe": hash, "bin/ffprobe.exe": hash},
 	}
 	// Missing Sherpa package or media-codec must fail closed.
 	input.DependencySources = []InvocationExactDependencySource{whisperSource, sherpaSource}
@@ -71,6 +74,9 @@ func TestDiarizedWhisperRequiresFourActualModelContractsAndCapturedProfile(t *te
 	input.DependencySources[0].Hashes["profile_digest"] = "replaced"
 	if plan.Request().Prompt != "原始词典" || plan.DependencySources()[0].Hashes["profile_digest"] != hash || len(plan.DependencySources()) != 3 || len(plan.ModelFiles()) != 4 {
 		t.Fatal("captured model/request/dependency inputs were mutable")
+	}
+	if mc := plan.MediaCodec(); mc == nil || mc.FFmpegPath != filepath.Join(codecRoot, "bin", "ffmpeg.exe") || mc.FFmpegSHA256 != hash || mc.FFprobeSHA256 != hash {
+		t.Fatalf("diarized Whisper did not capture exact media codec plan: %+v", mc)
 	}
 	if !driver.RequiresVideoCodec(FasterWhisperSherpaRecipeID, nil) {
 		t.Fatal("diarized Whisper must declare managed media-codec requirement")

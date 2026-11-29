@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -232,6 +233,11 @@ func TestBasicPitchAdmissionRequiresVerifiedONNXRuntimeAndMediaCodec(t *testing.
 
 	// Once media-codec is ready and verified, admission succeeds and captures BOTH ORT and media-codec.
 	codecEnvKey := localEnvironmentKey(localEnvironmentFamilyMediaCodec, engine.MediaCodecDependencyID, "", platform, svc.runtimeDataRoot)
+	codecRelPrefix := "bin/"
+	codecSuffix := ""
+	if localRuntimeGOOS == "windows" {
+		codecSuffix = ".exe"
+	}
 	codecRecord := verifiedSelectedSourceRecordForTest(localEnvironmentSelectedSourceRecordState{
 		RecordID:          "media-codec-selected",
 		DependencyFamily:  localEnvironmentFamilyMediaCodec,
@@ -241,6 +247,10 @@ func TestBasicPitchAdmissionRequiresVerifiedONNXRuntimeAndMediaCodec(t *testing.
 		Version:           "ffmpeg-9.0.2",
 		VerifiedArtifacts: []string{ffmpegPath, ffprobePath},
 		SelectedConsumers: []string{"media-codec"},
+		Hashes: map[string]string{
+			codecRelPrefix + "ffmpeg" + codecSuffix:  strings.Repeat("1", 64),
+			codecRelPrefix + "ffprobe" + codecSuffix: strings.Repeat("2", 64),
+		},
 	})
 	svc.upsertLocalEnvironmentSelectedSourceRecord(codecRecord)
 

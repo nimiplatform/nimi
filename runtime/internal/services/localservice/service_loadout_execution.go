@@ -457,9 +457,34 @@ func (s *Service) captureMediaCodecSource(ctx context.Context, missingMessage st
 	}
 	record, ready, _ := s.readySelectedSourceForFamilyAndConsumer(localEnvironmentFamilyMediaCodec, "media-codec")
 	if ready {
-		_, _, err := s.ResolveMediaCodecDependency(ctx)
+		ffmpeg, ffprobe, err := s.ResolveMediaCodecDependency(ctx)
 		if err == nil {
-			return localexecution.ExactDependencySource{DependencyFamily: record.DependencyFamily, DependencyID: record.DependencyID, ConsumerScope: "media-codec", SelectedSourceRecordID: record.RecordID, CanonicalRoot: record.CanonicalRoot, Version: record.Version, VerifiedArtifacts: append([]string(nil), record.VerifiedArtifacts...), Hashes: cloneStringMap(record.Hashes)}, nil
+			verifiedArtifacts := append([]string(nil), record.VerifiedArtifacts...)
+			if len(verifiedArtifacts) == 0 {
+				verifiedArtifacts = []string{ffmpeg, ffprobe}
+			}
+			candidate := localexecution.ExactDependencySource{
+				DependencyFamily:       record.DependencyFamily,
+				DependencyID:           record.DependencyID,
+				ConsumerScope:          "media-codec",
+				SelectedSourceRecordID: record.RecordID,
+				CanonicalRoot:          record.CanonicalRoot,
+				Version:                record.Version,
+				VerifiedArtifacts:      verifiedArtifacts,
+				Hashes:                 cloneStringMap(record.Hashes),
+			}
+			if _, _, validateErr := capabilitydriver.CaptureMediaCodecInvocationPlan([]capabilitydriver.InvocationExactDependencySource{{
+				DependencyFamily:       candidate.DependencyFamily,
+				DependencyID:           candidate.DependencyID,
+				ConsumerScope:          candidate.ConsumerScope,
+				SelectedSourceRecordID: candidate.SelectedSourceRecordID,
+				CanonicalRoot:          candidate.CanonicalRoot,
+				Version:                candidate.Version,
+				VerifiedArtifacts:      candidate.VerifiedArtifacts,
+				Hashes:                 candidate.Hashes,
+			}}); validateErr == nil {
+				return candidate, nil
+			}
 		}
 	}
 	return localexecution.ExactDependencySource{}, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_CODEC_UNAVAILABLE, missingMessage, nil)

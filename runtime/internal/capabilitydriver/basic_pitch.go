@@ -250,6 +250,10 @@ func (BasicPitchDriver) PlanMusicTranscriptionInvocation(input MusicTranscriptio
 		len(strings.TrimSpace(ortSource.Hashes["archive_sha256"])) != 64 || len(strings.TrimSpace(ortSource.Hashes["library_sha256"])) != 64 {
 		return bad(InvocationFailureInvalidConfig, "requires the captured supervised ONNX Runtime 1.31.0 CPU package")
 	}
+	mediaCodec, _, err := CaptureMediaCodecInvocationPlan(input.DependencySources)
+	if err != nil {
+		return bad(InvocationFailureInvalidConfig, err.Error())
+	}
 	libraryPath, err := basicPitchORTLibraryPath(ortSource.CanonicalRoot, runtime.GOOS+"/"+runtime.GOARCH)
 	if err != nil {
 		return bad(InvocationFailureUnsupported, err.Error())
@@ -264,6 +268,7 @@ func (BasicPitchDriver) PlanMusicTranscriptionInvocation(input MusicTranscriptio
 		ArchiveSHA256:          strings.ToLower(strings.TrimSpace(ortSource.Hashes["archive_sha256"])),
 		LibrarySHA256:          strings.ToLower(strings.TrimSpace(ortSource.Hashes["library_sha256"])),
 		ModelPath:              modelPath,
+		MediaCodec:             mediaCodec,
 	}
 	hasher := sha256.New()
 	for _, value := range append(
@@ -272,6 +277,10 @@ func (BasicPitchDriver) PlanMusicTranscriptionInvocation(input MusicTranscriptio
 		ortSource.Version,
 		ortPlan.ArchiveSHA256,
 		ortPlan.LibrarySHA256,
+		mediaCodec.SelectedSourceRecordID,
+		mediaCodec.Version,
+		mediaCodec.FFmpegSHA256,
+		mediaCodec.FFprobeSHA256,
 		BasicPitchDriverDialect,
 	) {
 		_, _ = hasher.Write([]byte(value))

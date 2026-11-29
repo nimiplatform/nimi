@@ -202,6 +202,7 @@ type localResolvedAssemblySpeechPlan struct {
 	DriverID               string                                           `json:"driver_id"`
 	ModelAssetID           string                                           `json:"model_asset_id"`
 	ModelFiles             []localResolvedAssemblyInvocationBinding         `json:"model_files"`
+	MediaCodec             *capabilitydriver.MediaCodecInvocationPlan       `json:"media_codec,omitempty"`
 	Qwen3TTSAudioCpp       *localResolvedAssemblyQwen3TTSAudioCppPlan       `json:"qwen3_tts_audio_cpp,omitempty"`
 	AudioCpp               *localResolvedAssemblyAudioCppSpeechPlan         `json:"audio_cpp,omitempty"`
 	AudioCppReferenceVoice *localResolvedAssemblyAudioCppReferenceVoicePlan `json:"audio_cpp_reference_voice,omitempty"`
@@ -671,6 +672,11 @@ func localResolvedAssemblyForSpeech(selected *localexecution.SelectedLocalExecut
 		plan.ModelFiles = resolvedAssemblyInvocationBindings(transcribe.ModelFiles())
 		binaryInput = transcribe.AudioBytes()
 		mimeType = transcribe.MIMEType()
+		if captured, ok := transcribe.(interface {
+			MediaCodec() *capabilitydriver.MediaCodecInvocationPlan
+		}); ok {
+			plan.MediaCodec = captured.MediaCodec()
+		}
 		if exact, ok := transcribe.(*capabilitydriver.AudioCppASRTranscribePlan); ok {
 			plan.AudioCpp = &localResolvedAssemblyAudioCppSpeechPlan{ProcessKey: exact.ProcessKey(), Family: exact.Family(), CLIArgs: exact.CLIArgs(), AudioCppPackageID: exact.AudioCppPackageID(), AudioCppSelectedSourceRecordID: exact.AudioCppSelectedSourceRecordID(), AudioCppRoot: exact.AudioCppRoot(), AudioCppExecutablePath: exact.AudioCppExecutablePath(), CUDA13DependencyID: exact.CUDA13DependencyID(), CUDA13SelectedSourceRecordID: exact.CUDA13SelectedSourceRecordID(), CUDA13Root: exact.CUDA13Root(), StagingAudioPath: exact.StagingAudioPath(), StagingTextOutPath: exact.StagingTextOutPath()}
 		}
@@ -1148,6 +1154,23 @@ func validateLocalResolvedAssembly(assembly *localResolvedAssembly) error {
 				return fmt.Errorf("local audio.cpp reference voice ResolvedAssembly plan is incomplete")
 			}
 		}
+		if assembly.DriverIdentity.DriverID == capabilitydriver.FasterWhisperSherpaDriverID {
+			if assembly.LoadPlan.Speech.Operation != "transcribe" || assembly.CapabilityContract != capabilitydriver.AudioTranscribeContract || assembly.Request.Kind != "speech.transcribe" {
+				return fmt.Errorf("diarized Whisper ResolvedAssembly operation is invalid")
+			}
+			if assembly.DriverIdentity.DriverDialect != capabilitydriver.FasterWhisperSherpaDriverDialect {
+				return fmt.Errorf("diarized Whisper ResolvedAssembly dialect %q is unsupported", assembly.DriverIdentity.DriverDialect)
+			}
+			if err := capabilitydriver.ValidateMediaCodecInvocationPlan(assembly.LoadPlan.Speech.MediaCodec); err != nil {
+				return fmt.Errorf("diarized Whisper ResolvedAssembly media codec is invalid: %w", err)
+			}
+			fromSources, _, err := capabilitydriver.CaptureMediaCodecInvocationPlan(resolvedAssemblyExactDependencySources(assembly))
+			if err != nil || !reflect.DeepEqual(assembly.LoadPlan.Speech.MediaCodec, fromSources) {
+				return fmt.Errorf("diarized Whisper ResolvedAssembly media codec does not match captured dependency source")
+			}
+		} else if assembly.LoadPlan.Speech.MediaCodec != nil {
+			return fmt.Errorf("speech ResolvedAssembly carries unsolicited media codec plan")
+		}
 	case "image":
 		if assembly.LoadPlan.Image == nil || strings.TrimSpace(assembly.LoadPlan.Image.ProcessKey) == "" || strings.TrimSpace(assembly.LoadPlan.Image.Request.Kind) == "" {
 			return fmt.Errorf("local ResolvedAssembly image load plan is incomplete")
@@ -1162,17 +1185,22 @@ func validateLocalResolvedAssembly(assembly *localResolvedAssembly) error {
 		}
 		if o := assembly.LoadPlan.Music.ONNXRuntime; o != nil {
 			m := assembly.LoadPlan.Music
-			if assembly.LoadPlan.Kind != "music-transcription" || assembly.DriverIdentity.ImplementationID != capabilitydriver.BasicPitchImplementationID ||
+			fromSources, _, codecErr := capabilitydriver.CaptureMediaCodecInvocationPlan(resolvedAssemblyExactDependencySources(assembly))
+			if assembly.LoadPlan.Kind != "music-transcription" ||
+				assembly.DriverIdentity.ImplementationID != capabilitydriver.BasicPitchImplementationID ||
+				assembly.DriverIdentity.DriverID != capabilitydriver.BasicPitchDriverID ||
+				assembly.DriverIdentity.DriverDialect != capabilitydriver.BasicPitchDriverDialect ||
 				o.PackageVersion != capabilitydriver.BasicPitchONNXRuntimeVersion || o.APIVersion != capabilitydriver.BasicPitchONNXRuntimeAPIVersion ||
 				o.ConsumerID != capabilitydriver.BasicPitchONNXRuntimeConsumerID || o.SelectedSourceRecordID == "" ||
 				!filepath.IsAbs(o.PackageRoot) || !filepath.IsAbs(o.LibraryPath) || !filepath.IsAbs(o.ModelPath) ||
 				len(o.ArchiveSHA256) != 64 || len(o.LibrarySHA256) != 64 ||
+				capabilitydriver.ValidateMediaCodecInvocationPlan(o.MediaCodec) != nil || codecErr != nil || !reflect.DeepEqual(o.MediaCodec, fromSources) ||
 				m.Python != nil || m.AudioCppPackageID != "" || m.AudioCppSelectedSourceRecordID != "" || m.CUDA13DependencyID != "" || m.CUDA13SelectedSourceRecordID != "" {
 				return fmt.Errorf("ONNX Runtime music assembly substrate is invalid")
 			}
 		} else if p := assembly.LoadPlan.Music.Python; p != nil {
 			m := assembly.LoadPlan.Music
-			if assembly.LoadPlan.Kind != "music-transcription" || assembly.DriverIdentity.ImplementationID != capabilitydriver.BasicPitchImplementationID || p.ConsumerID != capabilitydriver.BasicPitchConsumerID || p.ProfileDigest == "" || p.DriverBundleDigest == "" || p.SelectedSourceRecordID == "" || !filepath.IsAbs(p.ProfileRoot) || m.AudioCppPackageID != "" || m.AudioCppSelectedSourceRecordID != "" || m.CUDA13DependencyID != "" || m.CUDA13SelectedSourceRecordID != "" {
+			if assembly.LoadPlan.Kind != "music-transcription" || assembly.DriverIdentity.ImplementationID != capabilitydriver.BasicPitchImplementationID || p.ConsumerID != capabilitydriver.BasicPitchConsumerID || p.ProfileDigest == "" || p.DriverBundleDigest == "" || p.SelectedSourceRecordID == "" || !filepath.IsAbs(p.ProfileRoot) || m.ONNXRuntime != nil || m.AudioCppPackageID != "" || m.AudioCppSelectedSourceRecordID != "" || m.CUDA13DependencyID != "" || m.CUDA13SelectedSourceRecordID != "" {
 				return fmt.Errorf("Python music assembly substrate is invalid")
 			}
 		} else if assembly.LoadPlan.Music.AudioCppPackageID == capabilitydriver.AudioCppMacOSPackageID {

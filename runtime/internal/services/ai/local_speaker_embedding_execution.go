@@ -22,13 +22,14 @@ import (
 )
 
 type localResolvedAssemblySpeakerEmbeddingPlan struct {
-	PackageRoot      string `json:"package_root"`
-	PackageVersion   string `json:"package_version"`
-	PackageDigest    string `json:"package_digest"`
-	ArchiveSHA256    string `json:"archive_sha256"`
-	ORTArchiveSHA256 string `json:"ort_archive_sha256,omitempty"`
-	PreprocessingID  string `json:"preprocessing_id"`
-	Dimension        int    `json:"dimension"`
+	PackageRoot      string                                     `json:"package_root"`
+	PackageVersion   string                                     `json:"package_version"`
+	PackageDigest    string                                     `json:"package_digest"`
+	ArchiveSHA256    string                                     `json:"archive_sha256"`
+	ORTArchiveSHA256 string                                     `json:"ort_archive_sha256,omitempty"`
+	PreprocessingID  string                                     `json:"preprocessing_id"`
+	MediaCodec       *capabilitydriver.MediaCodecInvocationPlan `json:"media_codec,omitempty"`
+	Dimension        int                                        `json:"dimension"`
 }
 type localSpeakerEmbeddingEffectiveInputs struct {
 	assembly    *localResolvedAssembly
@@ -154,6 +155,7 @@ func speakerEmbeddingResolvedPlan(plan *capabilitydriver.SpeakerEmbeddingInvocat
 		ArchiveSHA256:    plan.ArchiveSHA256,
 		ORTArchiveSHA256: plan.ORTArchiveSHA256,
 		PreprocessingID:  plan.PreprocessingID,
+		MediaCodec:       plan.MediaCodec.Clone(),
 		Dimension:        plan.Dimension,
 	}
 }

@@ -146,6 +146,7 @@ type SpeakerEmbeddingInvocationPlan struct {
 	ArchiveSHA256    string
 	ORTArchiveSHA256 string
 	PreprocessingID  string
+	MediaCodec       *MediaCodecInvocationPlan
 	AudioBytes       []byte
 	MIMEType         string
 	Dimension        int
@@ -160,28 +161,22 @@ func (SherpaSpeakerEmbedDriver) PlanSpeakerEmbeddingInvocation(input SpeakerEmbe
 		return nil, fmt.Errorf("speaker encoder binding was not captured")
 	}
 	var sherpaPkg *InvocationExactDependencySource
-	var mediaCodec *InvocationExactDependencySource
 	for index := range input.DependencySources {
 		source := &input.DependencySources[index]
-		switch {
-		case source.DependencyFamily == SherpaPackageDependencyFamily && source.DependencyID == SherpaPackageDependencyID && source.ConsumerScope == SherpaSpeakerEmbedConsumerID:
+		if source.DependencyFamily == SherpaPackageDependencyFamily && source.DependencyID == SherpaPackageDependencyID && source.ConsumerScope == SherpaSpeakerEmbedConsumerID {
 			if sherpaPkg != nil {
 				return nil, fmt.Errorf("speaker encoder native package dependency capture is ambiguous")
 			}
 			sherpaPkg = source
-		case source.DependencyFamily == "native-tool.media-codec" && source.ConsumerScope == "media-codec":
-			if mediaCodec != nil {
-				return nil, fmt.Errorf("speaker encoder media codec dependency capture is ambiguous")
-			}
-			mediaCodec = source
 		}
 	}
 	if sherpaPkg == nil || !filepath.IsAbs(sherpaPkg.CanonicalRoot) || sherpaPkg.SelectedSourceRecordID == "" || sherpaPkg.Version == "" ||
 		sherpaPkg.Hashes["archive_sha256"] == "" || sherpaPkg.Hashes["package_digest"] == "" {
 		return nil, fmt.Errorf("speaker encoding requires a verified native Sherpa-ONNX package")
 	}
-	if mediaCodec == nil || !filepath.IsAbs(mediaCodec.CanonicalRoot) || mediaCodec.SelectedSourceRecordID == "" {
-		return nil, fmt.Errorf("speaker encoding requires a verified managed media codec tool")
+	mediaCodec, _, err := CaptureMediaCodecInvocationPlan(input.DependencySources)
+	if err != nil {
+		return nil, fmt.Errorf("speaker encoding %w", err)
 	}
 	return &SpeakerEmbeddingInvocationPlan{
 		Request:          proto.Clone(input.Request).(*runtimev1.AudioSpeakerEmbedScenarioSpec),
@@ -192,6 +187,7 @@ func (SherpaSpeakerEmbedDriver) PlanSpeakerEmbeddingInvocation(input SpeakerEmbe
 		ArchiveSHA256:    sherpaPkg.Hashes["archive_sha256"],
 		ORTArchiveSHA256: sherpaPkg.Hashes["ort_archive_sha256"],
 		PreprocessingID:  SherpaSpeakerEmbedPreprocessingID,
+		MediaCodec:       mediaCodec,
 		AudioBytes:       append([]byte(nil), input.AudioBytes...),
 		MIMEType:         input.MIMEType,
 		Dimension:        input.Dimension,

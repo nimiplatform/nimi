@@ -20,24 +20,22 @@ import (
 // @nimi-authority: rule.nimi.runtime.speaker-representation.sherpa-speaker-encoder
 type SpeakerEmbeddingExecutionHost struct {
 	residentModelAssets
-	manager   *Manager
-	audioPrep *audiomedia.Processor
-	worker    *sherpaworker.Client
-	lease     speechExecutionLease
-	poisoned  error
+	manager  *Manager
+	worker   *sherpaworker.Client
+	lease    speechExecutionLease
+	poisoned error
 }
 
 // NewSpeakerEmbeddingExecutionHost creates the Runtime-native Sherpa-ONNX
 // speaker embedding execution host backed by the supervised stdio worker and
-// Runtime-managed media-codec audio preparation.
-func NewSpeakerEmbeddingExecutionHost(manager *Manager, audioPrep *audiomedia.Processor) *SpeakerEmbeddingExecutionHost {
+// Job-captured media-codec audio preparation.
+func NewSpeakerEmbeddingExecutionHost(manager *Manager) *SpeakerEmbeddingExecutionHost {
 	if manager == nil {
 		return nil
 	}
 	return &SpeakerEmbeddingExecutionHost{
-		manager:   manager,
-		audioPrep: audioPrep,
-		worker:    sherpaworker.NewClient(sherpaworker.ClientConfig{}),
+		manager: manager,
+		worker:  sherpaworker.NewClient(sherpaworker.ClientConfig{}),
 	}
 }
 
@@ -49,7 +47,7 @@ func (host *SpeakerEmbeddingExecutionHost) SetWorkerClient(client *sherpaworker.
 }
 
 func (host *SpeakerEmbeddingExecutionHost) ExecuteSpeakerEmbedding(ctx context.Context, plan *capabilitydriver.SpeakerEmbeddingInvocationPlan, onStart func() error) (*runtimev1.AudioSpeakerEmbedResult, error) {
-	if host == nil || host.worker == nil || host.audioPrep == nil || plan == nil || plan.Request == nil || len(plan.AudioBytes) == 0 {
+	if host == nil || host.worker == nil || plan == nil || plan.Request == nil || len(plan.AudioBytes) == 0 {
 		return nil, executionFailure(localexecution.FailureLoad, fmt.Errorf("speaker encoder Host or captured plan is unavailable"))
 	}
 	release, err := host.lease.acquire(ctx)
@@ -77,6 +75,13 @@ func (host *SpeakerEmbeddingExecutionHost) ExecuteSpeakerEmbedding(ctx context.C
 	if err := verifyCapturedSherpaPackage(plan.PackageRoot, plan.PackageVersion, plan.ArchiveSHA256, plan.PackageDigest); err != nil {
 		return nil, executionFailure(localexecution.FailureLoad, err)
 	}
+	codecProcessor, err := verifyCapturedMediaCodecProcessor(ctx, plan.MediaCodec)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, executionFailure(localexecution.FailureCanceled, ctx.Err())
+		}
+		return nil, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("verify captured media codec: %w", err))
+	}
 	host.residentModelAssets.capture([]capabilitydriver.InvocationExactBinding{plan.Binding})
 
 	host.manager.mu.RLock()
@@ -98,7 +103,7 @@ func (host *SpeakerEmbeddingExecutionHost) ExecuteSpeakerEmbedding(ctx context.C
 	if err := os.WriteFile(inputPath, plan.AudioBytes, 0o600); err != nil {
 		return nil, executionFailure(localexecution.FailureLoad, fmt.Errorf("stage speaker audio input: %w", err))
 	}
-	prepared, err := host.audioPrep.PrepareSpeechMonoPCM(ctx, audiomedia.SpeechPCMInput{
+	prepared, err := codecProcessor.PrepareSpeechMonoPCM(ctx, audiomedia.SpeechPCMInput{
 		Path:         inputPath,
 		MIMEType:     plan.MIMEType,
 		SampleRateHz: audiomedia.SpeechMonoSampleRateHz,

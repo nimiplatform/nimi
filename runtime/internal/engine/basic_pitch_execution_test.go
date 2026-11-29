@@ -18,11 +18,86 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/musicscore"
 )
+
+func createDummyCapturedMediaCodecSource(t *testing.T, root string) (capabilitydriver.InvocationExactDependencySource, string) {
+	t.Helper()
+	codecRoot := filepath.Join(root, "media-codec")
+	binDir := filepath.Join(codecRoot, "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	suffix := ""
+	if runtime.GOOS == "windows" {
+		suffix = ".exe"
+	}
+	ffmpegPath := filepath.Join(binDir, "ffmpeg"+suffix)
+	ffprobePath := filepath.Join(binDir, "ffprobe"+suffix)
+	if err := os.WriteFile(ffmpegPath, []byte("mock-ffmpeg-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ffprobePath, []byte("mock-ffprobe-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ffmpegSum, err := sha256File(ffmpegPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ffprobeSum, err := sha256File(ffprobePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return capabilitydriver.InvocationExactDependencySource{
+		DependencyFamily:       capabilitydriver.MediaCodecDependencyFamily,
+		DependencyID:           capabilitydriver.MediaCodecDependencyID,
+		ConsumerScope:          capabilitydriver.MediaCodecConsumerScope,
+		CanonicalRoot:          codecRoot,
+		SelectedSourceRecordID: "codec-test-source",
+		Version:                "9.0.2-test",
+		VerifiedArtifacts:      []string{ffmpegPath, ffprobePath},
+		Hashes: map[string]string{
+			"bin/ffmpeg" + suffix:  ffmpegSum,
+			"bin/ffprobe" + suffix: ffprobeSum,
+		},
+	}, ffmpegPath
+}
+
+func realCapturedMediaCodecSource(t *testing.T, ffmpegPath, ffprobePath string) capabilitydriver.InvocationExactDependencySource {
+	t.Helper()
+	ffmpegSum, err := sha256File(ffmpegPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ffprobeSum, err := sha256File(ffprobePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	codecRoot := filepath.Dir(filepath.Dir(ffmpegPath))
+	ffmpegRel, err := filepath.Rel(codecRoot, ffmpegPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ffprobeRel, err := filepath.Rel(codecRoot, ffprobePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return capabilitydriver.InvocationExactDependencySource{
+		DependencyFamily:       capabilitydriver.MediaCodecDependencyFamily,
+		DependencyID:           capabilitydriver.MediaCodecDependencyID,
+		ConsumerScope:          capabilitydriver.MediaCodecConsumerScope,
+		CanonicalRoot:          codecRoot,
+		SelectedSourceRecordID: "codec-live-source",
+		Version:                "9.0.2-gyan",
+		VerifiedArtifacts:      []string{ffmpegPath, ffprobePath},
+		Hashes: map[string]string{
+			filepath.ToSlash(ffmpegRel):  ffmpegSum,
+			filepath.ToSlash(ffprobeRel): ffprobeSum,
+		},
+	}
+}
 
 func TestBasicPitchExecutionChecksNativeORTPackageBeforeSource(t *testing.T) {
 	platform := currentGOOS() + "/" + currentGOARCH()
@@ -60,22 +135,26 @@ func TestBasicPitchExecutionChecksNativeORTPackageBeforeSource(t *testing.T) {
 	modelSum := sha256.Sum256(modelBytes)
 	modelHex := hex.EncodeToString(modelSum[:])
 
+	codecSource, capturedFFmpegPath := createDummyCapturedMediaCodecSource(t, root)
 	plan, err := (capabilitydriver.BasicPitchDriver{}).PlanMusicTranscriptionInvocation(capabilitydriver.MusicTranscriptionInvocationInput{
 		RecipeID: capabilitydriver.BasicPitchRecipeID,
 		ExactBindings: []capabilitydriver.InvocationExactBinding{{
 			RequirementID: capabilitydriver.BasicPitchRequirementID, VerifiedContentID: "sha256:" + modelHex, EntrySHA256: modelHex,
 			BundleDir: modelBundle, AbsolutePath: modelAbs, DeclaredFiles: []string{modelRel},
 		}},
-		DependencySources: []capabilitydriver.InvocationExactDependencySource{{
-			DependencyFamily: capabilitydriver.BasicPitchONNXRuntimeDependencyFamily,
-			DependencyID:     capabilitydriver.BasicPitchONNXRuntimeDependencyID,
-			ConsumerScope:    capabilitydriver.BasicPitchONNXRuntimeConsumerID,
-			CanonicalRoot:    ortRoot, SelectedSourceRecordID: "ort-source", Version: ONNXRuntimeSelectedSourceVersion,
-			Hashes: map[string]string{
-				"archive_sha256": identity.ArchiveSHA256,
-				"library_sha256": identity.ExpectedFileSHA256[identity.LibraryName],
+		DependencySources: []capabilitydriver.InvocationExactDependencySource{
+			{
+				DependencyFamily: capabilitydriver.BasicPitchONNXRuntimeDependencyFamily,
+				DependencyID:     capabilitydriver.BasicPitchONNXRuntimeDependencyID,
+				ConsumerScope:    capabilitydriver.BasicPitchONNXRuntimeConsumerID,
+				CanonicalRoot:    ortRoot, SelectedSourceRecordID: "ort-source", Version: ONNXRuntimeSelectedSourceVersion,
+				Hashes: map[string]string{
+					"archive_sha256": identity.ArchiveSHA256,
+					"library_sha256": identity.ExpectedFileSHA256[identity.LibraryName],
+				},
 			},
-		}},
+			codecSource,
+		},
 		Request: &runtimev1.MusicTranscribeScenarioSpec{
 			SourceAudio:      &runtimev1.MusicAudioInput{ArtifactId: "owned-source"},
 			RequestedParts:   []runtimev1.MusicTranscriptionPart{runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS},
@@ -92,9 +171,17 @@ func TestBasicPitchExecutionChecksNativeORTPackageBeforeSource(t *testing.T) {
 	host := NewMusicExecutionHost(nil)
 	defer func() { _ = host.Stop() }()
 
-	// Missing source must be reached only after the verified ORT package passes.
+	// Missing source must be reached only after verified ORT and captured media-codec pass.
 	if _, err := host.runNativeBasicPitchProcess(context.Background(), plan); err == nil || !strings.Contains(err.Error(), "canonical source differs") {
-		t.Fatalf("verified ORT package was not accepted before source validation: %v", err)
+		t.Fatalf("verified ORT package + captured media codec were not accepted before source validation: %v", err)
+	}
+
+	// Tampering with the captured ffmpeg binary on disk must fail closed with FailureContentMismatch BEFORE source inspection.
+	if err := os.WriteFile(capturedFFmpegPath, []byte("tampered-ffmpeg-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := host.runNativeBasicPitchProcess(context.Background(), plan); localexecution.FailureKindOf(err) != localexecution.FailureContentMismatch || !strings.Contains(err.Error(), "content mismatch") {
+		t.Fatalf("tampered captured ffmpeg was not rejected with content mismatch: kind=%q err=%v", localexecution.FailureKindOf(err), err)
 	}
 
 	// Tampering with the ORT package must fail closed BEFORE source inspection.
@@ -169,15 +256,12 @@ func TestLiveMusicExecutionHostBasicPitchEndToEndReuseAndCancel(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	processor, err := audiomedia.New(testManagedFFmpegPath, testManagedFFprobePath)
-	if err != nil {
-		t.Fatal(err)
-	}
+	liveCodecSource := realCapturedMediaCodecSource(t, testManagedFFmpegPath, testManagedFFprobePath)
 	testExe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	host := NewMusicExecutionHostWithAudioMedia(nil, processor)
+	host := NewMusicExecutionHost(nil)
 	host.ortExecutablePath = testExe
 	host.ortExtraArgs = []string{"-test.run=^TestEngineORTWorkerSubprocessHelper$", "--"}
 	host.ortExtraEnv = []string{"NIMI_ENGINE_TEST_ORT_WORKER_HELPER=1"}
@@ -209,18 +293,21 @@ func TestLiveMusicExecutionHostBasicPitchEndToEndReuseAndCancel(t *testing.T) {
 				AbsolutePath:      modelAbs,
 				DeclaredFiles:     []string{modelRel},
 			}},
-			DependencySources: []capabilitydriver.InvocationExactDependencySource{{
-				DependencyFamily:       capabilitydriver.BasicPitchONNXRuntimeDependencyFamily,
-				DependencyID:           capabilitydriver.BasicPitchONNXRuntimeDependencyID,
-				ConsumerScope:          capabilitydriver.BasicPitchONNXRuntimeConsumerID,
-				CanonicalRoot:          ortRoot,
-				SelectedSourceRecordID: "ort-live-source",
-				Version:                ONNXRuntimeSelectedSourceVersion,
-				Hashes: map[string]string{
-					"archive_sha256": identity.ArchiveSHA256,
-					"library_sha256": identity.ExpectedFileSHA256[identity.LibraryName],
+			DependencySources: []capabilitydriver.InvocationExactDependencySource{
+				{
+					DependencyFamily:       capabilitydriver.BasicPitchONNXRuntimeDependencyFamily,
+					DependencyID:           capabilitydriver.BasicPitchONNXRuntimeDependencyID,
+					ConsumerScope:          capabilitydriver.BasicPitchONNXRuntimeConsumerID,
+					CanonicalRoot:          ortRoot,
+					SelectedSourceRecordID: "ort-live-source",
+					Version:                ONNXRuntimeSelectedSourceVersion,
+					Hashes: map[string]string{
+						"archive_sha256": identity.ArchiveSHA256,
+						"library_sha256": identity.ExpectedFileSHA256[identity.LibraryName],
+					},
 				},
-			}},
+				liveCodecSource,
+			},
 			Request: &runtimev1.MusicTranscribeScenarioSpec{
 				SourceAudio: &runtimev1.MusicAudioInput{
 					ArtifactId: "golden-music-mix",
@@ -443,6 +530,7 @@ func TestMusicExecutionHostORTFailedStopPoisonsHostAndRejectsSubsequentRuns(t *t
 		}
 	}
 
+	poisonCodecSource, _ := createDummyCapturedMediaCodecSource(t, root)
 	buildPlan := func(stageName string) *capabilitydriver.MusicInvocationPlan {
 		t.Helper()
 		stagingDir := filepath.Join(root, stageName)
@@ -463,18 +551,21 @@ func TestMusicExecutionHostORTFailedStopPoisonsHostAndRejectsSubsequentRuns(t *t
 				AbsolutePath:      modelAbs,
 				DeclaredFiles:     []string{modelRel},
 			}},
-			DependencySources: []capabilitydriver.InvocationExactDependencySource{{
-				DependencyFamily:       capabilitydriver.BasicPitchONNXRuntimeDependencyFamily,
-				DependencyID:           capabilitydriver.BasicPitchONNXRuntimeDependencyID,
-				ConsumerScope:          capabilitydriver.BasicPitchONNXRuntimeConsumerID,
-				CanonicalRoot:          ortRoot,
-				SelectedSourceRecordID: "ort-poison-source",
-				Version:                ONNXRuntimeSelectedSourceVersion,
-				Hashes: map[string]string{
-					"archive_sha256": identity.ArchiveSHA256,
-					"library_sha256": identity.ExpectedFileSHA256[identity.LibraryName],
+			DependencySources: []capabilitydriver.InvocationExactDependencySource{
+				{
+					DependencyFamily:       capabilitydriver.BasicPitchONNXRuntimeDependencyFamily,
+					DependencyID:           capabilitydriver.BasicPitchONNXRuntimeDependencyID,
+					ConsumerScope:          capabilitydriver.BasicPitchONNXRuntimeConsumerID,
+					CanonicalRoot:          ortRoot,
+					SelectedSourceRecordID: "ort-poison-source",
+					Version:                ONNXRuntimeSelectedSourceVersion,
+					Hashes: map[string]string{
+						"archive_sha256": identity.ArchiveSHA256,
+						"library_sha256": identity.ExpectedFileSHA256[identity.LibraryName],
+					},
 				},
-			}},
+				poisonCodecSource,
+			},
 			Request: &runtimev1.MusicTranscribeScenarioSpec{
 				SourceAudio:      &runtimev1.MusicAudioInput{ArtifactId: "owned-source"},
 				RequestedParts:   []runtimev1.MusicTranscriptionPart{runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS},

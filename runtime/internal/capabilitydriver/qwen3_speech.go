@@ -156,6 +156,7 @@ func (p *SpeechSynthesizeInvocationPlan) Request() *runtimev1.SpeechSynthesizeSc
 
 type SpeechTranscribeInvocationPlan struct {
 	dependencySources []InvocationExactDependencySource
+	mediaCodec        *MediaCodecInvocationPlan
 	driverID          string
 	modelAssetID      string
 	modelFiles        []InvocationExactBinding
@@ -296,6 +297,13 @@ func (p *SpeechTranscribeInvocationPlan) DependencySources() []InvocationExactDe
 		return nil
 	}
 	return cloneInvocationExactDependencySources(p.dependencySources)
+}
+
+func (p *SpeechTranscribeInvocationPlan) MediaCodec() *MediaCodecInvocationPlan {
+	if p == nil {
+		return nil
+	}
+	return p.mediaCodec.Clone()
 }
 
 func (p *SpeechTranscribeInvocationPlan) ModelAssetID() string {

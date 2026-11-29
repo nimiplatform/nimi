@@ -105,9 +105,12 @@ func speakerEmbeddingJobFixture(t *testing.T) (*scenarioJobStore, *runtimev1.Sce
 				Hashes: map[string]string{"archive_sha256": digest, "ort_archive_sha256": strings.Repeat("d", 64), "package_digest": strings.Repeat("e", 64)},
 			},
 			{
-				DependencyFamily: "native-tool.media-codec", DependencyID: "ffmpeg.codec",
-				ConsumerScope: "media-codec", SelectedSourceRecordID: "codec-record",
-				CanonicalRoot: filepath.Join(root, "codec"), Version: "9.0.2",
+				DependencyFamily: capabilitydriver.MediaCodecDependencyFamily, DependencyID: capabilitydriver.MediaCodecDependencyID,
+				ConsumerScope: capabilitydriver.MediaCodecConsumerScope, SelectedSourceRecordID: "codec-record",
+				CanonicalRoot:     filepath.Join(root, "codec"),
+				Version:           "9.0.2-gyan",
+				VerifiedArtifacts: []string{filepath.Join(root, "codec", "bin", "ffmpeg.exe"), filepath.Join(root, "codec", "bin", "ffprobe.exe")},
+				Hashes:            map[string]string{"bin/ffmpeg.exe": strings.Repeat("1", 64), "bin/ffprobe.exe": strings.Repeat("2", 64)},
 			},
 		},
 	}

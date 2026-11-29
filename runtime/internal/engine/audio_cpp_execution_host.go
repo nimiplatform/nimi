@@ -36,9 +36,8 @@ type audioCppMusicRequest struct {
 type MusicExecutionHost struct {
 	residentModelAssets
 
-	logger     *slog.Logger
-	audioMedia *audiomedia.Processor
-	runCLI     audioCppCLIRunner
+	logger *slog.Logger
+	runCLI audioCppCLIRunner
 
 	// Optional test overrides for spawning/stopping the ort-worker binary.
 	// Production leaves these zero so the current nimi executable and bounded
@@ -71,19 +70,14 @@ var _ localexecution.ModelAssetHostRetirer = (*MusicExecutionHost)(nil)
 var _ managedResidentHost = (*MusicExecutionHost)(nil)
 
 func NewMusicExecutionHost(logger *slog.Logger) *MusicExecutionHost {
-	return NewMusicExecutionHostWithAudioMedia(logger, nil)
-}
-
-func NewMusicExecutionHostWithAudioMedia(logger *slog.Logger, audioMedia *audiomedia.Processor) *MusicExecutionHost {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	host := &MusicExecutionHost{
-		logger:     logger,
-		audioMedia: audioMedia,
-		wake:       make(chan struct{}, 1),
-		stop:       make(chan struct{}),
-		stopped:    make(chan struct{}),
+		logger:  logger,
+		wake:    make(chan struct{}, 1),
+		stop:    make(chan struct{}),
+		stopped: make(chan struct{}),
 	}
 	host.runCLI = host.runLocalMusicPlan
 	go host.run()

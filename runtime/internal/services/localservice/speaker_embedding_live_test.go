@@ -11,7 +11,6 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/config"
@@ -118,7 +117,7 @@ func TestSpeakerEncoderActualLoadoutAndScenarioJob(t *testing.T) {
 		t.Fatal(err)
 	}
 	aiSvc.SetLocalExecutionResolver(svc)
-	aiSvc.SetLocalSpeakerEmbeddingExecutionHost(engine.NewSpeakerEmbeddingExecutionHost(manager, audiomedia.NewManaged(svc.ResolveMediaCodecDependency)))
+	aiSvc.SetLocalSpeakerEmbeddingExecutionHost(engine.NewSpeakerEmbeddingExecutionHost(manager))
 	owner := authn.WithIdentity(metadata.NewIncomingContext(ctx, metadata.Pairs("x-nimi-app-id", "actual-speaker-test")), &authn.Identity{SubjectUserID: "actual-speaker-test-user"})
 	intentCtx := executionintent.WithIntent(owner, executionintent.Intent{CapabilityContract: capabilitydriver.SpeakerEmbedContract, LocalLoadoutRef: loadout.GetLoadoutId(), Route: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL})
 	media, err := os.ReadFile(audio)

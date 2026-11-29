@@ -20,7 +20,6 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/sherpaworker"
@@ -152,11 +151,7 @@ func TestNativeSpeakerEmbeddingExecutionHostEndToEndWithRealNimiWorker(t *testin
 	}
 
 	nimiBin := buildNimiBinaryForTest(t)
-	audioPrep, err := audiomedia.New(testNativeLocalFFmpeg, testNativeLocalFFprobe)
-	if err != nil {
-		t.Fatal(err)
-	}
-	host := NewSpeakerEmbeddingExecutionHost(mgr, audioPrep)
+	host := NewSpeakerEmbeddingExecutionHost(mgr)
 	host.SetWorkerClient(sherpaworker.NewClient(sherpaworker.ClientConfig{
 		ExecutablePath:    nimiBin,
 		CommandArgsPrefix: []string{"sherpa-worker"},
@@ -179,6 +174,12 @@ func TestNativeSpeakerEmbeddingExecutionHostEndToEndWithRealNimiWorker(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
+	capturedCodec, _, err := capabilitydriver.CaptureMediaCodecInvocationPlan([]capabilitydriver.InvocationExactDependencySource{
+		realCapturedMediaCodecSource(t, testNativeLocalFFmpeg, testNativeLocalFFprobe),
+	})
+	if err != nil {
+		t.Fatalf("CaptureMediaCodecInvocationPlan: %v", err)
+	}
 	plan := &capabilitydriver.SpeakerEmbeddingInvocationPlan{
 		Request:          &runtimev1.AudioSpeakerEmbedScenarioSpec{MimeType: "audio/wav"},
 		PackageRoot:      pkgRoot,
@@ -187,6 +188,7 @@ func TestNativeSpeakerEmbeddingExecutionHostEndToEndWithRealNimiWorker(t *testin
 		ArchiveSHA256:    identity.ArchiveSHA256,
 		ORTArchiveSHA256: identity.ORTArchiveSHA256,
 		PreprocessingID:  capabilitydriver.SherpaSpeakerEmbedPreprocessingID,
+		MediaCodec:       capturedCodec,
 		Binding: capabilitydriver.InvocationExactBinding{
 			RequirementID:     capabilitydriver.SpeakerEncoderSlot,
 			ModelAssetID:      "speaker-3d-test",
@@ -217,6 +219,61 @@ func TestNativeSpeakerEmbeddingExecutionHostEndToEndWithRealNimiWorker(t *testin
 		if res1.GetVector().GetValues()[i] != res2.GetVector().GetValues()[i] {
 			t.Fatalf("resident reuse mismatch at [%d]: %v vs %v", i, res1.GetVector().GetValues()[i], res2.GetVector().GetValues()[i])
 		}
+	}
+
+	// Verify real 3GP/AAC sample succeeds identically for audio/3gpp and application/octet-stream
+	// through native Sherpa speaker embedding, while invalid non-audio MIME fails closed.
+	sample3GPPath := filepath.Join(t.TempDir(), "speaker-a.3gp")
+	encodeCmd := exec.Command(testNativeLocalFFmpeg, "-nostdin", "-v", "error", "-y", "-i", testNativeAudioSpeakerA, "-c:a", "aac", "-b:a", "64k", "-f", "3gp", sample3GPPath)
+	if out, err := encodeCmd.CombinedOutput(); err != nil {
+		t.Fatalf("encode 3GP/AAC speaker sample: %v (%s)", err, string(out))
+	}
+	sample3GPBytes, err := os.ReadFile(sample3GPPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan3GP := *plan
+	plan3GP.Request = &runtimev1.AudioSpeakerEmbedScenarioSpec{MimeType: "audio/3gpp"}
+	plan3GP.AudioBytes = sample3GPBytes
+	plan3GP.MIMEType = "audio/3gpp"
+	res3GP, err := host.ExecuteSpeakerEmbedding(ctx, &plan3GP, nil)
+	if err != nil {
+		t.Fatalf("ExecuteSpeakerEmbedding(audio/3gpp): %v", err)
+	}
+	planOctet := plan3GP
+	planOctet.Request = &runtimev1.AudioSpeakerEmbedScenarioSpec{MimeType: "application/octet-stream"}
+	planOctet.MIMEType = "application/octet-stream"
+	resOctet, err := host.ExecuteSpeakerEmbedding(ctx, &planOctet, nil)
+	if err != nil {
+		t.Fatalf("ExecuteSpeakerEmbedding(application/octet-stream): %v", err)
+	}
+	if len(res3GP.GetVector().GetValues()) != 512 || len(resOctet.GetVector().GetValues()) != 512 {
+		t.Fatalf("unexpected 3GP vector dimensions: %d vs %d", len(res3GP.GetVector().GetValues()), len(resOctet.GetVector().GetValues()))
+	}
+	for i := range res3GP.GetVector().GetValues() {
+		if res3GP.GetVector().GetValues()[i] != resOctet.GetVector().GetValues()[i] {
+			t.Fatalf("3GP audio/3gpp vs application/octet-stream vector mismatch at [%d]: %v vs %v", i, res3GP.GetVector().GetValues()[i], resOctet.GetVector().GetValues()[i])
+		}
+	}
+	planBadMIME := plan3GP
+	planBadMIME.MIMEType = "text/plain"
+	if _, err := host.ExecuteSpeakerEmbedding(ctx, &planBadMIME, nil); localexecution.FailureKindOf(err) != localexecution.FailureInputInvalid {
+		t.Fatalf("text/plain MIME failure kind = %q (%v), want input_invalid", localexecution.FailureKindOf(err), err)
+	}
+
+	// Tampering with the captured ffmpeg binary on disk must fail closed with FailureContentMismatch.
+	tamperCodecSource, tamperFFmpegPath := createDummyCapturedMediaCodecSource(t, t.TempDir())
+	tamperCodecPlan, _, err := capabilitydriver.CaptureMediaCodecInvocationPlan([]capabilitydriver.InvocationExactDependencySource{tamperCodecSource})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tamperFFmpegPath, []byte("tampered-ffmpeg-speaker"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tamperPlan := *plan
+	tamperPlan.MediaCodec = tamperCodecPlan
+	if _, err := host.ExecuteSpeakerEmbedding(ctx, &tamperPlan, nil); localexecution.FailureKindOf(err) != localexecution.FailureContentMismatch {
+		t.Fatalf("tampered captured ffmpeg failure kind = %q (%v), want content_mismatch", localexecution.FailureKindOf(err), err)
 	}
 
 	// Verify >30s audio is classified as FailureInputInvalid without poisoning the worker.
@@ -269,10 +326,6 @@ func TestNativeDiarizedFasterWhisperTwoStageOrchestration(t *testing.T) {
 	}
 
 	nimiBin := buildNimiBinaryForTest(t)
-	audioPrep, err := audiomedia.New(testNativeLocalFFmpeg, testNativeLocalFFprobe)
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	var whisperMode atomic.Int32 // 0 = normal transcript, 1 = no_speech
 	var receivedAudioBytes atomic.Int64
@@ -308,7 +361,7 @@ func TestNativeDiarizedFasterWhisperTwoStageOrchestration(t *testing.T) {
 
 	materializer := &stubSpeechMaterializer{endpoint: whisperServer.URL}
 	host := NewSpeechExecutionHost(materializer, 8330, 30*time.Second)
-	host.SetSherpaDiarization(audioPrep, t.TempDir(), sherpaworker.NewClient(sherpaworker.ClientConfig{
+	host.SetSherpaDiarization(t.TempDir(), sherpaworker.NewClient(sherpaworker.ClientConfig{
 		ExecutablePath:    nimiBin,
 		CommandArgsPrefix: []string{"sherpa-worker"},
 		StartupTimeout:    15 * time.Second,
@@ -379,14 +432,7 @@ func TestNativeDiarizedFasterWhisperTwoStageOrchestration(t *testing.T) {
 				"package_digest":     SherpaPackageCompositeDigest(identity),
 			},
 		},
-		{
-			DependencyFamily:       "native-tool.media-codec",
-			DependencyID:           MediaCodecDependencyID,
-			ConsumerScope:          "media-codec",
-			SelectedSourceRecordID: "codec-rec",
-			CanonicalRoot:          filepath.Dir(filepath.Dir(testNativeLocalFFmpeg)),
-			Version:                "9.0.2",
-		},
+		realCapturedMediaCodecSource(t, testNativeLocalFFmpeg, testNativeLocalFFprobe),
 	}
 
 	twoSpeakersBytes, err := os.ReadFile(testNativeAudioTwoSpeakers)
@@ -480,6 +526,26 @@ func TestNativeDiarizedFasterWhisperTwoStageOrchestration(t *testing.T) {
 		silenceRes.Transcript.GetDiarization().GetStatus() != runtimev1.SpeechDiarizationStatus_SPEECH_DIARIZATION_STATUS_NO_SPEAKERS {
 		t.Fatalf("unexpected silence result: %+v", silenceRes.Transcript)
 	}
+
+	// 5. Tampering with the captured ffmpeg binary on disk must fail closed with FailureContentMismatch.
+	tamperCodecSource, tamperFFmpegPath := createDummyCapturedMediaCodecSource(t, t.TempDir())
+	tamperDeps := []capabilitydriver.InvocationExactDependencySource{depSources[0], depSources[1], tamperCodecSource}
+	tamperPlan, err := driver.PlanSpeechTranscribeInvocation(capabilitydriver.SpeechTranscribeInvocationInput{
+		ExactBindings:     bindings,
+		DependencySources: tamperDeps,
+		Request:           &runtimev1.SpeechTranscribeScenarioSpec{MimeType: "audio/wav", Diarization: proto.Bool(true)},
+		AudioBytes:        twoSpeakersBytes,
+		MIMEType:          "audio/wav",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tamperFFmpegPath, []byte("tampered-ffmpeg-diarize"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := host.ExecuteSpeechTranscription(ctx, tamperPlan, nil); localexecution.FailureKindOf(err) != localexecution.FailureContentMismatch {
+		t.Fatalf("tampered captured ffmpeg diarization failure kind = %q (%v), want content_mismatch", localexecution.FailureKindOf(err), err)
+	}
 	t.Logf("two-stage native diarized Faster Whisper verified: intervals=%+v", fmt.Sprintf("%+v", diar.GetIntervals()))
 }
 
@@ -509,10 +575,9 @@ func TestVerifyCapturedSherpaPackageRejectsEmptyDigestAndPoisonedHostDoesNotCapt
 		t.Fatal("expected empty packageDigest to fail closed")
 	}
 	host := &SpeakerEmbeddingExecutionHost{
-		manager:   &Manager{},
-		audioPrep: &audiomedia.Processor{},
-		worker:    sherpaworker.NewClient(sherpaworker.ClientConfig{}),
-		poisoned:  fmt.Errorf("previously poisoned"),
+		manager:  &Manager{},
+		worker:   sherpaworker.NewClient(sherpaworker.ClientConfig{}),
+		poisoned: fmt.Errorf("previously poisoned"),
 	}
 	plan := &capabilitydriver.SpeakerEmbeddingInvocationPlan{
 		Request:    &runtimev1.AudioSpeakerEmbedScenarioSpec{MimeType: "audio/wav"},

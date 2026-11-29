@@ -223,7 +223,6 @@ func (FasterWhisperSherpaDriver) PlanSpeechTranscribeInvocation(input SpeechTran
 	plan.request = request
 	var whisperProfile *InvocationExactDependencySource
 	var sherpaPkg *InvocationExactDependencySource
-	var mediaCodec *InvocationExactDependencySource
 	for i := range input.DependencySources {
 		source := &input.DependencySources[i]
 		switch {
@@ -237,11 +236,6 @@ func (FasterWhisperSherpaDriver) PlanSpeechTranscribeInvocation(input SpeechTran
 				return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("captured Sherpa-ONNX native package is ambiguous"))
 			}
 			sherpaPkg = source
-		case source.DependencyFamily == "native-tool.media-codec" && source.ConsumerScope == "media-codec":
-			if mediaCodec != nil {
-				return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("captured media codec dependency is ambiguous"))
-			}
-			mediaCodec = source
 		}
 	}
 	if whisperProfile == nil || !filepath.IsAbs(whisperProfile.CanonicalRoot) || whisperProfile.SelectedSourceRecordID == "" ||
@@ -252,9 +246,11 @@ func (FasterWhisperSherpaDriver) PlanSpeechTranscribeInvocation(input SpeechTran
 		sherpaPkg.Version == "" || sherpaPkg.Hashes["archive_sha256"] == "" || sherpaPkg.Hashes["package_digest"] == "" {
 		return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("diarized Whisper requires its verified native Sherpa-ONNX package"))
 	}
-	if mediaCodec == nil || !filepath.IsAbs(mediaCodec.CanonicalRoot) || mediaCodec.SelectedSourceRecordID == "" {
-		return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("diarized Whisper requires its verified managed media codec tool"))
+	mediaCodec, mediaCodecSource, err := CaptureMediaCodecInvocationPlan(input.DependencySources)
+	if err != nil {
+		return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("diarized Whisper %w", err))
 	}
-	plan.dependencySources = cloneInvocationExactDependencySources([]InvocationExactDependencySource{*whisperProfile, *sherpaPkg, *mediaCodec})
+	plan.mediaCodec = mediaCodec
+	plan.dependencySources = cloneInvocationExactDependencySources([]InvocationExactDependencySource{*whisperProfile, *sherpaPkg, mediaCodecSource})
 	return plan, nil
 }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -14,29 +15,49 @@ import (
 func TestAdmittedSpeechInputMIME(t *testing.T) {
 	admitted := []string{
 		"",
+		"audio/3gpp",
+		"audio/3gpp; codecs=mp4a.40.2",
+		"audio/3gpp2",
+		"video/3gpp",
+		"video/3gpp2",
+		"audio/amr",
+		"audio/amr-wb",
+		"audio/opus",
 		"audio/wav",
 		"audio/wave",
 		"audio/x-wav",
+		"audio/vnd.wave",
 		"audio/mpeg",
 		"audio/mp3",
+		"audio/x-mp3",
 		"audio/flac",
 		"audio/x-flac",
 		"audio/ogg",
 		"audio/ogg; codecs=opus",
+		"application/ogg",
 		"audio/webm",
+		"audio/webm; codecs=opus",
+		"video/webm",
 		"audio/mp4",
 		"audio/m4a",
 		"audio/x-m4a",
+		"video/mp4",
 		"audio/aac",
+		"audio/x-aac",
+		"audio/aacp",
 		"audio/aiff",
+		"audio/x-aiff",
+		"audio/x-matroska",
+		"audio/quicktime",
 		"application/octet-stream",
+		"AUDIO/3GPP; CODECS=MP4A.40.2",
 	}
 	for _, mime := range admitted {
 		if !admittedSpeechInputMIME(mime) {
 			t.Fatalf("expected speech MIME %q to be admitted", mime)
 		}
 	}
-	rejected := []string{"image/png", "text/plain", "application/pdf"}
+	rejected := []string{"image/png", "text/plain", "application/pdf", "application/json", "; codecs=opus", "audio/unknown"}
 	for _, mime := range rejected {
 		if admittedSpeechInputMIME(mime) {
 			t.Fatalf("expected non-audio MIME %q to be rejected", mime)
@@ -167,5 +188,91 @@ func TestPrepareSpeechMonoPCMLiveManagedFFmpeg(t *testing.T) {
 		MaxSeconds: 30,
 	}, t.TempDir()); !errors.Is(err, ErrInvalidAudio) {
 		t.Fatalf("expected ErrInvalidAudio on corrupt input, got %v", err)
+	}
+}
+
+func TestPrepareSpeechMonoPCM3GPAACMatchesOctetStream(t *testing.T) {
+	const (
+		ffmpeg  = `D:\DataNimi\dependencies\media-codec\ffmpeg-9.0.2-windows-amd64\bin\ffmpeg.exe`
+		ffprobe = `D:\DataNimi\dependencies\media-codec\ffmpeg-9.0.2-windows-amd64\bin\ffprobe.exe`
+	)
+	for _, p := range []string{ffmpeg, ffprobe} {
+		if _, err := os.Stat(p); err != nil {
+			t.Skipf("local managed ffmpeg absent (%s): %v", p, err)
+		}
+	}
+	proc, err := New(ffmpeg, ffprobe)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Generate an actual valid 3GP/AAC audio sample with managed ffmpeg.
+	samples := make([]float32, 16000)
+	for i := range samples {
+		samples[i] = float32(0.35 * math.Sin(2*math.Pi*440*float64(i)/16000))
+	}
+	srcWAV := writeRateTestWAV(t, "tone-16k.wav", 16000, 1, samples)
+	sample3GP := filepath.Join(t.TempDir(), "sample.3gp")
+	cmd := exec.Command(ffmpeg, "-nostdin", "-v", "error", "-y", "-i", srcWAV, "-c:a", "aac", "-b:a", "64k", "-f", "3gp", sample3GP)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("encode 3GP/AAC sample with managed ffmpeg: %v (%s)", err, string(out))
+	}
+
+	prepared3GP, err := proc.PrepareSpeechMonoPCM(context.Background(), SpeechPCMInput{
+		Path:       sample3GP,
+		MIMEType:   "audio/3gpp",
+		MaxSeconds: 30,
+	}, t.TempDir())
+	if err != nil {
+		t.Fatalf("PrepareSpeechMonoPCM(audio/3gpp) failed: %v", err)
+	}
+	prepared3GPParam, err := proc.PrepareSpeechMonoPCM(context.Background(), SpeechPCMInput{
+		Path:       sample3GP,
+		MIMEType:   "audio/3gpp; codecs=mp4a.40.2",
+		MaxSeconds: 30,
+	}, t.TempDir())
+	if err != nil {
+		t.Fatalf("PrepareSpeechMonoPCM(audio/3gpp; codecs=...) failed: %v", err)
+	}
+	preparedOctet, err := proc.PrepareSpeechMonoPCM(context.Background(), SpeechPCMInput{
+		Path:       sample3GP,
+		MIMEType:   "application/octet-stream",
+		MaxSeconds: 30,
+	}, t.TempDir())
+	if err != nil {
+		t.Fatalf("PrepareSpeechMonoPCM(application/octet-stream) failed: %v", err)
+	}
+
+	if prepared3GP.Facts != preparedOctet.Facts || prepared3GP.Facts != prepared3GPParam.Facts {
+		t.Fatalf("3GP facts mismatch: audio/3gpp=%+v param=%+v octet=%+v", prepared3GP.Facts, prepared3GPParam.Facts, preparedOctet.Facts)
+	}
+	if prepared3GP.Facts.SampleRateHz != 16000 || prepared3GP.Facts.Channels != 1 || prepared3GP.Facts.FrameCount == 0 {
+		t.Fatalf("unexpected 3GP decoded facts: %+v", prepared3GP.Facts)
+	}
+	raw3GP, err := os.ReadFile(prepared3GP.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw3GPParam, err := os.ReadFile(prepared3GPParam.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawOctet, err := os.ReadFile(preparedOctet.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(raw3GP, rawOctet) || !bytes.Equal(raw3GP, raw3GPParam) {
+		t.Fatal("decoded PCM WAV differed between audio/3gpp, parameterized audio/3gpp, and application/octet-stream")
+	}
+
+	// Non-audio MIME types must still fail closed before ffmpeg.
+	for _, rejectedMIME := range []string{"text/plain", "image/png"} {
+		if _, err := proc.PrepareSpeechMonoPCM(context.Background(), SpeechPCMInput{
+			Path:       sample3GP,
+			MIMEType:   rejectedMIME,
+			MaxSeconds: 30,
+		}, t.TempDir()); !errors.Is(err, ErrInvalidAudio) {
+			t.Fatalf("expected ErrInvalidAudio for %q, got %v", rejectedMIME, err)
+		}
 	}
 }

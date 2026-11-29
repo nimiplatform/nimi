@@ -28,6 +28,7 @@ func validateLocalMusicPlan(plan *capabilitydriver.MusicInvocationPlan) error {
 			o.ConsumerID != ONNXRuntimeCPUConsumerID || o.SelectedSourceRecordID == "" ||
 			!filepath.IsAbs(o.PackageRoot) || !filepath.IsAbs(o.LibraryPath) || !filepath.IsAbs(o.ModelPath) ||
 			len(o.ArchiveSHA256) != 64 || len(o.LibrarySHA256) != 64 ||
+			capabilitydriver.ValidateMediaCodecInvocationPlan(o.MediaCodec) != nil ||
 			plan.ProcessKey() == "" || !filepath.IsAbs(plan.TranscriptionSourcePath()) || !filepath.IsAbs(plan.PrimaryStagingOutputPath()) {
 			return fmt.Errorf("native ONNX Runtime music capture is incomplete")
 		}
@@ -58,6 +59,13 @@ func (h *MusicExecutionHost) runNativeBasicPitchProcess(ctx context.Context, pla
 		!strings.EqualFold(identity.ExpectedFileSHA256[identity.LibraryName], o.LibrarySHA256) {
 		return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("captured ONNX Runtime package identity changed"))
 	}
+	codecProcessor, err := verifyCapturedMediaCodecProcessor(ctx, o.MediaCodec)
+	if err != nil {
+		if ctx.Err() != nil {
+			return localexecution.MusicResult{}, musicContextFailure(ctx.Err())
+		}
+		return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("verify captured media codec: %w", err))
+	}
 	for _, output := range plan.StagingOutputPaths() {
 		if _, err := os.Lstat(output); err == nil {
 			return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("music transcription output already exists"))
@@ -77,7 +85,7 @@ func (h *MusicExecutionHost) runNativeBasicPitchProcess(ctx context.Context, pla
 		return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("Basic Pitch canonical source differs from the captured range"))
 	}
 
-	samples, err := prepareBasicPitchMono22050(ctx, plan.TranscriptionSourcePath(), h.audioMedia)
+	samples, err := prepareBasicPitchMono22050(ctx, plan.TranscriptionSourcePath(), codecProcessor)
 	if err != nil {
 		if ctx.Err() != nil {
 			return localexecution.MusicResult{}, musicContextFailure(ctx.Err())

@@ -910,11 +910,7 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 		aiSvc.SetLocalImageExecutionHost(d.imageExecutionHost)
 		visionHost := engine.NewVisionExecutionHost(mgr)
 		annotationHost := engine.NewTextAnnotationExecutionHost(mgr)
-		var managedAudioPrep *audiomedia.Processor
-		if svc != nil {
-			managedAudioPrep = audiomedia.NewManaged(svc.ResolveMediaCodecDependency)
-		}
-		speakerHost := engine.NewSpeakerEmbeddingExecutionHost(mgr, managedAudioPrep)
+		speakerHost := engine.NewSpeakerEmbeddingExecutionHost(mgr)
 		aiSvc.SetLocalSpeakerEmbeddingExecutionHost(speakerHost)
 		modelAssetHosts = append(modelAssetHosts, speakerHost)
 		faceSwapHost := engine.NewFaceSwapExecutionHost(mgr)
@@ -926,7 +922,7 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 		decisionHost := engine.NewTextDecisionExecutionHost(mgr)
 		aiSvc.SetLocalTextDecisionExecutionHost(decisionHost)
 		modelAssetHosts = append(modelAssetHosts, decisionHost)
-		d.musicExecutionHost = engine.NewMusicExecutionHostWithAudioMedia(d.logger, audiomedia.NewManaged(svc.ResolveMediaCodecDependency))
+		d.musicExecutionHost = engine.NewMusicExecutionHost(d.logger)
 		aiSvc.SetLocalMusicExecutionHost(d.musicExecutionHost)
 		modelAssetHosts = append(modelAssetHosts, d.musicExecutionHost)
 		d.videoExecutionHost = engine.NewVideoExecutionHost(mgr, d.logger, engine.VideoExecutionHostConfig{
@@ -938,7 +934,7 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 			speechHost := engine.NewSpeechExecutionHost(svc, d.cfg.EngineSpeechPort, 0)
 			d.audioCppSpeechHost = engine.NewAudioCppSpeechExecutionHost(d.logger)
 			speechHost.SetAudioCppExecutionHost(d.audioCppSpeechHost)
-			speechHost.SetSherpaDiarization(managedAudioPrep, filepath.Join(filepath.Dir(d.cfg.LocalStatePath), "engine-work"), nil)
+			speechHost.SetSherpaDiarization(filepath.Join(filepath.Dir(d.cfg.LocalStatePath), "engine-work"), nil)
 			aiSvc.SetLocalSpeechExecutionHost(speechHost)
 			if speechHost != nil {
 				modelAssetHosts = append(modelAssetHosts, speechHost)

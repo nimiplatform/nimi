@@ -14,7 +14,6 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/config"
@@ -191,7 +190,7 @@ func TestWhisperDiarizationActualLoadoutAndScenarioJob(t *testing.T) {
 		t.Fatal(err)
 	}
 	speechHost := engine.NewSpeechExecutionHost(observedDiarizedSpeechMaterializer{Service: svc, t: t}, port, 0)
-	speechHost.SetSherpaDiarization(audiomedia.NewManaged(svc.ResolveMediaCodecDependency), filepath.Join(root, "work"), nil)
+	speechHost.SetSherpaDiarization(filepath.Join(root, "work"), nil)
 	aiSvc.SetLocalSpeechExecutionHost(observedDiarizedSpeechHost{SpeechExecutionHost: speechHost, t: t})
 	owner := authn.WithIdentity(metadata.NewIncomingContext(ctx, metadata.Pairs("x-nimi-app-id", "actual-speaker-test")), &authn.Identity{SubjectUserID: "actual-speaker-test-user"})
 	intentCtx := executionintent.WithIntent(owner, executionintent.Intent{CapabilityContract: capabilitydriver.AudioTranscribeContract, LocalLoadoutRef: loadout.GetLoadoutId(), Route: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL})

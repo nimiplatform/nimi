@@ -14,7 +14,6 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
@@ -29,7 +28,6 @@ type SpeechExecutionHost struct {
 	residentModelAssets
 	materializer SpeechExecutionHostMaterializer
 	audioCppHost localexecution.SpeechExecutionHost
-	audioPrep    *audiomedia.Processor
 	sherpaWorker *sherpaworker.Client
 	workRoot     string
 	port         int

@@ -74,7 +74,8 @@ type PythonInvocationPlan struct {
 }
 
 // ONNXRuntimeInvocationPlan captures the exact immutable supervised ONNX
-// Runtime native library package and resolved model path admitted at Job capture.
+// Runtime native library package, resolved model path, and captured media-codec
+// tool binaries admitted at Job capture.
 type ONNXRuntimeInvocationPlan struct {
 	PackageVersion         string
 	APIVersion             int
@@ -85,6 +86,7 @@ type ONNXRuntimeInvocationPlan struct {
 	ArchiveSHA256          string
 	LibrarySHA256          string
 	ModelPath              string
+	MediaCodec             *MediaCodecInvocationPlan
 }
 
 func (p *MusicInvocationPlan) PythonTranscription() *PythonInvocationPlan {
@@ -100,6 +102,7 @@ func (p *MusicInvocationPlan) ONNXRuntimeTranscription() *ONNXRuntimeInvocationP
 		return nil
 	}
 	value := *p.musicORT
+	value.MediaCodec = p.musicORT.MediaCodec.Clone()
 	return &value
 }
 

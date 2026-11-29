@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/videomedia"
 )
 
@@ -82,6 +84,54 @@ func (m *Manager) ResolveMediaCodecDependency(ctx context.Context) (string, stri
 		return "", "", err
 	}
 	return ffmpeg, probe, nil
+}
+
+// verifyCapturedMediaCodecProcessor verifies the Job-captured ffmpeg and
+// ffprobe binaries directly against their captured paths and SHA-256 digests
+// without consulting live selected-source state, and returns a bound
+// audiomedia.Processor.
+func verifyCapturedMediaCodecProcessor(ctx context.Context, codec *capabilitydriver.MediaCodecInvocationPlan) (*audiomedia.Processor, error) {
+	if err := capabilitydriver.ValidateMediaCodecInvocationPlan(codec); err != nil {
+		return nil, err
+	}
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+	for _, item := range []struct {
+		name     string
+		path     string
+		expected string
+	}{
+		{name: "ffmpeg", path: codec.FFmpegPath, expected: codec.FFmpegSHA256},
+		{name: "ffprobe", path: codec.FFprobePath, expected: codec.FFprobeSHA256},
+	} {
+		info, err := os.Lstat(item.path)
+		if err != nil {
+			return nil, fmt.Errorf("captured media codec %s unavailable: %w", item.name, err)
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			return nil, fmt.Errorf("captured media codec %s is not a regular file", item.name)
+		}
+		digest, err := sha256File(item.path)
+		if err != nil {
+			return nil, fmt.Errorf("hash captured media codec %s: %w", item.name, err)
+		}
+		if !strings.EqualFold(digest, item.expected) {
+			return nil, fmt.Errorf("captured media codec %s content mismatch", item.name)
+		}
+		if ctx != nil {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+	}
+	processor, err := audiomedia.New(codec.FFmpegPath, codec.FFprobePath)
+	if err != nil {
+		return nil, fmt.Errorf("construct captured media codec processor: %w", err)
+	}
+	return processor, nil
 }
 
 // @nimi-authority: rule.nimi.runtime.local-compute.media-codec-dependency

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 )
@@ -44,7 +43,21 @@ func TestSpeakerEncoderActualManagedExecution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := manager.EnsureMediaCodecDependency(ctx); err != nil {
+	codecStatus, err := manager.EnsureMediaCodecDependency(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capturedCodec, _, err := capabilitydriver.CaptureMediaCodecInvocationPlan([]capabilitydriver.InvocationExactDependencySource{{
+		DependencyFamily:       capabilitydriver.MediaCodecDependencyFamily,
+		DependencyID:           capabilitydriver.MediaCodecDependencyID,
+		ConsumerScope:          capabilitydriver.MediaCodecConsumerScope,
+		SelectedSourceRecordID: "live-codec-record",
+		CanonicalRoot:          codecStatus.CanonicalRoot,
+		Version:                codecStatus.Version,
+		VerifiedArtifacts:      codecStatus.VerifiedArtifacts,
+		Hashes:                 codecStatus.Hashes,
+	}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	identity, err := SherpaPackageForPlatform("windows/amd64")
@@ -67,6 +80,7 @@ func TestSpeakerEncoderActualManagedExecution(t *testing.T) {
 		ArchiveSHA256:    identity.ArchiveSHA256,
 		ORTArchiveSHA256: identity.ORTArchiveSHA256,
 		PreprocessingID:  capabilitydriver.SherpaSpeakerEmbedPreprocessingID,
+		MediaCodec:       capturedCodec,
 		Binding: capabilitydriver.InvocationExactBinding{
 			RequirementID: capabilitydriver.SpeakerEncoderSlot, ModelAssetID: "actual-input-model",
 			AbsolutePath: model, BundleDir: filepath.Dir(model), DeclaredFiles: []string{filepath.Base(model)},
@@ -74,7 +88,7 @@ func TestSpeakerEncoderActualManagedExecution(t *testing.T) {
 		},
 		AudioBytes: audioBytes, MIMEType: "audio/wav", Dimension: 512,
 	}
-	host := NewSpeakerEmbeddingExecutionHost(manager, audiomedia.NewManaged(manager.ResolveMediaCodecDependency))
+	host := NewSpeakerEmbeddingExecutionHost(manager)
 	defer func() { _ = host.stop() }()
 	result, err := host.ExecuteSpeakerEmbedding(ctx, plan, func() error { return nil })
 	if err != nil {

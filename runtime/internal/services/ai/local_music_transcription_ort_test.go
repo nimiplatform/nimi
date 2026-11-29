@@ -27,6 +27,13 @@ func TestLocalMusicTranscriptionNativeORTResolvedAssemblyRoundTrip(t *testing.T)
 	stagingDir := filepath.Join(root, "staging")
 	sourcePath := filepath.Join(stagingDir, "source.wav")
 
+	codecRoot := filepath.Join(root, "dependencies", "media-codec")
+	ffmpegRel, ffprobeRel := "bin/ffmpeg", "bin/ffprobe"
+	if runtime.GOOS == "windows" {
+		ffmpegRel, ffprobeRel = "bin/ffmpeg.exe", "bin/ffprobe.exe"
+	}
+	ffmpegSHA := strings.Repeat("1", 64)
+	ffprobeSHA := strings.Repeat("2", 64)
 	selected := &localexecution.SelectedLocalExecution{
 		LoadoutID:          "loadout-basic-pitch-ort",
 		DisplayName:        "Basic Pitch Native ORT",
@@ -54,18 +61,33 @@ func TestLocalMusicTranscriptionNativeORTResolvedAssemblyRoundTrip(t *testing.T)
 			AbsolutePath:      modelAbs,
 			DeclaredFiles:     []string{modelRel},
 		}},
-		ExactDependencySources: []localexecution.ExactDependencySource{{
-			DependencyFamily:       capabilitydriver.BasicPitchONNXRuntimeDependencyFamily,
-			DependencyID:           capabilitydriver.BasicPitchONNXRuntimeDependencyID,
-			ConsumerScope:          capabilitydriver.BasicPitchONNXRuntimeConsumerID,
-			CanonicalRoot:          ortRoot,
-			SelectedSourceRecordID: "ort-selected-record",
-			Version:                engine.ONNXRuntimeSelectedSourceVersion,
-			Hashes: map[string]string{
-				"archive_sha256": identity.ArchiveSHA256,
-				"library_sha256": identity.ExpectedFileSHA256[identity.LibraryName],
+		ExactDependencySources: []localexecution.ExactDependencySource{
+			{
+				DependencyFamily:       capabilitydriver.BasicPitchONNXRuntimeDependencyFamily,
+				DependencyID:           capabilitydriver.BasicPitchONNXRuntimeDependencyID,
+				ConsumerScope:          capabilitydriver.BasicPitchONNXRuntimeConsumerID,
+				CanonicalRoot:          ortRoot,
+				SelectedSourceRecordID: "ort-selected-record",
+				Version:                engine.ONNXRuntimeSelectedSourceVersion,
+				Hashes: map[string]string{
+					"archive_sha256": identity.ArchiveSHA256,
+					"library_sha256": identity.ExpectedFileSHA256[identity.LibraryName],
+				},
 			},
-		}},
+			{
+				DependencyFamily:       capabilitydriver.MediaCodecDependencyFamily,
+				DependencyID:           capabilitydriver.MediaCodecDependencyID,
+				ConsumerScope:          capabilitydriver.MediaCodecConsumerScope,
+				CanonicalRoot:          codecRoot,
+				SelectedSourceRecordID: "codec-selected-record",
+				Version:                "9.0.2-gyan",
+				VerifiedArtifacts:      []string{filepath.Join(codecRoot, filepath.FromSlash(ffmpegRel)), filepath.Join(codecRoot, filepath.FromSlash(ffprobeRel))},
+				Hashes: map[string]string{
+					ffmpegRel:  ffmpegSHA,
+					ffprobeRel: ffprobeSHA,
+				},
+			},
+		},
 	}
 
 	req := &runtimev1.MusicTranscribeScenarioSpec{
@@ -130,8 +152,21 @@ func TestLocalMusicTranscriptionNativeORTResolvedAssemblyRoundTrip(t *testing.T)
 		gotORT.LibrarySHA256 != wantORT.LibrarySHA256 ||
 		gotORT.ArchiveSHA256 != wantORT.ArchiveSHA256 ||
 		gotORT.ModelPath != wantORT.ModelPath ||
+		gotORT.MediaCodec == nil ||
+		gotORT.MediaCodec.FFmpegSHA256 != ffmpegSHA ||
+		gotORT.MediaCodec.FFprobeSHA256 != ffprobeSHA ||
 		rebuilt.plan.ProcessKey() != plan.ProcessKey() {
 		t.Fatalf("rebuilt ORT plan drifted: got=%+v want=%+v", gotORT, wantORT)
+	}
+
+	// Tampering with the captured MediaCodec SHA-256 must fail closed on rehydration.
+	tamperedCodec, err := cloneLocalResolvedAssembly(assembly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tamperedCodec.LoadPlan.Music.ONNXRuntime.MediaCodec.FFmpegSHA256 = strings.Repeat("9", 64)
+	if _, err := svc.localMusicTranscriptionFromResolvedAssembly(tamperedCodec); err == nil {
+		t.Fatal("tampered MediaCodec resolved assembly was accepted during rehydration")
 	}
 
 	// Tampering with the captured ONNXRuntime library SHA-256 must fail closed on rehydration.

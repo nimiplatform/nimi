@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -19,13 +20,13 @@ import (
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.faster-whisper-sherpa-diarization
 
-// SetSherpaDiarization configures the native Sherpa-ONNX worker, Runtime-managed
-// media-codec processor, and work directory for two-stage diarized Faster Whisper.
-func (host *SpeechExecutionHost) SetSherpaDiarization(audioPrep *audiomedia.Processor, workRoot string, worker *sherpaworker.Client) {
+// SetSherpaDiarization configures the native Sherpa-ONNX worker and work
+// directory for two-stage diarized Faster Whisper. Media-codec execution always
+// binds directly to the Job-captured codec identity.
+func (host *SpeechExecutionHost) SetSherpaDiarization(workRoot string, worker *sherpaworker.Client) {
 	if host == nil {
 		return
 	}
-	host.audioPrep = audioPrep
 	host.workRoot = strings.TrimSpace(workRoot)
 	if worker != nil {
 		host.sherpaWorker = worker
@@ -54,7 +55,7 @@ func (host *SpeechExecutionHost) executeNativeDiarizedFasterWhisper(
 	plan capabilitydriver.SpeechTranscribePlan,
 	onStart localexecution.SpeechExecutionStartFunc,
 ) (localexecution.SpeechTranscriptionResult, error) {
-	if host == nil || host.materializer == nil || host.audioPrep == nil || host.sherpaWorker == nil || plan == nil || strings.TrimSpace(plan.ModelAssetID()) == "" || len(plan.ModelFiles()) != 4 || len(plan.AudioBytes()) == 0 {
+	if host == nil || host.materializer == nil || host.sherpaWorker == nil || plan == nil || strings.TrimSpace(plan.ModelAssetID()) == "" || len(plan.ModelFiles()) != 4 || len(plan.AudioBytes()) == 0 {
 		return localexecution.SpeechTranscriptionResult{}, speechHostError(localexecution.FailureLoad, fmt.Errorf("native diarized speech transcription host or captured plan is unavailable"))
 	}
 	release, err := host.lease.acquire(ctx)
@@ -69,7 +70,7 @@ func (host *SpeechExecutionHost) executeNativeDiarizedFasterWhisper(
 		return localexecution.SpeechTranscriptionResult{}, err
 	}
 
-	whisperSource, sherpaSource, err := extractDiarizedWhisperSources(plan)
+	whisperSource, sherpaSource, mediaCodec, err := extractDiarizedWhisperSources(plan)
 	if err != nil {
 		return localexecution.SpeechTranscriptionResult{}, speechHostError(localexecution.FailureLoad, err)
 	}
@@ -87,6 +88,13 @@ func (host *SpeechExecutionHost) executeNativeDiarizedFasterWhisper(
 		sherpaSource.Hashes["package_digest"],
 	); err != nil {
 		return localexecution.SpeechTranscriptionResult{}, speechHostError(localexecution.FailureLoad, err)
+	}
+	codecProcessor, err := verifyCapturedMediaCodecProcessor(ctx, mediaCodec)
+	if err != nil {
+		if ctx != nil && ctx.Err() != nil {
+			return localexecution.SpeechTranscriptionResult{}, host.stopCanceledExecution(ctx.Err(), err)
+		}
+		return localexecution.SpeechTranscriptionResult{}, speechHostError(localexecution.FailureContentMismatch, fmt.Errorf("verify captured media codec: %w", err))
 	}
 	host.residentModelAssets.capture(modelFiles)
 
@@ -110,7 +118,7 @@ func (host *SpeechExecutionHost) executeNativeDiarizedFasterWhisper(
 	if err := os.WriteFile(inputPath, plan.AudioBytes(), 0o600); err != nil {
 		return localexecution.SpeechTranscriptionResult{}, speechHostError(localexecution.FailureLoad, fmt.Errorf("stage diarized speech audio input: %w", err))
 	}
-	prepared, err := host.audioPrep.PrepareSpeechMonoPCM(ctx, audiomedia.SpeechPCMInput{
+	prepared, err := codecProcessor.PrepareSpeechMonoPCM(ctx, audiomedia.SpeechPCMInput{
 		Path:         inputPath,
 		MIMEType:     plan.MIMEType(),
 		SampleRateHz: audiomedia.SpeechMonoSampleRateHz,
@@ -204,37 +212,37 @@ func (host *SpeechExecutionHost) executeNativeDiarizedFasterWhisper(
 	return localexecution.SpeechTranscriptionResult{Transcript: transcript, Usage: usage}, nil
 }
 
-func extractDiarizedWhisperSources(plan capabilitydriver.SpeechTranscribePlan) (capabilitydriver.InvocationExactDependencySource, capabilitydriver.InvocationExactDependencySource, error) {
+func extractDiarizedWhisperSources(plan capabilitydriver.SpeechTranscribePlan) (capabilitydriver.InvocationExactDependencySource, capabilitydriver.InvocationExactDependencySource, *capabilitydriver.MediaCodecInvocationPlan, error) {
 	captured, ok := plan.(interface {
 		DependencySources() []capabilitydriver.InvocationExactDependencySource
+		MediaCodec() *capabilitydriver.MediaCodecInvocationPlan
 	})
 	if !ok {
-		return capabilitydriver.InvocationExactDependencySource{}, capabilitydriver.InvocationExactDependencySource{}, fmt.Errorf("captured diarized speech dependency sources are missing")
+		return capabilitydriver.InvocationExactDependencySource{}, capabilitydriver.InvocationExactDependencySource{}, nil, fmt.Errorf("captured diarized speech dependency sources are missing")
 	}
 	var whisperSource, sherpaSource *capabilitydriver.InvocationExactDependencySource
-	var hasMediaCodec bool
 	sources := captured.DependencySources()
 	for i := range sources {
 		source := &sources[i]
 		switch {
 		case source.DependencyFamily == "python.package-set" && source.ConsumerScope == capabilitydriver.FasterWhisperCPUConsumerID:
 			if whisperSource != nil {
-				return capabilitydriver.InvocationExactDependencySource{}, capabilitydriver.InvocationExactDependencySource{}, fmt.Errorf("captured Faster Whisper CPU profile is ambiguous")
+				return capabilitydriver.InvocationExactDependencySource{}, capabilitydriver.InvocationExactDependencySource{}, nil, fmt.Errorf("captured Faster Whisper CPU profile is ambiguous")
 			}
 			whisperSource = source
 		case source.DependencyFamily == capabilitydriver.SherpaPackageDependencyFamily && source.DependencyID == capabilitydriver.SherpaPackageDependencyID && source.ConsumerScope == capabilitydriver.SherpaWhisperDiarizationConsumerID:
 			if sherpaSource != nil {
-				return capabilitydriver.InvocationExactDependencySource{}, capabilitydriver.InvocationExactDependencySource{}, fmt.Errorf("captured Sherpa-ONNX package is ambiguous")
+				return capabilitydriver.InvocationExactDependencySource{}, capabilitydriver.InvocationExactDependencySource{}, nil, fmt.Errorf("captured Sherpa-ONNX package is ambiguous")
 			}
 			sherpaSource = source
-		case source.DependencyFamily == "native-tool.media-codec" && source.ConsumerScope == "media-codec":
-			hasMediaCodec = true
 		}
 	}
-	if whisperSource == nil || sherpaSource == nil || !hasMediaCodec {
-		return capabilitydriver.InvocationExactDependencySource{}, capabilitydriver.InvocationExactDependencySource{}, fmt.Errorf("diarized Whisper requires captured Faster Whisper CPU, Sherpa-ONNX native package, and media-codec sources")
+	mediaCodecFromSources, _, codecErr := capabilitydriver.CaptureMediaCodecInvocationPlan(sources)
+	mediaCodec := captured.MediaCodec()
+	if whisperSource == nil || sherpaSource == nil || codecErr != nil || mediaCodec == nil || !reflect.DeepEqual(mediaCodec, mediaCodecFromSources) {
+		return capabilitydriver.InvocationExactDependencySource{}, capabilitydriver.InvocationExactDependencySource{}, nil, fmt.Errorf("diarized Whisper requires captured Faster Whisper CPU, Sherpa-ONNX native package, and verified media-codec sources")
 	}
-	return *whisperSource, *sherpaSource, nil
+	return *whisperSource, *sherpaSource, mediaCodec, nil
 }
 
 func speechDiarizationFromWorkerOutput(out sherpaworker.DiarizationOutput) *runtimev1.SpeechDiarization {
