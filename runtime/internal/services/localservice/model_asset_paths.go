@@ -14,6 +14,10 @@ import (
 
 const localAssetManifestFileName = "asset.manifest.json"
 
+func writePublishedModelAssetManifest(path string, payload []byte) error {
+	return writeFileAtomically(path, payload, 0o644)
+}
+
 // Discovery only reads a regular manifest through its verified file handle.
 func readResolvedModelManifest(path string) ([]byte, error) {
 	info, err := os.Lstat(path)

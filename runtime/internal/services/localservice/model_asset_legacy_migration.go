@@ -421,7 +421,7 @@ func (s *Service) migrateLegacyResolvedDirectory(ctx context.Context, directory 
 		return nil, err
 	}
 	directoryPath := s.modelAssetDirectories[asset.GetModelAssetId()]
-	if err := writeFileAtomically(filepath.Join(directoryPath, localAssetManifestFileName), manifestPayload, 0o600); err != nil {
+	if err := writePublishedModelAssetManifest(filepath.Join(directoryPath, localAssetManifestFileName), manifestPayload); err != nil {
 		return nil, fmt.Errorf("rewrite migrated ModelAsset manifest: %w", err)
 	}
 	previous := s.modelAssets[asset.GetModelAssetId()]

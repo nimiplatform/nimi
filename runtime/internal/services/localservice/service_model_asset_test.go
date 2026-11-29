@@ -42,6 +42,15 @@ func TestImportModelAssetSingleFileHasNoContentAdmission(t *testing.T) {
 	if _, err := os.Stat(source); err != nil {
 		t.Fatalf("external payload moved or removed: %v", err)
 	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(filepath.Join(svc.modelAssetDirectories[asset.GetModelAssetId()], localAssetManifestFileName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != 0644 {
+			t.Fatalf("published manifest mode = %o, want 0644", info.Mode().Perm())
+		}
+	}
 	manifest := readModelAssetManifestMap(t, svc, asset.GetModelAssetId())
 	for _, forbidden := range []string{"engine", "kind", "capability", "capabilities", "family", "recipe", "driver"} {
 		if _, exists := manifest[forbidden]; exists {

@@ -835,7 +835,7 @@ func (s *Service) applyModelStorageConversion(ctx context.Context, modelsRoot st
 		if err != nil {
 			return err
 		}
-		if err := writeFileAtomically(filepath.Join(keep.directory, localAssetManifestFileName), payload, 0o600); err != nil {
+		if err := writePublishedModelAssetManifest(filepath.Join(keep.directory, localAssetManifestFileName), payload); err != nil {
 			return fmt.Errorf("write converted manifest for %s: %w", keep.manifest.ModelAssetID, err)
 		}
 		assets[asset.GetModelAssetId()] = asset

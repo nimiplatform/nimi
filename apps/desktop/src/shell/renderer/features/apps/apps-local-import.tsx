@@ -72,7 +72,12 @@ export function useAppsLocalImport(getClient: () => NimiDesktopMachineProductRun
     setError(null);
     setPhase('choosing');
     try {
-      const selected = await openShellFileDialog({ kind: 'file', title: t('Apps.localImport.selectTitle'), filters: [{ name: 'Nimi App', extensions: ['nimiapp'] }], multiple: false });
+      const selected = await openShellFileDialog({
+        kind: 'file',
+        title: t('Apps.localImport.selectTitle'),
+        filters: [{ name: 'Nimi App', extensions: ['nimiapp'] }, { name: 'All Files', extensions: ['*'] }],
+        multiple: false,
+      });
       if (revision !== operation.current.revision) return;
       if (selected.canceled || selected.paths.length === 0) { setPhase('idle'); return; }
       if (selected.paths.length !== 1) throw new Error(t('Apps.localImport.selectOne'));
