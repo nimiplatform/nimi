@@ -259,7 +259,7 @@
     "hint": {
       "runtimeUnavailable": "恢复受保护的 Runtime 连接后重试同一请求。",
       "inputInvalid": "为此能力提供有效的请求体后重试。",
-      "sdkMethodUnavailable": "添加一个已准入的 SDK Nimi App 执行方法。不要用 App 本地 REST 绕过 Runtime。",
+      "sdkMethodUnavailable": "当前 SDK App 客户端版本尚未提供此能力的调用方法，请升级 SDK 或在应用中使用受支持的 Runtime 接口。",
       "principalUnauthorized": "Runtime 拒绝了受保护的所有者身份。请先恢复已准入的 App 会话再重试。",
       "operationAborted": "SDK 已请求取消，但 Runtime 在一次有界后续查询中仍未返回终态。",
       "runtimeCanceled": "Runtime 已持久化取消此 ScenarioJob。仅在确实需要再次运行时提交新请求。",

@@ -60,6 +60,16 @@ export default defineConfig([
               group: ['@runtime/data-sync/*'],
               message: 'Import data-sync APIs through @runtime/data-sync public entry.',
             },
+            {
+              group: [
+                '@nimiplatform/sdk/runtime/internal',
+                '@nimiplatform/sdk/runtime/internal/*',
+                '@nimiplatform/runtime-internal',
+                '@nimiplatform/runtime-internal/*',
+                '**/runtime/internal/**',
+              ],
+              message: 'Desktop renderer must not import Runtime-internal paths; use public @nimiplatform/sdk/runtime APIs.',
+            },
           ],
         },
       ],

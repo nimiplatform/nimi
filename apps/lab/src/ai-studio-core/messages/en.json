@@ -259,7 +259,7 @@
     "hint": {
       "runtimeUnavailable": "Restore the protected Runtime connection, then retry the same request.",
       "inputInvalid": "Supply a valid request body for this capability, then retry.",
-      "sdkMethodUnavailable": "Add an admitted SDK Nimi App execution method. Do not bypass Runtime with app-local REST.",
+      "sdkMethodUnavailable": "This capability is not exposed on the current SDK App client version. Update the SDK/App integration to use a supported Runtime operation.",
       "principalUnauthorized": "Runtime rejected the protected owner identity. Restore the admitted App session before retrying.",
       "operationAborted": "The SDK requested cancellation, but Runtime did not return a terminal state during the bounded follow-up lookup.",
       "runtimeCanceled": "Runtime durably canceled this ScenarioJob. Submit a new request only when another run is wanted.",
