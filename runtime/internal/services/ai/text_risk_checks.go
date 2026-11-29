@@ -2,6 +2,8 @@ package ai
 
 import (
 	"encoding/json"
+	"io"
+	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -128,23 +130,61 @@ func (s *Service) checkTextInputRisk(spec *runtimev1.TextGenerateScenarioSpec) e
 	return s.checkJSONStructRisk(format.GetJsonSchema(), stage, "response_schema")
 }
 
-func (s *Service) checkTextResultRisk(text string, items []textbehavior.OrderedItem) error {
-	// With ordered items, Text is only a concatenated convenience projection.
-	// Inspect canonical values separately; do not invent matches across items.
+// Inspect complete JSON in wire order so repeated member names retain all their
+// values. An incomplete document belongs to the output format validator.
+func inspectJSONStrings(text string, inspect func(string) error) error {
+	if !json.Valid([]byte(text)) {
+		return nil
+	}
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.UseNumber()
+	for {
+		token, err := decoder.Token()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		value, ok := token.(string)
+		if !ok {
+			continue
+		}
+		// In valid JSON a colon after a string identifies an object member name.
+		next := strings.TrimLeft(text[decoder.InputOffset():], " \t\r\n")
+		if !strings.HasPrefix(next, ":") {
+			if err := inspect(value); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// @nimi-authority: rule.nimi.runtime.ai-provider.text-content-rules
+func (s *Service) checkTextResultRisk(text string, items []textbehavior.OrderedItem, format *runtimev1.ResponseFormat) error {
+	part := "text_item"
 	if len(items) == 0 {
-		if err := s.checkTextRisk(text, "output", "text"); err != nil {
+		part = "text"
+		if err := s.checkTextRisk(text, "output", part); err != nil {
 			return err
 		}
 	}
 	for _, item := range items {
-		if item.Kind == textbehavior.OrderedItemText || item.Kind == textbehavior.OrderedItemReasoningSummary {
-			if err := s.checkTextRisk(item.Text, "output", "text_item"); err != nil {
+		switch item.Kind {
+		case textbehavior.OrderedItemText, textbehavior.OrderedItemReasoningSummary:
+			if err := s.checkTextRisk(item.Text, "output", part); err != nil {
 				return err
 			}
 		}
 		if err := s.checkToolCallRisk(item.ToolCall, "output"); err != nil {
 			return err
 		}
+	}
+	// Both execution hosts already project the ordered text into the complete
+	// response. A field name split into its own item is still a field name.
+	switch format.GetKind() {
+	case runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_OBJECT, runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_SCHEMA:
+		return inspectJSONStrings(text, func(value string) error { return s.checkTextRisk(value, "output", part) })
 	}
 	return nil
 }

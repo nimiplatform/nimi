@@ -636,7 +636,7 @@ func TestHFCatalogReviewsOnlySelectedStandaloneCheckpoint(t *testing.T) {
 func TestPortableSourceMainPinsResolvedCommitAndSurvivesBranchMove(t *testing.T) {
 	commitA := strings.Repeat("a", 40)
 	commitB := strings.Repeat("b", 40)
-	payload := append([]byte("GGUF"), bytes.Repeat([]byte{1}, 64)...)
+	payload := validTestGGUF()
 	digestBytes := sha256.Sum256(payload)
 	payloadHash := hex.EncodeToString(digestBytes[:])
 	branchMoved := atomic.Bool{}
@@ -712,7 +712,7 @@ func TestPortableSourceMainPinsResolvedCommitAndSurvivesBranchMove(t *testing.T)
 
 func TestHFRateLimitPreservesRetryAfterAndUsesImmutableCache(t *testing.T) {
 	commit := strings.Repeat("d", 40)
-	payload := append([]byte("GGUF"), bytes.Repeat([]byte{2}, 64)...)
+	payload := validTestGGUF()
 	digestBytes := sha256.Sum256(payload)
 	payloadHash := hex.EncodeToString(digestBytes[:])
 

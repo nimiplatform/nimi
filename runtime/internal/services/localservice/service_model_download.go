@@ -369,7 +369,7 @@ func (s *Service) installManagedDownloadedModelWithTransfer(
 
 	// Phase 1: an equivalent committed distribution is reused after a real
 	// read verification of its view; nothing is fetched and no view is added.
-	reused, reuseErr := s.tryReuseEquivalentModelAsset(ctx, transferID, modelsRoot, distribution, checkActive)
+	reused, reuseErr := s.tryReuseEquivalentModelAsset(ctx, transferID, modelsRoot, distribution, checkActive, validateDownloadedModelFile)
 	if reuseErr != nil {
 		return nil, transferID, fail(classifyAcquisitionFailure(reuseErr), false)
 	}
@@ -420,43 +420,21 @@ func (s *Service) installManagedDownloadedModelWithTransfer(
 		// A published object for this digest is reused after verification.
 		// Pin before looking at it, not after hash I/O: GC uses the same
 		// digest mutex for its final check and unlink.
-		s.holdModelObjectForVerification(expected, transferID)
-		if err := s.persistModelObjectHolds(transferID); err != nil {
-			return nil, transferID, fail(err, false)
-		}
-		present, _, presentErr := modelObjectPresent(modelsRoot, expected)
-		if presentErr != nil {
-			return nil, transferID, fail(presentErr, false)
+		verifiedSize, present, verifyErr := s.verifyPublishedDownloadFile(transferID, modelsRoot, expected, relativeFile, checkActive)
+		if verifyErr != nil {
+			return nil, transferID, fail(classifyDownloadInterruption(ctx, verifyErr, s, transferID), errors.Is(verifyErr, context.Canceled) && !errors.Is(verifyErr, errLocalTransferCancelled))
 		}
 		if present {
-			_, size, verifyErr := verifyModelObject(modelsRoot, expected, -1, func(delta int64) error {
-				s.addTransferVerifiedBytes(transferID, delta)
-				return checkActive()
-			})
-			switch {
-			case verifyErr == nil:
-				// Drop any prefix this transfer fetched for the same digest: the
-				// object already exists, so this position is reused, not received.
-				_ = os.Remove(targetPath + ".download")
-				_ = os.Remove(targetPath)
-				if err := s.pinModelObject(expected, transferID); err != nil {
-					return nil, transferID, fail(err, true)
-				}
-				reusedBytes += size
-				verifiedFiles = append(verifiedFiles, modelDistributionFile{RelativePath: relativeFile, SHA256: expected, SizeBytes: size, NonExecutableContent: nonExecutable})
-				s.updateTransferReuse(transferID, "verify", received+pendingStaged, reusedBytes, "reusing verified local content for "+relativeFile)
-				continue
-			case errors.Is(verifyErr, errLocalTransferCancelled) || errors.Is(verifyErr, context.Canceled):
-				return nil, transferID, fail(classifyDownloadInterruption(ctx, verifyErr, s, transferID), errors.Is(verifyErr, context.Canceled) && !errors.Is(verifyErr, errLocalTransferCancelled))
-			default:
-				// An explicit acquisition met a corrupt published generation: its
-				// identity and quarantine target are persisted first, then it
-				// leaves the canonical path so a verified replacement can be
-				// published. Views still linking the old inode stay unavailable.
-				if _, isolateErr := s.isolateModelObjectGeneration(modelsRoot, expected, "published object failed verification during explicit acquisition: "+verifyErr.Error()); isolateErr != nil {
-					return nil, transferID, fail(&modelAssetReconciliationError{Reason: "corrupt published model object could not be isolated", Cause: isolateErr}, false)
-				}
+			// The verified object supersedes this transfer's staged prefix.
+			_ = os.Remove(targetPath + ".download")
+			_ = os.Remove(targetPath)
+			if err := s.pinModelObject(expected, transferID); err != nil {
+				return nil, transferID, fail(err, true)
 			}
+			reusedBytes += verifiedSize
+			verifiedFiles = append(verifiedFiles, modelDistributionFile{RelativePath: relativeFile, SHA256: expected, SizeBytes: verifiedSize, NonExecutableContent: nonExecutable})
+			s.updateTransferReuse(transferID, "verify", received+pendingStaged, reusedBytes, "reusing verified local content for "+relativeFile)
+			continue
 		}
 
 		// Missing object: this transfer must be the single writer for the digest.
@@ -504,6 +482,9 @@ func (s *Service) installManagedDownloadedModelWithTransfer(
 		if _, err := normalizeModelPayloadPermissionsBeforePublish(targetPath, relativeFile); err != nil {
 			return nil, transferID, fail(err, false)
 		}
+		if err := validateDownloadedModelFile(targetPath, relativeFile); err != nil {
+			return nil, transferID, fail(err, false)
+		}
 		if _, _, err := publishModelObjectIfAbsent(modelsRoot, expected, targetPath); err != nil {
 			return nil, transferID, fail(err, false)
 		}
@@ -520,6 +501,40 @@ func (s *Service) installManagedDownloadedModelWithTransfer(
 		return nil, transferID, fail(err, false)
 	}
 	return s.commitManagedModelDownload(ctx, transferID, modelsRoot, stagingDir, spec, verifiedFiles, received, reusedBytes, 0, checkActive, fail)
+}
+
+// A published object is reusable after its bytes and their intended file
+// format verify. A format mismatch leaves the digest valid for other uses.
+func (s *Service) verifyPublishedDownloadFile(transferID, modelsRoot, digest, relativePath string, checkActive func() error) (int64, bool, error) {
+	s.holdModelObjectForVerification(digest, transferID)
+	if err := s.persistModelObjectHolds(transferID); err != nil {
+		return 0, false, err
+	}
+	present, _, err := modelObjectPresent(modelsRoot, digest)
+	if err != nil || !present {
+		return 0, false, err
+	}
+	_, size, verifyErr := verifyModelObject(modelsRoot, digest, -1, func(delta int64) error {
+		s.addTransferVerifiedBytes(transferID, delta)
+		return checkActive()
+	})
+	if verifyErr == nil {
+		path, err := modelObjectPath(modelsRoot, digest)
+		if err != nil {
+			return 0, false, err
+		}
+		if err := validateDownloadedModelFile(path, relativePath); err != nil {
+			return 0, false, err
+		}
+		return size, true, nil
+	}
+	if errors.Is(verifyErr, errLocalTransferCancelled) || errors.Is(verifyErr, context.Canceled) {
+		return 0, false, verifyErr
+	}
+	if _, err := s.isolateModelObjectGeneration(modelsRoot, digest, "published object failed verification during explicit acquisition: "+verifyErr.Error()); err != nil {
+		return 0, false, &modelAssetReconciliationError{Reason: "corrupt published model object could not be isolated", Cause: err}
+	}
+	return 0, false, nil
 }
 
 // commitManagedModelDownload commits a distribution whose every file is a
@@ -557,19 +572,6 @@ func (s *Service) commitManagedModelDownload(
 	verifiedDistribution, err := newModelDistribution(spec.entry, verifiedFiles)
 	if err != nil {
 		return nil, transferID, fail(err, false)
-	}
-	entryPath, entryErr := modelObjectPath(modelsRoot, expectedModelSHA256(spec.hashes, spec.entry))
-	if entryErr != nil {
-		return nil, transferID, fail(entryErr, false)
-	}
-	if err := validateManagedModelEntryFile(entryPath); err != nil {
-		failure := grpcerr.WrapWithReasonCode(
-			codes.InvalidArgument,
-			runtimev1.ReasonCode_AI_LOCAL_MANIFEST_INVALID,
-			err,
-			grpcerr.ReasonOptions{Message: "downloaded model entry is invalid"},
-		)
-		return nil, transferID, fail(failure, false)
 	}
 	if err := checkActive(); err != nil {
 		return nil, transferID, fail(classifyDownloadInterruption(ctx, err, s, transferID), errors.Is(err, context.Canceled) && !errors.Is(err, errLocalTransferCancelled))

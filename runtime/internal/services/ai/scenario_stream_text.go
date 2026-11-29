@@ -432,7 +432,7 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 	if streamErr != nil {
 		return failAndStop(streamErr)
 	}
-	if err := s.checkTextResultRisk(result.Text, result.Items); err != nil {
+	if err := s.checkTextResultRisk(result.Text, result.Items, effective.request.GetResponseFormat()); err != nil {
 		return failAndStop(err)
 	}
 	if err := risk.finish(); err != nil {

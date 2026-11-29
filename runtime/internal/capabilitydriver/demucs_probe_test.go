@@ -48,7 +48,7 @@ func TestDemucsProbeReadsOnlyItsFourByteFormatContract(t *testing.T) {
 
 func TestLlamaProjectorProbeReadsOnlyMetadataHeaderNotFullWeights(t *testing.T) {
 	header := buildStructuralProjectorGGUFForTest(t, "gemma4v", "", 1536, 0)
-	data := append(append([]byte(nil), header...), make([]byte, (8<<20)-len(header))...)
+	data := buildStructuralProjectorGGUFWithTensorsForTest(t, "gemma4v", "", 1536, 0, []structuralProjectorTensor{{name: "mm.0.weight", dims: []uint64{2 << 20}}})
 	source := &countedONNXReader{source: bytes.NewReader(data)}
 	_, err := (LlamaTextDriver{}).ProbeModelAsset(ModelAssetFormatProbeInput{RecipeID: LlamaGenericGGUFRecipeID, RequirementID: CompanionMMProjRequirementID, RelativePath: "mmproj.gguf", Entry: true}, source, int64(len(data)))
 	if err != nil {

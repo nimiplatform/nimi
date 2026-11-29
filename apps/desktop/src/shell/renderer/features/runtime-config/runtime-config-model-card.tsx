@@ -4,10 +4,53 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import rehypeSlug from 'rehype-slug';
-import rehypeSanitize from 'rehype-sanitize';
+import rehypeSanitize, { defaultSchema, type Options as RehypeSanitizeOptions } from 'rehype-sanitize';
 import { Button, InlineAlert, Surface } from '@nimiplatform/kit/ui';
 import { openExternalUrl } from '@nimiplatform/kit/shell/renderer/bridge';
 import { useRuntimeConfigLocalEnvironmentClient } from './runtime-config-local-environment-sdk-service';
+
+const HF_ORIGIN = 'https://huggingface.co';
+const HF_MODEL_CARD_BASE_PATH = /^\/([^/]+)\/([^/]+)\/resolve\/([0-9a-f]{40})\/?$/;
+
+// Only img.src goes through the repository image policy.
+const MODEL_CARD_SANITIZE_SCHEMA: RehypeSanitizeOptions = {
+  ...defaultSchema,
+  tagNames: defaultSchema.tagNames?.filter((tag) => tag !== 'picture' && tag !== 'source'),
+  attributes: {
+    ...defaultSchema.attributes,
+    img: (defaultSchema.attributes?.img ?? []).filter((attr) => attr !== 'longDesc' && attr !== 'srcSet'),
+  },
+};
+
+function isSafePathSegment(segment: string): boolean {
+  if (!segment) return false;
+  try {
+    const decoded = decodeURIComponent(segment);
+    if (!decoded || decoded === '.' || decoded === '..') return false;
+    if (decoded.includes('/') || decoded.includes('\\') || decoded.includes('\0')) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function parseModelCardImageScope(baseUrl: string): { resolvePrefix: string; blobPrefix: string } | null {
+  try {
+    const base = new URL(baseUrl);
+    if (base.origin !== HF_ORIGIN || base.username || base.password) return null;
+    const match = HF_MODEL_CARD_BASE_PATH.exec(base.pathname);
+    if (!match) return null;
+    const [, owner, repo, revision] = match;
+    if (!owner || !repo || !revision) return null;
+    if (!isSafePathSegment(owner) || !isSafePathSegment(repo)) return null;
+    return {
+      resolvePrefix: `/${owner}/${repo}/resolve/${revision}/`,
+      blobPrefix: `/${owner}/${repo}/blob/${revision}/`,
+    };
+  } catch {
+    return null;
+  }
+}
 
 export function modelCardBody(markdown: string): string {
   const body = markdown.replace(/^\uFEFF/, '').replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim();
@@ -32,13 +75,32 @@ export function modelCardBody(markdown: string): string {
 }
 
 export function modelCardUrl(value: string, baseUrl: string, image: boolean): string {
-  if (!image && value.startsWith('#')) return '#user-content-' + value.slice(1);
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (!image && trimmed.startsWith('#')) return '#user-content-' + trimmed.slice(1);
+  if (image) {
+    const scope = parseModelCardImageScope(baseUrl);
+    if (!scope) return '';
+    try {
+      const url = new URL(trimmed, `${HF_ORIGIN}${scope.resolvePrefix}`);
+      if (url.origin !== HF_ORIGIN || url.username || url.password) return '';
+      // HF blob pages return HTML; embedded repository images need raw content.
+      if (url.pathname.startsWith(scope.blobPrefix)) {
+        url.pathname = scope.resolvePrefix + url.pathname.slice(scope.blobPrefix.length);
+      }
+      if (!url.pathname.startsWith(scope.resolvePrefix)) return '';
+      const relativePath = url.pathname.slice(scope.resolvePrefix.length);
+      if (!relativePath) return '';
+      if (!relativePath.split('/').every(isSafePathSegment)) return '';
+      return url.href;
+    } catch {
+      return '';
+    }
+  }
   try {
-    const url = new URL(value, baseUrl);
+    const url = new URL(trimmed, baseUrl);
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return '';
-    // HF blob pages return HTML; embedded repository images need raw content.
-    if (image && url.hostname === 'huggingface.co') url.pathname = url.pathname.replace('/blob/', '/resolve/');
-    if (!image && !/^(?:https?:)?\/\//i.test(value)) url.pathname = url.pathname.replace('/resolve/', '/blob/');
+    if (!/^(?:https?:)?\/\//i.test(trimmed)) url.pathname = url.pathname.replace('/resolve/', '/blob/');
     return url.href;
   } catch {
     return '';
@@ -50,17 +112,22 @@ export function ModelCardMarkdown(props: { readonly markdown: string; readonly b
     <div className="min-w-0 break-words text-sm leading-7 text-[var(--nimi-text-secondary)] [&_h1]:my-5 [&_h1]:text-xl [&_h2]:my-5 [&_h2]:text-lg [&_h3]:my-4 [&_h3]:text-base [&_h4]:my-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_h4]:font-semibold [&_p]:my-3 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:my-1 [&_pre]:my-4 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-[var(--nimi-surface-active)] [&_pre]:p-4 [&_code]:font-mono [&_code]:text-xs [&_blockquote]:my-4 [&_blockquote]:border-l-4 [&_blockquote]:border-[var(--nimi-action-primary-bg)] [&_blockquote]:bg-[var(--nimi-surface-active)] [&_blockquote]:px-4 [&_blockquote]:py-1 [&_hr]:my-6 [&_hr]:border-[var(--nimi-border-subtle)] [&_summary]:cursor-pointer [&_summary]:font-medium [&_details]:my-4 [&_th]:border [&_th]:border-[var(--nimi-border-subtle)] [&_th]:px-3 [&_th]:py-2 [&_td]:border [&_td]:border-[var(--nimi-border-subtle)] [&_td]:px-3 [&_td]:py-2">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeRaw, rehypeSlug, rehypeSanitize]}
+        rehypePlugins={[rehypeRaw, rehypeSlug, [rehypeSanitize, MODEL_CARD_SANITIZE_SCHEMA]]}
         urlTransform={(url, key) => modelCardUrl(url, props.baseUrl, key === 'src')}
         components={{
-          a: ({ node: _node, href, children, ...rest }) => (
+          a: ({ node: _node, href, children, ...rest }) => href ? (
             <a {...rest} href={href} className="text-[var(--nimi-action-primary-bg)] underline underline-offset-2" onClick={(event) => {
-              if (!href || href.startsWith('#')) return;
+              if (href.startsWith('#')) return;
               event.preventDefault();
               void openExternalUrl(href);
             }}>{children}</a>
-          ),
-          img: ({ node: _node, ...image }) => <img {...image} loading="lazy" className="my-3 inline-block h-auto max-w-full" />,
+          ) : <a {...rest}>{children}</a>,
+          img: ({ node: _node, src, alt, ...image }) => {
+            if (!src) {
+              return alt ? <span>{alt}</span> : null;
+            }
+            return <img {...image} src={src} alt={alt} loading="lazy" className="my-3 inline-block h-auto max-w-full" />;
+          },
           table: ({ children }) => <div className="my-4 overflow-x-auto"><table className="w-full border-collapse text-xs">{children}</table></div>,
         }}
       >{modelCardBody(props.markdown)}</ReactMarkdown>

@@ -108,7 +108,7 @@ func llamaCommand(cfg EngineConfig) (*exec.Cmd, error) {
 	if len(cfg.CommandArgs) == 0 {
 		return nil, fmt.Errorf("llama Driver invocation arguments are required")
 	}
-	args := []string{"--host", "127.0.0.1", "--port", strconv.Itoa(cfg.Port)}
+	args := []string{"--host", "127.0.0.1", "--port", strconv.Itoa(cfg.Port), "--no-webui"}
 	args = append(args, cfg.CommandArgs...)
 	return exec.Command(binaryPath, args...), nil
 }

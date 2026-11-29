@@ -340,7 +340,11 @@ func (s *Service) settleFailedAcquisition(transferID string, runErr error, prese
 		}
 		s.discardAcquisitionMaterial(transferID)
 	default:
-		if persistErr := s.failTransfer(transferID, runErr.Error(), preserveStaging); persistErr != nil {
+		reason := "LOCAL_TRANSFER_FAILED"
+		if code, ok := grpcerr.ExtractReasonCode(runErr); ok {
+			reason = code.String()
+		}
+		if persistErr := s.failTransferWithReason(transferID, runErr.Error(), reason, preserveStaging); persistErr != nil {
 			s.logger.Error("persist failed ModelAsset acquisition", "transfer_id", transferID, "error", persistErr)
 			return
 		}
@@ -638,7 +642,7 @@ func (s *Service) importModelAssetContent(ctx context.Context, transferID string
 	}
 	s.setTransferBytesTotal(transferID, distribution.totalSize())
 
-	reused, err := s.tryReuseEquivalentModelAsset(ctx, transferID, modelsRoot, distribution, checkActive)
+	reused, err := s.tryReuseEquivalentModelAsset(ctx, transferID, modelsRoot, distribution, checkActive, nil)
 	if err != nil || reused != nil {
 		return reused, err
 	}
@@ -746,7 +750,7 @@ func (s *Service) importModelAssetContent(ctx context.Context, transferID string
 // asset whose distribution equals the intake, after verifying that asset's
 // view by reading. A corrupt or ambiguous equivalent is a reconciliation
 // error; the acquisition never registers a second copy over it.
-func (s *Service) tryReuseEquivalentModelAsset(ctx context.Context, transferID string, modelsRoot string, distribution modelDistribution, checkActive func() error) (*runtimev1.ModelAssetRecord, error) {
+func (s *Service) tryReuseEquivalentModelAsset(ctx context.Context, transferID string, modelsRoot string, distribution modelDistribution, checkActive func() error, validateFile func(path, relativePath string) error) (*runtimev1.ModelAssetRecord, error) {
 	s.mu.RLock()
 	candidates := s.equivalentModelAssetsLocked(distribution)
 	directories := make(map[string]string, len(candidates))
@@ -783,7 +787,8 @@ func (s *Service) tryReuseEquivalentModelAsset(ctx context.Context, transferID s
 	release := s.acquireModelAssetUse(candidate.GetModelAssetId(), "acquisition:"+transferID)
 	s.modelAssetMutationMu.Unlock()
 	defer release()
-	if err := s.verifyManagedModelAssetView(ctx, modelsRoot, candidate, directories[candidate.GetModelAssetId()], func(delta int64) error {
+	directory := directories[candidate.GetModelAssetId()]
+	if err := s.verifyManagedModelAssetView(ctx, modelsRoot, candidate, directory, func(delta int64) error {
 		s.addTransferVerifiedBytes(transferID, delta)
 		if checkActive != nil {
 			return checkActive()
@@ -794,6 +799,14 @@ func (s *Service) tryReuseEquivalentModelAsset(ctx context.Context, transferID s
 			return nil, errLocalTransferCancelled
 		}
 		return nil, &modelAssetReconciliationError{Reason: fmt.Sprintf("equivalent ModelAsset %s failed verification", candidate.GetModelAssetId()), Cause: err}
+	}
+	if validateFile != nil {
+		for _, file := range candidate.GetFiles() {
+			relative := file.GetRelativePath()
+			if err := validateFile(filepath.Join(directory, filepath.FromSlash(relative)), relative); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if checkActive != nil {
 		if err := checkActive(); err != nil {
@@ -924,7 +937,7 @@ func (s *Service) commitManagedModelAssetView(ctx context.Context, transferID st
 	if !distributionSizesKnown(intake.distribution) {
 		return nil, false, errors.New("distribution sizes must be verified before commit")
 	}
-	if reused, err := s.tryReuseEquivalentModelAsset(ctx, transferID, modelsRoot, intake.distribution, nil); err != nil || reused != nil {
+	if reused, err := s.tryReuseEquivalentModelAsset(ctx, transferID, modelsRoot, intake.distribution, nil, nil); err != nil || reused != nil {
 		return reused, true, err
 	}
 	modelAssetID := "model_" + strings.ToLower(ulid.Make().String())

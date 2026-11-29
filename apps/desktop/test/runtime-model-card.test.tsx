@@ -4,6 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
+import { defaultSchema } from 'rehype-sanitize';
 import { ModelCardMarkdown, modelCardBody, modelCardUrl } from '../src/shell/renderer/features/runtime-config/runtime-config-model-card';
 import { InstallPlanPanel, ModelInstallAction } from '../src/shell/renderer/features/runtime-config/runtime-config-page-recommend';
 import type { NimiRuntimeLocalInstallPlanDescriptor } from '@nimiplatform/sdk/runtime';
@@ -96,6 +97,7 @@ test('install plan panel discloses host recipe compatibility warnings before dow
   assert.match(sd1Html, /cannot generate images in Lab/);
 
   const communityPlan = {
+    source: 'huggingface',
     installAvailable: true,
     entry: 'Qwen3-ASR-0.6B-Q8_0.gguf',
     repo: 'ggml-org/Qwen3-ASR-0.6B-GGUF',
@@ -108,13 +110,17 @@ test('install plan panel discloses host recipe compatibility warnings before dow
     <InstallPlanPanel installed={false} installable plan={communityPlan} error="" busy={false} onReview={() => {}} />
   </I18nextProvider>);
   assert.match(communityHtml, /Checked when creating a configuration/);
-  assert.match(communityHtml, /verified for integrity and SHA-256 on download/);
+  assert.match(communityHtml, /verifies the download with SHA-256/);
+  assert.match(communityHtml, /publisher, model templates, and outputs are unreviewed/);
+  assert.match(communityHtml, /suggested system command/);
   const indexPlan = { ...communityPlan, source: 'model-index', warnings: [] };
   const renderIndexed = (matched?: boolean) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>
     <InstallPlanPanel installed={false} installable plan={indexPlan} hostRecipeMatched={matched} error="" busy={false} onReview={() => {}} />
   </I18nextProvider>);
   assert.match(renderIndexed(), /Compatibility has not been checked/);
   assert.match(renderIndexed(true), /Supported by the selected recipe/);
+  assert.match(renderIndexed(true), /publisher, model templates, and outputs are unreviewed/);
+  assert.doesNotMatch(sd1Html, /community publisher/);
 });
 
 test('model card preserves document content while hiding metadata and resolving repository assets', () => {
@@ -138,9 +144,64 @@ test('model card sanitizes executable repository HTML and resolves anchors', () 
   assert.ok(!html.includes('onerror'));
   assert.ok(!html.includes('javascript:'));
   assert.equal(modelCardUrl('#model', baseUrl, false), '#user-content-model');
-  assert.equal(modelCardUrl('https://huggingface.co/org/model/blob/main/chart.png', baseUrl, true), 'https://huggingface.co/org/model/resolve/main/chart.png');
+  assert.equal(
+    modelCardUrl('https://huggingface.co/org/model/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/chart.png', baseUrl, true),
+    'https://huggingface.co/org/model/resolve/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/chart.png',
+  );
+  assert.equal(modelCardUrl('https://huggingface.co/org/model/blob/main/chart.png', baseUrl, true), '');
 });
 
+test('model card blocks picture/source srcSet bypasses and non-pinned or external image URLs without mutating defaultSchema', () => {
+  const markdown = [
+    '<picture><source srcSet="https://attacker.example/pic.png"><img src=""></picture>',
+    '',
+    '![ext](https://attacker.example/ext.png)',
+    '',
+    '![other](https://huggingface.co/other/repo/resolve/main/a.png)',
+    '',
+    '<img src="./assets/model.png" srcSet="https://attacker.example/2x.png 2x" longDesc="https://attacker.example/desc" alt="Pinned Diagram" />',
+  ].join('\n');
+  const html = renderToStaticMarkup(<ModelCardMarkdown markdown={markdown} baseUrl={baseUrl} />);
+
+  // (a) <picture>, <source>, srcSet, and longDesc are completely stripped; no external img leaks.
+  assert.doesNotMatch(html, /<picture\b/i);
+  assert.doesNotMatch(html, /<source\b/i);
+  assert.doesNotMatch(html, /\bsrcset=/i);
+  assert.doesNotMatch(html, /\blongdesc=/i);
+  assert.ok(!html.includes('attacker.example'));
+  assert.ok(!html.includes('other/repo'));
+
+  // (b) Third-party and cross-repo images degrade to alt text without rendering <img>.
+  const imgTags = [...html.matchAll(/<img\b[^>]*>/gi)].map((match) => match[0]);
+  assert.equal(imgTags.length, 1);
+  assert.ok(imgTags[0]!.includes(baseUrl + 'assets/model.png'));
+  assert.ok(html.includes('<span>ext</span>'));
+  assert.ok(html.includes('<span>other</span>'));
+
+  // Direct modelCardUrl checks for traversal, cross-repo, unpinned revision, HTTP, and empty targets.
+  assert.equal(modelCardUrl('./assets/model.png', baseUrl, true), baseUrl + 'assets/model.png');
+  assert.equal(modelCardUrl('https://attacker.example/ext.png', baseUrl, true), '');
+  assert.equal(modelCardUrl('https://huggingface.co/other/repo/resolve/main/a.png', baseUrl, true), '');
+  assert.equal(modelCardUrl('https://huggingface.co/other/repo/resolve/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/a.png', baseUrl, true), '');
+  assert.equal(modelCardUrl('https://huggingface.co/org/model/resolve/main/a.png', baseUrl, true), '');
+  assert.equal(modelCardUrl('http://huggingface.co/org/model/resolve/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/a.png', baseUrl, true), '');
+  assert.equal(modelCardUrl('https://user@huggingface.co/org/model/resolve/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/a.png', baseUrl, true), '');
+  assert.equal(modelCardUrl('../../../../other/repo/resolve/main/a.png', baseUrl, true), '');
+  assert.equal(modelCardUrl('../main/a.png', baseUrl, true), '');
+  assert.equal(modelCardUrl('./%2e%2e/%2e%2e/other/repo/a.png', baseUrl, true), '');
+  assert.equal(modelCardUrl('./assets/%2f..%2fsecret.png', baseUrl, true), '');
+  assert.equal(modelCardUrl('./assets/..%5csecret.png', baseUrl, true), '');
+  assert.equal(modelCardUrl('', baseUrl, true), '');
+  assert.equal(modelCardUrl('./', baseUrl, true), '');
+  assert.equal(modelCardUrl('./chart.png', 'https://huggingface.co/org/model/resolve/main/', true), '');
+  assert.equal(modelCardUrl('./assets/model.png', 'https://attacker.example/org/model/resolve/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/', true), '');
+
+  // Imported rehype-sanitize defaultSchema remains unmutated.
+  assert.ok(defaultSchema.tagNames?.includes('picture'));
+  assert.ok(defaultSchema.tagNames?.includes('source'));
+  assert.ok(defaultSchema.attributes?.source?.includes('srcSet'));
+  assert.ok(defaultSchema.attributes?.img?.includes('longDesc'));
+});
 
 test('HF tables immediately after a list render as tables without changing code examples', () => {
   const table = '| Model | Score |\n| --- | --- |\n| A | 42 |';

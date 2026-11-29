@@ -411,3 +411,83 @@ func TestSpacyReleaseArchiveOffersProjectPinnedSourceFacts(t *testing.T) {
 		t.Fatal("unexpected cancellation")
 	}
 }
+
+func TestManagedModelArchiveRejectsInvalidGGUFBeforePublish(t *testing.T) {
+	cases := []struct {
+		name string
+		body []byte
+	}{
+		{name: "too small gguf", body: append([]byte("GGUF"), bytes.Repeat([]byte{1}, 64)...)},
+		{name: "non-gguf magic", body: append([]byte("MZ\x90\x00"), bytes.Repeat([]byte{1}, 4096)...)},
+		{name: "256-byte zero placeholder", body: append([]byte("GGUF"), bytes.Repeat([]byte{0}, 4096)...)},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var archive bytes.Buffer
+			writer := zip.NewWriter(&archive)
+			entry, err := writer.Create("pkg/model.gguf")
+			if err != nil {
+				t.Fatalf("create archive entry: %v", err)
+			}
+			if _, err := entry.Write(tc.body); err != nil {
+				t.Fatalf("write archive entry: %v", err)
+			}
+			if err := writer.Close(); err != nil {
+				t.Fatalf("close archive: %v", err)
+			}
+			archiveSum := sha256.Sum256(archive.Bytes())
+			bodySum := sha256.Sum256(tc.body)
+			bodyHex := hex.EncodeToString(bodySum[:])
+
+			fixture := releaseArchiveFixture{
+				payload: archive.Bytes(),
+				files:   map[string][]byte{"model.gguf": tc.body},
+				archive: &managedModelArchiveSource{
+					file: "bad-gguf-1.0.zip", format: "zip",
+					sha256:    "sha256:" + hex.EncodeToString(archiveSum[:]),
+					sizeBytes: int64(archive.Len()),
+					root:      "pkg",
+				},
+				repo:     "example/models",
+				revision: "v1.0",
+			}
+			server := fixture.server(t, nil, nil)
+			defer server.Close()
+
+			svc := newTestService(t)
+			svc.githubReleaseDownloadBaseURL = server.URL
+			spec := managedDownloadedModelSpec{
+				modelID:        "local/archive-bad-gguf",
+				displayName:    "archive-bad-gguf",
+				kind:           runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_CHAT,
+				entry:          "model.gguf",
+				files:          []string{"model.gguf"},
+				hashes:         map[string]string{"model.gguf": "sha256:" + bodyHex},
+				totalSizeBytes: int64(len(tc.body)),
+				license:        "MIT",
+				repo:           fixture.repo,
+				revision:       fixture.revision,
+				archive:        cloneManagedModelArchiveSource(fixture.archive),
+			}
+
+			_, transferID, err := svc.installManagedDownloadedModelWithTransfer(context.Background(), spec, "")
+			if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_LOCAL_MANIFEST_INVALID {
+				t.Fatalf("archive invalid GGUF err = %v (reason=%v ok=%v), want AI_LOCAL_MANIFEST_INVALID", err, reason, ok)
+			}
+			if got := svc.localTransferSummary(transferID).GetReasonCode(); got != runtimev1.ReasonCode_AI_LOCAL_MANIFEST_INVALID.String() {
+				t.Fatalf("archive transfer failure reason = %q", got)
+			}
+			badObjPath, pathErr := modelObjectPath(svc.resolvedLocalModelsPath(), bodyHex)
+			if pathErr != nil {
+				t.Fatalf("modelObjectPath: %v", pathErr)
+			}
+			if _, statErr := os.Stat(badObjPath); !os.IsNotExist(statErr) {
+				t.Fatalf("archive disguised GGUF published orphan object at %s (statErr=%v)", badObjPath, statErr)
+			}
+			if len(svc.modelAssets) != 0 {
+				t.Fatalf("modelAssets count = %d, want 0", len(svc.modelAssets))
+			}
+		})
+	}
+}

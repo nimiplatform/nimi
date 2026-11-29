@@ -2,7 +2,7 @@ package engine
 
 import (
 	"path/filepath"
-	"strings"
+	"slices"
 	"testing"
 	"time"
 )
@@ -41,10 +41,8 @@ func TestLlamaCommandAddsOnlyHostFactsToDriverArguments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("llamaCommand: %v", err)
 	}
-	args := strings.Join(cmd.Args[1:], " ")
-	for _, want := range []string{"--host 127.0.0.1", "--port 5555", "--model " + modelPath, "--ctx-size 16384"} {
-		if !strings.Contains(args, want) {
-			t.Errorf("expected args to contain %q, got: %s", want, args)
-		}
+	want := append([]string{"--host", "127.0.0.1", "--port", "5555", "--no-webui"}, cfg.CommandArgs...)
+	if !slices.Equal(cmd.Args[1:], want) {
+		t.Errorf("llama arguments = %q, want %q", cmd.Args[1:], want)
 	}
 }

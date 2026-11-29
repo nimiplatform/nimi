@@ -2476,7 +2476,7 @@
     "planHostRecipeNoSd1": "本机暂无 SD 1.x 执行配方（仅可保存到模型库）",
     "planHostRecipeUnverified": "社区文件，创建配置时核对本机配方",
     "warningNoHostRecipeSd1": "此文件为单文件 SD 1.x 检查点，可校验并保存到模型库；但本机当前没有 SD 1.x 执行配方，下载后无法直接在 Lab 中出图。",
-    "warningCommunityRecipeUnverified": "社区模型文件会在下载时校验完整性与 SHA-256；本机是否存在可用的执行配方将在创建配置时核对。",
+    "communitySourceNotice": "Nimi 通过 SHA-256 校验下载文件的完整性。社区发布者、模型模板和输出内容均未经 Nimi 审核。运行模型建议的系统命令前，请先确认它会执行什么操作。",
     "warningGpuRequired": "此模型需要或建议使用受支持的 GPU。",
     "warningPythonRequired": "此模型需要可用的 Python 运行环境。",
     "warningNpuRequired": "此模型需要已就绪的 NPU 后端。",

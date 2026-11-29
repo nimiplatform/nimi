@@ -1488,3 +1488,263 @@ func awaitTransferBytesForTest(t *testing.T, svc *Service, modelID string) *runt
 	t.Fatalf("transfer for asset %q did not report bytes", modelID)
 	return nil
 }
+
+func TestInstallManagedDownloadedModelRejectsInvalidGGUFBeforePublish(t *testing.T) {
+	cases := []struct {
+		name    string
+		entry   string
+		files   map[string][]byte
+		badFile string
+	}{
+		{
+			name:    "too small gguf",
+			entry:   "model.gguf",
+			files:   map[string][]byte{"model.gguf": append([]byte("GGUF"), bytes.Repeat([]byte{1}, 64)...)},
+			badFile: "model.gguf",
+		},
+		{
+			name:    "non-gguf magic",
+			entry:   "model.gguf",
+			files:   map[string][]byte{"model.gguf": append([]byte("MZ\x90\x00"), bytes.Repeat([]byte{1}, 4096)...)},
+			badFile: "model.gguf",
+		},
+		{
+			name:    "256-byte zero-after-magic placeholder",
+			entry:   "model.gguf",
+			files:   map[string][]byte{"model.gguf": append([]byte("GGUF"), bytes.Repeat([]byte{0}, 4096)...)},
+			badFile: "model.gguf",
+		},
+		{
+			name:    "disguised gguf_file",
+			entry:   "Mainline_Support/model.gguf_file",
+			files:   map[string][]byte{"Mainline_Support/model.gguf_file": append([]byte("PK\x03\x04"), bytes.Repeat([]byte{1}, 4096)...)},
+			badFile: "Mainline_Support/model.gguf_file",
+		},
+		{
+			name:  "disguised companion mmproj gguf",
+			entry: "model.gguf",
+			files: map[string][]byte{
+				"model.gguf":  validTestGGUF(),
+				"mmproj.gguf": append([]byte("NOTG"), bytes.Repeat([]byte{1}, 4096)...),
+			},
+			badFile: "mmproj.gguf",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := newTestService(t)
+			hashes := make(map[string]string, len(tc.files))
+			fileList := make([]string, 0, len(tc.files))
+			for rel, body := range tc.files {
+				sum := sha256.Sum256(body)
+				hashes[rel] = "sha256:" + hex.EncodeToString(sum[:])
+				fileList = append(fileList, rel)
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				prefix := "/owner/repo/resolve/main/"
+				if !strings.HasPrefix(r.URL.Path, prefix) {
+					http.NotFound(w, r)
+					return
+				}
+				rel := strings.TrimPrefix(r.URL.Path, prefix)
+				body, ok := tc.files[rel]
+				if !ok {
+					http.NotFound(w, r)
+					return
+				}
+				_, _ = w.Write(body)
+			}))
+			defer server.Close()
+			svc.hfDownloadBaseURL = server.URL
+
+			_, err := svc.installManagedDownloadedModel(context.Background(), managedDownloadedModelSpec{
+				modelID:      "local/bad-gguf",
+				capabilities: []string{"text.generate"},
+				engine:       "llama",
+				entry:        tc.entry,
+				files:        fileList,
+				repo:         "owner/repo",
+				revision:     "main",
+				hashes:       hashes,
+			})
+			if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_LOCAL_MANIFEST_INVALID {
+				t.Fatalf("err = %v (reason=%v ok=%v), want AI_LOCAL_MANIFEST_INVALID", err, reason, ok)
+			}
+			badSum := sha256.Sum256(tc.files[tc.badFile])
+			badObjPath, pathErr := modelObjectPath(svc.resolvedLocalModelsPath(), hex.EncodeToString(badSum[:]))
+			if pathErr != nil {
+				t.Fatalf("modelObjectPath: %v", pathErr)
+			}
+			if _, statErr := os.Stat(badObjPath); !os.IsNotExist(statErr) {
+				t.Fatalf("disguised GGUF published orphan object at %s (statErr=%v)", badObjPath, statErr)
+			}
+			if len(svc.modelAssets) != 0 {
+				t.Fatalf("modelAssets count = %d, want 0", len(svc.modelAssets))
+			}
+		})
+	}
+}
+
+func TestInstallManagedDownloadedModelRejectsDisguisedReusedGGUFObject(t *testing.T) {
+	badBody := append([]byte("NOTG"), bytes.Repeat([]byte{2}, 4096)...)
+	badSum := sha256.Sum256(badBody)
+	badHex := hex.EncodeToString(badSum[:])
+	goodBody := validTestGGUF()
+	goodSum := sha256.Sum256(goodBody)
+	goodHex := hex.EncodeToString(goodSum[:])
+
+	for _, tc := range []struct {
+		name   string
+		entry  string
+		files  []string
+		hashes map[string]string
+	}{
+		{
+			name:   "reused bad entry gguf",
+			entry:  "model.gguf",
+			files:  []string{"model.gguf"},
+			hashes: map[string]string{"model.gguf": "sha256:" + badHex},
+		},
+		{
+			name:   "reused bad companion mmproj gguf",
+			entry:  "model.gguf",
+			files:  []string{"model.gguf", "mmproj.gguf"},
+			hashes: map[string]string{"model.gguf": "sha256:" + goodHex, "mmproj.gguf": "sha256:" + badHex},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := newTestService(t)
+			modelsRoot := svc.resolvedLocalModelsPath()
+			seedObject := func(hexDigest string, body []byte) {
+				tmp := filepath.Join(t.TempDir(), hexDigest)
+				if err := os.WriteFile(tmp, body, 0o644); err != nil {
+					t.Fatalf("write seed object: %v", err)
+				}
+				if _, _, err := publishModelObjectIfAbsent(modelsRoot, hexDigest, tmp); err != nil {
+					t.Fatalf("publish seed object: %v", err)
+				}
+			}
+			seedObject(badHex, badBody)
+			seedObject(goodHex, goodBody)
+
+			svc.hfDownloadBaseURL = "http://127.0.0.1:1" // Must reuse seeded objects without HTTP.
+			_, err := svc.installManagedDownloadedModel(context.Background(), managedDownloadedModelSpec{
+				modelID:      "local/reused-bad-gguf",
+				capabilities: []string{"text.generate"},
+				engine:       "llama",
+				entry:        tc.entry,
+				files:        tc.files,
+				repo:         "owner/repo",
+				revision:     "main",
+				hashes:       tc.hashes,
+			})
+			if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_LOCAL_MANIFEST_INVALID {
+				t.Fatalf("reused disguised GGUF err = %v (reason=%v ok=%v), want AI_LOCAL_MANIFEST_INVALID", err, reason, ok)
+			}
+			if len(svc.modelAssets) != 0 {
+				t.Fatalf("modelAssets count = %d, want 0", len(svc.modelAssets))
+			}
+		})
+	}
+}
+
+func TestInstallManagedDownloadedModelValidatesWholeDistributionReuse(t *testing.T) {
+	invalidCases := []struct {
+		name     string
+		fileName string
+		body     []byte
+	}{
+		{name: "too small gguf", fileName: "model.gguf", body: append([]byte("GGUF"), bytes.Repeat([]byte{1}, 64)...)},
+		{name: "non-gguf magic", fileName: "model.gguf", body: append([]byte("MZ\x90\x00"), bytes.Repeat([]byte{1}, 4096)...)},
+		{name: "256-byte zero-after-magic placeholder", fileName: "model.gguf", body: append([]byte("GGUF"), bytes.Repeat([]byte{0}, 4096)...)},
+	}
+
+	for _, tc := range invalidCases {
+		t.Run("rejects imported "+tc.name, func(t *testing.T) {
+			svc := newTestService(t)
+			srcPath := filepath.Join(t.TempDir(), tc.fileName)
+			if err := os.WriteFile(srcPath, tc.body, 0o600); err != nil {
+				t.Fatalf("write source file: %v", err)
+			}
+			source, err := inspectModelAssetSource(srcPath, tc.fileName)
+			if err != nil {
+				t.Fatalf("inspectModelAssetSource: %v", err)
+			}
+			imported, err := svc.importModelAssetSync(context.Background(), "", source)
+			if err != nil {
+				t.Fatalf("importModelAssetSync: %v", err)
+			}
+
+			sum := sha256.Sum256(tc.body)
+			sumHex := hex.EncodeToString(sum[:])
+			svc.hfDownloadBaseURL = "http://127.0.0.1:1" // Must hit whole-distribution reuse without HTTP.
+			_, transferID, err := svc.installManagedDownloadedModelWithTransfer(context.Background(), managedDownloadedModelSpec{
+				modelID:        "local/whole-reuse-bad",
+				capabilities:   []string{"text.generate"},
+				engine:         "llama",
+				entry:          tc.fileName,
+				files:          []string{tc.fileName},
+				repo:           "owner/repo",
+				revision:       "main",
+				hashes:         map[string]string{tc.fileName: "sha256:" + sumHex},
+				totalSizeBytes: int64(len(tc.body)),
+			}, "")
+			if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_LOCAL_MANIFEST_INVALID {
+				t.Fatalf("whole-distribution reuse err = %v (reason=%v ok=%v), want AI_LOCAL_MANIFEST_INVALID", err, reason, ok)
+			}
+			summary := svc.localTransferSummary(transferID)
+			if got := summary.GetReasonCode(); got != runtimev1.ReasonCode_AI_LOCAL_MANIFEST_INVALID.String() {
+				t.Fatalf("reuse transfer failure reason = %q", got)
+			}
+			if summary.GetState() != localTransferStateFailed || summary.GetRetryable() || summary.GetDisposition() == runtimev1.LocalTransferDisposition_LOCAL_TRANSFER_DISPOSITION_REUSED {
+				t.Fatalf("transfer summary = %+v, want failed/non-retryable and not REUSED", summary)
+			}
+			if svc.modelAssets[imported.GetModelAssetId()] == nil {
+				t.Fatalf("pre-existing locally imported ModelAsset %s was unexpectedly removed", imported.GetModelAssetId())
+			}
+		})
+	}
+
+	t.Run("admits imported valid gguf with REUSED disposition", func(t *testing.T) {
+		svc := newTestService(t)
+		body := validTestGGUF()
+		srcPath := filepath.Join(t.TempDir(), "model.gguf")
+		if err := os.WriteFile(srcPath, body, 0o600); err != nil {
+			t.Fatalf("write valid gguf: %v", err)
+		}
+		source, err := inspectModelAssetSource(srcPath, "model.gguf")
+		if err != nil {
+			t.Fatalf("inspectModelAssetSource: %v", err)
+		}
+		imported, err := svc.importModelAssetSync(context.Background(), "", source)
+		if err != nil {
+			t.Fatalf("importModelAssetSync: %v", err)
+		}
+
+		sum := sha256.Sum256(body)
+		sumHex := hex.EncodeToString(sum[:])
+		svc.hfDownloadBaseURL = "http://127.0.0.1:1" // Must reuse without HTTP.
+		reused, transferID, err := svc.installManagedDownloadedModelWithTransfer(context.Background(), managedDownloadedModelSpec{
+			modelID:        "local/whole-reuse-valid",
+			capabilities:   []string{"text.generate"},
+			engine:         "llama",
+			entry:          "model.gguf",
+			files:          []string{"model.gguf"},
+			repo:           "owner/repo",
+			revision:       "main",
+			hashes:         map[string]string{"model.gguf": "sha256:" + sumHex},
+			totalSizeBytes: int64(len(body)),
+		}, "")
+		if err != nil {
+			t.Fatalf("whole-distribution reuse of valid GGUF failed: %v", err)
+		}
+		if reused.GetModelAssetId() != imported.GetModelAssetId() {
+			t.Fatalf("reused ModelAssetId = %q, want %q", reused.GetModelAssetId(), imported.GetModelAssetId())
+		}
+		summary := svc.localTransferSummary(transferID)
+		if summary.GetDisposition() != runtimev1.LocalTransferDisposition_LOCAL_TRANSFER_DISPOSITION_REUSED {
+			t.Fatalf("transfer disposition = %v, want LOCAL_TRANSFER_DISPOSITION_REUSED", summary.GetDisposition())
+		}
+	})
+}

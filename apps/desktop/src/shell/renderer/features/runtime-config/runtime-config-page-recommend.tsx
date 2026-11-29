@@ -772,7 +772,6 @@ function MarketCandidateDetail(props: {
       <MarketDetailColumns
         main={(
           <>
-            <ModelAboutCard offerRef={candidate.offerRef} />
             <InstallPlanPanel
               installed={candidate.installed}
               installable={candidate.installable || (reviewCheckpoint && (!plan || plan.installAvailable))}
@@ -784,6 +783,7 @@ function MarketCandidateDetail(props: {
               busy={busy}
               onReview={() => { void review(); }}
             />
+            <ModelAboutCard offerRef={candidate.offerRef} />
           </>
         )}
         sidebar={(
@@ -918,7 +918,6 @@ function ContextualMarketDetail(props: {
         <MarketDetailColumns
           main={(
             <>
-              <ModelAboutCard offerRef={candidate.offerRef} />
               <InstallPlanPanel
                 installed={Boolean(offer.installedModelAssetId) || offer.candidate.installed}
                 installable={offer.applicability !== 'unsupported' && offer.candidate.installable}
@@ -928,6 +927,7 @@ function ContextualMarketDetail(props: {
                 busy={busy || planLoading}
                 onReview={() => { void review(); }}
               />
+              <ModelAboutCard offerRef={candidate.offerRef} />
             </>
           )}
           sidebar={(
@@ -1016,6 +1016,9 @@ export function InstallPlanPanel(props: {
 }) {
   const { t } = useTranslation();
   const plan = props.plan;
+  const communitySource = plan?.source === 'huggingface' || plan?.source === 'model-index';
+  // Recipe compatibility already has its own row in the plan.
+  const warnings = plan?.warnings.filter((code) => code !== 'WARN_COMMUNITY_RECIPE_COMPATIBILITY_UNVERIFIED') ?? [];
   // The header owns the install action, so this card only appears when there
   // is plan detail, an error, or an availability note worth showing.
   if (props.installed || (!plan && !props.error && props.installable)) {
@@ -1064,10 +1067,13 @@ export function InstallPlanPanel(props: {
               </ScrollShell>
             </details>
           ) : null}
-          {plan.warnings.length > 0 ? (
+          {communitySource || warnings.length > 0 ? (
             <InlineAlert tone="warning" data-testid="install-plan-warnings">
               <ul className="space-y-1 text-xs">
-                {plan.warnings.map((warning) => (
+                {communitySource ? <li>{t('runtimeConfig.recommend.communitySourceNotice', {
+                  defaultValue: 'Nimi verifies the download with SHA-256. The community publisher, model templates, and outputs are unreviewed. Check what any suggested system command does before running it.',
+                })}</li> : null}
+                {warnings.map((warning) => (
                   <li key={warning}>{formatInstallPlanWarning(warning, t)}</li>
                 ))}
               </ul>
@@ -1157,10 +1163,6 @@ function formatInstallPlanWarning(code: string, t: TFunction): string {
     case 'WARN_NO_HOST_RECIPE_SD1':
       return t('runtimeConfig.recommend.warningNoHostRecipeSd1', {
         defaultValue: 'This is a single-file SD 1.x checkpoint. It can be verified and saved to the Model Library, but this host has no SD 1.x execution recipe yet, so it cannot generate images in Lab.',
-      });
-    case 'WARN_COMMUNITY_RECIPE_COMPATIBILITY_UNVERIFIED':
-      return t('runtimeConfig.recommend.warningCommunityRecipeUnverified', {
-        defaultValue: 'Community model files are verified for integrity and SHA-256 on download; whether a local recipe can run them is checked when creating a configuration.',
       });
     case 'WARN_GPU_REQUIRED':
       return t('runtimeConfig.recommend.warningGpuRequired', { defaultValue: 'A compatible GPU is recommended or required for this model.' });

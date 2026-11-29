@@ -77,7 +77,7 @@ func executeTextGenerateScenario(ctx context.Context, s *Service, req *runtimev1
 	defer cancel()
 	result, err := s.executeCapturedCloudText(requestCtx, executionEffective)
 	if err == nil {
-		err = s.checkTextResultRisk(result.Text, result.Items)
+		err = s.checkTextResultRisk(result.Text, result.Items, executionEffective.request.GetResponseFormat())
 	}
 	if err != nil {
 		s.finishCloudScenarioJobFailureWithUsage(requestCtx, jobID, err, result.Usage)

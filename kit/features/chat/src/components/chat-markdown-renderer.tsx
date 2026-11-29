@@ -267,6 +267,8 @@ function createMarkdownComponents(appearance: ChatMarkdownAppearance, copy: Requ
     strong: renderStrong,
     em: renderEmphasis,
     a: renderLink,
+    // Keep image descriptions visible while preserving quote-text offsets.
+    img: ({ alt }) => alt ? <span data-chat-copy-ignore>{alt}</span> : null,
     code: renderCode,
     pre: renderPre,
     blockquote: renderBlockquote,

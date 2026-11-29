@@ -91,10 +91,11 @@ func demandGGUFFixture(embedding, late bool) ([]byte, int) {
 	metadataEnd := len(data)
 	data = appendGGUFProbeString(data, "token_embd.weight")
 	data = binary.LittleEndian.AppendUint32(data, 1)
-	data = binary.LittleEndian.AppendUint64(data, 4)
+	data = binary.LittleEndian.AppendUint64(data, 5<<20)
 	data = binary.LittleEndian.AppendUint32(data, 0)
 	data = binary.LittleEndian.AppendUint64(data, 0)
-	return append(data, make([]byte, (20<<20)-len(data))...), metadataEnd
+	padding := (32 - len(data)%32) % 32
+	return append(data, make([]byte, padding+(20<<20))...), metadataEnd
 }
 
 func demandBindingInput(embedding bool, size int, probe []byte) (Driver, ModelAssetBindingInput) {
@@ -268,6 +269,123 @@ func TestLlamaGGUFBindingAcceptsOnlyItsStructuredContract(t *testing.T) {
 	if _, reason := driver.ProjectModelAssetBinding(input); reason == success {
 		t.Fatal("structured metadata replaced exact binding verification")
 	}
+}
+
+type sparseGGUFReaderAt struct {
+	prefix     []byte
+	totalSize  int64
+	tailOffset int64
+	tail       []byte
+}
+
+func (s *sparseGGUFReaderAt) ReadAt(p []byte, off int64) (int, error) {
+	if off < 0 || off >= s.totalSize {
+		return 0, io.EOF
+	}
+	n := len(p)
+	if off+int64(n) > s.totalSize {
+		n = int(s.totalSize - off)
+	}
+	for i := 0; i < n; i++ {
+		pos := off + int64(i)
+		switch {
+		case pos < int64(len(s.prefix)):
+			p[i] = s.prefix[pos]
+		case pos >= s.tailOffset && pos < s.tailOffset+int64(len(s.tail)):
+			p[i] = s.tail[pos-s.tailOffset]
+		default:
+			p[i] = 0
+		}
+	}
+	if n < len(p) {
+		return n, io.EOF
+	}
+	return n, nil
+}
+
+func TestLlamaGGUFProbeEnforcesAlignmentSlackAndTailBounds(t *testing.T) {
+	driver := LlamaTextDriver{}
+	input := ModelAssetFormatProbeInput{RecipeID: LlamaGenericGGUFRecipeID, RequirementID: MainGGUFRequirementID, RelativePath: "model.gguf", Entry: true}
+
+	buildWithAlignment := func(alignment uint32, tensorElems uint64, slackByte byte) ([]byte, int64) {
+		var out bytes.Buffer
+		out.WriteString("GGUF")
+		mustWriteLlamaProbeValue(t, &out, uint32(3))
+		mustWriteLlamaProbeValue(t, &out, uint64(1))
+		kvCount := uint64(2)
+		if alignment != 0 {
+			kvCount = 3
+		}
+		mustWriteLlamaProbeValue(t, &out, kvCount)
+		writeKVStr := func(k, v string) {
+			writeLlamaProbeString(t, &out, k)
+			mustWriteLlamaProbeValue(t, &out, uint32(ggufmeta.ValueTypeString))
+			writeLlamaProbeString(t, &out, v)
+		}
+		writeKVU32 := func(k string, v uint32) {
+			writeLlamaProbeString(t, &out, k)
+			mustWriteLlamaProbeValue(t, &out, uint32(ggufmeta.ValueTypeUint32))
+			mustWriteLlamaProbeValue(t, &out, v)
+		}
+		writeKVStr("general.architecture", "gemma4")
+		writeKVU32("gemma4.context_length", 8192)
+		effAlign := uint64(32)
+		if alignment != 0 {
+			effAlign = uint64(alignment)
+			writeKVU32("general.alignment", alignment)
+		}
+		writeLlamaProbeTensor(t, &out, "token_embd.weight", 0, tensorElems)
+		headerEnd := uint64(out.Len())
+		dataStart := (headerEnd + effAlign - 1) &^ (effAlign - 1)
+		slack := make([]byte, dataStart-headerEnd)
+		if slackByte != 0 && len(slack) > 0 {
+			slack[len(slack)-1] = slackByte
+		}
+		out.Write(slack)
+		return out.Bytes(), int64(dataStart + tensorElems*4)
+	}
+
+	t.Run("rejects alignment 131072", func(t *testing.T) {
+		prefix, end := buildWithAlignment(131072, 4, 0)
+		src := &sparseGGUFReaderAt{prefix: prefix, totalSize: end}
+		if _, err := driver.ProbeModelAsset(input, src, end); err == nil {
+			t.Fatal("alignment=131072 was admitted")
+		}
+	})
+
+	t.Run("rejects non-zero header alignment slack", func(t *testing.T) {
+		prefix, end := buildWithAlignment(4096, 4, 0x5a)
+		src := &sparseGGUFReaderAt{prefix: prefix, totalSize: end}
+		if _, err := driver.ProbeModelAsset(input, src, end); err == nil {
+			t.Fatal("non-zero header slack was admitted")
+		}
+	})
+
+	t.Run("rejects oversized tail past 4KiB boundary", func(t *testing.T) {
+		prefix, end := buildWithAlignment(0, 4, 0)
+		pageEnd := (end + 4095) &^ 4095
+		src := &sparseGGUFReaderAt{prefix: prefix, totalSize: pageEnd + 1}
+		if _, err := driver.ProbeModelAsset(input, src, pageEnd+1); err == nil {
+			t.Fatal("oversized tail was admitted")
+		}
+	})
+
+	t.Run("rejects non-zero byte inside 4KiB tail padding beyond 64MiB metadata window", func(t *testing.T) {
+		// >64 MiB model proves tail zero-check uses ReadAt outside ggufProbeReader's 64 MiB window.
+		prefix, end := buildWithAlignment(0, 20<<20, 0) // 80 MiB tensor
+		pageEnd := (end + 4095) &^ 4095
+		clean := &sparseGGUFReaderAt{prefix: prefix, totalSize: pageEnd}
+		if _, err := driver.ProbeModelAsset(input, clean, pageEnd); err != nil {
+			t.Fatalf("clean 80MiB 4KiB-zero-padded GGUF rejected: %v", err)
+		}
+		poisoned := &sparseGGUFReaderAt{
+			prefix: prefix, totalSize: pageEnd,
+			tailOffset: pageEnd - 1, tail: []byte{0x4d},
+		}
+		if _, err := driver.ProbeModelAsset(input, poisoned, pageEnd); err == nil {
+			t.Fatal("non-zero byte in 4KiB tail past 64MiB window was admitted")
+		}
+	})
 }
 
 func BenchmarkLlamaGGUFProjectionReader(b *testing.B) {

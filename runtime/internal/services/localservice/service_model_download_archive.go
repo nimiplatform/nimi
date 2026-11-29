@@ -294,19 +294,18 @@ func (s *Service) failManagedModelArchiveDownload(ctx context.Context, transferI
 	var invalid *managedModelArchiveInvalidError
 	var conflict *modelObjectConflict
 	var reconciliation *modelAssetReconciliationError
+	reason, _ := grpcerr.ExtractReasonCode(err)
 	switch {
 	case errors.As(err, &conflict):
 		return fail(conflict, false)
-	case errors.As(err, &invalid):
-		failure := fail(err, false)
-		return grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_MANIFEST_INVALID, failure, grpcerr.ReasonOptions{
+	case errors.As(err, &invalid) || reason == runtimev1.ReasonCode_AI_LOCAL_MANIFEST_INVALID:
+		return fail(grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_MANIFEST_INVALID, err, grpcerr.ReasonOptions{
 			Message: "release archive does not match its catalog offer",
-		})
+		}), false)
 	case errors.Is(err, errModelDownloadHashMismatch):
-		failure := fail(err, false)
-		return grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_DOWNLOAD_HASH_MISMATCH, failure, grpcerr.ReasonOptions{
+		return fail(grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_DOWNLOAD_HASH_MISMATCH, err, grpcerr.ReasonOptions{
 			Message: "release archive content does not match its pinned integrity",
-		})
+		}), false)
 	case errors.As(err, &reconciliation):
 		return fail(classifyAcquisitionFailure(err), false)
 	case errors.Is(err, errLocalTransferCancelled):
@@ -349,7 +348,7 @@ func (s *Service) acquireManagedModelArchiveFiles(
 		if expected == "" {
 			return result, managedModelArchiveManifestError(fmt.Errorf("declared file %q has no exact SHA-256", relativeFile))
 		}
-		size, reused, err := s.verifyPublishedModelObjectForAcquisition(transferID, modelsRoot, expected, checkActive)
+		size, reused, err := s.verifyPublishedDownloadFile(transferID, modelsRoot, expected, relativeFile, checkActive)
 		if err != nil {
 			return result, err
 		}
@@ -437,34 +436,6 @@ func (s *Service) acquireManagedModelArchiveFiles(
 	// The archive stays in this transfer's staging until the commit removes
 	// the whole staging directory after the archive reader is closed.
 	return result, nil
-}
-
-// verifyPublishedModelObjectForAcquisition reuses a published object for this
-// digest after a real verification read. A corrupt occupant is isolated so a
-// verified replacement can be published.
-func (s *Service) verifyPublishedModelObjectForAcquisition(transferID string, modelsRoot string, digest string, checkActive func() error) (int64, bool, error) {
-	s.holdModelObjectForVerification(digest, transferID)
-	if err := s.persistModelObjectHolds(transferID); err != nil {
-		return 0, false, err
-	}
-	present, _, err := modelObjectPresent(modelsRoot, digest)
-	if err != nil || !present {
-		return 0, false, err
-	}
-	_, size, verifyErr := verifyModelObject(modelsRoot, digest, -1, func(delta int64) error {
-		s.addTransferVerifiedBytes(transferID, delta)
-		return checkActive()
-	})
-	switch {
-	case verifyErr == nil:
-		return size, true, nil
-	case errors.Is(verifyErr, errLocalTransferCancelled) || errors.Is(verifyErr, context.Canceled):
-		return 0, false, verifyErr
-	}
-	if _, isolateErr := s.isolateModelObjectGeneration(modelsRoot, digest, "published object failed verification during explicit acquisition: "+verifyErr.Error()); isolateErr != nil {
-		return 0, false, &modelAssetReconciliationError{Reason: "corrupt published model object could not be isolated", Cause: isolateErr}
-	}
-	return 0, false, nil
 }
 
 func (s *Service) downloadManagedModelArchive(ctx context.Context, transferID string, spec managedDownloadedModelSpec, archivePath string) error {
@@ -556,7 +527,7 @@ func (s *Service) publishManagedModelArchiveFile(
 		return modelDistributionFile{}, err
 	}
 	// Another acquisition may have published this digest since the scan.
-	if size, reused, err := s.verifyPublishedModelObjectForAcquisition(transferID, modelsRoot, expected, checkActive); err != nil || reused {
+	if size, reused, err := s.verifyPublishedDownloadFile(transferID, modelsRoot, expected, relativeFile, checkActive); err != nil || reused {
 		if err != nil {
 			return modelDistributionFile{}, err
 		}
@@ -591,6 +562,10 @@ func (s *Service) publishManagedModelArchiveFile(
 		return modelDistributionFile{}, err
 	}
 	if _, err := normalizeModelPayloadPermissionsBeforePublish(targetPath, relativeFile); err != nil {
+		return modelDistributionFile{}, err
+	}
+	if err := validateDownloadedModelFile(targetPath, relativeFile); err != nil {
+		_ = os.Remove(targetPath)
 		return modelDistributionFile{}, err
 	}
 	if _, _, err := publishModelObjectIfAbsent(modelsRoot, expected, targetPath); err != nil {

@@ -1,6 +1,7 @@
 package localservice
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -13,76 +14,38 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/ggufmeta"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"google.golang.org/grpc/codes"
 )
 
 const ggufMagicHeader = "GGUF"
 const minManagedGGUFSizeBytes = 4 * 1024
 
-func validateManagedModelEntryFile(path string) error {
-	entryPath := strings.TrimSpace(path)
-	if entryPath == "" {
-		return fmt.Errorf("managed local model entry path is empty")
-	}
-	info, err := os.Stat(entryPath)
-	if err != nil {
-		return fmt.Errorf("managed local model entry missing: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("managed local model entry is not a regular file")
-	}
-	if !ggufmeta.IsGGUFExtension(entryPath) {
+// @nimi-authority: rule.nimi.runtime.local-compute.r029
+func validateDownloadedModelFile(filePath, relativePath string) error {
+	if !ggufmeta.IsGGUFExtension(relativePath) {
 		return nil
 	}
-	file, err := os.Open(entryPath)
+	file, err := os.Open(filePath)
 	if err != nil {
-		return fmt.Errorf("open gguf entry: %w", err)
+		return fmt.Errorf("open downloaded GGUF: %w", err)
 	}
 	defer func() { _ = file.Close() }()
-	return validateManagedModelEntryOpenFile(entryPath, file, info)
-}
-
-func validateManagedModelEntryOpenFile(path string, file *os.File, info os.FileInfo) error {
-	if file == nil || info == nil || !info.Mode().IsRegular() {
-		return fmt.Errorf("managed local model entry is not a regular file")
+	info, err := file.Stat()
+	if err != nil {
+		return fmt.Errorf("inspect downloaded GGUF: %w", err)
 	}
-	if !ggufmeta.IsGGUFExtension(path) {
-		return nil
-	}
-	if info.Size() < minManagedGGUFSizeBytes {
-		return fmt.Errorf("gguf payload too small")
-	}
-	header := make([]byte, len(ggufMagicHeader))
-	if _, err := file.ReadAt(header, 0); err != nil {
-		return fmt.Errorf("read gguf header: %w", err)
-	}
-	if string(header) != ggufMagicHeader {
-		return fmt.Errorf("gguf header invalid")
-	}
-	if placeholder, err := ggufLooksHeaderOnlyPlaceholder(file); err != nil {
-		return fmt.Errorf("inspect gguf payload: %w", err)
-	} else if placeholder {
-		return fmt.Errorf("gguf payload placeholder or truncated")
-	}
-	return nil
-}
-
-func ggufLooksHeaderOnlyPlaceholder(file *os.File) (bool, error) {
-	const sampleSize = 256
-	sample := make([]byte, sampleSize)
-	n, err := file.ReadAt(sample, 0)
-	if err != nil && err != io.EOF {
-		return false, err
-	}
-	if n <= len(ggufMagicHeader) {
-		return true, nil
-	}
-	sample = sample[:n]
-	for _, value := range sample[len(ggufMagicHeader):] {
-		if value != 0 {
-			return false, nil
+	if info.Mode().IsRegular() && info.Size() >= minManagedGGUFSizeBytes {
+		var prefix [256]byte
+		if _, err := io.ReadFull(file, prefix[:]); err != nil {
+			return fmt.Errorf("read downloaded GGUF header: %w", err)
+		}
+		if bytes.HasPrefix(prefix[:], []byte(ggufMagicHeader)) && len(bytes.Trim(prefix[len(ggufMagicHeader):], "\x00")) > 0 {
+			return nil
 		}
 	}
-	return true, nil
+	return grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_LOCAL_MANIFEST_INVALID,
+		grpcerr.ReasonOptions{Message: "downloaded GGUF file has an invalid size or header"})
 }
 
 func normalizeExpectedSHA256Hash(value string) string {

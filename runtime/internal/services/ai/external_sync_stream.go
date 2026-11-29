@@ -359,7 +359,7 @@ func executeExternalTextGenerateScenario(
 	}
 
 	items := orderedItemsFromExternalTextOutcome(outcome)
-	if err := s.checkTextResultRisk(outcome.Text, items); err != nil {
+	if err := s.checkTextResultRisk(outcome.Text, items, req.GetSpec().GetTextGenerate().GetResponseFormat()); err != nil {
 		return nil, err
 	}
 

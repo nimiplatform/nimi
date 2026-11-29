@@ -1084,6 +1084,16 @@ units:
         target: definition.nimi.runtime.local-compute.asset-storage-manifest-plane
       - type: applies_to
         target: definition.nimi.runtime.local-compute.machine-local-configuration-plane
+  - id: rule.nimi.runtime.local-compute.gguf-tensor-layout
+    kind: rule
+    title: Structural llama GGUF admission bounds alignment and padding
+    modality: must
+    statement: Tensor data uses the declared power-of-two general.alignment between 1 and 65536 bytes inclusive, defaulting to 32 bytes. Padding between the tensor table and the first data byte contains only zeros. The last tensor byte is readable. Any trailing bytes contain only zeros and end at or before the larger of the tensor-aligned and 4096-byte page-aligned ends of the final tensor.
+    condition: Whenever a local llama.cpp text v3 recipe admits a main model or multimodal projector, or the EmbeddingGemma 2 text embedding recipe admits its model.
+    failure: Reject the model or projector before admitting the binding when its alignment, padding, or tensor data boundary fails verification.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.local-compute.machine-local-configuration-plane
   - id: rule.nimi.runtime.local-compute.r112
     kind: rule
     title: Local llama text v3 cuts over atomically to structural GGUF admission

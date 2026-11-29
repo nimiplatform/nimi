@@ -78,7 +78,7 @@ func executeLocalTextGenerateScenario(
 
 	result, err := s.executeCapturedLocalText(requestCtx, executionEffective, nil)
 	if err == nil {
-		err = s.checkTextResultRisk(result.Text, result.Items)
+		err = s.checkTextResultRisk(result.Text, result.Items, executionEffective.request.GetResponseFormat())
 	}
 	if err != nil {
 		s.finishLocalTextScenarioJobFailureWithUsage(requestCtx, jobID, err, result.MeasuredUsage())
@@ -403,7 +403,7 @@ func streamLocalTextGenerateScenario(
 			err = &localexecution.ExecutionError{Kind: kind, Err: requestCtx.Err()}
 		}
 		if err == nil {
-			err = s.checkTextResultRisk(result.Text, result.Items)
+			err = s.checkTextResultRisk(result.Text, result.Items, executionEffective.request.GetResponseFormat())
 			if err == nil {
 				err = risk.finish()
 			}

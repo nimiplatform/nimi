@@ -1,16 +1,23 @@
 package ggufmeta
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"math"
 )
 
-// InspectModel validates the tensor table against the opened file size.
-// The reader starts at offset zero. The returned end is exclusive and lets
-// the caller check that the last tensor byte is physically readable.
-// No tensor payload is read here.
-func InspectModel(reader io.ReadSeeker, fileSize int64) (Summary, int64, error) {
+const (
+	defaultGGUFAlignment = uint64(32)
+	maxGGUFAlignment     = uint64(65536)
+	pageGGUFAlignment    = uint64(4096)
+)
+
+// @nimi-authority: rule.nimi.runtime.local-compute.gguf-tensor-layout
+// InspectModel reads metadata and header padding from the bounded header reader.
+// It checks the last tensor byte and trailing padding against the full source,
+// returning the exclusive end of the tensor data.
+func InspectModel(reader io.ReadSeeker, source io.ReaderAt, fileSize int64) (Summary, int64, error) {
 	summary, err := InspectMetadata(reader)
 	if err != nil {
 		return Summary{}, 0, err
@@ -18,11 +25,11 @@ func InspectModel(reader io.ReadSeeker, fileSize int64) (Summary, int64, error) 
 	if summary.TensorCount == 0 {
 		return Summary{}, 0, fmt.Errorf("GGUF model has zero tensors")
 	}
-	alignment := uint64(32)
+	alignment := defaultGGUFAlignment
 	for _, entry := range summary.Entries {
 		if entry.Key == "general.alignment" {
 			alignment = entry.Uint64Value
-			if entry.Type != ValueTypeUint32 || alignment == 0 || alignment&(alignment-1) != 0 {
+			if entry.Type != ValueTypeUint32 || alignment == 0 || alignment&(alignment-1) != 0 || alignment > maxGGUFAlignment {
 				return Summary{}, 0, fmt.Errorf("invalid GGUF tensor alignment")
 			}
 			break
@@ -55,11 +62,38 @@ func InspectModel(reader io.ReadSeeker, fileSize int64) (Summary, int64, error) 
 	if err != nil {
 		return Summary{}, 0, err
 	}
-	dataStart := align(uint64(headerEnd))
-	if headerEnd < 0 || fileSize < 0 || dataStart > uint64(fileSize) || payloadEnd > uint64(fileSize)-dataStart {
+	if headerEnd < 0 || fileSize < 0 {
 		return Summary{}, 0, fmt.Errorf("GGUF tensor data extends past the file")
 	}
-	return summary, int64(dataStart + payloadEnd), nil
+	dataStart := align(uint64(headerEnd))
+	if dataStart > uint64(fileSize) || payloadEnd > uint64(fileSize)-dataStart {
+		return Summary{}, 0, fmt.Errorf("GGUF tensor data extends past the file")
+	}
+	if slack := dataStart - uint64(headerEnd); slack > 0 {
+		padding := make([]byte, slack)
+		if _, err := io.ReadFull(reader, padding); err != nil {
+			return Summary{}, 0, fmt.Errorf("read GGUF header alignment slack: %w", err)
+		}
+		if len(bytes.Trim(padding, "\x00")) > 0 {
+			return Summary{}, 0, fmt.Errorf("GGUF header alignment slack contains non-zero data")
+		}
+	}
+	tensorEnd := dataStart + payloadEnd
+	alignedEnd := dataStart + nextOffset
+	pageAlignedEnd := (tensorEnd + pageGGUFAlignment - 1) &^ (pageGGUFAlignment - 1)
+	if uint64(fileSize) > max(alignedEnd, pageAlignedEnd) {
+		return Summary{}, 0, fmt.Errorf("GGUF file contains trailing data past tensor payload")
+	}
+	// The size bound above limits this read to at most one alignment unit.
+	tailOffset := int64(tensorEnd) - 1
+	suffix := make([]byte, fileSize-tailOffset)
+	if _, err := io.ReadFull(io.NewSectionReader(source, tailOffset, int64(len(suffix))), suffix); err != nil {
+		return Summary{}, 0, fmt.Errorf("read GGUF tensor data boundary: %w", err)
+	}
+	if len(bytes.Trim(suffix[1:], "\x00")) > 0 {
+		return Summary{}, 0, fmt.Errorf("GGUF trailing padding contains non-zero data")
+	}
+	return summary, int64(tensorEnd), nil
 }
 
 func tensorByteSize(shape []uint64, tensorType uint32) (uint64, error) {

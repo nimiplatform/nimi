@@ -183,7 +183,7 @@ func (r *ggufProbeReader) actualFailure() error {
 }
 
 func (r *ggufProbeReader) inspectModel(size int64) (ggufmeta.Summary, error) {
-	summary, end, err := ggufmeta.InspectModel(r, size)
+	summary, _, err := ggufmeta.InspectModel(r, r.source, size)
 	if failure := r.actualFailure(); failure != nil {
 		return ggufmeta.Summary{}, failure
 	}
@@ -193,14 +193,6 @@ func (r *ggufProbeReader) inspectModel(size int64) (ggufmeta.Summary, error) {
 			return ggufmeta.Summary{}, fmt.Errorf("%w (%d bytes)", ErrGGUFMetadataBudgetExceeded, r.limit)
 		}
 		return ggufmeta.Summary{}, err
-	}
-	var lastByte [1]byte
-	_, err = r.source.ReadAt(lastByte[:], end-1)
-	if failure := r.actualFailure(); failure != nil {
-		return ggufmeta.Summary{}, failure
-	}
-	if err != nil {
-		return ggufmeta.Summary{}, fmt.Errorf("read GGUF tensor data boundary: %w", err)
 	}
 	return summary, nil
 }
