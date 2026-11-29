@@ -80,9 +80,6 @@ func PythonDependencyProfileStaticFiles(consumer string, identity PythonDependen
 	if strings.TrimSpace(consumer) == SpleeterConsumerID {
 		return append(files, spleeterDriverStaticFiles()...), nil
 	}
-	if strings.TrimSpace(consumer) == BasicPitchConsumerID {
-		return append(files, basicPitchDriverStaticFiles()...), nil
-	}
 	if strings.TrimSpace(consumer) == FaceSwapConsumerID {
 		return append(files, faceSwapDriverStaticFiles()...), nil
 	}
@@ -128,7 +125,7 @@ func ResolvePythonDependencyProfileIdentity(consumer string, platformTuple strin
 	torchIdentity := PythonTorchWheelDependencyIdentity{AcceleratorPlane: trimmedPlane}
 	if trimmedConsumer == FaceSwapConsumerID && trimmedPlane == "cuda" {
 		torchIdentity.CUDAABI = "cu13"
-	} else if trimmedConsumer != FaceSwapConsumerID && trimmedConsumer != TextAnnotationConsumerID && trimmedConsumer != BasicPitchConsumerID && trimmedConsumer != SpleeterConsumerID {
+	} else if trimmedConsumer != FaceSwapConsumerID && trimmedConsumer != TextAnnotationConsumerID && trimmedConsumer != SpleeterConsumerID {
 		torchIdentity, err = ResolvePythonTorchWheelDependencyIdentity(trimmedConsumer + "." + trimmedPlane)
 		if err != nil {
 			return PythonDependencyProfileIdentity{}, err
@@ -187,14 +184,6 @@ func pythonDependencyProfileSourceLabel(consumer string, platformTuple string, a
 			return "", fmt.Errorf("Spleeter requires windows/amd64 CPU")
 		}
 		return "audio-spleeter-cpu", nil
-	case BasicPitchConsumerID:
-		if acceleratorPlane != "cpu" {
-			return "", fmt.Errorf("Basic Pitch profile requires CPU")
-		}
-		if platformTuple == "darwin/arm64" {
-			return "music-basic-pitch-macos-cpu", nil
-		}
-		return "", fmt.Errorf("Basic Pitch Python profile is retired on windows/amd64 and requires darwin/arm64")
 	case TextAnnotationConsumerID:
 		if acceleratorPlane != "cpu" {
 			return "", fmt.Errorf("text annotation profile requires CPU")
@@ -240,17 +229,10 @@ func pythonDependencyProfileSourceLabel(consumer string, platformTuple string, a
 	case "speech.demucs.python":
 		line = "speech-demucs"
 	case "speech.voxcpm.python":
-		switch strings.ToLower(strings.TrimSpace(platformTuple)) {
-		case "windows/amd64":
-			line = "speech-voxcpm-standard"
-		case "darwin/arm64":
-			if acceleratorPlane != "cpu" {
-				return "", fmt.Errorf("VoxCPM MLX dependency profile requires the darwin/arm64 CPU admission plane")
-			}
-			return "speech-voxcpm-mlx-cpu", nil
-		default:
-			return "", fmt.Errorf("VoxCPM dependency profile is not admitted for platform %s", platformTuple)
+		if platformTuple != "windows/amd64" {
+			return "", fmt.Errorf("VoxCPM standard Python requires windows/amd64")
 		}
+		line = "speech-voxcpm-standard"
 	default:
 		return "", fmt.Errorf("python dependency profile is not admitted for consumer %s", consumer)
 	}
@@ -274,7 +256,7 @@ func pythonDependencyProfileInput(sourceLabel string, name string) ([]byte, erro
 }
 
 func pythonDependencyProfilePackageSource(consumer string, acceleratorPlane string) (string, error) {
-	if strings.TrimSpace(consumer) == FaceSwapConsumerID || strings.TrimSpace(consumer) == TextAnnotationConsumerID || strings.TrimSpace(consumer) == BasicPitchConsumerID || strings.TrimSpace(consumer) == SpleeterConsumerID {
+	if strings.TrimSpace(consumer) == FaceSwapConsumerID || strings.TrimSpace(consumer) == TextAnnotationConsumerID || strings.TrimSpace(consumer) == SpleeterConsumerID {
 		return "pypi=https://pypi.org/simple", nil
 	}
 	manifest, err := resolvePythonTorchWheelManifest(strings.TrimSpace(consumer) + "." + strings.TrimSpace(acceleratorPlane))
@@ -287,9 +269,6 @@ func pythonDependencyProfilePackageSource(consumer string, acceleratorPlane stri
 func pythonDependencyProfileDriverProtocol(consumer string) string {
 	if strings.TrimSpace(consumer) == SpleeterConsumerID {
 		return capabilitydriver.SpleeterProtocol
-	}
-	if strings.TrimSpace(consumer) == BasicPitchConsumerID {
-		return capabilitydriver.BasicPitchProtocol
 	}
 	if strings.TrimSpace(consumer) == TextAnnotationConsumerID || strings.TrimSpace(consumer) == TextAnnotationTrfConsumerID {
 		return capabilitydriver.SpacyProtocol
@@ -322,13 +301,6 @@ func pythonDependencyProfileDriverBundleDigest(consumer string, driverProtocol s
 		return sha256Hex([]byte(strings.Join(lines, "\n"))), nil
 	}
 
-	if strings.TrimSpace(consumer) == BasicPitchConsumerID {
-		lines := []string{"driver_protocol=" + driverProtocol}
-		for _, file := range basicPitchDriverStaticFiles() {
-			lines = append(lines, "file="+file.RelativePath, string(file.Content))
-		}
-		return sha256Hex([]byte(strings.Join(lines, "\n") + "\n")), nil
-	}
 	if strings.TrimSpace(consumer) == TextAnnotationConsumerID || strings.TrimSpace(consumer) == TextAnnotationTrfConsumerID {
 		lines := []string{"driver_protocol=" + driverProtocol}
 		for _, file := range textAnnotationDriverStaticFiles() {

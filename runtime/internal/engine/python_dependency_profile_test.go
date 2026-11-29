@@ -96,20 +96,13 @@ func TestResolvePythonDependencyProfileIdentitySelectsPrivateVoxCPMBackendByHost
 	if err != nil {
 		t.Fatalf("resolve Windows VoxCPM CUDA profile: %v", err)
 	}
-	macOS, err := ResolvePythonDependencyProfileIdentity("speech.voxcpm.python", "darwin/arm64", "cpu")
-	if err != nil {
-		t.Fatalf("resolve Apple Silicon VoxCPM profile: %v", err)
-	}
-	if windowsCPU.SourceLabel != "speech-voxcpm-standard-cpu" || windowsCUDA.SourceLabel != "speech-voxcpm-standard-cu130" || macOS.SourceLabel != "speech-voxcpm-mlx-cpu" {
-		t.Fatalf("VoxCPM private backend profile labels = cpu %q cuda %q mlx %q", windowsCPU.SourceLabel, windowsCUDA.SourceLabel, macOS.SourceLabel)
-	}
-	if windowsCPU.DependencyID == windowsCUDA.DependencyID || windowsCPU.DependencyID == macOS.DependencyID || windowsCUDA.DependencyID == macOS.DependencyID {
-		t.Fatalf("VoxCPM backend profiles collided: cpu=%q cuda=%q mlx=%q", windowsCPU.DependencyID, windowsCUDA.DependencyID, macOS.DependencyID)
+	if windowsCPU.SourceLabel != "speech-voxcpm-standard-cpu" || windowsCUDA.SourceLabel != "speech-voxcpm-standard-cu130" || windowsCPU.DependencyID == windowsCUDA.DependencyID {
+		t.Fatalf("Windows VoxCPM profiles lost their separate identities: CPU=%+v CUDA=%+v", windowsCPU, windowsCUDA)
 	}
 	for _, platform := range []struct {
 		tuple string
 		plane string
-	}{{"linux/amd64", "cpu"}, {"darwin/arm64", "cuda"}} {
+	}{{"linux/amd64", "cpu"}, {"darwin/arm64", "cpu"}, {"darwin/arm64", "cuda"}} {
 		if _, err := ResolvePythonDependencyProfileIdentity("speech.voxcpm.python", platform.tuple, platform.plane); err == nil {
 			t.Fatalf("unsupported VoxCPM profile admitted for %s/%s", platform.tuple, platform.plane)
 		}
@@ -124,7 +117,7 @@ func TestVoxCPMDependencyProfileImportProbesMatchPrivateBackend(t *testing.T) {
 		want     []string
 	}{
 		{name: "standard", platform: "windows/amd64", plane: "cpu", want: []string{"voxcpm"}},
-		{name: "mlx", platform: "darwin/arm64", plane: "cpu", want: []string{"mlx", "mlx_audio"}},
+		{name: "standard CUDA", platform: "windows/amd64", plane: "cuda", want: []string{"voxcpm"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			identity, err := ResolvePythonDependencyProfileIdentity("speech.voxcpm.python", test.platform, test.plane)

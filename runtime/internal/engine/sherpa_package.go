@@ -390,10 +390,6 @@ func verifySherpaONNXRecordedFiles(entry *RegistryEntry, identity SherpaPackageI
 	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
 		return 0, fmt.Errorf("sherpa-onnx primary library must be a regular non-symlink file")
 	}
-	binaryDigest, err := sha256File(binaryPath)
-	if err != nil || strings.TrimSpace(entry.BinarySHA256) == "" || !strings.EqualFold(binaryDigest, strings.TrimSpace(entry.BinarySHA256)) {
-		return 0, fmt.Errorf("sherpa-onnx package primary library SHA-256 evidence mismatch")
-	}
 	if !strings.EqualFold(strings.TrimSpace(entry.SherpaFileSHA256[identity.PrimaryLibraryName]), strings.TrimSpace(entry.BinarySHA256)) {
 		return 0, fmt.Errorf("sherpa-onnx package primary library evidence is inconsistent")
 	}

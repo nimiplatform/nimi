@@ -164,9 +164,12 @@ func (p *Processor) PrepareInto(ctx context.Context, input Input, output Canonic
 		}
 		return canonical, nil
 	} else {
-		rate, channels, probeErr := p.probe(ctx, input.Path, expectedFormat)
-		if probeErr != nil {
-			return Facts{}, probeErr
+		rate, channels := canonical.SampleRateHz, canonical.Channels
+		if canonicalErr != nil {
+			rate, channels, err = p.probe(ctx, input.Path, expectedFormat)
+			if err != nil {
+				return Facts{}, err
+			}
 		}
 		if input.TargetSampleRateHz != 0 {
 			rate = input.TargetSampleRateHz

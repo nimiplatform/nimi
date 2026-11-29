@@ -19,7 +19,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -49,21 +48,6 @@ type MLXSpeechHostConfig struct {
 	Logger      *slog.Logger
 }
 
-// MLXPreflightResult captures typed diagnostics from driver.preflight.
-type MLXPreflightResult struct {
-	Protocol                      string
-	DriverFamily                  string
-	DriverBackend                 string
-	MLXAudioSwiftVersion          string
-	MLXSwiftVersion               string
-	SupportedModules              []string
-	Supports                      []string
-	MetalArchitecture             string
-	MemorySizeBytes               int64
-	MaxRecommendedWorkingSetBytes uint64
-	MetallibPath                  string
-}
-
 // MLXSpeechSynthesizeRequest is the exact captured input passed to the MLX
 // VoxCPM2 runner. Unsupported references and options are rejected fail-closed
 // before spawning or dispatching inference.
@@ -89,6 +73,7 @@ type MLXSpeechSynthesizeRequest struct {
 	VerifiedContentID string
 	DeclaredFiles     []string
 	ModelBindings     []capabilitydriver.InvocationExactBinding
+	Package           *capabilitydriver.VoxCPMMLXPackage
 }
 
 type mlxCommandBuilder func(bundle MLXResolvedBundle, workRoot string) *exec.Cmd
@@ -102,9 +87,12 @@ type mlxRunnerProcess struct {
 	lifecycle       *supervisorProcessLifecycle
 	ownerRelease    *supervisorOwnerRelease
 	exited          chan struct{}
+	packageRoot     string
 	runnerSHA256    string
 	metallibSHA256  string
 	loadingIdentity string
+	verifiedModel   bool
+	invalidated     bool
 
 	stdinMu     sync.Mutex
 	stdinClosed bool
@@ -161,6 +149,7 @@ func (p *mlxRunnerProcess) closeStdin(sendShutdownIfIdle bool) bool {
 // process over a bounded stdio JSON-line protocol with FIFO single-owner lease
 // serialization and bounded process-tree cleanup on cancellation.
 type MLXSpeechExecutionHost struct {
+	residentModelAssets
 	trustConfig      MLXBundleTrustConfig
 	workRoot         string
 	timeout          time.Duration
@@ -243,105 +232,6 @@ func defaultMLXProcessKiller(proc *mlxRunnerProcess) {
 	}
 }
 
-// Preflight verifies the runner bundle and exchanges a bounded driver.preflight
-// check with the supervised MLX runner process.
-func (h *MLXSpeechExecutionHost) Preflight(ctx context.Context) (MLXPreflightResult, error) {
-	if h == nil {
-		return MLXPreflightResult{}, executionFailure(localexecution.FailureLoad, fmt.Errorf("MLX speech host is unavailable"))
-	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	if h.stopping.Load() {
-		return MLXPreflightResult{}, executionFailure(localexecution.FailureCanceled, fmt.Errorf("MLX speech host is stopped"))
-	}
-	release, err := h.lease.acquire(ctx)
-	if err != nil {
-		return MLXPreflightResult{}, mlxContextFailure(err)
-	}
-	defer release()
-
-	if h.stopping.Load() {
-		return MLXPreflightResult{}, executionFailure(localexecution.FailureCanceled, fmt.Errorf("MLX speech host is stopped"))
-	}
-	if poisoned := h.poisonError(); poisoned != nil {
-		return MLXPreflightResult{}, executionFailure(localexecution.FailureProcessCrash, poisoned)
-	}
-
-	bundle, err := ResolveMLXRunnerBundle(h.trustConfig)
-	if err != nil {
-		return MLXPreflightResult{}, executionFailure(localexecution.FailureLoad, err)
-	}
-	proc, err := h.ensureProcess(ctx, bundle, "")
-	if err != nil {
-		return MLXPreflightResult{}, err
-	}
-
-	reqID := fmt.Sprintf("preflight-%d", h.seq.Add(1))
-	payload := map[string]any{
-		"protocol":   MLXRunnerProtocolVersion,
-		"request_id": reqID,
-		"operation":  "driver.preflight",
-	}
-	raw, err := h.roundTrip(ctx, proc, reqID, payload)
-	if err != nil {
-		return MLXPreflightResult{}, err
-	}
-
-	var resp struct {
-		OK                            bool     `json:"ok"`
-		RequestID                     string   `json:"request_id"`
-		Protocol                      string   `json:"protocol"`
-		DriverFamily                  string   `json:"driver_family"`
-		DriverBackend                 string   `json:"driver_backend"`
-		MLXAudioSwiftVersion          string   `json:"mlx_audio_swift_version"`
-		MLXSwiftVersion               string   `json:"mlx_swift_version"`
-		SupportedModules              []string `json:"supported_modules"`
-		Supports                      []string `json:"supports"`
-		MetalArchitecture             string   `json:"metal_architecture"`
-		MemorySizeBytes               int64    `json:"memory_size_bytes"`
-		MaxRecommendedWorkingSetBytes uint64   `json:"max_recommended_working_set_bytes"`
-		MetallibPath                  string   `json:"metallib_path"`
-		ReasonCode                    string   `json:"reason_code"`
-		Detail                        string   `json:"detail"`
-	}
-	if err := decodeStrictJSONLine(raw, &resp); err != nil {
-		if stopErr := h.killProcess(proc); stopErr != nil {
-			return MLXPreflightResult{}, stopErr
-		}
-		return MLXPreflightResult{}, executionFailure(localexecution.FailureProcessCrash, fmt.Errorf("decode MLX preflight response: %w", err))
-	}
-	if !resp.OK {
-		return MLXPreflightResult{}, classifyMLXRunnerFailure(resp.ReasonCode, resp.Detail)
-	}
-	if resp.Protocol != MLXRunnerProtocolVersion ||
-		resp.RequestID != reqID ||
-		resp.DriverFamily != capabilitydriver.VoxCPMFamily ||
-		resp.DriverBackend != "mlx-swift" ||
-		!slices.Contains(resp.Supports, capabilitydriver.AudioSynthesizeContract) ||
-		!slices.Contains(resp.SupportedModules, MLXModelModuleVoxCPM2) ||
-		strings.TrimSpace(resp.MetalArchitecture) == "" {
-		if stopErr := h.killProcess(proc); stopErr != nil {
-			return MLXPreflightResult{}, stopErr
-		}
-		return MLXPreflightResult{}, executionFailure(localexecution.FailureLoad, fmt.Errorf("MLX runner preflight contract mismatch"))
-	}
-
-	return MLXPreflightResult{
-		Protocol:                      resp.Protocol,
-		DriverFamily:                  resp.DriverFamily,
-		DriverBackend:                 resp.DriverBackend,
-		MLXAudioSwiftVersion:          resp.MLXAudioSwiftVersion,
-		MLXSwiftVersion:               resp.MLXSwiftVersion,
-		SupportedModules:              append([]string(nil), resp.SupportedModules...),
-		Supports:                      append([]string(nil), resp.Supports...),
-		MetalArchitecture:             resp.MetalArchitecture,
-		MemorySizeBytes:               resp.MemorySizeBytes,
-		MaxRecommendedWorkingSetBytes: resp.MaxRecommendedWorkingSetBytes,
-		MetallibPath:                  resp.MetallibPath,
-	}, nil
-}
-
 // Synthesize executes one VoxCPM2 speech synthesis request against the
 // supervised MLX runner, writing the PCM_16 WAV output to a Runtime-owned
 // staging file under WorkRoot.
@@ -367,7 +257,7 @@ func (h *MLXSpeechExecutionHost) Synthesize(
 	if err != nil {
 		return localexecution.SpeechSynthesisResult{}, mlxContextFailure(err)
 	}
-	defer release()
+	defer func() { release(); h.residentModelAssets.notifyIdle() }()
 
 	if h.stopping.Load() {
 		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureCanceled, fmt.Errorf("MLX speech host is stopped"))
@@ -378,27 +268,16 @@ func (h *MLXSpeechExecutionHost) Synthesize(
 	if err := beginSpeechExecution(ctx, onStart); err != nil {
 		return localexecution.SpeechSynthesisResult{}, err
 	}
-	if len(req.ModelBindings) > 0 {
-		if _, err := sealInvocationModelContentContext(ctx, req.ModelBindings); err != nil {
-			return localexecution.SpeechSynthesisResult{}, speechContentSealError(ctx, err)
-		}
-	}
-
-	bundle, err := ResolveMLXRunnerBundle(h.trustConfig)
-	if err != nil {
-		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureLoad, err)
-	}
-
 	canonicalBundleDir, err := canonicalNonSymlinkDirectory(req.BundleDir, "VoxCPM MLX bundle_dir")
 	if err != nil {
 		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureLoad, err)
 	}
-	loadingIdentity := bundle.RunnerSHA256 + "\n" + bundle.MetallibSHA256 + "\n" + canonicalBundleDir + "\n" + strings.TrimSpace(req.VerifiedContentID)
-
-	proc, err := h.ensureProcess(ctx, bundle, loadingIdentity)
+	loadingIdentity := canonicalBundleDir + "\n" + req.VerifiedContentID
+	proc, err := h.synthesisProcess(ctx, req, loadingIdentity)
 	if err != nil {
 		return localexecution.SpeechSynthesisResult{}, err
 	}
+	h.residentModelAssets.replace(req.ModelBindings)
 
 	stagingPath, err := h.allocateStagingWAVPath()
 	if err != nil {
@@ -496,6 +375,7 @@ func (h *MLXSpeechExecutionHost) Synthesize(
 	h.procMu.Lock()
 	if h.proc == proc {
 		proc.loadingIdentity = loadingIdentity
+		proc.verifiedModel = len(req.ModelBindings) > 0
 	}
 	h.procMu.Unlock()
 
@@ -512,6 +392,28 @@ func (h *MLXSpeechExecutionHost) Synthesize(
 	}, nil
 }
 
+// The runner owns its private staging name. Hand the Job service a readable
+// file descriptor. On macOS unlinking the completed WAV keeps its bytes alive
+// until the artifact consumer closes the descriptor, including on cancellation.
+func (h *MLXSpeechExecutionHost) synthesizeAudioBody(ctx context.Context, req MLXSpeechSynthesizeRequest, onStart localexecution.SpeechExecutionStartFunc) (localexecution.SpeechSynthesisResult, error) {
+	result, err := h.Synthesize(ctx, req, onStart)
+	if err != nil {
+		return localexecution.SpeechSynthesisResult{}, err
+	}
+	file, openErr := os.Open(result.StagingWAVPath)
+	unlinkErr := os.Remove(result.StagingWAVPath)
+	if openErr != nil {
+		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureInference, fmt.Errorf("open MLX audio output: %w", openErr))
+	}
+	if unlinkErr != nil {
+		_ = file.Close()
+		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureInference, fmt.Errorf("release MLX audio staging file: %w", unlinkErr))
+	}
+	result.AudioBody = file
+	result.StagingWAVPath = ""
+	return result, nil
+}
+
 // Stop prevents new work, safely shuts down an idle worker or immediately
 // terminates an active worker without racing on stdin, and confirms bounded
 // process-tree exit before returning.
@@ -520,6 +422,13 @@ func (h *MLXSpeechExecutionHost) Stop() error {
 		return nil
 	}
 	h.stopping.Store(true)
+	return h.stopResidentWorker()
+}
+
+func (h *MLXSpeechExecutionHost) stopResidentWorker() error {
+	if err := h.poisonError(); err != nil {
+		return err
+	}
 	h.procMu.Lock()
 	proc := h.proc
 	h.proc = nil
@@ -528,6 +437,22 @@ func (h *MLXSpeechExecutionHost) Stop() error {
 		return nil
 	}
 	return h.terminateProcess(proc, true)
+}
+
+func (h *MLXSpeechExecutionHost) RetireModelAsset(id string) (bool, error) {
+	return h.releaseResident(id, time.Time{})
+}
+
+func (h *MLXSpeechExecutionHost) releaseResident(id string, idleBefore time.Time) (bool, error) {
+	if idleBefore.IsZero() && !h.residentModelAssets.uses(id) {
+		return true, nil
+	}
+	release, ok := h.lease.tryAcquireIdle()
+	if !ok {
+		return false, nil
+	}
+	defer release()
+	return h.residentModelAssets.retire(id, idleBefore, h.stopResidentWorker)
 }
 
 func (h *MLXSpeechExecutionHost) poisonError() error {
@@ -544,27 +469,57 @@ func (h *MLXSpeechExecutionHost) setPoisoned(err error) {
 	}
 }
 
-func (h *MLXSpeechExecutionHost) ensureProcess(
-	ctx context.Context,
-	bundle MLXResolvedBundle,
-	loadingIdentity string,
-) (*mlxRunnerProcess, error) {
+// @nimi-authority: rule.nimi.runtime.local-compute.r100
+func (h *MLXSpeechExecutionHost) HasVerifiedResidentMLXModel(directory, contentID string) bool {
+	h.procMu.Lock()
+	defer h.procMu.Unlock()
+	p := h.proc
+	return !h.stopping.Load() && p != nil && !p.invalidated && p.verifiedModel && !processExited(p.exited) && p.loadingIdentity == directory+"\n"+contentID
+}
+
+func (h *MLXSpeechExecutionHost) InvalidateModelAssetVerification() {
+	h.procMu.Lock()
+	defer h.procMu.Unlock()
+	if h.proc != nil {
+		h.proc.invalidated = true
+	}
+}
+
+// The synthesis lease serializes model dispatch. Only a live child which
+// acknowledged the same loaded model can use its previous verification.
+func (h *MLXSpeechExecutionHost) synthesisProcess(ctx context.Context, req MLXSpeechSynthesizeRequest, loadingIdentity string) (*mlxRunnerProcess, error) {
 	h.procMu.Lock()
 	current := h.proc
+	reuse := current != nil && !current.invalidated && !processExited(current.exited) && current.loadingIdentity == loadingIdentity &&
+		(len(req.ModelBindings) == 0 || current.verifiedModel) &&
+		(req.Package == nil || (current.packageRoot == req.Package.Root && current.runnerSHA256 == req.Package.RunnerSHA256 && current.metallibSHA256 == req.Package.MetallibSHA256))
 	h.procMu.Unlock()
-
+	if reuse {
+		return current, nil
+	}
 	if current != nil {
-		alive := !processExited(current.exited)
-		sameBundle := current.runnerSHA256 == bundle.RunnerSHA256 && current.metallibSHA256 == bundle.MetallibSHA256
-		compatibleModel := loadingIdentity == "" || current.loadingIdentity == "" || current.loadingIdentity == loadingIdentity
-		if alive && sameBundle && compatibleModel {
-			return current, nil
-		}
 		if err := h.killProcess(current); err != nil {
 			return nil, err
 		}
 	}
-
+	if len(req.ModelBindings) > 0 {
+		if _, err := sealInvocationModelContentContext(ctx, req.ModelBindings); err != nil {
+			return nil, speechContentSealError(ctx, err)
+		}
+	}
+	bundle, err := ResolveMLXRunnerBundle(h.trustConfig)
+	if err != nil {
+		return nil, executionFailure(localexecution.FailureLoad, err)
+	}
+	root := filepath.Dir(bundle.RunnerPath)
+	if bundle.Mode == MLXBundleModeSignedProduct {
+		root = filepath.Dir(root)
+	}
+	if p := req.Package; p != nil {
+		if p.Root != root || p.RunnerSHA256 != bundle.RunnerSHA256 || p.MetallibSHA256 != bundle.MetallibSHA256 {
+			return nil, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("captured MLX package differs from Runtime supply"))
+		}
+	}
 	if h.stopping.Load() {
 		return nil, executionFailure(localexecution.FailureCanceled, fmt.Errorf("MLX speech host is stopped"))
 	}
@@ -589,7 +544,7 @@ func (h *MLXSpeechExecutionHost) ensureProcess(
 	stderrBuf := &boundedAudioCppOutput{limit: mlxMaxStderrBytes}
 	cmd.Stderr = stderrBuf
 
-	ownerReader, ownerRelease, guardErr := guardSupervisorProcessOwner(cmd, h.forceWaitTimeout)
+	ownerReader, ownerRelease, guardErr := guardStdioWorkerOwner(cmd, h.forceWaitTimeout)
 	if guardErr != nil {
 		_ = stdinPipe.Close()
 		_ = stdoutPipe.Close()
@@ -631,6 +586,7 @@ func (h *MLXSpeechExecutionHost) ensureProcess(
 		lifecycle:      lifecycle,
 		ownerRelease:   ownerRelease,
 		exited:         exited,
+		packageRoot:    root,
 		runnerSHA256:   bundle.RunnerSHA256,
 		metallibSHA256: bundle.MetallibSHA256,
 	}
@@ -847,6 +803,12 @@ func validateMLXSpeechSynthesizeRequest(req MLXSpeechSynthesizeRequest) error {
 	bundleDir := strings.TrimSpace(req.BundleDir)
 	if bundleDir == "" || !filepath.IsAbs(bundleDir) || len(req.DeclaredFiles) == 0 {
 		return executionFailure(localexecution.FailureLoad, fmt.Errorf("voxcpm MLX managed bundle capture is incomplete"))
+	}
+	if len(req.ModelBindings) > 0 {
+		main := req.ModelBindings[0]
+		if main.BundleDir != req.BundleDir || main.VerifiedContentID != req.VerifiedContentID {
+			return executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("MLX load does not name the captured model"))
+		}
 	}
 	return nil
 }

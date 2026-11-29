@@ -3,7 +3,6 @@ package capabilitydriver
 import (
 	"fmt"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -11,14 +10,11 @@ import (
 )
 
 func TestVoxCPMReferencesAreSeparateCapturedConditions(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("reference-conditioned Windows backend")
-	}
 	digest := strings.Repeat("b", 64)
 	binding := InvocationExactBinding{RequirementID: VoxCPMModelRequirementID, ModelAssetID: "model", AbsolutePath: filepath.Join(t.TempDir(), "model.safetensors"), VerifiedContentID: "sha256:" + digest, EntrySHA256: digest}
 	request := &runtimev1.SpeechSynthesizeScenarioSpec{Text: "你好", AudioFormat: "wav", IdentityAudio: &runtimev1.SpeechAudioReference{ArtifactId: "identity"}, PerformanceAudio: &runtimev1.SpeechPerformanceReference{ArtifactId: "performance", Text: "  原始示范逐字稿\n"}}
 	references := &SpeechReferenceInputs{IdentityAudio: []byte("identity-capture"), PerformanceAudio: []byte("performance-capture")}
-	plan, err := (VoxCPMDriver{}).PlanSpeechSynthesizeInvocation(SpeechSynthesizeInvocationInput{ExactBindings: []InvocationExactBinding{binding}, Request: request, References: references})
+	plan, err := planVoxCPMSynthesisForHost(SpeechSynthesizeInvocationInput{ExactBindings: []InvocationExactBinding{binding}, Request: request, References: references}, "windows/amd64")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,13 +24,18 @@ func TestVoxCPMReferencesAreSeparateCapturedConditions(t *testing.T) {
 		t.Fatal("captured identity, performance or text was changed")
 	}
 	undeclared := &runtimev1.SpeechSynthesizeScenarioSpec{Text: "hello"}
-	if _, err := (VoxCPMDriver{}).PlanSpeechSynthesizeInvocation(SpeechSynthesizeInvocationInput{ExactBindings: []InvocationExactBinding{binding}, Request: undeclared, References: references}); err == nil {
+	if _, err := planVoxCPMSynthesisForHost(SpeechSynthesizeInvocationInput{ExactBindings: []InvocationExactBinding{binding}, Request: undeclared, References: references}, "windows/amd64"); err == nil {
 		t.Fatal("undeclared captured bytes accepted")
 	}
 }
 
 func TestVoxCPMProductionRegistryExposesOneSynthesisDriver(t *testing.T) {
 	identity := Identity{ImplementationID: VoxCPMImplementationID, DriverID: VoxCPMDriverID, DriverDialect: VoxCPMDriverDialect}
+	retired := identity
+	retired.DriverDialect = "voxcpm/audio-synthesize/v1"
+	if driver, reason := NewProductionRegistry().Resolve(AudioSynthesizeContract, retired); driver != nil || reason == runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
+		t.Fatal("retired VoxCPM v1 tuple accepted new work")
+	}
 	driver, reason := NewProductionRegistry().Resolve(AudioSynthesizeContract, identity)
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || driver == nil {
 		t.Fatalf("Resolve reason=%v driver=%T", reason, driver)
@@ -96,6 +97,38 @@ func TestVoxCPMProductionRegistryExposesOneSynthesisDriver(t *testing.T) {
 	}
 }
 
+func TestVoxCPMNativePlanRequiresTheSelectedMLXFiles(t *testing.T) {
+	root := t.TempDir()
+	digest := strings.Repeat("a", 64)
+	input := SpeechSynthesizeInvocationInput{
+		Request: &runtimev1.SpeechSynthesizeScenarioSpec{Text: "Test"},
+		ExactBindings: []InvocationExactBinding{{
+			RequirementID: VoxCPMModelRequirementID, ModelAssetID: "vox", BundleDir: root,
+			AbsolutePath: filepath.Join(root, "model.safetensors"), DeclaredFiles: []string{"config.json", "model.safetensors"},
+			VerifiedContentID: "sha256:" + digest, EntrySHA256: digest,
+		}},
+	}
+	if _, err := planVoxCPMSynthesisForHost(input, "darwin/arm64"); err == nil {
+		t.Fatal("native MLX plan accepted missing supply")
+	}
+	input.DependencySources = []InvocationExactDependencySource{{
+		DependencyFamily: VoxCPMMLXDependencyFamily, DependencyID: VoxCPMMLXDependencyID,
+		ConsumerScope: VoxCPMMLXConsumerID, SelectedSourceRecordID: "selected", Version: VoxCPMMLXPackageVersion,
+		CanonicalRoot: root, Hashes: map[string]string{"runner_sha256": digest, "metallib_sha256": digest},
+	}}
+	plan, err := planVoxCPMSynthesisForHost(input, "darwin/arm64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(input.DependencySources[0].Hashes, "metallib_sha256")
+	if captured := plan.VoxCPMMLXPackage(); captured == nil || captured.MetallibSHA256 != digest || captured.Root != root {
+		t.Fatalf("native plan lost its captured shader: %+v", captured)
+	}
+	if _, err := planVoxCPMSynthesisForHost(input, "darwin/arm64"); err == nil {
+		t.Fatal("native MLX plan accepted a missing shader digest")
+	}
+}
+
 func TestVoxCPMPlanAdmitsOnlyDefaultWAVSynthesis(t *testing.T) {
 	digest := strings.Repeat("b", 64)
 	binding := InvocationExactBinding{
@@ -105,7 +138,7 @@ func TestVoxCPMPlanAdmitsOnlyDefaultWAVSynthesis(t *testing.T) {
 		VerifiedContentID: "sha256:" + digest,
 		EntrySHA256:       digest,
 	}
-	plan, err := (VoxCPMDriver{}).PlanSpeechSynthesizeInvocation(SpeechSynthesizeInvocationInput{
+	plan, err := planVoxCPMSynthesisForHost(SpeechSynthesizeInvocationInput{
 		ExactBindings: []InvocationExactBinding{binding},
 		Request: &runtimev1.SpeechSynthesizeScenarioSpec{
 			Text:        "hello",
@@ -117,7 +150,7 @@ func TestVoxCPMPlanAdmitsOnlyDefaultWAVSynthesis(t *testing.T) {
 				},
 			},
 		},
-	})
+	}, "windows/amd64")
 	if err != nil || plan == nil || plan.DriverID() != VoxCPMDriverID || plan.ModelAssetID() != binding.ModelAssetID || plan.Request().GetText() != "hello" {
 		t.Fatalf("plan=%+v error=%v", plan, err)
 	}

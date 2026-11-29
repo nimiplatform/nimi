@@ -77,7 +77,6 @@ func TestResolveMLXRunnerBundleSignedProductContract(t *testing.T) {
 		TeamID:                         "ABCDE12345",
 		InstalledRuntimeExecutablePath: runtimeExe,
 		CurrentExecutablePath:          runtimeExe,
-		ExpectedRunnerSHA256:           runnerSHA,
 		ExpectedMetallibSHA256:         metallibSHA,
 		DevRunnerPath:                  devRunnerPath,
 		DevMetallibPath:                devMetallibPath,
@@ -109,13 +108,6 @@ func TestResolveMLXRunnerBundleSignedProductContract(t *testing.T) {
 	tamperedMetallib.ExpectedMetallibSHA256 = strings.Repeat("0", 64)
 	if _, err := ResolveMLXRunnerBundle(tamperedMetallib); err == nil {
 		t.Fatal("expected metallib SHA-256 mismatch to fail closed")
-	}
-
-	// Tampered runner digest must fail closed.
-	tamperedRunner := baseCfg
-	tamperedRunner.ExpectedRunnerSHA256 = strings.Repeat("f", 64)
-	if _, err := ResolveMLXRunnerBundle(tamperedRunner); err == nil {
-		t.Fatal("expected runner SHA-256 mismatch to fail closed")
 	}
 
 	// Non-installed runtime path must fail closed in signed mode.
@@ -160,7 +152,11 @@ func TestResolveMLXRunnerBundleDevelopmentContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResolveMLXRunnerBundle(dev) failed: %v", err)
 	}
-	if resolved.Mode != MLXBundleModeDevelopment || resolved.RunnerPath != runner || resolved.MetallibPath != metallib || len(resolved.RunnerSHA256) != 64 || len(resolved.MetallibSHA256) != 64 {
+	canonicalRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved.Mode != MLXBundleModeDevelopment || resolved.RunnerPath != filepath.Join(canonicalRoot, MLXRunnerExecutableName) || resolved.MetallibPath != filepath.Join(canonicalRoot, MLXMetallibFilename) || len(resolved.RunnerSHA256) != 64 || len(resolved.MetallibSHA256) != 64 {
 		t.Fatalf("unexpected dev resolved bundle: %+v", resolved)
 	}
 

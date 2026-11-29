@@ -124,8 +124,8 @@ func TestLocalMusicTranscriptionNativeORTResolvedAssemblyRoundTrip(t *testing.T)
 	if err != nil {
 		t.Fatalf("PlanMusicTranscriptionInvocation: %v", err)
 	}
-	if plan.ONNXRuntimeTranscription() == nil || plan.PythonTranscription() != nil {
-		t.Fatalf("expected native ORT plan only, got ort=%v python=%v", plan.ONNXRuntimeTranscription(), plan.PythonTranscription())
+	if plan.ONNXRuntimeTranscription() == nil {
+		t.Fatal("missing native ORT plan")
 	}
 
 	assembly, err := localResolvedAssemblyForMusicTranscription(selected, plan)

@@ -7,14 +7,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 )
 
@@ -252,17 +255,9 @@ func newTestMLXHost(t *testing.T, mode, signalFile, pidLog string) (*MLXSpeechEx
 	return host, bundleDir
 }
 
-func TestMLXSpeechExecutionHostPreflightSynthesizeAndResidency(t *testing.T) {
+func TestMLXSpeechExecutionHostSynthesizeAndResidency(t *testing.T) {
 	pidLog := filepath.Join(t.TempDir(), "pids.txt")
 	host, bundleDir := newTestMLXHost(t, "", "", pidLog)
-
-	preflight, err := host.Preflight(context.Background())
-	if err != nil {
-		t.Fatalf("Preflight failed: %v", err)
-	}
-	if preflight.DriverFamily != "voxcpm" || preflight.DriverBackend != "mlx-swift" || preflight.MetalArchitecture != "applegpu_g16g" {
-		t.Fatalf("unexpected preflight result: %+v", preflight)
-	}
 
 	req := MLXSpeechSynthesizeRequest{
 		Text:              "Hello 2026 from Nimi.",
@@ -308,14 +303,85 @@ func TestMLXSpeechExecutionHostPreflightSynthesizeAndResidency(t *testing.T) {
 	}
 }
 
-func TestMLXSpeechExecutionHostPreflightRejectsContractMismatch(t *testing.T) {
-	host, _ := newTestMLXHost(t, "bad_preflight", "", "")
-	_, err := host.Preflight(context.Background())
-	if err == nil {
-		t.Fatal("expected bad preflight contract to fail closed")
+func TestMLXSpeechHostRejectsChangedModelBeforeStartingWorker(t *testing.T) {
+	pidLog := filepath.Join(t.TempDir(), "started-pids")
+	host, _ := newTestMLXHost(t, "", "", pidLog)
+	binding := speechBindingFixture(t, "model.safetensors", map[string][]byte{
+		"model.safetensors": []byte("original-weights"), "tokenizer.json": []byte("original-tokenizer"),
+	})
+	if err := os.WriteFile(filepath.Join(binding.BundleDir, "tokenizer.json"), []byte("changed-tokenizer"), 0600); err != nil {
+		t.Fatal(err)
 	}
-	if localexecution.FailureKindOf(err) != localexecution.FailureLoad {
-		t.Fatalf("expected FailureLoad, got %q (%v)", localexecution.FailureKindOf(err), err)
+	_, err := host.Synthesize(context.Background(), MLXSpeechSynthesizeRequest{
+		Text: "Check model drift", BundleDir: binding.BundleDir, VerifiedContentID: binding.VerifiedContentID,
+		DeclaredFiles: binding.DeclaredFiles, ModelBindings: []capabilitydriver.InvocationExactBinding{binding},
+	}, nil)
+	if localexecution.FailureKindOf(err) != localexecution.FailureContentMismatch {
+		t.Fatalf("changed tokenizer: %v", err)
+	}
+	if _, err := os.Stat(pidLog); !os.IsNotExist(err) {
+		t.Fatalf("unexpected worker launch: %v", err)
+	}
+}
+
+func TestMLXResidentModelVerifiedUntilNextLoad(t *testing.T) {
+	host, _ := newTestMLXHost(t, "", "", "")
+	binding := speechBindingFixture(t, "model.safetensors", map[string][]byte{
+		"model.safetensors": []byte("weights-a"), "tokenizer.json": []byte("tokenizer"),
+	})
+	req := MLXSpeechSynthesizeRequest{Text: "Verify residency", BundleDir: binding.BundleDir, VerifiedContentID: binding.VerifiedContentID, DeclaredFiles: binding.DeclaredFiles, ModelBindings: []capabilitydriver.InvocationExactBinding{binding}}
+	dir, err := canonicalNonSymlinkDirectory(binding.BundleDir, "model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := host.Synthesize(context.Background(), req, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(result.StagingWAVPath)
+	if !host.HasVerifiedResidentMLXModel(dir, req.VerifiedContentID) {
+		t.Fatal("successful load did not publish resident identity")
+	}
+	if err := os.WriteFile(binding.AbsolutePath, []byte("weights-b"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	result, err = host.Synthesize(context.Background(), req, nil)
+	if err != nil {
+		t.Fatalf("same resident model was reopened: %v", err)
+	}
+	os.Remove(result.StagingWAVPath)
+	host.InvalidateModelAssetVerification()
+	if host.HasVerifiedResidentMLXModel(dir, req.VerifiedContentID) {
+		t.Fatal("invalidated worker still authorizes warm admission")
+	}
+	if _, err := host.Synthesize(context.Background(), req, nil); localexecution.FailureKindOf(err) != localexecution.FailureContentMismatch {
+		t.Fatalf("reopen did not reject weight drift: %v", err)
+	}
+}
+
+func TestMLXSpeechHostPublishesCompleteAudioBody(t *testing.T) {
+	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
+		t.Skip("the MLX speech adapter runs on Apple Silicon")
+	}
+	host, bundle := newTestMLXHost(t, "", "", "")
+	result, err := host.synthesizeAudioBody(context.Background(), MLXSpeechSynthesizeRequest{
+		Text: "Publish the complete WAV", BundleDir: bundle, VerifiedContentID: "sha256:test",
+		DeclaredFiles: []string{"config.json", "model.safetensors"},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.AudioBody == nil || result.StagingWAVPath != "" || len(result.AudioBytes) != 0 {
+		t.Fatal("MLX output did not supply a single readable artifact body")
+	}
+	defer result.AudioBody.Close()
+	entries, err := os.ReadDir(host.workRoot)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("private MLX staging contains %v: %v", entries, err)
+	}
+	data, err := io.ReadAll(result.AudioBody)
+	if err != nil || int64(len(data)) != result.SizeBytes || len(data) < 44 || string(data[:4]) != "RIFF" || string(data[8:12]) != "WAVE" {
+		t.Fatalf("could not retrieve complete WAV after staging cleanup: bytes=%d expected=%d err=%v", len(data), result.SizeBytes, err)
 	}
 }
 
@@ -581,7 +647,7 @@ func TestMLXSpeechExecutionHostConcurrentStopDoesNotRace(t *testing.T) {
 	}
 
 	// Host must refuse new work after Stop().
-	_, afterErr := host.Preflight(context.Background())
+	_, afterErr := host.Synthesize(context.Background(), MLXSpeechSynthesizeRequest{Text: "next", BundleDir: bundleDir, VerifiedContentID: "sha256:model-v1", DeclaredFiles: []string{"config.json", "model.safetensors"}}, nil)
 	if localexecution.FailureKindOf(afterErr) != localexecution.FailureCanceled {
 		t.Fatalf("expected FailureCanceled after Stop(), got %v", afterErr)
 	}
@@ -636,9 +702,9 @@ func TestMLXSpeechExecutionHostFailedStopPoisonsHost(t *testing.T) {
 	}
 
 	// Poisoned host must refuse lease reuse until explicit recovery.
-	_, nextErr := host.Preflight(context.Background())
+	_, nextErr := host.Synthesize(context.Background(), MLXSpeechSynthesizeRequest{Text: "next", BundleDir: bundleDir, VerifiedContentID: "sha256:model-v1", DeclaredFiles: []string{"config.json", "model.safetensors"}}, nil)
 	if localexecution.FailureKindOf(nextErr) != localexecution.FailureProcessCrash {
-		t.Fatalf("expected poisoned host to reject next Preflight with FailureProcessCrash, got %v", nextErr)
+		t.Fatalf("expected poisoned host to reject next synthesis with FailureProcessCrash, got %v", nextErr)
 	}
 }
 

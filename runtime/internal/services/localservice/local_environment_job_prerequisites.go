@@ -301,6 +301,9 @@ func validateNativeSelectedSourceVersion(record localEnvironmentSelectedSourceRe
 	if record.DependencyFamily == localEnvironmentFamilyNativeONNXRuntime && record.DependencyID == engine.ONNXRuntimeDependencyID && record.Version != engine.ONNXRuntimeSelectedSourceVersion {
 		return fmt.Errorf("ONNX Runtime selected source requires %s; recorded %s", engine.ONNXRuntimeSelectedSourceVersion, record.Version)
 	}
+	if record.DependencyFamily == localEnvironmentFamilyNativeMLX && record.DependencyID == engine.MLXDependencyID && record.Version != engine.MLXSelectedSourceVersion {
+		return fmt.Errorf("MLX selected source requires %s; recorded %s", engine.MLXSelectedSourceVersion, record.Version)
+	}
 	if record.DependencyFamily == localEnvironmentFamilyNativeSherpaONNX && record.DependencyID == sherpaONNXPackageDependencyID && record.Version != engine.SherpaPackageSelectedSourceVersion {
 		return fmt.Errorf("sherpa-onnx selected source requires %s; recorded %s", engine.SherpaPackageSelectedSourceVersion, record.Version)
 	}

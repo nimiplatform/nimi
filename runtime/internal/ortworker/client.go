@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
@@ -46,7 +47,7 @@ type Client struct {
 	stdout    io.ReadCloser
 	reader    *bufio.Reader
 	stderr    *boundedDiagBuffer
-	waitDone  chan error
+	waitDone  chan struct{}
 	terminate func() error
 	waitTree  func(context.Context) error
 	release   func()
@@ -157,9 +158,10 @@ func StartClient(ctx context.Context, cfg ClientConfig) (*Client, error) {
 		}
 	}
 
-	waitDone := make(chan error, 1)
+	waitDone := make(chan struct{})
 	go func() {
-		waitDone <- cmd.Wait()
+		_ = cmd.Wait()
+		close(waitDone)
 	}()
 
 	client := &Client{
@@ -176,8 +178,12 @@ func StartClient(ctx context.Context, cfg ClientConfig) (*Client, error) {
 
 	// Verify startup immediately via Probe so library/ABI mismatch fails fast.
 	if _, err := client.Probe(ctx); err != nil {
+		var stopErr *WorkerError
+		if errors.As(err, &stopErr) && stopErr.Code == ErrCodeTerminationUnconfirmed {
+			return client, err
+		}
 		if closeErr := client.Close(); closeErr != nil {
-			return nil, workerError(ErrCodeTerminationUnconfirmed, fmt.Errorf("ort worker startup failed (%v) and termination unconfirmed: %w", err, closeErr))
+			return client, workerError(ErrCodeTerminationUnconfirmed, fmt.Errorf("ort worker startup failed (%v) and termination unconfirmed: %w", err, closeErr))
 		}
 		return nil, err
 	}
@@ -323,8 +329,8 @@ func (c *Client) call(ctx context.Context, req wireRequest, tensors []TensorValu
 }
 
 func (c *Client) closeLocked(graceful bool) error {
-	if c.closed {
-		return c.closeErr
+	if c.closed && c.closeErr == nil {
+		return nil
 	}
 	c.closed = true
 	c.poisoned = true
@@ -338,7 +344,12 @@ func (c *Client) closeLocked(graceful bool) error {
 	}
 
 	exited := false
-	if graceful {
+	select {
+	case <-c.waitDone:
+		exited = true
+	default:
+	}
+	if graceful && !exited {
 		timer := time.NewTimer(workerShutdownGrace)
 		select {
 		case <-c.waitDone:
@@ -365,13 +376,15 @@ func (c *Client) closeLocked(graceful bool) error {
 		waitCtx, cancelWait := context.WithTimeout(context.Background(), workerForceKillTimeout)
 		treeErr = c.waitTree(waitCtx)
 		cancelWait()
-		c.waitTree = nil
+		if treeErr == nil {
+			c.waitTree = nil
+		}
 	}
 	if c.stdout != nil {
 		_ = c.stdout.Close()
 		c.stdout = nil
 	}
-	if c.release != nil {
+	if treeErr == nil && c.release != nil {
 		c.release()
 		c.release = nil
 	}

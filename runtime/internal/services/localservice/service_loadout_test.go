@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -337,7 +338,7 @@ func TestVoxCPMLoadoutDirectoryAssetUsesEntryAndStructuralContract(t *testing.T)
 		DriverDialect:    capabilitydriver.VoxCPMDriverDialect,
 	}).Proto()
 	if !resolved.Configured || resolved.LoadoutID != committed.GetLoadoutId() ||
-		resolved.CapabilityContract != capabilitydriver.AudioSynthesizeContract || resolved.RecipeID != capabilitydriver.VoxCPMRecipeID || resolved.RecipeRevision != "2" ||
+		resolved.CapabilityContract != capabilitydriver.AudioSynthesizeContract || resolved.RecipeID != capabilitydriver.VoxCPMRecipeID || resolved.RecipeRevision != "3" ||
 		resolved.PortableConfig == nil || len(resolved.PortableConfig.GetFields()) != 0 ||
 		!proto.Equal(resolved.DriverIdentity, wantIdentity) || len(resolved.Requirements) != 1 || len(resolved.ExactBindings) != 1 {
 		t.Fatalf("resolved VoxCPM execution shape = %+v", resolved)
@@ -348,6 +349,11 @@ func TestVoxCPMLoadoutDirectoryAssetUsesEntryAndStructuralContract(t *testing.T)
 	if resolved.ExactBindings[0].ModelAssetID != asset.GetModelAssetId() || resolved.ExactBindings[0].AbsolutePath != wantEntry || !filepath.IsAbs(resolved.ExactBindings[0].AbsolutePath) ||
 		resolved.ExactBindings[0].BundleDir != filepath.Dir(wantEntry) || len(resolved.ExactBindings[0].DeclaredFiles) != len(asset.GetFiles()) {
 		t.Fatalf("resolved VoxCPM axis = %+v, want asset %q entry %q and %d declared files", resolved.ExactBindings, asset.GetModelAssetId(), wantEntry, len(asset.GetFiles()))
+	}
+	// The fixture selects the Windows standard backend. Only a Windows process
+	// can invoke that selected implementation through the native planner.
+	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
+		return
 	}
 	binding := resolved.ExactBindings[0]
 	plan, err := (capabilitydriver.VoxCPMDriver{}).PlanSpeechSynthesizeInvocation(capabilitydriver.SpeechSynthesizeInvocationInput{
@@ -1707,8 +1713,8 @@ func TestListLoadoutRecipesProjectsSpeechCatalogAndCustody(t *testing.T) {
 	}
 
 	all := list("")
-	if len(all) != 133 {
-		t.Fatalf("all Loadout recipes = %d, want 133", len(all))
+	if len(all) != 132 {
+		t.Fatalf("all Loadout recipes = %d, want 132", len(all))
 	}
 	byID := make(map[string]*runtimev1.LoadoutRecipeDescriptor, len(all))
 	for _, recipe := range all {
@@ -1734,15 +1740,13 @@ func TestListLoadoutRecipesProjectsSpeechCatalogAndCustody(t *testing.T) {
 			t.Fatalf("Spleeter recipe %s missing or mismatched", id)
 		}
 	}
-	basicPitchPython := byID[capabilitydriver.BasicPitchPythonRecipeID]
-	if basicPitchPython == nil || basicPitchPython.GetApplicability() == runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED ||
-		basicPitchPython.GetImplementation().GetDriverDialect() != capabilitydriver.BasicPitchPythonDriverDialect || len(basicPitchPython.GetSlots()) != 1 || basicPitchPython.GetSlots()[0].GetSlotId() != capabilitydriver.BasicPitchRequirementID {
-		t.Fatalf("Mac CPU Python Basic Pitch lost its exact official projection: %+v", basicPitchPython)
+	if byID["basic-pitch.python-cpu.v1"] != nil {
+		t.Fatal("retired Python Basic Pitch recipe is still listed")
 	}
 	basicPitchORT := byID[capabilitydriver.BasicPitchRecipeID]
-	if basicPitchORT == nil || basicPitchORT.GetApplicability() != runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED ||
+	if basicPitchORT == nil || basicPitchORT.GetApplicability() == runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED ||
 		basicPitchORT.GetImplementation().GetDriverDialect() != capabilitydriver.BasicPitchDriverDialect || len(basicPitchORT.GetSlots()) != 1 || basicPitchORT.GetSlots()[0].GetSlotId() != capabilitydriver.BasicPitchRequirementID {
-		t.Fatalf("Native ORT Basic Pitch must remain visible but unsupported on macOS until Apple Silicon A/B passes: %+v", basicPitchORT)
+		t.Fatalf("native ORT Basic Pitch is missing its admitted macOS projection: %+v", basicPitchORT)
 	}
 	groundingDino := byID[capabilitydriver.GroundingDinoRecipeID]
 	if groundingDino == nil || groundingDino.GetApplicability() != runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED || len(groundingDino.GetSlots()) != 1 {
@@ -1886,7 +1890,7 @@ func TestListLoadoutRecipesProjectsSpeechCatalogAndCustody(t *testing.T) {
 		recipe := byID[recipeID]
 		wantRevision := "1"
 		if recipeID == capabilitydriver.VoxCPMRecipeID {
-			wantRevision = "2"
+			wantRevision = "3"
 		}
 		if recipe == nil || recipe.GetRevision() != wantRevision || recipe.GetCapabilityContract() != capabilitydriver.AudioSynthesizeContract || len(recipe.GetSlots()) != 1 || recipe.GetSlots()[0].GetSlotId() != "tts.model" || len(recipe.GetImplementationSupportedFeatures()) != 0 || len(recipe.GetDefaultOptions().GetFields()) != 0 || recipe.GetSlots()[0].GetPresence() != runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED || len(recipe.GetSlots()[0].GetConditionalFeatures()) != 0 {
 			t.Fatalf("synthesis recipe %q = %+v", recipeID, recipe)

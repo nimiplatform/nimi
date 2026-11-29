@@ -18,8 +18,6 @@ func resolvePythonPackageSetManifest(consumer string) (pythonPackageSetManifest,
 	switch {
 	case trimmed == SpleeterConsumerID:
 		return pythonPackageSetManifest{ID: "audio-spleeter-python-core", ImportProbes: []string{"tensorflow", "numpy", "soundfile", "spleeter_driver"}}, nil
-	case trimmed == BasicPitchConsumerID:
-		return pythonPackageSetManifest{ID: "music-basic-pitch-python-core", ImportProbes: []string{"onnxruntime", "numpy", "librosa", "scipy", "soundfile", "basic_pitch_driver"}}, nil
 	case trimmed == TextAnnotationConsumerID:
 		return pythonPackageSetManifest{ID: "text-spacy-python-core", ImportProbes: []string{"spacy", "spacy_pkuseg", "sudachipy", "sudachidict_core", "pymorphy3", "fastapi", "uvicorn"}}, nil
 	case trimmed == TextAnnotationTrfConsumerID:
@@ -126,13 +124,10 @@ var speechQwen3ASRTransformersDriverScriptFile = struct {
 	Script *string
 }{Name: "qwen3_asr_transformers_driver.py", Script: &speechQwen3ASRTransformersDriverScript}
 
-var speechVoxCPMDriverScriptFiles = []struct {
+var speechVoxCPMDriverScriptFile = struct {
 	Name   string
 	Script *string
-}{
-	{Name: "voxcpm_driver.py", Script: &speechVoxCPMDriverScript},
-	{Name: "voxcpm_mlx_driver.py", Script: &speechVoxCPMMLXDriverScript},
-}
+}{Name: "voxcpm_driver.py", Script: &speechVoxCPMDriverScript}
 
 func speechPipelineFilesForConsumer(consumer string) []struct {
 	Name   string
@@ -183,7 +178,7 @@ func speechPipelineFilesForConsumer(consumer string) []struct {
 			Name   string
 			Script *string
 		}{}, speechServerScriptFiles...)
-		files = append(files, speechVoxCPMDriverScriptFiles...)
+		files = append(files, speechVoxCPMDriverScriptFile)
 		return files
 	default:
 		return nil
@@ -214,16 +209,10 @@ func SpeechVoxCPMDriverPath(root string) string {
 	return filepath.Join(strings.TrimSpace(root), "voxcpm_driver.py")
 }
 
-func SpeechVoxCPMMLXDriverPath(root string) string {
-	return filepath.Join(strings.TrimSpace(root), "voxcpm_mlx_driver.py")
-}
-
 func SpeechVoxCPMBackendForPlatform(platformTuple string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(platformTuple)) {
 	case "windows/amd64":
 		return "standard", nil
-	case "darwin/arm64":
-		return "mlx", nil
 	default:
 		return "", fmt.Errorf("VoxCPM backend is not admitted for platform %s", platformTuple)
 	}
@@ -233,8 +222,6 @@ func SpeechVoxCPMDriverPathForBackend(root string, backend string) (string, erro
 	switch strings.ToLower(strings.TrimSpace(backend)) {
 	case "standard":
 		return SpeechVoxCPMDriverPath(root), nil
-	case "mlx":
-		return SpeechVoxCPMMLXDriverPath(root), nil
 	default:
 		return "", fmt.Errorf("VoxCPM backend is not admitted: %s", backend)
 	}
@@ -284,7 +271,7 @@ func speechDriverScriptsForConsumer(root string, consumer string) []string {
 	case "speech.demucs.python":
 		return []string{SpeechDemucsDriverPath(trimmedRoot)}
 	case "speech.voxcpm.python":
-		return []string{SpeechVoxCPMDriverPath(trimmedRoot), SpeechVoxCPMMLXDriverPath(trimmedRoot)}
+		return []string{SpeechVoxCPMDriverPath(trimmedRoot)}
 	default:
 		return nil
 	}
@@ -298,13 +285,6 @@ func materializePythonPipelineServerScript(root string, consumer string) error {
 	switch {
 	case strings.TrimSpace(consumer) == SpleeterConsumerID:
 		for _, file := range spleeterDriverStaticFiles() {
-			if err := os.WriteFile(filepath.Join(trimmedRoot, file.RelativePath), file.Content, 0o444); err != nil {
-				return err
-			}
-		}
-		return nil
-	case strings.TrimSpace(consumer) == BasicPitchConsumerID:
-		for _, file := range basicPitchDriverStaticFiles() {
 			if err := os.WriteFile(filepath.Join(trimmedRoot, file.RelativePath), file.Content, 0o444); err != nil {
 				return err
 			}

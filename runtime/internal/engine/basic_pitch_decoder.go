@@ -1,5 +1,5 @@
 // Copyright 2022 Spotify AB. Licensed under the Apache License, Version 2.0.
-// See runtime/internal/engine/assets/basic_pitch_LICENSE and basic_pitch_NOTICE.
+// See runtime/licenses/basic-pitch/LICENSE and NOTICE.
 // Adapted by Nimi from spotify/basic-pitch v0.4.0, commit
 // 9991303bba609a3b93089d13ec80d1d495083596, basic_pitch/note_creation.py.
 // Changes: ported to pure Go for native ONNX Runtime execution; retain only

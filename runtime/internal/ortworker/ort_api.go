@@ -244,11 +244,6 @@ func NewEngine(cfg ServerConfig) (*Engine, error) {
 	if err != nil {
 		return nil, workerError(ErrCodeLibraryLoad, err)
 	}
-	if expected := strings.TrimSpace(cfg.ExpectedLibrarySHA256); expected != "" {
-		if err := verifyFileSHA256(libPath, expected); err != nil {
-			return nil, workerError(ErrCodeLibraryLoad, err)
-		}
-	}
 	resolvedPath, err := resolvePlatformORTLibraryPath(libPath, cfg)
 	if err != nil {
 		return nil, workerError(ErrCodeLibraryLoad, err)
@@ -822,6 +817,15 @@ func cStringToGo(ptr unsafe.Pointer) string {
 		return ""
 	}
 	return string(unsafe.Slice((*byte)(ptr), n))
+}
+
+func verifyManagedORTLibrary(path string, cfg ServerConfig) (string, error) {
+	if expected := strings.TrimSpace(cfg.ExpectedLibrarySHA256); expected != "" {
+		if err := verifyFileSHA256(path, expected); err != nil {
+			return "", err
+		}
+	}
+	return path, nil
 }
 
 func validateManagedLibraryPath(path string, expectedBase string) (string, error) {

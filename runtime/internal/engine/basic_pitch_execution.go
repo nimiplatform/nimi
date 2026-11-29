@@ -29,13 +29,10 @@ func validateLocalMusicPlan(plan *capabilitydriver.MusicInvocationPlan) error {
 			!filepath.IsAbs(o.PackageRoot) || !filepath.IsAbs(o.LibraryPath) || !filepath.IsAbs(o.ModelPath) ||
 			len(o.ArchiveSHA256) != 64 || len(o.LibrarySHA256) != 64 ||
 			capabilitydriver.ValidateMediaCodecInvocationPlan(o.MediaCodec) != nil ||
-			plan.ProcessKey() == "" || !filepath.IsAbs(plan.TranscriptionSourcePath()) || !filepath.IsAbs(plan.PrimaryStagingOutputPath()) {
+			plan.ProcessKey() == "" || !filepath.IsAbs(plan.TranscriptionSourcePath()) {
 			return fmt.Errorf("native ONNX Runtime music capture is incomplete")
 		}
 		return nil
-	}
-	if plan.PythonTranscription() != nil {
-		return validatePythonBasicPitchPlan(plan)
 	}
 	return validateAudioCppMusicPlan(plan)
 }
@@ -43,35 +40,31 @@ func validateLocalMusicPlan(plan *capabilitydriver.MusicInvocationPlan) error {
 // @nimi-authority: rule.nimi.runtime.ai-provider.basic-pitch-onnx-note-events
 func (h *MusicExecutionHost) runNativeBasicPitchProcess(ctx context.Context, plan *capabilitydriver.MusicInvocationPlan) (localexecution.MusicResult, error) {
 	if h.ortPoisoned != nil {
-		return localexecution.MusicResult{}, executionFailure(localexecution.FailureProcessCrash, fmt.Errorf("ONNX Runtime execution host poisoned after unconfirmed worker termination: %w", h.ortPoisoned))
+		if err := h.closeORTWorkerWithError(); err != nil {
+			return localexecution.MusicResult{}, executionFailure(localexecution.FailureProcessCrash, fmt.Errorf("previous ORT worker termination unconfirmed: %w", err))
+		}
 	}
 	if err := validateLocalMusicPlan(plan); err != nil {
 		return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, err)
 	}
 	o := plan.ONNXRuntimeTranscription()
 	platform := currentGOOS() + "/" + currentGOARCH()
-	verifiedLibPath, identity, err := VerifyONNXRuntimePackageDir(o.PackageRoot, platform)
+	identity, err := ONNXRuntimePackageForPlatform(platform)
 	if err != nil {
-		return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("verify captured ONNX Runtime package: %w", err))
+		return localexecution.MusicResult{}, executionFailure(localexecution.FailureLoad, err)
+	}
+	verifiedLibPath := filepath.Join(o.PackageRoot, identity.LibraryName)
+	if installed := ortworker.BundledORTLibraryPath(); installed != "" && installed != verifiedLibPath {
+		return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("captured ORT root differs from installed supply"))
+	}
+	libraryInfo, err := os.Lstat(verifiedLibPath)
+	if err != nil || !libraryInfo.Mode().IsRegular() {
+		return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("verify captured ONNX Runtime package: missing regular library"))
 	}
 	if !sameManagedPath(verifiedLibPath, o.LibraryPath) ||
 		!strings.EqualFold(identity.ArchiveSHA256, o.ArchiveSHA256) ||
 		!strings.EqualFold(identity.ExpectedFileSHA256[identity.LibraryName], o.LibrarySHA256) {
 		return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("captured ONNX Runtime package identity changed"))
-	}
-	codecProcessor, err := verifyCapturedMediaCodecProcessor(ctx, o.MediaCodec)
-	if err != nil {
-		if ctx.Err() != nil {
-			return localexecution.MusicResult{}, musicContextFailure(ctx.Err())
-		}
-		return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("verify captured media codec: %w", err))
-	}
-	for _, output := range plan.StagingOutputPaths() {
-		if _, err := os.Lstat(output); err == nil {
-			return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("music transcription output already exists"))
-		} else if !os.IsNotExist(err) {
-			return localexecution.MusicResult{}, executionFailure(localexecution.FailureLoad, err)
-		}
 	}
 	if err := validateInvocationModelContentContext(ctx, []capabilitydriver.InvocationExactBinding{plan.ModelBinding()}); err != nil {
 		if ctx.Err() != nil {
@@ -85,7 +78,17 @@ func (h *MusicExecutionHost) runNativeBasicPitchProcess(ctx context.Context, pla
 		return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("Basic Pitch canonical source differs from the captured range"))
 	}
 
-	samples, err := prepareBasicPitchMono22050(ctx, plan.TranscriptionSourcePath(), codecProcessor)
+	var codecProcessor *audiomedia.Processor
+	if facts.SampleRateHz != basicPitchSampleRate {
+		codecProcessor, err = verifyCapturedMediaCodecProcessor(ctx, o.MediaCodec)
+		if err != nil {
+			if ctx.Err() != nil {
+				return localexecution.MusicResult{}, musicContextFailure(ctx.Err())
+			}
+			return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("verify captured media codec: %w", err))
+		}
+	}
+	samples, err := basicPitchSamplesFromCanonical(ctx, plan.TranscriptionSourcePath(), facts, codecProcessor)
 	if err != nil {
 		if ctx.Err() != nil {
 			return localexecution.MusicResult{}, musicContextFailure(ctx.Err())
@@ -127,17 +130,14 @@ func (h *MusicExecutionHost) runNativeBasicPitchProcess(ctx context.Context, pla
 			if h.ortPoisoned == nil {
 				h.ortPoisoned = err
 			}
-			cleanupAudioCppStaging(plan.StagingOutputPaths()...)
 			return localexecution.MusicResult{}, executionFailure(localexecution.FailureProcessCrash, err)
 		}
 		if client.Poisoned() {
 			if closeErr := h.closeORTWorkerWithError(); closeErr != nil {
-				cleanupAudioCppStaging(plan.StagingOutputPaths()...)
 				return localexecution.MusicResult{}, executionFailure(localexecution.FailureProcessCrash, closeErr)
 			}
 			h.clearResidentModelAssets()
 		}
-		cleanupAudioCppStaging(plan.StagingOutputPaths()...)
 		if ctx.Err() != nil {
 			if isWE && we.Code == ortworker.ErrCodeCanceled {
 				return localexecution.MusicResult{}, ortContextFailure(ctx.Err())
@@ -147,13 +147,11 @@ func (h *MusicExecutionHost) runNativeBasicPitchProcess(ctx context.Context, pla
 		return localexecution.MusicResult{}, classifyORTExecutionError(err)
 	}
 	if err := ctx.Err(); err != nil {
-		cleanupAudioCppStaging(plan.StagingOutputPaths()...)
 		return localexecution.MusicResult{}, musicContextFailure(err)
 	}
 
 	output, err := plan.NormalizeTranscription(nil, native)
 	if err != nil {
-		cleanupAudioCppStaging(plan.StagingOutputPaths()...)
 		return localexecution.MusicResult{}, executionFailure(localexecution.FailureInference, err)
 	}
 	return localexecution.MusicResult{Transcription: output, ComputeMS: computeMS}, nil
@@ -161,7 +159,9 @@ func (h *MusicExecutionHost) runNativeBasicPitchProcess(ctx context.Context, pla
 
 func (h *MusicExecutionHost) ensureORTWorker(ctx context.Context, o *capabilitydriver.ONNXRuntimeInvocationPlan) (*ortworker.Client, error) {
 	if h.ortPoisoned != nil {
-		return nil, fmt.Errorf("ONNX Runtime execution host poisoned after unconfirmed worker termination: %w", h.ortPoisoned)
+		if err := h.closeORTWorkerWithError(); err != nil {
+			return nil, fmt.Errorf("previous ORT worker termination unconfirmed: %w", err)
+		}
 	}
 	if h.ortClient != nil && !h.ortClient.Poisoned() &&
 		sameManagedPath(h.ortLibraryPath, o.LibraryPath) &&
@@ -204,7 +204,7 @@ func (h *MusicExecutionHost) ensureORTWorker(ctx context.Context, o *capabilityd
 		ConfigureCommand: func(cmd *exec.Cmd) error {
 			setSupervisorProcessGroup(cmd)
 			var guardErr error
-			ownerReader, ownerRelease, guardErr = guardSupervisorProcessOwner(cmd, audioCppProcessForceWait)
+			ownerReader, ownerRelease, guardErr = guardStdioWorkerOwner(cmd, audioCppProcessForceWait)
 			return guardErr
 		},
 		AfterStart: func() {
@@ -235,6 +235,9 @@ func (h *MusicExecutionHost) ensureORTWorker(ctx context.Context, o *capabilityd
 		},
 	})
 	if err != nil {
+		if client != nil {
+			h.ortClient, h.ortPoisoned = client, err
+		}
 		return nil, fmt.Errorf("start supervised ort-worker: %w", err)
 	}
 	h.ortClient = client

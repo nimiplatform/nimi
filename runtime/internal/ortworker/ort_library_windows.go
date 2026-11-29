@@ -24,8 +24,8 @@ var windowsORTRequiredCRTDLLs = []string{
 	"vcruntime140_1.dll",
 }
 
-func resolvePlatformORTLibraryPath(libPath string, _ ServerConfig) (string, error) {
-	return libPath, nil
+func resolvePlatformORTLibraryPath(path string, cfg ServerConfig) (string, error) {
+	return verifyManagedORTLibrary(path, cfg)
 }
 
 func openPlatformORTLibrary(libPath string) (ortLibraryHandle, error) {

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/engine"
 )
 
@@ -270,10 +271,10 @@ func localEnvironmentConsumerRequirementByID(consumerID string) (localEnvironmen
 	switch strings.TrimSpace(consumerID) {
 	case engine.SpleeterConsumerID:
 		return localEnvironmentConsumerRequirement{ConsumerID: engine.SpleeterConsumerID, PackID: "local-audio-separation"}, true
-	case engine.BasicPitchConsumerID:
-		return localEnvironmentConsumerRequirement{ConsumerID: engine.BasicPitchConsumerID, PackID: "local-music-notes-python"}, true
 	case engine.ONNXRuntimeCPUConsumerID:
 		return localEnvironmentConsumerRequirement{ConsumerID: engine.ONNXRuntimeCPUConsumerID, PackID: "local-music-notes"}, true
+	case capabilitydriver.VoxCPMMLXConsumerID:
+		return localEnvironmentConsumerRequirement{ConsumerID: capabilitydriver.VoxCPMMLXConsumerID, PackID: mlxVoxCPMPackID}, true
 	case engine.TextAnnotationConsumerID:
 		return localEnvironmentConsumerRequirement{ConsumerID: engine.TextAnnotationConsumerID, PackID: "local-nlp"}, true
 	case engine.TextAnnotationTrfConsumerID, engine.TextAnnotationTrfConsumerID + ".cpu":

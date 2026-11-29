@@ -27,6 +27,19 @@ type residentModelAssets struct {
 func (r *residentModelAssets) capture(files []capabilitydriver.InvocationExactBinding) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.captureLocked(files)
+}
+
+// A single-model worker relinquishes its previous bindings when the host
+// confirms that its predecessor exited and selected the next worker.
+func (r *residentModelAssets) replace(files []capabilitydriver.InvocationExactBinding) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	clear(r.ids)
+	r.captureLocked(files)
+}
+
+func (r *residentModelAssets) captureLocked(files []capabilitydriver.InvocationExactBinding) {
 	r.lastUse = time.Now()
 	if r.idleTimer != nil {
 		r.idleTimer.Stop()

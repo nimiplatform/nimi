@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +29,7 @@ type SpeechExecutionHost struct {
 	residentModelAssets
 	materializer SpeechExecutionHostMaterializer
 	audioCppHost localexecution.SpeechExecutionHost
+	mlxHost      *MLXSpeechExecutionHost
 	sherpaWorker *sherpaworker.Client
 	workRoot     string
 	port         int
@@ -40,6 +42,10 @@ func (host *SpeechExecutionHost) SetAudioCppExecutionHost(audioCppHost localexec
 	if host != nil {
 		host.audioCppHost = audioCppHost
 	}
+}
+
+func (host *SpeechExecutionHost) SetMLXExecutionHost(mlxHost *MLXSpeechExecutionHost) {
+	host.mlxHost = mlxHost
 }
 
 type speechExecutionLease struct {
@@ -98,6 +104,24 @@ func NewSpeechExecutionHost(materializer SpeechExecutionHostMaterializer, port i
 }
 
 func (host *SpeechExecutionHost) ExecuteSpeechSynthesis(ctx context.Context, plan capabilitydriver.SpeechSynthesizePlan, onStart localexecution.SpeechExecutionStartFunc) (localexecution.SpeechSynthesisResult, error) {
+	if plan != nil && plan.DriverID() == capabilitydriver.VoxCPMDriverID && runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
+		native, ok := plan.(*capabilitydriver.SpeechSynthesizeInvocationPlan)
+		if !ok || host == nil || host.mlxHost == nil {
+			return localexecution.SpeechSynthesisResult{}, speechHostError(localexecution.FailureLoad, fmt.Errorf("VoxCPM2 requires the native MLX host"))
+		}
+		supply := native.VoxCPMMLXPackage()
+		if supply == nil {
+			return localexecution.SpeechSynthesisResult{}, speechHostError(localexecution.FailureLoad, fmt.Errorf("VoxCPM2 requires a selected MLX package"))
+		}
+		files := native.ModelFiles()
+		binding := files[0]
+		request := native.Request()
+		return host.mlxHost.synthesizeAudioBody(ctx, MLXSpeechSynthesizeRequest{
+			Text: request.GetText(), Voice: request.GetVoiceRef().GetPresetVoiceId(), AudioFormat: request.GetAudioFormat(),
+			BundleDir: binding.BundleDir, VerifiedContentID: binding.VerifiedContentID, DeclaredFiles: binding.DeclaredFiles,
+			ModelBindings: files, Package: supply,
+		}, onStart)
+	}
 	_, genericAudioCpp := plan.(*capabilitydriver.AudioCppTTSSynthesizePlan)
 	if plan != nil && (plan.DriverID() == capabilitydriver.Qwen3TTSAudioCppDriverID || genericAudioCpp) {
 		if host == nil || host.audioCppHost == nil {

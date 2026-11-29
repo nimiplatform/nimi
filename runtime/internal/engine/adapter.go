@@ -246,6 +246,8 @@ func resolveEngineBinaryDependencyConfig(engineName string, version string) (Eng
 		cfg = DefaultONNXRuntimeConfig()
 	case "sherpa-onnx":
 		cfg = DefaultSherpaONNXConfig()
+	case "mlx":
+		cfg = EngineConfig{Kind: EngineMLX, Version: MLXPackageVersion}
 	default:
 		return EngineConfig{}, fmt.Errorf("engine binary dependency is not admitted for %q", engineName)
 	}

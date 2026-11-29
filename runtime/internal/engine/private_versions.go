@@ -111,6 +111,8 @@ func (m *Manager) retirePrivateNativeVersions() error {
 			version = ONNXRuntimePackageVersion
 		case EngineSherpaONNX:
 			version = SherpaPackageVersion
+		case EngineMLX:
+			version = MLXPackageVersion
 		default:
 			continue
 		}

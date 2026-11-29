@@ -61,11 +61,12 @@ func cloneSpeechReferences(value *SpeechReferenceInputs) *SpeechReferenceInputs 
 }
 
 type SpeechSynthesizeInvocationInput struct {
-	References     *SpeechReferenceInputs
-	RecipeID       string
-	PortableConfig *structpb.Struct
-	ExactBindings  []InvocationExactBinding
-	Request        *runtimev1.SpeechSynthesizeScenarioSpec
+	DependencySources []InvocationExactDependencySource
+	References        *SpeechReferenceInputs
+	RecipeID          string
+	PortableConfig    *structpb.Struct
+	ExactBindings     []InvocationExactBinding
+	Request           *runtimev1.SpeechSynthesizeScenarioSpec
 }
 
 // SpeechTranscribeInvocationInput captures the normalized request and its
@@ -93,6 +94,7 @@ type VoiceCreateInvocationInput struct {
 }
 
 type SpeechSynthesizeInvocationPlan struct {
+	mlxPackage   *VoxCPMMLXPackage
 	references   *SpeechReferenceInputs
 	driverID     string
 	modelAssetID string

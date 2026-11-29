@@ -15,21 +15,56 @@ import (
 // @nimi-authority: rule.nimi.runtime.ai-provider.r112
 // @nimi-authority: rule.nimi.runtime.local-compute.r106
 const (
-	VoxCPMFamily             = "voxcpm"
-	VoxCPMImplementationID   = "local.audio.synthesize.voxcpm"
-	VoxCPMDriverID           = "nimi.runtime.driver.voxcpm"
-	VoxCPMDriverDialect      = "voxcpm/audio-synthesize/v1"
-	VoxCPMModelRequirementID = "tts.model"
-	VoxCPMModelArtifactRole  = "tts_model"
-	VoxCPMRecipeID           = "voxcpm2"
-	VoxCPMBackendStandard    = "standard"
-	VoxCPMBackendMLX         = "mlx"
+	VoxCPMFamily              = "voxcpm"
+	VoxCPMImplementationID    = "local.audio.synthesize.voxcpm"
+	VoxCPMDriverID            = "nimi.runtime.driver.voxcpm"
+	VoxCPMDriverDialect       = "voxcpm/audio-synthesize/v2"
+	VoxCPMModelRequirementID  = "tts.model"
+	VoxCPMModelArtifactRole   = "tts_model"
+	VoxCPMRecipeID            = "voxcpm2"
+	VoxCPMBackendStandard     = "standard"
+	VoxCPMBackendMLX          = "mlx"
+	VoxCPMMLXConsumerID       = "mlx.voxcpm2.metal"
+	VoxCPMMLXDependencyFamily = "native-engine-package.mlx"
+	VoxCPMMLXDependencyID     = "mlx.package"
+	VoxCPMMLXPackageVersion   = "release-0.2.1@nimi-mlx-runner/1"
 )
 
 // VoxCPMDriver owns the one public VoxCPM synthesis dialect. Runtime-private
 // Host composition selects the standard or MLX backend after this exact plan
 // has fixed the capability, Driver identity, model binding, and request.
 type VoxCPMDriver struct{}
+
+// VoxCPMMLXPackage is the immutable pair selected at preparation. Runtime
+// verifies both files again before handing the model to the native runner.
+type VoxCPMMLXPackage struct {
+	Root           string
+	RunnerSHA256   string
+	MetallibSHA256 string
+}
+
+func (p *SpeechSynthesizeInvocationPlan) VoxCPMMLXPackage() *VoxCPMMLXPackage {
+	if p == nil || p.mlxPackage == nil {
+		return nil
+	}
+	captured := *p.mlxPackage
+	return &captured
+}
+
+func captureVoxCPMMLXPackage(sources []InvocationExactDependencySource) (*VoxCPMMLXPackage, error) {
+	if len(sources) != 1 {
+		return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("VoxCPM2 requires its selected MLX package"))
+	}
+	source := sources[0]
+	if source.DependencyFamily != VoxCPMMLXDependencyFamily || source.DependencyID != VoxCPMMLXDependencyID ||
+		source.ConsumerScope != VoxCPMMLXConsumerID || source.Version != VoxCPMMLXPackageVersion || source.SelectedSourceRecordID == "" ||
+		!filepath.IsAbs(source.CanonicalRoot) || filepath.Clean(source.CanonicalRoot) != source.CanonicalRoot ||
+		!isCanonicalSHA256Hex(source.Hashes["runner_sha256"]) || !isCanonicalSHA256Hex(source.Hashes["metallib_sha256"]) {
+		return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("VoxCPM2 MLX package capture is invalid"))
+	}
+	return &VoxCPMMLXPackage{Root: source.CanonicalRoot, RunnerSHA256: source.Hashes["runner_sha256"], MetallibSHA256: source.Hashes["metallib_sha256"]}, nil
+}
+
 type SpeechInputProjector interface {
 	SpeechInputCapabilities() *runtimev1.SpeechInputCapabilities
 }
@@ -250,6 +285,14 @@ func (driver VoxCPMDriver) ValidateCombination(requirements []*runtimev1.LocalCa
 }
 
 func (VoxCPMDriver) PlanSpeechSynthesizeInvocation(input SpeechSynthesizeInvocationInput) (*SpeechSynthesizeInvocationPlan, error) {
+	return planVoxCPMSynthesisForHost(input, runtime.GOOS+"/"+runtime.GOARCH)
+}
+
+func planVoxCPMSynthesisForHost(input SpeechSynthesizeInvocationInput, platform string) (*SpeechSynthesizeInvocationPlan, error) {
+	backend, ok := voxCPMBackendForPlatform(platform)
+	if !ok {
+		return nil, invocationError(InvocationFailureUnsupported, fmt.Errorf("VoxCPM2 synthesis is unsupported on %s", platform))
+	}
 	if !emptySpeechPortableConfig(input.PortableConfig) {
 		return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("voxcpm portable config must be empty"))
 	}
@@ -265,14 +308,25 @@ func (VoxCPMDriver) PlanSpeechSynthesizeInvocation(input SpeechSynthesizeInvocat
 		return nil, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("undeclared speech reference bytes"))
 	}
 	if request.GetIdentityAudio() != nil || request.GetPerformanceAudio() != nil {
-		if runtime.GOOS != "windows" {
+		if backend != VoxCPMBackendStandard {
 			return nil, invocationError(InvocationFailureUnsupported, fmt.Errorf("reference-conditioned VoxCPM synthesis is not admitted on this backend"))
 		}
 		if input.References == nil || (request.GetIdentityAudio() != nil) != (len(input.References.IdentityAudio) > 0) || (request.GetPerformanceAudio() != nil) != (len(input.References.PerformanceAudio) > 0) || len(input.References.IdentityAudio) > 32<<20 || len(input.References.PerformanceAudio) > 32<<20 {
 			return nil, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("VoxCPM captured references are missing or inconsistent"))
 		}
 	}
+	var mlx *VoxCPMMLXPackage
+	if backend == VoxCPMBackendMLX {
+		if !filepath.IsAbs(binding.BundleDir) || len(binding.DeclaredFiles) == 0 {
+			return nil, invocationError(InvocationFailureInvalidBinding, fmt.Errorf("VoxCPM2 MLX requires the captured model directory"))
+		}
+		mlx, err = captureVoxCPMMLXPackage(input.DependencySources)
+		if err != nil {
+			return nil, err
+		}
+	}
 	return &SpeechSynthesizeInvocationPlan{
+		mlxPackage:   mlx,
 		references:   cloneSpeechReferences(input.References),
 		driverID:     VoxCPMDriverID,
 		modelAssetID: binding.ModelAssetID,

@@ -86,46 +86,18 @@ func (m *Manager) ResolveMediaCodecDependency(ctx context.Context) (string, stri
 	return ffmpeg, probe, nil
 }
 
-// verifyCapturedMediaCodecProcessor verifies the Job-captured ffmpeg and
-// ffprobe binaries directly against their captured paths and SHA-256 digests
-// without consulting live selected-source state, and returns a bound
-// audiomedia.Processor.
+// The captured PCM consumers decode with ffmpeg. Canonical rate/channel
+// conversion and speech PCM decoding do not run ffprobe.
 func verifyCapturedMediaCodecProcessor(ctx context.Context, codec *capabilitydriver.MediaCodecInvocationPlan) (*audiomedia.Processor, error) {
 	if err := capabilitydriver.ValidateMediaCodecInvocationPlan(codec); err != nil {
 		return nil, err
 	}
-	if ctx != nil {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
+	digest, err := hashInvocationContentFileContext(ctx, codec.FFmpegPath)
+	if err != nil {
+		return nil, fmt.Errorf("verify captured ffmpeg: %w", err)
 	}
-	for _, item := range []struct {
-		name     string
-		path     string
-		expected string
-	}{
-		{name: "ffmpeg", path: codec.FFmpegPath, expected: codec.FFmpegSHA256},
-		{name: "ffprobe", path: codec.FFprobePath, expected: codec.FFprobeSHA256},
-	} {
-		info, err := os.Lstat(item.path)
-		if err != nil {
-			return nil, fmt.Errorf("captured media codec %s unavailable: %w", item.name, err)
-		}
-		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
-			return nil, fmt.Errorf("captured media codec %s is not a regular file", item.name)
-		}
-		digest, err := sha256File(item.path)
-		if err != nil {
-			return nil, fmt.Errorf("hash captured media codec %s: %w", item.name, err)
-		}
-		if !strings.EqualFold(digest, item.expected) {
-			return nil, fmt.Errorf("captured media codec %s content mismatch", item.name)
-		}
-		if ctx != nil {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-		}
+	if !strings.EqualFold(digest, codec.FFmpegSHA256) {
+		return nil, fmt.Errorf("captured ffmpeg content mismatch")
 	}
 	processor, err := audiomedia.New(codec.FFmpegPath, codec.FFprobePath)
 	if err != nil {

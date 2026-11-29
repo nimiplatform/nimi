@@ -85,8 +85,8 @@ type pythonDependencyProfileCommandRunner func(
 ) (string, error)
 
 type pythonDependencyProfileProbe struct {
-	TensorFlowVersion      string   `json:"tensorflow_version"`
 	ONNXRuntimeVersion     string   `json:"onnxruntime_version"`
+	TensorFlowVersion      string   `json:"tensorflow_version"`
 	PythonVersion          string   `json:"python_version"`
 	PythonCacheTag         string   `json:"python_cache_tag"`
 	PythonSOABI            string   `json:"python_soabi"`
@@ -626,9 +626,6 @@ func verifyPythonDependencyProfile(
 	if strings.TrimSpace(consumer) == SpleeterConsumerID {
 		probeScript = "from spleeter_driver import probe_environment; probe_environment()"
 	}
-	if strings.TrimSpace(consumer) == BasicPitchConsumerID {
-		probeScript = "from basic_pitch_driver import probe_environment; probe_environment()"
-	}
 	if strings.TrimSpace(consumer) == FaceSwapConsumerID {
 		probeScript = "from face_swap import probe_environment; probe_environment()"
 	}
@@ -652,8 +649,6 @@ func verifyPythonDependencyProfile(
 	}
 	if strings.TrimSpace(consumer) == SpleeterConsumerID {
 		err = verifySpleeterProfileProbe(observed, identity)
-	} else if strings.TrimSpace(consumer) == BasicPitchConsumerID {
-		err = verifyBasicPitchProfileProbe(observed, identity)
 	} else if strings.TrimSpace(consumer) == FaceSwapConsumerID {
 		err = verifyFaceSwapProfileProbe(observed, identity)
 	} else if strings.TrimSpace(consumer) == TextAnnotationConsumerID {
@@ -840,7 +835,7 @@ func pythonDependencyProfileImportProbes(consumer string, identity PythonDepende
 	if err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(consumer) == BasicPitchConsumerID || strings.TrimSpace(consumer) == SpleeterConsumerID {
+	if strings.TrimSpace(consumer) == SpleeterConsumerID {
 		return packageManifest.ImportProbes, nil
 	}
 	if strings.TrimSpace(consumer) == FaceSwapConsumerID {
@@ -863,14 +858,10 @@ func pythonDependencyProfileImportProbes(consumer string, identity PythonDepende
 		}
 	}
 	if strings.TrimSpace(consumer) == "speech.voxcpm.python" {
-		switch {
-		case strings.HasPrefix(identity.SourceLabel, "speech-voxcpm-standard-"):
-			packageManifest.ImportProbes = append(packageManifest.ImportProbes, "voxcpm")
-		case identity.SourceLabel == "speech-voxcpm-mlx-cpu":
-			packageManifest.ImportProbes = append(packageManifest.ImportProbes, "mlx", "mlx_audio")
-		default:
-			return nil, fmt.Errorf("VoxCPM dependency profile backend is not admitted for source %s", identity.SourceLabel)
+		if !strings.HasPrefix(identity.SourceLabel, "speech-voxcpm-standard-") {
+			return nil, fmt.Errorf("unsupported VoxCPM Python profile %s", identity.SourceLabel)
 		}
+		packageManifest.ImportProbes = append(packageManifest.ImportProbes, "voxcpm")
 	}
 	torchManifest, err := resolvePythonTorchWheelManifest(strings.TrimSpace(consumer) + "." + strings.TrimSpace(identity.AcceleratorPlane))
 	if err != nil {
@@ -895,9 +886,6 @@ func verifyPythonDependencyProfileDriverBundle(root string, consumer string) err
 	trimmedConsumer := strings.TrimSpace(consumer)
 	if trimmedConsumer == SpleeterConsumerID {
 		return verifySpleeterDriverBundle(root)
-	}
-	if trimmedConsumer == BasicPitchConsumerID {
-		return verifyBasicPitchDriverBundle(root)
 	}
 	if trimmedConsumer == TextAnnotationConsumerID || trimmedConsumer == TextAnnotationTrfConsumerID {
 		return verifyTextAnnotationDriverBundle(root)
@@ -928,9 +916,6 @@ func pythonDependencyProfileDriverScripts(root string, consumer string) []string
 	trimmedConsumer := strings.TrimSpace(consumer)
 	if trimmedConsumer == SpleeterConsumerID {
 		return []string{filepath.Join(root, "spleeter_driver.py")}
-	}
-	if trimmedConsumer == BasicPitchConsumerID {
-		return []string{filepath.Join(root, "basic_pitch_driver.py")}
 	}
 	if trimmedConsumer == TextAnnotationConsumerID || trimmedConsumer == TextAnnotationTrfConsumerID {
 		return []string{filepath.Join(root, "text_annotation_server.py")}

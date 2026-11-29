@@ -5,6 +5,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   realpath,
   rename,
   rm,
@@ -49,9 +50,8 @@ import {
 import {
   MACOS_ONNXRUNTIME_LIBRARY,
   MACOS_ONNXRUNTIME_LICENSES,
-  macOSONNXRuntimeLdflags,
   prepareMacOSONNXRuntimeLibrary,
-  verifyBundledMacOSONNXRuntimeLibrary,
+  MACOS_ONNXRUNTIME_SIGNING_IDENTIFIER,
 } from './lib/macos-onnxruntime-library.mjs';
 
 const requireFromScript = createRequire(import.meta.url);
@@ -60,6 +60,7 @@ const desktopRoot = path.resolve(scriptRoot, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
 const avatarRoot = path.join(repoRoot, 'apps', 'avatar');
 const zhiyuRoot = path.join(repoRoot, 'apps', 'zhiyu');
+const minimumMacOSVersion = '26.0';
 const localRoot = path.join(repoRoot, '.nimi', 'local');
 const layoutOnly = process.argv.includes('--layout-only');
 const production = process.argv.includes('--production');
@@ -108,6 +109,7 @@ try {
 
   let videoLibrary;
   let ortLibrary;
+  let mlxBundle;
   if (release) {
     requireMacOSSigningIdentity(release.applicationIdentity);
     requireMacOSSigningIdentity(release.installerIdentity);
@@ -118,11 +120,18 @@ try {
     });
     ortLibrary = await prepareMacOSONNXRuntimeLibrary({
       directory: path.join(sourceRoot, 'onnxruntime'),
-      release,
     });
+    const mlxStage = path.join(sourceRoot, 'mlx');
+    runReleaseCommand('/bin/bash', [path.join(repoRoot, 'runtime/native/mlx-runner/scripts/build-macos-arm64.sh'), mlxStage], {
+      cwd: repoRoot,
+      inherit: true,
+    });
+    const runner = path.join(mlxStage, 'nimi-mlx-runner');
+    const metallib = path.join(mlxStage, 'mlx.metallib');
+    mlxBundle = { runner, metallib, metallibSHA256: await hashProductFile(metallib) };
   }
   await withSdkDistLock('macOS Electron release inputs', () => (
-    buildReleaseInputs({ release, sourceRoot, videoLibrary, ortLibrary })
+    buildReleaseInputs({ release, sourceRoot, videoLibrary, mlxBundle })
   ));
   await prepareElectronZip(electronVersion, electronZipRoot);
   const localHostApp = await packageLocalAppHost({ electronVersion, electronZipRoot, packageRoot, sourceRoot, version });
@@ -166,12 +175,23 @@ try {
     for (const name of MACOS_ONNXRUNTIME_LICENSES) {
       await cp(path.join(ortLibrary.licenseDirectory, name), path.join(ortLicenses, name), { force: false, errorOnExist: true });
     }
+    await cp(path.join(repoRoot, 'runtime', 'licenses', 'basic-pitch'),
+      path.join(desktopApp, 'Contents', 'Resources', 'licenses', 'basic-pitch'), { recursive: true, force: false, errorOnExist: true });
+    const bundledRunner = path.join(desktopApp, 'Contents', 'Helpers', 'nimi-mlx-runner');
+    const bundledMetallib = path.join(desktopApp, 'Contents', 'Resources', 'mlx', 'mlx.metallib');
+    await mkdir(path.dirname(bundledMetallib), { recursive: true, mode: 0o755 });
+    await cp(mlxBundle.runner, bundledRunner, { force: false, errorOnExist: true });
+    await cp(mlxBundle.metallib, bundledMetallib, { force: false, errorOnExist: true });
+    await stageMLXNotices(path.join(sourceRoot, 'mlx', '.derived-data', 'SourcePackages', 'checkouts'),
+      path.join(desktopApp, 'Contents', 'Resources', 'licenses', 'mlx'));
     await signMacOSApplication(desktopApp, release, {
-      ignore: (candidate) => candidate === bundledVideoLibrary || candidate === bundledORTLibrary
+      ignore: (candidate) => candidate === bundledVideoLibrary
         || candidate === embeddedLocalHost || candidate.startsWith(`${embeddedLocalHost}${path.sep}`),
     });
     await verifyBundledMacOSSDCPPVideoLibrary(bundledVideoLibrary, videoLibrary, release.teamId);
-    await verifyBundledMacOSONNXRuntimeLibrary(bundledORTLibrary, ortLibrary, release.teamId);
+    verifySignedMacOSCode(bundledORTLibrary, MACOS_ONNXRUNTIME_SIGNING_IDENTIFIER, release.teamId);
+    verifySignedMacOSCode(bundledRunner, 'ai.nimi.runtime.mlx-runner', release.teamId);
+
     const avatarPackage = JSON.parse(await readFile(path.join(avatarRoot, 'package.json'), 'utf8'));
     const productIdentity = {
       releaseId: `nimi/v${version}`, version, sourceRevision,
@@ -220,7 +240,7 @@ try {
     // The signed metadata producer consumes this build's exact final bytes.
     // This is a build sidecar, never a second product version ledger.
     await writeFile(path.join(candidateRoot, 'release-build-identity.json'), `${JSON.stringify({
-      schema: 'nimi-product-build/v1', version, target: 'macos-arm64', minimumOsVersion: '13.0', realmOrigin: release.realmBaseURL, sourceRevision, dirtyInput,
+      schema: 'nimi-product-build/v1', version, target: 'macos-arm64', minimumOsVersion: minimumMacOSVersion, realmOrigin: release.realmBaseURL, sourceRevision, dirtyInput,
       components: productIdentity.components,
       asset: { name: path.basename(pkgPath), size: (await stat(pkgPath)).size, sha256: await hashProductFile(pkgPath) },
     }, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
@@ -236,11 +256,28 @@ try {
   }
 }
 
+async function stageMLXNotices(checkoutsRoot, destination) {
+  const packages = (await readdir(checkoutsRoot, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  const vendored = ['fmt', 'json', 'metal-cpp', 'mlx', 'mlx-c'].map((name) => path.join('mlx-swift', 'Source', 'Cmlx', name));
+  for (const relative of [...packages, ...vendored]) {
+    const source = path.join(checkoutsRoot, relative);
+    const notices = (await readdir(source, { withFileTypes: true }))
+      .filter((entry) => entry.isFile() && /^(?:license|notice|copying)(?:\.|$)/iu.test(entry.name));
+    if (!notices.length) throw new Error(`Missing MLX dependency license in ${relative}`);
+    const target = path.join(destination, relative);
+    await mkdir(target, { recursive: true, mode: 0o755 });
+    for (const notice of notices) {
+      await cp(path.join(source, notice.name), path.join(target, notice.name), { force: false, errorOnExist: true });
+    }
+  }
+}
+
 async function buildReleaseInputs({
   release: releaseInput,
   sourceRoot,
   videoLibrary,
-  ortLibrary,
+  mlxBundle,
 }) {
   runReleaseCommand('pnpm', ['--filter', '@nimiplatform/sdk', 'build'], { cwd: repoRoot, inherit: true });
   runReleaseCommand('pnpm', ['--filter', '@nimiplatform/kit', 'build'], { cwd: repoRoot, inherit: true });
@@ -273,7 +310,7 @@ async function buildReleaseInputs({
       `-X github.com/nimiplatform/nimi/runtime/internal/entrypoint.macOSProtectedRealmBaseURL=${releaseInput.realmBaseURL}`,
       `-X github.com/nimiplatform/nimi/runtime/internal/managedimagebackend.macOSProductVideoLibrarySHA256=${videoLibrary.librarySHA256}`,
       `-X github.com/nimiplatform/nimi/runtime/internal/managedimagebackend.macOSProductVideoArchiveSHA256=${videoLibrary.archiveSHA256}`,
-      ...macOSONNXRuntimeLdflags(ortLibrary),
+      `-X github.com/nimiplatform/nimi/runtime/internal/engine.macOSProductMLXMetallibSHA256=${mlxBundle.metallibSHA256}`,
     ].join(' '));
   } else {
     goArguments.push('-ldflags', `-X main.Version=${version}`);
@@ -398,7 +435,7 @@ async function packageElectronApplication(input) {
     electronZipDir: input.electronZipDir,
     executableName: input.executableName,
     extraResource: input.extraResource,
-    extendInfo: { LSMinimumSystemVersion: '13.0', NSHighResolutionCapable: true },
+    extendInfo: { LSMinimumSystemVersion: minimumMacOSVersion, NSHighResolutionCapable: true },
     icon: input.icon,
     name: input.name,
     out: input.out,
@@ -537,6 +574,13 @@ async function signMacOSApplication(appPath, releaseInput, options) {
       if (candidate === path.join(appPath, 'Contents/Helpers/nimi-app-supervisor')) return {
         additionalArguments: ['--identifier', 'ai.nimi.app-supervisor'], entitlements: runtimeEntitlements, hardenedRuntime: true, signatureFlags: 'runtime',
       };
+      if (candidate === path.join(appPath, 'Contents', 'Helpers', 'nimi-mlx-runner')
+          || candidate === path.join(appPath, 'Contents', 'Frameworks', MACOS_ONNXRUNTIME_LIBRARY)) {
+        const identifier = path.basename(candidate) === MACOS_ONNXRUNTIME_LIBRARY
+          ? MACOS_ONNXRUNTIME_SIGNING_IDENTIFIER : 'ai.nimi.runtime.mlx-runner';
+        return { additionalArguments: ['--identifier', identifier], entitlements: runtimeEntitlements,
+          hardenedRuntime: true, signatureFlags: 'runtime' };
+      }
       if (candidate === updaterPath) return { additionalArguments: ['--identifier', 'ai.nimi.product-update'], entitlements: runtimeEntitlements,
         hardenedRuntime: true, signatureFlags: 'runtime' };
       if (candidate === runtimePath) {
@@ -607,7 +651,7 @@ async function buildSignedInstaller(input) {
     '--version', input.version,
     '--install-location', '/',
     '--ownership', 'recommended',
-    '--min-os-version', '13.0',
+    '--min-os-version', minimumMacOSVersion,
     component,
   ]);
   const distribution = path.join(input.transactionRoot, 'Distribution.xml');

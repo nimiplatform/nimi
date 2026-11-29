@@ -27,6 +27,46 @@ package protectedlocal
 #include <sys/un.h>
 #include <unistd.h>
 
+// Verify an embedded code object against the installed Runtime's Developer ID
+// requirement, without launching codesign or recursively scanning the application.
+static OSStatus nimi_verify_embedded_code(const char *path, const char *requirement_text) {
+    CFURLRef url = CFURLCreateFromFileSystemRepresentation(NULL, (const UInt8 *)path, strlen(path), false);
+    CFStringRef text = CFStringCreateWithCString(NULL, requirement_text, kCFStringEncodingUTF8);
+    SecStaticCodeRef code = NULL;
+    SecRequirementRef requirement = NULL;
+    OSStatus status = errSecAllocate;
+    if (url && text) {
+        status = SecStaticCodeCreateWithPath(url, kSecCSDefaultFlags, &code);
+        if (status == errSecSuccess)
+            status = SecRequirementCreateWithString(text, kSecCSDefaultFlags, &requirement);
+        if (status == errSecSuccess)
+            status = SecStaticCodeCheckValidity(code, kSecCSStrictValidate, requirement);
+    }
+    if (status == errSecSuccess) {
+        CFDictionaryRef signing = NULL;
+        status = SecCodeCopySigningInformation(code, kSecCSSigningInformation, &signing);
+        if (status == errSecSuccess && signing) {
+            CFNumberRef flags = CFDictionaryGetValue(signing, kSecCodeInfoFlags);
+            CFDictionaryRef entitlements = CFDictionaryGetValue(signing, kSecCodeInfoEntitlementsDict);
+            int32_t value = 0;
+            if (!flags || CFGetTypeID(flags) != CFNumberGetTypeID() ||
+                !CFNumberGetValue(flags, kCFNumberSInt32Type, &value) || !(value & kSecCodeSignatureRuntime) ||
+                (entitlements && (CFGetTypeID(entitlements) != CFDictionaryGetTypeID() ||
+                 CFDictionaryContainsKey(entitlements, CFSTR("com.apple.security.cs.disable-library-validation"))))) {
+                status = errSecCSReqFailed;
+            }
+        } else if (!signing && status == errSecSuccess) {
+            status = errSecCSReqFailed;
+        }
+        if (signing) CFRelease(signing);
+    }
+    if (requirement) CFRelease(requirement);
+    if (code) CFRelease(code);
+    if (text) CFRelease(text);
+    if (url) CFRelease(url);
+    return status;
+}
+
 typedef struct {
     audit_token_t token;
     uint32_t euid;
@@ -461,6 +501,7 @@ import "C"
 import (
 	"encoding/hex"
 	"fmt"
+	"os"
 	"strings"
 	"unsafe"
 )
@@ -551,6 +592,26 @@ func (MacOSRuntimeLogWriter) Write(message []byte) (int, error) {
 	defer C.free(unsafe.Pointer(nativeMessage))
 	C.nimi_macos_log_runtime_message(nativeMessage)
 	return len(message), nil
+}
+
+// VerifyMacOSEmbeddedCode validates the fixed helper or library just before use.
+func VerifyMacOSEmbeddedCode(path, identifier string) error {
+	policy, err := newMacOSCodePolicy(identifier)
+	if err != nil {
+		return err
+	}
+	executable, err := os.Executable()
+	if err != nil || executable != MacOSRuntimeExecutablePath || policy.teamID == "" {
+		return fmt.Errorf("embedded code requires the installed Developer ID Runtime")
+	}
+	name := C.CString(path)
+	requirement := C.CString(policy.directRequirement)
+	defer C.free(unsafe.Pointer(name))
+	defer C.free(unsafe.Pointer(requirement))
+	if status := C.nimi_verify_embedded_code(name, requirement); status != 0 {
+		return fmt.Errorf("verify embedded %s: Security.framework status %d", identifier, status)
+	}
+	return nil
 }
 
 func verifyMacOSOuterBundleSeal(applicationPath, directRequirement, teamID, signingIdentifier string, requireTrustedAnchor, requireNotarization, requireAdHoc bool) error {

@@ -85,7 +85,7 @@ public enum WavWriter {
         let destPath = destinationURL.path
         let tempPath = destPath + ".tmp.\(getpid()).\(UUID().uuidString)"
 
-        let fd = open(tempPath, O_CREAT | O_EXCL | O_WRONLY, CInt(S_IRUSR | S_IWUSR))
+        let fd = open(tempPath, O_CREAT | O_EXCL | O_WRONLY, mode_t(S_IRUSR | S_IWUSR))
         guard fd >= 0 else {
             throw RunnerFailure(.inferenceFailed, "VoxCPM MLX staging WAV temp creation failed")
         }

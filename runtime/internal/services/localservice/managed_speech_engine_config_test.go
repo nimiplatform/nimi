@@ -131,8 +131,7 @@ func TestMaterializeSpeechExecutionHostUsesOnlyExactCapabilityPackageSet(t *test
 }
 
 func TestVoxCPMExecutionHostUsesHostDerivedBackendPackageSet(t *testing.T) {
-	setLocalRuntimePlatformForTest(t, "darwin", "arm64")
-	setManagedImageHostForTest(t, "Apple M4 Max")
+	setLocalRuntimePlatformForTest(t, "windows", "amd64")
 	svc := newLocalEnvironmentTestService(t)
 	defer func() { svc.Close() }()
 	mgr := &mockEngineManager{}

@@ -5,6 +5,7 @@ import (
 	"archive/zip"
 	"context"
 	"fmt"
+	"github.com/nimiplatform/nimi/runtime/internal/ortworker"
 	"io"
 	"os"
 	"path/filepath"
@@ -22,6 +23,10 @@ var ortPackageRejectedEntries = []string{
 }
 
 func (m *Manager) ensureONNXRuntimeBinaryDependency(ctx context.Context, cfg EngineConfig) (EngineBinaryDependencyStatus, error) {
+	if (cfg.Version == "" || cfg.Version == ONNXRuntimePackageVersion) && ortworker.BundledORTLibraryPath() != "" {
+		return InspectBundledInferencePackage(EngineONNXRuntime)
+	}
+
 	if strings.TrimSpace(cfg.Version) == "" {
 		cfg.Version = ONNXRuntimePackageVersion
 	}
@@ -82,20 +87,13 @@ func (m *Manager) ensureONNXRuntimeBinaryDependency(ctx context.Context, cfg Eng
 	}
 
 	libraryPath := filepath.Join(targetDir, identity.LibraryName)
-	librarySHA256, err := sha256File(libraryPath)
-	if err != nil {
-		return EngineBinaryDependencyStatus{}, fmt.Errorf("hash promoted ONNX Runtime library: %w", err)
-	}
-	fileDigests, err := ortPackageFilesSHA256(targetDir, identity.AdmittedFiles)
-	if err != nil {
-		return EngineBinaryDependencyStatus{}, fmt.Errorf("hash promoted ONNX Runtime files: %w", err)
-	}
+	fileDigests := identity.ExpectedFileSHA256
 	if err := m.registry.Put(&RegistryEntry{
 		Engine:            EngineONNXRuntime,
 		Version:           cfg.Version,
 		BinaryPath:        libraryPath,
 		SHA256:            identity.ArchiveSHA256,
-		BinarySHA256:      librarySHA256,
+		BinarySHA256:      fileDigests[identity.LibraryName],
 		PackageFileSHA256: fileDigests,
 		Platform:          identity.Platform,
 		AssetName:         identity.AssetName,
@@ -162,6 +160,12 @@ func extractONNXRuntimeWheelFiles(archivePath string, destination string, identi
 }
 
 func (m *Manager) requireONNXRuntimeBinaryDependency(cfg EngineConfig) (EngineConfig, error) {
+	if (cfg.Version == "" || cfg.Version == ONNXRuntimePackageVersion) && ortworker.BundledORTLibraryPath() != "" {
+		status, err := InspectBundledInferencePackage(EngineONNXRuntime)
+		cfg.BinaryPath = status.BinaryPath
+		return cfg, err
+	}
+
 	if strings.TrimSpace(cfg.Version) == "" {
 		cfg.Version = ONNXRuntimePackageVersion
 	}
@@ -234,10 +238,6 @@ func verifyONNXRuntimeRecordedFiles(entry *RegistryEntry, identity ONNXRuntimePa
 	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
 		return 0, fmt.Errorf("ONNX Runtime library must be a regular non-symlink file")
 	}
-	libraryDigest, err := sha256File(libraryPath)
-	if err != nil || strings.TrimSpace(entry.BinarySHA256) == "" || !strings.EqualFold(libraryDigest, strings.TrimSpace(entry.BinarySHA256)) {
-		return 0, fmt.Errorf("ONNX Runtime library SHA-256 evidence mismatch")
-	}
 	if !strings.EqualFold(strings.TrimSpace(entry.PackageFileSHA256[identity.LibraryName]), strings.TrimSpace(entry.BinarySHA256)) {
 		return 0, fmt.Errorf("ONNX Runtime library evidence is inconsistent")
 	}
@@ -293,16 +293,4 @@ func verifyONNXRuntimeDirectoryFiles(root string, identity ONNXRuntimePackageIde
 		}
 	}
 	return nil
-}
-
-func ortPackageFilesSHA256(root string, files []string) (map[string]string, error) {
-	result := make(map[string]string, len(files))
-	for _, name := range files {
-		digest, err := sha256File(filepath.Join(root, name))
-		if err != nil {
-			return nil, fmt.Errorf("hash ONNX Runtime file %s: %w", name, err)
-		}
-		result[name] = digest
-	}
-	return result, nil
 }

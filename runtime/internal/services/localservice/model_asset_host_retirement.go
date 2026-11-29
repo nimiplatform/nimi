@@ -9,6 +9,14 @@ func (s *Service) SetModelAssetHostRetirers(hosts ...localexecution.ModelAssetHo
 	s.modelAssetMutationMu.Lock()
 	defer s.modelAssetMutationMu.Unlock()
 	s.modelAssetHosts = append([]localexecution.ModelAssetHostRetirer(nil), hosts...)
+	s.mu.Lock()
+	s.residentMLXModel = nil
+	for _, host := range hosts {
+		if mlx, ok := host.(interface{ HasVerifiedResidentMLXModel(string, string) bool }); ok {
+			s.residentMLXModel = mlx.HasVerifiedResidentMLXModel
+		}
+	}
+	s.mu.Unlock()
 	for _, host := range s.modelAssetHosts {
 		host.SetModelAssetCleanupCallback(s.retryModelAssetCleanupObligations)
 	}

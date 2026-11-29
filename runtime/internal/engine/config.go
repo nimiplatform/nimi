@@ -100,15 +100,16 @@ type ManagedImageBackendDependencyStatus struct {
 }
 
 type EngineBinaryDependencyStatus struct {
-	Engine           string
-	Version          string
-	BinaryPath       string
-	BinarySizeBytes  int64
-	SHA256           string
-	Platform         string
-	AssetName        string
-	AcceleratorPlane string
-	Detail           string
+	PackageFileSHA256 map[string]string
+	Engine            string
+	Version           string
+	BinaryPath        string
+	BinarySizeBytes   int64
+	SHA256            string
+	Platform          string
+	AssetName         string
+	AcceleratorPlane  string
+	Detail            string
 }
 
 // CheckSyncNextAction is the closed, Runtime-owned Check & Sync next-action

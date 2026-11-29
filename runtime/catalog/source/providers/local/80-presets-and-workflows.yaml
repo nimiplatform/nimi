@@ -490,12 +490,12 @@ loadout_recipes:
           format: gguf
           gguf_architectures: [gemma-embedding2]
   - recipe_id: voxcpm2
-    revision: "2"
+    revision: "3"
     title: VoxCPM2 speech synthesis
     capability_contract: audio.synthesize
     implementation_id: local.audio.synthesize.voxcpm
     driver_id: nimi.runtime.driver.voxcpm
-    driver_dialect: voxcpm/audio-synthesize/v1
+    driver_dialect: voxcpm/audio-synthesize/v2
     default_options: {}
     supported_features: []
     custody: []

@@ -31,6 +31,10 @@ func prepareBasicPitchMono22050(ctx context.Context, sourcePath string, processo
 	if err != nil {
 		return nil, fmt.Errorf("inspect Basic Pitch canonical source: %w", err)
 	}
+	return basicPitchSamplesFromCanonical(ctx, sourcePath, facts, processor)
+}
+
+func basicPitchSamplesFromCanonical(ctx context.Context, sourcePath string, facts audiomedia.Facts, processor *audiomedia.Processor) ([]float32, error) {
 	if facts.SampleRateHz < audiomedia.MinSampleRate || facts.SampleRateHz > audiomedia.MaxSampleRate ||
 		(facts.Channels != 1 && facts.Channels != 2) ||
 		facts.FrameCount == 0 || facts.FrameCount > uint64(facts.SampleRateHz)*audiomedia.MaxSeconds {
@@ -158,7 +162,7 @@ func inferBasicPitchWithClient(ctx context.Context, client *ortworker.Client, mo
 
 	originalLength := len(audio)
 	overlap := basicPitchOverlapFrames * basicPitchFFTHop // 7680
-	halfOverlap := overlap / 2                          // 3840
+	halfOverlap := overlap / 2                            // 3840
 	padded := make([]float32, halfOverlap+originalLength)
 	copy(padded[halfOverlap:], audio)
 

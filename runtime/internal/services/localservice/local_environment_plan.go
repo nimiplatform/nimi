@@ -27,18 +27,18 @@ const (
 )
 
 const (
-	localEnvironmentFamilyCUDA             = "accelerator.cuda.runtime"
-	localEnvironmentFamilyNativeLlama      = "native-engine-package.llama"
-	localEnvironmentFamilyNativeSDCPP      = "native-engine-package.stablediffusion-ggml"
+	localEnvironmentFamilyCUDA              = "accelerator.cuda.runtime"
+	localEnvironmentFamilyNativeLlama       = "native-engine-package.llama"
+	localEnvironmentFamilyNativeSDCPP       = "native-engine-package.stablediffusion-ggml"
 	localEnvironmentFamilyNativeAudioCPP    = "native-engine-package.audio-cpp"
 	localEnvironmentFamilyNativeONNXRuntime = "native-engine-package.onnxruntime"
 	localEnvironmentFamilyESpeakNG          = "native-library.espeak-ng"
-	localEnvironmentFamilyMediaCodec       = "native-tool.media-codec"
-	localEnvironmentFamilyPythonUV         = "python.tool.uv"
-	localEnvironmentFamilyPythonRuntime    = "python.runtime"
-	localEnvironmentFamilyPythonVenv       = "python.venv"
-	localEnvironmentFamilyPythonPackageSet = "python.package-set"
-	localEnvironmentFamilyPythonTorchWheel = "python.torch-wheel"
+	localEnvironmentFamilyMediaCodec        = "native-tool.media-codec"
+	localEnvironmentFamilyPythonUV          = "python.tool.uv"
+	localEnvironmentFamilyPythonRuntime     = "python.runtime"
+	localEnvironmentFamilyPythonVenv        = "python.venv"
+	localEnvironmentFamilyPythonPackageSet  = "python.package-set"
+	localEnvironmentFamilyPythonTorchWheel  = "python.torch-wheel"
 )
 
 type localEnvironmentPlanRequest struct {
@@ -105,13 +105,8 @@ func localEnvironmentTargetForDriver(driver capabilitydriver.Driver, host localE
 		}
 		return "", "", false
 	case capabilitydriver.BasicPitchDriver:
-		if strings.EqualFold(host.OS, "windows") && strings.EqualFold(host.Arch, "amd64") {
+		if _, err := engine.ONNXRuntimePackageForPlatform(localEnvironmentPlatformTuple(host)); err == nil {
 			return "local-music-notes", engine.ONNXRuntimeCPUConsumerID, true
-		}
-		return "", "", false
-	case capabilitydriver.BasicPitchPythonDriver:
-		if strings.EqualFold(host.OS, "darwin") && strings.EqualFold(host.Arch, "arm64") {
-			return "local-music-notes-python", engine.BasicPitchConsumerID, true
 		}
 		return "", "", false
 	case capabilitydriver.HyperSwapImageDriver, capabilitydriver.HyperSwapVideoDriver:
@@ -181,7 +176,14 @@ func localEnvironmentTargetForDriver(driver capabilitydriver.Driver, host localE
 	case capabilitydriver.Qwen3TTSDriver, capabilitydriver.Qwen3VoiceCreateDriver, capabilitydriver.Qwen3VoiceLibraryDriver:
 		return "local-speech", "speech.qwen3-tts.python", true
 	case capabilitydriver.VoxCPMDriver:
-		return "local-speech", "speech.voxcpm.python", true
+		switch localEnvironmentPlatformTuple(host) {
+		case "darwin/arm64":
+			return mlxVoxCPMPackID, capabilitydriver.VoxCPMMLXConsumerID, true
+		case "windows/amd64":
+			return "local-speech", "speech.voxcpm.python", true
+		default:
+			return "", "", false
+		}
 	case capabilitydriver.Qwen3ASRDriver:
 		return "local-speech", "speech.qwen3-asr.python", true
 	case capabilitydriver.Qwen3ASRTransformersDriver, capabilitydriver.Qwen3ASRAlignedDriver:
@@ -438,7 +440,7 @@ func localEnvironmentDependencyStorageCategory(family string) string {
 	switch family {
 	case localEnvironmentFamilyCUDA, localEnvironmentFamilyMediaCodec, localEnvironmentFamilyESpeakNG, localEnvironmentFamilyPythonUV, localEnvironmentFamilyPythonTorchWheel:
 		return "dependencies"
-	case localEnvironmentFamilyNativeLlama, localEnvironmentFamilyNativeSDCPP, localEnvironmentFamilyNativeAudioCPP, localEnvironmentFamilyNativeONNXRuntime, localEnvironmentFamilyNativeSherpaONNX,
+	case localEnvironmentFamilyNativeLlama, localEnvironmentFamilyNativeSDCPP, localEnvironmentFamilyNativeAudioCPP, localEnvironmentFamilyNativeONNXRuntime, localEnvironmentFamilyNativeSherpaONNX, capabilitydriver.VoxCPMMLXDependencyFamily,
 		localEnvironmentFamilyPythonRuntime, localEnvironmentFamilyPythonVenv, localEnvironmentFamilyPythonPackageSet:
 		return "environments"
 	default:
@@ -587,6 +589,13 @@ func (s *Service) resolveLocalEnvironmentDependencyWithID(def localComputePackDe
 			return dep
 		}
 	}
+	if family == localEnvironmentFamilyNativeMLX {
+		if _, err := engine.MLXPackageForPlatform(platformTuple); err != nil || consumerScope != capabilitydriver.VoxCPMMLXConsumerID {
+			dep.State, dep.SourceKind, dep.ReasonCode = localEnvironmentStateUnsupported, localEnvironmentSourceUnavailable, "LOCAL_ENVIRONMENT_DEPENDENCY_UNSUPPORTED"
+			dep.ConfirmationRequired = false
+			return dep
+		}
+	}
 	if family == localEnvironmentFamilyNativeSherpaONNX {
 		if _, err := engine.SherpaPackageForPlatform(platformTuple); err != nil || !stringSliceContains(sherpaONNXSelectedConsumersForPlatform(platformTuple), consumerScope) {
 			dep.State, dep.SourceKind, dep.ReasonCode = localEnvironmentStateUnsupported, localEnvironmentSourceUnavailable, "LOCAL_ENVIRONMENT_DEPENDENCY_UNSUPPORTED"
@@ -701,7 +710,7 @@ func (s *Service) resolveLocalEnvironmentDependencyWithID(def localComputePackDe
 }
 
 func (s *Service) resolveExpandedLocalEnvironmentDependencies(def localComputePackDefinition, family string, required bool, hostState localEnvironmentHostProfileState, platformTuple string, runtimeDataRoot string, consumerScope string) ([]localEnvironmentPlanDependency, bool) {
-	if def.PackID != "local-speech" && def.PackID != sherpaSpeechDiarizedPackID && def.PackID != "local-vision" && def.PackID != "local-face-swap" && def.PackID != "local-nlp" && def.PackID != "local-nlp-transformer" && def.PackID != "local-music-notes-python" && def.PackID != "local-audio-separation" && def.PackID != localDecisionPackID {
+	if def.PackID != "local-speech" && def.PackID != sherpaSpeechDiarizedPackID && def.PackID != "local-vision" && def.PackID != "local-face-swap" && def.PackID != "local-nlp" && def.PackID != "local-nlp-transformer" && def.PackID != "local-audio-separation" && def.PackID != localDecisionPackID {
 		return nil, false
 	}
 	if family != localEnvironmentFamilyPythonUV &&
@@ -721,9 +730,6 @@ func (s *Service) resolveExpandedLocalEnvironmentDependencies(def localComputePa
 	}
 	if def.PackID == "local-audio-separation" {
 		consumers = []string{engine.SpleeterConsumerID}
-	}
-	if def.PackID == "local-music-notes-python" {
-		consumers = []string{engine.BasicPitchConsumerID}
 	}
 	if def.PackID == "local-nlp" {
 		consumers = []string{engine.TextAnnotationConsumerID}
@@ -913,10 +919,10 @@ func localComputePackByID(packID string) (localComputePackDefinition, bool) {
 
 func localComputePackDefinitions() []localComputePackDefinition {
 	return []localComputePackDefinition{
+		{PackID: mlxVoxCPMPackID, ProductLabel: "VoxCPM2 speech synthesis", RequiredDependencyFamilies: []string{localEnvironmentFamilyNativeMLX}, CloudOnlyImpact: "none"},
 		{PackID: "local-music-native-cpu", ProductLabel: "Local singing voice conversion", RequiredDependencyFamilies: []string{localEnvironmentFamilyNativeAudioCPP}, CloudOnlyImpact: "none"},
 		{PackID: "local-audio-separation", ProductLabel: "Audio separation", RequiredDependencyFamilies: []string{localEnvironmentFamilyPythonUV, localEnvironmentFamilyPythonRuntime, localEnvironmentFamilyPythonVenv, localEnvironmentFamilyPythonPackageSet}, CloudOnlyImpact: "none"},
 		{PackID: "local-music-notes", ProductLabel: "Music note estimation", RequiredDependencyFamilies: []string{localEnvironmentFamilyNativeONNXRuntime, localEnvironmentFamilyMediaCodec}, CloudOnlyImpact: "none"},
-		{PackID: "local-music-notes-python", ProductLabel: "Music note estimation (macOS Python)", RequiredDependencyFamilies: []string{localEnvironmentFamilyPythonUV, localEnvironmentFamilyPythonRuntime, localEnvironmentFamilyPythonVenv, localEnvironmentFamilyPythonPackageSet}, CloudOnlyImpact: "none"},
 		{
 			PackID: "local-nlp", ProductLabel: "Language analysis",
 			RequiredDependencyFamilies: []string{localEnvironmentFamilyPythonUV, localEnvironmentFamilyPythonRuntime, localEnvironmentFamilyPythonVenv, localEnvironmentFamilyPythonPackageSet},
@@ -1021,6 +1027,8 @@ func defaultLocalEnvironmentDependencyID(packID string, family string) string {
 		return "audio.cpp.package"
 	case localEnvironmentFamilyNativeONNXRuntime:
 		return engine.ONNXRuntimeDependencyID
+	case localEnvironmentFamilyNativeMLX:
+		return engine.MLXDependencyID
 	case localEnvironmentFamilyNativeSherpaONNX:
 		return sherpaONNXPackageDependencyID
 	case localEnvironmentFamilyMediaCodec:
@@ -1050,7 +1058,7 @@ func localPythonAcceleratorPlaneForPack(packID string, consumer string, host loc
 }
 
 func localPythonAcceleratorPlane(consumer string, host localEnvironmentHostProfileState) string {
-	if strings.TrimSpace(consumer) != engine.TextAnnotationConsumerID && strings.TrimSpace(consumer) != engine.TextAnnotationTrfConsumerID && strings.TrimSpace(consumer) != engine.BasicPitchConsumerID && strings.TrimSpace(consumer) != engine.SpleeterConsumerID && localEnvironmentHostSupportsCUDA(host) {
+	if strings.TrimSpace(consumer) != engine.TextAnnotationConsumerID && strings.TrimSpace(consumer) != engine.TextAnnotationTrfConsumerID && strings.TrimSpace(consumer) != engine.SpleeterConsumerID && localEnvironmentHostSupportsCUDA(host) {
 		return "cuda"
 	}
 	return "cpu"

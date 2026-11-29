@@ -16,13 +16,8 @@ OUT_DIR_RAW="${1:-${REPO_ROOT}/.nimi/local/mlx-runner-arm64}"
 mkdir -p "${OUT_DIR_RAW}"
 OUT_DIR="$(cd "${OUT_DIR_RAW}" && pwd)"
 DERIVED_DATA="${OUT_DIR}/.derived-data"
-SIGN_IDENTITY="${NIMI_MACOS_APPLICATION_SIGNING_IDENTITY:-}"
-TEAM_ID="${NIMI_MACOS_TEAM_ID:-}"
-SIGNING_IDENTIFIER="ai.nimi.runtime.mlx-runner"
-RUNTIME_ENTITLEMENTS="${REPO_ROOT}/apps/desktop/macos/entitlements/runtime.plist"
-
 echo "[mlx-build] verifying pure core unit tests..." >&2
-(cd "${PACKAGE_DIR}" && swift test --filter NimiMLXRunnerCoreTests)
+(cd "${PACKAGE_DIR}" && swift test --force-resolved-versions --filter NimiMLXRunnerCoreTests)
 
 echo "[mlx-build] building nimi-mlx-runner + Metal shaders via xcodebuild (Release, arm64)..." >&2
 (
@@ -30,12 +25,26 @@ echo "[mlx-build] building nimi-mlx-runner + Metal shaders via xcodebuild (Relea
   xcodebuild build \
     -scheme nimi-mlx-runner \
     -destination "platform=macOS,arch=arm64" \
+    -onlyUsePackageVersionsFromResolvedFile \
     -configuration Release \
     -derivedDataPath "${DERIVED_DATA}" \
+    MACOSX_DEPLOYMENT_TARGET=26.0 \
+    ENABLE_CODE_COVERAGE=NO \
     ONLY_ACTIVE_ARCH=YES \
     ARCHS=arm64 \
     CODE_SIGNING_ALLOWED=NO
 )
+
+for pin in \
+  "mlx-audio-swift ff174ab2e961aa7516dedecf273be54c24b6426d" \
+  "mlx-swift 7ede4fd6d05f63305c1c0ebf4f8c1909a637c574"; do
+  read -r package revision <<<"${pin}"
+  actual="$(git -C "${DERIVED_DATA}/SourcePackages/checkouts/${package}" rev-parse HEAD)"
+  if [[ "${actual}" != "${revision}" ]]; then
+    echo "error: ${package} revision mismatch: expected=${revision} actual=${actual}" >&2
+    exit 1
+  fi
+done
 
 BUILD_PRODUCTS="${DERIVED_DATA}/Build/Products/Release"
 RUNNER_SRC="${BUILD_PRODUCTS}/nimi-mlx-runner"
@@ -76,24 +85,10 @@ if [[ "${ARCHS}" != "arm64" ]]; then
   exit 1
 fi
 
-if [[ -n "${SIGN_IDENTITY}" ]]; then
-  echo "[mlx-build] signing nimi-mlx-runner with Hardened Runtime + Library Validation..." >&2
-  /usr/bin/codesign --force --sign "${SIGN_IDENTITY}" --timestamp \
-    --options runtime \
-    --identifier "${SIGNING_IDENTIFIER}" \
-    --entitlements "${RUNTIME_ENTITLEMENTS}" \
-    "${RUNNER_DST}"
-  /usr/bin/codesign --verify --strict --verbose=4 "${RUNNER_DST}"
-  if [[ -n "${TEAM_ID}" ]]; then
-    DETAIL="$(/usr/bin/codesign --display --verbose=4 "${RUNNER_DST}" 2>&1)"
-    echo "${DETAIL}" | grep -q "^Identifier=${SIGNING_IDENTIFIER}$"
-    echo "${DETAIL}" | grep -q "^TeamIdentifier=${TEAM_ID}$"
-  fi
-  ENTITLEMENTS_OUT="$(/usr/bin/codesign --display --entitlements :- "${RUNNER_DST}" 2>&1)"
-  if echo "${ENTITLEMENTS_OUT}" | grep -q "disable-library-validation"; then
-    echo "error: forbidden disable-library-validation entitlement detected" >&2
-    exit 1
-  fi
+required_swift_libraries="$(xcrun swift-stdlib-tool --print --platform macosx --scan-executable "${RUNNER_DST}")"
+if [[ -n "${required_swift_libraries}" ]]; then
+  echo "error: runner requires unbundled Swift libraries: ${required_swift_libraries}" >&2
+  exit 1
 fi
 
 RUNNER_SHA="$(/usr/bin/shasum -a 256 "${RUNNER_DST}" | awk '{print $1}')"

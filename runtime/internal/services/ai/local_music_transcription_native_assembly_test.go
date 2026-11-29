@@ -10,9 +10,8 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 )
 
-func TestLocalMusicTranscriptionPythonResolvedAssemblyValidation(t *testing.T) {
+func TestNativeMusicTranscriptionResolvedAssemblyValidation(t *testing.T) {
 	root := t.TempDir()
-	profileRoot := filepath.Join(root, "python-profile")
 	ortRoot := filepath.Join(root, "engines", "onnxruntime", capabilitydriver.BasicPitchONNXRuntimeVersion)
 	codecRoot := filepath.Join(root, "dependencies", "media-codec")
 	ffmpegRel, ffprobeRel := "bin/ffmpeg", "bin/ffprobe"
@@ -94,15 +93,6 @@ func TestLocalMusicTranscriptionPythonResolvedAssemblyValidation(t *testing.T) {
 		}
 	}
 
-	validPythonPlan := &capabilitydriver.PythonInvocationPlan{
-		ConsumerID:             capabilitydriver.BasicPitchConsumerID,
-		ProfileRoot:            profileRoot,
-		ProfileDigest:          "prof-digest-1",
-		DriverBundleDigest:     digest,
-		SelectedSourceRecordID: "mac-py-source",
-		InterpreterPath:        filepath.Join(profileRoot, "bin", "python"),
-		ScriptPath:             filepath.Join(profileRoot, "basic_pitch_driver.py"),
-	}
 	validORTPlan := &capabilitydriver.ONNXRuntimeInvocationPlan{
 		PackageVersion:         capabilitydriver.BasicPitchONNXRuntimeVersion,
 		APIVersion:             capabilitydriver.BasicPitchONNXRuntimeAPIVersion,
@@ -124,19 +114,6 @@ func TestLocalMusicTranscriptionPythonResolvedAssemblyValidation(t *testing.T) {
 		},
 	}
 
-	// Active macOS Python Basic Pitch implementation passes validation.
-	macPy := baseAssembly(
-		capabilitydriver.BasicPitchPythonImplementationID,
-		capabilitydriver.BasicPitchPythonDriverID,
-		capabilitydriver.BasicPitchPythonDriverDialect,
-		capabilitydriver.BasicPitchPythonRecipeID,
-		validPythonPlan,
-		nil,
-	)
-	if err := validateLocalResolvedAssembly(macPy); err != nil {
-		t.Fatalf("active macOS Python Basic Pitch ResolvedAssembly rejected: %v", err)
-	}
-
 	// Active native ORT Basic Pitch implementation passes validation.
 	nativeORT := baseAssembly(
 		capabilitydriver.BasicPitchImplementationID,
@@ -150,74 +127,15 @@ func TestLocalMusicTranscriptionPythonResolvedAssemblyValidation(t *testing.T) {
 		t.Fatalf("active native ORT Basic Pitch ResolvedAssembly rejected: %v", err)
 	}
 
-	// Retired pre-cutover Python Basic Pitch identity fails closed.
-	retiredPython := baseAssembly(
-		capabilitydriver.BasicPitchImplementationID,
-		capabilitydriver.BasicPitchPythonDriverID,
-		capabilitydriver.BasicPitchPythonDriverDialect,
-		capabilitydriver.BasicPitchRecipeID,
-		validPythonPlan,
-		nil,
-	)
-	if err := validateLocalResolvedAssembly(retiredPython); err == nil {
-		t.Fatal("retired Python Basic Pitch identity was admitted by validateLocalResolvedAssembly")
-	}
-
-	// Mixed driver/dialect + substrate combinations must fail closed on both branches.
-	for name, mixed := range map[string]*localResolvedAssembly{
-		"python-impl-with-ort-driver-and-python-substrate": baseAssembly(
-			capabilitydriver.BasicPitchPythonImplementationID,
-			capabilitydriver.BasicPitchDriverID,
-			capabilitydriver.BasicPitchDriverDialect,
-			capabilitydriver.BasicPitchPythonRecipeID,
-			validPythonPlan,
-			nil,
-		),
-		"python-impl-with-ort-dialect-and-python-substrate": baseAssembly(
-			capabilitydriver.BasicPitchPythonImplementationID,
-			capabilitydriver.BasicPitchPythonDriverID,
-			capabilitydriver.BasicPitchDriverDialect,
-			capabilitydriver.BasicPitchPythonRecipeID,
-			validPythonPlan,
-			nil,
-		),
-		"ort-impl-with-ort-driver-and-python-substrate": baseAssembly(
-			capabilitydriver.BasicPitchImplementationID,
-			capabilitydriver.BasicPitchDriverID,
-			capabilitydriver.BasicPitchDriverDialect,
-			capabilitydriver.BasicPitchRecipeID,
-			validPythonPlan,
-			nil,
-		),
-		"ort-impl-with-python-driver-and-ort-substrate": baseAssembly(
-			capabilitydriver.BasicPitchImplementationID,
-			capabilitydriver.BasicPitchPythonDriverID,
-			capabilitydriver.BasicPitchPythonDriverDialect,
-			capabilitydriver.BasicPitchRecipeID,
-			nil,
-			validORTPlan,
-		),
-		"ort-impl-with-python-dialect-and-ort-substrate": baseAssembly(
-			capabilitydriver.BasicPitchImplementationID,
-			capabilitydriver.BasicPitchDriverID,
-			capabilitydriver.BasicPitchPythonDriverDialect,
-			capabilitydriver.BasicPitchRecipeID,
-			nil,
-			validORTPlan,
-		),
-		"both-ort-and-python-substrates": baseAssembly(
-			capabilitydriver.BasicPitchImplementationID,
-			capabilitydriver.BasicPitchDriverID,
-			capabilitydriver.BasicPitchDriverDialect,
-			capabilitydriver.BasicPitchRecipeID,
-			validPythonPlan,
-			validORTPlan,
-		),
+	for _, change := range []func(*localResolvedAssembly){
+		func(a *localResolvedAssembly) { a.DriverIdentity.DriverDialect = "wrong-dialect" },
+		func(a *localResolvedAssembly) { a.DriverIdentity.DriverID = "wrong-driver" },
+		func(a *localResolvedAssembly) { a.LoadPlan.Music.Python = &capabilitydriver.PythonInvocationPlan{} },
 	} {
-		t.Run(name, func(t *testing.T) {
-			if err := validateLocalResolvedAssembly(mixed); err == nil {
-				t.Fatalf("mixed Basic Pitch assembly %s was unexpectedly admitted", name)
-			}
-		})
+		a := baseAssembly(capabilitydriver.BasicPitchImplementationID, capabilitydriver.BasicPitchDriverID, capabilitydriver.BasicPitchDriverDialect, capabilitydriver.BasicPitchRecipeID, nil, validORTPlan)
+		change(a)
+		if err := validateLocalResolvedAssembly(a); err == nil {
+			t.Fatal("accepted mismatched native music assembly")
+		}
 	}
 }

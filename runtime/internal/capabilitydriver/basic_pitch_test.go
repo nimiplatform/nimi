@@ -105,7 +105,7 @@ func TestBasicPitchInvocationCapturesNativeONNXRuntimePackage(t *testing.T) {
 		t.Fatal(err)
 	}
 	libPath, err := basicPitchORTLibraryPath(ortRoot, platform)
-	if err != nil || plan.ONNXRuntimeTranscription() == nil || plan.ONNXRuntimeTranscription().LibraryPath != libPath || plan.PythonTranscription() != nil {
+	if err != nil || plan.ONNXRuntimeTranscription() == nil || plan.ONNXRuntimeTranscription().LibraryPath != libPath {
 		t.Fatal("native ONNX Runtime package capture is incorrect", plan.ONNXRuntimeTranscription(), err)
 	}
 	gotCodec := plan.ONNXRuntimeTranscription().MediaCodec
@@ -128,7 +128,7 @@ func TestBasicPitchInvocationCapturesNativeONNXRuntimePackage(t *testing.T) {
 	}
 	// Reject legacy Python dependency sources without fallback.
 	input.DependencySources = []InvocationExactDependencySource{{
-		DependencyFamily: "python.package-set", ConsumerScope: BasicPitchConsumerID,
+		DependencyFamily: "python.package-set", ConsumerScope: "unsupported.python",
 		CanonicalRoot: ortRoot, SelectedSourceRecordID: "legacy-python", Version: "prof",
 		Hashes: map[string]string{"profile_digest": "prof", "driver_bundle_sha256": archiveSHA},
 	}}
@@ -157,11 +157,13 @@ func TestBasicPitchProfileHasOnlyImplementedOutputAndHostCombinations(t *testing
 			t.Fatal("rights file violates the shared positive probe budget")
 		}
 	}
-	requirements, reason := d.ProjectRecipeForHost(BasicPitchRecipeID, nil, nil, "windows/amd64")
-	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || len(requirements) != 1 || requirements[0].GetRequirementId() != BasicPitchRequirementID {
-		t.Fatalf("supported host windows/amd64 lost its exact model requirement: %v", reason)
+	for _, platform := range []string{"windows/amd64", "darwin/arm64"} {
+		requirements, reason := d.ProjectRecipeForHost(BasicPitchRecipeID, nil, nil, platform)
+		if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || len(requirements) != 1 || requirements[0].GetRequirementId() != BasicPitchRequirementID {
+			t.Fatalf("supported host %s lost its exact model requirement: %v", platform, reason)
+		}
 	}
-	for _, platform := range []string{"darwin/arm64", "darwin/amd64", "windows/arm64", "linux/arm64", "linux/amd64"} {
+	for _, platform := range []string{"darwin/amd64", "windows/arm64", "linux/arm64", "linux/amd64"} {
 		if _, reason := d.ProjectRecipeForHost(BasicPitchRecipeID, nil, nil, platform); reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED {
 			t.Fatalf("unsupported or unverified host %s admitted", platform)
 		}

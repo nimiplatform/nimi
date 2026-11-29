@@ -46,7 +46,7 @@ func TestBasicPitchEnvironmentPlanBindsNativeONNXRuntimeAndMediaCodec(t *testing
 		}
 	}
 	for _, unsupported := range []localEnvironmentHostProfileState{
-		{OS: "darwin", Arch: "arm64"},
+		{OS: "windows", Arch: "arm64"},
 		{OS: "darwin", Arch: "amd64"},
 	} {
 		if _, _, ok := localEnvironmentTargetForDriver(capabilitydriver.BasicPitchDriver{}, unsupported); ok {
@@ -54,33 +54,8 @@ func TestBasicPitchEnvironmentPlanBindsNativeONNXRuntimeAndMediaCodec(t *testing
 		}
 	}
 
-	// macOS arm64 retains its official Python v2 path (music-basic-pitch-macos-cpu) until Apple Silicon ORT acceptance passes.
-	macHost := &runtimev1.LocalDeviceProfile{Os: "darwin", Arch: "arm64", Gpu: &runtimev1.LocalGpuProfile{Available: true, Vendor: "apple"}}
-	macPack, macConsumer, macOK := localEnvironmentTargetForDriver(capabilitydriver.BasicPitchPythonDriver{}, localEnvironmentHostProfileFromDeviceProfile(macHost))
-	if !macOK || macPack != "local-music-notes-python" || macConsumer != engine.BasicPitchConsumerID {
-		t.Fatalf("macOS arm64 Python Basic Pitch environment target = (%q, %q, %v)", macPack, macConsumer, macOK)
-	}
-	macPlan := resolveEnvironmentPlanForTest(t, svc, localEnvironmentPlanRequest{PackID: macPack, ConsumerScope: macConsumer, HostProfile: macHost, RuntimeDataRoot: svc.runtimeDataRoot})
-	if macPlan.State == localEnvironmentStateUnsupported {
-		t.Fatalf("macOS arm64 Python Basic Pitch plan is unsupported: %+v", macPlan)
-	}
-	pkgDep := findLocalEnvironmentDependency(t, macPlan, localEnvironmentFamilyPythonPackageSet)
-	if pkgDep.ConsumerScope != engine.BasicPitchConsumerID || !pkgDep.Required || pkgDep.State == localEnvironmentStateUnsupported {
-		t.Fatalf("macOS Python Basic Pitch package-set dependency invalid: %+v", pkgDep)
-	}
-	for _, dep := range macPlan.Dependencies {
-		if dep.DependencyFamily == localEnvironmentFamilyCUDA ||
-			dep.DependencyFamily == localEnvironmentFamilyPythonTorchWheel ||
-			dep.DependencyFamily == localEnvironmentFamilyNativeONNXRuntime ||
-			dep.DependencyFamily == localEnvironmentFamilyNativeAudioCPP {
-			t.Fatalf("unadmitted substrate in macOS Python Basic Pitch plan: %+v", dep)
-		}
-	}
-	if _, _, ok := localEnvironmentTargetForDriver(capabilitydriver.BasicPitchPythonDriver{}, localEnvironmentHostProfileState{OS: "windows", Arch: "amd64"}); ok {
-		t.Fatal("retired Windows Python Basic Pitch environment target was admitted")
-	}
-	if _, _, ok := localEnvironmentTargetForDriver(capabilitydriver.BasicPitchPythonDriver{}, localEnvironmentHostProfileState{OS: "darwin", Arch: "amd64"}); ok {
-		t.Fatal("unsupported Intel Mac Python Basic Pitch environment target was admitted")
+	if pack, consumer, ok := localEnvironmentTargetForDriver(capabilitydriver.BasicPitchDriver{}, localEnvironmentHostProfileState{OS: "darwin", Arch: "arm64"}); !ok || pack != "local-music-notes" || consumer != engine.ONNXRuntimeCPUConsumerID {
+		t.Fatalf("Apple Silicon Basic Pitch native environment unavailable: %q %q", pack, consumer)
 	}
 }
 
@@ -295,90 +270,5 @@ func TestBasicPitchAdmissionRequiresVerifiedONNXRuntimeAndMediaCodec(t *testing.
 	}
 	if mgr.verifyEngineBinaryDependencyCalls != 2 {
 		t.Fatalf("expected 2 fresh ORT owner verification calls across both admissions, got %d", mgr.verifyEngineBinaryDependencyCalls)
-	}
-}
-
-func TestBasicPitchPythonAdmissionPreservesMacOSPathAndRejectsWindows(t *testing.T) {
-	svc := newLocalEnvironmentTestService(t)
-	defer svc.Close()
-
-	macProfile := &runtimev1.LocalDeviceProfile{Os: "darwin", Arch: "arm64"}
-	winProfile := &runtimev1.LocalDeviceProfile{Os: "windows", Arch: "amd64"}
-	pyIdentity := (&capabilitydriver.Identity{
-		ImplementationID: capabilitydriver.BasicPitchPythonImplementationID,
-		DriverID:         capabilitydriver.BasicPitchPythonDriverID,
-		DriverDialect:    capabilitydriver.BasicPitchPythonDriverDialect,
-	}).Proto()
-
-	// Windows must fail closed even before looking up any Python profile.
-	if _, err := svc.resolveSelectedLocalExecutionDependencySourcesWithContextAndProfile(context.Background(), capabilitydriver.MusicTranscribeCapabilityContract, capabilitydriver.BasicPitchPythonDriver{}, pyIdentity, winProfile); err == nil {
-		t.Fatal("retired Windows Python Basic Pitch admission unexpectedly succeeded")
-	}
-
-	// macOS arm64 admits the exact verified music-basic-pitch-macos-cpu package-set.
-	identity, err := engine.ResolvePythonDependencyProfileIdentity(engine.BasicPitchConsumerID, "darwin/arm64", "cpu")
-	if err != nil {
-		t.Fatalf("ResolvePythonDependencyProfileIdentity(darwin/arm64): %v", err)
-	}
-	profileRoot := svc.managedPythonProfileRoot(identity.ProfileDigest)
-	if err := os.MkdirAll(profileRoot, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	staticFiles, err := engine.PythonDependencyProfileStaticFiles(engine.BasicPitchConsumerID, identity)
-	if err != nil {
-		t.Fatalf("PythonDependencyProfileStaticFiles: %v", err)
-	}
-	for _, file := range staticFiles {
-		dst := filepath.Join(profileRoot, filepath.FromSlash(file.RelativePath))
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(dst, file.Content, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	interpreterPath := filepath.Join(profileRoot, "bin", "python")
-	if err := os.MkdirAll(filepath.Dir(interpreterPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(interpreterPath, []byte("python"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	envKey := localEnvironmentPythonProfileKey(localEnvironmentFamilyPythonPackageSet, identity.DependencyID, svc.localEnvironmentRuntimeDataRoot())
-	record := verifiedSelectedSourceRecordForTest(localEnvironmentSelectedSourceRecordState{
-		RecordID:          "mac-basic-pitch-py-selected",
-		DependencyFamily:  localEnvironmentFamilyPythonPackageSet,
-		DependencyID:      identity.DependencyID,
-		EnvironmentKey:    envKey,
-		CanonicalRoot:     profileRoot,
-		Version:           identity.ProfileDigest,
-		VerifiedArtifacts: []string{interpreterPath, filepath.Join(profileRoot, "basic_pitch_driver.py")},
-		Hashes:            pythonDependencyProfileHashes(identity),
-		LastVerifiedAt:    "2026-11-29T00:00:00Z",
-	})
-	record.SelectedConsumers = nil
-	record = svc.upsertLocalEnvironmentSelectedSourceRecord(record)
-	svc.mu.Lock()
-	svc.localEnvironmentDependencyJobs["job-mac-basic-pitch-py"] = localEnvironmentDependencyJobState{
-		JobID:                  "job-mac-basic-pitch-py",
-		DependencyFamily:       localEnvironmentFamilyPythonPackageSet,
-		DependencyID:           identity.DependencyID,
-		ConsumerScope:          engine.BasicPitchConsumerID,
-		EnvironmentKey:         envKey,
-		State:                  localEnvironmentStateReadyManaged,
-		SourceKind:             localEnvironmentSourceManaged,
-		CanonicalRoot:          profileRoot,
-		SelectedSourceRecordID: record.RecordID,
-		UpdatedAt:              "2026-11-29T00:00:00Z",
-	}
-	svc.mu.Unlock()
-
-	sources, err := svc.resolveSelectedLocalExecutionDependencySourcesWithContextAndProfile(context.Background(), capabilitydriver.MusicTranscribeCapabilityContract, capabilitydriver.BasicPitchPythonDriver{}, pyIdentity, macProfile)
-	if err != nil {
-		_, _, ok, detail := svc.selectedPythonPackageSetSourceForConsumerOnHost(engine.BasicPitchConsumerID, func(root string) string { return filepath.Join(root, "basic_pitch_driver.py") }, macProfile)
-		t.Fatalf("macOS arm64 Python Basic Pitch admission failed (ok=%v detail=%q): %v", ok, detail, err)
-	}
-	if len(sources) != 1 || sources[0].DependencyFamily != localEnvironmentFamilyPythonPackageSet || sources[0].ConsumerScope != engine.BasicPitchConsumerID || sources[0].CanonicalRoot != profileRoot {
-		t.Fatalf("unexpected macOS Python Basic Pitch dependency sources: %+v", sources)
 	}
 }

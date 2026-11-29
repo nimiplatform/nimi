@@ -31,6 +31,3 @@ var speechDemucsDriverScript string
 
 //go:embed assets/voxcpm_driver.py
 var speechVoxCPMDriverScript string
-
-//go:embed assets/voxcpm_mlx_driver.py
-var speechVoxCPMMLXDriverScript string

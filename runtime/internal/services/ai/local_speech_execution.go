@@ -225,7 +225,7 @@ func (s *Service) captureLocalSpeechEffectiveInputs(ctx context.Context, head *r
 			effective.stagingPaths = append(effective.stagingPaths, stagingPath)
 			effective.streamMode = speechDriver.SpeechStreamMode()
 		case capabilitydriver.SpeechSynthesizeInvocationDriver:
-			plan, planErr := speechDriver.PlanSpeechSynthesizeInvocation(capabilitydriver.SpeechSynthesizeInvocationInput{RecipeID: selected.RecipeID, PortableConfig: portable, ExactBindings: append([]capabilitydriver.InvocationExactBinding(nil), exactBindings...), Request: spec, References: references})
+			plan, planErr := speechDriver.PlanSpeechSynthesizeInvocation(capabilitydriver.SpeechSynthesizeInvocationInput{DependencySources: invocationExactDependencySources(selected.ExactDependencySources), RecipeID: selected.RecipeID, PortableConfig: portable, ExactBindings: append([]capabilitydriver.InvocationExactBinding(nil), exactBindings...), Request: spec, References: references})
 			if planErr != nil {
 				return nil, localSpeechInvocationError(planErr)
 			}
@@ -399,7 +399,7 @@ func (s *Service) localSpeechEffectiveInputsFromResolvedAssembly(assembly *local
 			effective.stagingPaths = append(effective.stagingPaths, captured.StagingWAVPath)
 			effective.streamMode = speechDriver.SpeechStreamMode()
 		case capabilitydriver.SpeechSynthesizeInvocationDriver:
-			effective.synthesizePlan, err = speechDriver.PlanSpeechSynthesizeInvocation(capabilitydriver.SpeechSynthesizeInvocationInput{RecipeID: assembly.RecipeID, PortableConfig: portable, ExactBindings: bindings, Request: request, References: &capabilitydriver.SpeechReferenceInputs{IdentityAudio: assembly.Request.BinaryInput, PerformanceAudio: assembly.Request.ReferenceInput}})
+			effective.synthesizePlan, err = speechDriver.PlanSpeechSynthesizeInvocation(capabilitydriver.SpeechSynthesizeInvocationInput{DependencySources: resolvedAssemblyExactDependencySources(assembly), RecipeID: assembly.RecipeID, PortableConfig: portable, ExactBindings: bindings, Request: request, References: &capabilitydriver.SpeechReferenceInputs{IdentityAudio: assembly.Request.BinaryInput, PerformanceAudio: assembly.Request.ReferenceInput}})
 			effective.streamMode = speechDriver.SpeechStreamMode()
 		default:
 			return nil, fmt.Errorf("captured local speech synthesis Driver has no invocation contract")
@@ -832,7 +832,11 @@ func (s *Service) executeCapturedLocalSpeech(ctx context.Context, effective *loc
 				SizeBytes:  result.SizeBytes,
 				Metadata:   nimillm.ToStruct(map[string]any{"loadout_id": effective.loadoutID}),
 			}
-			return []*runtimev1.ScenarioArtifact{artifact}, map[string]*capabilitydriver.ArtifactBody{artifactID: body}, result.Usage, nil
+			usage := result.Usage
+			if usage == nil && result.ComputeMS > 0 {
+				usage = &runtimev1.UsageStats{ComputeMs: result.ComputeMS}
+			}
+			return []*runtimev1.ScenarioArtifact{artifact}, map[string]*capabilitydriver.ArtifactBody{artifactID: body}, usage, nil
 		}
 		if len(result.AudioBytes) == 0 {
 			return nil, nil, nil, localExecutionError(&localexecution.ExecutionError{Kind: localexecution.FailureInference, Err: fmt.Errorf("local speech synthesis returned no audio")})

@@ -28,11 +28,6 @@ type MusicTranscriptionInvocationDriver interface {
 	PlanMusicTranscriptionInvocation(MusicTranscriptionInvocationInput) (*MusicInvocationPlan, error)
 }
 
-type PythonMusicTranscriptionDriver interface {
-	MusicTranscriptionInvocationDriver
-	MusicPythonConsumerID() string
-}
-
 type ONNXRuntimeMusicTranscriptionDriver interface {
 	MusicTranscriptionInvocationDriver
 	MusicONNXRuntimeConsumerID() string
@@ -89,14 +84,6 @@ type ONNXRuntimeInvocationPlan struct {
 	MediaCodec             *MediaCodecInvocationPlan
 }
 
-func (p *MusicInvocationPlan) PythonTranscription() *PythonInvocationPlan {
-	if p == nil || p.musicPython == nil {
-		return nil
-	}
-	value := *p.musicPython
-	return &value
-}
-
 func (p *MusicInvocationPlan) ONNXRuntimeTranscription() *ONNXRuntimeInvocationPlan {
 	if p == nil || p.musicORT == nil {
 		return nil
@@ -113,15 +100,15 @@ func (p *MusicInvocationPlan) PrimaryStagingOutputPath() string {
 		return ""
 	}
 	if p.transcription != nil {
-		if p.musicPython != nil || p.musicORT != nil {
-			return p.transcription.eventsPath
-		}
 		return p.transcription.scorePath
 	}
 	return p.stagingWAVPath
 }
 
 func (p *MusicInvocationPlan) StagingDirectory() string {
+	if p != nil && p.musicORT != nil {
+		return filepath.Dir(p.TranscriptionSourcePath())
+	}
 	if p == nil || p.PrimaryStagingOutputPath() == "" {
 		return ""
 	}
@@ -129,7 +116,7 @@ func (p *MusicInvocationPlan) StagingDirectory() string {
 }
 
 func (p *MusicInvocationPlan) StagingOutputPaths() []string {
-	if p == nil {
+	if p == nil || p.musicORT != nil {
 		return nil
 	}
 	if p.transcription != nil {

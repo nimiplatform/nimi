@@ -72,7 +72,7 @@ func (m *Manager) inspectEnvironmentRoots(ctx context.Context, dataRoot, platfor
 			Kind: "engine_package", Reference: string(entry.Engine) + "/" + entry.Version,
 			Status: "unavailable", Reason: "ENGINE_REGISTRY_EVIDENCE_INCOMPLETE",
 		}
-		if entry.Engine == EngineLlama || entry.Engine == EngineAudioCPP || entry.Engine == EngineONNXRuntime || entry.Engine == EngineSherpaONNX {
+		if entry.Engine == EngineLlama || entry.Engine == EngineAudioCPP || entry.Engine == EngineONNXRuntime || entry.Engine == EngineSherpaONNX || entry.Engine == EngineMLX {
 			claimedEnvironmentEntries[string(entry.Engine)] = struct{}{}
 		}
 		if _, rebased := rebasedEntries[registryKey(entry.Engine, entry.Version)]; rebased {
@@ -300,6 +300,10 @@ func (m *Manager) checkSyncEngineRelease(entry *RegistryEntry) (retired bool, er
 		_, err = verifyAudioCppRecordedFiles(entry, identity)
 		return true, err
 	case EngineONNXRuntime:
+		if _, bundled := BundledInferencePaths(EngineONNXRuntime); bundled {
+			_, err := InspectBundledInferencePackage(EngineONNXRuntime)
+			return entry.Version != ONNXRuntimePackageVersion, err
+		}
 		if entry.Version == ONNXRuntimePackageVersion {
 			_, err := m.onnxRuntimeStatusFromRegistryEntry(entry)
 			return false, err
@@ -326,6 +330,9 @@ func (m *Manager) checkSyncEngineRelease(entry *RegistryEntry) (retired bool, er
 		sort.Strings(identity.AdmittedFiles)
 		_, err = verifyONNXRuntimeRecordedFiles(entry, identity)
 		return true, err
+	case EngineMLX:
+		_, err := InspectBundledInferencePackage(EngineMLX)
+		return entry.Version != MLXPackageVersion, err
 	case EngineSherpaONNX:
 		return m.checkSyncSherpaONNXRelease(entry)
 	default:

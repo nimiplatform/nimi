@@ -385,7 +385,7 @@ def registered_speech_model_state(payload: dict[str, Any]) -> SpeechModelState:
     expected_backend = str(facts["backend"])
     if driver_kind == "voxcpm":
         expected_backend = os.environ.get(VOXCPM_BACKEND_ENV, "").strip().lower()
-        if expected_backend not in {"standard", "mlx"}:
+        if expected_backend != "standard":
             raise ValueError("speech model registration VoxCPM backend is unavailable")
     if backend != expected_backend:
         raise ValueError("speech model registration backend does not match the configured Driver")
@@ -665,7 +665,7 @@ def build_host_state() -> HostState:
     qwen3_asr_transformers_driver_state = driver_command_state(QWEN3_ASR_TRANSFORMERS_DRIVER_ENV, "qwen3_asr_transformers")
     voxcpm_driver_state = driver_command_state(VOXCPM_DRIVER_ENV, "voxcpm")
     voxcpm_backend = os.environ.get(VOXCPM_BACKEND_ENV, "").strip().lower()
-    if voxcpm_driver_state[0] and voxcpm_backend not in {"standard", "mlx"}:
+    if voxcpm_driver_state[0] and voxcpm_backend != "standard":
         voxcpm_driver_state = (voxcpm_driver_state[0], False, "voxcpm backend is not configured")
     models: list[SpeechModelState] = []
     if not qwen3_tts_driver_state[0] and not qwen3_asr_driver_state[0] and not qwen3_asr_transformers_driver_state[0] and not voxcpm_driver_state[0] and not demucs_state[0] and not whisper_state[0]:

@@ -22,6 +22,10 @@ func guardSupervisorProcessOwner(_ *exec.Cmd, _ time.Duration) (*os.File, *super
 	return nil, nil, nil
 }
 
+func guardStdioWorkerOwner(cmd *exec.Cmd, grace time.Duration) (*os.File, *supervisorOwnerRelease, error) {
+	return guardSupervisorProcessOwner(cmd, grace)
+}
+
 func (*supervisorOwnerRelease) release() {}
 
 type supervisorProcessLifecycle struct {

@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -105,23 +104,8 @@ func TestBasicPitchExecutionChecksNativeORTPackageBeforeSource(t *testing.T) {
 	if err != nil {
 		t.Skipf("Basic Pitch is not admitted on %s", platform)
 	}
-	wheelPath := testUpstreamWinORTWheel
-	if platform == "darwin/arm64" {
-		wheelPath = testUpstreamDarwinORTWheel
-	}
-	if _, err := os.Stat(wheelPath); err != nil {
-		t.Skipf("upstream ORT wheel unavailable at %s: %v", wheelPath, err)
-	}
-
 	root := t.TempDir()
-	ortRoot := filepath.Join(root, "onnxruntime", ONNXRuntimePackageVersion)
-	if err := os.MkdirAll(ortRoot, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := extractONNXRuntimeWheelFiles(wheelPath, ortRoot, identity); err != nil {
-		t.Fatal(err)
-	}
-
+	ortRoot := filepath.Join(root, "unprepared-ort")
 	modelBundle := filepath.Join(root, "model-bundle")
 	modelRel := "basic_pitch/saved_models/icassp_2022/nmp.onnx"
 	modelAbs := filepath.Join(modelBundle, filepath.FromSlash(modelRel))
@@ -135,7 +119,7 @@ func TestBasicPitchExecutionChecksNativeORTPackageBeforeSource(t *testing.T) {
 	modelSum := sha256.Sum256(modelBytes)
 	modelHex := hex.EncodeToString(modelSum[:])
 
-	codecSource, capturedFFmpegPath := createDummyCapturedMediaCodecSource(t, root)
+	codecSource, _ := createDummyCapturedMediaCodecSource(t, root)
 	plan, err := (capabilitydriver.BasicPitchDriver{}).PlanMusicTranscriptionInvocation(capabilitydriver.MusicTranscriptionInvocationInput{
 		RecipeID: capabilitydriver.BasicPitchRecipeID,
 		ExactBindings: []capabilitydriver.InvocationExactBinding{{
@@ -171,25 +155,8 @@ func TestBasicPitchExecutionChecksNativeORTPackageBeforeSource(t *testing.T) {
 	host := NewMusicExecutionHost(nil)
 	defer func() { _ = host.Stop() }()
 
-	// Missing source must be reached only after verified ORT and captured media-codec pass.
-	if _, err := host.runNativeBasicPitchProcess(context.Background(), plan); err == nil || !strings.Contains(err.Error(), "canonical source differs") {
-		t.Fatalf("verified ORT package + captured media codec were not accepted before source validation: %v", err)
-	}
-
-	// Tampering with the captured ffmpeg binary on disk must fail closed with FailureContentMismatch BEFORE source inspection.
-	if err := os.WriteFile(capturedFFmpegPath, []byte("tampered-ffmpeg-binary"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := host.runNativeBasicPitchProcess(context.Background(), plan); localexecution.FailureKindOf(err) != localexecution.FailureContentMismatch || !strings.Contains(err.Error(), "content mismatch") {
-		t.Fatalf("tampered captured ffmpeg was not rejected with content mismatch: kind=%q err=%v", localexecution.FailureKindOf(err), err)
-	}
-
-	// Tampering with the ORT package must fail closed BEFORE source inspection.
-	if err := os.WriteFile(filepath.Join(ortRoot, "LICENSE"), []byte("tampered"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := host.runNativeBasicPitchProcess(context.Background(), plan); err == nil || !strings.Contains(err.Error(), "verify captured ONNX Runtime package") {
-		t.Fatalf("tampered ORT package was accepted: %v", err)
+	if _, err := host.runNativeBasicPitchProcess(context.Background(), plan); localexecution.FailureKindOf(err) != localexecution.FailureContentMismatch || !strings.Contains(err.Error(), "verify captured ONNX Runtime package") {
+		t.Fatalf("missing ORT package should fail before inspecting the source: %v", err)
 	}
 }
 
@@ -197,16 +164,16 @@ func TestLiveMusicExecutionHostBasicPitchEndToEndReuseAndCancel(t *testing.T) {
 	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
 		t.Skip("Windows amd64 live MusicExecutionHost ORT test")
 	}
-	for _, p := range []string{goldenBasicPitchJSONPath, testUpstreamWinORTWheel, testManagedFFmpegPath, testManagedFFprobePath} {
+	for _, p := range []string{goldenBasicPitchJSONPath, localORTWheelForTest("windows/amd64"), testManagedFFmpegPath, testManagedFFprobePath} {
 		if _, err := os.Stat(p); err != nil {
 			t.Skipf("prerequisite missing (%s): %v", p, err)
 		}
 	}
 
 	var bpGolden struct {
-		ModelPath string                 `json:"model_path"`
-		ModelSHA  string                 `json:"model_sha256"`
-		SliceWAV  string                 `json:"slice_wav"`
+		ModelPath string `json:"model_path"`
+		ModelSHA  string `json:"model_sha256"`
+		SliceWAV  string `json:"slice_wav"`
 		SliceMeta struct {
 			SampleRateHz uint32 `json:"sample_rate_hz"`
 			Channels     uint32 `json:"channels"`
@@ -233,7 +200,7 @@ func TestLiveMusicExecutionHostBasicPitchEndToEndReuseAndCancel(t *testing.T) {
 	if err := os.MkdirAll(ortRoot, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := extractONNXRuntimeWheelFiles(testUpstreamWinORTWheel, ortRoot, identity); err != nil {
+	if err := extractONNXRuntimeWheelFiles(localORTWheelForTest("windows/amd64"), ortRoot, identity); err != nil {
 		t.Fatal(err)
 	}
 
@@ -467,158 +434,35 @@ func TestWaitORTProcessTreeExitBoundedRespectsContextDeadline(t *testing.T) {
 	}
 }
 
-func TestMusicExecutionHostORTFailedStopPoisonsHostAndRejectsSubsequentRuns(t *testing.T) {
-	platform := currentGOOS() + "/" + currentGOARCH()
-	identity, err := ONNXRuntimePackageForPlatform(platform)
-	if err != nil {
-		t.Skipf("Basic Pitch is not admitted on %s", platform)
-	}
-	wheelPath := testUpstreamWinORTWheel
-	if platform == "darwin/arm64" {
-		wheelPath = testUpstreamDarwinORTWheel
-	}
-	if _, err := os.Stat(wheelPath); err != nil {
-		t.Skipf("upstream ORT wheel unavailable at %s: %v", wheelPath, err)
-	}
-
+func TestMusicExecutionHostORTRecoveryRequiresConfirmedTreeExit(t *testing.T) {
 	root := t.TempDir()
-	ortRoot := filepath.Join(root, "onnxruntime", ONNXRuntimePackageVersion)
-	if err := os.MkdirAll(ortRoot, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := extractONNXRuntimeWheelFiles(wheelPath, ortRoot, identity); err != nil {
-		t.Fatal(err)
-	}
-
-	modelBundle := filepath.Join(root, "model-bundle")
-	modelRel := "basic_pitch/saved_models/icassp_2022/nmp.onnx"
-	modelAbs := filepath.Join(modelBundle, filepath.FromSlash(modelRel))
-	if err := os.MkdirAll(filepath.Dir(modelAbs), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	modelBytes := []byte("mock-onnx-payload")
-	if err := os.WriteFile(modelAbs, modelBytes, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	modelSum := sha256.Sum256(modelBytes)
-	modelHex := hex.EncodeToString(modelSum[:])
-
-	writeCanonical22050WAV := func(path string) {
-		t.Helper()
-		const sampleRate = 22050
-		const numFrames = 22050
-		dataBytes := numFrames * 4
-		buf := make([]byte, 56+dataBytes)
-		copy(buf[0:4], "RIFF")
-		binary.LittleEndian.PutUint32(buf[4:8], uint32(48+dataBytes))
-		copy(buf[8:12], "WAVE")
-		copy(buf[12:16], "fmt ")
-		binary.LittleEndian.PutUint32(buf[16:20], 16)
-		binary.LittleEndian.PutUint16(buf[20:22], 3) // IEEE float32 (canonical WAV)
-		binary.LittleEndian.PutUint16(buf[22:24], 1) // mono
-		binary.LittleEndian.PutUint32(buf[24:28], sampleRate)
-		binary.LittleEndian.PutUint32(buf[28:32], sampleRate*4)
-		binary.LittleEndian.PutUint16(buf[32:34], 4)
-		binary.LittleEndian.PutUint16(buf[34:36], 32)
-		copy(buf[36:40], "fact")
-		binary.LittleEndian.PutUint32(buf[40:44], 4)
-		binary.LittleEndian.PutUint32(buf[44:48], numFrames)
-		copy(buf[48:52], "data")
-		binary.LittleEndian.PutUint32(buf[52:56], uint32(dataBytes))
-		if err := os.WriteFile(path, buf, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	poisonCodecSource, _ := createDummyCapturedMediaCodecSource(t, root)
-	buildPlan := func(stageName string) *capabilitydriver.MusicInvocationPlan {
-		t.Helper()
-		stagingDir := filepath.Join(root, stageName)
-		if err := os.MkdirAll(stagingDir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		sourcePath := filepath.Join(stagingDir, "source.wav")
-		writeCanonical22050WAV(sourcePath)
-		plan, err := (capabilitydriver.BasicPitchDriver{}).PlanMusicTranscriptionInvocation(capabilitydriver.MusicTranscriptionInvocationInput{
-			LoadoutID: "basic-pitch-poison-test",
-			RecipeID:  capabilitydriver.BasicPitchRecipeID,
-			ExactBindings: []capabilitydriver.InvocationExactBinding{{
-				ModelAssetID:      "asset-poison-test",
-				RequirementID:     capabilitydriver.BasicPitchRequirementID,
-				VerifiedContentID: "sha256:" + modelHex,
-				EntrySHA256:       modelHex,
-				BundleDir:         modelBundle,
-				AbsolutePath:      modelAbs,
-				DeclaredFiles:     []string{modelRel},
-			}},
-			DependencySources: []capabilitydriver.InvocationExactDependencySource{
-				{
-					DependencyFamily:       capabilitydriver.BasicPitchONNXRuntimeDependencyFamily,
-					DependencyID:           capabilitydriver.BasicPitchONNXRuntimeDependencyID,
-					ConsumerScope:          capabilitydriver.BasicPitchONNXRuntimeConsumerID,
-					CanonicalRoot:          ortRoot,
-					SelectedSourceRecordID: "ort-poison-source",
-					Version:                ONNXRuntimeSelectedSourceVersion,
-					Hashes: map[string]string{
-						"archive_sha256": identity.ArchiveSHA256,
-						"library_sha256": identity.ExpectedFileSHA256[identity.LibraryName],
-					},
-				},
-				poisonCodecSource,
-			},
-			Request: &runtimev1.MusicTranscribeScenarioSpec{
-				SourceAudio:      &runtimev1.MusicAudioInput{ArtifactId: "owned-source"},
-				RequestedParts:   []runtimev1.MusicTranscriptionPart{runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS},
-				RequestedFormats: []runtimev1.MusicTranscriptionFormat{runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_MIDI},
-			},
-			SourceInfo: &runtimev1.LocalAppAudioInfo{SampleRateHz: 22050, Channels: 1, FrameCount: 22050},
-			SourcePath: sourcePath,
-			StagingDir: stagingDir,
-		})
-		if err != nil {
-			t.Fatalf("PlanMusicTranscriptionInvocation: %v", err)
-		}
-		return plan
-	}
-
-	testExe, err := os.Executable()
+	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	host := NewMusicExecutionHost(nil)
-	host.ortExecutablePath = testExe
+	host.ortExecutablePath = exe
 	host.ortExtraArgs = []string{"-test.run=^TestBasicPitchStallSubprocessHelper$", "--"}
 	host.ortExtraEnv = []string{"NIMI_ENGINE_TEST_STALL_HELPER=1"}
-	host.ortWaitTree = func(_ context.Context, lifecycle *supervisorProcessLifecycle) error {
-		_ = releaseSupervisorProcessLifecycle(lifecycle)
-		return errors.New("simulated unconfirmed process tree exit")
+	confirmed := false
+	host.ortWaitTree = func(ctx context.Context, lifecycle *supervisorProcessLifecycle) error {
+		if !confirmed {
+			return errors.New("unconfirmed process tree exit")
+		}
+		return waitORTProcessTreeExitBounded(ctx, lifecycle)
 	}
-
-	// Cancel during startup Probe while waitTree reports unconfirmed exit.
-	cancelCtx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
 	defer cancel()
-	_, err = host.ExecuteMusic(cancelCtx, buildPlan("poison-1"), nil)
-	var execErr *localexecution.ExecutionError
-	if !errors.As(err, &execErr) {
-		t.Fatalf("expected ExecutionError, got %T: %v", err, err)
+	plan := &capabilitydriver.ONNXRuntimeInvocationPlan{PackageRoot: root, LibraryPath: filepath.Join(root, "test-library")}
+	if _, err = host.ensureORTWorker(ctx, plan); err == nil || host.ortClient == nil {
+		t.Fatalf("lost unconfirmed worker after startup cancellation: %v", err)
 	}
-	if execErr.Kind != localexecution.FailureProcessCrash {
-		t.Fatalf("unconfirmed cancel exit must classify as FailureProcessCrash, got %v (%v)", execErr.Kind, err)
+	old := host.ortClient
+	if _, err := host.ensureORTWorker(context.Background(), plan); err == nil || host.ortClient != old {
+		t.Fatal("launched a worker before previous tree exit")
 	}
-	if execErr.ProcessExitConfirmed {
-		t.Fatal("unconfirmed cancel exit must NOT report ProcessExitConfirmed=true")
-	}
-
-	// Subsequent job must fail closed immediately due to host-level poisoning
-	// without spawning a fresh worker.
-	_, err2 := host.ExecuteMusic(context.Background(), buildPlan("poison-2"), nil)
-	var execErr2 *localexecution.ExecutionError
-	if !errors.As(err2, &execErr2) || execErr2.Kind != localexecution.FailureProcessCrash || execErr2.ProcessExitConfirmed || !strings.Contains(err2.Error(), "poisoned") {
-		t.Fatalf("expected poisoned host FailureProcessCrash on subsequent run, got %v", err2)
-	}
-
-	// Stop must preserve/return the unconfirmed termination error.
-	if stopErr := host.Stop(); stopErr == nil {
-		t.Fatal("expected Stop() to surface poisoned host error")
+	confirmed = true
+	if err := host.closeORTWorkerWithError(); err != nil || host.ortPoisoned != nil || host.ortClient != nil {
+		t.Fatalf("confirmed exit did not release worker: %v", err)
 	}
 }

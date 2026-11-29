@@ -1313,14 +1313,22 @@ func deriveConfiguredLoadoutFeatures(implementationFeatures []string, requiremen
 }
 
 func (s *Service) resolveLoadoutModelAxis(ctx context.Context, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *runtimev1.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis, probePass *modelProbeReadPass) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
-	return s.resolveLoadoutModelAxisWithHasher(ctx, loadout, driver, requirement, axis, probePass, func(path string, info os.FileInfo, generation string) (string, error) {
+	return s.resolveLoadoutModelAxisWithHasher(ctx, loadout, driver, requirement, axis, probePass, false, func(path string, info os.FileInfo, generation string) (string, error) {
 		return s.cachedFileSHA256(ctx, path, info, generation)
 	})
 }
 
+// @nimi-authority: rule.nimi.runtime.local-compute.r100
+func (s *Service) canReuseResidentMLXLocked(loadout *runtimev1.Loadout, directory, contentID string) bool {
+	id := loadout.GetImplementation()
+	return s.residentMLXModel != nil && loadout.GetRecipeId() == capabilitydriver.VoxCPMRecipeID &&
+		id.GetImplementationId() == capabilitydriver.VoxCPMImplementationID && id.GetDriverDialect() == capabilitydriver.VoxCPMDriverDialect &&
+		id.GetDriverId() == capabilitydriver.VoxCPMDriverID && s.residentMLXModel(directory, contentID)
+}
+
 func (s *Service) resolveLoadoutModelAxisForAdmission(ctx context.Context, pass admissionPass, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *runtimev1.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
 	// Admission never consumes display-read facts, even with an inherited context.
-	resolved, reason, err := s.resolveLoadoutModelAxisWithHasher(ctx, loadout, driver, requirement, axis, nil, func(path string, info os.FileInfo, generationDigest string) (string, error) {
+	resolved, reason, err := s.resolveLoadoutModelAxisWithHasher(ctx, loadout, driver, requirement, axis, nil, true, func(path string, info os.FileInfo, generationDigest string) (string, error) {
 		return s.admitPayloadLocked(ctx, pass, path, info, generationDigest)
 	})
 	if err != nil {
@@ -1335,10 +1343,11 @@ func (s *Service) resolveLoadoutModelAxisForAdmission(ctx context.Context, pass 
 	return resolved, runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED, nil
 }
 
-func (s *Service) resolveLoadoutModelAxisWithHasher(ctx context.Context, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *runtimev1.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis, probePass *modelProbeReadPass, fileSHA256 loadoutFileSHA256Resolver) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
+func (s *Service) resolveLoadoutModelAxisWithHasher(ctx context.Context, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *runtimev1.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis, probePass *modelProbeReadPass, admission bool, fileSHA256 loadoutFileSHA256Resolver) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
 	s.mu.RLock()
 	asset := cloneModelAsset(s.modelAssets[axis.GetModelAssetId()])
 	directory := s.modelAssetDirectories[axis.GetModelAssetId()]
+	resident := admission && s.canReuseResidentMLXLocked(loadout, directory, axis.GetExpectedContentId())
 	s.mu.RUnlock()
 	if asset == nil || directory == "" {
 		return resolvedLoadoutAxis{}, runtimev1.ReasonCode_AI_LOADOUT_MODEL_ASSET_NOT_FOUND, nil
@@ -1371,7 +1380,10 @@ func (s *Service) resolveLoadoutModelAxisWithHasher(ctx context.Context, loadout
 			contentMismatch = true
 		}
 		generationDigest := modelAssetFileVerificationGeneration(asset, declared)
-		digest, err := fileSHA256(absolute, info, generationDigest)
+		digest := declared.GetSha256()
+		if !resident {
+			digest, err = fileSHA256(absolute, info, generationDigest)
+		}
 		if contextErr := ctx.Err(); contextErr != nil {
 			return resolvedLoadoutAxis{}, runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED, contextErr
 		}

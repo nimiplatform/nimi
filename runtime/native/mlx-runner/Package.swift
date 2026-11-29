@@ -6,7 +6,7 @@ import PackageDescription
 let package = Package(
     name: "NimiMLXRunner",
     platforms: [
-        .macOS(.v14),
+        .macOS(.v26),
     ],
     products: [
         .library(

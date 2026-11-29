@@ -332,16 +332,21 @@ func TestLiveBasicPitchAndSileroVADMatchGoldenAOnSameORTWorker(t *testing.T) {
 		}
 	}
 
-	testExe, err := os.Executable()
+	identity, err := ONNXRuntimePackageForPlatform(platform)
 	if err != nil {
 		t.Fatal(err)
 	}
-	client, err := ortworker.StartClient(ctx, ortworker.ClientConfig{
-		ExecutablePath:  testExe,
-		ExtraArgsPrefix: []string{"-test.run=^TestEngineORTWorkerSubprocessHelper$", "--"},
-		LibraryPath:     libPath,
-		Env:             append(os.Environ(), "NIMI_ENGINE_TEST_ORT_WORKER_HELPER=1"),
-	})
+	clientConfig := ortworker.ClientConfig{ExecutablePath: os.Getenv("NIMI_LIVE_RUNTIME_PATH"), LibraryPath: libPath,
+		ExpectedArchiveSHA256: identity.ArchiveSHA256, ExpectedLibrarySHA256: identity.ExpectedFileSHA256[identity.LibraryName]}
+	if clientConfig.ExecutablePath == "" {
+		clientConfig.ExecutablePath, err = os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		clientConfig.ExtraArgsPrefix = []string{"-test.run=^TestEngineORTWorkerSubprocessHelper$", "--"}
+		clientConfig.Env = append(os.Environ(), "NIMI_ENGINE_TEST_ORT_WORKER_HELPER=1")
+	}
+	client, err := ortworker.StartClient(ctx, clientConfig)
 	if err != nil {
 		t.Fatalf("StartClient: %v", err)
 	}

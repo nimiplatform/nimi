@@ -31,13 +31,8 @@ const (
 	MLXModelModuleVoxCPM2       = "voxcpm2"
 )
 
-// Signed macOS release builds inject exact post-sign runner and Metal shader
-// library SHA-256 digests before sealing nimi-runtime. Both remain empty in
-// source-development builds.
-var (
-	macOSProductMLXRunnerSHA256   string
-	macOSProductMLXMetallibSHA256 string
-)
+// Metal resource bytes are stable across signing. The runner uses the signed code requirement.
+var macOSProductMLXMetallibSHA256 string
 
 // MLXPackageIdentity defines the pinned Runtime-private supervised MLX package
 // identity for an admitted host tuple.
@@ -100,7 +95,6 @@ type MLXBundleTrustConfig struct {
 	TeamID                         string
 	InstalledRuntimeExecutablePath string
 	CurrentExecutablePath          string
-	ExpectedRunnerSHA256           string
 	ExpectedMetallibSHA256         string
 	DevRunnerPath                  string
 	DevMetallibPath                string
@@ -123,26 +117,21 @@ type MLXResolvedBundle struct {
 // fail-closed digest verification contract (r067/r085).
 func ResolveMLXRunnerBundle(cfg MLXBundleTrustConfig) (MLXResolvedBundle, error) {
 	teamID := strings.TrimSpace(cfg.TeamID)
-	expectedRunner := strings.ToLower(strings.TrimSpace(cfg.ExpectedRunnerSHA256))
 	expectedMetallib := strings.ToLower(strings.TrimSpace(cfg.ExpectedMetallibSHA256))
 
-	if teamID == "" && expectedRunner == "" && expectedMetallib == "" {
+	if teamID == "" && expectedMetallib == "" {
 		return resolveDevelopmentMLXBundle(cfg)
 	}
-	return resolveSignedProductMLXBundle(cfg, teamID, expectedRunner, expectedMetallib)
+	return resolveSignedProductMLXBundle(cfg, teamID, expectedMetallib)
 }
 
 func resolveSignedProductMLXBundle(
 	cfg MLXBundleTrustConfig,
 	teamID string,
-	expectedRunnerSHA256 string,
 	expectedMetallibSHA256 string,
 ) (MLXResolvedBundle, error) {
 	if !isValidMacOSTeamID(teamID) {
 		return MLXResolvedBundle{}, fmt.Errorf("resolve signed MLX bundle: macOS Team ID is missing or invalid")
-	}
-	if !isExactSHA256Hex(expectedRunnerSHA256) {
-		return MLXResolvedBundle{}, fmt.Errorf("resolve signed MLX bundle: bundled MLX runner SHA-256 identity is missing or invalid")
 	}
 	if !isExactSHA256Hex(expectedMetallibSHA256) {
 		return MLXResolvedBundle{}, fmt.Errorf("resolve signed MLX bundle: bundled mlx.metallib SHA-256 identity is missing or invalid")
@@ -163,7 +152,7 @@ func resolveSignedProductMLXBundle(
 	runnerPath := filepath.Join(appBundleRoot, filepath.FromSlash(MLXBundledExecutableRelPath))
 	metallibPath := filepath.Join(appBundleRoot, filepath.FromSlash(MLXBundledMetallibRelPath))
 
-	runnerSHA256, err := verifyRegularFileSHA256(runnerPath, expectedRunnerSHA256, "bundled macOS MLX runner")
+	runnerSHA256, err := verifyRegularFileSHA256(runnerPath, "", "bundled macOS MLX runner")
 	if err != nil {
 		return MLXResolvedBundle{}, fmt.Errorf("resolve signed MLX bundle: %w", err)
 	}

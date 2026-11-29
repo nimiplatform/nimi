@@ -1,7 +1,7 @@
 import { chmod, copyFile, lstat, mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { hashProductFile } from '../../../../scripts/lib/product-update-manifest.mjs';
-import { runReleaseCommand, verifySignedMacOSCode } from './macos-release-process.mjs';
+import { runReleaseCommand } from './macos-release-process.mjs';
 
 export const MACOS_ONNXRUNTIME_LIBRARY = 'libonnxruntime.1.31.0.dylib';
 export const MACOS_ONNXRUNTIME_LICENSES = Object.freeze(['LICENSE', 'ThirdPartyNotices.txt']);
@@ -11,7 +11,7 @@ export const MACOS_ONNXRUNTIME_SIGNING_IDENTIFIER = 'ai.nimi.runtime.onnxruntime
 // digests, matching runtime/internal/engine/ort_package_identity.go.
 export const MACOS_ONNXRUNTIME_WHEEL = Object.freeze({
   assetName: 'onnxruntime-1.31.0-cp312-cp312-macosx_14_0_arm64.whl',
-  archiveURL: 'https://files.pythonhosted.org/packages/b3/bd/2ac094311163b06ca27ab5e35e3d429c97457ce76cf298af103f687e8b9975c0/onnxruntime-1.31.0-cp312-cp312-macosx_14_0_arm64.whl',
+  archiveURL: 'https://files.pythonhosted.org/packages/b3/bd/2ac094311163b803e3626c3937461d6900934bd56cca7601f6150ff860c3/onnxruntime-1.31.0-cp312-cp312-macosx_14_0_arm64.whl',
   archiveBytes: 20882054,
   archiveSHA256: 'aaab9b3af536b06ca27ab5e35e3d429c97457ce76cf298af103f687e8b9975c0', // pragma: allowlist secret -- public PyPI wheel checksum
   libraryMember: 'onnxruntime/capi/libonnxruntime.1.31.0.dylib',
@@ -29,11 +29,9 @@ export const MACOS_ONNXRUNTIME_WHEEL = Object.freeze({
 // @nimi-authority: rule.nimi.runtime.local-compute.supervised-inference-engines
 export async function prepareMacOSONNXRuntimeLibrary({
   directory,
-  release,
   wheel = MACOS_ONNXRUNTIME_WHEEL,
   runCommand = runReleaseCommand,
   hashFile = hashProductFile,
-  verifySignedCode = verifySignedMacOSCode,
 }) {
   const url = new URL(wheel.archiveURL);
   if (url.origin !== 'https://files.pythonhosted.org'
@@ -93,44 +91,5 @@ export async function prepareMacOSONNXRuntimeLibrary({
   const library = path.join(directory, MACOS_ONNXRUNTIME_LIBRARY);
   await copyFile(upstreamLibrary, library);
   await chmod(library, 0o755);
-  runCommand('/usr/bin/codesign', [
-    '--force', '--sign', release.applicationIdentity, '--timestamp', '--options', 'runtime',
-    '--identifier', MACOS_ONNXRUNTIME_SIGNING_IDENTIFIER, library,
-  ]);
-  verifySignedCode(library, MACOS_ONNXRUNTIME_SIGNING_IDENTIFIER, release.teamId);
-
-  return {
-    archiveSHA256: wheel.archiveSHA256,
-    rawLibrarySHA256: wheel.rawLibrarySHA256,
-    librarySHA256: await hashFile(library),
-    library,
-    licenseDirectory,
-  };
-}
-
-export async function verifyBundledMacOSONNXRuntimeLibrary(
-  library,
-  identity,
-  teamId,
-  {
-    verifySignedCode = verifySignedMacOSCode,
-    hashFile = hashProductFile,
-  } = {},
-) {
-  verifySignedCode(library, MACOS_ONNXRUNTIME_SIGNING_IDENTIFIER, teamId);
-  if (await hashFile(library) !== identity.librarySHA256) {
-    throw new Error('Bundled ONNX Runtime dylib changed after the Runtime build');
-  }
-}
-
-export function macOSONNXRuntimeLdflags(ortLibrary) {
-  if (!ortLibrary
-    || !/^[a-f0-9]{64}$/u.test(ortLibrary.librarySHA256)
-    || !/^[a-f0-9]{64}$/u.test(ortLibrary.archiveSHA256)) {
-    throw new Error('Apple Silicon ONNX Runtime ldflags require exact signed dylib and archive SHA-256 digests');
-  }
-  return [
-    `-X github.com/nimiplatform/nimi/runtime/internal/ortworker.macOSProductORTLibrarySHA256=${ortLibrary.librarySHA256}`,
-    `-X github.com/nimiplatform/nimi/runtime/internal/ortworker.macOSProductORTArchiveSHA256=${ortLibrary.archiveSHA256}`,
-  ];
+  return { library, licenseDirectory };
 }

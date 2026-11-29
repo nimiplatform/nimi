@@ -461,6 +461,13 @@ func canonicalLocalEnvironmentPythonSelectedSourceRecord(record localEnvironment
 // owner-relative locators on disk. A copied nimi_data root therefore reopens
 // without retaining a former machine/root address.
 func localEnvironmentSelectedSourceRecordForStorage(record localEnvironmentSelectedSourceRecordState, dataRoot string) localEnvironmentSelectedSourceRecordState {
+	if record.SourceKind == localEnvironmentSourceBundled {
+		if err := validateBundledInferenceReceipt(record); err == nil {
+			record.CanonicalRoot, record.VerifiedArtifacts = "", nil
+			return record
+		}
+	}
+
 	record.VerifiedArtifacts = append([]string(nil), record.VerifiedArtifacts...)
 	if record.SourceKind == localEnvironmentSourceSystem {
 		detachLocalEnvironmentSelectedSourceForStorage(&record)
@@ -493,6 +500,12 @@ func localEnvironmentSelectedSourceRecordForStorage(record localEnvironmentSelec
 }
 
 func validateLocalEnvironmentSelectedSourceRuntimePathsForPromotion(record localEnvironmentSelectedSourceRecordState, dataRoot string) error {
+	if record.SourceKind == localEnvironmentSourceBundled {
+		if _, _, ok := bundledInferenceReceipt(record); ok {
+			return validateBundledInferenceReceipt(record)
+		}
+	}
+
 	if record.SourceKind == localEnvironmentSourceSystem {
 		return nil
 	}
@@ -535,6 +548,12 @@ func detachLocalEnvironmentSelectedSourceForStorage(record *localEnvironmentSele
 }
 
 func localEnvironmentSelectedSourceRecordFromStorage(record localEnvironmentSelectedSourceRecordState, dataRoot string) localEnvironmentSelectedSourceRecordState {
+	if (record.SourceKind == localEnvironmentSourceBundled || record.SourceKind == localEnvironmentSourceManaged) && !isLocalEnvironmentRepairActive(record.RepairState) {
+		if kind, paths, ok := bundledInferenceReceipt(record); ok {
+			return restoreBundledInferenceReceipt(record, kind, paths)
+		}
+	}
+
 	record.VerifiedArtifacts = append([]string(nil), record.VerifiedArtifacts...)
 	storedRoot := strings.TrimSpace(record.CanonicalRoot)
 	if path, ok := localEnvironmentOwnerPathFromLocator(dataRoot, record.CanonicalRoot); ok && localEnvironmentManagedOwnerLocator(record.CanonicalRoot) {

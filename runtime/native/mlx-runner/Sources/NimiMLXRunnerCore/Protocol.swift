@@ -190,7 +190,7 @@ public enum RunnerProtocol {
             throw RunnerFailure(.inputInvalid, "VoxCPM synthesis text exceeds input bound")
         }
 
-        // Strict parity with voxcpm_mlx_driver.py and rule.nimi.runtime.local-compute.r110:
+        // The VoxCPM2 contract in rule.nimi.runtime.local-compute.r110 is closed:
         // independent speech references and unsupported synthesis options must fail closed.
         for key in ["identity_audio_base64", "performance_audio_base64", "performance_text"] {
             if isPresentNonNull(object, key: key) {

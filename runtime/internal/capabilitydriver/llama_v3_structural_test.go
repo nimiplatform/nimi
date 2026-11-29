@@ -561,7 +561,7 @@ func TestBasicPitchAdmitsUniqueONNXInDirectoryAndRejectsAmbiguousBundles(t *test
 			t.Fatalf("PlanMusicTranscriptionInvocation: %v", err)
 		}
 		wantModel := filepath.Join(root, "custom", "pitch_v2.onnx")
-		if plan.ONNXRuntimeTranscription() == nil || plan.ONNXRuntimeTranscription().ModelPath != wantModel || !containsAdjacent(plan.CLIArgs(), "--model", wantModel) {
+		if plan.ONNXRuntimeTranscription() == nil || plan.ONNXRuntimeTranscription().ModelPath != wantModel {
 			t.Fatalf("plan did not capture unique ONNX file %q: %+v args=%v", wantModel, plan.ONNXRuntimeTranscription(), plan.CLIArgs())
 		}
 	}

@@ -398,6 +398,7 @@ func localEnvironmentDependencyFamilyHasMaterializer(family string) bool {
 		localEnvironmentFamilyNativeSDCPP,
 		localEnvironmentFamilyNativeAudioCPP,
 		localEnvironmentFamilyNativeONNXRuntime,
+		localEnvironmentFamilyNativeMLX,
 		localEnvironmentFamilyNativeSherpaONNX,
 		localEnvironmentFamilyESpeakNG,
 		localEnvironmentFamilyMediaCodec,
@@ -579,6 +580,8 @@ func (s *Service) localEnvironmentDependencyJobExecutor(family string) localEnvi
 		return s.executeNativeAudioCPPEnvironmentDependencyJob
 	case localEnvironmentFamilyNativeONNXRuntime:
 		return s.executeNativeONNXRuntimeEnvironmentDependencyJob
+	case localEnvironmentFamilyNativeMLX:
+		return s.executeMLXEnvironmentDependencyJob
 	case localEnvironmentFamilyNativeSherpaONNX:
 		return s.executeNativeSherpaONNXEnvironmentDependencyJob
 	case localEnvironmentFamilyMediaCodec:

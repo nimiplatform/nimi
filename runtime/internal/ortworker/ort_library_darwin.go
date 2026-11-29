@@ -13,12 +13,6 @@ import (
 
 const platformORTLibraryName = "libonnxruntime.1.31.0.dylib"
 
-// The signed macOS release build supplies the exact signed dylib and upstream
-// wheel SHA-256 digests before signing the Runtime executable so Library
-// Validation loads only the Team-ID-signed bundled Frameworks dylib.
-var macOSProductORTLibrarySHA256 string
-var macOSProductORTArchiveSHA256 string
-
 func openPlatformORTLibrary(libPath string) (ortLibraryHandle, error) {
 	const rtldFirst = 0x100
 	handle, err := purego.Dlopen(libPath, purego.RTLD_NOW|purego.RTLD_LOCAL|rtldFirst)

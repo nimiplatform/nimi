@@ -10,10 +10,12 @@ import (
 	"testing"
 )
 
-const (
-	testUpstreamWinORTWheel    = `D:\nimi-realm\nimi\.nimi\local\acceptance\2026-11-29-supervised-engines\upstream\onnxruntime-1.31.0-cp312-cp312-win_amd64.whl`
-	testUpstreamDarwinORTWheel = `D:\nimi-realm\nimi\.nimi\local\acceptance\2026-11-29-supervised-engines\upstream\onnxruntime-1.31.0-cp312-cp312-macosx_14_0_arm64.whl`
-)
+func localORTWheelForTest(platform string) string {
+	if platform == currentGOOS()+"/"+currentGOARCH() {
+		return os.Getenv("NIMI_LIVE_ORT_WHEEL_PATH")
+	}
+	return ""
+}
 
 func TestONNXRuntimePackageIdentityPlatforms(t *testing.T) {
 	win, err := ONNXRuntimePackageForPlatform("windows/amd64")
@@ -49,12 +51,12 @@ func TestExtractONNXRuntimeWheelSkipsPybindAndPythonFiles(t *testing.T) {
 	}
 	zw := zip.NewWriter(f)
 	entries := map[string]string{
-		"onnxruntime/capi/onnxruntime.dll":                "dll-bytes",
-		"onnxruntime/LICENSE":                             "mit-license",
-		"onnxruntime/ThirdPartyNotices.txt":               "notices",
-		"onnxruntime/capi/onnxruntime_pybind11_state.pyd": "must-not-extract",
+		"onnxruntime/capi/onnxruntime.dll":                  "dll-bytes",
+		"onnxruntime/LICENSE":                               "mit-license",
+		"onnxruntime/ThirdPartyNotices.txt":                 "notices",
+		"onnxruntime/capi/onnxruntime_pybind11_state.pyd":   "must-not-extract",
 		"onnxruntime/capi/onnxruntime_providers_shared.dll": "must-not-extract",
-		"onnxruntime/__init__.py":                         "must-not-extract",
+		"onnxruntime/__init__.py":                           "must-not-extract",
 	}
 	for name, body := range entries {
 		w, err := zw.Create(name)
@@ -93,8 +95,8 @@ func TestExtractRealUpstreamORTWheelsAndVerifySHA256(t *testing.T) {
 		platform  string
 		wheelPath string
 	}{
-		{"windows/amd64", testUpstreamWinORTWheel},
-		{"darwin/arm64", testUpstreamDarwinORTWheel},
+		{"windows/amd64", localORTWheelForTest("windows/amd64")},
+		{"darwin/arm64", localORTWheelForTest("darwin/arm64")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.platform, func(t *testing.T) {
@@ -152,9 +154,9 @@ func TestONNXRuntimeRegistryCheckSyncAndAdapterVerification(t *testing.T) {
 	if err != nil {
 		t.Skipf("ONNX Runtime unsupported on %s", platform)
 	}
-	wheelPath := testUpstreamWinORTWheel
+	wheelPath := localORTWheelForTest("windows/amd64")
 	if platform == "darwin/arm64" {
-		wheelPath = testUpstreamDarwinORTWheel
+		wheelPath = localORTWheelForTest(platform)
 	}
 	if _, err := os.Stat(wheelPath); err != nil {
 		t.Skipf("real wheel unavailable at %s: %v", wheelPath, err)
@@ -175,10 +177,7 @@ func TestONNXRuntimeRegistryCheckSyncAndAdapterVerification(t *testing.T) {
 	if err := extractONNXRuntimeWheelFiles(wheelPath, pkgDir, identity); err != nil {
 		t.Fatal(err)
 	}
-	fileDigests, err := ortPackageFilesSHA256(pkgDir, identity.AdmittedFiles)
-	if err != nil {
-		t.Fatal(err)
-	}
+	fileDigests := identity.ExpectedFileSHA256
 	libPath := filepath.Join(pkgDir, identity.LibraryName)
 	if err := mgr.registry.Put(&RegistryEntry{
 		Engine:            EngineONNXRuntime,

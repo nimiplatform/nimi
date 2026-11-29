@@ -609,6 +609,8 @@ func (s *Service) reconcileProductControlCheckSyncEnvironments(ctx context.Conte
 		if record.SourceKind == localEnvironmentSourceSystem {
 			detachLocalEnvironmentSelectedSourceRecord(&candidate.record)
 			candidate.detached = true
+		} else if record.SourceKind == localEnvironmentSourceBundled && validateBundledInferenceReceipt(record) == nil {
+			// The App or explicit source workspace owns these fixed paths.
 		} else {
 			root, rootState := rebaseProductControlCheckSyncOwnerPath(record.CanonicalRoot, input.DataRoot)
 			switch rootState {
@@ -1062,6 +1064,14 @@ func productControlCheckSyncNativeEngineMaterial(record localEnvironmentSelected
 		reference = string(engine.EngineONNXRuntime) + "/" + version
 		environmentKey = localEnvironmentKey(record.DependencyFamily, engine.ONNXRuntimeDependencyID, "", platform, dataRoot)
 		digest = record.Hashes["archive_sha256"]
+	case localEnvironmentFamilyNativeMLX:
+		if platform != "darwin/arm64" || record.Version != engine.MLXSelectedSourceVersion {
+			return nil
+		}
+		binary = filepath.Join(binary, engine.MLXRunnerExecutableName)
+		reference = string(engine.EngineMLX) + "/" + engine.MLXPackageVersion
+		environmentKey = localEnvironmentKey(record.DependencyFamily, engine.MLXDependencyID, "", platform, dataRoot)
+		digest = record.Hashes["package_digest"]
 	case localEnvironmentFamilyNativeSherpaONNX:
 		version, prefixed := strings.CutPrefix(strings.TrimSpace(record.Version), "release-")
 		if !prefixed || version == "" {
@@ -1103,6 +1113,22 @@ func productControlCheckSyncNativeEngineMaterial(record localEnvironmentSelected
 }
 
 func productControlCheckSyncEnvironmentMaterialSupportsRecord(record localEnvironmentSelectedSourceRecordState, ownerMaterial []engine.ManagedEnvironmentCheckResult, acceleratorMaterial map[string]engine.SharedAcceleratorDependencyStatus, dataRoot string) bool {
+	if record.SourceKind == localEnvironmentSourceBundled {
+		if kind, _, ok := bundledInferenceReceipt(record); ok {
+			if validateBundledInferenceReceipt(record) != nil {
+				return false
+			}
+			supply, err := engine.InspectBundledInferencePackage(kind)
+			if err != nil {
+				return false
+			}
+			if kind == engine.EngineMLX {
+				return supply.SHA256 == record.Hashes["package_digest"]
+			}
+			return supply.SHA256 == record.Hashes["archive_sha256"]
+		}
+	}
+
 	match := func(kind, reference, locator, reason string, requireAvailable bool) bool {
 		matched := 0
 		for _, resource := range ownerMaterial {
@@ -1150,7 +1176,7 @@ func productControlCheckSyncEnvironmentMaterialSupportsRecord(record localEnviro
 		}
 		locator, ok := localEnvironmentOwnerRelativeLocator(dataRoot, expectedRoot)
 		return ok && match("accelerator_dependency", record.DependencyID+"/"+record.Version, locator, "ACCELERATOR_DEPENDENCY_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", false)
-	case localEnvironmentFamilyNativeLlama, localEnvironmentFamilyNativeAudioCPP, localEnvironmentFamilyNativeONNXRuntime, localEnvironmentFamilyNativeSherpaONNX:
+	case localEnvironmentFamilyNativeLlama, localEnvironmentFamilyNativeAudioCPP, localEnvironmentFamilyNativeONNXRuntime, localEnvironmentFamilyNativeSherpaONNX, localEnvironmentFamilyNativeMLX:
 		item := productControlCheckSyncNativeEngineMaterial(record, ownerMaterial, dataRoot)
 		return item != nil && item.Status == "available"
 	case localEnvironmentFamilyPythonUV:

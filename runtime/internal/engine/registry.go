@@ -371,6 +371,8 @@ func registryBinaryPathForOwnerIdentity(root string, kind EngineKind, version st
 	switch kind {
 	case EngineLlama:
 		return filepath.Join(root, string(EngineLlama), version, llamaBinaryName()), true, nil
+	case EngineMLX:
+		return filepath.Join(root, string(EngineMLX), version, MLXRunnerExecutableName), true, nil
 	case EngineAudioCPP:
 		identity, err := AudioCppPackageForPlatform(currentGOOS() + "/" + currentGOARCH())
 		if err != nil {

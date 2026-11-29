@@ -133,7 +133,8 @@ func (p *Processor) PrepareSpeechMonoPCM(ctx context.Context, input SpeechPCMInp
 			_ = os.Remove(output.Name())
 		}
 	}()
-	if _, err = p.PrepareSpeechMonoPCMInto(ctx, input, output); err != nil {
+	facts, err := p.PrepareSpeechMonoPCMInto(ctx, input, output)
+	if err != nil {
 		return Prepared{}, err
 	}
 	if err = output.Sync(); err != nil {
@@ -141,10 +142,6 @@ func (p *Processor) PrepareSpeechMonoPCM(ctx context.Context, input SpeechPCMInp
 	}
 	if err = output.Close(); err != nil {
 		return Prepared{}, fmt.Errorf("close speech audio staging file: %w", err)
-	}
-	facts, err := InspectCanonical(ctx, output.Name())
-	if err != nil {
-		return Prepared{}, fmt.Errorf("inspect prepared speech audio: %w", err)
 	}
 	return Prepared{Path: output.Name(), Facts: facts}, nil
 }

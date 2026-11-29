@@ -118,6 +118,7 @@ type Service struct {
 	loadoutCASToken                           string
 	loadoutNow                                func() time.Time
 	modelAssetMutationMu                      contextMutex
+	residentMLXModel                          func(string, string) bool
 	modelAssetHosts                           []localexecution.ModelAssetHostRetirer
 	modelAssets                               map[string]*runtimev1.ModelAssetRecord
 	modelAssetDirectories                     map[string]string

@@ -97,9 +97,6 @@ func (h *MusicExecutionHost) runLocalMusicPlan(ctx context.Context, plan *capabi
 	if plan.ONNXRuntimeTranscription() != nil {
 		return h.runNativeBasicPitchProcess(ctx, plan)
 	}
-	if plan.PythonTranscription() != nil {
-		return runPythonBasicPitchProcess(ctx, plan)
-	}
 	return runAudioCppCLIProcess(ctx, plan)
 }
 
@@ -115,6 +112,7 @@ func (h *MusicExecutionHost) closeORTWorkerWithError() error {
 		return h.ortPoisoned
 	}
 	h.ortClient = nil
+	h.ortPoisoned = nil
 	h.ortLibraryPath = ""
 	h.ortArchiveSHA = ""
 	return nil

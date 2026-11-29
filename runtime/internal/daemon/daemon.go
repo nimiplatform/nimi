@@ -50,6 +50,7 @@ type Daemon struct {
 	imageExecutionHost      *engine.ImageExecutionHost
 	musicExecutionHost      *engine.MusicExecutionHost
 	audioCppSpeechHost      *engine.AudioCppSpeechExecutionHost
+	mlxSpeechHost           *engine.MLXSpeechExecutionHost
 	videoExecutionHost      *engine.VideoExecutionHost
 	newEngineManager        func(logger *slog.Logger, roots engine.ManagedRoots, onState engine.StateChangeFunc) (*engine.Manager, error)
 	startupStatusMu         sync.Mutex
@@ -721,6 +722,9 @@ func (d *Daemon) stopSupervisedEngines(ctx, forceCtx context.Context, reason str
 	if d.audioCppSpeechHost != nil {
 		stopHost("audio.cpp speech execution host", d.audioCppSpeechHost.Stop)
 	}
+	if d.mlxSpeechHost != nil {
+		stopHost("MLX speech execution host", d.mlxSpeechHost.Stop)
+	}
 	if d.videoExecutionHost != nil {
 		stopHost("video execution host", d.videoExecutionHost.Stop)
 	}
@@ -936,6 +940,20 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 			speechHost := engine.NewSpeechExecutionHost(svc, d.cfg.EngineSpeechPort, 0)
 			d.audioCppSpeechHost = engine.NewAudioCppSpeechExecutionHost(d.logger)
 			speechHost.SetAudioCppExecutionHost(d.audioCppSpeechHost)
+			if speechHost != nil && runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
+				trust, err := engine.RuntimeMLXBundleTrustConfig()
+				if err == nil {
+					d.mlxSpeechHost, err = engine.NewMLXSpeechExecutionHost(engine.MLXSpeechHostConfig{
+						TrustConfig: trust, WorkRoot: filepath.Join(filepath.Dir(d.cfg.LocalStatePath), "engine-work", "mlx"), Logger: d.logger,
+					})
+				}
+				if err != nil {
+					d.logger.Warn("VoxCPM2 MLX execution unavailable", "error", err)
+				} else {
+					speechHost.SetMLXExecutionHost(d.mlxSpeechHost)
+					modelAssetHosts = append(modelAssetHosts, d.mlxSpeechHost)
+				}
+			}
 			speechHost.SetSherpaDiarization(filepath.Join(filepath.Dir(d.cfg.LocalStatePath), "engine-work"), nil)
 			aiSvc.SetLocalSpeechExecutionHost(speechHost)
 			if speechHost != nil {

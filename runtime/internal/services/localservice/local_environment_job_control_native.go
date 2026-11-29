@@ -87,7 +87,12 @@ func (s *Service) executeNativeONNXRuntimeEnvironmentDependencyJob(ctx context.C
 	if mgr == nil {
 		return localEnvironmentDependencyJobResult{}, errors.New("runtime engine manager unavailable")
 	}
-	reportLocalEnvironmentJobProgress(report, localEnvironmentStateDownloading)
+	sourceKind := localEnvironmentSourceManaged
+	if _, bundled := engine.BundledInferencePaths(engine.EngineONNXRuntime); bundled {
+		sourceKind = localEnvironmentSourceBundled
+	} else {
+		reportLocalEnvironmentJobProgress(report, localEnvironmentStateDownloading)
+	}
 	status, err := mgr.EnsureEngineBinaryDependency(localEnvironmentEngineDownloadProgressContext(ctx, report), "onnxruntime", engine.ONNXRuntimePackageVersion)
 	if err != nil {
 		return localEnvironmentDependencyJobResult{}, err
@@ -103,7 +108,7 @@ func (s *Service) executeNativeONNXRuntimeEnvironmentDependencyJob(ctx context.C
 	librarySHA256 := identity.ExpectedFileSHA256[identity.LibraryName]
 	return localEnvironmentDependencyJobResult{
 		State:         localEnvironmentStateReadyManaged,
-		SourceKind:    localEnvironmentSourceManaged,
+		SourceKind:    sourceKind,
 		CanonicalRoot: filepath.Dir(strings.TrimSpace(status.BinaryPath)),
 		Version:       engine.ONNXRuntimeSelectedSourceVersion,
 		CompatibilityEvidence: []string{

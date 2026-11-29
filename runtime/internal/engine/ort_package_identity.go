@@ -1,7 +1,10 @@
 // @nimi-authority: rule.nimi.runtime.local-compute.supervised-inference-engines
 package engine
 
-import "fmt"
+import (
+	"fmt"
+	"github.com/nimiplatform/nimi/runtime/internal/ortworker"
+)
 
 const (
 	ONNXRuntimePackageVersion        = "1.31.0"
@@ -20,11 +23,11 @@ const (
 	ONNXRuntimeWinNoticesSHA256 = "c53a76501ef60db6f865f20599f220761201ac4057683acefdab37d861b86622" // pragma: allowlist secret -- public ORT 1.31.0 win_amd64 ThirdPartyNotices checksum
 
 	ONNXRuntimeDarwinAssetName     = "onnxruntime-1.31.0-cp312-cp312-macosx_14_0_arm64.whl"
-	ONNXRuntimeDarwinArchiveURL    = "https://files.pythonhosted.org/packages/b3/bd/2ac094311163b06ca27ab5e35e3d429c97457ce76cf298af103f687e8b9975c0/onnxruntime-1.31.0-cp312-cp312-macosx_14_0_arm64.whl"
-	ONNXRuntimeDarwinArchiveSHA256 = "aaab9b3af536b06ca27ab5e35e3d429c97457ce76cf298af103f687e8b9975c0" // pragma: allowlist secret -- public PyPI wheel checksum
+	ONNXRuntimeDarwinArchiveURL    = "https://files.pythonhosted.org/packages/b3/bd/2ac094311163b803e3626c3937461d6900934bd56cca7601f6150ff860c3/onnxruntime-1.31.0-cp312-cp312-macosx_14_0_arm64.whl"
+	ONNXRuntimeDarwinArchiveSHA256 = ortworker.DarwinArchiveSHA256 // pragma: allowlist secret -- public PyPI wheel checksum
 	ONNXRuntimeDarwinArchiveBytes  = int64(20882054)
 	ONNXRuntimeDarwinLibraryName   = "libonnxruntime.1.31.0.dylib"
-	ONNXRuntimeDarwinLibrarySHA256 = "ff52828ce7c6dd1aea99a5e9f5da9e2786e3d03e467fbf8b6893a4b624334920" // pragma: allowlist secret -- public ORT 1.31.0 macosx_14_0_arm64 dylib checksum
+	ONNXRuntimeDarwinLibrarySHA256 = ortworker.DarwinRawLibrarySHA256                                   // pragma: allowlist secret -- public ORT 1.31.0 macosx_14_0_arm64 dylib checksum
 	ONNXRuntimeDarwinLicenseSHA256 = "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c" // pragma: allowlist secret -- public ORT 1.31.0 macosx_14_0_arm64 LICENSE checksum
 	ONNXRuntimeDarwinNoticesSHA256 = "143764b952fdb1a7c69ce653bfba74a7744d6a8a573bfb73e235fba356c83de3" // pragma: allowlist secret -- public ORT 1.31.0 macosx_14_0_arm64 ThirdPartyNotices checksum
 )
@@ -58,8 +61,8 @@ func ONNXRuntimePackageForPlatform(platform string) (ONNXRuntimePackageIdentity,
 			AcceleratorPlane: "cpu",
 			APIVersion:       ONNXRuntimeAPIVersion,
 			WheelEntries: map[string]string{
-				"onnxruntime/capi/onnxruntime.dll": "onnxruntime.dll",
-				"onnxruntime/LICENSE":              "LICENSE",
+				"onnxruntime/capi/onnxruntime.dll":  "onnxruntime.dll",
+				"onnxruntime/LICENSE":               "LICENSE",
 				"onnxruntime/ThirdPartyNotices.txt": "ThirdPartyNotices.txt",
 			},
 			AdmittedFiles: []string{ONNXRuntimeWinLibraryName, "LICENSE", "ThirdPartyNotices.txt"},

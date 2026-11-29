@@ -294,6 +294,13 @@ func (m *Manager) RequireEngineBinaryDependency(ctx context.Context, cfg EngineC
 		return m.requireONNXRuntimeBinaryDependency(cfg)
 	case EngineSherpaONNX:
 		return m.requireSherpaONNXBinaryDependency(cfg)
+	case EngineMLX:
+		if cfg.Version != MLXPackageVersion {
+			return cfg, fmt.Errorf("unsupported MLX version %q", cfg.Version)
+		}
+		supply, err := InspectBundledInferencePackage(EngineMLX)
+		cfg.BinaryPath = supply.BinaryPath
+		return cfg, err
 	default:
 		return cfg, fmt.Errorf("engine binary dependency readiness is not admitted for %s", cfg.Kind)
 	}
@@ -346,6 +353,11 @@ func (m *Manager) EnsureEngineBinaryDependency(ctx context.Context, cfg EngineCo
 		return m.ensureONNXRuntimeBinaryDependency(ctx, cfg)
 	case EngineSherpaONNX:
 		return m.ensureSherpaONNXBinaryDependency(ctx, cfg)
+	case EngineMLX:
+		if cfg.Version != MLXPackageVersion {
+			return EngineBinaryDependencyStatus{}, fmt.Errorf("unsupported MLX version %q", cfg.Version)
+		}
+		return InspectBundledInferencePackage(EngineMLX)
 	default:
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("engine binary dependency is not admitted for %s", cfg.Kind)
 	}

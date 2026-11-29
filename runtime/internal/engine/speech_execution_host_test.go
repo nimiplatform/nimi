@@ -116,12 +116,14 @@ func TestSpeechExecutionHostRejectsDeclaredBundleDriftBeforeMaterialization(t *t
 		"model.safetensors": []byte("captured-model"),
 		"tokenizer.json":    []byte("captured-tokenizer"),
 	})
-	plan, err := (capabilitydriver.VoxCPMDriver{}).PlanSpeechSynthesizeInvocation(capabilitydriver.SpeechSynthesizeInvocationInput{
+	binding.RequirementID = capabilitydriver.Qwen3TTSModelRequirementID
+	plan, err := (capabilitydriver.Qwen3TTSDriver{}).PlanSpeechSynthesizeInvocation(capabilitydriver.SpeechSynthesizeInvocationInput{
+		RecipeID:      capabilitydriver.Qwen3TTSCustomVoiceRecipeID,
 		ExactBindings: []capabilitydriver.InvocationExactBinding{binding},
-		Request:       &runtimev1.SpeechSynthesizeScenarioSpec{Text: "bundle drift"},
+		Request:       customVoiceSpeechSpecForHostTest("bundle drift"),
 	})
 	if err != nil {
-		t.Fatalf("plan VoxCPM synthesis: %v", err)
+		t.Fatalf("plan speech synthesis: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(binding.BundleDir, "tokenizer.json"), []byte("mutated-tokenizer"), 0o600); err != nil {
 		t.Fatalf("mutate declared tokenizer: %v", err)

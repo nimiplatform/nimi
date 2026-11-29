@@ -16,9 +16,6 @@ import (
 )
 
 const (
-	// BasicPitchConsumerID is retained for existing Python profile inventory/retirement checks.
-	BasicPitchConsumerID                  = "music.basic-pitch.python"
-	BasicPitchProtocol                    = "nimi-basic-pitch-onnx/1"
 	BasicPitchONNXRuntimeConsumerID       = "onnxruntime.cpu"
 	BasicPitchONNXRuntimeDependencyFamily = "native-engine-package.onnxruntime"
 	BasicPitchONNXRuntimeDependencyID     = "onnxruntime.package"
@@ -51,7 +48,7 @@ func (d BasicPitchDriver) ProjectRecipe(recipe string, options *structpb.Struct,
 }
 
 func (d BasicPitchDriver) ProjectRecipeForHost(recipe string, options *structpb.Struct, features []string, platformTuple string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
-	if platformTuple != "windows/amd64" {
+	if platformTuple != "windows/amd64" && platformTuple != "darwin/arm64" {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
 	}
 	return d.ProjectRecipe(recipe, options, features)
@@ -298,15 +295,12 @@ func (BasicPitchDriver) PlanMusicTranscriptionInvocation(input MusicTranscriptio
 	capturedInfo := proto.Clone(info).(*runtimev1.LocalAppAudioInfo)
 	plan.transcription = &musicTranscriptionPlan{
 		sourcePath: input.SourcePath,
-		scorePath:  filepath.Join(input.StagingDir, "notes.mid"),
-		eventsPath: filepath.Join(input.StagingDir, "notes.json"),
 		request:    request,
 		sourceInfo: capturedInfo,
 		normalize: func(_ []byte, events []byte) (*MusicTranscriptionOutput, error) {
 			return normalizeBasicPitchNotes(request, capturedInfo, events)
 		},
 	}
-	plan.cliArgs = []string{"ort-worker", "--library", libraryPath, "--model", modelPath, "--audio", input.SourcePath}
 	return plan, nil
 }
 

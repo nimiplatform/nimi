@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"errors"
 	"math"
 	"os"
 	"os/exec"
@@ -25,10 +26,12 @@ const supervisorOwnerGuardShell = "/bin/sh"
 // (a crash, a kill, a stop that ran out of time): the watcher stops its own
 // group and escalates after the engine's shutdown budget. A group id is never
 // reused while its members live, so nothing outside the group is signalled.
-const supervisorOwnerGuardScript = "exec 3<&0\ntrap '' TERM\n" +
+const supervisorOwnerWatch = "trap '' TERM\n" +
 	"([ -n \"$(head -c 1)\" ] || { kill -TERM 0 2>/dev/null; sleep \"$0\"; kill -KILL 0 2>/dev/null; }) <&3 3<&- >/dev/null 2>&1 &\n" +
-	"trap - TERM\n" +
-	"exec \"$@\" </dev/null 3<&-"
+	"trap - TERM\n"
+
+const supervisorOwnerGuardScript = "exec 3<&0\n" + supervisorOwnerWatch + "exec \"$@\" </dev/null 3<&-"
+const stdioWorkerOwnerGuardScript = "PATH=/usr/bin:/bin\n" + supervisorOwnerWatch + "exec \"$@\" 3<&-"
 
 // supervisorOwnerRelease is the Runtime's end of an engine's owner pipe.
 type supervisorOwnerRelease struct {
@@ -40,6 +43,27 @@ type supervisorOwnerRelease struct {
 // Runtime's end of the pipe and lives as long as the process does.
 // @nimi-authority: rule.nimi.runtime.local-compute.r035
 func guardSupervisorProcessOwner(cmd *exec.Cmd, grace time.Duration) (*os.File, *supervisorOwnerRelease, error) {
+	reader, release, err := prepareOwnerGuard(cmd, grace, supervisorOwnerGuardScript)
+	if err == nil {
+		cmd.Stdin = reader
+	}
+	return reader, release, err
+}
+
+// ORT and MLX exchange requests on stdin. Give the watcher its own fd 3
+// and close it before exec so only the watcher retains the owner pipe.
+func guardStdioWorkerOwner(cmd *exec.Cmd, grace time.Duration) (*os.File, *supervisorOwnerRelease, error) {
+	if len(cmd.ExtraFiles) != 0 {
+		return nil, nil, errors.New("stdio worker owner pipe requires descriptor 3")
+	}
+	reader, release, err := prepareOwnerGuard(cmd, grace, stdioWorkerOwnerGuardScript)
+	if err == nil {
+		cmd.ExtraFiles = []*os.File{reader}
+	}
+	return reader, release, err
+}
+
+func prepareOwnerGuard(cmd *exec.Cmd, grace time.Duration, script string) (*os.File, *supervisorOwnerRelease, error) {
 	if cmd.Err != nil {
 		return nil, nil, cmd.Err
 	}
@@ -55,10 +79,9 @@ func guardSupervisorProcessOwner(cmd *exec.Cmd, grace time.Duration) (*os.File, 
 		seconds = 1
 	}
 	cmd.Args = append([]string{
-		supervisorOwnerGuardShell, "-c", supervisorOwnerGuardScript, strconv.Itoa(seconds), cmd.Path,
+		supervisorOwnerGuardShell, "-c", script, strconv.Itoa(seconds), cmd.Path,
 	}, cmd.Args[1:]...)
 	cmd.Path = supervisorOwnerGuardShell
-	cmd.Stdin = reader
 	return reader, &supervisorOwnerRelease{writer: writer}, nil
 }
 
