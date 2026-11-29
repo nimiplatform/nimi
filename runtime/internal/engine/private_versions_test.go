@@ -25,8 +25,8 @@ func TestPrivateLlamaAdoptsIndependentBytesOnce(t *testing.T) {
 	}
 	pin := "ea3574b1aebaf4dec443cf9b4d0c8a96088db20f1a1e89f4c67129f74c299ad6" // pragma: allowlist secret -- test release checksum
 	if runtime.GOOS == "windows" {
-		pin = "841c2a91a4ba2376addf175246555e87d51a9677982fb2be2edc645e3e1e52e1"
-	} // pragma: allowlist secret -- test release checksum
+		pin = "841c2a91a4ba2376addf175246555e87d51a9677982fb2be2edc645e3e1e52e1" // pragma: allowlist secret -- test release checksum
+	}
 	private, err := m.adoptSharedLlama(context.Background(), "v1", managedBinaryReleaseAsset{ExecutionSHA256: pin})
 	if err != nil {
 		t.Fatal(err)
