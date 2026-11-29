@@ -272,7 +272,7 @@ models:
     capabilities: [text.generate]
     source_ids: [domyn_edge_sft_author, domyn_edge_sft_gguf]
     install:
-      repo: prithivMLmods/Domyn-Edge-SFT-GGUF
+      repo: prithivMLmods/Domyn-Edge-SFT-GGUF # pragma: allowlist secret -- public model repository ID
       revision: 85f795a5501b1c30e82dbccd4a59c4a4eb8bfdc2 # pragma: allowlist secret -- public immutable model revision
       install_kind: weights
       license: Apache-2.0

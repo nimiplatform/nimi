@@ -146,7 +146,7 @@ func TestMacOSProductControlDataRootSecurityValidatesExactRuntimeACL(t *testing.
 	}
 }
 
-func TestMacOSProductControlDataRootSecurityRejectsSymlinkAndWrongInheritance(t *testing.T) {
+func TestMacOSProductControlDataRootSecurityRejectsSymlinkAndMissingAccess(t *testing.T) {
 	serviceName, serviceUID := macOSTestRuntimeServiceIdentity(t)
 	binding := ProductControlDataRootSecurityBinding{
 		InteractiveUserUID: uint32(os.Getuid()),
@@ -168,15 +168,25 @@ func TestMacOSProductControlDataRootSecurityRejectsSymlinkAndWrongInheritance(t 
 		}
 	})
 
-	t.Run("file-only inheritance", func(t *testing.T) {
+	t.Run("read-only service grant", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "nimi-data")
 		if err := os.Mkdir(root, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		installMacOSTestACLEntry(t, root, "user:"+serviceName+" allow "+macOSTestModifyPermissions+",file_inherit")
+		installMacOSTestACLEntry(t, root, "user:"+serviceName+" allow readattr,file_inherit,directory_inherit")
 		if err := validateProductControlDataRootPlatform(root, binding); err == nil ||
-			!strings.Contains(err.Error(), "one exact fixed Runtime service UID") {
-			t.Fatalf("wrong selected-root inheritance error = %v", err)
+			!strings.Contains(err.Error(), "lacks required fixed Runtime service UID access") {
+			t.Fatalf("selected root without modify access: %v", err)
+		}
+	})
+
+	t.Run("selected root accepts additional inheritance", func(t *testing.T) {
+		root := t.TempDir()
+		installMacOSTestACLEntry(t, root, "user:"+serviceName+" allow "+macOSTestModifyPermissions+",file_inherit")
+		// chmod cannot set ACL_SYNCHRONIZE. Test the grant and root inheritance
+		// against every modify permission the actual fixture can set.
+		if err := validateMacOSDataRootRuntimeACL(root, serviceUID, macOSProductControlModifyPermissions&^macOSACLSynchronize, 0); err != nil {
+			t.Fatalf("selected root with service modify access: %v", err)
 		}
 	})
 }
