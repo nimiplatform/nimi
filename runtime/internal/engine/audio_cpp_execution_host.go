@@ -98,7 +98,7 @@ func (h *MusicExecutionHost) runLocalMusicPlan(ctx context.Context, plan *capabi
 		return h.runNativeBasicPitchProcess(ctx, plan)
 	}
 	if plan.PythonTranscription() != nil {
-		return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("Python Basic Pitch transcription is retired; select the native ONNX Runtime Loadout"))
+		return runPythonBasicPitchProcess(ctx, plan)
 	}
 	return runAudioCppCLIProcess(ctx, plan)
 }

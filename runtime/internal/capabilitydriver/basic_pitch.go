@@ -51,7 +51,7 @@ func (d BasicPitchDriver) ProjectRecipe(recipe string, options *structpb.Struct,
 }
 
 func (d BasicPitchDriver) ProjectRecipeForHost(recipe string, options *structpb.Struct, features []string, platformTuple string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
-	if platformTuple != "windows/amd64" && platformTuple != "darwin/arm64" {
+	if platformTuple != "windows/amd64" {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
 	}
 	return d.ProjectRecipe(recipe, options, features)

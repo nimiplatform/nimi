@@ -12229,6 +12229,26 @@ loadout_recipes:
         model_contract:
           format: onnx
           artifact_role: music_model
+  - recipe_id: basic-pitch.python-cpu.v1
+    revision: "1"
+    title: Basic Pitch note estimates (macOS Python)
+    capability_contract: music.transcribe
+    implementation_id: local.music.transcribe.basic-pitch.python-cpu
+    driver_id: nimi.runtime.driver.python.basic-pitch
+    driver_dialect: python/basic-pitch-onnx/music-transcribe/v2
+    default_options: {}
+    supported_features: []
+    custody: []
+    slot_metadata:
+      - slot_id: music.model
+        display_label: Basic Pitch ONNX model
+        recommended_variant_ids:
+          - local.music.basic-pitch.onnx.f32.cpu
+        recommended_content_ids:
+          - sha256:24b5e2a22dbb7575cb3cdd999ac96f24eb5cac6a38df6fc32446fe3a5c96763a
+        model_contract:
+          format: onnx
+          artifact_role: music_model
   - recipe_id: spleeter.2stems.tf-cpu.v1
     revision: "1"
     title: Spleeter 2 stems CPU

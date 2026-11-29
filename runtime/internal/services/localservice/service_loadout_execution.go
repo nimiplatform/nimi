@@ -579,6 +579,17 @@ func (s *Service) resolveSelectedLocalExecutionDependencySourcesWithContextAndPr
 		return []localexecution.ExactDependencySource{{DependencyFamily: record.DependencyFamily, DependencyID: record.DependencyID,
 			ConsumerScope: annotationConsumer, SelectedSourceRecordID: record.RecordID, CanonicalRoot: record.CanonicalRoot, Version: record.Version,
 			VerifiedArtifacts: append([]string(nil), record.VerifiedArtifacts...), Hashes: cloneStringMap(record.Hashes)}}, nil
+	case capabilitydriver.BasicPitchPythonDriver:
+		if !strings.EqualFold(host.OS, "darwin") || !strings.EqualFold(host.Arch, "arm64") {
+			return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "Python Basic Pitch environment is supported only on macOS arm64", nil)
+		}
+		record, _, ok, detail := s.selectedPythonPackageSetSourceForConsumerOnHost(engine.BasicPitchConsumerID, func(root string) string { return filepath.Join(root, "basic_pitch_driver.py") }, profile)
+		if !ok {
+			return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "Music note-estimation environment is not ready", map[string]string{"detail": detail})
+		}
+		return []localexecution.ExactDependencySource{{DependencyFamily: record.DependencyFamily, DependencyID: record.DependencyID,
+			ConsumerScope: engine.BasicPitchConsumerID, SelectedSourceRecordID: record.RecordID, CanonicalRoot: record.CanonicalRoot, Version: record.Version,
+			VerifiedArtifacts: append([]string(nil), record.VerifiedArtifacts...), Hashes: cloneStringMap(record.Hashes)}}, nil
 	case capabilitydriver.InsightFaceImageDriver, capabilitydriver.InsightFaceVideoDriver, capabilitydriver.HyperSwapImageDriver, capabilitydriver.HyperSwapVideoDriver:
 		record, _, ok, detail := s.selectedPythonPackageSetSourceForConsumerOnHost(engine.FaceSwapConsumerID, func(root string) string { return filepath.Join(root, "face_swap_server.py") }, profile)
 		if !ok {

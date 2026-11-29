@@ -1765,6 +1765,7 @@ func NewProductionRegistry() *Registry {
 	entries[RegistrationKey{CapabilityContract: AudioSeparateContract, Identity: Identity{ImplementationID: SpleeterImplementationID, DriverID: SpleeterDriverID, DriverDialect: SpleeterDriverDialect}}] = SpleeterDriver{}
 	entries[RegistrationKey{CapabilityContract: SpeakerEmbedContract, Identity: Identity{ImplementationID: SherpaSpeakerEmbedImplementationID, DriverID: SherpaSpeakerEmbedDriverID, DriverDialect: SherpaSpeakerEmbedDriverDialect}}] = SherpaSpeakerEmbedDriver{}
 	entries[RegistrationKey{CapabilityContract: MusicTranscribeCapabilityContract, Identity: Identity{ImplementationID: BasicPitchImplementationID, DriverID: BasicPitchDriverID, DriverDialect: BasicPitchDriverDialect}}] = BasicPitchDriver{}
+	entries[RegistrationKey{CapabilityContract: MusicTranscribeCapabilityContract, Identity: Identity{ImplementationID: BasicPitchPythonImplementationID, DriverID: BasicPitchPythonDriverID, DriverDialect: BasicPitchPythonDriverDialect}}] = BasicPitchPythonDriver{}
 	entries[layaRegistrationKey()] = LayaDriver{}
 	registry, err := NewRegistry(entries)
 	if err != nil {

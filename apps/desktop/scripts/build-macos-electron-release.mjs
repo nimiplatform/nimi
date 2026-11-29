@@ -46,6 +46,13 @@ import {
   prepareMacOSSDCPPVideoLibrary,
   verifyBundledMacOSSDCPPVideoLibrary,
 } from './lib/macos-sdcpp-video-library.mjs';
+import {
+  MACOS_ONNXRUNTIME_LIBRARY,
+  MACOS_ONNXRUNTIME_LICENSES,
+  macOSONNXRuntimeLdflags,
+  prepareMacOSONNXRuntimeLibrary,
+  verifyBundledMacOSONNXRuntimeLibrary,
+} from './lib/macos-onnxruntime-library.mjs';
 
 const requireFromScript = createRequire(import.meta.url);
 const scriptRoot = path.dirname(fileURLToPath(import.meta.url));
@@ -100,6 +107,7 @@ try {
   ]);
 
   let videoLibrary;
+  let ortLibrary;
   if (release) {
     requireMacOSSigningIdentity(release.applicationIdentity);
     requireMacOSSigningIdentity(release.installerIdentity);
@@ -108,9 +116,13 @@ try {
       directory: path.join(sourceRoot, 'sdcpp-video'),
       release,
     });
+    ortLibrary = await prepareMacOSONNXRuntimeLibrary({
+      directory: path.join(sourceRoot, 'onnxruntime'),
+      release,
+    });
   }
   await withSdkDistLock('macOS Electron release inputs', () => (
-    buildReleaseInputs({ release, sourceRoot, videoLibrary })
+    buildReleaseInputs({ release, sourceRoot, videoLibrary, ortLibrary })
   ));
   await prepareElectronZip(electronVersion, electronZipRoot);
   const localHostApp = await packageLocalAppHost({ electronVersion, electronZipRoot, packageRoot, sourceRoot, version });
@@ -147,11 +159,19 @@ try {
     for (const name of MACOS_SDCPP_VIDEO_LICENSES) {
       await cp(path.join(videoLibrary.licenseDirectory, name), path.join(videoLicenses, name), { force: false, errorOnExist: true });
     }
+    const bundledORTLibrary = path.join(desktopApp, 'Contents', 'Frameworks', MACOS_ONNXRUNTIME_LIBRARY);
+    await cp(ortLibrary.library, bundledORTLibrary, { force: false, errorOnExist: true });
+    const ortLicenses = path.join(desktopApp, 'Contents', 'Resources', 'licenses', 'onnxruntime');
+    await mkdir(ortLicenses, { recursive: true, mode: 0o755 });
+    for (const name of MACOS_ONNXRUNTIME_LICENSES) {
+      await cp(path.join(ortLibrary.licenseDirectory, name), path.join(ortLicenses, name), { force: false, errorOnExist: true });
+    }
     await signMacOSApplication(desktopApp, release, {
-      ignore: (candidate) => candidate === bundledVideoLibrary
+      ignore: (candidate) => candidate === bundledVideoLibrary || candidate === bundledORTLibrary
         || candidate === embeddedLocalHost || candidate.startsWith(`${embeddedLocalHost}${path.sep}`),
     });
     await verifyBundledMacOSSDCPPVideoLibrary(bundledVideoLibrary, videoLibrary, release.teamId);
+    await verifyBundledMacOSONNXRuntimeLibrary(bundledORTLibrary, ortLibrary, release.teamId);
     const avatarPackage = JSON.parse(await readFile(path.join(avatarRoot, 'package.json'), 'utf8'));
     const productIdentity = {
       releaseId: `nimi/v${version}`, version, sourceRevision,
@@ -220,6 +240,7 @@ async function buildReleaseInputs({
   release: releaseInput,
   sourceRoot,
   videoLibrary,
+  ortLibrary,
 }) {
   runReleaseCommand('pnpm', ['--filter', '@nimiplatform/sdk', 'build'], { cwd: repoRoot, inherit: true });
   runReleaseCommand('pnpm', ['--filter', '@nimiplatform/kit', 'build'], { cwd: repoRoot, inherit: true });
@@ -252,6 +273,7 @@ async function buildReleaseInputs({
       `-X github.com/nimiplatform/nimi/runtime/internal/entrypoint.macOSProtectedRealmBaseURL=${releaseInput.realmBaseURL}`,
       `-X github.com/nimiplatform/nimi/runtime/internal/managedimagebackend.macOSProductVideoLibrarySHA256=${videoLibrary.librarySHA256}`,
       `-X github.com/nimiplatform/nimi/runtime/internal/managedimagebackend.macOSProductVideoArchiveSHA256=${videoLibrary.archiveSHA256}`,
+      ...macOSONNXRuntimeLdflags(ortLibrary),
     ].join(' '));
   } else {
     goArguments.push('-ldflags', `-X main.Version=${version}`);

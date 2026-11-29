@@ -12,14 +12,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PACKAGE_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPO_ROOT="$(cd "${PACKAGE_DIR}/../../.." && pwd)"
 
-OUT_DIR="${1:-${REPO_ROOT}/.nimi/local/mlx-runner-arm64}"
+OUT_DIR_RAW="${1:-${REPO_ROOT}/.nimi/local/mlx-runner-arm64}"
+mkdir -p "${OUT_DIR_RAW}"
+OUT_DIR="$(cd "${OUT_DIR_RAW}" && pwd)"
 DERIVED_DATA="${OUT_DIR}/.derived-data"
 SIGN_IDENTITY="${NIMI_MACOS_APPLICATION_SIGNING_IDENTITY:-}"
 TEAM_ID="${NIMI_MACOS_TEAM_ID:-}"
 SIGNING_IDENTIFIER="ai.nimi.runtime.mlx-runner"
 RUNTIME_ENTITLEMENTS="${REPO_ROOT}/apps/desktop/macos/entitlements/runtime.plist"
-
-mkdir -p "${OUT_DIR}"
 
 echo "[mlx-build] verifying pure core unit tests..." >&2
 (cd "${PACKAGE_DIR}" && swift test --filter NimiMLXRunnerCoreTests)

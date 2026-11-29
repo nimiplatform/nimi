@@ -35,7 +35,7 @@ func validateLocalMusicPlan(plan *capabilitydriver.MusicInvocationPlan) error {
 		return nil
 	}
 	if plan.PythonTranscription() != nil {
-		return fmt.Errorf("Python Basic Pitch transcription is retired; select the native ONNX Runtime Loadout")
+		return validatePythonBasicPitchPlan(plan)
 	}
 	return validateAudioCppMusicPlan(plan)
 }

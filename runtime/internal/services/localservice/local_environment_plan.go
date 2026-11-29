@@ -105,8 +105,13 @@ func localEnvironmentTargetForDriver(driver capabilitydriver.Driver, host localE
 		}
 		return "", "", false
 	case capabilitydriver.BasicPitchDriver:
-		if (strings.EqualFold(host.OS, "windows") && strings.EqualFold(host.Arch, "amd64")) || (strings.EqualFold(host.OS, "darwin") && strings.EqualFold(host.Arch, "arm64")) {
+		if strings.EqualFold(host.OS, "windows") && strings.EqualFold(host.Arch, "amd64") {
 			return "local-music-notes", engine.ONNXRuntimeCPUConsumerID, true
+		}
+		return "", "", false
+	case capabilitydriver.BasicPitchPythonDriver:
+		if strings.EqualFold(host.OS, "darwin") && strings.EqualFold(host.Arch, "arm64") {
+			return "local-music-notes-python", engine.BasicPitchConsumerID, true
 		}
 		return "", "", false
 	case capabilitydriver.HyperSwapImageDriver, capabilitydriver.HyperSwapVideoDriver:
@@ -696,7 +701,7 @@ func (s *Service) resolveLocalEnvironmentDependencyWithID(def localComputePackDe
 }
 
 func (s *Service) resolveExpandedLocalEnvironmentDependencies(def localComputePackDefinition, family string, required bool, hostState localEnvironmentHostProfileState, platformTuple string, runtimeDataRoot string, consumerScope string) ([]localEnvironmentPlanDependency, bool) {
-	if def.PackID != "local-speech" && def.PackID != sherpaSpeechDiarizedPackID && def.PackID != "local-vision" && def.PackID != "local-face-swap" && def.PackID != "local-nlp" && def.PackID != "local-nlp-transformer" && def.PackID != "local-music-notes" && def.PackID != "local-audio-separation" && def.PackID != localDecisionPackID {
+	if def.PackID != "local-speech" && def.PackID != sherpaSpeechDiarizedPackID && def.PackID != "local-vision" && def.PackID != "local-face-swap" && def.PackID != "local-nlp" && def.PackID != "local-nlp-transformer" && def.PackID != "local-music-notes-python" && def.PackID != "local-audio-separation" && def.PackID != localDecisionPackID {
 		return nil, false
 	}
 	if family != localEnvironmentFamilyPythonUV &&
@@ -717,7 +722,7 @@ func (s *Service) resolveExpandedLocalEnvironmentDependencies(def localComputePa
 	if def.PackID == "local-audio-separation" {
 		consumers = []string{engine.SpleeterConsumerID}
 	}
-	if def.PackID == "local-music-notes" {
+	if def.PackID == "local-music-notes-python" {
 		consumers = []string{engine.BasicPitchConsumerID}
 	}
 	if def.PackID == "local-nlp" {
@@ -911,6 +916,7 @@ func localComputePackDefinitions() []localComputePackDefinition {
 		{PackID: "local-music-native-cpu", ProductLabel: "Local singing voice conversion", RequiredDependencyFamilies: []string{localEnvironmentFamilyNativeAudioCPP}, CloudOnlyImpact: "none"},
 		{PackID: "local-audio-separation", ProductLabel: "Audio separation", RequiredDependencyFamilies: []string{localEnvironmentFamilyPythonUV, localEnvironmentFamilyPythonRuntime, localEnvironmentFamilyPythonVenv, localEnvironmentFamilyPythonPackageSet}, CloudOnlyImpact: "none"},
 		{PackID: "local-music-notes", ProductLabel: "Music note estimation", RequiredDependencyFamilies: []string{localEnvironmentFamilyNativeONNXRuntime, localEnvironmentFamilyMediaCodec}, CloudOnlyImpact: "none"},
+		{PackID: "local-music-notes-python", ProductLabel: "Music note estimation (macOS Python)", RequiredDependencyFamilies: []string{localEnvironmentFamilyPythonUV, localEnvironmentFamilyPythonRuntime, localEnvironmentFamilyPythonVenv, localEnvironmentFamilyPythonPackageSet}, CloudOnlyImpact: "none"},
 		{
 			PackID: "local-nlp", ProductLabel: "Language analysis",
 			RequiredDependencyFamilies: []string{localEnvironmentFamilyPythonUV, localEnvironmentFamilyPythonRuntime, localEnvironmentFamilyPythonVenv, localEnvironmentFamilyPythonPackageSet},

@@ -1,15 +1,16 @@
 package engine
 
 import (
-	"archive/zip"
 	"context"
 	"encoding/binary"
 	"encoding/json"
 	"io"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -106,61 +107,155 @@ func TestBasicPitchDecoderSyntheticMatchesPythonBehavior(t *testing.T) {
 	}
 }
 
-func TestLiveBasicPitchAndSileroVADMatchGoldenAOnSameORTWorker(t *testing.T) {
-	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
-		t.Skip("Windows amd64 live golden comparison test")
+type liveORTBasicPitchAndVADConfig struct {
+	ortLibPath    string
+	ortWheelPath  string
+	bpModelPath   string
+	bpAudioPath   string
+	vadModelPath  string
+	vadAudioPath  string
+	bpGoldenPath  string
+	vadGoldenPath string
+	ffmpegPath    string
+	ffprobePath   string
+}
+
+func resolveLiveORTBasicPitchAndVADConfig(platform string, getenv func(string) string, fileExists func(string) bool) liveORTBasicPitchAndVADConfig {
+	cfg := liveORTBasicPitchAndVADConfig{
+		ortLibPath:   strings.TrimSpace(getenv("NIMI_LIVE_ORT_LIB_PATH")),
+		ortWheelPath: strings.TrimSpace(getenv("NIMI_LIVE_ORT_WHEEL_PATH")),
+		bpModelPath:  strings.TrimSpace(getenv("NIMI_LIVE_BASIC_PITCH_MODEL")),
+		bpAudioPath:  strings.TrimSpace(getenv("NIMI_LIVE_AUDIO_PATH")),
+		vadModelPath: strings.TrimSpace(getenv("NIMI_LIVE_SILERO_VAD_MODEL")),
+		vadAudioPath: strings.TrimSpace(getenv("NIMI_LIVE_VAD_AUDIO_PATH")),
+		ffmpegPath:   strings.TrimSpace(getenv("NIMI_LIVE_FFMPEG_PATH")),
+		ffprobePath:  strings.TrimSpace(getenv("NIMI_LIVE_FFPROBE_PATH")),
 	}
-	for _, p := range []string{goldenBasicPitchJSONPath, goldenSileroVADJSONPath, testEngineWinWheelPath, testManagedFFmpegPath, testManagedFFprobePath} {
-		if _, err := os.Stat(p); err != nil {
-			t.Skipf("prerequisite missing (%s): %v", p, err)
+	if cfg.ortLibPath == "" && cfg.ortWheelPath == "" && platform == "windows/amd64" {
+		cfg.ortWheelPath = testEngineWinWheelPath
+	}
+	if goldenDir := strings.TrimSpace(getenv("NIMI_LIVE_GOLDEN_DIR")); goldenDir != "" {
+		for _, candidate := range []string{
+			filepath.Join(goldenDir, "basic-pitch", "basic-pitch-golden-a.json"),
+			filepath.Join(goldenDir, "basic-pitch-golden-a.json"),
+		} {
+			if fileExists(candidate) {
+				cfg.bpGoldenPath = candidate
+				break
+			}
 		}
+		for _, candidate := range []string{
+			filepath.Join(goldenDir, "silero-vad", "silero-vad-golden-a.json"),
+			filepath.Join(goldenDir, "silero-vad-golden-a.json"),
+		} {
+			if fileExists(candidate) {
+				cfg.vadGoldenPath = candidate
+				break
+			}
+		}
+	} else if platform == "windows/amd64" {
+		if fileExists(goldenBasicPitchJSONPath) {
+			cfg.bpGoldenPath = goldenBasicPitchJSONPath
+		}
+		if fileExists(goldenSileroVADJSONPath) {
+			cfg.vadGoldenPath = goldenSileroVADJSONPath
+		}
+	}
+	if cfg.ffmpegPath == "" && cfg.ffprobePath == "" && platform == "windows/amd64" {
+		if fileExists(testManagedFFmpegPath) && fileExists(testManagedFFprobePath) {
+			cfg.ffmpegPath = testManagedFFmpegPath
+			cfg.ffprobePath = testManagedFFprobePath
+		}
+	}
+	return cfg
+}
+
+func TestResolveLiveORTBasicPitchAndVADConfigSupportsWindowsAndDarwin(t *testing.T) {
+	winCfg := resolveLiveORTBasicPitchAndVADConfig("windows/amd64", func(string) string { return "" }, func(string) bool { return true })
+	if winCfg.ortWheelPath != testEngineWinWheelPath || winCfg.bpGoldenPath != goldenBasicPitchJSONPath || winCfg.vadGoldenPath != goldenSileroVADJSONPath ||
+		winCfg.ffmpegPath != testManagedFFmpegPath || winCfg.ffprobePath != testManagedFFprobePath {
+		t.Fatalf("windows default fallback drifted: %+v", winCfg)
 	}
 
-	// Extract real onnxruntime.dll 1.31.0 into temp dir.
-	dllDir := t.TempDir()
-	dllPath := filepath.Join(dllDir, "onnxruntime.dll")
-	zr, err := zip.OpenReader(testEngineWinWheelPath)
-	if err != nil {
-		t.Fatalf("open ORT wheel: %v", err)
+	goldenDir := t.TempDir()
+	macEnv := map[string]string{
+		"NIMI_LIVE_ORT_LIB_PATH":      "/tmp/libonnxruntime.1.31.0.dylib",
+		"NIMI_LIVE_BASIC_PITCH_MODEL": "/tmp/nmp.onnx",
+		"NIMI_LIVE_SILERO_VAD_MODEL":  "/tmp/silero_vad.onnx",
+		"NIMI_LIVE_AUDIO_PATH":        "/tmp/music.wav",
+		"NIMI_LIVE_VAD_AUDIO_PATH":    "/tmp/speech.wav",
+		"NIMI_LIVE_GOLDEN_DIR":        goldenDir,
+		"NIMI_LIVE_FFMPEG_PATH":       "/opt/nimi/ffmpeg",
+		"NIMI_LIVE_FFPROBE_PATH":      "/opt/nimi/ffprobe",
 	}
-	extracted := false
-	for _, f := range zr.File {
-		if f.Name == "onnxruntime/capi/onnxruntime.dll" {
-			rc, err := f.Open()
-			if err != nil {
-				t.Fatal(err)
-			}
-			out, err := os.OpenFile(dllPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
-			if err != nil {
-				_ = rc.Close()
-				t.Fatal(err)
-			}
-			_, copyErr := io.Copy(out, rc)
-			_ = out.Close()
-			_ = rc.Close()
-			if copyErr != nil {
-				t.Fatal(copyErr)
-			}
-			extracted = true
-			break
+	macCfg := resolveLiveORTBasicPitchAndVADConfig("darwin/arm64", func(k string) string { return macEnv[k] }, func(p string) bool {
+		return p == filepath.Join(goldenDir, "basic-pitch", "basic-pitch-golden-a.json") ||
+			p == filepath.Join(goldenDir, "silero-vad", "silero-vad-golden-a.json")
+	})
+	if macCfg.ortLibPath != "/tmp/libonnxruntime.1.31.0.dylib" || macCfg.ortWheelPath != "" ||
+		macCfg.bpModelPath != "/tmp/nmp.onnx" || macCfg.bpAudioPath != "/tmp/music.wav" ||
+		macCfg.vadModelPath != "/tmp/silero_vad.onnx" || macCfg.vadAudioPath != "/tmp/speech.wav" ||
+		macCfg.bpGoldenPath != filepath.Join(goldenDir, "basic-pitch", "basic-pitch-golden-a.json") ||
+		macCfg.vadGoldenPath != filepath.Join(goldenDir, "silero-vad", "silero-vad-golden-a.json") ||
+		macCfg.ffmpegPath != "/opt/nimi/ffmpeg" || macCfg.ffprobePath != "/opt/nimi/ffprobe" {
+		t.Fatalf("darwin env resolution drifted: %+v", macCfg)
+	}
+}
+
+func TestLiveBasicPitchAndSileroVADMatchGoldenAOnSameORTWorker(t *testing.T) {
+	platform := runtime.GOOS + "/" + runtime.GOARCH
+	if platform != "windows/amd64" && platform != "darwin/arm64" {
+		t.Skipf("live ORT Basic Pitch + Silero VAD test requires windows/amd64 or darwin/arm64 (got %s)", platform)
+	}
+	fileExists := func(p string) bool {
+		if strings.TrimSpace(p) == "" {
+			return false
 		}
+		info, err := os.Stat(p)
+		return err == nil && !info.IsDir()
 	}
-	_ = zr.Close()
-	if !extracted {
-		t.Fatal("onnxruntime.dll missing from wheel")
+	cfg := resolveLiveORTBasicPitchAndVADConfig(platform, os.Getenv, fileExists)
+
+	absIfSet := func(p string) string {
+		if p == "" {
+			return ""
+		}
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			t.Fatalf("resolve absolute path for %q: %v", p, err)
+		}
+		return abs
 	}
+	cfg.ortLibPath = absIfSet(cfg.ortLibPath)
+	cfg.ortWheelPath = absIfSet(cfg.ortWheelPath)
+	cfg.bpModelPath = absIfSet(cfg.bpModelPath)
+	cfg.bpAudioPath = absIfSet(cfg.bpAudioPath)
+	cfg.vadModelPath = absIfSet(cfg.vadModelPath)
+	cfg.vadAudioPath = absIfSet(cfg.vadAudioPath)
+	cfg.ffmpegPath = absIfSet(cfg.ffmpegPath)
+	cfg.ffprobePath = absIfSet(cfg.ffprobePath)
 
 	var bpGolden struct {
 		ModelPath string                 `json:"model_path"`
 		SliceWAV  string                 `json:"slice_wav"`
 		NotesA    []basicPitchNativeNote `json:"notes_a"`
 	}
-	bpBytes, err := os.ReadFile(goldenBasicPitchJSONPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(bpBytes, &bpGolden); err != nil {
-		t.Fatal(err)
+	hasBPGolden := false
+	if cfg.bpGoldenPath != "" {
+		bpBytes, err := os.ReadFile(cfg.bpGoldenPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(bpBytes, &bpGolden); err != nil {
+			t.Fatal(err)
+		}
+		hasBPGolden = true
+		if cfg.bpModelPath == "" {
+			cfg.bpModelPath = bpGolden.ModelPath
+		}
+		if cfg.bpAudioPath == "" {
+			cfg.bpAudioPath = bpGolden.SliceWAV
+		}
 	}
 
 	var vadGolden struct {
@@ -169,20 +264,72 @@ func TestLiveBasicPitchAndSileroVADMatchGoldenAOnSameORTWorker(t *testing.T) {
 		ChunkSize  int       `json:"chunk_size"`
 		ChunkProbs []float64 `json:"chunk_probs"`
 	}
-	vadBytes, err := os.ReadFile(goldenSileroVADJSONPath)
-	if err != nil {
-		t.Fatal(err)
+	hasVADGolden := false
+	if cfg.vadGoldenPath != "" {
+		vadBytes, err := os.ReadFile(cfg.vadGoldenPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(vadBytes, &vadGolden); err != nil {
+			t.Fatal(err)
+		}
+		hasVADGolden = true
+		if cfg.vadModelPath == "" {
+			cfg.vadModelPath = vadGolden.ModelPath
+		}
+		if cfg.vadAudioPath == "" {
+			cfg.vadAudioPath = vadGolden.InputWAV
+		}
 	}
-	if err := json.Unmarshal(vadBytes, &vadGolden); err != nil {
-		t.Fatal(err)
+
+	if cfg.ortLibPath == "" && !fileExists(cfg.ortWheelPath) {
+		t.Skipf("live ORT library/wheel prerequisite missing on %s (set NIMI_LIVE_ORT_LIB_PATH or NIMI_LIVE_ORT_WHEEL_PATH)", platform)
+	}
+	if cfg.ortLibPath != "" && !fileExists(cfg.ortLibPath) {
+		t.Skipf("NIMI_LIVE_ORT_LIB_PATH missing (%s)", cfg.ortLibPath)
+	}
+	for label, p := range map[string]string{
+		"NIMI_LIVE_BASIC_PITCH_MODEL": cfg.bpModelPath,
+		"NIMI_LIVE_AUDIO_PATH":        cfg.bpAudioPath,
+		"NIMI_LIVE_SILERO_VAD_MODEL":  cfg.vadModelPath,
+		"NIMI_LIVE_VAD_AUDIO_PATH":    cfg.vadAudioPath,
+	} {
+		if !fileExists(p) {
+			t.Skipf("live prerequisite %s missing (%q)", label, p)
+		}
+	}
+
+	libPath := cfg.ortLibPath
+	if libPath == "" {
+		identity, err := ONNXRuntimePackageForPlatform(platform)
+		if err != nil {
+			t.Fatalf("ONNXRuntimePackageForPlatform(%s): %v", platform, err)
+		}
+		libDir := t.TempDir()
+		if err := extractONNXRuntimeWheelFiles(cfg.ortWheelPath, libDir, identity); err != nil {
+			t.Fatalf("extract ORT wheel %s: %v", cfg.ortWheelPath, err)
+		}
+		libPath = filepath.Join(libDir, identity.LibraryName)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	processor, err := audiomedia.New(testManagedFFmpegPath, testManagedFFprobePath)
-	if err != nil {
-		t.Fatalf("audiomedia.New: %v", err)
+	var processor *audiomedia.Processor
+	if cfg.ffmpegPath == "" && cfg.ffprobePath == "" {
+		if ff, err := exec.LookPath("ffmpeg"); err == nil {
+			if fp, err := exec.LookPath("ffprobe"); err == nil {
+				cfg.ffmpegPath = ff
+				cfg.ffprobePath = fp
+			}
+		}
+	}
+	if cfg.ffmpegPath != "" || cfg.ffprobePath != "" {
+		var err error
+		processor, err = audiomedia.New(cfg.ffmpegPath, cfg.ffprobePath)
+		if err != nil {
+			t.Fatalf("audiomedia.New(%q, %q): %v", cfg.ffmpegPath, cfg.ffprobePath, err)
+		}
 	}
 
 	testExe, err := os.Executable()
@@ -192,7 +339,7 @@ func TestLiveBasicPitchAndSileroVADMatchGoldenAOnSameORTWorker(t *testing.T) {
 	client, err := ortworker.StartClient(ctx, ortworker.ClientConfig{
 		ExecutablePath:  testExe,
 		ExtraArgsPrefix: []string{"-test.run=^TestEngineORTWorkerSubprocessHelper$", "--"},
-		LibraryPath:     dllPath,
+		LibraryPath:     libPath,
 		Env:             append(os.Environ(), "NIMI_ENGINE_TEST_ORT_WORKER_HELPER=1"),
 	})
 	if err != nil {
@@ -200,12 +347,12 @@ func TestLiveBasicPitchAndSileroVADMatchGoldenAOnSameORTWorker(t *testing.T) {
 	}
 	defer func() { _ = client.Close() }()
 
-	// --- 1. Basic Pitch on 44.1 kHz stereo slice vs Python A golden (33 notes) ---
-	samples, err := prepareBasicPitchMono22050(ctx, bpGolden.SliceWAV, processor)
+	// --- 1. Basic Pitch on real audio (with golden A comparison when provided) ---
+	samples, err := prepareBasicPitchMono22050(ctx, cfg.bpAudioPath, processor)
 	if err != nil {
 		t.Fatalf("prepareBasicPitchMono22050: %v", err)
 	}
-	rawNotesJSON, err := inferBasicPitchWithClient(ctx, client, bpGolden.ModelPath, samples)
+	rawNotesJSON, err := inferBasicPitchWithClient(ctx, client, cfg.bpModelPath, samples)
 	if err != nil {
 		t.Fatalf("inferBasicPitchWithClient: %v", err)
 	}
@@ -213,28 +360,51 @@ func TestLiveBasicPitchAndSileroVADMatchGoldenAOnSameORTWorker(t *testing.T) {
 	if err := json.Unmarshal(rawNotesJSON, &gotPayload); err != nil {
 		t.Fatalf("unmarshal Basic Pitch output: %v", err)
 	}
-	if len(gotPayload.Notes) != len(bpGolden.NotesA) {
-		t.Fatalf("Basic Pitch note count mismatch: got=%d want=%d", len(gotPayload.Notes), len(bpGolden.NotesA))
+	if gotPayload.Version != 1 || len(gotPayload.Notes) == 0 {
+		t.Fatalf("Basic Pitch returned invalid or empty notes payload: version=%d count=%d", gotPayload.Version, len(gotPayload.Notes))
 	}
-	for i, want := range bpGolden.NotesA {
-		got := gotPayload.Notes[i]
-		if got.Pitch != want.Pitch || math.Abs(got.Start-want.Start) > 1e-9 || math.Abs(got.End-want.End) > 1e-9 {
-			t.Fatalf("Basic Pitch note[%d] mismatch: got=%+v want=%+v", i, got, want)
+	for i, note := range gotPayload.Notes {
+		if math.IsNaN(note.Start) || math.IsInf(note.Start, 0) || math.IsNaN(note.End) || math.IsInf(note.End, 0) ||
+			note.Start < 0 || note.End <= note.Start || note.Pitch < 21 || note.Pitch > 108 {
+			t.Fatalf("Basic Pitch note[%d] out of valid bounds: %+v", i, note)
 		}
 	}
-	t.Logf("Basic Pitch Go/ORT matched Python A golden: %d/%d notes exact!", len(gotPayload.Notes), len(bpGolden.NotesA))
+	if hasBPGolden {
+		if len(gotPayload.Notes) != len(bpGolden.NotesA) {
+			t.Fatalf("Basic Pitch note count mismatch: got=%d want=%d", len(gotPayload.Notes), len(bpGolden.NotesA))
+		}
+		for i, want := range bpGolden.NotesA {
+			got := gotPayload.Notes[i]
+			if got.Pitch != want.Pitch || math.Abs(got.Start-want.Start) > 1e-9 || math.Abs(got.End-want.End) > 1e-9 {
+				t.Fatalf("Basic Pitch note[%d] mismatch: got=%+v want=%+v", i, got, want)
+			}
+		}
+		t.Logf("Basic Pitch Go/ORT (%s) matched Python A golden: %d/%d notes exact!", platform, len(gotPayload.Notes), len(bpGolden.NotesA))
+	} else {
+		t.Logf("Basic Pitch Go/ORT (%s) emitted %d valid notes (no golden file configured).", platform, len(gotPayload.Notes))
+	}
 
-	// --- 2. Silero VAD on the EXACT SAME ORT worker process vs A golden (195 chunks) ---
+	// --- 2. Silero VAD on the EXACT SAME ORT worker process ---
 	if _, err := client.Load(ctx, ortworker.LoadRequest{
-		ModelPath:      vadGolden.ModelPath,
+		ModelPath:      cfg.vadModelPath,
 		IntraOpThreads: 1,
 		InterOpThreads: 1,
 	}); err != nil {
 		t.Fatalf("Load Silero VAD on same ORT worker: %v", err)
 	}
-	vadPCM := readTest16kMonoWAVFloat32(t, vadGolden.InputWAV)
+	vadPCM := readTest16kMonoWAVFloat32(t, cfg.vadAudioPath)
 	const contextSamples = 64
-	chunkSize := vadGolden.ChunkSize
+	chunkSize := 512
+	if hasVADGolden && vadGolden.ChunkSize > 0 {
+		chunkSize = vadGolden.ChunkSize
+	}
+	numChunks := len(vadPCM) / chunkSize
+	if hasVADGolden {
+		numChunks = len(vadGolden.ChunkProbs)
+	}
+	if numChunks <= 0 {
+		t.Fatalf("Silero VAD input audio too short: samples=%d chunkSize=%d", len(vadPCM), chunkSize)
+	}
 	state := make([]float32, 2*1*128)
 	rollingContext := make([]float32, contextSamples)
 	srTensor, err := ortworker.Int64Tensor("sr", []int64{}, []int64{16000})
@@ -242,7 +412,9 @@ func TestLiveBasicPitchAndSileroVADMatchGoldenAOnSameORTWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	maxProbDiff := 0.0
-	for chunkIdx := 0; chunkIdx < len(vadGolden.ChunkProbs); chunkIdx++ {
+	minProb := 1.0
+	maxProb := 0.0
+	for chunkIdx := 0; chunkIdx < numChunks; chunkIdx++ {
 		start := chunkIdx * chunkSize
 		inputBuf := make([]float32, contextSamples+chunkSize)
 		copy(inputBuf[:contextSamples], rollingContext)
@@ -268,6 +440,16 @@ func TestLiveBasicPitchAndSileroVADMatchGoldenAOnSameORTWorker(t *testing.T) {
 		if err != nil || len(probSlice) != 1 {
 			t.Fatalf("Silero VAD chunk %d output invalid: %v %v", chunkIdx, probSlice, err)
 		}
+		prob := float64(probSlice[0])
+		if math.IsNaN(prob) || math.IsInf(prob, 0) || prob < 0 || prob > 1 {
+			t.Fatalf("Silero VAD chunk %d probability out of [0,1]: %v", chunkIdx, prob)
+		}
+		if prob < minProb {
+			minProb = prob
+		}
+		if prob > maxProb {
+			maxProb = prob
+		}
 		stateN, err := res.Outputs[1].Float32Data()
 		if err != nil || len(stateN) != len(state) {
 			t.Fatalf("Silero VAD chunk %d stateN invalid: %v", chunkIdx, err)
@@ -275,15 +457,24 @@ func TestLiveBasicPitchAndSileroVADMatchGoldenAOnSameORTWorker(t *testing.T) {
 		copy(state, stateN)
 		copy(rollingContext, inputBuf[len(inputBuf)-contextSamples:])
 
-		diff := math.Abs(float64(probSlice[0]) - vadGolden.ChunkProbs[chunkIdx])
-		if diff > maxProbDiff {
-			maxProbDiff = diff
-		}
-		if diff > 1e-4 {
-			t.Fatalf("Silero VAD chunk[%d] prob mismatch: got=%v want=%v diff=%v", chunkIdx, probSlice[0], vadGolden.ChunkProbs[chunkIdx], diff)
+		if hasVADGolden {
+			diff := math.Abs(prob - vadGolden.ChunkProbs[chunkIdx])
+			if diff > maxProbDiff {
+				maxProbDiff = diff
+			}
+			if diff > 1e-4 {
+				t.Fatalf("Silero VAD chunk[%d] prob mismatch: got=%v want=%v diff=%v", chunkIdx, probSlice[0], vadGolden.ChunkProbs[chunkIdx], diff)
+			}
 		}
 	}
-	t.Logf("Silero VAD on SAME ORT worker matched A golden across all %d chunks (max_abs_diff=%.2e)!", len(vadGolden.ChunkProbs), maxProbDiff)
+	if maxProb <= 0 {
+		t.Fatalf("Silero VAD returned degenerate all-zero probabilities across %d chunks", numChunks)
+	}
+	if hasVADGolden {
+		t.Logf("Silero VAD on SAME ORT worker (%s) matched A golden across all %d chunks (max_abs_diff=%.2e, prob=[%.4f, %.4f])!", platform, numChunks, maxProbDiff, minProb, maxProb)
+	} else {
+		t.Logf("Silero VAD on SAME ORT worker (%s) verified across %d chunks (prob=[%.4f, %.4f], no golden file configured).", platform, numChunks, minProb, maxProb)
+	}
 }
 
 func readTest16kMonoWAVFloat32(t *testing.T, wavPath string) []float32 {

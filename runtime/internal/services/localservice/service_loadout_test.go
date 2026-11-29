@@ -1707,8 +1707,8 @@ func TestListLoadoutRecipesProjectsSpeechCatalogAndCustody(t *testing.T) {
 	}
 
 	all := list("")
-	if len(all) != 132 {
-		t.Fatalf("all Loadout recipes = %d, want 132", len(all))
+	if len(all) != 133 {
+		t.Fatalf("all Loadout recipes = %d, want 133", len(all))
 	}
 	byID := make(map[string]*runtimev1.LoadoutRecipeDescriptor, len(all))
 	for _, recipe := range all {
@@ -1734,10 +1734,15 @@ func TestListLoadoutRecipesProjectsSpeechCatalogAndCustody(t *testing.T) {
 			t.Fatalf("Spleeter recipe %s missing or mismatched", id)
 		}
 	}
-	basicPitch := byID[capabilitydriver.BasicPitchRecipeID]
-	if basicPitch == nil || basicPitch.GetApplicability() == runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED ||
-		basicPitch.GetImplementation().GetDriverDialect() != capabilitydriver.BasicPitchDriverDialect || len(basicPitch.GetSlots()) != 1 || basicPitch.GetSlots()[0].GetSlotId() != capabilitydriver.BasicPitchRequirementID {
-		t.Fatalf("Mac CPU Basic Pitch lost its exact model projection: %+v", basicPitch)
+	basicPitchPython := byID[capabilitydriver.BasicPitchPythonRecipeID]
+	if basicPitchPython == nil || basicPitchPython.GetApplicability() == runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED ||
+		basicPitchPython.GetImplementation().GetDriverDialect() != capabilitydriver.BasicPitchPythonDriverDialect || len(basicPitchPython.GetSlots()) != 1 || basicPitchPython.GetSlots()[0].GetSlotId() != capabilitydriver.BasicPitchRequirementID {
+		t.Fatalf("Mac CPU Python Basic Pitch lost its exact official projection: %+v", basicPitchPython)
+	}
+	basicPitchORT := byID[capabilitydriver.BasicPitchRecipeID]
+	if basicPitchORT == nil || basicPitchORT.GetApplicability() != runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED ||
+		basicPitchORT.GetImplementation().GetDriverDialect() != capabilitydriver.BasicPitchDriverDialect || len(basicPitchORT.GetSlots()) != 1 || basicPitchORT.GetSlots()[0].GetSlotId() != capabilitydriver.BasicPitchRequirementID {
+		t.Fatalf("Native ORT Basic Pitch must remain visible but unsupported on macOS until Apple Silicon A/B passes: %+v", basicPitchORT)
 	}
 	groundingDino := byID[capabilitydriver.GroundingDinoRecipeID]
 	if groundingDino == nil || groundingDino.GetApplicability() != runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED || len(groundingDino.GetSlots()) != 1 {

@@ -1200,8 +1200,19 @@ func validateLocalResolvedAssembly(assembly *localResolvedAssembly) error {
 			}
 		} else if p := assembly.LoadPlan.Music.Python; p != nil {
 			m := assembly.LoadPlan.Music
-			if assembly.LoadPlan.Kind != "music-transcription" || assembly.DriverIdentity.ImplementationID != capabilitydriver.BasicPitchImplementationID || p.ConsumerID != capabilitydriver.BasicPitchConsumerID || p.ProfileDigest == "" || p.DriverBundleDigest == "" || p.SelectedSourceRecordID == "" || !filepath.IsAbs(p.ProfileRoot) || m.ONNXRuntime != nil || m.AudioCppPackageID != "" || m.AudioCppSelectedSourceRecordID != "" || m.CUDA13DependencyID != "" || m.CUDA13SelectedSourceRecordID != "" {
+			if assembly.LoadPlan.Kind != "music-transcription" ||
+				assembly.DriverIdentity.ImplementationID != capabilitydriver.BasicPitchPythonImplementationID ||
+				assembly.DriverIdentity.DriverID != capabilitydriver.BasicPitchPythonDriverID ||
+				assembly.DriverIdentity.DriverDialect != capabilitydriver.BasicPitchPythonDriverDialect ||
+				p.ConsumerID != capabilitydriver.BasicPitchConsumerID || p.ProfileDigest == "" || p.DriverBundleDigest == "" || p.SelectedSourceRecordID == "" || !filepath.IsAbs(p.ProfileRoot) ||
+				m.ONNXRuntime != nil || m.AudioCppPackageID != "" || m.AudioCppSelectedSourceRecordID != "" || m.CUDA13DependencyID != "" || m.CUDA13SelectedSourceRecordID != "" {
 				return fmt.Errorf("Python music assembly substrate is invalid")
+			}
+			for _, source := range assembly.DependencySources {
+				if source.DependencyFamily == capabilitydriver.BasicPitchONNXRuntimeDependencyFamily ||
+					source.DependencyFamily == capabilitydriver.MediaCodecDependencyFamily {
+					return fmt.Errorf("Python music assembly mixes native ONNX Runtime dependencies")
+				}
 			}
 		} else if assembly.LoadPlan.Music.AudioCppPackageID == capabilitydriver.AudioCppMacOSPackageID {
 			if err := validateMacVoiceConvertAssemblyPackage(assembly); err != nil {
