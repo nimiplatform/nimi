@@ -109,6 +109,8 @@ func (m *Manager) retirePrivateNativeVersions() error {
 			version = AudioCppPackageVersion
 		case EngineONNXRuntime:
 			version = ONNXRuntimePackageVersion
+		case EngineSherpaONNX:
+			version = SherpaPackageVersion
 		default:
 			continue
 		}

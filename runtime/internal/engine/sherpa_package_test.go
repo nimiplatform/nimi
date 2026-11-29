@@ -188,6 +188,57 @@ func TestSherpaPackageCheckSyncRetiredVersion(t *testing.T) {
 	}
 }
 
+func TestSherpaPackageRetirePrivateNativeVersion(t *testing.T) {
+	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
+		t.Skip("sherpa-onnx package is admitted only on windows/amd64")
+	}
+	root := t.TempDir()
+	baseDir := filepath.Join(root, "environments")
+	oldDir := engineVersionDir(baseDir, EngineSherpaONNX, "1.13.0")
+	curDir := engineVersionDir(baseDir, EngineSherpaONNX, SherpaPackageVersion)
+	for _, dir := range []string{oldDir, curDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, SherpaPackagePrimaryLibraryName), []byte("stub"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reg, err := NewRegistry(baseDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ver := range []string{"1.13.0", SherpaPackageVersion} {
+		if err := reg.Put(&RegistryEntry{
+			Engine:     EngineSherpaONNX,
+			Version:    ver,
+			BinaryPath: filepath.Join(engineVersionDir(baseDir, EngineSherpaONNX, ver), SherpaPackagePrimaryLibraryName),
+			Platform:   "windows/amd64",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mgr := &Manager{
+		baseDir:                  baseDir,
+		fixedService:             true,
+		registry:                 reg,
+		managedImageBackendsPath: filepath.Join(baseDir, "managed-image-backends"),
+		sharedDepsDir:            filepath.Join(root, "dependencies"),
+	}
+	if err := mgr.retirePrivateNativeVersions(); err != nil {
+		t.Fatalf("retirePrivateNativeVersions: %v", err)
+	}
+	if reg.Get(EngineSherpaONNX, "1.13.0") != nil {
+		t.Fatal("superseded sherpa-onnx/1.13.0 registry entry was not retired")
+	}
+	if _, err := os.Stat(oldDir); !os.IsNotExist(err) {
+		t.Fatalf("superseded sherpa-onnx/1.13.0 directory still exists: %v", err)
+	}
+	if reg.Get(EngineSherpaONNX, SherpaPackageVersion) == nil {
+		t.Fatal("current sherpa-onnx registry entry was unexpectedly removed")
+	}
+}
+
 func copyTestFile(t *testing.T, src, dst string) {
 	t.Helper()
 	in, err := os.Open(src)

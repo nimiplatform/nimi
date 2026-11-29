@@ -79,7 +79,6 @@ func (host *SpeechExecutionHost) executeNativeDiarizedFasterWhisper(
 	if err != nil {
 		return localexecution.SpeechTranscriptionResult{}, speechContentSealError(ctx, err)
 	}
-	host.residentModelAssets.capture(modelFiles)
 
 	if err := verifyCapturedSherpaPackage(
 		sherpaSource.CanonicalRoot,
@@ -89,6 +88,7 @@ func (host *SpeechExecutionHost) executeNativeDiarizedFasterWhisper(
 	); err != nil {
 		return localexecution.SpeechTranscriptionResult{}, speechHostError(localexecution.FailureLoad, err)
 	}
+	host.residentModelAssets.capture(modelFiles)
 
 	workRoot := strings.TrimSpace(host.workRoot)
 	if workRoot == "" || !filepath.IsAbs(workRoot) {

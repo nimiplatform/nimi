@@ -57,7 +57,6 @@ func (host *SpeakerEmbeddingExecutionHost) ExecuteSpeakerEmbedding(ctx context.C
 		return nil, err
 	}
 	defer func() { release(); host.residentModelAssets.notifyIdle() }()
-	host.residentModelAssets.capture([]capabilitydriver.InvocationExactBinding{plan.Binding})
 	if host.poisoned != nil {
 		return nil, executionFailure(localexecution.FailureProcessCrash, host.poisoned)
 	}
@@ -78,6 +77,7 @@ func (host *SpeakerEmbeddingExecutionHost) ExecuteSpeakerEmbedding(ctx context.C
 	if err := verifyCapturedSherpaPackage(plan.PackageRoot, plan.PackageVersion, plan.ArchiveSHA256, plan.PackageDigest); err != nil {
 		return nil, executionFailure(localexecution.FailureLoad, err)
 	}
+	host.residentModelAssets.capture([]capabilitydriver.InvocationExactBinding{plan.Binding})
 
 	host.manager.mu.RLock()
 	root := host.manager.runtimeWorkRoot
@@ -164,7 +164,7 @@ func verifyCapturedSherpaPackage(packageRoot, packageVersion, archiveSHA256, pac
 	if !strings.EqualFold(strings.TrimSpace(archiveSHA256), identity.ArchiveSHA256) {
 		return fmt.Errorf("captured sherpa-onnx package archive SHA-256 mismatch")
 	}
-	if strings.TrimSpace(packageDigest) != "" && !strings.EqualFold(strings.TrimSpace(packageDigest), SherpaPackageCompositeDigest(identity)) {
+	if !strings.EqualFold(strings.TrimSpace(packageDigest), SherpaPackageCompositeDigest(identity)) {
 		return fmt.Errorf("captured sherpa-onnx package composite digest mismatch")
 	}
 	if err := VerifySherpaONNXPackageRoot(packageRoot); err != nil {

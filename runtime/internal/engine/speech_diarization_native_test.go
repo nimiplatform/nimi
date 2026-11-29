@@ -496,3 +496,34 @@ func TestMapSherpaWorkerErrorPrioritizesProcessCrashOverCanceledContext(t *testi
 		t.Fatalf("mapped kind = %q (%v), want cancel when exit confirmed", localexecution.FailureKindOf(cancelMapped), cancelMapped)
 	}
 }
+
+func TestVerifyCapturedSherpaPackageRejectsEmptyDigestAndPoisonedHostDoesNotCaptureResidency(t *testing.T) {
+	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
+		t.Skip("sherpa-onnx package is admitted only on windows/amd64")
+	}
+	identity, err := SherpaPackageForPlatform("windows/amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyCapturedSherpaPackage(t.TempDir(), SherpaPackageSelectedSourceVersion, identity.ArchiveSHA256, ""); err == nil {
+		t.Fatal("expected empty packageDigest to fail closed")
+	}
+	host := &SpeakerEmbeddingExecutionHost{
+		manager:   &Manager{},
+		audioPrep: &audiomedia.Processor{},
+		worker:    sherpaworker.NewClient(sherpaworker.ClientConfig{}),
+		poisoned:  fmt.Errorf("previously poisoned"),
+	}
+	plan := &capabilitydriver.SpeakerEmbeddingInvocationPlan{
+		Request:    &runtimev1.AudioSpeakerEmbedScenarioSpec{MimeType: "audio/wav"},
+		AudioBytes: []byte("stub"),
+		Dimension:  512,
+		Binding:    capabilitydriver.InvocationExactBinding{ModelAssetID: "poisoned-must-not-capture"},
+	}
+	if _, err := host.ExecuteSpeakerEmbedding(context.Background(), plan, nil); localexecution.FailureKindOf(err) != localexecution.FailureProcessCrash {
+		t.Fatalf("poisoned host failure kind = %q (%v), want process_crash", localexecution.FailureKindOf(err), err)
+	}
+	if host.residentModelAssets.uses("poisoned-must-not-capture") {
+		t.Fatal("poisoned execution must not capture resident model assets")
+	}
+}
