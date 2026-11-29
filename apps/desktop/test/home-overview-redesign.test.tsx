@@ -45,7 +45,7 @@ function makeUsageAI(overrides: Partial<DesktopAIUsageSummary> = {}): SystemEntr
   };
 }
 
-test('Home human chat navigation preserves validated draft without auto-sending and Quick Jump deduplicates Harness and Zhiyu', async () => {
+test('Home human chat preserves an unsent draft and Quick Jump lists registered Apps alongside bundled Zhiyu', async () => {
   await initI18n();
   await changeLocale('zh');
 
@@ -103,8 +103,7 @@ test('Home human chat navigation preserves validated draft without auto-sending 
     },
   });
   const appGroupIds = items.filter((item) => item.group === 'apps').map((item) => item.id);
-  // Fork A: Zhiyu is bundled (deduplicated into app:zhiyu), while Harness is an independent installed App.
-  assert.deepEqual(appGroupIds, ['app:zhiyu', 'app:nimi.harness', 'app:example.custom']);
+  assert.deepEqual(appGroupIds, ['app:zhiyu', 'app:nimi.harness', 'app:nimi.zhiyu', 'app:example.custom']);
 });
 
 test('HomeAttentionStrip collapses to empty markup when idle and enforces caps of 3 attention and 3 active work items', async () => {
