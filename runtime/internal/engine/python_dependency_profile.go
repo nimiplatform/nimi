@@ -191,14 +191,10 @@ func pythonDependencyProfileSourceLabel(consumer string, platformTuple string, a
 		if acceleratorPlane != "cpu" {
 			return "", fmt.Errorf("Basic Pitch profile requires CPU")
 		}
-		switch platformTuple {
-		case "windows/amd64":
-			return "music-basic-pitch-cpu", nil
-		case "darwin/arm64":
+		if platformTuple == "darwin/arm64" {
 			return "music-basic-pitch-macos-cpu", nil
-		default:
-			return "", fmt.Errorf("Basic Pitch profile requires windows/amd64 or darwin/arm64")
 		}
+		return "", fmt.Errorf("Basic Pitch Python profile is retired on windows/amd64 and requires darwin/arm64")
 	case TextAnnotationConsumerID:
 		if acceleratorPlane != "cpu" {
 			return "", fmt.Errorf("text annotation profile requires CPU")
