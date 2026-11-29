@@ -424,9 +424,9 @@ units:
     kind: rule
     title: llama and sidecar protocol baselines are fixed
     modality: must
-    statement: The llama Driver serves the canonical chat completions, embeddings, and model-listing HTTP dialect and carries only its declared contract support, the sidecar Driver serves the canonical music-generation HTTP dialect and stays outside scheduled Runtime-private Host probing with attached execution failing closed only on a real music Job, backend names passed to the managed llama Host admit only llama-cpp, whisper-ggml, and stablediffusion-ggml without arbitrary passthrough, and no user-facing surface directly exposes workflow assembly, companion-model composition, or pipeline DAGs.
+    statement: The llama Driver serves the canonical chat completions, embeddings, and model-listing HTTP dialect and carries only its declared contract support, the sidecar Driver serves the canonical music-generation HTTP dialect and stays outside scheduled Runtime-private Host probing with attached execution failing closed only on a real music Job, backend names passed to the managed llama Host admit only llama-cpp, whisper-ggml, and stablediffusion-ggml without arbitrary passthrough, and no ordinary consumer App surface or local-engine user surface exposes workflow assembly, companion-model composition, or pipeline DAG orchestration; trusted Home management UI alone may present a minimal ExternalExecutor ComfyUI I/O node-binding checklist when importing an ExternalTarget without exposing DAG orchestration to ordinary consumer Apps.
     condition: Whenever llama or sidecar protocol surfaces are dispatched or projected.
-    failure: Reject undeclared endpoints, capability bleed, arbitrary backend passthrough, and user-facing DAG exposure.
+    failure: Reject undeclared endpoints, capability bleed, arbitrary backend passthrough, and ordinary consumer App or local-engine DAG exposure.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.local-compute.engine-protocol-health-plane

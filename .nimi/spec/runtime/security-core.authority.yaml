@@ -19,11 +19,11 @@ units:
   - id: definition.nimi.runtime.security-core.ownership-authorization-plane
     kind: definition
     title: Runtime ownership authorization plane
-    meaning: The Runtime ownership authorization plane validates canonical App or shared LocalAgent AIConfig ownership, the current machine-selected Loadout for a committed Local route, exact committed Cloud Connector references, Machine Loadout store actions including Select set or explicit clear, machine-owned Loadout and ModelAsset access, current-account Connector ownership and status, App Capability access, applicable policy, and either immutable durable Job effective-input ownership or bounded session-generation-scoped realtime.interact capture only after authentication, preserves information hiding and fixed evaluation order, and never invents a route, alternate resource, or target.
+    meaning: The Runtime ownership authorization plane validates canonical App or shared LocalAgent AIConfig ownership, the current machine-selected Loadout for a committed Local route, exact committed Cloud Connector references, exact committed External ExternalExecutor and ExternalTarget references, Machine Loadout store actions including Select set or explicit clear, machine-owned Loadout and ModelAsset access, current-account Connector and ExternalExecutor ownership, status, and generation, App Capability access, applicable policy, and either immutable durable Job effective-input ownership or bounded session-generation-scoped realtime.interact capture only after authentication, preserves information hiding and fixed evaluation order, and never invents a route, alternate resource, or target.
   - id: definition.nimi.runtime.security-core.endpoint-security-plane
     kind: definition
     title: Runtime endpoint security plane
-    meaning: The Runtime endpoint security plane validates each exact remote destination materialized by Remote ExecutionHost from a captured Runtime-managed Connector endpoint plus versioned protocol path or explicitly admitted provider mapping, uses its separately protected credential generation, rejects prohibited resolved addresses and pins the validated dial set while retaining TLS and HTTP hostname authority. Apps, AIConfig target payloads and environment variables cannot override the endpoint; catalog setup metadata initializes a connection only before capture and Driver protocol metadata never independently chooses a live origin.
+    meaning: The Runtime endpoint security plane validates each exact remote destination materialized by Remote ExecutionHost from a captured Runtime-managed Connector endpoint plus versioned protocol path or explicitly admitted provider mapping and separately validates each exact destination materialized for an explicitly registered ExternalExecutor from its captured resolved_origin under its locality policy (same_host, lan, or cloud) without loosening Cloud Connector public-network restrictions, uses separately protected credential generations, strips origin Bearer credentials on controlled artifact-download redirects, rejects prohibited resolved addresses and pins the validated dial set while retaining TLS and HTTP hostname authority. Apps, AIConfig target payloads and environment variables cannot inject or override endpoints or raw workflow graphs; catalog setup metadata initializes a connection only before capture and Driver protocol metadata never independently chooses a live origin.
   - id: rule.nimi.runtime.security-core.r001
     kind: rule
     title: Authorization metadata has one bearer shape
@@ -220,10 +220,10 @@ units:
         target: definition.nimi.runtime.security-core.ownership-authorization-plane
   - id: rule.nimi.runtime.security-core.r020
     kind: rule
-    title: Cloud Connector and Local machine authorization stay distinct
+    title: Cloud Connector, Local machine, and ExternalExecutor authorization stay distinct
     modality: must
-    statement: Cloud Job submission validates and captures the exact Connector reference committed by the canonical AIConfig owner together with current-account ownership, status, credential configuration, App Capability access, and applicable policy under the authenticated subject, while Local Job submission validates the canonical machine and request owner, reads the current machine-selected Loadout for the committed Local CapabilityContract, validates every model_asset_id and expected_content_id and RecipeCustody, and atomically persists the selected Loadout identity and ResolvedAssembly; an absent or invalid Connector reference or machine selection yields the typed configuration or resource failure, an invalid identity never enables inline Cloud execution or changes AIConfig route, and any denied path fails without fallback.
-    condition: Whenever Runtime authorizes and captures Local or Cloud Job inputs.
+    statement: Cloud Job submission validates and captures the exact Connector reference committed by the canonical AIConfig owner together with current-account ownership, status, credential configuration, App Capability access, and applicable policy under the authenticated subject, Local Job submission validates the canonical machine and request owner, reads the current machine-selected Loadout for the committed Local CapabilityContract, validates every model_asset_id and expected_content_id and RecipeCustody, and atomically persists the selected Loadout identity and ResolvedAssembly, and External execution validates the exact current-account ExternalExecutor and ExternalTarget references, active executor status, optional sealed credential custody, App Capability access, and applicable policy and captures one immutable ExternalExecutionCapture; an absent or invalid Connector, ExternalExecutor, ExternalTarget, or machine selection yields the typed configuration or resource failure, an invalid identity never enables inline execution or changes AIConfig route, and any denied path fails without fallback.
+    condition: Whenever Runtime authorizes and captures Local, Cloud, or External Job inputs.
     failure: Return the typed authentication, selection, or authorization failure and deny inputs outside the exact owner partition without switching routes or publishing a partial Job.
     relations:
       - type: applies_to
@@ -304,9 +304,9 @@ units:
     kind: rule
     title: ScenarioJob ownership is captured at creation
     modality: must
-    statement: ScenarioJob creation captures the exact owner for its admitted caller mode. A protected Local App Job durably binds the Runtime-derived current AccountID plus Registered App Subject, treats AppID as non-authorizing producer metadata, and rejects historical subject-unbound records. Other admitted protected consumers use their Runtime-derived current account owner; only separately admitted ordinary JWT or anonymous RPC callers use validated jwt.sub or anonymous respectively. GetScenarioJob, CancelScenarioJob, SubscribeScenarioJobEvents and GetScenarioArtifacts authorize the captured owner independently of current Connector existence.
+    statement: ScenarioJob creation captures the exact owner for its admitted caller mode. A protected Local App Job durably binds the Runtime-derived current AccountID plus Registered App Subject, treats AppID as non-authorizing producer metadata, and rejects historical subject-unbound records. Other admitted protected consumers use their Runtime-derived current account owner; only separately admitted ordinary JWT or anonymous RPC callers use validated jwt.sub or anonymous respectively. GetScenarioJob, CancelScenarioJob, SubscribeScenarioJobEvents and GetScenarioArtifacts authorize the captured owner independently of current Connector or ExternalExecutor existence.
     condition: Whenever Runtime creates or accesses a ScenarioJob.
-    failure: Deny absent, stale or mismatched owner context, cross-account or cross-App-subject access and protected-to-anonymous downgrade without depending on current Connector state.
+    failure: Deny absent, stale or mismatched owner context, cross-account or cross-App-subject access and protected-to-anonymous downgrade without depending on current Connector or ExternalExecutor state.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.security-core.ownership-authorization-plane
@@ -344,11 +344,11 @@ units:
         target: definition.nimi.runtime.security-core.endpoint-security-plane
   - id: rule.nimi.runtime.security-core.r032
     kind: rule
-    title: Remote endpoints default to HTTPS
+    title: Remote Connector endpoints default to HTTPS
     modality: must
-    statement: Runtime permits https endpoints by default and permits http only when allow_loopback_provider_endpoint is true and the target is localhost, 127.0.0.0/8, or ::1.
-    condition: Whenever Runtime validates an endpoint scheme and loopback posture.
-    failure: Reject non-HTTPS endpoints that do not satisfy every loopback exception condition.
+    statement: For Cloud Connectors, Runtime permits https endpoints by default and permits http only when allow_loopback_provider_endpoint is true and the target is localhost, 127.0.0.0/8, or ::1; explicitly registered ExternalExecutor destinations are governed separately by rule.nimi.runtime.security-core.external-executor-endpoint-policy without relaxing Cloud Connector rules.
+    condition: Whenever Runtime validates a Cloud Connector endpoint scheme and loopback posture.
+    failure: Reject non-HTTPS Cloud Connector endpoints that do not satisfy every loopback exception condition.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.security-core.endpoint-security-plane
@@ -356,7 +356,7 @@ units:
     kind: rule
     title: Unsafe address classes stay denied after DNS
     modality: must
-    statement: Runtime unconditionally rejects 169.254.0.0/16, 169.254.169.254, fe80::/10, and fc00::/7, conditionally rejects localhost, 127.0.0.0/8, and ::1 when loopback is disabled, and reapplies those checks to every DNS result.
+    statement: For Cloud Connectors, Runtime unconditionally rejects 169.254.0.0/16, 169.254.169.254, fe80::/10, and fc00::/7, conditionally rejects localhost, 127.0.0.0/8, and ::1 when loopback is disabled, and reapplies those checks to every DNS result; explicitly registered ExternalExecutor destinations remain governed by their separate locality policy which likewise unconditionally rejects link-local and cloud-metadata addresses (169.254.0.0/16, 169.254.169.254, fe80::/10) across every DNS result.
     condition: Whenever Runtime validates a literal or resolved provider address.
     failure: Reject the endpoint if any selected dial address belongs to a prohibited class.
     relations:
@@ -384,11 +384,11 @@ units:
         target: definition.nimi.runtime.security-core.endpoint-security-plane
   - id: rule.nimi.runtime.security-core.r036
     kind: rule
-    title: Private endpoint allowlists are unavailable
+    title: Private endpoint allowlists are unavailable for Cloud Connectors
     modality: must_not
-    statement: Runtime uses a CIDR or host private-network allowlist to bypass the Phase 1 endpoint baseline.
-    condition: Whenever endpoint policy evaluates a private or otherwise prohibited address.
-    failure: Reject the address under the fixed baseline without an allowlist override.
+    statement: Runtime uses a CIDR or host private-network allowlist to bypass the Phase 1 Cloud Connector endpoint baseline; explicitly registered ExternalExecutor LAN endpoints remain isolated to ExternalExecutor locality validation without loosening Cloud Connector restrictions.
+    condition: Whenever Cloud Connector endpoint policy evaluates a private or otherwise prohibited address.
+    failure: Reject the Cloud Connector address under the fixed baseline without an allowlist override.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.security-core.endpoint-security-plane
@@ -414,9 +414,9 @@ units:
         target: definition.nimi.platform.core-protocol.effective-app-access-snapshot
   - id: rule.nimi.runtime.security-core.r048
     kind: rule
-    title: Cloud target and Local selection identities are separate
+    title: Cloud target, External target, and Local selection identities are separate
     modality: must
-    statement: AIConfig Local intent is route-only and AIConfig Cloud intent names one exact current-account Connector reference, CapabilityImplementation, and Driver-owned provider-model target; the Machine Loadout store separately owns one current selected Loadout per CapabilityContract without embedding that selection, Loadout content, ModelAsset identity, account selector, credential, custody payload, endpoint, path, process evidence, readiness, or fallback in AIConfig. For a Job Runtime composes the committed Local route with only the current matching machine selection and durably captures exact effective inputs at Job admission, while before successful realtime.interact Open it captures the equivalent exact Local or Cloud inputs into bounded session-generation-scoped ephemeral state; raw provider-model labels, legacy compact targets, unselected inventory, catalog order, or ambient Connector selections never substitute for those owner facts.
+    statement: AIConfig Local intent is route-only, AIConfig Cloud intent names one exact current-account Connector reference, CapabilityImplementation, and Driver-owned provider-model target, and AIConfig External intent names one exact current-account ExternalExecutor reference and ExternalTarget reference; the Machine Loadout store separately owns one current selected Loadout per CapabilityContract without embedding that selection, Loadout content, ModelAsset identity, External target revision reference, raw workflow graph, account selector, credential, custody payload, endpoint, path, process evidence, readiness, or fallback in AIConfig. For a Job Runtime composes the committed Local route with only the current matching machine selection and durably captures exact effective inputs at Job admission, freezes External execution into an immutable ExternalExecutionCapture at admission, while before successful realtime.interact Open it captures the equivalent exact Local or Cloud inputs into bounded session-generation-scoped ephemeral state; raw provider-model labels, legacy compact targets, unselected inventory, catalog order, or ambient Connector or ExternalExecutor selections never substitute for those owner facts.
     condition: Whenever Runtime composes an AI execution target.
     failure: Reject every retired or cross-owner target shape rather than converting, inferring, or falling back.
     relations:
@@ -426,7 +426,7 @@ units:
     kind: rule
     title: Committed AIConfig is the only route source
     modality: must
-    statement: AI execution uses only the Local or Cloud route committed in the canonical owner AIConfig; Cloud additionally uses only its committed exact Connector, implementation, and target, while Local uses only the current machine-selected Loadout for the same CapabilityContract at the applicable new Job admission or realtime.interact session admission before successful Open. No managed Connector default, inline metadata, unselected inventory, process health, missing-field heuristic, scan, or ranking changes the route or chooses an alternate resource; Cloud requires the committed Connector to belong to the authenticated account derived by the applicable Job or Realtime-session admission and remain usable under existing credential and policy checks, and Local requires the current selection to resolve one valid Job-effective or session-generation-captured assembly.
+    statement: AI execution uses only the Local, Cloud, or External route committed in the canonical owner AIConfig; Cloud additionally uses only its committed exact Connector, implementation, and target, Local uses only the current machine-selected Loadout for the same CapabilityContract at the applicable new Job admission or realtime.interact session admission before successful Open, and External uses only its committed exact current-account ExternalExecutor and ExternalTarget references captured into an immutable ExternalExecutionCapture. No managed Connector or ExternalExecutor default, inline metadata, unselected inventory, process health, missing-field heuristic, scan, or ranking changes the route or chooses an alternate resource; Cloud requires the committed Connector to belong to the authenticated account derived by the applicable Job or Realtime-session admission and remain usable under existing credential and policy checks, External requires the committed ExternalExecutor to belong to the authenticated account and remain active with valid optional credential custody when configured, and Local requires the current selection to resolve one valid Job-effective or session-generation-captured assembly.
     condition: Whenever Runtime composes route and authorization inputs.
     failure: Reject missing or inconsistent committed inputs and never invent credentials, route intent, or a substitute path.
     relations:
@@ -446,7 +446,7 @@ units:
     kind: rule
     title: AI consume evaluation sequence is closed
     modality: must
-    statement: Runtime evaluates request normalization, authentication, canonical AIConfig owner, App Capability access, committed CapabilityContract route, and applicable policy, then for Local the current machine-selected Loadout, versioned Driver dialect and recipeId, model axes, RecipeCustody, byte revalidation, and authorization, or for Cloud the committed exact Connector reference, CapabilityImplementation target, current-account Connector owner and status, custody, and minimum credential; for a Job Runtime atomically persists the selected Loadout identity and complete Local ResolvedAssembly or Cloud effective inputs before publication, while for realtime.interact Runtime atomically captures the equivalent exact inputs into bounded session-generation-scoped ephemeral state before successful Open, then performs endpoint security, exact Driver, Local or Remote ExecutionHost dispatch, and redacted audit from only the applicable captured inputs.
+    statement: Runtime evaluates request normalization, authentication, canonical AIConfig owner, App Capability access, committed CapabilityContract route, and applicable policy, then for Local the current machine-selected Loadout, versioned Driver dialect and recipeId, model axes, RecipeCustody, byte revalidation, and authorization, for Cloud the committed exact Connector reference, CapabilityImplementation target, current-account Connector owner and status, custody, and minimum credential, or for External the committed exact ExternalExecutor and ExternalTarget references, current-account ExternalExecutor owner, active status and generation, optional sealed credential custody, and dialect target validation; for a Job Runtime atomically persists the selected Loadout identity and complete Local ResolvedAssembly, Cloud effective inputs, or ExternalExecutionCapture before publication (while synchronous or streaming External calls hold ExternalExecutionCapture in memory for the call lifetime), while for realtime.interact Runtime atomically captures the equivalent exact Local or Cloud inputs into bounded session-generation-scoped ephemeral state before successful Open, then performs endpoint security, exact Driver or External adapter, Local, Remote, or External dispatch, and redacted audit from only the applicable captured inputs.
     condition: Whenever Runtime handles AI consume, resumes a Job, or opens a realtime.interact session.
     failure: Stop at the first failed stage, publish no partial Job, report no successful Realtime Open with partial capture, and do not bypass, reorder, defer a security check beyond execution, reread current owner state after capture, re-select, or fall back.
     relations:
@@ -466,11 +466,11 @@ units:
         target: definition.nimi.runtime.security-core.ownership-authorization-plane
   - id: rule.nimi.runtime.security-core.r056
     kind: rule
-    title: Cloud Connector and Local machine execution require exact subjects
+    title: Cloud Connector, ExternalExecutor, and Local machine execution require exact subjects
     modality: must
-    statement: Cloud execution requires an authenticated subject owning the exact Connector referenced by committed AIConfig and allowed by App Capability access and applicable policy, with usable custody configuration, while Local execution requires the canonical machine and request owner authorized for the current machine-selected Loadout composed with the committed Local route and for its ModelAssets; neither branch admits inline metadata, and an invalid bearer never downgrades to anonymous Local execution or changes the committed route.
+    statement: Cloud execution requires an authenticated subject owning the exact Connector referenced by committed AIConfig and allowed by App Capability access and applicable policy, with usable custody configuration, External execution requires an authenticated subject owning the exact active ExternalExecutor referenced by committed AIConfig and allowed by App Capability access and applicable policy, with valid optional credential custody when auth_kind is bearer_token, while Local execution requires the canonical machine and request owner authorized for the current machine-selected Loadout composed with the committed Local route and for its ModelAssets; no branch admits inline metadata, and an invalid bearer never downgrades to anonymous Local execution or changes the committed route.
     condition: Whenever Runtime validates AI consume caller identity.
-    failure: Reject a missing remote subject and return UNAUTHENTICATED with AUTH_TOKEN_INVALID for an invalid bearer instead of anonymous-local fallback.
+    failure: Reject a missing remote or external subject and return UNAUTHENTICATED with AUTH_TOKEN_INVALID for an invalid bearer instead of anonymous-local fallback.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.security-core.ownership-authorization-plane
@@ -480,19 +480,19 @@ units:
     kind: rule
     title: AIConfig intent and effective resource admission are independently valid
     modality: must
-    statement: A protected App with runtime.consume coverage may get and compare-and-swap overwrite only its current account-scoped App AIConfig with a route-only Local marker or an exact Connector reference plus CapabilityImplementation and Driver-owned provider-model target, a verified current Runtime owner management session, whether local Home or admitted remote management, may perform the same mutation only for a currently projected App owner, and a protected App with agent.configure may perform the equivalent mutation only for the account-scoped shared LocalAgent owner. Runtime derives account and owner before reading any record, derives both account and App owner from the current protected session before listing bindable custom VoiceAsset options under the existing shared options operation, returns only active durable unexpired assets that remain bindable within that exact tuple, and never treats this option read as runtime.consume coverage or VoiceAsset create, delete, or cross-App authority. A new or changed presentation VoiceAsset reference must match that current caller tuple; an unchanged already-committed reference may remain during another same-Account App's unrelated presentation mutation only after Runtime revalidates the original asset subject, ACTIVE durable unexpired state, and captured target without granting the caller asset access. Runtime validates Local capability, feature, default, and route shape without requiring a current machine selection, validates every new or changed Cloud reference for current visibility and compatibility, permits a canonical-equal unchanged stale Cloud entry to remain while another capability changes, revalidates any edited stale Cloud entry, and returns the current record only for an admitted owner's revision conflict; a foreign Cloud reference already present in stored configuration is an invariant violation rather than a later-missing product state. Within the admitted App owner, a requested configuration reference selects an existing record. Omitting it selects the current default. Creating, naming, overwriting, deleting and choosing the default follow the record revision and preserve one default, with the LocalAgent subsystem remaining singular.
+    statement: A protected App with runtime.consume coverage may get and compare-and-swap overwrite only its current account-scoped App AIConfig with a route-only Local marker, an exact Connector reference plus CapabilityImplementation and Driver-owned provider-model target, or an exact current-account ExternalExecutor reference plus ExternalTarget reference, a verified current Runtime owner management session, whether local Home or admitted remote management, may perform the same mutation only for a currently projected App owner, and a protected App with agent.configure may perform the equivalent mutation only for the account-scoped shared LocalAgent owner. Runtime derives account and owner before reading any record, derives both account and App owner from the current protected session before listing bindable custom VoiceAsset options under the existing shared options operation, returns only active durable unexpired assets that remain bindable within that exact tuple, and never treats this option read as runtime.consume coverage or VoiceAsset create, delete, or cross-App authority. A new or changed presentation VoiceAsset reference must match that current caller tuple; an unchanged already-committed reference may remain during another same-Account App's unrelated presentation mutation only after Runtime revalidates the original asset subject, ACTIVE durable unexpired state, and captured target without granting the caller asset access. Runtime validates Local capability, feature, default, and route shape without requiring a current machine selection, validates every new or changed Cloud or External reference for current visibility and compatibility, permits a canonical-equal unchanged stale Cloud or External entry to remain while another capability changes, revalidates any edited stale Cloud or External entry, and returns the current record only for an admitted owner's revision conflict; a foreign Cloud or External reference already present in stored configuration is an invariant violation rather than a later-missing product state. Within the admitted App owner, a requested configuration reference selects an existing record. Omitting it selects the current default. Creating, naming, overwriting, deleting and choosing the default follow the record revision and preserve one default, with the LocalAgent subsystem remaining singular.
     condition: Whenever Runtime authenticates, validates, reads, overwrites, lists options for, resolves, or executes an App or shared LocalAgent AIConfig.
-    failure: Reject a missing declaration coverage, caller-supplied owner or account, non-projected management target, stale revision, any Local Loadout identity in AIConfig, new or changed foreign, invisible, or incompatible Connector, implementation, or target, a stored foreign-Connector invariant violation, credential or endpoint input, generic Connector management, access denial, or policy denial without returning another owner's config, changing a canonical-equal unchanged stale Cloud entry, requiring a current Local selection to save Local intent, creating a grant workflow, or fabricating success.
+    failure: Reject a missing declaration coverage, caller-supplied owner or account, non-projected management target, stale revision, any Local Loadout identity in AIConfig, new or changed foreign, invisible, or incompatible Connector, ExternalExecutor, ExternalTarget, implementation, or target, a stored foreign-Connector or foreign-ExternalExecutor invariant violation, credential, endpoint, or raw workflow input, generic Connector or ExternalExecutor management, access denial, or policy denial without returning another owner's config, changing a canonical-equal unchanged stale Cloud or External entry, requiring a current Local selection to save Local intent, creating a grant workflow, or fabricating success.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.security-core.ownership-authorization-plane
   - id: rule.nimi.runtime.security-core.r058
     kind: rule
-    title: Missing Cloud configuration fails without implicit Connector substitution
+    title: Missing Cloud or External configuration fails without implicit substitution
     modality: must
-    statement: A committed Cloud AIConfig remains canonical intent when its exact Connector or target later becomes missing, blocked, or unusable, each read retains the committed config and projects a bounded effective failure for that entry, and execution returns the exact existing configuration, credential, access, or policy reason before transport work; the user may explicitly replace or clear the intent through the canonical compare-and-swap owner operation, but no failure selects another Connector, target, provider, model, or Local route.
-    condition: Whenever a committed Cloud intent is read or a Job lacks an exact allowed execution path.
-    failure: Preserve the owner record, return the exact typed effective or execution failure, and reject fallback, hidden repair, implicit Connector resolution, a second permission flow, or fabricated readiness.
+    statement: A committed Cloud or External AIConfig remains canonical intent when its exact Connector, ExternalExecutor, or target later becomes missing, disabled, blocked, or unusable, each read retains the committed config and projects a bounded effective failure for that entry, and execution returns the exact existing configuration, credential, access, or policy reason before transport work; the user may explicitly replace or clear the intent through the canonical compare-and-swap owner operation, but no failure selects another Connector, ExternalExecutor, target, provider, model, or Local route.
+    condition: Whenever a committed Cloud or External intent is read or a Job lacks an exact allowed execution path.
+    failure: Preserve the owner record, return the exact typed effective or execution failure, and reject fallback, hidden repair, implicit Connector or ExternalExecutor resolution, a second permission flow, or fabricated readiness.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.security-core.ownership-authorization-plane
@@ -510,17 +510,17 @@ units:
     kind: rule
     title: Selected execution routes never fall back
     modality: must_not
-    statement: Runtime automatically switches Local to Cloud, Cloud to Local, one Loadout to another, one CapabilityImplementation or provider-model target to another, or one Connector to another after admission or execution failure.
+    statement: Runtime automatically switches among Local, Cloud, and External routes, switches one Loadout to another, switches one CapabilityImplementation or provider-model target to another, or switches one Connector, ExternalExecutor, or ExternalTarget to another after admission or execution failure.
     condition: Whenever a selected route fails.
-    failure: Return the exact selected composition failure without trying another route, configuration, implementation, provider, target, Connector, credential, or ExecutionHost.
+    failure: Return the exact selected composition failure without trying another route, configuration, implementation, provider, target, Connector, ExternalExecutor, ExternalTarget, credential, or ExecutionHost.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.security-core.ownership-authorization-plane
   - id: rule.nimi.runtime.security-core.r063
     kind: rule
-    title: Local and Cloud Job inputs are closed
+    title: Local, Cloud, and External Job inputs are closed
     modality: must
-    statement: Before publication a Local Job atomically captures and persists the admitted account and owner context, committed AIConfig Local route identity, exact current machine-selected Loadout identity, features and defaults, CapabilityImplementation, versioned Driver dialect and recipeId, typed options, every model axis's model_asset_id, expected_content_id, reverified path and content identity, RecipeCustody identity, request, load plan, and process identity as one complete ResolvedAssembly, while a Cloud Job captures the admitted account namespace, committed route identity, exact Connector reference, CapabilityImplementation, Driver-owned provider-model target, defaults, and request. Queued, running, and resumed Jobs never reread current AIConfig, Loadout, catalog, inventory, machine selection, or process state to change captured identity; Cloud dispatch uses the captured Connector reference and existing custody lifecycle without switching Connector, and neither branch uses a legacy target tuple, raw ModelAsset, credential, endpoint, or provider label as Job identity.
+    statement: Before publication a Local Job atomically captures and persists the admitted account and owner context, committed AIConfig Local route identity, exact current machine-selected Loadout identity, features and defaults, CapabilityImplementation, versioned Driver dialect and recipeId, typed options, every model axis's model_asset_id, expected_content_id, reverified path and content identity, RecipeCustody identity, request, load plan, and process identity as one complete ResolvedAssembly, a Cloud Job captures the admitted account namespace, committed route identity, exact Connector reference, CapabilityImplementation, Driver-owned provider-model target, defaults, and request, and an External Job captures the admitted account and owner context, committed External route identity, and one immutable ExternalExecutionCapture containing exact ExternalExecutor identity and generation, resolved_origin, adapter_kind, locality, ExternalTarget identity, capability contract, driver dialect, frozen execution payload, optional sealed credential generation reference, defaults, and request. Queued, running, and resumed Jobs never reread current AIConfig, Loadout, ExternalExecutor, ExternalTarget, catalog, inventory, machine selection, or process state to change captured identity; Cloud and External dispatch use their captured custody references without switching Connector or ExternalExecutor, and no branch uses a legacy target tuple, raw ModelAsset, raw credential, caller endpoint, or provider label as Job identity.
     condition: Whenever Runtime validates, captures, or resumes execution identity.
     failure: Reject missing, partially persisted, stale, incompatible, unknown, retired, or live-read inputs without minting identity from inventory, custody, provider facts, or current owner state.
     relations:
@@ -530,7 +530,7 @@ units:
     kind: rule
     title: Memory embedding reuses canonical route and Connector security
     modality: must
-    statement: A Cognition Memory text.embed Job uses the singular account-scoped shared LocalAgent AIConfig route and at Runtime Job submission atomically dereferences the exact current machine-selected Loadout for Local into a complete persisted ResolvedAssembly or captures the exact committed Connector reference and Cloud CapabilityImplementation target, with no inline credentials or endpoints; that queued, running, or resumed Job never rereads current AIConfig, Loadout, machine selection, catalog, inventory, process, or private CAS. Cognition retains bank, derived-generation, rebuild, and cutover truth without a Memory-specific connector router, per-Agent or per-consumer Connector picker, or reusable readiness lifecycle.
+    statement: A Cognition Memory text.embed Job uses the singular account-scoped shared LocalAgent AIConfig route and at Runtime Job submission atomically dereferences the exact current machine-selected Loadout for Local into a complete persisted ResolvedAssembly, captures the exact committed Connector reference and Cloud CapabilityImplementation target for Cloud, or captures an immutable ExternalExecutionCapture from the exact committed ExternalExecutor and ExternalTarget references for External, with no inline credentials or caller endpoints; that queued, running, or resumed Job never rereads current AIConfig, Loadout, ExternalExecutor, ExternalTarget, machine selection, catalog, inventory, process, or private CAS. Cognition retains bank, derived-generation, rebuild, and cutover truth without a Memory-specific connector router, per-Agent or per-consumer Connector or ExternalExecutor picker, or reusable readiness lifecycle.
     condition: Whenever Runtime resolves and captures Memory embedding execution.
     failure: Reject absent selection, invalid, owner-mismatched, status-invalid, credential-invalid, endpoint-invalid, shortcut, partial, or current-state-reconstructed inputs.
     relations:
@@ -542,7 +542,7 @@ units:
     kind: rule
     title: AIProfile carries no account authorization binding
     modality: must
-    statement: AIProfile remains portable and carries only CapabilityImplementation and provider-model recommendation with features, defaults, and provenance, never a Loadout reference, Connector reference, account identity, custody reference, endpoint, secret, or live binding; canonical AIConfig may instead carry route-only Local intent or one current-account Cloud Connector reference plus implementation and Driver-owned target chosen explicitly for its exact owner, while still excluding Local Loadout identity, machine selection, credential, endpoint, account selector, custody payload, and resource content.
+    statement: AIProfile remains portable and carries only CapabilityImplementation and provider-model recommendation with features, defaults, and provenance, never a Loadout reference, Connector reference, ExternalExecutor or ExternalTarget reference, account identity, custody reference, endpoint, secret, or live binding; canonical AIConfig may instead carry route-only Local intent, one current-account Cloud Connector reference plus implementation and Driver-owned target, or one current-account ExternalExecutor reference plus ExternalTarget reference chosen explicitly for its exact owner, while still excluding Local Loadout identity, machine selection, External target revision reference, raw workflow graph, credential, endpoint, account selector, custody payload, and resource content.
     condition: Whenever AIProfile expresses portable intent or AIConfig selects Cloud resource intent.
     failure: Reject account-bound, secret-bearing, custody-bound, or implicitly selected Profile content.
     relations:
@@ -572,7 +572,7 @@ units:
     kind: rule
     title: Route implementation and custody identities stay distinct
     modality: must
-    statement: AIConfig route intent, CapabilityImplementation semantics, CapabilityImplementationDriver protocol and target configuration, current-account Connector ownership, credential custody, and Local or Remote ExecutionHost transport are distinct identities; no inline credential escape hatch, local connector probe facade, provider runtime-plane label, or custody preference is interpreted as Local or Cloud route, target, selection, admission, or fallback.
+    statement: AIConfig route intent, CapabilityImplementation semantics, CapabilityImplementationDriver protocol and target configuration, current-account Connector and ExternalExecutor ownership, optional credential custody, and Local, Remote, or External transport are distinct identities; no inline credential escape hatch, local connector probe facade, provider runtime-plane label, or custody preference is interpreted as Local, Cloud, or External route, target, selection, admission, or fallback.
     condition: Whenever Runtime or a consumer classifies route, implementation, Driver, Connector ownership, custody, or Host.
     failure: Reject execution that conflates any identity or derives route or target from custody or provider taxonomy.
     relations:
@@ -638,7 +638,7 @@ units:
     kind: rule
     title: App operation results expose no portable authority material
     modality: must_not
-    statement: A supported App operation result, error, event, SDK projection, Host projection, environment, argv, renderer payload, log, generic forwarding response, or raw Realm response exposes Realm tokens, refresh tokens, Provider Credentials, connector credentials, session proof, or equivalent portable authority material.
+    statement: A supported App operation result, error, event, SDK projection, Host projection, environment, argv, renderer payload, log, generic forwarding response, or raw Realm response exposes Realm tokens, refresh tokens, Provider Credentials, connector credentials, ExternalExecutor base_url, internal LAN addresses, remote file paths, raw workflow graphs, optional ExternalExecutor Bearer credentials, session proof, or equivalent portable authority material.
     condition: Whenever Runtime returns or projects a Third-party App operation outcome.
     failure: Stop the projection and return the operation's typed failure without treating a credential scanner as the admission or correctness owner.
     relations:
@@ -666,5 +666,31 @@ units:
     relations:
       - type: applies_to
         target: definition.nimi.runtime.integration.connection-plane
+      - type: applies_to
+        target: definition.nimi.runtime.security-core.ownership-authorization-plane
+  - id: rule.nimi.runtime.security-core.external-executor-endpoint-policy
+    kind: rule
+    title: ExternalExecutor outbound endpoints enforce locality policy and strip redirect credentials
+    modality: must
+    statement: Outbound requests for an explicitly registered ExternalExecutor materialize destinations solely from its captured resolved_origin (never from App request payloads, AIConfig fields, environment variables, or unverified redirects) and validate scheme and every literal or DNS-resolved IP immediately before dispatch with DNS pinning and intact Host and TLS ServerName, while existing Cloud Connector public-network restrictions remain unrelaxed. Locality same_host admits http or https (and origin-derived ws or wss) only when all literal and resolved addresses are loopback (localhost, 127.0.0.0/8, or ::1); locality lan admits http or https (and origin-derived ws or wss) only for explicitly registered private LAN addresses (RFC 1918 IPv4 and fc00::/7 ULA IPv6) while unconditionally rejecting link-local and cloud-metadata addresses (169.254.0.0/16, 169.254.169.254, fe80::/10), unspecified, multicast, and public targets; locality cloud requires https (and origin-derived wss) with TLS verification and rejects loopback, private LAN, link-local, and cloud-metadata addresses. Authenticated output downloads (such as comfy_api_v2 short-lived signed storage URLs) may follow controlled https redirects only to validated safe targets and must completely strip the original host Authorization Bearer header and all executor credentials on every redirect, rejecting non-HTTPS or unsafe redirect destinations. Locality describes only network placement and outbound validation class and never grants Local strict local privacy semantics.
+    condition: Whenever Runtime validates, tests, discovers, or dispatches outbound HTTP or WebSocket traffic for an ExternalExecutor.
+    failure: Reject mismatched locality or scheme, prohibited literal or DNS-resolved addresses, unpinned dialing, non-HTTPS or unsafe redirects, and credential forwarding across redirects before transmitting request bytes.
+    relations:
+      - type: applies_to
+        target: definition.nimi.platform.core-protocol.external-executor
+      - type: applies_to
+        target: definition.nimi.runtime.security-core.endpoint-security-plane
+  - id: rule.nimi.runtime.security-core.external-executor-app-isolation
+    kind: rule
+    title: Apps cannot inject external URLs, raw workflow graphs, or manage ExternalExecutors
+    modality: must
+    statement: Trusted Home management alone creates, updates, enables, disables, deletes, tests, discovers, and imports ExternalExecutor and ExternalTarget records under authenticated current-account ownership; ordinary App requests, SDK payloads, AIConfig intents, and scenario inputs cannot supply or override an ExternalExecutor base_url, IP address, destination URL, Bearer token, credential header, remote upload or output path, raw ComfyUI /prompt workflow graph, non-bound ComfyUI node edit, or ExternalExecutor management operation. Ordinary App projections, responses, errors, and logs never disclose raw base_url, internal LAN addresses, Bearer credentials, remote filesystem paths, or raw workflow graphs. Disabling or deleting an ExternalExecutor, incrementing its generation on base_url or credential replacement, or revoking account or App access immediately fences subsequent outbound actions and unauthorized result publication without mutating captured target definitions or claiming confirmed remote billing cessation.
+    condition: Whenever an ordinary App or trusted Home management surface configures, projects, consumes, or revokes ExternalExecutor resources.
+    failure: Reject unauthorized management calls, App-injected URLs, raw workflow graphs, non-bound edits, and cross-account or disabled-executor outbound actions before dispatch without disclosing private endpoint or credential material.
+    relations:
+      - type: applies_to
+        target: definition.nimi.platform.core-protocol.app-operation-contract
+      - type: applies_to
+        target: definition.nimi.platform.core-protocol.external-executor
       - type: applies_to
         target: definition.nimi.runtime.security-core.ownership-authorization-plane

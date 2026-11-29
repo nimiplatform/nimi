@@ -62,7 +62,7 @@ units:
     kind: rule
     title: Adapters never own routing decisions
     modality: must
-    statement: AI adapters bind to an explicit NimiClient and canonical App AIConfig owner, or to the shared LocalAgent AIConfig through the protected Runtime surface; the AIConfig owner alone commits Local or Cloud route intent, explicit selection or deselection uses the machine owner’s Select Loadout action, and Runtime alone atomically persists complete Job effective inputs including Local ResolvedAssembly before publication. Adapters and callers never default, select, search, rank, probe, reconstruct from current owner state, or fall back among routes, ModelAssets, Loadouts, implementations, providers, grants, or selections and never replicate Runtime request validation.
+    statement: AI adapters bind to an explicit NimiClient and canonical App AIConfig owner, or to the shared LocalAgent AIConfig through the protected Runtime surface; the AIConfig owner alone commits Local, Cloud, or External route intent, explicit selection or deselection uses the machine owner’s Select Loadout action, and Runtime alone atomically persists complete Job effective inputs including Local ResolvedAssembly before publication. Adapters and callers never default, select, search, rank, probe, reconstruct from current owner state, or fall back among routes, ModelAssets, Loadouts, implementations, providers, grants, or selections and never replicate Runtime request validation.
     condition: Whenever an AI adapter is constructed or routes a request.
     failure: Fail closed on missing committed owner intent and reject independent routing tables, target selection, fallback, and replicated upstream validation.
     relations:

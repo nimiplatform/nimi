@@ -19,7 +19,7 @@ units:
   - id: definition.nimi.desktop.ai-consumption.capability-execution-projection
     kind: definition
     title: Desktop capability execution projection
-    meaning: The Desktop capability execution projection submits CapabilityContract requests under a canonical AIConfig owner and consumes Runtime's deterministic Local or Cloud composition, typed derived admission, immutable Job events, artifacts, and failures without selecting a target, acting as a CapabilityImplementationDriver or ExecutionHost, holding secrets, probing readiness, or falling back.
+    meaning: The Desktop capability execution projection submits CapabilityContract requests under a canonical AIConfig owner and consumes Runtime's deterministic Local, Cloud, or External composition, typed derived admission, immutable Job events, artifacts, and failures without selecting a target, acting as a CapabilityImplementationDriver or ExecutionHost, holding secrets, probing readiness, or falling back.
   - id: definition.nimi.desktop.ai-consumption.streaming
     kind: definition
     title: Desktop streaming consumption surface
@@ -28,7 +28,7 @@ units:
     kind: rule
     title: AIConfig stores route intent with exact safe resource references
     modality: must
-    statement: Desktop projects AIConfig per CapabilityContract as Local or Cloud route intent with required standardized features and defaults; Local is route-only and carries no Loadout, model, workflow, node, ModelAsset binding, or machine selection, while Cloud carries one exact current-account Connector reference plus CapabilityImplementation and Driver-owned provider-model target without account selector, credential, endpoint, or secret.
+    statement: Desktop projects AIConfig per CapabilityContract as Local, Cloud, or External route intent with required standardized features and defaults; Local is route-only and carries no Loadout, model, workflow, node, ModelAsset binding, or machine selection, Cloud carries one exact current-account Connector reference plus CapabilityImplementation and Driver-owned provider-model target, and External carries only the current-account executor_ref and target_ref. The intent contains no account selector, credential, endpoint, or secret.
     condition: Whenever Desktop stores, applies, exports, imports, or projects durable AI target identity.
     failure: Reject legacy or guessed target references, embedded local resource material, Connector-derived routing, account selectors, and any credential-, endpoint-, or secret-bearing target.
     relations:
@@ -98,9 +98,9 @@ units:
     kind: rule
     title: AIConfig preserves its canonical envelope
     modality: must
-    statement: AIConfig contains its canonical owner, opaque owner revision, per-CapabilityContract Local or Cloud route intent, required standardized-feature set and defaults, with no Local resource identity or one exact Cloud Connector reference plus CapabilityImplementation and Driver-owned provider-model target; resource content, machine selection, credentials, endpoints, and account selectors remain outside the envelope, and optional Profile provenance is display-only and never a live binding or re-apply relation.
+    statement: AIConfig contains its canonical owner, opaque owner revision, per-CapabilityContract Local, Cloud, or External route intent, required standardized-feature set and defaults, with no Local resource identity, an exact Cloud Connector reference plus CapabilityImplementation and Driver-owned provider-model target, or an exact External executor_ref and target_ref. Resource content, machine selection, credentials, endpoints, and account selectors remain outside the envelope, and optional Profile provenance is display-only and never a live binding or re-apply relation.
     condition: Whenever Desktop serializes or projects an AIConfig.
-    failure: Reject an envelope without exact owner identity and opaque revision, with a Local resource reference, without a Cloud route's exact resource references, with embedded resource or credential material, or treating Profile provenance as a live binding.
+    failure: Reject an envelope without exact owner identity and opaque revision, with a Local resource reference, without a Cloud or External route's exact resource references, with embedded resource or credential material, or treating Profile provenance as a live binding.
     relations:
       - type: applies_to
         target: definition.nimi.desktop.ai-consumption.profile-config
@@ -108,9 +108,9 @@ units:
     kind: rule
     title: AIConfig capability payload stays compact
     modality: must
-    statement: AIConfig capability entries contain only CapabilityContract identity, Local or Cloud route intent, the contract-scoped required standardized-feature set, typed defaults, and for Cloud one exact Connector reference plus intended CapabilityImplementation, Driver-owned provider-model target configuration, and portable display provenance; Local Loadout or model identity, account selector, credential, endpoint, Local model content, components, workflow, node environment, ModelAsset bindings, and machine selection are absent.
+    statement: AIConfig capability entries contain only CapabilityContract identity, Local, Cloud, or External route intent, the contract-scoped required standardized-feature set, typed defaults, and for Cloud one exact Connector reference plus intended CapabilityImplementation, Driver-owned provider-model target configuration, and portable display provenance. External carries only executor_ref and target_ref. Local Loadout or model identity, account selector, credential, endpoint, Local model content, components, workflow, node environment, ModelAsset bindings, and machine selection are absent.
     condition: Whenever a capability entry is materialized or persisted in AIConfig.
-    failure: Reject a capability entry that exceeds its owner intent boundary, carries a Local resource reference, omits its Cloud route references, or embeds Loadout content, Connector custody, ModelAsset binding, ResolvedAssembly, or other resource-owned state in AIConfig.
+    failure: Reject a capability entry that exceeds its owner intent boundary, carries a Local resource reference, omits its Cloud or External route references, or embeds Loadout content, Connector custody, ModelAsset binding, ResolvedAssembly, or other resource-owned state in AIConfig.
     relations:
       - type: applies_to
         target: definition.nimi.desktop.ai-consumption.profile-config
@@ -438,7 +438,7 @@ units:
     kind: rule
     title: Renderer inference audit remains supplemental
     modality: must
-    statement: A Desktop inference audit event may record event type, Local or Cloud route kind, CapabilityContract, exact CapabilityImplementation and Driver identity when projected, policy gate, traceId, and reasonCode and is appended through Runtime, while Runtime remains the durable audit owner with Job, request, target, private Connector custody reference, user, and usage context and no audit field becomes routing authority.
+    statement: A Desktop inference audit event may record event type, Local, Cloud, or External route kind, CapabilityContract, exact CapabilityImplementation and Driver identity when projected, policy gate, traceId, and reasonCode and is appended through Runtime, while Runtime remains the durable audit owner with Job, request, target, private Connector custody reference, user, and usage context and no audit field becomes routing authority.
     condition: Whenever Desktop records a renderer-observed inference decision or failure.
     failure: Reject credential-bearing audit data and do not present the renderer record as complete Runtime audit truth.
     relations:
