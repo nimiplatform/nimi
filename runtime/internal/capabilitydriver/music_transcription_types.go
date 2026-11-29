@@ -33,6 +33,11 @@ type PythonMusicTranscriptionDriver interface {
 	MusicPythonConsumerID() string
 }
 
+type ONNXRuntimeMusicTranscriptionDriver interface {
+	MusicTranscriptionInvocationDriver
+	MusicONNXRuntimeConsumerID() string
+}
+
 type MusicTranscriptionScoreOutput struct {
 	Format runtimev1.MusicScoreFormat
 	Part   runtimev1.MusicTranscriptionPart
@@ -68,11 +73,33 @@ type PythonInvocationPlan struct {
 	ScriptPath             string
 }
 
+// ONNXRuntimeInvocationPlan captures the exact immutable supervised ONNX
+// Runtime native library package and resolved model path admitted at Job capture.
+type ONNXRuntimeInvocationPlan struct {
+	PackageVersion         string
+	APIVersion             int
+	ConsumerID             string
+	SelectedSourceRecordID string
+	PackageRoot            string
+	LibraryPath            string
+	ArchiveSHA256          string
+	LibrarySHA256          string
+	ModelPath              string
+}
+
 func (p *MusicInvocationPlan) PythonTranscription() *PythonInvocationPlan {
 	if p == nil || p.musicPython == nil {
 		return nil
 	}
 	value := *p.musicPython
+	return &value
+}
+
+func (p *MusicInvocationPlan) ONNXRuntimeTranscription() *ONNXRuntimeInvocationPlan {
+	if p == nil || p.musicORT == nil {
+		return nil
+	}
+	value := *p.musicORT
 	return &value
 }
 
@@ -83,7 +110,7 @@ func (p *MusicInvocationPlan) PrimaryStagingOutputPath() string {
 		return ""
 	}
 	if p.transcription != nil {
-		if p.musicPython != nil {
+		if p.musicPython != nil || p.musicORT != nil {
 			return p.transcription.eventsPath
 		}
 		return p.transcription.scorePath

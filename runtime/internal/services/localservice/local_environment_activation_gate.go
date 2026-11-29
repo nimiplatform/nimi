@@ -273,6 +273,8 @@ func localEnvironmentConsumerRequirementByID(consumerID string) (localEnvironmen
 		return localEnvironmentConsumerRequirement{ConsumerID: engine.SpleeterConsumerID, PackID: "local-audio-separation"}, true
 	case engine.BasicPitchConsumerID:
 		return localEnvironmentConsumerRequirement{ConsumerID: engine.BasicPitchConsumerID, PackID: "local-music-notes"}, true
+	case engine.ONNXRuntimeCPUConsumerID:
+		return localEnvironmentConsumerRequirement{ConsumerID: engine.ONNXRuntimeCPUConsumerID, PackID: "local-music-notes"}, true
 	case engine.TextAnnotationConsumerID:
 		return localEnvironmentConsumerRequirement{ConsumerID: engine.TextAnnotationConsumerID, PackID: "local-nlp"}, true
 	case engine.TextAnnotationTrfConsumerID, engine.TextAnnotationTrfConsumerID + ".cpu":

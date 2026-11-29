@@ -20,6 +20,7 @@ type RegistryEntry struct {
 	SHA256             string            `json:"sha256,omitempty"`
 	BinarySHA256       string            `json:"binary_sha256,omitempty"`
 	AudioCppFileSHA256 map[string]string `json:"audio_cpp_file_sha256,omitempty"`
+	PackageFileSHA256  map[string]string `json:"package_file_sha256,omitempty"`
 	Platform           string            `json:"platform"`
 	AssetName          string            `json:"asset_name,omitempty"`
 	AcceleratorPlane   string            `json:"accelerator_plane,omitempty"`
@@ -267,6 +268,12 @@ func cloneRegistryEntry(entry *RegistryEntry) *RegistryEntry {
 			cloned.AudioCppFileSHA256[name] = digest
 		}
 	}
+	if entry.PackageFileSHA256 != nil {
+		cloned.PackageFileSHA256 = make(map[string]string, len(entry.PackageFileSHA256))
+		for name, digest := range entry.PackageFileSHA256 {
+			cloned.PackageFileSHA256[name] = digest
+		}
+	}
 	return &cloned
 }
 
@@ -363,6 +370,12 @@ func registryBinaryPathForOwnerIdentity(root string, kind EngineKind, version st
 			return "", false, err
 		}
 		return filepath.Join(root, string(EngineAudioCPP), version, identity.ExecutableName), true, nil
+	case EngineONNXRuntime:
+		identity, err := ONNXRuntimePackageForPlatform(currentGOOS() + "/" + currentGOARCH())
+		if err != nil {
+			return "", false, err
+		}
+		return filepath.Join(root, string(EngineONNXRuntime), version, identity.LibraryName), true, nil
 	default:
 		return "", false, nil
 	}

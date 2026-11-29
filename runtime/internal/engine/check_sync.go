@@ -72,7 +72,7 @@ func (m *Manager) inspectEnvironmentRoots(ctx context.Context, dataRoot, platfor
 			Kind: "engine_package", Reference: string(entry.Engine) + "/" + entry.Version,
 			Status: "unavailable", Reason: "ENGINE_REGISTRY_EVIDENCE_INCOMPLETE",
 		}
-		if entry.Engine == EngineLlama || entry.Engine == EngineAudioCPP {
+		if entry.Engine == EngineLlama || entry.Engine == EngineAudioCPP || entry.Engine == EngineONNXRuntime {
 			claimedEnvironmentEntries[string(entry.Engine)] = struct{}{}
 		}
 		if _, rebased := rebasedEntries[registryKey(entry.Engine, entry.Version)]; rebased {
@@ -298,6 +298,33 @@ func (m *Manager) checkSyncEngineRelease(entry *RegistryEntry) (retired bool, er
 		}
 		sort.Strings(identity.AdmittedFiles)
 		_, err = verifyAudioCppRecordedFiles(entry, identity)
+		return true, err
+	case EngineONNXRuntime:
+		if entry.Version == ONNXRuntimePackageVersion {
+			_, err := m.onnxRuntimeStatusFromRegistryEntry(entry)
+			return false, err
+		}
+		identity, err := ONNXRuntimePackageForPlatform(entry.Platform)
+		if err != nil {
+			return true, err
+		}
+		archiveHash, err := hex.DecodeString(entry.SHA256)
+		if err != nil || len(archiveHash) != sha256.Size || !filepath.IsLocal(entry.AssetName) || filepath.Base(entry.AssetName) != entry.AssetName || entry.AcceleratorPlane == "" {
+			return true, errors.New("incomplete retired ONNX Runtime release identity")
+		}
+		if entry.PackageFileSHA256[identity.LibraryName] == "" {
+			return true, errors.New("missing retired ONNX Runtime library digest")
+		}
+		identity.AdmittedFiles = nil
+		identity.ExpectedFileSHA256 = nil
+		for name := range entry.PackageFileSHA256 {
+			if !filepath.IsLocal(name) || name == "." || filepath.Base(name) != name || strings.ContainsAny(name, `\/:`) {
+				return true, errors.New("invalid retired ONNX Runtime file locator")
+			}
+			identity.AdmittedFiles = append(identity.AdmittedFiles, name)
+		}
+		sort.Strings(identity.AdmittedFiles)
+		_, err = verifyONNXRuntimeRecordedFiles(entry, identity)
 		return true, err
 	default:
 		return false, os.ErrNotExist

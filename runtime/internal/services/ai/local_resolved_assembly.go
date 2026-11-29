@@ -115,8 +115,9 @@ type localResolvedAssemblyLoadPlan struct {
 }
 
 type localResolvedAssemblyMusicPlan struct {
-	Python                         *capabilitydriver.PythonInvocationPlan `json:"python,omitempty"`
-	SourcePath                     string                                 `json:"source_path,omitempty"`
+	Python                         *capabilitydriver.PythonInvocationPlan      `json:"python,omitempty"`
+	ONNXRuntime                    *capabilitydriver.ONNXRuntimeInvocationPlan `json:"onnxruntime,omitempty"`
+	SourcePath                     string                                      `json:"source_path,omitempty"`
 	SourceInfo                     *runtimev1.LocalAppAudioInfo           `json:"source_info,omitempty"`
 	TargetPath                     string                                 `json:"target_path,omitempty"`
 	TargetInfo                     *runtimev1.LocalAppAudioInfo           `json:"target_info,omitempty"`
@@ -1159,7 +1160,17 @@ func validateLocalResolvedAssembly(assembly *localResolvedAssembly) error {
 		if assembly.LoadPlan.Music == nil || strings.TrimSpace(assembly.LoadPlan.Music.ProcessKey) == "" {
 			return fmt.Errorf("local ResolvedAssembly music load plan is incomplete")
 		}
-		if p := assembly.LoadPlan.Music.Python; p != nil {
+		if o := assembly.LoadPlan.Music.ONNXRuntime; o != nil {
+			m := assembly.LoadPlan.Music
+			if assembly.LoadPlan.Kind != "music-transcription" || assembly.DriverIdentity.ImplementationID != capabilitydriver.BasicPitchImplementationID ||
+				o.PackageVersion != capabilitydriver.BasicPitchONNXRuntimeVersion || o.APIVersion != capabilitydriver.BasicPitchONNXRuntimeAPIVersion ||
+				o.ConsumerID != capabilitydriver.BasicPitchONNXRuntimeConsumerID || o.SelectedSourceRecordID == "" ||
+				!filepath.IsAbs(o.PackageRoot) || !filepath.IsAbs(o.LibraryPath) || !filepath.IsAbs(o.ModelPath) ||
+				len(o.ArchiveSHA256) != 64 || len(o.LibrarySHA256) != 64 ||
+				m.Python != nil || m.AudioCppPackageID != "" || m.AudioCppSelectedSourceRecordID != "" || m.CUDA13DependencyID != "" || m.CUDA13SelectedSourceRecordID != "" {
+				return fmt.Errorf("ONNX Runtime music assembly substrate is invalid")
+			}
+		} else if p := assembly.LoadPlan.Music.Python; p != nil {
 			m := assembly.LoadPlan.Music
 			if assembly.LoadPlan.Kind != "music-transcription" || assembly.DriverIdentity.ImplementationID != capabilitydriver.BasicPitchImplementationID || p.ConsumerID != capabilitydriver.BasicPitchConsumerID || p.ProfileDigest == "" || p.DriverBundleDigest == "" || p.SelectedSourceRecordID == "" || !filepath.IsAbs(p.ProfileRoot) || m.AudioCppPackageID != "" || m.AudioCppSelectedSourceRecordID != "" || m.CUDA13DependencyID != "" || m.CUDA13SelectedSourceRecordID != "" {
 				return fmt.Errorf("Python music assembly substrate is invalid")

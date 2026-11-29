@@ -242,6 +242,8 @@ func resolveEngineBinaryDependencyConfig(engineName string, version string) (Eng
 		cfg = DefaultLlamaConfig()
 	case "audio-cpp":
 		cfg = DefaultAudioCppConfig()
+	case "onnxruntime":
+		cfg = DefaultONNXRuntimeConfig()
 	default:
 		return EngineConfig{}, fmt.Errorf("engine binary dependency is not admitted for %q", engineName)
 	}
@@ -276,6 +278,8 @@ func publicEngineName(kind EngineKind) string {
 		return "speech"
 	case EngineAudioCPP:
 		return "audio-cpp"
+	case EngineONNXRuntime:
+		return "onnxruntime"
 	case EngineKind("sidecar"):
 		return "sidecar"
 	default:

@@ -12,6 +12,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/ortworker"
 )
 
 type audioCppCLIProcessResult struct {
@@ -29,11 +30,23 @@ type audioCppMusicRequest struct {
 }
 
 // @nimi-authority: definition.nimi.platform.core-protocol.execution-host
-// MusicExecutionHost owns one FIFO and starts one exact captured audio.cpp or
-// managed Python process per dispatched music Job.
+// MusicExecutionHost owns one FIFO and executes captured audio.cpp or native
+// supervised ONNX Runtime music Jobs sequentially with private worker residency.
 type MusicExecutionHost struct {
-	logger *slog.Logger
-	runCLI audioCppCLIRunner
+	logger     *slog.Logger
+	audioMedia *audiomedia.Processor
+	runCLI     audioCppCLIRunner
+
+	// Optional test override for spawning the ort-worker binary. Production
+	// leaves these zero so the current nimi executable is invoked directly.
+	ortExecutablePath string
+	ortExtraArgs      []string
+	ortExtraEnv       []string
+
+	ortClient      *ortworker.Client
+	ortLibraryPath string
+	ortArchiveSHA  string
+	stopErr        error
 
 	mu           sync.Mutex
 	queue        []*audioCppMusicRequest
@@ -49,7 +62,23 @@ type MusicExecutionHost struct {
 var _ localexecution.MusicExecutionHost = (*MusicExecutionHost)(nil)
 
 func NewMusicExecutionHost(logger *slog.Logger) *MusicExecutionHost {
-	return newMusicExecutionHostWithRunner(logger, runLocalMusicProcess)
+	return NewMusicExecutionHostWithAudioMedia(logger, nil)
+}
+
+func NewMusicExecutionHostWithAudioMedia(logger *slog.Logger, audioMedia *audiomedia.Processor) *MusicExecutionHost {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	host := &MusicExecutionHost{
+		logger:     logger,
+		audioMedia: audioMedia,
+		wake:       make(chan struct{}, 1),
+		stop:       make(chan struct{}),
+		stopped:    make(chan struct{}),
+	}
+	host.runCLI = host.runLocalMusicPlan
+	go host.run()
+	return host
 }
 
 func newMusicExecutionHostWithRunner(logger *slog.Logger, runner audioCppCLIRunner) *MusicExecutionHost {
@@ -59,6 +88,27 @@ func newMusicExecutionHostWithRunner(logger *slog.Logger, runner audioCppCLIRunn
 	host := &MusicExecutionHost{logger: logger, runCLI: runner, wake: make(chan struct{}, 1), stop: make(chan struct{}), stopped: make(chan struct{})}
 	go host.run()
 	return host
+}
+
+func (h *MusicExecutionHost) runLocalMusicPlan(ctx context.Context, plan *capabilitydriver.MusicInvocationPlan) (localexecution.MusicResult, error) {
+	if plan.ONNXRuntimeTranscription() != nil {
+		return h.runNativeBasicPitchProcess(ctx, plan)
+	}
+	if plan.PythonTranscription() != nil {
+		return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("Python Basic Pitch transcription is retired; select the native ONNX Runtime Loadout"))
+	}
+	return runAudioCppCLIProcess(ctx, plan)
+}
+
+func (h *MusicExecutionHost) closeORTWorkerWithError() error {
+	if h.ortClient == nil {
+		return nil
+	}
+	err := h.ortClient.Close()
+	h.ortClient = nil
+	h.ortLibraryPath = ""
+	h.ortArchiveSHA = ""
+	return err
 }
 
 func (h *MusicExecutionHost) ExecuteMusic(ctx context.Context, plan *capabilitydriver.MusicInvocationPlan, onStart localexecution.MusicExecutionStartFunc) (localexecution.MusicResult, error) {
@@ -114,7 +164,7 @@ func (h *MusicExecutionHost) Stop() error {
 		}
 	})
 	<-h.stopped
-	return nil
+	return h.stopErr
 }
 
 func (h *MusicExecutionHost) enqueue(request *audioCppMusicRequest) bool {
@@ -173,7 +223,10 @@ func (h *MusicExecutionHost) deliver(request *audioCppMusicRequest, outcome audi
 }
 
 func (h *MusicExecutionHost) run() {
-	defer close(h.stopped)
+	defer func() {
+		h.stopErr = h.closeORTWorkerWithError()
+		close(h.stopped)
+	}()
 	for {
 		request := h.dequeue()
 		if request == nil {

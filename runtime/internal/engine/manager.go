@@ -290,6 +290,8 @@ func (m *Manager) RequireEngineBinaryDependency(ctx context.Context, cfg EngineC
 		return m.requireLlamaBinaryDependency(cfg)
 	case EngineAudioCPP:
 		return m.requireAudioCppBinaryDependency(cfg)
+	case EngineONNXRuntime:
+		return m.requireONNXRuntimeBinaryDependency(cfg)
 	default:
 		return cfg, fmt.Errorf("engine binary dependency readiness is not admitted for %s", cfg.Kind)
 	}
@@ -338,6 +340,8 @@ func (m *Manager) EnsureEngineBinaryDependency(ctx context.Context, cfg EngineCo
 		}, nil
 	case EngineAudioCPP:
 		return m.ensureAudioCppBinaryDependency(ctx, cfg)
+	case EngineONNXRuntime:
+		return m.ensureONNXRuntimeBinaryDependency(ctx, cfg)
 	default:
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("engine binary dependency is not admitted for %s", cfg.Kind)
 	}

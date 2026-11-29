@@ -298,6 +298,9 @@ func validateNativeSelectedSourceVersion(record localEnvironmentSelectedSourceRe
 	if record.DependencyFamily == localEnvironmentFamilyNativeAudioCPP && record.DependencyID == "audio.cpp.package" && record.Version != engine.AudioCppSelectedSourceVersion {
 		return fmt.Errorf("audio.cpp selected source requires %s; recorded %s", engine.AudioCppSelectedSourceVersion, record.Version)
 	}
+	if record.DependencyFamily == localEnvironmentFamilyNativeONNXRuntime && record.DependencyID == engine.ONNXRuntimeDependencyID && record.Version != engine.ONNXRuntimeSelectedSourceVersion {
+		return fmt.Errorf("ONNX Runtime selected source requires %s; recorded %s", engine.ONNXRuntimeSelectedSourceVersion, record.Version)
+	}
 	if record.DependencyFamily == localEnvironmentFamilyCUDA && record.DependencyID == engine.NVIDIACUDA13UserSpaceRuntimeDependencyID && record.Version != engine.NVIDIACUDA13UserSpaceRuntimeVersion {
 		return fmt.Errorf("audio.cpp CUDA selected source requires %s; recorded %s", engine.NVIDIACUDA13UserSpaceRuntimeVersion, record.Version)
 	}

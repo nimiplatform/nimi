@@ -61,6 +61,68 @@ func (s *Service) executeNativeAudioCPPEnvironmentDependencyJob(ctx context.Cont
 	}, nil
 }
 
+// @nimi-authority: rule.nimi.runtime.local-compute.supervised-inference-engines
+func (s *Service) executeNativeONNXRuntimeEnvironmentDependencyJob(ctx context.Context, job localEnvironmentDependencyJobState, report localEnvironmentDependencyJobProgressReporter) (localEnvironmentDependencyJobResult, error) {
+	consumer := strings.TrimSpace(job.ConsumerScope)
+	if strings.TrimSpace(job.DependencyID) != engine.ONNXRuntimeDependencyID || consumer != engine.ONNXRuntimeCPUConsumerID {
+		return localEnvironmentDependencyJobResult{
+			State:           localEnvironmentStateUnsupported,
+			SourceKind:      localEnvironmentSourceUnavailable,
+			AuditReasonCode: "LOCAL_ENVIRONMENT_DEPENDENCY_UNSUPPORTED",
+		}, nil
+	}
+	platform := ""
+	if parts := strings.Split(job.EnvironmentKey, "|"); len(parts) == 3 {
+		platform = parts[2]
+	}
+	identity, identityErr := engine.ONNXRuntimePackageForPlatform(platform)
+	if identityErr != nil {
+		return localEnvironmentDependencyJobResult{
+			State:           localEnvironmentStateUnsupported,
+			SourceKind:      localEnvironmentSourceUnavailable,
+			AuditReasonCode: "LOCAL_ENVIRONMENT_DEPENDENCY_UNSUPPORTED",
+		}, nil
+	}
+	mgr := s.engineManagerOrNil()
+	if mgr == nil {
+		return localEnvironmentDependencyJobResult{}, errors.New("runtime engine manager unavailable")
+	}
+	reportLocalEnvironmentJobProgress(report, localEnvironmentStateDownloading)
+	status, err := mgr.EnsureEngineBinaryDependency(localEnvironmentEngineDownloadProgressContext(ctx, report), "onnxruntime", engine.ONNXRuntimePackageVersion)
+	if err != nil {
+		return localEnvironmentDependencyJobResult{}, err
+	}
+	reportLocalEnvironmentJobProgress(report, localEnvironmentStateVerifying)
+	if status.Platform != platform || strings.TrimSpace(status.BinaryPath) == "" || !strings.EqualFold(strings.TrimSpace(status.SHA256), identity.ArchiveSHA256) {
+		return localEnvironmentDependencyJobResult{
+			State:           localEnvironmentStateRepairRequired,
+			SourceKind:      localEnvironmentSourceManaged,
+			AuditReasonCode: "LOCAL_ENVIRONMENT_DEPENDENCY_REPAIR_REQUIRED",
+		}, nil
+	}
+	librarySHA256 := identity.ExpectedFileSHA256[identity.LibraryName]
+	return localEnvironmentDependencyJobResult{
+		State:         localEnvironmentStateReadyManaged,
+		SourceKind:    localEnvironmentSourceManaged,
+		CanonicalRoot: filepath.Dir(strings.TrimSpace(status.BinaryPath)),
+		Version:       engine.ONNXRuntimeSelectedSourceVersion,
+		CompatibilityEvidence: []string{
+			strings.TrimSpace(status.Detail),
+			"asset=" + identity.AssetName,
+			"archive_sha256=" + identity.ArchiveSHA256,
+			"library_sha256=" + librarySHA256,
+			"accelerator_plane=" + identity.AcceleratorPlane,
+		},
+		VerifiedArtifacts: normalizeStringSlice([]string{strings.TrimSpace(status.BinaryPath)}),
+		Hashes: map[string]string{
+			"archive_sha256": identity.ArchiveSHA256,
+			"library_sha256": librarySHA256,
+		},
+		SelectedConsumers: []string{engine.ONNXRuntimeCPUConsumerID},
+		AuditReasonCode:   "LOCAL_ENVIRONMENT_DEPENDENCY_READY_MANAGED",
+	}, nil
+}
+
 func (s *Service) executeESpeakNGEnvironmentDependencyJob(ctx context.Context, job localEnvironmentDependencyJobState, report localEnvironmentDependencyJobProgressReporter) (localEnvironmentDependencyJobResult, error) {
 	if strings.TrimSpace(job.DependencyID) != engine.ESpeakNGDependencyID || strings.TrimSpace(job.ConsumerScope) != audioCppInflectTTSConsumerID {
 		return localEnvironmentDependencyJobResult{State: localEnvironmentStateUnsupported, SourceKind: localEnvironmentSourceUnavailable, AuditReasonCode: "LOCAL_ENVIRONMENT_DEPENDENCY_UNSUPPORTED"}, nil

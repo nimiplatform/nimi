@@ -16,21 +16,29 @@ import (
 )
 
 const (
-	BasicPitchConsumerID       = "music.basic-pitch.python"
-	BasicPitchProtocol         = "nimi-basic-pitch-onnx/1"
-	BasicPitchImplementationID = "local.music.transcribe.basic-pitch.onnx-cpu"
-	BasicPitchDriverID         = "nimi.runtime.driver.python.basic-pitch"
-	BasicPitchDriverDialect    = "python/basic-pitch-onnx/music-transcribe/v2"
-	BasicPitchRecipeID         = "basic-pitch.onnx-cpu.v1"
-	BasicPitchRequirementID    = "music.model"
+	// BasicPitchConsumerID is retained for existing Python profile inventory/retirement checks.
+	BasicPitchConsumerID                  = "music.basic-pitch.python"
+	BasicPitchProtocol                    = "nimi-basic-pitch-onnx/1"
+	BasicPitchONNXRuntimeConsumerID       = "onnxruntime.cpu"
+	BasicPitchONNXRuntimeDependencyFamily = "native-engine-package.onnxruntime"
+	BasicPitchONNXRuntimeDependencyID     = "onnxruntime.package"
+	BasicPitchONNXRuntimeVersion          = "1.31.0"
+	BasicPitchONNXRuntimeSelectedVersion  = "release-1.31.0@ort-api-31"
+	BasicPitchONNXRuntimeAPIVersion       = 31
+	BasicPitchImplementationID            = "local.music.transcribe.basic-pitch.onnx-cpu"
+	BasicPitchDriverID                    = "nimi.runtime.driver.onnxruntime.basic-pitch"
+	BasicPitchDriverDialect               = "onnxruntime/basic-pitch/music-transcribe/v1"
+	BasicPitchRecipeID                    = "basic-pitch.onnx-cpu.v1"
+	BasicPitchRequirementID               = "music.model"
 )
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.basic-pitch-onnx-note-events
 type BasicPitchDriver struct{}
 
 var _ MusicTranscriptionInvocationDriver = BasicPitchDriver{}
+var _ ONNXRuntimeMusicTranscriptionDriver = BasicPitchDriver{}
 
-func (BasicPitchDriver) MusicPythonConsumerID() string { return BasicPitchConsumerID }
+func (BasicPitchDriver) MusicONNXRuntimeConsumerID() string { return BasicPitchONNXRuntimeConsumerID }
 
 func (BasicPitchDriver) ImplementationSupportedFeatures(recipe string) ([]string, runtimev1.LocalCapabilityReason) {
 	if recipe != BasicPitchRecipeID {
@@ -123,7 +131,7 @@ func (BasicPitchDriver) ProjectModelAssetBinding(input ModelAssetBindingInput) (
 	if err := json.Unmarshal(onnxFile.FormatProbe, &model); err != nil || !basicPitchModelInterface(model) {
 		return ModelAssetBindingProjection{}, invalid
 	}
-	descriptor := ModelAssetDescriptor{Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_MUSIC, Family: "basic-pitch", Engine: "python", ArtifactRoles: []string{"music_model"}, FormatProbe: append([]byte(nil), onnxFile.FormatProbe...)}
+	descriptor := ModelAssetDescriptor{Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_MUSIC, Family: "basic-pitch", Engine: "onnxruntime", ArtifactRoles: []string{"music_model"}, FormatProbe: append([]byte(nil), onnxFile.FormatProbe...)}
 	return validatedModelAssetBindingProjection(input, descriptor, 0, (BasicPitchDriver{}).ValidateBinding)
 }
 func (BasicPitchDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRequirement, binding *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
@@ -131,7 +139,7 @@ func (BasicPitchDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRe
 		binding.GetModelAssetId() == "" || binding.GetModelAssetId() != asset.ModelAssetID ||
 		binding.GetVerifiedContentId() == "" || binding.GetVerifiedContentId() != asset.VerifiedContentID ||
 		binding.GetEntrySha256() == "" || binding.GetEntrySha256() != asset.EntrySHA256 ||
-		asset.Kind != runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_MUSIC || asset.Family != "basic-pitch" || asset.Engine != "python" {
+		asset.Kind != runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_MUSIC || asset.Family != "basic-pitch" || asset.Engine != "onnxruntime" {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE
 	}
 	var model onnxModel
@@ -227,45 +235,79 @@ func (BasicPitchDriver) PlanMusicTranscriptionInvocation(input MusicTranscriptio
 	if span.GetEndFrame() <= span.GetStartFrame() || span.GetEndFrame() > info.GetFrameCount() {
 		return bad(InvocationFailureInvalidRequest, "source range is invalid")
 	}
-	var profile *InvocationExactDependencySource
+	var ortSource *InvocationExactDependencySource
 	for index := range input.DependencySources {
 		source := &input.DependencySources[index]
-		if source.DependencyFamily == "python.package-set" && source.ConsumerScope == BasicPitchConsumerID {
-			if profile != nil {
-				return bad(InvocationFailureInvalidConfig, "profile capture is ambiguous")
+		if source.DependencyFamily == BasicPitchONNXRuntimeDependencyFamily && source.DependencyID == BasicPitchONNXRuntimeDependencyID && source.ConsumerScope == BasicPitchONNXRuntimeConsumerID {
+			if ortSource != nil {
+				return bad(InvocationFailureInvalidConfig, "ONNX Runtime package capture is ambiguous")
 			}
-			profile = source
+			ortSource = source
 		}
 	}
-	if profile == nil || !filepath.IsAbs(profile.CanonicalRoot) || filepath.Clean(profile.CanonicalRoot) != profile.CanonicalRoot || profile.SelectedSourceRecordID == "" || profile.Version == "" || profile.Version != profile.Hashes["profile_digest"] || len(profile.Hashes["driver_bundle_sha256"]) != 64 {
-		return bad(InvocationFailureInvalidConfig, "requires the captured cp312 ONNX CPU profile")
+	if ortSource == nil || !filepath.IsAbs(ortSource.CanonicalRoot) || filepath.Clean(ortSource.CanonicalRoot) != ortSource.CanonicalRoot ||
+		strings.TrimSpace(ortSource.SelectedSourceRecordID) == "" || strings.TrimSpace(ortSource.Version) != BasicPitchONNXRuntimeSelectedVersion ||
+		len(strings.TrimSpace(ortSource.Hashes["archive_sha256"])) != 64 || len(strings.TrimSpace(ortSource.Hashes["library_sha256"])) != 64 {
+		return bad(InvocationFailureInvalidConfig, "requires the captured supervised ONNX Runtime 1.31.0 CPU package")
 	}
-	interpreterPath, err := basicPitchInterpreterPath(profile.CanonicalRoot, runtime.GOOS+"/"+runtime.GOARCH)
+	libraryPath, err := basicPitchORTLibraryPath(ortSource.CanonicalRoot, runtime.GOOS+"/"+runtime.GOARCH)
 	if err != nil {
 		return bad(InvocationFailureUnsupported, err.Error())
 	}
-	pythonPlan := &PythonInvocationPlan{ConsumerID: BasicPitchConsumerID, ProfileRoot: profile.CanonicalRoot, ProfileDigest: profile.Version, DriverBundleDigest: profile.Hashes["driver_bundle_sha256"], SelectedSourceRecordID: profile.SelectedSourceRecordID, InterpreterPath: interpreterPath, ScriptPath: filepath.Join(profile.CanonicalRoot, "basic_pitch_driver.py")}
+	ortPlan := &ONNXRuntimeInvocationPlan{
+		PackageVersion:         BasicPitchONNXRuntimeVersion,
+		APIVersion:             BasicPitchONNXRuntimeAPIVersion,
+		ConsumerID:             BasicPitchONNXRuntimeConsumerID,
+		SelectedSourceRecordID: strings.TrimSpace(ortSource.SelectedSourceRecordID),
+		PackageRoot:            ortSource.CanonicalRoot,
+		LibraryPath:            libraryPath,
+		ArchiveSHA256:          strings.ToLower(strings.TrimSpace(ortSource.Hashes["archive_sha256"])),
+		LibrarySHA256:          strings.ToLower(strings.TrimSpace(ortSource.Hashes["library_sha256"])),
+		ModelPath:              modelPath,
+	}
 	hasher := sha256.New()
-	for _, value := range append(invocationExactBindingIdentity(binding), profile.SelectedSourceRecordID, profile.Version, pythonPlan.DriverBundleDigest, BasicPitchDriverDialect) {
+	for _, value := range append(
+		invocationExactBindingIdentity(binding),
+		ortPlan.SelectedSourceRecordID,
+		ortSource.Version,
+		ortPlan.ArchiveSHA256,
+		ortPlan.LibrarySHA256,
+		BasicPitchDriverDialect,
+	) {
 		_, _ = hasher.Write([]byte(value))
 		_, _ = hasher.Write([]byte{0})
 	}
-	plan := &MusicInvocationPlan{processKey: hex.EncodeToString(hasher.Sum(nil)), loadoutID: input.LoadoutID, recipeID: BasicPitchRecipeID, driverIdentity: Identity{ImplementationID: BasicPitchImplementationID, DriverID: BasicPitchDriverID, DriverDialect: BasicPitchDriverDialect}, modelBinding: binding, modelRoot: binding.BundleDir, musicPython: pythonPlan}
+	plan := &MusicInvocationPlan{
+		processKey:     hex.EncodeToString(hasher.Sum(nil)),
+		loadoutID:      input.LoadoutID,
+		recipeID:       BasicPitchRecipeID,
+		driverIdentity: Identity{ImplementationID: BasicPitchImplementationID, DriverID: BasicPitchDriverID, DriverDialect: BasicPitchDriverDialect},
+		modelBinding:   binding,
+		modelRoot:      binding.BundleDir,
+		musicORT:       ortPlan,
+	}
 	capturedInfo := proto.Clone(info).(*runtimev1.LocalAppAudioInfo)
-	plan.transcription = &musicTranscriptionPlan{sourcePath: input.SourcePath, scorePath: filepath.Join(input.StagingDir, "notes.mid"), eventsPath: filepath.Join(input.StagingDir, "notes.json"), request: request, sourceInfo: capturedInfo, normalize: func(_ []byte, events []byte) (*MusicTranscriptionOutput, error) {
-		return normalizeBasicPitchNotes(request, capturedInfo, events)
-	}}
-	plan.cliArgs = []string{pythonPlan.ScriptPath, "--model", modelPath, "--audio", input.SourcePath, "--output", plan.transcription.eventsPath}
+	plan.transcription = &musicTranscriptionPlan{
+		sourcePath: input.SourcePath,
+		scorePath:  filepath.Join(input.StagingDir, "notes.mid"),
+		eventsPath: filepath.Join(input.StagingDir, "notes.json"),
+		request:    request,
+		sourceInfo: capturedInfo,
+		normalize: func(_ []byte, events []byte) (*MusicTranscriptionOutput, error) {
+			return normalizeBasicPitchNotes(request, capturedInfo, events)
+		},
+	}
+	plan.cliArgs = []string{"ort-worker", "--library", libraryPath, "--model", modelPath, "--audio", input.SourcePath}
 	return plan, nil
 }
 
-func basicPitchInterpreterPath(profileRoot, platformTuple string) (string, error) {
+func basicPitchORTLibraryPath(packageRoot, platformTuple string) (string, error) {
 	switch platformTuple {
 	case "windows/amd64":
-		return filepath.Join(profileRoot, "Scripts", "python.exe"), nil
+		return filepath.Join(packageRoot, "onnxruntime.dll"), nil
 	case "darwin/arm64":
-		return filepath.Join(profileRoot, "bin", "python"), nil
+		return filepath.Join(packageRoot, "libonnxruntime.1.31.0.dylib"), nil
 	default:
-		return "", fmt.Errorf("ONNX CPU execution is unsupported on %s", platformTuple)
+		return "", fmt.Errorf("ONNX Runtime CPU execution is unsupported on %s", platformTuple)
 	}
 }

@@ -49,7 +49,9 @@ func (s *Service) captureLocalMusicTranscription(ctx context.Context, head *runt
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_DRIVER_UNAVAILABLE)
 	}
 	var pkg capabilitydriver.AudioCppRuntimePackageInput
-	if _, python := driver.(capabilitydriver.PythonMusicTranscriptionDriver); !python {
+	_, isPython := driver.(capabilitydriver.PythonMusicTranscriptionDriver)
+	_, isORT := driver.(capabilitydriver.ONNXRuntimeMusicTranscriptionDriver)
+	if !isPython && !isORT {
 		pkg, err = audioCppRuntimePackageInput(selected)
 		if err != nil {
 			return nil, localMusicInvocationError(err)
@@ -132,7 +134,7 @@ func localResolvedAssemblyForMusicTranscription(selected *localexecution.Selecte
 	assembly.LoadPlan = localResolvedAssemblyLoadPlan{Kind: "music-transcription", Music: &localResolvedAssemblyMusicPlan{
 		ProcessKey: plan.ProcessKey(), AudioCppPackageID: plan.AudioCppPackageID(), AudioCppSelectedSourceRecordID: plan.AudioCppSelectedSourceRecordID(), AudioCppRoot: plan.AudioCppRoot(), AudioCppExecutablePath: plan.AudioCppExecutablePath(),
 		CUDA13DependencyID: plan.CUDA13DependencyID(), CUDA13SelectedSourceRecordID: plan.CUDA13SelectedSourceRecordID(), CUDA13Root: plan.CUDA13Root(), ModelRoot: plan.ModelRoot(),
-		SourcePath: plan.TranscriptionSourcePath(), SourceInfo: plan.TranscriptionSourceInfo(), StagingDirectory: plan.StagingDirectory(), Python: plan.PythonTranscription()}}
+		SourcePath: plan.TranscriptionSourcePath(), SourceInfo: plan.TranscriptionSourceInfo(), StagingDirectory: plan.StagingDirectory(), Python: plan.PythonTranscription(), ONNXRuntime: plan.ONNXRuntimeTranscription()}}
 	assembly.ProcessIdentity.ProcessKey = plan.ProcessKey()
 	assembly.ProcessIdentity.ProcessArgs = plan.CLIArgs()
 	return assembly, nil
@@ -161,7 +163,9 @@ func (s *Service) localMusicTranscriptionFromResolvedAssembly(assembly *localRes
 	}
 	selected.PortableConfig = portable
 	var pkg capabilitydriver.AudioCppRuntimePackageInput
-	if _, python := driver.(capabilitydriver.PythonMusicTranscriptionDriver); !python {
+	_, isPython := driver.(capabilitydriver.PythonMusicTranscriptionDriver)
+	_, isORT := driver.(capabilitydriver.ONNXRuntimeMusicTranscriptionDriver)
+	if !isPython && !isORT {
 		pkg, err = audioCppRuntimePackageInput(selected)
 		if err != nil {
 			return nil, err

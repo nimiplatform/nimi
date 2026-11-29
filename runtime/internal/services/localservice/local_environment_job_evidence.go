@@ -200,6 +200,7 @@ func localEnvironmentSelectedSourceCanonicalRootIsDirectory(family string) bool 
 	case localEnvironmentFamilyCUDA,
 		localEnvironmentFamilyNativeSDCPP,
 		localEnvironmentFamilyNativeAudioCPP,
+		localEnvironmentFamilyNativeONNXRuntime,
 		localEnvironmentFamilyESpeakNG, localEnvironmentFamilyMediaCodec,
 		localEnvironmentFamilyPythonVenv,
 		localEnvironmentFamilyPythonPackageSet,
@@ -263,6 +264,8 @@ func localEnvironmentSourceManifestFamilyRef(family string) string {
 		return "managed-image-backend-package-source"
 	case localEnvironmentFamilyNativeAudioCPP:
 		return "runtime-engine-audio-cpp-package-source"
+	case localEnvironmentFamilyNativeONNXRuntime:
+		return "runtime-engine-onnxruntime-package-source"
 	case localEnvironmentFamilyESpeakNG, localEnvironmentFamilyMediaCodec:
 		return "managed-native-engine-package-source"
 	case localEnvironmentFamilyPythonUV:
@@ -284,7 +287,7 @@ func localEnvironmentVerificationEvidenceFamilyRef(family string) string {
 	switch strings.TrimSpace(family) {
 	case localEnvironmentFamilyCUDA:
 		return "accelerator-cuda-runtime-evidence"
-	case localEnvironmentFamilyNativeLlama, localEnvironmentFamilyNativeSDCPP, localEnvironmentFamilyNativeAudioCPP, localEnvironmentFamilyESpeakNG, localEnvironmentFamilyMediaCodec:
+	case localEnvironmentFamilyNativeLlama, localEnvironmentFamilyNativeSDCPP, localEnvironmentFamilyNativeAudioCPP, localEnvironmentFamilyNativeONNXRuntime, localEnvironmentFamilyESpeakNG, localEnvironmentFamilyMediaCodec:
 		return "native-engine-package-evidence"
 	case localEnvironmentFamilyPythonUV:
 		return "python-tool-uv-evidence"

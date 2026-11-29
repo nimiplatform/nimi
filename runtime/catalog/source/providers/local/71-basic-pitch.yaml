@@ -37,8 +37,8 @@ loadout_recipes:
     title: Basic Pitch note estimates
     capability_contract: music.transcribe
     implementation_id: local.music.transcribe.basic-pitch.onnx-cpu
-    driver_id: nimi.runtime.driver.python.basic-pitch
-    driver_dialect: python/basic-pitch-onnx/music-transcribe/v2
+    driver_id: nimi.runtime.driver.onnxruntime.basic-pitch
+    driver_dialect: onnxruntime/basic-pitch/music-transcribe/v1
     default_options: {}
     supported_features: []
     custody: []

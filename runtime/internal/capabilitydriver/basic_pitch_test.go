@@ -59,19 +59,24 @@ func TestBasicPitchNotesUseOneRangeOffsetAndTheSameMIDISequence(t *testing.T) {
 	}
 }
 
-func TestBasicPitchInvocationCapturesNativeInterpreterAndExactProfile(t *testing.T) {
+func TestBasicPitchInvocationCapturesNativeONNXRuntimePackage(t *testing.T) {
 	root := t.TempDir()
-	profileRoot := filepath.Join(root, "profile")
+	ortRoot := filepath.Join(root, "onnxruntime", "1.31.0")
 	const (
 		testContentID = "sha256:24b5e2a22dbb7575cb3cdd999ac96f24eb5cac6a38df6fc32446fe3a5c96763a"
 		testModelRel  = "basic_pitch/saved_models/icassp_2022/nmp.onnx"
 	)
+	archiveSHA := strings.Repeat("a", 64)
+	libSHA := strings.Repeat("c", 64)
 	input := MusicTranscriptionInvocationInput{
 		LoadoutID: "basic-pitch-test", RecipeID: BasicPitchRecipeID,
 		ExactBindings: []InvocationExactBinding{{RequirementID: BasicPitchRequirementID, VerifiedContentID: testContentID, EntrySHA256: strings.Repeat("b", 64),
 			BundleDir: root, AbsolutePath: filepath.Join(root, filepath.FromSlash(testModelRel)), DeclaredFiles: []string{"LICENSE", "NOTICE", testModelRel}}},
-		DependencySources: []InvocationExactDependencySource{{DependencyFamily: "python.package-set", ConsumerScope: BasicPitchConsumerID, CanonicalRoot: profileRoot, SelectedSourceRecordID: "exact-source", Version: "exact-profile",
-			Hashes: map[string]string{"profile_digest": "exact-profile", "driver_bundle_sha256": strings.Repeat("a", 64)}}},
+		DependencySources: []InvocationExactDependencySource{{
+			DependencyFamily: BasicPitchONNXRuntimeDependencyFamily, DependencyID: BasicPitchONNXRuntimeDependencyID, ConsumerScope: BasicPitchONNXRuntimeConsumerID,
+			CanonicalRoot: ortRoot, SelectedSourceRecordID: "exact-ort-source", Version: BasicPitchONNXRuntimeSelectedVersion,
+			Hashes: map[string]string{"archive_sha256": archiveSHA, "library_sha256": libSHA},
+		}},
 		Request: &runtimev1.MusicTranscribeScenarioSpec{SourceAudio: &runtimev1.MusicAudioInput{ArtifactId: "owned-source"},
 			RequestedParts:   []runtimev1.MusicTranscriptionPart{runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS},
 			RequestedFormats: []runtimev1.MusicTranscriptionFormat{runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_MIDI, runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_TIMELINE}},
@@ -88,31 +93,39 @@ func TestBasicPitchInvocationCapturesNativeInterpreterAndExactProfile(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	bin, err := basicPitchInterpreterPath(profileRoot, platform)
-	if err != nil || plan.PythonTranscription().InterpreterPath != bin || plan.CLIArgs()[0] != filepath.Join(profileRoot, "basic_pitch_driver.py") {
-		t.Fatal("native interpreter/Driver capture is incorrect", plan.PythonTranscription(), err)
+	libPath, err := basicPitchORTLibraryPath(ortRoot, platform)
+	if err != nil || plan.ONNXRuntimeTranscription() == nil || plan.ONNXRuntimeTranscription().LibraryPath != libPath || plan.PythonTranscription() != nil {
+		t.Fatal("native ONNX Runtime package capture is incorrect", plan.ONNXRuntimeTranscription(), err)
 	}
 	if plan.AudioCppPackageID() != "" || plan.CUDA13DependencyID() != "" || plan.TranscriptionRequest().GetSourceAudio().GetRange().GetEndFrame() != input.SourceInfo.FrameCount {
 		t.Fatal("CPU transcription substrate or source capture changed")
 	}
-	input.DependencySources[0].Version = "other-profile"
-	input.DependencySources[0].Hashes["profile_digest"] = "other-profile"
+	input.DependencySources[0].Hashes["library_sha256"] = strings.Repeat("d", 64)
 	changed, err := (BasicPitchDriver{}).PlanMusicTranscriptionInvocation(input)
-	if err != nil || changed.ProcessKey() == plan.ProcessKey() || plan.PythonTranscription().ProfileDigest != "exact-profile" {
-		t.Fatal("profile identity was not captured immutably", err)
+	if err != nil || changed.ProcessKey() == plan.ProcessKey() || plan.ONNXRuntimeTranscription().LibrarySHA256 != libSHA {
+		t.Fatal("ONNX Runtime package identity was not captured immutably", err)
+	}
+	// Reject legacy Python dependency sources without fallback.
+	input.DependencySources = []InvocationExactDependencySource{{
+		DependencyFamily: "python.package-set", ConsumerScope: BasicPitchConsumerID,
+		CanonicalRoot: ortRoot, SelectedSourceRecordID: "legacy-python", Version: "prof",
+		Hashes: map[string]string{"profile_digest": "prof", "driver_bundle_sha256": archiveSHA},
+	}}
+	if _, err := (BasicPitchDriver{}).PlanMusicTranscriptionInvocation(input); err == nil {
+		t.Fatal("legacy Python profile was erroneously accepted by native ORT BasicPitchDriver")
 	}
 }
 
-func TestBasicPitchInterpreterPathsArePlatformBound(t *testing.T) {
+func TestBasicPitchORTLibraryPathsArePlatformBound(t *testing.T) {
 	root := t.TempDir()
-	for platform, suffix := range map[string]string{"windows/amd64": filepath.Join("Scripts", "python.exe"), "darwin/arm64": filepath.Join("bin", "python")} {
-		path, err := basicPitchInterpreterPath(root, platform)
-		if err != nil || path != filepath.Join(root, suffix) {
-			t.Fatalf("%s interpreter: %q %v", platform, path, err)
+	for platform, name := range map[string]string{"windows/amd64": "onnxruntime.dll", "darwin/arm64": "libonnxruntime.1.31.0.dylib"} {
+		path, err := basicPitchORTLibraryPath(root, platform)
+		if err != nil || path != filepath.Join(root, name) {
+			t.Fatalf("%s library: %q %v", platform, path, err)
 		}
 	}
-	if _, err := basicPitchInterpreterPath(root, "darwin/amd64"); err == nil {
-		t.Fatal("Intel Mac interpreter admitted")
+	if _, err := basicPitchORTLibraryPath(root, "darwin/amd64"); err == nil {
+		t.Fatal("Intel Mac library admitted")
 	}
 }
 

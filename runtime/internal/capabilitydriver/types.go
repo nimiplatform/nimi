@@ -1135,6 +1135,7 @@ type ImageInvocationDriver interface {
 // options are translated by the exact Driver, never selected by the Host.
 type MusicInvocationPlan struct {
 	musicPython                    *PythonInvocationPlan
+	musicORT                       *ONNXRuntimeInvocationPlan
 	transcription                  *musicTranscriptionPlan
 	voiceConvert                   *voiceConvertPlan
 	requestJSON                    []byte

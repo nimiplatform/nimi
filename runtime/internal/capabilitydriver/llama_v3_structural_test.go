@@ -529,7 +529,7 @@ func TestBasicPitchAdmitsUniqueONNXInDirectoryAndRejectsAmbiguousBundles(t *test
 	// Invocation resolves the unique ONNX path even when Entry was another file in bundle.
 	if platform := runtime.GOOS + "/" + runtime.GOARCH; platform == "windows/amd64" || platform == "darwin/arm64" {
 		root := t.TempDir()
-		profileRoot := filepath.Join(root, "profile")
+		ortRoot := filepath.Join(root, "onnxruntime", "1.31.0")
 		plan, err := driver.PlanMusicTranscriptionInvocation(MusicTranscriptionInvocationInput{
 			LoadoutID: "bp", RecipeID: BasicPitchRecipeID,
 			ExactBindings: []InvocationExactBinding{{
@@ -538,9 +538,9 @@ func TestBasicPitchAdmitsUniqueONNXInDirectoryAndRejectsAmbiguousBundles(t *test
 				DeclaredFiles: []string{"LICENSE", "custom/pitch_v2.onnx"},
 			}},
 			DependencySources: []InvocationExactDependencySource{{
-				DependencyFamily: "python.package-set", ConsumerScope: BasicPitchConsumerID,
-				CanonicalRoot: profileRoot, SelectedSourceRecordID: "src", Version: "prof",
-				Hashes: map[string]string{"profile_digest": "prof", "driver_bundle_sha256": strings.Repeat("a", 64)},
+				DependencyFamily: BasicPitchONNXRuntimeDependencyFamily, DependencyID: BasicPitchONNXRuntimeDependencyID, ConsumerScope: BasicPitchONNXRuntimeConsumerID,
+				CanonicalRoot: ortRoot, SelectedSourceRecordID: "src", Version: BasicPitchONNXRuntimeSelectedVersion,
+				Hashes: map[string]string{"archive_sha256": strings.Repeat("a", 64), "library_sha256": strings.Repeat("b", 64)},
 			}},
 			Request: &runtimev1.MusicTranscribeScenarioSpec{
 				SourceAudio:      &runtimev1.MusicAudioInput{ArtifactId: "audio-1"},
@@ -554,8 +554,8 @@ func TestBasicPitchAdmitsUniqueONNXInDirectoryAndRejectsAmbiguousBundles(t *test
 			t.Fatalf("PlanMusicTranscriptionInvocation: %v", err)
 		}
 		wantModel := filepath.Join(root, "custom", "pitch_v2.onnx")
-		if !containsAdjacent(plan.CLIArgs(), "--model", wantModel) {
-			t.Fatalf("CLI args did not pass unique ONNX file %q: %v", wantModel, plan.CLIArgs())
+		if plan.ONNXRuntimeTranscription() == nil || plan.ONNXRuntimeTranscription().ModelPath != wantModel || !containsAdjacent(plan.CLIArgs(), "--model", wantModel) {
+			t.Fatalf("plan did not capture unique ONNX file %q: %+v args=%v", wantModel, plan.ONNXRuntimeTranscription(), plan.CLIArgs())
 		}
 	}
 }

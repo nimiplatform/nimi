@@ -1049,6 +1049,19 @@ func productControlCheckSyncNativeEngineMaterial(record localEnvironmentSelected
 		reference = string(engine.EngineAudioCPP) + "/" + version
 		environmentKey = localEnvironmentKey(record.DependencyFamily, "audio.cpp.package", "", platform, dataRoot)
 		digest = record.Hashes["archive_sha256"]
+	case localEnvironmentFamilyNativeONNXRuntime:
+		release, abi, ok := strings.Cut(record.Version, "@")
+		version, prefixed := strings.CutPrefix(release, "release-")
+		if !ok || !prefixed || version == "" || !strings.HasPrefix(abi, "ort-api-") {
+			return nil
+		}
+		if version == engine.ONNXRuntimePackageVersion && record.Version != engine.ONNXRuntimeSelectedSourceVersion {
+			return nil
+		}
+		binary = filepath.Join(binary, engine.ONNXRuntimeLibraryForPlatform(platform))
+		reference = string(engine.EngineONNXRuntime) + "/" + version
+		environmentKey = localEnvironmentKey(record.DependencyFamily, engine.ONNXRuntimeDependencyID, "", platform, dataRoot)
+		digest = record.Hashes["archive_sha256"]
 	default:
 		return nil
 	}
@@ -1119,7 +1132,7 @@ func productControlCheckSyncEnvironmentMaterialSupportsRecord(record localEnviro
 		}
 		locator, ok := localEnvironmentOwnerRelativeLocator(dataRoot, expectedRoot)
 		return ok && match("accelerator_dependency", record.DependencyID+"/"+record.Version, locator, "ACCELERATOR_DEPENDENCY_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", false)
-	case localEnvironmentFamilyNativeLlama, localEnvironmentFamilyNativeAudioCPP:
+	case localEnvironmentFamilyNativeLlama, localEnvironmentFamilyNativeAudioCPP, localEnvironmentFamilyNativeONNXRuntime:
 		item := productControlCheckSyncNativeEngineMaterial(record, ownerMaterial, dataRoot)
 		return item != nil && item.Status == "available"
 	case localEnvironmentFamilyPythonUV:

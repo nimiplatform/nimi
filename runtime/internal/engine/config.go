@@ -13,9 +13,10 @@ const defaultLlamaVersion = "b12823"
 type EngineKind string
 
 const (
-	EngineLlama    EngineKind = "llama"
-	EngineSpeech   EngineKind = "speech"
-	EngineAudioCPP EngineKind = "audio-cpp"
+	EngineLlama       EngineKind = "llama"
+	EngineSpeech      EngineKind = "speech"
+	EngineAudioCPP    EngineKind = "audio-cpp"
+	EngineONNXRuntime EngineKind = "onnxruntime"
 
 	engineManagedImageBackend EngineKind = "managed-image-backend"
 )
@@ -353,6 +354,16 @@ func DefaultAudioCppConfig() EngineConfig {
 	return EngineConfig{
 		Kind:            EngineAudioCPP,
 		Version:         AudioCppPackageVersion,
+		ShutdownTimeout: 10 * time.Second,
+	}
+}
+
+// DefaultONNXRuntimeConfig identifies the Runtime-materialized official ONNX
+// Runtime CPU native library package loaded by private supervised ORT workers.
+func DefaultONNXRuntimeConfig() EngineConfig {
+	return EngineConfig{
+		Kind:            EngineONNXRuntime,
+		Version:         ONNXRuntimePackageVersion,
 		ShutdownTimeout: 10 * time.Second,
 	}
 }

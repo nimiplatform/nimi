@@ -107,6 +107,8 @@ func (m *Manager) retirePrivateNativeVersions() error {
 			version = defaultLlamaVersion
 		case EngineAudioCPP:
 			version = AudioCppPackageVersion
+		case EngineONNXRuntime:
+			version = ONNXRuntimePackageVersion
 		default:
 			continue
 		}

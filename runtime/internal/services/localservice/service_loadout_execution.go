@@ -506,11 +506,12 @@ func (s *Service) resolveSelectedLocalExecutionDependencySourcesWithProfile(capa
 		}
 		return []localexecution.ExactDependencySource{{DependencyFamily: record.DependencyFamily, DependencyID: record.DependencyID, ConsumerScope: engine.SpleeterConsumerID, SelectedSourceRecordID: record.RecordID, CanonicalRoot: record.CanonicalRoot, Version: record.Version, VerifiedArtifacts: append([]string(nil), record.VerifiedArtifacts...), Hashes: cloneStringMap(record.Hashes)}}, nil
 	case capabilitydriver.BasicPitchDriver:
-		record, _, ok, detail := s.selectedPythonPackageSetSourceForConsumerOnHost(engine.BasicPitchConsumerID, func(root string) string { return filepath.Join(root, "basic_pitch_driver.py") }, profile)
+		_, resolvedConsumer, ok := localEnvironmentTargetForDriver(typed, host)
 		if !ok {
-			return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "Music note-estimation environment is not ready", map[string]string{"detail": detail})
+			return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "ONNX Runtime native package is unsupported on the exact host tuple", nil)
 		}
-		return []localexecution.ExactDependencySource{{DependencyFamily: record.DependencyFamily, DependencyID: record.DependencyID, ConsumerScope: engine.BasicPitchConsumerID, SelectedSourceRecordID: record.RecordID, CanonicalRoot: record.CanonicalRoot, Version: record.Version, VerifiedArtifacts: append([]string(nil), record.VerifiedArtifacts...), Hashes: cloneStringMap(record.Hashes)}}, nil
+		consumer = resolvedConsumer
+		required = append(required, requiredDependency{family: localEnvironmentFamilyNativeONNXRuntime, dependencyID: engine.ONNXRuntimeDependencyID})
 	case capabilitydriver.SpacyDriver, capabilitydriver.SpacyTrfDriver:
 		annotationConsumer := engine.TextAnnotationConsumerID
 		if _, transformer := typed.(capabilitydriver.SpacyTrfDriver); transformer {
@@ -632,6 +633,26 @@ func (s *Service) resolveSelectedLocalExecutionDependencySourcesWithProfile(capa
 			}
 			if err := mgr.VerifyEngineBinaryDependency("audio-cpp", engine.AudioCppPackageVersion, expectedBinaryPath); err != nil {
 				return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "Runtime native audio dependency failed fresh owner verification", map[string]string{"dependency_family": item.family, "dependency_id": item.dependencyID, "detail": err.Error()})
+			}
+		}
+		if item.family == localEnvironmentFamilyNativeONNXRuntime {
+			expectedVersion := engine.ONNXRuntimeSelectedSourceVersion
+			mgr := s.engineManagerOrNil()
+			recordRoot := filepath.Clean(strings.TrimSpace(record.CanonicalRoot))
+			expectedLibraryPath := filepath.Join(recordRoot, engine.ONNXRuntimeLibraryForPlatform(host.OS+"/"+host.Arch))
+			artifactMatches := false
+			for _, artifact := range normalizeStringSlice(record.VerifiedArtifacts) {
+				candidate := localEnvironmentSelectedSourceArtifactLocalPath(recordRoot, true, artifact)
+				if candidate != "" && productControlPathsEqual(filepath.Clean(candidate), expectedLibraryPath) {
+					artifactMatches = true
+					break
+				}
+			}
+			if mgr == nil || !filepath.IsAbs(recordRoot) || strings.TrimSpace(record.Version) != expectedVersion || !artifactMatches {
+				return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "Runtime ONNX Runtime dependency requires fresh owner verification", map[string]string{"dependency_family": item.family, "dependency_id": item.dependencyID, "detail": "native ONNX Runtime package owner or exact version is unavailable"})
+			}
+			if err := mgr.VerifyEngineBinaryDependency("onnxruntime", engine.ONNXRuntimePackageVersion, expectedLibraryPath); err != nil {
+				return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "Runtime ONNX Runtime dependency failed fresh owner verification", map[string]string{"dependency_family": item.family, "dependency_id": item.dependencyID, "detail": err.Error()})
 			}
 		}
 		hashes := make(map[string]string, len(record.Hashes))
