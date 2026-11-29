@@ -66,8 +66,18 @@ func TestFixedRuntimeConsumesOnlyItsPreparedPythonProfile(t *testing.T) {
 	consumer := "speech.qwen3-tts.python"
 	shared := currentSpeechDependencyProfileRootForTest(t, svc, consumer)
 	private := filepath.Join(svc.localEnvironmentRuntimeDataRoot(), "core", "engines", "python-profiles", filepath.Base(shared))
+	identity := pythonDependencyProfileIdentityForConsumerTest(t, consumer)
+	host := localEnvironmentHostProfileFromDeviceProfile(hostProfileOrCollected(nil))
 	for _, root := range []string{shared, private} {
 		upsertVerifiedSpeechPackageSetForTest(t, svc, consumer, root, "NIMI_RUNTIME_SPEECH_QWEN3_TTS_CMD", engine.SpeechQwen3TTSDriverPath)
+		dep := svc.resolveLocalEnvironmentDependencyWithID(localComputePackDefinition{}, localEnvironmentFamilyPythonPackageSet, identity.DependencyID, true, host, identity.PlatformTuple, svc.localEnvironmentRuntimeDataRoot(), consumer)
+		want := localEnvironmentStateRepairRequired
+		if root == private {
+			want = localEnvironmentStateReadyManaged
+		}
+		if dep.State != want {
+			t.Fatalf("plan readiness before Check & Sync for %s = %s, want %s", root, dep.State, want)
+		}
 		_, _, ready, detail := svc.selectedPythonPackageSetSourceForConsumer(consumer, engine.SpeechQwen3TTSDriverPath)
 		if ready != (root == private) {
 			t.Fatalf("consume %s: ready=%t, %s", root, ready, detail)

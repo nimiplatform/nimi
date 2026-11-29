@@ -472,7 +472,8 @@ func materializePythonDependencyProfile(
 		profileParent,
 		materializeEnv,
 		uvPath,
-		"venv",
+		// We exclusively created this directory and own its unfinished-build marker.
+		"venv", "--allow-existing",
 		"--python", pythonRuntimePath,
 		"--no-python-downloads",
 		stagingRoot,

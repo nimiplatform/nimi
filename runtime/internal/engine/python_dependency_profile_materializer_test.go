@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -128,6 +129,9 @@ func (runner *pythonDependencyProfileTestRunner) run(
 		}
 		if len(args) > 0 && args[0] == "venv" {
 			root := args[len(args)-1]
+			if entries, err := os.ReadDir(root); err == nil && len(entries) > 0 && !slices.Contains(args, "--allow-existing") {
+				return "", fmt.Errorf("uv venv: a directory already exists at %s", root)
+			}
 			if err := os.MkdirAll(filepath.Dir(managedPythonPath(root)), 0o755); err != nil {
 				return "", err
 			}

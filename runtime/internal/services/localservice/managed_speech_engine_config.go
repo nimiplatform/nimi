@@ -556,8 +556,7 @@ func (s *Service) selectedPythonPackageSetSourceForConsumerOnHost(consumer strin
 func (s *Service) managedPythonProfileRoot(digest string) string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	security := s.productControlDataRootSecurity
-	if !security.PerUserRuntime && (security.RuntimeServiceUID != 0 || security.RuntimeServiceSID != "") {
+	if s.productControlDataRootSecurity.usesPrivateEngines() {
 		return filepath.Join(s.runtimeDataRoot, "core", "engines", "python-profiles", digest)
 	}
 	return filepath.Join(s.runtimeDataRoot, "environments", "python-profiles", digest)

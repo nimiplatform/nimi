@@ -414,6 +414,14 @@ func (s *Service) localEnvironmentSelectedSourceRecordForDependency(environmentK
 			continue
 		}
 		matched = canonicalLocalEnvironmentPythonSelectedSourceRecord(record)
+		if matched.SourceKind == localEnvironmentSourceManaged && s.productControlDataRootSecurity.usesPrivateEngines() {
+			locator, ok := localEnvironmentOwnerRelativeLocator(s.runtimeDataRoot, matched.CanonicalRoot)
+			if !ok || !strings.HasPrefix(locator, "core/") {
+				// An earlier selection may identify shared installation material.
+				// It cannot make the fixed service's execution environment ready.
+				matched.RepairState = localEnvironmentRepairRequired
+			}
+		}
 		break
 	}
 	s.mu.RUnlock()
