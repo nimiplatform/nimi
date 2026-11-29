@@ -50,7 +50,7 @@ import {
 } from './navigation-config';
 import { E2E_IDS } from '../../testability/e2e-ids';
 import { useDesktopRendererBindings } from '../../renderer/binding-context';
-import { GlobalDownloadsNavigation } from '../../features/runtime-config/global-downloads-view.js';
+import { GlobalDownloadsNavigation } from '../../features/runtime-config/global-downloads-navigation.js';
 import {
   toggleHomeMessagesDrawer,
   useHomeMessagesDrawerOpen,
