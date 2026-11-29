@@ -1,30 +1,36 @@
-version: 9
+version: 10
 id: nimicoding.authority-authoring
 purpose: Author authority and navigate code.
 authority_boundary:
   canonical_root: .nimi/spec
   sources: ["*.authority.yaml", "*.authority.md"]
-  rule: The project owns meaning; nimicoding formats, validates, and derives read-only results.
+  rule: Project owns meaning; .nimi/local/** is derived, never authority.
+  result_boundary: Outputs cover declared scope only (never selection, absence proof, semantic judgment, implementation conformance, task context, or completion); refused/missing/partial results block only dependent decisions without guessing or fallback.
   AI_inputs: [this_guide, task_authority, bounded_authority_or_code_query, diagnostics]
   do_not_read: [complete_authority_corpus, contracts, package_internal_specs]
+
+authoring_scope:
+  owns: Formal definitions (Definition) and decidable rules (Rule) in .nimi/spec/**.
+  keep_outside: Keep member-level APIs, schemas, enums, parameter tables, state matrices, catalogs, and long rationale in Protobuf/OpenAPI/JSON Schema/catalogs/ADRs/code.
+  granularity: One independent constraint per rule; avoid packing unrelated topics on one line.
 
 cli_execution:
   cwd: repository_root
   command_prefix: pnpm exec nimicoding
-  rule: Use the pinned local package, never global PATH. Refused, missing or partial results block dependent decisions, not independent authorized work. No guessed/corpus-wide/fallback context; repair only from task/product authority.
+  rule: Pinned local CLI (no global PATH); edit only project authority, repair from task/product authority, never infer values/relations.
 
 daily_workflow:
-  - For needed authority selection without an ID, use pnpm exec nimicoding authority discover <path> <query> --max-candidates 10 --max-snippet-terms 24 --max-bytes 131072 --json. Candidates never prove selection or absence.
-  - Select task/product-authorized IDs. pnpm exec nimicoding authority query <path> <id> --max-bytes <n> --json returns one unit; pnpm exec nimicoding authority context <path> <id> --max-units <n> --max-bytes <n> --json returns outgoing applies_to/supersedes, not task context.
-  - Modify only project authority; never infer product values or relations.
-  - Run pnpm exec nimicoding authority fmt <changed-file> for each changed file.
-  - Run pnpm exec nimicoding authority check <complete-path> [--scope-bindings <file>] --json, then pnpm exec nimicoding authority compile <complete-path> --json. For anchors run pnpm exec nimicoding authority anchors <repo> --spec <corpus> [--scope-bindings <file>] --max-units <n> --max-anchors <n> --max-bytes <n> --json.
-  - For semantic changes, run complete-input diff and impact with budgets; obligations are host follow-up targets, not results.
+  - No ID? Run pnpm exec nimicoding authority discover <path> <query> --max-candidates 10 --max-snippet-terms 24 --max-bytes 131072 --json.
+  - Read IDs via pnpm exec nimicoding authority query <path> <id> --max-bytes <n> --json or pnpm exec nimicoding authority context <path> <id> --max-units <n> --max-bytes <n> --json (outgoing applies_to/supersedes).
+  - Run pnpm exec nimicoding authority fmt <changed-file> per changed file.
+  - Run pnpm exec nimicoding authority check <complete-path> [--scope-bindings <file>] --json and pnpm exec nimicoding authority compile <complete-path> --json. When checking repo path/script references, run pnpm exec nimicoding authority anchors <repo> --spec <corpus> [--scope-bindings <file>] --max-units <n> --max-anchors <n> --max-bytes <n> --json.
+  - Run diff and impact with budgets on semantic changes; obligations are host follow-up targets.
 
 implementation_navigation:
-  query_use: Query for unresolved task questions; reuse sufficient current evidence. Use code context for remaining TS/TSX static-dependency questions. Hypotheses are not authority.
+  query_use: Query unresolved task questions; reuse sufficient evidence; use code context only for remaining TS/TSX static-dependency questions.
   authority_to_code: pnpm exec nimicoding code authority --repo <root> --authority <exact-id> --max-files <n> --max-bytes <n>
   code_to_authority: pnpm exec nimicoding code authority --repo <root> --source <tracked-path> --max-files <n> --max-bytes <n>
+  audit: pnpm exec nimicoding code authority --repo <root> --audit --max-files <n> --max-bytes <n>
   context: pnpm exec nimicoding code context <ts-or-tsx-path> --repo <root> --symbol <top-level-identifier> --tsconfig <path> --max-bytes <n>
   languages: {slash: [TypeScript, TSX, Go, Rust], hash: [Python], context: [TypeScript, TSX]}
   markers:
@@ -32,76 +38,50 @@ implementation_navigation:
     deprecated_slash: "// @nimi-deprecated: <same-exact-id>"
     authority_python: "# @nimi-authority: <exact-id>"
     deprecated_python: "# @nimi-deprecated: <same-exact-id>"
-  rule: Optional markers are reserved standalone physical lines at key semantic owners; comment context is not proved. Deprecation needs authority/product failure evidence; remove with hard cut.
-  boundary: Marker lines return locations/lifecycle; TypeScript context is root-direct static outbound only. Neither evaluates unannotated code, conformance, inbound impact, runtime dispatch, or completion.
+  rule: For new/changed authority-governed features, optional standalone physical lines at key semantic owners (comment context unparsed); deprecate on authority/failure evidence, remove on hard cut.
+  boundary: Markers report locations/lifecycle (unannotated unevaluated); TS/TSX context is root-direct static outbound only.
 
 managed_surfaces:
   check: pnpm exec nimicoding sync --check
   restore: pnpm exec nimicoding sync --apply
   doctor: pnpm exec nimicoding doctor
-  boundary: Sync checks/restores owned projections; doctor checks compatibility. Neither validates authority, code, or task readiness.
+  boundary: Sync checks/restores owned projections; doctor checks compatibility only.
 
 source_profiles:
   yaml:
-    shape: "Closed nimicoding.authority/v2 mapping with optional owner/scope defaults and units."
-    defaults: owner/rule scope inherit; unit values override; definitions have no scope.
-    omissions: active lifecycle and empty relations are optional; removed reason is required.
+    shape: Closed nimicoding.authority/v2 container (optional owner/scope, units).
+    defaults: owner/rule scope inherit (unit overrides; no scope on definitions); active lifecycle and empty relations optional; removed reason required.
     format: nimicoding.authority/v2_only_without_legacy_migration_or_history_input
-  markdown:
-    shape: One unit per file with front matter.
-    title: One plain H1.
-    sections:
-      active_definition: [Meaning]
-      active_rule: [Statement, Condition, Failure]
-      removed_unit: [Removal reason]
-    boundary: One plain-text line per section; no extra content.
-  shared_text_rule: Text is non-empty trimmed single-line Unicode.
+  markdown: {shape: "One unit/file, front matter, plain H1, one plain line/section.", sections: {active_definition: [Meaning], active_rule: [Statement, Condition, Failure], removed_unit: [Removal reason]}}
+  shared_text_rule: Non-empty trimmed single-line Unicode.
 
 common_fields:
-  id: Lower-case dotted ID. Across snapshots, retained IDs keep kind and cannot reactivate from removed; IDs absent before are additions.
-  owner: Accountable lower-case dotted identity.
+  id: Lower-case dotted ID; retained IDs keep kind, cannot reactivate from removed; absent IDs are additions.
+  owner: Lower-case dotted accountable owner.
 
 unit_shapes:
-  active_definition:
-    required: [id, kind, title, meaning]
-    fixed: {kind: definition, lifecycle: active}
-    forbidden: [modality, scope, statement, condition, failure, reason]
-  active_rule:
-    required: [id, kind, title, modality, statement, condition, failure]
-    fixed: {kind: rule, lifecycle: active}
-    modality: must or must_not.
-    scope: Unique non-empty unit list or inherited container value.
-    condition: Actual condition; use Always. only when unconditional.
-    failure: Observable failure, never pseudo-success or fallback.
-    forbidden: [meaning, reason]
-  removed_tombstone:
-    required: [id, kind, lifecycle, title, reason]
-    fixed: {lifecycle: removed}
-    boundary: Optional identity/lineage record. Keep kind; reason explains removal.
-    forbidden: [meaning, modality, scope, statement, condition, failure]
+  active_definition: {required: [id, kind, title, meaning], fixed: {kind: definition, lifecycle: active}, forbidden: [modality, scope, statement, condition, failure, reason]}
+  active_rule: {required: [id, kind, title, modality, statement, condition, failure], fixed: {kind: rule, lifecycle: active}, fields: "modality: must|must_not; scope: unique list/default; condition: actual (Always. if unconditional); failure: observable, no fallback.", forbidden: [meaning, reason]}
+  removed_tombstone: {required: [id, kind, lifecycle, title, reason], fixed: {lifecycle: removed}, boundary: "Optional lineage record; keep kind, state removal reason.", forbidden: [meaning, modality, scope, statement, condition, failure]}
 
 relation_rules:
-  applies_to: Each active rule targets one or more active definitions only.
-  supersedes: Optional edge to one removed unit of the same kind; one incoming/outgoing maximum, acyclic.
-  resolution: Exact IDs in complete input; invalid, dangling, mismatched, cyclic, duplicate, or inferred edges fail.
+  applies_to: Active rules target 1+ active definitions only.
+  supersedes: Optional edge to 1 removed unit of the same kind (max 1 in/out, acyclic).
+  resolution: Exact IDs in complete input; invalid/dangling/mismatched/cyclic/duplicate/inferred edges fail.
 
 formatter_and_diagnostics:
-  - fmt canonicalizes v2 and strips redundant unit defaults.
-  - Non-v2 input fails fmt/check/compile/diff/impact/review.
-  - check/compile use complete paths and emit no public/partial AuthorityIR.
+  - fmt canonicalizes v2, strips redundant defaults; non-v2 fails fmt/check/compile/diff/impact/review.
+  - check/compile require complete paths; no public/partial AuthorityIR.
 
 change_workflow:
   diff: pnpm exec nimicoding authority diff <before> <after> --max-bytes <n> --json
   candidates: pnpm exec nimicoding authority change-candidates <before> <after> --channels <channels> --max-candidates <n> --max-reasons <n> --max-bytes <n> --json
   impact: pnpm exec nimicoding authority impact <before> <after> --max-bytes <n> --json
   boundaries:
-    - Complete-input diff treats formatting, profiles, files, and order as non-semantic.
-    - Delete active/removed units and repair incoming references. Delete empty files; keep a valid non-empty corpus.
-    - unit_removed returns the before unit/location; impact keeps old dependencies and active-rule consumer/test targets.
-    - Tombstones are optional; Git keeps history. No all-history ID guarantee or registry.
-    - Candidates cover only requested exact channels, never semantic judgment.
-    - Diff/impact budget failure returns no partial result.
-    - Impact accepts no disposition, receipt, external result, test outcome, or completion state; workflow stays host-owned.
+    - Diff ignores formatting, profiles, files, order.
+    - Delete active/removed units, repair incoming edges, remove empty files (non-empty corpus); tombstones optional (Git keeps history, no ID registry).
+    - unit_removed has before unit/location; impact keeps old deps and active-rule consumer/test targets.
+    - Candidates cover requested exact channels; budget overflow gives no partial result; impact takes no disposition/workflow state.
 
 canonical_examples:
   complete_yaml_lifecycle: |
@@ -117,7 +97,7 @@ canonical_examples:
       - id: definition.session
         kind: definition
         title: Session
-        meaning: A server-issued request identity.
+        meaning: Server-issued request identity.
         relations:
           - type: supersedes
             target: definition.session-v0
@@ -125,21 +105,18 @@ canonical_examples:
         kind: rule
         owner: team.checkout
         lifecycle: removed
-        title: Old checkout rule
+        title: Old rule
         reason: Replaced by rule.checkout-no-anonymous.
       - id: rule.checkout-no-anonymous
         kind: rule
         owner: team.checkout
-        title: Require checkout session
+        title: Require session
         modality: must_not
-        statement: Checkout creates an order without a session.
+        statement: Checkout creates orders without a session.
         condition: Always.
-        failure: Reject before creating the order.
+        failure: Reject order creation.
         relations:
           - type: applies_to
             target: definition.session
           - type: supersedes
             target: rule.checkout-no-anonymous-v0
-
-final_boundaries:
-  - Derived/local output is never authority.

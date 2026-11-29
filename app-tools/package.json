@@ -20,7 +20,7 @@
   "nimiScaffoldVersions": {
     "sdkVersion": "^0.24.0-rc.12",
     "appToolsVersion": "^0.16.0-rc.16",
-    "nimicodingVersion": "0.7.0",
+    "nimicodingVersion": "0.7.1",
     "aiSdkVersion": "^7.0.171",
     "kitVersion": "^0.24.0-rc.19",
     "reactVersion": "^19.3.1",
