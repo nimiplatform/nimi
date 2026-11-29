@@ -2,6 +2,20 @@ format: nimicoding.authority/v2
 owner: team.platform
 scope: platform.app-ecosystem
 units:
+  - id: definition.nimi.platform.app-ecosystem.public-storefront
+    kind: definition
+    title: Registry-reviewed App storefront
+    meaning: A public storefront is the reviewed presentation of a product across its available carriers. Its independently selected revision describes the experience a visitor can obtain. Executable release identity, installation, access and safety remain version-specific facts of the selected carrier.
+  - id: rule.nimi.platform.app-ecosystem.storefront-media-delivery
+    kind: rule
+    title: Public storefront image delivery
+    modality: must
+    statement: The public storefront image origin at https://media.nimi.ai serves only published static PNG and WebP originals and their declared 480 or 960 pixel WebP renditions. GET and HEAD resolve a product ID and content-addressed filename after checking current public visibility and suspension. Responses require no account session, accept anonymous cross-origin image loading, declare the image type, prevent MIME sniffing, apply a sandboxed deny-all content policy and allow revalidation with an ETag. Successful responses may be reused for at most one hour before revalidation.
+    condition: When a client requests an App storefront image from the public image origin.
+    failure: Return an unavailable response for an unknown, hidden or suspended product, an undeclared file or a missing object. Reject other methods and serve no application documents or executable content.
+    relations:
+      - type: applies_to
+        target: definition.nimi.platform.app-ecosystem.public-storefront
   - id: rule.nimi.platform.app-ecosystem.hosted-web-publication
     kind: rule
     title: Product address and immutable hosted Web publication

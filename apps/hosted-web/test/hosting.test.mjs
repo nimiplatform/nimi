@@ -579,6 +579,25 @@ test('storefront sync projects immutable version docs, handles heterogeneous tar
     headers: { 'If-None-Match': mediaEtag },
   });
   assert.equal(media304.status, 304);
+  const publicCover = 'https://media.nimi.ai/nimi.shijing/' + coverSha + '.webp';
+  const publicImage = await mf.dispatchFetch(publicCover, { headers: { Origin: 'https://nimi.ai' } });
+  assert.equal(publicImage.status, 200, publicImage.ok ? undefined : await publicImage.text());
+  assert.deepEqual(Buffer.from(await publicImage.arrayBuffer()), coverBytes);
+  assert.equal(publicImage.headers.get('Access-Control-Allow-Origin'), '*');
+  assert.equal(publicImage.headers.get('Content-Security-Policy'), "default-src 'none'; sandbox");
+  assert.equal(publicImage.headers.get('Set-Cookie'), null);
+  const revalidated = await mf.dispatchFetch(publicCover, {
+    method: 'HEAD', headers: { 'If-None-Match': publicImage.headers.get('ETag') },
+  });
+  assert.equal(revalidated.status, 304);
+  assert.equal(revalidated.headers.get('Access-Control-Allow-Origin'), '*');
+  assert.equal((await mf.dispatchFetch(publicCover, { method: 'POST' })).status, 405);
+  assert.equal((await mf.dispatchFetch('https://media.nimi.ai/.well-known/nimi-apps')).status, 404);
+  const thumbnail = makeTestWebp(480, 270);
+  const thumbnailName = coverSha + '.w480.webp';
+  await bucket.put('storefront-media/nimi.shijing/' + thumbnailName, thumbnail);
+  const publicThumbnail = await mf.dispatchFetch('https://media.nimi.ai/nimi.shijing/' + thumbnailName);
+  assert.deepEqual(Buffer.from(await publicThumbnail.arrayBuffer()), thumbnail);
   assert.equal((await portal.fetch('https://nimi.ai/.well-known/nimi-apps/media/nimi.shijing/../../secret.png')).status, 404);
 
   // Mid-upload kill switch: start a slow storefront sync on a second app while reconciling an emergency suspension.
@@ -683,6 +702,7 @@ test('storefront sync projects immutable version docs, handles heterogeneous tar
   assert.equal(blockedJson.blocked, true);
   assert.equal(blockedJson.publisher, 'nimiplatform');
   assert.deepEqual(blockedJson.pc_targets, []);
+  assert.equal((await mf.dispatchFetch(publicCover, { headers: { 'If-None-Match': mediaEtag } })).status, 404);
   assert.equal(blockedJson.web, null);
   assert.equal((await portal.fetch(`https://nimi.ai/.well-known/nimi-apps/media/nimi.shijing/${coverSha}.webp`)).status, 404);
 

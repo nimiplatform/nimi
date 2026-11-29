@@ -42,6 +42,7 @@ const listCatalogRows =
 
 const appIdPattern = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/u;
 const mediaFilenamePattern = /^[0-9a-f]{64}\.(?:png|webp)$/u;
+const publicMediaFilenamePattern = /^[0-9a-f]{64}(?:\.(?:png|webp)|\.w(?:480|960)\.webp)$/u;
 
 function webSourceAvailable(row) {
   return Boolean(!row.blocked && row.source_active);
@@ -196,8 +197,7 @@ function etagMatches(ifNoneMatch, httpEtag) {
     .some((candidate) => candidate.trim() === '*' || stripWeak(candidate) === target);
 }
 
-async function serveCatalogMedia(url, method, ifNoneMatch, db, bucket) {
-  const suffix = url.pathname.slice((catalogPath + '/media/').length);
+async function serveCatalogMedia(suffix, filenamePattern, method, ifNoneMatch, db, bucket) {
   const parts = suffix.split('/');
   if (parts.length !== 2) return error(404, 'not_found', method);
   let appId;
@@ -207,7 +207,7 @@ async function serveCatalogMedia(url, method, ifNoneMatch, db, bucket) {
     return error(404, 'not_found', method);
   }
   const filename = parts[1];
-  if (!appIdPattern.test(appId) || !mediaFilenamePattern.test(filename)) {
+  if (!appIdPattern.test(appId) || !filenamePattern.test(filename)) {
     return error(404, 'not_found', method);
   }
   const product = await db.prepare('SELECT visible, blocked FROM products WHERE app_id = ?').bind(appId).first();
@@ -279,7 +279,7 @@ function versionDisplayFields(appId, doc, mappedMedia, row) {
 
 async function catalog(url, method, ifNoneMatch, db, bucket) {
   if (url.pathname.startsWith(catalogPath + '/media/')) {
-    return serveCatalogMedia(url, method, ifNoneMatch, db, bucket);
+    return serveCatalogMedia(url.pathname.slice((catalogPath + '/media/').length), mediaFilenamePattern, method, ifNoneMatch, db, bucket);
   }
   if (url.pathname === catalogPath) {
     const cursor = url.searchParams.get('after') ?? '';
@@ -387,6 +387,24 @@ function resourcePath(pathname) {
 // @nimi-authority: rule.nimi.platform.app-ecosystem.hosted-web-publication
 export async function serveHostedWeb(request, env, context) {
   const url = new URL(request.url);
+  if (url.origin === 'https://media.nimi.ai') {
+    let response;
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      response = error(405, 'method_not_allowed', request.method);
+      response.headers.set('Allow', 'GET, HEAD');
+    } else if (url.search) {
+      response = error(404, 'not_found', request.method);
+    } else {
+      response = await serveCatalogMedia(url.pathname.slice(1), publicMediaFilenamePattern, request.method,
+        request.headers.get('If-None-Match'), env.DB, env.ASSETS_BUCKET);
+    }
+    response.headers.set('Access-Control-Allow-Origin', '*');
+    response.headers.set('Content-Security-Policy', "default-src 'none'; sandbox");
+    response.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
+    response.headers.set('Referrer-Policy', 'no-referrer');
+    response.headers.set('Strict-Transport-Security', 'max-age=31536000');
+    return response;
+  }
   if (url.hostname === 'catalog.internal' && (request.method === 'GET' || request.method === 'HEAD')) {
     return catalog(url, request.method, request.headers.get('If-None-Match'), env.DB, env.ASSETS_BUCKET);
   }
