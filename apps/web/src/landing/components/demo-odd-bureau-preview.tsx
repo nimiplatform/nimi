@@ -2279,6 +2279,9 @@ function Setup({ onBack }: { onBack: () => void }) {
   const [revision, setRevision] = useState('1');
   const listOptions = useCallback<ListOptions>(async (query): Promise<OptionsResult> => {
     switch (query.kind) {
+      case 'external-executors':
+      case 'external-targets':
+        return { kind: query.kind, options: [], truncated: false };
       case 'cloud-connectors':
         return { kind: 'cloud-connectors', options: [cloudConnector(t)], truncated: false };
       case 'cloud-targets':

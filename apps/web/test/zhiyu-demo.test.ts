@@ -126,6 +126,17 @@ test('partner handles are nominal agent references distinct per partner', () => 
   }
 });
 
+test('the Zhiyu preview lists no external executors or targets', async () => {
+  const { client } = createDemoZhiyuAgentClient(partner('demo:meridian-archipelago:character-0'), zhiyuPreviewContent);
+  const queries = [
+    { kind: 'external-executors', capabilityContract: 'text.generate' },
+    { kind: 'external-targets', capabilityContract: 'text.generate', executorRef: 'demo-executor' },
+  ] as const;
+  for (const query of queries) {
+    assert.deepEqual(await client.sharedAIConfig.listOptions(query), { kind: query.kind, options: [], truncated: false });
+  }
+});
+
 test('the kit Agent Center session loads a ready snapshot from the mock client', async () => {
   const { session: current, client } = session('demo:meridian-archipelago:character-0');
   await current.refresh();

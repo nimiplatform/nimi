@@ -608,6 +608,9 @@ export function createDemoZhiyuAgentClient(
       },
       async listOptions(query) {
         switch (query.kind) {
+          case 'external-executors':
+          case 'external-targets':
+            return { kind: query.kind, options: [], truncated: false };
           case 'preset-voices':
             return {
               kind: 'preset-voices',
