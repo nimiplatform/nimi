@@ -4,6 +4,19 @@ import { resolveDependencyCombination } from '../lib/app-dependency-combinations
 
 const versions={sdkVersion:'^0.18.1',kitVersion:'^0.15.3'};
 const app=(sdk,kit)=>({dependencies:{'@nimiplatform/sdk':sdk,'@nimiplatform/kit':kit}});
+
+test('Kit rc.22 scaffolds preserve the published rc.21 pair on sync', () => {
+  const candidate = { sdkVersion: '^0.24.0-rc.13', kitVersion: '^0.24.0-rc.22' };
+  assert.deepEqual(resolveDependencyCombination({}, candidate), { ...candidate, source: 'default' });
+  for (const kitVersion of ['^0.24.0-rc.21', '0.24.0-rc.21']) {
+    assert.deepEqual(resolveDependencyCombination(app(candidate.sdkVersion, kitVersion), candidate), {
+      sdkVersion: candidate.sdkVersion, kitVersion, source: 'existing',
+    });
+  }
+  assert.throws(() => resolveDependencyCombination(app('0.24.0-rc.11', '0.24.0-rc.21'), candidate),
+    /Unsupported SDK\/Kit combination/);
+});
+
 test('independent Agent work and Integration pair is preserved without changing fresh scaffold defaults',()=>{
   assert.deepEqual(resolveDependencyCombination(app('^0.19.0','^0.16.0'),versions),{
     sdkVersion:'^0.19.0',kitVersion:'^0.16.0',source:'existing',

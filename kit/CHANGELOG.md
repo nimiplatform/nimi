@@ -2,6 +2,12 @@
 
 # Changelog
 
+## 0.24.0-rc.22 — App windows and dialogs
+
+The shared App title bar fills the window and keeps controls clear of the native window buttons. About and keyboard shortcuts have a visible close button. Titled `OverlayShell` dialogs with an `onClose` handler show a header close button by default. Pass a localized `closeLabel`, or set `showCloseButton={false}` when the header already provides one. Long dialogs keep their header and footer visible while the body scrolls.
+
+`NimiTabs` supports per-tab accessible names and panel associations. Apps also receive the updated desktop sign-in, Agent Center, chat bubbles and theme colors. Use SDK `0.24.0-rc.13` and the matching `0.24.0-rc.22` native package on Windows x64 or macOS arm64.
+
 ## 0.24.0-rc.21 — Shared icon framing
 
 Import `useDockIconFrame` from `@nimiplatform/kit/ui/icon-frame` or `@nimiplatform/kit/ui`. The `core/storefront` and `features/storefront` entry points from rc.20 were specific to Nimi Home and the website. Those consumers now share a private workspace package. App authors continue to prepare their public descriptions and artwork with App Tools. Kit no longer requires Zod for directory decoding.
