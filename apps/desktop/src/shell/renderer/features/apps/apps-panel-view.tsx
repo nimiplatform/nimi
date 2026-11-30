@@ -118,6 +118,7 @@ const UNIFIED_CONTINUE_LIMIT = 4;
 
 export interface AppsPanelViewProps {
   readonly unifiedDirectory?: UnifiedDirectoryState;
+  readonly recentWeb?: { readonly products: readonly StorefrontCard[]; readonly open: (url: string) => void };
   readonly selectedProductSlug?: string | null;
   readonly destination?: HomeDestination;
   readonly navigation?: HomeNavigation;
@@ -170,6 +171,7 @@ const RECENT_GROUPS_LIMIT = 6;
 
 export function AppsPanelView({
   unifiedDirectory,
+  recentWeb,
   selectedProductSlug = null,
   destination,
   navigation,
@@ -502,6 +504,7 @@ export function AppsPanelView({
             }}
             onOpenBundledZhiyu={openBundledZhiyu}
             projection={projection}
+            recentWeb={recentWeb}
             groups={groups}
             attentionEntries={attentionEntries}
             updateEntries={updateEntries}
@@ -985,6 +988,7 @@ const RailGroupRow = memo(function RailGroupRow({
 
 function AppsHome({
   unifiedDirectory,
+  recentWeb,
   loadedEntries,
   downloads,
   searchQuery,
@@ -1022,6 +1026,7 @@ function AppsHome({
   readonly onGenreChange: (genre: string | undefined) => void;
   readonly onCarrierChange: (carrier: StorefrontFilters['carrier']) => void;
   readonly onClearFilters: () => void;
+  readonly recentWeb?: AppsPanelViewProps['recentWeb'];
   readonly onOpenProduct: (product: StorefrontCard) => void;
   readonly onOpenBundledZhiyu: () => void;
   readonly projection: DesktopAppsPanelProjection | null;
@@ -1090,6 +1095,7 @@ function AppsHome({
         onCarrierChange={onCarrierChange}
         onClearFilters={onClearFilters}
         onOpenProduct={onOpenProduct}
+        recentWeb={recentWeb}
         onOpenBundledZhiyu={onOpenBundledZhiyu}
         projection={projection}
         groups={groups}
@@ -1109,6 +1115,7 @@ function AppsHome({
 
 function AppsHomeBody({
   unifiedDirectory,
+  recentWeb,
   loadedEntries,
   searchQuery,
   genreFilter,
@@ -1142,6 +1149,7 @@ function AppsHomeBody({
   readonly onGenreChange: (genre: string | undefined) => void;
   readonly onCarrierChange: (carrier: StorefrontFilters['carrier']) => void;
   readonly onClearFilters: () => void;
+  readonly recentWeb?: AppsPanelViewProps['recentWeb'];
   readonly onOpenProduct: (product: StorefrontCard) => void;
   readonly onOpenBundledZhiyu: () => void;
   readonly projection: DesktopAppsPanelProjection | null;
@@ -1159,14 +1167,11 @@ function AppsHomeBody({
   const { t, i18n } = useTranslation();
   const hasPublicCoverWall = Boolean(unifiedDirectory?.status === 'loaded' && unifiedDirectory.products.length > 0);
 
-  // When the unified Cover Wall is active, keep Continue grounded strictly in
-  // real local/running/installed/bundled state (never padding with never-opened
-  // public web catalog apps) and capped at 4 items (2x2) so Spotlight & Cover
-  // Wall stay cleanly above the fold.
   const unifiedContinueItems = useMemo(() => {
     if (!hasPublicCoverWall || !unifiedDirectory) return null;
     type ContinueItem =
       | { readonly kind: 'group'; readonly appId: string; readonly group: DesktopAppGroup }
+      | { readonly kind: 'web'; readonly appId: string; readonly product: StorefrontCard; readonly open: () => void }
       | { readonly kind: 'bundled-zhiyu'; readonly appId: string; readonly product: StorefrontCard | null };
 
     const items: ContinueItem[] = [];
@@ -1177,21 +1182,24 @@ function AppsHomeBody({
       items.push(item);
     };
 
-    // 1. Running apps first.
     for (const group of recentGroups) {
       if (group.active) pushItem({ kind: 'group', appId: group.appId, group });
     }
-    // 2. Installed / local-dev apps (including any local Zhiyu registration once).
+    if (recentWeb) {
+      for (const product of recentWeb.products) {
+        const url = product.web?.url;
+        if (url) pushItem({ kind: 'web', appId: product.app_id, product, open: () => recentWeb.open(url) });
+      }
+    }
     for (const group of recentGroups) {
       if (!group.active) pushItem({ kind: 'group', appId: group.appId, group });
     }
-    // 3. Bundled Zhiyu (if not already covered by a local/running Zhiyu entry).
     const zhiyuProduct = unifiedDirectory.products.find((product) => product.app_id === BUNDLED_ZHIYU_APP_ID) ?? null;
     if (!seenAppIds.has(BUNDLED_ZHIYU_APP_ID)) {
       pushItem({ kind: 'bundled-zhiyu', appId: BUNDLED_ZHIYU_APP_ID, product: zhiyuProduct });
     }
     return items;
-  }, [hasPublicCoverWall, unifiedDirectory, recentGroups]);
+  }, [hasPublicCoverWall, unifiedDirectory, recentGroups, recentWeb]);
 
   if (projection === null && !hasPublicCoverWall) {
     return (
@@ -1320,15 +1328,15 @@ function AppsHomeBody({
                   />
                 );
               }
-              if (item.kind === 'bundled-zhiyu') {
+              if (item.kind === 'bundled-zhiyu' || item.kind === 'web') {
                 const iconUrl = item.product?.media?.icon
                   ? sfStorefrontImage(item.product.media.icon, i18n.language).url
-                  : zhiyuBundledIcon;
+                  : item.kind === 'bundled-zhiyu' ? zhiyuBundledIcon : null;
                 const displayName = item.product ? sfAppName(item.product, i18n.language) : t('Apps.bundled.zhiyu');
                 return (
                   <div
                     key={item.appId}
-                    data-testid="apps-continue-bundled-zhiyu"
+                    data-testid={item.kind === 'web' ? 'apps-continue-web-' + item.product.slug : 'apps-continue-bundled-zhiyu'}
                     className="flex min-w-0 items-center gap-3 rounded-xl px-2.5 py-2 transition-colors hover:bg-[var(--nimi-surface-active)]"
                   >
                     <button
@@ -1347,17 +1355,17 @@ function AppsHomeBody({
                           {displayName}
                         </span>
                         <span className="block truncate text-xs text-[color:var(--nimi-text-secondary)]">
-                          {t('Apps.bundled.zhiyuDescription')}
+                          {t(item.kind === 'web' ? 'Apps.unified.webBadge' : 'Apps.bundled.zhiyuDescription')}
                         </span>
                       </span>
                     </button>
                     <Button
                       size="sm"
                       tone="secondary"
-                      data-testid="apps-continue-open-zhiyu"
-                      onClick={onOpenBundledZhiyu}
+                      data-testid={item.kind === 'web' ? 'apps-continue-open-' + item.product.slug : 'apps-continue-open-zhiyu'}
+                      onClick={item.kind === 'web' ? item.open : onOpenBundledZhiyu}
                     >
-                      {t('Apps.store.openZhiyu')}
+                      {t(item.kind === 'web' ? 'Apps.store.web' : 'Apps.store.openZhiyu')}
                     </Button>
                   </div>
                 );

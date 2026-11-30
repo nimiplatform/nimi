@@ -1,7 +1,8 @@
-import { useHomeNavigation, useHomeDestination, useHomeEntryKey } from '../../app-shell/providers/app-store.js';
+import { useAppStore, useHomeNavigation, useHomeDestination, useHomeEntryKey } from '../../app-shell/providers/app-store.js';
 import type { GetAppPackageInfoRequest } from '@nimiplatform/sdk/runtime/wire-types';
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { Button, InlineAlert } from '@nimiplatform/kit/ui';
+import { openExternalUrl } from '@nimiplatform/kit/shell/renderer/bridge';
 import { useTranslation } from 'react-i18next';
 import type { StorefrontDirectory } from '@nimiplatform/storefront-ui';
 import type { StorefrontCard, StorefrontHome } from '@nimiplatform/storefront-ui/core';
@@ -11,6 +12,7 @@ import type { AppCardActionId } from './apps-card-actions.js';
 import { useAppsPanelController } from './apps-panel-controller.js';
 import { AppsPanelView } from './apps-panel-view.js';
 import { homeStorefrontDirectory } from './apps-storefront-directory.js';
+import { readHomeRecentAppTimestamps, recordHomeRecentAppOpen } from '../home/home-recent-apps-model.js';
 import type { UnifiedDirectoryState } from './store/apps-store-view.js';
 import { startAppsPackageInstall, startAppsPackageUpdate } from './apps-install-runtime.js';
 import { finishInstalledAppUninstall } from './apps-installed-bridge.js';
@@ -110,6 +112,14 @@ export function AppsPanel({
   const downloads = useAppsDownloads();
   const [uninstalledJobKey, setUninstalledJobKey] = useState<string | null>(null);
   const [directoryRefresh, setDirectoryRefresh] = useState(0);
+  const accountKey = useAppStore(({ auth }) => (
+    (auth.status === 'authenticated' || auth.status === 'refresh-pending') && auth.user?.id
+      ? JSON.stringify([auth.user.realmEnvironmentId, auth.user.id])
+      : null
+  ));
+  const savedOpens = useMemo(() => readHomeRecentAppTimestamps(accountKey), [accountKey]);
+  const [webHistory, setWebHistory] = useState<{ account: string | null; times: Readonly<Record<string, number>> }>();
+  const [webOpenFailed, setWebOpenFailed] = useState(false);
   const [unifiedDirectory, setUnifiedDirectory] = useState<UnifiedDirectoryState>(() => ({
     status: 'loading',
     home: null,
@@ -117,6 +127,19 @@ export function AppsPanel({
     api: storefrontDirectory,
   }));
   if (!downloads) throw new Error('APPS_DOWNLOADS_PROVIDER_MISSING');
+  const times = webHistory?.account === accountKey ? webHistory.times : savedOpens;
+  const recentWebApps = useMemo(
+    () => unifiedDirectory.products
+      .filter((p) => !p.blocked && p.web && times['web:' + p.app_id])
+      .sort((a, b) => times['web:' + b.app_id]! - times['web:' + a.app_id]!),
+    [unifiedDirectory.products, times],
+  );
+  const openExternal = async (url: string) => {
+    setWebOpenFailed(false);
+    await (onOpenExternal ?? openExternalUrl)(url);
+    const product = unifiedDirectory.products.find((p) => !p.blocked && p.web?.url === url);
+    if (product) setWebHistory({ account: accountKey, times: recordHomeRecentAppOpen(accountKey, 'web:' + product.app_id) });
+  };
   const sdk = useDesktopRendererSdk();
   const destination = useHomeDestination();
   const requestedDetailAppId = destination.appId ?? null;
@@ -377,6 +400,7 @@ export function AppsPanel({
         <Button tone="ghost" size="sm" onClick={() => setUninstalledJobKey(null)}>{t('Common.close')}</Button>
       </InlineAlert> : null}
       <AppsLocalImportFeedback state={localImport} entries={projection?.status === 'loaded' ? projection.entries : []} />
+      {webOpenFailed && <InlineAlert tone="warning">{t('Apps.store.openFailed')}</InlineAlert>}
       <AppsPanelView
         unifiedDirectory={downloadsOnly ? undefined : unifiedDirectory}
         selectedProductSlug={requestedProductSlug}
@@ -384,7 +408,11 @@ export function AppsPanel({
         navigation={navigation}
         onRefreshInstallCatalog={refreshInstallCatalog}
         hostTarget={hostTarget}
-        onOpenExternal={onOpenExternal}
+        onOpenExternal={openExternal}
+        recentWeb={{
+          products: recentWebApps,
+          open: (url) => { void openExternal(url).catch(() => setWebOpenFailed(true)); },
+        }}
         onOpenBundledZhiyu={onOpenBundledZhiyu}
         genreFilter={destination.appsGenre}
         carrierFilter={destination.appsCarrier}

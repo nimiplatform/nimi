@@ -461,7 +461,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
     await withDom(async (dom) => {
       const root = createRoot(dom.window.document.getElementById('root')!);
       try {
-        await act(async () => {
+        const renderCatalog = (recent: StorefrontCard[]) => act(async () => {
           root.render(
             <AppStoreProvider store={store}>
               <TooltipProvider>
@@ -472,6 +472,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
                   onRefreshInstallCatalog={async () => {}}
                   hostTarget="windows-x86_64"
                   onOpenExternal={async (url) => { openedExternal.push(url); }}
+                  recentWeb={{ products: recent, open: (url) => { openedExternal.push(url); } }}
                   projection={{
                     status: 'loaded',
                     entries: [privateInscape],
@@ -502,6 +503,7 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
           );
         });
 
+        await renderCatalog([]);
         const doc = dom.window.document;
         // Zero commercial Store | Library tabs, single search box in rail.
         assert.equal(doc.body.textContent?.includes('应用商店'), false);
@@ -549,6 +551,12 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
         assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.parentos"]'));
         assert.equal(doc.querySelector('[data-testid="apps-rail-app-nimi.deeptutor"]'), null);
         assert.deepEqual(openedExternal, []);
+        await act(async () => readyToggle.click());
+        await renderCatalog([parentos]);
+        const reopen = doc.querySelector<HTMLButtonElement>('[data-testid="apps-continue-open-parentos"]');
+        assert.ok(reopen, 'a visited Web app can be reopened from Continue');
+        await act(async () => reopen.click());
+        assert.deepEqual(openedExternal, [parentos.web!.url]);
       } finally {
         await act(async () => root.unmount());
         store.navigation.dispose();
