@@ -6,7 +6,7 @@ import test from 'node:test';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { HOME_PAGE_INITIAL_DEMO, projectDirectoryApps, resolveAppsDetailDecision, StaticPage } from '../src/pages/static-page.js';
+import { HOME_PAGE_INITIAL_DEMO, projectDirectoryApps, resolveAppsDetailDecision, StaticPage, TransitionalAppsPage } from '../src/pages/static-page.js';
 import { HeroDemoSessionProvider } from '../src/landing/components/hero-demo-session.js';
 import { HeroDemoView } from '../src/landing/components/hero-demo.js';
 import { createCoreHeroDemo } from '../src/landing/content/core-hero-demo.js';
@@ -40,7 +40,7 @@ function renderRoute(path: string, routePath: string, element: ReactElement): st
 }
 
 test('apps page lists admitted apps as informational entries without install actions', () => {
-  const html = renderRoute('/apps', '/apps', createElement(StaticPage, { kind: 'apps' }));
+  const html = renderRoute('/apps', '/apps', createElement(TransitionalAppsPage));
   assert.match(html, /ParentOS/);
   assert.match(html, /OpenMontage/);
   assert.match(html, /macOS arm64/);
@@ -50,22 +50,22 @@ test('apps page lists admitted apps as informational entries without install act
 });
 
 test('a valid unfamiliar slug waits for the live directory before showing not found', () => {
-  const html = renderRoute('/apps/definitely-not-an-app', '/apps/:slug', createElement(StaticPage, { kind: 'apps' }));
+  const html = renderRoute('/apps/definitely-not-an-app', '/apps/:slug', createElement(TransitionalAppsPage));
   assert.match(html, /Loading app details|正在读取应用介绍/);
   assert.doesNotMatch(html, /App not found|未找到这个应用/);
-  const retired = renderRoute('/apps/nimi.parentos', '/apps/:slug', createElement(StaticPage, { kind: 'apps' }));
+  const retired = renderRoute('/apps/nimi.parentos', '/apps/:slug', createElement(TransitionalAppsPage));
   assert.match(retired, /App not found|未找到这个应用/);
   assert.doesNotMatch(html, /Explore apps|探索应用/);
 });
 
 test('app detail renders the catalog or bundled platform, license, and source', () => {
-  const catalogHtml = renderRoute('/apps/parentos', '/apps/:slug', createElement(StaticPage, { kind: 'apps' }));
+  const catalogHtml = renderRoute('/apps/parentos', '/apps/:slug', createElement(TransitionalAppsPage));
   assert.match(catalogHtml, /ParentOS/);
   assert.match(catalogHtml, /Transcription|语音转写/);
   assert.match(catalogHtml, /MIT/);
   assert.match(catalogHtml, /github\.com\/nimiplatform\/nimiapp-parentos/);
 
-  const bundledHtml = renderRoute('/apps/zhiyu?lang=zh', '/apps/:slug', createElement(StaticPage, { kind: 'apps' }));
+  const bundledHtml = renderRoute('/apps/zhiyu?lang=zh', '/apps/:slug', createElement(TransitionalAppsPage));
   assert.match(bundledHtml, /织羽/);
   assert.match(bundledHtml, /随桌面端内置/);
   assert.match(bundledHtml, /MIT（随 Nimi 发行）/);
@@ -73,19 +73,19 @@ test('app detail renders the catalog or bundled platform, license, and source', 
   assert.match(bundledHtml, /github\.com\/nimiplatform\/nimi/);
   assert.doesNotMatch(bundledHtml, /未找到这个应用/);
 
-  const utopiaHtml = renderRoute('/apps/utopia?lang=zh', '/apps/:slug', createElement(StaticPage, { kind: 'apps' }));
+  const utopiaHtml = renderRoute('/apps/utopia?lang=zh', '/apps/:slug', createElement(TransitionalAppsPage));
   assert.match(utopiaHtml, /NimiUtopia/);
   assert.match(utopiaHtml, /交互预览 · 开发者预览/);
   assert.match(utopiaHtml, /MIT/);
   assert.match(utopiaHtml, /github\.com\/nimiplatform\/nimi/);
   assert.doesNotMatch(utopiaHtml, /立即安装/i);
 
-  const sillyTavern = renderRoute('/apps/sillytavern?lang=en', '/apps/:slug', createElement(StaticPage, { kind: 'apps' }));
+  const sillyTavern = renderRoute('/apps/sillytavern?lang=en', '/apps/:slug', createElement(TransitionalAppsPage));
   assert.match(sillyTavern, /In Desktop Catalog/);
   assert.match(sillyTavern, /github\.com\/nimiplatform\/SillyTavern/);
   assert.match(sillyTavern, /<dd>macOS arm64 · Windows x86_64<\/dd>/);
 
-  const openWhispr = renderRoute('/apps/openwhispr?lang=en', '/apps/:slug', createElement(StaticPage, { kind: 'apps' }));
+  const openWhispr = renderRoute('/apps/openwhispr?lang=en', '/apps/:slug', createElement(TransitionalAppsPage));
   assert.match(openWhispr, /In Desktop Catalog/);
   assert.match(openWhispr, /<dd>Windows x86_64<\/dd>/);
 });
@@ -162,7 +162,7 @@ test('apps page orders integrations before a collapsible featured catalog across
     assert.equal(ecosystemApps.filter((app) => app.posture === 'interactive-preview').length, 1);
     assert.equal(ecosystemApps.find((app) => app.id === 'nimi.utopia')?.posture, 'interactive-preview');
 
-    const html = renderRoute(`/apps?lang=${locale}`, '/apps', createElement(StaticPage, { kind: 'apps' }));
+    const html = renderRoute(`/apps?lang=${locale}`, '/apps', createElement(TransitionalAppsPage));
     const copy = getStoryCopy(locale);
     const localizedLinks = resolveLocalizedLinks(resolveLandingLinks({}), locale);
     const stageIdx = html.indexOf('class="public-apps-foundation-stage"');

@@ -1,4 +1,5 @@
-import { useHomeNavigation } from '../../app-shell/providers/app-store.js';
+import { useHomeNavigation, useHomeDestination } from '../../app-shell/providers/app-store.js';
+import { DevelopmentStorefrontPage } from './store/apps-dev-storefront-preview.js';
 import { AppPackageSourceClass } from '@nimiplatform/sdk/runtime/wire-types';
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -210,17 +211,22 @@ function LocalDevelopmentAppsDetailView({
   const [readme, setReadme] = useState<ProjectReadmeState>({ status: 'loading' });
   const [devStorefront, setDevStorefront] = useState<LocalDevelopmentProjectStorefront | null>(null);
   const [previewRevision, setPreviewRevision] = useState(0);
+  const [previewError, setPreviewError] = useState(false);
+  const previewRequested = useHomeDestination().devPreview === true;
+  const previewRoute = (show:boolean) => void navigation.replace({id:'apps',appsView:'library',appId:identity.appId,appEntryKey:identity.entryKey,...(show ? {devPreview:true} : {})});
 
   useEffect(() => {
     let alive = true;
     setReadme({ status: 'loading' });
     setDevStorefront(null);
+    setPreviewError(false);
     void Promise.allSettled([
       liveBridge.readProjectReadme(registration.selector),
       liveBridge.readProjectStorefront?.(registration.selector),
     ]).then(([intro, preview]) => {
       if (!alive) return;
       setDevStorefront(preview.status === 'fulfilled' ? preview.value ?? null : null);
+      setPreviewError(preview.status === 'rejected');
       setReadme(intro.status === 'fulfilled'
         ? { status: 'loaded', content: intro.value.content, truncated: intro.value.truncated }
         : { status: 'error' });
@@ -340,6 +346,8 @@ function LocalDevelopmentAppsDetailView({
       ],
     },
   ];
+
+  if (previewRequested && devStorefront?.preview) return <DevelopmentStorefrontPage preview={devStorefront.preview} language={i18n.language} onBack={()=>previewRoute(false)}/>;
 
   return (
     <div data-testid="apps-detail-body" className="flex min-h-0 flex-1 flex-col">
@@ -461,6 +469,8 @@ function LocalDevelopmentAppsDetailView({
 
           {activeTab === 'overview' ? (
             <div role="tabpanel" id="apps-detail-panel-overview" aria-labelledby="apps-detail-tab-overview" tabIndex={0} className="desktop-module-stack rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-2">
+              {previewError && <InlineAlert tone="warning">{t('Apps.store.previewError')} <Button size="sm" tone="ghost" onClick={()=>setPreviewRevision(n=>n+1)}>{t('Common.retry')}</Button></InlineAlert>}
+              {devStorefront?.preview && <Button size="sm" tone="secondary" onClick={()=>previewRoute(true)}>{t('Apps.store.devPreview')}</Button>}
               {devStorefrontView.hasStorefront ? (
                 <InlineAlert
                   tone="info"

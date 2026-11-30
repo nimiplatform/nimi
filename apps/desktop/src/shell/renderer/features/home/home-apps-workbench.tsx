@@ -10,7 +10,7 @@ import { createDesktopAppsLiveBridge } from '../apps/apps-live-bridge.js';
 import { installedLaunchFailureMessage } from '../apps/apps-panel-controller.js';
 import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
 import { focusRunningDesktopApp } from './home-active-work-card.js';
-import { useDockIconFrame } from './home-app-icon-frame.js';
+import { useDockIconFrame } from '@nimiplatform/kit/features/storefront/icon-frame';
 import {
   BUNDLED_ZHIYU_RECENT_KEY,
   buildHomeRecentAppsDock,

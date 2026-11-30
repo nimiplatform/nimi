@@ -6,6 +6,16 @@ units:
     kind: definition
     title: Registry-reviewed App storefront
     meaning: A public storefront is the reviewed presentation of a product across its available carriers. Its independently selected revision describes the experience a visitor can obtain. Executable release identity, installation, access and safety remain version-specific facts of the selected carrier.
+  - id: rule.nimi.platform.app-ecosystem.storefront-publication
+    kind: rule
+    title: Independently versioned App storefront publication
+    modality: must
+    statement: Each public storefront revision binds its product and publisher repository identity to a protected storefront revision tag, the exact commit, an immutable publisher Release, and the names, sizes, digests and build provenance of its presentation manifest and stored media archive. A shared publisher repository reserves a distinct tag namespace for each product. Registry maintainers select reviewed revisions independently of native software versions and hosted Web releases. The public catalog compiles all reviewed products, qualifies presentation by visibility and suspension, and derives actionable carrier entries from their current owners. Home and the public site use the same active presentation. Curation selects products and their editorial placement. The client determines available actions and displays the actual prerequisites for its selected carrier.
+    condition: When publishing, reviewing, projecting, activating, restoring or presenting an App storefront revision.
+    failure: Reject inconsistent identities, unreviewed revisions, mismatched assets or publication metadata and keep the previously activated catalog until its complete replacement is available.
+    relations:
+      - type: applies_to
+        target: definition.nimi.platform.app-ecosystem.public-storefront
   - id: rule.nimi.platform.app-ecosystem.storefront-media-delivery
     kind: rule
     title: Public storefront image delivery

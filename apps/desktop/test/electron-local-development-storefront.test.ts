@@ -3,6 +3,8 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+import sharp from 'sharp';
+import type { StorefrontPreview } from '@nimiplatform/kit/core/storefront';
 import {
   createElectronShellFileProtocolHost,
   type NimiElectronLocalDevelopmentControl,
@@ -80,6 +82,43 @@ function makeTrackedProtocolHost() {
 }
 
 describe('ElectronLocalDevelopmentHost local_development_project_storefront', () => {
+  it('opens a local bilingual v2 presentation and releases grants from a failed image read', async (t) => {
+    const root = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-dev-storefront-v2-')));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const project = path.join(root, 'app');
+    await mkdir(project);
+    for (const [file, w, h] of [['icon.png', 512, 512], ['card.webp', 1280, 720], ['hero.webp', 1920, 720]] as const) {
+      await sharp({ create: { width:w, height:h, channels:3, background:'seagreen' } }).toFile(path.join(project, file));
+    }
+    const labels = { en:'Garden', zh:'花园' };
+    const text = (name: string) => ({ display_name:name, tagline:name, summary:name, highlights:[] });
+    const poster = (id:string) => ({ id, kind:'poster', target_carrier:'desktop', is_fictional_sample:true, default:'card.webp', alt:labels, title:labels, caption:labels });
+    const manifest = { app_id:'nimi.shijing', metadata:{ icon:'icon.png', storefront:{
+      schema_version:2, default_locale:'en', primary_genre:'lifestyle', secondary_genres:[], tag_ids:[],
+      brand:{ accent_color:'#257050', surface_tone:'light' }, locales:{en:text('Garden'),zh:text('花园')},
+      media:{capsule_wide:{default:'card.webp',alt:labels},hero_banner:{default:'missing.webp',alt:labels},showcase:[poster('first'),poster('second')]},
+    } } };
+    await writeFile(path.join(project, 'NIMI_APP.md'), '# Garden');
+    await writeFile(path.join(project, 'NIMI_APP.zh.md'), '# 花园');
+    await writeFile(path.join(project, 'nimi.app.yaml'), JSON.stringify(manifest));
+    const tracked = makeTrackedProtocolHost();
+    const host = new ElectronLocalDevelopmentHost(makeControl(project), root, undefined, undefined, undefined, undefined, tracked.host);
+    t.after(() => host.shutdown());
+    const [registration] = await host.invoke('local_development_registrations_list', {}) as Array<{selector:string}>;
+    const payload = {selector:registration!.selector};
+    const read = () => host.invoke('local_development_project_storefront', {payload});
+    await assert.rejects(read, /missing\.webp/);
+    assert.equal(tracked.granted.size, 0);
+    manifest.metadata.storefront.media.hero_banner.default = 'hero.webp';
+    await writeFile(path.join(project, 'nimi.app.yaml'), JSON.stringify(manifest));
+    const { storefront:{preview} } = await read() as {storefront:{preview:StorefrontPreview}};
+    assert.equal(preview.locales.zh?.introduction_markdown, '# 花园');
+    assert.equal(preview.media.hero_banner.default.width, 1920);
+    assert.match(preview.media.showcase[0]!.default.url, /^nimi-shell-file:/);
+    assert.equal(tracked.granted.size, 3);
+    await host.invoke('local_development_registration_remove', {payload});
+    assert.equal(tracked.granted.size, 0);
+  });
   it('reads bilingual markdown + storefront images via nimi-shell-file, enforces realpath containment, and revokes replaced/removed grants', async (context) => {
     const tempParent = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-dev-storefront-')));
     const homeDir = path.join(tempParent, 'home');

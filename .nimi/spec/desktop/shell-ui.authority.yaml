@@ -334,6 +334,18 @@ units:
     relations:
       - type: applies_to
         target: definition.nimi.desktop.shell-ui.shell-plane
+  - id: rule.nimi.desktop.shell-ui.storefront-composition
+    kind: rule
+    title: Public App Store and local library
+    modality: must
+    statement: Home provides a public App Store for discovery and a local library for installed, imported, bundled and development entries. Store search, categories and shelves use regular density and the available content width. Only curated and product artwork heroes use an expressive presentation. The library, download queue and operational controls retain compact density. Public actions expose their actual selected carrier and prerequisites. A private import remains a distinct local entry even when it shares the App ID of a public product.
+    condition: When Home displays product discovery, a storefront detail or the user's App library.
+    failure: Reject an installation or launch derived solely from marketing metadata or an unqualified same-ID join, and do not reveal a private source identity to the public directory.
+    relations:
+      - type: applies_to
+        target: definition.nimi.desktop.shell-ui.kit-consumption
+      - type: applies_to
+        target: definition.nimi.platform.app-ecosystem.public-storefront
   - id: rule.nimi.desktop.shell-ui.r029
     kind: rule
     title: Secondary cards use the closed hierarchy

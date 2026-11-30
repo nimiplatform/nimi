@@ -1,5 +1,6 @@
 import { handleNimiWebCoordination, isWebCoordinationPath } from '../../app-tools/lib/web-coordination.mjs';
 import { compareSemverDesc } from './semver.mjs';
+import { publicStorefrontResponse } from './storefront-api-v2.mjs';
 
 const json = (data, status = 200, method = 'GET') =>
   new Response(method === 'HEAD' ? null : JSON.stringify(data), {
@@ -406,6 +407,9 @@ export async function serveHostedWeb(request, env, context) {
     return response;
   }
   if (url.hostname === 'catalog.internal' && (request.method === 'GET' || request.method === 'HEAD')) {
+    if (env.NIMI_STOREFRONT_V2 === '1') {
+      return publicStorefrontResponse(url, request.method, env.DB, env.ASSETS_BUCKET);
+    }
     return catalog(url, request.method, request.headers.get('If-None-Match'), env.DB, env.ASSETS_BUCKET);
   }
   const match = /^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.nimi\.xyz$/u.exec(url.hostname);

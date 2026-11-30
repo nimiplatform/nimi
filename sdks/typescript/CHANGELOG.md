@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## 0.24.0-rc.13 — Storefront release candidate
+
+AppPackageInfo exposes optional, version-bound localized names, summaries and Markdown introductions. Home can read these for an installed or privately imported App while offline. Use the matching Runtime and package-information reader. The preceding release-candidate migration for the Realm and native carrier also applies.
+
 ## 0.24.0-rc.12 — Local candidate
 
 The public Runtime client exposes Agent sessions and limits ordinary Apps to their admitted methods. Home reads machine inventory and detailed health through its protected machine product client. Standalone `Runtime.health()` and `Runtime.ready()` reject with `SDK_RUNTIME_METHOD_UNAVAILABLE` before dispatch. Native Apps using the retired Tauri IPC transport must migrate to the Electron integration. See the [component migration notes](../../RELEASE.md#migration-for-the-next-component-releases).

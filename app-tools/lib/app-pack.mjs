@@ -1024,6 +1024,9 @@ export function readNimiAppArchive(bytes, options = {}) {
       totalUncompressed,
     );
     const localBuf = archive.subarray(meta.localOffset, meta.dataOffset);
+    if (options.storeOnly && meta.method !== ZIP_METHOD_STORE) {
+      throw new Error('Storefront media ZIP entries must use the Store method');
+    }
     assertLocalHeaderMatches(localBuf, meta);
     parsed.push(meta);
     cursor = meta.nextCursor;
@@ -1679,7 +1682,7 @@ export async function aggregateAppTargetCandidates(cwd, options = {}) {
   }
   const firstInfo = parsedInfos[0].info;
   for (const entry of parsedInfos.slice(1)) {
-    for (const field of ['display_name', 'summary', 'icon', 'readme_markdown', 'release_notes_markdown', 'safety_profile', 'storefront']) {
+    for (const field of ['display_name', 'summary', 'icon', 'readme_markdown', 'release_notes_markdown', 'safety_profile', 'storefront', 'localization']) {
       if (!sameCanonicalValue(entry.info[field], firstInfo[field])) {
         throw new Error(`Target App info ${field} differs between ${parsedInfos[0].targetId} and ${entry.targetId}; one release shares one presentation`);
       }

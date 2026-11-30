@@ -100,10 +100,11 @@ export function analyzeIconArtworkPixels(
     [ex2, my],
   ].filter(([x, y]) => alphaAt(x!, y!) >= ALPHA_PROBE_THRESHOLD).length;
 
-  const hasOwnBackground = fillRatio >= MIN_SQUARE_FILL_RATIO
-    && insetCornersOpaque === 4
-    && edgeMidsOpaque === 4
-    && aspect >= MIN_SQUARE_ASPECT;
+  const hasOwnBackground =
+    fillRatio >= MIN_SQUARE_FILL_RATIO &&
+    insetCornersOpaque === 4 &&
+    edgeMidsOpaque === 4 &&
+    aspect >= MIN_SQUARE_ASPECT;
 
   if (!hasOwnBackground) {
     return DEFAULT_TRANSPARENT_FRAME;
@@ -158,7 +159,9 @@ export function useDockIconFrame(src: string | null): {
   onLoad: () => void;
 } {
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const [frame, setFrame] = useState<DockIconFrame | null>(() => (src ? frameCache.get(src) ?? null : null));
+  const [frame, setFrame] = useState<DockIconFrame | null>(() =>
+    src ? (frameCache.get(src) ?? null) : null,
+  );
 
   const measure = useCallback(() => {
     if (!src) {

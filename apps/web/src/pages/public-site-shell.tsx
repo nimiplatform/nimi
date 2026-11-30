@@ -492,7 +492,9 @@ export function PublicSiteShell({
       <a href={`#${mainId}`} className="skip-link">
         {copy.skipToContent}
       </a>
-      <PublicSiteHeader locale={locale} onLocaleChange={onLocaleChange} activePath={activePath} />
+      {shellClassName === 'public-storefront-shell'
+        ? <div className="public-storefront-nav-shell"><PublicSiteHeader locale={locale} onLocaleChange={onLocaleChange} activePath={activePath} /></div>
+        : <PublicSiteHeader locale={locale} onLocaleChange={onLocaleChange} activePath={activePath} />}
       <main id={mainId} className={mainClassName}>
         {children}
       </main>

@@ -1750,6 +1750,38 @@ export interface LocalAppPackagePreview {
 /**
  * Publisher-authored content. It does not attest publisher identity or grant access.
  *
+ * @generated from protobuf message nimi.runtime.v1.AppPackageLocaleText
+ */
+export interface AppPackageLocaleText {
+    /**
+     * @generated from protobuf field: string display_name = 1
+     */
+    displayName: string;
+    /**
+     * @generated from protobuf field: string summary = 2
+     */
+    summary: string;
+    /**
+     * @generated from protobuf field: string introduction_markdown = 3
+     */
+    introductionMarkdown: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.AppPackageLocalization
+ */
+export interface AppPackageLocalization {
+    /**
+     * @generated from protobuf field: string default_locale = 1
+     */
+    defaultLocale: string;
+    /**
+     * @generated from protobuf field: map<string, nimi.runtime.v1.AppPackageLocaleText> locales = 2
+     */
+    locales: {
+        [key: string]: AppPackageLocaleText;
+    };
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.AppPackageInfo
  */
 export interface AppPackageInfo {
@@ -1837,6 +1869,12 @@ export interface AppPackageInfo {
      * @generated from protobuf field: nimi.runtime.v1.AppStorefrontInfo storefront = 20
      */
     storefront?: AppStorefrontInfo;
+    /**
+     * Package-owned text available offline, including for private imports.
+     *
+     * @generated from protobuf field: nimi.runtime.v1.AppPackageLocalization localization = 21
+     */
+    localization?: AppPackageLocalization;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.GetAppPackageInfoRequest
@@ -7811,6 +7849,144 @@ class LocalAppPackagePreview$Type extends MessageType<LocalAppPackagePreview> {
  */
 export const LocalAppPackagePreview = new LocalAppPackagePreview$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class AppPackageLocaleText$Type extends MessageType<AppPackageLocaleText> {
+    constructor() {
+        super("nimi.runtime.v1.AppPackageLocaleText", [
+            { no: 1, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "summary", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "introduction_markdown", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<AppPackageLocaleText>): AppPackageLocaleText {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.displayName = "";
+        message.summary = "";
+        message.introductionMarkdown = "";
+        if (value !== undefined)
+            reflectionMergePartial<AppPackageLocaleText>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AppPackageLocaleText): AppPackageLocaleText {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string display_name */ 1:
+                    message.displayName = reader.string();
+                    break;
+                case /* string summary */ 2:
+                    message.summary = reader.string();
+                    break;
+                case /* string introduction_markdown */ 3:
+                    message.introductionMarkdown = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AppPackageLocaleText, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string display_name = 1; */
+        if (message.displayName !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.displayName);
+        /* string summary = 2; */
+        if (message.summary !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.summary);
+        /* string introduction_markdown = 3; */
+        if (message.introductionMarkdown !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.introductionMarkdown);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AppPackageLocaleText
+ */
+export const AppPackageLocaleText = new AppPackageLocaleText$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class AppPackageLocalization$Type extends MessageType<AppPackageLocalization> {
+    constructor() {
+        super("nimi.runtime.v1.AppPackageLocalization", [
+            { no: 1, name: "default_locale", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "locales", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "message", T: () => AppPackageLocaleText } }
+        ]);
+    }
+    create(value?: PartialMessage<AppPackageLocalization>): AppPackageLocalization {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.defaultLocale = "";
+        message.locales = {};
+        if (value !== undefined)
+            reflectionMergePartial<AppPackageLocalization>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AppPackageLocalization): AppPackageLocalization {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string default_locale */ 1:
+                    message.defaultLocale = reader.string();
+                    break;
+                case /* map<string, nimi.runtime.v1.AppPackageLocaleText> locales */ 2:
+                    this.binaryReadMap2(message.locales, reader, options);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    private binaryReadMap2(map: AppPackageLocalization["locales"], reader: IBinaryReader, options: BinaryReadOptions): void {
+        let len = reader.uint32(), end = reader.pos + len, key: keyof AppPackageLocalization["locales"] | undefined, val: AppPackageLocalization["locales"][any] | undefined;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case 1:
+                    key = reader.string();
+                    break;
+                case 2:
+                    val = AppPackageLocaleText.internalBinaryRead(reader, reader.uint32(), options);
+                    break;
+                default: throw new globalThis.Error("unknown map entry field for nimi.runtime.v1.AppPackageLocalization.locales");
+            }
+        }
+        map[key ?? ""] = val ?? AppPackageLocaleText.create();
+    }
+    internalBinaryWrite(message: AppPackageLocalization, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string default_locale = 1; */
+        if (message.defaultLocale !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.defaultLocale);
+        /* map<string, nimi.runtime.v1.AppPackageLocaleText> locales = 2; */
+        for (let k of globalThis.Object.keys(message.locales)) {
+            writer.tag(2, WireType.LengthDelimited).fork().tag(1, WireType.LengthDelimited).string(k);
+            writer.tag(2, WireType.LengthDelimited).fork();
+            AppPackageLocaleText.internalBinaryWrite(message.locales[k], writer, options);
+            writer.join().join();
+        }
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AppPackageLocalization
+ */
+export const AppPackageLocalization = new AppPackageLocalization$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class AppPackageInfo$Type extends MessageType<AppPackageInfo> {
     constructor() {
         super("nimi.runtime.v1.AppPackageInfo", [
@@ -7833,7 +8009,8 @@ class AppPackageInfo$Type extends MessageType<AppPackageInfo> {
             { no: 17, name: "homepage_url", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 18, name: "support_url", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 19, name: "safety_declaration", kind: "message", T: () => AppSafetyDeclaration },
-            { no: 20, name: "storefront", kind: "message", T: () => AppStorefrontInfo }
+            { no: 20, name: "storefront", kind: "message", T: () => AppStorefrontInfo },
+            { no: 21, name: "localization", kind: "message", T: () => AppPackageLocalization }
         ]);
     }
     create(value?: PartialMessage<AppPackageInfo>): AppPackageInfo {
@@ -7925,6 +8102,9 @@ class AppPackageInfo$Type extends MessageType<AppPackageInfo> {
                 case /* nimi.runtime.v1.AppStorefrontInfo storefront */ 20:
                     message.storefront = AppStorefrontInfo.internalBinaryRead(reader, reader.uint32(), options, message.storefront);
                     break;
+                case /* nimi.runtime.v1.AppPackageLocalization localization */ 21:
+                    message.localization = AppPackageLocalization.internalBinaryRead(reader, reader.uint32(), options, message.localization);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -7997,6 +8177,9 @@ class AppPackageInfo$Type extends MessageType<AppPackageInfo> {
         /* nimi.runtime.v1.AppStorefrontInfo storefront = 20; */
         if (message.storefront)
             AppStorefrontInfo.internalBinaryWrite(message.storefront, writer.tag(20, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AppPackageLocalization localization = 21; */
+        if (message.localization)
+            AppPackageLocalization.internalBinaryWrite(message.localization, writer.tag(21, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

@@ -48,7 +48,19 @@ type AppInfo struct {
 	// parser reads documents with and without it.
 	SafetyProfile *appsafety.Profile `json:"safety_profile,omitempty"`
 	// Optional structured Storefront metadata and static image-digest manifest.
-	Storefront *AppInfoStorefront `json:"storefront,omitempty"`
+	Storefront   *AppInfoStorefront   `json:"storefront,omitempty"`
+	Localization *AppInfoLocalization `json:"localization,omitempty"`
+}
+
+type AppInfoLocalization struct {
+	DefaultLocale string                       `json:"default_locale"`
+	Locales       map[string]AppInfoLocaleText `json:"locales"`
+}
+
+type AppInfoLocaleText struct {
+	DisplayName          string `json:"display_name"`
+	Summary              string `json:"summary"`
+	IntroductionMarkdown string `json:"introduction_markdown"`
 }
 
 type AppInfoStorefrontHighlight struct {
@@ -182,6 +194,17 @@ func ParseAppInfo(raw []byte) (AppInfo, error) {
 	}
 	if err := validateAppInfoStorefront(info.Storefront); err != nil {
 		return invalid(err.Error())
+	}
+	if loc := info.Localization; loc != nil {
+		if !validStorefrontLocale(loc.DefaultLocale) || len(loc.Locales) == 0 || len(loc.Locales) > 16 {
+			return invalid("localization language declaration")
+		}
+		for key, entry := range loc.Locales {
+			if !validStorefrontLocale(key) || !infoText(entry.DisplayName, 120) ||
+				!infoText(entry.Summary, 280) || !infoDocument(entry.IntroductionMarkdown, 96*1024) {
+				return invalid("localization text for " + key)
+			}
+		}
 	}
 	return info, nil
 }

@@ -78,6 +78,7 @@ function collectDistAssetFiles(relativeDir, files = []) {
 for (const relativePath of [
   ...collectDistAssetFiles('auth/src'),
   ...collectDistAssetFiles('ui/src'),
+  ...collectDistAssetFiles('features/storefront/src'),
 ]) {
   const source = path.join(kitRoot, relativePath);
   // Strip the `/src/` segment to match normalize-dist-layout's flattening and the

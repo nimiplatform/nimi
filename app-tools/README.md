@@ -251,48 +251,11 @@ Keep repository setup, architecture, build/release commands and engineering acce
 
 Packaging copies its exact text into the existing `app-info.json` `readme_markdown` field. Installed and Catalog entries display their exact release snapshot; changing source documentation does not rewrite an immutable release.
 
-### Storefront Presentation (`metadata.storefront`)
+### Storefront presentation
 
-Apps may declare optional `metadata.storefront` in `nimi.app.yaml` to provide localized store copy, highlights, tags, a 16:9 cover image, and up to 6 static screenshots (WebP or PNG, static only, `<= 512 KiB` each; cover `800–2560 × 450–1600`, gallery `640–2560 × 360–1600`). Supported `category` values: `companions-worlds`, `lifestyle`, `writing-notes`, `design-diagrams`, `audio-music`, `video-media`, `research-learning`, `productivity-automation`, `developer-tools`.
+Use `metadata.storefront.schema_version: 2` in `nimi.app.yaml` to publish a localized store page independently of executable releases. A capsule introduces the App in lists and a hero establishes its visual identity. A short series of posters shows what people can experience on the indicated carrier. Native packages retain their own offline localized names and introductions.
 
-Non-default locales may override `display_name`, `summary`, and `introduction` (pointing to a repo-relative UTF-8 Markdown file up to `96 KiB`); the `default_locale` reuses top-level `display_name`, `metadata.summary`, and root `NIMI_APP.md` without duplicating them.
-
-```yaml
-metadata:
-  summary: 中文简介（默认语种来自顶层字段与 NIMI_APP.md）
-  icon: assets/app-artwork.png
-  storefront:
-    category: lifestyle
-    default_locale: zh
-    locales:
-      zh:
-        tags: [节律观察, 本地隐私]
-        highlights:
-          - title: 确定性排盘
-            description: 本地先算准客观盘面，再结合模型解读。
-      en:
-        display_name: ShiJing
-        summary: Deterministic personal rhythm companion.
-        introduction: NIMI_APP.en.md
-        tags: [Rhythm, Local-First]
-        highlights:
-          - title: Deterministic Engine
-            description: Computes local charts before layering AI reflection.
-    media:
-      cover:
-        path: assets/storefront/cover-zh.webp
-        locales:
-          en: assets/storefront/cover-en.webp
-      gallery:
-        - id: overview
-          kind: image
-          path: assets/storefront/overview-zh.webp
-          caption:
-            zh: 主视图总览
-            en: "Main workspace overview"
-```
-
-During `nimi-app pack --target`, App Tools validates every declared image and writes only image digests and dimensions into `app-info.json` (never embedding screenshots inside `.nimiapp`). During `nimi-app pack --aggregate`, App Tools checks cross-target display parity and packages all referenced images once into a deduplicated `<app_id>-<version>-storefront-media.zip` (`<= 8 MiB`) uploaded alongside the immutable GitHub Release.
+Run `pnpm exec nimi-app check --storefront` to check the declared images and copy. Run `pnpm exec nimi-app pack --storefront --rev 1 --json` to produce the manifest and deterministic media ZIP. The [storefront guide](skills/nimi-app-lifecycle/references/storefront.md) covers artwork, localization, preview and release.
 
 ### Package v2 Output & Sidecar Verification
 `pack` writes the `nimi.app-package/v2` format and emits the exact embedded `app-info.json` bytes as a sidecar file named `<app_id>-<version>-<target_id>.app-info.json` alongside the `.nimiapp` bundle and `.target.json`. Aggregate verification checks both files and confirms they match the embedded document byte-for-byte.

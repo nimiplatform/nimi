@@ -1,3 +1,5 @@
+import type { StorefrontPreview } from '@nimiplatform/kit/core/storefront';
+import { localStorefrontPreview } from './local-storefront-preview.js';
 import type { DesktopExecutorObservation } from './execution-notices-host.js';
 import type { SystemEntryFocusAuthorization } from './system-entry-admission.js';
 import { parseSystemEntryFocusContext } from '../src/shell/shared/system-entry-types.js';
@@ -808,20 +810,21 @@ export class ElectronLocalDevelopmentHost {
     projectRealRoot: string,
     relativeValue: unknown,
     nextGrants: Set<string>,
-  ): Promise<string | null> {
+    maxBytes = PROJECT_STOREFRONT_IMAGE_MAX_BYTES,
+  ): Promise<{ url: string; canonical: string } | null> {
     if (!this.localAssetProtocolHost) return null;
     const relative = this.projectResourceName(relativeValue);
     if (!relative || !/\.(?:webp|png)$/iu.test(relative)) return null;
     const candidatePath = path.join(projectRealRoot, relative);
     try {
       const stat = await lstat(candidatePath);
-      if (!stat.isFile() || stat.isSymbolicLink() || stat.size === 0 || stat.size > PROJECT_STOREFRONT_IMAGE_MAX_BYTES) return null;
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size === 0 || stat.size > maxBytes) return null;
       const realFile = await realpath(candidatePath);
       const rel = path.relative(projectRealRoot, realFile);
       if (!rel || rel.startsWith(`..${path.sep}`) || rel === '..' || path.isAbsolute(rel)) return null;
       const canonical = await this.localAssetProtocolHost.registerReadableFile(realFile, 'external');
       nextGrants.add(canonical);
-      return this.localAssetProtocolHost.resolveLocalAssetUrl(canonical);
+      return { url: this.localAssetProtocolHost.resolveLocalAssetUrl(canonical), canonical };
     } catch {
       return null;
     }
@@ -851,6 +854,7 @@ export class ElectronLocalDevelopmentHost {
   private async readProjectStorefront(payload: Readonly<Record<string, unknown>>): Promise<{
     readonly selector: string;
     readonly storefront: {
+      readonly preview?: StorefrontPreview;
       readonly category: string;
       readonly defaultLocale: string;
       readonly locales: readonly {
@@ -895,11 +899,49 @@ export class ElectronLocalDevelopmentHost {
       return { selector: selectorValue, storefront: null };
     }
     const record = raw as Record<string, unknown>;
-    const category = typeof record.category === 'string' ? record.category.trim() : '';
+    const category = typeof record.primary_genre === 'string' ? record.primary_genre : typeof record.category === 'string' ? record.category.trim() : '';
     const defaultLocale = typeof record.default_locale === 'string' && record.default_locale.trim()
       ? record.default_locale.trim()
       : 'en';
     const nextGrants = new Set<string>();
+    const discardPendingGrants = async () => {
+      if (this.localAssetProtocolHost) {
+        for (const filePath of nextGrants) {
+          let stillReferenced = false;
+          for (const [, granted] of this.storefrontAssetGrants) {
+            if (granted.has(filePath)) {
+              stillReferenced = true;
+              break;
+            }
+          }
+          if (!stillReferenced) {
+            await this.localAssetProtocolHost.unregisterReadableFile?.(filePath).catch(() => undefined);
+          }
+        }
+      }
+    };
+    let preview: StorefrontPreview | undefined;
+    if (record.schema_version === 2 && record.media) {
+      try {
+        const sharp = (await import('sharp')).default;
+        preview = await localStorefrontPreview(raw, metadata.icon, {
+          introduction: (file) => this.readProjectLocalizedMarkdown(projectRealRoot, file),
+          image: async (file, limit) => {
+            const grant = await this.grantProjectStorefrontImage(projectRealRoot, file, nextGrants, limit);
+            if (!grant) throw new Error('Local storefront image is unavailable: ' + file);
+            const bytes = await readFile(grant.canonical);
+            if (bytes.length > limit) throw new Error('Local storefront image exceeds its byte limit: ' + file);
+            // Reading from a buffer lets authors replace their Windows source artwork while the preview is open.
+            const image = await sharp(bytes, { limitInputPixels: 2560 * 2000 }).metadata();
+            if (!image.width || !image.height || !['png','webp'].includes(image.format) || (image.pages ?? 1) > 1) throw new Error('Invalid local storefront image: ' + file);
+            return {url: grant.url,width:image.width,height:image.height,media_type:image.format === 'png' ? 'image/png' : 'image/webp'};
+          },
+        });
+      } catch (err) {
+        await discardPendingGrants();
+        throw err;
+      }
+    }
 
     const locales: {
       readonly locale: string;
@@ -926,9 +968,10 @@ export class ElectronLocalDevelopmentHost {
             .filter((item) => item.title.length > 0 && item.description.length > 0)
             .slice(0, 4)
           : [];
-        const introductionMarkdown = locale !== defaultLocale && entry.introduction !== undefined
-          ? await this.readProjectLocalizedMarkdown(projectRealRoot, entry.introduction)
-          : undefined;
+        const introFile = record.schema_version === 2 ? entry.introduction_file : entry.introduction;
+        const introductionMarkdown = preview?.locales[locale]?.introduction_markdown ?? (locale !== defaultLocale && introFile !== undefined
+          ? await this.readProjectLocalizedMarkdown(projectRealRoot, introFile)
+          : undefined);
         locales.push({
           locale,
           displayName: locale !== defaultLocale && typeof entry.display_name === 'string' ? entry.display_name.trim() : '',
@@ -952,11 +995,11 @@ export class ElectronLocalDevelopmentHost {
       const media = record.media as Record<string, unknown>;
       if (media.cover && typeof media.cover === 'object' && !Array.isArray(media.cover)) {
         const rawCover = media.cover as Record<string, unknown>;
-        const defaultUrl = await this.grantProjectStorefrontImage(projectRealRoot, rawCover.path, nextGrants);
+        const defaultUrl = (await this.grantProjectStorefrontImage(projectRealRoot, rawCover.path, nextGrants))?.url ?? null;
         const localeUrls: Record<string, string> = {};
         if (rawCover.locales && typeof rawCover.locales === 'object' && !Array.isArray(rawCover.locales)) {
           for (const [locale, relPath] of Object.entries(rawCover.locales as Record<string, unknown>)) {
-            const url = await this.grantProjectStorefrontImage(projectRealRoot, relPath, nextGrants);
+            const url = (await this.grantProjectStorefrontImage(projectRealRoot, relPath, nextGrants))?.url ?? null;
             if (url) localeUrls[locale] = url;
           }
         }
@@ -969,11 +1012,11 @@ export class ElectronLocalDevelopmentHost {
           if (!rawItem || typeof rawItem !== 'object' || Array.isArray(rawItem)) continue;
           const item = rawItem as Record<string, unknown>;
           if (item.kind !== 'image' || typeof item.id !== 'string' || !item.id.trim()) continue;
-          const defaultUrl = await this.grantProjectStorefrontImage(projectRealRoot, item.path, nextGrants);
+          const defaultUrl = (await this.grantProjectStorefrontImage(projectRealRoot, item.path, nextGrants))?.url ?? null;
           const localeUrls: Record<string, string> = {};
           if (item.locales && typeof item.locales === 'object' && !Array.isArray(item.locales)) {
             for (const [locale, relPath] of Object.entries(item.locales as Record<string, unknown>)) {
-              const url = await this.grantProjectStorefrontImage(projectRealRoot, relPath, nextGrants);
+              const url = (await this.grantProjectStorefrontImage(projectRealRoot, relPath, nextGrants))?.url ?? null;
               if (url) localeUrls[locale] = url;
             }
           }
@@ -991,20 +1034,7 @@ export class ElectronLocalDevelopmentHost {
     }
 
     if (!isStillCurrent()) {
-      if (this.localAssetProtocolHost) {
-        for (const filePath of nextGrants) {
-          let stillReferenced = false;
-          for (const [, granted] of this.storefrontAssetGrants) {
-            if (granted.has(filePath)) {
-              stillReferenced = true;
-              break;
-            }
-          }
-          if (!stillReferenced) {
-            await this.localAssetProtocolHost.unregisterReadableFile?.(filePath).catch(() => undefined);
-          }
-        }
-      }
+      await discardPendingGrants();
       throw new Error('local-development-registration-not-found');
     }
 
@@ -1013,7 +1043,7 @@ export class ElectronLocalDevelopmentHost {
 
     return {
       selector: selectorValue,
-      storefront: { category, defaultLocale, locales, cover, gallery },
+      storefront: { category, defaultLocale, locales, cover, gallery, ...(preview ? {preview} : {}) },
     };
   }
 

@@ -13,7 +13,12 @@ import type { LocalDevelopmentProjectStorefront } from '../local-development/loc
 import type { DesktopAppsEntry } from './apps-panel-projection.js';
 import { appSourceForEntry } from './apps-card-fields.js';
 
-export const DESKTOP_STOREFRONT_MEDIA_BASE = 'https://nimi.ai/.well-known/nimi-apps/media';
+export const DESKTOP_STOREFRONT_MEDIA_BASE = 'https://media.nimi.ai';
+
+export function storefrontRetryUrl(url: string, attempt: number): string {
+  if (!attempt || url.startsWith(DESKTOP_STOREFRONT_MEDIA_BASE + '/')) return url;
+  return url + (url.includes('?') ? '&' : '?') + 'retry=' + attempt;
+}
 
 export const STOREFRONT_CATEGORIES = Object.freeze([
   'companions-worlds',
@@ -95,6 +100,31 @@ function pickCaption(caption: Readonly<Record<string, string>> | undefined, targ
   return Object.values(caption)[0] ?? '';
 }
 
+function packageText(entry: DesktopAppsEntry, language: string) {
+  const info = entry.appInfo;
+  let text: Pick<AppStorefrontLocale, 'displayName' | 'summary' | 'introductionMarkdown'> | undefined;
+  if (info?.localization) {
+    const { defaultLocale, locales } = info.localization;
+    const entries = Object.entries(locales);
+    const exact = language.replace(/_/gu, '-').toLowerCase();
+    const keys = [exact, exact.split('-')[0]!, defaultLocale.toLowerCase(), 'en'];
+    for (const key of keys) {
+      text = entries.find(([lang]) => lang.toLowerCase() === key)?.[1];
+      if (text) break;
+    }
+  } else if (info?.storefront) {
+    const locale = normalizeUiLocale(language);
+    if (locale !== normalizeUiLocale(info.storefront.defaultLocale || 'en')) {
+      text = findLocaleEntry(info.storefront.locales, locale);
+    }
+  }
+  return {
+    displayName: text?.displayName || info?.displayName || entry.identity.displayName,
+    summary: text?.summary || info?.summary || entry.summary || null,
+    introductionMarkdown: text?.introductionMarkdown || info?.readmeMarkdown || null,
+  };
+}
+
 export function resolvePackageStorefrontView(
   entry: DesktopAppsEntry,
   language: string,
@@ -102,17 +132,13 @@ export function resolvePackageStorefrontView(
   const locale = normalizeUiLocale(language);
   const info = entry.appInfo;
   const sf: AppStorefrontInfo | undefined = info?.storefront;
-  const baseDisplayName = info?.displayName || entry.identity.displayName;
-  const baseSummary = info?.summary || entry.summary || null;
-  const baseIntro = info?.readmeMarkdown || null;
+  const text = packageText(entry, language);
 
   if (!sf) {
     return {
       hasStorefront: false,
       category: null,
-      displayName: baseDisplayName,
-      summary: baseSummary,
-      introductionMarkdown: baseIntro,
+      ...text,
       tags: [],
       highlights: [],
       coverUrl: null,
@@ -123,11 +149,6 @@ export function resolvePackageStorefrontView(
   const defaultLocale = normalizeUiLocale(sf.defaultLocale || 'en');
   const localized = findLocaleEntry(sf.locales, locale);
   const fallbackDefault = findLocaleEntry(sf.locales, defaultLocale);
-  const displayName = (locale !== defaultLocale && localized?.displayName) ? localized.displayName : baseDisplayName;
-  const summary = (locale !== defaultLocale && localized?.summary) ? localized.summary : baseSummary;
-  const introductionMarkdown = (locale !== defaultLocale && localized?.introductionMarkdown)
-    ? localized.introductionMarkdown
-    : baseIntro;
   const tags = localized?.tags?.length ? localized.tags : (fallbackDefault?.tags ?? []);
   const highlights = localized?.highlights?.length ? localized.highlights : (fallbackDefault?.highlights ?? []);
 
@@ -156,9 +177,7 @@ export function resolvePackageStorefrontView(
   return {
     hasStorefront: true,
     category: sf.category || null,
-    displayName,
-    summary,
-    introductionMarkdown,
+    ...text,
     tags,
     highlights,
     coverUrl,
@@ -232,23 +251,11 @@ export function resolveLocalDevStorefrontView(
 }
 
 export function resolveEntryLocalizedName(entry: DesktopAppsEntry, language: string): string {
-  const sf = entry.appInfo?.storefront;
-  const baseName = entry.appInfo?.displayName || entry.identity.displayName;
-  if (!sf) return baseName;
-  const locale = normalizeUiLocale(language);
-  const defaultLocale = normalizeUiLocale(sf.defaultLocale || 'en');
-  if (locale === defaultLocale) return baseName;
-  return findLocaleEntry(sf.locales, locale)?.displayName || baseName;
+  return packageText(entry, language).displayName;
 }
 
 export function resolveEntryLocalizedSummary(entry: DesktopAppsEntry, language: string): string | null {
-  const sf = entry.appInfo?.storefront;
-  const baseSummary = entry.appInfo?.summary || entry.summary || null;
-  if (!sf) return baseSummary;
-  const locale = normalizeUiLocale(language);
-  const defaultLocale = normalizeUiLocale(sf.defaultLocale || 'en');
-  if (locale === defaultLocale) return baseSummary;
-  return findLocaleEntry(sf.locales, locale)?.summary || baseSummary;
+  return packageText(entry, language).summary;
 }
 
 export function resolveEntryOrigin(entry: DesktopAppsEntry): ProductOriginId | null {

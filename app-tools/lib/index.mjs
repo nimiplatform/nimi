@@ -19,6 +19,7 @@ import {
   validateAppInitialization,
 } from './app-project-lifecycle.mjs';
 import { aggregateAppTargetCandidates, packAppTarget } from './app-pack.mjs';
+import { checkStorefront, packStorefront } from './storefront-pack.mjs';
 import { runDevShell } from '../scripts/dev-shell.mjs';
 export { runDevShell };
 import { parse as parseYaml } from 'yaml';
@@ -210,6 +211,7 @@ export function syncApp(cwd, options = {}) {
 }
 
 export function checkApp(cwd, options = {}) {
+  if (options.storefront) return checkStorefront(cwd, options);
   return checkAppProject(cwd, options, appScaffoldVersions(), appToolRunners());
 }
 
@@ -222,6 +224,11 @@ export function buildApp(cwd, options = {}) {
 }
 
 export async function packApp(cwd, options = {}) {
+  if (options.storefront) {
+    if (options.target || options.aggregate) throw new Error('--storefront cannot be combined with a native target or --aggregate');
+    return packStorefront(cwd, options);
+  }
+  if (options.rev !== undefined && options.rev !== '') throw new Error('--rev requires --storefront');
   const manifest = parseYaml(readFileSync(path.join(path.resolve(cwd, options.dir || '.'), 'nimi.app.yaml'), 'utf8'));
   if (manifest.platform === 'web') throw new Error('Web pack is not implemented; use the App-owned website build and deployment process.');
   return options.aggregate

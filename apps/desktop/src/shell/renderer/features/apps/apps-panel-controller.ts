@@ -50,6 +50,7 @@ export interface AppsPanelActions {
   readonly setSearchQuery: (query: string) => void;
   readonly runCardAction: (entryKey: string, action: AppCardActionId) => void;
   readonly retryProjection: () => void;
+  readonly refreshInstallCatalog: () => Promise<void>;
   readonly acknowledgeAIConfigMutation: (entryKey: string, result: NimiAIConfigOverwriteResult) => void;
   readonly confirmInstall: () => void;
   readonly cancelInstall: () => void;
@@ -419,9 +420,10 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
     (refreshAIConfig = true, supersedeAIConfig = false): Promise<void> => reloader.reload(refreshAIConfig, supersedeAIConfig),
     [reloader],
   );
+  const refreshInstallCatalog = useCallback(() => reloader.refreshCatalog({ forceRefresh: true }), [reloader]);
   const installIntentController = useMemo(() => deps.startInstall
-    ? createAppsInstallIntentController({ startInstall: deps.startInstall, startUpdate: deps.startUpdate, refresh: () => reloader.refreshCatalog({ forceRefresh: true }) })
-    : undefined, [deps.startInstall, deps.startUpdate, reloader]);
+    ? createAppsInstallIntentController({ startInstall: deps.startInstall, startUpdate: deps.startUpdate, refresh: refreshInstallCatalog })
+    : undefined, [deps.startInstall, deps.startUpdate, refreshInstallCatalog]);
 
   useEffect(() => {
     // Reconcile local membership and run state first; AI summaries must not
@@ -576,8 +578,8 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
     setActionFailure(null);
     presentationCache.retryFailures();
     void reload(true, true);
-    void reloader.refreshCatalog({ forceRefresh: true });
-  }, [reload, reloader, presentationCache]);
+    void refreshInstallCatalog();
+  }, [reload, refreshInstallCatalog, presentationCache]);
 
   const acknowledgeAIConfigMutation = useCallback((
     entryKey: string,
@@ -625,6 +627,7 @@ export function useAppsPanelController(deps: AppsPanelControllerDeps): AppsPanel
     runCardAction,
     setSearchQuery,
     retryProjection,
+    refreshInstallCatalog,
     acknowledgeAIConfigMutation,
     confirmInstall,
     cancelInstall,

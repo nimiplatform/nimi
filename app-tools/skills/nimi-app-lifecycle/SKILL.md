@@ -19,6 +19,7 @@ Start with the repository's package manifest, actual product entry and nearest i
 | Bring in upstream changes | [Upstream sync](references/sync-upstream.md) |
 | Declare audience, content, AI output and data facts | [Safety declaration](references/safety-declaration.md) |
 | Prepare a Release or Registry submission | [Release](references/release.md) |
+| Author and publish the App's storefront artwork and localized presentation | [Storefront](references/storefront.md) |
 | Verify real App behavior or installation | [Acceptance](references/acceptance.md) |
 
 An audit or planning request delivers findings and a proposal; continue implementation only when it is also authorized. For ordinary product edits, follow existing code and tests and keep logic direct. Extract helpers or add layers for current reuse, a complex boundary, or a clear concept that improves readability. New fallback, retry, compatibility, concurrency, or recovery machinery must address a concrete failure mode in a supported path or an explicit contract; supported uncommon cases remain in scope. Reinitialize or run a release journey only when affected inputs or behavior require it.

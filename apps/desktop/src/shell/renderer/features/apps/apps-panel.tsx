@@ -8,6 +8,8 @@ import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import type { AppCardActionId } from './apps-card-actions.js';
 import { useAppsPanelController } from './apps-panel-controller.js';
 import { AppsPanelView } from './apps-panel-view.js';
+import { AppsStoreView } from './store/apps-store-view.js';
+import { hasAvailableCatalogUpdate } from './apps-card-actions.js';
 import { startAppsPackageInstall, startAppsPackageUpdate } from './apps-install-runtime.js';
 import { finishInstalledAppUninstall } from './apps-installed-bridge.js';
 import { AppsLocalImportFeedback, useAppsLocalImport } from './apps-local-import.js';
@@ -61,9 +63,10 @@ export function AppsPanel({
   const [uninstalledJobKey, setUninstalledJobKey] = useState<string | null>(null);
   if (!downloads) throw new Error('APPS_DOWNLOADS_PROVIDER_MISSING');
   const sdk = useDesktopRendererSdk();
-  const requestedDetailAppId = useHomeDestination().appId ?? null;
-  const requestedDetailEntryKey = useHomeDestination().appEntryKey ?? null;
-  const requestedDetailSection = useHomeDestination().appSection ?? null;
+  const destination = useHomeDestination();
+  const requestedDetailAppId = destination.appId ?? null;
+  const requestedDetailEntryKey = destination.appEntryKey ?? null;
+  const requestedDetailSection = destination.appSection ?? null;
   const navigationEntryKey = useHomeEntryKey();
 
   const readAppAIConfig = useCallback(
@@ -174,6 +177,7 @@ export function AppsPanel({
     runCardAction,
     setSearchQuery,
     retryProjection,
+    refreshInstallCatalog,
     acknowledgeAIConfigMutation,
     confirmInstall,
     cancelInstall,
@@ -220,15 +224,26 @@ export function AppsPanel({
   };
 
   const uninstalledJob = downloads.jobs.find((job) => job.phase === AppPackageJobPhase.COMPLETED && packageJobKey(job) === uninstalledJobKey);
+  const localEntries = projection?.status === 'loaded' ? projection.entries : [];
+  const showStore = !downloadsOnly && !requestedDetailAppId && destination.appsView !== 'library';
+  const needsAttention = new Set(localEntries.filter(e=>hasAvailableCatalogUpdate(e)||e.committedRelease?.programFilesMissing).map(e=>e.identity.appId)).size;
 
   return (
     <div data-testid="apps-panel" className="flex min-h-0 flex-1 flex-col">
+      {!downloadsOnly && <nav aria-label={t('Apps.title')} className="flex shrink-0 items-center gap-2 px-4 py-2">
+        <Button size="sm" tone={showStore?'primary':'ghost'} aria-current={showStore?'page':undefined} onClick={()=>void navigation.push({id:'apps',appsView:'store'})}>{t('Apps.store.shop')}</Button>
+        <Button size="sm" tone={!showStore?'primary':'ghost'} aria-current={!showStore?'page':undefined} onClick={()=>void navigation.push({id:'apps',appsView:'library'})}>{t('Apps.store.library')}{needsAttention ? ' · '+needsAttention : ''}</Button>
+        <Button size="sm" tone="ghost" className="ml-auto" onClick={()=>downloads.openDownloads()}>{t('Apps.store.downloads')}</Button>
+      </nav>}
       {uninstalledJob ? <InlineAlert tone="info" className="mx-4 mt-2" role="status">
         <span>{t(uninstallOutcomeKey(uninstalledJob.reasonCode), { app: uninstalledJob.displayName || uninstalledJob.appId })}</span>
         <Button tone="ghost" size="sm" onClick={() => setUninstalledJobKey(null)}>{t('Common.close')}</Button>
       </InlineAlert> : null}
       <AppsLocalImportFeedback state={localImport} entries={projection?.status === 'loaded' ? projection.entries : []} />
       <AppsPanelView
+        libraryOnly={!downloadsOnly && !showStore && !requestedDetailAppId}
+        publicStore={showStore ? <AppsStoreView destination={destination} navigation={navigation} entries={localEntries} pending={pendingActions}
+          act={handleCardAction} refresh={refreshInstallCatalog} actionFeedback={actionError ? <InlineAlert tone="warning">{actionError.message}</InlineAlert> : null} /> : undefined}
         downloadsOnly={downloadsOnly}
         downloads={downloads}
         onViewDownloadApp={(job) => {

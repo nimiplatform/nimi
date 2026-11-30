@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, LoaderCircle } from 'lucide-react';
-import { InlineAlert } from '@nimiplatform/kit/ui';
+import { InlineAlert, Surface } from '@nimiplatform/kit/ui';
 import { invokeChecked } from '../../bridge/runtime-bridge/invoke.js';
 const zhiyuIcon = new URL('../../../../../../zhiyu/src/shell/assets/app-icon.png', import.meta.url).href;
 
@@ -19,7 +19,7 @@ export function BundledZhiyuEntry() {
       });
     } catch { setFailed(true); } finally { setBusy(false); }
   };
-  return <div className="flex flex-col gap-2" data-testid="bundled-zhiyu">
+  return <Surface as="section" tone="card" padding="none" className="flex flex-col gap-2" data-testid="bundled-zhiyu">
     <button type="button" disabled={busy} onClick={() => void open()} aria-label={t('Apps.bundled.openZhiyu')}
       className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition-[background-color,transform] hover:bg-[var(--nimi-surface-active)] active:scale-[0.985] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] disabled:opacity-60">
       <img src={zhiyuIcon} alt="" className="size-12 rounded-xl" />
@@ -28,5 +28,5 @@ export function BundledZhiyuEntry() {
       {busy ? <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" /> : <ChevronRight size={16} />}
     </button>
     {failed && <InlineAlert tone="warning">{t('Apps.bundled.openFailed')}</InlineAlert>}
-  </div>;
+  </Surface>;
 }

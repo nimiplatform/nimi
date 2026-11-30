@@ -700,6 +700,17 @@ message LocalAppPackagePreview {
 }
 
 // Publisher-authored content. It does not attest publisher identity or grant access.
+message AppPackageLocaleText {
+  string display_name = 1;
+  string summary = 2;
+  string introduction_markdown = 3;
+}
+
+message AppPackageLocalization {
+  string default_locale = 1;
+  map<string, AppPackageLocaleText> locales = 2;
+}
+
 message AppPackageInfo {
   string app_id = 1;
   string version = 2;
@@ -723,6 +734,8 @@ message AppPackageInfo {
   AppSafetyDeclaration safety_declaration = 19;
   // Absent when the information document carries no structured storefront extension.
   AppStorefrontInfo storefront = 20;
+  // Package-owned text available offline, including for private imports.
+  AppPackageLocalization localization = 21;
 }
 
 message GetAppPackageInfoRequest {

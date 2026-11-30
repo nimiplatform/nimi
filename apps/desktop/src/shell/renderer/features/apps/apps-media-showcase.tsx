@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Expand, ImageOff, Images, RotateCw, X } from 'lucide-react';
 import { Button, DialogDescription, DialogTitle, IconButton, OverlayShell } from '@nimiplatform/kit/ui';
 import type { ResolvedStorefrontGallerySlide } from './apps-storefront.js';
+import { storefrontRetryUrl } from './apps-storefront.js';
 
 export interface AppsMediaShowcaseProps {
   readonly coverUrl?: string | null;
@@ -74,9 +75,7 @@ export function AppsMediaShowcase({
   const renderedLightbox = isLightboxOpen
     ? { slide: activeSlide, attempt, index: Math.min(activeIndex, slides.length - 1) }
     : lastLightboxSlideRef.current;
-  const srcWithRetry = (url: string, count: number): string => (
-    count > 0 ? `${url}${url.includes('?') ? '&' : '?'}retry=${count}` : url
-  );
+  const srcWithRetry = storefrontRetryUrl;
 
   const retryImage = (url: string): void => {
     setRetryCount((prev) => ({ ...prev, [url]: (prev[url] ?? 0) + 1 }));

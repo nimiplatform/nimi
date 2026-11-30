@@ -100,6 +100,8 @@ import { packageJobIsTerminal } from './apps-downloads-observer.js';
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-001a
 
 export interface AppsPanelViewProps {
+  readonly publicStore?: ReactElement;
+  readonly libraryOnly?: boolean;
   readonly downloadsOnly?: boolean;
   readonly downloads?: AppsDownloadsContextValue;
   readonly onViewDownloadApp?: (job: AppPackageJob) => void;
@@ -138,6 +140,8 @@ const FILTER_LABEL_KEYS: Readonly<Record<AppsRailFilterId, string>> = {
 const RECENT_GROUPS_LIMIT = 6;
 
 export function AppsPanelView({
+  publicStore,
+  libraryOnly = false,
   downloadsOnly = false,
   downloads,
   onViewDownloadApp,
@@ -170,7 +174,8 @@ export function AppsPanelView({
   const loadedEntries = projection?.status === 'loaded' ? projection.entries : [];
   // Ordinary discovery lists hide Catalog-only rows blocked by current policy;
   // the projection keeps them so detail and installed joins stay exact.
-  const discoveryEntries = useMemo(() => hideBlockedDiscoveryEntries(loadedEntries), [loadedEntries]);
+  const discoveryEntries = useMemo(() => hideBlockedDiscoveryEntries(loadedEntries).filter(entry =>
+    !libraryOnly || entry.committedRelease || entry.localDevelopment || entry.packageJob), [loadedEntries, libraryOnly]);
   // Group-level structural sharing: quiet polls keep group identity so the
   // memoized rail rows skip re-rendering.
   const reconciledGroupsRef = useRef<readonly DesktopAppGroup[]>([]);
@@ -275,7 +280,7 @@ export function AppsPanelView({
 
   return (
     <div className={`desktop-module-workspace${downloadsOnly ? ' px-3 pb-3 pt-2' : ''}`}>
-      {!downloadsOnly ? (
+      {!downloadsOnly && !publicStore ? (
         <AppsRail
         projection={projection}
         groupsCount={groups.length}
@@ -314,7 +319,7 @@ export function AppsPanelView({
       >
         {downloadsOnly && downloads && onViewDownloadApp && onRetryDownload ? (
           <AppsDownloadsView downloads={downloads} entries={loadedEntries} onViewApp={onViewDownloadApp} onRetry={onRetryDownload} />
-        ) : detailMode ? (
+        ) : publicStore ? publicStore : detailMode ? (
           <>
             {projection?.status === 'loaded' && projection.runtimeError ? (
               <div className="shrink-0 px-5 pt-4 sm:px-7">
@@ -342,6 +347,7 @@ export function AppsPanelView({
           </>
         ) : (
           <AppsHome
+            libraryOnly={libraryOnly}
             projection={projection}
             groups={groups}
             attentionEntries={attentionEntries}
@@ -825,6 +831,7 @@ const RailGroupRow = memo(function RailGroupRow({
 }, railGroupRowPropsEqual);
 
 function AppsHome({
+  libraryOnly,
   projection,
   groups,
   attentionEntries,
@@ -839,6 +846,7 @@ function AppsHome({
   actionError,
   sourceChoiceNotice,
 }: {
+  readonly libraryOnly?: boolean;
   readonly projection: DesktopAppsPanelProjection | null;
   readonly groups: readonly DesktopAppGroup[];
   readonly attentionEntries: readonly DesktopAppsEntry[];
@@ -878,6 +886,7 @@ function AppsHome({
       ) : null}
 
       <AppsHomeBody
+        libraryOnly={libraryOnly}
         projection={projection}
         groups={groups}
         attentionEntries={attentionEntries}
@@ -895,6 +904,7 @@ function AppsHome({
 }
 
 function AppsHomeBody({
+  libraryOnly,
   projection,
   groups,
   attentionEntries,
@@ -907,6 +917,7 @@ function AppsHomeBody({
   onImportLocal,
   onFocusRailSearch,
 }: {
+  readonly libraryOnly?: boolean;
   readonly projection: DesktopAppsPanelProjection | null;
   readonly groups: readonly DesktopAppGroup[];
   readonly attentionEntries: readonly DesktopAppsEntry[];
@@ -1020,7 +1031,7 @@ function AppsHomeBody({
         </Surface>
       ) : null}
 
-      {recentGroups.length > 0 ? (
+      {recentGroups.length > 0 && (!libraryOnly || recentGroups.length < groups.length) ? (
         <Surface as="section" tone="card" padding="none" className="desktop-module-card" data-testid="apps-home-recent" aria-label={t('Apps.home.recentTitle')}>
           <h2 className="desktop-module-section-title">
             {t('Apps.home.recentTitle')}
@@ -1041,7 +1052,13 @@ function AppsHomeBody({
         </Surface>
       ) : null}
 
-      <AppsDiscoveryGrid groups={groups} actionDispatcherFor={actionDispatcherFor} />
+      {libraryOnly ? <Surface as="section" tone="card" padding="none" className="desktop-module-card">
+        <h2 className="desktop-module-section-title">{t('Apps.store.allLocal')}</h2>
+        {groups.length ? groups.map(group => <AppListRow key={group.primary.identity.entryKey} entry={group.primary} iconUrl={group.iconUrl}
+          showSourceBadge={group.entries.length>1} activeAction={pendingActionForEntry(pendingActions,group.primary.identity.entryKey)}
+          actionsDisabled={appsActionsLocked(pendingActions,group.appId)} onAction={actionDispatcherFor(group.primary.identity.entryKey)}/>)
+          : <p className="text-sm text-[var(--nimi-text-secondary)]">{t('Apps.store.emptyLibrary')}</p>}
+      </Surface> : <AppsDiscoveryGrid groups={groups} actionDispatcherFor={actionDispatcherFor} />}
 
       {projection.catalogStatus !== 'stale' ? (
         <CatalogStatusNote

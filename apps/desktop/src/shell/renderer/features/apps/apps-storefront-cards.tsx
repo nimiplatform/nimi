@@ -15,6 +15,7 @@ import {
   formatPackageByteSize,
   resolveEntryOrigin,
   resolvePackageStorefrontView,
+  storefrontRetryUrl,
   type ProductOriginId,
 } from './apps-storefront.js';
 
@@ -252,7 +253,7 @@ function DiscoveryAppCard({
           ) : (
             <img
               key={`${coverUrl}:${retry}`}
-              src={retry > 0 ? `${coverUrl}?retry=${retry}` : coverUrl}
+              src={storefrontRetryUrl(coverUrl, retry)}
               alt={card.sf.displayName}
               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transform-none motion-reduce:transition-none"
               onError={() => setFailedAtAttempt(retry)}

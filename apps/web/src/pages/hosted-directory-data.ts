@@ -1,3 +1,5 @@
+import { storefrontCardSchema } from '@nimiplatform/kit/core/storefront';
+
 export const DIRECTORY_ENDPOINT = '/.well-known/nimi-apps';
 const slugPattern = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
@@ -10,10 +12,18 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function isDirectoryMediaUrl(value: unknown): value is string {
-  return typeof value === 'string' && value.startsWith(DIRECTORY_ENDPOINT + '/media/');
+  return typeof value === 'string' && (value.startsWith(DIRECTORY_ENDPOINT + '/media/') ||
+    /^https:\/\/media\.nimi\.ai\/[a-z0-9-]+(?:\.[a-z0-9-]+)+\/[0-9a-f]{64}(?:\.(?:png|webp)|\.w(?:480|960)\.webp)$/u.test(value));
 }
 
 export function readProductSummary(value: Record<string, unknown>) {
+  if (Object.hasOwn(value, 'summaries')) {
+    const parsed = storefrontCardSchema.safeParse(value);
+    if (!parsed.success) return null;
+    const p = parsed.data;
+    return { storefront: p, slug:p.slug, display_name:p.display_name, summary:{en:p.summaries.en ?? '',zh:p.summaries.zh ?? ''},
+      blocked:p.blocked, web:p.web, icon_url:p.media?.icon.default.url ?? null };
+  }
   if (!isDirectorySlug(value.slug) || typeof value.display_name !== 'string'
     || typeof value.blocked !== 'boolean' || !isRecord(value.summary)
     || typeof value.summary.zh !== 'string' || typeof value.summary.en !== 'string') return null;
@@ -41,8 +51,11 @@ export async function fetchDirectoryPage(after: string | null, signal: AbortSign
   const response = await fetch(url, { signal, credentials: 'omit' });
   if (!response.ok) throw Error('Directory unavailable');
   const page: unknown = await response.json();
-  if (!isRecord(page) || !Array.isArray(page.products) || !(page.next === null || isDirectorySlug(page.next))) {
+  if (!isRecord(page) || !Array.isArray(page.products)) {
     throw Error('Invalid directory page');
   }
-  return { products: page.products as unknown[], next: page.next };
+  const next = page.next;
+  if (next !== null && (typeof next !== 'string' ||
+      !(page.schema_version === 2 ? /^[A-Za-z0-9_-]{1,2048}$/u.test(next) : isDirectorySlug(next)))) throw Error('Invalid directory cursor');
+  return { products: page.products as unknown[], next, version: page.schema_version === 2 ? 2 : 1 };
 }

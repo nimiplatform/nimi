@@ -8878,6 +8878,8 @@
       "AppMessageEvent",
       "AppPackageInfo",
       "AppPackageJob",
+      "AppPackageLocaleText",
+      "AppPackageLocalization",
       "AppProductUpstream",
       "AppSafetyDeclaration",
       "AppSafetyOutputDeclaration",
@@ -15207,6 +15209,13 @@
             "repeated": false,
             "optional": false,
             "number": 20
+          },
+          {
+            "name": "localization",
+            "type": "AppPackageLocalization",
+            "repeated": false,
+            "optional": false,
+            "number": 21
           }
         ],
         "source_file": "proto/runtime/v1/app.proto"
@@ -15395,6 +15404,54 @@
             "repeated": false,
             "optional": false,
             "number": 26
+          }
+        ],
+        "source_file": "proto/runtime/v1/app.proto"
+      },
+      {
+        "name": "AppPackageLocaleText",
+        "fields": [
+          {
+            "name": "display_name",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "summary",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 2
+          },
+          {
+            "name": "introduction_markdown",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 3
+          }
+        ],
+        "source_file": "proto/runtime/v1/app.proto"
+      },
+      {
+        "name": "AppPackageLocalization",
+        "fields": [
+          {
+            "name": "default_locale",
+            "type": "string",
+            "repeated": false,
+            "optional": false,
+            "number": 1
+          },
+          {
+            "name": "locales",
+            "type": "map",
+            "map_key_type": "string",
+            "map_value_type": "AppPackageLocaleText",
+            "repeated": false,
+            "number": 2
           }
         ],
         "source_file": "proto/runtime/v1/app.proto"

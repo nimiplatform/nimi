@@ -23,7 +23,7 @@ function parseArgs(argv) {
   const values = {
     dir: '', profile: '', platform: '', carrier: '', appId: '', version: '', title: '', packageName: '', author: '',
     features: undefined, shell: '', cdpPort: undefined, noCdp: false, listRegistrations: false, resume: '', newRegistration: false, target: '', aggregate: false, production: false, json: false,
-    adopt: false, dryRun: false, input: '', realm: '',
+    adopt: false, dryRun: false, input: '', realm: '', storefront: false, rev: '',
   };
   const seen = new Set();
   const readValue = (index, flag, key, preserve = false) => {
@@ -132,6 +132,16 @@ function parseArgs(argv) {
       index = readValue(index, '--target', 'target');
       continue;
     }
+    if (rest[index] === '--storefront') {
+      if (seen.has('storefront')) throw new Error('Duplicate option: --storefront');
+      seen.add('storefront');
+      values.storefront = true;
+      continue;
+    }
+    if (rest[index] === '--rev') {
+      index = readValue(index, '--rev', 'rev');
+      continue;
+    }
     if (rest[index] === '--aggregate') {
       if (seen.has('aggregate')) throw new Error('Duplicate option: --aggregate');
       seen.add('aggregate');
@@ -164,11 +174,11 @@ function assertCommandOptions(command, providedOptions) {
     create: new Set(['dir', 'profile', 'platform', 'carrier', 'appId', 'version', 'title', 'packageName', 'author', 'features', 'json']),
     init: new Set(['dir', 'json', 'adopt', 'input', 'dryRun']),
     sync: new Set(['dir', 'json', 'dryRun']),
-    check: new Set(['dir', 'json', 'production']),
+    check: new Set(['dir', 'json', 'production', 'storefront']),
     dev: new Set(['dir', 'platform', 'shell', 'realm', 'cdpPort', 'noCdp', 'listRegistrations', 'resume', 'newRegistration']),
     test: new Set(['dir', 'json']),
     build: new Set(['dir', 'target', 'production', 'json']),
-    pack: new Set(['dir', 'target', 'aggregate', 'production', 'json']),
+    pack: new Set(['dir', 'target', 'aggregate', 'production', 'json', 'storefront', 'rev']),
   }[command];
   if (!allowed) return;
   const invalid = providedOptions.find((key) => !allowed.has(key));
@@ -195,11 +205,11 @@ function printUsage() {
       '  nimi-app create [--dir path] [--profile standalone] [--platform desktop|web] [--carrier managed-web|native] [--features admitted-ids|all] [--app-id dotted.id] [--version semver] [--title title] [--package-name name] [--author person-or-team] [--json]',
       '  nimi-app init [--adopt [--input json-path]] [--dry-run] [--dir path] [--json]',
       '  nimi-app sync [--dry-run] [--dir path] [--json]',
-      '  nimi-app check [--dir path] [--production] [--json]',
+      '  nimi-app check [--dir path] [--production] [--json] [--storefront]',
       '  nimi-app dev [--dir path] [--platform desktop|web|mobile] [--realm official|local (web/mobile)] [--shell electron] [--list-registrations | --resume <selector> | --new-registration] [--cdp-port 1024..65535 | --no-cdp]',
       '  nimi-app test [--dir path] [--json]',
       '  nimi-app build [--dir path] [--target target-id] [--production] [--json]',
-      '  nimi-app pack [--dir path] (--target target-id [--production] | --aggregate) [--json]',
+      '  nimi-app pack [--dir path] (--target target-id [--production] | --aggregate | --storefront --rev integer [--production]) [--json]',
       '',
       'Publishing a native package on GitHub:',
       '  Before the first release, configure NIMI_REPOSITORY_ADMIN_TOKEN with Administration: Read-only.',
@@ -336,6 +346,8 @@ try {
     packageName,
     author,
     features: parsedFeatures,
+    storefront,
+    rev,
     realm,
     shell,
     cdpPort,
@@ -419,7 +431,13 @@ try {
         dir,
         production,
         json,
+        storefront,
       });
+      if (storefront) {
+        process.stdout.write(json ? JSON.stringify(result, null, 2) + '\n' : '[nimi-app] ' + result.images + ' storefront images checked\n');
+        if (!json) for (const warning of result.warnings) process.stdout.write('[nimi-app] ' + (warning.field || warning.sha256) + ': ' + warning.reason + '\n');
+        break;
+      }
       if (production && !json && result.platform === 'web') {
         process.stdout.write('[nimi-app] Protect web-v* tags and enable immutable Releases in the App repository. Submit the exact Web bundle and hosted source for Registry review.\n');
       } else if (production && !json) {
@@ -438,8 +456,9 @@ try {
     case 'pack':
       if (aggregate && (target || production)) throw new Error('--aggregate cannot be combined with --target or --production');
       {
-        const result = await packApp(process.cwd(), { dir, target, aggregate, production });
+        const result = await packApp(process.cwd(), { dir, target, aggregate, production, storefront, rev });
         if (json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+        else if (storefront) process.stdout.write('[nimi-app] ' + result.manifest.path + '\n' + result.media_archive.path + '\n');
         else process.stdout.write(`[nimi-app] pack ${aggregate ? 'aggregate' : target} completed\n`);
       }
       break;

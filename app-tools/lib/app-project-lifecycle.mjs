@@ -60,6 +60,18 @@ const APP_OWNED_ELECTRON_BUILD_PROFILE_REF = 'electron-pnpm';
 const SUPPORTED_BUILD_PROFILE_REFS = new Set([MANAGED_WEB_BUILD_PROFILE_REF, ELECTRON_BUILD_PROFILE_REF, APP_OWNED_ELECTRON_BUILD_PROFILE_REF, 'web-pnpm']);
 const MANAGED_WORKFLOW_PATH = '.github/workflows/nimi-app-release.yml';
 const HOSTED_WEB_WORKFLOW_PATH = '.github/workflows/nimi-web-release.yml';
+const STOREFRONT_WORKFLOW_PATH = '.github/workflows/nimi-storefront-release.yml';
+function storefrontWorkflowSource() {
+  return readFileSync(new URL('../templates/storefront-release.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+}
+
+function planStorefrontWorkflow(targetDir) {
+  const file = plannedFile(targetDir, STOREFRONT_WORKFLOW_PATH, storefrontWorkflowSource());
+  if (file.previous && file.previous.toString('utf8').replaceAll('\r\n', '\n') !== file.content) {
+    throw new Error('Storefront workflow already exists with different content: ' + STOREFRONT_WORKFLOW_PATH);
+  }
+  return file;
+}
 function hostedWorkflowSource() {
   return readFileSync(new URL('../templates/hosted-web-release.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 }
@@ -173,7 +185,8 @@ function readSubmittedManifest(targetDir, sources) {
     }
   }
   const desktop = validateManifestDesktop(document.desktop, 'nimi.app.yaml desktop', source);
-  return Object.freeze({ appId, displayName, profile, platform, version, publicSlug: hosted?.slug, rendererOrigin: parsedOrigin.origin, capabilityContractRefs: document.capability_contract_refs, requiredStandardizedFeatureRefs: document.required_standardized_feature_refs, storagePolicy: document.storage_policy, safetyProfile, desktop });
+  const publishesStorefront = document.metadata?.storefront?.schema_version === 2 && Boolean(document.metadata.storefront.media);
+  return Object.freeze({ appId, displayName, profile, platform, version, publishesStorefront, publicSlug: hosted?.slug, rendererOrigin: parsedOrigin.origin, capabilityContractRefs: document.capability_contract_refs, requiredStandardizedFeatureRefs: document.required_standardized_feature_refs, storagePolicy: document.storage_policy, safetyProfile, desktop });
 }
 
 function assertNoRetiredScaffoldState(targetDir) {
@@ -1089,6 +1102,10 @@ function assertProjectLifecycleCurrent(targetDir, versions, options = {}) {
   };
   assertNoStandaloneParentSources(targetDir, sources);
   const authoring = assertCanonicalAuthoringInputs(targetDir, descriptor, files, version, nativeIdentity, sources);
+  if (descriptor.publishesStorefront && (!hasProjectFile(targetDir, STOREFRONT_WORKFLOW_PATH, sources) ||
+    readProjectText(targetDir, STOREFRONT_WORKFLOW_PATH, sources).replaceAll('\r\n', '\n') !== storefrontWorkflowSource())) {
+    throw new Error('Use nimi-app sync to install the reviewed storefront workflow.');
+  }
   if (descriptor.publicSlug && (!hasProjectFile(targetDir, HOSTED_WEB_WORKFLOW_PATH, sources) || readProjectText(targetDir, HOSTED_WEB_WORKFLOW_PATH, sources).replaceAll('\r\n', '\n') !== hostedWorkflowSource())) {
     throw new Error('The hosted Web workflow must match App Tools. Use nimi-app sync to install its reviewed template.');
   }
@@ -1210,6 +1227,7 @@ function buildExistingSubmittedAppSyncPlan(targetDir, versions, sources, managed
     });
   }
   if (descriptor.publicSlug) planned.push(planHostedWorkflow(targetDir));
+  if (descriptor.publishesStorefront) planned.push(planStorefrontWorkflow(targetDir));
   const workspace = normalizePnpmWorkspace(targetDir);
   if (workspace) planned.push(workspace);
   return { descriptor, planned: planned.map((file) => plannedFile(targetDir, path.relative(targetDir, file.path), file.content)), buildProfileRef: buildProfile.buildProfileRef, combination, toolchainUpdates, packageJson: files.packageJson };
@@ -1244,7 +1262,9 @@ function validateProjectPlan(targetDir, versions, planned, managed) {
 
 export function validateAppInitialization(targetDir, versions) {
   const effective = managedProjectVersions(targetDir, versions);
-  const planned = readSubmittedManifest(targetDir).publicSlug ? [planHostedWorkflow(targetDir)] : [];
+  const descriptor = readSubmittedManifest(targetDir);
+  const planned = descriptor.publicSlug ? [planHostedWorkflow(targetDir)] : [];
+  if (descriptor.publishesStorefront) planned.push(planStorefrontWorkflow(targetDir));
   const current = assertProjectLifecycleCurrent(targetDir, effective, { managed: true, sources: planSources(targetDir, planned) });
   for (const target of Object.keys(current.buildProfile.targets)) selectBuildOwner(current.buildProfile, target);
   return planned;

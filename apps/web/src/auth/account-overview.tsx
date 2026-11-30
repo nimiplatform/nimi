@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { storefrontImage, storefrontText, type StorefrontHome } from '@nimiplatform/kit/core/storefront';
 import {
   ArrowDownToLine,
   ArrowRight,
@@ -21,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { fetchDirectoryPage, isRecord, readProductSummary } from '../pages/hosted-directory-data.js';
+import { publicStorefrontDirectory } from '../pages/storefront/web-storefront-api.js';
 import { createWebBrowserRealm } from './browser-realm.js';
 import { AccountAvatar, AccountFeedback } from './account-center-layout.js';
 import { accountCenterCopy, type AccountCopyKey } from './account-center-copy.js';
@@ -79,10 +81,13 @@ const HOSTED_CATEGORY_LABELS: Readonly<Record<HostedWebAppCategory, readonly [en
 export type HostedWebAppEntry = {
   slug: string;
   displayName: string;
+  names?: Record<string, string>;
+  icons?: { en: string; zh: string };
   summary: { zh: string; en: string };
   iconUrl: string | null;
   web: { url: string; version: string };
-  category?: HostedWebAppCategory;
+  category?: string;
+  genre?: StorefrontHome['taxonomy']['genres'][number];
   tags?: { zh?: string[]; en?: string[] };
 };
 
@@ -105,12 +110,29 @@ function parseLocalizedTags(value: unknown): { zh?: string[]; en?: string[] } | 
   };
 }
 
-export function hostedWebAppsFromProducts(products: readonly unknown[]): HostedWebAppEntry[] {
+export function hostedWebAppsFromProducts(products: readonly unknown[], taxonomy?: StorefrontHome['taxonomy']): HostedWebAppEntry[] {
   const entries: HostedWebAppEntry[] = [];
   for (const item of products) {
     if (!isRecord(item)) continue;
     const summary = readProductSummary(item);
     if (!summary || summary.blocked || !summary.web) continue;
+    if (summary.storefront) {
+      const card = summary.storefront;
+      const genre = taxonomy?.genres.find((entry) => entry.id === card.primary_genre);
+      const tagLabels = taxonomy?.tags.filter((tag) => card.tag_ids.includes(tag.id)).map((tag) => tag.label) ?? [];
+      const icon = card.media?.icon;
+      entries.push({
+        slug: card.slug, displayName: card.display_name, names: card.names, summary: summary.summary,
+        iconUrl: summary.icon_url, web: summary.web,
+        ...(icon && { icons: { en: storefrontImage(icon, 'en').url, zh: storefrontImage(icon, 'zh').url } }),
+        ...(genre && { category: genre.id, genre }),
+        ...(tagLabels.length > 0 && { tags: {
+          en: tagLabels.map((t) => storefrontText(t, 'en')),
+          zh: tagLabels.map((t) => storefrontText(t, 'zh')),
+        } }),
+      });
+      continue;
+    }
     const category = typeof item.category === 'string' && HOSTED_CATEGORY_SET.has(item.category)
       ? (item.category as HostedWebAppCategory)
       : undefined;
@@ -132,9 +154,14 @@ export async function loadHostedWebApps(signal: AbortSignal): Promise<HostedWebA
   const apps: HostedWebAppEntry[] = [];
   const cursors = new Set<string>();
   let after: string | null = null;
+  let taxonomy: StorefrontHome['taxonomy'] | undefined;
   do {
     const page = await fetchDirectoryPage(after, signal);
-    apps.push(...hostedWebAppsFromProducts(page.products));
+    if (!after && page.version === 2) {
+      // Category labels are optional here. A temporary home-page failure must leave valid launch URLs usable.
+      taxonomy = await publicStorefrontDirectory.home(signal).then((home) => home.taxonomy, () => undefined);
+    }
+    apps.push(...hostedWebAppsFromProducts(page.products, taxonomy));
     after = page.next;
     if (after && cursors.has(after)) throw Error('Repeated directory cursor');
     if (after) cursors.add(after);
@@ -147,14 +174,15 @@ function copyForLocale(locale: 'zh' | 'en') {
   return (key: AccountCopyKey) => accountCenterCopy[key][index];
 }
 
-function categoryLabel(category: HostedWebAppCategory, locale: 'zh' | 'en'): string {
-  return HOSTED_CATEGORY_LABELS[category][locale === 'zh' ? 1 : 0];
+function categoryLabel(app: HostedWebAppEntry, locale: 'zh' | 'en'): string {
+  if (app.genre) return storefrontText(app.genre.label, locale);
+  return HOSTED_CATEGORY_LABELS[app.category as HostedWebAppCategory]?.[locale === 'zh' ? 1 : 0] ?? '';
 }
 
 function resolveAppSceneBadge(app: HostedWebAppEntry, locale: 'zh' | 'en'): string | null {
   const localizedTag = app.tags?.[locale]?.[0];
   if (localizedTag) return localizedTag;
-  if (app.category) return categoryLabel(app.category, locale);
+  if (app.category) return categoryLabel(app, locale);
   return null;
 }
 
@@ -290,7 +318,7 @@ export function AccountOverviewView({
   const { copyText: copyHandleText, status: handleCopyStatus } = useCopyFeedback(2000);
   const copiedHandle = handleCopyStatus === 'copied';
   const copyHandleFailed = handleCopyStatus === 'error';
-  const [selectedCategory, setSelectedCategory] = useState<'all' | HostedWebAppCategory>('all');
+  const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [failedIcons, setFailedIcons] = useState<Record<string, boolean>>({});
   const displayName = String(user.displayName || user.handle || c('profile'));
@@ -300,15 +328,17 @@ export function AccountOverviewView({
   const appsHref = withLocaleQuery('/apps', locale);
 
   const availableCategories = useMemo(() => {
-    const present = new Set<HostedWebAppCategory>();
+    const present = new Map<string, HostedWebAppEntry>();
     for (const app of hostedWebApps) {
-      if (app.category) present.add(app.category);
+      if (app.category && !present.has(app.category)) present.set(app.category, app);
     }
-    return HOSTED_WEB_APP_CATEGORIES.filter((cat) => present.has(cat));
+    const order = ([id, app]: [string, HostedWebAppEntry]) =>
+      app.genre?.display_order ?? HOSTED_WEB_APP_CATEGORIES.indexOf(id as HostedWebAppCategory);
+    return [...present].sort((a, b) => order(a) - order(b));
   }, [hostedWebApps]);
 
-  const activeCategory: 'all' | HostedWebAppCategory =
-    selectedCategory === 'all' || availableCategories.includes(selectedCategory)
+  const activeCategory =
+    selectedCategory === 'all' || availableCategories.some(([id]) => id === selectedCategory)
       ? selectedCategory
       : 'all';
 
@@ -317,13 +347,13 @@ export function AccountOverviewView({
     return hostedWebApps.filter((app) => {
       if (activeCategory !== 'all' && app.category !== activeCategory) return false;
       if (!query) return true;
-      const inName = app.displayName.toLowerCase().includes(query);
+      const inName = [app.displayName, ...Object.values(app.names ?? {})].some((name) => name.toLowerCase().includes(query));
       const inSummary =
         app.summary.zh.toLowerCase().includes(query)
         || app.summary.en.toLowerCase().includes(query);
       const inCategory = app.category
-        ? categoryLabel(app.category, 'zh').toLowerCase().includes(query)
-          || categoryLabel(app.category, 'en').toLowerCase().includes(query)
+        ? categoryLabel(app, 'zh').toLowerCase().includes(query)
+          || categoryLabel(app, 'en').toLowerCase().includes(query)
         : false;
       const inTags = [
         ...(app.tags?.zh ?? []),
@@ -477,7 +507,7 @@ export function AccountOverviewView({
                         <span>{c('overviewCategoryAll')}</span>
                         <span className="ac-category-count">{hostedWebApps.length}</span>
                       </button>
-                      {availableCategories.map((cat) => {
+                      {availableCategories.map(([cat, representative]) => {
                         const count = hostedWebApps.filter((item) => item.category === cat).length;
                         const active = activeCategory === cat;
                         return (
@@ -488,7 +518,7 @@ export function AccountOverviewView({
                             aria-pressed={active}
                             onClick={() => setSelectedCategory(cat)}
                           >
-                            <span>{categoryLabel(cat, locale)}</span>
+                            <span>{categoryLabel(representative, locale)}</span>
                             <span className="ac-category-count">{count}</span>
                           </button>
                         );
@@ -531,21 +561,23 @@ export function AccountOverviewView({
                 <div className="ac-launchpad-grid">
                   {filteredApps.map((app) => {
                     const badge = resolveAppSceneBadge(app, locale);
-                    const showIcon = Boolean(app.iconUrl && !failedIcons[app.slug]);
+                    const icon = app.icons?.[locale] ?? app.iconUrl;
+                    const name = storefrontText(app.names, locale) || app.displayName;
                     return (
                       <article className="ac-app-tile" key={app.slug}>
                         <div className="ac-app-tile-head">
                           <span className="ac-app-tile-icon-frame">
-                            {showIcon && app.iconUrl ? (
+                            {icon && !failedIcons[icon] ? (
                               <img
-                                src={app.iconUrl}
+                                src={icon}
+                                crossOrigin={icon.startsWith('https://media.nimi.ai/') ? 'anonymous' : undefined}
                                 alt=""
                                 width={48}
                                 height={48}
                                 className="ac-app-tile-icon"
                                 loading="lazy"
                                 decoding="async"
-                                onError={() => setFailedIcons((prev) => ({ ...prev, [app.slug]: true }))}
+                                onError={() => setFailedIcons((prev) => ({ ...prev, [icon]: true }))}
                               />
                             ) : (
                               <span className="ac-app-tile-icon ac-app-tile-icon--fallback" aria-hidden="true">
@@ -554,7 +586,7 @@ export function AccountOverviewView({
                             )}
                           </span>
                           <div className="ac-app-tile-meta">
-                            <strong>{app.displayName}</strong>
+                            <strong>{name}</strong>
                             {badge ? <span className="ac-app-tile-category">{badge}</span> : null}
                           </div>
                         </div>
@@ -566,7 +598,7 @@ export function AccountOverviewView({
                             className="ac-launch-link"
                             href={app.web.url}
                             rel="noreferrer"
-                            aria-label={`${c('overviewOpenAppAria')} ${app.displayName}`}
+                            aria-label={`${c('overviewOpenAppAria')} ${name}`}
                           >
                             <span>{c('overviewOpenInBrowser')}</span>
                             <ArrowUpRight size={14} aria-hidden="true" />

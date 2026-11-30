@@ -903,5 +903,29 @@
     "imageRetry": "重新加载",
     "devPreviewBanner": "本地开发预览模式：直接读取工作区文案与截图，最终发布以 nimi-app check 校验为准。",
     "devPreviewRefresh": "刷新预览"
+  },
+  "store": {
+    "shop": "商店",
+    "library": "我的应用库",
+    "downloads": "下载队列",
+    "allLocal": "我的应用",
+    "emptyLibrary": "安装或添加后的应用会显示在这里。",
+    "noTarget": "当前设备暂时没有可验证的安装版本。",
+    "openFailed": "暂时无法打开浏览器。",
+    "openZhiyu": "打开织羽",
+    "showWindow": "显示窗口",
+    "launch": "启动",
+    "install": "安装",
+    "checking": "正在检查本机版本…",
+    "update": "更新",
+    "web": "在浏览器打开",
+    "desktopVersion": "桌面版 v{{version}}",
+    "webPrerequisites": "网页版 v{{version}}。使用 AI 能力需主电脑在线且可直连，首次接入需在 Nimi Home 确认。",
+    "privateVersion": "在库中查看私有导入版本",
+    "developmentVersion": "在库中查看开发版本",
+    "models": "AI 模型",
+    "access": "Nimi Access",
+    "devPreview": "预览商店页",
+    "previewError": "商店预览暂不可用。请检查声明的图片和说明文件，或重新读取。"
   }
 }

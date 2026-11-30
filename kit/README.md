@@ -93,6 +93,7 @@ Kit provides shared UI surfaces for core Nimi capabilities:
 | `@nimiplatform/kit/features/model-config` | Multi-model routing preferences and capability binding panels |
 | `@nimiplatform/kit/features/model-picker` | Candidate discovery and selection UI; the owning feature supplies candidates and commits the choice |
 | `@nimiplatform/kit/features/agent-center` | Shared Agent settings and inspection views |
+| `@nimiplatform/kit/features/storefront` | Localized App discovery, capsule cards, product details and a keyboard- and touch-accessible poster gallery for Home and the public website |
 | `@nimiplatform/kit/features/agent-realtime` | Shared Agent realtime voice/text entry, headless session lifecycle, and browser/Electron media port |
 | `@nimiplatform/kit/features/generation` | Reusable generation panels, modality contracts (transcription, source separation, embeddings), and Job observation/cancellation helpers |
 | `@nimiplatform/kit/features/media` | Realm-managed media delivery components (`MediaImage`, `MediaAvatar`, `MediaVideo`) and headless candidate selection |

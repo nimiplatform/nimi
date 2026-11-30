@@ -343,7 +343,7 @@ function renderInertInline(text: string): Array<string | ReactElement> {
   return nodes;
 }
 
-function InertMarkdownBlocks({ content }: { content: string }) {
+export function InertMarkdownBlocks({ content }: { content: string }) {
   if (!content.trim()) return null;
   const lines = content.replace(/\r\n/g, '\n').split('\n');
   const blocks: Array<{ kind: 'h2' | 'h3' | 'li' | 'p'; text: string }> = [];

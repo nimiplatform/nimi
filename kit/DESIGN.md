@@ -238,7 +238,7 @@ Density modes are canonical composition guidance from `nimi-ui-compositions.yaml
   - Controls: common-button-height `32-36px`, primary-confirmation-height `38-40px`, field-height `34-38px`, icon-control `28-36px visible chrome with accessible hit target`.
   - Motion: rule `Functional transitions only; no decorative pulse or spin on operational failure, repair, or blocked states.`, banned-status-patterns `pulse, spin, float, decorative dot bounce`.
 - **Regular density:** Default Kit readability for ordinary app pages and shared primitives.
-  - Use for: Kit primitive defaults; Standard forms and mixed content panels; Onboarding steps before setup becomes an operational status surface; Help copy and low-density explanatory content.
+  - Use for: Kit primitive defaults; Standard forms and mixed content panels; App storefront catalog, capsule grids and experience posters; Onboarding steps before setup becomes an operational status surface; Help copy and low-density explanatory content.
   - Avoid for: Desktop high-frequency operational chrome; Runtime bootstrap, repair, blocked, diagnostics, settings, developer settings, and runtime configuration; Identity-led hero or cinematic presentation surfaces.
   - Typography: body `14px`, label `14-15px`, caption `12px`, section-title `16px`, page-title `24px max`.
   - Shape: card-panel-radius `12-16px`, modal-drawer-radius `16-20px`.
@@ -247,7 +247,7 @@ Density modes are canonical composition guidance from `nimi-ui-compositions.yaml
   - Motion: rule `Light elevation and useful transitions are allowed when they clarify grouping or state.`.
   - Admission: rule `Desktop surfaces must declare regular density at the registered page or composition boundary; baseline or secondary profile alone is not density authority.`.
 - **Expressive density:** Opt-in identity, content, and cinematic presentation moments.
-  - Use for: Profile, source, character, and world identity heroes; First-run brand moments before operational setup begins; Explicitly admitted cinematic or ambience surfaces.
+  - Use for: Profile, source, character, and world identity heroes; The App store spotlight and product detail artwork hero; First-run brand moments before operational setup begins; Explicitly admitted cinematic or ambience surfaces.
   - Avoid for: Runtime errors; Setup, repair, blocked, diagnostics, settings, developer settings, and runtime configuration; Ordinary shell chrome.
   - Typography: body `14-16px`, section-title `18-24px`, hero-title `30-48px only when identity or content presentation is the primary task`.
   - Shape: hero-radius `16-24px`, large-media-radius `16-24px`.

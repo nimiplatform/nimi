@@ -35,9 +35,10 @@ export function storefrontMediaExtension(mediaType) {
   throw new Error(`Unsupported storefront image media type: ${mediaType}`);
 }
 
-export function inspectStaticStorefrontImage(bytes, bounds, label = 'storefront image') {
-  if (!Buffer.isBuffer(bytes) || bytes.length === 0 || bytes.length > STOREFRONT_IMAGE_MAX_BYTES) {
-    throw new Error(`${label} must be a nonempty static WebP or PNG of at most ${STOREFRONT_IMAGE_MAX_BYTES} bytes`);
+export function inspectStaticStorefrontImage(bytes, bounds, label = 'storefront image', inspectPixels) {
+  const maxBytes = bounds.maxBytes ?? STOREFRONT_IMAGE_MAX_BYTES;
+  if (!Buffer.isBuffer(bytes) || bytes.length === 0 || bytes.length > maxBytes) {
+    throw new Error(`${label} must be a nonempty static WebP or PNG of at most ${maxBytes} bytes`);
   }
   const sha256 = createHash('sha256').update(bytes).digest('hex');
 
@@ -67,6 +68,7 @@ export function inspectStaticStorefrontImage(bytes, bounds, label = 'storefront 
     assertImageBounds(width, height, bounds, label);
     const decoded = PNG.sync.read(bytes, { checkCRC: true });
     if (decoded.width !== width || decoded.height !== height) throw new Error(`${label} PNG dimensions are inconsistent`);
+    inspectPixels?.(decoded.data, width, height);
     return { media_type: 'image/png', width, height, size: bytes.length, sha256 };
   }
 
@@ -107,14 +109,16 @@ export function inspectStaticStorefrontImage(bytes, bounds, label = 'storefront 
     if (!hasBitstream || width <= 0 || height <= 0) throw new Error(`${label} WebP is missing image bitstream or dimensions`);
     assertImageBounds(width, height, bounds, label);
     const { Transformer } = require('@napi-rs/image');
+    let pixels;
     try {
       const image = new Transformer(bytes);
-      const pixels = image.rawPixelsSync();
+      pixels = image.rawPixelsSync();
       const decoded = image.metadataSync();
       if (decoded.width !== width || decoded.height !== height || !pixels.length) throw new Error('invalid decoded image');
     } catch (cause) {
       throw new Error(`${label} WebP pixels could not be decoded`, { cause });
     }
+    inspectPixels?.(pixels, width, height);
     return { media_type: 'image/webp', width, height, size: bytes.length, sha256 };
   }
 

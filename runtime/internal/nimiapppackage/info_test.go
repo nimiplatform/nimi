@@ -14,6 +14,23 @@ import (
 	"testing"
 )
 
+func TestPrivateAppInfoReadsLocalizedTextWithoutStorefront(t *testing.T) {
+	info := testAppInfo(t)
+	info.Storefront = nil
+	info.Localization = &AppInfoLocalization{DefaultLocale: "en", Locales: map[string]AppInfoLocaleText{
+		"en": {DisplayName: "Garden", Summary: "A private journal.", IntroductionMarkdown: "# Your garden"},
+		"zh": {DisplayName: "花园", Summary: "私人手记。", IntroductionMarkdown: "# 我的花园"},
+	}}
+	got, err := ParseAppInfo(mustJSON(t, info))
+	if err != nil || got.Localization == nil || got.Localization.Locales["zh"].IntroductionMarkdown != "# 我的花园" || got.Storefront != nil {
+		t.Fatalf("offline text did not round trip: %v", err)
+	}
+	info.Localization.Locales["zh"] = AppInfoLocaleText{DisplayName: "花园", Summary: "私人手记。", IntroductionMarkdown: " "}
+	if _, err := ParseAppInfo(mustJSON(t, info)); !errors.Is(err, ErrInvalidPackage) {
+		t.Fatalf("expected an invalid blank introduction, got %v", err)
+	}
+}
+
 func TestAppInfoRejectsIncompleteDocumentsAndInvisibleArtwork(t *testing.T) {
 	for name, mutate := range map[string]func(*AppInfo){
 		"name":                    func(info *AppInfo) { info.DisplayName = "" },
@@ -194,16 +211,24 @@ func TestAppInfoStorefrontValidationAndFailClosed(t *testing.T) {
 	}
 
 	for name, mutate := range map[string]func(*AppInfoStorefront){
-		"unknown category":         func(sf *AppInfoStorefront) { sf.Category = "games" },
-		"default duplicates intro": func(sf *AppInfoStorefront) { l := sf.Locales["zh"]; l.IntroductionMarkdown = "dup"; sf.Locales["zh"] = l },
-		"cover too small":          func(sf *AppInfoStorefront) { sf.Media.Cover.Default.Width = 708; sf.Media.Cover.Default.Height = 357 },
-		"gallery too small":        func(sf *AppInfoStorefront) { sf.Media.Gallery[0].Default.Width = 600 },
-		"non-image gallery kind":   func(sf *AppInfoStorefront) { sf.Media.Gallery[0].Kind = "video" },
-		"unsupported media type":   func(sf *AppInfoStorefront) { sf.Media.Cover.Default.MediaType = "image/gif" },
-		"oversized image":          func(sf *AppInfoStorefront) { sf.Media.Cover.Default.Size = 512*1024 + 1 },
-		"bad sha256":               func(sf *AppInfoStorefront) { sf.Media.Cover.Default.SHA256 = "not-a-sha" },
-		"too many tags":            func(sf *AppInfoStorefront) { l := sf.Locales["zh"]; l.Tags = []string{"a", "b", "c", "d", "e", "f"}; sf.Locales["zh"] = l },
-		"duplicate tag":            func(sf *AppInfoStorefront) { l := sf.Locales["zh"]; l.Tags = []string{"a", "a"}; sf.Locales["zh"] = l },
+		"unknown category": func(sf *AppInfoStorefront) { sf.Category = "games" },
+		"default duplicates intro": func(sf *AppInfoStorefront) {
+			l := sf.Locales["zh"]
+			l.IntroductionMarkdown = "dup"
+			sf.Locales["zh"] = l
+		},
+		"cover too small":        func(sf *AppInfoStorefront) { sf.Media.Cover.Default.Width = 708; sf.Media.Cover.Default.Height = 357 },
+		"gallery too small":      func(sf *AppInfoStorefront) { sf.Media.Gallery[0].Default.Width = 600 },
+		"non-image gallery kind": func(sf *AppInfoStorefront) { sf.Media.Gallery[0].Kind = "video" },
+		"unsupported media type": func(sf *AppInfoStorefront) { sf.Media.Cover.Default.MediaType = "image/gif" },
+		"oversized image":        func(sf *AppInfoStorefront) { sf.Media.Cover.Default.Size = 512*1024 + 1 },
+		"bad sha256":             func(sf *AppInfoStorefront) { sf.Media.Cover.Default.SHA256 = "not-a-sha" },
+		"too many tags": func(sf *AppInfoStorefront) {
+			l := sf.Locales["zh"]
+			l.Tags = []string{"a", "b", "c", "d", "e", "f"}
+			sf.Locales["zh"] = l
+		},
+		"duplicate tag": func(sf *AppInfoStorefront) { l := sf.Locales["zh"]; l.Tags = []string{"a", "a"}; sf.Locales["zh"] = l },
 	} {
 		t.Run(name, func(t *testing.T) {
 			bad := testAppInfo(t)

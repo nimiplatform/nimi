@@ -52,7 +52,7 @@ The installable product follows a separate [release procedure](scripts/release/P
 
 ### Migration for the next component releases
 
-The local candidate versions for this migration are SDK `0.24.0-rc.12`, Kit `0.24.0-rc.19`, and App Tools `0.16.0-rc.16`.
+The storefront migration selects SDK `0.24.0-rc.13`, Kit and its native npm packages `0.24.0-rc.20`, App Tools `0.16.0-rc.17`, and the Vercel AI adapter `0.8.0-rc.2`. Earlier locally distributed candidates keep their original identity. Publish version-bound information readers before writing new packages. Verify the new dependency combination through a real App task on each supported carrier, then release software and storefront artwork on their own tag channels.
 
 Projects upgrading from the Tauri-era SDK (`0.24.0-rc.11`), Kit (`0.24.0-rc.18`) or App Tools (`0.16.0-rc.15`) should migrate before adopting these candidates. The last tagged Tauri shell crate is `nimi-shell-tauri/v0.11.1`. The workspace retirement in these candidates removed the Tauri shell, the legacy source SDKs and adapters, and Nimi2D together.
 

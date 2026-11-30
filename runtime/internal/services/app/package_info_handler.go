@@ -62,6 +62,15 @@ func appPackageInfoProjection(info nimiapppackage.AppInfo) *runtimev1.AppPackage
 		SafetyDeclaration: appSafetyDeclarationProjection(info.SafetyProfile),
 		Storefront:        appStorefrontProjection(info.Storefront),
 	}
+	if loc := info.Localization; loc != nil {
+		locales := make(map[string]*runtimev1.AppPackageLocaleText, len(loc.Locales))
+		for key, entry := range loc.Locales {
+			locales[key] = &runtimev1.AppPackageLocaleText{
+				DisplayName: entry.DisplayName, Summary: entry.Summary, IntroductionMarkdown: entry.IntroductionMarkdown,
+			}
+		}
+		result.Localization = &runtimev1.AppPackageLocalization{DefaultLocale: loc.DefaultLocale, Locales: locales}
+	}
 	for _, item := range info.StoragePolicy.OSStorageDisclosure {
 		result.OsStorageDisclosure = append(result.OsStorageDisclosure, &runtimev1.ApprovedAppCatalogStorageDisclosure{PathPattern: item.PathPattern, Purpose: item.Purpose, ExpectedSizeBand: item.ExpectedSizeBand})
 	}

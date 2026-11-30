@@ -1,0 +1,104 @@
+name: Release immutable Nimi storefront
+on:
+  push:
+    tags: ['storefront-v*', 'storefront-zhiyu-v*']
+permissions: {}
+concurrency:
+  group: storefront-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    if: (github.repository == 'nimiplatform/nimi' && startsWith(github.ref_name, 'storefront-zhiyu-v')) || (github.repository != 'nimiplatform/nimi' && startsWith(github.ref_name, 'storefront-v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Build the storefront at the tagged commit
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD "refs/remotes/origin/$DEFAULT_BRANCH"
+          if [[ "$GITHUB_REPOSITORY" == nimiplatform/nimi ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^storefront-zhiyu-v([1-9][0-9]*)$ ]]
+            app_dir=apps/zhiyu
+          else
+            [[ "$GITHUB_REF_NAME" =~ ^storefront-v([1-9][0-9]*)$ ]]
+            app_dir=.
+          fi
+          revision="${BASH_REMATCH[1]}"
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm --dir "$app_dir" exec nimi-app check --storefront --production
+          pnpm --dir "$app_dir" exec nimi-app pack --storefront --rev "$revision" --production --json > "$RUNNER_TEMP/storefront.json"
+          mkdir -p "$RUNNER_TEMP/release"
+          node --input-type=module - <<'NODE'
+          import { readFileSync, copyFileSync } from 'node:fs';
+          import { join, basename } from 'node:path';
+          const result = JSON.parse(readFileSync(join(process.env.RUNNER_TEMP, 'storefront.json'), 'utf8'));
+          for (const asset of [result.manifest, result.media_archive]) copyFileSync(asset.path, join(process.env.RUNNER_TEMP, 'release', basename(asset.path)));
+          NODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: upload
+        with:
+          name: storefront
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: release
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: 'release/*'
+      - name: Publish and verify both immutable assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          manifests=(release/*-storefront-*.json)
+          archives=(release/*-storefront-*-media.zip)
+          test "${#manifests[@]}" = 1 && test "${#archives[@]}" = 1
+          files=("${manifests[0]}" "${archives[0]}")
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --latest=false --title "$GITHUB_REF_NAME" --notes "Reviewed storefront input for $GITHUB_REF_NAME"
+          fi
+          if [[ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" == true ]]; then
+            for asset in "${files[@]}"; do
+              if gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "$(basename "$asset")" --dir "$RUNNER_TEMP"; then
+                cmp "$asset" "$RUNNER_TEMP/$(basename "$asset")"
+              else
+                gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "$asset"
+              fi
+            done
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+          fi
+          for asset in "${files[@]}"; do
+            for attempt in 1 2 3 4 5 6; do
+              if message=$(gh release verify-asset "$GITHUB_REF_NAME" "$asset" --repo "$GITHUB_REPOSITORY" 2>&1); then break; fi
+              echo "$message" >&2
+              if [[ "$message" != *"no attestations found for tag $GITHUB_REF_NAME ("* || "$attempt" == 6 ]]; then exit 1; fi
+              sleep 10
+            done
+          done

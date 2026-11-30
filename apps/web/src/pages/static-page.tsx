@@ -49,6 +49,10 @@ import {
   useResolvedPublicLinks,
 } from './public-site-shell.js';
 import { usePublicPageLocale } from './use-page-locale.js';
+import { publicStorefrontDirectory } from './storefront/web-storefront-api.js';
+import type { StorefrontHome } from '@nimiplatform/kit/core/storefront';
+
+const StorefrontPage = lazy(() => import('./storefront/public-storefront-page.js').then(module => ({ default:module.PublicStorefrontPage })));
 
 const DownloadPage = lazy(async () => {
   const module = await import('./release-pages.js');
@@ -1045,14 +1049,39 @@ function AppsPageInner({
   );
 }
 
-function AppsPage({ slug }: { slug?: string }) {
+export function TransitionalAppsPage() {
+  const { slug } = useParams<{ slug?: string }>();
   const [locale, setLocale] = usePublicPageLocale();
   const demo = useMemo(() => createCoreHeroDemo(locale), [locale]);
-
   return (
     <HeroDemoSessionProvider key={locale} demo={demo}>
       <AppsPageInner slug={slug} locale={locale} onLocaleChange={setLocale} />
     </HeroDemoSessionProvider>
+  );
+}
+
+function AppsPage({ slug }: { slug?: string }) {
+  const [locale, setLocale] = usePublicPageLocale();
+  const [directory, setDirectory] = useState<StorefrontHome | 'legacy' | 'unavailable' | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    publicStorefrontDirectory.home(controller.signal).then((home) => {
+      if (!controller.signal.aborted) setDirectory(home);
+    }).catch((reason: unknown) => {
+      if (!controller.signal.aborted) setDirectory(reason instanceof Error && reason.message === 'storefront-not-found' ? 'legacy' : 'unavailable');
+    });
+    return () => controller.abort();
+  }, []);
+  if (directory === 'legacy') return <TransitionalAppsPage />;
+  const zh = locale === 'zh';
+  const loading = (
+    <PublicSiteShell activePath="/apps" locale={locale} onLocaleChange={setLocale} shellClassName="public-storefront-shell" mainClassName="public-storefront-page">
+      <h1>{zh ? '应用商店' : 'App Store'}</h1>
+      <p role="status" aria-busy="true">{slug ? (zh ? '正在读取应用详情…' : 'Loading app details…') : (zh ? '正在读取应用…' : 'Loading apps…')}</p>
+    </PublicSiteShell>
+  );
+  return directory === null ? loading : (
+    <Suspense fallback={loading}><StorefrontPage slug={slug} locale={locale} onLocaleChange={setLocale} initialHome={directory === 'unavailable' ? undefined : directory} /></Suspense>
   );
 }
 

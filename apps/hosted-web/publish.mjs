@@ -8,6 +8,7 @@ import { readNimiAppArchive } from '../../app-tools/lib/app-pack.mjs';
 import { validateAppInfo } from '../../app-tools/lib/app-info.mjs';
 import { collectStorefrontImageRefs, storefrontMediaExtension } from '../../app-tools/lib/storefront-media.mjs';
 import { compareSemverDesc } from './semver.mjs';
+import { migratePublicStorefrontTables, syncPublicStorefronts } from './storefront-publish-v2.mjs';
 
 export { compareSemverDesc };
 
@@ -203,6 +204,9 @@ export async function reconcilePolicies(root, sha, store, confirmHead = liveHead
     const targets = nativeTargets(index.apps[id]);
     const targetVersions = nativeTargetVersions(index.apps[id]);
     const caps = web?.capability_contract_refs ?? [];
+    const reviewedSummary = p.summary ?? (p.visibility === 'public' && p.schema_version === 2
+      ? (await readJson(root, 'projections/catalog/v2/apps/' + p.slug + '.json')).product.summaries
+      : {});
     const values = [
       p.slug,
       id,
@@ -210,8 +214,8 @@ export async function reconcilePolicies(root, sha, store, confirmHead = liveHead
       p.publisher,
       p.repository,
       p.license,
-      p.summary.en,
-      p.summary.zh,
+      reviewedSummary.en ?? '',
+      reviewedSummary.zh ?? '',
       JSON.stringify(targets),
       JSON.stringify(targetVersions),
       JSON.stringify(caps),
@@ -411,6 +415,7 @@ export async function migrateStorefrontSchema(root, sha, store, confirmHead = li
   if (!existingSfCols.has('capabilities_json')) {
     await store.query('ALTER TABLE storefront_catalog ADD COLUMN capabilities_json TEXT NOT NULL DEFAULT \'[]\'');
   }
+  await migratePublicStorefrontTables(store);
   await reconcilePolicies(root, sha, store, confirmHead, { refreshAll: true });
 }
 
@@ -428,7 +433,8 @@ function selectBaselineTarget(targets) {
 
 function resolveStorefrontCardSummaries(info, product) {
   if (!info.storefront) {
-    return { en: product.summary.en, zh: product.summary.zh };
+    return { en: info.localization?.locales?.en?.summary ?? product.summary?.en ?? info.summary,
+      zh: info.localization?.locales?.zh?.summary ?? product.summary?.zh ?? info.summary };
   }
   const defaultLocale = info.storefront.default_locale;
   const locales = info.storefront.locales || {};
@@ -651,6 +657,7 @@ export async function syncStorefronts(
           admission_trust_tier: descriptor.admission?.trust_tier ?? null,
           icon_asset: iconAsset,
           ...(info.storefront ? { storefront: info.storefront } : {}),
+          ...(info.localization ? { localization: info.localization } : {}),
         };
         await store.put(
           `storefront-docs/${appId}/${version}.json`,
@@ -719,7 +726,10 @@ async function main() {
     sha = git(root, 'rev-parse', 'HEAD');
   if (mode === 'migrate') return migrateStorefrontSchema(root, sha, store);
   if (mode === 'policy') return reconcilePolicies(root, sha, store);
-  if (mode === 'storefront') return syncStorefronts(root, sha, store);
+  if (mode === 'storefront') {
+    await syncStorefronts(root, sha, store);
+    return syncPublicStorefronts(root, sha, store, { head: liveHead, download: fetchBundle });
+  }
   let after = '',
     failed = false;
   for (;;) {

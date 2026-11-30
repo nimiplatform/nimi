@@ -2,6 +2,10 @@
 
 # Changelog
 
+## 0.24.0-rc.20 — Storefront release candidate
+
+The public core/storefront entry validates read-only directory responses and selects localized copy and artwork. The features/storefront entry provides browser- and Home-neutral catalog cards, featured artwork and experience poster navigation. Native consumers use the matching Windows x64 or macOS arm64 package and SDK 0.24.0-rc.13.
+
 ## 0.24.0-rc.19 — Local candidate
 
 The Kit package targets SDK `^0.24.0-rc.12` and matching `0.24.0-rc.19` native carriers. Native Apps importing `./shell/renderer/tauri` must move to the Electron renderer integration. See the [component migration notes](../RELEASE.md#migration-for-the-next-component-releases).

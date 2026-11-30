@@ -135,14 +135,14 @@ describe('Desktop Apps Storefront projection', () => {
     assert.equal(zh.displayName, '时镜');
     assert.equal(zh.summary, '个人节律观察。');
     assert.equal(zh.introductionMarkdown, '# 时镜\n\n中文介绍。');
-    assert.equal(zh.coverUrl, `https://nimi.ai/.well-known/nimi-apps/media/nimi.shijing/${'a'.repeat(64)}.webp`);
+    assert.equal(zh.coverUrl, `https://media.nimi.ai/nimi.shijing/${'a'.repeat(64)}.webp`);
     assert.equal(zh.gallery[0]?.caption, '日镜');
 
     const en = resolvePackageStorefrontView(verified, 'en-US');
     assert.equal(en.displayName, 'ShiJing');
     assert.equal(en.summary, 'Personal rhythm companion.');
     assert.equal(en.introductionMarkdown, '# ShiJing\n\nEnglish intro.');
-    assert.equal(en.coverUrl, `https://nimi.ai/.well-known/nimi-apps/media/nimi.shijing/${'b'.repeat(64)}.webp`);
+    assert.equal(en.coverUrl, `https://media.nimi.ai/nimi.shijing/${'b'.repeat(64)}.webp`);
     assert.equal(en.gallery[0]?.caption, 'Day Lens');
   });
 
@@ -154,6 +154,26 @@ describe('Desktop Apps Storefront projection', () => {
     assert.equal(en.coverUrl, null);
     assert.deepEqual(en.gallery, []);
     assert.equal(resolveEntryOrigin(imported), null);
+  });
+
+  it('reads exact, base and default package languages offline without a public storefront', () => {
+    const base = makeEntry('user_imported', false);
+    const text = (name: string) => ({ displayName: name, summary: name + ' summary', introductionMarkdown: '# ' + name });
+    const imported: DesktopAppsEntry = {
+      ...base,
+      appInfo: {
+        ...base.appInfo!,
+        storefront: undefined,
+        localization: { defaultLocale: 'zh', locales: { zh: text('时镜'), 'zh-HK': text('時鏡'), en: text('ShiJing') } },
+      },
+    };
+    for (const [lang, name] of [['zh-HK', '時鏡'], ['en-US', 'ShiJing'], ['ja', '时镜']] as const) {
+      const view = resolvePackageStorefrontView(imported, lang);
+      assert.equal(view.displayName, name);
+      assert.equal(view.introductionMarkdown, '# ' + name);
+      assert.equal(view.coverUrl, null);
+      assert.deepEqual(view.gallery, []);
+    }
   });
 
   it('never falls back missing offline origin to community', () => {

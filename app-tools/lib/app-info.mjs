@@ -1,7 +1,9 @@
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-042a
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-043a
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-042d
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { readAppResource as resource } from './app-resources.mjs';
+import { packageLocalizationFromSource } from './storefront-source.mjs';
 import path from 'node:path';
 import { readAppIcon, validateAppIcon } from './app-icons.mjs';
 export { validateAppIcon } from './app-icons.mjs';
@@ -26,7 +28,7 @@ export const APP_INTRODUCTION_FILE = 'NIMI_APP.md';
 export const APP_INFO_FIELDS = Object.freeze([
   'format', 'app_id', 'version', 'target_id', 'display_name', 'summary', 'icon', 'readme_markdown', 'release_notes_markdown',
   'license', 'app_access', 'capability_contract_refs', 'required_standardized_feature_refs', 'storage_policy', 'author',
-  'homepage_url', 'support_url', SAFETY_PROFILE_FIELD, 'storefront',
+  'homepage_url', 'support_url', SAFETY_PROFILE_FIELD, 'storefront', 'localization',
 ]);
 // Declaration fields that App Tools projects from nimi.app.yaml into the
 // archive declaration and that Registry compares against the candidate.
@@ -114,6 +116,7 @@ export function validateAppInfo(info) {
   https(info.support_url, 'support_url');
   safetyProfile(info[SAFETY_PROFILE_FIELD], 'App info');
   if (info.storefront !== undefined) validateAppInfoStorefront(info.storefront);
+  if (info.localization !== undefined) validateAppLocalization(info.localization);
   if (Buffer.byteLength(JSON.stringify(info)) > APP_INFO_MAX_BYTES) throw new Error('App info exceeds 1 MiB');
   return info;
 }
@@ -123,6 +126,29 @@ function validLocale(value, label) {
     throw new Error(`${label} must be a valid locale tag (e.g. en, zh)`);
   }
   return value;
+}
+
+function validateAppLocalization(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || Object.keys(value).some((key) => !['default_locale', 'locales'].includes(key))) {
+    throw new Error('App info localization has invalid fields');
+  }
+  validLocale(value.default_locale, 'localization.default_locale');
+  if (!value.locales || typeof value.locales !== 'object' || Array.isArray(value.locales)) {
+    throw new Error('App info localization.locales must be a language map');
+  }
+  const entries = Object.entries(value.locales);
+  if (entries.length < 1 || entries.length > 16) throw new Error('App info localization needs 1–16 locales');
+  for (const [lang, entry] of entries) {
+    validLocale(lang, 'localization.locales key');
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)
+      || Object.keys(entry).some((key) => !['display_name', 'summary', 'introduction_markdown'].includes(key))) {
+      throw new Error(`App info localization.locales.${lang} has invalid fields`);
+    }
+    text(entry.display_name, `localization.locales.${lang}.display_name`, 120);
+    text(entry.summary, `localization.locales.${lang}.summary`, 280);
+    text(entry.introduction_markdown, `localization.locales.${lang}.introduction_markdown`, 96 * 1024, true);
+  }
 }
 
 function validateImageRef(ref, bounds, label) {
@@ -264,6 +290,9 @@ export function validateAppInfoStorefront(storefront) {
 export function readAppStorefront(root, manifest) {
   const raw = manifest?.metadata?.storefront;
   if (raw === undefined) return { storefront: undefined, mediaEntries: new Map() };
+  if (raw?.schema_version === 2) {
+    return { localization: packageLocalizationFromSource(root, manifest), storefront: undefined, mediaEntries: new Map() };
+  }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('metadata.storefront must be an object');
   for (const key of Object.keys(raw)) {
     if (!['category', 'default_locale', 'locales', 'media'].includes(key)) {
@@ -395,21 +424,6 @@ export function readAppStorefront(root, manifest) {
   return { storefront, mediaEntries };
 }
 
-function resource(root, relative, label, maxBytes) {
-  if (typeof relative !== 'string' || path.isAbsolute(relative) || relative.includes('\\')
-    || relative.split('/').some((part) => !part || part === '.' || part === '..')) throw new Error(`metadata.${label} must name an App-relative resource`);
-  const file = path.join(root, relative);
-  const field = label === 'license' ? 'App license' : label === 'introduction' ? APP_INTRODUCTION_FILE : `metadata.${label}`;
-  try {
-    const stat = lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size === 0 || stat.size > maxBytes) throw new Error(`must be a nonempty regular file of at most ${maxBytes} bytes`);
-    return readFileSync(file);
-  } catch (error) {
-    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') throw new Error(`${field} resource is missing: ${relative}`);
-    throw new Error(`${field} resource ${relative}: ${error.message}`, { cause: error });
-  }
-}
-
 export function readAppIntroduction(root, manifest) {
   if (manifest?.metadata && Object.hasOwn(manifest.metadata, 'readme')) {
     throw new Error('metadata.readme is not supported; put the user introduction in root NIMI_APP.md and remove metadata.readme');
@@ -430,10 +444,10 @@ export function readAppInfo(root, targetId) {
   const metadata = manifest.metadata;
   if (!metadata || typeof metadata !== 'object') throw new Error('nimi.app.yaml metadata is required for distribution (summary, icon)');
   const readText = (relative, label, max) => new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(resource(root, relative, label, max));
-  const { storefront } = readAppStorefront(root, manifest);
+  const { storefront, localization } = readAppStorefront(root, manifest);
   const info = validateAppInfo({
     format: 'nimi.app-info/v1', app_id: manifest.app_id, version: manifest.version, target_id: targetId,
-    display_name: manifest.display_name, summary: metadata.summary,
+    display_name: manifest.display_name, summary: metadata.summary ?? localization?.locales[localization.default_locale]?.summary,
     icon: { media_type: 'image/png', data_base64: readAppIcon(root).toString('base64') },
     readme_markdown: readAppIntroduction(root, manifest),
     release_notes_markdown: metadata.release_notes === undefined ? '' : readText(metadata.release_notes, 'release_notes', 32 * 1024),
@@ -445,6 +459,7 @@ export function readAppInfo(root, targetId) {
     author: metadata.author || '', homepage_url: https(metadata.homepage_url, 'homepage_url'), support_url: https(metadata.support_url, 'support_url'),
     ...(manifest[SAFETY_PROFILE_FIELD] === undefined ? {} : { [SAFETY_PROFILE_FIELD]: normalizeSafetyProfile(manifest[SAFETY_PROFILE_FIELD]) }),
     ...(storefront === undefined ? {} : { storefront }),
+    ...(localization === undefined ? {} : { localization }),
   });
   const submissionPath = path.join(root, '.nimi/admission/submission.yaml');
   if (existsSync(submissionPath)) {

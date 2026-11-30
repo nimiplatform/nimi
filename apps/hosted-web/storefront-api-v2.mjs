@@ -1,0 +1,294 @@
+import { compareSemverDesc } from './semver.mjs';
+
+const root = '/.well-known/nimi-apps';
+const validSlug = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
+const select =
+  'SELECT c.*,p.blocked AS live_blocked,p.source_active,p.active_version,p.ready,p.pc_target_versions_json FROM storefront_products_v2 c JOIN products p ON p.app_id=c.app_id';
+const orderColumns = {
+  featured: ['featured_rank', 'ASC'],
+  updated: ['updated_at', 'DESC'],
+  name: ['sort_name', 'ASC'],
+};
+function json(value, status, method) {
+  return new Response(method === 'HEAD' ? null : JSON.stringify(value), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Access-Control-Allow-Origin': '*',
+    },
+  });
+}
+function card(row) {
+  const p = JSON.parse(row.card_json),
+    blocked = Boolean(row.live_blocked);
+  const policyVersions = blocked ? {} : JSON.parse(row.pc_target_versions_json || '{}');
+  const releases = {};
+  for (const [target, version] of Object.entries(policyVersions)) {
+    releases[target] =
+      p.pc_target_releases[target]?.version === version ? p.pc_target_releases[target] : { version };
+  }
+  const displayed = Object.values(policyVersions).sort(compareSemverDesc)[0] ?? null;
+  const web =
+    !blocked && row.source_active && row.ready && row.active_version
+      ? { url: 'https://' + p.slug + '.nimi.xyz/', version: row.active_version }
+      : null;
+  return {
+    ...p,
+    blocked,
+    pc_targets: Object.keys(releases),
+    pc_target_releases: releases,
+    displayed_version: displayed,
+    web,
+    media: blocked ? null : p.media,
+    has_storefront: !blocked && p.has_storefront,
+    safety_summary: !blocked && p.safety_summary?.version === displayed ? p.safety_summary : null,
+  };
+}
+const cursorEncode = (obj) =>
+  btoa(Array.from(new TextEncoder().encode(JSON.stringify(obj)), (b) => String.fromCharCode(b)).join(''))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/u, '');
+function cursorDecode(s) {
+  if (!/^[A-Za-z0-9_-]{1,2048}$/u.test(s)) return null;
+  try {
+    return JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(
+        Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0)),
+      ),
+    );
+  } catch {
+    return null;
+  }
+}
+function requestFilter(url) {
+  const p = url.searchParams;
+  const sort = p.get('sort') ?? 'featured',
+    carrier = p.get('carrier') || '',
+    os = p.get('os') || '';
+  const origin = p.get('origin') || '',
+    genre = p.get('genre') || '',
+    tag = p.get('tag') || '',
+    q = (p.get('q') || '').trim().toLowerCase();
+  const ls = p.get('limit') ?? '50',
+    limit = Number(ls);
+  if (
+    !Object.hasOwn(orderColumns, sort) ||
+    !['', 'desktop', 'hosted-web', 'bundled'].includes(carrier) ||
+    !['', 'windows', 'macos'].includes(os) ||
+    !['', 'nimi-official', 'open-source-adapted', 'community'].includes(origin) ||
+    (genre && !validSlug.test(genre)) ||
+    (tag && !validSlug.test(tag)) ||
+    q.length > 160 ||
+    !/^[1-9][0-9]?$/u.test(ls) ||
+    limit > 50
+  )
+    return null;
+  return { sort, carrier, os, origin, genre, tag, q, limit };
+}
+async function list(url, rev, db, method) {
+  const f = requestFilter(url);
+  if (!f) return json({ error: 'invalid_filter' }, 400, method);
+  const [column, direction] = orderColumns[f.sort];
+  const conditions = ['c.revision=?', 'p.visible=1', 'p.blocked=0'],
+    args = [rev];
+  if (f.q) {
+    conditions.push('instr(c.search_text,?)>0');
+    args.push(f.q);
+  }
+  if (f.origin) {
+    conditions.push('p.origin=?');
+    args.push(f.origin);
+  }
+  for (const [field, value] of [
+    ['genres_json', f.genre],
+    ['tags_json', f.tag],
+    ['modes_json', f.carrier],
+  ]) {
+    if (value) {
+      conditions.push('EXISTS(SELECT 1 FROM json_each(c.' + field + ') WHERE value=?)');
+      args.push(value);
+    }
+  }
+  if (f.carrier === 'hosted-web')
+    conditions.push('p.ready=1 AND p.source_active=1 AND p.active_version IS NOT NULL');
+  if (f.os) {
+    conditions.push(
+      "EXISTS(SELECT 1 FROM json_each(p.pc_target_versions_json) WHERE key='desktop-universal' OR key=?)",
+    );
+    args.push(f.os === 'windows' ? 'windows-x86_64' : 'macos-aarch64');
+  }
+  const scope = [rev, f.sort, f.carrier, f.os, f.origin, f.genre, f.tag, f.q];
+  if (url.searchParams.has('after')) {
+    const cursor = cursorDecode(url.searchParams.get('after'));
+    if (
+      !cursor ||
+      JSON.stringify(cursor.scope) !== JSON.stringify(scope) ||
+      !validSlug.test(cursor.slug) ||
+      (f.sort === 'featured' ? !Number.isSafeInteger(cursor.value) : typeof cursor.value !== 'string')
+    )
+      return json({ error: 'invalid_cursor' }, 400, method);
+    conditions.push(
+      '(c.' + column + (direction === 'DESC' ? ' < ?' : ' > ?') + ' OR (c.' + column + '=? AND c.slug>?))',
+    );
+    args.push(cursor.value, cursor.value, cursor.slug);
+  }
+  const { results } = await db
+    .prepare(
+      select +
+        ' WHERE ' +
+        conditions.join(' AND ') +
+        ' ORDER BY c.' +
+        column +
+        ' ' +
+        direction +
+        ',c.slug ASC LIMIT ?',
+    )
+    .bind(...args, f.limit + 1)
+    .all();
+  const rows = results.slice(0, f.limit),
+    last = rows.at(-1);
+  const next =
+    results.length > f.limit ? cursorEncode({ scope, value: last[column], slug: last.slug }) : null;
+  return json({ schema_version: 2, revision: rev, products: rows.map(card), next }, 200, method);
+}
+async function home(rev, db, method) {
+  const [h, t] = await Promise.all([
+    db.prepare('SELECT document_json FROM storefront_home WHERE revision=?').bind(rev).first(),
+    db.prepare('SELECT document_json FROM storefront_taxonomy WHERE revision=?').bind(rev).first(),
+  ]);
+  if (!h || !t) return json({ error: 'catalog_unavailable' }, 503, method);
+  const editorial = JSON.parse(h.document_json),
+    now = Date.now();
+  const publicWhere = ' WHERE c.revision=? AND p.visible=1 AND p.blocked=0 AND c.detail_key IS NOT NULL';
+  async function pinned(ids) {
+    if (!ids.length) return [];
+    const { results } = await db
+      .prepare(select + publicWhere + ' AND c.app_id IN (SELECT value FROM json_each(?))')
+      .bind(rev, JSON.stringify(ids))
+      .all();
+    const byId = new Map(results.map((r) => [r.app_id, card(r)]));
+    return ids.map((id) => byId.get(id)).filter(Boolean);
+  }
+  const spots = editorial.hero_spotlight.filter(
+    (s) => (!s.starts_at || Date.parse(s.starts_at) <= now) && (!s.ends_at || Date.parse(s.ends_at) > now),
+  );
+  const featured = new Map((await pinned(spots.map((s) => s.app_id))).map((p) => [p.app_id, p]));
+  const shelves = [];
+  for (const shelf of editorial.shelves) {
+    let items;
+    if (shelf.app_ids?.length) items = await pinned(shelf.app_ids);
+    else {
+      let where = publicWhere,
+        order = 'c.featured_rank,c.slug';
+      const args = [rev];
+      if (shelf.genre_id) {
+        where += ' AND EXISTS(SELECT 1 FROM json_each(c.genres_json) WHERE value=?)';
+        args.push(shelf.genre_id);
+      }
+      if (shelf.kind === 'instant-web-play')
+        where += ' AND p.ready=1 AND p.source_active=1 AND p.active_version IS NOT NULL';
+      if (shelf.kind === 'bundled-core')
+        where += " AND EXISTS(SELECT 1 FROM json_each(c.modes_json) WHERE value='bundled')";
+      if (shelf.kind === 'new-releases') order = "json_extract(c.card_json,'$.published_at') DESC,c.slug";
+      const { results } = await db
+        .prepare(select + where + ' ORDER BY ' + order + ' LIMIT ?')
+        .bind(...args, shelf.max_items)
+        .all();
+      items = results.map(card);
+    }
+    if (shelf.kind === 'instant-web-play') items = items.filter((p) => p.web);
+    if (shelf.kind === 'bundled-core') items = items.filter((p) => p.distribution_modes.includes('bundled'));
+    if (shelf.genre_id)
+      items = items.filter(
+        (p) => p.primary_genre === shelf.genre_id || p.secondary_genres.includes(shelf.genre_id),
+      );
+    if (items.length) shelves.push({ ...shelf, items: items.slice(0, shelf.max_items) });
+  }
+  return json(
+    {
+      schema_version: 2,
+      revision: rev,
+      taxonomy: JSON.parse(t.document_json),
+      hero_spotlight: spots
+        .filter((s) => featured.has(s.app_id))
+        .map((s) => ({ ...s, slug: featured.get(s.app_id).slug, product: featured.get(s.app_id) })),
+      shelves,
+    },
+    200,
+    method,
+  );
+}
+export async function publicStorefrontResponse(url, method, db, bucket) {
+  const state = await db.prepare('SELECT revision FROM storefront_active_catalog WHERE singleton=1').first();
+  if (!state) return json({ error: 'catalog_pending' }, 503, method);
+  const rev = state.revision;
+  if (url.pathname === root) return list(url, rev, db, method);
+  if (url.pathname === root + '/home') return home(rev, db, method);
+  const key = url.pathname.slice(root.length + 1);
+  if (!url.pathname.startsWith(root + '/') || !validSlug.test(key))
+    return json({ error: 'not_found' }, 404, method);
+  const row = await db
+    .prepare(select + ' WHERE c.revision=? AND p.visible=1 AND c.slug=?')
+    .bind(rev, key)
+    .first();
+  if (!row) return json({ error: 'product_not_found' }, 404, method);
+  const p = card(row);
+  if (p.blocked)
+    return json(
+      {
+        schema_version: 2,
+        ...p,
+        detail_status: 'blocked',
+        publisher: null,
+        storefront: null,
+        technical: null,
+      },
+      200,
+      method,
+    );
+  const version = url.searchParams.get('version') ?? p.displayed_version;
+  if (version && !Object.values(p.pc_target_releases).some((t) => t.version === version))
+    return json({ error: 'version_not_found' }, 404, method);
+  const [pub, doc, native] = await Promise.all([
+    row.publisher_id
+      ? db
+          .prepare('SELECT document_json FROM storefront_publishers WHERE revision=? AND publisher_id=?')
+          .bind(rev, row.publisher_id)
+          .first()
+      : null,
+    row.detail_key ? bucket.get(row.detail_key) : null,
+    version ? bucket.get('storefront-docs/' + p.app_id + '/' + version + '.json') : null,
+  ]);
+  const nativeInfo = native ? JSON.parse(await native.text()) : null;
+  let technical = null;
+  if (nativeInfo) {
+    const { storefront: _oldMarketing, icon_asset: _oldIcon, ...facts } = nativeInfo;
+    technical = { ...facts, pc_target_releases: p.pc_target_releases };
+  }
+  const storefront = doc ? JSON.parse(await doc.text()) : null;
+  const status =
+    (row.detail_key && !doc) || (version && !native)
+      ? 'pending'
+      : storefront
+        ? technical
+          ? 'published'
+          : 'storefront_only'
+        : technical
+          ? 'published'
+          : 'product_only';
+  return json(
+    {
+      schema_version: 2,
+      ...p,
+      detail_status: status,
+      publisher: pub ? JSON.parse(pub.document_json) : null,
+      storefront,
+      technical,
+    },
+    200,
+    method,
+  );
+}

@@ -903,5 +903,29 @@
     "imageRetry": "Retry",
     "devPreviewBanner": "Local development preview: reads workspace copy and images directly. Final publishing is gated by nimi-app check.",
     "devPreviewRefresh": "Refresh preview"
+  },
+  "store": {
+    "shop": "App Store",
+    "library": "My library",
+    "downloads": "Downloads",
+    "allLocal": "My apps",
+    "emptyLibrary": "Apps you install or add will appear here.",
+    "noTarget": "A verified installation for this device is not available.",
+    "openFailed": "The browser could not be opened.",
+    "openZhiyu": "Open Zhiyu",
+    "showWindow": "Show window",
+    "launch": "Launch",
+    "install": "Install",
+    "checking": "Checking this device…",
+    "update": "Update",
+    "web": "Open in browser",
+    "desktopVersion": "Desktop v{{version}}",
+    "webPrerequisites": "Web v{{version}}. AI features require your main PC online and reachable. Confirm first access in Nimi Home.",
+    "privateVersion": "View private copy in library",
+    "developmentVersion": "View development copy in library",
+    "models": "AI models",
+    "access": "Nimi Access",
+    "devPreview": "Preview store page",
+    "previewError": "The declared storefront preview could not be loaded. Check the source files or retry."
   }
 }

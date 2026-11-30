@@ -4126,6 +4126,7 @@
         "use_for": [
           "Kit primitive defaults",
           "Standard forms and mixed content panels",
+          "App storefront catalog, capsule grids and experience posters",
           "Onboarding steps before setup becomes an operational status surface",
           "Help copy and low-density explanatory content"
         ],
@@ -4169,6 +4170,7 @@
         "intent": "Opt-in identity, content, and cinematic presentation moments.",
         "use_for": [
           "Profile, source, character, and world identity heroes",
+          "The App store spotlight and product detail artwork hero",
           "First-run brand moments before operational setup begins",
           "Explicitly admitted cinematic or ambience surfaces"
         ],

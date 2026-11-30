@@ -1,4 +1,5 @@
 import { hasElectronInvoke } from '@nimiplatform/kit/shell/renderer/bridge';
+import type { StorefrontPreview } from '@nimiplatform/kit/core/storefront';
 import { invokeChecked } from '../../bridge/runtime-bridge/invoke.js';
 import type {
   LocalDevelopmentRegistration,
@@ -125,6 +126,7 @@ export type LocalDevelopmentProjectStorefrontGalleryItem = {
 };
 
 export type LocalDevelopmentProjectStorefront = {
+  readonly preview?: StorefrontPreview;
   readonly category: string;
   readonly defaultLocale: string;
   readonly locales: readonly LocalDevelopmentProjectStorefrontLocale[];

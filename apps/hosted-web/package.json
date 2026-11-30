@@ -10,6 +10,7 @@
     "miniflare": "5.20260828.0-alpha"
   },
   "dependencies": {
+    "@napi-rs/image": "1.16.0",
     "aws4fetch": "1.0.20"
   }
 }

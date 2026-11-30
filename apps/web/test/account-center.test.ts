@@ -324,6 +324,34 @@ test('launchpad follows directory cursors and requires an explicit unblocked rel
   assert.equal(urls.length, 2);
 });
 
+test('the launchpad follows a v2 cursor, localizes games and keeps only eligible web actions', async (t) => {
+  const genre = { id:'ai-games', slug:'ai-games', label:{ en:'Games', zh:'游戏' }, description:{en:'Play', zh:'游玩'}, icon_token:'gamepad', display_order:1 };
+  const tag = {id:'adventure', label:{en:'Adventure',zh:'冒险'}, group:'experience'};
+  const card = {
+    app_id:'studio.garden', slug:'garden', publisher_id:'studio', display_name:'Garden', names:{en:'Garden',zh:'花园'},
+    taglines:{}, summaries:{en:'Visit a garden',zh:'游览花园'}, default_locale:'en', origin:'community', upstream:null,
+    distribution_modes:['hosted-web'], bundled_target:null, pc_targets:[], pc_target_releases:{}, displayed_version:null,
+    web:{url:'https://garden.nimi.xyz/',version:'1.1.0'}, capabilities:[], primary_genre:'ai-games', secondary_genres:[],
+    tag_ids:['adventure'], accent_color:null, surface_tone:null, has_storefront:false, active_revision:null, updated_at:null,
+    blocked:false, media:null, license:'MIT',repository:'https://github.com/studio/garden',safety_summary:null,
+  };
+  const cursor = 'R2F0ZV9BRDU6MTIz-AB_9';
+  const urls: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (url:string) => {
+    urls.push(url);
+    if (url.endsWith('/home')) return Response.json({schema_version:2,revision:'a'.repeat(64),taxonomy:{genres:[genre],tags:[tag]},hero_spotlight:[],shelves:[]});
+    if (url.endsWith('?after='+cursor)) return Response.json({schema_version:2,products:[{...card,blocked:true},{...card,web:null}],next:null});
+    return Response.json({schema_version:2,products:[card,{...card,web:{url:'https://other.nimi.xyz/',version:'1'}}],next:cursor});
+  });
+  const [app,...rest] = await loadHostedWebApps(new AbortController().signal);
+  assert.equal(rest.length,0);
+  assert.equal(app?.names?.zh,'花园');
+  assert.equal(app?.genre?.label.en,'Games');
+  assert.deepEqual(app?.tags,{en:['Adventure'],zh:['冒险']});
+  assert.equal(app?.web.url,'https://garden.nimi.xyz/');
+  assert.deepEqual(urls,['/.well-known/nimi-apps','/.well-known/nimi-apps/home','/.well-known/nimi-apps?after='+cursor]);
+});
+
 test('unbound account overview guides new desktop users with honest Beta disclosures and next steps', () => {
   const user = {
     id: 'u-1',

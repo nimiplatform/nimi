@@ -158,6 +158,22 @@ surfaces:
     exception_policy: none
     testid_required: false
     source_rule: D-SHELL-029
+  - id: apps.store.root
+    module: features/apps/store/apps-store-view.tsx
+    role: apps_public_store_catalog
+    surface_profile: secondary
+    density_mode: regular
+    exception_policy: none
+    testid_required: true
+    source_rule: D-SHELL-029
+  - id: apps.store.hero_exception
+    module: features/apps/store/apps-store-detail.tsx
+    role: apps_product_artwork_hero
+    surface_profile: exception
+    density_mode: expressive
+    exception_policy: controlled
+    testid_required: false
+    source_rule: D-SHELL-029
   - id: settings.developer.operational.page
     module: features/settings/settings-developer-page.tsx
     role: settings_developer_operational_page

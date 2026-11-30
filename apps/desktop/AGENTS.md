@@ -6,7 +6,7 @@
 
 ## Hard Boundaries
 - All runtime access goes through `@nimiplatform/sdk/runtime`; all realm access goes through `@nimiplatform/sdk/realm`.
-- Do not add direct HTTP/gRPC calls or local hardcoded provider/model capability lists.
+- Do not add direct HTTP/gRPC calls or local hardcoded provider/model capability lists. The sole public storefront exception is the Electron main-process directory host's three anonymous reads for home, product list and product detail at the fixed Nimi catalog origin. Renderer code receives their validated projections over IPC. Package installation, local state and launch remain on their existing Runtime and Host operations.
 - Electron main/preload owns the Desktop host boundary; Desktop must not add a second native shell.
 - Desktop account authentication is a browser-only Product Control gate: the renderer requests a RuntimeAccountService attempt, Electron carries the owner-issued URL and loopback callback, and the renderer receives no credential or bearer material.
 - Do not add embedded Nimi account login, registration, password, OTP, two-factor, wallet, social-provider, email-verification, or login-provider management controls. Non-credential Profile projection and edit remain Desktop-owned composition; credential management opens the admitted Web account surface.

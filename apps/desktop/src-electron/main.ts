@@ -82,6 +82,7 @@ import {
   type WindowsHomeRuntimeStart,
 } from './runtime-maintenance.js';
 import { createDesktopInstalledAppHost, type DesktopInstalledAppHost } from './installed-app-host.js';
+import { storefrontDirectoryCommands } from './storefront-directory-host.js';
 import {
   DesktopSourceRuntimeUnavailableError,
   requireDesktopSourceRuntime,
@@ -1032,6 +1033,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         },
       },
       commandHandlers: {
+        ...storefrontDirectoryCommands(authorizeDesktopRendererSender),
         desktop_import_selected_model_file: ({ event, payload }) => {
           if (!authorizeDesktopRendererSender(event) || Object.keys(payload).length !== 0) {
             throw new Error('desktop-model-file-picker-required');
