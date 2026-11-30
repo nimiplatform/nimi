@@ -4,6 +4,12 @@ The platform Worker serves reviewed static releases at `https://<slug>.nimi.xyz`
 
 Public storefront images are served at `https://media.nimi.ai/<app_id>/<filename>`. The Worker checks product visibility and suspension before reading the object. Clients can load originals or published WebP renditions anonymously and revalidate them with an ETag.
 
+## Publish the v2 storefront
+
+Run **Publish reviewed Web apps** on `main` with `run_migration=true` to add the v2 D1 tables and indexes. The storefront job reads `projections/catalog/v2/` from the approved Registry commit, verifies the independent presentation releases, uploads their images and then selects the complete catalog revision. Before the Registry supplies those projections, the job continues publishing the existing directory.
+
+For the coordinated Home and website release, set `NIMI_STOREFRONT_V2=1` when generating the Worker configuration, after all 23 product presentations and homepage placements have been reviewed. The default during migration is `0`. After deployment, read `/.well-known/nimi-apps/home`, the product list and one detail through the public site. Check the revision on the home and list responses, the hosted launch links on the account page, and an anonymous image request to `media.nimi.ai`.
+
 ## Provision once
 
 1. In the Nimi Cloudflare account create the private R2 Standard bucket `nimi-hosted-web-assets` and D1 database `nimi-hosted-web`. Disable public R2 access. Provide the actual account ID, database UUID and bucket name as `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_HOSTED_WEB_DATABASE_ID` and `CLOUDFLARE_HOSTED_WEB_BUCKET`.
