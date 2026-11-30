@@ -73,8 +73,8 @@ metadata:
           is_fictional_sample: true
           title: { zh: 从一盏鱼灯聊起, en: Start with a lantern }
           caption:
-            zh: 成为伙伴后，在对话里写下「今晚，河边哪盏鲤鱼灯最亮？」。画中摘录的是这条示例草稿。
-            en: After becoming companions, write your first question. The example draft asks which carp lantern shines brightest on the river tonight.
+            zh: 问叶小满「今晚，河边哪盏鲤鱼灯最亮？」。在预装版这次对话中，她聊起摊前那盏「拱桥守岁灯」。画中是发送前的示例草稿。
+            en: Ask Xiaoman which carp lantern shines brightest. In this conversation in the bundled app, she described the lantern standing watch over the arched bridge. The image shows the draft before sending.
           alt: { zh: 手把纸羽放在河边窗台上，画面中保留了在织羽输入的示例草稿, en: A hand rests a paper feather by the river above an example question typed in Zhiyu }
           default: assets/storefront/showcase/first-message-zh.webp
           locales: { en: assets/storefront/showcase/first-message-en.webp }
