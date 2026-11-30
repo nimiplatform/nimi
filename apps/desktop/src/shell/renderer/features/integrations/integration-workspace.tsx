@@ -1,8 +1,8 @@
 import { Blocks, Clock3, KeyRound, SearchX } from 'lucide-react';
 import { Button, ScrollArea, SearchField } from '@nimiplatform/kit/ui';
-import { DesktopModuleSidebar } from '../../components/desktop-module-sidebar.js';
+import { DesktopModuleSidebar, type DesktopModuleSidebarHandle } from '../../components/desktop-module-sidebar.js';
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { NimiIntegrationTarget } from '@nimiplatform/sdk/app';
 
 export const INTEGRATION_SERVICES = [
@@ -32,17 +32,45 @@ const SERVICE_LOGOS: Readonly<Record<string, string>> = {
   'onebot-v11': './integration-logos/onebot-v11.png',
 };
 
-export function IntegrationServiceIcon({ kind, large = false, className = '' }: { kind: string; large?: boolean; className?: string }) {
+// Monochrome black marks invert under dark scheme for legible contrast;
+// full-color brand marks render as-is.
+const MONOCHROME_SERVICE_LOGOS: ReadonlySet<string> = new Set(['mcp', 'onebot-v11']);
+
+export function IntegrationServiceIcon({
+  kind,
+  large = false,
+  frameless = false,
+  className = '',
+}: {
+  kind: string;
+  large?: boolean;
+  frameless?: boolean;
+  className?: string;
+}) {
   const logo = SERVICE_LOGOS[kind];
+  const monochrome = MONOCHROME_SERVICE_LOGOS.has(kind);
+  const logoElement = logo ? (
+    <img
+      src={logo}
+      alt=""
+      aria-hidden="true"
+      className={`object-contain ${large ? 'size-10' : 'size-6'}${monochrome ? ' [[data-nimi-scheme="dark"]_&]:invert [.dark_&]:invert' : ''}`}
+    />
+  ) : (
+    <Blocks size={large ? 28 : 17} aria-hidden="true" />
+  );
+  if (frameless) {
+    return (
+      <span className={`inline-flex shrink-0 items-center justify-center ${logo ? '' : 'text-[var(--nimi-action-primary-bg)]'} ${className}`}>
+        {logoElement}
+      </span>
+    );
+  }
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center ${logo ? 'bg-white' : 'bg-[var(--nimi-surface-active)] text-[var(--nimi-action-primary-bg)]'} ${large ? 'size-14 rounded-2xl' : 'size-7 rounded-lg'} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center ${logo ? 'border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]' : 'bg-[var(--nimi-surface-active)] text-[var(--nimi-action-primary-bg)]'} ${large ? 'size-14 rounded-2xl' : 'size-7 rounded-lg'} ${className}`}
     >
-      {logo ? (
-        <img src={logo} alt="" aria-hidden="true" className={`object-contain ${large ? 'size-10' : 'size-6'}`} />
-      ) : (
-        <Blocks size={large ? 28 : 17} aria-hidden="true" />
-      )}
+      {logoElement}
     </span>
   );
 }
@@ -59,7 +87,12 @@ export function IntegrationSidebar({
   disabled: boolean;
 }) {
   const { t } = useTranslation();
+  const sidebarRef = useRef<DesktopModuleSidebarHandle>(null);
   const [query, setQuery] = useState('');
+  const selectService = (kind: string) => {
+    onSelect(kind);
+    sidebarRef.current?.close();
+  };
   // Retain Runtime kinds that are not represented by a built-in connection form.
   const services = [
     ...INTEGRATION_SERVICES,
@@ -74,7 +107,7 @@ export function IntegrationSidebar({
   );
   const itemClass = 'desktop-sidebar__row flex w-full items-center text-left';
   return (
-    <DesktopModuleSidebar label={t('Integrations.title')} selectionKey={selected} data-testid="integrations-sidebar">
+    <DesktopModuleSidebar ref={sidebarRef} label={t('Integrations.title')} selectionKey={selected} data-testid="integrations-sidebar">
       <div className="desktop-sidebar__header flex min-w-0 items-center justify-between gap-2">
         <h2 className="desktop-sidebar__title shrink-0 font-semibold text-[var(--nimi-text-primary)]">{t('Integrations.title')}</h2>
         <p className="min-w-0 text-right text-xs leading-4 text-[var(--nimi-text-secondary)]">
@@ -107,7 +140,7 @@ export function IntegrationSidebar({
               className={itemClass}
               data-active={selected === kind}
               aria-current={selected === kind ? 'page' : undefined}
-              onClick={() => onSelect(kind)}
+              onClick={() => selectService(kind)}
             >
               <IntegrationServiceIcon kind={kind} className="desktop-sidebar__icon" />
               <span className="desktop-sidebar__label min-w-0 flex-1">{serviceLabel(kind, t)}</span>
@@ -135,7 +168,7 @@ export function IntegrationSidebar({
           data-active={selected === 'all-permissions'}
           aria-current={selected === 'all-permissions' ? 'page' : undefined}
           disabled={disabled}
-          onClick={() => onSelect('all-permissions')}
+          onClick={() => selectService('all-permissions')}
         >
           <KeyRound size={16} aria-hidden="true" />
           {t('Integrations.allPermissions')}
@@ -147,7 +180,7 @@ export function IntegrationSidebar({
           data-active={selected === 'all-calls'}
           aria-current={selected === 'all-calls' ? 'page' : undefined}
           disabled={disabled}
-          onClick={() => onSelect('all-calls')}
+          onClick={() => selectService('all-calls')}
         >
           <Clock3 size={16} aria-hidden="true" />
           {t('Integrations.allCalls')}

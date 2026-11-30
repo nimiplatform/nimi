@@ -50,7 +50,7 @@ export function StatusPill(props: {
   readonly label: string;
   readonly className?: string;
 }) {
-  const badge = (
+  return (
     <StatusBadge
       className={cn('h-6 max-w-full', props.className)}
       shape="dot"
@@ -59,11 +59,6 @@ export function StatusPill(props: {
       <span className="min-w-0 truncate">{props.label}</span>
     </StatusBadge>
   );
-  // The pre-adapter checking pill pulsed its dot; StatusBadge's dot is static,
-  // so the transient checking tone keeps its pulse at this adapter layer.
-  return props.tone === 'checking'
-    ? <span className="inline-flex max-w-full animate-pulse motion-reduce:animate-none">{badge}</span>
-    : badge;
 }
 
 export function SectionHeader(props: {

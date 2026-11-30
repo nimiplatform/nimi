@@ -66,7 +66,7 @@ function NimiCollectionTile(props: {
       type="button"
       data-collection-item={props.item.key}
       onClick={props.onOpen}
-      className="flex min-w-0 items-center gap-3 rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3 text-left shadow-[var(--nimi-elevation-base)] transition-colors hover:border-[var(--nimi-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] active:scale-[var(--nimi-motion-pressed-scale)]"
+      className="flex min-w-0 items-center gap-3 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-3.5 text-left shadow-none transition-colors hover:border-[var(--nimi-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] active:scale-[var(--nimi-motion-pressed-scale)]"
     >
       <ModelFamilyLogoTile name={itemBrandName(props.item)} seed={props.item.seed} label={title} size="md" />
       <span className="min-w-0 flex-1">
@@ -169,7 +169,7 @@ function TileGridSkeleton() {
   return (
     <div role="status" aria-live="polite" className={TILE_GRID_CLASS}>
       {Array.from({ length: 3 }).map((_, index) => (
-        <div key={index} aria-hidden="true" className="rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3">
+        <div key={index} aria-hidden="true" className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-3.5">
           <LoadingSkeleton lines={2} className="animate-pulse motion-reduce:animate-none" />
         </div>
       ))}
@@ -295,7 +295,7 @@ function NimiCollectionRequirementSection(props: {
   const titleId = `model-library-nimi-requirements-${props.requirement.capability}`;
   return (
     <section data-testid="model-library-nimi-requirements" data-capability={props.requirement.capability} className="space-y-2" aria-labelledby={titleId}>
-      <h2 id={titleId} className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-[var(--nimi-text-primary)]">
+      <h3 id={titleId} className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-[var(--nimi-text-primary)]">
         {t('runtimeConfig.modelLibrary.collection.alsoPrepared', {
           capability: displayRuntimeConfigCapabilityLabel(props.requirement.capability, t),
         })}
@@ -305,8 +305,8 @@ function NimiCollectionRequirementSection(props: {
             size: formatByteRange(total.min, total.max),
           })}
         </span>
-      </h2>
-      <div className="divide-y divide-[var(--nimi-border-subtle)] overflow-hidden rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)]">
+      </h3>
+      <div className="divide-y divide-[var(--nimi-border-subtle)] overflow-hidden rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]">
         {rows.map(({ item, required, size }) => {
           const quant = required.versions.length === 1 ? required.versions[0]?.quantLabel : '';
           return (
@@ -315,7 +315,7 @@ function NimiCollectionRequirementSection(props: {
               type="button"
               data-requirement-item={item.key}
               onClick={() => props.onOpen(item)}
-              className="flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--nimi-action-ghost-hover)] active:bg-[var(--nimi-surface-panel)]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--nimi-focus-ring-color)]"
+              className="flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--nimi-action-ghost-hover)] active:bg-[var(--nimi-surface-active)]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--nimi-focus-ring-color)]"
             >
               <span className="min-w-0 flex-1 truncate text-sm text-[var(--nimi-text-primary)]">
                 {itemTitle(item, t)}
@@ -371,7 +371,7 @@ export function NimiCollectionDetail(props: {
         <ModelFamilyLogoTile name={itemBrandName(item)} seed={item.seed} label={title} size="lg" />
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h1 className="break-words text-xl font-semibold text-[var(--nimi-text-primary)]">{title}</h1>
+            <h2 className="break-words text-xl font-semibold text-[var(--nimi-text-primary)]">{title}</h2>
             <StatusBadge tone="neutral" shape="soft">{t('runtimeConfig.modelLibrary.collection.title')}</StatusBadge>
           </div>
           {subtitle ? <p className="mt-0.5 text-sm text-[var(--nimi-text-muted)]">{subtitle}</p> : null}
@@ -379,10 +379,10 @@ export function NimiCollectionDetail(props: {
       </div>
       {error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}
       <section className="space-y-2" aria-labelledby="model-library-nimi-versions-title">
-        <h2 id="model-library-nimi-versions-title" className="text-sm font-semibold text-[var(--nimi-text-primary)]">
+        <h3 id="model-library-nimi-versions-title" className="text-sm font-semibold text-[var(--nimi-text-primary)]">
           {t('runtimeConfig.modelLibrary.collection.versionsTitle')}
-        </h2>
-        <div className="divide-y divide-[var(--nimi-border-subtle)] rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)]">
+        </h3>
+        <div className="divide-y divide-[var(--nimi-border-subtle)] rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]">
           {item.versions.map((version) => (
             <div key={version.contentId} data-collection-version={version.templateIds[0]} className="flex min-w-0 items-center gap-3 px-4 py-3">
               {version.quantLabel ? (
@@ -417,7 +417,7 @@ export function NimiCollectionDetail(props: {
           onOpen={props.onOpenItem}
         />
       ))}
-      <details className="rounded-2xl border border-[var(--nimi-border-subtle)] px-4 py-3 text-xs text-[var(--nimi-text-secondary)]">
+      <details className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-4 py-3 text-xs text-[var(--nimi-text-secondary)]">
         <summary className="cursor-pointer select-none text-sm font-medium text-[var(--nimi-text-secondary)]">
           {t('runtimeConfig.recommend.technicalDetails')}
         </summary>

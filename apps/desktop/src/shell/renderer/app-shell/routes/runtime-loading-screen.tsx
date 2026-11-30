@@ -1,25 +1,8 @@
-import { type MouseEvent, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { E2E_IDS } from '../../testability/e2e-ids';
-import { useDesktopRendererCommands } from '../../renderer/binding-context';
 import bootstrapLogoImage from '../../assets/logo.png';
 import { useSlowStart } from './use-slow-start.js';
-
-const MACOS_TRAFFIC_LIGHT_SAFE_ZONE_PX = 92;
-
-function WindowDragRegion() {
-  const commands = useDesktopRendererCommands();
-
-  const onMouseDown = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || event.detail > 1) return;
-    if (event.clientX < MACOS_TRAFFIC_LIGHT_SAFE_ZONE_PX) return;
-    void commands.startWindowDrag().catch(() => {
-      // Window dragging is a shell enhancement; loading must continue if it is unavailable.
-    });
-  };
-
-  return <div aria-hidden className="absolute inset-x-0 top-0 z-30 h-8" onMouseDown={onMouseDown} />;
-}
 
 /**
  * `slowAfterMs` marks a start that is taking longer than usual: the screen
@@ -31,12 +14,10 @@ export function RuntimeLoadingScreen(props: { slowAfterMs?: number; slowActions?
   const slow = useSlowStart(props.slowAfterMs);
 
   return (
-    <div className="min-h-screen overflow-hidden bg-[var(--nimi-surface-canvas)] text-[var(--nimi-text-primary)]">
-      <WindowDragRegion />
-
+    <div className="flex h-full min-h-0 flex-1 overflow-hidden bg-[var(--nimi-surface-canvas)] text-[var(--nimi-text-primary)]">
       <main
         data-testid={E2E_IDS.appLoadingScreen}
-        className="relative z-10 flex min-h-screen items-center justify-center px-6 py-8"
+        className="relative z-10 flex h-full min-h-0 flex-1 items-center justify-center px-6 py-8"
       >
         <section className="flex w-full max-w-[420px] -translate-y-[6vh] flex-col items-center text-center">
           <img

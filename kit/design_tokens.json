@@ -14,7 +14,7 @@
     },
     "neutral": {
       "$type": "color",
-      "$value": "#f5f7fa"
+      "$value": "#f1f6fb"
     },
     "on-primary": {
       "$type": "color",
@@ -30,7 +30,7 @@
     },
     "secondary": {
       "$type": "color",
-      "$value": "#4b5563"
+      "$value": "#475569"
     },
     "success": {
       "$type": "color",
@@ -42,7 +42,7 @@
     },
     "surface-panel": {
       "$type": "color",
-      "$value": "#f8f9fb"
+      "$value": "#f6f9fc"
     },
     "warning": {
       "$type": "color",

@@ -5,30 +5,26 @@
  * parallel global token system.
  */
 .nimi-shell-auth-root {
-  --nimi-icon-muted: var(--nimi-text-muted, #6b7280);
+  --nimi-icon-muted: var(--nimi-text-muted, #5b6678);
 
   /* ---- layout ---- */
   position: relative;
   min-height: 100vh;
   overflow: hidden;
   font-optical-sizing: auto;
-  background: var(--nimi-app-background, #f5f7fa);
-  color: var(--nimi-text-primary, #111827);
+  background: var(--nimi-app-background, #f1f6fb);
+  color: var(--nimi-text-primary, #0f172a);
 }
 
 :root:not(.dark):not([data-nimi-scheme="dark"]) .nimi-shell-auth-root[data-shell-auth-theme='desktop'],
 :root:not(.dark):not([data-nimi-scheme="dark"]) .nimi-shell-auth-root.nimi-shell-auth-brand-surface {
   /*
-   * Match the in-app glassmorphism surface used by AmbientBackground
+   * Match the in-app ambient surface used by AmbientBackground
    * variant="mesh" (kit/ui ambient-background.tsx). We reference the
    * canonical --nimi-ambient-mesh-* tokens declared in
-   * kit/ui/src/generated/themes/light.css so the auth shell and inner
-   * pages share a single source of truth.
-   *
-   * Do not replace with a literal solid color (e.g. #f3f1ee). If the
-   * mesh palette needs to change, edit nimi-ui-themes.yaml — never
-   * hardcode RGBA values here, or the auth shell will drift from the
-   * kit ambient surface again.
+   * kit/ui/src/generated/themes/light.css and inherit all Cool Neutral
+   * surface, text, field, border, and elevation tokens directly from the
+   * platform theme so auth surfaces never drift from inner pages.
    */
   --nimi-app-background:
     radial-gradient(ellipse at 0% 0%, var(--nimi-ambient-mesh-color-1) 0%, transparent 50%),
@@ -36,25 +32,6 @@
     radial-gradient(ellipse at 100% 100%, var(--nimi-ambient-mesh-color-3) 0%, transparent 50%),
     radial-gradient(ellipse at 0% 100%, var(--nimi-ambient-mesh-color-4) 0%, transparent 50%),
     linear-gradient(135deg, var(--nimi-ambient-mesh-base-start) 0%, var(--nimi-ambient-mesh-base-end) 100%);
-  --nimi-surface-card: #fffdf9;
-  --nimi-surface-overlay: rgba(255, 255, 255, 0.95);
-  --nimi-text-primary: #3b352c;
-  --nimi-text-secondary: #5c564c;
-  --nimi-text-muted: #6b655a;
-  --nimi-field-bg: rgba(255, 255, 255, 0.9);
-  --nimi-field-border: #ddd4c6;
-  --nimi-field-focus: #1476d4;
-  --nimi-border-subtle: #e4dccf;
-  --nimi-elevation-base: 0 12px 34px rgba(157, 145, 123, 0.09);
-  --nimi-elevation-raised: 0 18px 40px rgba(20, 118, 212, 0.28);
-  --nimi-elevation-floating: 0 18px 40px rgba(157, 145, 123, 0.12);
-  --nimi-status-danger: #dc2626;
-  --nimi-action-primary-bg: #1476d4;
-  --nimi-action-primary-bg-hover: #1166b8;
-  --nimi-action-primary-text: #ffffff;
-  --nimi-action-ghost-hover: rgba(20, 118, 212, 0.10);
-  --nimi-surface-active: rgba(20, 118, 212, 0.16);
-  --nimi-focus-ring-color: #1476d4;
 }
 
 .dark .nimi-shell-auth-root[data-shell-auth-theme='desktop'],
@@ -70,12 +47,10 @@
 }
 
 :root:not(.dark):not([data-nimi-scheme="dark"]) .nimi-shell-auth-root .nimi-shell-auth-main-capsule {
-  --nimi-field-bg: rgba(255, 255, 255, 0.78);
+  --nimi-field-bg: rgba(255, 255, 255, 0.86);
   --nimi-field-border: rgba(100, 116, 139, 0.22);
   --nimi-field-focus: rgba(20, 118, 212, 0.65);
-  --nimi-elevation-base: 0 4px 18px rgba(30, 45, 65, 0.05);
-  --nimi-text-primary: #303640;
-  --nimi-icon-muted: #5d6674;
+  --nimi-elevation-base: 0 4px 18px rgba(15, 23, 42, 0.06);
 }
 
 .nimi-shell-auth-root .nimi-shell-auth-main-capsule {

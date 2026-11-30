@@ -4,7 +4,6 @@ import { motion } from 'motion/react';
 
 
 import {
-  AppCardSurface,
   Button as KitButton,
   Popover,
   PopoverContent,
@@ -18,6 +17,7 @@ import {
   Tooltip,
   cn,
 } from '@nimiplatform/kit/ui';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import {
   localizedStatusTextV11,
   type RuntimeConfigStatusV11,
@@ -38,9 +38,9 @@ export function Card({
   const cardMotion = useDesktopCardMotion();
   if (!hoverMotion) {
     return (
-      <AppCardSurface kind="operational-solid" className={cn(className)}>
+      <DesktopRecessedWell as="section" padding="none" className={cn(className)}>
         {children}
-      </AppCardSurface>
+      </DesktopRecessedWell>
     );
   }
   return (
@@ -50,9 +50,9 @@ export function Card({
       transition={cardMotion.transition}
       className={cn(className)}
     >
-      <AppCardSurface kind="operational-solid">
+      <DesktopRecessedWell as="section" padding="none">
         {children}
-      </AppCardSurface>
+      </DesktopRecessedWell>
     </motion.div>
   );
 }

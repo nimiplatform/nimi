@@ -14,9 +14,9 @@ import {
   ScrollShell,
   SelectField,
   StatusBadge,
-  Surface,
   Tooltip,
 } from '@nimiplatform/kit/ui';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import {
   Boxes,
   Filter,
@@ -412,9 +412,9 @@ export function RecommendPage(props: RecommendPageProps) {
             <ModelMarketLoadingState />
           ) : rows.length === 0 ? (
             searchQuery.isError || huggingFaceUnavailable ? null : (
-              <Surface tone="card" className="border-dashed p-6 text-sm text-[var(--nimi-text-muted)]">
+              <DesktopRecessedWell padding="md" className="border-dashed text-sm text-[var(--nimi-text-muted)]">
                 {t('runtimeConfig.recommend.noSearchResults', { defaultValue: 'No catalog models matched this query.' })}
-              </Surface>
+              </DesktopRecessedWell>
             )
           ) : (
             <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
@@ -468,9 +468,9 @@ function ModelMarketLoadingState() {
   const { t } = useTranslation();
   return (
     <div role="status" aria-live="polite" className="space-y-3">
-      <div className="flex items-center gap-3 rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-4 py-3 shadow-[var(--nimi-elevation-base)]">
+      <div className="flex items-center gap-3 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-4 py-3 shadow-none">
         <span
-          className="inline-block h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-[var(--nimi-border-strong)] border-t-transparent"
+          className="inline-block h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none rounded-full border-2 border-[var(--nimi-border-strong)] border-t-transparent"
           aria-hidden="true"
         />
         <div className="min-w-0">
@@ -486,7 +486,7 @@ function ModelMarketLoadingState() {
         {Array.from({ length: 4 }).map((_, index) => (
           <div
             key={index}
-            className="rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-4 shadow-[var(--nimi-elevation-base)]"
+            className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-4 shadow-none"
           >
             <LoadingSkeleton lines={3} className="animate-pulse motion-reduce:animate-none" />
           </div>
@@ -567,11 +567,11 @@ function CommunitySection(props: {
         <ModelMarketLoadingState />
       ) : props.rows.length === 0 ? (
         props.failed ? null : (
-          <Surface tone="card" className="border-dashed p-6 text-sm text-[var(--nimi-text-muted)]">
+          <DesktopRecessedWell padding="md" className="border-dashed text-sm text-[var(--nimi-text-muted)]">
             {props.featured?.source.availability === 'available'
               ? t('runtimeConfig.recommend.recommendationsEmpty', { defaultValue: 'This recommendation snapshot contains no models in the selected category.' })
               : t('runtimeConfig.recommend.searchInstead', { defaultValue: 'Search the catalog to find a model.' })}
-          </Surface>
+          </DesktopRecessedWell>
         )
       ) : (
         <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
@@ -591,7 +591,7 @@ function SearchResultCard(props: {
   const { t } = useTranslation();
   const { result } = props;
   return (
-    <button type="button" onClick={props.onOpen} className="rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-4 text-left shadow-[var(--nimi-elevation-base)] transition-colors hover:border-[var(--nimi-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] active:scale-[var(--nimi-motion-pressed-scale)]">
+    <button type="button" onClick={props.onOpen} className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-4 text-left shadow-none transition-colors hover:border-[var(--nimi-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] active:scale-[var(--nimi-motion-pressed-scale)]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -623,7 +623,7 @@ function CandidateCard(props: {
   // wrapped line instead of tail-truncating the quant suffix away.
   const variantTitle = candidate.variantLabel || candidate.title;
   return (
-    <button type="button" data-community-candidate={candidate.offerRef} onClick={props.onOpen} className="rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-4 text-left shadow-[var(--nimi-elevation-base)] transition-colors hover:border-[var(--nimi-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] active:scale-[var(--nimi-motion-pressed-scale)]">
+    <button type="button" data-community-candidate={candidate.offerRef} onClick={props.onOpen} className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-4 text-left shadow-none transition-colors hover:border-[var(--nimi-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] active:scale-[var(--nimi-motion-pressed-scale)]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -1025,7 +1025,7 @@ export function InstallPlanPanel(props: {
     return null;
   }
   return (
-    <Surface tone="card" className="space-y-3 p-4">
+    <DesktopRecessedWell padding="md" className="space-y-3">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-[var(--nimi-text-primary)]">{t('runtimeConfig.recommend.detailInstallTitle', { defaultValue: 'Install' })}</h3>
         {plan ? (
@@ -1091,7 +1091,7 @@ export function InstallPlanPanel(props: {
       ) : !props.installable ? (
         <p className="text-sm text-[var(--nimi-text-muted)]">{t('runtimeConfig.recommend.notInstallable', { defaultValue: 'This offer is not installable.' })}</p>
       ) : null}
-    </Surface>
+    </DesktopRecessedWell>
   );
 }
 

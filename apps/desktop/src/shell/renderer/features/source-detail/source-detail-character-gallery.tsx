@@ -221,7 +221,7 @@ export function CharacterVisualGallery({
           <>
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-1 left-0 z-10 w-16 bg-gradient-to-r from-[var(--nimi-surface-canvas)] via-[color-mix(in_srgb,var(--nimi-surface-canvas)_55%,transparent)] to-transparent"
+              className="pointer-events-none absolute inset-y-1 left-0 z-10 w-16 bg-gradient-to-r from-[var(--nimi-surface-card)] via-[color-mix(in_srgb,var(--nimi-surface-card)_55%,transparent)] to-transparent"
             />
             <button
               type="button"
@@ -230,7 +230,7 @@ export function CharacterVisualGallery({
                 defaultValue: 'Scroll left to view earlier visuals',
               })}
               onClick={() => scrollStrip(-1)}
-              className="absolute left-3 top-1/2 z-20 inline-flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-[var(--nimi-surface-card)] text-[var(--nimi-text-primary)] ring-1 ring-[var(--nimi-border-subtle)] shadow-[0_6px_18px_-4px_rgba(15,23,42,0.22)] transition-[background-color,transform,box-shadow] duration-150 hover:bg-[var(--nimi-surface-active)] hover:scale-105 hover:shadow-[0_8px_24px_-4px_rgba(15,23,42,0.28)] active:scale-95 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+              className="absolute left-3 top-1/2 z-20 inline-flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-[var(--nimi-surface-card)] text-[var(--nimi-text-primary)] ring-1 ring-[var(--nimi-border-subtle)] shadow-[var(--nimi-elevation-floating)] transition-[background-color,transform] duration-150 hover:bg-[var(--nimi-surface-active)] hover:scale-105 active:scale-95 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
             >
               <ChevronLeft className="h-5 w-5" aria-hidden />
             </button>
@@ -241,7 +241,7 @@ export function CharacterVisualGallery({
           <>
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-1 right-0 z-10 w-16 bg-gradient-to-l from-[var(--nimi-surface-canvas)] via-[color-mix(in_srgb,var(--nimi-surface-canvas)_55%,transparent)] to-transparent"
+              className="pointer-events-none absolute inset-y-1 right-0 z-10 w-16 bg-gradient-to-l from-[var(--nimi-surface-card)] via-[color-mix(in_srgb,var(--nimi-surface-card)_55%,transparent)] to-transparent"
             />
             <button
               type="button"
@@ -250,7 +250,7 @@ export function CharacterVisualGallery({
                 defaultValue: 'Scroll right to view more visuals',
               })}
               onClick={() => scrollStrip(1)}
-              className="absolute right-3 top-1/2 z-20 inline-flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-[var(--nimi-surface-card)] text-[var(--nimi-text-primary)] ring-1 ring-[var(--nimi-border-subtle)] shadow-[0_6px_18px_-4px_rgba(15,23,42,0.22)] transition-[background-color,transform,box-shadow] duration-150 hover:bg-[var(--nimi-surface-active)] hover:scale-105 hover:shadow-[0_8px_24px_-4px_rgba(15,23,42,0.28)] active:scale-95 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+              className="absolute right-3 top-1/2 z-20 inline-flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-[var(--nimi-surface-card)] text-[var(--nimi-text-primary)] ring-1 ring-[var(--nimi-border-subtle)] shadow-[var(--nimi-elevation-floating)] transition-[background-color,transform] duration-150 hover:bg-[var(--nimi-surface-active)] hover:scale-105 active:scale-95 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
             >
               <ChevronRight className="h-5 w-5" aria-hidden />
             </button>
@@ -261,6 +261,7 @@ export function CharacterVisualGallery({
       <OverlayShell
         open={activeItem !== null}
         onClose={() => setActiveIndex(null)}
+        showCloseButton={false}
         data-testid="world-character-gallery-lightbox"
         className="bg-black/88"
         panelClassName="w-max max-w-[calc(100vw-3rem)] border-0 bg-transparent shadow-none"

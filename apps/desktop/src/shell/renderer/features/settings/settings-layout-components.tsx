@@ -1,20 +1,19 @@
-import { type ComponentProps, type ReactNode } from 'react';
+import { type CSSProperties, type ReactNode } from 'react';
 import {
-  AppCardSurface,
   Button as KitButton,
   NimiText,
-  SettingsPageShell as KitSettingsPageShell,
   SettingsSectionTitle as KitSettingsSectionTitle,
   StatusBadge as KitStatusBadge,
   Toggle as KitToggle,
   cn,
 } from '@nimiplatform/kit/ui';
+import { DesktopRecessedWell, DesktopStageContent } from '../../components/desktop-unified-stage-shell.js';
 import { InlineFeedback, type InlineFeedbackState } from '../../ui/feedback/inline-feedback';
 
-type AppCardSurfaceStyle = ComponentProps<typeof AppCardSurface>['style'];
+type CardStyle = CSSProperties;
 
 /* ------------------------------------------------------------------ */
-/*  PageShell — settings page chrome: header + kit scroll shell       */
+/*  PageShell — settings page chrome inside unified 1040px stage      */
 /* ------------------------------------------------------------------ */
 
 export function PageShell({
@@ -24,6 +23,7 @@ export function PageShell({
   children,
   footer,
   contentClassName,
+  headingAs = 'h2',
 }: {
   title: string;
   description?: string;
@@ -31,21 +31,20 @@ export function PageShell({
   children: ReactNode;
   footer?: ReactNode;
   contentClassName?: string;
+  headingAs?: 'h1' | 'h2';
 }) {
   return (
-    <KitSettingsPageShell
+    <DesktopStageContent
       footer={footer}
-      scrollClassName="bg-transparent"
-      viewportClassName="bg-transparent"
-      contentClassName={cn('w-full max-w-4xl gap-4 px-5 py-5', contentClassName)}
+      contentClassName={cn('flex flex-col gap-4', contentClassName, 'max-w-[var(--nimi-home-content-max-w)]')}
     >
       <header className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <NimiText
-            as="h2"
+            as={headingAs}
             role="page-title"
             tabIndex={-1}
-            className="rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+            className="rounded-md font-semibold outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
           >
             {title}
           </NimiText>
@@ -55,10 +54,10 @@ export function PageShell({
             </NimiText>
           ) : null}
         </div>
-        {status ? <div className="flex shrink-0 items-center pt-1">{status}</div> : null}
+        {status ? <div className="flex shrink-0 items-center pt-0.5">{status}</div> : null}
       </header>
       {children}
-    </KitSettingsPageShell>
+    </DesktopStageContent>
   );
 }
 
@@ -90,7 +89,7 @@ export function SectionTitle({ children, description }: { children: ReactNode; d
 }
 
 /* ------------------------------------------------------------------ */
-/*  Card — thin wrapper around kit Surface with tone="card"           */
+/*  Card — recessed group well inside solid DesktopUnifiedStageCard   */
 /* ------------------------------------------------------------------ */
 
 export function Card({
@@ -100,12 +99,12 @@ export function Card({
 }: {
   children: ReactNode;
   className?: string;
-  style?: AppCardSurfaceStyle;
+  style?: CardStyle;
 }) {
   return (
-    <AppCardSurface kind="operational-solid" className={cn('p-4', className)} style={style}>
+    <DesktopRecessedWell padding="md" className={className} style={style}>
       {children}
-    </AppCardSurface>
+    </DesktopRecessedWell>
   );
 }
 

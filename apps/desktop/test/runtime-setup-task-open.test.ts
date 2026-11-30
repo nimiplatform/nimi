@@ -174,7 +174,8 @@ test('terminal and superseded tasks are never reused', () => {
 test('return handles resolve to existing tabs and never invent a destination', () => {
   assert.deepEqual(resolveRuntimeSetupReturnTarget('apps:app.chat'), { kind: 'tab', tab: 'apps' });
   assert.deepEqual(resolveRuntimeSetupReturnTarget('apps'), { kind: 'tab', tab: 'apps' });
-  assert.deepEqual(resolveRuntimeSetupReturnTarget('chat'), { kind: 'tab', tab: 'chat' });
+  assert.deepEqual(resolveRuntimeSetupReturnTarget('contacts'), { kind: 'tab', tab: 'contacts' });
+  assert.deepEqual(resolveRuntimeSetupReturnTarget('chat'), { kind: 'tab', tab: 'contacts' });
   assert.equal(resolveRuntimeSetupReturnTarget('chat:agent'), null);
   assert.deepEqual(resolveRuntimeSetupReturnTarget('runtime.aiSettings'), { kind: 'runtime' });
   assert.deepEqual(resolveRuntimeSetupReturnTarget(undefined), null);

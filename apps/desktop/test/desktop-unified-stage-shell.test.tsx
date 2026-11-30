@@ -1,0 +1,400 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import React, { act, createRef } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { installDomGlobals } from './helpers/desktop-layout-dom.mjs';
+
+(globalThis as { React?: typeof React }).React = React;
+
+test('DesktopUnifiedStageShell supports strictly Sidebar + Content and Content Only layouts inside one stage card', async () => {
+  const { cleanup } = installDomGlobals({ compact: false });
+  try {
+    const {
+      DesktopRecessedWell,
+      DesktopStageContent,
+      DesktopUnifiedStageCard,
+      DesktopUnifiedStageLayout,
+    } = await import('../src/shell/renderer/components/desktop-unified-stage-shell.js');
+    const { DesktopModuleSidebar } = await import('../src/shell/renderer/components/desktop-module-sidebar.js');
+
+    const sidebarLayoutHtml = renderToStaticMarkup(
+      <DesktopUnifiedStageCard>
+        <DesktopUnifiedStageLayout
+          sidebar={<DesktopModuleSidebar label="Settings" dataTestId="stage-sidebar"><div>Nav</div></DesktopModuleSidebar>}
+        >
+          <DesktopStageContent header={<h1>Settings</h1>}>
+            <DesktopRecessedWell dataTestId="well-1">Group</DesktopRecessedWell>
+          </DesktopStageContent>
+        </DesktopUnifiedStageLayout>
+      </DesktopUnifiedStageCard>,
+    );
+    assert.match(sidebarLayoutHtml, /data-testid="desktop-unified-stage-card"/);
+    assert.match(sidebarLayoutHtml, /data-stage-layout="sidebar-content"/);
+    assert.match(sidebarLayoutHtml, /data-testid="stage-sidebar"/);
+    assert.match(sidebarLayoutHtml, /max-w-\[var\(--nimi-home-content-max-w\)\]/);
+    assert.match(sidebarLayoutHtml, /data-testid="well-1"/);
+    assert.match(sidebarLayoutHtml, /desktop-recessed-well/);
+
+    const contentOnlyHtml = renderToStaticMarkup(
+      <DesktopUnifiedStageCard>
+        <DesktopUnifiedStageLayout>
+          <DesktopStageContent fillHeight contentClassName="items-center justify-center">
+            <div>Home</div>
+          </DesktopStageContent>
+        </DesktopUnifiedStageLayout>
+      </DesktopUnifiedStageCard>,
+    );
+    assert.match(contentOnlyHtml, /data-stage-layout="content-only"/);
+    assert.match(contentOnlyHtml, /max-w-\[var\(--nimi-home-content-max-w\)\]/);
+    // fillHeight replaces Radix viewport wrapper display:block with flex-col + min-h-full
+    // and stretches the inner content column via flex-1 so centered views fill full stage height.
+    assert.match(contentOnlyHtml, /\[&amp;&gt;div\]:!flex/);
+    assert.match(contentOnlyHtml, /\[&amp;&gt;div\]:min-h-full/);
+    assert.match(contentOnlyHtml, /\[&amp;&gt;div\]:flex-col/);
+    assert.doesNotMatch(contentOnlyHtml, /\[&amp;&gt;div\]:!block/);
+    assert.match(contentOnlyHtml, /flex flex-1 flex-col/);
+    // Default (non-fillHeight) preserves block viewport wrapper.
+    assert.match(sidebarLayoutHtml, /\[&amp;&gt;div\]:!block/);
+    assert.doesNotMatch(sidebarLayoutHtml, /\[&amp;&gt;div\]:!flex/);
+  } finally {
+    cleanup();
+  }
+});
+
+test('DesktopModuleSidebarHandle.open() opens the compact popover and closes on subsequent selection changes', async () => {
+  const { dom, cleanup } = installDomGlobals({ compact: true });
+  const { createRoot } = await import('react-dom/client');
+  const { DesktopModuleSidebar } = await import('../src/shell/renderer/components/desktop-module-sidebar.js');
+  type SidebarHandle = import('../src/shell/renderer/components/desktop-module-sidebar.js').DesktopModuleSidebarHandle;
+  const root = createRoot(dom.window.document.getElementById('root')!);
+  const sidebarRef = createRef<SidebarHandle>();
+
+  const renderSidebar = (selectionKey: string) => (
+    <DesktopModuleSidebar
+      ref={sidebarRef}
+      label="Contacts"
+      selectionKey={selectionKey}
+      dataTestId="compact-contacts-sidebar"
+    >
+      <div data-testid="compact-contacts-items">Items</div>
+    </DesktopModuleSidebar>
+  );
+
+  try {
+    await act(async () => {
+      root.render(renderSidebar('profile-a'));
+    });
+
+    const trigger = dom.window.document.querySelector<HTMLButtonElement>('.desktop-module-sidebar-trigger');
+    assert.ok(trigger, 'compact trigger button renders');
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false', 'popover starts closed');
+    assert.equal(dom.window.document.querySelector('[data-testid="compact-contacts-sidebar"]'), null);
+
+    // Imperative open() opens the compact popover (even if paired with a selectionKey update).
+    await act(async () => {
+      sidebarRef.current?.open();
+      root.render(renderSidebar('friends-tab'));
+    });
+
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true', 'open() expands the compact popover');
+    assert.ok(
+      dom.window.document.querySelector('[data-radix-popper-content-wrapper] [data-testid="compact-contacts-sidebar"]'),
+      'sidebar renders inside the live open compact popover',
+    );
+    assert.ok(dom.window.document.querySelector('[data-radix-popper-content-wrapper] [data-testid="compact-contacts-items"]'));
+
+    // A subsequent selection change after opening closes the compact popover cleanly.
+    await act(async () => {
+      root.render(renderSidebar('conversation-1'));
+    });
+
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false', 'selection change closes the compact popover');
+    assert.equal(
+      dom.window.document.querySelector('[data-radix-popper-content-wrapper]'),
+      null,
+      'live compact popover unmounts immediately on close',
+    );
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+    cleanup();
+  }
+});
+
+test('DesktopModuleSidebarHandle.close() and useDesktopModuleSidebarClose() close compact popover without selectionKey change', async () => {
+  const { dom, cleanup } = installDomGlobals({ compact: true });
+  const { createRoot } = await import('react-dom/client');
+  const {
+    DesktopModuleSidebar,
+    useDesktopModuleSidebarClose,
+  } = await import('../src/shell/renderer/components/desktop-module-sidebar.js');
+  type SidebarHandle = import('../src/shell/renderer/components/desktop-module-sidebar.js').DesktopModuleSidebarHandle;
+  const root = createRoot(dom.window.document.getElementById('root')!);
+  const sidebarRef = createRef<SidebarHandle>();
+
+  function ListActions() {
+    const closeSidebar = useDesktopModuleSidebarClose();
+    return (
+      <div>
+        <button type="button" data-testid="keep-open-action">Filter</button>
+        <button type="button" data-testid="reselect-current-row" onClick={closeSidebar}>Current item</button>
+      </div>
+    );
+  }
+
+  try {
+    await act(async () => {
+      root.render(
+        <DesktopModuleSidebar
+          ref={sidebarRef}
+          label="Apps"
+          selectionKey="item-a"
+          dataTestId="compact-apps-sidebar"
+        >
+          <ListActions />
+        </DesktopModuleSidebar>,
+      );
+    });
+
+    const trigger = dom.window.document.querySelector<HTMLButtonElement>('.desktop-module-sidebar-trigger');
+    assert.ok(trigger);
+
+    // Open compact popover and verify non-selection actions keep it open.
+    await act(async () => { sidebarRef.current?.open(); });
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+    const keepOpenButton = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="keep-open-action"]');
+    assert.ok(keepOpenButton);
+    await act(async () => { keepOpenButton.click(); });
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true', 'non-selection controls keep compact popover open');
+
+    // Clicking a row that invokes useDesktopModuleSidebarClose() closes popover even with unchanged selectionKey.
+    const reselectButton = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="reselect-current-row"]');
+    assert.ok(reselectButton);
+    await act(async () => { reselectButton.click(); });
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false', 'useDesktopModuleSidebarClose closes compact popover');
+    assert.equal(dom.window.document.querySelector('[data-radix-popper-content-wrapper]'), null);
+
+    // Imperative handle.close() also closes compact popover with unchanged selectionKey.
+    await act(async () => { sidebarRef.current?.open(); });
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+    await act(async () => { sidebarRef.current?.close(); });
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false', 'handle.close() closes compact popover');
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+    cleanup();
+  }
+});
+
+test('AppsUnifiedRail closes compact popover when re-selecting active app while keeping search and filter actions open', async () => {
+  const { dom, cleanup } = installDomGlobals({ compact: true });
+  const { createRoot } = await import('react-dom/client');
+  const { TooltipProvider } = await import('@nimiplatform/kit/ui');
+  const { changeLocale, initI18n } = await import('../src/shell/renderer/i18n/index.js');
+  const { AppsUnifiedRail } = await import('../src/shell/renderer/features/apps/store/apps-unified-rail.js');
+  type SidebarHandle = import('../src/shell/renderer/components/desktop-module-sidebar.js').DesktopModuleSidebarHandle;
+  type UnifiedDirectoryState = import('../src/shell/renderer/features/apps/store/apps-store-view.js').UnifiedDirectoryState;
+  type StorefrontCard = import('@nimiplatform/storefront-ui/core').StorefrontCard;
+  type StorefrontHome = import('@nimiplatform/storefront-ui/core').StorefrontHome;
+
+  await initI18n();
+  await changeLocale('zh');
+
+  const rev = 'b'.repeat(64);
+  const sha = '1'.repeat(64);
+  const makeCard = (appId: string, slug: string, displayName: string): StorefrontCard => ({
+    app_id: appId,
+    slug,
+    publisher_id: 'nimi-official',
+    display_name: displayName,
+    names: { en: displayName, zh: displayName },
+    taglines: { en: displayName, zh: displayName },
+    summaries: { en: displayName, zh: displayName },
+    default_locale: 'zh',
+    origin: 'nimi-official',
+    upstream: { name: 'Repo', url: 'https://github.com/example/repo' },
+    distribution_modes: ['desktop'],
+    bundled_target: null,
+    pc_targets: ['windows-x86_64'],
+    pc_target_releases: {
+      'windows-x86_64': { version: '1.0.0', size: 12_582_912, os: 'windows', arch: 'x86_64' },
+    },
+    displayed_version: '1.0.0',
+    web: null,
+    capabilities: [],
+    primary_genre: 'lifestyle',
+    secondary_genres: [],
+    tag_ids: [],
+    accent_color: '#2563EB',
+    surface_tone: 'dark',
+    has_storefront: true,
+    active_revision: 1,
+    published_at: '2026-11-30T00:00:00Z',
+    updated_at: '2026-11-30T00:00:00Z',
+    blocked: false,
+    media: {
+      icon: {
+        alt: { en: displayName, zh: displayName },
+        default: { url: `https://media.nimi.ai/${appId}/${sha}.png`, width: 512, height: 512, media_type: 'image/png' },
+      },
+      capsule_wide: {
+        alt: { en: displayName, zh: displayName },
+        default: { url: `https://media.nimi.ai/${appId}/${sha}.webp`, width: 1280, height: 720, media_type: 'image/webp' },
+      },
+      hero_banner: {
+        alt: { en: displayName, zh: displayName },
+        default: { url: `https://media.nimi.ai/${appId}/${sha}.webp`, width: 1920, height: 820, media_type: 'image/webp' },
+      },
+    },
+    license: 'MIT',
+    repository: `https://github.com/nimiplatform/${slug}`,
+    safety_summary: { version: '1.0.0', declared: true },
+  });
+
+  const home: StorefrontHome = {
+    schema_version: 2,
+    revision: rev,
+    taxonomy: { genres: [], tags: [] },
+    hero_spotlight: [],
+    shelves: [],
+  };
+  const qiwuju = makeCard('nimi.qiwuju', 'qiwuju', '奇物局');
+  const shijing = makeCard('nimi.shijing', 'shijing', '时镜');
+  const directory: UnifiedDirectoryState = {
+    status: 'loaded',
+    home,
+    products: [qiwuju, shijing],
+    api: {
+      home: async () => home,
+      list: async () => ({ schema_version: 2, revision: rev, products: [qiwuju, shijing], next: null }),
+      detail: async () => { throw new Error('unused'); },
+    },
+  };
+
+  const root = createRoot(dom.window.document.getElementById('root')!);
+  const selectedSlugs: string[] = [];
+  let goHomeCalls = 0;
+
+  function CompactAppsHarness() {
+    const [searchQuery, setSearchQuery] = React.useState('');
+    const [readyOnly, setReadyOnly] = React.useState(false);
+    const [selectedSlug, setSelectedSlug] = React.useState<string | null>('qiwuju');
+    const searchInputRef = React.useRef<HTMLInputElement | null>(null);
+    const sidebarRef = React.useRef<SidebarHandle | null>(null);
+
+    return (
+      <TooltipProvider>
+        <AppsUnifiedRail
+          directory={directory}
+          projection={{
+            status: 'loaded',
+            entries: [],
+            catalogStatus: 'loaded',
+            runtimeError: null,
+          }}
+          loadedEntries={[]}
+          pendingActions={[]}
+          selectedProductSlug={selectedSlug}
+          selectedEntryKey={null}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          genreFilter={undefined}
+          onGenreChange={() => {}}
+          filterId={readyOnly ? 'installed' : 'all'}
+          onToggleReadyOnly={() => setReadyOnly((value) => !value)}
+          onResetFilters={() => {
+            setSearchQuery('');
+            setReadyOnly(false);
+          }}
+          filterMenuItems={[]}
+          searchInputRef={searchInputRef}
+          sidebarRef={sidebarRef}
+          hostTarget="windows-x86_64"
+          onGoHome={() => {
+            goHomeCalls += 1;
+            setSelectedSlug(null);
+          }}
+          onSelectProductSlug={(slug) => {
+            selectedSlugs.push(slug);
+            setSelectedSlug(slug);
+          }}
+          onOpenLocalEntry={() => {}}
+          onOpenBundledZhiyu={() => {}}
+          onRetry={() => {}}
+          onKeyDown={() => {}}
+          downloadsFooter={null}
+        />
+      </TooltipProvider>
+    );
+  }
+
+  try {
+    await act(async () => {
+      root.render(<CompactAppsHarness />);
+    });
+    const doc = dom.window.document;
+    const trigger = doc.querySelector<HTMLButtonElement>('.desktop-module-sidebar-trigger');
+    assert.ok(trigger, 'compact Apps sidebar trigger renders');
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+
+    // Open compact Apps popover.
+    await act(async () => { trigger.click(); });
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+
+    assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.shijing"]'));
+    const searchInput = doc.querySelector<HTMLInputElement>('[data-testid="apps-sidebar-search"] input');
+    assert.ok(searchInput, 'Apps search input renders inside open compact popover');
+    const setInputValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setInputValue.call(searchInput, '奇物');
+      searchInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    });
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true', 'searching keeps compact Apps popover open');
+
+    assert.equal(doc.querySelector('[data-testid="apps-rail-app-nimi.shijing"]'), null);
+    const readyToggle = doc.querySelector<HTMLButtonElement>('[data-testid="apps-filter-installed-toggle"]');
+    assert.ok(readyToggle);
+    await act(async () => { readyToggle.click(); });
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true', 'toggling ready-only filter keeps compact Apps popover open');
+    assert.equal(readyToggle.getAttribute('aria-pressed'), 'true');
+    assert.equal(doc.querySelector('[data-testid="apps-rail-app-nimi.qiwuju"]'), null);
+    await act(async () => { readyToggle.click(); });
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+
+    // Re-selecting already-selected "奇物局" closes compact Apps popover immediately.
+    const qiwujuRow = doc.querySelector<HTMLButtonElement>('[data-testid="apps-rail-app-nimi.qiwuju"]');
+    assert.ok(qiwujuRow, 'active app row renders inside compact Apps popover');
+    await act(async () => { qiwujuRow.click(); });
+    assert.deepEqual(selectedSlugs, ['qiwuju']);
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false', 're-selecting active app closes compact Apps popover');
+    assert.equal(
+      doc.querySelector('[data-radix-popper-content-wrapper] [data-state="open"]'),
+      null,
+      'compact Apps popover transitions to closed immediately on re-selection',
+    );
+
+    // Selecting Home and then re-selecting Home also closes compact popover cleanly.
+    await act(async () => { trigger.click(); });
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+    const homeButton = doc.querySelector<HTMLButtonElement>('[data-testid="apps-rail-home"]');
+    assert.ok(homeButton);
+    await act(async () => { homeButton.click(); });
+    assert.equal(goHomeCalls, 1);
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+
+    await act(async () => { trigger.click(); });
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+    const homeButtonAgain = doc.querySelector<HTMLButtonElement>('[data-testid="apps-rail-home"]');
+    assert.ok(homeButtonAgain);
+    await act(async () => { homeButtonAgain.click(); });
+    assert.equal(goHomeCalls, 2);
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false', 're-selecting Home closes compact Apps popover');
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+    cleanup();
+  }
+});

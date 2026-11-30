@@ -77,7 +77,7 @@ function ProfileOwnerIdentity({ owner, prominent = false }: {
       {owner.kind === 'app' ? (
         <AppArtworkIcon appId={owner.ownerAppId} displayName={name} iconUrl={app?.iconUrl} size={prominent ? 'detail' : 'md'} />
       ) : (
-        <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[var(--nimi-surface-subtle)] text-[var(--nimi-action-primary-bg)]"><Bot size={26} aria-hidden="true" /></span>
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[var(--nimi-surface-panel)] text-[var(--nimi-action-primary-bg)]"><Bot size={26} aria-hidden="true" /></span>
       )}
       <div className="min-w-0 space-y-1">
         <p className={prominent ? 'break-words text-lg font-semibold text-[var(--nimi-text-primary)]' : 'break-words text-sm font-semibold text-[var(--nimi-text-primary)]'}>
@@ -202,11 +202,11 @@ export function RuntimeConfigAiSettingsProfilesSection(props: {
   return (
     <div ref={sectionRef} tabIndex={-1} className="min-w-0" data-testid="runtime-ai-settings-profiles">
       <div className="desktop-module-stack">
-        {mode.kind === 'list' || mode.kind === 'recommended' ? (
+        {mode.kind === 'list' ? (
           <header className="desktop-module-header">
             <div className="min-w-0 space-y-1">
               <h1 className="desktop-module-title">{props.owner ? t('runtimeConfig.aiSettings.profileSelectionTitle') : props.title}</h1>
-              {!props.owner && mode.kind === 'list' && !props.overviewPending && !props.overviewUnavailable ? (
+              {!props.owner && !props.overviewPending && !props.overviewUnavailable ? (
                 <p className="text-sm text-[var(--nimi-text-secondary)]">
                   {readyCount > 0
                     ? t('runtimeConfig.quickStart.overviewSummaryReady', { count: readyCount })
@@ -218,7 +218,7 @@ export function RuntimeConfigAiSettingsProfilesSection(props: {
         ) : null}
 
         {props.owner ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-4 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-subtle)] p-4" data-testid="runtime-ai-settings-profile-owner-banner">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-4" data-testid="runtime-ai-settings-profile-owner-banner">
             <ProfileOwnerIdentity owner={props.owner} prominent />
             <Button tone="ghost" size="sm" className="shrink-0" onClick={props.onCloseOwner} data-testid="runtime-ai-settings-profile-owner-close">
               {t('runtimeConfig.aiSettings.profileOwnerClose', { defaultValue: 'Exit app context' })}
@@ -274,7 +274,7 @@ export function RuntimeConfigAiSettingsProfilesSection(props: {
         ) : null}
 
         {mode.kind === 'recommended' ? (
-          <div className="mt-3" data-testid="runtime-ai-settings-profile-recommendations">
+          <div data-testid="runtime-ai-settings-profile-recommendations">
             <ProfileRecommendationsPage
               onOpenLoadouts={(capabilityContract) => props.onOpenSavedConfigs({ capabilityContract })}
               onOpenCloudConnectors={props.onOpenCloudServices}
@@ -293,17 +293,17 @@ export function RuntimeConfigAiSettingsProfilesSection(props: {
           />
         ) : null}
         {mode.kind === 'create' ? (
-          <div className="mt-3" data-testid="runtime-ai-settings-profile-authoring">
+          <div data-testid="runtime-ai-settings-profile-authoring">
             <AIProfileAuthoringPage />
           </div>
         ) : null}
         {mode.kind === 'export' ? (
-          <div className="mt-3" data-testid="runtime-ai-settings-profile-export-panel">
+          <div data-testid="runtime-ai-settings-profile-export-panel">
             <ProfileExportPanel onOpenSavedConfigs={props.onOpenSavedConfigs} />
           </div>
         ) : null}
         {mode.kind === 'use' ? (
-          <div className="mt-3">
+          <div>
             <ProfileUsePanel
               key={viewId}
               viewId={viewId!}
@@ -396,7 +396,7 @@ export function RuntimeConfigAiSettingsProfilesSection(props: {
               ) : null}
               {records === null && !loadError ? <LoadingSkeleton className="h-16 w-full" /> : null}
               {profilesEmpty ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-4 py-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-4 py-3.5">
                   <p className="min-w-0 flex-1 basis-60 text-sm text-[var(--nimi-text-secondary)]" data-testid="runtime-ai-settings-profile-selection-empty">
                     {t(props.owner ? 'runtimeConfig.aiSettings.profileSelectionEmptyOwner' : 'runtimeConfig.aiSettings.profileSelectionEmpty')}
                   </p>
@@ -785,7 +785,7 @@ function ProfileUsePanel(props: {
         <div className="min-w-0 flex-1 basis-48">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="desktop-module-title">{profile.source.title}</h1>
-            <span className="rounded bg-[var(--nimi-surface-subtle)] px-2 py-0.5 text-xs text-[var(--nimi-text-secondary)]">{t('runtimeConfig.aiSettings.profileKind')}</span>
+            <span className="rounded bg-[var(--nimi-surface-panel)] px-2 py-0.5 text-xs text-[var(--nimi-text-secondary)]">{t('runtimeConfig.aiSettings.profileKind')}</span>
           </div>
           {props.saved ? <p className="mt-1 text-sm text-[var(--nimi-text-secondary)]">{t('runtimeConfig.aiSettings.profileSaved')}</p> : null}
           {profile.source.description ? <p className="mt-1 text-sm text-[var(--nimi-text-secondary)]">{profile.source.description}</p> : null}
@@ -890,7 +890,7 @@ function ProfileUsePanel(props: {
         </div> : null}
         <details className="rounded-lg border border-[var(--nimi-border-subtle)] px-4 py-3 text-sm">
           <summary className="cursor-pointer text-[var(--nimi-text-secondary)]">{t('runtimeConfig.aiSettings.profileFileDetails')}</summary>
-          <ScrollShell className="mt-3 max-h-80 rounded-lg bg-[var(--nimi-surface-subtle)] p-3">
+          <ScrollShell className="mt-3 max-h-80 rounded-lg bg-[var(--nimi-surface-panel)] p-3">
             <pre className="whitespace-pre-wrap break-all text-xs text-[var(--nimi-text-secondary)]">{JSON.stringify(profile.source, null, 2)}</pre>
           </ScrollShell>
         </details>

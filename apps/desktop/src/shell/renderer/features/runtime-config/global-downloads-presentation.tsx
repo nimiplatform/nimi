@@ -170,7 +170,9 @@ export function DownloadTaskRow(
     <article
       id={props.testId}
       tabIndex={-1}
-      className={`flex gap-3 border-b border-[var(--nimi-border-subtle)] ${embedded ? 'py-3' : 'py-4'} last:border-b-0 sm:gap-4`}
+      className={embedded
+        ? 'flex gap-3 border-b border-[var(--nimi-border-subtle)] py-3 last:border-b-0 sm:gap-4'
+        : 'desktop-recessed-well flex gap-3 p-4 sm:gap-4'}
       data-testid={props.testId}
     >
       {leading}

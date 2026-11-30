@@ -154,25 +154,3 @@ export function ExploreSearchField({
     </div>
   );
 }
-
-export function ExploreSectionHeader({ section }: { section: ExploreDiscoveryViewId }) {
-  const { t } = useTranslation();
-  const meta = SECTION_META[section];
-  return (
-    <div className="mb-5">
-      <h2
-        className="m-0"
-        style={{
-          fontFamily: 'var(--nimi-font-display)',
-          fontSize: 26,
-          fontWeight: 600,
-          letterSpacing: '-0.02em',
-          color: 'var(--nimi-fg-1)',
-          lineHeight: 1.1,
-        }}
-      >
-        {t(meta.labelKey)}
-      </h2>
-    </div>
-  );
-}

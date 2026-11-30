@@ -6,19 +6,24 @@ table_family: product_catalog
 owner: desktop
 catalog_id: desktop_nimi_kit_compositions
 entries:
-  - desktop.chat.relationship_rail
+  - desktop.chat.contacts_sidebar
   - desktop.shell.main_layout_view
   - desktop.shell.home_chrome
   - desktop.shell.settings_menu
 app: desktop
 components:
-  - id: desktop.chat.relationship_rail
+  - id: desktop.chat.contacts_sidebar
     app: desktop
     module: apps/desktop/src/shell/renderer/features/chat/chat-relationship-rail.tsx
-    component: ChatRelationshipRail
+    component: ContactsSidebar
     classification: app_owned_composition
-    shared_families: []
-    shared_targets: []
+    shared_families:
+      - tabs
+      - segmented_control
+      - search_field
+      - scroll_area
+    shared_targets:
+      - '@nimiplatform/kit/ui'
     source_rule: P-DESIGN-019
   - id: desktop.shell.main_layout_view
     app: desktop

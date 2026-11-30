@@ -1,10 +1,14 @@
 import { useState, useEffect, useEffectEvent, useMemo, useRef, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Button, EmptyState, InlineAlert, LoadingSkeleton, NimiText, ScrollArea, SearchField } from '@nimiplatform/kit/ui';
+import { Button, EmptyState, InlineAlert, LoadingSkeleton, NimiText, SearchField } from '@nimiplatform/kit/ui';
 import { useAppStore, useHomeDestination, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useHomeListPosition } from '../../app-shell/providers/use-home-list-position.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
+import {
+  DesktopStageContent,
+  DesktopUnifiedStageLayout,
+} from '../../components/desktop-unified-stage-shell.js';
 import {
   ExploreSectionNav,
   type ExploreDiscoveryViewId,
@@ -63,11 +67,13 @@ export function ExplorePanel(props: {
     props.onSectionChange('worlds');
   };
   const headerNav = <ExploreSectionNav active={activeView} onSelect={handleViewSelect} />;
-  return <div data-testid="panel:explore" className="flex min-h-0 flex-1 flex-col gap-3 px-3 pb-3 pt-2">
-    {characters
-      ? <CharacterDiscovery headerLeading={headerNav} />
-      : <WorldDiscovery headerLeading={headerNav} headerTrailing={null} />}
-  </div>;
+  return (
+    <DesktopUnifiedStageLayout data-testid="panel:explore">
+      {characters
+        ? <CharacterDiscovery headerLeading={headerNav} />
+        : <WorldDiscovery headerLeading={headerNav} headerTrailing={null} />}
+    </DesktopUnifiedStageLayout>
+  );
 }
 
 function useSearch(value: string) {
@@ -263,67 +269,67 @@ function CharacterDiscovery({ headerLeading }: { headerLeading: ReactNode }) {
     setEncounterKey(characterSourceRefKey(chosen.sourceRef));
   };
 
-  return (
-    <div
-      data-testid="explore-character-discovery"
-      data-nimi-density="regular"
-      className="character-discovery-surface flex min-h-0 min-w-0 flex-1 flex-col"
-    >
-      <header className="mx-auto flex min-h-16 w-full max-w-[1480px] flex-wrap items-center justify-between gap-4 px-[22px] py-2">
-        <div className="flex min-w-0 items-center gap-5">
-          {headerLeading}
-          {!catalog.initialLoading && !catalog.initialUnavailable && !tooLong ? (
-            <NimiText
-              role="caption"
-              data-testid="explore-character-count"
-              className="shrink-0 whitespace-nowrap border-l border-[color-mix(in_srgb,var(--nimi-text-secondary)_22%,transparent)] pl-5"
-            >
-              {t('WorldDetail.discovery.peopleCount', { count: totalCount })}
-            </NimiText>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          {showWorldFilter ? (
-            <CharacterWorldFilterPopover
-              worldOptions={worldOptions}
-              searchText={worldSearchText}
-              onSearchChange={setWorldSearchText}
-              selectedWorldId={selectedWorldId}
-              selectedWorldName={selectedWorld?.name}
-              fallbackWorldName={items[0]?.worldName}
-              loading={worldCatalog.initialLoading || worldSearchPending}
-              hasNextPage={Boolean(worldCatalog.query.hasNextPage)}
-              loadingMore={worldCatalog.query.isFetchingNextPage}
-              offline={worldCatalog.offline}
-              loadError={worldCatalog.initialUnavailable}
-              loadMoreError={worldCatalog.query.isFetchNextPageError}
-              onSelectWorld={handleWorldSelect}
-              onLoadMore={() => { void worldCatalog.query.fetchNextPage(); }}
-              onRetry={() => {
-                if (worldCatalog.query.isFetchNextPageError) void worldCatalog.query.fetchNextPage();
-                else void worldCatalog.query.refetch();
-              }}
-            />
-          ) : null}
-          <SearchField
-            className="w-full min-w-[13rem] sm:w-64"
-            aria-label={t('runtimeConfig.partners.characterSearch')}
-            placeholder={t('runtimeConfig.partners.characterSearch')}
-            value={queryText}
-            maxLength={100}
-            onChange={event => { void navigation.replace({ ...destination, search: event.target.value }); }}
-            onKeyDown={event => { if (event.key === 'Escape' && queryText) void navigation.replace({ ...destination, search: '' }); }}
-            onClear={() => { void navigation.replace({ ...destination, search: '' }); }}
-            clearLabel={t('Common.clear')}
+  const header = (
+    <header className="world-atlas-header world-atlas-header-combined" data-nimi-density="regular">
+      <div className="world-atlas-title">
+        {headerLeading}
+        {!catalog.initialLoading && !catalog.initialUnavailable && !tooLong ? (
+          <NimiText
+            role="caption"
+            data-testid="explore-character-count"
+            className="world-atlas-count"
+          >
+            {t('WorldDetail.discovery.peopleCount', { count: totalCount })}
+          </NimiText>
+        ) : null}
+      </div>
+      <div className="world-atlas-tools">
+        {showWorldFilter ? (
+          <CharacterWorldFilterPopover
+            worldOptions={worldOptions}
+            searchText={worldSearchText}
+            onSearchChange={setWorldSearchText}
+            selectedWorldId={selectedWorldId}
+            selectedWorldName={selectedWorld?.name}
+            fallbackWorldName={items[0]?.worldName}
+            loading={worldCatalog.initialLoading || worldSearchPending}
+            hasNextPage={Boolean(worldCatalog.query.hasNextPage)}
+            loadingMore={worldCatalog.query.isFetchingNextPage}
+            offline={worldCatalog.offline}
+            loadError={worldCatalog.initialUnavailable}
+            loadMoreError={worldCatalog.query.isFetchNextPageError}
+            onSelectWorld={handleWorldSelect}
+            onLoadMore={() => { void worldCatalog.query.fetchNextPage(); }}
+            onRetry={() => {
+              if (worldCatalog.query.isFetchNextPageError) void worldCatalog.query.fetchNextPage();
+              else void worldCatalog.query.refetch();
+            }}
           />
-        </div>
-      </header>
+        ) : null}
+        <SearchField
+          className="world-atlas-search"
+          aria-label={t('runtimeConfig.partners.characterSearch')}
+          placeholder={t('runtimeConfig.partners.characterSearch')}
+          value={queryText}
+          maxLength={100}
+          onChange={event => { void navigation.replace({ ...destination, search: event.target.value }); }}
+          onKeyDown={event => { if (event.key === 'Escape' && queryText) void navigation.replace({ ...destination, search: '' }); }}
+          onClear={() => { void navigation.replace({ ...destination, search: '' }); }}
+          clearLabel={t('Common.clear')}
+        />
+      </div>
+    </header>
+  );
 
-      <ScrollArea
-        viewportRef={viewport}
-        className="min-h-0 flex-1"
-        contentClassName="mx-auto w-full max-w-[1480px] space-y-5 px-[22px] pb-8 pt-2"
-      >
+  return (
+    <DesktopStageContent
+      data-testid="explore-character-discovery"
+      className="character-discovery-surface"
+      header={header}
+      scrollRef={viewport}
+      contentClassName="space-y-5"
+    >
+      <div data-nimi-density="regular" className="space-y-5">
         <CharacterTopicsRail
           topics={topics}
           selectedTopicId={selectedTopicId}
@@ -365,19 +371,19 @@ function CharacterDiscovery({ headerLeading }: { headerLeading: ReactNode }) {
             ) : hasActiveFilter ? (
               <div
                 data-testid="explore-character-active-filters"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3.5 py-2 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3.5 py-2 text-xs"
               >
                 <NimiText role="caption" className="text-[var(--nimi-text-secondary)]">
                   {t('WorldDetail.discovery.peopleCount', { count: totalCount })}
                 </NimiText>
-                <button
-                  type="button"
+                <Button
+                  tone="secondary"
+                  size="sm"
                   data-testid="explore-character-reset-filters"
                   onClick={handleResetFilters}
-                  className="rounded-full bg-[var(--nimi-surface-panel)] px-3 py-1 text-xs font-semibold text-[var(--nimi-text-primary)] transition-colors hover:bg-[var(--nimi-surface-active)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
                 >
                   {t('runtimeConfig.partners.resetFilters')}
-                </button>
+                </Button>
               </div>
             ) : null}
 
@@ -419,7 +425,7 @@ function CharacterDiscovery({ headerLeading }: { headerLeading: ReactNode }) {
             ) : null}
           </>
         )}
-      </ScrollArea>
-    </div>
+      </div>
+    </DesktopStageContent>
   );
 }

@@ -461,20 +461,22 @@ test('overlay shell moves, traps, and restores focus for modal dialogs', async (
   });
 
   const panel = document.querySelector('[data-testid="focus-dialog"]') as HTMLElement;
+  const close = document.querySelector('[data-testid="nimi-overlay-close"]') as HTMLButtonElement;
   const first = document.querySelector('[data-testid="first-focus-target"]') as HTMLInputElement;
   const last = document.querySelector('[data-testid="last-focus-target"]') as HTMLButtonElement;
   expect(panel.getAttribute('role')).toBe('dialog');
   expect(panel.getAttribute('aria-modal')).toBe('true');
   expect(panel.contains(document.activeElement)).toBe(true);
+  expect(close).toBeTruthy();
   expect(document.activeElement).toBe(first);
   expect(container.getAttribute('aria-hidden')).toBe('true');
 
   last.focus();
   last.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
-  expect(document.activeElement).toBe(first);
+  expect(document.activeElement).toBe(close);
 
-  first.focus();
-  first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
+  close.focus();
+  close.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
   expect(document.activeElement).toBe(last);
 
   await act(async () => {

@@ -22,14 +22,14 @@
   "colors": {
     "danger": "#dc2626",
     "info": "#2563eb",
-    "neutral": "#f5f7fa",
+    "neutral": "#f1f6fb",
     "on-primary": "#FFFFFF",
     "primary": "#1476D4",
     "primary-hover": "#1166B8",
-    "secondary": "#4b5563",
+    "secondary": "#475569",
     "success": "#16a34a",
     "surface": "#ffffff",
-    "surface-panel": "#f8f9fb",
+    "surface-panel": "#f6f9fc",
     "warning": "#d97706"
   },
   "typography": {
@@ -272,14 +272,14 @@
     "colors": {
       "danger": "#dc2626",
       "info": "#2563eb",
-      "neutral": "#f5f7fa",
+      "neutral": "#f1f6fb",
       "on-primary": "#FFFFFF",
       "primary": "#1476D4",
       "primary-hover": "#1166B8",
-      "secondary": "#4b5563",
+      "secondary": "#475569",
       "success": "#16a34a",
       "surface": "#ffffff",
-      "surface-panel": "#f8f9fb",
+      "surface-panel": "#f6f9fc",
       "warning": "#d97706"
     },
     "typography": {
@@ -445,7 +445,7 @@
           "sourceRule": "P-DESIGN-003",
           "values": {
             "nimi-dark": "#e2e8f0",
-            "nimi-light": "#111827"
+            "nimi-light": "#0f172a"
           }
         },
         "color.indigo": {
@@ -467,7 +467,7 @@
           "sourceRule": "P-DESIGN-023",
           "values": {
             "nimi-dark": "#020617",
-            "nimi-light": "#f1f5f9"
+            "nimi-light": "#eef4fa"
           }
         },
         "ambient.mesh.base_start": {
@@ -477,7 +477,7 @@
           "sourceRule": "P-DESIGN-023",
           "values": {
             "nimi-dark": "#0f172a",
-            "nimi-light": "#f8fafc"
+            "nimi-light": "#f5f9fd"
           }
         },
         "ambient.mesh.color_1": {
@@ -674,7 +674,7 @@
           "sourceRule": "P-DESIGN-003",
           "values": {
             "nimi-dark": "#94a3b8",
-            "nimi-light": "#4b5563"
+            "nimi-light": "#5b6678"
           }
         },
         "field.text": {
@@ -684,7 +684,7 @@
           "sourceRule": "P-DESIGN-003",
           "values": {
             "nimi-dark": "#f8fafc",
-            "nimi-light": "#111827"
+            "nimi-light": "#0f172a"
           }
         }
       },
@@ -1139,7 +1139,7 @@
           "sourceRule": "P-DESIGN-003",
           "values": {
             "nimi-dark": "rgba(148,163,184,0.16)",
-            "nimi-light": "rgba(226,232,240,0.92)"
+            "nimi-light": "#edf1f5"
           }
         },
         "sidebar.canvas": {
@@ -1148,8 +1148,8 @@
           "themeLayer": "foundation",
           "sourceRule": "P-DESIGN-003",
           "values": {
-            "nimi-dark": "rgba(11,18,32,0.92)",
-            "nimi-light": "#f8f9fb"
+            "nimi-dark": "#0e1626",
+            "nimi-light": "#fafcfe"
           }
         },
         "sidebar.header_height": {
@@ -1178,7 +1178,7 @@
           "sourceRule": "P-DESIGN-003",
           "values": {
             "nimi-dark": "#cbd5e1",
-            "nimi-light": "#4b5563"
+            "nimi-light": "#475569"
           }
         },
         "sidebar.item_hover": {
@@ -1217,7 +1217,7 @@
           "sourceRule": "P-DESIGN-003",
           "values": {
             "nimi-dark": "#94a3b8",
-            "nimi-light": "#6b7280"
+            "nimi-light": "#5b6678"
           }
         }
       },
@@ -1590,7 +1590,7 @@
           "sourceRule": "P-DESIGN-003",
           "values": {
             "nimi-dark": "#cbd5e1",
-            "nimi-light": "#4b5563"
+            "nimi-light": "#475569"
           }
         },
         "status.neutral.soft_bg": {
@@ -1742,8 +1742,8 @@
           "themeLayer": "foundation",
           "sourceRule": "P-DESIGN-003",
           "values": {
-            "nimi-dark": "#081019",
-            "nimi-light": "#f5f7fa"
+            "nimi-dark": "#0b1220",
+            "nimi-light": "#f1f6fb"
           }
         },
         "surface.canvas": {
@@ -1753,7 +1753,7 @@
           "sourceRule": "P-DESIGN-003",
           "values": {
             "nimi-dark": "#0b1220",
-            "nimi-light": "#f5f7fa"
+            "nimi-light": "#f1f6fb"
           }
         },
         "surface.card": {
@@ -1762,7 +1762,7 @@
           "themeLayer": "foundation",
           "sourceRule": "P-DESIGN-003",
           "values": {
-            "nimi-dark": "#162033",
+            "nimi-dark": "#111827",
             "nimi-light": "#ffffff"
           }
         },
@@ -1812,8 +1812,8 @@
           "themeLayer": "foundation",
           "sourceRule": "P-DESIGN-003",
           "values": {
-            "nimi-dark": "#111827",
-            "nimi-light": "#f8f9fb"
+            "nimi-dark": "#162033",
+            "nimi-light": "#f6f9fc"
           }
         }
       },
@@ -1835,7 +1835,7 @@
           "sourceRule": "P-DESIGN-003",
           "values": {
             "nimi-dark": "#94a3b8",
-            "nimi-light": "#6b7280"
+            "nimi-light": "#5b6678"
           }
         },
         "text.primary": {
@@ -1845,7 +1845,7 @@
           "sourceRule": "P-DESIGN-003",
           "values": {
             "nimi-dark": "#f8fafc",
-            "nimi-light": "#111827"
+            "nimi-light": "#0f172a"
           }
         },
         "text.secondary": {
@@ -1855,7 +1855,7 @@
           "sourceRule": "P-DESIGN-003",
           "values": {
             "nimi-dark": "#cbd5e1",
-            "nimi-light": "#4b5563"
+            "nimi-light": "#475569"
           }
         }
       },

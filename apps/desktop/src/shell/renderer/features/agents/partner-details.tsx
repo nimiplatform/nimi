@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ActionMenu, Avatar, Button, IconButton, InlineAlert, LoadingSkeleton, Popover, PopoverContent, PopoverTrigger, type NimiMenuItem } from '@nimiplatform/kit/ui';
 import { AgentCenter, type AgentCenterI18n } from '@nimiplatform/kit/features/agent-center';
 import { AgentLifecycleStatus } from '@nimiplatform/sdk/runtime/wire-types';
-import { BookOpen, Globe, MessageCircle, MoreHorizontal, Settings, List, Sparkles, UserRound } from 'lucide-react';
+import { ArrowLeft, BookOpen, Globe, MessageCircle, MoreHorizontal, Settings, List, Sparkles, UserRound } from 'lucide-react';
 import { useHomeDestination, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { useDesktopAgentCenterSession } from './agent-center-session.js';
@@ -80,11 +80,11 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
   const moreMenuItems: NimiMenuItem[] = [
     {
       id: 'manage',
-      label: t(`${P}.manage`),
-      icon: <Settings size={15} />,
-      disabled: !active || reference.isPending || reference.isError,
+      label: t(settings ? `${P}.profile` : `${P}.manage`),
+      icon: settings ? <ArrowLeft size={15} /> : <Settings size={15} />,
+      disabled: !settings && (!active || reference.isPending || reference.isError),
       onSelect: () => {
-        void navigation.push({ ...destination, partner: { localAgentRef, settingsSection: 'overview' } });
+        void navigation.push({ ...destination, partner: { localAgentRef, ...(settings ? {} : { settingsSection: 'overview' }) } });
       },
     },
     ...(session && active ? [{
@@ -188,10 +188,22 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
         <span className="text-xs font-medium text-[var(--nimi-text-muted)]">{t(`${P}.characterProfile`)}</span>
         <span role="status" className="text-xs text-[var(--nimi-text-muted)]">{t(`${P}.sourceLoading`)}</span>
       </div>}
-    /> : showFallbackCard ? <header data-testid="partner-fallback-header" className="rounded-[20px] bg-[var(--nimi-surface-card)] p-6">
+    /> : showFallbackCard ? <header data-testid="partner-fallback-header" className="desktop-recessed-well p-5">
+      {settings || showActivity ? (
+        <div className="mb-3">
+          <Button
+            tone="ghost"
+            size="sm"
+            leadingIcon={<ArrowLeft size={15} />}
+            onClick={() => { void navigation.replace({ ...destination, partner: { localAgentRef } }); }}
+          >
+            {t(`${P}.profile`)}
+          </Button>
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4"><Avatar alt={partner.displayName} size="lg" src={reference.data?.reference?.avatarUrl || undefined} fallback={partner.displayName.slice(0, 1)} />
-          <div><h2 className="break-words text-2xl font-semibold tracking-[-0.02em]">{partner.displayName || t(`${P}.unnamed`)}</h2>
+          <div><h2 className="desktop-module-title">{partner.displayName || t(`${P}.unnamed`)}</h2>
             <p className="mt-1 text-xs text-[var(--nimi-text-secondary)]">
               {partner.createdAt ? t(`${P}.created`, { time: new Date(partner.createdAt).toLocaleString() }) : t(`${P}.creationUnknown`)}
               {active ? ` · ${t(`${P}.lifecycle.${partner.lifecycle}`, { defaultValue: t(`${P}.lifecycle.0`) })}` : null}
@@ -208,7 +220,7 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
         const showHeaderRetry = Boolean(source.isError && !inlineAlertShownBelow);
         if (!showSourceLink && !showSourceStatus && !showWorldLink && !showHeaderRetry) return null;
         return (
-          <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-[var(--nimi-border-subtle)] pt-4 text-sm">
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-[var(--nimi-border-subtle)] pt-3.5 text-sm">
             {showSourceLink ? <Button tone="ghost" size="sm" onClick={() => { void navigation.push({ id: 'source-detail', sourceRef: source.data!.sourceRef }); }}><BookOpen size={15} />{t(`${P}.source`, { name: source.data!.displayName })}</Button>
               : showSourceStatus ? <span className="text-[var(--nimi-text-secondary)]">{t(source.isPending && source.fetchStatus !== 'paused' && partner.sourceRef ? `${P}.sourceLoading` : `${P}.sourceUnavailable`)}</span> : null}
             {showWorldLink ? <Button tone="ghost" size="sm" onClick={() => { void navigation.push({ id: 'world-detail', worldId: partner.sourceRef!.worldId }); }}><Globe size={15} />{source.data?.worldName || t(`${P}.world`)}</Button> : null}
@@ -218,7 +230,7 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
       })()}
       {source.data?.updated && !source.isError ? <p className="mt-2 text-sm text-[var(--nimi-text-secondary)]">{t(`${P}.sourceUpdated`)}</p> : null}
     </header> : null}
-    {!settings && !showActivity && !publicProfile && !isLoadingPublicProfile ? <div className="space-y-4 px-6">{renderStatusContent('grid')}
+    {!settings && !showActivity && !publicProfile && !isLoadingPublicProfile ? <div className="space-y-4">{renderStatusContent('grid')}
       {isProfileFailed ? <InlineAlert tone="warning" action={<Button size="sm" onClick={retryProfile}>{t('Common.retry')}</Button>}>{t(`${P}.sourceUnavailable`)}</InlineAlert> : null}
     </div> : null}
     {showActivity ? !active || reference.isError || (!reference.isPending && !reference.data?.reference?.agentHandle)
@@ -226,7 +238,7 @@ export function PartnerDetails({ localAgentRef, accountId, scopeKey }: { localAg
       : reference.isPending ? <LoadingSkeleton lines={4} />
         : <PartnerActivity key={reference.data!.reference!.agentHandle} agentHandle={reference.data!.reference!.agentHandle} /> : null}
     {settings && session ? <>{settings === 'ai-config' ? <p className="text-sm text-[var(--nimi-text-secondary)]">{t(`${P}.sharedAI`)}</p> : null}
-      <AgentCenter session={session} activeSection={settings} chrome="standalone" identity={{ displayName: partner.displayName, avatarUrl: reference.data?.reference?.avatarUrl }} i18n={copy}
+      <AgentCenter session={session} activeSection={settings} chrome="embedded" identity={{ displayName: partner.displayName, avatarUrl: reference.data?.reference?.avatarUrl }} i18n={copy}
         onSectionChange={settingsSection => { void navigation.replace({ ...destination, partner: { localAgentRef, settingsSection } }); }}
         placementActions={{ close: () => { void navigation.replace({ ...destination, partner: { localAgentRef } }); },
           openRuntimeSettings: () => bindings.app.commands.runtimeConfigNavigation.openPage('aiSettings'),

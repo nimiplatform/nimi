@@ -5,8 +5,9 @@ import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import rehypeSlug from 'rehype-slug';
 import rehypeSanitize, { defaultSchema, type Options as RehypeSanitizeOptions } from 'rehype-sanitize';
-import { Button, InlineAlert, Surface } from '@nimiplatform/kit/ui';
+import { Button, InlineAlert } from '@nimiplatform/kit/ui';
 import { openExternalUrl } from '@nimiplatform/kit/shell/renderer/bridge';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { useRuntimeConfigLocalEnvironmentClient } from './runtime-config-local-environment-sdk-service';
 
 const HF_ORIGIN = 'https://huggingface.co';
@@ -147,14 +148,14 @@ export function ModelAboutCard(props: { readonly modelLocator?: string; readonly
     refetchOnWindowFocus: false,
   });
   return (
-    <Surface tone="card" className="min-w-0 space-y-4 p-5">
+    <DesktopRecessedWell padding="md" className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--nimi-border-subtle)] pb-3">
-        <h2 className="text-sm font-semibold text-[var(--nimi-text-primary)]">{t('runtimeConfig.recommend.modelCardTitle')}</h2>
+        <h3 className="text-sm font-semibold text-[var(--nimi-text-primary)]">{t('runtimeConfig.recommend.modelCardTitle')}</h3>
         {card.data ? <Button size="sm" tone="ghost" onClick={() => { void openExternalUrl(card.data.sourceUrl); }}>{t('runtimeConfig.recommend.modelCardSource')}</Button> : null}
       </div>
       {card.isPending ? <p role="status" className="text-sm text-[var(--nimi-text-muted)]">{t('Common.loading')}</p> : null}
       {card.isError ? <InlineAlert tone="danger"><p>{t('runtimeConfig.recommend.modelCardFailed')}</p><p className="mt-1 break-words text-xs">{card.error.message}</p><Button size="sm" tone="ghost" onClick={() => { void card.refetch(); }}>{t('runtimeConfig.recommend.modelCardRetry')}</Button></InlineAlert> : null}
       {card.data ? modelCardBody(card.data.markdown) ? <ModelCardMarkdown markdown={card.data.markdown} baseUrl={card.data.baseUrl} /> : <p className="text-sm text-[var(--nimi-text-muted)]">{t('runtimeConfig.recommend.modelCardEmpty')}</p> : null}
-    </Surface>
+    </DesktopRecessedWell>
   );
 }

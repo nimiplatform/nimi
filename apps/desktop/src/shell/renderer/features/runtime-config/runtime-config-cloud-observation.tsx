@@ -156,7 +156,21 @@ export function CloudHistoryDialog({ connectorId, initialDays, onClose }: { conn
   const pages = query.data?.pages ?? [];
   const attempts = pages.flatMap(page => page.attempts);
   const outcomeLabel = (value: DesktopAICloudAttemptOutcome) => t(`runtimeConfig.cloudWorkspace.outcome.${value === DesktopAICloudAttemptOutcome.DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_SUCCEEDED ? 'succeeded' : value === DesktopAICloudAttemptOutcome.DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_FAILED ? 'failed' : value === DesktopAICloudAttemptOutcome.DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_CANCELLED ? 'cancelled' : value === DesktopAICloudAttemptOutcome.DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_RUNNING ? 'running' : 'unknown'}`);
-  return <OverlayShell open kind="drawer" size="lg" title={t('runtimeConfig.cloudWorkspace.historyTitle')} onClose={onClose} dataTestId="cloud-history-dialog" panelClassName="flex max-h-screen flex-col" contentClassName="flex min-h-0 flex-1 flex-col overflow-hidden px-0 py-0">
+  return <OverlayShell
+    open
+    kind="drawer"
+    size="lg"
+    title={t('runtimeConfig.cloudWorkspace.historyTitle')}
+    closeLabel={t('Common.close')}
+    onClose={onClose}
+    data-testid="cloud-history-dialog"
+    contentClassName="flex min-h-0 flex-1 flex-col overflow-hidden px-0 py-0"
+    footer={(
+      <div className="flex justify-end border-t border-[var(--nimi-border-subtle)] pt-3">
+        <Button tone="secondary" size="sm" onClick={onClose}>{t('Common.close')}</Button>
+      </div>
+    )}
+  >
     <ScrollShell className="min-h-0 flex-1 px-6 py-4">
     <div className="space-y-4">
       <p className="text-xs text-[var(--nimi-text-muted)]">{t('runtimeConfig.cloudWorkspace.historyScope')}</p>

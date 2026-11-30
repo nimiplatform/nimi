@@ -5,7 +5,7 @@
 import { useMemo, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ImageOff, RotateCw, Sparkles } from 'lucide-react';
-import { Button, Surface } from '@nimiplatform/kit/ui';
+import { Button, SelectField } from '@nimiplatform/kit/ui';
 import type { DesktopAppGroup } from './apps-entry-groups.js';
 import type { AppCardActionId } from './apps-card-actions.js';
 import { AppArtworkIcon } from './apps-card-visuals.js';
@@ -78,11 +78,8 @@ export function AppsDiscoveryGrid({
   const hasActiveFilter = categoryFilter !== 'all' || originFilter !== 'all' || capabilityFilter !== 'all';
 
   return (
-    <Surface
-      as="section"
-      tone="card"
-      padding="none"
-      className="desktop-module-card"
+    <section
+      className="min-w-0"
       data-testid="apps-home-discover"
       aria-label={t('Apps.storefront.filter.discoverTitle')}
     >
@@ -96,33 +93,37 @@ export function AppsDiscoveryGrid({
 
         <div className="flex flex-wrap items-center gap-2">
           {availableOrigins.length > 0 ? (
-            <select
+            <SelectField
               aria-label={t('Apps.storefront.filter.allOrigins')}
               data-testid="apps-discover-origin-filter"
               value={originFilter}
-              onChange={(e) => setOriginFilter(e.target.value)}
-              className="rounded-lg border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-2.5 py-1 text-xs text-[color:var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
-            >
-              <option value="all">{t('Apps.storefront.filter.allOrigins')}</option>
-              {availableOrigins.map((origin) => (
-                <option key={origin} value={origin}>{t(`Apps.storefront.origin.${origin}`)}</option>
-              ))}
-            </select>
+              onValueChange={setOriginFilter}
+              className="h-8 min-h-8 w-auto min-w-[136px] text-xs"
+              options={[
+                { value: 'all', label: t('Apps.storefront.filter.allOrigins') },
+                ...availableOrigins.map((origin) => ({
+                  value: origin,
+                  label: t(`Apps.storefront.origin.${origin}`),
+                })),
+              ]}
+            />
           ) : null}
 
           {availableCapabilities.length > 0 ? (
-            <select
+            <SelectField
               aria-label={t('Apps.storefront.filter.allCapabilities')}
               data-testid="apps-discover-capability-filter"
               value={capabilityFilter}
-              onChange={(e) => setCapabilityFilter(e.target.value)}
-              className="rounded-lg border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-2.5 py-1 text-xs text-[color:var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
-            >
-              <option value="all">{t('Apps.storefront.filter.allCapabilities')}</option>
-              {availableCapabilities.map((cap) => (
-                <option key={cap} value={cap}>{t(CAPABILITY_COPY_KEYS[cap]!.label)}</option>
-              ))}
-            </select>
+              onValueChange={setCapabilityFilter}
+              className="h-8 min-h-8 w-auto min-w-[144px] text-xs"
+              options={[
+                { value: 'all', label: t('Apps.storefront.filter.allCapabilities') },
+                ...availableCapabilities.map((cap) => ({
+                  value: cap,
+                  label: t(CAPABILITY_COPY_KEYS[cap]!.label),
+                })),
+              ]}
+            />
           ) : null}
         </div>
       </div>
@@ -160,7 +161,7 @@ export function AppsDiscoveryGrid({
       ) : null}
 
       {filtered.length === 0 ? (
-        <div className="mt-5 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--nimi-border-subtle)] py-10 text-center">
+        <div className="mt-4 flex flex-col items-center justify-center gap-2 rounded-[var(--nimi-radius-md)] border border-dashed border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] py-6 text-center">
           <p className="text-sm text-[color:var(--nimi-text-secondary)]">{t('Apps.storefront.filter.discoverEmpty')}</p>
           {hasActiveFilter ? (
             <Button
@@ -177,7 +178,7 @@ export function AppsDiscoveryGrid({
           ) : null}
         </div>
       ) : (
-        <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-3.5 @min-[580px]:grid-cols-2 @min-[860px]:grid-cols-3">
           {filtered.map((card) => (
             <DiscoveryAppCard
               key={card.group.appId}
@@ -187,7 +188,7 @@ export function AppsDiscoveryGrid({
           ))}
         </div>
       )}
-    </Surface>
+    </section>
   );
 }
 
@@ -218,7 +219,7 @@ function DiscoveryAppCard({
   return (
     <article
       data-testid={`apps-discover-card-${card.group.appId}`}
-      className="group relative flex flex-col overflow-hidden rounded-2xl border border-[var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-surface-panel)_86%,transparent)] transition-[border-color,transform] duration-150 hover:border-[color-mix(in_srgb,var(--nimi-action-primary-bg)_45%,var(--nimi-border-subtle))] has-[>[data-card-trigger]:active]:scale-[0.985] motion-reduce:transform-none motion-reduce:transition-none"
+      className="group relative flex flex-col overflow-hidden rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] transition-[border-color,transform] duration-150 hover:border-[color-mix(in_srgb,var(--nimi-action-primary-bg)_45%,var(--nimi-border-subtle))] has-[>[data-card-trigger]:active]:scale-[0.985] motion-reduce:transform-none motion-reduce:transition-none"
     >
       <button
         type="button"
@@ -276,7 +277,7 @@ function DiscoveryAppCard({
         )}
 
         {card.origin ? (
-          <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-full bg-black/75 px-2.5 py-0.5 text-[11px] font-medium text-white">
+          <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--nimi-text-primary)]">
             {t(`Apps.storefront.origin.${card.origin}`)}
           </span>
         ) : null}

@@ -130,7 +130,7 @@ export function RemoveModelAssetDialogBody({ asset, impact }: RemoveModelAssetDi
 
   return (
     <div className="space-y-4" data-testid="runtime-model-asset-remove-dialog">
-      <div className="flex items-center gap-3 rounded-xl bg-[var(--nimi-surface-subtle)] px-3.5 py-3">
+      <div className="flex items-center gap-3 rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-panel)] px-3.5 py-3">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_12%,transparent)] text-[var(--nimi-action-primary-bg)]" aria-hidden="true">
           <PackageIcon className="h-5 w-5" />
         </div>
@@ -230,6 +230,7 @@ export function RemoveModelAssetDialog(props: RemoveModelAssetDialogProps) {
       kind="dialog"
       onClose={props.removing ? undefined : props.onClose}
       closeOnBackdrop={!props.removing}
+      closeLabel={t('Common.close', { defaultValue: 'Close' })}
       title={t('runtimeConfig.localModelCenter.removeModelTitle', { defaultValue: 'Remove model?' })}
       data-testid="runtime-model-asset-remove-overlay"
       footer={(

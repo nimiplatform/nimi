@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { ScrollArea, Surface, Tooltip } from '@nimiplatform/kit/ui';
+import { IconButton, ScrollArea, Surface, Tooltip } from '@nimiplatform/kit/ui';
 import { EntityAvatar } from '../../components/entity-avatar.js';
 import { SHELL_CHROME_MENU_ITEM_BASE_CLASS, SHELL_CHROME_OVERLAY_CLASS } from './shell-chrome-classes';
 import { renderShellNavIcon } from './navigation-config';
@@ -66,17 +66,19 @@ export function MainLayoutSettingsMenu(props: MainLayoutSettingsMenuProps) {
             {props.userEmail ? <p className="truncate text-xs text-[var(--nimi-text-secondary)]">{props.userEmail}</p> : null}
           </div>
           <Tooltip content={t('Layout.editProfile', { defaultValue: 'Edit Profile' })} placement="top">
-            <button
-              type="button"
+            <IconButton
+              tone="ghost"
+              size="sm"
               onClick={props.onEditProfile}
-              className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--nimi-text-secondary)] transition-[transform,background-color,color] duration-150 hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-action-primary-bg)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
+              className="h-7 w-7 min-h-0 text-[var(--nimi-text-secondary)] hover:text-[var(--nimi-action-primary-bg)]"
               aria-label={t('Layout.editProfile', { defaultValue: 'Edit Profile' })}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-              </svg>
-            </button>
+              icon={(
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                </svg>
+              )}
+            />
           </Tooltip>
         </div>
         <div className="mx-4 my-2 h-px bg-gradient-to-r from-transparent via-[var(--nimi-border-subtle)] to-transparent" />

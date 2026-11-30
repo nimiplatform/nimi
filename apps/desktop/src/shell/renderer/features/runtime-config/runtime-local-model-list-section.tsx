@@ -123,7 +123,7 @@ export function RuntimeLocalModelListSection(props: {
       ) : pending ? (
         <p className="text-sm text-[var(--nimi-text-secondary)]">{t('Common.loading')}</p>
       ) : entries.length === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--nimi-radius-md)] border border-dashed border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-subtle)] px-4 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--nimi-radius-md)] border border-dashed border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-4 py-3.5">
           <p className="min-w-0 flex-1 basis-60 text-sm text-[var(--nimi-text-secondary)]" data-testid="local-model-list-empty">
             {t('runtimeConfig.localModels.empty')}
           </p>
@@ -192,7 +192,7 @@ function VariantCard(props: {
   const addedAt = Date.parse(variant.addedAt);
   return (
     <article
-      className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)]"
+      className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]"
       data-testid={`local-model-variant:${variant.contentId}`}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4">
@@ -335,8 +335,8 @@ function VariantCard(props: {
         </div>
       </div>
       {expanded ? (
-        <div className="px-4 pb-4">
-          <div className="space-y-3 rounded-xl bg-[var(--nimi-surface-subtle)] px-4 py-3 text-xs" data-testid={`local-model-variant-details:${variant.contentId}`}>
+        <div className="border-t border-[var(--nimi-border-subtle)] px-4 py-3">
+          <div className="space-y-3 text-xs" data-testid={`local-model-variant-details:${variant.contentId}`}>
             <p className="flex flex-wrap items-center gap-x-2 text-[var(--nimi-text-secondary)]">
               <span className="inline-flex items-center gap-1 text-[var(--nimi-status-success)]">
                 <Check size={12} />

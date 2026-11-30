@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import type { ShellOAuthCodeBridge } from '@nimiplatform/kit/core/oauth';
+import { Button, InlineAlert } from '@nimiplatform/kit/ui';
 import { isDesktopBrowserAuthWaitEnded, performDesktopBrowserAuth } from '../logic/desktop-browser-auth.js';
 import { toDesktopBrowserAuthErrorMessage } from '../logic/oauth-helpers.js';
 import type { DesktopBrowserAuthRuntimeBroker } from '../types/auth-types.js';
@@ -146,8 +147,9 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
             </p>
             <p className="sr-only">{description}</p>
 
-            <button
-              type="button"
+            <Button
+              tone="primary"
+              size="md"
               aria-label={actionLabel}
               aria-describedby={descriptionId}
               data-testid={props.actionTestId}
@@ -155,10 +157,10 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
               onMouseEnter={() => setIsLogoHovered(true)}
               onMouseLeave={() => setIsLogoHovered(false)}
               disabled={status === 'pending'}
-              className="mt-6 rounded-full bg-[var(--nimi-action-primary-bg)] px-6 py-2.5 text-sm font-medium text-[var(--nimi-action-primary-text)] shadow-sm transition-[background-color,opacity,transform] duration-[var(--nimi-motion-fast)] ease-[var(--nimi-motion-ease-standard)] hover:bg-[var(--nimi-action-primary-bg-hover)] active:scale-[var(--nimi-motion-pressed-scale)] focus:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-2 disabled:cursor-default disabled:opacity-55 disabled:active:scale-100"
+              className="mt-6 px-6 shadow-[var(--nimi-elevation-base)]"
             >
               {actionLabel}
-            </button>
+            </Button>
 
             {props.notice && status !== 'pending' ? (
               <p className="mt-3 max-w-sm text-xs text-[var(--nimi-text-muted)]">{props.notice}</p>
@@ -178,21 +180,23 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-2">
                       {reopen ? (
-                        <button
-                          type="button"
+                        <Button
+                          tone="ghost"
+                          size="sm"
                           onClick={() => { void reopen().catch(() => false); }}
-                          className="rounded-full px-3 py-1.5 text-xs text-[var(--nimi-action-primary-bg)] transition-[background-color,transform] duration-[var(--nimi-motion-fast)] ease-[var(--nimi-motion-ease-standard)] hover:bg-[var(--nimi-action-ghost-hover)] active:scale-[var(--nimi-motion-pressed-scale)] focus:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--nimi-focus-ring-color)]"
+                          className="text-[var(--nimi-action-primary-bg)]"
                         >
                           {props.reopenLabel || '重新打开浏览器'}
-                        </button>
+                        </Button>
                       ) : null}
-                      <button
-                        type="button"
+                      <Button
+                        tone="ghost"
+                        size="sm"
                         onClick={endWait}
-                        className="rounded-full px-3 py-1.5 text-xs text-[var(--nimi-text-muted)] transition-[background-color,transform] duration-[var(--nimi-motion-fast)] ease-[var(--nimi-motion-ease-standard)] hover:bg-[var(--nimi-action-ghost-hover)] active:scale-[var(--nimi-motion-pressed-scale)] focus:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--nimi-focus-ring-color)]"
+                        className="text-[var(--nimi-text-muted)]"
                       >
                         {props.endWaitLabel || '结束等待'}
-                      </button>
+                      </Button>
                     </div>
                   </>
                 ) : null}
@@ -204,7 +208,9 @@ export function DesktopBrowserAuthGate(props: DesktopBrowserAuthGateProps) {
                 ) : null}
 
                 {error ? (
-                  <p role="alert" className="max-w-sm text-xs text-[var(--nimi-status-danger)]">{error}</p>
+                  <InlineAlert tone="danger" className="max-w-sm text-left">
+                    {error}
+                  </InlineAlert>
                 ) : null}
               </div>
             ) : null}

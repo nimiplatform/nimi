@@ -559,7 +559,7 @@ export function SetupTaskPlanReview(props: {
   }
   return (
     <div className="space-y-4" data-testid="runtime-setup-task-plan">
-      {rows.length > 0 ? summaryGrid(rows, 'rounded-2xl bg-[var(--nimi-surface-card)] px-5 py-1', false) : null}
+      {rows.length > 0 ? summaryGrid(rows, 'rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-5 py-1', false) : null}
       {downloadScope}
       {environmentUnavailable}
       {unavailable}
@@ -595,7 +595,7 @@ export function PreparationProgress(props: {
   const knownTotal = downloads.length > 0 && downloads.every((item) => typeof item.sizeBytes === 'number' && item.sizeBytes > 0)
     ? downloads.reduce((total, item) => total + item.sizeBytes!, 0) : null;
   return (
-    <div className={`space-y-4 rounded-xl p-4 ${props.inset ? 'bg-[var(--nimi-surface-panel)] ring-1 ring-inset ring-[var(--nimi-border-subtle)]' : 'bg-[var(--nimi-surface-card)]'}`} data-testid="runtime-setup-task-stages">
+    <div className={`space-y-4 rounded-[var(--nimi-radius-md)] p-4 ${props.inset ? 'bg-[var(--nimi-surface-panel)] ring-1 ring-inset ring-[var(--nimi-border-subtle)]' : 'border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]'}`} data-testid="runtime-setup-task-stages">
       <ol className="flex flex-wrap items-center gap-2 text-xs" aria-label={t('runtimeConfig.setupTask.stages.title')}>
         {stages.map((item, index) => (
           <li key={item} className="flex items-center gap-2">
@@ -603,7 +603,7 @@ export function PreparationProgress(props: {
               {index < stageIndex ? (
                 <CheckCircle2 size={12} aria-hidden="true" />
               ) : index === stageIndex ? (
-                <LoaderCircle size={12} className="animate-spin" aria-hidden="true" />
+                <LoaderCircle size={12} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
               ) : null}
               {t(`runtimeConfig.setupTask.${item === 'download' ? 'downloadQueue.downloadAndVerify' : item === 'finish' ? 'downloadQueue.finish' : 'stages.components'}`)}
             </span>
@@ -1047,7 +1047,7 @@ export function RuntimeConfigSetupTaskView(props: {
         ) : null}
         <div className="space-y-2">
           {recipes.map(recipe => (
-            <div key={recipe.recipeId} className="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--nimi-border-subtle)] p-3" data-testid={`runtime-setup-task-recipe:${recipe.recipeId}`}>
+            <div key={recipe.recipeId} className="flex flex-wrap items-center gap-3 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-3" data-testid={`runtime-setup-task-recipe:${recipe.recipeId}`}>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{modelDisplayTitle(recipe.title)}</p>
                 <p className="mt-1 text-xs text-[var(--nimi-text-secondary)]">
@@ -1065,7 +1065,7 @@ export function RuntimeConfigSetupTaskView(props: {
             <InlineAlert tone="info" data-testid="runtime-setup-no-direct-download">
               {t('runtimeConfig.setupTask.noDirectDownloadHint', { defaultValue: 'This model has no direct download. Choose model files already on this device under Advanced settings, or import model files first.' })}
             </InlineAlert>
-            <div className="space-y-3 rounded-xl border border-[var(--nimi-border-subtle)] p-4">
+            <div className="space-y-3 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-4">
               <h3 className="text-sm font-semibold">{t('runtimeConfig.setupTask.advancedSettings', { defaultValue: 'Advanced settings' })}</h3>
               <SetupTaskAdvancedSection task={currentTask} store={props.store} ports={props.ports} recipe={draftRecipe} candidate={null} disabled={busy} onCandidateUpdated={() => {}} />
             </div>
@@ -1441,7 +1441,7 @@ export function RuntimeConfigSetupTaskView(props: {
   };
 
   return (
-    <section className={`min-w-0 ${props.embedded ? 'space-y-5' : 'space-y-6'} ${cloudConsumer && !props.embedded ? 'mx-auto w-full max-w-3xl pb-4' : ''}`} data-testid="runtime-setup-task-view" aria-label={t('runtimeConfig.setupTask.title', { defaultValue: 'Setup task' })}>
+    <section className={`min-w-0 ${props.embedded ? 'space-y-5' : 'space-y-6'}`} data-testid="runtime-setup-task-view" aria-label={t('runtimeConfig.setupTask.title', { defaultValue: 'Setup task' })}>
       {/* First, so the spacing utility never leaves a trailing margin under the visible content. */}
       <span className="sr-only" role="status">{task?.status === 'prepared' && candidateReadiness !== 'ready'
         ? t(`runtimeConfig.environment.${candidateReadiness === 'checking' ? 'candidateChecking' : 'candidateNeedsCheck'}`)
@@ -1463,28 +1463,28 @@ export function RuntimeConfigSetupTaskView(props: {
         </div>
       )}
       {task && !props.embedded && cloudConsumer ? (
-        <header className="flex items-center gap-5 px-1 py-2">
+        <header className="flex items-center gap-4">
           {task.source.kind === 'app' ? <AppArtworkIcon
             appId={task.source.ownerAppId ?? ''}
             displayName={sourceOwnerLabel(task, t, props.sourceOwnerDisplayName)}
             iconUrl={props.sourceOwnerIconUrl}
             size="lg"
-          /> : <span className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-[var(--nimi-surface-active)] text-[var(--nimi-action-primary-bg)]"><Bot size={32} aria-hidden="true" /></span>}
+          /> : <span className="flex size-14 shrink-0 items-center justify-center rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-active)] text-[var(--nimi-action-primary-bg)]"><Bot size={28} aria-hidden="true" /></span>}
           <div className="min-w-0">
             <p className="mb-1 text-xs font-medium text-[var(--nimi-text-secondary)]">{t('runtimeConfig.setupTask.cloud.appSetupTitle', { defaultValue: 'Model settings' })}</p>
-            <h1 className="break-words text-2xl font-semibold tracking-tight" data-testid="runtime-setup-hero-title">
+            <h1 className="desktop-module-title" data-testid="runtime-setup-hero-title">
               <span data-testid="runtime-setup-source-owner">{sourceOwnerLabel(task, t, props.sourceOwnerDisplayName)}</span>
             </h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-[var(--nimi-text-secondary)]">{t('runtimeConfig.setupTask.cloud.appSetupLead', { defaultValue: 'Choose a cloud model for {{capability}}.', capability: capabilityLabel })}</p>
+            <p className="mt-1 text-sm leading-relaxed text-[var(--nimi-text-secondary)]">{t('runtimeConfig.setupTask.cloud.appSetupLead', { defaultValue: 'Choose a cloud model for {{capability}}.', capability: capabilityLabel })}</p>
           </div>
         </header>
       ) : task && !props.embedded ? (
         <header className="flex items-center gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--nimi-surface-active)] text-[var(--nimi-action-primary-bg)]">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-active)] text-[var(--nimi-action-primary-bg)]">
             <HeroIcon size={20} strokeWidth={1.7} aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight" data-testid="runtime-setup-hero-title">
+            <h1 className="desktop-module-title" data-testid="runtime-setup-hero-title">
               {t('runtimeConfig.setupTask.heroTitle', { defaultValue: '{{capability}} setup', capability: capabilityLabel })}
             </h1>
             {task.source.kind !== 'runtime' ? (

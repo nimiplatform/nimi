@@ -226,9 +226,15 @@ it.each([
 
 it('returns focus to the connected Help trigger after closing a keyboard-opened help dialog', async () => {
   await mount(<NimiAppChrome metadata={{ name: 'Test', version: '1' }} />);
+  const chromeHeader = document.querySelector('header.nimi-app-chrome') as HTMLElement;
+  expect(chromeHeader.className).toContain('w-full');
+  expect(chromeHeader.className).toContain('bg-[var(--nimi-surface-canvas)]');
+  expect(chromeHeader.className).toContain('border-transparent');
   await act(async () => button('Help').focus()); await key(button('Help'), 'ArrowDown');
   await click(button('Keyboard shortcuts'));
-  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  const dialog = document.querySelector('.nimi-overlay-panel--dialog[role="dialog"]');
+  expect(dialog).not.toBeNull();
+  expect(dialog!.querySelector('button[aria-label="Close"]')).not.toBeNull();
   await click(button('Close'));
   await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
   await vi.waitFor(() => expect(document.activeElement).toBe(button('Help')));

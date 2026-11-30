@@ -175,7 +175,7 @@ export function RuntimeProfileTaskView(props: {
     <div className="space-y-5" data-testid="ai-profile-use-review">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">
+          <h1 className="desktop-module-title">
             {tasks[0]?.draft?.profileTitle ?? t('runtimeConfig.profileRun.title')}
           </h1>
           <p className="mt-1.5 text-sm text-[var(--nimi-text-secondary)]">

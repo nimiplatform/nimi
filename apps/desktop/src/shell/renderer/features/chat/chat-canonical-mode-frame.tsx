@@ -72,7 +72,7 @@ export function ChatCanonicalModeFrame(props: ChatCanonicalModeFrameProps) {
     : `${props.mode}:landing`;
   const currentViewMode = useAppStore((state) => state.viewModeBySourceTarget[viewModeKey] || 'chat');
   const canonicalMessages = props.host.messages || [];
-  const railReserved = props.railReserved ?? true;
+  const railReserved = props.railReserved ?? false;
   const baseTranscriptProps = props.transcriptPropsOverride ?? props.host.transcriptProps;
   const transcriptProps = useChatReadPosition(
     `${props.mode}:${props.host.activeThreadId ?? props.selectedTargetId ?? 'landing'}`,

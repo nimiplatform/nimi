@@ -38,8 +38,8 @@ function HumanAttachmentStrip(props: {
               className="block h-20 w-20 rounded-xl object-cover"
             />
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] shadow-[0_6px_20px_rgba(15,23,42,0.08)]">
-              <div className="relative h-24 w-40 overflow-hidden bg-gray-900">
+            <div className="overflow-hidden rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] shadow-[var(--nimi-elevation-base)]">
+              <div className="relative h-24 w-40 overflow-hidden bg-[var(--nimi-surface-panel)]">
                 <video
                   src={attachment.previewUrl}
                   className="block h-full w-full object-cover"
@@ -61,7 +61,7 @@ function HumanAttachmentStrip(props: {
               className="absolute -right-2 -top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full p-1 transition-transform active:scale-[0.92] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
               aria-label={t('TurnInput.removeAttachment')}
             >
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-black/75 text-white transition-colors hover:bg-black/90">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-overlay)] text-[var(--nimi-text-primary)] shadow-[var(--nimi-elevation-base)] transition-colors hover:bg-[var(--nimi-surface-active)]">
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <line x1="18" y1="6" x2="6" y2="18" />
                   <line x1="6" y1="6" x2="18" y2="18" />

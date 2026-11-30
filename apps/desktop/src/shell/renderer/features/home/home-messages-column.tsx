@@ -1,5 +1,5 @@
 import { HomeExecutionNotices, type ExecutionNoticeAppArtworkResolver } from './execution-notices.js';
-import { ActionMenu, AppCardSurface, Button, IconButton, InlineAlert, LoadingSkeleton, Popover, PopoverContent, PopoverTrigger, ScrollArea, Tooltip, type NimiMenuItem } from '@nimiplatform/kit/ui';
+import { ActionMenu, Button, IconButton, InlineAlert, LoadingSkeleton, Popover, PopoverContent, PopoverTrigger, ScrollArea, Tooltip, type NimiMenuItem } from '@nimiplatform/kit/ui';
 import { Bell, Check, ListFilter } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -185,8 +185,8 @@ export function HomeMessagesColumn({ messages, context, onViewAll, appArtworkFor
               onClick={() => setFilter('all')}
               className={`rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color] duration-150 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] ${
                 filter === 'all'
-                  ? 'bg-[var(--nimi-text-primary)] text-[var(--nimi-surface-card)]'
-                  : 'bg-[var(--nimi-home-soft-well)] text-[var(--nimi-text-secondary)] hover:bg-[var(--nimi-home-soft-well-hover)] hover:text-[var(--nimi-text-primary)]'
+                  ? 'bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)]'
+                  : 'border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] text-[var(--nimi-text-secondary)] hover:bg-[var(--nimi-surface-active)] hover:text-[var(--nimi-text-primary)]'
               }`}
             >
               {t('runtimeConfig.overview.messages.filterAll')}
@@ -197,10 +197,10 @@ export function HomeMessagesColumn({ messages, context, onViewAll, appArtworkFor
               onClick={() => setFilter(filter === 'pending' ? 'all' : 'pending')}
               className={`rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color] duration-150 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] ${
                 filter === 'pending'
-                  ? 'bg-[var(--nimi-text-primary)] text-[var(--nimi-surface-card)]'
+                  ? 'bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)]'
                   : pending.count > 0
                     ? 'bg-[var(--nimi-status-warning-soft-bg)] text-[var(--nimi-status-warning-soft-text)]'
-                    : 'bg-[var(--nimi-home-soft-well)] text-[var(--nimi-text-secondary)] hover:bg-[var(--nimi-home-soft-well-hover)] hover:text-[var(--nimi-text-primary)]'
+                    : 'border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] text-[var(--nimi-text-secondary)] hover:bg-[var(--nimi-surface-active)] hover:text-[var(--nimi-text-primary)]'
               }`}
               data-testid="home-messages-pending"
             >
@@ -214,8 +214,8 @@ export function HomeMessagesColumn({ messages, context, onViewAll, appArtworkFor
               onClick={() => setFilter(filter === 'unread' ? 'all' : 'unread')}
               className={`rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap transition-[transform,background-color,color] duration-150 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] ${
                 filter === 'unread'
-                  ? 'bg-[var(--nimi-text-primary)] text-[var(--nimi-surface-card)]'
-                  : 'bg-[var(--nimi-home-soft-well)] text-[var(--nimi-text-secondary)] hover:bg-[var(--nimi-home-soft-well-hover)] hover:text-[var(--nimi-text-primary)]'
+                  ? 'bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)]'
+                  : 'border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] text-[var(--nimi-text-secondary)] hover:bg-[var(--nimi-surface-active)] hover:text-[var(--nimi-text-primary)]'
               }`}
             >
               {t('runtimeConfig.overview.messages.filterUnread')}
@@ -257,12 +257,12 @@ export function HomeMessagesColumn({ messages, context, onViewAll, appArtworkFor
                 />
               </PopoverTrigger>
             </Tooltip>
-            <PopoverContent align="end" sideOffset={8} className="w-44 rounded-2xl border-transparent! bg-[var(--nimi-home-porcelain-card)]! p-1 shadow-[var(--nimi-home-porcelain-pill-shadow)]!">
+            <PopoverContent align="end" sideOffset={8} className="w-44 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-overlay)] p-1 shadow-[var(--nimi-elevation-floating)]">
               <ActionMenu
                 items={(['all', 'unread', 'pending'] as const).map(quickFilterItem)}
                 ariaLabel={t('runtimeConfig.overview.messages.filters')}
               />
-              <div className="mx-2 my-1 h-px bg-[var(--nimi-home-soft-well)]" role="separator" />
+              <div className="mx-2 my-1 h-px bg-[var(--nimi-border-subtle)]" role="separator" />
               <ActionMenu
                 items={(['message', 'todo'] as const).map(quickFilterItem)}
                 ariaLabel={t('runtimeConfig.overview.messages.quickFilterTypeGroup')}
@@ -294,12 +294,12 @@ export function HomeMessagesColumn({ messages, context, onViewAll, appArtworkFor
         >
           {groups?.map(renderGroup)}
           {isDrawer && quiet ? (
-            <div className="rounded-2xl bg-[var(--nimi-home-soft-well)] px-4 py-10 text-center text-xs text-[var(--nimi-text-secondary)] group-has-[.home-message-notices:not(:empty)]/messages:hidden">
+            <div className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-4 py-6 text-center text-xs text-[var(--nimi-text-secondary)] group-has-[.home-message-notices:not(:empty)]/messages:hidden">
               {t('runtimeConfig.overview.messages.empty')}
             </div>
           ) : null}
           {!quiet && !groups?.length && !loading ? (
-            <p className="rounded-2xl bg-[var(--nimi-home-soft-well)] px-4 py-6 text-center text-xs text-[var(--nimi-text-secondary)]">
+            <p className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-4 py-6 text-center text-xs text-[var(--nimi-text-secondary)]">
               {!filtered && messages.offHomeCount > 0
                 ? t('runtimeConfig.overview.messages.allHidden')
                 : complete
@@ -308,7 +308,7 @@ export function HomeMessagesColumn({ messages, context, onViewAll, appArtworkFor
             </p>
           ) : null}
           {loading ? (
-            <div className="rounded-2xl bg-[var(--nimi-home-soft-well)] px-3.5 py-3">
+            <div className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3.5 py-3">
               <LoadingSkeleton lines={2} label={t('Common.loading')} />
             </div>
           ) : null}
@@ -330,14 +330,12 @@ export function HomeMessagesColumn({ messages, context, onViewAll, appArtworkFor
   }
 
   return (
-    <AppCardSurface
-      as="aside"
-      kind="operational-solid"
-      className="group/messages flex min-w-0 flex-col gap-2 rounded-3xl border-transparent! bg-[var(--nimi-home-porcelain-card)]! px-5 py-4 shadow-[var(--nimi-home-porcelain-shadow)]!"
+    <aside
+      className="group/messages flex min-w-0 flex-col gap-2 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-5 py-4"
       aria-label={t('runtimeConfig.overview.messages.title')}
       data-testid="home-messages"
     >
       {body}
-    </AppCardSurface>
+    </aside>
   );
 }

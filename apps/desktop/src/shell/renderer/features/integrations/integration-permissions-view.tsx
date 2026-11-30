@@ -1,11 +1,12 @@
 import { Plus } from 'lucide-react';
-import { Button } from '@nimiplatform/kit/ui';
+import { Button, EmptyState } from '@nimiplatform/kit/ui';
 import { useTranslation } from 'react-i18next';
 import type {
   NimiIntegrationManagement,
   NimiIntegrationPermission,
   NimiIntegrationTarget,
 } from '@nimiplatform/sdk/app';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { AppArtworkIcon } from '../apps/apps-card-visuals.js';
 import { integrationOperationDisplayName, integrationOperationPresentation } from './integration-operation-presentation.js';
 import { IntegrationConsumerDetails } from './integration-consumer-details.js';
@@ -55,7 +56,7 @@ export function IntegrationPermissionsView({
         <p className="mt-4 text-sm text-[var(--nimi-text-secondary)]">{t('Integrations.noEligibleApps')}</p>
       ) : null}
       {permissions.length ? (
-        <div className="mt-4 overflow-x-auto rounded-xl border border-[var(--nimi-border-subtle)]">
+        <DesktopRecessedWell padding="none" className="mt-4 overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-[color-mix(in_srgb,var(--nimi-surface-active)_45%,transparent)] text-xs text-[var(--nimi-text-secondary)]">
               <tr>
@@ -82,7 +83,7 @@ export function IntegrationPermissionsView({
                     key={`${permission.consumerRef}/${permission.targetRef}`}
                     className="border-t border-[var(--nimi-border-subtle)] align-top"
                   >
-                    <td className="min-w-48 px-4 py-5">
+                    <td className="min-w-48 px-4 py-3.5">
                       <div className="flex gap-3">
                         <AppArtworkIcon
                           appId={app?.appId || permission.consumerRef}
@@ -123,7 +124,7 @@ export function IntegrationPermissionsView({
                         </div>
                       </div>
                     </td>
-                    <td className="max-w-md px-4 py-5">
+                    <td className="max-w-md px-4 py-3.5">
                       <ul className="flex flex-wrap gap-2">
                         {permission.operations.map((name) => {
                           const op = source?.operations.find((item) => item.name === name);
@@ -140,7 +141,7 @@ export function IntegrationPermissionsView({
                         })}
                       </ul>
                     </td>
-                    <td className="px-4 py-5">
+                    <td className="px-4 py-3.5">
                       <div className="flex flex-wrap gap-2">
                         {eligible && source ? (
                           <Button
@@ -168,11 +169,9 @@ export function IntegrationPermissionsView({
               })}
             </tbody>
           </table>
-        </div>
+        </DesktopRecessedWell>
       ) : (
-        <p className="py-12 text-center text-sm text-[var(--nimi-text-secondary)]">
-          {t('Integrations.noPermissions')}
-        </p>
+        <EmptyState className="mt-4 desktop-recessed-well bg-[var(--nimi-surface-panel)] shadow-none" title={t('Integrations.noPermissions')} />
       )}
     </section>
   );

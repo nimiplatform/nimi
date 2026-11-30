@@ -1,4 +1,4 @@
-import { Button, IconButton, InlineAlert, LoadingSkeleton, Popover, PopoverContent, PopoverTrigger, ScrollArea, SearchField, SelectField, Tooltip } from '@nimiplatform/kit/ui';
+import { Button, IconButton, InlineAlert, LoadingSkeleton, Popover, PopoverContent, PopoverTrigger, SearchField, SelectField, Tooltip } from '@nimiplatform/kit/ui';
 import {
   DesktopAIExecutionRoute,
   DesktopAIExecutionState,
@@ -10,7 +10,7 @@ import {
 import { Activity, ArrowLeft, CalendarDays, Coins, Info, Layers3, Play, RefreshCw } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SHELL_PAGE_WIDTH_CLASS } from '../../app-shell/layouts/shell-chrome-classes.js';
+import { DesktopStageContent, DesktopUnifiedStageLayout } from '../../components/desktop-unified-stage-shell.js';
 import { isSystemEntryLocalOnlyUsage } from '../../../shared/system-entry-types.js';
 import { displayRuntimeConfigCapabilityLabel } from '../runtime-config/runtime-config-capability-labels.js';
 import { projectSystemEntryUsage, type SystemEntryAIState } from './system-entry-ai-model.js';
@@ -18,7 +18,7 @@ import { useSystemEntry, useSystemEntryAI } from './system-entry-context.js';
 import { systemEntryTimestampIso } from './system-entry-time.js';
 
 const PREFIX = 'runtimeConfig.systemEntry';
-const PANEL_CLASS = 'min-w-0 rounded-[20px] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-5 shadow-[var(--nimi-home-card-elevation)]';
+const PANEL_CLASS = 'desktop-recessed-well p-4';
 const SOURCE_KEYS: Readonly<Record<string, string>> = {
   home: 'home', app: 'app', 'direct-runtime': 'directRuntime',
   'local-agent': 'localAgent', 'agent-background': 'agentBackground', realtime: 'realtime',
@@ -178,7 +178,7 @@ function UsageRouteSummary({ attempts, localAttempts, cloudAttempts }: { attempt
 type UsageRouteFilter = 'all' | 'local' | 'cloud';
 
 function UsageNotice({ children, testId }: { children: ReactNode; testId: string }) {
-  return <div role="status" data-testid={testId} className="mt-4 flex items-start gap-2 rounded-2xl border border-[var(--nimi-status-warning-soft-border)] bg-[var(--nimi-status-warning-soft-bg)] p-3 text-sm leading-6 text-[var(--nimi-status-warning-soft-text)]">
+  return <div role="status" data-testid={testId} className="mt-4 flex items-start gap-2 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-status-warning-soft-border)] bg-[var(--nimi-status-warning-soft-bg)] p-3 text-sm leading-6 text-[var(--nimi-status-warning-soft-text)]">
     <Info size={15} className="mt-1 shrink-0" aria-hidden="true" /><div className="min-w-0 space-y-1">{children}</div>
   </div>;
 }
@@ -246,24 +246,24 @@ function UsageGroups({ groups, attempts, groupsComplete }: { groups: readonly De
       />
       {filtered ? <Button tone="ghost" size="sm" onClick={clearFilters}>{t(`${PREFIX}.clearFilters`)}</Button> : null}
     </div> : null}
-    {visible.length ? <div className="mt-4 overflow-x-auto rounded-xl border border-[var(--nimi-border-subtle)]" tabIndex={0} role="region" aria-labelledby="home-usage-detail-title">
+    {visible.length ? <div className="mt-4 overflow-x-auto border-t border-[var(--nimi-border-subtle)] pt-1" tabIndex={0} role="region" aria-labelledby="home-usage-detail-title">
       <table id="home-usage-group-list" className="w-full min-w-[620px] table-fixed text-left text-sm">
-        <thead className="bg-[var(--nimi-surface-panel)] text-xs text-[var(--nimi-text-secondary)]"><tr>
-          <th scope="col" className="w-[34%] px-4 py-3 font-medium">{t(`${PREFIX}.modelColumn`)}</th>
-          <th scope="col" className="w-[17%] px-3 py-3 font-medium">{t(`${PREFIX}.sourceColumn`)}</th>
-          <th scope="col" className="w-[12%] px-3 py-3 font-medium">{t(`${PREFIX}.routeColumn`)}</th>
-          <th scope="col" className="w-[15%] px-3 py-3 text-right font-medium">{t(`${PREFIX}.recordedAttemptsShort`)}</th>
-          <th scope="col" className="w-[22%] px-4 py-3 text-right font-medium">{t(`${PREFIX}.estimatedCosts`)}</th>
+        <thead className="border-b border-[var(--nimi-border-subtle)] text-xs text-[var(--nimi-text-secondary)]"><tr>
+          <th scope="col" className="w-[34%] px-3 py-2.5 font-medium">{t(`${PREFIX}.modelColumn`)}</th>
+          <th scope="col" className="w-[17%] px-3 py-2.5 font-medium">{t(`${PREFIX}.sourceColumn`)}</th>
+          <th scope="col" className="w-[12%] px-3 py-2.5 font-medium">{t(`${PREFIX}.routeColumn`)}</th>
+          <th scope="col" className="w-[15%] px-3 py-2.5 text-right font-medium">{t(`${PREFIX}.recordedAttemptsShort`)}</th>
+          <th scope="col" className="w-[22%] px-3 py-2.5 text-right font-medium">{t(`${PREFIX}.estimatedCosts`)}</th>
         </tr></thead>
         <tbody className="divide-y divide-[var(--nimi-border-subtle)]">{visible.map(({ group, index }) => <tr key={`${group.sourceKind}:${group.capability}:${index}`} data-testid="home-usage-group">
-          <td className="px-4 py-3"><ModelList models={group.models} /><p className="mt-1 text-xs text-[var(--nimi-text-secondary)]">{displayRuntimeConfigCapabilityLabel(group.capability, t)}</p></td>
+          <td className="px-3 py-3"><ModelList models={group.models} /><p className="mt-1 text-xs text-[var(--nimi-text-secondary)]">{displayRuntimeConfigCapabilityLabel(group.capability, t)}</p></td>
           <td className="break-words px-3 py-3 text-xs text-[var(--nimi-text-secondary)]">{SOURCE_KEYS[group.sourceKind] ? t(`${PREFIX}.sources.${SOURCE_KEYS[group.sourceKind]}`) : group.sourceKind}</td>
           <td className="px-3 py-3"><RouteLabel route={group.route} /></td>
           <td className="break-words px-3 py-3 text-right font-medium tabular-nums">{display(group.totals?.attemptCount)}</td>
-          <td className="px-4 py-3"><Estimates estimates={group.estimates} local={group.route === DesktopAIExecutionRoute.DESKTOP_AI_EXECUTION_ROUTE_LOCAL} /></td>
+          <td className="px-3 py-3"><Estimates estimates={group.estimates} local={group.route === DesktopAIExecutionRoute.DESKTOP_AI_EXECUTION_ROUTE_LOCAL} /></td>
         </tr>)}</tbody>
       </table>
-    </div> : <div className="mt-5 rounded-2xl bg-[var(--nimi-surface-panel)] py-6 text-center" role="status">
+    </div> : <div className="mt-4 border-t border-[var(--nimi-border-subtle)] py-6 text-center" role="status">
       <p className="text-sm text-[var(--nimi-text-secondary)]">{t(`${PREFIX}.noMatchingGroups`)}</p>
       <Button tone="ghost" size="sm" className="mt-2" onClick={clearFilters}>{t(`${PREFIX}.clearFilters`)}</Button>
     </div>}
@@ -276,8 +276,8 @@ function UsageDataDetails({ ai }: { ai: SystemEntryAIState | null }) {
   return <Popover>
     <Tooltip content={t(`${PREFIX}.usageExplanation`)} placement="bottom">
       <PopoverTrigger asChild>
-        <IconButton tone="ghost" size="sm" className="rounded-full text-[var(--nimi-text-secondary)]"
-          icon={<Info size={18} aria-hidden="true" />} aria-label={t(`${PREFIX}.usageExplanation`)}
+        <IconButton tone="ghost" size="sm" className="text-[var(--nimi-text-secondary)]"
+          icon={<Info size={16} aria-hidden="true" />} aria-label={t(`${PREFIX}.usageExplanation`)}
           data-testid="home-usage-explanation-trigger" />
       </PopoverTrigger>
     </Tooltip>
@@ -285,8 +285,8 @@ function UsageDataDetails({ ai }: { ai: SystemEntryAIState | null }) {
       <div data-testid="home-usage-data-details">
         <h2 className="text-base font-semibold">{t(`${PREFIX}.usageExplanation`)}</h2>
         <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <section className="rounded-2xl bg-[var(--nimi-surface-panel)] p-4"><h3 className="text-sm font-medium">{t(`${PREFIX}.recordedAttempts`)}</h3><p className="mt-2 text-sm leading-6 text-[var(--nimi-text-secondary)]">{t(`${PREFIX}.workDefinition`)} {t(`${PREFIX}.attemptDefinition`)}</p></section>
-          <section className="rounded-2xl bg-[var(--nimi-surface-panel)] p-4"><h3 className="text-sm font-medium">{t(`${PREFIX}.estimatedCosts`)}</h3><p className="mt-2 text-sm leading-6 text-[var(--nimi-text-secondary)]">{t(`${PREFIX}.estimateDisclaimer`)}</p>
+          <section className="rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-panel)] p-4"><h3 className="text-sm font-medium">{t(`${PREFIX}.recordedAttempts`)}</h3><p className="mt-2 text-sm leading-6 text-[var(--nimi-text-secondary)]">{t(`${PREFIX}.workDefinition`)} {t(`${PREFIX}.attemptDefinition`)}</p></section>
+          <section className="rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-panel)] p-4"><h3 className="text-sm font-medium">{t(`${PREFIX}.estimatedCosts`)}</h3><p className="mt-2 text-sm leading-6 text-[var(--nimi-text-secondary)]">{t(`${PREFIX}.estimateDisclaimer`)}</p>
             {pricingBases.map(basis => <p key={basis} className="mt-2 text-xs leading-5 text-[var(--nimi-text-secondary)]">{basis === 'captured_catalog_estimate' ? t(`${PREFIX}.capturedPricing`) : t(`${PREFIX}.pricingBasis`, { value: basis })}</p>)}
           </section>
         </div>
@@ -382,23 +382,39 @@ export function SystemEntryDetailsView({ ai, onBack, onRefresh, refreshing = fal
   refreshError?: boolean;
 }) {
   const { t } = useTranslation();
-  return <div className="flex min-h-0 flex-1 flex-col p-3"><ScrollArea className="min-h-0 flex-1" viewportClassName="bg-transparent [&>div]:!block" contentClassName={`${SHELL_PAGE_WIDTH_CLASS} pb-8 pt-5`}>
-    <div className="mx-auto w-full max-w-[1120px] space-y-5">
-      <header className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Button tone="ghost" size="sm" className="-ml-2" onClick={onBack}><ArrowLeft size={16} aria-hidden="true" />{t('runtimeConfig.overview.back')}</Button>
-        </div>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-center gap-2"><h1 className="text-xl font-semibold leading-tight tracking-[-0.02em]">{t(`${PREFIX}.activityUsageTitle`)}</h1><UsageDataDetails ai={ai} /></div>
-          <Button tone="secondary" size="sm" className="rounded-full px-4" disabled={refreshing} aria-busy={refreshing} onClick={onRefresh}><RefreshCw size={15} className={refreshing ? 'motion-safe:animate-spin' : undefined} aria-hidden="true" />{t(refreshing ? 'Common.loading' : 'runtimeConfig.overview.refresh')}</Button>
-        </div>
-      </header>
-      {refreshError ? <InlineAlert tone="warning">{t(`${PREFIX}.refreshFailed`)}</InlineAlert> : null}
-      <dl className="grid gap-4 md:grid-cols-3" data-testid="home-usage-summary"><CurrentWorkSummary ai={ai} /><UsageSummary ai={ai} /></dl>
-      <CurrentWorkReading ai={ai} />
-      <UsageBreakdown ai={ai} />
-    </div>
-  </ScrollArea></div>;
+  return (
+    <DesktopUnifiedStageLayout data-testid="panel:home-ai-activity">
+      <DesktopStageContent contentClassName="space-y-5">
+        <header className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Button tone="ghost" size="sm" className="-ml-2" leadingIcon={<ArrowLeft size={15} aria-hidden="true" />} onClick={onBack}>
+              {t('runtimeConfig.overview.back')}
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <h1 className="desktop-module-title">{t(`${PREFIX}.activityUsageTitle`)}</h1>
+              <UsageDataDetails ai={ai} />
+            </div>
+            <Button
+              tone="secondary"
+              size="sm"
+              disabled={refreshing}
+              aria-busy={refreshing}
+              leadingIcon={<RefreshCw size={14} className={refreshing ? 'animate-spin motion-reduce:animate-none' : undefined} aria-hidden="true" />}
+              onClick={onRefresh}
+            >
+              {t(refreshing ? 'Common.loading' : 'runtimeConfig.overview.refresh')}
+            </Button>
+          </div>
+        </header>
+        {refreshError ? <InlineAlert tone="warning">{t(`${PREFIX}.refreshFailed`)}</InlineAlert> : null}
+        <dl className="grid gap-4 md:grid-cols-3" data-testid="home-usage-summary"><CurrentWorkSummary ai={ai} /><UsageSummary ai={ai} /></dl>
+        <CurrentWorkReading ai={ai} />
+        <UsageBreakdown ai={ai} />
+      </DesktopStageContent>
+    </DesktopUnifiedStageLayout>
+  );
 }
 
 // @nimi-authority: rule.nimi.desktop.shell-ui.system-entry-projection

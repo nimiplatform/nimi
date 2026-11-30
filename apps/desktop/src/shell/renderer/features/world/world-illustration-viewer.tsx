@@ -119,7 +119,7 @@ export function WorldIllustrationViewer({ open, selected, illustrations, illustr
     setZoom(1);
     onSelect(id);
   };
-  return <OverlayShell open={open} kind="dialog" size="full" onClose={closeViewer}
+  return <OverlayShell open={open} kind="dialog" size="full" onClose={closeViewer} showCloseButton={false}
     panelStyle={{ width: 'calc(100vw - 32px)', height: 'calc(100dvh - 32px)', maxHeight: 'none' }}
     panelClassName="flex flex-col overflow-hidden" contentClassName="flex min-h-0 flex-1 flex-col px-6 pt-1 pb-4"
     data-testid="world-illustration-viewer"

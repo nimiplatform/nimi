@@ -8,10 +8,11 @@ import type { ProviderCatalogEntry, DesktopConnectorReference } from '@nimiplatf
 import type { TFunction } from 'i18next';
 import { KeyRound, PencilLine } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { ConfirmDialog, OverlayShell, ScrollShell, Surface, Tooltip } from '@nimiplatform/kit/ui';
+import { ConfirmDialog, NimiTabs, OverlayShell, ScrollShell, Tooltip } from '@nimiplatform/kit/ui';
 import type { NimiRuntimeConnectorCatalogEntry } from '@nimiplatform/sdk/runtime';
 import { useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { homeRuntimeDestination } from '../../app-shell/providers/home-navigation.js';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { CloudConnectorCatalog } from './runtime-config-cloud-catalog.js';
 import { CloudConnectorReferences, CloudConnectorUsage } from './runtime-config-cloud-observation.js';
 import { ProviderLogoTile } from '../../components/provider-logo-tile.js';
@@ -226,7 +227,7 @@ export function CloudConnectorDetailPanel(props: CloudConnectorDetailPanelProps)
             ) : null}
           </div>
       </header>
-      <Surface as="section" tone="hero" padding="none" className="desktop-module-card" data-testid="cloud-connection-summary">
+      <DesktopRecessedWell as="section" padding="md" data-testid="cloud-connection-summary">
         <div data-testid={`cloud-connection-state:${presentation}`}>
           <div aria-live="polite" aria-atomic="true">
             <InlineFeedback className="mb-3" feedback={checking ? { kind: 'info', message: t('runtimeConfig.cloud.testing') } : checkFeedback} />
@@ -251,7 +252,7 @@ export function CloudConnectorDetailPanel(props: CloudConnectorDetailPanelProps)
           </div></details>
         </div>
         {isBrowserManagedConnector ? <div className="mt-3"><ChatGPTPlanAccountNotice connector={selectedConnector} t={t} /></div> : null}
-      </Surface>
+      </DesktopRecessedWell>
 
       {selectedProviderCatalogEntry?.supportsOssMediaStorage && !isDraft ? <CloudMediaStorage key={selectedConnector.id} connector={selectedConnector} disabled={connectorConfigurationLocked || model.runtimeWritesDisabled || isSystemOwned || savingToken} t={t} onSaved={saved => { model.updateState(prev => ({ ...prev, connectors: prev.connectors.map(item => item.id === saved.id ? saved : item) })); model.onVaultChanged(); }} /> : null}
       {selectedProviderCatalogEntry?.supportsSvgAuthor && !isDraft ? <CloudSVGAuthor key={selectedConnector.id} connector={selectedConnector} disabled={connectorConfigurationLocked || model.runtimeWritesDisabled || isSystemOwned || savingToken} t={t} onSaved={saved => { model.updateState(prev => ({ ...prev, connectors: prev.connectors.map(item => item.id === saved.id ? saved : item) })); model.onVaultChanged(); }} /> : null}
@@ -264,9 +265,9 @@ export function CloudConnectorDetailPanel(props: CloudConnectorDetailPanelProps)
           kind="drawer"
           size="sm"
           title={t('runtimeConfig.product.editConnection')}
+          closeLabel={t('Common.close')}
           onClose={stopEditing}
-          dataTestId="cloud-connection-editor"
-          panelClassName="flex max-h-screen flex-col"
+          data-testid="cloud-connection-editor"
           contentClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
           footer={(
             <div className="flex items-center justify-between gap-3 border-t border-[var(--nimi-border-subtle)] pt-4">
@@ -481,22 +482,27 @@ export function CloudConnectorDetailPanel(props: CloudConnectorDetailPanelProps)
         </OverlayShell>
       ) : null}
 
-      {!isDraft ? <Surface tone="card" padding="none" className="desktop-module-card desktop-module-card--flush overflow-hidden">
-        <div className="nimi-tabs flex gap-1 border-b border-[var(--nimi-border-subtle)] px-1" role="tablist" aria-label={t('runtimeConfig.cloudWorkspace.connectionSections')}>
-          {CLOUD_SECTIONS.map((value, index) => <button key={value} type="button" role="tab" id={`${tabsId}-${value}`} aria-controls={`${tabsId}-${value}-panel`} aria-selected={section === value} tabIndex={section === value ? 0 : -1}
-            className={`relative min-h-10 px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] ${section === value ? 'text-[var(--nimi-text-primary)] after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-[var(--nimi-action-primary-bg)]' : 'text-[var(--nimi-text-secondary)] hover:text-[var(--nimi-text-primary)]'}`}
-            onClick={() => setSection(value)} onKeyDown={event => {
-              const next = event.key === 'ArrowRight' ? (index + 1) % 3 : event.key === 'ArrowLeft' ? (index + 2) % 3 : event.key === 'Home' ? 0 : event.key === 'End' ? 2 : null;
-              if (next === null) return;
-              event.preventDefault();
-              setSection(CLOUD_SECTIONS[next]!);
-              event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-            }}>{t(`runtimeConfig.cloudWorkspace.sections.${value}`)}</button>)}
+      {!isDraft ? (
+        <div className="space-y-4">
+          <NimiTabs
+            ariaLabel={t('runtimeConfig.cloudWorkspace.connectionSections')}
+            value={section}
+            onValueChange={(value) => setSection(value as typeof CLOUD_SECTIONS[number])}
+            items={CLOUD_SECTIONS.map((value) => ({
+              value,
+              id: `${tabsId}-${value}`,
+              ariaControls: `${tabsId}-${value}-panel`,
+              dataTestId: `cloud-section-tab:${value}`,
+              label: t(`runtimeConfig.cloudWorkspace.sections.${value}`),
+            }))}
+          />
+          <DesktopRecessedWell padding="none" className="overflow-hidden">
+            <div hidden={section !== 'models'} role="tabpanel" id={`${tabsId}-models-panel`} aria-labelledby={`${tabsId}-models`}><CloudConnectorCatalog connector={selectedConnector} onConfigure={props.onConfigure} /></div>
+            <div hidden={section !== 'references'} role="tabpanel" id={`${tabsId}-references-panel`} aria-labelledby={`${tabsId}-references`}><CloudConnectorReferences connectorId={selectedConnector.id} onOpenOwner={props.onOpenOwner} /></div>
+            <div hidden={section !== 'usage'} role="tabpanel" id={`${tabsId}-usage-panel`} aria-labelledby={`${tabsId}-usage`}><CloudConnectorUsage connectorId={selectedConnector.id} onOpenHistory={props.onOpenHistory} /></div>
+          </DesktopRecessedWell>
         </div>
-        <div hidden={section !== 'models'} role="tabpanel" id={`${tabsId}-models-panel`} aria-labelledby={`${tabsId}-models`}><CloudConnectorCatalog connector={selectedConnector} onConfigure={props.onConfigure} /></div>
-        <div hidden={section !== 'references'} role="tabpanel" id={`${tabsId}-references-panel`} aria-labelledby={`${tabsId}-references`}><CloudConnectorReferences connectorId={selectedConnector.id} onOpenOwner={props.onOpenOwner} /></div>
-        <div hidden={section !== 'usage'} role="tabpanel" id={`${tabsId}-usage-panel`} aria-labelledby={`${tabsId}-usage`}><CloudConnectorUsage connectorId={selectedConnector.id} onOpenHistory={props.onOpenHistory} /></div>
-      </Surface> : null}
+      ) : null}
       <ConfirmDialog
         open={confirmDelete}
         title={t('runtimeConfig.product.removeConnectionTitle', { name: selectedConnector.label })}

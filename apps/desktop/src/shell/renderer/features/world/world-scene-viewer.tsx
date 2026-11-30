@@ -295,6 +295,7 @@ export function WorldSceneViewer({
       kind="dialog"
       size="md"
       onClose={onClose}
+      showCloseButton={false}
       data-testid="world-scene-viewer"
       panelStyle={{ maxWidth: 'min(680px, calc(100vw - 32px))', maxHeight: 'min(86dvh, 820px)' }}
       panelClassName="flex flex-col overflow-hidden"

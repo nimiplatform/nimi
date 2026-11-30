@@ -6,6 +6,10 @@ export type NimiTabItem = {
   value: string;
   label: ReactNode;
   disabled?: boolean;
+  id?: string;
+  ariaLabel?: string;
+  ariaControls?: string;
+  dataTestId?: string;
 };
 
 type NimiTabsProps = {
@@ -34,13 +38,17 @@ export function NimiTabs({
         return (
           <button
             key={item.value}
+            id={item.id}
             ref={(node) => {
               if (node) buttons.current.set(item.value, node);
               else buttons.current.delete(item.value);
             }}
             type="button"
             role="tab"
+            aria-label={item.ariaLabel}
+            aria-controls={item.ariaControls}
             aria-selected={selected}
+            data-testid={item.dataTestId}
             tabIndex={item.value === tabStop ? 0 : -1}
             disabled={item.disabled}
             className={cn(
@@ -77,7 +85,11 @@ export function NimiTabs({
               if (next.value !== value) onValueChange(next.value);
             }}
           >
-            <span className="truncate">{item.label}</span>
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              {typeof item.label === 'string' || typeof item.label === 'number'
+                ? <span className="truncate">{item.label}</span>
+                : item.label}
+            </span>
           </button>
         );
       })}

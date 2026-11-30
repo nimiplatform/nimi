@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { TFunction } from 'i18next';
 import type { ConnectorMediaStorageUpdate } from '@nimiplatform/sdk/runtime/wire-types';
-import { Button, ConfirmDialog, Surface, TextField } from '@nimiplatform/kit/ui';
+import { Button, ConfirmDialog, TextField } from '@nimiplatform/kit/ui';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import type { ApiConnector } from './runtime-config-state-types.js';
 import { useRuntimeConfigConnectorSdk } from './runtime-config-connector-sdk-context.js';
 import { humanizeConnectorError } from './runtime-config-connector-error-copy.js';
@@ -15,6 +16,7 @@ export function CloudMediaStorage(props: {
 }) {
   const { connector, t } = props;
   const sdk = useRuntimeConfigConnectorSdk();
+  const idPrefix = useId();
   const [editing, setEditing] = useState(false);
   const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -56,26 +58,31 @@ export function CloudMediaStorage(props: {
     { key: 'accessKeySecret', value: accessKeySecret, set: setAccessKeySecret, secret: true },
     { key: 'securityToken', value: securityToken, set: setSecurityToken, secret: true, optional: true },
   ];
-  return <Surface as="section" padding="none" className="desktop-module-card" data-testid="cloud-media-storage">
+  return <DesktopRecessedWell as="section" padding="md" className="space-y-3" data-testid="cloud-media-storage">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 flex-1">
-        <h2 className="text-base font-semibold">{t('runtimeConfig.mediaStorage.title')}</h2>
-        <p className="mt-1 text-sm text-[var(--nimi-text-secondary)]">{t('runtimeConfig.mediaStorage.description')}</p>
-        {connector.mediaStorage ? <p className="mt-2 break-all text-sm">{connector.mediaStorage.bucket} · {connector.mediaStorage.region} · {connector.mediaStorage.keyPrefix}</p> : null}
+        <h2 className="text-sm font-semibold text-[var(--nimi-text-primary)]">{t('runtimeConfig.mediaStorage.title')}</h2>
+        <p className="mt-1 text-xs text-[var(--nimi-text-muted)]">{t('runtimeConfig.mediaStorage.description')}</p>
+        {connector.mediaStorage ? <p className="mt-2 break-all text-sm text-[var(--nimi-text-primary)]">{connector.mediaStorage.bucket} · {connector.mediaStorage.region} · {connector.mediaStorage.keyPrefix}</p> : null}
         <p className="mt-1 text-xs text-[var(--nimi-text-muted)]">{t(connector.mediaStorage ? 'runtimeConfig.mediaStorage.configured' : 'runtimeConfig.mediaStorage.unconfigured')}</p>
       </div>
       {!editing ? <Button size="sm" tone="secondary" disabled={props.disabled || busy} onClick={beginEditing}>{t(connector.mediaStorage ? 'runtimeConfig.mediaStorage.replace' : 'runtimeConfig.mediaStorage.configure')}</Button> : null}
     </div>
-    {editing ? <form className="mt-4 space-y-4" onSubmit={event => {
+    {editing ? <form className="space-y-4" onSubmit={event => {
       event.preventDefault();
       void commit({ change: { oneofKind: 'oss', oss: { config: { region: region.trim(), bucket: bucket.trim(), keyPrefix: prefix.trim() }, accessKeyId: accessKeyId.trim(), accessKeySecret: accessKeySecret.trim(), securityToken: securityToken.trim() } } });
     }}>
       <p className="text-sm text-[var(--nimi-text-secondary)]">{t('runtimeConfig.mediaStorage.requirements')}</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        {fields.map(field => <label key={field.key} className="grid gap-1 text-sm">
-          {t(`runtimeConfig.mediaStorage.fields.${field.key}`)}
-          <TextField value={field.value} onChange={event => field.set(event.target.value)} type={field.secret ? 'password' : 'text'} autoComplete="off" placeholder={field.placeholder} required={!field.optional} disabled={props.disabled || busy} />
-        </label>)}
+        {fields.map(field => {
+          const fieldId = `${idPrefix}-${field.key}`;
+          return <div key={field.key} className="min-w-0">
+            <label htmlFor={fieldId} className="mb-1.5 block text-sm font-medium text-[var(--nimi-text-secondary)]">
+              {t(`runtimeConfig.mediaStorage.fields.${field.key}`)}
+            </label>
+            <TextField id={fieldId} value={field.value} onChange={event => field.set(event.target.value)} type={field.secret ? 'password' : 'text'} autoComplete="off" placeholder={field.placeholder} required={!field.optional} disabled={props.disabled || busy} />
+          </div>;
+        })}
       </div>
       <p className="text-xs text-[var(--nimi-text-muted)]">{t('runtimeConfig.mediaStorage.dataHandling')}</p>
       <div className="flex flex-wrap gap-2">
@@ -88,7 +95,7 @@ export function CloudMediaStorage(props: {
         ) : null}
       </div>
     </form> : null}
-    {error ? <p role="alert" className="mt-3 text-sm text-[var(--nimi-status-danger-soft-text)]">{error}</p> : null}
+    {error ? <p role="alert" className="text-xs text-[var(--nimi-status-danger)]">{error}</p> : null}
     <ConfirmDialog
       open={confirmRemoveOpen}
       title={t('runtimeConfig.mediaStorage.removeConfirmTitle', { defaultValue: 'Remove reference media storage?' })}
@@ -106,5 +113,5 @@ export function CloudMediaStorage(props: {
       }}
       onClose={() => { if (!busy) setConfirmRemoveOpen(false); }}
     />
-  </Surface>;
+  </DesktopRecessedWell>;
 }

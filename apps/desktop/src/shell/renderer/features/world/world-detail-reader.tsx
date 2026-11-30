@@ -1,8 +1,13 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, List, X } from 'lucide-react';
-import { Button, EmptyState, IconButton, LoadingSkeleton, OverlayShell, ScrollArea, Timeline, TimelineGroup } from '@nimiplatform/kit/ui';
+import { ArrowRight, List } from 'lucide-react';
+import { Button, EmptyState, LoadingSkeleton, OverlayShell, ScrollArea, Timeline, TimelineGroup } from '@nimiplatform/kit/ui';
 import { useNimiReducedMotion } from '@nimiplatform/kit/ui/motion';
+import { DesktopModuleSidebar } from '../../components/desktop-module-sidebar.js';
+import {
+  DesktopStageContent,
+  DesktopUnifiedStageLayout,
+} from '../../components/desktop-unified-stage-shell.js';
 import type { WorldDetailData, WorldHistoryBundle, WorldSemanticData } from './world-detail-types.js';
 import { worldReadingEntries, type WorldReadingEntry, type WorldReadingSection } from './world-detail-reading-model.js';
 import { WorldStoryMarkdown } from './world-story-markdown.js';
@@ -120,8 +125,9 @@ export function WorldDetailReader({ world, semantic, history, loading, incomplet
   const { t } = useTranslation();
   const reducedMotion = useNimiReducedMotion();
   const rootRef = useRef<HTMLElement | null>(null);
-  const headerRef = useRef<HTMLElement | null>(null);
+  const headerRef = useRef<HTMLDivElement | null>(null);
   const articleRef = useRef<HTMLElement | null>(null);
+  const internalViewportRef = useRef<HTMLDivElement | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
   const pendingAnchor = useRef<{ node: HTMLElement; top: number } | null>(null);
   const [outline, setOutline] = useState<ReaderOutlineItem[]>([]);
@@ -131,6 +137,12 @@ export function WorldDetailReader({ world, semantic, history, loading, incomplet
   const [contentsHidden, setContentsHidden] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [geometry, setGeometry] = useState({ narrow: false, height: 0, headerHeight: 0, left: 0, top: 0 });
+  const setViewportRef = useCallback((node: HTMLDivElement | null) => {
+    internalViewportRef.current = node;
+    if (scrollViewportRef) {
+      scrollViewportRef.current = node;
+    }
+  }, [scrollViewportRef]);
   const entries = useMemo(() => worldReadingEntries(world, semantic, history), [world, semantic, history]);
   const story = world.setting?.trim() || entries.find((entry) => entry.section === 'description')?.body.join('\n\n') || '';
   const sections = useMemo(() => SECTION_ORDER.filter((section) => section !== 'description').map((section) => {
@@ -145,39 +157,44 @@ export function WorldDetailReader({ world, semantic, history, loading, incomplet
 
   useLayoutEffect(() => {
     const root = rootRef.current;
-    const header = headerRef.current;
-    const viewport = scrollViewportRef?.current;
-    if (!root || !header || !viewport) return;
+    const viewport = internalViewportRef.current;
+    if (!root || !viewport) return;
     const measure = () => {
-      const bounds = viewport.getBoundingClientRect();
-      const headerHeight = header.getBoundingClientRect().height;
-      const narrow = root.clientWidth < 980;
-      setGeometry({ narrow, height: viewport.clientHeight, headerHeight, left: bounds.left, top: bounds.top + headerHeight });
+      const bounds = root.getBoundingClientRect();
+      const headerHeight = headerRef.current?.getBoundingClientRect().height ?? 0;
+      const narrow = root.clientWidth > 0 && root.clientWidth < 980;
+      setGeometry({
+        narrow,
+        height: bounds.height || viewport.clientHeight,
+        headerHeight,
+        left: bounds.left,
+        top: bounds.top,
+      });
       if (!narrow) setDrawerOpen(false);
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(root);
-    observer.observe(header);
+    if (headerRef.current) observer.observe(headerRef.current);
     observer.observe(viewport);
     return () => observer.disconnect();
-  }, [scrollViewportRef]);
+  }, []);
 
   // Anchor the visible paragraph before changing typography or column width.
   // Reflow should never move the reader to a different part of the document.
   const rememberPosition = () => {
-    const top = (headerRef.current?.getBoundingClientRect().bottom ?? 0) + 16;
+    const top = (internalViewportRef.current?.getBoundingClientRect().top ?? 0) + 16;
     const node = [...(articleRef.current?.querySelectorAll<HTMLElement>('p, li, th, td, h1, h2, h3, h4, h5, h6') ?? [])]
       .find((element) => !element.querySelector('p, li, th, td') && element.getBoundingClientRect().bottom > top);
     pendingAnchor.current = node ? { node, top: node.getBoundingClientRect().top } : null;
   };
   useLayoutEffect(() => {
     const anchor = pendingAnchor.current;
-    const viewport = scrollViewportRef?.current;
+    const viewport = internalViewportRef.current;
     if (anchor && viewport) viewport.scrollTop += anchor.node.getBoundingClientRect().top - anchor.top;
     pendingAnchor.current = null;
-  }, [preferences, contentsHidden, scrollViewportRef]);
+  }, [preferences, contentsHidden]);
 
   const changePreferences = (next: ReaderPreferences | ((previous: ReaderPreferences) => ReaderPreferences)) => {
     rememberPosition();
@@ -209,10 +226,10 @@ export function WorldDetailReader({ world, semantic, history, loading, incomplet
     }));
     setOutline(items);
     setActiveId(items[0]?.id || '');
-    const viewport = scrollViewportRef?.current;
+    const viewport = internalViewportRef.current;
     if (!viewport) return;
     const update = () => {
-      const top = (headerRef.current?.getBoundingClientRect().bottom ?? viewport.getBoundingClientRect().top) + 120;
+      const top = viewport.getBoundingClientRect().top + 120;
       let active = items[0]?.id || '';
       for (const node of nodes) if (node.getBoundingClientRect().top <= top) active = node.id;
       setActiveId(active);
@@ -225,7 +242,7 @@ export function WorldDetailReader({ world, semantic, history, loading, incomplet
     viewport.addEventListener('scroll', update, { passive: true });
     update();
     return () => viewport.removeEventListener('scroll', update);
-  }, [story, sections, preferences, contentsHidden, geometry.height, scrollViewportRef]);
+  }, [story, sections, preferences, contentsHidden, geometry.height]);
 
   const selectHeading = (id: string, moveFocus = true) => {
     const node = articleRef.current?.querySelector<HTMLElement>('[id="' + id + '"]');
@@ -259,7 +276,6 @@ export function WorldDetailReader({ world, semantic, history, loading, incomplet
     '--world-reader-font-size': `${preferences.fontSize}px`,
     '--world-reader-line-height': preferences.lineHeight,
     '--world-reader-measure': READER_MEASURE[preferences.width],
-    '--world-reader-viewport-height': geometry.height ? `${geometry.height}px` : '100vh',
     '--world-reader-header-height': `${geometry.headerHeight}px`,
   } as CSSProperties;
   const eraLabel = world.era?.trim() || null;
@@ -290,79 +306,72 @@ export function WorldDetailReader({ world, semantic, history, loading, incomplet
       data-testid="world-detail-reader"
       data-nimi-density="regular"
     >
-      <aside className="world-reader-sidebar" hidden={!sidebarVisible} data-testid="world-reader-contents">
-        <div className="world-reader-sidebar-heading">
-          <h2 className="world-reader-sidebar-title">{t('WorldDetail.reader.contents')}</h2>
-          <Button tone="ghost" size="sm" onClick={toggleContents}>{t('WorldDetail.reader.hideContents')}</Button>
-        </div>
-        <ScrollArea className="min-h-0 flex-1" contentClassName="px-3 pb-8">{contents()}</ScrollArea>
-      </aside>
-      <div className="world-reader-page">
-        <header
-          ref={headerRef}
-          className="world-reader-header nimi-material-glass-regular backdrop-blur-[var(--nimi-backdrop-blur-regular)]"
-          data-nimi-material="glass-regular"
-          data-nimi-tone="overlay"
-        >
-          <div className="world-reader-heading-row">
-            <div className="world-reader-running-head">
-              {!sidebarVisible && outline.length ? (
-                <Button
-                  tone="ghost"
-                  size="sm"
-                  leadingIcon={<List size={16} />}
-                  aria-expanded={geometry.narrow ? drawerOpen : !contentsHidden}
-                  onClick={() => geometry.narrow ? setDrawerOpen(true) : toggleContents()}
-                  data-testid="world-reader-show-contents"
-                >
-                  {t('WorldDetail.reader.contents')}
-                </Button>
-              ) : null}
-              <div className="world-reader-running-crumbs">
-                <span className="world-reader-running-title" title={world.name}>{world.name}</span>
-                {current?.label && current.label !== world.name ? (
-                  <>
-                    <span className="world-reader-running-sep" aria-hidden="true">/</span>
-                    <span className="world-reader-running-current" title={current.label} aria-live="polite">{current.label}</span>
-                  </>
-                ) : null}
+      <DesktopUnifiedStageLayout
+        sidebar={(
+          <>
+            {sidebarVisible ? (
+              <DesktopModuleSidebar
+                label={t('WorldDetail.reader.contents')}
+                collapseQuery="(max-width: 0px)"
+                data-testid="world-reader-contents"
+                className="world-reader-sidebar"
+                header={(
+                  <div className="world-reader-sidebar-heading">
+                    <h2 className="world-reader-sidebar-title">{t('WorldDetail.reader.contents')}</h2>
+                    <Button tone="ghost" size="sm" onClick={toggleContents}>{t('WorldDetail.reader.hideContents')}</Button>
+                  </div>
+                )}
+              >
+                <ScrollArea className="min-h-0 flex-1" contentClassName="px-3 pb-8">{contents()}</ScrollArea>
+              </DesktopModuleSidebar>
+            ) : null}
+          </>
+        )}
+      >
+        <DesktopStageContent
+          className="world-reader-page"
+          scrollRef={setViewportRef}
+          headerClassName="world-reader-header"
+          footerClassName="world-reader-footer"
+          header={(
+            <div ref={headerRef} className="world-reader-header-inner">
+              <div className="world-reader-heading-row">
+                <div className="world-reader-running-head">
+                  {!sidebarVisible && outline.length ? (
+                    <Button
+                      tone="ghost"
+                      size="sm"
+                      leadingIcon={<List size={16} />}
+                      aria-expanded={geometry.narrow ? drawerOpen : !contentsHidden}
+                      onClick={() => geometry.narrow ? setDrawerOpen(true) : toggleContents()}
+                      data-testid="world-reader-show-contents"
+                    >
+                      {t('WorldDetail.reader.contents')}
+                    </Button>
+                  ) : null}
+                  <div className="world-reader-running-crumbs">
+                    <span className="world-reader-running-title" title={world.name}>{world.name}</span>
+                    {current?.label && current.label !== world.name ? (
+                      <>
+                        <span className="world-reader-running-sep" aria-hidden="true">/</span>
+                        <span className="world-reader-running-current" title={current.label} aria-live="polite">{current.label}</span>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+                <ReaderSettings value={preferences} onChange={changePreferences} />
+              </div>
+              <div className="world-reader-progress" aria-hidden="true">
+                <div ref={progressBarRef} className="world-reader-progress-bar" />
               </div>
             </div>
-            <ReaderSettings value={preferences} onChange={changePreferences} />
-          </div>
-          <div className="world-reader-progress" aria-hidden="true">
-            <div ref={progressBarRef} className="world-reader-progress-bar" />
-          </div>
-        </header>
-        <article ref={articleRef} className="world-reader-article" data-testid="world-detail-reader-content">
-          {loading ? <LoadingSkeleton lines={2} label={t('WorldDetail.loading')} /> : null}
-          {incomplete ? <EmptyState title={t('WorldDetail.discovery.readingIncomplete')} action={onRetry ? <Button tone="secondary" size="sm" onClick={onRetry}>{t('WorldDetail.paper.gallery.retry')}</Button> : undefined} /> : null}
-          {story ? (
-            <section id="world-reader-story" data-toc-label={t('WorldDetail.discovery.story')} tabIndex={-1} className="world-reader-story-section">
-              {masthead}
-              <WorldStoryMarkdown content={story} title={world.name} />
-            </section>
-          ) : masthead}
-          {sections.map(({ section, items, causalityFacts }) => (
-            <section key={section} id={'world-reader-' + section} data-reading-section={section} data-toc-label={t('WorldDetail.discovery.reading.' + section)} tabIndex={-1} className="world-reader-section">
-              <h2 className="world-reader-section-title">{t('WorldDetail.discovery.reading.' + section)}</h2>
-              {section === 'history' ? <ReaderHistoryEntries entries={items} /> : (
-                <div className="world-reader-entries">
-                  {items.map((entry) => <ReaderEntry key={entry.id} entry={entry} />)}
-                  {causalityFacts.length ? <ReaderCausalityFacts facts={causalityFacts} /> : null}
-                </div>
-              )}
-            </section>
-          ))}
-        </article>
-        {current ? (
-          <footer
-            className="world-reader-footer nimi-material-glass-regular backdrop-blur-[var(--nimi-backdrop-blur-regular)]"
-            data-nimi-material="glass-regular"
-            data-nimi-tone="overlay"
-            aria-label={t('WorldDetail.reader.sectionNavigation')}
-          >
-            <div className="world-reader-footer-inner">
+          )}
+          footer={current ? (
+            <div
+              className="world-reader-footer-inner"
+              role="navigation"
+              aria-label={t('WorldDetail.reader.sectionNavigation')}
+            >
               <span className="world-reader-current" title={current.label}>{current.label}</span>
               {next ? (
                 <button type="button" className="world-reader-next" onClick={() => selectHeading(next.id)} data-testid="world-reader-next">
@@ -374,13 +383,36 @@ export function WorldDetailReader({ world, semantic, history, loading, incomplet
                 </button>
               ) : null}
             </div>
-          </footer>
-        ) : null}
-      </div>
+          ) : undefined}
+        >
+          <article ref={articleRef} className="world-reader-article" data-testid="world-detail-reader-content">
+            {loading ? <LoadingSkeleton lines={2} label={t('WorldDetail.loading')} /> : null}
+            {incomplete ? <EmptyState title={t('WorldDetail.discovery.readingIncomplete')} action={onRetry ? <Button tone="secondary" size="sm" onClick={onRetry}>{t('WorldDetail.paper.gallery.retry')}</Button> : undefined} /> : null}
+            {story ? (
+              <section id="world-reader-story" data-toc-label={t('WorldDetail.discovery.story')} tabIndex={-1} className="world-reader-story-section">
+                {masthead}
+                <WorldStoryMarkdown content={story} title={world.name} />
+              </section>
+            ) : masthead}
+            {sections.map(({ section, items, causalityFacts }) => (
+              <section key={section} id={'world-reader-' + section} data-reading-section={section} data-toc-label={t('WorldDetail.discovery.reading.' + section)} tabIndex={-1} className="world-reader-section">
+                <h2 className="world-reader-section-title">{t('WorldDetail.discovery.reading.' + section)}</h2>
+                {section === 'history' ? <ReaderHistoryEntries entries={items} /> : (
+                  <div className="world-reader-entries">
+                    {items.map((entry) => <ReaderEntry key={entry.id} entry={entry} />)}
+                    {causalityFacts.length ? <ReaderCausalityFacts facts={causalityFacts} /> : null}
+                  </div>
+                )}
+              </section>
+            ))}
+          </article>
+        </DesktopStageContent>
+      </DesktopUnifiedStageLayout>
       <OverlayShell open={drawerOpen} kind="drawer" side="left" onClose={() => setDrawerOpen(false)} data-testid="world-reader-drawer"
-        title={<div className="flex items-center justify-between gap-4"><span>{t('WorldDetail.reader.contents')}</span><IconButton tone="ghost" size="sm" icon={<X size={18} />} aria-label={t('WorldDetail.reader.closeContents')} onClick={() => setDrawerOpen(false)} /></div>}
+        title={t('WorldDetail.reader.contents')}
+        closeLabel={t('WorldDetail.reader.closeContents')}
         panelClassName="flex flex-col rounded-none" contentClassName="min-h-0 flex-1 px-0 pb-0"
-        panelStyle={{ left: geometry.left, right: 'auto', top: geometry.top, height: geometry.height - geometry.headerHeight, width: 'min(300px, calc(100vw - 32px))', maxWidth: 'calc(100vw - 32px)' }}>
+        panelStyle={{ left: geometry.left, right: 'auto', top: geometry.top, height: geometry.height || '100dvh', width: 'min(280px, calc(100vw - 32px))', maxWidth: 'calc(100vw - 32px)' }}>
         <ScrollArea className="h-full" contentClassName="px-4 pb-6">{contents(true)}</ScrollArea>
       </OverlayShell>
     </main>

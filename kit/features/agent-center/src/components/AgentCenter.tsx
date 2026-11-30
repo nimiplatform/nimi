@@ -1,6 +1,15 @@
 import { UserRound, X } from 'lucide-react';
-import { useCallback, useMemo, useState, type KeyboardEvent } from 'react';
-import { Button, ConfirmDialog, IconButton, InlineAlert, LoadingSkeleton } from '@nimiplatform/kit/ui';
+import { useCallback, useMemo, useState } from 'react';
+import {
+  Button,
+  ConfirmDialog,
+  IconButton,
+  InlineAlert,
+  LoadingSkeleton,
+  NimiTabs,
+  ScrollArea,
+  type NimiTabItem,
+} from '@nimiplatform/kit/ui';
 import { FOCUS_RING_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { CANONICAL_CAPABILITY_CATALOG } from '@nimiplatform/kit/core/runtime-capabilities';
 import { AGENT_CENTER_SECTION_LABELS } from '../sections.js';
@@ -580,30 +589,56 @@ export function AgentCenter(props: AgentCenterProps) {
     if (!props.placementActions?.close) return props.placementActions;
     return { ...props.placementActions, close: requestClose };
   }, [props.placementActions, requestClose]);
-  // Roving tabindex is already in place below; this wires the keyboard half of
-  // the tabs pattern (automatic activation, per WAI-ARIA tabs with a live
-  // tabpanel that is cheap to swap).
-  const handleTabListKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    const sections = state.sections;
-    if (sections.length === 0) return;
-    const currentIndex = sections.indexOf(activeSection);
-    let nextIndex: number | null = null;
-    if (event.key === 'ArrowRight') {
-      nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % sections.length;
-    } else if (event.key === 'ArrowLeft') {
-      nextIndex = currentIndex < 0 ? sections.length - 1 : (currentIndex - 1 + sections.length) % sections.length;
-    } else if (event.key === 'Home') {
-      nextIndex = 0;
-    } else if (event.key === 'End') {
-      nextIndex = sections.length - 1;
-    }
-    if (nextIndex === null) return;
-    event.preventDefault();
-    const nextSection = sections[nextIndex];
-    if (!nextSection) return;
-    setSection(nextSection);
-    event.currentTarget.querySelector<HTMLElement>(`#agent-center-tab-${nextSection}`)?.focus();
-  };
+  const tabItems: NimiTabItem[] = state.sections.map((section) => {
+    const Icon = SECTION_ICONS[section];
+    const badge = section === 'overview' && Object.values(store.snapshot.reads).every(read => read === 'loaded')
+      && setup.remaining > 0 ? setup.remaining : null;
+    return {
+      value: section,
+      id: `agent-center-tab-${section}`,
+      ariaLabel: sectionLabels[section],
+      ariaControls: `agent-center-panel-${section}`,
+      dataTestId: `chat-agent-center-section:${section}`,
+      label: (
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <Icon aria-hidden="true" className="h-[15px] w-[15px] shrink-0" />
+          <span className="whitespace-nowrap">{sectionLabels[section]}</span>
+          {badge ? (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none grid h-[17px] min-w-[17px] shrink-0 place-items-center rounded-full bg-[var(--nimi-status-danger)] px-1 text-[length:var(--nimi-type-overline-size)] font-semibold leading-none text-[var(--nimi-text-inverse)] shadow-sm ring-2 ring-[var(--nimi-surface-card)]"
+            >
+              {badge}
+            </span>
+          ) : null}
+        </span>
+      ),
+    };
+  });
+
+  const panelContent = store.snapshot.phase === 'loading' && !(activeSection === 'overview' && overviewObserved) ? (
+    <LoadingSkeleton data-agent-center-loading="true" lines={3} label={chromeCopy.loadingLabel} />
+  ) : activeSection === 'overview'
+    ? (
+      <AgentCenterOverview
+        copy={overviewCopy}
+        onSectionSelect={setSection}
+        progressCopy={progressCopy}
+        sectionLabels={sectionLabels}
+        state={state}
+        reads={store.snapshot.reads}
+      />
+    )
+    : renderSection(
+      activeSection,
+      props.session,
+      store.snapshot,
+      advancedCopy,
+      props.i18n,
+      placementActions,
+      props.showResourcePack ?? false,
+      setBehaviorNavigation,
+    );
 
   return (
     <section
@@ -611,7 +646,7 @@ export function AgentCenter(props: AgentCenterProps) {
       className={cnAgentCenter(
         'min-w-0 max-w-full text-[var(--nimi-text-primary)]',
         chrome === 'standalone'
-          ? 'flex h-full min-h-0 flex-1 flex-col gap-4 rounded-[var(--nimi-radius-lg)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-4 shadow-[var(--nimi-elevation-raised)]'
+          ? 'flex h-full min-h-0 flex-1 flex-col gap-4'
           : 'grid gap-3',
       )}
       data-chat-agent-center="true"
@@ -642,90 +677,25 @@ export function AgentCenter(props: AgentCenterProps) {
           ) : store.snapshot.error}
         </InlineAlert>
       ) : null}
-      <nav
-        aria-label={chromeCopy.navLabel}
-        className="flex shrink-0 flex-wrap items-center gap-1 px-1.5 pb-1 pt-2"
-        data-agent-center-nav-style="desktop-dynamic-expand"
-        onKeyDown={handleTabListKeyDown}
-        role="tablist"
-      >
-        {state.sections.map((section) => {
-          const Icon = SECTION_ICONS[section];
-          const selected = section === activeSection;
-          const badge = section === 'overview' && Object.values(store.snapshot.reads).every(read => read === 'loaded')
-            && setup.remaining > 0 ? setup.remaining : null;
-          return (
-            <button
-              aria-controls={`agent-center-panel-${section}`}
-              aria-label={sectionLabels[section]}
-              aria-selected={selected}
-              className={cnAgentCenter(
-                'group relative flex h-8 min-w-[34px] shrink-0 items-center rounded-[var(--nimi-radius-sm)] text-[length:var(--nimi-type-caption-size)] font-medium',
-                'transition-[background-color,color,transform] duration-[var(--nimi-motion-fast)] ease-[var(--nimi-motion-ease-standard)] active:scale-[var(--nimi-motion-pressed-scale)]',
-                FOCUS_RING_CLASS_NAME,
-                selected
-                  ? 'bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_12%,transparent)] px-2.5 text-[var(--nimi-action-primary-bg)]'
-                  : 'justify-center px-2.5 text-[var(--nimi-text-secondary)] hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-text-primary)]',
-              )}
-              data-testid={`chat-agent-center-section:${section}`}
-              id={`agent-center-tab-${section}`}
-              key={section}
-              onClick={() => setSection(section)}
-              role="tab"
-              tabIndex={selected ? 0 : -1}
-              type="button"
-            >
-              <Icon aria-hidden="true" className="h-[15px] w-[15px] shrink-0" />
-              <span className="ml-1.5 whitespace-nowrap">
-                {sectionLabels[section]}
-              </span>
-              {badge ? (
-                <span
-                  aria-hidden="true"
-                  className={cnAgentCenter(
-                    'pointer-events-none grid h-[17px] min-w-[17px] place-items-center rounded-full bg-[var(--nimi-status-danger)] px-1 text-[length:var(--nimi-type-overline-size)] font-semibold leading-none text-[var(--nimi-text-inverse)] shadow-sm ring-2 ring-[var(--nimi-surface-card)]',
-                    selected ? 'ml-1.5 shrink-0' : 'ml-1 shrink-0',
-                  )}
-                >
-                  {badge}
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-      </nav>
+      <NimiTabs
+        ariaLabel={chromeCopy.navLabel}
+        className="shrink-0 flex-wrap"
+        items={tabItems}
+        onValueChange={(nextSection) => setSection(nextSection as AgentCenterSectionId)}
+        value={activeSection}
+      />
       <div
         aria-labelledby={`agent-center-tab-${activeSection}`}
         className={cnAgentCenter(
           'min-w-0',
-          chrome === 'standalone' && 'min-h-0 flex-1 overflow-y-auto',
+          chrome === 'standalone' && 'flex min-h-0 flex-1 flex-col',
         )}
         id={`agent-center-panel-${activeSection}`}
         role="tabpanel"
       >
-        {store.snapshot.phase === 'loading' && !(activeSection === 'overview' && overviewObserved) ? (
-          <LoadingSkeleton data-agent-center-loading="true" lines={3} label={chromeCopy.loadingLabel} />
-        ) : activeSection === 'overview'
-          ? (
-            <AgentCenterOverview
-              copy={overviewCopy}
-              onSectionSelect={setSection}
-              progressCopy={progressCopy}
-              sectionLabels={sectionLabels}
-              state={state}
-              reads={store.snapshot.reads}
-            />
-          )
-          : renderSection(
-            activeSection,
-            props.session,
-            store.snapshot,
-            advancedCopy,
-            props.i18n,
-            placementActions,
-            props.showResourcePack ?? false,
-            setBehaviorNavigation,
-          )}
+        {chrome === 'standalone' ? (
+          <ScrollArea className="min-h-0 flex-1">{panelContent}</ScrollArea>
+        ) : panelContent}
       </div>
       <ConfirmDialog
         cancelLabel={translateAgentCenter(props.i18n, 'AgentCenter.lifeSettings.leaveCancel', agentCenterEnCatalog['AgentCenter.lifeSettings.leaveCancel'])}

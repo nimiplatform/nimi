@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, InlineAlert, NimiText, StatusBadge, Surface } from '@nimiplatform/kit/ui';
+import { Button, InlineAlert, NimiText, StatusBadge } from '@nimiplatform/kit/ui';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import type {
   LocalDevelopmentRegistration,
   LocalDevelopmentRun,
@@ -79,10 +80,10 @@ export function LocalDevelopmentRegistrations() {
 
   return (
     <>
-      <section className="mt-8" data-testid="local-development-activity">
+      <section className="flex flex-col gap-2.5" data-testid="local-development-activity">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <NimiText as="h2" role="section-title">{t('LocalDevelopment.activity.title')}</NimiText>
+            <NimiText as="h3" role="section-title">{t('LocalDevelopment.activity.title')}</NimiText>
             <NimiText role="helper" className="mt-1 max-w-2xl">
               {t('LocalDevelopment.activity.description')}
             </NimiText>
@@ -91,18 +92,16 @@ export function LocalDevelopmentRegistrations() {
             {t('LocalDevelopment.action.refresh')}
           </Button>
         </div>
-        {error ? <InlineAlert tone="danger" className="mt-3">{error}</InlineAlert> : null}
+        {error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}
         {!loading && runs.length === 0 ? (
-          <Surface tone="card" material="solid" padding="md" className="mt-3">
+          <DesktopRecessedWell padding="md">
             <NimiText role="body">{t('LocalDevelopment.activity.empty')}</NimiText>
-          </Surface>
+          </DesktopRecessedWell>
         ) : null}
-        <div className="mt-3 grid gap-3">
+        <div className="grid gap-3">
           {runs.map((run, index) => (
-            <Surface
+            <DesktopRecessedWell
               key={`${run.appId}:${run.shell}:${run.state}:${run.hostGeneration}:${index}`}
-              tone="card"
-              material="solid"
               padding="md"
               className="grid gap-2"
               data-state={run.state}
@@ -129,24 +128,26 @@ export function LocalDevelopmentRegistrations() {
                 {run.hostGeneration > 0 ? <NimiText role="caption">{t('LocalDevelopment.activity.hostGeneration', { count: run.hostGeneration })}</NimiText> : null}
                 {run.retryable ? <NimiText role="caption">{t('LocalDevelopment.activity.retryable')}</NimiText> : null}
               </div>
-            </Surface>
+            </DesktopRecessedWell>
           ))}
         </div>
       </section>
 
-      <section className="mt-8" data-testid="local-development-registrations">
-        <NimiText as="h2" role="section-title">{t('LocalDevelopment.management.title')}</NimiText>
-        <NimiText role="helper" className="mt-1 max-w-2xl">{t('LocalDevelopment.management.description')}</NimiText>
+      <section className="flex flex-col gap-2.5" data-testid="local-development-registrations">
+        <div>
+          <NimiText as="h3" role="section-title">{t('LocalDevelopment.management.title')}</NimiText>
+          <NimiText role="helper" className="mt-1 max-w-2xl">{t('LocalDevelopment.management.description')}</NimiText>
+        </div>
         {!loading && rows.length === 0 ? (
-          <Surface tone="card" material="solid" padding="md" className="mt-3">
+          <DesktopRecessedWell padding="md">
             <NimiText role="body">{t('LocalDevelopment.management.empty')}</NimiText>
-          </Surface>
+          </DesktopRecessedWell>
         ) : null}
-        <div className="mt-3 grid gap-3">
+        <div className="grid gap-3">
           {rows.map((row) => {
             const confirming = confirmSelector === row.selector;
             return (
-              <Surface key={row.selector} tone="card" material="solid" padding="md" className="grid gap-3">
+              <DesktopRecessedWell key={row.selector} padding="md" className="grid gap-3">
                 <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <NimiText role="card-title">{row.displayName}</NimiText>
@@ -188,7 +189,7 @@ export function LocalDevelopmentRegistrations() {
                     </Button>
                   )}
                 </div>
-              </Surface>
+              </DesktopRecessedWell>
             );
           })}
         </div>

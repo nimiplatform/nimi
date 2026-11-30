@@ -305,7 +305,7 @@ export function ExternalAgentAccessPanel() {
   return (
     <>
       {/* Gateway status card */}
-      <Surface tone="card" className={cn(TOKEN_PANEL_CARD, 'p-5')}>
+      <Surface tone="panel" padding="none" className={cn(TOKEN_PANEL_CARD, 'min-w-0 p-5')}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-start gap-3">
             <span className="mt-1.5">
@@ -331,12 +331,12 @@ export function ExternalAgentAccessPanel() {
           {meta.map((entry) => (
             <div
               key={entry.key}
-              className="group relative rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]/60 p-3"
+              className="group relative rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3"
             >
               <p className={cn('text-[length:var(--nimi-type-caption-size)] font-semibold uppercase tracking-[var(--nimi-type-overline-letter-spacing)]', TOKEN_TEXT_MUTED)}>
                 {entry.label}
               </p>
-              <p className={cn('mt-1 truncate font-mono text-sm', entry.copyable && 'pr-7', TOKEN_TEXT_PRIMARY)} title={entry.value}>
+              <p className={cn('mt-1 truncate font-mono text-sm tabular-nums', entry.copyable && 'pr-7', TOKEN_TEXT_PRIMARY)} title={entry.value}>
                 {entry.value}
               </p>
               {entry.copyable ? (
@@ -346,7 +346,7 @@ export function ExternalAgentAccessPanel() {
                   aria-label={copiedBindAddress
                     ? t('runtimeConfig.runtime.copied', { defaultValue: 'Copied' })
                     : t('runtimeConfig.runtime.copy', { defaultValue: 'Copy' })}
-                  className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-md text-[var(--nimi-text-muted)] opacity-70 transition-opacity hover:bg-[var(--nimi-surface-card)] hover:text-[var(--nimi-text-primary)] hover:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] active:scale-[var(--nimi-motion-pressed-scale)]"
+                  className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-md text-[var(--nimi-text-muted)] opacity-70 transition-opacity hover:bg-[var(--nimi-surface-panel)] hover:text-[var(--nimi-text-primary)] hover:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] active:scale-[var(--nimi-motion-pressed-scale)]"
                 >
                   {copiedBindAddress ? <CheckIcon /> : <CopyIcon />}
                 </button>
@@ -357,8 +357,8 @@ export function ExternalAgentAccessPanel() {
       </Surface>
 
       {/* Issued tokens section */}
-      <section className="mt-6">
-        <Surface tone="card" className={cn(TOKEN_PANEL_CARD, 'p-5')}>
+      <section className="min-w-0">
+        <Surface tone="panel" padding="none" className={cn(TOKEN_PANEL_CARD, 'min-w-0 p-5')}>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <h3 className={cn('text-sm font-semibold', TOKEN_TEXT_PRIMARY)}>

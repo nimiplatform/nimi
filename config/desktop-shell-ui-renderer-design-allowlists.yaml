@@ -5,5 +5,12 @@ version: 1
 table_family: owner_matrix
 owner: desktop
 matrix_id: desktop_renderer_design_allowlists
-rows: []
-patterns: []
+rows:
+  - contacts.watermark_mask_url
+patterns:
+  - id: contacts.watermark_mask_url
+    scope: apps/desktop/src/shell/renderer/features/chat/contacts-page.tsx
+    pattern_type: inline_style
+    pattern: 'WebkitMaskImage:\s*`url\("\$\{nimiGrayLogo\}"\)`'
+    reason: Dynamic Vite SVG asset URL binding for empty-state watermark mask.
+    source_rule: D-SHELL-037

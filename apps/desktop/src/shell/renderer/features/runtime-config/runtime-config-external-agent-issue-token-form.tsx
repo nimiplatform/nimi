@@ -58,7 +58,7 @@ export function ExternalAgentIssueTokenForm(props: ExternalAgentIssueTokenFormPr
   };
 
   return (
-    <div className="mt-5 rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]/40 p-4">
+    <div className="mt-5 rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-4">
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Input
           label={t('runtimeConfig.eaa.principalId', { defaultValue: 'Principal ID' })}

@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { EmptyState, InlineAlert, StatusBadge } from '@nimiplatform/kit/ui';
+import { InlineAlert, StatusBadge } from '@nimiplatform/kit/ui';
 import type { ExternalTarget } from '@nimiplatform/sdk/runtime/wire-types';
 import { Cpu, RefreshCw } from 'lucide-react';
-import { Button, Card } from './runtime-config-primitives';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
+import { Button } from './runtime-config-primitives';
 import { displayRuntimeConfigCapabilityLabel } from './runtime-config-capability-labels.js';
 import { formatProtoTimestamp, formatShortSha256 } from './runtime-config-external-executor-presentation';
 
@@ -32,7 +33,7 @@ export function ExternalOllamaTargetsSection(props: {
   const discoveredAtText = formatProtoTimestamp(props.discoveredAt);
 
   return (
-    <Card className="p-4" hoverMotion={false}>
+    <DesktopRecessedWell padding="md">
       <div className="space-y-3" data-testid="external-ollama-targets-section">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -84,17 +85,25 @@ export function ExternalOllamaTargetsSection(props: {
         ) : null}
 
         {props.targets.length === 0 ? (
-          <EmptyState
-            icon={<Cpu size={20} aria-hidden="true" />}
-            title={t(
-              props.loading
-                ? 'runtimeConfig.externalExecutors.ollama.discoveringTitle'
-                : 'runtimeConfig.externalExecutors.ollama.emptyTitle',
-            )}
-            description={t('runtimeConfig.externalExecutors.ollama.emptyDescription')}
-          />
+          <div className="flex flex-col items-center justify-center gap-3 border-t border-[var(--nimi-border-subtle)] px-4 py-6 text-center">
+            <div className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-muted)]">
+              <Cpu size={20} aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-[var(--nimi-text-primary)]">
+                {t(
+                  props.loading
+                    ? 'runtimeConfig.externalExecutors.ollama.discoveringTitle'
+                    : 'runtimeConfig.externalExecutors.ollama.emptyTitle',
+                )}
+              </p>
+              <p className="mt-1 text-xs text-[var(--nimi-text-muted)]">
+                {t('runtimeConfig.externalExecutors.ollama.emptyDescription')}
+              </p>
+            </div>
+          </div>
         ) : (
-          <div className="space-y-2.5" role="list" aria-label={t('runtimeConfig.externalExecutors.ollama.title')}>
+          <div className="divide-y divide-[var(--nimi-border-subtle)] border-t border-[var(--nimi-border-subtle)]" role="list" aria-label={t('runtimeConfig.externalExecutors.ollama.title')}>
             {props.targets.map((target) => {
               const meta = target.spec.oneofKind === 'ollamaModel' ? target.spec.ollamaModel : null;
               const modelName = meta?.modelName || target.displayName || target.targetId;
@@ -119,7 +128,7 @@ export function ExternalOllamaTargetsSection(props: {
                   key={`${target.targetId}:${target.capabilityContract}`}
                   role="listitem"
                   data-testid={`external-ollama-model:${target.targetId}`}
-                  className="rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-3"
+                  className="py-3 last:pb-0"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -183,6 +192,6 @@ export function ExternalOllamaTargetsSection(props: {
           </div>
         )}
       </div>
-    </Card>
+    </DesktopRecessedWell>
   );
 }

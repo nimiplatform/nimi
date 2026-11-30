@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@nimiplatform/kit/ui';
 import { performDesktopBrowserAuth } from '@nimiplatform/kit/auth/shell';
 import { AccountReasonCode } from '@nimiplatform/kit/core/sdk-contract';
 import { useAppStore } from '../providers/app-store';
@@ -154,21 +155,21 @@ export function OfflineShellStrip() {
       data-testid={E2E_IDS.offlineStrip}
       className={`border-b px-4 py-2 text-sm ${
         isWarningTone
-          ? 'border-[color-mix(in_srgb,var(--nimi-status-warning)_28%,transparent)] bg-[color-mix(in_srgb,var(--nimi-status-warning)_10%,var(--nimi-surface-card))] text-[var(--nimi-status-warning)]'
-          : 'border-[color-mix(in_srgb,var(--nimi-status-info)_28%,transparent)] bg-[color-mix(in_srgb,var(--nimi-status-info)_10%,var(--nimi-surface-card))] text-[var(--nimi-status-info)]'
+          ? 'border-[var(--nimi-status-warning-soft-border)] bg-[var(--nimi-status-warning-soft-bg)] text-[var(--nimi-status-warning-soft-text)]'
+          : 'border-[var(--nimi-status-info-soft-border)] bg-[var(--nimi-status-info-soft-bg)] text-[var(--nimi-status-info-soft-text)]'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1">
           <p className="font-medium">{title}</p>
-          <p className="text-xs opacity-80">{body}</p>
+          <p className="text-xs opacity-85">{body}</p>
           {isOnlineReauthRequired && phase === 'pending' ? (
             <p role="status" data-testid="offline-strip-reauth-status" className="mt-1 text-xs">
               {t('OfflineShell.onlineReauthPending')}
             </p>
           ) : null}
           {isOnlineReauthRequired && errorKey ? (
-            <p role="alert" data-testid="offline-strip-reauth-error" className="mt-1 text-xs text-[var(--nimi-status-danger)]">
+            <p role="alert" data-testid="offline-strip-reauth-error" className="mt-1 text-xs text-[var(--nimi-status-danger-soft-text)]">
               {t(errorKey)}
             </p>
           ) : null}
@@ -181,36 +182,39 @@ export function OfflineShellStrip() {
         {isOnlineReauthRequired ? (
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {phase === 'pending' && reopen ? (
-              <button
+              <Button
                 type="button"
+                tone="secondary"
+                size="sm"
                 data-testid="offline-strip-reauth-reopen"
                 onClick={() => { void reopen().catch(() => false); }}
-                className="rounded-full border border-current/25 px-3 py-1 text-xs font-medium transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
               >
                 {t('OfflineShell.onlineReauthReopen')}
-              </button>
+              </Button>
             ) : null}
             {phase === 'pending' ? (
-              <button
+              <Button
                 type="button"
+                tone="secondary"
+                size="sm"
                 data-testid="offline-strip-reauth-cancel"
                 onClick={endWait}
-                className="rounded-full border border-current/25 px-3 py-1 text-xs font-medium transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
               >
                 {t('OfflineShell.onlineReauthCancel')}
-              </button>
+              </Button>
             ) : null}
-            <button
+            <Button
               type="button"
+              tone="primary"
+              size="sm"
               data-testid="offline-strip-reauth-button"
               disabled={phase === 'pending'}
               onClick={() => { void beginOnlineReauth(); }}
-              className="rounded-full bg-[var(--nimi-action-primary-bg)] px-3.5 py-1 text-xs font-medium text-[var(--nimi-action-primary-text)] transition-opacity hover:bg-[var(--nimi-action-primary-bg-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] disabled:cursor-default disabled:opacity-55"
             >
               {phase === 'error'
                 ? t('OfflineShell.onlineReauthRetry')
                 : t('OfflineShell.onlineReauthAction')}
-            </button>
+            </Button>
           </div>
         ) : null}
       </div>

@@ -1,6 +1,6 @@
 import { EntityAvatar } from '../../components/entity-avatar.js';
 import { realmMessageAccount } from './home-realm-messages-model.js';
-import { AppCardSurface, Button, ProgressIndicator, StatusBadge, Tooltip } from '@nimiplatform/kit/ui';
+import { Button, ProgressIndicator, StatusBadge, Tooltip } from '@nimiplatform/kit/ui';
 import { ArrowUpCircle, ArrowUpRight, Check, CircleAlert, Download, X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -34,7 +34,7 @@ export type HomeMessageCardContext = Readonly<{
   onHide: (messages: readonly HomeMessage[]) => Promise<boolean> | void;
 }>;
 
-const CARD_CLASS = 'relative flex gap-3 rounded-[20px] px-3.5 py-3';
+const CARD_CLASS = 'relative flex gap-3 rounded-[var(--nimi-radius-md)] px-4 py-3';
 
 export function messageSourceLabel(message: HomeMessage, t: Translate): string {
   switch (message.sourceKind) {
@@ -122,7 +122,7 @@ function SystemTile({ children, alert }: { children: ReactNode; alert?: boolean 
       className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${
         alert
           ? 'bg-[var(--nimi-status-warning-soft-bg)] text-[var(--nimi-status-warning)]'
-          : 'bg-[var(--nimi-home-porcelain-card)] text-[var(--nimi-text-primary)] shadow-[var(--nimi-elevation-base)]'
+          : 'border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-primary)]'
       }`}
     >
       {children}
@@ -215,7 +215,7 @@ function HideButton({ label, onClick }: { label: string; onClick: () => void }) 
         onClick={onClick}
         className="absolute right-1.5 top-1.5 z-10 flex size-8 items-center justify-center rounded-full opacity-0 transition-opacity focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] group-hover/message:opacity-100 group-focus-within/message:opacity-100"
       >
-        <span className="flex size-6 items-center justify-center rounded-full bg-[var(--nimi-home-porcelain-card)] text-[var(--nimi-text-secondary)] shadow-[var(--nimi-elevation-base)] hover:text-[var(--nimi-text-primary)]">
+        <span className="flex size-6 items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-secondary)] hover:text-[var(--nimi-text-primary)]">
           <X size={12} strokeWidth={2.5} aria-hidden="true" />
         </span>
       </button>
@@ -279,7 +279,7 @@ function HoverActionButton({ label, disabled, onClick, children }: {
         aria-label={label}
         disabled={disabled}
         onClick={onClick}
-        className="flex size-7 items-center justify-center rounded-full bg-[var(--nimi-home-porcelain-card)] text-[var(--nimi-text-secondary)] shadow-[var(--nimi-elevation-base)] transition-colors hover:text-[var(--nimi-text-primary)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+        className="flex size-7 items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-secondary)] transition-colors hover:text-[var(--nimi-text-primary)] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
       >
         {children}
       </button>
@@ -331,11 +331,9 @@ function HomeMessageCardCompact({ message, context }: {
   }
   const titlePad = ['', 'pr-8', 'pr-16', 'pr-24'][actions.length] ?? 'pr-24';
   return (
-    <AppCardSurface
-      kind="operational-solid"
-      as="article"
+    <article
       aria-label={title}
-      className="group/message relative flex items-center gap-3 rounded-2xl border-transparent! bg-[var(--nimi-home-soft-well)]! px-4 py-3 shadow-none! transition-colors hover:bg-[var(--nimi-home-soft-well-hover)]!"
+      className="group/message relative flex items-center gap-3 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-4 py-3 transition-colors hover:bg-[var(--nimi-surface-active)]"
       data-testid={`home-message:${message.key}`}
       data-unread={unread ? 'true' : 'false'}
     >
@@ -382,7 +380,7 @@ function HomeMessageCardCompact({ message, context }: {
           {actions}
         </div>
       ) : null}
-    </AppCardSurface>
+    </article>
   );
 }
 
@@ -404,11 +402,9 @@ function HomeMessageCardCenter({ message, context, placement, onShowOnHome, onOp
   const progress = message.sourceKind === 'system' ? message.system.progress : null;
   const title = messageTitle(message, t);
   return (
-    <AppCardSurface
-      kind="operational-solid"
-      as="article"
+    <article
       aria-label={title}
-      className={`group/message ${CARD_CLASS} border-transparent! bg-[var(--nimi-home-porcelain-card)]! shadow-[var(--nimi-home-porcelain-shadow)]!`}
+      className={`group/message ${CARD_CLASS} border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]`}
       data-testid={`home-message:${message.key}`}
       data-unread={isUnreadMessage(message) ? 'true' : 'false'}
     >
@@ -486,7 +482,7 @@ function HomeMessageCardCenter({ message, context, placement, onShowOnHome, onOp
           </p>
         ) : null}
       </div>
-    </AppCardSurface>
+    </article>
   );
 }
 
@@ -546,15 +542,15 @@ export function HomeMessageStack({ group, context, onExpand, autoFocus, onAutoFo
     <div className="relative pb-2.5" data-testid={`home-message-stack:${group.key}`}>
       <span
         aria-hidden="true"
-        className="absolute inset-x-3 bottom-1 h-1.5 rounded-b-xl bg-[var(--nimi-home-soft-well)] opacity-75"
+        className="absolute inset-x-3 bottom-1 h-1.5 rounded-b-xl border-x border-b border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] opacity-75"
       />
       {others > 1 ? (
         <span
           aria-hidden="true"
-          className="absolute inset-x-6 bottom-0 h-1 rounded-b-xl bg-[var(--nimi-home-soft-well)] opacity-50"
+          className="absolute inset-x-6 bottom-0 h-1 rounded-b-xl border-x border-b border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] opacity-50"
         />
       ) : null}
-      <AppCardSurface kind="operational-solid" as="article" aria-label={label} className="group/message relative rounded-2xl border-transparent! bg-[var(--nimi-home-soft-well)]! shadow-none! transition-colors hover:bg-[var(--nimi-home-soft-well-hover)]!">
+      <article aria-label={label} className="group/message relative rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] transition-colors hover:bg-[var(--nimi-surface-active)]">
         {hideable ? (
           <HideButton
             label={t('runtimeConfig.overview.messages.hideGroup', { count: group.messages.length })}
@@ -566,7 +562,7 @@ export function HomeMessageStack({ group, context, onExpand, autoFocus, onAutoFo
           type="button"
           aria-expanded={false}
           onClick={onExpand}
-          className="flex w-full gap-3 rounded-[20px] px-3.5 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+          className="flex w-full gap-3 rounded-[var(--nimi-radius-md)] px-3.5 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
         >
           <MessageSourceIcon message={lead} context={context} />
           <span className="min-w-0 flex-1">
@@ -585,7 +581,7 @@ export function HomeMessageStack({ group, context, onExpand, autoFocus, onAutoFo
             </span>
           </span>
         </button>
-      </AppCardSurface>
+      </article>
     </div>
   );
 }

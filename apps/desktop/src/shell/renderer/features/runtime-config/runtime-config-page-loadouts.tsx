@@ -24,9 +24,9 @@ import {
   PillTabs,
   ScrollShell,
   StatusBadge,
-  Surface,
   TextField,
 } from '@nimiplatform/kit/ui';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
 import { recipeHasIncompatibleRecommendedModels } from './runtime-capability-presentation.js';
@@ -930,9 +930,9 @@ export function SavedConfigsView(props: {
               {activeCapabilityLoadouts.length === 0 && props.contextual ? (
                 contextualEmptyState(activeCapability)
               ) : activeCapabilityLoadouts.length === 0 && activeCapabilityRecipes.length === 0 ? (
-                <Surface tone="card" className="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-testid={`loadout-capability-empty:${activeCapability}`}>
+                <DesktopRecessedWell padding="md" className="flex flex-wrap items-center justify-between gap-3" data-testid={`loadout-capability-empty:${activeCapability}`}>
                   <span className="text-sm text-[var(--nimi-text-muted)]">{t('runtimeConfig.loadouts.sectionEmpty')}</span>
-                </Surface>
+                </DesktopRecessedWell>
               ) : null}
             </section>
           ) : null}
@@ -948,6 +948,7 @@ export function SavedConfigsView(props: {
         kind="drawer"
         size="md"
         title={t('runtimeConfig.loadouts.create')}
+        closeLabel={t('Common.close')}
         onClose={() => setShowCreate(false)}
         panelClassName="flex max-h-screen flex-col overflow-hidden"
         contentClassName="flex min-h-0 flex-1 flex-col overflow-hidden px-0 py-0"
@@ -1160,6 +1161,7 @@ export function SavedConfigsView(props: {
         kind="drawer"
         size="md"
         title={manageLoadout?.displayName ?? ''}
+        closeLabel={t('Common.close')}
         onClose={() => {
           setManagePicker(null);
           if (props.initialLoadoutId) props.onBack(); else setManageLoadoutId(null);
@@ -1343,7 +1345,7 @@ export function SavedConfigsView(props: {
                 <p key={message} className="text-sm text-[var(--nimi-status-warning)]">{message}</p>
               ))}
 
-              <details className="rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-subtle)] p-3 text-xs text-[var(--nimi-text-muted)]" data-testid="loadout-execution-supply">
+              <details className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-3 text-xs text-[var(--nimi-text-muted)]" data-testid="loadout-execution-supply">
                 <summary className="cursor-pointer font-medium text-[var(--nimi-text-secondary)]">{t('runtimeConfig.loadouts.technicalDetails')}</summary>
                 <div className="mt-3 grid gap-3">
                   <p>{t('runtimeConfig.localModels.configurationId', { id: manageLoadout.loadoutId })}</p>
@@ -1407,42 +1409,34 @@ export function SavedConfigsView(props: {
         onConfirm={confirmRecommendedInstall}
         onClose={() => setPendingInstall(null)}
       />
-      {pendingImpact ? (
-        <OverlayShell
-          open
-          kind="dialog"
-          closeOnBackdrop={false}
-          title={t(
-            pendingImpact.kind === 'delete'
-              ? (pendingImpact.selected ? 'runtimeConfig.loadouts.deleteImpactTitle' : 'runtimeConfig.loadouts.deleteSavedTitle')
-              : 'runtimeConfig.loadouts.impactTitle',
-            pendingImpact.kind === 'delete' && !pendingImpact.selected
-              ? { defaultValue: 'Delete saved configuration?' }
-              : undefined,
-          )}
-          onClose={cancelImpact}
-          footer={(
-            <div className="flex gap-3">
-              <div className="flex-1"><Button tone="secondary" fullWidth onClick={cancelImpact}>{t('runtimeConfig.loadouts.cancel')}</Button></div>
-              <div className="flex-1"><Button tone={pendingImpact.kind === 'delete' ? 'danger' : 'primary'} fullWidth loading={Boolean(busy)} onClick={confirmImpact}>{t('runtimeConfig.loadouts.confirm')}</Button></div>
-            </div>
-          )}
-        >
-          <div className="text-sm text-[var(--nimi-text-secondary)]">
-            {t(
-              pendingImpact.kind === 'delete'
-                ? (pendingImpact.selected ? 'runtimeConfig.loadouts.deleteImpactBody' : 'runtimeConfig.loadouts.deleteSavedBody')
-                : 'runtimeConfig.loadouts.impactBody',
-              {
-                name: pendingImpact.title,
-                ...(pendingImpact.kind === 'delete' && !pendingImpact.selected
-                  ? { defaultValue: 'Permanently delete "{{name}}"? Downloaded model files will stay on this device.' }
-                  : {}),
-              },
-            )}
-          </div>
-        </OverlayShell>
-      ) : null}
+      <ConfirmDialog
+        open={pendingImpact !== null}
+        title={pendingImpact ? t(
+          pendingImpact.kind === 'delete'
+            ? (pendingImpact.selected ? 'runtimeConfig.loadouts.deleteImpactTitle' : 'runtimeConfig.loadouts.deleteSavedTitle')
+            : 'runtimeConfig.loadouts.impactTitle',
+          pendingImpact.kind === 'delete' && !pendingImpact.selected
+            ? { defaultValue: 'Delete saved configuration?' }
+            : undefined,
+        ) : ''}
+        message={pendingImpact ? t(
+          pendingImpact.kind === 'delete'
+            ? (pendingImpact.selected ? 'runtimeConfig.loadouts.deleteImpactBody' : 'runtimeConfig.loadouts.deleteSavedBody')
+            : 'runtimeConfig.loadouts.impactBody',
+          {
+            name: pendingImpact.title,
+            ...(pendingImpact.kind === 'delete' && !pendingImpact.selected
+              ? { defaultValue: 'Permanently delete "{{name}}"? Downloaded model files will stay on this device.' }
+              : {}),
+          },
+        ) : ''}
+        confirmLabel={t('runtimeConfig.loadouts.confirm')}
+        cancelLabel={t('runtimeConfig.loadouts.cancel')}
+        confirmTone={pendingImpact?.kind === 'delete' ? 'danger' : 'primary'}
+        loading={Boolean(busy)}
+        onConfirm={confirmImpact}
+        onClose={cancelImpact}
+      />
     </RuntimePageShell>
   );
 }
@@ -1528,7 +1522,7 @@ function RecipeTemplateGroup(props: {
         const estimate = summarizeRuntimeConfigRecipeDownloads(recipe);
         const supported = recipe.applicability === 'supported';
         return (
-        <Surface key={`${recipe.recipeId}@${recipe.revision}`} tone="card" className="grid gap-3 p-4" data-testid={`recipe-template:${recipe.recipeId}`}>
+        <DesktopRecessedWell key={`${recipe.recipeId}@${recipe.revision}`} padding="md" className="grid gap-3" data-testid={`recipe-template:${recipe.recipeId}`}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -1590,7 +1584,7 @@ function RecipeTemplateGroup(props: {
               );
             })}
           </div>
-        </Surface>
+        </DesktopRecessedWell>
       );})}
     </section>
   );
@@ -1682,9 +1676,9 @@ function LoadoutCard(props: {
     ? props.loadout.reasons.map((reason) => localizedAssetUnhealthyReason(reason, t)).filter((message) => message !== '')
     : [];
   return (
-    <Surface
-      tone="card"
-      className={`grid gap-3 p-4 ${props.selected ? 'ring-2 ring-[var(--nimi-status-info)]' : ''}`}
+    <DesktopRecessedWell
+      padding="md"
+      className={`grid gap-3 ${props.selected ? 'border-[var(--nimi-action-primary-bg)] ring-1 ring-[var(--nimi-action-primary-bg)]' : ''}`}
       data-testid={`machine-loadout:${props.loadout.loadoutId}`}
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1727,7 +1721,7 @@ function LoadoutCard(props: {
             ? loadoutAssetLabel(asset, props.verifiedAssets)
             : t('runtimeConfig.loadouts.unresolved');
           return (
-            <div key={axis.slotId} className="min-w-0 rounded-lg bg-[var(--nimi-surface-subtle)] px-3 py-2">
+            <div key={axis.slotId} className="min-w-0 rounded-[var(--nimi-radius-sm)] bg-[var(--nimi-surface-card)] px-3 py-2">
               <LoadoutSlotLabel slot={axis} />
               <div className="mt-0.5 truncate text-xs font-medium text-[var(--nimi-text-primary)]" title={label}>{label}</div>
             </div>
@@ -1748,7 +1742,7 @@ function LoadoutCard(props: {
         behaviors={props.loadout.textBehaviors}
         hasBoundMainModel={loadoutHasBoundMainModel(props.loadout, props.recipe)}
       />
-    </Surface>
+    </DesktopRecessedWell>
   );
 }
 
@@ -1811,7 +1805,7 @@ export function RuntimeConfigLoadoutTextBehaviors(props: {
           return (
             <div
               key={behavior.kind}
-              className="min-w-0 rounded-lg border border-[var(--nimi-border-subtle)] px-3 py-2"
+              className="min-w-0 rounded-[var(--nimi-radius-sm)] bg-[var(--nimi-surface-card)] px-3 py-2"
               data-testid={`loadout-text-behavior:${props.loadoutId}:${behavior.kind}`}
               data-state={state}
             >

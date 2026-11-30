@@ -22,20 +22,20 @@ export function LegalDocumentView(props: { documentKey: 'terms' | 'privacy'; hid
 
   return (
     <ScrollArea
-      className="flex min-h-0 flex-1 flex-col bg-[var(--nimi-surface-canvas)]"
-      viewportClassName="bg-[var(--nimi-surface-canvas)]"
-      contentClassName="mx-auto max-w-3xl px-6 py-10"
+      className="flex min-h-0 flex-1 flex-col bg-transparent"
+      viewportClassName="bg-transparent"
+      contentClassName="mx-auto max-w-3xl px-6 py-6"
     >
-        <div className="mb-8">
-          {!props.hideTitle ? <h1 className="text-3xl font-bold leading-tight tracking-[-0.02em] text-[var(--nimi-text-primary)]">{content.title}</h1> : null}
+        <div className="mb-6">
+          {!props.hideTitle ? <h1 className="desktop-module-title">{content.title}</h1> : null}
           <p className="mt-2 text-sm text-[var(--nimi-text-muted)]">{content.lastUpdatedLabel}: {content.lastUpdated}</p>
-          <p className="mt-4 text-sm leading-relaxed text-[var(--nimi-text-secondary)]">{content.description}</p>
+          <p className="mt-3 text-sm leading-relaxed text-[var(--nimi-text-secondary)]">{content.description}</p>
         </div>
 
-        <div className="space-y-8 text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
+        <div className="space-y-6 text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
           {content.sections.map((section, index) => (
             <section key={`${props.documentKey}-${index}`}>
-              <h2 className="mb-3 text-lg font-semibold text-[var(--nimi-text-primary)]">{section.title}</h2>
+              <h2 className="mb-2.5 text-base font-semibold text-[var(--nimi-text-primary)]">{section.title}</h2>
               {section.paragraphs?.map((paragraph, paragraphIndex) => (
                 <p key={paragraphIndex} className={paragraphIndex > 0 ? 'mt-2' : ''}>
                   {paragraph}
@@ -52,7 +52,7 @@ export function LegalDocumentView(props: { documentKey: 'terms' | 'privacy'; hid
           ))}
         </div>
 
-        <div className="mt-12 border-t border-[var(--nimi-border-subtle)] pt-8 text-center text-xs text-[var(--nimi-text-muted)]">
+        <div className="mt-8 border-t border-[var(--nimi-border-subtle)] pt-6 text-center text-xs text-[var(--nimi-text-muted)]">
           <p>{content.footer}</p>
         </div>
     </ScrollArea>

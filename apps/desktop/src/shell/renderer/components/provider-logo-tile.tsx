@@ -141,10 +141,10 @@ export function modelFamilyLogoKey(name: string): ProviderLogoKey | null {
 }
 
 const TILE_CLASS = Object.freeze({
-  xs: 'size-6 rounded-md',
-  sm: 'size-8 rounded-lg',
-  md: 'size-10 rounded-xl',
-  lg: 'size-12 rounded-2xl',
+  xs: 'size-6 rounded-[var(--nimi-radius-sm)]',
+  sm: 'size-8 rounded-[var(--nimi-radius-sm)]',
+  md: 'size-10 rounded-[var(--nimi-radius-md)]',
+  lg: 'size-12 rounded-[var(--nimi-radius-lg)]',
 } as const);
 
 const MARK_CLASS = Object.freeze({
@@ -155,8 +155,8 @@ const MARK_CLASS = Object.freeze({
 } as const);
 
 const TILE_STYLE: CSSProperties = {
-  background: '#ffffff',
-  color: '#1f1f1f',
+  background: 'var(--nimi-surface-panel)',
+  color: 'var(--nimi-text-primary)',
   boxShadow: 'inset 0 0 0 1px var(--nimi-border-subtle)',
 };
 

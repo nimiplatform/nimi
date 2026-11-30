@@ -1,11 +1,10 @@
 import { useHomeNavigation, useHomeDestination } from '../../app-shell/providers/app-store.js';
 import type { IntegrationsPanelIntent } from '../integrations/integrations-panel.js';
-import { ScrollArea } from '@nimiplatform/kit/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SHELL_PAGE_WIDTH_CLASS } from '../../app-shell/layouts/shell-chrome-classes.js';
+import { DesktopStageContent, DesktopUnifiedStageLayout } from '../../components/desktop-unified-stage-shell.js';
 import { useAppStore } from '../../app-shell/providers/app-store.js';
 import { invokeChecked } from '../../bridge/runtime-bridge/invoke.js';
 import { formatBytes, formatTransferRate } from '../../components/download-format.js';
@@ -927,30 +926,27 @@ export function NimiOverview() {
         intent={integrationIntent}
         onIntentConsumed={() => setIntegrationIntent(null)}
       />
+    ) : view === 'center' && messages ? (
+      <HomeMessageCenter
+        messages={messages}
+        context={resolvedContext!}
+        appArtworkForNotice={appArtworkForNotice}
+        filter={centerFilter}
+        sourceKey={centerSource}
+        onFilterChange={setCenterFilter}
+        onSourceChange={setCenterSource}
+        onBack={() => setView('overview')}
+        onOpenSettings={openMessageSettings}
+      />
     ) : (
-      <div className="flex min-h-0 flex-1 flex-col p-3">
-        {view === 'center' && messages ? (
-          <HomeMessageCenter
-            messages={messages}
-            context={resolvedContext!}
-            appArtworkForNotice={appArtworkForNotice}
-            filter={centerFilter}
-            sourceKey={centerSource}
-            onFilterChange={setCenterFilter}
-            onSourceChange={setCenterSource}
-            onBack={() => setView('overview')}
-            onOpenSettings={openMessageSettings}
-          />
-        ) : (
-          <ScrollArea
-            className="min-h-0 flex-1 bg-[image:var(--nimi-home-hero-halo)]"
-            viewportClassName="bg-transparent [&>div]:!flex [&>div]:min-h-full [&>div]:flex-col"
-            contentClassName={`${SHELL_PAGE_WIDTH_CLASS} flex min-h-full flex-1 flex-col pb-4 pt-2 lg:pt-3`}
-          >
-            {renderOverview(messages, drawerAttention)}
-          </ScrollArea>
-        )}
-      </div>
+      <DesktopUnifiedStageLayout>
+        <DesktopStageContent
+          fillHeight
+          contentClassName="flex min-h-full flex-1 flex-col pt-3 pb-4"
+        >
+          {renderOverview(messages, drawerAttention)}
+        </DesktopStageContent>
+      </DesktopUnifiedStageLayout>
     );
 
     return (

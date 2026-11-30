@@ -45,8 +45,8 @@ export function useDesktopInteractiveMotion(): {
 } {
   const reduced = useDesktopReducedMotion();
   return {
-    whileHover: reduced ? undefined : { y: -1, scale: 1.025 },
-    whileTap: reduced ? undefined : { y: 0, scale: 0.97 },
+    whileHover: undefined,
+    whileTap: reduced ? undefined : { scale: 0.97 },
     transition: timedTransition(NIMI_MOTION_DURATIONS_MS.fast, reduced),
   };
 }
@@ -58,9 +58,9 @@ export function useDesktopCardMotion(): {
 } {
   const reduced = useDesktopReducedMotion();
   return {
-    whileHover: reduced ? undefined : { y: -2 },
-    whileTap: reduced ? undefined : { y: 0, scale: 0.995 },
-    transition: reduced ? nimiReducedFade() : nimiSpring('default'),
+    whileHover: undefined,
+    whileTap: reduced ? undefined : { scale: 0.995 },
+    transition: timedTransition(NIMI_MOTION_DURATIONS_MS.fast, reduced),
   };
 }
 
@@ -68,19 +68,23 @@ export function useDesktopPanelCustom(): boolean {
   return useDesktopReducedMotion();
 }
 
+export function desktopPanelTransition(reduced: boolean): Transition {
+  return reduced ? nimiReducedFade() : timedTransition(NIMI_MOTION_DURATIONS_MS.fast, false);
+}
+
 export const DESKTOP_PANEL_VARIANTS: Variants = {
-  initial: (reduced: boolean) => ({
+  initial: () => ({
     opacity: 0,
-    y: reduced ? 0 : 8,
+    y: 0,
   }),
   animate: (reduced: boolean) => ({
     opacity: 1,
     y: 0,
-    transition: reduced ? nimiReducedFade() : nimiSpring('default'),
+    transition: desktopPanelTransition(reduced),
   }),
   exit: (reduced: boolean) => ({
     opacity: 0,
-    y: reduced ? 0 : 8,
+    y: 0,
     // Overlay the container beneath the active panel and disable pointer
     // events so an exiting panel never splits height or ghosts above an
     // already-visible panel (e.g. the keep-alive runtime tab).
@@ -89,7 +93,7 @@ export const DESKTOP_PANEL_VARIANTS: Variants = {
     zIndex: 0,
     pointerEvents: 'none',
     transition: {
-      ...(reduced ? nimiReducedFade() : nimiSpring('default')),
+      ...desktopPanelTransition(reduced),
       zIndex: { duration: 0 },
     },
   }),

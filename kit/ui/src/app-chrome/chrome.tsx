@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, ArrowRight, PanelLeft } from 'lucide-react';
+import { ArrowLeft, ArrowRight, PanelLeft, X } from 'lucide-react';
 import { createNimiAppCommandSet, NIMI_APP_COMMAND_IDS, NIMI_APP_COMMAND_LABELS, type NimiAppCommand, type NimiAppMetadata, type NimiAppSidebar, type NimiStandardAppCommandId } from '@nimiplatform/kit/core/app-commands';
 import type { NimiDestination, NimiNavigationController, NimiNavigationResult } from '@nimiplatform/kit/core/navigation';
 import type { NimiChromeNativeCommand, NimiChromeState } from '@nimiplatform/kit/shell/capabilities';
@@ -277,9 +277,17 @@ export function NimiAppChrome<D extends NimiDestination>(props: NimiAppChromePro
         disabled={!command.state.enabled || command.state.busy} onClick={() => dispatch(id)} style={{ cursor: 'default' }} />
     </Tooltip>;
   };
+  const dragStyle = capabilities?.windowDrag
+    ? {
+      paddingLeft: `calc(var(--nimi-space-3) + env(titlebar-area-x, ${capabilities.geometry.left}px))`,
+      paddingRight: `calc(var(--nimi-space-3) + max(0px, calc(100% - env(titlebar-area-x, ${capabilities.geometry.left}px) - env(titlebar-area-width, calc(100% - ${capabilities.geometry.left + capabilities.geometry.right}px)))))`,
+      height: `env(titlebar-area-height, ${capabilities.geometry.height}px)`,
+    }
+    : undefined;
+  const closeDialogLabel = locale === 'zh' ? '关闭' : 'Close';
   return <>
-    <header ref={header} className={`nimi-app-chrome flex h-[var(--nimi-space-9)] min-w-0 shrink-0 items-center gap-[var(--nimi-space-2)] border-b border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-[var(--nimi-space-3)] text-[var(--nimi-text-muted)]${capabilities?.windowDrag ? ' nimi-app-chrome--drag [-webkit-app-region:drag]' : ''}`} aria-label={props.metadata.name}
-      style={capabilities?.windowDrag ? { marginLeft: `env(titlebar-area-x, ${capabilities.geometry.left}px)`, width: `env(titlebar-area-width, calc(100% - ${capabilities.geometry.left + capabilities.geometry.right}px))`, height: `env(titlebar-area-height, ${capabilities.geometry.height}px)` } : undefined}>
+    <header ref={header} className={`nimi-app-chrome flex h-[var(--nimi-space-9)] w-full min-w-0 shrink-0 items-center gap-[var(--nimi-space-2)] border-b border-transparent bg-[var(--nimi-surface-canvas)] px-[var(--nimi-space-3)] text-[var(--nimi-text-muted)]${capabilities?.windowDrag ? ' nimi-app-chrome--drag [-webkit-app-region:drag]' : ''}`} aria-label={props.metadata.name}
+      style={dragStyle}>
       <div className="nimi-app-chrome__controls flex items-center gap-[var(--nimi-space-2)] [-webkit-app-region:no-drag]">
         {toolbar('nimi.navigation.back', <ArrowLeft size={16} />)}{toolbar('nimi.navigation.forward', <ArrowRight size={16} />)}
         {toolbar('nimi.sidebar.toggle', props.sidebar?.visible ? <PanelLeft size={16} /> : <PanelLeftCollapsedIcon />)}
@@ -294,12 +302,22 @@ export function NimiAppChrome<D extends NimiDestination>(props: NimiAppChromePro
     </div> : null}
     <Dialog open={dialog !== null} onOpenChange={open => { if (!open) setDialog(null); }}>
       <DialogContent onClose={() => setDialog(null)}>
-        <DialogHeader><DialogTitle>{dialog === 'about' ? `${locale === 'zh' ? '关于' : 'About'} ${props.metadata.name}` : locale === 'zh' ? '快捷键说明' : 'Keyboard shortcuts'}</DialogTitle></DialogHeader>
+        <DialogHeader className="flex items-start justify-between gap-3">
+          <DialogTitle className="min-w-0 flex-1">{dialog === 'about' ? `${locale === 'zh' ? '关于' : 'About'} ${props.metadata.name}` : locale === 'zh' ? '快捷键说明' : 'Keyboard shortcuts'}</DialogTitle>
+          <IconButton
+            tone="ghost"
+            size="sm"
+            aria-label={closeDialogLabel}
+            className="-mt-1 -mr-1 shrink-0"
+            onClick={() => setDialog(null)}
+            icon={<X size={16} aria-hidden="true" />}
+          />
+        </DialogHeader>
         <DialogBody><DialogDescription asChild><div>
           {dialog === 'about' ? <><p>{props.metadata.name} {props.metadata.version}</p>{props.metadata.license ? <p>{props.metadata.license}</p> : null}</>
             : <dl>{menuCommands.filter(c => c.state.visible && c.state.enabled && c.shortcut).map(c => <div key={c.id} className="flex justify-between gap-6 py-1"><dt>{c.label}</dt><dd>{c.shortcut}</dd></div>)}</dl>}
         </div></DialogDescription></DialogBody>
-        <DialogFooter><Button onClick={() => setDialog(null)}>{locale === 'zh' ? '关闭' : 'Close'}</Button></DialogFooter>
+        <DialogFooter><Button onClick={() => setDialog(null)}>{closeDialogLabel}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   </>;

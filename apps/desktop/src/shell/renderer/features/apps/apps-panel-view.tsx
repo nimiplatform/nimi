@@ -47,11 +47,19 @@ import {
   PopoverTrigger,
   ScrollArea,
   SearchField,
-  Surface,
   Tooltip,
   type NimiMenuItem,
 } from '@nimiplatform/kit/ui';
-import { DesktopModuleSidebar, type DesktopModuleSidebarHandle } from '../../components/desktop-module-sidebar.js';
+import {
+  DesktopModuleSidebar,
+  useDesktopModuleSidebarClose,
+  type DesktopModuleSidebarHandle,
+} from '../../components/desktop-module-sidebar.js';
+import {
+  DesktopRecessedWell,
+  DesktopStageContent,
+  DesktopUnifiedStageLayout,
+} from '../../components/desktop-unified-stage-shell.js';
 import {
   appsActionsLocked,
   hasAvailableCatalogUpdate,
@@ -354,85 +362,79 @@ export function AppsPanelView({
     && onRefreshInstallCatalog,
   );
 
-  return (
-    <div className={`desktop-module-workspace${downloadsOnly ? ' px-3 pb-3 pt-2' : ''}`}>
-      {!downloadsOnly ? (
-        unifiedDirectory ? (
-          <AppsUnifiedRail
-            directory={unifiedDirectory}
-            projection={projection}
-            loadedEntries={loadedEntries}
-            pendingActions={pendingActions}
-            selectedProductSlug={selectedProductSlug}
-            selectedEntryKey={selectedEntryKey}
-            searchQuery={searchQuery}
-            onSearchChange={onSearchChange}
-            genreFilter={effectiveGenre}
-            onGenreChange={setGenre}
-            filterId={filterId}
-            onToggleReadyOnly={() => setFilterId((current) => (current === 'installed' ? 'all' : 'installed'))}
-            onResetFilters={resetAllFilters}
-            filterMenuItems={filterMenuItems}
-            searchInputRef={railSearchRef}
-            sidebarRef={railRef}
-            hostTarget={hostTarget}
-            onGoHome={onBack}
-            onSelectProductSlug={(slug) => {
-              if (onSelectProductSlug) onSelectProductSlug(slug);
-              else if (navigation) {
-                void navigation.push({
-                  id: 'apps',
-                  appSlug: slug,
-                  ...(destination?.appsGenre ? { appsGenre: destination.appsGenre } : {}),
-                  ...(destination?.appsCarrier ? { appsCarrier: destination.appsCarrier } : {}),
-                  ...(destination?.appsSearch ? { appsSearch: destination.appsSearch } : {}),
-                });
-              }
-            }}
-            onOpenLocalEntry={(entryKey) => onCardAction(entryKey, 'details')}
-            onOpenBundledZhiyu={openBundledZhiyu}
-            onRetry={onRetry}
-            onKeyDown={handleRailKeyDown}
-            downloadsFooter={downloads ? <RailDownloadsEntry downloads={downloads} onLeaveDownloads={onBack} /> : null}
-          />
-        ) : (
-          <AppsRail
-            projection={projection}
-            groupsCount={groups.length}
-            flatMode={flatRailMode}
-            runningGroups={runningGroups}
-            installedGroups={installedGroups}
-            catalogGroups={catalogGroups}
-            flatRestGroups={flatRestGroups}
-            selectedEntryKey={selectedEntryKey}
-            searchQuery={searchQuery}
-            onSearchChange={onSearchChange}
-            onClearSearch={() => onSearchChange('')}
-            onResetFilters={() => {
-              onSearchChange('');
-              setFilterId('all');
-            }}
-            onToggleInstalledOnly={() => setFilterId((current) => (current === 'installed' ? 'all' : 'installed'))}
-            searchInputRef={railSearchRef}
-            sidebarRef={railRef}
-            filterId={filterId}
-            filterMenuItems={filterMenuItems}
-            downloads={downloads}
-            pendingActions={pendingActions}
-            actionDispatcherFor={actionDispatcherFor}
-            onLeaveDownloads={onBack}
-            onRetry={onRetry}
-          />
-        )
-      ) : null}
+  const sidebar = !downloadsOnly ? (
+    unifiedDirectory ? (
+      <AppsUnifiedRail
+        directory={unifiedDirectory}
+        projection={projection}
+        loadedEntries={loadedEntries}
+        pendingActions={pendingActions}
+        selectedProductSlug={selectedProductSlug}
+        selectedEntryKey={selectedEntryKey}
+        searchQuery={searchQuery}
+        onSearchChange={onSearchChange}
+        genreFilter={effectiveGenre}
+        onGenreChange={setGenre}
+        filterId={filterId}
+        onToggleReadyOnly={() => setFilterId((current) => (current === 'installed' ? 'all' : 'installed'))}
+        onResetFilters={resetAllFilters}
+        filterMenuItems={filterMenuItems}
+        searchInputRef={railSearchRef}
+        sidebarRef={railRef}
+        hostTarget={hostTarget}
+        onGoHome={onBack}
+        onSelectProductSlug={(slug) => {
+          if (onSelectProductSlug) onSelectProductSlug(slug);
+          else if (navigation) {
+            void navigation.push({
+              id: 'apps',
+              appSlug: slug,
+              ...(destination?.appsGenre ? { appsGenre: destination.appsGenre } : {}),
+              ...(destination?.appsCarrier ? { appsCarrier: destination.appsCarrier } : {}),
+              ...(destination?.appsSearch ? { appsSearch: destination.appsSearch } : {}),
+            });
+          }
+        }}
+        onOpenLocalEntry={(entryKey) => onCardAction(entryKey, 'details')}
+        onOpenBundledZhiyu={openBundledZhiyu}
+        onRetry={onRetry}
+        onKeyDown={handleRailKeyDown}
+        downloadsFooter={downloads ? <RailDownloadsEntry downloads={downloads} onLeaveDownloads={onBack} /> : null}
+      />
+    ) : (
+      <AppsRail
+        projection={projection}
+        groupsCount={groups.length}
+        flatMode={flatRailMode}
+        runningGroups={runningGroups}
+        installedGroups={installedGroups}
+        catalogGroups={catalogGroups}
+        flatRestGroups={flatRestGroups}
+        selectedEntryKey={selectedEntryKey}
+        searchQuery={searchQuery}
+        onSearchChange={onSearchChange}
+        onClearSearch={() => onSearchChange('')}
+        onResetFilters={() => {
+          onSearchChange('');
+          setFilterId('all');
+        }}
+        onToggleInstalledOnly={() => setFilterId((current) => (current === 'installed' ? 'all' : 'installed'))}
+        searchInputRef={railSearchRef}
+        sidebarRef={railRef}
+        filterId={filterId}
+        filterMenuItems={filterMenuItems}
+        downloads={downloads}
+        pendingActions={pendingActions}
+        actionDispatcherFor={actionDispatcherFor}
+        onLeaveDownloads={onBack}
+        onRetry={onRetry}
+      />
+    )
+  ) : undefined;
 
-      <Surface
-        as="main"
-        tone="panel"
-        material="glass-regular"
-        padding="none"
-        className="desktop-module-panel flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden border-[var(--nimi-border-subtle)] shadow-[var(--nimi-elevation-base)]"
-      >
+  return (
+    <DesktopUnifiedStageLayout sidebar={sidebar}>
+      <main className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
         {downloadsOnly && downloads && onViewDownloadApp && onRetryDownload ? (
           <AppsDownloadsView downloads={downloads} entries={loadedEntries} onViewApp={onViewDownloadApp} onRetry={onRetryDownload} />
         ) : publicDetailMode && unifiedDirectory && selectedProductSlug && destination && navigation && onRefreshInstallCatalog ? (
@@ -454,7 +456,7 @@ export function AppsPanelView({
         ) : detailMode ? (
           <>
             {projection?.status === 'loaded' && projection.runtimeError ? (
-              <div className="shrink-0 px-5 pt-4 sm:px-7">
+              <div className="shrink-0 px-6 pt-4">
                 <AppsActionErrorAlert testId="apps-runtime-error" error={{ message: t('Apps.lifecycleReadFailed'), detail: projection.runtimeError }} />
               </div>
             ) : null}
@@ -519,14 +521,14 @@ export function AppsPanelView({
             sourceChoiceNotice={sourceChoiceNotice}
           />
         )}
-      </Surface>
+      </main>
       <AppsInstallConfirmationDialog
         intent={installConfirmation}
         pending={pendingActions.some((item) => item.action === 'install')}
         onConfirm={onConfirmInstall}
         onClose={onCancelInstall}
       />
-    </div>
+    </DesktopUnifiedStageLayout>
   );
 }
 
@@ -747,6 +749,7 @@ function RailDownloadsEntry({
   readonly onLeaveDownloads: () => void;
 }): ReactElement {
   const { t } = useTranslation();
+  const closeSidebar = useDesktopModuleSidebarClose();
   const appJobs = downloads.jobs.filter(isAppDownloadJob);
   const activeCount = appJobs.filter((job) => !packageJobIsTerminal(job)).length;
   const failedCount = appJobs.filter((job) => failedDownloadNeedsAttention(job, appJobs)).length;
@@ -764,6 +767,7 @@ function RailDownloadsEntry({
           } else {
             downloads.openDownloads();
           }
+          closeSidebar();
         }}
         className="desktop-sidebar__row flex w-full min-w-0 items-center text-left"
         data-active={active}
@@ -850,6 +854,7 @@ const RailGroupRow = memo(function RailGroupRow({
   onKeyDown,
 }: RailGroupRowProps): ReactElement {
   const { t, i18n } = useTranslation();
+  const closeSidebar = useDesktopModuleSidebarClose();
   const primary = group.primary;
   const localizedDisplayName = resolveEntryLocalizedName(primary, i18n.language) || group.displayName;
   const visual = appRunVisualState(primary.run?.state ?? null);
@@ -909,7 +914,10 @@ const RailGroupRow = memo(function RailGroupRow({
             aria-current={active ? 'page' : undefined}
             data-testid={`apps-rail-app-${group.appId}`}
             tabIndex={tabIndex}
-            onClick={() => onAction('details')}
+            onClick={() => {
+              onAction('details');
+              closeSidebar();
+            }}
             onKeyDown={onKeyDown}
             className="desktop-sidebar__row flex min-w-0 flex-1 items-center text-left"
           >
@@ -1049,7 +1057,7 @@ function AppsHome({
     ? downloads.jobs.filter((job) => isAppDownloadJob(job) && !packageJobIsTerminal(job)).length
     : 0;
   return (
-    <ScrollArea className="min-h-0 flex-1" viewportClassName="[&>div]:!block" contentClassName="desktop-module-content desktop-module-stack">
+    <DesktopStageContent contentClassName="desktop-module-stack">
       <header className="desktop-module-header">
         <h1 data-testid="apps-library-title" className="desktop-module-title">
           {t('Apps.library.pageTitle')}
@@ -1109,7 +1117,7 @@ function AppsHome({
         onImportLocal={onImportLocal}
         onFocusRailSearch={onFocusRailSearch}
       />
-    </ScrollArea>
+    </DesktopStageContent>
   );
 }
 
@@ -1277,14 +1285,14 @@ function AppsHomeBody({
         actionDispatcherFor={actionDispatcherFor} onRefresh={onRetry} />
 
       {updateEntries.length > 0 ? (
-        <Surface as="section" tone="card" padding="none" className="desktop-module-card" data-testid="apps-home-updates" aria-label={t('Apps.home.updatesTitle')}>
+        <DesktopRecessedWell as="section" padding="md" data-testid="apps-home-updates" aria-label={t('Apps.home.updatesTitle')}>
           <h2 className="desktop-module-section-title flex min-w-0 items-baseline gap-2">
             <span className="truncate">{t('Apps.home.updatesTitle')}</span>
             <span className="shrink-0 text-xs font-normal text-[color:var(--nimi-text-muted)]">
               {t('Apps.library.allAppsCount', { count: updateEntries.length })}
             </span>
           </h2>
-          <div className="mt-3 grid grid-cols-1 gap-1 xl:grid-cols-2 xl:gap-x-4">
+          <div className="mt-3 grid grid-cols-1 gap-1 @min-[720px]:grid-cols-2 @min-[720px]:gap-x-4">
             {updateEntries.map((entry) => (
               <AppListRow
                 key={entry.identity.entryKey}
@@ -1298,22 +1306,20 @@ function AppsHomeBody({
               />
             ))}
           </div>
-        </Surface>
+        </DesktopRecessedWell>
       ) : null}
 
       {showContinueSection ? (
-        <Surface
+        <DesktopRecessedWell
           as="section"
-          tone="card"
-          padding="none"
-          className="desktop-module-card"
+          padding="md"
           data-testid="apps-home-recent"
           aria-label={unifiedDirectory ? t('Apps.unified.continueTitle') : t('Apps.home.recentTitle')}
         >
           <h2 className="desktop-module-section-title">
             {unifiedDirectory ? t('Apps.unified.continueTitle') : t('Apps.home.recentTitle')}
           </h2>
-          <div className="mt-3 grid grid-cols-1 gap-1 xl:grid-cols-2 xl:gap-x-4">
+          <div className="mt-3 grid grid-cols-1 gap-1 @min-[720px]:grid-cols-2 @min-[720px]:gap-x-4">
             {unifiedContinueItems ? unifiedContinueItems.map((item) => {
               if (item.kind === 'group') {
                 return (
@@ -1383,7 +1389,7 @@ function AppsHomeBody({
               />
             ))}
           </div>
-        </Surface>
+        </DesktopRecessedWell>
       ) : null}
 
       {hasPublicCoverWall && unifiedDirectory ? (

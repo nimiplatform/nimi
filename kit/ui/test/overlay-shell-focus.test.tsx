@@ -56,6 +56,19 @@ test.each([false, true])('autoFocus children do not replace the return target wh
   });
 });
 
+test('a disabled fieldset first in the overlay still moves keyboard focus inside on open', async () => {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => root!.render(
+    <OverlayShell open title="Options" onClose={() => {}} data-testid="options">
+      <fieldset disabled><input aria-label="Unavailable" /></fieldset>
+      <button type="button" data-testid="continue">Continue</button>
+    </OverlayShell>,
+  ));
+  expect(document.activeElement).toBe(document.querySelector('[data-testid="continue"]'));
+});
+
 test('conditional closing preserves the next page focus even when the old trigger remains mounted', async () => {
   const trigger = await openJourney(true);
   const save = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="focus-overlay"] button')].find(button => button.textContent === 'Save and continue')!;
@@ -241,7 +254,7 @@ test('OverlayShell header close button is opt-in, accessible, and calls onClose 
   expect(container.querySelector('[data-testid="close-button-count"]')?.textContent).toBe('1');
 });
 
-test('OverlayShell omits close button by default and when onClose is absent', async () => {
+test('OverlayShell shows default close button for titled closable overlays and omits it when onClose is absent or suppressed', async () => {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -250,14 +263,26 @@ test('OverlayShell omits close button by default and when onClose is absent', as
       <OverlayShell open title="Default header" onClose={() => {}} data-testid="default-header-overlay">
         <p>Default</p>
       </OverlayShell>
+      <OverlayShell open title="Suppressed header" showCloseButton={false} onClose={() => {}} data-testid="suppressed-header-overlay">
+        <p>Suppressed</p>
+      </OverlayShell>
       <OverlayShell open title="Locked header" closeLabel="Close" data-testid="locked-header-overlay">
         <p>Locked</p>
+      </OverlayShell>
+      <OverlayShell open onClose={() => {}} data-testid="headerless-overlay">
+        <p>Custom headerless</p>
       </OverlayShell>
     </>,
   ));
 
-  expect(document.querySelector('[data-testid="default-header-overlay"] [data-testid="nimi-overlay-close"]')).toBeNull();
+  const defaultClose = document.querySelector<HTMLButtonElement>('[data-testid="default-header-overlay"] [data-testid="nimi-overlay-close"]');
+  expect(defaultClose).toBeTruthy();
+  expect(defaultClose!.getAttribute('aria-label')).toBe('Close');
+  expect(document.querySelector('[data-testid="default-header-overlay"]')?.className).toContain('max-h-[calc(100dvh-2rem)]');
+  expect(document.querySelector('[data-testid="default-header-overlay"] .nimi-overlay-content')?.className).toContain('overflow-y-auto');
+  expect(document.querySelector('[data-testid="suppressed-header-overlay"] [data-testid="nimi-overlay-close"]')).toBeNull();
   expect(document.querySelector('[data-testid="locked-header-overlay"] [data-testid="nimi-overlay-close"]')).toBeNull();
+  expect(document.querySelector('[data-testid="headerless-overlay"] [data-testid="nimi-overlay-close"]')).toBeNull();
 
   await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
   expect(document.querySelector('[data-testid="locked-header-overlay"]')).toBeTruthy();

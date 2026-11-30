@@ -1,6 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, ScrollArea } from '@nimiplatform/kit/ui';
+import { Button, EmptyState } from '@nimiplatform/kit/ui';
 import { ArrowLeft } from 'lucide-react';
 import { useCurrentUserProfileProjection } from './current-user-profile.js';
 import { useHomeNavigation, useHomeDestination, useAppStore } from '../../app-shell/providers/app-store.js';
@@ -14,8 +14,15 @@ import { E2E_IDS } from '../../testability/e2e-ids.js';
 import { requireHumanAccountId, toHumanProfileData, type HumanProfileSource } from './profile-model.js';
 import { openHomeSettings } from '../settings/settings-entry.js';
 import { useHumanProfileActions } from '../relationship/use-human-profile-actions.js';
+import { DesktopStageContent, DesktopUnifiedStageLayout } from '../../components/desktop-unified-stage-shell.js';
 
-export function ProfilePanel({ onBackToContacts }: { onBackToContacts?: () => void }) {
+export function ProfilePanel({
+  onBackToContacts,
+  embedded = false,
+}: {
+  onBackToContacts?: () => void;
+  embedded?: boolean;
+} = {}) {
   const navigation = useHomeNavigation();
   const social = useRealmSocialData();
   const queryClient = useQueryClient();
@@ -50,22 +57,63 @@ export function ProfilePanel({ onBackToContacts }: { onBackToContacts?: () => vo
   const actions = useHumanProfileActions(isOwnProfile ? null : profile);
   const loading = !isOwnProfile && profileQuery.isPending;
   const error = !isOwnProfile && profileQuery.isError;
-  return <div data-testid={E2E_IDS.panel('profile')} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-    {loading ? <ProfileDetailLoadingState label={i18n.t('ProfileView.loading')} /> : error ? <ProfileDetailErrorState
-      backLabel={i18n.t('Common.back')} label={i18n.t('ProfileView.error')} onClose={navigation.back}
-      retryLabel={i18n.t('Common.retry')} onRetry={() => { void profileQuery.refetch(); }} /> : profile ? <ScrollArea className="min-h-0 flex-1"
-        viewportClassName="bg-transparent px-5 pb-5 pt-6" contentClassName="mx-auto flex w-full max-w-[960px] flex-col" viewportRef={scroll}>
-        {onBackToContacts ? <div className="mb-3 min-[960px]:hidden">
-          <Button tone="ghost" size="sm" onClick={onBackToContacts}><ArrowLeft size={16} />{i18n.t('Relationship.contacts.title')}</Button>
-        </div> : null}
-        <section className="overflow-hidden rounded-2xl bg-[var(--nimi-surface-card)] py-5">
-          <ProfileDetailView profile={profile} isOwnProfile={isOwnProfile} loading={false} error={false}
-            hideBackButton externalScrollContainerRef={scroll} onClose={navigation.back} {...actions.props}
+
+  const content = (
+    <>
+      <DesktopStageContent scrollRef={scroll}>
+        {onBackToContacts ? (
+          <div className="mb-3 min-[768px]:hidden">
+            <Button tone="ghost" size="sm" leadingIcon={<ArrowLeft size={16} />} onClick={onBackToContacts}>
+              {i18n.t('Relationship.contacts.title')}
+            </Button>
+          </div>
+        ) : null}
+        {loading ? (
+          <ProfileDetailLoadingState label={i18n.t('ProfileView.loading')} />
+        ) : error ? (
+          <ProfileDetailErrorState
+            backLabel={i18n.t('Common.back')}
+            label={i18n.t('ProfileView.error')}
+            onClose={navigation.back}
+            retryLabel={i18n.t('Common.retry')}
+            onRetry={() => { void profileQuery.refetch(); }}
+          />
+        ) : profile ? (
+          <ProfileDetailView
+            profile={profile}
+            isOwnProfile={isOwnProfile}
+            loading={false}
+            error={false}
+            hideBackButton
+            externalScrollContainerRef={scroll}
+            onClose={navigation.back}
+            {...actions.props}
             onEditProfile={isOwnProfile ? () => { void openHomeSettings(navigation, 'profile'); } : undefined}
             onOpenFriends={isOwnProfile ? () => { void navigation.push({ id: 'contacts', chat: { mode: 'human', contactsSection: 'friends' } }); } : undefined}
-            onOpenPrivacy={isOwnProfile ? () => { void openHomeSettings(navigation, 'privacy'); } : undefined} />
-        </section>
-      </ScrollArea> : <p className="p-5 text-sm text-[var(--nimi-text-secondary)]">{i18n.t('Profile.noProfileDataAvailable')}</p>}
-    {actions.dialog}
-  </div>;
+            onOpenPrivacy={isOwnProfile ? () => { void openHomeSettings(navigation, 'privacy'); } : undefined}
+          />
+        ) : (
+          <EmptyState
+            className="desktop-recessed-well bg-[var(--nimi-surface-panel)] shadow-none"
+            title={i18n.t('Profile.noProfileDataAvailable')}
+          />
+        )}
+      </DesktopStageContent>
+      {actions.dialog}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div data-testid={E2E_IDS.panel('profile')} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <DesktopUnifiedStageLayout data-testid={E2E_IDS.panel('profile')}>
+      {content}
+    </DesktopUnifiedStageLayout>
+  );
 }

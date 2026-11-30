@@ -1,7 +1,12 @@
 import { useHomeNavigation, useHomeDestination } from '../../app-shell/providers/app-store.js';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@nimiplatform/kit/ui';
 import { useAppStore } from '../../app-shell/providers/app-store';
+import {
+  DesktopStageContent,
+  DesktopUnifiedStageLayout,
+} from '../../components/desktop-unified-stage-shell.js';
 import { WorldDetail } from './world-detail';
 import { WorldDetailLoadingState } from './world-detail-template';
 import { fetchWorldDisplayDetail, worldDisplayDetailQueryKey } from './world-detail-queries';
@@ -26,9 +31,13 @@ export function WorldDetailActivePanel() {
 
   if (!selectedWorldId) {
     return (
-      <div className="flex flex-1 items-center justify-center text-sm text-[var(--nimi-text-muted)]">
-        {t('WorldDetail.noWorldSelected', { defaultValue: 'No world selected' })}
-      </div>
+      <DesktopUnifiedStageLayout>
+        <DesktopStageContent fillHeight contentClassName="items-center justify-center">
+          <span className="text-sm text-[var(--nimi-text-muted)]">
+            {t('WorldDetail.noWorldSelected', { defaultValue: 'No world selected' })}
+          </span>
+        </DesktopStageContent>
+      </DesktopUnifiedStageLayout>
     );
   }
 
@@ -38,46 +47,42 @@ export function WorldDetailActivePanel() {
 
   if (!detail.data && detail.isError) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-[var(--nimi-surface-canvas)]">
-        <span className="text-sm text-[var(--nimi-status-danger)]">
-          {t('WorldDetail.error', { defaultValue: 'Failed to load world details' })}
-        </span>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              void detail.refetch();
-            }}
-            className="rounded-[10px] bg-[var(--nimi-action-primary-bg)] px-4 py-2 text-sm font-medium text-[var(--nimi-action-primary-text)] transition-[background-color,transform] hover:bg-[var(--nimi-action-primary-bg-hover)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
-          >
-            {t('NotificationPanel.refresh', { defaultValue: 'Refresh' })}
-          </button>
-          <button
-            type="button"
-            onClick={navigation.back}
-            className="rounded-[10px] bg-[var(--nimi-surface-panel)] px-4 py-2 text-sm font-medium text-[var(--nimi-text-secondary)] transition-[background-color,transform] hover:bg-[var(--nimi-surface-active)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
-          >
-            {t('WorldDetail.backToList', { defaultValue: 'Back to List' })}
-          </button>
-        </div>
-      </div>
+      <DesktopUnifiedStageLayout>
+        <DesktopStageContent fillHeight contentClassName="items-center justify-center gap-3">
+          <span className="text-sm text-[var(--nimi-status-danger)]">
+            {t('WorldDetail.error', { defaultValue: 'Failed to load world details' })}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              tone="primary"
+              size="sm"
+              onClick={() => {
+                void detail.refetch();
+              }}
+            >
+              {t('NotificationPanel.refresh', { defaultValue: 'Refresh' })}
+            </Button>
+            <Button tone="secondary" size="sm" onClick={navigation.back}>
+              {t('WorldDetail.backToList', { defaultValue: 'Back to List' })}
+            </Button>
+          </div>
+        </DesktopStageContent>
+      </DesktopUnifiedStageLayout>
     );
   }
 
   if (!detail.data) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-[var(--nimi-surface-canvas)]">
-        <span className="text-sm text-[var(--nimi-text-muted)]">
-          {t('WorldDetail.notFound', { defaultValue: 'World not found' })}
-        </span>
-        <button
-          type="button"
-          onClick={navigation.back}
-          className="rounded-[10px] bg-[var(--nimi-surface-panel)] px-4 py-2 text-sm font-medium text-[var(--nimi-text-secondary)] transition-[background-color,transform] hover:bg-[var(--nimi-surface-active)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
-        >
-          {t('WorldDetail.backToList', { defaultValue: 'Back to List' })}
-        </button>
-      </div>
+      <DesktopUnifiedStageLayout>
+        <DesktopStageContent fillHeight contentClassName="items-center justify-center gap-3">
+          <span className="text-sm text-[var(--nimi-text-muted)]">
+            {t('WorldDetail.notFound', { defaultValue: 'World not found' })}
+          </span>
+          <Button tone="secondary" size="sm" onClick={navigation.back}>
+            {t('WorldDetail.backToList', { defaultValue: 'Back to List' })}
+          </Button>
+        </DesktopStageContent>
+      </DesktopUnifiedStageLayout>
     );
   }
 

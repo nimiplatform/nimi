@@ -7,7 +7,6 @@ import {
   FolderOpenIcon,
   RefreshIcon,
 } from './runtime-config-local-model-center-helpers';
-export { LocalModelCenterInProgressSection } from './runtime-config-local-model-center-progress-sections';
 
 type ToolbarProps = {
   refreshing: boolean;

@@ -6,6 +6,7 @@ import { AgentLifecycleStatus } from '@nimiplatform/sdk/runtime/wire-types';
 import { Compass } from 'lucide-react';
 import { useAppStore, useHomeDestination, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useHomeListPosition } from '../../app-shell/providers/use-home-list-position.js';
+import { useDesktopModuleSidebarClose } from '../../components/desktop-module-sidebar.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { useSystemEntry } from '../system-entry/system-entry-context.js';
 import { unreadCompanionReplies } from '../home/home-app-activity-model.js';
@@ -22,6 +23,7 @@ export function PartnerDirectory({ onOpenConversation }: { onOpenConversation?: 
   const realm = useAppStore(state => state.runtimeDefaults?.realm.realmBaseUrl ?? '');
   const navigation = useHomeNavigation();
   const destination = useHomeDestination();
+  const closeSidebar = useDesktopModuleSidebarClose();
   const { appActivity, recentPartners } = useSystemEntry();
   const accountId = String(auth.user?.id ?? '');
   const selectedRef = destination.partner?.localAgentRef ?? '';
@@ -74,13 +76,14 @@ export function PartnerDirectory({ onOpenConversation }: { onOpenConversation?: 
       ) : null}
       {inventory.hasNextPage && query.trim() ? <p className="px-1 text-xs text-[var(--nimi-text-secondary)]">{t(`${P}.searchPartial`)}</p> : null}
     </div>
-    <ScrollArea viewportRef={viewport} className="min-h-0 flex-1" contentClassName="space-y-1 px-2.5 pb-20">
+    <ScrollArea viewportRef={viewport} className="min-h-0 flex-1" contentClassName="space-y-1 px-2 pb-4">
       {inventory.isPending ? <LoadingSkeleton lines={3} /> : null}
       {inventory.isError ? <InlineAlert tone="warning" action={<Button size="sm" onClick={() => { void inventory.refetch(); }}>{t('Common.retry')}</Button>}>{t(`${P}.loadFailed`)}</InlineAlert> : null}
       {visible.map(partner => <PartnerDirectoryRow key={`${accountId}:${realm}:${auth.authorizationRevision}:${partner.localAgentRef}`} partner={partner}
         accountId={accountId} scopeKey={`${realm}:${auth.authorizationRevision}`} enabled={auth.status === 'authenticated'} selected={selectedRef === partner.localAgentRef}
         unreadCount={unreadByPartnerRef.get(partner.localAgentRef) ?? 0}
         onSelect={() => {
+          closeSidebar();
           void navigation.push({
             id: 'contacts',
             contactView: 'partners',
@@ -89,6 +92,7 @@ export function PartnerDirectory({ onOpenConversation }: { onOpenConversation?: 
           });
         }}
         onMessage={partner.lifecycle === AgentLifecycleStatus.ACTIVE ? () => {
+          closeSidebar();
           void navigation.push({ id: 'contacts', partnerChat: { localAgentRef: partner.localAgentRef } }).then(() => {
             onOpenConversation?.();
           });

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Surface } from '@nimiplatform/kit/ui';
+import { Button } from '@nimiplatform/kit/ui';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { collectAppsAIConfigIssues, type AppsAttentionIssue } from './apps-attention.js';
 import { entryOperationNeedsAttention } from './apps-card-fields.js';
@@ -56,7 +57,7 @@ export function AppsAttentionSection(props: {
     });
   };
   if (!local.length && !choices.length && !operations.length && !preparing) return null;
-  return <Surface as="section" tone="card" padding="none" className="desktop-module-card" data-testid="apps-home-attention" aria-label={t('Apps.home.attentionTitle')}>
+  return <DesktopRecessedWell as="section" padding="md" data-testid="apps-home-attention" aria-label={t('Apps.home.attentionTitle')}>
     <div className="space-y-5">
       {local.length || preparing ? <div className="space-y-3" data-testid="apps-attention-local">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -100,5 +101,5 @@ export function AppsAttentionSection(props: {
           </details>)}
       </div> : null}
     </div>
-  </Surface>;
+  </DesktopRecessedWell>;
 }

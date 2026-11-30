@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft } from 'lucide-react';
-import { EmptyState, SearchField } from '@nimiplatform/kit/ui';
+import { EmptyState, ScrollArea, SearchField } from '@nimiplatform/kit/ui';
+import {
+  DesktopStageContent,
+  DesktopUnifiedStageLayout,
+} from '../../components/desktop-unified-stage-shell.js';
 import {
   buildWorldRelationshipExplorerModel,
   sameIdentityCharacters,
@@ -9,7 +13,6 @@ import {
 import type { WorldCharacter, WorldDetailData, WorldPeopleCatalogState } from './world-detail-types.js';
 import { PeopleCatalogFirstPageStatus, PeopleCatalogMoreControl } from './world-detail-people-catalog-status.js';
 import { formatNum } from './world-detail-paper-model.js';
-import { WORLD_DETAIL_PAPER_CONTENT_PADDING } from './world-detail-layout.js';
 import {
   IconArrow,
   PaperAvatar,
@@ -190,7 +193,7 @@ function PeoplePanel({
           aria-label={t('WorldDetail.paper.relationshipExplorer.peopleList.searchPlaceholder')}
         />
       </div>
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 10, scrollbarGutter: 'stable' }}>
+      <ScrollArea className="min-h-0 flex-1" contentClassName="p-2.5">
         {catalog.status === 'partial' ? <PeopleCatalogFirstPageStatus catalog={catalog} /> : null}
         {catalog.status !== 'ready' && catalog.status !== 'partial' ? (
           <PeopleCatalogFirstPageStatus catalog={catalog} />
@@ -222,7 +225,7 @@ function PeoplePanel({
           </div>
         ) : catalog.status === 'partial' ? null : <EmptyState title={t('WorldDetail.paper.relationshipExplorer.peopleList.empty')} style={{ margin: '20px 12px' }} />}
         <PeopleCatalogMoreControl catalog={catalog} loadedCount={people.length} />
-      </div>
+      </ScrollArea>
     </aside>
   );
 }
@@ -262,64 +265,67 @@ export function WorldRelationshipExplorer({
   };
 
   return (
-    <div
-      data-testid="world-relationship-explorer"
-      style={{
-        minHeight: '100%',
-        color: 'var(--nimi-text-primary)',
-        background: 'transparent',
-        padding: WORLD_DETAIL_PAPER_CONTENT_PADDING,
-        boxSizing: 'border-box',
-        display: 'grid',
-        gridTemplateRows: 'auto minmax(0,1fr)',
-      }}
-    >
-      <header data-testid="world-relationship-topbar" style={{ display: 'grid', gridTemplateColumns: 'minmax(170px,auto) minmax(0,1fr) auto', alignItems: 'center', gap: 18, padding: '9px 18px', minHeight: 58, background: 'transparent' }}>
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex cursor-pointer items-center justify-start gap-1.5 rounded-[var(--nimi-radius-action)] px-1.5 py-1 text-[length:var(--nimi-type-body-sm-size)] font-medium text-[var(--nimi-text-muted)] transition-[color,background-color,transform] duration-150 hover:bg-[var(--nimi-surface-panel)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
+    <DesktopUnifiedStageLayout>
+      <DesktopStageContent>
+        <div
+          data-testid="world-relationship-explorer"
+          style={{
+            minHeight: '100%',
+            color: 'var(--nimi-text-primary)',
+            background: 'transparent',
+            boxSizing: 'border-box',
+            display: 'grid',
+            gridTemplateRows: 'auto minmax(0,1fr)',
+          }}
         >
-          <ArrowLeft size={14} aria-hidden="true" className="shrink-0 text-[var(--nimi-action-primary-bg)]" /> {t('WorldDetail.paper.relationshipExplorer.back')}
-        </button>
-        <div style={{ minWidth: 0, textAlign: 'center' }}>
-          <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--nimi-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{world.name}</div>
-          <div style={{ marginTop: 3, fontSize: 11.5, color: 'var(--nimi-text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t('WorldDetail.paper.relationshipExplorer.topbar.current', { name: model.center?.name ?? '--' })}</div>
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 22, flexWrap: 'wrap' }}>
-          {catalog.status === 'ready' ? (
-            <TopStat value={formatNum(catalog.totalCount)} label={t('WorldDetail.paper.relationshipExplorer.metrics.people')} />
-          ) : null}
-          {model.summary.relationshipCount !== null ? (
-            <TopStat value={formatNum(model.summary.relationshipCount)} label={t('WorldDetail.paper.relationshipExplorer.metrics.relationships')} />
-          ) : null}
-        </div>
-      </header>
-
-      <div className="grid grid-cols-1 items-start gap-3 pt-3 lg:grid-cols-[minmax(220px,280px)_minmax(0,1fr)]">
-        <PeoplePanel
-          people={model.people}
-          catalog={catalog}
-          selectedId={model.center?.id ?? null}
-          onSelect={setSelectedCenterId}
-        />
-
-        <main style={{ minWidth: 0 }}>
-          {catalog.status !== 'ready' && catalog.status !== 'partial' ? null : model.center ? (
-            <CharacterProfile
-              center={model.center}
-              characters={characters}
-              onSelect={setSelectedCenterId}
-              onOpenProfile={openCharacterProfile}
-            />
-          ) : catalog.status === 'partial' ? null : (
-            <div style={{ ...panelStyle(), padding: 24 }}>
-              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--nimi-text-primary)' }}>{t('WorldDetail.paper.relationshipExplorer.noCharactersTitle')}</h2>
-              <p style={{ margin: '8px 0 0', fontSize: 12.5, lineHeight: 1.65, color: 'var(--nimi-text-muted)' }}>{t('WorldDetail.paper.relationshipExplorer.noCharactersDesc')}</p>
+          <header data-testid="world-relationship-topbar" style={{ display: 'grid', gridTemplateColumns: 'minmax(170px,auto) minmax(0,1fr) auto', alignItems: 'center', gap: 18, padding: '9px 0', minHeight: 58, background: 'transparent' }}>
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex cursor-pointer items-center justify-start gap-1.5 rounded-[var(--nimi-radius-action)] px-1.5 py-1 text-[length:var(--nimi-type-body-sm-size)] font-medium text-[var(--nimi-text-muted)] transition-[color,background-color,transform] duration-150 hover:bg-[var(--nimi-surface-panel)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
+            >
+              <ArrowLeft size={14} aria-hidden="true" className="shrink-0 text-[var(--nimi-action-primary-bg)]" /> {t('WorldDetail.paper.relationshipExplorer.back')}
+            </button>
+            <div style={{ minWidth: 0, textAlign: 'center' }}>
+              <div style={{ fontSize: 15.5, fontWeight: 700, color: 'var(--nimi-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{world.name}</div>
+              <div style={{ marginTop: 3, fontSize: 11.5, color: 'var(--nimi-text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t('WorldDetail.paper.relationshipExplorer.topbar.current', { name: model.center?.name ?? '--' })}</div>
             </div>
-          )}
-        </main>
-      </div>
-    </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 22, flexWrap: 'wrap' }}>
+              {catalog.status === 'ready' ? (
+                <TopStat value={formatNum(catalog.totalCount)} label={t('WorldDetail.paper.relationshipExplorer.metrics.people')} />
+              ) : null}
+              {model.summary.relationshipCount !== null ? (
+                <TopStat value={formatNum(model.summary.relationshipCount)} label={t('WorldDetail.paper.relationshipExplorer.metrics.relationships')} />
+              ) : null}
+            </div>
+          </header>
+
+          <div className="grid grid-cols-1 items-start gap-3 pt-3 lg:grid-cols-[minmax(220px,280px)_minmax(0,1fr)]">
+            <PeoplePanel
+              people={model.people}
+              catalog={catalog}
+              selectedId={model.center?.id ?? null}
+              onSelect={setSelectedCenterId}
+            />
+
+            <main style={{ minWidth: 0 }}>
+              {catalog.status !== 'ready' && catalog.status !== 'partial' ? null : model.center ? (
+                <CharacterProfile
+                  center={model.center}
+                  characters={characters}
+                  onSelect={setSelectedCenterId}
+                  onOpenProfile={openCharacterProfile}
+                />
+              ) : catalog.status === 'partial' ? null : (
+                <div style={{ ...panelStyle(), padding: 24 }}>
+                  <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--nimi-text-primary)' }}>{t('WorldDetail.paper.relationshipExplorer.noCharactersTitle')}</h2>
+                  <p style={{ margin: '8px 0 0', fontSize: 12.5, lineHeight: 1.65, color: 'var(--nimi-text-muted)' }}>{t('WorldDetail.paper.relationshipExplorer.noCharactersDesc')}</p>
+                </div>
+              )}
+            </main>
+          </div>
+        </div>
+      </DesktopStageContent>
+    </DesktopUnifiedStageLayout>
   );
 }

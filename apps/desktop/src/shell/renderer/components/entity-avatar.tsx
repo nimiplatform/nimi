@@ -31,9 +31,9 @@ export function EntityAvatar(props: EntityAvatarProps) {
   const usesSourceShape = props.kind === 'agent' || props.kind === 'source';
   const usesRoundedShape = usesSourceShape || props.shape === 'rounded';
   const radiusClassName =
-    props.radiusClassName || (usesRoundedShape ? 'rounded-[12px]' : 'rounded-full');
+    props.radiusClassName || (usesRoundedShape ? 'rounded-[var(--nimi-radius-md)]' : 'rounded-full');
   const innerRadiusClassName =
-    props.innerRadiusClassName || (usesRoundedShape ? 'rounded-[10px]' : 'rounded-full');
+    props.innerRadiusClassName || (usesRoundedShape ? 'rounded-[var(--nimi-radius-sm)]' : 'rounded-full');
 
   if (usesSourceShape) {
     return (

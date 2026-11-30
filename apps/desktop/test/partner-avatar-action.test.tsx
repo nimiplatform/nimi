@@ -9,8 +9,23 @@ import { createAppStore } from '../src/shell/renderer/app-shell/providers/app-st
 import { AppStoreProvider } from '../src/shell/renderer/app-shell/providers/app-store.js';
 import { DesktopRendererBindingProvider } from '../src/shell/renderer/renderer/binding-context.js';
 import type { DesktopCanonicalRendererBindings } from '../src/shell/renderer/renderer/contract.js';
-import { PartnerAvatarAction } from '../src/shell/renderer/features/agents/partner-avatar-action.js';
+import type { AgentCenterSession } from '@nimiplatform/kit/features/agent-center';
+import { usePartnerAvatarAction } from '../src/shell/renderer/features/agents/partner-avatar-action.js';
 import { sessionFor, TEST_AGENT_HANDLE } from '../../../kit/features/agent-center/test/session-fixture.js';
+
+function PartnerAvatarActionHarness(props: {
+  session: AgentCenterSession;
+  accountId: string;
+  localAgentRef: string;
+  onConfigure(): void;
+}) {
+  const action = usePartnerAvatarAction(props);
+  return (
+    <button type="button" disabled={action.disabled} onClick={() => { void action.trigger(); }}>
+      {action.label}
+    </button>
+  );
+}
 
 test('partner Avatar action keeps configuration, exact launch and late-navigation cancellation separate', async () => {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
@@ -39,7 +54,7 @@ test('partner Avatar action keeps configuration, exact launch and late-navigatio
     conversation: () => ({ open: async () => ({ conversationAnchorId: 'anchor-a' }) }),
   }, app: { commands: { avatarHandoff: { available: () => true, launch: async (input: unknown) => { launches.push(input); return { opened: true }; } } } } } as unknown as DesktopCanonicalRendererBindings;
   const render = (session: typeof ready) => root.render(<I18nextProvider i18n={i18n}><AppStoreProvider store={store}><DesktopRendererBindingProvider bindings={bindings}>
-    <PartnerAvatarAction session={session} accountId="account-a" localAgentRef="local-agent:a" onConfigure={() => { configured++; }} />
+    <PartnerAvatarActionHarness session={session} accountId="account-a" localAgentRef="local-agent:a" onConfigure={() => { configured++; }} />
   </DesktopRendererBindingProvider></AppStoreProvider></I18nextProvider>);
   try {
     await act(async () => render(empty));

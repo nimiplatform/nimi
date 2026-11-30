@@ -161,7 +161,7 @@ export function ProductControlWorkflow(props: ProductControlWorkflowProps): Reac
       data-product-state={state}
       data-pending-action={pendingAction ?? ''}
       aria-busy={busy || undefined}
-      className="flex min-h-full flex-1 flex-col"
+      className="flex h-full min-h-0 flex-1 flex-col"
     >
       <FirstRunWizardChrome activePhase={screen.kind === 'phase' ? screen.phase : null}>
         {screen.kind === 'phase' && error ? (

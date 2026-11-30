@@ -15,13 +15,13 @@ import { loadNimiRealmNotificationUnreadCount } from '@nimiplatform/sdk/realm';
 import { AnimatePresence, motion } from 'motion/react';
 import { useAppStore, type AppTab, type AuthStatus } from '../providers/app-store';
 import { EntityAvatar } from '../../components/entity-avatar.js';
+import { DesktopUnifiedStageCard } from '../../components/desktop-unified-stage-shell.js';
 import { AmbientBackground, ConfirmDialog, NimiToaster, ScrollArea, Tooltip } from '@nimiplatform/kit/ui';
 import {
   notificationQueryKeys,
   resolveNotificationIdentityRef,
 } from '../../features/notification/notification-query.js';
 import { MainLayoutPanelStack } from './main-layout-panel-stack';
-import { shouldHideMainLayoutPrimaryRail } from './main-layout-primary-rail';
 import {
   MainLayoutSettingsMenu,
   type SettingsMenuAnchorPosition,
@@ -87,19 +87,19 @@ export function MainLayoutView(props: MainLayoutViewProps) {
   const bindings = useDesktopRendererBindings();
   const { homeReady } = useProductUpdate();
   useEffect(homeReady, [homeReady]);
-  const profileDetailOverlayOpen = useAppStore((state) => state.profileDetailOverlayOpen);
   const authUser = useAppStore((state) => state.auth.user);
 
   const destination = useHomeDestination();
   const homeEntryDestination = destination.homeSection ?? 'overview';
   const homeMessagesDrawerOpen = useHomeMessagesDrawerOpen();
   const isHomeOverview = destination.id === 'home' && homeEntryDestination === 'overview';
-  const bellActive = props.activeTab === 'notification' || (isHomeOverview && homeMessagesDrawerOpen);
+  const bellPageActive = props.activeTab === 'notification';
+  const bellActive = bellPageActive || (isHomeOverview && homeMessagesDrawerOpen);
+  const downloadsActive = props.activeTab === 'downloads';
   const exploreActiveSection = destination.exploreSection ?? 'worlds';
   const exploreSearchText = destination.search ?? '';
-  const railVisible = useAppStore(state => state.primaryRailVisible);
+  const showPrimaryRail = useAppStore(state => state.primaryRailVisible);
   const navigationColumn = homeNavigationColumn(destination);
-  const isAnonymousShell = props.authStatus !== 'authenticated';
   const notificationIdentityRef = useMemo(
     () => resolveNotificationIdentityRef(props.authStatus, authUser),
     [props.authStatus, authUser],
@@ -112,7 +112,7 @@ export function MainLayoutView(props: MainLayoutViewProps) {
   const [pendingAccountAction, setPendingAccountAction] = useState<'logout' | 'switch-account' | null>(null);
   const [settingsMenuPosition, setSettingsMenuPosition] = useState<SettingsMenuAnchorPosition>({
     bottom: 16,
-    left: 51,
+    left: 58,
   });
   const settingsTriggerRef = useRef<HTMLDivElement>(null);
   const settingsMenuRef = useRef<HTMLDivElement>(null);
@@ -127,11 +127,6 @@ export function MainLayoutView(props: MainLayoutViewProps) {
   if (runtimeActive) runtimeEverMountedRef.current = true;
   const runtimeEverMounted = runtimeEverMountedRef.current;
 
-  const hidePrimaryRail = shouldHideMainLayoutPrimaryRail({
-    activeTab: props.activeTab,
-    profileDetailOverlayOpen,
-  });
-  const showPrimaryRail = !hidePrimaryRail && !isAnonymousShell && railVisible;
   const windowFocused = useWindowFocused(
     bindings.app.projection.windowFocused(),
     bindings.app.events.subscribeWindowFocus,
@@ -157,7 +152,7 @@ export function MainLayoutView(props: MainLayoutViewProps) {
   const updateSettingsMenuPosition = useCallback(() => {
     const triggerRect = settingsTriggerRef.current?.getBoundingClientRect();
     if (!triggerRect) {
-      setSettingsMenuPosition({ bottom: 16, left: 51 });
+      setSettingsMenuPosition({ bottom: 16, left: 58 });
       return;
     }
     const viewportHeight = bindings.app.projection.viewportHeight();
@@ -389,7 +384,19 @@ export function MainLayoutView(props: MainLayoutViewProps) {
             </nav>
             <div className="flex shrink-0 flex-col items-center gap-1 pt-1">
               <ProductUpdateNotice />
-              <GlobalDownloadsNavigation selected={props.activeTab === 'downloads'} onOpen={() => props.onNav('downloads')} />
+              <div className={`relative flex ${SHELL_CHROME_RAIL_ITEM_SIZE_CLASS} items-center justify-center ${SHELL_CHROME_INTERACTIVE_RADIUS_CLASS}`}>
+                {downloadsActive ? (
+                  <motion.span
+                    layoutId="desktop-shell-active-nav-indicator"
+                    className={`pointer-events-none absolute inset-0 rounded-[inherit] ${SHELL_CHROME_RAIL_SELECTED_BG_CLASS}`}
+                    transition={desktopActiveIndicatorTransition(reducedMotion)}
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <div className="relative z-10 [&_button[aria-current='page']]:bg-transparent">
+                  <GlobalDownloadsNavigation selected={downloadsActive} onOpen={() => props.onNav('downloads')} />
+                </div>
+              </div>
               <Tooltip
                 content={t('Navigation.notifications')}
                 placement="right"
@@ -401,29 +408,45 @@ export function MainLayoutView(props: MainLayoutViewProps) {
                   whileHover={interactiveMotion.whileHover}
                   whileTap={interactiveMotion.whileTap}
                   transition={interactiveMotion.transition}
-                  className={`relative flex ${SHELL_CHROME_RAIL_ITEM_SIZE_CLASS} items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] ${SHELL_CHROME_INTERACTIVE_RADIUS_CLASS} ${
+                  className={`relative flex ${SHELL_CHROME_RAIL_ITEM_SIZE_CLASS} items-center justify-center overflow-hidden transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--nimi-focus-ring-color)] ${SHELL_CHROME_INTERACTIVE_RADIUS_CLASS} ${
                     bellActive
-                      ? `${SHELL_CHROME_RAIL_SELECTED_BG_CLASS} text-[var(--nimi-action-primary-bg)]`
+                      ? `${bellPageActive ? '' : SHELL_CHROME_RAIL_SELECTED_BG_CLASS} text-[var(--nimi-action-primary-bg)]`
                       : 'text-[var(--nimi-text-secondary)] hover:bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_8%,transparent)] hover:text-[var(--nimi-text-primary)]'
                   }`}
                   aria-label={t('Common.openNotifications')}
                   aria-expanded={isHomeOverview ? homeMessagesDrawerOpen : undefined}
-                  aria-current={props.activeTab === 'notification' ? 'page' : undefined}
+                  aria-current={bellPageActive ? 'page' : undefined}
                 >
-                  <svg
-                    width={SHELL_CHROME_RAIL_ICON_SIZE}
-                    height={SHELL_CHROME_RAIL_ICON_SIZE}
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={SHELL_CHROME_RAIL_ICON_STROKE_WIDTH}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-                    <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-                  </svg>
-                  {hasUnreadMessages ? <span className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full border-2 border-[color:var(--nimi-surface-canvas)] bg-[var(--nimi-status-danger)]" role="status" aria-label={t('runtimeConfig.overview.messages.hasUnread')} /> : null}
+                  {bellPageActive ? (
+                    <motion.span
+                      layoutId="desktop-shell-active-nav-indicator"
+                      className={`absolute inset-0 rounded-[inherit] ${SHELL_CHROME_RAIL_SELECTED_BG_CLASS}`}
+                      transition={desktopActiveIndicatorTransition(reducedMotion)}
+                      aria-hidden="true"
+                    />
+                  ) : null}
+                  <span className="relative z-10 flex items-center justify-center">
+                    <svg
+                      width={SHELL_CHROME_RAIL_ICON_SIZE}
+                      height={SHELL_CHROME_RAIL_ICON_SIZE}
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={SHELL_CHROME_RAIL_ICON_STROKE_WIDTH}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                    </svg>
+                  </span>
+                  {hasUnreadMessages ? (
+                    <span
+                      className="absolute right-1.5 top-1.5 z-10 h-2 w-2 rounded-full bg-[var(--nimi-status-danger)]"
+                      role="status"
+                      aria-label={t('runtimeConfig.overview.messages.hasUnread')}
+                    />
+                  ) : null}
                 </motion.button>
               </Tooltip>
               <Tooltip
@@ -460,19 +483,21 @@ export function MainLayoutView(props: MainLayoutViewProps) {
             showPrimaryRail ? ' pb-2 pt-1' : ''
           }`}
         >
-          <OfflineShellStrip />
           <NimiToaster dismissLabel={t('Common.close', { defaultValue: 'Close' })} />
+          <DesktopUnifiedStageCard>
+            <OfflineShellStrip />
 
-          <MainLayoutPanelStack
-            activeTab={props.activeTab}
-            exploreActiveSection={exploreActiveSection}
-            exploreSearchText={exploreSearchText}
-            runtimeActive={runtimeActive}
-            runtimeEverMounted={runtimeEverMounted}
-            onExploreSectionChange={section => void navigation.push({ ...destination, id: 'explore', exploreSection: section,
-              search: destination.search ?? '' })}
-            onExploreSearchTextChange={search => void navigation.replace({ ...destination, id: 'explore', exploreSection: destination.exploreSection ?? 'worlds', search })}
-          />
+            <MainLayoutPanelStack
+              activeTab={props.activeTab}
+              exploreActiveSection={exploreActiveSection}
+              exploreSearchText={exploreSearchText}
+              runtimeActive={runtimeActive}
+              runtimeEverMounted={runtimeEverMounted}
+              onExploreSectionChange={section => void navigation.push({ ...destination, id: 'explore', exploreSection: section,
+                search: destination.search ?? '' })}
+              onExploreSearchTextChange={search => void navigation.replace({ ...destination, id: 'explore', exploreSection: destination.exploreSection ?? 'worlds', search })}
+            />
+          </DesktopUnifiedStageCard>
         </div>
       </div>
 

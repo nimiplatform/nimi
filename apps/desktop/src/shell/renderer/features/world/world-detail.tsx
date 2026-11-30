@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAppStore } from '../../app-shell/providers/app-store';
 
-import { ScrollArea } from '@nimiplatform/kit/ui';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast';
 
 import { WorldDetailPage } from './world-detail-template';
@@ -111,40 +110,34 @@ export function WorldDetail({ detail, onRetry, onBack, initialSubpage }: WorldDe
   };
 
   return (
-    <ScrollArea
-      className="world-detail-surface h-full"
-      viewportClassName="bg-transparent"
-      viewportRef={detailViewportRef}
-    >
-      <WorldDetailPage
-        world={world}
-        characters={detail.characters}
-        peopleCharacters={peopleCharacters}
-        peopleCatalog={peopleCatalog}
-        history={detail.history}
-        semantic={detail.semantic}
-        audits={detail.audits}
-        publicAssets={detail.publicAssets}
-        topics={worldTopicsQuery.data ?? []}
-        loading={false}
-        error={false}
-        readingIncomplete={detail.sections.semantic === 'error' || detail.sections.history === 'error'}
-        publicAssetsIncomplete={detail.sections.publicAssets === 'error'}
-        onRetryReading={onRetry}
-        onBack={onBack}
-        onReadWorld={() => { void openSubpage('reader'); }}
-        onOpenRelationships={() => { void openSubpage('relationship-explorer'); }}
-        onBackToWorld={() => {
-          if (destination.worldSubpage && navigation.getSnapshot().canGoBack) void navigation.back();
-          else void navigation.replace({ id: 'world-detail', worldId: world.id, search: peopleQueryText });
-        }}
-        onViewCharacter={handleViewCharacter}
-        onFollowWorld={followed.available ? handleFollowWorld : undefined}
-        worldFollowed={worldFollowed}
-        initialSubpage={initialSubpage}
-        rootScrollViewportRef={detailViewportRef}
-      />
-    </ScrollArea>
+    <WorldDetailPage
+      world={world}
+      characters={detail.characters}
+      peopleCharacters={peopleCharacters}
+      peopleCatalog={peopleCatalog}
+      history={detail.history}
+      semantic={detail.semantic}
+      audits={detail.audits}
+      publicAssets={detail.publicAssets}
+      topics={worldTopicsQuery.data ?? []}
+      loading={false}
+      error={false}
+      readingIncomplete={detail.sections.semantic === 'error' || detail.sections.history === 'error'}
+      publicAssetsIncomplete={detail.sections.publicAssets === 'error'}
+      onRetryReading={onRetry}
+      onBack={onBack}
+      onReadWorld={() => { void openSubpage('reader'); }}
+      onOpenRelationships={() => { void openSubpage('relationship-explorer'); }}
+      onBackToWorld={() => {
+        if (destination.worldSubpage && navigation.getSnapshot().canGoBack) void navigation.back();
+        else void navigation.replace({ id: 'world-detail', worldId: world.id, search: peopleQueryText });
+      }}
+      onViewCharacter={handleViewCharacter}
+      onFollowWorld={followed.available ? handleFollowWorld : undefined}
+      worldFollowed={worldFollowed}
+      initialSubpage={initialSubpage}
+      rootScrollViewportRef={detailViewportRef}
+    />
   );
 }
 

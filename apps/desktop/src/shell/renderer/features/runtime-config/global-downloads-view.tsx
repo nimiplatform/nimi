@@ -1,10 +1,10 @@
-import { Button, ConfirmDialog, InlineAlert, LoadingSkeleton, NimiTabs, ScrollArea, StatusBadge, Surface } from '@nimiplatform/kit/ui';
+import { Button, ConfirmDialog, InlineAlert, LoadingSkeleton, NimiTabs, StatusBadge } from '@nimiplatform/kit/ui';
 import { isNimiRuntimeLocalEnvironmentDependencyJobActiveState, isNimiRuntimeLocalEnvironmentDependencyReadyState } from '@nimiplatform/sdk/runtime';
 import { AppPackageJobPhase, AppPackageSourceClass } from '@nimiplatform/sdk/runtime/wire-types';
 import { Download, RefreshCw, Trash2 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SHELL_PAGE_WIDTH_CLASS } from '../../app-shell/layouts/shell-chrome-classes.js';
+import { DesktopRecessedWell, DesktopStageContent, DesktopUnifiedStageLayout } from '../../components/desktop-unified-stage-shell.js';
 import { useHomeDestination } from '../../app-shell/providers/app-store.js';
 
 import { useDesktopRendererCommands } from '../../renderer/binding-context.js';
@@ -217,9 +217,9 @@ export function GlobalDownloadsView() {
   };
   const transferGroup = (group: ReturnType<typeof groupTransferAttempts>[number]) => (
     group.attempts.length > 1 ? (
-      <div key={`group:${group.latest.installSessionId}`}>
-        {transferRow(group.latest, group.attempts.length, false, group.attempts.map(transferHistoryRecord))}
-        <details className="-mt-2 mb-2 pl-14 text-xs text-[var(--nimi-text-secondary)]">
+      <DesktopRecessedWell key={`group:${group.latest.installSessionId}`} padding="none" className="px-4">
+        {transferRow(group.latest, group.attempts.length, true, group.attempts.map(transferHistoryRecord))}
+        <details className="border-t border-[var(--nimi-border-subtle)] py-2.5 pl-12 text-xs text-[var(--nimi-text-secondary)]">
           <summary className="cursor-pointer">{t('runtimeConfig.downloads.showAttempts', { count: group.attempts.length - 1 })}</summary>
           <ul className="mt-1 space-y-1">
             {group.attempts.slice(1).map((attempt) => (
@@ -230,7 +230,7 @@ export function GlobalDownloadsView() {
             ))}
           </ul>
         </details>
-      </div>
+      </DesktopRecessedWell>
     ) : (
       transferRow(group.latest)
     )
@@ -294,7 +294,7 @@ export function GlobalDownloadsView() {
     );
   };
   const renderSetupGroup = ({ id, tasks, taskTransfers, taskEnvironments, updatedAt, records }: (typeof setupGroups)[number]) => (
-    <section key={id} className="rounded-2xl bg-[var(--nimi-surface-card)] px-5 py-4">
+    <DesktopRecessedWell as="section" key={id} padding="md">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[length:var(--nimi-type-caption-size)] font-medium uppercase tracking-wide text-[var(--nimi-text-muted)]">
@@ -346,7 +346,7 @@ export function GlobalDownloadsView() {
           {taskEnvironments.map((item) => environmentRow(item, true))}
         </div>
       ) : null}
-    </section>
+    </DesktopRecessedWell>
   );
   const setupsWithoutDownloads = setupGroups.filter((group) => !group.taskTransfers.length && !group.taskEnvironments.length);
   const loading = downloads?.loading || apps?.status === 'loading';
@@ -354,8 +354,59 @@ export function GlobalDownloadsView() {
     !downloads?.errors.length &&
     !apps?.error &&
     projections[lane].count === 0;
+  const pageHeader = (
+    <div className="space-y-3">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="desktop-module-title truncate">
+            {t('runtimeConfig.downloads.title')}
+          </h1>
+          {loading ? <p role="status" className="mt-0.5 text-xs text-[var(--nimi-text-muted)]">{t('Common.loading')}</p> : null}
+        </div>
+        <Button
+          tone="ghost"
+          size="sm"
+          leadingIcon={<RefreshCw size={14} />}
+          onClick={() => {
+            void downloads?.refresh();
+            void inventory.refetch();
+            void modelLibrary.refetch();
+          }}
+        >
+          {t('Common.refresh')}
+        </Button>
+      </header>
+      {!appDetails ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 border-b border-[var(--nimi-border-subtle)]">
+          <NimiTabs
+            ariaLabel={t('runtimeConfig.downloads.title')}
+            className="border-b-0"
+            value={lane}
+            onValueChange={(value) => setLane(value as DownloadsLane)}
+            items={lanes.map((value) => ({
+              value,
+              label:
+                t(`runtimeConfig.product.downloadLane.${value}`) +
+                (counts[value] ? ' (' + counts[value] + ')' : ''),
+            }))}
+          />
+          {lane === 'history' ? (
+            <Button
+              size="sm"
+              tone="ghost"
+              leadingIcon={<Trash2 size={14} />}
+              disabled={busy || loading || !historyScope || counts.history === 0 || !!downloads?.errors.length || !!apps?.error || history.readFailed}
+              onClick={() => { setError(''); setPendingClear({ scope: historyScope, count: counts.history!, records: projections.history.records }); }}
+            >
+              {t('runtimeConfig.downloads.clearHistory')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
   return (
-    <div className="flex min-h-0 flex-1 px-3 pb-5 pt-4">
+    <DesktopUnifiedStageLayout data-testid="panel:downloads">
       <ConfirmDialog
         open={pendingClear !== null}
         title={t('runtimeConfig.downloads.clearHistoryTitle', { count: pendingClear?.count ?? 0 })}
@@ -386,184 +437,140 @@ export function GlobalDownloadsView() {
           void action(pending.cancel).finally(() => setPendingCancel(null));
         }}
       />
-      <div className={`flex min-h-0 flex-1 ${SHELL_PAGE_WIDTH_CLASS}`}>
-        <Surface
-          tone="panel"
-          material="glass-regular"
-          padding="none"
-          className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[2rem] border-[var(--nimi-border-subtle)] shadow-[var(--nimi-elevation-raised)]"
-        >
-          <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--nimi-border-subtle)] px-6 py-4">
-            <div className="min-w-0">
-              <h1 className="truncate text-lg font-semibold tracking-tight text-[color:var(--nimi-text-primary)]">
-                {t('runtimeConfig.downloads.title')}
-              </h1>
-              {loading ? <p role="status" className="mt-0.5 text-xs text-[var(--nimi-text-muted)]">{t('Common.loading')}</p> : null}
-            </div>
-            <Button
-              tone="ghost"
-              size="sm"
-              leadingIcon={<RefreshCw size={14} />}
-              onClick={() => {
-                void downloads?.refresh();
-                void inventory.refetch();
-                void modelLibrary.refetch();
-              }}
-            >
-              {t('Common.refresh')}
+      <DesktopStageContent
+        key={appDetails ? 'app-details' : lane}
+        header={pageHeader}
+        disableScroll={appDetails}
+        fillHeight={empty && !appDetails}
+        contentClassName="space-y-3"
+      >
+        {history.readFailed ? <InlineAlert tone="warning">{t('runtimeConfig.downloads.historyReadFailed')}</InlineAlert> : null}
+        {appDetails ? (
+          <div className="flex min-h-0 flex-1 flex-col gap-3">
+            <Button tone="ghost" size="sm" className="-ml-2 self-start" onClick={() => setAppDetails(false)}>
+              {t('runtimeConfig.downloads.back')}
             </Button>
-          </header>
-          {!appDetails ? (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 px-6 pt-3">
-              <NimiTabs
-                ariaLabel={t('runtimeConfig.downloads.title')}
-                className="border-b-0"
-                value={lane}
-                onValueChange={(value) => setLane(value as DownloadsLane)}
-                items={lanes.map((value) => ({
-                  value,
-                  label:
-                    t(`runtimeConfig.product.downloadLane.${value}`) +
-                    (counts[value] ? ' (' + counts[value] + ')' : ''),
-                }))}
-              />
-              {lane === 'history' ? (
-                <Button size="sm" tone="ghost" leadingIcon={<Trash2 size={14} />}
-                  disabled={busy || loading || !historyScope || counts.history === 0 || !!downloads?.errors.length || !!apps?.error || history.readFailed}
-                  onClick={() => { setError(''); setPendingClear({ scope: historyScope, count: counts.history!, records: projections.history.records }); }}>
-                  {t('runtimeConfig.downloads.clearHistory')}
+            <Suspense fallback={<LoadingSkeleton className="h-32" />}>
+              <AppDownloadsDetail downloadsOnly />
+            </Suspense>
+          </div>
+        ) : empty ? (
+          <div className="flex min-h-0 flex-1 flex-col gap-3">
+            {error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}
+            <DesktopRecessedWell padding="lg" className="flex flex-col items-center justify-center gap-3 py-8 text-center">
+              <span className="flex h-10 w-10 items-center justify-center rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-muted)]">
+                <Download size={18} strokeWidth={1.75} aria-hidden="true" />
+              </span>
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold text-[var(--nimi-text-primary)]">
+                  {t(`runtimeConfig.product.downloadEmpty.${lane}`)}
+                </h2>
+                {lane !== 'history' ? <p className="mx-auto max-w-sm text-xs leading-relaxed text-[var(--nimi-text-muted)]">
+                  {t('runtimeConfig.product.downloadEmptyHelp')}
+                </p> : null}
+              </div>
+              {lane === 'active' && counts.attention ? (
+                <Button size="sm" tone="secondary" onClick={() => setLane('attention')}>
+                  {t('runtimeConfig.product.viewInterrupted', { count: counts.attention })}
                 </Button>
               ) : null}
-            </div>
-          ) : null}
-          {history.readFailed ? <InlineAlert tone="warning" className="mx-6 mt-4">{t('runtimeConfig.downloads.historyReadFailed')}</InlineAlert> : null}
-          {appDetails ? (
-            <div className="flex min-h-0 flex-1 flex-col">
-              <Button tone="ghost" className="self-start" onClick={() => setAppDetails(false)}>
-                {t('runtimeConfig.downloads.back')}
-              </Button>
-              <Suspense fallback={<LoadingSkeleton className="h-32" />}>
-                <AppDownloadsDetail downloadsOnly />
-              </Suspense>
-            </div>
-          ) : empty ? (
-            <div className="flex min-h-0 flex-1 flex-col">
-              {error ? <InlineAlert tone="danger" className="mx-6 mt-4">{error}</InlineAlert> : null}
-              <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-muted)]">
-                  <Download size={18} strokeWidth={1.75} aria-hidden="true" />
-                </span>
-                <div className="space-y-1">
-                  <h2 className="text-sm font-semibold text-[var(--nimi-text-primary)]">
-                    {t(`runtimeConfig.product.downloadEmpty.${lane}`)}
-                  </h2>
-                  {lane !== 'history' ? <p className="mx-auto max-w-sm text-xs leading-relaxed text-[var(--nimi-text-muted)]">
-                    {t('runtimeConfig.product.downloadEmptyHelp')}
-                  </p> : null}
-                </div>
-                {lane === 'active' && counts.attention ? (
-                  <Button size="sm" tone="secondary" onClick={() => setLane('attention')}>
-                    {t('runtimeConfig.product.viewInterrupted', { count: counts.attention })}
-                  </Button>
-                ) : null}
-              </div>
-            </div>
-          ) : (
-            <ScrollArea key={lane} className="min-h-0 flex-1" contentClassName="space-y-4 px-6 py-4">
-              {error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}
-              {downloads?.errors.length || apps?.error ? (
-                <InlineAlert tone="warning">
-                  {t('runtimeConfig.downloads.readFailed')}
-                  <details>
-                    <summary>{t('runtimeConfig.profiles.technicalDetails')}</summary>
-                    {[...(downloads?.errors ?? []), apps?.error].filter(Boolean).join(' · ')}
-                  </details>
-                </InlineAlert>
-              ) : null}
-              {setupGroups.filter(group => group.taskTransfers.length || group.taskEnvironments.length).map(renderSetupGroup)}
-              {transferGroups.map(transferGroup)}
-              {environments.map(item => environmentRow(item))}
-              {appGroups.map(({ job, attempts, jobs }) => {
-                const entry = appEntries.get(job.appId);
-                const stage = appJobStage(appDownloadPhase(job));
-                const failure = appPackageFailureReason(job);
-                const displayName = job.displayName || entry?.identity.displayName || job.appId;
-                return (
-                  <DownloadTaskRow
-                    key={packageJobKey(job)}
-                    testId={`download-app:${packageJobKey(job)}`}
-                    title={displayName}
-                    kind="app"
-                    lane={appJobLane(job.phase)}
-                    stage={stage}
-                    bytes={Number(job.bytesCompleted)}
-                    total={Number(job.bytesTotal)}
-                    attempts={attempts}
-                    headerAction={removeButton(jobs.map(appHistoryRecord))}
-                    at={job.updatedAt ? new Date(Number(job.updatedAt.seconds) * 1000).toISOString() : undefined}
-                    reason={stage === 'interrupted' ? t(interruptionReasonKey(failure ?? '')) : undefined}
-                    technical={failure ?? undefined}
-                    leading={<AppArtworkIcon appId={job.appId} displayName={displayName} iconUrl={appIconUrls.get(job.appId)} size="md" className="mt-0.5" />}
-                  >
-                    <div className="flex flex-wrap gap-2">
-                      {job.sourceClass === AppPackageSourceClass.VERIFIED &&
-                      [AppPackageJobPhase.QUEUED, AppPackageJobPhase.DOWNLOADING].includes(job.phase) ? (
-                        <Button
-                          size="sm"
-                          tone="secondary"
-                          disabled={busy}
-                          onClick={() => {
-                            void action(async () => {
-                              const results = await apps!.observer.control('pause', [job]);
-                              if (results[0]?.error) throw Error(results[0].error);
-                            });
-                          }}
-                        >
-                          {t('Apps.downloads.pause')}
-                        </Button>
-                      ) : null}
-                      {job.phase === AppPackageJobPhase.PAUSED ? (
-                        <Button
-                          size="sm"
-                          tone="primary"
-                          disabled={busy}
-                          onClick={() => {
-                            void action(async () => {
-                              const results = await apps!.observer.control('resume', [job]);
-                              if (results[0]?.error) throw Error(results[0].error);
-                            });
-                          }}
-                        >
-                          {t('Apps.downloads.resume')}
-                        </Button>
-                      ) : null}
+            </DesktopRecessedWell>
+          </div>
+        ) : (
+          <>
+            {error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}
+            {downloads?.errors.length || apps?.error ? (
+              <InlineAlert tone="warning">
+                {t('runtimeConfig.downloads.readFailed')}
+                <details>
+                  <summary>{t('runtimeConfig.profiles.technicalDetails')}</summary>
+                  {[...(downloads?.errors ?? []), apps?.error].filter(Boolean).join(' · ')}
+                </details>
+              </InlineAlert>
+            ) : null}
+            {setupGroups.filter(group => group.taskTransfers.length || group.taskEnvironments.length).map(renderSetupGroup)}
+            {transferGroups.map(transferGroup)}
+            {environments.map(item => environmentRow(item))}
+            {appGroups.map(({ job, attempts, jobs }) => {
+              const entry = appEntries.get(job.appId);
+              const stage = appJobStage(appDownloadPhase(job));
+              const failure = appPackageFailureReason(job);
+              const displayName = job.displayName || entry?.identity.displayName || job.appId;
+              return (
+                <DownloadTaskRow
+                  key={packageJobKey(job)}
+                  testId={`download-app:${packageJobKey(job)}`}
+                  title={displayName}
+                  kind="app"
+                  lane={appJobLane(job.phase)}
+                  stage={stage}
+                  bytes={Number(job.bytesCompleted)}
+                  total={Number(job.bytesTotal)}
+                  attempts={attempts}
+                  headerAction={removeButton(jobs.map(appHistoryRecord))}
+                  at={job.updatedAt ? new Date(Number(job.updatedAt.seconds) * 1000).toISOString() : undefined}
+                  reason={stage === 'interrupted' ? t(interruptionReasonKey(failure ?? '')) : undefined}
+                  technical={failure ?? undefined}
+                  leading={<AppArtworkIcon appId={job.appId} displayName={displayName} iconUrl={appIconUrls.get(job.appId)} size="md" className="mt-0.5" />}
+                >
+                  <div className="flex flex-wrap gap-2">
+                    {job.sourceClass === AppPackageSourceClass.VERIFIED &&
+                    [AppPackageJobPhase.QUEUED, AppPackageJobPhase.DOWNLOADING].includes(job.phase) ? (
                       <Button
                         size="sm"
-                        tone="ghost"
+                        tone="secondary"
+                        disabled={busy}
                         onClick={() => {
-                          apps?.selectJob(packageJobKey(job));
-                          setAppDetails(true);
+                          void action(async () => {
+                            const results = await apps!.observer.control('pause', [job]);
+                            if (results[0]?.error) throw Error(results[0].error);
+                          });
                         }}
                       >
-                        {t('runtimeConfig.downloads.appDetails')}
+                        {t('Apps.downloads.pause')}
                       </Button>
-                    </div>
-                  </DownloadTaskRow>
-                );
-              })}
-              {setupsWithoutDownloads.length ? (
-                <details className="border-t border-[var(--nimi-border-subtle)] pt-4">
-                  <summary className="cursor-pointer text-sm font-medium text-[var(--nimi-text-secondary)]">
-                    {t('runtimeConfig.downloads.preparationTasks', { count: setupsWithoutDownloads.length })}
-                  </summary>
-                  <div className="mt-3 space-y-4">{setupsWithoutDownloads.map(renderSetupGroup)}</div>
-                </details>
-              ) : null}
-              {loading ? <LoadingSkeleton lines={4} label={t('Common.loading')} /> : null}
-            </ScrollArea>
-          )}
-        </Surface>
-      </div>
-    </div>
+                    ) : null}
+                    {job.phase === AppPackageJobPhase.PAUSED ? (
+                      <Button
+                        size="sm"
+                        tone="primary"
+                        disabled={busy}
+                        onClick={() => {
+                          void action(async () => {
+                            const results = await apps!.observer.control('resume', [job]);
+                            if (results[0]?.error) throw Error(results[0].error);
+                          });
+                        }}
+                      >
+                        {t('Apps.downloads.resume')}
+                      </Button>
+                    ) : null}
+                    <Button
+                      size="sm"
+                      tone="ghost"
+                      onClick={() => {
+                        apps?.selectJob(packageJobKey(job));
+                        setAppDetails(true);
+                      }}
+                    >
+                      {t('runtimeConfig.downloads.appDetails')}
+                    </Button>
+                  </div>
+                </DownloadTaskRow>
+              );
+            })}
+            {setupsWithoutDownloads.length ? (
+              <details className="border-t border-[var(--nimi-border-subtle)] pt-4">
+                <summary className="cursor-pointer text-sm font-medium text-[var(--nimi-text-secondary)]">
+                  {t('runtimeConfig.downloads.preparationTasks', { count: setupsWithoutDownloads.length })}
+                </summary>
+                <div className="mt-3 space-y-3">{setupsWithoutDownloads.map(renderSetupGroup)}</div>
+              </details>
+            ) : null}
+            {loading ? <LoadingSkeleton lines={4} label={t('Common.loading')} /> : null}
+          </>
+        )}
+      </DesktopStageContent>
+    </DesktopUnifiedStageLayout>
   );
 }

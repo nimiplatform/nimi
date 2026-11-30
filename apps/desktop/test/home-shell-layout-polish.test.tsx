@@ -421,9 +421,14 @@ test('OBS-009: PartnerDirectory deduplicates Discover characters in worlds CTA w
 
 test('OBS-010: DESKTOP_PANEL_VARIANTS and MainLayoutPanelStack stack active keep-alive runtime above exiting panels without ghosting', async () => {
   const { DESKTOP_PANEL_VARIANTS } = await import('../src/shell/renderer/ui/motion/desktop-motion.js');
+  const initialVariant = DESKTOP_PANEL_VARIANTS.initial as (reduced: boolean) => Record<string, unknown>;
+  const animateVariant = DESKTOP_PANEL_VARIANTS.animate as (reduced: boolean) => Record<string, unknown>;
   const exitVariant = DESKTOP_PANEL_VARIANTS.exit as (reduced: boolean) => Record<string, unknown>;
   for (const reduced of [false, true]) {
+    assert.equal(initialVariant(reduced).y, 0, 'panel entry has zero vertical bounce');
+    assert.equal(animateVariant(reduced).y, 0, 'panel animate stays at y=0');
     const target = exitVariant(reduced);
+    assert.equal(target.y, 0, 'panel exit stays at y=0');
     assert.equal(target.position, 'absolute');
     assert.equal(target.inset, 0);
     assert.equal(target.zIndex, 0);
@@ -469,7 +474,7 @@ test('OBS-010: DESKTOP_PANEL_VARIANTS and MainLayoutPanelStack stack active keep
     assert.equal(runtimePanel.classList.contains('z-10'), false);
     assert.equal(appsPanel.classList.contains('pointer-events-none'), false, 'active Apps panel remains interactive');
 
-    // 2. Switch Apps -> AI Capabilities: keep-alive runtime reuses the same DOM node stacked at z-10 with opaque theme surface token above exiting Apps.
+    // 2. Switch Apps -> AI Capabilities: keep-alive runtime reuses the same DOM node stacked at z-10 transparently inside DesktopUnifiedStageCard.
     await act(async () => {
       root.render(renderStack('runtime', true));
     });
@@ -479,7 +484,8 @@ test('OBS-010: DESKTOP_PANEL_VARIANTS and MainLayoutPanelStack stack active keep
     assert.ok(activeRuntimePanel.classList.contains('flex'));
     assert.ok(activeRuntimePanel.classList.contains('relative'));
     assert.ok(activeRuntimePanel.classList.contains('z-10'));
-    assert.ok(activeRuntimePanel.classList.contains('bg-[var(--nimi-surface-canvas)]'), 'uses theme-aware opaque canvas token for Light and Dark modes');
+    assert.ok(activeRuntimePanel.classList.contains('bg-transparent'), 'keep-alive runtime panel stays transparent inside DesktopUnifiedStageCard');
+    assert.equal(activeRuntimePanel.classList.contains('bg-[var(--nimi-surface-canvas)]'), false, 'must not paint canvas backdrop over unified stage card');
     assert.equal(activeRuntimePanel.classList.contains('hidden'), false);
 
     const exitingAppsPanel = dom.window.document.querySelector<HTMLElement>('[data-testid="panel:apps"]');

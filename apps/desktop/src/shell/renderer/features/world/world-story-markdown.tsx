@@ -108,7 +108,7 @@ export function WorldStoryMarkdown({ content, excerpt = false, title }: {
         + '[&_th]:border-b [&_th]:border-[var(--nimi-border-subtle)] [&_th]:p-3 [&_th]:text-left [&_td]:border-b [&_td]:border-[var(--nimi-border-subtle)] [&_td]:p-3 '
         + (excerpt
           ? 'world-detail-story-excerpt text-sm [&_[data-world-heading]]:m-0 [&_[data-world-heading]]:mb-3 [&_[data-world-story-preview]]:line-clamp-4 [&_[data-world-story-preview]_p]:my-0 [&_[data-world-story-preview]_p]:leading-[1.85]'
-          : 'text-base @min-[1120px]:text-[17px]')}
+          : 'text-base @min-[920px]:text-[17px]')}
     >
       <ReactMarkdown
         remarkPlugins={[...worldStorySyntax, [remarkWorldStory, { excerpt, title }]]}

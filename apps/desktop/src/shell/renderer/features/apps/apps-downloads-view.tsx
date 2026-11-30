@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronUp, ChevronsUp, Download, GripVertical, Info, Pause, Play, X } from 'lucide-react';
-import { Button, ConfirmDialog, EmptyState, IconButton, InlineAlert, ScrollArea, StatusBadge, Surface, Tooltip } from '@nimiplatform/kit/ui';
+import { Button, ConfirmDialog, EmptyState, IconButton, InlineAlert, StatusBadge, Tooltip } from '@nimiplatform/kit/ui';
+import { DesktopRecessedWell, DesktopStageContent } from '../../components/desktop-unified-stage-shell.js';
 import { AppPackageJobKind, AppPackageJobPhase, AppPackageSourceClass, type AppPackageJob, type ApprovedAppCatalogTarget } from '@nimiplatform/sdk/runtime/wire-types';
 import { openExternalUrl } from '@nimiplatform/kit/shell/renderer/bridge';
 import { DownloadMetrics } from '../../components/download-metrics.js';
@@ -287,25 +288,28 @@ export function AppsDownloadsView({ downloads, entries, onViewApp, onRetry }: {
           {t(`Apps.downloads.${label}`)}
           <span className="text-xs font-normal tabular-nums text-[var(--nimi-text-secondary)]">{groupJobs.length}</span>
         </h2>
-        <Surface tone="card" padding="none" className="overflow-hidden rounded-lg">
+        <DesktopRecessedWell padding="none" className="overflow-hidden">
           <ul>
             {groupJobs.map((job) => row(job, order))}
           </ul>
-        </Surface>
+        </DesktopRecessedWell>
       </section>
     );
   };
 
   return <div className="flex min-h-0 flex-1 flex-col" data-testid="apps-downloads-view">
-    <header className="flex shrink-0 flex-wrap items-start justify-between gap-3 px-4 py-4">
-      <div><h1 ref={pageHeadingRef} tabIndex={-1} className="text-xl font-semibold text-[var(--nimi-text-primary)] outline-none">{t('Apps.downloads.title')}</h1>
-        <p className="mt-1 text-xs leading-5 text-[var(--nimi-text-secondary)]">{t('Apps.downloads.summary', { downloading: active.length, processing: processing.length, queued: queued.length })}</p></div>
-      {active.length + queued.length + paused.length > 1 ? <div className="flex flex-wrap gap-2">
-        {active.length + queued.length > 0 ? <Button size="sm" disabled={blocked} onClick={() => void execute('pause', [...queued, ...active])}>{t('Apps.downloads.pauseAll')}</Button> : null}
-        {paused.length > 0 ? <Button size="sm" disabled={blocked} onClick={() => void execute('resume', paused)}>{t('Apps.downloads.resumeAll')}</Button> : null}
-      </div> : null}
-    </header>
-    <ScrollArea className="min-h-0 flex-1" contentClassName="px-4 pb-4">
+    <DesktopStageContent
+      header={(
+        <header className="flex shrink-0 flex-wrap items-start justify-between gap-3 py-4">
+          <div><h1 ref={pageHeadingRef} tabIndex={-1} className="desktop-module-title outline-none">{t('Apps.downloads.title')}</h1>
+            <p className="mt-1 text-xs leading-5 text-[var(--nimi-text-secondary)]">{t('Apps.downloads.summary', { downloading: active.length, processing: processing.length, queued: queued.length })}</p></div>
+          {active.length + queued.length + paused.length > 1 ? <div className="flex flex-wrap gap-2">
+            {active.length + queued.length > 0 ? <Button size="sm" disabled={blocked} onClick={() => void execute('pause', [...queued, ...active])}>{t('Apps.downloads.pauseAll')}</Button> : null}
+            {paused.length > 0 ? <Button size="sm" disabled={blocked} onClick={() => void execute('resume', paused)}>{t('Apps.downloads.resumeAll')}</Button> : null}
+          </div> : null}
+        </header>
+      )}
+    >
       {downloads.status === 'unavailable' ? <InlineAlert tone="warning" className="mb-4" action={<Button size="sm" onClick={() => void downloads.observer.refresh()}>{t('Apps.downloads.refresh')}</Button>}>{t('Apps.downloads.disconnected')}</InlineAlert> : null}
       {actionErrors.length ? <InlineAlert tone="danger" className="mb-4"><p>{t('Apps.downloads.controlFailed')}</p><ul>{actionErrors.map((error, index) => <li className="break-words text-xs" key={index}>{error}</li>)}</ul></InlineAlert> : null}
       {sourceError ? <InlineAlert tone="warning" className="mb-4">{sourceError}</InlineAlert> : null}
@@ -331,15 +335,15 @@ export function AppsDownloadsView({ downloads, entries, onViewApp, onRetry }: {
             setRecentOpen(!showRecent);
           }}>{t('Apps.downloads.recent', { count: recent.length })}</Button></h2>
           <div id="app-download-recent" hidden={!showRecent}>
-            {showRecent ? <Surface tone="card" padding="none" className="mt-2 overflow-hidden rounded-lg">
+            {showRecent ? <DesktopRecessedWell padding="none" className="mt-2 overflow-hidden">
               <ul>
                 {recent.map((job) => row(job))}
               </ul>
-            </Surface> : null}
+            </DesktopRecessedWell> : null}
           </div>
         </section> : null}
       </div>
-    </ScrollArea>
+    </DesktopStageContent>
     <ConfirmDialog open={cancelJob !== null} title={t(cancelJob?.sourceClass === AppPackageSourceClass.USER_IMPORTED ? 'Apps.localImport.cancelTitle' : 'Apps.downloads.cancelTitle')} confirmTone="danger"
       message={cancelJob ? t(cancelJob.sourceClass === AppPackageSourceClass.USER_IMPORTED ? 'Apps.localImport.cancelMessage' : 'Apps.downloads.cancelMessage', { app: jobName(cancelJob), size: formatBytes(Number(cancelJob.bytesCompleted)) }) : ''}
       confirmLabel={t(cancelJob?.sourceClass === AppPackageSourceClass.USER_IMPORTED ? 'Apps.localImport.confirmCancel' : 'Apps.downloads.confirmCancel')} cancelLabel={t('Apps.downloads.keepTask')} loading={busy}

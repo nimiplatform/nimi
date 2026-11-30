@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { NimiTabs } from '@nimiplatform/kit/ui';
 import type { SourceDetailData } from './source-detail-model.js';
 import { CharacterProfileText } from './source-detail-character-content.js';
 import { CharacterDialogue, CharacterDialogueExchange } from './source-detail-character-dialogue.js';
@@ -22,24 +23,22 @@ export function CharacterFirstMeeting({ source }: { source: SourceDetailData }) 
         <h2 className="text-base font-semibold tracking-[-0.01em] text-[var(--nimi-text-primary)]">{t('SourceDetail.worldCharacter.firstMeetingTitle')}</h2>
         {!multiple && scene ? <span className="text-xs text-[var(--nimi-text-muted)]">{scene.title}</span> : null}
       </div>
-      {multiple ? <div role="tablist" aria-label={t('SourceDetail.worldCharacter.firstMeetingTitle')}
-        data-testid="world-character-meeting-tabs" className="mt-3 flex max-w-full items-center gap-5 overflow-x-auto border-b border-[var(--nimi-border-subtle)]"
-        onKeyDown={event => {
-          const next = event.key === 'ArrowRight' ? (selected + 1) % scenes.length
-            : event.key === 'ArrowLeft' ? (selected + scenes.length - 1) % scenes.length
-              : event.key === 'Home' ? 0 : event.key === 'End' ? scenes.length - 1 : null;
-          if (next === null) return;
-          event.preventDefault();
-          setSelectedId(scenes[next]!.sceneId);
-          event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-        }}>
-        {scenes.map((item, index) => <button key={item.sceneId} type="button" role="tab"
-          id={`${id}-tab-${index}`} aria-selected={index === selected} aria-controls={`${id}-panel`}
-          tabIndex={index === selected ? 0 : -1} onClick={() => setSelectedId(item.sceneId)}
-          className={`-mb-px shrink-0 border-b-2 pb-2.5 text-[0.8125rem] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)] ${index === selected ? 'border-[var(--nimi-text-primary)] font-semibold text-[var(--nimi-text-primary)]' : 'border-transparent font-medium text-[var(--nimi-text-muted)] hover:text-[var(--nimi-text-primary)]'}`}>
-          {item.title}
-        </button>)}
-      </div> : null}
+      {multiple ? (
+        <div data-testid="world-character-meeting-tabs" className="mt-3">
+          <NimiTabs
+            ariaLabel={t('SourceDetail.worldCharacter.firstMeetingTitle')}
+            value={scene?.sceneId ?? ''}
+            onValueChange={setSelectedId}
+            className="max-w-full overflow-x-auto"
+            items={scenes.map((item, index) => ({
+              value: item.sceneId,
+              label: item.title,
+              id: `${id}-tab-${index}`,
+              ariaControls: `${id}-panel`,
+            }))}
+          />
+        </div>
+      ) : null}
       <div key={scene?.sceneId ?? 'scenario'} id={`${id}-panel`} role={multiple ? 'tabpanel' : undefined}
         aria-labelledby={multiple ? `${id}-tab-${selected}` : undefined} tabIndex={multiple ? 0 : undefined}
         className="mt-4 grid min-w-0 gap-4 focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]">

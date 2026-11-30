@@ -1,6 +1,6 @@
 import { formatBytes } from '../../components/download-format.js';
 import { useState } from 'react';
-import { Tooltip } from '@nimiplatform/kit/ui';
+import { Button, EmptyState, Tooltip } from '@nimiplatform/kit/ui';
 import type { NimiRuntimeModelAssetRecord, NimiRuntimeLocalVerifiedAssetDescriptor } from '@nimiplatform/sdk/runtime';
 import { useDesktopI18nResource } from '../../i18n/i18n-context';
 
@@ -62,7 +62,7 @@ function ChevronDownIcon({ className = '' }: { className?: string }) {
 }
 
 const SECONDARY_ACTION_CLASS = 'inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-[var(--nimi-text-secondary)] transition-colors hover:bg-[color-mix(in_srgb,var(--nimi-text-primary)_8%,transparent)] hover:text-[var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] enabled:active:scale-[var(--nimi-motion-pressed-scale)] disabled:opacity-50';
-const CARD_CLASS = 'rounded-2xl bg-[var(--nimi-surface-card)] shadow-[var(--nimi-elevation-base)] ring-1 ring-[var(--nimi-border-subtle)]';
+const CARD_CLASS = 'rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] shadow-none';
 const META_SEPARATOR = ' · ';
 
 export function LocalModelCenterInstalledAssetsSection(props: InstalledAssetsSectionProps) {
@@ -125,50 +125,35 @@ export function LocalModelCenterInstalledAssetsSection(props: InstalledAssetsSec
           </span>
           {[0, 1].map((row) => (
             <div key={row} className={`${CARD_CLASS} flex items-center gap-3 px-4 py-4`} aria-hidden="true">
-              <div className="h-10 w-10 animate-pulse motion-reduce:animate-none rounded-xl bg-[var(--nimi-surface-subtle)]" />
+              <div className="h-10 w-10 animate-pulse motion-reduce:animate-none rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-active)]" />
               <div className="flex-1 space-y-2">
-                <div className="h-3.5 w-1/3 animate-pulse motion-reduce:animate-none rounded bg-[var(--nimi-surface-subtle)]" />
-                <div className="h-3 w-1/5 animate-pulse motion-reduce:animate-none rounded bg-[var(--nimi-surface-subtle)]" />
+                <div className="h-3.5 w-1/3 animate-pulse motion-reduce:animate-none rounded bg-[var(--nimi-surface-active)]" />
+                <div className="h-3 w-1/5 animate-pulse motion-reduce:animate-none rounded bg-[var(--nimi-surface-active)]" />
               </div>
             </div>
           ))}
         </div>
       ) : visibleAssets.length === 0 ? (
-        <div className={`${CARD_CLASS} px-6 py-12 text-center`}>
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_10%,transparent)] text-[var(--nimi-action-primary-bg)]">
-            {query ? <FolderOpenIcon className="h-6 w-6" /> : <PackageIcon className="h-6 w-6" />}
-          </div>
-          <h3 className="text-base font-semibold text-[var(--nimi-text-primary)]">
-            {query ? t('runtimeConfig.localModelCenter.noMatchingAssets') : t('runtimeConfig.localModelCenter.noInstalledModels', { defaultValue: 'No local assets' })}
-          </h3>
-          {!query ? (
-            <p className="mx-auto mt-1.5 max-w-sm text-sm text-[var(--nimi-text-muted)]">
-              {t('runtimeConfig.localModelCenter.noModelAssetsDescription', { defaultValue: 'Download models from Discover or import your own files.' })}
-            </p>
-          ) : null}
-          {!query && (props.onOpenDiscover || props.onImportFile) ? (
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+        <EmptyState
+          className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] py-8 shadow-none"
+          icon={query ? <FolderOpenIcon className="h-5 w-5" /> : <PackageIcon className="h-5 w-5" />}
+          title={query ? t('runtimeConfig.localModelCenter.noMatchingAssets') : t('runtimeConfig.localModelCenter.noInstalledModels', { defaultValue: 'No local assets' })}
+          description={!query ? t('runtimeConfig.localModelCenter.noModelAssetsDescription', { defaultValue: 'Download models from Discover or import your own files.' }) : undefined}
+          action={!query && (props.onOpenDiscover || props.onImportFile) ? (
+            <div className="flex flex-wrap items-center justify-center gap-2">
               {props.onOpenDiscover ? (
-                <button
-                  type="button"
-                  onClick={props.onOpenDiscover}
-                  className="inline-flex min-h-9 items-center rounded-full bg-[var(--nimi-action-primary-bg)] px-4 text-sm font-medium text-[var(--nimi-action-primary-text)] transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] active:scale-[var(--nimi-motion-pressed-scale)]"
-                >
+                <Button size="sm" tone="primary" onClick={props.onOpenDiscover}>
                   {t('runtimeConfig.localModelCenter.emptyDiscoverAction', { defaultValue: 'Discover models' })}
-                </button>
+                </Button>
               ) : null}
               {props.onImportFile ? (
-                <button
-                  type="button"
-                  onClick={props.onImportFile}
-                  className="inline-flex min-h-9 items-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-4 text-sm font-medium text-[var(--nimi-text-secondary)] transition-colors hover:text-[var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] active:scale-[var(--nimi-motion-pressed-scale)]"
-                >
+                <Button size="sm" tone="secondary" onClick={props.onImportFile}>
                   {t('runtimeConfig.localModelCenter.importModelFile', { defaultValue: 'Import Model File' })}
-                </button>
+                </Button>
               ) : null}
             </div>
-          ) : null}
-        </div>
+          ) : undefined}
+        />
       ) : (
         <div className="space-y-2">
           {visibleAssets.map((asset) => {
@@ -267,7 +252,7 @@ export function LocalModelCenterInstalledAssetsSection(props: InstalledAssetsSec
                   </div>
                 </div>
                 {detailsVisible ? (
-                  <div className="mt-3 rounded-xl bg-[var(--nimi-surface-subtle)] px-4 py-3" data-testid="runtime-model-asset-details">
+                  <div className="mt-3 border-t border-[var(--nimi-border-subtle)] pt-3" data-testid="runtime-model-asset-details">
                     <p className="text-xs font-semibold text-[var(--nimi-text-muted)]">
                       {t('runtimeConfig.localModelCenter.developerInfo', { defaultValue: 'Developer Info' })}
                     </p>

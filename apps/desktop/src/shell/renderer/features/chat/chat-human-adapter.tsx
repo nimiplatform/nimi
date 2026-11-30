@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import type { DesktopI18nResource } from '../../i18n/desktop-i18n.js';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
 import { logRendererEvent } from '@nimiplatform/kit/telemetry';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { useRealmHumanChatData } from './data/realm-human-chat-data-context.js';
 import {
   HumanCanonicalComposer,
@@ -26,10 +27,6 @@ import {
 import type { DesktopConversationModeHost } from './chat-shared-mode-host-types';
 import { useAppStore, type AuthStatus } from '../../app-shell/providers/app-store';
 import setupLogoImage from '../../assets/logo.png';
-
-import {
-  RuntimeInspectCard,
-} from './chat-runtime-inspect-content';
 
 const ChatSettingsPanel = lazy(async () => {
   const mod = await import('./chat-shared-settings-panel');
@@ -265,11 +262,17 @@ export function useHumanConversationModeHost(
           <ChatSettingsPanel
             mode="human"
             diagnosticsContent={(
-              <RuntimeInspectCard
-                label={t('Chat.diagnosticsSessionLabel', { defaultValue: 'Session' })}
-                value={`${canonicalSurface.diagnosticsSummary.messageCount}`}
-                detail={t('Chat.voiceInspectReady', { defaultValue: 'Ready to play' })}
-              />
+              <DesktopRecessedWell padding="sm" className="px-3 py-3">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--nimi-text-muted)]">
+                  {t('Chat.diagnosticsSessionLabel', { defaultValue: 'Session' })}
+                </div>
+                <div className="mt-2 text-sm font-semibold text-[var(--nimi-text-primary)]">
+                  {`${canonicalSurface.diagnosticsSummary.messageCount}`}
+                </div>
+                <div className="mt-1 whitespace-pre-wrap text-xs leading-5 text-[var(--nimi-text-secondary)]">
+                  {t('Chat.voiceInspectReady', { defaultValue: 'Ready to play' })}
+                </div>
+              </DesktopRecessedWell>
             )}
           />
         ) : (

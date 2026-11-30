@@ -453,8 +453,8 @@ export const CanonicalMessageBubble = memo(function CanonicalMessageBubble({
             controls
             preload="none"
             className={`${displayContext === 'stage'
-              ? 'h-full w-full object-contain bg-slate-950'
-              : 'max-h-[360px] w-full bg-black'}`}
+              ? 'h-full w-full object-contain bg-[var(--nimi-surface-canvas)]'
+              : 'max-h-[360px] w-full bg-[var(--nimi-surface-panel)]'}`}
             style={stageMediaFrameStyle}
             externalPosterUrl={String(metadata.previewUrl || '') || undefined}
             onLoadedMetadata={(event) => {
@@ -545,7 +545,10 @@ export const CanonicalMessageBubble = memo(function CanonicalMessageBubble({
           <DialogTitle className="sr-only">{copyResolved.bubbleImagePreviewTitle}</DialogTitle>
           <IconButton
             onClick={closeImagePreview}
-            className="absolute right-3 top-3 z-[1] h-10 w-10 rounded-full bg-black/60 text-2xl text-white shadow-lg hover:bg-black/75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className={cn(
+              'absolute right-3 top-3 z-[1] h-10 w-10 rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-overlay)] text-2xl text-[var(--nimi-text-primary)] shadow-[var(--nimi-elevation-floating)] hover:bg-[var(--nimi-surface-card)]',
+              FOCUS_RING_CLASS_NAME,
+            )}
             aria-label={copyResolved.bubbleCloseImagePreviewLabel}
             icon={<span aria-hidden>×</span>}
           />
@@ -560,8 +563,8 @@ export const CanonicalMessageBubble = memo(function CanonicalMessageBubble({
               if (openMediaOriginal) await openMediaOriginal(next.originalUrl);
               else window.open(next.originalUrl, '_blank', 'noopener,noreferrer');
             } catch { setOriginalDownloadFailed(true); }
-          }} className={cn('absolute bottom-3 left-3 rounded bg-black/70 px-3 py-2 text-sm text-white', FOCUS_RING_CLASS_NAME)}>{copyResolved.bubbleDownloadOriginalLabel}</a> : null}
-          {originalDownloadFailed ? <p role="alert" className="absolute bottom-14 left-3 rounded bg-black/70 px-3 py-2 text-sm text-white">{copyResolved.bubbleDownloadFailedLabel}</p> : null}
+          }} className={cn('absolute bottom-3 left-3 rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-overlay)] px-3 py-2 text-[length:var(--nimi-type-body-size)] text-[var(--nimi-text-primary)] shadow-[var(--nimi-elevation-base)] hover:bg-[var(--nimi-surface-card)]', FOCUS_RING_CLASS_NAME)}>{copyResolved.bubbleDownloadOriginalLabel}</a> : null}
+          {originalDownloadFailed ? <p role="alert" className="absolute bottom-14 left-3 rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-status-danger-soft-border)] bg-[var(--nimi-surface-overlay)] px-3 py-2 text-[length:var(--nimi-type-body-size)] text-[var(--nimi-status-danger-soft-text)] shadow-[var(--nimi-elevation-base)]">{copyResolved.bubbleDownloadFailedLabel}</p> : null}
           {mediaUri ? (
             <MediaImage delivery={mediaDelivery} externalUrl={mediaUri} purpose="detail" sizes="calc(100vw - 3rem)" refresh={refreshMedia} alt={message.text || copyResolved.bubbleImageLabel} className="max-h-[calc(100vh-3rem)] max-w-[calc(100vw-3rem)] rounded-2xl object-contain shadow-2xl" />
           ) : null}

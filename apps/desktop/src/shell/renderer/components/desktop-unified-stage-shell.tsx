@@ -1,0 +1,253 @@
+import {
+  ScrollArea,
+  Surface,
+  cn,
+  type ScrollAreaFadeEdges,
+} from '@nimiplatform/kit/ui';
+import type { ComponentPropsWithoutRef, ElementType, ReactNode, Ref } from 'react';
+
+/**
+ * Shared centered content column class locked to `--nimi-home-content-max-w`
+ * (1040px) with consistent horizontal padding and container query boundary.
+ */
+export const DESKTOP_STAGE_CONTENT_COLUMN_CLASS =
+  '@container mx-auto w-full max-w-[var(--nimi-home-content-max-w)] min-w-0 px-6';
+
+export type DesktopUnifiedStageCardProps = {
+  children: ReactNode;
+  className?: string;
+  dataTestId?: string;
+  'data-testid'?: string;
+};
+
+/**
+ * Single motionless outer card mounted once in MainLayoutView beside the
+ * primary rail and below the seamless 40px NimiAppChrome.
+ */
+export function DesktopUnifiedStageCard({
+  children,
+  className,
+  dataTestId,
+  'data-testid': attrTestId,
+}: DesktopUnifiedStageCardProps) {
+  return (
+    <Surface
+      tone="card"
+      material="solid"
+      elevation="base"
+      padding="none"
+      data-testid={attrTestId ?? dataTestId ?? 'desktop-unified-stage-card'}
+      className={cn(
+        'desktop-unified-stage-card flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] shadow-none',
+        className,
+      )}
+    >
+      {children}
+    </Surface>
+  );
+}
+
+export type DesktopUnifiedStageLayoutProps = {
+  /** Present for Layout A (`Sidebar + Content`); omit for Layout B (`Content Only`). */
+  sidebar?: ReactNode;
+  children: ReactNode;
+  className?: string;
+  contentPaneClassName?: string;
+  dataTestId?: string;
+  'data-testid'?: string;
+  ref?: Ref<HTMLDivElement>;
+};
+
+/**
+ * Canonical 2-layout frame inside DesktopUnifiedStageCard:
+ * - Layout A (`Sidebar + Content`): joined left sidebar + right content column.
+ * - Layout B (`Content Only`): full-width content column.
+ */
+export function DesktopUnifiedStageLayout({
+  sidebar,
+  children,
+  className,
+  contentPaneClassName,
+  dataTestId,
+  'data-testid': attrTestId,
+  ref,
+}: DesktopUnifiedStageLayoutProps) {
+  const testId = attrTestId ?? dataTestId;
+  if (sidebar) {
+    return (
+      <div
+        ref={ref}
+        data-testid={testId}
+        data-stage-layout="sidebar-content"
+        className={cn('desktop-module-workspace flex h-full min-h-0 min-w-0 flex-1 overflow-hidden', className)}
+      >
+        {sidebar}
+        <div
+          className={cn(
+            'desktop-stage-pane flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
+            contentPaneClassName,
+          )}
+        >
+          {children}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      ref={ref}
+      data-testid={testId}
+      data-stage-layout="content-only"
+      className={cn(
+        'desktop-stage-pane flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
+        className,
+        contentPaneClassName,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+export type DesktopStageContentProps = {
+  children: ReactNode;
+  /** Optional header pinned above the scrollable content, locked to the same max-width column. */
+  header?: ReactNode;
+  /** Optional footer pinned below the scrollable content, locked to the same max-width column. */
+  footer?: ReactNode;
+  className?: string;
+  headerClassName?: string;
+  footerClassName?: string;
+  viewportClassName?: string;
+  contentClassName?: string;
+  /** Ref forwarded to the ScrollArea viewport for scroll control. */
+  scrollRef?: Ref<HTMLDivElement>;
+  /** Keeps the inner content flex column at least full viewport height (e.g. centered Home/Chat). */
+  fillHeight?: boolean;
+  /** Bypass ScrollArea when a child owns its own canonical scroll viewport (e.g. transcript). */
+  disableScroll?: boolean;
+  fadeEdges?: ScrollAreaFadeEdges;
+  dataTestId?: string;
+  'data-testid'?: string;
+};
+
+/**
+ * Single scrollable content column inside DesktopUnifiedStageLayout locked to
+ * `--nimi-home-content-max-w` (1040px) with consistent horizontal padding.
+ */
+export function DesktopStageContent({
+  children,
+  header,
+  footer,
+  className,
+  headerClassName,
+  footerClassName,
+  viewportClassName,
+  contentClassName,
+  scrollRef,
+  fillHeight = false,
+  disableScroll = false,
+  fadeEdges,
+  dataTestId,
+  'data-testid': attrTestId,
+}: DesktopStageContentProps) {
+  const testId = attrTestId ?? dataTestId;
+  return (
+    <div
+      data-testid={testId}
+      className={cn('desktop-stage-content flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', className)}
+    >
+      {header ? (
+        <div className={cn('shrink-0', headerClassName)}>
+          <div className={cn(DESKTOP_STAGE_CONTENT_COLUMN_CLASS, 'pt-5')}>{header}</div>
+        </div>
+      ) : null}
+
+      {disableScroll ? (
+        <div
+          className={cn(
+            DESKTOP_STAGE_CONTENT_COLUMN_CLASS,
+            'flex min-h-0 flex-1 flex-col',
+            header ? 'pt-4' : 'pt-5',
+            footer ? 'pb-0' : 'pb-6',
+            contentClassName,
+          )}
+        >
+          {children}
+        </div>
+      ) : (
+        <ScrollArea
+          viewportRef={scrollRef}
+          fadeEdges={fadeEdges}
+          className="min-h-0 min-w-0 flex-1"
+          viewportClassName={cn(
+            'bg-transparent',
+            fillHeight ? '[&>div]:!flex [&>div]:min-h-full [&>div]:flex-col' : '[&>div]:!block',
+            viewportClassName,
+          )}
+          contentClassName={cn(
+            DESKTOP_STAGE_CONTENT_COLUMN_CLASS,
+            header ? 'pt-4' : 'pt-5',
+            'pb-8',
+            fillHeight && 'flex flex-1 flex-col',
+            contentClassName,
+          )}
+        >
+          {children}
+        </ScrollArea>
+      )}
+
+      {footer ? (
+        <div className={cn('shrink-0', footerClassName)}>
+          <div className={cn(DESKTOP_STAGE_CONTENT_COLUMN_CLASS, 'pb-4')}>{footer}</div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export type DesktopRecessedWellProps<T extends ElementType = 'div'> = {
+  as?: T;
+  padding?: 'none' | 'sm' | 'md' | 'lg';
+  interactive?: boolean;
+  active?: boolean;
+  className?: string;
+  children?: ReactNode;
+  dataTestId?: string;
+  'data-testid'?: string;
+} & Omit<ComponentPropsWithoutRef<T>, 'as' | 'children' | 'className'>;
+
+/**
+ * Recessed group surface inside the solid DesktopUnifiedStageCard, pairing
+ * `--nimi-surface-panel` with a single `1px` `--nimi-border-subtle` hairline
+ * symmetrically across Light and Dark themes.
+ */
+export function DesktopRecessedWell<T extends ElementType = 'div'>({
+  as,
+  padding = 'md',
+  interactive = false,
+  active = false,
+  className,
+  children,
+  dataTestId,
+  'data-testid': attrTestId,
+  ...rest
+}: DesktopRecessedWellProps<T>) {
+  const surfaceProps = {
+    as: (as ?? 'div') as ElementType,
+    tone: 'panel' as const,
+    material: 'solid' as const,
+    elevation: 'base' as const,
+    padding,
+    interactive,
+    active,
+    'data-testid': attrTestId ?? dataTestId,
+    className: cn(
+      'desktop-recessed-well rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] shadow-none',
+      className,
+    ),
+    ...rest,
+  };
+  return <Surface {...surfaceProps}>{children}</Surface>;
+}

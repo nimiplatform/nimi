@@ -2,8 +2,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEven
 import { useTranslation } from 'react-i18next';
 import { parseNimiPortableAIProfile, type NimiPortableAIProfile } from '@nimiplatform/sdk/ai';
 import type { NimiDesktopPortableAIProfileCatalogRecord } from '@nimiplatform/sdk/runtime';
-import { capabilityIcon, Button, IconButton, InlineAlert, OverlayShell, TextareaField, TextField, cn } from '@nimiplatform/kit/ui';
-import { CheckCircle2, ClipboardPaste, FileText, FileUp, ShieldCheck, X } from 'lucide-react';
+import { capabilityIcon, Button, InlineAlert, OverlayShell, ScrollShell, TextareaField, TextField, cn } from '@nimiplatform/kit/ui';
+import { CheckCircle2, ClipboardPaste, FileText, FileUp, ShieldCheck } from 'lucide-react';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { groupCapabilities } from './runtime-capability-presentation.js';
 import { displayRuntimeConfigCapabilityLabel } from './runtime-config-capability-labels.js';
@@ -153,7 +153,8 @@ export function ProfileImportWizard(props: ProfileImportWizardProps) {
       open kind="dialog" size="sm"
       onClose={busy ? undefined : props.onClose}
       closeOnBackdrop={!busy}
-      title={<span className="block pr-10">{t('runtimeConfig.profiles.importLibraryTitle', { defaultValue: 'Import setup' })}</span>}
+      closeLabel={t('Common.close', { defaultValue: 'Close' })}
+      title={t('runtimeConfig.profiles.importLibraryTitle', { defaultValue: 'Import setup' })}
       contentClassName={reviewing ? undefined : 'pb-6'}
       data-testid="runtime-portable-profile-wizard"
       footer={reviewing ? (
@@ -214,26 +215,28 @@ export function ProfileImportWizard(props: ProfileImportWizardProps) {
             <h3 id={usesId} className="pb-1 text-xs font-normal text-[var(--nimi-text-secondary)]">
               {t('runtimeConfig.profiles.importLibraryIncludes', { defaultValue: 'Includes {{count}} use(s)', count: Object.keys(profile.capabilities).length })}
             </h3>
-            <ul>
-              {groupCapabilities(Object.keys(profile.capabilities)).flatMap((group) => group.items).map((capability) => {
-                const Icon = capabilityIcon(capability);
-                return (
-                  <li key={capability} className="flex items-center gap-3 border-t border-[var(--nimi-border-subtle)] py-2.5">
-                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--nimi-radius-sm)] bg-[var(--nimi-status-info-soft-bg)] text-[var(--nimi-status-info)]">
-                      <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-sm text-[var(--nimi-text-primary)]">
-                      {displayRuntimeConfigCapabilityLabel(capability, t)}
-                    </span>
-                    <span className="shrink-0 text-xs text-[var(--nimi-text-secondary)]">
-                      {profile.capabilities[capability]?.route === 'local'
-                        ? t('runtimeConfig.profiles.importLibraryRouteLocal', { defaultValue: 'On this device' })
-                        : t('runtimeConfig.profiles.importLibraryRouteCloud', { defaultValue: 'Cloud service' })}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+            <ScrollShell className="max-h-60">
+              <ul>
+                {groupCapabilities(Object.keys(profile.capabilities)).flatMap((group) => group.items).map((capability) => {
+                  const Icon = capabilityIcon(capability);
+                  return (
+                    <li key={capability} className="flex items-center gap-3 border-t border-[var(--nimi-border-subtle)] py-2.5">
+                      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[var(--nimi-radius-sm)] bg-[var(--nimi-status-info-soft-bg)] text-[var(--nimi-status-info)]">
+                        <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-sm text-[var(--nimi-text-primary)]">
+                        {displayRuntimeConfigCapabilityLabel(capability, t)}
+                      </span>
+                      <span className="shrink-0 text-xs text-[var(--nimi-text-secondary)]">
+                        {profile.capabilities[capability]?.route === 'local'
+                          ? t('runtimeConfig.profiles.importLibraryRouteLocal', { defaultValue: 'On this device' })
+                          : t('runtimeConfig.profiles.importLibraryRouteCloud', { defaultValue: 'Cloud service' })}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </ScrollShell>
           </section>
           {failure}
         </div>
@@ -347,15 +350,6 @@ export function ProfileImportWizard(props: ProfileImportWizardProps) {
           </div>
         </div>
       )}
-      <IconButton
-        size="sm"
-        aria-label={t('Common.close', { defaultValue: 'Close' })}
-        icon={<X size={16} aria-hidden="true" />}
-        disabled={busy}
-        onClick={props.onClose}
-        className="absolute right-5 top-5"
-        data-testid="runtime-profile-import-close"
-      />
     </OverlayShell>
   );
 }

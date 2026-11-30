@@ -1,7 +1,8 @@
 import { useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, InlineAlert, NimiText, Surface } from '@nimiplatform/kit/ui';
+import { Button, InlineAlert, NimiText } from '@nimiplatform/kit/ui';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 
 type StorageUsage = {
@@ -66,7 +67,7 @@ export function EnvironmentDataTab() {
           {t('runtimeConfig.environment.dataLoadFailed', { defaultValue: 'Storage information is unavailable.' })}
         </InlineAlert>
       ) : null}
-      <Surface tone="card" padding="none" className="p-4">
+      <DesktopRecessedWell as="section" padding="md">
         <div className="flex items-start justify-between gap-3">
           <NimiText as="h3" role="card-title">
             {t('runtimeConfig.environment.dataStorageTitle', { defaultValue: 'App data storage (this shell)' })}
@@ -99,16 +100,16 @@ export function EnvironmentDataTab() {
             </NimiText>
           </div>
         </div>
-      </Surface>
+      </DesktopRecessedWell>
 
-      <Surface tone="card" padding="none" className="p-4">
+      <DesktopRecessedWell as="section" padding="md">
         <NimiText as="h3" role="card-title">
           {t('runtimeConfig.environment.dataRootTitle', { defaultValue: 'Data Root' })}
         </NimiText>
         <NimiText role="caption" className="mt-2 block break-all">
           {dataRoot || '-'}
         </NimiText>
-      </Surface>
+      </DesktopRecessedWell>
 
       <button
         type="button"

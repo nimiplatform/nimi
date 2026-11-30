@@ -3,9 +3,11 @@ import { useTranslation } from 'react-i18next';
 import {
   Button,
   ConfirmDialog,
+  EmptyState,
+  IconButton,
   InlineAlert,
   LoadingSkeleton,
-  Surface,
+  NimiTabs,
   ScrollArea,
   OverlayShell,
   SelectField,
@@ -20,6 +22,7 @@ import type {
   NimiIntegrationPermission,
 } from '@nimiplatform/sdk/app';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
+import { DesktopStageContent, DesktopUnifiedStageLayout } from '../../components/desktop-unified-stage-shell.js';
 import { AppArtworkIcon } from '../apps/apps-card-visuals.js';
 import { integrationErrorCode, integrationErrorTranslationKey } from './integration-error.js';
 import { IntegrationErrorNotice } from './integration-error-notice.js';
@@ -576,28 +579,19 @@ export function IntegrationsPanel({
     void run(load);
   };
   return (
-    <div
-      className="desktop-module-workspace"
+    <DesktopUnifiedStageLayout
       data-testid="integrations-panel"
+      sidebar={
+        <IntegrationSidebar
+          targets={snapshot?.targets || []}
+          selected={service}
+          onSelect={selectService}
+          disabled={busy}
+        />
+      }
     >
-      <IntegrationSidebar
-        targets={snapshot?.targets || []}
-        selected={service}
-        onSelect={selectService}
-        disabled={busy}
-      />
-      <Surface
-        as="main"
-        tone="panel"
-        material="glass-regular"
-        padding="none"
-        className="desktop-module-panel flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden border-[var(--nimi-border-subtle)] shadow-[var(--nimi-elevation-base)]"
-      >
-        <ScrollArea
-          className="min-h-0 flex-1"
-          viewportClassName="[&>div]:!block"
-          contentClassName="desktop-module-content"
-        >
+      <DesktopStageContent>
+        <main className="min-w-0">
           <header className="desktop-module-header">
             <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
               <IntegrationServiceIcon kind={service} large className="desktop-module-header-icon [&>img]:size-7" />
@@ -655,15 +649,14 @@ export function IntegrationsPanel({
                   {t('Integrations.addConnection')}
                 </Button>
               ) : null}
-              <Button
+              <IconButton
                 tone="ghost"
                 size="sm"
                 disabled={busy}
                 aria-label={t('Integrations.refresh')}
                 onClick={refreshManagement}
-              >
-                <RefreshCw size={15} />
-              </Button>
+                icon={<RefreshCw size={15} aria-hidden="true" />}
+              />
             </div>
           </header>
           <div className="space-y-3 not-empty:mt-4" aria-live="polite">
@@ -681,54 +674,28 @@ export function IntegrationsPanel({
             ) : null}
           </div>
           {!allCalls && !allPermissions ? (
-            <div
-              className="mt-4 flex gap-4 border-b border-[var(--nimi-border-subtle)]"
-              role="tablist"
-              aria-label={t('Integrations.title')}
-            >
-              {(['permissions', 'calls', 'settings'] as const).map((item) => (
-                <button
-                  type="button"
-                  key={item}
-                  id={`integration-tab-${item}`}
-                  role="tab"
-                  aria-selected={tab === item}
-                  aria-controls="integration-content"
-                  onClick={() => setTab(item)}
-                  onKeyDown={(event) => {
-                    const tabs = ['permissions', 'calls', 'settings'] as const;
-                    const index = tabs.indexOf(item);
-                    const next =
-                      event.key === 'ArrowRight'
-                        ? (index + 1) % 3
-                        : event.key === 'ArrowLeft'
-                          ? (index + 2) % 3
-                          : event.key === 'Home'
-                            ? 0
-                            : event.key === 'End'
-                              ? 2
-                              : -1;
-                    if (next >= 0) {
-                      event.preventDefault();
-                      setTab(tabs[next]!);
-                      document.getElementById(`integration-tab-${tabs[next]}`)?.focus();
-                    }
-                  }}
-                  tabIndex={tab === item ? 0 : -1}
-                  className={`border-b-2 pb-3 pt-2 text-sm transition-[color,border-color,transform] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] ${tab === item ? 'border-[var(--nimi-action-primary-bg)] font-medium text-[var(--nimi-action-primary-bg)]' : 'border-transparent text-[var(--nimi-text-secondary)]'}`}
-                >
-                  {t(
-                    `Integrations.${{ permissions: 'applicationPermissions', calls: 'usageRecords', settings: 'connectionInfo' }[item]}`,
-                  )}
-                </button>
-              ))}
-            </div>
+            <NimiTabs
+              className="mt-4"
+              ariaLabel={t('Integrations.title')}
+              value={tab}
+              onValueChange={(nextValue) => {
+                if (nextValue === 'permissions' || nextValue === 'calls' || nextValue === 'settings') {
+                  setTab(nextValue);
+                }
+              }}
+              items={(['permissions', 'calls', 'settings'] as const).map((item) => ({
+                value: item,
+                id: `integration-tab-${item}`,
+                ariaControls: 'integration-content',
+                label: t(
+                  `Integrations.${{ permissions: 'applicationPermissions', calls: 'usageRecords', settings: 'connectionInfo' }[item]}`,
+                ),
+              }))}
+            />
           ) : null}
-          <Surface
-            tone="card"
-            padding="none"
+          <div
             id="integration-content"
-            className="desktop-module-card mt-4"
+            className="mt-5"
             role={!allCalls && !allPermissions ? 'tabpanel' : undefined}
             aria-labelledby={!allCalls && !allPermissions ? `integration-tab-${tab}` : undefined}
           >
@@ -760,29 +727,26 @@ export function IntegrationsPanel({
                 onRevoke={revokePermission}
               />
             ) : !target ? (
-              <div className="py-14 text-center">
-                <h2 className="text-lg font-semibold">
-                  {t(
-                    serviceTargets.length
-                      ? 'Integrations.selectExistingTarget'
-                      : 'Integrations.noServiceConnection',
-                    { service: serviceLabel(service, t) },
-                  )}
-                </h2>
-                <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-[var(--nimi-text-secondary)]">
-                  {t(service === 'app' ? 'Integrations.appProviderHelp' : 'Integrations.description')}
-                </p>
-                {canConnect ? (
+              <EmptyState
+                className="desktop-recessed-well bg-[var(--nimi-surface-panel)] shadow-none"
+                icon={<IntegrationServiceIcon kind={service} frameless />}
+                title={t(
+                  serviceTargets.length
+                    ? 'Integrations.selectExistingTarget'
+                    : 'Integrations.noServiceConnection',
+                  { service: serviceLabel(service, t) },
+                )}
+                description={t(service === 'app' ? 'Integrations.appProviderHelp' : 'Integrations.description')}
+                action={canConnect ? (
                   <Button
-                    className="mt-5"
                     tone="primary"
                     disabled={busy || setupActive}
                     onClick={() => openConnection()}
                   >
                     {t('Integrations.connect')}
                   </Button>
-                ) : null}
-              </div>
+                ) : undefined}
+              />
             ) : tab === 'calls' ? (
               <IntegrationCallsView
                 key={target.targetRef}
@@ -828,14 +792,15 @@ export function IntegrationsPanel({
                 onRevoke={revokePermission}
               />
             )}
-          </Surface>
-        </ScrollArea>
-      </Surface>
+          </div>
+        </main>
+      </DesktopStageContent>
       <OverlayShell
         open={setupOpen}
         kind="drawer"
         size="sm"
         closeOnBackdrop
+        showCloseButton={false}
         onClose={closeConnection}
         title={
           <div className="flex items-center justify-between gap-3">
@@ -847,16 +812,15 @@ export function IntegrationsPanel({
                 })}
               </span>
             </span>
-            <Button
+            <IconButton
               tone="ghost"
               size="sm"
               className="-mr-2 shrink-0"
               aria-label={t('Integrations.close')}
               disabled={busy}
               onClick={closeConnection}
-            >
-              <X size={18} />
-            </Button>
+              icon={<X size={16} aria-hidden="true" />}
+            />
           </div>
         }
         description={
@@ -1213,22 +1177,22 @@ export function IntegrationsPanel({
         kind="drawer"
         size="sm"
         closeOnBackdrop
+        showCloseButton={false}
         onClose={() => {
           if (!busy) setPermissionOpen(false);
         }}
         title={
           <div className="flex items-center justify-between gap-3">
             <span>{t(editingConsumerRef ? 'Integrations.editPermissions' : 'Integrations.authorizeApp')}</span>
-            <Button
+            <IconButton
               tone="ghost"
               size="sm"
               className="-mr-2 shrink-0"
               aria-label={t('Integrations.close')}
               disabled={busy}
               onClick={() => setPermissionOpen(false)}
-            >
-              <X size={18} />
-            </Button>
+              icon={<X size={16} aria-hidden="true" />}
+            />
           </div>
         }
         panelClassName="flex flex-col"
@@ -1264,18 +1228,21 @@ export function IntegrationsPanel({
         <ScrollArea className="min-h-0 flex-1" contentClassName="px-6 py-2">
           {error ? <InlineAlert tone="warning"><IntegrationErrorNotice {...error} /></InlineAlert> : null}
           {target && !editingConsumerRef && !permissionConsumers.length ? (
-            <div className="px-4 py-12 text-center">
-              <ShieldCheck size={28} aria-hidden="true" className="mx-auto mb-4 text-[var(--nimi-text-muted)]" />
-              <h2 className="text-base font-semibold">{t('Integrations.noAppsToAuthorize')}</h2>
-              <p className="mt-3 text-sm leading-6 text-[var(--nimi-text-secondary)]">
-                {t(snapshot?.consumers.length ? 'Integrations.allAppsAuthorized' : 'Integrations.noEligibleApps')}
-              </p>
-              {snapshot?.consumers.length ? (
-                <p className="mt-2 text-sm leading-6 text-[var(--nimi-text-secondary)]">
-                  {t('Integrations.editExistingPermissionsHelp')}
-                </p>
-              ) : null}
-            </div>
+            <EmptyState
+              className="mt-2 desktop-recessed-well bg-[var(--nimi-surface-panel)] shadow-none"
+              icon={<ShieldCheck size={20} aria-hidden="true" />}
+              title={t('Integrations.noAppsToAuthorize')}
+              description={
+                <div className="space-y-1.5">
+                  <p>
+                    {t(snapshot?.consumers.length ? 'Integrations.allAppsAuthorized' : 'Integrations.noEligibleApps')}
+                  </p>
+                  {snapshot?.consumers.length ? (
+                    <p>{t('Integrations.editExistingPermissionsHelp')}</p>
+                  ) : null}
+                </div>
+              }
+            />
           ) : target ? (
             <>
               <p className="mb-4 text-sm leading-6 text-[var(--nimi-text-secondary)]">
@@ -1527,6 +1494,6 @@ export function IntegrationsPanel({
         }}
         onClose={() => setConfirming(null)}
       />
-    </div>
+    </DesktopUnifiedStageLayout>
   );
 }

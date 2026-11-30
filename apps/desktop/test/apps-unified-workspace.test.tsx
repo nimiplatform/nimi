@@ -295,7 +295,7 @@ function withDom(run: (dom: JSDOM) => Promise<void>): Promise<void> {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
     url: 'http://127.0.0.1/',
   });
-  const keys = ['window', 'document', 'HTMLElement', 'Node', 'SVGElement', 'DOMRect', 'Event', 'MouseEvent', 'KeyboardEvent', 'CustomEvent'] as const;
+  const keys = ['window', 'document', 'HTMLElement', 'HTMLFormElement', 'Node', 'SVGElement', 'DOMRect', 'Event', 'MouseEvent', 'KeyboardEvent', 'CustomEvent'] as const;
   const previous = new Map<string, PropertyDescriptor | undefined>();
   for (const key of keys) {
     previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key));

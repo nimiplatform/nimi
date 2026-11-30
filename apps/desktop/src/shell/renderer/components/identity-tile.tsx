@@ -8,10 +8,10 @@ import type { LucideIcon } from 'lucide-react';
  * the theme's mid range so the tile reads in light and dark surfaces alike.
  */
 const SIZE_CLASS = Object.freeze({
-  xs: 'size-6 rounded-md text-[11px]',
-  sm: 'size-8 rounded-lg text-xs',
-  md: 'size-10 rounded-xl text-sm',
-  lg: 'size-12 rounded-2xl text-base',
+  xs: 'size-6 rounded-[var(--nimi-radius-sm)] text-[length:var(--nimi-type-caption-size)]',
+  sm: 'size-8 rounded-[var(--nimi-radius-sm)] text-xs',
+  md: 'size-10 rounded-[var(--nimi-radius-md)] text-sm',
+  lg: 'size-12 rounded-[var(--nimi-radius-lg)] text-base',
 } as const);
 
 export type IdentityTileSize = keyof typeof SIZE_CLASS;

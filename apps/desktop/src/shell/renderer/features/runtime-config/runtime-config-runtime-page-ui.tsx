@@ -4,7 +4,8 @@ import { Tooltip, cn } from '@nimiplatform/kit/ui';
 export const TOKEN_TEXT_PRIMARY = 'text-[var(--nimi-text-primary)]';
 export const TOKEN_TEXT_SECONDARY = 'text-[var(--nimi-text-secondary)]';
 export const TOKEN_TEXT_MUTED = 'text-[var(--nimi-text-muted)]';
-export const TOKEN_PANEL_CARD = 'rounded-2xl';
+export const TOKEN_PANEL_CARD =
+  'rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] shadow-none';
 
 export type RuntimeTone = 'neutral' | 'success' | 'warning' | 'danger';
 

@@ -10,8 +10,8 @@ export function SupportDegradedEntry({ recovery }: { recovery?: RecoveryEntryCon
   const [open, setOpen] = useState(false);
   return <>
     <Button tone="secondary" data-testid="support-degraded-entry-trigger" onClick={() => setOpen(true)}>{t('Settings.menuTroubleshooting')}</Button>
-    <OverlayShell open={open} kind="dialog" size="M" onClose={() => setOpen(false)} title={t('Settings.menuTroubleshooting')}
-      dataTestId="support-degraded-overlay" panelClassName="flex max-h-[88vh] flex-col overflow-hidden" contentClassName="flex min-h-0 flex-1 flex-col p-0"
+    <OverlayShell open={open} kind="dialog" size="md" onClose={() => setOpen(false)} closeLabel={t('Common.close')} title={t('Settings.menuTroubleshooting')}
+      data-testid="support-degraded-overlay" panelClassName="flex max-h-[88vh] flex-col overflow-hidden" contentClassName="flex min-h-0 flex-1 flex-col p-0"
       footer={<Button tone="ghost" data-testid="support-degraded-overlay-close" onClick={() => setOpen(false)}>{t('Common.close')}</Button>}>
       <SupportTroubleshooting recovery={recovery ? { ...recovery, onAction: recovery.onAction ? () => { setOpen(false); recovery.onAction!(); } : undefined } : { title: t('Support.homeNotReady') }} />
     </OverlayShell>

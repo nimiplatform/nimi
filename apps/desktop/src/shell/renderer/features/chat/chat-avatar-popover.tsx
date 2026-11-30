@@ -39,7 +39,7 @@ export function ChatAvatarPopover({ open, onOpenChange, placement, onSelect, lab
         event.preventDefault(); cancel(); dismissed.current = false;
         if (placement === 'rail') { onOpenChange(false); onSelect?.(); } else onOpenChange(true);
       }}>{triggerNode}</PopoverTrigger>
-    <PopoverContent side={placement === 'rail' ? 'left' : 'top'} align={placement === 'rail' ? 'center' : 'start'} sideOffset={10}
+    <PopoverContent side={placement === 'rail' ? 'right' : 'top'} align={placement === 'rail' ? 'center' : 'start'} sideOffset={10}
       onMouseEnter={cancel} onMouseLeave={() => schedule(false)}
       onOpenAutoFocus={event => { event.preventDefault(); enter(); }}
       onCloseAutoFocus={event => { event.preventDefault(); if (restoreFocus.current) { trigger.current?.focus(); cancel(); restoreFocus.current = false; } }} className={className}>

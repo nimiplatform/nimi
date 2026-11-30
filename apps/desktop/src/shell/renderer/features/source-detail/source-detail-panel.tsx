@@ -2,6 +2,7 @@ import { useHomeNavigation, useHomeDestination } from '../../app-shell/providers
 import { useDesktopI18nResource } from '../../i18n/i18n-context';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { EmptyState } from '@nimiplatform/kit/ui';
 
 import { useAppStore, useAppStoreApi } from '../../app-shell/providers/app-store';
 import { captureAccountActionScope } from '../../app-shell/providers/account-action-scope.js';
@@ -17,6 +18,7 @@ import { sourceDisplayDetailQueryKey, fetchSourceDisplayDetail } from './source-
 import { SourceDetailView } from './source-detail-view.js';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
+import { DesktopStageContent, DesktopUnifiedStageLayout } from '../../components/desktop-unified-stage-shell.js';
 import type { CharacterSourceRefV3 } from '../realm-source/realm-source-identity.js';
 
 export function SourceDetailPanel({
@@ -197,22 +199,32 @@ export function SourceDetailPanel({
 
   if (!selectedSourceRef) {
     return (
-      <div className="flex flex-1 items-center justify-center text-sm text-[var(--nimi-text-muted)]">
-        {i18n.t('SourceDetail.noSourceSelected', { defaultValue: 'No source selected' })}
-      </div>
+      <DesktopUnifiedStageLayout data-testid="source-detail-panel">
+        <DesktopStageContent fillHeight contentClassName="justify-center">
+          <EmptyState
+            className="desktop-recessed-well bg-[var(--nimi-surface-panel)] shadow-none"
+            title={i18n.t('SourceDetail.noSourceSelected', { defaultValue: 'No source selected' })}
+          />
+        </DesktopStageContent>
+      </DesktopUnifiedStageLayout>
     );
   }
 
   if (!source && !profileQuery.isPending && !profileQuery.isError) {
     return (
-      <div className="flex flex-1 items-center justify-center text-sm text-[var(--nimi-text-muted)]">
-        {i18n.t('SourceDetail.noSourceDataAvailable', { defaultValue: 'No source data available' })}
-      </div>
+      <DesktopUnifiedStageLayout data-testid="source-detail-panel">
+        <DesktopStageContent fillHeight contentClassName="justify-center">
+          <EmptyState
+            className="desktop-recessed-well bg-[var(--nimi-surface-panel)] shadow-none"
+            title={i18n.t('SourceDetail.noSourceDataAvailable', { defaultValue: 'No source data available' })}
+          />
+        </DesktopStageContent>
+      </DesktopUnifiedStageLayout>
     );
   }
 
   return (
-    <>
+    <DesktopUnifiedStageLayout data-testid="source-detail-panel">
       <SourceDetailView
         source={sourceForView!}
         stats={stats}
@@ -234,6 +246,6 @@ export function SourceDetailPanel({
         }}
         onStartChat={matchingPartners.length === 1 && matchingPartners[0]!.lifecycle === AgentLifecycleStatus.ACTIVE ? (initialComposerText) => { void handleStartChat(initialComposerText); } : undefined}
       />
-    </>
+    </DesktopUnifiedStageLayout>
   );
 }

@@ -187,6 +187,30 @@ async function withDetailPanel(
   }
 }
 
+test('cloud detail tabs sit flush on the stage outside recessed cards and edit drawer exposes localized close button', async () => {
+  await withDetailPanel({ isDraft: false }, async ({ dom, clickButton, drawer }) => {
+    const tablist = dom.window.document.querySelector<HTMLElement>('[role="tablist"]');
+    assert.ok(tablist, 'NimiTabs tablist should render for saved connectors');
+    assert.equal(tablist.closest('.desktop-recessed-well'), null, 'tablist must sit flush on the stage, not trapped inside a recessed card');
+    assert.equal(tablist.closest('.desktop-module-card'), null, 'tablist must not sit inside a bordered module card');
+
+    const usageTab = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="cloud-section-tab:usage"]');
+    assert.ok(usageTab);
+    await act(async () => usageTab.click());
+    assert.equal(usageTab.getAttribute('aria-selected'), 'true');
+    const panelId = usageTab.getAttribute('aria-controls');
+    assert.ok(panelId);
+    assert.equal(dom.window.document.getElementById(panelId)?.hidden, false);
+
+    await clickButton('编辑连接');
+    const editor = drawer();
+    assert.ok(editor);
+    const closeBtn = editor.querySelector<HTMLButtonElement>('[data-testid="nimi-overlay-close"]');
+    assert.ok(closeBtn, 'edit drawer should render header close button');
+    assert.equal(closeBtn.getAttribute('aria-label'), '关闭');
+  });
+});
+
 test('cloud edit drawer pins remove and save actions in the footer without repeating removal help text', async () => {
   await withDetailPanel({ isDraft: false }, async ({ dom, clickButton, drawer }) => {
     await clickButton('编辑连接');

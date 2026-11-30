@@ -492,20 +492,20 @@ export function PublicProfileEditor({
   const headerActions = (
     <div className="flex flex-wrap items-center gap-2">
       {profileVisibility && onOpenPrivacy ? (
-        <button
-          type="button"
+        <Button
+          tone="secondary"
+          size="sm"
           onClick={onOpenPrivacy}
           data-testid="profile-visibility-pill"
-          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-1 text-xs text-[var(--nimi-text-secondary)] transition-[transform,border-color,color] duration-150 hover:border-[var(--nimi-field-focus)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
+          leadingIcon={<Shield size={13} className="shrink-0 text-[var(--nimi-text-muted)]" aria-hidden="true" />}
         >
-          <Shield size={13} className="shrink-0 text-[var(--nimi-text-muted)]" aria-hidden="true" />
-          <span>
+          <span className="font-normal text-[var(--nimi-text-secondary)]">
             {t('Profile.visibilityContext', {
               visibility: formatVisibilityLabel(profileVisibility, t),
             })}
           </span>
-          <span className="font-medium text-[var(--nimi-action-primary-bg)]">{t('Profile.adjustPrivacy')}</span>
-        </button>
+          <span className="ml-1.5 font-medium text-[var(--nimi-action-primary-bg)]">{t('Profile.adjustPrivacy')}</span>
+        </Button>
       ) : null}
       <div className={preview ? '' : 'xl:hidden'}>
         <Button
@@ -526,9 +526,9 @@ export function PublicProfileEditor({
       {dirty || saving ? (
         <div
           data-testid="profile-dirty-bar"
-          className="border-t border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-5 py-3"
+          className="border-t border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-6 py-3"
         >
-          <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
+          <div className="mx-auto flex max-w-[var(--nimi-home-content-max-w)] flex-wrap items-center justify-between gap-3">
             <p role="status" className="text-sm font-medium text-[var(--nimi-text-primary)]">
               {dirtySummaryText}
             </p>
@@ -582,25 +582,28 @@ export function PublicProfileEditor({
         open={leaveOpen}
         kind="dialog"
         onClose={() => finishLeave.current?.(false)}
+        closeLabel={t('Common.close')}
         title={t('Profile.leaveTitle')}
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button tone="secondary" disabled={saving} onClick={() => finishLeave.current?.(false)}>
+              {t('Profile.continueEditing')}
+            </Button>
+            <Button tone="danger" disabled={busy} onClick={() => finishLeave.current?.(true)}>
+              {t('Settings.discardAndLeave')}
+            </Button>
+            <Button
+              tone="primary"
+              loading={saving}
+              disabled={busy}
+              onClick={() => { void save().then((ok) => { if (ok) finishLeave.current?.(true); }); }}
+            >
+              {t('Profile.saveAndLeave')}
+            </Button>
+          </div>
+        }
       >
         <p className="text-sm text-[var(--nimi-text-secondary)]">{t('Profile.leaveDescription')}</p>
-        <div className="mt-5 flex flex-wrap gap-2">
-          <Button
-            tone="primary"
-            loading={saving}
-            disabled={busy}
-            onClick={() => { void save().then((ok) => { if (ok) finishLeave.current?.(true); }); }}
-          >
-            {t('Profile.saveAndLeave')}
-          </Button>
-          <Button tone="danger" disabled={busy} onClick={() => finishLeave.current?.(true)}>
-            {t('Settings.discardAndLeave')}
-          </Button>
-          <Button tone="secondary" disabled={saving} onClick={() => finishLeave.current?.(false)}>
-            {t('Profile.continueEditing')}
-          </Button>
-        </div>
         {feedback?.kind === 'error' ? (
           <p role="alert" className="mt-3 text-sm text-[var(--nimi-status-danger)]">{feedback.message}</p>
         ) : null}
@@ -614,7 +617,6 @@ export function PublicProfileEditor({
       description={preview ? t('Profile.previewHint') : t('Profile.pageDescription')}
       status={headerActions}
       footer={footer}
-      contentClassName="max-w-5xl"
     >
       <FormFeedback feedback={feedback} onDismiss={() => setFeedback(null)} />
 
@@ -819,27 +821,27 @@ export function PublicProfileEditor({
                     />
                   </FieldShell>
 
-                  <div className="nimi-field-shell flex min-w-0 flex-col gap-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <label
-                        htmlFor="profile-edit-bio-field"
-                        className="nimi-field-shell__label text-[length:var(--nimi-type-label-size)] font-medium text-[var(--nimi-text-secondary)]"
-                      >
-                        {t('Profile.bio')}
-                      </label>
-                      <span
-                        className={cn(
-                          'text-[length:var(--nimi-type-caption-size)] tabular-nums',
-                          bioErrorText
-                            ? 'font-medium text-[var(--nimi-status-danger)]'
-                            : bioNearLimit
-                              ? 'font-medium text-[var(--nimi-status-warning)]'
-                              : 'text-[var(--nimi-text-muted)]',
-                        )}
-                      >
-                        {t('Profile.bioCharacterCount', { count: draft.bio.length, max: PROFILE_LIMITS.bio })}
+                  <FieldShell
+                    label={
+                      <span className="flex w-full items-center justify-between gap-2">
+                        <span>{t('Profile.bio')}</span>
+                        <span
+                          className={cn(
+                            'text-[length:var(--nimi-type-caption-size)] font-normal tabular-nums',
+                            bioErrorText
+                              ? 'font-medium text-[var(--nimi-status-danger)]'
+                              : bioNearLimit
+                                ? 'font-medium text-[var(--nimi-status-warning)]'
+                                : 'text-[var(--nimi-text-muted)]',
+                          )}
+                        >
+                          {t('Profile.bioCharacterCount', { count: draft.bio.length, max: PROFILE_LIMITS.bio })}
+                        </span>
                       </span>
-                    </div>
+                    }
+                    message={bioErrorText}
+                    messageTone={bioErrorText ? 'danger' : 'neutral'}
+                  >
                     <TextareaField
                       ref={bioRef}
                       id="profile-edit-bio-field"
@@ -851,12 +853,7 @@ export function PublicProfileEditor({
                       maxLength={PROFILE_LIMITS.bio}
                       onChange={(event) => edit({ bio: event.target.value })}
                     />
-                    {bioErrorText ? (
-                      <div role="alert" className="text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-status-danger)]">
-                        {bioErrorText}
-                      </div>
-                    ) : null}
-                  </div>
+                  </FieldShell>
                 </div>
               </Card>
             </Section>

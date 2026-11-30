@@ -94,7 +94,7 @@ export function EventTypePill({
     >
       <span className="font-mono">{label}</span>
       <span className={cn(
-        'rounded-full px-1.5 text-[length:var(--nimi-type-caption-size)] font-semibold',
+        'rounded-full px-1.5 text-[length:var(--nimi-type-caption-size)] font-semibold tabular-nums',
         active
           ? 'bg-[color-mix(in_srgb,var(--nimi-surface-card)_22%,transparent)]'
           : 'bg-[color-mix(in_srgb,var(--nimi-text-muted)_14%,transparent)]',
@@ -131,7 +131,7 @@ export function FacetPill({
       <span>{label}</span>
       {typeof count === 'number' ? (
         <span className={cn(
-          'rounded-full px-1.5 text-[length:var(--nimi-type-caption-size)] font-semibold',
+          'rounded-full px-1.5 text-[length:var(--nimi-type-caption-size)] font-semibold tabular-nums',
           active
             ? 'bg-[color-mix(in_srgb,var(--nimi-surface-card)_22%,transparent)]'
             : 'bg-[color-mix(in_srgb,var(--nimi-text-muted)_14%,transparent)]',
@@ -177,12 +177,12 @@ export function AuditTableRow({ event }: { event: RuntimeConfigAuditEvent }) {
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded((prev) => !prev)}
-        className="grid w-full grid-cols-[72px_minmax(220px,1.6fr)_minmax(130px,0.9fr)_minmax(170px,1.3fr)_minmax(140px,1.2fr)_24px] items-center gap-x-3 gap-y-0 rounded-lg px-3 py-3 text-left transition-colors hover:bg-[var(--nimi-surface-panel)]/40 active:bg-[var(--nimi-surface-panel)]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--nimi-focus-ring-color)]"
+        className="grid w-full grid-cols-[72px_minmax(220px,1.6fr)_minmax(130px,0.9fr)_minmax(170px,1.3fr)_minmax(140px,1.2fr)_24px] items-center gap-x-3 gap-y-0 rounded-lg px-3 py-3 text-left transition-colors hover:bg-[var(--nimi-action-ghost-hover)] active:bg-[var(--nimi-surface-active)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--nimi-focus-ring-color)]"
       >
         <Tooltip content={event.occurredAt} placement="top">
           <span
             tabIndex={-1}
-            className={cn('block truncate text-left text-xs', TOKEN_TEXT_SECONDARY)}
+            className={cn('block truncate text-left text-xs tabular-nums', TOKEN_TEXT_SECONDARY)}
           >
             {i18n.formatRelativeTime(event.occurredAt)}
           </span>
@@ -204,7 +204,7 @@ export function AuditTableRow({ event }: { event: RuntimeConfigAuditEvent }) {
         </span>
       </button>
       {expanded ? (
-        <div className="mx-3 mb-3 rounded-lg border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]/40 p-3">
+        <div className="mx-3 mb-3 rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3">
           <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 text-[length:var(--nimi-type-caption-size)] sm:grid-cols-2">
             {extraMeta.map((row) => (
               <div key={`${event.id}-${row.label}`} className="min-w-0">

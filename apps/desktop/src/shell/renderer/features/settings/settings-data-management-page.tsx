@@ -1,7 +1,7 @@
 import { SupportAppHostCacheCard } from '../support/support-storage-tools.js';
 import { useProductUpdate } from '../home/product-update-context.js';
 import { useCallback, useEffect, useState } from 'react';
-import { Button as KitButton, ConfirmDialog } from '@nimiplatform/kit/ui';
+import { Button as KitButton, ConfirmDialog, InlineAlert } from '@nimiplatform/kit/ui';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import type {
@@ -253,8 +253,18 @@ export function DataManagementPage() {
       </Section>
 
       <Section title={t('DataManagement.dataDirTitle')}>
-        {dirsError ? <div role="alert" className="text-sm"><p>{t('DataManagement.dataRootReadFailed')}</p><Button variant="secondary" onClick={() => { void refreshDirs(); }}>{t('Common.retry')}</Button></div> : null}
-        {syncError ? <div role="alert" className="text-sm"><p>{t('DataManagement.checkSyncReadFailed')}</p><Button variant="secondary" onClick={() => { void refreshCheckSync().catch(() => undefined); }}>{t('Common.retry')}</Button></div> : null}
+        {dirsError ? (
+          <div className="flex flex-col items-start gap-2">
+            <InlineAlert tone="danger">{t('DataManagement.dataRootReadFailed')}</InlineAlert>
+            <Button variant="secondary" size="sm" onClick={() => { void refreshDirs(); }}>{t('Common.retry')}</Button>
+          </div>
+        ) : null}
+        {syncError ? (
+          <div className="flex flex-col items-start gap-2">
+            <InlineAlert tone="danger">{t('DataManagement.checkSyncReadFailed')}</InlineAlert>
+            <Button variant="secondary" size="sm" onClick={() => { void refreshCheckSync().catch(() => undefined); }}>{t('Common.retry')}</Button>
+          </div>
+        ) : null}
         <Card>
           <div className="space-y-4">
             <div className="space-y-1 text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-muted)]">
@@ -298,7 +308,7 @@ export function DataManagementPage() {
               onClose={() => setPendingDataRoot(null)}
             />
             {checkSync?.run ? (
-              <div className="space-y-3 rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-panel)] p-4" data-testid="data-management-check-sync">
+              <div className="space-y-3 border-t border-[var(--nimi-border-subtle)] pt-4" data-testid="data-management-check-sync">
                 <p className="text-[length:var(--nimi-type-body-sm-size)] text-[var(--nimi-text-secondary)]">
                   {t('DataManagement.checkSyncState', { state: checkSync.run.state })}
                 </p>

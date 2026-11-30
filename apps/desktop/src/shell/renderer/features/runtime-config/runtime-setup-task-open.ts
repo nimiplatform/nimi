@@ -107,7 +107,7 @@ export function openOrCreateRuntimeSetupTask(
 
 export type RuntimeSetupReturnTarget =
   | { readonly kind: 'destination'; readonly destination: HomeDestination }
-  | { readonly kind: 'tab'; readonly tab: 'apps' | 'chat' }
+  | { readonly kind: 'tab'; readonly tab: 'apps' | 'contacts' }
   | { readonly kind: 'runtime' }
   | null;
 
@@ -154,8 +154,8 @@ export function resolveRuntimeSetupReturnTarget(returnFocus: string | undefined)
   if (value === 'apps' || value.startsWith('app:') || value.startsWith('apps:')) {
     return { kind: 'tab', tab: 'apps' };
   }
-  if (value === 'chat') {
-    return { kind: 'tab', tab: 'chat' };
+  if (value === 'chat' || value === 'contacts') {
+    return { kind: 'tab', tab: 'contacts' };
   }
   if (value.startsWith('runtime')) {
     return { kind: 'runtime' };

@@ -740,14 +740,14 @@ test('model settings stay scoped to the chosen configuration and protect unappli
     assert.match(dialog()?.textContent ?? '', /settings.otherScope/);
     assert.deepEqual(applies, []);
     assert.deepEqual(uses, []);
-    await ui.click('[data-testid="capability-model-settings-close"]');
+    await ui.click('[data-testid="capability-model-settings"] [data-testid="nimi-overlay-close"]');
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
     assert.equal(dialog(), null);
     assert.equal(ui.document.activeElement, trigger);
 
     await ui.click('[data-testid="capability-config-settings:saved-version"]');
     await ui.click('input[aria-label="useMmap"]');
-    await ui.click('[data-testid="capability-model-settings-close"]');
+    await ui.click('[data-testid="capability-model-settings"] [data-testid="nimi-overlay-close"]');
     assert.match(ui.document.body.textContent ?? '', /settings.discardTitle/, 'dismissal protects the draft');
     await act(async () => [...ui.document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent?.includes('keepEditing'))!.click());
     assert.equal(ui.document.querySelector<HTMLInputElement>('input[aria-label="useMmap"]')?.checked, false);
@@ -1045,7 +1045,7 @@ test('model cards read Runtime offers and the main Select reuses a single saved 
     assert.equal(selectedLoadouts.at(-1), english);
     await ui.click('[data-testid="capability-config-settings:english-saved"]');
     assert.ok(ui.document.querySelector('[data-testid="capability-settings-content"][data-loadout-id="english-saved"]'));
-    await ui.click('[data-testid="capability-model-settings-close"]');
+    await ui.click('[data-testid="capability-model-settings"] [data-testid="nimi-overlay-close"]');
     await render({ recipes: [{ ...unavailable, reasons: ['AI_LOADOUT_DRIVER_UNAVAILABLE'] }] });
     for (const action of ['capability-loadout-select', 'capability-config-settings']) {
       assert.equal(ui.document.querySelector<HTMLButtonElement>(`[data-testid="${action}:english-saved"]`)!.disabled, true);

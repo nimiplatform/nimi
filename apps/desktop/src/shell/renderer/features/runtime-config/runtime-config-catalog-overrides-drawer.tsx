@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { InlineAlert, OverlayShell, ScrollShell } from '@nimiplatform/kit/ui';
+import { ConfirmDialog, InlineAlert, OverlayShell, ScrollShell } from '@nimiplatform/kit/ui';
 import type { JsonObject } from '@nimiplatform/sdk/types';
 
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
@@ -258,8 +258,8 @@ export function CatalogOverridesDrawer(props: CatalogOverridesDrawerProps) {
         open={props.open}
         kind="drawer"
         size="lg"
+        closeLabel={t('Common.close')}
         onClose={requestClose}
-        panelClassName="flex max-h-screen flex-col"
         contentClassName="flex min-h-0 flex-1 flex-col overflow-hidden px-0 py-0"
         title={(
           <div>
@@ -800,37 +800,35 @@ function CatalogConfirmationDialog(props: {
   onConfirm: () => void;
 }) {
   const { t } = useTranslation();
-  if (!props.action) return null;
-  const discarding = props.action.kind === 'discard' || props.action.kind === 'reload';
-  const title = discarding
-    ? t('runtimeConfig.catalogOverrides.discardTitle', { defaultValue: 'Discard unsaved changes?' })
-    : t('runtimeConfig.catalogOverrides.restoreTitle', { defaultValue: 'Restore Nimi defaults?' });
-  const body = props.action.kind === 'restore-model'
-    ? props.action.source === 'overridden'
-      ? t('runtimeConfig.catalogOverrides.restoreModelBody', { defaultValue: 'Your changes to {{model}} will be removed and the Nimi built-in entry will become active.', model: props.action.modelId })
-      : t('runtimeConfig.catalogOverrides.removeModelBody', { defaultValue: 'The custom model {{model}} will be removed from your catalog.', model: props.action.modelId })
-    : props.action.kind === 'restore-all'
-      ? t('runtimeConfig.catalogOverrides.restoreAllBody', { defaultValue: 'All custom models and overrides for this provider will be removed.' })
-      : t('runtimeConfig.catalogOverrides.discardBody', { defaultValue: 'Your YAML changes have not been saved.' });
+  const action = props.action;
+  const discarding = action?.kind === 'discard' || action?.kind === 'reload';
+  const title = !action
+    ? ''
+    : discarding
+      ? t('runtimeConfig.catalogOverrides.discardTitle', { defaultValue: 'Discard unsaved changes?' })
+      : t('runtimeConfig.catalogOverrides.restoreTitle', { defaultValue: 'Restore Nimi defaults?' });
+  const body = !action
+    ? ''
+    : action.kind === 'restore-model'
+      ? action.source === 'overridden'
+        ? t('runtimeConfig.catalogOverrides.restoreModelBody', { defaultValue: 'Your changes to {{model}} will be removed and the Nimi built-in entry will become active.', model: action.modelId })
+        : t('runtimeConfig.catalogOverrides.removeModelBody', { defaultValue: 'The custom model {{model}} will be removed from your catalog.', model: action.modelId })
+      : action.kind === 'restore-all'
+        ? t('runtimeConfig.catalogOverrides.restoreAllBody', { defaultValue: 'All custom models and overrides for this provider will be removed.' })
+        : t('runtimeConfig.catalogOverrides.discardBody', { defaultValue: 'Your YAML changes have not been saved.' });
   return (
-    <OverlayShell
-      open
-      kind="dialog"
-      size="sm"
+    <ConfirmDialog
+      open={action !== null}
+      title={title}
+      message={body}
+      confirmLabel={discarding
+        ? t('runtimeConfig.catalogOverrides.discard', { defaultValue: 'Discard' })
+        : t('runtimeConfig.catalogOverrides.restore', { defaultValue: 'Restore' })}
+      cancelLabel={t('runtimeConfig.catalogOverrides.keepEditing', { defaultValue: 'Keep editing' })}
+      confirmTone="danger"
+      loading={props.busy}
       onClose={props.onCancel}
-      title={<h3 className="text-lg font-semibold text-[var(--nimi-text-primary)]">{title}</h3>}
-      footer={(
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={props.onCancel} disabled={props.busy}>{t('runtimeConfig.catalogOverrides.keepEditing', { defaultValue: 'Keep editing' })}</Button>
-          <Button onClick={props.onConfirm} disabled={props.busy}>
-            {discarding
-              ? t('runtimeConfig.catalogOverrides.discard', { defaultValue: 'Discard' })
-              : t('runtimeConfig.catalogOverrides.restore', { defaultValue: 'Restore' })}
-          </Button>
-        </div>
-      )}
-    >
-      <p className="mt-3 text-sm text-[var(--nimi-text-secondary)]">{body}</p>
-    </OverlayShell>
+      onConfirm={props.onConfirm}
+    />
   );
 }

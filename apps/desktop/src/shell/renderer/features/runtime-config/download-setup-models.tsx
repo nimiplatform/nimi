@@ -44,14 +44,14 @@ export function DownloadSetupModels(props: {
       ) : !cloud && props.unavailable ? (
         <p>{t('runtimeConfig.downloads.modelsReadFailed')}</p>
       ) : !cloud && axes.length > 0 ? (
-        <ul className="divide-y divide-[var(--nimi-border-subtle)] overflow-hidden rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-active)]/45">
+        <ul className="divide-y divide-[var(--nimi-border-subtle)] border-t border-[var(--nimi-border-subtle)] pt-1">
           {axes.map((axis) => {
             const asset = props.assets.find((item) => item.modelAssetId === axis.modelAssetId);
             const title = asset ? loadoutModelPresentation({
               title: loadoutAssetLabel(asset, props.catalog), variantLabel: asset.entry,
             }).headline : axis.modelAssetId;
             const slotKey = loadoutSlotLabelKey(axis.slotId);
-            return <li key={axis.slotId} className="flex items-baseline gap-3 px-3 py-1.5">
+            return <li key={axis.slotId} className="flex items-baseline gap-3 py-1.5">
               <span className="w-24 shrink-0 text-[var(--nimi-text-muted)]">
                 {slotKey ? t(slotKey) : t('runtimeConfig.downloads.modelLabel')}
               </span>

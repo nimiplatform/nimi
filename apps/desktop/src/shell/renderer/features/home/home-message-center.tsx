@@ -1,8 +1,12 @@
 import { HomeExecutionNotices, type ExecutionNoticeAppArtworkResolver } from './execution-notices.js';
-import { Button, LoadingSkeleton, PillTabs, ScrollArea } from '@nimiplatform/kit/ui';
+import { Button, LoadingSkeleton, PillTabs } from '@nimiplatform/kit/ui';
 import { ArrowLeft, Inbox } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { SHELL_PAGE_WIDTH_CLASS } from '../../app-shell/layouts/shell-chrome-classes.js';
+import {
+  DesktopRecessedWell,
+  DesktopStageContent,
+  DesktopUnifiedStageLayout,
+} from '../../components/desktop-unified-stage-shell.js';
 import { useHomePagedListPosition } from '../../app-shell/providers/use-home-list-position.js';
 import { HomeMessageCard, type HomeMessageCardContext } from './home-message-card.js';
 import { HomeMessageSourceFilter, messageSourceOptions } from './home-message-source-filter.js';
@@ -57,7 +61,7 @@ export function HomeMessageCenter({ messages, context, filter, sourceKey, onFilt
   const canLoadMore = list.length > visibleLimit || canLoadApp || canLoadRequests || canLoadNotifications;
   const loadingMore = appRelevant && appView.status === 'loading' || messages.realm.requests.loadingMore || messages.realm.notifications.loadingMore;
   const content = (
-    <section className="mx-auto flex w-full max-w-[1060px] flex-col gap-4 pb-6" aria-labelledby="home-message-center-title" data-testid="home-message-center">
+    <section className="flex w-full flex-col gap-4" aria-labelledby="home-message-center-title" data-testid="home-message-center">
       <div>
         <Button tone="ghost" size="sm" leadingIcon={<ArrowLeft size={14} />} onClick={onBack} data-testid="home-message-center-back">
           {t('runtimeConfig.overview.messages.back')}
@@ -65,7 +69,7 @@ export function HomeMessageCenter({ messages, context, filter, sourceKey, onFilt
       </div>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 id="home-message-center-title" className="text-[1.75rem] font-semibold leading-tight tracking-tight">
+          <h1 id="home-message-center-title" className="desktop-module-title">
             {t('runtimeConfig.overview.messages.centerTitle')}
           </h1>
         </div>
@@ -110,7 +114,11 @@ export function HomeMessageCenter({ messages, context, filter, sourceKey, onFilt
         ))}
         {loading ? <LoadingSkeleton lines={2} label={t('Common.loading')} className="px-3.5 py-3" /> : null}
         {!list.length && !loading ? (
-          <div className="flex flex-col items-center gap-2 py-10 text-sm text-[var(--nimi-text-secondary)]" data-testid="home-message-center-empty">
+          <DesktopRecessedWell
+            padding="md"
+            className="flex flex-col items-center gap-2 py-6 text-sm text-[var(--nimi-text-secondary)]"
+            data-testid="home-message-center-empty"
+          >
             <Inbox size={20} aria-hidden="true" className="text-[var(--nimi-text-muted)]" />
             {incomplete
               ? t('runtimeConfig.overview.messages.notLoaded')
@@ -118,7 +126,7 @@ export function HomeMessageCenter({ messages, context, filter, sourceKey, onFilt
                 ? t('runtimeConfig.overview.messages.pendingEmpty')
                 : filter === 'unread' ? t('runtimeConfig.overview.messages.unreadEmpty')
                   : t('runtimeConfig.overview.messages.empty')}
-          </div>
+          </DesktopRecessedWell>
         ) : null}
       </div>
 
@@ -134,9 +142,10 @@ export function HomeMessageCenter({ messages, context, filter, sourceKey, onFilt
     </section>
   );
   return (
-    <ScrollArea viewportRef={viewport} className="min-h-0 flex-1"
-      viewportClassName="bg-transparent [&>div]:!block" contentClassName={`${SHELL_PAGE_WIDTH_CLASS} pb-7 pt-5`}>
-      {content}
-    </ScrollArea>
+    <DesktopUnifiedStageLayout>
+      <DesktopStageContent scrollRef={viewport} contentClassName="pt-5 pb-8">
+        {content}
+      </DesktopStageContent>
+    </DesktopUnifiedStageLayout>
   );
 }

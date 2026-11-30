@@ -15,6 +15,7 @@ import {
 import type { Realm, RealmModel } from '@nimiplatform/sdk/realm';
 import { useTranslation } from 'react-i18next';
 import { RealmHumanAvatar } from '../chat/realm-human-avatar.js';
+import { useDesktopModuleSidebarClose } from '../../components/desktop-module-sidebar.js';
 import { useAppStore, useAppStoreApi, useHomeNavigation, useHomeDestination } from '../../app-shell/providers/app-store.js';
 import { captureAccountActionScope } from '../../app-shell/providers/account-action-scope.js';
 import { useHomeListPosition } from '../../app-shell/providers/use-home-list-position.js';
@@ -50,6 +51,7 @@ function AccountContactsPanel({ accountId, realmBaseUrl, unreadByUserId, onOpenC
   onOpenConversation?: () => void;
 }) {
   const { t } = useTranslation();
+  const closeSidebar = useDesktopModuleSidebarClose();
   const bindings = useDesktopRendererBindings();
   const store = useAppStoreApi();
   const navigation = useHomeNavigation();
@@ -170,11 +172,13 @@ function AccountContactsPanel({ accountId, realmBaseUrl, unreadByUserId, onOpenC
         void queryClient.invalidateQueries({ queryKey: ['chats'] });
         await navigation.push({ id: 'contacts', chat: { mode: 'human', targetId: row.id, threadId: opened.chatId } });
         onOpenConversation?.();
+        closeSidebar();
       }
     }, t('Relationship.contacts.chatOpened'));
   };
   const openProfile = (row: ContactRow) => {
     if (row.isDeleted) return;
+    closeSidebar();
     const currentDest = navigation.getSnapshot().current.destination;
     void navigation.push({ id: currentDest.id === 'contacts' ? 'contacts' : 'profile', profileId: row.id });
   };
@@ -204,7 +208,7 @@ function AccountContactsPanel({ accountId, realmBaseUrl, unreadByUserId, onOpenC
 
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col"
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
       data-testid="human-contacts-panel"
       onKeyDown={event => {
         if (event.key !== 'Escape' || event.defaultPrevented || confirmation) return;
@@ -216,11 +220,12 @@ function AccountContactsPanel({ accountId, realmBaseUrl, unreadByUserId, onOpenC
       }}
     >
       {view === 'friends' ? (
-        <div className="shrink-0 space-y-2 px-3 pb-2.5 pt-2">
+        <div className="min-w-0 shrink-0 space-y-2 px-3 pb-2.5 pt-2">
           {showFriendSearchRow ? (
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
               <SearchField
-                className="flex-1 text-[13px]"
+                className="min-w-0 flex-1 px-2.5 text-[13px]"
+                inputClassName="min-w-0 w-full text-[13px]"
                 value={search}
                 onChange={event => setSearch(event.target.value)}
                 onClear={() => setSearch('')}
@@ -231,6 +236,7 @@ function AccountContactsPanel({ accountId, realmBaseUrl, unreadByUserId, onOpenC
               <Button
                 size="sm"
                 tone="secondary"
+                className="shrink-0 whitespace-nowrap"
                 leadingIcon={<UserPlus size={14} />}
                 aria-label={t('Relationship.findByHandleTitle')}
                 onClick={() => openAddFriend()}
@@ -239,7 +245,7 @@ function AccountContactsPanel({ accountId, realmBaseUrl, unreadByUserId, onOpenC
               </Button>
             </div>
           ) : null}
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center justify-between gap-2">
             <Button tone="ghost" size="sm" leadingIcon={<Inbox size={14} />} onClick={() => setView('received')}>
               {t('Relationship.contacts.requests')}
               {requestCount ? (
@@ -260,12 +266,12 @@ function AccountContactsPanel({ accountId, realmBaseUrl, unreadByUserId, onOpenC
           </div>
         </div>
       ) : (
-        <div className="shrink-0 space-y-2 border-b border-[var(--nimi-border-subtle)] px-3 pb-2.5 pt-2">
-          <div className="flex items-center gap-2">
-            <Button tone="ghost" size="sm" leadingIcon={<ArrowLeft size={15} />} onClick={() => setView('friends')}>
+        <div className="min-w-0 shrink-0 space-y-2 border-b border-[var(--nimi-border-subtle)] px-3 pb-2.5 pt-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <Button tone="ghost" size="sm" className="shrink-0" leadingIcon={<ArrowLeft size={15} />} onClick={() => setView('friends')}>
               {t('Relationship.contacts.tabs.friends')}
             </Button>
-            <h2 className="truncate text-sm font-semibold text-[var(--nimi-text-primary)]">
+            <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--nimi-text-primary)]">
               {subViewTitle}
               {view === 'blocked' && total !== undefined ? (
                 <span className="ml-1.5 text-xs font-normal tabular-nums text-[var(--nimi-text-secondary)]">{total}</span>
@@ -363,6 +369,7 @@ function AccountContactsPanel({ accountId, realmBaseUrl, unreadByUserId, onOpenC
             {isZeroFriends ? (
               <div className="space-y-3 px-1 pt-3" data-testid="friends-empty-state">
                 <EmptyState
+                  className="shadow-none"
                   icon={<UserPlus size={20} />}
                   title={t('Relationship.contacts.emptyTitle.friends')}
                   description={t('Relationship.contacts.empty.friends')}
@@ -396,7 +403,7 @@ function AccountContactsPanel({ accountId, realmBaseUrl, unreadByUserId, onOpenC
                 </div>
               </div>
             ) : !contacts.isPending && !contacts.isError && !rows.length ? (
-              <p className="px-3 py-10 text-center text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
+              <p className="px-3 py-6 text-center text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
                 {t('Relationship.contacts.empty.' + view)}
               </p>
             ) : null}

@@ -5,7 +5,7 @@ import type { AppTab } from '../providers/app-store';
 import type { ExploreSectionId } from '../../features/explore/explore-section-nav';
 import { loadWorldDetailPanelModule, WorldDetailRouteLoading } from '../../features/world/world-detail-route-state';
 import { E2E_IDS } from '../../testability/e2e-ids';
-import { DESKTOP_PANEL_VARIANTS, useDesktopPanelCustom } from '../../ui/motion/desktop-motion';
+import { DESKTOP_PANEL_VARIANTS, desktopPanelTransition, useDesktopPanelCustom } from '../../ui/motion/desktop-motion';
 
 const ExplorePanel = lazy(async () => {
   const mod = await import('../../features/explore/explore-panel');
@@ -92,20 +92,26 @@ export function MainLayoutPanelStack({
   onExploreSearchTextChange,
 }: MainLayoutPanelStackProps) {
 
+  const reducedMotion = useDesktopPanelCustom();
+
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       {runtimeEverMounted ? (
         <Suspense fallback={<div className="flex min-h-0 flex-1" />}>
-          <div
+          <motion.div
             data-testid={E2E_IDS.panel('runtime')}
+            initial={{ opacity: 0, y: 0 }}
+            animate={runtimeActive ? { opacity: 1, y: 0 } : { opacity: 0, y: 0 }}
+            transition={desktopPanelTransition(reducedMotion)}
+            inert={!runtimeActive}
             className={`min-h-0 flex-1 flex-col ${
               runtimeActive
-                ? 'relative z-10 flex bg-[var(--nimi-surface-canvas)]'
+                ? 'relative z-10 flex bg-transparent'
                 : 'hidden'
             }`}
           >
             <RuntimeConfigPanelBody />
-          </div>
+          </motion.div>
         </Suspense>
       ) : null}
 
@@ -137,7 +143,7 @@ export function MainLayoutPanelStack({
             </MotionPanelFrame>
           ) : null}
 
-          {activeTab === 'contacts' ? <MotionPanelFrame panelId="contacts"><ContactsPage /></MotionPanelFrame> : null}
+          {activeTab === 'contacts' || activeTab === 'chat' ? <MotionPanelFrame panelId="contacts"><ContactsPage /></MotionPanelFrame> : null}
           {activeTab === 'connections' ? <MotionPanelFrame panelId="connections"><ConnectionsPanel /></MotionPanelFrame> : null}
           {activeTab === 'apps' ? (
             <MotionPanelFrame panelId="apps">

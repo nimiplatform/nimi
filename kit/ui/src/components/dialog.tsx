@@ -1,6 +1,7 @@
 import React, { createContext, useContext, type CSSProperties, type ReactNode } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
+import { FOCUSABLE_ELEMENTS_SELECTOR } from '../a11y/focus.js';
 import { cn } from '../design-tokens.js';
 import { IconButton } from './button.js';
 import {
@@ -168,18 +169,18 @@ export function DialogContent({
 
 export function DialogHeader({ className, children }: { className?: string; children?: ReactNode }) {
   return (
-    <div className={cn('nimi-overlay-title px-6 pt-6 pb-2 text-[length:var(--nimi-type-section-title-size)] font-[var(--nimi-type-section-title-weight)] leading-[var(--nimi-type-section-title-line-height)]', className)}>
+    <div className={cn('nimi-overlay-title shrink-0 px-6 pt-6 pb-2 text-[length:var(--nimi-type-section-title-size)] font-[var(--nimi-type-section-title-weight)] leading-[var(--nimi-type-section-title-line-height)]', className)}>
       {children}
     </div>
   );
 }
 
 export function DialogBody({ className, children }: { className?: string; children?: ReactNode }) {
-  return <div className={cn('nimi-overlay-content px-6 py-2', className)}>{children}</div>;
+  return <div className={cn('nimi-overlay-content min-h-0 flex-1 overflow-y-auto px-6 py-2', className)}>{children}</div>;
 }
 
 export function DialogFooter({ className, children }: { className?: string; children?: ReactNode }) {
-  return <div className={cn('nimi-overlay-footer px-6 pt-2 pb-6', className)}>{children}</div>;
+  return <div className={cn('nimi-overlay-footer shrink-0 px-6 pt-2 pb-6', className)}>{children}</div>;
 }
 
 export const DialogTitle = DialogPrimitive.Title;
@@ -241,8 +242,10 @@ type OverlayShellProps = {
   size?: OverlayShellSize;
   onClose?: () => void;
   closeOnBackdrop?: boolean;
-  /** Accessible label for the header close button, shown when both this label and `onClose` are provided. */
+  /** Accessible label for the header close button. Defaults to `'Close'` when `onClose` is provided on a titled overlay; pass `''` or `showCloseButton={false}` to suppress. */
   closeLabel?: string;
+  /** Explicitly show or hide the header close button when `onClose` is provided. */
+  showCloseButton?: boolean;
   /** Resolve the logical trigger at dismissal when navigation can replace the original control. */
   getReturnFocusTarget?: () => HTMLElement | null;
   title?: ReactNode;
@@ -305,6 +308,26 @@ function OverlayShellPresenceLayer({
   const isPresent = useIsPresent();
   const exitingPointerStyle: CSSProperties | undefined = isPresent ? undefined : { pointerEvents: 'none' };
 
+  const handleOpenAutoFocus = (event: Event) => {
+    const candidate = event.currentTarget ?? event.target;
+    if (!(candidate instanceof HTMLElement)) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== candidate && candidate.contains(active)) {
+      event.preventDefault();
+      return;
+    }
+    for (const section of candidate.querySelectorAll<HTMLElement>('.nimi-overlay-content, .nimi-overlay-footer')) {
+      for (const control of section.querySelectorAll<HTMLElement>(FOCUSABLE_ELEMENTS_SELECTOR)) {
+        if (control.closest('[hidden], [inert], [aria-hidden="true"]')) continue;
+        control.focus({ preventScroll: true });
+        if (document.activeElement === control) {
+          event.preventDefault();
+          return;
+        }
+      }
+    }
+  };
+
   return (
     <DialogPrimitive.Portal forceMount>
       <DialogPrimitive.Overlay asChild forceMount style={exitingPointerStyle}>
@@ -324,6 +347,7 @@ function OverlayShellPresenceLayer({
         aria-modal={isPresent ? 'true' : undefined}
         aria-hidden={!isPresent}
         {...(description ? {} : { 'aria-describedby': undefined })}
+        onOpenAutoFocus={handleOpenAutoFocus}
         onCloseAutoFocus={handleCloseAutoFocus}
         onEscapeKeyDown={(event) => {
           if (!isPresent) return;
@@ -337,7 +361,7 @@ function OverlayShellPresenceLayer({
         <motion.div
           data-testid={resolvedDataTestId}
           className={cn(
-            'nimi-overlay-panel fixed top-1/2 left-1/2 z-[var(--nimi-z-dialog)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--nimi-radius-lg)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-overlay)] shadow-[var(--nimi-elevation-modal)] w-full',
+            'nimi-overlay-panel fixed top-1/2 left-1/2 z-[var(--nimi-z-dialog)] -translate-x-1/2 -translate-y-1/2 flex max-h-[calc(100dvh-2rem)] w-full flex-col rounded-[var(--nimi-radius-lg)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-overlay)] shadow-[var(--nimi-elevation-modal)]',
             !isPresent && 'pointer-events-none',
             defaultWidthClass,
             panelKindClass,
@@ -369,6 +393,7 @@ export function OverlayShell({
   onClose,
   closeOnBackdrop = true,
   closeLabel,
+  showCloseButton,
   getReturnFocusTarget,
   title,
   description,
@@ -479,7 +504,14 @@ export function OverlayShell({
 
   const hasSidebar = sidebar !== undefined;
 
-  const hasCloseButton = Boolean(closeLabel && onClose);
+  const hasHeader = Boolean(title || description);
+  const resolvedCloseLabel = closeLabel ?? 'Close';
+  const hasCloseButton = Boolean(
+    onClose
+    && showCloseButton !== false
+    && resolvedCloseLabel.length > 0
+    && (hasHeader || showCloseButton === true || closeLabel !== undefined),
+  );
   const titleHeading = title ? (
     <DialogPrimitive.Title asChild>
       <div className="text-[length:var(--nimi-type-section-title-size)] font-[var(--nimi-type-section-title-weight)] leading-[var(--nimi-type-section-title-line-height)] tracking-[var(--nimi-type-section-title-letter-spacing)] text-[var(--nimi-text-primary)]">{title}</div>
@@ -492,7 +524,7 @@ export function OverlayShell({
   ) : null;
   const titleNode = title || description || hasCloseButton ? (
     hasCloseButton ? (
-      <div className="nimi-overlay-title flex items-start justify-between gap-3 px-6 pt-6 pb-2">
+      <div className="nimi-overlay-title flex shrink-0 items-start justify-between gap-3 px-6 pt-6 pb-2">
         <div className="min-w-0 flex-1">
           {titleHeading}
           {titleDescription}
@@ -500,7 +532,7 @@ export function OverlayShell({
         <IconButton
           tone="ghost"
           size="sm"
-          aria-label={closeLabel}
+          aria-label={resolvedCloseLabel}
           data-testid="nimi-overlay-close"
           className="-mt-1 -mr-1 shrink-0"
           onClick={requestClose}
@@ -508,19 +540,19 @@ export function OverlayShell({
         />
       </div>
     ) : (
-      <div className="nimi-overlay-title px-6 pt-6 pb-2">
+      <div className="nimi-overlay-title shrink-0 px-6 pt-6 pb-2">
         {titleHeading}
         {titleDescription}
       </div>
     )
   ) : null;
   const contentNode = (
-    <div className={cn('nimi-overlay-content px-6 py-2', contentClassName)}>{children}</div>
+    <div className={cn('nimi-overlay-content min-h-0 flex-1 overflow-y-auto px-6 py-2', contentClassName)}>{children}</div>
   );
-  const footerNode = footer ? <div className="nimi-overlay-footer px-6 pt-2 pb-6">{footer}</div> : null;
+  const footerNode = footer ? <div className="nimi-overlay-footer shrink-0 px-6 pt-2 pb-6">{footer}</div> : null;
 
   const panelInner = hasSidebar ? (
-    <div className="flex flex-row min-h-0 h-full">
+    <div className="flex min-h-0 flex-1 flex-row">
       <aside
         className={cn(
           'nimi-overlay-sidebar flex-none w-[200px] border-r border-[var(--nimi-border-subtle)] p-5',
@@ -529,7 +561,7 @@ export function OverlayShell({
       >
         {sidebar}
       </aside>
-      <div className="flex flex-1 flex-col min-w-0">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {titleNode}
         {contentNode}
         {footerNode}

@@ -10,11 +10,10 @@ import { SearchField } from '@nimiplatform/kit/ui';
 import { useDesktopI18nResource } from '../../i18n/i18n-context';
 import { LocalModelCenterImportControls } from './runtime-config-local-model-center-import-controls';
 import { LocalModelCenterInstalledAssetsSection } from './runtime-config-local-model-center-installed-section';
-import { LocalModelCenterInProgressSection } from './runtime-config-local-model-center-progress-sections';
 import type { LocalModelAssetRemovalImpact } from './runtime-config-local-model-center-remove-dialog';
 
-/** Model Library sub-pages: discovery catalog, downloaded inventory, transfers. */
-export type LocalModelCenterSection = 'discover' | 'downloaded' | 'transfers';
+/** Model Library sub-pages: discovery catalog and downloaded inventory. */
+export type LocalModelCenterSection = 'discover' | 'downloaded';
 
 const importErrorKey: Readonly<Record<string, string | undefined>> = {
   'AI_LOCAL_MANIFEST_INVALID': 'runtimeConfig.localModelCenter.importSourceInvalid',
@@ -65,24 +64,6 @@ export function LocalModelCenterRuntimeView(props: LocalAssetsRuntimeViewProps) 
 
   if (props.activeSection === 'discover') {
     return <>{props.discoveryContent}</>;
-  }
-
-  if (props.activeSection === 'transfers') {
-    return (
-      <LocalModelCenterInProgressSection
-        downloads={[...props.downloads]}
-        observedAtBySessionId={props.observedAtBySessionId}
-        imports={[...props.imports]}
-        terminalDownloads={[...props.terminalDownloads]}
-        terminalImports={[...props.terminalImports]}
-        runtimeWritesDisabled={props.runtimeWritesDisabled}
-        onPause={props.onPauseDownload}
-        onResume={props.onResumeDownload}
-        onCancel={props.onCancelDownload}
-        onDismiss={props.onDismissSession}
-        onReimport={props.onToggleImportMenu}
-      />
-    );
   }
 
   return (

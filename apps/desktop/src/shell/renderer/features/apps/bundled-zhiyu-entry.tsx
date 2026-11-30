@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, LoaderCircle } from 'lucide-react';
-import { InlineAlert, Surface } from '@nimiplatform/kit/ui';
+import { InlineAlert } from '@nimiplatform/kit/ui';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { invokeChecked } from '../../bridge/runtime-bridge/invoke.js';
 const zhiyuIcon = new URL('../../../../../../zhiyu/src/shell/assets/app-icon.png', import.meta.url).href;
 
@@ -19,14 +20,14 @@ export function BundledZhiyuEntry() {
       });
     } catch { setFailed(true); } finally { setBusy(false); }
   };
-  return <Surface as="section" tone="card" padding="none" className="flex flex-col gap-2" data-testid="bundled-zhiyu">
+  return <DesktopRecessedWell as="section" padding="none" className="flex flex-col gap-2" data-testid="bundled-zhiyu">
     <button type="button" disabled={busy} onClick={() => void open()} aria-label={t('Apps.bundled.openZhiyu')}
-      className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition-[background-color,transform] hover:bg-[var(--nimi-surface-active)] active:scale-[0.985] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] disabled:opacity-60">
+      className="flex w-full items-center gap-3 rounded-[var(--nimi-radius-md)] px-3 py-2.5 text-left transition-[background-color,transform] hover:bg-[var(--nimi-surface-active)] active:scale-[0.985] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] disabled:opacity-60">
       <img src={zhiyuIcon} alt="" className="size-12 rounded-xl" />
       <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{t('Apps.bundled.zhiyu')}</span>
         <span className="block text-xs text-[var(--nimi-text-secondary)]">{t('Apps.bundled.zhiyuDescription')}</span></span>
       {busy ? <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" /> : <ChevronRight size={16} />}
     </button>
     {failed && <InlineAlert tone="warning">{t('Apps.bundled.openFailed')}</InlineAlert>}
-  </Surface>;
+  </DesktopRecessedWell>;
 }

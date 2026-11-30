@@ -4,11 +4,10 @@ import React, { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { JSDOM } from 'jsdom';
 import { AppPackageSourceClass } from '@nimiplatform/sdk/runtime/wire-types';
-import { DesktopAIExecutionRoute, DesktopAIExecutionState } from '@nimiplatform/sdk/runtime/generated';
 import { initI18n, changeLocale } from '../src/shell/renderer/i18n/index.js';
 import { HomeAppsWorkbench } from '../src/shell/renderer/features/home/home-apps-workbench.js';
 import { analyzeIconArtworkPixels } from '@nimiplatform/kit/ui/icon-frame';
-import { focusRunningDesktopApp, HomeActiveWorkCardView } from '../src/shell/renderer/features/home/home-active-work-card.js';
+import { focusRunningDesktopApp } from '../src/shell/renderer/features/home/home-active-work-card.js';
 import { HOME_FOCUS_APP_WINDOW, parseHomeAppFocusRequest } from '../src/shell/shared/system-entry-types.js';
 import {
   BUNDLED_ZHIYU_RECENT_KEY,
@@ -315,68 +314,6 @@ test('recent apps dock caps at 8 slots with overflow tile, prioritizes running t
   );
   assert.doesNotMatch(exactHtml, /data-testid="home-apps-overflow-tile"/);
   assert.match(exactHtml, /data-testid="home-apps-more-tile"/);
-});
-
-test('active work card hides when idle and renders running apps, AI executions, and transfer progress when active', async () => {
-  await initI18n();
-  await changeLocale('zh');
-  assert.equal(
-    renderToStaticMarkup(
-      <HomeActiveWorkCardView
-        runningApps={[]}
-        iconUrls={new Map()}
-        executions={[]}
-        downloads={[]}
-        focusingKey={null}
-        onFocusApp={() => {}}
-        onOpenApp={() => {}}
-        onOpenActivity={() => {}}
-        onOpenDownloads={() => {}}
-      />,
-    ),
-    '',
-  );
-
-  const runningApp = makeEntry({
-    appId: 'vane',
-    displayName: 'Vane',
-    committedRelease: { version: '1.0.0' } as never,
-    run: { state: 'running', launchSelector: [2], accessAvailable: true, accessReasonCode: '', message: '' },
-  });
-  const activeHtml = renderToStaticMarkup(
-    <HomeActiveWorkCardView
-      runningApps={[runningApp]}
-      iconUrls={new Map()}
-      executions={[{
-        attemptId: 'att-1',
-        sourceKind: 'app',
-        sourceLabel: 'Vane',
-        capability: 'text.generate',
-        route: DesktopAIExecutionRoute.DESKTOP_AI_EXECUTION_ROUTE_LOCAL,
-        state: DesktopAIExecutionState.DESKTOP_AI_EXECUTION_STATE_RUNNING,
-        models: [{ providerId: 'local', modelId: 'qwen', displayName: 'Qwen2.5', role: 'primary' }],
-        parentWorkKind: '',
-        parentWorkId: '',
-      }]}
-      downloads={[{
-        id: 'dl-1',
-        title: 'Qwen2.5-7B-Instruct',
-        bytesReceived: 512 * 1024 * 1024,
-        bytesTotal: 1024 * 1024 * 1024,
-        speedBytesPerSec: 16 * 1024 * 1024,
-      }]}
-      focusingKey={null}
-      onFocusApp={() => {}}
-      onOpenApp={() => {}}
-      onOpenActivity={() => {}}
-      onOpenDownloads={() => {}}
-    />,
-  );
-  assert.match(activeHtml, /data-testid="home-active-work"/);
-  assert.match(activeHtml, /data-testid="home-focus-app:vane"/);
-  assert.match(activeHtml, /data-testid="home-active-execution:att-1"/);
-  assert.match(activeHtml, /data-testid="home-active-download:dl-1"/);
-  assert.match(activeHtml, />50%</);
 });
 
 test('analyzeIconArtworkPixels separates self-framed icons from transparent glyphs and computes crop scale for padded squircles', () => {

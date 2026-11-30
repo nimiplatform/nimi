@@ -877,6 +877,9 @@ test('the reading journey uses shell navigation and resets scroll for another wo
     await act(nextFrame);
     assert.equal(viewport.current!.scrollTop, 0);
     assert.ok(dom.window.document.querySelector('main[data-testid="world-detail-reader"]'));
+    assert.ok(dom.window.document.querySelector('main[data-testid="world-detail-reader"] [data-stage-layout="sidebar-content"]'));
+    const contentsSidebar = dom.window.document.querySelector<HTMLElement>('[data-testid="world-reader-contents"]');
+    assert.ok(contentsSidebar?.className.includes('desktop-module-sidebar'), 'reader TOC mounts inside DesktopModuleSidebar');
     const chapterToggles = [...dom.window.document.querySelectorAll<HTMLButtonElement>('[data-testid="world-reader-contents"] button[aria-expanded]')];
     assert.equal(chapterToggles.length, 3, 'the authored title and volumes retain their nested hierarchy');
     const secondVolume = chapterToggles.find((button) => button.getAttribute('aria-label')?.includes('第二卷'))!;

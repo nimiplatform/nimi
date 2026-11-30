@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { NimiTabs } from '@nimiplatform/kit/ui';
 import { EntityAvatar } from '../../components/entity-avatar.js';
 import type { SourceDetailData } from './source-detail-model.js';
 import { CharacterProfileText } from './source-detail-character-content.js';
@@ -32,26 +33,29 @@ export function CharacterDialogue({ source, includeGreeting = true, showTitle = 
     className={`min-w-0 ${separated ? 'border-t border-[var(--nimi-border-subtle)] pt-6' : ''}`}
   >
     {showTitle || samples.length > 1 ? (
-      <div className="flex flex-wrap items-baseline justify-between gap-4 border-b border-[var(--nimi-border-subtle)]">
-        {showTitle ? <h2 className="pb-2.5 text-base font-semibold tracking-[-0.01em] text-[var(--nimi-text-primary)]">{t('SourceDetail.worldCharacter.dialogueTitle')}</h2> : <span />}
-        {samples.length > 1 ? <div role="tablist" aria-label={t('SourceDetail.worldCharacter.dialogueTitle')}
-          data-testid="world-character-dialogue-tabs" className="flex max-w-full items-center gap-4 overflow-x-auto"
-          onKeyDown={event => {
-            const next = event.key === 'ArrowRight' ? (selected + 1) % samples.length
-              : event.key === 'ArrowLeft' ? (selected + samples.length - 1) % samples.length
-                : event.key === 'Home' ? 0 : event.key === 'End' ? samples.length - 1 : null;
-            if (next === null) return;
-            event.preventDefault();
-            setIndex(next);
-            event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-          }}>
-          {samples.map((item, ordinal) => <button key={`${item.id}-${ordinal}`} id={`${id}-tab-${ordinal}`} type="button" role="tab"
-            aria-selected={ordinal === selected} aria-controls={`${id}-panel`} tabIndex={ordinal === selected ? 0 : -1}
-            onClick={() => setIndex(ordinal)}
-            className={`-mb-px shrink-0 border-b-2 pb-2.5 text-[0.8125rem] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] ${ordinal === selected ? 'border-[var(--nimi-text-primary)] font-semibold text-[var(--nimi-text-primary)]' : 'border-transparent font-medium text-[var(--nimi-text-muted)] hover:text-[var(--nimi-text-primary)]'}`}>
-            {item.label}
-          </button>)}
-        </div> : null}
+      <div className={showTitle ? 'flex flex-wrap items-baseline justify-between gap-4 border-b border-[var(--nimi-border-subtle)]' : 'min-w-0'}>
+        {showTitle ? <h2 className="pb-2.5 text-base font-semibold tracking-[-0.01em] text-[var(--nimi-text-primary)]">{t('SourceDetail.worldCharacter.dialogueTitle')}</h2> : null}
+        {samples.length > 1 ? (
+          <div data-testid="world-character-dialogue-tabs" className="max-w-full">
+            <NimiTabs
+              ariaLabel={t('SourceDetail.worldCharacter.dialogueTitle')}
+              value={String(selected)}
+              onValueChange={(nextValue) => {
+                const parsed = Number(nextValue);
+                if (Number.isInteger(parsed) && parsed >= 0 && parsed < samples.length) {
+                  setIndex(parsed);
+                }
+              }}
+              className={showTitle ? 'max-w-full overflow-x-auto border-b-0' : 'max-w-full overflow-x-auto'}
+              items={samples.map((item, ordinal) => ({
+                value: String(ordinal),
+                label: item.label,
+                id: `${id}-tab-${ordinal}`,
+                ariaControls: `${id}-panel`,
+              }))}
+            />
+          </div>
+        ) : null}
       </div>
     ) : null}
     <div key={selected} id={`${id}-panel`} role={samples.length > 1 ? 'tabpanel' : undefined}

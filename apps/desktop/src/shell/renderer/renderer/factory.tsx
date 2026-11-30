@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
-import { NimiThemeProvider } from '@nimiplatform/kit/ui';
 
 import { AppProviders } from '../app-shell/providers/app-providers.js';
 import { AppErrorBoundary } from '../infra/error-boundary/app-error-boundary.js';
 import { AppearanceEffects } from '../features/settings/appearance-effects.js';
-import { getSystemDarkModeQuery } from '../features/settings/settings-device-preferences.js';
 import type { DesktopCanonicalRendererBindings } from './contract.js';
 import { DesktopRendererContent } from './content.js';
 import { createDesktopRendererResources } from './resources.js';
@@ -30,50 +28,44 @@ function DesktopMainSurface(props: {
   }, [props.resources]);
 
   return (
-    <NimiThemeProvider
-      accentPack="nimi-accent"
-      defaultScheme={getSystemDarkModeQuery()?.matches ? 'dark' : 'light'}
-      defaultDensity="compact"
-    >
-      <DesktopMotionProvider>
-        <div
-          className="nimi-ui-module--desktop"
-          data-nimi-semantic-id="desktop-main-root"
-          id={props.bindings.scope.domId('main-root')}
-          role="region"
-          aria-label="Nimi"
-        >
-          {localizationReady ? (
-            <DesktopRendererBindingProvider bindings={props.bindings}>
-              <AppearanceEffects />
-              <AppProviders
-                attention={props.resources.attention}
-                chatUploadPlaceholders={props.resources.chatUploadPlaceholders}
-                i18n={props.resources.i18n}
-                localModelCenterProgress={props.resources.localModelCenterProgress}
-                queryClient={props.resources.queryClient}
-                realmHumanChatData={props.resources.realmHumanChatData}
-                realmSocialData={props.resources.realmSocialData}
-                runtimeConnectorSdk={props.resources.runtimeConnectorSdk}
-                Router={props.resources.Router}
-                store={props.resources.store}
-                worldFollowStore={props.resources.worldFollowStore}
-              >
-                <ProductUpdateProvider>
-                  <div
-                    data-nimi-semantic-id="desktop-main-content"
-                    className="flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-                  >
-                    <HomeChrome />
-                    <AppErrorBoundary><DesktopRendererContent /></AppErrorBoundary>
-                  </div>
-                </ProductUpdateProvider>
-              </AppProviders>
-            </DesktopRendererBindingProvider>
-          ) : null}
-        </div>
-      </DesktopMotionProvider>
-    </NimiThemeProvider>
+    <DesktopMotionProvider>
+      <div
+        className="nimi-ui-module--desktop"
+        data-nimi-semantic-id="desktop-main-root"
+        id={props.bindings.scope.domId('main-root')}
+        role="region"
+        aria-label="Nimi"
+      >
+        {localizationReady ? (
+          <DesktopRendererBindingProvider bindings={props.bindings}>
+            <AppearanceEffects />
+            <AppProviders
+              attention={props.resources.attention}
+              chatUploadPlaceholders={props.resources.chatUploadPlaceholders}
+              i18n={props.resources.i18n}
+              localModelCenterProgress={props.resources.localModelCenterProgress}
+              queryClient={props.resources.queryClient}
+              realmHumanChatData={props.resources.realmHumanChatData}
+              realmSocialData={props.resources.realmSocialData}
+              runtimeConnectorSdk={props.resources.runtimeConnectorSdk}
+              Router={props.resources.Router}
+              store={props.resources.store}
+              worldFollowStore={props.resources.worldFollowStore}
+            >
+              <ProductUpdateProvider>
+                <div
+                  data-nimi-semantic-id="desktop-main-content"
+                  className="flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+                >
+                  <HomeChrome />
+                  <AppErrorBoundary><DesktopRendererContent /></AppErrorBoundary>
+                </div>
+              </ProductUpdateProvider>
+            </AppProviders>
+          </DesktopRendererBindingProvider>
+        ) : null}
+      </div>
+    </DesktopMotionProvider>
   );
 }
 

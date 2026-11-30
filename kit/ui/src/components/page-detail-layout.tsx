@@ -6,7 +6,7 @@ import { FOCUS_RING_CLASS_NAME } from '../a11y/focus.js';
 import { NimiText } from './typography.js';
 
 const layoutVariants = cva(
-  'nimi-page-detail-layout mx-auto min-h-full px-6 pb-6 pt-[72px]',
+  'nimi-page-detail-layout mx-auto min-h-full px-6 pb-6 pt-5',
   {
     variants: {
       width: {

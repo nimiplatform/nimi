@@ -32,6 +32,7 @@ export function ProductRetentionDialog({ port, disabled }: { port: DesktopProduc
   return <>
     <Button disabled={disabled || busy} onClick={() => { void inspect(); }}>{t('ProductUpdate.retention.open')}</Button>
     <OverlayShell open={open} size="md" title={t('ProductUpdate.retention.title')}
+      closeLabel={t('Common.close', { defaultValue: 'Close' })}
       onClose={() => { if (!busy) setOpen(false); }}
       footer={<div className="flex justify-end gap-3">
         {!busy && !preview ? <Button onClick={() => { void inspect(); }}>{t('ProductUpdate.retention.refresh')}</Button> : null}

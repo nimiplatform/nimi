@@ -63,14 +63,14 @@ export function ScreenRepair(props: ScreenRepairProps): ReactElement {
         <Button
           type="button"
           tone="primary"
-          className="rounded-md px-4"
+          className="px-4"
           data-testid="first-run-repair-retry"
           disabled={props.busy}
           onClick={props.onRetry}
         >
           {t('FirstRun.repair.retry', { defaultValue: 'Retry' })}
         </Button>
-        <div className="[&_button]:rounded-md" data-testid="first-run-repair-support">
+        <div data-testid="first-run-repair-support">
           <SupportDegradedEntry recovery={{ title: t('FirstRun.repair.heading'), detail: props.reason ?? undefined, actionLabel: t('Common.retry'), onAction: props.onRetry, busy: props.busy }} />
         </div>
       </div>
@@ -113,7 +113,7 @@ export function ScreenBlocked(props: ScreenBlockedProps): ReactElement {
           </p>
         ) : null}
       </div>
-      <div className="[&_button]:rounded-md" data-testid="first-run-blocked-support">
+      <div data-testid="first-run-blocked-support">
         <SupportDegradedEntry recovery={{ title: t('FirstRun.blocked.heading'), detail: props.reason ?? undefined }} />
       </div>
     </div>

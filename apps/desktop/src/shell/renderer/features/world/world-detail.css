@@ -40,7 +40,7 @@
   line-height: 1.45;
 }
 
-@container (min-width: 1120px) {
+@container (min-width: 920px) {
   .world-detail-title {
     /* Use part of the existing 40px gutter without moving the image track. */
     width: min(390px, calc(100% + 24px));
@@ -402,7 +402,7 @@
   }
 }
 
-@container (min-width: 1120px) {
+@container (min-width: 920px) {
   .world-detail-story {
     --world-illustration-height: 360px;
   }
@@ -417,14 +417,9 @@
    controls use Kit primitives; typography follows one disciplined two-voice
    system (Source Han Serif SC for major display titles, Source Han Sans CN for
    all body prose, subheadings, and navigation) anchored to --world-reader-font-size. */
-.world-detail-surface:has(.world-reader) {
-  /* Keep the rounded clip on the viewport while the document scrolls. */
-  border-radius: var(--nimi-radius-lg);
-}
-
 .world-reader {
   --world-reader-bg: var(--nimi-surface-card);
-  --world-reader-sidebar-bg: var(--nimi-surface-panel);
+  --world-reader-sidebar-bg: var(--nimi-sidebar-canvas);
   --world-reader-ink: var(--nimi-text-primary);
   --world-reader-ink-strong: var(--nimi-text-primary);
   --world-reader-ink-muted: var(--nimi-text-secondary);
@@ -436,11 +431,14 @@
   --world-reader-hover-bg: var(--nimi-action-ghost-hover);
   --world-reader-accent: var(--nimi-action-primary-bg);
 
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  min-height: var(--world-reader-viewport-height);
-  overflow: clip;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   background: var(--world-reader-bg);
   color: var(--world-reader-ink);
   font-family: 'Source Han Sans CN', var(--nimi-font-sans, sans-serif);
@@ -461,6 +459,8 @@
   --world-reader-active-bg: rgba(110, 100, 86, 0.11);
   --world-reader-hover-bg: rgba(110, 100, 86, 0.065);
   --world-reader-accent: var(--nimi-action-primary-bg);
+  --nimi-sidebar-canvas: var(--world-reader-sidebar-bg);
+  --nimi-sidebar-border: var(--world-reader-rule);
 }
 
 .world-reader[data-reader-theme="sepia"] {
@@ -476,6 +476,8 @@
   --world-reader-active-bg: rgba(118, 103, 84, 0.14);
   --world-reader-hover-bg: rgba(118, 103, 84, 0.08);
   --world-reader-accent: #8b5e34;
+  --nimi-sidebar-canvas: var(--world-reader-sidebar-bg);
+  --nimi-sidebar-border: var(--world-reader-rule);
 }
 
 .dark .world-reader[data-reader-theme="paper"],
@@ -493,6 +495,8 @@
   --world-reader-active-bg: rgba(148, 163, 184, 0.14);
   --world-reader-hover-bg: rgba(148, 163, 184, 0.08);
   --world-reader-accent: var(--nimi-action-primary-bg);
+  --nimi-sidebar-canvas: var(--world-reader-sidebar-bg);
+  --nimi-sidebar-border: var(--world-reader-rule);
 }
 
 .dark .world-reader[data-reader-theme="sepia"],
@@ -510,6 +514,8 @@
   --world-reader-active-bg: rgba(161, 149, 130, 0.16);
   --world-reader-hover-bg: rgba(161, 149, 130, 0.09);
   --world-reader-accent: #c99d66;
+  --nimi-sidebar-canvas: var(--world-reader-sidebar-bg);
+  --nimi-sidebar-border: var(--world-reader-rule);
 }
 
 .world-reader-swatch {
@@ -532,23 +538,10 @@
 :root[data-nimi-scheme="dark"] .world-reader-swatch--clean,
 [data-nimi-scheme="dark"] .world-reader-swatch--clean { background: #162033; border-color: rgba(148, 163, 184, 0.45); }
 
-.world-reader[data-sidebar="true"] {
-  grid-template-columns: 256px minmax(0, 1fr);
-}
-
 .world-reader-sidebar {
   --nimi-action-ghost-hover: var(--world-reader-hover-bg);
   --nimi-text-secondary: var(--world-reader-ink-muted);
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  height: var(--world-reader-viewport-height);
-  min-height: 0;
-  border-right: 1px solid var(--world-reader-rule);
-  background: var(--world-reader-sidebar-bg);
 }
-.world-reader-sidebar[hidden] { display: none; }
 
 .world-reader-sidebar-heading {
   display: flex;
@@ -646,21 +639,28 @@
 
 .world-reader-page {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  min-height: var(--world-reader-viewport-height);
+  min-height: 0;
+  background: var(--world-reader-bg);
 }
 
 /* Slim running head (书眉) with hairline reading progress bar */
 .world-reader-header {
   --nimi-action-ghost-hover: var(--world-reader-hover-bg);
   --nimi-text-secondary: var(--world-reader-ink-muted);
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 10;
-  padding: 10px 28px;
-  background: color-mix(in srgb, var(--world-reader-bg) 96%, transparent);
+  background: var(--world-reader-bg);
   border-bottom: 1px solid var(--world-reader-rule);
+}
+
+.world-reader-header > div {
+  position: relative;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.world-reader-header-inner {
+  width: 100%;
 }
 
 .world-reader-heading-row {
@@ -740,10 +740,9 @@
 .world-reader-article {
   --nimi-surface-card: var(--world-reader-bg);
   --nimi-border-subtle: var(--world-reader-rule);
-  flex: 1 0 auto;
-  width: min(var(--world-reader-measure), calc(100% - 72px));
+  width: min(var(--world-reader-measure), 100%);
   margin: 0 auto;
-  padding: 52px 0 96px;
+  padding: 36px 0 80px;
   overflow-wrap: break-word;
 }
 
@@ -794,7 +793,7 @@
 }
 
 .world-reader-article :is([data-world-heading], [data-reading-section], #world-reader-story) {
-  scroll-margin-top: calc(var(--world-reader-header-height) + 28px);
+  scroll-margin-top: 28px;
 }
 
 .world-reader-article :is([data-world-heading], [data-reading-section], #world-reader-story):focus {
@@ -1104,24 +1103,17 @@
   color: var(--world-reader-ink-strong);
 }
 
-/* Slim, feathered bottom navigation folio — prevents hard-slicing bottom lines */
+/* Slim bottom navigation folio */
 .world-reader-footer {
-  position: sticky;
-  bottom: 0;
+  position: relative;
   z-index: 5;
-  background: color-mix(in srgb, var(--world-reader-bg) 96%, transparent);
+  background: var(--world-reader-bg);
   border-top: 1px solid var(--world-reader-rule);
 }
 
-.world-reader-footer::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 100%;
-  height: 36px;
-  pointer-events: none;
-  background: linear-gradient(to bottom, transparent, var(--world-reader-bg));
+.world-reader-footer > div {
+  padding-top: 10px;
+  padding-bottom: 10px;
 }
 
 .world-reader-footer-inner {
@@ -1129,9 +1121,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--nimi-space-5);
-  width: min(var(--world-reader-measure), calc(100% - 72px));
+  width: min(var(--world-reader-measure), 100%);
   margin: 0 auto;
-  padding: 10px 0;
 }
 
 .world-reader-current {
@@ -1181,10 +1172,8 @@
 }
 
 @media (max-width: 850px) {
-  .world-reader-header { padding: 8px 16px; }
-  .world-reader-article { width: calc(100% - 36px); padding: 36px 0 84px; }
+  .world-reader-article { padding: 24px 0 64px; }
   .world-reader-masthead { margin-bottom: 28px; }
-  .world-reader-footer-inner { width: calc(100% - 36px); }
   .world-reader-current { display: none; }
   .world-reader-next { margin-left: auto; max-width: 100%; }
 }

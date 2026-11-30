@@ -3,7 +3,6 @@ import {
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
-  type Ref,
   type RefObject,
 } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -29,6 +28,7 @@ import {
   PopoverTrigger,
   ScrollArea,
   SearchField,
+  SelectField,
   Tooltip,
   type NimiMenuItem,
 } from '@nimiplatform/kit/ui';
@@ -116,7 +116,7 @@ export function AppsUnifiedRail({
   readonly onResetFilters: () => void;
   readonly filterMenuItems: NimiMenuItem[];
   readonly searchInputRef: RefObject<HTMLInputElement | null>;
-  readonly sidebarRef: Ref<DesktopModuleSidebarHandle>;
+  readonly sidebarRef: RefObject<DesktopModuleSidebarHandle | null>;
   readonly hostTarget?: string | null;
   readonly onGoHome: () => void;
   readonly onSelectProductSlug: (slug: string) => void;
@@ -127,6 +127,7 @@ export function AppsUnifiedRail({
   readonly downloadsFooter: ReactNode;
 }): ReactElement {
   const { t, i18n } = useTranslation();
+  const closeSidebar = () => sidebarRef.current?.close();
   const language = i18n.language;
   const readyOnly = filterId === 'installed';
   const searching = searchQuery.trim() !== '';
@@ -345,7 +346,10 @@ export function AppsUnifiedRail({
           data-testid="apps-rail-home"
           aria-current={!hasSelection ? 'page' : undefined}
           aria-label={t('Apps.unified.homeAria')}
-          onClick={onGoHome}
+          onClick={() => {
+            onGoHome();
+            closeSidebar();
+          }}
           data-active={!hasSelection}
           className="desktop-sidebar__row flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm font-semibold text-[var(--nimi-text-primary)]"
         >
@@ -407,20 +411,20 @@ export function AppsUnifiedRail({
 
       {genres.length > 0 && (
         <div className="px-2 pb-1.5">
-          <select
+          <SelectField
             data-testid="apps-rail-genre-filter"
             aria-label={t('Apps.unified.genreFilterLabel')}
-            value={genreFilter ?? ''}
-            onChange={(event) => onGenreChange(event.target.value || undefined)}
-            className="w-full rounded-lg border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-2.5 py-1 text-xs text-[var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
-          >
-            <option value="">{t('Apps.unified.allGenres')}</option>
-            {genres.map((genre) => (
-              <option key={genre.id} value={genre.id}>
-                {sfStorefrontText(genre.label, language, 'en')}
-              </option>
-            ))}
-          </select>
+            value={genreFilter ?? '__all__'}
+            onValueChange={(nextValue) => onGenreChange(nextValue === '__all__' ? undefined : nextValue)}
+            className="h-8 min-h-8 w-full text-xs"
+            options={[
+              { value: '__all__', label: t('Apps.unified.allGenres') },
+              ...genres.map((genre) => ({
+                value: genre.id,
+                label: sfStorefrontText(genre.label, language, 'en'),
+              })),
+            ]}
+          />
         </div>
       )}
 
@@ -483,7 +487,10 @@ export function AppsUnifiedRail({
                             onOpenLocalEntry(item.status.verifiedEntry.identity.entryKey);
                           } else if (item.status.isBundledZhiyu) {
                             onOpenBundledZhiyu();
+                          } else {
+                            return;
                           }
+                          closeSidebar();
                         }}
                         className="desktop-sidebar__row flex min-w-0 flex-1 items-center text-left"
                       >
@@ -533,7 +540,10 @@ export function AppsUnifiedRail({
                           data-testid={`apps-rail-entry-${entry.identity.entryKey}`}
                           aria-current={active ? 'page' : undefined}
                           onKeyDown={onKeyDown}
-                          onClick={() => onOpenLocalEntry(entry.identity.entryKey)}
+                          onClick={() => {
+                            onOpenLocalEntry(entry.identity.entryKey);
+                            closeSidebar();
+                          }}
                           className="desktop-sidebar__row flex min-w-0 flex-1 items-center text-left"
                         >
                           <AppArtworkIcon
@@ -582,7 +592,10 @@ export function AppsUnifiedRail({
                           data-testid={`apps-rail-entry-${entry.identity.entryKey}`}
                           aria-current={active ? 'page' : undefined}
                           onKeyDown={onKeyDown}
-                          onClick={() => onOpenLocalEntry(entry.identity.entryKey)}
+                          onClick={() => {
+                            onOpenLocalEntry(entry.identity.entryKey);
+                            closeSidebar();
+                          }}
                           className="desktop-sidebar__row flex min-w-0 flex-1 items-center text-left"
                         >
                           <AppArtworkIcon

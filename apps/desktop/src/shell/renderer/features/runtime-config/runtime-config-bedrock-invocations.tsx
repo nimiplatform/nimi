@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { Button, SelectField, Surface } from '@nimiplatform/kit/ui';
+import { useId, useState } from 'react';
+import { Button, SelectField } from '@nimiplatform/kit/ui';
 import type { TFunction } from 'i18next';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import type { ApiConnector } from './runtime-config-state-types.js';
 import type { ConnectorModelInfo } from './runtime-config-connector-sdk-service.js';
 import { useRuntimeConfigConnectorSdk } from './runtime-config-connector-sdk-context.js';
@@ -13,6 +14,7 @@ export function CloudBedrockInvocations({ connector, disabled, onSaved, t }: {
   connector: ApiConnector; disabled: boolean; onSaved: (value: ApiConnector) => void; t: TFunction;
 }) {
   const sdk = useRuntimeConfigConnectorSdk();
+  const idPrefix = useId();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [models, setModels] = useState<ConnectorModelInfo[]>([]);
@@ -50,9 +52,9 @@ export function CloudBedrockInvocations({ connector, disabled, onSaved, t }: {
     finally { setBusy(false); }
   }
 
-  return <Surface tone="panel" className="space-y-3 p-4" data-testid="cloud-bedrock-invocations">
+  return <DesktopRecessedWell as="section" padding="md" className="space-y-3" data-testid="cloud-bedrock-invocations">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="text-sm font-semibold">{t('runtimeConfig.bedrockInvocations.title')}</h3>
+      <h2 className="text-sm font-semibold text-[var(--nimi-text-primary)]">{t('runtimeConfig.bedrockInvocations.title')}</h2>
       {!editing ? <Button size="sm" tone="secondary" loading={busy} disabled={disabled} onClick={() => void begin()}>{t('runtimeConfig.bedrockInvocations.configure')}</Button> : null}
     </div>
     <p className="text-xs text-[var(--nimi-text-muted)]">{t('runtimeConfig.bedrockInvocations.description')}</p>
@@ -60,8 +62,8 @@ export function CloudBedrockInvocations({ connector, disabled, onSaved, t }: {
       <dt className="font-medium">{binding.providerModelId}</dt><dd className="break-all text-[var(--nimi-text-secondary)]">{binding.invocationModelId}</dd>
     </div>)}</dl> : <p className="text-sm text-[var(--nimi-text-secondary)]">{t('runtimeConfig.bedrockInvocations.unconfigured')}</p> : <div className="space-y-4">
       {rows.map((row, index) => <div key={row.id} role="group" aria-label={t('runtimeConfig.bedrockInvocations.binding', { index: index + 1 })} className="grid items-end gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-        <div className="space-y-1"><p className="text-xs font-medium">{t('runtimeConfig.bedrockInvocations.model')}</p>
-          <SelectField aria-label={t('runtimeConfig.bedrockInvocations.modelAt', { index: index + 1 })} value={row.providerModelId || 'unselected'} disabled={disabled || busy}
+        <div><label htmlFor={`${idPrefix}-model-${row.id}`} className="mb-1.5 block text-sm font-medium text-[var(--nimi-text-secondary)]">{t('runtimeConfig.bedrockInvocations.model')}</label>
+          <SelectField id={`${idPrefix}-model-${row.id}`} aria-label={t('runtimeConfig.bedrockInvocations.modelAt', { index: index + 1 })} value={row.providerModelId || 'unselected'} disabled={disabled || busy}
             options={[{ value: 'unselected', label: t('runtimeConfig.bedrockInvocations.choose') }, ...models.map(model => ({ value: model.providerModelId, label: model.modelLabel || model.providerModelId }))]}
             onValueChange={value => update(row.id, { providerModelId: value === 'unselected' ? '' : value })} />
         </div>
@@ -74,5 +76,5 @@ export function CloudBedrockInvocations({ connector, disabled, onSaved, t }: {
       <div className="flex gap-2"><Button size="sm" loading={busy} disabled={disabled || !valid} onClick={() => void save()}>{t('runtimeConfig.bedrockInvocations.save')}</Button><Button size="sm" tone="ghost" disabled={busy} onClick={() => setEditing(false)}>{t('runtimeConfig.bedrockInvocations.cancel')}</Button></div>
     </div>}
     {error ? <p role="alert" className="text-xs text-[var(--nimi-status-danger)]">{error}</p> : null}
-  </Surface>;
+  </DesktopRecessedWell>;
 }

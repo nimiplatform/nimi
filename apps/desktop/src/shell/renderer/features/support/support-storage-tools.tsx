@@ -111,8 +111,8 @@ export function SupportAppHostCacheCard() {
           data-testid="support-repair-app-cache-feedback"
           className={
             feedback.tone === 'error'
-              ? 'mt-3 break-words rounded-lg bg-[var(--nimi-surface-canvas)] px-3 py-2 text-xs text-[var(--nimi-status-danger)]'
-              : 'mt-3 break-words rounded-lg bg-[var(--nimi-surface-canvas)] px-3 py-2 text-xs text-[var(--nimi-text-primary)]'
+              ? 'mt-3 break-words rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-xs text-[var(--nimi-status-danger)]'
+              : 'mt-3 break-words rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-xs text-[var(--nimi-text-primary)]'
           }
         >
           {feedback.message}
@@ -212,7 +212,7 @@ export function SupportDataRootCleanupCard(props: {
   const body = (
     <>
       {props.dirsError ? (
-        <p role="alert" className="mb-3 break-words rounded-lg bg-[var(--nimi-surface-canvas)] px-3 py-2 text-xs text-[var(--nimi-status-danger)]">
+        <p role="alert" className="mb-3 break-words rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-xs text-[var(--nimi-status-danger)]">
           {props.dirsError}
         </p>
       ) : null}
@@ -249,7 +249,7 @@ export function SupportDataRootCleanupCard(props: {
       {plan ? (
         <div
           data-testid="support-repair-cleanup-plan"
-          className="mt-4 rounded-xl border border-[color-mix(in_srgb,var(--nimi-status-warning)_30%,var(--nimi-surface-card))] bg-[color-mix(in_srgb,var(--nimi-status-warning)_8%,var(--nimi-surface-card))] p-4"
+          className="mt-4 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-status-warning-soft-border)] bg-[var(--nimi-status-warning-soft-bg)] p-4"
         >
           <div className="divide-y divide-[var(--nimi-border-subtle)]">
             <SupportInfoRow label={t('Support.repairCleanupPlanDirectory')} value={plan.directory} />
@@ -311,8 +311,8 @@ export function SupportDataRootCleanupCard(props: {
           data-testid="support-repair-cleanup-feedback"
           className={
             feedback.tone === 'error'
-              ? 'mt-3 break-words rounded-lg bg-[var(--nimi-surface-canvas)] px-3 py-2 text-xs text-[var(--nimi-status-danger)]'
-              : 'mt-3 break-words rounded-lg bg-[var(--nimi-surface-canvas)] px-3 py-2 text-xs text-[var(--nimi-text-primary)]'
+              ? 'mt-3 break-words rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-xs text-[var(--nimi-status-danger)]'
+              : 'mt-3 break-words rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-xs text-[var(--nimi-text-primary)]'
           }
         >
           {feedback.message}

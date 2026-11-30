@@ -14,8 +14,11 @@ import {
 import { type ProviderCatalogEntry, type DesktopConnectorReference } from '@nimiplatform/sdk/runtime/wire-types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollArea, Surface } from '@nimiplatform/kit/ui';
 import { useAppStore, useHomeDestination, useHomeNavigation } from '../../app-shell/providers/app-store';
+import {
+  DesktopStageContent,
+  DesktopUnifiedStageLayout,
+} from '../../components/desktop-unified-stage-shell.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { DESKTOP_NIMI_APP_ID } from '../chat/chat-nimi-app-ai-config.js';
 import { CatalogOverridesDrawer } from './runtime-config-catalog-overrides-drawer';
@@ -35,7 +38,7 @@ import { openRuntimeSetupTaskFromEntry } from './runtime-setup-task-open.js';
 import { currentDesktopAccountIdForSetup } from './runtime-setup-task-ports.js';
 import { getRuntimeSetupTaskStore } from './runtime-setup-task-store.js';
 import type { ConnectorCheckIdentity } from './runtime-config-connector-test-command.js';
-import { Button, CloudEmptyState, PlusIcon } from './runtime-config-page-cloud-primitives';
+import { Button, CloudEmptyState } from './runtime-config-page-cloud-primitives';
 import { resetRuntimePageViewport } from './runtime-config-page-shell';
 import type { RuntimeConfigPanelControllerModel } from './runtime-config-panel-types';
 import { testSelectedConnectorCommand } from './runtime-config-provider-commands.js';
@@ -347,12 +350,9 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
     }
   }, [deletingConnectorId, invalidateManagedOAuth, model, refreshConnectorsFromSdk, refineConnector, selectedConnectorId, state.connectors, t, updateState]);
   const onSelectConnector = useCallback(async (connectorId: string) => {
-    if (connectorId !== selectedConnectorId && managedOAuthBusy) {
-      invalidateManagedOAuth('Managed connector selection changed');
-    }
     const result = await navigation.push({ id: 'cloud', runtime: { connectorId } });
-    return result.status === 'committed';
-  }, [invalidateManagedOAuth, managedOAuthBusy, selectedConnectorId, navigation]);
+    return result.status === 'committed' || result.status === 'unchanged';
+  }, [navigation]);
   const onAcquireManagedOAuth = useCallback(() => {
     if (!selectedConnector || !selectedConnectorId || !isBrowserManagedConnector) {
       return;
@@ -437,7 +437,6 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
   const uncheckedConnectors = state.connectors.filter((connector) => connector.hasCredential && !connector.isDraft && connector.status === 'idle');
   const hasConnectors = state.connectors.length > 0;
   const hasObservedConnectors = state.connectors.some(connector => !connector.isDraft);
-  const showConnectionPicker = hasConnectors && (orderedConnectors.length > 1 || !selectedConnector);
   const openReferencedOwner = (reference: DesktopConnectorReference) => {
     const owner = reference.owner?.owner;
     if (!selectedConnector || !owner || (owner.oneofKind !== 'app' && owner.oneofKind !== 'runtimeLocalAgentSubsystem')) return;
@@ -464,98 +463,89 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
     }).catch(() => model.setPageFeedback({ kind: 'error', message: t('runtimeConfig.cloudWorkspace.configureFailed') }));
   };
   return (
-    <div className="desktop-module-workspace" data-testid="cloud-services-workspace">
-      {showConnectionPicker ? <CloudConnectorListPanel
-        defaultEndpointFor={(connector) => resolveProviderEndpoint(connector.provider || vendorToProvider(connector.vendor), providerCatalog)}
-        connectors={orderedConnectors}
-        onSelectConnector={onSelectConnector}
-        selectedConnectorId={selectedConnectorId}
-        checkingConnector={checkingConnector}
-        uncheckedCount={uncheckedConnectors.length}
-        onAddConnector={onAddConnector}
-        onOpenHistory={() => setHistoryView({})}
-        t={t}
-      /> : null}
-      <Surface
-        as="main"
-        tone="panel"
-        material="glass-regular"
-        padding="none"
-        className="desktop-module-panel flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+    <DesktopUnifiedStageLayout
+      data-testid="cloud-services-workspace"
+      sidebar={(
+        <CloudConnectorListPanel
+          defaultEndpointFor={(connector) => resolveProviderEndpoint(connector.provider || vendorToProvider(connector.vendor), providerCatalog)}
+          connectors={orderedConnectors}
+          onSelectConnector={onSelectConnector}
+          selectedConnectorId={selectedConnectorId}
+          checkingConnector={checkingConnector}
+          uncheckedCount={uncheckedConnectors.length}
+          onAddConnector={onAddConnector}
+          onOpenHistory={() => setHistoryView({})}
+          t={t}
+        />
+      )}
+    >
+      <DesktopStageContent
+        scrollRef={contentViewportRef}
         data-testid="cloud-services-detail-pane"
       >
-        <ScrollArea viewportRef={contentViewportRef} className="min-h-0 flex-1" viewportClassName="[&>div]:!block" contentClassName="desktop-module-content">
-          {!showConnectionPicker ? <header className="desktop-module-header mb-5">
-            <h2 className="desktop-module-section-title">{t('runtimeConfig.nav.cloudServices')}</h2>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="ghost" size="sm" onClick={() => setHistoryView({})}>{t('runtimeConfig.cloudWorkspace.historyTitle')}</Button>
-              {hasConnectors || connectorListStatus === 'failed' ? <Button variant="primary" size="sm" onClick={onAddConnector} icon={<PlusIcon />}>{t('runtimeConfig.cloud.addConnector')}</Button> : null}
-            </div>
-          </header> : null}
-          {connectorListStatus === 'loading' ? (
-            <p role="status" className="mb-4 text-sm text-[var(--nimi-text-secondary)]">{t('runtimeConfig.cloudWorkspace.connectionsLoading')}</p>
-          ) : null}
-          {connectorListStatus === 'failed' ? (
-            <div className="mb-4 flex flex-wrap items-center gap-2" data-testid="cloud-connector-list-unavailable">
-              <p role="status" className="text-sm text-[var(--nimi-text-secondary)]">
-                {t(hasObservedConnectors ? 'runtimeConfig.cloudWorkspace.connectionsStale' : 'runtimeConfig.cloudWorkspace.connectionsReadFailed')}
-              </p>
-              <Button variant="secondary" size="sm" onClick={() => { void refreshConnectorsFromSdk(); }}>{t('Common.retry')}</Button>
-            </div>
-          ) : null}
-          {hasConnectors && !selectedConnector ? <p role="status" className="text-sm text-[var(--nimi-text-secondary)]">{t('runtimeConfig.cloudWorkspace.connectionUnavailable')}</p> : null}
-          {hasConnectors ? (
-            <CloudConnectorDetailPanel
-              key={selectedConnector?.id ?? 'empty'}
-              deleting={deletingConnectorId === selectedConnectorId}
-              onDelete={() => onDeleteConnector(selectedConnectorId).catch((e) => { reportError('Remove connector failed', e); throw e; })}
-              onConfigure={entry => { if (selectedConnector) setConfigureEntry({ connectorId: selectedConnector.id, entry }); }}
-              onOpenHistory={days => { if (selectedConnector) setHistoryView({ connectorId: selectedConnector.id, days }); }}
-              onOpenOwner={openReferencedOwner}
-              onSaveConnection={saveConnectionDetails}
-              authOptions={authOptions}
-              authStatus={authStatus}
-              canEditCredentialMode={canEditCredentialMode}
-              canEditVendor={canEditVendor}
-              canStartManagedOAuth={canStartManagedOAuth}
-              canManageCatalogOverrides={canManageCatalogOverrides}
-              managedOAuthBusy={managedOAuthBusy}
-              managedOAuthPending={managedOAuthPending}
-              connectorConfigurationLocked={managedOAuthBusy}
-              connectorLabelDraft={connectorLabelDraft}
-              isBrowserManagedConnector={isBrowserManagedConnector}
-              isDraft={isDraft}
-              isMachineGlobal={isMachineGlobal}
-              isRuntimeSystem={isRuntimeSystem}
-              isSystemOwned={isSystemOwned}
-              model={{ ...model, checkingConnector }}
-              onAcquireManagedOAuth={onAcquireManagedOAuth}
-              onCancelManagedOAuth={() => invalidateManagedOAuth('ChatGPT sign-in was canceled')}
-              onManageCatalogOverrides={() => setCatalogOverrideProviderId(selectedConnector?.provider || '')}
-              onConnectorLabelDraftChange={(label) => {
-                if (!managedOAuthBusy) {
-                  setConnectorLabelDraft(label);
-                  setTokenSavedConnectorId('');
-                  setTokenSaveError('');
-                }
-              }}
-              onChangeConnectorAuthOption={onChangeConnectorAuthOption}
-              onChangeConnectorVendor={onChangeConnectorVendor}
-              reportError={reportError}
-              savingToken={savingToken}
-              selectedAuthOptionValue={selectedAuthOptionValue}
-              selectedConnector={selectedConnector}
-              selectedProviderCatalogEntry={selectedProviderCatalogEntry}
-              setTokenDraft={setTokenDraft}
-              t={t}
-              tokenDraft={tokenDraft}
-              tokenSaveError={tokenSaveError}
-              tokenSavedConnectorId={tokenSavedConnectorId}
-              vendorOptions={vendorOptions}
-            />
-          ) : connectorListStatus === 'ready' ? <CloudEmptyState onAddConnector={onAddConnector} t={t} /> : null}
-        </ScrollArea>
-      </Surface>
+        {connectorListStatus === 'loading' ? (
+          <p role="status" className="mb-4 text-sm text-[var(--nimi-text-secondary)]">{t('runtimeConfig.cloudWorkspace.connectionsLoading')}</p>
+        ) : null}
+        {connectorListStatus === 'failed' ? (
+          <div className="mb-4 flex flex-wrap items-center gap-2" data-testid="cloud-connector-list-unavailable">
+            <p role="status" className="text-sm text-[var(--nimi-text-secondary)]">
+              {t(hasObservedConnectors ? 'runtimeConfig.cloudWorkspace.connectionsStale' : 'runtimeConfig.cloudWorkspace.connectionsReadFailed')}
+            </p>
+            <Button variant="secondary" size="sm" onClick={() => { void refreshConnectorsFromSdk(); }}>{t('Common.retry')}</Button>
+          </div>
+        ) : null}
+        {hasConnectors && !selectedConnector ? <p role="status" className="text-sm text-[var(--nimi-text-secondary)]">{t('runtimeConfig.cloudWorkspace.connectionUnavailable')}</p> : null}
+        {hasConnectors ? (
+          <CloudConnectorDetailPanel
+            key={selectedConnector?.id ?? 'empty'}
+            deleting={deletingConnectorId === selectedConnectorId}
+            onDelete={() => onDeleteConnector(selectedConnectorId).catch((e) => { reportError('Remove connector failed', e); throw e; })}
+            onConfigure={entry => { if (selectedConnector) setConfigureEntry({ connectorId: selectedConnector.id, entry }); }}
+            onOpenHistory={days => { if (selectedConnector) setHistoryView({ connectorId: selectedConnector.id, days }); }}
+            onOpenOwner={openReferencedOwner}
+            onSaveConnection={saveConnectionDetails}
+            authOptions={authOptions}
+            authStatus={authStatus}
+            canEditCredentialMode={canEditCredentialMode}
+            canEditVendor={canEditVendor}
+            canStartManagedOAuth={canStartManagedOAuth}
+            canManageCatalogOverrides={canManageCatalogOverrides}
+            managedOAuthBusy={managedOAuthBusy}
+            managedOAuthPending={managedOAuthPending}
+            connectorConfigurationLocked={managedOAuthBusy}
+            connectorLabelDraft={connectorLabelDraft}
+            isBrowserManagedConnector={isBrowserManagedConnector}
+            isDraft={isDraft}
+            isMachineGlobal={isMachineGlobal}
+            isRuntimeSystem={isRuntimeSystem}
+            isSystemOwned={isSystemOwned}
+            model={{ ...model, checkingConnector }}
+            onAcquireManagedOAuth={onAcquireManagedOAuth}
+            onCancelManagedOAuth={() => invalidateManagedOAuth('ChatGPT sign-in was canceled')}
+            onManageCatalogOverrides={() => setCatalogOverrideProviderId(selectedConnector?.provider || '')}
+            onConnectorLabelDraftChange={(label) => {
+              if (!managedOAuthBusy) {
+                setConnectorLabelDraft(label);
+                setTokenSavedConnectorId('');
+                setTokenSaveError('');
+              }
+            }}
+            onChangeConnectorAuthOption={onChangeConnectorAuthOption}
+            onChangeConnectorVendor={onChangeConnectorVendor}
+            reportError={reportError}
+            savingToken={savingToken}
+            selectedAuthOptionValue={selectedAuthOptionValue}
+            selectedConnector={selectedConnector}
+            selectedProviderCatalogEntry={selectedProviderCatalogEntry}
+            setTokenDraft={setTokenDraft}
+            t={t}
+            tokenDraft={tokenDraft}
+            tokenSaveError={tokenSaveError}
+            tokenSavedConnectorId={tokenSavedConnectorId}
+            vendorOptions={vendorOptions}
+          />
+        ) : connectorListStatus === 'ready' ? <CloudEmptyState onAddConnector={onAddConnector} t={t} /> : null}
+      </DesktopStageContent>
       <CatalogOverridesDrawer
         open={Boolean(catalogOverrideProviderId)}
         providerId={catalogOverrideProviderId}
@@ -592,6 +582,6 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
         }}
         t={t}
       />
-    </div>
+    </DesktopUnifiedStageLayout>
   );
 }

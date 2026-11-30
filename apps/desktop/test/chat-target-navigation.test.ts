@@ -50,3 +50,11 @@ test('a partner target cannot become a Home chat destination', async () => {
   assert.equal(navigation.getSnapshot().current, origin); assert.equal(errors.length, 1);
   controller.dispose(); navigation.dispose();
 });
+
+test('an AI target routes to Contacts instead of retired standalone chat tab', async () => {
+  const navigation = createHomeNavigation();
+  const controller = createChatTargetNavigation({ navigation, openHuman: async () => { throw new Error('Not a human'); }, onError: error => { throw error; } });
+  await controller.select({ id: 'ai:assistant', title: 'Nimi', source: 'ai', canonicalSessionId: 'ai:assistant' } as ConversationTargetSummary);
+  assert.equal(navigation.getSnapshot().current.destination.id, 'contacts');
+  controller.dispose(); navigation.dispose();
+});

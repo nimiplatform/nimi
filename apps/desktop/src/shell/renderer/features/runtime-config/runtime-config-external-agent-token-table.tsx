@@ -47,31 +47,33 @@ export function ExternalAgentTokenTable(props: {
           ) : null}
         </div>
       ) : (
-        <>
-          <div className={cn('grid grid-cols-[1.4fr_0.8fr_2fr_0.9fr_0.9fr_0.6fr] items-center gap-3 border-b border-[var(--nimi-border-subtle)] px-2 pb-2 text-[length:var(--nimi-type-caption-size)] font-semibold uppercase tracking-[var(--nimi-type-overline-letter-spacing)]', TOKEN_TEXT_MUTED)}>
-            <span>{t('runtimeConfig.eaa.columnPrincipal', { defaultValue: 'Principal' })}</span>
-            <span>{t('runtimeConfig.eaa.columnMode', { defaultValue: 'Mode' })}</span>
-            <span>{t('runtimeConfig.eaa.columnScopes', { defaultValue: 'Scopes' })}</span>
-            <span>{t('runtimeConfig.eaa.columnExpires', { defaultValue: 'Expires' })}</span>
-            <span>{t('runtimeConfig.eaa.columnIssued', { defaultValue: 'Issued' })}</span>
-            <span className="text-right">{t('runtimeConfig.eaa.columnActions', { defaultValue: '' })}</span>
-          </div>
+        <div className="overflow-x-auto">
+          <div className="min-w-[680px]">
+            <div className={cn('grid grid-cols-[1.4fr_0.8fr_2fr_0.9fr_0.9fr_0.6fr] items-center gap-3 border-b border-[var(--nimi-border-subtle)] px-2 pb-2 text-[length:var(--nimi-type-caption-size)] font-semibold uppercase tracking-[var(--nimi-type-overline-letter-spacing)]', TOKEN_TEXT_MUTED)}>
+              <span>{t('runtimeConfig.eaa.columnPrincipal', { defaultValue: 'Principal' })}</span>
+              <span>{t('runtimeConfig.eaa.columnMode', { defaultValue: 'Mode' })}</span>
+              <span>{t('runtimeConfig.eaa.columnScopes', { defaultValue: 'Scopes' })}</span>
+              <span>{t('runtimeConfig.eaa.columnExpires', { defaultValue: 'Expires' })}</span>
+              <span>{t('runtimeConfig.eaa.columnIssued', { defaultValue: 'Issued' })}</span>
+              <span className="text-right">{t('runtimeConfig.eaa.columnActions', { defaultValue: '' })}</span>
+            </div>
 
-          <div className="divide-y divide-[var(--nimi-border-subtle)]/60">
-            {props.filteredTokens.map((token) => (
-              <ExternalAgentTokenRow
-                key={token.tokenId}
-                busy={props.busy}
-                canIssue={props.canIssue}
-                expanded={props.expandedTokenId === token.tokenId}
-                onExpandedChange={(expanded) => props.onExpandedTokenIdChange(expanded ? token.tokenId : '')}
-                onRevokeToken={() => props.onRevokeToken(token.tokenId)}
-                t={t}
-                token={token}
-              />
-            ))}
+            <div className="divide-y divide-[var(--nimi-border-subtle)]/60">
+              {props.filteredTokens.map((token) => (
+                <ExternalAgentTokenRow
+                  key={token.tokenId}
+                  busy={props.busy}
+                  canIssue={props.canIssue}
+                  expanded={props.expandedTokenId === token.tokenId}
+                  onExpandedChange={(expanded) => props.onExpandedTokenIdChange(expanded ? token.tokenId : '')}
+                  onRevokeToken={() => props.onRevokeToken(token.tokenId)}
+                  t={t}
+                  token={token}
+                />
+              ))}
+            </div>
           </div>
-        </>
+        </div>
       )}
 
       {props.errorMessage && !props.showIssueForm ? (
@@ -239,7 +241,7 @@ function ExternalAgentTokenExpandedDetails(props: {
 }) {
   const { token, t } = props;
   return (
-    <div className="mx-2 mb-3 mt-1 rounded-lg border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]/40 p-3">
+    <div className="mx-2 mb-3 mt-1 rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3">
       <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-[length:var(--nimi-type-caption-size)] sm:grid-cols-2">
         <div className="min-w-0">
           <dt className={cn('font-semibold uppercase tracking-[var(--nimi-type-overline-letter-spacing)] text-[length:var(--nimi-type-caption-size)]', TOKEN_TEXT_MUTED)}>

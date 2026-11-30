@@ -24,9 +24,10 @@ import type {
   NimiRuntimeModelAssetRecord,
 } from '@nimiplatform/sdk/runtime';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
-import { Button, ConfirmDialog, InlineAlert, ScrollShell, SearchField, SelectField, Surface, TextField, type SelectFieldOption } from '@nimiplatform/kit/ui';
+import { Button, ConfirmDialog, InlineAlert, NimiTabs, ScrollShell, SearchField, SelectField, TextField, type SelectFieldOption } from '@nimiplatform/kit/ui';
 import { ArrowLeft } from 'lucide-react';
 import { useAppStore } from '../../app-shell/providers/app-store.js';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { createRuntimeAgentAIConfigAdapter } from '../../infra/runtime-agent-ai-config.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import {
@@ -263,18 +264,17 @@ export function AIProfileAuthoringView(props: AIProfileAuthoringViewProps) {
 
   return (
     <RuntimePageShell>
-      <Surface
-        tone="card"
-        className="space-y-4 p-5"
+      <header
+        className="space-y-3"
         data-testid="ai-profile-authoring-header"
         data-authoring-output="preview-and-export-only"
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-3xl">
+          <div className="min-w-0 max-w-3xl">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-base font-semibold text-[var(--nimi-text-primary)]">
+              <h1 className="desktop-module-title">
                 {t('runtimeConfig.profiles.authoring.title')}
-              </h3>
+              </h1>
               <span className="rounded-full bg-[color-mix(in_srgb,var(--nimi-status-info)_12%,transparent)] px-2.5 py-1 text-[length:var(--nimi-type-caption-size)] font-semibold text-[var(--nimi-status-info)]">
                 {t('runtimeConfig.profiles.authoring.previewOnlyBadge')}
               </span>
@@ -282,12 +282,12 @@ export function AIProfileAuthoringView(props: AIProfileAuthoringViewProps) {
             <p className="mt-1 text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
               {t('runtimeConfig.profiles.authoring.description')}
             </p>
-            <p className="mt-2 text-xs text-[var(--nimi-text-muted)]">
+            <p className="mt-1 text-xs text-[var(--nimi-text-muted)]">
               {t('runtimeConfig.profiles.authoring.noCommitNotice')}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <label className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-[var(--nimi-border-subtle)] px-3 text-xs font-semibold text-[var(--nimi-text-secondary)] transition-colors hover:bg-[var(--nimi-action-secondary-hover)] active:scale-[var(--nimi-motion-pressed-scale)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--nimi-focus-ring-color)]">
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <label className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-[var(--nimi-border-subtle)] px-3 text-xs font-semibold text-[var(--nimi-text-secondary)] transition-colors hover:bg-[var(--nimi-action-ghost-hover)] active:scale-[var(--nimi-motion-pressed-scale)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--nimi-focus-ring-color)]">
               {t('runtimeConfig.profiles.authoring.importAction')}
               <input
                 className="sr-only"
@@ -314,56 +314,64 @@ export function AIProfileAuthoringView(props: AIProfileAuthoringViewProps) {
           </div>
         </div>
         <AuthoringOperationFeedback state={props.state} t={t} />
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--nimi-border-subtle)] pt-3 text-xs text-[var(--nimi-text-secondary)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--nimi-text-secondary)]">
           <span>{t('runtimeConfig.profiles.authoring.draftSummary', { count: props.state.draft.capabilities.length })}</span>
           <Button type="button" size="sm" tone="ghost" onClick={() => selectEditor('preview')}>
             {t(`runtimeConfig.profiles.authoring.${exportReady ? 'checkReady' : 'checkPending'}`)}
           </Button>
         </div>
-      </Surface>
+      </header>
 
-      <div className="grid min-w-0 items-start gap-4 md:grid-cols-[12rem_minmax(0,1fr)]">
-        <Surface tone="card" className="min-w-0 space-y-3 p-3 md:sticky md:top-0" data-testid="ai-profile-authoring-navigation">
-          <nav aria-label={t('runtimeConfig.profiles.authoring.profileNavigation')} className="space-y-1">
-            {(['metadata', 'preview'] as const).map((view) => (
-              <button key={view} type="button" aria-current={activeView === view ? 'page' : undefined}
-                className={authoringNavigationClassName(activeView === view)} onClick={() => selectEditor(view)}
-                data-testid={`ai-profile-authoring-nav:${view}`}>
-                {t(`runtimeConfig.profiles.authoring.${view === 'metadata' ? 'metadataTitle' : 'previewTitle'}`)}
-              </button>
-            ))}
-          </nav>
-          <div className="space-y-3 border-t border-[var(--nimi-border-subtle)] pt-3">
-            <h4 className="px-2 text-xs font-semibold text-[var(--nimi-text-secondary)]">
-              {t('runtimeConfig.profiles.authoring.profileCapabilities', { count: props.state.draft.capabilities.length })}
-            </h4>
-            <SearchField aria-label={t('runtimeConfig.profiles.authoring.searchCapabilities')}
-              placeholder={t('runtimeConfig.profiles.authoring.searchCapabilities')} value={search}
-              onClear={() => setSearch('')} clearLabel={t('Common.clear')}
-              data-testid="ai-profile-authoring-search" onChange={(event) => setSearch(event.currentTarget.value)} />
-            <nav aria-label={t('runtimeConfig.profiles.authoring.capabilitiesTitle')}>
-              <ScrollShell className="max-h-56 space-y-1 md:max-h-[50vh]">
-                {visibleCapabilities.map((capability) => (
-                  <button key={capability.draftId} type="button"
-                    aria-current={activeView === capability.draftId ? 'page' : undefined}
-                    className={authoringNavigationClassName(activeView === capability.draftId)}
-                    onClick={() => selectEditor(capability.draftId)}
-                    data-testid={`ai-profile-authoring-nav:${capability.capabilityContract}`}>
-                    <span className="block">{displayRuntimeConfigCapabilityLabel(capability.capabilityContract, t)}</span>
-                    <span className="mt-1 block text-xs font-normal text-[var(--nimi-text-muted)]">
+      <div className="min-w-0 space-y-3" data-testid="ai-profile-authoring-navigation">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--nimi-border-subtle)]">
+          <NimiTabs
+            className="min-w-0 flex-1 flex-wrap border-b-0"
+            ariaLabel={t('runtimeConfig.profiles.authoring.profileNavigation')}
+            value={activeView}
+            onValueChange={selectEditor}
+            items={[
+              ...visibleCapabilities.map((capability) => ({
+                value: capability.draftId,
+                dataTestId: `ai-profile-authoring-nav:${capability.capabilityContract}`,
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>{displayRuntimeConfigCapabilityLabel(capability.capabilityContract, t)}</span>
+                    <span className="text-[length:var(--nimi-type-caption-size)] font-normal text-[var(--nimi-text-muted)]">
                       {t(`runtimeConfig.profiles.authoring.${capability.route === 'local' ? 'routeLocal' : 'routeCloud'}`)}
                     </span>
-                  </button>
-                ))}
-                {visibleCapabilities.length === 0 ? <p className="px-2 py-3 text-xs text-[var(--nimi-text-muted)]">
-                  {t(`runtimeConfig.profiles.authoring.${props.state.draft.capabilities.length ? 'noSearchResults' : 'noCapabilities'}`)}
-                </p> : null}
-              </ScrollShell>
-            </nav>
+                  </span>
+                ),
+              })),
+              {
+                value: 'metadata',
+                dataTestId: 'ai-profile-authoring-nav:metadata',
+                label: t('runtimeConfig.profiles.authoring.metadataTitle'),
+              },
+              {
+                value: 'preview',
+                dataTestId: 'ai-profile-authoring-nav:preview',
+                label: t('runtimeConfig.profiles.authoring.previewTitle'),
+              },
+            ]}
+          />
+          <div className="flex shrink-0 items-center gap-2 pb-1.5">
+            {props.state.draft.capabilities.length > 3 ? (
+              <div className="w-44">
+                <SearchField
+                  aria-label={t('runtimeConfig.profiles.authoring.searchCapabilities')}
+                  placeholder={t('runtimeConfig.profiles.authoring.searchCapabilities')}
+                  value={search}
+                  onClear={() => setSearch('')}
+                  clearLabel={t('Common.clear')}
+                  data-testid="ai-profile-authoring-search"
+                  onChange={(event) => setSearch(event.currentTarget.value)}
+                />
+              </div>
+            ) : null}
             <Button
               type="button"
               size="sm"
-              className="w-full"
+              tone={activeView === 'add' ? 'primary' : 'secondary'}
               disabled={!canAddCapability}
               data-testid="ai-profile-authoring-add"
               onClick={() => { setAddSearch(''); selectEditor('add'); }}
@@ -371,76 +379,75 @@ export function AIProfileAuthoringView(props: AIProfileAuthoringViewProps) {
               {t('runtimeConfig.profiles.authoring.addCapability')}
             </Button>
           </div>
-        </Surface>
-
-        <div ref={editorRef} tabIndex={-1} className="min-w-0 space-y-4 outline-none" data-testid="ai-profile-authoring-form">
-          {activeView === 'add' ? (
-            <Surface tone="card" className="space-y-4 p-5" data-testid="ai-profile-authoring-picker">
-              <h4 className="text-sm font-semibold">{t('runtimeConfig.profiles.authoring.addCapability')}</h4>
-              <p className="text-xs text-[var(--nimi-text-secondary)]">{t('runtimeConfig.profiles.authoring.addCapabilityBody')}</p>
-              <SearchField aria-label={t('runtimeConfig.profiles.authoring.searchAvailableCapabilities')}
-                placeholder={t('runtimeConfig.profiles.authoring.searchAvailableCapabilities')} value={addSearch}
-                onClear={() => setAddSearch('')} clearLabel={t('Common.clear')}
-                data-testid="ai-profile-authoring-add-search" onChange={(event) => setAddSearch(event.currentTarget.value)} />
-              <ScrollShell className="grid max-h-[60vh] gap-2 sm:grid-cols-2">
-                {availableContracts.map((contract) => (
-                  <button key={contract} type="button" disabled={usedCapabilities.has(contract)}
-                    data-testid={`ai-profile-authoring-add:${contract}`}
-                    className="rounded-xl border border-[var(--nimi-border-subtle)] p-3 text-left hover:bg-[var(--nimi-surface-subtle)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-field-focus)] disabled:opacity-50"
-                    onClick={() => {
-                      const next = addRuntimeConfigAIProfileCapability(props.state.draft, props.recipes.filter((recipe) => recipe.capabilityContract === contract));
-                      const added = next.capabilities.at(-1);
-                      updateDraft(next);
-                      setSearch('');
-                      if (added) selectEditor(added.draftId);
-                    }}>
-                    <span className="block text-sm font-semibold">{displayRuntimeConfigCapabilityLabel(contract, t)}</span>
-                    <span className="mt-1 block break-all font-mono text-xs text-[var(--nimi-text-muted)]">{contract}</span>
-                    {usedCapabilities.has(contract) ? <span className="mt-2 block text-xs">{t('runtimeConfig.profiles.authoring.alreadyAdded')}</span> : null}
-                  </button>
-                ))}
-              </ScrollShell>
-              {availableContracts.length === 0 ? <p className="text-sm text-[var(--nimi-text-muted)]">{t('runtimeConfig.profiles.authoring.noSearchResults')}</p> : null}
-            </Surface>
-          ) : activeView === 'metadata' ? (
-            <ProfileMetadataForm draft={props.state.draft} onChange={updateDraft} t={t} />
-          ) : activeView === 'preview' ? (
-            <JourneyPreviewPanel
-              draft={props.state.draft}
-              inspection={props.inspection}
-              projectionStatus={props.projectionStatus}
-              projectionTechnicalError={props.projectionTechnicalError}
-              onReloadProjection={props.onReloadProjection}
-              onEditMetadata={() => selectEditor('metadata')}
-              t={t}
-            />
-          ) : activeCapability ? (
-            <CapabilityAuthoringCard
-              key={activeCapability.draftId}
-              capability={activeCapability}
-              index={props.state.draft.capabilities.indexOf(activeCapability)}
-              draft={props.state.draft}
-              recipes={props.recipes}
-              loadouts={props.loadouts ?? []}
-              assets={props.assets ?? []}
-              verifiedAssets={props.verifiedAssets ?? []}
-              resolveOfferInstallPlan={props.resolveOfferInstallPlan}
-              capabilityContracts={capabilityContracts}
-              requirement={requirementsByCapability.get(activeCapability.capabilityContract)}
-              onChange={updateDraft}
-              t={t}
-            />
-          ) : null}
         </div>
+        {search.trim() && visibleCapabilities.length === 0 ? (
+          <p className="text-xs text-[var(--nimi-text-muted)]">
+            {t('runtimeConfig.profiles.authoring.noSearchResults')}
+          </p>
+        ) : null}
+      </div>
+
+      <div ref={editorRef} tabIndex={-1} className="min-w-0 space-y-4 outline-none" data-testid="ai-profile-authoring-form">
+        {activeView === 'add' ? (
+          <DesktopRecessedWell padding="md" className="space-y-4" data-testid="ai-profile-authoring-picker">
+            <h2 className="text-sm font-semibold text-[var(--nimi-text-primary)]">{t('runtimeConfig.profiles.authoring.addCapability')}</h2>
+            <p className="text-xs text-[var(--nimi-text-secondary)]">{t('runtimeConfig.profiles.authoring.addCapabilityBody')}</p>
+            <SearchField aria-label={t('runtimeConfig.profiles.authoring.searchAvailableCapabilities')}
+              placeholder={t('runtimeConfig.profiles.authoring.searchAvailableCapabilities')} value={addSearch}
+              onClear={() => setAddSearch('')} clearLabel={t('Common.clear')}
+              data-testid="ai-profile-authoring-add-search" onChange={(event) => setAddSearch(event.currentTarget.value)} />
+            <ScrollShell className="grid max-h-[60vh] gap-2 sm:grid-cols-2">
+              {availableContracts.map((contract) => (
+                <button key={contract} type="button" disabled={usedCapabilities.has(contract)}
+                  data-testid={`ai-profile-authoring-add:${contract}`}
+                  className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3 text-left hover:bg-[var(--nimi-surface-panel)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-field-focus)] disabled:opacity-50"
+                  onClick={() => {
+                    const next = addRuntimeConfigAIProfileCapability(props.state.draft, props.recipes.filter((recipe) => recipe.capabilityContract === contract));
+                    const added = next.capabilities.at(-1);
+                    updateDraft(next);
+                    setSearch('');
+                    if (added) selectEditor(added.draftId);
+                  }}>
+                  <span className="block text-sm font-semibold">{displayRuntimeConfigCapabilityLabel(contract, t)}</span>
+                  <span className="mt-1 block break-all font-mono text-xs text-[var(--nimi-text-muted)]">{contract}</span>
+                  {usedCapabilities.has(contract) ? <span className="mt-2 block text-xs">{t('runtimeConfig.profiles.authoring.alreadyAdded')}</span> : null}
+                </button>
+              ))}
+            </ScrollShell>
+            {availableContracts.length === 0 ? <p className="text-sm text-[var(--nimi-text-muted)]">{t('runtimeConfig.profiles.authoring.noSearchResults')}</p> : null}
+          </DesktopRecessedWell>
+        ) : activeView === 'metadata' ? (
+          <ProfileMetadataForm draft={props.state.draft} onChange={updateDraft} t={t} />
+        ) : activeView === 'preview' ? (
+          <JourneyPreviewPanel
+            draft={props.state.draft}
+            inspection={props.inspection}
+            projectionStatus={props.projectionStatus}
+            projectionTechnicalError={props.projectionTechnicalError}
+            onReloadProjection={props.onReloadProjection}
+            onEditMetadata={() => selectEditor('metadata')}
+            t={t}
+          />
+        ) : activeCapability ? (
+          <CapabilityAuthoringCard
+            key={activeCapability.draftId}
+            capability={activeCapability}
+            index={props.state.draft.capabilities.indexOf(activeCapability)}
+            draft={props.state.draft}
+            recipes={props.recipes}
+            loadouts={props.loadouts ?? []}
+            assets={props.assets ?? []}
+            verifiedAssets={props.verifiedAssets ?? []}
+            resolveOfferInstallPlan={props.resolveOfferInstallPlan}
+            capabilityContracts={capabilityContracts}
+            requirement={requirementsByCapability.get(activeCapability.capabilityContract)}
+            onChange={updateDraft}
+            t={t}
+          />
+        ) : null}
       </div>
     </RuntimePageShell>
   );
-}
-
-function authoringNavigationClassName(active: boolean): string {
-  return `w-full rounded-lg px-3 py-2.5 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--nimi-field-focus)] ${active
-    ? 'bg-[var(--nimi-surface-active)] text-[var(--nimi-text-primary)]'
-    : 'text-[var(--nimi-text-secondary)] hover:bg-[var(--nimi-surface-subtle)]'}`;
 }
 
 function ProfileMetadataForm(props: {
@@ -452,11 +459,11 @@ function ProfileMetadataForm(props: {
     props.onChange({ ...props.draft, ...next });
   };
   return (
-    <Surface tone="card" className="space-y-4 p-5" data-testid="ai-profile-authoring-metadata">
+    <DesktopRecessedWell padding="md" className="space-y-4" data-testid="ai-profile-authoring-metadata">
       <div>
-        <h4 className="text-sm font-semibold text-[var(--nimi-text-primary)]">
+        <h2 className="text-sm font-semibold text-[var(--nimi-text-primary)]">
           {props.t('runtimeConfig.profiles.authoring.metadataTitle')}
-        </h4>
+        </h2>
         <p className="mt-1 text-xs text-[var(--nimi-text-muted)]">
           {props.t('runtimeConfig.profiles.authoring.metadataBody')}
         </p>
@@ -522,7 +529,7 @@ function ProfileMetadataForm(props: {
         placeholder="{}"
         onChange={(displayMetadataJson) => patch({ displayMetadataJson })}
       />
-    </Surface>
+    </DesktopRecessedWell>
   );
 }
 
@@ -559,9 +566,9 @@ function CapabilityAuthoringCard(props: {
   const capabilityLabel = displayRuntimeConfigCapabilityLabel(capability.capabilityContract, props.t);
 
   return (
-    <Surface
-      tone="card"
-      className="space-y-4 p-5"
+    <DesktopRecessedWell
+      padding="md"
+      className="space-y-4"
       data-testid={`ai-profile-authoring-capability:${capability.capabilityContract}`}
       data-route={capability.route}
     >
@@ -679,7 +686,7 @@ function CapabilityAuthoringCard(props: {
       {capability.route === 'local' && capability.local.includeImplementation ? (
         <RequirementProjectionSurface requirement={props.requirement} t={props.t} />
       ) : null}
-    </Surface>
+    </DesktopRecessedWell>
   );
 }
 
@@ -742,7 +749,7 @@ function LocalImplementationFields(props: {
     return <InlineAlert tone="info">{props.t('runtimeConfig.profiles.authoring.localIntentOnly')}</InlineAlert>;
   }
   return (
-    <div className="space-y-4 rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-subtle)] p-4" data-testid="ai-profile-authoring-local-section">
+    <div className="space-y-4 border-t border-[var(--nimi-border-subtle)] pt-4" data-testid="ai-profile-authoring-local-section">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h5 className="text-sm font-semibold text-[var(--nimi-text-primary)]">
@@ -964,7 +971,7 @@ function CloudRecommendationFields(props: {
   }));
   return (
     <div
-      className="space-y-4 rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-subtle)] p-4"
+      className="space-y-4 border-t border-[var(--nimi-border-subtle)] pt-4"
       data-testid="ai-profile-authoring-cloud-section"
       data-authoring-account-fields="absent"
     >
@@ -1058,17 +1065,17 @@ function JourneyPreviewPanel(props: {
 }) {
   const missingAuthoredMetadata = !props.draft.provenanceJson.trim() || !props.draft.licenseJson.trim();
   return (
-    <Surface tone="card" className="space-y-4 p-5" data-testid="ai-profile-authoring-preview" data-preview-commits="false">
+    <DesktopRecessedWell padding="md" className="space-y-4" data-testid="ai-profile-authoring-preview" data-preview-commits="false">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h4 className="text-sm font-semibold text-[var(--nimi-text-primary)]">
+          <h2 className="text-sm font-semibold text-[var(--nimi-text-primary)]">
             {props.t('runtimeConfig.profiles.authoring.previewTitle')}
-          </h4>
+          </h2>
           <p className="mt-1 text-xs text-[var(--nimi-text-muted)]">
             {props.t('runtimeConfig.profiles.authoring.previewBody')}
           </p>
         </div>
-        <span className="rounded-full bg-[var(--nimi-surface-subtle)] px-2.5 py-1 text-[length:var(--nimi-type-caption-size)] font-semibold text-[var(--nimi-text-secondary)]">
+        <span className="rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-2.5 py-1 text-[length:var(--nimi-type-caption-size)] font-semibold text-[var(--nimi-text-secondary)]">
           {props.t('runtimeConfig.profiles.authoring.readOnly')}
         </span>
       </div>
@@ -1119,7 +1126,7 @@ function JourneyPreviewPanel(props: {
           ) : null}
         </>
       )}
-    </Surface>
+    </DesktopRecessedWell>
   );
 }
 
@@ -1234,7 +1241,7 @@ function SelectionPreview(props: {
     <div className="mt-2 space-y-2 rounded-lg border border-[var(--nimi-border-subtle)] p-3" data-selection-mismatch-fails-closed={props.preview.mismatchFailsClosed}>
       <div className="font-mono font-semibold text-[var(--nimi-text-primary)]">{displayRuntimeConfigCapabilityLabel(props.preview.capabilityContract, props.t)}</div>
       {props.preview.branches.map((branch) => (
-        <div key={branch.kind} className="rounded-lg bg-[var(--nimi-surface-subtle)] p-2.5" data-feature-status={branch.featureSubset.status}>
+        <div key={branch.kind} className="rounded-lg bg-[var(--nimi-surface-card)] p-2.5" data-feature-status={branch.featureSubset.status}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-[var(--nimi-text-primary)]">
               {props.t(`runtimeConfig.profiles.authoring.branch.${branch.kind}`)}
@@ -1346,7 +1353,7 @@ function ReadOnlyJson(props: { readonly label: string; readonly value: unknown }
   return (
     <div>
       <div className="mb-1 text-[length:var(--nimi-type-caption-size)] font-semibold text-[var(--nimi-text-secondary)]">{props.label}</div>
-      <ScrollShell className="max-h-48 rounded-lg bg-[var(--nimi-surface-subtle)] p-2">
+      <ScrollShell className="max-h-48 rounded-lg border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-2">
         <pre className="whitespace-pre-wrap break-words font-mono text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-muted)]">
           {JSON.stringify(props.value, null, 2)}
         </pre>

@@ -423,6 +423,7 @@ export function LoadoutSlotModelPicker(props: {
       kind="dialog"
       size="md"
       title={t('runtimeConfig.loadouts.picker.title', { slot: slotLabel })}
+      closeLabel={t('Common.close')}
       onClose={props.onClose}
       footer={<Button tone="secondary" onClick={props.onClose}>{t('Common.close')}</Button>}
       data-testid={`loadout-model-picker:${slot.slotId}`}

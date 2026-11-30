@@ -88,7 +88,7 @@ export function ChatGPTPlanAccountNotice(props: {
           })}
         </p>
       ) : null}
-      <div className={`${NOTE_CLASS} bg-[var(--nimi-surface-panel)] text-[var(--nimi-text-secondary)]`}>
+      <div className={`${NOTE_CLASS} border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-secondary)]`}>
         {connector.accountLabel ? (
           <p className="font-medium text-[var(--nimi-text-primary)]">
             {t('runtimeConfig.cloud.chatgptPlanAccount', { defaultValue: 'ChatGPT account: {{account}}', account: connector.accountLabel })}
@@ -120,6 +120,7 @@ export function ChatGPTPlanWelcomeDialog(props: {
       kind="dialog"
       size="sm"
       title={t('runtimeConfig.cloud.chatgptPlanWelcomeTitle', { defaultValue: "You're using your ChatGPT plan" })}
+      closeLabel={t('Common.close')}
       onClose={onClose}
       footer={(
         <Button tone="primary" fullWidth onClick={onClose}>

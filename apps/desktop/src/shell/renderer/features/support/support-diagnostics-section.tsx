@@ -92,74 +92,100 @@ export function SupportDiagnosticsSection({ embedded = false }: { embedded?: boo
 
   const { daemon, resources, resourcesError } = projection.data;
 
+  const runtimeBody = (
+    <>
+      <div className="divide-y divide-[var(--nimi-border-subtle)]">
+        <SupportInfoRow
+          label={t('Support.diagnosticsRuntimeRunning')}
+          value={daemon.running ? t('Support.valueYes') : t('Support.valueNo')}
+        />
+        <SupportInfoRow
+          label={t('Support.diagnosticsRuntimeLaunchMode')}
+          value={daemon.launchMode}
+        />
+        <SupportInfoRow
+          label={t('Support.diagnosticsRuntimeGrpcAddr')}
+          value={daemon.grpcAddr || t('Support.valueUnknown')}
+        />
+        <SupportInfoRow
+          label={t('Support.diagnosticsRuntimeVersion')}
+          value={daemon.version || t('Support.valueUnknown')}
+        />
+      </div>
+      {daemon.lastError ? (
+        <p
+          data-testid="support-diagnostics-runtime-error"
+          className="mt-3 break-words rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-xs text-[var(--nimi-status-danger)]"
+        >
+          {daemon.lastError}
+        </p>
+      ) : null}
+    </>
+  );
+
+  const resourcesBody = resources ? (
+    <div className="divide-y divide-[var(--nimi-border-subtle)]">
+      <SupportInfoRow
+        label={t('Support.diagnosticsResourcesCpu')}
+        value={`${resources.cpuPercent.toFixed(1)}%`}
+      />
+      <SupportInfoRow
+        label={t('Support.diagnosticsResourcesMemory')}
+        value={`${formatBytes(resources.memoryUsedBytes)} / ${formatBytes(resources.memoryTotalBytes)}`}
+      />
+      <SupportInfoRow
+        label={t('Support.diagnosticsResourcesMemoryPressure')}
+        value={t(`runtimeConfig.overview.memoryPressureState.${resources.memoryPressure}`)}
+      />
+      <SupportInfoRow
+        label={t('Support.diagnosticsResourcesDisk')}
+        value={resources.diskUsedBytes === null || resources.diskTotalBytes === null ? t('runtimeConfig.overview.diskUnavailable') : `${formatBytes(resources.diskUsedBytes)} / ${formatBytes(resources.diskTotalBytes)}`}
+      />
+      <SupportInfoRow
+        label={t('Support.diagnosticsResourcesSource')}
+        value={resources.source || t('Support.valueUnknown')}
+      />
+    </div>
+  ) : (
+    <p
+      data-testid="support-diagnostics-resources-unavailable"
+      className="break-words rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-xs text-[var(--nimi-text-secondary)]"
+    >
+      {resourcesError || t('Support.diagnosticsResourcesUnavailable')}
+    </p>
+  );
+
   return (
     <SupportSectionShell embedded={embedded}
       title={t('Support.diagnosticsTitle')}
       description={t('Support.diagnosticsDescription')}
       testId="support-section-diagnostics"
     >
-      <SupportCard title={t('Support.diagnosticsRuntimeTitle')} testId="support-diagnostics-runtime">
-        <div className="divide-y divide-[var(--nimi-border-subtle)]">
-          <SupportInfoRow
-            label={t('Support.diagnosticsRuntimeRunning')}
-            value={daemon.running ? t('Support.valueYes') : t('Support.valueNo')}
-          />
-          <SupportInfoRow
-            label={t('Support.diagnosticsRuntimeLaunchMode')}
-            value={daemon.launchMode}
-          />
-          <SupportInfoRow
-            label={t('Support.diagnosticsRuntimeGrpcAddr')}
-            value={daemon.grpcAddr || t('Support.valueUnknown')}
-          />
-          <SupportInfoRow
-            label={t('Support.diagnosticsRuntimeVersion')}
-            value={daemon.version || t('Support.valueUnknown')}
-          />
-        </div>
-        {daemon.lastError ? (
-          <p
-            data-testid="support-diagnostics-runtime-error"
-            className="mt-3 break-words rounded-lg bg-[var(--nimi-surface-canvas)] px-3 py-2 text-xs text-[var(--nimi-status-danger)]"
-          >
-            {daemon.lastError}
-          </p>
-        ) : null}
-      </SupportCard>
-
-      <SupportCard title={t('Support.diagnosticsResourcesTitle')} testId="support-diagnostics-resources">
-        {resources ? (
-          <div className="divide-y divide-[var(--nimi-border-subtle)]">
-            <SupportInfoRow
-              label={t('Support.diagnosticsResourcesCpu')}
-              value={`${resources.cpuPercent.toFixed(1)}%`}
-            />
-            <SupportInfoRow
-              label={t('Support.diagnosticsResourcesMemory')}
-              value={`${formatBytes(resources.memoryUsedBytes)} / ${formatBytes(resources.memoryTotalBytes)}`}
-            />
-            <SupportInfoRow
-              label={t('Support.diagnosticsResourcesMemoryPressure')}
-              value={t(`runtimeConfig.overview.memoryPressureState.${resources.memoryPressure}`)}
-            />
-            <SupportInfoRow
-              label={t('Support.diagnosticsResourcesDisk')}
-              value={resources.diskUsedBytes === null || resources.diskTotalBytes === null ? t('runtimeConfig.overview.diskUnavailable') : `${formatBytes(resources.diskUsedBytes)} / ${formatBytes(resources.diskTotalBytes)}`}
-            />
-            <SupportInfoRow
-              label={t('Support.diagnosticsResourcesSource')}
-              value={resources.source || t('Support.valueUnknown')}
-            />
-          </div>
-        ) : (
-          <p
-            data-testid="support-diagnostics-resources-unavailable"
-            className="break-words rounded-lg bg-[var(--nimi-surface-canvas)] px-3 py-2 text-xs text-[var(--nimi-text-secondary)]"
-          >
-            {resourcesError || t('Support.diagnosticsResourcesUnavailable')}
-          </p>
-        )}
-      </SupportCard>
+      {embedded ? (
+        <>
+          <section data-testid="support-diagnostics-runtime" className="space-y-2">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-[var(--nimi-text-muted)]">
+              {t('Support.diagnosticsRuntimeTitle')}
+            </h4>
+            {runtimeBody}
+          </section>
+          <section data-testid="support-diagnostics-resources" className="space-y-2 border-t border-[var(--nimi-border-subtle)] pt-4">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-[var(--nimi-text-muted)]">
+              {t('Support.diagnosticsResourcesTitle')}
+            </h4>
+            {resourcesBody}
+          </section>
+        </>
+      ) : (
+        <>
+          <SupportCard title={t('Support.diagnosticsRuntimeTitle')} testId="support-diagnostics-runtime">
+            {runtimeBody}
+          </SupportCard>
+          <SupportCard title={t('Support.diagnosticsResourcesTitle')} testId="support-diagnostics-resources">
+            {resourcesBody}
+          </SupportCard>
+        </>
+      )}
     </SupportSectionShell>
   );
 }

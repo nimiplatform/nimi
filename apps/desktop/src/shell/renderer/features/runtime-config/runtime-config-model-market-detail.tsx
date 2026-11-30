@@ -2,8 +2,9 @@ import { formatBytes } from '../../components/download-format.js';
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StatusBadge, Surface, Tooltip } from '@nimiplatform/kit/ui';
+import { StatusBadge, Tooltip } from '@nimiplatform/kit/ui';
 
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { ModelMakerLogoTile } from '../../components/provider-logo-tile.js';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
 import { formatCompactCount } from './runtime-config-model-center-utils';
@@ -46,10 +47,10 @@ export function ModelIdentityHeader(props: {
         <ModelMakerLogo author={props.author} tags={props.tags} size="lg" />
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h1 className="break-all text-xl font-semibold text-[var(--nimi-text-primary)]">
+            <h2 className="break-all text-xl font-semibold text-[var(--nimi-text-primary)]">
               {author ? <span className="text-[var(--nimi-text-muted)]">{author} / </span> : null}
               {props.title}
-            </h1>
+            </h2>
             {props.verified ? (
               <StatusBadge tone="success" shape="soft">
                 {t('runtimeConfig.recommend.verified', { defaultValue: 'Verified' })}
@@ -110,7 +111,7 @@ export function ModelStatsCard(props: {
     return null;
   }
   return (
-    <Surface tone="card" className="space-y-3 p-4">
+    <DesktopRecessedWell padding="md" className="space-y-3">
       {stats.length > 0 ? (
         <div className="grid grid-cols-2 gap-3">
           {stats.map((stat) => (
@@ -135,7 +136,7 @@ export function ModelStatsCard(props: {
           </StatusBadge>
         </div>
       ) : null}
-    </Surface>
+    </DesktopRecessedWell>
   );
 }
 
@@ -156,7 +157,7 @@ export function ModelSpecsCard(props: {
     return null;
   }
   return (
-    <Surface tone="card" className="space-y-2 p-4">
+    <DesktopRecessedWell padding="md" className="space-y-2">
       <h3 className="text-sm font-semibold text-[var(--nimi-text-primary)]">{props.title}</h3>
       <dl className="space-y-1.5">
         {visible.map((entry) => (
@@ -166,7 +167,7 @@ export function ModelSpecsCard(props: {
           </div>
         ))}
       </dl>
-    </Surface>
+    </DesktopRecessedWell>
   );
 }
 

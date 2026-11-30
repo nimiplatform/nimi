@@ -7,10 +7,15 @@ owner: desktop
 catalog_id: desktop_renderer_design_sidebars
 entries:
   - settings.sidebar
+  - apps.sidebar
+  - runtime_config.ai_settings_sidebar
+  - runtime_config.cloud_sidebar
+  - integrations.sidebar
+  - contacts.sidebar
 sidebars:
   - id: settings.sidebar
     module: features/settings/settings-panel-body.tsx
-    surface_profile: secondary
+    surface_profile: baseline
     family: desktop-sidebar-v1
     item_kinds:
       - nav-row
@@ -18,5 +23,60 @@ sidebars:
     has_primary_action: false
     has_sections: true
     has_resize_handle: true
+    testid_required: true
+    source_rule: D-SHELL-023
+  - id: apps.sidebar
+    module: features/apps/apps-panel-view.tsx
+    surface_profile: baseline
+    family: desktop-sidebar-v1
+    item_kinds: []
+    has_search: true
+    has_primary_action: false
+    has_sections: true
+    has_resize_handle: false
+    testid_required: true
+    source_rule: D-SHELL-023
+  - id: runtime_config.ai_settings_sidebar
+    module: features/runtime-config/runtime-config-page-ai-settings.tsx
+    surface_profile: baseline
+    family: desktop-sidebar-v1
+    item_kinds: []
+    has_search: false
+    has_primary_action: false
+    has_sections: true
+    has_resize_handle: false
+    testid_required: true
+    source_rule: D-SHELL-023
+  - id: runtime_config.cloud_sidebar
+    module: features/runtime-config/runtime-config-page-cloud-connector-list.tsx
+    surface_profile: baseline
+    family: desktop-sidebar-v1
+    item_kinds: []
+    has_search: true
+    has_primary_action: false
+    has_sections: false
+    has_resize_handle: false
+    testid_required: true
+    source_rule: D-SHELL-023
+  - id: integrations.sidebar
+    module: features/integrations/integration-workspace.tsx
+    surface_profile: baseline
+    family: desktop-sidebar-v1
+    item_kinds: []
+    has_search: true
+    has_primary_action: false
+    has_sections: false
+    has_resize_handle: false
+    testid_required: true
+    source_rule: D-SHELL-023
+  - id: contacts.sidebar
+    module: features/chat/chat-relationship-rail.tsx
+    surface_profile: baseline
+    family: desktop-sidebar-v1
+    item_kinds: []
+    has_search: true
+    has_primary_action: false
+    has_sections: false
+    has_resize_handle: false
     testid_required: true
     source_rule: D-SHELL-023

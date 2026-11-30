@@ -15,58 +15,6 @@ export function InlineMeta({
   );
 }
 
-export function StatTile({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="text-center">
-      <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--nimi-text-muted)]">{label}</div>
-      <div className="mt-1.5 text-[28px] font-semibold leading-none tracking-[-0.04em] text-[var(--nimi-text-primary)]">{value}</div>
-    </div>
-  );
-}
-
-export function PencilIcon({ className = '' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 20h9" />
-      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-    </svg>
-  );
-}
-
-export function CameraIcon({ className = '' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z" />
-      <circle cx="12" cy="13" r="4" />
-    </svg>
-  );
-}
-
-export function EyeIcon({ className = '' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12Z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  );
-}
-
-export function CheckIcon({ className = '' }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m5 12 5 5L20 7" />
-    </svg>
-  );
-}
-
-export function SpinnerIcon({ className = '' }: { className?: string }) {
-  return <span className={`${className} inline-block animate-spin motion-reduce:animate-none rounded-full border-2 border-current/30 border-t-current`} />;
-}
-
-export function StatDivider() {
-  return <span className="mt-4 h-9 w-px justify-self-center bg-[linear-gradient(180deg,color-mix(in_srgb,var(--nimi-text-muted)_0%,transparent)_0%,color-mix(in_srgb,var(--nimi-text-muted)_35%,transparent)_50%,color-mix(in_srgb,var(--nimi-text-muted)_0%,transparent)_100%)]" />;
-}
-
 export function AlertIcon({ className = '' }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

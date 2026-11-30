@@ -23,10 +23,11 @@ import {
 } from 'lucide-react';
 import { useHomeDestination, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { homeRuntimeDestination } from '../../app-shell/providers/home-navigation.js';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
 import { RuntimePageHeader, RuntimePageShell } from './runtime-config-page-shell';
 import type { RuntimeConfigPanelControllerModel } from './runtime-config-panel-types';
-import { Button, Card } from './runtime-config-primitives';
+import { Button } from './runtime-config-primitives';
 import { ExternalComfyTargetDialog } from './runtime-config-external-comfy-target-dialog';
 import { ExternalExecutorFormDialog } from './runtime-config-external-executor-form-dialog';
 import { ExternalOllamaTargetsSection } from './runtime-config-external-ollama-targets-section';
@@ -379,7 +380,7 @@ export function ExternalExecutorsPage(props: {
   };
 
   return (
-    <RuntimePageShell className="py-1" >
+    <RuntimePageShell>
       <div className="space-y-4" data-testid="external-executors-page">
         <RuntimePageHeader
           title={t('runtimeConfig.nav.externalExecutors')}
@@ -439,25 +440,24 @@ export function ExternalExecutorsPage(props: {
         ) : null}
 
         {!listLoading && executors.length === 0 && !listError ? (
-          <Card className="p-6">
-            <EmptyState
-              icon={<Server size={24} aria-hidden="true" />}
-              title={t('runtimeConfig.externalExecutors.empty.title')}
-              description={t('runtimeConfig.externalExecutors.empty.description')}
-              action={(
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={writesDisabled}
-                  onClick={openCreateExecutor}
-                  data-testid="external-executors-empty-add-button"
-                >
-                  <Plus size={14} aria-hidden="true" />
-                  {t('runtimeConfig.externalExecutors.registerAction')}
-                </Button>
-              )}
-            />
-          </Card>
+          <EmptyState
+            className="rounded-[var(--nimi-radius-md)] border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] shadow-none"
+            icon={<Server size={24} aria-hidden="true" />}
+            title={t('runtimeConfig.externalExecutors.empty.title')}
+            description={t('runtimeConfig.externalExecutors.empty.description')}
+            action={(
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={writesDisabled}
+                onClick={openCreateExecutor}
+                data-testid="external-executors-empty-add-button"
+              >
+                <Plus size={14} aria-hidden="true" />
+                {t('runtimeConfig.externalExecutors.registerAction')}
+              </Button>
+            )}
+          />
         ) : null}
 
         {executors.length > 0 ? (
@@ -478,10 +478,10 @@ export function ExternalExecutorsPage(props: {
                     onClick={() => selectExecutor(executor.executorId)}
                     aria-current={active ? 'true' : undefined}
                     data-testid={`external-executor-row:${executor.executorId}`}
-                    className={`w-full rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] ${
+                    className={`w-full rounded-[var(--nimi-radius-md)] border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] ${
                       active
-                        ? 'border-[var(--nimi-action-primary-bg)] bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_8%,var(--nimi-surface-card))]'
-                        : 'border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] hover:bg-[var(--nimi-surface-panel)]'
+                        ? 'border-[var(--nimi-action-primary-bg)] bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_8%,var(--nimi-surface-panel))]'
+                        : 'border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] hover:bg-[var(--nimi-surface-active)]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -525,7 +525,7 @@ export function ExternalExecutorsPage(props: {
                 className="space-y-4 lg:col-span-8"
                 data-testid="external-executor-detail-panel"
               >
-                <Card className="p-4">
+                <DesktopRecessedWell padding="md">
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -596,7 +596,7 @@ export function ExternalExecutorsPage(props: {
                       </div>
                     </div>
 
-                    <dl className="grid grid-cols-1 gap-2 rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-3 text-xs sm:grid-cols-2">
+                    <dl className="grid grid-cols-1 gap-2 border-t border-[var(--nimi-border-subtle)] pt-3 text-xs sm:grid-cols-2">
                       <div>
                         <dt className="text-[var(--nimi-text-muted)]">{t('runtimeConfig.externalExecutors.detail.adapterLabel')}</dt>
                         <dd className="mt-0.5 font-medium text-[var(--nimi-text-primary)]">
@@ -646,7 +646,7 @@ export function ExternalExecutorsPage(props: {
 
                     {selectedExecutor.lastHealth ? (
                       <div
-                        className="rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-3 text-xs"
+                        className="border-t border-[var(--nimi-border-subtle)] pt-3 text-xs"
                         data-testid="external-executor-health-card"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -685,7 +685,7 @@ export function ExternalExecutorsPage(props: {
                       </div>
                     ) : null}
                   </div>
-                </Card>
+                </DesktopRecessedWell>
 
                 {isOllamaExternalAdapter(selectedExecutor.adapterKind) ? (
                   <ExternalOllamaTargetsSection
@@ -702,7 +702,7 @@ export function ExternalExecutorsPage(props: {
                 ) : null}
 
                 {isComfyExternalAdapter(selectedExecutor.adapterKind) ? (
-                  <Card className="p-4">
+                  <DesktopRecessedWell padding="md">
                     <div className="space-y-3" data-testid="external-comfy-targets-section">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -744,24 +744,30 @@ export function ExternalExecutorsPage(props: {
                       ) : null}
 
                       {!targetsLoading && savedTargets.length === 0 ? (
-                        <EmptyState
-                          icon={<FileJson size={20} aria-hidden="true" />}
-                          title={t('runtimeConfig.externalExecutors.comfy.emptyTitle')}
-                          description={t('runtimeConfig.externalExecutors.comfy.emptyDescription')}
-                          action={(
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              disabled={writesDisabled}
-                              onClick={openImportComfyTarget}
-                            >
-                              <FileJson size={14} aria-hidden="true" />
-                              {t('runtimeConfig.externalExecutors.comfy.importAction')}
-                            </Button>
-                          )}
-                        />
+                        <div className="flex flex-col items-center justify-center gap-3 border-t border-[var(--nimi-border-subtle)] px-4 py-6 text-center">
+                          <div className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-muted)]">
+                            <FileJson size={20} aria-hidden="true" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-[var(--nimi-text-primary)]">
+                              {t('runtimeConfig.externalExecutors.comfy.emptyTitle')}
+                            </p>
+                            <p className="mt-1 text-xs text-[var(--nimi-text-muted)]">
+                              {t('runtimeConfig.externalExecutors.comfy.emptyDescription')}
+                            </p>
+                          </div>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            disabled={writesDisabled}
+                            onClick={openImportComfyTarget}
+                          >
+                            <FileJson size={14} aria-hidden="true" />
+                            {t('runtimeConfig.externalExecutors.comfy.importAction')}
+                          </Button>
+                        </div>
                       ) : (
-                        <div className="space-y-2.5" role="list" aria-label={t('runtimeConfig.externalExecutors.comfy.sectionTitle')}>
+                        <div className="divide-y divide-[var(--nimi-border-subtle)] border-t border-[var(--nimi-border-subtle)]" role="list" aria-label={t('runtimeConfig.externalExecutors.comfy.sectionTitle')}>
                           {savedTargets.map((target) => {
                             const template = target.spec.oneofKind === 'comfyWorkflow' ? target.spec.comfyWorkflow : null;
                             const inputFields = template?.inputBindings.map((item) => item.logicalField) ?? [];
@@ -773,7 +779,7 @@ export function ExternalExecutorsPage(props: {
                                 key={target.targetId}
                                 role="listitem"
                                 data-testid={`external-comfy-target:${target.targetId}`}
-                                className="rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-3"
+                                className="py-3 last:pb-0"
                               >
                                 <div className="flex flex-wrap items-start justify-between gap-2">
                                   <div className="min-w-0">
@@ -833,7 +839,7 @@ export function ExternalExecutorsPage(props: {
                         </div>
                       )}
                     </div>
-                  </Card>
+                  </DesktopRecessedWell>
                 ) : null}
               </section>
             ) : null}

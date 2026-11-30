@@ -8,11 +8,13 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
 const rendererRoot = path.join(repoRoot, 'apps/desktop/src/shell/renderer');
 
-const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx']);
+const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.css']);
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git']);
-const ALLOWLIST_FILES = new Set();
+const ALLOWLIST_FILES = new Set([
+  'apps/desktop/src/shell/renderer/system-entry/system-entry.css',
+]);
 
-const BANNED_PATTERNS = [
+const BANNED_SCRIPT_PATTERNS = [
   {
     label: 'legacy app-scroll-shell class',
     regex: /\bapp-scroll-shell\b/g,
@@ -24,6 +26,25 @@ const BANNED_PATTERNS = [
   {
     label: 'raw overflow-auto class',
     regex: /\boverflow-auto\b/g,
+  },
+  {
+    label: "inline overflowY: 'auto' style",
+    regex: /\boverflowY\s*:\s*['"]auto['"]/g,
+  },
+  {
+    label: "inline overflow: 'auto' style",
+    regex: /\boverflow\s*:\s*['"]auto['"]/g,
+  },
+];
+
+const BANNED_CSS_PATTERNS = [
+  {
+    label: 'raw CSS overflow-y: auto',
+    regex: /\boverflow-y\s*:\s*auto\b/gi,
+  },
+  {
+    label: 'raw CSS overflow: auto',
+    regex: /(?<![a-z-])overflow\s*:\s*auto\b/gi,
   },
 ];
 
@@ -40,8 +61,32 @@ function toLineColumn(source, index) {
   };
 }
 
+function stripCssComments(css) {
+  return css.replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, ' '));
+}
+
 function shouldSkipFile(relativePath) {
   return ALLOWLIST_FILES.has(relativePath);
+}
+
+export function findDesktopScrollShellViolations(source, relativePath) {
+  if (shouldSkipFile(relativePath)) {
+    return [];
+  }
+  const isCss = relativePath.endsWith('.css');
+  const scrubbed = isCss ? stripCssComments(source) : source;
+  const patterns = isCss ? BANNED_CSS_PATTERNS : BANNED_SCRIPT_PATTERNS;
+  const violations = [];
+  for (const { label, regex } of patterns) {
+    regex.lastIndex = 0;
+    let match = regex.exec(scrubbed);
+    while (match) {
+      const { line, column } = toLineColumn(scrubbed, match.index ?? 0);
+      violations.push(`${relativePath}:${line}:${column} ${label}`);
+      match = regex.exec(scrubbed);
+    }
+  }
+  return violations;
 }
 
 async function collectSourceFiles(dir) {
@@ -82,19 +127,11 @@ async function main() {
     }
 
     const source = await fs.readFile(file, 'utf8');
-    for (const { label, regex } of BANNED_PATTERNS) {
-      regex.lastIndex = 0;
-      let match = regex.exec(source);
-      while (match) {
-        const { line, column } = toLineColumn(source, match.index ?? 0);
-        violations.push(`${relativePath}:${line}:${column} ${label}`);
-        match = regex.exec(source);
-      }
-    }
+    violations.push(...findDesktopScrollShellViolations(source, relativePath));
   }
 
   if (violations.length > 0) {
-    process.stderr.write('Desktop scroll containers must use ScrollShell:\n');
+    process.stderr.write('Desktop scroll containers must use ScrollShell / Kit ScrollArea:\n');
     for (const violation of violations) {
       process.stderr.write(`  - ${violation}\n`);
     }
@@ -104,7 +141,9 @@ async function main() {
   process.stdout.write(`Desktop scroll shell check passed (${files.length} file(s) scanned)\n`);
 }
 
-main().catch((error) => {
-  process.stderr.write(`check-desktop-scroll-shell failed: ${String(error)}\n`);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    process.stderr.write(`check-desktop-scroll-shell failed: ${String(error)}\n`);
+    process.exit(1);
+  });
+}

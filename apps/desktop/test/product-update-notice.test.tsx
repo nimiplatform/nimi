@@ -88,7 +88,9 @@ test('Home update UI preserves consent and recovery, and acknowledges current an
     assert.equal(dom.window.document.querySelector('[data-testid="nimi-product-update"]'), null);
     await act(async () => button('Check from Help').click());
     assert.match(dom.window.document.body.textContent ?? '', /You’re up to date/);
-    assert.equal(dom.window.document.querySelector('[data-testid="product-update-dialog"]')?.querySelectorAll('button').length, 1);
+    const currentDialog = dom.window.document.querySelector('[data-testid="product-update-dialog"]');
+    assert.ok(currentDialog?.querySelector('[data-testid="nimi-overlay-close"]'));
+    assert.equal(currentDialog?.querySelectorAll('.nimi-overlay-footer button').length, 1);
     await act(async () => button('OK', true).click());
     status = { ...status, phase: 'awaiting-activation', checkAvailable: false };
     await act(async () => { client.setQueryData(['nimi-product-update'], status); await new Promise((resolve) => setTimeout(resolve, 10)); });

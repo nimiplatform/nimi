@@ -50,7 +50,7 @@ function createDraft() {
 }
 
 // @nimi-authority: rule.nimi.desktop.agent-projection.r002
-export function HomePartnerConversation({ target, railReserved = true }: { target: Target; railReserved?: boolean }) {
+export function HomePartnerConversation({ target, railReserved = false }: { target: Target; railReserved?: boolean }) {
   const { t } = useTranslation();
   const sdk = useDesktopRendererSdk();
   const navigation = useHomeNavigation();
@@ -71,12 +71,12 @@ export function HomePartnerConversation({ target, railReserved = true }: { targe
       return { partner, reference: selectedReference, conversationAnchorId };
     },
   });
-  if (auth.status !== 'authenticated' && auth.status !== 'refresh-pending') return <p className="p-4">{t('runtimeConfig.partners.signIn')}</p>;
-  if (selected.isPending) return <LoadingSkeleton lines={4} />;
-  if (selected.isError) return <InlineAlert tone="warning" action={<Button onClick={() => { void selected.refetch(); }}>{t('Common.retry')}</Button>}>{t('runtimeConfig.partners.unavailable')}</InlineAlert>;
+  if (auth.status !== 'authenticated' && auth.status !== 'refresh-pending') return <p className="py-6 text-sm text-[var(--nimi-text-secondary)]">{t('runtimeConfig.partners.signIn')}</p>;
+  if (selected.isPending) return <div className="py-6"><LoadingSkeleton lines={4} /></div>;
+  if (selected.isError) return <div className="py-6"><InlineAlert tone="warning" action={<Button onClick={() => { void selected.refetch(); }}>{t('Common.retry')}</Button>}>{t('runtimeConfig.partners.unavailable')}</InlineAlert></div>;
   const { partner, reference, conversationAnchorId } = selected.data!;
-  if (!reference || !conversationAnchorId) return <div className="space-y-3 p-4">
-    <p>{partner?.displayName} · {t(`runtimeConfig.partners.lifecycle.${partner?.lifecycle ?? 0}`, { defaultValue: t('runtimeConfig.partners.unavailable') })}</p>
+  if (!reference || !conversationAnchorId) return <div className="space-y-3 py-6">
+    <p className="text-sm text-[var(--nimi-text-primary)]">{partner?.displayName} · {t(`runtimeConfig.partners.lifecycle.${partner?.lifecycle ?? 0}`, { defaultValue: t('runtimeConfig.partners.unavailable') })}</p>
     {partner ? <Button onClick={() => { void navigation.push({ id: 'contacts', contactView: 'partners', partner: { localAgentRef: target.localAgentRef } }); }}>{t('Chat.contactsProfile')}</Button> : null}
   </div>;
   return <PartnerTranscript key={reference.agentHandle + ':' + conversationAnchorId}

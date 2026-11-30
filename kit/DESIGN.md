@@ -21,9 +21,9 @@ colors:
   on-primary: "#FFFFFF"
   primary: "#1476D4"
   primary-hover: "#1166B8"
-  secondary: "#4b5563"
+  secondary: "#475569"
   surface: "#ffffff"
-  surface-panel: "#f8f9fb"
+  surface-panel: "#f6f9fc"
 typography:
   body:
     fontFamily: '"Inter", "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif'
@@ -261,14 +261,14 @@ Colors come from `nimi-ui-tokens.yaml` and `nimi-ui-themes.yaml`. The front matt
 
 - **danger** (#dc2626): projected from Nimi semantic UI tokens.
 - **info** (#2563eb): projected from Nimi semantic UI tokens.
-- **neutral** (#f5f7fa): projected from Nimi semantic UI tokens.
+- **neutral** (#f1f6fb): projected from Nimi semantic UI tokens.
 - **on-primary** (#FFFFFF): projected from Nimi semantic UI tokens.
 - **primary** (#1476D4): projected from Nimi semantic UI tokens.
 - **primary-hover** (#1166B8): projected from Nimi semantic UI tokens.
-- **secondary** (#4b5563): projected from Nimi semantic UI tokens.
+- **secondary** (#475569): projected from Nimi semantic UI tokens.
 - **success** (#16a34a): projected from Nimi semantic UI tokens.
 - **surface** (#ffffff): projected from Nimi semantic UI tokens.
-- **surface-panel** (#f8f9fb): projected from Nimi semantic UI tokens.
+- **surface-panel** (#f6f9fc): projected from Nimi semantic UI tokens.
 - **warning** (#d97706): projected from Nimi semantic UI tokens.
 
 ## Typography

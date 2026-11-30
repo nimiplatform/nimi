@@ -9,11 +9,12 @@ import type {
   NimiRuntimeFactoryProfileRecommendation,
   NimiRuntimeRecommendationApplicability,
 } from '@nimiplatform/sdk/runtime';
-import { Button, InlineAlert, SelectField, StatusBadge, Surface } from '@nimiplatform/kit/ui';
+import { Button, InlineAlert, SelectField, StatusBadge } from '@nimiplatform/kit/ui';
 
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { displayRuntimeConfigCapabilityLabel } from './runtime-config-capability-labels.js';
 import { useRuntimeConfigLocalEnvironmentClient } from './runtime-config-local-environment-sdk-service.js';
-import { RuntimePageShell } from './runtime-config-page-shell.js';
+import { RuntimePageHeader, RuntimePageShell } from './runtime-config-page-shell.js';
 
 const ALL_CAPABILITIES_FILTER = '__all_capabilities__';
 
@@ -55,30 +56,28 @@ export function ProfileRecommendationsPage(props: {
 
   return (
     <RuntimePageShell>
-      <Surface tone="card" className="space-y-3 p-4">
-        <div>
-          <h3 className="text-sm font-semibold text-[var(--nimi-text-primary)]">
-            {t('runtimeConfig.profiles.recommendedTitle', { defaultValue: 'Recommended Profiles' })}
-          </h3>
-          <p className="mt-1 text-xs text-[var(--nimi-text-secondary)]">
-            {t('runtimeConfig.profiles.recommendedDescription', {
-              defaultValue: 'Compare portable AI setups for different uses. Compatibility does not mean models or cloud services are configured yet.',
-            })}
-          </p>
-        </div>
-        <SelectField
-          aria-label={t('runtimeConfig.profiles.capabilityFilter', { defaultValue: 'Capability filter' })}
-          value={capabilityFilter}
-          options={[
-            { value: ALL_CAPABILITIES_FILTER, label: t('runtimeConfig.profiles.allCapabilities', { defaultValue: 'All capabilities' }) },
-            ...capabilities.map((capability) => ({
-              value: capability,
-              label: displayRuntimeConfigCapabilityLabel(capability, t),
-            })),
-          ]}
-          onValueChange={setCapabilityFilter}
-        />
-      </Surface>
+      <RuntimePageHeader
+        title={t('runtimeConfig.profiles.recommendedTitle', { defaultValue: 'Recommended Profiles' })}
+        description={t('runtimeConfig.profiles.recommendedDescription', {
+          defaultValue: 'Compare portable AI setups for different uses. Compatibility does not mean models or cloud services are configured yet.',
+        })}
+        actions={
+          <div className="w-full sm:w-56">
+            <SelectField
+              aria-label={t('runtimeConfig.profiles.capabilityFilter', { defaultValue: 'Capability filter' })}
+              value={capabilityFilter}
+              options={[
+                { value: ALL_CAPABILITIES_FILTER, label: t('runtimeConfig.profiles.allCapabilities', { defaultValue: 'All capabilities' }) },
+                ...capabilities.map((capability) => ({
+                  value: capability,
+                  label: displayRuntimeConfigCapabilityLabel(capability, t),
+                })),
+              ]}
+              onValueChange={setCapabilityFilter}
+            />
+          </div>
+        }
+      />
       {recommendations.isPending ? <p className="text-sm text-[var(--nimi-text-muted)]">{t('Common.loading', { defaultValue: 'Loading…' })}</p> : null}
       {recommendations.isError ? (
         <InlineAlert tone="danger">
@@ -151,8 +150,8 @@ function ProfileRecommendationGroup(props: {
 }) {
   if (props.cards.length === 0) return null;
   return (
-    <section className="grid gap-2">
-      <h3 className="text-sm font-semibold text-[var(--nimi-text-primary)]">{props.title}</h3>
+    <section className="grid gap-3">
+      <h2 className="desktop-module-section-title">{props.title}</h2>
       {props.cards.map((card) => (
         <ProfileRecommendationCardView
           key={card.row.alias}
@@ -175,9 +174,9 @@ export function ProfileRecommendationCardView(props: {
   const offersLocalPlans = row.computePosture !== 'cloud-only';
   const offersCloudSetup = row.routingPolicy === 'cloud-first' || row.routingPolicy === 'hybrid-explicit';
   return (
-    <Surface tone="card" className="space-y-3 p-4" data-testid={`factory-profile:${row.alias}`}>
+    <DesktopRecessedWell padding="md" className="space-y-3" data-testid={`factory-profile:${row.alias}`}>
       <div>
-        <h4 className="text-sm font-semibold text-[var(--nimi-text-primary)]">{profileAliasLabel(row.alias)}</h4>
+        <h3 className="text-sm font-semibold text-[var(--nimi-text-primary)]">{profileAliasLabel(row.alias)}</h3>
         <p className="mt-1 text-sm text-[var(--nimi-text-secondary)]">
           {t(`runtimeConfig.profiles.routingSummary.${row.routingPolicy}`, { defaultValue: row.routingPolicy })}
         </p>
@@ -188,7 +187,7 @@ export function ProfileRecommendationCardView(props: {
             item.capabilityContract === capabilityContract
           ));
           return (
-            <div key={capabilityContract} className="rounded-lg border border-[var(--nimi-border-subtle)] p-3">
+            <div key={capabilityContract} className="rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[var(--nimi-text-primary)]">
                   {displayRuntimeConfigCapabilityLabel(capabilityContract, t)}
@@ -230,7 +229,7 @@ export function ProfileRecommendationCardView(props: {
           <dt>{t('runtimeConfig.profiles.routingPolicyLabel')}</dt><dd className="break-all font-mono">{row.routingPolicy}</dd>
         </dl>
       </details>
-    </Surface>
+    </DesktopRecessedWell>
   );
 }
 

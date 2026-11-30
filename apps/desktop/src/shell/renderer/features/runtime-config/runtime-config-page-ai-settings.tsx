@@ -1,7 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useHomeNavigation, useHomeDestination, useHomeEntryKey } from '../../app-shell/providers/app-store.js';
-import { capabilityIcon, Button, ConfirmDialog, InlineAlert, ScrollArea, Surface, Tooltip } from '@nimiplatform/kit/ui';
-import { DesktopModuleSidebar } from '../../components/desktop-module-sidebar.js';
+import { capabilityIcon, Button, ConfirmDialog, InlineAlert, ScrollArea, Tooltip } from '@nimiplatform/kit/ui';
+import { DesktopModuleSidebar, type DesktopModuleSidebarHandle } from '../../components/desktop-module-sidebar.js';
+import {
+  DesktopStageContent,
+  DesktopUnifiedStageLayout,
+} from '../../components/desktop-unified-stage-shell.js';
 import type { NimiLoadoutRecipe, NimiMachineLoadout } from '@nimiplatform/sdk/runtime';
 import { CircleDashed, FolderOpen, LayoutGrid, LoaderCircle, Server, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -96,8 +100,8 @@ export function RailStatusMark(props: {
   return (
     <span role="img" aria-label={props.label} data-rail-state={props.state} className="inline-flex shrink-0 items-center gap-1">
       {props.state === 'ready' ? dot('bg-[var(--nimi-status-success)]') : null}
-      {props.state === 'ready' && props.preparingReplacement ? <LoaderCircle size={11} className="shrink-0 animate-spin text-[var(--nimi-status-info)]" aria-hidden="true" /> : null}
-      {props.state === 'preparing' ? <>{dot('bg-[var(--nimi-status-info)]')}<LoaderCircle size={11} className="shrink-0 animate-spin text-[var(--nimi-status-info)]" aria-hidden="true" /></> : null}
+      {props.state === 'ready' && props.preparingReplacement ? <LoaderCircle size={11} className="shrink-0 animate-spin motion-reduce:animate-none text-[var(--nimi-status-info)]" aria-hidden="true" /> : null}
+      {props.state === 'preparing' ? <>{dot('bg-[var(--nimi-status-info)]')}<LoaderCircle size={11} className="shrink-0 animate-spin motion-reduce:animate-none text-[var(--nimi-status-info)]" aria-hidden="true" /></> : null}
       {props.state === 'attention' ? dot('bg-[var(--nimi-status-warning)]') : null}
       {props.state === 'unknown' ? <CircleDashed size={10} className="shrink-0 text-[var(--nimi-text-muted)]" aria-hidden="true" /> : null}
       {props.state === 'unset' ? <span className="inline-flex h-2 w-2 shrink-0 rounded-full border border-current opacity-60" aria-hidden="true" /> : null}
@@ -145,8 +149,6 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
     setImpactRevision((current) => current + 1);
   };
   const focusedTask = props.focusedTaskId ? store.getTask(props.focusedTaskId) : undefined;
-  const focusedReturnTarget = resolveRuntimeSetupReturnTarget(focusedTask?.source.returnFocus);
-  const cloudEntryTask = focusedReturnTarget?.kind === 'destination' && focusedReturnTarget.destination.id === 'cloud';
   const activeNavigationItem = props.advancedDiagnostics ? 'advancedDiagnostics'
     : externalExecutorsActive ? 'externalExecutors'
     : modelFilesActive ? 'modelLibrary' : focusedTask?.capabilityContract ?? capability;
@@ -160,9 +162,22 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
   const library = useRuntimeModelLibrary(inventoryEnabled);
   const contentViewportRef = useRef<HTMLDivElement>(null);
   const diagnosticsActive = !!props.advancedDiagnostics;
+  const diagnosticsPane = position?.pane ?? 'services';
   useEffect(() => {
     resetRuntimePageViewport(contentViewportRef.current);
-  }, [diagnosticsActive, externalExecutorsActive, modelFilesActive, visibleCapability, section, props.focusedTaskId, modelConfiguration?.loadoutId, position?.profileViewId, position?.profileTaskDetailId]);
+  }, [
+    diagnosticsActive,
+    diagnosticsPane,
+    externalExecutorsActive,
+    modelFilesActive,
+    visibleCapability,
+    section,
+    props.focusedTaskId,
+    props.actionFocus,
+    modelConfiguration?.loadoutId,
+    position?.profileViewId,
+    position?.profileTaskDetailId,
+  ]);
   const appsColumn = useCapabilityAppsColumn(visibleCapability);
   const label = (id: string) => displayRuntimeConfigCapabilityLabel(id, t);
 
@@ -495,7 +510,9 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
       setBusy(false);
     }
   };
+  const sidebarRef = useRef<DesktopModuleSidebarHandle>(null);
   const onHome = () => {
+    sidebarRef.current?.close();
     void navigation.push(homeRuntimeDestination('aiSettings'));
     setError(null); setHomeRevision(value => value + 1); void inventory.refetch();
   };
@@ -504,6 +521,7 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
     void library.refetch();
   };
   const openCapability = (id: string) => {
+    sidebarRef.current?.close();
     const pending = capabilityPreparationState({ capability: id, inventory: inventory.data, tasks: inventory.tasks, unavailable: inventory.isError }).task;
     void navigation.push(homeRuntimeDestination('aiSettings', { capabilityContract: id,
       ...(pending?.source.kind === 'runtime' && !pending.draft?.profileUseId ? { setupTaskId: pending.taskId } : {}) }));
@@ -529,14 +547,15 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
   const onReturnToSource = () => returnToSource(focusedTask?.source);
 
   return (
-    <div
-      className="desktop-module-workspace"
-      data-testid="ai-capabilities-workspace"
-    >
-      {!cloudEntryTask ? <DesktopModuleSidebar
-        label={t('runtimeConfig.capabilities.title')}
-        selectionKey={entryKey}
-      >
+    <>
+      <DesktopUnifiedStageLayout
+        data-testid="ai-capabilities-workspace"
+        sidebar={
+          <DesktopModuleSidebar
+            ref={sidebarRef}
+            label={t('runtimeConfig.capabilities.title')}
+            selectionKey={entryKey}
+          >
         <button
           type="button"
           onClick={onHome}
@@ -647,7 +666,14 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
             data-active={activeNavigationItem === 'externalExecutors'}
             aria-current={activeNavigationItem === 'externalExecutors' ? 'page' : undefined}
             data-testid="ai-capabilities-external-executors"
-            onClick={props.onOpenExternalExecutors ?? (() => { void navigation.push(homeRuntimeDestination('externalExecutors')); })}
+            onClick={() => {
+              sidebarRef.current?.close();
+              if (props.onOpenExternalExecutors) {
+                props.onOpenExternalExecutors();
+              } else {
+                void navigation.push(homeRuntimeDestination('externalExecutors'));
+              }
+            }}
           >
             <Server size={16} className="shrink-0 text-[var(--nimi-text-muted)]" aria-hidden="true" />
             <span className="desktop-sidebar__label min-w-0 flex-1 truncate text-[var(--nimi-text-primary)]">{t('runtimeConfig.nav.externalExecutors')}</span>
@@ -658,7 +684,11 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
             data-active={activeNavigationItem === 'modelLibrary'}
             aria-current={activeNavigationItem === 'modelLibrary' ? 'page' : undefined}
             data-testid="ai-capabilities-model-files"
-            onClick={props.onOpenModelFiles}
+            disabled={!props.onOpenModelFiles}
+            onClick={() => {
+              sidebarRef.current?.close();
+              props.onOpenModelFiles?.();
+            }}
           >
             <FolderOpen size={16} className="shrink-0 text-[var(--nimi-text-muted)]" aria-hidden="true" />
             <span className="desktop-sidebar__label min-w-0 flex-1 truncate text-[var(--nimi-text-primary)]">{t('runtimeConfig.capabilities.manageFiles')}</span>
@@ -669,7 +699,10 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
             data-active={activeNavigationItem === 'advancedDiagnostics'}
             aria-current={activeNavigationItem === 'advancedDiagnostics' ? 'page' : undefined}
             data-testid="ai-capabilities-advanced-diagnostics"
-            onClick={props.onOpenAdvancedDiagnostics}
+            onClick={() => {
+              sidebarRef.current?.close();
+              props.onOpenAdvancedDiagnostics();
+            }}
           >
             <SlidersHorizontal
               size={16}
@@ -679,22 +712,21 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
             <span className="desktop-sidebar__label min-w-0 flex-1 truncate text-[var(--nimi-text-primary)]">{t('runtimeConfig.nav.advancedDiagnostics')}</span>
           </button>
         </div>
-      </DesktopModuleSidebar> : null}
-      <Surface
-        as="main"
-        data-testid="ai-capabilities-detail-pane"
-        tone="panel"
-        material="glass-regular"
-        padding="none"
-        className="desktop-module-panel flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+          </DesktopModuleSidebar>
+        }
       >
-        {modelFilesActive ? props.modelFiles : <ScrollArea viewportRef={contentViewportRef} className="min-h-0 flex-1" viewportClassName="[&>div]:!block" contentClassName="desktop-module-content">
-          {props.advancedDiagnostics ? (
+        <DesktopStageContent
+          data-testid="ai-capabilities-detail-pane"
+          scrollRef={contentViewportRef}
+        >
+          {modelFilesActive ? (
+            props.modelFiles
+          ) : props.advancedDiagnostics ? (
             props.advancedDiagnostics.content
           ) : props.externalExecutors ? (
             props.externalExecutors.content
           ) : (
-            <div className="mx-auto w-full max-w-6xl min-w-0">
+            <div className="min-w-0 space-y-4">
               {inventory.isError ? (
                 <InlineAlert tone="warning">
                   <p>{t('runtimeConfig.capabilities.readFailed')}</p>
@@ -889,8 +921,8 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
               )}
             </div>
           )}
-        </ScrollArea>}
-      </Surface>
+        </DesktopStageContent>
+      </DesktopUnifiedStageLayout>
       <ConfirmDialog
         open={pendingImpact !== null}
         title={t('runtimeConfig.loadouts.impactTitle')}
@@ -902,6 +934,6 @@ export function AiSettingsPage(props: AiSettingsPageProps) {
         onConfirm={confirmImpact}
         onClose={cancelImpact}
       />
-    </div>
+    </>
   );
 }

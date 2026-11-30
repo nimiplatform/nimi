@@ -134,8 +134,8 @@ export function DelegatedCapabilityControlPanel() {
   ];
 
   return (
-    <section className="mt-6">
-      <Surface tone="card" className={cn(TOKEN_PANEL_CARD, 'overflow-hidden p-5')}>
+    <section className="min-w-0">
+      <Surface tone="panel" padding="none" className={cn(TOKEN_PANEL_CARD, 'min-w-0 overflow-hidden p-5')}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h3 className={cn('text-sm font-semibold', TOKEN_TEXT_PRIMARY)}>
@@ -146,7 +146,7 @@ export function DelegatedCapabilityControlPanel() {
                 <li
                   key={label}
                   className={cn(
-                    'rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-2 py-0.5 text-[length:var(--nimi-type-caption-size)]',
+                    'rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-2 py-0.5 text-[length:var(--nimi-type-caption-size)]',
                     TOKEN_TEXT_MUTED,
                   )}
                 >
@@ -166,7 +166,7 @@ export function DelegatedCapabilityControlPanel() {
           </Button>
         </div>
 
-        <div className="mt-5 grid gap-3 md:grid-cols-4">
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Input label={t('runtimeConfig.delegation.localAgentRef', { defaultValue: 'LocalAgent Ref' })} value={localAgentRef} onChange={setLocalAgentRef} placeholder="local-agent:desktop:..." disabled={busy} />
           <Input label={t('runtimeConfig.delegation.ownerUserId', { defaultValue: 'Owner User ID' })} value={ownerUserId} onChange={setOwnerUserId} placeholder="user-1" disabled={busy} />
           <Input label={t('runtimeConfig.delegation.runtimeSourceRef', { defaultValue: 'Runtime Source Ref' })} value={runtimeSourceRef} onChange={setRuntimeSourceRef} placeholder="runtime-source:..." disabled={busy} />
@@ -190,7 +190,7 @@ export function DelegatedCapabilityControlPanel() {
             />
             <div className="space-y-2">
               {(snapshot?.approvalRequests || []).map((approval) => (
-                <div key={approval.approvalRequestId} className="rounded-lg border border-[var(--nimi-border-subtle)] px-3 py-2">
+                <div key={approval.approvalRequestId} className="rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className={cn('truncate text-sm font-medium', TOKEN_TEXT_PRIMARY)}>{approval.toolName || approval.capabilityId}</div>
@@ -228,41 +228,43 @@ export function DelegatedCapabilityControlPanel() {
                 </div>
               ))}
             </div>
-            <ScrollArea className="max-h-40 rounded-lg border border-[var(--nimi-border-subtle)]" viewportClassName="px-3 py-2" contentClassName="text-xs">
-              {(snapshot?.diagnostics || []).length > 0 ? (
-                (snapshot?.diagnostics || []).map((item) => (
-                  <div key={item.diagnosticId} className="border-b border-[var(--nimi-border-subtle)] py-1 last:border-b-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="min-w-0 truncate">
-                        <span className={TOKEN_TEXT_PRIMARY}>{item.toolName || item.capabilityId}</span>{' '}
-                        <span className={TOKEN_TEXT_MUTED}>
-                          {compactEvidence([
-                            ['gatewayEvidenceId', item.gatewayEvidenceId],
-                            ['firewallInputId', item.firewallInputId],
-                            ['firewallVerdict', item.firewallVerdict],
-                            ['runtimeDecision', item.runtimeDecision],
-                            ['reasonCode', item.reasonCode],
-                          ])}
+            <div className="overflow-x-auto rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)]">
+              <ScrollArea className="max-h-40 min-w-[640px]" viewportClassName="px-3 py-2" contentClassName="text-xs">
+                {(snapshot?.diagnostics || []).length > 0 ? (
+                  (snapshot?.diagnostics || []).map((item) => (
+                    <div key={item.diagnosticId} className="border-b border-[var(--nimi-border-subtle)] py-1.5 last:border-b-0">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="min-w-0 break-all">
+                          <span className={cn('font-medium', TOKEN_TEXT_PRIMARY)}>{item.toolName || item.capabilityId}</span>{' '}
+                          <span className={cn('font-mono', TOKEN_TEXT_MUTED)}>
+                            {compactEvidence([
+                              ['gatewayEvidenceId', item.gatewayEvidenceId],
+                              ['firewallInputId', item.firewallInputId],
+                              ['firewallVerdict', item.firewallVerdict],
+                              ['runtimeDecision', item.runtimeDecision],
+                              ['reasonCode', item.reasonCode],
+                            ])}
+                          </span>
                         </span>
-                      </span>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => void loadReplayTrace(item)}
-                        loading={busyAction === `replay:${item.diagnosticId}`}
-                        disabled={busy && busyAction !== `replay:${item.diagnosticId}`}
-                      >
-                        {t('runtimeConfig.delegation.replay', { defaultValue: 'Replay' })}
-                      </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => void loadReplayTrace(item)}
+                          loading={busyAction === `replay:${item.diagnosticId}`}
+                          disabled={busy && busyAction !== `replay:${item.diagnosticId}`}
+                        >
+                          {t('runtimeConfig.delegation.replay', { defaultValue: 'Replay' })}
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                ))
-              ) : (
-                <span className={TOKEN_TEXT_MUTED}>{t('runtimeConfig.delegation.noDiagnostics', { defaultValue: 'No diagnostics' })}</span>
-              )}
-            </ScrollArea>
+                  ))
+                ) : (
+                  <span className={TOKEN_TEXT_MUTED}>{t('runtimeConfig.delegation.noDiagnostics', { defaultValue: 'No diagnostics' })}</span>
+                )}
+              </ScrollArea>
+            </div>
             {replayTrace ? (
-              <div className="rounded-lg border border-[var(--nimi-border-subtle)] px-3 py-2 text-xs">
+              <div className="overflow-x-auto rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-xs">
                 <div className={cn('font-medium', TOKEN_TEXT_PRIMARY)}>
                   {t('runtimeConfig.delegation.replayTrace', { defaultValue: 'Replay trace' })}
                 </div>
@@ -294,8 +296,8 @@ function MetricRow({ approvals, diagnostics }: { approvals: number; diagnostics:
         [t('runtimeConfig.delegation.pending', { defaultValue: 'Pending' }), approvals],
         [t('runtimeConfig.delegation.diagnostics', { defaultValue: 'Diagnostics' }), diagnostics],
       ].map(([label, value]) => (
-        <div key={label} className="rounded-lg border border-[var(--nimi-border-subtle)] px-3 py-2">
-          <div className={cn('text-lg font-semibold', TOKEN_TEXT_PRIMARY)}>{value}</div>
+        <div key={label} className="rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2">
+          <div className={cn('text-lg font-semibold tabular-nums', TOKEN_TEXT_PRIMARY)}>{value}</div>
           <div className={cn('text-xs', TOKEN_TEXT_MUTED)}>{label}</div>
         </div>
       ))}

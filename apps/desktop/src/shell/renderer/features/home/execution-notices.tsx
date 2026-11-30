@@ -271,7 +271,7 @@ export function HomeExecutionNotices({ appArtworkFor }: {
         <span>{t('Notifications.execution.viewAll')}</span><ArrowRight size={14} aria-hidden="true" className="shrink-0" />
       </button>
     </section> : null}
-    <OverlayShell open={open} kind="drawer" size="S" title={<div className="flex items-center gap-3">
+    <OverlayShell open={open} kind="drawer" size="S" showCloseButton={false} title={<div className="flex items-center gap-3">
       <Tooltip content={t('Common.close')} placement="bottom">
         <button type="button" aria-label={t('Common.close')} data-testid="execution-notices-close" onClick={() => setOpen(false)} className="flex size-8 shrink-0 items-center justify-center rounded-full text-[var(--nimi-text-secondary)] transition-colors hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"><PanelRightClose size={16} aria-hidden="true" /><span className="sr-only">{t('Common.close')}</span></button>
       </Tooltip>

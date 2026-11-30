@@ -1,30 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import React, { act, useState } from 'react';
-import { JSDOM } from 'jsdom';
-import { TooltipProvider } from '@nimiplatform/kit/ui';
+import { installDomGlobals } from './helpers/desktop-layout-dom.mjs';
 import { I18nextProvider } from 'react-i18next';
-import { createAppStore } from '../src/shell/renderer/app-shell/providers/app-store-factory.js';
-import { AppStoreProvider } from '../src/shell/renderer/app-shell/providers/app-store.js';
-import { i18n, initI18n, changeLocale } from '../src/shell/renderer/i18n/index.js';
-import { DesktopRendererBindingProvider } from '../src/shell/renderer/renderer/binding-context.js';
 import type { DesktopCanonicalRendererBindings } from '../src/shell/renderer/renderer/contract.js';
-import { DesktopMotionProvider } from '../src/shell/renderer/ui/motion/desktop-motion-context.js';
-import { CloudServicesPage } from '../src/shell/renderer/features/runtime-config/runtime-config-page-cloud.js';
-import { RuntimeConfigConnectorSdkProvider } from '../src/shell/renderer/features/runtime-config/runtime-config-connector-sdk-context.js';
 import type { RuntimeConfigConnectorSdkService } from '../src/shell/renderer/features/runtime-config/runtime-config-connector-sdk-service.js';
 import type { RuntimeConfigPanelControllerModel } from '../src/shell/renderer/features/runtime-config/runtime-config-panel-types.js';
-import { normalizeConnectorV11, type ApiConnector, type RuntimeConfigStateV11 } from '../src/shell/renderer/features/runtime-config/runtime-config-state-types.js';
+import type { ApiConnector, RuntimeConfigStateV11 } from '../src/shell/renderer/features/runtime-config/runtime-config-state-types.js';
 
-test('Cloud distinguishes loading, list failure, stale rows, and confirmed empty', async () => {
-  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost', pretendToBeVisual: true });
+async function mountCloudPage(compact: boolean) {
+  const { dom, cleanup } = installDomGlobals({ compact });
   Object.defineProperty(dom.window.HTMLElement.prototype, 'scrollTo', { value: () => {} });
-  const globals = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
-    HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node,
-    MutationObserver: dom.window.MutationObserver, getComputedStyle: dom.window.getComputedStyle,
-    React, IS_REACT_ACT_ENVIRONMENT: true };
-  const previous = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
-  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
+  const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
+  const { i18n, initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.js');
+  const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
+  const { RuntimeConfigConnectorSdkProvider } = await import('../src/shell/renderer/features/runtime-config/runtime-config-connector-sdk-context.js');
+  const { normalizeConnectorV11 } = await import('../src/shell/renderer/features/runtime-config/runtime-config-state-types.js');
+  const { TooltipProvider } = await import('@nimiplatform/kit/ui');
+  const { CloudServicesPage } = await import('../src/shell/renderer/features/runtime-config/runtime-config-page-cloud.js');
+  const { DesktopMotionProvider } = await import('../src/shell/renderer/ui/motion/desktop-motion-context.js');
   const { createRoot } = await import('react-dom/client');
   await initI18n();
   await changeLocale('en');
@@ -57,7 +52,16 @@ test('Cloud distinguishes loading, list failure, stale rows, and confirmed empty
       </TooltipProvider></DesktopMotionProvider></RuntimeConfigConnectorSdkProvider>
     </DesktopRendererBindingProvider></AppStoreProvider></I18nextProvider>,
   ));
-  const body = dom.window.document.body;
+  const dispose = async () => {
+    await act(async () => root.unmount());
+    store.navigation.dispose();
+    cleanup();
+  };
+  return { body: dom.window.document.body, render, reads, navigation: store.navigation, dispose };
+}
+
+test('Cloud distinguishes loading, list failure, stale rows, and confirmed empty', async () => {
+  const { body, render, reads, dispose } = await mountCloudPage(false);
   try {
     await render(false);
     assert.match(body.textContent!, /Loading connections/);
@@ -71,18 +75,52 @@ test('Cloud distinguishes loading, list failure, stale rows, and confirmed empty
     await act(async () => reads[1]!.resolve([]));
     assert.equal(body.querySelector('[data-testid="cloud-connector-list-unavailable"]'), null);
     assert.ok(body.querySelector('[data-testid="cloud-empty-state"]'));
+    const sidebarOnEmpty = body.querySelector('aside');
+    assert.ok(sidebarOnEmpty, 'cloud sidebar stays mounted even with 0 connectors');
+    assert.ok(sidebarOnEmpty.querySelector('[data-testid="cloud-sidebar-empty"]'));
+    assert.ok(sidebarOnEmpty.querySelector('.desktop-sidebar__footer button'), 'sidebar footer keeps Add/History actions accessible');
+    assert.equal(body.querySelector('[data-nimi-requested-material="glass-regular"]'), null, 'cloud stage uses solid-first surface without glass-regular');
 
     await render(true);
     await act(async () => reads[2]!.reject(new Error('Inventory temporarily unavailable')));
     assert.match(body.textContent!, /Showing the last available list/);
     assert.match(body.textContent!, /Previously read connector/);
+    assert.ok(body.querySelector('aside'), 'cloud sidebar stays mounted with 1 connector');
   } finally {
-    await act(async () => root.unmount());
-    store.navigation.dispose();
-    dom.window.close();
-    for (const [key, descriptor] of previous) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-      else Reflect.deleteProperty(globalThis, key);
-    }
+    await dispose();
+  }
+});
+
+test('Compact Cloud keeps a cancelled selection open and closes on navigation or reselection', async () => {
+  const { body, render, navigation, dispose } = await mountCloudPage(true);
+  try {
+    await render(true);
+    const trigger = body.querySelector<HTMLButtonElement>('.desktop-module-sidebar-trigger');
+    assert.ok(trigger);
+    const selectRow = async () => {
+      const row = body.querySelector<HTMLButtonElement>('aside [role="listitem"] button');
+      assert.ok(row, 'the open sidebar contains the cached connection');
+      await act(async () => row.click());
+    };
+
+    await act(async () => trigger.click());
+    const initial = navigation.getSnapshot().current;
+    const removeGuard = navigation.registerLeaveGuard(() => 'cancel');
+    await selectRow();
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+    assert.equal(navigation.getSnapshot().current, initial);
+
+    removeGuard();
+    await selectRow();
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+    const selected = navigation.getSnapshot().current;
+    assert.deepEqual(selected.destination, { id: 'cloud', runtime: { connectorId: 'previous' } });
+
+    await act(async () => trigger.click());
+    await selectRow();
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+    assert.equal(navigation.getSnapshot().current.key, selected.key);
+  } finally {
+    await dispose();
   }
 });

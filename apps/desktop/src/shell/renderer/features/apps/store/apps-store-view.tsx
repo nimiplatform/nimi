@@ -18,6 +18,7 @@ import {
   type StorefrontFilters,
   type StorefrontHome,
 } from '@nimiplatform/storefront-ui/core';
+import { DesktopStageContent } from '../../../components/desktop-unified-stage-shell.js';
 import type { DesktopAppsEntry } from '../apps-panel-projection.js';
 import type { AppsPendingAction } from '../apps-card-actions.js';
 import { resolveUnifiedAppStatus } from '../apps-unified-model.js';
@@ -385,35 +386,33 @@ export function AppsUnifiedPublicDetail(
   const { i18n } = useTranslation();
   const language = i18n.language;
   return (
-    <div
-      data-testid="apps-store-detail-root"
-      className="h-full min-h-0 overflow-y-auto px-4 py-4 md:px-7"
-      data-nimi-density="regular"
-    >
-      <StorefrontDetailPage
-        api={props.api}
-        slug={props.slug}
-        language={language}
-        onBack={props.onBack}
-        render={(product) => (
-          <StoreDetail
-            key={product.app_id}
-            p={product}
-            language={language}
-            onBack={props.onBack}
-            destination={props.destination}
-            navigation={props.navigation}
-            entries={props.entries}
-            pending={props.pending}
-            act={props.act}
-            refresh={props.refresh}
-            actionFeedback={props.actionFeedback}
-            hostTarget={props.hostTarget}
-            onOpenExternal={props.onOpenExternal}
-            onOpenBundledZhiyu={props.onOpenBundledZhiyu}
-          />
-        )}
-      />
-    </div>
+    <DesktopStageContent data-testid="apps-store-detail-root" className="h-full">
+      <div data-nimi-density="regular">
+        <StorefrontDetailPage
+          api={props.api}
+          slug={props.slug}
+          language={language}
+          onBack={props.onBack}
+          render={(product) => (
+            <StoreDetail
+              key={product.app_id}
+              p={product}
+              language={language}
+              onBack={props.onBack}
+              destination={props.destination}
+              navigation={props.navigation}
+              entries={props.entries}
+              pending={props.pending}
+              act={props.act}
+              refresh={props.refresh}
+              actionFeedback={props.actionFeedback}
+              hostTarget={props.hostTarget}
+              onOpenExternal={props.onOpenExternal}
+              onOpenBundledZhiyu={props.onOpenBundledZhiyu}
+            />
+          )}
+        />
+      </div>
+    </DesktopStageContent>
   );
 }

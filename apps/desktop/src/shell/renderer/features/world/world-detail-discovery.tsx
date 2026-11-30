@@ -3,6 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Bookmark, BookOpen, MapPin, UsersRound } from 'lucide-react';
 import { Button, EmptyState, IconButton, LoadingSkeleton, NimiText, SearchField, Tooltip } from '@nimiplatform/kit/ui';
+import {
+  DesktopStageContent,
+  DesktopUnifiedStageLayout,
+} from '../../components/desktop-unified-stage-shell.js';
 import type { WorldDetailPageProps } from './world-detail-template.js';
 import type { WorldCharacter, WorldPeopleCatalogState, WorldSceneItem } from './world-detail-types.js';
 import { PeopleCatalogFirstPageStatus, PeopleCatalogMoreControl } from './world-detail-people-catalog-status.js';
@@ -19,7 +23,7 @@ import { CharacterVoicePreviewButton, stopCharacterVoicePreview } from '../explo
 // The people section shows the Realm people catalog inline: portraits in a four-per-row
 // grid with server-side search and cursor paging, so every person of the world is
 // reachable here without a separate archive page.
-const PEOPLE_GALLERY_GRID = 'grid grid-cols-2 gap-5 @min-[640px]:grid-cols-3 @min-[1120px]:grid-cols-4';
+const PEOPLE_GALLERY_GRID = 'grid grid-cols-2 gap-5 @min-[640px]:grid-cols-3 @min-[920px]:grid-cols-4';
 
 function WorldPeopleGallery({ characters, catalog, loading, onView }: {
   characters: readonly WorldCharacter[];
@@ -144,8 +148,8 @@ function WorldScenesDiscovery({ worldId, scenes, sharedMediaKeys, onViewCharacte
         <NimiText role="caption">{scenes.length} {t('World.atlas.preview.metrics.scenes')}</NimiText>
       </div>
       <div className={hasIllustratedScenes
-        ? 'grid grid-cols-1 gap-4 @min-[640px]:grid-cols-2 @min-[1120px]:grid-cols-3'
-        : 'grid grid-cols-1 gap-3.5 @min-[640px]:grid-cols-2 @min-[1120px]:grid-cols-4'}
+        ? 'grid grid-cols-1 gap-4 @min-[640px]:grid-cols-2 @min-[920px]:grid-cols-3'
+        : 'grid grid-cols-1 gap-3.5 @min-[640px]:grid-cols-2 @min-[920px]:grid-cols-4'}
       >
         {scenes.map((scene, sceneIndex) => {
           const primaryVisual = scenePrimaryMedia[sceneIndex] ?? null;
@@ -176,7 +180,7 @@ function WorldScenesDiscovery({ worldId, scenes, sharedMediaKeys, onViewCharacte
                     delivery={primaryVisual.delivery}
                     externalUrl={primaryVisual.externalUrl}
                     purpose={imagePurpose}
-                    sizes="(min-width: 1120px) 440px, (min-width: 640px) 46vw, 94vw"
+                    sizes="(min-width: 920px) 320px, (min-width: 640px) 46vw, 94vw"
                     alt={scene.name}
                     className="block h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transform-none motion-reduce:transition-none"
                     onUnavailable={() => markCardMediaUnavailable(primaryVisual.id)}
@@ -341,56 +345,60 @@ export function WorldDetailDiscovery({ props, scenes = [], onViewCharacter, onRe
     />
   ) : null;
   return (
-    <main className="world-detail-content @container mx-auto w-full max-w-[1440px] space-y-10 p-6 @min-[1120px]:px-10" data-nimi-density="regular" data-testid="world-detail-discovery">
-      <section data-testid="world-detail-overview" className={showBanner ? 'grid items-center gap-6 @min-[1120px]:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] @min-[1120px]:gap-10' : 'max-w-[720px]'}>
-        <div className="order-2 space-y-4 @min-[1120px]:order-1" data-nimi-density="expressive">
-          {category ? <NimiText role="overline" className="tracking-[0.24em]" data-testid="world-detail-category">{category}</NimiText> : null}
-          <NimiText role="hero-title" className="world-detail-title" title={world.name}>{worldTitlePhrases(world.name).map((phrase, index) => <span key={index} className="world-title-phrase">{phrase}</span>)}</NimiText>
-          {metaLine ? <NimiText role="caption" className="line-clamp-1 text-[var(--nimi-text-secondary)]" data-testid="world-detail-meta-line">{metaLine}</NimiText> : null}
-          {summaryLead ? <NimiText role="body" className="whitespace-pre-wrap break-words" data-testid="world-detail-summary">{summaryLead}</NimiText> : null}
-          {peopleTotal > 0 || sceneTotal > 0 ? (
-            <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-medium text-[var(--nimi-text-secondary)]" data-testid="world-detail-stats">
-              {peopleTotal > 0 ? <span className="inline-flex items-center gap-1.5"><UsersRound size={14} aria-hidden />{t('WorldDetail.discovery.peopleCount', { count: peopleTotal })}</span> : null}
-              {sceneTotal > 0 ? <span className="inline-flex items-center gap-1.5"><MapPin size={14} aria-hidden />{sceneTotal} {t('World.atlas.preview.metrics.scenes')}</span> : null}
+    <DesktopUnifiedStageLayout className="world-detail-surface">
+      <DesktopStageContent scrollRef={props.rootScrollViewportRef}>
+        <main className="world-detail-content @container w-full space-y-10" data-nimi-density="regular" data-testid="world-detail-discovery">
+          <section data-testid="world-detail-overview" className={showBanner ? 'grid items-center gap-6 @min-[920px]:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] @min-[920px]:gap-10' : 'max-w-[720px]'}>
+            <div className="order-2 space-y-4 @min-[920px]:order-1" data-nimi-density="expressive">
+              {category ? <NimiText role="overline" className="tracking-[0.24em]" data-testid="world-detail-category">{category}</NimiText> : null}
+              <NimiText role="hero-title" className="world-detail-title" title={world.name}>{worldTitlePhrases(world.name).map((phrase, index) => <span key={index} className="world-title-phrase">{phrase}</span>)}</NimiText>
+              {metaLine ? <NimiText role="caption" className="line-clamp-1 text-[var(--nimi-text-secondary)]" data-testid="world-detail-meta-line">{metaLine}</NimiText> : null}
+              {summaryLead ? <NimiText role="body" className="whitespace-pre-wrap break-words" data-testid="world-detail-summary">{summaryLead}</NimiText> : null}
+              {peopleTotal > 0 || sceneTotal > 0 ? (
+                <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-medium text-[var(--nimi-text-secondary)]" data-testid="world-detail-stats">
+                  {peopleTotal > 0 ? <span className="inline-flex items-center gap-1.5"><UsersRound size={14} aria-hidden />{t('WorldDetail.discovery.peopleCount', { count: peopleTotal })}</span> : null}
+                  {sceneTotal > 0 ? <span className="inline-flex items-center gap-1.5"><MapPin size={14} aria-hidden />{sceneTotal} {t('World.atlas.preview.metrics.scenes')}</span> : null}
+                </div>
+              ) : null}
+              {hasReading ? (
+                <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                  <Button
+                    tone="secondary"
+                    size="sm"
+                    leadingIcon={<BookOpen size={15} strokeWidth={1.85} className="world-hero-read-cta__book" aria-hidden />}
+                    trailingIcon={<ArrowRight size={14} strokeWidth={1.9} className="world-hero-read-cta__arrow" aria-hidden />}
+                    onClick={onReadWorld}
+                    className="world-hero-read-cta min-h-[38px] rounded-full px-[18px] text-[13.5px] font-medium tracking-[0.01em] active:scale-[0.97] motion-reduce:transform-none"
+                    data-testid="world-detail-hero-read"
+                  >
+                    {t('WorldDetail.discovery.readWorld')}
+                  </Button>
+                  {!showBanner && props.onFollowWorld ? followButton : null}
+                </div>
+              ) : !showBanner && props.onFollowWorld ? (
+                <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">{followButton}</div>
+              ) : null}
             </div>
-          ) : null}
-          {hasReading ? (
-            <div className="flex flex-wrap items-center gap-2.5 pt-2">
-              <Button
-                tone="secondary"
-                size="sm"
-                leadingIcon={<BookOpen size={15} strokeWidth={1.85} className="world-hero-read-cta__book" aria-hidden />}
-                trailingIcon={<ArrowRight size={14} strokeWidth={1.9} className="world-hero-read-cta__arrow" aria-hidden />}
-                onClick={onReadWorld}
-                className="world-hero-read-cta min-h-[38px] rounded-full px-[18px] text-[13.5px] font-medium tracking-[0.01em] active:scale-[0.97] motion-reduce:transform-none"
-                data-testid="world-detail-hero-read"
-              >
-                {t('WorldDetail.discovery.readWorld')}
-              </Button>
-              {!showBanner && props.onFollowWorld ? followButton : null}
-            </div>
-          ) : !showBanner && props.onFollowWorld ? (
-            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">{followButton}</div>
-          ) : null}
-        </div>
-        {showBanner ? (
-          <div className="relative order-1 overflow-hidden rounded-[14px] bg-[color-mix(in_srgb,var(--nimi-surface-panel)_88%,var(--nimi-action-primary-bg)_12%)] @min-[1120px]:order-2" data-testid="world-detail-banner-frame">
-            <MediaImage delivery={world.bannerMedia} externalUrl={world.bannerUrl} purpose="hero" sizes="auto, 960px" loading="eager" fetchPriority="high" alt="" className="block h-auto w-full rounded-[14px]" onUnavailable={() => setBannerFailed(true)} data-testid="world-detail-banner" />
-            {followButton}
-            {heroCaption ? (
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-end bg-gradient-to-t from-black/65 via-black/25 to-transparent px-4 pb-3 pt-10">
-                <NimiText as="span" role="caption" className="line-clamp-1 max-w-[75%] text-right text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.65)]" title={heroCaption}>{heroCaption}</NimiText>
+            {showBanner ? (
+              <div className="relative order-1 overflow-hidden rounded-[14px] bg-[color-mix(in_srgb,var(--nimi-surface-panel)_88%,var(--nimi-action-primary-bg)_12%)] @min-[920px]:order-2" data-testid="world-detail-banner-frame">
+                <MediaImage delivery={world.bannerMedia} externalUrl={world.bannerUrl} purpose="hero" sizes="auto, 960px" loading="eager" fetchPriority="high" alt="" className="block h-auto w-full rounded-[14px]" onUnavailable={() => setBannerFailed(true)} data-testid="world-detail-banner" />
+                {followButton}
+                {heroCaption ? (
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-end bg-gradient-to-t from-black/65 via-black/25 to-transparent px-4 pb-3 pt-10">
+                    <NimiText as="span" role="caption" className="line-clamp-1 max-w-[75%] text-right text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.65)]" title={heroCaption}>{heroCaption}</NimiText>
+                  </div>
+                ) : null}
               </div>
             ) : null}
-          </div>
-        ) : null}
-      </section>
-      <WorldPeopleGallery characters={props.peopleCharacters} catalog={props.peopleCatalog} loading={props.charactersLoading} onView={onViewCharacter} />
-      <WorldDetailStory key={world.id} worldName={world.name} story={story} showExcerpt={showExcerpt} hasReading={hasReading} illustrations={illustrations} onReadWorld={onReadWorld} />
-      <WorldScenesDiscovery worldId={world.id} scenes={scenes} sharedMediaKeys={sharedSceneMediaKeys} onViewCharacter={onViewCharacter} />
-      {props.readingIncomplete ? <EmptyState title={t('WorldDetail.discovery.readingIncomplete')} action={props.onRetryReading ? <Button tone="secondary" size="sm" onClick={props.onRetryReading}>{t('WorldDetail.paper.gallery.retry')}</Button> : undefined} /> : null}
-      {props.semanticLoading ? <LoadingSkeleton lines={2} label={t('WorldDetail.loading')} /> : null}
-      {props.publicAssetsIncomplete ? <EmptyState title={t('WorldDetail.discovery.placesIncomplete')} action={props.onRetryReading ? <Button tone="secondary" size="sm" onClick={props.onRetryReading}>{t('WorldDetail.paper.gallery.retry')}</Button> : undefined} /> : null}
-    </main>
+          </section>
+          <WorldPeopleGallery characters={props.peopleCharacters} catalog={props.peopleCatalog} loading={props.charactersLoading} onView={onViewCharacter} />
+          <WorldDetailStory key={world.id} worldName={world.name} story={story} showExcerpt={showExcerpt} hasReading={hasReading} illustrations={illustrations} onReadWorld={onReadWorld} />
+          <WorldScenesDiscovery worldId={world.id} scenes={scenes} sharedMediaKeys={sharedSceneMediaKeys} onViewCharacter={onViewCharacter} />
+          {props.readingIncomplete ? <EmptyState title={t('WorldDetail.discovery.readingIncomplete')} action={props.onRetryReading ? <Button tone="secondary" size="sm" onClick={props.onRetryReading}>{t('WorldDetail.paper.gallery.retry')}</Button> : undefined} /> : null}
+          {props.semanticLoading ? <LoadingSkeleton lines={2} label={t('WorldDetail.loading')} /> : null}
+          {props.publicAssetsIncomplete ? <EmptyState title={t('WorldDetail.discovery.placesIncomplete')} action={props.onRetryReading ? <Button tone="secondary" size="sm" onClick={props.onRetryReading}>{t('WorldDetail.paper.gallery.retry')}</Button> : undefined} /> : null}
+        </main>
+      </DesktopStageContent>
+    </DesktopUnifiedStageLayout>
   );
 }

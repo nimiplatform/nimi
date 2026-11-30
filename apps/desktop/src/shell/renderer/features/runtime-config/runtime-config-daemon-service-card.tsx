@@ -17,7 +17,7 @@ function DaemonMetaItem({ label, value, mono = false }: { label: string; value: 
   return (
     <div className="min-w-0">
       <p className={cn('text-[length:var(--nimi-type-caption-size)] font-medium uppercase tracking-[var(--nimi-type-overline-letter-spacing)]', TOKEN_TEXT_MUTED)}>{label}</p>
-      <p className={cn('mt-1 truncate text-sm', mono && 'font-mono', TOKEN_TEXT_PRIMARY)} title={text}>{text}</p>
+      <p className={cn('mt-1 truncate text-sm tabular-nums', mono && 'font-mono', TOKEN_TEXT_PRIMARY)} title={text}>{text}</p>
     </div>
   );
 }
@@ -49,10 +49,10 @@ export function RuntimeDaemonServiceCard(props: {
   const daemonToneStyle = TONE_STYLES[daemonRunning ? 'success' : 'danger'];
 
   return (
-    <Surface tone="card" className={cn(TOKEN_PANEL_CARD, 'relative overflow-hidden')} data-testid="runtime-daemon-service-card">
+    <Surface tone="panel" padding="none" className={cn(TOKEN_PANEL_CARD, 'relative overflow-hidden')} data-testid="runtime-daemon-service-card">
       <div className="relative flex min-w-0 flex-wrap items-center justify-between gap-3 px-5 pt-4">
         <div className="flex min-w-0 items-center gap-3">
-          <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl', daemonToneStyle.surface, daemonToneStyle.subtleText)}>
+          <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--nimi-radius-md)]', daemonToneStyle.surface, daemonToneStyle.subtleText)}>
             <ServerIcon className="h-5 w-5" />
           </span>
           <div className="min-w-0">

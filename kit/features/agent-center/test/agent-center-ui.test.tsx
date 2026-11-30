@@ -299,9 +299,11 @@ describe('AgentCenter UI session contract', () => {
     expect(surface).not.toBeNull();
     expect(surface.className).toContain('h-full');
     expect(surface.className).toContain('flex-col');
+    expect(surface.className).not.toContain('shadow-[var(--nimi-elevation-raised)]');
     const panel = node.querySelector('[role="tabpanel"]') as HTMLElement;
     expect(panel.className).toContain('flex-1');
-    expect(panel.className).toContain('overflow-y-auto');
+    expect(panel.className).not.toContain('overflow-y-auto');
+    expect(panel.querySelector('[data-radix-scroll-area-viewport]')).not.toBeNull();
     expect(node.textContent).toContain('Nimi');
   });
 

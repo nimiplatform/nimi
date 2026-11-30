@@ -15,9 +15,12 @@ export function createChatTargetNavigation(input: {
       const token = ++request;
       if (disposed) return;
       if (target.source === 'agent') { input.onError(new Error('Partner conversations open in Zhiyu.')); return; }
-      if (target.source === 'ai' || (target.source === 'human' && target.canonicalSessionId)) {
-        await input.navigation.push({ id: target.source === 'human' ? 'contacts' : 'chat', chat: { mode: target.source, targetId: target.id,
-          ...(target.source === 'human' && target.canonicalSessionId ? { threadId: target.canonicalSessionId } : {}) } });
+      if (target.source === 'ai') {
+        await input.navigation.push({ id: 'contacts' });
+        return;
+      }
+      if (target.source === 'human' && target.canonicalSessionId) {
+        await input.navigation.push({ id: 'contacts', chat: { mode: 'human', targetId: target.id, threadId: target.canonicalSessionId } });
         return;
       }
       const origin = input.navigation.getSnapshot();

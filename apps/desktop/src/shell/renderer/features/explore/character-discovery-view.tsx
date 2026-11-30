@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MediaImage } from '@nimiplatform/kit/features/media';
-import { Button, InlineAlert, Popover, PopoverContent, PopoverTrigger, SearchField } from '@nimiplatform/kit/ui';
+import { Button, InlineAlert, Popover, PopoverContent, PopoverTrigger, ScrollArea, SearchField } from '@nimiplatform/kit/ui';
 import {
   ArrowRight,
   Check,
@@ -52,8 +52,8 @@ function resolveAvatarPreviewMedia(item: CharacterCatalogItem) {
 }
 
 function resolveMasonryColumnCount(width: number): number {
-  if (width >= 1120) return 4;
-  if (width >= 780) return 3;
+  if (width >= 920) return 4;
+  if (width >= 700) return 3;
   if (width >= 460) return 2;
   return 1;
 }
@@ -144,74 +144,76 @@ export function CharacterWorldFilterPopover({
           className="mb-2"
         />
 
-        <div role="group" aria-label={t('World.title')} aria-busy={loading} className="max-h-60 space-y-0.5 overflow-y-auto pr-0.5">
-          {!trimmedSearch ? (
-            <button
-              type="button"
-              aria-pressed={!selectedWorldId}
-              data-world-option-id=""
-              onClick={() => handleSelect('')}
-              className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
-                !selectedWorldId
-                  ? 'bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_12%,transparent)] font-semibold text-[var(--nimi-action-primary-bg)]'
-                  : 'text-[var(--nimi-text-primary)] hover:bg-[var(--nimi-surface-panel)]'
-              }`}
-            >
-              <span className="truncate">{t('World.allTopics')}</span>
-              {!selectedWorldId ? <Check size={13} aria-hidden className="shrink-0" /> : null}
-            </button>
-          ) : null}
-
-          {hasFallbackSelection && !trimmedSearch ? (
-            <button
-              type="button"
-              aria-pressed
-              data-world-option-id={selectedWorldId}
-              onClick={() => handleSelect(selectedWorldId)}
-              className="flex w-full items-center justify-between gap-2 rounded-xl bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_12%,transparent)] px-2.5 py-2 text-left text-xs font-semibold text-[var(--nimi-action-primary-bg)]"
-            >
-              <span className="truncate">{triggerLabel}</span>
-              <Check size={13} aria-hidden className="shrink-0" />
-            </button>
-          ) : null}
-
-          {!loading && filteredWorlds.map((option) => {
-            const active = option.id === selectedWorldId;
-            const memberCount = option.characterCount + option.personaCharacterCount;
-            return (
+        <ScrollArea className="max-h-60" viewportClassName="max-h-60" contentClassName="pr-0.5">
+          <div role="group" aria-label={t('World.title')} aria-busy={loading} className="space-y-0.5">
+            {!trimmedSearch ? (
               <button
-                key={option.id}
                 type="button"
-                aria-pressed={active}
-                data-world-option-id={option.id}
-                onClick={() => handleSelect(option.id)}
+                aria-pressed={!selectedWorldId}
+                data-world-option-id=""
+                onClick={() => handleSelect('')}
                 className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
-                  active
+                  !selectedWorldId
                     ? 'bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_12%,transparent)] font-semibold text-[var(--nimi-action-primary-bg)]'
                     : 'text-[var(--nimi-text-primary)] hover:bg-[var(--nimi-surface-panel)]'
                 }`}
               >
-                <span className="truncate">{option.name}</span>
-                <span className="flex shrink-0 items-center gap-1.5">
-                  {memberCount > 0 ? (
-                    <span className="text-[11px] tabular-nums text-[var(--nimi-text-muted)]">{memberCount}</span>
-                  ) : null}
-                  {active ? <Check size={13} aria-hidden /> : null}
-                </span>
+                <span className="truncate">{t('World.allTopics')}</span>
+                {!selectedWorldId ? <Check size={13} aria-hidden className="shrink-0" /> : null}
               </button>
-            );
-          })}
+            ) : null}
 
-          {loading ? (
-            <p className="px-2.5 py-3 text-center text-xs text-[var(--nimi-text-muted)]">
-              {t('World.loading')}
-            </p>
-          ) : trimmedSearch && !loadError && filteredWorlds.length === 0 ? (
-            <p className="px-2.5 py-4 text-center text-xs text-[var(--nimi-text-muted)]">
-              {t(offline ? 'World.atlas.offlineIncomplete' : 'runtimeConfig.partners.noMatchingWorlds')}
-            </p>
-          ) : null}
-        </div>
+            {hasFallbackSelection && !trimmedSearch ? (
+              <button
+                type="button"
+                aria-pressed
+                data-world-option-id={selectedWorldId}
+                onClick={() => handleSelect(selectedWorldId)}
+                className="flex w-full items-center justify-between gap-2 rounded-xl bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_12%,transparent)] px-2.5 py-2 text-left text-xs font-semibold text-[var(--nimi-action-primary-bg)]"
+              >
+                <span className="truncate">{triggerLabel}</span>
+                <Check size={13} aria-hidden className="shrink-0" />
+              </button>
+            ) : null}
+
+            {!loading && filteredWorlds.map((option) => {
+              const active = option.id === selectedWorldId;
+              const memberCount = option.characterCount + option.personaCharacterCount;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={active}
+                  data-world-option-id={option.id}
+                  onClick={() => handleSelect(option.id)}
+                  className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
+                    active
+                      ? 'bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_12%,transparent)] font-semibold text-[var(--nimi-action-primary-bg)]'
+                      : 'text-[var(--nimi-text-primary)] hover:bg-[var(--nimi-surface-panel)]'
+                  }`}
+                >
+                  <span className="truncate">{option.name}</span>
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    {memberCount > 0 ? (
+                      <span className="text-[11px] tabular-nums text-[var(--nimi-text-muted)]">{memberCount}</span>
+                    ) : null}
+                    {active ? <Check size={13} aria-hidden /> : null}
+                  </span>
+                </button>
+              );
+            })}
+
+            {loading ? (
+              <p className="px-2.5 py-3 text-center text-xs text-[var(--nimi-text-muted)]">
+                {t('World.loading')}
+              </p>
+            ) : trimmedSearch && !loadError && filteredWorlds.length === 0 ? (
+              <p className="px-2.5 py-4 text-center text-xs text-[var(--nimi-text-muted)]">
+                {t(offline ? 'World.atlas.offlineIncomplete' : 'runtimeConfig.partners.noMatchingWorlds')}
+              </p>
+            ) : null}
+          </div>
+        </ScrollArea>
 
         {loadError || loadMoreError ? (
           <div className="mt-2 border-t border-[var(--nimi-border-subtle)] pt-2">
@@ -309,7 +311,7 @@ export function CharacterEncounterStrip({
         <section
           aria-label={t('runtimeConfig.partners.pickedForYou')}
           data-testid="explore-random-encounter-card"
-          className="character-encounter-banner flex flex-wrap items-center gap-4 rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3.5 sm:flex-nowrap"
+          className="character-encounter-banner flex flex-wrap items-center gap-4 rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-3.5 sm:flex-nowrap"
         >
           <button
             type="button"
@@ -378,7 +380,7 @@ export function CharacterEncounterStrip({
               type="button"
               data-testid="explore-random-encounter-open"
               onClick={() => onOpenCharacter(encounterItem)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--nimi-text-primary)] px-3.5 text-xs font-semibold text-[var(--nimi-surface-canvas)] transition-[opacity,transform] hover:opacity-88 active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--nimi-action-primary-bg)] px-3.5 text-xs font-semibold text-[var(--nimi-action-primary-text)] transition-[background-color,transform] hover:bg-[var(--nimi-action-primary-bg-hover)] active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
             >
               <span>{t('runtimeConfig.partners.meetCardAction')}</span>
               <ArrowRight size={13} aria-hidden />
@@ -388,7 +390,7 @@ export function CharacterEncounterStrip({
               aria-label={t('Common.close')}
               title={t('Common.close')}
               onClick={onDismiss}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--nimi-text-muted)] transition-colors hover:bg-[var(--nimi-surface-panel)] hover:text-[var(--nimi-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--nimi-text-muted)] transition-colors hover:bg-[var(--nimi-surface-active)] hover:text-[var(--nimi-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
             >
               <X size={14} aria-hidden />
             </button>
@@ -404,7 +406,7 @@ export function CharacterEncounterStrip({
                   return (
                     <span
                       key={characterSourceRefKey(preview.sourceRef)}
-                      className="inline-block h-6 w-6 overflow-hidden rounded-full bg-[var(--cd-tint)] ring-2 ring-[var(--nimi-surface-canvas)]"
+                      className="inline-block h-6 w-6 overflow-hidden rounded-full bg-[var(--cd-tint)] ring-2 ring-[var(--nimi-surface-card)]"
                     >
                       <MediaImage
                         delivery={media.delivery}
@@ -494,7 +496,7 @@ function CharacterPosterCard({
             delivery={delivery}
             externalUrl={externalUrl}
             purpose={imagePurpose}
-            sizes="(min-width: 1120px) 340px, (min-width: 780px) 33vw, 50vw"
+            sizes="(min-width: 920px) 250px, (min-width: 700px) 33vw, 50vw"
             alt={item.name}
             loading={index < 8 ? 'eager' : 'lazy'}
             className={`character-poster-art h-full w-full object-cover ${hasPortrait ? 'object-top' : 'object-[center_20%]'}`}
@@ -506,7 +508,7 @@ function CharacterPosterCard({
               <span className="line-clamp-1 break-words text-[18px] font-bold leading-snug tracking-[-0.015em] text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">
                 {item.name}
               </span>
-              <span className="character-poster-cta inline-flex shrink-0 items-center gap-1 rounded-full bg-black/70 px-2.5 py-0.5 text-xs font-medium text-white">
+              <span className="character-poster-cta inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-surface-overlay)_94%,transparent)] px-2.5 py-0.5 text-xs font-medium text-[var(--nimi-text-primary)] shadow-sm">
                 <span>{t('runtimeConfig.partners.meetCardAction')}</span>
                 <ArrowRight size={11} aria-hidden />
               </span>
@@ -524,7 +526,7 @@ function CharacterPosterCard({
             <span
               data-testid="character-poster-world-pill"
               title={item.worldName}
-              className={`character-poster-reveal pointer-events-none absolute left-3 top-3 z-10 inline-flex h-7 items-center rounded-full border border-white/20 bg-black/70 px-2.5 text-[11px] font-medium text-white/95 shadow-sm ${
+              className={`character-poster-reveal pointer-events-none absolute left-3 top-3 z-10 inline-flex h-7 items-center rounded-full border border-[var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-surface-overlay)_92%,transparent)] px-2.5 text-[11px] font-medium text-[var(--nimi-text-primary)] shadow-sm ${
                 item.voiceSampleUrl ? 'max-w-[calc(100%-5.5rem)]' : 'max-w-[calc(100%-1.5rem)]'
               }`}
             >

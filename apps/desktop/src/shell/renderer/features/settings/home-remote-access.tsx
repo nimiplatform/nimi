@@ -396,20 +396,20 @@ export function HomeRemoteAccess({
           : c.unboundSummary;
 
   return (
-    <div className="min-w-0 space-y-7">
+    <div className="min-w-0 space-y-6">
       {/* Unified Consumer-Grade Device Hero Card */}
       <section
         aria-label={zh ? '本机主设备与远程直连' : 'Primary Runtime and remote access'}
         style={heroAmbientStyle}
-        className="overflow-hidden rounded-[18px] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] shadow-[var(--nimi-home-card-elevation)]"
+        className="desktop-recessed-well overflow-hidden"
       >
-        <div className="space-y-5 p-6">
+        <div className="space-y-5 p-5">
           {thisRuntime ? (
             <>
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 flex-1 items-center gap-4">
                   <div
-                    className={`relative flex size-12 shrink-0 items-center justify-center rounded-2xl ${
+                    className={`relative flex size-12 shrink-0 items-center justify-center rounded-[var(--nimi-radius-md)] ${
                       listening && !query.isError
                         ? 'bg-[var(--nimi-status-success-soft-bg)] text-[var(--nimi-status-success-soft-text)]'
                         : 'bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_11%,transparent)] text-[var(--nimi-action-primary-bg)]'
@@ -418,7 +418,7 @@ export function HomeRemoteAccess({
                     <Monitor size={22} aria-hidden="true" />
                     {listening && !query.isError ? (
                       <span
-                        className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-[var(--nimi-surface-card)] shadow-sm"
+                        className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-[var(--nimi-surface-panel)] shadow-sm"
                         aria-hidden="true"
                       >
                         <span className="size-2 rounded-full bg-[var(--nimi-status-success)]" />
@@ -476,7 +476,7 @@ export function HomeRemoteAccess({
             <>
               <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 flex-1 items-center gap-4">
-                  <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--nimi-surface-panel)] text-[var(--nimi-text-secondary)]">
+                  <div className="flex size-12 shrink-0 items-center justify-center rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-secondary)]">
                     <Monitor size={22} aria-hidden="true" />
                   </div>
                   <div className="min-w-0 space-y-1">
@@ -556,23 +556,20 @@ export function HomeRemoteAccess({
                   const selected = filter === item.id;
                   const showDot = item.pendingAccent && item.count > 0;
                   return (
-                    <button
+                    <Button
                       key={item.id}
-                      type="button"
+                      tone={selected ? 'secondary' : 'ghost'}
+                      size="sm"
                       aria-pressed={selected}
                       onClick={() => setFilter(item.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-[transform,opacity,background-color,border-color,color] duration-150 active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] ${
-                        selected
-                          ? 'bg-[var(--nimi-surface-card)] text-[var(--nimi-text-primary)] shadow-[var(--nimi-elevation-base)]'
-                          : 'text-[var(--nimi-text-secondary)] hover:text-[var(--nimi-text-primary)]'
-                      }`}
+                      className="min-h-7 px-2.5 text-xs font-medium"
                     >
                       {showDot ? <span className="size-1.5 rounded-full bg-[var(--nimi-status-warning)]" aria-hidden="true" /> : null}
                       <span>{item.label}</span>
                       {recordsKnown ? (
                         <span className="text-[0.6875rem] tabular-nums text-[var(--nimi-text-muted)]">{item.count}</span>
                       ) : null}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
@@ -636,7 +633,7 @@ export function HomeRemoteAccess({
         ) : null}
 
         {visibleManaged.length > 0 ? (
-          <div className="divide-y divide-[var(--nimi-border-subtle)] overflow-hidden rounded-[18px] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] shadow-[var(--nimi-home-card-elevation)]">
+          <div className="desktop-recessed-well divide-y divide-[var(--nimi-border-subtle)] overflow-hidden">
             {visibleManaged.map((source) => (
               <ManagedSourceRow
                 key={source.clientId}
@@ -674,9 +671,9 @@ export function HomeRemoteAccess({
         ) : null}
 
         {recordsKnown && visibleSources.length === 0 ? (
-          <div className="flex flex-col items-center gap-2.5 rounded-[18px] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-6 py-11 text-center shadow-[var(--nimi-home-card-elevation)]">
-            <div className="flex size-11 items-center justify-center rounded-2xl bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_10%,transparent)] text-[var(--nimi-action-primary-bg)]">
-              {sources.length === 0 ? <Globe2 size={20} aria-hidden="true" /> : <SearchX size={20} aria-hidden="true" />}
+          <div className="desktop-recessed-well flex flex-col items-center gap-2.5 px-6 py-8 text-center">
+            <div className="flex size-10 items-center justify-center rounded-[var(--nimi-radius-md)] bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_10%,transparent)] text-[var(--nimi-action-primary-bg)]">
+              {sources.length === 0 ? <Globe2 size={18} aria-hidden="true" /> : <SearchX size={18} aria-hidden="true" />}
             </div>
             <NimiText role="label">
               {sources.length === 0
@@ -717,13 +714,13 @@ export function HomeRemoteAccess({
           statusFailed ? (
             <InlineAlert tone="danger">{c.error}</InlineAlert>
           ) : statusPending ? (
-            <div className="rounded-[18px] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-5 shadow-[var(--nimi-home-card-elevation)]">
+            <div className="desktop-recessed-well p-4">
               <LoadingSkeleton lines={2} label={c.loading} />
             </div>
           ) : (
-            <div className="flex flex-col items-center gap-2.5 rounded-[18px] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-6 py-10 text-center shadow-[var(--nimi-home-card-elevation)]">
-              <div className="flex size-11 items-center justify-center rounded-2xl bg-[var(--nimi-surface-panel)] text-[var(--nimi-text-muted)]">
-                <ShieldCheck size={20} aria-hidden="true" />
+            <div className="desktop-recessed-well flex flex-col items-center gap-2.5 px-6 py-8 text-center">
+              <div className="flex size-10 items-center justify-center rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-muted)]">
+                <ShieldCheck size={18} aria-hidden="true" />
               </div>
               <NimiText role="label">
                 {primaryStateKnown && !thisRuntime
@@ -771,7 +768,7 @@ function PendingSourceCard({
         backgroundImage:
           'radial-gradient(460px 140px at 0% 0%, color-mix(in srgb, var(--nimi-status-warning) 9%, transparent), transparent 70%)',
       }}
-      className="space-y-4 rounded-[18px] border border-[var(--nimi-status-warning-soft-border)] bg-[var(--nimi-surface-card)] p-5 shadow-[var(--nimi-home-card-elevation)]"
+      className="space-y-4 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-status-warning-soft-border)] bg-[var(--nimi-surface-panel)] p-4"
       data-testid={`remote-source:${source.clientId}`}
       aria-label={source.displayName}
     >
@@ -779,7 +776,7 @@ function PendingSourceCard({
         <div className="flex min-w-0 flex-1 items-center gap-3.5">
           <div
             style={{ backgroundColor: tone.bg, color: tone.fg }}
-            className="flex size-11 shrink-0 items-center justify-center rounded-2xl text-[0.9375rem] font-semibold"
+            className="flex size-10 shrink-0 items-center justify-center rounded-[var(--nimi-radius-md)] text-[0.9375rem] font-semibold"
           >
             {source.officialManager ? <ShieldCheck size={19} aria-hidden="true" /> : sourceInitial(source.displayName)}
           </div>
@@ -883,7 +880,7 @@ function ManagedSourceRow({
 
   return (
     <article
-      className="px-5 py-4 transition-colors hover:bg-[color-mix(in_srgb,var(--nimi-surface-panel)_55%,var(--nimi-surface-card))]"
+      className="px-4 py-3.5 transition-colors hover:bg-[color-mix(in_srgb,var(--nimi-surface-card)_45%,var(--nimi-surface-panel))]"
       data-testid={`remote-source:${source.clientId}`}
       aria-label={source.displayName}
     >
@@ -891,8 +888,8 @@ function ManagedSourceRow({
         <div className="flex min-w-0 flex-1 items-center gap-3.5">
           <div
             style={paused ? undefined : { backgroundColor: tone.bg, color: tone.fg }}
-            className={`flex size-10 shrink-0 items-center justify-center rounded-[13px] text-sm font-semibold ${
-              paused ? 'bg-[var(--nimi-surface-panel)] text-[var(--nimi-text-muted)]' : ''
+            className={`flex size-10 shrink-0 items-center justify-center rounded-[var(--nimi-radius-md)] text-sm font-semibold ${
+              paused ? 'bg-[var(--nimi-surface-card)] text-[var(--nimi-text-muted)]' : ''
             }`}
           >
             {source.officialManager ? <ShieldCheck size={18} aria-hidden="true" /> : sourceInitial(source.displayName)}
@@ -932,28 +929,26 @@ function ManagedSourceRow({
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
+          <Button
+            tone="ghost"
+            size="sm"
             disabled={disabled}
             onClick={onPause}
-            className={`inline-flex min-h-8 items-center rounded-lg px-2.5 text-xs font-medium transition-[transform,background-color,color] duration-150 active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] disabled:cursor-not-allowed disabled:opacity-45 ${
-              paused
-                ? 'text-[var(--nimi-action-primary-bg)] hover:bg-[var(--nimi-action-ghost-hover)]'
-                : 'text-[var(--nimi-text-secondary)] hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-text-primary)]'
-            }`}
+            className={paused ? 'text-[var(--nimi-action-primary-bg)]' : 'text-[var(--nimi-text-secondary)]'}
           >
             {paused ? c.resume : c.pause}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            tone="ghost"
+            size="sm"
             aria-label={`${zh ? '查看访问权限' : 'View access permissions'} · ${source.displayName}`}
             aria-expanded={expanded}
             onClick={() => setExpanded((prev) => !prev)}
-            className="inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-[var(--nimi-text-secondary)] transition-[transform,background-color,color] duration-150 hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+            className="text-[var(--nimi-text-secondary)]"
+            trailingIcon={<ChevronDown size={12} className={`transition-transform duration-150 ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />}
           >
-            <span>{zh ? '权限' : 'Access'}</span>
-            <ChevronDown size={12} className={`transition-transform duration-150 ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
-          </button>
+            {zh ? '权限' : 'Access'}
+          </Button>
         </div>
       </div>
 
@@ -964,7 +959,7 @@ function ManagedSourceRow({
               key={connection.connectionId}
               data-testid="remote-connection"
               data-connection-id={connection.connectionId}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl py-1 pl-2 pr-1.5 transition-colors hover:bg-[var(--nimi-surface-panel)]"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--nimi-radius-sm)] py-1 pl-2 pr-1.5 transition-colors hover:bg-[var(--nimi-surface-card)]"
             >
               <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
                 <span className="size-1.5 shrink-0 rounded-full bg-[var(--nimi-status-success)]" aria-hidden="true" />
@@ -979,21 +974,22 @@ function ManagedSourceRow({
                     : c.timeUnknown}
                 </span>
               </div>
-              <button
-                type="button"
+              <Button
+                tone="ghost"
+                size="sm"
                 disabled={disabled}
                 onClick={() => onEnd(connection.connectionId)}
-                className="rounded-lg px-2 py-1 text-xs font-medium text-[var(--nimi-text-muted)] transition-[transform,background-color,color] duration-150 hover:bg-[var(--nimi-status-danger-soft-bg)] hover:text-[var(--nimi-status-danger-soft-text)] active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] disabled:cursor-not-allowed disabled:opacity-45"
+                className="text-xs text-[var(--nimi-text-muted)] hover:bg-[var(--nimi-status-danger-soft-bg)] hover:text-[var(--nimi-status-danger-soft-text)]"
               >
                 {c.endConnection}
-              </button>
+              </Button>
             </div>
           ))}
         </div>
       ) : null}
 
       {expanded ? (
-        <div className="mt-3 ml-0 space-y-2.5 rounded-2xl bg-[var(--nimi-surface-panel)] px-4 py-3.5 text-xs sm:ml-[54px]">
+        <div className="mt-3 ml-0 space-y-2.5 border-t border-[var(--nimi-border-subtle)] pt-3 text-xs sm:ml-[54px]">
           <p className="leading-relaxed text-[var(--nimi-text-secondary)]">
             {source.officialManager
               ? c.managerScope

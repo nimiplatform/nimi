@@ -14,7 +14,7 @@ import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
 
 function VitalCard({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]/60 p-3">
+    <div className="rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3">
       <p className={cn('text-[length:var(--nimi-type-caption-size)] font-medium', TOKEN_TEXT_MUTED)}>{label}</p>
       <p className={cn('mt-1 font-mono text-sm tabular-nums', TOKEN_TEXT_PRIMARY)}>{value}</p>
     </div>
@@ -53,7 +53,7 @@ export function RuntimeHealthSection({
 
 
   return (
-    <Surface tone="card" className={cn(TOKEN_PANEL_CARD, 'p-5')}>
+    <Surface tone="panel" padding="none" className={cn(TOKEN_PANEL_CARD, 'p-5')}>
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">

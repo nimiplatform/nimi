@@ -1,7 +1,12 @@
 import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
 import { useHomeListPosition } from '../../app-shell/providers/use-home-list-position.js';
 import { useTranslation } from 'react-i18next';
-import { Button, EmptyState, LoadingSkeleton, NimiText, ScrollArea, SearchField, Surface } from '@nimiplatform/kit/ui';
+import { Button, EmptyState, LoadingSkeleton, NimiText, SearchField } from '@nimiplatform/kit/ui';
+import {
+  DesktopRecessedWell,
+  DesktopStageContent,
+  DesktopUnifiedStageLayout,
+} from '../../components/desktop-unified-stage-shell.js';
 import { WorldAlbumCard, WorldAtlasHero, WorldDiscoveryCard, type WorldAtlasTopic } from './world-atlas.js';
 import { type WorldListItem } from './world-list-model';
 import { selectWorldDiscoverySlots, selectWorldSpotlight } from './world-list-catalog-model.js';
@@ -12,10 +17,10 @@ export { WORLD_TOPIC_ICONS };
 export function WorldsLoadingSkeleton({ embedded = false }: { embedded?: boolean }) {
   const { t } = useTranslation();
   return (
-    <div className={`min-h-0 flex-1 space-y-6 p-6 ${embedded ? '' : 'h-full'}`} aria-busy="true">
+    <div className={`min-h-0 flex-1 space-y-6 ${embedded ? 'py-4' : 'h-full p-6'}`} aria-busy="true">
       <LoadingSkeleton lines={2} label={t('World.loading')} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {Array.from({ length: 6 }, (_, index) => <Surface key={index} tone="card" padding="lg"><LoadingSkeleton lines={5} /></Surface>)}
+        {Array.from({ length: 6 }, (_, index) => <DesktopRecessedWell key={index} padding="lg"><LoadingSkeleton lines={5} /></DesktopRecessedWell>)}
       </div>
     </div>
   );
@@ -72,20 +77,32 @@ export function WorldCatalogContent({ worlds, paging, embedded = false, searchQu
     paging.loadingMore, paging.loadMoreFailed, worlds.length, query, topicId, favorites, favoritesUnavailable]);
   const selectedTopic = topics.find((topic) => topic.id === topicId);
   const topicTitle = (topic: WorldAtlasTopic) => i18n.language.startsWith('zh') ? topic.title : topic.titleEn;
-  return (
-    <div data-testid="world-atlas-gallery" data-nimi-density="regular" className={`world-atlas flex min-h-0 min-w-0 flex-1 flex-col ${embedded ? '' : 'p-3'}`}>
-      <div className={`world-atlas-header${headerLeading ? ' world-atlas-header-combined' : ''}`}>
-        <div className="world-atlas-title">{headerLeading ?? <h1>{t('World.title')}</h1>}{!loading && !error && !favoritesUnavailable ? <NimiText role="caption" className={headerLeading ? 'world-atlas-count' : undefined}>{t('World.atlas.worldCount', { value: paging.totalCount })}</NimiText> : null}</div>
-        <div className="world-atlas-tools">
-          {topicsFailed ? <Button tone="secondary" size="sm" onClick={onRetryTopics}>{t('World.retryTopics')}</Button> : null}
-          <SearchField value={query} onChange={(event) => onSearchQueryChange?.(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') onSearchQueryChange?.(''); }}
-            onClear={() => onSearchQueryChange?.('')} clearLabel={t('World.clearSearch')}
-            placeholder={t('World.searchByNameOrDescription')} aria-label={t('World.searchByNameOrDescription')} className="world-atlas-search" />
-          {railFlap}
-          {headerTrailing}
-        </div>
+  const header = (
+    <header className={`world-atlas-header${headerLeading ? ' world-atlas-header-combined' : ''}`} data-nimi-density="regular">
+      <div className="world-atlas-title">
+        {headerLeading ?? <h1>{t('World.title')}</h1>}
+        {!loading && !error && !favoritesUnavailable ? <NimiText role="caption" className={headerLeading ? 'world-atlas-count' : undefined}>{t('World.atlas.worldCount', { value: paging.totalCount })}</NimiText> : null}
       </div>
-      <ScrollArea className="min-h-0 flex-1" viewportRef={viewport} viewportClassName="world-atlas-viewport bg-transparent" contentClassName="world-atlas-body">
+      <div className="world-atlas-tools">
+        {topicsFailed ? <Button tone="secondary" size="sm" onClick={onRetryTopics}>{t('World.retryTopics')}</Button> : null}
+        <SearchField value={query} onChange={(event) => onSearchQueryChange?.(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') onSearchQueryChange?.(''); }}
+          onClear={() => onSearchQueryChange?.('')} clearLabel={t('World.clearSearch')}
+          placeholder={t('World.searchByNameOrDescription')} aria-label={t('World.searchByNameOrDescription')} className="world-atlas-search" />
+        {railFlap}
+        {headerTrailing}
+      </div>
+    </header>
+  );
+  const stageContent = (
+    <DesktopStageContent
+      data-testid="world-atlas-gallery"
+      className="world-atlas"
+      header={header}
+      scrollRef={viewport}
+      viewportClassName="world-atlas-viewport"
+      contentClassName="world-atlas-body"
+    >
+      <div data-nimi-density="regular">
         {browse ? spotlightWorlds.length > 0 ? <WorldAtlasHero worlds={spotlightWorlds} topics={topics} /> : spotlightLoading ? <div className="world-atlas-hero" aria-busy="true"><div className="world-atlas-hero-art"><LoadingSkeleton lines={5} label={t('World.loading')} /></div></div> : spotlightError ? <WorldsLoadError embedded offline={offline} onRetry={onRetrySpotlight} /> : null : null}
         {onTopicChange ? (
           <WorldTopicsRail
@@ -122,7 +139,8 @@ export function WorldCatalogContent({ worlds, paging, embedded = false, searchQu
           </div>
         ) : null}
         </>}
-      </ScrollArea>
-    </div>
+      </div>
+    </DesktopStageContent>
   );
+  return embedded ? stageContent : <DesktopUnifiedStageLayout>{stageContent}</DesktopUnifiedStageLayout>;
 }

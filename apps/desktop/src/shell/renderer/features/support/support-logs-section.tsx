@@ -73,7 +73,6 @@ function SupportLogsExportCard() {
       title={t('Support.logsExportTitle')}
       description={t('Support.logsExportDescription')}
       testId="support-logs-export"
-      className="mt-4"
       action={
         <Button
           tone="secondary"
@@ -102,7 +101,7 @@ function SupportLogsExportCard() {
           role="status"
           aria-live="polite"
           data-testid="support-logs-export-done"
-          className="space-y-2 rounded-lg bg-[var(--nimi-surface-canvas)] px-3 py-2"
+          className="space-y-2 rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2"
         >
           <p className="text-xs font-medium text-[var(--nimi-status-success)]">
             {t('Support.logsExportSucceeded', {
@@ -124,7 +123,7 @@ function SupportLogsExportCard() {
         <div
           role="alert"
           data-testid="support-logs-export-failed"
-          className="break-words rounded-lg bg-[var(--nimi-surface-canvas)] px-3 py-2 text-xs text-[var(--nimi-status-warning)]"
+          className="break-words rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-status-warning-soft-border)] bg-[var(--nimi-status-warning-soft-bg)] px-3 py-2 text-xs text-[var(--nimi-status-warning-soft-text)]"
         >
           {t(
             exportState.reason.includes('logs-directory-empty') || exportState.reason.includes('log-content-empty')
@@ -238,7 +237,7 @@ export function SupportLogsSection() {
           {DESKTOP_LOG_AREAS.map((area) => (
             <li
               key={area}
-              className="rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-canvas)] px-3.5 py-2.5"
+              className="rounded-[var(--nimi-radius-sm)] bg-[var(--nimi-surface-card)] px-3.5 py-2.5"
             >
               <p className="font-mono text-xs font-medium text-[var(--nimi-text-primary)]">{area}</p>
               <p className="mt-0.5 text-xs text-[var(--nimi-text-secondary)]">

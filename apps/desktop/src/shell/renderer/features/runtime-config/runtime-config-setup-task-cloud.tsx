@@ -8,6 +8,7 @@ import type {
 } from '@nimiplatform/sdk/ai';
 import { Button, InlineAlert, LoadingSkeleton, SearchField, StatusBadge } from '@nimiplatform/kit/ui';
 import { Check, Cloud, Plus } from 'lucide-react';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { ProviderLogoTile } from '../../components/provider-logo-tile.js';
 import {
   commitRuntimeSetupCloudUse,
@@ -246,7 +247,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
           ) : null}
         </InlineAlert>
       ) : null}
-      <section className="space-y-4 rounded-2xl bg-[var(--nimi-surface-card)] p-5 sm:p-6">
+      <DesktopRecessedWell as="section" padding="md" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">{t('runtimeConfig.setupTask.cloud.connectionLabel', { defaultValue: 'Cloud service' })}</h2>
           {!showCreateForm ? <Button tone="ghost" size="sm" disabled={busy} onClick={() => setShowCreateForm(true)} data-testid="runtime-setup-cloud-add-connector">
@@ -268,7 +269,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
           {readyConnectors.map((connector) => (
             <label
               key={connector.connectorRef}
-              className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-4 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--nimi-focus-ring-color)] ${selectedConnectorRef === connector.connectorRef ? 'border-[var(--nimi-action-primary-bg)] bg-[var(--nimi-surface-active)]' : 'border-transparent bg-[var(--nimi-surface-panel)] hover:border-[var(--nimi-border-subtle)]'}`}
+              className={`flex cursor-pointer items-center gap-3 rounded-[var(--nimi-radius-sm)] border p-3.5 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--nimi-focus-ring-color)] ${selectedConnectorRef === connector.connectorRef ? 'border-[var(--nimi-action-primary-bg)] bg-[var(--nimi-surface-active)]' : 'border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] hover:border-[var(--nimi-border-strong)]'}`}
               data-testid={`runtime-setup-cloud-connector:${connector.connectorRef}`}
             >
               <input
@@ -292,7 +293,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
           {blockedConnectors.map((connector) => (
             <div
               key={connector.connectorRef}
-              className="flex items-center justify-between gap-2 rounded-[var(--nimi-radius-md)] border border-dashed border-[var(--nimi-border-subtle)] px-3 py-2 opacity-75"
+              className="flex items-center justify-between gap-2 rounded-[var(--nimi-radius-sm)] border border-dashed border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 opacity-75"
               data-testid={`runtime-setup-cloud-connector-blocked:${connector.connectorRef}`}
             >
               <span className="min-w-0 truncate text-[length:var(--nimi-type-body-sm-size)] text-[var(--nimi-text-secondary)]">
@@ -313,7 +314,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
         </div>
       ) : null}
       {showCreateForm ? (
-        <div className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] p-3" data-testid="runtime-setup-cloud-create">
+        <div className="rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3" data-testid="runtime-setup-cloud-create">
           <RuntimeConfigConnectorCreateForm
             testIdPrefix="runtime-setup-cloud-create-form"
             onCreated={(connectorId) => {
@@ -330,9 +331,9 @@ export function RuntimeSetupTaskCloudPanel(props: {
           </p>
         </div>
       ) : null}
-      </section>
+      </DesktopRecessedWell>
       {selectedConnectorRef && connectors !== null ? (
-        <section className="space-y-4 rounded-2xl bg-[var(--nimi-surface-card)] p-5 sm:p-6" data-testid="runtime-setup-cloud-targets">
+        <DesktopRecessedWell as="section" padding="md" className="space-y-4" data-testid="runtime-setup-cloud-targets">
           <h2 className="text-sm font-semibold">{t('runtimeConfig.setupTask.cloud.targetLabel', { defaultValue: 'Choose a model' })}</h2>
           {targets === null && !targetsError ? <LoadingSkeleton className="h-16 w-full" /> : null}
           {targetsError ? (
@@ -363,7 +364,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
           {targets && targets.length > 0 && visibleTargets.length === 0 ? (
             <p className="text-sm text-[var(--nimi-text-secondary)]">{t('runtimeConfig.setupTask.cloud.noSearchMatches', { defaultValue: 'No matching models. Try another name.' })}</p>
           ) : null}
-          <div className="space-y-3" role="radiogroup" aria-label={t('runtimeConfig.setupTask.cloud.targetLabel')}>
+          <div className="space-y-2.5" role="radiogroup" aria-label={t('runtimeConfig.setupTask.cloud.targetLabel')}>
           {visibleTargets.map((target) => {
             const key = runtimeSetupCloudTargetKey(target);
             const ready = target.state === 'ready';
@@ -371,10 +372,10 @@ export function RuntimeSetupTaskCloudPanel(props: {
             return (
               <div
                 key={key}
-                className={`overflow-hidden rounded-2xl border transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--nimi-focus-ring-color)] ${selected ? 'border-[var(--nimi-action-primary-bg)] bg-[var(--nimi-surface-active)]' : 'border-transparent bg-[var(--nimi-surface-panel)]'} ${ready ? 'hover:border-[var(--nimi-action-primary-bg)]' : 'border-dashed border-[var(--nimi-border-subtle)]'}`}
+                className={`overflow-hidden rounded-[var(--nimi-radius-sm)] border transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--nimi-focus-ring-color)] ${selected ? 'border-[var(--nimi-action-primary-bg)] bg-[var(--nimi-surface-active)]' : 'border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)]'} ${ready ? 'hover:border-[var(--nimi-action-primary-bg)]' : 'border-dashed'}`}
                 data-testid={`runtime-setup-cloud-target:${target.label}`}
               >
-                <label className={`flex items-center gap-4 p-4 ${ready && !busy ? 'cursor-pointer' : 'cursor-default'}`}>
+                <label className={`flex items-center gap-4 p-3.5 ${ready && !busy ? 'cursor-pointer' : 'cursor-default'}`}>
                 <input
                   type="radio"
                   name="runtime-setup-cloud-target"
@@ -383,9 +384,9 @@ export function RuntimeSetupTaskCloudPanel(props: {
                   checked={selected}
                   onChange={() => onSelectTarget(target)}
                 />
-                <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[var(--nimi-surface-card)] text-[var(--nimi-action-primary-bg)]"><Cloud size={23} strokeWidth={1.6} /></span>
+                <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-[var(--nimi-radius-sm)] bg-[var(--nimi-surface-panel)] text-[var(--nimi-action-primary-bg)]"><Cloud size={20} strokeWidth={1.6} /></span>
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words text-base font-semibold text-[var(--nimi-text-primary)]">{target.label}</span>
+                  <span className="block break-words text-sm font-semibold text-[var(--nimi-text-primary)]">{target.label}</span>
                   {target.reasons.length > 0 ? <span className="mt-1 block text-xs text-[var(--nimi-text-secondary)]">{target.reasons.join(', ')}</span> : null}
                   {recommendation && matchesRuntimeSetupCloudRecommendation(target, recommendation) ? <span className="mt-1 block text-xs text-[var(--nimi-text-secondary)]">{t('runtimeConfig.setupTask.cloud.recommendedTarget', { defaultValue: 'From shared setup' })}</span> : null}
                 </span>
@@ -394,8 +395,8 @@ export function RuntimeSetupTaskCloudPanel(props: {
                     {t('runtimeConfig.setupTask.cloud.targetBlocked', { defaultValue: 'Not ready' })}
                   </StatusBadge>
                 ) : null}
-                <span aria-hidden="true" className={`flex size-6 shrink-0 items-center justify-center rounded-full ${selected ? 'bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)]' : 'border border-[var(--nimi-border-strong)]'}`}>
-                  {selected ? <Check size={15} /> : null}
+                <span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded-full ${selected ? 'bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)]' : 'border border-[var(--nimi-border-strong)]'}`}>
+                  {selected ? <Check size={13} /> : null}
                 </span>
                 </label>
                 <details className="px-4 pb-3 text-xs text-[var(--nimi-text-secondary)]">
@@ -406,7 +407,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
             );
           })}
           </div>
-        </section>
+        </DesktopRecessedWell>
       ) : null}
       {blockedMessage ? <InlineAlert tone="warning">{blockedMessage}</InlineAlert> : null}
       <div className="space-y-4 px-1 pt-1">

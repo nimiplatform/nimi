@@ -5,14 +5,14 @@
 @theme {
   --color-danger: #dc2626;
   --color-info: #2563eb;
-  --color-neutral: #f5f7fa;
+  --color-neutral: #f1f6fb;
   --color-on-primary: #FFFFFF;
   --color-primary: #1476D4;
   --color-primary-hover: #1166B8;
-  --color-secondary: #4b5563;
+  --color-secondary: #475569;
   --color-success: #16a34a;
   --color-surface: #ffffff;
-  --color-surface-panel: #f8f9fb;
+  --color-surface-panel: #f6f9fc;
   --color-warning: #d97706;
   --font-body: "Inter", "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
   --text-body: 0.875rem;

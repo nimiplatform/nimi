@@ -11,115 +11,51 @@
   font-optical-sizing: auto;
 }
 
-/* Desktop light-scheme Cool Neutral palette:
-   - Outer shell / canvas backdrop: #F1F6FB
-   - Middle sidebar surface: #FCFDFE with #EDF1F5 border
-   - Right module workspace: #FFFFFF with #EDF1F5 border
-   - Inner cards: #FFFFFF with #E3EBF4 border
-   - Sidebar active / hover: #E5F0FB / #EEF5FB
-   - Primary / secondary text: #1F2937 / #64748B
-   - Primary action: #1A73E8 */
-:root[data-nimi-scheme="light"],
-[data-nimi-scheme="light"] {
-  --nimi-app-background: #f1f6fb;
-  --nimi-surface-canvas: #f1f6fb;
-  --nimi-surface-panel: #f7fafd;
-  --nimi-surface-card: #ffffff;
-  --nimi-surface-card-operational-solid-elevated: #ffffff;
-  --nimi-sidebar-canvas: #fcfdfe;
-  --nimi-sidebar-border: #edf1f5;
-  --nimi-sidebar-item-active: #e5f0fb;
-  --nimi-sidebar-item-hover: #eef5fb;
-  --nimi-sidebar-item-default: #64748b;
-  --nimi-sidebar-search: #ffffff;
-  --nimi-surface-active: #e5f0fb;
-  --nimi-action-ghost-hover: #eef5fb;
-  --nimi-action-primary-bg: #1a73e8;
-  --nimi-action-primary-bg-hover: #1557b0;
-  --nimi-action-primary-text: #ffffff;
-  --nimi-field-bg: #ffffff;
-  --nimi-field-border: #e3ebf4;
-  --nimi-field-text: #1f2937;
-  --nimi-field-placeholder: #64748b;
-  --nimi-field-focus: #1a73e8;
-  --nimi-focus-ring-color: #1a73e8;
-  --nimi-border-subtle: #e3ebf4;
-  --nimi-border-strong: #d0dceb;
-  --nimi-text-primary: #1f2937;
-  --nimi-text-secondary: #64748b;
-  --nimi-ambient-mesh-base-start: #f1f6fb;
-  --nimi-ambient-mesh-base-end: #f1f6fb;
-  --nimi-ambient-mesh-color-1: transparent;
-  --nimi-ambient-mesh-color-2: transparent;
-  --nimi-ambient-mesh-color-3: transparent;
-  --nimi-ambient-mesh-color-4: transparent;
-  --nimi-elevation-base: 0 1px 2px rgba(15,23,42,0.03);
-  --nimi-home-card-elevation: 0 2px 12px rgba(15,23,42,0.04);
-  --nimi-home-porcelain-card: #ffffff;
-  --nimi-home-porcelain-shadow: 0 8px 28px -6px rgba(15,23,42,0.045), 0 2px 6px -1px rgba(15,23,42,0.02);
-  --nimi-home-porcelain-shadow-hover: 0 14px 34px -8px rgba(15,23,42,0.075), 0 3px 8px -2px rgba(15,23,42,0.03);
-  --nimi-home-porcelain-pill-shadow: 0 12px 36px -8px rgba(15,23,42,0.065), 0 2px 8px -2px rgba(15,23,42,0.03);
-  --nimi-home-hero-halo: radial-gradient(960px 460px at 50% 42%, rgba(255,255,255,0.56) 0%, rgba(241,246,251,0) 100%);
-  --nimi-home-composer-shadow: 0 22px 54px -18px rgba(15,23,42,0.09), 0 6px 20px -6px rgba(26,115,232,0.05), 0 1px 3px rgba(15,23,42,0.03), inset 0 1px 0 rgba(255,255,255,0.9);
-  --nimi-home-composer-shadow-focus: 0 24px 58px -18px rgba(15,23,42,0.10), 0 0 0 3px rgba(26,115,232,0.09), 0 2px 6px rgba(15,23,42,0.03);
-  --nimi-home-whisper-surface: rgba(255,255,255,0.62);
-  --nimi-home-whisper-surface-hover: rgba(255,255,255,0.94);
-  --nimi-home-whisper-border: rgba(227,235,244,0.9);
-  --nimi-home-soft-well: #f5f8fc;
-  --nimi-home-soft-well-hover: #ebf2fa;
-  --nimi-home-drawer-bg: var(--nimi-surface-card, #ffffff);
-  --nimi-home-drawer-shadow: -24px 0 60px -12px rgba(15,23,42,0.10);
+.nimi-ui-module--desktop {
+  --nimi-home-content-max-w: 1040px;
+  --nimi-home-sidebar-w: 248px;
 }
 
-:root[data-nimi-scheme="light"] [data-nimi-ambient-layer="halo"] {
+.nimi-ui-module--desktop [data-nimi-ambient-layer="halo"] {
   display: none;
 }
 
-:root[data-nimi-scheme="light"] .nimi-ui-module--desktop .nimi-app-chrome {
-  background-color: var(--nimi-surface-canvas);
-  border-bottom-color: transparent;
-}
-
-:root[data-nimi-scheme="light"] .nimi-ui-module--desktop .desktop-module-sidebar :is(.desktop-sidebar__row, .desktop-sidebar__row-surface)[data-active="true"] {
-  box-shadow: none;
-}
-
-:root[data-nimi-scheme="light"] .nimi-ui-module--desktop .desktop-sidebar.nimi-sidebar-shell {
-  border-color: var(--nimi-sidebar-border);
-}
-
-/* White workspace surface; adjoining module sidebars share its outer outline. */
-:root[data-nimi-scheme="light"] .nimi-ui-module--desktop :is(.desktop-module-workspace > .desktop-module-panel[data-nimi-tone="panel"], main[data-nimi-tone="panel"]) {
-  --desktop-workspace-bg: var(--nimi-surface-card);
-  background: var(--nimi-surface-card) !important;
-  border-color: var(--nimi-sidebar-border) !important;
-  border-radius: var(--nimi-radius-md);
-  box-shadow: none;
-}
-
-/* Settings keeps its existing transparent right canvas hierarchy. */
-:root[data-nimi-scheme="light"] .nimi-ui-module--desktop [data-testid="panel:settings-body"] > .desktop-module-panel[data-nimi-tone="panel"] {
-  --desktop-workspace-bg: var(--nimi-surface-canvas);
-  background: transparent !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
+/* Home-local surface and elevation refinements layered symmetrically over
+   shared platform Light & Dark theme tokens. */
+:root[data-nimi-scheme="light"],
+[data-nimi-scheme="light"] {
+  --nimi-home-card-elevation: 0 1px 3px rgba(15,23,42,0.04);
+  --nimi-home-porcelain-card: var(--nimi-surface-panel);
+  --nimi-home-porcelain-shadow: 0 2px 10px -2px rgba(15,23,42,0.04);
+  --nimi-home-porcelain-shadow-hover: 0 6px 18px -4px rgba(15,23,42,0.07);
+  --nimi-home-porcelain-pill-shadow: 0 4px 14px -4px rgba(15,23,42,0.06);
+  --nimi-home-hero-halo: radial-gradient(960px 460px at 50% 42%, rgba(255,255,255,0.48) 0%, transparent 100%);
+  --nimi-home-composer-shadow: 0 12px 32px -12px rgba(15,23,42,0.08), 0 1px 3px rgba(15,23,42,0.04);
+  --nimi-home-composer-shadow-focus: 0 14px 36px -12px rgba(15,23,42,0.10), 0 0 0 3px color-mix(in srgb, var(--nimi-action-primary-bg) 12%, transparent);
+  --nimi-home-whisper-surface: color-mix(in srgb, var(--nimi-surface-panel) 84%, transparent);
+  --nimi-home-whisper-surface-hover: var(--nimi-surface-panel);
+  --nimi-home-whisper-border: var(--nimi-border-subtle);
+  --nimi-home-soft-well: var(--nimi-surface-panel);
+  --nimi-home-soft-well-hover: var(--nimi-action-ghost-hover);
+  --nimi-home-drawer-bg: var(--nimi-surface-card);
+  --nimi-home-drawer-shadow: -24px 0 60px -12px rgba(15,23,42,0.10);
 }
 
 .dark, :root[data-nimi-scheme="dark"], [data-nimi-scheme="dark"] {
   --nimi-home-card-elevation: 0 2px 12px rgba(2,6,23,0.14);
-  --nimi-home-porcelain-card: var(--nimi-surface-card);
-  --nimi-home-porcelain-shadow: 0 10px 30px -8px rgba(2,6,23,0.36);
-  --nimi-home-porcelain-shadow-hover: 0 16px 38px -8px rgba(2,6,23,0.48);
-  --nimi-home-porcelain-pill-shadow: 0 14px 38px -8px rgba(2,6,23,0.44);
+  --nimi-home-porcelain-card: var(--nimi-surface-panel);
+  --nimi-home-porcelain-shadow: 0 4px 16px -4px rgba(2,6,23,0.28);
+  --nimi-home-porcelain-shadow-hover: 0 8px 22px -4px rgba(2,6,23,0.38);
+  --nimi-home-porcelain-pill-shadow: 0 6px 18px -4px rgba(2,6,23,0.32);
   --nimi-home-hero-halo: radial-gradient(960px 460px at 50% 42%, color-mix(in srgb, var(--nimi-action-primary-bg) 8%, transparent) 0%, transparent 100%);
-  --nimi-home-composer-shadow: 0 22px 56px -16px rgba(2,6,23,0.52), 0 2px 8px rgba(2,6,23,0.32);
-  --nimi-home-composer-shadow-focus: 0 24px 60px -16px rgba(2,6,23,0.62), 0 0 0 3px color-mix(in srgb, var(--nimi-action-primary-bg) 22%, transparent);
-  --nimi-home-whisper-surface: color-mix(in srgb, var(--nimi-surface-card) 68%, transparent);
-  --nimi-home-whisper-surface-hover: var(--nimi-surface-card);
-  --nimi-home-whisper-border: color-mix(in srgb, var(--nimi-border-subtle) 85%, transparent);
-  --nimi-home-soft-well: color-mix(in srgb, var(--nimi-text-primary) 6%, var(--nimi-surface-card));
-  --nimi-home-soft-well-hover: color-mix(in srgb, var(--nimi-text-primary) 10%, var(--nimi-surface-card));
-  --nimi-home-drawer-bg: var(--nimi-surface-card, #162033);
+  --nimi-home-composer-shadow: 0 14px 36px -12px rgba(2,6,23,0.44), 0 2px 8px rgba(2,6,23,0.28);
+  --nimi-home-composer-shadow-focus: 0 16px 40px -12px rgba(2,6,23,0.52), 0 0 0 3px color-mix(in srgb, var(--nimi-action-primary-bg) 22%, transparent);
+  --nimi-home-whisper-surface: color-mix(in srgb, var(--nimi-surface-panel) 84%, transparent);
+  --nimi-home-whisper-surface-hover: var(--nimi-surface-panel);
+  --nimi-home-whisper-border: var(--nimi-border-subtle);
+  --nimi-home-soft-well: var(--nimi-surface-panel);
+  --nimi-home-soft-well-hover: var(--nimi-action-ghost-hover);
+  --nimi-home-drawer-bg: var(--nimi-surface-card);
   --nimi-home-drawer-shadow: -24px 0 60px -12px rgba(2,6,23,0.50);
 }
 
@@ -145,7 +81,7 @@ body {
   width: 6px;
   height: 6px;
   border-radius: 9999px;
-  background-color: var(--nimi-action-primary-bg, #1476d4);
+  background-color: var(--nimi-action-primary-bg);
   opacity: 0.55;
   animation: nimi-boot-dot-pulse 1.8s ease-in-out infinite;
 }

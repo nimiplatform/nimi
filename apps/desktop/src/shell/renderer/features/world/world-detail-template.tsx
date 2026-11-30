@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, EmptyState } from '@nimiplatform/kit/ui';
 import { ArrowLeft } from 'lucide-react';
+import {
+  DesktopStageContent,
+  DesktopUnifiedStageLayout,
+} from '../../components/desktop-unified-stage-shell.js';
 import { WorldCharacterQuickSheet } from './world-detail-quick-sheets.js';
 import { WorldRelationshipExplorer } from './world-detail-relationship-explorer.js';
 import { WorldDetailDiscovery } from './world-detail-discovery.js';
@@ -114,6 +118,17 @@ function WorldDetailPageBody(props: WorldDetailPageProps) {
 export function WorldDetailPage(props: WorldDetailPageProps) {
   const { t } = useTranslation();
   if (props.loading) return <WorldDetailLoadingState />;
-  if (props.error || !props.world) return <EmptyState title={t('WorldDetail.error')} action={props.onBack ? <Button tone="secondary" leadingIcon={<ArrowLeft size={16} />} onClick={props.onBack}>{t('WorldDetail.backToList')}</Button> : undefined} />;
+  if (props.error || !props.world) {
+    return (
+      <DesktopUnifiedStageLayout>
+        <DesktopStageContent fillHeight contentClassName="items-center justify-center">
+          <EmptyState
+            title={t('WorldDetail.error')}
+            action={props.onBack ? <Button tone="secondary" leadingIcon={<ArrowLeft size={16} />} onClick={props.onBack}>{t('WorldDetail.backToList')}</Button> : undefined}
+          />
+        </DesktopStageContent>
+      </DesktopUnifiedStageLayout>
+    );
+  }
   return <WorldDetailPageBody {...props} />;
 }

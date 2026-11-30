@@ -61,6 +61,7 @@ import {
   Tooltip,
   type NimiMenuItem,
 } from '@nimiplatform/kit/ui';
+import { DesktopStageContent } from '../../components/desktop-unified-stage-shell.js';
 import {
   AppsAIConfigSection,
   CAPABILITY_COPY_KEYS,
@@ -364,8 +365,8 @@ function LocalDevelopmentAppsDetailView({
 
   return (
     <div data-testid="apps-detail-body" className="flex min-h-0 flex-1 flex-col">
-      <ScrollArea className="min-h-0 flex-1" viewportClassName="bg-transparent [&>div]:!block">
-        <header className="desktop-module-content desktop-module-content--header">
+      <DesktopStageContent contentClassName="desktop-module-stack">
+        <header className="min-w-0">
           <Button
             data-testid="apps-detail-back"
             tone="ghost"
@@ -477,7 +478,7 @@ function LocalDevelopmentAppsDetailView({
             ariaLabel={t('Apps.detail.tabsLabel')}
           />
         </header>
-        <div className="desktop-module-content">
+        <div className="min-w-0">
           {actionError ? <AppsActionErrorAlert error={actionError} className="mb-5" /> : null}
 
           {activeTab === 'overview' ? (
@@ -597,7 +598,7 @@ function LocalDevelopmentAppsDetailView({
             </div>
           ) : null}
         </div>
-      </ScrollArea>
+      </DesktopStageContent>
 
       <AppsPropertiesDialog
         open={propertiesOpen}
@@ -878,8 +879,8 @@ function InstalledAppsDetailView({
 
   return (
     <div data-testid="apps-detail-body" data-installed-detail className="flex min-h-0 flex-1 flex-col">
-      <ScrollArea className="min-h-0 flex-1" viewportClassName="bg-transparent [&>div]:!block">
-        <header className="desktop-module-content desktop-module-content--header">
+      <DesktopStageContent contentClassName="desktop-module-stack">
+        <header className="min-w-0">
           <Button
             data-testid="apps-detail-back"
             tone="ghost"
@@ -1047,7 +1048,7 @@ function InstalledAppsDetailView({
             ariaLabel={t('Apps.detail.tabsLabel')}
           />
         </header>
-        <div className="desktop-module-content">
+        <div className="min-w-0">
           {actionError ? <AppsActionErrorAlert error={actionError} className="mb-5" /> : null}
           {activeTab === 'overview' ? (
             <div role="tabpanel" id="apps-detail-panel-overview" aria-labelledby="apps-detail-tab-overview" tabIndex={0} className="desktop-module-stack rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-2">
@@ -1075,7 +1076,7 @@ function InstalledAppsDetailView({
                 footer={entry.appInfo?.releaseNotesMarkdown ? (
                   <details
                     data-testid="apps-detail-release-notes"
-                    className="mt-6 rounded-xl border border-[var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-surface-card)_88%,transparent)] p-4"
+                    className="mt-6 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-4"
                   >
                     <summary className="cursor-pointer rounded-sm text-sm font-semibold text-[color:var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1">
                       {t('Apps.storefront.releaseNotesTitle')} · {entry.appInfo.version}
@@ -1135,7 +1136,7 @@ function InstalledAppsDetailView({
             </div>
           ) : null}
         </div>
-      </ScrollArea>
+      </DesktopStageContent>
 
       <AppsPropertiesDialog
         open={propertiesOpen}
@@ -1319,9 +1320,9 @@ function AppsOverviewTab({ sourceEntries, onOpenEntry, onRemoveSource, actionsDi
     <>
       <AppSourcesBanner entries={sourceEntries} onOpenEntry={onOpenEntry} onRemoveSource={onRemoveSource} actionsDisabled={actionsDisabled} />
       {hasMainContent ? (
-        <div className="flex flex-col gap-7 xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(280px,340px)] xl:items-start">
-          <div className="min-w-0 xl:order-2">{about}</div>
-          <div className="min-w-0 xl:order-1">
+        <div className="flex flex-col gap-7 @min-[820px]:grid @min-[820px]:grid-cols-[minmax(0,1fr)_minmax(260px,320px)] @min-[820px]:items-start">
+          <div className="min-w-0 @min-[820px]:order-2">{about}</div>
+          <div className="min-w-0 @min-[820px]:order-1">
             {showcase}
             <AppsReadmeSection readme={readme} />
             {footer}
@@ -1343,7 +1344,7 @@ function AppsCapabilitiesCard({ capabilities, opensAppModels = false, onManageCa
     <section
       data-testid="apps-capabilities-card"
       aria-label={t('Apps.storefront.capabilitiesCardTitle')}
-      className="mb-5 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-4"
+      className="mb-5 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-4"
     >
       <h2 className="text-sm font-semibold text-[color:var(--nimi-text-primary)]">
         {t('Apps.storefront.capabilitiesCardTitle')}
@@ -1412,12 +1413,12 @@ function AppsAboutSection({ entry, displayName, developer, extraFacts = [], fall
         {t('Apps.detail.aboutAppTitle', { name: resolvedName })}
       </h2>
       {entry.summary || !fallbackSummary ? null : (
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-[color:var(--nimi-text-secondary)]">
+        <p className="mt-2 text-sm leading-6 text-[color:var(--nimi-text-secondary)]">
           {fallbackSummary}
         </p>
       )}
-      <div className="mt-4 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-4">
-        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-1">
+      <div className="mt-4 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-4">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 @min-[820px]:grid-cols-1">
           {facts.map((item) => {
             const safeHref = item.href ? readmeExternalHref(item.href) : null;
             return (
@@ -1506,7 +1507,7 @@ function AppsReadmeSection({ readme }: { readonly readme: ProjectReadmeState }):
         ) : readme.status === 'error' ? (
           <InlineAlert tone="warning" data-testid="apps-readme-error">{t('Apps.detail.readmeError')}{readme.field && <> <code>{readme.field}</code></>}</InlineAlert>
         ) : readme.status === 'loaded' && readme.content ? (
-          <div data-testid="apps-readme" className="max-w-3xl">
+          <div data-testid="apps-readme" className="w-full min-w-0">
             {readme.truncated ? <InlineAlert tone="info" className="mb-3">{t('Apps.detail.readmeTruncated')}</InlineAlert> : null}
             <AppsReadmeMarkdown content={readme.content} />
           </div>
@@ -1537,20 +1538,20 @@ function AppsAccessTabSections({ appId, appAccess, aiModelsAvailable, runRequire
         <InlineAlert
           tone="info"
           icon={<Info className="h-4 w-4" aria-hidden="true" />}
-          className="mt-4 max-w-3xl"
+          className="mt-4"
         >
           {t('Apps.detail.accessDeclarationNote')}
         </InlineAlert>
 
         <div data-testid="apps-detail-app-access" className="mt-4">
           {appAccess.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[color:var(--nimi-border-subtle)] px-5 py-8 text-center">
+            <div className="rounded-[var(--nimi-radius-md)] border border-dashed border-[color:var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-5 py-6 text-center">
               <ShieldCheck className="mx-auto h-7 w-7 text-[var(--nimi-status-success)]" aria-hidden="true" />
               <h3 className="mt-3 text-sm font-semibold text-[color:var(--nimi-text-primary)]">{t('Apps.detail.noAccessTitle')}</h3>
               <p className="mt-1 text-sm leading-6 text-[color:var(--nimi-text-secondary)]">{t('Apps.detail.noAccessDescription')}</p>
             </div>
           ) : (
-            <ul className="divide-y divide-[color:var(--nimi-border-subtle)] rounded-xl border border-[color:var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-surface-card)_88%,transparent)]">
+            <ul className="divide-y divide-[color:var(--nimi-border-subtle)] rounded-[var(--nimi-radius-md)] border border-[color:var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]">
               {appAccess.map((domain) => {
                 const copyKey = APP_ACCESS_COPY_KEYS[domain as keyof typeof APP_ACCESS_COPY_KEYS];
                 const Icon = (copyKey
@@ -1581,7 +1582,7 @@ function AppsAccessTabSections({ appId, appAccess, aiModelsAvailable, runRequire
       </DetailSection>
 
       <DetailSection title={t('Apps.detail.runRequirementsTitle')}>
-        <ul className="mt-4 max-w-3xl divide-y divide-[color:var(--nimi-border-subtle)] rounded-xl border border-[color:var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-surface-card)_88%,transparent)]">
+        <ul className="mt-4 divide-y divide-[color:var(--nimi-border-subtle)] rounded-[var(--nimi-radius-md)] border border-[color:var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]">
           <li className="flex items-start gap-3 px-5 py-4">
             <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--nimi-surface-active)_64%,transparent)] text-[color:var(--nimi-text-muted)]">
               <Activity className="h-4 w-4" aria-hidden="true" />
@@ -1614,7 +1615,7 @@ function DetailSection({ title, description, children }: {
   return (
     <section>
       <h2 className="desktop-module-section-title">{title}</h2>
-      {description ? <p className="mt-1 max-w-3xl text-sm leading-6 text-[color:var(--nimi-text-secondary)]">{description}</p> : null}
+      {description ? <p className="mt-1 text-sm leading-6 text-[color:var(--nimi-text-secondary)]">{description}</p> : null}
       {children}
     </section>
   );

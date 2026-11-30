@@ -39,8 +39,8 @@ type LocalDebugSectionProps = {
 
 export function LocalDebugSection({ collapsed, onToggle }: LocalDebugSectionProps) {
   return (
-    <section className="mt-6">
-      <Surface tone="card" className={cn(TOKEN_PANEL_CARD, 'overflow-hidden')}>
+    <section className="min-w-0">
+      <Surface tone="panel" padding="none" className={cn(TOKEN_PANEL_CARD, 'overflow-hidden')}>
         {collapsed ? (
           <CollapsedHeader onExpand={onToggle} />
         ) : (
@@ -431,25 +431,29 @@ function LocalDebugContent({ onCollapse }: { onCollapse: () => void }) {
           </div>
         ) : (
           <>
-            <div className={cn(
-              'grid grid-cols-[72px_minmax(220px,1.6fr)_minmax(130px,0.9fr)_minmax(170px,1.3fr)_minmax(140px,1.2fr)_24px] items-center gap-x-3 gap-y-0 border-b border-[var(--nimi-border-subtle)] px-3 pb-2 text-left text-[length:var(--nimi-type-caption-size)] font-semibold uppercase tracking-[var(--nimi-type-overline-letter-spacing)]',
-              TOKEN_TEXT_MUTED,
-            )}>
-              <span>{t('runtimeConfig.runtime.auditColTime', { defaultValue: 'Time' })}</span>
-              <span>{t('runtimeConfig.runtime.auditColType', { defaultValue: 'Type' })}</span>
-              <span>{t('runtimeConfig.runtime.auditColSource', { defaultValue: 'Source' })}</span>
-              <span>{t('runtimeConfig.runtime.auditColTarget', { defaultValue: 'Target' })}</span>
-              <span>{t('runtimeConfig.runtime.auditColReason', { defaultValue: 'Reason' })}</span>
-              <span />
-            </div>
-            <ScrollArea className="max-h-[max(12rem,calc(100cqh-30rem))]" viewportClassName="max-h-[max(12rem,calc(100cqh-30rem))]">
-              <div className="divide-y divide-[var(--nimi-border-subtle)]/50">
-                {filteredAudits.map((event) => (
-                  <AuditTableRow key={event.id} event={event} />
-                ))}
+            <div className="overflow-x-auto">
+              <div className="min-w-[840px]">
+                <div className={cn(
+                  'grid grid-cols-[72px_minmax(220px,1.6fr)_minmax(130px,0.9fr)_minmax(170px,1.3fr)_minmax(140px,1.2fr)_24px] items-center gap-x-3 gap-y-0 border-b border-[var(--nimi-border-subtle)] px-3 pb-2 text-left text-[length:var(--nimi-type-caption-size)] font-semibold uppercase tracking-[var(--nimi-type-overline-letter-spacing)]',
+                  TOKEN_TEXT_MUTED,
+                )}>
+                  <span>{t('runtimeConfig.runtime.auditColTime', { defaultValue: 'Time' })}</span>
+                  <span>{t('runtimeConfig.runtime.auditColType', { defaultValue: 'Type' })}</span>
+                  <span>{t('runtimeConfig.runtime.auditColSource', { defaultValue: 'Source' })}</span>
+                  <span>{t('runtimeConfig.runtime.auditColTarget', { defaultValue: 'Target' })}</span>
+                  <span>{t('runtimeConfig.runtime.auditColReason', { defaultValue: 'Reason' })}</span>
+                  <span />
+                </div>
+                <ScrollArea className="max-h-[max(12rem,calc(100cqh-30rem))]" viewportClassName="max-h-[max(12rem,calc(100cqh-30rem))]">
+                  <div className="divide-y divide-[var(--nimi-border-subtle)]/50">
+                    {filteredAudits.map((event) => (
+                      <AuditTableRow key={event.id} event={event} />
+                    ))}
+                  </div>
+                </ScrollArea>
               </div>
-            </ScrollArea>
-            <p className={cn('mt-3 text-center text-xs', TOKEN_TEXT_MUTED)}>
+            </div>
+            <p className={cn('mt-3 text-center text-xs tabular-nums', TOKEN_TEXT_MUTED)}>
               {t('runtimeConfig.runtime.auditShowingSummary', {
                 count: filteredAudits.length,
                 defaultValue: 'Showing {{count}} matches',

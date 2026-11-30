@@ -65,7 +65,7 @@ test('the AI settings page navigates back to the recorded source on return', asy
   assert.match(page, /onReturnToSource=\{onReturnToSource\}/u);
   assert.match(page, /navigation\.push\(\{ id: target\.tab \}\)/u);
   assert.match(open, /return \{ kind: 'tab', tab: 'apps' \}/u);
-  assert.match(open, /return \{ kind: 'tab', tab: 'chat' \}/u);
+  assert.match(open, /return \{ kind: 'tab', tab: 'contacts' \}/u);
 });
 
 test('the AI settings page notice leaves recorded failures to the task view and does not outlive navigation', async () => {

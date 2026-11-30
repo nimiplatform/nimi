@@ -44,10 +44,10 @@ export function PartnerProfileLoading({
     >
       <div className="min-w-0 flex-1">
         <section data-testid="world-character-overview-section" data-nimi-density="expressive" className="min-w-0">
-          <div className="mx-auto w-full max-w-[1120px] px-0">
+          <div className="mx-auto w-full max-w-[var(--nimi-home-content-max-w)] px-0">
             <div
               data-testid="world-character-hero-banner"
-              className="relative h-[176px] w-full overflow-hidden rounded-[var(--nimi-radius-lg)] bg-[var(--nimi-surface-panel)] ring-1 ring-inset ring-black/[0.06]"
+              className="relative h-[176px] w-full overflow-hidden rounded-[var(--nimi-radius-lg)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]"
             >
               {coverMedia || coverUrl ? (
                 <>
@@ -55,7 +55,7 @@ export function PartnerProfileLoading({
                     delivery={coverMedia}
                     externalUrl={coverUrl}
                     purpose="hero"
-                    sizes="auto, 1120px"
+                    sizes="auto, 1040px"
                     loading="eager"
                     fetchPriority="high"
                     alt=""
@@ -63,7 +63,7 @@ export function PartnerProfileLoading({
                   />
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/24 to-transparent"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[color-mix(in_srgb,var(--nimi-text-primary)_20%,transparent)] to-transparent"
                   />
                 </>
               ) : (
@@ -74,18 +74,18 @@ export function PartnerProfileLoading({
                   type="button"
                   data-testid="world-character-world-pill"
                   onClick={onOpenWorld}
-                  className="absolute right-4 top-4 z-10 inline-flex max-w-[min(360px,68%)] items-center gap-1.5 rounded-[10px] bg-black/62 px-3 py-1.5 text-white transition-colors hover:bg-black/78 focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+                  className="absolute right-4 top-4 z-10 inline-flex max-w-[min(360px,68%)] items-center gap-1.5 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-overlay)] px-3 py-1.5 text-[var(--nimi-text-primary)] shadow-[var(--nimi-elevation-base)] transition-colors hover:bg-[var(--nimi-surface-active)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
                 >
-                  <Globe aria-hidden className="h-3.5 w-3.5 shrink-0 text-white/75" />
-                  <span className="shrink-0 text-xs text-white/75">{t('SourceDetail.worldCharacter.worldPill')}</span>
-                  <span className="min-w-0 truncate text-xs font-medium text-white">{worldName}</span>
-                  <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-white/75" />
+                  <Globe aria-hidden className="h-3.5 w-3.5 shrink-0 text-[var(--nimi-text-secondary)]" />
+                  <span className="shrink-0 text-xs text-[var(--nimi-text-secondary)]">{t('SourceDetail.worldCharacter.worldPill')}</span>
+                  <span className="min-w-0 truncate text-xs font-medium text-[var(--nimi-text-primary)]">{worldName}</span>
+                  <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-[var(--nimi-text-secondary)]" />
                 </button>
               ) : null}
             </div>
           </div>
 
-          <div className="mx-auto max-w-[1120px] px-0 pb-12">
+          <div className="mx-auto max-w-[var(--nimi-home-content-max-w)] px-0 pb-12">
             <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-6 gap-y-4 pl-6 max-[760px]:grid-cols-[auto_minmax(0,1fr)] max-[720px]:pl-5">
               <div
                 data-testid="world-character-hero-avatar"
@@ -123,7 +123,7 @@ export function PartnerProfileLoading({
             <div data-testid="world-character-overview-columns" className="mt-10">
               <div
                 data-testid="world-character-reading-columns"
-                className="grid items-start gap-12 min-[960px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]"
+                className="grid items-start gap-12 @min-[820px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]"
               >
                 <div data-testid="world-character-stage-column" className="grid min-w-0 content-start gap-10">
                   <div>{sourceNotice}</div>

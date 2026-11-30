@@ -36,10 +36,10 @@ function StatCard({
     info: 'text-[var(--nimi-status-info)]',
   }[tone];
   return (
-    <div className="rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]/60 p-3">
+    <div className="rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3">
       <p className={cn('text-[length:var(--nimi-type-caption-size)] font-medium uppercase tracking-[var(--nimi-type-overline-letter-spacing)]', TOKEN_TEXT_MUTED)}>{label}</p>
-      <p className={cn('mt-1 font-mono text-base font-semibold', toneText)}>{value}</p>
-      {sub ? <p className={cn('mt-0.5 text-[length:var(--nimi-type-caption-size)]', TOKEN_TEXT_MUTED)}>{sub}</p> : null}
+      <p className={cn('mt-1 font-mono text-base font-semibold tabular-nums', toneText)}>{value}</p>
+      {sub ? <p className={cn('mt-0.5 text-[length:var(--nimi-type-caption-size)] tabular-nums', TOKEN_TEXT_MUTED)}>{sub}</p> : null}
     </div>
   );
 }
@@ -96,7 +96,7 @@ export function UsageStatsSection({
     : 0;
 
   return (
-    <Surface tone="card" className={cn(TOKEN_PANEL_CARD, 'p-5')}>
+    <Surface tone="panel" padding="none" className={cn(TOKEN_PANEL_CARD, 'min-w-0 p-5')}>
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <h3 className={cn('text-sm font-semibold', TOKEN_TEXT_PRIMARY)}>
@@ -189,9 +189,9 @@ export function UsageStatsSection({
       ) : null}
 
       {/* Records table */}
-      <div className="mt-4 overflow-hidden rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]/40">
+      <div className="mt-4 overflow-hidden rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)]">
         <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+          <table className="w-full min-w-[760px] text-xs">
             <thead>
               <tr className={cn('text-left text-[length:var(--nimi-type-caption-size)] font-medium uppercase tracking-[var(--nimi-type-overline-letter-spacing)]', TOKEN_TEXT_MUTED)}>
                 <th className="px-4 py-2.5">{t('runtimeConfig.runtime.capability', { defaultValue: 'Capability' })}</th>
@@ -244,13 +244,13 @@ export function UsageStatsSection({
                       <td className={cn('max-w-[200px] truncate px-4 py-2.5 font-mono', TOKEN_TEXT_SECONDARY)} title={r.modelId}>
                         {r.modelId || '—'}
                       </td>
-                      <td className={cn('px-4 py-2.5 font-mono', TOKEN_TEXT_PRIMARY)}>{formatNumber(r.requestCount)}</td>
-                      <td className={cn('px-4 py-2.5 font-mono', rowToneText)}>{rowSuccess.label}</td>
-                      <td className={cn('px-4 py-2.5 font-mono', TOKEN_TEXT_SECONDARY)}>{formatTokenCount(r.inputTokens)}</td>
-                      <td className={cn('px-4 py-2.5 font-mono', TOKEN_TEXT_SECONDARY)}>{formatTokenCount(r.outputTokens)}</td>
-                      <td className={cn('px-4 py-2.5 font-mono', TOKEN_TEXT_SECONDARY)}>{formatComputeMs(r.computeMs)}</td>
-                      <td className={cn('px-4 py-2.5 font-mono', TOKEN_TEXT_SECONDARY)}>{formatComputeMs(r.queueWaitMs)}</td>
-                      <td className={cn('px-4 py-2.5', TOKEN_TEXT_MUTED)}>
+                      <td className={cn('px-4 py-2.5 font-mono tabular-nums', TOKEN_TEXT_PRIMARY)}>{formatNumber(r.requestCount)}</td>
+                      <td className={cn('px-4 py-2.5 font-mono tabular-nums', rowToneText)}>{rowSuccess.label}</td>
+                      <td className={cn('px-4 py-2.5 font-mono tabular-nums', TOKEN_TEXT_SECONDARY)}>{formatTokenCount(r.inputTokens)}</td>
+                      <td className={cn('px-4 py-2.5 font-mono tabular-nums', TOKEN_TEXT_SECONDARY)}>{formatTokenCount(r.outputTokens)}</td>
+                      <td className={cn('px-4 py-2.5 font-mono tabular-nums', TOKEN_TEXT_SECONDARY)}>{formatComputeMs(r.computeMs)}</td>
+                      <td className={cn('px-4 py-2.5 font-mono tabular-nums', TOKEN_TEXT_SECONDARY)}>{formatComputeMs(r.queueWaitMs)}</td>
+                      <td className={cn('px-4 py-2.5 tabular-nums', TOKEN_TEXT_MUTED)}>
                         <Tooltip content={bucketTs} placement="top">
                           <span>{bucketTs !== '-' ? relativeTimeShort(bucketTs, i18n.formatRelativeTime) : '—'}</span>
                         </Tooltip>

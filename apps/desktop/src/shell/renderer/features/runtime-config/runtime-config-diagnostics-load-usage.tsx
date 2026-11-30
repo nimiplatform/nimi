@@ -27,7 +27,7 @@ import {
 import { GaugeRing, useCountUp } from './runtime-config-diagnostics-motion';
 import { useDesktopReducedMotion } from '../../ui/motion/desktop-motion';
 
-const METRIC_CARD_CLASS = 'rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-3';
+const METRIC_CARD_CLASS = 'rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3';
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -62,8 +62,8 @@ function ResourceLoadingSkeleton() {
     <div className="flex flex-wrap items-start justify-between gap-4">
       {Array.from({ length: 3 }).map((_, index) => (
         <div key={`resource-skeleton-${index}`} className="flex flex-col items-center gap-2">
-          <div className="h-24 w-24 animate-pulse motion-reduce:animate-none rounded-full bg-[var(--nimi-surface-panel)]" />
-          <div className="h-3 w-14 animate-pulse motion-reduce:animate-none rounded bg-[var(--nimi-surface-panel)]" />
+          <div className="h-24 w-24 animate-pulse motion-reduce:animate-none rounded-full bg-[var(--nimi-surface-card)]" />
+          <div className="h-3 w-14 animate-pulse motion-reduce:animate-none rounded bg-[var(--nimi-surface-card)]" />
         </div>
       ))}
     </div>
@@ -133,7 +133,7 @@ function TokenSplitBar({ inputTokens, outputTokens, inputLabel, outputLabel }: {
   const transition = { duration: reduced ? 0 : 0.6, ease: [0.05, 0.7, 0.1, 1] as const };
   return (
     <div className="col-span-2 pt-1">
-      <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-[var(--nimi-surface-panel)]">
+      <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-[var(--nimi-border-subtle)]">
         <motion.div
           className="absolute inset-0 origin-left bg-[var(--nimi-action-primary-bg)]"
           initial={reduced ? false : { scaleX: 0 }}
@@ -180,7 +180,7 @@ export function SystemResourcesSection() {
         {t('runtimeConfig.overview.systemResources', { defaultValue: 'System Resources' })}
       </SectionTitle>
       <div className="mt-2">
-        <Surface tone="card" className={cn(TOKEN_PANEL_CARD, 'flex flex-col p-4')}>
+        <Surface tone="panel" padding="none" className={cn(TOKEN_PANEL_CARD, 'flex flex-col p-4')}>
           {typeof resourceSnapshot?.temperatureCelsius === 'number' ? (
             <div className="mb-4 flex justify-end">
               <span className="flex items-center gap-1.5 rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-2 py-0.5 text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-secondary)]">
@@ -265,7 +265,7 @@ export function UsageEstimateSection() {
         {t('runtimeConfig.overview.usageEstimate', { defaultValue: 'Usage Estimate' })}
       </SectionTitle>
       <div className="mt-2">
-        <Surface tone="card" className={cn(TOKEN_PANEL_CARD, 'flex flex-col p-4')}>
+        <Surface tone="panel" padding="none" className={cn(TOKEN_PANEL_CARD, 'flex flex-col p-4')}>
           <div className="grid flex-1 grid-cols-2 content-start gap-2">
             <UsageMetric
               icon={<ActivityIcon />}

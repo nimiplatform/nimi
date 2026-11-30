@@ -1,7 +1,5 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@nimiplatform/kit/ui';
-import { UserRound } from 'lucide-react';
 import type { AgentCenterSession } from '@nimiplatform/kit/features/agent-center';
 import { useAppStoreApi, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { captureAccountActionScope } from '../../app-shell/providers/account-action-scope.js';
@@ -58,14 +56,4 @@ export function usePartnerAvatarAction({ session, accountId, localAgentRef, onCo
     label: t(loading || pending ? 'Common.loading' : unavailable ? `${P}.retry` : configured ? `${P}.open` : `${P}.configure`),
     trigger,
   };
-}
-
-// @nimi-authority: rule.nimi.desktop.product-surfaces.partner-activity-and-use
-export function PartnerAvatarAction({ session, accountId, localAgentRef, onConfigure }: {
-  session: AgentCenterSession; accountId: string; localAgentRef: string; onConfigure(): void;
-}) {
-  const action = usePartnerAvatarAction({ session, accountId, localAgentRef, onConfigure });
-  return <Button tone="secondary" loading={action.pending} disabled={action.loading || !action.handoffAvailable} onClick={() => { void action.trigger(); }}>
-    <UserRound size={16} />{action.label}
-  </Button>;
 }

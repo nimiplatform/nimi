@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@nimiplatform/kit/ui';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { InlineFeedback } from '../../ui/feedback/inline-feedback';
 
@@ -74,10 +75,10 @@ export function DeveloperModeToggle({
   };
 
   return (
-    <div
+    <DesktopRecessedWell
+      padding="md"
       data-testid="developer-mode-toggle"
       data-developer-mode={enabled ? 'on' : 'off'}
-      className="rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-5 shadow-sm"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
@@ -138,6 +139,6 @@ export function DeveloperModeToggle({
           </Button>
         ) : null}
       </div>
-    </div>
+    </DesktopRecessedWell>
   );
 }

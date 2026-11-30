@@ -111,11 +111,15 @@ test('character discovery stays in Worlds and pages world choices within the sel
       [...document.querySelectorAll('[role="tab"]')].map(tab => [tab.textContent, tab.getAttribute('aria-selected')]),
       [['Worlds', 'false'], ['Discover partners', 'true']],
     );
+    assert.ok(document.querySelector('[data-testid="panel:explore"][data-stage-layout="content-only"]'));
+    const charSearchClass = document.querySelector<HTMLElement>('.world-atlas-header-combined .world-atlas-search')?.className;
+    assert.ok(charSearchClass, 'character discovery renders unified explore header search');
 
     await waitFor(() => !!worldTrigger());
     await act(async () => worldTrigger()!.click());
     await waitFor(() => !!worldOption('world-1'));
     assert.equal(worldOption('world-51'), null);
+    assert.equal(document.querySelector('[data-testid="explore-character-world-popover"] .overflow-y-auto'), null);
 
     const loadMoreBtn = [...document.querySelectorAll('button')].find(button => button.textContent === 'Load more worlds');
     assert.ok(loadMoreBtn);
@@ -158,6 +162,8 @@ test('character discovery stays in Worlds and pages world choices within the sel
       [...document.querySelectorAll('[role="tab"]')].map(tab => [tab.textContent, tab.getAttribute('aria-selected')]),
       [['Worlds', 'true'], ['Discover partners', 'false']],
     );
+    const worldsSearchClass = document.querySelector<HTMLElement>('.world-atlas-header-combined .world-atlas-search')?.className;
+    assert.equal(worldsSearchClass, charSearchClass, 'toggling Worlds <-> Characters keeps identical search field styling');
   } finally {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)); });
     await act(async () => root.unmount());

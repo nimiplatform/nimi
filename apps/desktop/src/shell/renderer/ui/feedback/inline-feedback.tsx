@@ -1,4 +1,4 @@
-import { InlineAlert, cn, type FeedbackTone } from '@nimiplatform/kit/ui';
+import { IconButton, InlineAlert, cn, type FeedbackTone } from '@nimiplatform/kit/ui';
 import { CircleCheck, CircleX, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { StatusKind } from '../../app-shell/providers/app-store';
@@ -63,14 +63,14 @@ export function InlineFeedback(props: {
       className={cn('px-4 py-3', className)}
       icon={<ToneIcon className="h-4 w-4" aria-hidden />}
       action={onDismiss ? (
-        <button
-          type="button"
+        <IconButton
+          size="sm"
+          tone="ghost"
           onClick={onDismiss}
           aria-label={t('Feedback.dismiss', { defaultValue: 'Dismiss feedback' })}
-          className="-m-1.5 inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--nimi-text-muted)] transition-[transform,color,background-color] duration-150 hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
-        >
-          <X className="h-4 w-4" aria-hidden />
-        </button>
+          icon={<X className="h-4 w-4" aria-hidden />}
+          className="-m-1.5 h-7 w-7 min-h-0 rounded-[var(--nimi-radius-sm)] text-[var(--nimi-text-muted)] hover:text-[var(--nimi-text-primary)]"
+        />
       ) : undefined}
     >
       {title ? <p className={cn('text-xs font-semibold uppercase tracking-[0.06em]', tone.title)}>{title}</p> : null}

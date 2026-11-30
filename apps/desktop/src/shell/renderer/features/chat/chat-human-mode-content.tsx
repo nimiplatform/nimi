@@ -23,7 +23,7 @@ export function ChatHumanModeContent({
   onCloseSettings,
   onSetupAction,
   onSelectTarget,
-  railReserved = true,
+  railReserved = false,
 }: ChatHumanModeContentProps) {
   const homeChat = useHomeChatPosition();
   const { t } = useTranslation();

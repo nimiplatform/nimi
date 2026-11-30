@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowUpRight, Check, ChevronDown, Copy, Globe2, RefreshCw, X } from 'lucide-react';
-import { Button, NimiText, Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@nimiplatform/kit/ui';
+import { Button, IconButton, NimiText, Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@nimiplatform/kit/ui';
+import { DesktopUnifiedStageLayout } from '../../components/desktop-unified-stage-shell.js';
 import { PageShell } from './settings-layout-components.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { InlineFeedback } from '../../ui/feedback/inline-feedback.js';
@@ -114,50 +115,55 @@ function ConnectionsHeaderActions() {
       >
         {entry ? (
           <PopoverAnchor asChild>
-            <div className="inline-flex h-9 items-stretch overflow-hidden rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] shadow-[var(--nimi-elevation-base)]">
-              <button
-                type="button"
+            <div className="inline-flex items-stretch overflow-hidden rounded-[var(--nimi-radius-action)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]">
+              <Button
+                tone="ghost"
+                size="sm"
                 disabled={opening}
                 onClick={() => void openManager()}
-                className="inline-flex items-center gap-1.5 pl-3.5 pr-2.5 text-[0.8125rem] font-medium text-[var(--nimi-text-primary)] transition-[transform,background-color] duration-150 hover:bg-[var(--nimi-action-ghost-hover)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--nimi-focus-ring-color)] disabled:opacity-50"
+                className="rounded-none border-0 pr-2.5 pl-3"
+                leadingIcon={(
+                  <Globe2
+                    size={14}
+                    className={entry.localOnly ? 'text-[var(--nimi-status-warning)]' : 'text-[var(--nimi-action-primary-bg)]'}
+                    aria-hidden="true"
+                  />
+                )}
+                trailingIcon={<ArrowUpRight size={13} className="text-[var(--nimi-text-muted)]" aria-hidden="true" />}
               >
-                <Globe2
-                  size={14}
-                  className={entry.localOnly ? 'text-[var(--nimi-status-warning)]' : 'text-[var(--nimi-action-primary-bg)]'}
-                  aria-hidden="true"
-                />
                 <span>{opening ? (zh ? '正在打开…' : 'Opening…') : zh ? '网页管理端' : 'Web manager'}</span>
                 {entry.localOnly ? (
                   <span className="rounded-full bg-[var(--nimi-status-warning-soft-bg)] px-1.5 py-0.5 text-[0.6875rem] font-medium leading-none text-[var(--nimi-status-warning-soft-text)]">
                     {zh ? '开发预览' : 'Dev preview'}
                   </span>
                 ) : null}
-                <ArrowUpRight size={13} className="text-[var(--nimi-text-muted)]" aria-hidden="true" />
-              </button>
+              </Button>
               <PopoverTrigger asChild>
-                <button
-                  type="button"
+                <IconButton
+                  tone="ghost"
+                  size="sm"
                   aria-label={zh ? '查看网页管理端地址与说明' : 'View web manager details and address'}
-                  className="inline-flex items-center border-l border-[var(--nimi-border-subtle)] px-2.5 text-[var(--nimi-text-secondary)] transition-[transform,background-color,color] duration-150 hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--nimi-focus-ring-color)]"
-                >
-                  <ChevronDown
-                    size={13}
-                    className={`transition-transform duration-150 ${popoverOpen ? 'rotate-180' : ''}`}
-                    aria-hidden="true"
-                  />
-                </button>
+                  className="rounded-none border-l border-[var(--nimi-border-subtle)] px-2 text-[var(--nimi-text-secondary)]"
+                  icon={(
+                    <ChevronDown
+                      size={13}
+                      className={`transition-transform duration-150 ${popoverOpen ? 'rotate-180' : ''}`}
+                      aria-hidden="true"
+                    />
+                  )}
+                />
               </PopoverTrigger>
             </div>
           </PopoverAnchor>
         ) : (
           <PopoverTrigger asChild>
-            <button
-              type="button"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3.5 text-[0.8125rem] font-medium text-[var(--nimi-text-secondary)] shadow-[var(--nimi-elevation-base)] transition-[transform,background-color,color] duration-150 hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
+            <Button
+              tone="secondary"
+              size="sm"
+              leadingIcon={<Globe2 size={14} className="text-[var(--nimi-text-muted)]" aria-hidden="true" />}
             >
-              <Globe2 size={14} className="text-[var(--nimi-text-muted)]" aria-hidden="true" />
-              <span>{zh ? '网页管理端' : 'Web manager'}</span>
-            </button>
+              {zh ? '网页管理端' : 'Web manager'}
+            </Button>
           </PopoverTrigger>
         )}
 
@@ -165,7 +171,7 @@ function ConnectionsHeaderActions() {
           align="end"
           side="bottom"
           sideOffset={10}
-          className="w-[336px] space-y-3.5 rounded-[18px] border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-overlay)] p-4 shadow-[var(--nimi-elevation-floating)]"
+          className="w-[336px] space-y-3.5 rounded-[var(--nimi-radius-md)] border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-overlay)] p-4 shadow-[var(--nimi-elevation-floating)]"
         >
           <div role="dialog" aria-label={zh ? '网页管理端' : 'Web manager'} className="space-y-3.5">
             <div className="space-y-1">
@@ -196,14 +202,13 @@ function ConnectionsHeaderActions() {
                     </span>
                   ) : null}
                 </div>
-                <button
-                  type="button"
+                <IconButton
+                  tone="ghost"
+                  size="sm"
                   onClick={() => setPopoverOpen(false)}
                   aria-label={zh ? '关闭' : 'Close'}
-                  className="rounded-full p-1 text-[var(--nimi-text-muted)] transition-[transform,background-color,color] duration-150 hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
-                >
-                  <X size={13} aria-hidden="true" />
-                </button>
+                  icon={<X size={13} aria-hidden="true" />}
+                />
               </div>
               <NimiText role="helper" className="leading-relaxed">
                 {webHelperText}
@@ -212,23 +217,24 @@ function ConnectionsHeaderActions() {
 
             {entry ? (
               <>
-                <div className="space-y-1 rounded-xl bg-[var(--nimi-surface-panel)] px-3 py-2.5">
+                <div className="space-y-1 rounded-[var(--nimi-radius-md)] bg-[var(--nimi-surface-panel)] px-3 py-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-medium text-[var(--nimi-text-muted)]">
                       {zh ? '入口地址' : 'Entry address'}
                     </span>
-                    <button
-                      type="button"
+                    <Button
+                      tone="ghost"
+                      size="sm"
                       onClick={() => void copyEntryUrl()}
-                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-[var(--nimi-text-secondary)] transition-[transform,background-color,color] duration-150 hover:bg-[var(--nimi-surface-card)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
-                    >
-                      {copied ? (
+                      className="min-h-6 px-2 text-xs"
+                      leadingIcon={copied ? (
                         <Check size={12} className="text-[var(--nimi-status-success)]" aria-hidden="true" />
                       ) : (
                         <Copy size={12} aria-hidden="true" />
                       )}
-                      <span>{copied ? (zh ? '已复制' : 'Copied') : zh ? '复制' : 'Copy'}</span>
-                    </button>
+                    >
+                      {copied ? (zh ? '已复制' : 'Copied') : zh ? '复制' : 'Copy'}
+                    </Button>
                   </div>
                   <div className="font-mono text-xs leading-relaxed break-all select-all text-[var(--nimi-text-secondary)]">
                     {entry.url}
@@ -237,7 +243,7 @@ function ConnectionsHeaderActions() {
 
                 <Button
                   tone="primary"
-                  className="w-full justify-center rounded-xl"
+                  className="w-full justify-center"
                   loading={opening}
                   trailingIcon={<ArrowUpRight size={14} aria-hidden="true" />}
                   onClick={() => void openManager()}
@@ -272,16 +278,21 @@ function ConnectionsHeaderActions() {
         </PopoverContent>
       </Popover>
 
-      <button
-        type="button"
+      <IconButton
+        tone="secondary"
+        size="sm"
         disabled={refreshing}
         onClick={() => void refreshAll()}
         title={zh ? '刷新状态' : 'Refresh status'}
         aria-label={zh ? '刷新状态' : 'Refresh status'}
-        className="inline-flex size-9 items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-secondary)] shadow-[var(--nimi-elevation-base)] transition-[transform,background-color,color] duration-150 hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] disabled:opacity-50"
-      >
-        <RefreshCw size={15} className={refreshing ? 'animate-spin motion-reduce:animate-none text-[var(--nimi-action-primary-bg)]' : ''} aria-hidden="true" />
-      </button>
+        icon={(
+          <RefreshCw
+            size={15}
+            className={refreshing ? 'animate-spin motion-reduce:animate-none text-[var(--nimi-action-primary-bg)]' : ''}
+            aria-hidden="true"
+          />
+        )}
+      />
     </div>
   );
 }
@@ -292,17 +303,20 @@ export function ConnectionsPanel() {
   const zh = i18n.language.startsWith('zh');
 
   return (
-    <PageShell
-      title={t('Navigation.connections')}
-      description={
-        zh
-          ? '管理本机远程直连，决定哪些外部应用可以访问你的服务。'
-          : 'Manage direct remote access on this PC and decide which external applications can connect.'
-      }
-      status={<ConnectionsHeaderActions />}
-      contentClassName="mx-auto max-w-[840px] gap-6 px-6 py-7 lg:px-8"
-    >
-      <HomePrimaryRuntime />
-    </PageShell>
+    <DesktopUnifiedStageLayout data-testid="panel:connections">
+      <PageShell
+        headingAs="h1"
+        title={t('Navigation.connections')}
+        description={
+          zh
+            ? '管理本机远程直连，决定哪些外部应用可以访问你的服务。'
+            : 'Manage direct remote access on this PC and decide which external applications can connect.'
+        }
+        status={<ConnectionsHeaderActions />}
+        contentClassName="gap-5"
+      >
+        <HomePrimaryRuntime />
+      </PageShell>
+    </DesktopUnifiedStageLayout>
   );
 }

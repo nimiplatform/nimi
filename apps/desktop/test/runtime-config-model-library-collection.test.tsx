@@ -580,7 +580,7 @@ test('View all opens the collection list, and back returns to the preview above 
 
     // A requirement row opens that item, and back retraces each step.
     await click(document.querySelector('[data-collection-item="model:z-image-turbo-local"]'));
-    const heading = () => document.querySelector('[data-testid="model-library-nimi-detail"] h1')?.textContent;
+    const heading = () => document.querySelector('[data-testid="model-library-nimi-detail"] h2')?.textContent;
     assert.equal(heading(), 'Z-Image Turbo');
     await click(document.querySelector('[data-requirement-item="part:sha256:z-vae"]'));
     assert.equal(heading(), 'VAE');

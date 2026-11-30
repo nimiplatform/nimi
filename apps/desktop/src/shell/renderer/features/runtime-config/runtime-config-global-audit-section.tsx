@@ -462,7 +462,7 @@ export function GlobalAuditSection({
   const i18n = useDesktopI18nResource();
   const { t } = useTranslation();
   return (
-    <Surface tone="card" className={cn(TOKEN_PANEL_CARD, 'min-w-0 max-w-full overflow-hidden p-5')}>
+    <Surface tone="panel" padding="none" className={cn(TOKEN_PANEL_CARD, 'min-w-0 max-w-full overflow-hidden p-5')}>
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <h3 className={cn('text-sm font-semibold', TOKEN_TEXT_PRIMARY)}>
@@ -528,7 +528,7 @@ export function GlobalAuditSection({
       </div>
 
       {/* Event List */}
-      <div className="mt-4 min-w-0 overflow-hidden rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]/40">
+      <div className="mt-4 min-w-0 overflow-hidden rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)]">
         <ScrollArea
           className="min-w-0 max-h-[max(12rem,calc(100cqh-34rem))]"
           viewportClassName="min-w-0 max-h-[max(12rem,calc(100cqh-34rem))]"

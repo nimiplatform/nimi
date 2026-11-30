@@ -230,7 +230,7 @@ export function RuntimeProfileQuickStart(props: {
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--nimi-surface-subtle)] text-[var(--nimi-text-muted)]">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-muted)]">
               <CircleDashed size={18} strokeWidth={1.8} aria-hidden="true" />
             </span>
             <div className="min-w-0 space-y-1">
@@ -352,7 +352,7 @@ function OverviewActivityStrip(props: {
                 }`}
               >
                 {isPreparing ? (
-                  <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+                  <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
                 ) : (
                   <CircleAlert size={16} aria-hidden="true" />
                 )}
@@ -488,7 +488,7 @@ function MultiModalStarterSection(props: {
 
       {props.onOpenRecommendations || props.onImportProfile || props.onOpenCloudServices ? (
         <div
-          className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-subtle)] px-3.5 py-2.5 text-xs text-[var(--nimi-text-secondary)]"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3.5 py-2.5 text-xs text-[var(--nimi-text-secondary)]"
           data-testid="ai-starter-footer"
         >
           <span>{t('runtimeConfig.quickStart.starterFooterNote')}</span>
@@ -829,7 +829,7 @@ function ReadyCapabilityItem(props: {
   return (
     <button
       type="button"
-      className="group flex min-w-0 flex-col justify-center rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3 py-2.5 text-left transition-colors hover:border-[var(--nimi-border-strong)] hover:bg-[color-mix(in_srgb,var(--nimi-surface-active)_35%,var(--nimi-surface-panel))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-action-primary-bg)]"
+      className="group flex min-w-0 flex-col justify-center rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2.5 text-left transition-colors hover:border-[var(--nimi-border-strong)] hover:bg-[color-mix(in_srgb,var(--nimi-surface-active)_35%,var(--nimi-surface-card))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-action-primary-bg)]"
       data-ready-capability={entry.id}
       aria-label={t('runtimeConfig.quickStart.viewCapability', { capability: label })}
       onClick={() => props.onOpenCapability(entry.id)}
@@ -866,7 +866,7 @@ function ReadyCapabilityItem(props: {
               : t('runtimeConfig.quickStart.otherConfiguration')}
           </span>
           <span className="flex items-start gap-1.5">
-            <LoaderCircle size={12} aria-hidden="true" className="mt-0.5 shrink-0 animate-spin text-[var(--nimi-status-info)]" />
+            <LoaderCircle size={12} aria-hidden="true" className="mt-0.5 shrink-0 animate-spin motion-reduce:animate-none text-[var(--nimi-status-info)]" />
             <span>{t(`runtimeConfig.setupTask.status.${candidateTask.status}`)}</span>
           </span>
         </span>

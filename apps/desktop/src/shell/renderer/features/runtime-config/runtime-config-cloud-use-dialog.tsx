@@ -76,9 +76,10 @@ export function CloudConnectorUseDialog(props: {
   };
   return <OverlayShell
     open kind="dialog" size="md" onClose={dismiss}
+    closeLabel={t('Common.close')}
     title={<span className="block text-xl font-semibold leading-snug tracking-tight">{t('runtimeConfig.cloudWorkspace.chooseOwner')}</span>}
-    dataTestId="cloud-use-dialog"
-    panelClassName="flex max-h-[90vh] flex-col overflow-hidden rounded-2xl"
+    data-testid="cloud-use-dialog"
+    panelClassName="overflow-hidden"
     contentClassName="flex min-h-0 flex-1 flex-col gap-5 pb-5 pt-3"
   >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">

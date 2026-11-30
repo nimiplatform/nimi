@@ -14,33 +14,33 @@ packs:
     pack_kind: foundation
     source_rule: P-DESIGN-002
     values:
-      surface.app_background: "#f5f7fa"
-      surface.canvas: "#f5f7fa"
-      surface.panel: "#f8f9fb"
+      surface.app_background: "#f1f6fb"
+      surface.canvas: "#f1f6fb"
+      surface.panel: "#f6f9fc"
       surface.card: "#ffffff"
       surface.hero: linear-gradient(160deg, rgba(255,255,255,0.96), rgba(229,244,250,0.9))
       surface.overlay: rgba(255,255,255,0.98)
-      text.primary: "#111827"
-      text.secondary: "#4b5563"
-      text.muted: "#6b7280"
+      text.primary: "#0f172a"
+      text.secondary: "#475569"
+      text.muted: "#5b6678"
       text.inverse: "#ffffff"
       action.secondary_bg: "#ffffff"
       action.secondary_border: rgba(226,232,240,0.9)
-      action.secondary_text: "#111827"
+      action.secondary_text: "#0f172a"
       overlay.backdrop: rgba(15,23,42,0.18)
       overlay.scrim_modal: rgba(15,23,42,0.40)
-      sidebar.canvas: "#f8f9fb"
-      sidebar.border: rgba(226,232,240,0.92)
+      sidebar.canvas: "#fafcfe"
+      sidebar.border: "#edf1f5"
       sidebar.header_height: 56px
-      sidebar.item_default: "#4b5563"
-      sidebar.section_label: "#6b7280"
+      sidebar.item_default: "#475569"
+      sidebar.section_label: "#5b6678"
       sidebar.search: rgba(255,255,255,0.98)
       sidebar.resize_handle: rgba(148,163,184,0.22)
       field.bg: "#ffffff"
       field.border: rgba(226,232,240,0.9)
-      field.text: "#111827"
-      field.placeholder: "#4b5563"
-      status.neutral: "#4b5563"
+      field.text: "#0f172a"
+      field.placeholder: "#5b6678"
+      status.neutral: "#475569"
       status.success: "#16a34a"
       status.warning: "#d97706"
       status.danger: "#dc2626"
@@ -196,8 +196,8 @@ packs:
       ambient.mesh.color_2: rgba(221,214,254,0.30)
       ambient.mesh.color_3: rgba(252,231,243,0.35)
       ambient.mesh.color_4: rgba(153,221,243,0.22)
-      ambient.mesh.base_start: "#f8fafc"
-      ambient.mesh.base_end: "#f1f5f9"
+      ambient.mesh.base_start: "#f5f9fd"
+      ambient.mesh.base_end: "#eef4fa"
       typography.body.cjk_line_height: "1.7"
       typography.body.cjk_letter_spacing: 0.02em
       typography.body_sm.cjk_line_height: "1.6"
@@ -210,10 +210,10 @@ packs:
     pack_kind: foundation
     source_rule: P-DESIGN-002
     values:
-      surface.app_background: "#081019"
+      surface.app_background: "#0b1220"
       surface.canvas: "#0b1220"
-      surface.panel: "#111827"
-      surface.card: "#162033"
+      surface.panel: "#162033"
+      surface.card: "#111827"
       surface.hero: linear-gradient(160deg, rgba(17,24,39,0.96), rgba(15,23,42,0.9))
       surface.overlay: rgba(15,23,42,0.96)
       text.primary: "#f8fafc"
@@ -225,7 +225,7 @@ packs:
       action.secondary_text: "#e2e8f0"
       overlay.backdrop: rgba(2,6,23,0.64)
       overlay.scrim_modal: rgba(0,0,0,0.60)
-      sidebar.canvas: rgba(11,18,32,0.92)
+      sidebar.canvas: "#0e1626"
       sidebar.border: rgba(148,163,184,0.16)
       sidebar.header_height: 56px
       sidebar.item_default: "#cbd5e1"

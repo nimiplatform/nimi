@@ -139,7 +139,8 @@ export function ProductUpdateProvider({ children }: PropsWithChildren) {
       confirmLabel={t('ProductUpdate.restart')} cancelLabel={t('ProductUpdate.later')} confirmTone="primary"
       onConfirm={() => { void install(); }} onClose={() => setConfirmedRelease(null)} />
     <OverlayShell open={feedbackOpen || completed} size="sm" data-testid="product-update-dialog"
-      onClose={closeFeedback} title={t(completed ? 'ProductUpdate.completedTitle'
+      onClose={closeFeedback} closeLabel={t('Common.close', { defaultValue: 'Close' })}
+      title={t(completed ? 'ProductUpdate.completedTitle'
         : !busy && !attention && status?.phase === 'current' ? 'ProductUpdate.currentTitle' : 'ProductUpdate.check')}
       footer={<div className="flex justify-end gap-3">
         {status?.maintenanceAvailable ? <ProductRetentionDialog port={port} disabled={busy} /> : null}

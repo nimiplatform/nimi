@@ -230,7 +230,7 @@ test('Nimi Access recognizes integration consumption and preserves unknown decla
   const values = {
     window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
     HTMLElement: dom.window.HTMLElement, HTMLButtonElement: dom.window.HTMLButtonElement,
-    HTMLInputElement: dom.window.HTMLInputElement, Element: dom.window.Element,
+    HTMLInputElement: dom.window.HTMLInputElement, HTMLFormElement: dom.window.HTMLFormElement, Element: dom.window.Element,
     Node: dom.window.Node, NodeFilter: dom.window.NodeFilter,
     DocumentFragment: dom.window.DocumentFragment, MutationObserver: dom.window.MutationObserver,
     CustomEvent: dom.window.CustomEvent, Event: dom.window.Event,
@@ -305,7 +305,7 @@ test('automatic update prompts wait until the current install confirmation close
   const values = {
     window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
     HTMLElement: dom.window.HTMLElement, HTMLButtonElement: dom.window.HTMLButtonElement,
-    HTMLInputElement: dom.window.HTMLInputElement, Element: dom.window.Element,
+    HTMLInputElement: dom.window.HTMLInputElement, HTMLFormElement: dom.window.HTMLFormElement, Element: dom.window.Element,
     Node: dom.window.Node, NodeFilter: dom.window.NodeFilter,
     DocumentFragment: dom.window.DocumentFragment, MutationObserver: dom.window.MutationObserver,
     CustomEvent: dom.window.CustomEvent, Event: dom.window.Event,
@@ -1430,7 +1430,7 @@ test('Apps home attention surfaces blocked External routes and links to External
   const values = {
     window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
     HTMLElement: dom.window.HTMLElement, HTMLButtonElement: dom.window.HTMLButtonElement,
-    HTMLInputElement: dom.window.HTMLInputElement, Element: dom.window.Element,
+    HTMLInputElement: dom.window.HTMLInputElement, HTMLFormElement: dom.window.HTMLFormElement, Element: dom.window.Element,
     Node: dom.window.Node, NodeFilter: dom.window.NodeFilter,
     DocumentFragment: dom.window.DocumentFragment, MutationObserver: dom.window.MutationObserver,
     CustomEvent: dom.window.CustomEvent, Event: dom.window.Event,

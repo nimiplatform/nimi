@@ -10,6 +10,7 @@
  * export stay Support-owned.
  */
 
+import { useEffect, useRef } from 'react';
 import { useHomeDestination, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useTranslation } from 'react-i18next';
 import { NimiTabs, Surface, cn } from '@nimiplatform/kit/ui';
@@ -57,9 +58,14 @@ export function AdvancedDiagnosticsPage({ model }: AdvancedDiagnosticsPageProps)
   const auditData = useGlobalAuditData(true);
   const navigation = useHomeNavigation();
   const pane = useHomeDestination().runtime?.pane ?? 'services';
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    rootRef.current?.closest('[data-radix-scroll-area-viewport]')?.scrollTo({ top: 0, left: 0 });
+  }, [pane]);
 
   return (
-    <div className="min-w-0 space-y-6" data-testid="runtime-advanced-diagnostics">
+    <div ref={rootRef} className="min-w-0 space-y-6" data-testid="runtime-advanced-diagnostics">
       <RuntimePageHeader
         title={t('runtimeConfig.nav.advancedDiagnostics', { defaultValue: 'Advanced & Diagnostics' })}
         description={t('runtimeConfig.advanced.description', {
@@ -80,7 +86,7 @@ export function AdvancedDiagnosticsPage({ model }: AdvancedDiagnosticsPageProps)
       </div>
 
       {pane === 'services' ? (
-        <div data-testid={E2E_IDS.runtimeAdvancedPane('services')} className="grid gap-4">
+        <div data-testid={E2E_IDS.runtimeAdvancedPane('services')} className="grid min-w-0 gap-4 [&>*]:min-w-0">
           <RuntimeDaemonServiceCard model={model} />
           <RuntimeSharedComponentsPanel
             writesDisabled={model.runtimeWritesDisabled}
@@ -95,7 +101,7 @@ export function AdvancedDiagnosticsPage({ model }: AdvancedDiagnosticsPageProps)
             stale={auditData.healthStale}
             onRefresh={() => void auditData.loadHealth()}
           />
-          <details className="rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-4 text-xs text-[var(--nimi-text-secondary)]">
+          <details className={cn(TOKEN_PANEL_CARD, 'p-4 text-xs text-[var(--nimi-text-secondary)]')}>
             <summary className="cursor-pointer font-semibold text-[var(--nimi-text-primary)]">
               {t('runtimeConfig.environment.runtimeTechnicalStatus', { defaultValue: 'Runtime technical status' })}
             </summary>
@@ -107,7 +113,7 @@ export function AdvancedDiagnosticsPage({ model }: AdvancedDiagnosticsPageProps)
       ) : null}
 
       {pane === 'activity' ? (
-        <div data-testid={E2E_IDS.runtimeAdvancedPane('activity')} className="grid gap-4">
+        <div data-testid={E2E_IDS.runtimeAdvancedPane('activity')} className="grid min-w-0 gap-4 [&>*]:min-w-0">
           <UsageEstimateSection />
           <GlobalAuditSection
             events={auditData.auditEvents}
@@ -134,10 +140,10 @@ export function AdvancedDiagnosticsPage({ model }: AdvancedDiagnosticsPageProps)
       ) : null}
 
       {pane === 'access' ? (
-        <div data-testid={E2E_IDS.runtimeAdvancedPane('access')} className="grid gap-4">
+        <div data-testid={E2E_IDS.runtimeAdvancedPane('access')} className="grid min-w-0 gap-4 [&>*]:min-w-0">
           <ExternalAgentAccessPanel />
           <DelegatedCapabilityControlPanel />
-          <Surface tone="card" className={cn(TOKEN_PANEL_CARD, 'flex items-center justify-between gap-3 px-4 py-3')}>
+          <Surface tone="panel" padding="none" className={cn(TOKEN_PANEL_CARD, 'flex items-center justify-between gap-3 px-4 py-3')}>
             <p className={cn('text-xs', TOKEN_TEXT_MUTED)}>
               {t('runtimeConfig.overview.vaultEntries', { defaultValue: 'Vault Entries' })}
             </p>
@@ -151,7 +157,7 @@ export function AdvancedDiagnosticsPage({ model }: AdvancedDiagnosticsPageProps)
       ) : null}
 
       {pane === 'data' ? (
-        <div data-testid={E2E_IDS.runtimeAdvancedPane('data')}>
+        <div data-testid={E2E_IDS.runtimeAdvancedPane('data')} className="min-w-0">
           <EnvironmentDataTab />
         </div>
       ) : null}

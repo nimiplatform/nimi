@@ -133,10 +133,10 @@ export function HomeAttentionStrip({
           <div
             key={execution.attemptId}
             data-testid={`home-active-execution:${execution.attemptId}`}
-            className="flex min-w-0 items-center justify-between gap-3 rounded-2xl bg-[var(--nimi-home-porcelain-card)] px-4 py-2.5 text-xs shadow-[var(--nimi-home-porcelain-shadow)]"
+            className="flex min-w-0 items-center justify-between gap-3 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-4 py-2.5 text-xs"
           >
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-xl bg-[var(--nimi-home-soft-well)] text-[var(--nimi-action-primary-bg)]">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-action-primary-bg)]">
                 {execution.parentWorkId ? <Layers3 size={14} aria-hidden="true" /> : <Activity size={14} aria-hidden="true" />}
               </span>
               <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -167,7 +167,7 @@ export function HomeAttentionStrip({
           <div
             key={item.id}
             data-testid={`home-active-download:${item.id}`}
-            className="flex min-w-0 flex-col gap-1.5 rounded-2xl bg-[var(--nimi-home-porcelain-card)] px-4 py-2.5 text-xs shadow-[var(--nimi-home-porcelain-shadow)]"
+            className="flex min-w-0 flex-col gap-1.5 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-4 py-2.5 text-xs"
           >
             <div className="flex min-w-0 items-start justify-between gap-2.5">
               <span className="flex min-w-0 flex-1 items-start gap-2 pt-0.5">

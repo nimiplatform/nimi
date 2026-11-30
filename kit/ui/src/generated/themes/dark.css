@@ -3,10 +3,10 @@
 
 @layer nimi-theme.foundation {
 .dark, :root[data-nimi-scheme="dark"], [data-nimi-scheme="dark"] {
-  --nimi-app-background: #081019;
+  --nimi-app-background: #0b1220;
   --nimi-surface-canvas: #0b1220;
-  --nimi-surface-panel: #111827;
-  --nimi-surface-card: #162033;
+  --nimi-surface-panel: #162033;
+  --nimi-surface-card: #111827;
   --nimi-surface-hero: linear-gradient(160deg, rgba(17,24,39,0.96), rgba(15,23,42,0.9));
   --nimi-surface-overlay: rgba(15,23,42,0.96);
   --nimi-surface-card-promoted-glass-elevated: rgba(45,52,68,0.48);
@@ -20,7 +20,7 @@
   --nimi-action-secondary-text: #e2e8f0;
   --nimi-overlay-backdrop: rgba(2,6,23,0.64);
   --nimi-scrim-modal: rgba(0,0,0,0.60);
-  --nimi-sidebar-canvas: rgba(11,18,32,0.92);
+  --nimi-sidebar-canvas: #0e1626;
   --nimi-sidebar-border: rgba(148,163,184,0.16);
   --nimi-sidebar-header-height: 56px;
   --nimi-sidebar-item-default: #cbd5e1;

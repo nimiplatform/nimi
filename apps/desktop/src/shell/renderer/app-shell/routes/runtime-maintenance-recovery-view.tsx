@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { ConfirmDialog } from '@nimiplatform/kit/ui';
+import { Button, ConfirmDialog } from '@nimiplatform/kit/ui';
 import { SupportDegradedEntry } from '../../features/support/support-degraded-entry.js';
 import type { ProductControlMaintenanceReplacementProjection } from '../../bridge/runtime-bridge/product-control.js';
 
@@ -27,8 +27,6 @@ export type RuntimeMaintenanceRecoveryViewProps = {
   readonly onCancel: () => void;
   readonly onReopen: () => void;
 };
-
-const PRIMARY_BUTTON = 'inline-flex items-center justify-center rounded-full bg-[var(--nimi-action-primary-bg)] px-6 py-2.5 text-sm font-medium text-[var(--nimi-action-primary-text)] transition-[transform,background-color] duration-150 hover:bg-[var(--nimi-action-primary-bg-hover)] active:scale-[0.97] focus:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--nimi-surface-canvas)] disabled:cursor-not-allowed disabled:opacity-60';
 
 /**
  * Maps the typed replacement outcome to the next page state. The Runtime
@@ -97,20 +95,20 @@ export function RuntimeMaintenanceRecoveryContent(props: RuntimeMaintenanceRecov
         <div className="flex flex-wrap items-center justify-center gap-2">
           {committed ? (
             props.phase === 'relaunching' ? null : (
-              <button type="button" data-testid="runtime-maintenance-reopen" className={PRIMARY_BUTTON} onClick={props.onReopen}>
+              <Button type="button" tone="primary" data-testid="runtime-maintenance-reopen" onClick={props.onReopen}>
                 {t('Bootstrap.maintenanceReopen')}
-              </button>
+              </Button>
             )
           ) : (
-            <button
+            <Button
               type="button"
+              tone="primary"
               data-testid="runtime-maintenance-choose-folder"
-              className={PRIMARY_BUTTON}
               disabled={busy}
               onClick={props.onChooseFolder}
             >
               {t('Bootstrap.maintenanceChooseFolder')}
-            </button>
+            </Button>
           )}
           <SupportDegradedEntry recovery={{ title: t('Support.runtimeMaintenance'), detail: props.reasonCode, actionLabel: t(committed ? 'Bootstrap.maintenanceReopen' : 'Bootstrap.maintenanceChooseFolder'), onAction: committed ? props.onReopen : props.onChooseFolder, busy }} />
         </div>

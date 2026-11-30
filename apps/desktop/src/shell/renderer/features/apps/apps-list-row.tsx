@@ -103,10 +103,8 @@ export function AppRunStatusText({
   ) : statusNode;
 }
 
-// App Store capsule action: tinted primary fill, no border, pill radius. The
-// failed state keeps the plain bordered secondary look so the retry read as a
-// corrective action instead of a launch affordance.
-const launchCapsuleClassName = 'rounded-full border-transparent bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_12%,transparent)] px-4 text-[var(--nimi-action-primary-bg)] hover:border-transparent hover:bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_18%,transparent)] hover:shadow-none';
+// Standard Kit button radius with soft primary tint for quick launch/update actions.
+const launchCapsuleClassName = 'border-transparent bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_12%,transparent)] px-4 text-[var(--nimi-action-primary-bg)] hover:border-transparent hover:bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_18%,transparent)] hover:shadow-none';
 
 export function AppRowActionButton({
   entry,

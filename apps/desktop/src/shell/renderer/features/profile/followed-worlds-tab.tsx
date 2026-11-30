@@ -1,3 +1,5 @@
+import { InlineAlert } from '@nimiplatform/kit/ui';
+import { Heart } from 'lucide-react';
 import { useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -34,13 +36,13 @@ export function FollowedWorldsTab() {
     return (
       <div
         data-testid="profile-followed-worlds-empty"
-        className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-[var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-surface-card)_50%,transparent)] px-6 py-12 text-center"
+        className="flex flex-col items-center justify-center gap-2 px-4 py-6 text-center"
       >
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-[var(--nimi-text-muted)]">
-          <path d="M19.5 12.572 12 20l-7.5-7.428A5 5 0 1 1 12 6.006a5 5 0 1 1 7.5 6.566z" />
-        </svg>
-        <div className="text-[15px] font-semibold text-[var(--nimi-text-primary)]">{t('Profile.followedWorldsEmptyTitle')}</div>
-        <div className="max-w-[360px] text-[12.5px] leading-relaxed text-[var(--nimi-text-secondary)]">{t('Profile.followedWorldsEmptyBody')}</div>
+        <div className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-muted)]">
+          <Heart size={20} aria-hidden="true" />
+        </div>
+        <div className="text-[14px] font-semibold text-[var(--nimi-text-primary)]">{t('Profile.followedWorldsEmptyTitle')}</div>
+        <div className="max-w-[360px] text-xs leading-relaxed text-[var(--nimi-text-secondary)]">{t('Profile.followedWorldsEmptyBody')}</div>
         {followed.error ? (
           <div className="text-xs font-medium text-[var(--nimi-status-danger)]">{t('World.atlas.followed.error')}</div>
         ) : null}
@@ -54,20 +56,16 @@ export function FollowedWorldsTab() {
 
   if (summaries.error && !summaries.worlds.length) {
     return (
-      <div className="rounded-2xl border border-[var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-surface-card)_50%,transparent)] px-6 py-10 text-center text-sm font-medium text-[var(--nimi-status-danger)]">
+      <InlineAlert tone="danger">
         {t('Profile.followedWorldsLoadError')}
-      </div>
+      </InlineAlert>
     );
   }
 
   return (
     <div
       data-testid="profile-followed-worlds-grid"
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
-        gap: 12,
-      }}
+      className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3"
     >
       {summaries.worlds.map((world) => (
         <CompactWorldCard

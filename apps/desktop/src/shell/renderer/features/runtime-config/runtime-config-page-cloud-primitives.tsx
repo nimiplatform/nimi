@@ -142,19 +142,19 @@ export function CloudEmptyState({
 }) {
   return (
     <section
-      className="flex min-h-[320px] flex-col items-center justify-center px-6 py-12 text-center"
+      className="flex min-h-[240px] flex-col items-center justify-center px-6 py-8 text-center"
       data-testid="cloud-empty-state"
     >
-      <span className="flex size-16 items-center justify-center rounded-[20px] bg-[var(--nimi-surface-card)] text-[var(--nimi-action-primary-bg)] shadow-[var(--nimi-elevation-base)]">
-        <CloudIcon className="h-7 w-7" />
+      <span className="flex size-12 items-center justify-center rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] text-[var(--nimi-action-primary-bg)] shadow-none">
+        <CloudIcon className="h-6 w-6" />
       </span>
-      <h2 className="mt-5 text-lg font-semibold tracking-tight text-[var(--nimi-text-primary)]">
+      <h2 className="mt-4 text-base font-semibold tracking-tight text-[var(--nimi-text-primary)]">
         {t('runtimeConfig.product.cloudEmptyTitle')}
       </h2>
-      <p className="mt-2 max-w-md text-sm text-[var(--nimi-text-secondary)]">
+      <p className="mt-1.5 max-w-md text-sm text-[var(--nimi-text-secondary)]">
         {t('runtimeConfig.product.cloudEmptyBody')}
       </p>
-      <div className="mt-6">
+      <div className="mt-5">
         <Button variant="primary" onClick={onAddConnector} icon={<PlusIcon />}>
           {t('runtimeConfig.cloud.addConnector', { defaultValue: 'Add' })}
         </Button>

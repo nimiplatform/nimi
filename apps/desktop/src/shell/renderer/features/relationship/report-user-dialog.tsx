@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button, Checkbox, FieldShell, InlineAlert, OverlayShell, ScrollShell, SelectField, TextareaField } from '@nimiplatform/kit/ui';
 import type { RealmModel } from '@nimiplatform/sdk/realm';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +14,7 @@ const REASONS: RealmModel<'ReportReason'>[] = ['SPAM', 'NSFW', 'HATE_SPEECH', 'S
 // @nimi-authority: rule.nimi.desktop.product-surfaces.r030
 export function ReportUserDialog({ open = true, target, message, onClose }: ReportUserDialogProps) {
   const { t } = useTranslation();
+  const formId = useId();
   const bindings = useDesktopRendererBindings();
   const store = useAppStoreApi();
   const accountId = useAppStore(state => String(state.auth.user?.id || ''));
@@ -75,7 +76,38 @@ export function ReportUserDialog({ open = true, target, message, onClose }: Repo
     }
   };
 
-  return <OverlayShell open={isOpen} kind="dialog" onClose={() => { if (!pending) onClose(); }} title={activeTarget ? t('Relationship.report.title', { name: activeTarget.displayName }) : undefined}>
+  const footer = activeTarget ? (
+    receipt ? (
+      <div className="flex justify-end gap-2">
+        <Button
+          tone="secondary"
+          onClick={() => {
+            void bindings.app.commands.writeClipboardText(receipt.id).then(
+              () => setCopied(true),
+              () => setError(t('Relationship.report.copyFailed')),
+            );
+          }}
+        >
+          {copied ? t('Relationship.report.copied') : t('Relationship.report.copyReceipt')}
+        </Button>
+        <Button onClick={onClose}>{t('Common.close')}</Button>
+      </div>
+    ) : (
+      <div className="flex justify-end gap-2">
+        <Button tone="secondary" disabled={pending} onClick={onClose}>{t('Common.cancel')}</Button>
+        <Button type="submit" form={formId} loading={pending} disabled={pending}>{t('Relationship.report.submit')}</Button>
+      </div>
+    )
+  ) : undefined;
+
+  return <OverlayShell
+    open={isOpen}
+    kind="dialog"
+    onClose={() => { if (!pending) onClose(); }}
+    closeLabel={t('Common.close')}
+    title={activeTarget ? t('Relationship.report.title', { name: activeTarget.displayName }) : undefined}
+    footer={footer}
+  >
     {activeTarget ? (
       <div className="space-y-4">
         {error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}
@@ -83,8 +115,7 @@ export function ReportUserDialog({ open = true, target, message, onClose }: Repo
           <InlineAlert tone="success">{t('Relationship.report.received')}</InlineAlert>
           <p className="break-all text-sm">{t('Relationship.report.receipt', { id: receipt.id })}</p>
           <p className="text-sm text-[var(--nimi-text-secondary)]">{t('Relationship.report.status', { status: t('Relationship.report.statusLabels.' + receipt.status, { defaultValue: receipt.status }) })}</p>
-          <div className="flex gap-2"><Button tone="secondary" onClick={() => { void bindings.app.commands.writeClipboardText(receipt.id).then(() => setCopied(true), () => setError(t('Relationship.report.copyFailed'))); }}>{copied ? t('Relationship.report.copied') : t('Relationship.report.copyReceipt')}</Button><Button onClick={onClose}>{t('Common.close')}</Button></div>
-        </> : <form onSubmit={event => { event.preventDefault(); void submit(); }} className="space-y-4">
+        </> : <form id={formId} onSubmit={event => { event.preventDefault(); void submit(); }} className="space-y-4">
           <FieldShell label={t('Relationship.report.reason')}><SelectField aria-label={t('Relationship.report.reason')} value={reason} disabled={pending} options={REASONS.map(value => ({ value, label: t('Relationship.report.reasons.' + value) }))}
             onValueChange={value => { const next = REASONS.find(item => item === value); if (next) setReason(next); }} /></FieldShell>
           <FieldShell label={t('Relationship.report.description')} message={description.length + '/500'}><TextareaField value={description} rows={4} maxLength={500} disabled={pending} onChange={event => setDescription(event.target.value)} /></FieldShell>
@@ -104,7 +135,6 @@ export function ReportUserDialog({ open = true, target, message, onClose }: Repo
             <p className="text-sm text-[var(--nimi-text-secondary)]">{t('Relationship.report.evidenceScope')}</p>
           </div> : null}
           <p className="text-sm text-[var(--nimi-text-secondary)]">{t('Relationship.report.consequence')}</p>
-          <div className="flex justify-end gap-2"><Button tone="secondary" disabled={pending} onClick={onClose}>{t('Common.cancel')}</Button><Button type="submit" loading={pending} disabled={pending}>{t('Relationship.report.submit')}</Button></div>
         </form>}
       </div>
     ) : null}

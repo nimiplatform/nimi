@@ -42,7 +42,7 @@ function HomeDockArtwork({
       <span
         aria-hidden="true"
         data-icon-surface="own-background"
-        className="relative inline-flex h-full w-full shrink-0 select-none items-center justify-center overflow-hidden rounded-[8px] text-xs font-semibold text-white"
+        className="relative inline-flex h-full w-full shrink-0 select-none items-center justify-center overflow-hidden rounded-[8px] text-xs font-semibold text-[var(--nimi-action-primary-text)]"
         style={{
           background: artwork.iconBackground,
           fontFamily: 'var(--nimi-font-display)',
@@ -62,8 +62,8 @@ function HomeDockArtwork({
     <span
       aria-hidden="true"
       data-icon-surface={needsWhiteBackplate ? 'white-backplate' : 'own-background'}
-      className={`relative inline-flex h-full w-full shrink-0 select-none items-center justify-center overflow-hidden rounded-[8px] shadow-[0_1px_3px_rgba(15,23,42,0.08)] ring-1 ring-inset ring-black/[0.05] ${
-        needsWhiteBackplate ? 'bg-white p-[2.5px]' : ''
+      className={`relative inline-flex h-full w-full shrink-0 select-none items-center justify-center overflow-hidden rounded-[8px] shadow-[var(--nimi-elevation-base)] ring-1 ring-inset ring-[var(--nimi-border-subtle)] ${
+        needsWhiteBackplate ? 'bg-[var(--nimi-surface-card)] p-[2.5px]' : ''
       }`}
     >
       <img
@@ -243,7 +243,7 @@ export function HomeAppsWorkbench({
       {loading ? <LoadingSkeleton lines={1} label={t('Common.loading')} /> : null}
 
       <div
-        className="inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-[18px] border border-[var(--nimi-home-whisper-border)] bg-[var(--nimi-home-whisper-surface)] py-1.5 pr-2.5 pl-3.5 shadow-[0_4px_16px_-6px_rgba(15,23,42,0.04)]"
+        className="inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-[18px] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] py-1.5 pr-2.5 pl-3.5"
         data-testid="home-apps-dock"
       >
         <h2 className="mr-1 text-[11.5px] font-medium text-[var(--nimi-text-muted)]">
@@ -275,7 +275,7 @@ export function HomeAppsWorkbench({
                       />
                     </span>
                     {zhiyuBusy ? (
-                      <span className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-[var(--nimi-home-porcelain-card)] text-[var(--nimi-action-primary-bg)] shadow-[var(--nimi-elevation-base)]">
+                      <span className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-action-primary-bg)] shadow-[var(--nimi-elevation-base)]">
                         <LoaderCircle size={10} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
                       </span>
                     ) : null}
@@ -326,12 +326,12 @@ export function HomeAppsWorkbench({
                     />
                   </span>
                   {isBusy ? (
-                    <span className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-[var(--nimi-home-porcelain-card)] text-[var(--nimi-action-primary-bg)] shadow-[var(--nimi-elevation-base)]">
+                    <span className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-action-primary-bg)] shadow-[var(--nimi-elevation-base)]">
                       <LoaderCircle size={10} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
                     </span>
                   ) : hasUpdate ? (
                     <span
-                      className="absolute right-0 top-0 flex size-3.5 items-center justify-center rounded-full bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)] ring-2 ring-[var(--nimi-surface-canvas)] transition-opacity group-hover/tile:opacity-0"
+                      className="absolute right-0 top-0 flex size-3.5 items-center justify-center rounded-full bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)] ring-2 ring-[var(--nimi-surface-card)] transition-opacity group-hover/tile:opacity-0"
                       aria-hidden="true"
                     >
                       <ArrowUp size={8} />
@@ -362,7 +362,7 @@ export function HomeAppsWorkbench({
                   aria-label={`${group.displayName} · ${t('runtimeConfig.overview.appsWorkbench.manageAction')}`}
                   onClick={() => handleOpenAppDetail(group.appId, entry.identity.entryKey)}
                   data-testid={`home-app-manage:${group.appId}`}
-                  className="absolute -right-1 -top-1 flex size-4.5 items-center justify-center rounded-full bg-[var(--nimi-home-porcelain-card)] text-[var(--nimi-text-secondary)] opacity-0 shadow-[var(--nimi-home-porcelain-shadow)] transition-opacity duration-150 hover:text-[var(--nimi-text-primary)] group-hover/tile:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+                  className="absolute -right-1 -top-1 flex size-4.5 items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-secondary)] opacity-0 shadow-[var(--nimi-elevation-base)] transition-opacity duration-150 hover:text-[var(--nimi-text-primary)] group-hover/tile:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
                 >
                   <Settings size={10} aria-hidden="true" />
                 </button>

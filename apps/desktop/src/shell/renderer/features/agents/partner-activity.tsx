@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PillTabs } from '@nimiplatform/kit/ui';
+import { PillTabs, SelectField } from '@nimiplatform/kit/ui';
 import { useAgentActivityReferences } from '@nimiplatform/kit/features/chat/runtime';
 import { AgentActivityReferences } from '@nimiplatform/kit/features/chat/ui';
 import type { NimiLocalAppActivityClient } from '@nimiplatform/sdk/app';
@@ -8,6 +8,7 @@ import { useHomeDestination, useHomeNavigation } from '../../app-shell/providers
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 
 const P = 'runtimeConfig.partners.activity';
+const ALL_SOURCES_VALUE = '__all_sources__';
 
 // @nimi-authority: rule.nimi.desktop.product-surfaces.partner-activity-and-use
 export function PartnerActivity({ agentHandle }: { agentHandle: string }) {
@@ -30,6 +31,13 @@ export function PartnerActivity({ agentHandle }: { agentHandle: string }) {
       return next.size === previous.size && [...next].every(([key, label]) => previous.get(key) === label) ? previous : next;
     });
   }, [state.records, t]);
+  const sourceOptions = useMemo(() => [
+    { value: ALL_SOURCES_VALUE, label: t(`${P}.allSources`) },
+    ...(filter.sourceRef && !sources.has(filter.sourceRef)
+      ? [{ value: filter.sourceRef, label: t(`${P}.selectedSource`) }]
+      : []),
+    ...[...sources].map(([ref, label]) => ({ value: ref, label })),
+  ], [filter.sourceRef, sources, t]);
   const change = (next: typeof filter) => {
     if (destination.partner) void navigation.replace({ ...destination, partner: { localAgentRef: destination.partner.localAgentRef, activity: next } });
   };
@@ -39,12 +47,13 @@ export function PartnerActivity({ agentHandle }: { agentHandle: string }) {
       <PillTabs ariaLabel={t(`${P}.filter`)} size="sm" value={filter.pendingOnly ? 'pending' : 'all'}
         items={[{ value: 'all', label: t(`${P}.all`) }, { value: 'pending', label: t(`${P}.pending`) }]}
         onValueChange={value => change({ ...filter, pendingOnly: value === 'pending' })} />
-      <select aria-label={t(`${P}.source`)} value={filter.sourceRef ?? ''} onChange={event => change({ ...filter, sourceRef: event.target.value || undefined })}
-        className="max-w-full rounded-[var(--nimi-radius-field)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] px-3 py-2 text-sm text-[var(--nimi-field-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1">
-        <option value="">{t(`${P}.allSources`)}</option>
-        {filter.sourceRef && !sources.has(filter.sourceRef) ? <option value={filter.sourceRef}>{t(`${P}.selectedSource`)}</option> : null}
-        {[...sources].map(([ref, label]) => <option key={ref} value={ref}>{label}</option>)}
-      </select>
+      <SelectField
+        aria-label={t(`${P}.source`)}
+        className="min-w-[160px] max-w-full"
+        value={filter.sourceRef ?? ALL_SOURCES_VALUE}
+        options={sourceOptions}
+        onValueChange={value => change({ ...filter, sourceRef: value === ALL_SOURCES_VALUE ? undefined : value })}
+      />
     </div>
     <AgentActivityReferences {...state} presentation="panel" copy={{ title: t(`${P}.title`), loading: t(`${P}.loading`), unavailable: t(`${P}.unavailable`),
       incomplete: t(`${P}.incomplete`), empty: t(filter.pendingOnly ? `${P}.pendingEmpty` : `${P}.empty`),

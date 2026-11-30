@@ -1,7 +1,11 @@
 import { ActionMenu, Button, IconButton, Popover, PopoverContent, PopoverTrigger, ScrollArea, SearchField, StatusBadge, Tooltip } from '@nimiplatform/kit/ui';
-import { DesktopModuleSidebar } from '../../components/desktop-module-sidebar.js';
+import {
+  DesktopModuleSidebar,
+  useDesktopModuleSidebarClose,
+  type DesktopModuleSidebarHandle,
+} from '../../components/desktop-module-sidebar.js';
 import { Check, History, ListFilter, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ProviderLogoTile } from '../../components/provider-logo-tile.js';
 import { E2E_IDS } from '../../testability/e2e-ids';
 import { endpointHost } from './runtime-config-page-cloud-primitives';
@@ -41,7 +45,7 @@ export function CloudConnectorStatus({ connector, checking = false, compact = fa
   const tone = checking || state === 'unchecked' || state === 'disabled' ? 'neutral' : state === 'healthy' ? 'success' : 'danger';
   const label = t(state === 'disabled' ? 'runtimeConfig.cloudWorkspace.disabled' : checking ? 'runtimeConfig.cloud.testing' : `runtimeConfig.product.${state === 'healthy' ? 'checkedBadge' : state === 'attention' ? 'attentionBadge' : state === 'needs-credential' ? 'credentialMissing' : 'uncheckedBadge'}`);
   if (compact) return <span className="flex items-center gap-1.5 text-xs text-[var(--nimi-text-secondary)]">
-    <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${checking ? 'animate-pulse' : ''} ${tone === 'success' ? 'bg-[var(--nimi-status-success)]' : tone === 'danger' ? 'bg-[var(--nimi-status-danger)]' : 'bg-[var(--nimi-text-muted)]'}`} />
+    <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${tone === 'success' ? 'bg-[var(--nimi-status-success)]' : tone === 'danger' ? 'bg-[var(--nimi-status-danger)]' : 'bg-[var(--nimi-text-muted)]'}`} />
     {label}
   </span>;
   return <Tooltip placement="bottom" contentClassName="max-w-xs text-left" content={<div className="space-y-1.5">
@@ -69,6 +73,7 @@ export function CloudConnectorListPanel(props: {
   t: Translate;
 }) {
   const { connectors, t, uncheckedCount } = props;
+  const sidebarRef = useRef<DesktopModuleSidebarHandle>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ConnectorFilter>('all');
   const visibleConnectors = filterConnectors(connectors, query, filter);
@@ -85,51 +90,58 @@ export function CloudConnectorListPanel(props: {
     setFilter(nextFilter);
   };
   return (
-    <DesktopModuleSidebar label={t('runtimeConfig.nav.cloudServices')} selectionKey={props.selectedConnectorId}>
+    <DesktopModuleSidebar ref={sidebarRef} label={t('runtimeConfig.nav.cloudServices')} selectionKey={props.selectedConnectorId}>
       <div className="desktop-sidebar__header flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <h2 className="desktop-sidebar__title font-semibold text-[var(--nimi-text-primary)]">
           {t('runtimeConfig.nav.cloudServices')}
         </h2>
         <p className="text-xs leading-4 text-[var(--nimi-text-secondary)]">{t('runtimeConfig.product.yourConnections', { count: connectors.length })}</p>
       </div>
-      <div className="desktop-sidebar__search flex flex-wrap items-center">
-        <SearchField
-          value={query}
-          onChange={event => setQuery(event.target.value)}
-          onClear={() => setQuery('')}
-          clearLabel={t('Common.clear')}
-          aria-label={t('runtimeConfig.cloudWorkspace.searchConnections')}
-          placeholder={t('runtimeConfig.cloudWorkspace.searchConnections')}
-          className="min-w-0 flex-1"
-        />
-        <Popover>
-          <Tooltip content={`${t('runtimeConfig.cloudWorkspace.filterConnections')} · ${t(`runtimeConfig.cloudWorkspace.filter.${filter}`)}`} placement="bottom">
-            <PopoverTrigger asChild>
-              <IconButton
-                icon={<ListFilter className="h-3.5 w-3.5" aria-hidden="true" />}
-                tone="ghost"
-                size="sm"
-                aria-label={t('runtimeConfig.cloudWorkspace.filterConnections')}
-                className="desktop-sidebar__icon-action shrink-0"
+      {connectors.length > 0 ? (
+        <div className="desktop-sidebar__search flex flex-wrap items-center">
+          <SearchField
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+            onClear={() => setQuery('')}
+            clearLabel={t('Common.clear')}
+            aria-label={t('runtimeConfig.cloudWorkspace.searchConnections')}
+            placeholder={t('runtimeConfig.cloudWorkspace.searchConnections')}
+            className="min-w-0 flex-1"
+          />
+          <Popover>
+            <Tooltip content={`${t('runtimeConfig.cloudWorkspace.filterConnections')} · ${t(`runtimeConfig.cloudWorkspace.filter.${filter}`)}`} placement="bottom">
+              <PopoverTrigger asChild>
+                <IconButton
+                  icon={<ListFilter className="h-3.5 w-3.5" aria-hidden="true" />}
+                  tone="ghost"
+                  size="sm"
+                  aria-label={t('runtimeConfig.cloudWorkspace.filterConnections')}
+                  className="desktop-sidebar__icon-action shrink-0"
+                />
+              </PopoverTrigger>
+            </Tooltip>
+            <PopoverContent align="end" sideOffset={6} className="p-1">
+              <ActionMenu
+                ariaLabel={t('runtimeConfig.cloudWorkspace.filterConnections')}
+                items={CONNECTOR_FILTERS.map(id => ({
+                  id,
+                  label: t(`runtimeConfig.cloudWorkspace.filter.${id}`),
+                  trailingIcon: id === filter ? <Check className="h-4 w-4" aria-hidden="true" /> : undefined,
+                  onSelect: () => { void selectFilter(id); },
+                }))}
               />
-            </PopoverTrigger>
-          </Tooltip>
-          <PopoverContent align="end" sideOffset={6} className="p-1">
-            <ActionMenu
-              ariaLabel={t('runtimeConfig.cloudWorkspace.filterConnections')}
-              items={CONNECTOR_FILTERS.map(id => ({
-                id,
-                label: t(`runtimeConfig.cloudWorkspace.filter.${id}`),
-                trailingIcon: id === filter ? <Check className="h-4 w-4" aria-hidden="true" /> : undefined,
-                onSelect: () => { void selectFilter(id); },
-              }))}
-            />
-          </PopoverContent>
-        </Popover>
-        {filter === 'all' && !query.trim() && uncheckedCount > 0 ? <p className="basis-full px-2 text-xs text-[var(--nimi-text-muted)]">{t('runtimeConfig.product.cloudSummaryUnchecked', { count: uncheckedCount })}</p> : null}
-        {selectedHidden ? <p className="basis-full px-2 text-xs text-[var(--nimi-text-secondary)]">{t('runtimeConfig.cloudWorkspace.selectedHidden', { name: selectedConnector.label })} <button className="underline" onClick={() => { setQuery(''); setFilter('all'); }}>{t('runtimeConfig.cloudWorkspace.clearFilters')}</button></p> : null}
-      </div>
+            </PopoverContent>
+          </Popover>
+          {filter === 'all' && !query.trim() && uncheckedCount > 0 ? <p className="basis-full px-2 text-xs text-[var(--nimi-text-muted)]">{t('runtimeConfig.product.cloudSummaryUnchecked', { count: uncheckedCount })}</p> : null}
+          {selectedHidden ? <p className="basis-full px-2 text-xs text-[var(--nimi-text-secondary)]">{t('runtimeConfig.cloudWorkspace.selectedHidden', { name: selectedConnector.label })} <button className="underline" onClick={() => { setQuery(''); setFilter('all'); }}>{t('runtimeConfig.cloudWorkspace.clearFilters')}</button></p> : null}
+        </div>
+      ) : null}
       <ScrollArea className="min-h-0 flex-1" viewportClassName="[&>div]:!block" contentClassName="desktop-sidebar__body min-w-0">
+        {connectors.length === 0 ? (
+          <p className="px-2 py-4 text-xs text-[var(--nimi-text-muted)]" data-testid="cloud-sidebar-empty">
+            {t('runtimeConfig.product.cloudEmptyTitle')}
+          </p>
+        ) : null}
         {connectors.length > 0 && !visibleConnectors.length ? <p className="px-2 py-4 text-sm text-[var(--nimi-text-muted)]">{t('runtimeConfig.cloudWorkspace.noConnectionsMatch')}</p> : null}
         <div className="desktop-sidebar__items" role="list" aria-label={t('runtimeConfig.product.yourConnections', { count: connectors.length })}>
           {visibleConnectors.map((connector) => (
@@ -149,8 +161,28 @@ export function CloudConnectorListPanel(props: {
         </div>
       </ScrollArea>
       <div className="desktop-sidebar__footer border-t border-[var(--nimi-border-subtle)]">
-        <Button tone="primary" size="sm" className="desktop-sidebar__row justify-start" onClick={props.onAddConnector}><Plus size={14} />{t('runtimeConfig.cloud.addConnector')}</Button>
-        <Button tone="ghost" size="sm" className="desktop-sidebar__row justify-start" onClick={props.onOpenHistory}><History size={14} />{t('runtimeConfig.cloudWorkspace.historyTitle')}</Button>
+        <Button
+          tone="primary"
+          size="sm"
+          className="desktop-sidebar__row justify-start"
+          onClick={() => {
+            sidebarRef.current?.close();
+            props.onAddConnector();
+          }}
+        >
+          <Plus size={14} />{t('runtimeConfig.cloud.addConnector')}
+        </Button>
+        <Button
+          tone="ghost"
+          size="sm"
+          className="desktop-sidebar__row justify-start"
+          onClick={() => {
+            sidebarRef.current?.close();
+            props.onOpenHistory();
+          }}
+        >
+          <History size={14} />{t('runtimeConfig.cloudWorkspace.historyTitle')}
+        </Button>
       </div>
     </DesktopModuleSidebar>
   );
@@ -162,10 +194,11 @@ function CloudConnectorRow(props: {
   checking?: boolean;
   duplicateLabel: boolean;
   showEndpoint: boolean;
-  onSelectConnector: (connectorId: string) => void;
+  onSelectConnector: (connectorId: string) => Promise<boolean>;
   t: Translate;
 }) {
   const { active, connector, t } = props;
+  const closeSidebar = useDesktopModuleSidebarClose();
   const vendorLabel = getVendorLabelV11(connector.vendor);
   const host = connector.endpoint ? endpointHost(connector.endpoint) : '';
   const subtitle = [
@@ -180,7 +213,11 @@ function CloudConnectorRow(props: {
     >
       <button
         type="button"
-        onClick={() => props.onSelectConnector(connector.id)}
+        onClick={() => {
+          void props.onSelectConnector(connector.id).then((allowed) => {
+            if (allowed) closeSidebar();
+          });
+        }}
         aria-current={active ? 'page' : undefined}
         className="desktop-sidebar__control flex w-full min-w-0 items-center gap-2.5 rounded-lg text-left"
       >

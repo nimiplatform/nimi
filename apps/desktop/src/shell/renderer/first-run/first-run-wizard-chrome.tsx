@@ -1,29 +1,15 @@
 // First-Run Wizard Chrome — the shared full-window onboarding takeover frame.
 //
-// Every phase and terminal screen renders inside this chrome: the token-driven
-// ambient mesh gradient background, the letter-spaced uppercase "NIMI"
-// wordmark, the Support pill, the slim step indicator, and the single centered
-// white card. The chrome owns no product-control state; it only places the
+// Every phase and terminal screen renders inside this chrome beneath the
+// host AmbientBackground and 40px HomeChrome: the letter-spaced uppercase
+// "NIMI" wordmark, the Support entry, the slim step indicator, and the single
+// centered card. The chrome owns no product-control state; it only places the
 // Product Control content the workflow hands it.
 
-import type { CSSProperties, ReactElement, ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NIMI_FIRST_RUN_PHASES, type NimiFirstRunPhase } from '@nimiplatform/sdk/runtime';
 import { SupportDegradedEntry } from '../features/support/support-degraded-entry.js';
-
-// Mirrors the kit AmbientBackground mesh base gradient through the shared
-// ambient tokens instead of hardcoded colors. (AmbientBackground itself is
-// not importable here: the desktop node:test pipeline compiles kit/ui source
-// with classic JSX, which that component does not survive.)
-const MESH_BACKGROUND_STYLE: CSSProperties = {
-  background: [
-    'radial-gradient(ellipse at 0% 0%, var(--nimi-ambient-mesh-color-1) 0%, transparent 50%)',
-    'radial-gradient(ellipse at 100% 0%, var(--nimi-ambient-mesh-color-2) 0%, transparent 50%)',
-    'radial-gradient(ellipse at 100% 100%, var(--nimi-ambient-mesh-color-3) 0%, transparent 50%)',
-    'radial-gradient(ellipse at 0% 100%, var(--nimi-ambient-mesh-color-4) 0%, transparent 50%)',
-    'linear-gradient(135deg, var(--nimi-ambient-mesh-base-start) 0%, var(--nimi-ambient-mesh-base-end) 100%)',
-  ].join(', '),
-};
 
 const STEP_LABEL_KEYS: Record<NimiFirstRunPhase, string> = {
   storage: 'FirstRun.steps.storage',
@@ -53,22 +39,9 @@ export function FirstRunWizardChrome(props: FirstRunWizardChromeProps): ReactEle
   return (
     <div
       data-testid="first-run-wizard-chrome"
-      className="relative flex min-h-full w-full flex-col overflow-hidden text-[var(--nimi-text-primary)]"
-      style={MESH_BACKGROUND_STYLE}
+      className="relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-transparent text-[var(--nimi-text-primary)]"
     >
-      <style>{`
-        @keyframes nimi-first-run-spin { to { transform: rotate(360deg); } }
-        .nimi-first-run-spin { transform-origin: center; animation: nimi-first-run-spin 0.9s linear infinite; }
-        @keyframes nimi-first-run-pulse { 0%,100% { opacity: 0.55; } 50% { opacity: 1; } }
-        .nimi-first-run-pulse { animation: nimi-first-run-pulse 1.6s ease-in-out infinite; }
-        :root[data-nimi-reduced-motion="true"] .nimi-first-run-spin,
-        :root[data-nimi-reduced-motion="true"] .nimi-first-run-pulse { animation: none; }
-        @media (prefers-reduced-motion: reduce) {
-          .nimi-first-run-spin, .nimi-first-run-pulse { animation: none; }
-        }
-      `}</style>
-
-      {/* Top chrome row: wordmark + Support pill. */}
+      {/* Top chrome row: wordmark + Support entry. */}
       <div className="flex items-start justify-between px-6 pt-8 sm:px-8">
         <span
           data-testid="first-run-wordmark"
@@ -76,7 +49,7 @@ export function FirstRunWizardChrome(props: FirstRunWizardChromeProps): ReactEle
         >
           {t('FirstRun.wordmark', { defaultValue: 'NIMI' })}
         </span>
-        <div data-testid="first-run-support-pill" className="[&_button]:rounded-full [&_button]:bg-[var(--nimi-surface-card)] [&_button]:shadow-sm">
+        <div data-testid="first-run-support-pill">
           <SupportDegradedEntry />
         </div>
       </div>
@@ -124,8 +97,8 @@ export function FirstRunWizardChrome(props: FirstRunWizardChromeProps): ReactEle
           data-testid="first-run-wizard-card"
           className={
             terminal
-              ? 'w-full max-w-lg rounded-xl bg-[var(--nimi-surface-card)] p-5 shadow-[0_12px_30px_-16px_rgba(30,41,90,0.18)]'
-              : 'w-full max-w-xl rounded-2xl bg-[var(--nimi-surface-card)] p-6 shadow-[0_18px_44px_-12px_rgba(30,41,90,0.16)]'
+              ? 'w-full max-w-lg rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-5 shadow-[var(--nimi-elevation-base)]'
+              : 'w-full max-w-xl rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-6 shadow-[var(--nimi-elevation-base)]'
           }
         >
           {props.children}

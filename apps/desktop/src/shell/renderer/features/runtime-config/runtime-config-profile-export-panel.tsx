@@ -6,8 +6,9 @@ import type {
   NimiRuntimeLocalVerifiedAssetDescriptor,
   NimiRuntimeModelAssetRecord,
 } from '@nimiplatform/sdk/runtime';
-import { capabilityIcon, Button, InlineAlert, LoadingSkeleton, Surface } from '@nimiplatform/kit/ui';
+import { capabilityIcon, Button, InlineAlert, LoadingSkeleton } from '@nimiplatform/kit/ui';
 import { Check, CheckCircle2, Lock } from 'lucide-react';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { useDesktopRendererCommands, useDesktopRendererSdk } from '../../renderer/binding-context.js';
 
 import { capabilityModelIdentity } from './runtime-capability-presentation.js';
@@ -194,10 +195,10 @@ export function ProfileExportPanel(props: {
   return (
     <div className="space-y-5" data-testid="runtime-portable-profile-loadout-export">
       <header className="max-w-2xl space-y-2">
-        <h2 className="text-xl font-semibold tracking-tight text-[var(--nimi-text-primary)]">
+        <h1 className="desktop-module-title">
           {t('runtimeConfig.profiles.share.title', { defaultValue: 'Share my model setup' })}
-        </h2>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-2.5 py-1 text-xs text-[var(--nimi-text-secondary)]">
+        </h1>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-2.5 py-1 text-xs text-[var(--nimi-text-secondary)]">
           <Lock size={13} strokeWidth={2} aria-hidden="true" className="text-[var(--nimi-status-success)]" />
           {t('runtimeConfig.profiles.share.privacyPill', { defaultValue: 'Never includes local paths, account details, or secrets' })}
         </span>
@@ -231,23 +232,23 @@ export function ProfileExportPanel(props: {
           {loading ? <LoadingSkeleton className="h-24 w-full" label={t('Common.loading', { defaultValue: 'Loading…' })} /> : null}
 
           {inventory && shareableCount === 0 && !loadError ? (
-            <Surface tone="card" className="flex flex-col items-center gap-2 p-6 text-center">
+            <DesktopRecessedWell padding="lg" className="flex flex-col items-center gap-2 text-center">
               <p className="text-sm font-semibold text-[var(--nimi-text-primary)]">
                 {t('runtimeConfig.profiles.share.emptyTitle', { defaultValue: 'Nothing can be shared yet' })}
               </p>
               <p className="max-w-sm text-xs leading-relaxed text-[var(--nimi-text-secondary)]">
                 {t('runtimeConfig.profiles.share.emptyBody', { defaultValue: 'Choose a model for a use in AI Capabilities, or repair one of the setups listed below, and it will appear here.' })}
               </p>
-            </Surface>
+            </DesktopRecessedWell>
           ) : null}
 
           {inventory && shareableCount > 0 ? (
-            <Surface tone="card" className="overflow-hidden">
+            <DesktopRecessedWell padding="none" className="overflow-hidden">
               <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 pt-4 pb-2">
                 <div className="flex items-baseline gap-2">
-                  <h3 className="text-sm font-semibold text-[var(--nimi-text-primary)]">
+                  <h2 className="text-sm font-semibold text-[var(--nimi-text-primary)]">
                     {t('runtimeConfig.profiles.share.includedTitle', { defaultValue: 'Uses that will be shared' })}
-                  </h3>
+                  </h2>
                   <span className="text-xs text-[var(--nimi-text-muted)]">
                     {t('runtimeConfig.profiles.share.useCount', { defaultValue: '{{count}} use(s)', count: shareableCount })}
                   </span>
@@ -277,16 +278,16 @@ export function ProfileExportPanel(props: {
                   ))}
                 </div>
               ))}
-            </Surface>
+            </DesktopRecessedWell>
           ) : null}
 
           {inventory && blockedCount > 0 ? (
-            <Surface tone="card" className="overflow-hidden" data-testid="runtime-profile-share-blocked">
+            <DesktopRecessedWell padding="none" className="overflow-hidden" data-testid="runtime-profile-share-blocked">
               <div className="space-y-1 px-4 pt-4 pb-2">
                 <div className="flex items-baseline gap-2">
-                  <h3 className="text-sm font-semibold text-[var(--nimi-text-primary)]">
+                  <h2 className="text-sm font-semibold text-[var(--nimi-text-primary)]">
                     {t('runtimeConfig.profiles.share.blockedTitle', { defaultValue: 'Not shareable yet' })}
-                  </h3>
+                  </h2>
                   <span className="text-xs text-[var(--nimi-text-muted)]">
                     {t('runtimeConfig.profiles.share.useCount', { defaultValue: '{{count}} use(s)', count: blockedCount })}
                   </span>
@@ -300,7 +301,7 @@ export function ProfileExportPanel(props: {
                 const Icon = capabilityIcon(use.capabilityContract);
                 return (
                   <div key={use.capabilityContract} className="flex items-center gap-3 border-t border-[var(--nimi-border-subtle)] px-4 py-3">
-                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--nimi-radius-sm)] bg-[var(--nimi-surface-panel)] text-[var(--nimi-text-muted)]">
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--nimi-radius-sm)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-muted)]">
                       <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
                     </span>
                     <div className="min-w-0 flex-1">
@@ -316,12 +317,12 @@ export function ProfileExportPanel(props: {
                   </div>
                 );
               })}
-            </Surface>
+            </DesktopRecessedWell>
           ) : null}
 
         </div>
 
-        <Surface tone="card" className="space-y-4 p-4 lg:sticky lg:top-4" data-testid="runtime-profile-share-summary">
+        <DesktopRecessedWell padding="md" className="space-y-4 lg:sticky lg:top-4" data-testid="runtime-profile-share-summary">
           <div className="space-y-1.5">
             <label className="block text-sm font-semibold text-[var(--nimi-text-primary)]" htmlFor="runtime-profile-export-name">
               {t('runtimeConfig.profiles.share.titleLabel', { defaultValue: 'Name (optional)' })}
@@ -395,7 +396,7 @@ export function ProfileExportPanel(props: {
               </div>
             </details>
           ) : null}
-        </Surface>
+        </DesktopRecessedWell>
       </div>
     </div>
   );
@@ -566,15 +567,15 @@ function ShareDonePanel(props: {
     <div className="mx-auto flex max-w-2xl flex-col items-center gap-6 py-4" data-testid="runtime-profile-share-done">
       <div className="flex flex-col items-center gap-2 text-center">
         <CheckCircle2 size={40} strokeWidth={1.6} aria-hidden="true" className="text-[var(--nimi-status-success)]" />
-        <h2 className="text-xl font-semibold tracking-tight text-[var(--nimi-text-primary)]">
+        <h1 className="desktop-module-title">
           {t('runtimeConfig.profiles.share.doneTitle', { defaultValue: 'Setup file exported' })}
-        </h2>
+        </h1>
         <p className="text-sm leading-relaxed text-[var(--nimi-text-secondary)]">
           {t('runtimeConfig.profiles.share.doneLead', { defaultValue: 'Nimi handed the file to your system to save. Send it to a colleague or copy it to another computer and import it there.' })}
         </p>
       </div>
 
-      <Surface tone="card" className="w-full overflow-hidden">
+      <DesktopRecessedWell padding="none" className="w-full overflow-hidden">
         <div className="space-y-1 px-4 py-4">
           <p className="text-sm font-semibold text-[var(--nimi-text-primary)]">
             {done.title}
@@ -588,7 +589,7 @@ function ShareDonePanel(props: {
             {t('runtimeConfig.profiles.share.doneFileNameTag', { defaultValue: 'file name generated by Nimi' })}
           </p>
         </div>
-        <div className="space-y-2 border-t border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-4 py-3">
+        <div className="space-y-2 border-t border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-4 py-3">
           <p className="text-xs font-semibold text-[var(--nimi-text-secondary)]">
             {t('runtimeConfig.profiles.share.doneIncludes', { defaultValue: 'Contains {{count}} use(s)', count: done.included.length })}
           </p>
@@ -604,7 +605,7 @@ function ShareDonePanel(props: {
             {t('runtimeConfig.profiles.share.doneNoModelFiles', { models })}
           </p>
         </div>
-      </Surface>
+      </DesktopRecessedWell>
 
       <div className="w-full space-y-2">
         <p className="text-sm font-semibold text-[var(--nimi-text-primary)]">
@@ -612,7 +613,7 @@ function ShareDonePanel(props: {
         </p>
         <ol className="grid gap-2 md:grid-cols-2">
           {(['next1', 'next2', 'next3', 'next4'] as const).map((key, index) => (
-            <li key={key} className="flex gap-3 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3">
+            <li key={key} className="flex gap-3 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-3">
               <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--nimi-action-primary-bg)] text-[length:var(--nimi-type-caption-size)] font-semibold text-[var(--nimi-action-primary-text)]">{index + 1}</span>
               <span className="text-xs leading-relaxed text-[var(--nimi-text-primary)]">
                 {t(`runtimeConfig.profiles.share.${key}`, { defaultValue: NEXT_STEP_DEFAULTS[key], title: done.title, models })}

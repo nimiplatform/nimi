@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, ConfirmDialog, Surface } from '@nimiplatform/kit/ui';
+import { Button, ConfirmDialog } from '@nimiplatform/kit/ui';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { formatBytes } from '../../components/download-format.js';
 import { useRuntimeConfigLocalEnvironmentClient } from './runtime-config-local-environment-sdk-service.js';
 import { RuntimeEnvironmentCheck, RuntimeEnvironmentDependencies } from './runtime-environment-details.js';
@@ -47,7 +48,7 @@ export function RuntimeSharedComponentsPanel(props: { writesDisabled: boolean })
     } finally { setApplying(false); }
   };
   return (
-    <Surface tone="card" className="space-y-4 overflow-hidden p-5" data-testid="runtime-shared-components">
+    <DesktopRecessedWell as="section" padding="none" className="space-y-4 overflow-hidden p-5" data-testid="runtime-shared-components">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold">{t('runtimeConfig.environment.localCapabilitySharedTitle')}</h2>
@@ -56,7 +57,7 @@ export function RuntimeSharedComponentsPanel(props: { writesDisabled: boolean })
         <RuntimeEnvironmentCheck actions={actions} />
       </div>
       {observation.data && presentation ? (
-        <div className="space-y-3 rounded-xl border border-[var(--nimi-border-subtle)] p-4">
+        <div className="space-y-3 border-t border-[var(--nimi-border-subtle)] pt-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-medium">{t('runtimeConfig.environment.localCapabilityMEDIACODEC')}</h3>
@@ -98,6 +99,6 @@ export function RuntimeSharedComponentsPanel(props: { writesDisabled: boolean })
         onConfirm={() => void apply()}
         onClose={() => { if (!applying) setPending(null); }}
       />
-    </Surface>
+    </DesktopRecessedWell>
   );
 }

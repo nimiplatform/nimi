@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import { InlineAlert } from '@nimiplatform/kit/ui';
 import { CapsulePreview, ExperienceGallery, StoreImage } from '@nimiplatform/storefront-ui';
 import { storefrontLanguage } from '@nimiplatform/storefront-ui/core';
+import { DesktopStageContent } from '../../../components/desktop-unified-stage-shell.js';
 import type { LocalDevelopmentStorefrontPreview } from '../../local-development/local-development-bridge.js';
 import { AppsReadmeMarkdown } from '../apps-readme-markdown.js';
 
@@ -40,10 +41,8 @@ export function DevelopmentStorefrontPage({
     : undefined;
   const currentIntroMissing = Boolean(missingCurrent) || (entry ? entry.introduction_markdown.trim().length === 0 : false);
   return (
-    <div
-      className="sf h-full overflow-y-auto px-5 py-4"
-      style={{ '--sf-accent': preview.accent_color } as CSSProperties}
-    >
+    <DesktopStageContent contentClassName="sf py-5">
+      <div style={{ '--sf-accent': preview.accent_color } as CSSProperties}>
       <button type="button" className="sf-back" onClick={onBack}>
         <ArrowLeft size={16} aria-hidden="true" />
         {t('Apps.storefront.devPreviewBack')}
@@ -115,6 +114,7 @@ export function DevelopmentStorefrontPage({
           )}
         </section>
       )}
-    </div>
+      </div>
+    </DesktopStageContent>
   );
 }

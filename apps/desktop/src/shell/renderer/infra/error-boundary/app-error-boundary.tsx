@@ -1,12 +1,11 @@
-import React, { type MouseEvent, type PropsWithChildren } from 'react';
+import React, { type PropsWithChildren } from 'react';
+import { Button } from '@nimiplatform/kit/ui';
 import { logRendererEvent } from '@nimiplatform/kit/telemetry';
 import errorBoundaryLogoImage from '../../assets/logo.png';
 import type { DesktopI18nResource } from '../../i18n/desktop-i18n.js';
 import { useDesktopI18nResource } from '../../i18n/i18n-context';
 import type { DesktopCanonicalRendererBindings } from '../../renderer/contract.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
-
-const MACOS_TRAFFIC_LIGHT_SAFE_ZONE_PX = 92;
 
 type ErrorBoundaryState = {
   hasError: boolean;
@@ -63,17 +62,6 @@ class AppErrorBoundaryImpl extends React.Component<
     }
   }
 
-  private onDragRegionMouseDown = (event: MouseEvent<HTMLDivElement>) => {
-    const { bindings } = this.props;
-    if (!bindings.app.projection.titlebarDragEnabled()) return;
-    if (event.button !== 0) return;
-    if (event.detail > 1) return;
-    if (event.clientX < MACOS_TRAFFIC_LIGHT_SAFE_ZONE_PX) return;
-    void bindings.app.commands.startWindowDrag().catch(() => {
-      // no-op
-    });
-  };
-
   override render() {
     if (!this.state.hasError) {
       return this.props.children;
@@ -94,17 +82,12 @@ class AppErrorBoundaryImpl extends React.Component<
     });
 
     // Mirrors the SharedStatusShell visual system used by the bootstrap error
-    // routes (flat canvas background + centered logo/title + token pill button)
+    // routes (flat canvas background + centered logo/title + Kit action button)
     // so the crash page stays on the same design baseline without importing
     // route modules.
     return (
-      <div className="min-h-screen overflow-hidden bg-[var(--nimi-surface-canvas)] text-[var(--nimi-text-primary)]">
-        <div
-          aria-hidden
-          className="absolute inset-x-0 top-0 z-20 h-8"
-          onMouseDown={this.onDragRegionMouseDown}
-        />
-        <main className="relative z-10 flex min-h-screen items-center justify-center px-6 py-8">
+      <div className="flex h-full min-h-0 flex-1 overflow-hidden bg-[var(--nimi-surface-canvas)] text-[var(--nimi-text-primary)]">
+        <main className="relative z-10 flex h-full min-h-0 flex-1 items-center justify-center px-6 py-8">
           <section className="flex w-full max-w-[420px] flex-col items-center text-center">
             <img src={errorBoundaryLogoImage} alt="" className="h-12 w-12 object-contain" aria-hidden="true" />
             <h1 className="mt-4 text-xl font-medium leading-snug text-[var(--nimi-text-primary)]">{title}</h1>
@@ -114,14 +97,15 @@ class AppErrorBoundaryImpl extends React.Component<
             <p className="mt-4 max-w-[28rem] text-xs leading-5 text-[var(--nimi-text-secondary)]">
               {hint}
             </p>
-            <button
+            <Button
               type="button"
+              tone="primary"
               data-testid="desktop-error-boundary-reload"
               onClick={() => bindings.app.commands.reloadApplication()}
-              className="mt-4 rounded-full bg-[var(--nimi-action-primary-bg)] px-6 py-2.5 text-sm font-medium text-[var(--nimi-action-primary-text)] transition-[transform,background-color] duration-150 hover:bg-[var(--nimi-action-primary-bg-hover)] active:scale-[0.97] focus:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--nimi-surface-canvas)]"
+              className="mt-4"
             >
               {reloadLabel}
-            </button>
+            </Button>
           </section>
         </main>
       </div>

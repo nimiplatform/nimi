@@ -24,7 +24,7 @@ export function FirstRunReconcilingScreen(props: {
       data-product-state={props.productState}
       className="flex flex-col items-center gap-3 text-center text-sm text-[var(--nimi-text-secondary)]"
     >
-      <span aria-hidden className="h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--nimi-action-primary-bg)]" />
+      <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-[var(--nimi-action-primary-bg)]" />
       <span>{label}</span>
     </div>
   );

@@ -118,8 +118,8 @@ export function CharacterVoicePreviewButton({
       ? 'border-[var(--nimi-action-primary-bg)] bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)]'
       : 'border-[color-mix(in_srgb,var(--nimi-action-primary-bg)_22%,var(--nimi-border-subtle))] bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_8%,var(--nimi-surface-panel))] text-[var(--nimi-action-primary-bg)] hover:bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_14%,var(--nimi-surface-panel))]')
     : (playing
-      ? 'border-white/25 bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)] shadow-md'
-      : 'border-white/25 bg-black/70 text-white shadow-sm hover:bg-black/85');
+      ? 'border-[var(--nimi-action-primary-bg)] bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)] shadow-md'
+      : 'border-[var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-surface-overlay)_92%,transparent)] text-[var(--nimi-text-primary)] shadow-sm hover:bg-[var(--nimi-surface-overlay)]');
   const layoutClass = iconOnly
     ? (playing ? 'h-8 gap-1.5 px-2.5' : 'h-8 w-8 justify-center')
     : 'h-8 gap-1.5 px-2.5 text-xs font-semibold';

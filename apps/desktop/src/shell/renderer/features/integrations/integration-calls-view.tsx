@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, SelectField } from '@nimiplatform/kit/ui';
 import { CheckCircle2, ChevronDown, ChevronUp, Circle, CircleAlert, Clock3, RefreshCw } from 'lucide-react';
 import type { NimiIntegrationCall, NimiIntegrationTarget } from '@nimiplatform/sdk/app';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { integrationOperationDisplayName, integrationOperationPresentation } from './integration-operation-presentation.js';
 
 const statuses = ['accepted', 'completed', 'failed', 'canceled', 'unconfirmed'] as const;
@@ -115,7 +116,7 @@ export function IntegrationCallsView({
           {t('Integrations.filteredRecordsHelp')}
         </p>
       </div>
-      <div className="mt-4 overflow-x-auto rounded-xl border border-[var(--nimi-border-subtle)]">
+      <DesktopRecessedWell padding="none" className="mt-4 overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="bg-[color-mix(in_srgb,var(--nimi-surface-active)_45%,transparent)] text-xs text-[var(--nimi-text-secondary)]">
             <tr>
@@ -250,12 +251,12 @@ export function IntegrationCallsView({
             })}
           </tbody>
         </table>
-      </div>
-      {!filtered.length ? (
-        <p role="status" className="py-10 text-center text-sm text-[var(--nimi-text-secondary)]">
-          {t(calls.length ? 'Integrations.noMatchingCalls' : 'Integrations.noCalls')}
-        </p>
-      ) : null}
+        {!filtered.length ? (
+          <p role="status" className="border-t border-[var(--nimi-border-subtle)] px-4 py-6 text-center text-sm text-[var(--nimi-text-secondary)]">
+            {t(calls.length ? 'Integrations.noMatchingCalls' : 'Integrations.noCalls')}
+          </p>
+        ) : null}
+      </DesktopRecessedWell>
       {filtered.length > pageSize ? (
         <div className="mt-4 flex items-center justify-end gap-3">
           <Button

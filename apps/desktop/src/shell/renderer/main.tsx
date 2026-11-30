@@ -1,6 +1,6 @@
 import React, { Suspense, lazy, type PropsWithChildren } from 'react';
 import { createRoot } from 'react-dom/client';
-import { NimiThemeProvider } from '@nimiplatform/kit/ui';
+import { Button, NimiThemeProvider } from '@nimiplatform/kit/ui';
 import { usePrefersReducedMotion } from '@nimiplatform/kit/ui/motion';
 import { motion } from 'motion/react';
 import {
@@ -8,6 +8,7 @@ import {
   createRendererEntryModuleLoader,
 } from '@nimiplatform/kit/shell/renderer/bootstrap';
 import bootstrapEntryCopy from './locales/en/26-Bootstrap.json';
+import bootstrapLogoImage from './assets/logo.png';
 import { getSystemDarkModeQuery } from './features/settings/settings-device-preferences.js';
 import './foundation.css';
 import './styles.css';
@@ -82,39 +83,41 @@ class EntryErrorBoundary extends React.Component<PropsWithChildren, EntryErrorBo
 }
 
 // Rendered when the React tree itself failed, before translations are
-// available: plain words, a reload that runs startup again, folded detail.
+// available: unboxed D1 canvas column matching SharedStatusShell, a reload that
+// runs startup again, and folded technical detail.
 function EntryBootSurface(props: { title: string; description: string; detail: string }) {
     const prefersReducedMotion = usePrefersReducedMotion();
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--nimi-surface-canvas,transparent)] px-6 text-[var(--nimi-text-primary,CanvasText)]">
-        <motion.div
-          initial={{ opacity: prefersReducedMotion ? 1 : 0, y: prefersReducedMotion ? 0 : 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: prefersReducedMotion ? 0 : 0.2, ease: [0.2, 0, 0, 1] }}
-          className="w-full max-w-lg rounded-lg border border-[var(--nimi-border-subtle,light-dark(#e5e7eb,#334155))] bg-[var(--nimi-surface-card,light-dark(#ffffff,#1e232c))] p-6 shadow-sm"
-        >
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--nimi-text-muted,light-dark(#64748b,#94a3b8))]">
-            Nimi Runtime
-          </p>
-          <h1 className="mt-3 text-lg font-semibold text-[var(--nimi-text-primary,light-dark(#111827,#f8fafc))]">
-            {props.title}
-          </h1>
-          <p className="mt-3 break-words text-sm leading-6 text-[var(--nimi-text-secondary,light-dark(#475569,#cbd5e1))]">
-            {props.description}
-          </p>
-          <button
-            type="button"
-            data-testid="entry-boot-reload"
-            onClick={() => window.location.reload()}
-            className="mt-5 inline-flex h-9 items-center justify-center rounded-full bg-[var(--nimi-action-primary-bg,light-dark(#1a73e8,#3b82f6))] px-4 text-sm font-semibold text-[var(--nimi-action-primary-text,#ffffff)] transition-[transform,background-color] duration-150 hover:bg-[var(--nimi-action-primary-bg-hover,light-dark(#1557b0,#2563eb))] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--nimi-focus-ring-color,light-dark(#1a73e8,#60a5fa))]"
+      <div className="flex h-full min-h-0 flex-1 overflow-hidden bg-[var(--nimi-surface-canvas,transparent)] text-[var(--nimi-text-primary,CanvasText)]">
+        <main className="flex h-full min-h-0 flex-1 items-center justify-center px-6 py-8">
+          <motion.section
+            initial={{ opacity: prefersReducedMotion ? 1 : 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.12, ease: [0.2, 0, 0, 1] }}
+            className="flex w-full max-w-[420px] flex-col items-center text-center"
           >
-            {entryBootCopy.retryStart}
-          </button>
-          <details className="mt-4 text-xs text-[var(--nimi-text-muted,light-dark(#64748b,#94a3b8))]">
-            <summary className="cursor-pointer">{entryBootCopy.technicalDetails}</summary>
-            <p className="mt-2 break-words font-mono">{props.detail}</p>
-          </details>
-        </motion.div>
+            <img src={bootstrapLogoImage} alt="" className="h-12 w-12 object-contain" aria-hidden="true" />
+            <h1 className="mt-4 text-xl font-medium leading-snug text-[var(--nimi-text-primary,light-dark(#111827,#f8fafc))]">
+              {props.title}
+            </h1>
+            <p className="mt-3 max-w-[28rem] break-words text-sm leading-6 text-[var(--nimi-text-secondary,light-dark(#475569,#cbd5e1))]">
+              {props.description}
+            </p>
+            <Button
+              type="button"
+              tone="primary"
+              data-testid="entry-boot-reload"
+              onClick={() => window.location.reload()}
+              className="mt-5"
+            >
+              {entryBootCopy.retryStart}
+            </Button>
+            <details className="mt-4 w-full max-w-[28rem] text-left text-xs text-[var(--nimi-text-muted,light-dark(#5b6678,#94a3b8))]">
+              <summary className="cursor-pointer text-center">{entryBootCopy.technicalDetails}</summary>
+              <p className="mt-2 break-words rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 font-mono">{props.detail}</p>
+            </details>
+          </motion.section>
+        </main>
       </div>
     );
 }
@@ -160,7 +163,7 @@ createRoot(rootElement).render(
       defaultDensity="compact"
     >
       <Suspense
-        fallback={<div className="min-h-screen overflow-hidden bg-[var(--nimi-surface-canvas)]" />}
+        fallback={<div className="h-full min-h-0 flex-1 overflow-hidden bg-[var(--nimi-surface-canvas)]" />}
       >
         <App />
       </Suspense>

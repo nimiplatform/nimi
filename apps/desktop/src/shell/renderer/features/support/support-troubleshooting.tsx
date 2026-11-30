@@ -174,7 +174,7 @@ export function SupportTroubleshooting({ recovery }: { recovery?: RecoveryEntryC
         />
       ) : recovery ? (
         <details
-          className="rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-5 text-sm shadow-sm"
+          className="desktop-recessed-well p-4 text-sm"
           data-testid="support-stored-record"
         >
           <summary className="cursor-pointer font-medium text-[var(--nimi-text-primary)]">
@@ -225,11 +225,11 @@ export function SupportTroubleshooting({ recovery }: { recovery?: RecoveryEntryC
         description={t('Support.diagnosticsDescription')}
         bareContent
       >
-        <details className="rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-4 shadow-sm">
+        <details className="desktop-recessed-well p-4">
           <summary className="cursor-pointer text-sm font-medium text-[var(--nimi-text-primary)]">
             {t('Support.diagnosticsTitle')}
           </summary>
-          <div className="mt-4">
+          <div className="mt-4 border-t border-[var(--nimi-border-subtle)] pt-4">
             <SupportDiagnosticsSection embedded />
           </div>
         </details>
@@ -239,7 +239,7 @@ export function SupportTroubleshooting({ recovery }: { recovery?: RecoveryEntryC
         description={t('Support.repairCleanupDescription')}
         bareContent
       >
-        <details className="rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-4 shadow-sm">
+        <details className="desktop-recessed-well p-4">
           <summary className="cursor-pointer text-sm font-medium text-[var(--nimi-text-primary)]">
             {t('Support.repairCleanupTitle')}
           </summary>

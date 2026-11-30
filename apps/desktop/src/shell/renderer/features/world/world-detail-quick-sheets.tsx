@@ -45,25 +45,17 @@ export function WorldCharacterQuickSheet({
       open={isOpen}
       kind="dialog"
       onClose={onClose}
+      closeLabel={t('WorldDetail.xianxia.v2.characters.quickSheetClose')}
       panelStyle={{ maxWidth: 620, maxHeight: 'calc(100vh - 3rem)' }}
       panelClassName="flex flex-col overflow-hidden"
       contentClassName="flex min-h-0 flex-1 flex-col px-0 py-0"
       title={activeCharacter ? (
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <div className="text-xs uppercase tracking-[0.16em] text-[var(--nimi-text-muted)]">
-              {t('WorldDetail.xianxia.v2.characters.quickSheetTitle')}
-            </div>
-            <h3 className="mt-2 text-2xl font-semibold tracking-[-0.02em] text-[var(--nimi-text-primary)]">{activeCharacter.name}</h3>
-            <div className="mt-1 text-sm text-[var(--nimi-action-primary-bg)]">{activeCharacter.handle}</div>
+        <div>
+          <div className="text-xs uppercase tracking-[0.16em] text-[var(--nimi-text-muted)]">
+            {t('WorldDetail.xianxia.v2.characters.quickSheetTitle')}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-1.5 text-xs text-[var(--nimi-text-secondary)] transition-[colors,transform] hover:border-[var(--nimi-action-primary-bg)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
-          >
-            {t('WorldDetail.xianxia.v2.characters.quickSheetClose')}
-          </button>
+          <h3 className="mt-2 text-2xl font-semibold tracking-[-0.02em] text-[var(--nimi-text-primary)]">{activeCharacter.name}</h3>
+          <div className="mt-1 text-sm text-[var(--nimi-action-primary-bg)]">{activeCharacter.handle}</div>
         </div>
       ) : undefined}
     >

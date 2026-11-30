@@ -43,7 +43,7 @@ export function PhaseStorage(props: PhaseStorageProps): ReactElement {
         data-phase-transient="true"
         className="flex flex-col items-center gap-4 py-6 text-center"
       >
-        <span aria-hidden="true" className="nimi-first-run-spin h-9 w-9 rounded-full border-2 border-[var(--nimi-action-primary-bg)] border-t-transparent" />
+        <span aria-hidden="true" className="h-9 w-9 animate-spin rounded-full border-2 border-[var(--nimi-action-primary-bg)] border-t-transparent motion-reduce:animate-none" />
         <p className="text-sm text-[var(--nimi-text-secondary)]">
           {t('FirstRun.storage.preparing', {
             defaultValue: 'Preparing Nimi on this device…',
@@ -131,7 +131,7 @@ export function PhaseStorage(props: PhaseStorageProps): ReactElement {
         <Button
           type="button"
           tone="primary"
-          className="rounded-md px-6"
+          className="px-6"
           data-testid="first-run-storage-continue"
           disabled={props.busy || !hasPath}
           onClick={props.onContinue}

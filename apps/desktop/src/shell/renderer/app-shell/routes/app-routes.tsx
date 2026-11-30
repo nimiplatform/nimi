@@ -8,8 +8,8 @@ import { useDesktopRendererBindings } from '../../renderer/binding-context';
 import { logoutAndClearSession, useLogoutSessionDependencies } from '../../features/auth/logout';
 import { RuntimeLoadingScreen } from './runtime-loading-screen';
 import { SupportDegradedEntry } from '../../features/support/support-degraded-entry.js';
-import { AmbientBackground } from '@nimiplatform/kit/ui';
-import { DesktopRecoveryActions, SharedStatusShell, STATUS_SHELL_PRIMARY_BUTTON, STATUS_SHELL_SECONDARY_BUTTON } from './status-shell';
+import { AmbientBackground, Button } from '@nimiplatform/kit/ui';
+import { DesktopRecoveryActions, SharedStatusShell } from './status-shell';
 import { RuntimeMaintenanceRecoveryScreen } from './runtime-maintenance-recovery';
 import { retryRuntimeAccountConnectionNow } from '../../infra/bootstrap/auth-state-watcher.js';
 import { useDesktopProductAdmission } from './desktop-product-admission.js';
@@ -78,9 +78,9 @@ function DesktopFirstRunGate(props: {
   return (
     <AmbientBackground
       variant="mesh"
-      className="min-h-screen overflow-hidden bg-[var(--nimi-surface-canvas)] text-[var(--nimi-text-primary)]"
+      className="flex h-full min-h-0 flex-1 overflow-hidden bg-[var(--nimi-surface-canvas)] text-[var(--nimi-text-primary)]"
     >
-      <div data-testid="desktop-first-run-gate" className="flex min-h-screen min-w-0">
+      <div data-testid="desktop-first-run-gate" className="flex h-full min-h-0 min-w-0 flex-1">
         <Suspense fallback={<RuntimeLoadingScreen />}>
           <FirstRunGatePanel
             projection={props.projection}
@@ -118,9 +118,9 @@ function HomeProfileRepairScreen() {
       <div className="mt-4 flex flex-col items-center gap-4" data-testid="home-profile-repair">
         {error ? <p role="status" className="text-sm text-[var(--nimi-status-danger)]">{error}</p> : null}
         <div className="flex flex-wrap items-center justify-center gap-3">
-          <button type="button" disabled={busy} onClick={() => { void retry(); }} className={STATUS_SHELL_PRIMARY_BUTTON}>
+          <Button type="button" tone="primary" disabled={busy} onClick={() => { void retry(); }}>
             {t('Support.homeProfileRetry')}
-          </button>
+          </Button>
           <SupportDegradedEntry recovery={{ title: t('Support.homeProfileTitle'), detail: error ?? undefined, actionLabel: t('Support.homeProfileRetry'), onAction: () => { void retry(); }, busy }} />
         </div>
       </div>
@@ -234,22 +234,24 @@ function DesktopAdmissionFailedScreen(props: {
         data-testid="desktop-admission-failed"
         className="mt-4 flex w-full max-w-[18rem] flex-col gap-3"
       >
-        <button
+        <Button
           type="button"
+          tone="primary"
+          fullWidth
           data-testid="desktop-admission-failed-retry"
           onClick={props.onRetry}
-          className={STATUS_SHELL_PRIMARY_BUTTON}
         >
           {t('Bootstrap.admissionFailedRetry', { defaultValue: 'Retry' })}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          tone="secondary"
+          fullWidth
           data-testid="desktop-admission-failed-sign-out"
           onClick={props.onSignOut}
-          className={STATUS_SHELL_SECONDARY_BUTTON}
         >
           {t('Bootstrap.admissionFailedSignOut', { defaultValue: 'Sign out' })}
-        </button>
+        </Button>
         <SupportDegradedEntry recovery={{ title: t('Bootstrap.admissionFailedTitle'), actionLabel: t('Bootstrap.admissionFailedRetry'), onAction: props.onRetry }} />
       </div>
     </SharedStatusShell>
@@ -288,14 +290,14 @@ function DesktopBootstrapLoadingScreen() {
       slowAfterMs={DESKTOP_SLOW_START_MS}
       slowActions={(
         <div className="flex flex-wrap items-center justify-center gap-3">
-          <button
+          <Button
             type="button"
+            tone="secondary"
             data-testid="runtime-loading-slow-reload"
             onClick={() => { void bindings.app.commands.reloadApplication(); }}
-            className={STATUS_SHELL_SECONDARY_BUTTON}
           >
             {t('Bootstrap.retryStart')}
-          </button>
+          </Button>
           <SupportDegradedEntry />
         </div>
       )}

@@ -419,9 +419,10 @@ export function RuntimeConfigConnectorCreateDialog(props: {
       kind="dialog"
       size="md"
       closeOnBackdrop={!busy}
+      closeLabel={t('Common.close')}
       onClose={close}
       title={t('runtimeConfig.cloud.addConnector', { defaultValue: 'Add' })}
-      dataTestId="runtime-connector-create-dialog"
+      data-testid="runtime-connector-create-dialog"
     >
       <RuntimeConfigConnectorCreateForm
         submitLabel={props.submitLabel}

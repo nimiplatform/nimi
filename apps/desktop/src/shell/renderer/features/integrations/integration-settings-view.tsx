@@ -1,6 +1,7 @@
 import { Button } from '@nimiplatform/kit/ui';
 import { useTranslation } from 'react-i18next';
 import type { NimiIntegrationTarget } from '@nimiplatform/sdk/app';
+import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 
 export function integrationAvailabilityKey(target: NimiIntegrationTarget) {
   return target.available
@@ -45,7 +46,7 @@ export function IntegrationSettingsView({
       {!target.available ? (
         <section
           aria-label={t('Integrations.connectionUnavailable')}
-          className="rounded-xl border border-[var(--nimi-status-warning-soft-border)] bg-[var(--nimi-status-warning-soft-bg)] p-4"
+          className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-status-warning-soft-border)] bg-[var(--nimi-status-warning-soft-bg)] p-4"
         >
           <h2 className="text-sm font-semibold text-[var(--nimi-status-warning-soft-text)]">
             {t('Integrations.connectionUnavailable')}
@@ -69,55 +70,60 @@ export function IntegrationSettingsView({
           </div>
         </section>
       ) : null}
-      {showAccount ? (
-        <dl className="grid gap-2 text-sm sm:grid-cols-[140px_minmax(0,1fr)]">
-          <dt className="text-[var(--nimi-text-secondary)]">{t('Integrations.accountIdentity')}</dt>
-          <dd className="break-words">{accountLabel}</dd>
-        </dl>
-      ) : null}
-      {target.kind !== 'app' ? (
-        <section aria-labelledby="integration-management-heading">
-          <h2 id="integration-management-heading" className="desktop-module-section-title">
-            {t('Integrations.connectionManagement')}
-          </h2>
-          <div className="mt-2 divide-y divide-[var(--nimi-border-subtle)]">
-            {canRefresh && target.available ? (
-              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4">
+      <DesktopRecessedWell padding="lg" className="space-y-4">
+        {showAccount ? (
+          <dl className="grid gap-2 text-sm sm:grid-cols-[140px_minmax(0,1fr)]">
+            <dt className="text-[var(--nimi-text-secondary)]">{t('Integrations.accountIdentity')}</dt>
+            <dd className="break-words">{accountLabel}</dd>
+          </dl>
+        ) : null}
+        {target.kind !== 'app' ? (
+          <section aria-labelledby="integration-management-heading">
+            <h2 id="integration-management-heading" className="desktop-module-section-title">
+              {t('Integrations.connectionManagement')}
+            </h2>
+            <div className="mt-2 divide-y divide-[var(--nimi-border-subtle)]">
+              {canRefresh && target.available ? (
+                <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-3.5">
+                  <p className="min-w-0 flex-1 text-sm leading-6 text-[var(--nimi-text-secondary)]">
+                    {t('Integrations.refreshSummary')}
+                  </p>
+                  <Button tone="secondary" size="sm" disabled={busy || setupActive} onClick={onRefresh}>
+                    {t('Integrations.refreshConnection')}
+                  </Button>
+                </div>
+              ) : null}
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-3.5">
                 <p className="min-w-0 flex-1 text-sm leading-6 text-[var(--nimi-text-secondary)]">
-                  {t('Integrations.refreshSummary')}
+                  {t('Integrations.removeSummary')}
                 </p>
-                <Button tone="secondary" size="sm" disabled={busy || setupActive} onClick={onRefresh}>
-                  {t('Integrations.refreshConnection')}
+                <Button
+                  tone="ghost"
+                  size="sm"
+                  className="text-[var(--nimi-status-danger)]"
+                  disabled={busy || setupActive}
+                  onClick={onRemove}
+                >
+                  {t('Integrations.removeConfirm')}
                 </Button>
               </div>
-            ) : null}
-            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4">
-              <p className="min-w-0 flex-1 text-sm leading-6 text-[var(--nimi-text-secondary)]">
-                {t('Integrations.removeSummary')}
-              </p>
-              <Button
-                tone="ghost"
-                size="sm"
-                className="text-[var(--nimi-status-danger)]"
-                disabled={busy || setupActive}
-                onClick={onRemove}
-              >
-                {t('Integrations.removeConfirm')}
-              </Button>
             </div>
-          </div>
-        </section>
-      ) : null}
-      <details key={target.targetRef} className="border-t border-[var(--nimi-border-subtle)] pt-4 text-xs text-[var(--nimi-text-muted)]">
-        <summary className="cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1">{t('Integrations.technicalDetails')}</summary>
-        <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-[140px_minmax(0,1fr)]">
-          <dt>{t('Integrations.connectionReference')}</dt>
-          <dd className="break-all">{target.targetRef}</dd>
-          <dt>{t('Integrations.integrationId')}</dt>
-          <dd className="break-all">{target.integrationId}</dd>
-        </dl>
-        {target.skill ? <p className="mt-3 whitespace-pre-wrap break-words">{target.skill}</p> : null}
-      </details>
+          </section>
+        ) : null}
+        <details
+          key={target.targetRef}
+          className={`${showAccount || target.kind !== 'app' ? 'border-t border-[var(--nimi-border-subtle)] pt-4 ' : ''}text-xs text-[var(--nimi-text-muted)]`}
+        >
+          <summary className="cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1">{t('Integrations.technicalDetails')}</summary>
+          <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-[140px_minmax(0,1fr)]">
+            <dt>{t('Integrations.connectionReference')}</dt>
+            <dd className="break-all">{target.targetRef}</dd>
+            <dt>{t('Integrations.integrationId')}</dt>
+            <dd className="break-all">{target.integrationId}</dd>
+          </dl>
+          {target.skill ? <p className="mt-3 whitespace-pre-wrap break-words">{target.skill}</p> : null}
+        </details>
+      </DesktopRecessedWell>
     </section>
   );
 }

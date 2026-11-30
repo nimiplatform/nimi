@@ -349,7 +349,10 @@ test('ExternalExecutorsPage supports registering an executor and importing a Com
       };
     },
   }, async ({ document, click, settle }) => {
-    // Open Register Executor dialog and verify its V00.3 privacy notice.
+    // Open Register Executor dialog and verify its V00.3 privacy notice and single-layer empty state.
+    const emptyState = document.querySelector<HTMLElement>('.nimi-empty-state');
+    assert.ok(emptyState, 'empty state should render directly when no executors exist');
+    assert.equal(emptyState.parentElement?.closest('.desktop-recessed-well'), null, 'empty state must not be double-nested inside an outer card');
     await click('[data-testid="external-executors-empty-add-button"]');
     const formPrivacy = document.querySelector('[data-testid="external-executor-form-privacy-notice"]');
     assert.ok(formPrivacy, 'form dialog must show V00.3 destination & privacy notice');
@@ -372,7 +375,10 @@ test('ExternalExecutorsPage supports registering an executor and importing a Com
     assert.equal(createdRequest.locality, ExternalExecutorLocality.SAME_HOST);
     assert.equal(createdRequest.baseUrl, 'http://127.0.0.1:8188');
 
-    // Open Import Workflow dialog, paste img2img workflow_api.json, verify auto-detection + input.image, and save.
+    // Open Import Workflow dialog, verify no double-nested EmptyState card, paste img2img workflow_api.json, verify auto-detection + input.image, and save.
+    const comfySection = document.querySelector<HTMLElement>('[data-testid="external-comfy-targets-section"]');
+    assert.ok(comfySection);
+    assert.equal(comfySection.querySelector('.nimi-empty-state'), null, 'ComfyUI empty targets must not double-nest EmptyState inside the section card');
     await click('[data-testid="external-comfy-import-button"]');
     const targetNameInput = document.querySelector('[data-testid="external-comfy-display-name-input"]') as HTMLInputElement | null;
     const jsonTextarea = document.querySelector('[data-testid="external-comfy-json-textarea"]') as HTMLTextAreaElement | null;

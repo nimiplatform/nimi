@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, EmptyState, InlineAlert, LoadingSkeleton, ScrollArea } from '@nimiplatform/kit/ui';
+import { Button, EmptyState, InlineAlert, LoadingSkeleton } from '@nimiplatform/kit/ui';
 import { ArrowLeft, UsersRound } from 'lucide-react';
 import { useAppStore, useHomeDestination, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { captureHomeNavigationScope } from '../../app-shell/providers/home-navigation.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
+import { DesktopStageContent } from '../../components/desktop-unified-stage-shell.js';
 import { resolveDesktopOpenAgentCenterTarget } from '../../infra/desktop-open/desktop-open-intent-navigation.js';
 import { resolvePartnerForHandle } from './partner-directory-model.js';
 import { PartnerDetails } from './partner-details.js';
@@ -40,22 +41,40 @@ export function PartnersPanel({ onBackToContacts }: { onBackToContacts?: () => v
   }, [anchor, destination.partnerManagerSection, auth.status, accountId, auth.authorizationRevision, sdk, navigation, retry]);
 
   if (anchor) {
-    return <div className="flex min-h-0 flex-1 flex-col justify-center px-6 py-8">
-      {failed ? <InlineAlert tone="warning" action={<Button size="sm" onClick={() => setRetry(value => value + 1)}>{t('Common.retry')}</Button>}>{t(`${P}.managerUnavailable`)}</InlineAlert> : <LoadingSkeleton lines={4} />}
-    </div>;
+    return (
+      <DesktopStageContent fillHeight contentClassName="justify-center">
+        {failed ? (
+          <InlineAlert tone="warning" action={<Button size="sm" onClick={() => setRetry(value => value + 1)}>{t('Common.retry')}</Button>}>
+            {t(`${P}.managerUnavailable`)}
+          </InlineAlert>
+        ) : <LoadingSkeleton lines={4} />}
+      </DesktopStageContent>
+    );
   }
   if (!selectedRef) {
-    return <div className="flex min-h-0 flex-1 items-center justify-center p-6">
-      <EmptyState className="max-w-xs" icon={<UsersRound size={20} aria-hidden="true" />}
-        title={t('Chat.contactsChoosePartner')} description={t('Chat.contactsChoosePartnerHint')} />
-    </div>;
+    return (
+      <DesktopStageContent fillHeight contentClassName="items-center justify-center">
+        <EmptyState
+          className="max-w-xs"
+          icon={<UsersRound size={20} aria-hidden="true" />}
+          title={t('Chat.contactsChoosePartner')}
+          description={t('Chat.contactsChoosePartnerHint')}
+        />
+      </DesktopStageContent>
+    );
   }
-  return <ScrollArea className="min-h-0 min-w-0 flex-1" viewportClassName="px-6 pb-8 pt-6" contentClassName="mx-auto w-full max-w-[1120px]">
-    <div role="region" aria-label={t(`${P}.details`)}>
-      {onBackToContacts ? <div className="mb-3 min-[960px]:hidden">
-        <Button tone="ghost" size="sm" onClick={onBackToContacts}><ArrowLeft size={16} />{t('Relationship.contacts.title')}</Button>
-      </div> : null}
-      <PartnerDetails key={`${accountId}:${scopeKey}:${selectedRef}`} scopeKey={scopeKey} localAgentRef={selectedRef} accountId={accountId} />
-    </div>
-  </ScrollArea>;
+  return (
+    <DesktopStageContent>
+      <div role="region" aria-label={t(`${P}.details`)}>
+        {onBackToContacts ? (
+          <div className="mb-3 min-[768px]:hidden">
+            <Button tone="ghost" size="sm" leadingIcon={<ArrowLeft size={16} />} onClick={onBackToContacts}>
+              {t('Relationship.contacts.title')}
+            </Button>
+          </div>
+        ) : null}
+        <PartnerDetails key={`${accountId}:${scopeKey}:${selectedRef}`} scopeKey={scopeKey} localAgentRef={selectedRef} accountId={accountId} />
+      </div>
+    </DesktopStageContent>
+  );
 }

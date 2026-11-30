@@ -64,7 +64,7 @@ export function AppArtworkIcon({
     <span
       aria-hidden="true"
       data-icon-backplate={needsBackplate ? 'true' : undefined}
-      className={`relative inline-flex shrink-0 select-none items-center justify-center overflow-hidden font-semibold text-white ${ICON_SIZE_CLASS[size]} ${className}`}
+      className={`relative inline-flex shrink-0 select-none items-center justify-center overflow-hidden font-semibold text-[var(--nimi-action-primary-text)] ${ICON_SIZE_CLASS[size]} ${className}`}
       style={{
         background: visibleUrl
           ? (needsBackplate && imageBackground === 'transparent' ? 'var(--nimi-surface-card)' : imageBackground)

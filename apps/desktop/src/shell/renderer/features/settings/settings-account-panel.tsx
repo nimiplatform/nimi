@@ -93,10 +93,10 @@ export function ProfilePage() {
       <PageShell title={t('Profile.pageTitle')} description={t('Profile.pageDescription')}>
         <Card>
           {query.isError ? (
-            <>
+            <div className="flex flex-col items-start gap-3">
               <InlineAlert tone="danger">{t('Profile.profileLoadFailed')}</InlineAlert>
-              <Button tone="secondary" onClick={() => { void query.refetch(); }}>{t('Common.retry')}</Button>
-            </>
+              <Button tone="secondary" size="sm" onClick={() => { void query.refetch(); }}>{t('Common.retry')}</Button>
+            </div>
           ) : (
             <p role="status">{t('Common.loading')}</p>
           )}

@@ -280,7 +280,7 @@ export function NotificationsPage() {
         title={t('Notifications.sectionActivity')}
         description={t('Notifications.sectionActivityDescription')}
       >
-        <Card>
+        <Card className="divide-y divide-[var(--nimi-border-subtle)]">
           <ToggleRow
             icon={<MailIcon className="h-5 w-5" />}
             title={t('Notifications.directMessages')}
@@ -303,7 +303,7 @@ export function NotificationsPage() {
         title={t('Notifications.sectionChannels')}
         description={t('Notifications.sectionChannelsDescription')}
       >
-        <Card>
+        <Card className="divide-y divide-[var(--nimi-border-subtle)]">
           <ToggleRow
             icon={<BellIcon className="h-5 w-5" />}
             title={t('Notifications.inApp')}

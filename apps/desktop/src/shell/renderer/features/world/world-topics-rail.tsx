@@ -104,7 +104,7 @@ export function WorldTopicsRail({
   const pillClassName = (active: boolean) =>
     `world-topics-rail-pill inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-[background-color,color,transform] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)] ${
       active
-        ? 'bg-[var(--nimi-text-primary)] text-[var(--nimi-surface-canvas)] shadow-sm'
+        ? 'bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)] shadow-sm'
         : 'bg-[var(--world-topics-tint)] text-[var(--nimi-text-secondary)] hover:text-[var(--nimi-text-primary)]'
     }`;
 

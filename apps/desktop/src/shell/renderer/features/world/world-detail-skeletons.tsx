@@ -1,5 +1,10 @@
 import type { CSSProperties } from 'react';
-import { LoadingSkeleton, Surface } from '@nimiplatform/kit/ui';
+import { LoadingSkeleton } from '@nimiplatform/kit/ui';
+import {
+  DesktopRecessedWell,
+  DesktopStageContent,
+  DesktopUnifiedStageLayout,
+} from '../../components/desktop-unified-stage-shell.js';
 import {
   WORLD_DETAIL_PAPER_CONTENT_PADDING,
 } from './world-detail-layout.js';
@@ -39,13 +44,17 @@ function SkeletonBlock({
 
 export function WorldDetailPageSkeleton() {
   return (
-    <div data-testid="world-detail-page-skeleton" aria-busy="true" className="@container mx-auto w-full max-w-[1440px] space-y-5 p-4">
-      <Surface tone="card" padding="lg"><LoadingSkeleton lines={5} /></Surface>
-      <LoadingSkeleton lines={1} className="max-w-64" />
-      <div className="grid grid-cols-1 gap-4 @min-[640px]:grid-cols-2 @min-[1120px]:grid-cols-4">
-        {Array.from({ length: 4 }, (_, index) => <Surface key={index} tone="card" padding="lg"><LoadingSkeleton lines={5} /></Surface>)}
-      </div>
-    </div>
+    <DesktopUnifiedStageLayout>
+      <DesktopStageContent>
+        <div data-testid="world-detail-page-skeleton" aria-busy="true" className="@container w-full space-y-5">
+          <DesktopRecessedWell padding="lg"><LoadingSkeleton lines={5} /></DesktopRecessedWell>
+          <LoadingSkeleton lines={1} className="max-w-64" />
+          <div className="grid grid-cols-1 gap-4 @min-[640px]:grid-cols-2 @min-[920px]:grid-cols-4">
+            {Array.from({ length: 4 }, (_, index) => <DesktopRecessedWell key={index} padding="lg"><LoadingSkeleton lines={5} /></DesktopRecessedWell>)}
+          </div>
+        </div>
+      </DesktopStageContent>
+    </DesktopUnifiedStageLayout>
   );
 }
 

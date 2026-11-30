@@ -22,14 +22,6 @@ surfaces:
     exception_policy: none
     testid_required: false
     source_rule: D-SHELL-019
-  - id: chat.inspect.operational
-    module: features/chat/chat-runtime-inspect-content.tsx
-    role: chat_runtime_inspect_operational
-    surface_profile: secondary
-    density_mode: compact
-    exception_policy: none
-    testid_required: false
-    source_rule: D-SHELL-030
   - id: chat.canonical.conversation_shell_adapter
     module: features/chat/chat-human-canonical-components.tsx
     role: chat_canonical_conversation_shell_adapter
@@ -37,6 +29,14 @@ surfaces:
     density_mode: compact
     exception_policy: none
     testid_required: false
+    source_rule: D-SHELL-037
+  - id: contacts.page.root
+    module: features/chat/contacts-page.tsx
+    role: contacts_page_root
+    surface_profile: baseline
+    density_mode: regular
+    exception_policy: none
+    testid_required: true
     source_rule: D-SHELL-037
   - id: explore.view.root
     module: features/explore/explore-panel.tsx
@@ -49,23 +49,15 @@ surfaces:
   - id: home.view.root
     module: features/home/nimi-overview.tsx
     role: home_root
-    surface_profile: secondary
+    surface_profile: baseline
     density_mode: regular
     exception_policy: none
     testid_required: true
     source_rule: D-SHELL-015
-  - id: explore.discovery.cards
-    module: features/explore/explore-cards.tsx
-    role: explore_discovery_cards
-    surface_profile: secondary
-    density_mode: regular
-    exception_policy: none
-    testid_required: false
-    source_rule: D-SHELL-029
   - id: notification.panel.root
     module: features/home/home-message-center.tsx
     role: notification_root
-    surface_profile: secondary
+    surface_profile: baseline
     density_mode: compact
     exception_policy: none
     testid_required: true
@@ -81,7 +73,7 @@ surfaces:
   - id: profile.panel.root
     module: features/profile/profile-panel.tsx
     role: profile_root
-    surface_profile: secondary
+    surface_profile: baseline
     density_mode: regular
     exception_policy: none
     testid_required: true
@@ -113,10 +105,18 @@ surfaces:
   - id: settings.operational.panel_body
     module: features/settings/settings-panel-body.tsx
     role: settings_operational_panel_body
-    surface_profile: secondary
+    surface_profile: baseline
     density_mode: compact
     exception_policy: none
-    testid_required: false
+    testid_required: true
+    source_rule: D-SHELL-029
+  - id: settings.connections.panel
+    module: features/settings/connections-panel.tsx
+    role: settings_connections_panel
+    surface_profile: baseline
+    density_mode: compact
+    exception_policy: none
+    testid_required: true
     source_rule: D-SHELL-029
   - id: settings.operational.account_panel
     module: features/settings/settings-account-panel.tsx
@@ -145,10 +145,34 @@ surfaces:
   - id: runtime_config.operational.page_ai_settings
     module: features/runtime-config/runtime-config-page-ai-settings.tsx
     role: runtime_config_operational_page_ai_settings
-    surface_profile: secondary
+    surface_profile: baseline
     density_mode: compact
     exception_policy: none
-    testid_required: false
+    testid_required: true
+    source_rule: D-SHELL-029
+  - id: runtime_config.operational.page_cloud
+    module: features/runtime-config/runtime-config-page-cloud.tsx
+    role: runtime_config_operational_page_cloud
+    surface_profile: baseline
+    density_mode: compact
+    exception_policy: none
+    testid_required: true
+    source_rule: D-SHELL-029
+  - id: downloads.global.view
+    module: features/runtime-config/global-downloads-view.tsx
+    role: downloads_global_view
+    surface_profile: baseline
+    density_mode: compact
+    exception_policy: none
+    testid_required: true
+    source_rule: D-SHELL-029
+  - id: integrations.panel.root
+    module: features/integrations/integrations-panel.tsx
+    role: integrations_panel_root
+    surface_profile: baseline
+    density_mode: regular
+    exception_policy: none
+    testid_required: true
     source_rule: D-SHELL-029
   - id: apps.operational.panel
     module: features/apps/apps-panel.tsx
@@ -157,6 +181,14 @@ surfaces:
     density_mode: compact
     exception_policy: none
     testid_required: false
+    source_rule: D-SHELL-029
+  - id: apps.unified.panel_view
+    module: features/apps/apps-panel-view.tsx
+    role: apps_unified_panel_view
+    surface_profile: baseline
+    density_mode: regular
+    exception_policy: none
+    testid_required: true
     source_rule: D-SHELL-029
   - id: apps.unified.rail
     module: features/apps/store/apps-unified-rail.tsx

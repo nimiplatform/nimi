@@ -10,11 +10,11 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Button,
   NimiText,
-  SettingsPageShell,
-  Surface,
   cn,
 } from '@nimiplatform/kit/ui';
+import { DesktopRecessedWell, DesktopStageContent } from '../../components/desktop-unified-stage-shell.js';
 
 export function SupportSectionShell(props: {
   title: string;
@@ -33,16 +33,17 @@ export function SupportSectionShell(props: {
   }
 
   return (
-    <SettingsPageShell
-      scrollClassName="bg-transparent"
-      viewportClassName="bg-transparent"
-      contentClassName="w-full max-w-4xl gap-4 px-5 py-5"
-    >
+    <DesktopStageContent contentClassName="flex flex-col gap-4">
       <div data-testid={props.testId} className="flex flex-col gap-4">
         {!props.hideHeader ? (
           <header className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <NimiText as="h2" role="page-title" tabIndex={-1}>
+              <NimiText
+                as="h2"
+                role="page-title"
+                tabIndex={-1}
+                className="rounded-md font-semibold outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+              >
                 {props.title}
               </NimiText>
               {props.description ? (
@@ -55,7 +56,7 @@ export function SupportSectionShell(props: {
         ) : null}
         {props.children}
       </div>
-    </SettingsPageShell>
+    </DesktopStageContent>
   );
 }
 
@@ -69,12 +70,11 @@ export function SupportCard(props: {
   className?: string;
 }) {
   return (
-    <section
+    <DesktopRecessedWell
+      as="section"
+      padding="md"
       data-testid={props.testId}
-      className={cn(
-        'rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-5 shadow-sm',
-        props.className,
-      )}
+      className={props.className}
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
@@ -87,7 +87,7 @@ export function SupportCard(props: {
         {props.action ? <div className="flex shrink-0 items-center gap-2">{props.action}</div> : null}
       </div>
       {props.children ? <div className="mt-4">{props.children}</div> : null}
-    </section>
+    </DesktopRecessedWell>
   );
 }
 
@@ -101,7 +101,7 @@ export function SupportSectionBlock(props: {
   bareContent?: boolean;
 }) {
   return (
-    <section data-testid={props.testId} className={cn('mt-4', props.className)}>
+    <section data-testid={props.testId} className={cn('flex flex-col gap-2', props.className)}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <NimiText as="h3" role="section-title">{props.title}</NimiText>
@@ -115,11 +115,11 @@ export function SupportSectionBlock(props: {
       </div>
       {props.children ? (
         props.bareContent ? (
-          <div className="mt-3">{props.children}</div>
+          <div>{props.children}</div>
         ) : (
-          <Surface tone="card" material="solid" padding="md" className="mt-3">
+          <DesktopRecessedWell padding="md">
             {props.children}
-          </Surface>
+          </DesktopRecessedWell>
         )
       ) : null}
     </section>
@@ -151,9 +151,9 @@ export function SupportFailClosed(props: {
   return (
     <section
       data-testid={props.testId}
-      className="rounded-2xl border border-[color-mix(in_srgb,var(--nimi-status-danger)_28%,var(--nimi-surface-card))] bg-[color-mix(in_srgb,var(--nimi-status-danger)_8%,var(--nimi-surface-card))] p-5"
+      className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-status-danger-soft-border)] bg-[var(--nimi-status-danger-soft-bg)] p-4"
     >
-      <h3 className="text-sm font-semibold text-[var(--nimi-status-danger)]">
+      <h3 className="text-sm font-semibold text-[var(--nimi-status-danger-soft-text)]">
         {t('Support.failClosedTitle')}
       </h3>
       <p className="mt-1 break-words text-xs text-[var(--nimi-text-secondary)]">
@@ -161,19 +161,20 @@ export function SupportFailClosed(props: {
       </p>
       <p
         data-testid={`${props.testId}-reason`}
-        className="mt-3 break-words rounded-lg bg-[var(--nimi-surface-canvas)] px-3 py-2 text-xs text-[var(--nimi-text-primary)]"
+        className="mt-3 break-words rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-xs text-[var(--nimi-text-primary)]"
       >
         {props.reason}
       </p>
       {props.onRetry ? (
-        <button
-          type="button"
+        <Button
+          tone="secondary"
+          size="sm"
           data-testid={`${props.testId}-retry`}
           onClick={props.onRetry}
-          className="mt-4 inline-flex items-center rounded-lg border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-xs font-medium text-[var(--nimi-text-primary)] transition-[transform,background-color] duration-150 hover:bg-[var(--nimi-surface-active)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
+          className="mt-4"
         >
           {t('Support.failClosedRetry')}
-        </button>
+        </Button>
       ) : null}
     </section>
   );
@@ -182,11 +183,13 @@ export function SupportFailClosed(props: {
 export function SupportLoading(props: { testId: string }) {
   const { t } = useTranslation();
   return (
-    <section
+    <DesktopRecessedWell
+      as="section"
+      padding="md"
       data-testid={props.testId}
-      className="rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-5 text-xs text-[var(--nimi-text-secondary)]"
+      className="text-xs text-[var(--nimi-text-secondary)]"
     >
       {t('Support.loading')}
-    </section>
+    </DesktopRecessedWell>
   );
 }

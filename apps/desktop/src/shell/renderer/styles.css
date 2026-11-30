@@ -23,27 +23,14 @@
   overflow: hidden;
 }
 
-.desktop-shell-titlebar-search {
-  display: none;
-}
-
 /* Module rails share geometry; each consumer keeps its own content and states.
    The 4px rhythm leaves more space between groups than between their rows. */
-.desktop-sidebar,
-.desktop-module-panel {
-  border-radius: var(--nimi-radius-md);
-}
-
 .desktop-sidebar {
   --desktop-sidebar-inset: 12px;
   --desktop-sidebar-row-gap: 4px;
   --desktop-sidebar-group-gap: 16px;
   font-size: 0.875rem;
   line-height: 1.25rem;
-}
-
-.desktop-sidebar.nimi-sidebar-shell {
-  border-left-width: 1px;
 }
 
 .desktop-module-workspace {
@@ -54,25 +41,30 @@
   gap: 0;
 }
 
-/* Join the navigation and workspace at a single divider on desktop. Compact
-   navigation remains a separate popover rather than part of this outline. */
-@media (min-width: 768px) {
-  .desktop-module-workspace > .desktop-module-sidebar {
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
-  }
+/* Inside the motionless DesktopUnifiedStageCard, module sidebars and panels
+   sit flush with no duplicate outer border, radius, or shadow. */
+.desktop-module-sidebar.nimi-sidebar-shell {
+  border-radius: 0;
+  border-width: 0;
+  border-right: 1px solid var(--nimi-sidebar-border);
+  background-color: var(--nimi-sidebar-canvas);
+  box-shadow: none;
+}
 
-  .desktop-module-workspace > .desktop-module-sidebar + .desktop-module-panel {
-    border-left-width: 0;
-    border-top-left-radius: 0 !important;
-    border-bottom-left-radius: 0 !important;
-    box-shadow: none !important;
-  }
+:is(
+  .desktop-module-workspace > .desktop-module-panel,
+  [data-testid="panel:settings-body"] > .desktop-module-panel,
+  .desktop-unified-stage-card main.desktop-module-panel
+) {
+  background: transparent;
+  border-width: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .desktop-module-content {
   min-width: 0;
-  padding: 20px;
+  padding: 20px 24px 32px;
 }
 
 .desktop-module-content--header {
@@ -99,10 +91,10 @@
 .desktop-module-title {
   overflow-wrap: anywhere;
   color: var(--nimi-text-primary);
-  font-size: 1.5rem;
+  font-size: var(--nimi-type-page-title-size);
   font-weight: 600;
-  line-height: 2rem;
-  letter-spacing: -0.02em;
+  line-height: var(--nimi-type-page-title-line-height);
+  letter-spacing: var(--nimi-type-page-title-letter-spacing, -0.02em);
 }
 
 .desktop-module-section-title {
@@ -119,10 +111,22 @@
   border-radius: var(--nimi-radius-md);
 }
 
+@layer components {
+  .desktop-recessed-well {
+    min-width: 0;
+    border: 1px solid var(--nimi-border-subtle);
+    border-radius: var(--nimi-radius-md);
+    background-color: var(--nimi-surface-panel);
+    box-shadow: none;
+  }
+}
+
 .desktop-module-card {
   min-width: 0;
   padding: 16px;
+  border: 1px solid var(--nimi-border-subtle);
   border-radius: var(--nimi-radius-md);
+  background-color: var(--nimi-surface-panel);
   box-shadow: none;
 }
 
@@ -133,7 +137,7 @@
 .desktop-module-sidebar {
   --desktop-sidebar-row-gap: 0px;
   --desktop-sidebar-group-gap: 20px;
-  width: 240px;
+  width: var(--nimi-home-sidebar-w, 248px);
   min-height: 0;
 }
 
@@ -144,19 +148,20 @@
 :scope.desktop-module-sidebar-popover .desktop-module-sidebar {
   width: 100%;
   height: min(640px, calc(100dvh - 128px));
+  border-right-width: 0;
+  border-radius: var(--nimi-radius-md);
 }
 
-@media (min-width: 1024px) {
-  .desktop-module-sidebar {
-    width: 248px;
-  }
+.desktop-module-workspace:has(> .desktop-module-sidebar-trigger) {
+  flex-direction: column;
+  gap: 8px;
+}
+
+.desktop-module-workspace:has(> .desktop-module-sidebar-trigger) > .desktop-module-sidebar-trigger {
+  margin: 12px 16px 0;
 }
 
 @media (max-width: 767px) {
-  .desktop-module-workspace {
-    flex-direction: column;
-    gap: 8px;
-  }
   .desktop-module-content {
     padding: 16px;
   }
@@ -167,7 +172,7 @@
 
 .desktop-module-sidebar :is(.desktop-sidebar__row, .desktop-sidebar__row-surface)[data-active="true"] {
   background: var(--nimi-sidebar-item-active, var(--nimi-surface-active));
-  box-shadow: inset 0 0 0 1px var(--nimi-border-strong);
+  box-shadow: none;
 }
 
 .desktop-module-sidebar :is(.desktop-sidebar__row, .desktop-sidebar__row-surface):not([data-active="true"]):hover {
@@ -378,74 +383,6 @@
   line-height: 1.125rem;
 }
 
-@container nimi-ui-module-desktop-surface (min-width: 640px) {
-  .desktop-shell-topbar {
-    padding-right: 0.75rem;
-    padding-left: 0.75rem;
-  }
-
-  .desktop-shell-topbar__actions {
-    margin-left: auto;
-    gap: 1.75rem;
-  }
-}
-
-@container nimi-ui-module-desktop-surface (min-width: 1024px) {
-  .desktop-shell-titlebar-search {
-    display: flex;
-  }
-}
-
-/* Kicker + ghost pill utilities lifted from the handoff design system. */
-.desktop-kicker-tiny {
-  font-family: var(--nimi-font-mono);
-  font-size: 0.625rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  font-weight: 600;
-  color: var(--nimi-fg-3);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.desktop-ghost-pill {
-  font-family: var(--nimi-font-sans);
-  font-size: 0.75rem;
-  font-weight: 500;
-  padding: 7px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--nimi-border-subtle);
-  background: color-mix(in srgb, var(--nimi-surface-card) 60%, transparent);
-  color: var(--nimi-fg-2);
-  cursor: pointer;
-  transition: transform 150ms, border-color 160ms, color 160ms, background-color 160ms;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.desktop-ghost-pill:hover {
-  border-color: var(--nimi-border-strong);
-  color: var(--nimi-fg-1);
-}
-.desktop-ghost-pill:active {
-  transform: scale(0.97);
-}
-.desktop-ghost-pill:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 var(--nimi-focus-ring-width, 2px) var(--nimi-focus-ring-color);
-}
-@media (prefers-reduced-transparency: reduce) {
-  .desktop-ghost-pill {
-    background: var(--nimi-surface-card);
-  }
-}
-@media (prefers-contrast: more) {
-  .desktop-ghost-pill {
-    background: var(--nimi-surface-card);
-    border-color: var(--nimi-border-strong);
-  }
-}
-
 /* ---- Agent chat four-layer stack (D-LLM-065) ----
    Layer 0: app-native glass base (bottom) — preserves the app's established
             glass aesthetic; stays inside the app window, not over the desktop
@@ -502,7 +439,6 @@
   /* scrollbar-color intentionally omitted: setting it opts Chromium/WebView2
      into the native scrollbar renderer, which ignores ::-webkit-scrollbar-*
      customizations and draws OS arrow buttons that cannot be hidden. */
-  overflow-y: auto !important;
 }
 [data-canonical-transcript-root="true"]::-webkit-scrollbar {
   width: 6px !important;
@@ -540,51 +476,6 @@
     color-mix(in srgb, var(--nimi-action-primary-bg) 78%, white) 0%,
     var(--nimi-action-primary-bg) 100%
   );
-}
-
-@scope (.nimi-ui-module--desktop) {
-/* ---- World list pulse dot ---- */
-.desktop-world-pulse-dot {
-  position: relative;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--nimi-action-primary-bg);
-  flex-shrink: 0;
-}
-.desktop-world-pulse-dot::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: var(--nimi-action-primary-bg);
-  pointer-events: none;
-  animation: nimi-ui-module-desktop-world-pulse-ring 2.4s ease-out infinite;
-}
-}
-@keyframes nimi-ui-module-desktop-world-pulse-ring {
-  0% {
-    transform: scale(1);
-    opacity: 0.45;
-  }
-  80% {
-    transform: scale(2.8);
-    opacity: 0;
-  }
-  100% {
-    transform: scale(2.8);
-    opacity: 0;
-  }
-}
-:root[data-nimi-reduced-motion='true'] .nimi-ui-module--desktop .desktop-world-pulse-dot::after {
-  animation: none;
-  opacity: 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  .nimi-ui-module--desktop .desktop-world-pulse-dot::after {
-    animation: none;
-    opacity: 0;
-  }
 }
 
 /* ---- Reduced motion ----

@@ -271,6 +271,7 @@ export function homeNavigationColumn(destination: HomeDestination): AppTab {
     case 'source-detail':
     case 'world-detail': return 'explore';
     case 'diagnostics': return 'runtime';
+    case 'chat': return 'contacts';
     default: return destination.id;
   }
 }

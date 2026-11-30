@@ -3,7 +3,7 @@ import test from 'node:test';
 import React, { act } from 'react';
 import { JSDOM } from 'jsdom';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { DesktopAIExecutionRoute, DesktopAIExecutionState, type DesktopAIUsageSummary } from '@nimiplatform/sdk/runtime/generated';
+import { DesktopAIExecutionRoute, DesktopAIExecutionState } from '@nimiplatform/sdk/runtime/generated';
 import type { NimiAppActivityRecord } from '@nimiplatform/sdk/app';
 import type { HomeMessageCardContext } from '../src/shell/renderer/features/home/home-message-card.js';
 import type { HomeMessages } from '../src/shell/renderer/features/home/home-messages-controller.js';
@@ -14,7 +14,6 @@ import {
   subscribeHomeMessagesDrawer,
   toggleHomeMessagesDrawer,
 } from '../src/shell/renderer/features/home/home-messages-drawer-state.js';
-import { systemEntryDayRange } from '../src/shell/renderer/features/system-entry/system-entry-time.js';
 
 const noop = () => undefined;
 const PARENTOS = {
@@ -128,25 +127,8 @@ test('home messages drawer state toggles cleanly and notifies subscribers', () =
   }
 });
 
-test('Home header signals download-only work and uses singular and plural attention labels', async () => {
-  (globalThis as { React?: typeof React }).React = React;
-  const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.js');
-  const { HomeMessagesDrawerTrigger } = await import('../src/shell/renderer/features/home/home-messages-drawer.js');
-  await initI18n();
-  await changeLocale('en');
-
-  const messages = makeMessages([]);
-  const idle = { attention: [], executions: [], downloads: [] };
-  const render = (activity: React.ComponentProps<typeof HomeMessagesDrawerTrigger>['drawerAttention']) =>
-    renderToStaticMarkup(<HomeMessagesDrawerTrigger messages={messages} drawerAttention={activity} open={false} />);
-  const download = { id: 'dl-1', title: 'Download', bytesReceived: 10, bytesTotal: 100, speedBytesPerSec: 2 };
-  const alert = { id: 'runtime', tone: 'warning' as const, message: 'Runtime offline', actionLabel: 'Review', onAction: noop };
-  assert.equal(render(idle), '');
-  assert.match(render({ ...idle, downloads: [download] }), /Active work · Messages/);
-  assert.match(render({ ...idle, attention: [alert] }), /1 item needs attention/);
-  assert.match(render({ ...idle, attention: [alert, { ...alert, id: 'resource' }] }), /2 items need attention/);
-});
-
+// Kit OverlayShell portals through Radix, whose useLayoutEffect binds to
+// globalThis.document at import time; run the live DOM test before SSR imports.
 test('HomeMessagesDrawer renders pending items, quick preferences, and closes on View all or Permissions', async () => {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
     url: 'http://localhost',
@@ -251,9 +233,10 @@ test('HomeMessagesDrawer renders pending items, quick preferences, and closes on
     });
 
     const drawer = dom.window.document.querySelector('[data-testid="home-messages-drawer"]');
-    assert.ok(drawer, 'expected the non-blocking right-edge messages side sheet');
-    assert.equal(drawer.getAttribute('role'), 'complementary');
-    assert.equal(dom.window.document.querySelector('.nimi-overlay-backdrop'), null, 'side sheet must not render a blocking backdrop scrim');
+    assert.ok(drawer, 'expected the Kit OverlayShell drawer');
+    assert.equal(drawer.getAttribute('role'), 'dialog');
+    assert.ok(dom.window.document.querySelector('.nimi-overlay-backdrop'), 'OverlayShell drawer renders backdrop');
+    assert.ok(drawer.querySelector('[data-testid="nimi-overlay-close"]'), 'OverlayShell drawer renders visible close X');
     const title = dom.window.document.getElementById(drawer.getAttribute('aria-labelledby') ?? '');
     assert.equal(title?.textContent, '消息与事项');
     assert.ok(drawer.contains(title));
@@ -273,7 +256,7 @@ test('HomeMessagesDrawer renders pending items, quick preferences, and closes on
     assert.deepEqual(actions, ['close', 'viewAll']);
 
     await act(async () => {
-      dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     assert.deepEqual(actions, ['close', 'viewAll', 'close']);
 
@@ -412,80 +395,21 @@ test('HomeMessagesDrawer renders pending items, quick preferences, and closes on
   }
 });
 
-test('HomeHostStatusCardView presents unified Pure Porcelain host gauges and today usage summary', async () => {
+test('Home header signals download-only work and uses singular and plural attention labels', async () => {
   (globalThis as { React?: typeof React }).React = React;
   const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.js');
-  const { HomeHostStatusCardView } = await import('../src/shell/renderer/features/home/home-host-status-card.js');
+  const { HomeMessagesDrawerTrigger } = await import('../src/shell/renderer/features/home/home-messages-drawer.js');
   await initI18n();
-  await changeLocale('zh');
+  await changeLocale('en');
 
-  const range = systemEntryDayRange(Date.UTC(2026, 10, 21, 2, 0, 0), 'Asia/Shanghai');
-  const summary: DesktopAIUsageSummary = {
-    fromTime: range.fromTime,
-    toTime: range.toTime,
-    readAt: range.toTime,
-    coverageFrom: range.fromTime,
-    coverageTo: range.toTime,
-    sourceComplete: true,
-    timeComplete: true,
-    quantityComplete: true,
-    groupsComplete: true,
-    partialReasons: [],
-    sourceCoverage: [{ source: 'app', activityComplete: true, usageComplete: true }],
-    totals: { attemptCount: '0', pendingUsageCount: '0', unpricedAttemptCount: '0' },
-    estimates: [],
-    groups: [
-      {
-        sourceKind: 'app',
-        capability: 'audio.synthesize',
-        route: DesktopAIExecutionRoute.DESKTOP_AI_EXECUTION_ROUTE_LOCAL,
-        models: [],
-        totals: { attemptCount: '0', pendingUsageCount: '0', unpricedAttemptCount: '0' },
-        estimates: [],
-      },
-    ],
-  };
-
-  const GB = 1024 ** 3;
-  const html = renderToStaticMarkup(
-    <HomeHostStatusCardView
-      runtime="ready"
-      resources={{
-        status: 'ready',
-        snapshot: {
-          cpuPercent: 7,
-          memoryUsedBytes: 25.9 * GB,
-          memoryTotalBytes: 32 * GB,
-          memoryPressure: 'normal',
-          diskUsedBytes: 375 * GB,
-          diskTotalBytes: 500 * GB,
-          capturedAtMs: Date.now(),
-          source: 'test',
-        },
-      }}
-      remote={{
-        primaryState: 'other-pc',
-        remoteEnabled: false,
-        connectedClientCount: 0,
-        pendingConfirmCount: 1,
-      }}
-      ai={{
-        range,
-        activity: { status: 'ready', value: null, error: null },
-        usage: { status: 'ready', value: summary, error: null },
-      }}
-      cloudConnectorCount={3}
-      onOpenDiagnostics={noop}
-      onOpenConnections={noop}
-      onOpenStorage={noop}
-      onOpenUsageDetails={noop}
-    />,
-  );
-
-  assert.match(html, /本机状态与用量/);
-  assert.match(html, /7%/);
-  assert.match(html, /81%/);
-  assert.match(html, /75%/);
-  assert.match(html, /已接入 3 个云服务 · 今日暂无 AI 调用/);
-  assert.match(html, /data-testid="home-host-connections"/);
+  const messages = makeMessages([]);
+  const idle = { attention: [], executions: [], downloads: [] };
+  const render = (activity: React.ComponentProps<typeof HomeMessagesDrawerTrigger>['drawerAttention']) =>
+    renderToStaticMarkup(<HomeMessagesDrawerTrigger messages={messages} drawerAttention={activity} open={false} />);
+  const download = { id: 'dl-1', title: 'Download', bytesReceived: 10, bytesTotal: 100, speedBytesPerSec: 2 };
+  const alert = { id: 'runtime', tone: 'warning' as const, message: 'Runtime offline', actionLabel: 'Review', onAction: noop };
+  assert.equal(render(idle), '');
+  assert.match(render({ ...idle, downloads: [download] }), /Active work · Messages/);
+  assert.match(render({ ...idle, attention: [alert] }), /1 item needs attention/);
+  assert.match(render({ ...idle, attention: [alert, { ...alert, id: 'resource' }] }), /2 items need attention/);
 });
