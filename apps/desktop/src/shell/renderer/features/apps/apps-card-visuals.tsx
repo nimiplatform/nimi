@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BadgeCheck, Code2, PackageOpen } from 'lucide-react';
 import { Button, StatusBadge, Tooltip, type StatusBadgeShape } from '@nimiplatform/kit/ui';
+import { useDockIconFrame } from '@nimiplatform/kit/ui/icon-frame';
 import { AppPackageJobPhase } from '@nimiplatform/sdk/runtime/wire-types';
 import { formatBytes } from '../../components/download-format.js';
 import { useAppsDownloads } from './apps-downloads-context.js';
@@ -54,17 +55,34 @@ export function AppArtworkIcon({
   // Desktop is a built-in consumer, so it has no catalog artwork entry.
   const resolvedIconUrl = appId === 'nimi.desktop' ? desktopIconUrl : iconUrl;
   const visibleUrl = resolvedIconUrl && resolvedIconUrl !== failedUrl ? resolvedIconUrl : null;
+  const { frame, imgRef, onLoad } = useDockIconFrame(visibleUrl);
+  const transform = frame?.hasOwnBackground
+    ? `scale(${frame.scale}) translate(${frame.offsetXPercent}%, ${frame.offsetYPercent}%)`
+    : undefined;
+  const needsBackplate = Boolean(visibleUrl && frame && !frame.hasOwnBackground);
   return (
     <span
       aria-hidden="true"
+      data-icon-backplate={needsBackplate ? 'true' : undefined}
       className={`relative inline-flex shrink-0 select-none items-center justify-center overflow-hidden font-semibold text-white ${ICON_SIZE_CLASS[size]} ${className}`}
       style={{
-        background: visibleUrl ? imageBackground : artwork.iconBackground,
+        background: visibleUrl
+          ? (needsBackplate && imageBackground === 'transparent' ? 'var(--nimi-surface-card)' : imageBackground)
+          : artwork.iconBackground,
         fontFamily: 'var(--nimi-font-display)',
       }}
     >
       {visibleUrl ? (
-        <img src={visibleUrl} alt="" className="absolute inset-0 h-full w-full object-contain" onError={() => setFailedUrl(visibleUrl)} />
+        <img
+          ref={imgRef}
+          src={visibleUrl}
+          alt=""
+          crossOrigin={visibleUrl.startsWith('https://media.nimi.ai/') ? 'anonymous' : undefined}
+          className={`absolute inset-0 h-full w-full object-contain${needsBackplate ? ' p-[6%]' : ''}`}
+          style={transform ? { transform } : undefined}
+          onLoad={onLoad}
+          onError={() => setFailedUrl(visibleUrl)}
+        />
       ) : deriveIconGlyph(displayName)}
     </span>
   );

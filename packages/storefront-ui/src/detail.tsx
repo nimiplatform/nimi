@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowLeft, ExternalLink } from 'lucide-react';
-import { storefrontLanguage, storefrontText, type StorefrontDetail } from '@nimiplatform/kit/core/storefront';
+import { ArrowLeft, ExternalLink, Images } from 'lucide-react';
+import { storefrontLanguage, storefrontText, type StorefrontDetail } from './core.js';
 import {
   AppIcon,
   ExperienceGallery,
@@ -12,6 +12,39 @@ import {
 } from './presentation.js';
 import type { StorefrontDirectory } from './catalog.js';
 import { StorefrontSafety } from './safety.js';
+import { formatAccessLabel, formatCapabilityLabel } from './spec-labels.js';
+
+function ExternalHref({
+  url,
+  label,
+  onOpenExternal,
+}: {
+  url: string;
+  label: string;
+  onOpenExternal?: (url: string) => void;
+}) {
+  if (onOpenExternal) {
+    return (
+      <a
+        href={url}
+        rel="noreferrer"
+        onClick={(e) => {
+          e.preventDefault();
+          onOpenExternal(url);
+        }}
+      >
+        {label}
+        <ExternalLink size={13} aria-hidden="true" />
+      </a>
+    );
+  }
+  return (
+    <a href={url} target="_blank" rel="noreferrer">
+      {label}
+      <ExternalLink size={13} aria-hidden="true" />
+    </a>
+  );
+}
 
 export function StorefrontDetailView({
   product: p,
@@ -22,6 +55,8 @@ export function StorefrontDetailView({
   renderIntroduction,
   specifications,
   extraControls,
+  onOpenExternal,
+  collapsibleGallery = false,
   variant = 'desktop',
   section,
   onSection,
@@ -34,17 +69,25 @@ export function StorefrontDetailView({
   renderIntroduction?: (markdown: string) => ReactNode;
   specifications?: ReactNode;
   extraControls?: ReactNode;
+  onOpenExternal?: (url: string) => void;
+  collapsibleGallery?: boolean;
   variant?: 'web' | 'desktop';
   section?: 'overview' | 'specs';
   onSection?: (value: 'overview' | 'specs') => void;
 }) {
-  const zh = isChinese(language),
-    s = p.storefront,
-    defaultLocale = s?.default_locale ?? p.default_locale ?? 'en',
-    name = appName(p, language);
+  const zh = isChinese(language);
+  const s = p.storefront;
+  const defaultLocale = s?.default_locale ?? p.default_locale ?? 'en';
+  const name = appName(p, language);
   const [ownTab, setOwnTab] = useState<'overview' | 'specs'>('overview');
-  const tab = section ?? ownTab,
-    setTab = onSection ?? setOwnTab;
+  const [galleryExpanded, setGalleryExpanded] = useState(!collapsibleGallery);
+  const tab = section ?? ownTab;
+  const setTab = onSection ?? setOwnTab;
+
+  useEffect(() => {
+    setGalleryExpanded(!collapsibleGallery);
+  }, [collapsibleGallery, p.app_id]);
+
   const text = s ? storefrontLanguage(s.locales, language, defaultLocale) : undefined;
   const local = p.technical?.localization;
   const intro =
@@ -55,6 +98,7 @@ export function StorefrontDetailView({
     p.technical?.readme_markdown;
   const readme = (md: string) =>
     renderIntroduction ? renderIntroduction(md) : <p className="sf-plain-text">{md}</p>;
+
   return (
     <article
       className={'sf sf-detail sf-detail-' + variant}
@@ -62,8 +106,8 @@ export function StorefrontDetailView({
       data-nimi-density="regular"
     >
       <button type="button" className="sf-back" onClick={onBack}>
-        <ArrowLeft size={16} />
-        {zh ? '返回应用商店' : 'Back to apps'}
+        <ArrowLeft size={16} aria-hidden="true" />
+        {zh ? '返回应用' : 'Back to apps'}
       </button>
       <header
         className={'sf-detail-hero' + (p.media?.hero_banner ? ' has-art' : '')}
@@ -131,15 +175,42 @@ export function StorefrontDetailView({
       </nav>
       {tab === 'overview' ? (
         <>
-          {s && (
-            <ExperienceGallery
-              key={p.app_id}
-              posters={s.media.showcase}
-              language={language}
-              defaultLocale={defaultLocale}
-              highlights={text?.highlights}
-            />
-          )}
+          {s &&
+            (collapsibleGallery && !galleryExpanded ? (
+              <div className="sf-gallery-collapsed">
+                <button
+                  type="button"
+                  className="sf-action sf-secondary"
+                  onClick={() => setGalleryExpanded(true)}
+                >
+                  <Images size={16} aria-hidden="true" />
+                  {zh
+                    ? `查看体验展示 (${s.media.showcase.length})`
+                    : `Show experience gallery (${s.media.showcase.length})`}
+                </button>
+              </div>
+            ) : (
+              <>
+                {collapsibleGallery && (
+                  <div className="sf-gallery-collapse-row">
+                    <button
+                      type="button"
+                      className="sf-inline"
+                      onClick={() => setGalleryExpanded(false)}
+                    >
+                      {zh ? '收起体验展示' : 'Hide experience gallery'}
+                    </button>
+                  </div>
+                )}
+                <ExperienceGallery
+                  key={p.app_id}
+                  posters={s.media.showcase}
+                  language={language}
+                  defaultLocale={defaultLocale}
+                  highlights={text?.highlights}
+                />
+              </>
+            ))}
           {!!text?.highlights.some((h) => !h.showcase_id) && (
             <div className="sf-highlights">
               {text.highlights
@@ -162,12 +233,12 @@ export function StorefrontDetailView({
       ) : (
         <section className="sf-specs">
           <dl>
-            <div>
-              <dt>{zh ? '维护者' : 'Publisher'}</dt>
-              <dd>
-                {p.publisher ? storefrontText(p.publisher.display_name, language, 'en') : p.display_name}
-              </dd>
-            </div>
+            {p.publisher && (
+              <div>
+                <dt>{zh ? '维护者' : 'Publisher'}</dt>
+                <dd>{storefrontText(p.publisher.display_name, language, 'en')}</dd>
+              </div>
+            )}
             <div>
               <dt>{zh ? '来源' : 'Origin'}</dt>
               <dd>
@@ -203,20 +274,22 @@ export function StorefrontDetailView({
               <div>
                 <dt>{zh ? '上游项目' : 'Upstream project'}</dt>
                 <dd>
-                  <a href={p.upstream.url} target="_blank" rel="noreferrer">
-                    {p.upstream.name}
-                    <ExternalLink size={13} />
-                  </a>
+                  <ExternalHref
+                    url={p.upstream.url}
+                    label={p.upstream.name}
+                    onOpenExternal={onOpenExternal}
+                  />
                 </dd>
               </div>
             )}
             <div>
               <dt>{zh ? '源代码' : 'Source'}</dt>
               <dd>
-                <a href={p.repository} target="_blank" rel="noreferrer">
-                  {p.repository.replace('https://github.com/', '')}
-                  <ExternalLink size={13} />
-                </a>
+                <ExternalHref
+                  url={p.repository}
+                  label={p.repository.replace('https://github.com/', '')}
+                  onOpenExternal={onOpenExternal}
+                />
               </dd>
             </div>
             {p.technical?.storage_policy && (
@@ -236,13 +309,13 @@ export function StorefrontDetailView({
             {!!p.technical?.app_access?.length && (
               <div>
                 <dt>{zh ? '此版本声明的权限' : 'Declared access'}</dt>
-                <dd>{p.technical.app_access.join(' · ')}</dd>
+                <dd>{p.technical.app_access.map((id) => formatAccessLabel(id, zh)).join(' · ')}</dd>
               </div>
             )}
             {!!p.capabilities.length && (
               <div>
                 <dt>{zh ? '所用能力' : 'Capabilities'}</dt>
-                <dd>{p.capabilities.join(' · ')}</dd>
+                <dd>{p.capabilities.map((id) => formatCapabilityLabel(id, zh)).join(' · ')}</dd>
               </div>
             )}
             <div>
@@ -267,7 +340,7 @@ export function StorefrontDetailView({
             />
           )}
           {p.technical?.release_notes_markdown && (
-            <details>
+            <details className="sf-disclosure">
               <summary>{zh ? '查看版本说明' : 'Release notes'}</summary>
               {readme(p.technical.release_notes_markdown)}
             </details>
@@ -289,6 +362,7 @@ function targetName(id: string, zh: boolean) {
     )[id] ?? id
   );
 }
+
 export function StorefrontDetailPage({
   api,
   slug,
@@ -302,9 +376,10 @@ export function StorefrontDetailPage({
   onBack: () => void;
   render: (p: StorefrontDetail) => ReactNode;
 }) {
-  const [data, setData] = useState<StorefrontDetail | null>(null),
-    [error, setError] = useState(''),
-    [attempt, setAttempt] = useState(0);
+  const [data, setData] = useState<StorefrontDetail | null>(null);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     const stop = new AbortController();
     setData(null);
@@ -319,6 +394,7 @@ export function StorefrontDetailPage({
       });
     return () => stop.abort();
   }, [api, slug, attempt]);
+
   if (data?.slug === slug) return <>{render(data)}</>;
   const zh = isChinese(language);
   return (
@@ -342,8 +418,8 @@ export function StorefrontDetailPage({
         </button>
       )}
       <button type="button" className="sf-back" onClick={onBack}>
-        <ArrowLeft size={16} />
-        {zh ? '返回商店' : 'Back to apps'}
+        <ArrowLeft size={16} aria-hidden="true" />
+        {zh ? '返回应用' : 'Back to apps'}
       </button>
     </section>
   );

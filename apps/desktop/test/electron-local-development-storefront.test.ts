@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import sharp from 'sharp';
-import type { StorefrontPreview } from '@nimiplatform/kit/core/storefront';
+import type { StorefrontPreview } from '@nimiplatform/storefront-ui/core';
 import {
   createElectronShellFileProtocolHost,
   type NimiElectronLocalDevelopmentControl,
@@ -107,15 +107,40 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
     const [registration] = await host.invoke('local_development_registrations_list', {}) as Array<{selector:string}>;
     const payload = {selector:registration!.selector};
     const read = () => host.invoke('local_development_project_storefront', {payload});
-    await assert.rejects(read, /missing\.webp/);
+    const partial = await read() as {
+      storefront: {
+        preview?: StorefrontPreview;
+        previewError?: string;
+        category: string;
+        locales: readonly { locale: string; displayName: string }[];
+      };
+    };
+    assert.equal(partial.storefront.preview, undefined);
+    assert.match(partial.storefront.previewError ?? '', /missing\.webp/);
+    assert.equal(partial.storefront.category, 'lifestyle');
+    assert.equal(partial.storefront.locales.length, 2);
     assert.equal(tracked.granted.size, 0);
     manifest.metadata.storefront.media.hero_banner.default = 'hero.webp';
     await writeFile(path.join(project, 'nimi.app.yaml'), JSON.stringify(manifest));
-    const { storefront:{preview} } = await read() as {storefront:{preview:StorefrontPreview}};
+    const { storefront:{preview} } = await read() as {
+      storefront:{ preview: StorefrontPreview & { missing_introductions?: readonly { locale: string; file: string }[] } };
+    };
     assert.equal(preview.locales.zh?.introduction_markdown, '# 花园');
+    assert.equal(preview.missing_introductions, undefined);
     assert.equal(preview.media.hero_banner.default.width, 1920);
     assert.match(preview.media.showcase[0]!.default.url, /^nimi-shell-file:/);
     assert.equal(tracked.granted.size, 3);
+
+    // Removing the implicit translated introduction must surface missing_introductions
+    // explicitly instead of silently copying default_locale markdown into zh.
+    await rm(path.join(project, 'NIMI_APP.zh.md'));
+    const { storefront: { preview: missingLocalePreview } } = await read() as {
+      storefront: { preview: StorefrontPreview & { missing_introductions?: readonly { locale: string; file: string }[] } };
+    };
+    assert.equal(missingLocalePreview.locales.en?.introduction_markdown, '# Garden');
+    assert.equal(missingLocalePreview.locales.zh?.introduction_markdown, '');
+    assert.deepEqual(missingLocalePreview.missing_introductions, [{ locale: 'zh', file: 'NIMI_APP.zh.md' }]);
+
     await host.invoke('local_development_registration_remove', {payload});
     assert.equal(tracked.granted.size, 0);
   });

@@ -329,7 +329,7 @@ function renderInertInline(text: string): Array<string | ReactElement> {
     if (match[2] !== undefined) {
       nodes.push(<strong key={key++} className="font-semibold">{match[2]}</strong>);
     } else if (match[3] !== undefined) {
-      nodes.push(<code key={key++} className="rounded bg-black/5 px-1.5 py-0.5 text-[0.9em]">{match[3]}</code>);
+      nodes.push(<code key={key++} className="public-inline-code rounded px-1.5 py-0.5 text-[0.9em]">{match[3]}</code>);
     } else if (match[4] !== undefined && match[5] !== undefined) {
       nodes.push(
         <a key={key++} href={match[5]} target="_blank" rel="noreferrer" className="underline underline-offset-2">
@@ -528,7 +528,7 @@ export function PublicProduct({
 
       {slides.length > 0 && currentSlide ? (
         <section className="my-6 space-y-3" data-testid="web-storefront-gallery">
-          <div className="overflow-hidden rounded-2xl border border-black/10 bg-black/5">
+          <div className="overflow-hidden rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]">
             {failedImages[currentSlide.url] ? (
               <div className="flex aspect-video items-center justify-center p-6 text-sm opacity-75">
                 {locale === 'zh' ? '展示图片暂不可用' : 'Preview image unavailable'}
@@ -566,7 +566,7 @@ export function PublicProduct({
                   aria-label={slide.caption || `${content.displayName} ${idx + 1}`}
                   onClick={() => setActiveSlide(idx)}
                   className={`aspect-video w-28 shrink-0 overflow-hidden rounded-lg border-2 ${
-                    idx === activeSlide ? 'border-current opacity-100' : 'border-black/15 opacity-75 hover:opacity-100'
+                    idx === activeSlide ? 'border-current opacity-100' : 'border-[var(--nimi-border-subtle)] opacity-75 hover:opacity-100'
                   }`}
                 >
                   <img src={slide.url} alt="" className="h-full w-full object-cover" />
@@ -714,7 +714,7 @@ export function PublicProduct({
       </dl>
 
       {item.detail?.release_notes_markdown ? (
-        <details className="my-6 rounded-xl border border-black/10 p-4">
+        <details className="my-6 rounded-xl border border-[var(--nimi-border-subtle)] p-4">
           <summary className="cursor-pointer text-sm font-semibold">
             {locale === 'zh' ? '版本更新日志' : 'Release Notes'} · v{item.detail.version}
           </summary>

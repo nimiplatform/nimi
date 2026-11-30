@@ -20,6 +20,7 @@ import {
   hostedWebAppsFromProducts,
   loadHostedWebApps,
 } from '../src/auth/account-overview.js';
+import { isDirectoryMediaUrl, readProductSummary } from '../src/pages/hosted-directory-data.js';
 import { AccountAvatar, AccountFrame } from '../src/auth/account-center-layout.js';
 import { AccountDownloadView } from '../src/auth/account-download.js';
 import { AccountRuntimeView } from '../src/auth/account-runtime.js';
@@ -957,4 +958,85 @@ test('AccountAvatar renders Scheme A deterministic mesh monogram without photo a
   );
   assert.doesNotMatch(photoHtml, /data-nimi-avatar-mesh=/);
   assert.ok(photoHtml.includes('https://cdn.nimi.test/avatar.png'));
+});
+
+test('single-locale v2 summaries fall back via default_locale and media.nimi.ai URL validation rejects malformed appId segments', () => {
+  const hash = 'a'.repeat(64);
+  assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/nimi.shijing/${hash}.w480.webp`), true);
+  assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/nimi.odd-bureau/${hash}.w960.webp`), true);
+  assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/nimi.shijing/${hash}.png`), true);
+  assert.equal(isDirectoryMediaUrl('/.well-known/nimi-apps/media/legacy-icon'), true);
+  assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/-bad.app/${hash}.webp`), false);
+  assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/nimi.-bad/${hash}.webp`), false);
+  assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/nimi.bad-/${hash}.webp`), false);
+  assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/single/${hash}.webp`), false);
+  assert.equal(isDirectoryMediaUrl('https://media.nimi.ai/nimi.shijing/not-a-sha.webp'), false);
+  assert.equal(isDirectoryMediaUrl(`https://evil.example/nimi.shijing/${hash}.webp`), false);
+
+  const singleLocaleCard = {
+    app_id: 'nimi.odd-bureau',
+    slug: 'odd-bureau',
+    publisher_id: 'nimi',
+    display_name: 'Odd Bureau',
+    names: { zh: '异调局' },
+    taglines: {},
+    summaries: { zh: '仅提供中文的案件推演简介' },
+    default_locale: 'zh',
+    origin: 'nimi-official',
+    upstream: null,
+    distribution_modes: ['hosted-web'],
+    bundled_target: null,
+    pc_targets: [],
+    pc_target_releases: {},
+    displayed_version: null,
+    web: { url: 'https://odd-bureau.nimi.xyz/', version: '0.2.0' },
+    capabilities: [],
+    primary_genre: 'ai-games',
+    secondary_genres: [],
+    tag_ids: [],
+    accent_color: null,
+    surface_tone: null,
+    has_storefront: true,
+    active_revision: null,
+    updated_at: null,
+    blocked: false,
+    media: null,
+    license: 'MIT',
+    repository: 'https://github.com/nimiplatform/odd-bureau',
+    safety_summary: null,
+  };
+
+  const summaryRow = readProductSummary(singleLocaleCard);
+  assert.ok(summaryRow);
+  assert.equal(summaryRow.summary.zh, '仅提供中文的案件推演简介');
+  assert.equal(summaryRow.summary.en, '仅提供中文的案件推演简介');
+
+  const apps = hostedWebAppsFromProducts([singleLocaleCard]);
+  assert.equal(apps.length, 1);
+  assert.equal(apps[0]?.defaultLocale, 'zh');
+  assert.equal(apps[0]?.summary.en, '仅提供中文的案件推演简介');
+
+  const html = renderToStaticMarkup(
+    createElement(
+      MemoryRouter,
+      {},
+      createElement(AccountOverviewView, {
+        user: { id: 'u-1', displayName: 'Halliday', handle: '@halliday', isTwoFactorEnabled: false },
+        runtimeStatus: {
+          kind: 'bound',
+          binding: {
+            bindingId: 'b-1',
+            displayName: 'Halliday PC',
+            validAfter: '2026-11-24T04:00:00.000Z',
+          },
+        },
+        hostedWebApps: apps,
+        pendingReceivedCount: 0,
+        platform: 'macos',
+        locale: 'en',
+      }),
+    ),
+  );
+  assert.ok(html.includes('异调局'));
+  assert.ok(html.includes('仅提供中文的案件推演简介'));
 });

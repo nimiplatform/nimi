@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { Transformer } from '@napi-rs/image';
+import { APP_INFO_MAX_BYTES, validateAppInfo } from '../../app-tools/lib/app-info.mjs';
 import {
   PUBLIC_STOREFRONT_ARCHIVE_MAX_BYTES,
   PUBLIC_STOREFRONT_MAX_BYTES,
@@ -14,10 +15,33 @@ import { compareSemverDesc } from './semver.mjs';
 const digest = (b) => createHash('sha256').update(b).digest('hex');
 const baseUrl = 'https://media.nimi.ai/';
 const readJson = async (file) => JSON.parse(await readFile(file, 'utf8'));
+const TARGET_BASELINE_ORDER = ['windows-x86_64', 'macos-aarch64'];
+const appIdPattern = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/u;
+const semverPattern =
+  /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
+const sha256Pattern = /^[0-9a-f]{64}$/u;
+const SNAPSHOT_TABLES = [
+  'storefront_products_v2',
+  'storefront_publishers',
+  'storefront_taxonomy',
+  'storefront_home',
+];
+
+function targetBaselineRank(targetId) {
+  const idx = TARGET_BASELINE_ORDER.indexOf(targetId);
+  return idx === -1 ? TARGET_BASELINE_ORDER.length : idx;
+}
+
+const PUBLIC_STOREFRONT_MIGRATIONS = [
+  './migrations/0003-storefront-v2.sql',
+  './migrations/0004-storefront-technical-docs.sql',
+];
 
 export async function migratePublicStorefrontTables(store) {
-  const sql = await readFile(new URL('./migrations/0003-storefront-v2.sql', import.meta.url), 'utf8');
-  for (const stmt of sql.split(/;\s*(?:\n|$)/u).filter((s) => s.trim())) await store.query(stmt);
+  for (const file of PUBLIC_STOREFRONT_MIGRATIONS) {
+    const sql = await readFile(new URL(file, import.meta.url), 'utf8');
+    for (const stmt of sql.split(/;\s*(?:\n|$)/u).filter((s) => s.trim())) await store.query(stmt);
+  }
 }
 
 async function downloadAsset(asset, max, url, io) {
@@ -140,6 +164,141 @@ async function publishPresentation(detail, store, io) {
   return { media: cardMedia, key };
 }
 
+async function syncTechnicalDocs(root, detail, store, io) {
+  const p = detail.product;
+  const nativeInfo = detail.native_info ?? {};
+  const pcReleases = p.pc_target_releases ?? {};
+  for (const [targetId, rel] of Object.entries(pcReleases)) {
+    if (nativeInfo[targetId]?.version !== rel?.version) {
+      throw new Error(`Inconsistent native_info for ${p.app_id} target ${targetId}`);
+    }
+  }
+  const targetEntries = Object.entries(nativeInfo);
+  if (targetEntries.length === 0) return;
+  if (!appIdPattern.test(p.app_id)) throw new Error('Invalid app_id in catalog: ' + p.app_id);
+
+  const byVersion = new Map();
+  for (const [targetId, entry] of targetEntries) {
+    const version = entry?.version;
+    if (typeof version !== 'string' || version.length > 128 || !semverPattern.test(version)) {
+      throw new Error(`Invalid native release version for ${p.app_id} target ${targetId}`);
+    }
+    if (!byVersion.has(version)) byVersion.set(version, []);
+    byVersion.get(version).push([targetId, entry]);
+  }
+
+  const activeVersions = [...byVersion.keys()].sort(compareSemverDesc);
+  for (const version of activeVersions) {
+    const [baselineTargetId, baselineEntry] = byVersion
+      .get(version)
+      .sort(([leftId], [rightId]) => {
+        const diff = targetBaselineRank(leftId) - targetBaselineRank(rightId);
+        return diff !== 0 ? diff : leftId.localeCompare(rightId, 'en');
+      })[0];
+    const descriptor = await readJson(path.join(root, 'descriptors', p.app_id, version + '.json'));
+    if (descriptor?.candidate?.app_id !== p.app_id || descriptor?.candidate?.version !== version) {
+      throw new Error(`Registry descriptor identity mismatch for ${p.app_id}@${version}`);
+    }
+    const target = Array.isArray(descriptor.candidate.targets)
+      ? descriptor.candidate.targets.find((t) => t.target_id === baselineTargetId)
+      : null;
+    const expected = target?.app_info;
+    const projected = baselineEntry?.app_info;
+    if (
+      !expected ||
+      !projected ||
+      typeof expected.asset_url !== 'string' ||
+      !expected.asset_url ||
+      !Number.isSafeInteger(expected.size) ||
+      expected.size < 1 ||
+      expected.size > APP_INFO_MAX_BYTES ||
+      typeof expected.sha256 !== 'string' ||
+      !sha256Pattern.test(expected.sha256) ||
+      projected.asset_url !== expected.asset_url ||
+      projected.size !== expected.size ||
+      projected.sha256 !== expected.sha256
+    ) {
+      throw new Error(`Projected app_info does not match Registry descriptor for ${p.app_id}@${version}`);
+    }
+    const trustTier = descriptor.admission?.trust_tier ?? null;
+    if (baselineEntry.trust_tier !== undefined && baselineEntry.trust_tier !== trustTier) {
+      throw new Error(`Projected trust_tier differs from Registry descriptor for ${p.app_id}@${version}`);
+    }
+
+    const docKey = `storefront-docs/${p.app_id}/${version}.json`;
+    const saved = (
+      await store.query(
+        'SELECT target_id, app_info_sha, doc_key FROM storefront_technical_docs WHERE app_id=? AND version=?',
+        p.app_id,
+        version,
+      )
+    ).results[0];
+    if (saved && saved.target_id === baselineTargetId) {
+      if (saved.app_info_sha !== expected.sha256 || saved.doc_key !== docKey) {
+        throw new Error(`Immutable technical doc changed for ${p.app_id}@${version}`);
+      }
+      continue;
+    }
+
+    const infoBytes = Buffer.from(await io.download(expected.asset_url, expected.size));
+    if (infoBytes.length !== expected.size || digest(infoBytes) !== expected.sha256) {
+      throw new Error(`App info digest mismatch for ${p.app_id}@${version}`);
+    }
+    const info = validateAppInfo(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(infoBytes)));
+    if (info.app_id !== p.app_id || info.version !== version || info.target_id !== baselineTargetId) {
+      throw new Error(`App info identity mismatch for ${p.app_id}@${version}`);
+    }
+    const iconBytes = Buffer.from(info.icon.data_base64, 'base64');
+    const iconAsset = `${digest(iconBytes)}.png`;
+    const immutableDoc = {
+      schema_version: 1,
+      app_id: p.app_id,
+      version,
+      display_name: info.display_name,
+      summary: info.summary,
+      readme_markdown: info.readme_markdown,
+      release_notes_markdown: info.release_notes_markdown || '',
+      license: info.license,
+      author: info.author || '',
+      homepage_url: info.homepage_url || '',
+      support_url: info.support_url || '',
+      app_access: info.app_access,
+      capability_contract_refs: info.capability_contract_refs,
+      required_standardized_feature_refs: info.required_standardized_feature_refs,
+      storage_policy: info.storage_policy,
+      safety_profile: info.safety_profile ?? null,
+      admission_trust_tier: trustTier,
+      icon_asset: iconAsset,
+      ...(info.storefront ? { storefront: info.storefront } : {}),
+      ...(info.localization ? { localization: info.localization } : {}),
+    };
+    await store.put(docKey, Buffer.from(JSON.stringify(immutableDoc), 'utf8'));
+    const write = await store.query(
+      'INSERT INTO storefront_technical_docs(app_id,version,target_id,app_info_sha,doc_key) VALUES(?,?,?,?,?) ON CONFLICT(app_id,version) DO UPDATE SET target_id=excluded.target_id, app_info_sha=excluded.app_info_sha, doc_key=excluded.doc_key WHERE (storefront_technical_docs.target_id=excluded.target_id AND storefront_technical_docs.app_info_sha=excluded.app_info_sha) OR storefront_technical_docs.target_id<>excluded.target_id',
+      p.app_id,
+      version,
+      baselineTargetId,
+      expected.sha256,
+      docKey,
+    );
+    if (write.meta?.changes === 0) {
+      throw new Error(`Technical doc changed concurrently for ${p.app_id}@${version}`);
+    }
+  }
+}
+
+async function pruneSupersededRevisions(store, activeRev, previousRev) {
+  const keep = previousRev && previousRev !== activeRev ? [activeRev, previousRev] : [activeRev];
+  const placeholders = keep.map(() => '?').join(',');
+  for (const table of SNAPSHOT_TABLES) {
+    await store.query(
+      `DELETE FROM ${table} WHERE revision NOT IN (${placeholders}) AND (SELECT revision FROM storefront_active_catalog WHERE singleton=1)=?`,
+      ...keep,
+      activeRev,
+    );
+  }
+}
+
 export async function syncPublicStorefronts(root, commit, store, io) {
   const dir = path.join(root, 'projections/catalog/v2');
   let catalog;
@@ -177,6 +336,7 @@ export async function syncPublicStorefronts(root, commit, store, io) {
     if (!isDeepStrictEqual(p, detail.product)) throw new Error('Catalog/detail product mismatch');
     if (detail.publisher) publishers.set(detail.publisher.publisher_id, detail.publisher);
     const { media, key } = await publishPresentation(detail, store, io);
+    await syncTechnicalDocs(root, detail, store, io);
     const baseline = Object.values(detail.native_info).sort((a, b) =>
       compareSemverDesc(a.version, b.version),
     )[0];
@@ -239,5 +399,6 @@ export async function syncPublicStorefronts(root, commit, store, io) {
     previous?.registry_commit ?? null,
   );
   if (result.meta?.changes === 0) throw new Error('Catalog activation conflicted with another publication');
+  await pruneSupersededRevisions(store, rev, previous?.revision ?? null);
   return { enabled: true, revision: rev, products: catalog.products.length };
 }

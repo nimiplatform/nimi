@@ -1,32 +1,67 @@
 import type { CSSProperties } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ArrowLeft } from 'lucide-react';
-import { CapsulePreview, ExperienceGallery, StoreImage } from '@nimiplatform/kit/features/storefront';
-import { storefrontLanguage, type StorefrontPreview } from '@nimiplatform/kit/core/storefront';
+import { InlineAlert } from '@nimiplatform/kit/ui';
+import { CapsulePreview, ExperienceGallery, StoreImage } from '@nimiplatform/storefront-ui';
+import { storefrontLanguage } from '@nimiplatform/storefront-ui/core';
+import type { LocalDevelopmentStorefrontPreview } from '../../local-development/local-development-bridge.js';
 import { AppsReadmeMarkdown } from '../apps-readme-markdown.js';
+
+function resolvePreviewLocaleKey(
+  locales: Readonly<Record<string, unknown>>,
+  language: string,
+  defaultLocale: string,
+): string | undefined {
+  const exact = language.replace(/_/gu, '-');
+  const keys = [exact, exact.split('-')[0]!, defaultLocale, 'en'];
+  const localeNames = Object.keys(locales);
+  for (const key of keys) {
+    const matched = localeNames.find((lang) => lang.toLowerCase() === key.toLowerCase());
+    if (matched) return matched;
+  }
+  return undefined;
+}
 
 export function DevelopmentStorefrontPage({
   preview,
   language,
   onBack,
 }: {
-  preview: StorefrontPreview;
+  preview: LocalDevelopmentStorefrontPreview;
   language: string;
   onBack: () => void;
 }) {
-  const zh = language.toLowerCase().startsWith('zh'),
-    entry = storefrontLanguage(preview.locales, language, preview.default_locale);
+  const { t } = useTranslation();
+  const matchedLocale = resolvePreviewLocaleKey(preview.locales, language, preview.default_locale);
+  const entry = storefrontLanguage(preview.locales, language, preview.default_locale);
+  const missingIntroductions = preview.missing_introductions ?? [];
+  const missingCurrent = matchedLocale
+    ? missingIntroductions.find((item) => item.locale.toLowerCase() === matchedLocale.toLowerCase())
+    : undefined;
+  const currentIntroMissing = Boolean(missingCurrent) || (entry ? entry.introduction_markdown.trim().length === 0 : false);
   return (
     <div
       className="sf h-full overflow-y-auto px-5 py-4"
       style={{ '--sf-accent': preview.accent_color } as CSSProperties}
     >
       <button type="button" className="sf-back" onClick={onBack}>
-        <ArrowLeft size={16} />
-        {zh ? '返回本地应用' : 'Back to local app'}
+        <ArrowLeft size={16} aria-hidden="true" />
+        {t('Apps.storefront.devPreviewBack')}
       </button>
-      <h1>{zh ? '商店预览' : 'Store preview'}</h1>
+      <h1>{t('Apps.storefront.devPreviewTitle')}</h1>
+      {missingIntroductions.length > 0 && (
+        <InlineAlert
+          tone="warning"
+          className="my-3"
+          data-testid="apps-dev-preview-missing-introductions"
+        >
+          {t('Apps.storefront.devPreviewMissingIntroductions', {
+            files: missingIntroductions.map((item) => `${item.locale}: ${item.file}`).join(', '),
+          })}
+        </InlineAlert>
+      )}
       <section
-        aria-label={zh ? '340 像素卡片预览' : '340 pixel capsule preview'}
+        aria-label={t('Apps.storefront.devPreviewCapsuleLabel')}
         className="mb-6 mt-3"
         style={{ width: 'min(340px, 100%)' }}
       >
@@ -45,7 +80,13 @@ export function DevelopmentStorefrontPage({
         <div className="sf-detail-heading">
           {preview.media.logo_mark && (
             <div className="sf-wordmark">
-              <StoreImage slot={preview.media.logo_mark} language={language} sizes="220px" contain />
+              <StoreImage
+                slot={preview.media.logo_mark}
+                language={language}
+                defaultLocale={preview.default_locale}
+                sizes="220px"
+                contain
+              />
             </div>
           )}
           <h2>{entry?.display_name}</h2>
@@ -60,7 +101,18 @@ export function DevelopmentStorefrontPage({
       />
       {entry && (
         <section className="sf-introduction">
-          <AppsReadmeMarkdown content={entry.introduction_markdown} />
+          {currentIntroMissing ? (
+            <InlineAlert
+              tone="warning"
+              data-testid="apps-dev-preview-missing-current-introduction"
+            >
+              {t('Apps.storefront.devPreviewMissingCurrentIntroduction', {
+                file: missingCurrent?.file ?? `NIMI_APP.${matchedLocale ?? language}.md`,
+              })}
+            </InlineAlert>
+          ) : (
+            <AppsReadmeMarkdown content={entry.introduction_markdown} />
+          )}
         </section>
       )}
     </div>

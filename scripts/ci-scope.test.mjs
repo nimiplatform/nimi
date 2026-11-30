@@ -4,7 +4,7 @@ import path from 'node:path';
 import { parse } from 'yaml';
 import { npmDependencyFloor, npmPublicationTag, requireComponentVersion } from './release/component-version.mjs';
 import test from 'node:test';
-import { CI_LANES, selectCiScope, assertCiResults } from './lib/ci-scope.mjs';
+import { CI_LANES, selectCiScope, assertCiResults, webBuildInputsChanged } from './lib/ci-scope.mjs';
 
 test('Runtime-only changes retain Linux checks without building unrelated Apps', () => {
   const scope = selectCiScope(['runtime/go.mod', 'runtime/go.sum']);
@@ -406,4 +406,27 @@ test('confirmed single-domain scripts avoid full workspace fan-out while preserv
   const shellUiSpec = selectCiScope(['.nimi/spec/desktop/shell-ui.authority.yaml']);
   assert.equal(shellUiSpec.authority_changed, true);
   assert.ok(shellUiSpec.workspace_filters.includes('*'));
+});
+
+test('workspace-private storefront-ui changes select Desktop, Web, and Web promotion without touching Kit release lanes', () => {
+  for (const file of [
+    'packages/storefront-ui/src/detail.tsx',
+    'packages/storefront-ui/src/styles.css',
+  ]) {
+    assert.equal(webBuildInputsChanged([file]), true, file);
+    const scope = selectCiScope([file]);
+    assert.equal(scope.workspace_changed, true, file);
+    assert.equal(scope.desktop_changed, true, file);
+    assert.equal(scope.web_changed, true, file);
+    assert.equal(scope.core_changed, true, file);
+    assert.equal(scope.kit_changed, false, file);
+    assert.deepEqual(scope.workspace_filters, ['...@nimiplatform/storefront-ui'], file);
+  }
+  assert.equal(webBuildInputsChanged(['packages/storefront-ui/README.md']), false);
+  const docsOnly = selectCiScope(['packages/storefront-ui/README.md']);
+  assert.equal(docsOnly.docs_changed, true);
+  assert.equal(docsOnly.web_changed, false);
+  assert.equal(docsOnly.desktop_changed, false);
+  assert.equal(docsOnly.workspace_changed, false);
+  assert.deepEqual(docsOnly.workspace_filters, []);
 });

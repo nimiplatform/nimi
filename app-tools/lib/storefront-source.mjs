@@ -51,11 +51,19 @@ export function packageLocalizationFromSource(root, manifest) {
       lang === defaultLocale
         ? 'NIMI_APP.md'
         : (entry.introduction_file ??
-          (existsSync(path.join(root, conventional)) ? conventional : 'NIMI_APP.md'));
+          (existsSync(path.join(root, conventional)) ? conventional : undefined));
+    const displayName = entry.display_name ?? manifest.display_name;
+    if (typeof displayName === 'string' && [...displayName].length > 120) {
+      throw new Error(
+        `storefront.locales.${lang}.display_name exceeds the 120-character offline app-info limit (public storefront allows up to 80 characters)`,
+      );
+    }
     locales[lang] = {
-      display_name: storefrontText(entry.display_name ?? manifest.display_name, 'localized name', 120),
-      summary: storefrontText(entry.summary ?? manifest.metadata.summary, 'localized summary', 280),
-      introduction_markdown: file === 'NIMI_APP.md' ? defaultIntro : textFile(root, file),
+      display_name: storefrontText(displayName, `storefront.locales.${lang}.display_name`, 120),
+      summary: storefrontText(entry.summary ?? manifest.metadata.summary, `storefront.locales.${lang}.summary`, 280),
+      ...(file === undefined
+        ? {}
+        : { introduction_markdown: file === 'NIMI_APP.md' ? defaultIntro : textFile(root, file) }),
     };
   }
   return { default_locale: defaultLocale, locales };
@@ -78,14 +86,26 @@ export function compilePublicStorefront(root, revision) {
     throw new Error('Publishing a storefront requires metadata.storefront.schema_version: 2');
   const { locales: packageTexts } = packageLocalizationFromSource(root, app);
   const locales = Object.fromEntries(
-    Object.entries(packageTexts).map(([lang, entry]) => [
-      lang,
-      {
-        ...entry,
-        tagline: source.locales[lang].tagline,
-        highlights: source.locales[lang].highlights,
-      },
-    ]),
+    Object.entries(packageTexts).map(([lang, entry]) => {
+      if (entry.introduction_markdown === undefined) {
+        throw new Error(
+          `Public storefront locale "${lang}" requires an introduction file (add NIMI_APP.${lang}.md or set metadata.storefront.locales.${lang}.introduction_file)`,
+        );
+      }
+      if ([...entry.display_name].length > 80) {
+        throw new Error(
+          `locales.${lang}.display_name exceeds the 80-character public storefront limit (offline app-info allows up to 120 characters)`,
+        );
+      }
+      return [
+        lang,
+        {
+          ...entry,
+          tagline: source.locales[lang].tagline,
+          highlights: source.locales[lang].highlights,
+        },
+      ];
+    }),
   );
   storefrontFields(
     source.media,

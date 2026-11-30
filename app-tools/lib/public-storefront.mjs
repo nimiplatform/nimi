@@ -1,4 +1,5 @@
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-042e
+import { isDeepStrictEqual } from 'node:util';
 import { isAppId } from './app-identifiers.mjs';
 import {
   inspectStaticStorefrontImage,
@@ -9,6 +10,7 @@ import {
 const MiB = 1024 * 1024;
 export const PUBLIC_STOREFRONT_MAX_BYTES = MiB;
 export const PUBLIC_STOREFRONT_ARCHIVE_MAX_BYTES = 32 * MiB;
+const OPAQUE_ARTWORK_ROLES = new Set(['capsule_wide', 'capsule_portrait', 'hero_banner', 'showcase']);
 export const PUBLIC_STOREFRONT_SLOTS = Object.freeze({
   icon: { minW: 512, maxW: 512, minH: 512, maxH: 512, maxBytes: MiB / 2, ratios: [1] },
   capsule_wide: { minW: 1280, maxW: 2560, minH: 720, maxH: 1440, maxBytes: 2 * MiB, ratios: [16 / 9] },
@@ -98,9 +100,10 @@ export function inspectPublicStorefrontImage(bytes, role, label, warnings = []) 
     const count = w * h,
       channels = pixels.length / count;
     if (channels !== 3 && channels !== 4) throw new Error(label + ' has an unsupported pixel layout');
+    const checkOpaqueWarnings = OPAQUE_ARTWORK_ROLES.has(role);
     const corner = Math.max(1, Math.floor(Math.min(w, h) * 0.04));
     const clearCorners = [0, 0, 0, 0];
-    const colors = new Uint32Array(512);
+    const colors = checkOpaqueWarnings ? new Uint32Array(512) : null;
     let visible = 0,
       edgeWhite = 0,
       brightness = 0,
@@ -115,14 +118,16 @@ export function inspectPublicStorefrontImage(bytes, role, label, warnings = []) 
           continue;
         }
         visible++;
-        const r = pixels[i],
-          g = pixels[i + 1],
-          b = pixels[i + 2];
-        if ((x === 0 || y === 0 || x === w - 1 || y === h - 1) && Math.min(r, g, b) >= 245) edgeWhite++;
-        const luminance = (54 * r + 183 * g + 19 * b) / 256;
-        brightness += luminance;
-        squareBrightness += luminance * luminance;
-        colors[((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5)]++;
+        if (checkOpaqueWarnings) {
+          const r = pixels[i],
+            g = pixels[i + 1],
+            b = pixels[i + 2];
+          if ((x === 0 || y === 0 || x === w - 1 || y === h - 1) && Math.min(r, g, b) >= 245) edgeWhite++;
+          const luminance = (54 * r + 183 * g + 19 * b) / 256;
+          brightness += luminance;
+          squareBrightness += luminance * luminance;
+          colors[((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5)]++;
+        }
       }
     if (
       !visible ||
@@ -132,10 +137,12 @@ export function inspectPublicStorefrontImage(bytes, role, label, warnings = []) 
     ) {
       throw new Error(label + ' does not meet the visible artwork or transparent wordmark requirements');
     }
-    if (edgeWhite / (2 * (w + h) - 4) >= 0.75) warnings.push({ field: label, reason: 'light-edges' });
-    if (squareBrightness / visible - (brightness / visible) ** 2 < 36)
-      warnings.push({ field: label, reason: 'low-luminance-variance' });
-    if (Math.max(...colors) / visible >= 0.98) warnings.push({ field: label, reason: 'dominant-color' });
+    if (checkOpaqueWarnings) {
+      if (edgeWhite / (2 * (w + h) - 4) >= 0.75) warnings.push({ field: label, reason: 'light-edges' });
+      if (squareBrightness / visible - (brightness / visible) ** 2 < 36)
+        warnings.push({ field: label, reason: 'low-luminance-variance' });
+      if (Math.max(...colors) / visible >= 0.98) warnings.push({ field: label, reason: 'dominant-color' });
+    }
   });
   dimensions(ref, role, label);
   return ref;
@@ -182,12 +189,21 @@ export function readPublicStorefront(doc, readImage = checkedRef) {
     return values;
   };
   const refs = new Map();
+  const refsBySha = new Map();
   function image(value, role, label) {
     const ref = readImage(value, role, label);
     const file = ref.sha256 + (ref.media_type === 'image/png' ? '.png' : '.webp');
-    const item = refs.get(file);
-    if (item) item.roles.add(role);
-    else refs.set(file, { ref, roles: new Set([role]) });
+    const existing = refsBySha.get(ref.sha256);
+    if (existing) {
+      if (!isDeepStrictEqual(existing.ref, ref)) {
+        throw new Error('Conflicting storefront image metadata for ' + ref.sha256 + ' at ' + label);
+      }
+      existing.roles.add(role);
+    } else {
+      const item = { ref, roles: new Set([role]) };
+      refs.set(file, item);
+      refsBySha.set(ref.sha256, item);
+    }
     return ref;
   }
   function slot(value, role, label) {
@@ -258,6 +274,12 @@ export function readPublicStorefront(doc, readImage = checkedRef) {
       'introduction_markdown',
       'highlights',
     ]);
+    if (typeof entry.display_name === 'string' && [...entry.display_name].length > 80) {
+      throw new Error(
+        label +
+          '.display_name exceeds the 80-character public storefront limit (offline app-info allows up to 120 characters)',
+      );
+    }
     storefrontText(entry.display_name, label + '.display_name', 80);
     storefrontText(entry.tagline, label + '.tagline', 90);
     storefrontText(entry.summary, label + '.summary', 280);

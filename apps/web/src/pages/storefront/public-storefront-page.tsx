@@ -1,53 +1,112 @@
 import { useState } from 'react';
-import { useNavigate, useInRouterContext, useLocation } from 'react-router-dom';
-import { ArrowUpRight } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import {
   StorefrontCatalog,
   StorefrontDetailPage,
   StorefrontDetailView,
-} from '@nimiplatform/kit/features/storefront';
+} from '@nimiplatform/storefront-ui';
 import {
   storefrontFiltersSchema,
+  storefrontImage,
   storefrontText,
   type StorefrontCard,
   type StorefrontDetail,
   type StorefrontFilters,
   type StorefrontHome,
-} from '@nimiplatform/kit/core/storefront';
-import '@nimiplatform/kit/features/storefront/styles.css';
+} from '@nimiplatform/storefront-ui/core';
 import { withLocaleQuery } from '../../landing/config/landing-links.js';
 import type { LandingLocale } from '../../landing/i18n/locale.js';
-import { PublicSiteLink, PublicSiteShell, usePublicDocumentMetadata } from '../public-site-shell.js';
+import {
+  PublicSiteLink,
+  PublicSiteShell,
+  usePublicDocumentMetadata,
+  useResolvedPublicLinks,
+} from '../public-site-shell.js';
 import { InertMarkdownBlocks } from '../hosted-directory.js';
 import { publicStorefrontDirectory as api } from './web-storefront-api.js';
-import './storefront.css';
 
 type Props = {
   slug?: string;
   locale: LandingLocale;
-  onLocaleChange: (l: LandingLocale) => void;
+  onLocaleChange: (locale: LandingLocale) => void;
   initialHome?: StorefrontHome;
 };
-const href = (slug: string, locale: LandingLocale) =>
+
+const appHref = (slug: string, locale: LandingLocale) =>
   withLocaleQuery('/apps/' + encodeURIComponent(slug), locale);
-function WebProduct({
-  p,
+
+export function isAiRuntimeAccessDomain(domain: string): boolean {
+  const normalized = domain.trim().toLowerCase();
+  return (
+    normalized === 'runtime.consume' ||
+    normalized.startsWith('runtime.') ||
+    normalized.startsWith('ai.') ||
+    normalized.startsWith('local.') ||
+    normalized.startsWith('model.')
+  );
+}
+
+export function formatDesktopAvailability(product: StorefrontDetail, locale: LandingLocale): string | null {
+  if (product.pc_targets.length === 0) return null;
+  const zh = locale === 'zh';
+  const hasUniversal = product.pc_targets.includes('desktop-universal');
+  const hasMac = hasUniversal || product.pc_targets.includes('macos-aarch64');
+  const hasWin = hasUniversal || product.pc_targets.includes('windows-x86_64');
+  let osLabel: string;
+  if (hasMac && hasWin) {
+    osLabel = 'macOS · Windows';
+  } else if (hasWin) {
+    osLabel = zh ? '仅支持 Windows x64' : 'Windows x64 only';
+  } else if (hasMac) {
+    osLabel = zh ? '仅支持 macOS arm64' : 'macOS arm64 only';
+  } else {
+    osLabel = product.pc_targets.join(' · ');
+  }
+  const version = product.displayed_version ? ` v${product.displayed_version}` : '';
+  return `${zh ? '桌面版' : 'Desktop'}${version} · ${osLabel}`;
+}
+
+export function resolveStorefrontDetailMetadata(product: StorefrontDetail, locale: LandingLocale) {
+  const defaultLocale = product.storefront?.default_locale ?? product.default_locale ?? 'en';
+  const name = storefrontText(product.names, locale, defaultLocale) || product.display_name;
+  const description = storefrontText(product.summaries, locale, defaultLocale);
+  const ogSlot = product.media?.capsule_wide ?? product.media?.hero_banner;
+  const ogImage = ogSlot ? storefrontImage(ogSlot, locale).url : undefined;
+  return {
+    title: `${name} | Nimi`,
+    description,
+    path: `/apps/${product.slug}`,
+    ogImage,
+  };
+}
+
+export function WebStorefrontDetail({
+  product: p,
   locale,
   onBack,
 }: {
-  p: StorefrontDetail;
+  product: StorefrontDetail;
   locale: LandingLocale;
   onBack: () => void;
 }) {
-  const zh = locale === 'zh',
-    name = storefrontText(p.names, locale, p.default_locale) || p.display_name;
+  const zh = locale === 'zh';
+  const defaultLocale = p.storefront?.default_locale ?? p.default_locale ?? 'en';
+  const name = storefrontText(p.names, locale, defaultLocale) || p.display_name;
   const [installation, setInstallation] = useState(false);
-  usePublicDocumentMetadata(
-    name + ' | Nimi',
-    storefrontText(p.summaries, locale, p.default_locale),
-    '/apps/' + p.slug,
-    locale,
-  );
+  const metadata = resolveStorefrontDetailMetadata(p, locale);
+
+  usePublicDocumentMetadata(metadata.title, metadata.description, metadata.path, locale, {
+    ogImage: metadata.ogImage,
+  });
+
+  const desktopAvailability = formatDesktopAvailability(p, locale);
+  const webUsesRuntime =
+    p.capabilities.length > 0 ||
+    Boolean(p.technical?.capability_contract_refs?.length) ||
+    Boolean(p.technical?.app_access?.some(isAiRuntimeAccessDomain));
+  const isBundled = p.distribution_modes.includes('bundled');
+
   return (
     <StorefrontDetailView
       key={p.app_id}
@@ -60,20 +119,25 @@ function WebProduct({
           {p.web && (
             <a className="sf-action sf-primary" href={p.web.url}>
               {zh ? '在浏览器打开' : 'Open in browser'}
-              <ArrowUpRight size={16} />
+              <ArrowUpRight size={16} aria-hidden="true" />
             </a>
           )}
-          {p.distribution_modes.includes('bundled') && (
-            <PublicSiteLink className="sf-action sf-primary" to={withLocaleQuery('/download', locale)}>
-              {zh ? '下载 Nimi Home（含织羽）' : 'Download Nimi Home with Zhiyu'}
+          {isBundled && (
+            <PublicSiteLink
+              className={'sf-action ' + (p.web ? 'sf-secondary' : 'sf-primary')}
+              to={withLocaleQuery('/download', locale)}
+            >
+              {zh
+                ? `下载 Nimi Home（含 ${name}）`
+                : `Download Nimi Home (includes ${name})`}
             </PublicSiteLink>
           )}
           {p.pc_targets.length > 0 && (
             <button
-              className={'sf-action ' + (p.web ? 'sf-secondary' : 'sf-primary')}
+              className={'sf-action ' + (p.web || isBundled ? 'sf-secondary' : 'sf-primary')}
               type="button"
               aria-expanded={installation}
-              onClick={() => setInstallation(!installation)}
+              onClick={() => setInstallation((open) => !open)}
             >
               {zh ? '查看桌面安装方式' : 'Desktop installation'}
             </button>
@@ -82,21 +146,33 @@ function WebProduct({
       }
       requirements={
         <>
+          {desktopAvailability && <p>{desktopAvailability}</p>}
+          {isBundled && p.bundled_target && (
+            <p>
+              {zh
+                ? `随 Nimi Home（≥ v${p.bundled_target.min_host_version}）桌面端预装。`
+                : `Included with Nimi Home desktop (≥ v${p.bundled_target.min_host_version}).`}
+            </p>
+          )}
           {p.web && (
             <p>
               {zh ? '网页版' : 'Web'} v{p.web.version} ·{' '}
-              {zh
-                ? '使用 AI 能力需主电脑在线并可直连，首次接入需在 Nimi Home 确认。'
-                : 'AI features require your main PC to be online and reachable. Confirm first access in Nimi Home.'}
+              {webUsesRuntime
+                ? zh
+                  ? '使用 AI 与 Runtime 能力需主电脑在线并可直连，首次接入需在 Nimi Home 确认。'
+                  : 'AI and Runtime features require your primary PC to be online and reachable. Confirm first access in Nimi Home.'
+                : zh
+                  ? '可直接在浏览器打开；如需接入本机 Nimi Runtime，首次接入需在 Nimi Home 确认。'
+                  : 'Opens directly in your browser; if connecting to your local Nimi Runtime, confirm first access in Nimi Home.'}
             </p>
           )}
           {installation && (
             <p>
               {zh
-                ? '打开 Nimi Home，在应用商店搜索此名称，然后选择安装。'
-                : 'In Nimi Home, search the App Store for this name and select Install.'}{' '}
+                ? '打开 Nimi Home，在「应用」中搜索此名称，然后选择安装。'
+                : 'Open Nimi Home, search Apps for this name, and select Install.'}{' '}
               <PublicSiteLink to={withLocaleQuery('/download', locale)}>
-                {zh ? '下载 Nimi Home' : 'Get Nimi Home'}
+                {zh ? '下载 Nimi Home' : 'Download Nimi Home'}
               </PublicSiteLink>
             </p>
           )}
@@ -106,38 +182,58 @@ function WebProduct({
     />
   );
 }
-function Page({
-  slug,
-  locale,
-  onLocaleChange,
-  go,
-  back,
-  initialHome,
-}: Props & { go: (path: string) => void; back: () => void }) {
+
+export function PublicStorefrontPage({ slug, locale, onLocaleChange, initialHome }: Props) {
   const zh = locale === 'zh';
+  const navigate = useNavigate();
+  const location = useLocation();
+  const links = useResolvedPublicLinks(locale);
   const [filters, setFilters] = useState<StorefrontFilters>(() => {
-    const p = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
-    const input = Object.fromEntries([...p].filter(([key]) => Object.hasOwn(storefrontFiltersSchema.shape, key))),
-      res = storefrontFiltersSchema.safeParse(input);
-    return res.success ? res.data : {};
+    const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
+    const input = Object.fromEntries(
+      [...params].filter(([key]) => Object.hasOwn(storefrontFiltersSchema.shape, key)),
+    );
+    const parsed = storefrontFiltersSchema.safeParse(input);
+    return parsed.success ? parsed.data : {};
   });
+
+  // Catalog metadata runs ONLY on /apps (never on /apps/:slug) so child
+  // WebStorefrontDetail is the sole metadata writer for detail pages.
   usePublicDocumentMetadata(
-    zh ? '应用商店 | Nimi' : 'App Store | Nimi',
+    zh ? '探索应用 | Nimi' : 'Explore Apps | Nimi',
     zh
-      ? '发现 Nimi 的游戏、伙伴、创作与生活应用。'
-      : 'Discover games, companions, creative tools and everyday apps for Nimi.',
-    slug ? '/apps/' + slug : '/apps',
+      ? '探索 Nimi 上的 AI 游戏、伙伴、创作工坊与日常应用。'
+      : 'Explore AI games, companions, creative studios, and everyday apps on Nimi.',
+    '/apps',
     locale,
+    { enabled: !slug },
   );
-  const update = (next: StorefrontFilters) => {
+
+  const updateFilters = (next: StorefrontFilters) => {
     setFilters(next);
-    const u = new URL(window.location.href);
-    for (const k of ['q', 'genre', 'tag', 'carrier', 'os', 'origin', 'sort', 'after', 'limit'])
-      u.searchParams.delete(k);
-    for (const [key, v] of Object.entries(next)) if (v !== undefined) u.searchParams.set(key, String(v));
-    window.history.replaceState(window.history.state, '', u.pathname + u.search + u.hash);
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    for (const key of ['q', 'genre', 'tag', 'carrier', 'os', 'origin', 'sort', 'after', 'limit']) {
+      url.searchParams.delete(key);
+    }
+    for (const [key, value] of Object.entries(next)) {
+      if (value !== undefined) url.searchParams.set(key, String(value));
+    }
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
   };
-  const open = (p: StorefrontCard) => go(href(p.slug, locale));
+
+  const openProduct = (product: StorefrontCard) => {
+    void navigate(appHref(product.slug, locale), { state: { fromApps: true } });
+  };
+
+  const goBack = () => {
+    if ((location.state as { fromApps?: boolean } | null)?.fromApps) {
+      void navigate(-1);
+    } else {
+      void navigate(withLocaleQuery('/apps', locale));
+    }
+  };
+
   return (
     <PublicSiteShell
       activePath="/apps"
@@ -152,47 +248,54 @@ function Page({
           api={api}
           slug={slug}
           language={locale}
-          onBack={back}
-          render={(p) => <WebProduct p={p} locale={locale} onBack={back} />}
+          onBack={goBack}
+          render={(product) => (
+            <WebStorefrontDetail product={product} locale={locale} onBack={goBack} />
+          )}
         />
       ) : (
-        <StorefrontCatalog
-          api={api}
-          language={locale}
-          filters={filters}
-          initialHome={initialHome}
-          onFilters={update}
-          nav={{ onOpen: open, hrefFor: (p) => href(p.slug, locale) }}
-        />
+        <>
+          <section id="apps-catalog" aria-label={zh ? '探索应用' : 'Explore Apps'}>
+            <StorefrontCatalog
+              api={api}
+              language={locale}
+              filters={filters}
+              initialHome={initialHome}
+              onFilters={updateFilters}
+              nav={{ onOpen: openProduct, hrefFor: (p) => appHref(p.slug, locale) }}
+            />
+          </section>
+
+          <section id="create-your-own" className="sf sf-web-create-band">
+            <div>
+              <h2>{zh ? '开发 Nimi 应用，或接入开源项目' : 'Build a Nimi app or adapt an open-source project'}</h2>
+              <p>
+                {zh
+                  ? '配好一次 AI 能力与权限，即可把自研应用或开源工具接入 Nimi 目录，同时面向桌面与浏览器用户发布。'
+                  : 'Connect your own AI app or adapt an open-source favorite once to share Nimi local and cloud compute across desktop and web.'}
+              </p>
+            </div>
+            <div className="sf-web-create-actions">
+              <a
+                href={links.createGuideUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="sf-action sf-primary"
+              >
+                <span>{zh ? '阅读创建指南' : 'Read creation guide'}</span>
+                <ArrowUpRight size={15} aria-hidden="true" />
+              </a>
+              <PublicSiteLink
+                to={withLocaleQuery('/developers', locale)}
+                className="sf-action sf-secondary"
+              >
+                <span>{zh ? '开发者文档与 SDK' : 'Developer docs & SDK'}</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </PublicSiteLink>
+            </div>
+          </section>
+        </>
       )}
     </PublicSiteShell>
-  );
-}
-function RouterPage(props: Props) {
-  const navigate = useNavigate();
-  const location = useLocation();
-  return (
-    <Page
-      {...props}
-      go={(path) => void navigate(path, { state: { fromStore: true } })}
-      back={() =>
-        location.state?.fromStore ? void navigate(-1) : void navigate(withLocaleQuery('/apps', props.locale))
-      }
-    />
-  );
-}
-export function PublicStorefrontPage(props: Props) {
-  return useInRouterContext() ? (
-    <RouterPage {...props} />
-  ) : (
-    <Page
-      {...props}
-      go={(path) => window.location.assign(path)}
-      back={() => {
-        const from = document.referrer ? new URL(document.referrer) : null;
-        if (from?.origin === window.location.origin && from.pathname === '/apps') window.history.back();
-        else window.location.assign(withLocaleQuery('/apps', props.locale));
-      }}
-    />
   );
 }

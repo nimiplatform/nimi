@@ -167,28 +167,57 @@ export function useResolvedPublicLinks(locale: LandingLocale): LandingLinks {
   return useMemo(() => resolveLocalizedLinks(baseLinks, locale), [baseLinks, locale]);
 }
 
-export function usePublicDocumentMetadata(title: string, description: string, path: string, locale: LandingLocale) {
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    document.documentElement.lang = locale;
-    loadWebLocaleFont(locale);
-    document.title = title;
-    const canonical = path === '/' ? 'https://nimi.ai' : `https://nimi.ai${path}`;
-    const targets = [
-      ['meta[name="description"]', description],
-      ['meta[property="og:title"]', title],
-      ['meta[property="og:description"]', description],
-      ['meta[property="og:url"]', canonical],
-      ['meta[name="twitter:title"]', title],
-      ['meta[name="twitter:description"]', description],
-      ['link[rel="canonical"]', canonical],
-    ] as const;
-    for (const [selector, value] of targets) {
-      const element = document.head.querySelector<HTMLMetaElement | HTMLLinkElement>(selector);
-      if (element instanceof HTMLMetaElement) element.content = value;
-      else element?.setAttribute('href', value);
+const DEFAULT_PUBLIC_OG_IMAGE = 'https://nimi.ai/og-image.png';
+
+export function applyPublicDocumentMetadata(
+  title: string,
+  description: string,
+  path: string,
+  locale: LandingLocale,
+  ogImage?: string,
+) {
+  if (typeof document === 'undefined') return;
+  document.documentElement.lang = locale;
+  loadWebLocaleFont(locale);
+  document.title = title;
+  const canonical = path === '/' ? 'https://nimi.ai' : `https://nimi.ai${path}`;
+  const image = ogImage || DEFAULT_PUBLIC_OG_IMAGE;
+  const targets = [
+    ['meta[name="description"]', description],
+    ['meta[property="og:title"]', title],
+    ['meta[property="og:description"]', description],
+    ['meta[property="og:url"]', canonical],
+    ['meta[property="og:image"]', image],
+    ['meta[name="twitter:title"]', title],
+    ['meta[name="twitter:description"]', description],
+    ['meta[name="twitter:image"]', image],
+    ['link[rel="canonical"]', canonical],
+  ] as const;
+  for (const [selector, value] of targets) {
+    const element = document.head.querySelector<HTMLMetaElement | HTMLLinkElement>(selector);
+    if (!element) continue;
+    if (selector.startsWith('meta[')) {
+      if ('content' in element) element.content = value;
+      else element.setAttribute('content', value);
+    } else {
+      element.setAttribute('href', value);
     }
-  }, [description, locale, path, title]);
+  }
+}
+
+export function usePublicDocumentMetadata(
+  title: string,
+  description: string,
+  path: string,
+  locale: LandingLocale,
+  options?: { ogImage?: string; enabled?: boolean },
+) {
+  const ogImage = options?.ogImage;
+  const enabled = options?.enabled ?? true;
+  useEffect(() => {
+    if (!enabled) return;
+    applyPublicDocumentMetadata(title, description, path, locale, ogImage);
+  }, [description, enabled, locale, ogImage, path, title]);
 }
 
 function normalizeRoutePathname(pathname: string): string {
@@ -492,9 +521,7 @@ export function PublicSiteShell({
       <a href={`#${mainId}`} className="skip-link">
         {copy.skipToContent}
       </a>
-      {shellClassName === 'public-storefront-shell'
-        ? <div className="public-storefront-nav-shell"><PublicSiteHeader locale={locale} onLocaleChange={onLocaleChange} activePath={activePath} /></div>
-        : <PublicSiteHeader locale={locale} onLocaleChange={onLocaleChange} activePath={activePath} />}
+      <PublicSiteHeader locale={locale} onLocaleChange={onLocaleChange} activePath={activePath} />
       <main id={mainId} className={mainClassName}>
         {children}
       </main>

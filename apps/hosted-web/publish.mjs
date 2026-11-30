@@ -46,6 +46,15 @@ function required(env, name) {
   return env[name];
 }
 const readJson = async (root, file) => JSON.parse(await readFile(path.join(root, file), 'utf8'));
+async function readOptionalCatalogSummary(root, slug) {
+  try {
+    const detail = await readJson(root, 'projections/catalog/v2/apps/' + slug + '.json');
+    const summaries = detail?.product?.summaries;
+    return summaries && typeof summaries === 'object' && !Array.isArray(summaries) ? summaries : {};
+  } catch {
+    return {};
+  }
+}
 async function dir(root, name) {
   try {
     return await readdir(path.join(root, name));
@@ -174,8 +183,35 @@ export async function reconcilePolicies(root, sha, store, confirmHead = liveHead
       '--',
       'products',
       'index.json',
-    ).split('\n');
+      'projections/catalog/v2/apps',
+    )
+      .split(/\r?\n/u)
+      .filter(Boolean);
     const keys = new Set(changes.filter((p) => p.startsWith('products/')).map((p) => p.split('/')[1]));
+    const changedProjectionSlugs = new Set(
+      changes
+        .map((p) => /^projections\/catalog\/v2\/apps\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.json$/u.exec(p)?.[1])
+        .filter(Boolean),
+    );
+    if (changedProjectionSlugs.size > 0) {
+      const productDirs = new Set(await dir(root, 'products'));
+      for (const slug of changedProjectionSlugs) {
+        let appId = null;
+        try {
+          const detail = await readJson(root, 'projections/catalog/v2/apps/' + slug + '.json');
+          if (typeof detail?.product?.app_id === 'string' && productDirs.has(detail.product.app_id)) {
+            appId = detail.product.app_id;
+          }
+        } catch {
+          // Projection file may be absent or unreadable; fall back to D1 slug lookup without failing policy sync.
+        }
+        if (!appId) {
+          const existing = (await store.query('SELECT app_id FROM products WHERE slug=?', slug)).results[0];
+          if (existing?.app_id && productDirs.has(existing.app_id)) appId = existing.app_id;
+        }
+        if (appId) keys.add(appId);
+      }
+    }
     if (changes.includes('index.json')) {
       // A native version bump does not change the public target list. Include intermediate
       // target changes so a partially applied reconciliation can be repaired after a revert.
@@ -204,9 +240,11 @@ export async function reconcilePolicies(root, sha, store, confirmHead = liveHead
     const targets = nativeTargets(index.apps[id]);
     const targetVersions = nativeTargetVersions(index.apps[id]);
     const caps = web?.capability_contract_refs ?? [];
-    const reviewedSummary = p.summary ?? (p.visibility === 'public' && p.schema_version === 2
-      ? (await readJson(root, 'projections/catalog/v2/apps/' + p.slug + '.json')).product.summaries
-      : {});
+    const reviewedSummary =
+      p.summary ??
+      (p.visibility === 'public' && p.schema_version === 2
+        ? await readOptionalCatalogSummary(root, p.slug)
+        : {});
     const values = [
       p.slug,
       id,
@@ -214,8 +252,8 @@ export async function reconcilePolicies(root, sha, store, confirmHead = liveHead
       p.publisher,
       p.repository,
       p.license,
-      reviewedSummary.en ?? '',
-      reviewedSummary.zh ?? '',
+      typeof reviewedSummary?.en === 'string' ? reviewedSummary.en : '',
+      typeof reviewedSummary?.zh === 'string' ? reviewedSummary.zh : '',
       JSON.stringify(targets),
       JSON.stringify(targetVersions),
       JSON.stringify(caps),

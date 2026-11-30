@@ -176,6 +176,55 @@ describe('Desktop Apps Storefront projection', () => {
     }
   });
 
+  it('handles offline user_imported localization missing non-default introductionMarkdown with zero outbound calls', () => {
+    const base = makeEntry('user_imported', false);
+    const originalFetch = globalThis.fetch;
+    let fetchCalls = 0;
+    globalThis.fetch = (async () => {
+      fetchCalls += 1;
+      throw new Error('offline user_imported resolution must not call fetch');
+    }) as typeof fetch;
+    try {
+      const imported: DesktopAppsEntry = {
+        ...base,
+        appInfo: {
+          ...base.appInfo!,
+          storefront: undefined,
+          readmeMarkdown: '# 默认离线说明',
+          localization: {
+            defaultLocale: 'zh',
+            locales: {
+              zh: { displayName: '私有工具', summary: '仅本机使用。', introductionMarkdown: '# 默认离线说明' },
+              en: { displayName: 'Private Tool', summary: 'Local-only package.', introductionMarkdown: '' },
+            },
+          },
+        },
+      };
+      const en = resolvePackageStorefrontView(imported, 'en-US');
+      assert.equal(en.displayName, 'Private Tool');
+      assert.equal(en.summary, 'Local-only package.');
+      assert.equal(en.introductionMarkdown, '# 默认离线说明');
+      assert.equal(en.coverUrl, null);
+      assert.deepEqual(en.gallery, []);
+      assert.equal(fetchCalls, 0);
+
+      // Even when top-level readmeMarkdown is absent, fall back to defaultLocale introductionMarkdown.
+      const withoutTopReadme: DesktopAppsEntry = {
+        ...imported,
+        appInfo: {
+          ...imported.appInfo!,
+          readmeMarkdown: '',
+        },
+      };
+      const enFallback = resolvePackageStorefrontView(withoutTopReadme, 'en');
+      assert.equal(enFallback.displayName, 'Private Tool');
+      assert.equal(enFallback.introductionMarkdown, '# 默认离线说明');
+      assert.equal(fetchCalls, 0);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   it('never falls back missing offline origin to community', () => {
     const offlineVerified = makeEntry('verified', false);
     assert.equal(resolveEntryOrigin(offlineVerified), null);

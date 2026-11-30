@@ -60,7 +60,7 @@ type AppInfoLocalization struct {
 type AppInfoLocaleText struct {
 	DisplayName          string `json:"display_name"`
 	Summary              string `json:"summary"`
-	IntroductionMarkdown string `json:"introduction_markdown"`
+	IntroductionMarkdown string `json:"introduction_markdown,omitempty"`
 }
 
 type AppInfoStorefrontHighlight struct {
@@ -199,9 +199,16 @@ func ParseAppInfo(raw []byte) (AppInfo, error) {
 		if !validStorefrontLocale(loc.DefaultLocale) || len(loc.Locales) == 0 || len(loc.Locales) > 16 {
 			return invalid("localization language declaration")
 		}
+		if _, ok := loc.Locales[loc.DefaultLocale]; !ok {
+			return invalid("localization default_locale missing from locales")
+		}
 		for key, entry := range loc.Locales {
+			introOK := entry.IntroductionMarkdown == ""
+			if key == loc.DefaultLocale || entry.IntroductionMarkdown != "" {
+				introOK = infoDocument(entry.IntroductionMarkdown, 96*1024)
+			}
 			if !validStorefrontLocale(key) || !infoText(entry.DisplayName, 120) ||
-				!infoText(entry.Summary, 280) || !infoDocument(entry.IntroductionMarkdown, 96*1024) {
+				!infoText(entry.Summary, 280) || !introOK {
 				return invalid("localization text for " + key)
 			}
 		}

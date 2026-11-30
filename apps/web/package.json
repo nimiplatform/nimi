@@ -20,6 +20,7 @@
   "dependencies": {
     "@nimiplatform/kit": "workspace:*",
     "@nimiplatform/sdk": "workspace:*",
+    "@nimiplatform/storefront-ui": "workspace:*",
     "i18next": "26.7.2",
     "lucide-react": "1.70.0",
     "react": "19.3.1",

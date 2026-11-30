@@ -1,5 +1,5 @@
 import { hasElectronInvoke } from '@nimiplatform/kit/shell/renderer/bridge';
-import type { StorefrontPreview } from '@nimiplatform/kit/core/storefront';
+import type { StorefrontPreview } from '@nimiplatform/storefront-ui/core';
 import { invokeChecked } from '../../bridge/runtime-bridge/invoke.js';
 import type {
   LocalDevelopmentRegistration,
@@ -125,8 +125,18 @@ export type LocalDevelopmentProjectStorefrontGalleryItem = {
   readonly caption: Readonly<Record<string, string>>;
 };
 
+export type LocalStorefrontMissingIntroduction = {
+  readonly locale: string;
+  readonly file: string;
+};
+
+export type LocalDevelopmentStorefrontPreview = StorefrontPreview & {
+  readonly missing_introductions?: readonly LocalStorefrontMissingIntroduction[];
+};
+
 export type LocalDevelopmentProjectStorefront = {
-  readonly preview?: StorefrontPreview;
+  readonly preview?: LocalDevelopmentStorefrontPreview;
+  readonly previewError?: string;
   readonly category: string;
   readonly defaultLocale: string;
   readonly locales: readonly LocalDevelopmentProjectStorefrontLocale[];

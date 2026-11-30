@@ -50,7 +50,7 @@ import {
 } from './public-site-shell.js';
 import { usePublicPageLocale } from './use-page-locale.js';
 import { publicStorefrontDirectory } from './storefront/web-storefront-api.js';
-import type { StorefrontHome } from '@nimiplatform/kit/core/storefront';
+import type { StorefrontHome } from '@nimiplatform/storefront-ui/core';
 
 const StorefrontPage = lazy(() => import('./storefront/public-storefront-page.js').then(module => ({ default:module.PublicStorefrontPage })));
 
@@ -858,7 +858,7 @@ function AppsPageInner({
                           decoding="async"
                         />
                       ) : app.iconSrc ? (
-                        <div className="flex h-full w-full items-center justify-center bg-black/[0.03]">
+                        <div className="public-app-card-media-fallback flex h-full w-full items-center justify-center">
                           <img src={app.iconSrc} alt="" width={56} height={56} loading="lazy" decoding="async" className="rounded-xl" />
                         </div>
                       ) : null}
@@ -1062,26 +1062,54 @@ export function TransitionalAppsPage() {
 
 function AppsPage({ slug }: { slug?: string }) {
   const [locale, setLocale] = usePublicPageLocale();
-  const [directory, setDirectory] = useState<StorefrontHome | 'legacy' | 'unavailable' | null>(null);
+  const [directory, setDirectory] = useState<StorefrontHome | 'legacy' | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    publicStorefrontDirectory.home(controller.signal).then((home) => {
-      if (!controller.signal.aborted) setDirectory(home);
-    }).catch((reason: unknown) => {
-      if (!controller.signal.aborted) setDirectory(reason instanceof Error && reason.message === 'storefront-not-found' ? 'legacy' : 'unavailable');
-    });
+    publicStorefrontDirectory
+      .home(controller.signal)
+      .then((home) => {
+        if (!controller.signal.aborted) setDirectory(home);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setDirectory('legacy');
+      });
     return () => controller.abort();
   }, []);
   if (directory === 'legacy') return <TransitionalAppsPage />;
   const zh = locale === 'zh';
   const loading = (
-    <PublicSiteShell activePath="/apps" locale={locale} onLocaleChange={setLocale} shellClassName="public-storefront-shell" mainClassName="public-storefront-page">
-      <h1>{zh ? '应用商店' : 'App Store'}</h1>
-      <p role="status" aria-busy="true">{slug ? (zh ? '正在读取应用详情…' : 'Loading app details…') : (zh ? '正在读取应用…' : 'Loading apps…')}</p>
+    <PublicSiteShell
+      activePath="/apps"
+      locale={locale}
+      onLocaleChange={setLocale}
+      shellClassName="public-storefront-shell"
+      mainClassName="public-storefront-page"
+    >
+      <div className="sf sf-status" role="status" aria-busy="true">
+        <h1>{zh ? '探索应用' : 'Explore Apps'}</h1>
+        <p>
+          {slug
+            ? zh
+              ? '正在读取应用详情…'
+              : 'Loading app details…'
+            : zh
+              ? '正在读取应用…'
+              : 'Loading apps…'}
+        </p>
+      </div>
     </PublicSiteShell>
   );
-  return directory === null ? loading : (
-    <Suspense fallback={loading}><StorefrontPage slug={slug} locale={locale} onLocaleChange={setLocale} initialHome={directory === 'unavailable' ? undefined : directory} /></Suspense>
+  return directory === null ? (
+    loading
+  ) : (
+    <Suspense fallback={loading}>
+      <StorefrontPage
+        slug={slug}
+        locale={locale}
+        onLocaleChange={setLocale}
+        initialHome={directory}
+      />
+    </Suspense>
   );
 }
 

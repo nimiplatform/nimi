@@ -15,7 +15,9 @@ const httpsLink = z.url().refine((s) => {
 });
 const imageUrl = z
   .string()
-  .regex(/^https:\/\/media\.nimi\.ai\/[a-z0-9-]+(?:\.[a-z0-9-]+)+\/[a-f0-9]{64}\.(?:webp|png)$/u);
+  .regex(
+    /^https:\/\/media\.nimi\.ai\/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+\/[a-f0-9]{64}\.(?:webp|png)$/u,
+  );
 const asset = z
   .object({
     url: imageUrl,
@@ -26,7 +28,9 @@ const asset = z
   })
   .refine((v) => {
     const base = v.url.slice(0, v.url.lastIndexOf('.'));
-    return Object.entries(v.variants ?? {}).every(([key, url]) => url === base + '.' + key + '.webp');
+    return Object.entries(v.variants ?? {}).every(
+      ([key, url]) => url === undefined || url === base + '.' + key + '.webp',
+    );
   }, 'Invalid storefront rendition URL');
 const point = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) });
 const slot = z.object({
@@ -174,7 +178,11 @@ const technical = z.object({
       default_locale: locale,
       locales: z.record(
         locale,
-        z.object({ display_name: z.string(), summary: z.string(), introduction_markdown: z.string() }),
+        z.object({
+          display_name: z.string(),
+          summary: z.string(),
+          introduction_markdown: z.string().optional(),
+        }),
       ),
     })
     .optional(),
@@ -319,4 +327,8 @@ export function storefrontLanguage<T>(
 ) {
   const exact = language.replace(/_/gu, '-');
   return selectLanguage(values, [exact, exact.split('-')[0]!, defaultLocale, 'en']);
+}
+export function appendRetryParam(url: string, attempt: number): string {
+  if (attempt <= 0 || url.startsWith('https://media.nimi.ai/')) return url;
+  return `${url}${url.includes('?') ? '&' : '?'}retry=${attempt}`;
 }

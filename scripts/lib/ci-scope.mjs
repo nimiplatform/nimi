@@ -24,8 +24,8 @@ const webBuildFiles = new Set([
 export function webBuildInputsChanged(paths) {
   return paths.some(file => {
     if (webBuildFiles.has(file)) return true;
-    if (sdkUnitTest.test(file) || /^(?:apps\/web|kit|sdks\/typescript)\/(?:README|AGENTS|CHANGELOG)\.md$/u.test(file)) return false;
-    return /^(?:apps\/web|kit|sdks\/typescript|config|runtime\/catalog\/providers)\//u.test(file);
+    if (sdkUnitTest.test(file) || /^(?:apps\/web|kit|packages\/storefront-ui|sdks\/typescript)\/(?:README|AGENTS|CHANGELOG)\.md$/u.test(file)) return false;
+    return /^(?:apps\/web|kit|packages\/storefront-ui|sdks\/typescript|config|runtime\/catalog\/providers)\//u.test(file);
   });
 }
 
@@ -64,7 +64,8 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   const kitNative = macosCarrier || harnessSecurity || touches(/^kit\/shell\/capabilities\//u);
   const kitNativePackage = macosCarrier || touches(/^(?:kit\/package\.json|config\/product-update-policy\.mjs|\.github\/workflows\/release-kit\.yml|scripts\/release\/(?:component-version|build-component-package)\.mjs)$/u);
   const protectedLocalCore = shared || proto || touches(/^kit\/shell\/protected-local\//u);
-  const desktop = protectedLocalCore || touches(/^apps\/desktop\/(?!AGENTS\.md$)/u);
+  const storefrontUi = touches(/^packages\/storefront-ui\//u);
+  const desktop = protectedLocalCore || storefrontUi || touches(/^apps\/desktop\/(?!AGENTS\.md$)/u);
   const macosUpdater = shared || touches(/^(?:apps\/desktop\/macos\/product-updater\/|apps\/desktop\/scripts\/(?:build-macos-(?:product-updater|electron-release)|lib\/(?:macos-release-process|release-source-maps))\.mjs$|config\/product-update-policy\.mjs$)/u);
   // Keep shared Go inputs conservative. Provider catalog data is exercised by
   // runtime-quality and by the Web landing-data generator on Ubuntu.
@@ -84,6 +85,7 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   if (touches(desktopOnlyScript)) filters.add('./apps/desktop');
   if (sdk) filters.add('...@nimiplatform/sdk');
   else if (kit) filters.add('...@nimiplatform/kit');
+  else if (storefrontUi) filters.add('...@nimiplatform/storefront-ui');
   if (sdk || kit) filters.add('@nimiplatform/app-tools');
   if (touches(/^app-tools\/lib\/(?:web-coordination|app-pack)\.mjs$/u)) filters.add('./apps/hosted-web');
   if (!shared && touches(/^runtime\/catalog\/providers\//u)) filters.add('./apps/web');

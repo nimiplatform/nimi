@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { storefrontImage, storefrontText, type StorefrontHome } from '@nimiplatform/kit/core/storefront';
+import { storefrontImage, storefrontText, type StorefrontHome } from '@nimiplatform/storefront-ui/core';
 import {
   ArrowDownToLine,
   ArrowRight,
@@ -82,6 +82,7 @@ export type HostedWebAppEntry = {
   slug: string;
   displayName: string;
   names?: Record<string, string>;
+  defaultLocale?: string | null;
   icons?: { en: string; zh: string };
   summary: { zh: string; en: string };
   iconUrl: string | null;
@@ -122,14 +123,21 @@ export function hostedWebAppsFromProducts(products: readonly unknown[], taxonomy
       const tagLabels = taxonomy?.tags.filter((tag) => card.tag_ids.includes(tag.id)).map((tag) => tag.label) ?? [];
       const icon = card.media?.icon;
       entries.push({
-        slug: card.slug, displayName: card.display_name, names: card.names, summary: summary.summary,
-        iconUrl: summary.icon_url, web: summary.web,
+        slug: card.slug,
+        displayName: card.display_name,
+        names: card.names,
+        defaultLocale: card.default_locale,
+        summary: summary.summary,
+        iconUrl: summary.icon_url,
+        web: summary.web,
         ...(icon && { icons: { en: storefrontImage(icon, 'en').url, zh: storefrontImage(icon, 'zh').url } }),
         ...(genre && { category: genre.id, genre }),
-        ...(tagLabels.length > 0 && { tags: {
-          en: tagLabels.map((t) => storefrontText(t, 'en')),
-          zh: tagLabels.map((t) => storefrontText(t, 'zh')),
-        } }),
+        ...(tagLabels.length > 0 && {
+          tags: {
+            en: tagLabels.map((t) => storefrontText(t, 'en')),
+            zh: tagLabels.map((t) => storefrontText(t, 'zh')),
+          },
+        }),
       });
       continue;
     }
@@ -562,7 +570,7 @@ export function AccountOverviewView({
                   {filteredApps.map((app) => {
                     const badge = resolveAppSceneBadge(app, locale);
                     const icon = app.icons?.[locale] ?? app.iconUrl;
-                    const name = storefrontText(app.names, locale) || app.displayName;
+                    const name = storefrontText(app.names, locale, app.defaultLocale) || app.displayName;
                     return (
                       <article className="ac-app-tile" key={app.slug}>
                         <div className="ac-app-tile-head">

@@ -7,7 +7,7 @@ import { AppPackageSourceClass } from '@nimiplatform/sdk/runtime/wire-types';
 import { DesktopAIExecutionRoute, DesktopAIExecutionState } from '@nimiplatform/sdk/runtime/generated';
 import { initI18n, changeLocale } from '../src/shell/renderer/i18n/index.js';
 import { HomeAppsWorkbench } from '../src/shell/renderer/features/home/home-apps-workbench.js';
-import { analyzeIconArtworkPixels } from '@nimiplatform/kit/features/storefront/icon-frame';
+import { analyzeIconArtworkPixels } from '@nimiplatform/kit/ui/icon-frame';
 import { focusRunningDesktopApp, HomeActiveWorkCardView } from '../src/shell/renderer/features/home/home-active-work-card.js';
 import { HOME_FOCUS_APP_WINDOW, parseHomeAppFocusRequest } from '../src/shell/shared/system-entry-types.js';
 import {

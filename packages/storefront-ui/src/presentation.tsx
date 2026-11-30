@@ -1,24 +1,70 @@
-import { useId, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from 'react';
 import { ArrowDownRight, ArrowLeft, ArrowRight, Expand, ImageOff, RefreshCw, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@nimiplatform/kit/ui';
+import { useDockIconFrame } from '@nimiplatform/kit/ui/icon-frame';
 import {
+  appendRetryParam,
   storefrontImage,
   storefrontText,
   type StorefrontCard,
   type StorefrontPoster,
   type StorefrontPreview,
   type StorefrontSlot,
-} from '@nimiplatform/kit/core/storefront';
-import { useDockIconFrame } from './icon-frame.js';
+} from './core.js';
 
 export const isChinese = (language: string) => language.toLowerCase().startsWith('zh');
 type Identity = Pick<StorefrontCard, 'display_name' | 'names' | 'default_locale' | 'media'>;
+
+export type CardStatusBadge = Readonly<{
+  id: string;
+  label: string;
+  tone?: 'ready' | 'muted' | 'web' | 'bundled';
+}>;
+
 export function appName(p: Identity, language: string) {
   return storefrontText(p.names, language, p.default_locale) || p.display_name;
 }
+
 export function artworkStyle(p: StorefrontCard): CSSProperties {
   return { '--sf-accent': p.accent_color ?? 'var(--nimi-action-primary-bg)' } as CSSProperties;
 }
+
+export function deriveCarrierBadges(
+  product: Pick<StorefrontCard, 'distribution_modes' | 'web' | 'pc_targets'>,
+  language: string,
+): CardStatusBadge[] {
+  const zh = isChinese(language);
+  const badges: CardStatusBadge[] = [];
+  if (product.distribution_modes.includes('bundled')) {
+    badges.push({
+      id: 'bundled',
+      label: zh ? '随 Nimi 预装' : 'Included with Nimi',
+      tone: 'bundled',
+    });
+  }
+  if (Boolean(product.web?.url)) {
+    badges.push({
+      id: 'web',
+      label: zh ? '网页可用' : 'Web',
+      tone: 'web',
+    });
+  }
+  const targets = product.pc_targets;
+  const hasUniversal = targets.includes('desktop-universal');
+  const hasMac = hasUniversal || targets.includes('macos-aarch64');
+  const hasWin = hasUniversal || targets.includes('windows-x86_64');
+  if (hasMac && hasWin) {
+    badges.push({ id: 'desktop', label: 'macOS · Windows', tone: 'muted' });
+  } else if (hasMac) {
+    badges.push({ id: 'macos', label: 'macOS', tone: 'muted' });
+  } else if (hasWin) {
+    badges.push({ id: 'windows', label: 'Windows', tone: 'muted' });
+  } else if (product.distribution_modes.includes('desktop')) {
+    badges.push({ id: 'desktop', label: zh ? '桌面版' : 'Desktop', tone: 'muted' });
+  }
+  return badges;
+}
+
 export function OriginLabel({ product, language }: { product: StorefrontCard; language: string }) {
   const zh = isChinese(language);
   const labels = {
@@ -32,6 +78,7 @@ export function OriginLabel({ product, language }: { product: StorefrontCard; la
     </span>
   );
 }
+
 export function AppIcon({ product, language }: { product: Identity; language: string }) {
   const slot = product.media?.icon;
   const url = slot ? storefrontImage(slot, language).url : null;
@@ -78,16 +125,19 @@ export function StoreImage({
   full?: boolean;
 }) {
   const img = storefrontImage(slot, language);
-  const [failure, setFailure] = useState<string | null>(null),
-    [attempt, setAttempt] = useState(0);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const resolvedUrl = appendRetryParam(img.url, attempt);
   const candidates = [
-    img.variants?.w480 && img.variants.w480 + ' 480w',
-    img.variants?.w960 && img.variants.w960 + ' 960w',
-    img.url + ' ' + img.width + 'w',
+    img.variants?.w480 && appendRetryParam(img.variants.w480, attempt) + ' 480w',
+    img.variants?.w960 && appendRetryParam(img.variants.w960, attempt) + ' 960w',
+    resolvedUrl + ' ' + img.width + 'w',
   ]
     .filter(Boolean)
     .join(', ');
-  if (failure === img.url)
+
+  if (failure === img.url) {
     return (
       <div
         className="sf-image-error"
@@ -107,10 +157,12 @@ export function StoreImage({
         </button>
       </div>
     );
+  }
+
   return (
     <img
-      key={img.url + attempt}
-      src={img.url}
+      key={String(attempt)}
+      src={resolvedUrl}
       srcSet={full ? undefined : candidates}
       sizes={full ? undefined : sizes}
       width={img.width}
@@ -120,6 +172,8 @@ export function StoreImage({
       loading={priority ? 'eager' : 'lazy'}
       decoding="async"
       fetchPriority={priority ? 'high' : undefined}
+      data-loading={loadedUrl && loadedUrl !== resolvedUrl ? 'true' : undefined}
+      onLoad={() => setLoadedUrl(resolvedUrl)}
       onError={() => setFailure(img.url)}
       style={{
         objectFit: contain ? 'contain' : 'cover',
@@ -130,10 +184,12 @@ export function StoreImage({
     />
   );
 }
+
 export type ProductNavigation = {
   hrefFor?: (p: StorefrontCard) => string;
   onOpen: (p: StorefrontCard) => void;
 };
+
 export function ProductLink({
   product,
   nav,
@@ -147,7 +203,7 @@ export function ProductLink({
   className?: string;
   label?: string;
 }) {
-  if (nav.hrefFor)
+  if (nav.hrefFor) {
     return (
       <a
         className={className}
@@ -163,12 +219,14 @@ export function ProductLink({
         {children}
       </a>
     );
+  }
   return (
     <button type="button" className={className} aria-label={label} onClick={() => nav.onOpen(product)}>
       {children}
     </button>
   );
 }
+
 function CapsuleSurface({
   identity,
   language,
@@ -178,6 +236,7 @@ function CapsuleSurface({
   link,
   meta,
   portrait = false,
+  muted = false,
 }: {
   identity: Identity;
   language: string;
@@ -187,9 +246,13 @@ function CapsuleSurface({
   link?: ReactNode;
   meta: ReactNode;
   portrait?: boolean;
+  muted?: boolean;
 }) {
   return (
-    <article className={'sf-card' + (portrait ? ' sf-portrait' : '')} style={style}>
+    <article
+      className={'sf-card' + (portrait ? ' sf-portrait' : '') + (muted ? ' is-muted' : '')}
+      style={style}
+    >
       {link}
       <div className="sf-card-art">
         {image ? (
@@ -217,20 +280,26 @@ function CapsuleSurface({
     </article>
   );
 }
+
 export function CapsuleCard({
   product: p,
   language,
   nav,
   genre,
   portrait = false,
+  statusBadges,
+  muted = false,
 }: {
   product: StorefrontCard;
   language: string;
   nav: ProductNavigation;
   genre?: string;
   portrait?: boolean;
+  statusBadges?: readonly CardStatusBadge[];
+  muted?: boolean;
 }) {
   const title = appName(p, language);
+  const badges = statusBadges ?? deriveCarrierBadges(p, language);
   return (
     <CapsuleSurface
       identity={p}
@@ -238,6 +307,7 @@ export function CapsuleCard({
       image={(portrait ? p.media?.capsule_portrait : undefined) ?? p.media?.capsule_wide}
       style={artworkStyle(p)}
       portrait={portrait}
+      muted={muted}
       tagline={
         storefrontText(p.taglines, language, p.default_locale) ||
         storefrontText(p.summaries, language, p.default_locale)
@@ -249,13 +319,19 @@ export function CapsuleCard({
       }
       meta={
         <>
-          {genre && <span>{genre}</span>}
+          {genre && <span className="sf-meta-genre">{genre}</span>}
+          {badges.map((badge) => (
+            <span key={badge.id} className="sf-carrier-pill" data-tone={badge.tone ?? 'muted'}>
+              {badge.label}
+            </span>
+          ))}
           <OriginLabel product={p} language={language} />
         </>
       }
     />
   );
 }
+
 export function CapsulePreview({ preview, language }: { preview: StorefrontPreview; language: string }) {
   const names = Object.fromEntries(
     Object.entries(preview.locales).map(([lang, entry]) => [lang, entry.display_name]),
@@ -291,48 +367,73 @@ export function ExperienceGallery({
   defaultLocale: string;
   highlights?: { id: string; title: string; description: string; showcase_id?: string }[];
 }) {
-  const zh = isChinese(language),
-    group = useId(),
-    [index, setIndex] = useState(0),
-    [open, setOpen] = useState(false);
-  const tabs = useRef<(HTMLButtonElement | null)[]>([]),
-    touch = useRef<{ x: number; y: number } | null>(null);
-  const current = Math.min(index, posters.length - 1),
-    p = posters[current];
+  const zh = isChinese(language);
+  const group = useId();
+  const [index, setIndex] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [failedThumbs, setFailedThumbs] = useState<Readonly<Record<string, boolean>>>({});
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const count = posters.length;
+  const current = count > 0 ? Math.min(index, count - 1) : 0;
+  const p = posters[current];
+
+  useEffect(() => {
+    if (!open || count <= 1) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        setIndex((prev) => (Math.min(prev, count - 1) - 1 + count) % count);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        setIndex((prev) => (Math.min(prev, count - 1) + 1) % count);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, count]);
+
   if (!p) return null;
+
   const next = (dir: number, focus = false) => {
-    const n = (current + dir + posters.length) % posters.length;
+    const n = (current + dir + count) % count;
     setIndex(n);
     if (focus) tabs.current[n]?.focus();
   };
+
   function startSwipe(event: TouchEvent) {
     const finger = event.touches[0];
     touch.current = event.touches.length === 1 && finger ? { x: finger.clientX, y: finger.clientY } : null;
   }
+
   function endSwipe(event: TouchEvent) {
     const start = touch.current;
     touch.current = null;
     const finger = event.changedTouches[0];
     if (!start || !finger) return;
     const horizontal = finger.clientX - start.x;
-    if (Math.abs(horizontal) > 46 && Math.abs(horizontal) > Math.abs(finger.clientY - start.y))
+    if (Math.abs(horizontal) > 46 && Math.abs(horizontal) > Math.abs(finger.clientY - start.y)) {
       next(horizontal < 0 ? 1 : -1);
+    }
   }
-  const title = storefrontText(p.title, language, defaultLocale),
-    caption = storefrontText(p.caption, language, defaultLocale);
+
+  const title = storefrontText(p.title, language, defaultLocale);
+  const caption = storefrontText(p.caption, language, defaultLocale);
+
   const arrows = (full: boolean) => (
     <div className={'sf-gallery-controls' + (full ? ' is-full' : '')}>
       <button type="button" aria-label={zh ? '上一张' : 'Previous image'} onClick={() => next(-1)}>
-        <ArrowLeft size={19} />
+        <ArrowLeft size={19} aria-hidden="true" />
       </button>
       <span aria-live="polite">
-        {current + 1} / {posters.length}
+        {current + 1} / {count}
       </span>
       <button type="button" aria-label={zh ? '下一张' : 'Next image'} onClick={() => next(1)}>
-        <ArrowRight size={19} />
+        <ArrowRight size={19} aria-hidden="true" />
       </button>
     </div>
   );
+
   return (
     <section className="sf-gallery" aria-label={zh ? '体验展示' : 'Inside the experience'}>
       <div className="sf-section-head">
@@ -347,6 +448,12 @@ export function ExperienceGallery({
         onTouchStart={startSwipe}
         onTouchEnd={endSwipe}
       >
+        <button
+          type="button"
+          className="sf-stage-zoom-hit"
+          aria-label={zh ? `放大查看：${title}` : `Enlarge: ${title}`}
+          onClick={() => setOpen(true)}
+        />
         <StoreImage
           slot={p}
           language={language}
@@ -372,7 +479,7 @@ export function ExperienceGallery({
           </small>
         </div>
         <button type="button" className="sf-action sf-secondary" onClick={() => setOpen(true)}>
-          <Expand size={16} />
+          <Expand size={16} aria-hidden="true" />
           {zh ? '放大查看' : 'Enlarge'}
         </button>
       </div>
@@ -385,60 +492,63 @@ export function ExperienceGallery({
           </div>
         ))}
       <div role="tablist" aria-label={zh ? '选择图像' : 'Choose an image'} className="sf-thumbs">
-        {posters.map((poster, i) => (
-          <button
-            type="button"
-            key={poster.id}
-            ref={(el) => {
-              tabs.current[i] = el;
-            }}
-            role="tab"
-            id={group + '-tab-' + i}
-            aria-selected={i === current}
-            aria-controls={group + '-panel'}
-            tabIndex={i === current ? 0 : -1}
-            onClick={() => setIndex(i)}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-                e.preventDefault();
-                next(e.key === 'ArrowRight' ? 1 : -1, true);
-              }
-              if (e.key === 'Home' || e.key === 'End') {
-                e.preventDefault();
-                const n = e.key === 'Home' ? 0 : posters.length - 1;
-                setIndex(n);
-                tabs.current[n]?.focus();
-              }
-            }}
-          >
-            <img
-              src={storefrontImage(poster, language).variants?.w480 ?? storefrontImage(poster, language).url}
-              alt=""
-              loading="lazy"
-              crossOrigin="anonymous"
-              onError={(e) => {
-                e.currentTarget.style.visibility = 'hidden';
+        {posters.map((poster, i) => {
+          const thumbAsset = storefrontImage(poster, language);
+          const thumbUrl = thumbAsset.variants?.w480 ?? thumbAsset.url;
+          const thumbFailed = Boolean(failedThumbs[thumbUrl]);
+          return (
+            <button
+              type="button"
+              key={poster.id}
+              ref={(el) => {
+                tabs.current[i] = el;
               }}
-              onLoad={(e) => {
-                e.currentTarget.style.visibility = 'visible';
+              role="tab"
+              id={group + '-tab-' + i}
+              aria-selected={i === current}
+              aria-controls={group + '-panel'}
+              tabIndex={i === current ? 0 : -1}
+              onClick={() => setIndex(i)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  next(e.key === 'ArrowRight' ? 1 : -1, true);
+                }
+                if (e.key === 'Home' || e.key === 'End') {
+                  e.preventDefault();
+                  const n = e.key === 'Home' ? 0 : count - 1;
+                  setIndex(n);
+                  tabs.current[n]?.focus();
+                }
               }}
-            />
-            <span>
-              {i + 1}. {storefrontText(poster.title, language, defaultLocale)}
-            </span>
-          </button>
-        ))}
+            >
+              {thumbFailed ? (
+                <span
+                  className="sf-thumb-fallback"
+                  role="img"
+                  aria-label={zh ? '缩略图暂不可用' : 'Thumbnail unavailable'}
+                >
+                  <ImageOff size={16} aria-hidden="true" />
+                </span>
+              ) : (
+                <img
+                  src={thumbUrl}
+                  alt=""
+                  loading="lazy"
+                  crossOrigin={thumbUrl.startsWith('https://media.nimi.ai/') ? 'anonymous' : undefined}
+                  onError={() => setFailedThumbs((prev) => ({ ...prev, [thumbUrl]: true }))}
+                />
+              )}
+              <span>
+                {i + 1}. {storefrontText(poster.title, language, defaultLocale)}
+              </span>
+            </button>
+          );
+        })}
       </div>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sf-lightbox" onClose={() => setOpen(false)}>
-          <div
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-                e.preventDefault();
-                next(e.key === 'ArrowLeft' ? -1 : 1);
-              }
-            }}
-          >
+          <div className="sf-lightbox-inner">
             <header className="sf-lightbox-head">
               <DialogTitle>{title}</DialogTitle>
               <button
@@ -447,7 +557,7 @@ export function ExperienceGallery({
                 aria-label={zh ? '关闭大图' : 'Close full-size image'}
                 onClick={() => setOpen(false)}
               >
-                <X size={21} />
+                <X size={21} aria-hidden="true" />
               </button>
             </header>
             <div className="sf-full-image" onTouchStart={startSwipe} onTouchEnd={endSwipe}>

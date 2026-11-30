@@ -1,4 +1,5 @@
 export { capabilityIcon } from './capability-icon.js';
+export { analyzeIconArtworkPixels, useDockIconFrame, type DockIconFrame } from './icon-frame.js';
 export * from './design-tokens.js';
 export * from './theme.js';
 export * from './components/surface.js';

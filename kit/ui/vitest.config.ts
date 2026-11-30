@@ -76,6 +76,7 @@ export default defineConfig({
       { find: '@nimiplatform/kit/ui/a11y', replacement: path.resolve(import.meta.dirname, './src/a11y/index.ts') },
       { find: '@nimiplatform/kit/ui/motion', replacement: path.resolve(import.meta.dirname, './src/motion/index.ts') },
       { find: '@nimiplatform/kit/ui/app-chrome', replacement: path.resolve(import.meta.dirname, './src/app-chrome/index.ts') },
+      { find: '@nimiplatform/kit/ui/icon-frame', replacement: path.resolve(import.meta.dirname, './src/icon-frame.ts') },
       { find: '@nimiplatform/kit/ui', replacement: path.resolve(import.meta.dirname, './src/index.ts') },
       { find: '@nimiplatform/kit/features/chat', replacement: path.resolve(import.meta.dirname, '../features/chat/src') },
       { find: '@nimiplatform/kit/features/generation', replacement: path.resolve(import.meta.dirname, '../features/generation/src') },

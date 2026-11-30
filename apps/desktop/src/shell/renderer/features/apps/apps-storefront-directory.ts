@@ -1,5 +1,5 @@
-import type { StorefrontDirectory } from '@nimiplatform/kit/features/storefront';
-import type { StorefrontDetail, StorefrontHome, StorefrontPage } from '@nimiplatform/kit/core/storefront';
+import type { StorefrontDirectory } from '@nimiplatform/storefront-ui';
+import type { StorefrontDetail, StorefrontHome, StorefrontPage } from '@nimiplatform/storefront-ui/core';
 import { invokeChecked } from '../../bridge/runtime-bridge/invoke.js';
 
 // The main process validates the server response before it crosses this IPC boundary.

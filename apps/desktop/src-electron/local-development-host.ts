@@ -1,5 +1,4 @@
-import type { StorefrontPreview } from '@nimiplatform/kit/core/storefront';
-import { localStorefrontPreview } from './local-storefront-preview.js';
+import { localStorefrontPreview, type LocalStorefrontPreviewResult } from './local-storefront-preview.js';
 import type { DesktopExecutorObservation } from './execution-notices-host.js';
 import type { SystemEntryFocusAuthorization } from './system-entry-admission.js';
 import { parseSystemEntryFocusContext } from '../src/shell/shared/system-entry-types.js';
@@ -854,7 +853,8 @@ export class ElectronLocalDevelopmentHost {
   private async readProjectStorefront(payload: Readonly<Record<string, unknown>>): Promise<{
     readonly selector: string;
     readonly storefront: {
-      readonly preview?: StorefrontPreview;
+      readonly preview?: LocalStorefrontPreviewResult;
+      readonly previewError?: string;
       readonly category: string;
       readonly defaultLocale: string;
       readonly locales: readonly {
@@ -920,7 +920,8 @@ export class ElectronLocalDevelopmentHost {
         }
       }
     };
-    let preview: StorefrontPreview | undefined;
+    let preview: LocalStorefrontPreviewResult | undefined;
+    let previewError: string | undefined;
     if (record.schema_version === 2 && record.media) {
       try {
         const sharp = (await import('sharp')).default;
@@ -939,10 +940,14 @@ export class ElectronLocalDevelopmentHost {
         });
       } catch (err) {
         await discardPendingGrants();
-        throw err;
+        nextGrants.clear();
+        previewError = err instanceof Error && err.message.trim() ? err.message.trim() : 'Local storefront preview failed';
       }
     }
 
+    const topLevelTags = Array.isArray(record.tag_ids)
+      ? record.tag_ids.filter((item): item is string => typeof item === 'string' && item.trim().length > 0).slice(0, 6)
+      : [];
     const locales: {
       readonly locale: string;
       readonly displayName: string;
@@ -955,9 +960,10 @@ export class ElectronLocalDevelopmentHost {
       for (const [locale, rawEntry] of Object.entries(record.locales as Record<string, unknown>)) {
         if (!rawEntry || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) continue;
         const entry = rawEntry as Record<string, unknown>;
-        const tags = Array.isArray(entry.tags)
+        const entryTags = Array.isArray(entry.tags)
           ? entry.tags.filter((item): item is string => typeof item === 'string' && item.trim().length > 0).slice(0, 5)
           : [];
+        const tags = entryTags.length > 0 ? entryTags : topLevelTags;
         const highlights = Array.isArray(entry.highlights)
           ? entry.highlights
             .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
@@ -969,7 +975,8 @@ export class ElectronLocalDevelopmentHost {
             .slice(0, 4)
           : [];
         const introFile = record.schema_version === 2 ? entry.introduction_file : entry.introduction;
-        const introductionMarkdown = preview?.locales[locale]?.introduction_markdown ?? (locale !== defaultLocale && introFile !== undefined
+        const previewIntro = preview?.locales[locale]?.introduction_markdown;
+        const introductionMarkdown = (previewIntro && previewIntro.length > 0 ? previewIntro : undefined) ?? (locale !== defaultLocale && introFile !== undefined
           ? await this.readProjectLocalizedMarkdown(projectRealRoot, introFile)
           : undefined);
         locales.push({
@@ -1043,7 +1050,15 @@ export class ElectronLocalDevelopmentHost {
 
     return {
       selector: selectorValue,
-      storefront: { category, defaultLocale, locales, cover, gallery, ...(preview ? {preview} : {}) },
+      storefront: {
+        category,
+        defaultLocale,
+        locales,
+        cover,
+        gallery,
+        ...(preview ? { preview } : {}),
+        ...(previewError ? { previewError } : {}),
+      },
     };
   }
 

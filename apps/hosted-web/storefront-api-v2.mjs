@@ -2,6 +2,8 @@ import { compareSemverDesc } from './semver.mjs';
 
 const root = '/.well-known/nimi-apps';
 const validSlug = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
+const validVersion =
+  /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
 const select =
   'SELECT c.*,p.blocked AS live_blocked,p.source_active,p.active_version,p.ready,p.pc_target_versions_json FROM storefront_products_v2 c JOIN products p ON p.app_id=c.app_id';
 const orderColumns = {
@@ -116,7 +118,7 @@ async function list(url, rev, db, method) {
     conditions.push('p.ready=1 AND p.source_active=1 AND p.active_version IS NOT NULL');
   if (f.os) {
     conditions.push(
-      "EXISTS(SELECT 1 FROM json_each(p.pc_target_versions_json) WHERE key='desktop-universal' OR key=?)",
+      "(EXISTS(SELECT 1 FROM json_each(p.pc_target_versions_json) WHERE key='desktop-universal' OR key=?) OR EXISTS(SELECT 1 FROM json_each(c.modes_json) WHERE value='bundled'))",
     );
     args.push(f.os === 'windows' ? 'windows-x86_64' : 'macos-aarch64');
   }
@@ -179,7 +181,7 @@ async function home(rev, db, method) {
   const shelves = [];
   for (const shelf of editorial.shelves) {
     let items;
-    if (shelf.app_ids?.length) items = await pinned(shelf.app_ids);
+    if (Array.isArray(shelf.app_ids)) items = await pinned(shelf.app_ids);
     else {
       let where = publicWhere,
         order = 'c.featured_rank,c.slug';
@@ -205,7 +207,10 @@ async function home(rev, db, method) {
       items = items.filter(
         (p) => p.primary_genre === shelf.genre_id || p.secondary_genres.includes(shelf.genre_id),
       );
-    if (items.length) shelves.push({ ...shelf, items: items.slice(0, shelf.max_items) });
+    if (items.length) {
+      const { app_ids: _appIds, ...publicShelf } = shelf;
+      shelves.push({ ...publicShelf, items: items.slice(0, shelf.max_items) });
+    }
   }
   return json(
     {
@@ -249,9 +254,23 @@ export async function publicStorefrontResponse(url, method, db, bucket) {
       200,
       method,
     );
-  const version = url.searchParams.get('version') ?? p.displayed_version;
-  if (version && !Object.values(p.pc_target_releases).some((t) => t.version === version))
-    return json({ error: 'version_not_found' }, 404, method);
+  let version = p.displayed_version;
+  if (url.searchParams.has('version')) {
+    const requestedVersions = url.searchParams.getAll('version');
+    const requestedVersion = requestedVersions[0];
+    if (
+      requestedVersions.length !== 1 ||
+      !requestedVersion ||
+      requestedVersion.length > 128 ||
+      !validVersion.test(requestedVersion)
+    ) {
+      return json({ error: 'invalid_version' }, 400, method);
+    }
+    if (!Object.values(p.pc_target_releases).some((t) => t.version === requestedVersion)) {
+      return json({ error: 'version_not_found' }, 404, method);
+    }
+    version = requestedVersion;
+  }
   const [pub, doc, native] = await Promise.all([
     row.publisher_id
       ? db

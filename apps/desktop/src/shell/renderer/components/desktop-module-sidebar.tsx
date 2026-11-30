@@ -12,6 +12,7 @@ export function DesktopModuleSidebar({
   label,
   selectionKey,
   searchInputRef,
+  collapseQuery = COMPACT_QUERY,
   ref,
   'data-testid': testId,
 }: {
@@ -19,19 +20,20 @@ export function DesktopModuleSidebar({
   label: string;
   selectionKey?: string | null;
   searchInputRef?: RefObject<HTMLInputElement | null>;
+  collapseQuery?: string;
   ref?: Ref<DesktopModuleSidebarHandle>;
   'data-testid'?: string;
 }) {
-  const [compact, setCompact] = useState(() => globalThis.window?.matchMedia?.(COMPACT_QUERY).matches ?? false);
+  const [compact, setCompact] = useState(() => globalThis.window?.matchMedia?.(collapseQuery).matches ?? false);
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    const media = window.matchMedia?.(COMPACT_QUERY);
+    const media = window.matchMedia?.(collapseQuery);
     if (!media) return;
     const update = () => { setCompact(media.matches); setOpen(false); };
     update();
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
-  }, []);
+  }, [collapseQuery]);
   useEffect(() => { setOpen(false); }, [selectionKey]);
   useImperativeHandle(ref, () => ({
     focusSearch() {

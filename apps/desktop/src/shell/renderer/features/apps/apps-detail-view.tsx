@@ -211,22 +211,35 @@ function LocalDevelopmentAppsDetailView({
   const [readme, setReadme] = useState<ProjectReadmeState>({ status: 'loading' });
   const [devStorefront, setDevStorefront] = useState<LocalDevelopmentProjectStorefront | null>(null);
   const [previewRevision, setPreviewRevision] = useState(0);
-  const [previewError, setPreviewError] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const previewRequested = useHomeDestination().devPreview === true;
-  const previewRoute = (show:boolean) => void navigation.replace({id:'apps',appsView:'library',appId:identity.appId,appEntryKey:identity.entryKey,...(show ? {devPreview:true} : {})});
+  const previewRoute = (show: boolean) => void navigation.replace({
+    id: 'apps',
+    appId: identity.appId,
+    appEntryKey: identity.entryKey,
+    ...(show ? { devPreview: true } : {}),
+  });
 
   useEffect(() => {
     let alive = true;
     setReadme({ status: 'loading' });
     setDevStorefront(null);
-    setPreviewError(false);
+    setPreviewError(null);
     void Promise.allSettled([
       liveBridge.readProjectReadme(registration.selector),
       liveBridge.readProjectStorefront?.(registration.selector),
     ]).then(([intro, preview]) => {
       if (!alive) return;
-      setDevStorefront(preview.status === 'fulfilled' ? preview.value ?? null : null);
-      setPreviewError(preview.status === 'rejected');
+      if (preview.status === 'fulfilled') {
+        const value = preview.value ?? null;
+        setDevStorefront(value);
+        setPreviewError(value?.previewError ?? null);
+      } else {
+        setDevStorefront(null);
+        setPreviewError(preview.reason instanceof Error && preview.reason.message.trim()
+          ? preview.reason.message.trim()
+          : 'preview-unavailable');
+      }
       setReadme(intro.status === 'fulfilled'
         ? { status: 'loaded', content: intro.value.content, truncated: intro.value.truncated }
         : { status: 'error' });
@@ -469,8 +482,34 @@ function LocalDevelopmentAppsDetailView({
 
           {activeTab === 'overview' ? (
             <div role="tabpanel" id="apps-detail-panel-overview" aria-labelledby="apps-detail-tab-overview" tabIndex={0} className="desktop-module-stack rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-2">
-              {previewError && <InlineAlert tone="warning">{t('Apps.store.previewError')} <Button size="sm" tone="ghost" onClick={()=>setPreviewRevision(n=>n+1)}>{t('Common.retry')}</Button></InlineAlert>}
-              {devStorefront?.preview && <Button size="sm" tone="secondary" onClick={()=>previewRoute(true)}>{t('Apps.store.devPreview')}</Button>}
+              {previewError ? (
+                <InlineAlert
+                  tone="warning"
+                  data-testid="apps-dev-preview-error"
+                  action={(
+                    <Button size="sm" tone="ghost" onClick={() => setPreviewRevision((n) => n + 1)}>
+                      {t('Common.retry')}
+                    </Button>
+                  )}
+                >
+                  <span>{t('Apps.store.previewError')}</span>
+                  {previewError !== 'preview-unavailable' ? (
+                    <span className="mt-1 block font-mono text-xs opacity-85">{previewError}</span>
+                  ) : null}
+                </InlineAlert>
+              ) : null}
+              {devStorefront?.preview ? (
+                <div>
+                  <Button
+                    size="sm"
+                    tone="secondary"
+                    data-testid="apps-dev-preview-open"
+                    onClick={() => previewRoute(true)}
+                  >
+                    {t('Apps.store.devPreview')}
+                  </Button>
+                </div>
+              ) : null}
               {devStorefrontView.hasStorefront ? (
                 <InlineAlert
                   tone="info"
@@ -499,6 +538,7 @@ function LocalDevelopmentAppsDetailView({
                 showcase={(
                   <>
                     <AppsMediaShowcase
+                      key={entry.identity.entryKey}
                       coverUrl={devStorefrontView.coverUrl}
                       gallery={devStorefrontView.gallery}
                       appName={devStorefrontView.displayName}
@@ -1020,6 +1060,7 @@ function InstalledAppsDetailView({
                 showcase={(
                   <>
                     <AppsMediaShowcase
+                      key={entry.identity.entryKey}
                       coverUrl={storefrontView.coverUrl}
                       gallery={storefrontView.gallery}
                       appName={storefrontView.displayName}
@@ -1147,7 +1188,7 @@ function AppsStartingStopButton({ testId, disabled, onStop }: {
  * sit in a collapsed, height-bounded list so accumulated registrations do not
  * push the usage guide out of view.
  */
-function AppSourcesBanner({ entries, onOpenEntry, onRemoveSource, actionsDisabled, className = '' }: {
+export function AppSourcesBanner({ entries, onOpenEntry, onRemoveSource, actionsDisabled, className = '' }: {
   readonly entries: readonly DesktopAppsEntry[];
   readonly onOpenEntry: (entryKey: string) => void;
   readonly onRemoveSource?: (entryKey: string) => void;

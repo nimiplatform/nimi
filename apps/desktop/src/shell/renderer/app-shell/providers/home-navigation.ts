@@ -51,7 +51,6 @@ export type HomeDestination = {
   readonly appId?: string;
   readonly appEntryKey?: string;
   readonly appSection?: HomeAppSection;
-  readonly appsView?: 'store' | 'library';
   readonly appSlug?: string;
   readonly appsGenre?: string;
   readonly appsSearch?: string;
@@ -81,7 +80,7 @@ export type HomeChatPosition = {
 const CATALOG: Record<AppTab, readonly string[]> = {
   home: ['homeSection'], chat: ['chat'], contacts: ['chat', 'profileId', 'contactView', 'conversationFilter', 'partnerQuery', 'partner', 'partnerManagerAnchorId', 'partnerManagerSection', 'partnerChat'], explore: ['exploreSection', 'exploreSearchKind', 'search', 'exploreWorldId', 'exploreTopicId', 'worldSearch', 'worldTopicId', 'worldCollection'],
   connections: ['connectionAppId', 'connectionSourceId'],
-  apps: ['appId', 'appEntryKey', 'appSection', 'appConfigRef', 'appsView', 'appSlug', 'appsGenre', 'appsSearch', 'appsTag', 'appsCarrier', 'appsOs', 'appsOrigin', 'appsSort', 'devPreview'], runtime: ['runtime'], cloud: ['runtime'], downloads: [], diagnostics: ['runtime'],
+  apps: ['appId', 'appEntryKey', 'appSection', 'appConfigRef', 'appSlug', 'appsGenre', 'appsSearch', 'appsTag', 'appsCarrier', 'appsOs', 'appsOrigin', 'appsSort', 'devPreview'], runtime: ['runtime'], cloud: ['runtime'], downloads: [], diagnostics: ['runtime'],
   settings: ['settingsSection'], profile: ['profileId'],
   'source-detail': ['sourceRef'], 'world-detail': ['worldId', 'worldSubpage', 'search'],
   notification: ['messageFilter', 'messageSource'],
@@ -118,7 +117,6 @@ export function validateHomeDestination(value: unknown): HomeDestination {
   closed('worldCollection', ['favorites']);
   closed('worldSubpage', ['relationship-explorer', 'reader']);
   closed('appSection', ['overview', 'access', 'ai-models', 'specs']);
-  closed('appsView', ['store', 'library']);
   closed('appsCarrier', ['desktop', 'hosted-web', 'bundled']);
   closed('appsOs', ['macos', 'windows']);
   closed('appsOrigin', ['nimi-official', 'open-source-adapted', 'community']);
@@ -127,7 +125,8 @@ export function validateHomeDestination(value: unknown): HomeDestination {
     if (result[key] !== undefined && (typeof result[key] !== 'string' || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(result[key]))) throw new Error('Invalid storefront reference.');
   }
   if (result.appsSearch !== undefined && (typeof result.appsSearch !== 'string' || result.appsSearch.length > 160)) throw new Error('Invalid storefront search.');
-  if (result.appSlug && (result.appId || result.appEntryKey || result.appsView === 'library' || result.appSection && !['overview','specs'].includes(String(result.appSection)))) throw new Error('Invalid public storefront detail selection.');
+  if (result.appSlug && (result.appId || result.appEntryKey || (result.appSection && !['overview', 'specs'].includes(String(result.appSection))))) throw new Error('Invalid public storefront detail selection.');
+  if (result.appId && result.appSection === 'specs') throw new Error('Invalid App detail section.');
   if (result.devPreview !== undefined && (typeof result.devPreview !== 'boolean' || !result.appId || !String(result.appEntryKey).startsWith('local_development:'))) throw new Error('Storefront preview requires a development registration.');
   closed('settingsSection', SETTINGS_SECTIONS);
   closed('messageFilter', ['all', 'unread', 'pending']);

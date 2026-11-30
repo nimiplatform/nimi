@@ -102,17 +102,28 @@ function pickCaption(caption: Readonly<Record<string, string>> | undefined, targ
 
 function packageText(entry: DesktopAppsEntry, language: string) {
   const info = entry.appInfo;
-  let text: Pick<AppStorefrontLocale, 'displayName' | 'summary' | 'introductionMarkdown'> | undefined;
   if (info?.localization) {
     const { defaultLocale, locales } = info.localization;
     const entries = Object.entries(locales);
     const exact = language.replace(/_/gu, '-').toLowerCase();
     const keys = [exact, exact.split('-')[0]!, defaultLocale.toLowerCase(), 'en'];
-    for (const key of keys) {
-      text = entries.find(([lang]) => lang.toLowerCase() === key)?.[1];
-      if (text) break;
-    }
-  } else if (info?.storefront) {
+    const ordered = keys
+      .map((key) => entries.find(([lang]) => lang.toLowerCase() === key)?.[1])
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+    const displayName = ordered.map((item) => item.displayName?.trim()).find(Boolean)
+      || info.displayName
+      || entry.identity.displayName;
+    const summary = ordered.map((item) => item.summary?.trim()).find(Boolean)
+      || info.summary
+      || entry.summary
+      || null;
+    const introductionMarkdown = ordered.map((item) => item.introductionMarkdown?.trim() ? item.introductionMarkdown : '').find(Boolean)
+      || info.readmeMarkdown
+      || null;
+    return { displayName, summary, introductionMarkdown };
+  }
+  let text: Pick<AppStorefrontLocale, 'displayName' | 'summary' | 'introductionMarkdown'> | undefined;
+  if (info?.storefront) {
     const locale = normalizeUiLocale(language);
     if (locale !== normalizeUiLocale(info.storefront.defaultLocale || 'en')) {
       text = findLocaleEntry(info.storefront.locales, locale);

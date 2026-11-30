@@ -1,14 +1,13 @@
 name: Release immutable Nimi storefront
 on:
   push:
-    tags: ['storefront-v*', 'storefront-zhiyu-v*']
+    tags: ['storefront-v*']
 permissions: {}
 concurrency:
   group: storefront-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   build:
-    if: (github.repository == 'nimiplatform/nimi' && startsWith(github.ref_name, 'storefront-zhiyu-v')) || (github.repository != 'nimiplatform/nimi' && startsWith(github.ref_name, 'storefront-v'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -30,18 +29,12 @@ jobs:
         run: |
           set -euo pipefail
           git merge-base --is-ancestor HEAD "refs/remotes/origin/$DEFAULT_BRANCH"
-          if [[ "$GITHUB_REPOSITORY" == nimiplatform/nimi ]]; then
-            [[ "$GITHUB_REF_NAME" =~ ^storefront-zhiyu-v([1-9][0-9]*)$ ]]
-            app_dir=apps/zhiyu
-          else
-            [[ "$GITHUB_REF_NAME" =~ ^storefront-v([1-9][0-9]*)$ ]]
-            app_dir=.
-          fi
+          [[ "$GITHUB_REF_NAME" =~ ^storefront-v([1-9][0-9]*)$ ]]
           revision="${BASH_REMATCH[1]}"
           corepack enable
           pnpm install --frozen-lockfile
-          pnpm --dir "$app_dir" exec nimi-app check --storefront --production
-          pnpm --dir "$app_dir" exec nimi-app pack --storefront --rev "$revision" --production --json > "$RUNNER_TEMP/storefront.json"
+          pnpm exec nimi-app check --storefront --production
+          pnpm exec nimi-app pack --storefront --rev "$revision" --production --json > "$RUNNER_TEMP/storefront.json"
           mkdir -p "$RUNNER_TEMP/release"
           node --input-type=module - <<'NODE'
           import { readFileSync, copyFileSync } from 'node:fs';

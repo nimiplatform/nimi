@@ -11,7 +11,7 @@ import bootstrapEntryCopy from './locales/en/26-Bootstrap.json';
 import { getSystemDarkModeQuery } from './features/settings/settings-device-preferences.js';
 import './foundation.css';
 import './styles.css';
-import '@nimiplatform/kit/features/storefront/styles.css';
+import '@nimiplatform/storefront-ui/styles.css';
 import './features/world/world-atlas.css';
 import './features/world/world-detail.css';
 import './features/source-detail/source-detail-character.css';

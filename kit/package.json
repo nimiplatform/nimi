@@ -39,26 +39,15 @@
     }
   },
   "exports": {
-    "./features/storefront": {
-      "types": "./dist/features/storefront/index.d.ts",
-      "import": "./dist/features/storefront/index.js",
-      "default": "./dist/features/storefront/index.js"
-    },
-    "./features/storefront/icon-frame": {
-      "types": "./dist/features/storefront/icon-frame.d.ts",
-      "import": "./dist/features/storefront/icon-frame.js",
-      "default": "./dist/features/storefront/icon-frame.js"
-    },
-    "./features/storefront/styles.css": "./dist/features/storefront/styles.css",
     "./ui/app-chrome": {
       "types": "./dist/ui/app-chrome/index.d.ts",
       "import": "./dist/ui/app-chrome/index.js",
       "default": "./dist/ui/app-chrome/index.js"
     },
-    "./core/storefront": {
-      "types": "./dist/core/storefront.d.ts",
-      "import": "./dist/core/storefront.js",
-      "default": "./dist/core/storefront.js"
+    "./ui/icon-frame": {
+      "types": "./dist/ui/icon-frame.d.ts",
+      "import": "./dist/ui/icon-frame.js",
+      "default": "./dist/ui/icon-frame.js"
     },
     "./core/navigation": {
       "types": "./dist/core/navigation.d.ts",
@@ -453,7 +442,6 @@
     "preview:build": "vite build --config preview/vite.config.ts"
   },
   "dependencies": {
-    "zod": "4.6.7",
     "@grpc/grpc-js": "1.14.7",
     "@nimiplatform/sdk": "workspace:^",
     "@radix-ui/react-avatar": "1.3.1",

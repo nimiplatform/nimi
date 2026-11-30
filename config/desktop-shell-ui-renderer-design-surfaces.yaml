@@ -158,9 +158,17 @@ surfaces:
     exception_policy: none
     testid_required: false
     source_rule: D-SHELL-029
+  - id: apps.unified.rail
+    module: features/apps/store/apps-unified-rail.tsx
+    role: apps_unified_list_rail
+    surface_profile: secondary
+    density_mode: compact
+    exception_policy: none
+    testid_required: true
+    source_rule: D-SHELL-029
   - id: apps.store.root
     module: features/apps/store/apps-store-view.tsx
-    role: apps_public_store_catalog
+    role: apps_unified_cover_wall_and_spotlight
     surface_profile: secondary
     density_mode: regular
     exception_policy: none
@@ -168,7 +176,7 @@ surfaces:
     source_rule: D-SHELL-029
   - id: apps.store.hero_exception
     module: features/apps/store/apps-store-detail.tsx
-    role: apps_product_artwork_hero
+    role: apps_unified_artwork_hero
     surface_profile: exception
     density_mode: expressive
     exception_policy: controlled

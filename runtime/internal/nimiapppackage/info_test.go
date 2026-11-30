@@ -25,9 +25,39 @@ func TestPrivateAppInfoReadsLocalizedTextWithoutStorefront(t *testing.T) {
 	if err != nil || got.Localization == nil || got.Localization.Locales["zh"].IntroductionMarkdown != "# 我的花园" || got.Storefront != nil {
 		t.Fatalf("offline text did not round trip: %v", err)
 	}
+
+	// Non-default locale may omit introduction_markdown so offline readers fall back to default prose.
+	info.Localization.Locales["zh"] = AppInfoLocaleText{DisplayName: "花园", Summary: "私人手记。"}
+	got, err = ParseAppInfo(mustJSON(t, info))
+	if err != nil || got.Localization == nil || got.Localization.Locales["zh"].IntroductionMarkdown != "" {
+		t.Fatalf("expected optional non-default introduction to pass, got %v", err)
+	}
+
+	// Blank non-default introduction must still be rejected.
 	info.Localization.Locales["zh"] = AppInfoLocaleText{DisplayName: "花园", Summary: "私人手记。", IntroductionMarkdown: " "}
 	if _, err := ParseAppInfo(mustJSON(t, info)); !errors.Is(err, ErrInvalidPackage) {
 		t.Fatalf("expected an invalid blank introduction, got %v", err)
+	}
+
+	// Default locale still requires a non-empty introduction_markdown.
+	missingDefaultIntro := testAppInfo(t)
+	missingDefaultIntro.Storefront = nil
+	missingDefaultIntro.Localization = &AppInfoLocalization{DefaultLocale: "en", Locales: map[string]AppInfoLocaleText{
+		"en": {DisplayName: "Garden", Summary: "A private journal."},
+		"zh": {DisplayName: "花园", Summary: "私人手记。", IntroductionMarkdown: "# 我的花园"},
+	}}
+	if _, err := ParseAppInfo(mustJSON(t, missingDefaultIntro)); !errors.Is(err, ErrInvalidPackage) {
+		t.Fatalf("expected missing default locale introduction to be rejected, got %v", err)
+	}
+
+	// default_locale must be present in locales.
+	missingDefaultKey := testAppInfo(t)
+	missingDefaultKey.Storefront = nil
+	missingDefaultKey.Localization = &AppInfoLocalization{DefaultLocale: "fr", Locales: map[string]AppInfoLocaleText{
+		"en": {DisplayName: "Garden", Summary: "A private journal.", IntroductionMarkdown: "# Your garden"},
+	}}
+	if _, err := ParseAppInfo(mustJSON(t, missingDefaultKey)); !errors.Is(err, ErrInvalidPackage) {
+		t.Fatalf("expected default_locale missing from locales to be rejected, got %v", err)
 	}
 }
 

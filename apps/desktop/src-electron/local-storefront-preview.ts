@@ -4,7 +4,7 @@ import type {
   StorefrontPreview,
   StorefrontSlot,
   StorefrontPoster,
-} from '@nimiplatform/kit/core/storefront';
+} from '@nimiplatform/storefront-ui/core';
 
 const messages = z.record(z.string(), z.string());
 const slotFields = {
@@ -65,11 +65,20 @@ type Reader = {
   introduction: (file: string) => Promise<string | null>;
 };
 
+export type MissingStorefrontIntroduction = {
+  readonly locale: string;
+  readonly file: string;
+};
+
+export type LocalStorefrontPreviewResult = StorefrontPreview & {
+  readonly missing_introductions?: readonly MissingStorefrontIntroduction[];
+};
+
 export async function localStorefrontPreview(
   raw: unknown,
   icon: unknown,
   reader: Reader,
-): Promise<StorefrontPreview> {
+): Promise<LocalStorefrontPreviewResult> {
   const s = source.parse(raw);
   if (typeof icon !== 'string' || (s.media.icon && s.media.icon.default !== icon))
     throw new Error('Invalid default storefront icon');
@@ -79,6 +88,7 @@ export async function localStorefrontPreview(
   const defaultText = await reader.introduction('NIMI_APP.md');
   if (!defaultText) throw new Error('NIMI_APP.md is unavailable');
   const texts: StorefrontPreview['locales'] = {};
+  const missingIntroductions: MissingStorefrontIntroduction[] = [];
   for (const [lang, entry] of Object.entries(s.locales)) {
     if (!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/u.test(lang)) throw new Error('Invalid locale');
     if (lang === s.default_locale && entry.introduction_file && entry.introduction_file !== 'NIMI_APP.md')
@@ -88,12 +98,15 @@ export async function localStorefrontPreview(
     const content = file === 'NIMI_APP.md' ? defaultText : await reader.introduction(file);
     if (!content && entry.introduction_file)
       throw new Error('Declared storefront introduction is unavailable: ' + file);
+    if (!content && lang !== s.default_locale) {
+      missingIntroductions.push({ locale: lang, file });
+    }
     texts[lang] = {
       display_name: entry.display_name,
       tagline: entry.tagline,
       summary: entry.summary,
       highlights: entry.highlights,
-      introduction_markdown: content ?? defaultText,
+      introduction_markdown: content ?? '',
     };
   }
   const cache = new Map<string, StorefrontAsset>();
@@ -137,6 +150,7 @@ export async function localStorefrontPreview(
     tag_ids: s.tag_ids,
     ...s.brand,
     locales: texts,
+    ...(missingIntroductions.length > 0 ? { missing_introductions: missingIntroductions } : {}),
     media: {
       icon: await resolve(iconSlot, 512 * 1024),
       capsule_wide: await resolve(s.media.capsule_wide),

@@ -3,8 +3,8 @@ import {
   storefrontHomeSchema,
   storefrontPageSchema,
   type StorefrontFilters,
-} from '@nimiplatform/kit/core/storefront';
-import type { StorefrontDirectory } from '@nimiplatform/kit/features/storefront';
+} from '@nimiplatform/storefront-ui/core';
+import type { StorefrontDirectory } from '@nimiplatform/storefront-ui';
 import { DIRECTORY_ENDPOINT } from '../hosted-directory-data.js';
 
 async function get(path: string, signal: AbortSignal) {

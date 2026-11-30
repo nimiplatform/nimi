@@ -133,12 +133,15 @@ function validateAppLocalization(value) {
     || Object.keys(value).some((key) => !['default_locale', 'locales'].includes(key))) {
     throw new Error('App info localization has invalid fields');
   }
-  validLocale(value.default_locale, 'localization.default_locale');
+  const defaultLocale = validLocale(value.default_locale, 'localization.default_locale');
   if (!value.locales || typeof value.locales !== 'object' || Array.isArray(value.locales)) {
     throw new Error('App info localization.locales must be a language map');
   }
   const entries = Object.entries(value.locales);
   if (entries.length < 1 || entries.length > 16) throw new Error('App info localization needs 1–16 locales');
+  if (!Object.hasOwn(value.locales, defaultLocale)) {
+    throw new Error('App info localization.locales must include localization.default_locale');
+  }
   for (const [lang, entry] of entries) {
     validLocale(lang, 'localization.locales key');
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)
@@ -147,7 +150,9 @@ function validateAppLocalization(value) {
     }
     text(entry.display_name, `localization.locales.${lang}.display_name`, 120);
     text(entry.summary, `localization.locales.${lang}.summary`, 280);
-    text(entry.introduction_markdown, `localization.locales.${lang}.introduction_markdown`, 96 * 1024, true);
+    if (lang === defaultLocale || entry.introduction_markdown !== undefined) {
+      text(entry.introduction_markdown, `localization.locales.${lang}.introduction_markdown`, 96 * 1024, true);
+    }
   }
 }
 

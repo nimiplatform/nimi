@@ -1,4 +1,4 @@
-import type { StorefrontSafetyProfile } from '@nimiplatform/kit/core/storefront';
+import type { StorefrontSafetyProfile } from './core.js';
 import { safetyCopy } from './safety-copy.js';
 
 export function StorefrontSafety({
@@ -17,7 +17,7 @@ export function StorefrontSafety({
   const list = (items: readonly string[]) => (items.length ? items.map(value).join(' · ') : c.none);
   const d = profile.data_practices,
     a = profile.ai;
-  const facts = [
+  const facts: readonly [string, string][] = [
     [c.audience, value(profile.intended_audience)],
     [c.content, list(profile.content_descriptors)],
     [c.aiInteraction, a.direct_interaction ? c.aiInteractionOn : c.aiInteractionOff],
@@ -33,7 +33,7 @@ export function StorefrontSafety({
     [c.highImpact, list(profile.high_impact_decision_uses)],
   ];
   return (
-    <details>
+    <details className="sf-disclosure">
       <summary>
         {zh ? '查看完整安全声明' : 'Full publisher declaration'} · v{version}
       </summary>
@@ -46,21 +46,23 @@ export function StorefrontSafety({
         ))}
       </dl>
       {a.outputs.map((output) => (
-        <section key={output.modality}>
+        <section key={output.modality} className="sf-safety-output">
           <h3>
             {c.outputs} · {value(output.modality)}
           </h3>
           <dl>
-            {[
-              [zh ? '可见范围' : 'Exposure', output.exposure],
-              [c.publication, output.publication_control],
-              [c.inProductNotice, output.in_product_notice],
-              [c.exportMarking, output.export_visible_marking],
-              [c.machineMarking, output.machine_readable_marking],
-            ].map(([label, v]) => (
+            {(
+              [
+                [zh ? '可见范围' : 'Exposure', output.exposure],
+                [c.publication, output.publication_control],
+                [c.inProductNotice, output.in_product_notice],
+                [c.exportMarking, output.export_visible_marking],
+                [c.machineMarking, output.machine_readable_marking],
+              ] as const
+            ).map(([label, v]) => (
               <div key={label}>
                 <dt>{label}</dt>
-                <dd>{value(v!)}</dd>
+                <dd>{value(v)}</dd>
               </div>
             ))}
           </dl>

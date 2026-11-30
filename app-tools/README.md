@@ -4,7 +4,7 @@ Use App Tools to create, test and ship native desktop and Web apps. Desktop apps
 
 ## 1. The Application Lifecycle
 
-Create a project, install its dependencies with your package manager and run `init`. For Web, fill in the registered origin, callback and client ID before initialization. Both carriers support `sync`, `check`, `dev`, `test` and `build`. Desktop projects use `pack` to prepare the built app for distribution.
+Create a project, install its dependencies with your package manager and run `init`. For Web, fill in the registered origin, callback and client ID before initialization. Both carriers support `sync`, `check`, `dev`, `test` and `build`, as well as `check --storefront` and `pack --storefront --rev <int>` for carrier-independent storefront releases. Desktop projects also use `pack --target` to prepare the built app for distribution.
 
 Choose one product `app_id` for all its carriers. For a new PC + Web product, bootstrap the desktop scaffold with the Web-capable App Tools version in the [Web guide](https://docs.nimi.ai/start/connect-web-app), then add the browser entry to the same project. Use that guide directly for a Web-only project. After installation, run the project-local CLI with `pnpm exec nimi-app`. The [upgrade guide](skills/nimi-app-lifecycle/references/upgrade-platform.md) covers existing Apps and changes to the SDK/Kit pair.
 
@@ -17,7 +17,7 @@ Choose one product `app_id` for all its carriers. For a new PC + Web product, bo
 | **`dev`** | Launches native desktop apps in the Desktop-supervised Electron shell with a protected session bridge, or starts a Web app's own HTTPS dev entrypoint. |
 | **`test`** | Executes the test suite declared in `.nimi/config/build-profile.yaml`. |
 | **`build`** | Compiles production binaries and assets for native desktop targets (macOS / Windows), or outputs static assets for Web apps. |
-| **`pack`** | Native desktop only. Deterministically packages verified binaries and metadata into an immutable `.nimiapp` bundle. |
+| **`pack`** | Deterministically packages verified native desktop binaries and metadata into an immutable `.nimiapp` bundle, or packages a carrier-independent storefront manifest and Store-0 media ZIP with `--storefront --rev <int>`. |
 
 ---
 
@@ -253,9 +253,9 @@ Packaging copies its exact text into the existing `app-info.json` `readme_markdo
 
 ### Storefront presentation
 
-Use `metadata.storefront.schema_version: 2` in `nimi.app.yaml` to publish a localized store page independently of executable releases. A capsule introduces the App in lists and a hero establishes its visual identity. A short series of posters shows what people can experience on the indicated carrier. Native packages retain their own offline localized names and introductions.
+Use `metadata.storefront.schema_version: 2` in `nimi.app.yaml` to publish a localized public storefront independently of executable releases. A capsule introduces the App in lists and a hero establishes its visual identity. A short series of posters shows what people can experience on the indicated carrier. Native packages retain their own offline localized names, summaries, and optional non-default introductions in `app-info.json` (`localization`).
 
-Run `pnpm exec nimi-app check --storefront` to check the declared images and copy. Run `pnpm exec nimi-app pack --storefront --rev 1 --json` to produce the manifest and deterministic media ZIP. The [storefront guide](skills/nimi-app-lifecycle/references/storefront.md) covers artwork, localization, preview and release.
+Run `pnpm exec nimi-app check --storefront` to check the declared images and copy. Run `pnpm exec nimi-app pack --storefront --rev 1 --json` to produce the manifest and deterministic Store-0 media ZIP. Adding `--production` to either command enforces the same storefront checks and rejects local Nimi overrides or resolutions in standalone project `pnpm-workspace.yaml` and `pnpm-lock.yaml` files. The [storefront guide](skills/nimi-app-lifecycle/references/storefront.md) covers artwork, localization, preview and release.
 
 ### Package v2 Output & Sidecar Verification
 `pack` writes the `nimi.app-package/v2` format and emits the exact embedded `app-info.json` bytes as a sidecar file named `<app_id>-<version>-<target_id>.app-info.json` alongside the `.nimiapp` bundle and `.target.json`. Aggregate verification checks both files and confirms they match the embedded document byte-for-byte.

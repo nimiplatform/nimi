@@ -336,11 +336,11 @@ units:
         target: definition.nimi.desktop.shell-ui.shell-plane
   - id: rule.nimi.desktop.shell-ui.storefront-composition
     kind: rule
-    title: Public App Store and local library
+    title: Unified Apps workspace and catalog composition
     modality: must
-    statement: Home provides a public App Store for discovery and a local library for installed, imported, bundled and development entries. Store search, categories and shelves use regular density and the available content width. Only curated and product artwork heroes use an expressive presentation. The library, download queue and operational controls retain compact density. Public actions expose their actual selected carrier and prerequisites. A private import remains a distinct local entry even when it shares the App ID of a public product.
-    condition: When Home displays product discovery, a storefront detail or the user's App library.
-    failure: Reject an installation or launch derived solely from marketing metadata or an unqualified same-ID join, and do not reveal a private source identity to the public directory.
+    statement: Home presents Apps as one unified workspace combining a compact collapsible left list rail with a regular-density right canvas for recently used entries, Key Art cover browsing, and single-column App detail. Only curated spotlight and product artwork heroes use an expressive presentation, while the rail, download queue, and operational controls retain compact density. Ready-to-open status and lifecycle actions derive from one shared owner-projected decision model exposing actual carrier availability, repair or download state, and prerequisites without commercial store framing. Local development and private imported entries remain distinct by exact source entryKey even when sharing the App ID of a public product, and private imports never query the public directory or public media host.
+    condition: When Home displays the unified Apps workspace, catalog browsing, or an App detail.
+    failure: Reject an installation or launch derived solely from marketing metadata or an unqualified same-ID join, and never reveal a private source identity to the public directory.
     relations:
       - type: applies_to
         target: definition.nimi.desktop.shell-ui.kit-consumption

@@ -1,0 +1,603 @@
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type {
+  StorefrontCard,
+  StorefrontDetail,
+  StorefrontFilters,
+  StorefrontHome,
+  StorefrontPage,
+  StorefrontPoster,
+  StorefrontSlot,
+} from '../src/core.js';
+import {
+  CapsuleCard,
+  ExperienceGallery,
+  StoreImage,
+  StorefrontCatalog,
+  StorefrontDetailView,
+  deriveCarrierBadges,
+  type StorefrontDirectory,
+} from '../src/index.js';
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const HASH_1 = '1'.repeat(64);
+const HASH_2 = '2'.repeat(64);
+const HASH_3 = '3'.repeat(64);
+const REV = 'a'.repeat(64);
+
+function makeAsset(appId: string, hash: string) {
+  const base = `https://media.nimi.ai/${appId}/${hash}`;
+  return {
+    url: `${base}.webp`,
+    width: 1280,
+    height: 720,
+    media_type: 'image/webp' as const,
+    variants: {
+      w480: `${base}.w480.webp`,
+      w960: `${base}.w960.webp`,
+    },
+  };
+}
+
+function makeSlot(appId: string, hash = HASH_1, altEn = 'Preview', altZh = '预览'): StorefrontSlot {
+  return {
+    alt: { en: altEn, zh: altZh },
+    default: makeAsset(appId, hash),
+    locales: {
+      zh: makeAsset(appId, HASH_2),
+    },
+  };
+}
+
+function makePoster(
+  id: string,
+  appId: string,
+  hash: string,
+  overrides: Partial<StorefrontPoster> = {},
+): StorefrontPoster {
+  return {
+    id,
+    kind: 'poster',
+    target_carrier: 'desktop',
+    is_fictional_sample: false,
+    title: { en: `Poster ${id}`, zh: `海报 ${id}` },
+    caption: { en: `Caption for ${id}`, zh: `${id} 说明` },
+    alt: { en: `Alt ${id}`, zh: `图 ${id}` },
+    default: makeAsset(appId, hash),
+    ...overrides,
+  };
+}
+
+function makeCard(slug: string, overrides: Partial<StorefrontCard> = {}): StorefrontCard {
+  const appId = overrides.app_id ?? `world.nimi.${slug}`;
+  return {
+    app_id: appId,
+    slug,
+    publisher_id: 'nimi',
+    display_name: `App ${slug}`,
+    names: { en: `App ${slug}`, zh: `应用 ${slug}` },
+    taglines: { en: `Tagline for ${slug}`, zh: `${slug} 标语` },
+    summaries: { en: `Summary for ${slug}`, zh: `${slug} 简介` },
+    default_locale: 'en',
+    origin: 'nimi-official',
+    upstream: null,
+    distribution_modes: ['hosted-web', 'desktop'],
+    bundled_target: null,
+    pc_targets: ['macos-aarch64', 'windows-x86_64'],
+    pc_target_releases: {},
+    displayed_version: '1.2.0',
+    web: { url: `https://${slug}.nimi.xyz/`, version: '1.2.0' },
+    capabilities: ['text.generate', 'image.generate'],
+    primary_genre: 'creation',
+    secondary_genres: [],
+    tag_ids: ['local-first'],
+    accent_color: '#1b6ef3',
+    surface_tone: 'dark',
+    has_storefront: true,
+    active_revision: 1,
+    published_at: '2026-04-01T00:00:00Z',
+    updated_at: '2026-04-01T00:00:00Z',
+    blocked: false,
+    media: {
+      icon: makeSlot(appId),
+      capsule_wide: makeSlot(appId),
+      hero_banner: makeSlot(appId),
+    },
+    license: 'MIT',
+    repository: `https://github.com/nimiplatform/${slug}`,
+    safety_summary: { version: '1.2.0', declared: true },
+    ...overrides,
+  };
+}
+
+function makeDetail(slug: string, overrides: Partial<StorefrontDetail> = {}): StorefrontDetail {
+  const card = makeCard(slug, overrides);
+  const posters = [
+    makePoster('slide-1', card.app_id, HASH_1, { target_carrier: 'hosted-web', is_fictional_sample: true }),
+    makePoster('slide-2', card.app_id, HASH_2, { target_carrier: 'desktop' }),
+  ];
+  return {
+    ...card,
+    schema_version: 2,
+    detail_status: 'published',
+    publisher: null,
+    storefront: {
+      app_id: card.app_id,
+      rev: 1,
+      default_locale: 'en',
+      primary_genre: 'creation',
+      secondary_genres: [],
+      tag_ids: ['local-first'],
+      accent_color: '#1b6ef3',
+      surface_tone: 'dark',
+      locales: {
+        en: {
+          display_name: card.names.en ?? card.display_name,
+          tagline: card.taglines.en ?? '',
+          summary: card.summaries.en ?? '',
+          introduction_markdown: 'Intro body',
+          highlights: [
+            { id: 'hl-1', title: 'Linked feature', description: 'Shown on slide 1', showcase_id: 'slide-1' },
+            { id: 'hl-2', title: 'General highlight', description: 'Always visible' },
+          ],
+        },
+        zh: {
+          display_name: card.names.zh ?? card.display_name,
+          tagline: card.taglines.zh ?? '',
+          summary: card.summaries.zh ?? '',
+          introduction_markdown: '中文介绍',
+          highlights: [
+            { id: 'hl-1', title: '关联特性', description: '在第一张海报显示', showcase_id: 'slide-1' },
+          ],
+        },
+      },
+      media: {
+        icon: card.media!.icon,
+        capsule_wide: card.media!.capsule_wide,
+        hero_banner: card.media!.hero_banner,
+        showcase: posters,
+      },
+    },
+    technical: {
+      version: '1.2.0',
+      readme_markdown: '# Readme',
+      app_access: ['runtime.consume', 'realm.data', 'custom.ext'],
+    },
+    ...overrides,
+  };
+}
+
+function makeHome(cards: StorefrontCard[]): StorefrontHome {
+  return {
+    schema_version: 2,
+    revision: REV,
+    taxonomy: {
+      genres: [
+        {
+          id: 'creation',
+          slug: 'creation',
+          label: { en: 'Creation', zh: '创作' },
+          description: { en: 'Creation apps', zh: '创作类应用' },
+          icon_token: 'sparkles',
+          display_order: 1,
+        },
+      ],
+      tags: [{ id: 'local-first', label: { en: 'Local first', zh: '本地优先' }, group: 'privacy' }],
+    },
+    hero_spotlight: cards.map((p, idx) => ({
+      id: `spot-${idx + 1}`,
+      app_id: p.app_id,
+      slug: p.slug,
+      eyebrow: { en: `Pick ${idx + 1}`, zh: `精选 ${idx + 1}` },
+      headline: { en: `Headline ${p.slug}`, zh: `标题 ${p.slug}` },
+      subheadline: { en: `Sub ${p.slug}`, zh: `副标题 ${p.slug}` },
+      product: p,
+    })),
+    shelves: [
+      {
+        id: 'featured',
+        kind: 'featured',
+        layout: 'capsule-row',
+        title: { en: 'Featured', zh: '精选' },
+        items: cards,
+      },
+    ],
+  };
+}
+
+let mounted: { root: Root; container: HTMLElement } | null = null;
+
+async function renderNode(node: React.ReactElement) {
+  if (!mounted) {
+    const container = document.createElement('div');
+    document.body.append(container);
+    mounted = { root: createRoot(container), container };
+  }
+  await act(async () => {
+    mounted!.root.render(node);
+  });
+  return mounted.container;
+}
+
+afterEach(async () => {
+  if (mounted) {
+    await act(async () => {
+      mounted!.root.unmount();
+    });
+    mounted.container.remove();
+    mounted = null;
+  }
+  document.body.innerHTML = '';
+  vi.useRealTimers();
+});
+
+describe('CapsuleCard and carrier badges', () => {
+  it('derives carrier badges cleanly and renders them in .sf-meta without overlaying artwork', async () => {
+    const card = makeCard('alpha', {
+      distribution_modes: ['bundled', 'hosted-web', 'desktop'],
+      pc_targets: ['macos-aarch64'],
+    });
+    expect(deriveCarrierBadges(card, 'en').map((b) => b.label)).toEqual([
+      'Included with Nimi',
+      'Web',
+      'macOS',
+    ]);
+    expect(deriveCarrierBadges(card, 'zh-CN').map((b) => b.label)).toEqual([
+      '随 Nimi 预装',
+      '网页可用',
+      'macOS',
+    ]);
+
+    const onOpen = vi.fn();
+    const container = await renderNode(
+      <CapsuleCard product={card} language="en" nav={{ onOpen }} genre="Creation" />,
+    );
+    expect(container.querySelector('.sf-card-art .sf-carrier-pill')).toBeNull();
+    const pills = Array.from(container.querySelectorAll('.sf-meta .sf-carrier-pill')).map((el) => el.textContent);
+    expect(pills).toEqual(['Included with Nimi', 'Web', 'macOS']);
+
+    const link = container.querySelector('.sf-card-link') as HTMLButtonElement;
+    await act(async () => {
+      link.click();
+    });
+    expect(onOpen).toHaveBeenCalledWith(card);
+  });
+
+  it('supports custom statusBadges and muted state', async () => {
+    const card = makeCard('beta');
+    const container = await renderNode(
+      <CapsuleCard
+        product={card}
+        language="en"
+        nav={{ onOpen: vi.fn() }}
+        statusBadges={[{ id: 'ready', label: 'Ready', tone: 'ready' }]}
+        muted
+      />,
+    );
+    expect(container.querySelector('.sf-card')?.classList.contains('is-muted')).toBe(true);
+    expect(container.querySelector('.sf-carrier-pill')?.textContent).toBe('Ready');
+  });
+
+  it('omits Web badge when product.web is null even if hosted-web is listed in distribution_modes', () => {
+    const inactiveWeb = {
+      distribution_modes: ['hosted-web', 'desktop'] as StorefrontCard['distribution_modes'],
+      web: null,
+      pc_targets: ['windows-x86_64'],
+    };
+    expect(deriveCarrierBadges(inactiveWeb, 'en')).toEqual([
+      { id: 'windows', label: 'Windows', tone: 'muted' },
+    ]);
+    expect(deriveCarrierBadges(inactiveWeb, 'zh-CN')).toEqual([
+      { id: 'windows', label: 'Windows', tone: 'muted' },
+    ]);
+
+    const activeWeb = {
+      ...inactiveWeb,
+      web: { url: 'https://example.nimi.xyz/', version: '0.1.0' },
+    };
+    expect(deriveCarrierBadges(activeWeb, 'en')).toEqual([
+      { id: 'web', label: 'Web', tone: 'web' },
+      { id: 'windows', label: 'Windows', tone: 'muted' },
+    ]);
+    expect(deriveCarrierBadges(activeWeb, 'zh-CN')).toEqual([
+      { id: 'web', label: '网页可用', tone: 'web' },
+      { id: 'windows', label: 'Windows', tone: 'muted' },
+    ]);
+  });
+});
+
+describe('ExperienceGallery and StoreImage', () => {
+  it('opens lightbox on stage click, supports window arrow keys in lightbox, and links highlights', async () => {
+    const posters = [
+      makePoster('one', 'world.nimi.alpha', HASH_1, { target_carrier: 'hosted-web', is_fictional_sample: true }),
+      makePoster('two', 'world.nimi.alpha', HASH_2, { target_carrier: 'desktop' }),
+      makePoster('three', 'world.nimi.alpha', HASH_3, { target_carrier: 'bundled' }),
+    ];
+    const container = await renderNode(
+      <ExperienceGallery
+        posters={posters}
+        language="en"
+        defaultLocale="en"
+        highlights={[{ id: 'h1', title: 'Slide One Callout', description: 'Only on slide one', showcase_id: 'one' }]}
+      />,
+    );
+
+    expect(container.textContent).toContain('Fictional example');
+    expect(container.textContent).toContain('Slide One Callout');
+
+    const hit = container.querySelector('.sf-stage-zoom-hit') as HTMLButtonElement;
+    await act(async () => {
+      hit.click();
+    });
+    const dialogTitle = document.body.querySelector('.sf-lightbox h2');
+    expect(dialogTitle?.textContent).toBe('Poster one');
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    expect(document.body.querySelector('.sf-lightbox h2')?.textContent).toBe('Poster two');
+    expect(container.textContent).not.toContain('Slide One Callout');
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    });
+    expect(document.body.querySelector('.sf-lightbox h2')?.textContent).toBe('Poster three');
+  });
+
+  it('shows explicit visible fallback placeholder when a thumbnail fails and guards crossOrigin', async () => {
+    const localPoster: StorefrontPoster = {
+      id: 'local',
+      kind: 'poster',
+      target_carrier: 'desktop',
+      is_fictional_sample: false,
+      title: { en: 'Local poster' },
+      caption: { en: 'From desktop cache' },
+      alt: { en: 'Local' },
+      default: {
+        url: 'nimi-shell-file://local/?path=%2Fposter.webp',
+        width: 1280,
+        height: 720,
+        media_type: 'image/webp',
+      },
+    };
+    const posters = [localPoster, makePoster('cdn', 'world.nimi.alpha', HASH_2)];
+    const container = await renderNode(
+      <ExperienceGallery posters={posters} language="en" defaultLocale="en" />,
+    );
+
+    const thumbImgs = container.querySelectorAll('.sf-thumbs img');
+    expect(thumbImgs[0]?.getAttribute('crossorigin')).toBeNull();
+    expect(thumbImgs[1]?.getAttribute('crossorigin')).toBe('anonymous');
+
+    await act(async () => {
+      thumbImgs[0]!.dispatchEvent(new Event('error'));
+    });
+    const fallback = container.querySelector('.sf-thumbs .sf-thumb-fallback');
+    expect(fallback).not.toBeNull();
+    expect(fallback?.getAttribute('aria-label')).toBe('Thumbnail unavailable');
+  });
+
+  it('preserves img element across locale change and appends retry nonce for non-CDN URLs', async () => {
+    const localSlot: StorefrontSlot = {
+      alt: { en: 'English', zh: '中文' },
+      default: {
+        url: 'nimi-shell-file://local/?path=%2Fen.webp',
+        width: 800,
+        height: 450,
+        media_type: 'image/webp',
+      },
+      locales: {
+        zh: {
+          url: 'nimi-shell-file://local/?path=%2Fzh.webp',
+          width: 800,
+          height: 450,
+          media_type: 'image/webp',
+        },
+      },
+    };
+
+    const container = await renderNode(<StoreImage slot={localSlot} language="en" sizes="800px" />);
+    const imgEl = container.querySelector('img') as HTMLImageElement;
+    expect(imgEl.getAttribute('crossorigin')).toBeNull();
+    await act(async () => {
+      imgEl.dispatchEvent(new Event('load'));
+    });
+
+    await renderNode(<StoreImage slot={localSlot} language="zh-CN" sizes="800px" />);
+    const sameImg = container.querySelector('img') as HTMLImageElement;
+    expect(sameImg).toBe(imgEl);
+    expect(sameImg.getAttribute('src')).toContain('zh.webp');
+    expect(sameImg.getAttribute('data-loading')).toBe('true');
+
+    await act(async () => {
+      sameImg.dispatchEvent(new Event('error'));
+    });
+    const reloadBtn = container.querySelector('.sf-image-error button') as HTMLButtonElement;
+    expect(reloadBtn).not.toBeNull();
+    await act(async () => {
+      reloadBtn.click();
+    });
+    expect(container.querySelector('img')?.getAttribute('src')).toContain('&retry=1');
+  });
+});
+
+describe('StorefrontDetailView', () => {
+  it('omits Publisher row when publisher is null, labels capabilities/access, and routes external links via onOpenExternal', async () => {
+    const product = makeDetail('alpha', {
+      publisher: null,
+      upstream: { name: 'Upstream Repo', url: 'https://github.com/example/upstream' },
+    });
+    const openExternal = vi.fn();
+    const container = await renderNode(
+      <StorefrontDetailView
+        product={product}
+        language="en"
+        onBack={vi.fn()}
+        onOpenExternal={openExternal}
+        section="specs"
+      />,
+    );
+
+    expect(container.querySelector('.sf-back')?.textContent).toContain('Back to apps');
+    expect(container.textContent).not.toContain('App Store');
+
+    const dts = Array.from(container.querySelectorAll('.sf-specs dt')).map((el) => el.textContent);
+    expect(dts).not.toContain('Publisher');
+
+    expect(container.textContent).toContain('Multimodal text (text.generate)');
+    expect(container.textContent).toContain('Image generation (image.generate)');
+    expect(container.textContent).toContain('AI runtime (runtime.consume)');
+    expect(container.textContent).toContain('Realm data (realm.data)');
+    expect(container.textContent).toContain('custom.ext');
+
+    const upstreamLink = Array.from(container.querySelectorAll('.sf-specs a')).find(
+      (a) => a.textContent?.includes('Upstream Repo'),
+    ) as HTMLAnchorElement;
+    expect(upstreamLink.getAttribute('target')).toBeNull();
+    await act(async () => {
+      upstreamLink.click();
+    });
+    expect(openExternal).toHaveBeenCalledWith('https://github.com/example/upstream');
+  });
+
+  it('resets gallery slide index when switching products and supports collapsibleGallery', async () => {
+    const first = makeDetail('alpha');
+    const second = makeDetail('beta');
+
+    const container = await renderNode(
+      <StorefrontDetailView product={first} language="en" onBack={vi.fn()} />,
+    );
+    const nextBtn = container.querySelector('button[aria-label="Next image"]') as HTMLButtonElement;
+    await act(async () => {
+      nextBtn.click();
+    });
+    expect(container.querySelector('.sf-caption h3')?.textContent).toBe('Poster slide-2');
+
+    await renderNode(<StorefrontDetailView product={second} language="en" onBack={vi.fn()} />);
+    expect(container.querySelector('.sf-caption h3')?.textContent).toBe('Poster slide-1');
+
+    await renderNode(
+      <StorefrontDetailView product={second} language="en" onBack={vi.fn()} collapsibleGallery />,
+    );
+    expect(container.querySelector('.sf-gallery')).toBeNull();
+    const expandBtn = container.querySelector('.sf-gallery-collapsed button') as HTMLButtonElement;
+    expect(expandBtn.textContent).toContain('Show experience gallery (2)');
+    await act(async () => {
+      expandBtn.click();
+    });
+    expect(container.querySelector('.sf-gallery')).not.toBeNull();
+  });
+});
+
+describe('StorefrontCatalog', () => {
+  it('uses de-commercialized heading, surfaces carrier quick chips, keeps previous results during search, and supports spotlight arrows', async () => {
+    const cardA = makeCard('alpha');
+    const cardB = makeCard('beta');
+    const home = makeHome([cardA, cardB]);
+
+    let resolveSecondList: ((page: StorefrontPage) => void) | null = null;
+    const listMock = vi
+      .fn<StorefrontDirectory['list']>()
+      .mockResolvedValueOnce({ schema_version: 2, revision: REV, products: [cardA, cardB], next: null })
+      .mockImplementationOnce(
+        () =>
+          new Promise<StorefrontPage>((resolve) => {
+            resolveSecondList = resolve;
+          }),
+      );
+
+    const api: StorefrontDirectory = {
+      home: vi.fn<StorefrontDirectory['home']>().mockResolvedValue(home),
+      list: listMock,
+      detail: vi.fn<StorefrontDirectory['detail']>(),
+    };
+
+    const onFilters = vi.fn();
+    let currentFilters: StorefrontFilters = {};
+    const renderCatalog = (filters: StorefrontFilters) => {
+      currentFilters = filters;
+      return renderNode(
+        <StorefrontCatalog
+          api={api}
+          language="en"
+          filters={filters}
+          onFilters={onFilters}
+          nav={{ onOpen: vi.fn() }}
+        />,
+      );
+    };
+
+    const container = await renderCatalog({});
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(container.querySelector('h1')?.textContent).toBe('Explore apps');
+    expect(container.textContent).not.toContain('App Store');
+
+    // Carrier quick chips are visible above the fold without toggling advanced filters.
+    const carrierButtons = Array.from(container.querySelectorAll('.sf-carriers button'));
+    expect(carrierButtons.map((b) => b.textContent)).toEqual([
+      'All formats',
+      'Web',
+      'Desktop',
+      'Included with Nimi',
+    ]);
+    await act(async () => {
+      (carrierButtons[1] as HTMLButtonElement).click();
+    });
+    expect(onFilters).toHaveBeenCalledWith({ carrier: 'hosted-web' });
+
+    // Spotlight arrow navigation works via keyboard.
+    const spotlight = container.querySelector('.sf-spotlight') as HTMLElement;
+    expect(spotlight.querySelector('h2')?.textContent).toBe('Headline alpha');
+    await act(async () => {
+      spotlight.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    expect(spotlight.querySelector('h2')?.textContent).toBe('Headline beta');
+
+    // Searching preserves previously loaded cards while the new query is in flight.
+    await renderCatalog({ ...currentFilters, q: 'beta' });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 180));
+    });
+    expect(container.querySelectorAll('.sf-all .sf-card')).toHaveLength(2);
+    expect(container.querySelector('.sf-updating')?.textContent).toBe('Updating…');
+
+    await act(async () => {
+      resolveSecondList?.({ schema_version: 2, revision: REV, products: [cardB], next: null });
+    });
+    expect(container.querySelectorAll('.sf-all .sf-card')).toHaveLength(1);
+    expect(container.querySelector('.sf-updating')).toBeNull();
+  });
+
+  it('does not show total error banner when home fails but list succeeds', async () => {
+    const cardA = makeCard('alpha');
+    const api: StorefrontDirectory = {
+      home: vi.fn<StorefrontDirectory['home']>().mockRejectedValue(new Error('home down')),
+      list: vi
+        .fn<StorefrontDirectory['list']>()
+        .mockResolvedValue({ schema_version: 2, revision: REV, products: [cardA], next: null }),
+      detail: vi.fn<StorefrontDirectory['detail']>(),
+    };
+
+    const container = await renderNode(
+      <StorefrontCatalog
+        api={api}
+        language="en"
+        filters={{}}
+        onFilters={vi.fn()}
+        nav={{ onOpen: vi.fn() }}
+      />,
+    );
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    expect(container.querySelectorAll('.sf-all .sf-card')).toHaveLength(1);
+    expect(container.textContent).not.toContain('The app catalog could not be loaded.');
+  });
+});

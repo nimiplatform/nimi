@@ -1,15 +1,17 @@
 import { useHomeNavigation, useHomeDestination, useHomeEntryKey } from '../../app-shell/providers/app-store.js';
 import type { GetAppPackageInfoRequest } from '@nimiplatform/sdk/runtime/wire-types';
-import { useCallback, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { Button, InlineAlert } from '@nimiplatform/kit/ui';
 import { useTranslation } from 'react-i18next';
-import type { HomeNavigation } from '../../app-shell/providers/home-navigation.js';
+import type { StorefrontDirectory } from '@nimiplatform/storefront-ui';
+import type { StorefrontCard, StorefrontHome } from '@nimiplatform/storefront-ui/core';
+import type { HomeDestination, HomeNavigation } from '../../app-shell/providers/home-navigation.js';
 import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import type { AppCardActionId } from './apps-card-actions.js';
 import { useAppsPanelController } from './apps-panel-controller.js';
 import { AppsPanelView } from './apps-panel-view.js';
-import { AppsStoreView } from './store/apps-store-view.js';
-import { hasAvailableCatalogUpdate } from './apps-card-actions.js';
+import { homeStorefrontDirectory } from './apps-storefront-directory.js';
+import type { UnifiedDirectoryState } from './store/apps-store-view.js';
 import { startAppsPackageInstall, startAppsPackageUpdate } from './apps-install-runtime.js';
 import { finishInstalledAppUninstall } from './apps-installed-bridge.js';
 import { AppsLocalImportFeedback, useAppsLocalImport } from './apps-local-import.js';
@@ -37,6 +39,34 @@ export function assertCanceledPackageJobResponse(
   }
 }
 
+export function isAppsCatalogListingDestination(destination: HomeDestination): boolean {
+  return destination.id === 'apps'
+    && !destination.appSlug
+    && !destination.appId
+    && !destination.appEntryKey;
+}
+
+export function buildAppsCatalogReturnDestination(destination: HomeDestination): HomeDestination {
+  return {
+    id: 'apps',
+    ...(destination.appsGenre ? { appsGenre: destination.appsGenre } : {}),
+    ...(destination.appsCarrier ? { appsCarrier: destination.appsCarrier } : {}),
+    ...(destination.appsSearch ? { appsSearch: destination.appsSearch } : {}),
+  };
+}
+
+export function navigateBackToAppsCatalog(
+  navigation: HomeNavigation,
+  destination: HomeDestination,
+  enteredFromAppsCatalog: boolean,
+): void {
+  if (enteredFromAppsCatalog && navigation.getSnapshot().canGoBack) {
+    void navigation.back();
+    return;
+  }
+  void navigation.push(buildAppsCatalogReturnDestination(destination));
+}
+
 export function dispatchAppsPanelCardAction(input: {
   readonly entryKey: string;
   readonly appId: string;
@@ -48,7 +78,15 @@ export function dispatchAppsPanelCardAction(input: {
     const origin = input.navigation.getSnapshot().current.destination;
     const section = input.action === 'open-ai-config' ? 'ai-models'
       : origin.id === 'apps' && origin.appId === input.appId && !origin.appEntryKey ? origin.appSection : undefined;
-    void input.navigation.push({ id: 'apps', appId: input.appId, appSection: section, appEntryKey: input.entryKey });
+    void input.navigation.push({
+      id: 'apps',
+      appId: input.appId,
+      appSection: section,
+      appEntryKey: input.entryKey,
+      ...(origin.id === 'apps' && origin.appsGenre ? { appsGenre: origin.appsGenre } : {}),
+      ...(origin.id === 'apps' && origin.appsCarrier ? { appsCarrier: origin.appsCarrier } : {}),
+      ...(origin.id === 'apps' && origin.appsSearch ? { appsSearch: origin.appsSearch } : {}),
+    });
     return;
   }
   input.runCardAction(input.entryKey, input.action);
@@ -56,18 +94,114 @@ export function dispatchAppsPanelCardAction(input: {
 
 export function AppsPanel({
   downloadsOnly = false,
-}: { readonly downloadsOnly?: boolean } = {}): ReactElement {
+  storefrontDirectory = homeStorefrontDirectory,
+  hostTarget,
+  onOpenExternal,
+  onOpenBundledZhiyu,
+}: {
+  readonly downloadsOnly?: boolean;
+  readonly storefrontDirectory?: StorefrontDirectory;
+  readonly hostTarget?: string | null;
+  readonly onOpenExternal?: (url: string) => Promise<void>;
+  readonly onOpenBundledZhiyu?: () => Promise<void>;
+} = {}): ReactElement {
   const navigation = useHomeNavigation();
   const { t } = useTranslation();
   const downloads = useAppsDownloads();
   const [uninstalledJobKey, setUninstalledJobKey] = useState<string | null>(null);
+  const [directoryRefresh, setDirectoryRefresh] = useState(0);
+  const [unifiedDirectory, setUnifiedDirectory] = useState<UnifiedDirectoryState>(() => ({
+    status: 'loading',
+    home: null,
+    products: [],
+    api: storefrontDirectory,
+  }));
   if (!downloads) throw new Error('APPS_DOWNLOADS_PROVIDER_MISSING');
   const sdk = useDesktopRendererSdk();
   const destination = useHomeDestination();
   const requestedDetailAppId = destination.appId ?? null;
   const requestedDetailEntryKey = destination.appEntryKey ?? null;
   const requestedDetailSection = destination.appSection ?? null;
+  const requestedProductSlug = destination.appSlug ?? null;
   const navigationEntryKey = useHomeEntryKey();
+  const isCatalogListing = isAppsCatalogListingDestination(destination);
+  const currentDetailKey = requestedProductSlug
+    ? `slug:${requestedProductSlug}`
+    : requestedDetailAppId
+      ? `app:${requestedDetailAppId}:${requestedDetailEntryKey ?? ''}`
+      : null;
+  const prevSelectionRef = useRef<{
+    readonly wasCatalog: boolean;
+    readonly detailKey: string | null;
+  } | null>(null);
+  const enteredDetailFromCatalogRef = useRef(false);
+
+  useEffect(() => {
+    const prev = prevSelectionRef.current;
+    if (isCatalogListing) {
+      enteredDetailFromCatalogRef.current = false;
+    } else if (prev) {
+      if (prev.wasCatalog) {
+        enteredDetailFromCatalogRef.current = true;
+      } else if (prev.detailKey !== currentDetailKey) {
+        enteredDetailFromCatalogRef.current = false;
+      }
+    }
+    prevSelectionRef.current = {
+      wasCatalog: isCatalogListing,
+      detailKey: currentDetailKey,
+    };
+  }, [isCatalogListing, currentDetailKey, navigationEntryKey]);
+
+  useEffect(() => {
+    if (downloadsOnly) return;
+    const abort = new AbortController();
+    let active = true;
+    setUnifiedDirectory((prev) => ({
+      ...prev,
+      status: prev.products.length > 0 ? 'loaded' : 'loading',
+      api: storefrontDirectory,
+    }));
+    void (async () => {
+      try {
+        const [homeResult, firstPage] = await Promise.all([
+          storefrontDirectory.home(abort.signal).catch(() => null),
+          storefrontDirectory.list({ limit: 50 }, abort.signal),
+        ]);
+        const collected: StorefrontCard[] = [...firstPage.products];
+        let cursor = firstPage.next;
+        let pages = 1;
+        while (cursor && pages < 4 && !abort.signal.aborted) {
+          const nextPage = await storefrontDirectory.list({ limit: 50, after: cursor }, abort.signal);
+          collected.push(...nextPage.products);
+          cursor = nextPage.next;
+          pages += 1;
+        }
+        if (!active || abort.signal.aborted) return;
+        const home: StorefrontHome | null = homeResult;
+        setUnifiedDirectory({
+          status: collected.length > 0 || home ? 'loaded' : 'fallback',
+          home,
+          products: collected,
+          api: storefrontDirectory,
+        });
+      } catch {
+        // Before Phase D cutover (live v1 returns 404) or while offline,
+        // degrade seamlessly to Runtime catalog + bundled Zhiyu + installed apps.
+        if (!active || abort.signal.aborted) return;
+        setUnifiedDirectory({
+          status: 'fallback',
+          home: null,
+          products: [],
+          api: storefrontDirectory,
+        });
+      }
+    })();
+    return () => {
+      active = false;
+      abort.abort();
+    };
+  }, [downloadsOnly, storefrontDirectory, directoryRefresh]);
 
   const readAppAIConfig = useCallback(
     (appId: string, options: { readonly timeoutMs: number; readonly signal: AbortSignal }) => (
@@ -224,26 +358,64 @@ export function AppsPanel({
   };
 
   const uninstalledJob = downloads.jobs.find((job) => job.phase === AppPackageJobPhase.COMPLETED && packageJobKey(job) === uninstalledJobKey);
-  const localEntries = projection?.status === 'loaded' ? projection.entries : [];
-  const showStore = !downloadsOnly && !requestedDetailAppId && destination.appsView !== 'library';
-  const needsAttention = new Set(localEntries.filter(e=>hasAvailableCatalogUpdate(e)||e.committedRelease?.programFilesMissing).map(e=>e.identity.appId)).size;
+
+  const prevDestinationSearchRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const next = destination.appsSearch;
+    if (prevDestinationSearchRef.current !== next) {
+      prevDestinationSearchRef.current = next;
+      setSearchQuery(next ?? '');
+    }
+  }, [destination.appsSearch, setSearchQuery]);
+
+  const effectiveAppsSearch = searchQuery.trim() ? searchQuery : destination.appsSearch;
 
   return (
     <div data-testid="apps-panel" className="flex min-h-0 flex-1 flex-col">
-      {!downloadsOnly && <nav aria-label={t('Apps.title')} className="flex shrink-0 items-center gap-2 px-4 py-2">
-        <Button size="sm" tone={showStore?'primary':'ghost'} aria-current={showStore?'page':undefined} onClick={()=>void navigation.push({id:'apps',appsView:'store'})}>{t('Apps.store.shop')}</Button>
-        <Button size="sm" tone={!showStore?'primary':'ghost'} aria-current={!showStore?'page':undefined} onClick={()=>void navigation.push({id:'apps',appsView:'library'})}>{t('Apps.store.library')}{needsAttention ? ' · '+needsAttention : ''}</Button>
-        <Button size="sm" tone="ghost" className="ml-auto" onClick={()=>downloads.openDownloads()}>{t('Apps.store.downloads')}</Button>
-      </nav>}
       {uninstalledJob ? <InlineAlert tone="info" className="mx-4 mt-2" role="status">
         <span>{t(uninstallOutcomeKey(uninstalledJob.reasonCode), { app: uninstalledJob.displayName || uninstalledJob.appId })}</span>
         <Button tone="ghost" size="sm" onClick={() => setUninstalledJobKey(null)}>{t('Common.close')}</Button>
       </InlineAlert> : null}
       <AppsLocalImportFeedback state={localImport} entries={projection?.status === 'loaded' ? projection.entries : []} />
       <AppsPanelView
-        libraryOnly={!downloadsOnly && !showStore && !requestedDetailAppId}
-        publicStore={showStore ? <AppsStoreView destination={destination} navigation={navigation} entries={localEntries} pending={pendingActions}
-          act={handleCardAction} refresh={refreshInstallCatalog} actionFeedback={actionError ? <InlineAlert tone="warning">{actionError.message}</InlineAlert> : null} /> : undefined}
+        unifiedDirectory={downloadsOnly ? undefined : unifiedDirectory}
+        selectedProductSlug={requestedProductSlug}
+        destination={destination}
+        navigation={navigation}
+        onRefreshInstallCatalog={refreshInstallCatalog}
+        hostTarget={hostTarget}
+        onOpenExternal={onOpenExternal}
+        onOpenBundledZhiyu={onOpenBundledZhiyu}
+        genreFilter={destination.appsGenre}
+        carrierFilter={destination.appsCarrier}
+        onGenreChange={(appsGenre) => void navigation.replace({
+          id: 'apps',
+          appsGenre,
+          appsCarrier: destination.appsCarrier,
+          appsSearch: effectiveAppsSearch,
+        })}
+        onCarrierChange={(appsCarrier) => void navigation.replace({
+          id: 'apps',
+          appsGenre: destination.appsGenre,
+          appsCarrier,
+          appsSearch: effectiveAppsSearch,
+        })}
+        onResetCatalogFilters={() => {
+          setSearchQuery('');
+          if (isCatalogListing) {
+            void navigation.replace({ id: 'apps' });
+          } else {
+            const { appsGenre: _genre, appsCarrier: _carrier, appsSearch: _search, ...rest } = destination;
+            void navigation.replace(rest);
+          }
+        }}
+        onSelectProductSlug={(appSlug) => void navigation.push({
+          id: 'apps',
+          appSlug,
+          appsGenre: destination.appsGenre,
+          appsCarrier: destination.appsCarrier,
+          appsSearch: effectiveAppsSearch,
+        })}
         downloadsOnly={downloadsOnly}
         downloads={downloads}
         onViewDownloadApp={(job) => {
@@ -271,7 +443,15 @@ export function AppsPanel({
         }}
         projection={projection}
         searchQuery={sourceChoice ? requestedDetailAppId! : searchQuery}
-        onSearchChange={setSearchQuery}
+        onSearchChange={(value) => {
+          setSearchQuery(value);
+          if (isCatalogListing) {
+            void navigation.replace({
+              ...buildAppsCatalogReturnDestination(destination),
+              appsSearch: value.trim() ? value : undefined,
+            });
+          }
+        }}
         sourceChoiceNotice={sourceChoice && !detailEntryKey ? t('Apps.chooseSource', { app: sourceChoice }) : null}
         selectedEntryKey={detailEntryKey}
         requestedDetailSection={
@@ -280,13 +460,14 @@ export function AppsPanel({
         navigationEntryKey={navigationEntryKey}
         onCardAction={handleCardAction}
         onBack={() => {
-          void navigation.push({ id: 'apps' });
+          navigateBackToAppsCatalog(navigation, destination, enteredDetailFromCatalogRef.current);
         }}
         onImportLocal={() => void localImport.choose()}
         onOpenDeveloperMode={() => {
           void navigation.push({ id: 'settings', settingsSection: 'developer' });
         }}
         onRetry={() => {
+          setDirectoryRefresh((count) => count + 1);
           void downloads.observer.refresh().then(retryProjection);
         }}
         onAIConfigChanged={acknowledgeAIConfigMutation}

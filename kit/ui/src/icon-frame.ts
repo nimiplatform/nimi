@@ -31,7 +31,7 @@ const frameCache = new Map<string, DockIconFrame>();
 
 /**
  * Classifies whether an icon raster already carries its own square/squircle
- * background or is a free-floating transparent glyph that needs a white
+ * background or is a free-floating transparent glyph that needs a neutral
  * rounded-square backing tile.
  */
 export function analyzeIconArtworkPixels(
