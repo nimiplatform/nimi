@@ -1,17 +1,23 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { motion, nimiReducedFade, nimiSpring } from '@nimiplatform/kit/ui/motion';
 import {
   Button,
-  NimiTabs,
+  IconButton,
   ScrollArea,
   SearchField,
-  SegmentedControl,
+  Tooltip,
 } from '@nimiplatform/kit/ui';
 import type { ConversationTargetSummary } from '@nimiplatform/kit/features/chat/headless';
+import { Rotate3d, UserPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DesktopModuleSidebar, type DesktopModuleSidebarHandle } from '../../components/desktop-module-sidebar.js';
 import { E2E_IDS } from '../../testability/e2e-ids';
+import { useDesktopReducedMotion } from '../../ui/motion/desktop-motion.js';
+import type { PartnerDirectoryItem } from '../agents/partner-directory-model.js';
+import { PartnerDirectoryRow } from '../agents/partner-directory-row.js';
 import { ChatHumanAvatarCard } from './chat-human-avatar-card.js';
 import { ChatPartnerAvatarCard } from './chat-partner-avatar-card.js';
+import { visibleChatRailTargets } from './chat-sidebar-targets.js';
 import { RealmHumanAvatar } from './realm-human-avatar.js';
 import './chat-relationship-rail.css';
 
@@ -40,7 +46,7 @@ function PartnerConversationRow({ target, selected, onSelect }: {
         aria-label={label}
         aria-pressed={selected}
         aria-current={selected ? 'page' : undefined}
-        className="desktop-sidebar__row contacts-conversation-row flex w-full min-w-0 items-center gap-2.5 rounded-[var(--nimi-radius-sm)] px-2.5 py-2 text-left transition-colors"
+        className="desktop-sidebar__row contacts-conversation-row flex min-h-[52px] w-full min-w-0 items-center gap-2.5 rounded-[var(--nimi-radius-sm)] px-2.5 py-2 text-left transition-colors"
       >
         <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--nimi-surface-panel)] text-xs font-semibold text-[var(--nimi-text-secondary)]">
           {target.avatarUrl ? (
@@ -67,6 +73,13 @@ function PartnerConversationRow({ target, selected, onSelect }: {
     </ChatPartnerAvatarCard>
   );
 }
+
+export type SidebarInventoryPartner = Readonly<{
+  partner: PartnerDirectoryItem;
+  accountId: string;
+  scopeKey: string;
+  enabled: boolean;
+}>;
 
 function HumanConversationRow({ target, selected, onSelect }: {
   target: ConversationTargetSummary;
@@ -98,7 +111,7 @@ function HumanConversationRow({ target, selected, onSelect }: {
         data-active={selected ? 'true' : undefined}
         aria-label={label}
         aria-current={selected ? 'page' : undefined}
-        className="desktop-sidebar__row contacts-conversation-row flex w-full min-w-0 items-center gap-2.5 rounded-[var(--nimi-radius-sm)] px-2.5 py-2 text-left transition-colors"
+        className="desktop-sidebar__row contacts-conversation-row flex min-h-[52px] w-full min-w-0 items-center gap-2.5 rounded-[var(--nimi-radius-sm)] px-2.5 py-2 text-left transition-colors"
       >
         <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--nimi-surface-active)] text-[var(--nimi-action-primary-bg)]">
           <RealmHumanAvatar
@@ -129,46 +142,70 @@ function HumanConversationRow({ target, selected, onSelect }: {
   );
 }
 
-export type ContactsSidebarTab = 'conversations' | 'friends' | 'partners';
-
 export type ContactsSidebarProps = {
   targets: readonly ConversationTargetSummary[];
+  hasUnreadPartners: boolean;
+  inventoryPartners?: readonly SidebarInventoryPartner[];
   selectedId: string | null;
+  selectedPartnerRef?: string | null;
   side: 'human' | 'companion';
-  activeTab: ContactsSidebarTab;
+  manageOpen: boolean;
+  manageContent?: ReactNode;
+  listNotice?: ReactNode;
+  initialPartnerQuery?: string;
+  onPartnerQueryChange?: (query: string) => void;
   selectionKey?: string | null;
   pendingRequests: number;
-  friendsContent: ReactNode;
-  partnersContent: ReactNode;
   onSelect: (target: ConversationTargetSummary) => void;
+  onSelectInventoryPartner?: (partner: PartnerDirectoryItem) => void;
   onSwitch: (nextSide: 'human' | 'companion') => void;
-  onTabChange: (tab: ContactsSidebarTab) => void;
+  onToggleManage: () => void;
   onMore?: () => void;
+  onMorePartners?: () => void;
   sidebarRef?: Ref<DesktopModuleSidebarHandle>;
 };
 
 // @nimi-authority: rule.nimi.desktop.shell-ui.chat-sides
 export function ContactsSidebar({
   targets,
+  hasUnreadPartners,
+  inventoryPartners = [],
   selectedId,
+  selectedPartnerRef = null,
   side,
-  activeTab,
+  manageOpen,
+  manageContent,
+  listNotice,
+  initialPartnerQuery,
+  onPartnerQueryChange,
   selectionKey,
   pendingRequests,
-  friendsContent,
-  partnersContent,
   onSelect,
+  onSelectInventoryPartner,
   onSwitch,
-  onTabChange,
+  onToggleManage,
   onMore,
+  onMorePartners,
   sidebarRef,
 }: ContactsSidebarProps) {
   const { t } = useTranslation();
+  const reducedMotion = useDesktopReducedMotion();
   const listRef = useRef<HTMLDivElement>(null);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [humanQuery, setHumanQuery] = useState('');
+  const [partnerQuery, setPartnerQuery] = useState('');
   const human = side === 'human';
+  const searchQuery = human ? humanQuery : initialPartnerQuery ?? partnerQuery;
+
+  const updateSearch = (next: string) => {
+    if (human) setHumanQuery(next);
+    else {
+      setPartnerQuery(next);
+      onPartnerQueryChange?.(next);
+    }
+  };
+
   const visible = useMemo(
-    () => targets.filter(target => (human ? target.source === 'human' : target.source === 'agent')),
+    () => visibleChatRailTargets(targets, human),
     [human, targets],
   );
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
@@ -181,18 +218,30 @@ export function ContactsSidebar({
     ));
   }, [normalizedSearch, visible]);
 
-  const totalUnreadConversations = useMemo(
-    () => targets.reduce((sum, target) => sum + (target.unreadCount || 0), 0),
-    [targets],
-  );
-  const otherUnread = (!human && pendingRequests > 0) || targets.some(target =>
-    target.source === (human ? 'agent' : 'human') && Boolean(target.unreadCount));
+  const filteredInventoryPartners = useMemo(() => {
+    if (human) return [];
+    if (!normalizedSearch) return inventoryPartners;
+    return inventoryPartners.filter(item =>
+      (item.partner.displayName || '').toLocaleLowerCase().includes(normalizedSearch),
+    );
+  }, [human, inventoryPartners, normalizedSearch]);
+
+  const otherUnread = human ? hasUnreadPartners : pendingRequests > 0
+    || targets.some(target => target.source === 'human' && Boolean(target.unreadCount));
+  const flipLabel = t(human ? 'Chat.rail.switchToCompanions' : 'Chat.rail.switchToPeople');
+  const manageLabel = pendingRequests > 0
+    ? `${t('Relationship.contacts.requests')} (${pendingRequests})`
+    : t('Relationship.findByHandleTitle');
+  const searchPlaceholder = human ? t('Chat.searchPlaceholder') : t('runtimeConfig.partners.search');
+  const totalCountOnSide = visible.length + (human ? 0 : inventoryPartners.length);
+  const filteredCountOnSide = filtered.length + filteredInventoryPartners.length;
+  const springTransition = reducedMotion ? nimiReducedFade(0) : nimiSpring('default');
 
   useEffect(() => {
-    if (activeTab === 'conversations') {
+    if (!manageOpen) {
       listRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
     }
-  }, [selectedId, side, activeTab]);
+  }, [selectedId, selectedPartnerRef, side, manageOpen]);
 
   return (
     <DesktopModuleSidebar
@@ -201,112 +250,85 @@ export function ContactsSidebar({
       selectionKey={selectionKey}
       data-testid="contacts-sidebar"
       header={(
-        <div className="shrink-0 border-b border-[var(--nimi-border-subtle)] px-2 pt-1.5">
-          <NimiTabs
-            className="contacts-sidebar-tabs w-full border-b-0"
-            ariaLabel={t('Relationship.contacts.title')}
-            value={activeTab}
-            onValueChange={value => onTabChange(value as ContactsSidebarTab)}
-            items={[
-              {
-                value: 'conversations',
-                dataTestId: 'contacts-tab-conversations',
-                label: (
-                  <span className="inline-flex min-w-0 items-center gap-1">
-                    <span className="truncate">{t('Relationship.contacts.tabs.conversations')}</span>
-                    {totalUnreadConversations > 0 && activeTab !== 'conversations' ? (
-                      <span className="shrink-0 rounded-full bg-[var(--nimi-status-danger)] px-1 py-px text-[10px] font-semibold tabular-nums text-[var(--nimi-text-inverse)]">
-                        {totalUnreadConversations > 99 ? '99+' : totalUnreadConversations}
-                      </span>
-                    ) : null}
+        <div className="desktop-sidebar__header flex min-w-0 items-center justify-between gap-2">
+          <h2 className="desktop-sidebar__title truncate font-semibold text-[var(--nimi-text-primary)]">
+            {t(human ? 'Chat.rail.people' : 'Chat.rail.companions')}
+          </h2>
+          <div className="relative shrink-0">
+            <Tooltip content={flipLabel} placement="bottom">
+              <IconButton
+                size="sm"
+                tone="ghost"
+                icon={(
+                  <span className="chat-side-flip" data-side={side} aria-hidden="true">
+                    <Rotate3d size={20} strokeWidth={1.65} />
                   </span>
-                ),
-              },
-              {
-                value: 'friends',
-                dataTestId: 'contacts-tab-friends',
-                label: (
-                  <span className="inline-flex min-w-0 items-center gap-1">
-                    <span className="truncate">{t('Relationship.contacts.tabs.friends')}</span>
-                    {pendingRequests > 0 && activeTab !== 'friends' ? (
-                      <span className="shrink-0 rounded-full bg-[var(--nimi-status-danger)] px-1 py-px text-[10px] font-semibold tabular-nums text-[var(--nimi-text-inverse)]">
-                        {pendingRequests > 99 ? '99+' : pendingRequests}
-                      </span>
-                    ) : null}
-                  </span>
-                ),
-              },
-              {
-                value: 'partners',
-                dataTestId: 'contacts-tab-partners',
-                label: t('Chat.contactsPartners'),
-              },
-            ]}
-          />
+                )}
+                aria-label={flipLabel}
+                data-testid="chat-side-flip"
+                onClick={() => onSwitch(human ? 'companion' : 'human')}
+                className="chat-side-toggle h-8 w-8 rounded-full"
+              />
+            </Tooltip>
+            {otherUnread ? (
+              <span
+                className="pointer-events-none absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-[var(--nimi-status-danger)] ring-2 ring-[var(--nimi-sidebar-canvas)]"
+                role="status"
+                aria-label={t(human ? 'Chat.rail.companionUnread' : 'Chat.rail.otherUnread')}
+              />
+            ) : null}
+          </div>
         </div>
       )}
     >
-      {activeTab === 'conversations' ? (
+      {human && manageOpen ? (
+        <div
+          data-testid="contacts-manage-friends-panel"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        >
+          {manageContent}
+        </div>
+      ) : (
         <div
           data-testid="contacts-conversations-panel"
           data-chat-side={side}
           className="flex min-h-0 flex-1 flex-col overflow-hidden"
         >
-          <div className="shrink-0 space-y-2 px-2.5 pb-2 pt-2.5">
-            <div data-testid="chat-side-flip">
-              <SegmentedControl
-                size="sm"
-                className="grid w-full grid-cols-2"
-                ariaLabel={t('Relationship.contacts.tabs.conversations')}
-                value={side}
-                onValueChange={value => {
-                  const nextSide = value as 'human' | 'companion';
-                  if (nextSide !== side) onSwitch(nextSide);
-                }}
-                items={[
-                  {
-                    value: 'human',
-                    label: (
-                      <span className="inline-flex min-w-0 items-center gap-1">
-                        <span className="truncate">{t('Chat.rail.people')}</span>
-                        {!human && otherUnread ? (
-                          <span
-                            className="h-2 w-2 shrink-0 rounded-full bg-[var(--nimi-status-danger)]"
-                            role="status"
-                            aria-label={t('Chat.rail.otherUnread')}
-                          />
-                        ) : null}
-                      </span>
-                    ),
-                  },
-                  {
-                    value: 'companion',
-                    label: (
-                      <span className="inline-flex min-w-0 items-center gap-1">
-                        <span className="truncate">{t('Chat.rail.companions')}</span>
-                        {human && otherUnread ? (
-                          <span
-                            className="h-2 w-2 shrink-0 rounded-full bg-[var(--nimi-status-danger)]"
-                            role="status"
-                            aria-label={t('Chat.rail.companionUnread')}
-                          />
-                        ) : null}
-                      </span>
-                    ),
-                  },
-                ]}
+          <div className="shrink-0">
+            <div className="desktop-sidebar__search flex items-center">
+              <SearchField
+                className="min-w-0 flex-1"
+                value={searchQuery}
+                onChange={event => updateSearch(event.target.value)}
+                onClear={() => updateSearch('')}
+                clearLabel={t('Common.clear')}
+                aria-label={searchPlaceholder}
+                placeholder={searchPlaceholder}
               />
+              {human ? (
+                <div className="relative shrink-0">
+                  <Tooltip content={manageLabel} placement="bottom">
+                    <IconButton
+                      size="sm"
+                      tone="ghost"
+                      icon={<UserPlus size={15} />}
+                      aria-label={manageLabel}
+                      data-testid="contacts-manage-friends-trigger"
+                      onClick={onToggleManage}
+                      className="h-8 w-8 rounded-[var(--nimi-radius-sm)] text-[var(--nimi-text-secondary)] hover:text-[var(--nimi-text-primary)]"
+                    />
+                  </Tooltip>
+                  {pendingRequests > 0 ? (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -right-0.5 -top-0.5 rounded-full bg-[var(--nimi-status-danger)] px-1 text-[9px] font-semibold leading-tight tabular-nums text-[var(--nimi-text-inverse)] ring-2 ring-[var(--nimi-sidebar-canvas)]"
+                    >
+                      {pendingRequests > 99 ? '99+' : pendingRequests}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
-
-            <SearchField
-              className="w-full"
-              value={searchQuery}
-              onChange={event => setSearchQuery(event.target.value)}
-              onClear={() => setSearchQuery('')}
-              clearLabel={t('Common.clear')}
-              aria-label={t('Chat.searchPlaceholder')}
-              placeholder={t('Chat.searchPlaceholder')}
-            />
           </div>
 
           <ScrollArea
@@ -314,7 +336,16 @@ export function ContactsSidebar({
             className="min-h-0 flex-1"
             contentClassName="space-y-0.5 px-2 pb-4 pt-0.5"
           >
-            <div data-testid={E2E_IDS.chatList} data-chat-side={side} className="flex flex-col gap-0.5">
+            <motion.div
+              key={side}
+              initial={reducedMotion ? false : { opacity: 0.35, x: human ? -8 : 8 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={springTransition}
+              data-testid={E2E_IDS.chatList}
+              data-chat-side={side}
+              className="flex flex-col gap-0.5"
+            >
+              {listNotice}
               {filtered.map(target => (target.source === 'agent'
                 ? (
                   <PartnerConversationRow
@@ -332,12 +363,20 @@ export function ContactsSidebar({
                     onSelect={() => onSelect(target)}
                   />
                 )))}
-              {visible.length > 0 && filtered.length === 0 ? (
+              {filteredInventoryPartners.map(item => (
+                <PartnerDirectoryRow
+                  key={item.partner.localAgentRef}
+                  {...item}
+                  selected={selectedPartnerRef === item.partner.localAgentRef}
+                  onSelect={() => onSelectInventoryPartner?.(item.partner)}
+                />
+              ))}
+              {totalCountOnSide > 0 && filteredCountOnSide === 0 ? (
                 <p className="px-2.5 py-6 text-center text-xs text-[var(--nimi-text-secondary)]">
-                  {t('Chat.noMessages')}
+                  {human ? t('Chat.rail.noSearchResults') : t('runtimeConfig.partners.noMatch')}
                 </p>
               ) : null}
-              {onMore ? (
+              {human && onMore ? (
                 <Button
                   size="sm"
                   tone="ghost"
@@ -347,22 +386,18 @@ export function ContactsSidebar({
                   {t('Relationship.contacts.loadMore')}
                 </Button>
               ) : null}
-            </div>
+              {!human && onMorePartners ? (
+                <Button
+                  size="sm"
+                  tone="ghost"
+                  className="mt-1 w-full"
+                  onClick={onMorePartners}
+                >
+                  {t('runtimeConfig.partners.loadMore')}
+                </Button>
+              ) : null}
+            </motion.div>
           </ScrollArea>
-        </div>
-      ) : activeTab === 'friends' ? (
-        <div
-          data-testid="contacts-friends-panel"
-          className="flex min-h-0 flex-1 flex-col overflow-hidden"
-        >
-          {friendsContent}
-        </div>
-      ) : (
-        <div
-          data-testid="contacts-partners-panel"
-          className="flex min-h-0 flex-1 flex-col overflow-hidden"
-        >
-          {partnersContent}
         </div>
       )}
     </DesktopModuleSidebar>

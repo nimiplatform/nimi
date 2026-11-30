@@ -62,5 +62,5 @@ export function PartnerArtwork({ source, avatarUrl, name, variant = 'card' }: { 
   const purpose = ([preferredPurpose, 'detail', 'card', 'hero', 'avatar'] as const).find(value => purposes.includes(value)) ?? preferredPurpose;
   return <MediaImage delivery={asset?.delivery} externalUrl={external} purpose={purpose}
     sizes={avatar ? '48px' : hero ? 'auto, 700px' : 'auto, 260px'} alt={name} className="partner-artwork" loading={hero ? 'eager' : 'lazy'}
-    fallback={avatar ? <span className="partner-avatar-fallback">{name.slice(0, 1) || '?'}</span> : <span className="partner-artwork-empty"><UserRound aria-hidden="true" size={40} strokeWidth={1.2} /><span>{t(`${P}.gallery.noPortrait`)}</span></span>} />;
+    fallback={avatar ? <span className="grid h-full w-full place-items-center bg-[var(--nimi-surface-active)] text-sm font-semibold text-[var(--nimi-text-secondary)]">{name.slice(0, 1) || '?'}</span> : <span className="partner-artwork-empty"><UserRound aria-hidden="true" size={40} strokeWidth={1.2} /><span>{t(`${P}.gallery.noPortrait`)}</span></span>} />;
 }

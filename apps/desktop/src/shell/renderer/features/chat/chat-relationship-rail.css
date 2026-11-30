@@ -1,8 +1,42 @@
-.contacts-sidebar-tabs .nimi-tabs__tab {
-  flex: 1 1 0%;
-  min-width: 0;
-  padding-inline: 6px;
-  font-size: 0.75rem;
+.chat-side-toggle {
+  perspective: 180px;
+  color: var(--nimi-text-secondary);
+}
+
+.chat-side-flip {
+  --flip-angle: 0deg;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  transform: rotateY(var(--flip-angle));
+  transition: transform 360ms cubic-bezier(.16, 1, .3, 1), color 160ms ease-out;
+}
+
+.chat-side-flip[data-side="companion"] {
+  --flip-angle: 180deg;
+}
+
+.chat-side-toggle:is(:hover, :focus-visible) .chat-side-flip {
+  color: var(--nimi-action-primary-bg);
+  transform: rotateY(var(--flip-angle)) rotateZ(-12deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-side-flip {
+    transition: none;
+  }
+  .chat-side-toggle:is(:hover, :focus-visible) .chat-side-flip {
+    transform: rotateY(var(--flip-angle));
+  }
+}
+
+[data-nimi-reduced-motion="true"] .chat-side-flip {
+  transition: none;
+}
+
+[data-nimi-reduced-motion="true"] .chat-side-toggle:is(:hover, :focus-visible) .chat-side-flip {
+  transform: rotateY(var(--flip-angle));
 }
 
 .contacts-conversation-row {

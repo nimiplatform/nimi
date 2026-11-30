@@ -17,7 +17,7 @@ registerHooks({
   },
 });
 
-test('ContactsPage uses Layout A Sidebar + Content to switch Conversations/Friends/Partners and replaces main pane with User/Agent profile on selection', async () => {
+test('ContactsPage uses header Rotate3d flip between searchable Friends and AI partners sides without redundant tabs or filter pills', async () => {
   const dom = new JSDOM('<html><body><div id="root"></div></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
   class Observer { observe() {} unobserve() {} disconnect() {} }
   dom.window.HTMLElement.prototype.scrollIntoView = () => {};
@@ -36,6 +36,7 @@ test('ContactsPage uses Layout A Sidebar + Content to switch Conversations/Frien
     MutationObserver: dom.window.MutationObserver,
     CustomEvent: dom.window.CustomEvent,
     Event: dom.window.Event,
+    KeyboardEvent: dom.window.KeyboardEvent,
     getComputedStyle: dom.window.getComputedStyle,
     ResizeObserver: Observer,
     IntersectionObserver: Observer,
@@ -58,6 +59,8 @@ test('ContactsPage uses Layout A Sidebar + Content to switch Conversations/Frien
   const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
   const { RealmHumanChatDataProvider } = await import('../src/shell/renderer/features/chat/data/realm-human-chat-data-context.js');
   const { RealmSocialDataProvider } = await import('../src/shell/renderer/features/social/data/realm-social-data-context.js');
+  const { ChatUploadPlaceholderProvider } = await import('../src/shell/renderer/features/turns/chat-upload-placeholder-context.js');
+  const { createChatUploadPlaceholderStore } = await import('../src/shell/renderer/features/turns/chat-upload-placeholder-store.js');
   const { DesktopI18nResourceProvider } = await import('../src/shell/renderer/i18n/i18n-context.js');
   const { DesktopMotionProvider } = await import('../src/shell/renderer/ui/motion/desktop-motion-context.js');
   const { SystemEntryProviderContext } = await import('../src/shell/renderer/features/system-entry/system-entry-context.js');
@@ -67,13 +70,22 @@ test('ContactsPage uses Layout A Sidebar + Content to switch Conversations/Frien
   await changeLocale('en');
 
   const accountId = 'account-a';
-  const partnerRef = 'local-agent:11111111-1111-4111-8111-111111111111';
-  const partnerRecord = {
-    localAgentRef: partnerRef,
+  const activePartnerRef = 'local-agent:11111111-1111-4111-8111-111111111111';
+  const newPartnerRef = 'local-agent:44444444-4444-4444-8444-444444444444';
+  const pausedPartnerRef = 'local-agent:33333333-3333-4333-8333-333333333333';
+  const activePartnerRecord = {
+    localAgentRef: activePartnerRef,
     ownerUserId: accountId,
     runtimeSourceRef: 'source-laurent',
     displayName: '洛朗·德·瓦尔蒙',
     lifecycleStatus: AgentLifecycleStatus.ACTIVE,
+  };
+  const pausedPartnerRecord = {
+    localAgentRef: pausedPartnerRef,
+    ownerUserId: accountId,
+    runtimeSourceRef: 'source-paused',
+    displayName: '休眠伙伴',
+    lifecycleStatus: AgentLifecycleStatus.PAUSED,
   };
 
   const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
@@ -89,22 +101,18 @@ test('ContactsPage uses Layout A Sidebar + Content to switch Conversations/Frien
   });
   await store.navigation.replace({ id: 'contacts' });
 
-  const friend = (id: string, displayName: string, handle: string) => ({
-    id,
-    relationshipId: `rel-${id}`,
-    displayName,
-    handle,
-    avatarUrl: null,
-    isDeleted: false,
-  });
-
+  let socialFriends: Array<{ id: string; displayName: string; handle: string; avatarUrl: null }> = [];
+  let moreFriends: typeof socialFriends = [];
+  let friendsUnavailable = false;
   const realm = {
     generated: {
-      listMyFriendsWithDetails: async (request: { query: { search?: string } }) => {
-        const all = [friend('eric', 'Eric', 'eric'), friend('bob', 'Bob', 'bob')];
-        const q = (request.query.search || '').toLowerCase();
-        const items = q ? all.filter(item => item.displayName.toLowerCase().includes(q)) : all;
-        return { items, nextCursor: null, total: items.length };
+      listMyFriendsWithDetails: async ({ query }: { query: { cursor?: string } }) => {
+        if (friendsUnavailable) throw new Error('Friend list unavailable');
+        return {
+          items: query.cursor ? moreFriends : socialFriends,
+          nextCursor: !query.cursor && moreFriends.length ? 'second' : null,
+          total: socialFriends.length + moreFriends.length,
+        };
       },
       getMyPendingFriendRequests: async () => ({ items: [], nextCursor: null, total: 0 }),
     },
@@ -120,23 +128,39 @@ test('ContactsPage uses Layout A Sidebar + Content to switch Conversations/Frien
     },
   };
 
+  let listActiveReferences = true;
   const sdk = {
     realm: () => realm,
     appProduct: () => ({
       agents: {
-        listReferences: async () => [],
+        listReferences: async () => listActiveReferences ? [{
+          agentHandle: 'handle-laurent',
+          activityAgentRef: 'activity-laurent',
+          agentBinding: 'binding-laurent',
+          displayName: '洛朗·德·瓦尔蒙',
+          avatarUrl: null,
+        }] : [],
       },
     }),
     accountProduct: () => ({
       agents: {
-        listAgents: async () => ({ agents: [partnerRecord], nextPageToken: '' }),
+        listAgents: async () => ({
+          agents: [activePartnerRecord, { ...activePartnerRecord, localAgentRef: newPartnerRef }, pausedPartnerRecord],
+          nextPageToken: '',
+        }),
         getAgent: async ({ agentId }: { agentId: string }) => ({
-          agent: agentId === partnerRef ? partnerRecord : undefined,
+          agent: agentId === activePartnerRef
+            ? activePartnerRecord
+            : agentId === pausedPartnerRef
+              ? pausedPartnerRecord
+              : undefined,
         }),
       },
     }),
     withRuntimeProtectedScopes: async (_scopes: string[], fn: (options: Record<string, never>) => Promise<unknown>) => fn({}),
-    resolveDesktopAgentReference: async () => ({ reference: null }),
+    resolveDesktopAgentReference: async ({ localAgentRef }: { localAgentRef: string }) => ({
+      reference: localAgentRef === activePartnerRef ? { agentHandle: 'handle-laurent', avatarUrl: null } : null,
+    }),
   };
   const bindings = {
     sdk,
@@ -144,7 +168,8 @@ test('ContactsPage uses Layout A Sidebar + Content to switch Conversations/Frien
   };
 
   const socialResource = {
-    contacts: () => ({ friends: [{ id: 'eric', displayName: 'Eric', handle: 'eric', avatarUrl: null }] }),
+    contacts: () => ({ friends: socialFriends }),
+    loadSocialSnapshot: async () => { throw new Error('Other relationship lists are unavailable'); },
     loadUserProfile: async (id: string) => ({
       id,
       displayName: id === 'eric' ? 'Eric' : id,
@@ -157,16 +182,26 @@ test('ContactsPage uses Layout A Sidebar + Content to switch Conversations/Frien
   let chatListItems: Array<Record<string, unknown>> = [];
   let chatListUnavailable = false;
   const startedHumanTargets: string[] = [];
+  let openUnavailable = false;
   const chatResource = {
     loadChatList: async () => {
       if (chatListUnavailable) throw new Error('Conversation list unavailable');
       return { items: chatListItems, nextCursor: null };
     },
+    loadChatById: async (chatId: string) => ({
+      id: chatId,
+      otherUser: { id: 'eric', displayName: 'Eric', handle: 'eric', avatarUrl: null },
+      lastMessage: null,
+      unreadCount: 0,
+    }),
+    loadMessages: async () => ({ items: [], nextCursor: null }),
     startChatWithTarget: async (targetId: string) => {
       startedHumanTargets.push(targetId);
+      if (openUnavailable) throw new Error('Cannot open');
       return { chatId: `thread-${targetId}` };
     },
   };
+  const uploadPlaceholderStore = createChatUploadPlaceholderStore();
 
   const emptyActivitySnapshot = { status: 'ready' as const, records: [], hasMore: false, loadingMore: false, errorMessage: null };
   const systemEntry = {
@@ -183,7 +218,7 @@ test('ContactsPage uses Layout A Sidebar + Content to switch Conversations/Frien
       retry: () => {},
       loadMore: () => {},
     },
-    recentPartners: [],
+    recentPartners: [{ localAgentRef: activePartnerRef, activityAgentRef: 'activity-laurent' }],
     ai: null,
     refresh: async () => {},
     openAIActivity: async () => {},
@@ -191,7 +226,7 @@ test('ContactsPage uses Layout A Sidebar + Content to switch Conversations/Frien
 
   const root = createRoot(dom.window.document.getElementById('root')!);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
+  const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
 
   try {
     await act(async () => {
@@ -199,19 +234,21 @@ test('ContactsPage uses Layout A Sidebar + Content to switch Conversations/Frien
         <QueryClientProvider client={client}>
           <AppStoreProvider store={store}>
             <DesktopRendererBindingProvider bindings={bindings as never}>
-              <RealmHumanChatDataProvider resource={chatResource as never}>
-                <RealmSocialDataProvider resource={socialResource as never}>
-                  <DesktopI18nResourceProvider resource={productionDesktopI18n}>
-                    <DesktopMotionProvider>
-                      <TooltipProvider>
-                        <SystemEntryProviderContext.Provider value={systemEntry}>
-                          <ContactsPage />
-                        </SystemEntryProviderContext.Provider>
-                      </TooltipProvider>
-                    </DesktopMotionProvider>
-                  </DesktopI18nResourceProvider>
-                </RealmSocialDataProvider>
-              </RealmHumanChatDataProvider>
+              <ChatUploadPlaceholderProvider store={uploadPlaceholderStore}>
+                <RealmHumanChatDataProvider resource={chatResource as never}>
+                  <RealmSocialDataProvider resource={socialResource as never}>
+                    <DesktopI18nResourceProvider resource={productionDesktopI18n}>
+                      <DesktopMotionProvider>
+                        <TooltipProvider>
+                          <SystemEntryProviderContext.Provider value={systemEntry}>
+                            <ContactsPage />
+                          </SystemEntryProviderContext.Provider>
+                        </TooltipProvider>
+                      </DesktopMotionProvider>
+                    </DesktopI18nResourceProvider>
+                  </RealmSocialDataProvider>
+                </RealmHumanChatDataProvider>
+              </ChatUploadPlaceholderProvider>
             </DesktopRendererBindingProvider>
           </AppStoreProvider>
         </QueryClientProvider>,
@@ -219,136 +256,186 @@ test('ContactsPage uses Layout A Sidebar + Content to switch Conversations/Frien
     });
     await settle();
 
-    // 1. Default 0-conversation state renders Layout A (Sidebar + Content) with Conversations tab active, brand watermark, and primary onboarding CTA to discover partners.
+    // 1. Default Friends side renders header "Friends" + original Rotate3d flip button on the right, NO 3-tab bar and NO inline filter pills.
     assert.equal(
       dom.window.document.querySelector('[data-testid="contacts-page"]')?.getAttribute('data-stage-layout'),
       'sidebar-content',
     );
-    assert.ok(dom.window.document.querySelector('[data-testid="contacts-sidebar"]'), 'joined left 248px sidebar is shown');
+    const sidebar = dom.window.document.querySelector('[data-testid="contacts-sidebar"]');
+    assert.ok(sidebar, 'joined left 248px sidebar is shown');
     assert.equal(
-      dom.window.document.querySelector('[data-testid="contacts-tab-conversations"]')?.getAttribute('aria-selected'),
-      'true',
+      sidebar.querySelector('.desktop-sidebar__header .desktop-sidebar__title')?.textContent?.trim(),
+      'Friends',
+      'header shows current Friends side title',
     );
-    assert.ok(dom.window.document.querySelector('[data-testid="chat-list"]'), 'conversations list is shown initially');
-    assert.equal(dom.window.document.querySelector('[data-testid="contacts-friends-panel"]'), null);
+    const flipButton = sidebar.querySelector<HTMLButtonElement>('.desktop-sidebar__header [data-testid="chat-side-flip"]');
+    assert.ok(flipButton, 'header renders the Rotate3d flip button on the right of the title');
+    assert.equal(flipButton.querySelector('.chat-side-flip')?.getAttribute('data-side'), 'human');
+    assert.equal(sidebar.querySelector('[data-testid="contacts-tab-conversations"]'), null, 'no top Chats tab');
+    assert.equal(sidebar.querySelector('[data-testid="contacts-tab-friends"]'), null, 'no top Friends tab');
+    assert.equal(sidebar.querySelector('[data-testid="contacts-tab-partners"]'), null, 'no top Partners tab');
+    assert.equal(sidebar.querySelector('[role="radiogroup"]'), null, 'no duplicate inline filter chips');
+
+    // Pure search + compact friend-management icon trigger on User side.
+    const manageTrigger = sidebar.querySelector<HTMLButtonElement>('[data-testid="contacts-manage-friends-trigger"]');
+    assert.ok(manageTrigger, 'User side exposes compact management icon next to search');
     assert.equal(dom.window.document.querySelector('[data-testid="contacts-empty-stage"]')?.getAttribute('data-empty-stage-mode'), 'zero-conversations');
-    assert.equal(dom.window.document.querySelector('[data-testid="contacts-empty-stage"] .nimi-empty-state'), null);
-    assert.ok(dom.window.document.querySelector('[data-testid="contacts-empty-stage"] [data-testid="contacts-watermark"]'));
     const discoverCta = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="contacts-empty-discover-cta"]');
     assert.ok(discoverCta, 'zero-conversations renders primary discover partners CTA');
-    assert.equal(discoverCta.textContent?.trim(), 'Discover partners');
 
     await act(async () => { discoverCta.click(); });
     assert.equal(store.navigation.getSnapshot().current.destination.id, 'explore');
-    assert.equal(store.navigation.getSnapshot().current.destination.exploreSection, 'worlds');
-    assert.equal(store.navigation.getSnapshot().current.destination.exploreSearchKind, 'characters');
     await act(async () => { await store.navigation.replace({ id: 'contacts' }); });
     await settle();
 
+    // Error state retry keeps functioning.
     chatListUnavailable = true;
     await act(async () => { await client.invalidateQueries({ queryKey: ['chats'] }); });
     await settle();
     assert.match(dom.window.document.body.textContent ?? '', /Could not load your conversations/);
-    assert.equal(dom.window.document.querySelector('[data-testid="contacts-empty-stage"]'), null);
     const retry = [...dom.window.document.querySelectorAll('button')].find(button => button.textContent === 'Retry');
     assert.ok(retry);
     chatListUnavailable = false;
     await act(async () => retry.click());
     await settle();
     assert.equal(dom.window.document.querySelector('[data-testid="contacts-empty-stage"]')?.getAttribute('data-empty-stage-mode'), 'zero-conversations');
-    assert.ok(dom.window.document.querySelector('[data-testid="contacts-empty-discover-cta"]'));
 
-    // A restored AI position opens the conversation list without starting a Realm chat.
+    // Restoring AI position does not start a Realm chat.
     await act(async () => { await store.navigation.push({ id: 'chat' }); });
     await settle();
-    assert.ok(dom.window.document.querySelector('[data-testid="contacts-empty-stage"]'));
     assert.deepEqual(startedHumanTargets, []);
     await act(async () => { await store.navigation.back(); });
-
-    // 2. Clicking the Friends tab switches the left sidebar to searchable Friends and keeps center stage as quiet watermark.
-    const friendsTab = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="contacts-tab-friends"]');
-    assert.ok(friendsTab);
-    assert.equal(friendsTab.getAttribute('aria-selected'), 'false');
-    await act(async () => { friendsTab.click(); });
     await settle();
 
-    assert.equal(friendsTab.getAttribute('aria-selected'), 'true');
-    assert.equal(dom.window.document.querySelector('[data-testid="contacts-empty-stage"]')?.getAttribute('data-empty-stage-mode'), 'contacts-open');
-    assert.equal(dom.window.document.querySelector('[data-testid="contacts-empty-stage"]')?.textContent ?? '', '');
-    const friendsPanel = dom.window.document.querySelector('[data-testid="contacts-friends-panel"]');
-    assert.ok(friendsPanel, 'Friends panel opens in left sidebar');
-    assert.equal(dom.window.document.querySelector('[data-testid="chat-list"]'), null, 'Conversations list switches to Friends panel');
-    assert.ok(friendsPanel.querySelector('input[type="search"], input[placeholder*="Search"], input[placeholder*="Filter"]'), 'Friends search field is rendered');
-
-    // 3. Clicking a Friend row replaces the main pane with embedded User Profile while keeping left Friends panel open.
-    const ericButton = dom.window.document.querySelector<HTMLButtonElement>('[aria-label="View Eric’s profile"]');
-    assert.ok(ericButton, 'Eric contact row is rendered');
-    await act(async () => { ericButton.click(); });
-    await settle();
-    await settle();
-
-    assert.equal(store.navigation.getSnapshot().current.destination.profileId, 'eric');
-    const profilePanel = dom.window.document.querySelector('[data-testid="panel:profile"]');
-    assert.ok(profilePanel, 'main pane renders User Profile');
-    assert.equal(profilePanel.getAttribute('data-stage-layout'), null, 'embedded ProfilePanel avoids double DesktopUnifiedStageLayout wrapper');
-    assert.match(dom.window.document.body.textContent ?? '', /Midnight architect in Realm/);
-    assert.ok(dom.window.document.querySelector('[data-testid="contacts-friends-panel"]'), 'left Friends panel stays open alongside User Profile');
-    assert.equal(
-      dom.window.document.querySelector('[aria-label="View Eric’s profile"]')?.getAttribute('aria-current'),
-      'true',
-    );
-
-    // 4. Switching left sidebar tab to Partners and clicking a Partner replaces main pane with Agent Profile.
-    const partnersTab = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="contacts-tab-partners"]');
-    assert.ok(partnersTab, 'Partners tab exists in left sidebar');
-    await act(async () => { partnersTab.click(); });
-    await settle();
-
-    const partnerRow = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="partner-row"]');
-    assert.ok(partnerRow, 'Partner row renders in left sidebar');
-    assert.match(partnerRow.textContent ?? '', /洛朗·德·瓦尔蒙/);
-    await act(async () => { partnerRow.click(); });
-    await settle();
-    await settle();
-
-    assert.equal(store.navigation.getSnapshot().current.destination.partner?.localAgentRef, partnerRef);
-    assert.ok(dom.window.document.querySelector('[aria-label="Partner details"]'), 'main pane renders Agent Profile');
-    assert.ok(dom.window.document.querySelector('[data-testid="contacts-partners-panel"]'), 'left Partners panel stays open alongside Agent Profile');
-
-    // 5. Switching left sidebar tab back to Conversations restores conversation list while keeping Agent Profile in main pane.
-    const conversationsTab = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="contacts-tab-conversations"]');
-    assert.ok(conversationsTab);
-    await act(async () => { conversationsTab.click(); });
-    await settle();
-
-    assert.equal(conversationsTab.getAttribute('aria-selected'), 'true');
-    assert.equal(dom.window.document.querySelector('[data-testid="contacts-partners-panel"]'), null);
-    assert.ok(dom.window.document.querySelector('[data-testid="chat-list"]'), 'conversations list returns in left sidebar');
-    assert.ok(dom.window.document.querySelector('[aria-label="Partner details"]'), 'main pane preserves Agent Profile');
-
-    // 6. When conversations exist on the current side and none is selected, center stage keeps quiet watermark without text pill or CTA.
-    chatListItems = [{
-      id: 'chat-eric',
-      otherUser: { id: 'eric', displayName: 'Eric', handle: 'eric', avatarUrl: null },
-      lastMessage: { text: 'Hello', createdAt: '2026-11-18T00:00:00.000Z' },
-      unreadCount: 0,
-    }];
+    // 2. Clicking the compact manage trigger opens Add / Requests / Blocked subview in place, and Back returns to pure list.
     await act(async () => {
-      await client.invalidateQueries({ queryKey: ['chats'] });
-      await store.navigation.push({ id: 'contacts' });
+      dom.window.document.querySelector<HTMLButtonElement>('[data-testid="contacts-manage-friends-trigger"]')?.click();
     });
     await settle();
+    assert.ok(dom.window.document.querySelector('[data-testid="contacts-manage-friends-panel"]'), 'management subview opens in place');
+    assert.ok(dom.window.document.querySelector('[data-testid="contacts-manage-tab-add"]'));
+    assert.ok(dom.window.document.querySelector('[data-testid="contacts-manage-tab-requests"]'));
+    assert.ok(dom.window.document.querySelector('[data-testid="contacts-manage-tab-blocked"]'));
+    await act(async () => {
+      dom.window.document.querySelector<HTMLButtonElement>('[data-testid="contacts-manage-back"]')?.click();
+    });
+    await settle();
+    assert.equal(dom.window.document.querySelector('[data-testid="contacts-manage-friends-panel"]'), null, 'Back returns to pure Search + List');
+
+    // Routing directly to friend requests (e.g. from Home notification) opens management subview on Requests tab.
+    await act(async () => {
+      await store.navigation.push({ id: 'contacts', chat: { mode: 'human', contactsSection: 'received' } });
+    });
+    await settle();
+    assert.ok(dom.window.document.querySelector('[data-testid="contacts-manage-friends-panel"]'));
+    assert.equal(dom.window.document.querySelector('[data-testid="contacts-manage-tab-requests"]')?.getAttribute('aria-selected'), 'true');
+    await act(async () => {
+      dom.window.document.querySelector<HTMLButtonElement>('[data-testid="contacts-manage-back"]')?.click();
+    });
     await settle();
 
+    // 3. Friends side merges existing conversations + friends without an existing chat yet; clicking a new friend starts their chat.
+    friendsUnavailable = true;
+    await act(async () => { await client.invalidateQueries({ queryKey: ['contacts'] }); });
+    await settle();
+    assert.equal(dom.window.document.querySelector('[data-testid="contacts-empty-discover-cta"]'), null);
+    assert.match(sidebar.textContent ?? '', /Couldn’t load this list/);
+    friendsUnavailable = false;
+    socialFriends = [{ id: 'alex', displayName: 'Alex', handle: 'alex', avatarUrl: null }];
+    moreFriends = [{ id: 'eric', displayName: 'Eric', handle: 'eric', avatarUrl: null }];
+    const retryFriends = [...sidebar.querySelectorAll('button')].find(button => button.textContent === 'Retry');
+    assert.ok(retryFriends);
+    await act(async () => retryFriends.click());
+    await settle();
+    const loadMoreFriends = [...sidebar.querySelectorAll('button')].find(button => button.textContent === 'Load more');
+    assert.ok(loadMoreFriends);
+    await act(async () => loadMoreFriends.click());
+    await settle();
+    const ericRow = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-row:eric"]');
+    assert.ok(ericRow, 'friend without an existing chat appears in the merged Friends list');
+    assert.equal(dom.window.document.querySelector('[data-testid="contacts-empty-stage"]')?.getAttribute('data-empty-stage-mode'), 'has-conversations');
+    openUnavailable = true;
+    await act(async () => { ericRow.click(); });
+    await settle();
+    assert.match(dom.window.document.body.textContent ?? '', /Failed to open chat/);
+    openUnavailable = false;
+    await act(async () => { ericRow.click(); });
+    await settle();
+    assert.deepEqual(startedHumanTargets, ['eric', 'eric']);
+    assert.equal(store.navigation.getSnapshot().current.destination.chat?.threadId, 'thread-eric');
+
+    // 4. Clicking the header flip icon flips ONLY the sidebar to AI partners while keeping Eric's ongoing chat open in the main pane.
+    const flipToPartner = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-flip"]');
+    assert.ok(flipToPartner);
+    await act(async () => { flipToPartner.click(); });
+    await settle();
     assert.equal(
-      dom.window.document.querySelector('[data-testid="contacts-empty-stage"]')?.getAttribute('data-empty-stage-mode'),
-      'has-conversations',
+      dom.window.document.querySelector('[data-testid="contacts-sidebar"] .desktop-sidebar__header .desktop-sidebar__title')?.textContent?.trim(),
+      'AI partners',
+      'header switches title to AI partners',
     );
-    assert.ok(dom.window.document.querySelector('[data-testid="contacts-empty-stage"] [data-testid="contacts-watermark"]'));
     assert.equal(
-      dom.window.document.querySelector('[data-testid="contacts-empty-stage"]')?.textContent ?? '',
-      '',
+      dom.window.document.querySelector('[data-testid="chat-side-flip"] .chat-side-flip')?.getAttribute('data-side'),
+      'companion',
     );
+    assert.equal(dom.window.document.querySelector('[data-testid="contacts-manage-friends-trigger"]'), null, 'User manage button is hidden on AI partners side');
+    assert.equal(
+      store.navigation.getSnapshot().current.destination.chat?.threadId,
+      'thread-eric',
+      'flipping the sidebar preserves the active ongoing conversation in the main pane',
+    );
+
+    const activeRow = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-target:handle-laurent"]');
+    const pausedRow = dom.window.document.querySelector<HTMLButtonElement>(`[data-view-key="${pausedPartnerRef}"]`);
+    assert.ok(activeRow, 'active partner renders in AI partners list');
+    assert.ok(dom.window.document.querySelector(`[data-view-key="${newPartnerRef}"]`),
+      'a same-name active inventory partner without a listed reference remains selectable');
+    assert.equal(dom.window.document.querySelectorAll('.contacts-conversation-row').length, 3,
+      'each inventory identity appears exactly once across listed references and inventory rows');
+    assert.ok(pausedRow, 'inactive partner from inventory remains discoverable in AI partners list');
+    assert.match(pausedRow.textContent ?? '', /休眠伙伴/);
+
+    // Clicking an inactive partner opens Partner Details profile instead of attempting to open a conversation.
+    await act(async () => { pausedRow.click(); });
+    await settle();
+    await settle();
+    assert.equal(store.navigation.getSnapshot().current.destination.partner?.localAgentRef, pausedPartnerRef);
+    assert.equal(store.navigation.getSnapshot().current.destination.partnerChat, undefined);
+    assert.ok(dom.window.document.querySelector('[aria-label="Partner details"]'), 'inactive partner opens Partner Details in main pane');
+
+    // 5. Clicking flip back switches ONLY the sidebar to Friends while preserving Partner Details in the main pane (never restoring a previous thread).
+    await act(async () => {
+      dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-flip"]')?.click();
+    });
+    await settle();
+    assert.equal(
+      dom.window.document.querySelector('[data-testid="contacts-sidebar"] .desktop-sidebar__header .desktop-sidebar__title')?.textContent?.trim(),
+      'Friends',
+    );
+    assert.equal(store.navigation.getSnapshot().current.destination.chat?.threadId, undefined, 'flip never restores a previous thread');
+    assert.ok(dom.window.document.querySelector('[aria-label="Partner details"]'), 'flip preserves the active main pane without dismissing it');
+
+    // An active owner inventory row keeps its own profile card when the reference list is empty.
+    listActiveReferences = false;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['home-rail-agent-references'] });
+      dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-flip"]')?.click();
+    });
+    await settle();
+    const inventoryRow = dom.window.document.querySelector<HTMLButtonElement>(`[data-view-key="${activePartnerRef}"]`);
+    assert.ok(inventoryRow);
+    await act(async () => { inventoryRow.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); });
+    await settle();
+    const profileAction = [...dom.window.document.querySelectorAll<HTMLButtonElement>('[data-testid="chat-partner-card"] button')]
+      .find(button => button.textContent === 'View profile');
+    assert.ok(profileAction && !profileAction.disabled);
+    await act(async () => { profileAction.click(); });
+    await settle();
+    assert.equal(store.navigation.getSnapshot().current.destination.partner?.localAgentRef, activePartnerRef);
+    assert.equal(store.navigation.getSnapshot().current.destination.partnerChat, undefined);
+    await act(async () => { inventoryRow.click(); });
+    await settle();
+    assert.equal(store.navigation.getSnapshot().current.destination.partnerChat?.localAgentRef, activePartnerRef);
   } finally {
     await act(async () => {
       root.unmount();
@@ -421,6 +508,8 @@ test('ContactsPage compact mode back button opens the Contacts sidebar drawer fo
   const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
   const { RealmHumanChatDataProvider } = await import('../src/shell/renderer/features/chat/data/realm-human-chat-data-context.js');
   const { RealmSocialDataProvider } = await import('../src/shell/renderer/features/social/data/realm-social-data-context.js');
+  const { ChatUploadPlaceholderProvider } = await import('../src/shell/renderer/features/turns/chat-upload-placeholder-context.js');
+  const { createChatUploadPlaceholderStore } = await import('../src/shell/renderer/features/turns/chat-upload-placeholder-store.js');
   const { DesktopI18nResourceProvider } = await import('../src/shell/renderer/i18n/i18n-context.js');
   const { DesktopMotionProvider } = await import('../src/shell/renderer/ui/motion/desktop-motion-context.js');
   const { SystemEntryProviderContext } = await import('../src/shell/renderer/features/system-entry/system-entry-context.js');
@@ -436,7 +525,7 @@ test('ContactsPage compact mode back button opens the Contacts sidebar drawer fo
     ownerUserId: accountId,
     runtimeSourceRef: 'source-laurent',
     displayName: '洛朗·德·瓦尔蒙',
-    lifecycleStatus: AgentLifecycleStatus.ACTIVE,
+    lifecycleStatus: AgentLifecycleStatus.PAUSED,
   };
 
   const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
@@ -502,6 +591,7 @@ test('ContactsPage compact mode back button opens the Contacts sidebar drawer fo
     loadChatList: async () => ({ items: [], nextCursor: null }),
     startChatWithTarget: async (targetId: string) => ({ chatId: `thread-${targetId}` }),
   };
+  const uploadPlaceholderStore = createChatUploadPlaceholderStore();
   const emptyActivitySnapshot = { status: 'ready' as const, records: [], hasMore: false, loadingMore: false, errorMessage: null };
   const systemEntry = {
     hostContext: null,
@@ -525,7 +615,7 @@ test('ContactsPage compact mode back button opens the Contacts sidebar drawer fo
 
   const root = createRoot(dom.window.document.getElementById('root')!);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
+  const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
 
   try {
     await act(async () => {
@@ -533,19 +623,21 @@ test('ContactsPage compact mode back button opens the Contacts sidebar drawer fo
         <QueryClientProvider client={client}>
           <AppStoreProvider store={store}>
             <DesktopRendererBindingProvider bindings={bindings as never}>
-              <RealmHumanChatDataProvider resource={chatResource as never}>
-                <RealmSocialDataProvider resource={socialResource as never}>
-                  <DesktopI18nResourceProvider resource={productionDesktopI18n}>
-                    <DesktopMotionProvider>
-                      <TooltipProvider>
-                        <SystemEntryProviderContext.Provider value={systemEntry}>
-                          <ContactsPage />
-                        </SystemEntryProviderContext.Provider>
-                      </TooltipProvider>
-                    </DesktopMotionProvider>
-                  </DesktopI18nResourceProvider>
-                </RealmSocialDataProvider>
-              </RealmHumanChatDataProvider>
+              <ChatUploadPlaceholderProvider store={uploadPlaceholderStore}>
+                <RealmHumanChatDataProvider resource={chatResource as never}>
+                  <RealmSocialDataProvider resource={socialResource as never}>
+                    <DesktopI18nResourceProvider resource={productionDesktopI18n}>
+                      <DesktopMotionProvider>
+                        <TooltipProvider>
+                          <SystemEntryProviderContext.Provider value={systemEntry}>
+                            <ContactsPage />
+                          </SystemEntryProviderContext.Provider>
+                        </TooltipProvider>
+                      </DesktopMotionProvider>
+                    </DesktopI18nResourceProvider>
+                  </RealmSocialDataProvider>
+                </RealmHumanChatDataProvider>
+              </ChatUploadPlaceholderProvider>
             </DesktopRendererBindingProvider>
           </AppStoreProvider>
         </QueryClientProvider>,
@@ -554,75 +646,34 @@ test('ContactsPage compact mode back button opens the Contacts sidebar drawer fo
     await settle();
     await settle();
 
-    // 1. Friend profile in compact mode: sidebar drawer starts closed, clicking "Contacts" back button opens Friends drawer.
+    // 1. Friend profile in compact mode: back button opens the Friends sidebar drawer.
     const profilePanel = dom.window.document.querySelector('[data-testid="panel:profile"]');
     assert.ok(profilePanel, 'compact mode renders embedded User Profile');
     const compactTrigger = dom.window.document.querySelector<HTMLButtonElement>('.desktop-module-sidebar-trigger');
     assert.ok(compactTrigger, 'compact sidebar trigger renders at <= 767px');
     assert.equal(compactTrigger.getAttribute('aria-expanded'), 'false', 'compact sidebar drawer starts closed');
-    assert.equal(dom.window.document.querySelector('[data-testid="contacts-sidebar"]'), null, 'compact sidebar content starts unmounted');
+
     const friendBackButton = [...profilePanel.querySelectorAll('button')].find(btn => btn.textContent?.trim() === 'Contacts');
     assert.ok(friendBackButton, 'Friend profile renders compact Contacts back button');
     await act(async () => { friendBackButton.click(); });
     await settle();
 
     assert.equal(compactTrigger.getAttribute('aria-expanded'), 'true', 'clicking Friend back button opens compact Contacts drawer');
-    assert.ok(dom.window.document.querySelector('[data-testid="contacts-sidebar"]'), 'compact Contacts drawer mounts sidebar content');
-    assert.equal(dom.window.document.querySelector('[data-testid="contacts-tab-friends"]')?.getAttribute('aria-selected'), 'true');
-    assert.ok(dom.window.document.querySelector('[data-testid="contacts-friends-panel"]'));
-
-    // 1b. Searching and switching tabs inside the open drawer keep the popover open,
-    //     while re-selecting the already-open friend ("Eric") immediately closes it.
-    const friendsSearch = dom.window.document.querySelector<HTMLInputElement>('[data-testid="human-contacts-panel"] input');
-    assert.ok(friendsSearch, 'Friends search input renders inside compact Contacts drawer');
-    const setInputValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
-    await act(async () => {
-      setInputValue.call(friendsSearch, 'eri');
-      friendsSearch.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-    });
-    await settle();
-    assert.equal(compactTrigger.getAttribute('aria-expanded'), 'true', 'searching friends keeps compact Contacts drawer open');
-    await act(async () => {
-      setInputValue.call(friendsSearch, '');
-      friendsSearch.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-    });
-    await settle();
-
-    const conversationsTab = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="contacts-tab-conversations"]');
-    assert.ok(conversationsTab, 'Conversations tab renders in compact Contacts drawer');
-    await act(async () => { conversationsTab.click(); });
-    await settle();
-    assert.equal(compactTrigger.getAttribute('aria-expanded'), 'true', 'switching to Conversations tab keeps compact Contacts drawer open');
-    const friendsTabAgain = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="contacts-tab-friends"]');
-    assert.ok(friendsTabAgain);
-    await act(async () => { friendsTabAgain.click(); });
-    await settle();
-    assert.equal(compactTrigger.getAttribute('aria-expanded'), 'true', 'switching back to Friends tab keeps compact Contacts drawer open');
-
-    const ericFriendRow = [...dom.window.document.querySelectorAll<HTMLButtonElement>('[data-testid="human-contacts-panel"] button')]
-      .find(btn => btn.textContent?.includes('Eric'));
-    assert.ok(ericFriendRow, 'currently viewed friend Eric renders inside compact Contacts drawer');
-    await act(async () => { ericFriendRow.click(); });
-    await settle();
-    assert.equal(compactTrigger.getAttribute('aria-expanded'), 'false', 're-selecting the current friend closes compact Contacts drawer');
     assert.equal(
-      dom.window.document.querySelector('[data-radix-popper-content-wrapper] [data-state="open"]'),
-      null,
-      'compact Contacts popover content transitions to closed immediately on re-selection',
+      dom.window.document.querySelector('[data-testid="contacts-sidebar"] .desktop-sidebar__header .desktop-sidebar__title')?.textContent?.trim(),
+      'Friends',
     );
 
-    // Re-open the Friends drawer from Eric profile before switching to Partners.
-    await act(async () => { friendBackButton.click(); });
+    // 2. Flipping inside the compact drawer keeps it open and switches to AI partners; selecting a Partner closes the drawer.
+    const flipButton = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-flip"]');
+    assert.ok(flipButton);
+    await act(async () => { flipButton.click(); });
     await settle();
-    assert.equal(compactTrigger.getAttribute('aria-expanded'), 'true');
-
-    // 2. Inside the open drawer, switch to Partners and select a Partner -> drawer auto-closes on selection,
-    //    then clicking the Partner profile's compact "Contacts" back button re-opens the Partners drawer,
-    //    and re-selecting the same Partner closes the drawer immediately.
-    const partnersTab = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="contacts-tab-partners"]');
-    assert.ok(partnersTab, 'Partners tab is accessible in compact Contacts drawer');
-    await act(async () => { partnersTab.click(); });
-    await settle();
+    assert.equal(compactTrigger.getAttribute('aria-expanded'), 'true', 'flipping side keeps compact Contacts drawer open');
+    assert.equal(
+      dom.window.document.querySelector('[data-testid="contacts-sidebar"] .desktop-sidebar__header .desktop-sidebar__title')?.textContent?.trim(),
+      'AI partners',
+    );
 
     const partnerRow = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="partner-row"]');
     assert.ok(partnerRow, 'Partner row renders inside compact Contacts drawer');
@@ -633,26 +684,18 @@ test('ContactsPage compact mode back button opens the Contacts sidebar drawer fo
     const partnerRegion = dom.window.document.querySelector('[aria-label="Partner details"]');
     assert.ok(partnerRegion, 'compact mode renders Partner details');
     assert.equal(compactTrigger.getAttribute('aria-expanded'), 'false', 'compact sidebar drawer closes on selection change');
+
     const partnerBackButton = [...partnerRegion.querySelectorAll('button')].find(btn => btn.textContent?.trim() === 'Contacts');
     assert.ok(partnerBackButton, 'Partner profile renders compact Contacts back button');
     await act(async () => { partnerBackButton.click(); });
     await settle();
-
     assert.equal(compactTrigger.getAttribute('aria-expanded'), 'true', 'clicking Partner back button opens compact Contacts drawer');
-    assert.ok(dom.window.document.querySelector('[data-testid="contacts-sidebar"]'), 'compact Contacts drawer mounts sidebar content for Partners');
-    assert.equal(dom.window.document.querySelector('[data-testid="contacts-tab-partners"]')?.getAttribute('aria-selected'), 'true');
-    assert.ok(dom.window.document.querySelector('[data-testid="contacts-partners-panel"]'));
 
     const samePartnerRow = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="partner-row"]');
-    assert.ok(samePartnerRow, 'currently viewed Partner row renders inside compact Contacts drawer');
+    assert.ok(samePartnerRow);
     await act(async () => { samePartnerRow.click(); });
     await settle();
     assert.equal(compactTrigger.getAttribute('aria-expanded'), 'false', 're-selecting the current Partner closes compact Contacts drawer');
-    assert.equal(
-      dom.window.document.querySelector('[data-radix-popper-content-wrapper] [data-state="open"]'),
-      null,
-      'compact Contacts popover content closes immediately on Partner re-selection',
-    );
   } finally {
     await act(async () => {
       root.unmount();

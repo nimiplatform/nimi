@@ -12,7 +12,7 @@ import {
   toAgentReferenceTargetSummary,
   toRecentAgentTargets,
   toAgentTargetSnapshotFromSummary,
-  toHumanFriendTargetsFromSocialSnapshot,
+  toHumanFriendTargets,
   visibleChatRailTargets,
 } from '../src/shell/renderer/features/chat/chat-sidebar-targets.js';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
@@ -26,8 +26,9 @@ test('scrollable rails preserve chronological membership after unread attention 
     id: `user-${index}`, title: `Person ${index}`, source: 'human' as const, canonicalSessionId: `chat-${index}`, unreadCount: 1,
   }));
   const agents = people.map(person => ({ ...person, source: 'agent' as const }));
-  const targets = [...people, ...agents];
-  assert.deepEqual(visibleChatRailTargets(targets, true), people);
+  const friend = { ...people[0]!, id: 'new-friend', canonicalSessionId: '' };
+  const targets = [...people, ...agents, friend];
+  assert.deepEqual(visibleChatRailTargets(targets, true), [...people, friend]);
   assert.deepEqual(visibleChatRailTargets(targets, false), agents);
   const readTargets = targets.map(target => ({ ...target, unreadCount: 0 }));
   for (const side of [true, false]) assert.deepEqual(visibleChatRailTargets(readTargets, side).map(t => t.id), visibleChatRailTargets(targets, side).map(t => t.id));
@@ -146,11 +147,12 @@ test('human target contract collapses multiple chats for the same other user int
 });
 
 test('human sidebar targets include human friends without duplicating existing chat targets', () => {
-  const friendTargets = toHumanFriendTargetsFromSocialSnapshot({
-    friends: [
+  const friendTargets = toHumanFriendTargets([
+      { id: 'user-1', displayName: 'Alice', handle: 'alice' },
       { id: 'user-1', displayName: 'Alice', handle: 'alice' },
       { id: 'user-2', displayName: 'Bob', handle: 'bob', avatarUrl: 'https://example.test/bob.png' },
       { id: 'agent-1', displayName: 'Companion', handle: 'companion', isSource: true },
+      { id: 'former-user', displayName: '', handle: '', isDeleted: true },
       {
         id: 'local-agent:runtime-owned-1',
         displayName: 'Runtime-owned companion',
@@ -159,8 +161,7 @@ test('human sidebar targets include human friends without duplicating existing c
         isSource: false,
       },
       { id: 'source-1', displayName: 'Character source', sourceRef: worldSourceRef('source-1'), isSource: false },
-    ],
-  });
+  ]);
 
   assert.deepEqual(friendTargets.map((target) => target.id), ['user-1', 'user-2']);
   const merged = mergeHumanChatTargetsWithFriendTargets([{

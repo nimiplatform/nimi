@@ -1,15 +1,14 @@
 import './chat-partner-card.css';
 import { PartnerCardContent } from './chat-partner-card-content.js';
 import { useState, type ReactElement } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import { ChatAvatarPopover } from './chat-avatar-popover.js';
 import { useAppStore, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
-import { resolvePartnerForHandle } from '../agents/partner-directory-model.js';
+import { resolvePartnerForHandle, type PartnerDirectoryItem } from '../agents/partner-directory-model.js';
 import { resolveCurrentPartnerSource } from '../source-detail/data/realm-source-detail-data.js';
 
-type Props = {
-  agentHandle: string;
+type Props = ({ agentHandle: string; partner?: never } | { partner: PartnerDirectoryItem; agentHandle?: never }) & {
   name: string;
   avatarUrl?: string | null;
   placement: 'composer' | 'rail';
@@ -22,7 +21,7 @@ export function ChatPartnerAvatarCard(props: Props) {
   const auth = useAppStore(state => state.auth);
   const realm = useAppStore(state => state.runtimeDefaults?.realm.realmBaseUrl ?? '');
   // Account/session/target changes retire the whole transient preview.
-  return <PartnerAvatarCard key={`${auth.user?.id}:${auth.authorizationRevision}:${realm}:${props.agentHandle}`} {...props}
+  return <PartnerAvatarCard key={`${auth.user?.id}:${auth.authorizationRevision}:${realm}:${props.agentHandle ?? props.partner?.localAgentRef}`} {...props}
     accountId={String(auth.user?.id ?? '')} scopeKey={`${realm}:${auth.authorizationRevision}`} authenticated={auth.status === 'authenticated'} />;
 }
 
@@ -32,12 +31,13 @@ function PartnerAvatarCard({ accountId, scopeKey, authenticated, ...props }: Pro
   const bindings = useDesktopRendererBindings();
   const navigation = useHomeNavigation();
   const [open, setOpen] = useState(false);
+  const handle = props.agentHandle;
   const partnerQuery = useQuery({
-    queryKey: ['chat-partner-preview', accountId, scopeKey, props.agentHandle],
-    queryFn: () => resolvePartnerForHandle(bindings.sdk, accountId, props.agentHandle),
-    enabled: open && authenticated && Boolean(accountId && props.agentHandle), staleTime: 15_000, retry: false,
+    queryKey: ['chat-partner-preview', accountId, scopeKey, handle],
+    queryFn: handle ? () => resolvePartnerForHandle(bindings.sdk, accountId, handle) : skipToken,
+    enabled: open && authenticated && Boolean(accountId && handle), staleTime: 15_000, retry: false,
   });
-  const partner = authenticated && !partnerQuery.isError ? partnerQuery.data?.partner : undefined;
+  const partner = authenticated ? (props.partner ?? (!partnerQuery.isError ? partnerQuery.data?.partner : undefined)) : undefined;
   const source = useQuery({
     queryKey: ['partner-current-source', accountId, scopeKey, partner?.localAgentRef, partner?.sourceRef],
     queryFn: () => resolveCurrentPartnerSource(bindings.sdk.realm(), partner!.sourceRef!),

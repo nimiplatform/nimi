@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 import React, { type ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -8,15 +9,22 @@ import { AgentLifecycleStatus } from '@nimiplatform/sdk/runtime/wire-types';
 import { initI18n, changeLocale } from '../src/shell/renderer/i18n/index.js';
 import { DesktopRendererBindingProvider } from '../src/shell/renderer/renderer/binding-context.js';
 import type { DesktopCanonicalRendererBindings } from '../src/shell/renderer/renderer/contract.js';
-import { PartnerDirectoryRow } from '../src/shell/renderer/features/agents/partner-directory-row.js';
 import { PartnerArtwork } from '../src/shell/renderer/features/agents/partner-media.js';
 import type { PartnerDirectoryItem } from '../src/shell/renderer/features/agents/partner-directory-model.js';
 
 (globalThis as { React?: typeof React }).React = React;
+registerHooks({
+  load(url, context, nextLoad) {
+    return url.endsWith('.css')
+      ? { format: 'module', shortCircuit: true, source: '' }
+      : nextLoad(url, context);
+  },
+});
+const { PartnerDirectoryRow } = await import('../src/shell/renderer/features/agents/partner-directory-row.js');
 type Source = NonNullable<ComponentProps<typeof PartnerArtwork>['source']>;
 const sourceRef = { kind: 'personaCharacter' as const, id: 'character', ownerAccountId: 'owner', worldId: 'world', sourceHash: 'a'.repeat(64) };
 const partner: PartnerDirectoryItem = { localAgentRef: 'local-agent:a', runtimeSourceRef: 'source-a', displayName: '桑禾',
-  lifecycle: AgentLifecycleStatus.ACTIVE, sourceReady: true, sourceRef, createdAt: '2026-10-01T00:00:00Z' };
+  lifecycle: AgentLifecycleStatus.SUSPENDED, sourceReady: true, sourceRef, createdAt: '2026-10-01T00:00:00Z' };
 const source: Source = { sourceRef, displayName: '桑禾', worldName: '河津', summary: '桑家染布铺的掌柜', updated: false, preview: { role: null, species: null, topics: [], voice: null },
   media: { assets: { avatar: null, portrait: null, profileCover: null, referenceImage: null, voiceSample: null },
     external: { avatarUrl: 'https://media.example/avatar.webp', portraitUrl: 'https://media.example/portrait.webp', profileCoverUrl: null, referenceImageUrl: null, voiceSampleUrl: null }, unavailableResourceRefs: [] } };
@@ -33,12 +41,13 @@ function renderRow(record = partner, profile: Source | null = source, accountId 
   return document;
 }
 
-test('sidebar renders the character avatar and summary from the shared source cache', () => {
+test('the inventory row displays the character avatar, selected partner and current lifecycle', () => {
   const document = renderRow();
   assert.equal(document.querySelector('img')?.src, 'https://media.example/avatar.webp');
   assert.equal(document.querySelector('img')?.alt, '桑禾');
-  assert.ok(document.body.textContent?.includes('桑家染布铺的掌柜'));
-  assert.equal(document.querySelector('button')?.getAttribute('aria-current'), 'true');
+  assert.ok(document.body.textContent?.includes('桑禾'));
+  assert.ok(document.body.textContent?.includes('已暂停'));
+  assert.equal(document.querySelector('button')?.getAttribute('aria-current'), 'page');
   assert.ok(!document.body.textContent?.includes('创建于'));
 });
 

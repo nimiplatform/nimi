@@ -1,8 +1,8 @@
-import { useRealmSocialData } from '../social/data/realm-social-data-context.js';
-import type { RealmSocialData } from '../social/data/realm-social-data.js';
+import { useDesktopRendererSdk } from '../../renderer/binding-context.js';
+import { loadHumanContactPage } from '../relationship/human-contact-data.js';
 import { useMemo } from 'react';
 import { readMediaDelivery } from '@nimiplatform/kit/features/media/headless';
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { ConversationTargetSummary } from '@nimiplatform/kit/features/chat/headless';
 import type {
@@ -22,17 +22,13 @@ import { useRealmHumanChatData } from './data/realm-human-chat-data-context.js';
 import { useHumanChatList } from './use-human-chat-list.js';
 import { isConversationReply, unreadCompanionReplies } from '../home/home-app-activity-model.js';
 
-type SocialSnapshot = Awaited<ReturnType<RealmSocialData['loadSocialSnapshot']>>;
-
 // @nimi-authority: rule.nimi.desktop.shell-ui.chat-sides
 export function visibleChatRailTargets(
   targets: readonly ConversationTargetSummary[], humanSide: boolean,
 ): ConversationTargetSummary[] {
   // Scrolling bounds the rail, not unread-dependent membership or a selected
   // item inserted into another conversation's chronological position.
-  return targets.filter(target => humanSide
-    ? target.source === 'human' && Boolean(target.canonicalSessionId)
-    : target.source === 'agent');
+  return targets.filter(target => target.source === (humanSide ? 'human' : 'agent'));
 }
 
 // @nimi-authority: rule.nimi.desktop.shell-ui.chat-sides
@@ -73,7 +69,7 @@ export function toHumanFriendTargetSummary(
     return null;
   }
   const record = friend as Record<string, unknown>;
-  if (Object.prototype.hasOwnProperty.call(record, 'isSource')
+  if (record.isDeleted === true || Object.prototype.hasOwnProperty.call(record, 'isSource')
     || record.sourceRef != null
     || record.runtimeSourceRef != null
     || record.localAgentRef != null
@@ -117,15 +113,16 @@ export function toHumanFriendTargetSummary(
   };
 }
 
-export function toHumanFriendTargetsFromSocialSnapshot(
-  snapshot: { friends?: readonly unknown[] } | null | undefined,
+export function toHumanFriendTargets(
+  friends: readonly unknown[],
   options: { unknownTitle?: string } = {},
 ): ConversationTargetSummary[] {
-  const friends = Array.isArray(snapshot?.friends) ? snapshot.friends : [];
-  return friends
-    .map((friend) => toHumanFriendTargetSummary(friend, options))
-    .filter((target): target is ConversationTargetSummary => Boolean(target))
-    .sort((left, right) => left.title.localeCompare(right.title));
+  const targets = new Map<string, ConversationTargetSummary>();
+  for (const friend of friends) {
+    const target = toHumanFriendTargetSummary(friend, options);
+    if (target) targets.set(target.id, target);
+  }
+  return [...targets.values()].sort((left, right) => left.title.localeCompare(right.title));
 }
 
 // @nimi-authority: rule.nimi.desktop.product-surfaces.r031
@@ -231,7 +228,7 @@ export function useChatSidebarData(
   authStatus: AuthStatus,
 ) {
   const realmHumanChatData = useRealmHumanChatData();
-  const realmSocialData = useRealmSocialData();
+  const sdk = useDesktopRendererSdk();
   const { t } = useTranslation();
   const ownerUserId = useAppStore((state) => normalizeText(state.auth.user?.id));
   const realmEnvironmentId = useAppStore((state) => state.auth.user?.realmEnvironmentId);
@@ -248,9 +245,11 @@ export function useChatSidebarData(
     enabled: canRead && Boolean(selectedChatId) && !humanChatsQuery.data?.items.some(chat => chat.id === selectedChatId),
   });
 
-  const socialSnapshotQuery = useQuery({
-    queryKey: ['contacts', realmEnvironmentId, realmBaseUrl, ownerUserId, authorizationRevision],
-    queryFn: async () => realmSocialData.loadSocialSnapshot() as Promise<SocialSnapshot>,
+  const friends = useInfiniteQuery({
+    queryKey: ['contacts', 'rail-friends', realmEnvironmentId, realmBaseUrl, ownerUserId, authorizationRevision],
+    initialPageParam: '',
+    queryFn: ({ pageParam }) => loadHumanContactPage(sdk.realm(), 'friends', pageParam, ''),
+    getNextPageParam: page => page.nextCursor || undefined,
     enabled: canRead,
     staleTime: 30_000,
   });
@@ -264,30 +263,11 @@ export function useChatSidebarData(
       noMessagesFallback: t('Chat.noMessages', { defaultValue: 'No messages yet' }),
       unknownTitle: t('Common.unknown', { defaultValue: 'Unknown' }),
     }));
-    const friendTargets = toHumanFriendTargetsFromSocialSnapshot(socialSnapshotQuery.data, {
+    const friendTargets = toHumanFriendTargets(friends.data?.pages.flatMap(page => page.items) ?? [], {
       unknownTitle: t('Common.unknown', { defaultValue: 'Unknown' }),
     });
     return mergeHumanChatTargetsWithFriendTargets(chatTargets, friendTargets);
-  }, [humanChatsQuery.data, selectedChat.data, socialSnapshotQuery.data, t]);
+  }, [humanChatsQuery.data, selectedChat.data, friends.data, t]);
 
-  const aiTarget = useMemo((): ConversationTargetSummary => ({
-    id: 'ai:assistant',
-    source: 'ai' as const,
-    canonicalSessionId: 'ai:assistant',
-    title: t('Chat.nimiAssistant', { defaultValue: 'Nimi' }),
-    handle: null,
-    bio: null,
-    avatarUrl: null,
-    avatarFallback: 'AI',
-    previewText: null,
-    updatedAt: null,
-    unreadCount: 0,
-    status: 'active' as const,
-    isOnline: null,
-    metadata: {},
-  }), [t]);
-
-  const targets = useMemo(() => [...humanTargets, aiTarget], [humanTargets, aiTarget]);
-  return { targets };
-
+  return { humanTargets, humans: humanChatsQuery, friends };
 }
