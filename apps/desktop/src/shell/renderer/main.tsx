@@ -14,6 +14,7 @@ import './styles.css';
 import '@nimiplatform/storefront-ui/styles.css';
 import './features/world/world-atlas.css';
 import './features/world/world-detail.css';
+import './features/explore/character-discovery.css';
 import './features/source-detail/source-detail-character.css';
 
 const entryModuleLoader = createRendererEntryModuleLoader({

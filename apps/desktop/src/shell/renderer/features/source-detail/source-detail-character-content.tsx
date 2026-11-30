@@ -292,15 +292,14 @@ export function CharacterAboutSection({ source }: { source: SourceDetailData }) 
         {intro ? <CharacterProfileText testId={intro.id} text={intro.text} lines={5} /> : null}
         {disposition ? (
           <div className={intro ? 'border-t border-[var(--nimi-border-subtle)]/75 pt-4' : ''}>
-            <span className="block text-xs font-medium text-[var(--nimi-text-muted)]">
+            <h3 className="text-sm font-semibold tracking-[-0.01em] text-[var(--nimi-text-primary)]">
               {t('SourceDetail.worldCharacter.dispositionLabel', { defaultValue: 'Personality' })}
-            </span>
+            </h3>
             <CharacterProfileText
               testId={disposition.id}
               text={disposition.text}
               lines={4}
-              className="mt-1.5"
-              textClassName="text-[0.9375rem] leading-[1.8] text-[var(--nimi-text-primary)]"
+              className="mt-2"
             />
           </div>
         ) : null}

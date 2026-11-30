@@ -38,6 +38,17 @@
   padding-top: 1.5rem;
 }
 
+.char-gallery-strip {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.char-gallery-strip::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 @keyframes char-voice-wave-pulse {
   0%, 100% { transform: scaleY(0.45); }
   50% { transform: scaleY(1); }

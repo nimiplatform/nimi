@@ -442,6 +442,8 @@
     "galleryClose": "Close preview",
     "galleryPrev": "Previous image",
     "galleryNext": "Next image",
+    "galleryScrollPrev": "Scroll left to view earlier visuals",
+    "galleryScrollNext": "Scroll right to view more visuals",
     "galleryRole": {
       "portrait": "Full portrait",
       "scene_moment": "Story moment",

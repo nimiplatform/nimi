@@ -171,7 +171,6 @@ export function WorldAtlasHero({ worlds, topics = [] }: {
       <div className="world-atlas-hero-actions">
         <button type="button" className="world-atlas-hero-cta" onClick={openWorld} data-testid="world-atlas-hero-cta">
           <span>{t('WorldDetail.discovery.enterWorld')}</span>
-          <ArrowRight size={16} aria-hidden />
         </button>
         {worlds.length > 1 ? <div className="world-atlas-arrows"><button type="button" aria-label={t('World.album.previous')} onClick={() => setActiveWorldId(worlds[(position + worlds.length - 1) % worlds.length]!.id)}><ChevronLeft size={20} /></button><button type="button" aria-label={t('World.album.next')} onClick={() => setActiveWorldId(worlds[(position + 1) % worlds.length]!.id)}><ChevronRight size={20} /></button></div> : null}
       </div>

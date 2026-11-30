@@ -402,3 +402,108 @@ test('favorites distinguish empty, signed-out, and partially unavailable collect
     if ('favoritesPartialError' in props) assert.equal(document.querySelectorAll('[data-testid="world-discovery-card"]').length, 1);
   }
 });
+
+test('world topic rail stays single-row and exposes right-side scroll buttons when overflowing', async () => {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost' });
+  let trackWidth = 600;
+  const trackScrollWidth = 1000;
+  let resizeCallback: ResizeObserverCallback | null = null;
+  class MockResizeObserver {
+    constructor(callback: ResizeObserverCallback) { resizeCallback = callback; }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  Object.defineProperty(dom.window.HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get(this: HTMLElement) { return this.getAttribute('data-testid') === 'world-atlas-topic-filters' ? trackWidth : 0; },
+  });
+  Object.defineProperty(dom.window.HTMLElement.prototype, 'scrollWidth', {
+    configurable: true,
+    get(this: HTMLElement) { return this.getAttribute('data-testid') === 'world-atlas-topic-filters' ? trackScrollWidth : 0; },
+  });
+  const globals = {
+    window: dom.window,
+    document: dom.window.document,
+    navigator: dom.window.navigator,
+    HTMLElement: dom.window.HTMLElement,
+    Element: dom.window.Element,
+    ResizeObserver: MockResizeObserver,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  const previous = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  const { createRoot } = await import('react-dom/client');
+  const root = createRoot(dom.window.document.getElementById('root')!);
+  const topics = [
+    { id: 'history', title: '历史长卷', titleEn: 'History' },
+    { id: 'everyday', title: '市井日常', titleEn: 'Everyday' },
+    { id: 'fantasy', title: '奇幻异域', titleEn: 'Fantasy' },
+    { id: 'arena', title: '热血竞技', titleEn: 'Arena' },
+  ];
+  try {
+    await act(async () => {
+      root.render(
+        <AppStoreProvider store={store}>
+          <WorldCatalogContent
+            worlds={[world]}
+            paging={{ ...paging, hasMore: false }}
+            topics={topics}
+            topicId=""
+            onTopicChange={() => {}}
+            onFavoritesSelect={() => {}}
+          />
+        </AppStoreProvider>,
+      );
+    });
+    const doc = dom.window.document;
+    const nav = doc.querySelector<HTMLElement>('[data-testid="world-atlas-topic-filters"]');
+    assert.ok(nav);
+    nav.scrollBy = (distance: ScrollToOptions | number = {}) => {
+      const left = typeof distance === 'number' ? distance : distance.left ?? 0;
+      nav.scrollLeft = Math.max(0, Math.min(nav.scrollWidth - nav.clientWidth, nav.scrollLeft + left));
+      nav.dispatchEvent(new dom.window.Event('scroll'));
+    };
+    assert.ok(nav.className.includes('flex-nowrap'), 'world topic rail stays single row');
+    assert.ok(nav.className.includes('overflow-x-auto'), 'world topic rail scrolls horizontally');
+
+    const prevButton = () => doc.querySelector<HTMLButtonElement>('button[aria-label="向左浏览专题"]');
+    const nextButton = () => doc.querySelector<HTMLButtonElement>('button[aria-label="向右浏览专题"]');
+    assert.ok(prevButton());
+    assert.ok(nextButton());
+    assert.equal(prevButton()!.disabled, true);
+    assert.equal(nextButton()!.disabled, false);
+    assert.equal(doc.querySelector('.world-topics-fade-left'), null);
+    assert.ok(doc.querySelector('.world-topics-fade-right'));
+
+    await act(async () => { nextButton()!.click(); });
+    assert.equal(nav.scrollLeft, 260);
+    assert.equal(prevButton()!.disabled, false);
+    assert.equal(nextButton()!.disabled, false);
+    assert.ok(doc.querySelector('.world-topics-fade-left'));
+    assert.ok(doc.querySelector('.world-topics-fade-right'));
+
+    await act(async () => { nextButton()!.click(); });
+    assert.equal(nav.scrollLeft, 400);
+    assert.equal(prevButton()!.disabled, false);
+    assert.equal(nextButton()!.disabled, true);
+    assert.equal(doc.querySelector('.world-topics-fade-right'), null);
+
+    await act(async () => { prevButton()!.click(); });
+    assert.equal(nav.scrollLeft, 140);
+    assert.equal(prevButton()!.disabled, false);
+    assert.equal(nextButton()!.disabled, false);
+
+    trackWidth = 1000;
+    nav.scrollLeft = 0;
+    await act(async () => { resizeCallback?.([], {} as ResizeObserver); });
+    assert.equal(prevButton(), null, 'arrows hide when all topics fit');
+    assert.equal(nextButton(), null);
+  } finally {
+    await act(async () => { root.unmount(); });
+    dom.window.close();
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor); else Reflect.deleteProperty(globalThis, key);
+    }
+  }
+});

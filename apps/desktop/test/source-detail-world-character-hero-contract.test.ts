@@ -510,8 +510,10 @@ test('world character overview renders authored biography and dialogue without c
     assert.doesNotMatch(aboutMarkup, /相遇场景|士人交游圈/);
     assert.equal(aboutMarkup.match(/<h2\b/gu)?.length, 1);
     assert.equal(aboutMarkup.match(/<p\b/gu)?.length, 2);
-    assert.match(aboutMarkup, /<p[^>]* data-testid="character-introduction"[^>]*>欧阳德，字崇一，号南野，谥文庄，江西泰和人。<\/p>/u);
-    assert.match(aboutMarkup, /<p[^>]* data-testid="character-disposition"[^>]*>机敏狡黠，口齿锋利而幽默风趣。<\/p>/u);
+    assert.match(aboutMarkup, /<h3[^>]*text-\[var\(--nimi-text-primary\)\][^>]*>性格特点<\/h3>/u);
+    assert.doesNotMatch(aboutMarkup, /性格底色/u);
+    assert.match(aboutMarkup, /<p[^>]* data-testid="character-introduction"[^>]*text-\[var\(--nimi-text-secondary\)\][^>]*>欧阳德，字崇一，号南野，谥文庄，江西泰和人。<\/p>/u);
+    assert.match(aboutMarkup, /<p[^>]* data-testid="character-disposition"[^>]*text-\[var\(--nimi-text-secondary\)\][^>]*>机敏狡黠，口齿锋利而幽默风趣。<\/p>/u);
     const sceneStart = markup.indexOf('data-testid="world-character-meeting-scene"');
     assert.ok(sceneStart > aboutEnd);
     assert.ok(sceneStart < markup.indexOf('data-testid="world-character-dialogue-section"'));

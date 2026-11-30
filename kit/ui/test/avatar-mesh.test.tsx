@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -89,6 +91,52 @@ test('Avatar applies Scheme A soft mesh attribute on neutral fallbacks only and 
 
   expect(fallbackAccent).toBeNull();
   expect(container.querySelector('[data-case="accent"]')?.textContent).toBe('A');
+});
+
+test('Avatar fallback inherits root radius and avoids double-clipping direct mesh monograms', async () => {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+
+  await act(async () => {
+    root?.render(
+      <div>
+        <div data-case="direct"><Avatar alt="Halliday" seed="halliday" /></div>
+        <div data-case="rounded"><Avatar alt="Halliday" seed="halliday" shape="rounded" fallback={null} /></div>
+        <div data-case="custom-fallback"><Avatar alt="Halliday" seed="halliday" fallback={<span>IMG</span>} /></div>
+        <div data-case="with-src"><Avatar alt="Halliday" seed="halliday" src="https://example.test/avatar.png" /></div>
+      </div>,
+    );
+  });
+
+  const directFallback = container.querySelector('[data-case="direct"] [data-nimi-avatar-mesh]');
+  const directRoot = directFallback?.parentElement;
+  expect(directFallback?.className).toContain('rounded-[inherit]');
+  expect(directFallback?.className).toContain('overflow-hidden');
+  expect(directRoot?.className).toContain('overflow-visible');
+  expect(directRoot?.className).toContain('bg-transparent');
+
+  const roundedFallback = container.querySelector('[data-case="rounded"] [data-nimi-avatar-mesh]');
+  expect(roundedFallback?.className).toContain('rounded-[inherit]');
+  expect(roundedFallback?.parentElement?.className).toContain('overflow-visible');
+
+  const customFallback = container.querySelector('[data-case="custom-fallback"] [data-nimi-avatar-mesh]');
+  const customRoot = customFallback?.parentElement;
+  expect(customFallback?.className).toContain('rounded-[inherit]');
+  expect(customRoot?.className).toContain('overflow-hidden');
+
+  const srcRoot = container.querySelector('[data-case="with-src"] > span');
+  expect(srcRoot?.className).toContain('overflow-hidden');
+});
+
+test('avatar mesh stylesheet matches the light and dark preset borders', () => {
+  const stylesCss = fs.readFileSync(path.resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
+  for (const palette of AVATAR_MESH_PALETTES) {
+    const selector = `[data-nimi-avatar-mesh="${palette.id}"] {`;
+    const [, light, dark] = stylesCss.split(selector);
+    expect(light?.split('}')[0]).toContain(`box-shadow: inset 0 0 0 1px ${palette.light.border};`);
+    expect(dark?.split('}')[0]).toContain(`box-shadow: inset 0 0 0 1px ${palette.dark.border};`);
+  }
 });
 
 test('renderAvatarMeshPresetFile fails closed without canvas 2D and encodes a PNG when canvas succeeds', async () => {

@@ -1,0 +1,105 @@
+/* Visual styling for the Discover partners masonry lookbook in Explore.
+   Shares the clean canvas surface and motion discipline of world-atlas.css. */
+
+.character-discovery-surface {
+  --cd-tint: color-mix(in srgb, var(--nimi-surface-panel) 88%, var(--nimi-action-primary-bg) 12%);
+}
+
+.character-poster-grid {
+  --poster-gap: 1rem;
+  column-gap: var(--poster-gap);
+}
+
+.character-poster-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(8, 12, 20, 0) 0%,
+    rgba(8, 12, 20, 0) 56%,
+    rgba(8, 12, 20, 0.36) 78%,
+    rgba(8, 12, 20, 0.78) 100%
+  );
+}
+
+.character-poster-card {
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+}
+
+.character-poster-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.14);
+}
+
+.character-poster-card .character-poster-art {
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.character-poster-card:hover .character-poster-art {
+  transform: scale(1.045);
+}
+
+.character-poster-card .character-poster-cta,
+.character-poster-card .character-poster-reveal {
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.character-poster-card .character-poster-reveal {
+  transform: translateY(-4px);
+}
+
+.character-poster-card:is(:hover, :focus-within) .character-poster-cta,
+.character-poster-card:is(:hover, :focus-within) .character-poster-reveal {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (hover: none) {
+  .character-poster-card .character-poster-reveal {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.character-encounter-trigger {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.character-encounter-trigger:hover {
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+.character-encounter-banner {
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .character-poster-card,
+  .character-poster-card .character-poster-art,
+  .character-poster-card .character-poster-cta,
+  .character-poster-card .character-poster-reveal {
+    transition: none;
+  }
+
+  .character-poster-card:hover,
+  .character-poster-card:hover .character-poster-art,
+  .character-poster-card:is(:hover, :focus-within) .character-poster-cta,
+  .character-poster-card:is(:hover, :focus-within) .character-poster-reveal {
+    transform: none;
+  }
+}
+
+:root[data-nimi-reduced-motion="true"] .character-poster-card,
+:root[data-nimi-reduced-motion="true"] .character-poster-card .character-poster-art,
+:root[data-nimi-reduced-motion="true"] .character-poster-card .character-poster-cta,
+:root[data-nimi-reduced-motion="true"] .character-poster-card .character-poster-reveal {
+  transition: none;
+}
+
+:root[data-nimi-reduced-motion="true"] .character-poster-card:hover,
+:root[data-nimi-reduced-motion="true"] .character-poster-card:hover .character-poster-art,
+:root[data-nimi-reduced-motion="true"] .character-poster-card:is(:hover, :focus-within) .character-poster-cta,
+:root[data-nimi-reduced-motion="true"] .character-poster-card:is(:hover, :focus-within) .character-poster-reveal {
+  transform: none;
+}

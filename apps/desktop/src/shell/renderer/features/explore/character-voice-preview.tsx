@@ -93,6 +93,8 @@ export function useCharacterVoicePreviewPlaying(src: string | null | undefined):
   return playing;
 }
 
+const ICON_ONLY_WAVE_HEIGHTS = [10, 7, 12, 8] as const;
+
 export function CharacterVoicePreviewButton({
   src,
   characterName,
@@ -116,12 +118,11 @@ export function CharacterVoicePreviewButton({
       ? 'border-[var(--nimi-action-primary-bg)] bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)]'
       : 'border-[color-mix(in_srgb,var(--nimi-action-primary-bg)_22%,var(--nimi-border-subtle))] bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_8%,var(--nimi-surface-panel))] text-[var(--nimi-action-primary-bg)] hover:bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_14%,var(--nimi-surface-panel))]')
     : (playing
-      ? 'border-white/20 bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)] shadow-sm'
-      : 'border-white/20 bg-black/70 text-white shadow-sm hover:bg-black/85');
+      ? 'border-white/25 bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)] shadow-md'
+      : 'border-white/25 bg-black/70 text-white shadow-sm hover:bg-black/85');
   const layoutClass = iconOnly
-    ? 'h-8 w-8 justify-center'
+    ? (playing ? 'h-8 gap-1.5 px-2.5' : 'h-8 w-8 justify-center')
     : 'h-8 gap-1.5 px-2.5 text-xs font-semibold';
-  const iconSizeClass = iconOnly ? 'h-3.5 w-3.5' : 'h-3 w-3';
 
   return (
     <button
@@ -140,11 +141,27 @@ export function CharacterVoicePreviewButton({
       }
     >
       {playing ? (
-        <Pause aria-hidden className={`${iconSizeClass} shrink-0`} fill="currentColor" strokeWidth={0} />
+        <Pause aria-hidden className="h-3 w-3 shrink-0" fill="currentColor" strokeWidth={0} />
       ) : (
-        <Play aria-hidden className={`ml-0.5 ${iconSizeClass} shrink-0`} fill="currentColor" strokeWidth={0} />
+        <Play aria-hidden className="ml-0.5 h-3 w-3 shrink-0" fill="currentColor" strokeWidth={0} />
       )}
-      {iconOnly ? null : (
+      {iconOnly ? (
+        playing ? (
+          <span aria-hidden="true" className="flex h-3.5 items-end gap-[2px]">
+            {ICON_ONLY_WAVE_HEIGHTS.map((height, index) => (
+              <span
+                key={index}
+                className="char-voice-wave-bar w-[2px] rounded-full bg-current"
+                style={{
+                  height: `${height}px`,
+                  transformOrigin: 'center bottom',
+                  animation: `char-voice-wave-pulse 0.9s ease-in-out ${index * -0.14}s infinite`,
+                }}
+              />
+            ))}
+          </span>
+        ) : null
+      ) : (
         <span className="leading-none">
           {playing
             ? t('SourceDetail.worldCharacter.voicePause', { defaultValue: 'Pause' })

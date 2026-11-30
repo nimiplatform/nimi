@@ -814,3 +814,126 @@ test('CharacterProfileText only clamps above threshold and tracks resize, expand
     }
   });
 });
+
+test('character gallery hides native scrollbar and reveals directional scroll buttons on overflow', async () => {
+  await withDom(async (dom) => {
+    const callbacks = new Set<() => void>();
+    class MockResizeObserver {
+      private callback: () => void;
+      constructor(cb: () => void) {
+        this.callback = cb;
+      }
+      observe() {
+        callbacks.add(this.callback);
+      }
+      unobserve() {}
+      disconnect() {
+        callbacks.delete(this.callback);
+      }
+    }
+    const previousResizeObserver = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver');
+    Object.defineProperty(globalThis, 'ResizeObserver', {
+      configurable: true,
+      writable: true,
+      value: MockResizeObserver,
+    });
+
+    const { createRoot } = await import('react-dom/client');
+    const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.ts');
+    const { CharacterVisualGallery } = await import('../src/shell/renderer/features/source-detail/source-detail-character-gallery.js');
+    await initI18n();
+    await changeLocale('zh');
+
+    const items = [
+      { id: 'v1', kind: 'portrait', purpose: 'portrait', label: null, delivery: null, externalUrl: 'https://cdn.example.test/1.png', width: 1024, height: 1536 },
+      { id: 'v2', kind: 'referenceImage', purpose: 'scene_moment', label: null, delivery: null, externalUrl: 'https://cdn.example.test/2.png', width: 1024, height: 1536 },
+      { id: 'v3', kind: 'referenceImage', purpose: 'full_body_turnaround', label: null, delivery: null, externalUrl: 'https://cdn.example.test/3.png', width: 1536, height: 1024 },
+      { id: 'v4', kind: 'referenceImage', purpose: 'face_neutral', label: null, delivery: null, externalUrl: 'https://cdn.example.test/4.png', width: 1024, height: 1024 },
+    ];
+
+    const root = createRoot(dom.window.document.getElementById('root')!);
+    try {
+      await act(async () => {
+        root.render(<CharacterVisualGallery characterName="简错" items={items} />);
+      });
+      const document = dom.window.document;
+      const strip = document.querySelector<HTMLDivElement>('[data-testid="world-character-gallery-strip"]');
+      assert.ok(strip, 'gallery strip should render');
+      assert.match(strip.className, /\bchar-gallery-strip\b/, 'gallery strip must apply scrollbar-hiding class');
+
+      // Initially without overflow, neither scroll button is shown.
+      assert.equal(document.querySelector('[data-testid="world-character-gallery-scroll-left"]'), null);
+      assert.equal(document.querySelector('[data-testid="world-character-gallery-scroll-right"]'), null);
+
+      let clientWidth = 1000;
+      let scrollWidth = 1320;
+      let scrollLeft = 0;
+      Object.defineProperty(strip, 'clientWidth', { configurable: true, get: () => clientWidth });
+      Object.defineProperty(strip, 'scrollWidth', { configurable: true, get: () => scrollWidth });
+      Object.defineProperty(strip, 'scrollLeft', {
+        configurable: true,
+        get: () => scrollLeft,
+        set: (value: number) => {
+          scrollLeft = Math.max(0, Math.min(Math.max(0, scrollWidth - clientWidth), value));
+        },
+      });
+      strip.scrollTo = ((options?: ScrollToOptions | number) => {
+        if (typeof options === 'object' && options && typeof options.left === 'number') {
+          strip.scrollLeft = options.left;
+          strip.dispatchEvent(new dom.window.Event('scroll'));
+        }
+      }) as typeof strip.scrollTo;
+
+      await act(async () => {
+        for (const cb of callbacks) cb();
+      });
+
+      const rightBtn = document.querySelector<HTMLButtonElement>('[data-testid="world-character-gallery-scroll-right"]');
+      assert.ok(rightBtn, 'right scroll button should appear when strip overflows');
+      assert.equal(rightBtn.getAttribute('aria-label'), '向右查看更多设定图');
+      assert.equal(document.querySelector('[data-testid="world-character-gallery-scroll-left"]'), null);
+
+      // Clicking right scrolls to the end (320px overflow fits within one 720px viewport step).
+      await act(async () => { rightBtn.click(); });
+      assert.equal(scrollLeft, 320);
+      assert.equal(document.querySelector('[data-testid="world-character-gallery-scroll-right"]'), null);
+      const leftBtn = document.querySelector<HTMLButtonElement>('[data-testid="world-character-gallery-scroll-left"]');
+      assert.ok(leftBtn, 'left scroll button should appear once scrolled right');
+      assert.equal(leftBtn.getAttribute('aria-label'), '向左查看更多设定图');
+
+      // Clicking left returns to the start.
+      await act(async () => { leftBtn.click(); });
+      assert.equal(scrollLeft, 0);
+      assert.equal(document.querySelector('[data-testid="world-character-gallery-scroll-left"]'), null);
+      assert.ok(document.querySelector('[data-testid="world-character-gallery-scroll-right"]'));
+
+      // Switching character resets scrollLeft back to 0.
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('[data-testid="world-character-gallery-scroll-right"]')?.click();
+      });
+      assert.equal(scrollLeft, 320);
+      await act(async () => {
+        root.render(<CharacterVisualGallery characterName="另一位角色" items={items} />);
+      });
+      assert.equal(scrollLeft, 0);
+      assert.equal(document.querySelector('[data-testid="world-character-gallery-scroll-left"]'), null);
+      assert.ok(document.querySelector('[data-testid="world-character-gallery-scroll-right"]'));
+
+      // Widening the viewport so all visuals fit hides both scroll buttons.
+      clientWidth = 1400;
+      await act(async () => {
+        for (const cb of callbacks) cb();
+      });
+      assert.equal(document.querySelector('[data-testid="world-character-gallery-scroll-left"]'), null);
+      assert.equal(document.querySelector('[data-testid="world-character-gallery-scroll-right"]'), null);
+    } finally {
+      await act(async () => { root.unmount(); });
+      await changeLocale('en');
+      if (previousResizeObserver) {
+        Object.defineProperty(globalThis, 'ResizeObserver', previousResizeObserver);
+      } else {
+        Reflect.deleteProperty(globalThis, 'ResizeObserver');
+      }
+    }
+  });
+});

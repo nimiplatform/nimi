@@ -1,24 +1,13 @@
 import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react';
 import { useHomeListPosition } from '../../app-shell/providers/use-home-list-position.js';
 import { useTranslation } from 'react-i18next';
-import {
-  Bookmark,
-  Compass,
-  Flame,
-  Grid2X2,
-  Heart,
-  House,
-  Landmark,
-  Leaf,
-  Orbit,
-  Search,
-  Smile,
-  Sparkles,
-} from 'lucide-react';
 import { Button, EmptyState, LoadingSkeleton, NimiText, ScrollArea, SearchField, Surface } from '@nimiplatform/kit/ui';
 import { WorldAlbumCard, WorldAtlasHero, WorldDiscoveryCard, type WorldAtlasTopic } from './world-atlas.js';
 import { type WorldListItem } from './world-list-model';
 import { selectWorldDiscoverySlots, selectWorldSpotlight } from './world-list-catalog-model.js';
+import { WORLD_TOPIC_ICONS, WorldTopicsRail } from './world-topics-rail.js';
+
+export { WORLD_TOPIC_ICONS };
 
 export function WorldsLoadingSkeleton({ embedded = false }: { embedded?: boolean }) {
   const { t } = useTranslation();
@@ -43,19 +32,6 @@ export type WorldCatalogPaging = {
   totalCount: number; hasMore: boolean; loadingMore: boolean; loadMoreFailed: boolean;
   offlineIncomplete: boolean; onLoadMore: () => void;
 };
-
-export const WORLD_TOPIC_ICONS = {
-  history: Landmark,
-  everyday: House,
-  fantasy: Sparkles,
-  future: Orbit,
-  ecology: Leaf,
-  journey: Compass,
-  mystery: Search,
-  romance: Heart,
-  comedy: Smile,
-  arena: Flame,
-} as const;
 
 export function WorldCatalogContent({ worlds, paging, embedded = false, searchQuery, onSearchQueryChange, railFlap, headerLeading, headerTrailing, topics = [], topicId = '', onTopicChange, topicsFailed = false, onRetryTopics, loading = false, error = false, offline = false, onRetry, favorites = false, onFavoritesSelect, favoritesUnavailable, favoritesPartialError = false, leadWorlds = [], pendingLeadIds = new Set(), spotlightLoading = false, spotlightError = false, onRetrySpotlight }: {
   worlds: WorldListItem[]; paging: WorldCatalogPaging; embedded?: boolean;
@@ -111,7 +87,18 @@ export function WorldCatalogContent({ worlds, paging, embedded = false, searchQu
       </div>
       <ScrollArea className="min-h-0 flex-1" viewportRef={viewport} viewportClassName="world-atlas-viewport bg-transparent" contentClassName="world-atlas-body">
         {browse ? spotlightWorlds.length > 0 ? <WorldAtlasHero worlds={spotlightWorlds} topics={topics} /> : spotlightLoading ? <div className="world-atlas-hero" aria-busy="true"><div className="world-atlas-hero-art"><LoadingSkeleton lines={5} label={t('World.loading')} /></div></div> : spotlightError ? <WorldsLoadError embedded offline={offline} onRetry={onRetrySpotlight} /> : null : null}
-        {onTopicChange ? <nav className="world-atlas-filters" aria-label={t('World.topics')}><button type="button" aria-pressed={!topicId && !favorites} onClick={() => onTopicChange('')}><Grid2X2 size={16} />{t('World.allTopics')}</button>{onFavoritesSelect ? <button type="button" aria-pressed={favorites} onClick={onFavoritesSelect}><Bookmark size={16} />{t('World.favorites.title')}</button> : null}{topics.map((topic) => { const Icon = WORLD_TOPIC_ICONS[topic.id as keyof typeof WORLD_TOPIC_ICONS] ?? Compass; return <button key={topic.id} type="button" data-topic-id={topic.id} aria-pressed={!favorites && topicId === topic.id} onClick={() => onTopicChange(topic.id)}><Icon size={16} />{topicTitle(topic)}</button>; })}</nav> : null}
+        {onTopicChange ? (
+          <WorldTopicsRail
+            topics={topics}
+            selectedTopicId={topicId}
+            allLabel={t('World.allTopics')}
+            onTopicChange={onTopicChange}
+            favorites={favorites}
+            onFavoritesSelect={onFavoritesSelect}
+            testId="world-atlas-topic-filters"
+            className="world-atlas-filters-rail"
+          />
+        ) : null}
         {favoritesUnavailable ? <EmptyState title={t(favoritesUnavailable)} /> : (loading || waitingForSpotlight) && !discoverySlots.length && !error ? (
           <WorldsLoadingSkeleton embedded />
         ) : error ? (

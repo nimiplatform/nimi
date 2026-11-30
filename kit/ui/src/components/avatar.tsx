@@ -60,8 +60,15 @@ export function Avatar({
   fallback,
 }: AvatarProps) {
   const palette = tone === 'neutral' ? resolveAvatarMeshPalette(seed ?? alt, meshPalette) : null;
+  const usesDirectMeshMonogram = !src && palette !== null && fallback == null;
   return (
-    <AvatarPrimitive.Root className={cn(avatarVariants({ size, shape, tone }), className)}>
+    <AvatarPrimitive.Root
+      className={cn(
+        avatarVariants({ size, shape, tone }),
+        usesDirectMeshMonogram && 'overflow-visible bg-transparent',
+        className,
+      )}
+    >
       {src ? (
         <AvatarPrimitive.Image
           src={src}
@@ -72,7 +79,7 @@ export function Avatar({
       <AvatarPrimitive.Fallback
         data-nimi-avatar-mesh={palette?.id}
         className={cn(
-          'flex h-full w-full select-none items-center justify-center font-semibold tracking-[-0.02em]',
+          'flex h-full w-full select-none items-center justify-center overflow-hidden rounded-[inherit] font-semibold tracking-[-0.02em]',
           fallbackClassName,
         )}
         delayMs={src ? 600 : undefined}

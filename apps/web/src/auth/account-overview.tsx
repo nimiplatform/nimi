@@ -14,21 +14,31 @@ import {
   Copy,
   Info,
   Monitor,
+  Square,
+  Pencil,
   RefreshCw,
   Search,
   ShieldCheck,
+  Sparkles,
   TriangleAlert,
   UsersRound,
+  Volume2,
   X,
 } from 'lucide-react';
 import { fetchDirectoryPage, isRecord, readProductSummary } from '../pages/hosted-directory-data.js';
+import { editorialSlugs } from '../pages/catalog-slugs.js';
 import { publicStorefrontDirectory } from '../pages/storefront/web-storefront-api.js';
 import { createWebBrowserRealm } from './browser-realm.js';
 import { AccountAvatar, AccountFeedback } from './account-center-layout.js';
 import { accountCenterCopy, type AccountCopyKey } from './account-center-copy.js';
 import { accountHandle } from './account-center-model.js';
+import {
+  ONBOARDING_FEATURED_APPS,
+  ONBOARDING_VOICE_COMPANIONS,
+} from './account-onboarding-showcase.js';
 import { withLocaleQuery } from '../landing/config/landing-links.js';
 import { useCopyFeedback } from '../landing/components/use-copy-command.js';
+import { useVoiceSample } from '../landing/components/story/use-voice-sample.js';
 import {
   detectVisitorPlatform,
   NIMI_MACOS_DOWNLOAD_URL,
@@ -194,15 +204,143 @@ function resolveAppSceneBadge(app: HostedWebAppEntry, locale: 'zh' | 'en'): stri
   return null;
 }
 
+function OnboardingVoicePreview({ locale }: { locale: 'zh' | 'en' }) {
+  const c = copyForLocale(locale);
+  const homeHref = withLocaleQuery('/home', locale);
+  const [companionIndex, setCompanionIndex] = useState(0);
+  const voice = useVoiceSample();
+  const voiceCompanions = ONBOARDING_VOICE_COMPANIONS[locale];
+  const currentCompanion = voiceCompanions[companionIndex] ?? voiceCompanions[0]!;
+  const isPlayingVoice = voice.playingUrl === currentCompanion.voiceUrl;
+
+  return (
+    <aside className="ac-welcome-stage-visual" aria-label={c('overviewStageBadge')}>
+      <img
+        src={currentCompanion.backdropSrc}
+        alt=""
+        className="ac-stage-backdrop"
+        decoding="async"
+      />
+      <div className="ac-stage-scrim" aria-hidden="true" />
+
+      <div className="ac-stage-top">
+        <span className="ac-stage-badge">
+          <Sparkles size={13} aria-hidden="true" />
+          <span>{c('overviewStageBadge')}</span>
+        </span>
+
+        <div
+          className="ac-stage-switcher"
+          role="group"
+          aria-label={c('overviewStageSwitchAria')}
+        >
+          {voiceCompanions.map((item, idx) => {
+            const active = idx === companionIndex;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`ac-stage-avatar-btn${active ? ' is-active' : ''}`}
+                aria-pressed={active}
+                aria-label={`${item.name} · ${item.world}`}
+                onClick={() => {
+                  if (!active) {
+                    voice.stop();
+                    setCompanionIndex(idx);
+                  }
+                }}
+              >
+                <img src={item.avatarSrc} alt="" width={30} height={30} decoding="async" />
+                {active ? <span className="ac-stage-avatar-name">{item.name}</span> : null}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="ac-stage-portrait-wrap">
+        {currentCompanion.isCutout ? (
+          <img
+            src={currentCompanion.portraitSrc}
+            alt={currentCompanion.name}
+            className="ac-stage-cutout"
+            decoding="async"
+          />
+        ) : (
+          <div className="ac-stage-portrait-frame">
+            <img
+              src={currentCompanion.portraitSrc}
+              alt={currentCompanion.name}
+              decoding="async"
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="ac-stage-voice-card">
+        <div className="ac-stage-voice-head">
+          <div className="ac-stage-voice-meta">
+            <div className="ac-stage-voice-title-row">
+              <strong>{currentCompanion.name}</strong>
+              <span className="ac-stage-world-pill">{currentCompanion.world}</span>
+            </div>
+            <small>{currentCompanion.role}</small>
+          </div>
+
+          <button
+            type="button"
+            className={`ac-stage-play-btn${isPlayingVoice ? ' is-playing' : ''}`}
+            onClick={() => voice.toggle(currentCompanion.voiceUrl)}
+          >
+            {isPlayingVoice ? (
+              <>
+                <Square size={14} aria-hidden="true" />
+                <span className="ac-stage-eq" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <span>{c('overviewStageStop')}</span>
+              </>
+            ) : (
+              <>
+                <Volume2 size={14} aria-hidden="true" />
+                <span>{c('overviewStageListen')}</span>
+                <small>{currentCompanion.duration}</small>
+              </>
+            )}
+          </button>
+        </div>
+
+        <blockquote className="ac-stage-quote">{currentCompanion.quote}</blockquote>
+
+        {voice.failedUrl === currentCompanion.voiceUrl ? (
+          <p className="ac-stage-audio-error" role="alert">
+            {c('overviewStageAudioError')}
+          </p>
+        ) : null}
+
+        <Link className="ac-stage-explore-link" to={homeHref}>
+          <Compass size={14} aria-hidden="true" />
+          <span>{c('overviewStageExploreWorlds')}</span>
+          <ArrowRight size={14} aria-hidden="true" />
+        </Link>
+      </div>
+    </aside>
+  );
+}
+
 export function InstallNimiPanel({
   platform,
   locale,
   compact = false,
+  variant = 'panel',
   showAllPlatformsLink = true,
 }: {
   platform: DetectedPlatform;
   locale: 'zh' | 'en';
   compact?: boolean;
+  variant?: 'panel' | 'hero';
   showAllPlatformsLink?: boolean;
 }) {
   const c = copyForLocale(locale);
@@ -227,20 +365,32 @@ export function InstallNimiPanel({
           ? c('overviewScopeLinux')
           : c('overviewScopeGeneric');
 
+  const panelClassName = [
+    'ac-install-panel',
+    compact ? 'ac-install-panel--compact' : '',
+    variant === 'hero' ? 'ac-install-panel--hero' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <div className={`ac-install-panel${compact ? ' ac-install-panel--compact' : ''}`}>
+    <div className={panelClassName}>
       <p id={scopeId} className="ac-install-scope">{scopeText}</p>
       {platform === 'windows' ? (
-        <p id={warningId} className="ac-install-warning">
-          <TriangleAlert size={16} aria-hidden="true" />
-          <span>{c('overviewWinWarning')}</span>
-        </p>
+        <div id={warningId} className="ac-install-warning">
+          <TriangleAlert size={15} aria-hidden="true" />
+          <p>
+            <strong>{c('overviewWinWarningTitle')}</strong>
+            {locale === 'zh' ? '：' : ': '}
+            <span>{c('overviewWinWarning')}</span>
+          </p>
+        </div>
       ) : null}
       <div className="ac-actions ac-install-actions">
         {platform === 'macos' ? (
           <>
             <a
-              className="ac-button ac-button--pill"
+              className="ac-button ac-button--pill ac-button--hero-download"
               href={NIMI_MACOS_DOWNLOAD_URL}
               aria-describedby={scopeId}
             >
@@ -257,7 +407,7 @@ export function InstallNimiPanel({
         ) : platform === 'windows' ? (
           <>
             <a
-              className="ac-button ac-button--pill"
+              className="ac-button ac-button--pill ac-button--hero-download"
               href={NIMI_WINDOWS_DOWNLOAD_URL}
               aria-describedby={`${scopeId} ${warningId}`}
             >
@@ -273,7 +423,7 @@ export function InstallNimiPanel({
           </>
         ) : platform === 'mobile' ? (
           <>
-            <button type="button" className="ac-button ac-button--pill" onClick={() => void copyDesktopLink()}>
+            <button type="button" className="ac-button ac-button--pill ac-button--hero-download" onClick={() => void copyDesktopLink()}>
               {copiedLink ? <Check size={16} aria-hidden="true" /> : <Clipboard size={16} aria-hidden="true" />}
               <span>{c(copiedLink ? 'overviewCopiedDesktopLink' : 'overviewCopyDesktopLink')}</span>
             </button>
@@ -289,7 +439,7 @@ export function InstallNimiPanel({
           </>
         ) : (
           showAllPlatformsLink ? (
-            <Link className="ac-button ac-button--pill" to={downloadHref}>
+            <Link className="ac-button ac-button--pill ac-button--hero-download" to={downloadHref}>
               <ArrowDownToLine size={16} aria-hidden="true" />
               <span>{c('overviewGoDownload')}</span>
             </Link>
@@ -334,6 +484,7 @@ export function AccountOverviewView({
   const twoFactor = user.isTwoFactorEnabled === true;
   const homeHref = withLocaleQuery('/home', locale);
   const appsHref = withLocaleQuery('/apps', locale);
+  const featuredApps = ONBOARDING_FEATURED_APPS[locale];
 
   const availableCategories = useMemo(() => {
     const present = new Map<string, HostedWebAppEntry>();
@@ -680,135 +831,214 @@ export function AccountOverviewView({
         </div>
       ) : null}
 
-      <section className="ac-hero-card ac-onboarding-hero" aria-labelledby="ac-onboarding-title">
-        <ol className="ac-stepper" aria-label={c('navGroupStart')}>
-          <li className="ac-step is-done">
-            <span className="ac-step-dot" aria-hidden="true">
-              <Check size={12} />
-            </span>
-            <span>{c('overviewStep1')}</span>
-          </li>
-          <li className="ac-step is-current" aria-current="step">
-            <span className="ac-step-dot" aria-hidden="true">2</span>
-            <span>{c('overviewStep2')}</span>
-          </li>
-          <li className="ac-step">
-            <span className="ac-step-dot" aria-hidden="true">3</span>
-            <span>{c('overviewStep3')}</span>
-          </li>
-        </ol>
+      <section className="ac-welcome-stage" aria-labelledby="ac-onboarding-title">
+        <div className="ac-welcome-copy">
+          <div className="ac-welcome-identity-bar">
+            <div className="ac-welcome-identity-person">
+              <AccountAvatar user={user} size="normal" />
+              <div className="ac-welcome-identity-meta">
+                <span className="ac-welcome-ready-tag">
+                  <span className="ac-welcome-ready-dot" aria-hidden="true" />
+                  <span>{c('overviewReadyBadge')}</span>
+                </span>
+                <div className="ac-welcome-handle-row">
+                  {handle ? (
+                    <>
+                      <button
+                        type="button"
+                        className="ac-welcome-handle-chip"
+                        onClick={() => void copyUsername()}
+                        aria-label={`${c('copy')} @${handle}`}
+                      >
+                        <span>@{handle}</span>
+                        {copiedHandle ? (
+                          <Check size={13} aria-hidden="true" />
+                        ) : (
+                          <Copy size={13} aria-hidden="true" />
+                        )}
+                      </button>
+                      <span className="sr-only" role="status" aria-live="polite">
+                        {copiedHandle ? c('copied') : copyHandleFailed ? c('copyFailed') : ''}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="ac-welcome-handle-plain">{displayName}</span>
+                  )}
+                </div>
+              </div>
+            </div>
 
-        <div className="ac-hero-header">
-          <span className="ac-pill ac-pill--brand">
-            {c('overviewReadyBadge')}
-            {handle ? ` · @${handle}` : ''}
-          </span>
-          <h1 id="ac-onboarding-title" tabIndex={-1}>
-            {c('overviewHeroTitle')}
-            {locale === 'en' ? ' ' : ''}
-            {displayName}
-          </h1>
-          <p className="ac-hero-lead">{c('overviewHeroLead')}</p>
+            <Link className="ac-welcome-profile-link" to="/account/profile">
+              <Pencil size={13} aria-hidden="true" />
+              <span>{c('overviewProfileQuickAction')}</span>
+            </Link>
+          </div>
+          {copyHandleFailed ? (
+            <p className="ac-feedback ac-feedback--error" role="alert">
+              {c('copyFailed')}
+            </p>
+          ) : null}
+
+          <div className="ac-hero-header">
+            <h1 id="ac-onboarding-title" tabIndex={-1}>
+              {c('overviewHeroTitle')}
+              {locale === 'en' ? ' ' : ''}
+              {displayName}
+            </h1>
+            <p className="ac-hero-lead">{c('overviewHeroLead')}</p>
+          </div>
+
+          <ol className="ac-welcome-journey" aria-label={c('navGroupStart')}>
+            <li className="ac-welcome-step is-done">
+              <span className="ac-welcome-step-dot" aria-hidden="true">
+                <Check size={11} />
+              </span>
+              <span>{c('overviewStep1')}</span>
+            </li>
+            <li className="ac-welcome-step is-current" aria-current="step">
+              <span className="ac-welcome-step-dot" aria-hidden="true">2</span>
+              <span>{c('overviewStep2')}</span>
+            </li>
+            <li className="ac-welcome-step">
+              <span className="ac-welcome-step-dot" aria-hidden="true">3</span>
+              <span>{c('overviewStep3')}</span>
+            </li>
+          </ol>
+
+          <InstallNimiPanel platform={platform} locale={locale} variant="hero" />
+
+          <div className="ac-welcome-footnote">
+            <span>{c('overviewAlreadyInstalled')}</span>
+            <Link className="ac-text-link" to="/account/runtime">
+              <span>{c('overviewBindLink')}</span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          </div>
         </div>
 
-        <InstallNimiPanel platform={platform} locale={locale} />
+        <OnboardingVoicePreview locale={locale} />
+      </section>
 
-        <div className="ac-hero-footnote">
-          <span>{c('overviewAlreadyInstalled')}</span>
-          <Link className="ac-text-link" to="/account/runtime">
-            <span>{c('overviewBindLink')}</span>
+      <section className="ac-preview-shelf" aria-labelledby="ac-apps-shelf-title">
+        <header className="ac-shelf-header">
+          <div className="ac-shelf-title-group">
+            <h2 id="ac-apps-shelf-title">{c('overviewAppsShelfTitle')}</h2>
+            <p>{c('overviewAppsShelfSubtitle')}</p>
+          </div>
+          <Link className="ac-shelf-more-link" to={appsHref}>
+            <Blocks size={15} aria-hidden="true" />
+            <span>{c('overviewAppsShelfMore')}</span>
             <ArrowRight size={14} aria-hidden="true" />
           </Link>
+        </header>
+
+        <div className="ac-preview-grid">
+          {featuredApps.map((app) => (
+            <Link
+              key={app.id}
+              to={withLocaleQuery(`/apps/${editorialSlugs[app.id]}`, locale)}
+              className="ac-preview-card"
+            >
+              <div className="ac-preview-thumb">
+                <img
+                  src={app.previewImageSrc}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <div className="ac-preview-body">
+                <div className="ac-preview-app-head">
+                  <img
+                    src={app.iconSrc}
+                    alt=""
+                    width={34}
+                    height={34}
+                    className="ac-preview-app-icon"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <div className="ac-preview-app-title">
+                    <strong>{app.name}</strong>
+                    <span>{app.categoryTag}</span>
+                  </div>
+                </div>
+                <p className="ac-preview-summary">{app.summary}</p>
+                <div className="ac-preview-foot">
+                  <span>{c('overviewAppDetails')}</span>
+                  <ArrowRight size={14} aria-hidden="true" />
+                </div>
+              </div>
+            </Link>
+          ))}
         </div>
       </section>
 
-      <section className="ac-next-section" aria-labelledby="ac-while-downloading">
-        <h2 id="ac-while-downloading" className="ac-section-kicker">{c('overviewWhileDownloading')}</h2>
-        <div className="ac-overview-grid">
-          <article className="ac-section ac-overview-card">
-            <div className="ac-identity-compact">
-              <AccountAvatar user={user} />
-              <div className="ac-identity-compact-body">
-                <h3>{c('overviewClaimTitle')}</h3>
-                <small>{displayName}{handle ? ` · @${handle}` : ''}</small>
-              </div>
+      <section className="ac-journey-strip" aria-labelledby="ac-journey-title">
+        <h2 id="ac-journey-title" className="ac-journey-heading">
+          {c('overviewJourneyTitle')}
+        </h2>
+        <ol className="ac-journey-cards">
+          <li className="ac-journey-item">
+            <span className="ac-journey-num" aria-hidden="true">01</span>
+            <div>
+              <strong>{c('overviewJourneyStep1Title')}</strong>
+              <p>{c('overviewJourneyStep1Body')}</p>
             </div>
-            <p>{c('overviewClaimBody')}</p>
-            <div className="ac-actions ac-card-actions">
-              <Link className="ac-button ac-button--secondary ac-button--pill ac-button--small" to="/account/profile">
-                {c('edit')}
-              </Link>
-              {handle ? (
-                <>
-                  <button
-                    type="button"
-                    className="ac-text-button"
-                    onClick={() => void copyUsername()}
-                  >
-                    {copiedHandle ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                    <span>{c(copiedHandle ? 'copied' : 'copy')}</span>
-                  </button>
-                  <span className="sr-only" role="status" aria-live="polite">
-                    {copiedHandle ? c('copied') : copyHandleFailed ? c('copyFailed') : ''}
-                  </span>
-                </>
-              ) : null}
+          </li>
+          <li className="ac-journey-item">
+            <span className="ac-journey-num" aria-hidden="true">02</span>
+            <div>
+              <strong>{c('overviewJourneyStep2Title')}</strong>
+              <p>{c('overviewJourneyStep2Body')}</p>
             </div>
-            {copyHandleFailed ? <p className="ac-feedback ac-feedback--error" role="alert">{c('copyFailed')}</p> : null}
-          </article>
+          </li>
+          <li className="ac-journey-item">
+            <span className="ac-journey-num" aria-hidden="true">03</span>
+            <div>
+              <strong>{c('overviewJourneyStep3Title')}</strong>
+              <p>{c('overviewJourneyStep3Body')}</p>
+            </div>
+          </li>
+        </ol>
+      </section>
 
-          <article className="ac-section ac-overview-card">
-            <div className="ac-identity-compact">
-              <span className="ac-overview-card-icon" aria-hidden="true">
-                <Compass size={20} />
+      <footer className="ac-quiet-footer">
+        <div className="ac-quiet-footer-group">
+          {pendingReceivedCount && pendingReceivedCount > 0 ? (
+            <Link to="/account/friends?view=received" className="ac-quiet-footer-alert">
+              <UsersRound size={14} aria-hidden="true" />
+              <span>
+                {pendingReceivedCount} {c('overviewPendingRequests')}
               </span>
-              <div className="ac-identity-compact-body">
-                <h3>{c('overviewExploreTitle')}</h3>
-                <small>Nimi Home &amp; Apps</small>
-              </div>
-            </div>
-            <p>{c('overviewExploreBody')}</p>
-            <div className="ac-actions ac-card-actions">
-              <Link className="ac-button ac-button--secondary ac-button--pill ac-button--small" to={homeHref}>
-                <Compass size={15} aria-hidden="true" />
-                <span>{c('overviewExploreHome')}</span>
-              </Link>
-              <Link className="ac-button ac-button--secondary ac-button--pill ac-button--small" to={appsHref}>
-                <Blocks size={15} aria-hidden="true" />
-                <span>{c('overviewExploreApps')}</span>
-              </Link>
-            </div>
-          </article>
-        </div>
-      </section>
-
-      <div className="ac-status-strip">
-        <div className="ac-status-strip-item">
-          <ShieldCheck size={16} aria-hidden="true" />
-          <span>
-            {c('overviewStatusSecurity')}
-            <span className={`ac-state${twoFactor ? ' is-enabled' : ''}`}>
-              {c('twoFactor')} · {c(twoFactor ? 'enabled' : 'notEnabled')}
-            </span>
-          </span>
-          <Link className="ac-text-link" to="/account/security">{c('overviewStatusManage')}</Link>
-        </div>
-        <div className="ac-status-strip-item">
-          <UsersRound size={16} aria-hidden="true" />
-          <span>
-            {c('overviewStatusPeople')}
-            {pendingReceivedCount && pendingReceivedCount > 0 ? (
-              <span className="ac-badge">{pendingReceivedCount}</span>
+              <ArrowRight size={13} aria-hidden="true" />
+            </Link>
+          ) : (
+            <Link to="/account/friends" className="ac-quiet-footer-link">
+              <UsersRound size={15} aria-hidden="true" />
+              <span>{c('overviewStatusPeople')}</span>
+            </Link>
+          )}
+          <Link to="/account/security" className="ac-quiet-footer-link">
+            <ShieldCheck size={15} aria-hidden="true" />
+            <span>{c('overviewStatusSecurity')}</span>
+            {twoFactor ? (
+              <span className="ac-quiet-footer-pill">{c('twoFactor')} · {c('enabled')}</span>
             ) : null}
-          </span>
-          <Link
-            className="ac-text-link"
-            to={pendingReceivedCount && pendingReceivedCount > 0 ? '/account/friends?view=received' : '/account/friends'}
-          >
-            {c('overviewStatusView')}
           </Link>
         </div>
-      </div>
+
+        <div className="ac-quiet-footer-group">
+          <Link to={homeHref} className="ac-quiet-footer-link">
+            <Compass size={15} aria-hidden="true" />
+            <span>{c('overviewExploreHome')}</span>
+          </Link>
+          <Link to={appsHref} className="ac-quiet-footer-link">
+            <Blocks size={15} aria-hidden="true" />
+            <span>{c('overviewExploreApps')}</span>
+          </Link>
+        </div>
+      </footer>
     </div>
   );
 }

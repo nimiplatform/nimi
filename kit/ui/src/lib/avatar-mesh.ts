@@ -43,7 +43,7 @@ export const AVATAR_MESH_PALETTES: readonly AvatarMeshPalette[] = [
       glowB: 'rgba(191, 219, 254, 0.72)',
       glowC: 'rgba(224, 242, 254, 0.58)',
       ink: '#1E40AF',
-      border: 'rgba(29, 78, 216, 0.12)',
+      border: 'rgba(29, 78, 216, 0.06)',
     },
     dark: {
       base: '#132544',
@@ -51,7 +51,7 @@ export const AVATAR_MESH_PALETTES: readonly AvatarMeshPalette[] = [
       glowB: 'rgba(56, 189, 248, 0.36)',
       glowC: 'rgba(30, 58, 138, 0.48)',
       ink: '#DBEAFE',
-      border: 'rgba(191, 219, 254, 0.16)',
+      border: 'rgba(191, 219, 254, 0.12)',
     },
   },
   {
@@ -66,7 +66,7 @@ export const AVATAR_MESH_PALETTES: readonly AvatarMeshPalette[] = [
       glowB: 'rgba(153, 246, 228, 0.68)',
       glowC: 'rgba(186, 230, 253, 0.58)',
       ink: '#0F5E59',
-      border: 'rgba(15, 118, 110, 0.12)',
+      border: 'rgba(15, 118, 110, 0.06)',
     },
     dark: {
       base: '#0E2E2E',
@@ -74,7 +74,7 @@ export const AVATAR_MESH_PALETTES: readonly AvatarMeshPalette[] = [
       glowB: 'rgba(34, 211, 238, 0.34)',
       glowC: 'rgba(17, 94, 89, 0.46)',
       ink: '#CCFBF1',
-      border: 'rgba(153, 246, 228, 0.16)',
+      border: 'rgba(153, 246, 228, 0.12)',
     },
   },
   {
@@ -89,7 +89,7 @@ export const AVATAR_MESH_PALETTES: readonly AvatarMeshPalette[] = [
       glowB: 'rgba(254, 205, 211, 0.68)',
       glowC: 'rgba(254, 243, 199, 0.58)',
       ink: '#9A3412',
-      border: 'rgba(194, 65, 12, 0.12)',
+      border: 'rgba(194, 65, 12, 0.06)',
     },
     dark: {
       base: '#3A1F14',
@@ -97,7 +97,7 @@ export const AVATAR_MESH_PALETTES: readonly AvatarMeshPalette[] = [
       glowB: 'rgba(251, 113, 133, 0.36)',
       glowC: 'rgba(154, 52, 18, 0.46)',
       ink: '#FFEDD5',
-      border: 'rgba(254, 215, 170, 0.16)',
+      border: 'rgba(254, 215, 170, 0.12)',
     },
   },
   {
@@ -112,7 +112,7 @@ export const AVATAR_MESH_PALETTES: readonly AvatarMeshPalette[] = [
       glowB: 'rgba(167, 243, 208, 0.68)',
       glowC: 'rgba(217, 249, 157, 0.50)',
       ink: '#166534',
-      border: 'rgba(21, 128, 61, 0.12)',
+      border: 'rgba(21, 128, 61, 0.06)',
     },
     dark: {
       base: '#112E22',
@@ -120,7 +120,7 @@ export const AVATAR_MESH_PALETTES: readonly AvatarMeshPalette[] = [
       glowB: 'rgba(45, 212, 191, 0.34)',
       glowC: 'rgba(22, 101, 52, 0.46)',
       ink: '#DCFCE7',
-      border: 'rgba(187, 247, 208, 0.16)',
+      border: 'rgba(187, 247, 208, 0.12)',
     },
   },
   {
@@ -135,7 +135,7 @@ export const AVATAR_MESH_PALETTES: readonly AvatarMeshPalette[] = [
       glowB: 'rgba(254, 205, 211, 0.68)',
       glowC: 'rgba(253, 230, 138, 0.46)',
       ink: '#9D174D',
-      border: 'rgba(190, 24, 93, 0.12)',
+      border: 'rgba(190, 24, 93, 0.06)',
     },
     dark: {
       base: '#381529',
@@ -143,7 +143,7 @@ export const AVATAR_MESH_PALETTES: readonly AvatarMeshPalette[] = [
       glowB: 'rgba(251, 113, 133, 0.36)',
       glowC: 'rgba(157, 23, 77, 0.46)',
       ink: '#FCE7F3',
-      border: 'rgba(251, 207, 232, 0.16)',
+      border: 'rgba(251, 207, 232, 0.12)',
     },
   },
   {
@@ -158,7 +158,7 @@ export const AVATAR_MESH_PALETTES: readonly AvatarMeshPalette[] = [
       glowB: 'rgba(253, 186, 116, 0.64)',
       glowC: 'rgba(254, 240, 138, 0.52)',
       ink: '#92400E',
-      border: 'rgba(180, 83, 9, 0.12)',
+      border: 'rgba(180, 83, 9, 0.06)',
     },
     dark: {
       base: '#36240D',
@@ -166,7 +166,7 @@ export const AVATAR_MESH_PALETTES: readonly AvatarMeshPalette[] = [
       glowB: 'rgba(245, 158, 11, 0.34)',
       glowC: 'rgba(146, 64, 14, 0.46)',
       ink: '#FEF3C7',
-      border: 'rgba(253, 230, 138, 0.16)',
+      border: 'rgba(253, 230, 138, 0.12)',
     },
   },
   {
@@ -181,7 +181,7 @@ export const AVATAR_MESH_PALETTES: readonly AvatarMeshPalette[] = [
       glowB: 'rgba(191, 219, 254, 0.68)',
       glowC: 'rgba(224, 231, 255, 0.58)',
       ink: '#3730A3',
-      border: 'rgba(67, 56, 202, 0.12)',
+      border: 'rgba(67, 56, 202, 0.06)',
     },
     dark: {
       base: '#1B204A',
@@ -189,7 +189,7 @@ export const AVATAR_MESH_PALETTES: readonly AvatarMeshPalette[] = [
       glowB: 'rgba(96, 165, 250, 0.36)',
       glowC: 'rgba(55, 48, 163, 0.46)',
       ink: '#E0E7FF',
-      border: 'rgba(199, 210, 254, 0.16)',
+      border: 'rgba(199, 210, 254, 0.12)',
     },
   },
   {
@@ -204,7 +204,7 @@ export const AVATAR_MESH_PALETTES: readonly AvatarMeshPalette[] = [
       glowB: 'rgba(203, 213, 225, 0.66)',
       glowC: 'rgba(219, 234, 254, 0.56)',
       ink: '#1E293B',
-      border: 'rgba(51, 65, 85, 0.13)',
+      border: 'rgba(51, 65, 85, 0.07)',
     },
     dark: {
       base: '#1B2538',
@@ -212,7 +212,7 @@ export const AVATAR_MESH_PALETTES: readonly AvatarMeshPalette[] = [
       glowB: 'rgba(100, 116, 139, 0.38)',
       glowC: 'rgba(51, 65, 85, 0.46)',
       ink: '#E2E8F0',
-      border: 'rgba(203, 213, 225, 0.16)',
+      border: 'rgba(203, 213, 225, 0.12)',
     },
   },
 ] as const;

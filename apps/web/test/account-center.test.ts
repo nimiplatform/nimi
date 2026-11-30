@@ -378,8 +378,14 @@ test('unbound account overview guides new desktop users with honest Beta disclos
     assert.ok(macHtml.includes(`href="${NIMI_MACOS_DOWNLOAD_URL}"`));
     assert.ok(macHtml.includes('href="/account/runtime"'));
     assert.ok(macHtml.includes('href="/account/profile"'));
+    assert.ok(macHtml.includes('href="/account/security"'));
+    assert.ok(macHtml.includes('href="/account/friends"'));
     assert.ok(macHtml.includes(`href="/apps?lang=${locale}"`));
     assert.ok(macHtml.includes(`href="/home?lang=${locale}"`));
+    assert.ok(macHtml.includes(`href="/apps/utopia?lang=${locale}"`), 'Curated visual gallery links directly to app preview pages');
+    assert.ok(macHtml.includes(`/story/app-previews/${locale}/nimi.utopia.webp`), 'Localized app preview thumbnails render in onboarding gallery');
+    assert.ok(macHtml.includes('ac-stage-play-btn'), 'Live companion voice preview button is available immediately on onboarding');
+    assert.ok(!macHtml.includes('两步验证 · 未开启') && !macHtml.includes('Two-step verification · Not enabled'), 'New unbound users are not nagged with an admin-style 2FA warning badge');
 
     const winHtml = renderToStaticMarkup(
       createElement(
@@ -396,6 +402,22 @@ test('unbound account overview guides new desktop users with honest Beta disclos
     const warningIdx = winHtml.indexOf('SmartScreen');
     const exeIdx = winHtml.indexOf(`href="${NIMI_WINDOWS_DOWNLOAD_URL}"`);
     assert.ok(warningIdx > 0 && exeIdx > warningIdx, 'Windows Authenticode/SmartScreen notice must precede direct .exe CTA');
+
+    const enrichedHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        {},
+        createElement(AccountOverviewView, {
+          user: { ...user, isTwoFactorEnabled: true },
+          runtimeStatus: { kind: 'unbound' },
+          pendingReceivedCount: 3,
+          platform: 'macos',
+          locale,
+        }),
+      ),
+    );
+    assert.ok(enrichedHtml.includes('href="/account/friends?view=received"'), 'Pending friend requests remain surfaced in onboarding footer');
+    assert.ok(enrichedHtml.includes('ac-quiet-footer-pill'), 'Enabled 2FA renders as a calm positive indicator');
 
     const mobileHtml = renderToStaticMarkup(
       createElement(

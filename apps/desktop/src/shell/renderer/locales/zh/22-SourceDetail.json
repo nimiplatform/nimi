@@ -414,7 +414,7 @@
     "voicePreviewDuration": "{{seconds}} 秒",
     "voicePlaybackError": "语音试听加载失败",
     "aboutTitle": "关于{{name}}",
-    "dispositionLabel": "性格底色",
+    "dispositionLabel": "性格特点",
     "firstMeetingTitle": "初次相遇",
     "relationshipContext": "（{{context}}）",
     "dialogueRefresh": "再看一段",
@@ -442,6 +442,8 @@
     "galleryClose": "关闭预览",
     "galleryPrev": "上一张",
     "galleryNext": "下一张",
+    "galleryScrollPrev": "向左查看更多设定图",
+    "galleryScrollNext": "向右查看更多设定图",
     "galleryRole": {
       "portrait": "全身定妆",
       "scene_moment": "故事瞬影",

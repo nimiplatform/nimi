@@ -1,9 +1,7 @@
 import { useState, useEffect, useEffectEvent, useMemo, useRef, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { MediaImage } from '@nimiplatform/kit/features/media';
 import { Button, EmptyState, InlineAlert, LoadingSkeleton, NimiText, ScrollArea, SearchField } from '@nimiplatform/kit/ui';
-import { Compass, Grid2X2 } from 'lucide-react';
 import { useAppStore, useHomeDestination, useHomeNavigation } from '../../app-shell/providers/app-store.js';
 import { useHomeListPosition } from '../../app-shell/providers/use-home-list-position.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
@@ -14,15 +12,21 @@ import {
 } from './explore-section-nav.js';
 import { useExploreCatalogQuery } from './explore-catalog-query.js';
 import { characterSourceRefKey } from '../realm-source/realm-source-identity.js';
-import { interleaveCharactersByWorld, readCharacterCatalog } from './character-catalog-data.js';
-import { CharacterVoicePreviewButton, stopCharacterVoicePreview } from './character-voice-preview.js';
+import { interleaveCharactersByWorld, readCharacterCatalog, type CharacterCatalogItem } from './character-catalog-data.js';
+import { stopCharacterVoicePreview } from './character-voice-preview.js';
+import {
+  CharacterEncounterStrip,
+  CharacterMasonryGallery,
+  CharacterTopicsRail,
+  CharacterWorldFilterPopover,
+} from './character-discovery-view.js';
 import { createRealmWorldData } from '../world/data/realm-world-data.js';
-import { WORLD_TOPIC_ICONS, WorldCatalogContent, type WorldCatalogPaging } from '../world/world-list.js';
-import type { WorldAtlasTopic } from '../world/world-atlas.js';
+import { WorldCatalogContent, type WorldCatalogPaging } from '../world/world-list.js';
 import { useWorldAtlasLeadWorlds } from '../world/world-atlas-data.js';
 import { selectWorldCatalogWorlds } from '../world/world-list-catalog-model.js';
 import { WORLD_CATALOG_CONTRACT_VERSION, fetchWorldCatalogPage, worldCatalogQueryKey } from '../world/world-detail-queries.js';
 import { useWorldFavorites } from '../world/use-world-favorites.js';
+import type { WorldListItem } from '../world/world-list-model.js';
 
 // @nimi-authority: rule.nimi.desktop.product-surfaces.r002
 export function ExplorePanel(props: {
@@ -60,10 +64,9 @@ export function ExplorePanel(props: {
   };
   const headerNav = <ExploreSectionNav active={activeView} onSelect={handleViewSelect} />;
   return <div data-testid="panel:explore" className="flex min-h-0 flex-1 flex-col gap-3 px-3 pb-3 pt-2">
-    {props.activeSection === 'worlds' && !characters ? null : <header className="mx-auto flex w-full max-w-[1480px] flex-wrap items-center justify-between gap-3 px-5 pt-1">
-      {headerNav}
-    </header>}
-    {characters ? <CharacterDiscovery /> : <WorldDiscovery headerLeading={headerNav} headerTrailing={null} />}
+    {characters
+      ? <CharacterDiscovery headerLeading={headerNav} />
+      : <WorldDiscovery headerLeading={headerNav} headerTrailing={null} />}
   </div>;
 }
 
@@ -108,8 +111,8 @@ function WorldDiscovery({ headerLeading, headerTrailing }: { headerLeading: Reac
     searchQuery={worldSearchText} onSearchQueryChange={worldSearch => { void navigation.replace({ ...destination, worldSearch }); }} />;
 }
 
-function CharacterDiscovery() {
-  const { t, i18n } = useTranslation();
+function CharacterDiscovery({ headerLeading }: { headerLeading: ReactNode }) {
+  const { t } = useTranslation();
   const bindings = useDesktopRendererBindings();
   const destination = useHomeDestination();
   const navigation = useHomeNavigation();
@@ -118,7 +121,6 @@ function CharacterDiscovery() {
   const bootstrapReady = useAppStore(state => state.bootstrapReady);
   const offline = useAppStore(state => state.offlineTier !== 'L0');
   const realmWorldData = useMemo(() => createRealmWorldData(bindings.sdk), [bindings.sdk]);
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const loadMoreSentinel = useRef<HTMLDivElement>(null);
   const queryText = destination.search ?? '';
   const query = useSearch(queryText);
@@ -126,8 +128,18 @@ function CharacterDiscovery() {
   const selectedTopicId = destination.exploreTopicId ?? '';
   const tooLong = [...query].length > 100;
   const diversifyAcrossWorlds = !query && !selectedWorldId;
+  const hasActiveFilter = Boolean(queryText.trim() || selectedWorldId || selectedTopicId);
+  const [encounterKey, setEncounterKey] = useState<string | null>(null);
+  const [worldSearchText, setWorldSearchText] = useState('');
+  const [pickedWorld, setPickedWorld] = useState<WorldListItem | null>(null);
+  const debouncedWorldSearch = useSearch(worldSearchText);
+  const worldSearch = !offline && worldSearchText.trim() ? debouncedWorldSearch : '';
+  const worldSearchPending = !offline && worldSearchText.trim() !== worldSearch;
 
-  useEffect(() => () => { stopCharacterVoicePreview(); }, []);
+  useEffect(() => {
+    setEncounterKey(null);
+    return stopCharacterVoicePreview;
+  }, [query, selectedWorldId, selectedTopicId]);
 
   const topicsQuery = useQuery({
     queryKey: ['world-topics', WORLD_CATALOG_CONTRACT_VERSION, realmBaseUrl],
@@ -138,8 +150,8 @@ function CharacterDiscovery() {
 
   const worldFilters = { topicId: selectedTopicId || undefined };
   const worldCatalog = useExploreCatalogQuery({
-    queryKey: worldCatalogQueryKey(realmBaseUrl, '', worldFilters),
-    loadPage: cursor => fetchWorldCatalogPage(realmWorldData, '', cursor, worldFilters),
+    queryKey: worldCatalogQueryKey(realmBaseUrl, worldSearch, worldFilters),
+    loadPage: cursor => fetchWorldCatalogPage(realmWorldData, worldSearch, cursor, worldFilters),
     enabled: bootstrapReady && !offline,
     networkOffline: offline,
     staleTime: 30_000,
@@ -160,6 +172,7 @@ function CharacterDiscovery() {
     enabled: bootstrapReady && !tooLong,
     networkOffline: offline,
   });
+
   const items = useMemo(() => {
     const pages = catalog.query.data?.pages ?? [];
     if (!diversifyAcrossWorlds) {
@@ -167,6 +180,7 @@ function CharacterDiscovery() {
     }
     return pages.flatMap(page => interleaveCharactersByWorld(page.items));
   }, [catalog.query.data, diversifyAcrossWorlds]);
+
   const totalCount = catalog.query.data?.pages[0]?.totalCount ?? 0;
   const viewport = useHomeListPosition(
     JSON.stringify(['characters', realmBaseUrl, accountId, query, selectedWorldId, selectedTopicId]),
@@ -193,8 +207,19 @@ function CharacterDiscovery() {
 
   const topics = topicsQuery.data ?? [];
   const worldOptions = worldCatalog.query.data?.pages.flatMap(page => page.items) ?? [];
-  const selectedWorld = worldOptions.find(world => world.id === selectedWorldId);
-  const topicTitle = (topic: WorldAtlasTopic) => (i18n.language.startsWith('zh') ? topic.title : topic.titleEn);
+  const selectedWorld = worldOptions.find(world => world.id === selectedWorldId)
+    ?? (pickedWorld?.id === selectedWorldId ? pickedWorld : undefined);
+  const showWorldFilter = worldOptions.length > 0
+    || Boolean(worldSearchText)
+    || worldCatalog.initialLoading
+    || Boolean(selectedWorldId)
+    || worldCatalog.initialUnavailable
+    || worldCatalog.query.isFetchNextPageError;
+
+  const encounterItem = useMemo(
+    () => (encounterKey ? items.find((item) => characterSourceRefKey(item.sourceRef) === encounterKey) ?? null : null),
+    [encounterKey, items],
+  );
 
   const handleTopicChange = (topicId: string) => {
     void navigation.replace({
@@ -205,157 +230,196 @@ function CharacterDiscovery() {
     });
   };
 
-  return <ScrollArea viewportRef={viewport} className="min-h-0 flex-1" contentClassName="mx-auto max-w-[1480px] space-y-5 px-5 pb-8 pt-2">
-    <header className="flex flex-wrap items-center justify-between gap-4">
-      <div className="flex items-baseline gap-3">
-        <h1 className="text-2xl font-semibold tracking-[-0.02em]">{t('runtimeConfig.partners.discoverPartners')}</h1>
-        {!catalog.initialLoading && !catalog.initialUnavailable && !tooLong ? (
-          <NimiText role="caption" data-testid="explore-character-count">{t('WorldDetail.discovery.peopleCount', { count: totalCount })}</NimiText>
-        ) : null}
-      </div>
-      <div className="flex flex-wrap items-center gap-3">
-        {worldOptions.length > 0 || selectedWorldId ? (
-          <select
-            aria-label={t('World.title')}
-            data-testid="explore-character-world-filter"
-            value={selectedWorldId}
-            onChange={(event) => { void navigation.replace({ ...destination, exploreWorldId: event.target.value || undefined }); }}
-            className="h-9 max-w-[240px] rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3.5 text-sm text-[var(--nimi-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
-          >
-            <option value="">{t('World.allTopics')}</option>
-            {selectedWorldId && !selectedWorld ? (
-              <option value={selectedWorldId}>{items[0]?.worldName || t('World.selectedWorld')}</option>
-            ) : null}
-            {worldOptions.map((option) => (
-              <option key={option.id} value={option.id}>{option.name}</option>
-            ))}
-          </select>
-        ) : null}
-        {worldCatalog.initialUnavailable || worldCatalog.query.isFetchNextPageError ? (
-          <InlineAlert tone="warning" action={worldCatalog.offline ? undefined : <Button size="sm" onClick={() => {
-            if (worldCatalog.query.isFetchNextPageError) void worldCatalog.query.fetchNextPage();
-            else void worldCatalog.query.refetch();
-          }}>{t('Common.retry')}</Button>}>
-            {t(worldCatalog.query.isFetchNextPageError ? 'World.atlas.loadMoreError' : 'World.loadError')}
-          </InlineAlert>
-        ) : worldCatalog.query.hasNextPage ? (
-          <Button size="sm" tone="secondary" disabled={worldCatalog.offline || worldCatalog.query.isFetchingNextPage}
-            loading={worldCatalog.query.isFetchingNextPage} onClick={() => { void worldCatalog.query.fetchNextPage(); }}>
-            {t('World.atlas.loadMore')}
-          </Button>
-        ) : null}
-        <SearchField
-          ref={searchInputRef}
-          className="w-full sm:w-72 min-w-[13rem]"
-          aria-label={t('runtimeConfig.partners.characterSearch')}
-          placeholder={t('runtimeConfig.partners.characterSearch')}
-          value={queryText}
-          maxLength={100}
-          onChange={event => { void navigation.replace({ ...destination, search: event.target.value }); }}
-          onClear={() => { void navigation.replace({ ...destination, search: '' }); }}
-          clearLabel={t('Common.clear')}
-        />
-      </div>
-    </header>
-    {topics.length > 0 ? (
-      <nav className="flex flex-wrap gap-2" aria-label={t('World.topics')} data-testid="explore-character-topic-filters">
-        <button
-          type="button"
-          aria-pressed={!selectedTopicId}
-          onClick={() => handleTopicChange('')}
-          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-semibold transition-[colors,transform] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)] ${
-            !selectedTopicId
-              ? 'bg-[var(--nimi-text-primary)] text-[var(--nimi-surface-canvas)] shadow-sm'
-              : 'bg-[color-mix(in_srgb,var(--nimi-surface-panel)_88%,var(--nimi-action-primary-bg)_12%)] text-[var(--nimi-text-secondary)] hover:text-[var(--nimi-text-primary)]'
-          }`}
-        >
-          <Grid2X2 size={15} />{t('World.anyTopic')}
-        </button>
-        {topics.map((topic) => {
-          const Icon = WORLD_TOPIC_ICONS[topic.id as keyof typeof WORLD_TOPIC_ICONS] ?? Compass;
-          const active = selectedTopicId === topic.id;
-          return (
-            <button
-              key={topic.id}
-              type="button"
-              data-topic-id={topic.id}
-              aria-pressed={active}
-              onClick={() => handleTopicChange(topic.id)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] font-semibold transition-[colors,transform] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)] ${
-                active
-                  ? 'bg-[var(--nimi-text-primary)] text-[var(--nimi-surface-canvas)] shadow-sm'
-                  : 'bg-[color-mix(in_srgb,var(--nimi-surface-panel)_88%,var(--nimi-action-primary-bg)_12%)] text-[var(--nimi-text-secondary)] hover:text-[var(--nimi-text-primary)]'
-              }`}
+  const handleWorldSelect = (worldId: string) => {
+    if (worldId === selectedWorldId) return;
+    setPickedWorld(worldOptions.find(world => world.id === worldId) ?? null);
+    void navigation.replace({
+      ...destination,
+      exploreWorldId: worldId || undefined,
+    });
+  };
+
+  const handleResetFilters = () => {
+    void navigation.replace({
+      ...destination,
+      search: '',
+      exploreWorldId: undefined,
+      exploreTopicId: undefined,
+    });
+  };
+
+  const handleOpenCharacter = (item: CharacterCatalogItem) => {
+    stopCharacterVoicePreview();
+    void navigation.push({ id: 'source-detail', sourceRef: item.sourceRef });
+  };
+
+  const handlePickRandom = () => {
+    if (items.length === 0) return;
+    stopCharacterVoicePreview();
+    const candidates = items.length > 1 && encounterKey
+      ? items.filter((item) => characterSourceRefKey(item.sourceRef) !== encounterKey)
+      : items;
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)] ?? items[0]!;
+    setEncounterKey(characterSourceRefKey(chosen.sourceRef));
+  };
+
+  return (
+    <div
+      data-testid="explore-character-discovery"
+      data-nimi-density="regular"
+      className="character-discovery-surface flex min-h-0 min-w-0 flex-1 flex-col"
+    >
+      <header className="mx-auto flex min-h-16 w-full max-w-[1480px] flex-wrap items-center justify-between gap-4 px-[22px] py-2">
+        <div className="flex min-w-0 items-center gap-5">
+          {headerLeading}
+          {!catalog.initialLoading && !catalog.initialUnavailable && !tooLong ? (
+            <NimiText
+              role="caption"
+              data-testid="explore-character-count"
+              className="shrink-0 whitespace-nowrap border-l border-[color-mix(in_srgb,var(--nimi-text-secondary)_22%,transparent)] pl-5"
             >
-              <Icon size={15} />{topicTitle(topic)}
-            </button>
-          );
-        })}
-      </nav>
-    ) : null}
-    {tooLong ? <InlineAlert tone="warning">{t('runtimeConfig.partners.searchLimit')}</InlineAlert>
-      : catalog.initialLoading ? <LoadingSkeleton lines={5} />
-        : catalog.initialUnavailable ? <InlineAlert tone="warning" action={<Button onClick={() => { void catalog.query.refetch(); }}>{t('Common.retry')}</Button>}>{t('runtimeConfig.partners.charactersUnavailable')}</InlineAlert>
-          : <>{catalog.offline ? <InlineAlert tone="warning">{t('runtimeConfig.partners.charactersOffline')}</InlineAlert> : null}
-            {items.length ? <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" data-testid="explore-character-results">
-              {items.map(item => {
-                const hasPortrait = Boolean(item.portraitMedia || item.portraitUrl);
-                const delivery = hasPortrait ? item.portraitMedia : item.avatarMedia;
-                const externalUrl = hasPortrait ? item.portraitUrl : item.avatarUrl;
-                const imagePurpose = delivery?.images.some((set) => set.purpose === 'detail')
-                  ? 'detail'
-                  : delivery?.images.some((set) => set.purpose === 'hero')
-                    ? 'hero'
-                    : 'avatar';
-                return (
-                  <article
-                    key={characterSourceRefKey(item.sourceRef)}
-                    data-view-key={characterSourceRefKey(item.sourceRef)}
-                    data-visual-slot={hasPortrait ? 'portrait' : 'avatar'}
-                    className="group relative flex flex-col overflow-hidden rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none"
-                  >
-                    <button
-                      type="button"
-                      className="flex flex-1 flex-col text-left transition-transform duration-150 active:scale-[0.985] motion-reduce:transform-none focus-visible:rounded-2xl focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
-                      onClick={() => { stopCharacterVoicePreview(); void navigation.push({ id: 'source-detail', sourceRef: item.sourceRef }); }}
-                    >
-                      <span className="relative block aspect-[3/4] w-full overflow-hidden bg-[color-mix(in_srgb,var(--nimi-surface-panel)_88%,var(--nimi-action-primary-bg)_12%)]">
-                        <MediaImage
-                          delivery={delivery}
-                          externalUrl={externalUrl}
-                          purpose={imagePurpose}
-                          sizes="(min-width: 1280px) 280px, (min-width: 768px) 240px, 50vw"
-                          alt={item.name}
-                          className={`h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transform-none motion-reduce:transition-none ${hasPortrait ? 'object-top' : 'object-[center_20%]'}`}
-                          fallback={item.name.slice(0, 1)}
-                        />
-                      </span>
-                      <span className="flex flex-1 flex-col p-3.5">
-                        <span className="line-clamp-1 break-words text-[16px] font-semibold leading-snug text-[var(--nimi-text-primary)]">{item.name}</span>
-                        <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-[var(--nimi-text-secondary)]">
-                          <span className="max-w-full truncate font-medium">{item.worldName}</span>
-                          {item.role ? <span className="max-w-full truncate rounded-full bg-[var(--nimi-surface-panel)] px-2 py-0.5 text-[11px]">{item.role}</span> : null}
-                        </span>
-                        {item.summary ? <span className="mt-2 line-clamp-2 block text-[13px] leading-relaxed text-[var(--nimi-text-secondary)]">{item.summary}</span> : null}
-                      </span>
-                    </button>
-                    {item.voiceSampleUrl ? (
-                      <div className="absolute right-2.5 top-2.5 z-10">
-                        <CharacterVoicePreviewButton src={item.voiceSampleUrl} characterName={item.name} variant="overlay" />
-                      </div>
-                    ) : null}
-                  </article>
-                );
-              })}
-            </div> : <EmptyState title={t('runtimeConfig.partners.noCharacters')} />}
-            {catalog.query.isFetchNextPageError ? <InlineAlert tone="warning" action={<Button size="sm" tone="secondary" onClick={() => { void catalog.query.fetchNextPage(); }}>{t('Common.retry')}</Button>}>{t('runtimeConfig.partners.moreFailed')}</InlineAlert> : null}
+              {t('WorldDetail.discovery.peopleCount', { count: totalCount })}
+            </NimiText>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {showWorldFilter ? (
+            <CharacterWorldFilterPopover
+              worldOptions={worldOptions}
+              searchText={worldSearchText}
+              onSearchChange={setWorldSearchText}
+              selectedWorldId={selectedWorldId}
+              selectedWorldName={selectedWorld?.name}
+              fallbackWorldName={items[0]?.worldName}
+              loading={worldCatalog.initialLoading || worldSearchPending}
+              hasNextPage={Boolean(worldCatalog.query.hasNextPage)}
+              loadingMore={worldCatalog.query.isFetchingNextPage}
+              offline={worldCatalog.offline}
+              loadError={worldCatalog.initialUnavailable}
+              loadMoreError={worldCatalog.query.isFetchNextPageError}
+              onSelectWorld={handleWorldSelect}
+              onLoadMore={() => { void worldCatalog.query.fetchNextPage(); }}
+              onRetry={() => {
+                if (worldCatalog.query.isFetchNextPageError) void worldCatalog.query.fetchNextPage();
+                else void worldCatalog.query.refetch();
+              }}
+            />
+          ) : null}
+          <SearchField
+            className="w-full min-w-[13rem] sm:w-64"
+            aria-label={t('runtimeConfig.partners.characterSearch')}
+            placeholder={t('runtimeConfig.partners.characterSearch')}
+            value={queryText}
+            maxLength={100}
+            onChange={event => { void navigation.replace({ ...destination, search: event.target.value }); }}
+            onKeyDown={event => { if (event.key === 'Escape' && queryText) void navigation.replace({ ...destination, search: '' }); }}
+            onClear={() => { void navigation.replace({ ...destination, search: '' }); }}
+            clearLabel={t('Common.clear')}
+          />
+        </div>
+      </header>
+
+      <ScrollArea
+        viewportRef={viewport}
+        className="min-h-0 flex-1"
+        contentClassName="mx-auto w-full max-w-[1480px] space-y-5 px-[22px] pb-8 pt-2"
+      >
+        <CharacterTopicsRail
+          topics={topics}
+          selectedTopicId={selectedTopicId}
+          topicsFailed={topicsQuery.isError}
+          offline={offline}
+          onTopicChange={handleTopicChange}
+          onRetryTopics={() => { void topicsQuery.refetch(); }}
+        />
+
+        {tooLong ? (
+          <InlineAlert tone="warning">{t('runtimeConfig.partners.searchLimit')}</InlineAlert>
+        ) : catalog.initialLoading ? (
+          <LoadingSkeleton lines={5} />
+        ) : catalog.initialUnavailable ? (
+          <InlineAlert
+            tone="warning"
+            action={<Button onClick={() => { void catalog.query.refetch(); }}>{t('Common.retry')}</Button>}
+          >
+            {t('runtimeConfig.partners.charactersUnavailable')}
+          </InlineAlert>
+        ) : (
+          <>
+            {catalog.offline ? (
+              <InlineAlert tone="warning">{t('runtimeConfig.partners.charactersOffline')}</InlineAlert>
+            ) : null}
+
+            {!hasActiveFilter && items.length > 0 ? (
+              <CharacterEncounterStrip
+                encounterItem={encounterItem}
+                previewItems={items}
+                canShuffle={items.length > 1}
+                onPickRandom={handlePickRandom}
+                onDismiss={() => {
+                  stopCharacterVoicePreview();
+                  setEncounterKey(null);
+                }}
+                onOpenCharacter={handleOpenCharacter}
+              />
+            ) : hasActiveFilter ? (
+              <div
+                data-testid="explore-character-active-filters"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3.5 py-2 text-xs"
+              >
+                <NimiText role="caption" className="text-[var(--nimi-text-secondary)]">
+                  {t('WorldDetail.discovery.peopleCount', { count: totalCount })}
+                </NimiText>
+                <button
+                  type="button"
+                  data-testid="explore-character-reset-filters"
+                  onClick={handleResetFilters}
+                  className="rounded-full bg-[var(--nimi-surface-panel)] px-3 py-1 text-xs font-semibold text-[var(--nimi-text-primary)] transition-colors hover:bg-[var(--nimi-surface-active)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+                >
+                  {t('runtimeConfig.partners.resetFilters')}
+                </button>
+              </div>
+            ) : null}
+
+            {items.length ? (
+              <CharacterMasonryGallery
+                items={items}
+                hideWorldBadge={Boolean(selectedWorldId)}
+                onOpenCharacter={handleOpenCharacter}
+              />
+            ) : (
+              <EmptyState title={t('runtimeConfig.partners.noCharacters')} />
+            )}
+
+            {catalog.query.isFetchNextPageError ? (
+              <InlineAlert
+                tone="warning"
+                action={(
+                  <Button size="sm" tone="secondary" onClick={() => { void catalog.query.fetchNextPage(); }}>
+                    {t('Common.retry')}
+                  </Button>
+                )}
+              >
+                {t('runtimeConfig.partners.moreFailed')}
+              </InlineAlert>
+            ) : null}
+
             {catalog.query.hasNextPage ? (
               <div ref={loadMoreSentinel} className="flex min-h-10 items-center justify-center py-2" data-testid="explore-characters-load-more">
-                <Button tone="secondary" size="sm" disabled={catalog.offline || catalog.query.isFetchingNextPage} loading={catalog.query.isFetchingNextPage} onClick={() => { void catalog.query.fetchNextPage(); }}>
+                <Button
+                  tone="secondary"
+                  size="sm"
+                  disabled={catalog.offline || catalog.query.isFetchingNextPage}
+                  loading={catalog.query.isFetchingNextPage}
+                  onClick={() => { void catalog.query.fetchNextPage(); }}
+                >
                   {t('runtimeConfig.partners.loadMore')}
                 </Button>
               </div>
             ) : null}
-          </>}
-  </ScrollArea>;
+          </>
+        )}
+      </ScrollArea>
+    </div>
+  );
 }
