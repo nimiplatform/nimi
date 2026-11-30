@@ -1101,6 +1101,22 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
     assert.equal(desktopRepairStatus.readyToOpen, false, 'desktop-only needsRepair must NOT be readyToOpen');
     assert.deepEqual(desktopRepairStatus.cardBadges.map((b) => b.id), ['repair']);
 
+    const suspendedDesktop = makeEntry({
+      appId: desktopOnlyCard.app_id,
+      committedRelease: { version: '1.0.0' },
+      catalogTarget: { version: '1.0.0', policyBlocked: true },
+    });
+    const suspendedStatus = resolveUnifiedAppStatus({
+      appId: desktopOnlyCard.app_id,
+      product: desktopOnlyCard,
+      allEntries: [suspendedDesktop],
+      pending: [],
+      language: 'zh',
+    });
+    assert.equal(suspendedStatus.actionPlan?.primary, null);
+    assert.equal(suspendedStatus.readyToOpen, false);
+    assert.equal(suspendedStatus.stateKind, 'blocked');
+
     const dualRepairStatus = resolveUnifiedAppStatus({
       appId: 'nimi.parentos',
       product: dualCarrierCard,

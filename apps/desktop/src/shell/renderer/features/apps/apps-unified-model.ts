@@ -375,6 +375,8 @@ export function resolveUnifiedAppStatus(input: {
     stateKind = 'repair';
   } else if (activePackageJob) {
     stateKind = 'downloading';
+  } else if (policyBlocked && !webOpenable && !isBundledZhiyu) {
+    stateKind = 'blocked';
   } else if (installed) {
     stateKind = 'installed';
   } else if (isBundledZhiyu) {
@@ -398,7 +400,7 @@ export function resolveUnifiedAppStatus(input: {
   const readyToOpen = !product?.blocked && (
     isRunning
     || runTransition !== null
-    || (installed && !needsRepair)
+    || (installed && actionPlan?.primary?.id === 'launch')
     || isBundledZhiyu
     || webOpenable
   );
