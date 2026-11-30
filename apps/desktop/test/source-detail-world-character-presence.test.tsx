@@ -866,7 +866,7 @@ test('character gallery hides native scrollbar and reveals directional scroll bu
       assert.equal(document.querySelector('[data-testid="world-character-gallery-scroll-right"]'), null);
 
       let clientWidth = 1000;
-      let scrollWidth = 1320;
+      const scrollWidth = 1320;
       let scrollLeft = 0;
       Object.defineProperty(strip, 'clientWidth', { configurable: true, get: () => clientWidth });
       Object.defineProperty(strip, 'scrollWidth', { configurable: true, get: () => scrollWidth });

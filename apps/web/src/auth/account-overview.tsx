@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { Surface } from '@nimiplatform/kit/ui';
 import { storefrontImage, storefrontText, type StorefrontHome } from '@nimiplatform/storefront-ui/core';
 import {
   ArrowDownToLine,
@@ -224,12 +225,14 @@ function OnboardingVoicePreview({ locale }: { locale: 'zh' | 'en' }) {
       <div className="ac-stage-scrim" aria-hidden="true" />
 
       <div className="ac-stage-top">
-        <span className="ac-stage-badge">
+        <Surface as="span" material="glass-thin" padding="none" className="ac-stage-badge">
           <Sparkles size={13} aria-hidden="true" />
           <span>{c('overviewStageBadge')}</span>
-        </span>
+        </Surface>
 
-        <div
+        <Surface
+          material="glass-thin"
+          padding="none"
           className="ac-stage-switcher"
           role="group"
           aria-label={c('overviewStageSwitchAria')}
@@ -255,7 +258,7 @@ function OnboardingVoicePreview({ locale }: { locale: 'zh' | 'en' }) {
               </button>
             );
           })}
-        </div>
+        </Surface>
       </div>
 
       <div className="ac-stage-portrait-wrap">
@@ -277,7 +280,7 @@ function OnboardingVoicePreview({ locale }: { locale: 'zh' | 'en' }) {
         )}
       </div>
 
-      <div className="ac-stage-voice-card">
+      <Surface material="glass-regular" padding="none" className="ac-stage-voice-card">
         <div className="ac-stage-voice-head">
           <div className="ac-stage-voice-meta">
             <div className="ac-stage-voice-title-row">
@@ -325,7 +328,7 @@ function OnboardingVoicePreview({ locale }: { locale: 'zh' | 'en' }) {
           <span>{c('overviewStageExploreWorlds')}</span>
           <ArrowRight size={14} aria-hidden="true" />
         </Link>
-      </div>
+      </Surface>
     </aside>
   );
 }

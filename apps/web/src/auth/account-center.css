@@ -1946,8 +1946,6 @@
   padding: 6px 12px;
   border-radius: 999px;
   background: rgba(12, 18, 30, 0.58);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: #f8fafc;
   font-size: 0.75rem;
@@ -1964,8 +1962,6 @@
   padding: 4px;
   border-radius: 999px;
   background: rgba(12, 18, 30, 0.54);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(255, 255, 255, 0.16);
 }
 .ac-stage-avatar-btn {
@@ -2045,8 +2041,6 @@
   padding: 16px 18px 14px;
   border-radius: 18px;
   background: rgba(11, 17, 29, 0.78);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
   border: 1px solid rgba(255, 255, 255, 0.16);
   display: grid;
   gap: 10px;
@@ -4604,8 +4598,6 @@
   .ac-stage-switcher,
   .ac-stage-voice-card {
     background: #0f172a !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
   }
 }
 
