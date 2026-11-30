@@ -353,7 +353,7 @@ export function CloudConnectorDetailPanel(props: CloudConnectorDetailPanelProps)
                       aria-label={model.showCloudApiKey
                         ? t('Auth.hidePassword', { defaultValue: 'Hide' })
                         : t('Auth.showPassword', { defaultValue: 'Show' })}
-                      className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--nimi-text-muted)] transition-colors hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-action-primary-bg)] focus:outline-none focus:ring-2 focus:ring-[var(--nimi-focus-ring-color)]"
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--nimi-text-muted)] transition-colors hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-action-primary-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
                     >
                       {model.showCloudApiKey ? <EyeOffIcon /> : <EyeIcon />}
                     </button>

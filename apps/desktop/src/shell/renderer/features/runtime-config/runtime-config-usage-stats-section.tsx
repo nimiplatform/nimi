@@ -2,6 +2,7 @@ import type { UsageStatRecord } from '@nimiplatform/sdk/runtime/wire-types';
 import { UsageWindow } from '@nimiplatform/sdk/runtime/wire-types';
 import { useTranslation } from 'react-i18next';
 import { SegmentedControl, Surface, Tooltip, cn } from '@nimiplatform/kit/ui';
+import { FIELD_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { Button } from './runtime-config-primitives.js';
 import { IconButton, RefreshIcon, TOKEN_PANEL_CARD, TOKEN_TEXT_MUTED, TOKEN_TEXT_PRIMARY, TOKEN_TEXT_SECONDARY } from './runtime-config-runtime-page-ui.js';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
@@ -15,7 +16,7 @@ import {
 } from './runtime-config-global-audit-view-model.js';
 
 const FILTER_INPUT_CLASS =
-  'min-h-8 rounded-lg border border-[var(--nimi-border-subtle)] bg-transparent px-2.5 py-1 text-xs text-[var(--nimi-text-primary)] outline-none transition-colors focus:border-[var(--nimi-field-focus)] focus:ring-2 focus:ring-[var(--nimi-focus-ring-color)]';
+  `min-h-8 rounded-lg border border-[var(--nimi-field-border)] bg-transparent px-2.5 py-1 text-xs text-[var(--nimi-text-primary)] transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)] ${FIELD_FOCUS_CLASS_NAME}`;
 
 function StatCard({
   label,

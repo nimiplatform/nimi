@@ -1,7 +1,7 @@
 .human-composer-identity { display: inline-flex; align-items: center; gap: 9px; min-width: 0; max-width: 220px; border-radius: 8px; color: var(--nimi-text-primary); transition: transform 120ms ease; }
 .human-composer-identity:active { transform: scale(0.97); }
 .human-composer-identity > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; font-weight: 500; }
-.human-composer-identity:focus-visible { outline: 2px solid var(--nimi-focus-ring-color); outline-offset: 4px; }
+.human-composer-identity:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--nimi-focus-ring-color); }
 .human-profile-preview { width: min(340px, calc(100vw - 32px)); padding: 0; border-radius: 18px; background: var(--nimi-surface-card); }
 .human-profile-preview-body { padding: 22px; }
 .human-profile-preview-identity { display: flex; align-items: center; gap: 13px; position: relative; }
@@ -15,7 +15,7 @@
 .human-profile-preview-actions button { display: inline-flex; align-items: center; gap: 9px; color: var(--nimi-action-primary-bg); font-size: 0.8125rem; font-weight: 550; transition: transform 120ms ease, opacity 120ms ease; }
 .human-profile-preview-actions button:not(:disabled):active { transform: scale(0.97); }
 .human-profile-preview-more { align-self: flex-start; flex-shrink: 0; }
-.human-profile-preview :is(button, summary):focus-visible { outline: 2px solid var(--nimi-focus-ring-color); outline-offset: 3px; border-radius: 4px; }
+.human-profile-preview :is(button, summary):focus-visible { outline: none; box-shadow: 0 0 0 2px var(--nimi-focus-ring-color); border-radius: 6px; }
 .human-profile-preview button:disabled { opacity: .45; cursor: default; }
 .human-profile-preview-note { margin-top: 12px; color: var(--nimi-text-secondary); font-size: 0.75rem; line-height: 1.65; }
 .human-profile-preview-note button { color: var(--nimi-action-primary-bg); transition: transform 120ms ease; }

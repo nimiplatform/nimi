@@ -119,7 +119,7 @@ export function CharacterWorldFilterPopover({
           type="button"
           aria-label={`${t('World.title')} · ${triggerLabel}`}
           data-testid="explore-character-world-filter"
-          className={`inline-flex h-9 max-w-[220px] items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition-[background-color,border-color,color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)] ${
+          className={`inline-flex h-9 max-w-[220px] items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition-[background-color,border-color,color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] ${
             selectedWorldId
               ? 'border-[color-mix(in_srgb,var(--nimi-action-primary-bg)_45%,var(--nimi-border-subtle))] bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_10%,var(--nimi-surface-card))] text-[var(--nimi-action-primary-bg)]'
               : 'border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-primary)] hover:border-[var(--nimi-border-strong)]'
@@ -316,7 +316,7 @@ export function CharacterEncounterStrip({
           <button
             type="button"
             onClick={() => onOpenCharacter(encounterItem)}
-            className="relative h-24 w-[72px] shrink-0 overflow-hidden rounded-xl bg-[var(--cd-tint)] ring-1 ring-inset ring-black/8 dark:ring-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+            className="relative h-24 w-[72px] shrink-0 overflow-hidden rounded-xl bg-[var(--cd-tint)] ring-1 ring-inset ring-black/8 dark:ring-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
           >
             <MediaImage
               delivery={encounterMedia.delivery}
@@ -370,7 +370,7 @@ export function CharacterEncounterStrip({
                 type="button"
                 data-testid="explore-random-encounter-button"
                 onClick={onPickRandom}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3 text-xs font-medium text-[var(--nimi-text-primary)] transition-[background-color,border-color,transform] hover:border-[var(--nimi-border-strong)] hover:bg-[var(--nimi-surface-active)] active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3 text-xs font-medium text-[var(--nimi-text-primary)] transition-[background-color,border-color,transform] hover:border-[var(--nimi-border-strong)] hover:bg-[var(--nimi-surface-active)] active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
               >
                 <Shuffle size={13} aria-hidden className="text-[var(--nimi-text-secondary)]" />
                 <span>{t('runtimeConfig.partners.anotherEncounter')}</span>
@@ -380,7 +380,7 @@ export function CharacterEncounterStrip({
               type="button"
               data-testid="explore-random-encounter-open"
               onClick={() => onOpenCharacter(encounterItem)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--nimi-action-primary-bg)] px-3.5 text-xs font-semibold text-[var(--nimi-action-primary-text)] transition-[background-color,transform] hover:bg-[var(--nimi-action-primary-bg-hover)] active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--nimi-action-primary-bg)] px-3.5 text-xs font-semibold text-[var(--nimi-action-primary-text)] transition-[background-color,transform] hover:bg-[var(--nimi-action-primary-bg-hover)] active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
             >
               <span>{t('runtimeConfig.partners.meetCardAction')}</span>
               <ArrowRight size={13} aria-hidden />
@@ -390,7 +390,7 @@ export function CharacterEncounterStrip({
               aria-label={t('Common.close')}
               title={t('Common.close')}
               onClick={onDismiss}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--nimi-text-muted)] transition-colors hover:bg-[var(--nimi-surface-active)] hover:text-[var(--nimi-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[var(--nimi-text-muted)] transition-colors hover:bg-[var(--nimi-surface-active)] hover:text-[var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
             >
               <X size={14} aria-hidden />
             </button>
@@ -431,7 +431,7 @@ export function CharacterEncounterStrip({
             type="button"
             data-testid="explore-random-encounter-button"
             onClick={onPickRandom}
-            className="character-encounter-trigger group inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3.5 text-xs font-medium text-[var(--nimi-text-primary)] transition-[background-color,border-color,box-shadow,transform] hover:border-[var(--nimi-border-strong)] active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+            className="character-encounter-trigger group inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3.5 text-xs font-medium text-[var(--nimi-text-primary)] transition-[background-color,border-color,box-shadow,transform] hover:border-[var(--nimi-border-strong)] active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
           >
             <Shuffle
               size={13}

@@ -482,7 +482,7 @@ function LocalDevelopmentAppsDetailView({
           {actionError ? <AppsActionErrorAlert error={actionError} className="mb-5" /> : null}
 
           {activeTab === 'overview' ? (
-            <div role="tabpanel" id="apps-detail-panel-overview" aria-labelledby="apps-detail-tab-overview" tabIndex={0} className="desktop-module-stack rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-2">
+            <div role="tabpanel" id="apps-detail-panel-overview" aria-labelledby="apps-detail-tab-overview" tabIndex={0} className="desktop-module-stack rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
               {previewError ? (
                 <InlineAlert
                   tone="warning"
@@ -576,7 +576,7 @@ function LocalDevelopmentAppsDetailView({
           ) : null}
 
           {activeTab === 'access' ? (
-            <div role="tabpanel" id="apps-detail-panel-access" aria-labelledby="apps-detail-tab-access" tabIndex={0} className="desktop-module-stack rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-2">
+            <div role="tabpanel" id="apps-detail-panel-access" aria-labelledby="apps-detail-tab-access" tabIndex={0} className="desktop-module-stack rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
               <AppsAccessTabSections
                 appId={registration.appId}
                 appAccess={registration.appAccess}
@@ -587,7 +587,7 @@ function LocalDevelopmentAppsDetailView({
           ) : null}
 
           {activeTab === 'ai-models' && aiModelsAvailable ? (
-            <div role="tabpanel" id="apps-detail-panel-ai-models" aria-labelledby="apps-detail-tab-ai-models" tabIndex={0} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-2">
+            <div role="tabpanel" id="apps-detail-panel-ai-models" aria-labelledby="apps-detail-tab-ai-models" tabIndex={0} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
               <AppsAIConfigSection key={entry.identity.appId}
                 appId={identity.appId}
                 appDisplayName={identity.displayName}
@@ -1051,7 +1051,7 @@ function InstalledAppsDetailView({
         <div className="min-w-0">
           {actionError ? <AppsActionErrorAlert error={actionError} className="mb-5" /> : null}
           {activeTab === 'overview' ? (
-            <div role="tabpanel" id="apps-detail-panel-overview" aria-labelledby="apps-detail-tab-overview" tabIndex={0} className="desktop-module-stack rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-2">
+            <div role="tabpanel" id="apps-detail-panel-overview" aria-labelledby="apps-detail-tab-overview" tabIndex={0} className="desktop-module-stack rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
               <AppsOverviewTab
                 sourceEntries={sourceEntries}
                 onRemoveSource={onRemoveSource}
@@ -1078,7 +1078,7 @@ function InstalledAppsDetailView({
                     data-testid="apps-detail-release-notes"
                     className="mt-6 rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-4"
                   >
-                    <summary className="cursor-pointer rounded-sm text-sm font-semibold text-[color:var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1">
+                    <summary className="cursor-pointer rounded-sm text-sm font-semibold text-[color:var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
                       {t('Apps.storefront.releaseNotesTitle')} · {entry.appInfo.version}
                     </summary>
                     <div className="mt-3">
@@ -1117,7 +1117,7 @@ function InstalledAppsDetailView({
           ) : null}
 
           {activeTab === 'access' ? (
-            <div role="tabpanel" id="apps-detail-panel-access" aria-labelledby="apps-detail-tab-access" tabIndex={0} className="desktop-module-stack rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-2">
+            <div role="tabpanel" id="apps-detail-panel-access" aria-labelledby="apps-detail-tab-access" tabIndex={0} className="desktop-module-stack rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
               <AppsAccessTabSections
                 appId={entry.identity.appId}
                 appAccess={declaredAppAccess}
@@ -1128,7 +1128,7 @@ function InstalledAppsDetailView({
           ) : null}
 
           {activeTab === 'ai-models' && aiModelsAvailable ? (
-            <div role="tabpanel" id="apps-detail-panel-ai-models" aria-labelledby="apps-detail-tab-ai-models" tabIndex={0} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-2">
+            <div role="tabpanel" id="apps-detail-panel-ai-models" aria-labelledby="apps-detail-tab-ai-models" tabIndex={0} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
               <AppsAIConfigSection key={entry.identity.appId} appId={entry.identity.appId} appDisplayName={entry.identity.displayName}
                 allowedRoutes={['local', 'cloud']}
                 declaredCapabilityRefs={entry.appInfo?.capabilityContractRefs ?? []}
@@ -1266,7 +1266,7 @@ export function AppSourcesBanner({ entries, onOpenEntry, onRemoveSource, actions
       ) : null}
       {localSources.length > 0 ? (
         <details data-testid="apps-other-development-sources" className={packageSources.length > 0 ? 'mt-2' : ''}>
-          <summary className="cursor-pointer rounded-md text-sm font-medium text-[color:var(--nimi-text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-action-primary-bg)]">
+          <summary className="cursor-pointer rounded-md text-sm font-medium text-[color:var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-action-primary-bg)]">
             {t('Apps.detail.otherDevelopmentSources', { count: localSources.length })}
           </summary>
           <ScrollArea className="mt-3 max-h-64" viewportClassName="overscroll-contain [&>div]:!block" contentClassName="pr-1">

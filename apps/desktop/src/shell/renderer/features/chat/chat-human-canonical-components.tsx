@@ -158,7 +158,7 @@ function createHumanCanonicalTranscriptProps(input: {
       <button
         type="button"
         onClick={() => void input.model.messagesQuery.refetch()}
-        className="rounded-md px-2.5 py-1 text-sm font-medium text-[var(--nimi-action-primary-bg)] transition-[background-color,transform] hover:bg-[var(--nimi-action-ghost-hover)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
+        className="rounded-md px-2.5 py-1 text-sm font-medium text-[var(--nimi-action-primary-bg)] transition-[background-color,transform] hover:bg-[var(--nimi-action-ghost-hover)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
       >
         {input.t('Common.retry')}
       </button>
@@ -169,7 +169,7 @@ function createHumanCanonicalTranscriptProps(input: {
           type="button"
           disabled={input.model.loadingOlderMessages}
           onClick={() => void input.model.loadOlderMessages()}
-          className="rounded-md px-2.5 py-1 text-sm font-medium text-[var(--nimi-action-primary-bg)] transition-[background-color,transform] hover:bg-[var(--nimi-action-ghost-hover)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1 disabled:opacity-50"
+          className="rounded-md px-2.5 py-1 text-sm font-medium text-[var(--nimi-action-primary-bg)] transition-[background-color,transform] hover:bg-[var(--nimi-action-ghost-hover)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] disabled:opacity-50"
         >
           {input.model.olderMessagesError ? input.t('Common.retry') : input.t('Chat.loadEarlierMessages', { defaultValue: 'Load earlier messages' })}
         </button>
@@ -178,7 +178,7 @@ function createHumanCanonicalTranscriptProps(input: {
         <button
           type="button"
           onClick={() => void input.model.acknowledgeRead(input.model.readError!)}
-          className="rounded-md px-2.5 py-1 text-sm font-medium text-[var(--nimi-action-primary-bg)] transition-[background-color,transform] hover:bg-[var(--nimi-action-ghost-hover)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
+          className="rounded-md px-2.5 py-1 text-sm font-medium text-[var(--nimi-action-primary-bg)] transition-[background-color,transform] hover:bg-[var(--nimi-action-ghost-hover)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
         >
           {input.t('Chat.retryReadReceipt', { defaultValue: 'Retry marking as read' })}
         </button>

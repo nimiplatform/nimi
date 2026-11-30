@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FieldShell, Popover, PopoverContent, PopoverTrigger, ScrollArea, cn } from '@nimiplatform/kit/ui';
+import { FIELD_FOCUS_WITHIN_CLASS_NAME, FIELD_TRIGGER_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { Check, ChevronDown, Search } from 'lucide-react';
 
 // ISO 3166-1 alpha-2 values; Intl supplies the localized country/region names.
@@ -133,7 +134,8 @@ export function ProfileCountryField(input: {
             aria-controls={open ? listId : undefined}
             data-testid="profile-country-trigger"
             className={cn(
-              'flex min-h-[var(--nimi-sizing-field-md-height)] w-full items-center justify-between gap-2 rounded-[var(--nimi-radius-field)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] px-3 text-left text-sm text-[var(--nimi-field-text)] transition-colors duration-[var(--nimi-motion-fast)] outline-none enabled:hover:border-[var(--nimi-field-focus)] focus-visible:border-[var(--nimi-field-focus)] focus-visible:ring-[length:var(--nimi-focus-ring-width)] focus-visible:ring-[var(--nimi-focus-ring-color)] disabled:cursor-not-allowed disabled:opacity-[var(--nimi-opacity-disabled)]',
+              'flex min-h-[var(--nimi-sizing-field-md-height)] w-full items-center justify-between gap-2 rounded-[var(--nimi-radius-field)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] px-3 text-left text-sm text-[var(--nimi-field-text)] transition-[border-color,box-shadow,color] duration-[var(--nimi-motion-fast)] disabled:cursor-not-allowed disabled:opacity-[var(--nimi-opacity-disabled)]',
+              FIELD_TRIGGER_FOCUS_CLASS_NAME,
               !value && 'text-[var(--nimi-text-secondary)]',
             )}
           >
@@ -150,7 +152,7 @@ export function ProfileCountryField(input: {
           }}
         >
           <div className="border-b border-[var(--nimi-border-subtle)] p-2">
-            <label className="flex items-center gap-2 rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] px-2.5 py-1.5 text-sm focus-within:border-[var(--nimi-field-focus)]">
+            <label className={cn('flex items-center gap-2 rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] px-2.5 py-1.5 text-sm transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)]', FIELD_FOCUS_WITHIN_CLASS_NAME)}>
               <Search size={14} className="shrink-0 text-[var(--nimi-text-muted)]" aria-hidden="true" />
               <input
                 ref={searchRef}
@@ -164,7 +166,7 @@ export function ProfileCountryField(input: {
                 placeholder={input.searchPlaceholder || input.label}
                 aria-label={input.searchPlaceholder || input.label}
                 data-testid="profile-country-search"
-                className="min-w-0 flex-1 bg-transparent text-sm text-[var(--nimi-field-text)] outline-none placeholder:text-[var(--nimi-field-placeholder)] [&::-webkit-search-cancel-button]:appearance-none"
+                className="min-w-0 flex-1 bg-transparent text-sm text-[var(--nimi-field-text)] outline-none focus:outline-none focus-visible:outline-none placeholder:text-[var(--nimi-field-placeholder)] [&::-webkit-search-cancel-button]:appearance-none"
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'ArrowDown') {

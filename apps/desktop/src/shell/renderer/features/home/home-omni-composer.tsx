@@ -1,5 +1,6 @@
 import { hasElectronInvoke, openShellFileDialog } from '@nimiplatform/kit/shell/renderer/bridge';
-import { Button, Popover, PopoverContent, PopoverTrigger, ScrollArea } from '@nimiplatform/kit/ui';
+import { Button, Popover, PopoverContent, PopoverTrigger, ScrollArea, cn } from '@nimiplatform/kit/ui';
+import { COMPOSER_FOCUS_WITHIN_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import {
   RouteAndSubmitOutcome,
   type RouteAndSubmitInputResponse,
@@ -883,11 +884,15 @@ export function HomeOmniComposer({
           onDrop={handleDropFiles}
           data-testid="home-quick-start-bar"
           data-drag-over={isDragOver ? 'true' : undefined}
-          className={`relative flex min-w-0 flex-col rounded-[26px] border transition-[background-color,border-color,box-shadow] duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--nimi-focus-ring-color)] ${
+          className={cn(
+            'relative flex min-w-0 flex-col rounded-[26px] border outline-none transition-[background-color,border-color,box-shadow] duration-150 [--nimi-composer-elevation-focus:var(--nimi-home-composer-shadow-focus)]',
             isDragOver
-              ? 'border-[var(--nimi-action-primary-bg)] bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_6%,var(--nimi-home-porcelain-card))] shadow-[var(--nimi-home-composer-shadow-focus)]'
-              : 'border-[var(--nimi-border-strong)]/80 bg-[var(--nimi-home-porcelain-card)] shadow-[var(--nimi-home-composer-shadow)]'
-          }`}
+              ? 'border-[var(--nimi-field-focus)] bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_6%,var(--nimi-home-porcelain-card))] shadow-[0_0_0_3px_color-mix(in_srgb,var(--nimi-focus-ring-color)_12%,transparent),var(--nimi-home-composer-shadow-focus)]'
+              : cn(
+                  'border-[var(--nimi-border-strong)]/80 bg-[var(--nimi-home-porcelain-card)] shadow-[var(--nimi-home-composer-shadow)]',
+                  COMPOSER_FOCUS_WITHIN_CLASS_NAME,
+                ),
+          )}
         >
           {/* On-Demand Target & Attachment Pills Row */}
           {hasTopPills ? (
@@ -1024,7 +1029,7 @@ export function HomeOmniComposer({
               placeholder={placeholder}
               aria-label={t('runtimeConfig.overview.quickStart.label')}
               data-testid="home-quick-start-input"
-              className="min-h-[34px] max-h-36 w-full min-w-0 resize-none bg-transparent text-[0.96875rem] leading-6 text-[var(--nimi-text-primary)] placeholder:text-[var(--nimi-text-muted)] focus:outline-none"
+              className="min-h-[34px] max-h-36 w-full min-w-0 resize-none bg-transparent text-[0.96875rem] leading-6 text-[var(--nimi-text-primary)] placeholder:text-[var(--nimi-text-muted)] outline-none focus:outline-none focus-visible:outline-none"
             />
           </div>
 
@@ -1296,7 +1301,7 @@ export function HomeOmniComposer({
                 <button
                   type="button"
                   onClick={() => setTarget((prev) => toggleOmniPartnerMode(prev, attachments))}
-                  className="hidden items-center gap-1.5 rounded-full px-2 py-1 text-[11.5px] text-[var(--nimi-text-muted)] transition-colors hover:bg-[var(--nimi-home-soft-well)] hover:text-[var(--nimi-text-primary)] sm:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-full px-2 py-1 text-[11.5px] text-[var(--nimi-text-muted)] transition-colors hover:bg-[var(--nimi-home-soft-well)] hover:text-[var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] sm:inline-flex"
                   title={t('runtimeConfig.overview.omni.partnerModeHint')}
                 >
                   <kbd className="rounded border border-[var(--nimi-border-subtle)] bg-[var(--nimi-home-soft-well)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--nimi-text-secondary)]">

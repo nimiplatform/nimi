@@ -839,7 +839,7 @@ function PendingSourceCard({
           </span>
           {source.capabilityContractRefs.length > 0 ? (
             <details className="group">
-              <summary className="flex cursor-pointer list-none items-center gap-1 rounded-sm font-medium text-[var(--nimi-text-secondary)] transition-colors hover:text-[var(--nimi-text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)] [&::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none items-center gap-1 rounded-sm font-medium text-[var(--nimi-text-secondary)] transition-colors hover:text-[var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] [&::-webkit-details-marker]:hidden">
                 <ChevronRight size={12} className="shrink-0 transition-transform group-open:rotate-90" aria-hidden="true" />
                 <span>
                   {c.capability} ({source.capabilityContractRefs.length})

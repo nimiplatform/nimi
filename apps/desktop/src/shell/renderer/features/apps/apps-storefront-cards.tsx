@@ -134,7 +134,7 @@ export function AppsDiscoveryGrid({
             type="button"
             data-testid="apps-discover-category-all"
             onClick={() => setCategoryFilter('all')}
-            className={`rounded-full px-3 py-1 text-xs font-medium transition-[colors,transform] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1 ${
+            className={`rounded-full px-3 py-1 text-xs font-medium transition-[colors,transform] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] ${
               categoryFilter === 'all'
                 ? 'bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)]'
                 : 'border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] text-[color:var(--nimi-text-secondary)] hover:text-[color:var(--nimi-text-primary)]'
@@ -148,7 +148,7 @@ export function AppsDiscoveryGrid({
               type="button"
               data-testid={`apps-discover-category-${cat}`}
               onClick={() => setCategoryFilter(cat)}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition-[colors,transform] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1 ${
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-[colors,transform] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] ${
                 categoryFilter === cat
                   ? 'bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)]'
                   : 'border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] text-[color:var(--nimi-text-secondary)] hover:text-[color:var(--nimi-text-primary)]'

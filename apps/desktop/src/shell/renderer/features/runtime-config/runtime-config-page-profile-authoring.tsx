@@ -25,6 +25,7 @@ import type {
 } from '@nimiplatform/sdk/runtime';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
 import { Button, ConfirmDialog, InlineAlert, NimiTabs, ScrollShell, SearchField, SelectField, TextField, type SelectFieldOption } from '@nimiplatform/kit/ui';
+import { FIELD_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { ArrowLeft } from 'lucide-react';
 import { useAppStore } from '../../app-shell/providers/app-store.js';
 import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
@@ -400,7 +401,7 @@ export function AIProfileAuthoringView(props: AIProfileAuthoringViewProps) {
               {availableContracts.map((contract) => (
                 <button key={contract} type="button" disabled={usedCapabilities.has(contract)}
                   data-testid={`ai-profile-authoring-add:${contract}`}
-                  className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3 text-left hover:bg-[var(--nimi-surface-panel)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-field-focus)] disabled:opacity-50"
+                  className="rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3 text-left hover:bg-[var(--nimi-surface-panel)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] disabled:opacity-50"
                   onClick={() => {
                     const next = addRuntimeConfigAIProfileCapability(props.state.draft, props.recipes.filter((recipe) => recipe.capabilityContract === contract));
                     const added = next.capabilities.at(-1);
@@ -1325,7 +1326,7 @@ function PreviewSection(props: {
   if (props.collapsible) {
     return (
       <details className="rounded-xl border border-[var(--nimi-border-subtle)] p-3 text-xs leading-relaxed text-[var(--nimi-text-secondary)]" data-testid={props.testId}>
-        <summary className="cursor-pointer font-semibold text-[var(--nimi-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-field-focus)]">
+        <summary className="cursor-pointer rounded-sm font-semibold text-[var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
           {props.title}
         </summary>
         <div className="mt-3">{props.children}</div>
@@ -1417,7 +1418,7 @@ function AuthoringTextArea(props: {
         spellCheck={false}
         data-authoring-field={props.field}
         onChange={(event) => props.onChange(event.currentTarget.value)}
-        className="w-full rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-field-bg)] p-3 font-mono text-xs text-[var(--nimi-text-primary)] outline-none focus:border-[var(--nimi-field-focus)] focus:ring-2 focus:ring-[var(--nimi-focus-ring-color)]"
+        className={`w-full rounded-xl border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] p-3 font-mono text-xs text-[var(--nimi-text-primary)] transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)] ${FIELD_FOCUS_CLASS_NAME}`}
       />
       {props.hint ? <span className="block font-normal text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-muted)]">{props.hint}</span> : null}
     </label>

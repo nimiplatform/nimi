@@ -201,7 +201,7 @@ export function AppsMediaShowcase({
                 aria-selected={isSelected}
                 data-testid={`apps-media-thumb-${slide.id}`}
                 onClick={() => setActiveIndex(index)}
-                className={`relative aspect-video w-28 shrink-0 overflow-hidden rounded-lg border-2 transition-[border-color,opacity,transform] duration-150 active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1 ${
+                className={`relative aspect-video w-28 shrink-0 overflow-hidden rounded-lg border-2 transition-[border-color,opacity,transform] duration-150 active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] ${
                   isSelected
                     ? 'border-[var(--nimi-action-primary-bg)] ring-1 ring-[var(--nimi-action-primary-bg)]'
                     : 'border-[var(--nimi-border-subtle)] opacity-75 hover:opacity-100'

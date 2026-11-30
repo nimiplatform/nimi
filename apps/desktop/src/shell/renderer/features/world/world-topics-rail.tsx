@@ -102,7 +102,7 @@ export function WorldTopicsRail({
   };
 
   const pillClassName = (active: boolean) =>
-    `world-topics-rail-pill inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-[background-color,color,transform] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)] ${
+    `world-topics-rail-pill inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-[background-color,color,transform] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] ${
       active
         ? 'bg-[var(--nimi-action-primary-bg)] text-[var(--nimi-action-primary-text)] shadow-sm'
         : 'bg-[var(--world-topics-tint)] text-[var(--nimi-text-secondary)] hover:text-[var(--nimi-text-primary)]'
@@ -171,7 +171,7 @@ export function WorldTopicsRail({
             disabled={!scrollState.left}
             aria-label={t('runtimeConfig.partners.scrollTopicsLeft')}
             onClick={() => scrollTrackBy(-SCROLL_STEP_PX)}
-            className="world-topics-rail-arrow inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-secondary)] transition-colors hover:border-[var(--nimi-border-strong)] hover:text-[var(--nimi-text-primary)] disabled:cursor-default disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+            className="world-topics-rail-arrow inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-secondary)] transition-colors hover:border-[var(--nimi-border-strong)] hover:text-[var(--nimi-text-primary)] disabled:cursor-default disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
           >
             <ChevronLeft size={14} aria-hidden />
           </button>
@@ -180,7 +180,7 @@ export function WorldTopicsRail({
             disabled={!scrollState.right}
             aria-label={t('runtimeConfig.partners.scrollTopicsRight')}
             onClick={() => scrollTrackBy(SCROLL_STEP_PX)}
-            className="world-topics-rail-arrow inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-secondary)] transition-colors hover:border-[var(--nimi-border-strong)] hover:text-[var(--nimi-text-primary)] disabled:cursor-default disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+            className="world-topics-rail-arrow inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] text-[var(--nimi-text-secondary)] transition-colors hover:border-[var(--nimi-border-strong)] hover:text-[var(--nimi-text-primary)] disabled:cursor-default disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
           >
             <ChevronRight size={14} aria-hidden />
           </button>

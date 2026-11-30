@@ -44,7 +44,7 @@ export function PageShell({
             as={headingAs}
             role="page-title"
             tabIndex={-1}
-            className="rounded-md font-semibold outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+            className="rounded-md font-semibold outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
           >
             {title}
           </NimiText>

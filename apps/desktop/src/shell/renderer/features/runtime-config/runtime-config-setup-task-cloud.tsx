@@ -269,7 +269,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
           {readyConnectors.map((connector) => (
             <label
               key={connector.connectorRef}
-              className={`flex cursor-pointer items-center gap-3 rounded-[var(--nimi-radius-sm)] border p-3.5 transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--nimi-focus-ring-color)] ${selectedConnectorRef === connector.connectorRef ? 'border-[var(--nimi-action-primary-bg)] bg-[var(--nimi-surface-active)]' : 'border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] hover:border-[var(--nimi-border-strong)]'}`}
+              className={`flex cursor-pointer items-center gap-3 rounded-[var(--nimi-radius-sm)] border p-3.5 transition-colors has-[:focus-visible]:border-[var(--nimi-field-focus)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--nimi-focus-ring-color)] ${selectedConnectorRef === connector.connectorRef ? 'border-[var(--nimi-action-primary-bg)] bg-[var(--nimi-surface-active)]' : 'border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] hover:border-[var(--nimi-border-strong)]'}`}
               data-testid={`runtime-setup-cloud-connector:${connector.connectorRef}`}
             >
               <input
@@ -372,7 +372,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
             return (
               <div
                 key={key}
-                className={`overflow-hidden rounded-[var(--nimi-radius-sm)] border transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--nimi-focus-ring-color)] ${selected ? 'border-[var(--nimi-action-primary-bg)] bg-[var(--nimi-surface-active)]' : 'border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)]'} ${ready ? 'hover:border-[var(--nimi-action-primary-bg)]' : 'border-dashed'}`}
+                className={`overflow-hidden rounded-[var(--nimi-radius-sm)] border transition-colors has-[:focus-visible]:border-[var(--nimi-field-focus)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[var(--nimi-focus-ring-color)] ${selected ? 'border-[var(--nimi-action-primary-bg)] bg-[var(--nimi-surface-active)]' : 'border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)]'} ${ready ? 'hover:border-[var(--nimi-action-primary-bg)]' : 'border-dashed'}`}
                 data-testid={`runtime-setup-cloud-target:${target.label}`}
               >
                 <label className={`flex items-center gap-4 p-3.5 ${ready && !busy ? 'cursor-pointer' : 'cursor-default'}`}>

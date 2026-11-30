@@ -31,7 +31,7 @@
   --nimi-home-porcelain-pill-shadow: 0 4px 14px -4px rgba(15,23,42,0.06);
   --nimi-home-hero-halo: radial-gradient(960px 460px at 50% 42%, rgba(255,255,255,0.48) 0%, transparent 100%);
   --nimi-home-composer-shadow: 0 12px 32px -12px rgba(15,23,42,0.08), 0 1px 3px rgba(15,23,42,0.04);
-  --nimi-home-composer-shadow-focus: 0 14px 36px -12px rgba(15,23,42,0.10), 0 0 0 3px color-mix(in srgb, var(--nimi-action-primary-bg) 12%, transparent);
+  --nimi-home-composer-shadow-focus: 0 14px 36px -12px rgba(15,23,42,0.12), 0 2px 6px rgba(15,23,42,0.05);
   --nimi-home-whisper-surface: color-mix(in srgb, var(--nimi-surface-panel) 84%, transparent);
   --nimi-home-whisper-surface-hover: var(--nimi-surface-panel);
   --nimi-home-whisper-border: var(--nimi-border-subtle);
@@ -49,7 +49,7 @@
   --nimi-home-porcelain-pill-shadow: 0 6px 18px -4px rgba(2,6,23,0.32);
   --nimi-home-hero-halo: radial-gradient(960px 460px at 50% 42%, color-mix(in srgb, var(--nimi-action-primary-bg) 8%, transparent) 0%, transparent 100%);
   --nimi-home-composer-shadow: 0 14px 36px -12px rgba(2,6,23,0.44), 0 2px 8px rgba(2,6,23,0.28);
-  --nimi-home-composer-shadow-focus: 0 16px 40px -12px rgba(2,6,23,0.52), 0 0 0 3px color-mix(in srgb, var(--nimi-action-primary-bg) 22%, transparent);
+  --nimi-home-composer-shadow-focus: 0 16px 40px -12px rgba(2,6,23,0.52), 0 2px 10px rgba(2,6,23,0.34);
   --nimi-home-whisper-surface: color-mix(in srgb, var(--nimi-surface-panel) 84%, transparent);
   --nimi-home-whisper-surface-hover: var(--nimi-surface-panel);
   --nimi-home-whisper-border: var(--nimi-border-subtle);

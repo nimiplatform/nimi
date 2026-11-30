@@ -388,7 +388,7 @@ export function WorldSceneViewer({
                   data-testid="world-scene-media-enlarge"
                   aria-label={t('WorldDetail.discovery.enlargeIllustration', { name: scene.name })}
                   onClick={() => setLightboxAssetId(asset.id)}
-                  className="group relative block aspect-[3/2] w-full cursor-pointer overflow-hidden rounded-[12px] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] text-left transition-transform duration-150 active:scale-[0.985] motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+                  className="group relative block aspect-[3/2] w-full cursor-pointer overflow-hidden rounded-[12px] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] text-left transition-transform duration-150 active:scale-[0.985] motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
                 >
                   <MediaImage
                     delivery={asset.delivery}
@@ -436,7 +436,7 @@ export function WorldSceneViewer({
                   key={target.id}
                   type="button"
                   onClick={() => onSelect(target.id)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3 py-1 text-xs font-medium text-[var(--nimi-text-primary)] transition-[colors,transform] duration-150 hover:border-[color-mix(in_srgb,var(--nimi-action-primary-bg)_45%,var(--nimi-border-subtle))] hover:text-[var(--nimi-action-primary-bg)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3 py-1 text-xs font-medium text-[var(--nimi-text-primary)] transition-[colors,transform] duration-150 hover:border-[color-mix(in_srgb,var(--nimi-action-primary-bg)_45%,var(--nimi-border-subtle))] hover:text-[var(--nimi-action-primary-bg)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
                 >
                   <MapPin size={12} className="text-[var(--nimi-action-primary-bg)]" aria-hidden />
                   <span>{target.name}</span>
@@ -495,7 +495,7 @@ export function WorldSceneViewer({
                       onClose();
                       onViewCharacter(character);
                     }}
-                    className="group flex min-w-0 cursor-pointer items-center gap-2.5 rounded-[12px] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3 py-2 text-left transition-[border-color,transform] duration-200 hover:border-[color-mix(in_srgb,var(--nimi-action-primary-bg)_42%,var(--nimi-border-subtle))] active:scale-[0.985] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+                    className="group flex min-w-0 cursor-pointer items-center gap-2.5 rounded-[12px] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3 py-2 text-left transition-[border-color,transform] duration-200 hover:border-[color-mix(in_srgb,var(--nimi-action-primary-bg)_42%,var(--nimi-border-subtle))] active:scale-[0.985] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
                   >
                     {body}
                   </button>

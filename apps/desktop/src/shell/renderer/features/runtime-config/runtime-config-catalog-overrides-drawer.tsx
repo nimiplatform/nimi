@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog, InlineAlert, OverlayShell, ScrollShell } from '@nimiplatform/kit/ui';
+import { FIELD_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import type { JsonObject } from '@nimiplatform/sdk/types';
 
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
@@ -787,7 +788,7 @@ function LabeledTextarea(props: {
         onChange={(event) => props.onChange(event.target.value)}
         readOnly={props.readOnly}
         spellCheck={false}
-        className={`${props.minHeightClass || 'min-h-40'} mt-2 w-full rounded-xl border border-[var(--nimi-border-subtle)] p-3 font-mono text-xs outline-none focus:border-[var(--nimi-field-focus)] focus:ring-2 focus:ring-[var(--nimi-focus-ring-color)] ${props.tone === 'dark' ? 'bg-[var(--nimi-surface-panel)] text-[var(--nimi-text-primary)]' : 'bg-[var(--nimi-field-bg)] text-[var(--nimi-text-primary)]'}`}
+        className={`${props.minHeightClass || 'min-h-40'} mt-2 w-full rounded-xl border border-[var(--nimi-field-border)] p-3 font-mono text-xs transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)] ${FIELD_FOCUS_CLASS_NAME} ${props.tone === 'dark' ? 'bg-[var(--nimi-surface-panel)] text-[var(--nimi-text-primary)]' : 'bg-[var(--nimi-field-bg)] text-[var(--nimi-text-primary)]'}`}
       />
     </div>
   );

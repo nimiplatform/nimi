@@ -193,7 +193,7 @@ export function CharacterVisualGallery({
                   defaultValue: `Inspect full image: ${label}`,
                 })}
                 onClick={() => setActiveIndex(index)}
-                className={`group relative h-[280px] shrink-0 overflow-hidden rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] text-left shadow-xs transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)] sm:h-[310px] ${visualAspectClass(item)}`}
+                className={`group relative h-[280px] shrink-0 overflow-hidden rounded-2xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] text-left shadow-xs transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.985] motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)] sm:h-[310px] ${visualAspectClass(item)}`}
               >
                 <MediaImage
                   delivery={item.delivery}
@@ -230,7 +230,7 @@ export function CharacterVisualGallery({
                 defaultValue: 'Scroll left to view earlier visuals',
               })}
               onClick={() => scrollStrip(-1)}
-              className="absolute left-3 top-1/2 z-20 inline-flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-[var(--nimi-surface-card)] text-[var(--nimi-text-primary)] ring-1 ring-[var(--nimi-border-subtle)] shadow-[var(--nimi-elevation-floating)] transition-[background-color,transform] duration-150 hover:bg-[var(--nimi-surface-active)] hover:scale-105 active:scale-95 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+              className="absolute left-3 top-1/2 z-20 inline-flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-[var(--nimi-surface-card)] text-[var(--nimi-text-primary)] ring-1 ring-[var(--nimi-border-subtle)] shadow-[var(--nimi-elevation-floating)] transition-[background-color,transform] duration-150 hover:bg-[var(--nimi-surface-active)] hover:scale-105 active:scale-95 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
             >
               <ChevronLeft className="h-5 w-5" aria-hidden />
             </button>
@@ -250,7 +250,7 @@ export function CharacterVisualGallery({
                 defaultValue: 'Scroll right to view more visuals',
               })}
               onClick={() => scrollStrip(1)}
-              className="absolute right-3 top-1/2 z-20 inline-flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-[var(--nimi-surface-card)] text-[var(--nimi-text-primary)] ring-1 ring-[var(--nimi-border-subtle)] shadow-[var(--nimi-elevation-floating)] transition-[background-color,transform] duration-150 hover:bg-[var(--nimi-surface-active)] hover:scale-105 active:scale-95 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+              className="absolute right-3 top-1/2 z-20 inline-flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-[var(--nimi-surface-card)] text-[var(--nimi-text-primary)] ring-1 ring-[var(--nimi-border-subtle)] shadow-[var(--nimi-elevation-floating)] transition-[background-color,transform] duration-150 hover:bg-[var(--nimi-surface-active)] hover:scale-105 active:scale-95 motion-reduce:transform-none motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
             >
               <ChevronRight className="h-5 w-5" aria-hidden />
             </button>

@@ -146,7 +146,7 @@ export function useHumanVoiceUiState() {
       <button
         type="button"
         role="menuitem"
-        className="w-full rounded-lg px-3 py-2 text-left text-sm text-[var(--nimi-text-secondary)] transition-[background-color,transform] hover:bg-[var(--nimi-action-ghost-hover)] active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
+        className="w-full rounded-lg px-3 py-2 text-left text-sm text-[var(--nimi-text-secondary)] transition-[background-color,transform] hover:bg-[var(--nimi-action-ghost-hover)] active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
         onClick={() => toggleVoiceTranscript(voiceContextMenu.messageId)}
       >
         {voiceTranscriptVisibleById[voiceContextMenu.messageId]
@@ -199,7 +199,7 @@ export function HumanVoiceInspectSidebar(props: {
           <button
             type="button"
             onClick={() => props.onPlay(props.message)}
-            className="rounded-full bg-[var(--nimi-action-primary-bg)] px-4 py-2 text-sm font-semibold text-[var(--nimi-action-primary-text)] shadow-[0_12px_30px_color-mix(in_srgb,var(--nimi-action-primary-bg)_24%,transparent)] transition-[transform,opacity] hover:-translate-y-px active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
+            className="rounded-full bg-[var(--nimi-action-primary-bg)] px-4 py-2 text-sm font-semibold text-[var(--nimi-action-primary-text)] shadow-[0_12px_30px_color-mix(in_srgb,var(--nimi-action-primary-bg)_24%,transparent)] transition-[transform,opacity] hover:-translate-y-px active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
           >
             {props.playing
               ? t('Chat.voiceInspectStop', { defaultValue: 'Stop playback' })
@@ -208,7 +208,7 @@ export function HumanVoiceInspectSidebar(props: {
           <button
             type="button"
             onClick={() => props.onToggleTranscript(props.message.id)}
-            className="rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-4 py-2 text-sm font-semibold text-[var(--nimi-text-secondary)] transition-[background-color,transform] hover:bg-[var(--nimi-action-ghost-hover)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
+            className="rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-4 py-2 text-sm font-semibold text-[var(--nimi-text-secondary)] transition-[background-color,transform] hover:bg-[var(--nimi-action-ghost-hover)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
           >
             {props.transcriptVisible
               ? t('Chat.voiceCollapseTranscript', { defaultValue: 'Collapse transcript' })

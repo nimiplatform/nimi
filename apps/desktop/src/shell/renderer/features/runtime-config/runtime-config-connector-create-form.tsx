@@ -250,7 +250,7 @@ export function RuntimeConfigConnectorCreateForm(props: {
         <InlineAlert tone="danger">{catalogError}</InlineAlert>
       ) : null}
       <details className="group overflow-hidden rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)]" open={!resolveProviderEndpoint(resolvedProvider, providerCatalog)}>
-        <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3.5 py-3 text-sm font-medium text-[var(--nimi-text-primary)] transition-colors hover:bg-[var(--nimi-surface-active)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)] [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center gap-2.5 px-3.5 py-3 text-sm font-medium text-[var(--nimi-text-primary)] transition-colors hover:bg-[var(--nimi-surface-active)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--nimi-focus-ring-color)] [&::-webkit-details-marker]:hidden">
           <SlidersHorizontal size={15} className="shrink-0 text-[var(--nimi-text-muted)]" aria-hidden="true" />
           <span className="min-w-0 flex-1">{t('runtimeConfig.product.connectionOptions')}</span>
           <ChevronDown size={15} className="shrink-0 text-[var(--nimi-text-muted)] transition-transform group-open:rotate-180" aria-hidden="true" />

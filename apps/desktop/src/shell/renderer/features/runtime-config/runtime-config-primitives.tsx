@@ -17,6 +17,7 @@ import {
   Tooltip,
   cn,
 } from '@nimiplatform/kit/ui';
+import { FIELD_TRIGGER_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import {
   localizedStatusTextV11,
@@ -354,7 +355,8 @@ function SearchableRuntimeSelect({
           aria-haspopup="listbox"
           aria-expanded={open}
           className={cn(
-            'flex w-full items-center justify-between gap-2 border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] text-left text-[var(--nimi-field-text)] transition-[transform,border-color,background-color] duration-[var(--nimi-motion-fast)] active:scale-[var(--nimi-motion-pressed-scale)] outline-none enabled:hover:border-[var(--nimi-field-focus)] focus-visible:border-[var(--nimi-field-focus)] focus-visible:ring-[length:var(--nimi-focus-ring-width)] focus-visible:ring-[var(--nimi-focus-ring-color)] disabled:cursor-not-allowed disabled:opacity-[var(--nimi-opacity-disabled)]',
+            'flex w-full items-center justify-between gap-2 border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] text-left text-[var(--nimi-field-text)] transition-[transform,border-color,background-color,box-shadow] duration-[var(--nimi-motion-fast)] active:scale-[var(--nimi-motion-pressed-scale)] disabled:cursor-not-allowed disabled:opacity-[var(--nimi-opacity-disabled)]',
+            FIELD_TRIGGER_FOCUS_CLASS_NAME,
             triggerClass,
             className,
           )}

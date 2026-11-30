@@ -58,7 +58,7 @@ function HumanAttachmentStrip(props: {
             <button
               type="button"
               onClick={() => props.removeAttachment(index)}
-              className="absolute -right-2 -top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full p-1 transition-transform active:scale-[0.92] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
+              className="absolute -right-2 -top-2 z-10 flex h-7 w-7 items-center justify-center rounded-full p-1 transition-transform active:scale-[0.92] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
               aria-label={t('TurnInput.removeAttachment')}
             >
               <span className="flex h-5 w-5 items-center justify-center rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-overlay)] text-[var(--nimi-text-primary)] shadow-[var(--nimi-elevation-base)] transition-colors hover:bg-[var(--nimi-surface-active)]">
@@ -320,7 +320,7 @@ function HumanComposerForAccount(props: HumanCanonicalComposerProps & {
         </button>
       </ChatHumanAvatarCard>}
       runtimeHint={offlineTier === 'L2' ? t('TurnInput.runtimeUnavailableReadOnly') : null}
-      widthClassName={CHAT_CONTENT_WIDTH_CLASS} widthPositionClassName={CHAT_CONTENT_POSITION_CLASS} disableFocusBorder />
+      widthClassName={CHAT_CONTENT_WIDTH_CLASS} widthPositionClassName={CHAT_CONTENT_POSITION_CLASS} />
     <input ref={fileInputRef} type="file" accept="image/*,video/*" multiple onChange={onFileChange} className="hidden" aria-hidden="true" />
     <ConfirmDialog open={stopRetryOpen} title={t('TurnInput.stopPendingSend')} message={t('TurnInput.stopPendingSendConfirm')}
       confirmLabel={t('TurnInput.stopPendingSend')} cancelLabel={t('Common.cancel')} onClose={() => setStopRetryOpen(false)}

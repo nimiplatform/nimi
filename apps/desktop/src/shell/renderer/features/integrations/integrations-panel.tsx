@@ -13,6 +13,7 @@ import {
   SelectField,
   StatusBadge,
 } from '@nimiplatform/kit/ui';
+import { FIELD_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import type {
   NimiIntegrationConsumer,
   NimiIntegrationManagement,
@@ -43,7 +44,7 @@ import { IntegrationSettingsView, integrationAvailabilityKey } from './integrati
 import { integrationOperationDisplayName, integrationOperationIcon, integrationOperationPresentation } from './integration-operation-presentation.js';
 
 const fieldClass =
-  'w-full rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-sm text-[var(--nimi-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--nimi-focus-ring-color)]';
+  `w-full rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-sm text-[var(--nimi-text-primary)] transition-[border-color,box-shadow] ${FIELD_FOCUS_CLASS_NAME}`;
 // SelectField drops empty-string options (Radix reserves '' for the
 // placeholder), so the cleared connection choice uses a sentinel value.
 const NO_TARGET_OPTION_VALUE = '__no_target__';
@@ -1013,7 +1014,7 @@ export function IntegrationsPanel({
               <div className="text-xs leading-relaxed text-[var(--nimi-text-secondary)]">
                 {!refreshingFeishu ? <p>{t('Integrations.feishuManualHelp')}</p> : null}
                 <details className="mt-2">
-                  <summary className="cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1">
+                  <summary className="cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
                     {t(refreshingFeishu ? 'Integrations.feishuConfigurationDetails' : 'Integrations.operationDetails')}
                   </summary>
                   {refreshingFeishu ? <p className="mt-2">{t('Integrations.feishuManualHelp')}</p> : null}
@@ -1044,7 +1045,7 @@ export function IntegrationsPanel({
               <div className="text-xs leading-relaxed text-[var(--nimi-text-secondary)]">
                 <p>{t('Integrations.onebotMode')}</p>
                 <details className="mt-2">
-                  <summary className="cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1">{t('Integrations.operationDetails')}</summary>
+                  <summary className="cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">{t('Integrations.operationDetails')}</summary>
                   <p className="mt-2">{t('Integrations.onebotProtocolHelp')}</p>
                 </details>
               </div>
@@ -1071,7 +1072,7 @@ export function IntegrationsPanel({
                   <div className="flex flex-col items-center pt-1">
                     <IntegrationSetupQr value={setup.verificationUrl} label={t('Integrations.scanQr')} />
                     <a
-                      className="mt-2 rounded-sm text-xs text-[var(--nimi-action-primary-bg)] underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
+                      className="mt-2 rounded-sm text-xs text-[var(--nimi-action-primary-bg)] underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
                       href={setup.verificationUrl}
                       target="_blank"
                       rel="noreferrer"
@@ -1357,7 +1358,7 @@ export function IntegrationsPanel({
                         </span>
                       </label>
                       <details className="mx-3 mb-2 ml-14 mt-1 rounded-lg px-2 py-1 text-xs text-[var(--nimi-text-muted)]">
-                        <summary className="cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1">{t('Integrations.technicalDetails')}</summary>
+                        <summary className="cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">{t('Integrations.technicalDetails')}</summary>
                         <p className="mt-2 break-all"><code>{op.name}</code></p>
                         <p className="mt-2">
                           {t('Integrations.descriptorSource', { source: target.displayName })}
@@ -1466,7 +1467,7 @@ export function IntegrationsPanel({
                         .join(', '),
                     })}
                     <details className="mt-1 text-xs">
-                      <summary className="cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1">{t('Integrations.operationDetails')}</summary>
+                      <summary className="cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">{t('Integrations.operationDetails')}</summary>
                       <p className="mt-1 break-all">{change.removed.join(', ')}</p>
                     </details>
                   </li>

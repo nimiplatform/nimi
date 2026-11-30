@@ -164,7 +164,7 @@ export function WorldCharacterQuickSheet({
                     type="button"
                     onClick={() => void onMaterializeSource(activeCharacter)}
                     disabled={connectDisabled}
-                    className="rounded-full border border-[color-mix(in_srgb,var(--nimi-action-primary-bg)_26%,transparent)] bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_14%,transparent)] px-4 py-2 text-sm font-semibold text-[var(--nimi-action-primary-bg)] transition-[colors,transform] hover:bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_18%,transparent)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1 disabled:cursor-default disabled:opacity-55"
+                    className="rounded-full border border-[color-mix(in_srgb,var(--nimi-action-primary-bg)_26%,transparent)] bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_14%,transparent)] px-4 py-2 text-sm font-semibold text-[var(--nimi-action-primary-bg)] transition-[colors,transform] hover:bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_18%,transparent)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] disabled:cursor-default disabled:opacity-55"
                   >
                     {connectLabel}
                   </button>
@@ -172,7 +172,7 @@ export function WorldCharacterQuickSheet({
                 <button
                   type="button"
                   onClick={() => onViewCharacter(activeCharacter)}
-                  className="rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-4 py-2 text-sm text-[var(--nimi-text-secondary)] transition-[colors,transform] hover:border-[var(--nimi-action-primary-bg)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
+                  className="rounded-full border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-4 py-2 text-sm text-[var(--nimi-text-secondary)] transition-[colors,transform] hover:border-[var(--nimi-action-primary-bg)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
                 >
                   {t('WorldDetail.xianxia.v2.characters.quickSheetViewProfile')}
                 </button>

@@ -7,6 +7,7 @@ import type {
   NimiRuntimeModelAssetRecord,
 } from '@nimiplatform/sdk/runtime';
 import { capabilityIcon, Button, InlineAlert, LoadingSkeleton } from '@nimiplatform/kit/ui';
+import { FIELD_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { Check, CheckCircle2, Lock } from 'lucide-react';
 import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { useDesktopRendererCommands, useDesktopRendererSdk } from '../../renderer/binding-context.js';
@@ -333,7 +334,7 @@ export function ProfileExportPanel(props: {
               value={title}
               onChange={(event) => setTitle(event.currentTarget.value)}
               placeholder={t('runtimeConfig.profiles.exportNamePlaceholder', { defaultValue: 'e.g. My workstation setup' })}
-              className="w-full rounded-[var(--nimi-radius-field)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-field-bg)] px-3 py-2 text-sm text-[var(--nimi-text-primary)] outline-none focus:border-[var(--nimi-field-focus)] focus:ring-2 focus:ring-[var(--nimi-focus-ring-color)]"
+              className={`w-full rounded-[var(--nimi-radius-field)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] px-3 py-2 text-sm text-[var(--nimi-text-primary)] transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)] ${FIELD_FOCUS_CLASS_NAME}`}
             />
           </div>
 

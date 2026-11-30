@@ -24,7 +24,7 @@ html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 body { font-size: 0.875rem; }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:disabled { cursor: default; opacity: .55; }
-button:focus-visible { outline: 2px solid var(--se-primary); outline-offset: 2px; }
+button:focus-visible { outline: 2px solid var(--se-primary); outline-offset: 0; }
 button[hidden] { display: none; }
 ::selection { background: var(--se-primary); color: var(--se-background); }
 .se-root { display: flex; flex-direction: column; height: 100%; border: 1px solid var(--se-border); border-radius: 12px; overflow: hidden; }

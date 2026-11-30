@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollArea, SearchField, SegmentedControl, Surface, Tooltip, cn } from '@nimiplatform/kit/ui';
+import { FIELD_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { buildAuditDiagnosticsText } from './runtime-config-audit-view-model.js';
@@ -298,7 +299,8 @@ function LocalDebugContent({ onCollapse }: { onCollapse: () => void }) {
               setAuditTimeFrom(event.target.value);
             }}
             className={cn(
-              'min-h-8 rounded-lg border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-2 py-1 text-[length:var(--nimi-type-caption-size)] outline-none focus:border-[var(--nimi-field-focus)] focus:ring-2 focus:ring-[var(--nimi-focus-ring-color)]',
+              'min-h-8 rounded-lg border border-[var(--nimi-field-border)] bg-[var(--nimi-surface-card)] px-2 py-1 text-[length:var(--nimi-type-caption-size)] transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)]',
+              FIELD_FOCUS_CLASS_NAME,
               TOKEN_TEXT_PRIMARY,
             )}
           />
@@ -311,7 +313,8 @@ function LocalDebugContent({ onCollapse }: { onCollapse: () => void }) {
               setAuditTimeTo(event.target.value);
             }}
             className={cn(
-              'min-h-8 rounded-lg border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-2 py-1 text-[length:var(--nimi-type-caption-size)] outline-none focus:border-[var(--nimi-field-focus)] focus:ring-2 focus:ring-[var(--nimi-focus-ring-color)]',
+              'min-h-8 rounded-lg border border-[var(--nimi-field-border)] bg-[var(--nimi-surface-card)] px-2 py-1 text-[length:var(--nimi-type-caption-size)] transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)]',
+              FIELD_FOCUS_CLASS_NAME,
               TOKEN_TEXT_PRIMARY,
             )}
           />

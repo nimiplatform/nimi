@@ -656,8 +656,8 @@ export function PublicProfileEditor({
                   onDragLeave={() => setDraggingAvatar(false)}
                   onDrop={handleAvatarDrop}
                   className={cn(
-                    'group relative h-20 w-20 shrink-0 overflow-hidden rounded-full transition-transform duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-field-focus)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--nimi-surface-card)]',
-                    draggingAvatar && 'ring-2 ring-[var(--nimi-field-focus)] ring-offset-2 ring-offset-[var(--nimi-surface-card)]',
+                    'group relative h-20 w-20 shrink-0 overflow-hidden rounded-full transition-transform duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]',
+                    draggingAvatar && 'ring-2 ring-[var(--nimi-focus-ring-color)]',
                   )}
                 >
                   <EntityAvatar
@@ -733,8 +733,8 @@ export function PublicProfileEditor({
                         title={colorLabel}
                         onClick={() => { void applyAvatarPreset(palette.id); }}
                         className={cn(
-                          'relative inline-flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-semibold transition-transform hover:scale-105 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-field-focus)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--nimi-surface-card)] disabled:pointer-events-none disabled:opacity-50',
-                          selected && 'ring-2 ring-[var(--nimi-action-primary-bg)] ring-offset-2 ring-offset-[var(--nimi-surface-card)]',
+                          'relative inline-flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-semibold transition-transform hover:scale-105 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] disabled:pointer-events-none disabled:opacity-50',
+                          selected && 'ring-2 ring-[var(--nimi-action-primary-bg)]',
                         )}
                       >
                         <span

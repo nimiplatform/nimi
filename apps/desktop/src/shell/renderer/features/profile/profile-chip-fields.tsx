@@ -1,5 +1,9 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { cn } from '@nimiplatform/kit/ui';
+import {
+  FIELD_DANGER_FOCUS_WITHIN_CLASS_NAME,
+  FIELD_FOCUS_WITHIN_CLASS_NAME,
+} from '@nimiplatform/kit/ui/a11y';
 import { X } from 'lucide-react';
 import { parseProfileList } from './profile-edit-model.js';
 
@@ -180,10 +184,10 @@ function ProfileChipField({
         data-testid={testId}
         onClick={() => { if (!disabled) inputRef.current?.focus(); }}
         className={cn(
-          'flex min-h-[var(--nimi-sizing-field-md-height)] w-full flex-wrap items-center gap-1.5 rounded-[var(--nimi-radius-field)] border bg-[var(--nimi-field-bg)] px-2.5 py-1.5 text-[var(--nimi-field-text)] transition-colors duration-[var(--nimi-motion-fast)]',
+          'flex min-h-[var(--nimi-sizing-field-md-height)] w-full flex-wrap items-center gap-1.5 rounded-[var(--nimi-radius-field)] border bg-[var(--nimi-field-bg)] px-2.5 py-1.5 text-[var(--nimi-field-text)] transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)]',
           visibleError
-            ? 'border-[var(--nimi-status-danger)] focus-within:border-[var(--nimi-status-danger)] focus-within:ring-[length:var(--nimi-focus-ring-width)] focus-within:ring-[var(--nimi-status-danger)]'
-            : 'border-[var(--nimi-field-border)] focus-within:border-[var(--nimi-field-focus)] focus-within:ring-[length:var(--nimi-focus-ring-width)] focus-within:ring-[var(--nimi-focus-ring-color)]',
+            ? cn('border-[var(--nimi-status-danger)]', FIELD_DANGER_FOCUS_WITHIN_CLASS_NAME)
+            : cn('border-[var(--nimi-field-border)]', FIELD_FOCUS_WITHIN_CLASS_NAME),
           disabled ? 'cursor-not-allowed opacity-[var(--nimi-opacity-disabled)]' : 'cursor-text',
         )}
       >
@@ -201,7 +205,7 @@ function ProfileChipField({
                 event.stopPropagation();
                 removeAt(index);
               }}
-              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[var(--nimi-text-muted)] hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-field-focus)]"
+              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[var(--nimi-text-muted)] hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
             >
               <X size={11} aria-hidden="true" />
             </button>
@@ -222,7 +226,7 @@ function ProfileChipField({
           aria-invalid={visibleError ? true : undefined}
           aria-describedby={visibleError ? messageId : undefined}
           data-testid={testId ? `${testId}-input` : undefined}
-          className="min-w-[180px] flex-1 bg-transparent py-0.5 text-sm text-[var(--nimi-field-text)] outline-none placeholder:text-[var(--nimi-field-placeholder)]"
+          className="min-w-[180px] flex-1 bg-transparent py-0.5 text-sm text-[var(--nimi-field-text)] outline-none focus:outline-none focus-visible:outline-none placeholder:text-[var(--nimi-field-placeholder)]"
           onFocus={() => setFocused(true)}
           onBlur={() => {
             setFocused(false);

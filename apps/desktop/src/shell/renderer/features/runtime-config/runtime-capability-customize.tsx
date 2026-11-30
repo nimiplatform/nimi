@@ -1,6 +1,7 @@
 // @nimi-authority: rule.nimi.desktop.ai-consumption.capability-workspace
 
 import { Button, InlineAlert, StatusBadge, TextareaField } from '@nimiplatform/kit/ui';
+import { FIELD_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import type { NimiJsonObject, NimiJsonValue } from '@nimiplatform/sdk/contracts';
 import type {
   NimiLoadoutRecipe,
@@ -403,7 +404,7 @@ export function RuntimeCapabilityCustomize(props: {
     );
   }
 
-  const fieldClass = 'rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] px-2.5 py-1.5 text-sm text-[var(--nimi-text-primary)] outline-none focus-visible:border-[var(--nimi-field-focus)] focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]';
+  const fieldClass = `rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] px-2.5 py-1.5 text-sm text-[var(--nimi-text-primary)] transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)] ${FIELD_FOCUS_CLASS_NAME}`;
   return (
     <div className="space-y-4" data-testid="capability-customize-editor">
       <CustomizeCard>

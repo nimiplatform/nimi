@@ -64,7 +64,7 @@ export function CompactWorldCard({
       ) : null}
       <button
         type="button"
-        className="grid w-full min-w-0 cursor-pointer items-center gap-4 rounded-[14px] border-0 bg-transparent p-0 pr-8 text-left transition-transform duration-150 active:scale-[0.985] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
+        className="grid w-full min-w-0 cursor-pointer items-center gap-4 rounded-[14px] border-0 bg-transparent p-0 pr-8 text-left transition-transform duration-150 active:scale-[0.985] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
         style={{ gridTemplateColumns: listMode ? '86px minmax(0,1fr)' : '86px minmax(0,1fr)' }}
         onClick={onOpen}
       >

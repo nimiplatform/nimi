@@ -65,7 +65,7 @@ export function WorldDetailStory({ worldName, story, showExcerpt, hasReading, il
         {visible.length > 1 ? <div className="world-illustration-thumbnails flex gap-2 overflow-x-auto px-3 pt-3 pb-1" data-testid="world-illustration-thumbnails">
           {visible.map((item) => <button key={item.id} type="button" onClick={() => setSelectedId(item.id)}
             aria-label={illustrationAlt(item.id)} aria-pressed={item.id === selected.id}
-            className={'h-12 w-[72px] shrink-0 overflow-hidden rounded-md border-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-action-primary-bg)] ' + (item.id === selected.id ? 'border-[var(--nimi-action-primary-bg)]' : 'border-[var(--nimi-border-subtle)]')}>
+            className={'h-12 w-[72px] shrink-0 overflow-hidden rounded-md border-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-action-primary-bg)] ' + (item.id === selected.id ? 'border-[var(--nimi-action-primary-bg)]' : 'border-[var(--nimi-border-subtle)]')}>
             <MediaImage delivery={item.delivery} externalUrl={item.url} purpose="detail" sizes="72px" loading="eager" alt="" className="h-full w-full object-contain"
               onLoad={(event) => recordRatio(item.id, event)} onUnavailable={() => hideIllustration(item.id)} />
           </button>)}
@@ -75,7 +75,7 @@ export function WorldDetailStory({ worldName, story, showExcerpt, hasReading, il
         <NimiText as="h2" role="overline" className="mb-4 shrink-0 tracking-[0.24em]">{t('WorldDetail.discovery.story')}</NimiText>
         {showExcerpt ? <div className="max-w-[720px] shrink-0"><WorldStoryMarkdown content={story} excerpt /></div> : null}
         {hasReading ? <button type="button" onClick={onReadWorld} data-testid="world-detail-open-reader"
-          className="group mt-5 flex w-fit shrink-0 items-center gap-4 border-b border-[var(--nimi-action-primary-bg)] pb-1.5 text-sm font-semibold text-[var(--nimi-action-primary-bg)] transition-colors hover:text-[var(--nimi-text-primary)] focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--nimi-action-primary-bg)]">
+          className="group mt-5 flex w-fit shrink-0 items-center gap-4 border-b border-[var(--nimi-action-primary-bg)] pb-1.5 text-sm font-semibold text-[var(--nimi-action-primary-bg)] transition-colors hover:text-[var(--nimi-text-primary)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-action-primary-bg)]">
           {t('WorldDetail.discovery.readWorld')}<ArrowRight size={17} strokeWidth={1.7} className="transition-transform group-hover:translate-x-1 motion-reduce:transition-none" />
         </button> : null}
       </div>

@@ -56,7 +56,7 @@ function CharacterMiniList({
               type="button"
               onClick={() => onSelect(character.id)}
               style={{ ...softPanelStyle(), fontFamily: 'inherit' }}
-              className="flex cursor-pointer items-center gap-2 px-2.5 py-[9px] text-left transition-[border-color,background-color,transform] duration-150 hover:border-[var(--nimi-action-primary-bg)] hover:bg-[var(--nimi-surface-active)] active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
+              className="flex cursor-pointer items-center gap-2 px-2.5 py-[9px] text-left transition-[border-color,background-color,transform] duration-150 hover:border-[var(--nimi-action-primary-bg)] hover:bg-[var(--nimi-surface-active)] active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
             >
               <PaperAvatar name={character.name} imageUrl={character.avatarUrl} media={character.avatarMedia} size={30} />
               <span style={{ minWidth: 0 }}>
@@ -141,7 +141,7 @@ function CharacterProfile({
         <button
           type="button"
           onClick={() => onOpenProfile(center.id)}
-          className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[var(--nimi-radius-action)] bg-[var(--nimi-action-primary-bg)] px-[15px] py-2 text-[length:var(--nimi-type-body-sm-size)] font-medium text-[var(--nimi-action-primary-text)] transition-[background-color,transform] duration-150 hover:bg-[var(--nimi-action-primary-bg-hover)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
+          className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[var(--nimi-radius-action)] bg-[var(--nimi-action-primary-bg)] px-[15px] py-2 text-[length:var(--nimi-type-body-sm-size)] font-medium text-[var(--nimi-action-primary-text)] transition-[background-color,transform] duration-150 hover:bg-[var(--nimi-action-primary-bg-hover)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
         >
           {t('WorldDetail.paper.relationshipExplorer.profile.viewProfile')} <IconArrow size={13} />
         </button>
@@ -206,7 +206,7 @@ function PeoplePanel({
                   key={character.id}
                   type="button"
                   onClick={() => onSelect(character.id)}
-                  className={`box-border flex w-full cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-[9px] text-left transition-[background-color,border-color,transform] duration-150 active:scale-[0.985] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1 ${
+                  className={`box-border flex w-full cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-[9px] text-left transition-[background-color,border-color,transform] duration-150 active:scale-[0.985] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] ${
                     selected
                       ? 'border-[var(--nimi-action-primary-bg)] bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_14%,transparent)]'
                       : 'border-transparent bg-transparent hover:bg-[var(--nimi-surface-panel)]'
@@ -282,7 +282,7 @@ export function WorldRelationshipExplorer({
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex cursor-pointer items-center justify-start gap-1.5 rounded-[var(--nimi-radius-action)] px-1.5 py-1 text-[length:var(--nimi-type-body-sm-size)] font-medium text-[var(--nimi-text-muted)] transition-[color,background-color,transform] duration-150 hover:bg-[var(--nimi-surface-panel)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] focus-visible:ring-offset-1"
+              className="inline-flex cursor-pointer items-center justify-start gap-1.5 rounded-[var(--nimi-radius-action)] px-1.5 py-1 text-[length:var(--nimi-type-body-sm-size)] font-medium text-[var(--nimi-text-muted)] transition-[color,background-color,transform] duration-150 hover:bg-[var(--nimi-surface-panel)] hover:text-[var(--nimi-text-primary)] active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
             >
               <ArrowLeft size={14} aria-hidden="true" className="shrink-0 text-[var(--nimi-action-primary-bg)]" /> {t('WorldDetail.paper.relationshipExplorer.back')}
             </button>

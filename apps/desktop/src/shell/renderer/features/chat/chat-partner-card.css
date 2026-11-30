@@ -21,7 +21,7 @@
 .partner-preview-layout button:not(:disabled):hover { color: var(--nimi-action-primary-bg); }
 .partner-preview-layout button:not(:disabled):active { transform: scale(0.97); }
 .partner-preview-layout button:disabled { opacity: .45; cursor: default; }
-.partner-preview-layout :is(button, summary):focus-visible { outline: 2px solid var(--nimi-focus-ring-color); outline-offset: 4px; border-radius: 4px; }
+.partner-preview-layout :is(button, summary):focus-visible { outline: none; box-shadow: 0 0 0 2px var(--nimi-focus-ring-color); border-radius: 6px; }
 .partner-preview-more { position: absolute; right: 12px; top: 15px; z-index: 1; }
 .partner-preview-voice { margin-top: 12px; }
 .partner-preview-voice button { display: inline-flex; align-items: center; gap: 7px; font-size: 0.75rem; color: var(--nimi-text-secondary); transition: transform 120ms ease, color 120ms ease; }

@@ -172,7 +172,7 @@ function WorldCharacterVoicePill({
         aria-label={label}
         aria-pressed={playing}
         onClick={onToggle}
-        className={`group inline-flex min-w-0 items-center gap-2 rounded-[10px] bg-[var(--nimi-surface-panel)] pl-1.5 pr-2.5 ring-1 ring-[var(--nimi-border-subtle)] transition-[background-color,transform] hover:bg-[var(--nimi-surface-active)] active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)] ${compact ? 'h-7' : 'h-8'}`}
+        className={`group inline-flex min-w-0 items-center gap-2 rounded-[10px] bg-[var(--nimi-surface-panel)] pl-1.5 pr-2.5 ring-1 ring-[var(--nimi-border-subtle)] transition-[background-color,transform] hover:bg-[var(--nimi-surface-active)] active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] ${compact ? 'h-7' : 'h-8'}`}
       >
         <span
           className={`grid shrink-0 place-items-center rounded-[7px] bg-[var(--nimi-text-primary)] text-[var(--nimi-surface-card)] transition-opacity group-hover:opacity-90 ${compact ? 'h-5 w-5' : 'h-[22px] w-[22px]'}`}

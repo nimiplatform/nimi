@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { DesktopAuditEventProjection } from '@nimiplatform/sdk/runtime/wire-types';
 import { CallerKind } from '@nimiplatform/sdk/runtime/wire-types';
 import { Popover, PopoverContent, PopoverTrigger, ScrollArea, Surface, Tooltip, cn } from '@nimiplatform/kit/ui';
+import { FIELD_FOCUS_CLASS_NAME, FIELD_TRIGGER_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { Button, RuntimeSelect } from './runtime-config-primitives.js';
 import { IconButton, RefreshIcon, TOKEN_PANEL_CARD, TOKEN_TEXT_MUTED, TOKEN_TEXT_PRIMARY, TOKEN_TEXT_SECONDARY } from './runtime-config-runtime-page-ui.js';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
@@ -14,10 +15,10 @@ import {
 } from './runtime-config-global-audit-view-model.js';
 
 const FILTER_INPUT_CLASS =
-  'min-h-8 rounded-lg border border-[var(--nimi-border-subtle)] bg-transparent px-2.5 py-1 text-xs text-[var(--nimi-text-primary)] outline-none transition-colors focus:border-[var(--nimi-field-focus)] focus:ring-2 focus:ring-[var(--nimi-focus-ring-color)]';
+  `min-h-8 rounded-lg border border-[var(--nimi-field-border)] bg-transparent px-2.5 py-1 text-xs text-[var(--nimi-text-primary)] transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)] ${FIELD_FOCUS_CLASS_NAME}`;
 
 const DATE_TIME_TRIGGER_CLASS =
-  'group flex min-h-8 min-w-[12rem] max-w-full items-center justify-between gap-2 rounded-lg border border-[var(--nimi-field-border)] bg-[color-mix(in_srgb,var(--nimi-field-bg)_84%,transparent)] px-2.5 py-1 text-left text-xs text-[var(--nimi-field-text)] outline-none transition-colors hover:border-[color-mix(in_srgb,var(--nimi-action-primary-bg)_34%,var(--nimi-border-subtle))] hover:bg-[var(--nimi-field-bg)] focus-visible:border-[var(--nimi-field-focus)] focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] active:scale-[var(--nimi-motion-pressed-scale)] data-[state=open]:border-[var(--nimi-field-focus)] data-[state=open]:ring-2 data-[state=open]:ring-[var(--nimi-focus-ring-color)]';
+  `group flex min-h-8 min-w-[12rem] max-w-full items-center justify-between gap-2 rounded-lg border border-[var(--nimi-field-border)] bg-[color-mix(in_srgb,var(--nimi-field-bg)_84%,transparent)] px-2.5 py-1 text-left text-xs text-[var(--nimi-field-text)] transition-[border-color,background-color,box-shadow] duration-[var(--nimi-motion-fast)] hover:bg-[var(--nimi-field-bg)] active:scale-[var(--nimi-motion-pressed-scale)] ${FIELD_TRIGGER_FOCUS_CLASS_NAME}`;
 
 const WEEKDAY_FORMATTER = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 const MONTH_FORMATTER = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'long' });

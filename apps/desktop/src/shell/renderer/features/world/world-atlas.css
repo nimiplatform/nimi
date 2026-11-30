@@ -7,7 +7,7 @@
 }
 .world-atlas button { cursor: pointer; }
 .world-atlas button:disabled { cursor: default; opacity: .35; }
-.world-atlas button:focus-visible { outline: 2px solid var(--nimi-focus-ring-color, var(--nimi-action-primary-bg)); outline-offset: 4px; }
+.world-atlas button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--nimi-focus-ring-color, var(--nimi-action-primary-bg)); }
 .world-atlas-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; width: 100%; min-height: 48px; padding-bottom: 12px; border-bottom: 1px solid var(--nimi-border-subtle); }
 .world-atlas-header-combined { min-height: 48px; padding-bottom: 0; }
 .world-atlas-title { display: flex; align-items: center; gap: 20px; min-width: 0; }
@@ -23,7 +23,7 @@
 .world-atlas-image img { width: 100%; height: 100%; object-fit: cover; }
 .world-atlas-hero-art { position: relative; min-height: 290px; border-radius: 18px; overflow: hidden; }
 .world-atlas-hero-open { position: absolute; inset: 0; display: block; width: 100%; text-align: start; }
-.world-atlas-hero-open:focus-visible { outline-offset: -4px; }
+.world-atlas-hero-open:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--nimi-focus-ring-color, var(--nimi-action-primary-bg)); }
 .world-atlas-hero-open img { transition: transform 180ms ease; }
 .world-atlas-hero-open:hover img { transform: scale(1.03); }
 .world-atlas-hero-progress { position: absolute; bottom: 0; left: 0; right: 0; display: flex; align-items: center; gap: 22px; padding: 30px 24px 16px; color: white; background: linear-gradient(transparent, #0008); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
@@ -49,7 +49,6 @@
   --world-topics-tint: color-mix(in srgb, var(--nimi-surface-panel) 88%, var(--nimi-action-primary-bg) 12%);
   --world-topics-fade-bg: var(--nimi-surface-card);
 }
-.world-topics-rail button:focus-visible { outline-offset: 2px; }
 .world-topics-track { scrollbar-width: none; -ms-overflow-style: none; }
 .world-topics-track::-webkit-scrollbar { display: none; }
 .world-topics-fade-left { background: linear-gradient(90deg, var(--world-topics-fade-bg) 30%, transparent 100%); }

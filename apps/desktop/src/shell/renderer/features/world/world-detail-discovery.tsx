@@ -78,7 +78,7 @@ function WorldPeopleGallery({ characters, catalog, loading, onView }: {
                     type="button"
                     onClick={() => { stopCharacterVoicePreview(); onView(character); }}
                     aria-label={t('WorldDetail.discovery.viewNamedCharacter', { name: character.name })}
-                    className="flex w-full min-w-0 flex-col items-start text-left focus-visible:rounded-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+                    className="flex w-full min-w-0 flex-col items-start text-left focus-visible:rounded-[12px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
                   >
                     <div className="aspect-[3/4] w-full overflow-hidden rounded-[12px] bg-[color-mix(in_srgb,var(--nimi-surface-panel)_88%,var(--nimi-action-primary-bg)_12%)]">
                       <MediaImage delivery={delivery} externalUrl={image} purpose={imagePurpose} sizes="auto, 220px" alt={character.name} className={`block h-full w-full object-cover text-2xl transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transform-none motion-reduce:transition-none ${hasPortrait ? 'object-top' : 'object-[center_20%]'}`} />
@@ -169,7 +169,7 @@ function WorldScenesDiscovery({ worldId, scenes, sharedMediaKeys, onViewCharacte
               aria-haspopup="dialog"
               aria-label={t('WorldDetail.discovery.openNamedScene', { name: scene.name })}
               onClick={() => openScene(scene.id)}
-              className="group flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-[14px] border border-[var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-surface-panel)_72%,transparent)] text-left transition-colors duration-200 hover:border-[color-mix(in_srgb,var(--nimi-action-primary-bg)_42%,var(--nimi-border-subtle))] hover:bg-[var(--nimi-surface-panel)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+              className="group flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-[14px] border border-[var(--nimi-border-subtle)] bg-[color-mix(in_srgb,var(--nimi-surface-panel)_72%,transparent)] text-left transition-colors duration-200 hover:border-[color-mix(in_srgb,var(--nimi-action-primary-bg)_42%,var(--nimi-border-subtle))] hover:bg-[var(--nimi-surface-panel)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
             >
               {primaryVisual ? (
                 <div

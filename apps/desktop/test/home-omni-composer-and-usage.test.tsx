@@ -147,7 +147,27 @@ test('HomeOmniComposer normalizes @ handle prefixes and renders empty-state popo
       );
     });
 
+    const form = doc.querySelector<HTMLFormElement>('[data-testid="home-quick-start-bar"]')!;
     const input = doc.querySelector<HTMLTextAreaElement>('[data-testid="home-quick-start-input"]')!;
+    assert.ok(
+      form.className.includes('focus-within:border-[color-mix(in_srgb,var(--nimi-text-primary)_20%,var(--nimi-border-strong))]')
+      && form.className.includes('[--nimi-composer-elevation-focus:var(--nimi-home-composer-shadow-focus)]'),
+      'composer form uses the shared calm neutral composer focus-within primitive with Home elevation lift',
+    );
+    assert.equal(
+      form.className.includes('focus-within:border-[var(--nimi-action-primary-bg)]'),
+      false,
+      'composer form must not wrap focus-within in full-saturation primary accent border',
+    );
+    assert.equal(
+      form.className.includes('focus-within:outline-offset'),
+      false,
+      'composer form must not draw a detached focus-within outline-offset box',
+    );
+    assert.ok(
+      input.className.includes('outline-none') && input.className.includes('focus-visible:outline-none'),
+      'composer textarea suppresses nested browser focus outline',
+    );
 
     // OBS-001: @ Friend popover normalizes handle prefix so @eric never becomes @@eric.
     await act(async () => {

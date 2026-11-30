@@ -562,7 +562,7 @@ export function HomeMessageStack({ group, context, onExpand, autoFocus, onAutoFo
           type="button"
           aria-expanded={false}
           onClick={onExpand}
-          className="flex w-full gap-3 rounded-[var(--nimi-radius-md)] px-3.5 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"
+          className="flex w-full gap-3 rounded-[var(--nimi-radius-md)] px-3.5 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
         >
           <MessageSourceIcon message={lead} context={context} />
           <span className="min-w-0 flex-1">

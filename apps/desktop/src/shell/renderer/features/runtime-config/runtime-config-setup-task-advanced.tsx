@@ -11,6 +11,7 @@ import type {
 } from '@nimiplatform/sdk/runtime';
 import type { NimiJsonObject, NimiJsonValue } from '@nimiplatform/sdk/contracts';
 import { Button, InlineAlert } from '@nimiplatform/kit/ui';
+import { FIELD_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import {
   loadoutSlotLabelKey,
   patchLoadoutTextContextOption,
@@ -323,7 +324,7 @@ export function RuntimeLoadoutOptionsEditor(props: {
                     type="number"
                     aria-label={key}
                     step="any"
-                    className="w-32 rounded-lg border border-[var(--nimi-border-subtle)] bg-[var(--nimi-field-bg)] px-2 py-1 text-sm text-[var(--nimi-text-primary)] outline-none focus-visible:border-[var(--nimi-field-focus)] focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
+                    className={`w-32 rounded-lg border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] px-2 py-1 text-sm text-[var(--nimi-text-primary)] transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)] ${FIELD_FOCUS_CLASS_NAME}`}
                     value={numericDrafts[key] ?? (typeof value === 'number' && Number.isFinite(value) ? String(value) : '')}
                     onChange={(event) => {
                       const raw = event.currentTarget.value;
@@ -345,7 +346,7 @@ export function RuntimeLoadoutOptionsEditor(props: {
                   <input
                     type="text"
                     aria-label={key}
-                    className="w-56 rounded-lg border border-[var(--nimi-border-subtle)] bg-[var(--nimi-field-bg)] px-2 py-1 text-sm text-[var(--nimi-text-primary)] outline-none focus-visible:border-[var(--nimi-field-focus)] focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
+                    className={`w-56 rounded-lg border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] px-2 py-1 text-sm text-[var(--nimi-text-primary)] transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)] ${FIELD_FOCUS_CLASS_NAME}`}
                     value={typeof value === 'string' ? value : ''}
                     onChange={(event) => onOptionChange(key, event.currentTarget.value)}
                   />
@@ -354,7 +355,7 @@ export function RuntimeLoadoutOptionsEditor(props: {
                     type="text"
                     aria-label={key}
                     key={JSON.stringify(value)}
-                    className="w-56 rounded-lg border border-[var(--nimi-border-subtle)] bg-[var(--nimi-field-bg)] px-2 py-1 font-mono text-xs text-[var(--nimi-text-primary)] outline-none focus-visible:border-[var(--nimi-field-focus)] focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"
+                    className={`w-56 rounded-lg border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] px-2 py-1 font-mono text-xs text-[var(--nimi-text-primary)] transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)] ${FIELD_FOCUS_CLASS_NAME}`}
                     defaultValue={JSON.stringify(value)}
                     onBlur={(event) => {
                       try { onOptionChange(key, JSON.parse(event.currentTarget.value)); }
@@ -371,7 +372,7 @@ export function RuntimeLoadoutOptionsEditor(props: {
         <details className="space-y-2 text-sm" data-testid="runtime-setup-options-json">
           <summary className="cursor-pointer font-medium">{t('runtimeConfig.setupTask.advanced.optionsJson')}</summary>
           <p className="text-xs text-[var(--nimi-text-secondary)]">{t('runtimeConfig.setupTask.advanced.optionsJsonHelp')}</p>
-          <textarea aria-label={t('runtimeConfig.setupTask.advanced.optionsJson')} className="min-h-32 w-full rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-field-bg)] p-3 font-mono text-xs text-[var(--nimi-text-primary)]" value={optionsJson} onChange={event => {
+          <textarea aria-label={t('runtimeConfig.setupTask.advanced.optionsJson')} className={`min-h-32 w-full rounded-[var(--nimi-radius-md)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] p-3 font-mono text-xs text-[var(--nimi-text-primary)] transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)] ${FIELD_FOCUS_CLASS_NAME}`} value={optionsJson} onChange={event => {
             const text = event.currentTarget.value;
             setOptionsJson(text);
             const options = parseLoadoutOptionsJson(text);

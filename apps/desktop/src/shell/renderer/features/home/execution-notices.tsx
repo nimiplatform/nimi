@@ -265,7 +265,7 @@ export function HomeExecutionNotices({ appArtworkFor }: {
   return <>
     {notices.length || query.isError ? <section aria-label={t('Notifications.execution.notices')} data-testid="execution-notices-summary">
       <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}
-        className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs text-[var(--nimi-text-secondary)] transition-colors hover:bg-[var(--nimi-surface-card)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]">
+        className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs text-[var(--nimi-text-secondary)] transition-colors hover:bg-[var(--nimi-surface-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
         <History size={14} aria-hidden="true" className="shrink-0" />
         <span className="min-w-0 flex-1">{query.isError ? t('Notifications.execution.unavailable') : t('Notifications.execution.summaryCount', { count: notices.length })}</span>
         <span>{t('Notifications.execution.viewAll')}</span><ArrowRight size={14} aria-hidden="true" className="shrink-0" />
@@ -273,7 +273,7 @@ export function HomeExecutionNotices({ appArtworkFor }: {
     </section> : null}
     <OverlayShell open={open} kind="drawer" size="S" showCloseButton={false} title={<div className="flex items-center gap-3">
       <Tooltip content={t('Common.close')} placement="bottom">
-        <button type="button" aria-label={t('Common.close')} data-testid="execution-notices-close" onClick={() => setOpen(false)} className="flex size-8 shrink-0 items-center justify-center rounded-full text-[var(--nimi-text-secondary)] transition-colors hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-text-primary)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]"><PanelRightClose size={16} aria-hidden="true" /><span className="sr-only">{t('Common.close')}</span></button>
+        <button type="button" aria-label={t('Common.close')} data-testid="execution-notices-close" onClick={() => setOpen(false)} className="flex size-8 shrink-0 items-center justify-center rounded-full text-[var(--nimi-text-secondary)] transition-colors hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]"><PanelRightClose size={16} aria-hidden="true" /><span className="sr-only">{t('Common.close')}</span></button>
       </Tooltip>
       <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--nimi-status-info-soft-bg)] text-[var(--nimi-status-info-soft-text)]" data-testid="execution-notices-title-icon"><BellRing size={17} aria-hidden="true" /></span>
       <div className="flex min-w-0 flex-1 items-center gap-2"><span className="truncate">{t('Notifications.execution.notices')}</span>{notices.length ? <StatusBadge tone="neutral" className="shrink-0">{notices.length}</StatusBadge> : null}</div>
