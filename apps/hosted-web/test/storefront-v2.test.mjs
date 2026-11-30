@@ -352,6 +352,16 @@ test('reconcilePolicies degrades missing or unreadable v2 catalog projections wi
     summary_zh: '已恢复中文摘要',
     blocked: 0,
   });
+
+  // The v1 portal still serves this product while its independent artwork is awaiting review.
+  await writeJsonFile('projections/catalog/v2/apps/alpha.json', {
+    schema_version: 2,
+    product: { app_id: 'nimi.alpha', slug: 'alpha', summaries: {} },
+  });
+  head = commitAll('publish identity before its first storefront revision');
+  await reconcilePolicies(root, head, store, async () => head);
+  const retained = await db.prepare('SELECT summary_en, summary_zh FROM products WHERE app_id=?').bind('nimi.alpha').first();
+  assert.deepEqual(retained, { summary_en: alphaRow.summary_en, summary_zh: alphaRow.summary_zh });
 });
 
 test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts, rejects empty/invalid ?version=, and prunes superseded D1 revisions', async (t) => {

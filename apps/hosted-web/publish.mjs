@@ -243,7 +243,11 @@ export async function reconcilePolicies(root, sha, store, confirmHead = liveHead
     const reviewedSummary =
       p.summary ??
       (p.visibility === 'public' && p.schema_version === 2
-        ? await readOptionalCatalogSummary(root, p.slug)
+        ? {
+            en: previous?.summary_en ?? '',
+            zh: previous?.summary_zh ?? '',
+            ...await readOptionalCatalogSummary(root, p.slug),
+          }
         : {});
     const values = [
       p.slug,
