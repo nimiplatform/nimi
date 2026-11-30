@@ -16,7 +16,7 @@ export const SHELL_CHROME_RAIL_ICON_STROKE_WIDTH = 1.75;
 export const SHELL_CHROME_TOOLTIP_CLASS = 'whitespace-nowrap';
 
 export const SHELL_CHROME_MENU_ITEM_BASE_CLASS =
-  'flex w-full items-center gap-3 rounded-[var(--nimi-radius-md)] px-3 py-2.5 text-[13px] transition-[transform,opacity,background-color,border-color,color] duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]';
+  'flex w-full items-center gap-3 rounded-[var(--nimi-radius-md)] px-3 py-2.5 text-[13px] transition-[transform,opacity,background-color,border-color,color] duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--nimi-focus-ring-color)]';
 
 // Single home for the unified content width shared across Nimi Home pages
 // inside DesktopUnifiedStageCard.

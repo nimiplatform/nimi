@@ -127,7 +127,7 @@ export function DesktopModuleSidebar({
     <DesktopModuleSidebarContext.Provider value={sidebarContextValue}>
       <SidebarShell
         className={cn(
-          'desktop-sidebar desktop-module-sidebar @container rounded-none border-0 border-r border-[var(--nimi-sidebar-border)] bg-[var(--nimi-sidebar-canvas)] shadow-none',
+          'desktop-sidebar desktop-module-sidebar @container h-full min-h-0 rounded-none border-0 border-r border-[var(--nimi-sidebar-border)] bg-[var(--nimi-sidebar-canvas)] shadow-none',
           className,
         )}
         aria-label={label}

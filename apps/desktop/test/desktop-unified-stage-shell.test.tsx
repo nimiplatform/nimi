@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import React, { act, createRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -29,14 +30,25 @@ test('DesktopUnifiedStageShell supports strictly Sidebar + Content and Content O
       </DesktopUnifiedStageCard>,
     );
     assert.match(sidebarLayoutHtml, /data-testid="desktop-unified-stage-card"/);
+    assert.match(sidebarLayoutHtml, /data-docked-left="true"/);
+    assert.match(sidebarLayoutHtml, /rounded-tl-\[var\(--nimi-radius-md\)\]/);
+    assert.match(sidebarLayoutHtml, /rounded-tr-none/);
+    assert.match(sidebarLayoutHtml, /rounded-br-none/);
+    assert.match(sidebarLayoutHtml, /rounded-bl-none/);
+    assert.match(sidebarLayoutHtml, /\bborder-t\b/);
+    assert.match(sidebarLayoutHtml, /\bborder-l\b/);
+    assert.match(sidebarLayoutHtml, /\bborder-r-0\b/);
+    assert.match(sidebarLayoutHtml, /\bborder-b-0\b/);
+    assert.doesNotMatch(sidebarLayoutHtml, /desktop-unified-stage-card[^"]*\brounded-\[var\(--nimi-radius-md\)\]/);
     assert.match(sidebarLayoutHtml, /data-stage-layout="sidebar-content"/);
     assert.match(sidebarLayoutHtml, /data-testid="stage-sidebar"/);
+    assert.match(sidebarLayoutHtml, /desktop-module-sidebar[^"]*\bh-full\b[^"]*\bmin-h-0\b/);
     assert.match(sidebarLayoutHtml, /max-w-\[var\(--nimi-home-content-max-w\)\]/);
     assert.match(sidebarLayoutHtml, /data-testid="well-1"/);
     assert.match(sidebarLayoutHtml, /desktop-recessed-well/);
 
     const contentOnlyHtml = renderToStaticMarkup(
-      <DesktopUnifiedStageCard>
+      <DesktopUnifiedStageCard dockedLeft={false}>
         <DesktopUnifiedStageLayout>
           <DesktopStageContent fillHeight contentClassName="items-center justify-center">
             <div>Home</div>
@@ -44,6 +56,13 @@ test('DesktopUnifiedStageShell supports strictly Sidebar + Content and Content O
         </DesktopUnifiedStageLayout>
       </DesktopUnifiedStageCard>,
     );
+    assert.match(contentOnlyHtml, /data-docked-left="false"/);
+    assert.match(contentOnlyHtml, /\brounded-none\b/);
+    assert.doesNotMatch(contentOnlyHtml, /rounded-tl-\[var\(--nimi-radius-md\)\]/);
+    assert.match(contentOnlyHtml, /\bborder-t\b/);
+    assert.match(contentOnlyHtml, /\bborder-l-0\b/);
+    assert.match(contentOnlyHtml, /\bborder-r-0\b/);
+    assert.match(contentOnlyHtml, /\bborder-b-0\b/);
     assert.match(contentOnlyHtml, /data-stage-layout="content-only"/);
     assert.match(contentOnlyHtml, /max-w-\[var\(--nimi-home-content-max-w\)\]/);
     // fillHeight replaces Radix viewport wrapper display:block with flex-col + min-h-full
@@ -397,4 +416,45 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
     });
     cleanup();
   }
+});
+
+test('desktop shell CSS protects Kit buttons in module sidebars, separates footer actions, and preserves concentric focus styling', async () => {
+  const [stylesCss, foundationCss] = await Promise.all([
+    readFile(new URL('../src/shell/renderer/styles.css', import.meta.url), 'utf8'),
+    readFile(new URL('../src/shell/renderer/foundation.css', import.meta.url), 'utf8'),
+  ]);
+
+  // Solid/Kit buttons (.nimi-action) inside module sidebars must never have hover/active/focus clobbered.
+  assert.match(
+    stylesCss,
+    /\.desktop-module-sidebar\s+:is\(\.desktop-sidebar__row,\s*\.desktop-sidebar__row-surface\)\[data-active="true"\]:not\(\.nimi-action\)/u,
+  );
+  assert.match(
+    stylesCss,
+    /\.desktop-module-sidebar\s+:is\(\.desktop-sidebar__row,\s*\.desktop-sidebar__row-surface\):not\(\[data-active="true"\]\):not\(\.nimi-action\):hover/u,
+  );
+  assert.match(
+    stylesCss,
+    /\.desktop-module-sidebar\s+:is\(\.desktop-sidebar__row,\s*\.desktop-sidebar__control\):not\(\.nimi-action\):focus-visible/u,
+  );
+
+  // Module sidebar keeps full bounded height, 4px footer action gap, and SearchField :focus-within border color.
+  assert.match(stylesCss, /\.desktop-module-sidebar\s*\{[^}]*height:\s*100%;[^}]*min-height:\s*0;/su);
+  assert.match(stylesCss, /\.desktop-module-sidebar\s+\.desktop-sidebar__footer\s*\{[^}]*gap:\s*4px;/su);
+  assert.match(
+    stylesCss,
+    /\.desktop-module-sidebar\s+\.desktop-sidebar__search\s*>\s*label:focus-within\s*\{[^}]*border-color:\s*var\(--nimi-field-focus\);/su,
+  );
+
+  // Home composer focus shadow uses calm neutral elevation in Light and Dark (no accent ring).
+  const lightComposerFocus = foundationCss.match(
+    /\[data-nimi-scheme="light"\][^}]*--nimi-home-composer-shadow-focus:\s*([^;]+);/su,
+  );
+  const darkComposerFocus = foundationCss.match(
+    /\[data-nimi-scheme="dark"\][^}]*--nimi-home-composer-shadow-focus:\s*([^;]+);/su,
+  );
+  assert.ok(lightComposerFocus?.[1], 'light theme defines --nimi-home-composer-shadow-focus');
+  assert.ok(darkComposerFocus?.[1], 'dark theme defines --nimi-home-composer-shadow-focus');
+  assert.doesNotMatch(lightComposerFocus[1], /--nimi-focus-ring-color/u);
+  assert.doesNotMatch(darkComposerFocus[1], /--nimi-focus-ring-color/u);
 });

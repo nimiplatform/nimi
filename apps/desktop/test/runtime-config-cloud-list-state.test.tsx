@@ -78,7 +78,12 @@ test('Cloud distinguishes loading, list failure, stale rows, and confirmed empty
     const sidebarOnEmpty = body.querySelector('aside');
     assert.ok(sidebarOnEmpty, 'cloud sidebar stays mounted even with 0 connectors');
     assert.ok(sidebarOnEmpty.querySelector('[data-testid="cloud-sidebar-empty"]'));
-    assert.ok(sidebarOnEmpty.querySelector('.desktop-sidebar__footer button'), 'sidebar footer keeps Add/History actions accessible');
+    const footerButtons = [...sidebarOnEmpty.querySelectorAll<HTMLButtonElement>('.desktop-sidebar__footer button')];
+    assert.equal(footerButtons.length, 2, 'sidebar footer keeps Add/History actions accessible');
+    assert.ok(footerButtons[0]!.classList.contains('nimi-action--primary'), 'primary Add cloud service CTA uses Kit primary tone');
+    assert.equal(footerButtons[0]!.classList.contains('desktop-sidebar__row'), false, 'primary CTA does not carry desktop-sidebar__row hover clobber class');
+    assert.ok(footerButtons[1]!.classList.contains('nimi-action--ghost'), 'Call history action uses Kit ghost tone');
+    assert.equal(footerButtons[1]!.classList.contains('desktop-sidebar__row'), false, 'Call history action does not carry desktop-sidebar__row');
     assert.equal(body.querySelector('[data-nimi-requested-material="glass-regular"]'), null, 'cloud stage uses solid-first surface without glass-regular');
 
     await render(true);

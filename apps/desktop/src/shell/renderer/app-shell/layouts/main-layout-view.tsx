@@ -289,17 +289,14 @@ export function MainLayoutView(props: MainLayoutViewProps) {
   return (
     <AmbientBackground
       data-testid={E2E_IDS.mainShell}
-      variant="mesh"
-      // Decorative halos extend beyond the viewport. Clip without creating a
-      // scroll container, so descendant focus/scrollIntoView cannot move the shell.
-      className="flex h-full w-full min-h-0 min-w-0 flex-col overflow-clip bg-[var(--nimi-surface-canvas)]"
+      variant="none"
+      // Clip without creating a scroll container, so descendant focus/scrollIntoView
+      // cannot shift the shell. `variant="none"` keeps the left rail on the exact
+      // same flat `--nimi-surface-canvas` tone as NimiAppChrome directly above it.
+      className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-clip bg-[var(--nimi-surface-canvas)]"
     >
       <ExecutionNotificationPreferenceSync />
-      <div
-        className={`relative z-10 flex min-h-0 flex-1 pr-2 ${
-          showPrimaryRail ? 'gap-0 pl-0' : 'gap-3 py-2 pl-2.5'
-        }`}
-      >
+      <div className="relative z-10 flex min-h-0 flex-1 gap-0 p-0">
         {!showPrimaryRail ? null : (
           <aside
             data-testid={E2E_IDS.shellSidebarRail}
@@ -462,7 +459,7 @@ export function MainLayoutView(props: MainLayoutViewProps) {
                     whileHover={interactiveMotion.whileHover}
                     whileTap={interactiveMotion.whileTap}
                     transition={interactiveMotion.transition}
-                    className={`flex ${SHELL_CHROME_RAIL_ITEM_SIZE_CLASS} items-center justify-center p-0 text-[var(--nimi-text-primary)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)] ${SHELL_CHROME_INTERACTIVE_RADIUS_CLASS} ${
+                    className={`flex ${SHELL_CHROME_RAIL_ITEM_SIZE_CLASS} items-center justify-center p-0 text-[var(--nimi-text-primary)] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--nimi-focus-ring-color)] ${SHELL_CHROME_INTERACTIVE_RADIUS_CLASS} ${
                       settingsMenuOpen
                         ? SHELL_CHROME_RAIL_SELECTED_BG_CLASS
                         : 'hover:bg-[color-mix(in_srgb,var(--nimi-action-primary-bg)_8%,transparent)]'
@@ -478,13 +475,9 @@ export function MainLayoutView(props: MainLayoutViewProps) {
           </aside>
         )}
 
-        <div
-          className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden${
-            showPrimaryRail ? ' pb-2 pt-1' : ''
-          }`}
-        >
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <NimiToaster dismissLabel={t('Common.close', { defaultValue: 'Close' })} />
-          <DesktopUnifiedStageCard>
+          <DesktopUnifiedStageCard dockedLeft={showPrimaryRail}>
             <OfflineShellStrip />
 
             <MainLayoutPanelStack

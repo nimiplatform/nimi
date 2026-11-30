@@ -15,17 +15,26 @@ export const DESKTOP_STAGE_CONTENT_COLUMN_CLASS =
 
 export type DesktopUnifiedStageCardProps = {
   children: ReactNode;
+  /**
+   * When `true` (default, docked beside the 50px primary rail under the 40px
+   * topbar), rounds ONLY the top-left corner (`--nimi-radius-md`) with top+left
+   * `1px` borders while sitting flush against the right and bottom window edges.
+   * When `false` (rail collapsed via Ctrl+B), sits completely flush edge-to-edge
+   * with `0px` radii and top `1px` border only.
+   */
+  dockedLeft?: boolean;
   className?: string;
   dataTestId?: string;
   'data-testid'?: string;
 };
 
 /**
- * Single motionless outer card mounted once in MainLayoutView beside the
- * primary rail and below the seamless 40px NimiAppChrome.
+ * Single motionless outer card mounted once in MainLayoutView, flush to the
+ * right and bottom window edges and directly beneath the 40px NimiAppChrome.
  */
 export function DesktopUnifiedStageCard({
   children,
+  dockedLeft = true,
   className,
   dataTestId,
   'data-testid': attrTestId,
@@ -37,8 +46,12 @@ export function DesktopUnifiedStageCard({
       elevation="base"
       padding="none"
       data-testid={attrTestId ?? dataTestId ?? 'desktop-unified-stage-card'}
+      data-docked-left={dockedLeft ? 'true' : 'false'}
       className={cn(
-        'desktop-unified-stage-card flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--nimi-radius-md)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] shadow-none',
+        'desktop-unified-stage-card flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[var(--nimi-surface-card)] shadow-none',
+        dockedLeft
+          ? 'rounded-none rounded-tl-[var(--nimi-radius-md)] rounded-tr-none rounded-br-none rounded-bl-none border-0 border-t border-l border-r-0 border-b-0 border-[var(--nimi-border-subtle)]'
+          : 'rounded-none border-0 border-t border-l-0 border-r-0 border-b-0 border-[var(--nimi-border-subtle)]',
         className,
       )}
     >

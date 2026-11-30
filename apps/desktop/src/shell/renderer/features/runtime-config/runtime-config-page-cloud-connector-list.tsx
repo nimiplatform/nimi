@@ -54,7 +54,7 @@ export function CloudConnectorStatus({ connector, checking = false, compact = fa
         : state === 'unchecked' ? t('runtimeConfig.product.connectionUnchecked') : humanizeConnectorError(connector.lastDetail, t, 'check')}</p>
     {connector.lastCheckedAt ? <p>{t('runtimeConfig.product.lastConnectionCheck', { time: new Date(connector.lastCheckedAt).toLocaleString() })}</p> : null}
   </div>}>
-    <span tabIndex={0} className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--nimi-focus-ring-color)]" aria-label={label}>
+    <span tabIndex={0} className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]" aria-label={label}>
       <StatusBadge tone={tone}>{label}</StatusBadge>
     </span>
   </Tooltip>;
@@ -164,24 +164,28 @@ export function CloudConnectorListPanel(props: {
         <Button
           tone="primary"
           size="sm"
-          className="desktop-sidebar__row justify-start"
+          fullWidth
+          className="justify-start"
+          leadingIcon={<Plus size={14} aria-hidden="true" />}
           onClick={() => {
             sidebarRef.current?.close();
             props.onAddConnector();
           }}
         >
-          <Plus size={14} />{t('runtimeConfig.cloud.addConnector')}
+          {t('runtimeConfig.cloud.addConnector')}
         </Button>
         <Button
           tone="ghost"
           size="sm"
-          className="desktop-sidebar__row justify-start"
+          fullWidth
+          className="justify-start"
+          leadingIcon={<History size={14} aria-hidden="true" />}
           onClick={() => {
             sidebarRef.current?.close();
             props.onOpenHistory();
           }}
         >
-          <History size={14} />{t('runtimeConfig.cloudWorkspace.historyTitle')}
+          {t('runtimeConfig.cloudWorkspace.historyTitle')}
         </Button>
       </div>
     </DesktopModuleSidebar>
