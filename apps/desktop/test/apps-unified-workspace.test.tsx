@@ -155,7 +155,7 @@ function makeDetail(card: StorefrontCard, extra: Partial<StorefrontDetail> = {})
   };
 }
 
-function makeHome(products: StorefrontCard[]): StorefrontHome {
+function makeHome(): StorefrontHome {
   return {
     schema_version: 2,
     revision: REVISION,
@@ -445,10 +445,10 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
     const allProducts = [parentos, inscape, desktopOnly, extraWebA, extraWebB];
     const directory: UnifiedDirectoryState = {
       status: 'loaded',
-      home: makeHome(allProducts),
+      home: makeHome(),
       products: allProducts,
       api: {
-        home: async () => makeHome(allProducts),
+        home: async () => makeHome(),
         list: async () => ({ schema_version: 2, revision: REVISION, products: allProducts, next: null }),
         detail: async () => makeDetail(parentos),
       },
@@ -1118,10 +1118,10 @@ describe('Desktop Unified Apps Workspace (Rev 3)', () => {
     const products = [desktopOnlyCard, dualCarrierCard];
     const directory: UnifiedDirectoryState = {
       status: 'loaded',
-      home: makeHome(products),
+      home: makeHome(),
       products,
       api: {
-        home: async () => makeHome(products),
+        home: async () => makeHome(),
         list: async () => ({ schema_version: 2, revision: REVISION, products, next: null }),
         detail: async () => makeDetail(dualCarrierCard),
       },

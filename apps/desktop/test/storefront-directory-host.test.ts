@@ -317,7 +317,7 @@ describe('storefrontDirectoryCommands (main-process read-only IPC)', () => {
       'https://pilot-v2.pages.dev',
       'https://unrelated.pages.dev',
       'https://nimi-6jb.pages.dev/extra',
-      'https://user:pass@nimi-6jb.pages.dev',
+      'https://fixture-user@nimi-6jb.pages.dev',
       'http://localhost:99999',
       'http://127.0.0.1:0',
       'https://sub.preview-abc.nimi-6jb.pages.dev',
