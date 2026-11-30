@@ -115,7 +115,7 @@ export function projectZhiyuConversation(input: {
     regenerateTurnId: projection.turns.find(turn => turn.canRegenerate)?.turnId ?? null,
     reasonCode: latestTurn?.reasonCode || 'runtime-agent-conversation-projected',
     actionHint: textTurn ? 'wait_runtime_agent_turn_terminal' : 'continue_runtime_agent_conversation',
-    source: 'runtime', message: textTurn ? '正在回复。' : '对话已同步。',
+    source: 'runtime', message: state === 'failed' ? (latestTurn?.message || '回复失败。') : textTurn ? '正在回复。' : '对话已同步。',
     agentHandle: input.agentHandle, conversationAnchorId: input.conversationAnchorId,
     requestId: latestTurn?.requestId ?? null, runtimeTurnId: latestTurn?.turnId ?? null, runtimeStreamId: null,
     eventTypes: [], messageCount: messages.length, messages,

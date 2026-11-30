@@ -110,7 +110,6 @@ export type ZhiyuAgentChatSurfaceProps = {
   readonly pendingSubmission: import('@nimiplatform/kit/features/chat/headless').AgentPendingSubmission | null;
   readonly onAcknowledgeSubmission: (requestId: string) => Promise<void>;
   readonly onRestoreSubmission: (text: string) => void;
-  readonly onSubmissionResolved: () => void;
   readonly onRefreshConversation: () => void;
   readonly onReloadImages: () => void;
   readonly onRegenerate: () => void;
@@ -150,7 +149,7 @@ export function ZhiyuAgentChatSurface({
   submitting,
   draftSaveStatus,
   onRetryDraftSave,
-  composerState, interactionNotice, connectionStatus, pendingSubmission, onAcknowledgeSubmission, onRestoreSubmission, onSubmissionResolved, onRefreshConversation, onReloadImages, onRegenerate, conversation, quote, accessDenied, onInteractionError,
+  composerState, interactionNotice, connectionStatus, pendingSubmission, onAcknowledgeSubmission, onRestoreSubmission, onRefreshConversation, onReloadImages, onRegenerate, conversation, quote, accessDenied, onInteractionError,
   avatarLaunchAction,
   avatarLaunchFeedback,
   onDismissAvatarLaunchFeedback,
@@ -493,7 +492,7 @@ export function ZhiyuAgentChatSurface({
       ) : null}
       {pendingSubmission && !submitting && evidence.conversation.agentHandle ? <LocalAppConversationSubmissionRecovery
         submission={pendingSubmission} agentHandle={evidence.conversation.agentHandle} conversation={conversation}
-        acknowledge={onAcknowledgeSubmission} onRestore={onRestoreSubmission} onResolved={onSubmissionResolved} translate={submissionCopy}
+        acknowledge={onAcknowledgeSubmission} onRestore={onRestoreSubmission} onResolved={onRefreshConversation} translate={submissionCopy}
         describeError={agentConfigurationErrorMessage} isConfigurationError={reason => Boolean(agentConfigurationErrorMessage(reason))}
         onOpenAgentCenter={() => openPanel('ai-config')} /> : null}
       {evidence.chat.regenerateTurnId && !pendingSubmission ? (

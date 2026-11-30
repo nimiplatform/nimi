@@ -461,15 +461,20 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
       } finally { await view.close(); }
     });
 
-    await t.test('missing local AI configuration explains setup and recovers the original request', async () => {
+    for (const [reasonCode, expectedSetup] of [
+      ['AI_CONFIG_NOT_FOUND', '在「伙伴中心」的「模型」中设置文本生成'],
+      ['AI_CONFIG_INVALID', '检查伙伴模型'],
+      ['ai-local-configuration-not-configured', '「AI 能力」'],
+    ]) await t.test(`${reasonCode} explains setup and recovers the original request`, async () => {
       let configured = false;
       const view = await mount({ send: async () => {
-        if (!configured) throw Object.assign(new Error('ai-local-configuration-not-configured'), { reasonCode: 'ai-local-configuration-not-configured' });
+        if (!configured) throw Object.assign(new Error(reasonCode), { reasonCode });
         return { turnId: 'accepted-after-setup' };
       } });
       try {
         await act(async () => view.node.querySelector('[data-chat-composer-send]').click());
         await settle(() => view.node.textContent.includes('原消息已保留，完成设置后可继续发送。'));
+        assert.ok(view.node.textContent.includes(expectedSetup));
         assert.doesNotMatch(view.node.textContent, /暂未确认消息是否已受理/u);
         const original = view.records.get(draftPath(agents[0])).submission;
         assert.equal(original.text, '原来的问题');
@@ -483,6 +488,7 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
         configured = true;
         await clickText(view.node, '继续这条消息');
         await settle(() => view.records.get(draftPath(agents[0])).submission === null);
+        assert.doesNotMatch(view.node.textContent, /原消息已保留，完成设置后可继续发送/u);
         assert.deepEqual(view.calls.send.map(request => request.requestId), [original.requestId, original.requestId, original.requestId]);
       } finally { await view.close(); }
     });

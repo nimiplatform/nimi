@@ -678,7 +678,10 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
       interactionNotice={submissionError}
       connectionStatus={connectionStatus}
       pendingSubmission={persistence.submission}
-      onAcknowledgeSubmission={persistence.acknowledge}
+      onAcknowledgeSubmission={async requestId => {
+        await persistence.acknowledge(requestId);
+        if (currentScope.current === scopeKey) setSubmissionError(null);
+      }}
       onRestoreSubmission={text => {
         if (currentScope.current !== scopeKey || !text) return;
         const previous = composerDraft.current;
@@ -687,7 +690,6 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
         draftByPartner.current.set(draftKey, restored);
         setDraft(restored);
       }}
-      onSubmissionResolved={() => { setSubmissionError(null); void observationRef.current?.refresh(); }}
       onRefreshConversation={() => { void observationRef.current?.refresh(); }}
       onReloadImages={() => { observationRef.current?.retryMedia(); }}
       onRegenerate={() => {
