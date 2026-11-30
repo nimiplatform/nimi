@@ -49,7 +49,6 @@
 :root:not(.dark):not([data-nimi-scheme="dark"]) .nimi-shell-auth-root .nimi-shell-auth-main-capsule {
   --nimi-field-bg: rgba(255, 255, 255, 0.86);
   --nimi-field-border: rgba(100, 116, 139, 0.22);
-  --nimi-field-focus: rgba(20, 118, 212, 0.65);
   --nimi-elevation-base: 0 4px 18px rgba(15, 23, 42, 0.06);
 }
 
@@ -64,7 +63,7 @@
 
 .nimi-shell-auth-root .nimi-shell-auth-main-capsule:focus-within {
   border-color: var(--nimi-field-focus);
-  box-shadow: 0 0 0 var(--nimi-focus-ring-width, 2px) color-mix(in srgb, var(--nimi-focus-ring-color, #1476d4) 36%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nimi-focus-ring-color, #1476d4) 12%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -236,7 +235,7 @@
 
 .nimi-shell-auth-root .nimi-shell-auth-secondary-action:focus-visible,
 .nimi-shell-auth-root .nimi-shell-auth-secondary-actions a:focus-visible {
-  outline: 2px solid var(--nimi-field-focus);
+  outline: 2px solid var(--nimi-focus-ring-color);
   outline-offset: 2px;
 }
 
@@ -361,7 +360,7 @@
 }
 
 .nimi-shell-auth-root .nimi-shell-auth-consent-text a:focus-visible {
-  outline: 2px solid var(--nimi-field-focus);
+  outline: 2px solid var(--nimi-focus-ring-color);
   outline-offset: 2px;
 }
 

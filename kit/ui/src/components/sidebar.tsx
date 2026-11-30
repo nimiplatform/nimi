@@ -2,7 +2,7 @@ import React, { createElement, useEffect, useRef, useState, type CSSProperties, 
 import { IconButton } from './button.js';
 import { Tooltip } from './tooltip.js';
 import { cn, type SidebarItemKind } from '../design-tokens.js';
-import { FOCUS_RING_CLASS_NAME } from '../a11y/focus.js';
+import { FIELD_FOCUS_WITHIN_CLASS_NAME, FOCUS_RING_CLASS_NAME } from '../a11y/focus.js';
 
 const SEARCH_ICON = (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -44,7 +44,7 @@ export function SidebarShell({
     Tag,
     {
       className: cn(
-        'nimi-sidebar-shell relative flex shrink-0 flex-col rounded-[var(--nimi-radius-lg)] bg-[var(--nimi-sidebar-canvas)] border border-[var(--nimi-border-subtle)] border-l-0 border-r-[var(--nimi-sidebar-border)]',
+        'nimi-sidebar-shell relative flex min-h-0 shrink-0 flex-col rounded-[var(--nimi-radius-lg)] bg-[var(--nimi-sidebar-canvas)] border border-[var(--nimi-border-subtle)] border-l-0 border-r-[var(--nimi-sidebar-border)]',
         className,
       ),
       style: mergedStyle,
@@ -142,11 +142,11 @@ export function SidebarSearch({
             />
           </Tooltip>
         ) : (
-          <div className="nimi-sidebar-search flex min-w-0 flex-1 items-center rounded-[var(--nimi-radius-full)] border border-[var(--nimi-field-border)] bg-[var(--nimi-sidebar-search)] px-2.5 py-1 transition-colors duration-[var(--nimi-motion-fast)] focus-within:border-[var(--nimi-field-focus)] focus-within:ring-[length:var(--nimi-focus-ring-width)] focus-within:ring-[var(--nimi-focus-ring-color)]">
+          <div className={cn('nimi-sidebar-search flex min-w-0 flex-1 items-center rounded-[var(--nimi-radius-full)] border border-[var(--nimi-field-border)] bg-[var(--nimi-sidebar-search)] px-2.5 py-1 transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)]', FIELD_FOCUS_WITHIN_CLASS_NAME)}>
             <span className="shrink-0 text-[var(--nimi-text-muted)]">{SEARCH_ICON}</span>
             <input
               ref={inputRef}
-              className="nimi-sidebar-search__field ml-1.5 min-w-0 flex-1 bg-transparent text-[length:var(--nimi-type-body-size)] outline-none placeholder:text-[var(--nimi-field-placeholder)]"
+              className="nimi-sidebar-search__field ml-1.5 min-w-0 flex-1 bg-transparent text-[length:var(--nimi-type-body-size)] outline-none focus:outline-none focus-visible:outline-none placeholder:text-[var(--nimi-field-placeholder)]"
               value={value}
               onChange={(event) => {
                 if (onValueChange) {

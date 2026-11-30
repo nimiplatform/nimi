@@ -1,5 +1,6 @@
 import React, { type CSSProperties, type ReactNode } from 'react';
 import { Surface, cn } from '@nimiplatform/kit/ui';
+import { COMPOSER_FOCUS_WITHIN_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 
 export type ConversationComposerShellProps = {
   children: ReactNode;
@@ -32,7 +33,7 @@ export function ConversationComposerShell({
       className={cn(
         'shrink-0 rounded-[var(--nimi-radius-xl)]',
         'px-2.5 py-1.5',
-        'focus-within:ring-[length:var(--nimi-focus-ring-width)] focus-within:ring-[var(--nimi-focus-ring-color)]',
+        COMPOSER_FOCUS_WITHIN_CLASS_NAME,
         className,
       )}
       style={style}

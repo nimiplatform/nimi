@@ -1,18 +1,19 @@
 import React, { forwardRef, useImperativeHandle, useRef, type InputHTMLAttributes, type ReactNode } from 'react';
 import { cva } from 'class-variance-authority';
 import { cn, type FieldTone } from '../design-tokens.js';
+import { FIELD_DANGER_FOCUS_WITHIN_CLASS_NAME, FIELD_FOCUS_WITHIN_CLASS_NAME } from '../a11y/focus.js';
 import { IconButton } from './button.js';
 import { Tooltip } from './tooltip.js';
 
 const fieldVariants = cva(
-  'flex items-center gap-2 rounded-[var(--nimi-radius-field)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] text-[var(--nimi-field-text)] min-h-[var(--nimi-sizing-field-md-height)] transition-colors duration-[var(--nimi-motion-fast)] focus-within:border-[var(--nimi-field-focus)] focus-within:ring-[length:var(--nimi-focus-ring-width)] focus-within:ring-[var(--nimi-focus-ring-color)] has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-[var(--nimi-opacity-disabled)]',
+  `flex items-center gap-2 rounded-[var(--nimi-radius-field)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] text-[var(--nimi-field-text)] min-h-[var(--nimi-sizing-field-md-height)] transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)] ${FIELD_FOCUS_WITHIN_CLASS_NAME} has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-[var(--nimi-opacity-disabled)]`,
   {
     variants: {
       tone: {
         default: 'px-3',
         search: 'px-3 rounded-[var(--nimi-radius-full)]',
         quiet: 'border-transparent bg-transparent px-0',
-        danger: 'nimi-field--danger px-3 border-[var(--nimi-status-danger)] focus-within:border-[var(--nimi-status-danger)] focus-within:ring-[var(--nimi-status-danger)]',
+        danger: `nimi-field--danger px-3 border-[var(--nimi-status-danger)] ${FIELD_DANGER_FOCUS_WITHIN_CLASS_NAME}`,
       },
     },
     defaultVariants: { tone: 'default' },
@@ -62,7 +63,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         ref={ref}
         aria-invalid={resolvedAriaInvalid}
         className={cn(
-          'min-w-0 flex-1 bg-transparent outline-none placeholder:text-[var(--nimi-field-placeholder)]',
+          'min-w-0 flex-1 bg-transparent outline-none focus:outline-none focus-visible:outline-none placeholder:text-[var(--nimi-field-placeholder)]',
           inputClassName,
         )}
         {...inputRest}

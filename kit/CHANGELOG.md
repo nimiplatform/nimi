@@ -2,6 +2,12 @@
 
 # Changelog
 
+## Unreleased
+
+### Keyboard and field focus
+
+The shared UI accessibility entry adds focus styles for text fields, composite fields, popup triggers and composers. Popup triggers keep their focus treatment while open. The default composer uses a neutral border and shadow. Callers can use `CanonicalComposer.disableFocusBorder` to keep the resting border. The Nimi accent pack keeps keyboard rings opaque and softens the field border. System forced colors use the system highlight outline.
+
 ## 0.24.0-rc.22 — App windows and dialogs
 
 The shared App title bar fills the window and keeps controls clear of the native window buttons. About and keyboard shortcuts have a visible close button. Titled `OverlayShell` dialogs with an `onClose` handler show a header close button by default. Pass a localized `closeLabel`, or set `showCloseButton={false}` when the header already provides one. Long dialogs keep their header and footer visible while the body scrolls.

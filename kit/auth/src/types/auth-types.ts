@@ -195,7 +195,7 @@ export const inputBase =
 
 // Shared capsule input bar (email entry and password entry must not drift)
 export const capsuleBar =
-  'flex items-center min-h-[3.25rem] rounded-full border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] shadow-[var(--nimi-elevation-base)] focus-within:border-[var(--nimi-field-focus)] focus-within:ring-[length:var(--nimi-focus-ring-width,2px)] focus-within:ring-[var(--nimi-focus-ring-color)]';
+  'flex items-center min-h-[3.25rem] rounded-full border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] shadow-[var(--nimi-elevation-base)] focus-within:outline-none focus-within:border-[var(--nimi-field-focus)] focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--nimi-focus-ring-color)_12%,transparent)]';
 export const capsuleBarIconButton =
   'ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[var(--nimi-icon-muted,var(--nimi-text-muted))] transition-[background-color,color,transform] duration-[var(--nimi-motion-fast,120ms)] ease-[var(--nimi-motion-ease-standard)] hover:bg-[var(--nimi-action-ghost-hover)] hover:text-[var(--nimi-action-primary-bg)] active:scale-[var(--nimi-motion-pressed-scale,0.97)] aria-expanded:bg-[var(--nimi-surface-active,rgba(20,118,212,0.16))] aria-expanded:text-[var(--nimi-action-primary-bg)] aria-expanded:hover:bg-[var(--nimi-surface-active,rgba(20,118,212,0.16))] aria-expanded:hover:text-[var(--nimi-action-primary-bg-hover)] focus-visible:outline-none focus-visible:ring-[length:var(--nimi-focus-ring-width,2px)] focus-visible:ring-[var(--nimi-focus-ring-color)] disabled:cursor-not-allowed disabled:opacity-50';
 export const capsuleBarInput =

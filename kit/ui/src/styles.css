@@ -1,6 +1,7 @@
 @import "./generated/theme-base.css";
 
 /* Tailwind source scanning: ensures all kit component classes are detected */
+@source "./a11y/**/*.{ts,tsx}";
 @source "./components/**/*.{ts,tsx}";
 @source "./app-chrome/**/*.{ts,tsx}";
 @source "./toast/**/*.{ts,tsx}";
@@ -285,6 +286,13 @@ button:not(:disabled),
   }
 }
 
+@media (forced-colors: active) {
+  /* System colors discard the shadows used by field, composer and action focus. */
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+  }
+}
+
 /* High-contrast OS accessibility signal (Apple Design §14): near-solid
  * surfaces, crisp contrasting borders, darker/brighter muted ink, and a
  * stronger keyboard focus ring across light and dark schemes. */
@@ -294,6 +302,7 @@ button:not(:disabled),
     --nimi-border-subtle: rgba(15, 23, 42, 0.34);
     --nimi-border-strong: rgba(15, 23, 42, 0.62);
     --nimi-field-border: rgba(15, 23, 42, 0.48);
+    --nimi-field-focus: var(--nimi-focus-ring-color);
     --nimi-sidebar-border: rgba(15, 23, 42, 0.36);
     --nimi-action-secondary-border: rgba(15, 23, 42, 0.48);
     --nimi-text-secondary: #1f2937;
@@ -321,6 +330,7 @@ button:not(:disabled),
     --nimi-border-subtle: rgba(226, 232, 240, 0.38);
     --nimi-border-strong: rgba(248, 250, 252, 0.68);
     --nimi-field-border: rgba(226, 232, 240, 0.52);
+    --nimi-field-focus: var(--nimi-focus-ring-color);
     --nimi-sidebar-border: rgba(226, 232, 240, 0.38);
     --nimi-action-secondary-border: rgba(226, 232, 240, 0.52);
     --nimi-text-secondary: #e2e8f0;

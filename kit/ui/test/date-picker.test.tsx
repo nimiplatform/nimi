@@ -98,10 +98,10 @@ test('today shortcut and confirmation stay inside a future lower bound', async (
 test('Escape closes the open panel and returns focus to the trigger input', async () => {
   await mount(<DatePicker value="2024-05-20" onChange={() => undefined} />);
   const input = container?.querySelector('input') as HTMLInputElement;
-  expect(input.className).toContain('focus:ring-[length:var(--nimi-focus-ring-width)]');
-  expect(input.className).toContain('focus:ring-[var(--nimi-focus-ring-color)]');
+  expect(input.dataset.state).toBe('closed');
 
   await openPanel(input);
+  expect(input.dataset.state).toBe('open');
   expect(panel()?.className).toContain('z-[var(--nimi-z-popover)]');
 
   await act(async () => {
@@ -109,6 +109,7 @@ test('Escape closes the open panel and returns focus to the trigger input', asyn
     await flush();
   });
   expect(panel()?.style.opacity).toBe('0');
+  expect(input.dataset.state).toBe('closed');
   expect(document.activeElement).toBe(input);
 });
 

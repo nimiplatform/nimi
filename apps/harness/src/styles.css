@@ -1632,8 +1632,8 @@ body {
 }
 
 .harness-composer-card:focus-within {
-  border-color: color-mix(in srgb, var(--nimi-action-primary-bg) 55%, var(--harness-composer-border));
-  box-shadow: var(--harness-composer-shadow), 0 0 0 3px color-mix(in srgb, var(--nimi-action-primary-bg) 12%, transparent);
+  border-color: color-mix(in srgb, var(--nimi-text-primary) 20%, var(--nimi-border-strong));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--nimi-text-primary) 6%, transparent), var(--harness-composer-shadow);
 }
 
 .harness-composer-controls {

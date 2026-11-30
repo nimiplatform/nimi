@@ -77,4 +77,13 @@ describe('CanonicalComposer', () => {
     expect(target.innerHTML).toContain('取消');
     expect(target.innerHTML).not.toContain('>Cancel<');
   });
+
+  it('uses the calm neutral composer focus treatment on the outer shell by default', async () => {
+    const target = await renderComposer({ layout: 'stacked' });
+    const shell = target.querySelector<HTMLElement>('[data-nimi-material="glass-chrome"]');
+    expect(shell).toBeTruthy();
+    expect(shell?.className).toContain('focus-within:border-[color-mix(in_srgb,var(--nimi-text-primary)_20%,var(--nimi-border-strong))]');
+    expect(shell?.className).not.toContain('focus-within:border-[var(--nimi-field-focus)]');
+    expect(shell?.className).not.toContain('--nimi-focus-ring-color');
+  });
 });

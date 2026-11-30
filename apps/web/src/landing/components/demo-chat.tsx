@@ -295,7 +295,6 @@ export function DemoChatSurface({
       disabled={Boolean(logExample && contentCheck.phase === 'blocked')}
       layout="stacked"
       copy={copy}
-      disableFocusBorder
       placeholder={
         mode === 'ai'
           ? chat.inputPlaceholder

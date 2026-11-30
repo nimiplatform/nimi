@@ -664,7 +664,7 @@
           "themeLayer": "accent",
           "sourceRule": "P-DESIGN-003",
           "values": {
-            "nimi-accent": "#1476D4"
+            "nimi-accent": "color-mix(in srgb, var(--nimi-action-primary-bg) 52%, var(--nimi-border-strong))"
           }
         },
         "field.placeholder": {

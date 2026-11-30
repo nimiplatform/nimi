@@ -44,7 +44,11 @@ export type CanonicalComposerProps<TAttachment = never> = {
   widthClassName?: string;
   widthPositionClassName?: string;
   leadingSlot?: ReactNode;
-  /** When true, the composer shell keeps its resting border while focused. */
+  /**
+   * When true, suppresses even the calm neutral focus-within border deepening on
+   * the composer shell. Most surfaces should rely on the governed default from
+   * `ConversationComposerShell` rather than setting this override.
+   */
   disableFocusBorder?: boolean;
   quoteSlot?: ReactNode;
 };
@@ -97,7 +101,9 @@ export function CanonicalComposer<TAttachment = never>({
         <div>
           <ConversationComposerShell className={cn(
             mode === 'chat' ? 'rounded-[var(--nimi-radius-xl)] transition-[box-shadow,border-color] duration-[var(--nimi-motion-base)]' : '',
-            mode === 'chat' && !disableFocusBorder ? 'focus-within:border-[var(--nimi-field-focus)]' : '',
+            disableFocusBorder
+              ? 'focus-within:border-[var(--nimi-material-glass-chrome-border)] focus-within:shadow-[var(--nimi-elevation-base)]'
+              : '',
           )}>
             {quoteSlot ? <div className="px-3 pt-3">{quoteSlot}</div> : null}
             <ChatComposer

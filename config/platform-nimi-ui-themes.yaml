@@ -413,7 +413,7 @@ packs:
       action.ghost_hover: rgba(20,118,212,0.10)
       sidebar.item_active: rgba(20,118,212,0.16)
       sidebar.item_hover: rgba(20,118,212,0.08)
-      field.focus: "#1476D4"
+      field.focus: color-mix(in srgb, var(--nimi-action-primary-bg) 52%, var(--nimi-border-strong))
       focus.ring_color: "#1476D4"
   - theme_id: nimi-density-compact
     pack_kind: density

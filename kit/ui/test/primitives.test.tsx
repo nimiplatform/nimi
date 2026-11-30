@@ -286,7 +286,7 @@ test('text field danger tone applies danger chrome and auto-sets aria-invalid', 
   expect(autoLabel!.className).toMatch(/nimi-field--danger/);
   expect(autoLabel!.className).toMatch(/border-\[var\(--nimi-status-danger\)\]/);
   expect(autoLabel!.className).toMatch(/focus-within:border-\[var\(--nimi-status-danger\)\]/);
-  expect(autoLabel!.className).toMatch(/focus-within:ring-\[var\(--nimi-status-danger\)\]/);
+  expect(autoLabel!.className).toMatch(/focus-within:shadow-\[0_0_0_3px_color-mix\(in_srgb,var\(--nimi-status-danger\)_16%,transparent\)\]/);
 
   const explicitFalseInput = document.querySelector('[data-testid="tf-danger-explicit-false"]') as HTMLInputElement | null;
   expect(explicitFalseInput).toBeTruthy();
@@ -573,7 +573,9 @@ test('select field ignores empty option values reserved by Radix', () => {
       />,
     );
   }).not.toThrow();
-  expect(html).toContain('enabled:hover:border-[var(--nimi-field-focus)]');
+  expect(html).toContain('enabled:hover:border-[var(--nimi-border-strong)]');
+  expect(html).toContain('focus-visible:border-[var(--nimi-field-focus)]');
+  expect(html).not.toContain('enabled:hover:border-[var(--nimi-field-focus)]');
 });
 
 test('select field keeps a long value inside its trigger', () => {

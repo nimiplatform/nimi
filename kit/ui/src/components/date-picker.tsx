@@ -18,7 +18,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Calendar } from 'lucide-react';
-import { FOCUS_RING_CLASS_NAME } from '../a11y/focus.js';
+import { FIELD_TRIGGER_FOCUS_CLASS_NAME, FOCUS_RING_CLASS_NAME } from '../a11y/focus.js';
 import { useNimiReducedMotion } from '../motion/index.js';
 
 const DEFAULT_MIN_YEAR = 1900;
@@ -718,6 +718,7 @@ export function DatePicker({
           role="combobox"
           aria-haspopup="dialog"
           aria-expanded={open}
+          data-state={open ? 'open' : 'closed'}
           value={formatDateDisplay(value)}
           placeholder={placeholder}
           onKeyDown={(event) => {
@@ -726,7 +727,7 @@ export function DatePicker({
               openPanel();
             }
           }}
-          className={`w-full rounded-[var(--nimi-radius-field)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-field-bg)] ${sizeClass} cursor-pointer outline-none transition-shadow focus:ring-[length:var(--nimi-focus-ring-width)] focus:ring-[var(--nimi-focus-ring-color)] ${className}`}
+          className={`w-full rounded-[var(--nimi-radius-field)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] ${sizeClass} cursor-pointer transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)] ${FIELD_TRIGGER_FOCUS_CLASS_NAME} ${className}`}
           style={style}
         />
         <div className={`absolute right-2 flex items-center gap-1 ${canonicalSize === 'sm' ? 'text-[length:var(--nimi-type-body-sm-size)]' : ''}`}>

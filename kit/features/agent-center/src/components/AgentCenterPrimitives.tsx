@@ -9,7 +9,7 @@ import {
   Lightbulb,
 } from 'lucide-react';
 import { StatusBadge, cn, type StatusTone } from '@nimiplatform/kit/ui';
-import { FOCUS_RING_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
+import { FIELD_FOCUS_CLASS_NAME, FOCUS_RING_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { agentCenterEnCatalog } from '../locales/index.js';
 import type { AgentCenterSectionId } from '../types.js';
 
@@ -33,9 +33,9 @@ const SECTION_ICONS: Record<AgentCenterSectionId, ComponentType<{ className?: st
 };
 
 export const agentCenterInputClassName = cn(
-  'h-8 min-w-0 rounded-[var(--nimi-radius-field)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] px-2.5 text-[length:var(--nimi-type-body-sm-size)] text-[var(--nimi-field-text)] outline-none',
-  'transition-colors placeholder:text-[var(--nimi-field-placeholder)] focus:border-[var(--nimi-field-focus)]',
-  FOCUS_RING_CLASS_NAME,
+  'h-8 min-w-0 rounded-[var(--nimi-radius-field)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] px-2.5 text-[length:var(--nimi-type-body-sm-size)] text-[var(--nimi-field-text)]',
+  'transition-[border-color,box-shadow] duration-[var(--nimi-motion-fast)] placeholder:text-[var(--nimi-field-placeholder)]',
+  FIELD_FOCUS_CLASS_NAME,
   'disabled:cursor-not-allowed disabled:opacity-[var(--nimi-opacity-disabled)]',
 );
 

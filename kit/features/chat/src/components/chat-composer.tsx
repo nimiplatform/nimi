@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState, type ReactNode, type CompositionEvent } from 'react';
 import { cn, InlineAlert, Tooltip } from '@nimiplatform/kit/ui';
-import { FOCUS_RING_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
+import { FIELD_FOCUS_CLASS_NAME, FOCUS_RING_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { useChatComposer, type UseChatComposerOptions } from '../hooks/use-chat-composer.js';
 import { resolveChatCopy, type ChatCopy } from '../copy.js';
 import type {
@@ -190,10 +190,10 @@ export function ChatComposer<TAttachment = never>({
         isStacked
           ? 'w-full rounded-[var(--nimi-radius-xl)] border-0 bg-transparent px-2.5 py-2 text-[length:var(--nimi-type-body-sm-size)] leading-5 shadow-none'
           : 'rounded-[var(--nimi-radius-xl)] border border-[var(--nimi-field-border)] bg-[var(--nimi-field-bg)] px-4 py-3 text-sm',
-        'text-[var(--nimi-field-text)] outline-none',
-        'transition-colors duration-[var(--nimi-motion-base)]',
+        'text-[var(--nimi-field-text)] outline-none focus:outline-none focus-visible:outline-none',
+        'transition-[border-color,box-shadow] duration-[var(--nimi-motion-base)]',
         'placeholder:text-[var(--nimi-field-placeholder)]',
-        isStacked ? 'focus-visible:ring-0' : 'focus:border-[var(--nimi-field-focus)] focus-visible:ring-[length:var(--nimi-focus-ring-width)] focus-visible:ring-[var(--nimi-focus-ring-color)]',
+        isStacked ? 'focus-visible:ring-0' : FIELD_FOCUS_CLASS_NAME,
         isStacked ? 'disabled:bg-transparent' : 'disabled:bg-[var(--nimi-surface-panel)]',
       )}
       placeholder={placeholder}

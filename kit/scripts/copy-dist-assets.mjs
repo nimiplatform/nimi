@@ -19,6 +19,7 @@ const distRoot = path.resolve(kitRoot, outDirArgument);
 const copiedAssetExtensions = new Set(['.css', '.html']);
 
 const publishedStyleSourceReplacements = [
+  ['./a11y/**/*.{ts,tsx}', './a11y/**/*.js'],
   ['./components/**/*.{ts,tsx}', './components/**/*.js'],
   ['./app-chrome/**/*.{ts,tsx}', './app-chrome/**/*.js'],
   ['./toast/**/*.{ts,tsx}', './toast/**/*.js'],
