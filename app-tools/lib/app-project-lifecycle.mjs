@@ -915,7 +915,7 @@ function isScopedComponentReleaseWorkflow(source, targetDir) {
   });
 }
 
-function assertManagedWorkflowCurrent(targetDir, sources, hosted) {
+function assertManagedWorkflowCurrent(targetDir, sources, descriptor) {
   const workflowPath = path.join(targetDir, MANAGED_WORKFLOW_PATH);
   if (!hasProjectFile(targetDir, MANAGED_WORKFLOW_PATH, sources)) throw new Error(`Required App lifecycle file is missing: ${MANAGED_WORKFLOW_PATH}`);
   if (readProjectText(targetDir, MANAGED_WORKFLOW_PATH, sources) !== managedAppReleaseWorkflowSource()) {
@@ -925,7 +925,8 @@ function assertManagedWorkflowCurrent(targetDir, sources, hosted) {
   for (const name of existsSync(workflowDir) ? readdirSync(workflowDir).sort() : []) {
     const candidatePath = path.join(workflowDir, name);
     if (candidatePath === workflowPath || !/\.ya?ml$/iu.test(name)) continue;
-    if (hosted && name === 'nimi-web-release.yml') continue;
+    if (descriptor.publicSlug && name === path.basename(HOSTED_WEB_WORKFLOW_PATH)) continue;
+    if (descriptor.publishesStorefront && name === path.basename(STOREFRONT_WORKFLOW_PATH)) continue;
     const source = readFileSync(candidatePath, 'utf8');
     if (!isScopedComponentReleaseWorkflow(source, targetDir) && (
       /\bgh\s+release\s+(?:create|upload|edit|delete)\b/iu.test(source)
@@ -1109,7 +1110,7 @@ function assertProjectLifecycleCurrent(targetDir, versions, options = {}) {
   if (descriptor.publicSlug && (!hasProjectFile(targetDir, HOSTED_WEB_WORKFLOW_PATH, sources) || readProjectText(targetDir, HOSTED_WEB_WORKFLOW_PATH, sources).replaceAll('\r\n', '\n') !== hostedWorkflowSource())) {
     throw new Error('The hosted Web workflow must match App Tools. Use nimi-app sync to install its reviewed template.');
   }
-  if (descriptor.platform !== 'web') assertManagedWorkflowCurrent(targetDir, sources, Boolean(descriptor.publicSlug));
+  if (descriptor.platform !== 'web') assertManagedWorkflowCurrent(targetDir, sources, descriptor);
   const localPackages = assertPnpmWorkspaceCurrent(targetDir, sources, options.production === true);
   if (options.requireInstalledLock === true) {
     assertPnpmLockCurrent(targetDir, files.packageJson, localPackages, versions, combination);

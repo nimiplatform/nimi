@@ -16,6 +16,7 @@ import { initApp, planManagedAppSync } from '../lib/app-doctor-update.mjs';
 import { checkAppProject, syncAppProject } from '../lib/app-project-lifecycle.mjs';
 import { rebaseLocalPackagePaths } from '../lib/app-scaffold-profiles.mjs';
 import { validateAppInitialization } from '../lib/app-project-lifecycle.mjs';
+import { sample as storefrontSample } from './storefront-fixture.mjs';
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 const appToolsRoot = path.join(testDir, '..');
@@ -1170,6 +1171,32 @@ test('existing adoption rejects unknown CapabilityContract references before wri
     result = runCli(['init', '--adopt', '--dry-run', '--dir', target, '--json'], tempRoot, env);
     assert.equal(result.status, 0, result.stderr || result.stdout);
   } finally { rmSync(tempRoot, { recursive: true, force: true }); }
+});
+
+test('an adopted App can sync and check its reviewed storefront publishing workflow', () => {
+  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-storefront-adoption-'));
+  try {
+    const target = writeExistingSubmittedApp(tempRoot, { packageManager: versions.packageManager });
+    const env = fakeNimicodingEnv(tempRoot);
+    const manifestPath = path.join(target, 'nimi.app.yaml');
+    const manifest = parseYaml(readFileSync(manifestPath, 'utf8'));
+    manifest.metadata.storefront = storefrontSample().metadata.storefront;
+    writeFileSync(manifestPath, stringifyYaml(manifest));
+
+    const synced = runCli(['sync', '--dir', target, '--json'], tempRoot, env);
+    assert.equal(synced.status, 0, synced.stderr || synced.stdout);
+    writePublicRegistryLock(target);
+    const checked = runCli(['check', '--dir', target, '--production', '--json'], tempRoot, env);
+    assert.equal(checked.status, 0, checked.stderr || checked.stdout);
+
+    const workflow = path.join(target, '.github', 'workflows', 'nimi-storefront-release.yml');
+    writeFileSync(workflow, readFileSync(workflow, 'utf8') + '\n# Publisher edit\n');
+    const edited = runCli(['check', '--dir', target, '--json'], tempRoot, env);
+    assert.notEqual(edited.status, 0);
+    assert.match(jsonErrorMessage(edited), /install the reviewed storefront workflow/u);
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
 });
 
 test('check is read-only and rejects non-registry Nimi dependencies until sync normalizes them', () => {
