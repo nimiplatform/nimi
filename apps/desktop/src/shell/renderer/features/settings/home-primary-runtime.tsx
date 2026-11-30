@@ -24,6 +24,7 @@ const copy = {
     activationDelay: 'After confirmation, remote access on the new PC may take up to one minute to activate.',
     waiting:
       'Confirm the request in the official Nimi account page, then refresh here. Binding does not by itself establish remote AI access.',
+    conflict: 'If the account confirmation page is open, finish there. If its request has expired, start a new one here.',
     failed: 'Could not read or prepare the primary binding. Check your login and Realm connection.',
   },
   zh: {
@@ -37,6 +38,7 @@ const copy = {
     warning: '切换后原有设备的绑定会失效，旧配置与数据不会迁移，需在这台电脑上重新配置。',
     activationDelay: '确认后最多约 1 分钟生效。',
     waiting: '请在浏览器中的 Nimi 官方账号页完成确认，然后返回此处刷新。绑定本身不代表远程 AI 已经可用。',
+    conflict: '如果已打开官网确认页，请在那里完成绑定。若网页提示请求已过期，可在这里重新发起。',
     failed: '无法读取或准备主设备绑定，请检查登录状态与 Realm 连接。',
   },
 };
@@ -74,13 +76,21 @@ function OwnedPrimaryRuntime({
   }, []);
 
   const state = useHomePrimaryRuntimeQuery();
+  const { refetch } = state;
+  const awaitingConfirmation = feedback?.kind === 'info' && !state.data?.thisRuntime;
+  useEffect(() => {
+    if (!awaitingConfirmation) return;
+    const refreshOnReturn = () => { void refetch(); };
+    window.addEventListener('focus', refreshOnReturn);
+    return () => window.removeEventListener('focus', refreshOnReturn);
+  }, [awaitingConfirmation, refetch]);
   const primaryStateKnown = state.isSuccess;
   const isThisRuntime = primaryStateKnown && Boolean(state.data?.thisRuntime);
   const hasOtherBinding = primaryStateKnown && Boolean(state.data?.bindingId && !state.data?.thisRuntime);
   const showSetupForm =
     primaryStateKnown &&
     Boolean(state.data && !state.data.thisRuntime) &&
-    (!hasOtherBinding || showReplaceForm || busy || Boolean(feedback));
+    (!hasOtherBinding || showReplaceForm);
 
   async function prepare() {
     if (busy || !state.data || !name.trim()) return;
@@ -97,11 +107,21 @@ function OwnedPrimaryRuntime({
       if (!opened.opened) throw new Error('browser unavailable');
       if (mounted.current) setFeedback({ kind: 'info', message: c.waiting });
     } catch (reason) {
+      const code = extractNimiErrorFields(reason).reasonCode;
+      if (code === 'REALM_CONFLICT' && mounted.current) {
+        const current = await refetch();
+        if (!mounted.current) return;
+        if (current.isSuccess) {
+          setShowReplaceForm(false);
+          setFeedback(current.data.bindingId ? null : { kind: 'error', message: c.conflict, technicalDetail: code });
+          return;
+        }
+      }
       if (mounted.current) {
         setFeedback({
           kind: 'error',
           message: c.failed,
-          technicalDetail: extractNimiErrorFields(reason).reasonCode || undefined,
+          technicalDetail: code || undefined,
         });
       }
     } finally {

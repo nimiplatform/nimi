@@ -126,13 +126,15 @@ test('Home exposes the appropriate access controls before and after this PC beco
   await store.navigation.push({ id: 'connections' });
   let binding = { bindingId: 'other-binding', displayName: 'Office Workstation', thisRuntime: false, validAfter: '' };
   let bindingReadFailed = false;
+  const prepareActions: string[] = [];
   const primaryRuntime = {
     async getPrimaryRuntimeState() {
       if (bindingReadFailed) throw new Error('Binding unavailable');
       return binding;
     },
-    async preparePrimaryRuntime() {
-      throw new Error('not invoked');
+    async preparePrimaryRuntime(request: { action: string }) {
+      prepareActions.push(request.action);
+      throw Object.assign(new Error('Binding changed'), { reasonCode: 'REALM_CONFLICT' });
     },
   };
   const remoteAccess = {
@@ -170,11 +172,18 @@ test('Home exposes the appropriate access controls before and after this PC beco
     assert.ok(document.body.textContent?.includes('Reinitialization ends the previous binding'));
     assert.ok([...document.querySelectorAll<HTMLButtonElement>('button')].some(btn => btn.textContent === 'Reinitialize on this PC'));
 
-    binding = { ...binding, bindingId: 'new-binding', thisRuntime: true };
     const refreshBinding = () => client.invalidateQueries({ queryKey: ['primary-runtime-binding'] });
     const access = document.querySelector('section[aria-label="Application access"]')!;
+    binding = { bindingId: '', displayName: '', thisRuntime: false, validAfter: '' };
     await act(refreshBinding);
+    const findBind = () => [...document.querySelectorAll<HTMLButtonElement>('button')].find(btn => btn.textContent === 'Bind this PC');
+    await settle(() => Boolean(findBind()));
+    // The website confirmed while Home still showed the unbound snapshot.
+    binding = { bindingId: 'new-binding', displayName: 'My PC', thisRuntime: true, validAfter: '' };
+    await act(async () => findBind()!.click());
     await settle(() => Boolean(access.textContent?.includes('Enable remote access to manage external applications')));
+    assert.deepEqual(prepareActions, ['bind']);
+    assert.equal(document.getElementById('primary-runtime-name'), null);
     const enable = document.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Enable remote access"]');
     assert.equal(enable?.disabled, false);
 
