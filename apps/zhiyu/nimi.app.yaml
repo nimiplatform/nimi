@@ -3,6 +3,81 @@ app_id: nimi.zhiyu
 display_name: 织羽
 metadata:
   icon: src/shell/assets/app-icon.png
+  storefront:
+    schema_version: 2
+    default_locale: zh
+    primary_genre: companions-chat
+    secondary_genres: []
+    tag_ids: [companions, conversation, voice]
+    brand:
+      accent_color: '#285D50'
+      surface_tone: dark
+    locales:
+      zh:
+        display_name: 织羽
+        tagline: 遇见来自不同世界的角色，把一次相遇聊成日常。
+        summary: 从 Nimi Home 打开织羽，发现角色、了解他们的世界，再把喜欢的角色加为伙伴。下次见面，从同一个对话接着聊。
+        highlights:
+          - id: explore-world
+            title: 她的摊位在哪个世界？
+            description: 读一读角色的来历，从介绍直接打开她所在的世界。
+            showcase_id: night-market
+          - id: write-together
+            title: 第一句由你来写
+            description: 选择成为伙伴后会打开对话。写下想问的事，准备好再发送。
+            showcase_id: first-message
+      en:
+        display_name: Zhiyu
+        tagline: Meet characters from other worlds and get to know them, one conversation at a time.
+        summary: Open Zhiyu from Nimi Home to discover characters, visit their worlds and become companions. Come back to the same conversation the next time you meet.
+        introduction_file: NIMI_APP.en.md
+        highlights:
+          - id: explore-world
+            title: Where does she set up shop?
+            description: Read a character’s introduction, then open the world she calls home.
+            showcase_id: night-market
+          - id: write-together
+            title: Choose your first words
+            description: Becoming companions opens a conversation. Write a question and send it when you are ready.
+            showcase_id: first-message
+    media:
+      capsule_wide:
+        default: assets/storefront/capsule-wide.webp
+        alt: { zh: 温室茶桌旁相聚的两位伙伴, en: Two companions meet for tea in a greenhouse }
+      capsule_portrait:
+        default: assets/storefront/capsule-portrait.webp
+        alt: { zh: 翡翠色温室里的伙伴与纸羽, en: A companion and a folded paper feather in an emerald greenhouse }
+      hero_banner:
+        default: assets/storefront/hero-banner.webp
+        alt: { zh: 暮色里相聚的伙伴和窗边茶桌, en: Companions at a tea table beside a window at dusk }
+        focal_point: { x: 0.66, y: 0.51 }
+      logo_mark:
+        default: assets/storefront/wordmark-zh.png
+        locales: { en: assets/storefront/wordmark-en.png }
+        alt: { zh: 织羽羽形标志和中文字标, en: The Zhiyu feather symbol and wordmark }
+      showcase:
+        - id: night-market
+          kind: poster
+          target_carrier: bundled
+          is_fictional_sample: false
+          title: { zh: 她的夜市, en: Her night market }
+          caption:
+            zh: 在织羽发现摊主叶小满，从角色介绍打开「鲤灯夜游」。插画取材于她的摊位，地名摘自预装版的角色介绍。
+            en: Discover Xiaoman in Zhiyu and open her floating night market in Home. The stall is illustrated. The place name is taken from her profile in the bundled app.
+          alt: { zh: 鲤鱼灯下的夜市摊位插画，旁边是叶小满介绍中的世界名称, en: A carp lantern lights an illustrated food stall beside the world name from Xiaoman’s profile }
+          default: assets/storefront/showcase/night-market-zh.webp
+          locales: { en: assets/storefront/showcase/night-market-en.webp }
+        - id: first-message
+          kind: poster
+          target_carrier: bundled
+          is_fictional_sample: true
+          title: { zh: 从一盏鱼灯聊起, en: Start with a lantern }
+          caption:
+            zh: 成为伙伴后，在对话里写下「今晚，河边哪盏鲤鱼灯最亮？」。画中摘录的是这条示例草稿。
+            en: After becoming companions, write your first question. The example draft asks which carp lantern shines brightest on the river tonight.
+          alt: { zh: 手把纸羽放在河边窗台上，画面中保留了在织羽输入的示例草稿, en: A hand rests a paper feather by the river above an example question typed in Zhiyu }
+          default: assets/storefront/showcase/first-message-zh.webp
+          locales: { en: assets/storefront/showcase/first-message-en.webp }
 app_access:
   - agent.local
   - agent.companion
