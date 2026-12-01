@@ -63,6 +63,10 @@ it('shows recovering status with retry and cancel on default gate and distinguis
   const offlineIcon = document.querySelector('button[data-connection-status="disconnected"]')!;
   expect(offlineIcon).toBeTruthy();
   expect(offlineIcon.querySelector('.animate-spin')).toBeNull();
+  expect(offlineIcon.getAttribute('aria-label')).not.toContain('可手动重连');
+  snapshot = { ...snapshot, webView: { viewKey: 'Alice-PC1', scope: null } };
+  act(notify);
+  expect(offlineIcon.getAttribute('aria-label')).toContain('主电脑未连接，可手动重连');
 });
 it('offers sign-out and binding guidance when the signed-in account has no primary Runtime', () => {
   const signOut = vi.fn(async () => {});
@@ -131,4 +135,26 @@ it('identity-only content is removed on identity loss even after Runtime was det
   expect(text('Private identity view')).toBeTruthy();
   ready = false; await act(async () => session.recheck());
   expect(text('Private identity view')).toBe(false); session.dispose();
+});
+it.each([
+  ['zh', '正在等待主电脑响应。', '连接帮助', '如果电脑上的 Nimi Home 显示此应用的接入请求'],
+  ['en', 'Waiting for your primary PC to respond.', 'Need help connecting?', 'If Nimi Home on your PC shows an access request from this App'],
+] as const)('%s keeps source approval guidance inside optional help while waiting for the PC', (language, status, label, guidance) => {
+  const snapshot: NimiAppSessionSnapshot = {
+    identity: { status: 'signed-in', user: null, viewKey: 'fixture', signal: new AbortController().signal },
+    runtime: { status: 'connecting', stage: 'waiting-for-pc' },
+    busy: 'none', pendingRevocation: false, webView: null, issue: null,
+  };
+  const session = { getSnapshot: () => snapshot, subscribe: () => () => {}, account: { kind: 'app-session' } } as unknown as NimiAppSession;
+  render(<NimiAppSessionProvider session={session}><NimiAppAccessGate language={language} externalAccountControl>
+    {() => <p>Private view</p>}
+  </NimiAppAccessGate></NimiAppSessionProvider>);
+  expect(document.querySelector('[role="status"]')?.textContent).toBe(status);
+  const help = document.querySelector('details')!;
+  const summary = help.querySelector('summary')!;
+  expect(summary.textContent).toBe(label);
+  expect(help.open).toBe(false);
+  act(() => summary.click());
+  expect(help.open).toBe(true);
+  expect(help.querySelector('p')?.textContent).toContain(guidance);
 });

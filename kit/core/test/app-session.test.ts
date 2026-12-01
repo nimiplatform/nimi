@@ -388,6 +388,37 @@ it('suspendRuntime preserves retained webView and draft key across bfcache while
   session.dispose();
 });
 
+it('reconnects the admitted Web view when Realm no longer has its signaling attempt', async () => {
+  vi.useFakeTimers();
+  try {
+    const f = hostedFixture();
+    const fetchContext = f.platform.config.fetch!;
+    const expiredAttemptId = '06911c35-e4c5-4036-9942-b03f7ba7d619';
+    f.platform.config.fetch = async (input, init) => new URL(String(input)).pathname === `/api/runtime-access/browser/v1/connections/${expiredAttemptId}`
+      ? Response.json({ reasonCode: 'RUNTIME_CONNECTION_UNAVAILABLE' }, { status: 404 })
+      : fetchContext(input, init);
+    const session = f.create();
+    await session.start();
+    const first = session.getSnapshot().webView!;
+    f.connect.mockImplementationOnce(async verified => {
+      await verified.readConnection(expiredAttemptId, 'PC');
+      throw new Error('Expected Realm to reject the missing attempt');
+    });
+    f.drop();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(session.getSnapshot().runtime.status).toBe('recovering');
+    expect(session.getSnapshot().webView).toEqual({ viewKey: first.viewKey, scope: null });
+    expect(first.scope!.signal.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(f.connect).toHaveBeenCalledTimes(3);
+    expect(f.connect.mock.calls[2]![1]).toMatchObject({ expectedBindingId: 'PC', expectedSourceRevision: 1 });
+    const restored = session.getSnapshot().webView!;
+    expect(restored.viewKey).toBe(first.viewKey);
+    expect(restored.scope!.signal.aborted).toBe(false);
+    session.dispose();
+  } finally { vi.useRealTimers(); }
+});
+
 it('retains presentation on transient drop, reconnects with bound handles, and respects manual disconnect across reload', async () => {
   vi.useFakeTimers();
   try {
@@ -408,25 +439,54 @@ it('retains presentation on transient drop, reconnects with bound handles, and r
   } finally { vi.useRealTimers(); }
 });
 
-it('removes retained view after 30s recovery window and fences binding, revision, replacement and logout changes', async () => {
+it('stops automatic recovery after 30s and lets a manual retry resume the same admitted view', async () => {
   vi.useFakeTimers();
   try {
     const f = hostedFixture(), session = f.create(); await session.start();
-    f.connect.mockRejectedValue({ reasonCode: 'DIRECT_CONNECTION_UNAVAILABLE' });
+    const first = session.getSnapshot().webView!;
+    const connect = f.connect.getMockImplementation()!;
+    const delayed = Promise.withResolvers<Awaited<ReturnType<typeof connect>>>();
+    f.connect.mockImplementationOnce(() => delayed.promise);
     f.drop(); await vi.advanceTimersByTimeAsync(29_000);
-    expect(session.getSnapshot().webView?.scope).toBeNull();
+    expect(first.scope!.signal.aborted).toBe(true);
+    const retryOptions = f.connect.mock.calls[1]![1]!;
     await vi.advanceTimersByTimeAsync(1_001);
-    expect(session.getSnapshot().webView).toBeNull();
+    expect(retryOptions.signal!.aborted).toBe(true);
+    expect(session.getSnapshot().runtime.status).toBe('disconnected');
     expect(session.getSnapshot().issue?.reasonCode).toBe('DIRECT_CONNECTION_UNAVAILABLE');
+    const stale = await connect(...f.connect.mock.calls[1]!);
+    delayed.resolve(stale);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(stale.closed).toBe(true);
+    expect(f.connect).toHaveBeenCalledTimes(2);
+    expect(session.getSnapshot().webView).toEqual({ viewKey: first.viewKey, scope: null });
+    const retry = session.connectRuntime();
+    expect(session.getSnapshot().runtime.status).toBe('recovering');
+    await retry;
+    expect(f.connect.mock.calls[2]![1]).toMatchObject({ expectedBindingId: 'PC', expectedSourceRevision: 1 });
+    const restored = session.getSnapshot().webView!;
+    expect(restored.viewKey).toBe(first.viewKey);
+    expect(restored.scope!.client).not.toBe(first.scope!.client);
+    expect(restored.scope!.signal.aborted).toBe(false);
+    expect(session.getSnapshot().issue).toBeNull();
     session.dispose();
   } finally { vi.useRealTimers(); }
+});
 
-  for (const change of ['binding', 'revision', 'replacement', 'logout'] as const) {
+it('removes the retained view on binding, revision, access, context and logout changes', async () => {
+  for (const change of ['binding', 'revision', 'access', 'replacement', 'logout'] as const) {
     const f = hostedFixture(), session = f.create(); await session.start(); const old = session.getSnapshot().webView!;
     f.notice('ended', 'an-older-context');
     expect(session.getSnapshot().webView).toBe(old);
+    f.drop();
+    expect(session.getSnapshot().webView).toEqual({ viewKey: old.viewKey, scope: null });
     if (change === 'binding') { f.withBinding(); await session.recheck(); }
     if (change === 'revision') { f.withRevision(); await session.recheck(); }
+    if (change === 'access') {
+      f.connect.mockRejectedValueOnce({ reasonCode: 'SOURCE_NOT_ALLOWED' });
+      await session.connectRuntime();
+      expect(session.getSnapshot().issue?.reasonCode).toBe('SOURCE_NOT_ALLOWED');
+    }
     if (change === 'replacement') f.notice('established', 'new-account-context');
     if (change === 'logout') f.notice('ended', f.token.contextId);
     expect(old.scope?.signal.aborted).toBe(true); expect(session.getSnapshot().webView).toBeNull();

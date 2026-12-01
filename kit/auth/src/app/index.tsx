@@ -15,7 +15,8 @@ export function useNimiAppSession() {
 }
 const copy = {
   zh: { login: '使用 Nimi 账号登录', logout: '退出此应用', owner: '在 Nimi Home 管理账号', connect: '连接我的 Runtime',
-    connecting: '正在连接主电脑…', waitingForPc: '正在等待主电脑响应。首次连接或来源发生变更时，请在主电脑的 Nimi Home 确认请求。', cancel: '取消连接', retryNow: '立即重试', check: '重新检查连接',
+    connecting: '正在连接主电脑…', waitingForPc: '正在等待主电脑响应。', cancel: '取消连接', retryNow: '立即重试', check: '重新检查连接',
+    waitingHelp: '连接帮助', waitingHelpDetail: '如果电脑上的 Nimi Home 显示此应用的接入请求，确认来源后即可继续。',
     signedIn: '已登录 Nimi', disconnect: '断开连接', disconnected: '尚未连接主 Runtime。请保持电脑上的 Nimi Home 运行。',
     signedOut: '使用你的 Nimi 账号继续，无需单独创建应用账号。', unavailable: '暂时无法确认当前账号，请检查 Nimi Home。',
     cancelLogin: '取消登录', checking: '正在检查当前账号…', revocation: '重试结束此应用会话', connectionFailed: '连接未成功。',
@@ -27,9 +28,10 @@ const copy = {
     sourceNotAllowed: '请在电脑的 Nimi Home 检查此应用的来源许可。',
     sourcePaused: '此应用的来源已暂停。请查看来源的接入状态，恢复后可重新连接。',
     sourceNotAdmitted: '此应用当前未获准接入 Nimi。请联系应用开发者检查接入配置。', details: '技术详情',
-    connected: '主电脑已连接', recovering: '正在重新连接', offline: '主电脑未连接', home: '进入 Nimi Home Web', device: '查看主设备状态', about: '查看应用介绍', learn: '了解 Nimi', destination: '将前往 Nimi 官网确认身份。', connection: '账号与主电脑连接' },
+    connected: '主电脑已连接', recovering: '正在重新连接', offline: '主电脑未连接', retryOffline: '主电脑未连接，可手动重连', home: '进入 Nimi Home Web', device: '查看主设备状态', about: '查看应用介绍', learn: '了解 Nimi', destination: '将前往 Nimi 官网确认身份。', connection: '账号与主电脑连接' },
   en: { login: 'Sign in with Nimi', logout: 'Sign out of this App', owner: 'Manage account in Nimi Home', connect: 'Connect my Runtime',
-    connecting: 'Connecting to your primary PC…', waitingForPc: 'Waiting for your primary PC. For a new or changed source, confirm the request in Nimi Home on that PC.', cancel: 'Cancel connection', retryNow: 'Retry now', check: 'Check connection again',
+    connecting: 'Connecting to your primary PC…', waitingForPc: 'Waiting for your primary PC to respond.', cancel: 'Cancel connection', retryNow: 'Retry now', check: 'Check connection again',
+    waitingHelp: 'Need help connecting?', waitingHelpDetail: 'If Nimi Home on your PC shows an access request from this App, review the source and approve it to continue.',
     signedIn: 'Signed in to Nimi', disconnect: 'Disconnect', disconnected: 'Runtime is not connected. Keep Nimi Home running on your PC.',
     signedOut: 'Continue with your Nimi account. No separate App account is needed.', unavailable: 'Your account cannot be confirmed. Check Nimi Home.',
     cancelLogin: 'Cancel sign-in', checking: 'Checking your account…', revocation: 'Retry ending this App session', connectionFailed: 'Connection failed.',
@@ -41,7 +43,7 @@ const copy = {
     sourceNotAllowed: 'Check this App’s source permission in Nimi Home on your PC.',
     sourcePaused: 'This App’s source is paused. Check its access status and reconnect once access has been restored.',
     sourceNotAdmitted: 'This App is not currently approved to connect to Nimi. Contact its developer to check the access configuration.', details: 'Technical details',
-    connected: 'Primary PC connected', recovering: 'Reconnecting', offline: 'Primary PC disconnected', home: 'Open Nimi Home Web', device: 'Check primary PC status', about: 'About this App', learn: 'About Nimi', destination: 'Continue on the official Nimi website to confirm your identity.', connection: 'Account and primary PC connection' },
+    connected: 'Primary PC connected', recovering: 'Reconnecting', offline: 'Primary PC disconnected', retryOffline: 'Primary PC disconnected. Reconnect manually.', home: 'Open Nimi Home Web', device: 'Check primary PC status', about: 'About this App', learn: 'About Nimi', destination: 'Continue on the official Nimi website to confirm your identity.', connection: 'Account and primary PC connection' },
 };
 type Language = keyof typeof copy;
 function officialUrl(session: NimiAppSession, path: string) {
@@ -58,6 +60,7 @@ function connectionLabel(snapshot: NimiAppSessionSnapshot, language: Language) {
     case 'connected': return text.connected;
     case 'connecting': return text.connecting;
     case 'recovering': return text.recovering;
+    case 'disconnected': return snapshot.webView ? text.retryOffline : text.offline;
     default: return text.offline;
   }
 }
@@ -152,15 +155,20 @@ export function NimiAppAccessGate(props: GateProps) {
   const introduction = props.webApp?.introductionUrl && officialUrl(session, props.webApp.introductionUrl);
   const needsBinding = device && snapshot.issue?.reasonCode === 'PRIMARY_RUNTIME_NOT_BOUND';
   const recovering = snapshot.runtime.status === 'recovering';
+  const waitingForPc = snapshot.runtime.status === 'connecting' && snapshot.runtime.stage === 'waiting-for-pc';
   return <main className={props.webApp ? 'm-auto flex w-full max-w-[420px] flex-col gap-4 p-4' : 'm-auto flex max-w-xl flex-col gap-4 p-6'}><Surface tone="panel" className="flex flex-col gap-4 p-6">
     {props.webApp?.iconUrl && <img width="56" height="56" src={props.webApp.iconUrl} alt="" />}
     {props.title && <h1 className="text-2xl font-semibold tracking-[var(--nimi-type-page-title-letter-spacing)]">{props.title}</h1>}
     {props.webApp?.description && <p>{props.webApp.description}</p>}
     <p role="status">{snapshot.identity.status === 'checking' ? text.checking : snapshot.identity.status === 'unavailable' ? text.unavailable
       : snapshot.identity.status === 'signed-out' ? text.signedOut : snapshot.runtime.status === 'connecting'
-        ? (snapshot.runtime.stage === 'waiting-for-pc' ? text.waitingForPc : text.connecting)
+        ? (waitingForPc ? text.waitingForPc : text.connecting)
         : recovering ? text.recovering
           : snapshot.issue?.area === 'runtime' ? text.connectionFailed : text.disconnected}</p>
+    {waitingForPc && <details>
+      <summary className={`cursor-pointer rounded-sm ${FOCUS_RING_CLASS_NAME}`}>{text.waitingHelp}</summary>
+      <p className="mt-2">{text.waitingHelpDetail}</p>
+    </details>}
     {snapshot.issue && <InlineAlert tone="warning">
       <p>{issueHelp ?? snapshot.issue.message}</p>
       <details className="mt-2"><summary className={`cursor-pointer rounded-sm ${FOCUS_RING_CLASS_NAME}`}>{text.details}</summary>

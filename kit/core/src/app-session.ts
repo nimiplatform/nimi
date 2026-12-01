@@ -177,13 +177,17 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     if (web.isRevocationPending(previous.contextId) || manuallyDisconnected(previous.contextId)) return undefined;
     return previous;
   }
-  function scheduleRecovery() {
-    if (!webAdmission || disposed || !session?.active) return;
-    publish({ runtime: { status: 'recovering' }, webView: { viewKey: webAdmission.viewKey, scope: null } });
+  function beginRecovery(viewKey: string) {
     recoveryDeadline ??= setTimeout(() => {
-      clearRuntime();
+      // Stop automatic attempts, but let the same admitted view retry with its draft.
+      suspendRuntime();
       report(createNimiError({ message: 'Could not reconnect to the primary PC.', reasonCode: 'DIRECT_CONNECTION_UNAVAILABLE', source: 'sdk' }), 'runtime');
     }, 30_000);
+    publish({ runtime: { status: 'recovering' }, webView: { viewKey, scope: null }, issue: null });
+  }
+  function scheduleRecovery() {
+    if (!webAdmission || disposed || !session?.active) return;
+    beginRecovery(webAdmission.viewKey);
     const delay = Math.min(1000 * 2 ** recoveryAttempts++, 8000);
     recoveryTimer = setTimeout(() => { recoveryTimer = undefined; void connectRuntime(); }, delay);
   }
@@ -196,6 +200,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     const recovering = webAdmission;
     clearTimeout(recoveryTimer); recoveryTimer = undefined;
     if (!recovering) publish({ runtime: { status: 'connecting' }, issue: null });
+    else if (recoveryDeadline === undefined) beginRecovery(recovering.viewKey);
     try {
       const connection = await platform.connect(verified, { signal: controller.signal,
         ...(recovering ? { expectedBindingId: recovering.bindingId, expectedSourceRevision: recovering.sourceRevision } : {}), onState(stage) {
@@ -218,7 +223,8 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     } catch (error) {
       if (!disposed && current === operation) {
         const { reasonCode, retryable } = extractNimiErrorFields(error);
-        const transient = ['SDK_RUNTIME_REMOTE_UNAVAILABLE', 'DIRECT_CONNECTION_UNAVAILABLE', 'PRIMARY_RUNTIME_OFFLINE', 'RUNTIME_COORDINATION_UNAVAILABLE', 'REALM_UNAVAILABLE'].includes(reasonCode ?? '')
+        const transient = ['SDK_RUNTIME_REMOTE_UNAVAILABLE', 'DIRECT_CONNECTION_UNAVAILABLE', 'RUNTIME_CONNECTION_UNAVAILABLE',
+          'PRIMARY_RUNTIME_OFFLINE', 'RUNTIME_COORDINATION_UNAVAILABLE', 'REALM_UNAVAILABLE'].includes(reasonCode ?? '')
           || (reasonCode === 'SDK_REALM_HTTP_REQUEST_FAILED' && retryable);
         if (recovering && verified.active && transient) {
           scheduleRecovery();
