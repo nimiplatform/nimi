@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { UserProfileDto } from '../core-generated/realm-typed-client';
 import { createRealmFetchTransport, Realm } from './index';
-import { ReasonCode } from '../types';
+import { isNimiError, ReasonCode } from '../types';
 
 const USER_PROFILE_FIXTURE = {
   createdAt: '2026-06-05T00:00:00.000Z',
@@ -10,6 +10,25 @@ const USER_PROFILE_FIXTURE = {
   handle: 'user-one',
   id: 'user-1',
 } satisfies UserProfileDto;
+
+test('Realm 429 errors expose only a valid Retry-After delay from the HTTP header', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 1) });
+  for (const [header, expected] of [
+    ['12', 12_000], ['0', 0], ['Tue, 01 Dec 2026 00:00:05 GMT', 5000], ['-1', undefined], [null, undefined],
+  ] as const) {
+    const transport = createRealmFetchTransport({ baseUrl: 'https://realm.test', fetch: async () =>
+      Response.json({ reasonCode: 'AUTH_RATE_LIMITED', retryAfterMs: 1 }, {
+        status: 429, headers: header === null ? {} : { 'retry-after': header },
+      }),
+    });
+    await assert.rejects(transport.unary({ methodId: 'getRuntimeConnection', body: { path: { connectionId: 'attempt' } } }), error => {
+      assert.ok(isNimiError(error));
+      assert.equal(error.reasonCode, 'AUTH_RATE_LIMITED');
+      assert.equal(error.details?.retryAfterMs, expected);
+      return true;
+    });
+  }
+});
 
 test('browser 2FA admits its declared 204 while an empty token response on 200 still fails', async () => {
   const verify = (response: Response) => new Realm({ transport: createRealmFetchTransport({

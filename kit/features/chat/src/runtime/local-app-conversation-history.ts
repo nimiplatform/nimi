@@ -89,9 +89,10 @@ export function createLocalAppConversationHistory(initial: LocalAppConversationH
       else publish({ status: 'error', error });
     } }
   };
-  const returnToPrevious = async () => { const position = state.returnPosition; if (position) await locate(position.messageId, position); else returnToLatest(); };
+  const restorePosition = (position: ConversationReadPosition) => locate(position.messageId, position);
+  const returnToPrevious = async () => { const position = state.returnPosition; if (position) await restorePosition(position); else returnToLatest(); };
   return {
-    locate: (messageId: string, quote?: NimiLocalAppConversationQuoteInput) => locate(messageId, undefined, quote), returnToPrevious, returnToLatest, cancelNavigation,
+    locate: (messageId: string, quote?: NimiLocalAppConversationQuoteInput) => locate(messageId, undefined, quote), restorePosition, returnToPrevious, returnToLatest, cancelNavigation,
     retry: () => { const request = lastIntent; return state.status === 'error' && request ? locate(request.messageId, request.returning, request.quote) : Promise.resolve(); },
     getSnapshot: () => state,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
@@ -115,5 +116,5 @@ export function useLocalAppConversationHistory(options: LocalAppConversationHist
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   return { projection: state.accessDenied || options.accessDenied ? null : projectConversationHistoryWindow(options.liveProjection, state.result), accessDenied: state.accessDenied || Boolean(options.accessDenied), status: state.status, error: state.error,
     positionRequest: state.positionRequest, returnPosition: state.returnPosition,
-    locate: controller.locate, retry: controller.retry, returnToPrevious: controller.returnToPrevious, returnToLatest: controller.returnToLatest, cancelNavigation: controller.cancelNavigation };
+    locate: controller.locate, restorePosition: controller.restorePosition, retry: controller.retry, returnToPrevious: controller.returnToPrevious, returnToLatest: controller.returnToLatest, cancelNavigation: controller.cancelNavigation };
 }

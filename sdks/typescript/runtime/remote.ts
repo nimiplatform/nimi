@@ -1,7 +1,8 @@
 import { CoreClient } from '../core-client/index.js';
 import { RuntimeTypedClient } from '../core-generated/runtime-typed-client.js';
 import type { RuntimeClientSession } from '../realm/runtime-client.js';
-import { createNimiError } from '../types/index.js';
+import { createNimiError, isNimiError } from '../types/index.js';
+import type { RuntimeConnectionStateDto } from '../core-generated/realm-typed-client.js';
 import { createNimiAppAIConfigClient } from '../core/ai/capability-configuration.js';
 import { RuntimeDataChannelTransport, type RuntimeDataChannel } from './remote-data-channel.js';
 
@@ -23,6 +24,8 @@ export interface RuntimePeerConnection {
 export type RuntimePeerFactory = (stunUrls: readonly string[]) => RuntimePeerConnection;
 export type RemoteRuntimeConnectOptions = {
   readonly peerFactory?: RuntimePeerFactory;
+  readonly expectedBindingId?: string;
+  readonly expectedSourceRevision?: number;
   readonly signal?: AbortSignal;
   readonly onState?: (state: 'gathering' | 'waiting-for-pc' | 'connecting' | 'connected' | 'closed') => void;
 };
@@ -33,6 +36,12 @@ export async function connectRemoteRuntime(session: RuntimeClientSession, option
   if (!session.active || options.signal?.aborted) throw unavailable();
   const current = await session.read();
   if (!current.primary) throw createNimiError({ message: 'Bind your primary Runtime in PC Home first.', reasonCode: 'PRIMARY_RUNTIME_NOT_BOUND', source: 'realm' });
+  if (options.expectedBindingId !== undefined && current.primary.bindingId !== options.expectedBindingId) {
+    throw createNimiError({ message: 'The primary Runtime binding changed.', reasonCode: 'PRIMARY_RUNTIME_BINDING_CHANGED', source: 'realm' });
+  }
+  if (options.expectedSourceRevision !== undefined && current.source.sourceRevision !== options.expectedSourceRevision) {
+    throw createNimiError({ message: 'The registered App source changed.', reasonCode: 'RUNTIME_CLIENT_SOURCE_CHANGED', source: 'realm' });
+  }
   if (current.primary.presence === 'offline') {
     throw createNimiError({ message: 'The primary PC has not contacted Realm recently.', reasonCode: 'PRIMARY_RUNTIME_OFFLINE', source: 'realm' });
   }
@@ -69,13 +78,7 @@ export async function connectRemoteRuntime(session: RuntimeClientSession, option
     if (!sdp || hasRelayCandidate(sdp)) throw unavailable();
     const proposed = await session.createConnection(sdp, current.primary.bindingId);
     options.onState?.('waiting-for-pc');
-    const deadline = Date.now() + 90_000;
-    let answer = proposed;
-    while (answer.status === 'pending') {
-      if (closed || !session.active || Date.now() >= deadline) throw unavailable();
-      await delay(1500, controller.signal);
-      answer = await session.readConnection(proposed.connectionId, current.primary.bindingId);
-    }
+    const answer = await waitForConnectionAnswer(session, proposed, controller.signal);
     if (answer.status === 'rejected') throw createNimiError({
       message: answer.rejectionReason === 'SOURCE_NOT_ALLOWED' ? 'This source is not allowed. Check its access in PC Home.' : 'A direct connection could not be established.',
       reasonCode: answer.rejectionReason || 'DIRECT_CONNECTION_UNAVAILABLE', source: 'runtime' });
@@ -88,7 +91,7 @@ export async function connectRemoteRuntime(session: RuntimeClientSession, option
     transport.signal.addEventListener('abort', close, { once: true });
     const runtime = new RuntimeTypedClient(new CoreClient({ transport }));
     options.onState?.('connected');
-    const base = { identity: session.identity, primary: current.primary, close };
+    const base = { identity: session.identity, primary: current.primary, sourceRevision: current.source.sourceRevision, close };
     if (current.source.role === 'official_manager') {
       return Object.freeze({ ...base, get closed() { return closed; }, role: 'official_manager' as const, management: Object.freeze({
         state: () => runtime.getRuntimeServiceState({}),
@@ -100,6 +103,40 @@ export async function connectRemoteRuntime(session: RuntimeClientSession, option
     }
     return Object.freeze({ ...base, get closed() { return closed; }, role: 'app' as const, ...appClients!(runtime, current.appId) });
   } catch (reason) { close(); throw reason; }
+}
+
+async function waitForConnectionAnswer(session: RuntimeClientSession, proposed: RuntimeConnectionStateDto, connection: AbortSignal) {
+  const pollInterval = 1500;
+  const deadline = Math.min(Date.parse(proposed.expiresAt), Date.now() + 90_000);
+  const remaining = deadline - Date.now();
+  if (!(remaining > 0)) throw unavailable();
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), remaining);
+  const signal = AbortSignal.any([connection, timeout.signal]);
+  try {
+    let wait = pollInterval;
+    while (session.active && !signal.aborted && Date.now() < deadline) {
+      await delay(wait, signal);
+      if (signal.aborted || !session.active || Date.now() >= deadline) throw unavailable();
+      try {
+        const result = await session.readConnection(proposed.connectionId, proposed.bindingId, signal);
+        if (signal.aborted || !session.active || Date.now() >= deadline) throw unavailable();
+        if (result.status !== 'pending') return result;
+        wait = pollInterval;
+      } catch (error) {
+        if (timeout.signal.aborted) throw unavailable();
+        if (!isNimiError(error) || error.source !== 'realm' || error.details?.status !== 429) throw error;
+        if (connection.aborted) throw unavailable();
+        const retryAfter = error.details.retryAfterMs;
+        if (typeof retryAfter !== 'number') throw error;
+        wait = Math.max(pollInterval, retryAfter);
+        if (Date.now() + wait >= deadline) throw error;
+      }
+    }
+    throw unavailable();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export type RemoteRuntimeConnection = Awaited<ReturnType<typeof connectRemoteRuntime>>;

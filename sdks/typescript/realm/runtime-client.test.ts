@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { completeRuntimeClientLogin, prepareRuntimeClientLogin, readRuntimeClientSource, type RuntimeClientLoginOptions, type RuntimeClientLoginTransaction } from '@nimiplatform/sdk/realm/runtime-client';
+import { completeRuntimeClientLogin, prepareRuntimeClientLogin, readRuntimeClientSource, restoreRuntimeClientSession, type RuntimeClientLoginOptions, type RuntimeClientLoginTransaction } from '@nimiplatform/sdk/realm/runtime-client';
 
 function fixture() {
   let user = 'verified-app-session-A';
@@ -22,6 +22,136 @@ function fixture() {
 function callback(transaction: RuntimeClientLoginTransaction) {
   return `${transaction.redirectUri}?code=${'c'.repeat(43)}&state=${transaction.state}`;
 }
+
+function hostedFixture() {
+  const f = fixture();
+  const options = { ...f.options, credentialMode: 'same-origin-cookie' as const, realmBaseUrl: 'https://editor.test' };
+  const { contextToken: _credential, ...identity } = f.token;
+  const context = { ...identity, source: f.state.source, primary: null, stunUrls: [] };
+  return { ...f, options, identity, context };
+}
+
+test('hosted Web exchanges full verified context without a JS token and pins established operations', async () => {
+  const f = hostedFixture();
+  const connection = { bindingId: 'binding', status: 'pending', connectionId: 'connection', answerSdp: null,
+    expiresAt: f.identity.expiresAt, rejectionReason: null };
+  f.respond(async path => Response.json(path.endsWith('/token') ? f.context : path.endsWith('/end') ? { ended: true }
+    : path.includes('/connections') ? connection : f.context));
+  const { transaction } = await prepareRuntimeClientLogin(f.options);
+  const exchanged = await completeRuntimeClientLogin(f.options, transaction, callback(transaction));
+  assert.deepEqual(exchanged.identity, f.identity);
+  assert.deepEqual(exchanged.initialContext, f.context);
+  exchanged.detach();
+  assert.ok(exchanged.signal.aborted);
+  await assert.rejects(exchanged.read(), { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
+  const restored = await restoreRuntimeClientSession(f.options, f.identity.accountId);
+  assert.ok(restored);
+  assert.deepEqual(restored.identity, f.identity);
+  assert.deepEqual(restored.initialContext, f.context);
+  assert.deepEqual(await restored.read(), f.context);
+  await restored.createConnection('offer', 'binding');
+  await restored.readConnection('connection', 'binding');
+  await restored.end();
+  const prefix = '/api/runtime-access/browser/v1/';
+  assert.deepEqual(f.requests.map(request => request.path), [
+    'token', 'context', 'context', 'connections', 'connections/connection', 'context/end',
+  ].map(path => prefix + path));
+  for (const [index, { init }] of f.requests.entries()) {
+    const headers = new Headers(init.headers);
+    assert.equal(headers.get('x-nimi-expected-context-id'), index < 2 ? null : f.identity.contextId);
+    assert.equal(headers.has('authorization'), false);
+    assert.equal(init.mode, 'same-origin');
+    assert.equal(init.credentials, 'same-origin');
+    assert.equal(init.redirect, 'error');
+    assert.equal(init.cache, 'no-store');
+  }
+});
+
+test('hosted restoration verifies source, association, lifetime and App origin without ending an unclaimed context', async () => {
+  const f = hostedFixture();
+  for (const context of [
+    { ...f.context, accountId: 'another-account' },
+    { ...f.context, realmEnvironmentId: 'other' },
+    { ...f.context, expiresAt: new Date(0).toISOString() },
+    { ...f.context, contextId: '' },
+    { ...f.context, source: { ...f.context.source, role: 'official_manager' } },
+    { ...f.context, source: { ...f.context.source, origin: 'https://another.test' } },
+    { ...f.context, source: { ...f.context.source, redirectUri: 'https://editor.test/other' } },
+    { ...f.context, contextToken: f.token.contextToken },
+  ]) {
+    f.respond(async () => Response.json(context));
+    await assert.rejects(restoreRuntimeClientSession(f.options, f.identity.accountId), { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
+  }
+  assert.ok(f.requests.every(({ path }) => path.endsWith('/context')));
+  f.requests.length = 0;
+  await assert.rejects(restoreRuntimeClientSession({ ...f.options, realmBaseUrl: 'https://another.test' }));
+  await assert.rejects(restoreRuntimeClientSession({ ...f.options, redirectUri: 'ai.nimi.editor.dev:/callback' }));
+  assert.equal(f.requests.length, 0);
+  f.respond(async () => Response.json(f.token));
+  const { transaction } = await prepareRuntimeClientLogin(f.options);
+  await assert.rejects(completeRuntimeClientLogin(f.options, transaction, callback(transaction)), { reasonCode: 'RUNTIME_CLIENT_INPUT_INVALID' });
+});
+
+test('a replacement Web cookie fences stale reads, offers, polling and sign-out while outages stay observable', async () => {
+  for (const operation of ['read', 'create', 'poll', 'end'] as const) {
+    const f = hostedFixture();
+    f.respond(async () => Response.json(f.context));
+    const session = await restoreRuntimeClientSession(f.options);
+    assert.ok(session);
+    f.respond(async () => Response.json({ reasonCode: 'RUNTIME_CLIENT_CONTEXT_MISMATCH' }, { status: 409 }));
+    const call = operation === 'read' ? session.read() : operation === 'create' ? session.createConnection('offer', 'binding')
+      : operation === 'poll' ? session.readConnection('connection', 'binding') : session.end();
+    await assert.rejects(call, { reasonCode: 'RUNTIME_CLIENT_CONTEXT_MISMATCH' });
+    assert.ok(session.signal.aborted);
+    assert.equal(new Headers(f.requests.at(-1)?.init.headers).get('x-nimi-expected-context-id'), f.identity.contextId);
+    assert.equal(f.requests.length, 2);
+  }
+  const f = hostedFixture();
+  f.respond(async () => Response.json({ reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' }, { status: 401 }));
+  assert.equal(await restoreRuntimeClientSession(f.options), null);
+  f.respond(async () => Response.json({ reasonCode: 'REALM_UNAVAILABLE' }, { status: 503 }));
+  await assert.rejects(restoreRuntimeClientSession(f.options), { reasonCode: 'REALM_UNAVAILABLE' });
+});
+
+test('reading session.active after expiry or user change has no hidden network side effects', async () => {
+  const f = hostedFixture();
+  f.respond(async () => Response.json(f.context));
+  const session = await restoreRuntimeClientSession(f.options);
+  assert.ok(session);
+  assert.equal(f.requests.length, 1);
+  f.switchUser();
+  assert.equal(session.active, false);
+  assert.equal(session.closed, false);
+  assert.equal(f.requests.length, 1);
+});
+
+test('prepare forwards optional lang and complete classifies login_required and consent_required callbacks', async () => {
+  const f = hostedFixture();
+  const hint = { accountId: 'account-a', sourceRevision: 3 };
+  const prepared = await prepareRuntimeClientLogin({ ...f.options, language: 'zh' }, undefined, hint);
+  const url = new URL(prepared.authorizationUrl);
+  assert.equal(url.searchParams.get('lang'), 'zh');
+  assert.equal(url.searchParams.get('prompt'), 'none');
+  assert.equal(url.searchParams.get('source_revision'), '3');
+  assert.equal(url.searchParams.get('expected_account_id'), hint.accountId);
+  assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(url.searchParams.has('code_verifier'), false);
+  await assert.rejects(prepareRuntimeClientLogin({ ...f.options, language: 'fr' as 'zh' }));
+  await assert.rejects(prepareRuntimeClientLogin({ ...f.options, credentialMode: undefined }, undefined, hint));
+  await assert.rejects(prepareRuntimeClientLogin(f.options, 'other', hint));
+  for (const [errorCode, expectedReason] of [
+    ['access_denied', 'RUNTIME_CLIENT_LOGIN_CANCELLED'],
+    ['login_required', 'RUNTIME_CLIENT_LOGIN_REQUIRED'],
+    ['consent_required', 'RUNTIME_CLIENT_CONSENT_REQUIRED'],
+    ['unknown_error', 'RUNTIME_CLIENT_INPUT_INVALID'],
+  ] as const) {
+    await assert.rejects(
+      completeRuntimeClientLogin(f.options, prepared.transaction, `${prepared.transaction.redirectUri}?error=${errorCode}&state=${prepared.transaction.state}`),
+      { reasonCode: expectedReason },
+    );
+  }
+  assert.equal(f.requests.length, 0);
+});
 
 test('PKCE login returns an app-bound session and sends no account cookies or automatic redirects', async () => {
   const f = fixture(), prepared = await prepareRuntimeClientLogin(f.options, 'nimi-user-A');

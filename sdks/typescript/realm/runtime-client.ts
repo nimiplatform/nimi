@@ -1,4 +1,4 @@
-import type { RealmTypedClient, RuntimeClientContextDto, RuntimeClientSourceDto, RuntimeClientTokenDto, RuntimeConnectionStateDto } from '../core-generated/realm-typed-client.js';
+import type { RealmExchangeRuntimeClientCodeOperationRequest, RealmTypedClient, RuntimeClientContextDto, RuntimeClientSourceDto, RuntimeClientTokenDto, RuntimeConnectionStateDto } from '../core-generated/realm-typed-client.js';
 import { createNimiError, extractNimiErrorFields } from '../types/index.js';
 import { sha256Hex } from '../types/sha256.js';
 
@@ -9,6 +9,10 @@ export interface RuntimeClientLoginOptions {
   readonly appId: string;
   readonly clientId: string;
   readonly redirectUri: string;
+  /** Hosted Web coordination retains the scoped credential in the App origin's HttpOnly cookie. */
+  readonly credentialMode?: 'same-origin-cookie';
+  /** Optional non-authorizing UI language forwarded to the official sign-in page. */
+  readonly language?: 'zh' | 'en';
   /** An opaque generation from the application's authenticated user session.
    * A Nimi-only app uses a local sign-in-attempt generation; Nimi identity is
    * established only by the verified exchange. Never use an unverified user
@@ -69,14 +73,15 @@ export interface RuntimeClientLoginTransaction {
 // @nimi-authority: rule.nimi.sdks.realm-consumer.runtime-client-context
 export async function readRuntimeClientSource(options: Pick<RuntimeClientLoginOptions,
   'realmBaseUrl' | 'appId' | 'clientId' | 'redirectUri' | 'fetch'>): Promise<RuntimeClientSourceDto> {
-  const api = await loadClient(options);
+  const { api } = await loadClient(options);
   const source = await api.getRuntimeClientSource({ path: { clientId: options.clientId } });
   if (source.appId !== options.appId || source.clientId !== options.clientId || source.redirectUri !== options.redirectUri) throw invalidLogin();
   return source;
 }
 
 // @nimi-authority: rule.nimi.sdks.realm-consumer.runtime-client-context
-export async function prepareRuntimeClientLogin(options: RuntimeClientLoginOptions, expectedAccountId?: string): Promise<{
+export async function prepareRuntimeClientLogin(options: RuntimeClientLoginOptions, expectedAccountId?: string,
+  revisit?: { readonly accountId: string; readonly sourceRevision: number }): Promise<{
   authorizationUrl: string;
   transaction: RuntimeClientLoginTransaction;
 }> {
@@ -86,6 +91,10 @@ export async function prepareRuntimeClientLogin(options: RuntimeClientLoginOptio
   const officialWebBaseUrl = trustedOrigin(options.officialWebBaseUrl);
   if (!isRuntimeClientRedirectUri(options.redirectUri)) throw invalidLogin();
   if (!options.appId || !options.clientId || !options.realmEnvironmentId || expectedAccountId === '') throw invalidLogin();
+  if (options.language !== undefined && options.language !== 'zh' && options.language !== 'en') throw invalidLogin();
+  if (revisit && (options.credentialMode !== 'same-origin-cookie' || !/^[A-Za-z0-9_-]{1,120}$/.test(revisit.accountId)
+    || !Number.isSafeInteger(revisit.sourceRevision) || revisit.sourceRevision <= 0 || revisit.sourceRevision > 2147483647
+    || (expectedAccountId !== undefined && expectedAccountId !== revisit.accountId))) throw invalidLogin();
   const verifier = randomSecret();
   const state = randomSecret();
   // Reuse the SDK's platform-independent SHA-256. Native shells need their
@@ -94,8 +103,15 @@ export async function prepareRuntimeClientLogin(options: RuntimeClientLoginOptio
   const challenge = base64url(Uint8Array.from(digest.match(/../g)!, byte => Number.parseInt(byte, 16)));
   if (options.currentUserContext() !== owner) throw contextChanged();
   const url = new URL('/account/connect', officialWebBaseUrl);
-  url.search = new URLSearchParams({ client_id: options.clientId, redirect_uri: options.redirectUri,
-    code_challenge: challenge, code_challenge_method: 'S256', state }).toString();
+  url.search = new URLSearchParams({
+    client_id: options.clientId,
+    redirect_uri: options.redirectUri,
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+    state,
+    ...(options.language ? { lang: options.language } : {}),
+    ...(revisit ? { prompt: 'none', expected_account_id: revisit.accountId, source_revision: String(revisit.sourceRevision) } : {}),
+  }).toString();
   return { authorizationUrl: url.href, transaction: {
     applicationUserContext: owner, clientId: options.clientId, appId: options.appId, redirectUri: options.redirectUri,
     realmEnvironmentId: options.realmEnvironmentId, realmBaseUrl, state, codeVerifier: verifier,
@@ -115,42 +131,131 @@ export async function completeRuntimeClientLogin(options: RuntimeClientLoginOpti
   if (!matchesRuntimeClientCallback(callbackUrl, transaction.redirectUri)) throw invalidLogin();
   const callback = new URL(callbackUrl);
   if (callback.searchParams.get('state') !== transaction.state) throw invalidLogin();
-  if (callback.searchParams.get('error') === 'access_denied') throw createNimiError({ message: 'Nimi sign-in was canceled.',
-    reasonCode: 'RUNTIME_CLIENT_LOGIN_CANCELLED', source: 'sdk' });
+  const callbackError = callback.searchParams.get('error');
+  if (callbackError !== null) {
+    if ([...callback.searchParams].length !== 2) throw invalidLogin();
+    if (callbackError === 'access_denied') {
+      throw createNimiError({ message: 'Nimi sign-in was canceled.', reasonCode: 'RUNTIME_CLIENT_LOGIN_CANCELLED', source: 'sdk' });
+    }
+    if (callbackError === 'login_required') {
+      throw createNimiError({ message: 'Sign in with Nimi to continue.', reasonCode: 'RUNTIME_CLIENT_LOGIN_REQUIRED', source: 'sdk' });
+    }
+    if (callbackError === 'consent_required') {
+      throw createNimiError({ message: 'Confirm Nimi sign-in to continue.', reasonCode: 'RUNTIME_CLIENT_CONSENT_REQUIRED', source: 'sdk' });
+    }
+    throw invalidLogin();
+  }
   const code = callback.searchParams.get('code') || '';
   if (!/^[A-Za-z0-9_-]{43}$/.test(code) || [...callback.searchParams].length !== 2) throw invalidLogin();
-  const exchangeApi = await loadClient(options);
-  const token = await exchangeApi.exchangeRuntimeClientCode({ path: {}, body: {
+  const cookie = options.credentialMode === 'same-origin-cookie';
+  if (options.credentialMode !== undefined && !cookie) throw invalidLogin();
+  const exchangeApi = await loadClient(options, cookie ? { mode: 'cookie' } : undefined);
+  if (options.currentUserContext() !== current) throw contextChanged();
+  const request: RealmExchangeRuntimeClientCodeOperationRequest = { path: {}, body: {
     clientId: transaction.clientId, redirectUri: transaction.redirectUri, authorizationCode: code, codeVerifier: transaction.codeVerifier,
-  } });
-  const sessionApi = await loadClient(options, token.contextToken);
-  const session = new CurrentRuntimeClientSession(options, current, token, sessionApi);
-  if (options.currentUserContext() !== current || token.realmEnvironmentId !== options.realmEnvironmentId
-    || token.clientId !== options.clientId || token.appId !== options.appId
-    || !token.accountId || !token.contextId || !/^[A-Za-z0-9_-]{43}$/.test(token.contextToken)
-    || !Number.isFinite(Date.parse(token.expiresAt)) || Date.parse(token.expiresAt) <= Date.now()
-    || (transaction.expectedAccountId && token.accountId !== transaction.expectedAccountId)) {
+  } };
+  let identity: RuntimeClientIdentity;
+  let initialContext: RuntimeClientContextDto | undefined;
+  let credential: Credential;
+  if (cookie) {
+    // Same-origin browser coordination returns the verified context payload directly without exposing contextToken.
+    const value = await exchangeApi.transport.unary<unknown>({ methodId: 'exchangeRuntimeClientCode', body: request });
+    if (!isHostedIdentity(value)) throw invalidLogin();
+    identity = value;
+    credential = { mode: 'cookie', expectedContextId: value.contextId };
+    if (hasHostedContextShape(value)) {
+      if (!matchesWebSource(options, value)) {
+        const { api } = await loadClient(options, credential);
+        await new CurrentRuntimeClientSession(options, current, identity, api).end().catch(() => undefined);
+        throw contextChanged();
+      }
+      initialContext = value;
+    }
+  } else {
+    const token = await exchangeApi.api.exchangeRuntimeClientCode(request);
+    if (!token.contextId || !/^[A-Za-z0-9_-]{43}$/.test(token.contextToken)) throw invalidLogin();
+    identity = token;
+    credential = { mode: 'bearer', token: token.contextToken };
+  }
+  const { api } = await loadClient(options, credential);
+  const session = new CurrentRuntimeClientSession(options, current, identity, api, initialContext);
+  if (options.currentUserContext() !== current || !matchesIdentity(options, identity, transaction.expectedAccountId)) {
     await session.end().catch(() => undefined);
     throw contextChanged();
   }
   return session;
 }
 
+/** Recover the registered Web App's current cookie-backed context. Only Realm-confirmed absence is signed out. */
+export async function restoreRuntimeClientSession(options: RuntimeClientLoginOptions, expectedAccountId?: string): Promise<RuntimeClientSession | null> {
+  if (options.credentialMode !== 'same-origin-cookie') throw invalidLogin();
+  const owner = options.currentUserContext();
+  if (!owner) throw contextChanged();
+  const { api: discovery } = await loadClient(options, { mode: 'cookie' });
+  let context: RuntimeClientContextDto;
+  try { context = await discovery.getRuntimeClientContext({ path: {} }); }
+  catch (error) {
+    if (options.currentUserContext() !== owner) throw contextChanged();
+    if (extractNimiErrorFields(error).reasonCode === 'RUNTIME_CLIENT_CONTEXT_INVALID') return null;
+    throw error;
+  }
+  if (options.currentUserContext() !== owner || !context || !validContextId(context.contextId)
+    || !matchesIdentity(options, context, expectedAccountId) || !matchesWebSource(options, context)) throw contextChanged();
+  const { api } = await loadClient(options, { mode: 'cookie', expectedContextId: context.contextId });
+  if (options.currentUserContext() !== owner) throw contextChanged();
+  return new CurrentRuntimeClientSession(options, owner, context, api, context);
+}
+
+function validContextId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && /^[A-Za-z0-9_-]+$/.test(value);
+}
+
+function isHostedIdentity(value: unknown): value is RuntimeClientIdentity {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || 'contextToken' in value) return false;
+  const fields = value as Record<string, unknown>;
+  return validContextId(fields.contextId) && ['realmEnvironmentId', 'accountId', 'displayName', 'appId', 'clientId', 'expiresAt']
+    .every(key => typeof fields[key] === 'string');
+}
+
+function hasHostedContextShape(value: RuntimeClientIdentity): value is RuntimeClientContextDto {
+  const fields = value as Record<string, unknown>;
+  return Boolean(fields.source && typeof fields.source === 'object' && Array.isArray(fields.stunUrls));
+}
+
+function matchesIdentity(options: RuntimeClientLoginOptions, identity: RuntimeClientIdentity, expectedAccountId?: string): boolean {
+  return identity.realmEnvironmentId === options.realmEnvironmentId && identity.clientId === options.clientId && identity.appId === options.appId
+    && typeof identity.accountId === 'string' && identity.accountId.length > 0 && typeof identity.displayName === 'string'
+    && typeof identity.expiresAt === 'string' && Date.parse(identity.expiresAt) > Date.now()
+    && (expectedAccountId === undefined || identity.accountId === expectedAccountId);
+}
+
+function matchesWebSource(options: RuntimeClientLoginOptions, context: RuntimeClientContextDto): boolean {
+  const source = context.source;
+  return !('contextToken' in context) && source?.kind === 'web' && source.role === 'app'
+    && source.appId === options.appId && source.clientId === options.clientId && source.redirectUri === options.redirectUri
+    && source.origin === new URL(options.redirectUri).origin && Number.isSafeInteger(source.sourceRevision) && source.sourceRevision > 0;
+}
+
 /** Current identity and primary discovery only. This does not report a peer
  * connection or AI readiness, and provides no generic Realm account client. */
 export interface RuntimeClientSession {
   readonly identity: Readonly<RuntimeClientIdentity>;
+  /** Verified context already returned by same-origin cookie exchange or restoration. */
+  readonly initialContext?: Readonly<RuntimeClientContextDto>;
   readonly closed: boolean;
   readonly active: boolean;
   readonly signal: AbortSignal;
   read(): Promise<RuntimeClientContextDto>;
   createConnection(offerSdp: string, expectedBindingId: string): Promise<RuntimeConnectionStateDto>;
-  readConnection(connectionId: string, expectedBindingId: string): Promise<RuntimeConnectionStateDto>;
+  readConnection(connectionId: string, expectedBindingId: string, signal?: AbortSignal): Promise<RuntimeConnectionStateDto>;
+  /** Close this page's operations without revoking the shared App session. */
+  detach(): void;
   end(): Promise<void>;
 }
 
 class CurrentRuntimeClientSession implements RuntimeClientSession {
   readonly identity: Readonly<RuntimeClientIdentity>;
+  readonly initialContext?: Readonly<RuntimeClientContextDto>;
   readonly #options: RuntimeClientLoginOptions;
   readonly #owner: string;
   readonly #api: RealmTypedClient;
@@ -159,18 +264,18 @@ class CurrentRuntimeClientSession implements RuntimeClientSession {
   #revoked = false;
   #ending?: Promise<void>;
 
-  constructor(options: RuntimeClientLoginOptions, owner: string, token: RuntimeClientTokenDto, api: RealmTypedClient) {
+  constructor(options: RuntimeClientLoginOptions, owner: string, token: RuntimeClientIdentity, api: RealmTypedClient,
+    initialContext?: RuntimeClientContextDto) {
     this.#options = options; this.#owner = owner;
     this.identity = Object.freeze({ realmEnvironmentId: token.realmEnvironmentId, accountId: token.accountId,
       displayName: token.displayName, appId: token.appId, clientId: token.clientId, contextId: token.contextId, expiresAt: token.expiresAt });
+    if (initialContext) this.initialContext = Object.freeze({ ...initialContext });
     this.#api = api;
   }
 
   get closed(): boolean { return this.#closed; }
   get active(): boolean {
-    const active = !this.#closed && this.#options.currentUserContext() === this.#owner && Date.parse(this.identity.expiresAt) > Date.now();
-    if (!active && !this.#closed) void this.end().catch(() => undefined);
-    return active;
+    return !this.#closed && this.#options.currentUserContext() === this.#owner && Date.parse(this.identity.expiresAt) > Date.now();
   }
   get signal(): AbortSignal { return this.#abort.signal; }
 
@@ -182,9 +287,10 @@ class CurrentRuntimeClientSession implements RuntimeClientSession {
     return result;
   }
 
-  async readConnection(connectionId: string, expectedBindingId: string): Promise<RuntimeConnectionStateDto> {
+  async readConnection(connectionId: string, expectedBindingId: string, signal?: AbortSignal): Promise<RuntimeConnectionStateDto> {
     this.#assertCurrent();
-    const result = await this.#request(() => this.#api.getRuntimeConnection({ path: { connectionId } }, { signal: this.#abort.signal }));
+    const readSignal = signal ? AbortSignal.any([signal, this.#abort.signal]) : this.#abort.signal;
+    const result = await this.#request(() => this.#api.getRuntimeConnection({ path: { connectionId } }, { signal: readSignal }));
     this.#assertCurrent();
     if (result.bindingId !== expectedBindingId || result.connectionId !== connectionId) throw invalidLogin();
     return result;
@@ -194,9 +300,10 @@ class CurrentRuntimeClientSession implements RuntimeClientSession {
     this.#assertCurrent();
     const result = await this.#request(() => this.#api.getRuntimeClientContext({ path: {} }, { signal: this.#abort.signal }));
     this.#assertCurrent();
-    if (result.contextId !== this.identity.contextId || result.accountId !== this.identity.accountId
+    if (!result || result.contextId !== this.identity.contextId || result.accountId !== this.identity.accountId
       || result.appId !== this.identity.appId || result.clientId !== this.identity.clientId
-      || result.realmEnvironmentId !== this.identity.realmEnvironmentId) {
+      || result.realmEnvironmentId !== this.identity.realmEnvironmentId
+      || (this.#options.credentialMode === 'same-origin-cookie' && !matchesWebSource(this.#options, result))) {
       await this.end().catch(() => undefined); throw contextChanged();
     }
     return result;
@@ -206,7 +313,7 @@ class CurrentRuntimeClientSession implements RuntimeClientSession {
    * ends before the request. Realm-confirmed absence is terminal; an uncertain
    * revocation still fails and can be explicitly retried. */
   async end(): Promise<void> {
-    this.#closed = true; this.#abort.abort();
+    this.detach();
     if (this.#revoked) return;
     if (!this.#ending) {
       this.#ending = this.#api.endRuntimeClientContext({ path: {} }, { signal: AbortSignal.timeout(5000) })
@@ -218,32 +325,51 @@ class CurrentRuntimeClientSession implements RuntimeClientSession {
     await this.#ending;
   }
 
+  detach(): void { this.#closed = true; this.#abort.abort(); }
+
   #assertCurrent(): void {
-    if (!this.active) throw contextChanged();
+    if (!this.active) {
+      this.detach();
+      throw contextChanged();
+    }
   }
 
   async #request<T>(execute: () => Promise<T>): Promise<T> {
     try { return await execute(); }
     catch (error) {
-      if (extractNimiErrorFields(error).reasonCode === 'RUNTIME_CLIENT_CONTEXT_INVALID') {
-        this.#closed = true; this.#revoked = true; this.#abort.abort();
-      }
+      const reason = extractNimiErrorFields(error).reasonCode;
+      if (reason === 'RUNTIME_CLIENT_CONTEXT_INVALID') { this.#revoked = true; this.detach(); }
+      if (reason === 'RUNTIME_CLIENT_CONTEXT_MISMATCH') this.detach();
       throw error;
     }
   }
 }
 
-async function loadClient(options: Pick<RuntimeClientLoginOptions, 'realmBaseUrl' | 'fetch'>, token?: string): Promise<RealmTypedClient> {
+type Credential = { mode: 'cookie'; expectedContextId?: string } | { mode: 'bearer'; token: string };
+async function loadClient(options: Pick<RuntimeClientLoginOptions, 'realmBaseUrl' | 'redirectUri' | 'fetch'>, credential?: Credential) {
+  const baseUrl = trustedOrigin(options.realmBaseUrl);
+  const cookie = credential?.mode === 'cookie';
+  if (cookie && (!baseUrl.startsWith('https://') || !isRuntimeClientRedirectUri(options.redirectUri)
+    || new URL(options.redirectUri).origin !== baseUrl || (globalThis.location && globalThis.location.origin !== baseUrl))) throw invalidLogin();
   const [{ CoreClient }, { RealmTypedClient }, { createRealmFetchTransport }] = await Promise.all([
     import('../core-client/index.js'),
     import('../core-generated/realm-typed-client.js'),
     import('./fetch-transport.js'),
   ]);
   const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
-  return new RealmTypedClient(new CoreClient({ transport: createRealmFetchTransport({ baseUrl: trustedOrigin(options.realmBaseUrl),
-    credentials: 'omit', fetch: (input, init) => fetchImpl(input, { ...init, redirect: 'error', credentials: 'omit' }),
-    ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}),
-  }) }));
+  const transport = createRealmFetchTransport({ baseUrl,
+    fetch: (input, init) => {
+      if (!cookie) return fetchImpl(input, { ...init, redirect: 'error', credentials: 'omit' });
+      const url = new URL(String(input));
+      const prefix = '/api/runtime-access/';
+      if (url.origin !== baseUrl || !url.pathname.startsWith(prefix)) throw invalidLogin();
+      url.pathname = prefix + 'browser/v1/' + url.pathname.slice(prefix.length);
+      return fetchImpl(url, { ...init, mode: 'same-origin', redirect: 'error', credentials: 'same-origin', cache: 'no-store' });
+    },
+    ...(credential?.mode === 'bearer' ? { headers: { authorization: `Bearer ${credential.token}` } }
+      : credential?.expectedContextId ? { headers: { 'X-Nimi-Expected-Context-Id': credential.expectedContextId } } : {}),
+  });
+  return { transport, api: new RealmTypedClient(new CoreClient({ transport })) };
 }
 function trustedOrigin(value: string): string {
   const url = new URL(value);

@@ -4,6 +4,10 @@
 
 ## Unreleased
 
+### Hosted Web App sessions
+
+Hosted Apps can use same-origin cookie restoration (`credentialMode: 'same-origin-cookie'`), `retainWebView` draft preservation across transient disconnection and bfcache suspension, `NimiConnectionTrigger` / `NimiConnectionDock` / `NimiConnectionPopover`, and the compact `webApp` gate card. The session snapshot adds `webView` and Runtime status `recovering`; `suspendRuntime()` preserves the retained view while closing WebRTC handles.
+
 ### Keyboard and field focus
 
 The shared UI accessibility entry adds focus styles for text fields, composite fields, popup triggers and composers. Popup triggers keep their focus treatment while open. The default composer uses a neutral border and shadow. Callers can use `CanonicalComposer.disableFocusBorder` to keep the resting border. The Nimi accent pack keeps keyboard rings opaque and softens the field border. System forced colors use the system highlight outline.

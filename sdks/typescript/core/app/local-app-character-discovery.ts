@@ -79,6 +79,10 @@ export function createNimiAppCharacterDiscoveryRuntimeClient(runtime: Pick<Runti
   });
 }
 
+export function parseNimiAppCharacterSourceRef(value: unknown): NimiAppCharacterSourceRef {
+  return publicSourceRef(toRuntimeCharacterSourceRefV3(value));
+}
+
 function publicSourceRef(value: CharacterSourceRefV3 | undefined): NimiAppCharacterSourceRef {
   const source = value?.source;
   if (source?.oneofKind === 'worldCharacter') {

@@ -5,16 +5,70 @@ function render(node: React.ReactNode) { const container = document.createElemen
 function text(value: string) { return document.body.textContent?.includes(value) ?? false; }
 function cleanup() { act(() => root?.unmount()); root = undefined; document.body.replaceChildren(); }
 import { afterEach, expect, it, vi } from 'vitest';
-import { NimiAppAccessGate, NimiAppSessionProvider } from '../src/app/index.js';
+import { NimiAppAccessGate, NimiAppSessionProvider, NimiConnectionTrigger } from '../src/app/index.js';
 import { createNimiAppSession } from '../../core/src/app-session.js';
 import type { NimiAppSession, NimiAppSessionSnapshot } from '../../core/src/app-session.js';
 
 afterEach(cleanup);
+it('retains the Web draft element only for the same view and disables submission while its scope is absent', () => {
+  const identity = { status: 'signed-in' as const, user: null, viewKey: 'Alice', signal: new AbortController().signal };
+  const first = { viewKey: 'connection-1', client: {} as never, signal: new AbortController().signal };
+  let snapshot: NimiAppSessionSnapshot = { identity, runtime: { status: 'connected', scope: first }, busy: 'none', issue: null,
+    pendingRevocation: false, webView: { viewKey: 'Alice-PC1', scope: first } };
+  let notify = () => {};
+  const session = { getSnapshot: () => snapshot, subscribe(callback: () => void) { notify = callback; return () => {}; },
+    account: { kind: 'app-session' } } as unknown as NimiAppSession;
+  render(<NimiAppSessionProvider session={session}><NimiAppAccessGate retainWebView externalAccountControl>
+    {view => <><textarea aria-label="Draft" /><button disabled={!view.scope}>Send</button></>}
+  </NimiAppAccessGate></NimiAppSessionProvider>);
+  const draft = document.querySelector('textarea')!;
+  draft.value = 'Unsent';
+  snapshot = { ...snapshot, runtime: { status: 'recovering' }, webView: { viewKey: 'Alice-PC1', scope: null } };
+  act(notify); expect(document.querySelector('textarea')).toBe(draft); expect(document.querySelector('button')!.disabled).toBe(true);
+  const next = { ...first, viewKey: 'connection-2' };
+  snapshot = { ...snapshot, runtime: { status: 'connected', scope: next }, webView: { viewKey: 'Alice-PC1', scope: next } };
+  act(notify); expect(document.querySelector('textarea')!.value).toBe('Unsent'); expect(document.querySelector('button')!.disabled).toBe(false);
+  snapshot = { ...snapshot, webView: null, runtime: { status: 'disconnected' }, identity: { status: 'signed-out' } };
+  act(notify); expect(document.querySelector('textarea')).toBeNull();
+});
+it('shows recovering status with retry and cancel on default gate and distinguishes icon trigger states', () => {
+  const connectRuntime = vi.fn(async () => {}), disconnectRuntime = vi.fn();
+  const identity = { status: 'signed-in' as const, user: { displayName: 'Alice' }, viewKey: 'Alice', signal: new AbortController().signal };
+  let snapshot: NimiAppSessionSnapshot = {
+    identity, runtime: { status: 'recovering' }, busy: 'none', issue: null, pendingRevocation: false, webView: null,
+  };
+  const listeners = new Set<() => void>();
+  const notify = () => { for (const callback of listeners) callback(); };
+  const session = {
+    getSnapshot: () => snapshot,
+    subscribe(callback: () => void) { listeners.add(callback); return () => { listeners.delete(callback); }; },
+    connectRuntime, disconnectRuntime, officialWebBaseUrl: 'https://nimi.ai',
+    account: { kind: 'app-session', signOut: vi.fn(async () => {}) },
+  } as unknown as NimiAppSession;
+  render(<NimiAppSessionProvider session={session}>
+    <NimiConnectionTrigger language="zh" variant="icon" />
+    <NimiAppAccessGate language="zh">{() => <p>Private view</p>}</NimiAppAccessGate>
+  </NimiAppSessionProvider>);
+  expect(text('正在重新连接')).toBe(true);
+  expect(text('尚未连接主 Runtime')).toBe(false);
+  const iconButton = document.querySelector('button[data-connection-status="recovering"]')!;
+  expect(iconButton).toBeTruthy();
+  expect(iconButton.querySelector('.animate-spin')).toBeTruthy();
+  act(() => Array.from(document.querySelectorAll('button')).find(button => button.textContent === '立即重试')!.click());
+  expect(connectRuntime).toHaveBeenCalledOnce();
+  act(() => Array.from(document.querySelectorAll('button')).find(button => button.textContent === '取消连接')!.click());
+  expect(disconnectRuntime).toHaveBeenCalledOnce();
+  snapshot = { ...snapshot, runtime: { status: 'disconnected' } };
+  act(notify);
+  const offlineIcon = document.querySelector('button[data-connection-status="disconnected"]')!;
+  expect(offlineIcon).toBeTruthy();
+  expect(offlineIcon.querySelector('.animate-spin')).toBeNull();
+});
 it('offers sign-out and binding guidance when the signed-in account has no primary Runtime', () => {
   const signOut = vi.fn(async () => {});
   const snapshot: NimiAppSessionSnapshot = {
     identity: { status: 'signed-in', user: { displayName: 'Other account' }, viewKey: 'fixture', signal: new AbortController().signal },
-    runtime: { status: 'unavailable' }, busy: 'none', pendingRevocation: false,
+    runtime: { status: 'unavailable' }, busy: 'none', pendingRevocation: false, webView: null,
     issue: { area: 'runtime', message: 'Unbound', reasonCode: 'PRIMARY_RUNTIME_NOT_BOUND' },
   };
   const session = { getSnapshot: () => snapshot, subscribe: () => () => {}, account: { kind: 'app-session', signOut } } as unknown as NimiAppSession;
@@ -28,7 +82,7 @@ it('offers sign-out and binding guidance when the signed-in account has no prima
 for (const language of ['zh', 'en'] as const) it(language + ' source admission failure directs users to the developer and keeps the raw error in details', () => {
   const message = 'Realm operation getRuntimeClientSource failed with HTTP 400.';
   const snapshot: NimiAppSessionSnapshot = { identity: { status: 'signed-out' }, runtime: { status: 'disconnected' },
-    busy: 'none', pendingRevocation: false,
+    busy: 'none', pendingRevocation: false, webView: null,
     issue: { area: 'identity', message, reasonCode: 'RUNTIME_CLIENT_NOT_ADMITTED', actionHint: 'inspect_realm_http_response' } };
   const session = { getSnapshot: () => snapshot, subscribe: () => () => {}, account: { kind: 'app-session' } } as unknown as NimiAppSession;
   render(<NimiAppSessionProvider session={session}><NimiAppAccessGate language={language}>{() => <p>Private view</p>}</NimiAppAccessGate></NimiAppSessionProvider>);
@@ -43,7 +97,7 @@ for (const language of ['zh', 'en'] as const) it(language + ' source admission f
 });
 for (const area of ['identity', 'runtime'] as const) it(area + ' failure details preserve the owner hint without mounting private content', () => {
   const snapshot: NimiAppSessionSnapshot = { identity: { status: 'signed-in', user: null, viewKey: 'fixture', signal: new AbortController().signal },
-    runtime: { status: 'unavailable' }, busy: 'none', pendingRevocation: false,
+    runtime: { status: 'unavailable' }, busy: 'none', pendingRevocation: false, webView: null,
     issue: { area, message: 'The requested operation is unavailable.', reasonCode: 'APP_SCOPE_FORBIDDEN', actionHint: 'review_app_access_in_home' } };
   const session = { getSnapshot: () => snapshot, subscribe: () => () => {}, account: { kind: 'app-session' } } as unknown as NimiAppSession;
   render(<NimiAppSessionProvider session={session}><NimiAppAccessGate>{() => <p>Private view</p>}</NimiAppAccessGate></NimiAppSessionProvider>);

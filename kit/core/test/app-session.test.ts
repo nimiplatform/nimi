@@ -1,8 +1,8 @@
 import type { NimiAppRuntimeClient, NimiLocalAppClient } from '@nimiplatform/sdk/app';
 // @vitest-environment node
 import { expect, expectTypeOf, it, vi } from 'vitest';
-import { createNimiAppSession, type NimiAppAccountBinding, type NimiRemoteAppPlatform, type NimiAppSession, type NimiAppSessionSnapshot } from '../src/app-session.js';
-import { prepareRuntimeClientLogin, completeRuntimeClientLogin } from '@nimiplatform/sdk/realm/runtime-client';
+import { createNimiAppSession, type NimiAppAccountBinding, type NimiRemoteAppPlatform, type NimiAppSession, type NimiAppSessionSnapshot, type WebAppRevisit } from '../src/app-session.js';
+import { prepareRuntimeClientLogin, completeRuntimeClientLogin, restoreRuntimeClientSession } from '@nimiplatform/sdk/realm/runtime-client';
 
 // Real SDK protocol and Kit composition; network/peer fixtures are not product acceptance.
 function fixture(binding?: NimiAppAccountBinding, autoConnect = true) {
@@ -245,6 +245,209 @@ it('keeps sign-in in progress when a website republishes the same account bindin
   expect(f.navigation).toHaveLength(1);
   expect(f.platform.storage.getItem('unused')).not.toBeNull();
   session.dispose();
+});
+
+function hostedFixture(binding?: NimiAppAccountBinding, launchHandoff = false) {
+  const f = fixture(binding), storage = new Map<string, string>();
+  let revisit: WebAppRevisit | null = null, disconnected = '';
+  let currentAttempt = '', revoking = '', cookie = true, endUnavailable = false, revision = 1, bindingId = 'PC';
+  let notice: (change: { kind: 'ended' | 'established'; contextId: string }) => void = () => {};
+  let drop = () => {};
+  const restored = vi.fn(restoreRuntimeClientSession), requests: string[] = [];
+  const { contextToken: _token, ...identity } = f.token;
+  identity.expiresAt = new Date(Date.now() + 120_000).toISOString();
+  const buildContext = () => ({
+    ...identity,
+    stunUrls: [],
+    primary: { bindingId, runtimeId: 'host', publicKey: 'key', validAfter: '', displayName: 'PC', presence: 'recently_online' },
+    source: { kind: 'web', role: 'app', appId: identity.appId, clientId: identity.clientId, origin: 'https://site.example', redirectUri: 'https://site.example/',
+      displayName: 'Test App', sourceRevision: revision, capabilityContractRefs: [], appAccess: [] },
+  });
+  f.platform.storage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => { storage.set(key, value); }, removeItem: key => { storage.delete(key); } };
+  f.platform.config = { ...f.platform.config, credentialMode: 'same-origin-cookie', fetch: async input => {
+    const path = new URL(String(input)).pathname;
+    requests.push(path);
+    if (path.endsWith('/token')) { cookie = true; return Response.json(buildContext()); }
+    if (path.endsWith('/end')) {
+      if (endUnavailable) return Response.json({ reasonCode: 'REALM_UNAVAILABLE' }, { status: 503 });
+      cookie = false; return Response.json({ ended: true });
+    }
+    if (!cookie) return Response.json({ reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' }, { status: 401 });
+    return Response.json(buildContext());
+  } };
+  const connect = vi.fn<NimiRemoteAppPlatform['connect']>(async (_verified, options) => {
+    let closed = false;
+    drop = () => { if (!closed) { closed = true; options?.onState?.('closed'); } };
+    return { role: 'app', primary: { bindingId, displayName: 'PC' }, sourceRevision: revision, get closed() { return closed; }, close: drop } as never;
+  });
+  f.platform.connect = connect;
+  f.platform.web = {
+    restore: restored, exclusive: work => work(), returnPath: () => '/reading?tab=notes#draft',
+    rememberAttempt: state => { currentAttempt = state; }, isCurrentAttempt: state => currentAttempt === state, forgetAttempt: () => { currentAttempt = ''; },
+    isRevocationPending: id => revoking === id, confirmRevocation: id => { if (revoking === id) revoking = ''; },
+    rememberRevisit: hint => { revisit = hint; }, takeRevisit: () => { const previous = revisit; revisit = null; return previous; },
+    isOfficialLaunchHandoff: () => launchHandoff,
+    isDisconnected: id => disconnected === id, setDisconnected: (id, value) => { if (value || id === disconnected) disconnected = value ? id : ''; },
+    notify: event => { if (event.kind === 'ended') { revoking = event.contextId; if (revisit?.contextId === event.contextId) revisit = null; } },
+    subscribe: listener => { notice = listener; return () => {}; },
+  };
+  return {
+    ...f, restored, requests, connect, drop: () => drop(), cookie: () => cookie, closeTab: () => storage.clear(),
+    expireCookie: () => { cookie = false; }, withRevision: () => revision++, withBinding: () => { bindingId = 'PC2'; },
+    replaceContext: (contextId: string, displayName: string) => { identity.contextId = contextId; identity.displayName = displayName; },
+    failEnd: (fail: boolean) => { endUnavailable = fail; }, attempt: () => currentAttempt,
+    notice: (kind: 'ended' | 'established', id: string) => notice({ kind, contextId: id }),
+  };
+}
+
+it('never redirects silently on cold unauthenticated page load; only explicit launch handoff or signIn uses prompt=none', async () => {
+  const initialTime = Date.now();
+  const cold = hostedFixture(undefined, false);
+  const navigateCold = vi.fn(); cold.platform.navigate = navigateCold;
+  const first = cold.create(); await first.start(); first.dispose();
+  cold.expireCookie();
+  const now = vi.spyOn(Date, 'now').mockReturnValue(initialTime + 121_000);
+  try {
+    const visited = cold.create(); await visited.start();
+    expect(navigateCold).not.toHaveBeenCalled();
+    expect(visited.getSnapshot().identity.status).toBe('signed-out');
+    if (visited.account.kind !== 'app-session') throw new Error('wrong fixture');
+    await visited.account.signIn();
+    expect(navigateCold).toHaveBeenCalledTimes(1);
+    const signInUrl = new URL(navigateCold.mock.calls[0]![0]);
+    expect(signInUrl.searchParams.get('prompt')).toBe('none');
+    expect(signInUrl.searchParams.get('expected_account_id')).toBe('A');
+    expect(signInUrl.searchParams.get('source_revision')).toBe('1');
+    visited.dispose();
+
+    const launched = hostedFixture(undefined, true);
+    const navigateLaunch = vi.fn(); launched.platform.navigate = navigateLaunch;
+    const seed = launched.create(); await seed.start(); seed.dispose();
+    launched.expireCookie();
+    now.mockReturnValue(initialTime + 242_000);
+    const handoff = launched.create(); await handoff.start();
+    expect(navigateLaunch).toHaveBeenCalledTimes(1);
+    expect(new URL(navigateLaunch.mock.calls[0]![0]).searchParams.get('prompt')).toBe('none');
+    handoff.dispose();
+  } finally { now.mockRestore(); }
+});
+
+it('handles login_required and consent_required callbacks cleanly without an error banner', async () => {
+  for (const errorCode of ['login_required', 'consent_required'] as const) {
+    const f = hostedFixture(), initiator = f.create();
+    if (initiator.account.kind !== 'app-session') throw new Error('wrong fixture');
+    await initiator.account.signIn();
+    f.platform.callbackUrl = () => `https://site.example/?error=${errorCode}&state=${f.attempt()}`;
+    initiator.dispose();
+    const returned = f.create(); await returned.start();
+    expect(returned.getSnapshot().identity.status).toBe('signed-out');
+    expect(returned.getSnapshot().issue).toBeNull();
+    returned.dispose();
+  }
+});
+
+it('consumes verified context directly from /browser/v1/token without an extra GET /context hop', async () => {
+  const f = hostedFixture(), initiator = f.create();
+  if (initiator.account.kind !== 'app-session') throw new Error('wrong fixture');
+  await initiator.account.signIn();
+  f.platform.callbackUrl = () => `https://site.example/?code=${'c'.repeat(43)}&state=${f.attempt()}`;
+  f.platform.clearCallback = vi.fn();
+  initiator.dispose();
+  f.requests.length = 0;
+  const returned = f.create(); await returned.start();
+  expect(f.restored).not.toHaveBeenCalled();
+  expect(f.requests).toEqual(['/api/runtime-access/browser/v1/token']);
+  expect(returned.getSnapshot().webView?.scope).toBeTruthy();
+  expect(f.platform.clearCallback).toHaveBeenCalledWith('/reading?tab=notes#draft');
+  returned.dispose();
+  expect(f.cookie()).toBe(true);
+  f.platform.callbackUrl = () => 'https://site.example/reading';
+  f.requests.length = 0;
+  const reload = f.create(); await reload.start();
+  expect(f.restored).toHaveBeenCalledTimes(1);
+  expect(f.requests).toEqual(['/api/runtime-access/browser/v1/context']);
+  expect(reload.getSnapshot().identity.status).toBe('signed-in');
+  if (reload.account.kind !== 'app-session') throw new Error('wrong fixture');
+  await reload.account.signOut(); reload.dispose();
+  expect(f.cookie()).toBe(false); expect(f.requests.filter(path => path.endsWith('/end'))).toHaveLength(1);
+});
+
+it('suspendRuntime preserves retained webView and draft key across bfcache while closing WebRTC handles', async () => {
+  const f = hostedFixture(), session = f.create(); await session.start();
+  const initialView = session.getSnapshot().webView!;
+  expect(initialView.scope).toBeTruthy();
+  session.suspendRuntime();
+  expect(initialView.scope!.signal.aborted).toBe(true);
+  expect(session.getSnapshot().runtime.status).toBe('disconnected');
+  expect(session.getSnapshot().webView).toEqual({ viewKey: initialView.viewKey, scope: null });
+  await session.connectRuntime();
+  const resumedView = session.getSnapshot().webView!;
+  expect(resumedView.viewKey).toBe(initialView.viewKey);
+  expect(resumedView.scope).toBeTruthy();
+  expect(resumedView.scope!.client).not.toBe(initialView.scope!.client);
+  session.dispose();
+});
+
+it('retains presentation on transient drop, reconnects with bound handles, and respects manual disconnect across reload', async () => {
+  vi.useFakeTimers();
+  try {
+    const f = hostedFixture(), session = f.create(); await session.start();
+    const first = session.getSnapshot().webView!;
+    f.drop();
+    expect(session.getSnapshot().webView).toEqual({ viewKey: first.viewKey, scope: null });
+    expect(first.scope?.signal.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(f.connect).toHaveBeenCalledTimes(2);
+    expect(f.connect.mock.calls[1]![1]).toMatchObject({ expectedBindingId: 'PC', expectedSourceRevision: 1 });
+    const second = session.getSnapshot().webView!;
+    expect(second.viewKey).toBe(first.viewKey); expect(second.scope?.client).not.toBe(first.scope?.client);
+    session.disconnectRuntime(); expect(session.getSnapshot().webView).toBeNull(); session.dispose();
+    const reload = f.create(); await reload.start(); await vi.advanceTimersByTimeAsync(5000);
+    expect(f.connect).toHaveBeenCalledTimes(2);
+    await reload.connectRuntime(); expect(f.connect).toHaveBeenCalledTimes(3); reload.dispose();
+  } finally { vi.useRealTimers(); }
+});
+
+it('removes retained view after 30s recovery window and fences binding, revision, replacement and logout changes', async () => {
+  vi.useFakeTimers();
+  try {
+    const f = hostedFixture(), session = f.create(); await session.start();
+    f.connect.mockRejectedValue({ reasonCode: 'DIRECT_CONNECTION_UNAVAILABLE' });
+    f.drop(); await vi.advanceTimersByTimeAsync(29_000);
+    expect(session.getSnapshot().webView?.scope).toBeNull();
+    await vi.advanceTimersByTimeAsync(1_001);
+    expect(session.getSnapshot().webView).toBeNull();
+    expect(session.getSnapshot().issue?.reasonCode).toBe('DIRECT_CONNECTION_UNAVAILABLE');
+    session.dispose();
+  } finally { vi.useRealTimers(); }
+
+  for (const change of ['binding', 'revision', 'replacement', 'logout'] as const) {
+    const f = hostedFixture(), session = f.create(); await session.start(); const old = session.getSnapshot().webView!;
+    f.notice('ended', 'an-older-context');
+    expect(session.getSnapshot().webView).toBe(old);
+    if (change === 'binding') { f.withBinding(); await session.recheck(); }
+    if (change === 'revision') { f.withRevision(); await session.recheck(); }
+    if (change === 'replacement') f.notice('established', 'new-account-context');
+    if (change === 'logout') f.notice('ended', f.token.contextId);
+    expect(old.scope?.signal.aborted).toBe(true); expect(session.getSnapshot().webView).toBeNull();
+    expect(f.requests.filter(path => path.endsWith('/end'))).toHaveLength(0); session.dispose();
+  }
+});
+
+it('holds valid cookie behind interrupted sign-out after reload until exact-context revocation succeeds', async () => {
+  const f = hostedFixture(), first = f.create(); await first.start();
+  if (first.account.kind !== 'app-session') throw new Error('wrong fixture');
+  f.failEnd(true); await first.account.signOut();
+  expect(first.getSnapshot().pendingRevocation).toBe(true); expect(f.cookie()).toBe(true);
+  first.dispose(); f.failEnd(false);
+  const next = f.create(); const projected: string[] = [];
+  next.subscribe(() => projected.push(next.getSnapshot().identity.status));
+  await next.start();
+  expect(projected).not.toContain('signed-in');
+  expect(next.getSnapshot().pendingRevocation).toBe(true); expect(f.connect).toHaveBeenCalledTimes(1);
+  if (next.account.kind !== 'app-session') throw new Error('wrong fixture');
+  await next.account.signOut();
+  expect(next.getSnapshot().pendingRevocation).toBe(false); expect(f.cookie()).toBe(false); next.dispose();
 });
 
 it('checks the current website account binding when the official callback returns', async () => {

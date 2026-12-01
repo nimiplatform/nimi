@@ -633,7 +633,7 @@ export function assertNimiRuntimeAgentContextProjectionCorrelation(input: {
   }
 }
 
-function sourceRefsEqual(left: NimiRuntimeAgentSourceRef, right: NimiRuntimeAgentSourceRef): boolean {
+export function sourceRefsEqual(left: NimiRuntimeAgentSourceRef, right: NimiRuntimeAgentSourceRef): boolean {
   if (left.kind !== right.kind
       || left.id !== right.id
       || left.worldId !== right.worldId

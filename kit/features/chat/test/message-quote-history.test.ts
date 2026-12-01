@@ -73,6 +73,15 @@ describe('canonical quotation preparation', () => {
 });
 
 describe('bounded history navigation', () => {
+  it('restores a saved reading offset only for the restoration request', async () => {
+    const history = createLocalAppConversationHistory({ ...options({ readMessage: vi.fn().mockResolvedValue(result('old')) }), liveProjection: live('tail') });
+    await history.restorePosition({ messageId: 'old', offset: 37 });
+    expect(history.getSnapshot().positionRequest).toMatchObject({ messageId: 'old', offset: 37 });
+    expect(history.getSnapshot().returnPosition).toBeNull();
+    await history.locate('old');
+    expect(history.getSnapshot().positionRequest).toMatchObject({ messageId: 'old', offset: 0 });
+    history.dispose();
+  });
   it('lets only the newest navigation move the view, retaining the original return position', async () => {
     const a = deferred<NimiLocalAppConversationMessageReadResult>(); const b = deferred<NimiLocalAppConversationMessageReadResult>();
     const history = createLocalAppConversationHistory({ ...options({ readMessage: input => input.messageId === 'a' ? a.promise : b.promise }), liveProjection: live('tail'), capturePosition: () => ({ messageId: 'tail', offset: 17 }) });

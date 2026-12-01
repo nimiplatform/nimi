@@ -468,7 +468,7 @@ export type MediaVideoDto = import('@nimiplatform/sdk/realm').RealmModel<'MediaV
 export type MediaDeliveryStateDto = import('@nimiplatform/sdk/realm').RealmModel<'MediaDeliveryStateDto'>;
 
 // Shared remote-session orchestration consumes the same public SDK contracts.
-export { prepareRuntimeClientLogin, completeRuntimeClientLogin, readRuntimeClientSource, isRuntimeClientRedirectUri, matchesRuntimeClientCallback } from '@nimiplatform/sdk/realm/runtime-client';
+export { prepareRuntimeClientLogin, completeRuntimeClientLogin, restoreRuntimeClientSession, readRuntimeClientSource, isRuntimeClientRedirectUri, matchesRuntimeClientCallback } from '@nimiplatform/sdk/realm/runtime-client';
 export type { RuntimeClientIdentity, RuntimeClientLoginOptions, RuntimeClientLoginTransaction, RuntimeClientSession } from '@nimiplatform/sdk/realm/runtime-client';
 // Defer loading the heavy Runtime protobuf + WebRTC carrier until post-login connection starts.
 export async function connectRemoteRuntime(

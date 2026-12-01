@@ -45,7 +45,7 @@ const nativeFetch: typeof fetch = async (input, init) => {
 // @nimi-authority: rule.nimi.platform.ui-design-system.remote-app-session
 /** Android 12+ container adapter. Uses the registered App Link or explicitly
  * admitted local-development callback; Web and unsupported native hosts fail. */
-export function createMobileNimiAppSession(config: Omit<NimiRemoteAppConfig, 'fetch'>) {
+export function createMobileNimiAppSession(config: Omit<NimiRemoteAppConfig, 'fetch' | 'credentialMode'>) {
   if (Capacitor.getPlatform() !== 'android' || !['NimiAppAccess', 'App', 'Browser'].every(name => Capacitor.isPluginAvailable(name))) {
     throw createNimiError({ message: 'This entry requires the NimiAppAccess, App and Browser Android plugins.', reasonCode: 'KIT_MOBILE_HOST_REQUIRED', source: 'sdk' });
   }
@@ -58,7 +58,7 @@ export function createMobileNimiAppSession(config: Omit<NimiRemoteAppConfig, 'fe
       packageName: source.androidPackageName, certificateSha256: source.androidCertificateSha256 }); }
     catch (error) { throw platformError(error); }
   }
-  const session = createNimiAppSession({ kind: 'remote', sourceKind, config: { ...config, fetch: nativeFetch },
+  const session = createNimiAppSession({ kind: 'remote', sourceKind, config: { ...config, credentialMode: undefined, fetch: nativeFetch },
     storage: window.sessionStorage, callbackUrl: () => '', clearCallback() {}, verifySource,
     async prepare(options, expectedAccountId) {
       await verifySource(await readRuntimeClientSource(options));

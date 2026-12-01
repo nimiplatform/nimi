@@ -263,6 +263,7 @@ async function readRealmFetchResponse<Result>(
         ? { message: text }
         : {};
     const errorRecord = asRecord(payload);
+    const retryAfterMs = response.status === 429 ? readRetryAfter(response.headers.get('retry-after')) : undefined;
     throw createNimiError({
       message: readErrorMessage(errorRecord) || `Realm operation ${descriptor.operationId} failed with HTTP ${response.status}.`,
       reasonCode: readErrorReasonCode(errorRecord) || ReasonCode.SDK_REALM_HTTP_REQUEST_FAILED,
@@ -273,6 +274,7 @@ async function readRealmFetchResponse<Result>(
       details: {
         operationId: descriptor.operationId,
         status: response.status,
+        ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
         payload: payload as JsonValue,
       },
     });
@@ -288,6 +290,17 @@ async function readRealmFetchResponse<Result>(
   }
   const payload = parseRealmFetchJson(text, descriptor.operationId);
   return payload as Result;
+}
+
+function readRetryAfter(value: string | null): number | undefined {
+  if (value === null) return undefined;
+  if (/^\d+$/.test(value)) {
+    const milliseconds = Number(value) * 1000;
+    return Number.isSafeInteger(milliseconds) ? milliseconds : undefined;
+  }
+  if (!/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)/i.test(value)) return undefined;
+  const retryAt = Date.parse(value);
+  return Number.isFinite(retryAt) ? Math.max(0, retryAt - Date.now()) : undefined;
 }
 
 function isRealmFetchJsonResponse(response: Response): boolean {
