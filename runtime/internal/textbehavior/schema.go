@@ -24,6 +24,7 @@ func (noNetworkSchemaLoader) Load(url string) (any, error) {
 func CompileJSONSchema(document map[string]any) (*jsonschema.Schema, error) {
 	compiler := jsonschema.NewCompiler()
 	compiler.UseLoader(noNetworkSchemaLoader{})
+	compiler.UseRegexpEngine(compileSchemaPattern)
 	if err := compiler.AddResource(schemaResource, document); err != nil {
 		return nil, err
 	}
