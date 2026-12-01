@@ -163,9 +163,9 @@ Real acceptance on 2026-11-11 used Windows RTX 5090, guarded Desktop startup and
 
 All four upscale video outputs preserved the 22 source frame timestamps and AAC packet bytes; container duration differed by one microsecond. SeedVR2 3B cancellation was observed after native inference started, the process exited, and a new request completed. Visual checks concern the tested samples; HyperFlow audio quality was not assessed.
 
-Apple Silicon source-development acceptance has also exercised ControlNet Canny and Tile, plus RelayVSR 2× and 4× image and video upscaling. With the explicitly selected Metal INT8 development archive, small-image and short-video samples passed for H3 Image (text-to-image and single-reference editing), HyperFlow (FL2VA and Ref2VA with Sol-H3-VAE), and SeedVR2 (3B and 7B Sharp, experimental).
+Apple Silicon source-development acceptance has also exercised ControlNet Canny and Tile, plus RelayVSR 2× and 4× image and video upscaling. With the explicitly selected Metal INT8 development archive, small-image and short-video samples passed for H3 Image (text-to-image and single-reference editing), HyperFlow (FL2VA and Ref2VA with Sol-H3-VAE), and SeedVR2 (3B and 7B Sharp, experimental). On Apple Silicon macOS installed candidates, recorded runs passed ControlNet Canny/Tile (1024×1024), H3 text-to-image (512×512), RelayVSR 2×/4× and SeedVR2 3B/7B image/video upscaling, and HyperFlow FL2VA/Ref2VA (including `master-1147-3b0426f` Ref2VA on 2026-11-29), while H3 single-reference editing (256×256) failed with `runtime-timeout` at the 20-minute execution budget on the official CPU INT8 ConvRot path.
 
-Other ControlNet types, HyperFlow four/eight-step presets, unlisted scales or inputs, remote Web/Android, other platforms and installed distributions remain **NOT-VERIFIED**. Earlier failed runs remain recorded separately from the repaired successful runs.
+Other ControlNet types, HyperFlow four/eight-step presets, unlisted scales or inputs, remote Web/Android, Windows installed distributions, general release builds outside those recorded macOS candidates, and unlisted platforms remain **NOT-VERIFIED**. Earlier failed runs remain recorded separately from the repaired successful runs.
 
 ### Execution Guarantees & Constraints
 

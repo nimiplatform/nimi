@@ -28,11 +28,11 @@ Home 为 Windows amd64 NVIDIA 和 macOS 26.0 及以上的 Apple Silicon 分别�
 
 H3 Image 可以复用已安装且兼容的 H3 编码器。HyperFlow 可以复用兼容的 H3 编码器、音频 VAE，并选择原版视频 VAE 或 Sol-H3-VAE。请在 Home 中逐个选择组件；文件名相似、下载来源相同都不能证明兼容。Runtime 会检查模型结构，RelayVSR 还会检查 VAE 声明的放大倍率。哈希校验通过表示文件完整，不代表它适用于所有配方。
 
-2026-11-11 的 Windows RTX 5090 开发环境实测使用 H3 Image INT8 ConvRot、固定版本的 BennyDaBall HyperFlow 合并 INT8 转换权重、RelayVSR/SeedVR2 INT8 ConvRot，以及 SDXL/ProMax F16。原生 Lab 已实际完成 H3 文生图和单参考图编辑、HyperFlow FL2VA 与搭配 Sol 的 Ref2VA、四种超分模型及 ControlNet Canny/Tile。HyperFlow 四步/八步配置、另外六种 ControlNet 类型、其他量化版本和安装版仍为 **NOT-VERIFIED**。这些结果只覆盖相应样例，不代表通用重建质量或音频质量评测。
+2026-11-11 的 Windows RTX 5090 开发环境实测使用 H3 Image INT8 ConvRot、固定版本的 BennyDaBall HyperFlow 合并 INT8 转换权重、RelayVSR/SeedVR2 INT8 ConvRot，以及 SDXL/ProMax F16。原生 Lab 已实际完成 H3 文生图和单参考图编辑、HyperFlow FL2VA 与搭配 Sol 的 Ref2VA、四种超分模型及 ControlNet Canny/Tile。HyperFlow 四步/八步配置、另外六种 ControlNet 类型、其他量化版本、Windows 安装版，以及下文所列 macOS 安装候选包之外的一般发行包仍为 **NOT-VERIFIED**。这些结果只覆盖相应样例，不代表通用重建质量或音频质量评测。
 
 媒体限制及类型化字段见[多模态指南](/zh/runtime/multimodal)，首次操作可按 [Lab 步骤](/zh/start/use-nimi-lab#实测本地图像与视频模型)进行。使用这些源码新增能力需要配套构建的 SDK、Kit 和 Runtime；不能据此认定此前发布的包已经包含相同实现。
 
-在 Apple M4 Max 原生开发环境中，ControlNet Canny 和 Tile 均生成了 1024×1024 PNG。RelayVSR 2x 和 4x 均完成图像和视频超分，两条视频保留原片全部 22 帧时间戳和 AAC 包内容。显式选用 Metal INT8 开发包后，H3 Image 完成 1024×1024 文生图和单参考图编辑。HyperFlow 六步路径也完成了两条 256×256、5 帧视频，均包含 32 kHz 双声道 AAC。FL2VA 使用原版 H3 视频 VAE，Ref2VA 使用 Sol-H3-VAE。SeedVR2 3B 和 7B Sharp 完成了小图、短视频样例，仍属实验性支持。具体 Job、引擎包和限制见[验收矩阵](https://github.com/nimiplatform/nimi/blob/main/runtime/acceptance/model-matrix.yaml)。
+在 Apple M4 Max 原生开发环境中，ControlNet Canny 和 Tile 均生成了 1024×1024 PNG。RelayVSR 2x 和 4x 均完成图像和视频超分，两条视频保留原片全部 22 帧时间戳和 AAC 包内容。显式选用 Metal INT8 开发包后，H3 Image 完成 1024×1024 文生图和单参考图编辑。HyperFlow 六步路径也完成了两条 256×256、5 帧视频，均包含 32 kHz 双声道 AAC。FL2VA 使用原版 H3 视频 VAE，Ref2VA 使用 Sol-H3-VAE。SeedVR2 3B 和 7B Sharp 完成了小图、短视频样例，仍属实验性支持。已记录的 Apple Silicon macOS 安装候选包也通过了 ControlNet Canny/Tile（1024×1024）、H3 文生图（512×512）、RelayVSR 2x/4x 与 SeedVR2 3B/7B 图像/视频超分，以及 HyperFlow FL2VA/Ref2VA（含 2026-11-29 基于 `master-1147-3b0426f` 的 Ref2VA），但 256×256 的 H3 单参考图编辑在官方 CPU INT8 ConvRot 路径上达到 20 分钟执行上限超时失败。具体 Job、引擎包和限制见[验收矩阵](https://github.com/nimiplatform/nimi/blob/main/runtime/acceptance/model-matrix.yaml)。
 
 在 M4 Max 开发机上，原生 Lab 通过官方 `master-1147-3b0426f` 包复用已有权重，分别用文本提示和 Canny 控制图生成了 512×512 的 SDXL 图像。HyperFlow 的文生视频和参考图生视频各生成了一段 256×256、5 帧的立体声短片。同一版本的 Runtime 原生测试还验证了 RelayVSR 和 SeedVR2 对灰度 PNG 和 JPEG 的处理。
 

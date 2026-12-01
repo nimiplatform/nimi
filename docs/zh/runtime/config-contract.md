@@ -18,10 +18,10 @@ Runtime 的基础配置与产品控制（Product Control）遵循严格的分层
 <dataRoot>/core           # 安装态的账户、会话及 App 数据
 <dataRoot>/dev/<realm>    # 源码态按 Realm 保存的私有状态
 <dataRoot>/logs           # 系统滚动服务日志
-<dataRoot>/audit          # 本地安全审计账本（SQLite）
+<dataRoot>/audit          # 本地审计诊断输出（非受保护安全账本）
 ```
 
-集中式目录布局杜绝了磁盘散落占用，方便统一备份、迁移与空间清理。
+Runtime 的持久化审计记录存储在 `<dataRoot>/core`（源码态为 `<dataRoot>/dev/<realm>`）下的 Runtime 状态库中；系统受保护的安全账本则位于服务专属的受保护存储根目录（如 Windows 上的 `%ProgramData%\Nimi\Runtime\Protected`），不应手工迁移或直接搬库。排查失败请求与诊断审计记录，请参见[本地审计与安全日志](/zh/runtime/audit-local#排查一次失败请求)。
 
 ## 非生产可移植模式（Nonproduction Portable Mode）
 

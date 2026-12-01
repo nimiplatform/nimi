@@ -40,7 +40,7 @@ When you launch your app with `pnpm dev`, it executes inside Desktop's supervise
 
 ## Local Media Example
 
-`sdk/09-media-jobs.ts` receives the existing native App client and real input bytes. Prepare models in Home and use matching source-built SDK, Kit and Runtime. The new recipes currently target Windows amd64 NVIDIA with sd.cpp 1088. The [English guide](../docs/runtime/multimodal.md) and [中文指南](../docs/zh/runtime/multimodal.md) describe inputs, supported model combinations and the scope of actual Lab acceptance. Typechecking this example does not execute a model or establish remote/installed support. It adds no public scaffold feature.
+`sdk/09-media-jobs.ts` receives the existing native App client and real input bytes. Prepare models in Home and use matching source-built SDK, Kit and Runtime. Runtime prepares the official sd.cpp `master-1147-3b0426f` archive on Windows amd64 NVIDIA and Apple Silicon (macOS 26.0+). The [English guide](../docs/runtime/multimodal.md) and [中文指南](../docs/zh/runtime/multimodal.md) describe inputs, supported model combinations and the scope of actual Lab acceptance. Typechecking this example does not execute a model or establish remote/installed support. It adds no public scaffold feature.
 
 ## Creating a Fresh App
 
@@ -59,12 +59,14 @@ pnpm dlx --package @nimiplatform/app-tools nimi-app create \
 
 ## Verifying Examples
 
-You can run automated type checks and regression tests against all example code:
+Run the SDK/mod recipes verification command (which builds `@nimiplatform/sdk-adapter-vercel-ai`, typechecks the `sdk/` and `mods/` recipe files in this workspace package, and runs their automated tests; verify standalone `remote-runtime-web` and `remote-runtime-mobile` in their own directories):
 
 ```bash
-# Run TypeScript typechecking across all example files
-pnpm --filter @nimiplatform/examples run check
-
-# Run automated tests
 pnpm --filter @nimiplatform/examples test
+```
+
+To run only the adapter build and TypeScript typecheck without executing tests:
+
+```bash
+pnpm --filter @nimiplatform/examples run check
 ```

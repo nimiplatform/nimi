@@ -52,7 +52,7 @@ This example adopts the completed result into App-private storage without buffer
 
 <<< ../../examples/sdk/09-media-jobs.ts#result
 
-These examples are typechecked against the workspace SDK; they are not standalone CLI programs. The real model observations used native, Desktop-supervised Lab on Windows RTX 5090 with sd.cpp `master-1088-32d516c` on 2026-11-11. The linked Local Models guide records the separate Apple Silicon development results. Installed distributions, remote Web/Android and other inputs remain **NOT-VERIFIED**.
+These examples are typechecked against the workspace SDK; they are not standalone CLI programs. The Windows RTX 5090 model observations used native, Desktop-supervised Lab with sd.cpp `master-1088-32d516c` on 2026-11-11. The linked Local Models guide records the separate Apple Silicon development and macOS installed-candidate results (including `master-1147-3b0426f` HyperFlow Ref2VA on 2026-11-29 and the H3 single-reference edit timeout on the official CPU INT8 ConvRot path). Windows installed distributions, general release builds outside those recorded macOS candidates, remote Web/Android, and other inputs remain **NOT-VERIFIED**.
 
 ## Asynchronous Outcomes and Structured Data
 

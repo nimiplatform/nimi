@@ -27,7 +27,7 @@ On Windows and macOS, Nimi Lab runs inside Desktop's supervised Electron develop
 
 ## Try Local Image and Video Models
 
-Use matching source-built Desktop/Runtime, SDK, Kit and Lab. Start native Lab through the supervised command above. The official Apple Silicon sd.cpp 1088 package runs INT8 ConvRot operators on CPU. Check the exact development scenarios in [Local Models](/runtime/local-models#local-image-and-video-models). Installed distributions and remote browser execution remain **NOT-VERIFIED** for these model paths.
+Use matching source-built Desktop/Runtime, SDK, Kit and Lab. Start native Lab through the supervised command above. The official Apple Silicon sd.cpp `master-1147-3b0426f` package uses Metal for ordinary operators and CPU for INT8 ConvRot. Check the recorded development and macOS installed-candidate scenarios in [Local Models](/runtime/local-models#local-image-and-video-models). Windows installed distributions and remote browser execution remain **NOT-VERIFIED** for these model paths.
 
 1. In Home, open **AI Capabilities** and select **Image generation**, **Video generation**, **Image super-resolution** or **Video super-resolution**. Choose the model, download missing components and select compatible files already on disk. Wait for preparation to finish and make that configuration current. Downloaded weights alone do not establish readiness.
 2. In Lab, open the corresponding entry and configure its AI intent to **Local**. Check the model shown for the next run. Image and video upscaling have separate capability configurations; switching one does not select the other.
@@ -46,7 +46,7 @@ Use matching source-built Desktop/Runtime, SDK, Kit and Lab. Start native Lab th
 
 Start with a small image or short video. Upscale inputs are capped at 32 MiB; video inputs must also be at most 10 seconds (300 frames), nominal 24/25/30 FPS, with zero or one AAC audio stream. See [Multimodal capabilities](/runtime/multimodal) for other limits. ControlNet expects prepared maps without automatic preprocessing, and repaint does not guarantee masked pixel preservation.
 
-The native Windows RTX 5090 development runs on 2026-11-11 produced real outputs for H3 generation/editing, HyperFlow FL2VA and Ref2VA with Sol, RelayVSR 2x/4x, SeedVR2 3B/7B Sharp and ControlNet Canny/Tile. SeedVR2 is experimental. The remaining ControlNet types, HyperFlow four/eight-step presets, installed distributions and unlisted platform combinations remain **NOT-VERIFIED**. Native Lab on Apple M4 Max has separate recorded results; see [model scope](/runtime/local-models#local-image-and-video-models).
+The native Windows RTX 5090 development runs on 2026-11-11 produced real outputs for H3 generation/editing, HyperFlow FL2VA and Ref2VA with Sol, RelayVSR 2x/4x, SeedVR2 3B/7B Sharp and ControlNet Canny/Tile. SeedVR2 is experimental. On Apple M4 Max, recorded macOS installed candidates passed ControlNet Canny/Tile, H3 text-to-image (512×512), RelayVSR 2x/4x and SeedVR2 3B/7B image/video upscaling, and HyperFlow FL2VA/Ref2VA (including `master-1147-3b0426f` Ref2VA on 2026-11-29), while H3 single-reference editing timed out at the 20-minute budget on the official CPU INT8 ConvRot path. The remaining ControlNet types, HyperFlow four/eight-step presets, Windows installed distributions, general release builds outside those recorded macOS candidates, and unlisted platform combinations remain **NOT-VERIFIED**. See [model scope](/runtime/local-models#local-image-and-video-models) for full platform details.
 
 ## Key Code and Architectural References
 

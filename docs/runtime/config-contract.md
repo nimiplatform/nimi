@@ -18,10 +18,10 @@ In standard production environments, all critical local assets reside under the 
 <dataRoot>/core           # Installed account, session, and App data
 <dataRoot>/dev/<realm>    # Private state per source development Realm
 <dataRoot>/logs           # Rotating daemon logs
-<dataRoot>/audit          # Local security audit ledger (SQLite)
+<dataRoot>/audit          # Local audit projections (not the protected security ledger)
 ```
 
-This centralized layout avoids unmanaged disk scatter and simplifies backup, migration, and disk space management.
+Durable Runtime audit rows live in Runtime's state store under `<dataRoot>/core` (or `<dataRoot>/dev/<realm>` in source development), while the system-protected security ledger remains in the service-owned protected state root (such as `%ProgramData%\Nimi\Runtime\Protected` on Windows) and must not be manually relocated. For request tracing and diagnostics, see [Local Audit and Security Logs](/runtime/audit-local#investigate-a-failed-request).
 
 ## Nonproduction Portable Mode
 

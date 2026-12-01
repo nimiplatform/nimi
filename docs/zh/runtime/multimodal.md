@@ -52,7 +52,7 @@ ControlNet 请求不能同时携带普通参考图或蒙版。其他图像实现
 
 <<< ../../../examples/sdk/09-media-jobs.ts#result
 
-这些示例会使用工作区 SDK 进行类型检查，不是可独立运行的命令行程序。模型实测来自 2026-11-11 的 Windows RTX 5090 开发环境，通过 Desktop 监管的原生 Lab 使用 sd.cpp `master-1088-32d516c` 执行。Apple Silicon 开发环境的实测单独记录于本地模型指南。安装版、远程 Web/Android 和其他输入组合仍为 **NOT-VERIFIED**。
+这些示例会使用工作区 SDK 进行类型检查，不是可独立运行的命令行程序。Windows RTX 5090 模型实测来自 2026-11-11 的开发环境，通过 Desktop 监管的原生 Lab 使用 sd.cpp `master-1088-32d516c` 执行。Apple Silicon 开发环境与 macOS 安装候选包的实测（含 2026-11-29 基于 `master-1147-3b0426f` 的 HyperFlow Ref2VA 通过，以及官方 CPU INT8 ConvRot 路径上 H3 单参考图编辑超时失败）单独记录于本地模型指南。Windows 安装版、未记录的其他发行包、远程 Web/Android 和其他输入组合仍为 **NOT-VERIFIED**。
 
 ## 异步任务结果与结构化数据
 
