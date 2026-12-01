@@ -362,6 +362,24 @@ describe('Desktop Electron local-development registration host', () => {
     assert.equal(observations[4]?.executionScopeRef, `execution_scope_${'B'.repeat(43)}`);
     assert.equal(stops, 0); assert.equal(run.status.hostGeneration, 1);
   });
+  it('ends the supervised run when the health read confirms Developer Mode was disabled', async () => {
+    let stops = 0, ended = 0;
+    const host = new ElectronLocalDevelopmentHost(control({
+      hostStatus: async () => ({ running: true, exitCode: null }),
+      access: async () => { throw new Error('local-app-developer-mode-disabled'); },
+      terminateHost: async () => { stops++; },
+      endRun: async () => { ended++; },
+    }), '/tmp');
+    const run = activeRun();
+    const internal = host as unknown as { refreshRegistration(context: typeof run): Promise<void> };
+    await internal.refreshRegistration(run);
+    await internal.refreshRegistration(run);
+    assert.equal(run.stopped, true);
+    assert.equal(run.status.reasonCode, 'local-app-developer-mode-disabled');
+    assert.equal(stops, 1);
+    assert.equal(ended, 1);
+  });
+
   it('focuses only the Runtime-selected running activity source without relaunching', async () => {
     const focused: string[] = [];
     const host = new ElectronLocalDevelopmentHost(control({

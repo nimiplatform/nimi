@@ -398,7 +398,7 @@ pub(crate) async fn rebind_host(
     channel: Channel,
     request: LocalDevelopmentLaunchRequest,
     process_id: u32,
-) -> Result<(), NimiHostError> {
+) -> Result<Duration, NimiHostError> {
     retry_unavailable_rebind_once(|| rebind_host_once(channel.clone(), request.clone(), process_id))
         .await
 }
@@ -464,7 +464,7 @@ async fn rebind_host_once(
     channel: Channel,
     request: LocalDevelopmentLaunchRequest,
     process_id: u32,
-) -> Result<(), NimiHostError> {
+) -> Result<Duration, NimiHostError> {
     validate_identifier(request.registration_handle)?;
     validate_identifier(request.supervisor_run_id)?;
     if process_id == 0 {
@@ -509,7 +509,7 @@ async fn rebind_host_once(
     {
         return Err(untrusted());
     }
-    Ok(())
+    Ok(Duration::from_millis((bind_deadline_unix_ms - now_unix_ms) as u64))
 }
 
 fn valid_local_development_bind_deadline(

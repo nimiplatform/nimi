@@ -1447,7 +1447,15 @@ export class ElectronLocalDevelopmentHost {
             state: access.available ? 'running' : access.reasonCode === 'LOCAL_APP_SESSION_REVOKED' ? 'scope-unavailable' : 'scope-unknown',
             ...(access.available ? { executionScopeRef: access.executionScopeRef } : {}),
           });
-        } catch {
+        } catch (error) {
+          const code = reason(error);
+          if (code === 'local-app-developer-mode-disabled') {
+            await this.failClosedRun(run, {
+              state: 'registration-unavailable', reasonCode: code, message: code,
+              retryable: false, endRun: true, resumeRegistrationRefresh: false,
+            });
+            return;
+          }
           // A failed observation (including a foreign owner/run) proves no
           // invalidation. Preserve the last valid baseline without claiming
           // that the process is authorized or stopping any business work.

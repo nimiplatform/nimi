@@ -6,6 +6,8 @@ use std::io;
 use std::os::windows::io::AsRawHandle;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock};
+#[cfg(feature = "windows-source-local-development")]
+use std::time::{Duration, Instant};
 
 use hyper_util::rt::TokioIo;
 use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient};
@@ -78,6 +80,8 @@ struct SupervisedDevelopmentEntry {
     process: crate::windows_supervised_process::SupervisedDevelopmentProcess,
     #[cfg(feature = "windows-source-local-development")]
     request: LocalDevelopmentLaunchRequest,
+    #[cfg(feature = "windows-source-local-development")]
+    renew_after: Option<Instant>,
 }
 
 type SupervisedDevelopmentRegistry = Arc<Mutex<HashMap<[u8; 32], SupervisedDevelopmentEntry>>>;
@@ -597,17 +601,9 @@ impl NimiDesktopControl for WindowsDesktopControl {
                 + '_,
         >,
     > {
-        Box::pin(async move {
-            let channel = self.channel();
-            #[cfg(feature = "windows-source-local-development")]
-            renew_supervised_development_rebinds(
-                channel.clone(),
-                self.development_processes.clone(),
-                self.development_rebind_gate.clone(),
-            )
-            .await?;
-            crate::windows_local_development::list_registrations(channel).await
-        })
+        Box::pin(crate::windows_local_development::list_registrations(
+            self.channel(),
+        ))
     }
 
     fn remove_local_development_registration(
@@ -688,6 +684,8 @@ impl NimiDesktopControl for WindowsDesktopControl {
                     process,
                     #[cfg(feature = "windows-source-local-development")]
                     request: retained_request,
+                    #[cfg(feature = "windows-source-local-development")]
+                    renew_after: None,
                 },
             ) {
                 drop(replaced);
@@ -725,9 +723,13 @@ impl NimiDesktopControl for WindowsDesktopControl {
                 + '_,
         >,
     > {
-        Box::pin(async move {
-            crate::windows_local_development::run_access(self.channel(), request).await
-        })
+        #[cfg(feature = "windows-source-local-development")]
+        return Box::pin(self.observe_supervised_run(request));
+        #[cfg(not(feature = "windows-source-local-development"))]
+        Box::pin(crate::windows_local_development::run_access(
+            self.channel(),
+            request,
+        ))
     }
 
     fn local_development_host_status(
@@ -840,21 +842,15 @@ async fn rebind_supervised_development_processes(
     channel: Channel,
     registry: SupervisedDevelopmentRegistry,
     gate: Arc<AsyncMutex<()>>,
-    observe_current_scope: bool,
 ) -> Result<(), ProtectedCarrierError> {
     let _renewal = gate.lock().await;
     let running = live_supervised_development_rebind_candidates(&registry)?;
     for (run_id, request, process_id) in running {
-        let access = crate::LocalDevelopmentRunAccessRequest {
-            registration_handle: request.registration_handle,
-            supervisor_run_id: request.supervisor_run_id,
-        };
-        let maintenance = maintain_development_launch_witness(
-            observe_current_scope,
-            crate::windows_local_development::get_developer_mode_status(channel.clone()),
-            crate::windows_local_development::run_access(channel.clone(), access),
-            crate::windows_local_development::rebind_host(channel.clone(), request, process_id),
-        )
+        let maintenance = rebind_development_launch_witness(async {
+            crate::windows_local_development::rebind_host(channel.clone(), request, process_id)
+                .await
+                .map(|_| ())
+        })
         .await;
         if matches!(
             maintenance,
@@ -888,53 +884,41 @@ enum DevelopmentWitnessMaintenance {
 }
 
 // @nimi-authority: rule.nimi.runtime.app-surface.run-access-scope-projection
-// This observation can only avoid creating an unused reconnect witness. It
-// never creates a session, grants App access or resumes business work. A new
-// Desktop/Runtime connection still runs the complete verified rebind without
-// consulting the former connection's scope. Futures not selected here are
-// never polled, so an unconfirmed observation cannot trigger launch effects.
 #[cfg(feature = "windows-source-local-development")]
-async fn maintain_development_launch_witness<Mode, Access, Rebind>(
-    observe_current_scope: bool,
-    mode: Mode,
-    access: Access,
-    rebind: Rebind,
-) -> Result<DevelopmentWitnessMaintenance, NimiHostError>
-where
-    Mode: Future<Output = Result<DeveloperModeStatus, NimiHostError>>,
-    Access: Future<Output = Result<crate::LocalDevelopmentRunAccess, NimiHostError>>,
-    Rebind: Future<Output = Result<(), NimiHostError>>,
-{
-    let result = async {
-        if observe_current_scope {
-            // Prepare used to enforce this on every health cycle. Preserve the
-            // same current owner gate before skipping that expensive operation.
-            match mode.await?.state {
-                crate::DeveloperModeState::Enabled => {}
-                crate::DeveloperModeState::Disabled => {
-                    return Err(NimiHostError::new(
-                        NimiHostErrorReasonCode::LocalAppDeveloperModeDisabled,
-                        false,
-                    ));
-                }
-                crate::DeveloperModeState::Unavailable => {
-                    return Err(NimiHostError::new(
-                        NimiHostErrorReasonCode::LocalAppOperationUnavailable,
-                        true,
-                    ));
-                }
-            }
-            let current = access.await?;
-            if current.available || current.reason_code != "LOCAL_APP_SESSION_REVOKED" {
-                // In particular, OWNER_UNAVAILABLE preserves uncertainty. It is
-                // not revocation and cannot authorize a replacement launch.
-                return Ok(());
-            }
+async fn observe_development_run_access(
+    mode: impl Future<Output = Result<DeveloperModeStatus, NimiHostError>>,
+    access: impl Future<Output = Result<crate::LocalDevelopmentRunAccess, NimiHostError>>,
+    rebind: impl Future<Output = Result<(), NimiHostError>>,
+) -> Result<crate::LocalDevelopmentRunAccess, NimiHostError> {
+    match mode.await?.state {
+        crate::DeveloperModeState::Enabled => {}
+        crate::DeveloperModeState::Disabled => {
+            return Err(NimiHostError::new(
+                NimiHostErrorReasonCode::LocalAppDeveloperModeDisabled,
+                false,
+            ));
         }
-        rebind.await
+        crate::DeveloperModeState::Unavailable => {
+            return Err(NimiHostError::new(
+                NimiHostErrorReasonCode::LocalAppOperationUnavailable,
+                true,
+            ));
+        }
     }
-    .await;
-    match result {
+    let current = access.await?;
+    if !current.available && current.reason_code == "LOCAL_APP_SESSION_REVOKED" {
+        // A fresh witness permits a connection attempt. Only the owner can
+        // later report an available scope, even after a successful rebind.
+        rebind_development_launch_witness(rebind).await?;
+    }
+    Ok(current)
+}
+
+#[cfg(feature = "windows-source-local-development")]
+async fn rebind_development_launch_witness(
+    rebind: impl Future<Output = Result<(), NimiHostError>>,
+) -> Result<DevelopmentWitnessMaintenance, NimiHostError> {
+    match rebind.await {
         Ok(()) => Ok(DevelopmentWitnessMaintenance::Ready),
         Err(error)
             if crate::windows_local_development::development_app_rebind_rejection(&error)
@@ -954,44 +938,29 @@ mod current_scope_witness_tests {
     #[tokio::test(flavor = "current_thread")]
     async fn changed_app_source_does_not_hide_another_app_or_the_runtime() {
         let rebound = Cell::new(0);
-        let changed = maintain_development_launch_witness(
-            false,
-            async { panic!("new transport must not reuse mode or scope observations") },
-            async { panic!("new transport must not reuse an old App scope") },
-            async {
-                Err(NimiHostError::new(
-                    NimiHostErrorReasonCode::LocalDevelopmentProjectChanged,
-                    false,
-                ))
-            },
-        )
+        let changed = rebind_development_launch_witness(async {
+            Err(NimiHostError::new(
+                NimiHostErrorReasonCode::LocalDevelopmentProjectChanged,
+                false,
+            ))
+        })
         .await
         .unwrap();
         assert_eq!(changed, DevelopmentWitnessMaintenance::AppUnavailable);
-        let healthy = maintain_development_launch_witness(
-            false,
-            async { panic!("new transport must not reuse mode or scope observations") },
-            async { panic!("new transport must not reuse an old App scope") },
-            async {
-                rebound.set(rebound.get() + 1);
-                Ok(())
-            },
-        )
+        let healthy = rebind_development_launch_witness(async {
+            rebound.set(rebound.get() + 1);
+            Ok(())
+        })
         .await
         .unwrap();
         assert_eq!(healthy, DevelopmentWitnessMaintenance::Ready);
         assert_eq!(rebound.get(), 1);
-        let peer_error = maintain_development_launch_witness(
-            false,
-            async { panic!("not observed") },
-            async { panic!("not observed") },
-            async {
-                Err(NimiHostError::new(
-                    NimiHostErrorReasonCode::RuntimeServiceUntrusted,
-                    false,
-                ))
-            },
-        )
+        let peer_error = rebind_development_launch_witness(async {
+            Err(NimiHostError::new(
+                NimiHostErrorReasonCode::RuntimeServiceUntrusted,
+                false,
+            ))
+        })
         .await
         .unwrap_err();
         assert_eq!(
@@ -1014,18 +983,13 @@ mod current_scope_witness_tests {
             "rebind-launch-unavailable",
             "rebind-supervisor",
         ] {
-            let result = maintain_development_launch_witness(
-                false,
-                async { panic!("not observed") },
-                async { panic!("not observed") },
-                async {
-                    Err(NimiHostError::new(
-                        NimiHostErrorReasonCode::LocalDevelopmentSupervisorRequired,
-                        false,
-                    )
-                    .with_reason_metadata([("diagnostic_stage".into(), stage.into())].into()))
-                },
-            )
+            let result = rebind_development_launch_witness(async {
+                Err(NimiHostError::new(
+                    NimiHostErrorReasonCode::LocalDevelopmentSupervisorRequired,
+                    false,
+                )
+                .with_reason_metadata([("diagnostic_stage".into(), stage.into())].into()))
+            })
             .await;
             if stage == "rebind-supervisor" {
                 assert_eq!(
@@ -1067,8 +1031,7 @@ mod current_scope_witness_tests {
                 "execution_scope_after_account_change",
             ),
         ] {
-            maintain_development_launch_witness(
-                true,
+            observe_development_run_access(
                 enabled_mode(),
                 async {
                     observations.set(observations.get() + 1);
@@ -1085,7 +1048,7 @@ mod current_scope_witness_tests {
         assert_eq!(
             observations.get(),
             4,
-            "every listing must consult the current Runtime owner"
+            "every health observation must consult the current Runtime owner"
         );
         assert_eq!(
             rebinds.get(),
@@ -1097,8 +1060,7 @@ mod current_scope_witness_tests {
     #[tokio::test(flavor = "current_thread")]
     async fn unconfirmed_owner_is_not_treated_as_scope_revocation() {
         let rebinds = Cell::new(0);
-        maintain_development_launch_witness(
-            true,
+        observe_development_run_access(
             enabled_mode(),
             async { Ok(observed(false, "LOCAL_APP_OWNER_UNAVAILABLE", "")) },
             async {
@@ -1111,11 +1073,44 @@ mod current_scope_witness_tests {
         assert_eq!(rebinds.get(), 0);
     }
 
+    #[tokio::test]
+    async fn repeated_missing_scope_reads_remain_unavailable_and_renew_only_when_due() {
+        let mut renew_after = None;
+        let reads = Cell::new(0);
+        let preparations = Cell::new(0);
+        for poll in 0..12 {
+            if poll == 10 {
+                renew_after = Some(Instant::now());
+            }
+            let result = observe_development_run_access(
+                enabled_mode(),
+                async {
+                    reads.set(reads.get() + 1);
+                    Ok(observed(false, "LOCAL_APP_SESSION_REVOKED", ""))
+                },
+                async {
+                    renew_after = Some(
+                        renew_missing_scope_when_due(renew_after, async {
+                            preparations.set(preparations.get() + 1);
+                            Ok(Duration::from_secs(10))
+                        })
+                        .await?,
+                    );
+                    Ok(())
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(result, observed(false, "LOCAL_APP_SESSION_REVOKED", ""));
+        }
+        assert_eq!(reads.get(), 12);
+        assert_eq!(preparations.get(), 2);
+    }
+
     #[tokio::test(flavor = "current_thread")]
     async fn observation_failure_does_not_prepare_or_rebind_a_process() {
         let rebinds = Cell::new(0);
-        let result = maintain_development_launch_witness(
-            true,
+        let result = observe_development_run_access(
             enabled_mode(),
             async {
                 Err(NimiHostError::new(
@@ -1140,38 +1135,20 @@ mod current_scope_witness_tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn new_transport_rebinds_without_trusting_or_querying_an_old_scope() {
-        let observations = Cell::new(0);
         let rebinds = Cell::new(0);
-        maintain_development_launch_witness(
-            false,
-            async { panic!("new transport must use the full Prepare gate") },
-            async {
-                observations.set(observations.get() + 1);
-                Err(NimiHostError::new(
-                    NimiHostErrorReasonCode::LocalDevelopmentSupervisorRequired,
-                    false,
-                ))
-            },
-            async {
-                rebinds.set(rebinds.get() + 1);
-                Ok(())
-            },
-        )
+        rebind_development_launch_witness(async {
+            rebinds.set(rebinds.get() + 1);
+            Ok(())
+        })
         .await
         .unwrap();
-        assert_eq!(
-            observations.get(),
-            0,
-            "new owner may have no bound run hook yet"
-        );
         assert_eq!(rebinds.get(), 1);
     }
 
     #[tokio::test(flavor = "current_thread")]
     async fn failed_fresh_launch_is_not_reported_as_success_or_retried_here() {
         let rebinds = Cell::new(0);
-        let result = maintain_development_launch_witness(
-            true,
+        let result = observe_development_run_access(
             enabled_mode(),
             async { Ok(observed(false, "LOCAL_APP_SESSION_REVOKED", "")) },
             async {
@@ -1206,8 +1183,7 @@ mod current_scope_witness_tests {
         ] {
             let probes = Cell::new(0);
             let rebinds = Cell::new(0);
-            let error = maintain_development_launch_witness(
-                true,
+            let error = observe_development_run_access(
                 async { Ok(DeveloperModeStatus { state, revision: 2 }) },
                 async {
                     probes.set(probes.get() + 1);
@@ -1233,8 +1209,7 @@ mod current_scope_witness_tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn failed_developer_mode_read_does_not_consult_old_scope_or_rebind() {
-        let error = maintain_development_launch_witness(
-            true,
+        let error = observe_development_run_access(
             async {
                 Err(NimiHostError::new(
                     NimiHostErrorReasonCode::RuntimeServiceUnavailable,
@@ -1313,6 +1288,7 @@ mod terminal_witness_tests {
             run_id,
             SupervisedDevelopmentEntry {
                 process,
+                renew_after: None,
                 request: LocalDevelopmentLaunchRequest {
                     registration_handle: [8; 32],
                     supervisor_run_id: run_id,
@@ -1332,7 +1308,6 @@ mod terminal_witness_tests {
             tonic::transport::Endpoint::from_static("http://127.0.0.1:1").connect_lazy(),
             registry.clone(),
             Arc::new(AsyncMutex::new(())),
-            true,
         )
         .await
         .unwrap();
@@ -1374,42 +1349,75 @@ async fn verify_source_local_development_runtime_readiness(
         })
 }
 
-// The supervisor health poll reaches this listing on every cycle. A current
-// Runtime-admitted scope needs no spare one-shot launch witness. After that
-// scope ends, retain the full prepare/rebind path and its original deadlines
-// so a quiet Host can reconnect even long after Runtime recovery.
 #[cfg(feature = "windows-source-local-development")]
-async fn renew_supervised_development_rebinds(
-    channel: Channel,
-    registry: SupervisedDevelopmentRegistry,
-    gate: Arc<AsyncMutex<()>>,
-) -> Result<(), NimiHostError> {
-    rebind_supervised_development_processes(channel, registry, gate, true)
-        .await
-        .map_err(|error| {
-            NimiHostError::new(
-                host_reason_from_protected(error.reason_code()),
-                error.retryable(),
-            )
-        })
+impl WindowsDesktopControl {
+    async fn observe_supervised_run(
+        &self,
+        request: crate::LocalDevelopmentRunAccessRequest,
+    ) -> Result<crate::LocalDevelopmentRunAccess, NimiHostError> {
+        let channel = self.channel();
+        let _renewal = self.development_rebind_gate.lock().await;
+        let run_id = request.supervisor_run_id;
+        let candidate = self
+            .development_processes
+            .lock()
+            .map_err(|_| NimiHostError::from(untrusted()))?
+            .get(&run_id)
+            .filter(|entry| {
+                entry.request.registration_handle == request.registration_handle
+                    && entry.process.running()
+            })
+            .map(|entry| (entry.request.clone(), entry.process.id(), entry.renew_after));
+        let Some((launch, pid, renew_after)) = candidate else {
+            return crate::windows_local_development::run_access(channel, request).await;
+        };
+        let set_renew_after = |next| -> Result<(), NimiHostError> {
+            let mut entries = self
+                .development_processes
+                .lock()
+                .map_err(|_| NimiHostError::from(untrusted()))?;
+            if let Some(entry) = entries
+                .get_mut(&run_id)
+                .filter(|entry| entry.process.id() == pid)
+            {
+                entry.renew_after = next;
+            }
+            Ok(())
+        };
+        let current = observe_development_run_access(
+            crate::windows_local_development::get_developer_mode_status(channel.clone()),
+            crate::windows_local_development::run_access(channel.clone(), request),
+            async {
+                let next = renew_missing_scope_when_due(
+                    renew_after,
+                    crate::windows_local_development::rebind_host(channel.clone(), launch, pid),
+                )
+                .await?;
+                set_renew_after(Some(next))
+            },
+        )
+        .await?;
+        if current.available {
+            set_renew_after(None)?;
+        }
+        Ok(current)
+    }
 }
 
 #[cfg(feature = "windows-source-local-development")]
-fn host_reason_from_protected(reason: ProtectedCarrierReasonCode) -> NimiHostErrorReasonCode {
-    match reason {
-        ProtectedCarrierReasonCode::ProtectedCarrierRequired => {
-            NimiHostErrorReasonCode::ProtectedCarrierRequired
-        }
-        ProtectedCarrierReasonCode::RuntimeServiceUnavailable => {
-            NimiHostErrorReasonCode::RuntimeServiceUnavailable
-        }
-        ProtectedCarrierReasonCode::RuntimeServiceUntrusted => {
-            NimiHostErrorReasonCode::RuntimeServiceUntrusted
-        }
-        ProtectedCarrierReasonCode::RuntimeServiceRepairRequired => {
-            NimiHostErrorReasonCode::RuntimeServiceRepairRequired
-        }
+async fn renew_missing_scope_when_due(
+    renew_after: Option<Instant>,
+    rebind: impl Future<Output = Result<Duration, NimiHostError>>,
+) -> Result<Instant, NimiHostError> {
+    if let Some(next) = renew_after.filter(|next| Instant::now() < *next) {
+        return Ok(next);
     }
+    // Renew one supervisor poll before the owner deadline. This is a work
+    // schedule only: every access observation still reads the live owner.
+    let lifetime = rebind.await?;
+    Instant::now()
+        .checked_add(lifetime.saturating_sub(Duration::from_secs(2)))
+        .ok_or_else(|| NimiHostError::from(untrusted()))
 }
 
 pub(crate) async fn open_verified_runtime_channel(
@@ -1480,25 +1488,25 @@ async fn shared_verified_desktop_runtime_session(
         return validate_before_caching_source_session(
             desktop_runtime_session_cache(),
             |cached| async move {
-                let (session, observe_current_scope) = match cached {
-                    Some(session) if session._runtime_peer.running() => (session, true),
+                let (session, new_transport) = match cached {
+                    Some(session) if session._runtime_peer.running() => (session, false),
                     Some(_) => {
                         diagnose_desktop_session("cached-runtime-peer-exited");
-                        (open_source_desktop_runtime_session().await?, false)
+                        (open_source_desktop_runtime_session().await?, true)
                     }
-                    None => (open_source_desktop_runtime_session().await?, false),
+                    None => (open_source_desktop_runtime_session().await?, true),
                 };
                 // A maintenance Runtime serves no development rebind or
                 // readiness roundtrip; its typed mode was read on open.
                 if session.service_mode == RuntimeServiceMode::Ordinary {
-                    let development_processes = development_process_registry();
-                    rebind_supervised_development_processes(
-                        session.channel.clone(),
-                        development_processes,
-                        development_rebind_gate(),
-                        observe_current_scope,
-                    )
-                    .await?;
+                    if new_transport {
+                        rebind_supervised_development_processes(
+                            session.channel.clone(),
+                            development_process_registry(),
+                            development_rebind_gate(),
+                        )
+                        .await?;
+                    }
                     verify_source_local_development_runtime_readiness(session.channel.clone())
                         .await?;
                 }
