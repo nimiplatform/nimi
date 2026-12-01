@@ -6,11 +6,6 @@ on:
       - sdk-adapter-vercel-ai/v*
   pull_request:
     paths:
-      - .github/workflows/release-security.yml
-      - scripts/lib/secret-scan-scope.mjs
-      - scripts/lib/secret-scan-result.mjs
-      - scripts/check-secrets.mjs
-      - .secrets.baseline
       - .github/workflows/release-sdk-adapter-vercel-ai.yml
       - package.json
       - pnpm-lock.yaml

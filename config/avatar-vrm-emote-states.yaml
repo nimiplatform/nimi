@@ -29,7 +29,7 @@ description: >
   suppressed by the emote state machine — the lipsync driver owns viseme
   preset writes during active speech.
 
-source_authority: /config/runtime-local-agent-activity-catalog.yaml
+source_authority: .nimi/spec/runtime/agent-participation.authority.yaml
 
 emotes: &vrm_emote_state_values
   neutral:

@@ -6,11 +6,6 @@ on:
       - nimi-shell-protected-local/v*
   pull_request:
     paths:
-      - .github/workflows/release-security.yml
-      - scripts/lib/secret-scan-scope.mjs
-      - scripts/lib/secret-scan-result.mjs
-      - scripts/check-secrets.mjs
-      - .secrets.baseline
       - .github/workflows/release-nimi-shell-protected-local.yml
       - kit/shell/protected-local/**
       - proto/**

@@ -265,6 +265,15 @@ test('component validation across the full PR follows both sides of a rename', (
   const unit = 'sdks/typescript/core/app/local-app-conversation-quote.test.ts';
   assert.deepEqual(selectedWorkflows([unit]), []);
   assert.deepEqual(selectedWorkflows(['scripts/ci-scope.test.mjs']), []);
+  for (const securityOnly of [
+    '.github/workflows/release-security.yml',
+    'scripts/lib/secret-scan-scope.mjs',
+    'scripts/lib/secret-scan-result.mjs',
+    'scripts/check-secrets.mjs',
+    '.secrets.baseline',
+  ]) {
+    assert.deepEqual(selectedWorkflows([securityOnly]), [], securityOnly);
+  }
   for (const paths of [
     ['sdks/typescript/core/app/old.ts', unit],
     [unit, 'sdks/typescript/core/app/new.ts'],

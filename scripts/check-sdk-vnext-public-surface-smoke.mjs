@@ -87,25 +87,132 @@ for (const methodId of hostPrivateRuntimeMethodIds) {
   );
 }
 
+const rootModule = await import('@nimiplatform/sdk');
+for (const retiredRootExport of ['createPlatformClient', 'getPlatformClient', 'clearPlatformClient']) {
+  assert.equal(retiredRootExport in rootModule, false, 'root must not export ' + retiredRootExport);
+}
+
+let dummyTransportCalls = 0;
+const dummyTransport = {
+  async unary() { dummyTransportCalls += 1; return {}; },
+  async *serverStream() { dummyTransportCalls += 1; },
+};
+
+const rootClient = rootModule.createNimiClient({
+  appId: 'dev.nimi.surface',
+  runtime: { transport: dummyTransport },
+});
+for (const retiredProp of ['scopes', 'permissions', 'requirePermissions']) {
+  assert.equal(retiredProp in rootClient, false, 'NimiClient must not expose ' + retiredProp);
+}
+assert.equal('knowledge' in rootClient.features, false);
+
 const runtimeModule = await import('@nimiplatform/sdk/runtime');
 assert.equal('createRuntimeNodeGrpcTransport' in runtimeModule, false);
+assert.equal('createRuntimeTauriIpcTransport' in runtimeModule, false);
+assert.equal('RuntimeCore' in runtimeModule, false);
 assert.equal('createNimiRuntimeInstalledAppSessionMetadataProvider' in runtimeModule, false);
 assert.equal('createNimiDesktopLaunchedNimiAppRuntimeAccountCaller' in runtimeModule, false);
 assert.equal('createNimiHostRuntimeTypedClient' in runtimeModule, false);
+
+const runtimeInstance = runtimeModule.createRuntime({ appId: 'dev.nimi.surface', transport: dummyTransport });
+assert.equal('generate' in runtimeInstance, false);
+assert.equal('stream' in runtimeInstance, false);
+assert.equal('core' in runtimeInstance, false);
+assert.equal(Object.getPrototypeOf(runtimeInstance.generated), null);
+assert.equal(Object.isFrozen(runtimeInstance.generated), true);
+for (const privateRuntimeMethod of [
+  'createSourceMaterializationChallenge',
+  'beginSourceMaterializationUpload',
+  'putSourceMaterializationChunk',
+  'commitSourceMaterialization',
+  'abortSourceMaterializationUpload',
+]) {
+  assert.equal(privateRuntimeMethod in runtimeInstance.generated, false);
+}
+for (const hostOnlyOp of [() => runtimeInstance.health(), () => runtimeInstance.ready()]) {
+  await assert.rejects(hostOnlyOp, {
+    reasonCode: 'SDK_RUNTIME_METHOD_UNAVAILABLE',
+    actionHint: 'use_admitted_protected_runtime_carrier',
+  });
+}
+assert.equal(dummyTransportCalls, 0);
+
+const aiModule = await import('@nimiplatform/sdk/ai');
+const aiCalls = [];
+const aiModel = aiModule.createNimiRuntimeAIModel({
+  appId: 'dev.nimi.surface',
+  subjectUserId: 'surface-user',
+  runtime: {
+    async executeScenario(request) {
+      aiCalls.push(request);
+      return {
+        output: {
+          output: {
+            oneofKind: 'textGenerate',
+            textGenerate: {
+              text: 'ok',
+              toolCalls: [],
+              sources: [],
+              rawChunks: [],
+              items: [{ item: { oneofKind: 'text', text: { text: 'ok' } } }],
+              reasoningSummary: '',
+            },
+          },
+        },
+        finishReason: 1,
+        usage: { inputTokens: '1', outputTokens: '1', computeMs: '1' },
+        routeDecision: 1,
+        modelResolved: 'runtime-owned',
+        traceId: 'trace-surface',
+        ignoredExtensions: [],
+      };
+    },
+    async *streamScenario() {},
+  },
+});
+const aiGenerated = await aiModel.generateText({
+  messages: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }],
+});
+assert.equal(aiGenerated.text, 'ok');
+assert.deepEqual(aiCalls[0].head, { appId: 'dev.nimi.surface', subjectUserId: 'surface-user', timeoutMs: 0 });
+assert.doesNotMatch(JSON.stringify(aiCalls), /modelId|routePolicy|connectorId|targetRef|fallbackPolicy/);
+
+const realmModule = await import('@nimiplatform/sdk/realm');
+const realmInstance = realmModule.createRealm({ transport: dummyTransport });
+assert.equal('core' in realmInstance, false);
+assert.equal(Object.getPrototypeOf(realmInstance.generated), null);
+assert.equal(Object.isFrozen(realmInstance.generated), true);
+for (const privateRealmMethod of [
+  'requestMyAppPermissionGrant',
+  'grantMyAppPermissionGrant',
+  'getSourceMaterializationJwks',
+  'issueRuntimeRealmGrant',
+  'worldCoreControllerCreateSourceMaterializationPacket',
+]) {
+  assert.equal(privateRealmMethod in realmInstance.generated, false);
+}
+
 const runtimeHostModule = await import('@nimiplatform/sdk/runtime/host');
 assert.equal(typeof runtimeHostModule.createNimiHostRuntimeTypedClient, 'function');
-await assert.rejects(
-  import('@nimiplatform/sdk/features/memory-context'),
-  /Package subpath '.\\/features\\/memory-context' is not defined/,
-);
-await assert.rejects(
-  import('@nimiplatform/sdk/features/knowledge-context'),
-  /Package subpath '.\\/features\\/knowledge-context' is not defined/,
-);
+for (const retiredSubpath of [
+  '@nimiplatform/sdk/ai-app',
+  '@nimiplatform/sdk/ai-provider',
+  '@nimiplatform/sdk/features/memory-context',
+  '@nimiplatform/sdk/features/knowledge-context',
+]) {
+  const subpath = './' + retiredSubpath.slice('@nimiplatform/sdk/'.length);
+  await assert.rejects(
+    import(retiredSubpath),
+    new RegExp("Package subpath '" + subpath.replaceAll('/', '\\\\/') + "' is not defined"),
+  );
+}
 
 const appModule = await import('@nimiplatform/sdk/app');
 assert.equal('createNimiAppRuntimePlatformClient' in appModule, false);
 assert.equal('createInstalledNimiAppBootstrap' in appModule, false);
+assert.equal('PermissionClient' in appModule, false);
+assert.equal('createPermissionClient' in appModule, false);
 
 const typesModule = await import('@nimiplatform/sdk/types');
 assert.equal(typesModule.ReasonCode.REALM_UNAVAILABLE, 'REALM_UNAVAILABLE');
@@ -133,7 +240,13 @@ import {
 } from '@nimiplatform/sdk/app';
 import { ReasonCode, createNimiError, type JsonObject, type NimiError } from '@nimiplatform/sdk/types';
 import { textPart, type NimiCapabilityManifest, type NimiMessage } from '@nimiplatform/sdk/contracts';
-import { collectNimiTextStream, type NimiAiModel } from '@nimiplatform/sdk/ai';
+import {
+  collectNimiTextStream,
+  createNimiRuntimeAIModel,
+  type NimiAiModel,
+  type NimiGenerateTextRequest,
+  type NimiRuntimeAIScenarioClient,
+} from '@nimiplatform/sdk/ai';
 import { runNimiAiRunner, type NimiAiRunnerSpec } from '@nimiplatform/sdk/ai-runner';
 import { createNimiMockModel, userTextMessage } from '@nimiplatform/sdk/testing';
 import { buildNimiConversationHistoryWindow } from '@nimiplatform/sdk/features/conversation';
@@ -379,11 +492,38 @@ const manifest: NimiCapabilityManifest = {
   unsupportedBehavior: 'throw',
 };
 const model: NimiAiModel = createNimiMockModel({ text: 'ok' });
+const aiScenarioClient: NimiRuntimeAIScenarioClient = {
+  async executeScenario() { throw new Error('typed only'); },
+  async *streamScenario() { throw new Error('typed only'); },
+};
+createNimiRuntimeAIModel({
+  appId: 'dev.nimi.surface',
+  runtime: aiScenarioClient,
+  // @ts-expect-error Runtime chooses the implementation; callers cannot provide a model target.
+  model: { modelId: 'retired-target' },
+});
+const retiredModelRequest: NimiGenerateTextRequest = {
+  messages: [],
+  // @ts-expect-error Text requests cannot carry caller-owned model selection.
+  model: { modelId: 'retired-target' },
+};
+// @ts-expect-error Retired knowledge interfaces must not reappear on the root client.
+void client.features.knowledge;
+// @ts-expect-error Runtime does not expose its raw CoreClient.
+void runtime.core;
+// @ts-expect-error Source materialization acquisition is Runtime-private.
+void runtime.generated.createSourceMaterializationChallenge({});
+// @ts-expect-error Retired Realm app-grant methods are absent from the first-party API.
+void realm.generated.requestMyAppPermissionGrant({ path: {}, body: {} });
+// @ts-expect-error Packet acquisition is Runtime-internal authority.
+void realm.generated.worldCoreControllerCreateSourceMaterializationPacket({ path: {}, body: {} });
+// @ts-expect-error Realm does not expose its raw CoreClient transport.
+void realm.core;
 const runner: NimiAiRunnerSpec = { id: 'runner', name: 'Runner' };
 const registry = createNimiToolRegistry([]);
 
 void client; void runtime; void realm; void appClient; void localApp; void error; void json; void generatedReason; void scenarioRequest; void resolveAvatarHostTargetRequest; void revalidateAvatarHostTargetRequest; void generatedResolveAvatarHostTargetRequest; void generatedRevalidateAvatarHostTargetRequest; void realmModelName; void sourceCard; void packetModelName; void grantModelName; void sourceRefModelName; void message;
-void manifest; void model; void runner; void registry;
+void manifest; void model; void retiredModelRequest; void runner; void registry;
 void collectNimiTextStream; void runNimiAiRunner; void userTextMessage;
 void buildNimiConversationHistoryWindow; void createNimiGenerationJob; void createNimiGoldenRun;
 `);
