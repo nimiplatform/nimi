@@ -317,11 +317,12 @@ test('workspace importers resolve tarball specifiers locally and reject stale ch
     const workspacePath = path.join(target, 'pnpm-workspace.yaml');
     const workspace = parseYaml(readFileSync(workspacePath, 'utf8'));
     workspace.packages = ['.', 'web', 'tools/css'];
-    workspace.overrides[name] = selected;
+    // pnpm preserves the override spelling but normalizes the root importer.
+    workspace.overrides[name] = 'file:./.nimi/local/packages/sdk.tgz';
     writeFileSync(workspacePath, stringifyYaml(workspace));
     const lockPath = path.join(target, 'pnpm-lock.yaml');
     const lock = parseYaml(readFileSync(lockPath, 'utf8'));
-    lock.overrides = { [name]: selected };
+    lock.overrides = { [name]: workspace.overrides[name] };
     lock.importers['.'].dependencies[name] = { specifier: selected, version: selected + '(peer@root)' };
     for (const importer of ['web', 'tools/css']) {
       const directory = path.join(target, importer);
@@ -352,6 +353,23 @@ test('workspace importers resolve tarball specifiers locally and reject stale ch
       assert.notEqual(result.status, 0);
       assert.match(jsonErrorMessage(result), /retains a local Nimi resolution at importers.web/);
     }
+    writeFileSync(lockPath, stringifyYaml(lock));
+    const installedLockPath = path.join(virtualStore, 'lock.yaml');
+    const staleRoot = structuredClone(lock);
+    staleRoot.importers['.'].dependencies[name].specifier = 'file:./other-sdk.tgz';
+    writeFileSync(installedLockPath, stringifyYaml(staleRoot));
+    result = runCli(['check', '--dir', target, '--json'], tempRoot, env);
+    assert.notEqual(result.status, 0);
+    assert.match(jsonErrorMessage(result), /installation is stale/);
+
+    const registryResolution = structuredClone(lock);
+    registryResolution.importers['.'].dependencies[name].version = versions.sdkVersion.slice(1);
+    writeFileSync(lockPath, stringifyYaml(registryResolution));
+    writeFileSync(installedLockPath, stringifyYaml(registryResolution));
+    result = runCli(['check', '--dir', target, '--json'], tempRoot, env);
+    assert.notEqual(result.status, 0);
+    assert.match(jsonErrorMessage(result), /installation is stale/);
+
     writeFileSync(lockPath, stringifyYaml(lock));
     const stale = structuredClone(lock);
     stale.importers.web.dependencies[name].version = selected + '(peer@old)';

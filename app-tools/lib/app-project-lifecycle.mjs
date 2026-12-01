@@ -655,6 +655,7 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
     let base = targetDir;
     if (location.length === 5 && location[0] === 'importers'
       && NPM_DEPENDENCY_SECTIONS.includes(location[2]) && location[4] === 'specifier') {
+      if (localPackageArchive(value) !== value) return false;
       base = importerDirectory(targetDir, location[1]);
     }
     return localPackageArchive(value) && localPackages.has(name)
@@ -720,16 +721,13 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
         }
       }
       if (!name.startsWith('@nimiplatform/')) continue;
-      if (lockSection?.[name]?.specifier !== (localPackages.get(name) || specifier)) {
+      const entry = lockSection[name];
+      if (!entry || (!localPackages.has(name) && entry.specifier !== specifier)) {
         throw installRequiredError(`pnpm-lock.yaml ${sectionName}.${name} specifier does not match package.json`);
       }
       if (!localPackages.has(name) && requiredPackages.some(dep => dep.name === name)
         && !satisfies(lockedRegistryVersion(lockSection[name]), specifier)) {
         throw installRequiredError(`pnpm-lock.yaml ${sectionName}.${name} does not resolve the declared range ${specifier}`);
-      }
-      if (localPackages.has(name)
-        && installedLock?.importers?.['.']?.[sectionName]?.[name]?.version !== lockSection[name]?.version) {
-        throw installRequiredError(`Local Nimi package installation is stale: ${name}`);
       }
     }
     for (const name of Object.keys(lockSection || {})) {
@@ -739,13 +737,12 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
     }
   }
   for (const [importerName, child] of Object.entries(lock.importers)) {
-    if (importerName === '.') continue;
     for (const sectionName of NPM_DEPENDENCY_SECTIONS) {
       for (const [name, dependency] of Object.entries(child?.[sectionName] || {})) {
         if (!localPackages.has(name)) continue;
         const location = ['importers', importerName, sectionName, name, 'specifier'];
         const installed = installedLock?.importers?.[importerName]?.[sectionName]?.[name];
-        if (typeof dependency?.version !== 'string' || installed?.version !== dependency.version
+        if (!allowedArchive(name, dependency?.version) || installed?.version !== dependency.version
           || !allowedArchive(name, dependency?.specifier, location)
           || !allowedArchive(name, installed?.specifier, location)) {
           throw installRequiredError(`Local Nimi package installation is stale: importers.${importerName}.${sectionName}.${name}`);
