@@ -14,7 +14,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-function fixture(events: (step: number) => AsyncIterable<unknown>) {
+function fixture(events: (step: number) => AsyncIterable<unknown>, configuration?: NimiLocalAppTextTurnInput['configuration']) {
   const inputs: NimiLocalAppTextTurnInput[] = [];
   const uploads: unknown[] = [];
   const unused = async (): Promise<never> => { throw new Error('unused operation'); };
@@ -32,7 +32,7 @@ function fixture(events: (step: number) => AsyncIterable<unknown>) {
     },
     voiceAssets: { list: unused, delete: unused },
   });
-  return { model: createNimiLocalAppVercelLanguageModel({ ai }), inputs, uploads };
+  return { model: createNimiLocalAppVercelLanguageModel({ ai, configuration }), inputs, uploads };
 }
 
 async function* toolThenText(step: number) {
@@ -47,10 +47,11 @@ async function* toolThenText(step: number) {
 }
 
 test('real Vercel generateText tool loop preserves Local App continuity and result association', async () => {
-  const f = fixture(toolThenText);
+  const configuration = { configRef: '0123456789abcdef0123456789abcdef', expectedRevision: '2' };
+  const f = fixture(toolThenText, configuration);
   const result = await generateText({ model: f.model, prompt: 'Draw.', tools: { lookup: tool({ inputSchema: schema, execute: async () => 'shape documentation' }) }, stopWhen: isStepCount(2) });
   assert.equal(result.text, 'Done.');
-  assert.equal(f.inputs.length, 2);
+  assert.deepEqual(f.inputs.map(input => input.configuration), [configuration, configuration]);
   assert.deepEqual(f.inputs[1].messages[1].turnItems?.[0], { type: 'output', output: { type: 'reasoning-continuity', carrier } });
   assert.equal(f.inputs[1].messages[2].turnItems?.[0].type, 'tool-result');
 });
@@ -80,7 +81,8 @@ test('explicit SYNC Vercel tool steps wait for complete Scenario output and repl
     artifacts: { read: unused, upload: unused },
     voiceAssets: { list: unused, delete: unused },
   });
-  const model = createNimiLocalAppVercelLanguageModel({ ai, executionMode: 'sync' });
+  const configuration = { configRef: 'main', expectedRevision: '3' };
+  const model = createNimiLocalAppVercelLanguageModel({ ai, executionMode: 'sync', configuration });
   const pending = generateText({ model, prompt: 'Draw.', tools: { lookup: tool({ inputSchema: schema, execute: async () => { executed++; return 'shapes'; } }) }, stopWhen: isStepCount(2) });
   await entered.promise;
   assert.equal(executed, 0);
@@ -88,7 +90,7 @@ test('explicit SYNC Vercel tool steps wait for complete Scenario output and repl
   const result = await pending;
   assert.equal(result.text, 'Done.');
   assert.equal(executed, 1);
-  assert.equal(inputs.length, 2);
+  assert.deepEqual(inputs.map(input => input.configuration), [configuration, configuration]);
   assert.deepEqual(inputs[1].messages[1].turnItems?.[0], { type: 'output', output: { type: 'reasoning-continuity', carrier } });
   assert.equal(inputs[1].messages[2].turnItems?.[0].type, 'tool-result');
 });

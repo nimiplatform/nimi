@@ -2,7 +2,8 @@
 
 Use this adapter to retain Vercel's model, streaming, and caller-owned tool-loop interfaces while Nimi owns execution configuration and protected access.
 
-- Version `0.8.0-rc.3` declares SDK `^0.24.0-rc.14`, AI SDK `^7.0.0`, and Provider `^4.0.0` peers. For a Local App, use the SDK, Kit and native package combination supported by your App Tools version and Runtime.
+- Version `0.8.0-rc.4` declares SDK `^0.24.0-rc.14`, AI SDK `^7.0.0`, and Provider `^4.0.0` peers. For a Local App, use the SDK, Kit and native package combination supported by your App Tools version and Runtime.
+- Pass the AIConfig selection in `configuration` to use its model and revision for every step of a tool loop.
 - The Local App factory accepts an explicit `executionMode` selection; this selects the admitted execution form, not a provider or model.
 - Published component upgrade history remains in the SDK and Kit migration notes.
 

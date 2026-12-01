@@ -146,11 +146,12 @@ export type NimiLocalAppVercelLanguageModelOptions = NimiLocalAppTextModelOption
 };
 
 export function createNimiLocalAppVercelLanguageModel(options: NimiLocalAppVercelLanguageModelOptions): NimiVercelLanguageModel {
-  const protectedModel = createNimiLocalAppTextModel(options.ai, { executionMode: options.executionMode });
+  const { ai, ...modelOptions } = options;
+  const protectedModel = createNimiLocalAppTextModel(ai, modelOptions);
   return createNimiVercelLanguageModel({ model: {
     model: protectedModel.model,
-    async generateText(request) { return protectedModel.generateText(await prepareLocalAppImages(request, options.ai)); },
-    async *streamText(request) { yield* await protectedModel.streamText!(await prepareLocalAppImages(request, options.ai)); },
+    async generateText(request) { return protectedModel.generateText(await prepareLocalAppImages(request, ai)); },
+    async *streamText(request) { yield* await protectedModel.streamText!(await prepareLocalAppImages(request, ai)); },
   } });
 }
 
