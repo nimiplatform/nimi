@@ -80,6 +80,13 @@ func ExecuteGeminiImageGenerateContent(
 		}
 		referenceParts = append(referenceParts, geminiOwnedImagePart(reference))
 	}
+	if ids := spec.GetReferenceImageArtifactIds(); len(ids) != 0 {
+		references, _ := ctx.Value(orderedImageReferencesContextKey{}).([]CapturedMediaReference)
+		referenceParts, err = geminiOwnedImageParts(spec, references)
+		if err != nil {
+			return nil, nil, "", err
+		}
+	}
 	payload, err := geminiImageGeneratePayload(spec, referenceParts)
 	if err != nil {
 		return nil, nil, "", err

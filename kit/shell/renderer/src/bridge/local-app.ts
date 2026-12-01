@@ -182,6 +182,7 @@ export type NimiLocalAppImageGenerateSpec = {
   readonly style: string;
   readonly seed?: number;
   readonly referenceImages: readonly string[];
+  readonly referenceImageArtifactIds?: readonly string[];
   readonly referenceImageArtifactId: string;
   readonly mask: string;
   readonly maskArtifactId?: string;

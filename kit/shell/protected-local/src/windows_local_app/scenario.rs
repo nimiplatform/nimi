@@ -746,6 +746,7 @@ fn parse_image_spec(
             "seed",
             "referenceImages",
             "referenceImageArtifactId",
+            "referenceImageArtifactIds",
             "mask",
             "maskArtifactId",
             "strength",
@@ -786,6 +787,18 @@ fn parse_image_spec(
     }
     let reference_image_artifact_id =
         optional_text_field(object, "referenceImageArtifactId", MAX_IDENTIFIER_BYTES)?;
+    let reference_image_artifact_ids = if let Some(ids) = object.get("referenceImageArtifactIds") {
+        let ids = string_array(ids, 14, MAX_IDENTIFIER_BYTES, false)?;
+        if ids.len() < 2 || !reference_images.is_empty() || !reference_image_artifact_id.is_empty() {
+            return Err(invalid_payload());
+        }
+        for id in &ids {
+            require_identifier(id)?;
+        }
+        ids
+    } else {
+        Vec::new()
+    };
     if !reference_images.is_empty() && !reference_image_artifact_id.is_empty() {
         return Err(invalid_payload());
     }
@@ -844,6 +857,7 @@ fn parse_image_spec(
         None
     };
     Ok(LocalAppImageGenerateScenarioSpec {
+        reference_image_artifact_ids,
         control_image,
         complexity,
         output_format,
@@ -2425,6 +2439,24 @@ mod tests {
         assert!(parse_job_spec(JsonValue::Object(injected)).is_err());
         assert!(base64_bytes_input(&json!(base64_bytes_output(&[0u8; 32])), 16).is_err());
         assert!(base64_bytes_input(&json!(vec![0u8; 8]), 16).is_err());
+    }
+
+    #[test]
+    fn ordered_image_references_reach_the_wire_in_order() {
+        let mut spec = json!({
+            "type": "image-generate", "prompt": "compose", "negativePrompt": "",
+            "size": "", "aspectRatio": "", "quality": "", "style": "", "mask": "", "responseFormat": "",
+            "referenceImages": [], "referenceImageArtifactId": "", "referenceImageArtifactIds": ["foreground", "background"]
+        });
+        let JobSpec::ImageGenerate(wire) = parse_job_spec(spec.clone()).unwrap() else { panic!("expected image job"); };
+        assert_eq!(wire.reference_image_artifact_ids, ["foreground", "background"]);
+        spec["referenceImageArtifactId"] = json!("single");
+        assert!(parse_job_spec(spec.clone()).is_err());
+        spec["referenceImageArtifactId"] = json!("");
+        for ids in [json!([]), json!(["one"]), json!(["a", ""]), json!(vec!["ref"; 15])] {
+            spec["referenceImageArtifactIds"] = ids;
+            assert!(parse_job_spec(spec.clone()).is_err());
+        }
     }
 
     #[test]

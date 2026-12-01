@@ -528,7 +528,7 @@ func rejectForbiddenExternalMediaRequestInputs(req *runtimev1.SubmitScenarioJobR
 			strings.TrimSpace(spec.GetMarkup()) != "" {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 		}
-		if spec.GetControlImage() != nil ||
+		if len(spec.GetReferenceImageArtifactIds()) > 0 || spec.GetControlImage() != nil ||
 			strings.TrimSpace(spec.GetMaskArtifactId()) != "" ||
 			strings.TrimSpace(spec.GetMarkupArtifactId()) != "" {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)

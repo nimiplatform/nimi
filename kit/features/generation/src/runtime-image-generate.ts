@@ -90,6 +90,7 @@ export type RuntimeImageGenerateInput = {
   readonly style?: string;
   readonly seed?: string | number | bigint;
   readonly referenceImages?: readonly string[];
+  readonly referenceImageArtifactIds?: readonly string[];
   readonly referenceImageArtifactId?: string;
   readonly mask?: string;
   readonly maskArtifactId?: string;
@@ -143,6 +144,7 @@ export async function runRuntimeImageGenerate(
       ...(input.style !== undefined ? { style: input.style } : {}),
       ...(input.seed !== undefined ? { seed: input.seed } : {}),
       ...(input.referenceImages !== undefined ? { referenceImages: input.referenceImages } : {}),
+      ...(input.referenceImageArtifactIds !== undefined ? { referenceImageArtifactIds: input.referenceImageArtifactIds } : {}),
       ...(input.referenceImageArtifactId !== undefined ? { referenceImageArtifactId: input.referenceImageArtifactId } : {}),
       ...(input.mask !== undefined ? { mask: input.mask } : {}),
       ...(input.maskArtifactId !== undefined ? { maskArtifactId: input.maskArtifactId } : {}),

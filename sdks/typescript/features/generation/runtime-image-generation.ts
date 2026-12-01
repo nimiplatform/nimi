@@ -26,6 +26,7 @@ export interface NimiRuntimeImageGenerationInput {
   readonly style?: string;
   readonly seed?: string | number | bigint;
   readonly referenceImages?: readonly string[];
+  readonly referenceImageArtifactIds?: readonly string[];
   readonly referenceImageArtifactId?: string;
   readonly mask?: string;
   readonly maskArtifactId?: string;
@@ -81,6 +82,7 @@ export async function runNimiRuntimeImageGeneration(
         seed: input.seed,
         referenceImages: input.referenceImages,
         referenceImageArtifactId: input.referenceImageArtifactId,
+        referenceImageArtifactIds: input.referenceImageArtifactIds,
         mask: input.mask,
         maskArtifactId: input.maskArtifactId,
         complexity: input.complexity,

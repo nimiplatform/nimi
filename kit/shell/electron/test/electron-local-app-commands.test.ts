@@ -683,6 +683,23 @@ describe('Electron local-app standard-shell operations', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('forwards ordered image references to the native host and rejects invalid or mixed carriers', async () => {
+    const calls: unknown[] = [];
+    const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
+    const spec = { type: 'image-generate', prompt: 'compose', negativePrompt: '', size: '', aspectRatio: '', quality: '', style: '',
+      referenceImages: [], referenceImageArtifactId: '', referenceImageArtifactIds: ['foreground', 'background'], mask: '', responseFormat: '' };
+    await dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec, timeoutMs: 0 } });
+    expect(calls).toEqual([['scenarioJobSubmit', { spec, timeoutMs: 0 }]]);
+    for (const invalid of [
+      { referenceImageArtifactIds: ['foreground'] }, { referenceImageArtifactIds: ['foreground', ''] },
+      { referenceImageArtifactId: 'other' }, { referenceImages: ['https://example.test/image.png'] },
+    ]) {
+      await expect(dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec: { ...spec, ...invalid }, timeoutMs: 0 } }))
+        .rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+    }
+    expect(calls).toHaveLength(1);
+  });
+
   it('admits only the canonical video seed range', async () => {
     const calls: unknown[] = [];
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];

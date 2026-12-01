@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## 0.24.0-rc.15 — Ordered image references
+
+Image generation accepts two to fourteen ordered, App-owned image artifact IDs in `referenceImageArtifactIds`. Upload each reference with the active client and pass the IDs in composition order. Use a matching Runtime and Kit native carrier. Single-reference requests keep their existing field. Exact driver support and limits apply.
+
 ## 0.24.0-rc.14 — Recoverable Hosted Web sessions and ICE grace
 
 `RuntimeClientSession` adds `detach()` for closing a local session handle without revoking a same-origin hosted cookie context, and `restoreRuntimeClientSession` restores a same-origin cookie session without triggering an interactive login redirect. Hosted remote connections support `expectedBindingId`, `expectedSourceRevision`, and a 4.5-second browser ICE `disconnected` grace window aligned with the Runtime peer. Realm client types include `PrimaryRuntimeBindingDto.presence` and Web runtime disclosure management endpoints.

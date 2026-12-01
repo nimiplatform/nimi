@@ -124,6 +124,7 @@ export type NimiLocalAppImageGenerateSpec = {
   readonly style: string;
   readonly seed?: number;
   readonly referenceImages: readonly string[];
+  readonly referenceImageArtifactIds?: readonly string[];
   readonly referenceImageArtifactId: string;
   readonly mask: string;
   readonly maskArtifactId?: string;
@@ -1022,7 +1023,7 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
       }) as T;
     case 'image-generate':
       if (execute) invalidAIInput('image-generate requires an async Job');
-      assertExactKeys(record, ['type', 'prompt', 'negativePrompt', 'n', 'size', 'aspectRatio', 'quality', 'style', 'seed', 'referenceImages', 'referenceImageArtifactId', 'mask', 'maskArtifactId', 'strength', 'responseFormat', 'complexity', 'outputFormat', 'markup', 'markupArtifactId', 'frameCount', 'frameDurationMs', 'controlImage'], 'image spec');
+      assertExactKeys(record, ['type', 'prompt', 'negativePrompt', 'n', 'size', 'aspectRatio', 'quality', 'style', 'seed', 'referenceImages', 'referenceImageArtifactId', 'referenceImageArtifactIds', 'mask', 'maskArtifactId', 'strength', 'responseFormat', 'complexity', 'outputFormat', 'markup', 'markupArtifactId', 'frameCount', 'frameDurationMs', 'controlImage'], 'image spec');
       if (record.controlImage !== undefined) {
         const control = asRecord(record.controlImage);
         assertExactKeys(control, ['imageArtifactId', 'type', 'strength'], 'image control');
@@ -1042,6 +1043,13 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
       record.referenceImages.forEach((value, index) => boundedHttpsUrl(value, `image reference ${index}`));
       if (typeof record.referenceImageArtifactId !== 'string') invalidAIInput('image referenceImageArtifactId is invalid');
       if (record.referenceImageArtifactId !== '') boundedIdentifier(record.referenceImageArtifactId, 'image referenceImageArtifactId');
+      if (record.referenceImageArtifactIds !== undefined) {
+        const ids = record.referenceImageArtifactIds;
+        if (!Array.isArray(ids) || ids.length < 2 || ids.length > 14 || record.referenceImages.length || record.referenceImageArtifactId) {
+          invalidAIInput('image referenceImageArtifactIds requires 2 to 14 owned images and no other reference carrier');
+        }
+        ids.forEach(id => boundedIdentifier(id, 'image reference artifact'));
+      }
       if (record.referenceImages.length > 0 && record.referenceImageArtifactId !== '') {
         invalidAIInput('image referenceImages and referenceImageArtifactId are mutually exclusive');
       }
@@ -2125,6 +2133,7 @@ function runtimeImageSpec(spec: NimiLocalAppImageGenerateSpec) {
     style: spec.style,
     ...(spec.seed === undefined ? {} : { seed: String(spec.seed) }),
     referenceImages: [...spec.referenceImages],
+    referenceImageArtifactIds: [...(spec.referenceImageArtifactIds ?? [])],
     mask: spec.mask,
     maskArtifactId: spec.maskArtifactId ?? '',
     ...(spec.strength === undefined ? {} : { strength: spec.strength }),
@@ -2478,6 +2487,7 @@ function localJobSpecFromRuntimeRequest(request: SubmitScenarioJobRequest): Nimi
           ? { seed: safeOptionalSignedInt64(spec.imageGenerate.seed, 'image seed') }
           : {}),
         referenceImages: spec.imageGenerate.referenceImages,
+        ...(spec.imageGenerate.referenceImageArtifactIds?.length ? { referenceImageArtifactIds: spec.imageGenerate.referenceImageArtifactIds } : {}),
         referenceImageArtifactId: spec.imageGenerate.referenceImageArtifactId,
         mask: spec.imageGenerate.mask,
         ...(spec.imageGenerate.maskArtifactId === '' ? {} : { maskArtifactId: spec.imageGenerate.maskArtifactId }),

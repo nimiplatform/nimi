@@ -25,6 +25,11 @@ var geminiImageAspectRatios = map[string]map[string]struct{}{
 	"gemini-3-pro-image":          geminiImageRatioSet("1:1", "16:9"),
 }
 
+func SupportsGeminiOwnedImageSet(model string, count int) bool {
+	_, admitted := geminiImageAspectRatios[model]
+	return admitted && model != "gemini-3-pro-image" && count >= 2 && count <= geminiImageMaxReferenceImages
+}
+
 func geminiImageRatioSet(values ...string) map[string]struct{} {
 	set := make(map[string]struct{}, len(values))
 	for _, value := range values {
@@ -51,6 +56,10 @@ func validateGeminiImageRequest(spec *runtimev1.ImageGenerateScenarioSpec, model
 	if model == "gemini-nano-banana-2.1" {
 		_, err := GeminiNanoBanana21ImageSize(spec)
 		sizeUnsupported = err != nil
+	}
+	ownedCount := len(spec.GetReferenceImageArtifactIds())
+	if ownedCount > 0 && (!SupportsGeminiOwnedImageSet(model, ownedCount) || len(spec.GetReferenceImages()) != 0 || spec.GetReferenceImageArtifactId() != "") {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
 	unsupported := spec.GetN() > 1 || strings.TrimSpace(spec.GetNegativePrompt()) != "" ||
 		sizeUnsupported || strings.TrimSpace(spec.GetQuality()) != "" ||

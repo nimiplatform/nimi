@@ -26,6 +26,50 @@ type CapturedMediaReference struct {
 }
 
 type imageReferenceContextKey struct{}
+type orderedImageReferencesContextKey struct{}
+
+// WithOrderedImageReferences supplies the already frozen, owner-authorized job inputs.
+func WithOrderedImageReferences(ctx context.Context, references []CapturedMediaReference) context.Context {
+	if len(references) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, orderedImageReferencesContextKey{}, references)
+}
+
+const GeminiImagePayloadMaxBytes = 20_000_000
+
+func geminiOwnedImageParts(spec *runtimev1.ImageGenerateScenarioSpec, references []CapturedMediaReference) ([]map[string]any, error) {
+	ids := spec.GetReferenceImageArtifactIds()
+	if len(ids) < 2 || len(ids) > 14 || len(ids) != len(references) || spec.GetReferenceImageArtifactId() != "" || len(spec.GetReferenceImages()) != 0 {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+	}
+	parts := make([]map[string]any, 0, len(ids))
+	remaining := GeminiImagePayloadMaxBytes
+	for i, id := range ids {
+		reference := &references[i]
+		remaining -= base64.StdEncoding.EncodedLen(len(reference.Bytes))
+		if remaining <= 0 {
+			return nil, grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+		}
+		if err := ValidateImageReference(reference, id); err != nil {
+			return nil, err
+		}
+		parts = append(parts, geminiOwnedImagePart(reference))
+	}
+	return parts, nil
+}
+
+func ValidateGeminiOwnedImageSet(spec *runtimev1.ImageGenerateScenarioSpec, references []CapturedMediaReference) error {
+	parts, err := geminiOwnedImageParts(spec, references)
+	if err != nil {
+		return err
+	}
+	payload, err := geminiImageGeneratePayload(spec, parts)
+	if err != nil {
+		return err
+	}
+	return validateGeminiImagePayloadSize(payload)
+}
 
 func WithImageReference(ctx context.Context, reference *CapturedMediaReference) context.Context {
 	if reference == nil {
@@ -92,7 +136,7 @@ func geminiImageGeneratePayload(spec *runtimev1.ImageGenerateScenarioSpec, refer
 
 func validateGeminiImagePayloadSize(payload map[string]any) error {
 	raw, err := json.Marshal(payload)
-	if err != nil || len(raw) > 20_000_000 {
+	if err != nil || len(raw) > GeminiImagePayloadMaxBytes {
 		return grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
 	}
 	return nil

@@ -197,3 +197,63 @@ func TestCloudActionLookupAvoidsRecaptureWithoutWholeRowReservation(t *testing.T
 	closeOnce(host.allowCancelExit)
 	waitCompletedScenarioJobCleanup(t, f.service, secondID)
 }
+
+func TestCloudOrderedOwnedImagesCaptureAndRecovery(t *testing.T) {
+	f, ctx := cloudImageArtifactFixture(t)
+	store, err := newScenarioJobStoreForLocalStatePath(filepath.Join(t.TempDir(), "jobs.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.service.scenarioJobs = store
+	host := newControlledRemoteMediaHost(false)
+	f.service.remoteMediaHost = host
+	t.Cleanup(func() { closeOnce(host.release) })
+	owner := &runtimeartifact.ArtifactOwner{SubjectUserID: "user-001", RegisteredAppSubject: "protected-app-principal", AppID: "nimi.realm-persona-studio"}
+	payload := l1CarrierPNGBytes(t)
+	for _, id := range []string{"first", "second"} {
+		putImageArtifactRecordForTest(t, f.service, id, owner, "image/png", payload)
+	}
+	foreign := *owner
+	foreign.RegisteredAppSubject = "other-app"
+	putImageArtifactRecordForTest(t, f.service, "foreign", &foreign, "image/png", payload)
+	submit := func(ids ...string) (*runtimev1.SubmitLocalAppScenarioJobResponse, error) {
+		return f.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{
+			Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{
+				Prompt: "combine both references", ReferenceImageArtifactIds: ids,
+			}},
+		})
+	}
+	response, err := submit("first", "foreign")
+	if response != nil || len(store.jobs) != 0 {
+		t.Fatal("foreign second reference produced a job")
+	}
+	assertLocalAppTextCandidateError(t, err, codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
+	response, err = submit("second", "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-host.started
+	for _, id := range []string{"first", "second"} {
+		if err := f.service.runtimeArtifacts.Delete(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	retained, ok := cloneScenarioJobStoreForReopenTest(t, store).cloudResolvedAssembly(response.GetJob().GetJobId())
+	if !ok {
+		t.Fatal("missing durable capture")
+	}
+	effective, err := f.service.cloudMediaEffectiveInputsFromResolvedAssembly(retained)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := effective.resolvedAssembly.OrderedImageReferences
+	if len(refs) != 2 || refs[0].ArtifactID != "second" || refs[1].ArtifactID != "first" || string(refs[1].Bytes) != string(payload) {
+		t.Fatal("recovered images differ from the ordered inputs")
+	}
+	retained.OrderedImageReferences[0], retained.OrderedImageReferences[1] = retained.OrderedImageReferences[1], retained.OrderedImageReferences[0]
+	if _, err := f.service.cloudMediaEffectiveInputsFromResolvedAssembly(retained); err == nil {
+		t.Fatal("accepted reordered capture")
+	}
+	closeOnce(host.release)
+	waitForScenarioJobTerminalForLocalTextTest(t, f.service, response.GetJob().GetJobId())
+}

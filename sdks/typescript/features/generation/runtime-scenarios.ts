@@ -30,6 +30,7 @@ export type NimiRuntimeGenerationScenario =
     readonly style?: string;
     readonly seed?: string | number | bigint;
     readonly referenceImages?: readonly string[];
+    readonly referenceImageArtifactIds?: readonly string[];
     readonly referenceImageArtifactId?: string;
     readonly mask?: string;
     readonly maskArtifactId?: string;
@@ -216,6 +217,15 @@ function toRuntimeImageGenerationSpec(
 ): ImageGenerateScenarioSpec {
   const referenceImages = [...(input.referenceImages ?? [])];
   const referenceImageArtifactId = normalizeImageArtifactId(input.referenceImageArtifactId);
+  const ordered = input.referenceImageArtifactIds;
+  if (ordered !== undefined && (!Array.isArray(ordered) || ordered.length < 2 || ordered.length > 14 || referenceImages.length || referenceImageArtifactId)) {
+    throw generationScenarioError('SDK_GENERATION_SCENARIO_INVALID', 'Ordered image references require 2 to 14 artifact IDs as the sole reference input', 'choose_image_reference_carrier');
+  }
+  const referenceImageArtifactIds = (ordered ?? []).map(id => {
+    const artifactId = normalizeImageArtifactId(id);
+    if (!artifactId) throw generationScenarioError('SDK_GENERATION_SCENARIO_INVALID', 'An image reference artifact ID is empty', 'provide_image_source_artifact_id');
+    return artifactId;
+  });
   const mask = normalizeScenarioText(input.mask);
   const maskArtifactId = normalizeImageArtifactId(input.maskArtifactId, 'mask');
   if (referenceImages.length > 0 && referenceImageArtifactId) {
@@ -272,6 +282,7 @@ function toRuntimeImageGenerationSpec(
     seed: normalizeOptionalScenarioInt64(input.seed),
     referenceImages,
     referenceImageArtifactId,
+    referenceImageArtifactIds,
     mask,
     maskArtifactId,
     strength,

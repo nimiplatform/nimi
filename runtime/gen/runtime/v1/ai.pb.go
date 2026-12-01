@@ -4314,30 +4314,31 @@ func (x *ImageControlInput) GetStrength() float32 {
 }
 
 type ImageGenerateScenarioSpec struct {
-	state                    protoimpl.MessageState `protogen:"open.v1"`
-	Prompt                   string                 `protobuf:"bytes,1,opt,name=prompt,proto3" json:"prompt,omitempty"`
-	NegativePrompt           string                 `protobuf:"bytes,2,opt,name=negative_prompt,json=negativePrompt,proto3" json:"negative_prompt,omitempty"`
-	N                        *int32                 `protobuf:"varint,3,opt,name=n,proto3,oneof" json:"n,omitempty"`
-	Size                     string                 `protobuf:"bytes,4,opt,name=size,proto3" json:"size,omitempty"`
-	AspectRatio              string                 `protobuf:"bytes,5,opt,name=aspect_ratio,json=aspectRatio,proto3" json:"aspect_ratio,omitempty"`
-	Quality                  string                 `protobuf:"bytes,6,opt,name=quality,proto3" json:"quality,omitempty"`
-	Style                    string                 `protobuf:"bytes,7,opt,name=style,proto3" json:"style,omitempty"`
-	Seed                     *int64                 `protobuf:"varint,8,opt,name=seed,proto3,oneof" json:"seed,omitempty"`
-	ReferenceImages          []string               `protobuf:"bytes,9,rep,name=reference_images,json=referenceImages,proto3" json:"reference_images,omitempty"`
-	Mask                     string                 `protobuf:"bytes,10,opt,name=mask,proto3" json:"mask,omitempty"`
-	ResponseFormat           string                 `protobuf:"bytes,11,opt,name=response_format,json=responseFormat,proto3" json:"response_format,omitempty"`
-	ReferenceImageArtifactId string                 `protobuf:"bytes,12,opt,name=reference_image_artifact_id,json=referenceImageArtifactId,proto3" json:"reference_image_artifact_id,omitempty"`
-	MaskArtifactId           string                 `protobuf:"bytes,13,opt,name=mask_artifact_id,json=maskArtifactId,proto3" json:"mask_artifact_id,omitempty"`
-	Strength                 *float32               `protobuf:"fixed32,14,opt,name=strength,proto3,oneof" json:"strength,omitempty"`
-	Complexity               string                 `protobuf:"bytes,15,opt,name=complexity,proto3" json:"complexity,omitempty"`
-	OutputFormat             string                 `protobuf:"bytes,16,opt,name=output_format,json=outputFormat,proto3" json:"output_format,omitempty"`
-	Markup                   string                 `protobuf:"bytes,17,opt,name=markup,proto3" json:"markup,omitempty"`
-	MarkupArtifactId         string                 `protobuf:"bytes,18,opt,name=markup_artifact_id,json=markupArtifactId,proto3" json:"markup_artifact_id,omitempty"`
-	FrameCount               *int32                 `protobuf:"varint,19,opt,name=frame_count,json=frameCount,proto3,oneof" json:"frame_count,omitempty"`
-	FrameDurationMs          *int32                 `protobuf:"varint,20,opt,name=frame_duration_ms,json=frameDurationMs,proto3,oneof" json:"frame_duration_ms,omitempty"`
-	ControlImage             *ImageControlInput     `protobuf:"bytes,21,opt,name=control_image,json=controlImage,proto3" json:"control_image,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"open.v1"`
+	Prompt                    string                 `protobuf:"bytes,1,opt,name=prompt,proto3" json:"prompt,omitempty"`
+	NegativePrompt            string                 `protobuf:"bytes,2,opt,name=negative_prompt,json=negativePrompt,proto3" json:"negative_prompt,omitempty"`
+	N                         *int32                 `protobuf:"varint,3,opt,name=n,proto3,oneof" json:"n,omitempty"`
+	Size                      string                 `protobuf:"bytes,4,opt,name=size,proto3" json:"size,omitempty"`
+	AspectRatio               string                 `protobuf:"bytes,5,opt,name=aspect_ratio,json=aspectRatio,proto3" json:"aspect_ratio,omitempty"`
+	Quality                   string                 `protobuf:"bytes,6,opt,name=quality,proto3" json:"quality,omitempty"`
+	Style                     string                 `protobuf:"bytes,7,opt,name=style,proto3" json:"style,omitempty"`
+	Seed                      *int64                 `protobuf:"varint,8,opt,name=seed,proto3,oneof" json:"seed,omitempty"`
+	ReferenceImages           []string               `protobuf:"bytes,9,rep,name=reference_images,json=referenceImages,proto3" json:"reference_images,omitempty"`
+	Mask                      string                 `protobuf:"bytes,10,opt,name=mask,proto3" json:"mask,omitempty"`
+	ResponseFormat            string                 `protobuf:"bytes,11,opt,name=response_format,json=responseFormat,proto3" json:"response_format,omitempty"`
+	ReferenceImageArtifactId  string                 `protobuf:"bytes,12,opt,name=reference_image_artifact_id,json=referenceImageArtifactId,proto3" json:"reference_image_artifact_id,omitempty"`
+	MaskArtifactId            string                 `protobuf:"bytes,13,opt,name=mask_artifact_id,json=maskArtifactId,proto3" json:"mask_artifact_id,omitempty"`
+	Strength                  *float32               `protobuf:"fixed32,14,opt,name=strength,proto3,oneof" json:"strength,omitempty"`
+	Complexity                string                 `protobuf:"bytes,15,opt,name=complexity,proto3" json:"complexity,omitempty"`
+	OutputFormat              string                 `protobuf:"bytes,16,opt,name=output_format,json=outputFormat,proto3" json:"output_format,omitempty"`
+	Markup                    string                 `protobuf:"bytes,17,opt,name=markup,proto3" json:"markup,omitempty"`
+	MarkupArtifactId          string                 `protobuf:"bytes,18,opt,name=markup_artifact_id,json=markupArtifactId,proto3" json:"markup_artifact_id,omitempty"`
+	FrameCount                *int32                 `protobuf:"varint,19,opt,name=frame_count,json=frameCount,proto3,oneof" json:"frame_count,omitempty"`
+	FrameDurationMs           *int32                 `protobuf:"varint,20,opt,name=frame_duration_ms,json=frameDurationMs,proto3,oneof" json:"frame_duration_ms,omitempty"`
+	ControlImage              *ImageControlInput     `protobuf:"bytes,21,opt,name=control_image,json=controlImage,proto3" json:"control_image,omitempty"`
+	ReferenceImageArtifactIds []string               `protobuf:"bytes,22,rep,name=reference_image_artifact_ids,json=referenceImageArtifactIds,proto3" json:"reference_image_artifact_ids,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *ImageGenerateScenarioSpec) Reset() {
@@ -4513,6 +4514,13 @@ func (x *ImageGenerateScenarioSpec) GetFrameDurationMs() int32 {
 func (x *ImageGenerateScenarioSpec) GetControlImage() *ImageControlInput {
 	if x != nil {
 		return x.ControlImage
+	}
+	return nil
+}
+
+func (x *ImageGenerateScenarioSpec) GetReferenceImageArtifactIds() []string {
+	if x != nil {
+		return x.ReferenceImageArtifactIds
 	}
 	return nil
 }
@@ -11606,30 +11614,31 @@ func (x *LocalAppTextEmbedScenarioSpec) GetPurpose() TextEmbedPurpose {
 }
 
 type LocalAppImageGenerateScenarioSpec struct {
-	state                    protoimpl.MessageState `protogen:"open.v1"`
-	Prompt                   string                 `protobuf:"bytes,1,opt,name=prompt,proto3" json:"prompt,omitempty"`
-	NegativePrompt           string                 `protobuf:"bytes,2,opt,name=negative_prompt,json=negativePrompt,proto3" json:"negative_prompt,omitempty"`
-	N                        *int32                 `protobuf:"varint,3,opt,name=n,proto3,oneof" json:"n,omitempty"`
-	Size                     string                 `protobuf:"bytes,4,opt,name=size,proto3" json:"size,omitempty"`
-	AspectRatio              string                 `protobuf:"bytes,5,opt,name=aspect_ratio,json=aspectRatio,proto3" json:"aspect_ratio,omitempty"`
-	Quality                  string                 `protobuf:"bytes,6,opt,name=quality,proto3" json:"quality,omitempty"`
-	Style                    string                 `protobuf:"bytes,7,opt,name=style,proto3" json:"style,omitempty"`
-	Seed                     *int64                 `protobuf:"varint,8,opt,name=seed,proto3,oneof" json:"seed,omitempty"`
-	ReferenceImages          []string               `protobuf:"bytes,9,rep,name=reference_images,json=referenceImages,proto3" json:"reference_images,omitempty"`
-	Mask                     string                 `protobuf:"bytes,10,opt,name=mask,proto3" json:"mask,omitempty"`
-	ResponseFormat           string                 `protobuf:"bytes,11,opt,name=response_format,json=responseFormat,proto3" json:"response_format,omitempty"`
-	ReferenceImageArtifactId string                 `protobuf:"bytes,12,opt,name=reference_image_artifact_id,json=referenceImageArtifactId,proto3" json:"reference_image_artifact_id,omitempty"`
-	MaskArtifactId           string                 `protobuf:"bytes,13,opt,name=mask_artifact_id,json=maskArtifactId,proto3" json:"mask_artifact_id,omitempty"`
-	Strength                 *float32               `protobuf:"fixed32,14,opt,name=strength,proto3,oneof" json:"strength,omitempty"`
-	Complexity               string                 `protobuf:"bytes,15,opt,name=complexity,proto3" json:"complexity,omitempty"`
-	OutputFormat             string                 `protobuf:"bytes,16,opt,name=output_format,json=outputFormat,proto3" json:"output_format,omitempty"`
-	Markup                   string                 `protobuf:"bytes,17,opt,name=markup,proto3" json:"markup,omitempty"`
-	MarkupArtifactId         string                 `protobuf:"bytes,18,opt,name=markup_artifact_id,json=markupArtifactId,proto3" json:"markup_artifact_id,omitempty"`
-	FrameCount               *int32                 `protobuf:"varint,19,opt,name=frame_count,json=frameCount,proto3,oneof" json:"frame_count,omitempty"`
-	FrameDurationMs          *int32                 `protobuf:"varint,20,opt,name=frame_duration_ms,json=frameDurationMs,proto3,oneof" json:"frame_duration_ms,omitempty"`
-	ControlImage             *ImageControlInput     `protobuf:"bytes,21,opt,name=control_image,json=controlImage,proto3" json:"control_image,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	state                     protoimpl.MessageState `protogen:"open.v1"`
+	Prompt                    string                 `protobuf:"bytes,1,opt,name=prompt,proto3" json:"prompt,omitempty"`
+	NegativePrompt            string                 `protobuf:"bytes,2,opt,name=negative_prompt,json=negativePrompt,proto3" json:"negative_prompt,omitempty"`
+	N                         *int32                 `protobuf:"varint,3,opt,name=n,proto3,oneof" json:"n,omitempty"`
+	Size                      string                 `protobuf:"bytes,4,opt,name=size,proto3" json:"size,omitempty"`
+	AspectRatio               string                 `protobuf:"bytes,5,opt,name=aspect_ratio,json=aspectRatio,proto3" json:"aspect_ratio,omitempty"`
+	Quality                   string                 `protobuf:"bytes,6,opt,name=quality,proto3" json:"quality,omitempty"`
+	Style                     string                 `protobuf:"bytes,7,opt,name=style,proto3" json:"style,omitempty"`
+	Seed                      *int64                 `protobuf:"varint,8,opt,name=seed,proto3,oneof" json:"seed,omitempty"`
+	ReferenceImages           []string               `protobuf:"bytes,9,rep,name=reference_images,json=referenceImages,proto3" json:"reference_images,omitempty"`
+	Mask                      string                 `protobuf:"bytes,10,opt,name=mask,proto3" json:"mask,omitempty"`
+	ResponseFormat            string                 `protobuf:"bytes,11,opt,name=response_format,json=responseFormat,proto3" json:"response_format,omitempty"`
+	ReferenceImageArtifactId  string                 `protobuf:"bytes,12,opt,name=reference_image_artifact_id,json=referenceImageArtifactId,proto3" json:"reference_image_artifact_id,omitempty"`
+	MaskArtifactId            string                 `protobuf:"bytes,13,opt,name=mask_artifact_id,json=maskArtifactId,proto3" json:"mask_artifact_id,omitempty"`
+	Strength                  *float32               `protobuf:"fixed32,14,opt,name=strength,proto3,oneof" json:"strength,omitempty"`
+	Complexity                string                 `protobuf:"bytes,15,opt,name=complexity,proto3" json:"complexity,omitempty"`
+	OutputFormat              string                 `protobuf:"bytes,16,opt,name=output_format,json=outputFormat,proto3" json:"output_format,omitempty"`
+	Markup                    string                 `protobuf:"bytes,17,opt,name=markup,proto3" json:"markup,omitempty"`
+	MarkupArtifactId          string                 `protobuf:"bytes,18,opt,name=markup_artifact_id,json=markupArtifactId,proto3" json:"markup_artifact_id,omitempty"`
+	FrameCount                *int32                 `protobuf:"varint,19,opt,name=frame_count,json=frameCount,proto3,oneof" json:"frame_count,omitempty"`
+	FrameDurationMs           *int32                 `protobuf:"varint,20,opt,name=frame_duration_ms,json=frameDurationMs,proto3,oneof" json:"frame_duration_ms,omitempty"`
+	ControlImage              *ImageControlInput     `protobuf:"bytes,21,opt,name=control_image,json=controlImage,proto3" json:"control_image,omitempty"`
+	ReferenceImageArtifactIds []string               `protobuf:"bytes,22,rep,name=reference_image_artifact_ids,json=referenceImageArtifactIds,proto3" json:"reference_image_artifact_ids,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *LocalAppImageGenerateScenarioSpec) Reset() {
@@ -11805,6 +11814,13 @@ func (x *LocalAppImageGenerateScenarioSpec) GetFrameDurationMs() int32 {
 func (x *LocalAppImageGenerateScenarioSpec) GetControlImage() *ImageControlInput {
 	if x != nil {
 		return x.ControlImage
+	}
+	return nil
+}
+
+func (x *LocalAppImageGenerateScenarioSpec) GetReferenceImageArtifactIds() []string {
+	if x != nil {
+		return x.ReferenceImageArtifactIds
 	}
 	return nil
 }
@@ -18485,7 +18501,7 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x11image_artifact_id\x18\x01 \x01(\tR\x0fimageArtifactId\x125\n" +
 	"\x04type\x18\x02 \x01(\x0e2!.nimi.runtime.v1.ImageControlTypeR\x04type\x12\x1f\n" +
 	"\bstrength\x18\x03 \x01(\x02H\x00R\bstrength\x88\x01\x01B\v\n" +
-	"\t_strength\"\xce\x06\n" +
+	"\t_strength\"\x8f\a\n" +
 	"\x19ImageGenerateScenarioSpec\x12\x16\n" +
 	"\x06prompt\x18\x01 \x01(\tR\x06prompt\x12'\n" +
 	"\x0fnegative_prompt\x18\x02 \x01(\tR\x0enegativePrompt\x12\x11\n" +
@@ -18511,7 +18527,8 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\vframe_count\x18\x13 \x01(\x05H\x03R\n" +
 	"frameCount\x88\x01\x01\x12/\n" +
 	"\x11frame_duration_ms\x18\x14 \x01(\x05H\x04R\x0fframeDurationMs\x88\x01\x01\x12G\n" +
-	"\rcontrol_image\x18\x15 \x01(\v2\".nimi.runtime.v1.ImageControlInputR\fcontrolImageB\x04\n" +
+	"\rcontrol_image\x18\x15 \x01(\v2\".nimi.runtime.v1.ImageControlInputR\fcontrolImage\x12?\n" +
+	"\x1creference_image_artifact_ids\x18\x16 \x03(\tR\x19referenceImageArtifactIdsB\x04\n" +
 	"\x02_nB\a\n" +
 	"\x05_seedB\v\n" +
 	"\t_strengthB\x0e\n" +
@@ -19080,7 +19097,7 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"dimensions\x18\x02 \x01(\rH\x00R\n" +
 	"dimensions\x88\x01\x01\x12;\n" +
 	"\apurpose\x18\x03 \x01(\x0e2!.nimi.runtime.v1.TextEmbedPurposeR\apurposeB\r\n" +
-	"\v_dimensions\"\xd6\x06\n" +
+	"\v_dimensions\"\x97\a\n" +
 	"!LocalAppImageGenerateScenarioSpec\x12\x16\n" +
 	"\x06prompt\x18\x01 \x01(\tR\x06prompt\x12'\n" +
 	"\x0fnegative_prompt\x18\x02 \x01(\tR\x0enegativePrompt\x12\x11\n" +
@@ -19106,7 +19123,8 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\vframe_count\x18\x13 \x01(\x05H\x03R\n" +
 	"frameCount\x88\x01\x01\x12/\n" +
 	"\x11frame_duration_ms\x18\x14 \x01(\x05H\x04R\x0fframeDurationMs\x88\x01\x01\x12G\n" +
-	"\rcontrol_image\x18\x15 \x01(\v2\".nimi.runtime.v1.ImageControlInputR\fcontrolImageB\x04\n" +
+	"\rcontrol_image\x18\x15 \x01(\v2\".nimi.runtime.v1.ImageControlInputR\fcontrolImage\x12?\n" +
+	"\x1creference_image_artifact_ids\x18\x16 \x03(\tR\x19referenceImageArtifactIdsB\x04\n" +
 	"\x02_nB\a\n" +
 	"\x05_seedB\v\n" +
 	"\t_strengthB\x0e\n" +

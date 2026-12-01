@@ -34,31 +34,32 @@ const (
 // an exact Connector custody record; credential material stays in the
 // request-scoped Remote ExecutionHost opening point.
 type cloudResolvedAssembly struct {
-	ImageMarkupReference *nimillm.CapturedMediaReference       `json:"image_markup_reference,omitempty"`
-	ImageMaskReference   *nimillm.CapturedMediaReference       `json:"image_mask_reference,omitempty"`
-	VideoMediaReferences []nimillm.CloudVideoMediaReference    `json:"video_media_references,omitempty"`
-	MusicVideoReference  *nimillm.MusicReferenceVideo          `json:"music_video_reference,omitempty"`
-	ImageReference       *nimillm.CapturedMediaReference       `json:"image_reference,omitempty"`
-	MusicReference       *nimillm.MusicReferenceAudio          `json:"music_reference,omitempty"`
-	EmbeddingDimension   int                                   `json:"embedding_dimension,omitempty"`
-	EmbeddingProtocol    capabilitydriver.CloudEmbedProtocol   `json:"embedding_protocol,omitempty"`
-	AIConfigRevision     uint64                                `json:"ai_config_revision,omitempty"`
-	Version              int                                   `json:"version"`
-	RequestKind          string                                `json:"request_kind"`
-	CapabilityContract   string                                `json:"capability_contract"`
-	Implementation       json.RawMessage                       `json:"implementation"`
-	ProviderModelTarget  json.RawMessage                       `json:"provider_model_target"`
-	Connector            connector.ConnectorRecord             `json:"connector"`
-	CredentialCustodyRef string                                `json:"credential_custody_ref"`
-	Defaults             json.RawMessage                       `json:"defaults,omitempty"`
-	Request              json.RawMessage                       `json:"request"`
-	ExecutionMode        runtimev1.ExecutionMode               `json:"execution_mode"`
-	MediaStreamMode      capabilitydriver.CloudMediaStreamMode `json:"media_stream_mode,omitempty"`
-	TraceID              string                                `json:"trace_id"`
-	AppID                string                                `json:"app_id"`
-	AccountID            string                                `json:"account_id"`
-	VoiceWorkflow        *cloudVoiceWorkflowCapture            `json:"voice_workflow,omitempty"`
-	TextBehaviorAdapter  *cloudTextBehaviorAdapterCapture      `json:"text_behavior_adapter,omitempty"`
+	ImageMarkupReference   *nimillm.CapturedMediaReference       `json:"image_markup_reference,omitempty"`
+	ImageMaskReference     *nimillm.CapturedMediaReference       `json:"image_mask_reference,omitempty"`
+	VideoMediaReferences   []nimillm.CloudVideoMediaReference    `json:"video_media_references,omitempty"`
+	MusicVideoReference    *nimillm.MusicReferenceVideo          `json:"music_video_reference,omitempty"`
+	OrderedImageReferences []nimillm.CapturedMediaReference      `json:"ordered_image_references,omitempty"`
+	ImageReference         *nimillm.CapturedMediaReference       `json:"image_reference,omitempty"`
+	MusicReference         *nimillm.MusicReferenceAudio          `json:"music_reference,omitempty"`
+	EmbeddingDimension     int                                   `json:"embedding_dimension,omitempty"`
+	EmbeddingProtocol      capabilitydriver.CloudEmbedProtocol   `json:"embedding_protocol,omitempty"`
+	AIConfigRevision       uint64                                `json:"ai_config_revision,omitempty"`
+	Version                int                                   `json:"version"`
+	RequestKind            string                                `json:"request_kind"`
+	CapabilityContract     string                                `json:"capability_contract"`
+	Implementation         json.RawMessage                       `json:"implementation"`
+	ProviderModelTarget    json.RawMessage                       `json:"provider_model_target"`
+	Connector              connector.ConnectorRecord             `json:"connector"`
+	CredentialCustodyRef   string                                `json:"credential_custody_ref"`
+	Defaults               json.RawMessage                       `json:"defaults,omitempty"`
+	Request                json.RawMessage                       `json:"request"`
+	ExecutionMode          runtimev1.ExecutionMode               `json:"execution_mode"`
+	MediaStreamMode        capabilitydriver.CloudMediaStreamMode `json:"media_stream_mode,omitempty"`
+	TraceID                string                                `json:"trace_id"`
+	AppID                  string                                `json:"app_id"`
+	AccountID              string                                `json:"account_id"`
+	VoiceWorkflow          *cloudVoiceWorkflowCapture            `json:"voice_workflow,omitempty"`
+	TextBehaviorAdapter    *cloudTextBehaviorAdapterCapture      `json:"text_behavior_adapter,omitempty"`
 }
 
 type cloudVoiceWorkflowCapture struct {
@@ -358,6 +359,14 @@ func validateCloudResolvedAssemblyRequest(assembly *cloudResolvedAssembly, provi
 			}
 			if err := nimillm.ValidateCloudVideoMediaReferences(provider, providerModelID, request.GetSpec().GetVideoGenerate(), assembly.VideoMediaReferences); err != nil {
 				return fmt.Errorf("Cloud video image capture invalid: %w", err)
+			}
+		}
+		if len(assembly.OrderedImageReferences) > 0 || len(imageSpec.GetReferenceImageArtifactIds()) > 0 && assembly.CredentialCustodyRef != "" {
+			if provider != "gemini" || !capabilitydriver.SupportsGeminiOwnedImageSet(providerModelID, len(imageSpec.GetReferenceImageArtifactIds())) {
+				return fmt.Errorf("ordered image capture has no exact adapter")
+			}
+			if err := nimillm.ValidateGeminiOwnedImageSet(imageSpec, assembly.OrderedImageReferences); err != nil {
+				return fmt.Errorf("invalid ordered image capture: %w", err)
 			}
 		}
 		if mask := assembly.ImageMaskReference; mask != nil {

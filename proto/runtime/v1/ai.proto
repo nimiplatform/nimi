@@ -450,6 +450,7 @@ message ImageGenerateScenarioSpec {
   optional int32 frame_count = 19;
   optional int32 frame_duration_ms = 20;
   ImageControlInput control_image = 21;
+  repeated string reference_image_artifact_ids = 22;
 }
 
 message VideoGenerateScenarioSpec {
@@ -1340,6 +1341,7 @@ message LocalAppImageGenerateScenarioSpec {
   optional int32 frame_count = 19;
   optional int32 frame_duration_ms = 20;
   ImageControlInput control_image = 21;
+  repeated string reference_image_artifact_ids = 22;
 }
 
 message ExecuteLocalAppScenarioRequest {

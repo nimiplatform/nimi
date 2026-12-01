@@ -298,6 +298,25 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 		}
 	}
 	// @nimi-authority: rule.nimi.runtime.ai-provider.gemini-owned-image-reference
+	var orderedImageReferences []nimillm.CapturedMediaReference
+	if spec := effectiveRequest.GetSpec().GetImageGenerate(); len(spec.GetReferenceImageArtifactIds()) > 0 {
+		// The native JSON request includes base64 for every image. Bound custody reads cumulatively.
+		remaining := int64(nimillm.GeminiImagePayloadMaxBytes / 4 * 3)
+		for _, id := range spec.GetReferenceImageArtifactIds() {
+			payload, mimeType, err := s.resolveOwnedMediaArtifactBytes(ctx, effectiveRequest.GetHead(), id, "image/", remaining)
+			if err != nil {
+				return nil, err
+			}
+			remaining -= int64(len(payload))
+			digest := sha256.Sum256(payload)
+			orderedImageReferences = append(orderedImageReferences, nimillm.CapturedMediaReference{
+				ArtifactID: id, MIMEType: mimeType, Bytes: payload, SHA256: hex.EncodeToString(digest[:]),
+			})
+		}
+		if err := nimillm.ValidateGeminiOwnedImageSet(spec, orderedImageReferences); err != nil {
+			return nil, err
+		}
+	}
 	var imageReference *nimillm.CapturedMediaReference
 	if spec := effectiveRequest.GetSpec().GetImageGenerate(); spec != nil && spec.GetReferenceImageArtifactId() != "" {
 		payload, mimeType, captureErr := s.resolveOwnedMediaArtifactBytes(ctx, effectiveRequest.GetHead(), spec.GetReferenceImageArtifactId(), "image/", 32<<20)
@@ -458,6 +477,7 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 	effective.resolvedAssembly.MusicReference = musicReference
 	effective.resolvedAssembly.MusicVideoReference = musicVideo
 	effective.resolvedAssembly.ImageReference = imageReference
+	effective.resolvedAssembly.OrderedImageReferences = orderedImageReferences
 	effective.resolvedAssembly.ImageMaskReference = imageMask
 	effective.resolvedAssembly.ImageMarkupReference = imageMarkup
 	effective.resolvedAssembly.VideoMediaReferences = videoImages
@@ -610,6 +630,7 @@ func (s *Service) executeCapturedCloudMedia(ctx context.Context, effective *clou
 		ctx = nimillm.WithMusicReferenceAudio(ctx, effective.resolvedAssembly.MusicReference)
 		ctx = nimillm.WithMusicReferenceVideo(ctx, effective.resolvedAssembly.MusicVideoReference)
 		ctx = nimillm.WithImageReference(ctx, effective.resolvedAssembly.ImageReference)
+		ctx = nimillm.WithOrderedImageReferences(ctx, effective.resolvedAssembly.OrderedImageReferences)
 		ctx = nimillm.WithImageMaskReference(ctx, effective.resolvedAssembly.ImageMaskReference)
 		ctx = nimillm.WithImageMarkupReference(ctx, effective.resolvedAssembly.ImageMarkupReference)
 		ctx = nimillm.WithCloudVideoMediaReferences(ctx, effective.resolvedAssembly.VideoMediaReferences)

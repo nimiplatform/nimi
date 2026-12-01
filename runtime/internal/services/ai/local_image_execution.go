@@ -299,6 +299,9 @@ func requireSelectedImageRequestFeatures(spec *runtimev1.ImageGenerateScenarioSp
 	if spec == nil {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
+	if len(spec.GetReferenceImageArtifactIds()) > 0 {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+	}
 	var configured []string
 	isSDXL := false
 	if selected != nil {

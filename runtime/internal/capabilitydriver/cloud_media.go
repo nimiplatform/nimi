@@ -598,6 +598,9 @@ func (d providerCloudMediaDriver) MapRequest(target CloudMediaTarget, request *r
 	if err := validateCloudMediaMappedRequest(mapped); err != nil {
 		return nil, err
 	}
+	if spec := mapped.GetSpec().GetImageGenerate(); len(spec.GetReferenceImageArtifactIds()) > 0 && d.provider != "gemini" {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+	}
 	if d.provider == "google_cloud_tts" {
 		if err := validateGoogleCloudTTSRequest(mapped, target.providerModelID, streamMode); err != nil {
 			return nil, err

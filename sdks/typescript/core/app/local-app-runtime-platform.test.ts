@@ -2064,6 +2064,7 @@ test('image runner preserves new controls through the Runtime-to-protected-App c
   } });
   const runtime = { ai: createNimiLocalAppRuntimeScenarioJobClient(client.ai) };
   const controls = [
+    { referenceImageArtifactIds: ['second-selected', 'first-selected'] },
     { referenceImageArtifactId: 'source', complexity: 'high' as const, outputFormat: 'svg' as const },
     { referenceImageArtifactId: 'source', markupArtifactId: 'overlay', complexity: 'low' as const, outputFormat: 'webp' as const },
     { outputFormat: 'gif' as const, frameCount: 64, frameDurationMs: 36 },
@@ -2072,7 +2073,7 @@ test('image runner preserves new controls through the Runtime-to-protected-App c
     await assert.rejects(runNimiRuntimeImageGeneration({ runtime, head: { appId: 'app.test' }, prompt: 'image test', requestId: 'image-test-request', idempotencyKey: 'image-test-key', ...value }), isTypedOwnerUnavailable);
   }
   for (let i = 0; i < controls.length; i++) {
-    for (const [key, value] of Object.entries(controls[i]!)) assert.equal(captured[i]![key], value, `lost ${key}`);
+    for (const [key, value] of Object.entries(controls[i]!)) assert.deepEqual(captured[i]![key], value, `lost ${key}`);
   }
 });
 
@@ -2095,6 +2096,12 @@ test('local-app image generation admits one artifact custody carrier and rejects
     () => jobs.submit({ ...spec, referenceImageArtifactId: ' artifact-image-source-1 ' }),
     (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_INPUT_INVALID',
   );
+  for (const ids of [[], ['one'], ['ok', ''], Array(15).fill('ref')]) {
+    await assert.rejects(jobs.submit({ ...spec, referenceImageArtifactId: '', referenceImageArtifactIds: ids }),
+      (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_INPUT_INVALID');
+  }
+  await assert.rejects(jobs.submit({ ...spec, referenceImageArtifactIds: ['a', 'b'] }),
+    (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_INPUT_INVALID');
   assert.deepEqual(calls, ['ai.scenarioJobs.submit']);
 });
 

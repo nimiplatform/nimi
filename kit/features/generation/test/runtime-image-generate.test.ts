@@ -108,6 +108,15 @@ function input(client: NimiRuntimeScenarioJobClient, overrides: Partial<RuntimeI
 }
 
 describe('runRuntimeImageGenerate', () => {
+  it('retains the selected order of owned reference images', async () => {
+    const fake = fakeClient({ events: [imageJob(ScenarioJobStatus.COMPLETED)] });
+    const result = await runRuntimeImageGenerate(input(fake.client, { referenceImageArtifactIds: ['foreground', 'background'] }));
+    expect(result.ok).toBe(true);
+    expect(fake.submitScenarioJob.mock.calls[0]![0].spec?.spec).toMatchObject({
+      oneofKind: 'imageGenerate', imageGenerate: { referenceImageArtifactIds: ['foreground', 'background'] },
+    });
+  });
+
   it('submits an owner-driven image job and projects a hosted artifact', async () => {
     const hosted = imageArtifact({
       uri: 'https://cdn.example.test/image.png',

@@ -1571,7 +1571,7 @@ function validateMusicSpec(value: Record<string, unknown>, command: string): voi
 function validateImageSpec(value: Record<string, unknown>, command: string): void {
   assertAllowedKeys(
     value,
-    ['type', 'prompt', 'negativePrompt', 'n', 'size', 'aspectRatio', 'quality', 'style', 'seed', 'referenceImages', 'referenceImageArtifactId', 'mask', 'responseFormat', 'maskArtifactId', 'strength', 'complexity', 'outputFormat', 'markup', 'markupArtifactId', 'frameCount', 'frameDurationMs', 'controlImage'],
+    ['type', 'prompt', 'negativePrompt', 'n', 'size', 'aspectRatio', 'quality', 'style', 'seed', 'referenceImages', 'referenceImageArtifactId', 'referenceImageArtifactIds', 'mask', 'responseFormat', 'maskArtifactId', 'strength', 'complexity', 'outputFormat', 'markup', 'markupArtifactId', 'frameCount', 'frameDurationMs', 'controlImage'],
     ['type', 'prompt', 'negativePrompt', 'size', 'aspectRatio', 'quality', 'style', 'referenceImages', 'referenceImageArtifactId', 'mask', 'responseFormat'],
     command,
   );
@@ -1599,6 +1599,15 @@ function validateImageSpec(value: Record<string, unknown>, command: string): voi
     'referenceImageArtifactId',
     command,
   );
+  if (value.referenceImageArtifactIds !== undefined) {
+    const ids = value.referenceImageArtifactIds;
+    if (!Array.isArray(ids) || ids.length < 2 || ids.length > 14 || referenceImageArtifactId || value.referenceImages.length) {
+      throw invalidPayload(command, 'ordered image references require 2 to 14 owned images and no other reference carrier');
+    }
+    for (const id of ids) {
+      if (!optionalBoundedIdentifier(id, 'referenceImageArtifactIds', command)) throw invalidPayload(command, 'empty image reference');
+    }
+  }
   if (referenceImageArtifactId !== '' && value.referenceImages.length !== 0) {
     throw invalidPayload(command, 'image reference carriers are mutually exclusive');
   }

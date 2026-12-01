@@ -350,3 +350,12 @@ func putImageArtifactRecordForTest(
 		t.Fatalf("put image artifact %q: %v", artifactID, err)
 	}
 }
+
+func TestOrderedImageReferencesRequireAnAdmittedExecutionPath(t *testing.T) {
+	spec := &runtimev1.ImageGenerateScenarioSpec{Prompt: "combine images", ReferenceImageArtifactIds: []string{"front", "back"}}
+	err := requireSelectedImageRequestFeatures(spec, &localexecution.SelectedLocalExecution{RecipeID: "qwen-image-edit-2511", ConfiguredFeatures: []string{aicapabilities.FeatureInputImage}})
+	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+	req := &runtimev1.SubmitScenarioJobRequest{ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{ImageGenerate: spec}}}
+	err = rejectForbiddenExternalMediaRequestInputs(req)
+	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+}

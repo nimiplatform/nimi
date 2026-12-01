@@ -3,7 +3,9 @@ package nimillm
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"image"
 	"image/png"
@@ -64,5 +66,40 @@ func TestNanoBanana21NativeSizeAndDecodedOutputContract(t *testing.T) {
 	reason, _ := grpcerr.ExtractReasonCode(err)
 	if reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID || len(artifacts) != 0 {
 		t.Fatal("invalid image published")
+	}
+}
+
+func TestGeminiDispatchUsesBothOwnedImagesInOrder(t *testing.T) {
+	ids := []string{"source-A", "source-B"}
+	refs := make([]CapturedMediaReference, len(ids))
+	for i, id := range ids {
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, image.NewGray(image.Rect(0, 0, i+1, 2))); err != nil {
+			t.Fatal(err)
+		}
+		digest := sha256.Sum256(buf.Bytes())
+		refs[i] = CapturedMediaReference{ArtifactID: id, Bytes: buf.Bytes(), MIMEType: "image/png", SHA256: hex.EncodeToString(digest[:])}
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := decodeJSONBodyForBackendMediaTest(t, r)
+		parts := body["contents"].([]any)[0].(map[string]any)["parts"].([]any)
+		if len(parts) != 3 || parts[0].(map[string]any)["text"] != "combine" {
+			t.Errorf("wrong Gemini part sequence")
+			w.WriteHeader(400)
+			return
+		}
+		for i, reference := range refs {
+			inline := parts[i+1].(map[string]any)["inlineData"].(map[string]any)
+			if inline["data"] != base64.StdEncoding.EncodeToString(reference.Bytes) || inline["mimeType"] != "image/png" {
+				t.Errorf("changed reference %d", i)
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"candidates": []any{map[string]any{"finishReason": "STOP", "content": map[string]any{"parts": []any{parts[1]}}}}})
+	}))
+	defer server.Close()
+	req := &runtimev1.SubmitScenarioJobRequest{ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "combine", ReferenceImageArtifactIds: ids}}}}
+	artifacts, _, _, err := ExecuteGeminiImageGenerateContent(WithOrderedImageReferences(context.Background(), refs), MediaAdapterConfig{BaseURL: server.URL + "/v1beta", AllowLoopbackEndpoint: true, APIKey: "fixture"}, req, "gemini-3.1-flash-image")
+	if err != nil || len(artifacts) != 1 {
+		t.Fatalf("dispatch failed: %v", err)
 	}
 }

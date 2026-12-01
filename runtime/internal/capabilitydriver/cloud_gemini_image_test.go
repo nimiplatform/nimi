@@ -2,6 +2,8 @@ package capabilitydriver
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -108,5 +110,41 @@ func TestGeminiProImageAdmitsOnlyBoundedSingleImageModes(t *testing.T) {
 		if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
 			t.Fatalf("Pro Image unsupported combination reason=%v present=%v err=%v", reason, ok, err)
 		}
+	}
+}
+
+func TestOrderedImageReferenceDriverAdmission(t *testing.T) {
+	for _, tt := range []struct {
+		provider, model string
+		count           int
+		admitted        bool
+	}{
+		{"gemini", "gemini-nano-banana-2.1", 14, true},
+		{"gemini", "gemini-3.1-flash-image", 2, true},
+		{"gemini", "gemini-3.1-flash-lite-image", 14, true},
+		{"gemini", "gemini-3.1-flash-image", 15, false},
+		{"gemini", "gemini-3-pro-image", 2, false},
+		{"openai", "gpt-image-1.5", 2, false},
+	} {
+		t.Run(fmt.Sprintf("%s/%d", tt.model, tt.count), func(t *testing.T) {
+			driver, target := cloudMediaDriverTarget(t, tt.provider, tt.model, "image.generate")
+			ids := make([]string, tt.count)
+			for index := range ids {
+				ids[index] = fmt.Sprintf("owned-%d", tt.count-index)
+			}
+			mapped, err := driver.MapRequest(target, geminiImageRequest(&runtimev1.ImageGenerateScenarioSpec{Prompt: "combine", ReferenceImageArtifactIds: ids}), nil, CloudMediaStreamNone)
+			if tt.admitted {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := mapped.Request().GetSpec().GetImageGenerate().GetReferenceImageArtifactIds(); !slices.Equal(ids, got) {
+					t.Fatalf("ordered image refs: %v", got)
+				}
+				return
+			}
+			if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
+				t.Fatalf("unsupported target admitted or wrong reason: %v", err)
+			}
+		})
 	}
 }

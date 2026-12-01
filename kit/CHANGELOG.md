@@ -2,6 +2,10 @@
 
 # Changelog
 
+## 0.24.0-rc.24 — Ordered image references
+
+Image generation passes ordered `referenceImageArtifactIds` through its generation helper and supervised Electron carrier. Use SDK 0.24.0-rc.15, the matching protected-local native package and a Runtime with ordered image reference support.
+
 ## 0.24.0-rc.23 — Recoverable Hosted Web App sessions
 
 ### Hosted Web App sessions

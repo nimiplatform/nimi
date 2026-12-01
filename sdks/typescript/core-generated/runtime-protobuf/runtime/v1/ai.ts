@@ -774,6 +774,10 @@ export interface ImageGenerateScenarioSpec {
      * @generated from protobuf field: nimi.runtime.v1.ImageControlInput control_image = 21
      */
     controlImage?: ImageControlInput;
+    /**
+     * @generated from protobuf field: repeated string reference_image_artifact_ids = 22
+     */
+    referenceImageArtifactIds: string[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.VideoGenerateScenarioSpec
@@ -3087,6 +3091,10 @@ export interface LocalAppImageGenerateScenarioSpec {
      * @generated from protobuf field: nimi.runtime.v1.ImageControlInput control_image = 21
      */
     controlImage?: ImageControlInput;
+    /**
+     * @generated from protobuf field: repeated string reference_image_artifact_ids = 22
+     */
+    referenceImageArtifactIds: string[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ExecuteLocalAppScenarioRequest
@@ -8219,7 +8227,8 @@ class ImageGenerateScenarioSpec$Type extends MessageType<ImageGenerateScenarioSp
             { no: 18, name: "markup_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 19, name: "frame_count", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
             { no: 20, name: "frame_duration_ms", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
-            { no: 21, name: "control_image", kind: "message", T: () => ImageControlInput }
+            { no: 21, name: "control_image", kind: "message", T: () => ImageControlInput },
+            { no: 22, name: "reference_image_artifact_ids", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ImageGenerateScenarioSpec>): ImageGenerateScenarioSpec {
@@ -8239,6 +8248,7 @@ class ImageGenerateScenarioSpec$Type extends MessageType<ImageGenerateScenarioSp
         message.outputFormat = "";
         message.markup = "";
         message.markupArtifactId = "";
+        message.referenceImageArtifactIds = [];
         if (value !== undefined)
             reflectionMergePartial<ImageGenerateScenarioSpec>(this, message, value);
         return message;
@@ -8310,6 +8320,9 @@ class ImageGenerateScenarioSpec$Type extends MessageType<ImageGenerateScenarioSp
                     break;
                 case /* nimi.runtime.v1.ImageControlInput control_image */ 21:
                     message.controlImage = ImageControlInput.internalBinaryRead(reader, reader.uint32(), options, message.controlImage);
+                    break;
+                case /* repeated string reference_image_artifact_ids */ 22:
+                    message.referenceImageArtifactIds.push(reader.string());
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -8386,6 +8399,9 @@ class ImageGenerateScenarioSpec$Type extends MessageType<ImageGenerateScenarioSp
         /* nimi.runtime.v1.ImageControlInput control_image = 21; */
         if (message.controlImage)
             ImageControlInput.internalBinaryWrite(message.controlImage, writer.tag(21, WireType.LengthDelimited).fork(), options).join();
+        /* repeated string reference_image_artifact_ids = 22; */
+        for (let i = 0; i < message.referenceImageArtifactIds.length; i++)
+            writer.tag(22, WireType.LengthDelimited).string(message.referenceImageArtifactIds[i]);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -15190,7 +15206,8 @@ class LocalAppImageGenerateScenarioSpec$Type extends MessageType<LocalAppImageGe
             { no: 18, name: "markup_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 19, name: "frame_count", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
             { no: 20, name: "frame_duration_ms", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
-            { no: 21, name: "control_image", kind: "message", T: () => ImageControlInput }
+            { no: 21, name: "control_image", kind: "message", T: () => ImageControlInput },
+            { no: 22, name: "reference_image_artifact_ids", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<LocalAppImageGenerateScenarioSpec>): LocalAppImageGenerateScenarioSpec {
@@ -15210,6 +15227,7 @@ class LocalAppImageGenerateScenarioSpec$Type extends MessageType<LocalAppImageGe
         message.outputFormat = "";
         message.markup = "";
         message.markupArtifactId = "";
+        message.referenceImageArtifactIds = [];
         if (value !== undefined)
             reflectionMergePartial<LocalAppImageGenerateScenarioSpec>(this, message, value);
         return message;
@@ -15281,6 +15299,9 @@ class LocalAppImageGenerateScenarioSpec$Type extends MessageType<LocalAppImageGe
                     break;
                 case /* nimi.runtime.v1.ImageControlInput control_image */ 21:
                     message.controlImage = ImageControlInput.internalBinaryRead(reader, reader.uint32(), options, message.controlImage);
+                    break;
+                case /* repeated string reference_image_artifact_ids */ 22:
+                    message.referenceImageArtifactIds.push(reader.string());
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -15357,6 +15378,9 @@ class LocalAppImageGenerateScenarioSpec$Type extends MessageType<LocalAppImageGe
         /* nimi.runtime.v1.ImageControlInput control_image = 21; */
         if (message.controlImage)
             ImageControlInput.internalBinaryWrite(message.controlImage, writer.tag(21, WireType.LengthDelimited).fork(), options).join();
+        /* repeated string reference_image_artifact_ids = 22; */
+        for (let i = 0; i < message.referenceImageArtifactIds.length; i++)
+            writer.tag(22, WireType.LengthDelimited).string(message.referenceImageArtifactIds[i]);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
