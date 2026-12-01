@@ -237,6 +237,11 @@ export function AppsPanelView({
   };
 
   const loadedEntries = projection?.status === 'loaded' ? projection.entries : [];
+  const inventoryError = projection?.status === 'error'
+    ? { message: t('Apps.inventoryReadFailed'), detail: projection.detail }
+    : projection?.runtimeError
+      ? { message: t('Apps.lifecycleReadFailed'), detail: projection.runtimeError }
+      : null;
   // Ordinary discovery lists hide Catalog-only rows blocked by current policy;
   // the projection keeps them so detail and installed joins stay exact.
   const discoveryEntries = useMemo(() => hideBlockedDiscoveryEntries(loadedEntries), [loadedEntries]);
@@ -397,7 +402,6 @@ export function AppsPanelView({
         }}
         onOpenLocalEntry={(entryKey) => onCardAction(entryKey, 'details')}
         onOpenBundledZhiyu={openBundledZhiyu}
-        onRetry={onRetry}
         onKeyDown={handleRailKeyDown}
         downloadsFooter={downloads ? <RailDownloadsEntry downloads={downloads} onLeaveDownloads={onBack} /> : null}
       />
@@ -427,7 +431,6 @@ export function AppsPanelView({
         pendingActions={pendingActions}
         actionDispatcherFor={actionDispatcherFor}
         onLeaveDownloads={onBack}
-        onRetry={onRetry}
       />
     )
   ) : undefined;
@@ -435,6 +438,19 @@ export function AppsPanelView({
   return (
     <DesktopUnifiedStageLayout sidebar={sidebar}>
       <main className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
+        {!downloadsOnly && inventoryError && (
+          <div className="shrink-0 px-6 pt-4">
+            <AppsActionErrorAlert
+              testId="apps-inventory-error"
+              error={inventoryError}
+              action={(
+                <Button data-testid="apps-retry-projection" tone="secondary" size="sm" onClick={onRetry}>
+                  {t('Common.retry')}
+                </Button>
+              )}
+            />
+          </div>
+        )}
         {downloadsOnly && downloads && onViewDownloadApp && onRetryDownload ? (
           <AppsDownloadsView downloads={downloads} entries={loadedEntries} onViewApp={onViewDownloadApp} onRetry={onRetryDownload} />
         ) : publicDetailMode && unifiedDirectory && selectedProductSlug && destination && navigation && onRefreshInstallCatalog ? (
@@ -454,31 +470,24 @@ export function AppsPanelView({
             onBack={onBack}
           />
         ) : detailMode ? (
-          <>
-            {projection?.status === 'loaded' && projection.runtimeError ? (
-              <div className="shrink-0 px-6 pt-4">
-                <AppsActionErrorAlert testId="apps-runtime-error" error={{ message: t('Apps.lifecycleReadFailed'), detail: projection.runtimeError }} />
-              </div>
-            ) : null}
-            <AppsDetailView
-              entry={selectedEntry}
-              catalogUpdatedAtUnixMs={projection?.status === 'loaded' ? projection.catalogUpdatedAtUnixMs ?? null : null}
-              catalogRefreshInProgress={projection?.status === 'loaded' ? Boolean(projection.catalogRefreshInProgress) : false}
-              iconUrl={groups.find((group) => group.appId === selectedEntry.identity.appId)?.iconUrl ?? selectedEntry.iconUrl}
-              sourceEntries={sourceEntries}
-              requestedSection={requestedDetailSection}
-              navigationEntryKey={navigationEntryKey}
-              onBack={onBack}
-              onOpenEntry={(entryKey) => onCardAction(entryKey, 'details')}
-              onRemoveSource={(entryKey) => onCardAction(entryKey, 'remove')}
-              onAction={(action) => onCardAction(selectedEntry.identity.entryKey, action)}
-              activeAction={pendingActionForEntry(pendingActions, selectedEntry.identity.entryKey)}
-              actionsDisabled={appsActionsLocked(pendingActions, selectedEntry.identity.appId)}
-              actionError={actionError}
-              onAIConfigChanged={(result) => onAIConfigChanged(selectedEntry.identity.entryKey, result)}
-              readPackageInfo={readPackageInfo}
-            />
-          </>
+          <AppsDetailView
+            entry={selectedEntry}
+            catalogUpdatedAtUnixMs={projection?.status === 'loaded' ? projection.catalogUpdatedAtUnixMs ?? null : null}
+            catalogRefreshInProgress={projection?.status === 'loaded' ? Boolean(projection.catalogRefreshInProgress) : false}
+            iconUrl={groups.find((group) => group.appId === selectedEntry.identity.appId)?.iconUrl ?? selectedEntry.iconUrl}
+            sourceEntries={sourceEntries}
+            requestedSection={requestedDetailSection}
+            navigationEntryKey={navigationEntryKey}
+            onBack={onBack}
+            onOpenEntry={(entryKey) => onCardAction(entryKey, 'details')}
+            onRemoveSource={(entryKey) => onCardAction(entryKey, 'remove')}
+            onAction={(action) => onCardAction(selectedEntry.identity.entryKey, action)}
+            activeAction={pendingActionForEntry(pendingActions, selectedEntry.identity.entryKey)}
+            actionsDisabled={appsActionsLocked(pendingActions, selectedEntry.identity.appId)}
+            actionError={actionError}
+            onAIConfigChanged={(result) => onAIConfigChanged(selectedEntry.identity.entryKey, result)}
+            readPackageInfo={readPackageInfo}
+          />
         ) : (
           <AppsHome
             unifiedDirectory={unifiedDirectory}
@@ -554,7 +563,6 @@ function AppsRail({
   pendingActions,
   actionDispatcherFor,
   onLeaveDownloads,
-  onRetry,
 }: {
   readonly projection: DesktopAppsPanelProjection | null;
   readonly groupsCount: number;
@@ -577,7 +585,6 @@ function AppsRail({
   readonly pendingActions: readonly AppsPendingAction[];
   readonly actionDispatcherFor: (entryKey: string) => (action: AppCardActionId) => void;
   readonly onLeaveDownloads: () => void;
-  readonly onRetry: () => void;
 }): ReactElement {
   const { t } = useTranslation();
   const installedOnly = filterId === 'installed';
@@ -586,6 +593,7 @@ function AppsRail({
     () => (flatMode ? flatRestGroups : [...runningGroups, ...installedGroups, ...catalogGroups]),
     [flatMode, flatRestGroups, runningGroups, installedGroups, catalogGroups],
   );
+  const inventoryLoaded = projection?.status === 'loaded' && !projection.runtimeError;
   const selectedGroupVisible = flatGroups.some((group) => (
     group.entries.some((entry) => entry.identity.entryKey === selectedEntryKey)
   ));
@@ -669,20 +677,11 @@ function AppsRail({
               <div key={index} className="h-8 animate-pulse motion-reduce:animate-none rounded-lg bg-[color-mix(in_srgb,var(--nimi-surface-active)_64%,transparent)]" />
             ))}
           </div>
-        ) : projection.status === 'error' ? (
-          <div className="px-2 py-4">
-            <p role="alert" className="break-words text-xs leading-5 text-[var(--nimi-status-danger)]">
-              {t('Apps.error', { detail: projection.detail })}
-            </p>
-            <Button data-testid="apps-retry-projection" tone="secondary" size="sm" className="mt-3" onClick={onRetry}>
-              {t('Developer.developerModeRetry')}
-            </Button>
-          </div>
-        ) : projection.entries.length === 0 ? (
+        ) : inventoryLoaded && projection.entries.length === 0 ? (
           <p className="px-2 py-4 text-xs leading-5 text-[color:var(--nimi-text-muted)]">
             {t('Apps.sidebar.emptyHint')}
           </p>
-        ) : flatGroups.length === 0 ? (
+        ) : inventoryLoaded && flatGroups.length === 0 ? (
           <div className="px-2 py-6 text-center">
             <SearchX className="mx-auto h-5 w-5 text-[var(--nimi-text-muted)]" aria-hidden="true" />
             <p className="mt-2 text-xs leading-5 text-[color:var(--nimi-text-muted)]">{t('Apps.sidebar.noResultsDescription')}</p>
@@ -1087,10 +1086,6 @@ function AppsHome({
         <InlineAlert tone="info" data-testid="apps-choose-source">{sourceChoiceNotice}</InlineAlert>
       ) : null}
 
-      {projection?.status === 'loaded' && projection.runtimeError ? (
-        <AppsActionErrorAlert testId="apps-runtime-error" error={{ message: t('Apps.lifecycleReadFailed'), detail: projection.runtimeError }} />
-      ) : null}
-
       <AppsHomeBody
         unifiedDirectory={unifiedDirectory}
         loadedEntries={loadedEntries}
@@ -1171,7 +1166,7 @@ function AppsHomeBody({
   readonly onOpenDeveloperMode: () => void;
   readonly onImportLocal: () => void;
   readonly onFocusRailSearch: () => void;
-}): ReactElement {
+}): ReactElement | null {
   const { t, i18n } = useTranslation();
   const hasPublicCoverWall = Boolean(unifiedDirectory?.status === 'loaded' && unifiedDirectory.products.length > 0);
 
@@ -1226,37 +1221,23 @@ function AppsHomeBody({
     );
   }
 
-  if (projection?.status === 'error' && !hasPublicCoverWall) {
-    return (
-      <div>
-        <InlineAlert
-          tone="danger"
-          data-testid="apps-error"
-          action={(
-            <Button data-testid="apps-retry-projection" tone="secondary" size="sm" onClick={onRetry}>
-              {t('Developer.developerModeRetry')}
-            </Button>
-          )}
-        >
-          {t('Apps.error', { detail: projection.detail })}
-        </InlineAlert>
-      </div>
-    );
-  }
+  if (projection?.status === 'error' && !hasPublicCoverWall) return null;
 
   if (projection?.status === 'loaded' && projection.entries.length === 0 && !hasPublicCoverWall) {
     return (
       <div>
-        <EmptyState
-          data-testid="apps-empty-local-development"
-          data-state="empty"
-          icon={<Box className="h-5 w-5" aria-hidden="true" />}
-          title={t('Apps.emptyConnectedTitle')}
-          description={t('Apps.emptyConnectedDescription')}
-          action={(
-            <AppsAddMenu onImport={onImportLocal} onDeveloper={onOpenDeveloperMode} onBrowse={onFocusRailSearch} />
-          )}
-        />
+        {!projection.runtimeError && (
+          <EmptyState
+            data-testid="apps-empty-local-development"
+            data-state="empty"
+            icon={<Box className="h-5 w-5" aria-hidden="true" />}
+            title={t('Apps.emptyConnectedTitle')}
+            description={t('Apps.emptyConnectedDescription')}
+            action={(
+              <AppsAddMenu onImport={onImportLocal} onDeveloper={onOpenDeveloperMode} onBrowse={onFocusRailSearch} />
+            )}
+          />
+        )}
         <CatalogStatusNote
           status={projection.catalogStatus}
           updatedAtUnixMs={projection.catalogUpdatedAtUnixMs}

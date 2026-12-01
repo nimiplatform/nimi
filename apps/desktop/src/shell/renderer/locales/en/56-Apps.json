@@ -128,9 +128,8 @@
   },
   "emptyTitle": "No apps in inventory",
   "empty": "Install an account app or connect a local app.",
-  "error": "Unable to load Apps: {{detail}}",
   "inventoryReadFailed": "The list of apps on this device could not be loaded.",
-  "lifecycleReadFailed": "Installed apps' run state can't be read right now. Try again in a moment.",
+  "lifecycleReadFailed": "Couldn’t refresh installed app versions and installation progress.",
   "chooseSource": "\"{{app}}\" is available from multiple sources. Choose which one to open below.",
   "loading": "Loading apps...",
   "sourceManager": {

@@ -97,7 +97,6 @@ export function AppsUnifiedRail({
   onSelectProductSlug,
   onOpenLocalEntry,
   onOpenBundledZhiyu,
-  onRetry,
   onKeyDown,
   downloadsFooter,
 }: {
@@ -122,7 +121,6 @@ export function AppsUnifiedRail({
   readonly onSelectProductSlug: (slug: string) => void;
   readonly onOpenLocalEntry: (entryKey: string) => void;
   readonly onOpenBundledZhiyu: () => void;
-  readonly onRetry: () => void;
   readonly onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
   readonly downloadsFooter: ReactNode;
 }): ReactElement {
@@ -430,20 +428,6 @@ export function AppsUnifiedRail({
       )}
 
       <ScrollArea className="min-h-0 flex-1" viewportClassName="[&>div]:!block" contentClassName="desktop-sidebar__body">
-        {inventoryError && (
-          <div className="px-2 py-4">
-            <p role="alert" className="text-xs leading-5 text-[var(--nimi-status-danger)]">
-              {t('Apps.inventoryReadFailed')}
-            </p>
-            <details className="mt-1 break-words text-xs text-[var(--nimi-text-muted)]">
-              <summary>{t('Apps.detail.technicalTitle')}</summary>
-              {inventoryError}
-            </details>
-            <Button data-testid="apps-retry-projection" tone="secondary" size="sm" className="mt-3" onClick={onRetry}>
-              {t('Developer.developerModeRetry')}
-            </Button>
-          </div>
-        )}
         {projection === null && directory.status === 'loading' ? (
           <div className="space-y-1.5 px-1 py-2" aria-label={t('Apps.loading')}>
             {Array.from({ length: 6 }).map((_, index) => (

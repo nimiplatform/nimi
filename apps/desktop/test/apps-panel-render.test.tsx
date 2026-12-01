@@ -397,8 +397,9 @@ test('Apps home fails visible on projection error with retry copy', async () => 
   const markup = renderView(baseProps({
     projection: { status: 'error', detail: 'fixed Runtime service unavailable' },
   }));
-  assert.ok(markup.includes('data-testid="apps-error"'), 'expected error alert');
-  assert.ok(markup.includes('无法加载 Apps'), 'expected zh error copy');
+  assert.ok(markup.includes('data-testid="apps-inventory-error"'), 'expected error alert');
+  assert.ok(markup.includes('无法读取这台设备上的应用列表。'), 'expected zh error copy');
+  assert.equal((markup.match(/data-testid="apps-retry-projection"/g) ?? []).length, 1);
   assert.ok(markup.includes('重试'), 'expected zh retry copy');
 });
 
@@ -849,8 +850,8 @@ test('installed App detail keeps action and Runtime lifecycle failures visible',
     selectedEntryKey: installed.identity.entryKey,
     actionError: { message: 'This action did not complete.', detail: 'package job phase changed' },
   }));
-  assert.ok(markup.includes('data-testid="apps-runtime-error"'));
-  assert.ok(markup.includes("Installed apps&#x27; run state can&#x27;t be read right now."));
+  assert.ok(markup.includes('data-testid="apps-inventory-error"'));
+  assert.ok(markup.includes('Couldn’t refresh installed app versions and installation progress.'));
   assert.ok(markup.includes('package lifecycle unavailable'), 'raw lifecycle reason stays in technical details');
   assert.ok(markup.includes('data-testid="apps-action-error"'));
   assert.ok(markup.includes('This action did not complete.'));
@@ -866,7 +867,7 @@ test('an unreadable catalog is an informational note and never marks installed A
     projection: { status: 'loaded', entries: [installed], catalogStatus: 'unavailable', runtimeError: null },
   }));
   assert.ok(markup.includes('data-testid="apps-catalog-read-failed"'));
-  assert.ok(!markup.includes('data-testid="apps-runtime-error"'));
+  assert.ok(!markup.includes('data-testid="apps-inventory-error"'));
   assert.ok(!markup.includes('Catalog list failed'));
   await changeLocale('zh');
 });

@@ -212,8 +212,10 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
   const { createRoot } = await import('react-dom/client');
   const { TooltipProvider } = await import('@nimiplatform/kit/ui');
   const { changeLocale, initI18n } = await import('../src/shell/renderer/i18n/index.js');
-  const { AppsUnifiedRail } = await import('../src/shell/renderer/features/apps/store/apps-unified-rail.js');
-  type SidebarHandle = import('../src/shell/renderer/components/desktop-module-sidebar.js').DesktopModuleSidebarHandle;
+  const { AppsPanelView } = await import('../src/shell/renderer/features/apps/apps-panel-view.js');
+  const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
+  const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
+  const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference() {} });
   type UnifiedDirectoryState = import('../src/shell/renderer/features/apps/store/apps-store-view.js').UnifiedDirectoryState;
   type StorefrontCard = import('@nimiplatform/storefront-ui/core').StorefrontCard;
   type StorefrontHome = import('@nimiplatform/storefront-ui/core').StorefrontHome;
@@ -299,40 +301,25 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
   function CompactAppsHarness() {
     const [inventoryAttempts, setInventoryAttempts] = React.useState(0);
     const [searchQuery, setSearchQuery] = React.useState('');
-    const [readyOnly, setReadyOnly] = React.useState(false);
     const [selectedSlug, setSelectedSlug] = React.useState<string | null>('qiwuju');
-    const searchInputRef = React.useRef<HTMLInputElement | null>(null);
-    const sidebarRef = React.useRef<SidebarHandle | null>(null);
 
     return (
       <TooltipProvider>
-        <AppsUnifiedRail
-          directory={directory}
+        <AppsPanelView
+          unifiedDirectory={directory}
           projection={inventoryAttempts === 0 ? { status: 'error', detail: 'inventory unavailable' } : {
             status: 'loaded',
             entries: [],
             catalogStatus: 'loaded',
             runtimeError: inventoryAttempts === 1 ? 'package list unavailable' : null,
           }}
-          loadedEntries={[]}
           pendingActions={[]}
           selectedProductSlug={selectedSlug}
           selectedEntryKey={null}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
-          genreFilter={undefined}
-          onGenreChange={() => {}}
-          filterId={readyOnly ? 'installed' : 'all'}
-          onToggleReadyOnly={() => setReadyOnly((value) => !value)}
-          onResetFilters={() => {
-            setSearchQuery('');
-            setReadyOnly(false);
-          }}
-          filterMenuItems={[]}
-          searchInputRef={searchInputRef}
-          sidebarRef={sidebarRef}
           hostTarget="windows-x86_64"
-          onGoHome={() => {
+          onBack={() => {
             goHomeCalls += 1;
             setSelectedSlug(null);
           }}
@@ -340,11 +327,17 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
             selectedSlugs.push(slug);
             setSelectedSlug(slug);
           }}
-          onOpenLocalEntry={() => {}}
-          onOpenBundledZhiyu={() => {}}
+          requestedDetailSection={null}
+          navigationEntryKey="apps"
+          onCardAction={() => {}}
+          onOpenDeveloperMode={() => {}}
+          onImportLocal={() => {}}
+          onAIConfigChanged={() => {}}
+          actionError={null}
+          installConfirmation={null}
+          onConfirmInstall={() => {}}
+          onCancelInstall={() => {}}
           onRetry={() => setInventoryAttempts(value => value + 1)}
-          onKeyDown={() => {}}
-          downloadsFooter={null}
         />
       </TooltipProvider>
     );
@@ -352,26 +345,30 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
 
   try {
     await act(async () => {
-      root.render(<CompactAppsHarness />);
+      root.render(<AppStoreProvider store={store}><CompactAppsHarness /></AppStoreProvider>);
     });
     const doc = dom.window.document;
     const trigger = doc.querySelector<HTMLButtonElement>('.desktop-module-sidebar-trigger');
     assert.ok(trigger, 'compact Apps sidebar trigger renders');
     assert.equal(trigger.getAttribute('aria-expanded'), 'false');
 
-    // Open compact Apps popover.
-    await act(async () => { trigger.click(); });
-    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
-
-    assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.shijing"]'));
-    for (const message of ['inventory unavailable', 'package list unavailable']) {
-      assert.equal(doc.querySelector('details')?.textContent?.includes(message), true);
+    for (const reason of ['inventory unavailable', 'package list unavailable']) {
+      const alerts = doc.querySelectorAll('[role="alert"]');
+      assert.equal(alerts.length, 1);
+      assert.ok(alerts[0]?.closest('main'), 'the error is visible with the sidebar closed');
+      assert.ok(alerts[0].querySelector('details')?.textContent?.includes(reason));
+      await act(async () => trigger.click());
+      assert.equal(doc.querySelectorAll('[role="alert"]').length, 1, 'opening the sidebar does not duplicate the alert');
       assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.shijing"]'), 'directory remains available during local inventory failure');
-      const retry = doc.querySelector<HTMLButtonElement>('[data-testid="apps-retry-projection"]');
-      assert.ok(retry);
-      await act(async () => retry.click());
+      await act(async () => trigger.click());
+      const retries = doc.querySelectorAll<HTMLButtonElement>('[data-testid="apps-retry-projection"]');
+      assert.equal(retries.length, 1);
+      await act(async () => retries[0]!.click());
     }
+    assert.equal(doc.querySelector('[role="alert"]'), null);
     assert.equal(doc.querySelector('[data-testid="apps-retry-projection"]'), null);
+    await act(async () => trigger.click());
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
     const searchInput = doc.querySelector<HTMLInputElement>('[data-testid="apps-sidebar-search"] input');
     assert.ok(searchInput, 'Apps search input renders inside open compact popover');
     const setInputValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;
@@ -423,6 +420,7 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
     await act(async () => {
       root.unmount();
     });
+    store.navigation.dispose();
     cleanup();
   }
 });
