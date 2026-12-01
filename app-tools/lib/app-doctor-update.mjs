@@ -310,6 +310,20 @@ function isNextBuildOutputDirectory(directory) {
   ));
 }
 
+function isHostedWebReleaseAssets(directory) {
+  if (path.basename(directory) !== 'assets') return false;
+  const versionDir = path.dirname(directory);
+  const releases = path.dirname(versionDir);
+  if (path.basename(releases) !== '_releases') return false;
+  const output = path.dirname(releases);
+  const manifestPath = path.join(output, 'nimi-web-bundle.json');
+  if (!statSync(manifestPath, { throwIfNoEntry: false })?.isFile()
+      || !statSync(path.join(output, 'index.html'), { throwIfNoEntry: false })?.isFile()) return false;
+  const manifest = readJsonFile(manifestPath, 'Hosted Web release manifest');
+  return manifest?.format === 'nimi.web-bundle/v1' && manifest.entry === 'index.html'
+    && manifest.version === path.basename(versionDir);
+}
+
 function collectTextFiles(rootDir) {
   const results = [];
   const walk = (currentDir) => {
@@ -323,7 +337,7 @@ function collectTextFiles(rootDir) {
         // an agent's retained worktree. Its history is not this App's source.
         // Keep checking the current repository's product, Host and declarations.
         if (existsSync(path.join(fullPath, '.git'))) continue;
-        if (isNextBuildOutputDirectory(fullPath)) continue;
+        if (isNextBuildOutputDirectory(fullPath) || isHostedWebReleaseAssets(fullPath)) continue;
         // Python environments can contain bundled JS applications. Like
         // node_modules, these installed dependencies are not App source.
         // Use the environment marker, not a project-specific directory name.

@@ -755,6 +755,32 @@ test('existing Next sync excludes marked custom build outputs while retaining so
   } finally { rmSync(tempRoot, { recursive: true, force: true }); }
 });
 
+test('sync checks App sources after a Hosted Web release has bundled Kit', () => {
+  const temp = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-hosted-output-'));
+  const target = writeExistingSubmittedApp(temp, { buildProfileRef: 'electron-pnpm' });
+  const env = fakeNimicodingEnv(temp);
+  try {
+    const version = '1.2.3';
+    const output = path.join(target, 'dist-web');
+    const assets = path.join(output, '_releases', version, 'assets');
+    mkdirSync(assets, { recursive: true });
+    writeFileSync(path.join(output, 'index.html'), '<!doctype html>');
+    writeFileSync(path.join(output, 'nimi-web-bundle.json'), JSON.stringify({
+      format: 'nimi.web-bundle/v1', version, entry: 'index.html',
+    }));
+    const source = 'export const state = { launchBinding: value };';
+    writeFileSync(path.join(assets, 'bundled-kit.js'), source);
+    const sync = () => runCli(['sync', '--dir', target, '--dry-run', '--json'], temp, env);
+    const result = sync();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    writeFileSync(path.join(output, 'caller.ts'), source);
+    assert.match(jsonErrorMessage(sync()), /dist-web\/caller.ts: renderer launch binding custody/);
+    rmSync(path.join(output, 'caller.ts'));
+    rmSync(path.join(output, 'nimi-web-bundle.json'));
+    assert.match(jsonErrorMessage(sync()), /bundled-kit.js: renderer launch binding custody/);
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});
+
 test('adoption keeps App-owned login and refresh routes without claiming Realm authority', () => {
   const temp = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-business-auth-'));
   try {
