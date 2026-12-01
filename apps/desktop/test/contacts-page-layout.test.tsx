@@ -179,7 +179,7 @@ test('ContactsPage uses header Rotate3d flip between searchable Friends and AI p
     }),
   };
 
-  let chatListItems: Array<Record<string, unknown>> = [];
+  const chatListItems: Array<Record<string, unknown>> = [];
   let chatListUnavailable = false;
   const startedHumanTargets: string[] = [];
   let openUnavailable = false;

@@ -121,16 +121,18 @@ action('connect', async () => {
   const current = () => !abort.signal.aborted && state.context === owner && state.nimi?.contextId === identity.contextId && Date.parse(identity.expiresAt) > Date.now();
   const expiry = setTimeout(() => abort.abort(), Math.max(0, Date.parse(identity.expiresAt) - Date.now()));
   abort.signal.addEventListener('abort', () => clearTimeout(expiry), { once: true });
-  session = {
+  const nextSession: RuntimeClientSession = {
     identity, get closed() { return !current(); }, get active() { return current(); }, signal: abort.signal,
     read: () => api('/api/runtime/context', {}, owner),
     createConnection: (offerSdp, bindingId) => api('/api/runtime/offer', { offerSdp, bindingId }, owner),
     readConnection: (connectionId, bindingId) => api('/api/runtime/answer', { connectionId, bindingId }, owner),
+    detach: () => { abort.abort(); },
     end: async () => { abort.abort(); await api('/api/runtime/end', {}, owner); },
   };
+  session = nextSession;
   const attempt = new AbortController(); connecting = attempt; show('connect', false);
   try {
-    const connected = await connectRemoteRuntime(session, { signal: attempt.signal, onState(value) {
+    const connected = await connectRemoteRuntime(nextSession, { signal: attempt.signal, onState(value) {
       if (sessionAbort !== abort) return;
       const labels = { gathering: '正在准备直连…', 'waiting-for-pc': '正在等待 PC；首次接入请在 Home 确认。', connecting: '正在建立直连…', connected: '已直连主 Runtime', closed: '连接已关闭，需要时可重新连接。' };
       if (value === 'closed') {
