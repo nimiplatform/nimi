@@ -88,6 +88,11 @@ const nativeRelease = z.object({
   arch: z.string().optional(),
   runtime_kind: z.string().optional(),
 });
+export const storefrontWebEntrySchema = z.object({
+  url: httpsLink,
+  version: z.string(),
+  client_id: z.string().max(120).regex(/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+$/u).optional(),
+});
 const productShape = {
   app_id: id,
   slug: storefrontSlug,
@@ -106,7 +111,7 @@ const productShape = {
   pc_targets: z.array(z.string()),
   pc_target_releases: z.record(z.string(), nativeRelease),
   displayed_version: z.string().nullable(),
-  web: z.object({ url: httpsLink, version: z.string() }).nullable(),
+  web: storefrontWebEntrySchema.nullable(),
   capabilities: z.array(z.string()),
   primary_genre: storefrontSlug.nullable(),
   secondary_genres: z.array(storefrontSlug),

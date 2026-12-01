@@ -4,8 +4,15 @@ import { hostedWebViteConfig } from './hosted-web-release.mjs';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { isWebCoordinationPath as isCoordinationPath } from './web-coordination.mjs';
+import {
+  handleNimiWebCoordination,
+  isWebCoordinationPath as isCoordinationPath,
+  validateWebCredentialMode,
+} from './web-coordination.mjs';
 import { resolveDevelopmentRealm } from './development-environment.mjs';
+
+const privateDirectories = ['**/.nimi/local', '**/.local', '**/.tmp'];
+const privateWatchPaths = privateDirectories.flatMap(pattern => [pattern, pattern + '/**']);
 
 function exactOrigin(value, label, requireHttps = false) {
   let url;
@@ -75,13 +82,83 @@ export function webOriginGuard(site) {
   };
 }
 
+function writeResponseHeaders(res, result) {
+  const headers = {};
+  for (const [key, value] of result.headers.entries()) {
+    if (key.toLowerCase() === 'set-cookie') continue;
+    headers[key] = value;
+  }
+  const cookies = typeof result.headers.getSetCookie === 'function' ? result.headers.getSetCookie() : [];
+  if (cookies.length > 0) headers['set-cookie'] = cookies;
+  res.writeHead(result.status, headers);
+}
+
+function isSensitiveDevPath(filePath, root, publicDir, tlsFiles) {
+  const normalized = filePath.toLowerCase();
+  if (/(?:^|\/)(?:\.nimi\/local|\.local|\.tmp|\.git)(?:\/|$)/iu.test(normalized)) return true;
+  const basename = path.posix.basename(normalized);
+  if (basename === '.env' || basename.startsWith('.env.') || /\.(?:crt|pem|key|p12|pfx|cer|der)$/iu.test(basename)) {
+    return true;
+  }
+  const fsTarget = normalized.startsWith('/@fs/') ? normalized.slice(4) : null;
+  for (const tlsFile of tlsFiles) {
+    const posixTls = tlsFile.split(path.sep).join('/').toLowerCase();
+    if (fsTarget && (fsTarget === posixTls || fsTarget === '/' + posixTls)) return true;
+    for (const baseDir of [root, publicDir].filter(Boolean)) {
+      const rel = path.relative(baseDir, tlsFile).split(path.sep).join('/').toLowerCase();
+      if (!rel.startsWith('../') && ('/' + rel) === normalized) return true;
+    }
+  }
+  return false;
+}
+
+function coordinationMiddleware(site, realm, config, root, publicDir, tlsFiles) {
+  const env = {
+    NIMI_WEB_ORIGIN: site.origin, NIMI_REALM_URL: realm.origin, NIMI_WEB_APP_ID: config.appId,
+    NIMI_WEB_CLIENT_ID: config.clientId, NIMI_WEB_REDIRECT_URI: config.redirectUri,
+    NIMI_WEB_REALM_ENVIRONMENT_ID: config.realmEnvironmentId,
+  };
+  return async (req, res, next) => {
+    if (!req.url?.startsWith('/api/')) {
+      let file;
+      try { file = decodeURIComponent(new URL(req.url, site).pathname).replaceAll('\\', '/'); }
+      catch { res.writeHead(400, { 'Cache-Control': 'no-store' }); res.end(); return; }
+      if (isSensitiveDevPath(file, root, publicDir, tlsFiles)) {
+        res.writeHead(403, { 'Cache-Control': 'no-store' }); res.end(); return;
+      }
+      delete req.headers.cookie;
+      next();
+      return;
+    }
+    try {
+      const headers = new Headers();
+      for (const name of ['accept', 'authorization', 'content-type', 'cookie', 'origin', 'sec-fetch-site', 'x-nimi-expected-context-id']) {
+        const value = req.headers[name];
+        if (typeof value === 'string') headers.set(name, value);
+      }
+      const request = new Request(new URL(req.url, site), {
+        method: req.method, headers, ...(req.method === 'POST' ? { body: req, duplex: 'half' } : {}),
+      });
+      const result = await handleNimiWebCoordination({ request, env, allowLoopbackRealm: true });
+      const body = await result.arrayBuffer();
+      writeResponseHeaders(res, result);
+      res.end(Buffer.from(body));
+    } catch {
+      res.writeHead(502, { 'Cache-Control': 'no-store' });
+      res.end('Web coordination is unavailable.');
+    }
+  };
+}
+
 /** Vite configuration for a declared source. Release hosting owns the same
  * bounded coordination routes independently of the development server. */
-export function nimiWebViteConfig({ root, env = process.env, serve = true, release = false }) {
+export function nimiWebViteConfig({ root, env = process.env, serve = true, release = false, credentialMode }) {
+  validateWebCredentialMode(credentialMode);
+  const mode = credentialMode ? { credentialMode } : {};
   const manifest = parseYaml(readFileSync(path.join(root, 'nimi.app.yaml'), 'utf8'));
   if (release) {
     if (serve) throw new Error('Web release configuration requires a build.');
-    if (Object.hasOwn(manifest, 'public_slug')) return hostedWebViteConfig(manifest, env);
+    if (Object.hasOwn(manifest, 'public_slug')) return hostedWebViteConfig(manifest, env, credentialMode);
     const required = key => {
       const value = env[key];
       if (typeof value !== 'string' || !value || value !== value.trim()) throw new Error(`Set ${key} for the Web release.`);
@@ -94,25 +171,25 @@ export function nimiWebViteConfig({ root, env = process.env, serve = true, relea
       realm_environment_id: required('NIMI_WEB_REALM_ENVIRONMENT_ID'),
       official_web_url: required('NIMI_WEB_OFFICIAL_WEB_URL'),
     }, true);
-    return { define: { __NIMI_APP_WEB_CONFIG__: JSON.stringify(config) } };
+    return { define: { __NIMI_APP_WEB_CONFIG__: JSON.stringify({ ...config, ...mode }) } };
   }
-  const { site, realm, config } = readWebDevelopment(manifest, { env });
+  const { site, realm, config: source } = readWebDevelopment(manifest, { env });
+  const config = { ...source, ...mode };
   const define = { __NIMI_APP_WEB_CONFIG__: JSON.stringify(config) };
   if (!serve) return { define };
   if (!env.NIMI_WEB_TLS_KEY || !env.NIMI_WEB_TLS_CERT) throw new Error('Set NIMI_WEB_TLS_KEY and NIMI_WEB_TLS_CERT to browser-trusted certificate files.');
+  const tlsFiles = [env.NIMI_WEB_TLS_KEY, env.NIMI_WEB_TLS_CERT].map(file => path.resolve(root, file));
   return {
     define,
     server: {
       host: env.NIMI_WEB_BIND_HOST || '127.0.0.1', port: Number(site.port || 443), strictPort: true,
-      https: { key: readFileSync(path.resolve(root, env.NIMI_WEB_TLS_KEY)), cert: readFileSync(path.resolve(root, env.NIMI_WEB_TLS_CERT)) },
-      proxy: { '^/api/(runtime-access/|auth/runtime-clients/)': {
-        target: realm.origin, changeOrigin: true,
-        configure(proxy) {
-          proxy.on('proxyReq', request => request.removeHeader('cookie'));
-          proxy.on('proxyRes', response => { delete response.headers['set-cookie']; });
-        },
-      } },
+      https: { key: readFileSync(tlsFiles[0]), cert: readFileSync(tlsFiles[1]) },
+      fs: { strict: true },
+      watch: { ignored: privateWatchPaths, exclude: privateWatchPaths },
     },
-    plugins: [{ name: 'nimi-web-origin', enforce: 'pre', configureServer(server) { server.middlewares.use(webOriginGuard(site)); } }],
+    plugins: [{ name: 'nimi-web-origin', enforce: 'pre', configureServer(server) {
+      server.middlewares.use(webOriginGuard(site));
+      server.middlewares.use(coordinationMiddleware(site, realm, config, root, server.config?.publicDir, tlsFiles));
+    } }],
   };
 }

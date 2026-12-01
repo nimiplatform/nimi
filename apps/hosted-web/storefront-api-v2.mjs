@@ -5,7 +5,8 @@ const validSlug = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 const validVersion =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
 const select =
-  'SELECT c.*,p.blocked AS live_blocked,p.source_active,p.active_version,p.ready,p.pc_target_versions_json FROM storefront_products_v2 c JOIN products p ON p.app_id=c.app_id';
+  'SELECT c.*,p.blocked AS live_blocked,p.source_active,p.active_version,p.client_id,p.ready,p.pc_target_versions_json FROM storefront_products_v2 c JOIN products p ON p.app_id=c.app_id';
+const publishedWeb = 'p.ready=1 AND p.source_active=1 AND p.active_version IS NOT NULL AND p.client_id IS NOT NULL';
 const orderColumns = {
   featured: ['featured_rank', 'ASC'],
   updated: ['updated_at', 'DESC'],
@@ -33,8 +34,8 @@ function card(row) {
   }
   const displayed = Object.values(policyVersions).sort(compareSemverDesc)[0] ?? null;
   const web =
-    !blocked && row.source_active && row.ready && row.active_version
-      ? { url: 'https://' + p.slug + '.nimi.xyz/', version: row.active_version }
+    !blocked && row.source_active && row.ready && row.active_version && row.client_id
+      ? { url: 'https://' + p.slug + '.nimi.xyz/', version: row.active_version, client_id: row.client_id }
       : null;
   return {
     ...p,
@@ -115,7 +116,7 @@ async function list(url, rev, db, method) {
     }
   }
   if (f.carrier === 'hosted-web')
-    conditions.push('p.ready=1 AND p.source_active=1 AND p.active_version IS NOT NULL');
+    conditions.push(publishedWeb);
   if (f.os) {
     conditions.push(
       "(EXISTS(SELECT 1 FROM json_each(p.pc_target_versions_json) WHERE key='desktop-universal' OR key=?) OR EXISTS(SELECT 1 FROM json_each(c.modes_json) WHERE value='bundled'))",
@@ -191,7 +192,7 @@ async function home(rev, db, method) {
         args.push(shelf.genre_id);
       }
       if (shelf.kind === 'instant-web-play')
-        where += ' AND p.ready=1 AND p.source_active=1 AND p.active_version IS NOT NULL';
+        where += ' AND ' + publishedWeb;
       if (shelf.kind === 'bundled-core')
         where += " AND EXISTS(SELECT 1 FROM json_each(c.modes_json) WHERE value='bundled')";
       if (shelf.kind === 'new-releases') order = "json_extract(c.card_json,'$.published_at') DESC,c.slug";

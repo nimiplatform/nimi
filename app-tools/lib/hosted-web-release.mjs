@@ -3,6 +3,7 @@ import path from 'node:path';
 import { MAX_ZIP32_ENTRIES, writeNimiAppArchive } from './app-pack.mjs';
 import { hostedWebIdentity } from './app-identifiers.mjs';
 import { resolveDevelopmentRealm } from './development-environment.mjs';
+import { validateWebCredentialMode } from './web-coordination.mjs';
 
 const HOSTED_WEB_MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
 const HOSTED_WEB_MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024;
@@ -11,13 +12,15 @@ const versionPattern =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.hosted-web-publication
-export function hostedWebViteConfig(manifest, env) {
+export function hostedWebViteConfig(manifest, env, credentialMode) {
+  validateWebCredentialMode(credentialMode);
   const identity = hostedWebIdentity(manifest.app_id, manifest.public_slug, env.NIMI_WEB_CLIENT_ID);
   const official = resolveDevelopmentRealm('official');
   const version = env.NIMI_WEB_VERSION ?? manifest.version;
   if (typeof version !== 'string' || version.length > 120 || !versionPattern.test(version))
     throw new Error('Invalid Web release version.');
   const config = {
+    ...(credentialMode ? { credentialMode } : {}),
     appId: identity.appId,
     clientId: identity.clientId,
     realmEnvironmentId: official.environmentId,

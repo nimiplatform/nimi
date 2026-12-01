@@ -61,7 +61,7 @@ import { nimiWebViteConfig } from '@nimiplatform/app-tools/web';
 export default defineConfig(({ command, mode }) => mergeConfig({ base: './', plugins: [react(), tailwindcss()],
   server: { watch: { ignored: ['**/.nimi/local/**', '**/.tmp/**'] } },
   resolve: { dedupe: ['react', 'react-dom', 'react/jsx-runtime'] },
-}, nimiWebViteConfig({ root: import.meta.dirname, env: { ...loadEnv(mode, import.meta.dirname, ''), ...process.env }, serve: command === 'serve', release: mode === 'web-release' })));
+}, nimiWebViteConfig({ root: import.meta.dirname, env: { ...loadEnv(mode, import.meta.dirname, ''), ...process.env }, serve: command === 'serve', release: mode === 'web-release', credentialMode: 'same-origin-cookie' })));
 `;
 
 const WEB_CLIENT = `import type { NimiAppScope } from '@nimiplatform/kit/core/app-session';
@@ -91,20 +91,22 @@ const WEB_MAIN = `import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { NimiThemeProvider, TooltipProvider } from '@nimiplatform/kit/ui';
 import { createWebNimiAppSession, type NimiRemoteAppConfig } from '@nimiplatform/kit/auth/app/web';
-import { NimiAppSessionProvider, NimiAccountControl, NimiAppAccessGate } from '@nimiplatform/kit/auth/app';
+import { NimiAppSessionProvider, NimiAppAccessGate } from '@nimiplatform/kit/auth/app';
 import { setNimiRemoteAppClient } from './shell/auth/local-app-client.js';
 import { appTitle } from './shell/auth/app-identity.js';
 import './styles.css';
 const App = React.lazy(() => import('./shell/App.js').then((module) => ({ default: module.App })));
 declare const __NIMI_APP_WEB_CONFIG__: NimiRemoteAppConfig;
-const session = createWebNimiAppSession(__NIMI_APP_WEB_CONFIG__);
+const language = typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+const session = createWebNimiAppSession({ ...__NIMI_APP_WEB_CONFIG__, language });
 const off = session.subscribe(() => { const state = session.getSnapshot(); setNimiRemoteAppClient(state.runtime.status === 'connected' ? state.runtime.scope : null); });
 const root = document.getElementById('root')!;
 root.classList.add('nimi-workbench-host', 'nimi-ui-module--lab'); document.body.classList.add('nimi-ui-module--lab');
 const reactRoot = createRoot(root);
 reactRoot.render(<React.StrictMode><NimiThemeProvider accentPack="nimi-accent"><TooltipProvider><NimiAppSessionProvider session={session}>
-  <div className="flex h-full min-h-0 flex-col"><header className="flex items-center gap-3 border-b p-3"><strong>{appTitle}</strong><NimiAccountControl hideSignedOut language="en" /></header>
-  <NimiAppAccessGate title={appTitle} language="en">{() => <main className="min-h-0 flex-1"><React.Suspense fallback={null}><App /></React.Suspense></main>}</NimiAppAccessGate></div>
+  <div className="flex h-full min-h-0 flex-col">
+    <NimiAppAccessGate title={appTitle} language={language} retainWebView webApp={{}}>{() => <main className="min-h-0 flex-1"><React.Suspense fallback={null}><App /></React.Suspense></main>}</NimiAppAccessGate>
+  </div>
 </NimiAppSessionProvider></TooltipProvider></NimiThemeProvider></React.StrictMode>);
 void session.start();
 if (import.meta.hot) import.meta.hot.dispose(() => { session.dispose(); off(); setNimiRemoteAppClient(null); reactRoot.unmount(); });

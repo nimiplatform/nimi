@@ -161,9 +161,9 @@ test('complete public catalog revision selects posters, derivatives and current 
   for (const p of [item, second])
     await db
       .prepare(
-        "INSERT INTO products(slug,app_id,display_name,publisher,repository,license,summary_en,summary_zh,pc_targets,capabilities,visible,blocked,origin,source_active,active_version,ready,policy_commit) VALUES(?,?,?,'test',?,'MIT','','','[]','[]',1,0,'community',1,'1.0.0',1,?)",
+        "INSERT INTO products(slug,app_id,display_name,publisher,repository,license,summary_en,summary_zh,pc_targets,capabilities,visible,blocked,origin,source_active,active_version,ready,policy_commit,client_id) VALUES(?,?,?,'test',?,'MIT','','','[]','[]',1,0,'community',1,'1.0.0',1,?,?)",
       )
-      .bind(p.slug, p.app_id, p.display_name, repo, commit)
+      .bind(p.slug, p.app_id, p.display_name, repo, commit, 'web.' + p.slug)
       .run();
   const store = {
     query: (sql, ...v) =>
@@ -181,7 +181,7 @@ test('complete public catalog revision selects posters, derivatives and current 
   assert.equal(result.products, 2);
   const get = (q) => mf.dispatchFetch('https://catalog.internal/.well-known/nimi-apps' + q);
   const h = await (await get('/home')).json();
-  assert.equal(h.hero_spotlight[0].product.web.url, 'https://garden.nimi.xyz/');
+  assert.deepEqual(h.hero_spotlight[0].product.web, { url: 'https://garden.nimi.xyz/', version: '1.0.0', client_id: 'web.garden' });
   assert.equal(h.shelves[0].items.length, 1);
   const first = await (await get('?limit=1')).json();
   assert.equal(first.products.length, 1);
@@ -831,7 +831,7 @@ test('bundled apps match ?os=windows|macos and empty hand-picked shelves are omi
     const c = entry.card;
     await db
       .prepare(
-        "INSERT INTO products(slug,app_id,display_name,publisher,repository,license,summary_en,summary_zh,pc_targets,pc_target_versions_json,capabilities,visible,blocked,origin,source_active,active_version,ready,policy_commit) VALUES(?,?,?,'nimiplatform',?,'MIT','','',?,?,'[]',1,0,'nimi-official',?,?,?,?)",
+        "INSERT INTO products(slug,app_id,display_name,publisher,repository,license,summary_en,summary_zh,pc_targets,pc_target_versions_json,capabilities,visible,blocked,origin,source_active,active_version,ready,policy_commit,client_id) VALUES(?,?,?,'nimiplatform',?,'MIT','','',?,?,'[]',1,0,'nimi-official',?,?,?,?,?)",
       )
       .bind(
         c.slug,
@@ -844,6 +844,7 @@ test('bundled apps match ?os=windows|macos and empty hand-picked shelves are omi
         entry.webActive ? '1.0.0' : null,
         Number(entry.webActive),
         commit,
+        entry.webActive ? 'web.' + c.slug : null,
       )
       .run();
     await db

@@ -1,5 +1,10 @@
-import { handleNimiWebCoordination, isWebCoordinationPath } from '../../app-tools/lib/web-coordination.mjs';
+import {
+  handleNimiWebCoordination,
+  isWebCoordinationCleanup,
+  isWebCoordinationPath,
+} from '../../app-tools/lib/web-coordination.mjs';
 import { compareSemverDesc } from './semver.mjs';
+import { REALM_PROFILES } from '../../app-tools/lib/realm-environments.generated.mjs';
 import { publicStorefrontResponse } from './storefront-api-v2.mjs';
 
 const json = (data, status = 200, method = 'GET') =>
@@ -50,7 +55,7 @@ function webSourceAvailable(row) {
 }
 
 function published(row) {
-  return Boolean(webSourceAvailable(row) && row.active_version && row.ready);
+  return Boolean(webSourceAvailable(row) && row.client_id && row.active_version && row.ready);
 }
 
 function parseJsonSafe(raw, fallback) {
@@ -176,7 +181,7 @@ function publicProduct(row) {
     capabilities: mergedCapabilities,
     blocked,
     web: published(row)
-      ? { url: 'https://' + row.slug + '.nimi.xyz/', version: row.active_version }
+      ? { url: 'https://' + row.slug + '.nimi.xyz/', version: row.active_version, client_id: row.client_id }
       : null,
     has_storefront: hasStorefront,
     category: !blocked && storefrontSynced ? row.category ?? null : null,
@@ -416,15 +421,20 @@ export async function serveHostedWeb(request, env, context) {
   if (!match || url.protocol !== 'https:' || url.port) return error(404, 'unknown_host');
   const row = await env.DB.prepare(readProduct).bind(match[1]).first();
   if (!row?.client_id) return error(404, 'unknown_host');
-  const cleanup =
-    (request.method === 'GET' && url.pathname === '/api/runtime-access/context') ||
-    (request.method === 'POST' && url.pathname === '/api/runtime-access/context/end');
+  const cleanup = isWebCoordinationCleanup(request.method, url.pathname);
   const available = webSourceAvailable(row);
   if (!available && !cleanup) return error(403, 'hosted_source_unavailable', request.method);
   if (isWebCoordinationPath(request.method, url.pathname)) {
     const response = await handleNimiWebCoordination({
       request,
-      env: { NIMI_WEB_ORIGIN: 'https://' + row.slug + '.nimi.xyz', NIMI_REALM_URL: env.NIMI_REALM_URL },
+      env: {
+        NIMI_WEB_ORIGIN: url.origin,
+        NIMI_WEB_REDIRECT_URI: url.origin + '/',
+        NIMI_WEB_APP_ID: row.app_id,
+        NIMI_WEB_CLIENT_ID: row.client_id,
+        NIMI_REALM_URL: env.NIMI_REALM_URL,
+        NIMI_WEB_REALM_ENVIRONMENT_ID: REALM_PROFILES.official.environmentId,
+      },
     });
     if (!available && request.method === 'GET' && response.ok) {
       await response.body?.cancel();

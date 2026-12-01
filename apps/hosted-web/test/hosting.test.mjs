@@ -36,6 +36,23 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
           bindings: { NIMI_REALM_URL: 'https://realm.example' },
           outboundService(request) {
             assert.equal(request.headers.get('cookie'), null);
+            const origin = 'https://alpha.nimi.xyz';
+            if (request.headers.get('origin') === origin) {
+              const identity = {
+                appId: 'test.alpha', clientId: 'test.alpha.web', accountId: 'alpha', displayName: 'Alpha',
+                contextId: 'context-a', expiresAt: '2099-01-02T00:00:00Z', realmEnvironmentId: 'production',
+              };
+              const path = new URL(request.url).pathname;
+              if (path.endsWith('/token')) return Response.json({ ...identity, contextToken: 'X'.repeat(43) });
+              assert.equal(request.headers.get('authorization'), 'Bearer ' + 'X'.repeat(43));
+              if (path.endsWith('/context')) {
+                return Response.json({
+                  ...identity, primary: null, stunUrls: [],
+                  source: { kind: 'web', role: 'app', appId: identity.appId, clientId: identity.clientId, origin, redirectUri: origin + '/', sourceRevision: 1 },
+                });
+              }
+              return Response.json({ ended: true });
+            }
             return Response.json({ test: 'realm' });
           },
         },
@@ -194,6 +211,28 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   );
   assert.equal((await row('alpha')).active_version, '1.0.0');
   await publishProduct(root, head, store, await row('alpha'), io);
+  const alpha = 'https://alpha.nimi.xyz';
+  const exchange = {
+    method: 'POST',
+    headers: { Origin: alpha, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ clientId: 'test.alpha.web', redirectUri: alpha + '/', authorizationCode: 'code', codeVerifier: 'verifier' }),
+  };
+  const api = alpha + '/api/runtime-access/';
+  // Both cookie and legacy bearer exchange work directly without extra protocol probes.
+  const issued = await get(api + 'browser/v1/token', exchange);
+  assert.equal(issued.status, 200);
+  const issuedBody = await issued.json();
+  assert.equal(issuedBody.contextToken, undefined);
+  assert.equal(issuedBody.source.clientId, 'test.alpha.web');
+  const cookie = issued.headers.get('set-cookie').split(';')[0];
+  const browserHeaders = { Cookie: cookie, 'Sec-Fetch-Site': 'same-origin' };
+  const restored = await get(api + 'browser/v1/context', { headers: browserHeaders });
+  assert.equal((await restored.json()).accountId, 'alpha');
+  assert.equal((await get(api + 'browser/v1/context', { headers: { ...browserHeaders, 'Sec-Fetch-Site': 'same-site' } })).status, 403);
+  const asset = await get(alpha + lazy, { headers: browserHeaders });
+  assert.equal(await asset.text(), 'alpha-1.0.0');
+  assert.equal(asset.headers.get('set-cookie'), null);
+  assert.equal((await (await get(api + 'token', exchange)).json()).contextToken, 'X'.repeat(43));
   assert.equal(await (await get('https://alpha.nimi.xyz' + lazy)).text(), 'alpha-1.0.0');
   assert.equal((await get('https://alpha.nimi.xyz/')).headers.get('X-Nimi-Web-Version'), '1.0.1');
   await product('alpha', '1.0.0');
@@ -222,7 +261,13 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
     /Superseded/,
   );
   assert.equal((await row('alpha')).active_version, '1.0.0');
-  assert.equal((await get('https://alpha.nimi.xyz' + lazy)).status, 403);
+  assert.equal(await get('https://alpha.nimi.xyz' + lazy).then((r) => r.status), 403);
+  const suspendedEnd = await get(api + 'browser/v1/context/end', {
+    method: 'POST',
+    headers: { ...browserHeaders, Origin: alpha, 'X-Nimi-Expected-Context-Id': 'context-a' },
+  });
+  assert.equal(suspendedEnd.status, 200);
+  assert.match(suspendedEnd.headers.get('set-cookie'), /^__Host-nimi_rc=; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=0;/);
   assert.equal(
     (await get('https://alpha.nimi.xyz/api/runtime-access/token', { method: 'POST' })).status,
     403,
@@ -1020,11 +1065,11 @@ test('explicit publish/suspend delivery continues past 24h checked_at, rejects s
     assert.equal(listRes.status, 200);
     const listJson = await listRes.json();
     const alphaCard = listJson.products.find((p) => p.slug === 'alpha');
-    assert.deepEqual(alphaCard?.web, { url: 'https://alpha.nimi.xyz/', version: '1.0.0' });
+    assert.deepEqual(alphaCard?.web, { url: 'https://alpha.nimi.xyz/', version: '1.0.0', client_id: 'test.alpha.web' });
 
     const detailRes = await portal.fetch('https://nimi.ai/.well-known/nimi-apps/alpha');
     assert.equal(detailRes.status, 200);
-    assert.deepEqual((await detailRes.json()).web, { url: 'https://alpha.nimi.xyz/', version: '1.0.0' });
+    assert.deepEqual((await detailRes.json()).web, alphaCard.web);
 
     const pageRes = await get('https://alpha.nimi.xyz/deep/link', { headers: { Accept: 'text/html' } });
     assert.equal(pageRes.status, 200);

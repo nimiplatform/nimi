@@ -46,9 +46,10 @@ test('hosted input pins product, official account and release asset paths togeth
     path.join(root, 'nimi.app.yaml'),
     'app_id: 3d.studio\npublic_slug: studio\nversion: 1.0.0\napp_access: [runtime.consume]\n',
   );
-  const options = { root, serve: false, release: true, env: {} },
+  const options = { root, serve: false, release: true, credentialMode: 'same-origin-cookie', env: {} },
     vite = nimiWebViteConfig(options);
   const config = JSON.parse(vite.define.__NIMI_APP_WEB_CONFIG__);
+  assert.equal(config.credentialMode, 'same-origin-cookie');
   assert.equal(config.officialWebBaseUrl, 'https://nimi.ai');
   assert.equal(config.realmEnvironmentId, 'production');
   assert.equal(config.redirectUri, 'https://studio.nimi.xyz/');
@@ -70,7 +71,10 @@ test('hosted input pins product, official account and release asset paths togeth
     },
   });
   assert.equal(info.client_id, config.clientId);
+  assert.equal(info.coordination_protocol, undefined);
   assert.equal(info.official_web_url, config.officialWebBaseUrl);
+  const bearer = nimiWebViteConfig({ ...options, credentialMode: undefined });
+  assert.equal(JSON.parse(bearer.define.__NIMI_APP_WEB_CONFIG__).credentialMode, undefined);
   const dir = path.join(root, 'dist-web');
   await mkdir(dir);
   await writeFile(path.join(dir, 'index.html'), '<main>App</main>');

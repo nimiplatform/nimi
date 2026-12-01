@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { UserConfig } from 'vite';
 
 export interface NimiWebClientConfig {
+  readonly credentialMode?: 'same-origin-cookie';
   readonly appId: string;
   readonly clientId: string;
   readonly realmEnvironmentId: string;
@@ -20,4 +21,5 @@ export function nimiWebViteConfig(options: {
   env?: Record<string, string | undefined>;
   serve?: boolean;
   release?: boolean;
+  credentialMode?: 'same-origin-cookie';
 }): UserConfig;
