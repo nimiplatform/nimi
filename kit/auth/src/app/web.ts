@@ -146,9 +146,12 @@ export function createWebNimiAppSession(config: NimiRemoteAppConfig) {
     },
     prepare: prepareRuntimeClientLogin, complete: completeRuntimeClientLogin, connect: connectRemoteRuntime,
   });
+  let disposed = false;
   let reconnectOnReturn = false;
   let lastForegroundCheckAt = 0;
   let deferredForegroundTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingForegroundRecheck = false;
+  let pendingForegroundForce = false;
   const clearDeferredForeground = () => {
     if (deferredForegroundTimer !== null) {
       clearTimeout(deferredForegroundTimer);
@@ -157,6 +160,8 @@ export function createWebNimiAppSession(config: NimiRemoteAppConfig) {
   };
   const hide = (event: PageTransitionEvent) => {
     clearDeferredForeground();
+    pendingForegroundRecheck = false;
+    pendingForegroundForce = false;
     if (!event.persisted) { dispose(); return; }
     const status = session.getSnapshot().runtime.status;
     if (status === 'connected' || status === 'connecting' || status === 'recovering') {
@@ -166,11 +171,17 @@ export function createWebNimiAppSession(config: NimiRemoteAppConfig) {
   };
   let checkingForeground = false;
   const resume = async (force = false) => {
-    if (document.visibilityState !== 'visible') {
+    if (disposed || document.visibilityState !== 'visible') {
       clearDeferredForeground();
+      pendingForegroundRecheck = false;
+      pendingForegroundForce = false;
       return;
     }
-    if (checkingForeground) return;
+    if (checkingForeground) {
+      pendingForegroundRecheck = true;
+      if (force) pendingForegroundForce = true;
+      return;
+    }
     const now = Date.now();
     const elapsed = now - lastForegroundCheckAt;
     if (!force && !forceNextForegroundCheck && !reconnectOnReturn
@@ -178,7 +189,7 @@ export function createWebNimiAppSession(config: NimiRemoteAppConfig) {
       if (deferredForegroundTimer === null) {
         deferredForegroundTimer = setTimeout(() => {
           deferredForegroundTimer = null;
-          if (document.visibilityState === 'visible') void resume(true);
+          if (!disposed && document.visibilityState === 'visible') void resume(true);
         }, FOREGROUND_RECHECK_COOLDOWN_MS - elapsed);
       }
       return;
@@ -192,7 +203,15 @@ export function createWebNimiAppSession(config: NimiRemoteAppConfig) {
       if (reconnectOnReturn && session.getSnapshot().identity.status === 'signed-in' && session.getSnapshot().runtime.status === 'disconnected') {
         reconnectOnReturn = false; await session.connectRuntime();
       }
-    } finally { checkingForeground = false; }
+    } finally {
+      checkingForeground = false;
+      if (pendingForegroundRecheck) {
+        const nextForce = pendingForegroundForce;
+        pendingForegroundRecheck = false;
+        pendingForegroundForce = false;
+        if (!disposed && document.visibilityState === 'visible') void resume(nextForce);
+      }
+    }
   };
   const onForeground = () => { void resume(false); };
   const onOnline = () => { forceNextForegroundCheck = true; void resume(true); };
@@ -205,7 +224,10 @@ export function createWebNimiAppSession(config: NimiRemoteAppConfig) {
   window.addEventListener('online', onOnline);
   document.addEventListener('visibilitychange', onForeground);
   function dispose() {
+    disposed = true;
     clearDeferredForeground();
+    pendingForegroundRecheck = false;
+    pendingForegroundForce = false;
     window.removeEventListener('pagehide', hide); window.removeEventListener('pageshow', show);
     window.removeEventListener('focus', onForeground);
     window.removeEventListener('online', onOnline);
