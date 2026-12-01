@@ -3,10 +3,7 @@ import test from 'node:test';
 
 import { parseOpenApiSchema } from '../sdks/generators/lib/realm-openapi.mjs';
 import {
-  goOpenApiType,
   openApiSuccessSchema,
-  pyOpenApiType,
-  rustOpenApiType,
   tsOpenApiType,
 } from '../sdks/generators/lib/types.mjs';
 
@@ -37,7 +34,4 @@ test('OpenAPI numeric enums remain numeric across generated SDK types', () => {
 
   assert.deepEqual(schema.values, [400, 401]);
   assert.equal(tsOpenApiType(schema), '400 | 401');
-  assert.equal(pyOpenApiType(schema), 'Literal[400, 401]');
-  assert.equal(goOpenApiType(schema), 'float64');
-  assert.equal(rustOpenApiType(schema), 'f64');
 });

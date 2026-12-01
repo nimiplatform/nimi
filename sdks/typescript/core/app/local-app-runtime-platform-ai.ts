@@ -1581,7 +1581,8 @@ function projectScenarioJobEnvelope(value: unknown): { readonly job: NimiLocalAp
 function projectScenarioJob(value: unknown): NimiLocalAppScenarioJob {
   const record = asRecord(value);
   assertExactProjectionKeys(record, [...(record && Object.hasOwn(record, 'submissionOutcome') ? ['submissionOutcome'] : []), ...(record && Object.hasOwn(record, 'stopOutcome') ? ['stopOutcome'] : []), ...(record && Object.hasOwn(record, 'recoveryExpiresAt') ? ['recoveryExpiresAt'] : []), 'jobId', 'scenarioType', 'status', 'progressPercent', 'progressCurrentStep', 'progressTotalSteps', 'reasonCode', 'reasonDetail', 'artifacts', 'traceId', 'createdAt', 'updatedAt', 'transcriptionText', ...(record && Object.hasOwn(record, 'textAnnotation') ? ['textAnnotation'] : []), ...(record && Object.hasOwn(record, 'audioSeparation') ? ['audioSeparation'] : []), ...(record && Object.hasOwn(record, 'speakerEmbedding') ? ['speakerEmbedding'] : []), ...(record && Object.hasOwn(record, 'musicGeneration') ? ['musicGeneration'] : []), ...(record && Object.hasOwn(record, 'musicTranscription') ? ['musicTranscription'] : []), ...(record && Object.hasOwn(record, 'voiceConversion') ? ['voiceConversion'] : []), ...(record && Object.hasOwn(record, 'transcription') ? ['transcription'] : []), ...(record && Object.hasOwn(record, 'interruption') ? ['interruption'] : []), ...(record && Object.hasOwn(record, 'videoFaceSwapSummary') ? ['videoFaceSwapSummary'] : [])], 'scenario Job');
-  assertSafeProjection(record);
+  const speechAlignments = new Map<object, NonNullable<NimiLocalAppScenarioArtifact['speechAlignment']>>();
+  assertSafeProjection(record, new Set(), false, { speechAlignments });
   if (!LOCAL_SCENARIO_TYPES.includes(record.scenarioType as never) || !LOCAL_JOB_STATUSES.includes(record.status as never)) localAppProjectionError('scenario Job enum');
   const current = projectionInteger(record.progressCurrentStep, 'scenario Job current step', 0, Number.MAX_SAFE_INTEGER);
   const total = projectionInteger(record.progressTotalSteps, 'scenario Job total steps', 0, Number.MAX_SAFE_INTEGER);
@@ -1592,7 +1593,7 @@ function projectScenarioJob(value: unknown): NimiLocalAppScenarioJob {
   const videoFaceSwapSummary = hasVideoSummary ? projectVideoFaceSwapSummary(record.videoFaceSwapSummary) : undefined;
   const transcription = record.transcription === undefined ? undefined : validateNimiLocalAppSpeechTranscript(record.transcription);
   if (transcription && (record.scenarioType !== 'speech-transcribe' || record.status !== 'completed' || transcription.text !== record.transcriptionText)) localAppProjectionError('speech transcription state');
-  const artifacts = projectArtifacts(record.artifacts);
+  const artifacts = projectArtifacts(record.artifacts, speechAlignments);
   if ((record.audioSeparation !== undefined) !== (record.scenarioType === 'audio-separate' && record.status === 'completed')) localAppProjectionError('audio separation state');
   if ((record.textAnnotation !== undefined) !== (record.scenarioType === 'text-annotate' && record.status === 'completed')) localAppProjectionError('text annotation state');
   const textAnnotation = record.textAnnotation === undefined ? undefined : validateNimiLocalAppTextAnnotationResult(record.textAnnotation);
@@ -1688,7 +1689,10 @@ function projectVideoFaceSwapSummary(value: unknown): NimiLocalAppVideoFaceSwapS
   return Object.freeze({ totalFrames, transformedFrames, preservedFrames, durationUs: projectionInteger(record.durationUs, 'video duration', 1, 300000000), frameRate: frameRate as 24 | 25 | 30, audioPreserved: record.audioPreserved });
 }
 
-function projectArtifacts(value: unknown): readonly NimiLocalAppScenarioArtifact[] {
+function projectArtifacts(
+  value: unknown,
+  validatedAlignments?: ReadonlyMap<object, NonNullable<NimiLocalAppScenarioArtifact['speechAlignment']>>,
+): readonly NimiLocalAppScenarioArtifact[] {
   if (!Array.isArray(value) || value.length > 16) localAppProjectionError('scenario artifacts');
   return Object.freeze(value.map((entry) => {
     const record = asRecord(entry);
@@ -1707,7 +1711,10 @@ function projectArtifacts(value: unknown): readonly NimiLocalAppScenarioArtifact
       : undefined;
     if (hasSeed && !mimeType.startsWith('image/')) localAppProjectionError('scenario artifact seed mime');
     if (hasAlignment && !mimeType.startsWith('audio/')) localAppProjectionError('speech alignment requires audio');
-    const speechAlignment = hasAlignment ? projectLocalAppSpeechAlignment(record.speechAlignment) : undefined;
+    const speechAlignment = hasAlignment
+      ? ((record.speechAlignment && typeof record.speechAlignment === 'object' ? validatedAlignments?.get(record.speechAlignment) : undefined)
+        ?? projectLocalAppSpeechAlignment(record.speechAlignment))
+      : undefined;
     const frameCount = record.frameCount === undefined ? undefined : projectionInteger(record.frameCount, 'audio frame count', 1, Number.MAX_SAFE_INTEGER);
     if (frameCount !== undefined && (!mimeType.startsWith('audio/') || !(Number(record.sampleRateHz) > 0) || !(Number(record.channels) > 0))) localAppProjectionError('audio frame count requires an audio format');
     return Object.freeze({

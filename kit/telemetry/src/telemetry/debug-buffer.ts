@@ -39,6 +39,10 @@ function isSensitiveKey(key: string): boolean {
     || normalized.includes('session');
 }
 
+export function sanitizeLogString(value: string): string {
+  return value.length > MAX_STRING_CHARS ? `${value.slice(0, MAX_STRING_CHARS)}${TRUNCATED_VALUE}` : value;
+}
+
 function sanitizeLogValue(value: unknown, seen: WeakSet<object>, depth: number): unknown {
   if (depth >= MAX_SANITIZE_DEPTH) {
     return TRUNCATED_VALUE;
@@ -47,7 +51,7 @@ function sanitizeLogValue(value: unknown, seen: WeakSet<object>, depth: number):
     return value;
   }
   if (typeof value === 'string') {
-    return value.length > MAX_STRING_CHARS ? `${value.slice(0, MAX_STRING_CHARS)}${TRUNCATED_VALUE}` : value;
+    return sanitizeLogString(value);
   }
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : UNSERIALIZABLE_VALUE;
@@ -60,8 +64,8 @@ function sanitizeLogValue(value: unknown, seen: WeakSet<object>, depth: number):
   }
   if (value instanceof Error) {
     return {
-      name: value.name || 'Error',
-      message: value.message || '',
+      name: sanitizeLogString(typeof value.name === 'string' && value.name ? value.name : 'Error'),
+      message: sanitizeLogString(typeof value.message === 'string' ? value.message : ''),
     };
   }
   if (!value || typeof value !== 'object') {
@@ -102,7 +106,13 @@ function sanitizeLogDetails(details: unknown): JsonObject {
   return isJsonObject(sanitized) ? sanitized : {};
 }
 
-export function persistRendererLogForDebug(payload: RendererLogPayload): void {
+export function persistRendererLogForDebug(
+  payload: RendererLogPayload,
+  options?: { readonly detailsAlreadySanitized?: boolean },
+): void {
+  const details = options?.detailsAlreadySanitized && isJsonObject(payload.details)
+    ? payload.details
+    : sanitizeLogDetails(payload.details);
   const record = {
     ts: new Date().toISOString(),
     level: payload.level,
@@ -112,7 +122,7 @@ export function persistRendererLogForDebug(payload: RendererLogPayload): void {
     flowId: payload.flowId,
     source: payload.source,
     costMs: payload.costMs,
-    details: sanitizeLogDetails(payload.details),
+    details,
   };
 
   rendererDebugLogs.push(record);

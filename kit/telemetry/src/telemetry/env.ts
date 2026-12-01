@@ -23,12 +23,7 @@ function isRendererVerboseEnabled(): boolean {
   return envFlagEnabled(env?.VITE_NIMI_VERBOSE_RENDERER_LOGS) || isRendererDebugEnabled();
 }
 
-export const RENDERER_VERBOSE_ENABLED = isRendererVerboseEnabled();
 export const RENDERER_DEBUG_ENABLED = isRendererDebugEnabled();
-
-export function isRendererVerboseEnabledForCurrentEnv(): boolean {
-  return isRendererVerboseEnabled();
-}
 
 export function isRendererDebugEnabledForCurrentEnv(): boolean {
   return isRendererDebugEnabled();

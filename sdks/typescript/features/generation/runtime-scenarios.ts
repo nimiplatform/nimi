@@ -256,7 +256,7 @@ function toRuntimeImageGenerationSpec(
   const frameCount = normalizeOptionalFiniteNumber(input.frameCount, 'image frame count');
   const frameDurationMs = normalizeOptionalFiniteNumber(input.frameDurationMs, 'image frame duration');
   if (!['', 'low', 'medium', 'high'].includes(complexity) || !['', 'png', 'jpeg', 'webp', 'gif', 'svg'].includes(outputFormat)
-    || (frameCount !== undefined && (!Number.isInteger(frameCount) || frameCount < 2 || frameCount > 64))
+    || (frameCount !== undefined && (!Number.isInteger(frameCount) || frameCount < 2 || frameCount > 16))
     || (frameDurationMs !== undefined && (!Number.isInteger(frameDurationMs) || frameDurationMs < 20 || frameDurationMs > 2000))
     || ((frameCount !== undefined || frameDurationMs !== undefined) && outputFormat !== 'gif')
     || (markup && markupArtifactId)

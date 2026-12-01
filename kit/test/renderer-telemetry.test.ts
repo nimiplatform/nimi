@@ -193,4 +193,88 @@ describe('kit renderer telemetry', () => {
     expect(captured[1]?.message).toBe('action:runtime-log:empty-message');
     expect(captured[1]?.area).toBe('runtime');
   });
+
+  test('skips sanitizing debug details when debug mode is disabled', async () => {
+    let getterReads = 0;
+    const details = {} as Record<string, unknown>;
+    Object.defineProperty(details, 'secretToken', {
+      enumerable: true,
+      get() {
+        getterReads += 1;
+        return 'should-not-be-read';
+      },
+    });
+
+    await emitRendererLog({
+      level: 'debug',
+      area: 'boot',
+      message: 'action:debug-skipped',
+      details,
+    });
+
+    expect(getterReads).toBe(0);
+    expect(getRendererDebugLogsForTest()).toHaveLength(0);
+  });
+
+  test('sanitizes normal log details once when buffering and forwarding', async () => {
+    let getterReads = 0;
+    const details = { accessToken: 'secret-token' } as Record<string, unknown>;
+    Object.defineProperty(details, 'label', {
+      enumerable: true,
+      get() {
+        getterReads += 1;
+        return 'single-pass';
+      },
+    });
+
+    await emitRendererLog({
+      level: 'info',
+      area: 'widget',
+      message: 'action:single-pass-sanitize',
+      details,
+    });
+
+    expect(getterReads).toBe(1);
+    const record = getRendererDebugLogsForTest()[0] as {
+      details?: { accessToken?: string; label?: string };
+    };
+    expect(record.details?.accessToken).toBe('[REDACTED]');
+    expect(record.details?.label).toBe('single-pass');
+  });
+
+  test('truncates oversized Error fields and sessionTraceId on the first sanitization pass', async () => {
+    const bootGlobal = globalThis as typeof globalThis & { __NIMI_HTML_BOOT_ID__?: string };
+    const prevBootId = bootGlobal.__NIMI_HTML_BOOT_ID__;
+    bootGlobal.__NIMI_HTML_BOOT_ID__ = 't'.repeat(9000);
+    try {
+      const longErr = new Error('e'.repeat(10000));
+      longErr.name = 'N'.repeat(4000);
+
+      await emitRendererLog({
+        level: 'info',
+        area: 'widget',
+        message: 'action:truncate-error-and-trace',
+        details: { err: longErr },
+      });
+
+      const record = getRendererDebugLogsForTest()[0] as {
+        details?: {
+          err?: { name?: string; message?: string };
+          sessionTraceId?: string;
+        };
+      };
+      expect(record.details?.err?.name?.length).toBe(2059);
+      expect(record.details?.err?.name?.endsWith('[TRUNCATED]')).toBe(true);
+      expect(record.details?.err?.message?.length).toBe(2059);
+      expect(record.details?.err?.message?.endsWith('[TRUNCATED]')).toBe(true);
+      expect(record.details?.sessionTraceId?.length).toBe(2059);
+      expect(record.details?.sessionTraceId?.endsWith('[TRUNCATED]')).toBe(true);
+    } finally {
+      if (prevBootId === undefined) {
+        delete bootGlobal.__NIMI_HTML_BOOT_ID__;
+      } else {
+        bootGlobal.__NIMI_HTML_BOOT_ID__ = prevBootId;
+      }
+    }
+  });
 });

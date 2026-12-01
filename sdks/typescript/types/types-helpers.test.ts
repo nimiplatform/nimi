@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { extractErrorCodes } from '../../generators/lib/manifests.mjs';
 import { CoreClient } from '../core-client';
 import { RealmGeneratedClient } from '../core-generated/realm-client';
 import { RuntimeGeneratedClient } from '../core-generated/runtime-client';
@@ -153,31 +153,24 @@ test('derived SDK error-code manifests stay synchronized with category rows and 
     readonly codes: readonly ErrorCodeRow[];
   };
 
-  const tsManifest = JSON.parse(
-    readFileSync(new URL('../core-generated/error-codes.manifest.json', import.meta.url), 'utf8'),
-  ) as ErrorCodesManifest;
-  const sharedManifest = JSON.parse(
-    readFileSync(new URL('../../generators/shared/generated/error-codes.manifest.json', import.meta.url), 'utf8'),
-  ) as ErrorCodesManifest;
+  const errorCodes = extractErrorCodes() as ErrorCodesManifest;
 
-  assert.deepEqual(tsManifest.values, sharedManifest.values);
-  assert.deepEqual(tsManifest.codes, sharedManifest.codes);
   assert.deepEqual(
-    tsManifest.values,
-    tsManifest.codes.map((entry) => entry.name),
+    errorCodes.values,
+    errorCodes.codes.map((entry) => entry.name),
   );
-  assert.equal(tsManifest.codes.length, 243);
+  assert.equal(errorCodes.codes.length, 243);
 
-  const byName = new Map(tsManifest.codes.map((entry) => [entry.name, entry]));
+  const byName = new Map(errorCodes.codes.map((entry) => [entry.name, entry]));
   assert.deepEqual(byName.get('SDK_ADAPTER_FEATURE_UNSUPPORTED'), {
     name: 'SDK_ADAPTER_FEATURE_UNSUPPORTED',
     family: 'SDK_ADAPTER',
     source_rule: 'S-ERROR-003',
   });
-  assert.equal(tsManifest.values[8], 'SDK_TRANSPORT_INVALID');
-  assert.equal(tsManifest.values[34], 'SDK_MOD_HOST_MISSING');
-  assert.equal(tsManifest.values[35], 'SDK_ADAPTER_FEATURE_UNSUPPORTED');
-  assert.equal(tsManifest.values[36], 'SDK_AI_PROVIDER_BASE64_UNAVAILABLE');
+  assert.equal(errorCodes.values[8], 'SDK_TRANSPORT_INVALID');
+  assert.equal(errorCodes.values[34], 'SDK_MOD_HOST_MISSING');
+  assert.equal(errorCodes.values[35], 'SDK_ADAPTER_FEATURE_UNSUPPORTED');
+  assert.equal(errorCodes.values[36], 'SDK_AI_PROVIDER_BASE64_UNAVAILABLE');
   assert.equal(byName.get(ReasonCode.OPERATION_ABORTED)?.family, 'SDK_SYNTHETIC_REASON');
   assert.equal(byName.get(ReasonCode.RUNTIME_UNAVAILABLE)?.family, 'SDK_SYNTHETIC_REASON');
   assert.equal(byName.get(ReasonCode.RUNTIME_BRIDGE_DAEMON_UNAVAILABLE)?.family, 'SDK_SYNTHETIC_REASON');
@@ -227,7 +220,7 @@ test('derived SDK error-code manifests stay synchronized with category rows and 
     const normalized = asNimiError(caught, { source: 'sdk' });
     assert.equal(normalized.code, testCase.expectedCode);
     assert.equal(extractNimiErrorFields(caught).code, testCase.expectedCode);
-    assert.ok(tsManifest.values.includes(testCase.expectedCode));
+    assert.ok(errorCodes.values.includes(testCase.expectedCode));
     assert.equal(byName.get(testCase.expectedCode)?.family, testCase.expectedFamily);
   }
 });

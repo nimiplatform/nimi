@@ -24,7 +24,7 @@ function makeTempFixture(t) {
   };
 }
 
-test('extractErrorCodes derives values in category-row order and matches generated manifests', () => {
+test('extractErrorCodes derives values in category-row order from config/sdks-error-codes.yaml', () => {
   const extracted = extractErrorCodes();
   assert.equal(extracted.contract, 'nimi.sdks.error-codes-manifest.v1');
   assert.deepEqual(extracted.source_paths, ['config/sdks-error-codes.yaml']);
@@ -40,19 +40,6 @@ test('extractErrorCodes derives values in category-row order and matches generat
   assert.equal(extracted.values[36], 'SDK_AI_PROVIDER_BASE64_UNAVAILABLE');
   assert.equal(extracted.codes[8]?.name, 'SDK_TRANSPORT_INVALID');
   assert.equal(extracted.codes[35]?.name, 'SDK_ADAPTER_FEATURE_UNSUPPORTED');
-
-  const sharedManifest = JSON.parse(
-    fs.readFileSync(path.join(repoRoot, 'sdks/generators/shared/generated/error-codes.manifest.json'), 'utf8'),
-  );
-  const tsManifest = JSON.parse(
-    fs.readFileSync(path.join(repoRoot, 'sdks/typescript/core-generated/error-codes.manifest.json'), 'utf8'),
-  );
-  assert.deepEqual(sharedManifest, extracted);
-  assert.deepEqual(tsManifest, {
-    ...extracted,
-    language: 'typescript',
-    generated_projection: 'language-core-generated',
-  });
 });
 
 test('extractErrorCodes derives values in fragment order without hand-maintained values tables', (t) => {

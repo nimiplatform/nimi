@@ -16,7 +16,6 @@ import {
   NIMI_STANDARD_SHELL_COMMANDS,
   NIMI_LOCAL_APP_STANDARD_SHELL_CAPABILITY_SET_ID,
 } from '@nimiplatform/kit/shell/capabilities';
-import { resolveElectronAvatarAssetUrl } from './avatar.js';
 import { dispatchElectronAgentCenterCommand, isElectronAgentCenterCommand } from './agent-center.js';
 import { resolveElectronAiProfile } from './ai-profile.js';
 import { assertElectronHostCommandPolicyAllowed } from './command-policy.js';
@@ -670,7 +669,7 @@ export function registerNimiElectronRuntimeBridge(
     if (isElectronFloatingWindowCommand(command)) {
       return dispatchElectronFloatingWindowCommand({ host: effectiveStandardShellHost, payload: standardPayload, command, event, appId: effectiveAppId, runtimeEndpoint });
     }
-    if (command === NIMI_STANDARD_SHELL_COMMANDS['avatar.assetResolve']) return runDataRootOperation(() => resolveElectronAvatarAssetUrl(effectiveStandardShellHost, standardPayload, command));
+    if (command === NIMI_STANDARD_SHELL_COMMANDS['avatar.assetResolve']) return runDataRootOperation(() => resolveElectronStandardLocalAssetUrl(effectiveStandardShellHost, standardPayload, command));
     if (command === NIMI_STANDARD_SHELL_COMMANDS['ai-profile.get']) return resolveElectronAiProfile(standardPayload, command);
     if (command === NIMI_STANDARD_SHELL_COMMANDS['platform-projection.get']) return resolveElectronPlatformProjection(standardPayload, command);
     if (!rendererProfile.bundledAvatarProfile && desktopAccountHost && isElectronDesktopAccountCommand(command)) {

@@ -1,5 +1,6 @@
-# Shared Generator Outputs
+# Shared Generator Contract
 
-This directory holds generated shared manifests for Runtime core, Realm core,
-SDK error codes, and export manifests. Files under `generated/` are produced by
-`sdks/generators/generate.mjs`.
+`sdks/generators/generate.mjs` extracts Runtime proto, Realm OpenAPI, and
+`config/sdks-error-codes.yaml` in memory and projects the TypeScript SDK
+wire/client outputs under `sdks/typescript/core-generated/` and the behavior
+fixtures under `sdks/conformance/fixtures/behavior-fixtures.json`.

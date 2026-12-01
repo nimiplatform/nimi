@@ -2157,7 +2157,6 @@ function projectRuntimeManagerSnapshot(
 function projectSharedAIConfig(value: unknown): NimiCapabilityAIConfig {
   const config = asRecord(value);
   assertExactProjectionKeys(config, ['owner', 'capabilities'], 'shared LocalAgent AIConfig');
-  assertSafeProjection(config);
   const owner = asRecord(config.owner);
   assertExactProjectionKeys(owner, ['owner'], 'shared LocalAgent AIConfig owner');
   const ownerVariant = asRecord(owner.owner);

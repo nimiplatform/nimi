@@ -3940,7 +3940,7 @@ function parseAppAIConfigOverwrite(value: unknown, command: string): NimiAIConfi
   }
   if (result.outcome === 'conflict' && result.reasonCode === 'AI_CONFIG_REVISION_CONFLICT') {
     assertProjectionKeys(result, ['outcome', 'config', 'revision', 'reasonCode', ...(result.record===undefined?[]:['record'])], command, 'App AIConfig conflict overwrite');
-    return Object.freeze({ outcome: 'conflict', config, revision, reasonCode: result.reasonCode });
+    return Object.freeze({ outcome: 'conflict', config, revision, reasonCode: result.reasonCode, ...(result.record===undefined?{}:{record:validateAIConfigRecord(result.record)}) });
   }
   throw new Error(`${command}: overwrite outcome is invalid`);
 }

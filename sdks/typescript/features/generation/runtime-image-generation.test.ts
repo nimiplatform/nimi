@@ -294,3 +294,95 @@ test('runNimiRuntimeVideoGeneration submits a video scenario job and returns vid
   assert.equal(submitted[0].request.spec.spec.videoGenerate.options.generateAudio, true);
   assert.equal(submitted[0].options.metadata['x-nimi-idempotency-key'], 'idem-video-1');
 });
+
+test('runNimiRuntimeImageGeneration enforces the 2..16 GIF frameCount authority bound', async () => {
+  const submitted: any[] = [];
+  const artifact = {
+    artifactId: 'artifact-gif-1',
+    mimeType: 'image/gif',
+    bytes: new Uint8Array([71, 73, 70, 56]),
+  };
+  const runtime = {
+    async submitScenarioJob(request: any) {
+      submitted.push(request);
+      return {
+        job: {
+          jobId: 'job-gif-1',
+          status: ScenarioJobStatus.COMPLETED,
+          scenarioType: ScenarioType.IMAGE_GENERATE,
+          artifacts: [artifact],
+          traceId: 'trace-gif-1',
+        },
+      };
+    },
+    async getScenarioJob() {
+      return {
+        job: {
+          jobId: 'job-gif-1',
+          status: ScenarioJobStatus.COMPLETED,
+          scenarioType: ScenarioType.IMAGE_GENERATE,
+          artifacts: [artifact],
+          traceId: 'trace-gif-1',
+        },
+      };
+    },
+    async cancelScenarioJob() {
+      throw new Error('cancel should not be called');
+    },
+    async *subscribeScenarioJobEvents() {
+      yield {
+        eventType: ScenarioJobEventType.SCENARIO_JOB_EVENT_COMPLETED,
+        sequence: '1',
+        traceId: 'trace-gif-1',
+        job: {
+          jobId: 'job-gif-1',
+          status: ScenarioJobStatus.COMPLETED,
+          scenarioType: ScenarioType.IMAGE_GENERATE,
+          artifacts: [artifact],
+          traceId: 'trace-gif-1',
+        },
+      };
+    },
+    async getScenarioArtifacts() {
+      return {
+        traceId: 'trace-gif-1',
+        artifacts: [artifact],
+        output: {
+          output: {
+            oneofKind: 'imageGenerate',
+            imageGenerate: { artifacts: [artifact] },
+          },
+        },
+      };
+    },
+  };
+
+  const result = await runNimiRuntimeImageGeneration({
+    runtime,
+    head: { appId: 'nimi.test', subjectUserId: 'local-user' },
+    prompt: 'looping lantern animation',
+    outputFormat: 'gif',
+    frameCount: 16,
+    frameDurationMs: 200,
+    requestId: 'request-gif-1',
+    idempotencyKey: 'idem-gif-1',
+  });
+  assert.equal(result.job.jobId, 'job-gif-1');
+  assert.equal(submitted.length, 1);
+  assert.equal(submitted[0].spec.spec.imageGenerate.frameCount, 16);
+
+  await assert.rejects(
+    () => runNimiRuntimeImageGeneration({
+      runtime,
+      head: { appId: 'nimi.test', subjectUserId: 'local-user' },
+      prompt: 'looping lantern animation',
+      outputFormat: 'gif',
+      frameCount: 17,
+      frameDurationMs: 200,
+      requestId: 'request-gif-2',
+      idempotencyKey: 'idem-gif-2',
+    }),
+    /SDK_GENERATION_SCENARIO_INVALID|Image render controls or annotation source are invalid/u,
+  );
+  assert.equal(submitted.length, 1);
+});

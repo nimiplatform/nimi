@@ -615,8 +615,12 @@ test('toolkits feature creates approval external artifact and file tools', async
   ]);
   assert.deepEqual(registry.select({ include: ['local'] }).map((tool) => tool.name), ['local']);
   assert.equal((await registry.execute({ toolName: 'local' })).ok, true);
-  assert.equal((await registry.execute({ toolName: 'approval' })).ok, false);
-  assert.equal((await registry.execute({ toolName: 'external' })).ok, false);
+  const approvalResult = await registry.execute({ toolName: 'approval' });
+  assert.equal(approvalResult.ok, false);
+  assert.equal(approvalResult.reason, 'approval-required');
+  const externalResult = await registry.execute({ toolName: 'external' });
+  assert.equal(externalResult.ok, false);
+  assert.equal(externalResult.reason, 'external-execution-required');
 });
 
 function kitLikeRowsFromConversationEvents(

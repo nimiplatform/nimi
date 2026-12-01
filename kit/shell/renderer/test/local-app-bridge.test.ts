@@ -639,6 +639,27 @@ describe('renderer local-app standard-shell surface', () => {
     await expect(aiConfig.overwrite({ expectedRevision: '3', capabilities: [intent] }))
       .resolves.toEqual({ outcome: 'committed', config, revision: '4' });
 
+    // Preserve record (including configRef) on AI_CONFIG_REVISION_CONFLICT
+    const conflictRecord = { configRef: '0123456789abcdef0123456789abcdef', name: 'Studio Preset', revision: '5', isDefault: false };
+    (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
+      invoke: async () => ({
+        outcome: 'conflict',
+        config: structuredClone(config),
+        revision: '5',
+        reasonCode: 'AI_CONFIG_REVISION_CONFLICT',
+        record: structuredClone(conflictRecord),
+      }),
+      listen: () => () => {},
+    };
+    await expect(aiConfig.overwrite({ expectedRevision: '4', capabilities: [intent] }))
+      .resolves.toEqual({
+        outcome: 'conflict',
+        config,
+        revision: '5',
+        reasonCode: 'AI_CONFIG_REVISION_CONFLICT',
+        record: conflictRecord,
+      });
+
     // Reject baseUrl leak from host
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
       invoke: async () => ({

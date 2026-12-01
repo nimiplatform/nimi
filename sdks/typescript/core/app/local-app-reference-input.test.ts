@@ -37,11 +37,32 @@ test('protected AIConfig accepts bounded music generation profiles without admit
   const query = { kind: 'local-loadouts' as const, capabilityContract: 'music.generate' };
   const projected = await client.listOptions(query);
   assert.equal(projected.kind, 'local-loadouts');
-  if (projected.kind === 'local-loadouts') assert.deepEqual(projected.options[0]?.musicInput, resource.musicInput);
+  if (projected.kind === 'local-loadouts') {
+    assert.deepEqual(projected.options[0]?.musicInput, resource.musicInput);
+    assert.equal(Object.isFrozen(projected.options[0]?.musicInput), true);
+  }
   assert.throws(() => assertSafeProjection({ generation: 1 }));
   assert.throws(() => assertSafeProjection({ musicInput: { generation: 1 } }));
   options = { kind: 'local-loadouts', options: [{ ...resource, musicInput: { generation: [{ ...profile, accountId: 'hidden' }] } }], truncated: false };
   await assert.rejects(client.listOptions(query));
+  // Sparse generation array, sparse token list, and explicit undefined optional sections must fail closed.
+  const sparseGeneration = new Array(1);
+  const directClient = createNimiLocalAppAIConfigClient({
+    get: async () => ({}),
+    overwrite: async () => ({}),
+    listOptions: async () => options,
+  });
+  options = { kind: 'local-loadouts', options: [{ ...resource, musicInput: { generation: sparseGeneration } }], truncated: false };
+  await assert.rejects(directClient.listOptions(query));
+  const sparseTokens = new Array(1);
+  options = {
+    kind: 'local-loadouts',
+    options: [{ ...resource, musicInput: { generation: [{ ...profile, scoreMode: 'required', scoreFormats: sparseTokens, scoreConditioning: ['melody-only'], maxScoreBytes: 1024 }] } }],
+    truncated: false,
+  };
+  await assert.rejects(directClient.listOptions(query));
+  options = { kind: 'local-loadouts', options: [{ ...resource, musicInput: { generation: [profile], transcription: undefined } }], truncated: false };
+  await assert.rejects(directClient.listOptions(query));
 });
 
 test('protected AIConfig retains exact Cloud target textBehaviors for text.generate and rejects malformed or non-text entries', async () => {

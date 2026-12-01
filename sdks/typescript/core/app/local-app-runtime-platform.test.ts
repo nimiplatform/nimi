@@ -2067,7 +2067,7 @@ test('image runner preserves new controls through the Runtime-to-protected-App c
     { referenceImageArtifactIds: ['second-selected', 'first-selected'] },
     { referenceImageArtifactId: 'source', complexity: 'high' as const, outputFormat: 'svg' as const },
     { referenceImageArtifactId: 'source', markupArtifactId: 'overlay', complexity: 'low' as const, outputFormat: 'webp' as const },
-    { outputFormat: 'gif' as const, frameCount: 64, frameDurationMs: 36 },
+    { outputFormat: 'gif' as const, frameCount: 16, frameDurationMs: 36 },
   ];
   for (const value of controls) {
     await assert.rejects(runNimiRuntimeImageGeneration({ runtime, head: { appId: 'app.test' }, prompt: 'image test', requestId: 'image-test-request', idempotencyKey: 'image-test-key', ...value }), isTypedOwnerUnavailable);

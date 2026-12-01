@@ -5,7 +5,7 @@ import {
   resolveRendererTelemetryInvoke,
   shouldForwardRendererLogLevel,
 } from './env.js';
-import { persistRendererLogForDebug, sanitizeLogDetails } from './debug-buffer.js';
+import { persistRendererLogForDebug, sanitizeLogDetails, sanitizeLogString } from './debug-buffer.js';
 import { resolveRendererSessionTraceId } from './session-trace.js';
 import type { JsonObject, RendererLogLevel, RendererLogMessage, RendererLogPayload } from './types.js';
 
@@ -65,6 +65,10 @@ export function toRendererLogMessage(message: unknown): RendererLogMessage {
 
 // @nimi-authority: rule.nimi.platform.ui-design-system.p-kit-040
 export async function emitRendererLog(payload: RendererLogPayload): Promise<void> {
+  if (payload.level === 'debug' && !isRendererDebugEnabledForCurrentEnv()) {
+    return;
+  }
+
   const sessionTraceId = resolveRendererSessionTraceId();
   const normalizedTraceId =
     (payload.traceId && String(payload.traceId).trim()) ||
@@ -84,15 +88,11 @@ export async function emitRendererLog(payload: RendererLogPayload): Promise<void
     costMs: typeof payload.costMs === 'number' ? Number(payload.costMs) : undefined,
     details: {
       ...sanitizeLogDetails(payload.details),
-      sessionTraceId,
+      sessionTraceId: sanitizeLogString(sessionTraceId),
     },
   };
 
-  if (normalized.level === 'debug' && !isRendererDebugEnabledForCurrentEnv()) {
-    return;
-  }
-
-  persistRendererLogForDebug(normalized);
+  persistRendererLogForDebug(normalized, { detailsAlreadySanitized: true });
 
   if (shouldMirrorRendererLogToConsole(normalized.level, normalized.area, normalized.message)) {
     mirrorRendererLogToConsole(normalized);
@@ -172,8 +172,4 @@ export function logRendererEvent(payload: {
       });
     }
   });
-}
-
-export function resetRendererEmitStateForTest(): void {
-  rendererConsoleMirrorAt.clear();
 }

@@ -18,6 +18,9 @@ function parseLanguageArg() {
   const selected = value === 'all'
     ? languages
     : value.split(',').map((item) => item.trim()).filter(Boolean);
+  if (selected.length === 0) {
+    throw new Error('--language must select at least one supported language');
+  }
   for (const language of selected) {
     if (!languages.includes(language)) {
       throw new Error(`unsupported language: ${language}`);

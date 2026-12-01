@@ -1,6 +1,6 @@
 import path from 'node:path';
 import YAML from 'yaml';
-import { generatedBy, languages, readText, readYaml, relPath, repoRoot, writeJson } from './context.mjs';
+import { generatedBy, readText, readYaml, relPath, repoRoot } from './context.mjs';
 
 const ERROR_CODE_PATTERN = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/u;
 const DEFAULT_ERROR_CODES_SOURCE_PATH = 'config/sdks-error-codes.yaml';
@@ -105,44 +105,4 @@ function assertClosedErrorCodeRows(codes, sourcePath) {
     values.push(name);
   }
   return values;
-}
-
-export function buildExportManifest(runtime, realm, errorCodes) {
-  return {
-    contract: 'nimi.sdks.export-manifest.v1',
-    generated_by: generatedBy,
-    source_kind: 'sdks_generator_projection',
-    source_paths: [
-      ...runtime.source_paths,
-      ...realm.source_paths,
-      ...errorCodes.source_paths,
-    ],
-    languages,
-    core_families: ['runtime', 'realm', 'types'],
-    excluded_derivative_surfaces: [
-      'ai-provider',
-      'world',
-      'app',
-      'permission',
-      'ai-config',
-      'runtime-route',
-      'local-environment',
-      'external-framework-adapters',
-    ],
-    no_forwarding_shims: true,
-  };
-}
-
-export function writeSharedArtifacts(runtime, realm, errorCodes, exportsManifest) {
-  writeJson('sdks/generators/shared/generated/runtime-core.manifest.json', runtime);
-  writeJson('sdks/generators/shared/generated/realm-core.manifest.json', realm);
-  writeJson('sdks/generators/shared/generated/error-codes.manifest.json', errorCodes);
-  writeJson('sdks/generators/shared/generated/export-manifest.json', exportsManifest);
-}
-
-export function languageGeneratedDir(language) {
-  if (language !== 'typescript') {
-    throw new Error(`unsupported SDK language: ${language}`);
-  }
-  return 'sdks/typescript/core-generated';
 }

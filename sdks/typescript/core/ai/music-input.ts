@@ -51,15 +51,35 @@ const record = (value: unknown): Record<string, unknown> => {
   return value as Record<string, unknown>;
 };
 const integer = (value: unknown, min: number, max: number): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
-const tokens = (value: unknown, allowed: readonly string[]): value is string[] => Array.isArray(value) && value.length <= allowed.length && new Set(value).size === value.length && value.every((item) => typeof item === 'string' && allowed.includes(item));
+const denseArray = (value: unknown, max: number): unknown[] => {
+  if (!Array.isArray(value) || value.length > max) return fail();
+  const out: unknown[] = new Array(value.length);
+  for (let index = 0; index < value.length; index++) {
+    if (!Object.hasOwn(value, index)) return fail();
+    out[index] = value[index];
+  }
+  return out;
+};
+const tokens = (value: unknown, allowed: readonly string[]): value is string[] => {
+  if (!Array.isArray(value) || value.length > allowed.length) return false;
+  const seen = new Set<string>();
+  for (let index = 0; index < value.length; index++) {
+    if (!Object.hasOwn(value, index)) return false;
+    const item = value[index];
+    if (typeof item !== 'string' || !allowed.includes(item) || seen.has(item)) return false;
+    seen.add(item);
+  }
+  return true;
+};
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.music-generation
 export function projectMusicInputCapabilities(value: unknown): NimiMusicInputCapabilities {
   const source = record(value);
-  if (Object.keys(source).some(key => !['generation', 'transcription', 'voiceConvert'].includes(key)) || !Array.isArray(source.generation) || source.generation.length > 16
-    || (source.transcription !== undefined && (!Array.isArray(source.transcription) || source.transcription.length > 16))
-    || (source.voiceConvert !== undefined && (!Array.isArray(source.voiceConvert) || source.voiceConvert.length > 16))) fail();
-  const generation = (source.generation as unknown[]).map((entry) => {
+  if (Object.keys(source).some(key => !['generation', 'transcription', 'voiceConvert'].includes(key))) fail();
+  const generationInput = denseArray(source.generation, 16);
+  const transcriptionInput = Object.hasOwn(source, 'transcription') ? denseArray(source.transcription, 16) : [];
+  const voiceConvertInput = Object.hasOwn(source, 'voiceConvert') ? denseArray(source.voiceConvert, 16) : [];
+  const generation = generationInput.map((entry) => {
     const row = record(entry);
     const keys = ['lyricsMode', 'scoreMode', 'scoreFormats', 'scoreConditioning', 'supportsInstrumental', 'supportsSeed', 'supportsGeneratedScore', 'supportsAudioReference', 'maxDurationSeconds', 'defaultDurationSeconds', 'maxPromptBytes', 'maxLyricsBytes', 'maxScoreBytes', 'maxAudioReferenceBytes', 'videoReferenceMode', 'maxVideoReferenceBytes'];
     if (Object.keys(row).length !== keys.length || Object.keys(row).some((key) => !keys.includes(key))
@@ -77,7 +97,7 @@ export function projectMusicInputCapabilities(value: unknown): NimiMusicInputCap
       || (profile.lyricsMode === 'required' && profile.supportsInstrumental)) fail();
     return Object.freeze({ ...profile, scoreFormats: Object.freeze([...profile.scoreFormats]), scoreConditioning: Object.freeze([...profile.scoreConditioning]) });
   });
-  const transcription = ((source.transcription ?? []) as unknown[]).map(entry => {
+  const transcription = transcriptionInput.map(entry => {
     const row = record(entry); const keys = ['formats', 'parts', 'maxDurationSeconds', 'maxSourceBytes', 'supportsRange'];
     if (Object.keys(row).length !== keys.length || Object.keys(row).some(key => !keys.includes(key))
       || !tokens(row.formats, ['abc', 'midi', 'timeline']) || !row.formats.length
@@ -86,7 +106,7 @@ export function projectMusicInputCapabilities(value: unknown): NimiMusicInputCap
     const profile = row as unknown as NimiMusicTranscriptionInputProfile;
     return Object.freeze({ ...profile, formats: Object.freeze([...profile.formats]), parts: Object.freeze([...profile.parts]) });
   });
-  const voiceConvert = ((source.voiceConvert ?? []) as unknown[]).map(entry => {
+  const voiceConvert = voiceConvertInput.map(entry => {
     const row = record(entry); const keys = ['sourceKinds', 'targetKinds', 'maxSourceSeconds', 'maxTargetSeconds', 'supportsRange', 'supportsSemitoneShift', 'minSemitoneShift', 'maxSemitoneShift', 'maxSourceBytes', 'maxTargetBytes'];
     if (Object.keys(row).length !== keys.length || Object.keys(row).some(key => !keys.includes(key))
       || !tokens(row.sourceKinds, ['singing']) || !row.sourceKinds.length

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { extractErrorCodes } from '../../../generators/lib/manifests.mjs';
 
 import {
   ExecutionMode,
@@ -1547,30 +1547,23 @@ test('Runtime-backed Nimi AI stream cleanup failure after emitted done and usage
       };
     };
     assert.equal(shaped.reasonCode, 'SDK_AI_STREAM_CLEANUP_FAILED');
-    for (const manifestRelativePath of [
-      '../../core-generated/error-codes.manifest.json',
-      '../../../generators/shared/generated/error-codes.manifest.json',
-    ]) {
-      const manifest = JSON.parse(
-        readFileSync(new URL(manifestRelativePath, import.meta.url), 'utf8'),
-      ) as {
-        values: string[];
-        codes: Array<{ name: string; family: string; source_rule: string }>;
-      };
-      assert.ok(
-        manifest.values.includes(shaped.reasonCode!),
-        `${manifestRelativePath} values must include ${shaped.reasonCode}`,
-      );
-      assert.deepEqual(
-        manifest.codes.find((entry) => entry.name === shaped.reasonCode),
-        {
-          name: 'SDK_AI_STREAM_CLEANUP_FAILED',
-          family: 'SDK_AI',
-          source_rule: 'S-ERROR-003',
-        },
-        `${manifestRelativePath} codes must classify ${shaped.reasonCode}`,
-      );
-    }
+    const manifest = extractErrorCodes() as {
+      values: string[];
+      codes: Array<{ name: string; family: string; source_rule: string }>;
+    };
+    assert.ok(
+      manifest.values.includes(shaped.reasonCode!),
+      `config/sdks-error-codes.yaml values must include ${shaped.reasonCode}`,
+    );
+    assert.deepEqual(
+      manifest.codes.find((entry) => entry.name === shaped.reasonCode),
+      {
+        name: 'SDK_AI_STREAM_CLEANUP_FAILED',
+        family: 'SDK_AI',
+        source_rule: 'S-ERROR-003',
+      },
+      `config/sdks-error-codes.yaml codes must classify ${shaped.reasonCode}`,
+    );
     assert.equal(shaped.retryable, false);
     assert.equal(shaped.traceId, 'trace-done-cleanup');
     assert.equal(shaped.actionHint, 'inspect_stream_cleanup_without_replaying_completed_request');
