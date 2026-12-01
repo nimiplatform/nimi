@@ -1,23 +1,8 @@
 import { cn } from '@nimiplatform/kit/ui';
 import type { NimiExternalAgentTokenLedgerRecord } from '@nimiplatform/sdk/runtime';
 
-export type TokenMode = 'delegated' | 'autonomous';
 export type TokenFilter = 'all' | 'active' | 'revoked';
 export type TokenStatus = 'active' | 'expired' | 'revoked';
-
-export interface ExternalAgentTokenActionPlaneState {
-  readonly busy: boolean;
-  readonly enabled: boolean;
-  readonly loading: boolean;
-  readonly actionCount: number | null | undefined;
-}
-
-export function isExternalAgentTokenActionPlaneAvailable(state: ExternalAgentTokenActionPlaneState): boolean {
-  return !state.busy
-    && state.enabled
-    && !state.loading
-    && (state.actionCount ?? 0) > 0;
-}
 
 // Shared composition-layer re-exports: token constants, status dot, icon
 // button, and the icon set all delegate to runtime-config-runtime-page-ui so
@@ -27,7 +12,6 @@ export {
   ClockIcon,
   CopyIcon,
   IconButton,
-  PlusIcon,
   RefreshIcon,
   StatusDot,
   TOKEN_PANEL_CARD,

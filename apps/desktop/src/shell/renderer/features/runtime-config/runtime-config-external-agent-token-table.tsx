@@ -17,14 +17,10 @@ import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 export function ExternalAgentTokenTable(props: {
-  canIssue: boolean;
-  busy: boolean;
   errorMessage: string;
   expandedTokenId: string;
   filteredTokens: readonly NimiExternalAgentTokenLedgerRecord[];
   onExpandedTokenIdChange: (tokenId: string) => void;
-  onRevokeToken: (tokenId: string) => void;
-  showIssueForm: boolean;
   t: Translate;
   tokenCount: number;
 }) {
@@ -40,33 +36,30 @@ export function ExternalAgentTokenTable(props: {
           </p>
           {props.tokenCount === 0 ? (
             <p className={cn('text-xs', TOKEN_TEXT_MUTED)}>
-              {props.canIssue
-                ? t('runtimeConfig.eaa.noTokensIssuedHint', { defaultValue: 'Issue a token to let an external agent call the runtime.' })
-                : t('runtimeConfig.eaa.noTokensIssuedDeferredHint', { defaultValue: 'Tokens will appear here after Runtime enables the External Agent action plane.' })}
+              {t('runtimeConfig.eaa.noTokensIssuedDeferredHint', {
+                defaultValue: 'Tokens will appear here after Runtime enables the External Agent action plane.',
+              })}
             </p>
           ) : null}
         </div>
       ) : (
         <div className="overflow-x-auto">
           <div className="min-w-[680px]">
-            <div className={cn('grid grid-cols-[1.4fr_0.8fr_2fr_0.9fr_0.9fr_0.6fr] items-center gap-3 border-b border-[var(--nimi-border-subtle)] px-2 pb-2 text-[length:var(--nimi-type-caption-size)] font-semibold uppercase tracking-[var(--nimi-type-overline-letter-spacing)]', TOKEN_TEXT_MUTED)}>
+            <div className={cn('grid grid-cols-[1.4fr_0.8fr_2fr_0.9fr_0.9fr_auto] items-center gap-3 border-b border-[var(--nimi-border-subtle)] px-2 pb-2 text-[length:var(--nimi-type-caption-size)] font-semibold uppercase tracking-[var(--nimi-type-overline-letter-spacing)]', TOKEN_TEXT_MUTED)}>
               <span>{t('runtimeConfig.eaa.columnPrincipal', { defaultValue: 'Principal' })}</span>
               <span>{t('runtimeConfig.eaa.columnMode', { defaultValue: 'Mode' })}</span>
               <span>{t('runtimeConfig.eaa.columnScopes', { defaultValue: 'Scopes' })}</span>
               <span>{t('runtimeConfig.eaa.columnExpires', { defaultValue: 'Expires' })}</span>
               <span>{t('runtimeConfig.eaa.columnIssued', { defaultValue: 'Issued' })}</span>
-              <span className="text-right">{t('runtimeConfig.eaa.columnActions', { defaultValue: '' })}</span>
+              <span className="w-7" aria-hidden="true" />
             </div>
 
             <div className="divide-y divide-[var(--nimi-border-subtle)]/60">
               {props.filteredTokens.map((token) => (
                 <ExternalAgentTokenRow
                   key={token.tokenId}
-                  busy={props.busy}
-                  canIssue={props.canIssue}
                   expanded={props.expandedTokenId === token.tokenId}
                   onExpandedChange={(expanded) => props.onExpandedTokenIdChange(expanded ? token.tokenId : '')}
-                  onRevokeToken={() => props.onRevokeToken(token.tokenId)}
                   t={t}
                   token={token}
                 />
@@ -76,19 +69,16 @@ export function ExternalAgentTokenTable(props: {
         </div>
       )}
 
-      {props.errorMessage && !props.showIssueForm ? (
-        <p className="mt-3 text-xs text-[var(--nimi-status-danger)]">{props.errorMessage}</p>
+      {props.errorMessage ? (
+        <p role="alert" className="mt-3 text-xs text-[var(--nimi-status-danger)]">{props.errorMessage}</p>
       ) : null}
     </div>
   );
 }
 
 function ExternalAgentTokenRow(props: {
-  busy: boolean;
-  canIssue: boolean;
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
-  onRevokeToken: () => void;
   t: Translate;
   token: NimiExternalAgentTokenLedgerRecord;
 }) {
@@ -105,17 +95,10 @@ function ExternalAgentTokenRow(props: {
     : token.scopes.map((scope) => scope.actionId);
   const visibleScopes = displayScopes.slice(0, 3);
   const overflowCount = displayScopes.length - visibleScopes.length;
-  const revokeDisabled = props.busy || !props.canIssue;
-  const invokeRevoke = () => {
-    if (revokeDisabled) {
-      return;
-    }
-    props.onRevokeToken();
-  };
 
   return (
     <div className="group">
-      <div className="grid w-full grid-cols-[1.4fr_0.8fr_2fr_0.9fr_0.9fr_0.6fr] items-center gap-3 rounded-lg px-2 py-3 text-left transition-colors hover:bg-[var(--nimi-surface-panel)]/50">
+      <div className="grid w-full grid-cols-[1.4fr_0.8fr_2fr_0.9fr_0.9fr_auto] items-center gap-3 rounded-lg px-2 py-3 text-left transition-colors hover:bg-[var(--nimi-surface-panel)]/50">
         <button
           type="button"
           aria-expanded={props.expanded}
@@ -193,22 +176,7 @@ function ExternalAgentTokenRow(props: {
           </div>
         </button>
 
-        <div className="flex items-center justify-end gap-1.5">
-          {status !== 'revoked' ? (
-            <button
-              type="button"
-              disabled={revokeDisabled}
-              onClick={invokeRevoke}
-              className={cn(
-                'rounded-md px-2 py-1 text-[length:var(--nimi-type-caption-size)] font-medium transition-[transform,background-color,color] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]',
-                revokeDisabled
-                  ? 'cursor-not-allowed text-[color-mix(in_srgb,var(--nimi-text-muted)_70%,transparent)]'
-                  : 'text-[var(--nimi-text-secondary)] hover:bg-[color-mix(in_srgb,var(--nimi-status-danger)_10%,transparent)] hover:text-[var(--nimi-status-danger)] active:scale-[var(--nimi-motion-pressed-scale)]',
-              )}
-            >
-              {t('runtimeConfig.eaa.revoke', { defaultValue: 'Revoke' })}
-            </button>
-          ) : null}
+        <div className="flex items-center justify-end">
           <button
             type="button"
             aria-expanded={props.expanded}

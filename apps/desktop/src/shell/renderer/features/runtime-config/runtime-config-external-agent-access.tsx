@@ -4,26 +4,21 @@ import {
   createNimiRuntimeExternalAgentAccessSurface,
   type NimiExternalAgentTokenLedgerRecord,
 } from '@nimiplatform/sdk/runtime';
-import { ConfirmDialog, SegmentedControl, Surface, cn } from '@nimiplatform/kit/ui';
+import { SegmentedControl, Surface, cn } from '@nimiplatform/kit/ui';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
-import { Button } from './runtime-config-primitives';
 import {
   CheckIcon,
   CopyIcon,
   IconButton,
-  PlusIcon,
   RefreshIcon,
   StatusDot,
   TOKEN_PANEL_CARD,
   TOKEN_TEXT_MUTED,
   TOKEN_TEXT_PRIMARY,
-  isExternalAgentTokenActionPlaneAvailable,
   resolveTokenStatus,
   type GatewayStatusParsed,
   type TokenFilter,
-  type TokenMode,
 } from './runtime-config-external-agent-access-model';
-import { ExternalAgentIssueTokenForm } from './runtime-config-external-agent-issue-token-form';
 import { ExternalAgentTokenTable } from './runtime-config-external-agent-token-table';
 
 export function ExternalAgentAccessPanel() {
@@ -45,33 +40,17 @@ export function ExternalAgentAccessPanel() {
     reasonCode: undefined,
     errored: false,
   });
-  const [principalId, setPrincipalId] = useState('openclaw.local');
-  const [subjectAccountId, setSubjectAccountId] = useState('');
-  const [mode, setMode] = useState<TokenMode>('delegated');
-  const [actionsInput, setActionsInput] = useState('');
-  const [ttlSeconds, setTtlSeconds] = useState('3600');
-  const [tokenId, setTokenId] = useState('');
-  const [issuedToken, setIssuedToken] = useState('');
-  const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [tokens, setTokens] = useState<NimiExternalAgentTokenLedgerRecord[]>([]);
   const [copiedBindAddress, setCopiedBindAddress] = useState(false);
   const [filter, setFilter] = useState<TokenFilter>('all');
-  const [showIssueForm, setShowIssueForm] = useState(false);
   const [expandedTokenId, setExpandedTokenId] = useState<string>('');
-  const [pendingRevokeTokenId, setPendingRevokeTokenId] = useState('');
-  const tokenMutationInFlightRef = useRef(false);
   const copiedResetCancelRef = useRef<(() => void) | null>(null);
-
-  const ttlRaw = Number(ttlSeconds);
-  const ttlIsPositiveInteger = /^\d+$/.test(ttlSeconds.trim()) && Number.isInteger(ttlRaw) && ttlRaw > 0;
-  const ttlValidationMessage = ttlSeconds.trim() && !ttlIsPositiveInteger
-    ? t('runtimeConfig.eaa.ttlPositiveInteger', { defaultValue: 'TTL must be a positive integer.' })
-    : '';
 
   const refreshGateway = async () => {
     setRefreshing(true);
+    setErrorMessage('');
     try {
       const status = await externalAgentAccess.getGatewayStatus();
       const rows = await externalAgentAccess.listTokens();
@@ -112,87 +91,6 @@ export function ExternalAgentAccessPanel() {
     };
   }, []);
 
-  const tokenActionPlaneIsAvailable = () => isExternalAgentTokenActionPlaneAvailable({
-    busy: busy || tokenMutationInFlightRef.current,
-    enabled: gatewayStatus.enabled,
-    loading: gatewayStatus.loading,
-    actionCount: gatewayStatus.actionCount,
-  });
-
-  const handleIssueToken = () => {
-    if (!tokenActionPlaneIsAvailable()) {
-      return;
-    }
-    tokenMutationInFlightRef.current = true;
-    void (async () => {
-      setBusy(true);
-      setErrorMessage('');
-      try {
-        if (!ttlIsPositiveInteger) {
-          setErrorMessage(t('runtimeConfig.eaa.ttlPositiveInteger', { defaultValue: 'TTL must be a positive integer.' }));
-          return;
-        }
-        const actions = actionsInput
-          .split(',')
-          .map((item) => item.trim())
-          .filter(Boolean);
-        if (actions.length === 0) {
-          setErrorMessage(t('runtimeConfig.eaa.actionScopesRequired', { defaultValue: 'At least one action scope is required.' }));
-          return;
-        }
-        const issued = await externalAgentAccess.issueToken({
-          principalId,
-          mode,
-          subjectAccountId,
-          actions,
-          ttlSeconds: ttlRaw,
-        });
-        setIssuedToken(issued.token);
-        setTokenId(issued.tokenId);
-        await refreshGateway();
-      } catch (error) {
-        setErrorMessage(error instanceof Error ? error.message : String(error || t('runtimeConfig.eaa.issueTokenFailed', { defaultValue: 'Issue token failed' })));
-      } finally {
-        tokenMutationInFlightRef.current = false;
-        setBusy(false);
-      }
-    })();
-  };
-
-  const handleRevokeToken = (targetTokenId?: string) => {
-    const resolvedTokenId = String(targetTokenId || tokenId).trim();
-    if (!resolvedTokenId || !tokenActionPlaneIsAvailable()) {
-      return;
-    }
-    setPendingRevokeTokenId(resolvedTokenId);
-  };
-
-  const confirmRevokeToken = () => {
-    const resolvedTokenId = pendingRevokeTokenId;
-    setPendingRevokeTokenId('');
-    if (!resolvedTokenId) {
-      return;
-    }
-    tokenMutationInFlightRef.current = true;
-    void (async () => {
-      setBusy(true);
-      setErrorMessage('');
-      try {
-        await externalAgentAccess.revokeToken(resolvedTokenId);
-        setIssuedToken('');
-        if (resolvedTokenId === tokenId) {
-          setTokenId('');
-        }
-        await refreshGateway();
-      } catch (error) {
-        setErrorMessage(error instanceof Error ? error.message : String(error || t('runtimeConfig.eaa.revokeTokenFailed', { defaultValue: 'Revoke token failed' })));
-      } finally {
-        tokenMutationInFlightRef.current = false;
-        setBusy(false);
-      }
-    })();
-  };
-
   const onCopyBindAddress = () => {
     if (!gatewayStatus.enabled || !gatewayStatus.bindAddress) return;
     void bindings.app.commands.writeClipboardText(gatewayStatus.bindAddress).then(() => {
@@ -205,12 +103,6 @@ export function ExternalAgentAccessPanel() {
     }).catch(() => undefined);
   };
 
-  const canIssue = isExternalAgentTokenActionPlaneAvailable({
-    busy: false,
-    enabled: gatewayStatus.enabled,
-    loading: gatewayStatus.loading,
-    actionCount: gatewayStatus.actionCount,
-  });
   const isActionRegistryDeferred = gatewayStatus.reasonCode === 'EXTERNAL_AGENT_ACTION_REGISTRY_EMPTY';
 
   const tokenCounts = useMemo(() => {
@@ -249,7 +141,7 @@ export function ExternalAgentAccessPanel() {
     : isActionRegistryDeferred
       ? t('runtimeConfig.eaa.gatewayActionRegistryEmptySubline', { defaultValue: 'Runtime has no available external-agent actions. Access tokens cannot be created right now.' })
       : gatewayStatus.enabled
-        ? t('runtimeConfig.eaa.gatewayAcceptingSubline', { defaultValue: 'External agents can request tokens at the bind address below.' })
+        ? t('runtimeConfig.eaa.gatewayAcceptingSubline', { defaultValue: 'External agents can connect at the address below using a valid access token.' })
         : t('runtimeConfig.eaa.gatewayOfflineSubline', { defaultValue: 'Runtime is not accepting external agent connections.' });
 
   const headerDot: 'success' | 'warning' | 'danger' | 'muted' = gatewayStatus.loading
@@ -356,7 +248,7 @@ export function ExternalAgentAccessPanel() {
         </div>
       </Surface>
 
-      {/* Issued tokens section */}
+      {/* Issued tokens section (read-only ledger) */}
       <section className="min-w-0">
         <Surface tone="panel" padding="none" className={cn(TOKEN_PANEL_CARD, 'min-w-0 p-5')}>
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -382,74 +274,19 @@ export function ExternalAgentAccessPanel() {
                 value={filter}
                 onValueChange={(value) => setFilter(value as TokenFilter)}
               />
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={!canIssue}
-                onClick={() => setShowIssueForm((prev) => !prev)}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <PlusIcon />
-                  {t('runtimeConfig.eaa.issueToken', { defaultValue: 'Issue token' })}
-                </span>
-              </Button>
             </div>
           </div>
 
-          {/* Issue Token inline form (collapsible) */}
-          {showIssueForm ? (
-            <ExternalAgentIssueTokenForm
-              actionsInput={actionsInput}
-              busy={busy}
-              canIssue={canIssue}
-              errorMessage={errorMessage}
-              issuedToken={issuedToken}
-              mode={mode}
-              principalId={principalId}
-              subjectAccountId={subjectAccountId}
-              tokenId={tokenId}
-              ttlIsPositiveInteger={ttlIsPositiveInteger}
-              ttlSeconds={ttlSeconds}
-              ttlValidationMessage={ttlValidationMessage}
-              onActionsInputChange={setActionsInput}
-              onCancel={() => setShowIssueForm(false)}
-              onIssueToken={handleIssueToken}
-              onModeChange={setMode}
-              onPrincipalIdChange={setPrincipalId}
-              onSubjectAccountIdChange={setSubjectAccountId}
-              onTtlSecondsChange={setTtlSeconds}
-            />
-          ) : null}
-
           <ExternalAgentTokenTable
-            busy={busy}
-            canIssue={canIssue}
             errorMessage={errorMessage}
             expandedTokenId={expandedTokenId}
             filteredTokens={filteredTokens}
             onExpandedTokenIdChange={setExpandedTokenId}
-            onRevokeToken={handleRevokeToken}
-            showIssueForm={showIssueForm}
             t={t}
             tokenCount={tokens.length}
           />
         </Surface>
       </section>
-
-      <ConfirmDialog
-        open={pendingRevokeTokenId !== ''}
-        title={t('runtimeConfig.eaa.revokeConfirmTitle', { defaultValue: 'Revoke external agent token' })}
-        message={t('runtimeConfig.eaa.revokeConfirmMessage', {
-          defaultValue: 'Revoke token {{tokenId}}? Revocation takes effect immediately and the external agent using it loses access. This cannot be undone.',
-          tokenId: pendingRevokeTokenId,
-        })}
-        confirmLabel={t('runtimeConfig.eaa.revoke', { defaultValue: 'Revoke' })}
-        cancelLabel={t('runtimeConfig.eaa.cancel', { defaultValue: 'Cancel' })}
-        confirmTone="danger"
-        loading={busy}
-        onConfirm={confirmRevokeToken}
-        onClose={() => setPendingRevokeTokenId('')}
-      />
     </>
   );
 }
