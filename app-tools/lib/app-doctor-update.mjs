@@ -341,7 +341,28 @@ function isHostedWebReleaseAssets(directory) {
     && manifest.version === path.basename(versionDir);
 }
 
+function nextExportedStaticRoot(rootDir) {
+  const detail = path.join(rootDir, '.next', 'export-detail.json');
+  if (!statSync(detail, { throwIfNoEntry: false })?.isFile()) return null;
+  let record;
+  try { record = JSON.parse(readFileSync(detail, 'utf8')); } catch { return null; }
+  if (record?.version !== 1 || record.success !== true || typeof record.outDirectory !== 'string' || !path.isAbsolute(record.outDirectory)) return null;
+  const relative = path.relative(rootDir, record.outDirectory);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return null;
+  return path.join(rootDir, relative, '_next', 'static');
+}
+
+function matchesNextExportedChunk(rootDir, exportRoot, file) {
+  if (!exportRoot || !file.endsWith('.js')) return false;
+  const relative = path.relative(exportRoot, file);
+  if (!relative.startsWith('chunks' + path.sep)) return false;
+  const original = path.join(rootDir, '.next', 'static', relative);
+  return statSync(original, { throwIfNoEntry: false })?.isFile()
+    && readFileSync(original).equals(readFileSync(file));
+}
+
 function collectTextFiles(rootDir) {
+  const nextExport = nextExportedStaticRoot(rootDir);
   const results = [];
   const walk = (currentDir) => {
     for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
@@ -371,7 +392,7 @@ function collectTextFiles(rootDir) {
       if (stat.size > 1024 * 1024) {
         continue;
       }
-      results.push(fullPath);
+      if (!matchesNextExportedChunk(rootDir, nextExport, fullPath)) results.push(fullPath);
     }
   };
   walk(rootDir);

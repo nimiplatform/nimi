@@ -84,7 +84,10 @@ test('sync hands an older Web product route to the App without replacing its edi
   const initial = lock.appOwnedInitialHashes[route];
   assert.ok(initial);
   delete lock.appOwnedInitialHashes[route];
-  lock.managedFileHashes[route] = { ...initial, class: 'scaffold-managed glue' };
+  lock.managedFileHashes[route] = {
+    class: 'scaffold-managed glue',
+    sha256: hashScaffoldManagedContent(route, output.filesByPath.get(route).content),
+  };
   lock.managedFileTaxonomy.appOwnedProductCode = lock.managedFileTaxonomy.appOwnedProductCode.filter(file => file !== route);
   lock.managedFileTaxonomy.scaffoldManagedGlue.push(route);
   writeFileSync(lockPath, JSON.stringify(lock));

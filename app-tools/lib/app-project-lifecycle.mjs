@@ -445,6 +445,14 @@ function canonicalInputText(value, label) {
   return value;
 }
 
+function packageAuthorName(author) {
+  if (author == null) return null;
+  if (typeof author === 'object' && !Array.isArray(author)) {
+    return canonicalInputText(author.name, 'package.json author.name');
+  }
+  return canonicalInputText(author, 'package.json author');
+}
+
 function canonicalInputList(value, label, allowEmpty = true) {
   if (!Array.isArray(value) || (!allowEmpty && value.length === 0)) throw new Error(`${label} must be ${allowEmpty ? 'an array' : 'a non-empty array'}`);
   const entries = value.map((item, index) => canonicalInputText(item, `${label}[${index}]`));
@@ -843,8 +851,7 @@ function assertCanonicalAuthoringInputs(targetDir, descriptor, files, version, n
   const identity = assertExactKeys(parseYamlFile(readProjectText(targetDir, APP_IDENTITY_PATH, sources), identityPath), APP_IDENTITY_PATH, [
     'app_id', 'display_name', 'version', 'npm_package_name', 'cargo_package_name', 'native_bundle_identifier', 'package_author', 'identity_role',
   ]);
-  const packageAuthor = files.packageJson.author === undefined ? null : files.packageJson.author;
-  if (packageAuthor !== null) canonicalInputText(packageAuthor, 'package.json author');
+  const packageAuthor = packageAuthorName(files.packageJson.author);
   const expectedIdentity = {
     app_id: descriptor.appId,
     display_name: descriptor.displayName,
@@ -1181,7 +1188,7 @@ function buildExistingSubmittedAppSyncPlan(targetDir, versions, sources, managed
     packageName: files.packageJson.name,
     cargoPackageName: cargoPackageNameFromNpmPackageName(files.packageJson.name),
     nativeBundleIdentifier: nativeBundleIdentifierFromAppId(descriptor.appId),
-    author: typeof files.packageJson.author === 'string' ? files.packageJson.author : '',
+    author: packageAuthorName(files.packageJson.author) ?? '',
   };
   const planned = [
     { path: files.packagePath, content: normalizePackageManifest(files.packageJson, descriptor, versions, buildProfile.buildProfileRef, files.packageSource, combination, toolchainUpdates), previous: files.packageSource },

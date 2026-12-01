@@ -422,6 +422,7 @@ test('standalone scaffold creates a generic starter with rewritten identity', as
     assert.equal(Object.hasOwn(packageJson, 'publishConfig'), false);
     assert.match(generated.read('.gitignore'), /^dist-electron-package\/$/m);
     assert.match(generated.read('.gitignore'), /^dist-mobile\/$/m);
+    assert.doesNotMatch(generated.read('.gitignore'), /^src-tauri\/target\/$/m);
     assert.match(generated.read('.gitattributes'), /^LICENSE -text$/m);
     assert.equal(packageJson.dependencies['@nimiplatform/sdk'], versions.sdkVersion);
     assert.equal(packageJson.dependencies['@nimiplatform/kit'], versions.kitVersion);
@@ -565,6 +566,7 @@ test('standalone scaffold creates a generic starter with rewritten identity', as
     assert.doesNotMatch(electronProductionPackager, /pnpm install --prod|packages:\s*'external'|@grpc\/grpc-js/);
     assert.match(electronProductionPackager, /createRequire as __nimiCreateRequire/);
     assert.match(electronProductionPackager, /verifyNodeSyntax\(mainBundlePath\)/);
+    assert.match(electronProductionPackager, /const mainBundlePath = path\.join\(stagingRoot, 'production-main\.mjs'\)/);
     assert.match(electronProductionPackager, /assertCleanAppBundle\(resourcesRoot\)/);
     assert.match(electronProductionPackager, /metafile: true/);
     assert.match(electronProductionPackager, /const productionSourceRoot = path\.join\(stagingRoot, 'app'\)/);
@@ -614,8 +616,10 @@ test('standalone scaffold creates a generic starter with rewritten identity', as
       runtime_entry: 'payload/acme-widget-shell.exe',
     });
     assert.equal(lock.managedFileHashes['src/shell/workbench-target-adapter.ts'].class, 'scaffold-managed glue');
+    assert.match(lock.managedFileHashes['src/shell/workbench-target-adapter.ts'].sha256, /^[0-9a-f]{64}$/u);
     assert.equal(Object.hasOwn(lock.managedFileHashes, 'src/shell/auth/auth-gate.tsx'), false);
     assert.equal(lock.appOwnedInitialHashes['package.json'].class, 'app-owned product code');
+    assert.equal(Object.hasOwn(lock.appOwnedInitialHashes['package.json'], 'sha256'), false);
     assert.equal(lock.appOwnedInitialHashes['.nimi/config/build-profile.yaml'].class, 'app-owned product code');
     assert.equal(lock.appOwnedInitialHashes['.nimi/admission/submission.yaml'].class, 'app-owned product code');
     assert.equal(lock.managedFileHashes['.github/workflows/nimi-app-release.yml'].class, 'scaffold-managed glue');

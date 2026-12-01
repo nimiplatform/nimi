@@ -67,7 +67,6 @@ const GENERATED_GITIGNORE = [
   'dist-mobile/',
   'dist-electron/',
   'dist-electron-package/',
-  'src-tauri/target/',
   '.env.local',
   '.env.*.local',
   '.nimi/local/',
@@ -1563,17 +1562,15 @@ function buildScaffoldLock(identity, versions, files, targetDir = '') {
   for (const file of files) {
     const mutationClass = file.mutationClass;
     taxonomy[mutationClass].push(file.path);
-    const digest = hashScaffoldManagedContent(file.path, file.content);
     if (mutationClass === 'app-owned product code') {
       appOwnedInitialHashes[file.path] = {
         class: mutationClass,
-        sha256: digest,
       };
       continue;
     }
     managedFileHashes[file.path] = {
       class: mutationClass,
-      sha256: digest,
+      sha256: hashScaffoldManagedContent(file.path, file.content),
     };
   }
 

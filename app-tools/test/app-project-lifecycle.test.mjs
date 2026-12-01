@@ -400,7 +400,8 @@ test('local Nimi tarball overrides survive sync and are checked without requirin
     const lockPath = path.join(target, 'pnpm-lock.yaml');
     const lock = parseYaml(readFileSync(lockPath, 'utf8'));
     lock.overrides = { '@nimiplatform/sdk': selected };
-    lock.importers['.'].dependencies['@nimiplatform/sdk'] = { specifier: selected, version: relative };
+    // pnpm normalizes the importer path independently from the workspace override.
+    lock.importers['.'].dependencies['@nimiplatform/sdk'] = { specifier: relative, version: relative };
     lock.packages = { ['@nimiplatform/sdk@' + relative]: { resolution: { tarball: relative, integrity: 'sha512-sdk-fixture' }, version: versions.sdkVersion.replace(/^\^/u, '') } };
     writeFileSync(lockPath, stringifyYaml(lock));
     const installedPath = path.join(target, 'node_modules', '@nimiplatform', 'sdk');
@@ -855,6 +856,51 @@ test('sync checks App sources after a Hosted Web release has bundled Kit', () =>
     rmSync(path.join(output, 'caller.ts'));
     rmSync(path.join(output, 'nimi-web-bundle.json'));
     assert.match(jsonErrorMessage(sync()), /bundled-kit.js: renderer launch binding custody/);
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});
+
+test('adoption projects an npm author object without changing the upstream credits', () => {
+  const temp = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-person-author-'));
+  try {
+    const target = writeExistingSubmittedApp(temp, { buildProfileRef: 'electron-pnpm' });
+    const input = rawAppInput(target);
+    const manifestPath = path.join(target, 'package.json');
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    const author = { name: 'Example Author', email: 'author@example.org', url: 'https://example.org' };
+    writeFileSync(manifestPath, JSON.stringify({ ...manifest, author }));
+    const env = fakeNimicodingEnv(temp);
+    const result = runCli(['init', '--adopt', '--input', input, '--json'], target, env);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    for (const file of ['.nimi/config/app-identity.yaml', '.nimi/admission/submission.yaml']) {
+      assert.equal(parseYaml(readFileSync(path.join(target, file), 'utf8')).package_author, author.name);
+    }
+    assert.deepEqual(JSON.parse(readFileSync(manifestPath, 'utf8')).author, author);
+    const sync = runCli(['sync', '--dry-run', '--json'], target, env);
+    assert.equal(sync.status, 0, sync.stdout + sync.stderr);
+    writeFileSync(manifestPath, JSON.stringify({ ...manifest, author: { email: author.email } }));
+    const invalid = runCli(['sync', '--dry-run', '--json'], target, env);
+    assert.match(jsonErrorMessage(invalid), /package.json author.name must be a non-empty canonical string/);
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});
+
+test('Next static export copies preserve a clean adoption while edited chunks remain App inputs', () => {
+  const temp = mkdtempSync(path.join(os.tmpdir(), 'nimi-next-export-'));
+  try {
+    const target = writeExistingSubmittedApp(temp, { buildProfileRef: 'electron-pnpm' });
+    const env = fakeNimicodingEnv(temp);
+    const output = path.join(target, 'out');
+    const built = path.join(target, '.next', 'static', 'chunks');
+    const exported = path.join(output, '_next', 'static', 'chunks');
+    mkdirSync(built, { recursive: true });
+    mkdirSync(exported, { recursive: true });
+    writeFileSync(path.join(target, '.next', 'export-detail.json'), JSON.stringify({ version: 1, success: true, outDirectory: output }));
+    const bundled = 'export const state = { launchBinding: value };\n';
+    writeFileSync(path.join(built, 'kit.js'), bundled);
+    writeFileSync(path.join(exported, 'kit.js'), bundled);
+    const sync = () => runCli(['sync', '--dir', target, '--dry-run', '--json'], temp, env);
+    assert.equal(sync().status, 0);
+    writeFileSync(path.join(exported, 'kit.js'), bundled + '// changed\n');
+    assert.match(jsonErrorMessage(sync()), /kit.js: renderer launch binding custody/);
   } finally { rmSync(temp, { recursive: true, force: true }); }
 });
 

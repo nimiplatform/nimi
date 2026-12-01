@@ -281,7 +281,7 @@ function renderDefaultElectronProductionPackager(identity) {
     '',
     'try {',
     '  const icons = prepareElectronIcons(appRoot, { required: true });',
-    "  const mainBundlePath = path.join(appRoot, 'dist-electron/main.js');",
+    "  const mainBundlePath = path.join(stagingRoot, 'production-main.mjs');",
     '  await build({',
     "    entryPoints: [path.join(appRoot, 'src-electron/main.ts')],",
     '    outfile: mainBundlePath,',
