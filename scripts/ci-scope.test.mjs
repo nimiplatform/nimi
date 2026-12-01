@@ -394,11 +394,64 @@ test('confirmed single-domain scripts avoid full workspace fan-out while preserv
 
   for (const file of [
     'scripts/check-no-absolute-user-paths.mjs',
-    'scripts/check-markdown.mjs',
+    'scripts/check-install-script-smoke.mjs',
   ]) {
     const scope = selectCiScope([file]);
     assert.equal(scope.docs_changed, true, file);
     assert.equal(scope.core_changed, true, file);
+    assert.equal(scope.remote_clients_changed, false, file);
+    assert.deepEqual(scope.workspace_filters, [], file);
+  }
+
+  for (const file of [
+    'scripts/generate-runtime-realm-broker-policy.mjs',
+    'scripts/check-no-private-repo-topology.mjs',
+  ]) {
+    const scope = selectCiScope([file]);
+    assert.equal(scope.core_changed, true, file);
+    assert.equal(scope.scripts_changed, true, file);
+    assert.deepEqual(scope.workspace_filters, [], file);
+  }
+
+  for (const file of [
+    'scripts/check-runtime-import-boundary.mjs',
+    'scripts/check-runtime-catalog-drift.mjs',
+    'scripts/generate-managed-image-backend-packages.mjs',
+    'scripts/generate-managed-image-backend-packages.test.mjs',
+  ]) {
+    const scope = selectCiScope([file]);
+    assert.equal(scope.runtime_changed, true, file);
+    assert.equal(scope.core_changed, true, file);
+    assert.equal(scope.native_runtime_changed, false, file);
+    assert.equal(scope.windows_runtime_changed, false, file);
+    assert.deepEqual(scope.workspace_filters, [], file);
+  }
+
+  for (const file of [
+    'scripts/check-sdk-vnext-public-surface-smoke.mjs',
+    'scripts/check-platform-catalog-drift.mjs',
+  ]) {
+    const scope = selectCiScope([file]);
+    assert.equal(scope.sdk_changed, true, file);
+    assert.equal(scope.core_changed, true, file);
+    assert.equal(scope.kit_changed, false, file);
+    assert.equal(scope.docs_changed, false, file);
+    assert.deepEqual(scope.workspace_filters, [], file);
+  }
+
+  for (const file of [
+    'scripts/check-nimi-kit.mjs',
+    'scripts/check-kit-feature-adapter-boundary.mjs',
+    'scripts/check-kit-ui-consistency.mjs',
+    'scripts/check-kit-package-dist.mjs',
+    'scripts/check-canonical-capability-catalog.mjs',
+    'scripts/generate-nimi-design-md.mjs',
+  ]) {
+    const scope = selectCiScope([file]);
+    assert.equal(scope.kit_changed, true, file);
+    assert.equal(scope.core_changed, true, file);
+    assert.equal(scope.sdk_changed, false, file);
+    assert.equal(scope.docs_changed, false, file);
     assert.deepEqual(scope.workspace_filters, [], file);
   }
 
@@ -408,25 +461,31 @@ test('confirmed single-domain scripts avoid full workspace fan-out while preserv
   assert.ok(shellUiSpec.workspace_filters.includes('*'));
 });
 
-test('workspace-private storefront-ui changes select Desktop, Web, and Web promotion without touching Kit release lanes', () => {
-  for (const file of [
-    'packages/storefront-ui/src/detail.tsx',
-    'packages/storefront-ui/src/styles.css',
+test('workspace-private storefront-ui and home-shell-ui changes select Desktop, Web, and Web promotion without touching Kit release lanes', () => {
+  for (const [pkg, files] of [
+    ['@nimiplatform/storefront-ui', ['packages/storefront-ui/src/detail.tsx', 'packages/storefront-ui/src/styles.css']],
+    ['@nimiplatform/home-shell-ui', ['packages/home-shell-ui/src/stage.tsx', 'packages/home-shell-ui/src/styles.css']],
   ]) {
-    assert.equal(webBuildInputsChanged([file]), true, file);
-    const scope = selectCiScope([file]);
-    assert.equal(scope.workspace_changed, true, file);
-    assert.equal(scope.desktop_changed, true, file);
-    assert.equal(scope.web_changed, true, file);
-    assert.equal(scope.core_changed, true, file);
-    assert.equal(scope.kit_changed, false, file);
-    assert.deepEqual(scope.workspace_filters, ['...@nimiplatform/storefront-ui'], file);
+    for (const file of files) {
+      assert.equal(webBuildInputsChanged([file]), true, file);
+      const scope = selectCiScope([file]);
+      assert.equal(scope.workspace_changed, true, file);
+      assert.equal(scope.desktop_changed, true, file);
+      assert.equal(scope.web_changed, true, file);
+      assert.equal(scope.core_changed, true, file);
+      assert.equal(scope.kit_changed, false, file);
+      assert.deepEqual(scope.workspace_filters, [`...${pkg}`], file);
+    }
   }
-  assert.equal(webBuildInputsChanged(['packages/storefront-ui/README.md']), false);
-  const docsOnly = selectCiScope(['packages/storefront-ui/README.md']);
-  assert.equal(docsOnly.docs_changed, true);
-  assert.equal(docsOnly.web_changed, false);
-  assert.equal(docsOnly.desktop_changed, false);
-  assert.equal(docsOnly.workspace_changed, false);
-  assert.deepEqual(docsOnly.workspace_filters, []);
+  const both = selectCiScope(['packages/storefront-ui/src/detail.tsx', 'packages/home-shell-ui/src/stage.tsx']);
+  assert.deepEqual(both.workspace_filters, ['...@nimiplatform/storefront-ui', '...@nimiplatform/home-shell-ui']);
+  for (const docFile of ['packages/storefront-ui/README.md', 'packages/home-shell-ui/README.md']) {
+    assert.equal(webBuildInputsChanged([docFile]), false, docFile);
+    const docsOnly = selectCiScope([docFile]);
+    assert.equal(docsOnly.docs_changed, true, docFile);
+    assert.equal(docsOnly.web_changed, false, docFile);
+    assert.equal(docsOnly.desktop_changed, false, docFile);
+    assert.equal(docsOnly.workspace_changed, false, docFile);
+    assert.deepEqual(docsOnly.workspace_filters, [], docFile);
+  }
 });

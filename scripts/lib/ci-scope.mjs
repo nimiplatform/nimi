@@ -24,8 +24,8 @@ const webBuildFiles = new Set([
 export function webBuildInputsChanged(paths) {
   return paths.some(file => {
     if (webBuildFiles.has(file)) return true;
-    if (sdkUnitTest.test(file) || /^(?:apps\/web|kit|packages\/storefront-ui|sdks\/typescript)\/(?:README|AGENTS|CHANGELOG)\.md$/u.test(file)) return false;
-    return /^(?:apps\/web|kit|packages\/storefront-ui|sdks\/typescript|config|runtime\/catalog\/providers)\//u.test(file);
+    if (sdkUnitTest.test(file) || /^(?:apps\/web|kit|packages\/(?:storefront-ui|home-shell-ui)|sdks\/typescript)\/(?:README|AGENTS|CHANGELOG)\.md$/u.test(file)) return false;
+    return /^(?:apps\/web|kit|packages\/(?:storefront-ui|home-shell-ui)|sdks\/typescript|config|runtime\/catalog\/providers)\//u.test(file);
   });
 }
 
@@ -37,9 +37,17 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   const touches = (pattern) => full || codePaths.some((file) => pattern.test(file));
   const shared = touches(/^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.pnpmfile\.cjs|\.node-version|\.github\/workflows\/ci\.yml)$/u);
   const scripts = touches(/^scripts\//u);
-  const checkerOnly = /^(?:scripts\/(?:ci-scope\.test|docs-source\.test|source-boundary-checks\.test|check-(?:eol-noise|text-encoding-gate|docs-source|apps-avatar-isolation|no-public-runtime-account-token|no-desktop-as-user-facing-name|ui-glass-boundary|no-app-realm-rest-bypass|app-identity-surfaces|runtime-broker-operation-policy|license-headers|actionlint|markdown|no-absolute-user-paths)|generate-first-party-protected-runtime-profiles(?:\.test)?)\.mjs|scripts\/lib\/(?:text-encoding-gate|docs-source|first-party-protected-runtime-profile-compiler)\.mjs)$/u;
+  const runtimeCheckerScripts = /^scripts\/(?:check-runtime-(?:import-boundary|catalog-drift)|generate-managed-image-backend-packages(?:\.test)?)\.mjs$/u;
+  const sdkCheckerScripts = /^scripts\/check-(?:sdk-vnext-public-surface-smoke|platform-catalog-drift)\.mjs$/u;
+  const kitCheckerScripts = /^scripts\/(?:check-(?:nimi-kit|kit-feature-adapter-boundary|kit-ui-consistency|kit-package-dist|canonical-capability-catalog)|generate-nimi-design-md)\.mjs$/u;
+  const docsCheckerScripts = /^scripts\/(?:check-docs-source|check-install-script-smoke|check-no-absolute-user-paths|docs-source\.test|ci-scope\.test|lib\/docs-source)\.mjs$/u;
+  const checkerOnly = (file) => runtimeCheckerScripts.test(file)
+    || sdkCheckerScripts.test(file)
+    || kitCheckerScripts.test(file)
+    || docsCheckerScripts.test(file)
+    || /^(?:scripts\/(?:source-boundary-checks\.test|check-(?:eol-noise|text-encoding-gate|apps-avatar-isolation|no-public-runtime-account-token|no-desktop-as-user-facing-name|ui-glass-boundary|no-app-realm-rest-bypass|app-identity-surfaces|no-private-repo-topology|license-headers|actionlint)|generate-runtime-realm-broker-policy|generate-first-party-protected-runtime-profiles(?:\.test)?)\.mjs|scripts\/lib\/(?:text-encoding-gate|first-party-protected-runtime-profile-compiler)\.mjs)$/u.test(file);
   const desktopOnlyScript = /^scripts\/check-desktop-(?:scroll-shell|design-contract|cloud-runtime-only)\.mjs$/u;
-  const productScripts = full || codePaths.some((file) => file.startsWith('scripts/') && !checkerOnly.test(file) && !desktopOnlyScript.test(file));
+  const productScripts = full || codePaths.some((file) => file.startsWith('scripts/') && !checkerOnly(file) && !desktopOnlyScript.test(file));
   const firstPartyProtectedProfiles = shared || touches(/^(?:config\/runtime-(?:first-party-protected-runtime-profiles|rpc-methods)\.yaml|scripts\/generate-first-party-protected-runtime-profiles(?:\.test)?\.mjs|scripts\/lib\/first-party-protected-runtime-profile-compiler\.mjs|runtime\/internal\/(?:protectedlocal\/(?:first_party_profiles_generated|bundled_app_profiles_generated)|bundledavatar\/profile_generated)\.go|kit\/shell\/protected-local\/src\/(?:first_party_profiles_generated|bundled_app_profiles_generated)\.rs|kit\/shell\/electron\/src\/main\/(?:first-party-protected-runtime-profiles|bundled-avatar-profile|bundled-app-profiles)\.generated\.ts|sdks\/typescript\/runtime\/first-party-protected-runtime-profiles\.generated\.ts)$/u);
   const avatarIsolation = shared || touches(/^(?:apps\/avatar\/(?:src\/|tsconfig\.json$|vendored\/)|scripts\/check-apps-avatar-isolation\.mjs$)/u);
   const publicAccountToken = shared || touches(/^(?:proto\/runtime\/v1\/account\.proto$|runtime\/(?:gen\/runtime\/v1\/|internal\/(?:services\/account\/|grpcserver\/))|sdks\/typescript\/(?:core-generated\/|runtime\/)|kit\/|apps\/|scripts\/check-no-public-runtime-account-token\.mjs$)/u);
@@ -65,7 +73,8 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   const kitNativePackage = macosCarrier || touches(/^(?:kit\/package\.json|config\/product-update-policy\.mjs|\.github\/workflows\/release-kit\.yml|scripts\/release\/(?:component-version|build-component-package)\.mjs)$/u);
   const protectedLocalCore = shared || proto || touches(/^kit\/shell\/protected-local\//u);
   const storefrontUi = touches(/^packages\/storefront-ui\//u);
-  const desktop = protectedLocalCore || storefrontUi || touches(/^apps\/desktop\/(?!AGENTS\.md$)/u);
+  const homeShellUi = touches(/^packages\/home-shell-ui\//u);
+  const desktop = protectedLocalCore || storefrontUi || homeShellUi || touches(/^apps\/desktop\/(?!AGENTS\.md$)/u);
   const macosUpdater = shared || touches(/^(?:apps\/desktop\/macos\/product-updater\/|apps\/desktop\/scripts\/(?:build-macos-(?:product-updater|electron-release)|lib\/(?:macos-release-process|release-source-maps))\.mjs$|config\/product-update-policy\.mjs$)/u);
   // Keep shared Go inputs conservative. Provider catalog data is exercised by
   // runtime-quality and by the Web landing-data generator on Ubuntu.
@@ -85,7 +94,10 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   if (touches(desktopOnlyScript)) filters.add('./apps/desktop');
   if (sdk) filters.add('...@nimiplatform/sdk');
   else if (kit) filters.add('...@nimiplatform/kit');
-  else if (storefrontUi) filters.add('...@nimiplatform/storefront-ui');
+  else {
+    if (storefrontUi) filters.add('...@nimiplatform/storefront-ui');
+    if (homeShellUi) filters.add('...@nimiplatform/home-shell-ui');
+  }
   if (sdk || kit) filters.add('@nimiplatform/app-tools');
   if (touches(/^app-tools\/lib\/(?:web-coordination|app-pack)\.mjs$/u)) filters.add('./apps/hosted-web');
   if (!shared && touches(/^runtime\/catalog\/providers\//u)) filters.add('./apps/web');
@@ -107,7 +119,7 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
     || touches(/^scripts\/prepare-docs-mobile-reference\.mjs$/u)
     || paths.some(file => /^examples\/remote-runtime-/u.test(file))
     || docsReviewTargets.some(file => remoteGuide.test(file));
-  const docsSourceChecks = touches(/^scripts\/(?:check-docs-source|check-markdown|check-no-absolute-user-paths|docs-source\.test|ci-scope\.test|lib\/docs-source)\.mjs$/u);
+  const docsSourceChecks = touches(docsCheckerScripts);
 
   return {
     remote_clients_changed: remoteClients,
@@ -124,12 +136,12 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
     workspace_filters: [...filters],
     scripts_changed: scripts || shared,
     authority_changed: authority || shared,
-    kit_changed: kit,
-    sdk_changed: sdk,
+    kit_changed: kit || touches(kitCheckerScripts),
+    sdk_changed: sdk || touches(sdkCheckerScripts),
     sdk_adapter_upstream_changed: shared || touches(/^sdks\/typescript\//u),
     sdk_conformance_changed: config || proto || touches(/^(?:sdks\/(?:conformance|generators)\/|\.nimi\/spec\/sdks\/)/u),
     proto_changed: proto,
-    runtime_changed: runtime,
+    runtime_changed: runtime || touches(runtimeCheckerScripts),
     cognition_changed: cognition,
     desktop_changed: desktop,
     kit_native_changed: kitNative,

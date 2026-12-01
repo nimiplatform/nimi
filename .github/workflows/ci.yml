@@ -61,6 +61,9 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         run: node scripts/detect-ci-scope.mjs
 
+      - name: gate.repo.no-private-repo-topology
+        run: node scripts/check-no-private-repo-topology.mjs
+
   main-security:
     if: github.event_name == 'push'
     permissions:
