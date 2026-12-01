@@ -1635,7 +1635,7 @@ units:
   - id: definition.nimi.platform.core-protocol.desktop-home-shell
     kind: definition
     title: P-ARCH Desktop-hosted Nimi Home shell
-    meaning: Nimi is the installable product name and Nimi Home is its currently Desktop-hosted replaceable entry shell. Desktop owns native App management; its macOS user-session Supervisor holds the exact installed Host and process witness across Home exit; remote App entry and native package lifecycle remain distinct carriers of the Nimi App product unit and do not turn the official Web site into a browser-hosted Home.
+    meaning: Nimi is the installable product name. Desktop Nimi Home implements its installed product entry and owns native App management and the PC interface for confirming new or changed remote sources. Its macOS user-session Supervisor holds the exact installed Host and process witness across Home exit. Nimi Home Web implements the bounded authenticated browser entry under the public Web lifecycle. A hosted Web App is a separately admitted App carrier with its own source and session.
   - id: definition.nimi.platform.core-protocol.world-domain-facade
     kind: definition
     title: P-ARCH sdk world facade
@@ -1664,7 +1664,7 @@ units:
     kind: rule
     title: P-ARCH-001 public product and layer framing
     modality: must
-    statement: Public architecture identifies Nimi as the user-controlled cross-terminal AI foundation delivered today through its installable, open-source, local-first personal AI product and App ecosystem, Nimi Home as the currently Desktop-hosted replaceable entry, and Nimi App as a product unit with separately governed native and remote carriers. It distinguishes the current PC Runtime host, verified local native sessions and admitted Web/Android direct clients, preserves the independent Realm, Runtime and Cognition owners, and identifies nimi/.nimi/spec/** as the canonical public authority entry. Native lifecycle availability follows its App ecosystem definition and exact lifecycle owners; remote source admission, operation subsets and delivery availability follow their respective owners. Future terminal coverage, local compilation and a source implementation never imply a released or accepted end-to-end path.
+    statement: Public architecture identifies Nimi as the user-controlled cross-terminal AI foundation delivered today through its installable, open-source, local-first personal AI product and App ecosystem, Nimi Home as a replaceable product entry with installed Desktop and bounded authenticated Web surfaces, and Nimi App as a product unit with separately governed native and remote carriers. It distinguishes the current PC Runtime host, verified local native sessions and admitted Web/Android direct clients, preserves the independent Realm, Runtime and Cognition owners, and identifies nimi/.nimi/spec/** as the canonical public authority entry. Native lifecycle availability follows its App ecosystem definition and exact lifecycle owners; remote source admission, operation subsets and delivery availability follow their respective owners. Future terminal coverage, local compilation and a source implementation never imply a released or accepted end-to-end path.
     condition: Whenever the public top-layer architecture is described.
     failure: Reject a product, shell, app-unit, lifecycle-stage, availability, or canonical-entry description that changes this layer framing or presents an unavailable App path as current behavior.
     relations:
@@ -1678,6 +1678,8 @@ units:
         target: definition.nimi.platform.core-protocol.current-runtime-topology
       - type: applies_to
         target: definition.nimi.platform.core-protocol.desktop-home-shell
+      - type: applies_to
+        target: definition.nimi.platform.product-lifecycle.public-account-web-surface
   - id: rule.nimi.platform.core-protocol.p-arch-001b
     kind: rule
     title: P-ARCH-001 independent cognition authority
@@ -1778,7 +1780,7 @@ units:
     kind: rule
     title: P-ARCH-021 Desktop shell and Apps projection
     modality: must
-    statement: Desktop remains the host of Nimi Home rather than a public ontology owner or flagship product name, ordinary product wording uses Apps instead of historical App Store, Library, or Discovery, and lower-level historical projections remain subordinate shell surfaces.
+    statement: Desktop remains the host of the installed Nimi Home surface rather than a public ontology owner or flagship product name, ordinary product wording uses Apps instead of historical App Store, Library, or Discovery, and lower-level historical projections remain subordinate shell surfaces.
     condition: Whenever the Desktop-hosted product shell or its ordinary app surface is named.
     failure: Reject Desktop as the product ontology, a superseded ordinary label, or a subordinate projection presented as product authority.
     relations:

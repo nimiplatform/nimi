@@ -6,7 +6,7 @@ units:
     kind: rule
     title: Official Web management uses verified direct owner sessions
     modality: must
-    statement: The official Web account Runtime page may establish a scoped official_manager session through the common registered-client sign-in and direct Runtime carrier. The deployment's configured client must match a Registry-qualified official management source and exact HTTPS callback; website branding, domain or a supplied role never grants authority. First use requires the same Account, primary binding and source confirmation in PC Home as other official remote managers; changing browser or device adds no lasting approval record. Each connection validates the current owner and management session. The first management carrier exposes actual Runtime service state, confirmed-source pause or resume, AIConfig read or update for a selected existing App, and explicit stop. It does not silently start a local Runtime, host Nimi Home in a browser, offer remote restart after stop, or claim unimplemented model or credential management. Closing this management page closes its own session only. Explicit stop explains that remote connections close and a stopped host must be started from the PC; an accepted stop request is not proof of process termination. An unconfigured or non-HTTPS deployment keeps binding information available but reports management unavailable.
+    statement: Nimi Home Web may retain an explicitly established official_manager session across its authenticated views for the same current owner and primary binding. The configured client must match the Registry-qualified management source and exact HTTPS callback at /account/runtime. Its first use requires scoped registered-client sign-in and PC Home confirmation for this Account, primary binding and source revision. Changing browsers or devices adds no lasting approval record. Each direct connection validates the current owner and management session. The manager is limited to observing Runtime service state and source access, pausing or resuming confirmed sources, reading or updating AIConfig for a selected existing App and explicitly requesting host stop. New or changed App sources require the target App's own verified connection offer and explicit confirmation of that pending request in PC Home. Leaving the authenticated Home workspace, signing out or changing owner or binding ends its management session. Disconnecting the manager closes only its own connection. Explicit stop explains that remote connections close and the host must be restarted on the PC. Stop acknowledgement proves only acceptance. An unconfigured or non-HTTPS deployment keeps binding information available and reports management unavailable.
     condition: When the official Web account surface exposes or performs remote primary Runtime management.
     failure: Reject missing source qualification, owner or session mismatch, unconfirmed access, changed binding or unavailable direct transport without a proxy or a fabricated management result.
     relations:
@@ -61,7 +61,7 @@ units:
   - id: definition.nimi.platform.product-lifecycle.home-surface
     kind: definition
     title: Nimi Home surface
-    meaning: Nimi Home is the core product entry and control contract for account state, Runtime health and repair, canonical AIConfig editing and separately owned Machine Loadout store management, current local-development Apps, Realm World and Character browsing, Avatar and Voice entry, and Support; for LocalAgent creation Home first consumes the Realm-owned public PersonaCharacter creation seam and resulting Character Source, then requests Runtime-owned materialization as a separate step; Desktop is the current replaceable host implementation and owns none of the underlying Realm, Runtime, LocalAgent, App, machine-local, protected-access, or credential truth.
+    meaning: Nimi Home is the product entry and control contract with Desktop and authenticated Web presentations. Desktop Home provides installed Product Control, Runtime health and repair, machine Loadout management, App lifecycle and supervision, LocalAgent materialization and conversation, Avatar and Voice entry, account, AIConfig, Realm World and Character browsing and Support. Nimi Home Web provides account tasks, Realm World and Character browsing, published Web App entry and verified remote owner management. Each presentation consumes the relevant Realm, Runtime, App and host projections within its carrier's authority.
   - id: definition.nimi.platform.product-lifecycle.home-placement
     kind: definition
     title: Nimi Home placement set
@@ -744,7 +744,7 @@ units:
     kind: rule
     title: P-HOME-001 product-entry ownership split
     modality: must
-    statement: Nimi Home owns the product entry and control contract while Desktop is its current replaceable host implementation; when a user creates a LocalAgent, Home first invokes the Realm-owned public PersonaCharacter creation path and uses the resulting Realm-issued Character Source to invoke Runtime-owned LocalAgent materialization; protected installer, service control, and OS integration use a Home Host Contract, and ordinary product capability continues through public SDK and Kit surfaces.
+    statement: Desktop Home and Nimi Home Web implement the same product entry contract within their respective carrier limits. Desktop Home uses the protected Home Host Contract for installer, native service control and OS integration. For LocalAgent creation it invokes the Realm-owned public PersonaCharacter creation path and uses the resulting Realm-issued Character Source to request Runtime-owned materialization. Nimi Home Web uses the public browser and verified remote owner contracts. Both presentations may consume carrier-independent UI from private workspace packages through carrier-specific actions. Ordinary product capabilities use public SDK and Kit surfaces.
     condition: Whenever Nimi Home scope or ownership is defined.
     failure: Reject Desktop-only product ontology, host ownership of Realm or Runtime truth, or ordinary capability exposed only through a private Desktop API.
     relations:
@@ -774,9 +774,9 @@ units:
     kind: rule
     title: P-HOME-002 hosted-shell binding
     modality: must_not
-    statement: The Desktop-hosted shell rewrites Nimi Home product capability or makes Desktop identity an irreplaceable authority instead of implementing the Nimi Home Contract through the protected Home Host Contract and public SDK or Kit surfaces.
-    condition: When Desktop renders or changes Nimi Home.
-    failure: Reject the Desktop-local authority and retain the replaceable host owner split.
+    statement: Either presentation rewrites the product capability contract, derives Nimi Home authority from a host identity or shares Desktop product code, native privileges or machine-local state with Web through a UI package.
+    condition: When Desktop or Web renders or changes Nimi Home.
+    failure: Reject the owner-crossing dependency and use only the contracts admitted to the affected carrier.
     relations:
       - type: applies_to
         target: definition.nimi.platform.product-lifecycle.home-surface
@@ -925,7 +925,7 @@ units:
   - id: definition.nimi.platform.product-lifecycle.public-account-web-surface
     kind: definition
     title: Public and account Web surface
-    meaning: The Web release surface consists of the first-party public Nimi site, Realm-backed authentication and a personal account center for profile, privacy, friendship management, security, sessions, primary Runtime binding confirmation and verified remote owner management, and data, Nimi Home and App informational pages, static legal and navigation pages, Cloudflare function adapters, and the release-distribution gateway under apps/install-gateway, while Desktop remains the current Nimi Home host.
+    meaning: The first-party Web release comprises the public Nimi site and App directory, Nimi Home and App introductions, static legal and navigation pages, Realm-backed authentication and account confirmation routes, authenticated Nimi Home Web under /account, Cloudflare function adapters and the release-distribution gateway under apps/install-gateway. A hosted App runs at its separately registered origin and owns its own App session.
   - id: rule.nimi.platform.product-lifecycle.p-supd-001
     kind: rule
     title: P-SUPD-001 Platform owns self-update policy
@@ -1186,11 +1186,11 @@ units:
         target: definition.nimi.platform.product-lifecycle.release-bundle
   - id: rule.nimi.platform.product-lifecycle.p-web-005a
     kind: rule
-    title: P-WEB-005 standalone public and account surface
+    title: P-WEB-005 standalone public site and authenticated Nimi Home Web
     modality: must
-    statement: Platform owns the standalone first-party Web site, account authentication and a personal account center with directly addressable profile, friends and requests, privacy, security, sessions, primary Runtime binding confirmation and verified remote owner management, and data pages, landing, Nimi Home and App informational pages, static legal and navigation pages, Cloudflare function adapters, and install gateway without hosting Nimi Home or a Desktop renderer; the account center uses the same Realm identity, authorization and explicit relationship actions as Home, preserves the intended account destination across ordinary sign-in, and does not invent a second relationship graph.
+    statement: Platform keeps the public landing, product introductions, App directory, download, legal and navigation pages independently addressable. Nimi Home Web under /account requires the current Realm browser account and preserves its admitted destination across ordinary sign-in. It provides a workspace overview, published App discovery and entry, authorized Realm World and Character browsing, directly addressable profile, friendship and requests, privacy, security, sessions and data tasks, PC-issued primary binding intent confirmation and separately verified owner management. Account sign-in, recovery, OAuth callbacks and scoped client confirmation retain their own entry conditions. An unavailable management connection keeps independent account, directory and admitted Realm tasks accessible. Platform owns the standalone Web release, Cloudflare function adapters and install gateway.
     condition: Whenever the Web release surface is built, routed, or described.
-    failure: Reject a Web Shell, browser-hosted Nimi Home, Desktop renderer, or app-local parallel release owner.
+    failure: Reject an unauthorized account view, unsupported destination, Desktop renderer, retired Web Shell bootstrap or app-local parallel release owner.
     relations:
       - type: applies_to
         target: definition.nimi.platform.product-lifecycle.public-account-web-surface
@@ -1236,11 +1236,11 @@ units:
         target: definition.nimi.platform.product-lifecycle.public-account-web-surface
   - id: rule.nimi.platform.product-lifecycle.p-web-005f
     kind: rule
-    title: P-WEB-005 bounded personal relationship management
-    modality: must_not
-    statement: Web exposes a post permalink, feed, public profile-social, conversation, or social discovery surface beyond authenticated personal profile and friendship management; personal friendship pages may display authorized identities, search the viewer's existing friends, add by exact username, manage incoming and outgoing requests, remove friends and block or unblock through the existing Realm owner.
-    condition: Whenever a public Web route or entry is admitted.
-    failure: Reject the expanded social route or unauthorized disclosure; preserve admitted personal account tasks and keep chat and broader social product capability in their current non-Web owner surfaces.
+    title: P-WEB-005 authenticated discovery and personal relationship boundaries
+    modality: must
+    statement: The first-party Web site limits social interaction to authenticated personal profile and friendship tasks. Posts, feeds, public profile-social views, general social discovery and conversations remain outside its routes. Authenticated Home exploration consumes only authorized Realm World and Character projections. A viewer relation describes its Realm scope and never establishes local partner materialization, admission or conversation state. A handoff to an App requires a currently available carrier and supported destination. A selected character reference grants no permission. Personal friendship pages retain authorized identities, existing-friend search, exact-username addition, request management, removal and block or unblock through Realm.
+    condition: Whenever the public site or Nimi Home Web presents a discovery, relationship or conversation entry.
+    failure: Reject the unauthorized social surface, local partner claim or handoff. Preserve authorized browsing and personal account tasks when the destination or viewer-specific detail is unavailable.
     relations:
       - type: applies_to
         target: definition.nimi.platform.product-lifecycle.public-account-web-surface
@@ -1254,6 +1254,18 @@ units:
     relations:
       - type: applies_to
         target: definition.nimi.platform.product-lifecycle.public-account-web-surface
+  - id: rule.nimi.platform.product-lifecycle.web-app-entry
+    kind: rule
+    title: Home Web presents current carrier and source access
+    modality: must
+    statement: Nimi Home Web opens only a currently eligible hosted release at its published address. It distinguishes publication and native availability, primary binding, recent host presence, verified manager connectivity, source access and actual App connectivity. A current access claim requires the exact registered App source, its live revision and a matching Runtime projection for this account and primary binding. Missing or unavailable evidence leaves the affected status unknown. Unpausing a source requires a fresh status and revision check. A valid published entry remains available independently of manager access. The target App owns its own identity and connection flow. The App submits its own offer through Realm and PC Home confirms the exact pending request before first or materially changed access. Directory links, PC confirmation, recent presence and Web navigation never prove direct connectivity or AI readiness.
+    condition: When authenticated Nimi Home Web presents a product's launch or access state.
+    failure: Withhold unavailable launch actions and unverified access claims. Keep the current introduction or independently eligible carrier available and identify the prerequisite for the affected action.
+    relations:
+      - type: applies_to
+        target: definition.nimi.platform.product-lifecycle.public-account-web-surface
+      - type: applies_to
+        target: definition.nimi.runtime.remote-access.source-plane
   - id: rule.nimi.platform.product-lifecycle.p-web-003
     kind: rule
     title: P-WEB-003 install gateway ownership
@@ -1478,7 +1490,7 @@ units:
     kind: rule
     title: Official Web confirms a registered remote client identity request
     modality: must
-    statement: The official account connect page preserves only a well-formed client, callback, S256 challenge and state through the existing official login, resolves the registered source through the generated Realm SDK, displays that source and the current Nimi Account, and requires explicit confirmation and submits through the SDK-defined Realm browser form. A stale captured Account or unregistered callback cannot be confirmed. Realm validates the browser confirmation session and delivers only the owner-issued single-use code and matching state by navigation to that exact callback. The page may return access_denied on explicit cancellation. An older login missing browser confirmation returns to official sign-in with the validated transaction destination. App identity confirmation never promises Runtime permission or AI readiness; official manager qualification still requires current ownership, a verified management session and the existing PC Home source confirmation. No Account bearer or Runtime private key enters the page.
+    statement: The official account connect page preserves only a well-formed client, callback, S256 challenge, state and optional non-authorizing language preference through the existing official login, resolves the registered source through the generated Realm SDK, may display the registered App display name before sign-in, displays that source and the current Nimi Account, and submits through the SDK-defined Realm browser form after explicit confirmation. An ordinary reviewed Web App may revisit with prompt=none only for the previously recognized Account and source revision. Realm alone checks the live official browser confirmation and independently remembered disclosure for that Account, client, and version. Missing or stale evidence requires interactive sign-in or confirmation. Official managers and Android always require explicit confirmation. The Account owner can inspect and forget a remembered Web App version in account security, ending its active contexts. A stale captured Account or unregistered callback cannot be confirmed. Realm validates the browser confirmation session and delivers only the owner-issued single-use code and matching state by navigation to that exact callback. The page may return access_denied on explicit cancellation or login_required and consent_required when prompt=none cannot continue interactively. An older login missing browser confirmation returns to official sign-in with the validated transaction destination. App identity confirmation never promises Runtime permission or AI readiness; official manager qualification still requires current ownership, a verified management session and the existing PC Home source confirmation. No Account bearer or Runtime private key enters the page.
     condition: When a registered remote client asks the official Nimi website to confirm its current user.
     failure: Keep the action unavailable for malformed, unavailable or mismatched sources and discard responses after Account or request change; never redirect a credential to a caller-chosen unregistered origin.
     relations:
