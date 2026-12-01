@@ -3921,6 +3921,12 @@ components:
           type: string
         displayName:
           type: string
+        presence:
+          enum:
+            - recently_online
+            - offline
+            - unknown
+          type: string
         publicKey:
           type: string
         runtimeId:
@@ -3935,6 +3941,7 @@ components:
         - displayName
         - publicKey
         - validAfter
+        - presence
       type: object
     PrimaryRuntimeConfirmDto:
       properties:
@@ -4780,8 +4787,15 @@ components:
           type: string
         expectedAccountId:
           type: string
+        prompt:
+          enum:
+            - none
+          type: string
         redirectUri:
           type: string
+        sourceRevision:
+          minimum: 1
+          type: number
         state:
           type: string
       required:
@@ -4833,6 +4847,39 @@ components:
         - stunUrls
         - source
         - primary
+      type: object
+    RuntimeClientDisclosureDto:
+      properties:
+        clientId:
+          type: string
+        confirmedAt:
+          format: date-time
+          type: string
+        displayName:
+          type: string
+        id:
+          format: uuid
+          type: string
+        origin:
+          type: string
+        sourceRevision:
+          type: number
+      required:
+        - id
+        - displayName
+        - origin
+        - clientId
+        - sourceRevision
+        - confirmedAt
+      type: object
+    RuntimeClientDisclosuresDto:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/RuntimeClientDisclosureDto'
+          type: array
+      required:
+        - items
       type: object
     RuntimeClientEndDto:
       properties:
@@ -10024,6 +10071,53 @@ paths:
       summary: Renew explicit bearer credentials
       tags:
         - Auth
+  /api/auth/runtime-client-disclosures:
+    get:
+      operationId: listMyRuntimeClientDisclosures
+      parameters:
+        - in: query
+          name: expectedAccountId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeClientDisclosuresDto'
+          description: ''
+      security:
+        - bearer: []
+      summary: List Web App sources remembered for my Nimi identity
+      tags:
+        - Runtime access
+  /api/auth/runtime-client-disclosures/{disclosureId}:
+    delete:
+      operationId: revokeMyRuntimeClientDisclosure
+      parameters:
+        - in: path
+          name: disclosureId
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: expectedAccountId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeClientEndDto'
+          description: ''
+      security:
+        - bearer: []
+      summary: Forget one remembered Web App source and revoke its live contexts
+      tags:
+        - Runtime access
   /api/auth/runtime-clients/authorize:
     post:
       operationId: authorizeRuntimeClient

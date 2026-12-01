@@ -3893,6 +3893,73 @@
       ]
     },
     {
+      "operation_id": "listMyRuntimeClientDisclosures",
+      "method": "GET",
+      "path": "/api/auth/runtime-client-disclosures",
+      "service": "Runtime access",
+      "tags": [
+        "Runtime access"
+      ],
+      "parameters": [
+        {
+          "name": "expectedAccountId",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "kind": "scalar",
+            "type": "string",
+            "format": null,
+            "minimum": null,
+            "maximum": null,
+            "min_length": null,
+            "max_length": null,
+            "pattern": null
+          }
+        }
+      ],
+      "path_parameters": [],
+      "query_parameters": [
+        {
+          "name": "expectedAccountId",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "kind": "scalar",
+            "type": "string",
+            "format": null,
+            "minimum": null,
+            "maximum": null,
+            "min_length": null,
+            "max_length": null,
+            "pattern": null
+          }
+        }
+      ],
+      "header_parameters": [],
+      "request_schema": {
+        "kind": "unknown"
+      },
+      "request_schema_ref": null,
+      "request_content_type": null,
+      "response_schemas": [
+        {
+          "status": "200",
+          "schema": {
+            "kind": "ref",
+            "ref": "#/components/schemas/RuntimeClientDisclosuresDto",
+            "ref_name": "RuntimeClientDisclosuresDto"
+          },
+          "schema_ref": "#/components/schemas/RuntimeClientDisclosuresDto"
+        }
+      ],
+      "response_schema_refs": [
+        {
+          "status": "200",
+          "schema_ref": "#/components/schemas/RuntimeClientDisclosuresDto"
+        }
+      ]
+    },
+    {
       "operation_id": "listNotifications",
       "method": "GET",
       "path": "/api/human/notifications",
@@ -6043,6 +6110,104 @@
         {
           "status": "200",
           "schema_ref": "#/components/schemas/RevokeAccountSessionsResultDto"
+        }
+      ]
+    },
+    {
+      "operation_id": "revokeMyRuntimeClientDisclosure",
+      "method": "DELETE",
+      "path": "/api/auth/runtime-client-disclosures/{disclosureId}",
+      "service": "Runtime access",
+      "tags": [
+        "Runtime access"
+      ],
+      "parameters": [
+        {
+          "name": "disclosureId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "kind": "scalar",
+            "type": "string",
+            "format": null,
+            "minimum": null,
+            "maximum": null,
+            "min_length": null,
+            "max_length": null,
+            "pattern": null
+          }
+        },
+        {
+          "name": "expectedAccountId",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "kind": "scalar",
+            "type": "string",
+            "format": null,
+            "minimum": null,
+            "maximum": null,
+            "min_length": null,
+            "max_length": null,
+            "pattern": null
+          }
+        }
+      ],
+      "path_parameters": [
+        {
+          "name": "disclosureId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "kind": "scalar",
+            "type": "string",
+            "format": null,
+            "minimum": null,
+            "maximum": null,
+            "min_length": null,
+            "max_length": null,
+            "pattern": null
+          }
+        }
+      ],
+      "query_parameters": [
+        {
+          "name": "expectedAccountId",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "kind": "scalar",
+            "type": "string",
+            "format": null,
+            "minimum": null,
+            "maximum": null,
+            "min_length": null,
+            "max_length": null,
+            "pattern": null
+          }
+        }
+      ],
+      "header_parameters": [],
+      "request_schema": {
+        "kind": "unknown"
+      },
+      "request_schema_ref": null,
+      "request_content_type": null,
+      "response_schemas": [
+        {
+          "status": "200",
+          "schema": {
+            "kind": "ref",
+            "ref": "#/components/schemas/RuntimeClientEndDto",
+            "ref_name": "RuntimeClientEndDto"
+          },
+          "schema_ref": "#/components/schemas/RuntimeClientEndDto"
+        }
+      ],
+      "response_schema_refs": [
+        {
+          "status": "200",
+          "schema_ref": "#/components/schemas/RuntimeClientEndDto"
         }
       ]
     },
@@ -11004,6 +11169,12 @@
       "path": "/api/human/me/friends/list"
     },
     {
+      "operation_id": "listMyRuntimeClientDisclosures",
+      "service": "Runtime access",
+      "method": "GET",
+      "path": "/api/auth/runtime-client-disclosures"
+    },
+    {
       "operation_id": "listNotifications",
       "service": "Notifications",
       "method": "GET",
@@ -11146,6 +11317,12 @@
       "service": "Auth",
       "method": "POST",
       "path": "/api/auth/my-sessions/revoke-others"
+    },
+    {
+      "operation_id": "revokeMyRuntimeClientDisclosure",
+      "service": "Runtime access",
+      "method": "DELETE",
+      "path": "/api/auth/runtime-client-disclosures/{disclosureId}"
     },
     {
       "operation_id": "sendMessage",
@@ -11640,9 +11817,11 @@
         "getRuntimeClientSource",
         "getRuntimeConnection",
         "heartbeatPrimaryRuntimeControl",
+        "listMyRuntimeClientDisclosures",
         "prepareMyPrimaryRuntime",
         "registerPrimaryRuntimeControl",
         "reinitializeMyPrimaryRuntime",
+        "revokeMyRuntimeClientDisclosure",
         "syncPrimaryRuntimeConnections"
       ]
     },
@@ -12297,6 +12476,12 @@
     },
     {
       "name": "RuntimeClientContextDto"
+    },
+    {
+      "name": "RuntimeClientDisclosureDto"
+    },
+    {
+      "name": "RuntimeClientDisclosuresDto"
     },
     {
       "name": "RuntimeClientEndDto"
@@ -26947,6 +27132,19 @@
             }
           },
           {
+            "name": "presence",
+            "required": true,
+            "schema": {
+              "kind": "enum",
+              "values": [
+                "recently_online",
+                "offline",
+                "unknown"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "name": "publicKey",
             "required": true,
             "schema": {
@@ -26994,7 +27192,8 @@
           "bindingId",
           "displayName",
           "publicKey",
-          "validAfter"
+          "validAfter",
+          "presence"
         ],
         "closed": false,
         "additional_properties": null
@@ -29880,6 +30079,17 @@
             }
           },
           {
+            "name": "prompt",
+            "required": false,
+            "schema": {
+              "kind": "enum",
+              "values": [
+                "none"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "name": "redirectUri",
             "required": true,
             "schema": {
@@ -29887,6 +30097,20 @@
               "type": "string",
               "format": null,
               "minimum": null,
+              "maximum": null,
+              "min_length": null,
+              "max_length": null,
+              "pattern": null
+            }
+          },
+          {
+            "name": "sourceRevision",
+            "required": false,
+            "schema": {
+              "kind": "scalar",
+              "type": "number",
+              "format": null,
+              "minimum": 1,
               "maximum": null,
               "min_length": null,
               "max_length": null,
@@ -30073,6 +30297,135 @@
           "stunUrls",
           "source",
           "primary"
+        ],
+        "closed": false,
+        "additional_properties": null
+      }
+    },
+    {
+      "name": "RuntimeClientDisclosureDto",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "clientId",
+            "required": true,
+            "schema": {
+              "kind": "scalar",
+              "type": "string",
+              "format": null,
+              "minimum": null,
+              "maximum": null,
+              "min_length": null,
+              "max_length": null,
+              "pattern": null
+            }
+          },
+          {
+            "name": "confirmedAt",
+            "required": true,
+            "schema": {
+              "kind": "scalar",
+              "type": "string",
+              "format": "date-time",
+              "minimum": null,
+              "maximum": null,
+              "min_length": null,
+              "max_length": null,
+              "pattern": null
+            }
+          },
+          {
+            "name": "displayName",
+            "required": true,
+            "schema": {
+              "kind": "scalar",
+              "type": "string",
+              "format": null,
+              "minimum": null,
+              "maximum": null,
+              "min_length": null,
+              "max_length": null,
+              "pattern": null
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "schema": {
+              "kind": "scalar",
+              "type": "string",
+              "format": "uuid",
+              "minimum": null,
+              "maximum": null,
+              "min_length": null,
+              "max_length": null,
+              "pattern": null
+            }
+          },
+          {
+            "name": "origin",
+            "required": true,
+            "schema": {
+              "kind": "scalar",
+              "type": "string",
+              "format": null,
+              "minimum": null,
+              "maximum": null,
+              "min_length": null,
+              "max_length": null,
+              "pattern": null
+            }
+          },
+          {
+            "name": "sourceRevision",
+            "required": true,
+            "schema": {
+              "kind": "scalar",
+              "type": "number",
+              "format": null,
+              "minimum": null,
+              "maximum": null,
+              "min_length": null,
+              "max_length": null,
+              "pattern": null
+            }
+          }
+        ],
+        "required_properties": [
+          "id",
+          "displayName",
+          "origin",
+          "clientId",
+          "sourceRevision",
+          "confirmedAt"
+        ],
+        "closed": false,
+        "additional_properties": null
+      }
+    },
+    {
+      "name": "RuntimeClientDisclosuresDto",
+      "schema": {
+        "kind": "object",
+        "properties": [
+          {
+            "name": "items",
+            "required": true,
+            "schema": {
+              "kind": "array",
+              "items": {
+                "kind": "ref",
+                "ref": "#/components/schemas/RuntimeClientDisclosureDto",
+                "ref_name": "RuntimeClientDisclosureDto"
+              },
+              "min_items": null,
+              "max_items": null
+            }
+          }
+        ],
+        "required_properties": [
+          "items"
         ],
         "closed": false,
         "additional_properties": null

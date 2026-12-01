@@ -379,6 +379,12 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "path": "/api/human/me/friends/list"
   },
   {
+    "operationId": "listMyRuntimeClientDisclosures",
+    "service": "Runtime access",
+    "method": "GET",
+    "path": "/api/auth/runtime-client-disclosures"
+  },
+  {
     "operationId": "listNotifications",
     "service": "Notifications",
     "method": "GET",
@@ -521,6 +527,12 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "service": "Auth",
     "method": "POST",
     "path": "/api/auth/my-sessions/revoke-others"
+  },
+  {
+    "operationId": "revokeMyRuntimeClientDisclosure",
+    "service": "Runtime access",
+    "method": "DELETE",
+    "path": "/api/auth/runtime-client-disclosures/{disclosureId}"
   },
   {
     "operationId": "sendMessage",

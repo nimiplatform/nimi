@@ -73,6 +73,7 @@ var AnswerPrimaryRuntimeConnectionOperation = OperationDescriptor{
 type PrimaryRuntimeBindingDto struct {
 	BindingId   string `json:"bindingId"`
 	DisplayName string `json:"displayName"`
+	Presence    string `json:"presence"`
 	PublicKey   string `json:"publicKey"`
 	RuntimeId   string `json:"runtimeId"`
 	ValidAfter  string `json:"validAfter"`
