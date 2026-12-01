@@ -252,10 +252,10 @@ export async function projectAppsPanel(
       status: source.listApprovedCatalogTargets ? 'loading' : 'not-implemented', targets: [],
     };
     const [registrations, runs, runtimeResult, installedRuns] = await Promise.all([
-      source.listRegistrations(),
-      source.listRuns(),
+      source.listRegistrations().catch((reason: unknown) => { throw new Error(`Development registrations: ${errorMessage(reason)}`); }),
+      source.listRuns().catch((reason: unknown) => { throw new Error(`Development runs: ${errorMessage(reason)}`); }),
       runtimeRequest,
-      source.listInstalledRuns?.() ?? Promise.resolve([] as readonly InstalledAppRun[]),
+      source.listInstalledRuns?.().catch((reason: unknown) => { throw new Error(`Installed runs: ${errorMessage(reason)}`); }) ?? Promise.resolve([] as readonly InstalledAppRun[]),
     ]);
     options.signal?.throwIfAborted();
     const previousEntries = options.previous?.status === 'loaded'

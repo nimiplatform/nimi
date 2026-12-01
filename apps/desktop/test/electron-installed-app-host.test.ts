@@ -44,6 +44,37 @@ test('a new Home reattaches and stops the same installed run after the previous 
   } finally { await reopened.detach(); }
 });
 
+test('reconciles reaped runs when the Mac supervisor exits before Home polls again', async () => {
+  const id = '53'.repeat(32);
+  const selector = 'installed-example';
+  let listed = true;
+  let statusAvailable = true;
+  let launches = 0;
+  const host = createDesktopInstalledAppHost({
+    async list() { return listed ? [{ launchId: id, appId: 'example', launchSelector: selector }] : []; },
+    async status() {
+      if (!statusAvailable) throw new NimiElectronInstalledAppError('runtime-service-unavailable');
+      return { running: true, exitCode: null };
+    },
+    async access() { return { available: false, reasonCode: 'LOCAL_APP_SESSION_REVOKED', executionScopeRef: '' }; },
+    async launch() { launches++; listed = true; statusAvailable = true; return { launchId: id, processId: 123, appId: 'example', version: '1' }; },
+    async focus() {}, async stop() { throw new Error('supervisor already reaped the process'); },
+    async end() { throw new Error('supervisor already ended this lease'); }, async completeUninstall() {},
+  });
+  const list = () => host.commandHandlers.installed_app_runs_list!({ payload: {} }) as Promise<{ state: string }[]>;
+  assert.equal((await list())[0]?.state, 'running');
+  statusAvailable = false;
+  await assert.rejects(list(), /runtime-service-unavailable/, 'report the status failure while the supervisor still lists the run');
+  listed = false;
+  assert.equal((await list())[0]?.state, 'stopped');
+  assert.equal(await host.hasActiveRuns(), false);
+  assert.equal(launches, 0);
+  await host.commandHandlers.installed_app_launch!({ payload: { payload: { launchSelector: [...Buffer.from(selector)] } } });
+  assert.equal(launches, 1);
+  assert.equal((await list())[0]?.state, 'running');
+  await host.detach();
+});
+
 test('installed system-entry focus rejects scope loss or Stop while fresh native admission is pending', async () => {
   for (const change of ['invalidate', 'locked', 'stop'] as const) {
     let blockRead = false, release!: () => void, entered!: () => void;

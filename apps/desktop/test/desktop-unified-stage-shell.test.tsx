@@ -297,6 +297,7 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
   let goHomeCalls = 0;
 
   function CompactAppsHarness() {
+    const [inventoryAttempts, setInventoryAttempts] = React.useState(0);
     const [searchQuery, setSearchQuery] = React.useState('');
     const [readyOnly, setReadyOnly] = React.useState(false);
     const [selectedSlug, setSelectedSlug] = React.useState<string | null>('qiwuju');
@@ -307,11 +308,11 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
       <TooltipProvider>
         <AppsUnifiedRail
           directory={directory}
-          projection={{
+          projection={inventoryAttempts === 0 ? { status: 'error', detail: 'inventory unavailable' } : {
             status: 'loaded',
             entries: [],
             catalogStatus: 'loaded',
-            runtimeError: null,
+            runtimeError: inventoryAttempts === 1 ? 'package list unavailable' : null,
           }}
           loadedEntries={[]}
           pendingActions={[]}
@@ -341,7 +342,7 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
           }}
           onOpenLocalEntry={() => {}}
           onOpenBundledZhiyu={() => {}}
-          onRetry={() => {}}
+          onRetry={() => setInventoryAttempts(value => value + 1)}
           onKeyDown={() => {}}
           downloadsFooter={null}
         />
@@ -363,6 +364,14 @@ test('AppsUnifiedRail closes compact popover when re-selecting active app while 
     assert.equal(trigger.getAttribute('aria-expanded'), 'true');
 
     assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.shijing"]'));
+    for (const message of ['inventory unavailable', 'package list unavailable']) {
+      assert.equal(doc.querySelector('details')?.textContent?.includes(message), true);
+      assert.ok(doc.querySelector('[data-testid="apps-rail-app-nimi.shijing"]'), 'directory remains available during local inventory failure');
+      const retry = doc.querySelector<HTMLButtonElement>('[data-testid="apps-retry-projection"]');
+      assert.ok(retry);
+      await act(async () => retry.click());
+    }
+    assert.equal(doc.querySelector('[data-testid="apps-retry-projection"]'), null);
     const searchInput = doc.querySelector<HTMLInputElement>('[data-testid="apps-sidebar-search"] input');
     assert.ok(searchInput, 'Apps search input renders inside open compact popover');
     const setInputValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!;

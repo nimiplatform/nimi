@@ -129,6 +129,7 @@
   "emptyTitle": "暂无 App",
   "empty": "安装账号关联的 App，或接入本地 App。",
   "error": "无法加载 Apps：{{detail}}",
+  "inventoryReadFailed": "无法读取这台设备上的应用列表。",
   "lifecycleReadFailed": "暂时无法读取已安装 App 的运行状态，请稍后重试。",
   "chooseSource": "「{{app}}」有多个来源，请在下面选择要打开的那一个。",
   "loading": "正在加载 Apps...",

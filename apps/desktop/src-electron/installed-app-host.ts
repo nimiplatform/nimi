@@ -43,7 +43,11 @@ export function createDesktopInstalledAppHost(
   let attached: Promise<void> | undefined;
   const attach = () => {
     if (!control.list) return Promise.resolve();
-    attached ??= control.list().then(live => {
+    if (attached) return attached;
+    const observed = [...runs].flatMap(([key, run]) =>
+      run.launchId && !run.pending ? [{ key, run, id: run.launchId }] : []);
+    attached = control.list().then(async live => {
+      const active = new Set(live.map(item => item.launchId));
       for (const item of live) {
         const selector = Buffer.from(item.launchSelector, 'utf8');
         const key = selector.toString('base64');
@@ -51,6 +55,20 @@ export function createDesktopInstalledAppHost(
         if (!known || (!known.pending && known.launchId !== item.launchId)) runs.set(key, { selector, launchId: item.launchId, displayName: item.appId, pending: false,
           view: { launchSelector: [...selector], state: 'running', accessAvailable: false, accessReasonCode: 'LOCAL_APP_SESSION_REVOKED', message: '' } });
       }
+      // The Mac supervisor removes a run after it reaps the process and releases its lease.
+      // Its terminal exit code is available only while that supervisor still exists.
+      await Promise.all(observed.map(async ({ key, run, id }) => {
+        if (active.has(id) || runs.get(key) !== run || run.pending || run.launchId !== id) return;
+        const status = await control.status(id).catch((error: unknown) => {
+          if (error instanceof NimiElectronInstalledAppError && error.reasonCode === 'runtime-service-unavailable') return null;
+          throw error;
+        });
+        if (runs.get(key) !== run || run.pending || run.launchId !== id || status?.running) return;
+        run.launchId = undefined;
+        run.exitState ??= status?.exitCode && status.exitCode !== NIMI_APP_HOST_RESTART_EXIT_CODE ? 'crashed' : 'stopped';
+        run.view = { ...run.view, state: run.exitState, accessAvailable: false, accessReasonCode: 'LOCAL_APP_SESSION_REVOKED', message: '', reasonCode: undefined };
+        observe(run);
+      }));
     }).finally(() => { attached = undefined; });
     return attached;
   };

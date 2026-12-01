@@ -129,6 +129,7 @@ export function AppsUnifiedRail({
   const { t, i18n } = useTranslation();
   const closeSidebar = () => sidebarRef.current?.close();
   const language = i18n.language;
+  const inventoryError = projection?.status === 'error' ? projection.detail : projection?.runtimeError;
   const readyOnly = filterId === 'installed';
   const searching = searchQuery.trim() !== '';
   const hasSelection = Boolean(selectedProductSlug || selectedEntryKey);
@@ -429,22 +430,27 @@ export function AppsUnifiedRail({
       )}
 
       <ScrollArea className="min-h-0 flex-1" viewportClassName="[&>div]:!block" contentClassName="desktop-sidebar__body">
+        {inventoryError && (
+          <div className="px-2 py-4">
+            <p role="alert" className="text-xs leading-5 text-[var(--nimi-status-danger)]">
+              {t('Apps.inventoryReadFailed')}
+            </p>
+            <details className="mt-1 break-words text-xs text-[var(--nimi-text-muted)]">
+              <summary>{t('Apps.detail.technicalTitle')}</summary>
+              {inventoryError}
+            </details>
+            <Button data-testid="apps-retry-projection" tone="secondary" size="sm" className="mt-3" onClick={onRetry}>
+              {t('Developer.developerModeRetry')}
+            </Button>
+          </div>
+        )}
         {projection === null && directory.status === 'loading' ? (
           <div className="space-y-1.5 px-1 py-2" aria-label={t('Apps.loading')}>
             {Array.from({ length: 6 }).map((_, index) => (
               <div key={index} className="h-8 animate-pulse motion-reduce:animate-none rounded-lg bg-[color-mix(in_srgb,var(--nimi-surface-active)_64%,transparent)]" />
             ))}
           </div>
-        ) : projection?.status === 'error' && directory.status !== 'loaded' ? (
-          <div className="px-2 py-4">
-            <p role="alert" className="break-words text-xs leading-5 text-[var(--nimi-status-danger)]">
-              {t('Apps.error', { detail: projection.detail })}
-            </p>
-            <Button data-testid="apps-retry-projection" tone="secondary" size="sm" className="mt-3" onClick={onRetry}>
-              {t('Developer.developerModeRetry')}
-            </Button>
-          </div>
-        ) : totalCount === 0 ? (
+        ) : totalCount === 0 ? !inventoryError && (
           <div className="px-2 py-6 text-center">
             <SearchX className="mx-auto h-5 w-5 text-[var(--nimi-text-muted)]" aria-hidden="true" />
             <p className="mt-2 text-xs leading-5 text-[color:var(--nimi-text-muted)]">
