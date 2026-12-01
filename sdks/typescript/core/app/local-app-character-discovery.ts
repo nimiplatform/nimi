@@ -1,5 +1,5 @@
 import type { RuntimeTypedClient } from '../../core-generated/runtime-typed-client.js';
-import type { NimiRuntimeAgentSourceRef } from '../../runtime/runtime-agent-context-projections.js';
+import { sourceRefsEqual, type NimiRuntimeAgentSourceRef } from '../../runtime/runtime-agent-context-projections.js';
 import { toRuntimeCharacterSourceRefV3, strictMaterializationRequestId } from '../../runtime/runtime-materialization-input.js';
 import type { CharacterSourceRefV3 } from '../../core-generated/runtime-protobuf/runtime/v1/agent_source_materialization.js';
 import { createNimiLocalAppAgentReferencesClient, type NimiLocalAppAgentReference } from './local-app-runtime-platform-agent-references.js';
@@ -11,7 +11,7 @@ export type NimiAppCharacterSource = Readonly<{
   avatarUrl: string | null; disposition: string; traits: readonly string[]; topics: readonly string[];
   connectable: boolean; existingPartner: NimiLocalAppAgentReference | null;
 }>;
-export type NimiAppCharacterQuery = { query?: string; cursor?: string; pageSize?: number };
+export type NimiAppCharacterQuery = { query?: string; cursor?: string; pageSize?: number; sourceRef?: NimiAppCharacterSourceRef };
 export type NimiAppCharacterConnectInput = { sourceRef: NimiAppCharacterSourceRef; requestId: string };
 export type NimiAppCharacterDiscoveryShell = {
   listCharacters(input: NimiAppCharacterQuery): Promise<unknown>;
@@ -23,7 +23,11 @@ export type NimiAppCharacterDiscoveryClient = {
 };
 
 export function validateNimiAppCharacterQuery(input: NimiAppCharacterQuery): void {
-  assertExactKeys(input, ['query', 'cursor', 'pageSize'], 'character query');
+  assertExactKeys(input, ['query', 'cursor', 'pageSize', 'sourceRef'], 'character query');
+  if (input.sourceRef !== undefined) {
+    if (input.query !== undefined || input.cursor !== undefined || input.pageSize !== undefined) throw Error('An exact character query cannot be paginated or searched.');
+    toRuntimeCharacterSourceRefV3(input.sourceRef);
+  }
   if (input.query !== undefined && (typeof input.query !== 'string' || input.query.length > 256)
     || input.cursor !== undefined && (typeof input.cursor !== 'string' || input.cursor.length > 4096)
     || input.pageSize !== undefined && (!Number.isInteger(input.pageSize) || input.pageSize < 1 || input.pageSize > 50)) throw new Error('Invalid character query.');
@@ -52,6 +56,9 @@ export function createNimiAppCharacterDiscoveryClient(shell: NimiAppCharacterDis
         if (typeof item.connectable !== 'boolean' || item.avatarUrl !== null && (typeof item.avatarUrl !== 'string' || !item.avatarUrl.startsWith('https://'))) localAppProjectionError('character source');
         return Object.freeze({ ...item, existingPartner: item.existingPartner === null ? null : await reference(item.existingPartner) }) as NimiAppCharacterSource;
       }));
+      if (input.sourceRef && (items.length !== 1 || page.nextCursor || !sourceRefsEqual(items[0]!.sourceRef, input.sourceRef))) {
+        localAppProjectionError('exact character source');
+      }
       return { items: Object.freeze(items), nextCursor: page.nextCursor };
     },
     async connectCharacter(input: NimiAppCharacterConnectInput) {
@@ -68,7 +75,8 @@ export function createNimiAppCharacterDiscoveryRuntimeClient(runtime: Pick<Runti
   const projectPartner = (value: NonNullable<Awaited<ReturnType<typeof runtime.connectLocalAppCharacterSource>>['partner']>) => ({ ...value, avatarUrl: value.avatarUrl ?? null });
   return createNimiAppCharacterDiscoveryClient({
     async listCharacters(input) {
-      const page = await runtime.listLocalAppCharacterSources({ query: input.query ?? '', cursor: input.cursor ?? '', pageSize: input.pageSize ?? 20 });
+      const page = await runtime.listLocalAppCharacterSources({ query: input.query ?? '', cursor: input.cursor ?? '',
+        pageSize: input.sourceRef ? 0 : input.pageSize ?? 20, ...(input.sourceRef ? { sourceRef: toRuntimeCharacterSourceRefV3(input.sourceRef) } : {}) });
       return { items: page.items.map(item => ({ ...item, sourceRef: publicSourceRef(item.sourceRef), avatarUrl: item.avatarUrl ?? null, existingPartner: item.existingPartner ? projectPartner(item.existingPartner) : null })), nextCursor: page.nextCursor };
     },
     async connectCharacter(input) {

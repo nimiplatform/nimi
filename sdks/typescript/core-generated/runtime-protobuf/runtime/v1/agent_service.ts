@@ -1578,6 +1578,12 @@ export interface ListLocalAppCharacterSourcesRequest {
      * @generated from protobuf field: uint32 page_size = 3
      */
     pageSize: number;
+    /**
+     * An exact public handoff cannot be combined with catalog search or pagination.
+     *
+     * @generated from protobuf field: nimi.runtime.v1.CharacterSourceRefV3 source_ref = 4
+     */
+    sourceRef?: CharacterSourceRefV3;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ListLocalAppCharacterSourcesResponse
@@ -8954,7 +8960,8 @@ class ListLocalAppCharacterSourcesRequest$Type extends MessageType<ListLocalAppC
         super("nimi.runtime.v1.ListLocalAppCharacterSourcesRequest", [
             { no: 1, name: "query", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "cursor", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "page_size", kind: "scalar", T: 13 /*ScalarType.UINT32*/ }
+            { no: 3, name: "page_size", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 4, name: "source_ref", kind: "message", T: () => CharacterSourceRefV3 }
         ]);
     }
     create(value?: PartialMessage<ListLocalAppCharacterSourcesRequest>): ListLocalAppCharacterSourcesRequest {
@@ -8980,6 +8987,9 @@ class ListLocalAppCharacterSourcesRequest$Type extends MessageType<ListLocalAppC
                 case /* uint32 page_size */ 3:
                     message.pageSize = reader.uint32();
                     break;
+                case /* nimi.runtime.v1.CharacterSourceRefV3 source_ref */ 4:
+                    message.sourceRef = CharacterSourceRefV3.internalBinaryRead(reader, reader.uint32(), options, message.sourceRef);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -9001,6 +9011,9 @@ class ListLocalAppCharacterSourcesRequest$Type extends MessageType<ListLocalAppC
         /* uint32 page_size = 3; */
         if (message.pageSize !== 0)
             writer.tag(3, WireType.Varint).uint32(message.pageSize);
+        /* nimi.runtime.v1.CharacterSourceRefV3 source_ref = 4; */
+        if (message.sourceRef)
+            CharacterSourceRefV3.internalBinaryWrite(message.sourceRef, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

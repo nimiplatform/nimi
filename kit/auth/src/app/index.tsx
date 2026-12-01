@@ -89,7 +89,7 @@ export function NimiConnectionTrigger({ language = 'zh', variant = 'pill' }: { l
     <button type="button" data-connection-status={status} aria-label={`${copy[language].connection} · ${label}`} title={label}
       className={`${FOCUS_RING_CLASS_NAME} inline-flex min-h-8 items-center gap-2 border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-2 text-xs text-[var(--nimi-text-primary)] ${variant === 'sidebar' ? 'w-full rounded-md' : 'rounded-full'}`}>
       {connected ? <Monitor size={16} aria-hidden="true" />
-        : transient ? <RefreshCw size={16} className="animate-spin" aria-hidden="true" />
+        : transient ? <RefreshCw size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
           : <MonitorOff size={16} aria-hidden="true" />}
       {(variant === 'sidebar' || (variant !== 'icon' && !connected)) && label}
     </button>

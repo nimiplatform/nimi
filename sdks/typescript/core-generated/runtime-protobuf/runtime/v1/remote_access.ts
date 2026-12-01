@@ -57,6 +57,12 @@ export interface RemoteAccessSource {
      * @generated from protobuf field: string pending_request_id = 10
      */
     pendingRequestId: string;
+    /**
+     * Earliest expiry of this currently confirmable offer and its authorization.
+     *
+     * @generated from protobuf field: google.protobuf.Timestamp pending_expires_at = 11
+     */
+    pendingExpiresAt?: Timestamp;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.GetRemoteAccessStateRequest
@@ -418,7 +424,8 @@ class RemoteAccessSource$Type extends MessageType<RemoteAccessSource> {
             { no: 7, name: "app_access", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 8, name: "capability_contract_refs", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 9, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.RemoteSourceAccessState", RemoteSourceAccessState, "REMOTE_SOURCE_ACCESS_STATE_"] },
-            { no: 10, name: "pending_request_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 10, name: "pending_request_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 11, name: "pending_expires_at", kind: "message", T: () => Timestamp }
         ]);
     }
     create(value?: PartialMessage<RemoteAccessSource>): RemoteAccessSource {
@@ -472,6 +479,9 @@ class RemoteAccessSource$Type extends MessageType<RemoteAccessSource> {
                 case /* string pending_request_id */ 10:
                     message.pendingRequestId = reader.string();
                     break;
+                case /* google.protobuf.Timestamp pending_expires_at */ 11:
+                    message.pendingExpiresAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.pendingExpiresAt);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -514,6 +524,9 @@ class RemoteAccessSource$Type extends MessageType<RemoteAccessSource> {
         /* string pending_request_id = 10; */
         if (message.pendingRequestId !== "")
             writer.tag(10, WireType.LengthDelimited).string(message.pendingRequestId);
+        /* google.protobuf.Timestamp pending_expires_at = 11; */
+        if (message.pendingExpiresAt)
+            Timestamp.internalBinaryWrite(message.pendingExpiresAt, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
