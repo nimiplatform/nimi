@@ -1,6 +1,6 @@
 {
   "name": "@nimiplatform/sdk-adapter-vercel-ai",
-  "version": "0.8.0-rc.5",
+  "version": "0.8.0-rc.6",
   "private": false,
   "license": "Apache-2.0",
   "type": "module",
@@ -23,7 +23,7 @@
   ],
   "peerDependencies": {
     "@ai-sdk/provider": "^4.0.0",
-    "@nimiplatform/sdk": "^0.24.0-rc.15",
+    "@nimiplatform/sdk": "^0.24.0-rc.16",
     "ai": "^7.0.0"
   },
   "devDependencies": {

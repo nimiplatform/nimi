@@ -371,7 +371,7 @@ export type NimiLocalAppScenarioJobGetResult = {
   readonly voiceReference: { readonly kind: 'voice_asset_id'; readonly voiceAssetId: string } | null;
 };
 
-export type NimiLocalAppArtifactUploadMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' | 'audio/wav' | 'audio/mpeg' | 'audio/flac' | 'video/mp4' | 'text/vnd.abc';
+export type NimiLocalAppArtifactUploadMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' | 'audio/wav' | 'audio/mpeg' | 'audio/flac' | 'video/mp4' | 'application/pdf' | 'text/vnd.abc';
 export type NimiLocalAppAudioInfo = {
   readonly sampleRateHz: number;
   readonly channels: number;
@@ -1836,7 +1836,7 @@ export function validateNimiLocalAppArtifactUploadResult(value: unknown, input: 
 }
 
 function isArtifactUploadMime(value: unknown): value is NimiLocalAppArtifactUploadMime {
-  return value === 'image/png' || value === 'image/jpeg' || value === 'image/webp' || value === 'image/gif' || value === 'audio/wav' || value === 'audio/mpeg' || value === 'audio/flac' || value === 'video/mp4' || value === 'text/vnd.abc';
+  return value === 'image/png' || value === 'image/jpeg' || value === 'image/webp' || value === 'image/gif' || value === 'audio/wav' || value === 'audio/mpeg' || value === 'audio/flac' || value === 'video/mp4' || value === 'application/pdf' || value === 'text/vnd.abc';
 }
 
 function projectArtifactRead(value: unknown): { readonly bytes: Uint8Array; readonly mimeType: string; readonly sizeBytes: number } {

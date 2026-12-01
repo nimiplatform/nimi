@@ -6,10 +6,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -155,7 +157,18 @@ func (s *Service) captureCloudTextEffectiveInputs(
 	if err := s.checkTextInputRisk(preSpec); err != nil {
 		return nil, err
 	}
-	if preAdapter != nil && preAdapter.registration.MaterializationPlanner != nil {
+	if slices.Contains(requiredTextGenerateFeatures(preSpec.GetInput()), aicapabilities.FeatureInputPDF) {
+		if preAdapter == nil || preAdapter.registration.PDFDocumentRequestLimit == 0 || !slices.Contains(binding.Features, aicapabilities.FeatureInputPDF) {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+		}
+		// Charge every owned attachment's encoded bytes before opening it. The
+		// transport checks the final JSON envelope, including its model field.
+		budget, err := textbehavior.NewOwnedMediaInputBudget(preAdapter.registration.PDFDocumentRequestLimit, 0)
+		if err != nil {
+			return nil, err
+		}
+		ctx = textbehavior.WithOwnedMediaInputBudget(ctx, budget)
+	} else if preAdapter != nil && preAdapter.registration.MaterializationPlanner != nil {
 		var inputBudget *textbehavior.OwnedMediaInputBudget
 		preSpec, inputBudget, err = preAdapter.registration.MaterializationPlanner(ctx, preSpec, stream)
 		if err != nil {
@@ -163,7 +176,7 @@ func (s *Service) captureCloudTextEffectiveInputs(
 		}
 		ctx = textbehavior.WithOwnedMediaInputBudget(ctx, inputBudget)
 	}
-	resolved, err := s.resolveTextGenerateScenario(ctx, head, target.ProviderModelID(), safeRemoteTarget, selectedProvider, preSpec)
+	resolved, err := s.resolveTextGenerateScenarioForRoute(ctx, head, preSpec, false)
 	if err != nil {
 		return nil, err
 	}

@@ -126,6 +126,7 @@ export enum ChatContentPartType {
   VIDEO_URL = 3,
   AUDIO_URL = 4,
   ARTIFACT_REF = 5,
+  PDF_DOCUMENT = 6,
 }
 
 export enum CognitionMemoryEpistemicStatus {

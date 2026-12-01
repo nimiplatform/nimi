@@ -1,6 +1,6 @@
 schema_version: 3
 provider: anthropic
-catalog_version: 2026-11-04-anthropic-haiku55
+catalog_version: 2026-12-02-anthropic-pdf
 generated_target: runtime/catalog/providers/anthropic.yaml
 runtime:
   inventory_mode: static_source
@@ -24,6 +24,10 @@ defaults:
     notes: Anthropic pricing varies by model family, token class, and contract tier.
 
 sources:
+  - source_id: anthropic_pdf_documents
+    url: https://platform.claude.com/docs/en/build-with-claude/pdf-support
+    retrieved_at: 2026-12-02
+    note: Native Messages document blocks accept original PDF bytes as a base64 source.
   - source_id: anthropic_haiku55_overview
     url: https://platform.claude.com/docs/en/models/haiku-5-5/overview
     retrieved_at: 2026-11-04
@@ -156,7 +160,7 @@ models:
     model_type: chat
     updated_at: 2026-09-30
     capabilities: [text.generate]
-    features: [input.image]
+    features: [input.image, input.pdf]
     pricing:
       unit: token
       input: "2.00"
@@ -164,7 +168,7 @@ models:
       currency: USD
       as_of: 2026-09-30
       notes: Per 1M tokens. Pinned dateless snapshot with a 1M-token context and 128K output; thinking is adaptive by default, and non-default sampling and forced tool use are rejected.
-    source_ids: [anthropic_models_overview, anthropic_thinking, anthropic_structured_outputs, anthropic_pricing, anthropic_models_api]
+    source_ids: [anthropic_pdf_documents, anthropic_models_overview, anthropic_thinking, anthropic_structured_outputs, anthropic_pricing, anthropic_models_api]
 
   - model_id: claude-fable-5
     model_type: chat

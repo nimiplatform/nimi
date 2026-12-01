@@ -196,6 +196,9 @@ func (s *Service) buildExternalTextMessages(
 					// V02: Consumer Apps must never inject external URLs into External Executors.
 					return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 				case *runtimev1.ChatContentPart_ArtifactRef:
+					if content.ArtifactRef.GetMimeType() == "application/pdf" {
+						return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+					}
 					if _, ok := supportedFeatures["input.image"]; !ok {
 						return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 					}

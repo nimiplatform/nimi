@@ -261,11 +261,13 @@ function toNimiFileData(
 }
 
 function uint8ArrayToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let index = 0; index < bytes.length; index += 1) {
-    binary += String.fromCharCode(bytes[index]);
+  // Encode whole base64 triplets so only the final chunk can have padding.
+  const chunkSize = 3 * 8192;
+  const chunks: string[] = [];
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    chunks.push(btoa(String.fromCharCode(...bytes.subarray(offset, offset + chunkSize))));
   }
-  return btoa(binary);
+  return chunks.join('');
 }
 
 function stableJsonStringify(value: NimiJsonValue): string {

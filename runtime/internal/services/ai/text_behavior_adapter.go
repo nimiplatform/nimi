@@ -32,10 +32,12 @@ type textBehaviorAdapterRegistration struct {
 	RequestSerializerID    string
 	RequestSerializer      textBehaviorRequestSerializer
 	MaterializationPlanner textbehavior.MaterializationPlanner
-	NonStreamParserID      string
-	NonStreamParser        textBehaviorNonStreamParser
-	StreamAssemblerID      string
-	StreamAssembler        textBehaviorStreamAssemblerFactory
+	// A positive limit admits original PDF artifacts on this exact adapter.
+	PDFDocumentRequestLimit int64
+	NonStreamParserID       string
+	NonStreamParser         textBehaviorNonStreamParser
+	StreamAssemblerID       string
+	StreamAssembler         textBehaviorStreamAssemblerFactory
 }
 
 type textBehaviorCloudTarget struct {

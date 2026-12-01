@@ -84,6 +84,7 @@ fn parse_input_part(value: Value) -> Result<ChatContentPart, LocalAppOperationEr
                     | "audio/wav"
                     | "audio/mpeg"
                     | "video/mp4"
+                    | "application/pdf"
             ) {
                 return Err(invalid_payload());
             }
@@ -674,8 +675,8 @@ mod tests {
     }
 
     #[test]
-    fn owned_audio_video_parts_cross_only_the_artifact_input_plane() {
-        for mime in ["audio/wav", "audio/mpeg", "video/mp4"] {
+    fn owned_media_and_pdf_cross_only_the_artifact_input_plane() {
+        for mime in ["audio/wav", "audio/mpeg", "video/mp4", "application/pdf"] {
             let output = request(
                 serde_json::from_value(json!({"messages":[{"role":"user","text":"","parts":[
                     {"type":"text","text":"Inspect"},

@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"strings"
@@ -37,6 +38,10 @@ func (s *Service) UploadLocalAppArtifact(ctx context.Context, req *runtimev1.Upl
 	}
 	mimeType := strings.ToLower(strings.TrimSpace(req.GetMimeType()))
 	switch mimeType {
+	case "application/pdf":
+		if !bytes.HasPrefix(req.GetBytes(), []byte("%PDF-")) || !bytes.HasSuffix(bytes.TrimSpace(req.GetBytes()), []byte("%%EOF")) {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_INVALID)
+		}
 	case "image/png", "image/jpeg", "image/webp", "image/gif", "audio/wav", "audio/mpeg", "video/mp4":
 	default:
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_UPLOAD_MIME_UNSUPPORTED)

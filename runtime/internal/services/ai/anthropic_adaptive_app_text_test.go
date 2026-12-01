@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -119,6 +121,133 @@ func TestAnthropicAdaptiveAppReplaysSignedThinkingAcrossToolRoundTrip(t *testing
 			}
 			if calls.Load() != 3 {
 				t.Fatalf("rejected requests were dispatched: %d", calls.Load())
+			}
+		})
+	}
+}
+
+func TestAnthropicOriginalPDF(t *testing.T) {
+	document := []byte("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF\n")
+	var calls atomic.Int32
+	fixture, decision := anthropicAdaptiveAppFixture(t, "claude-sonnet-5-5", func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var body struct {
+			Stream   bool
+			Messages []struct {
+				Content []struct {
+					Type   string
+					Source struct {
+						Type      string
+						MediaType string `json:"media_type"`
+						Data      string
+					}
+				}
+			}
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+			return
+		}
+		expectedParts := 2
+		if body.Stream {
+			expectedParts = 1
+		}
+		if len(body.Messages) != 1 || len(body.Messages[0].Content) != expectedParts {
+			t.Errorf("incorrect document turn")
+			return
+		}
+		block := body.Messages[0].Content[expectedParts-1]
+		if block.Type != "document" || block.Source.Type != "base64" || block.Source.MediaType != "application/pdf" || block.Source.Data != base64.StdEncoding.EncodeToString(document) {
+			t.Error("original PDF changed in transport")
+		}
+		if body.Stream {
+			w.Header().Set("Content-Type", "text/event-stream")
+			for _, event := range []string{
+				`{"type":"message_start","message":{"content":[]}}`,
+				`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+				`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"received"}}`,
+				`{"type":"content_block_stop","index":0}`,
+				`{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`,
+				`{"type":"message_stop"}`,
+			} {
+				fmt.Fprintf(w, "data: %s\n\n", event)
+			}
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id":"msg1","type":"message","role":"assistant","model":"claude-sonnet-5-5","content":[{"type":"text","text":"received"}],"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":1}}`)
+	})
+	uploadCtx := decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload)
+	uploaded, err := fixture.service.UploadLocalAppArtifact(uploadCtx, &runtimev1.UploadLocalAppArtifactRequest{MimeType: "application/pdf", Bytes: document})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = fixture.service.UploadLocalAppArtifact(uploadCtx, &runtimev1.UploadLocalAppArtifactRequest{MimeType: "application/pdf", Bytes: []byte("not a PDF")}); err == nil {
+		t.Fatal("invalid header accepted")
+	}
+	ref := &runtimev1.ChatContentArtifactRef{MimeType: "application/pdf", ArtifactId: uploaded.ArtifactId}
+	message := &runtimev1.LocalAppTextCandidateMessage{Role: "user", Parts: []*runtimev1.ChatContentPart{
+		textPart("Read the PDF."), artifactRefPart(ref),
+	}}
+	input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{message}}
+	request := &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}}
+	ctx := decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute)
+	result, err := fixture.service.ExecuteLocalAppScenario(ctx, request)
+	if err != nil || len(result.GetTextGenerate().GetItems()) != 1 || result.GetTextGenerate().GetItems()[0].GetText().GetText() != "received" {
+		t.Fatalf("PDF turn: %v, %v", result, err)
+	}
+	message.Parts = message.Parts[1:]
+	stream := &mockLocalAppTextTurnStream{ctx: decision(accountservice.LocalAppOperationTextTurnStream, localappop.AppOperationIDTextTurnStream)}
+	if err := fixture.service.StreamLocalAppTextTurn(input, stream); err != nil {
+		t.Fatal(err)
+	}
+	if len(stream.events) == 0 || stream.events[len(stream.events)-1].GetCompleted() == nil {
+		t.Fatalf("PDF-only stream did not complete: %v", stream.events)
+	}
+	foreignCtx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.anthropic", RegisteredAppSubject: "different-registration", Operation: accountservice.LocalAppOperationArtifactUpload, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: localappop.AppOperationIDArtifactUpload})
+	foreign, err := fixture.service.UploadLocalAppArtifact(foreignCtx, &runtimev1.UploadLocalAppArtifactRequest{MimeType: "application/pdf", Bytes: document})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref.ArtifactId = foreign.ArtifactId
+	if _, err = fixture.service.ExecuteLocalAppScenario(ctx, request); err == nil || calls.Load() != 2 {
+		t.Fatalf("foreign PDF submitted: %v", err)
+	}
+}
+
+func TestAnthropicPDFAdmissionBeforeReadingBody(t *testing.T) {
+	for _, tc := range []struct {
+		name, model string
+		want        runtimev1.ReasonCode
+		reads       int
+	}{
+		{"combined budget", "claude-sonnet-5-5", runtimev1.ReasonCode_AI_INPUT_INVALID, 1},
+		{"image-only target", "claude-opus-5-5", runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture, decision := anthropicAdaptiveAppFixture(t, tc.model, func(http.ResponseWriter, *http.Request) {
+				t.Error("rejected document request reached the provider")
+			})
+			svc := fixture.service
+			store := &trackedBudgetArtifactStore{Store: runtimeartifact.NewMemoryStore()}
+			svc.runtimeArtifacts = store
+			document := []byte("%PDF-1.7\n%%EOF")
+			for i := range svc.textBehaviorAdapters {
+				if svc.textBehaviorAdapters[i].PDFDocumentRequestLimit > 0 {
+					svc.textBehaviorAdapters[i].PDFDocumentRequestLimit = int64(base64.StdEncoding.EncodedLen(len(document)))
+				}
+			}
+			upload, err := svc.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload),
+				&runtimev1.UploadLocalAppArtifactRequest{MimeType: "application/pdf", Bytes: document})
+			if err != nil {
+				t.Fatal(err)
+			}
+			part := artifactRefPart(&runtimev1.ChatContentArtifactRef{ArtifactId: upload.GetArtifactId(), MimeType: "application/pdf"})
+			request := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Parts: []*runtimev1.ChatContentPart{part, part}}}}
+			_, err = svc.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute),
+				&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: request}})
+			if reason, _ := grpcerr.ExtractReasonCode(err); reason != tc.want || len(store.opened) != tc.reads {
+				t.Fatalf("rejection = %v; opened %d bodies, want %v and %d", err, len(store.opened), tc.want, tc.reads)
 			}
 		})
 	}

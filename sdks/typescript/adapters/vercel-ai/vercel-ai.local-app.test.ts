@@ -24,7 +24,7 @@ function fixture(events: (step: number) => AsyncIterable<unknown>, configuration
     artifacts: {
       read: unused,
       upload: async (input) => {
-        // The adapter uploads inline image bytes; a source upload is a failure here.
+        // The adapter uploads inline attachment bytes; a source upload is a failure here.
         if (!input.bytes) throw new Error('expected an inline byte upload');
         uploads.push(input);
         return { artifactId: `uploaded-${uploads.length}`, mimeType: input.mimeType, sizeBytes: input.bytes.length };
@@ -137,4 +137,32 @@ test('Vercel binary images use the existing protected App upload before text gen
   await generateText({ model: f.model, messages: [{ role: 'user', content: [{ type: 'text', text: 'Inspect.' }, { type: 'image', image: new Uint8Array([137, 80, 78, 71]), mediaType: 'image/png' }] }] });
   assert.equal(f.uploads.length, 1);
   assert.deepEqual(f.inputs[0].messages[0].parts?.[1], { type: 'artifact-ref', artifactId: 'uploaded-1', mediaType: 'image/png' });
+});
+
+test('Vercel original PDF files use the existing protected App upload before text generation', async () => {
+  const f = fixture(async function* () {
+    yield { type: 'delta', sequence: '1', traceId: 'trace', itemIndex: 0, text: 'PDF received.' };
+    yield { type: 'completed', sequence: '2', traceId: 'trace', finishReason: 'stop' };
+  });
+  const bytes = new Uint8Array(65_537);
+  bytes.set(new TextEncoder().encode('%PDF-1.7\n'));
+  for (let index = 9; index < bytes.length - 5; index++) bytes[index] = index % 256;
+  bytes.set(new TextEncoder().encode('%%EOF'), bytes.length - 5);
+  await generateText({ model: f.model, messages: [{ role: 'user', content: [{ type: 'file', data: bytes, mediaType: 'application/pdf', filename: '设计.pdf' }] }] });
+  assert.deepEqual(f.uploads, [{ bytes, mimeType: 'application/pdf' }]);
+  assert.deepEqual(f.inputs[0].messages[0].parts?.[0], { type: 'artifact-ref', artifactId: 'uploaded-1', mediaType: 'application/pdf', displayName: '设计.pdf' });
+  for (const mediaType of ['application/pdf', 'application/*']) {
+    const data = new URL('https://example.invalid/document');
+    await assert.rejects(generateText({
+      model: f.model,
+      maxRetries: 0,
+      messages: [{ role: 'user', content: [{ type: 'file', data, mediaType }] }],
+      experimental_download: async (files) => files.map((file) => {
+        assert.equal(file.isUrlSupportedByModel, true, 'framework would fetch the document');
+        return null;
+      }),
+    }), mediaType === 'application/pdf' ? /PDF input requires original document bytes/ : /image file metadata/);
+  }
+  assert.equal(f.inputs.length, 1);
+  assert.equal(f.uploads.length, 1);
 });

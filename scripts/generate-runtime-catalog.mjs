@@ -75,7 +75,7 @@ const canonicalModelCapabilities = new Set([
 ]);
 
 const allowedFeaturesByCapability = new Map([
-  ['text.generate', new Set(['input.image', 'input.audio', 'input.video'])],
+  ['text.generate', new Set(['input.image', 'input.audio', 'input.video', 'input.pdf'])],
   ['image.generate', new Set(['input.image', 'input.mask'])],
   ['video.generate', new Set(['input.image'])],
   ['world.generate', new Set(['input.image'])],

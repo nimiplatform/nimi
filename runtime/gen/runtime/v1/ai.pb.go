@@ -963,6 +963,8 @@ const (
 	ChatContentPartType_CHAT_CONTENT_PART_TYPE_VIDEO_URL    ChatContentPartType = 3
 	ChatContentPartType_CHAT_CONTENT_PART_TYPE_AUDIO_URL    ChatContentPartType = 4
 	ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF ChatContentPartType = 5
+	// Internal driver materialization of an authorized PDF artifact.
+	ChatContentPartType_CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT ChatContentPartType = 6
 )
 
 // Enum value maps for ChatContentPartType.
@@ -974,6 +976,7 @@ var (
 		3: "CHAT_CONTENT_PART_TYPE_VIDEO_URL",
 		4: "CHAT_CONTENT_PART_TYPE_AUDIO_URL",
 		5: "CHAT_CONTENT_PART_TYPE_ARTIFACT_REF",
+		6: "CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT",
 	}
 	ChatContentPartType_value = map[string]int32{
 		"CHAT_CONTENT_PART_TYPE_UNSPECIFIED":  0,
@@ -982,6 +985,7 @@ var (
 		"CHAT_CONTENT_PART_TYPE_VIDEO_URL":    3,
 		"CHAT_CONTENT_PART_TYPE_AUDIO_URL":    4,
 		"CHAT_CONTENT_PART_TYPE_ARTIFACT_REF": 5,
+		"CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT": 6,
 	}
 )
 
@@ -2586,6 +2590,7 @@ type ChatContentPart struct {
 	//	*ChatContentPart_VideoUrl
 	//	*ChatContentPart_AudioUrl
 	//	*ChatContentPart_ArtifactRef
+	//	*ChatContentPart_PdfDocument
 	Content       isChatContentPart_Content `protobuf_oneof:"content"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2680,6 +2685,15 @@ func (x *ChatContentPart) GetArtifactRef() *ChatContentArtifactRef {
 	return nil
 }
 
+func (x *ChatContentPart) GetPdfDocument() []byte {
+	if x != nil {
+		if x, ok := x.Content.(*ChatContentPart_PdfDocument); ok {
+			return x.PdfDocument
+		}
+	}
+	return nil
+}
+
 type isChatContentPart_Content interface {
 	isChatContentPart_Content()
 }
@@ -2704,6 +2718,11 @@ type ChatContentPart_ArtifactRef struct {
 	ArtifactRef *ChatContentArtifactRef `protobuf:"bytes,6,opt,name=artifact_ref,json=artifactRef,proto3,oneof"`
 }
 
+type ChatContentPart_PdfDocument struct {
+	// Produced by Runtime after owner authorization. Caller input uses artifact_ref.
+	PdfDocument []byte `protobuf:"bytes,7,opt,name=pdf_document,json=pdfDocument,proto3,oneof"`
+}
+
 func (*ChatContentPart_Text) isChatContentPart_Content() {}
 
 func (*ChatContentPart_ImageUrl) isChatContentPart_Content() {}
@@ -2713,6 +2732,8 @@ func (*ChatContentPart_VideoUrl) isChatContentPart_Content() {}
 func (*ChatContentPart_AudioUrl) isChatContentPart_Content() {}
 
 func (*ChatContentPart_ArtifactRef) isChatContentPart_Content() {}
+
+func (*ChatContentPart_PdfDocument) isChatContentPart_Content() {}
 
 type ToolSpec struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
@@ -18356,14 +18377,15 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"artifactId\x12*\n" +
 	"\x11local_artifact_id\x18\x02 \x01(\tR\x0flocalArtifactId\x12\x1b\n" +
 	"\tmime_type\x18\x03 \x01(\tR\bmimeType\x12!\n" +
-	"\fdisplay_name\x18\x04 \x01(\tR\vdisplayName\"\xbd\x02\n" +
+	"\fdisplay_name\x18\x04 \x01(\tR\vdisplayName\"\xe2\x02\n" +
 	"\x0fChatContentPart\x128\n" +
 	"\x04type\x18\x01 \x01(\x0e2$.nimi.runtime.v1.ChatContentPartTypeR\x04type\x12\x14\n" +
 	"\x04text\x18\x02 \x01(\tH\x00R\x04text\x12C\n" +
 	"\timage_url\x18\x03 \x01(\v2$.nimi.runtime.v1.ChatContentImageURLH\x00R\bimageUrl\x12\x1d\n" +
 	"\tvideo_url\x18\x04 \x01(\tH\x00R\bvideoUrl\x12\x1d\n" +
 	"\taudio_url\x18\x05 \x01(\tH\x00R\baudioUrl\x12L\n" +
-	"\fartifact_ref\x18\x06 \x01(\v2'.nimi.runtime.v1.ChatContentArtifactRefH\x00R\vartifactRefB\t\n" +
+	"\fartifact_ref\x18\x06 \x01(\v2'.nimi.runtime.v1.ChatContentArtifactRefH\x00R\vartifactRef\x12#\n" +
+	"\fpdf_document\x18\a \x01(\fH\x00R\vpdfDocumentB\t\n" +
 	"\acontent\"\xdd\x02\n" +
 	"\bToolSpec\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12:\n" +
@@ -19827,14 +19849,15 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x13SpeechAlignmentUnit\x12%\n" +
 	"!SPEECH_ALIGNMENT_UNIT_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aSPEECH_ALIGNMENT_UNIT_WORD\x10\x01\x12\x1e\n" +
-	"\x1aSPEECH_ALIGNMENT_UNIT_CHAR\x10\x02*\xf9\x01\n" +
+	"\x1aSPEECH_ALIGNMENT_UNIT_CHAR\x10\x02*\xa2\x02\n" +
 	"\x13ChatContentPartType\x12&\n" +
 	"\"CHAT_CONTENT_PART_TYPE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bCHAT_CONTENT_PART_TYPE_TEXT\x10\x01\x12$\n" +
 	" CHAT_CONTENT_PART_TYPE_IMAGE_URL\x10\x02\x12$\n" +
 	" CHAT_CONTENT_PART_TYPE_VIDEO_URL\x10\x03\x12$\n" +
 	" CHAT_CONTENT_PART_TYPE_AUDIO_URL\x10\x04\x12'\n" +
-	"#CHAT_CONTENT_PART_TYPE_ARTIFACT_REF\x10\x05*\xa5\x01\n" +
+	"#CHAT_CONTENT_PART_TYPE_ARTIFACT_REF\x10\x05\x12'\n" +
+	"#CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT\x10\x06*\xa5\x01\n" +
 	"\x12ResponseFormatKind\x12$\n" +
 	" RESPONSE_FORMAT_KIND_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19RESPONSE_FORMAT_KIND_TEXT\x10\x01\x12$\n" +
@@ -20788,6 +20811,7 @@ func file_runtime_v1_ai_proto_init() {
 		(*ChatContentPart_VideoUrl)(nil),
 		(*ChatContentPart_AudioUrl)(nil),
 		(*ChatContentPart_ArtifactRef)(nil),
+		(*ChatContentPart_PdfDocument)(nil),
 	}
 	file_runtime_v1_ai_proto_msgTypes[12].OneofWrappers = []any{
 		(*TextOutputItem_Text)(nil),

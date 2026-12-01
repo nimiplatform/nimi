@@ -189,6 +189,8 @@ enum ChatContentPartType {
   CHAT_CONTENT_PART_TYPE_VIDEO_URL = 3;
   CHAT_CONTENT_PART_TYPE_AUDIO_URL = 4;
   CHAT_CONTENT_PART_TYPE_ARTIFACT_REF = 5;
+  // Internal driver materialization of an authorized PDF artifact.
+  CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT = 6;
 }
 
 message ChatContentImageURL {
@@ -211,6 +213,8 @@ message ChatContentPart {
     string video_url = 4;
     string audio_url = 5;
     ChatContentArtifactRef artifact_ref = 6;
+    // Produced by Runtime after owner authorization. Caller input uses artifact_ref.
+    bytes pdf_document = 7;
   }
 }
 

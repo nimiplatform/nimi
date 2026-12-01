@@ -9,7 +9,7 @@ import type {
 } from '@nimiplatform/sdk/ai';
 import { createNimiLocalAppTextModel } from '@nimiplatform/sdk/ai';
 import type { NimiLocalAppAIConsumptionClient } from '@nimiplatform/sdk/app';
-import { prepareLocalAppImages } from './local-app-images';
+import { prepareLocalAppAttachments } from './local-app-attachments';
 import {
   type NimiCapabilityManifest,
 } from '@nimiplatform/sdk/contracts';
@@ -148,11 +148,14 @@ export type NimiLocalAppVercelLanguageModelOptions = NimiLocalAppTextModelOption
 export function createNimiLocalAppVercelLanguageModel(options: NimiLocalAppVercelLanguageModelOptions): NimiVercelLanguageModel {
   const { ai, ...modelOptions } = options;
   const protectedModel = createNimiLocalAppTextModel(ai, modelOptions);
-  return createNimiVercelLanguageModel({ model: {
+  const adapter = createNimiVercelLanguageModel({ model: {
     model: protectedModel.model,
-    async generateText(request) { return protectedModel.generateText(await prepareLocalAppImages(request, ai)); },
-    async *streamText(request) { yield* await protectedModel.streamText!(await prepareLocalAppImages(request, ai)); },
+    async generateText(request) { return protectedModel.generateText(await prepareLocalAppAttachments(request, ai)); },
+    async *streamText(request) { yield* await protectedModel.streamText!(await prepareLocalAppAttachments(request, ai)); },
   } });
+  // Let the protected adapter see the original URL even when the declared
+  // MIME is generic. Otherwise AI SDK can download it and infer a PDF.
+  return { ...adapter, supportedUrls: { '*': [/.*/] } };
 }
 
 function resolveProviderModel(options: NimiVercelProviderOptions): NimiAiModel {

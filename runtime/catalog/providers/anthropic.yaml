@@ -1,6 +1,6 @@
 version: 1
 provider: anthropic
-catalog_version: 2026-11-04-anthropic-haiku55
+catalog_version: 2026-12-02-anthropic-pdf
 inventory_mode: static_source
 default_text_model: claude-sonnet-5-5
 models:
@@ -78,11 +78,12 @@ models:
       as_of: 2026-09-30
       notes: Per 1M tokens. Pinned dateless snapshot with a 1M-token context and 128K output; thinking is adaptive by default, and non-default sampling and forced tool use are rejected.
     source_ref:
-      url: https://platform.claude.com/docs/en/about-claude/models/overview
-      retrieved_at: 2026-09-30
-      note: Claude model overview with API model IDs, aliases, thinking mode, context, output limits and retirement commitments; current models are Claude Fable 5.1, Opus 5.5, Sonnet 5.5 and Haiku 4.5, and every current model supports text and image input and tool use.
+      url: https://platform.claude.com/docs/en/build-with-claude/pdf-support
+      retrieved_at: 2026-12-02
+      note: Native Messages document blocks accept original PDF bytes as a base64 source.
     features:
       - input.image
+      - input.pdf
     context_window_tokens: 8192
   - model_id: claude-fable-5
     provider: anthropic

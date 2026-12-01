@@ -12,6 +12,7 @@ const (
 	FeatureInputAudio = "input.audio"
 	FeatureInputText  = "input.text"
 	FeatureInputVideo = "input.video"
+	FeatureInputPDF   = "input.pdf"
 	TextEmbed         = "text.embed"
 	TextAnnotate      = "text.annotate"
 	TextDecide        = "text.decide"
@@ -68,6 +69,7 @@ var standardizedFeaturesByCapability = map[string]map[string]struct{}{
 		FeatureInputImage: {},
 		FeatureInputAudio: {},
 		FeatureInputVideo: {},
+		FeatureInputPDF:   {},
 	},
 	ImageGenerate: {
 		FeatureInputImage: {},

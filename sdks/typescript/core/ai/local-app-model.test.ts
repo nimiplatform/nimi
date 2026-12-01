@@ -183,8 +183,8 @@ test('a SYNC refusal is preserved without retrying a streamed transport', async 
   assert.equal(f.inputs.length, 0);
 });
 
-test('Local App owned audio/video references preserve ordered content without inline or URI bypass', async () => {
-  for (const mediaType of ['audio/wav', 'audio/mpeg', 'video/mp4']) {
+test('Local App owned audio, video and PDF references preserve ordered content without inline or URI bypass', async () => {
+  for (const mediaType of ['audio/wav', 'audio/mpeg', 'video/mp4', 'application/pdf']) {
     const f = fixture(async function* () {
       yield { type: 'delta', sequence: '1', traceId: 'owned-media', itemIndex: 0, text: 'Observed.' };
       yield { type: 'completed', sequence: '2', traceId: 'owned-media', finishReason: 'stop' };

@@ -165,6 +165,14 @@ export interface ChatContentPart {
          */
         artifactRef: ChatContentArtifactRef;
     } | {
+        oneofKind: "pdfDocument";
+        /**
+         * Produced by Runtime after owner authorization. Caller input uses artifact_ref.
+         *
+         * @generated from protobuf field: bytes pdf_document = 7
+         */
+        pdfDocument: Uint8Array;
+    } | {
         oneofKind: undefined;
     };
 }
@@ -5801,7 +5809,13 @@ export enum ChatContentPartType {
     /**
      * @generated from protobuf enum value: CHAT_CONTENT_PART_TYPE_ARTIFACT_REF = 5;
      */
-    ARTIFACT_REF = 5
+    ARTIFACT_REF = 5,
+    /**
+     * Internal driver materialization of an authorized PDF artifact.
+     *
+     * @generated from protobuf enum value: CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT = 6;
+     */
+    PDF_DOCUMENT = 6
 }
 /**
  * Requested structured-output shape for a text scenario.
@@ -6616,7 +6630,8 @@ class ChatContentPart$Type extends MessageType<ChatContentPart> {
             { no: 3, name: "image_url", kind: "message", oneof: "content", T: () => ChatContentImageURL },
             { no: 4, name: "video_url", kind: "scalar", oneof: "content", T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "audio_url", kind: "scalar", oneof: "content", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "artifact_ref", kind: "message", oneof: "content", T: () => ChatContentArtifactRef }
+            { no: 6, name: "artifact_ref", kind: "message", oneof: "content", T: () => ChatContentArtifactRef },
+            { no: 7, name: "pdf_document", kind: "scalar", oneof: "content", T: 12 /*ScalarType.BYTES*/ }
         ]);
     }
     create(value?: PartialMessage<ChatContentPart>): ChatContentPart {
@@ -6665,6 +6680,12 @@ class ChatContentPart$Type extends MessageType<ChatContentPart> {
                         artifactRef: ChatContentArtifactRef.internalBinaryRead(reader, reader.uint32(), options, (message.content as any).artifactRef)
                     };
                     break;
+                case /* bytes pdf_document */ 7:
+                    message.content = {
+                        oneofKind: "pdfDocument",
+                        pdfDocument: reader.bytes()
+                    };
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -6695,6 +6716,9 @@ class ChatContentPart$Type extends MessageType<ChatContentPart> {
         /* nimi.runtime.v1.ChatContentArtifactRef artifact_ref = 6; */
         if (message.content.oneofKind === "artifactRef")
             ChatContentArtifactRef.internalBinaryWrite(message.content.artifactRef, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        /* bytes pdf_document = 7; */
+        if (message.content.oneofKind === "pdfDocument")
+            writer.tag(7, WireType.LengthDelimited).bytes(message.content.pdfDocument);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

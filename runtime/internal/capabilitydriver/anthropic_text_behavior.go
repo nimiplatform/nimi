@@ -2,6 +2,7 @@ package capabilitydriver
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,6 +17,8 @@ import (
 
 const anthropicThinkingContinuityKind = "anthropic.messages.thinking"
 const AnthropicThinkingContinuityKind = anthropicThinkingContinuityKind
+const AnthropicSonnet55Model = "claude-sonnet-5-5"
+const AnthropicMessagesMaxRequestBytes = 128_000_000
 
 // anthropicMessagesProfile fixes what one reviewed Claude cohort admits on
 // the shared Messages adapter.
@@ -26,6 +29,7 @@ type anthropicMessagesProfile struct {
 	// continuity carrier that is replayed verbatim; thinking text never
 	// leaves Runtime.
 	adaptiveThinking bool
+	pdfDocuments     bool
 	// samplingControls admits temperature or top_p, never both, and top_k.
 	samplingControls bool
 	// forcedToolChoice admits required and named tool choice.
@@ -55,6 +59,12 @@ func AnthropicAdaptiveTextBehaviorRequestSerializer(spec *runtimev1.TextGenerate
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.anthropic-haiku55-text-behaviors
+func AnthropicSonnet55TextBehaviorRequestSerializer(spec *runtimev1.TextGenerateScenarioSpec, stream bool) (textbehavior.SerializedRequest, error) {
+	profile := *anthropicAdaptiveMessages
+	profile.pdfDocuments = true
+	return serializeAnthropicRequest(&profile, spec, stream)
+}
+
 func AnthropicHaiku55TextBehaviorRequestSerializer(spec *runtimev1.TextGenerateScenarioSpec, stream bool) (textbehavior.SerializedRequest, error) {
 	return serializeAnthropicRequest(anthropicHaiku55Messages, spec, stream)
 }
@@ -138,6 +148,14 @@ func serializeAnthropicRequest(profile *anthropicMessagesProfile, spec *runtimev
 				} else {
 					appendBlock(role, map[string]any{"type": "text", "text": part.GetText()})
 				}
+			case runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT:
+				if !profile.pdfDocuments {
+					return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+				}
+				if role != "user" || len(part.GetPdfDocument()) == 0 {
+					return textbehavior.SerializedRequest{}, anthropicBehaviorInput("user PDF document")
+				}
+				appendBlock(role, map[string]any{"type": "document", "source": map[string]any{"type": "base64", "media_type": "application/pdf", "data": base64.StdEncoding.EncodeToString(part.GetPdfDocument())}})
 			case runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_IMAGE_URL:
 				if role != "user" || part.GetImageUrl() == nil {
 					return textbehavior.SerializedRequest{}, anthropicBehaviorInput("user image content part")

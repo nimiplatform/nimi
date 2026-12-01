@@ -66,7 +66,7 @@ func anthropicAdaptiveTextBehaviorRegistration(modelID string) textBehaviorAdapt
 
 // anthropicAdaptiveReviewedTextTargets are the exact current Claude catalog
 // rows that always think adaptively.
-var anthropicAdaptiveReviewedTextTargets = []string{"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1"}
+var anthropicAdaptiveReviewedTextTargets = []string{"claude-opus-5-5", capabilitydriver.AnthropicSonnet55Model, "claude-fable-5-1"}
 
 func anthropicTextBehaviorRegistrations() []textBehaviorAdapterRegistration {
 	registrations := []textBehaviorAdapterRegistration{
@@ -75,7 +75,13 @@ func anthropicTextBehaviorRegistrations() []textBehaviorAdapterRegistration {
 		anthropicHaiku55TextBehaviorRegistration(),
 	}
 	for _, modelID := range anthropicAdaptiveReviewedTextTargets {
-		registrations = append(registrations, anthropicAdaptiveTextBehaviorRegistration(modelID))
+		registration := anthropicAdaptiveTextBehaviorRegistration(modelID)
+		if modelID == capabilitydriver.AnthropicSonnet55Model {
+			registration.RequestSerializerID = "anthropic/sonnet55/request/v1"
+			registration.RequestSerializer = capabilitydriver.AnthropicSonnet55TextBehaviorRequestSerializer
+			registration.PDFDocumentRequestLimit = capabilitydriver.AnthropicMessagesMaxRequestBytes
+		}
+		registrations = append(registrations, registration)
 	}
 	return registrations
 }

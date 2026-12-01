@@ -2104,7 +2104,7 @@ fn valid_mime(value: &str) -> bool {
 fn valid_upload_mime(value: &str) -> bool {
     matches!(
         value,
-        "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "audio/wav" | "audio/mpeg" | "audio/flac" | "video/mp4" | "text/vnd.abc"
+        "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "audio/wav" | "audio/mpeg" | "audio/flac" | "video/mp4" | "application/pdf" | "text/vnd.abc"
     )
 }
 

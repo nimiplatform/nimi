@@ -2,7 +2,7 @@
 
 Use this adapter to retain Vercel's model, streaming, and caller-owned tool-loop interfaces while Nimi owns execution configuration and protected access.
 
-- Version `0.8.0-rc.5` declares SDK `^0.24.0-rc.15`, AI SDK `^7.0.0`, and Provider `^4.0.0` peers. For a Local App, use the SDK, Kit and native package combination supported by your App Tools version and Runtime.
+- Version `0.8.0-rc.6` declares SDK `^0.24.0-rc.16`, AI SDK `^7.0.0`, and Provider `^4.0.0` peers. For a Local App, use the SDK, Kit and native package combination supported by your App Tools version and Runtime.
 - Pass the AIConfig selection in `configuration` to use its model and revision for every step of a tool loop.
 - The Local App factory accepts an explicit `executionMode` selection; this selects the admitted execution form, not a provider or model.
 - Published component upgrade history remains in the SDK and Kit migration notes.
@@ -49,13 +49,11 @@ Select the Runtime mode explicitly for the task:
 
 Both modes retain cancellation and opaque continuity and never retry in a different mode. The selected Driver still decides which tools, schema, and request-control combinations it admits.
 
-### Image and Artifact Handling
+### Image and PDF attachments
 
-- User image files are uploaded through this same App client's artifact API.
-- HTTP(S) image URLs are passed to the Runtime input path.
-- Base64 decoding in the adapter is transport conversion, not image interpretation; inline binary and data URIs never enter the protected text-turn request.
-- Persist original files or App storage references for history; transient Runtime artifact references are not a durable replacement for the image.
-- No cross-session upload cache is created by this adapter.
+- Send user images and PDFs as file bytes. The adapter decodes base64 file data when needed and uploads the bytes through the App's artifact API. Each upload can contain up to 32 MiB.
+- To send a PDF, select a text model with `input.pdf` and use the `application/pdf` media type. Only images can be supplied by HTTP(S) URL.
+- Keep the original file or an App storage reference for conversation history. Runtime artifact references are transient.
 
 ## Conversation History and Continuity
 

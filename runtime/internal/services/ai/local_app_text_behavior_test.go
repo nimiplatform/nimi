@@ -85,6 +85,12 @@ func TestLocalAppTextBehaviorPreservesImagePartsAndRejectsOtherInputPlanes(t *te
 		"inline image": func(m *runtimev1.LocalAppTextCandidateMessage) {
 			m.Parts[1].GetImageUrl().Url = "data:image/png;base64,AAAA"
 		},
+		"inline PDF": func(m *runtimev1.LocalAppTextCandidateMessage) {
+			m.Parts[2] = &runtimev1.ChatContentPart{
+				Type:    runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT,
+				Content: &runtimev1.ChatContentPart_PdfDocument{PdfDocument: []byte("%PDF-1.7\n%%EOF")},
+			}
+		},
 		"local path": func(m *runtimev1.LocalAppTextCandidateMessage) {
 			m.Parts[1].GetImageUrl().Url = "file:///tmp/image.png"
 		},
@@ -92,7 +98,7 @@ func TestLocalAppTextBehaviorPreservesImagePartsAndRejectsOtherInputPlanes(t *te
 			m.Parts[2].GetArtifactRef().LocalArtifactId = "local-model-file"
 		},
 		"unsupported artifact": func(m *runtimev1.LocalAppTextCandidateMessage) {
-			m.Parts[2].GetArtifactRef().MimeType = "application/pdf"
+			m.Parts[2].GetArtifactRef().MimeType = "application/zip"
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

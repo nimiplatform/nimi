@@ -20,7 +20,7 @@ export type NimiLocalAppTextTurnItem =
   | { readonly type: 'output'; readonly output: NimiLocalAppTextOutputItem }
   | { readonly type: 'tool-result'; readonly toolResult: Pick<NimiToolResult, 'toolCallId' | 'toolName' | 'result' | 'isError'> };
 export type NimiLocalAppTextImageMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
-export type NimiLocalAppTextMediaMime = NimiLocalAppTextImageMime | 'audio/wav' | 'audio/mpeg' | 'video/mp4';
+export type NimiLocalAppTextMediaMime = NimiLocalAppTextImageMime | 'audio/wav' | 'audio/mpeg' | 'video/mp4' | 'application/pdf';
 export type NimiLocalAppTextPart =
   | { readonly type: 'text'; readonly text: string }
   | { readonly type: 'image-url'; readonly url: string }
@@ -62,7 +62,7 @@ export function isLocalAppTextImageMime(value: unknown): value is NimiLocalAppTe
 }
 
 export function isLocalAppTextMediaMime(value: unknown): value is NimiLocalAppTextMediaMime {
-  return isLocalAppTextImageMime(value) || value === 'audio/wav' || value === 'audio/mpeg' || value === 'video/mp4';
+  return isLocalAppTextImageMime(value) || value === 'audio/wav' || value === 'audio/mpeg' || value === 'video/mp4' || value === 'application/pdf';
 }
 
 function readInputPart(value: unknown): NimiLocalAppTextPart {

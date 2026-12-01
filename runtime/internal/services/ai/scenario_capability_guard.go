@@ -92,7 +92,8 @@ func unsupportedTextGeneratePartType(input []*runtimev1.ChatMessage) (runtimev1.
 			case runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_TEXT,
 				runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_IMAGE_URL,
 				runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_VIDEO_URL,
-				runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_AUDIO_URL:
+				runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_AUDIO_URL,
+				runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT:
 				continue
 			default:
 				return part.GetType(), true
@@ -208,6 +209,12 @@ func requiredTextGenerateFeatures(input []*runtimev1.ChatMessage) []string {
 				add(aicapabilities.FeatureInputAudio)
 			case runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_VIDEO_URL:
 				add(aicapabilities.FeatureInputVideo)
+			case runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT:
+				add(aicapabilities.FeatureInputPDF)
+			case runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF:
+				if part.GetArtifactRef().GetMimeType() == "application/pdf" {
+					add(aicapabilities.FeatureInputPDF)
+				}
 			}
 		}
 	}

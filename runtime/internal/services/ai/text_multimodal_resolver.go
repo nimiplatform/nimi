@@ -16,7 +16,6 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
-	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
@@ -31,22 +30,6 @@ func (r textGenerateResolution) release() {
 	if r.cleanup != nil {
 		r.cleanup()
 	}
-}
-
-func (s *Service) resolveTextGenerateScenario(
-	ctx context.Context,
-	head *runtimev1.ScenarioRequestHead,
-	_ string,
-	_ *nimillm.RemoteTarget,
-	_ provider,
-	spec *runtimev1.TextGenerateScenarioSpec,
-) (textGenerateResolution, error) {
-	return s.resolveTextGenerateScenarioForRoute(
-		ctx,
-		head,
-		spec,
-		false,
-	)
 }
 
 func (s *Service) resolveSelectedLocalTextGenerateScenario(
@@ -87,6 +70,12 @@ func (s *Service) resolveTextGenerateScenarioForRoute(
 		for _, part := range message.GetParts() {
 			if part == nil {
 				continue
+			}
+			_, inlinePDF := part.GetContent().(*runtimev1.ChatContentPart_PdfDocument)
+			if inlinePDF || part.GetType() == runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT ||
+				(part.GetArtifactRef().GetMimeType() == "application/pdf" && message.GetRole() != "user") {
+				release()
+				return textGenerateResolution{}, localAppTextInputInvalid()
 			}
 			if part.GetType() != runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF {
 				resolvedParts = append(resolvedParts, part)
@@ -145,6 +134,10 @@ func chatMessageHasRenderableContent(message *runtimev1.ChatMessage) bool {
 			continue
 		}
 		switch part.GetType() {
+		case runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT:
+			if len(part.GetPdfDocument()) > 0 {
+				return true
+			}
 		case runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_TEXT:
 			if strings.TrimSpace(part.GetText()) != "" {
 				return true
@@ -174,6 +167,24 @@ func (s *Service) resolveTextGenerateArtifactPart(
 ) (*runtimev1.ChatContentPart, func(), error) {
 	if ref == nil {
 		return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+	}
+
+	if ref.GetMimeType() == "application/pdf" {
+		decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(ctx)
+		if localText {
+			return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+		}
+		if !ok || ref.GetArtifactId() == "" || ref.GetLocalArtifactId() != "" {
+			return nil, nil, localAppTextInputInvalid()
+		}
+		if err := s.reserveOwnedTextArtifact(ctx, decision, ref.GetArtifactId(), ref.GetMimeType()); err != nil {
+			return nil, nil, err
+		}
+		body, _, err := s.resolveOwnedMediaArtifactBytes(ctx, head, ref.GetArtifactId(), ref.GetMimeType(), runtimeartifact.MaxInlineBytes)
+		if err != nil {
+			return nil, nil, err
+		}
+		return &runtimev1.ChatContentPart{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT, Content: &runtimev1.ChatContentPart_PdfDocument{PdfDocument: body}}, nil, nil
 	}
 
 	resolvedPath, mimeType, cleanup, err := s.resolveTextGenerateArtifactPath(ctx, head, localText, ref)
