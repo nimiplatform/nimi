@@ -2,7 +2,7 @@
  * @generated
  * Sources:
  *   config/runtime-provider-capabilities.yaml
- *     sha256: a14dacf51b220fef2e0636b89abd1be22c0f7f906d3046b6dd1d50119c82c609
+ *     sha256: ddbfe258d9b7a1f6bf06376132ab6b5aeb5d21d3b6ec1ae8949503b871bb3b55
  *   config/runtime-provider-catalog.yaml
  *     sha256: 639e1efe3ad8e9f7ee28104301e256f15e712f6c0dae9658e34703868a98427b
  * Generator: apps/web/scripts/generate-landing-data.mjs
@@ -26,6 +26,7 @@ export type AdmittedEndpointRequirement =
 // shipping. Generator fail-closes if YAML adds a value not in this union.
 export type AdmittedCapability =
   | "audio.separate"
+  | "audio.sound_effect.generate"
   | "audio.synthesize"
   | "audio.transcribe"
   | "audio.voice.convert"
@@ -37,6 +38,7 @@ export type AdmittedCapability =
   | "text.decide"
   | "text.embed"
   | "text.generate"
+  | "text.rerank"
   | "video.generate"
   | "video.upscale"
   | "vision.locate"
@@ -47,6 +49,7 @@ export type AdmittedCapability =
 // content-tree label coverage checks):
 export const ADMITTED_CAPABILITIES = [
   "audio.separate",
+  "audio.sound_effect.generate",
   "audio.synthesize",
   "audio.transcribe",
   "audio.voice.convert",
@@ -58,6 +61,7 @@ export const ADMITTED_CAPABILITIES = [
   "text.decide",
   "text.embed",
   "text.generate",
+  "text.rerank",
   "video.generate",
   "video.upscale",
   "vision.locate",
@@ -141,7 +145,7 @@ export const PROVIDER_CAPABILITIES: readonly ProviderCapability[] = [
     inlineSupported: true,
     endpointRequirement: "explicit_required",
     inventoryMode: "static_source",
-    capabilities: ["text.embed", "text.generate"],
+    capabilities: ["text.embed", "text.generate", "text.rerank"],
     sources: ["K-CONN-008", "K-KEYSRC-001", "K-MCAT-027"],
   },
   {
@@ -174,7 +178,7 @@ export const PROVIDER_CAPABILITIES: readonly ProviderCapability[] = [
     inlineSupported: true,
     endpointRequirement: "default_or_explicit",
     inventoryMode: "static_source",
-    capabilities: ["audio.synthesize", "audio.transcribe", "music.generate", "voice.create"],
+    capabilities: ["audio.sound_effect.generate", "audio.synthesize", "audio.transcribe", "music.generate", "voice.create"],
     sources: ["K-CONN-008", "K-KEYSRC-001", "K-MCAT-027"],
   },
   {

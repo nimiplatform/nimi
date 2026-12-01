@@ -52,6 +52,7 @@ const CAPABILITIES_ONLY_PROVIDERS = new Set(['local']);
 // the matching label key in modelCatalog.capabilityLabels.
 const ADMITTED_CAPABILITIES_ALLOWLIST = new Set([
   'audio.separate',
+  'audio.sound_effect.generate',
   'audio.synthesize',
   'audio.transcribe',
   'audio.voice.convert',
@@ -63,6 +64,7 @@ const ADMITTED_CAPABILITIES_ALLOWLIST = new Set([
   'text.decide',
   'text.embed',
   'text.generate',
+  'text.rerank',
   'video.generate',
   'video.upscale',
   'vision.locate',

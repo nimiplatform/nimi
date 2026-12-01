@@ -70,6 +70,7 @@ export const cloudModelCatalog: Readonly<Record<string, readonly DemoCloudModel[
     {"label":"command-a-03-2025","id":"command-a-03-2025","capabilities":["text.generate"]},
     {"label":"command-r7b-12-2024","id":"command-r7b-12-2024","capabilities":["text.generate"]},
     {"label":"embed-v4.0","id":"embed-v4.0","capabilities":["text.embed"]},
+    {"label":"rerank-v5.0-pro","id":"rerank-v5.0-pro","capabilities":["text.rerank"]},
   ],
   "dashscope": [
     {"label":"wan3.0-video","id":"wan3.0-video","capabilities":["video.generate"]},
@@ -151,6 +152,7 @@ export const cloudModelCatalog: Readonly<Record<string, readonly DemoCloudModel[
   "elevenlabs": [
     {"label":"eleven_v4","id":"eleven_v4","capabilities":["audio.synthesize"]},
     {"label":"eleven_v4_turbo","id":"eleven_v4_turbo","capabilities":["audio.synthesize"]},
+    {"label":"eleven_text_to_sound_v2","id":"eleven_text_to_sound_v2","capabilities":["audio.sound_effect.generate"]},
     {"label":"music_v2","id":"music_v2","capabilities":["music.generate"]},
     {"label":"eleven_v3","id":"eleven_v3","capabilities":["audio.synthesize"]},
     {"label":"eleven_multilingual_v2","id":"eleven_multilingual_v2","capabilities":["audio.synthesize"]},

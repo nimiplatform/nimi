@@ -4,7 +4,7 @@
  *   config/runtime-provider-catalog.yaml
  *     sha256: 639e1efe3ad8e9f7ee28104301e256f15e712f6c0dae9658e34703868a98427b
  *   config/runtime-provider-capabilities.yaml
- *     sha256: a14dacf51b220fef2e0636b89abd1be22c0f7f906d3046b6dd1d50119c82c609
+ *     sha256: ddbfe258d9b7a1f6bf06376132ab6b5aeb5d21d3b6ec1ae8949503b871bb3b55
  *   runtime/catalog/providers/local.yaml
  *     sha256: f916c586c88cfd9b344dc0a048120c4d2b72543658ac131184c71264f0eae129
  * Generator: apps/web/scripts/generate-landing-data.mjs

@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { parse as parseYaml } from 'yaml';
+import { PROVIDER_CAPABILITIES } from '../src/landing/generated/provider-capabilities.js';
 
 test('landing data generator treats local as an admitted capabilities-only provider', () => {
   const appRoot = new URL('..', import.meta.url);
@@ -65,4 +66,10 @@ test('landing data generator treats local as an admitted capabilities-only provi
   assert.doesNotMatch(localModelCatalog, /[A-Za-z]:\\/);
   assert.match(localModelCatalog, /"vision\.locate": \[/);
   assert.match(localModelCatalog, /LocateAnything 3B/);
+});
+
+test('published provider projections include document reranking and sound effect generation', () => {
+  const capabilitiesFor = (provider: string) => PROVIDER_CAPABILITIES.find(row => row.provider === provider)?.capabilities;
+  assert.ok(capabilitiesFor('cohere')?.includes('text.rerank'));
+  assert.ok(capabilitiesFor('elevenlabs')?.includes('audio.sound_effect.generate'));
 });
