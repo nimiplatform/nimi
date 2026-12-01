@@ -61,7 +61,7 @@ function shutdownFixture(stopLocal: () => Promise<void> = async () => {}) {
       exit(code: number) { exits.push(code); },
     },
     localDevelopmentHost: { shutdown: stopLocal }, installedAppHost: undefined,
-    desktopOpenIntentHost: undefined, bundledAvatarHost: undefined, bundledZhiyuHost: undefined, chatAiStoreHost: undefined,
+    desktopOpenIntentHost: undefined, bundledAvatarHost: undefined, bundledZhiyuHost: undefined,
     systemEntryHost: undefined, connectorAuthAcquisitionHost: undefined,
     registeredRuntimeBridge: bridge, productUpdateHost: undefined,
     DESKTOP_FORMAL_RESOURCE_SHUTDOWN_TIMEOUT_MS: 100,
@@ -148,14 +148,10 @@ test('late quit failure replaces stopped formal owners and reloads Home before r
   fixture.bridge.restoreFormalAppResources = async () => { assert.equal(stopped, true); calls.push('restore'); stopped = false; return true; };
   fixture.state.stopProductRuntime = async () => { throw new Error('runtime-stop-failed'); };
   fixture.state.installedAppHost = { shutdown: async () => {}, resume: () => { calls.push('resume'); } };
-  fixture.state.chatAiStoreHost = {
-    close: async () => { calls.push('chat-close'); },
-    resumeAfterFailedShutdown: async () => { calls.push('chat-restore'); return true; },
-  };
   fixture.state.mainWindow = { isDestroyed: () => false, webContents: { reload: () => { calls.push('reload'); } } };
   await assert.rejects(fixture.shutdown(), DesktopShutdownBlockedError);
   await fixture.recover(new DesktopShutdownBlockedError({ criticalCleanupComplete: false, criticalFailures: [], diagnostics: [] }));
-  assert.deepEqual(calls, ['dispose', 'chat-close', 'restore', 'chat-restore', 'reload', 'resume']);
+  assert.deepEqual(calls, ['dispose', 'restore', 'reload', 'resume']);
   assert.equal(fixture.state.registeredRuntimeBridge, fixture.bridge);
   assert.equal(fixture.unregisterCount(), 0);
 });

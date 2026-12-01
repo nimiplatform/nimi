@@ -5,7 +5,7 @@ import path from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { listRecoverableThreads, recoverChatV2 } from '../scripts/recover-chat-v2.ts';
-import { createDesktopChatAiStoreSession, openChatAiDatabase } from '../src-electron/chat-ai-store-database.ts';
+import { openChatAiDatabase, readChatAiTranscript } from '../src-electron/chat-ai-store-database.ts';
 
 // The v2 draft table has no account key.
 function seedV2(file: string) {
@@ -107,28 +107,33 @@ test('export one selected v2 thread to Harness without copying other messages or
   await assert.rejects(readFile(missing), { code: 'ENOENT' });
 });
 
-test('Home reads the recovered history for both accounts and partitions newly written drafts', async t => {
+test('recovered v3 database preserves transcript parent links and account-scoped draft schema', async t => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'nimi-chat-scoped-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const source = path.join(dir, 'original.db');
   seedV2(source).close();
   const folder = path.join(dir, 'chat-ai');
   await mkdir(folder, { recursive: true });
-  await recoverChatV2(source, path.join(folder, 'main.db'));
-  const store = createDesktopChatAiStoreSession();
+  const recoveredPath = path.join(folder, 'main.db');
+  await recoverChatV2(source, recoveredPath);
+  const db = openChatAiDatabase(recoveredPath);
   try {
-    const scope = { selectedDataRoot: dir, turnFence: new SharedArrayBuffer(4) };
-    const readDraft = (accountKey: string) => store.run({ ...scope, command: 'chat_ai_get_draft', accountKey, payload: { payload: { threadId: 'h47' } } });
-    const bundle = await store.run({ ...scope, accountKey: 'test-a', command: 'chat_ai_get_thread_bundle', payload: { payload: { threadId: 'h47' } } });
-    assert.ok(bundle && typeof bundle === 'object' && 'messages' in bundle && Array.isArray(bundle.messages));
-    assert.deepEqual(bundle.messages.map(m => [m.id, m.parentMessageId]), [['q', null], ['a', 'q']]);
-    assert.equal(await readDraft('test-a'), null);
-    await store.run({ ...scope, accountKey: 'test-a', command: 'chat_ai_put_draft', payload: { payload: {
-      threadId: 'h47', text: 'A newly authored note', attachments: [], updatedAtMs: 7,
-    } } });
-    assert.deepEqual(await readDraft('test-a'), { threadId: 'h47', text: 'A newly authored note', attachments: [], updatedAtMs: 7 });
-    assert.equal(await readDraft('test-b'), null);
+    assert.equal(db.prepare('PRAGMA user_version').get()?.user_version, 3);
+    const transcript = readChatAiTranscript(db, 'h47');
+    assert.ok(transcript);
+    assert.deepEqual(transcript.messages.map(m => [m.id, m.parentMessageId]), [['q', null], ['a', 'q']]);
+    const readDraft = (accountKey: string) => db.prepare(
+      'SELECT thread_id, draft_text, updated_at_ms FROM ai_thread_drafts WHERE account_key = ? AND thread_id = ?',
+    ).get(accountKey, 'h47') ?? null;
+    assert.equal(readDraft('test-a'), null);
+    db.prepare(
+      'INSERT INTO ai_thread_drafts (account_key, thread_id, draft_text, draft_attachments_json, updated_at_ms) VALUES (?, ?, ?, NULL, ?)',
+    ).run('test-a', 'h47', 'A newly authored note', 7);
+    assert.deepEqual({ ...readDraft('test-a') }, {
+      thread_id: 'h47', draft_text: 'A newly authored note', updated_at_ms: 7,
+    });
+    assert.equal(readDraft('test-b'), null);
   } finally {
-    store.close();
+    db.close();
   }
 });

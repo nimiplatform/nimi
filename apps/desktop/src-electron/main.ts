@@ -107,10 +107,6 @@ import {
 } from './bundled-avatar-host.js';
 import { createDesktopElectronSystemResourcesHost } from './system-resources-host.js';
 import { createDesktopElectronSupportLogsHost } from './support-logs-host.js';
-import {
-  createDesktopElectronChatAiStoreHost,
-  type DesktopElectronChatAiStoreHost,
-} from './chat-ai-store-host.js';
 import { createDesktopElectronDataCleanupHost } from './data-cleanup-host.js';
 import {
   createDesktopDataRootOperationGate,
@@ -234,7 +230,6 @@ let installedAppHost: DesktopInstalledAppHost | undefined;
 let desktopOpenIntentHost: DesktopElectronOpenIntentHost | undefined;
 let bundledAvatarHost: DesktopElectronBundledAvatarHost | undefined;
 let bundledZhiyuHost: ReturnType<typeof createDesktopBundledZhiyuHost> | undefined;
-let chatAiStoreHost: DesktopElectronChatAiStoreHost | undefined;
 let systemEntryHost: DesktopSystemEntryHost | undefined;
 let systemEntryAdmission: ReturnType<typeof createSystemEntryAdmission> | undefined;
 let systemEntryActionRelay: ReturnType<typeof createSystemEntryActionRelay> | undefined;
@@ -798,21 +793,6 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
     const systemResourcesHost = createDesktopElectronSystemResourcesHost({
       resolveDataRoot: resolveProductControlSupportDataRoot,
     });
-    chatAiStoreHost = createDesktopElectronChatAiStoreHost({
-      resolveSelectedDataRoot: async () => {
-        await productControlHost.resolveReadyDataRoot();
-        return path.join(await productControlHost.resolveHostProfileScope(), 'desktop');
-      },
-      resolveTurnScope: async () => {
-        const signal = registeredRuntimeBridge?.captureDesktopFormalScope?.();
-        const account = await registeredRuntimeBridge?.readDesktopAccountSessionStatus?.();
-        if (!signal || signal.aborted || account?.state !== 'authenticated' || !account.authorizationRevision || !account.accountProjection) {
-          throw new Error('chat-ai-turn-scope-unavailable');
-        }
-        return { signal, revision: account.authorizationRevision, accountKey: JSON.stringify([account.accountProjection.realmEnvironmentId, account.accountProjection.accountId]) };
-      },
-      operationGate: dataRootOperationGate,
-    });
     const supportLogsHost = createDesktopElectronSupportLogsHost({
       resolveSelectedDataRoot: resolveProductControlSupportDataRoot,
       downloadsDirectory: app.getPath('downloads'),
@@ -1253,7 +1233,6 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         ...installedAppHost.commandHandlers,
         ...desktopOpenIntentHost.commandHandlers,
         ...productControlCommandHandlers,
-        ...chatAiStoreHost.commandHandlers,
         ...systemResourcesHost.commandHandlers,
         ...supportLogsHost.commandHandlers,
         ...dataCleanupHost.commandHandlers,
@@ -1290,7 +1269,6 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       bundledAvatarHost: bundledAvatarHost.runtimeBridgeHost,
     });
     systemEntryAccountUnsubscribe = registeredRuntimeBridge.subscribeDesktopAccountSessionProjection?.((projection) => {
-      chatAiStoreHost?.observeAccountRevision(projection?.authorizationRevision || '');
       systemEntryAdmission?.observeAccount(projection);
     });
     powerMonitor.on('lock-screen', lockDesktopSystemEntry);
@@ -1570,8 +1548,7 @@ async function recoverDesktopAfterFailedQuit(error: unknown): Promise<void> {
   // discard renderer-held handles before allowing ordinary Home work again.
   try {
     const replaced = await registeredRuntimeBridge?.restoreFormalAppResources?.();
-    const chatStoreReplaced = await chatAiStoreHost?.resumeAfterFailedShutdown();
-    if ((replaced || chatStoreReplaced) && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
+    if (replaced && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
   } catch (recoveryError) {
     writeDesktopStderr(`[desktop-quit] work-recovery:${desktopBootstrapFailureCode(recoveryError)}\n`);
   }
@@ -1586,9 +1563,9 @@ async function recoverDesktopAfterFailedQuit(error: unknown): Promise<void> {
   const failed = error instanceof DesktopShutdownBlockedError ? error.report.criticalFailures.map(failure => failure.operation) : [];
   const labels: Record<string, string> = chinese
     ? { 'formal-app-resources': 'App 的运行连接', 'local-app-host': '开发中的 App', 'installed-app-host': '已安装的 App',
-        'avatar-host': 'Avatar', 'chat-store': '本地聊天存储', 'product-update-download': '更新下载', 'runtime-service': '本地 AI 服务' }
+        'avatar-host': 'Avatar', 'product-update-download': '更新下载', 'runtime-service': '本地 AI 服务' }
     : { 'formal-app-resources': 'App connections', 'local-app-host': 'development Apps', 'installed-app-host': 'installed Apps',
-        'avatar-host': 'Avatar', 'chat-store': 'local chat storage', 'product-update-download': 'the update download', 'runtime-service': 'the local AI service' };
+        'avatar-host': 'Avatar', 'product-update-download': 'the update download', 'runtime-service': 'the local AI service' };
   const owners = failed.map(key => labels[key] ?? key).join(chinese ? '、' : ', ');
   dialog.showErrorBox(chinese ? 'Nimi Home 尚未退出' : 'Nimi Home could not close',
     (owners ? (chinese ? `尚未确认以下项目已关闭：${owners}。` : `Still waiting for ${owners} to close. `) : '')
@@ -1829,7 +1806,6 @@ async function shutdownBeforeQuit(forUpdate = false): Promise<DesktopShutdownRep
   const installedHost = installedAppHost;
   const openIntentHost = desktopOpenIntentHost;
   const avatarHost = bundledAvatarHost;
-  const chatStoreHost = chatAiStoreHost;
   const currentSystemEntryHost = systemEntryHost;
   currentSystemEntryHost?.setQuitPhase('stopping');
   const connectorAuthHost = connectorAuthAcquisitionHost;
@@ -1860,7 +1836,6 @@ async function shutdownBeforeQuit(forUpdate = false): Promise<DesktopShutdownRep
     { operation: 'bundled-zhiyu-host', critical: true, timeoutMs: 30_000, run: () => bundledZhiyuHost?.shutdown() },
     { operation: 'formal-app-resources', critical: true, abortRemainingOnFailure: false, timeoutMs: DESKTOP_FORMAL_RESOURCE_SHUTDOWN_TIMEOUT_MS, run: () => runtimeBridge?.disposeFormalAppResources?.() },
     { operation: 'avatar-host', critical: true, timeoutMs: 30_000, run: stopAvatar },
-    { operation: 'chat-store', critical: true, abortRemainingOnFailure: false, timeoutMs: 30_000, run: () => chatStoreHost?.close() },
     { operation: 'system-entry-observation', critical: false, timeoutMs: 5_000, run: () => {
       systemEntryAccountUnsubscribe?.(); systemEntryAccountUnsubscribe = undefined;
       systemEntryAdmission?.invalidate(); systemEntryActionRelay?.invalidate();
@@ -1894,7 +1869,6 @@ async function shutdownBeforeQuit(forUpdate = false): Promise<DesktopShutdownRep
   if (installedAppHost === installedHost) installedAppHost = undefined;
   if (desktopOpenIntentHost === openIntentHost) desktopOpenIntentHost = undefined;
   if (bundledAvatarHost === avatarHost) bundledAvatarHost = undefined;
-  if (chatAiStoreHost === chatStoreHost) chatAiStoreHost = undefined;
   if (systemEntryHost === currentSystemEntryHost) systemEntryHost = undefined;
   if (connectorAuthAcquisitionHost === connectorAuthHost) connectorAuthAcquisitionHost = undefined;
   return report;
@@ -1983,7 +1957,6 @@ async function buildMainWindow(): Promise<BrowserWindow> {
     systemEntryRendererReady = false;
     systemEntryAdmission?.invalidate();
     homeChromeHost?.invalidateAll();
-    chatAiStoreHost?.invalidateTurn();
     executionNotices.disableNotifications();
     for (const listener of desktopSenderInvalidationListeners) listener();
   };

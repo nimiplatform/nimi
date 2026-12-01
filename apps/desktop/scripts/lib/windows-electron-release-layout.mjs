@@ -12,7 +12,6 @@ export const REQUIRED_WINDOWS_ELECTRON_ASAR_ENTRIES = Object.freeze([
   'zhiyu/NIMI_APP.md',
   'dist/index.html',
   'dist/system-entry.html',
-  'dist-electron/chat-ai-store-worker.js',
   'dist-electron/entry.js',
   'dist-electron/local-development-process-guardian.js',
   'dist-electron/main.js',

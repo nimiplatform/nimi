@@ -95,7 +95,7 @@ export async function recoverChatV2(source: string, output: string, threadId?: s
         if (!transcript) throw new Error('Selected thread not found in the backup.');
         const copy = homeChatHandoff({ ...transcript, draft: null }, '');
         const text = copy && encodeHomeChatHandoff(copy);
-        if (!text) throw new Error('Harness handoff requires a completed text conversation up to 1 MiB.');
+        if (!text) throw new Error('Portable JSON transcript export requires a completed text conversation up to 1 MiB.');
         await writeFile(publication, text, { mode: 0o600, flag: 'wx' });
       }
     } finally {
@@ -130,7 +130,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     } else if (values.source && values.output && !values.list) {
       console.log(JSON.stringify(await recoverChatV2(values.source, values.output, values['thread-id'])));
     } else {
-      throw new Error('Usage: recover-chat-v2 --source <v2 backup> (--list | --output <new file> [--thread-id <id for Harness handoff>])');
+      throw new Error('Usage: recover-chat-v2 --source <v2 backup> (--list | --output <new file> [--thread-id <id for portable JSON export>])');
     }
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

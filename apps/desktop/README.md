@@ -35,7 +35,7 @@ pnpm --filter @nimiplatform/desktop exec tsx scripts/recover-chat-v2.ts --source
 pnpm --filter @nimiplatform/desktop exec tsx scripts/recover-chat-v2.ts --source /absolute/v2-backup.db --thread-id THREAD_ID --output /absolute/selected.nimi-chat.json
 ```
 
-The first command creates a separate v3 database containing the saved threads and message rows, including their IDs and parent relationships. The second creates a portable file for one completed text conversation; use **History → Open Home conversation** in Harness. The output must be new. Neither operation installs a database. Both report how many relevant drafts remain in the source backup: v2 stored no draft owner, so the new file contains none of those drafts. Keep the backup.
+The first command writes a standalone v3 SQLite database containing the recovered threads and message rows (preserving IDs and parent relationships) for offline inspection or archiving. The second exports one completed text conversation (up to 1 MiB) as a portable `nimi.home-chat.v1` JSON transcript archive. The output path must be new. Neither command installs a live Home database or imports into Harness automatically. Both report how many relevant drafts remain in the source backup: v2 stored no draft owner, so the recovered output contains none of those drafts. Keep the original backup. Existing pre-GA v3 Home Chat databases (`chat-ai/main.db` under the selected data root) are likewise left untouched on disk without online UI or automated migration; inspect a standalone copy read-only with standard SQLite tools if needed.
 
 ### Validation & Testing
 

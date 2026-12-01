@@ -86,18 +86,6 @@ await build({
 });
 
 await build({
-  entryPoints: [path.join(appRoot, 'src-electron/chat-ai-store-worker.ts')],
-  outfile: path.join(appRoot, 'dist-electron/chat-ai-store-worker.js'),
-  bundle: true,
-  platform: 'node',
-  target: 'node22',
-  format: 'esm',
-  packages: releaseBuild ? undefined : 'external',
-  external: releaseBuild ? [] : ['@nimiplatform/*'],
-  logLevel: 'silent',
-});
-
-await build({
   entryPoints: [path.join(appRoot, 'scripts/local-development-process-guardian.mjs')],
   outfile: path.join(appRoot, 'dist-electron/local-development-process-guardian.js'),
   bundle: true,

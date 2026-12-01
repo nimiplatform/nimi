@@ -216,10 +216,6 @@ async function stageApplicationSource(sourceRoot, packageVersion) {
     cp(path.join(desktopRoot, 'dist-electron', 'main.js'), path.join(sourceRoot, 'dist-electron', 'main.js')),
     cp(path.join(desktopRoot, 'dist-electron', 'managed-web-carrier.js'), path.join(sourceRoot, 'dist-electron', 'managed-web-carrier.js')),
     cp(
-      path.join(desktopRoot, 'dist-electron', 'chat-ai-store-worker.js'),
-      path.join(sourceRoot, 'dist-electron', 'chat-ai-store-worker.js'),
-    ),
-    cp(
       path.join(desktopRoot, 'dist-electron', 'local-development-process-guardian.js'),
       path.join(sourceRoot, 'dist-electron', 'local-development-process-guardian.js'),
     ),

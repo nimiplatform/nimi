@@ -24,7 +24,7 @@ export async function stageMacOSBuiltInputs({ sourceRoot, desktopRoot, avatarRoo
     cp(path.join(avatarRoot, 'NIMI_APP.md'), path.join(desktopSource, 'avatar', 'NIMI_APP.md')),
     cp(path.join(zhiyuRoot, 'NIMI_APP.md'), path.join(desktopSource, 'zhiyu', 'NIMI_APP.md')),
     cp(path.join(desktopRoot, 'assets'), path.join(desktopSource, 'assets'), { recursive: true, force: false }),
-    ...['main.js', 'chat-ai-store-worker.js', 'preload.cjs', 'system-entry-preload.cjs', 'zhiyu-preload.cjs'].map((name) => (
+    ...['main.js', 'preload.cjs', 'system-entry-preload.cjs', 'zhiyu-preload.cjs'].map((name) => (
       cp(path.join(desktopRoot, 'dist-electron', name), path.join(desktopSource, 'dist-electron', name), { force: false })
     )),
     ...['index.cjs', 'nimi_shell_protected_local.node', 'package.json'].map((name) => (
