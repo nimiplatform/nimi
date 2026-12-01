@@ -42,7 +42,7 @@ function watcherFixture() {
   const watcher = {} as {
     startAuthStateWatcher(port: unknown, initial?: DesktopAccountSessionStatus): void;
     stopAuthStateWatcher(): void;
-    retryRuntimeAccountConnectionNow(): void;
+    retryRuntimeAccountConnectionNow(): Promise<void>;
   };
   new Function('require', 'exports', 'setTimeout', 'clearTimeout', emitted)(
     (name: string) => { assert.ok(name in imports, `unexpected dependency: ${name}`); return imports[name]; }, watcher,
@@ -126,6 +126,23 @@ test('manual retry supersedes a stalled initial owner read and installs only its
   assert.equal(f.statusReads, 2);
   assert.equal(f.auth.sequence, '22');
   assert.deepEqual(f.streams.map(stream => stream.after), ['22']);
+  f.stop();
+});
+
+test('repeated manual retries during an outage share one read and recover one subscription', async () => {
+  const f = watcherFixture();
+  await f.start(observed);
+  f.streams[0]!.handlers.onCompleted();
+  let finish!: (value: DesktopAccountSessionStatus) => void;
+  f.setLoader(() => new Promise(resolve => { finish = resolve; }));
+  const first = f.retry();
+  for (let i = 0; i < 10; i++) assert.equal(f.retry(), first);
+  assert.equal(f.statusReads, 1);
+  assert.equal(f.auth.status, 'unavailable');
+  finish({ ...observed, sequence: '23' });
+  await first;
+  assert.equal(f.auth.status, 'authenticated');
+  assert.deepEqual(f.streams.map(stream => stream.after), ['18', '23']);
   f.stop();
 });
 

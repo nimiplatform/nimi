@@ -262,6 +262,12 @@ function DesktopAccountUnavailableScreen() {
   const { t } = useTranslation();
   const failureDetail = useAppStore((state) => state.auth.failureDetail);
   const runtimeUnavailable = useAppStore((state) => state.offlineTier === 'L2');
+  const [retrying, setRetrying] = useState(false);
+  const retry = async () => {
+    setRetrying(true);
+    try { await retryRuntimeAccountConnectionNow(); }
+    finally { setRetrying(false); }
+  };
   return (
     <SharedStatusShell
       title={t(runtimeUnavailable ? 'Auth.localRuntimeUnavailableTitle' : 'Auth.runtimeAccountUnavailableTitle')}
@@ -271,7 +277,8 @@ function DesktopAccountUnavailableScreen() {
         testId="desktop-account-unavailable"
         status={t(runtimeUnavailable ? 'Auth.localRuntimeCheckingConnection' : 'Auth.runtimeAccountReconnecting')}
         retryLabel={t(runtimeUnavailable ? 'Auth.localRuntimeCheckConnection' : 'Auth.runtimeAccountRetryNow')}
-        onRetry={retryRuntimeAccountConnectionNow}
+        onRetry={() => { void retry(); }}
+        retrying={retrying}
         technicalDetail={failureDetail}
       />
     </SharedStatusShell>

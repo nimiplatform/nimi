@@ -253,6 +253,27 @@ test('native Home and Quit remain available when formal reads fail', async () =>
   } finally { value.host.dispose(); }
 });
 
+test('a continuing Runtime outage leaves Quit selectable in the recovery tray menu', async () => {
+  const value = fixture();
+  try {
+    await value.host.initialize();
+    await value.host.publish(projection());
+    value.host.openMenu();
+    value.host.invalidate();
+    assert.equal(value.tray().currentMenu, undefined, 'the previous account menu must close');
+    value.host.openMenu();
+    const recovery = value.tray().currentMenu!;
+    value.host.invalidate();
+    value.setAdmissionReader(() => { throw new Error('runtime-offline'); });
+    await value.host.snapshot();
+    assert.equal(value.tray().currentMenu, recovery);
+    const quit = recovery.template.find(item => item.id === 'system-entry-quit')!;
+    assert.equal(quit.enabled, true);
+    (quit.click as () => void)();
+    assert.equal(value.counts().quit, 1);
+  } finally { value.host.dispose(); }
+});
+
 test('popup is lazy, isolated and denies foreign frames, paths and arbitrary operations', async () => {
   const value = fixture();
   try {

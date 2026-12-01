@@ -123,9 +123,11 @@ export function createDesktopSystemEntryHost(input: CreateDesktopSystemEntryHost
     if (watchdog) clearTimeout(watchdog);
     watchdog = undefined;
     receivedAt = null;
+    // Dismiss the menu that could show the previous account's items. After
+    // that, repeated outages must leave Home, Support and Quit selectable.
+    if (projection) closeMenu();
     projection = null;
     observation = 'unavailable';
-    closeMenu();
     updateTooltip();
     notify();
   };

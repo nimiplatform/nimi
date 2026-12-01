@@ -12,6 +12,7 @@ import {
 
 let unsubscribe: (() => void) | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let manualRetry: Promise<void> | null = null;
 let generation = 0;
 let retryAttempt = 0;
 let watcherRunning = false;
@@ -57,22 +58,27 @@ export function startAuthStateWatcher(
 
 /**
  * Asks Runtime for the account now instead of waiting for the next automatic
- * attempt. Any attempt already in flight is superseded, so only one stream is
- * ever subscribed.
+ * attempt. One manual retry can supersede a stalled automatic read. Further
+ * clicks share that manual attempt until it finishes.
  */
-export function retryRuntimeAccountConnectionNow(): void {
-  if (!watcherRunning || !activeLifecycle) return;
+export function retryRuntimeAccountConnectionNow(): Promise<void> {
+  if (!watcherRunning || !activeLifecycle) return Promise.resolve();
+  if (manualRetry) return manualRetry;
   if (retryTimer) {
     clearTimeout(retryTimer);
     retryTimer = null;
   }
   const runGeneration = ++generation;
-  void resyncAndSubscribe(runGeneration, activeLifecycle);
+  manualRetry = resyncAndSubscribe(runGeneration, activeLifecycle).finally(() => {
+    if (runGeneration === generation) manualRetry = null;
+  });
+  return manualRetry;
 }
 
 export function stopAuthStateWatcher(): void {
   watcherRunning = false;
   activeLifecycle = null;
+  manualRetry = null;
   generation += 1;
   unsubscribe?.();
   unsubscribe = null;
