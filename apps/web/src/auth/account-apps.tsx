@@ -80,15 +80,47 @@ const ACCESS_STATUS_META: Readonly<
   'no-web': { icon: Monitor, tone: 'neutral', zh: '暂无网页版', en: 'No Web edition' },
 };
 
+export type VerifiedSourcesEvidence<TPeer extends { readonly closed: boolean } = ManagerConnection> = {
+  readonly peer: TPeer;
+  readonly sources: ReadonlyMap<string, AdmittedSource>;
+};
+
+export async function runVerifiedPublishedSourcesRefresh<TPeer extends { readonly closed: boolean }>(input: {
+  readonly connection: TPeer | null;
+  readonly webTargets: readonly PublishedWebProduct[];
+  readonly signal: AbortSignal;
+  readonly setEvidence: (
+    updater: (prev: VerifiedSourcesEvidence<TPeer> | null) => VerifiedSourcesEvidence<TPeer> | null,
+  ) => void;
+  readonly verify?: (product: PublishedWebProduct, signal?: AbortSignal) => Promise<AdmittedSource | undefined>;
+}): Promise<void> {
+  const { connection, webTargets, signal, setEvidence, verify = verifyPublishedSource } = input;
+  if (!connection) {
+    setEvidence(() => null);
+    return;
+  }
+  // Stale-while-revalidate: drop old evidence only when switching to a different peer instance,
+  // never while a refresh is in flight for the same live connection (eliminates Alt-Tab flicker).
+  setEvidence((prev) => (prev && prev.peer === connection ? prev : null));
+  if (webTargets.length === 0) return;
+  const next = new Map<string, AdmittedSource>();
+  await Promise.all(
+    webTargets.map(async (product) => {
+      const source = await verify(product, signal).catch(() => undefined);
+      if (source) next.set(product.app_id, source);
+    }),
+  );
+  if (!signal.aborted && !connection.closed) {
+    setEvidence(() => ({ peer: connection, sources: next }));
+  }
+}
+
 function useVerifiedPublishedSources(
   products: readonly PublishedWebProduct[],
   connection: ManagerConnection | null,
   refreshGeneration: number,
 ) {
-  const [evidence, setEvidence] = useState<{
-    peer: ManagerConnection;
-    sources: ReadonlyMap<string, AdmittedSource>;
-  } | null>(null);
+  const [evidence, setEvidence] = useState<VerifiedSourcesEvidence<ManagerConnection> | null>(null);
 
   const webTargets = useMemo(
     () => products.filter((product) => Boolean(product.web?.client_id)),
@@ -100,33 +132,13 @@ function useVerifiedPublishedSources(
   );
 
   useEffect(() => {
-    if (!connection) {
-      setEvidence(null);
-      return;
-    }
-    // Stale-while-revalidate: drop old evidence only when switching to a different peer instance,
-    // never on background/foreground refresh for the same live connection (eliminates Alt-Tab flicker).
-    setEvidence((prev) => (prev && prev.peer === connection ? prev : null));
-    if (!targetKey) return;
     const controller = new AbortController();
-    void (async () => {
-      const next = new Map<string, AdmittedSource>();
-      await Promise.all(
-        webTargets.map(async (product) => {
-          const source = await verifyPublishedSource(product, controller.signal).catch(() => undefined);
-          if (source) next.set(product.app_id, source);
-        }),
-      );
-      if (!controller.signal.aborted && !connection.closed) {
-        setEvidence((prev) => {
-          const merged = new Map<string, AdmittedSource>(
-            prev && prev.peer === connection ? prev.sources : [],
-          );
-          for (const [appId, src] of next) merged.set(appId, src);
-          return { peer: connection, sources: merged };
-        });
-      }
-    })();
+    void runVerifiedPublishedSourcesRefresh({
+      connection,
+      webTargets,
+      signal: controller.signal,
+      setEvidence,
+    });
     return () => controller.abort();
   }, [connection, targetKey, refreshGeneration]);
 

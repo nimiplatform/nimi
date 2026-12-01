@@ -15,6 +15,7 @@ import {
   type CharacterRef,
 } from '../src/explore/explore-data.js';
 import { exploreCatalogPath } from '../src/explore/explore-catalog.js';
+import { resolveExploreScrollViewport } from '../src/explore/account-explore.js';
 import { CharacterAction } from '../src/explore/explore-detail.js';
 import { OFFICIAL_ZHIYU_WEB_URL, publishedCharacterHandoff } from '../src/explore/zhiyu-release.js';
 
@@ -207,4 +208,43 @@ test('Explore source files use semantic Kit tokens with zero hardcoded light hex
     assert.doesNotMatch(content, /#(153c42|e1e9e8|ecf4f2|194e49|ffffff)\b/i, `${file} must not hardcode light-mode hex colors`);
     assert.doesNotMatch(content, /下载 Nimi Home|Download Nimi Home/, `${file} must use canonical Download Nimi copy`);
   }
+});
+
+test('resolveExploreScrollViewport targets the real inner ScrollArea viewport inside #account-content', () => {
+  const stageViewport = { scrollTop: 420 } as unknown as HTMLElement;
+  const radixViewport = { scrollTop: 210 } as unknown as HTMLElement;
+  const hostWithStage = {
+    scrollTop: 0,
+    querySelector(selector: string) {
+      if (selector === '.home-stage-scroll-viewport') return stageViewport;
+      if (selector === '[data-radix-scroll-area-viewport]') return radixViewport;
+      return null;
+    },
+  } as unknown as HTMLElement;
+  assert.equal(
+    resolveExploreScrollViewport({ getElementById: (id) => (id === 'account-content' ? hostWithStage : null) }),
+    stageViewport,
+  );
+
+  const hostWithRadixOnly = {
+    scrollTop: 0,
+    querySelector(selector: string) {
+      return selector === '[data-radix-scroll-area-viewport]' ? radixViewport : null;
+    },
+  } as unknown as HTMLElement;
+  assert.equal(
+    resolveExploreScrollViewport({ getElementById: (id) => (id === 'account-content' ? hostWithRadixOnly : null) }),
+    radixViewport,
+  );
+
+  const plainHost = {
+    scrollTop: 150,
+    querySelector: () => null,
+  } as unknown as HTMLElement;
+  assert.equal(
+    resolveExploreScrollViewport({ getElementById: (id) => (id === 'account-content' ? plainHost : null) }),
+    plainHost,
+  );
+
+  assert.equal(resolveExploreScrollViewport({ getElementById: () => null }), null);
 });

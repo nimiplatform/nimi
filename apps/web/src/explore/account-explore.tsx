@@ -48,6 +48,18 @@ function parseExploreRoute(splat: string): ExploreRoute {
   return { kind: 'invalid' };
 }
 
+export function resolveExploreScrollViewport(
+  rootDocument: Pick<Document, 'getElementById'> = document,
+): HTMLElement | null {
+  const host = rootDocument.getElementById('account-content');
+  if (!host) return null;
+  return (
+    host.querySelector<HTMLElement>('.home-stage-scroll-viewport')
+    ?? host.querySelector<HTMLElement>('[data-radix-scroll-area-viewport]')
+    ?? host
+  );
+}
+
 export function AccountExplore() {
   const { i18n } = useTranslation();
   const locale: ExploreLocale = i18n.language.startsWith('zh') ? 'zh' : 'en';
@@ -73,10 +85,11 @@ export function AccountExplore() {
   }, [location.search, route.kind]);
 
   useEffect(() => {
-    const scroller = document.getElementById('account-content');
+    const scroller = resolveExploreScrollViewport();
     if (route.kind === 'catalog' && navType === 'POP') {
       window.requestAnimationFrame(() => {
-        if (scroller) scroller.scrollTop = savedScroll.current;
+        const target = resolveExploreScrollViewport() ?? scroller;
+        if (target) target.scrollTop = savedScroll.current;
         else window.scrollTo(0, savedScroll.current);
       });
     } else if (route.kind !== 'catalog') {
@@ -86,7 +99,7 @@ export function AccountExplore() {
   }, [navType, route]);
 
   function captureScroll() {
-    const scroller = document.getElementById('account-content');
+    const scroller = resolveExploreScrollViewport();
     savedScroll.current = scroller ? scroller.scrollTop : window.scrollY;
   }
 

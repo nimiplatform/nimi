@@ -113,8 +113,30 @@ test('AccountConnectView suppresses consent card, heading, and Cancel flash duri
     ),
   );
   assert.match(loadingHtml, /data-connect-mode="silent"/);
+  assert.match(loadingHtml, /animate-spin motion-reduce:animate-none/, 'Silent loading spinner respects prefers-reduced-motion');
   assert.ok(!loadingHtml.includes('ac-page-heading'), 'Silent loading suppresses the interactive consent heading');
   assert.ok(!loadingHtml.includes('Cancel') && !loadingHtml.includes('取消'), 'Silent loading suppresses the Cancel button flash');
+
+  const interactiveLoadingHtml = renderToStaticMarkup(
+    createElement(
+      MemoryRouter,
+      {},
+      createElement(AccountConnectView, {
+        accountId: 'acc_123',
+        displayName: 'Alice',
+        request,
+        source: null,
+        loading: true,
+        error: null,
+        busy: false,
+        confirmationAction: 'https://realm.nimi.test/confirm',
+        onSubmit: () => {},
+        onCancel: () => {},
+      }),
+    ),
+  );
+  assert.match(interactiveLoadingHtml, /data-connect-mode="interactive"/);
+  assert.match(interactiveLoadingHtml, /animate-spin motion-reduce:animate-none/, 'Interactive loading spinner respects prefers-reduced-motion');
 
   const autoSubmitHtml = renderToStaticMarkup(
     createElement(

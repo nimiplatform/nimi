@@ -76,11 +76,11 @@ App Tools built and packed `ai.nimi.harness@0.1.0` for macOS arm64. Its first in
 
 ## Historical Web and Android development
 
-The following commands and source identities belong to the earlier multi-platform project. The current workspace manifest declares the Electron desktop entry.
+The notes and source identities below belong to the earlier multi-platform project. The current workspace `package.json` and `nimi.app.yaml` declare only the Electron desktop entry (`pnpm dev` / `pnpm dev:electron`, `pnpm dev:renderer`, `pnpm dev:shell`); Web and mobile scripts are not defined in this package.
 
 ### Local Web to PC development
 
-Use the two App Tools entry points with the local Realm. In the Harness directory run `pnpm dev` for the supervised PC app and, in a second terminal, `pnpm dev:web -- --realm local`. Set `NIMI_WEB_TLS_KEY` and `NIMI_WEB_TLS_CERT` in the untracked `.env.local` to a development certificate/key valid for 127.0.0.1 and trusted by the test browser. The Web entry is `https://127.0.0.1:4509/`, the local API is `http://127.0.0.1:3002`, and the sign-in UI is `http://localhost:3000`.
+In the earlier multi-platform layout, the supervised PC app ran via `pnpm dev` alongside a separate local Web entry (`https://127.0.0.1:4509/`, with `NIMI_WEB_TLS_KEY` and `NIMI_WEB_TLS_CERT` in untracked `.env.local` for a browser-trusted 127.0.0.1 certificate, local API at `http://127.0.0.1:3002`, and sign-in UI at `http://localhost:3000`). Only the supervised Electron desktop entry (`pnpm dev`) remains in `apps/harness/package.json`.
 
 The local Realm needs the reviewed test client `ai.nimi.harness.web.dev` for App `ai.nimi.harness`, origin `https://127.0.0.1:4509`, callback `https://127.0.0.1:4509/`, role `app`, and App Access `integration.consume`. A non-production Realm can read its local admission document via `RUNTIME_CLIENT_REGISTRY_PATH`. In Home enable Developer Mode for the PC development registration, select the development provider, and confirm the browser source and the session operations being tested. The PC owns model configuration and file execution. Keep external data connectors ungranted for the attachment test.
 
@@ -88,17 +88,11 @@ The local Realm needs the reviewed test client `ai.nimi.harness.web.dev` for App
 
 The shared remote view uses the public Kit session for each source. The PC remains the owner of the conversation, tools and files. Home grants each operation independently. A client can create a PC session without switching the desktop view, list sessions, send an input, check or stop it by receipt, read its final answer, or review and resolve a pending tool decision. A reply longer than 16,384 characters is shown as a preview. Tool arguments larger than 32 KiB must be reviewed on the PC.
 
-Android development uses the App Tools mobile entry and Capacitor 8. The project compiles against Android SDK Platform 37.0 with AGP 9.1.1 and its Gradle 9.3.1 wrapper; Kit’s OkHttp Android dependency requires API 37. It targets API 36 and supports Android 12+ (API 31). For the local Realm, use the default debug package `ai.nimi.apps.harness.dev`, client `ai.nimi.harness.android.dev` and callback `ai.nimi.apps.harness.dev:/oauth/callback`. Build the APK and print the Gradle signing report on the Mac without selecting a device:
+The earlier Android entry used App Tools mobile packaging and Capacitor 8 against Android SDK Platform 37.0 with AGP 9.1.1 and its Gradle 9.3.1 wrapper (targeting API 36, supporting Android 12+ / API 31). For the local Realm, it used the debug package `ai.nimi.apps.harness.dev`, client `ai.nimi.harness.android.dev` and callback `ai.nimi.apps.harness.dev:/oauth/callback`. Its debug APK (`android/app/build/outputs/apk/debug/app-debug.apk`) was verified with `apksigner verify --verbose --print-certs` against the SHA-256 **certificate** fingerprint from `:app:signingReport`. The local registry reviewer needs that public fingerprint and the exact package, client and callback. Build configuration alone does not admit a source.
 
-```sh
-NIMI_ANDROID_BUILD_ONLY=1 pnpm dev:mobile -- --realm local
-```
+For a local device run, allow USB debugging and reverse TCP 3000 and 3002 for sign-in and coordination. Session and asset traffic uses the Runtime peer connection. Android 12+ and network reachability of the PC are required for this journey. The official Realm uses a separately reviewed HTTPS App Link and requires explicit `NIMI_ANDROID_CLIENT_ID` and `NIMI_ANDROID_REDIRECT_URI`.
 
-The debug output is `android/app/build/outputs/apk/debug/app-debug.apk`. Use the installed Android Build Tools' `apksigner verify --verbose --print-certs` on the APK and compare the SHA-256 **certificate** fingerprint with the debug variant of `:app:signingReport`. The local registry reviewer needs that public fingerprint and the exact package, client and callback. Build configuration alone does not admit a source.
-
-For a local device run, allow USB debugging, reverse TCP 3000 and 3002 for sign-in and coordination, then run `pnpm dev:mobile -- --realm local`. Session and asset traffic uses the Runtime peer connection. Android 12+ and network reachability of the PC are required for this journey. The official Realm uses a separately reviewed HTTPS App Link and requires explicit `NIMI_ANDROID_CLIENT_ID` and `NIMI_ANDROID_REDIRECT_URI`.
-
-For the hosted Web build, `pnpm build:web` accepts the App Tools release settings (`NIMI_WEB_ORIGIN`, `NIMI_WEB_REDIRECT_URI`, `NIMI_WEB_CLIENT_ID`, `NIMI_WEB_REALM_ENVIRONMENT_ID`, `NIMI_WEB_OFFICIAL_WEB_URL`). Serve `dist-web` with the root Pages `functions/` entry and configure its `NIMI_WEB_ORIGIN` and `NIMI_REALM_URL`. As in Zhiyu, only the allowed login and connection coordination routes are forwarded. Session control and file bytes travel over the authenticated Runtime connection. A local build does not register or deploy a source.
+In the earlier hosted Web build, App Tools release settings (`NIMI_WEB_ORIGIN`, `NIMI_WEB_REDIRECT_URI`, `NIMI_WEB_CLIENT_ID`, `NIMI_WEB_REALM_ENVIRONMENT_ID`, `NIMI_WEB_OFFICIAL_WEB_URL`) produced `dist-web`, served with the root Pages `functions/` entry configured with `NIMI_WEB_ORIGIN` and `NIMI_REALM_URL`. As in Zhiyu, only the allowed login and connection coordination routes are forwarded. Session control and file bytes travel over the authenticated Runtime connection. A local build does not register or deploy a source.
 
 For an official Android debug run, match the registered package (optionally `NIMI_ANDROID_PACKAGE_NAME`) and signing certificate. If needed, use the same Gradle `nimiDebugKeystore` property as Zhiyu. Get the SHA-256 certificate fingerprint from the signed APK or its signing report. Verify the HTTPS callback host on the phone with `adb shell pm get-app-links <registered-package>` before testing sign-in.
 

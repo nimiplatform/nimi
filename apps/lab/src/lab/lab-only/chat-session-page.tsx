@@ -225,7 +225,8 @@ function LabChatSessionSurface({ runtime }: { readonly runtime: StudioRuntimeIns
         </div>
         <div className="lab-realtime__head-actions">
           <StatusBadge tone={runTarget.canDispatch ? 'success' : 'warning'} shape="dot">{runTarget.intentLabel}</StatusBadge>
-          <Button type="button" size="sm" tone="secondary" disabled={preparing || switching} onClick={async () => {
+          <Button type="button" size="sm" tone="secondary" disabled={!transportConnected || blocked || preparing || switching} onClick={async () => {
+            if (!transportConnected || blocked || preparing || switching) return;
             setSwitching(true);
             try {
               const settled = await session.cancelAndWait();

@@ -28,7 +28,16 @@ import { AccountAvatar, AccountFrame } from '../src/auth/account-center-layout.j
 import { AccountDownloadView } from '../src/auth/account-download.js';
 import { AccountRuntimeView } from '../src/auth/account-runtime.js';
 import { AccountRuntimeManagerView, deriveLivePhase } from '../src/auth/account-runtime-manager.js';
-import { RemoteSourceAccessState } from '@nimiplatform/sdk/runtime/wire-types';
+import {
+  runVerifiedPublishedSourcesRefresh,
+  type VerifiedSourcesEvidence,
+} from '../src/auth/account-apps.js';
+import {
+  appAccessBadgeForCard,
+  projectAppAccess,
+  type AdmittedSource,
+} from '../src/auth/account-app-access.js';
+import { RemoteSourceAccessState, type GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
 import { initializeWebAccountI18n } from '../src/auth/i18n.js';
 import {
   detectVisitorPlatform,
@@ -613,6 +622,7 @@ test('account frame keeps only in-portal tabs in topbar and renders a left sideb
   );
   assert.match(portalHtml, /data-account-layout="portal"/);
   assert.ok(!portalHtml.includes('ac-settings-sidebar'), 'Home stays sidebar-free');
+  assert.ok(portalHtml.includes('home-stage-scroll-viewport'), 'HomeStageContent marks its ScrollArea viewport');
   assert.ok(portalHtml.includes('data-testid="home-shell-desktop-rail"'), 'Desktop left icon rail is rendered inside HomeShellFrame');
   assert.ok(portalHtml.includes('data-testid="nav-item:home"'));
   assert.ok(portalHtml.includes('data-testid="nav-item:explore"'));
@@ -1110,4 +1120,145 @@ test('admittedDestination, postLoginAccountPath, and buildAppLaunchUrl handle de
   );
   assert.equal(buildAppLaunchUrl('https://shijing.nimi.xyz/', 'zh'), 'https://shijing.nimi.xyz/?nimi_launch=1&lang=zh');
   assert.equal(buildAppLaunchUrl('https://shijing.nimi.xyz/', 'en-US'), 'https://shijing.nimi.xyz/?nimi_launch=1&lang=en');
+});
+
+test('source refresh retains previous evidence while in flight and reverts failed sources to unknown upon completion', async () => {
+  type FakePeer = { closed: boolean };
+  const appA = {
+    app_id: 'nimi.shijing',
+    web: { url: 'https://shijing.nimi.xyz/', version: '0.3.0', client_id: 'nimi.shijing.web' },
+  };
+  const appB = {
+    app_id: 'nimi.zhiyu',
+    web: { url: 'https://zhiyu.nimi.xyz/', version: '0.4.0', client_id: 'nimi.zhiyu.web' },
+  };
+  const sourceA: AdmittedSource = {
+    clientId: 'nimi.shijing.web',
+    appId: 'nimi.shijing',
+    displayName: '时镜',
+    kind: 'web',
+    role: 'app',
+    origin: 'https://shijing.nimi.xyz',
+    redirectUri: 'https://shijing.nimi.xyz/',
+    sourceRevision: 4,
+    appAccess: [],
+    capabilityContractRefs: ['text.generate'],
+  };
+  const sourceB: AdmittedSource = {
+    clientId: 'nimi.zhiyu.web',
+    appId: 'nimi.zhiyu',
+    displayName: '织羽',
+    kind: 'web',
+    role: 'app',
+    origin: 'https://zhiyu.nimi.xyz',
+    redirectUri: 'https://zhiyu.nimi.xyz/',
+    sourceRevision: 2,
+    appAccess: [],
+    capabilityContractRefs: ['text.generate'],
+  };
+  const access: GetRemoteAccessStateResponse = {
+    enabled: true,
+    bindingId: 'binding-1',
+    connectionState: 3,
+    connectedPeers: 1,
+    reasonCode: '',
+    connections: [],
+    sources: [
+      {
+        clientId: sourceA.clientId,
+        appId: sourceA.appId,
+        displayName: sourceA.displayName,
+        origin: sourceA.origin,
+        sourceRevision: String(sourceA.sourceRevision),
+        officialManager: false,
+        appAccess: [],
+        capabilityContractRefs: ['text.generate'],
+        state: RemoteSourceAccessState.ALLOWED,
+        pendingRequestId: '',
+      },
+      {
+        clientId: sourceB.clientId,
+        appId: sourceB.appId,
+        displayName: sourceB.displayName,
+        origin: sourceB.origin,
+        sourceRevision: String(sourceB.sourceRevision),
+        officialManager: false,
+        appAccess: [],
+        capabilityContractRefs: ['text.generate'],
+        state: RemoteSourceAccessState.ALLOWED,
+        pendingRequestId: '',
+      },
+    ],
+  };
+
+  const state: { evidence: VerifiedSourcesEvidence<FakePeer> | null } = { evidence: null };
+  const setEvidence = (
+    updater: (prev: VerifiedSourcesEvidence<FakePeer> | null) => VerifiedSourcesEvidence<FakePeer> | null,
+  ) => {
+    state.evidence = updater(state.evidence);
+  };
+  const peer1: FakePeer = { closed: false };
+  const now = Date.parse('2026-12-01T12:00:00.000Z');
+
+  // 1. Initial verification succeeds for both apps.
+  await runVerifiedPublishedSourcesRefresh({
+    connection: peer1,
+    webTargets: [appA, appB],
+    signal: new AbortController().signal,
+    setEvidence,
+    verify: async (product) => (product.app_id === appA.app_id ? sourceA : sourceB),
+  });
+  assert.equal(projectAppAccess(appA, 'binding-1', 'recently_online', access, state.evidence?.sources.get(appA.app_id), now).status, 'allowed');
+  assert.equal(projectAppAccess(appB, 'binding-1', 'recently_online', access, state.evidence?.sources.get(appB.app_id), now).status, 'allowed');
+
+  // 2. Refresh on the same connection keeps prev visible while in flight (zero Alt-Tab flicker),
+  // then replaces evidence with `next` directly so failed App A honestly reverts to `unknown`.
+  let releaseRefresh!: () => void;
+  const inFlightGate = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+  const refreshPromise = runVerifiedPublishedSourcesRefresh({
+    connection: peer1,
+    webTargets: [appA, appB],
+    signal: new AbortController().signal,
+    setEvidence,
+    verify: async (product) => {
+      await inFlightGate;
+      if (product.app_id === appA.app_id) throw new Error('re-verification failed');
+      return sourceB;
+    },
+  });
+
+  // Still in flight: previous evidence for App A remains visible without flashing unknown.
+  assert.equal(state.evidence?.peer, peer1);
+  assert.equal(state.evidence?.sources.get(appA.app_id), sourceA);
+
+  releaseRefresh();
+  await refreshPromise;
+
+  assert.equal(state.evidence?.sources.has(appA.app_id), false, 'Failed source must not be retained from prev.sources');
+  assert.equal(state.evidence?.sources.get(appB.app_id), sourceB, 'Succeeded source remains verified');
+  const failedStatus = projectAppAccess(appA, 'binding-1', 'recently_online', access, state.evidence?.sources.get(appA.app_id), now).status;
+  assert.equal(failedStatus, 'unknown');
+  assert.equal(appAccessBadgeForCard(failedStatus, 'zh').label, '接入状态未知');
+  assert.equal(projectAppAccess(appB, 'binding-1', 'recently_online', access, state.evidence?.sources.get(appB.app_id), now).status, 'allowed');
+
+  // 3. Switching to a different peer drops old evidence immediately before the new fetch settles.
+  const peer2: FakePeer = { closed: false };
+  const abortPeer2 = new AbortController();
+  let releasePeer2!: () => void;
+  const peer2Gate = new Promise<void>((resolve) => { releasePeer2 = resolve; });
+  const peer2Promise = runVerifiedPublishedSourcesRefresh({
+    connection: peer2,
+    webTargets: [appB],
+    signal: abortPeer2.signal,
+    setEvidence,
+    verify: async () => {
+      await peer2Gate;
+      return sourceB;
+    },
+  });
+  assert.equal(state.evidence, null, 'Switching peers clears prior peer evidence immediately');
+  abortPeer2.abort();
+  releasePeer2();
+  await peer2Promise;
+  assert.equal(state.evidence, null, 'Aborted refresh never commits stale results');
 });

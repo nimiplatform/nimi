@@ -106,7 +106,7 @@ export function AccountConnectView({
       <div className="py-10" data-connect-mode="silent">
         <HomeRecessedWell className="mx-auto flex max-w-md flex-col items-center gap-3 p-6 text-center">
           <div className="flex items-center gap-2.5 text-[var(--nimi-text-secondary)]" role="status">
-            <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />
+            <LoaderCircle size={18} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
             <NimiText role="body">{c('connectCheckingDisclosure')}</NimiText>
           </div>
           {returning && formFields ? (
@@ -133,7 +133,7 @@ export function AccountConnectView({
       {error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}
       {loading ? (
         <div className="flex items-center gap-2 text-[var(--nimi-text-secondary)]" role="status">
-          <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+          <LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
           <NimiText role="body">{c('loading')}</NimiText>
         </div>
       ) : null}

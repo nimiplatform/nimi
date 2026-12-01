@@ -202,7 +202,7 @@ export function HomeStageContent({
           fadeEdges={fadeEdges}
           className="min-h-0 min-w-0 flex-1"
           viewportClassName={cn(
-            'bg-transparent',
+            'home-stage-scroll-viewport bg-transparent',
             fillHeight ? '[&>div]:!flex [&>div]:min-h-full [&>div]:flex-col' : '[&>div]:!block',
             viewportClassName,
           )}
