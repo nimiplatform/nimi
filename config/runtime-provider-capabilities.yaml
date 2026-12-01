@@ -132,6 +132,7 @@ providers:
     capabilities:
       - text.embed
       - text.generate
+      - text.rerank
     sources:
       - K-MCAT-027
       - K-CONN-008

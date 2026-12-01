@@ -582,3 +582,5 @@ export {
   type NimiLocalAppAgentSessionShell,
   type NimiLocalAppAgentSessionStreamNext,
 } from './local-app-agent-session.js';
+
+export { parseNimiAppRerankSpec, parseNimiAppRerankOutput, type NimiAppRerankSpec, type NimiAppRerankOutput } from './local-app-rerank.js';

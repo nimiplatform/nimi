@@ -116,6 +116,7 @@ type Service struct {
 	remoteTextHost                         remoteexecution.TextHost
 	remoteEmbedHost                        remoteexecution.EmbedHost
 	remoteDecideHost                       remoteexecution.DecideHost
+	remoteRerankHost                       *remoteexecution.RerankHost
 	remoteMediaHost                        remoteexecution.MediaHost
 	remoteRealtimeHost                     remoteexecution.RealtimeHost
 	runtimeAccountProjection               runtimeAccountProjectionProvider
@@ -315,6 +316,7 @@ func newFromProviderConfig(logger *slog.Logger, auditStore *auditlog.Store, conn
 		cloudTextProvider:                      remoteCloudTransport,
 		remoteTextHost:                         remoteexecution.NewProviderTextHost(connStore, remoteCloudTransport, hostAudit, cfg.AllowLoopbackEndpoint),
 		remoteEmbedHost:                        remoteexecution.NewProviderEmbedHost(connStore, remoteCloudTransport, hostAudit, cfg.AllowLoopbackEndpoint),
+		remoteRerankHost:                       &remoteexecution.RerankHost{Connectors: connStore, Transport: remoteCloudTransport, Audit: hostAudit, AllowLoopback: cfg.AllowLoopbackEndpoint},
 		remoteDecideHost:                       remoteexecution.NewProviderDecideHost(connStore, remoteCloudTransport, hostAudit, cfg.AllowLoopbackEndpoint),
 		remoteMediaHost:                        remoteexecution.NewProviderMediaHost(connStore, remoteCloudTransport, hostAudit, cfg.AllowLoopbackEndpoint),
 		remoteRealtimeHost:                     remoteexecution.NewProviderRealtimeHost(connStore, cfg.AllowLoopbackEndpoint),

@@ -1,3 +1,4 @@
+import { parseNimiAppRerankOutput, type NimiAppRerankSpec, type NimiAppRerankOutput } from '@nimiplatform/kit/core/sdk-contract';
 import { validateNimiAppTextConfigCapture, validateAIConfigRecord, type NimiAIConfigQuery} from '@nimiplatform/kit/core/sdk-contract';
 import type { NimiLocalAppConversationFollowUpCancelInput, } from '@nimiplatform/kit/core/sdk-contract';
 import { validateNimiLocalAppConversationQuoteInput, projectNimiLocalAppConversationMessageReadResult, type NimiLocalAppConversationQuoteInput } from '@nimiplatform/kit/core/sdk-contract';
@@ -155,6 +156,7 @@ export type NimiLocalAppTextCandidateResult = {
 
 export type NimiLocalAppScenarioExecuteSpec =
   | ({ readonly type: 'text-generate' } & NimiLocalAppTextTurnInput)
+  | NimiAppRerankSpec
   | { readonly type: 'text-embed'; readonly inputs: readonly string[]; readonly dimensions?: number }
   | NimiLocalAppImageGenerateSpec
   // Carrier form: JSON content is the SDK's canonical JSON.stringify text.
@@ -311,6 +313,7 @@ export type NimiLocalAppVoiceAsset = {
 type TokenUsage = { readonly promptTokens: number; readonly completionTokens: number; readonly totalTokens: number };
 export type NimiLocalAppScenarioExecuteResult =
   | { readonly output: { readonly type: 'text-generate'; readonly items: readonly NimiLocalAppTextOutputItem[]; readonly finishReason: 'stop' | 'length' | 'tool-calls' | 'content-filter'; readonly usage?: TokenUsage }; readonly traceId: string }
+  | { readonly output: NimiAppRerankOutput; readonly traceId: string }
   | { readonly output: { readonly type: 'text-embed'; readonly vectors: readonly (readonly number[])[]; readonly spaceId: string; readonly usage?: TokenUsage }; readonly traceId: string }
   | { readonly output: { readonly type: 'image-generate'; readonly artifacts: readonly NimiLocalAppScenarioArtifact[] }; readonly traceId: string }
   | { readonly output: NimiLocalAppTextDecideOutput; readonly traceId: string };
@@ -2776,6 +2779,8 @@ function parseScenarioExecute(value: unknown, command: string, spec: JsonObject)
     validateOptionalTokenUsage(output, command);
     validateNimiLocalAppTextOutputItems(output.items);
     if (!['stop', 'length', 'tool-calls', 'content-filter'].includes(String(output.finishReason))) throw new Error(`${command}: finishReason is invalid`);
+  } else if (output.type === 'text-rerank') {
+    return Object.freeze({ output: parseNimiAppRerankOutput(output), traceId: record.traceId as string });
   } else if (output.type === 'text-embed') {
     // @nimi-authority: rule.nimi.runtime.ai-provider.embedding-space-identity
     assertProjectionKeys(output, ['type', 'vectors', 'spaceId', ...(output.usage !== undefined ? ['usage'] : [])], command, 'embed output');

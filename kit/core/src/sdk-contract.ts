@@ -508,3 +508,5 @@ export type {
   NimiHostLocaleSource,
   ResolveNimiStartupLocaleInput,
 } from '@nimiplatform/sdk/app';
+
+export { parseNimiAppRerankSpec, parseNimiAppRerankOutput, type NimiAppRerankSpec, type NimiAppRerankOutput } from '@nimiplatform/sdk/app';

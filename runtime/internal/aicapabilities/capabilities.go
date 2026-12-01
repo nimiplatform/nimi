@@ -16,6 +16,7 @@ const (
 	TextEmbed         = "text.embed"
 	TextAnnotate      = "text.annotate"
 	TextDecide        = "text.decide"
+	TextRerank        = "text.rerank"
 	ImageGenerate     = "image.generate"
 	VideoGenerate     = "video.generate"
 	WorldGenerate     = "world.generate"
@@ -46,6 +47,7 @@ var canonicalCatalog = []string{
 	TextAnnotate,
 	TextDecide,
 	TextEmbed,
+	TextRerank,
 	AudioSynthesize,
 	AudioTranscribe,
 	AudioSeparate,

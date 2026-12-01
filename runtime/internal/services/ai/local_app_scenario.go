@@ -267,6 +267,12 @@ func (s *Service) ExecuteLocalAppScenario(ctx context.Context, req *runtimev1.Ex
 			Output:  &runtimev1.ExecuteLocalAppScenarioResponse_TextEmbed{TextEmbed: &runtimev1.LocalAppTextEmbedOutput{Vectors: vectors, SpaceId: embed.GetSpaceId(), Usage: usage}},
 			TraceId: result.GetTraceId(),
 		}, nil
+	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_RERANK:
+		ranked := result.GetOutput().GetTextRerank()
+		if ranked == nil {
+			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+		}
+		return &runtimev1.ExecuteLocalAppScenarioResponse{TraceId: result.GetTraceId(), Output: &runtimev1.ExecuteLocalAppScenarioResponse_TextRerank{TextRerank: ranked}}, nil
 	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_DECIDE:
 		decision := result.GetOutput().GetTextDecision()
 		if decision == nil || validateTextDecisionResult(ownerSpec.GetTextDecide(), decision) != nil {
@@ -302,6 +308,8 @@ func validateLocalAppScenarioExecuteRequest(req *runtimev1.ExecuteLocalAppScenar
 		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextEmbed{
 			TextEmbed: &runtimev1.TextEmbedScenarioSpec{Inputs: inputs, Dimensions: spec.TextEmbed.Dimensions, Purpose: spec.TextEmbed.GetPurpose()},
 		}}, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED, nil
+	case *runtimev1.ExecuteLocalAppScenarioRequest_TextRerank:
+		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextRerank{TextRerank: spec.TextRerank}}, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_RERANK, nil
 	case *runtimev1.ExecuteLocalAppScenarioRequest_TextDecide:
 		if err := validateTextDecideSpec(spec.TextDecide); err != nil {
 			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, err

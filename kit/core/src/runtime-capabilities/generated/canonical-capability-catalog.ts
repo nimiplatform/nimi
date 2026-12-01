@@ -464,6 +464,29 @@ export const CANONICAL_CAPABILITY_CATALOG: ReadonlyArray<CanonicalCapabilityDesc
     }),
   }),
   Object.freeze({
+    capabilityId: 'text.rerank',
+    section: 'embed',
+    editorKind: null,
+    sourceRef: Object.freeze({
+      table: 'provider-capabilities',
+      capability: 'text.rerank',
+    }),
+    additionalRuntimeTables: Object.freeze([]),
+    i18nKeys: Object.freeze({
+      title: 'AIConfig.capability.textRerank.title',
+      subtitle: 'AIConfig.capability.textRerank.subtitle',
+      detail: 'AIConfig.capability.textRerank.detail',
+    }),
+    runtimeEvidenceClass: 'job',
+    governance: Object.freeze({
+      owner: 'runtime-text-route',
+      dataMovement: 'cloud-by-selected-route',
+      retention: 'runtime-scenario-job-policy',
+      revocation: 'route-or-connector-owner',
+      auditSource: 'runtime-scenario-job-evidence',
+    }),
+  }),
+  Object.freeze({
     capabilityId: 'video.face_swap',
     section: 'video',
     editorKind: null,

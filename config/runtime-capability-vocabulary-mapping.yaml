@@ -9,6 +9,7 @@ entries:
   - text.annotate
   - text.decide
   - text.embed
+  - text.rerank
   - image.generate
   - video.generate
   - world.generate
@@ -53,6 +54,7 @@ entries:
   - local_to_canonical_10
   - canonical_only_1
   - canonical_only_2
+  - canonical_only_3
   - huggingface_inference_1
   - huggingface_inference_2
   - huggingface_inference_3
@@ -80,6 +82,7 @@ canonical_tokens:
   - text.annotate
   - text.decide
   - text.embed
+  - text.rerank
   - image.generate
   - video.generate
   - world.generate
@@ -186,6 +189,8 @@ canonical_only:
     note: Voice creation requires an orchestrated pipeline; no separate Phase 1 local manifest token exists
   - canonical_token: world.generate
     note: Explorable world generation remains provider-routed; no Phase 1 local manifest token exists
+  - canonical_token: text.rerank
+    note: Document reranking uses the selected cloud implementation.
 
 # HuggingFace pipeline_tag -> local manifest token (K-LOCAL-023)
 huggingface_inference:

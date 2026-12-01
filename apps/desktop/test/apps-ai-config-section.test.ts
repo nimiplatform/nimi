@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CANONICAL_CAPABILITY_IDS } from '@nimiplatform/kit/core/runtime-capabilities';
 import {
   APPS_AI_CONFIG_APP_ACCESS_DOMAIN,
+  CAPABILITY_COPY_KEYS,
   AppsAIConfigSection,
   appsAIConfigCapabilityContracts,
   partitionAppsAIConfigCapabilities,
@@ -160,40 +161,19 @@ test('Apps AIConfig owner copy covers every canonical capability in both locales
   const zh = zhApps.aiConfig;
   assert.equal(typeof enApps.detail.aiModelsTab, 'string');
   assert.equal(typeof zhApps.detail.aiModelsTab, 'string');
-  const capabilityKeys = [
-    'audioSynthesize',
-    'audioTranscribe',
-    'audioSeparate',
-    'audioSpeakerEmbed',
-    'imageFaceSwap',
-    'imageGenerate',
-    'imageUpscale',
-    'musicGenerate',
-    'musicTranscribe',
-    'audioVoiceConvert',
-    'realtimeInteract',
-    'textEmbed',
-    'textAnnotate',
-    'textDecide',
-    'textGenerate',
-    'videoFaceSwap',
-    'videoGenerate',
-    'videoUpscale',
-    'visionLocate',
-    'voiceCreate',
-    'worldGenerate',
-  ];
-
   for (const locale of [en, zh]) {
     assert.equal(typeof locale.title, 'string');
     assert.equal(typeof locale.description, 'string');
     assert.equal(typeof locale.sections.declared, 'string');
     assert.equal(typeof locale.sections.configuredOthers, 'string');
     assert.equal(typeof locale.sections.rest, 'string');
-    for (const key of capabilityKeys) {
-      assert.equal(typeof locale.capability[key].label, 'string');
-      assert.equal(typeof locale.capability[key].description, 'string');
+    for (const id of CANONICAL_CAPABILITY_IDS) {
+      const keys = CAPABILITY_COPY_KEYS[id];
+      assert.ok(keys, `Missing App capability copy for ${id}`);
+      for (const path of [keys.label, keys.description]) {
+        const [, , , capability, field] = path.split('.');
+        assert.equal(typeof locale.capability[capability!]?.[field!], 'string', path);
+      }
     }
   }
-  assert.equal(capabilityKeys.length, CANONICAL_CAPABILITY_IDS.length);
 });

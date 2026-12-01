@@ -48,6 +48,7 @@ enum ScenarioType {
   SCENARIO_TYPE_AUDIO_SPEAKER_EMBED = 20;
   SCENARIO_TYPE_IMAGE_UPSCALE = 21;
   SCENARIO_TYPE_VIDEO_UPSCALE = 22;
+  SCENARIO_TYPE_TEXT_RERANK = 23;
 }
 
 enum ExecutionMode {
@@ -404,6 +405,20 @@ enum TextEmbedPurpose {
   TEXT_EMBED_PURPOSE_UNSPECIFIED = 0;
   TEXT_EMBED_PURPOSE_RETRIEVAL_DOCUMENT = 1;
   TEXT_EMBED_PURPOSE_RETRIEVAL_QUERY = 2;
+}
+
+message TextRerankScenarioSpec {
+  string query = 1;
+  repeated string documents = 2;
+}
+
+message RankedDocument {
+  uint32 index = 1;
+  double relevance_score = 2;
+}
+
+message TextRerankOutput {
+  repeated RankedDocument results = 1;
 }
 
 message TextEmbedScenarioSpec {
@@ -1011,6 +1026,7 @@ message ScenarioSpec {
     AudioSpeakerEmbedScenarioSpec audio_speaker_embed = 20;
     MediaUpscaleScenarioSpec image_upscale = 21;
     MediaUpscaleScenarioSpec video_upscale = 22;
+    TextRerankScenarioSpec text_rerank = 23;
   }
   reserved 7, 8;
   reserved "voice_clone", "voice_design";
@@ -1240,6 +1256,7 @@ message ScenarioOutput {
     AudioSpeakerEmbedResult audio_speaker_embed = 16;
     MediaUpscaleResult image_upscale = 17;
     MediaUpscaleResult video_upscale = 18;
+    TextRerankOutput text_rerank = 19;
   }
 }
 
@@ -1354,6 +1371,7 @@ message ExecuteLocalAppScenarioRequest {
     // Reuse the single text-turn input for synchronous text generation.
     StreamLocalAppTextTurnRequest text_generate = 3;
     TextDecideScenarioSpec text_decide = 4;
+    TextRerankScenarioSpec text_rerank = 6;
   }
   // The caller's deadline for this call in milliseconds. Zero keeps Runtime's
   // capability-owned default. Runtime owns this deadline, so an elapsed
@@ -1383,6 +1401,7 @@ message ExecuteLocalAppScenarioResponse {
     LocalAppTextEmbedOutput text_embed = 1;
     LocalAppTextGenerateOutput text_generate = 4;
     TextDecisionResult text_decide = 5;
+    TextRerankOutput text_rerank = 6;
   }
   string trace_id = 3;
   reserved 2;

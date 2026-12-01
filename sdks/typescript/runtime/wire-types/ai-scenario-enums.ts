@@ -547,6 +547,7 @@ export enum ScenarioType {
   AUDIO_SPEAKER_EMBED = 20,
   IMAGE_UPSCALE = 21,
   VIDEO_UPSCALE = 22,
+  TEXT_RERANK = 23,
 }
 
 export enum SchedulingState {

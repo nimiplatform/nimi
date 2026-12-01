@@ -1,3 +1,4 @@
+import { parseNimiAppRerankSpec } from '@nimiplatform/kit/core/sdk-contract';
 import { validateAIConfigEdit } from '@nimiplatform/kit/core/sdk-contract';
 import { validateNimiAppCharacterQuery, validateNimiAppCharacterConnect } from '@nimiplatform/kit/core/sdk-contract';
 import { validateNimiLocalAppAgentWorkStart, validateNimiLocalAppAgentWorkScope, validateNimiLocalAppAgentWorkToolResult, validateNimiLocalAppAgentWorkSubscribe, validateNimiLocalAppIntegrationInput, type NimiLocalAppIntegrationMethod } from '@nimiplatform/kit/core/sdk-contract';
@@ -1454,6 +1455,10 @@ function assertScenarioSpec(value: unknown, command: string, execute: boolean): 
   const acceptsInlineAudio = !execute
     && (value.type === 'speech-transcribe' || value.type === 'voice-create' || value.type === 'audio-separate');
   validateJsonValue(value, command, 40 * 1024 * 1024, acceptsInlineAudio);
+  if (value.type === 'text-rerank' && execute) {
+    parseNimiAppRerankSpec(value);
+    return;
+  }
   if (value.type === 'text-embed' && execute) {
     assertExactKeys(value, ['type', 'inputs', ...(value.dimensions !== undefined ? ['dimensions'] : []), ...(value.purpose !== undefined ? ['purpose'] : [])], command);
     if (value.purpose !== undefined && value.purpose !== 'retrieval-document' && value.purpose !== 'retrieval-query') throw invalidPayload(command, 'embed purpose is invalid');

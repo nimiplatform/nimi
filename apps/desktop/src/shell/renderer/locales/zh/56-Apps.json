@@ -339,6 +339,10 @@
         "label": "决策判断",
         "description": "选择此 App 如何从给定选项中做出选择，或判断某个说法是否成立并给出相应概率。"
       },
+      "textRerank": {
+        "label": "文档重排序",
+        "description": "按文档与查询的相关度重新排序。"
+      },
       "audioSeparate": {
         "label": "人声与背景分离",
         "description": "分离人声与背景音，并保留原有时间轴。"

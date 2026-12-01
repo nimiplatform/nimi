@@ -658,6 +658,41 @@ export interface TextGenerateScenarioSpec {
     includeRawChunks: boolean;
 }
 /**
+ * @generated from protobuf message nimi.runtime.v1.TextRerankScenarioSpec
+ */
+export interface TextRerankScenarioSpec {
+    /**
+     * @generated from protobuf field: string query = 1
+     */
+    query: string;
+    /**
+     * @generated from protobuf field: repeated string documents = 2
+     */
+    documents: string[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.RankedDocument
+ */
+export interface RankedDocument {
+    /**
+     * @generated from protobuf field: uint32 index = 1
+     */
+    index: number;
+    /**
+     * @generated from protobuf field: double relevance_score = 2
+     */
+    relevanceScore: number;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.TextRerankOutput
+ */
+export interface TextRerankOutput {
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.RankedDocument results = 1
+     */
+    results: RankedDocument[];
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.TextEmbedScenarioSpec
  */
 export interface TextEmbedScenarioSpec {
@@ -2223,6 +2258,12 @@ export interface ScenarioSpec {
          */
         videoUpscale: MediaUpscaleScenarioSpec;
     } | {
+        oneofKind: "textRerank";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.TextRerankScenarioSpec text_rerank = 23
+         */
+        textRerank: TextRerankScenarioSpec;
+    } | {
         oneofKind: undefined;
     };
 }
@@ -2806,6 +2847,12 @@ export interface ScenarioOutput {
          */
         videoUpscale: MediaUpscaleResult;
     } | {
+        oneofKind: "textRerank";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.TextRerankOutput text_rerank = 19
+         */
+        textRerank: TextRerankOutput;
+    } | {
         oneofKind: undefined;
     };
 }
@@ -3132,6 +3179,12 @@ export interface ExecuteLocalAppScenarioRequest {
          */
         textDecide: TextDecideScenarioSpec;
     } | {
+        oneofKind: "textRerank";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.TextRerankScenarioSpec text_rerank = 6
+         */
+        textRerank: TextRerankScenarioSpec;
+    } | {
         oneofKind: undefined;
     };
     /**
@@ -3208,6 +3261,12 @@ export interface ExecuteLocalAppScenarioResponse {
          * @generated from protobuf field: nimi.runtime.v1.TextDecisionResult text_decide = 5
          */
         textDecide: TextDecisionResult;
+    } | {
+        oneofKind: "textRerank";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.TextRerankOutput text_rerank = 6
+         */
+        textRerank: TextRerankOutput;
     } | {
         oneofKind: undefined;
     };
@@ -5404,7 +5463,11 @@ export enum ScenarioType {
     /**
      * @generated from protobuf enum value: SCENARIO_TYPE_VIDEO_UPSCALE = 22;
      */
-    VIDEO_UPSCALE = 22
+    VIDEO_UPSCALE = 22,
+    /**
+     * @generated from protobuf enum value: SCENARIO_TYPE_TEXT_RERANK = 23;
+     */
+    TEXT_RERANK = 23
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.ExecutionMode
@@ -8062,6 +8125,163 @@ class TextGenerateScenarioSpec$Type extends MessageType<TextGenerateScenarioSpec
  * @generated MessageType for protobuf message nimi.runtime.v1.TextGenerateScenarioSpec
  */
 export const TextGenerateScenarioSpec = new TextGenerateScenarioSpec$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class TextRerankScenarioSpec$Type extends MessageType<TextRerankScenarioSpec> {
+    constructor() {
+        super("nimi.runtime.v1.TextRerankScenarioSpec", [
+            { no: 1, name: "query", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "documents", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<TextRerankScenarioSpec>): TextRerankScenarioSpec {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.query = "";
+        message.documents = [];
+        if (value !== undefined)
+            reflectionMergePartial<TextRerankScenarioSpec>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: TextRerankScenarioSpec): TextRerankScenarioSpec {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string query */ 1:
+                    message.query = reader.string();
+                    break;
+                case /* repeated string documents */ 2:
+                    message.documents.push(reader.string());
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: TextRerankScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string query = 1; */
+        if (message.query !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.query);
+        /* repeated string documents = 2; */
+        for (let i = 0; i < message.documents.length; i++)
+            writer.tag(2, WireType.LengthDelimited).string(message.documents[i]);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.TextRerankScenarioSpec
+ */
+export const TextRerankScenarioSpec = new TextRerankScenarioSpec$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class RankedDocument$Type extends MessageType<RankedDocument> {
+    constructor() {
+        super("nimi.runtime.v1.RankedDocument", [
+            { no: 1, name: "index", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 2, name: "relevance_score", kind: "scalar", T: 1 /*ScalarType.DOUBLE*/ }
+        ]);
+    }
+    create(value?: PartialMessage<RankedDocument>): RankedDocument {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.index = 0;
+        message.relevanceScore = 0;
+        if (value !== undefined)
+            reflectionMergePartial<RankedDocument>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RankedDocument): RankedDocument {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* uint32 index */ 1:
+                    message.index = reader.uint32();
+                    break;
+                case /* double relevance_score */ 2:
+                    message.relevanceScore = reader.double();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RankedDocument, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* uint32 index = 1; */
+        if (message.index !== 0)
+            writer.tag(1, WireType.Varint).uint32(message.index);
+        /* double relevance_score = 2; */
+        if (message.relevanceScore !== 0)
+            writer.tag(2, WireType.Bit64).double(message.relevanceScore);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.RankedDocument
+ */
+export const RankedDocument = new RankedDocument$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class TextRerankOutput$Type extends MessageType<TextRerankOutput> {
+    constructor() {
+        super("nimi.runtime.v1.TextRerankOutput", [
+            { no: 1, name: "results", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => RankedDocument }
+        ]);
+    }
+    create(value?: PartialMessage<TextRerankOutput>): TextRerankOutput {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.results = [];
+        if (value !== undefined)
+            reflectionMergePartial<TextRerankOutput>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: TextRerankOutput): TextRerankOutput {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.RankedDocument results */ 1:
+                    message.results.push(RankedDocument.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: TextRerankOutput, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.RankedDocument results = 1; */
+        for (let i = 0; i < message.results.length; i++)
+            RankedDocument.internalBinaryWrite(message.results[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.TextRerankOutput
+ */
+export const TextRerankOutput = new TextRerankOutput$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class TextEmbedScenarioSpec$Type extends MessageType<TextEmbedScenarioSpec> {
     constructor() {
@@ -12623,7 +12843,8 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
             { no: 19, name: "text_decide", kind: "message", oneof: "spec", T: () => TextDecideScenarioSpec },
             { no: 20, name: "audio_speaker_embed", kind: "message", oneof: "spec", T: () => AudioSpeakerEmbedScenarioSpec },
             { no: 21, name: "image_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
-            { no: 22, name: "video_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec }
+            { no: 22, name: "video_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
+            { no: 23, name: "text_rerank", kind: "message", oneof: "spec", T: () => TextRerankScenarioSpec }
         ]);
     }
     create(value?: PartialMessage<ScenarioSpec>): ScenarioSpec {
@@ -12758,6 +12979,12 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
                         videoUpscale: MediaUpscaleScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).videoUpscale)
                     };
                     break;
+                case /* nimi.runtime.v1.TextRerankScenarioSpec text_rerank */ 23:
+                    message.spec = {
+                        oneofKind: "textRerank",
+                        textRerank: TextRerankScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).textRerank)
+                    };
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -12830,6 +13057,9 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
         /* nimi.runtime.v1.MediaUpscaleScenarioSpec video_upscale = 22; */
         if (message.spec.oneofKind === "videoUpscale")
             MediaUpscaleScenarioSpec.internalBinaryWrite(message.spec.videoUpscale, writer.tag(22, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextRerankScenarioSpec text_rerank = 23; */
+        if (message.spec.oneofKind === "textRerank")
+            TextRerankScenarioSpec.internalBinaryWrite(message.spec.textRerank, writer.tag(23, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -14461,7 +14691,8 @@ class ScenarioOutput$Type extends MessageType<ScenarioOutput> {
             { no: 15, name: "text_decision", kind: "message", oneof: "output", T: () => TextDecisionResult },
             { no: 16, name: "audio_speaker_embed", kind: "message", oneof: "output", T: () => AudioSpeakerEmbedResult },
             { no: 17, name: "image_upscale", kind: "message", oneof: "output", T: () => MediaUpscaleResult },
-            { no: 18, name: "video_upscale", kind: "message", oneof: "output", T: () => MediaUpscaleResult }
+            { no: 18, name: "video_upscale", kind: "message", oneof: "output", T: () => MediaUpscaleResult },
+            { no: 19, name: "text_rerank", kind: "message", oneof: "output", T: () => TextRerankOutput }
         ]);
     }
     create(value?: PartialMessage<ScenarioOutput>): ScenarioOutput {
@@ -14584,6 +14815,12 @@ class ScenarioOutput$Type extends MessageType<ScenarioOutput> {
                         videoUpscale: MediaUpscaleResult.internalBinaryRead(reader, reader.uint32(), options, (message.output as any).videoUpscale)
                     };
                     break;
+                case /* nimi.runtime.v1.TextRerankOutput text_rerank */ 19:
+                    message.output = {
+                        oneofKind: "textRerank",
+                        textRerank: TextRerankOutput.internalBinaryRead(reader, reader.uint32(), options, (message.output as any).textRerank)
+                    };
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -14650,6 +14887,9 @@ class ScenarioOutput$Type extends MessageType<ScenarioOutput> {
         /* nimi.runtime.v1.MediaUpscaleResult video_upscale = 18; */
         if (message.output.oneofKind === "videoUpscale")
             MediaUpscaleResult.internalBinaryWrite(message.output.videoUpscale, writer.tag(18, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextRerankOutput text_rerank = 19; */
+        if (message.output.oneofKind === "textRerank")
+            TextRerankOutput.internalBinaryWrite(message.output.textRerank, writer.tag(19, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -15381,6 +15621,7 @@ class ExecuteLocalAppScenarioRequest$Type extends MessageType<ExecuteLocalAppSce
             { no: 1, name: "text_embed", kind: "message", oneof: "spec", T: () => LocalAppTextEmbedScenarioSpec },
             { no: 3, name: "text_generate", kind: "message", oneof: "spec", T: () => StreamLocalAppTextTurnRequest },
             { no: 4, name: "text_decide", kind: "message", oneof: "spec", T: () => TextDecideScenarioSpec },
+            { no: 6, name: "text_rerank", kind: "message", oneof: "spec", T: () => TextRerankScenarioSpec },
             { no: 5, name: "timeout_ms", kind: "scalar", T: 5 /*ScalarType.INT32*/ }
         ]);
     }
@@ -15415,6 +15656,12 @@ class ExecuteLocalAppScenarioRequest$Type extends MessageType<ExecuteLocalAppSce
                         textDecide: TextDecideScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).textDecide)
                     };
                     break;
+                case /* nimi.runtime.v1.TextRerankScenarioSpec text_rerank */ 6:
+                    message.spec = {
+                        oneofKind: "textRerank",
+                        textRerank: TextRerankScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).textRerank)
+                    };
+                    break;
                 case /* int32 timeout_ms */ 5:
                     message.timeoutMs = reader.int32();
                     break;
@@ -15442,6 +15689,9 @@ class ExecuteLocalAppScenarioRequest$Type extends MessageType<ExecuteLocalAppSce
         /* int32 timeout_ms = 5; */
         if (message.timeoutMs !== 0)
             writer.tag(5, WireType.Varint).int32(message.timeoutMs);
+        /* nimi.runtime.v1.TextRerankScenarioSpec text_rerank = 6; */
+        if (message.spec.oneofKind === "textRerank")
+            TextRerankScenarioSpec.internalBinaryWrite(message.spec.textRerank, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -15583,6 +15833,7 @@ class ExecuteLocalAppScenarioResponse$Type extends MessageType<ExecuteLocalAppSc
             { no: 1, name: "text_embed", kind: "message", oneof: "output", T: () => LocalAppTextEmbedOutput },
             { no: 4, name: "text_generate", kind: "message", oneof: "output", T: () => LocalAppTextGenerateOutput },
             { no: 5, name: "text_decide", kind: "message", oneof: "output", T: () => TextDecisionResult },
+            { no: 6, name: "text_rerank", kind: "message", oneof: "output", T: () => TextRerankOutput },
             { no: 3, name: "trace_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
@@ -15617,6 +15868,12 @@ class ExecuteLocalAppScenarioResponse$Type extends MessageType<ExecuteLocalAppSc
                         textDecide: TextDecisionResult.internalBinaryRead(reader, reader.uint32(), options, (message.output as any).textDecide)
                     };
                     break;
+                case /* nimi.runtime.v1.TextRerankOutput text_rerank */ 6:
+                    message.output = {
+                        oneofKind: "textRerank",
+                        textRerank: TextRerankOutput.internalBinaryRead(reader, reader.uint32(), options, (message.output as any).textRerank)
+                    };
+                    break;
                 case /* string trace_id */ 3:
                     message.traceId = reader.string();
                     break;
@@ -15644,6 +15901,9 @@ class ExecuteLocalAppScenarioResponse$Type extends MessageType<ExecuteLocalAppSc
         /* nimi.runtime.v1.TextDecisionResult text_decide = 5; */
         if (message.output.oneofKind === "textDecide")
             TextDecisionResult.internalBinaryWrite(message.output.textDecide, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextRerankOutput text_rerank = 6; */
+        if (message.output.oneofKind === "textRerank")
+            TextRerankOutput.internalBinaryWrite(message.output.textRerank, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

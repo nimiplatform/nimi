@@ -1610,6 +1610,18 @@ units:
         target: definition.nimi.platform.core-protocol.capability-governance
       - type: applies_to
         target: definition.nimi.runtime.ai-provider.vision-locate-contract
+  - id: rule.nimi.platform.core-protocol.document-reranking-admission
+    kind: rule
+    title: Admit document reranking to the capability catalog
+    modality: must
+    statement: The Platform catalog identifies document reranking as text.rerank. Apps configure it independently and consume the Runtime-owned query, candidate and score contract through admitted implementations.
+    condition: Whenever document reranking is cataloged, configured or requested.
+    failure: Reject incomplete catalog entries and unconfigured or unsupported execution without substituting embedding similarity or generated text for a model ranking.
+    relations:
+      - type: applies_to
+        target: definition.nimi.platform.core-protocol.capability-catalog
+      - type: applies_to
+        target: definition.nimi.runtime.ai-provider.document-reranking
   - id: rule.nimi.platform.core-protocol.p-capcat-007
     kind: rule
     title: P-CAPCAT-007 text decide capability admission

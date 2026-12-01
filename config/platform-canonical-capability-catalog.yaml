@@ -114,6 +114,24 @@ capabilities:
       revocation: memory-policy-or-route-owner
       auditSource: runtime-memory-evidence
     source_rule: P-CAPCAT-001
+  - capabilityId: text.rerank
+    section: embed
+    editorKind: null
+    sourceRef:
+      table: provider-capabilities
+      capability: text.rerank
+    i18nKeys:
+      title: AIConfig.capability.textRerank.title
+      subtitle: AIConfig.capability.textRerank.subtitle
+      detail: AIConfig.capability.textRerank.detail
+    runtimeEvidenceClass: job
+    governance:
+      owner: runtime-text-route
+      dataMovement: cloud-by-selected-route
+      retention: runtime-scenario-job-policy
+      revocation: route-or-connector-owner
+      auditSource: runtime-scenario-job-evidence
+    source_rule: P-CAPCAT-001
   - capabilityId: audio.synthesize
     section: tts
     editorKind: audio-synthesize

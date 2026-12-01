@@ -13,19 +13,9 @@ import (
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.cohere5-native-embedding
 func (b *Backend) EmbedCohereV2(ctx context.Context, model string, inputs []string, dimensions *uint32, purpose runtimev1.TextEmbedPurpose) ([]*structpb.ListValue, *runtimev1.UsageStats, error) {
-	base := strings.TrimRight(b.baseURL, "/")
-	switch {
-	// Backend construction already removes a trailing /v1 from the captured
-	// endpoint. Preserve any explicit gateway prefix while changing protocol.
-	case strings.HasSuffix(base, "/compatibility"):
-		base = strings.TrimSuffix(base, "/compatibility") + "/v2"
-	case strings.HasSuffix(base, "/v2"):
-	default:
-		parsed, err := url.Parse(base)
-		if err != nil || parsed.Path != "" {
-			return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN)
-		}
-		base += "/v2"
+	base, err := b.cohereV2Base()
+	if err != nil {
+		return nil, nil, err
 	}
 	inputType := "search_document"
 	if purpose == runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_QUERY {
@@ -73,4 +63,22 @@ func (b *Backend) EmbedCohereV2(ctx context.Context, model string, inputs []stri
 		}
 	}
 	return vectors, usage, nil
+}
+
+func (b *Backend) cohereV2Base() (string, error) {
+	base := strings.TrimRight(b.baseURL, "/")
+	switch {
+	// Backend construction already removes a trailing /v1 from the captured
+	// endpoint. Preserve any explicit gateway prefix while changing protocol.
+	case strings.HasSuffix(base, "/compatibility"):
+		base = strings.TrimSuffix(base, "/compatibility") + "/v2"
+	case strings.HasSuffix(base, "/v2"):
+	default:
+		parsed, err := url.Parse(base)
+		if err != nil || parsed.Path != "" {
+			return "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN)
+		}
+		base += "/v2"
+	}
+	return base, nil
 }

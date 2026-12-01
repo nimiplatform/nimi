@@ -15,9 +15,10 @@ func TestListScenarioProfiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list scenario profiles: %v", err)
 	}
-	if len(resp.GetProfiles()) != 19 {
-		t.Fatalf("expected 19 scenario profiles, got %d", len(resp.GetProfiles()))
+	if len(resp.GetProfiles()) != 20 {
+		t.Fatalf("expected 20 scenario profiles, got %d", len(resp.GetProfiles()))
 	}
+	var foundRerank bool
 	var foundTextGenerate bool
 	var foundImageGenerate bool
 	var foundWorldGenerate bool
@@ -25,6 +26,11 @@ func TestListScenarioProfiles(t *testing.T) {
 	var foundMusicTranscription bool
 	for _, profile := range resp.GetProfiles() {
 		switch profile.GetScenarioType() {
+		case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_RERANK:
+			foundRerank = true
+			if modes := profile.GetSupportedExecutionModes(); len(modes) != 1 || modes[0] != runtimev1.ExecutionMode_EXECUTION_MODE_SYNC {
+				t.Fatalf("rerank modes: %v", modes)
+			}
 		case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_UPSCALE, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE:
 			if modes := profile.GetSupportedExecutionModes(); len(modes) != 1 || modes[0] != runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB {
 				t.Fatalf("super-resolution must be async-job-only: %v", modes)
@@ -62,6 +68,10 @@ func TestListScenarioProfiles(t *testing.T) {
 			}
 		}
 	}
+	if !foundRerank {
+		t.Fatal("missing document reranking profile")
+	}
+
 	if !foundTextGenerate {
 		t.Fatalf("text generate profile not found")
 	}

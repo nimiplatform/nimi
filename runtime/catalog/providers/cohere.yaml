@@ -1,6 +1,6 @@
 version: 1
 provider: cohere
-catalog_version: 2026-11-04-cohere-embed5
+catalog_version: 2026-12-02-cohere-rerank
 inventory_mode: static_source
 default_text_model: command-a-plus-05-2026
 models:
@@ -137,6 +137,23 @@ models:
       note: Cohere Embed v4 documentation.
     embedding:
       dimension: 1536
+  - model_id: rerank-v5.0-pro
+    provider: cohere
+    model_type: rerank
+    updated_at: unknown
+    capabilities:
+      - text.rerank
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-04-18
+      notes: Cohere pricing varies by model family and account plan.
+    source_ref:
+      url: https://docs.cohere.com/v2/reference/rerank
+      retrieved_at: 2026-12-02
+      note: Native v2 document reranking and original candidate indices.
 voices: []
 selection_profiles:
   - provider: cohere

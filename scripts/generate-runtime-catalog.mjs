@@ -67,6 +67,7 @@ const canonicalModelCapabilities = new Set([
   'audio.separate',
   'text.annotate',
   'text.decide',
+  'text.rerank',
   'music.generate',
   'music.transcribe',
   'audio.voice.convert',

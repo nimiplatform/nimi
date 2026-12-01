@@ -32,7 +32,7 @@ func (s *Service) ExecuteScenario(ctx context.Context, req *runtimev1.ExecuteSce
 	}
 	defaultTimeout := defaultGenerateTimeout
 	switch req.GetScenarioType() {
-	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED:
+	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_RERANK:
 		defaultTimeout = defaultEmbedTimeout
 	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_DECIDE:
 		defaultTimeout = defaultDecideTimeout
@@ -58,6 +58,8 @@ func (s *Service) ExecuteScenario(ctx context.Context, req *runtimev1.ExecuteSce
 		response, executionErr = executeTextGenerateScenario(ctx, s, req, ignored)
 	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED:
 		response, executionErr = executeTextEmbedScenario(ctx, s, req, ignored)
+	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_RERANK:
+		response, executionErr = s.executeTextRerank(ctx, req, ignored)
 	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_DECIDE:
 		response, executionErr = executeTextDecideScenario(ctx, s, req, ignored)
 	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE:
@@ -80,6 +82,7 @@ func (s *Service) ListScenarioProfiles(_ context.Context, _ *runtimev1.ListScena
 	}{
 		{runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE, "Text generation"},
 		{runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED, "Text embedding"},
+		{runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_RERANK, "Document reranking"},
 		{runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE, "Language analysis"},
 		{runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_DECIDE, "Decisions"},
 		{runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, "Image generation"},

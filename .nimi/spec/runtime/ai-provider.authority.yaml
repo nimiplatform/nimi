@@ -1718,6 +1718,22 @@ units:
         target: definition.nimi.runtime.ai-provider.capability-execution-composition-plane
       - type: applies_to
         target: definition.nimi.runtime.ai-provider.multimodal-provider-plane
+  - id: definition.nimi.runtime.ai-provider.document-reranking
+    kind: definition
+    title: Document reranking
+    meaning: A synchronous model capability that scores each submitted text candidate against the same query and returns the ranked candidates by their original input positions.
+  - id: rule.nimi.runtime.ai-provider.document-reranking
+    kind: rule
+    title: Document reranking preserves the identity of every candidate
+    modality: must
+    statement: Runtime executes text.rerank against the captured reranking implementation for one query and an ordered list of candidate texts, and returns one finite relevance score and original zero-based index for every candidate in descending relevance order. Equal texts at different indices remain distinct. The caller owns document identities, score thresholds and display.
+    condition: When an App requests model-based document reranking.
+    failure: Reject empty input, unsupported routes or implementations and incomplete, repeated, out-of-range or invalid provider results without publishing a successful ranking.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.ai-provider.capability-execution-composition-plane
+      - type: applies_to
+        target: definition.nimi.runtime.ai-provider.document-reranking
   - id: rule.nimi.runtime.ai-provider.embedding-output-contract
     kind: rule
     title: Embedding output dimensions are verified and captured before execution

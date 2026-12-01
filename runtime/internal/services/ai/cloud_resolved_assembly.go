@@ -25,6 +25,7 @@ const (
 	cloudResolvedRequestText          = "text.generate"
 	cloudResolvedRequestEmbed         = "text.embed"
 	cloudResolvedRequestDecide        = "text.decide"
+	cloudResolvedRequestRerank        = "text.rerank"
 	cloudResolvedRequestMedia         = "media"
 	cloudResolvedRequestVoiceWorkflow = "voice.create"
 )
@@ -180,7 +181,7 @@ func validateCloudResolvedAssemblyDraft(assembly *cloudResolvedAssembly) error {
 		return fmt.Errorf("Cloud ResolvedAssembly version is invalid")
 	}
 	switch assembly.RequestKind {
-	case cloudResolvedRequestText, cloudResolvedRequestEmbed, cloudResolvedRequestDecide, cloudResolvedRequestMedia, cloudResolvedRequestVoiceWorkflow:
+	case cloudResolvedRequestText, cloudResolvedRequestEmbed, cloudResolvedRequestDecide, cloudResolvedRequestRerank, cloudResolvedRequestMedia, cloudResolvedRequestVoiceWorkflow:
 	default:
 		return fmt.Errorf("Cloud ResolvedAssembly request kind is invalid")
 	}
@@ -194,7 +195,7 @@ func validateCloudResolvedAssemblyDraft(assembly *cloudResolvedAssembly) error {
 	if assembly.RequestKind == cloudResolvedRequestEmbed && assembly.ExecutionMode != runtimev1.ExecutionMode_EXECUTION_MODE_SYNC {
 		return fmt.Errorf("Cloud embedding ResolvedAssembly execution mode is invalid")
 	}
-	if assembly.RequestKind == cloudResolvedRequestDecide && assembly.ExecutionMode != runtimev1.ExecutionMode_EXECUTION_MODE_SYNC {
+	if (assembly.RequestKind == cloudResolvedRequestDecide || assembly.RequestKind == cloudResolvedRequestRerank) && assembly.ExecutionMode != runtimev1.ExecutionMode_EXECUTION_MODE_SYNC {
 		return fmt.Errorf("Cloud decision ResolvedAssembly execution mode is invalid")
 	}
 	if assembly.RequestKind == cloudResolvedRequestVoiceWorkflow && assembly.ExecutionMode != runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB {
@@ -230,6 +231,8 @@ func validateCloudResolvedAssemblyDraft(assembly *cloudResolvedAssembly) error {
 		expectedRequestKind = cloudResolvedRequestEmbed
 	case aicapabilities.TextDecide:
 		expectedRequestKind = cloudResolvedRequestDecide
+	case aicapabilities.TextRerank:
+		expectedRequestKind = cloudResolvedRequestRerank
 	case capabilitydriver.VoiceCreateContract:
 		expectedRequestKind = cloudResolvedRequestVoiceWorkflow
 	}
@@ -329,6 +332,12 @@ func validateCloudResolvedAssemblyRequest(assembly *cloudResolvedAssembly, provi
 				return fmt.Errorf("Cloud embedding ResolvedAssembly request contains an empty input")
 			}
 		}
+	case cloudResolvedRequestRerank:
+		request := &runtimev1.TextRerankScenarioSpec{}
+		if err := unmarshal.Unmarshal(assembly.Request, request); err != nil {
+			return err
+		}
+		return validateRerankSpec(request)
 	case cloudResolvedRequestDecide:
 		request := &runtimev1.TextDecideScenarioSpec{}
 		// Admission enforced the public limits; stored records are checked structurally.

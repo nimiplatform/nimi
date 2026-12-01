@@ -1,3 +1,4 @@
+import { parseNimiAppRerankOutput } from '@nimiplatform/kit/core/sdk-contract';
 import { RuntimeReasonCode, validateNimiAppTextConfigCapture, type NimiLocalAppClient } from '@nimiplatform/kit/core/sdk-contract';
 import { projectNimiLocalAppConversationMessageReadResult, validateNimiLocalAppConversationQuoteInput } from '@nimiplatform/kit/core/sdk-contract';
 import { isIntegrationOwnerReasonMetadata } from './integration-owner-errors.js';
@@ -2522,6 +2523,9 @@ async function invokeScenarioExecute(
     });
     if (!items.some((item) => item.type === 'text' || item.type === 'tool-call') || (output.finishReason === 'tool-calls' && ids.size === 0)) throw untrustedRuntimeError();
     return Object.freeze({ output: Object.freeze({ type: 'text-generate', items: Object.freeze(items), finishReason: String(output.finishReason), ...(output.usage === undefined ? {} : { usage: validateTokenUsage(output.usage) }) }), traceId });
+  }
+  if (output.type === 'text-rerank') {
+    try { return Object.freeze({ output: parseNimiAppRerankOutput(output), traceId }); } catch { throw untrustedRuntimeError(); }
   }
   if (output.type === 'text-embed') {
     if (!hasExactKeys(output, ['type', 'vectors', 'spaceId', ...(output.usage !== undefined ? ['usage'] : [])]) || !Array.isArray(output.vectors)

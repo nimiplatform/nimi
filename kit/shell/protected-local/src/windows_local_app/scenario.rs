@@ -98,6 +98,12 @@ pub(super) async fn execute(
         _ => {}
     }
     let output = match response.output.ok_or_else(untrusted)? {
+        ExecuteOutput::TextRerank(value) => {
+            let results: Vec<_> = value.results.into_iter().map(|row| json!({
+                "index": row.index, "relevanceScore": row.relevance_score
+            })).collect();
+            json!({"type": "text-rerank", "results": results})
+        }
         ExecuteOutput::TextEmbed(value) => project_embedding_output(value)?,
         ExecuteOutput::TextGenerate(value) => text_behavior::project_output(value)?,
         ExecuteOutput::TextDecide(value) => {
@@ -534,6 +540,19 @@ fn parse_execute_spec(value: JsonValue) -> Result<ExecuteSpec, LocalAppOperation
             object.remove("type");
             let input: LocalAppTextTurnRequest = serde_json::from_value(JsonValue::Object(object)).map_err(|_| invalid_payload())?;
             Ok(ExecuteSpec::TextGenerate(text_behavior::request(input)?))
+        }
+        "text-rerank" => {
+            allowed_keys(&object, &["type", "query", "documents"], &["type", "query", "documents"])?;
+            let query = string_field(&object, "query")?.to_owned();
+            let values = field(&object, "documents")?.as_array().ok_or_else(invalid_payload)?;
+            if query.trim().is_empty() || !(1..=1000).contains(&values.len()) {
+                return Err(invalid_payload());
+            }
+            let documents = values.iter().map(|value| {
+                value.as_str().filter(|text| !text.trim().is_empty())
+                    .map(str::to_owned).ok_or_else(invalid_payload)
+            }).collect::<Result<Vec<_>, _>>()?;
+            Ok(ExecuteSpec::TextRerank(crate::generated::TextRerankScenarioSpec { query, documents }))
         }
         "text-embed" => {
             allowed_keys(&object, &["type", "inputs", "dimensions", "purpose"], &["type", "inputs"])?;
@@ -2676,6 +2695,14 @@ mod tests {
         assert!(project_artifacts(vec![invalid]).is_err());
         let mut image = audio(1); image.mime_type = "image/png".to_string();
         assert!(project_artifacts(vec![image]).is_err());
+    }
+
+    #[test]
+    fn rerank_preserves_query_and_document_whitespace() {
+        let input = json!({"type": "text-rerank", "query": " 北京 ", "documents": ["  重复\n", "  重复\n"]});
+        assert!(matches!(parse_execute_spec(input), Ok(ExecuteSpec::TextRerank(spec))
+            if spec.query == " 北京 " && spec.documents == ["  重复\n", "  重复\n"]));
+        assert!(parse_execute_spec(json!({"type": "text-rerank", "query": "北京", "documents": [" \n"]})).is_err());
     }
 
     #[test]

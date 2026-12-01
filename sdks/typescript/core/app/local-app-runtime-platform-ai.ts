@@ -1,3 +1,4 @@
+import { parseNimiAppRerankSpec, parseNimiAppRerankOutput, type NimiAppRerankSpec, type NimiAppRerankOutput } from './local-app-rerank.js';
 import { validateNimiLocalAppVoiceConvertSpec, validateNimiLocalAppVoiceConversion, runtimeVoiceConvertSpec, localVoiceConvertSpec, localVoiceConversion, runtimeVoiceConversion, type NimiLocalAppVoiceConvertSpec, type NimiLocalAppVoiceConversion } from './local-app-voice-convert.js';
 import { validateNimiLocalAppMusicTranscribeSpec, validateNimiLocalAppMusicTranscription, runtimeMusicTranscribeSpec, localMusicTranscribeSpec, localMusicTranscription, runtimeMusicTranscription, type NimiLocalAppMusicTranscribeSpec, type NimiLocalAppMusicTranscription } from './local-app-music-transcription.js';
 import { validateNimiLocalAppMusicGenerateSpec, validateNimiLocalAppMusicGeneration, runtimeMusicGenerateSpec, localMusicGenerateSpec, localMusicGeneration, runtimeMusicGeneration, type NimiLocalAppMusicGenerateSpec, type NimiLocalAppMusicGeneration } from './local-app-music.js';
@@ -140,6 +141,7 @@ export type NimiLocalAppImageGenerateSpec = {
 
 export type NimiLocalAppScenarioExecuteSpec =
   | (NimiLocalAppTextTurnInput & { readonly type: 'text-generate' })
+  | NimiAppRerankSpec
   | { readonly type: 'text-embed'; readonly inputs: readonly string[]; readonly dimensions?: number; readonly purpose?: 'retrieval-document' | 'retrieval-query' }
   | NimiLocalAppTextDecideSpec;
 
@@ -356,6 +358,7 @@ export type NimiLocalAppTextDecideResult = {
 
 export type NimiLocalAppScenarioExecuteResult =
   | { readonly output: { readonly type: 'text-generate'; readonly items: readonly NimiLocalAppTextOutputItem[]; readonly finishReason: 'stop' | 'length' | 'tool-calls' | 'content-filter'; readonly usage?: NimiUsage }; readonly traceId: string }
+  | { readonly output: NimiAppRerankOutput; readonly traceId: string }
   | { readonly output: { readonly type: 'text-embed'; readonly vectors: readonly (readonly number[])[]; readonly spaceId: string; readonly usage?: NimiUsage }; readonly traceId: string }
   | NimiLocalAppTextDecideResult;
 
@@ -631,7 +634,7 @@ export function createNimiLocalAppAIConsumptionClient(
           call,
           (shellOptions) => shell.scenario.execute(prepared.shellSpec, shellOptions),
           (value) => {
-            const projected = projectScenarioExecute(value, prepared.decide);
+            const projected = projectScenarioExecute(value, prepared.decide, prepared.shellSpec.type === 'text-rerank' ? prepared.shellSpec.documents.length : undefined);
             if (prepared.shellSpec.type === 'text-generate' && projected.output.type === 'text-generate'
               && prepared.shellSpec.reasoning?.presentation !== 'summary' && projected.output.items.some((item) => item.type === 'reasoning-summary')) localAppProjectionError('unrequested reasoning summary');
             if (prepared.shellSpec.type === 'text-embed') {
@@ -1006,6 +1009,9 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
       boundedContent(record.query, 'Locate query', 8 * 1024);
       if (record.geometry !== 'box' && record.geometry !== 'point') invalidAIInput('Locate geometry');
       break;
+    case 'text-rerank':
+      if (!execute) invalidAIInput('text-rerank requires synchronous execution');
+      return parseNimiAppRerankSpec(record) as T;
     case 'text-embed':
       if (!execute) invalidAIInput('text-embed is not an async Job spec');
       assertExactKeys(record, ['type', 'inputs', 'dimensions', 'purpose'], 'text embed spec');
@@ -1510,12 +1516,15 @@ function projectTextTurnEvent(value: unknown): NimiLocalAppTextTurnEvent {
 function projectScenarioExecute(
   value: unknown,
   decide?: NimiLocalAppTextDecideShellSpec,
+  rerankCount?: number,
 ): NimiLocalAppScenarioExecuteResult {
   const record = asRecord(value);
   assertExactProjectionKeys(record, ['output', 'traceId'], 'scenario execute');
   const output = asRecord(record.output);
   if (!output) localAppProjectionError('scenario execute output');
   const traceId = boundedProjectionText(record.traceId, 'scenario execute traceId', 512);
+  if ((output.type === 'text-rerank') !== (rerankCount !== undefined)) localAppProjectionError('scenario execute output type');
+  if (rerankCount !== undefined) return Object.freeze({ output: parseNimiAppRerankOutput(output, rerankCount), traceId });
   if ((output.type === 'text-decide') !== Boolean(decide)) localAppProjectionError('scenario execute output type');
   if (decide) {
     return Object.freeze({ output: validateNimiLocalAppTextDecideOutput(output, decide), traceId });
@@ -1972,6 +1981,7 @@ function projectTokenUsage(value: unknown): NimiUsage {
 
 function runtimeExecuteRequest(spec: NimiLocalAppScenarioExecuteShellSpec, timeoutMs: number): ExecuteLocalAppScenarioRequest {
   if (spec.type === 'text-generate') return { spec: { oneofKind: 'textGenerate', textGenerate: runtimeTextTurnRequest(spec) }, timeoutMs };
+  if (spec.type === 'text-rerank') return { spec: { oneofKind: 'textRerank', textRerank: { query: spec.query, documents: [...spec.documents] } }, timeoutMs };
   if (spec.type === 'text-embed') {
     return { spec: { oneofKind: 'textEmbed', textEmbed: { inputs: [...spec.inputs], purpose: spec.purpose === 'retrieval-document' ? TextEmbedPurpose.RETRIEVAL_DOCUMENT : spec.purpose === 'retrieval-query' ? TextEmbedPurpose.RETRIEVAL_QUERY : TextEmbedPurpose.UNSPECIFIED, ...(spec.dimensions !== undefined ? { dimensions: spec.dimensions } : {}) } }, timeoutMs };
   }
@@ -2244,6 +2254,8 @@ function projectRuntimeScenarioExecuteResponse(response: ExecuteLocalAppScenario
   switch (response.output.oneofKind) {
     case 'textGenerate':
       return { output: { type: 'text-generate', items: toNimiTextOutputItems(response.output.textGenerate.items).map(modelTextOutputToLocalApp), finishReason: runtimeFinishReason(response.output.textGenerate.finishReason), ...(response.output.textGenerate.usage ? { usage: runtimeTokenUsage(response.output.textGenerate.usage) } : {}) }, traceId: response.traceId };
+    case 'textRerank':
+      return { output: { type: 'text-rerank', results: response.output.textRerank.results }, traceId: response.traceId };
     case 'textEmbed':
       return {
         output: {

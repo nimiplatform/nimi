@@ -1,6 +1,6 @@
 schema_version: 3
 provider: cohere
-catalog_version: 2026-11-04-cohere-embed5
+catalog_version: 2026-12-02-cohere-rerank
 generated_target: runtime/catalog/providers/cohere.yaml
 runtime:
   inventory_mode: static_source
@@ -32,6 +32,10 @@ sources:
     url: https://docs.cohere.com/reference/embed
     retrieved_at: 2026-11-04
     note: Native POST /v2/embed accepts typed inputs, required search_document/search_query input_type, output_dimension, float embeddings and truncate NONE.
+  - source_id: cohere_rerank_v2
+    url: https://docs.cohere.com/v2/reference/rerank
+    retrieved_at: 2026-12-02
+    note: Native v2 document reranking and original candidate indices.
   - source_id: cohere_models_doc
     url: https://docs.cohere.com/docs/models
     retrieved_at: 2026-07-20
@@ -176,3 +180,8 @@ models:
       as_of: 2026-04-18
       notes: Current Cohere embedding model with multimodal embedding support. Per 1M tokens.
     source_ids: [cohere_embed_doc, cohere_embed_v4_changelog, cohere_models_doc]
+
+  - model_id: rerank-v5.0-pro
+    model_type: rerank
+    capabilities: [text.rerank]
+    source_ids: [cohere_rerank_v2]

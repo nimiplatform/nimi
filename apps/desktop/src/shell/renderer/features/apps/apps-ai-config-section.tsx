@@ -59,6 +59,10 @@ export const CAPABILITY_COPY_KEYS: Readonly<Record<string, {
     label: 'Apps.aiConfig.capability.textAnnotate.label',
     description: 'Apps.aiConfig.capability.textAnnotate.description',
   },
+  'text.rerank': {
+    label: 'Apps.aiConfig.capability.textRerank.label',
+    description: 'Apps.aiConfig.capability.textRerank.description',
+  },
   'text.decide': {
     label: 'Apps.aiConfig.capability.textDecide.label',
     description: 'Apps.aiConfig.capability.textDecide.description',
