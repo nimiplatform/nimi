@@ -462,23 +462,38 @@ export async function serveHostedWeb(request, env, context) {
       request.headers.get('Sec-Fetch-Mode') === 'navigate' ||
       request.headers.get('Accept')?.includes('text/html')) &&
     !/\.[^/]+$/u.test(file.split('/').at(-1));
-  if (navigation || !file) file = 'index.html';
+  const page = navigation && file ? file : null;
+  if (page) file = page.endsWith('/') ? page + 'index.html' : page + '.html';
+  if (!file) file = 'index.html';
+  const isolated = env.NIMI_ISOLATED_WEB_APPS?.split(',').includes(row.app_id);
   const cache = versioned && request.method === 'GET' ? globalThis.caches?.default : null;
-  const cacheKey = new Request(url.origin + '/_cache/' + release.digest + '/' + file);
+  const cacheKey = new Request(url.origin + (isolated ? '/_cache-isolated/' : '/_cache/') + release.digest + '/' + file);
   if (cache) {
     const hit = await cache.match(cacheKey);
     if (hit) return hit;
   }
-  const object =
-    request.method === 'HEAD'
-      ? await env.ASSETS_BUCKET.head(key + file)
-      : await env.ASSETS_BUCKET.get(key + file);
+  const read = name => request.method === 'HEAD'
+    ? env.ASSETS_BUCKET.head(key + name)
+    : env.ASSETS_BUCKET.get(key + name);
+  let object = await read(file);
+  if (!object && page) {
+    // The canonical slash keeps relative links in directory and flat exports working.
+    const directory = page.endsWith('/');
+    const alternate = directory ? page.slice(0, -1) + '.html' : page + '/index.html';
+    if (await env.ASSETS_BUCKET.head(key + alternate)) {
+      url.pathname = directory ? url.pathname.replace(/(?:\/|%2f)$/iu, '') : url.pathname + '/';
+      return new Response(null, { status: 307, headers: { Location: url.href, 'Cache-Control': 'no-store' } });
+    }
+    file = 'index.html';
+    object = await read(file);
+  }
   if (!object) return error(404, 'not_found');
   const response = new Response(request.method === 'HEAD' ? null : object.body, {
     headers: {
       'Content-Type': types[file.split('.').at(-1)] ?? 'application/octet-stream',
       'Cache-Control': versioned ? 'public, max-age=31536000, immutable' : 'no-cache',
       ETag: object.httpEtag,
+      ...(isolated ? { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } : {}),
       'X-Nimi-Web-Version': version,
       'X-Nimi-Web-Digest': release.digest,
       'X-Content-Type-Options': 'nosniff',

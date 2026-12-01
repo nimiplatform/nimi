@@ -33,7 +33,7 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
           compatibilityDate: '2026-08-01',
           d1Databases: ['DB'],
           r2Buckets: ['ASSETS_BUCKET'],
-          bindings: { NIMI_REALM_URL: 'https://realm.example' },
+          bindings: { NIMI_REALM_URL: 'https://realm.example', NIMI_ISOLATED_WEB_APPS: 'test.alpha' },
           outboundService(request) {
             assert.equal(request.headers.get('cookie'), null);
             const origin = 'https://alpha.nimi.xyz';
@@ -93,6 +93,8 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
     const info = { app_id: id, client_id: id + '.web', version };
     const zip = writeNimiAppArchive([
       { name: 'index.html', bytes: 'entry-' + slug + '-' + version },
+      { name: 'reader.html', bytes: 'reader-' + slug + '-' + version },
+      { name: 'guide/index.html', bytes: 'guide-' + slug + '-' + version },
       { name: 'nimi-web-bundle.json', bytes: JSON.stringify(info) },
       { name: '_releases/' + version + '/assets/lazy.js', bytes: slug + '-' + version },
     ]);
@@ -175,6 +177,28 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
     await (await get('https://alpha.nimi.xyz/deep/link', { headers: { Accept: 'text/html' } })).text(),
     'entry-alpha-1.0.0',
   );
+  const reader = await get('https://alpha.nimi.xyz/reader?book=1', { headers: { Accept: 'text/html' } });
+  assert.equal(await reader.text(), 'reader-alpha-1.0.0');
+  assert.equal(reader.headers.get('Cross-Origin-Opener-Policy'), 'same-origin');
+  assert.equal(reader.headers.get('Cross-Origin-Embedder-Policy'), 'require-corp');
+  for (const [requested, canonical, content] of [
+    ['/guide', '/guide/', 'guide-alpha-1.0.0'],
+    ['/reader/', '/reader', 'reader-alpha-1.0.0'],
+  ]) {
+    const headers = { Accept: 'text/html' };
+    const redirect = await get('https://alpha.nimi.xyz' + requested + '?book=1', { headers, redirect: 'manual' });
+    assert.equal(redirect.status, 307);
+    const location = redirect.headers.get('Location');
+    assert.equal(location, 'https://alpha.nimi.xyz' + canonical + '?book=1');
+    assert.equal(await (await get(location, { headers })).text(), content);
+  }
+  const legacy = await get('https://beta.nimi.xyz/reader', { headers: { Accept: 'text/html' } });
+  assert.equal(legacy.headers.get('Cross-Origin-Opener-Policy'), null);
+  assert.equal(legacy.headers.get('Cross-Origin-Embedder-Policy'), null);
+  assert.equal(reader.headers.get('Content-Security-Policy'), legacy.headers.get('Content-Security-Policy'));
+  const readerHead = await get('https://alpha.nimi.xyz/reader', { method: 'HEAD', headers: { Accept: 'text/html' } });
+  assert.equal(readerHead.headers.get('ETag'), reader.headers.get('ETag'));
+  assert.equal(await readerHead.text(), '');
   const lazy = '/_releases/1.0.0/assets/lazy.js';
   assert.equal(await (await get('https://alpha.nimi.xyz' + lazy)).text(), 'alpha-1.0.0');
   assert.equal(await (await get('https://beta.nimi.xyz' + lazy)).text(), 'beta-1.0.0');

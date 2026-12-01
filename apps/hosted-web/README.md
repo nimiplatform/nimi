@@ -4,6 +4,8 @@ The platform Worker serves reviewed static releases at `https://<slug>.nimi.xyz`
 
 Public storefront images are served at `https://media.nimi.ai/<app_id>/<filename>`. The Worker checks product visibility and suspension before reading the object. Clients can load originals or published WebP renditions anonymously and revalidate them with an ETag.
 
+For an App that uses shared WebAssembly memory, include its exact App ID in the comma-separated `NIMI_ISOLATED_WEB_APPS` environment variable when generating the Worker configuration. The gateway sends `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` for those Apps. Their cross-origin subresources must support CORS or CORP, and popup flows must tolerate opener isolation. An empty list preserves the default headers.
+
 ## Publish the v2 storefront
 
 Run **Publish reviewed Web apps** on `main` with `run_migration=true` to add the v2 D1 tables and indexes. The storefront job reads `projections/catalog/v2/` from the approved Registry commit, verifies the independent presentation releases, uploads their images and then selects the complete catalog revision. Before the Registry supplies those projections, the job continues publishing the existing directory.
