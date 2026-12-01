@@ -831,8 +831,9 @@ function UtopiaApp() {
 }
 
 const rootElement = document.getElementById('root');
-if (rootElement) {
-  createRoot(rootElement).render(
+export const mountedUtopiaRoot = rootElement ? createRoot(rootElement) : null;
+if (mountedUtopiaRoot) {
+  mountedUtopiaRoot.render(
     <React.StrictMode>
       <NimiThemeProvider accentPack="nimi-accent">
         <NimiMotionProvider>

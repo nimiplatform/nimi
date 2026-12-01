@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { createRequire } from 'node:module';
+import { createRequire, registerHooks } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+
+registerHooks({
+  load(url, context, nextLoad) {
+    if (url.endsWith('.css')) {
+      return { format: 'module', shortCircuit: true, source: 'export default "";' };
+    }
+    return nextLoad(url, context);
+  },
+});
 
 import type { NimiLocalAppClient } from '@nimiplatform/sdk';
 import type { NimiAIConfigOptionsQuery, NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
@@ -36,6 +45,7 @@ for (const name of [
   'getComputedStyle',
   'requestAnimationFrame',
   'cancelAnimationFrame',
+  'localStorage',
 ]) {
   if (name in dom.window) {
     Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
@@ -65,7 +75,6 @@ const { act } = React;
 const { createRoot } = await import('react-dom/client');
 
 const { NimiMotionProvider, NimiThemeProvider, TooltipProvider } = await import('@nimiplatform/kit/ui');
-const { NimiAppChrome } = await import('@nimiplatform/kit/ui/app-chrome');
 
 const { validateUtopiaBundleParts } = await import('../src/domain/bundle-validator.js');
 const {
@@ -571,55 +580,190 @@ test('OBS-028(d): RelocationAndPackDrawer renders visible close button, opaque s
   }
 });
 
-test('OBS-028(b-tooltip) & W0-06 Option A + main.tsx Escape guard contract: persistent chrome without sidebar toggle tooltip', async () => {
-  // 1. Live NimiAppChrome render with Utopia's exact props keeps persistent header without sidebar toggle button/tooltip
+test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Escape guard, and focus return', async () => {
+  const seaside = await loadBuiltinPack('seaside-island');
+  const snapshot: NimiUtopiaSnapshot = {
+    ...createZeroModelSnapshot(seaside),
+    revision: '1',
+  };
+
+  const prevElectronTest = (globalThis as Record<string, unknown>).__NIMI_ELECTRON_TEST__;
+  const prevFetch = globalThis.fetch;
+  const origSetInterval = window.setInterval.bind(window);
+  const origClearInterval = window.clearInterval.bind(window);
+  const trackedIntervals = new Set<number>();
+
+  window.setInterval = ((...args: Parameters<typeof window.setInterval>) => {
+    const id = origSetInterval(...args);
+    trackedIntervals.add(id);
+    return id;
+  }) as typeof window.setInterval;
+  window.clearInterval = ((id?: number) => {
+    if (id !== undefined) trackedIntervals.delete(id);
+    origClearInterval(id);
+  }) as typeof window.clearInterval;
+
+  Object.defineProperty(globalThis, '__NIMI_ELECTRON_TEST__', {
+    configurable: true,
+    value: {
+      invoke: async (command: string, payload?: Record<string, unknown>) => {
+        if (command === 'nimi.shell.localApp.agentUtopiaSnapshot') {
+          return snapshot;
+        }
+        if (command === 'nimi.shell.localApp.aiConfigGet') {
+          return {
+            revision: 'rev-ai-0',
+            config: null,
+            effectiveSelections: [],
+          };
+        }
+        if (command === 'nimi.shell.localApp.aiConfigLocalOptions') {
+          const kind = typeof payload?.kind === 'string' ? payload.kind : 'local-loadouts';
+          return { kind, options: [], truncated: false };
+        }
+        if (command === 'nimi.shell.storage.readJson') {
+          throw Object.assign(new Error('not found'), { reasonCode: 'APP_STORAGE_ENTRY_NOT_FOUND' });
+        }
+        if (command === 'nimi.shell.storage.assetList') {
+          return { assets: [], nextCursor: '' };
+        }
+        return {};
+      },
+    },
+  });
+
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const rawUrl = typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.href
+        : input.url;
+    const match = /builtin-packs\/(.+)$/u.exec(rawUrl);
+    if (!match) {
+      return new Response('Not found', { status: 404 });
+    }
+    const targetPath = path.join(PUBLIC_PACKS_ROOT, match[1]!);
+    const bytes = await fs.readFile(targetPath);
+    return new Response(bytes, { status: 200 });
+  }) as typeof fetch;
+
   const container = document.getElementById('root')!;
   container.innerHTML = '';
-  const root = createRoot(container);
+  let mountedRoot: { unmount(): void } | null = null;
 
   try {
     await act(async () => {
-      root.render(
-        <NimiThemeProvider accentPack="nimi-accent">
-          <NimiMotionProvider>
-            <TooltipProvider>
-              <NimiAppChrome
-                metadata={{ name: 'NimiUtopia', version: '0.1.0' }}
-                locale="zh"
-              />
-            </TooltipProvider>
-          </NimiMotionProvider>
-        </NimiThemeProvider>,
-      );
+      const mainModule = await import('../src/main.js');
+      mountedRoot = mainModule.mountedUtopiaRoot;
     });
-    await flushMicrotasks();
+    await waitForCondition(
+      () => Boolean(container.querySelector('header.nimi-app-chrome'))
+        && Boolean(container.querySelector('.utopia-world-canvas-main')),
+      2000,
+    );
 
+    // 1. Real top-level main.tsx renders persistent NimiAppChrome without sidebar toggle button/tooltip
     const chromeHeader = container.querySelector('header.nimi-app-chrome') as HTMLElement | null;
     assert.ok(chromeHeader, 'persistent NimiAppChrome header must remain rendered (W0-06 Option A)');
     assert.equal(chromeHeader.getAttribute('aria-label'), 'NimiUtopia');
     assert.equal(container.querySelector('button[aria-label="隐藏侧栏"]'), null);
     assert.equal(container.querySelector('button[aria-label="显示侧栏"]'), null);
     assert.equal(container.querySelector('[data-nimi-icon="panel-left-collapsed"]'), null);
-  } finally {
+
+    // 2. Open the real floating parchment drawer on the "营造" (tuner) tab
+    const tunerNavBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.trim() === '营造',
+    ) as HTMLButtonElement | undefined;
+    assert.ok(tunerNavBtn, 'expected 营造 toolbar button in HorizonTopBar');
     await act(async () => {
-      root.unmount();
+      tunerNavBtn.click();
+    });
+    await waitForCondition(
+      () => Boolean(container.querySelector('aside.utopia-floating-drawer'))
+        && Array.from(container.querySelectorAll('button')).some((b) => b.textContent?.includes('配置模型路由')),
+      2000,
+    );
+
+    // 3. Open real Pack Library modal (packDrawerOpen) -> Escape closes modal, keeps drawer open, returns focus to trigger
+    const packLibraryTrigger = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.trim() === '展卷迁居',
+    ) as HTMLButtonElement | undefined;
+    assert.ok(packLibraryTrigger, 'expected 展卷迁居 trigger button in HorizonTopBar');
+    await act(async () => {
+      packLibraryTrigger.focus();
+      packLibraryTrigger.click();
+    });
+    await waitForCondition(() => Boolean(document.querySelector('[data-testid="utopia-pack-library-modal"]')), 2000);
+
+    const packModal = document.querySelector('[data-testid="utopia-pack-library-modal"]') as HTMLElement;
+    await act(async () => {
+      dispatchEscape(packModal);
+    });
+    await waitForCondition(() => document.querySelector('[data-testid="utopia-pack-library-modal"]') === null, 2000);
+    await flushMicrotasks();
+
+    assert.ok(
+      container.querySelector('aside.utopia-floating-drawer'),
+      'Escape closing Pack Library modal must NOT collapse the underlying Utopia floating drawer',
+    );
+    assert.equal(
+      document.activeElement,
+      packLibraryTrigger,
+      'Escape closing Pack Library modal must return focus to its trigger button',
+    );
+
+    // 4. Open real Model Config modal (configDrawerOpen via utopia:model-config-drawer-change) -> Escape closes modal, keeps drawer open, returns focus
+    const configTrigger = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('配置模型路由'),
+    ) as HTMLButtonElement | undefined;
+    assert.ok(configTrigger, 'expected 配置模型路由 button inside lazy tuner panel');
+    await act(async () => {
+      configTrigger.focus();
+      configTrigger.click();
+    });
+    await waitForCondition(() => Boolean(document.querySelector('[data-testid="utopia-model-config-modal"]')), 2000);
+
+    const configModal = document.querySelector('[data-testid="utopia-model-config-modal"]') as HTMLElement;
+    await act(async () => {
+      dispatchEscape(configModal);
+    });
+    await waitForCondition(() => document.querySelector('[data-testid="utopia-model-config-modal"]') === null, 2000);
+    await flushMicrotasks();
+
+    assert.ok(
+      container.querySelector('aside.utopia-floating-drawer'),
+      'Escape closing Model Config modal must NOT collapse the underlying Utopia floating drawer',
+    );
+    assert.equal(
+      document.activeElement,
+      configTrigger,
+      'Escape closing Model Config modal must return focus to the 配置模型路由 trigger',
+    );
+
+    // 5. Escape with no modal open now dismisses the real floating drawer
+    await act(async () => {
+      dispatchEscape(document.body);
+    });
+    await waitForCondition(() => container.querySelector('aside.utopia-floating-drawer') === null, 2000);
+  } finally {
+    if (mountedRoot) {
+      await act(async () => {
+        mountedRoot?.unmount();
+      });
+    }
+    container.innerHTML = '';
+    for (const id of trackedIntervals) {
+      origClearInterval(id);
+    }
+    trackedIntervals.clear();
+    window.setInterval = origSetInterval;
+    window.clearInterval = origClearInterval;
+    globalThis.fetch = prevFetch;
+    Object.defineProperty(globalThis, '__NIMI_ELECTRON_TEST__', {
+      configurable: true,
+      value: prevElectronTest,
     });
   }
-
-  // 2. Verify apps/utopia/src/main.tsx wires NimiAppChrome without sidebar prop and guards Escape against both modals
-  const mainSource = await fs.readFile(path.join(UTOPIA_ROOT, 'src/main.tsx'), 'utf8');
-  const chromeMatch = mainSource.match(/<NimiAppChrome[\s\S]*?\/>/);
-  assert.ok(chromeMatch, 'main.tsx must render <NimiAppChrome />');
-  assert.doesNotMatch(chromeMatch[0], /\bsidebar\s*=/, 'NimiAppChrome must omit sidebar prop to prevent overlapping 隐藏侧栏 (Cmd+B) tooltip');
-  assert.match(chromeMatch[0], /locale="zh"/);
-
-  assert.match(mainSource, /utopia:model-config-drawer-change/);
-  assert.match(mainSource, /\[configDrawerOpen,\s*setConfigDrawerOpen\]\s*=\s*useState\(false\)/);
-  assert.match(
-    mainSource,
-    /e\.key !== 'Escape'[\s\S]*?packDrawerOpen[\s\S]*?configDrawerOpen/,
-    'main.tsx window Escape listener must guard against both packDrawerOpen and configDrawerOpen',
-  );
-  // Preserve lazy code-splitting for DeterministicTunerPanel / NaturalLanguageTunerSection
-  assert.doesNotMatch(mainSource, /from '\.\/panels\/NaturalLanguageTunerSection\.js'/);
+  assert.equal(container.querySelector('header.nimi-app-chrome'), null);
+  assert.equal(container.querySelector('.utopia-world-canvas-main'), null);
 });

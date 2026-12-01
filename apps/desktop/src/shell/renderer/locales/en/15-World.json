@@ -15,14 +15,8 @@
     "showWorld": "Show {{name}}",
     "previous": "Previous world",
     "next": "Next world",
-    "previousTopic": "Previous in {{topic}}",
-    "nextTopic": "Next in {{topic}}",
     "exploreMore": "Explore more worlds",
-    "exploreDescription": "More remarkable worlds, waiting to be discovered",
-    "allWorlds": "All worlds",
-    "topicsEmpty": "No worlds in these topics yet. Explore all worlds below.",
-    "topicsError": "Some topics could not be loaded.",
-    "topicsOffline": "Only previously loaded topics are available offline."
+    "allWorlds": "All worlds"
   },
   "subtitle": "Browse world settings and discover sources",
   "searchPlaceholder": "Search worlds, themes, personas...",
@@ -30,21 +24,10 @@
   "searchByNameOrDescription": "Search worlds...",
   "loading": "Loading worlds...",
   "loadError": "Failed to load worlds",
-  "mainWorld": "Main World",
-  "subWorlds": "Creator Worlds",
   "searchResults": "Search Results",
   "noWorlds": "No public worlds",
   "noSearchResults": "No worlds found",
-  "syncedFromDesktop": "Synced from Desktop",
-  "primaryInstance": "Primary Instance",
-  "totalPlayers": "Total Players",
-  "averageSession": "Average Session",
-  "worldStability": "World Stability",
-  "totalAgent": "Total Characters",
   "time": "Time",
-  "worldScoring": "World Scoring",
-  "syncTicker": "World Time",
-  "chronoFlow": "Time Flow: {{value}}X",
   "header": {
     "kicker": "World Atlas",
     "description": "Public world backgrounds, rules, and source directories for choosing characters or personas."
@@ -55,9 +38,7 @@
       "subtitle": "Choose a world to explore its background, rules, and character sources."
     },
     "discoverMore": "Discover more worlds",
-    "countSummary": "{{value}} worlds · public world index",
     "worldCount": "{{value}} worlds",
-    "sourceDiscovery": "Source Discovery",
     "sourceCount": "{{value}} sources",
     "followed": {
       "title": "Worlds you follow",
@@ -73,24 +54,17 @@
       "unavailable": "Sign in to follow worlds."
     },
     "publicWorld": "Public world",
-    "emptySources": "Characters and personas appear here when this world has public sources.",
     "schemaTabs": {
       "overview": "Overview",
       "entities": "Entities",
       "characters": "Characters"
     },
     "entityKinds": "Entity Kinds",
-    "relationshipGraph": "Relationship Graph",
-    "worldCharacters": "World Characters",
-    "sourceBoundaryNote": "{{characters}} world-owned characters bind to WorldEntityCore; {{personas}} personas remain user-owned sources.",
-    "noEntityKinds": "No public entity kinds.",
-    "noRelationshipTypes": "No public relationship types.",
     "totalSources": "total",
     "sourceKinds": {
       "worldCharacter": "WorldCharacter",
       "persona": "Persona"
     },
-    "recentHighlights": "Recent Highlights",
     "categories": "World categories",
     "more": "More",
     "featured": {
@@ -101,43 +75,28 @@
     },
     "category": {
       "all": "All Worlds",
-      "trending": "Trending",
       "new": "New",
       "fantasy": "Fantasy",
-      "sci-fi": "Sci-Fi",
       "nature": "Nature",
-      "steampunk": "Steampunk",
-      "mystery": "Mystery",
-      "anime": "Anime"
+      "mystery": "Mystery"
     },
     "sort": {
       "recent": "Recently Updated"
     },
     "actions": {
-      "shareWorld": "Share world",
-      "moreWorldActions": "More world actions",
-      "bookmarkWorld": "Bookmark world",
       "details": "Details"
     },
     "preview": {
-      "introFallback": "A world where you can browse people, materials, scenes, and relationships, and talk with the people in it.",
-      "chatableTag": "People to talk to",
       "metrics": {
         "people": "people",
         "materials": "materials",
         "scenes": "scenes",
-        "network": "Relationship network",
-        "networkCompact": "Network",
-        "networkSub": "{{value}} relations"
+        "network": "Relationship network"
       },
       "people": {
         "title": "People to meet",
         "viewAll": "View all people",
-        "joinLocalAgent": "Add character",
-        "localAgentReady": "Local agent ready",
-        "localAgentUnavailable": "Unavailable",
         "openProfile": "Open {{name}} profile",
-        "materializedFeedback": "{{name}} is now available as a local agent.",
         "empty": "This world has no people to meet yet.",
         "unavailable": "Couldn't load people for this world right now."
       },
@@ -154,14 +113,10 @@
   },
   "toolbar": {
     "heading": "World Atlas",
-    "filterPlaceholder": "Filter by name or tag…",
     "viewMode": "View mode",
-    "gridView": "Grid view",
-    "listView": "List view",
     "sort": {
       "active": "Source rich",
-      "recent": "Recently updated",
-      "inhabitants": "Sources"
+      "recent": "Recently updated"
     }
   },
   "sidebar": {
@@ -169,32 +124,24 @@
     "library": "Library",
     "collections": "Collections",
     "pulse": "Source index",
-    "activeWorlds": "Public worlds",
-    "activeWorldsSub": "of {{total}} total",
-    "inhabitants": "Discoverable sources",
-    "inhabitantsSub": "characters and personas",
-    "weeklyVisits": "World settings",
     "filters": {
       "all": "All worlds",
       "main": "Home world",
       "sub": "Creator worlds",
       "archived": "Archived"
-    },
-    "noCollections": "No collections yet"
+    }
   },
   "status": {
     "active": "Discoverable",
     "idle": "Idle"
   },
   "stats": {
-    "inhabitants": "Sources",
     "personas": "Personas",
     "entities": "Entities",
     "characters": "Characters",
     "relationships": "Relationships",
     "scenes": "Scenes",
     "systems": "Systems",
-    "timelineEvents": "Timeline Events",
     "day": "World Time",
     "flow": "Timeflow"
   },

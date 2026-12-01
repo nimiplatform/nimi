@@ -11,7 +11,6 @@
     "viewNamedCharacter": "View {{name}}",
     "reader": "About this world",
     "readWorld": "View full world setting",
-    "readingEntryCount": "{{count}} items",
     "places": "Scenes",
     "viewScene": "View details",
     "openNamedScene": "Open scene {{name}}",
@@ -99,85 +98,41 @@
   "error": "Failed to load world details",
   "notFound": "World not found",
   "noWorldSelected": "No world selected",
-  "loadingStateMessage": "Preparing world canvas and latest state",
   "level": "Level {{level}}",
-  "levelShort": "Lv.{{level}}",
   "characters": "{{count}} Characters",
-  "charactersShort": "Characters",
-  "mainWorld": "Main World",
-  "subWorld": "Creator World",
   "about": "About",
   "worldview": "Worldview",
   "governance": "Governance",
   "transit": "Source Directory",
   "audit": "Audit",
-  "timeFlowRatio": "Time Flow: {{ratio}}x",
   "freezeReason": "Frozen: {{reason}}",
   "creatorId": "Creator: {{id}}",
   "scores": "Scores",
-  "scoresShort": "Scores",
   "status": "Status",
-  "studioTitle": "World Atlas",
   "subtitle": "Light theme homepage template for Xianxia / Sci-Fi / Urban / Anime worlds",
   "backToList": "Back to List",
-  "createSubWorld": "Explore Sources",
-  "enterEdit": "Explore Sources",
-  "themeSwitch": "Theme",
-  "keepGreenTone": "Green theme",
   "snapshot": "World Snapshot",
-  "keyMetrics": "Key metrics",
-  "timeFlow": "Time Flow",
   "lastUpdated": "Last Updated",
   "moreOptions": "More Options",
   "id": "ID",
   "overview": "World Overview",
-  "overviewDesc": "Covers core world details, status, resources, and runtime parameters.",
   "description": "Description",
-  "templateArea": "Template Area · API-ready",
-  "scoresDesc": "A visual breakdown of Activity, Consensus, Engagement, Quality, and overall trends.",
   "activity": "Activity",
-  "activityDesc": "Measures user interactions, message volume, and daily active participation within the world.",
-  "consensus": "Consensus",
-  "consensusDesc": "Tracks community alignment, voting participation, and collective agreement ratios.",
   "engagement": "Engagement",
-  "engagementDesc": "Reflects content interaction depth, session duration, and return visit frequency.",
   "quality": "Quality",
-  "qualityDesc": "Evaluates content standards, report rates, and moderation outcomes.",
-  "trendAnalysis": "Trend Analysis",
-  "comprehensiveIndex": "Comprehensive Index",
   "ewmaScore": "EWMA Score",
   "ewmaStatus": {
-    "excellent": "Excellent",
     "good": "Good",
-    "average": "Average",
     "needsAttention": "Needs Attention"
   },
-  "ewmaTitle": "Trend",
-  "ewmaDesc": "Tracks the world's overall momentum to show at a glance whether it is growing.",
-  "charactersList": "Character Directory",
-  "charactersDesc": "Browse the public character profiles associated with this world.",
-  "characterTiles": "Character tiles",
   "charactersLoading": "Loading characters...",
-  "noPersonaSourcesYet": "No public characters in this world yet",
   "startChat": "Become Partners",
-  "voiceInteraction": "Source",
   "createdAt": "Created at",
   "timeline": "Timeline",
-  "timelineDesc": "Key milestones, world evolution events, and governance actions in chronological order.",
-  "eventsLoading": "Loading events...",
-  "sampleData": "Sample data",
-  "oldestToLatest": "Oldest to Newest",
-  "footerNote": "Details reflect the Realm information available for this world.",
   "glass": {
-    "backToAtlas": "Back to World Atlas",
-    "publicSettingBackground": "Public world setting",
-    "sourcesCount": "{{value}} sources",
-    "timeflowValue": "{{value}}x time flow",
     "notSpecified": "Not specified",
-    "openEra": "Open era",
     "stats": {
       "worldOwned": "World Owned",
-      "userPersonas": "User Personas",
       "worldTime": "World Time",
       "events": "Events",
       "flow": "Flow",
@@ -189,9 +144,7 @@
       "subtitle": "Foundational lore and context for understanding the world's characters, personas, rules, and major events.",
       "primaryLanguage": "Primary Language",
       "era": "Era",
-      "contentRating": "Content Rating",
-      "rulesTitle": "Rules and Operating Logic",
-      "emptyRules": "This world has not published structured rules yet."
+      "contentRating": "Content Rating"
     },
     "characters": {
       "title": "Characters and Personas",
@@ -206,14 +159,10 @@
     "scenes": {
       "title": "Scenes",
       "subtitle": "Locations and scene anchors that help users choose the right source.",
-      "empty": "No scenes are published for this world yet.",
-      "defaultContext": "Scene context"
+      "empty": "No scenes are published for this world yet."
     },
     "sourceDiscovery": {
-      "primarySource": "Primary Source",
       "empty": "No public sources are available yet.",
-      "featuredSources": "Featured Sources",
-      "settingHighlights": "Setting Highlights",
       "note": "Worlds provide background settings. Add a character as a local partner to continue the conversation."
     }
   },
@@ -224,61 +173,39 @@
     "timeline": "Chronicle"
   },
   "createCharacter": "Create Character",
-  "createCharacterHandle": "Handle (required)",
-  "createCharacterDisplayName": "Display Name (optional)",
-  "createCharacterConcept": "Concept / Core persona (required)",
-  "createCharacterSubmit": "Create",
   "noDescription": "No description",
   "xianxia": {
     "hero": {
       "eyebrow": "Open Immersive World Template",
-      "worldLevel": "World Level",
-      "timeFlow": "Time Flow",
       "characterCount": "Character Count",
       "lastUpdated": "Last Updated"
     },
     "characterCount": "Character Count",
-    "charactersInWorld": "Characters in this world",
     "created": "Created",
     "id": "ID",
-    "narrativeLabel": "World Narrative",
     "online": "Discoverable",
     "intro": {
       "kicker": "World Introduction",
       "title": "World Introduction",
-      "desc": "An extensible, immersive, and evolving world homepage template inspired by the cultivation realm of \"A Record of a Mortal's Journey to Immortality.\" Replace the underlying data object to adapt this layout to any novel, game, mythology, or original world.",
-      "sideNote1": "Main World Info / Status / Level / Time Flow",
-      "sideNote2": "Field display supports on-demand show/hide"
+      "desc": "An extensible, immersive, and evolving world homepage template inspired by the cultivation realm of \"A Record of a Mortal's Journey to Immortality.\" Replace the underlying data object to adapt this layout to any novel, game, mythology, or original world."
     },
     "scores": {
       "kicker": "One Chart · Five Metrics",
       "title": "Comprehensive Scoring Metrics",
-      "desc": "Combines five key metrics—Activity, Consensus, Engagement, Quality, and EWMA—into a single radar chart for quick assessment.",
-      "sideNote": "Score range: 0–100\nEWMA tracks long-term trend stability",
-      "chartNote": "All five dimensions at a glance."
+      "desc": "Combines five key metrics—Activity, Consensus, Engagement, Quality, and EWMA—into a single radar chart for quick assessment."
     },
     "characters": {
       "kicker": "Character Roster",
       "title": "Character List",
       "desc": "Characters created in or belonging to this world, including their name, handle, bio, and creation date.",
-      "sideNote": "Cards can extend:\nLocal Agent state / Source tags / Ownership / Permissions",
-      "voiceCall": "Source",
-      "enterChat": "View Source",
       "chat": "Source",
       "addFriend": "Become Partners",
-      "createdAt": "Created",
-      "noData": "No data available"
+      "createdAt": "Created"
     },
     "timeline": {
       "kicker": "Chronicle",
       "title": "Major Events Timeline",
-      "desc": "Tracks key milestones, plot turns, secret realm openings, faction conflicts, and version updates in chronological order.",
-      "sideNote": "Timeline supports infinite extension\nCan split into Main/Sub/Arc announcements",
-      "noData": "No event data available"
-    },
-    "footer": {
-      "templateUsage": "Template Usage:",
-      "templateDesc": "Replace the world fields, scores, character list, and event data in the worldData object to reuse this template for any world. Currently showing sample data for \"A Record of a Mortal's Journey to Immortality · Tiannan Spiritual Realm.\""
+      "desc": "Tracks key milestones, plot turns, secret realm openings, faction conflicts, and version updates in chronological order."
     },
     "noData": {
       "quote": "No quote available",
@@ -292,7 +219,6 @@
     "v2": {
       "common": {
         "loadMore": "Load More",
-        "notAvailable": "N/A",
         "yes": "Yes",
         "no": "No"
       },
@@ -301,33 +227,12 @@
           "public": "Public",
           "system": "System"
         },
-        "freezeReason": {
-          "quotaOverflow": "Quota Overflow",
-          "worldInactive": "World Inactive",
-          "governanceLock": "Governance Lock"
-        },
         "audit": {
-          "levelUp": "World Level Up",
-          "levelDown": "World Level Down",
-          "nativeCreationFrozen": "Native Creation Frozen",
-          "nativeCreationUnfrozen": "Native Creation Unfrozen"
+          "levelUp": "World Level Up"
         }
-      },
-      "visuals": {
-        "timeFlowTitle": "Time Flow",
-        "timeFlowSubtitle": "Current temporal acceleration of the world",
-        "cultivationLevelCount": "{{count}} tiers",
-        "constellationTitle": "Realm Constellation",
-        "constellationSubtitle": "Topology and accessibility of connected realms",
-        "constellationEmpty": "Topology metadata exists, but there are no realm nodes to display yet.",
-        "taboosSubtitle": "Rules that define hard boundaries",
-        "causalitySubtitle": "Fate, karma, and causality controls",
-        "languagesSubtitle": "Languages, writing, and speech samples"
       },
       "hero": {
         "back": "Back",
-        "oasisWorld": "OASIS WORLD",
-        "creatorWorld": "CREATOR WORLD",
         "status": "Status",
         "level": "Level",
         "characterCount": "Characters",
@@ -336,31 +241,16 @@
       "coreRules": {
         "title": "World Core Rules",
         "subtitle": "The core rules that govern this world",
-        "snapshotTitle": "Rules Snapshot",
-        "snapshotSubtitle": "Build a mental model of how this world runs before deciding where to enter.",
-        "snapshotOperation": "Operating Core",
-        "snapshotPowerSystem": "Primary System",
-        "snapshotTaboos": "Taboo Load",
-        "snapshotTaboosValue": "{{count}} taboos",
-        "snapshotCausality": "Causality Constraint",
         "operation": "How the World Works",
         "powerSystem": "Power System",
-        "powerSystemSubtitle": "Primary advancement path and level structure",
-        "primarySystem": "Primary System",
-        "levelTierCount": "Level Tiers",
-        "supportingSystem": "Supporting System",
         "powerSystems": "Power / Level Systems",
         "breakthroughCondition": "Breakthrough Condition",
         "taboos": "Taboos",
         "topology": "Realm Topology",
         "topologyType": "Topology",
-        "topologyBoundary": "Boundary",
-        "topologyDimensions": "Dimensions",
         "causality": "Causality",
-        "causalityType": "Type",
         "karma": "Karma",
         "karmaEnabled": "Enabled",
-        "karmaDisabled": "Disabled",
         "fateWeight": "Fate Weight",
         "languages": "Languages",
         "writingSample": "Writing",
@@ -369,15 +259,11 @@
       "timeline": {
         "title": "Chronicle",
         "subtitle": "Major events in the world setting",
-        "oasisTitle": "System Milestones",
-        "oasisSubtitle": "Key milestones in the evolution of OASIS",
         "primary": "Primary",
         "secondary": "Secondary",
         "characters": "Characters",
         "locations": "Locations",
         "filterAll": "All",
-        "filterPrimary": "Primary",
-        "filterSecondary": "Secondary",
         "loading": "Loading events...",
         "expand": "Expand",
         "collapse": "Collapse",
@@ -392,26 +278,12 @@
       "scenes": {
         "title": "Key Scenes",
         "subtitle": "Signature locations where this world's spaces and relationships unfold",
-        "oasisTitle": "System Scenes",
-        "oasisSubtitle": "Core system spaces inside the OASIS prime world",
         "noDescription": "No description.",
         "activeEntities": "Active Entities",
         "quickSheetTitle": "Scene Details",
         "quickSheetClose": "Close",
-        "quickSheetDescription": "Description",
-        "quickSheetActiveEntities": "Active Characters",
-        "quickSheetRelatedEvents": "Related Events",
-        "quickSheetEnter": "View Scene",
-        "comingSoon": "Coming Soon",
-        "quickSheetViewCharacters": "View Related Characters",
-        "quickSheetViewEvents": "View Related Events",
         "oasisActionLabels": {
-          "default": "View Scene",
-          "oasisPlaza": "View Plaza",
-          "oasisSourceIndex": "View Source Index",
-          "oasisArchive": "View Archive Notes",
-          "oasisConversationArchive": "View Conversation Archive",
-          "oasisNoticeSpire": "View Notices"
+          "default": "View Scene"
         }
       },
       "worldFacts": {
@@ -420,56 +292,30 @@
         "intro": "This group summarizes the world background and source discovery surface.",
         "flowRatio": "Time Flow",
         "characterCount": "Current Characters",
-        "assetCount": "Current Asset References",
         "sceneCount": "Current Scenes",
         "contentRating": "Content Rating",
         "freezeReason": "Freeze Reason"
       },
       "sidebar": {
-        "governanceSummary": "Governance Summary",
         "level": "Level",
-        "nativeCreation": "Native Creation",
-        "latestAudit": "Latest Governance Action",
         "recommendedCharacters": "Suggested Starting Characters",
-        "recommendedCharactersSubtitle": "Once you know the rules, meet these characters first",
-        "recommendedCharactersHint": "Starting with characters active in the current era makes it easier to grasp this world's order, places, and relationships.",
-        "entryPrimary": "Primary Entry",
-        "entrySecondary": "Supporting Entry",
-        "entryReasonScene": "Best approached through {{value}} first",
-        "entryReasonIdentity": "A good way to understand the world through the lens of {{value}}",
-        "entryReasonDefault": "A good starting point for building your first impression of this world",
-        "inspectProfile": "Open profile",
         "chronology": "Chronology",
-        "chronologySubtitle": "Time and calendar in this world",
-        "chronologyAndLanguage": "Chronology & Languages",
-        "chronologyAndLanguageSubtitle": "Time, calendar, and languages in this world",
         "languages": "Languages",
-        "languagesSubtitle": "Common languages in this world",
         "currentWorldTime": "Current World Time",
         "primaryLanguage": "Primary Language",
         "commonLanguages": "Common Languages"
       },
       "oasisIdentity": {
-        "totalWorlds": "Worlds",
-        "activeCharacters": "Source Characters",
-        "onlineScenes": "Scene References",
-        "worldAgeDays": "World Age",
-        "worldAgeDaysValue": "{{count}} days",
-        "systemPrimeWorld": "System Prime World",
         "capabilities": "System Capabilities",
         "era": "Era",
         "language": "Common Tongue",
-        "governance": "Governance",
-        "governanceManaged": "System Managed",
-        "governanceRestricted": "Restricted Management",
-        "governanceLimited": "Limited Access"
+        "governance": "Governance"
       },
       "quickNav": {
         "rules": "Lore",
         "characters": "First Look",
         "scenes": "Scenes",
         "timeline": "Events",
-        "roster": "Roster",
         "governance": "Governance"
       },
       "characters": {
@@ -481,9 +327,7 @@
         "empty": "This world has no sources yet.",
         "vitality": "Vitality",
         "chat": "Open",
-        "chatOpensInConversation": "Opens the partner conversation once materialized in Runtime.",
         "voice": "Source",
-        "voiceOpensInConversation": "Voice belongs to the later Runtime-owned partner surface.",
         "materializeSource": "Become my partner",
         "sourceMaterialized": "Partner ready",
         "sourceUnavailable": "Unavailable",
@@ -495,29 +339,14 @@
         "quickSheetLocation": "Current Location",
         "quickSheetBio": "Overview",
         "quickSheetViewProfile": "View Full Profile",
-        "groupPrimary": "Primary Characters",
-        "groupSecondary": "Secondary Characters",
-        "groupBackground": "Background Characters",
         "voiceSample": "Voice sample",
         "voiceReady": "Audio ready"
       },
       "extended": {
-        "evolutionTitle": "Worldview Evolution",
-        "evolutionSubtitle": "Recent changes in the world's canon and settings",
-        "recentChanges": "Recent Changes",
         "snapshots": "Snapshot Versions",
-        "assetsTitle": "World Asset References",
-        "assetsSubtitle": "Canonical resources and asset intents declared by WorldCore",
-        "mediaTitle": "Media Gallery",
-        "mediaSubtitle": "Visual references from this world",
-        "videoAsset": "Video Asset",
-        "auditsTitle": "Level Governance Trail",
-        "auditsSubtitle": "Recent changes in level and governance",
         "auditsLoading": "Loading governance trail...",
         "prevLevel": "Previous Level",
-        "nextLevel": "Next Level",
-        "mutationsTitle": "Maintenance Trail",
-        "mutationsSubtitle": "Recent maintenance changes"
+        "nextLevel": "Next Level"
       }
     }
   },
@@ -549,7 +378,6 @@
       "title": "Recommended paths",
       "subtitle": "Not sure where to start? Follow one of these routes.",
       "lead": {
-        "titleNamed": "Start with {{name}}",
         "title": "Start with a key figure",
         "desc": "Get to know the central figures of this world and how they relate."
       },
@@ -571,7 +399,6 @@
       "vitality": "Vitality",
       "connect": "Add character",
       "connected": "Local agent ready",
-      "chatNow": "Chat now",
       "unavailable": "Unavailable"
     },
     "gallery": {
@@ -679,7 +506,6 @@
       "era": "Era",
       "visibility": "Visibility",
       "visibilityPublic": "Public · open to anyone",
-      "visibilitySystem": "System · platform managed",
       "features": {
         "traceable": {
           "title": "Everything is traceable",
@@ -735,12 +561,7 @@
     },
     "rail": {
       "worldTime": "World time",
-      "followWorld": "Follow",
-      "followingWorld": "Following",
-      "followWorldUnavailable": "Sign in to follow worlds.",
-      "recFriends": "Suggested people",
       "addFriend": "Add locally",
-      "viewAllPeople": "View all people",
       "quick": "Quick access",
       "entries": {
         "people": {

@@ -15,14 +15,8 @@
     "showWorld": "查看{{name}}",
     "previous": "上一个世界",
     "next": "下一个世界",
-    "previousTopic": "向前浏览{{topic}}",
-    "nextTopic": "向后浏览{{topic}}",
     "exploreMore": "探索更多世界",
-    "exploreDescription": "更多精彩的世界，等待你去发现",
-    "allWorlds": "全部世界",
-    "topicsEmpty": "专题中暂时没有世界，先看看全部世界。",
-    "topicsError": "部分专题暂时无法加载。",
-    "topicsOffline": "离线时仅显示已加载的专题内容。"
+    "allWorlds": "全部世界"
   },
   "subtitle": "浏览世界设定，探索丰富多元的角色与故事",
   "searchPlaceholder": "搜索世界、主题、角色...",
@@ -30,21 +24,10 @@
   "searchByNameOrDescription": "搜索世界…",
   "loading": "正在加载世界...",
   "loadError": "加载世界失败",
-  "mainWorld": "主世界",
-  "subWorlds": "创作者世界",
   "searchResults": "搜索结果",
   "noWorlds": "暂无公开世界",
   "noSearchResults": "未找到世界",
-  "syncedFromDesktop": "已从桌面同步",
-  "primaryInstance": "主实例",
-  "totalPlayers": "总玩家数",
-  "averageSession": "平均会话时长",
-  "worldStability": "世界稳定度",
-  "totalAgent": "角色总数",
   "time": "时间",
-  "worldScoring": "世界评分",
-  "syncTicker": "世界时间",
-  "chronoFlow": "时间流速：{{value}}X",
   "header": {
     "kicker": "World Atlas",
     "description": "浏览公开世界的背景、规则与角色目录，寻找属于你的故事伙伴。"
@@ -55,9 +38,7 @@
       "subtitle": "选择一个世界，开启你的探索之旅"
     },
     "discoverMore": "发现更多世界",
-    "countSummary": "{{value}} 个世界 / 公开设定索引",
     "worldCount": "{{value}} 个世界",
-    "sourceDiscovery": "探索角色",
     "sourceCount": "{{value}} 位角色",
     "followed": {
       "title": "我关注的世界",
@@ -73,24 +54,17 @@
       "unavailable": "登录后才能关注世界。"
     },
     "publicWorld": "公开世界",
-    "emptySources": "这个世界有公开角色后会显示在这里。",
     "schemaTabs": {
       "overview": "概览",
       "entities": "实体",
       "characters": "角色"
     },
     "entityKinds": "实体类型",
-    "relationshipGraph": "关系图谱",
-    "worldCharacters": "世界角色",
-    "sourceBoundaryNote": "{{characters}} 个世界角色；{{personas}} 个专属角色。",
-    "noEntityKinds": "暂无公开实体类型。",
-    "noRelationshipTypes": "暂无公开关系类型。",
     "totalSources": "总计",
     "sourceKinds": {
       "worldCharacter": "世界角色",
       "persona": "专属角色"
     },
-    "recentHighlights": "近期亮点",
     "categories": "世界分类",
     "more": "更多",
     "featured": {
@@ -101,43 +75,28 @@
     },
     "category": {
       "all": "全部世界",
-      "trending": "趋势",
       "new": "最新",
       "fantasy": "奇幻",
-      "sci-fi": "科幻",
       "nature": "自然",
-      "steampunk": "蒸汽朋克",
-      "mystery": "悬疑",
-      "anime": "动画"
+      "mystery": "悬疑"
     },
     "sort": {
       "recent": "最近更新"
     },
     "actions": {
-      "shareWorld": "分享世界",
-      "moreWorldActions": "更多世界操作",
-      "bookmarkWorld": "收藏世界",
       "details": "详情"
     },
     "preview": {
-      "introFallback": "一个可以查阅人物、资料、场景与关系，并与其中人物交流的世界。",
-      "chatableTag": "可交流人物",
       "metrics": {
         "people": "位人物",
         "materials": "份资料",
         "scenes": "个场景",
-        "network": "人物关系网络",
-        "networkCompact": "关系网络",
-        "networkSub": "{{value}} 组关系"
+        "network": "人物关系网络"
       },
       "people": {
         "title": "推荐认识",
         "viewAll": "查看全部人物",
-        "joinLocalAgent": "添加角色",
-        "localAgentReady": "已在本地",
-        "localAgentUnavailable": "暂不可加入",
         "openProfile": "打开 {{name}} 的资料",
-        "materializedFeedback": "{{name}} 已加入本地，可在「我的角色」中开始聊天。",
         "empty": "这个世界还没有可结识的人物。",
         "unavailable": "暂时无法加载人物数据。"
       },
@@ -154,14 +113,10 @@
   },
   "toolbar": {
     "heading": "World Atlas",
-    "filterPlaceholder": "按名称或标签筛选…",
     "viewMode": "视图模式",
-    "gridView": "网格视图",
-    "listView": "列表视图",
     "sort": {
       "active": "角色最丰富",
-      "recent": "最近更新",
-      "inhabitants": "角色数"
+      "recent": "最近更新"
     }
   },
   "sidebar": {
@@ -169,32 +124,24 @@
     "library": "库",
     "collections": "合集",
     "pulse": "角色索引",
-    "activeWorlds": "公开世界",
-    "activeWorldsSub": "共 {{total}} 个",
-    "inhabitants": "可结识伙伴",
-    "inhabitantsSub": "探索世界角色与伙伴",
-    "weeklyVisits": "世界设定",
     "filters": {
       "all": "全部世界",
       "main": "Home World",
       "sub": "创作者世界",
       "archived": "已归档"
-    },
-    "noCollections": "暂无合集"
+    }
   },
   "status": {
     "active": "可发现",
     "idle": "静默"
   },
   "stats": {
-    "inhabitants": "伙伴",
     "personas": "Persona",
     "entities": "实体",
     "characters": "角色",
     "relationships": "关系",
     "scenes": "场景",
     "systems": "系统",
-    "timelineEvents": "时间线事件",
     "day": "世界时间",
     "flow": "时间流速"
   },

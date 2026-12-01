@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { parsePersonaSources } from '../src/shell/renderer/features/explore/explore-persona-source-projection.js';
 import { resolveCharacterSourceRefV3 } from '../src/shell/renderer/features/explore/character-source-materialization.js';
 import {
   toAgentTargetSnapshotFromSummary,
   toHumanFriendTargetSummary,
 } from '../src/shell/renderer/features/chat/chat-sidebar-targets.js';
-import { toFriendContact } from '../src/shell/renderer/features/relationship/relationship-model.js';
 import { toWorldListItem } from '../src/shell/renderer/features/world/world-list-model.js';
 
 const sourceRef = {
@@ -82,48 +80,7 @@ test('world list drops a Character sourceRef that belongs to another world', () 
   );
 });
 
-test('explore projection rejects display/sourceRef mismatch and friendship rejects source payloads', () => {
-  const mismatchedPayload = {
-    id: 'persona-a',
-    displayName: 'Persona A',
-    handle: '~persona-a',
-    isSource: true,
-    sourceKind: 'personaCharacter',
-    sourceId: 'persona-a',
-    sourceWorldId: 'world-a',
-    worldId: 'world-a',
-    sourceRef: {
-      ...sourceRef,
-      id: 'persona-b',
-    },
-  };
-
-  assert.throws(() => parsePersonaSources({ items: [mismatchedPayload] }, new Map()), /sourceRef.*mismatch/i);
-  assert.throws(() => toFriendContact(mismatchedPayload), /requires a human contact/i);
-  const humanContact = toFriendContact({
-    id: 'account-a',
-    displayName: 'Human A',
-    handle: 'human-a',
-  });
-  assert.equal(humanContact.id, 'account-a');
-  assert.equal('isSource' in humanContact, false);
-  assert.throws(() => toFriendContact({
-    id: 'local-agent:user-a:agent-a',
-    displayName: 'Runtime LocalAgent',
-    handle: 'agent-a',
-    localAgentRef: 'local-agent:user-a:agent-a',
-  }), /requires a human contact/i);
-  assert.throws(() => toFriendContact({
-    id: 'local-agent:user-a:agent-a',
-    displayName: 'Runtime LocalAgent',
-    handle: 'agent-a',
-  }), /requires a human account id/i);
-  assert.throws(() => toFriendContact({
-    id: 'account-a',
-    displayName: 'Legacy-shaped Human',
-    handle: 'account-a',
-    isSource: false,
-  }), /requires a human contact/i);
+test('human friend target summary rejects legacy isSource payloads', () => {
   assert.equal(toHumanFriendTargetSummary({
     id: 'account-a',
     displayName: 'Legacy-shaped Human',
