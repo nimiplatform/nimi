@@ -5,6 +5,8 @@ import { hostedWebIdentity } from './app-identifiers.mjs';
 import { resolveDevelopmentRealm } from './development-environment.mjs';
 import { validateWebCredentialMode } from './web-coordination.mjs';
 
+export { assertPublishedNimiDependencies } from './release-dependencies.mjs';
+
 const HOSTED_WEB_MAX_ARCHIVE_BYTES = 256 * 1024 * 1024;
 const HOSTED_WEB_MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024;
 

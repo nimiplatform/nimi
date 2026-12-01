@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import path from 'node:path';
 import {
   buildAppScaffoldCandidateCreatePlan,
@@ -94,8 +95,8 @@ function runNimicodingSync(targetDir, mode) {
     cwd: targetDir,
     encoding: 'utf8',
   });
-  if (result.status !== 0) {
-    const output = [result.error?.message, result.stdout, result.stderr].filter(Boolean).join('\n').trim();
+  if (result.error || result.signal || result.status !== 0) {
+    const output = [result.error?.message, result.signal, result.stdout, result.stderr].filter(Boolean).join('\n').trim();
     throw new Error(`nimicoding sync ${mode} failed. Run pnpm install before rerunning the lifecycle command. ${output}`);
   }
   try {
@@ -106,20 +107,40 @@ function runNimicodingSync(targetDir, mode) {
   }
 }
 
-function runAppCommand(targetDir, command, options = {}) {
-  const result = spawnSync(command, {
+// JSON command results retain the final diagnostics while draining every byte a build or test writes.
+async function readCommandTail(stream) {
+  if (!stream) return '';
+  const limit = 64 * 1024;
+  let tail = '';
+  let truncated = false;
+  for await (const chunk of stream.setEncoding('utf8')) {
+    tail += chunk;
+    if (tail.length > limit) {
+      truncated = true;
+      tail = tail.slice(-limit);
+    }
+  }
+  if (!truncated) return tail;
+  // Slicing JavaScript strings at this boundary can split a surrogate pair.
+  if (/^[\uDC00-\uDFFF]/u.test(tail)) tail = tail.slice(1);
+  return '[earlier output truncated]\n' + tail;
+}
+
+async function runAppCommand(targetDir, command, options = {}) {
+  const child = spawn(command, {
     cwd: targetDir,
     shell: true,
-    encoding: 'utf8',
-    stdio: options.capture ? 'pipe' : 'inherit',
+    stdio: options.capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     env: options.env ?? process.env,
     windowsHide: true,
   });
-  return {
-    status: result.status ?? 1,
-    stdout: result.stdout || '',
-    stderr: [result.error?.message, result.stderr].filter(Boolean).join('\n'),
-  };
+  const [[status, signal], stdout, stderr] = await Promise.all([
+    once(child, 'close'),
+    readCommandTail(child.stdout),
+    readCommandTail(child.stderr),
+  ]);
+  if (signal) throw new Error([`App command ended with signal ${signal}`, stdout, stderr].filter(Boolean).join('\n'));
+  return { status, stdout, stderr };
 }
 
 function appToolRunners() {
@@ -254,13 +275,13 @@ export async function runAppDevelopment(cwd, options = {}) {
   if (platform === 'mobile') {
     const mobile = readMobileDevelopment(manifest, pkg);
     process.stdout.write('[nimi-app] Running the App-owned mobile command; native source admission and verified OS callback remain required.\n');
-    const result = runAppCommand(root, mobile.command, { env: environment });
+    const result = await runAppCommand(root, mobile.command, { env: environment });
     if (result.status !== 0) throw new Error(`Mobile development command exited with ${result.status}: ${result.stderr}`);
     return;
   }
   const web = readWebDevelopment(manifest, { realm: selectedRealm.name, env: environment });
   if (!pkg.scripts?.[web.script] || /\bnimi-app\s+dev\b/u.test(pkg.scripts[web.script])) throw new Error('Web dev requires a real, non-recursive App-owned renderer script.');
   process.stdout.write(`[nimi-app] Web source: ${web.site.origin}; official sign-in and first Home source confirmation are required.\n`);
-  const result = runAppCommand(root, web.command, { env: environment });
+  const result = await runAppCommand(root, web.command, { env: environment });
   if (result.status !== 0) throw new Error(`Web development command exited with ${result.status}: ${result.stderr}`);
 }

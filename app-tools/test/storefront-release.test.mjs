@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { PNG } from 'pngjs';
 import { artwork, sample } from './storefront-fixture.mjs';
-import { stringify } from 'yaml';
+import { parse, stringify } from 'yaml';
 import { validateAppInfo } from '../lib/app-info.mjs';
 import { readNimiAppArchive } from '../lib/app-pack.mjs';
 import { inspectPublicStorefrontImage, readPublicStorefront } from '../lib/public-storefront.mjs';
@@ -285,6 +285,8 @@ test('app-info.localization omits missing non-default introductions, enforces de
 
 test('third-party storefront release workflow template stays generic and --production rejects local Nimi dependencies', (t) => {
   const template = readFileSync(templatePath, 'utf8');
+  const checkout = parse(template).jobs.build.steps.find(step => step.uses?.startsWith('actions/checkout@'));
+  assert.equal(checkout.with.submodules, 'recursive');
   assert.match(template, /tags: \['storefront-v\*'\]/);
   assert.doesNotMatch(template, /nimiplatform\/nimi/);
   assert.doesNotMatch(template, /apps\/zhiyu/);
@@ -330,11 +332,11 @@ test('third-party storefront release workflow template stays generic and --produ
   assert.equal(checkStorefront(root, { production: false }).ok, true);
   assert.throws(
     () => checkStorefront(root, { production: true }),
-    /Production storefront preflight requires published Nimi dependencies/,
+    /Production release preflight requires published Nimi dependencies/,
   );
   assert.throws(
     () => packStorefront(root, { rev: 1, production: true }),
-    /Production storefront preflight requires published Nimi dependencies/,
+    /Production release preflight requires published Nimi dependencies/,
   );
   rmSync(path.join(root, 'pnpm-workspace.yaml'));
 

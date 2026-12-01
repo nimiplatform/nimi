@@ -448,10 +448,10 @@ try {
       break;
     }
     case 'test':
-      testApp(process.cwd(), { dir, json });
+      await testApp(process.cwd(), { dir, json });
       break;
     case 'build':
-      buildApp(process.cwd(), { dir, target, production, json });
+      await buildApp(process.cwd(), { dir, target, production, json });
       break;
     case 'pack':
       if (aggregate && (target || production)) throw new Error('--aggregate cannot be combined with --target or --production');

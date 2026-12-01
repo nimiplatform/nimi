@@ -7,8 +7,34 @@ import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { nimiWebViteConfig } from '../lib/web-development.mjs';
 import { isAppId, isClientId, hostedWebIdentity } from '../lib/app-identifiers.mjs';
-import { packHostedWeb } from '../lib/hosted-web-release.mjs';
+import { assertPublishedNimiDependencies, packHostedWeb } from '../lib/hosted-web-release.mjs';
 import { readNimiAppArchive } from '../lib/app-pack.mjs';
+
+test('Web release checks out nested product dependencies and permits only published Nimi dependencies', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'nimi-web-lock-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const workflow = parseYaml(await readFile(new URL('../templates/hosted-web-release.yml', import.meta.url), 'utf8'));
+  const steps = workflow.jobs.build.steps;
+  assert.equal(steps.find(step => step.uses?.startsWith('actions/checkout@')).with.submodules, 'recursive');
+  assert.ok(steps.find(step => step.name === 'Check published Nimi dependency resolutions').run.includes('assertPublishedNimiDependencies'));
+  const deps = { reader: { specifier: 'workspace:*', version: 'link:../../packages/reader' } };
+  const lock = () => writeFile(path.join(root, 'pnpm-lock.yaml'), JSON.stringify({ importers: { '.': { dependencies: deps } } }));
+  assert.throws(() => assertPublishedNimiDependencies(root), /requires pnpm-lock.yaml/);
+  await lock();
+  assert.doesNotThrow(() => assertPublishedNimiDependencies(root));
+  deps['@nimiplatform/sdk'] = { specifier: 'workspace:*', version: 'link:../sdk' };
+  await lock();
+  assert.throws(() => assertPublishedNimiDependencies(root), /local resolution @nimiplatform\/sdk/);
+  deps['@nimiplatform/sdk'] = { specifier: 'https://example.test/sdk.tgz', version: 'https://example.test/sdk.tgz' };
+  await lock();
+  assert.throws(() => assertPublishedNimiDependencies(root), /requires a published version/);
+  deps['@nimiplatform/sdk'] = { specifier: '^1.0.0', version: '1.2.0(react@19.3.1)' };
+  await lock();
+  assert.doesNotThrow(() => assertPublishedNimiDependencies(root));
+  deps.api = { specifier: 'workspace:@nimiplatform/sdk@*', version: 'link:packages/sdk' };
+  await lock();
+  assert.throws(() => assertPublishedNimiDependencies(root), /local resolution @nimiplatform\/sdk/);
+});
 
 test('published asset verification retries missing proofs and fails on other verification errors', async (t) => {
   const bash = process.platform === 'win32' ? path.join(process.env.ProgramFiles, 'Git/bin/bash.exe') : 'bash';

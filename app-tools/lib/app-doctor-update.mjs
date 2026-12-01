@@ -7,6 +7,7 @@ import { readAppIntroduction, readAppStorefront } from './app-info.mjs';
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { minVersion } from 'semver';
+import ts from 'typescript';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import {
   buildAppScaffoldSnapshotFromIntent,
@@ -44,6 +45,8 @@ const SCAN_EXCLUDED_FILES = new Set([
   'pnpm-lock.yaml',
   'yarn.lock',
 ]);
+// Thin (32- and 64-bit) and universal Mach-O headers, in either byte order.
+const MACH_O_MAGICS = new Set([0xfeedface, 0xcefaedfe, 0xfeedfacf, 0xcffaedfe, 0xcafebabe, 0xbebafeca, 0xcafebabf, 0xbfbafeca]);
 const TEXT_EXTENSIONS = new Set([
   '',
   '.cjs',
@@ -57,6 +60,7 @@ const TEXT_EXTENSIONS = new Set([
   '.toml',
   '.ts',
   '.tsx',
+  '.vue',
   '.txt',
   '.yaml',
   '.yml',
@@ -92,6 +96,7 @@ const PROVIDER_MODEL_HARDCODING_MODEL_FAMILIES = Object.freeze([
   String.raw`ollama(?:-[a-z0-9][a-z0-9._-]*)*`,
 ]);
 const LOCAL_DEVELOPMENT_BYPASS_LABELS = new Set([
+  'Nimi platform auth helper in adopted App',
   'generic platform auth helper in scaffold',
   'Realm permission grant REST bypass endpoint',
   'Realm raw request bypass',
@@ -310,6 +315,18 @@ function isNextBuildOutputDirectory(directory) {
   ));
 }
 
+// Nuxt projects Nitro's declarations into its build directory. In particular,
+// `nitropack/runtime/internal` is not a Nimi Runtime import. Do not exempt .d.ts
+// files in the product, or executable source just because it sits near the output.
+function isNuxtTypeProjection(file) {
+  if (!file.endsWith('.d.ts')) return false;
+  const types = path.dirname(file);
+  const output = path.dirname(types);
+  return path.basename(types) === 'types' && path.basename(output) === '.nuxt'
+    && statSync(path.join(output, 'nuxt.json'), { throwIfNoEntry: false })?.isFile()
+    && statSync(path.join(output, 'nuxt.d.ts'), { throwIfNoEntry: false })?.isFile();
+}
+
 function isHostedWebReleaseAssets(directory) {
   if (path.basename(directory) !== 'assets') return false;
   const versionDir = path.dirname(directory);
@@ -349,7 +366,7 @@ function collectTextFiles(rootDir) {
         continue;
       }
       const relativePath = path.relative(rootDir, fullPath).split(path.sep).join('/');
-      if (!isScannedTextPath(relativePath)) continue;
+      if (!isScannedTextPath(relativePath) || isNuxtTypeProjection(fullPath)) continue;
       const stat = statSync(fullPath);
       if (stat.size > 1024 * 1024) {
         continue;
@@ -382,6 +399,7 @@ function buildForbiddenPatterns() {
   const runtimeBridgeName = ['runtime', 'bridge', 'plugin'].join('_');
   const modelTestImport = ['kit', 'features', 'model-test'].join('/');
   return [
+    ['Nimi platform auth helper in adopted App', /(?:import|export)\s*\{[^}]*\bcreatePlatformClient\b[^}]*\}\s*from\s*['"]@nimiplatform\//u],
     ['generic platform auth helper in scaffold', /createPlatformClient\s*\(/],
     ['first-party helper in third-party scaffold', /createLocalFirstPartyRuntimePlatformClient/],
     ['Realm login bypass endpoint', /\/api\/auth\/login/],
@@ -413,6 +431,23 @@ function buildForbiddenPatterns() {
   ];
 }
 
+// Existing Apps can use unrelated SDKs with the same factory name. Keep the
+// conservative check for unresolved names, local wrappers and Nimi imports.
+function importsIndependentPlatformClient(file, source) {
+  const module = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+  return module.statements.some(node => {
+    if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) return false;
+    const name = node.moduleSpecifier.text;
+    const clause = node.importClause;
+    if (!clause || clause.isTypeOnly || name.startsWith('@nimiplatform/')
+      || !/^(?:@[\w.-]+\/)?[\w-][\w.-]*(?:\/|$)/u.test(name)) return false;
+    if (clause.name?.text === 'createPlatformClient') return true;
+    const bindings = clause.namedBindings;
+    return bindings && ts.isNamedImports(bindings)
+      && bindings.elements.some(item => !item.isTypeOnly && item.name.text === 'createPlatformClient');
+  });
+}
+
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-016b
 function scanForbiddenPatterns(targetDir, profile, selectedLabels = null, plannedSources) {
   const findings = [];
@@ -436,9 +471,11 @@ function scanForbiddenPatterns(targetDir, profile, selectedLabels = null, planne
   }
   for (const relativePath of relativePaths) {
     if (plannedSources?.has(relativePath) && plannedSources.get(relativePath) === null) continue;
-    const text = plannedSources?.has(relativePath)
-      ? Buffer.from(plannedSources.get(relativePath)).toString('utf8')
-      : readFileSync(path.join(targetDir, relativePath), 'utf8');
+    const content = plannedSources?.has(relativePath)
+      ? Buffer.from(plannedSources.get(relativePath))
+      : readFileSync(path.join(targetDir, relativePath));
+    if (path.extname(relativePath) === '' && content.length >= 4 && MACH_O_MAGICS.has(content.readUInt32BE(0))) continue;
+    const text = content.toString('utf8');
     const isManagedReleaseWorkflow = relativePath === '.github/workflows/nimi-app-release.yml'
       && text.replaceAll('\r\n', '\n') === managedAppReleaseWorkflowSource();
     const isTestFile = /^(?:test|tests)\//.test(relativePath) || /(?:^|\/)\w[^/]*\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(relativePath);
@@ -472,7 +509,14 @@ function scanForbiddenPatterns(targetDir, profile, selectedLabels = null, planne
       const scanText = label === 'environment custody of protected material' && relativePath.endsWith('.md')
         ? text.replace(/\bNIMI_REPOSITORY_ADMIN_TOKEN\b/gu, '')
         : text;
-      if (pattern.test(scanText)) {
+      // Business provider settings can include the word credential. During adoption,
+      // require evidence of protected material on the storage call itself.
+      const detector = selectedLabels && label === 'renderer or app storage of protected material'
+        ? /\b(?:localStorage|sessionStorage)\.setItem\s*\([^\n]{0,160}(?:access[_-]?token|refresh[_-]?token|launch[_-]?ticket|protected[_-]?session|(?:nimi|runtime)[^\n,;]{0,50}credential|credential[^\n,;]{0,50}(?:nimi|runtime)|['"`]credentials?['"`])/iu
+        : pattern;
+      if (detector.test(scanText)) {
+        if (selectedLabels && label === 'generic platform auth helper in scaffold'
+          && importsIndependentPlatformClient(relativePath, text)) continue;
         findings.push(`${relativePath}: ${label}`);
       }
     }

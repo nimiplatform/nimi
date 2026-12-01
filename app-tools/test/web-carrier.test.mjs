@@ -425,7 +425,7 @@ test('development Vite middleware applies the same cookie protocol before servin
   assert.equal((await fetch(origin + '/api/account', { headers: session })).status, 404);
 });
 
-test('Web lifecycle validates its real command and delegates build to its declared owner', () => {
+test('Web lifecycle validates its real command and delegates build to its declared owner', async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nimi-web-unit-'));
   try {
     const output = snapshot();
@@ -436,13 +436,13 @@ test('Web lifecycle validates its real command and delegates build to its declar
     const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
     validateAppProjectInputs(root, manifest, pkg, true);
     let calls = 0;
-    const result = buildAppProject(root, { json: true }, { runAppCommand(target, command) {
+    const result = await buildAppProject(root, { json: true }, { runAppCommand(target, command) {
       calls++; assert.equal(target, root); assert.equal(command, 'pnpm run build');
       mkdirSync(path.join(root, 'dist')); writeFileSync(path.join(root, 'dist/index.html'), '<html>unit fixture</html>');
       return { status: 0 };
     } });
     assert.equal(result.target, 'web'); assert.equal(calls, 1);
-    assert.throws(() => buildAppProject(root, { production: true }, {}), /Web release/u);
+    await assert.rejects(() => buildAppProject(root, { production: true }, {}), /Web release/u);
   } finally { assert.equal(path.dirname(root), path.resolve(os.tmpdir())); rmSync(root, { recursive: true, force: true }); }
 });
 

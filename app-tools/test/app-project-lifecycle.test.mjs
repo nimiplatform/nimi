@@ -447,7 +447,11 @@ test('local Nimi tarball overrides survive sync and are checked without requirin
     const kitPath = path.join(target, 'node_modules', '@nimiplatform', 'kit');
     const nativePath = path.join(kitPath, 'node_modules', ...nativeName.split('/'));
     mkdirSync(nativePath, { recursive: true });
-    writeFileSync(path.join(kitPath, 'package.json'), JSON.stringify({ name: '@nimiplatform/kit', version: versions.kitVersion.replace(/^\^/u, '') }));
+    writeFileSync(path.join(kitPath, 'package.json'), JSON.stringify({
+      name: '@nimiplatform/kit',
+      version: versions.kitVersion.replace(/^\^/u, ''),
+      optionalDependencies: { [nativeName]: versions.kitVersion },
+    }));
     writeFileSync(path.join(nativePath, 'package.json'), JSON.stringify({ name: nativeName, version: versions.kitVersion.replace(/^\^/u, '') }));
     result = runCli(['check', '--dir', target, '--json'], tempRoot, env);
     assert.equal(result.status, 0, result.stderr || result.stdout);
@@ -459,7 +463,7 @@ test('local Nimi tarball overrides survive sync and are checked without requirin
   }
 });
 
-test('declared Vercel adapter archives keep their own version and reject stale installed identities', () => {
+test('workspace-only Vercel adapter archives verify the version installed for each declaring member', () => {
   const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-adapter-archives-'));
   const target = writeExistingSubmittedApp(tempRoot, { buildProfileRef: 'electron-pnpm' });
   const env = fakeNimicodingEnv(tempRoot);
@@ -467,10 +471,9 @@ test('declared Vercel adapter archives keep their own version and reject stale i
     let result = runCli(['sync', '--dir', target, '--json'], tempRoot, env);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const name = '@nimiplatform/sdk-adapter-vercel-ai';
-    const packagePath = path.join(target, 'package.json');
-    const manifest = JSON.parse(readFileSync(packagePath, 'utf8'));
-    manifest.devDependencies[name] = '^0.3.0';
-    writeFileSync(packagePath, JSON.stringify(manifest, null, 2) + '\n');
+    const member = path.join(target, 'renderer');
+    mkdirSync(member);
+    writeFileSync(path.join(member, 'package.json'), JSON.stringify({ dependencies: { [name]: '^0.3.0' } }));
     const selected = 'file:.nimi/local/packages/adapter.tgz';
     const archive = path.join(target, selected.slice(5));
     mkdirSync(path.dirname(archive), { recursive: true });
@@ -486,9 +489,9 @@ test('declared Vercel adapter archives keep their own version and reject stale i
     const lockPath = path.join(target, 'pnpm-lock.yaml');
     const lock = parseYaml(readFileSync(lockPath, 'utf8'));
     lock.overrides = { [name]: selected };
-    lock.importers['.'].devDependencies[name] = { specifier: selected, version: selected };
+    lock.importers.renderer = { dependencies: { [name]: { specifier: 'file:../' + selected.slice(5), version: selected } } };
     lock.packages = { [name + '@' + selected]: { version: '0.3.0', resolution: { tarball: selected, integrity: 'sha512-adapter-fixture' } } };
-    const installed = path.join(target, 'node_modules', ...name.split('/'));
+    const installed = path.join(member, 'node_modules', ...name.split('/'));
     mkdirSync(installed, { recursive: true });
     writeFileSync(path.join(installed, 'package.json'), JSON.stringify({ name, version: '0.3.0' }));
     mkdirSync(path.join(target, 'node_modules/.pnpm'), { recursive: true });
@@ -502,6 +505,41 @@ test('declared Vercel adapter archives keep their own version and reject stale i
     assert.notEqual(result.status, 0);
     assert.match(jsonErrorMessage(result), /must be @nimiplatform\/sdk-adapter-vercel-ai@\^0\.3\.0/);
   } finally { rmSync(tempRoot, { recursive: true, force: true }); }
+});
+
+test('local native binding validation follows the installed Kit optional dependency', (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'nimi-independent-binding-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const target = writeExistingSubmittedApp(root, { buildProfileRef: 'electron-pnpm' });
+  const env = fakeNimicodingEnv(root);
+  assert.equal(runCli(['sync', '--dir', target, '--json'], root, env).status, 0);
+  writePublicRegistryLock(target);
+  const name = '@nimiplatform/kit-protected-local-darwin-arm64';
+  const selected = 'file:binding.tgz';
+  writeFileSync(path.join(target, 'binding.tgz'), 'native lock validation fixture');
+  const yaml = (file) => parseYaml(readFileSync(path.join(target, file), 'utf8'));
+  const workspace = yaml('pnpm-workspace.yaml');
+  workspace.overrides[name] = selected;
+  writeFileSync(path.join(target, 'pnpm-workspace.yaml'), stringifyYaml(workspace));
+  const lock = yaml('pnpm-lock.yaml');
+  lock.overrides = { [name]: selected };
+  lock.packages = { [name + '@' + selected]: { version: '0.20.9', resolution: { tarball: selected, integrity: 'sha512-fixture' } } };
+  mkdirSync(path.join(target, 'node_modules/.pnpm'), { recursive: true });
+  for (const file of ['pnpm-lock.yaml', 'node_modules/.pnpm/lock.yaml']) writeFileSync(path.join(target, file), stringifyYaml(lock));
+  writeFileSync(path.join(target, 'node_modules/.modules.yaml'), stringifyYaml({ virtualStoreDir: '.pnpm' }));
+  const kitDir = path.join(target, 'node_modules/@nimiplatform/kit');
+  const carrierDir = path.join(kitDir, 'node_modules', name);
+  mkdirSync(carrierDir, { recursive: true });
+  writeFileSync(path.join(carrierDir, 'package.json'), JSON.stringify({ name, version: '0.20.9' }));
+  const kitPath = path.join(kitDir, 'package.json');
+  const writeKit = version => writeFileSync(kitPath, JSON.stringify({ name: '@nimiplatform/kit', version: versions.kitVersion.slice(1), optionalDependencies: { [name]: version } }));
+  writeKit('0.20.9');
+  const checked = runCli(['check', '--dir', target, '--json'], root, env);
+  assert.equal(checked.status, 0, checked.stderr || checked.stdout);
+  writeKit('0.20.10');
+  const stale = runCli(['check', '--dir', target, '--json'], root, env);
+  assert.notEqual(stale.status, 0);
+  assert.match(jsonErrorMessage(stale), /must be @nimiplatform\/kit-protected-local-darwin-arm64@0\.20\.10/);
 });
 
 test('production dependency staging rebases local archives in lock keys, peer suffixes and overrides', () => {
@@ -755,6 +793,27 @@ test('existing Next sync excludes marked custom build outputs while retaining so
   } finally { rmSync(tempRoot, { recursive: true, force: true }); }
 });
 
+test('Nuxt adoption scans Vue and authored types, not the Nitro type projection', () => {
+  const temp = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-nuxt-types-'));
+  try {
+    const target = writeExistingSubmittedApp(temp, { buildProfileRef: 'electron-pnpm' });
+    const generated = path.join(target, 'frontend/.nuxt');
+    mkdirSync(path.join(generated, 'types'), { recursive: true });
+    writeFileSync(path.join(generated, 'nuxt.json'), JSON.stringify({ versions: { nuxt: '4.6.4' } }));
+    writeFileSync(path.join(generated, 'nuxt.d.ts'), '/// <reference path="./types/nitro-imports.d.ts" />\n');
+    writeFileSync(path.join(generated, 'types/nitro-imports.d.ts'), "export { useNitroApp } from 'nitropack/runtime/internal/app';\n");
+    const sync = () => runCli(['sync', '--dir', target, '--dry-run', '--json'], temp, fakeNimicodingEnv(temp));
+    const result = sync();
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    for (const source of ['Kitchen.vue', 'client.d.ts']) {
+      const file = path.join(target, 'frontend', source);
+      writeFileSync(file, "import { forbidden } from '../runtime/internal/client';\n");
+      assert.ok(jsonErrorMessage(sync()).includes(`frontend/${source}: Runtime private import`));
+      rmSync(file);
+    }
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});
+
 test('sync checks App sources after a Hosted Web release has bundled Kit', () => {
   const temp = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-hosted-output-'));
   const target = writeExistingSubmittedApp(temp, { buildProfileRef: 'electron-pnpm' });
@@ -788,6 +847,9 @@ test('adoption keeps App-owned login and refresh routes without claiming Realm a
     const input = rawAppInput(target);
     const sources = {
       'web/lib/auth.ts': "export const login = body => fetch('/api/auth/login', { method: 'POST', body });\nexport const refresh = () => fetch('/api/auth/refresh', { method: 'POST' });\n",
+      'web/host.ts': "import { createPlatformClient } from '@example/window-host';\nexport const windows = createPlatformClient();\n",
+      'web/reader.ts': "import createPlatformClient from 'reader.js';\nexport const reader = createPlatformClient();\n",
+      'web/settings.ts': "localStorage.setItem('settings/credentials/providers', JSON.stringify(credentials));\n",
       'web/contracts/generated/api.ts': 'export interface Paths { "/api/auth/login": unknown; "/api/auth/refresh": unknown; }\n',
     };
     for (const [relative, source] of Object.entries(sources)) {
@@ -835,6 +897,11 @@ test('adoption excludes independent Git checkouts and Python environments but st
     assert.notEqual(result.status, 0);
     assert.match(jsonErrorMessage(result), /src\/product\/leak\.ts: renderer or app storage of protected material/);
     assert.match(jsonErrorMessage(result), /src\/product\/leak\.ts: Runtime private import/);
+    writeFileSync(path.join(target, 'src/product/leak.ts'), "import { createPlatformClient as make } from '@nimiplatform/sdk';\nconst platform = make();\nsessionStorage.setItem('profile', nimiCredential);\n");
+    result = runCli(['init', '--adopt', '--input', input, '--dry-run', '--json'], target, env);
+    assert.notEqual(result.status, 0);
+    assert.match(jsonErrorMessage(result), /Nimi platform auth helper in adopted App/);
+    assert.match(jsonErrorMessage(result), /storage of protected material/);
     rmSync(path.join(target, 'src/product/leak.ts'));
     assert.deepEqual(snapshotTree(target), before);
   } finally { rmSync(temp, { recursive: true, force: true }); }
@@ -1216,7 +1283,12 @@ test('an adopted App can sync and check its reviewed storefront publishing workf
     assert.equal(checked.status, 0, checked.stderr || checked.stdout);
 
     const workflow = path.join(target, '.github', 'workflows', 'nimi-storefront-release.yml');
-    writeFileSync(workflow, readFileSync(workflow, 'utf8') + '\n# Publisher edit\n');
+    const current = readFileSync(workflow, 'utf8');
+    writeFileSync(workflow, current.replace('          submodules: recursive\n', ''));
+    const upgraded = runCli(['sync', '--dir', target, '--json'], tempRoot, env);
+    assert.equal(upgraded.status, 0, upgraded.stderr || upgraded.stdout);
+    assert.equal(readFileSync(workflow, 'utf8'), current);
+    writeFileSync(workflow, current + '\n# Publisher edit\n');
     const edited = runCli(['check', '--dir', target, '--json'], tempRoot, env);
     assert.notEqual(edited.status, 0);
     assert.match(jsonErrorMessage(edited), /install the reviewed storefront workflow/u);
@@ -1324,6 +1396,52 @@ test('CLI exposes exactly the eight-command family and hard-cuts unavailable com
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, new RegExp(`Unknown command: ${retired}`, 'u'));
   }
+});
+
+test('JSON owner commands drain large output to completion with bounded diagnostics', () => {
+  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-output-'));
+  const target = writeExistingSubmittedApp(tempRoot);
+  try {
+    const owner = path.join(target, 'scripts', 'owner-test.mjs');
+    writeFileSync(owner, [
+      "import { writeFileSync } from 'node:fs';",
+      "await new Promise(resolve => process.stdout.write('x'.repeat(2 * 1024 * 1024) + ' stdout end', resolve));",
+      "await new Promise(resolve => process.stderr.write('y'.repeat(2 * 1024 * 1024) + ' stderr end', resolve));",
+      "writeFileSync('completed', 'yes');",
+    ].join('\n'));
+    const run = runCli(['test', '--dir', target, '--json'], tempRoot, process.env);
+    assert.equal(run.status, 0, run.error?.message || run.stderr);
+    assert.equal(readFileSync(path.join(target, 'completed'), 'utf8'), 'yes');
+    const result = JSON.parse(run.stdout);
+    for (const stream of ['stdout', 'stderr']) {
+      assert.match(result[stream], /truncated/u);
+      assert.ok(result[stream].length <= 70 * 1024);
+      assert.ok(result[stream].endsWith(stream + ' end'));
+    }
+    writeFileSync(owner, "process.stderr.write('before failure'); process.exitCode = 17;");
+    const failure = runCli(['test', '--dir', target, '--json'], tempRoot, process.env);
+    assert.notEqual(failure.status, 0);
+    assert.match(jsonErrorMessage(failure), /17[\s\S]*before failure/u);
+  } finally { rmSync(tempRoot, { recursive: true, force: true }); }
+});
+
+test('JSON owner commands fail on shell signals and spawn errors', { skip: process.platform === 'win32' }, () => {
+  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-process-error-'));
+  const target = writeExistingSubmittedApp(tempRoot);
+  const profilePath = path.join(target, '.nimi/config/build-profile.yaml');
+  const profile = parseYaml(readFileSync(profilePath, 'utf8'));
+  try {
+    for (const [command, message] of [
+      ['kill -TERM $$', /SIGTERM/u],
+      // This argument exceeds the macOS/Linux exec limit before the shell starts.
+      ['echo ' + 'x'.repeat(2 * 1024 * 1024), /E2BIG/u],
+    ]) {
+      writeFileSync(profilePath, stringifyYaml({ ...profile, test_command: command }));
+      const result = runCli(['test', '--dir', target, '--json'], tempRoot, process.env);
+      assert.notEqual(result.status, 0);
+      assert.match(jsonErrorMessage(result), message);
+    }
+  } finally { rmSync(tempRoot, { recursive: true, force: true }); }
 });
 
 test('test and build dispatch only the App-declared owner commands', () => {

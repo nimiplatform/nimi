@@ -621,6 +621,10 @@ test('standalone scaffold creates a generic starter with rewritten identity', as
     assert.equal(lock.managedFileHashes['.github/workflows/nimi-app-release.yml'].class, 'scaffold-managed glue');
     const workflowSource = generated.read('.github/workflows/nimi-app-release.yml');
     const workflow = parseYaml(workflowSource);
+    for (const job of ['prepare', 'build-target', 'aggregate']) {
+      const checkout = workflow.jobs[job].steps.find(step => step.uses?.startsWith('actions/checkout@'));
+      assert.equal(checkout.with.submodules, 'recursive');
+    }
     const tagVersionPreflight = workflow.jobs.prepare.steps.find((step) => step.name === 'Require tag/version lockstep');
     assert.ok(tagVersionPreflight, 'generated workflow must enforce tag/version lockstep');
     const bashExecutable = process.platform === 'win32'
@@ -2612,6 +2616,32 @@ test('check fails closed on a missing scaffold lock', () => {
 
 });
 
+test('check and sync distinguish extensionless Mach-O binaries from scripts in a packaged App', () => {
+  const generated = cliScaffold('standalone');
+  try {
+    const directory = path.join(generated.target, 'dist-electron-package', 'Ref.app', 'Contents', 'Frameworks', 'Sample.framework', 'Versions', 'A');
+    mkdirSync(directory, { recursive: true });
+    const file = path.join(directory, 'Sample');
+    const header = Buffer.alloc(32);
+    header.writeUInt32LE(0xfeedfacf, 0);
+    header.writeUInt32LE(0x0100000c, 4);
+    header.writeUInt32LE(6, 12); // MH_DYLIB
+    const literal = "const route = { provider: 'anthropic' };";
+    writeFileSync(file, Buffer.concat([header, Buffer.from(literal)]));
+    for (const command of ['sync', 'check']) {
+      const result = runNimiApp([command, '--dir', generated.target], generated.tempRoot, { env: generated.env });
+      assert.equal(result.status, 0, result.stderr);
+    }
+
+    writeFileSync(file, '#!/usr/bin/env node\n' + literal);
+    const result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Sample: provider\/model hardcoding/u);
+  } finally {
+    generated.cleanup();
+  }
+});
+
 test('check fails closed on provider/model hardcoding in product code but not in tests', () => {
   const cases = [
     "export const route = { provider: 'anthropic', model: 'gpt-4o' };\n",
@@ -2795,6 +2825,7 @@ test('create gives the App its own initial LICENSE and keeps the template notice
   assert.throws(() => renderInitialAppLicense('MIT License\n', 'Acme'), /exactly one copyright line/u);
 
   for (const snapshot of [titled, authored]) {
+    assert.equal(JSON.parse(snapshot.filesByPath.get('package.json').content).license, 'MIT');
     assert.equal(snapshot.lock.appOwnedInitialHashes.LICENSE.class, 'app-owned product code');
     assert.equal(Object.hasOwn(snapshot.lock.managedFileHashes, 'LICENSE'), false, 'the App LICENSE is never hash-locked');
     assert.ok(snapshot.lock.managedFileTaxonomy.appOwnedProductCode.includes('LICENSE'));
