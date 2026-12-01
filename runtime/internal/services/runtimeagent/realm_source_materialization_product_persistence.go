@@ -63,11 +63,7 @@ func (p *preparedRealmSourceMaterializationProductV3) commitTx(tx *sql.Tx) error
 			return fmt.Errorf("create Cognition Memory binding with Realm materialization: %w", err)
 		}
 	}
-	if len(p.encodedSnapshot) > 0 && p.provenanceKey != "" {
-		if err := persistEncodedLocalAgentSourceSnapshotV2Tx(tx, p.snapshot, p.encodedSnapshot, p.provenanceKey); err != nil {
-			return err
-		}
-	} else if err := persistLocalAgentSourceSnapshotV2Tx(tx, p.snapshot); err != nil {
+	if err := persistEncodedLocalAgentSourceSnapshotV2Tx(tx, p.snapshot, p.encodedSnapshot, p.provenanceKey); err != nil {
 		return err
 	}
 	return nil

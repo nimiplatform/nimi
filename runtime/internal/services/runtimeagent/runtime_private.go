@@ -3,7 +3,6 @@ package runtimeagent
 import (
 	"context"
 	"fmt"
-	"strings"
 )
 
 type BehavioralPosture struct {
@@ -30,21 +29,4 @@ func (s *Service) GetBehavioralPosture(ctx context.Context, agentID string) (*Be
 		return nil, fmt.Errorf("behavioral posture persistence is unavailable")
 	}
 	return s.postures.GetBehavioralPosture(ctx, agentID)
-}
-
-func uniqueNonEmptyStrings(values []string) []string {
-	result := make([]string, 0, len(values))
-	seen := make(map[string]struct{}, len(values))
-	for _, value := range values {
-		trimmed := strings.TrimSpace(value)
-		if trimmed == "" {
-			continue
-		}
-		if _, exists := seen[trimmed]; exists {
-			continue
-		}
-		seen[trimmed] = struct{}{}
-		result = append(result, trimmed)
-	}
-	return result
 }

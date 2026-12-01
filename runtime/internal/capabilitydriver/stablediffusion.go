@@ -725,31 +725,6 @@ func validStableDiffusionRequirementSequence(requirements []*runtimev1.LocalCapa
 	return index == len(requirements)
 }
 
-func validStableDiffusionRequirementSequenceForPortable(requirements []*runtimev1.LocalCapabilityRequirement, portable stableDiffusionPortableConfig) bool {
-	if !validStableDiffusionRequirementSequence(requirements) || len(requirements) == 0 {
-		return false
-	}
-	if !portable.family.isCheckpoint && len(requirements) < 3 {
-		return false
-	}
-	return portable.family.name == stableDiffusionRequirementModelFamily(requirements[0]) &&
-		portable.family.requiresUncond == stableDiffusionRequirementPresent(requirements, StableDiffusionUncondDiffusionRequirementID)
-}
-
-func stableDiffusionRequirementModelFamily(requirement *runtimev1.LocalCapabilityRequirement) string {
-	value, _ := stableDiffusionRequirementConstraintString(requirement, "model_family")
-	return value
-}
-
-func stableDiffusionRequirementPresent(requirements []*runtimev1.LocalCapabilityRequirement, id string) bool {
-	for _, requirement := range requirements {
-		if requirement != nil && requirement.GetRequirementId() == id {
-			return true
-		}
-	}
-	return false
-}
-
 func stableDiffusionRequirementShape(requirement *runtimev1.LocalCapabilityRequirement, id, resourceKind string, ordinal uint32) bool {
 	if requirement == nil || requirement.GetRequirementId() != id || requirement.GetResourceKind() != resourceKind ||
 		requirement.GetOccurrenceOrdinal() != ordinal || strings.TrimSpace(requirement.GetDisplayLabel()) == "" ||

@@ -82,10 +82,6 @@ func setScenarioJobCancellationOutcome(job *runtimev1.ScenarioJob) {
 	}
 }
 
-func setScenarioJobTransitionOutcome(job *runtimev1.ScenarioJob) {
-	setScenarioJobTransitionOutcomeWithRegistry(defaultScenarioJobRouteRegistry(), job)
-}
-
 func setScenarioJobTransitionOutcomeWithRegistry(registry *scenarioJobRouteRegistry, job *runtimev1.ScenarioJob) {
 	if registry == nil {
 		registry = defaultScenarioJobRouteRegistry()

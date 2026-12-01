@@ -161,14 +161,6 @@ func metadataMap(input *structpb.Struct) map[string]any {
 	return out
 }
 
-func mergeStructFields(existing *structpb.Struct, values map[string]any) *structpb.Struct {
-	merged := metadataMap(existing)
-	for key, value := range values {
-		merged[key] = value
-	}
-	return structFromMap(merged)
-}
-
 func applyVoiceAssetDeleteResultMetadata(asset *runtimev1.VoiceAsset, result voiceAssetDeleteResult, now time.Time) {
 	if asset == nil {
 		return

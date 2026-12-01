@@ -41,12 +41,6 @@ func runtimeSetenv(key string, value string) error {
 	return os.Setenv(key, value)
 }
 
-func runtimeGetenv(key string) string {
-	runtimeEnvMu.RLock()
-	defer runtimeEnvMu.RUnlock()
-	return os.Getenv(key)
-}
-
 func engineUnhealthyReasonMatches(reason string, engineName string) bool {
 	normalizedEngine := strings.TrimSpace(strings.ToLower(engineName))
 	if normalizedEngine == "" {

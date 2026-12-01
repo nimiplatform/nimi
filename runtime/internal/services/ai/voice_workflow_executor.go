@@ -102,10 +102,6 @@ func (s *Service) resolveVoiceWorkflow(ctx context.Context, providerType string,
 	return s.speechCatalog.ResolveVoiceWorkflowForSubject(catalogSubjectUserIDFromContext(ctx), provider, modelResolved, workflowType)
 }
 
-func voiceWorkflowCatalogProviderType(modelResolved string, remoteTarget *nimillm.RemoteTarget, selected provider) string {
-	return scenarioProviderTypeFromTarget(modelResolved, remoteTarget, selected, runtimev1.Modal_MODAL_TTS)
-}
-
 func (s *Service) executeCapturedVoiceWorkflowJob(
 	ctx context.Context,
 	jobID string,

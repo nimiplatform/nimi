@@ -329,12 +329,3 @@ func usagePayload(usage *runtimev1.UsageStats) map[string]any {
 		"compute_ms":    usage.GetComputeMs(),
 	}
 }
-func stringSlicePayload(values []string) []any {
-	out := make([]any, 0, len(values))
-	for _, value := range values {
-		if trimmed := strings.TrimSpace(value); trimmed != "" {
-			out = append(out, trimmed)
-		}
-	}
-	return out
-}

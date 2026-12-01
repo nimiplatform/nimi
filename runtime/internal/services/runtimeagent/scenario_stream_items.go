@@ -16,11 +16,3 @@ func scenarioStreamText(event *runtimev1.StreamScenarioEvent) string {
 	}
 	return item.GetText().GetText()
 }
-
-func scenarioStreamReasoningSummary(event *runtimev1.StreamScenarioEvent) string {
-	item := scenarioStreamOutputItem(event)
-	if item == nil || item.GetReasoningSummary() == nil {
-		return ""
-	}
-	return item.GetReasoningSummary().GetText()
-}

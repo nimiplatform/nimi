@@ -24,10 +24,6 @@ func hasMediaRecoveryReservation(record *scenarioJobRecord) bool {
 	return record != nil && record.musicSubmission != nil && record.musicSubmission.ReservedBytes > 0
 }
 
-func musicRecoveryExpired(record *scenarioJobRecord, now time.Time) bool {
-	return hasMediaRecoveryReservation(record) && !record.terminalAt.IsZero() && !now.Before(record.terminalAt.Add(musicRecoveryRetention))
-}
-
 func projectMusicRecoveryExpiry(record *scenarioJobRecord) {
 	if record == nil || record.job == nil {
 		return

@@ -570,13 +570,3 @@ func isLocalEnvironmentRepairActive(repairState string) bool {
 		return true
 	}
 }
-
-func activationEnvDeltaContainsKey(values []string, key string) bool {
-	prefix := strings.TrimSpace(key) + "="
-	for _, value := range values {
-		if strings.HasPrefix(strings.TrimSpace(value), prefix) && strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(value), prefix)) != "" {
-			return true
-		}
-	}
-	return false
-}

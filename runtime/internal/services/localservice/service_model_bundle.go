@@ -48,15 +48,6 @@ func validateDownloadedModelFile(filePath, relativePath string) error {
 		grpcerr.ReasonOptions{Message: "downloaded GGUF file has an invalid size or header"})
 }
 
-func normalizeExpectedSHA256Hash(value string) string {
-	trimmed := strings.TrimSpace(strings.ToLower(value))
-	trimmed = strings.TrimPrefix(trimmed, "sha256:")
-	if len(trimmed) != 64 {
-		return ""
-	}
-	return trimmed
-}
-
 func computeFileSHA256(path string) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {

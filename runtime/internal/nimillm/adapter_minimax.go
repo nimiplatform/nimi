@@ -284,15 +284,6 @@ func isMiniMaxTaskPendingStatus(statusText string) bool {
 	}
 }
 
-func isMiniMaxTaskFailedStatus(statusText string) bool {
-	switch strings.ToLower(strings.TrimSpace(statusText)) {
-	case "failed", "error", "canceled", "cancelled":
-		return true
-	default:
-		return false
-	}
-}
-
 func resolveMiniMaxTranscriptionPaths() []string {
 	return providerEndpointPaths([]string{"/v1/audio/transcriptions"})
 }

@@ -1461,14 +1461,6 @@ func modelAssetManifestIncompatible(manifest modelAssetManifest) bool {
 	return manifest.SchemaVersion != modelAssetManifestSchemaVersion || manifest.StorageLayout != modelAssetManifestStorageLayoutObjectLinked
 }
 
-func quarantineModelAssetStage(stageDir string, reason string) error {
-	if strings.TrimSpace(stageDir) == "" {
-		return nil
-	}
-	payload, _ := json.MarshalIndent(map[string]any{"reason": strings.TrimSpace(reason), "quarantined_at": nowISO()}, "", "  ")
-	return writeFileAtomically(filepath.Join(stageDir, "quarantine.manifest.json"), payload, 0o600)
-}
-
 func (s *Service) modelAssetCatalogMatch(hashes map[string]string) bool {
 	s.mu.RLock()
 	verified := append([]*runtimev1.LocalVerifiedAssetDescriptor(nil), s.verified...)

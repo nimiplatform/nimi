@@ -882,29 +882,6 @@ func pythonDependencyProfileImportProbes(consumer string, identity PythonDepende
 	return result, nil
 }
 
-func verifyPythonDependencyProfileDriverBundle(root string, consumer string) error {
-	trimmedConsumer := strings.TrimSpace(consumer)
-	if trimmedConsumer == SpleeterConsumerID {
-		return verifySpleeterDriverBundle(root)
-	}
-	if trimmedConsumer == TextAnnotationConsumerID || trimmedConsumer == TextAnnotationTrfConsumerID {
-		return verifyTextAnnotationDriverBundle(root)
-	}
-	if trimmedConsumer == TextDecisionConsumerID {
-		return verifyTextDecisionDriverBundle(root)
-	}
-	if trimmedConsumer == FaceSwapConsumerID {
-		return verifyFaceSwapDriverBundle(root)
-	}
-	if trimmedConsumer == VisionLocateConsumerID || trimmedConsumer == GroundingDinoConsumerID {
-		return verifyVisionDriverBundle(root)
-	}
-	if strings.HasPrefix(trimmedConsumer, "speech.") {
-		return verifySpeechPipelineScripts(root, trimmedConsumer)
-	}
-	return fmt.Errorf("python dependency profile Driver bundle is not admitted for consumer %s", consumer)
-}
-
 func pythonDependencyProfileDriverCommands(root string, consumer string) map[string]string {
 	if strings.HasPrefix(strings.TrimSpace(consumer), "speech.") {
 		return speechDriverCommandsForConsumer(root, consumer)

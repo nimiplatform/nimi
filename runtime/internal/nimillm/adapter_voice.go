@@ -137,17 +137,6 @@ func voiceWorkflowPost(
 	return result, nil
 }
 
-func executeSimpleVoiceWorkflow(ctx context.Context, req VoiceWorkflowRequest, cfg MediaAdapterConfig, provider string, defaults []string) (VoiceWorkflowResult, error) {
-	ctx = mediaAdapterEndpointPolicyContext(ctx, cfg)
-	baseURL := resolveVoiceWorkflowBaseURL(provider, cfg)
-	if baseURL == "" {
-		return VoiceWorkflowResult{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
-	}
-	path := resolveVoiceEndpointPath(req.WorkflowType, defaults)
-	headers := voiceWorkflowHeaders(provider, cfg)
-	return voiceWorkflowPost(ctx, baseURL, cfg.APIKey, path, req.Payload, headers, provider, req.WorkflowType, req.WorkflowModelID)
-}
-
 // resolveVoiceWorkflowBaseURL derives execution only from the exact target.
 func resolveVoiceWorkflowBaseURL(provider string, cfg MediaAdapterConfig) string {
 	baseURL := strings.TrimSuffix(strings.TrimSpace(cfg.BaseURL), "/")

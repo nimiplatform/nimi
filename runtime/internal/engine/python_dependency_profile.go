@@ -288,10 +288,6 @@ func pythonDependencyProfileDriverProtocol(consumer string) string {
 	return speechDriverProtocolVersion
 }
 
-func speechDriverBundleDigest(consumer string) (string, error) {
-	return pythonDependencyProfileDriverBundleDigest(consumer, speechDriverProtocolVersion)
-}
-
 func pythonDependencyProfileDriverBundleDigest(consumer string, driverProtocol string) (string, error) {
 	if strings.TrimSpace(consumer) == SpleeterConsumerID {
 		lines := []string{"driver_protocol=" + driverProtocol}

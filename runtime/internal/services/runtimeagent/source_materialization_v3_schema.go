@@ -32,46 +32,6 @@ func sourceMaterializationProfileExtensionRegistrationForV3(namespace string) (s
 	}
 }
 
-func validateSourceMaterializationPacketShapeV3(value any, limits sourceMaterializationPublishedLimitsV3) error {
-	if err := validateSourceMaterializationNormalizedKeysV3(value, "$"); err != nil {
-		return sourceMaterializationV3Error(sourceMaterializationFailurePacketContractV3, "%v", err)
-	}
-	packet, err := sourceMaterializationClosedObjectV3(value, "$", []string{
-		"packetSchemaVersion", "packetId", "issuer", "keyId", "algorithm", "keyUse", "issuedAt", "expiresAt", "nonce",
-		"intendedRuntimeAudience", "challengeId", "challengeDigest", "publishedLimits", "materializerAccountId", "sourceRef",
-		"authorizationDecisionDigest", "accessPolicyVersionDigest", "materializationContextHash", "payloadHash",
-		"closureSetManifestHash", "packetHash", "packetProof", "semanticPayload", "closureSetManifest", "orderedSegments",
-	}, nil)
-	if err != nil {
-		return err
-	}
-	if err := validateSourceMaterializationLimitsShapeV3(packet["publishedLimits"], "$.publishedLimits"); err != nil {
-		return err
-	}
-	if err := validateSourceMaterializationSourceRefShapeV3(packet["sourceRef"], "$.sourceRef"); err != nil {
-		return err
-	}
-	if _, err := sourceMaterializationClosedObjectV3(packet["packetProof"], "$.packetProof", []string{"compactJws", "signedPayload"}, nil); err != nil {
-		return err
-	}
-	if err := validateSourceMaterializationPayloadShapeV3(packet["semanticPayload"], "$.semanticPayload", limits); err != nil {
-		return err
-	}
-	if err := validateSourceMaterializationClosureSetShapeV3(packet["closureSetManifest"], "$.closureSetManifest", limits); err != nil {
-		return err
-	}
-	segments, err := sourceMaterializationArrayV3(packet["orderedSegments"], "$.orderedSegments", limits.MaxSetSegments, false)
-	if err != nil {
-		return err
-	}
-	for index, segment := range segments {
-		if err := validateSourceMaterializationSegmentShapeV3(segment, fmt.Sprintf("$.orderedSegments[%d]", index), limits); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func validateSourceMaterializationJWKSShapeV3(value any) error {
 	if err := validateSourceMaterializationNormalizedKeysV3(value, "$"); err != nil {
 		return sourceMaterializationV3Error(sourceMaterializationFailurePacketContractV3, "%v", err)
@@ -96,84 +56,6 @@ func validateSourceMaterializationJWKSShapeV3(value any) error {
 		}
 	}
 	return nil
-}
-
-func validateSourceMaterializationPayloadShapeV3(value any, path string, limits sourceMaterializationPublishedLimitsV3) error {
-	payload, err := sourceMaterializationClosedObjectV3(value, path, []string{
-		"payloadSchemaVersion", "payloadAssemblyVersion", "sourceRef", "canonicalSource", "materializationContext",
-		"materializationCoverage", "materializationCoverageHash", "materializationContextHash",
-	}, nil)
-	if err != nil {
-		return err
-	}
-	if err := validateSourceMaterializationSourceRefShapeV3(payload["sourceRef"], path+".sourceRef"); err != nil {
-		return err
-	}
-	if err := validateSourceMaterializationCanonicalSourceShapeV3(payload["canonicalSource"], path+".canonicalSource"); err != nil {
-		return err
-	}
-	if err := validateSourceMaterializationContextShapeV3(payload["materializationContext"], path+".materializationContext", limits); err != nil {
-		return err
-	}
-	return validateSourceMaterializationCoverageShapeV3(payload["materializationCoverage"], path+".materializationCoverage", limits)
-}
-
-func validateSourceMaterializationSourceRefShapeV3(value any, path string) error {
-	record, ok := value.(map[string]any)
-	if !ok {
-		return sourceMaterializationSchemaErrorV3(path, "must be an object")
-	}
-	kind, _ := record["kind"].(string)
-	switch kind {
-	case "worldCharacter":
-		closed, err := sourceMaterializationClosedObjectV3(value, path, []string{"kind", "id", "worldId", "worldEntityRef", "sourceHash"}, nil)
-		if err != nil {
-			return err
-		}
-		_, err = sourceMaterializationClosedObjectV3(closed["worldEntityRef"], path+".worldEntityRef", []string{"kind", "worldId", "entityId"}, nil)
-		return err
-	case "personaCharacter":
-		_, err := sourceMaterializationClosedObjectV3(value, path, []string{"kind", "id", "worldId", "ownerAccountId", "sourceHash"}, nil)
-		return err
-	default:
-		return sourceMaterializationSchemaErrorV3(path+".kind", "is not an admitted source union branch")
-	}
-}
-
-func validateSourceMaterializationCanonicalSourceShapeV3(value any, path string) error {
-	record, ok := value.(map[string]any)
-	if !ok {
-		return sourceMaterializationSchemaErrorV3(path, "must be an object")
-	}
-	schema, _ := record["schemaVersion"].(string)
-	var required []string
-	switch schema {
-	case "realm.world-character-core/v1":
-		required = []string{"id", "schemaVersion", "contentRevision", "contentHash", "createdAt", "updatedAt", "origin", "creatorId", "visibility", "worldId", "worldEntityRef", "profile", "validity", "materializationReadiness", "sourceHash"}
-	case "realm.persona-character-core/v1":
-		required = []string{"id", "schemaVersion", "contentRevision", "contentHash", "createdAt", "updatedAt", "origin", "ownerAccountId", "worldId", "visibility", "profile", "validity", "materializationReadiness", "sourceHash"}
-	default:
-		return sourceMaterializationSchemaErrorV3(path+".schemaVersion", "is not an admitted canonical source union branch")
-	}
-	closed, err := sourceMaterializationClosedObjectV3(value, path, required, nil)
-	if err != nil {
-		return err
-	}
-	if err := validateSourceMaterializationOriginShapeV3(closed["origin"], path+".origin"); err != nil {
-		return err
-	}
-	if schema == "realm.world-character-core/v1" {
-		if _, err := sourceMaterializationClosedObjectV3(closed["worldEntityRef"], path+".worldEntityRef", []string{"kind", "worldId", "entityId"}, nil); err != nil {
-			return err
-		}
-	}
-	if err := validateSourceMaterializationProfileShapeJSONV3(closed["profile"], path+".profile"); err != nil {
-		return err
-	}
-	if err := validateSourceMaterializationIssueResultShapeV3(closed["validity"], path+".validity", "issues"); err != nil {
-		return err
-	}
-	return validateSourceMaterializationIssueResultShapeV3(closed["materializationReadiness"], path+".materializationReadiness", "blockers")
 }
 
 func validateSourceMaterializationProfileShapeJSONV3(value any, path string) error {

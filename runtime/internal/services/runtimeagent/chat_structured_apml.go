@@ -635,10 +635,6 @@ func publicChatAPMLCharacterPrefix(raw string) string {
 	return out.String()
 }
 
-func errorsIsEOF(err error) bool {
-	return err == io.EOF
-}
-
 func rejectPublicChatAPMLNamespace(element xml.StartElement) error {
 	if element.Name.Space != "" {
 		return fmt.Errorf("APML <%s> namespace is not admitted", element.Name.Local)
@@ -677,17 +673,6 @@ func xmlAttr(element xml.StartElement, name string) string {
 		}
 	}
 	return ""
-}
-
-func publicChatDefaultAPMLOperation(kind string) string {
-	switch kind {
-	case "image":
-		return "image.generate"
-	case "voice":
-		return "audio.synthesize"
-	default:
-		return ""
-	}
 }
 
 // @nimi-authority: definition.nimi.runtime.agent-participation.output-wire-plane

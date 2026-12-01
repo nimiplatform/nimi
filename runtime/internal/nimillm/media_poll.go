@@ -161,29 +161,6 @@ func WithProviderTaskCleanupObserver(ctx context.Context, observe func(ProviderT
 	return context.WithValue(ctx, providerTaskCleanupObserverKey{}, observe)
 }
 
-func bestEffortDeleteProviderAsyncTask(ctx context.Context, adapter string, baseURL string, apiKey string, providerJobID string) {
-	if strings.TrimSpace(adapter) == "" || strings.TrimSpace(providerJobID) == "" {
-		return
-	}
-	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	outcome, err := DeleteProviderAsyncTask(cleanupCtx, adapter, providerJobID, MediaAdapterConfig{
-		BaseURL:               baseURL,
-		APIKey:                apiKey,
-		AllowLoopbackEndpoint: allowLoopbackProviderEndpointFromContext(ctx),
-	})
-	if observe, ok := ctx.Value(providerTaskCleanupObserverKey{}).(func(ProviderTaskCleanupObservation)); ok && observe != nil {
-		reason := runtimev1.ReasonCode_ACTION_EXECUTED
-		if err != nil {
-			reason = runtimev1.ReasonCode_AI_PROVIDER_INTERNAL
-			if typed, exists := grpcerr.ExtractReasonCode(err); exists {
-				reason = typed
-			}
-		}
-		observe(ProviderTaskCleanupObservation{Outcome: outcome, ReasonCode: reason})
-	}
-}
-
 func providerTaskFailedError(statusText string, payload map[string]any) error {
 	metadata := map[string]string{}
 	if status := strings.TrimSpace(statusText); status != "" {

@@ -407,53 +407,6 @@ func doJSONRequestWithHeadersAndObservation(
 	return nil
 }
 
-func doJSONRequestWithBackendAndHeaders(
-	ctx context.Context,
-	backend *Backend,
-	method string,
-	targetURL string,
-	body any,
-	target *map[string]any,
-	headers map[string]string,
-) error {
-	if backend == nil {
-		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN)
-	}
-	requestBody, err := marshalJSONRequestBody(body)
-	if err != nil {
-		return err
-	}
-	request, err := backend.newRequest(ctx, method, targetURL, bytes.NewReader(requestBody))
-	if err != nil {
-		return err
-	}
-	request.Header.Set("Accept", "application/json")
-	if body != nil {
-		request.Header.Set("Content-Type", "application/json")
-	}
-	applyProviderRequestHeaders(request, headers)
-	if backend.apiKey != "" {
-		request.Header.Set("Authorization", "Bearer "+backend.apiKey)
-	}
-	response, err := backend.do(request)
-	if err != nil {
-		return MapProviderRequestError(err)
-	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		var payload map[string]any
-		_ = json.NewDecoder(response.Body).Decode(&payload)
-		return MapProviderHTTPError(response.StatusCode, payload)
-	}
-	if target == nil {
-		return nil
-	}
-	if err := decodeProviderJSONResponse(ctx, response.Body, target); err != nil {
-		return providerResponseDecodeError(err)
-	}
-	return nil
-}
-
 func doJSONOrBinaryRequestWithBackend(
 	ctx context.Context,
 	backend *Backend,

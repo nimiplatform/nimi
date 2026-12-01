@@ -26,10 +26,6 @@ func (s *scenarioJobStore) dispatchMayHaveOccurred(id string) bool {
 // @nimi-authority: rule.nimi.runtime.service-operations.scenario-job-observation
 // Absence is historical uncertainty. A present false is explicit new-Job
 // evidence: the guarded transport has not crossed its durable intent point.
-func validateScenarioDispatch(record *scenarioJobRecord) error {
-	return validateScenarioDispatchWithRegistry(defaultScenarioJobRouteRegistry(), record)
-}
-
 func validateScenarioDispatchWithRegistry(registry *scenarioJobRouteRegistry, record *scenarioJobRecord) error {
 	if registry == nil {
 		registry = defaultScenarioJobRouteRegistry()
@@ -77,10 +73,6 @@ func (s *scenarioJobStore) markScenarioDispatchPossible(ctx context.Context, id 
 	}
 	return nil
 }
-func applyScenarioDispatchFacts(record *scenarioJobRecord) {
-	applyScenarioDispatchFactsWithRegistry(defaultScenarioJobRouteRegistry(), record)
-}
-
 func applyScenarioDispatchFactsWithRegistry(registry *scenarioJobRouteRegistry, record *scenarioJobRecord) {
 	if registry == nil {
 		registry = defaultScenarioJobRouteRegistry()

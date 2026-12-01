@@ -105,15 +105,3 @@ func normalizeBehavioralPosture(agentID string, posture BehavioralPosture) (Beha
 	}
 	return normalized, nil
 }
-
-func normalizeBehavioralPosturePatch(agentID string, patch BehavioralPosturePatch) (BehavioralPosture, error) {
-	return normalizeBehavioralPosture(agentID, BehavioralPosture{
-		AgentID:          agentID,
-		PostureClass:     patch.PostureClass,
-		ActionFamily:     patch.ActionFamily,
-		InterruptMode:    patch.InterruptMode,
-		TransitionReason: patch.TransitionReason,
-		TruthBasisIDs:    patch.TruthBasisIDs,
-		StatusText:       patch.StatusText,
-	})
-}

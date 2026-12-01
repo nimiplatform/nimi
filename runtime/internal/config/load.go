@@ -227,32 +227,6 @@ func readBoolWithFileConfigFallback(envKey string, fileValue *bool, fallback boo
 	}
 }
 
-func isBoolEnvValueExplicit(envKey string) bool {
-	raw, ok := os.LookupEnv(envKey)
-	if !ok {
-		return false
-	}
-	switch strings.TrimSpace(strings.ToLower(raw)) {
-	case "true", "1", "yes", "false", "0", "no":
-		return true
-	default:
-		return false
-	}
-}
-
-func isIntEnvValueExplicit(envKey string) bool {
-	raw, ok := os.LookupEnv(envKey)
-	if !ok {
-		return false
-	}
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return false
-	}
-	_, err := strconv.Atoi(raw)
-	return err == nil
-}
-
 func rejectRemovedModelCatalogRemoteEnv() error {
 	removedKeys := []string{
 		"NIMI_RUNTIME_MODEL_CATALOG_REMOTE_ENABLED",

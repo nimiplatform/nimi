@@ -42,11 +42,6 @@ func normalizeSubmitScenarioJobOwnerWithProvider(ctx context.Context, req *runti
 	return out, nil
 }
 
-func canonicalScenarioJobOwner(ctx context.Context) (string, error) {
-	owner, _, err := canonicalScenarioJobOwnerWithProvider(ctx, nil)
-	return owner, err
-}
-
 func canonicalScenarioJobOwnerWithProvider(ctx context.Context, provider runtimeAccountProjectionProvider) (string, bool, error) {
 	if principal, ok := protectedprincipal.FromContext(ctx); ok {
 		return principal.AccountID, true, nil

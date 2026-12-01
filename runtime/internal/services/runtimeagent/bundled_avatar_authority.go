@@ -18,11 +18,6 @@ func (s *Service) SetRuntimeAccountProjectionProvider(provider runtimeAccountPro
 	s.runtimeAccountProjection = provider
 }
 
-func isBundledAvatarCapability(ctx context.Context, capability string) bool {
-	principal, ok := protectedprincipal.FromContext(ctx)
-	return ok && principal.AppID == bundledavatar.AppID && principal.Capability == capability
-}
-
 func protectedAccountProductPrincipal(ctx context.Context, avatarCapability string) (protectedprincipal.Principal, bool, error) {
 	principal, attached := protectedprincipal.AttachedToContext(ctx)
 	if !attached {

@@ -334,17 +334,6 @@ func (s *Service) runtimeArtifactOwnerForJob(jobID string, head *runtimev1.Scena
 	return runtimeArtifactOwner(head)
 }
 
-func runtimeArtifactOwnerFromContext(ctx context.Context, head *runtimev1.ScenarioRequestHead) *runtimeartifact.ArtifactOwner {
-	if owner := localAppJobOwnerFromContext(ctx); owner != nil {
-		return &runtimeartifact.ArtifactOwner{
-			SubjectUserID:        owner.AccountID,
-			RegisteredAppSubject: owner.RegisteredAppSubject,
-			AppID:                owner.ProducerAppID,
-		}
-	}
-	return runtimeArtifactOwner(head)
-}
-
 func runtimeArtifactOwner(head *runtimev1.ScenarioRequestHead) *runtimeartifact.ArtifactOwner {
 	if head == nil {
 		return nil

@@ -3,7 +3,6 @@ package engine
 import (
 	_ "embed"
 	"fmt"
-	"path/filepath"
 
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 )
@@ -25,15 +24,6 @@ func faceSwapDriverStaticFiles() []PythonDependencyProfileStaticFile {
 		{RelativePath: "face_swap_server.py", Content: []byte(faceSwapServerScript)},
 		{RelativePath: "face_swap_video.py", Content: []byte(faceSwapVideoScript)},
 	}
-}
-
-func verifyFaceSwapDriverBundle(root string) error {
-	for _, file := range faceSwapDriverStaticFiles() {
-		if err := verifyRegularEmbeddedFile(filepath.Join(root, file.RelativePath), file.Content, "face replacement Driver"); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // @nimi-authority: rule.nimi.runtime.local-compute.hyperswap-1a-driver

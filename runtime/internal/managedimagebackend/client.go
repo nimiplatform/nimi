@@ -126,13 +126,6 @@ var (
 	generateImageEventDescriptor      protoreflect.MessageDescriptor
 )
 
-func cloneComponentBindings(input []ComponentBinding) []ComponentBinding {
-	if len(input) == 0 {
-		return nil
-	}
-	return append([]ComponentBinding(nil), input...)
-}
-
 func GenerateImage(ctx context.Context, req ImageRequest) (*ImageGenerateResult, error) {
 	if req.Protocol == ProtocolDirectGOSD && strings.TrimSpace(req.Dst) == "" {
 		return nil, fmt.Errorf("direct backend destination is required")
@@ -930,14 +923,6 @@ func readOptionalBoolField(message *dynamicpb.Message, fieldName string) bool {
 		return false
 	}
 	return message.Get(field).Bool()
-}
-
-func hasOptionalField(message *dynamicpb.Message, fieldName string) bool {
-	if message == nil {
-		return false
-	}
-	field := message.Descriptor().Fields().ByName(protoreflect.Name(fieldName))
-	return field != nil && message.Has(field)
 }
 
 func stringPtr(value string) *string {

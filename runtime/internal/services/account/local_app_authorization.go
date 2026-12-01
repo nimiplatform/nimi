@@ -257,10 +257,6 @@ func (failure localAppOperationReasonError) LocalAppOperationReasonCode() runtim
 	return failure.reason
 }
 
-func localAppOperationDenied(reason runtimev1.ReasonCode) error {
-	return localAppOperationReasonError{reason: reason}
-}
-
 func LocalAppOperationAuthorizationReason(err error) runtimev1.ReasonCode {
 	var source interface{ LocalAppOperationReasonCode() runtimev1.ReasonCode }
 	if errors.As(err, &source) {

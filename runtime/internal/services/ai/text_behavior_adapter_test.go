@@ -595,29 +595,29 @@ func TestTextBehaviorOrderedAssemblerKeepsToolFragmentsPrivateUntilComplete(t *t
 		t.Fatal(err)
 	}
 	tool := &runtimev1.ToolSpec{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "lookup", InputSchema: schemaStruct}
-	assembler := newTextBehaviorOrderedStreamAssembler([]*runtimev1.ToolSpec{tool}, func(_ *runtimev1.ToolSpec, arguments string) error {
+	assembler := textbehavior.NewOrderedStreamAssembler([]*runtimev1.ToolSpec{tool}, func(_ *runtimev1.ToolSpec, arguments string) error {
 		var value map[string]any
 		if err := json.Unmarshal([]byte(arguments), &value); err != nil || value["city"] != "Paris" {
 			return errors.New("city is required")
 		}
 		return nil
 	})
-	if _, err := assembler.AppendFragment(textBehaviorPrivateFragment{ItemIndex: 0, Kind: textBehaviorOrderedItemReasoningSummary, Text: "checking", Complete: true}); err != nil {
+	if _, err := assembler.AppendFragment(textbehavior.PrivateFragment{ItemIndex: 0, Kind: textbehavior.OrderedItemReasoningSummary, Text: "checking", Complete: true}); err != nil {
 		t.Fatal(err)
 	}
-	deltas, err := assembler.AppendFragment(textBehaviorPrivateFragment{ItemIndex: 1, Kind: textBehaviorOrderedItemToolCall, ToolCall: &textBehaviorToolCallFragment{IDPart: "call-", NamePart: "look", ArgumentsJSONPart: `{"city":`}})
+	deltas, err := assembler.AppendFragment(textbehavior.PrivateFragment{ItemIndex: 1, Kind: textbehavior.OrderedItemToolCall, ToolCall: &textbehavior.ToolCallFragment{IDPart: "call-", NamePart: "look", ArgumentsJSONPart: `{"city":`}})
 	if err != nil || len(deltas) != 1 || deltas[0].ToolCall != nil || deltas[0].ItemCompleted {
 		t.Fatalf("private fragment leaked = deltas=%+v err=%v", deltas, err)
 	}
-	deltas, err = assembler.AppendFragment(textBehaviorPrivateFragment{ItemIndex: 1, Kind: textBehaviorOrderedItemToolCall, ToolCall: &textBehaviorToolCallFragment{IDPart: "1", NamePart: "up", ArgumentsJSONPart: `"Paris"}`}, Complete: true})
+	deltas, err = assembler.AppendFragment(textbehavior.PrivateFragment{ItemIndex: 1, Kind: textbehavior.OrderedItemToolCall, ToolCall: &textbehavior.ToolCallFragment{IDPart: "1", NamePart: "up", ArgumentsJSONPart: `"Paris"}`}, Complete: true})
 	if err != nil || len(deltas) != 1 || deltas[0].ToolCall.GetId() != "call-1" || deltas[0].ToolCall.GetName() != "lookup" || !deltas[0].ItemCompleted {
 		t.Fatalf("completed tool delta = deltas=%+v err=%v", deltas, err)
 	}
-	if _, err := assembler.AppendFragment(textBehaviorPrivateFragment{ItemIndex: 2, Kind: textBehaviorOrderedItemText, Text: "done", Complete: true}); err != nil {
+	if _, err := assembler.AppendFragment(textbehavior.PrivateFragment{ItemIndex: 2, Kind: textbehavior.OrderedItemText, Text: "done", Complete: true}); err != nil {
 		t.Fatal(err)
 	}
 	items, err := assembler.FinishItems()
-	if err != nil || len(items) != 3 || items[0].Kind != textBehaviorOrderedItemReasoningSummary || items[1].ToolCall.GetId() != "call-1" || items[2].Text != "done" {
+	if err != nil || len(items) != 3 || items[0].Kind != textbehavior.OrderedItemReasoningSummary || items[1].ToolCall.GetId() != "call-1" || items[2].Text != "done" {
 		t.Fatalf("ordered items = %+v err=%v", items, err)
 	}
 }
@@ -627,10 +627,10 @@ func TestTextBehaviorOrderedAssemblerSupportsInterleavedParallelFragmentsAndReje
 		{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "first"},
 		{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "second"},
 	}
-	assembler := newTextBehaviorOrderedStreamAssembler(tools, nil)
-	_, _ = assembler.AppendFragment(textBehaviorPrivateFragment{ItemIndex: 0, Kind: textBehaviorOrderedItemToolCall, ToolCall: &textBehaviorToolCallFragment{IDPart: "call-1", NamePart: "first", ArgumentsJSONPart: "{"}})
-	_, _ = assembler.AppendFragment(textBehaviorPrivateFragment{ItemIndex: 1, Kind: textBehaviorOrderedItemToolCall, ToolCall: &textBehaviorToolCallFragment{IDPart: "call-2", NamePart: "second", ArgumentsJSONPart: "{}"}, Complete: true})
-	_, err := assembler.AppendFragment(textBehaviorPrivateFragment{ItemIndex: 0, Kind: textBehaviorOrderedItemToolCall, ToolCall: &textBehaviorToolCallFragment{ArgumentsJSONPart: "}"}, Complete: true})
+	assembler := textbehavior.NewOrderedStreamAssembler(tools, nil)
+	_, _ = assembler.AppendFragment(textbehavior.PrivateFragment{ItemIndex: 0, Kind: textbehavior.OrderedItemToolCall, ToolCall: &textbehavior.ToolCallFragment{IDPart: "call-1", NamePart: "first", ArgumentsJSONPart: "{"}})
+	_, _ = assembler.AppendFragment(textbehavior.PrivateFragment{ItemIndex: 1, Kind: textbehavior.OrderedItemToolCall, ToolCall: &textbehavior.ToolCallFragment{IDPart: "call-2", NamePart: "second", ArgumentsJSONPart: "{}"}, Complete: true})
+	_, err := assembler.AppendFragment(textbehavior.PrivateFragment{ItemIndex: 0, Kind: textbehavior.OrderedItemToolCall, ToolCall: &textbehavior.ToolCallFragment{ArgumentsJSONPart: "}"}, Complete: true})
 	if err != nil {
 		t.Fatalf("interleaved parallel completion = %v", err)
 	}
@@ -639,23 +639,23 @@ func TestTextBehaviorOrderedAssemblerSupportsInterleavedParallelFragmentsAndReje
 		t.Fatalf("parallel item order = %+v err=%v", items, err)
 	}
 
-	incomplete := newTextBehaviorOrderedStreamAssembler(tools, nil)
-	_, _ = incomplete.AppendFragment(textBehaviorPrivateFragment{ItemIndex: 0, Kind: textBehaviorOrderedItemToolCall, ToolCall: &textBehaviorToolCallFragment{IDPart: "call-1", NamePart: "first", ArgumentsJSONPart: "{"}})
+	incomplete := textbehavior.NewOrderedStreamAssembler(tools, nil)
+	_, _ = incomplete.AppendFragment(textbehavior.PrivateFragment{ItemIndex: 0, Kind: textbehavior.OrderedItemToolCall, ToolCall: &textbehavior.ToolCallFragment{IDPart: "call-1", NamePart: "first", ArgumentsJSONPart: "{"}})
 	if _, err := incomplete.FinishItems(); textBehaviorReason(err) != runtimev1.ReasonCode_AI_TOOL_CALL_INVALID {
 		t.Fatalf("incomplete tool fragment error = %v", err)
 	}
 
-	malformed := newTextBehaviorOrderedStreamAssembler(tools, nil)
-	_, err = malformed.AppendFragment(textBehaviorPrivateFragment{ItemIndex: 0, Kind: textBehaviorOrderedItemToolCall, ToolCall: &textBehaviorToolCallFragment{IDPart: "call-1", NamePart: "first", ArgumentsJSONPart: "not-json"}, Complete: true})
+	malformed := textbehavior.NewOrderedStreamAssembler(tools, nil)
+	_, err = malformed.AppendFragment(textbehavior.PrivateFragment{ItemIndex: 0, Kind: textbehavior.OrderedItemToolCall, ToolCall: &textbehavior.ToolCallFragment{IDPart: "call-1", NamePart: "first", ArgumentsJSONPart: "not-json"}, Complete: true})
 	if textBehaviorReason(err) != runtimev1.ReasonCode_AI_TOOL_CALL_INVALID {
 		t.Fatalf("malformed tool fragment error = %v", err)
 	}
 }
 
 func TestTextBehaviorOrderedAssemblerRejectsSummaryOnlySuccess(t *testing.T) {
-	assembler := newTextBehaviorOrderedStreamAssembler(nil, nil)
-	_, err := assembler.AppendFragment(textBehaviorPrivateFragment{
-		ItemIndex: 0, Kind: textBehaviorOrderedItemReasoningSummary, Text: "summary", Complete: true,
+	assembler := textbehavior.NewOrderedStreamAssembler(nil, nil)
+	_, err := assembler.AppendFragment(textbehavior.PrivateFragment{
+		ItemIndex: 0, Kind: textbehavior.OrderedItemReasoningSummary, Text: "summary", Complete: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -667,12 +667,12 @@ func TestTextBehaviorOrderedAssemblerRejectsSummaryOnlySuccess(t *testing.T) {
 
 type testTextBehaviorRawAssembler struct{}
 
-func (*testTextBehaviorRawAssembler) Append([]byte) ([]textBehaviorOrderedDelta, error) {
+func (*testTextBehaviorRawAssembler) Append([]byte) ([]textbehavior.OrderedDelta, error) {
 	return nil, nil
 }
 
-func (*testTextBehaviorRawAssembler) Finish() (textBehaviorNormalizedResult, error) {
-	return textBehaviorNormalizedResult{}, nil
+func (*testTextBehaviorRawAssembler) Finish() (textbehavior.NormalizedResult, error) {
+	return textbehavior.NormalizedResult{}, nil
 }
 
 func testTextBehaviorToolSpec() *runtimev1.TextGenerateScenarioSpec {
@@ -727,8 +727,8 @@ func testTextBehaviorToolAdapterBase(identity *runtimev1.CapabilityImplementatio
 			return textBehaviorSerializedRequest{ContentType: "application/json", Payload: []byte("{}")}, nil
 		},
 		NonStreamParserID: "test/nonstream/v1",
-		NonStreamParser: func([]byte, *runtimev1.TextGenerateScenarioSpec) (textBehaviorNormalizedResult, error) {
-			return textBehaviorNormalizedResult{}, nil
+		NonStreamParser: func([]byte, *runtimev1.TextGenerateScenarioSpec) (textbehavior.NormalizedResult, error) {
+			return textbehavior.NormalizedResult{}, nil
 		},
 		StreamAssemblerID: "test/stream/v1",
 		StreamAssembler: func(*runtimev1.TextGenerateScenarioSpec) (textBehaviorStreamFragmentAssembler, error) {

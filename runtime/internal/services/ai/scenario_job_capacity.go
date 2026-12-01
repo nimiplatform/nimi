@@ -113,10 +113,6 @@ func (s *scenarioJobStore) validateJobCapacityLocked() error {
 	}
 	return nil
 }
-func scenarioJobRecordCharge(record *scenarioJobRecord) (int64, error) {
-	return scenarioJobRecordChargeWithRegistry(defaultScenarioJobRouteRegistry(), record)
-}
-
 func scenarioJobRecordChargeWithRegistry(registry *scenarioJobRouteRegistry, record *scenarioJobRecord) (int64, error) {
 	row, err := scenarioJobDiskRecordForWithRegistry(registry, record.job.GetJobId(), record, false)
 	if err != nil {
@@ -124,10 +120,6 @@ func scenarioJobRecordChargeWithRegistry(registry *scenarioJobRouteRegistry, rec
 	}
 	raw, err := json.Marshal(row)
 	return int64(len(raw)), err
-}
-
-func validateScenarioJobRecordSize(record *scenarioJobRecord) error {
-	return validateScenarioJobRecordSizeWithRegistry(defaultScenarioJobRouteRegistry(), record)
 }
 
 func validateScenarioJobRecordSizeWithRegistry(registry *scenarioJobRouteRegistry, record *scenarioJobRecord) error {

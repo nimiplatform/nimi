@@ -3,7 +3,6 @@ package runtimeagent
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -201,25 +200,6 @@ func parseSourceMaterializationUnicodeEscape(raw []byte, uIndex int) (uint16, in
 		value = value*16 + uint16(digit)
 	}
 	return value, uIndex + 4, nil
-}
-
-func strictDecodeSourceMaterializationJSON(raw []byte, target any) error {
-	if _, err := decodeSourceMaterializationJSON(raw); err != nil {
-		return err
-	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	decoder.UseNumber()
-	if err := decoder.Decode(target); err != nil {
-		return err
-	}
-	if err := decoder.Decode(&struct{}{}); err != io.EOF {
-		if err == nil {
-			return fmt.Errorf("JSON has trailing data")
-		}
-		return err
-	}
-	return nil
 }
 
 func canonicalizeSourceMaterializationJCS(value any) ([]byte, error) {
@@ -454,18 +434,4 @@ func formatSourceMaterializationJCSFloat(value float64) (string, error) {
 		exponent = "0"
 	}
 	return parts[0] + "e" + sign + exponent, nil
-}
-
-func decodeSourceMaterializationBase64URL(value string, field string) ([]byte, error) {
-	if value == "" || strings.Contains(value, "=") {
-		return nil, fmt.Errorf("%s must be unpadded base64url", field)
-	}
-	decoded, err := base64.RawURLEncoding.Strict().DecodeString(value)
-	if err != nil {
-		return nil, fmt.Errorf("%s must be canonical base64url", field)
-	}
-	if base64.RawURLEncoding.EncodeToString(decoded) != value {
-		return nil, fmt.Errorf("%s is not canonical base64url", field)
-	}
-	return decoded, nil
 }

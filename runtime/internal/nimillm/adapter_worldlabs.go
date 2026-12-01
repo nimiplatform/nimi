@@ -181,18 +181,6 @@ func worldLabsAssetSourcePayload(source *runtimev1.WorldGenerateAssetSource) map
 	}
 }
 
-func worldLabsProgressStatus(payload map[string]any) string {
-	if payload == nil {
-		return ""
-	}
-	progress := MapField(payload["metadata"], "progress")
-	return strings.ToLower(strings.TrimSpace(FirstNonEmpty(
-		ValueAsString(MapField(progress, "status")),
-		ValueAsString(payload["status"]),
-		"in_progress",
-	)))
-}
-
 func worldLabsOperationError(payload map[string]any) error {
 	errPayload, ok := payload["error"].(map[string]any)
 	if !ok || len(errPayload) == 0 {

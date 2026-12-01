@@ -1348,16 +1348,3 @@ func builtinCloudBambooAbodeSpec() lifeHabitatSpec {
 		},
 	}
 }
-
-func builtinHabitatSpecByID(id string) (lifeHabitatSpec, bool) {
-	switch id {
-	case builtinHabitatSeasideIsland:
-		return builtinSeasideIslandSpec(), true
-	case builtinHabitatPolarStation:
-		return builtinPolarStationSpec(), true
-	case builtinHabitatCloudBambooAbode:
-		return builtinCloudBambooAbodeSpec(), true
-	default:
-		return lifeHabitatSpec{}, false
-	}
-}

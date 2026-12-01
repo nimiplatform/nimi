@@ -184,14 +184,6 @@ func (s *Service) resolveRealmCharacterPublicSource(
 	return decodeRealmCharacterPublicSource(raw, expectedSourceRef)
 }
 
-func decodeRealmCharacterPublicAvatar(raw string, expectedSourceRef any) (*string, error) {
-	projection, err := decodeRealmCharacterPublicSource(raw, expectedSourceRef)
-	if err != nil {
-		return nil, err
-	}
-	return projectRealmCharacterPublicAvatar(projection)
-}
-
 func decodeRealmCharacterPublicSource(raw string, expectedSourceRef any) (*realmCharacterPublicSourceProjection, error) {
 	var projection realmCharacterPublicSourceProjection
 	if err := json.Unmarshal([]byte(raw), &projection); err != nil {

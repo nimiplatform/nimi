@@ -392,23 +392,6 @@ func (p *Processor) extractLastFrame(ctx context.Context, videoPath string, file
 	}, nil
 }
 
-func writeFloat32WAV(path string, audio localexecution.RawAudio) (runErr error) {
-	dataSize := uint64(len(audio.PCMSamples)) * 4
-	if dataSize > math.MaxUint32-36 {
-		return fmt.Errorf("float32 WAV exceeds RIFF size limit")
-	}
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err := file.Close(); err != nil {
-			runErr = errors.Join(runErr, fmt.Errorf("close float32 WAV: %w", err))
-		}
-	}()
-	return writeFloat32WAVTo(file, audio)
-}
-
 func writeFloat32WAVTo(writer io.Writer, audio localexecution.RawAudio) error {
 	dataSize := uint64(len(audio.PCMSamples)) * 4
 	if dataSize > math.MaxUint32-36 {

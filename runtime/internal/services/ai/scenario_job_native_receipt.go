@@ -85,10 +85,6 @@ func (s *scenarioJobStore) originalNativeReceipt(jobID string) *nimillm.NativeTa
 	return nimillm.CloneNativeTaskReceipt(r.nativeReceipt)
 }
 
-func validatePersistedNativeReceipt(record *scenarioJobRecord) error {
-	return validatePersistedNativeReceiptWithRegistry(defaultScenarioJobRouteRegistry(), record)
-}
-
 func validatePersistedNativeReceiptWithRegistry(registry *scenarioJobRouteRegistry, record *scenarioJobRecord) error {
 	if registry == nil {
 		registry = defaultScenarioJobRouteRegistry()

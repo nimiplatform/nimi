@@ -280,11 +280,6 @@ func selectedAcceleratorDependencySourceRecordID(dependencyID string, hostProfil
 	return strings.ToLower(replacer.Replace(seed))
 }
 
-func verifiedManagedNVIDIACUDARuntimeRoot(dependenciesPath string) (string, bool, string) {
-	spec, _ := sharedAcceleratorDependencySpecForID(NVIDIACUDAUserSpaceRuntimeDependencyID)
-	return verifiedManagedNVIDIACUDARuntimeRootForSpec(dependenciesPath, spec)
-}
-
 func verifiedManagedNVIDIACUDARuntimeRootForSpec(dependenciesPath string, spec sharedAcceleratorDependencySpec) (string, bool, string) {
 	if strings.TrimSpace(dependenciesPath) == "" {
 		return "", false, ""
@@ -371,10 +366,6 @@ func systemNVIDIACUDARuntimeCandidates() []string {
 		}
 	}
 	return candidates
-}
-
-func verifiedNVIDIACUDARuntimeRoot(root string) (string, bool) {
-	return verifiedNVIDIACUDARuntimeRootForArtifacts(root, nvidiaCUDAUserSpaceRuntimeRequiredArtifacts)
 }
 
 func verifiedNVIDIACUDARuntimeRootForArtifacts(root string, requiredArtifacts []string) (string, bool) {

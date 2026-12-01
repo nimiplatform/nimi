@@ -45,15 +45,6 @@ func cloneEmbeddingPayload(input *embeddingPayload) *embeddingPayload {
 	return &out
 }
 
-func validateScenarioJobPayload(job *runtimev1.ScenarioJob, local *localResolvedAssembly, cloud *cloudResolvedAssembly, payload *embeddingPayload) error {
-	return validateScenarioJobPayloadWithRegistry(defaultScenarioJobRouteRegistry(), &scenarioJobRecord{
-		job:              job,
-		resolvedAssembly: local,
-		cloudAssembly:    cloud,
-		payload:          payload,
-	})
-}
-
 func validateScenarioJobPayloadWithRegistry(registry *scenarioJobRouteRegistry, record *scenarioJobRecord) error {
 	if record == nil || record.job == nil {
 		return fmt.Errorf("ScenarioJob is required")

@@ -38,14 +38,6 @@ func resolveSpeechVoicesForModelWithProviderType(
 	return resolveCatalogVoicesForSubject(context.Background(), modelResolved, providerType, voiceCatalog)
 }
 
-func resolveCatalogVoices(
-	modelResolved string,
-	providerType string,
-	voiceCatalog *catalog.Resolver,
-) ([]*runtimev1.VoicePresetDescriptor, speechVoiceCatalogSource, string, error) {
-	return resolveCatalogVoicesForSubject(context.Background(), modelResolved, providerType, voiceCatalog)
-}
-
 func resolveCatalogVoicesForSubject(
 	ctx context.Context,
 	modelResolved string,

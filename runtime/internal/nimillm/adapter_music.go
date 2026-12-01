@@ -299,19 +299,6 @@ func firstMapItem(value any) map[string]any {
 	return first
 }
 
-func musicIterationFilename(mimeType string) string {
-	switch strings.ToLower(strings.TrimSpace(mimeType)) {
-	case "audio/wav", "audio/x-wav":
-		return "source.wav"
-	case "audio/mp4", "audio/m4a", "audio/x-m4a":
-		return "source.m4a"
-	case "audio/ogg":
-		return "source.ogg"
-	default:
-		return "source.mp3"
-	}
-}
-
 func grpcStatusCode(err error) codes.Code {
 	if err == nil {
 		return codes.OK

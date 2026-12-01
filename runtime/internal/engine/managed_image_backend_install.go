@@ -136,10 +136,6 @@ func ensureManagedImageBackendInstalled(_ context.Context, backendsPath string, 
 	return resolveInstalledManagedImageBackendConfig(backendsPath, sharedDependenciesPath, cfg)
 }
 
-func ensureManagedImageBackendMaterialized(ctx context.Context, backendsPath string, sharedDependenciesPath string, cfg *ManagedImageBackendConfig) (*ManagedImageBackendConfig, error) {
-	return ensureManagedImageBackendMaterializedBeforeInstall(ctx, backendsPath, sharedDependenciesPath, cfg, nil)
-}
-
 func ensureManagedImageBackendMaterializedBeforeInstall(ctx context.Context, backendsPath string, sharedDependenciesPath string, cfg *ManagedImageBackendConfig, beforeInstall func() error) (*ManagedImageBackendConfig, error) {
 	normalized := normalizeManagedImageBackendConfig(cfg)
 	if !normalized.Enabled() {

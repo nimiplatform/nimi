@@ -519,36 +519,6 @@ func decodeIssuedToolMeta(raw string) map[string]issuedToolMeta {
 	return out
 }
 
-func mergeIssuedToolMeta(existing map[string]issuedToolMeta, window []string, calls []*runtimev1.BodyToolCall) map[string]issuedToolMeta {
-	if existing == nil {
-		existing = make(map[string]issuedToolMeta)
-	}
-	for _, c := range calls {
-		id := strings.TrimSpace(c.GetCallId())
-		if id == "" {
-			continue
-		}
-		rawArgs := c.GetArgumentsJson()
-		canonArgs := canonicalJSONString(rawArgs)
-		existing[id] = issuedToolMeta{
-			ToolName:    strings.TrimSpace(c.GetName()),
-			ArgsHash:    sha256HexString(canonArgs),
-			RawArgsHash: sha256HexString(rawArgs),
-			Consumed:    false,
-		}
-	}
-	keep := make(map[string]struct{}, len(window))
-	for _, id := range window {
-		keep[id] = struct{}{}
-	}
-	for id := range existing {
-		if _, ok := keep[id]; !ok {
-			delete(existing, id)
-		}
-	}
-	return existing
-}
-
 func isAllowedBodyWorkingRole(role string) bool {
 	switch strings.ToLower(strings.TrimSpace(role)) {
 	case "user", "assistant", "tool", "toolresult":

@@ -265,21 +265,21 @@ type hfCatalogSearchFunc func(ctx context.Context, req hfCatalogSearchRequest) (
 type hfCatalogVariantsFunc func(ctx context.Context, repo string, revision string) ([]hfCatalogVariant, error)
 
 type hfCatalogVariant struct {
-	Filename     string
-	Entry        string
-	Files        []string
-	Hashes       map[string]string
-	Format       string
-	SizeBytes    int64
-	SHA256       string
-	Revision     string
-	Title        string
-	Description  string
-	Categories   []string
-	Capabilities []string
-	ModelType    string
-	License      string
-	Tags         []string
+	Filename         string
+	Entry            string
+	Files            []string
+	Hashes           map[string]string
+	Format           string
+	SizeBytes        int64
+	SHA256           string
+	Revision         string
+	Title            string
+	Description      string
+	Categories       []string
+	Capabilities     []string
+	ModelType        string
+	License          string
+	Tags             []string
 	Downloads        int64
 	Likes            int64
 	LastModified     string
@@ -610,10 +610,6 @@ func fetchHFCatalogVariantsWithClient(ctx context.Context, client *http.Client, 
 		variants[index].LastModified = strings.TrimSpace(details.LastModified)
 	}
 	return variants, nil
-}
-
-func hfCatalogVariantsURL(repoRaw string, revisionRaw string) (*url.URL, string, string, error) {
-	return hfCatalogVariantsURLAt(hfCatalogEndpoint, repoRaw, revisionRaw)
 }
 
 func hfCatalogVariantsURLAt(endpoint string, repoRaw string, revisionRaw string) (*url.URL, string, string, error) {

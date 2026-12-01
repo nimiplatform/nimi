@@ -150,16 +150,6 @@ func managedRuntimeEngineForSelection(selection engine.ImageSupervisedMatrixSele
 	return strings.ToLower(strings.TrimSpace(string(selection.ExecutionPlane)))
 }
 
-func requiresGPU(engineName string) bool {
-	normalized := strings.ToLower(strings.TrimSpace(engineName))
-	return strings.Contains(normalized, "cuda") || strings.Contains(normalized, "nvidia") || strings.Contains(normalized, "gpu")
-}
-
-func requiresPython(engineName string) bool {
-	normalized := strings.ToLower(strings.TrimSpace(engineName))
-	return strings.Contains(normalized, "python") || strings.Contains(normalized, "py")
-}
-
 func requiresNPU(engineName string) bool {
 	return strings.Contains(strings.ToLower(strings.TrimSpace(engineName)), "npu")
 }

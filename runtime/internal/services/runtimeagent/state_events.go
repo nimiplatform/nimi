@@ -35,17 +35,6 @@ func (o stateEventOrigin) apply(detail *runtimev1.AgentStateEventDetail) {
 	}
 }
 
-func stateEventOriginFromHookIntent(intent *runtimev1.HookIntent) stateEventOrigin {
-	if intent == nil {
-		return stateEventOrigin{}
-	}
-	return stateEventOrigin{
-		ConversationAnchorID: strings.TrimSpace(intent.GetConversationAnchorId()),
-		OriginatingTurnID:    strings.TrimSpace(intent.GetOriginatingTurnId()),
-		OriginatingStreamID:  strings.TrimSpace(intent.GetOriginatingStreamId()),
-	}
-}
-
 // stateStatusTextChangedEvent projects runtime.agent.state.status_text_changed.
 // `previous` may be empty; when non-empty we set has_previous_status_text.
 func (s *Service) stateStatusTextChangedEvent(agentID string, current string, previous string, hadPrevious bool, origin stateEventOrigin, observedAt time.Time) *runtimev1.AgentEvent {

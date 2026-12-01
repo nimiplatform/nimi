@@ -49,15 +49,6 @@ func textDecisionDriverBundleDigest(driverProtocol string) string {
 	return sha256Hex([]byte(strings.Join(lines, "\n") + "\n"))
 }
 
-func verifyTextDecisionDriverBundle(root string) error {
-	for _, file := range textDecisionDriverStaticFiles() {
-		if err := verifyRegularEmbeddedFile(filepath.Join(root, file.RelativePath), file.Content, "text decision Driver"); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func materializeTextDecisionDriverBundle(root string) error {
 	for _, file := range textDecisionDriverStaticFiles() {
 		if err := os.WriteFile(filepath.Join(root, file.RelativePath), file.Content, 0o444); err != nil {

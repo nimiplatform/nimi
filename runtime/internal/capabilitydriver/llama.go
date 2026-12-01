@@ -1088,18 +1088,6 @@ func supportedCacheType(value string) bool {
 	}
 }
 
-func portableString(fields map[string]*structpb.Value, key string) (string, runtimev1.LocalCapabilityReason) {
-	value, exists := fields[key]
-	if !exists {
-		return "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
-	}
-	text, isString := portableStringValue(value)
-	if !isString {
-		return "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
-	}
-	return text, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
-}
-
 func normalizedFeatures(features []string) ([]string, runtimev1.LocalCapabilityReason) {
 	set := map[string]struct{}{}
 	for _, feature := range features {

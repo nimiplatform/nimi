@@ -266,25 +266,6 @@ func catalogOfferInstallable(offer catalogOffer) bool {
 	return true
 }
 
-func marketOfferAssetKind(offer catalogOffer) runtimev1.LocalAssetKind {
-	if kind := inferAssetKindFromCapabilities(offer.capabilities); kind != runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_UNSPECIFIED {
-		return kind
-	}
-	if kind, err := verifiedAssetKindForPassiveModel(offer.modelType); err == nil {
-		return kind
-	}
-	switch strings.ToLower(strings.TrimSpace(offer.modelType)) {
-	case "image":
-		return runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_IMAGE
-	case "video":
-		return runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_VIDEO
-	case "chat", "llm":
-		return runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_CHAT
-	default:
-		return runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_UNSPECIFIED
-	}
-}
-
 func catalogLocatorOwner(locator string) string {
 	owner, _, found := strings.Cut(strings.TrimSpace(locator), "/")
 	if !found {

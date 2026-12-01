@@ -36,15 +36,6 @@ func RunProductionDaemonFromArgs(_ string, args []string, version ...string) err
 
 type nonProductionDaemonConstructor func(config.Config, *slog.Logger, string) (*daemon.Daemon, error)
 
-func runNonProductionDaemonFromArgs(program string, args []string, version ...string) error {
-	unlock, err := acquireRuntimeInstanceLock()
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	return runNonProductionDaemonFromArgsWithConstructor(program, args, daemon.New, version...)
-}
-
 func runNonProductionDaemonFromArgsWithConstructor(program string, args []string, constructDaemon nonProductionDaemonConstructor, version ...string) error {
 	runtimeVersion := "0.0.0-dev"
 	if len(version) > 0 && version[0] != "" {

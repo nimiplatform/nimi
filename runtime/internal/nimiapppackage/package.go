@@ -1168,34 +1168,6 @@ func writeDigestFile(ctx context.Context, destination io.Writer, name, filePath 
 	return nil
 }
 
-func digestFile(ctx context.Context, filePath string) ([sha256.Size]byte, error) {
-	file, err := os.Open(filePath)
-	if err != nil {
-		return [sha256.Size]byte{}, err
-	}
-	defer func() { _ = file.Close() }()
-	digest := sha256.New()
-	buffer := make([]byte, 128*1024)
-	for {
-		if err := ctx.Err(); err != nil {
-			return [sha256.Size]byte{}, err
-		}
-		count, readErr := file.Read(buffer)
-		if count > 0 {
-			_, _ = digest.Write(buffer[:count])
-		}
-		if errors.Is(readErr, io.EOF) {
-			break
-		}
-		if readErr != nil {
-			return [sha256.Size]byte{}, readErr
-		}
-	}
-	var result [sha256.Size]byte
-	copy(result[:], digest.Sum(nil))
-	return result, nil
-}
-
 func digestOwnerRootFile(ctx context.Context, ownerRoot *os.Root, name string, expectedSize uint64) ([sha256.Size]byte, error) {
 	if ownerRoot == nil {
 		return [sha256.Size]byte{}, ErrPackageIntegrity

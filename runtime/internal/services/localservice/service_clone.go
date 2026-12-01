@@ -20,13 +20,6 @@ func defaultString(input string, fallback string) string {
 	return fallback
 }
 
-func firstCapability(values []string) string {
-	if len(values) == 0 {
-		return ""
-	}
-	return strings.TrimSpace(values[0])
-}
-
 func normalizeStringSlice(values []string) []string {
 	seen := make(map[string]bool, len(values))
 	out := make([]string, 0, len(values))

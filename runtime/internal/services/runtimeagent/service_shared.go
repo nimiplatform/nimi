@@ -285,13 +285,6 @@ func cloneAgentState(input *runtimev1.AgentStateProjection) *runtimev1.AgentStat
 	return proto.Clone(input).(*runtimev1.AgentStateProjection)
 }
 
-func cloneHookOutcome(input *runtimev1.HookExecutionOutcome) *runtimev1.HookExecutionOutcome {
-	if input == nil {
-		return nil
-	}
-	return proto.Clone(input).(*runtimev1.HookExecutionOutcome)
-}
-
 func cloneAgentEvent(input *runtimev1.AgentEvent) *runtimev1.AgentEvent {
 	if input == nil {
 		return nil

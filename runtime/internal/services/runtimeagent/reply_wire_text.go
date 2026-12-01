@@ -8,10 +8,6 @@ const privateReplyWireNames = invalidReplyWireNames + " action activity_ref titl
 // Find only reserved wire markers outside Markdown code. An incomplete marker
 // at the streaming edge is held until the next fragment disambiguates it.
 // This is lexical projection, never an effect parser or a semantic classifier.
-func nextReplyWireMarker(raw, names string) (start, end int, name string, closing, partial bool) {
-	return nextReplyWireMarkerMode(raw, names, true)
-}
-
 func nextReplyWireMarkerMode(raw, names string, final bool) (start, end int, name string, closing, partial bool) {
 	for i := 0; i < len(raw); i++ {
 		if raw[i] == '\\' && i+1 < len(raw) {

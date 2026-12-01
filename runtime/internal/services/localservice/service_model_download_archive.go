@@ -577,10 +577,6 @@ func (s *Service) publishManagedModelArchiveFile(
 	return modelDistributionFile{RelativePath: relativeFile, SHA256: expected, SizeBytes: size, NonExecutableContent: nonExecutable}, nil
 }
 
-func extractManagedModelArchiveEntry(entry *zip.File, targetPath string, declaredSize int64) (string, int64, error) {
-	return extractManagedModelArchiveStream(entry.Open, targetPath, declaredSize)
-}
-
 func extractManagedModelArchiveStream(open func() (io.ReadCloser, error), targetPath string, declaredSize int64) (string, int64, error) {
 	source, err := open()
 	if err != nil {

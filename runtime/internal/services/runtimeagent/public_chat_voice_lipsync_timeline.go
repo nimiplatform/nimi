@@ -302,12 +302,3 @@ func runtimeAgentVoiceTimingPhaseFromName(value string) runtimev1.AgentVoiceTimi
 		return runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_UNSPECIFIED
 	}
 }
-
-func publicChatProjectionRuleIDForTimelineMessage(messageType string) string {
-	switch strings.TrimSpace(messageType) {
-	case publicChatConversationVoiceArtifactAvailableType, publicChatConversationVoiceTimingTerminalType:
-		return "K-AGCORE-133"
-	default:
-		return "K-AGCORE-051"
-	}
-}

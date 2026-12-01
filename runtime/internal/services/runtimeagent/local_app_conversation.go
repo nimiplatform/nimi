@@ -2164,22 +2164,6 @@ func localAppConversationMapString(input map[string]any, key string, optional bo
 	return text, ok
 }
 
-func localAppConversationSequence(value any) (uint64, bool) {
-	switch typed := value.(type) {
-	case uint64:
-		return typed, typed > 0
-	case int64:
-		return uint64(typed), typed > 0
-	case int:
-		return uint64(typed), typed > 0
-	case float64:
-		converted := uint64(typed)
-		return converted, typed > 0 && float64(converted) == typed
-	default:
-		return 0, false
-	}
-}
-
 func localAppConversationInvalid(message string) error {
 	return grpcerr.WrapWithReasonCode(
 		codes.InvalidArgument,

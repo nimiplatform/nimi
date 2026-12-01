@@ -6,28 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
-
-func parseProjectionReasonCode(raw string) runtimev1.ReasonCode {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED
-	}
-	value, ok := runtimev1.ReasonCode_value[trimmed]
-	if !ok {
-		return runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED
-	}
-	return runtimev1.ReasonCode(value)
-}
-
-func formatProjectionReasonCode(reason runtimev1.ReasonCode) string {
-	if reason == runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED {
-		return ""
-	}
-	return reason.String()
-}
 
 func loadLocalStateSnapshot(path string) (localStateSnapshot, error) {
 	snapshot, _, _, err := loadLocalStateSnapshotIsolated(path)
