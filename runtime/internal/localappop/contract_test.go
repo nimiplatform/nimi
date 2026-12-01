@@ -283,6 +283,31 @@ func TestAdmissionRejectsEveryCallerAssertion(t *testing.T) {
 	}
 }
 
+func TestCanonicalContractLookupsAllocateZeroAfterInit(t *testing.T) {
+	if _, err := ClassifyIngress(IngressStorageJSONRead); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ClassifyOperation(OperationStorageJSONRead); err != nil {
+		t.Fatal(err)
+	}
+	if !IsSupportedDomain("realm.data") {
+		t.Fatal("expected realm.data to be supported")
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		if _, err := ClassifyIngress(IngressAgentTriggerAlarmDelete); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ClassifyOperation(OperationAgentTriggerAlarmDelete); err != nil {
+			t.Fatal(err)
+		}
+		if !IsSupportedDomain("agent.trigger.delegate") {
+			t.Fatal("expected agent.trigger.delegate to be supported")
+		}
+	}); allocs != 0 {
+		t.Fatalf("expected 0 allocations per lookup after init, got %v", allocs)
+	}
+}
+
 func testSnapshotBinding() SnapshotBinding {
 	var launch [32]byte
 	launch[0] = 1

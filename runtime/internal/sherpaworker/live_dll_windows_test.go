@@ -20,31 +20,27 @@ import (
 	"time"
 )
 
-const (
-	testUpstreamSherpaArchive = `D:\nimi-realm\nimi\.nimi\local\acceptance\2026-11-29-supervised-engines\upstream\sherpa-onnx-v1.13.8-win-x64-shared-MD-Release-no-tts-lib.tar.bz2`
-	testUpstreamORTWheel      = `D:\nimi-realm\nimi\.nimi\local\acceptance\2026-11-29-supervised-engines\upstream\onnxruntime-1.31.0-cp312-cp312-win_amd64.whl`
-	testLocal3DSpeakerModel   = `D:\DataNimi\models\resolved\model_01m4g8gvq0dzbjhq2yz7j6c4bp\3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`
-	testLocalPyannoteModel    = `D:\DataNimi\models\resolved\model_01m4g8dtx35p7asd09r12fvcyt\model.onnx`
-	testLocalManagedFFmpeg    = `D:\DataNimi\dependencies\media-codec\ffmpeg-9.0.2-windows-amd64\bin\ffmpeg.exe`
-	testAudioSpeakerA         = `D:\nimi-realm\nimi\.nimi\local\qa-lab\20261128-lab-capabilities-r1\inputs\speaker-a-speech.wav`
-	testAudioSpeakerB         = `D:\nimi-realm\nimi\.nimi\local\qa-lab\20261128-lab-capabilities-r1\inputs\speaker-b-speech.wav`
-	testAudioTwoSpeakers      = `D:\nimi-realm\nimi\.nimi\local\qa-lab\20261128-lab-capabilities-r1\scratch\04-two-speakers.wav`
-	testGoldenDir             = `D:\nimi-realm\nimi\.nimi\local\acceptance\2026-11-29-supervised-engines\golden`
-)
+func requireSherpaLiveFixtureEnv(t *testing.T, envKey string) string {
+	t.Helper()
+	p := strings.TrimSpace(os.Getenv(envKey))
+	if p == "" {
+		t.Skipf("live fixture env %s is unset", envKey)
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Skipf("live fixture %s not present at %s: %v", envKey, p, err)
+	}
+	return p
+}
 
 func extractRealSherpaDLLsForTest(t *testing.T) string {
 	t.Helper()
-	if _, err := os.Stat(testUpstreamSherpaArchive); err != nil {
-		t.Skipf("upstream sherpa archive not present at %s: %v", testUpstreamSherpaArchive, err)
-	}
-	if _, err := os.Stat(testUpstreamORTWheel); err != nil {
-		t.Skipf("upstream onnxruntime wheel not present at %s: %v", testUpstreamORTWheel, err)
-	}
+	sherpaArchive := requireSherpaLiveFixtureEnv(t, "NIMI_LIVE_SHERPA_ARCHIVE_PATH")
+	ortWheel := requireSherpaLiveFixtureEnv(t, "NIMI_LIVE_ORT_WHEEL_PATH")
 	dest := t.TempDir()
-	extractTarMembersForTest(t, testUpstreamSherpaArchive, dest, map[string]bool{
+	extractTarMembersForTest(t, sherpaArchive, dest, map[string]bool{
 		"sherpa-onnx-c-api.dll": false,
 	})
-	extractORTFromWheelForTest(t, testUpstreamORTWheel, dest)
+	extractORTFromWheelForTest(t, ortWheel, dest)
 	return dest
 }
 
@@ -126,14 +122,12 @@ func extractORTFromWheelForTest(t *testing.T, wheelPath, dest string) {
 
 func decodeAudioTo16kMonoFloat32ForTest(t *testing.T, audioPath string) ([]float32, string) {
 	t.Helper()
-	if _, err := os.Stat(testLocalManagedFFmpeg); err != nil {
-		t.Skipf("managed ffmpeg not present at %s: %v", testLocalManagedFFmpeg, err)
-	}
+	ffmpegPath := requireSherpaLiveFixtureEnv(t, "NIMI_LIVE_FFMPEG_PATH")
 	if _, err := os.Stat(audioPath); err != nil {
 		t.Skipf("audio fixture not present at %s: %v", audioPath, err)
 	}
 	rawPath := filepath.Join(t.TempDir(), "audio16k.f32")
-	cmd := exec.Command(testLocalManagedFFmpeg,
+	cmd := exec.Command(ffmpegPath,
 		"-nostdin", "-v", "error", "-y",
 		"-i", audioPath,
 		"-ac", "1", "-ar", "16000",
@@ -187,9 +181,9 @@ func maxAbsDiff(a, b []float64) float64 {
 
 func TestLiveSherpaDLLChinesePathAndSpeakerEmbedding(t *testing.T) {
 	pkgDir := extractRealSherpaDLLsForTest(t)
-	if _, err := os.Stat(testLocal3DSpeakerModel); err != nil {
-		t.Skipf("3D-Speaker model not present: %v", err)
-	}
+	local3DSpeakerModel := requireSherpaLiveFixtureEnv(t, "NIMI_LIVE_3DSPEAKER_MODEL")
+	audioSpeakerA := requireSherpaLiveFixtureEnv(t, "NIMI_LIVE_SPEAKER_A_WAV")
+	audioSpeakerB := requireSherpaLiveFixtureEnv(t, "NIMI_LIVE_SPEAKER_B_WAV")
 
 	lib, err := OpenLibrary(pkgDir)
 	if err != nil {
@@ -213,7 +207,7 @@ func TestLiveSherpaDLLChinesePathAndSpeakerEmbedding(t *testing.T) {
 		t.Fatal(err)
 	}
 	chineseModel := filepath.Join(chineseDir, "说话人编码器_3d.onnx")
-	src, err := os.Open(testLocal3DSpeakerModel)
+	src, err := os.Open(local3DSpeakerModel)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,8 +237,8 @@ func TestLiveSherpaDLLChinesePathAndSpeakerEmbedding(t *testing.T) {
 		t.Fatalf("extractor.Dim() = %d, want 512", extractor.Dim())
 	}
 
-	samplesA, _ := decodeAudioTo16kMonoFloat32ForTest(t, testAudioSpeakerA)
-	samplesB, _ := decodeAudioTo16kMonoFloat32ForTest(t, testAudioSpeakerB)
+	samplesA, _ := decodeAudioTo16kMonoFloat32ForTest(t, audioSpeakerA)
+	samplesB, _ := decodeAudioTo16kMonoFloat32ForTest(t, audioSpeakerB)
 
 	vecA1, err := extractor.Compute(SampleRateHz, samplesA)
 	if err != nil {
@@ -271,33 +265,35 @@ func TestLiveSherpaDLLChinesePathAndSpeakerEmbedding(t *testing.T) {
 		lib.SherpaVersion(), lib.OnnxRuntimeVersion(), len(vecA1), len(samplesA), len(samplesB), simAA, simAB)
 
 	// Compare directly against Golden A speaker-embedding fixtures if present.
-	goldenPath := filepath.Join(testGoldenDir, "speaker-embedding", "speaker-embedding-golden-a.json")
-	if raw, err := os.ReadFile(goldenPath); err == nil {
-		var golden struct {
-			Clips map[string]struct {
-				PCMSamples int       `json:"pcm_samples_16k"`
-				Vector     []float64 `json:"vector"`
-			} `json:"clips"`
-		}
-		if err := json.Unmarshal(raw, &golden); err != nil {
-			t.Fatalf("parse golden speaker JSON: %v", err)
-		}
-		if clipA, ok := golden.Clips["speaker-a-full.wav"]; ok {
-			cos := cosineSimilarity(vecA1, clipA.Vector)
-			mad := maxAbsDiff(vecA1, clipA.Vector)
-			t.Logf("Golden A vs Native B (speaker-a-full.wav): lenA=%d goldenLen=%d cos=%.8f maxAbsDiff=%.6e first5B=%v first5A=%v",
-				len(samplesA), clipA.PCMSamples, cos, mad, vecA1[:5], clipA.Vector[:5])
-			if cos < 0.9999 {
-				t.Fatalf("speaker-a-full.wav cosine vs Golden A = %.8f, want >= 0.9999 (maxAbsDiff=%.6e)", cos, mad)
+	if goldenDir := strings.TrimSpace(os.Getenv("NIMI_LIVE_GOLDEN_DIR")); goldenDir != "" {
+		goldenPath := filepath.Join(goldenDir, "speaker-embedding", "speaker-embedding-golden-a.json")
+		if raw, err := os.ReadFile(goldenPath); err == nil {
+			var golden struct {
+				Clips map[string]struct {
+					PCMSamples int       `json:"pcm_samples_16k"`
+					Vector     []float64 `json:"vector"`
+				} `json:"clips"`
 			}
-		}
-		if clipB, ok := golden.Clips["speaker-b-full.wav"]; ok {
-			cos := cosineSimilarity(vecB, clipB.Vector)
-			mad := maxAbsDiff(vecB, clipB.Vector)
-			t.Logf("Golden A vs Native B (speaker-b-full.wav): lenB=%d goldenLen=%d cos=%.8f maxAbsDiff=%.6e",
-				len(samplesB), clipB.PCMSamples, cos, mad)
-			if cos < 0.9999 {
-				t.Fatalf("speaker-b-full.wav cosine vs Golden A = %.8f, want >= 0.9999 (maxAbsDiff=%.6e)", cos, mad)
+			if err := json.Unmarshal(raw, &golden); err != nil {
+				t.Fatalf("parse golden speaker JSON: %v", err)
+			}
+			if clipA, ok := golden.Clips["speaker-a-full.wav"]; ok {
+				cos := cosineSimilarity(vecA1, clipA.Vector)
+				mad := maxAbsDiff(vecA1, clipA.Vector)
+				t.Logf("Golden A vs Native B (speaker-a-full.wav): lenA=%d goldenLen=%d cos=%.8f maxAbsDiff=%.6e first5B=%v first5A=%v",
+					len(samplesA), clipA.PCMSamples, cos, mad, vecA1[:5], clipA.Vector[:5])
+				if cos < 0.9999 {
+					t.Fatalf("speaker-a-full.wav cosine vs Golden A = %.8f, want >= 0.9999 (maxAbsDiff=%.6e)", cos, mad)
+				}
+			}
+			if clipB, ok := golden.Clips["speaker-b-full.wav"]; ok {
+				cos := cosineSimilarity(vecB, clipB.Vector)
+				mad := maxAbsDiff(vecB, clipB.Vector)
+				t.Logf("Golden A vs Native B (speaker-b-full.wav): lenB=%d goldenLen=%d cos=%.8f maxAbsDiff=%.6e",
+					len(samplesB), clipB.PCMSamples, cos, mad)
+				if cos < 0.9999 {
+					t.Fatalf("speaker-b-full.wav cosine vs Golden A = %.8f, want >= 0.9999 (maxAbsDiff=%.6e)", cos, mad)
+				}
 			}
 		}
 	}
@@ -305,14 +301,11 @@ func TestLiveSherpaDLLChinesePathAndSpeakerEmbedding(t *testing.T) {
 
 func TestLiveSherpaDLLOfflineDiarizationMultiSegment(t *testing.T) {
 	pkgDir := extractRealSherpaDLLsForTest(t)
-	if _, err := os.Stat(testLocalPyannoteModel); err != nil {
-		t.Skipf("Pyannote model not present: %v", err)
-	}
-	if _, err := os.Stat(testLocal3DSpeakerModel); err != nil {
-		t.Skipf("3D-Speaker model not present: %v", err)
-	}
+	localPyannoteModel := requireSherpaLiveFixtureEnv(t, "NIMI_LIVE_PYANNOTE_MODEL")
+	local3DSpeakerModel := requireSherpaLiveFixtureEnv(t, "NIMI_LIVE_3DSPEAKER_MODEL")
+	audioTwoSpeakers := requireSherpaLiveFixtureEnv(t, "NIMI_LIVE_TWO_SPEAKERS_WAV")
 
-	meta, err := ReadPyannoteMetadata(testLocalPyannoteModel)
+	meta, err := ReadPyannoteMetadata(localPyannoteModel)
 	if err != nil {
 		t.Fatalf("ReadPyannoteMetadata failed: %v", err)
 	}
@@ -326,10 +319,10 @@ func TestLiveSherpaDLLOfflineDiarizationMultiSegment(t *testing.T) {
 	}
 	defer func() { _ = lib.Close() }()
 
-	samples, pcmPath := decodeAudioTo16kMonoFloat32ForTest(t, testAudioTwoSpeakers)
+	samples, pcmPath := decodeAudioTo16kMonoFloat32ForTest(t, audioTwoSpeakers)
 	diarizer, err := lib.NewOfflineSpeakerDiarizer(DiarizerConfig{
-		SegmenterModelPath: testLocalPyannoteModel,
-		EncoderModelPath:   testLocal3DSpeakerModel,
+		SegmenterModelPath: localPyannoteModel,
+		EncoderModelPath:   local3DSpeakerModel,
 		Provider:           "cpu",
 		NumThreads:         1,
 		WindowShiftRatio:   DefaultWindowShiftRatio,
@@ -358,8 +351,8 @@ func TestLiveSherpaDLLOfflineDiarizationMultiSegment(t *testing.T) {
 
 	// Test fresh diarizer created directly with NumClusters=2 (without SetConfig).
 	diarizerDirectK2, err := lib.NewOfflineSpeakerDiarizer(DiarizerConfig{
-		SegmenterModelPath: testLocalPyannoteModel,
-		EncoderModelPath:   testLocal3DSpeakerModel,
+		SegmenterModelPath: localPyannoteModel,
+		EncoderModelPath:   local3DSpeakerModel,
 		Provider:           "cpu",
 		NumThreads:         1,
 		WindowShiftRatio:   DefaultWindowShiftRatio,
@@ -410,8 +403,8 @@ func TestLiveSherpaDLLOfflineDiarizationMultiSegment(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	subOut, err := client.Diarize(ctx, pkgDir, DiarizeRequest{
-		SegmenterModelPath: testLocalPyannoteModel,
-		EncoderModelPath:   testLocal3DSpeakerModel,
+		SegmenterModelPath: localPyannoteModel,
+		EncoderModelPath:   local3DSpeakerModel,
 		PCMPath:            pcmPath,
 		RawPCM:             true,
 		SampleRate:         SampleRateHz,
@@ -429,8 +422,8 @@ func TestLiveSherpaDLLOfflineDiarizationMultiSegment(t *testing.T) {
 	// Verify short-window explicit speaker_count=2 rejection through the real subprocess worker.
 	shortPCM := writeTestRawPCM(t, t.TempDir(), "short5s.f32", samples[:5*SampleRateHz])
 	_, shortErr := client.Diarize(ctx, pkgDir, DiarizeRequest{
-		SegmenterModelPath: testLocalPyannoteModel,
-		EncoderModelPath:   testLocal3DSpeakerModel,
+		SegmenterModelPath: localPyannoteModel,
+		EncoderModelPath:   local3DSpeakerModel,
 		PCMPath:            shortPCM,
 		RawPCM:             true,
 		SampleRate:         SampleRateHz,
@@ -446,8 +439,8 @@ func TestLiveSherpaDLLOfflineDiarizationMultiSegment(t *testing.T) {
 	silenceSamples := make([]float32, 2*SampleRateHz)
 	silencePCM := writeTestRawPCM(t, t.TempDir(), "silence2s.f32", silenceSamples)
 	silenceOut, err := client.Diarize(ctx, pkgDir, DiarizeRequest{
-		SegmenterModelPath: testLocalPyannoteModel,
-		EncoderModelPath:   testLocal3DSpeakerModel,
+		SegmenterModelPath: localPyannoteModel,
+		EncoderModelPath:   local3DSpeakerModel,
 		PCMPath:            silencePCM,
 		RawPCM:             true,
 		SampleRate:         SampleRateHz,
@@ -463,56 +456,56 @@ func TestLiveSherpaDLLOfflineDiarizationMultiSegment(t *testing.T) {
 	}
 
 	// Compare directly against Golden A diarized-whisper fixtures if present.
-	goldenPath := filepath.Join(testGoldenDir, "diarized-whisper", "diarized-whisper-golden-a.json")
-	if raw, err := os.ReadFile(goldenPath); err == nil {
-		var golden struct {
-			TwoSpeakersAuto struct {
-				Response struct {
-					Diarization DiarizationOutput `json:"diarization"`
-				} `json:"response"`
-			} `json:"two_speakers_auto"`
-			TwoSpeakersK2 struct {
-				Response struct {
-					Diarization DiarizationOutput `json:"diarization"`
-				} `json:"response"`
-			} `json:"two_speakers_k2"`
-		}
-		if err := json.Unmarshal(raw, &golden); err != nil {
-			t.Fatalf("parse golden diarization JSON: %v", err)
-		}
-		assertDiarizationMatchesGolden := func(label string, got, want DiarizationOutput) {
-			t.Helper()
-			if got.Status != want.Status {
-				t.Fatalf("%s status=%q, want %q", label, got.Status, want.Status)
+	if goldenDir := strings.TrimSpace(os.Getenv("NIMI_LIVE_GOLDEN_DIR")); goldenDir != "" {
+		goldenPath := filepath.Join(goldenDir, "diarized-whisper", "diarized-whisper-golden-a.json")
+		if raw, err := os.ReadFile(goldenPath); err == nil {
+			var golden struct {
+				TwoSpeakersAuto struct {
+					Response struct {
+						Diarization DiarizationOutput `json:"diarization"`
+					} `json:"response"`
+				} `json:"two_speakers_auto"`
+				TwoSpeakersK2 struct {
+					Response struct {
+						Diarization DiarizationOutput `json:"diarization"`
+					} `json:"response"`
+				} `json:"two_speakers_k2"`
 			}
-			if len(got.Intervals) != len(want.Intervals) {
-				t.Fatalf("%s intervals len=%d (%+v), want %d (%+v)", label, len(got.Intervals), got.Intervals, len(want.Intervals), want.Intervals)
+			if err := json.Unmarshal(raw, &golden); err != nil {
+				t.Fatalf("parse golden diarization JSON: %v", err)
 			}
-			for i := range want.Intervals {
-				if got.Intervals[i].SpeakerID != want.Intervals[i].SpeakerID {
-					t.Fatalf("%s interval[%d] speaker=%q, want %q", label, i, got.Intervals[i].SpeakerID, want.Intervals[i].SpeakerID)
+			assertDiarizationMatchesGolden := func(label string, got, want DiarizationOutput) {
+				t.Helper()
+				if got.Status != want.Status {
+					t.Fatalf("%s status=%q, want %q", label, got.Status, want.Status)
 				}
-				if math.Abs(got.Intervals[i].StartSeconds-want.Intervals[i].StartSeconds) > 1e-4 ||
-					math.Abs(got.Intervals[i].EndSeconds-want.Intervals[i].EndSeconds) > 1e-4 {
-					t.Fatalf("%s interval[%d] = [%.6f, %.6f], want [%.6f, %.6f]", label, i,
-						got.Intervals[i].StartSeconds, got.Intervals[i].EndSeconds,
-						want.Intervals[i].StartSeconds, want.Intervals[i].EndSeconds)
+				if len(got.Intervals) != len(want.Intervals) {
+					t.Fatalf("%s intervals len=%d (%+v), want %d (%+v)", label, len(got.Intervals), got.Intervals, len(want.Intervals), want.Intervals)
+				}
+				for i := range want.Intervals {
+					if got.Intervals[i].SpeakerID != want.Intervals[i].SpeakerID {
+						t.Fatalf("%s interval[%d] speaker=%q, want %q", label, i, got.Intervals[i].SpeakerID, want.Intervals[i].SpeakerID)
+					}
+					if math.Abs(got.Intervals[i].StartSeconds-want.Intervals[i].StartSeconds) > 1e-4 ||
+						math.Abs(got.Intervals[i].EndSeconds-want.Intervals[i].EndSeconds) > 1e-4 {
+						t.Fatalf("%s interval[%d] = [%.6f, %.6f], want [%.6f, %.6f]", label, i,
+							got.Intervals[i].StartSeconds, got.Intervals[i].EndSeconds,
+							want.Intervals[i].StartSeconds, want.Intervals[i].EndSeconds)
+					}
 				}
 			}
+			assertDiarizationMatchesGolden("two_speakers_auto", normAuto, golden.TwoSpeakersAuto.Response.Diarization)
+			assertDiarizationMatchesGolden("two_speakers_direct_k2", normDirectK2, golden.TwoSpeakersK2.Response.Diarization)
+			assertDiarizationMatchesGolden("two_speakers_set_k2", normSetK2, golden.TwoSpeakersK2.Response.Diarization)
+			assertDiarizationMatchesGolden("two_speakers_subprocess_k2", subOut, golden.TwoSpeakersK2.Response.Diarization)
 		}
-		assertDiarizationMatchesGolden("two_speakers_auto", normAuto, golden.TwoSpeakersAuto.Response.Diarization)
-		assertDiarizationMatchesGolden("two_speakers_direct_k2", normDirectK2, golden.TwoSpeakersK2.Response.Diarization)
-		assertDiarizationMatchesGolden("two_speakers_set_k2", normSetK2, golden.TwoSpeakersK2.Response.Diarization)
-		assertDiarizationMatchesGolden("two_speakers_subprocess_k2", subOut, golden.TwoSpeakersK2.Response.Diarization)
 	}
 }
 
 func TestLiveSherpaDLLRejectsUnpinnedORT1282(t *testing.T) {
-	if _, err := os.Stat(testUpstreamSherpaArchive); err != nil {
-		t.Skipf("upstream sherpa archive not present at %s: %v", testUpstreamSherpaArchive, err)
-	}
+	sherpaArchive := requireSherpaLiveFixtureEnv(t, "NIMI_LIVE_SHERPA_ARCHIVE_PATH")
 	dest := t.TempDir()
-	extractTarMembersForTest(t, testUpstreamSherpaArchive, dest, map[string]bool{
+	extractTarMembersForTest(t, sherpaArchive, dest, map[string]bool{
 		"sherpa-onnx-c-api.dll": false,
 		"onnxruntime.dll":       false,
 	})

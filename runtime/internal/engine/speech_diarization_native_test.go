@@ -26,15 +26,17 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-const (
-	testNativeLocal3DSpeakerModel = `D:\DataNimi\models\resolved\model_01m4g8gvq0dzbjhq2yz7j6c4bp\3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`
-	testNativeLocalPyannoteModel  = `D:\DataNimi\models\resolved\model_01m4g8dtx35p7asd09r12fvcyt\model.onnx`
-	testNativeLocalFFmpeg         = `D:\DataNimi\dependencies\media-codec\ffmpeg-9.0.2-windows-amd64\bin\ffmpeg.exe`
-	testNativeLocalFFprobe        = `D:\DataNimi\dependencies\media-codec\ffmpeg-9.0.2-windows-amd64\bin\ffprobe.exe`
-	testNativeAudioSpeakerA       = `D:\nimi-realm\nimi\.nimi\local\qa-lab\20261128-lab-capabilities-r1\inputs\speaker-a-speech.wav`
-	testNativeAudioTwoSpeakers    = `D:\nimi-realm\nimi\.nimi\local\qa-lab\20261128-lab-capabilities-r1\scratch\04-two-speakers.wav`
-	testNativeGoldenDir           = `D:\nimi-realm\nimi\.nimi\local\acceptance\2026-11-29-supervised-engines\golden`
-)
+func requireEngineLiveFixtureEnv(t *testing.T, envKey string) string {
+	t.Helper()
+	p := strings.TrimSpace(os.Getenv(envKey))
+	if p == "" {
+		t.Skipf("live fixture env %s is unset", envKey)
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Skipf("live fixture %s absent (%s): %v", envKey, p, err)
+	}
+	return p
+}
 
 type stubSpeechMaterializer struct {
 	endpoint           string
@@ -70,12 +72,7 @@ func promoteRealSherpaPackageForEngineTest(t *testing.T) (*Manager, string, Sher
 	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
 		t.Skip("sherpa-onnx native tests require windows/amd64")
 	}
-	if _, err := os.Stat(testSherpaUpstreamTarBz2); err != nil {
-		t.Skipf("upstream sherpa archive absent: %v", err)
-	}
-	if _, err := os.Stat(testSherpaUpstreamORTWhl); err != nil {
-		t.Skipf("upstream ORT wheel absent: %v", err)
-	}
+	sherpaTarBz2, ortWhl := testSherpaUpstreamPaths(t)
 	dataRoot := t.TempDir()
 	envDir := filepath.Join(dataRoot, "environments")
 	depsDir := filepath.Join(dataRoot, "dependencies")
@@ -83,8 +80,8 @@ func promoteRealSherpaPackageForEngineTest(t *testing.T) (*Manager, string, Sher
 	if err := os.MkdirAll(archivesDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	copyTestFile(t, testSherpaUpstreamTarBz2, filepath.Join(archivesDir, SherpaPackageArchiveSHA256))
-	copyTestFile(t, testSherpaUpstreamORTWhl, filepath.Join(archivesDir, SherpaPairedORTArchiveSHA256))
+	copyTestFile(t, sherpaTarBz2, filepath.Join(archivesDir, SherpaPackageArchiveSHA256))
+	copyTestFile(t, ortWhl, filepath.Join(archivesDir, SherpaPairedORTArchiveSHA256))
 
 	mgr, err := NewManager(slog.New(slog.NewTextHandler(io.Discard, nil)), ManagedRoots{
 		Environments: envDir,
@@ -140,15 +137,10 @@ func makeCanonicalMono16kWAVForEngineTest(t *testing.T, samples []float32) []byt
 
 func TestNativeSpeakerEmbeddingExecutionHostEndToEndWithRealNimiWorker(t *testing.T) {
 	mgr, pkgRoot, identity := promoteRealSherpaPackageForEngineTest(t)
-	if _, err := os.Stat(testNativeLocal3DSpeakerModel); err != nil {
-		t.Skipf("3D-Speaker model absent: %v", err)
-	}
-	if _, err := os.Stat(testNativeLocalFFmpeg); err != nil {
-		t.Skipf("managed ffmpeg absent: %v", err)
-	}
-	if _, err := os.Stat(testNativeAudioSpeakerA); err != nil {
-		t.Skipf("speaker-a fixture absent: %v", err)
-	}
+	local3DSpeakerModel := requireEngineLiveFixtureEnv(t, "NIMI_LIVE_3DSPEAKER_MODEL")
+	localFFmpeg := requireEngineLiveFixtureEnv(t, "NIMI_LIVE_FFMPEG_PATH")
+	localFFprobe := requireEngineLiveFixtureEnv(t, "NIMI_LIVE_FFPROBE_PATH")
+	audioSpeakerA := requireEngineLiveFixtureEnv(t, "NIMI_LIVE_SPEAKER_A_WAV")
 
 	nimiBin := buildNimiBinaryForTest(t)
 	host := NewSpeakerEmbeddingExecutionHost(mgr)
@@ -166,16 +158,16 @@ func TestNativeSpeakerEmbeddingExecutionHostEndToEndWithRealNimiWorker(t *testin
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
-	modelDigest, err := hashInvocationContentFileContext(ctx, testNativeLocal3DSpeakerModel)
+	modelDigest, err := hashInvocationContentFileContext(ctx, local3DSpeakerModel)
 	if err != nil {
 		t.Fatal(err)
 	}
-	audioBytes, err := os.ReadFile(testNativeAudioSpeakerA)
+	audioBytes, err := os.ReadFile(audioSpeakerA)
 	if err != nil {
 		t.Fatal(err)
 	}
 	capturedCodec, _, err := capabilitydriver.CaptureMediaCodecInvocationPlan([]capabilitydriver.InvocationExactDependencySource{
-		realCapturedMediaCodecSource(t, testNativeLocalFFmpeg, testNativeLocalFFprobe),
+		realCapturedMediaCodecSource(t, localFFmpeg, localFFprobe),
 	})
 	if err != nil {
 		t.Fatalf("CaptureMediaCodecInvocationPlan: %v", err)
@@ -192,9 +184,9 @@ func TestNativeSpeakerEmbeddingExecutionHostEndToEndWithRealNimiWorker(t *testin
 		Binding: capabilitydriver.InvocationExactBinding{
 			RequirementID:     capabilitydriver.SpeakerEncoderSlot,
 			ModelAssetID:      "speaker-3d-test",
-			AbsolutePath:      testNativeLocal3DSpeakerModel,
-			BundleDir:         filepath.Dir(testNativeLocal3DSpeakerModel),
-			DeclaredFiles:     []string{filepath.Base(testNativeLocal3DSpeakerModel)},
+			AbsolutePath:      local3DSpeakerModel,
+			BundleDir:         filepath.Dir(local3DSpeakerModel),
+			DeclaredFiles:     []string{filepath.Base(local3DSpeakerModel)},
 			VerifiedContentID: "sha256:" + modelDigest,
 			EntrySHA256:       modelDigest,
 		},
@@ -224,7 +216,7 @@ func TestNativeSpeakerEmbeddingExecutionHostEndToEndWithRealNimiWorker(t *testin
 	// Verify real 3GP/AAC sample succeeds identically for audio/3gpp and application/octet-stream
 	// through native Sherpa speaker embedding, while invalid non-audio MIME fails closed.
 	sample3GPPath := filepath.Join(t.TempDir(), "speaker-a.3gp")
-	encodeCmd := exec.Command(testNativeLocalFFmpeg, "-nostdin", "-v", "error", "-y", "-i", testNativeAudioSpeakerA, "-c:a", "aac", "-b:a", "64k", "-f", "3gp", sample3GPPath)
+	encodeCmd := exec.Command(localFFmpeg, "-nostdin", "-v", "error", "-y", "-i", audioSpeakerA, "-c:a", "aac", "-b:a", "64k", "-f", "3gp", sample3GPPath)
 	if out, err := encodeCmd.CombinedOutput(); err != nil {
 		t.Fatalf("encode 3GP/AAC speaker sample: %v (%s)", err, string(out))
 	}
@@ -284,27 +276,29 @@ func TestNativeSpeakerEmbeddingExecutionHostEndToEndWithRealNimiWorker(t *testin
 	}
 
 	// Compare against Golden A speaker-a-full.wav if available.
-	goldenPath := filepath.Join(testNativeGoldenDir, "speaker-embedding", "speaker-embedding-golden-a.json")
-	if raw, err := os.ReadFile(goldenPath); err == nil {
-		var golden struct {
-			Clips map[string]struct {
-				Vector []float64 `json:"vector"`
-			} `json:"clips"`
-		}
-		if err := json.Unmarshal(raw, &golden); err == nil {
-			if clip, ok := golden.Clips["speaker-a-full.wav"]; ok {
-				vec := res1.GetVector().GetValues()
-				var dot, na, nb float64
-				for i := range vec {
-					dot += vec[i] * clip.Vector[i]
-					na += vec[i] * vec[i]
-					nb += clip.Vector[i] * clip.Vector[i]
+	if goldenDir := strings.TrimSpace(os.Getenv("NIMI_LIVE_GOLDEN_DIR")); goldenDir != "" {
+		goldenPath := filepath.Join(goldenDir, "speaker-embedding", "speaker-embedding-golden-a.json")
+		if raw, err := os.ReadFile(goldenPath); err == nil {
+			var golden struct {
+				Clips map[string]struct {
+					Vector []float64 `json:"vector"`
+				} `json:"clips"`
+			}
+			if err := json.Unmarshal(raw, &golden); err == nil {
+				if clip, ok := golden.Clips["speaker-a-full.wav"]; ok {
+					vec := res1.GetVector().GetValues()
+					var dot, na, nb float64
+					for i := range vec {
+						dot += vec[i] * clip.Vector[i]
+						na += vec[i] * vec[i]
+						nb += clip.Vector[i] * clip.Vector[i]
+					}
+					cos := dot / (math.Sqrt(na) * math.Sqrt(nb))
+					if cos < 0.99999 {
+						t.Fatalf("end-to-end nimi sherpa-worker cosine vs Golden A = %.8f, want >= 0.99999", cos)
+					}
+					t.Logf("end-to-end nimi sherpa-worker speaker-a-full.wav cos=%.8f", cos)
 				}
-				cos := dot / (math.Sqrt(na) * math.Sqrt(nb))
-				if cos < 0.99999 {
-					t.Fatalf("end-to-end nimi sherpa-worker cosine vs Golden A = %.8f, want >= 0.99999", cos)
-				}
-				t.Logf("end-to-end nimi sherpa-worker speaker-a-full.wav cos=%.8f", cos)
 			}
 		}
 	}
@@ -312,18 +306,11 @@ func TestNativeSpeakerEmbeddingExecutionHostEndToEndWithRealNimiWorker(t *testin
 
 func TestNativeDiarizedFasterWhisperTwoStageOrchestration(t *testing.T) {
 	_, pkgRoot, identity := promoteRealSherpaPackageForEngineTest(t)
-	if _, err := os.Stat(testNativeLocalPyannoteModel); err != nil {
-		t.Skipf("Pyannote model absent: %v", err)
-	}
-	if _, err := os.Stat(testNativeLocal3DSpeakerModel); err != nil {
-		t.Skipf("3D-Speaker model absent: %v", err)
-	}
-	if _, err := os.Stat(testNativeLocalFFmpeg); err != nil {
-		t.Skipf("managed ffmpeg absent: %v", err)
-	}
-	if _, err := os.Stat(testNativeAudioTwoSpeakers); err != nil {
-		t.Skipf("two-speakers fixture absent: %v", err)
-	}
+	localPyannoteModel := requireEngineLiveFixtureEnv(t, "NIMI_LIVE_PYANNOTE_MODEL")
+	local3DSpeakerModel := requireEngineLiveFixtureEnv(t, "NIMI_LIVE_3DSPEAKER_MODEL")
+	localFFmpeg := requireEngineLiveFixtureEnv(t, "NIMI_LIVE_FFMPEG_PATH")
+	localFFprobe := requireEngineLiveFixtureEnv(t, "NIMI_LIVE_FFPROBE_PATH")
+	audioTwoSpeakers := requireEngineLiveFixtureEnv(t, "NIMI_LIVE_TWO_SPEAKERS_WAV")
 
 	nimiBin := buildNimiBinaryForTest(t)
 
@@ -405,8 +392,8 @@ func TestNativeDiarizedFasterWhisperTwoStageOrchestration(t *testing.T) {
 	bindings := []capabilitydriver.InvocationExactBinding{
 		makeBinding(capabilitydriver.Qwen3ASRModelRequirementID, "whisper-model", whisperFile),
 		makeBinding(capabilitydriver.FasterWhisperVADRequirementID, "vad-model", vadFile),
-		makeBinding(capabilitydriver.SpeechSegmenterSlot, "pyannote-model", testNativeLocalPyannoteModel),
-		makeBinding(capabilitydriver.SpeechSpeakerEncoderSlot, "speaker-encoder", testNativeLocal3DSpeakerModel),
+		makeBinding(capabilitydriver.SpeechSegmenterSlot, "pyannote-model", localPyannoteModel),
+		makeBinding(capabilitydriver.SpeechSpeakerEncoderSlot, "speaker-encoder", local3DSpeakerModel),
 	}
 	hash := strings.Repeat("a", 64)
 	depSources := []capabilitydriver.InvocationExactDependencySource{
@@ -432,10 +419,10 @@ func TestNativeDiarizedFasterWhisperTwoStageOrchestration(t *testing.T) {
 				"package_digest":     SherpaPackageCompositeDigest(identity),
 			},
 		},
-		realCapturedMediaCodecSource(t, testNativeLocalFFmpeg, testNativeLocalFFprobe),
+		realCapturedMediaCodecSource(t, localFFmpeg, localFFprobe),
 	}
 
-	twoSpeakersBytes, err := os.ReadFile(testNativeAudioTwoSpeakers)
+	twoSpeakersBytes, err := os.ReadFile(audioTwoSpeakers)
 	if err != nil {
 		t.Fatal(err)
 	}

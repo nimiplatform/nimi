@@ -237,15 +237,25 @@ type baselinePreference struct {
 	replacedValue string
 }
 
-func baselinePreferenceMeaning(content string) (baselinePreference, bool) {
-	normalized := strings.ToLower(strings.TrimSpace(content))
-	normalized = strings.Trim(normalized, " \t\r\n.,!?;:，。！？；：")
-	patterns := []*regexp.Regexp{
+var (
+	baselinePreferencePatterns = []*regexp.Regexp{
 		regexp.MustCompile(`^i\s+(?:now\s+|really\s+)?(?:prefer|like)\s+(.+)$`),
 		regexp.MustCompile(`^我(?:现在|更)?(?:喜欢|偏好)\s*(.+)$`),
 	}
+	baselineLongTermCuePatterns = []*regexp.Regexp{
+		regexp.MustCompile(`(?i)\bcall me\s+[\p{L}\p{N}][\p{L}\p{N} .'-]{0,80}\b`),
+		regexp.MustCompile(`(?i)\bmy\s+(?:name|preferred name|birthday|birth date|pronouns|home town|hometown|occupation|job|role)\s+is\b`),
+		regexp.MustCompile(`(?i)\bi\s+(?:am allergic to|have an allergy to|am intolerant to|was born in|grew up in|live in|work as|study at|moved to)\b`),
+		regexp.MustCompile(`(?i)\bwe\s+(?:completed|finished|built|created|published|launched|won|visited|met|celebrated|solved)\b`),
+		regexp.MustCompile(`(?:我叫|叫我|我的名字是|我的生日是|我生日是|我对.+过敏|我住在|我的职业是|我的工作是|我们(?:完成|做完|一起创建|一起发布|一起解决))`),
+	}
+)
+
+func baselinePreferenceMeaning(content string) (baselinePreference, bool) {
+	normalized := strings.ToLower(strings.TrimSpace(content))
+	normalized = strings.Trim(normalized, " \t\r\n.,!?;:，。！？；：")
 	value := ""
-	for _, pattern := range patterns {
+	for _, pattern := range baselinePreferencePatterns {
 		match := pattern.FindStringSubmatch(normalized)
 		if len(match) == 2 {
 			value = match[1]
@@ -424,14 +434,8 @@ func baselineLongTermCue(text string) bool {
 			return true
 		}
 	}
-	for _, pattern := range []string{
-		`(?i)\bcall me\s+[\p{L}\p{N}][\p{L}\p{N} .'-]{0,80}\b`,
-		`(?i)\bmy\s+(?:name|preferred name|birthday|birth date|pronouns|home town|hometown|occupation|job|role)\s+is\b`,
-		`(?i)\bi\s+(?:am allergic to|have an allergy to|am intolerant to|was born in|grew up in|live in|work as|study at|moved to)\b`,
-		`(?i)\bwe\s+(?:completed|finished|built|created|published|launched|won|visited|met|celebrated|solved)\b`,
-		`(?:我叫|叫我|我的名字是|我的生日是|我生日是|我对.+过敏|我住在|我的职业是|我的工作是|我们(?:完成|做完|一起创建|一起发布|一起解决))`,
-	} {
-		if regexp.MustCompile(pattern).MatchString(text) {
+	for _, pattern := range baselineLongTermCuePatterns {
+		if pattern.MatchString(text) {
 			return true
 		}
 	}

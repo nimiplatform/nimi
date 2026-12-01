@@ -19,12 +19,19 @@ import (
 	"time"
 )
 
-const (
-	testUpstreamWinWheelPath = `D:\nimi-realm\nimi\.nimi\local\acceptance\2026-11-29-supervised-engines\upstream\onnxruntime-1.31.0-cp312-cp312-win_amd64.whl`
-	testBasicPitchONNXPath   = `D:\DataNimi\models\resolved\model_01m43yr6j9hfc9dmnhg4qkq3aw\basic_pitch\saved_models\icassp_2022\nmp.onnx`
-	testSileroVADONNXPath    = `D:\DataNimi\models\resolved\model_01m2k2399dypxtr4np7yd6d567\onnx\model.onnx`
-	testWinORTDLLSHA256      = "aa7737cc5c987286f09f6f12304fa786ea697b11b4ca7ab59a027ff4ce343a9c" // pragma: allowlist secret -- public ORT 1.31.0 win_amd64 DLL checksum
-)
+const testWinORTDLLSHA256 = "aa7737cc5c987286f09f6f12304fa786ea697b11b4ca7ab59a027ff4ce343a9c" // pragma: allowlist secret -- public ORT 1.31.0 win_amd64 DLL checksum
+
+func requireORTLiveFixtureEnv(t *testing.T, envKey string) string {
+	t.Helper()
+	p := strings.TrimSpace(os.Getenv(envKey))
+	if p == "" {
+		t.Skipf("live fixture env %s is unset", envKey)
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Skipf("live fixture %s unavailable at %s: %v", envKey, p, err)
+	}
+	return p
+}
 
 func TestORTWorkerSubprocessHelper(t *testing.T) {
 	if os.Getenv("NIMI_TEST_ORT_WORKER_HELPER") != "1" {
@@ -125,10 +132,8 @@ func extractTestWinORTDLL(t *testing.T) string {
 	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
 		t.Skip("Windows amd64 live ORT DLL test")
 	}
-	if _, err := os.Stat(testUpstreamWinWheelPath); err != nil {
-		t.Skipf("upstream ORT wheel not available at %s: %v", testUpstreamWinWheelPath, err)
-	}
-	zr, err := zip.OpenReader(testUpstreamWinWheelPath)
+	wheelPath := requireORTLiveFixtureEnv(t, "NIMI_LIVE_ORT_WHEEL_PATH")
+	zr, err := zip.OpenReader(wheelPath)
 	if err != nil {
 		t.Fatalf("open wheel: %v", err)
 	}
@@ -168,12 +173,8 @@ func extractTestWinORTDLL(t *testing.T) string {
 
 func TestLiveORTDLLBasicPitchChinesePathAndSileroVADReuse(t *testing.T) {
 	dllPath := extractTestWinORTDLL(t)
-	if _, err := os.Stat(testBasicPitchONNXPath); err != nil {
-		t.Skipf("Basic Pitch ONNX model unavailable at %s: %v", testBasicPitchONNXPath, err)
-	}
-	if _, err := os.Stat(testSileroVADONNXPath); err != nil {
-		t.Skipf("Silero VAD ONNX model unavailable at %s: %v", testSileroVADONNXPath, err)
-	}
+	basicPitchONNXPath := requireORTLiveFixtureEnv(t, "NIMI_LIVE_BASIC_PITCH_MODEL")
+	sileroVADONNXPath := requireORTLiveFixtureEnv(t, "NIMI_LIVE_SILERO_VAD_MODEL")
 
 	// Copy Basic Pitch model to a Chinese non-ASCII path to verify UTF-16 CreateSession on Windows.
 	chineseDir := filepath.Join(t.TempDir(), "中文模型目录", "音高测试")
@@ -181,7 +182,7 @@ func TestLiveORTDLLBasicPitchChinesePathAndSileroVADReuse(t *testing.T) {
 		t.Fatal(err)
 	}
 	chineseModelPath := filepath.Join(chineseDir, "基本音高_模型.onnx")
-	rawModel, err := os.ReadFile(testBasicPitchONNXPath)
+	rawModel, err := os.ReadFile(basicPitchONNXPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +297,7 @@ func TestLiveORTDLLBasicPitchChinesePathAndSileroVADReuse(t *testing.T) {
 
 	// 2. Load Silero VAD on the EXACT SAME ORT worker process to prove model-agnostic reuse!
 	vadLoad, err := client.Load(ctx, LoadRequest{
-		ModelPath:      testSileroVADONNXPath,
+		ModelPath:      sileroVADONNXPath,
 		IntraOpThreads: 1,
 		InterOpThreads: 1,
 	})

@@ -19,6 +19,8 @@ import (
 
 const localAppWorkOutputContractID = "nimi.runtime.agent.work.text"
 
+var localAppWorkToolNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+
 // @nimi-authority: rule.nimi.runtime.agent-participation.app-work
 func admitLocalAppWork(ctx context.Context, owner localAppAgentIdentity, input *runtimev1.LocalAppAgentWorkInput) (*localAppWorkExecution, error) {
 	if input == nil || len(input.ProtoReflect().GetUnknown()) != 0 {
@@ -44,7 +46,7 @@ func admitLocalAppWork(ctx context.Context, owner localAppAgentIdentity, input *
 	seen = map[string]bool{}
 	tools := make([]*runtimev1.ToolSpec, 0, len(input.GetTools()))
 	for _, tool := range input.GetTools() {
-		if tool == nil || len(tool.ProtoReflect().GetUnknown()) != 0 || !regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`).MatchString(tool.GetName()) || seen[tool.GetName()] || !validLocalAppConversationText(tool.GetDescription(), 2048, true) || len(tool.GetInputSchemaJson()) > 8192 {
+		if tool == nil || len(tool.ProtoReflect().GetUnknown()) != 0 || !localAppWorkToolNamePattern.MatchString(tool.GetName()) || seen[tool.GetName()] || !validLocalAppConversationText(tool.GetDescription(), 2048, true) || len(tool.GetInputSchemaJson()) > 8192 {
 			return nil, localAppConversationInvalid("App work tool is invalid")
 		}
 		var schema map[string]any

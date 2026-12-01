@@ -168,7 +168,7 @@ func finalizeLocalAgentSourceSnapshotWithPartitionV2(
 		return localAgentSourceSnapshotV2{}, localAgentSourcePartitionV1{}, fmt.Errorf("compute LocalAgent source snapshot hash: %w", err)
 	}
 	snapshot.SnapshotHash = snapshotHash
-	if err := validateLocalAgentSourceSnapshotV2(snapshot); err != nil {
+	if err := validateLocalAgentSourceSnapshotFieldsV2(snapshot, false); err != nil {
 		return localAgentSourceSnapshotV2{}, localAgentSourcePartitionV1{}, err
 	}
 	return snapshot, partition, nil
@@ -393,6 +393,10 @@ func validateVerifiedSourceMaterializationForProductV3(verified verifiedSourceMa
 }
 
 func validateLocalAgentSourceSnapshotV2(snapshot localAgentSourceSnapshotV2) error {
+	return validateLocalAgentSourceSnapshotFieldsV2(snapshot, true)
+}
+
+func validateLocalAgentSourceSnapshotFieldsV2(snapshot localAgentSourceSnapshotV2, verifySnapshotHash bool) error {
 	if snapshot.SnapshotSchemaVersion != localAgentSourceSnapshotSchemaVersionV2 ||
 		snapshot.NormalizationVersion != localAgentSourceNormalizationVersionV3 ||
 		snapshot.CompilerCompatibilityVersion != localAgentSourceCompilerCompatibilityV3 {
@@ -447,12 +451,14 @@ func validateLocalAgentSourceSnapshotV2(snapshot localAgentSourceSnapshotV2) err
 	if err != nil || payloadHash != snapshot.Semantic.PayloadHash {
 		return fmt.Errorf("LocalAgent source snapshot payload hash mismatch")
 	}
-	computed, err := computeLocalAgentSourceSnapshotHashV2(snapshot)
-	if err != nil {
-		return err
-	}
-	if computed != snapshot.SnapshotHash {
-		return fmt.Errorf("LocalAgent source snapshot hash mismatch")
+	if verifySnapshotHash {
+		computed, err := computeLocalAgentSourceSnapshotHashV2(snapshot)
+		if err != nil {
+			return err
+		}
+		if computed != snapshot.SnapshotHash {
+			return fmt.Errorf("LocalAgent source snapshot hash mismatch")
+		}
 	}
 	if err := validateLocalAgentSourcePartitionBindingV1(snapshot.Partition); err != nil {
 		return err
@@ -632,16 +638,28 @@ func (s *Service) prepareRealmSourceMaterializationProductV3(
 	if err != nil {
 		return nil, nil, err
 	}
-	turnSourceView, err := localAgentTurnSourceViewFromSnapshotV1(snapshot)
+	turnSourceView, err := localAgentTurnSourceViewFromValidatedSnapshotAndPartitionV1(snapshot, &partition)
 	if err != nil {
 		return nil, nil, err
+	}
+	if turnSourceView.WorldTimeDecodeFailure != "" {
+		return nil, nil, fmt.Errorf("decode WorldCore time: %s", turnSourceView.WorldTimeDecodeFailure)
 	}
 	runtimeSourceRef, err := runtimeSourceRefForRealmSourceV3(snapshot.Semantic.SourceRef)
 	if err != nil {
 		return nil, nil, fmt.Errorf("derive Runtime source ref: %w", err)
 	}
 	capturedAt, _ := time.Parse(time.RFC3339Nano, snapshot.CapturedAt)
-	status := localAgentSourceContextStatusV2(snapshot)
+	lorebookReady, lorebookItemCount, lorebookEstimatedTokens := localAgentLorebookStatusFromTurnSourceViewV1(turnSourceView)
+	status := localAgentSourceContextStatusWithLorebookV2(snapshot, lorebookReady, lorebookItemCount, lorebookEstimatedTokens)
+	encodedSnapshot, err := canonicalizeSourceMaterializationRealmV3(snapshot)
+	if err != nil {
+		return nil, nil, err
+	}
+	provenanceKey, err := localAgentRealmSourceProvenanceKeyForValidatedSnapshotV3(snapshot)
+	if err != nil {
+		return nil, nil, err
+	}
 	identity := localAgentIdentity{OwnerUserID: accountID, RuntimeSourceRef: runtimeSourceRef, LocalAgentRef: localAgentRef}
 	agent := &runtimev1.LocalAgentRecord{
 		LocalAgentRef: localAgentRef, OwnerUserId: accountID,
@@ -689,9 +707,11 @@ func (s *Service) prepareRealmSourceMaterializationProductV3(
 		svc: s, localAgentRef: localAgentRef, previousEntry: previousEntry, hadEntry: hadEntry,
 		previousEvents: previousEvents, previousSequence: previousSequence,
 		persisted: persisted, committedEvents: committedEvents,
-		snapshot:       snapshot,
-		partition:      partition,
-		turnSourceView: turnSourceView,
+		snapshot:        snapshot,
+		encodedSnapshot: encodedSnapshot,
+		provenanceKey:   provenanceKey,
+		partition:       partition,
+		turnSourceView:  turnSourceView,
 	}
 	if s.cognitionMemoryStore != nil {
 		prepared.memorySubjectRef = newCognitionMemorySubjectRef()

@@ -13,10 +13,24 @@ import (
 	"testing"
 )
 
-const (
-	testSherpaUpstreamTarBz2 = `D:\nimi-realm\nimi\.nimi\local\acceptance\2026-11-29-supervised-engines\upstream\sherpa-onnx-v1.13.8-win-x64-shared-MD-Release-no-tts-lib.tar.bz2`
-	testSherpaUpstreamORTWhl = `D:\nimi-realm\nimi\.nimi\local\acceptance\2026-11-29-supervised-engines\upstream\onnxruntime-1.31.0-cp312-cp312-win_amd64.whl`
-)
+func testSherpaUpstreamPaths(t *testing.T) (string, string) {
+	t.Helper()
+	tarBz2 := strings.TrimSpace(os.Getenv("NIMI_LIVE_SHERPA_ARCHIVE_PATH"))
+	if tarBz2 == "" {
+		t.Skip("live fixture env NIMI_LIVE_SHERPA_ARCHIVE_PATH is unset")
+	}
+	if _, err := os.Stat(tarBz2); err != nil {
+		t.Skipf("upstream sherpa archive absent at %s: %v", tarBz2, err)
+	}
+	ortWhl := strings.TrimSpace(os.Getenv("NIMI_LIVE_ORT_WHEEL_PATH"))
+	if ortWhl == "" {
+		t.Skip("live fixture env NIMI_LIVE_ORT_WHEEL_PATH is unset")
+	}
+	if _, err := os.Stat(ortWhl); err != nil {
+		t.Skipf("upstream ORT wheel absent at %s: %v", ortWhl, err)
+	}
+	return tarBz2, ortWhl
+}
 
 func TestSherpaPackagePublicBoundaryAndIdentity(t *testing.T) {
 	if _, err := parseEngineKind("sherpa-onnx"); err == nil {
@@ -49,12 +63,7 @@ func TestSherpaPackagePromoteVerifyCheckSyncAndTamper(t *testing.T) {
 	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
 		t.Skip("sherpa-onnx package is admitted only on windows/amd64")
 	}
-	if _, err := os.Stat(testSherpaUpstreamTarBz2); err != nil {
-		t.Skipf("upstream sherpa archive absent at %s: %v", testSherpaUpstreamTarBz2, err)
-	}
-	if _, err := os.Stat(testSherpaUpstreamORTWhl); err != nil {
-		t.Skipf("upstream ORT wheel absent at %s: %v", testSherpaUpstreamORTWhl, err)
-	}
+	sherpaTarBz2, ortWhl := testSherpaUpstreamPaths(t)
 
 	dataRoot := t.TempDir()
 	envDir := filepath.Join(dataRoot, "environments")
@@ -63,8 +72,8 @@ func TestSherpaPackagePromoteVerifyCheckSyncAndTamper(t *testing.T) {
 	if err := os.MkdirAll(archivesDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	copyTestFile(t, testSherpaUpstreamTarBz2, filepath.Join(archivesDir, SherpaPackageArchiveSHA256))
-	copyTestFile(t, testSherpaUpstreamORTWhl, filepath.Join(archivesDir, SherpaPairedORTArchiveSHA256))
+	copyTestFile(t, sherpaTarBz2, filepath.Join(archivesDir, SherpaPackageArchiveSHA256))
+	copyTestFile(t, ortWhl, filepath.Join(archivesDir, SherpaPairedORTArchiveSHA256))
 
 	mgr, err := NewManager(slog.New(slog.NewTextHandler(io.Discard, nil)), ManagedRoots{
 		Environments: envDir,

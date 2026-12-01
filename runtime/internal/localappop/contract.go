@@ -3,6 +3,7 @@ package localappop
 import (
 	"errors"
 	"fmt"
+	"sync"
 )
 
 var (
@@ -689,46 +690,84 @@ type Classification struct {
 	Domain    Domain
 }
 
-func ClassifyIngress(ingress Ingress) (Classification, error) {
-	if err := validateContractRows(canonicalAppOperationContract[:]); err != nil {
-		return Classification{}, err
+type compiledAppOperationContract struct {
+	byIngress        map[Ingress]Classification
+	byOperation      map[Operation]Classification
+	supportedDomains map[string]struct{}
+	err              error
+}
+
+var (
+	canonicalContractOnce sync.Once
+	canonicalContract     compiledAppOperationContract
+)
+
+func compiledCanonicalContract() compiledAppOperationContract {
+	canonicalContractOnce.Do(func() {
+		canonicalContract = compileContractRows(canonicalAppOperationContract[:])
+	})
+	return canonicalContract
+}
+
+func compileContractRows(rows []contractRow) compiledAppOperationContract {
+	if err := validateContractRows(rows); err != nil {
+		return compiledAppOperationContract{err: err}
 	}
-	for _, row := range canonicalAppOperationContract {
-		if row.ingress == ingress {
-			return Classification{Operation: row.operation, Class: row.class, Domain: row.domain}, nil
+	byIngress := make(map[Ingress]Classification, len(rows))
+	byOperation := make(map[Operation]Classification, len(rows))
+	supportedDomains := map[string]struct{}{
+		string(DomainAgentSessionManage): {},
+		string(DomainAgentCompanion):     {},
+	}
+	for _, row := range rows {
+		classification := Classification{Operation: row.operation, Class: row.class, Domain: row.domain}
+		byIngress[row.ingress] = classification
+		byOperation[row.operation] = classification
+		if row.class == AuthorityClassAppAccess {
+			supportedDomains[string(row.domain)] = struct{}{}
 		}
 	}
-	return Classification{}, ErrOperationUnknown
+	return compiledAppOperationContract{
+		byIngress:        byIngress,
+		byOperation:      byOperation,
+		supportedDomains: supportedDomains,
+	}
+}
+
+func ClassifyIngress(ingress Ingress) (Classification, error) {
+	contract := compiledCanonicalContract()
+	if contract.err != nil {
+		return Classification{}, contract.err
+	}
+	classification, ok := contract.byIngress[ingress]
+	if !ok {
+		return Classification{}, ErrOperationUnknown
+	}
+	return classification, nil
 }
 
 func ClassifyOperation(operation Operation) (Classification, error) {
-	if err := validateContractRows(canonicalAppOperationContract[:]); err != nil {
-		return Classification{}, err
+	contract := compiledCanonicalContract()
+	if contract.err != nil {
+		return Classification{}, contract.err
 	}
-	for _, row := range canonicalAppOperationContract {
-		if row.operation == operation {
-			return Classification{Operation: row.operation, Class: row.class, Domain: row.domain}, nil
-		}
+	classification, ok := contract.byOperation[operation]
+	if !ok {
+		return Classification{}, ErrOperationUnknown
 	}
-	return Classification{}, ErrOperationUnknown
+	return classification, nil
 }
 
 // IsSupportedDomain derives declaration support from the canonical operation
 // map and its closed scope-widening domains rather than maintaining an open
 // domain list.
 func IsSupportedDomain(value string) bool {
-	if validateContractRows(canonicalAppOperationContract[:]) != nil {
+	contract := compiledCanonicalContract()
+	if contract.err != nil {
 		return false
 	}
-	if value == string(DomainAgentSessionManage) || value == string(DomainAgentCompanion) {
-		return true
-	}
-	for _, row := range canonicalAppOperationContract {
-		if row.class == AuthorityClassAppAccess && string(row.domain) == value {
-			return true
-		}
-	}
-	return false
+	_, ok := contract.supportedDomains[value]
+	return ok
 }
 
 func validateContractRows(rows []contractRow) error {

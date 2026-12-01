@@ -23,6 +23,8 @@ type preparedRealmSourceMaterializationProductV3 struct {
 	persisted        persistedRuntimeAgentState
 	committedEvents  []*runtimev1.AgentEvent
 	snapshot         localAgentSourceSnapshotV2
+	encodedSnapshot  []byte
+	provenanceKey    string
 	partition        localAgentSourcePartitionV1
 	turnSourceView   localAgentTurnSourceViewV1
 	memorySubjectRef string
@@ -61,7 +63,11 @@ func (p *preparedRealmSourceMaterializationProductV3) commitTx(tx *sql.Tx) error
 			return fmt.Errorf("create Cognition Memory binding with Realm materialization: %w", err)
 		}
 	}
-	if err := persistLocalAgentSourceSnapshotV2Tx(tx, p.snapshot); err != nil {
+	if len(p.encodedSnapshot) > 0 && p.provenanceKey != "" {
+		if err := persistEncodedLocalAgentSourceSnapshotV2Tx(tx, p.snapshot, p.encodedSnapshot, p.provenanceKey); err != nil {
+			return err
+		}
+	} else if err := persistLocalAgentSourceSnapshotV2Tx(tx, p.snapshot); err != nil {
 		return err
 	}
 	return nil
@@ -106,9 +112,19 @@ func persistLocalAgentSourceSnapshotV2Tx(tx *sql.Tx, snapshot localAgentSourceSn
 	if err != nil {
 		return err
 	}
-	provenanceKey, err := localAgentRealmSourceProvenanceKeyV3(snapshot)
+	provenanceKey, err := localAgentRealmSourceProvenanceKeyForValidatedSnapshotV3(snapshot)
 	if err != nil {
 		return err
+	}
+	return persistEncodedLocalAgentSourceSnapshotV2Tx(tx, snapshot, typed, provenanceKey)
+}
+
+func persistEncodedLocalAgentSourceSnapshotV2Tx(tx *sql.Tx, snapshot localAgentSourceSnapshotV2, typed []byte, provenanceKey string) error {
+	if tx == nil {
+		return fmt.Errorf("LocalAgent source snapshot transaction is required")
+	}
+	if len(typed) == 0 || provenanceKey == "" {
+		return fmt.Errorf("LocalAgent source snapshot encoded payload is incomplete")
 	}
 	if _, err := tx.Exec(`
 		INSERT INTO runtime_local_agent_source_snapshot_v2(
@@ -135,11 +151,7 @@ func persistLocalAgentSourceSnapshotV2Tx(tx *sql.Tx, snapshot localAgentSourceSn
 	`, provenanceKey, snapshot.LocalAgentRef, snapshot.SnapshotHash, snapshot.Semantic.MaterializationContextHash); err != nil {
 		return fmt.Errorf("insert Realm source provenance v3: %w", err)
 	}
-	readback, readbackKey, err := readLocalAgentSourceSnapshotV2Tx(tx, snapshot.LocalAgentRef)
-	if err != nil {
-		return err
-	}
-	readbackBytes, err := encodeLocalAgentSourceSnapshotV2(readback)
+	_, readbackKey, readbackBytes, err := readLocalAgentSourceSnapshotWithRawV2Tx(tx, snapshot.LocalAgentRef)
 	if err != nil {
 		return err
 	}
@@ -150,6 +162,11 @@ func persistLocalAgentSourceSnapshotV2Tx(tx *sql.Tx, snapshot localAgentSourceSn
 }
 
 func readLocalAgentSourceSnapshotV2Tx(tx *sql.Tx, localAgentRef string) (localAgentSourceSnapshotV2, string, error) {
+	snapshot, provenanceKey, _, err := readLocalAgentSourceSnapshotWithRawV2Tx(tx, localAgentRef)
+	return snapshot, provenanceKey, err
+}
+
+func readLocalAgentSourceSnapshotWithRawV2Tx(tx *sql.Tx, localAgentRef string) (localAgentSourceSnapshotV2, string, []byte, error) {
 	var (
 		rowLocalAgentRef, snapshotHash, capturedAt, packetID, packetHash string
 		realmIssuer, signingKeyFingerprint                               string
@@ -177,11 +194,11 @@ func readLocalAgentSourceSnapshotV2Tx(tx *sql.Tx, localAgentRef string) (localAg
 		&normalizationVersion, &compilerCompatibilityVersion, &typed,
 	)
 	if err != nil {
-		return localAgentSourceSnapshotV2{}, "", fmt.Errorf("read LocalAgent source snapshot v2: %w", err)
+		return localAgentSourceSnapshotV2{}, "", nil, fmt.Errorf("read LocalAgent source snapshot v2: %w", err)
 	}
 	snapshot, err := decodeLocalAgentSourceSnapshotV2(typed)
 	if err != nil {
-		return localAgentSourceSnapshotV2{}, "", err
+		return localAgentSourceSnapshotV2{}, "", nil, err
 	}
 	if schemaVersion != 3 || rowLocalAgentRef != snapshot.LocalAgentRef || snapshotHash != snapshot.SnapshotHash ||
 		capturedAt != snapshot.CapturedAt || packetID != snapshot.PacketID || packetHash != snapshot.PacketHash ||
@@ -192,24 +209,24 @@ func readLocalAgentSourceSnapshotV2Tx(tx *sql.Tx, localAgentRef string) (localAg
 		materializationContextHash != snapshot.Semantic.MaterializationContextHash || payloadHash != snapshot.Semantic.PayloadHash ||
 		orderedComponentSetHash != snapshot.Semantic.OrderedComponentSetHash || closureSetManifestHash != snapshot.Semantic.ClosureSetManifestHash ||
 		normalizationVersion != snapshot.NormalizationVersion || compilerCompatibilityVersion != snapshot.CompilerCompatibilityVersion {
-		return localAgentSourceSnapshotV2{}, "", fmt.Errorf("LocalAgent source snapshot v2 column binding mismatch")
+		return localAgentSourceSnapshotV2{}, "", nil, fmt.Errorf("LocalAgent source snapshot v2 column binding mismatch")
 	}
 	var provenanceKey, provenanceSnapshotHash, provenanceContextHash string
 	if err := tx.QueryRow(`
 		SELECT provenance_key, snapshot_hash, materialization_context_hash
 		FROM runtime_local_agent_source_provenance_v3 WHERE local_agent_ref = ?
 	`, rowLocalAgentRef).Scan(&provenanceKey, &provenanceSnapshotHash, &provenanceContextHash); err != nil {
-		return localAgentSourceSnapshotV2{}, "", fmt.Errorf("read Realm source provenance v3: %w", err)
+		return localAgentSourceSnapshotV2{}, "", nil, fmt.Errorf("read Realm source provenance v3: %w", err)
 	}
-	expectedProvenanceKey, err := localAgentRealmSourceProvenanceKeyV3(snapshot)
+	expectedProvenanceKey, err := localAgentRealmSourceProvenanceKeyForValidatedSnapshotV3(snapshot)
 	if err != nil {
-		return localAgentSourceSnapshotV2{}, "", fmt.Errorf("derive Realm source provenance v3 key: %w", err)
+		return localAgentSourceSnapshotV2{}, "", nil, fmt.Errorf("derive Realm source provenance v3 key: %w", err)
 	}
 	if provenanceKey != expectedProvenanceKey || provenanceSnapshotHash != snapshot.SnapshotHash ||
 		provenanceContextHash != snapshot.Semantic.MaterializationContextHash {
-		return localAgentSourceSnapshotV2{}, "", fmt.Errorf("Realm source provenance v3 binding mismatch")
+		return localAgentSourceSnapshotV2{}, "", nil, fmt.Errorf("Realm source provenance v3 binding mismatch")
 	}
-	return snapshot, provenanceKey, nil
+	return snapshot, provenanceKey, typed, nil
 }
 
 func localAgentSourceContextStatusV2(snapshot localAgentSourceSnapshotV2) *runtimev1.LocalAgentSourceContextStatus {

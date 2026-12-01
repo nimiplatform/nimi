@@ -18,14 +18,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/ortworker"
 )
 
-const (
-	goldenBasicPitchJSONPath = `D:\nimi-realm\nimi\.nimi\local\acceptance\2026-11-29-supervised-engines\golden\basic-pitch\basic-pitch-golden-a.json`
-	goldenSileroVADJSONPath  = `D:\nimi-realm\nimi\.nimi\local\acceptance\2026-11-29-supervised-engines\golden\silero-vad\silero-vad-golden-a.json`
-	testEngineWinWheelPath   = `D:\nimi-realm\nimi\.nimi\local\acceptance\2026-11-29-supervised-engines\upstream\onnxruntime-1.31.0-cp312-cp312-win_amd64.whl`
-	testManagedFFmpegPath    = `D:\DataNimi\dependencies\media-codec\ffmpeg-9.0.2-windows-amd64\bin\ffmpeg.exe`
-	testManagedFFprobePath   = `D:\DataNimi\dependencies\media-codec\ffmpeg-9.0.2-windows-amd64\bin\ffprobe.exe`
-)
-
 func TestEngineORTWorkerSubprocessHelper(t *testing.T) {
 	if os.Getenv("NIMI_ENGINE_TEST_ORT_WORKER_HELPER") != "1" {
 		return
@@ -120,7 +112,7 @@ type liveORTBasicPitchAndVADConfig struct {
 	ffprobePath   string
 }
 
-func resolveLiveORTBasicPitchAndVADConfig(platform string, getenv func(string) string, fileExists func(string) bool) liveORTBasicPitchAndVADConfig {
+func resolveLiveORTBasicPitchAndVADConfig(_ string, getenv func(string) string, fileExists func(string) bool) liveORTBasicPitchAndVADConfig {
 	cfg := liveORTBasicPitchAndVADConfig{
 		ortLibPath:   strings.TrimSpace(getenv("NIMI_LIVE_ORT_LIB_PATH")),
 		ortWheelPath: strings.TrimSpace(getenv("NIMI_LIVE_ORT_WHEEL_PATH")),
@@ -130,9 +122,6 @@ func resolveLiveORTBasicPitchAndVADConfig(platform string, getenv func(string) s
 		vadAudioPath: strings.TrimSpace(getenv("NIMI_LIVE_VAD_AUDIO_PATH")),
 		ffmpegPath:   strings.TrimSpace(getenv("NIMI_LIVE_FFMPEG_PATH")),
 		ffprobePath:  strings.TrimSpace(getenv("NIMI_LIVE_FFPROBE_PATH")),
-	}
-	if cfg.ortLibPath == "" && cfg.ortWheelPath == "" && platform == "windows/amd64" {
-		cfg.ortWheelPath = testEngineWinWheelPath
 	}
 	if goldenDir := strings.TrimSpace(getenv("NIMI_LIVE_GOLDEN_DIR")); goldenDir != "" {
 		for _, candidate := range []string{
@@ -153,28 +142,34 @@ func resolveLiveORTBasicPitchAndVADConfig(platform string, getenv func(string) s
 				break
 			}
 		}
-	} else if platform == "windows/amd64" {
-		if fileExists(goldenBasicPitchJSONPath) {
-			cfg.bpGoldenPath = goldenBasicPitchJSONPath
-		}
-		if fileExists(goldenSileroVADJSONPath) {
-			cfg.vadGoldenPath = goldenSileroVADJSONPath
-		}
-	}
-	if cfg.ffmpegPath == "" && cfg.ffprobePath == "" && platform == "windows/amd64" {
-		if fileExists(testManagedFFmpegPath) && fileExists(testManagedFFprobePath) {
-			cfg.ffmpegPath = testManagedFFmpegPath
-			cfg.ffprobePath = testManagedFFprobePath
-		}
 	}
 	return cfg
 }
 
 func TestResolveLiveORTBasicPitchAndVADConfigSupportsWindowsAndDarwin(t *testing.T) {
-	winCfg := resolveLiveORTBasicPitchAndVADConfig("windows/amd64", func(string) string { return "" }, func(string) bool { return true })
-	if winCfg.ortWheelPath != testEngineWinWheelPath || winCfg.bpGoldenPath != goldenBasicPitchJSONPath || winCfg.vadGoldenPath != goldenSileroVADJSONPath ||
-		winCfg.ffmpegPath != testManagedFFmpegPath || winCfg.ffprobePath != testManagedFFprobePath {
-		t.Fatalf("windows default fallback drifted: %+v", winCfg)
+	emptyCfg := resolveLiveORTBasicPitchAndVADConfig("windows/amd64", func(string) string { return "" }, func(string) bool { return true })
+	if emptyCfg != (liveORTBasicPitchAndVADConfig{}) {
+		t.Fatalf("empty env must not synthesize hardcoded developer paths: %+v", emptyCfg)
+	}
+
+	winGoldenDir := t.TempDir()
+	winEnv := map[string]string{
+		"NIMI_LIVE_ORT_WHEEL_PATH":    filepath.Join(winGoldenDir, "onnxruntime-1.31.0-win_amd64.whl"),
+		"NIMI_LIVE_BASIC_PITCH_MODEL": filepath.Join(winGoldenDir, "nmp.onnx"),
+		"NIMI_LIVE_SILERO_VAD_MODEL":  filepath.Join(winGoldenDir, "silero_vad.onnx"),
+		"NIMI_LIVE_GOLDEN_DIR":        winGoldenDir,
+		"NIMI_LIVE_FFMPEG_PATH":       filepath.Join(winGoldenDir, "ffmpeg.exe"),
+		"NIMI_LIVE_FFPROBE_PATH":      filepath.Join(winGoldenDir, "ffprobe.exe"),
+	}
+	winCfg := resolveLiveORTBasicPitchAndVADConfig("windows/amd64", func(k string) string { return winEnv[k] }, func(p string) bool {
+		return p == filepath.Join(winGoldenDir, "basic-pitch", "basic-pitch-golden-a.json") ||
+			p == filepath.Join(winGoldenDir, "silero-vad", "silero-vad-golden-a.json")
+	})
+	if winCfg.ortWheelPath != winEnv["NIMI_LIVE_ORT_WHEEL_PATH"] ||
+		winCfg.bpGoldenPath != filepath.Join(winGoldenDir, "basic-pitch", "basic-pitch-golden-a.json") ||
+		winCfg.vadGoldenPath != filepath.Join(winGoldenDir, "silero-vad", "silero-vad-golden-a.json") ||
+		winCfg.ffmpegPath != winEnv["NIMI_LIVE_FFMPEG_PATH"] || winCfg.ffprobePath != winEnv["NIMI_LIVE_FFPROBE_PATH"] {
+		t.Fatalf("windows env resolution drifted: %+v", winCfg)
 	}
 
 	goldenDir := t.TempDir()

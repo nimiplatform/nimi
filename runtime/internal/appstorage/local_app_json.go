@@ -17,10 +17,6 @@ const (
 	LocalAppJSONMaxDocumentBytes     = 256 * 1024
 	LocalAppJSONPartitionQuotaBytes  = 16 * 1024 * 1024
 
-	LocalAppJSONReadOperationID   = "app_storage.json.read"
-	LocalAppJSONWriteOperationID  = "app_storage.json.write"
-	LocalAppJSONRemoveOperationID = "app_storage.json.remove"
-
 	// LocalAppPrivateStorageEntitlement is a Runtime-derived base entitlement,
 	// not a manifest capability or mutable user grant.
 	LocalAppPrivateStorageEntitlement = "app.private_storage"

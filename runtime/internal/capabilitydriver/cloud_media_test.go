@@ -161,8 +161,18 @@ func TestCloudMediaDriverMapsDefaultsAndKeepsCaptureImmutable(t *testing.T) {
 		t.Fatalf("adapter=%q", mapped.Adapter())
 	}
 	unsupported, _ := structpb.NewStruct(map[string]any{"model": "must-not-be-a-default"})
-	if _, err := driver.MapRequest(target, request, unsupported, CloudMediaStreamNone); err == nil {
-		t.Fatal("Driver accepted model routing truth in defaults")
+	if _, err := driver.MapRequest(target, request, unsupported, CloudMediaStreamNone); cloudInvocationKind(err) != CloudInvocationFailureTarget {
+		t.Fatalf("Driver must classify unsupported default field as target config error, got kind=%q err=%v", cloudInvocationKind(err), err)
+	}
+	invalidType, _ := structpb.NewStruct(map[string]any{"n": "not-an-integer"})
+	if _, err := driver.MapRequest(target, request, invalidType, CloudMediaStreamNone); cloudInvocationKind(err) != CloudInvocationFailureTarget {
+		t.Fatalf("Driver must classify invalid default value as target config error, got kind=%q err=%v", cloudInvocationKind(err), err)
+	}
+	unsupportedScenarioReq := &runtimev1.SubmitScenarioJobRequest{
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED,
+	}
+	if err := applyCloudMediaDefaults(unsupportedScenarioReq, defaults); cloudInvocationKind(err) != CloudInvocationFailureTarget {
+		t.Fatalf("applyCloudMediaDefaults must classify unsupported scenario defaults as target config error, got kind=%q err=%v", cloudInvocationKind(err), err)
 	}
 }
 

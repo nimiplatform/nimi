@@ -11,18 +11,26 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/nimiplatform/nimi/runtime/internal/ortworker"
 )
 
-const (
-	cmdTestUpstreamWinWheelPath = `D:\nimi-realm\nimi\.nimi\local\acceptance\2026-11-29-supervised-engines\upstream\onnxruntime-1.31.0-cp312-cp312-win_amd64.whl`
-	cmdTestBasicPitchONNXPath   = `D:\DataNimi\models\resolved\model_01m43yr6j9hfc9dmnhg4qkq3aw\basic_pitch\saved_models\icassp_2022\nmp.onnx`
-	cmdTestSileroVADONNXPath    = `D:\DataNimi\models\resolved\model_01m2k2399dypxtr4np7yd6d567\onnx\model.onnx`
-	cmdTestWinORTDLLSHA256      = "aa7737cc5c987286f09f6f12304fa786ea697b11b4ca7ab59a027ff4ce343a9c" // pragma: allowlist secret -- public ORT 1.31.0 win_amd64 DLL checksum
-)
+const cmdTestWinORTDLLSHA256 = "aa7737cc5c987286f09f6f12304fa786ea697b11b4ca7ab59a027ff4ce343a9c" // pragma: allowlist secret -- public ORT 1.31.0 win_amd64 DLL checksum
+
+func cmdTestRequireEnvFile(t *testing.T, envKey string) string {
+	t.Helper()
+	p := strings.TrimSpace(os.Getenv(envKey))
+	if p == "" {
+		t.Skipf("live fixture env %s is unset", envKey)
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Skipf("prerequisite %s missing (%s): %v", envKey, p, err)
+	}
+	return p
+}
 
 func TestRunORTWorkerValidationErrors(t *testing.T) {
 	if err := runORTWorker(nil); err == nil {
@@ -43,15 +51,13 @@ func TestLiveNimiBinaryORTWorkerServeBasicPitchAndSileroVAD(t *testing.T) {
 	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
 		t.Skip("Windows amd64 live nimi ort-worker binary test")
 	}
-	for _, p := range []string{cmdTestUpstreamWinWheelPath, cmdTestBasicPitchONNXPath, cmdTestSileroVADONNXPath} {
-		if _, err := os.Stat(p); err != nil {
-			t.Skipf("prerequisite missing (%s): %v", p, err)
-		}
-	}
+	wheelPath := cmdTestRequireEnvFile(t, "NIMI_LIVE_ORT_WHEEL_PATH")
+	basicPitchPath := cmdTestRequireEnvFile(t, "NIMI_LIVE_BASIC_PITCH_MODEL")
+	sileroVADPath := cmdTestRequireEnvFile(t, "NIMI_LIVE_SILERO_VAD_MODEL")
 
 	tmpDir := t.TempDir()
 	dllPath := filepath.Join(tmpDir, "onnxruntime.dll")
-	zr, err := zip.OpenReader(cmdTestUpstreamWinWheelPath)
+	zr, err := zip.OpenReader(wheelPath)
 	if err != nil {
 		t.Fatalf("open wheel: %v", err)
 	}
@@ -117,7 +123,7 @@ func TestLiveNimiBinaryORTWorkerServeBasicPitchAndSileroVAD(t *testing.T) {
 
 	// 1. Run Basic Pitch on the real nimi ort-worker binary.
 	if _, err := client.Load(ctx, ortworker.LoadRequest{
-		ModelPath:      cmdTestBasicPitchONNXPath,
+		ModelPath:      basicPitchPath,
 		IntraOpThreads: 2,
 		InterOpThreads: 1,
 	}); err != nil {
@@ -144,7 +150,7 @@ func TestLiveNimiBinaryORTWorkerServeBasicPitchAndSileroVAD(t *testing.T) {
 
 	// 2. Switch to Silero VAD on the EXACT SAME real nimi ort-worker binary.
 	if _, err := client.Load(ctx, ortworker.LoadRequest{
-		ModelPath:      cmdTestSileroVADONNXPath,
+		ModelPath:      sileroVADPath,
 		IntraOpThreads: 1,
 		InterOpThreads: 1,
 	}); err != nil {

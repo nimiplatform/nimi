@@ -50,6 +50,13 @@ func localAgentTurnSourceViewFromSnapshotV1(snapshot localAgentSourceSnapshotV2)
 // projection. The restart store validates payload, columns and provenance
 // before invoking its visitor, so that path needs no second full hash pass.
 func localAgentTurnSourceViewFromValidatedSnapshotV1(snapshot localAgentSourceSnapshotV2) (localAgentTurnSourceViewV1, error) {
+	return localAgentTurnSourceViewFromValidatedSnapshotAndPartitionV1(snapshot, nil)
+}
+
+func localAgentTurnSourceViewFromValidatedSnapshotAndPartitionV1(
+	snapshot localAgentSourceSnapshotV2,
+	precomputedPartition *localAgentSourcePartitionV1,
+) (localAgentTurnSourceViewV1, error) {
 	partitionRaw, err := canonicalizeSourceMaterializationRealmV3(snapshot.Partition)
 	if err != nil {
 		return localAgentTurnSourceViewV1{}, fmt.Errorf("encode LocalAgent turn partition binding: %w", err)
@@ -88,13 +95,21 @@ func localAgentTurnSourceViewFromValidatedSnapshotV1(snapshot localAgentSourceSn
 	if err := validateLocalAgentTurnSourceViewV1(view); err != nil {
 		return localAgentTurnSourceViewV1{}, err
 	}
-	return localAgentTurnSourceViewWithCognitionMetadataV1(view, snapshot), nil
+	return localAgentTurnSourceViewWithCognitionMetadataAndPartitionV1(view, snapshot, precomputedPartition), nil
 }
 
 func localAgentTurnSourceViewWithCognitionMetadataV1(view localAgentTurnSourceViewV1, snapshot localAgentSourceSnapshotV2) localAgentTurnSourceViewV1 {
+	return localAgentTurnSourceViewWithCognitionMetadataAndPartitionV1(view, snapshot, nil)
+}
+
+func localAgentTurnSourceViewWithCognitionMetadataAndPartitionV1(
+	view localAgentTurnSourceViewV1,
+	snapshot localAgentSourceSnapshotV2,
+	precomputedPartition *localAgentSourcePartitionV1,
+) localAgentTurnSourceViewV1 {
 	view.NamedSourceRefs, view.CognitionUnitBindings = nil, nil
 	view.CognitionMetadataStatus, view.CognitionMetadataFailure = "", ""
-	optional, err := hydrateLocalAgentTurnSourceCognitionMetadataV1(view, snapshot)
+	optional, err := hydrateLocalAgentTurnSourceCognitionMetadataV1(view, snapshot, precomputedPartition)
 	if err != nil {
 		view.CognitionMetadataStatus = "failure"
 		view.CognitionMetadataFailure = err.Error()
@@ -104,10 +119,22 @@ func localAgentTurnSourceViewWithCognitionMetadataV1(view localAgentTurnSourceVi
 }
 
 // @nimi-authority: rule.nimi.runtime.agent-service.r060
-func hydrateLocalAgentTurnSourceCognitionMetadataV1(view localAgentTurnSourceViewV1, snapshot localAgentSourceSnapshotV2) (localAgentTurnSourceViewV1, error) {
-	unitPartition, err := projectLocalAgentSourcePartitionV1(snapshot)
-	if err != nil {
-		return localAgentTurnSourceViewV1{}, fmt.Errorf("hydrate LocalAgent source unit identities: %w", err)
+func hydrateLocalAgentTurnSourceCognitionMetadataV1(
+	view localAgentTurnSourceViewV1,
+	snapshot localAgentSourceSnapshotV2,
+	precomputedPartition *localAgentSourcePartitionV1,
+) (localAgentTurnSourceViewV1, error) {
+	var (
+		unitPartition localAgentSourcePartitionV1
+		err           error
+	)
+	if precomputedPartition != nil {
+		unitPartition = *precomputedPartition
+	} else {
+		unitPartition, err = projectLocalAgentSourcePartitionV1(snapshot)
+		if err != nil {
+			return localAgentTurnSourceViewV1{}, fmt.Errorf("hydrate LocalAgent source unit identities: %w", err)
+		}
 	}
 	if unitPartition.PartitionHash != view.Partition.PartitionHash {
 		return localAgentTurnSourceViewV1{}, fmt.Errorf("hydrate LocalAgent source unit identities: invalid partition")

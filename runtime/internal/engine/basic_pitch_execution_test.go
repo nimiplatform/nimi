@@ -164,7 +164,25 @@ func TestLiveMusicExecutionHostBasicPitchEndToEndReuseAndCancel(t *testing.T) {
 	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
 		t.Skip("Windows amd64 live MusicExecutionHost ORT test")
 	}
-	for _, p := range []string{goldenBasicPitchJSONPath, localORTWheelForTest("windows/amd64"), testManagedFFmpegPath, testManagedFFprobePath} {
+	fileExists := func(p string) bool {
+		if strings.TrimSpace(p) == "" {
+			return false
+		}
+		info, err := os.Stat(p)
+		return err == nil && !info.IsDir()
+	}
+	cfg := resolveLiveORTBasicPitchAndVADConfig("windows/amd64", os.Getenv, fileExists)
+	goldenPath := cfg.bpGoldenPath
+	if goldenPath == "" {
+		t.Skip("live fixture env NIMI_LIVE_GOLDEN_DIR is unset or missing basic-pitch-golden-a.json")
+	}
+	ortWheelPath := cfg.ortWheelPath
+	if ortWheelPath == "" {
+		ortWheelPath = localORTWheelForTest("windows/amd64")
+	}
+	ffmpegPath := requireEngineLiveFixtureEnv(t, "NIMI_LIVE_FFMPEG_PATH")
+	ffprobePath := requireEngineLiveFixtureEnv(t, "NIMI_LIVE_FFPROBE_PATH")
+	for _, p := range []string{goldenPath, ortWheelPath, ffmpegPath, ffprobePath} {
 		if _, err := os.Stat(p); err != nil {
 			t.Skipf("prerequisite missing (%s): %v", p, err)
 		}
@@ -183,7 +201,7 @@ func TestLiveMusicExecutionHostBasicPitchEndToEndReuseAndCancel(t *testing.T) {
 		} `json:"slice_meta"`
 		NotesA []basicPitchNativeNote `json:"notes_a"`
 	}
-	rawGolden, err := os.ReadFile(goldenBasicPitchJSONPath)
+	rawGolden, err := os.ReadFile(goldenPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +218,7 @@ func TestLiveMusicExecutionHostBasicPitchEndToEndReuseAndCancel(t *testing.T) {
 	if err := os.MkdirAll(ortRoot, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := extractONNXRuntimeWheelFiles(localORTWheelForTest("windows/amd64"), ortRoot, identity); err != nil {
+	if err := extractONNXRuntimeWheelFiles(ortWheelPath, ortRoot, identity); err != nil {
 		t.Fatal(err)
 	}
 
@@ -211,7 +229,11 @@ func TestLiveMusicExecutionHostBasicPitchEndToEndReuseAndCancel(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(modelAbs), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	modelData, err := os.ReadFile(bpGolden.ModelPath)
+	modelSourcePath := bpGolden.ModelPath
+	if cfg.bpModelPath != "" {
+		modelSourcePath = cfg.bpModelPath
+	}
+	modelData, err := os.ReadFile(modelSourcePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +245,7 @@ func TestLiveMusicExecutionHostBasicPitchEndToEndReuseAndCancel(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	liveCodecSource := realCapturedMediaCodecSource(t, testManagedFFmpegPath, testManagedFFprobePath)
+	liveCodecSource := realCapturedMediaCodecSource(t, ffmpegPath, ffprobePath)
 	testExe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -241,7 +263,11 @@ func TestLiveMusicExecutionHostBasicPitchEndToEndReuseAndCancel(t *testing.T) {
 			t.Fatal(err)
 		}
 		sourcePath := filepath.Join(stagingDir, "source.wav")
-		wavBytes, err := os.ReadFile(bpGolden.SliceWAV)
+		sliceSourcePath := bpGolden.SliceWAV
+		if cfg.bpAudioPath != "" {
+			sliceSourcePath = cfg.bpAudioPath
+		}
+		wavBytes, err := os.ReadFile(sliceSourcePath)
 		if err != nil {
 			t.Fatal(err)
 		}

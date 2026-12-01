@@ -331,13 +331,6 @@ func (s *Service) setScenarioJobRouteRegistry(registry *scenarioJobRouteRegistry
 	}
 }
 
-func (s *Service) registerScenarioJobRouteAdapter(adapter scenarioJobRouteAdapter) {
-	if s == nil || adapter == nil {
-		return
-	}
-	s.setScenarioJobRouteRegistry(s.scenarioJobRouteRegistry().withAdapters(adapter))
-}
-
 func (s *Service) releaseRouteCredentialCustodyForJob(jobID string) {
 	if err := s.releaseRouteCredentialCustodyForJobDurably(jobID); err != nil {
 		s.logScenarioJobPersistenceFailure(

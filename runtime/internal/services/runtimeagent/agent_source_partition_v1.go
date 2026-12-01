@@ -99,7 +99,7 @@ func projectLocalAgentSourcePartitionV1(snapshot localAgentSourceSnapshotV2) (lo
 		return localAgentSourcePartitionV1{}, err
 	}
 	partition.PartitionHash = partitionHash
-	return partition, validateLocalAgentSourcePartitionV1(partition)
+	return partition, validateLocalAgentSourcePartitionFieldsV1(partition)
 }
 
 func appendLocalAgentSemanticCoverageUnitsV1(
@@ -721,7 +721,7 @@ func hashLocalAgentSourcePartitionV1(value localAgentSourcePartitionV1) (string,
 	})
 }
 
-func validateLocalAgentSourcePartitionV1(value localAgentSourcePartitionV1) error {
+func validateLocalAgentSourcePartitionFieldsV1(value localAgentSourcePartitionV1) error {
 	if value.SchemaVersion != localAgentSourcePartitionSchemaV1 || !isLowerSHA256V3(value.PartitionHash) || value.CognitionUnits == nil || value.Omissions == nil {
 		return fmt.Errorf("LocalAgent source partition is invalid")
 	}
@@ -768,10 +768,6 @@ func validateLocalAgentSourcePartitionV1(value localAgentSourcePartitionV1) erro
 			return fmt.Errorf("LocalAgent Cognition source coverage id %q is duplicated", omission.StableID)
 		}
 		seen[omission.StableID] = struct{}{}
-	}
-	expected, err := hashLocalAgentSourcePartitionV1(value)
-	if err != nil || expected != value.PartitionHash {
-		return fmt.Errorf("LocalAgent source partition hash mismatch")
 	}
 	return nil
 }

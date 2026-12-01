@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -107,13 +108,15 @@ func TestPrepareSpeechMonoPCMFastPathAndDurationCap(t *testing.T) {
 }
 
 func TestPrepareSpeechMonoPCMLiveManagedFFmpeg(t *testing.T) {
-	const (
-		ffmpeg  = `D:\DataNimi\dependencies\media-codec\ffmpeg-9.0.2-windows-amd64\bin\ffmpeg.exe`
-		ffprobe = `D:\DataNimi\dependencies\media-codec\ffmpeg-9.0.2-windows-amd64\bin\ffprobe.exe`
-		wav44k  = `D:\nimi-realm\nimi\.nimi\local\acceptance\2026-11-29-supervised-engines\golden\speaker-embedding\speaker-a-full.wav`
-		mp3Src  = `D:\nimi-realm\nimi\.nimi\local\acceptance\2026-11-29-supervised-engines\golden\speaker-embedding\speaker-a-full.mp3`
-		pyavRef = `D:\nimi-realm\nimi\.nimi\local\acceptance\2026-11-29-supervised-engines\golden\speaker-embedding\speaker-a-full-pyav-16k.f32`
-	)
+	ffmpeg := strings.TrimSpace(os.Getenv("NIMI_LIVE_FFMPEG_PATH"))
+	ffprobe := strings.TrimSpace(os.Getenv("NIMI_LIVE_FFPROBE_PATH"))
+	goldenDir := strings.TrimSpace(os.Getenv("NIMI_LIVE_GOLDEN_DIR"))
+	if ffmpeg == "" || ffprobe == "" || goldenDir == "" {
+		t.Skip("live managed ffmpeg / golden fixture env vars (NIMI_LIVE_FFMPEG_PATH, NIMI_LIVE_FFPROBE_PATH, NIMI_LIVE_GOLDEN_DIR) unset")
+	}
+	wav44k := filepath.Join(goldenDir, "speaker-embedding", "speaker-a-full.wav")
+	mp3Src := filepath.Join(goldenDir, "speaker-embedding", "speaker-a-full.mp3")
+	pyavRef := filepath.Join(goldenDir, "speaker-embedding", "speaker-a-full-pyav-16k.f32")
 	for _, p := range []string{ffmpeg, ffprobe, wav44k, mp3Src, pyavRef} {
 		if _, err := os.Stat(p); err != nil {
 			t.Skipf("local managed ffmpeg / golden fixture absent (%s): %v", p, err)

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -81,13 +82,14 @@ func TestCapturedMediaCodecExecutesWithoutLiveResolveEvenAfterSelectedSourceEnte
 	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
 		t.Skip("live managed Windows ffmpeg + Sherpa-ONNX test runs on windows/amd64")
 	}
-	const (
-		srcFFmpeg      = `D:\DataNimi\dependencies\media-codec\ffmpeg-9.0.2-windows-amd64\bin\ffmpeg.exe`
-		srcFFprobe     = `D:\DataNimi\dependencies\media-codec\ffmpeg-9.0.2-windows-amd64\bin\ffprobe.exe`
-		srcSherpaRoot  = `D:\DataNimi\environments\sherpa-onnx\1.13.8`
-		srcSpeakerONNX = `D:\DataNimi\models\resolved\model_01m4g8gvq0dzbjhq2yz7j6c4bp\3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`
-		srcSpeakerWAV  = `D:\nimi-realm\nimi\.nimi\local\qa-lab\20261128-lab-capabilities-r1\inputs\speaker-a-speech.wav`
-	)
+	srcFFmpeg := strings.TrimSpace(os.Getenv("NIMI_LIVE_FFMPEG_PATH"))
+	srcFFprobe := strings.TrimSpace(os.Getenv("NIMI_LIVE_FFPROBE_PATH"))
+	srcSherpaRoot := strings.TrimSpace(os.Getenv("NIMI_LIVE_SHERPA_ROOT"))
+	srcSpeakerONNX := strings.TrimSpace(os.Getenv("NIMI_LIVE_3DSPEAKER_MODEL"))
+	srcSpeakerWAV := strings.TrimSpace(os.Getenv("NIMI_LIVE_SPEAKER_A_WAV"))
+	if srcFFmpeg == "" || srcFFprobe == "" || srcSherpaRoot == "" || srcSpeakerONNX == "" || srcSpeakerWAV == "" {
+		t.Skip("live managed ffmpeg/sherpa fixture env vars unset")
+	}
 	for _, p := range []string{srcFFmpeg, srcFFprobe, filepath.Join(srcSherpaRoot, "sherpa-onnx-c-api.dll"), srcSpeakerONNX, srcSpeakerWAV} {
 		if _, err := os.Stat(p); err != nil {
 			t.Skipf("local managed asset absent (%s): %v", p, err)
@@ -103,7 +105,7 @@ func TestCapturedMediaCodecExecutesWithoutLiveResolveEvenAfterSelectedSourceEnte
 	defer svc.Close()
 
 	// Copy managed ffmpeg/ffprobe into an isolated temp directory so we can also
-	// test on-disk binary tampering without touching D:\DataNimi.
+	// test on-disk binary tampering without mutating the source installation.
 	codecRoot := filepath.Join(root, "dependencies", "media-codec", "ffmpeg-9.0.2-windows-amd64")
 	capturedFFmpeg := filepath.Join(codecRoot, "bin", "ffmpeg.exe")
 	capturedFFprobe := filepath.Join(codecRoot, "bin", "ffprobe.exe")

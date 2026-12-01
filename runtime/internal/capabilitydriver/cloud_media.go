@@ -658,7 +658,7 @@ func (d providerCloudMediaDriver) MapRequest(target CloudMediaTarget, request *r
 			}
 		}
 	}
-	if spec := mapped.GetSpec().GetImageGenerate(); spec != nil && ImageHasExtendedControls(spec) && !SupportsGPTImageOwnedInputs(d.provider, target.providerModelID) && d.provider != "stability" && !(d.provider == "openrouter" && IsOpenRouterImageModel(target.providerModelID)) && !(d.provider == "together" && IsTogetherImageModel(target.providerModelID)) && !(d.provider == "luma" && IsLumaUniImageModel(target.providerModelID)) && !(d.provider == "volcengine" && IsSeedreamImageModel(target.providerModelID)) {
+	if spec := mapped.GetSpec().GetImageGenerate(); spec != nil && ImageHasExtendedControls(spec) && !SupportsGPTImageOwnedInputs(d.provider, target.providerModelID) && d.provider != "stability" && !(d.provider == "openrouter" && IsOpenRouterImageModel(target.providerModelID)) && !(d.provider == "together" && IsTogetherImageModel(target.providerModelID)) && !(d.provider == "luma" && IsLumaUniImageModel(target.providerModelID)) && !(d.provider == "volcengine" && IsSeedreamImageModel(target.providerModelID)) && !(d.provider == "dashscope" && target.providerModelID == DashscopeZImageTurbo) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
 	for _, item := range mapped.GetSpec().GetVideoGenerate().GetContent() {
@@ -1668,21 +1668,21 @@ func applyCloudMediaDefaults(request *runtimev1.SubmitScenarioJobRequest, defaul
 	}
 	message, allowed, replace := cloudMediaSpecForDefaults(request)
 	if message == nil || len(allowed) == 0 || replace == nil {
-		return cloudInvocationError(CloudInvocationFailureRequest, fmt.Errorf("cloud media defaults are unsupported for scenario"))
+		return cloudInvocationError(CloudInvocationFailureTarget, fmt.Errorf("cloud media defaults are unsupported for scenario"))
 	}
 	descriptor := message.ProtoReflect().Descriptor()
 	currentRaw, err := protojson.MarshalOptions{UseProtoNames: false}.Marshal(message)
 	if err != nil {
-		return cloudInvocationError(CloudInvocationFailureRequest, fmt.Errorf("marshal cloud media request defaults: %w", err))
+		return cloudInvocationError(CloudInvocationFailureTarget, fmt.Errorf("marshal cloud media request defaults: %w", err))
 	}
 	current := map[string]any{}
 	if err := json.Unmarshal(currentRaw, &current); err != nil {
-		return cloudInvocationError(CloudInvocationFailureRequest, fmt.Errorf("decode cloud media request defaults: %w", err))
+		return cloudInvocationError(CloudInvocationFailureTarget, fmt.Errorf("decode cloud media request defaults: %w", err))
 	}
 	for key, value := range defaults.GetFields() {
 		field := cloudMediaDefaultField(descriptor, key)
 		if field == nil || !allowed[string(field.Name())] {
-			return cloudInvocationError(CloudInvocationFailureRequest, fmt.Errorf("cloud media default %q is unsupported", key))
+			return cloudInvocationError(CloudInvocationFailureTarget, fmt.Errorf("cloud media default %q is unsupported", key))
 		}
 		jsonName := field.JSONName()
 		incoming := value.AsInterface()
@@ -1694,11 +1694,11 @@ func applyCloudMediaDefaults(request *runtimev1.SubmitScenarioJobRequest, defaul
 	}
 	mergedRaw, err := json.Marshal(current)
 	if err != nil {
-		return cloudInvocationError(CloudInvocationFailureRequest, fmt.Errorf("encode cloud media defaults: %w", err))
+		return cloudInvocationError(CloudInvocationFailureTarget, fmt.Errorf("encode cloud media defaults: %w", err))
 	}
 	mapped := message.ProtoReflect().New().Interface()
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(mergedRaw, mapped); err != nil {
-		return cloudInvocationError(CloudInvocationFailureRequest, fmt.Errorf("cloud media defaults are invalid: %w", err))
+		return cloudInvocationError(CloudInvocationFailureTarget, fmt.Errorf("cloud media defaults are invalid: %w", err))
 	}
 	replace(mapped)
 	return nil

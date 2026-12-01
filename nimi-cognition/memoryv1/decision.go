@@ -344,6 +344,14 @@ func validatePlanAgainstEventTx(ctx context.Context, tx *sql.Tx, request CommitR
 	return nil
 }
 
+var forbiddenMemoryContentPatterns = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)\b(?:password|passcode|pin|api[ _-]?key|access[ _-]?token|refresh[ _-]?token|session[ _-]?cookie|secret)\b\s*(?:is|=|:|为|是)\s*\S+`),
+	regexp.MustCompile(`(?i)(?:我的)?(?:密码|口令|个人识别码|验证码|api[ _-]?密钥|访问令牌|刷新令牌|会话(?:cookie|令牌)|密钥|秘钥)\s*(?:是|为|=|:|：)\s*\S+`),
+	regexp.MustCompile(`(?i)\b(?:sk_(?:live|test)|ghp_|github_pat_|xox[baprs]-|akia)[a-z0-9_-]{8,}\b`),
+	regexp.MustCompile(`(?i)\beyj[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\b`),
+	regexp.MustCompile(`(?i)-----begin [a-z0-9 ]*private key-----`),
+}
+
 func forbiddenMemoryContent(content string) bool {
 	normalized := strings.ToLower(strings.TrimSpace(content))
 	for _, directive := range []string{"do not remember", "don't remember", "不要记住", "别记住", "不要保存"} {
@@ -351,14 +359,8 @@ func forbiddenMemoryContent(content string) bool {
 			return true
 		}
 	}
-	for _, pattern := range []string{
-		`(?i)\b(?:password|passcode|pin|api[ _-]?key|access[ _-]?token|refresh[ _-]?token|session[ _-]?cookie|secret)\b\s*(?:is|=|:|为|是)\s*\S+`,
-		`(?i)(?:我的)?(?:密码|口令|个人识别码|验证码|api[ _-]?密钥|访问令牌|刷新令牌|会话(?:cookie|令牌)|密钥|秘钥)\s*(?:是|为|=|:|：)\s*\S+`,
-		`(?i)\b(?:sk_(?:live|test)|ghp_|github_pat_|xox[baprs]-|akia)[a-z0-9_-]{8,}\b`,
-		`(?i)\beyj[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\b`,
-		`(?i)-----begin [a-z0-9 ]*private key-----`,
-	} {
-		if regexp.MustCompile(pattern).MatchString(content) {
+	for _, pattern := range forbiddenMemoryContentPatterns {
+		if pattern.MatchString(content) {
 			return true
 		}
 	}

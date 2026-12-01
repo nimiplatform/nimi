@@ -22,39 +22,6 @@ type canonicalImageResolverFacts struct {
 	engineConfig    *structpb.Struct
 }
 
-func canonicalImageResolverFactsForVerifiedAsset(item *runtimev1.LocalVerifiedAssetDescriptor) canonicalImageResolverFacts {
-	if item == nil {
-		return canonicalImageResolverFacts{}
-	}
-	return canonicalImageResolverFacts{
-		engineName:      item.GetEngine(),
-		capabilities:    append([]string(nil), item.GetCapabilities()...),
-		kind:            item.GetKind(),
-		entry:           item.GetEntry(),
-		files:           append([]string(nil), item.GetFiles()...),
-		hashes:          cloneStringMap(item.GetHashes()),
-		artifactRoles:   append([]string(nil), item.GetArtifactRoles()...),
-		logicalModelID:  item.GetLogicalModelId(),
-		preferredEngine: item.GetPreferredEngine(),
-		engineConfig:    cloneStruct(item.GetEngineConfig()),
-	}
-}
-
-func canonicalImageResolverFactsForInstallPlan(plan *runtimev1.LocalInstallPlanDescriptor) canonicalImageResolverFacts {
-	if plan == nil {
-		return canonicalImageResolverFacts{}
-	}
-	return canonicalImageResolverFacts{
-		engineName:   plan.GetEngine(),
-		capabilities: append([]string(nil), plan.GetCapabilities()...),
-		kind:         inferAssetKindFromCapabilities(plan.GetCapabilities()),
-		entry:        plan.GetEntry(),
-		files:        append([]string(nil), plan.GetFiles()...),
-		hashes:       cloneStringMap(plan.GetHashes()),
-		engineConfig: cloneStruct(plan.GetEngineConfig()),
-	}
-}
-
 func canonicalImageResolverFactsForImport(
 	engineName string,
 	capabilities []string,
@@ -210,78 +177,4 @@ func pathMapHasBase(paths map[string]string, base string) bool {
 		}
 	}
 	return false
-}
-
-func canonicalSupervisedImageSupportDetailForAsset(
-	engineName string,
-	capabilities []string,
-	kind runtimev1.LocalAssetKind,
-	profile *runtimev1.LocalDeviceProfile,
-) string {
-	if !isCanonicalSupervisedImageAsset(engineName, capabilities, kind) {
-		return ""
-	}
-	facts := canonicalImageResolverFactsForImport(engineName, capabilities, kind, "", nil, nil, nil, "", nil)
-	return strings.TrimSpace(canonicalSupervisedImageSelection(profile, facts).CompatibilityDetail)
-}
-
-func canonicalSupervisedImageSupportDetailForVerifiedAsset(
-	item *runtimev1.LocalVerifiedAssetDescriptor,
-	profile *runtimev1.LocalDeviceProfile,
-) string {
-	if item == nil {
-		return ""
-	}
-	return strings.TrimSpace(canonicalSupervisedImageSelection(profile, canonicalImageResolverFactsForVerifiedAsset(item)).CompatibilityDetail)
-}
-
-func canonicalSupervisedImageSupportDetailForInstallPlan(
-	plan *runtimev1.LocalInstallPlanDescriptor,
-	profile *runtimev1.LocalDeviceProfile,
-) string {
-	if plan == nil {
-		return ""
-	}
-	return strings.TrimSpace(canonicalSupervisedImageSelection(profile, canonicalImageResolverFactsForInstallPlan(plan)).CompatibilityDetail)
-}
-
-func canonicalSupervisedImageHostSupportedForAsset(
-	engineName string,
-	capabilities []string,
-	kind runtimev1.LocalAssetKind,
-	profile *runtimev1.LocalDeviceProfile,
-) bool {
-	if !isCanonicalSupervisedImageAsset(engineName, capabilities, kind) {
-		return true
-	}
-	facts := canonicalImageResolverFactsForImport(engineName, capabilities, kind, "", nil, nil, nil, "", nil)
-	return canonicalSupervisedImageSelectionSupported(profile, facts)
-}
-
-func canonicalSupervisedImageHostSupportedForVerifiedAsset(
-	item *runtimev1.LocalVerifiedAssetDescriptor,
-	profile *runtimev1.LocalDeviceProfile,
-) bool {
-	if item == nil {
-		return false
-	}
-	return canonicalSupervisedImageSelectionSupported(profile, canonicalImageResolverFactsForVerifiedAsset(item))
-}
-
-func canonicalSupervisedImageHostSupportedForInstallPlan(
-	plan *runtimev1.LocalInstallPlanDescriptor,
-	profile *runtimev1.LocalDeviceProfile,
-) bool {
-	if plan == nil {
-		return false
-	}
-	return canonicalSupervisedImageSelectionSupported(profile, canonicalImageResolverFactsForInstallPlan(plan))
-}
-
-func canonicalSupervisedImageSelectionSupported(
-	profile *runtimev1.LocalDeviceProfile,
-	facts canonicalImageResolverFacts,
-) bool {
-	sel := canonicalSupervisedImageSelection(profile, facts)
-	return sel.Matched && !sel.Conflict && sel.Entry != nil && sel.ProductState == engine.ImageProductStateSupported
 }

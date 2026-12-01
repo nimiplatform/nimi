@@ -16,6 +16,8 @@ const (
 	agentTurnContextV3PriorityOptional      int64 = 100
 )
 
+var worldDiscoveryTopicIDPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
+
 type realmSourceCompilerProfileV3 struct {
 	ProfileSchemaVersion string                                      `json:"profileSchemaVersion"`
 	Identity             realmSourceCompilerProfileIdentityV3        `json:"identity"`
@@ -402,10 +404,9 @@ func decodeRealmSourceCompilerWorldCoreV3(value sourceMaterializationJSONValue) 
 		if len(items) > 32 {
 			return realmSourceCompilerWorldCoreV3{}, sourceMaterializationSchemaErrorV3("$.world.core.discovery.topicIds", "must contain at most 32 identities")
 		}
-		pattern := regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
 		for _, item := range items {
 			id := item.(string)
-			if len(id) > 64 || !pattern.MatchString(id) {
+			if len(id) > 64 || !worldDiscoveryTopicIDPattern.MatchString(id) {
 				return realmSourceCompilerWorldCoreV3{}, sourceMaterializationSchemaErrorV3("$.world.core.discovery.topicIds", "requires canonical topic identities of at most 64 ASCII characters")
 			}
 		}

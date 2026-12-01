@@ -235,8 +235,6 @@ scopes:
       - kind: path_glob
         value: "runtime/internal/managedimagebackend/**/*.go"
       - kind: path_glob
-        value: "runtime/internal/hostcapability/**/*.go"
-      - kind: path_glob
         value: "runtime/internal/ggufmeta/**/*.go"
       - kind: path_glob
         value: "runtime/internal/filedownload/**/*.go"
