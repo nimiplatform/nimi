@@ -8,27 +8,9 @@ import type {
   RuntimeAgentEmotionIntensity,
 } from '@nimiplatform/kit/features/avatar/headless';
 import type { NimiLocalAppAgentHandle } from '@nimiplatform/sdk/app';
-import {
-  createInitialZhiyuDelegationEvidence,
-  type ZhiyuDelegationUxStatus,
-} from './delegation-evidence';
 import type {
   ZhiyuCompanionEmotionViolation,
 } from '../agent/companion-emotion';
-
-export type {
-  ZhiyuDelegationApprovalDecision,
-  ZhiyuDelegationApprovalState,
-  ZhiyuDelegationAuditState,
-  ZhiyuDelegationCandidateState,
-  ZhiyuDelegationOutputFirewallState,
-  ZhiyuDelegationPreviewState,
-  ZhiyuDelegationReplayStage,
-  ZhiyuDelegationRetryState,
-  ZhiyuDelegationScopeEvidence,
-  ZhiyuDelegationUxState,
-  ZhiyuDelegationUxStatus,
-} from './delegation-evidence';
 
 export type ZhiyuConversationActionProjection = {
   readonly actionId: string;
@@ -160,27 +142,6 @@ export type ZhiyuEvidence = {
     readonly projectedFields: readonly string[];
     readonly unsupportedExplainabilityFields: readonly string[];
   };
-  readonly delegation: ZhiyuDelegationUxStatus;
-  readonly proposal: {
-    readonly transport: 'sdk-proposal-intake';
-    readonly ready: boolean;
-    readonly state: 'draft' | 'submitted' | 'under-review' | 'revision-requested' | 'rejected' | 'accepted-for-admission' | 'blocked';
-    readonly reasonCode: string;
-    readonly actionHint: string;
-    readonly source: string;
-    readonly message: string;
-    readonly proposalId: string | null;
-    readonly proposalKind: string;
-    readonly sourceConversationAnchorId: string | null;
-    readonly requesterSubjectRef: string | null;
-    readonly ownerDomain: string;
-    readonly requestedCapabilityRef: string;
-    readonly riskTier: string;
-    readonly requiredPermissionRefs: readonly string[];
-    readonly nextReviewStep: string;
-    readonly auditRef: string | null;
-    readonly createdAt: string | null;
-  };
   readonly avatar: {
     readonly transport: 'electron-ipc' | 'webrtc';
     readonly ready: boolean;
@@ -217,7 +178,6 @@ export type ZhiyuEvidence = {
     readonly source: string;
     readonly message: string;
   };
-  readonly productRegions: readonly string[];
 };
 
 export function createInitialZhiyuEvidence(): ZhiyuEvidence {
@@ -317,27 +277,6 @@ export function createInitialZhiyuEvidence(): ZhiyuEvidence {
         'stateChangeHistory',
       ],
     },
-    delegation: createInitialZhiyuDelegationEvidence(),
-    proposal: {
-      transport: 'sdk-proposal-intake',
-      ready: false,
-      state: 'blocked',
-      reasonCode: 'not-probed',
-      actionHint: 'connect_platform_proposal_intake',
-      source: 'renderer',
-      message: 'Platform proposal intake has not been probed.',
-      proposalId: null,
-      proposalKind: 'capability_proposal',
-      sourceConversationAnchorId: null,
-      requesterSubjectRef: null,
-      ownerDomain: 'Platform',
-      requestedCapabilityRef: 'capability:text.generate.assistant',
-      riskTier: 'medium',
-      requiredPermissionRefs: ['permission:runtime.agent.turn.write'],
-      nextReviewStep: 'platform_review_capability_proposal',
-      auditRef: null,
-      createdAt: null,
-    },
     avatar: {
       transport: 'electron-ipc',
       ready: false,
@@ -395,6 +334,5 @@ export function createInitialZhiyuEvidence(): ZhiyuEvidence {
       source: 'renderer',
       message: 'Runtime Agent composer has not been used.',
     },
-    productRegions: ['presence', 'conversation', 'memory', 'capability', 'proposal', 'delegation', 'identity', 'companion', 'avatar', 'diagnostics'],
   };
 }

@@ -31,8 +31,6 @@ export type ZhiyuHomeProjection = Pick<
   | 'localAgent'
   | 'conversation'
   | 'companion'
-  | 'delegation'
-  | 'proposal'
   | 'avatar'
 >;
 

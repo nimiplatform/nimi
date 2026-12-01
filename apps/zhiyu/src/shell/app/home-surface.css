@@ -1067,29 +1067,6 @@
   outline-offset: 3px;
 }
 
-.zhiyu-home__identity-grid,
-.zhiyu-home__avatar-grid {
-  display: grid;
-  gap: 8px;
-}
-
-.zhiyu-home__identity-item,
-.zhiyu-home__avatar-item {
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--nimi-border-subtle, rgba(15, 23, 42, 0.08));
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--nimi-surface-card, #fff) 68%, transparent);
-}
-
-.zhiyu-home__identity-summary,
-.zhiyu-home__avatar-summary {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 @container nimi-ui-module-zhiyu-surface (max-width: 980px) {
   .zhiyu-agent-chat__workspace {
     padding: 10px;
@@ -1350,8 +1327,6 @@
   .zhiyu-agent-center__unavailable,
   .zhiyu-home__chat-failure-notice,
   .zhiyu-no-local-partner-empty__handoff,
-  .zhiyu-home__identity-item,
-  .zhiyu-home__avatar-item,
   .zhiyu-agent-center [role="tabpanel"] .rounded-\[14px\],
   .zhiyu-agent-center [role="tabpanel"] :where(input, select, textarea) {
     background: var(--nimi-surface-card);
@@ -1364,8 +1339,6 @@
   .zhiyu-agent-center__unavailable,
   .zhiyu-home__chat-failure-notice,
   .zhiyu-avatar-launch-notice,
-  .zhiyu-home__identity-item,
-  .zhiyu-home__avatar-item,
   .zhiyu-agent-center [role="tabpanel"] .rounded-\[14px\],
   .zhiyu-agent-center [role="tabpanel"] :where(input, select, textarea) {
     background: var(--nimi-surface-card);

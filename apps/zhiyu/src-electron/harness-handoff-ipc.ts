@@ -10,6 +10,16 @@ export const ZHIYU_HARNESS_HANDOFF_SUBMIT_CHANNEL = 'nimi:zhiyu:harness-handoff:
 
 const ZHIYU_HANDOFF_ALLOWED_KEYS = new Set(['agentHandle', 'requestId', 'text', 'handoffBriefText']);
 const DISALLOWED_TEXT_CONTROL_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u;
+const MAX_HANDOFF_BRIEF_CODE_POINTS = 4000;
+const MAX_HANDOFF_TEXT_CODE_POINTS = 2000;
+
+function countUnicodeCodePoints(value: string): number {
+  return Array.from(value).length;
+}
+
+function sliceUnicodeCodePoints(value: string, maxCodePoints: number): string {
+  return Array.from(value).slice(0, maxCodePoints).join('');
+}
 
 export type ZhiyuHarnessHandoffOutcome =
   | 'ACCEPTED'
@@ -67,8 +77,8 @@ export function validateZhiyuHandoffBriefPayload(rawPayload: unknown): {
   if (
     !agentHandle || agentHandle.length > 256 || /[\x00-\x1f\x7f]/u.test(agentHandle)
     || !requestId || requestId.length > 128 || /[\x00-\x1f\x7f]/u.test(requestId)
-    || text.length > 2000 || DISALLOWED_TEXT_CONTROL_RE.test(text)
-    || !handoffBriefText || handoffBriefText.length > 4000 || DISALLOWED_TEXT_CONTROL_RE.test(handoffBriefText)
+    || countUnicodeCodePoints(text) > MAX_HANDOFF_TEXT_CODE_POINTS || DISALLOWED_TEXT_CONTROL_RE.test(text)
+    || !handoffBriefText || countUnicodeCodePoints(handoffBriefText) > MAX_HANDOFF_BRIEF_CODE_POINTS || DISALLOWED_TEXT_CONTROL_RE.test(handoffBriefText)
   ) {
     throw new Error('zhiyu-handoff-invalid-brief');
   }
@@ -92,7 +102,7 @@ export function registerZhiyuHarnessHandoffIpc(input: {
     const res = await client.routeAndSubmitInput({
       agentHandle: brief.agentHandle,
       requestId: brief.requestId,
-      text: brief.text || brief.handoffBriefText.slice(0, 200),
+      text: brief.text || sliceUnicodeCodePoints(brief.handoffBriefText, 200),
       explicitWorkSessionRef: '',
       entrySurface: 'zhiyu_handoff',
       workspaceRoot: '',

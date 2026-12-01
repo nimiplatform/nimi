@@ -13,6 +13,7 @@ import {
 import {
   buildEditableHandoffBriefDraft,
   composeHandoffBriefPayload,
+  countUnicodeCodePoints,
   formatHandoffBriefPreview,
   MAX_HANDOFF_BRIEF_CHARS,
   NAMED_HARNESS_APP_ID,
@@ -309,7 +310,8 @@ export function ZhiyuHarnessHandoffDialog({
   };
 
   const briefPreview = formatHandoffBriefPreview({ goal, points, extraNotes });
-  const overBudget = briefPreview.length > MAX_HANDOFF_BRIEF_CHARS;
+  const briefCodePoints = countUnicodeCodePoints(briefPreview);
+  const overBudget = briefCodePoints > MAX_HANDOFF_BRIEF_CHARS;
   const isSameAsActive = Boolean(activeRequest && briefPreview === activeRequest.payload.handoffBriefText);
   const isSameAsInFlight = Boolean(inFlightSubmission && briefPreview === inFlightSubmission.payload.handoffBriefText);
   const isSameAsAccepted = Boolean(acceptedSubmission && briefPreview === acceptedSubmission.payload.handoffBriefText);
@@ -346,7 +348,7 @@ export function ZhiyuHarnessHandoffDialog({
         requestId: reusedRequestId,
       });
     } catch (err) {
-      const base = err instanceof Error ? err.message : `交给 ${NAMED_HARNESS_DISPLAY_NAME} (${NAMED_HARNESS_APP_ID}) 失败`;
+      const base = err instanceof Error ? err.message : `交给 ${NAMED_HARNESS_DISPLAY_NAME} 失败`;
       updateScopeState(scopeKey, (prev) => ({
         ...prev,
         error: base,
@@ -416,7 +418,7 @@ export function ZhiyuHarnessHandoffDialog({
             activeRequest: null,
             unconfirmedAttempt: null,
             rejectedOutcome: 'AMBIGUOUS_CANDIDATES',
-            error: `存在多个可继续的本机任务候选，草稿已保留，请补充更明确的任务目标后重新交给 ${NAMED_HARNESS_DISPLAY_NAME} (${NAMED_HARNESS_APP_ID})。`,
+            error: `存在多个可继续的本机任务候选，草稿已保留，请补充更明确的任务目标后重新交给 ${NAMED_HARNESS_DISPLAY_NAME}。`,
           };
         }
         return {
@@ -424,11 +426,11 @@ export function ZhiyuHarnessHandoffDialog({
           activeRequest: null,
           unconfirmedAttempt: { payload },
           rejectedOutcome: null,
-          error: `未能确认简报已被 ${NAMED_HARNESS_DISPLAY_NAME} (${NAMED_HARNESS_APP_ID}) 受理，草稿已保留。直接重试将沿用同一请求编号避免重复投递；若需改稿请编辑后重新提交。`,
+          error: `未能确认简报已被 ${NAMED_HARNESS_DISPLAY_NAME} 受理，草稿已保留。直接重试将沿用同一请求编号避免重复投递；若需改稿请编辑后重新提交。`,
         };
       });
     } catch (err) {
-      const base = err instanceof Error ? err.message : `交给 ${NAMED_HARNESS_DISPLAY_NAME} (${NAMED_HARNESS_APP_ID}) 失败`;
+      const base = err instanceof Error ? err.message : `交给 ${NAMED_HARNESS_DISPLAY_NAME} 失败`;
       updateScopeState(scopeKey, (prev) => {
         const isCurrentActive = prev.activeRequest?.seq === submitSeq;
         if (submitSeq !== prev.latestSubmittedSeq) {
@@ -483,7 +485,7 @@ export function ZhiyuHarnessHandoffDialog({
             </DialogTitle>
           </div>
           <DialogDescription className="sr-only">
-            编辑并确认要交给 {NAMED_HARNESS_DISPLAY_NAME} ({NAMED_HARNESS_APP_ID}) 的简报内容，未勾选的对话内容会继续留在织羽。
+            编辑并确认要交给 {NAMED_HARNESS_DISPLAY_NAME} 的简报内容，未勾选的对话内容会继续留在织羽。
           </DialogDescription>
           <button
             type="button"
@@ -510,7 +512,7 @@ export function ZhiyuHarnessHandoffDialog({
           <fieldset className="flex flex-col gap-3 rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-3.5 text-xs">
             <div className="flex items-center justify-between gap-2">
               <p className="font-semibold text-[var(--nimi-text-primary)]">
-                交给 {NAMED_HARNESS_DISPLAY_NAME} ({NAMED_HARNESS_APP_ID}) 的最终简报（仅发送你编辑并确认的内容）
+                最终简报（仅发送你编辑并确认的内容）
               </p>
               {(hasDraftEdits || inFlightSubmission || acceptedSubmission || unconfirmedAttempt) ? (
                 <button
@@ -591,7 +593,7 @@ export function ZhiyuHarnessHandoffDialog({
                   data-testid="zhiyu-handoff-budget"
                   className={overBudget ? 'font-semibold text-[var(--nimi-status-danger-soft-text)]' : undefined}
                 >
-                  {briefPreview.length} / {MAX_HANDOFF_BRIEF_CHARS}
+                  {briefCodePoints} / {MAX_HANDOFF_BRIEF_CHARS}
                 </span>
               </div>
               <pre
@@ -659,20 +661,32 @@ export function ZhiyuHarnessHandoffDialog({
               role="status"
               data-testid="zhiyu-handoff-receipt"
               data-outcome={inFlightSubmission.receipt.outcome}
+              data-recipient-app-id={NAMED_HARNESS_APP_ID}
               className="flex flex-col gap-1.5 rounded-xl bg-[var(--nimi-status-warning-soft-bg)] px-3 py-2.5 text-xs text-[var(--nimi-status-warning-soft-text)]"
             >
               <div className="flex items-start gap-2">
                 <Clock size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
                 <span>
-                  已为已验证的 {NAMED_HARNESS_DISPLAY_NAME} ({NAMED_HARNESS_APP_ID}) 入队等待上线（会话编号：{inFlightSubmission.receipt.resolvedWorkSessionRef}）。尚未送达或完成；仅该原接收方上线后投递。你仍可继续编辑上方草稿。
+                  已排队，等待对方上线后投递。尚未送达或完成，仅会交给上方已确认的接收方；你仍可继续编辑上方草稿。
                 </span>
               </div>
               <div className="rounded-lg bg-[var(--nimi-surface-panel)] px-2.5 py-1.5 text-[11px]">
-                <p className="font-medium">已在途简报内容（原收件方：{NAMED_HARNESS_DISPLAY_NAME} ({NAMED_HARNESS_APP_ID})）：</p>
+                <p className="font-medium">已在途简报内容：</p>
                 <pre data-testid="zhiyu-handoff-inflight-brief" className="mt-1 max-h-20 overflow-y-auto whitespace-pre-wrap break-words">
                   {inFlightSubmission.payload.handoffBriefText}
                 </pre>
               </div>
+              {inFlightSubmission.receipt.resolvedWorkSessionRef ? (
+                <details
+                  data-testid="zhiyu-handoff-session-details"
+                  className="text-[11px] opacity-85"
+                >
+                  <summary className="cursor-pointer select-none">查看交接详情</summary>
+                  <p className="mt-1 font-mono break-all">
+                    会话编号：{inFlightSubmission.receipt.resolvedWorkSessionRef}
+                  </p>
+                </details>
+              ) : null}
             </div>
           ) : null}
 
@@ -681,12 +695,13 @@ export function ZhiyuHarnessHandoffDialog({
               role="status"
               data-testid="zhiyu-handoff-receipt"
               data-outcome={acceptedSubmission.receipt.outcome}
+              data-recipient-app-id={NAMED_HARNESS_APP_ID}
               className="flex flex-col gap-1.5 rounded-xl bg-[var(--nimi-status-success-soft-bg)] px-3 py-2 text-xs text-[var(--nimi-status-success-soft-text)]"
             >
               <div className="flex items-center gap-2">
                 <CheckCircle2 size={14} aria-hidden="true" className="shrink-0" />
                 <span>
-                  已提交给已验证的 {NAMED_HARNESS_DISPLAY_NAME} ({NAMED_HARNESS_APP_ID})（会话编号：{acceptedSubmission.receipt.resolvedWorkSessionRef}）。后续执行与结果由 Nimi Harness 负责。
+                  已受理，可前往 {NAMED_HARNESS_DISPLAY_NAME} 查看后续执行与结果。
                 </span>
               </div>
               {!isSameAsAccepted ? (
@@ -696,6 +711,17 @@ export function ZhiyuHarnessHandoffDialog({
                     {acceptedSubmission.payload.handoffBriefText}
                   </pre>
                 </div>
+              ) : null}
+              {acceptedSubmission.receipt.resolvedWorkSessionRef ? (
+                <details
+                  data-testid="zhiyu-handoff-session-details"
+                  className="text-[11px] opacity-85"
+                >
+                  <summary className="cursor-pointer select-none">查看交接详情</summary>
+                  <p className="mt-1 font-mono break-all">
+                    会话编号：{acceptedSubmission.receipt.resolvedWorkSessionRef}
+                  </p>
+                </details>
               ) : null}
             </div>
           ) : null}
@@ -715,7 +741,7 @@ export function ZhiyuHarnessHandoffDialog({
               <span>
                 作为新任务发送给 {NAMED_HARNESS_DISPLAY_NAME}
                 {inFlightSubmission
-                  ? `（上一项任务 ${inFlightSubmission.receipt.resolvedWorkSessionRef} 已入队，可能已开始执行；发送新任务不会撤回上一项）`
+                  ? '（上一项任务已入队，可能已开始执行；发送新任务不会撤回上一项）'
                   : activeRequest
                     ? '（上一项请求仍在等待确认，可能继续执行）'
                     : unconfirmedAttempt

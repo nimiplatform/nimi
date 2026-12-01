@@ -43,7 +43,15 @@ export const NAMED_HARNESS_DISPLAY_NAME = 'Nimi Harness';
 export const MAX_HANDOFF_BRIEF_CHARS = 4000;
 export const MAX_HANDOFF_TEXT_CHARS = 2000;
 
-const DEFAULT_STAYED_NOTICE = '原始陪伴聊天记录、日常闲聊与情绪上下文保留在织羽。Nimi Harness (nimi.harness) 只会收到上方你确认和编辑后的简报。';
+export function countUnicodeCodePoints(value: string): number {
+  return Array.from(value).length;
+}
+
+export function sliceUnicodeCodePoints(value: string, maxCodePoints: number): string {
+  return Array.from(value).slice(0, maxCodePoints).join('');
+}
+
+const DEFAULT_STAYED_NOTICE = '原始陪伴聊天记录、日常闲聊与情绪上下文保留在织羽，仅发送上方你编辑并确认后的简报。';
 
 export function hasZhiyuHarnessHandoffBridge(injectedBridge?: ZhiyuHarnessHandoffBridge): boolean {
   const bridge = injectedBridge ?? (typeof window !== 'undefined' ? window.__nimiZhiyuHarnessHandoff : undefined);
@@ -94,11 +102,11 @@ export function buildEditableHandoffBriefDraft(input: {
   readonly currentDraft?: string;
   readonly recentTopicHints?: readonly string[];
 }): ZhiyuHandoffBriefDraft {
-  const goal = (input.currentDraft ?? '').trim().slice(0, 300);
+  const goal = sliceUnicodeCodePoints((input.currentDraft ?? '').trim(), 300);
   const points: ZhiyuHandoffBriefPoint[] = [];
   const seen = new Set<string>();
   for (const raw of input.recentTopicHints ?? []) {
-    const cleaned = raw.replace(/\s+/gu, ' ').trim().slice(0, 140);
+    const cleaned = sliceUnicodeCodePoints(raw.replace(/\s+/gu, ' ').trim(), 140);
     if (!cleaned || seen.has(cleaned)) continue;
     seen.add(cleaned);
     points.push({
@@ -139,19 +147,21 @@ export function composeHandoffBriefPayload(input: {
   const notes = (input.extraNotes ?? '').trim();
 
   if (!goal && checkedPoints.length === 0 && !notes) {
-    throw new Error('请填写要交给 Nimi Harness (nimi.harness) 办理的目标，或至少勾选一条简报要点。');
+    throw new Error(`请填写要交给 ${NAMED_HARNESS_DISPLAY_NAME} 办理的目标，或至少勾选一条简报要点。`);
   }
 
   const handoffBriefText = formatHandoffBriefPreview({ goal, points: input.points, extraNotes: notes });
-  if (handoffBriefText.length > MAX_HANDOFF_BRIEF_CHARS) {
+  const briefCodePoints = countUnicodeCodePoints(handoffBriefText);
+  if (briefCodePoints > MAX_HANDOFF_BRIEF_CHARS) {
     throw new Error(
-      `简报内容超过 ${MAX_HANDOFF_BRIEF_CHARS} 字上限（当前 ${handoffBriefText.length} 字），请精简或删减草稿后再确认交给 Nimi Harness (nimi.harness)。`,
+      `简报内容超过 ${MAX_HANDOFF_BRIEF_CHARS} 字上限（当前 ${briefCodePoints} 字），请精简或删减草稿后再确认交给 ${NAMED_HARNESS_DISPLAY_NAME}。`,
     );
   }
   const text = goal || checkedPoints[0] || notes;
-  if (text.length > MAX_HANDOFF_TEXT_CHARS) {
+  const textCodePoints = countUnicodeCodePoints(text);
+  if (textCodePoints > MAX_HANDOFF_TEXT_CHARS) {
     throw new Error(
-      `任务目标或首条内容超过 ${MAX_HANDOFF_TEXT_CHARS} 字上限（当前 ${text.length} 字），请精简后再确认交给 Nimi Harness (nimi.harness)。`,
+      `任务目标或首条内容超过 ${MAX_HANDOFF_TEXT_CHARS} 字上限（当前 ${textCodePoints} 字），请精简后再确认交给 ${NAMED_HARNESS_DISPLAY_NAME}。`,
     );
   }
 

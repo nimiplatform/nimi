@@ -5,9 +5,11 @@ import { JSDOM } from 'jsdom';
 import {
   buildEditableHandoffBriefDraft,
   composeHandoffBriefPayload,
+  countUnicodeCodePoints,
   formatHandoffBriefPreview,
   hasZhiyuHarnessHandoffBridge,
   MAX_HANDOFF_BRIEF_CHARS,
+  MAX_HANDOFF_TEXT_CHARS,
   NAMED_HARNESS_APP_ID,
   NAMED_HARNESS_DISPLAY_NAME,
   submitZhiyuHarnessHandoff,
@@ -187,6 +189,132 @@ test('C1 editable handoff brief fails closed on empty brief, over-budget brief w
   await assert.rejects(() => submitZhiyuHarnessHandoff(valid), /Harness 转交通道/);
 });
 
+test('C1 handoff brief and text limits count Unicode code points consistently across renderer and IPC and truncate without splitting surrogate pairs', async () => {
+  // Draft truncation must preserve surrogate pairs (supplementary-plane emoji & CJK Ext-B).
+  const supplementaryDraft = '😀'.repeat(305);
+  const supplementaryHint = '𠀀'.repeat(145);
+  const draft = buildEditableHandoffBriefDraft({
+    partnerName: '小满',
+    currentDraft: supplementaryDraft,
+    recentTopicHints: [supplementaryHint],
+  });
+  assert.equal(countUnicodeCodePoints(draft.goal), 300);
+  assert.equal(draft.goal.isWellFormed(), true);
+  assert.equal(countUnicodeCodePoints(draft.points[0]!.text), 140);
+  assert.equal(draft.points[0]!.text.isWellFormed(), true);
+
+  // Brief boundary tests (3999 / 4000 / 4001) for both BMP and supplementary-plane characters.
+  const prefixLen = countUnicodeCodePoints(formatHandoffBriefPreview({ goal: 'A', points: [], extraNotes: 'X' })) - 1;
+
+  for (const unit of ['字', '😀', '𠀀']) {
+    for (const total of [MAX_HANDOFF_BRIEF_CHARS - 1, MAX_HANDOFF_BRIEF_CHARS]) {
+      const notes = unit.repeat(total - prefixLen);
+      const payload = composeHandoffBriefPayload({
+        agentHandle: 'agent_ref_unicode',
+        goal: 'A',
+        points: [],
+        extraNotes: notes,
+        requestId: `req-brief-${total}`,
+      });
+      assert.equal(countUnicodeCodePoints(payload.handoffBriefText), total);
+      const validated = validateZhiyuHandoffBriefPayload(payload);
+      assert.equal(validated.handoffBriefText, payload.handoffBriefText);
+    }
+
+    const overNotes = unit.repeat(MAX_HANDOFF_BRIEF_CHARS + 1 - prefixLen);
+    assert.throws(
+      () => composeHandoffBriefPayload({
+        agentHandle: 'agent_ref_unicode',
+        goal: 'A',
+        points: [],
+        extraNotes: overNotes,
+      }),
+      /超过 4000 字上限（当前 4001 字）/,
+    );
+    const overPreview = formatHandoffBriefPreview({ goal: 'A', points: [], extraNotes: overNotes });
+    assert.throws(
+      () => validateZhiyuHandoffBriefPayload({
+        agentHandle: 'agent_ref_unicode',
+        requestId: 'req-over-brief',
+        text: 'A',
+        handoffBriefText: overPreview,
+      }),
+      /zhiyu-handoff-invalid-brief/,
+    );
+  }
+
+  // Primary text boundary tests (1999 / 2000 / 2001) with supplementary-plane characters (4000 UTF-16 units for 2000 😀).
+  for (const total of [MAX_HANDOFF_TEXT_CHARS - 1, MAX_HANDOFF_TEXT_CHARS]) {
+    const goal = '😀'.repeat(total);
+    const payload = composeHandoffBriefPayload({
+      agentHandle: 'agent_ref_unicode',
+      goal,
+      points: [],
+      requestId: `req-text-${total}`,
+    });
+    assert.equal(countUnicodeCodePoints(payload.text), total);
+    assert.equal(validateZhiyuHandoffBriefPayload(payload).text, goal);
+  }
+  const overGoal = '😀'.repeat(MAX_HANDOFF_TEXT_CHARS + 1);
+  assert.throws(
+    () => composeHandoffBriefPayload({
+      agentHandle: 'agent_ref_unicode',
+      goal: overGoal,
+      points: [],
+    }),
+    /超过 2000 字上限（当前 2001 字）/,
+  );
+  assert.throws(
+    () => validateZhiyuHandoffBriefPayload({
+      agentHandle: 'agent_ref_unicode',
+      requestId: 'req-over-text',
+      text: overGoal,
+      handoffBriefText: '任务目标：ok',
+    }),
+    /zhiyu-handoff-invalid-brief/,
+  );
+
+  // IPC fallback text derivation (when rawPayload.text is empty) must slice 200 Unicode code points without splitting surrogates.
+  const handlers = new Map<string, (event: unknown, payload: unknown) => Promise<unknown>>();
+  let forwardedText = '';
+  const reg = registerZhiyuHarnessHandoffIpc({
+    ipcMain: {
+      handle(channel, listener) {
+        handlers.set(channel, listener as (event: unknown, payload: unknown) => Promise<unknown>);
+      },
+      removeHandler(channel) {
+        handlers.delete(channel);
+      },
+    },
+    authorizeSender: () => true,
+    getAgentSessionClient: () => ({
+      async routeAndSubmitInput(req: Record<string, unknown>) {
+        forwardedText = String(req.text ?? '');
+        return {
+          outcome: 1,
+          resolvedWorkSessionRef: 'ws_unicode_1',
+          sessionKind: 'pc_work',
+          ownerBodyKind: 'os.pc.workspace',
+          routeReason: 'ok',
+          deduplicated: false,
+        };
+      },
+    } as never),
+  });
+  try {
+    await handlers.get(ZHIYU_HARNESS_HANDOFF_SUBMIT_CHANNEL)!({}, {
+      agentHandle: 'agent_ref_unicode',
+      requestId: 'req-fallback-slice',
+      text: '',
+      handoffBriefText: '😀'.repeat(250),
+    });
+    assert.equal(countUnicodeCodePoints(forwardedText), 200);
+    assert.equal(forwardedText.isWellFormed(), true);
+  } finally {
+    reg.dispose();
+  }
+});
+
 // Radix and the animation scheduler select browser APIs when first imported.
 const dom = new JSDOM('<button id="opener">交接简报</button><div id="root"></div>', {
   url: 'http://localhost', pretendToBeVisual: true,
@@ -311,8 +439,19 @@ test('C1 ZhiyuHarnessHandoffDialog keeps draft editable across DEFERRED_BODY_OFF
     // Verify in-flight receipt + original payload + fieldset stays editable!
     const receiptEl = dom.window.document.querySelector('[data-testid="zhiyu-handoff-receipt"]');
     assert.equal(receiptEl?.getAttribute('data-outcome'), 'DEFERRED_BODY_OFFLINE');
-    assert.match(receiptEl?.textContent ?? '', /ws_deferred_ui_1/);
-    assert.match(receiptEl?.textContent ?? '', /Nimi Harness \(nimi\.harness\)/);
+    assert.equal(receiptEl?.getAttribute('data-recipient-app-id'), NAMED_HARNESS_APP_ID);
+    // Named recipient ID stays centralized in the confirmation zone instead of repeating across receipt prose.
+    assert.equal(
+      (dialog.textContent ?? '').split('Nimi Harness (nimi.harness)').length - 1,
+      1,
+      'Nimi Harness (nimi.harness) should be centralized once in the recipient confirmation zone',
+    );
+    assert.doesNotMatch(receiptEl?.textContent ?? '', /Nimi Harness \(nimi\.harness\)/);
+    // Internal work session ref is disclosed inside a collapsed <details> element, not inline in primary copy.
+    const deferredDetails = receiptEl?.querySelector('[data-testid="zhiyu-handoff-session-details"]') as HTMLDetailsElement | null;
+    assert.ok(deferredDetails, 'session details disclosure must exist for on-demand inspection');
+    assert.equal(deferredDetails.open, false, 'session ref details should stay collapsed by default');
+    assert.match(deferredDetails.textContent ?? '', /ws_deferred_ui_1/);
     assert.equal(
       dom.window.document.querySelector('[data-testid="zhiyu-handoff-inflight-brief"]')?.textContent,
       submitted[0].handoffBriefText,

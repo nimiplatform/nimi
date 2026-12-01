@@ -19,10 +19,8 @@ import {
 import { probeZhiyuRuntimeCompanionState } from '../shell/agent/companion-state.js';
 import { probeZhiyuRuntimeConversationHome } from '../shell/agent/conversation-home.js';
 import { remintZhiyuConversationSelection } from '../shell/agent/conversation-selection-remint.js';
-import { probeZhiyuRuntimeDelegationUx } from '../shell/agent/delegation-ux.js';
 import { resolveZhiyuRuntimeLocalAgentSelection } from '../shell/agent/local-agent-selection.js';
 import type { ZhiyuLocalAgentStatus } from '../shell/agent/local-agent-status.js';
-import { projectZhiyuProposalIntakeStatus } from '../shell/agent/proposal-intake.js';
 import { projectZhiyuRuntimeSourceProjection } from '../shell/agent/source-projection.js';
 import { probeZhiyuAgentTurnReadiness } from '../shell/agent-chat/agent-turn-readiness.js';
 import { probeZhiyuAvatarPresence } from '../shell/avatar/avatar-presence.js';
@@ -139,7 +137,6 @@ async function loadHome(
     }),
     probeZhiyuAvatarPresence(conversation, { hostPort: avatarHostPort }),
   ]);
-  const delegation = await probeZhiyuRuntimeDelegationUx(conversation);
   return {
     runtime,
     auth,
@@ -148,8 +145,6 @@ async function loadHome(
     localAgent: { ...localAgent, transport: zhiyuRuntimeTransport() },
     conversation,
     companion: { ...companion, transport: zhiyuRuntimeTransport() },
-    delegation: { ...delegation, transport: zhiyuRuntimeTransport() },
-    proposal: projectZhiyuProposalIntakeStatus({ conversation }),
     avatar,
   };
 }

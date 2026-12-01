@@ -44,7 +44,7 @@ function evidence(overrides = {}) {
     },
     source: {
       ...status('zhiyu-admitted-source-projection-required'),
-      sourceRef: null,
+      projectionState: 'unknown',
     },
     inventory: {
       ...status('zhiyu-runtime-account-required'),
@@ -59,6 +59,7 @@ function evidence(overrides = {}) {
       ...status('zhiyu-local-agent-required'),
       agentHandle: null,
       conversationAnchorId: null,
+      threadId: null,
     },
     companion: {
       ...status('zhiyu-local-agent-required'),
@@ -87,30 +88,6 @@ function evidence(overrides = {}) {
         'stateChangeHistory',
       ],
     },
-    delegation: {
-      ...status('not-probed'),
-      state: 'blocked',
-    },
-    proposal: {
-      transport: 'sdk-proposal-intake',
-      ready: false,
-      state: 'blocked',
-      reasonCode: 'not-probed',
-      actionHint: 'connect_platform_proposal_intake',
-      source: 'renderer',
-      message: 'Platform proposal intake has not been probed.',
-      proposalId: null,
-      proposalKind: 'capability_proposal',
-      sourceConversationAnchorId: null,
-      requesterSubjectRef: null,
-      ownerDomain: 'Platform',
-      requestedCapabilityRef: 'capability:text.generate.assistant',
-      riskTier: 'medium',
-      requiredPermissionRefs: ['permission:runtime.agent.turn.write'],
-      nextReviewStep: 'platform_review_capability_proposal',
-      auditRef: null,
-      createdAt: null,
-    },
     avatar: {
       ...status('zhiyu-avatar-facade-projection-unavailable'),
       state: 'blocked',
@@ -124,6 +101,8 @@ function evidence(overrides = {}) {
       agentHandle: null,
       conversationAnchorId: null,
       requestId: null,
+      runtimeTurnId: null,
+      runtimeStreamId: null,
       messageId: null,
     },
     composer: {
@@ -134,7 +113,6 @@ function evidence(overrides = {}) {
       source: 'renderer',
       message: 'Runtime Agent composer has not been used.',
     },
-    productRegions: ['presence', 'conversation', 'memory', 'proposal', 'delegation', 'identity', 'companion', 'avatar', 'diagnostics'],
     ...overrides,
   };
 }
@@ -147,20 +125,6 @@ test('projects no-runtime home stage without inventing success', async () => {
   assert.equal(product.readyCount, 0);
   assert.equal(product.totalCount, 7);
   assert.equal(product.readinessScore, '0/7');
-  assert.equal(product.primaryTitle, '需要先连接本地服务');
-  assert.equal(product.primaryActionHint, '先确认桌面本地服务已经启动。');
-  assert.equal(product.statusCards.length, 7);
-  assert.equal(product.statusCards[0]?.key, 'runtime');
-  assert.equal(product.statusCards[0]?.tone, 'danger');
-  assert.equal(product.gatedSurfaces.length, 6);
-  assert.equal(product.gatedSurfaces[0]?.title, '记忆摘要');
-  assert.equal(product.gatedSurfaces[1]?.title, '能力申请');
-  assert.equal(product.gatedSurfaces[1]?.reasonCode, 'not-probed');
-  assert.equal(product.gatedSurfaces[2]?.title, '委托审批');
-  assert.equal(product.gatedSurfaces[2]?.reasonCode, 'not-probed');
-  assert.equal(product.gatedSurfaces[3]?.title, '身份保护');
-  assert.equal(product.gatedSurfaces[4]?.title, '相处状态');
-  assert.equal(product.gatedSurfaces[5]?.title, '形象状态');
 });
 
 test('projects ready stage only when Runtime Agent turn is ready', async () => {
@@ -177,12 +141,7 @@ test('projects ready stage only when Runtime Agent turn is ready', async () => {
     },
     source: {
       ...status('source-ready', true, 'runtime'),
-      sourceRef: {
-        kind: 'worldCharacter',
-        worldId: 'world-1',
-        id: 'source-1',
-        sourceHash: 'a'.repeat(64),
-      },
+      projectionState: 'ready',
     },
     inventory: {
       ...status('runtime-local-agent-inventory-ready', true, 'runtime'),
@@ -197,12 +156,15 @@ test('projects ready stage only when Runtime Agent turn is ready', async () => {
       ...status('conversation-ready', true, 'runtime'),
       agentHandle: `agent_ref_${'a'.repeat(43)}`,
       conversationAnchorId: 'conversation:1',
+      threadId: 'conversation:1',
     },
     turn: {
       ...status('runtime-turn-ready', true, 'runtime'),
       agentHandle: `agent_ref_${'a'.repeat(43)}`,
       conversationAnchorId: 'conversation:1',
       requestId: null,
+      runtimeTurnId: null,
+      runtimeStreamId: null,
       messageId: null,
     },
   });
@@ -211,8 +173,6 @@ test('projects ready stage only when Runtime Agent turn is ready', async () => {
   assert.equal(product.stage, 'ready');
   assert.equal(product.readyCount, 7);
   assert.equal(product.readinessScore, '7/7');
-  assert.equal(product.primaryTitle, '当前伙伴已准备好');
-  assert.equal(product.statusCards.every((card) => card.tone === 'success'), true);
 });
 
 test('projects explicit Runtime inventory selection as current partner without source projection', async () => {
@@ -229,7 +189,7 @@ test('projects explicit Runtime inventory selection as current partner without s
     },
     source: {
       ...status('zhiyu-admitted-source-projection-required', false, 'renderer'),
-      sourceRef: null,
+      projectionState: 'blocked',
     },
     inventory: {
       ...status('runtime-local-agent-inventory-ready', true, 'runtime'),
@@ -248,10 +208,11 @@ test('projects explicit Runtime inventory selection as current partner without s
       ...status('conversation-ready', true, 'runtime'),
       agentHandle: `agent_ref_${'a'.repeat(43)}`,
       conversationAnchorId: 'conversation:1',
+      threadId: 'conversation:1',
     },
   }));
 
   assert.equal(product.stage, 'turn-required');
-  assert.equal(product.statusCards.find((card) => card.key === 'source')?.ready, false);
-  assert.equal(product.statusCards.find((card) => card.key === 'localAgent')?.ready, true);
+  assert.equal(product.readyCount, 5);
+  assert.equal(product.readinessScore, '5/7');
 });
