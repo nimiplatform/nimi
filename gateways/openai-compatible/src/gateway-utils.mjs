@@ -287,6 +287,8 @@ export function validateAllowedKeys(value, keys, path) {
   }
 }
 
+const SUPPORTED_IMAGE_OUTPUT_FORMATS = new Set(['png', 'jpeg', 'webp']);
+
 export function normalizeResponseFormat(value) {
   const text = normalizeText(value);
   if (!text) return 'url';
@@ -294,6 +296,23 @@ export function normalizeResponseFormat(value) {
   throw new OpenAICompatibleGatewayError(
     'NIMI_GATEWAY_UNSUPPORTED_FEATURE',
     `images.generations.response_format ${text} is not supported by this gateway.`,
+  );
+}
+
+export function normalizeOptionalOutputFormat(value) {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string') {
+    throw new OpenAICompatibleGatewayError(
+      'NIMI_GATEWAY_REQUEST_INVALID',
+      'images.generations.output_format must be a string.',
+    );
+  }
+  const text = value.trim().toLowerCase();
+  if (!text) return undefined;
+  if (SUPPORTED_IMAGE_OUTPUT_FORMATS.has(text)) return text;
+  throw new OpenAICompatibleGatewayError(
+    'NIMI_GATEWAY_UNSUPPORTED_FEATURE',
+    `images.generations.output_format ${text} is not supported by this gateway.`,
   );
 }
 

@@ -40,12 +40,18 @@ function normalizeAdapterOptions(options) {
     );
   }
 
+  if (options.timeoutMs !== undefined && options.timeoutMs !== null && options.timeoutMs !== '') {
+    throw new OpenAICompatibleGatewayError(
+      'NIMI_GATEWAY_RUNTIME_ADAPTER_OPTIONS_INVALID',
+      'OpenAI-compatible Runtime adapter timeoutMs is no longer supported; pass an AbortSignal or callOptions instead.',
+    );
+  }
+
   return {
     runtime: options.runtime,
     runNimiRuntimeImageGeneration: options.runNimiRuntimeImageGeneration,
     listImageGenerationModels: () => options.listImageGenerationModels(),
     readArtifactBytes: resolveArtifactReader(options),
-    timeoutMs: normalizeOptionalPositiveInteger(options.timeoutMs, 'timeoutMs'),
     callOptions: options.callOptions,
     extensions: Array.isArray(options.extensions) ? options.extensions : undefined,
     createdUnixSeconds: typeof options.createdUnixSeconds === 'function' ? options.createdUnixSeconds : undefined,
@@ -83,7 +89,6 @@ async function runImageGenerationJob(config, request) {
     head: omitUndefined({
       appId: requiredText(request.appId, 'Runtime adapter image generation requires appId.'),
       subjectUserId: normalizeText(request.subjectUserId) || undefined,
-      timeoutMs: config.timeoutMs,
     }),
     prompt: requiredText(request.scenario.prompt, 'Runtime adapter image generation requires prompt.'),
     negativePrompt: normalizeText(request.scenario.negativePrompt) || undefined,
@@ -109,7 +114,12 @@ async function runImageGenerationJob(config, request) {
     callOptions: config.callOptions,
     signal: request.signal,
   });
-  const result = await config.runNimiRuntimeImageGeneration(sdkInput);
+  let result;
+  try {
+    result = await config.runNimiRuntimeImageGeneration(sdkInput);
+  } catch (error) {
+    throw translateRuntimeImageError(error);
+  }
   if (!isRecord(result) || !Array.isArray(result.artifacts)) {
     throw new OpenAICompatibleGatewayError(
       'NIMI_GATEWAY_RUNTIME_RESPONSE_INVALID',
@@ -127,7 +137,6 @@ async function runImageGenerationJob(config, request) {
 
 function assertSdkImageScenarioPreservesFields(scenario) {
   const unsupported = [
-    'outputFormat',
     'outputCompression',
     'background',
     'moderation',
@@ -142,23 +151,38 @@ function assertSdkImageScenarioPreservesFields(scenario) {
   }
 }
 
+function translateRuntimeImageError(error) {
+  if (error instanceof OpenAICompatibleGatewayError) {
+    return error;
+  }
+  if (!isRecord(error)) {
+    return error;
+  }
+  const source = normalizeText(error.source).toLowerCase();
+  const code = normalizeText(error.code);
+  const reasonCode = normalizeText(error.reasonCode);
+  const actionHint = normalizeText(error.actionHint);
+  if (actionHint === 'remove_job_business_timeout' || reasonCode === 'AI_CONFIG_INVALID') {
+    return error;
+  }
+  if (
+    source === 'sdk'
+    && (code === 'SDK_GENERATION_SCENARIO_INVALID' || reasonCode === 'SDK_GENERATION_SCENARIO_INVALID')
+  ) {
+    return new OpenAICompatibleGatewayError(
+      'NIMI_GATEWAY_REQUEST_INVALID',
+      'OpenAI-compatible image generation request is invalid for the selected Runtime scenario.',
+      400,
+    );
+  }
+  return error;
+}
+
 function readArtifactBytes(config, request) {
   const artifactId = requiredText(request?.artifactId, 'Runtime adapter artifact reads require artifactId.');
   return config.readArtifactBytes({ artifactId }, request.signal
     ? { ...config.callOptions, signal: request.signal }
     : config.callOptions);
-}
-
-function normalizeOptionalPositiveInteger(value, label) {
-  if (value === undefined || value === null || value === '') return undefined;
-  const number = Number(value);
-  if (!Number.isInteger(number) || number < 1) {
-    throw new OpenAICompatibleGatewayError(
-      'NIMI_GATEWAY_RUNTIME_ADAPTER_OPTIONS_INVALID',
-      `OpenAI-compatible Runtime adapter ${label} must be a positive integer.`,
-    );
-  }
-  return number;
 }
 
 function requiredText(value, message) {
