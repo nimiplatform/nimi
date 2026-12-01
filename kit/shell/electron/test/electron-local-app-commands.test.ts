@@ -618,13 +618,13 @@ describe('Electron local-app standard-shell operations', () => {
     const specs = [
       { ...base, complexity: 'high', outputFormat: 'webp', markupArtifactId: 'overlay' },
       { ...base, maskArtifactId: 'mask' },
-      { ...base, referenceImageArtifactId: '', outputFormat: 'gif', frameCount: 64, frameDurationMs: 36 },
+      { ...base, referenceImageArtifactId: '', outputFormat: 'gif', frameCount: 16, frameDurationMs: 36 },
     ];
     for (const spec of specs) await dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec, timeoutMs: 0 } });
     expect(calls).toEqual(specs.map(spec => ['scenarioJobSubmit', { spec, timeoutMs: 0 }]));
     for (const spec of [
       { ...specs[0], maskArtifactId: 'mask' }, { ...specs[0], markup: 'https://example.com/overlay.png' },
-      { ...specs[2], frameCount: 65 }, { ...specs[2], frameDurationMs: 19 },
+      { ...specs[2], frameCount: 17 }, { ...specs[2], frameDurationMs: 19 },
       { ...specs[2], outputFormat: 'png' }, { ...specs[0], svg: { model: 'hidden-backend' } },
     ]) await expect(dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec, timeoutMs: 0 } })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     expect(calls).toHaveLength(3);

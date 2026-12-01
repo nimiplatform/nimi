@@ -24,7 +24,10 @@ export async function prepareLocalAppAttachments(request: NimiGenerateTextReques
         content.push(part);
         continue;
       }
-      if (message.role !== 'user' || (!part.mediaType.startsWith('image/') && part.mediaType !== 'application/pdf')) invalid('Local App framework uploads require a user image or PDF.');
+      const audio = part.mediaType === 'audio/wav' || part.mediaType === 'audio/mpeg';
+      if (message.role !== 'user' || (!part.mediaType.startsWith('image/') && !audio && part.mediaType !== 'application/pdf')) {
+        invalid('Local App framework uploads require a user image, WAV, MP3 or PDF.');
+      }
       let encoded = part.data;
       if (encoded.startsWith('data:')) {
         const match = /^data:([^;,]+);base64,([A-Za-z0-9+/=\r\n]*)$/.exec(encoded);

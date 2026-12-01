@@ -1067,7 +1067,7 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
       if (record.markupArtifactId !== undefined && record.markupArtifactId !== '') boundedIdentifier(record.markupArtifactId, 'image markupArtifactId');
       if (record.markup && record.markupArtifactId) invalidAIInput('image markup carriers are mutually exclusive');
       if ((record.markup || record.markupArtifactId) && (record.mask || record.maskArtifactId || (record.referenceImages.length === 0 && record.referenceImageArtifactId === ''))) invalidAIInput('image markup requires a source and excludes masks');
-      optionalBoundedInteger(record.frameCount, 'image frameCount', 2, 64);
+      optionalBoundedInteger(record.frameCount, 'image frameCount', 2, 16);
       optionalBoundedInteger(record.frameDurationMs, 'image frameDurationMs', 20, 2000);
       if ((record.frameCount !== undefined || record.frameDurationMs !== undefined) && record.outputFormat !== 'gif') invalidAIInput('image animation controls require GIF output');
       break;

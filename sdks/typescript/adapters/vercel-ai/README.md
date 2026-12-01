@@ -49,11 +49,11 @@ Select the Runtime mode explicitly for the task:
 
 Both modes retain cancellation and opaque continuity and never retry in a different mode. The selected Driver still decides which tools, schema, and request-control combinations it admits.
 
-### Image and PDF attachments
+### Image, audio and PDF attachments
 
-- Send user images and PDFs as file bytes. The adapter decodes base64 file data when needed and uploads the bytes through the App's artifact API. Each upload can contain up to 32 MiB.
+- Send user images, WAV (`audio/wav`), MP3 (`audio/mpeg`) and PDF files as bytes. The adapter decodes base64 file data when needed and uploads the bytes through the App's artifact API. Each upload can contain up to 32 MiB.
 - To send a PDF, select a text model with `input.pdf` and use the `application/pdf` media type. Only images can be supplied by HTTP(S) URL.
-- Keep the original file or an App storage reference for conversation history. Runtime artifact references are transient.
+- Keep the original file or an App storage reference for conversation history. Runtime artifact references are transient and the adapter does not cache uploads across sessions.
 
 ## Conversation History and Continuity
 

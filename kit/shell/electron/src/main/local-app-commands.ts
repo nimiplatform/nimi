@@ -1623,7 +1623,7 @@ function validateImageSpec(value: Record<string, unknown>, command: string): voi
   if (markup) requiredHttpsUrl(markup, 'markup', command);
   const markupArtifactId = value.markupArtifactId === undefined ? '' : optionalBoundedIdentifier(value.markupArtifactId, 'markupArtifactId', command);
   if (markup && markupArtifactId || (markup || markupArtifactId) && (mask || maskArtifactId || !referenceImageArtifactId && value.referenceImages.length === 0)) throw invalidPayload(command, 'markup requires a source and excludes masks');
-  if (value.frameCount !== undefined) boundedSafeInteger(value.frameCount, 'frameCount', command, 2, 64);
+  if (value.frameCount !== undefined) boundedSafeInteger(value.frameCount, 'frameCount', command, 2, 16);
   if (value.frameDurationMs !== undefined) boundedSafeInteger(value.frameDurationMs, 'frameDurationMs', command, 20, 2000);
   if ((value.frameCount !== undefined || value.frameDurationMs !== undefined) && outputFormat !== 'gif') throw invalidPayload(command, 'animation controls require GIF output');
   if (!['', 'b64_json', 'url'].includes(String(value.responseFormat))) {

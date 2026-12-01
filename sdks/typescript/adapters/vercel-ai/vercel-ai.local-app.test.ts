@@ -47,7 +47,7 @@ async function* toolThenText(step: number) {
 }
 
 test('real Vercel generateText tool loop preserves Local App continuity and result association', async () => {
-  const configuration = { configRef: '0123456789abcdef0123456789abcdef', expectedRevision: '2' };
+  const configuration = { configRef: 'a'.repeat(32), expectedRevision: '2' };
   const f = fixture(toolThenText, configuration);
   const result = await generateText({ model: f.model, prompt: 'Draw.', tools: { lookup: tool({ inputSchema: schema, execute: async () => 'shape documentation' }) }, stopWhen: isStepCount(2) });
   assert.equal(result.text, 'Done.');
@@ -137,6 +137,32 @@ test('Vercel binary images use the existing protected App upload before text gen
   await generateText({ model: f.model, messages: [{ role: 'user', content: [{ type: 'text', text: 'Inspect.' }, { type: 'image', image: new Uint8Array([137, 80, 78, 71]), mediaType: 'image/png' }] }] });
   assert.equal(f.uploads.length, 1);
   assert.deepEqual(f.inputs[0].messages[0].parts?.[1], { type: 'artifact-ref', artifactId: 'uploaded-1', mediaType: 'image/png' });
+});
+
+for (const mime of ['audio/wav', 'audio/mpeg'] as const) {
+  test(`uploads a user ${mime} attachment before dispatching its protected turn`, async () => {
+    const f = fixture(async function* () {
+      yield { type: 'delta', sequence: '1', traceId: 'trace', itemIndex: 0, text: 'Received.' };
+      yield { type: 'completed', sequence: '2', traceId: 'trace', finishReason: 'stop' };
+    });
+    const bytes = new Uint8Array([1, 2, 3, 4]);
+    await generateText({ model: f.model, messages: [{ role: 'user', content: [
+      { type: 'file', data: bytes, mediaType: mime, filename: 'practice' },
+    ] }] });
+    assert.deepEqual(f.uploads, [{ bytes, mimeType: mime }]);
+    assert.deepEqual(f.inputs[0].messages[0].parts, [
+      { type: 'artifact-ref', artifactId: 'uploaded-1', mediaType: mime, displayName: 'practice' },
+    ]);
+  });
+}
+
+test('rejects other file formats before upload or inference', async () => {
+  const f = fixture(async function* () { throw new Error('unexpected dispatch'); });
+  await assert.rejects(generateText({ model: f.model, maxRetries: 0, messages: [{ role: 'user', content: [
+    { type: 'file', data: new Uint8Array([1]), mediaType: 'application/zip' },
+  ] }] }), /user image, WAV, MP3 or PDF/);
+  assert.equal(f.uploads.length, 0);
+  assert.equal(f.inputs.length, 0);
 });
 
 test('Vercel original PDF files use the existing protected App upload before text generation', async () => {

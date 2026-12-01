@@ -831,7 +831,7 @@ fn parse_image_spec(
         || (!markup.is_empty() && !is_https_url(&markup))
         || (!markup.is_empty() && !markup_artifact_id.is_empty())
         || ((!markup.is_empty() || !markup_artifact_id.is_empty()) && (!mask.is_empty() || !mask_artifact_id.is_empty() || reference_images.is_empty() && reference_image_artifact_id.is_empty()))
-        || frame_count.is_some_and(|v| !(2..=64).contains(&v))
+        || frame_count.is_some_and(|v| !(2..=16).contains(&v))
         || frame_duration_ms.is_some_and(|v| !(20..=2000).contains(&v))
         || ((frame_count.is_some() || frame_duration_ms.is_some()) && output_format != "gif")
     { return Err(invalid_payload()); }
@@ -2474,10 +2474,10 @@ mod tests {
         for (key,value) in [("maskArtifactId",json!("mask")),("markup",json!("https://example.com/x.png")),("referenceImageArtifactId",json!("")),("frameCount",json!(3)),("complexity",json!("max"))] {
             let mut invalid=input.clone();invalid[key]=value;assert!(parse_job_spec(invalid).is_err());
         }
-        let mut gif=input.clone();gif.as_object_mut().unwrap().remove("markupArtifactId");gif["referenceImageArtifactId"]=json!("");gif["outputFormat"]=json!("gif");gif["frameCount"]=json!(64);gif["frameDurationMs"]=json!(36);
+        let mut gif=input.clone();gif.as_object_mut().unwrap().remove("markupArtifactId");gif["referenceImageArtifactId"]=json!("");gif["outputFormat"]=json!("gif");gif["frameCount"]=json!(16);gif["frameDurationMs"]=json!(36);
         let JobSpec::ImageGenerate(parsed) = parse_job_spec(gif.clone()).unwrap() else { panic!("expected animation"); };
-        assert_eq!(parsed.frame_count,Some(64));assert_eq!(parsed.frame_duration_ms,Some(36));
-        gif["frameCount"]=json!(65);assert!(parse_job_spec(gif).is_err());
+        assert_eq!(parsed.frame_count,Some(16));assert_eq!(parsed.frame_duration_ms,Some(36));
+        gif["frameCount"]=json!(17);assert!(parse_job_spec(gif).is_err());
     }
 
     #[test]

@@ -2039,13 +2039,13 @@ test('protected image controls reach the shell and reject incompatible markup an
   } }).ai.scenarioJobs;
   const spec = { type: 'image-generate' as const, prompt: 'edit', negativePrompt: '', size: '', aspectRatio: '', quality: 'low', style: '', referenceImages: [], referenceImageArtifactId: 'source', mask: '', responseFormat: '' as const };
   const markup = { ...spec, complexity: 'high' as const, outputFormat: 'webp' as const, markupArtifactId: 'overlay' };
-  const gif = { ...spec, referenceImageArtifactId: '', outputFormat: 'gif' as const, frameCount: 64, frameDurationMs: 36 };
+  const gif = { ...spec, referenceImageArtifactId: '', outputFormat: 'gif' as const, frameCount: 16, frameDurationMs: 36 };
   await assert.rejects(jobs.submit(markup), isTypedOwnerUnavailable);
   await assert.rejects(jobs.submit(gif), isTypedOwnerUnavailable);
   assert.deepEqual(captured, [markup, gif]);
   for (const invalid of [
     { ...markup, maskArtifactId: 'mask' }, { ...markup, referenceImageArtifactId: '' },
-    { ...markup, markup: 'https://example.com/overlay.png' }, { ...gif, frameCount: 65 },
+    { ...markup, markup: 'https://example.com/overlay.png' }, { ...gif, frameCount: 17 },
     { ...gif, frameDurationMs: 19 }, { ...gif, outputFormat: 'png' as const },
   ]) {
     await assert.rejects(jobs.submit(invalid), (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_INPUT_INVALID');
