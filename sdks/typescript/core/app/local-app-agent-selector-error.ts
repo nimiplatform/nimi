@@ -15,17 +15,15 @@ export function isNimiLocalAppAgentSelectorMismatchError(error: unknown): boolea
     ? record.details as Record<string, unknown>
     : {};
   const notFoundCode = [record.code, record.grpcCode, details.grpcCode]
-    .some((value) => value === 5 || normalizeErrorToken(value) === 'NOT_FOUND');
+    .some((value) => value === 5 || normalizeErrorToken(value) === 'NOT_FOUND')
+    || [record.code, record.reasonCode]
+      .some((value) => normalizeErrorToken(value) === 'RUNTIME_GRPC_NOT_FOUND');
   const evidence = [record.message, details.cause];
   const resourceNotFound = evidence.some(exactConversationResourceNotFound);
   const prefixedGrpcStatus = evidence.some((value) => (
     /^5\s+NOT_FOUND:/iu.test(String(value ?? '').trim())
   ));
-  const tauriNormalizedNotFound = [record.code, record.reasonCode]
-    .some((value) => normalizeErrorToken(value) === 'RUNTIME_GRPC_NOT_FOUND')
-    && evidence.some(exactTauriConversationResourceNotFound);
-  return (resourceNotFound && (notFoundCode || prefixedGrpcStatus))
-    || tauriNormalizedNotFound;
+  return resourceNotFound && (notFoundCode || prefixedGrpcStatus);
 }
 
 function normalizeErrorToken(value: unknown): string {
@@ -36,21 +34,4 @@ function exactConversationResourceNotFound(value: unknown): boolean {
   const text = String(value ?? '').trim();
   return text === 'local-app conversation resource not found'
     || /(?:^|:\s*)5\s+NOT_FOUND:\s+local-app conversation resource not found$/iu.test(text);
-}
-
-function exactTauriConversationResourceNotFound(value: unknown): boolean {
-  const text = String(value ?? '').trim();
-  if (text === 'local-app conversation resource not found') return true;
-  if (!text.startsWith('{') || !text.endsWith('}')) return false;
-  try {
-    const parsed = JSON.parse(text) as unknown;
-    return Boolean(
-      parsed
-      && typeof parsed === 'object'
-      && !Array.isArray(parsed)
-      && (parsed as Record<string, unknown>).message === 'local-app conversation resource not found',
-    );
-  } catch {
-    return false;
-  }
 }

@@ -67,10 +67,6 @@ export { ConversationComposerShell } from './components/conversation-composer-sh
 export type { ConversationComposerShellProps } from './components/conversation-composer-shell.js';
 export { ConversationSetupPanel } from './components/conversation-setup-panel.js';
 export type { ConversationSetupPanelProps } from './components/conversation-setup-panel.js';
-export { ConversationStageLayout } from './components/conversation-stage-layout.js';
-export type { ConversationStageLayoutProps } from './components/conversation-stage-layout.js';
-export { ConversationTargetRail } from './components/conversation-target-rail.js';
-export type { ConversationTargetRailProps } from './components/conversation-target-rail.js';
 export { RealmChatTimeline } from './components/realm-chat-timeline.js';
 export type {
   RealmChatTimelineAvatarRenderInput,

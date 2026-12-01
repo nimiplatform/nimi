@@ -99,11 +99,6 @@
       "default": "./dist/auth/shell/index.js"
     },
     "./auth/styles.css": "./dist/auth/styles.css",
-    "./auth/native-oauth-result-page": {
-      "types": "./dist/auth/logic/native-oauth-result-page.d.ts",
-      "import": "./dist/auth/logic/native-oauth-result-page.js",
-      "default": "./dist/auth/logic/native-oauth-result-page.js"
-    },
     "./core/shell-mode": {
       "types": "./dist/core/shell-mode.d.ts",
       "import": "./dist/core/shell-mode.js",

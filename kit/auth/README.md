@@ -7,7 +7,6 @@ Official account authentication keeps Web Account Auth for Realm-owned browser s
 - `@nimiplatform/kit/auth`
 - `@nimiplatform/kit/auth/shell`
 - `@nimiplatform/kit/auth/styles.css`
-- `@nimiplatform/kit/auth/native-oauth-result-page`
 - `@nimiplatform/kit/auth/app`
 - `@nimiplatform/kit/auth/app/web`
 - `@nimiplatform/kit/auth/app/desktop`

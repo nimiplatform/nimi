@@ -1,11 +1,6 @@
-import { useCallback } from 'react';
 import {
   ScenarioJobStatus,
-  type NimiRuntimeScenarioJobResult,
 } from '@nimiplatform/kit/core/sdk-contract';
-import { useGenerationPanel, type UseGenerationPanelResult } from './hooks/use-generation-panel.js';
-import type { GenerationRunItem } from './types.js';
-import { createRuntimeExecutionUnavailableError } from './runtime-diagnostics.js';
 
 export * from './runtime-ai-consume.js';
 export * from './runtime-image-generate.js';
@@ -37,39 +32,6 @@ export type RuntimeGenerationMappedStatus =
   | 'failed'
   | 'timeout'
   | 'canceled';
-
-export type RuntimeGenerationRequestContext<TInput> = {
-  readonly input: TInput;
-  readonly capabilityContract: string;
-};
-
-export type RuntimeGenerationPanelErrorContext<TInput> =
-  RuntimeGenerationRequestContext<TInput> & {
-    readonly job: null;
-    readonly result: null;
-  };
-
-export type UseRuntimeGenerationPanelOptions<TInput> = {
-  readonly capabilityContract: string;
-  readonly input: TInput;
-  readonly disabled?: boolean;
-  readonly submitting?: boolean;
-  readonly triggerEventName?: string;
-  readonly canTriggerShortcut?: boolean;
-  readonly onError?: (
-    error: unknown,
-    context: RuntimeGenerationPanelErrorContext<TInput>,
-  ) => void;
-};
-
-export type UseRuntimeGenerationPanelResult = {
-  readonly state: UseGenerationPanelResult;
-  readonly statusItems: readonly GenerationRunItem[];
-  readonly latestResult: NimiRuntimeScenarioJobResult | null;
-  readonly clearStatusItems: () => void;
-};
-
-const NO_RUNTIME_STATUS_ITEMS: readonly GenerationRunItem[] = Object.freeze([]);
 
 export function scenarioJobStatusToGenerationStatus(
   status: ScenarioJobStatus,
@@ -110,48 +72,6 @@ export function scenarioJobStatusLabel(status: ScenarioJobStatus): string {
     default:
       return 'Failed';
   }
-}
-
-/**
- * Keeps the shared panel contract available without exposing the legacy raw
- * Scenario request seam. Submission fails closed until Runtime admits an
- * owner-driven request that carries no caller execution truth.
- */
-export function useRuntimeGenerationPanel<TInput>({
-  capabilityContract,
-  input,
-  disabled = false,
-  submitting = false,
-  triggerEventName,
-  canTriggerShortcut = true,
-  onError,
-}: UseRuntimeGenerationPanelOptions<TInput>): UseRuntimeGenerationPanelResult {
-  const clearStatusItems = useCallback(() => {}, []);
-  const state = useGenerationPanel({
-    adapter: {
-      submit: async () => {
-        throw createRuntimeExecutionUnavailableError(capabilityContract);
-      },
-    },
-    input,
-    disabled,
-    submitting,
-    triggerEventName,
-    canTriggerShortcut,
-    onError: (error) => onError?.(error, {
-      input,
-      capabilityContract,
-      job: null,
-      result: null,
-    }),
-  });
-
-  return {
-    state,
-    statusItems: NO_RUNTIME_STATUS_ITEMS,
-    latestResult: null,
-    clearStatusItems,
-  };
 }
 
 export function copyArtifactBytesToArrayBuffer(

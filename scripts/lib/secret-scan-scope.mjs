@@ -18,12 +18,6 @@ export const secretScanExcludes = [
     driftGate: 'pnpm proto:drift-check',
   },
   {
-    label: 'native OAuth result logo data module',
-    pattern: /^kit\/auth\/src\/logic\/native-oauth-result-logo\.ts$/u,
-    source: 'kit/auth/src/logic/native-oauth-result-logo.png',
-    driftGate: 'pnpm --filter @nimiplatform/kit test -- native-oauth-result-page.test.ts',
-  },
-  {
     label: 'Platform AI profile catalog projection',
     pattern: /^sdks\/typescript\/core\/app\/ai-profile-factory\.generated\.ts$/u,
     source: 'config/platform-ai-profile-factory-catalog.yaml',

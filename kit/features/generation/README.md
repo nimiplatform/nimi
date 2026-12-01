@@ -20,7 +20,7 @@ Kit request types do not accept scoped configuration, binding, model, route, con
 ## What Remains Reusable
 
 - Generation request/result and artifact-summary types.
-- `GenerationPanel`, `RuntimeGenerationPanel`, status lists, and toasts.
+- `GenerationPanel`, status lists, and toasts.
 - Generic headless submit-state handling.
 - Runtime job-status labels and mapping for already-owned job projections.
 - Owner-scoped voice-asset reference listing.

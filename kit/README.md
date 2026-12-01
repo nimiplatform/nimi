@@ -12,7 +12,7 @@ The shared UI design system and cross-platform component toolkit for the Nimi ec
 pnpm add @nimiplatform/kit @nimiplatform/sdk
 ```
 
-- **React**: Install React 19 when using Kit components or React hooks (including `features/generation/runtime`, which exports a panel hook). The App sessions at `auth/app/desktop` and `auth/app/web`, `core/app-session`, `shell/renderer/bridge` and `features/model-config/headless` can be imported without React. A package manager may still install transitive UI dependencies. `react-dom` and `react-i18next` are supported peers.
+- **React**: Install React 19 when using Kit components or React hooks. The App sessions at `auth/app/desktop` and `auth/app/web`, `core/app-session`, `shell/renderer/bridge` and `features/model-config/headless` can be imported without React. A package manager may still install transitive UI dependencies. `react-dom` and `react-i18next` are supported peers.
 - **Styling**: Built on Tailwind CSS v4 and CSS variables.
 
 ---

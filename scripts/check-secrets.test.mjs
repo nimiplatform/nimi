@@ -46,27 +46,6 @@ test('generated protocol stubs are excluded from secret scanning', () => {
   );
 });
 
-test('the generated OAuth logo module is narrowly excluded while its source asset remains scanned', () => {
-  assert.equal(
-    secretScanExclusion('kit/auth/src/logic/native-oauth-result-logo.ts')?.label,
-    'native OAuth result logo data module',
-  );
-
-  const { scanned, excluded } = filterSecretScanFiles([
-    'kit/auth/src/logic/native-oauth-result-logo.png',
-    'kit/auth/src/logic/native-oauth-result-logo.ts',
-    'kit/auth/src/logic/ordinary-base64-source.ts',
-  ]);
-
-  assert.deepEqual(scanned, [
-    'kit/auth/src/logic/native-oauth-result-logo.png',
-    'kit/auth/src/logic/ordinary-base64-source.ts',
-  ]);
-  assert.deepEqual(excluded.map((entry) => entry.file), [
-    'kit/auth/src/logic/native-oauth-result-logo.ts',
-  ]);
-});
-
 test('generated Platform AI profile projection is excluded while sources remain scanned', () => {
   const generatedPaths = [
     'sdks/typescript/core/app/ai-profile-factory.generated.ts',
@@ -158,7 +137,6 @@ test('source proto files and ordinary source files remain in secret scan scope',
 test('baseline hygiene rejects entries for excluded artifacts', () => {
   const entries = excludedArtifactBaselineEntries({
     results: {
-      'kit/auth/src/logic/native-oauth-result-logo.ts': [],
       'runtime/gen/runtime/v1/agent_service.pb.go': [],
       'runtime/internal/services/runtimeagent/testdata/source-materialization-v3/persona-character.json': [],
       'sdks/typescript/core-generated/runtime-protobuf/runtime/v1/account.ts': [],
@@ -168,7 +146,6 @@ test('baseline hygiene rejects entries for excluded artifacts', () => {
   });
 
   assert.deepEqual(entries, [
-    'kit/auth/src/logic/native-oauth-result-logo.ts',
     'runtime/gen/runtime/v1/agent_service.pb.go',
     'runtime/internal/services/runtimeagent/testdata/source-materialization-v3/persona-character.json',
     'sdks/typescript/core-generated/runtime-protobuf/runtime/v1/account.ts',

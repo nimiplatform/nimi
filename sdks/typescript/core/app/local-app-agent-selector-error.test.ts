@@ -28,13 +28,7 @@ test('Local App selector mismatch accepts the canonical access-denied reason', (
 
 test('Local App selector mismatch accepts the exact normalized RUNTIME_GRPC_NOT_FOUND Conversation miss', () => {
   assert.equal(isNimiLocalAppAgentSelectorMismatchError(Object.assign(
-    new Error(JSON.stringify({
-      reasonCode: 'RUNTIME_GRPC_NOT_FOUND',
-      actionHint: 'check_request_and_app_auth',
-      message: 'local-app conversation resource not found',
-      retryable: false,
-      traceId: '',
-    })),
+    new Error('local-app conversation resource not found'),
     {
       code: 'RUNTIME_GRPC_NOT_FOUND',
       reasonCode: 'RUNTIME_GRPC_NOT_FOUND',
@@ -42,13 +36,16 @@ test('Local App selector mismatch accepts the exact normalized RUNTIME_GRPC_NOT_
   )), true);
 });
 
-test('Local App selector mismatch does not hide unrelated NotFound or owner failures', () => {
+test('Local App selector mismatch does not hide unrelated NotFound, legacy JSON payloads, or owner failures', () => {
   for (const error of [
     Object.assign(new Error('5 NOT_FOUND: local-app conversation owner not found'), { code: 5 }),
     Object.assign(new Error('local-app conversation resource not found'), { code: 'UNAVAILABLE' }),
     Object.assign(new Error(JSON.stringify({
       reasonCode: 'RUNTIME_GRPC_NOT_FOUND',
-      message: 'local-app conversation owner not found',
+      actionHint: 'check_request_and_app_auth',
+      message: 'local-app conversation resource not found',
+      retryable: false,
+      traceId: '',
     })), {
       code: 'RUNTIME_GRPC_NOT_FOUND',
       reasonCode: 'RUNTIME_GRPC_NOT_FOUND',

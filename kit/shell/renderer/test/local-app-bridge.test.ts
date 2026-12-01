@@ -640,7 +640,7 @@ describe('renderer local-app standard-shell surface', () => {
       .resolves.toEqual({ outcome: 'committed', config, revision: '4' });
 
     // Preserve record (including configRef) on AI_CONFIG_REVISION_CONFLICT
-    const conflictRecord = { configRef: '0123456789abcdef0123456789abcdef', name: 'Studio Preset', revision: '5', isDefault: false };
+    const conflictRecord = { configRef: 'a'.repeat(32), name: 'Studio Preset', revision: '5', isDefault: false };
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
       invoke: async () => ({
         outcome: 'conflict',

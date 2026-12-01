@@ -34,15 +34,11 @@ function conversationResourceNotFound(): Error {
 }
 
 function hostConversationResourceNotFound(): Error {
-  return Object.assign(new Error(JSON.stringify({
-    reasonCode: 'RUNTIME_GRPC_NOT_FOUND',
-    actionHint: 'check_request_and_app_auth',
-    message: 'local-app conversation resource not found',
-    retryable: false,
-    traceId: '',
-  })), {
+  return Object.assign(new Error('local-app conversation resource not found'), {
     code: 'RUNTIME_GRPC_NOT_FOUND',
     reasonCode: 'RUNTIME_GRPC_NOT_FOUND',
+    actionHint: 'check_request_and_app_auth',
+    retryable: false,
   });
 }
 
