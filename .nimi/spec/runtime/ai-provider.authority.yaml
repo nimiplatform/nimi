@@ -888,6 +888,16 @@ units:
     relations:
       - type: applies_to
         target: definition.nimi.runtime.ai-provider.multimodal-provider-plane
+  - id: rule.nimi.runtime.ai-provider.sound-effect-generation
+    kind: rule
+    title: Sound effect generation delivers an audio artifact from a description
+    modality: must
+    statement: audio.sound_effect.generate accepts a nonempty description of a sound, optional duration, loop intent and optional prompt influence through an asynchronous Job. Runtime captures the requested inputs at admission and executes the selected supporting implementation. Success requires one complete playable sound effect artifact owned by the Job and available through the protected artifact carrier. The App can cancel the Job and consumes the resulting audio through the ordinary artifact lifecycle.
+    condition: Whenever a client submits a sound effect generation Job or reads its completed result.
+    failure: Reject unsupported inputs before inference and fail a Job with absent or invalid audio without publishing success.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.ai-provider.multimodal-provider-plane
   - id: rule.nimi.runtime.ai-provider.music-generation
     kind: rule
     title: Music generation has typed conditions and complete results

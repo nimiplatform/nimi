@@ -1,4 +1,5 @@
 import {
+  AudioLines,
   AudioWaveform,
   ChartColumnIncreasing,
   Clapperboard,
@@ -31,6 +32,7 @@ const capabilityIcons = new Map<string, LucideIcon>([
   ['audio.synthesize', Speech],
   ['audio.transcribe', Mic],
   ['video.generate', Video],
+  ['audio.sound_effect.generate', AudioLines],
   ['music.generate', Music2],
   ['music.transcribe', FileMusic],
   ['audio.voice.convert', Repeat2],

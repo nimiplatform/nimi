@@ -22,6 +22,7 @@ enum Modal {
   MODAL_MUSIC = 7;
   MODAL_WORLD = 8;
   MODAL_VISION = 9;
+  MODAL_SOUND_EFFECT = 10;
 }
 
 enum ScenarioType {
@@ -49,6 +50,7 @@ enum ScenarioType {
   SCENARIO_TYPE_IMAGE_UPSCALE = 21;
   SCENARIO_TYPE_VIDEO_UPSCALE = 22;
   SCENARIO_TYPE_TEXT_RERANK = 23;
+  SCENARIO_TYPE_SOUND_EFFECT_GENERATE = 24;
 }
 
 enum ExecutionMode {
@@ -1004,6 +1006,18 @@ message VisionLocateResult {
   repeated VisionLocation locations = 4;
 }
 
+// Non-speech sound design from a description. Absent duration lets the model choose.
+message SoundEffectGenerateScenarioSpec {
+  string prompt = 1;
+  optional double duration_seconds = 2;
+  bool loop = 3;
+  optional double prompt_influence = 4;
+}
+
+message SoundEffectGenerateResult {
+  repeated ScenarioArtifact artifacts = 1;
+}
+
 message ScenarioSpec {
   oneof spec {
     TextGenerateScenarioSpec text_generate = 1;
@@ -1027,6 +1041,7 @@ message ScenarioSpec {
     MediaUpscaleScenarioSpec image_upscale = 21;
     MediaUpscaleScenarioSpec video_upscale = 22;
     TextRerankScenarioSpec text_rerank = 23;
+    SoundEffectGenerateScenarioSpec sound_effect_generate = 24;
   }
   reserved 7, 8;
   reserved "voice_clone", "voice_design";
@@ -1257,6 +1272,7 @@ message ScenarioOutput {
     MediaUpscaleResult image_upscale = 17;
     MediaUpscaleResult video_upscale = 18;
     TextRerankOutput text_rerank = 19;
+    SoundEffectGenerateResult sound_effect_generate = 20;
   }
 }
 
@@ -1511,6 +1527,7 @@ message SubmitLocalAppScenarioJobRequest {
     AudioSpeakerEmbedScenarioSpec audio_speaker_embed = 19;
     MediaUpscaleScenarioSpec image_upscale = 20;
     MediaUpscaleScenarioSpec video_upscale = 21;
+    SoundEffectGenerateScenarioSpec sound_effect_generate = 23;
   }
   // Withdrawn Job control: absent/0 only; every nonzero value is rejected
   // before route/capture/dispatch. Never controls a technical call budget.

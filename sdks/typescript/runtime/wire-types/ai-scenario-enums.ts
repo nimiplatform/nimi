@@ -274,6 +274,7 @@ export enum Modal {
   MUSIC = 7,
   WORLD = 8,
   VISION = 9,
+  SOUND_EFFECT = 10,
 }
 
 export enum MusicGenerationTermination {
@@ -548,6 +549,7 @@ export enum ScenarioType {
   IMAGE_UPSCALE = 21,
   VIDEO_UPSCALE = 22,
   TEXT_RERANK = 23,
+  SOUND_EFFECT_GENERATE = 24,
 }
 
 export enum SchedulingState {

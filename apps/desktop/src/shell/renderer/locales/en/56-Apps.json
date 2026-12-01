@@ -327,6 +327,10 @@
         "label": "Voice creation",
         "description": "Choose how this app creates reusable voices."
       },
+      "soundEffectGenerate": {
+        "label": "Sound effects",
+        "description": "Generate a sound effect from a description, with an optional duration or seamless loop."
+      },
       "worldGenerate": {
         "label": "World generation",
         "description": "Choose how this app generates worlds."

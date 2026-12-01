@@ -398,7 +398,7 @@ func (localScenarioJobRouteAdapter) Submit(
 		runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_TRANSCRIBE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_VOICE_CONVERT:
 		return s.submitLocalMusicScenarioJob(ctx, req, mode, ignored)
-	case runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE:
+	case runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE, runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE:
 		return nil, localExactMediaUnsupportedError(req.GetScenarioType())
 	default:
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
@@ -544,6 +544,7 @@ func (cloudScenarioJobRouteAdapter) Submit(
 		runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE,
+		runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE:
 		return s.submitScenarioAsyncJob(ctx, req, mode, ignored)
 	default:

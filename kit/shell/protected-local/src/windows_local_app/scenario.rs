@@ -25,7 +25,7 @@ use crate::generated::{
     LocalAppScenarioJob, LocalAppScenarioJobEvent, LocalAppSpeechSynthesizeJobSpec,
     LocalAppSpeechTranscribeJobSpec, LocalAppTextEmbedScenarioSpec, LocalAppTextEmbedOutput, LocalAppTextTurnFailed,
     LocalAppVideoGenerateJobSpec, LocalAppVideoGenerationOptions, LocalAppVoiceAsset,
-    LocalAppVoiceCreateJobSpec, LocalAppWorldGenerateJobSpec, WorldGenerateOwnedImageInput, WorldImageProjection, MusicAudioInput,
+    LocalAppVoiceCreateJobSpec, SoundEffectGenerateScenarioSpec, LocalAppWorldGenerateJobSpec, WorldGenerateOwnedImageInput, WorldImageProjection, MusicAudioInput,
     ReadLocalAppArtifactRequest as ProtoReadArtifactRequest, ScenarioJobEventType,
     ScenarioJobStatus, ScenarioJobSubmissionOutcome, ScenarioJobStopOutcome, ScenarioType, SpeechTimingMode, SpeechTranscriptionAudioSource,
     SubmitLocalAppScenarioJobRequest as ProtoSubmitJobRequest,
@@ -721,6 +721,20 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
         "music-generate" => Ok(JobSpec::MusicGenerate(music::parse(&object)?)),
         "music-transcribe" => Ok(JobSpec::MusicTranscribe(music_transcription::parse(&object)?)),
         "audio-voice-convert" => Ok(JobSpec::AudioVoiceConvert(voice_convert::parse(&object)?)),
+        "sound-effect-generate" => {
+            allowed_keys(&object, &["type", "prompt", "loop", "durationSeconds", "promptInfluence"], &["type", "prompt"])?;
+            let number = |key: &str| object.get(key).map(|v| v.as_f64().filter(|n| n.is_finite()).ok_or_else(invalid_payload)).transpose();
+            let duration_seconds = number("durationSeconds")?;
+            let prompt_influence = number("promptInfluence")?;
+            if duration_seconds.is_some_and(|d| d <= 0.0 || d > 600.0) || prompt_influence.is_some_and(|p| !(0.0..=1.0).contains(&p)) {
+                return Err(invalid_payload());
+            }
+            let prompt = optional_text_field(&object, "prompt", 16384)?;
+            if prompt.trim().is_empty() { return Err(invalid_payload()); }
+            Ok(JobSpec::SoundEffectGenerate(SoundEffectGenerateScenarioSpec {
+                prompt, duration_seconds, r#loop: optional_bool_field(&object, "loop")?.unwrap_or(false), prompt_influence,
+            }))
+        }
         "world-generate" => {
             allowed_keys(&object, &["type", "prompt", "displayName", "image"], &["type", "displayName"])?;
             let image = if let Some(value) = object.get("image") {
@@ -1384,6 +1398,7 @@ fn project_job(job: LocalAppScenarioJob) -> Result<JsonValue, LocalAppOperationE
         ScenarioType::MusicGenerate => "music-generate",
         ScenarioType::MusicTranscribe => "music-transcribe",
         ScenarioType::AudioVoiceConvert => "audio-voice-convert",
+        ScenarioType::SoundEffectGenerate => "sound-effect-generate",
         ScenarioType::WorldGenerate => "world-generate",
         _ => return Err(untrusted()),
     };
@@ -2718,6 +2733,10 @@ mod tests {
         assert!(project_job(job.clone()).is_ok());
         job.scenario_type = ScenarioType::MusicGenerate as i32;
         assert!(project_job(job.clone()).is_ok());
+        let effect = parse_job_spec(json!({"type": "sound-effect-generate", "prompt": "窗外的雨", "durationSeconds": 2.5, "loop": true, "promptInfluence": 0})).unwrap();
+        assert!(matches!(effect, JobSpec::SoundEffectGenerate(spec) if spec.prompt == "窗外的雨" && spec.r#loop && spec.duration_seconds == Some(2.5) && spec.prompt_influence == Some(0.0)));
+        assert!(parse_job_spec(json!({"type":"sound-effect-generate","prompt":"rain","model":"untrusted"})).is_err());
+
         job.scenario_type = ScenarioType::WorldGenerate as i32;
         assert!(project_job(job).is_ok());
 

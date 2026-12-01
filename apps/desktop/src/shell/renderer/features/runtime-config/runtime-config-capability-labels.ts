@@ -24,6 +24,7 @@ export function displayRuntimeConfigCapabilityLabel(
   }
   if (capabilityContract === 'text.annotate') return t('runtimeConfig.capabilityLabels.textAnnotate');
   if (capabilityContract === 'text.rerank') return t('runtimeConfig.capabilityLabels.textRerank');
+  if (capabilityContract === 'audio.sound_effect.generate') return t('runtimeConfig.capabilityLabels.soundEffectGenerate');
   if (capabilityContract === 'text.decide') return t('runtimeConfig.capabilityLabels.textDecide');
   if (capabilityContract === 'audio.speaker.embed') return t('runtimeConfig.capabilityLabels.audioSpeakerEmbed');
   if (capabilityContract === 'audio.separate') return t('runtimeConfig.capabilityLabels.audioSeparate');

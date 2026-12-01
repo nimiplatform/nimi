@@ -9,6 +9,10 @@ Removes retired zero-caller public exports ahead of 1.0:
 - `@nimiplatform/kit/features/generation/runtime` and `@nimiplatform/kit/features/generation/ui`: removes the always-failing `useRuntimeGenerationPanel` hook (plus `RuntimeGenerationRequestContext`, `RuntimeGenerationPanelErrorContext`, `UseRuntimeGenerationPanelOptions`, `UseRuntimeGenerationPanelResult`) and `RuntimeGenerationPanel` (`RuntimeGenerationPanelProps`). Render `GenerationPanel` directly with explicit `state` / `statusItems`, or pair it with headless `useGenerationPanel` and a real submission adapter. The `@nimiplatform/kit/features/generation/runtime` subpath remains supported for modality helpers including `runRuntimeSpeechTranscribe` and job-status projections.
 - `@nimiplatform/kit/auth/native-oauth-result-page`: removes this subpath (`renderDesktopOAuthResultPage`, `DesktopOAuthResultPageStatus`, `DesktopOAuthResultPageLocale`) with no direct replacement; use the supported Desktop and Web browser auth flows under `@nimiplatform/kit/auth`.
 
+## 0.24.0-rc.29
+
+The App carrier supports `sound-effect-generate` Jobs. Model settings show labels and icons for both sound effects and document reranking.
+
 ## 0.24.0-rc.28
 
 Desktop and remote App carriers expose document reranking through protected scenario execution. Use the matching Runtime and native binding for `text-rerank`.

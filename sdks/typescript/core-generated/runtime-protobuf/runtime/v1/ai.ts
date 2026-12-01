@@ -2131,6 +2131,38 @@ export interface VisionLocateResult {
     locations: VisionLocation[];
 }
 /**
+ * Non-speech sound design from a description. Absent duration lets the model choose.
+ *
+ * @generated from protobuf message nimi.runtime.v1.SoundEffectGenerateScenarioSpec
+ */
+export interface SoundEffectGenerateScenarioSpec {
+    /**
+     * @generated from protobuf field: string prompt = 1
+     */
+    prompt: string;
+    /**
+     * @generated from protobuf field: optional double duration_seconds = 2
+     */
+    durationSeconds?: number;
+    /**
+     * @generated from protobuf field: bool loop = 3
+     */
+    loop: boolean;
+    /**
+     * @generated from protobuf field: optional double prompt_influence = 4
+     */
+    promptInfluence?: number;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.SoundEffectGenerateResult
+ */
+export interface SoundEffectGenerateResult {
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.ScenarioArtifact artifacts = 1
+     */
+    artifacts: ScenarioArtifact[];
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.ScenarioSpec
  */
 export interface ScenarioSpec {
@@ -2263,6 +2295,12 @@ export interface ScenarioSpec {
          * @generated from protobuf field: nimi.runtime.v1.TextRerankScenarioSpec text_rerank = 23
          */
         textRerank: TextRerankScenarioSpec;
+    } | {
+        oneofKind: "soundEffectGenerate";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate = 24
+         */
+        soundEffectGenerate: SoundEffectGenerateScenarioSpec;
     } | {
         oneofKind: undefined;
     };
@@ -2852,6 +2890,12 @@ export interface ScenarioOutput {
          * @generated from protobuf field: nimi.runtime.v1.TextRerankOutput text_rerank = 19
          */
         textRerank: TextRerankOutput;
+    } | {
+        oneofKind: "soundEffectGenerate";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.SoundEffectGenerateResult sound_effect_generate = 20
+         */
+        soundEffectGenerate: SoundEffectGenerateResult;
     } | {
         oneofKind: undefined;
     };
@@ -3650,6 +3694,12 @@ export interface SubmitLocalAppScenarioJobRequest {
          * @generated from protobuf field: nimi.runtime.v1.MediaUpscaleScenarioSpec video_upscale = 21
          */
         videoUpscale: MediaUpscaleScenarioSpec;
+    } | {
+        oneofKind: "soundEffectGenerate";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate = 23
+         */
+        soundEffectGenerate: SoundEffectGenerateScenarioSpec;
     } | {
         oneofKind: undefined;
     };
@@ -5374,7 +5424,11 @@ export enum Modal {
     /**
      * @generated from protobuf enum value: MODAL_VISION = 9;
      */
-    VISION = 9
+    VISION = 9,
+    /**
+     * @generated from protobuf enum value: MODAL_SOUND_EFFECT = 10;
+     */
+    SOUND_EFFECT = 10
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.ScenarioType
@@ -5467,7 +5521,11 @@ export enum ScenarioType {
     /**
      * @generated from protobuf enum value: SCENARIO_TYPE_TEXT_RERANK = 23;
      */
-    TEXT_RERANK = 23
+    TEXT_RERANK = 23,
+    /**
+     * @generated from protobuf enum value: SCENARIO_TYPE_SOUND_EFFECT_GENERATE = 24;
+     */
+    SOUND_EFFECT_GENERATE = 24
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.ExecutionMode
@@ -12821,6 +12879,122 @@ class VisionLocateResult$Type extends MessageType<VisionLocateResult> {
  */
 export const VisionLocateResult = new VisionLocateResult$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class SoundEffectGenerateScenarioSpec$Type extends MessageType<SoundEffectGenerateScenarioSpec> {
+    constructor() {
+        super("nimi.runtime.v1.SoundEffectGenerateScenarioSpec", [
+            { no: 1, name: "prompt", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "duration_seconds", kind: "scalar", opt: true, T: 1 /*ScalarType.DOUBLE*/ },
+            { no: 3, name: "loop", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 4, name: "prompt_influence", kind: "scalar", opt: true, T: 1 /*ScalarType.DOUBLE*/ }
+        ]);
+    }
+    create(value?: PartialMessage<SoundEffectGenerateScenarioSpec>): SoundEffectGenerateScenarioSpec {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.prompt = "";
+        message.loop = false;
+        if (value !== undefined)
+            reflectionMergePartial<SoundEffectGenerateScenarioSpec>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SoundEffectGenerateScenarioSpec): SoundEffectGenerateScenarioSpec {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string prompt */ 1:
+                    message.prompt = reader.string();
+                    break;
+                case /* optional double duration_seconds */ 2:
+                    message.durationSeconds = reader.double();
+                    break;
+                case /* bool loop */ 3:
+                    message.loop = reader.bool();
+                    break;
+                case /* optional double prompt_influence */ 4:
+                    message.promptInfluence = reader.double();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SoundEffectGenerateScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string prompt = 1; */
+        if (message.prompt !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.prompt);
+        /* optional double duration_seconds = 2; */
+        if (message.durationSeconds !== undefined)
+            writer.tag(2, WireType.Bit64).double(message.durationSeconds);
+        /* bool loop = 3; */
+        if (message.loop !== false)
+            writer.tag(3, WireType.Varint).bool(message.loop);
+        /* optional double prompt_influence = 4; */
+        if (message.promptInfluence !== undefined)
+            writer.tag(4, WireType.Bit64).double(message.promptInfluence);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SoundEffectGenerateScenarioSpec
+ */
+export const SoundEffectGenerateScenarioSpec = new SoundEffectGenerateScenarioSpec$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SoundEffectGenerateResult$Type extends MessageType<SoundEffectGenerateResult> {
+    constructor() {
+        super("nimi.runtime.v1.SoundEffectGenerateResult", [
+            { no: 1, name: "artifacts", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => ScenarioArtifact }
+        ]);
+    }
+    create(value?: PartialMessage<SoundEffectGenerateResult>): SoundEffectGenerateResult {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.artifacts = [];
+        if (value !== undefined)
+            reflectionMergePartial<SoundEffectGenerateResult>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SoundEffectGenerateResult): SoundEffectGenerateResult {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.ScenarioArtifact artifacts */ 1:
+                    message.artifacts.push(ScenarioArtifact.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SoundEffectGenerateResult, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.ScenarioArtifact artifacts = 1; */
+        for (let i = 0; i < message.artifacts.length; i++)
+            ScenarioArtifact.internalBinaryWrite(message.artifacts[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SoundEffectGenerateResult
+ */
+export const SoundEffectGenerateResult = new SoundEffectGenerateResult$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
     constructor() {
         super("nimi.runtime.v1.ScenarioSpec", [
@@ -12844,7 +13018,8 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
             { no: 20, name: "audio_speaker_embed", kind: "message", oneof: "spec", T: () => AudioSpeakerEmbedScenarioSpec },
             { no: 21, name: "image_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
             { no: 22, name: "video_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
-            { no: 23, name: "text_rerank", kind: "message", oneof: "spec", T: () => TextRerankScenarioSpec }
+            { no: 23, name: "text_rerank", kind: "message", oneof: "spec", T: () => TextRerankScenarioSpec },
+            { no: 24, name: "sound_effect_generate", kind: "message", oneof: "spec", T: () => SoundEffectGenerateScenarioSpec }
         ]);
     }
     create(value?: PartialMessage<ScenarioSpec>): ScenarioSpec {
@@ -12985,6 +13160,12 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
                         textRerank: TextRerankScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).textRerank)
                     };
                     break;
+                case /* nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate */ 24:
+                    message.spec = {
+                        oneofKind: "soundEffectGenerate",
+                        soundEffectGenerate: SoundEffectGenerateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).soundEffectGenerate)
+                    };
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -13060,6 +13241,9 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
         /* nimi.runtime.v1.TextRerankScenarioSpec text_rerank = 23; */
         if (message.spec.oneofKind === "textRerank")
             TextRerankScenarioSpec.internalBinaryWrite(message.spec.textRerank, writer.tag(23, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate = 24; */
+        if (message.spec.oneofKind === "soundEffectGenerate")
+            SoundEffectGenerateScenarioSpec.internalBinaryWrite(message.spec.soundEffectGenerate, writer.tag(24, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -14692,7 +14876,8 @@ class ScenarioOutput$Type extends MessageType<ScenarioOutput> {
             { no: 16, name: "audio_speaker_embed", kind: "message", oneof: "output", T: () => AudioSpeakerEmbedResult },
             { no: 17, name: "image_upscale", kind: "message", oneof: "output", T: () => MediaUpscaleResult },
             { no: 18, name: "video_upscale", kind: "message", oneof: "output", T: () => MediaUpscaleResult },
-            { no: 19, name: "text_rerank", kind: "message", oneof: "output", T: () => TextRerankOutput }
+            { no: 19, name: "text_rerank", kind: "message", oneof: "output", T: () => TextRerankOutput },
+            { no: 20, name: "sound_effect_generate", kind: "message", oneof: "output", T: () => SoundEffectGenerateResult }
         ]);
     }
     create(value?: PartialMessage<ScenarioOutput>): ScenarioOutput {
@@ -14821,6 +15006,12 @@ class ScenarioOutput$Type extends MessageType<ScenarioOutput> {
                         textRerank: TextRerankOutput.internalBinaryRead(reader, reader.uint32(), options, (message.output as any).textRerank)
                     };
                     break;
+                case /* nimi.runtime.v1.SoundEffectGenerateResult sound_effect_generate */ 20:
+                    message.output = {
+                        oneofKind: "soundEffectGenerate",
+                        soundEffectGenerate: SoundEffectGenerateResult.internalBinaryRead(reader, reader.uint32(), options, (message.output as any).soundEffectGenerate)
+                    };
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -14890,6 +15081,9 @@ class ScenarioOutput$Type extends MessageType<ScenarioOutput> {
         /* nimi.runtime.v1.TextRerankOutput text_rerank = 19; */
         if (message.output.oneofKind === "textRerank")
             TextRerankOutput.internalBinaryWrite(message.output.textRerank, writer.tag(19, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.SoundEffectGenerateResult sound_effect_generate = 20; */
+        if (message.output.oneofKind === "soundEffectGenerate")
+            SoundEffectGenerateResult.internalBinaryWrite(message.output.soundEffectGenerate, writer.tag(20, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -16602,6 +16796,7 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
             { no: 19, name: "audio_speaker_embed", kind: "message", oneof: "spec", T: () => AudioSpeakerEmbedScenarioSpec },
             { no: 20, name: "image_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
             { no: 21, name: "video_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
+            { no: 23, name: "sound_effect_generate", kind: "message", oneof: "spec", T: () => SoundEffectGenerateScenarioSpec },
             { no: 9, name: "timeout_ms", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
             { no: 16, name: "client_submission_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 22, name: "config_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
@@ -16724,6 +16919,12 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
                         videoUpscale: MediaUpscaleScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).videoUpscale)
                     };
                     break;
+                case /* nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate */ 23:
+                    message.spec = {
+                        oneofKind: "soundEffectGenerate",
+                        soundEffectGenerate: SoundEffectGenerateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).soundEffectGenerate)
+                    };
+                    break;
                 case /* int32 timeout_ms = 9 [deprecated = true] */ 9:
                     message.timeoutMs = reader.int32();
                     break;
@@ -16805,6 +17006,9 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
         /* string config_ref = 22; */
         if (message.configRef !== "")
             writer.tag(22, WireType.LengthDelimited).string(message.configRef);
+        /* nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate = 23; */
+        if (message.spec.oneofKind === "soundEffectGenerate")
+            SoundEffectGenerateScenarioSpec.internalBinaryWrite(message.spec.soundEffectGenerate, writer.tag(23, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

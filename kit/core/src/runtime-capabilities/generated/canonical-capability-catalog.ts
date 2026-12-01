@@ -102,6 +102,29 @@ export const CANONICAL_CAPABILITY_CATALOG: ReadonlyArray<CanonicalCapabilityDesc
     }),
   }),
   Object.freeze({
+    capabilityId: 'audio.sound_effect.generate',
+    section: 'music',
+    editorKind: null,
+    sourceRef: Object.freeze({
+      table: 'provider-capabilities',
+      capability: 'audio.sound_effect.generate',
+    }),
+    additionalRuntimeTables: Object.freeze([]),
+    i18nKeys: Object.freeze({
+      title: 'AIConfig.capability.soundEffectGenerate.title',
+      subtitle: 'AIConfig.capability.soundEffectGenerate.subtitle',
+      detail: 'AIConfig.capability.soundEffectGenerate.detail',
+    }),
+    runtimeEvidenceClass: 'job',
+    governance: Object.freeze({
+      owner: 'runtime-audio-route',
+      dataMovement: 'cloud-by-selected-route',
+      retention: 'runtime-artifact-policy',
+      revocation: 'route-or-artifact-owner',
+      auditSource: 'runtime-scenario-job-evidence',
+    }),
+  }),
+  Object.freeze({
     capabilityId: 'audio.speaker.embed',
     section: 'stt',
     editorKind: null,

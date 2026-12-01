@@ -327,6 +327,10 @@
         "label": "声音创建",
         "description": "选择此 App 如何创建可复用的声音。"
       },
+      "soundEffectGenerate": {
+        "label": "音效生成",
+        "description": "根据描述生成音效，可指定时长或生成可循环播放的声音。"
+      },
       "worldGenerate": {
         "label": "世界生成",
         "description": "选择此 App 如何生成世界。"

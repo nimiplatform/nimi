@@ -6,34 +6,35 @@ import (
 )
 
 const (
-	TextGenerate      = "text.generate"
-	FeatureInputImage = "input.image"
-	FeatureInputMask  = "input.mask"
-	FeatureInputAudio = "input.audio"
-	FeatureInputText  = "input.text"
-	FeatureInputVideo = "input.video"
-	FeatureInputPDF   = "input.pdf"
-	TextEmbed         = "text.embed"
-	TextAnnotate      = "text.annotate"
-	TextDecide        = "text.decide"
-	TextRerank        = "text.rerank"
-	ImageGenerate     = "image.generate"
-	VideoGenerate     = "video.generate"
-	WorldGenerate     = "world.generate"
-	AudioSynthesize   = "audio.synthesize"
-	AudioTranscribe   = "audio.transcribe"
-	AudioSeparate     = "audio.separate"
-	AudioSpeakerEmbed = "audio.speaker.embed"
-	VoiceCreate       = "voice.create"
-	MusicGenerate     = "music.generate"
-	MusicTranscribe   = "music.transcribe"
-	AudioVoiceConvert = "audio.voice.convert"
-	RealtimeInteract  = "realtime.interact"
-	VisionLocate      = "vision.locate"
-	ImageFaceSwap     = "image.face_swap"
-	VideoFaceSwap     = "video.face_swap"
-	ImageUpscale      = "image.upscale"
-	VideoUpscale      = "video.upscale"
+	TextGenerate        = "text.generate"
+	FeatureInputImage   = "input.image"
+	FeatureInputMask    = "input.mask"
+	FeatureInputAudio   = "input.audio"
+	FeatureInputText    = "input.text"
+	FeatureInputVideo   = "input.video"
+	FeatureInputPDF     = "input.pdf"
+	TextEmbed           = "text.embed"
+	TextAnnotate        = "text.annotate"
+	TextDecide          = "text.decide"
+	TextRerank          = "text.rerank"
+	ImageGenerate       = "image.generate"
+	VideoGenerate       = "video.generate"
+	SoundEffectGenerate = "audio.sound_effect.generate"
+	WorldGenerate       = "world.generate"
+	AudioSynthesize     = "audio.synthesize"
+	AudioTranscribe     = "audio.transcribe"
+	AudioSeparate       = "audio.separate"
+	AudioSpeakerEmbed   = "audio.speaker.embed"
+	VoiceCreate         = "voice.create"
+	MusicGenerate       = "music.generate"
+	MusicTranscribe     = "music.transcribe"
+	AudioVoiceConvert   = "audio.voice.convert"
+	RealtimeInteract    = "realtime.interact"
+	VisionLocate        = "vision.locate"
+	ImageFaceSwap       = "image.face_swap"
+	VideoFaceSwap       = "video.face_swap"
+	ImageUpscale        = "image.upscale"
+	VideoUpscale        = "video.upscale"
 )
 
 var ErrUnknownCatalogCapability = errors.New("unknown catalog capability")
@@ -57,6 +58,7 @@ var canonicalCatalog = []string{
 	WorldGenerate,
 	MusicTranscribe,
 	AudioVoiceConvert,
+	SoundEffectGenerate,
 	MusicGenerate,
 	RealtimeInteract,
 	VisionLocate,

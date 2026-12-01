@@ -3,6 +3,7 @@ import type { ModelConfigCopy } from './types.js';
 const ENGLISH_CAPABILITY_DESCRIPTIONS: Readonly<Record<string, string>> = Object.freeze({
   'audio.separate': 'Separate vocals from background audio while preserving timing.',
   'audio.speaker.embed': 'Extract comparable speaker representations from short audio.',
+  'audio.sound_effect.generate': 'Create a sound effect from a description.',
   'audio.synthesize': 'Turn text into speech using an on-device or cloud model.',
   'audio.transcribe': 'Turn speech into text using an on-device or cloud model.',
   'audio.voice.convert': 'Retarget a singing performance to another voice.',
@@ -28,6 +29,7 @@ const ENGLISH_CAPABILITY_DESCRIPTIONS: Readonly<Record<string, string>> = Object
 const CHINESE_CAPABILITY_LABELS: Readonly<Record<string, string>> = Object.freeze({
   'audio.separate': '人声与背景分离',
   'audio.speaker.embed': '说话人特征',
+  'audio.sound_effect.generate': '音效生成',
   'audio.synthesize': '语音合成',
   'audio.transcribe': '语音转写',
   'audio.voice.convert': '声音转换',
@@ -53,6 +55,7 @@ const CHINESE_CAPABILITY_LABELS: Readonly<Record<string, string>> = Object.freez
 const CHINESE_CAPABILITY_DESCRIPTIONS: Readonly<Record<string, string>> = Object.freeze({
   'audio.separate': '分离人声与背景音，并保留原有时间轴。',
   'audio.speaker.embed': '从短音频提取可比较的说话人特征向量。',
+  'audio.sound_effect.generate': '按描述生成环境声或可循环播放的音效。',
   'audio.synthesize': '选择用于将文本转换为语音的本机或云端模型。',
   'audio.transcribe': '选择用于将语音转换为文本的本机或云端模型。',
   'audio.voice.convert': '将演唱转换为另一种声音。',

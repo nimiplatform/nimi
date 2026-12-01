@@ -2753,6 +2753,7 @@ function validateScenarioJob(value: unknown): NimiElectronLocalAppRecord {
     'speech-transcribe', 'text-annotate', 'audio-speaker-embed', 'audio-separate',
     'voice-create',
     'music-generate', 'music-transcribe', 'audio-voice-convert',
+    'sound-effect-generate',
     'world-generate',
   ];
   const statuses = ['submitted', 'queued', 'running', 'completed', 'failed', 'canceled', 'timeout'];

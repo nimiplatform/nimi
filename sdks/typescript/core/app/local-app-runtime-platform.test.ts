@@ -2770,6 +2770,21 @@ test('typed transcription timing and no-speech survive the Local App and Runtime
   await assert.rejects(() => client.ai.scenarioJobs.get('transcribed-1'));
 });
 
+test('completed sound effect exposes the owned audio in the typed Runtime result', async () => {
+  const base = standardShell([]);
+  const artifact = { artifactId: 'effect-audio', mimeType: 'audio/mpeg', bytes: new Uint8Array(), sizeBytes: 4000,
+    sha256: 'a'.repeat(64), durationMs: 250, width: 0, height: 0, sampleRateHz: 44100, channels: 2 };
+  const job = { jobId: 'effect-job', scenarioType: 'sound-effect-generate', status: 'completed', progressPercent: 100,
+    progressCurrentStep: 1, progressTotalSteps: 1, reasonCode: '', reasonDetail: '', artifacts: [artifact],
+    traceId: 'trace', createdAt: null, updatedAt: null, transcriptionText: '' };
+  const client = createNimiLocalAppClient({ standardShell: { ...base, ai: { ...base.ai, scenarioJobs: {
+    ...base.ai.scenarioJobs, async get() { return { job, asset: null, voiceReference: null }; },
+  } } } });
+  const result = await createNimiLocalAppRuntimeScenarioJobClient(client.ai).getScenarioArtifacts({ jobId: job.jobId });
+  assert.equal(result.artifacts[0]?.artifactId, artifact.artifactId);
+  assert.deepEqual(result.output?.output, { oneofKind: 'soundEffectGenerate', soundEffectGenerate: { artifacts: result.artifacts } });
+});
+
 test('large separation input reaches the carrier at the declared 32 MiB limit', async () => {
   const base = standardShell([]);
   const boundary = new Error('carrier intentionally refuses inference');

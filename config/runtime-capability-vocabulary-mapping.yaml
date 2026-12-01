@@ -16,6 +16,7 @@ entries:
   - audio.synthesize
   - audio.transcribe
   - audio.separate
+  - audio.sound_effect.generate
   - music.generate
   - music.transcribe
   - audio.voice.convert
@@ -55,6 +56,7 @@ entries:
   - canonical_only_1
   - canonical_only_2
   - canonical_only_3
+  - canonical_only_4
   - huggingface_inference_1
   - huggingface_inference_2
   - huggingface_inference_3
@@ -89,6 +91,7 @@ canonical_tokens:
   - audio.synthesize
   - audio.transcribe
   - audio.separate
+  - audio.sound_effect.generate
   - music.generate
   - music.transcribe
   - audio.voice.convert
@@ -189,6 +192,8 @@ canonical_only:
     note: Voice creation requires an orchestrated pipeline; no separate Phase 1 local manifest token exists
   - canonical_token: world.generate
     note: Explorable world generation remains provider-routed; no Phase 1 local manifest token exists
+  - canonical_token: audio.sound_effect.generate
+    note: Prompted sound effects use the selected cloud implementation.
   - canonical_token: text.rerank
     note: Document reranking uses the selected cloud implementation.
 

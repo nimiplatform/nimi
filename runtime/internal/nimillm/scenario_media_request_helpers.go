@@ -21,6 +21,8 @@ func scenarioModal(req *runtimev1.SubmitScenarioJobRequest) runtimev1.Modal {
 		return runtimev1.Modal_MODAL_STT
 	case runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE:
 		return runtimev1.Modal_MODAL_MUSIC
+	case runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE:
+		return runtimev1.Modal_MODAL_SOUND_EFFECT
 	case runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE:
 		return runtimev1.Modal_MODAL_WORLD
 	default:

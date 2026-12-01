@@ -10,6 +10,8 @@ Retires three always-failing `RuntimeLocalService` first-run Product Control RPC
 
 Protected scenario execution accepts a query and ordered candidate documents with `text-rerank`. Each result retains its input index and relevance score. Select a supported `text.rerank` route in AIConfig.
 
+For generated sound effects, select an `audio.sound_effect.generate` route in AIConfig and submit a `sound-effect-generate` Job. Read the completed audio artifact with the same App client.
+
 ## 0.24.0-rc.15 — Ordered image references
 
 Image generation accepts two to fourteen ordered, App-owned image artifact IDs in `referenceImageArtifactIds`. Upload each reference with the active client and pass the IDs in composition order. Use a matching Runtime and Kit native carrier. Single-reference requests keep their existing field. Exact driver support and limits apply.

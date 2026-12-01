@@ -53,6 +53,8 @@ func (r *Resolver) SupportsScenarioForSubject(subjectUserID string, providerType
 	// @nimi-authority: rule.nimi.runtime.ai-provider.music-generation
 	case runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE:
 		return hasAny(aicapabilities.MusicGenerate), nil
+	case runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE:
+		return hasAny(aicapabilities.SoundEffectGenerate), nil
 	case runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE:
 		return hasAny(aicapabilities.WorldGenerate), nil
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE:

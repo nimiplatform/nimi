@@ -1553,6 +1553,13 @@ function assertScenarioSpec(value: unknown, command: string, execute: boolean): 
       try { validateNimiLocalAppVoiceConvertSpec(value); } catch { throw invalidPayload(command, 'Voice conversion input is invalid'); }
       return;
     case 'music-generate': validateMusicSpec(value, command); return;
+    case 'sound-effect-generate':
+      assertAllowedKeys(value, ['type', 'prompt', 'durationSeconds', 'loop', 'promptInfluence'], ['type', 'prompt'], command);
+      requiredUtf8Text(value.prompt, 'prompt', command, 16 * 1024);
+      if (value.durationSeconds !== undefined) boundedFiniteNumber(value.durationSeconds, 'durationSeconds', command, Number.MIN_VALUE, 600);
+      if (value.promptInfluence !== undefined) boundedFiniteNumber(value.promptInfluence, 'promptInfluence', command, 0, 1);
+      if (value.loop !== undefined && typeof value.loop !== 'boolean') throw invalidPayload(command, 'Invalid loop intent');
+      return;
     case 'world-generate':
       assertAllowedKeys(value, ['type', 'prompt', 'displayName', 'image'], ['type', 'displayName'], command);
       optionalExactText(value.prompt, 'prompt', command, 32 * 1024);

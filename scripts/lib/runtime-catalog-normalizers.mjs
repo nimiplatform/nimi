@@ -6,6 +6,7 @@ const canonicalModelCapabilities = new Set([
   'image.generate',
   'vision.locate',
   'video.generate',
+  'audio.sound_effect.generate',
   'world.generate',
   'audio.synthesize',
   'audio.transcribe',

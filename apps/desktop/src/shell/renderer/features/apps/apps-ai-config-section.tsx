@@ -59,6 +59,10 @@ export const CAPABILITY_COPY_KEYS: Readonly<Record<string, {
     label: 'Apps.aiConfig.capability.textAnnotate.label',
     description: 'Apps.aiConfig.capability.textAnnotate.description',
   },
+  'audio.sound_effect.generate': {
+    label: 'Apps.aiConfig.capability.soundEffectGenerate.label',
+    description: 'Apps.aiConfig.capability.soundEffectGenerate.description',
+  },
   'text.rerank': {
     label: 'Apps.aiConfig.capability.textRerank.label',
     description: 'Apps.aiConfig.capability.textRerank.description',

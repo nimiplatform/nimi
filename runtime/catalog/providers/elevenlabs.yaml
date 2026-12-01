@@ -67,6 +67,23 @@ models:
       - provider_voice_ref
       - voice_asset_id
       - preset_voice_id
+  - model_id: eleven_text_to_sound_v2
+    provider: elevenlabs
+    model_type: audio
+    updated_at: 2026-12-02
+    capabilities:
+      - audio.sound_effect.generate
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-03-10
+      notes: ElevenLabs public API docs expose request surfaces but not a stable per-model pricing schema.
+    source_ref:
+      url: https://elevenlabs.io/docs/api-reference/text-to-sound-effects/convert
+      retrieved_at: 2026-12-02
+      note: Text-conditioned single sound effect with optional duration, loop, and prompt influence.
   - model_id: music_v2
     provider: elevenlabs
     model_type: music

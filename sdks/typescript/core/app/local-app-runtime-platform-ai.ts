@@ -179,6 +179,7 @@ export type NimiLocalAppScenarioJobSpec =
   | { readonly type: 'image-upscale' | 'video-upscale'; readonly sourceArtifactId: string; readonly scale: 2 | 4; readonly seed?: number }
   | { readonly type: 'video-face-swap'; readonly referenceImageArtifactId: string; readonly targetVideoArtifactId: string; readonly noFacePolicy: 'fail' | 'preserve-frame' }
   | { readonly type: 'vision-locate'; readonly imageArtifactId: string; readonly query: string; readonly geometry: 'box' | 'point' }
+  | { readonly type: 'sound-effect-generate'; readonly prompt: string; readonly durationSeconds?: number; readonly loop?: boolean; readonly promptInfluence?: number }
   | { readonly type: 'world-generate'; readonly prompt?: string; readonly displayName: string; readonly image?: { readonly artifactId: string; readonly projection: 'ordinary' | 'equirectangular-360' } }
   | {
       readonly type: 'video-generate';
@@ -323,7 +324,7 @@ export type NimiLocalAppScenarioJob = {
 	readonly recoveryExpiresAt?: NimiLocalAppScenarioTimestamp;
   readonly videoFaceSwapSummary?: NimiLocalAppVideoFaceSwapSummary;
   readonly jobId: string;
-  readonly scenarioType: 'image-generate' | 'image-upscale' | 'video-upscale' | 'image-face-swap' | 'video-face-swap' | 'vision-locate' | 'video-generate' | 'speech-synthesize' | 'speech-transcribe' | 'text-annotate' | 'audio-speaker-embed' | 'audio-separate' | 'voice-create' | 'music-generate' | 'music-transcribe' | 'audio-voice-convert' | 'world-generate';
+  readonly scenarioType: 'image-generate' | 'image-upscale' | 'video-upscale' | 'image-face-swap' | 'video-face-swap' | 'vision-locate' | 'video-generate' | 'speech-synthesize' | 'speech-transcribe' | 'text-annotate' | 'audio-speaker-embed' | 'audio-separate' | 'voice-create' | 'music-generate' | 'music-transcribe' | 'audio-voice-convert' | 'sound-effect-generate' | 'world-generate';
   readonly status: 'submitted' | 'queued' | 'running' | 'completed' | 'failed' | 'canceled' | 'timeout';
   readonly progressPercent: number;
   readonly progressCurrentStep: number;
@@ -1129,6 +1130,14 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
     case 'music-generate':
       if (execute) invalidAIInput('music-generate is not a synchronous spec');
       validateNimiLocalAppMusicGenerateSpec(record);
+      break;
+    case 'sound-effect-generate':
+      if (execute) invalidAIInput('Sound effect generation requires a Job');
+      assertExactKeys(record, ['type', 'prompt', 'durationSeconds', 'loop', 'promptInfluence'], 'sound effect spec');
+      boundedContent(record.prompt, 'sound effect prompt', 16 * 1024);
+      if (record.durationSeconds !== undefined && !(typeof record.durationSeconds === 'number' && record.durationSeconds > 0 && record.durationSeconds <= 600)) invalidAIInput('Invalid sound effect duration');
+      if (record.promptInfluence !== undefined && !(typeof record.promptInfluence === 'number' && record.promptInfluence >= 0 && record.promptInfluence <= 1)) invalidAIInput('Invalid sound effect prompt influence');
+      if (record.loop !== undefined && typeof record.loop !== 'boolean') invalidAIInput('Invalid sound effect loop intent');
       break;
     case 'world-generate':
       if (execute) invalidAIInput('world-generate is not a synchronous spec');
@@ -2133,6 +2142,10 @@ function runtimeLocalJobSpec(
         oneofKind: 'musicGenerate',
         musicGenerate: runtimeMusicGenerateSpec(spec),
       };
+    case 'sound-effect-generate':
+      return { oneofKind: 'soundEffectGenerate', soundEffectGenerate: {
+        prompt: spec.prompt, durationSeconds: spec.durationSeconds, loop: spec.loop ?? false, promptInfluence: spec.promptInfluence,
+      } };
     case 'world-generate':
       return { oneofKind: 'worldGenerate', worldGenerate: { prompt: spec.prompt ?? '', displayName: spec.displayName, ...(spec.image ? { image: { artifactId: spec.image.artifactId, projection: spec.image.projection === 'ordinary' ? WorldImageProjection.ORDINARY : WorldImageProjection.EQUIRECTANGULAR_360 } } : {}) } };
   }
@@ -2362,6 +2375,7 @@ function runtimeScenarioTypeName(value: ScenarioType): NimiLocalAppScenarioJob['
     [ScenarioType.MUSIC_GENERATE]: 'music-generate',
     [ScenarioType.MUSIC_TRANSCRIBE]: 'music-transcribe',
     [ScenarioType.AUDIO_VOICE_CONVERT]: 'audio-voice-convert',
+    [ScenarioType.SOUND_EFFECT_GENERATE]: 'sound-effect-generate',
     [ScenarioType.WORLD_GENERATE]: 'world-generate',
   };
   return types[value] ?? localAppProjectionError('scenario Runtime type');
@@ -2442,7 +2456,7 @@ function localVoiceCreationSource(source: VoiceCreationSource): NimiLocalAppVoic
   return localAppProjectionError('voice asset creationSource');
 }
 
-const LOCAL_SCENARIO_TYPES = ['image-generate', 'image-upscale', 'video-upscale', 'image-face-swap', 'video-face-swap', 'vision-locate', 'video-generate', 'speech-synthesize', 'speech-transcribe', 'text-annotate', 'audio-speaker-embed', 'audio-separate', 'voice-create', 'music-generate', 'music-transcribe', 'audio-voice-convert', 'world-generate'] as const;
+const LOCAL_SCENARIO_TYPES = ['image-generate', 'image-upscale', 'video-upscale', 'image-face-swap', 'video-face-swap', 'vision-locate', 'video-generate', 'speech-synthesize', 'speech-transcribe', 'text-annotate', 'audio-speaker-embed', 'audio-separate', 'voice-create', 'music-generate', 'music-transcribe', 'audio-voice-convert', 'sound-effect-generate', 'world-generate'] as const;
 const LOCAL_JOB_STATUSES = ['submitted', 'queued', 'running', 'completed', 'failed', 'canceled', 'timeout'] as const;
 
 export function validateNimiLocalAppSpeakerEmbedSpec(value: unknown): Extract<NimiLocalAppScenarioJobSpec, { type: 'audio-speaker-embed' }> {
@@ -2581,6 +2595,9 @@ function localJobSpecFromRuntimeRequest(request: SubmitScenarioJobRequest): Nimi
     case 'musicGenerate':
       requireScenarioType(request, ScenarioType.MUSIC_GENERATE);
       return localMusicGenerateSpec(spec.musicGenerate);
+    case 'soundEffectGenerate':
+      requireScenarioType(request, ScenarioType.SOUND_EFFECT_GENERATE);
+      return validateScenarioSpec({ type: 'sound-effect-generate', ...spec.soundEffectGenerate }, false);
     case 'worldGenerate':
       requireScenarioType(request, ScenarioType.WORLD_GENERATE);
       if (spec.worldGenerate.tags.length > 0 || spec.worldGenerate.seed !== '0') return adapterInputError('Local App worlds do not accept tags or seed');
@@ -2728,6 +2745,7 @@ function runtimeOutput(type: NimiLocalAppScenarioJob['scenarioType'], artifacts:
     case 'image-generate': return { output: { oneofKind: 'imageGenerate', imageGenerate: { artifacts } } };
     case 'video-generate': return { output: { oneofKind: 'videoGenerate', videoGenerate: { artifacts } } };
     case 'speech-synthesize': return { output: { oneofKind: 'speechSynthesize', speechSynthesize: { artifacts } } };
+    case 'sound-effect-generate': return { output: { oneofKind: 'soundEffectGenerate', soundEffectGenerate: { artifacts } } };
     case 'speech-transcribe': {
       if ((!transcriptionText.trim() && transcription?.status !== 'no-speech') || utf8Length(transcriptionText) > (1 << 20)) localAppProjectionError('speech transcription text');
       return { output: { oneofKind: 'speechTranscribe', speechTranscribe: { text: transcriptionText, artifacts, transcription: runtimeTranscriptionFromLocal(transcription) } } };
@@ -2745,7 +2763,7 @@ function runtimeOutput(type: NimiLocalAppScenarioJob['scenarioType'], artifacts:
 function runtimeScenarioType(type: NimiLocalAppScenarioJob['scenarioType']): ScenarioType {
   if (type === 'image-upscale') return ScenarioType.IMAGE_UPSCALE;
   if (type === 'video-upscale') return ScenarioType.VIDEO_UPSCALE;
-  return ({ 'image-generate': ScenarioType.IMAGE_GENERATE, 'image-face-swap': ScenarioType.IMAGE_FACE_SWAP, 'video-face-swap': ScenarioType.VIDEO_FACE_SWAP, 'vision-locate': ScenarioType.VISION_LOCATE, 'video-generate': ScenarioType.VIDEO_GENERATE, 'speech-synthesize': ScenarioType.SPEECH_SYNTHESIZE, 'speech-transcribe': ScenarioType.SPEECH_TRANSCRIBE, 'text-annotate': ScenarioType.TEXT_ANNOTATE, 'audio-speaker-embed': ScenarioType.AUDIO_SPEAKER_EMBED, 'audio-separate': ScenarioType.AUDIO_SEPARATE, 'voice-create': ScenarioType.VOICE_CREATE, 'music-generate': ScenarioType.MUSIC_GENERATE, 'music-transcribe': ScenarioType.MUSIC_TRANSCRIBE, 'audio-voice-convert': ScenarioType.AUDIO_VOICE_CONVERT, 'world-generate': ScenarioType.WORLD_GENERATE })[type];
+  return ({ 'image-generate': ScenarioType.IMAGE_GENERATE, 'image-face-swap': ScenarioType.IMAGE_FACE_SWAP, 'video-face-swap': ScenarioType.VIDEO_FACE_SWAP, 'vision-locate': ScenarioType.VISION_LOCATE, 'video-generate': ScenarioType.VIDEO_GENERATE, 'speech-synthesize': ScenarioType.SPEECH_SYNTHESIZE, 'speech-transcribe': ScenarioType.SPEECH_TRANSCRIBE, 'text-annotate': ScenarioType.TEXT_ANNOTATE, 'audio-speaker-embed': ScenarioType.AUDIO_SPEAKER_EMBED, 'audio-separate': ScenarioType.AUDIO_SEPARATE, 'voice-create': ScenarioType.VOICE_CREATE, 'music-generate': ScenarioType.MUSIC_GENERATE, 'music-transcribe': ScenarioType.MUSIC_TRANSCRIBE, 'audio-voice-convert': ScenarioType.AUDIO_VOICE_CONVERT, 'sound-effect-generate': ScenarioType.SOUND_EFFECT_GENERATE, 'world-generate': ScenarioType.WORLD_GENERATE })[type];
 }
 
 function runtimeJobStatus(status: NimiLocalAppScenarioJob['status']): ScenarioJobStatus {

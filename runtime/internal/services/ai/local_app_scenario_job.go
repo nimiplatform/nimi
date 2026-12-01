@@ -275,6 +275,7 @@ func projectLocalAppScenarioJob(job *runtimev1.ScenarioJob) (*runtimev1.LocalApp
 		runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_TRANSCRIBE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_VOICE_CONVERT,
+		runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE:
 	default:
 		return invalid()
@@ -500,6 +501,11 @@ func validateLocalAppScenarioJobRequest(req *runtimev1.SubmitLocalAppScenarioJob
 			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, err
 		}
 		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextAnnotate{TextAnnotate: cloneTextAnnotationSpec(spec.TextAnnotate)}}, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE, nil
+	case *runtimev1.SubmitLocalAppScenarioJobRequest_SoundEffectGenerate:
+		if err := validateSoundEffectSpec(spec.SoundEffectGenerate); err != nil {
+			return nil, 0, err
+		}
+		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SoundEffectGenerate{SoundEffectGenerate: spec.SoundEffectGenerate}}, runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE, nil
 	case *runtimev1.SubmitLocalAppScenarioJobRequest_WorldGenerate:
 		world := spec.WorldGenerate
 		if world == nil || !localAppOptionalExactText(world.GetPrompt(), maxLocalAppScenarioPromptBytes) ||

@@ -84,6 +84,8 @@ func scenarioTargetCapability(scenarioType runtimev1.ScenarioType) string {
 		return "music.transcribe"
 	case runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_VOICE_CONVERT:
 		return "audio.voice.convert"
+	case runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE:
+		return "audio.sound_effect.generate"
 	case runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE:
 		return "world.generate"
 	default:

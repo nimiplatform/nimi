@@ -84,6 +84,8 @@ func buildScenarioOutputFromArtifacts(
 		return &runtimev1.ScenarioOutput{
 			Output: &runtimev1.ScenarioOutput_AudioSeparate{AudioSeparate: &runtimev1.AudioSeparateResult{Artifacts: clonedArtifacts, Separation: job.GetAudioSeparation()}},
 		}
+	case runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE:
+		return &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_SoundEffectGenerate{SoundEffectGenerate: &runtimev1.SoundEffectGenerateResult{Artifacts: clonedArtifacts}}}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE:
 		return &runtimev1.ScenarioOutput{
 			Output: &runtimev1.ScenarioOutput_WorldGenerate{

@@ -31,6 +31,10 @@ sources:
     url: https://api.elevenlabs.io/openapi.json
     retrieved_at: 2026-11-04
     note: Native text-to-speech model_id, voice reference and format enum; WAV is wav_rate, PCM is pcm_rate, and Ogg Opus uses opus_48000_bitrate.
+  - source_id: elevenlabs_sound_effects
+    url: https://elevenlabs.io/docs/api-reference/text-to-sound-effects/convert
+    retrieved_at: 2026-12-02
+    note: Text-conditioned single sound effect with optional duration, loop, and prompt influence.
   - source_id: elevenlabs_music_v2
     url: https://elevenlabs.io/docs/api-reference/music/compose
     retrieved_at: 2026-10-02
@@ -125,6 +129,11 @@ models:
         audio_formats: [mp3, pcm, ogg, wav]
         supports_language: true
     source_ids: [elevenlabs_v4_models, elevenlabs_current_tts_openapi, elevenlabs_voices]
+  - model_id: eleven_text_to_sound_v2
+    model_type: audio
+    updated_at: 2026-12-02
+    capabilities: [audio.sound_effect.generate]
+    source_ids: [elevenlabs_sound_effects]
   - model_id: music_v2
     model_type: music
     updated_at: 2026-10-02

@@ -56,6 +56,7 @@ const (
 	CloudMediaAdapterGLMTask                 = "glm_task_adapter"
 	CloudMediaAdapterGLMNative               = "glm_native_adapter"
 	CloudMediaAdapterKimiChatMultimodal      = "kimi_chat_multimodal_adapter"
+	CloudMediaAdapterElevenLabsSoundEffect   = "elevenlabs_sound_effect_adapter"
 	CloudMediaAdapterElevenLabsMusic         = "elevenlabs_music_adapter"
 	CloudMediaAdapterElevenLabsNative        = "elevenlabs_native_adapter"
 	CloudMediaAdapterFishAudioNative         = "fish_audio_native_adapter"
@@ -564,6 +565,8 @@ func cloudMediaCapabilitySupported(record providerregistry.ProviderRecord, capab
 		return record.SupportsSTT
 	case "music.generate":
 		return record.SupportsMusic
+	case "audio.sound_effect.generate":
+		return record.SupportsSoundEffect
 	case "world.generate":
 		return (record.ID == "worldlabs" || record.ID == "spaitial")
 	case "voice.create":
@@ -819,6 +822,13 @@ func (d providerCloudMediaDriver) MapRequest(target CloudMediaTarget, request *r
 	if d.provider == "fish_audio" && target.capabilityContract == "audio.synthesize" && (target.providerModelID == "s2.1-pro" || target.providerModelID == "s2.1-pro-free") {
 		if err := validateFishS21Request(mapped, streamMode); err != nil {
 			return nil, err
+		}
+	}
+	if target.capabilityContract == "audio.sound_effect.generate" && d.provider == "elevenlabs" {
+		spec := mapped.GetSpec().GetSoundEffectGenerate()
+		if target.providerModelID != "eleven_text_to_sound_v2" || spec == nil || len(mapped.GetExtensions()) != 0 ||
+			(spec.DurationSeconds != nil && !(spec.GetDurationSeconds() >= 0.5 && spec.GetDurationSeconds() <= 30)) {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 		}
 	}
 	if d.provider == "elevenlabs" && target.capabilityContract == "music.generate" {
@@ -1082,6 +1092,8 @@ func scenarioCapabilityContract(scenarioType runtimev1.ScenarioType) string {
 		return "audio.transcribe"
 	case runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE:
 		return "music.generate"
+	case runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE:
+		return "audio.sound_effect.generate"
 	case runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE:
 		return "world.generate"
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE:
@@ -1219,6 +1231,9 @@ func cloudMediaAdapterFor(provider string, capability string) string {
 			return CloudMediaAdapterKimiChatMultimodal
 		}
 	case "elevenlabs":
+		if capability == "audio.sound_effect.generate" {
+			return CloudMediaAdapterElevenLabsSoundEffect
+		}
 		if capability == "music.generate" {
 			return CloudMediaAdapterElevenLabsMusic
 		}
@@ -1816,6 +1831,10 @@ func validateCloudMediaMappedRequest(request *runtimev1.SubmitScenarioJobRequest
 		spec := request.GetSpec().GetMusicGenerate()
 		if spec == nil || strings.TrimSpace(spec.GetPrompt()) == "" || spec.GetDurationSeconds() < 0 || spec.GetDurationSeconds() > 600 {
 			return cloudInvocationError(CloudInvocationFailureRequest, fmt.Errorf("music.generate request is invalid"))
+		}
+	case runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE:
+		if request.GetSpec().GetSoundEffectGenerate() == nil {
+			return cloudInvocationError(CloudInvocationFailureRequest, fmt.Errorf("missing sound effect input"))
 		}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE:
 		if request.GetSpec().GetWorldGenerate() == nil {

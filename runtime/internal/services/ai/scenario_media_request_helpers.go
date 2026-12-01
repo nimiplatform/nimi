@@ -117,6 +117,8 @@ func validateSubmitScenarioAsyncJobRequest(req *runtimev1.SubmitScenarioJobReque
 		}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SEPARATE:
 		return validateAudioSeparateScenarioSpec(req.GetSpec().GetAudioSeparate())
+	case runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE:
+		return validateSoundEffectSpec(req.GetSpec().GetSoundEffectGenerate())
 	case runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE:
 		spec := req.GetSpec().GetWorldGenerate()
 		if err := validateWorldGenerateScenarioSpec(spec); err != nil {
@@ -124,6 +126,20 @@ func validateSubmitScenarioAsyncJobRequest(req *runtimev1.SubmitScenarioJobReque
 		}
 	default:
 		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	}
+	return nil
+}
+
+// @nimi-authority: rule.nimi.runtime.ai-provider.sound-effect-generation
+func validateSoundEffectSpec(spec *runtimev1.SoundEffectGenerateScenarioSpec) error {
+	if spec == nil || strings.TrimSpace(spec.Prompt) == "" || len(spec.Prompt) > 16384 {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+	}
+	if d := spec.DurationSeconds; d != nil && !(*d > 0 && *d <= 600) {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+	}
+	if p := spec.PromptInfluence; p != nil && !(*p >= 0 && *p <= 1) {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
 	return nil
 }
