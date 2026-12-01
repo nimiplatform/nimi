@@ -17,6 +17,7 @@ import (
 
 type realmCharacterDiscoveryReader interface {
 	ListRealmCharacterSources(context.Context, string, string, string, uint32) (accountservice.RealmCharacterDiscoveryPage, error)
+	GetRealmCharacterSource(context.Context, string, accountservice.RealmSourceMaterializationSourceRefV3) (accountservice.RealmCharacterDiscoveryItem, error)
 }
 
 func (s *Service) SetRealmCharacterDiscoveryReader(reader realmCharacterDiscoveryReader) {
@@ -32,14 +33,32 @@ func (s *Service) ListLocalAppCharacterSources(ctx context.Context, req *runtime
 	if req == nil || hasRealmSourceMaterializationUnknownProtoV3(req) || len(req.Query) > 256 || len(req.Cursor) > 4096 || !utf8.ValidString(req.Query) || !utf8.ValidString(req.Cursor) || req.PageSize > 50 {
 		return nil, status.Error(codes.InvalidArgument, "Invalid character catalog query")
 	}
+	var exactRef *sourceMaterializationCharacterSourceRefV3
+	if req.SourceRef != nil {
+		ref, failure := sourceMaterializationRefFromProtoV3(req.SourceRef)
+		if failure != nil || req.Query != "" || req.Cursor != "" || req.PageSize != 0 {
+			return nil, status.Error(codes.InvalidArgument, "Invalid exact character query")
+		}
+		exactRef = &ref
+	}
 	if s.realmCharacterDiscovery == nil {
 		return nil, localAppConversationOwnerUnavailable()
 	}
-	size := req.PageSize
-	if size == 0 {
-		size = 20
+	var page accountservice.RealmCharacterDiscoveryPage
+	var err error
+	if exactRef != nil {
+		var item accountservice.RealmCharacterDiscoveryItem
+		item, err = s.realmCharacterDiscovery.GetRealmCharacterSource(ctx, decision.AccountID, accountRealmCharacterPublicAvatarSourceRef(*exactRef))
+		if err == nil {
+			page.Items = []accountservice.RealmCharacterDiscoveryItem{item}
+		}
+	} else {
+		size := req.PageSize
+		if size == 0 {
+			size = 20
+		}
+		page, err = s.realmCharacterDiscovery.ListRealmCharacterSources(ctx, decision.AccountID, req.Query, req.Cursor, size)
 	}
-	page, err := s.realmCharacterDiscovery.ListRealmCharacterSources(ctx, decision.AccountID, req.Query, req.Cursor, size)
 	if err != nil {
 		return nil, localAppConversationOwnerUnavailable()
 	}

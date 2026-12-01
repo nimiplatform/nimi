@@ -15,6 +15,15 @@ import (
 const realmCharacterPublicAvatarOperationID = "WorldPublicController_getCharacterSource"
 
 type realmCharacterPublicSourceProjection struct {
+	ID          string   `json:"id"`
+	DisplayName string   `json:"displayName"`
+	Summary     string   `json:"summary"`
+	Disposition string   `json:"disposition"`
+	Traits      []string `json:"traits"`
+	Topics      []string `json:"topics"`
+	Relation    struct {
+		State string `json:"state"`
+	} `json:"relation"`
 	WorldName          string   `json:"worldName"`
 	Role               *string  `json:"role"`
 	Tags               []string `json:"tags"`

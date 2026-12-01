@@ -34,6 +34,8 @@ message RemoteAccessSource {
   repeated string capability_contract_refs = 8;
   RemoteSourceAccessState state = 9;
   string pending_request_id = 10;
+  // Earliest expiry of this currently confirmable offer and its authorization.
+  google.protobuf.Timestamp pending_expires_at = 11;
 }
 
 message GetRemoteAccessStateRequest {}

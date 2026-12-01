@@ -731,7 +731,7 @@ func (s *Service) state(ctx context.Context, p protectedprincipal.Principal) (*r
 			}
 			rows[source.ClientId] = &runtimev1.RemoteAccessSource{ClientId: source.ClientId, AppId: source.AppId, DisplayName: source.DisplayName, Origin: source.Origin,
 				OfficialManager: source.Role == "official_manager", SourceRevision: uint64(source.SourceRevision), AppAccess: source.AppAccess, CapabilityContractRefs: source.CapabilityContractRefs,
-				State: runtimev1.RemoteSourceAccessState_REMOTE_SOURCE_ACCESS_STATE_PENDING, PendingRequestId: id}
+				State: runtimev1.RemoteSourceAccessState_REMOTE_SOURCE_ACCESS_STATE_PENDING, PendingRequestId: id, PendingExpiresAt: timestamppb.New(pending.deadline)}
 		}
 	}
 	s.mu.Unlock()

@@ -502,6 +502,8 @@ message ListLocalAppCharacterSourcesRequest {
   string query = 1;
   string cursor = 2;
   uint32 page_size = 3;
+  // An exact public handoff cannot be combined with catalog search or pagination.
+  CharacterSourceRefV3 source_ref = 4;
 }
 message ListLocalAppCharacterSourcesResponse {
   repeated LocalAppCharacterSource items = 1;

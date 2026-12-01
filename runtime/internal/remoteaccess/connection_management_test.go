@@ -5,11 +5,44 @@ import (
 	"testing"
 	"time"
 
+	realmv1 "github.com/nimiplatform/nimi/runtime/gen/realm/v1"
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/pion/webrtc/v4"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
+
+func TestManagerAccessProjectsOnlyLiveSourceConfirmationDeadline(t *testing.T) {
+	h := newRemoteAccessTestHarness(t)
+	h.login(t)
+	const bindingID = "14e92c91-d872-4a0e-9d72-4ea05bbea917"
+	h.prepareAndPromotePrimaryBinding(t, bindingID)
+	ctx := h.desktopPrincipalCtx(t)
+	if _, err := h.remoteSvc.SetRemoteAccessEnabled(ctx, &runtimev1.SetRemoteAccessEnabledRequest{ExpectedBindingId: bindingID, Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := h.remoteSvc.caller(ctx, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Minute)
+	offer := func(client string, expiry time.Time) pendingOffer {
+		return pendingOffer{offer: realmv1.RuntimeConnectionOfferDto{Context: &realmv1.RuntimeClientContextDto{
+			Source: &realmv1.RuntimeClientSourceDto{ClientId: client, AppId: "sample.garden", SourceRevision: 3},
+		}}, deadline: expiry}
+	}
+	h.remoteSvc.run = &hostRun{scope: localappkernel.RemoteAccessScope{RealmEnvironmentID: p.RealmEnvironment, AccountID: p.AccountID, BindingID: bindingID},
+		pending: map[string]pendingOffer{"current": offer("web.garden", deadline), "expired": offer("web.expired", time.Now().Add(-time.Minute))}}
+	defer func() { h.remoteSvc.run = nil }()
+	projection, err := h.remoteSvc.GetRemoteAccessState(ctx, &runtimev1.GetRemoteAccessStateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(projection.Sources) != 1 || projection.Sources[0].PendingRequestId != "current" || !projection.Sources[0].GetPendingExpiresAt().AsTime().Equal(deadline) {
+		t.Fatalf("expected the current offer and its exact expiration, got %+v", projection.Sources)
+	}
+}
 
 func managementPeer(t *testing.T, scope localappkernel.RemoteAccessScope, generation uint64) *Peer {
 	t.Helper()

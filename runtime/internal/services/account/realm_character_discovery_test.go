@@ -344,3 +344,100 @@ func TestListRealmCharacterSourcesReadsCanonicalRealmCatalog(t *testing.T) {
 		t.Fatalf("unexpected catalog page: %+v", page)
 	}
 }
+
+func TestExactCharacterReadsOnlyTheSelectedPublicRevision(t *testing.T) {
+	source := realmCharacterPublicAvatarTestSourceRef()
+	expected, err := realmSourceMaterializationSourceRefJSON(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/world/character-sources/public-projection" || r.Header.Get("Authorization") != "Bearer access-1" {
+			t.Errorf("unexpected exact-source request: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var body struct {
+			SourceRef json.RawMessage `json:"sourceRef"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+			return
+		}
+		captured, err := parseRealmCharacterDiscoverySourceRef(body.SourceRef)
+		if err != nil || captured.ID != source.ID {
+			t.Error("invalid submitted source")
+			return
+		}
+		card := map[string]any{"id": source.ID, "sourceRef": expected, "displayName": "Person", "summary": "Public source", "worldName": "World",
+			"relation": map[string]string{"state": "connected"}, "traits": []string{"Kind"}, "topics": []string{}}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(card)
+	}))
+	defer server.Close()
+	svc := newRealmUnaryHarnessService(t, server.URL)
+	completeLogin(t, svc)
+	item, err := svc.GetRealmCharacterSource(context.Background(), "acct-1", source)
+	if err != nil || item.DisplayName != "Person" || item.Connectable || len(item.Traits) != 1 || item.Traits[0] != "Kind" || item.Topics == nil || len(item.Topics) != 0 {
+		t.Fatalf("invalid exact source: %+v %v", item, err)
+	}
+	stale := source
+	stale.SourceHash = strings.Repeat("f", 64)
+	if _, err = svc.GetRealmCharacterSource(context.Background(), "acct-1", stale); err == nil {
+		t.Fatal("returned revision mismatch admitted")
+	}
+}
+
+func TestExactCharacterDefaultsOmittedOrNullTraitsAndTopicsToEmptySlices(t *testing.T) {
+	source := realmCharacterPublicAvatarTestSourceRef()
+	expected, err := realmSourceMaterializationSourceRefJSON(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		card map[string]any
+	}{
+		{
+			name: "omitted traits and topics",
+			card: map[string]any{
+				"id":          source.ID,
+				"sourceRef":   expected,
+				"displayName": "Person",
+				"summary":     "Public source",
+				"worldName":   "World",
+				"relation":    map[string]string{"state": "connectable"},
+			},
+		},
+		{
+			name: "null traits and topics",
+			card: map[string]any{
+				"id":          source.ID,
+				"sourceRef":   expected,
+				"displayName": "Person",
+				"summary":     "Public source",
+				"worldName":   "World",
+				"relation":    map[string]string{"state": "connectable"},
+				"traits":      nil,
+				"topics":      nil,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(tc.card)
+			}))
+			defer server.Close()
+			svc := newRealmUnaryHarnessService(t, server.URL)
+			completeLogin(t, svc)
+			item, err := svc.GetRealmCharacterSource(context.Background(), "acct-1", source)
+			if err != nil {
+				t.Fatalf("expected omitted/null traits and topics to default cleanly, got error: %v", err)
+			}
+			if !item.Connectable || item.Traits == nil || len(item.Traits) != 0 || item.Topics == nil || len(item.Topics) != 0 {
+				t.Fatalf("expected empty non-nil traits and topics slices, got %+v", item)
+			}
+		})
+	}
+}

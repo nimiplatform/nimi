@@ -35,21 +35,76 @@ func (s *Service) ListRealmCharacterSources(ctx context.Context, accountID, quer
 	if cursor != "" {
 		params["cursor"] = cursor
 	}
-	raw, err := s.readRealmCharacterDiscovery(ctx, accountID, realmUnaryRequestJSON{Query: params})
+	raw, err := s.readRealmCharacterDiscovery(ctx, accountID, "WorldPublicController_listCharacterCatalog", realmUnaryRequestJSON{Query: params})
 	if err != nil {
 		return RealmCharacterDiscoveryPage{}, err
 	}
 	return decodeRealmCharacterDiscovery(raw, int(pageSize))
 }
 
-func (s *Service) readRealmCharacterDiscovery(ctx context.Context, accountID string, request realmUnaryRequestJSON) (string, error) {
+func (s *Service) GetRealmCharacterSource(ctx context.Context, accountID string, ref RealmSourceMaterializationSourceRefV3) (RealmCharacterDiscoveryItem, error) {
+	expected, err := realmSourceMaterializationSourceRefJSON(ref)
+	if err != nil {
+		return RealmCharacterDiscoveryItem{}, err
+	}
+	body, err := json.Marshal(map[string]any{"sourceRef": expected})
+	if err != nil {
+		return RealmCharacterDiscoveryItem{}, err
+	}
+	raw, err := s.readRealmCharacterDiscovery(ctx, accountID, realmCharacterPublicAvatarOperationID, realmUnaryRequestJSON{Body: body})
+	if err != nil {
+		return RealmCharacterDiscoveryItem{}, err
+	}
+	card, err := decodeRealmCharacterPublicSource(raw, expected)
+	if err != nil {
+		return RealmCharacterDiscoveryItem{}, err
+	}
+	traits := card.Traits
+	if traits == nil {
+		traits = []string{}
+	}
+	topics := card.Topics
+	if topics == nil {
+		topics = []string{}
+	}
+	if card.ID != ref.ID || !text(card.DisplayName, true, 256) || !text(card.WorldName, true, 256) ||
+		!text(card.Summary, false, 16384) || !text(card.Disposition, false, 16384) ||
+		!oneOfText(card.Relation.State, "connectable", "connected", "unavailable") ||
+		len(traits) > 64 || len(topics) > 64 {
+		return RealmCharacterDiscoveryItem{}, fmt.Errorf("invalid exact public character projection")
+	}
+	for _, values := range [][]string{traits, topics} {
+		for _, value := range values {
+			if !text(value, true, 1024) {
+				return RealmCharacterDiscoveryItem{}, fmt.Errorf("invalid public character label")
+			}
+		}
+	}
+	avatar, err := projectRealmCharacterPublicAvatar(card)
+	if err != nil {
+		return RealmCharacterDiscoveryItem{}, err
+	}
+	return RealmCharacterDiscoveryItem{
+		SourceRef:   ref,
+		DisplayName: card.DisplayName,
+		Summary:     card.Summary,
+		WorldName:   card.WorldName,
+		AvatarURL:   avatar,
+		Disposition: card.Disposition,
+		Traits:      traits,
+		Topics:      topics,
+		Connectable: card.Relation.State == "connectable",
+	}, nil
+}
+
+func (s *Service) readRealmCharacterDiscovery(ctx context.Context, accountID, operationID string, request realmUnaryRequestJSON) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, realmUnaryDefaultTimeout)
 	defer cancel()
 	credential, err := s.captureRealmSourceMaterializationCredential(ctx, accountID)
 	if err != nil {
 		return "", err
 	}
-	operation, ok := realmBrokerOperations["WorldPublicController_listCharacterCatalog"]
+	operation, ok := realmBrokerOperations[operationID]
 	if !ok {
 		return "", fmt.Errorf("public character catalog unavailable")
 	}

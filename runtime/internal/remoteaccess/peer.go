@@ -26,6 +26,7 @@ const channelProtocol = "nimi-runtime-protobuf-v1"
 const chunkBytes = 16 << 10
 const maxMessageBytes = 33 << 20 // Existing 32 MiB inline content plus envelope allowance.
 const maxActiveCalls = 16
+const defaultDisconnectGrace = 4500 * time.Millisecond
 
 type PeerInfo struct {
 	Scope              localappkernel.RemoteAccessScope
@@ -60,23 +61,26 @@ type incomingCall struct {
 // Peer carries an already-confirmed source. Its public protobuf frames cannot
 // supply or replace the in-process identity or operation authorization.
 type Peer struct {
-	ctx         context.Context
-	cancel      context.CancelFunc
-	pc          *webrtc.PeerConnection
-	dispatch    Dispatcher
-	mu          sync.Mutex
-	info        PeerInfo
-	dc          *webrtc.DataChannel
-	ready       bool
-	connectedAt time.Time
-	closed      bool
-	lastRequest uint32
-	assembling  *incomingCall
-	calls       map[uint32]context.CancelFunc
-	inputs      map[uint32]*inputStream
-	sendMu      sync.Mutex
-	bufferLow   chan struct{}
-	closeOnce   sync.Once
+	ctx             context.Context
+	cancel          context.CancelFunc
+	pc              *webrtc.PeerConnection
+	dispatch        Dispatcher
+	mu              sync.Mutex
+	info            PeerInfo
+	dc              *webrtc.DataChannel
+	ready           bool
+	connectedAt     time.Time
+	closed          bool
+	disconnectGrace time.Duration
+	disconnectTimer *time.Timer
+	disconnectGen   uint64
+	lastRequest     uint32
+	assembling      *incomingCall
+	calls           map[uint32]context.CancelFunc
+	inputs          map[uint32]*inputStream
+	sendMu          sync.Mutex
+	bufferLow       chan struct{}
+	closeOnce       sync.Once
 }
 
 // @nimi-authority: rule.nimi.runtime.remote-access.direct-transport
@@ -98,16 +102,12 @@ func newPeer(ctx context.Context, negotiation context.Context, api *webrtc.API, 
 		return nil, "", fmt.Errorf("create direct peer: %w", err)
 	}
 	peerCtx, cancel := context.WithCancel(ctx)
-	p := &Peer{ctx: peerCtx, cancel: cancel, pc: pc, info: info, dispatch: dispatch, calls: make(map[uint32]context.CancelFunc), bufferLow: make(chan struct{}, 1)}
+	p := &Peer{ctx: peerCtx, cancel: cancel, pc: pc, info: info, dispatch: dispatch, calls: make(map[uint32]context.CancelFunc), bufferLow: make(chan struct{}, 1), disconnectGrace: defaultDisconnectGrace}
 	if _, err = rand.Read(p.info.SessionID[:]); err != nil {
 		p.Close()
 		return nil, "", fmt.Errorf("create peer correlation: %w", err)
 	}
-	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
-		if state == webrtc.PeerConnectionStateFailed || state == webrtc.PeerConnectionStateDisconnected || state == webrtc.PeerConnectionStateClosed {
-			go p.Close()
-		}
-	})
+	pc.OnConnectionStateChange(p.handleConnectionStateChange)
 	pc.OnDataChannel(func(channel *webrtc.DataChannel) {
 		if channel.Label() != channelLabel || channel.Protocol() != channelProtocol || !channel.Ordered() || channel.MaxRetransmits() != nil || channel.MaxPacketLifeTime() != nil {
 			go p.Close()
@@ -271,6 +271,7 @@ func (p *Peer) Close() {
 		p.mu.Lock()
 		p.closed = true
 		p.ready = false
+		p.clearDisconnectTimerLocked()
 		p.assembling = nil
 		for _, cancel := range p.calls {
 			cancel()
@@ -284,6 +285,52 @@ func (p *Peer) Close() {
 		p.cancel()
 		_ = p.pc.Close()
 	})
+}
+
+func (p *Peer) clearDisconnectTimerLocked() {
+	if p.disconnectTimer != nil {
+		p.disconnectTimer.Stop()
+		p.disconnectTimer = nil
+	}
+	p.disconnectGen++
+}
+
+func (p *Peer) handleConnectionStateChange(state webrtc.PeerConnectionState) {
+	switch state {
+	case webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateClosed:
+		p.mu.Lock()
+		p.clearDisconnectTimerLocked()
+		p.mu.Unlock()
+		go p.Close()
+	case webrtc.PeerConnectionStateDisconnected:
+		p.mu.Lock()
+		if p.closed || p.disconnectTimer != nil {
+			p.mu.Unlock()
+			return
+		}
+		p.disconnectGen++
+		gen := p.disconnectGen
+		grace := p.disconnectGrace
+		if grace <= 0 {
+			grace = defaultDisconnectGrace
+		}
+		p.disconnectTimer = time.AfterFunc(grace, func() {
+			p.mu.Lock()
+			shouldClose := !p.closed && p.disconnectTimer != nil && p.disconnectGen == gen
+			if shouldClose {
+				p.disconnectTimer = nil
+			}
+			p.mu.Unlock()
+			if shouldClose {
+				p.Close()
+			}
+		})
+		p.mu.Unlock()
+	case webrtc.PeerConnectionStateConnected:
+		p.mu.Lock()
+		p.clearDisconnectTimerLocked()
+		p.mu.Unlock()
+	}
 }
 
 func (p *Peer) receive(frame *runtimev1.RemoteTransportFrame) error {

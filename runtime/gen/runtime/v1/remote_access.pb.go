@@ -221,8 +221,10 @@ type RemoteAccessSource struct {
 	CapabilityContractRefs []string                `protobuf:"bytes,8,rep,name=capability_contract_refs,json=capabilityContractRefs,proto3" json:"capability_contract_refs,omitempty"`
 	State                  RemoteSourceAccessState `protobuf:"varint,9,opt,name=state,proto3,enum=nimi.runtime.v1.RemoteSourceAccessState" json:"state,omitempty"`
 	PendingRequestId       string                  `protobuf:"bytes,10,opt,name=pending_request_id,json=pendingRequestId,proto3" json:"pending_request_id,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// Earliest expiry of this currently confirmable offer and its authorization.
+	PendingExpiresAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=pending_expires_at,json=pendingExpiresAt,proto3" json:"pending_expires_at,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *RemoteAccessSource) Reset() {
@@ -323,6 +325,13 @@ func (x *RemoteAccessSource) GetPendingRequestId() string {
 		return x.PendingRequestId
 	}
 	return ""
+}
+
+func (x *RemoteAccessSource) GetPendingExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PendingExpiresAt
+	}
+	return nil
 }
 
 type GetRemoteAccessStateRequest struct {
@@ -1166,7 +1175,7 @@ var File_runtime_v1_remote_access_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_remote_access_proto_rawDesc = "" +
 	"\n" +
-	"\x1eruntime/v1/remote_access.proto\x12\x0fnimi.runtime.v1\x1a\x17runtime/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9e\x03\n" +
+	"\x1eruntime/v1/remote_access.proto\x12\x0fnimi.runtime.v1\x1a\x17runtime/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe8\x03\n" +
 	"\x12RemoteAccessSource\x12\x1b\n" +
 	"\tclient_id\x18\x01 \x01(\tR\bclientId\x12\x15\n" +
 	"\x06app_id\x18\x02 \x01(\tR\x05appId\x12!\n" +
@@ -1179,7 +1188,8 @@ const file_runtime_v1_remote_access_proto_rawDesc = "" +
 	"\x18capability_contract_refs\x18\b \x03(\tR\x16capabilityContractRefs\x12>\n" +
 	"\x05state\x18\t \x01(\x0e2(.nimi.runtime.v1.RemoteSourceAccessStateR\x05state\x12,\n" +
 	"\x12pending_request_id\x18\n" +
-	" \x01(\tR\x10pendingRequestId\"\x1d\n" +
+	" \x01(\tR\x10pendingRequestId\x12H\n" +
+	"\x12pending_expires_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\x10pendingExpiresAt\"\x1d\n" +
 	"\x1bGetRemoteAccessStateRequest\"\x99\x01\n" +
 	"\x16RemoteAccessConnection\x12#\n" +
 	"\rconnection_id\x18\x01 \x01(\tR\fconnectionId\x12\x1b\n" +
@@ -1312,37 +1322,38 @@ var file_runtime_v1_remote_access_proto_goTypes = []any{
 }
 var file_runtime_v1_remote_access_proto_depIdxs = []int32{
 	1,  // 0: nimi.runtime.v1.RemoteAccessSource.state:type_name -> nimi.runtime.v1.RemoteSourceAccessState
-	18, // 1: nimi.runtime.v1.RemoteAccessConnection.connected_at:type_name -> google.protobuf.Timestamp
-	0,  // 2: nimi.runtime.v1.GetRemoteAccessStateResponse.connection_state:type_name -> nimi.runtime.v1.RemoteAccessConnectionState
-	3,  // 3: nimi.runtime.v1.GetRemoteAccessStateResponse.sources:type_name -> nimi.runtime.v1.RemoteAccessSource
-	5,  // 4: nimi.runtime.v1.GetRemoteAccessStateResponse.connections:type_name -> nimi.runtime.v1.RemoteAccessConnection
-	6,  // 5: nimi.runtime.v1.DisconnectRemoteConnectionResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
-	6,  // 6: nimi.runtime.v1.SetRemoteAccessEnabledResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
-	19, // 7: nimi.runtime.v1.SetRemoteAccessEnabledResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
-	6,  // 8: nimi.runtime.v1.ConfirmRemoteSourceResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
-	19, // 9: nimi.runtime.v1.ConfirmRemoteSourceResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
-	6,  // 10: nimi.runtime.v1.RejectRemoteSourceResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
-	6,  // 11: nimi.runtime.v1.SetRemoteSourcePausedResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
-	19, // 12: nimi.runtime.v1.SetRemoteSourcePausedResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
-	2,  // 13: nimi.runtime.v1.RemoteTransportFrame.kind:type_name -> nimi.runtime.v1.RemoteTransportFrameKind
-	19, // 14: nimi.runtime.v1.RemoteTransportFrame.error_info:type_name -> nimi.runtime.v1.ErrorInfo
-	4,  // 15: nimi.runtime.v1.RuntimeRemoteAccessService.GetRemoteAccessState:input_type -> nimi.runtime.v1.GetRemoteAccessStateRequest
-	7,  // 16: nimi.runtime.v1.RuntimeRemoteAccessService.DisconnectRemoteConnection:input_type -> nimi.runtime.v1.DisconnectRemoteConnectionRequest
-	9,  // 17: nimi.runtime.v1.RuntimeRemoteAccessService.SetRemoteAccessEnabled:input_type -> nimi.runtime.v1.SetRemoteAccessEnabledRequest
-	11, // 18: nimi.runtime.v1.RuntimeRemoteAccessService.ConfirmRemoteSource:input_type -> nimi.runtime.v1.ConfirmRemoteSourceRequest
-	13, // 19: nimi.runtime.v1.RuntimeRemoteAccessService.RejectRemoteSource:input_type -> nimi.runtime.v1.RejectRemoteSourceRequest
-	15, // 20: nimi.runtime.v1.RuntimeRemoteAccessService.SetRemoteSourcePaused:input_type -> nimi.runtime.v1.SetRemoteSourcePausedRequest
-	6,  // 21: nimi.runtime.v1.RuntimeRemoteAccessService.GetRemoteAccessState:output_type -> nimi.runtime.v1.GetRemoteAccessStateResponse
-	8,  // 22: nimi.runtime.v1.RuntimeRemoteAccessService.DisconnectRemoteConnection:output_type -> nimi.runtime.v1.DisconnectRemoteConnectionResponse
-	10, // 23: nimi.runtime.v1.RuntimeRemoteAccessService.SetRemoteAccessEnabled:output_type -> nimi.runtime.v1.SetRemoteAccessEnabledResponse
-	12, // 24: nimi.runtime.v1.RuntimeRemoteAccessService.ConfirmRemoteSource:output_type -> nimi.runtime.v1.ConfirmRemoteSourceResponse
-	14, // 25: nimi.runtime.v1.RuntimeRemoteAccessService.RejectRemoteSource:output_type -> nimi.runtime.v1.RejectRemoteSourceResponse
-	16, // 26: nimi.runtime.v1.RuntimeRemoteAccessService.SetRemoteSourcePaused:output_type -> nimi.runtime.v1.SetRemoteSourcePausedResponse
-	21, // [21:27] is the sub-list for method output_type
-	15, // [15:21] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	18, // 1: nimi.runtime.v1.RemoteAccessSource.pending_expires_at:type_name -> google.protobuf.Timestamp
+	18, // 2: nimi.runtime.v1.RemoteAccessConnection.connected_at:type_name -> google.protobuf.Timestamp
+	0,  // 3: nimi.runtime.v1.GetRemoteAccessStateResponse.connection_state:type_name -> nimi.runtime.v1.RemoteAccessConnectionState
+	3,  // 4: nimi.runtime.v1.GetRemoteAccessStateResponse.sources:type_name -> nimi.runtime.v1.RemoteAccessSource
+	5,  // 5: nimi.runtime.v1.GetRemoteAccessStateResponse.connections:type_name -> nimi.runtime.v1.RemoteAccessConnection
+	6,  // 6: nimi.runtime.v1.DisconnectRemoteConnectionResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
+	6,  // 7: nimi.runtime.v1.SetRemoteAccessEnabledResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
+	19, // 8: nimi.runtime.v1.SetRemoteAccessEnabledResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
+	6,  // 9: nimi.runtime.v1.ConfirmRemoteSourceResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
+	19, // 10: nimi.runtime.v1.ConfirmRemoteSourceResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
+	6,  // 11: nimi.runtime.v1.RejectRemoteSourceResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
+	6,  // 12: nimi.runtime.v1.SetRemoteSourcePausedResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
+	19, // 13: nimi.runtime.v1.SetRemoteSourcePausedResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
+	2,  // 14: nimi.runtime.v1.RemoteTransportFrame.kind:type_name -> nimi.runtime.v1.RemoteTransportFrameKind
+	19, // 15: nimi.runtime.v1.RemoteTransportFrame.error_info:type_name -> nimi.runtime.v1.ErrorInfo
+	4,  // 16: nimi.runtime.v1.RuntimeRemoteAccessService.GetRemoteAccessState:input_type -> nimi.runtime.v1.GetRemoteAccessStateRequest
+	7,  // 17: nimi.runtime.v1.RuntimeRemoteAccessService.DisconnectRemoteConnection:input_type -> nimi.runtime.v1.DisconnectRemoteConnectionRequest
+	9,  // 18: nimi.runtime.v1.RuntimeRemoteAccessService.SetRemoteAccessEnabled:input_type -> nimi.runtime.v1.SetRemoteAccessEnabledRequest
+	11, // 19: nimi.runtime.v1.RuntimeRemoteAccessService.ConfirmRemoteSource:input_type -> nimi.runtime.v1.ConfirmRemoteSourceRequest
+	13, // 20: nimi.runtime.v1.RuntimeRemoteAccessService.RejectRemoteSource:input_type -> nimi.runtime.v1.RejectRemoteSourceRequest
+	15, // 21: nimi.runtime.v1.RuntimeRemoteAccessService.SetRemoteSourcePaused:input_type -> nimi.runtime.v1.SetRemoteSourcePausedRequest
+	6,  // 22: nimi.runtime.v1.RuntimeRemoteAccessService.GetRemoteAccessState:output_type -> nimi.runtime.v1.GetRemoteAccessStateResponse
+	8,  // 23: nimi.runtime.v1.RuntimeRemoteAccessService.DisconnectRemoteConnection:output_type -> nimi.runtime.v1.DisconnectRemoteConnectionResponse
+	10, // 24: nimi.runtime.v1.RuntimeRemoteAccessService.SetRemoteAccessEnabled:output_type -> nimi.runtime.v1.SetRemoteAccessEnabledResponse
+	12, // 25: nimi.runtime.v1.RuntimeRemoteAccessService.ConfirmRemoteSource:output_type -> nimi.runtime.v1.ConfirmRemoteSourceResponse
+	14, // 26: nimi.runtime.v1.RuntimeRemoteAccessService.RejectRemoteSource:output_type -> nimi.runtime.v1.RejectRemoteSourceResponse
+	16, // 27: nimi.runtime.v1.RuntimeRemoteAccessService.SetRemoteSourcePaused:output_type -> nimi.runtime.v1.SetRemoteSourcePausedResponse
+	22, // [22:28] is the sub-list for method output_type
+	16, // [16:22] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_remote_access_proto_init() }
