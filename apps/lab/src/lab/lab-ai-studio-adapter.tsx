@@ -8,7 +8,7 @@ import {
   type StudioCapabilityRunInput,
   type StudioCapabilityRunResult,
 } from '../ai-studio-core/index.js';
-import { useLabRendererHost } from '../renderer/context.js';
+import { useLabRendererHost, useLabWebView } from '../renderer/context.js';
 import { appTitle } from '../shell/auth/app-identity.js';
 import { useTranslation } from '../shell/i18n/index.js';
 import {
@@ -30,6 +30,7 @@ function labSessionScopeKey(aiConfig: object): string {
 
 export function LabAIStudioAdapter({ children }: { readonly children: ReactNode }) {
   const rendererHost = useLabRendererHost();
+  const webView = useLabWebView();
   const { t, i18n } = useTranslation();
   const sessionScopeKey = labSessionScopeKey(rendererHost.sdk.aiConfig);
   const value = useMemo<AIStudioHostPort>(() => ({
@@ -37,6 +38,8 @@ export function LabAIStudioAdapter({ children }: { readonly children: ReactNode 
     translate: (key, values) => t(key, values),
     locale: i18n.language,
     sessionScopeKey,
+    webViewKey: webView.viewKey,
+    transportConnected: webView.connected,
     clock: { now: () => rendererHost.clock.now() },
     app: {
       projection: {
@@ -84,6 +87,6 @@ export function LabAIStudioAdapter({ children }: { readonly children: ReactNode 
         get: async () => (await loadLabAIConfig(rendererHost.sdk.aiConfig)).config,
       },
     },
-  }), [i18n.language, rendererHost, sessionScopeKey, t]);
+  }), [i18n.language, rendererHost, sessionScopeKey, t, webView.connected, webView.viewKey]);
   return <AIStudioHostProvider value={value}>{children}</AIStudioHostProvider>;
 }

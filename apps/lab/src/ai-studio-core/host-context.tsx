@@ -27,6 +27,8 @@ export type AIStudioHostPort = {
   readonly translate: (key: string, values?: Readonly<Record<string, unknown>>) => string;
   readonly locale: string;
   readonly sessionScopeKey?: string;
+  readonly webViewKey?: string;
+  readonly transportConnected?: boolean;
   readonly clock: {
     readonly now: () => number;
   };

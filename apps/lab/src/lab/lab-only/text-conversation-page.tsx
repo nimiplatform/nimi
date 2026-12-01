@@ -15,7 +15,7 @@ import { LabReasoningControls } from './reasoning-controls.js';
 import type { StudioRuntimeInspection } from '../../ai-studio-core/runtime-types.js';
 import { useStudioRunTargetSummary } from '../../ai-studio-core/section-ai-testing-run.js';
 import { notifyStudioAIConfigChanged } from '../../ai-studio-core/ai-config.js';
-import { useLabRendererHost } from '../../renderer/context.js';
+import { useLabRendererHost, useLabWebView } from '../../renderer/context.js';
 import { useTranslation } from '../../shell/i18n/index.js';
 import { LabAIStudioAdapter } from '../lab-ai-studio-adapter.js';
 import { labTextConversationCapability } from './capability-test-registrations.js';
@@ -46,6 +46,7 @@ const kib = (bytes: number) => Math.ceil(bytes / 1024);
 
 function LabTextConversationSurface({ runtime }: { readonly runtime: StudioRuntimeInspection | null }) {
   const rendererHost = useLabRendererHost();
+  const { connected: transportConnected } = useLabWebView();
   const { t } = useTranslation();
   const registration = labTextConversationCapability;
   const runTarget = useStudioRunTargetSummary(registration, runtime);
@@ -90,7 +91,7 @@ function LabTextConversationSurface({ runtime }: { readonly runtime: StudioRunti
   ];
 
   const send = () => {
-    if (!runTarget.canDispatch || !reasoningValid || !session?.send(draft, reasoning)) return;
+    if (!transportConnected || !runTarget.canDispatch || !reasoningValid || !session?.send(draft, reasoning)) return;
     setDraft('');
   };
 
@@ -138,19 +139,19 @@ function LabTextConversationSurface({ runtime }: { readonly runtime: StudioRunti
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.nativeEvent.isComposing) return;
             event.preventDefault();
-            if (!event.repeat && draft.trim() && reasoningValid && !busy && conversation !== null && !loadError && runTarget.canDispatch) send();
+            if (!event.repeat && transportConnected && draft.trim() && reasoningValid && !busy && conversation !== null && !loadError && runTarget.canDispatch) send();
           }}
         />
         <div className="lab-realtime__row">
           <Button type="button" size="sm" tone="primary"
-            disabled={!draft.trim() || !reasoningValid || busy || conversation === null || !!loadError || !runTarget.canDispatch}
+            disabled={!transportConnected || !draft.trim() || !reasoningValid || busy || conversation === null || !!loadError || !runTarget.canDispatch}
             onClick={send}>
             {t('CapabilityTests.textConversation.send')}
           </Button>
           <Button type="button" size="sm" tone="secondary" disabled={!pending} onClick={() => session?.stop()}>
             {t('CapabilityTests.textConversation.stop')}
           </Button>
-          <Button type="button" size="sm" tone="ghost" disabled={conversation === null} onClick={() => {
+          <Button type="button" size="sm" tone="ghost" disabled={!transportConnected || conversation === null} onClick={() => {
             if (displayed.length > 0 && !loadError) setConfirmStartOverOpen(true);
             else void session?.startOver();
           }}>

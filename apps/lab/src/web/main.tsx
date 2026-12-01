@@ -39,7 +39,7 @@ const rendererHost = createNimiRendererHostBinding<NimiRendererHostMethodMap>({
   overlays: { target: overlays, acquire: async () => ({ ok: false, error: { disposition: 'unsupported' } }) },
   surfaceLifecycle: { reportReadyCandidate: () => undefined },
 });
-const connection = createWebNimiAppSession({ ...config, appId });
+const connection = createWebNimiAppSession({ ...config, appId, credentialMode: 'same-origin-cookie' });
 const unsubscribe = connection.subscribe(() => { const state = connection.getSnapshot();
   setLabRemoteRuntime(state.runtime.status === 'connected' && state.identity.status === 'signed-in' ? { ...state.runtime.scope, user: state.identity.user } : null);
   clearRuntimePlatformProjection(); });

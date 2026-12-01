@@ -2,7 +2,17 @@ import { createContext, useContext, type ReactNode } from 'react';
 
 import type { LabCanonicalRendererBindings } from './contract.js';
 
+export type LabWebViewState = Readonly<{
+  readonly viewKey?: string;
+  readonly connected: boolean;
+}>;
+
 const LabRendererContext = createContext<LabCanonicalRendererBindings | null>(null);
+export const LabWebViewContext = createContext<LabWebViewState>({ connected: true });
+
+export function useLabWebView(): LabWebViewState {
+  return useContext(LabWebViewContext);
+}
 
 export function LabRendererProvider(props: {
   readonly bindings: LabCanonicalRendererBindings;

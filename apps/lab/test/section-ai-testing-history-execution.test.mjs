@@ -79,7 +79,7 @@ test('a late private draft cannot replace a newer edit or another host view', as
       verboseConsole: false, draftPersistence: true,
     })))));
   try {
-    await render(makeHost(() => first.promise));
+    await render({ ...makeHost(() => first.promise), webViewKey: 'view-A', sessionScopeKey: 'connection-1', transportConnected: true });
     const textarea = container.querySelector('.studio-input textarea');
     await act(async () => {
       Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(textarea, 'new edit');
@@ -87,6 +87,23 @@ test('a late private draft cannot replace a newer edit or another host view', as
     });
     await act(async () => first.resolve({ prompt: 'old persisted draft' }));
     assert.equal(textarea.value, 'new edit');
+    const submitButton = () => container.querySelector('.studio-composer__actions button');
+    assert.equal(submitButton().disabled, false, 'submit enabled while connected');
+    // Transient disconnect: prompt stays editable (no inert/disabled), execute button disables.
+    await render({ ...makeHost(() => first.promise), webViewKey: 'view-A', sessionScopeKey: 'connection-1', transportConnected: false });
+    assert.equal(container.querySelector('.studio-input textarea'), textarea);
+    assert.equal(textarea.disabled, false, 'prompt stays editable during transient disconnect');
+    assert.equal(submitButton().disabled, true, 'execute button disables while disconnected');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(textarea, 'edited offline');
+      textarea.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+    assert.equal(textarea.value, 'edited offline');
+    // Reconnect same Web view: keeps offline edit and re-enables execute.
+    await render({ ...makeHost(async () => ({ prompt: 'older saved value' })), webViewKey: 'view-A', sessionScopeKey: 'connection-2', transportConnected: true });
+    assert.equal(container.querySelector('.studio-input textarea'), textarea);
+    assert.equal(textarea.value, 'edited offline', 'reconnecting the same admitted Web view keeps its offline edit');
+    assert.equal(submitButton().disabled, false, 'execute button re-enables after reconnect');
     await render(makeHost(() => stale.promise));
     await render(makeHost(async () => ({ prompt: 'new host draft' })));
     await act(async () => stale.resolve({ prompt: 'late previous host draft' }));

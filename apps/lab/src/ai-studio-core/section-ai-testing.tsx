@@ -64,6 +64,7 @@ function TextStudioShell({
   headerActions?: ReactNode;
 }) {
   const rendererHost = useAIStudioHost();
+  const transportConnected = rendererHost.transportConnected ?? true;
   const t = rendererHost.translate;
   const capability = registration.descriptor;
   const historyLoad = useContext(StudioHistoryLoadContext);
@@ -73,6 +74,7 @@ function TextStudioShell({
   const preset = registration.preset;
   const [prompt, setPrompt] = useState(preset.prompt);
   const promptEditRevision = useRef(0);
+  const promptOwner = useRef<{ key: string; session?: string; view?: string; edited: boolean } | null>(null);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [context, setContext] = useState('');
   const [executingRun, setExecutingRun] = useState<TextStudioActiveRun | null>(null);
@@ -228,8 +230,10 @@ function TextStudioShell({
 
   function updatePrompt(nextPrompt: string) {
     const editRevision = ++promptEditRevision.current;
+    if (promptOwner.current) promptOwner.current.edited = true;
     setPrompt(nextPrompt);
     setDraftError(null);
+    if (!transportConnected) return;
     void rendererHost.app.commands.savePromptDraft({
       surfaceId: 'ai-capabilities',
       capabilityId: capability.id,
@@ -242,25 +246,35 @@ function TextStudioShell({
     abortControllerRef.current = null;
     let active = true;
     const editRevision = ++promptEditRevision.current;
+    const key = JSON.stringify([capability.id, preset.id, draftPersistence]);
+    const previous = promptOwner.current;
+    const sameWebView = previous?.key === key && Boolean(rendererHost.webViewKey)
+      && previous.view === rendererHost.webViewKey;
+    const keepEdited = sameWebView && previous.edited;
+    promptOwner.current = { key, session: rendererHost.sessionScopeKey, view: rendererHost.webViewKey, edited: keepEdited };
     setDraftError(null);
-    void rendererHost.app.projection.promptDraft({
-      surfaceId: 'ai-capabilities',
-      capabilityId: capability.id,
-      scenarioId: preset.id,
-    }, draftPersistence).then(draft => {
-      if (active && editRevision === promptEditRevision.current) setPrompt(draft.prompt ?? preset.prompt);
-    }).catch(error => { if (active) setDraftError(error instanceof Error ? error.message : String(error)); });
+    if (transportConnected && !keepEdited) {
+      void rendererHost.app.projection.promptDraft({
+        surfaceId: 'ai-capabilities',
+        capabilityId: capability.id,
+        scenarioId: preset.id,
+      }, draftPersistence).then(draft => {
+        if (active && editRevision === promptEditRevision.current) setPrompt(draft.prompt ?? preset.prompt);
+      }).catch(error => { if (active) setDraftError(error instanceof Error ? error.message : String(error)); });
+    }
     runSeqRef.current += 1;
-    setPrompt(preset.prompt);
-    setContext('');
-    setActiveRun(null);
-    setSessionRuns({});
+    if (!sameWebView) {
+      setPrompt(preset.prompt);
+      setContext('');
+      setActiveRun(null);
+      setSessionRuns({});
+    }
     setExecutingRun(null);
     setCancelRequested(false);
     setObservationIssue(false);
     setStreamingText(null);
     return () => { active = false; };
-  }, [capability.id, draftPersistence, preset, rendererHost]);
+  }, [capability.id, draftPersistence, preset, rendererHost, transportConnected]);
 
   useEffect(() => () => {
     promptEditRevision.current += 1;
@@ -275,7 +289,7 @@ function TextStudioShell({
   }
 
   async function run(nextPrompt = prompt, nextContext = context, replay = false) {
-    if (abortControllerRef.current || submittingRef.current) return;
+    if (!transportConnected || abortControllerRef.current || submittingRef.current) return;
     if (!replay && inputPreparationsRef.current.has(capability.id)) return;
     if (replay && !textMediaReplayable) return;
     if (replay && (!displayedRunReplayable || !replayAssetsAvailable)) return;
@@ -609,8 +623,8 @@ function TextStudioShell({
           : 'Studio.profiles.textGenerate.imageTargetUnsupported') : undefined}
       onOpenAttachmentPicker={composerState.openAttachmentPicker}
       onRemoveAttachment={composerState.removeAttachment}
-      canDispatch={runTarget.canDispatch && !preparingInput}
-      canConfigureIntent={!runTarget.configReadFailed && canConfigureRunTarget(runTarget)}
+      canDispatch={transportConnected && runTarget.canDispatch && !preparingInput}
+      canConfigureIntent={transportConnected && !runTarget.configReadFailed && canConfigureRunTarget(runTarget)}
       intentConfigurable={capability.execution === 'runtime-sdk'}
       compact={Boolean(activeRun)}
       parameterPanel={parameterStore && capability.execution === 'runtime-sdk' && ParameterPanel ? (
@@ -747,7 +761,7 @@ function TextStudioShell({
                 intentLabel={studioConfiguredTargetLabel(displayedRun.record?.runConfig?.target ?? displayedRun.configuredTarget, t)}
                 running={displayingExecution}
                 canRestoreInputs={displayedRunParameters !== null}
-                canRegenerate={!running && runTarget.canDispatch && (capability.id !== 'vision.locate' || Boolean(savedTextMedia)) && textMediaReplayable && displayedRunReplayable && replayAssetsAvailable}
+                canRegenerate={transportConnected && !running && runTarget.canDispatch && (capability.id !== 'vision.locate' || Boolean(savedTextMedia)) && textMediaReplayable && displayedRunReplayable && replayAssetsAvailable}
                 regenerateHint={currentResult && !currentResult.ok && currentResult.reason === 'input-invalid' ? undefined
                   : !running && !textMediaReplayable ? t('Studio.profiles.textGenerate.savedMediaUnavailable')
                   : !running && replayAssetsChecking ? t('StudioShell.historyInputsChecking')
@@ -780,7 +794,7 @@ function TextStudioShell({
               <StudioJobRecoveryPanel
                 key={capability.id}
                 capability={capability.id}
-                disabled={running}
+                disabled={!transportConnected || running}
                 history={history?.[capability.id]}
                 onSelectHistoryRun={selectHistoryRecord}
               />

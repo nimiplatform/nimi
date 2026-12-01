@@ -100,8 +100,9 @@ async function requireLabRealm(): Promise<Realm> {
 
 export function createLabProductionBindings(
   kit: NimiRendererHostFacadeV1<NimiRendererHostMethodMap>,
+  webScope?: import('@nimiplatform/kit/core/app-session').NimiAppScope,
 ): LabCanonicalRendererBindings {
-  const labLocalAppClient = getLabLocalAppClient();
+  const labLocalAppClient = webScope?.client ?? getLabLocalAppClient();
   const promptDrafts = createStudioPromptDraftRepository(labLocalAppClient.storage);
   const bindings = createNimiCanonicalRendererHostBindings({
     scope: kit.scope,
@@ -110,9 +111,25 @@ export function createLabProductionBindings(
     kit,
     sdk: Object.freeze({
       localAppClient: labLocalAppClient,
-      runCapability: async (input: Parameters<LabRendererSdkPort['runCapability']>[0]) => input.capabilityId === 'world.generate'
-        ? runWorldTour(input)
-        : (await import('../lab/lab-runtime.js')).runLabCapability(input),
+      async runCapability(input: Parameters<LabRendererSdkPort['runCapability']>[0]) {
+        webScope?.signal.throwIfAborted();
+        const request = webScope
+          ? {
+              ...input,
+              observationSignal: input.observationSignal
+                ? AbortSignal.any([input.observationSignal, webScope.signal])
+                : webScope.signal,
+            }
+          : input;
+        if (input.capabilityId === 'world.generate') return runWorldTour(request);
+        const { runLabCapability } = await import('../lab/lab-runtime.js');
+        return runLabCapability(request, {
+          getLocalAppClient: () => {
+            webScope?.signal.throwIfAborted();
+            return labLocalAppClient;
+          },
+        });
+      },
       deleteLocalAppVoiceAsset: (voiceAssetId: string) => labLocalAppClient.ai.voiceAssets.delete(voiceAssetId),
       async listLocalAppVoiceAssets() {
         return listLabVoiceAssets(labLocalAppClient.ai.voiceAssets);

@@ -17,7 +17,7 @@ import {
 import type { StudioRuntimeInspection } from '../../ai-studio-core/runtime-types.js';
 import { useStudioRunTargetSummary } from '../../ai-studio-core/section-ai-testing-run.js';
 import { notifyStudioAIConfigChanged } from '../../ai-studio-core/ai-config.js';
-import { useLabRendererHost } from '../../renderer/context.js';
+import { useLabRendererHost, useLabWebView } from '../../renderer/context.js';
 import { useTranslation } from '../../shell/i18n/index.js';
 import { LabAIStudioAdapter } from '../lab-ai-studio-adapter.js';
 import { labChatSessionCapability } from './capability-test-registrations.js';
@@ -64,6 +64,7 @@ const displayStatus = (message: AppAiChatSessionMessage): LabConversationDisplay
 
 function LabChatSessionSurface({ runtime }: { readonly runtime: StudioRuntimeInspection | null }) {
   const rendererHost = useLabRendererHost();
+  const { connected: transportConnected } = useLabWebView();
   const { t } = useTranslation();
   const registration = labChatSessionCapability;
   const runTarget = useStudioRunTargetSummary(registration, runtime);
@@ -165,7 +166,7 @@ function LabChatSessionSurface({ runtime }: { readonly runtime: StudioRuntimeIns
 
   const send = () => {
     const prompt = draft.trim();
-    if (!prompt || busy || blocked || !runTarget.canDispatch) return;
+    if (!transportConnected || !prompt || busy || blocked || !runTarget.canDispatch) return;
     setPreparing(true);
     void (async () => {
       try {
@@ -256,17 +257,17 @@ function LabChatSessionSurface({ runtime }: { readonly runtime: StudioRuntimeIns
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.nativeEvent.isComposing) return;
             event.preventDefault();
-            if (!event.repeat && draft.trim() && !busy && !blocked && runTarget.canDispatch) send();
+            if (!event.repeat && transportConnected && draft.trim() && !busy && !blocked && runTarget.canDispatch) send();
           }}
         />
         <div className="lab-realtime__row">
-          <Button type="button" size="sm" tone="primary" disabled={!draft.trim() || busy || blocked || !runTarget.canDispatch} onClick={send}>
+          <Button type="button" size="sm" tone="primary" disabled={!transportConnected || !draft.trim() || busy || blocked || !runTarget.canDispatch} onClick={send}>
             {t('CapabilityTests.textConversation.send')}
           </Button>
           <Button type="button" size="sm" tone="secondary" disabled={!session.canCancel} onClick={session.cancelCurrent}>
             {t('CapabilityTests.textConversation.stop')}
           </Button>
-          <Button type="button" size="sm" tone="ghost" disabled={!loaded || preparing || switching} onClick={() => {
+          <Button type="button" size="sm" tone="ghost" disabled={!transportConnected || !loaded || preparing || switching} onClick={() => {
             if (displayed.length > 0 && !loadError) setConfirmStartOverOpen(true);
             else startOver();
           }}>

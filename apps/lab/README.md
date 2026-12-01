@@ -20,7 +20,7 @@ out other Nimi applications. No AI operation is automatically replayed.
 
 1. Copy `.env.web.example` to `.env.web.local` and fill the deployment values.
 2. Use a browser-trusted certificate for the exact HTTPS origin. The default is
-   `https://127.0.0.1:4468`, separate from official development login on `localhost`.
+   `https://lab.localhost:4468`. Use a dedicated hostname for each App so its browser cookie remains scoped to that App.
 3. Have the Registry maintainer review the remote source for canonical App ID
    `nimi.lab`, the chosen client ID, exact origin and callback `<origin>/`.
    The browser entry needs `runtime.consume`, `agent.local`, and `agent.configure`;
@@ -33,10 +33,8 @@ out other Nimi applications. No AI operation is automatically replayed.
 
 `pnpm --filter @nimiplatform/lab build:web` builds `dist-web`; the ordinary
 `build` command builds both native and Web renderer outputs so CI covers both. A static deployment
-must serve the same scoped Realm coordination routes as the development server,
-or provide an equivalent deployment-owned reverse proxy. The proxy is limited
-to Runtime-client identity and connection coordination; it strips cookies and
-does not expose account login, generic Realm APIs, AI, files or Agent traffic.
+must provide the same App Tools `same-origin-cookie/v1` coordination handler as the development server.
+It manages the HttpOnly App credential and forwards the verified Runtime-client context to Realm.
 All business calls travel on the direct browser-to-PC DataChannel.
 App files and history retain their existing registered-subject ownership; Web
 and native sources do not automatically merge their files or workspaces.
