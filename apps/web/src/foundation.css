@@ -4,6 +4,7 @@
 @import "@nimiplatform/kit/ui/themes/nimi-accent.css";
 @import "@nimiplatform/kit/auth/styles.css";
 @import "tailwindcss";
+@import "@nimiplatform/home-shell-ui/styles.css";
 @import "@nimiplatform/storefront-ui/styles.css";
 @import "./pages/storefront/storefront.css";
 @import "./landing/styles.css";

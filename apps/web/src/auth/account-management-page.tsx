@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, Route, Routes, useBeforeUnload, useBlocker, useLocation, useOutletContext } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from '@nimiplatform/kit/ui';
@@ -21,18 +21,56 @@ import {
   AccountHeading,
   AccountSignedOut,
 } from './account-center-layout.js';
+import { AccountManagerProvider, useAccountManager } from './account-manager-session.js';
 import { AccountOverview } from './account-overview.js';
+import { AccountApps } from './account-apps.js';
 import { AccountProfile } from './account-profile.js';
 import { AccountPrivacy } from './account-privacy.js';
 import { AccountFriends } from './account-friends.js';
 import { AccountCredentials } from './account-credentials.js';
+import { AccountRuntimeDisclosures } from './account-runtime-disclosures.js';
 import { AccountRuntime } from './account-runtime.js';
 import { AccountDownload } from './account-download.js';
 import { AccountConnect } from './account-connect.js';
 import { accountHandle, accountLoginUrl } from './account-center-model.js';
 import { accountReadProblem, useAccountCopy, type AccountCopyKey } from './account-center-copy.js';
+import { onAccountForeground } from './account-foreground.js';
 import type { AccountRouteContext } from '../site-router.js';
 import './account-center.css';
+
+const AccountExplore = lazy(() =>
+  import('../explore/account-explore.js').then((module) => ({
+    default: module.AccountExplore,
+  })),
+);
+
+function ManagedAccountFrame({
+  user,
+  working,
+  pendingReceivedCount,
+  onSignOut,
+  children,
+}: {
+  user: Record<string, unknown>;
+  working: boolean;
+  pendingReceivedCount: number | null;
+  onSignOut: () => void;
+  children: React.ReactNode;
+}) {
+  const manager = useAccountManager();
+  return (
+    <AccountFrame
+      user={user}
+      working={working}
+      pendingReceivedCount={pendingReceivedCount}
+      showDownloadPrompt={manager.primary === null}
+      hostActive={manager.connected || manager.presence === 'recently_online'}
+      onSignOut={onSignOut}
+    >
+      {children}
+    </AccountFrame>
+  );
+}
 
 // @nimi-authority: rule.nimi.platform.product-lifecycle.p-web-005a
 export function AccountManagementPage() {
@@ -120,14 +158,13 @@ export function AccountManagementPage() {
         void refresh();
       }
     }
-    const visible = () => {
-      if (!verifyingOwner && document.visibilityState === 'visible') void refresh();
-    };
-    document.addEventListener('visibilitychange', visible);
+    const stopForeground = onAccountForeground(() => {
+      if (!verifyingOwner) void refresh();
+    });
     return () => {
       mounted.current = false;
       request.current += 1;
-      document.removeEventListener('visibilitychange', visible);
+      stopForeground();
     };
   }, [confirmation, refresh, verifyingOwner]);
   const currentOwnerId = user ? String(user.id) : null;
@@ -160,9 +197,13 @@ export function AccountManagementPage() {
         ? 'runtimeNav'
         : route === 'download'
           ? 'navDownloadDesktop'
-          : ['profile', 'friends', 'privacy', 'security', 'sessions', 'connect', 'data', 'delete'].includes(route)
-            ? route
-            : 'overview'
+          : route === 'apps'
+            ? 'navApps'
+            : route === 'explore'
+              ? 'navExplore'
+              : ['profile', 'friends', 'privacy', 'security', 'sessions', 'connect', 'data', 'delete'].includes(route)
+                ? route
+                : 'overview'
     ) as AccountCopyKey;
     document.title = `${c(key)} · Nimi`;
     document
@@ -286,6 +327,7 @@ export function AccountManagementPage() {
   }
   const owner = String(user.id);
   const handle = accountHandle(user.handle);
+  const isConnectRoute = location.pathname.replace(/\/+$/, '') === '/account/connect';
   const sessionControls = (section: 'sessions' | 'delete') => (
     <AccountSecurityControls
       key={`${owner}:${section}`}
@@ -299,88 +341,9 @@ export function AccountManagementPage() {
       }}
     />
   );
-  return (
-    <AccountFrame
-      user={user}
-      working={working}
-      pendingReceivedCount={pendingReceivedCount}
-      onSignOut={() => void signOut()}
-    >
-      <AccountFeedback error={error} />
-      {error ? (
-        <button type="button" className="ac-text-button" onClick={() => void refresh()}>
-          {c('refresh')}
-        </button>
-      ) : null}
-      <Routes>
-        <Route index element={<AccountOverview user={user} pendingReceivedCount={pendingReceivedCount} />} />
-        <Route path="connect" element={<AccountConnect key={owner} accountId={owner} displayName={String(user.displayName || user.handle || owner)} />} />
-        <Route path="runtime" element={<AccountRuntime key={owner} accountId={owner} userHandle={handle} onVerifyAgain={() => void signOut(true)} />} />
-        <Route path="download" element={<AccountDownload />} />
-        <Route
-          path="profile"
-          element={<AccountProfile key={owner} user={user} onSaved={setUser} onDirty={setDirty} />}
-        />
-        <Route path="friends" element={
-          <AccountFriends key={owner} accountId={owner} onRequestsChanged={() => setFriendsRevision((value) => value + 1)} />
-        } />
-        <Route
-          path="privacy"
-          element={<AccountPrivacy key={owner} accountId={owner} onDirty={setDirty} />}
-        />
-        <Route
-          path="security"
-          element={<AccountCredentials key={owner} user={user} onSaved={setUser} />}
-        />
-        <Route
-          path="sessions"
-          element={
-            <>
-              <AccountHeading title={c('sessions')} description={c('sessionsIntro')} />
-              {sessionControls('sessions')}
-            </>
-          }
-        />
-        <Route
-          path="data"
-          element={
-            <>
-              <AccountHeading title={c('data')} description={c('dataIntro')} />
-              <div className="ac-section">
-                <AccountExport key={owner} expectedAccountId={owner} />
-              </div>
-              <section className="ac-section ac-account-deletion">
-                <h2>{c('delete')}</h2>
-                <p>{c('deleteHint')}</p>
-                <Link className="ac-text-link" to="/account/delete">
-                  {t('AccountSecurity.deleteStart')}
-                </Link>
-              </section>
-            </>
-          }
-        />
-        <Route
-          path="delete"
-          element={
-            <>
-              <AccountHeading title={c('delete')} />
-              <Link to="/account/data" className="ac-text-link">
-                {c('data')}
-              </Link>
-              {sessionControls('delete')}
-            </>
-          }
-        />
-        <Route
-          path="*"
-          element={
-            <>
-              <AccountHeading title={c('notFound')} />
-              <Link className="ac-text-link" to="/account">{c('backAccount')}</Link>
-            </>
-          }
-        />
-      </Routes>
+
+  const sharedOverlays = (
+    <>
       <AccountDraftDialog blocker={blocker} />
       <ConfirmDialog
         open={Boolean(pendingSignOut)}
@@ -397,6 +360,128 @@ export function AccountManagementPage() {
           void performSignOut(target.verify);
         }}
       />
-    </AccountFrame>
+    </>
+  );
+
+  if (isConnectRoute) {
+    return (
+      <AccountFrame
+        user={user}
+        working={working}
+        pendingReceivedCount={pendingReceivedCount}
+        onSignOut={() => void signOut()}
+      >
+        <AccountFeedback error={error} />
+        {error ? (
+          <button type="button" className="ac-text-button" onClick={() => void refresh()}>
+            {c('refresh')}
+          </button>
+        ) : null}
+        <AccountConnect key={owner} accountId={owner} displayName={String(user.displayName || user.handle || owner)} />
+        {sharedOverlays}
+      </AccountFrame>
+    );
+  }
+
+  return (
+    <AccountManagerProvider key={owner} accountId={owner}>
+      <ManagedAccountFrame
+        user={user}
+        working={working}
+        pendingReceivedCount={pendingReceivedCount}
+        onSignOut={() => void signOut()}
+      >
+        <AccountFeedback error={error} />
+        {error ? (
+          <button type="button" className="ac-text-button" onClick={() => void refresh()}>
+            {c('refresh')}
+          </button>
+        ) : null}
+        <Routes>
+          <Route index element={<AccountOverview user={user} pendingReceivedCount={pendingReceivedCount} />} />
+          <Route
+            path="explore/*"
+            element={
+              <Suspense fallback={<p className="ac-muted" role="status">{c('loading')}</p>}>
+                <AccountExplore />
+              </Suspense>
+            }
+          />
+          <Route path="apps" element={<AccountApps />} />
+          <Route path="apps/:slug" element={<AccountApps />} />
+          <Route path="runtime" element={<AccountRuntime key={owner} accountId={owner} userHandle={handle} onVerifyAgain={() => void signOut(true)} />} />
+          <Route path="download" element={<AccountDownload />} />
+          <Route
+            path="profile"
+            element={<AccountProfile key={owner} user={user} onSaved={setUser} onDirty={setDirty} />}
+          />
+          <Route path="friends" element={
+            <AccountFriends key={owner} accountId={owner} onRequestsChanged={() => setFriendsRevision((value) => value + 1)} />
+          } />
+          <Route
+            path="privacy"
+            element={<AccountPrivacy key={owner} accountId={owner} onDirty={setDirty} />}
+          />
+          <Route
+            path="security"
+            element={
+              <>
+                <AccountCredentials key={owner} user={user} onSaved={setUser} />
+                <AccountRuntimeDisclosures key={`${owner}-disclosures`} accountId={owner} />
+              </>
+            }
+          />
+          <Route
+            path="sessions"
+            element={
+              <>
+                <AccountHeading title={c('sessions')} description={c('sessionsIntro')} />
+                {sessionControls('sessions')}
+              </>
+            }
+          />
+          <Route
+            path="data"
+            element={
+              <>
+                <AccountHeading title={c('data')} description={c('dataIntro')} />
+                <div className="ac-section">
+                  <AccountExport key={owner} expectedAccountId={owner} />
+                </div>
+                <section className="ac-section ac-account-deletion">
+                  <h2>{c('delete')}</h2>
+                  <p>{c('deleteHint')}</p>
+                  <Link className="ac-text-link" to="/account/delete">
+                    {t('AccountSecurity.deleteStart')}
+                  </Link>
+                </section>
+              </>
+            }
+          />
+          <Route
+            path="delete"
+            element={
+              <>
+                <AccountHeading title={c('delete')} />
+                <Link to="/account/data" className="ac-text-link">
+                  {c('data')}
+                </Link>
+                {sessionControls('delete')}
+              </>
+            }
+          />
+          <Route
+            path="*"
+            element={
+              <>
+                <AccountHeading title={c('notFound')} />
+                <Link className="ac-text-link" to="/account">{c('backAccount')}</Link>
+              </>
+            }
+          />
+        </Routes>
+        {sharedOverlays}
+      </ManagedAccountFrame>
+    </AccountManagerProvider>
   );
 }

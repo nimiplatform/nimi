@@ -8,6 +8,7 @@ import {
 import { getGoogleClientId, type WebAccountAuthAdapter, type WebAccountAuthAlternatives } from '@nimiplatform/kit/auth';
 import { ReasonCode, createNimiError } from '@nimiplatform/sdk/types';
 import { BROWSER_SESSION_RESPONSE, runWebBrowserSessionLogin, createWebBrowserRealm } from './browser-realm.js';
+import { accountReturnTo } from './account-center-model.js';
 import { readValidatedOauthNext } from './oauth-continuation.js';
 
 function oauthMessage(key: string, fallback: string, options?: Record<string, string>): string {
@@ -45,6 +46,8 @@ type PendingProviderLink = {
   redirectUri: string;
   issuedAt: number;
   oauthNext?: string;
+  returnTo?: string;
+  lang?: string;
 };
 
 function base64Url(bytes: Uint8Array): string {
@@ -75,6 +78,9 @@ async function beginTikTokAccountOAuth(mode: PendingProviderLink['mode'], search
   if (!clientId) {
     throw new Error(oauthMessage('Account.tiktokNotConfigured', 'TikTok sign-in is not currently configured.'));
   }
+  const params = new URLSearchParams(search);
+  const oauthNext = readValidatedOauthNext(search);
+  const lang = params.get('lang');
   const pending: PendingProviderLink = {
     provider: 'TIKTOK',
     mode,
@@ -83,7 +89,9 @@ async function beginTikTokAccountOAuth(mode: PendingProviderLink['mode'], search
     codeVerifier: randomValue(32),
     redirectUri: new URL('/account/oauth/callback', window.location.origin).toString(),
     issuedAt: Date.now(),
-    ...(mode === 'login' && readValidatedOauthNext(search) ? { oauthNext: readValidatedOauthNext(search)! } : {}),
+    ...(mode === 'login' && oauthNext ? { oauthNext } : {}),
+    ...(mode === 'login' && !oauthNext ? { returnTo: accountReturnTo(search) } : {}),
+    ...(lang === 'zh' || lang === 'en' ? { lang } : {}),
   };
   window.sessionStorage.setItem(PENDING_LINK_KEY, JSON.stringify(pending));
   const authorize = new URL(TIKTOK_AUTHORIZE_URL);
@@ -140,6 +148,8 @@ function consumePendingProviderLink(): PendingProviderLink {
 export type CompletedTikTokAccountOAuth = {
   mode: PendingProviderLink['mode'];
   oauthNext?: string;
+  returnTo?: string;
+  lang?: string;
   loginResult?: NimiRealmOAuthLoginResult;
 };
 
@@ -186,5 +196,5 @@ export async function completeTikTokAccountOAuth(search: string, invalidAccountM
     }
     return result;
   }, '');
-  return { mode: pending.mode, oauthNext: pending.oauthNext, loginResult };
+  return { mode: pending.mode, oauthNext: pending.oauthNext, returnTo: pending.returnTo, lang: pending.lang, loginResult };
 }

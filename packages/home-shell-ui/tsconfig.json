@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "paths": {
+      "@nimiplatform/home-shell-ui": ["./src/index.ts"],
+      "@nimiplatform/kit/ui": ["../../kit/ui/src/index.ts"],
+      "@nimiplatform/kit/ui/*": ["../../kit/ui/src/*"]
+    },
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitReturns": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true,
+    "types": ["node", "react", "react-dom"]
+  },
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx"
+  ]
+}

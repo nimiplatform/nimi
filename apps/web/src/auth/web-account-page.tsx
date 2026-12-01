@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
-import { accountReturnTo, resolveWebAuthHeadingKey } from './account-center-model.js';
+import { accountReturnTo, postLoginAccountPath, resolveWebAuthHeadingKey } from './account-center-model.js';
+import { createWebBrowserRealm } from './browser-realm.js';
+import { readRuntimeConnectRequest } from './runtime-connect-request.js';
 import { useTranslation } from 'react-i18next';
 import {
   buttonBase,
@@ -159,9 +161,41 @@ export function WebAccountPage() {
   const [checking, setChecking] = useState(true);
   const [legalAccepted, setLegalAccepted] = useState(false);
   const [sessionFailure, setSessionFailure] = useState<{ error: unknown } | null>(null);
+  const [connectAppName, setConnectAppName] = useState<string | null>(null);
   const sessionError = sessionFailure
     ? formatSessionError(sessionFailure.error, t('Account.sessionUnknown'), isZh)
     : null;
+
+  useEffect(() => {
+    if (!returnTo?.startsWith('/account/connect?')) {
+      setConnectAppName(null);
+      return;
+    }
+    const request = readRuntimeConnectRequest(returnTo.slice('/account/connect'.length));
+    if (!request) {
+      setConnectAppName(null);
+      return;
+    }
+    let active = true;
+    void createWebBrowserRealm()
+      .generated.getRuntimeClientSource({ path: { clientId: request.clientId } })
+      .then((source) => {
+        if (!active) return;
+        const verifiedName =
+          source.clientId === request.clientId
+          && source.redirectUri === request.redirectUri
+          && source.displayName.trim()
+            ? source.displayName.trim()
+            : null;
+        setConnectAppName(verifiedName);
+      })
+      .catch(() => {
+        if (active) setConnectAppName(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [returnTo]);
 
   useEffect(() => {
     let active = true;
@@ -212,7 +246,9 @@ export function WebAccountPage() {
   const hasOauthNext = params.has('oauth_next');
   const postLoginDestination = hasOauthNext
     ? null
-    : (returnTo ?? accountHref);
+    : returnTo
+      ? postLoginAccountPath(returnTo, explicitLang ?? undefined)
+      : accountHref;
 
   useEffect(() => {
     if (!currentUser || !postLoginDestination) return;
@@ -295,7 +331,11 @@ export function WebAccountPage() {
         setAuthSession: (user) => setCurrentUser(user),
       }}
       branding={{ networkLabel: 'Nimi', logo: '/logo.svg', logoAltText: 'Nimi' }}
-      copy={{ title: t(headingKey) }}
+      copy={{
+        title: connectAppName
+          ? (isZh ? `登录 Nimi 以继续使用 ${connectAppName}` : `Sign in to Nimi to continue to ${connectAppName}`)
+          : t(headingKey),
+      }}
       alternatives={resolveWebAuthAlternatives(adapter, t('Auth.comingSoon'))}
       consent={{
         checked: legalAccepted,

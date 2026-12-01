@@ -1,6 +1,5 @@
-import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   AppWindow,
@@ -19,35 +18,18 @@ import {
   Unplug,
 } from 'lucide-react';
 import {
-  completeRuntimeClientLogin,
-  matchesRuntimeClientCallback,
-  prepareRuntimeClientLogin,
-  type RuntimeClientLoginOptions,
-  type RuntimeClientLoginTransaction,
-  type RuntimeClientSession,
-} from '@nimiplatform/sdk/realm/runtime-client';
-import type { RemoteRuntimeConnection, RemoteRuntimeConnectOptions } from '@nimiplatform/sdk/runtime/remote';
-import {
   RemoteSourceAccessState,
-  RuntimeServiceMode,
   type GetRemoteAccessStateResponse,
 } from '@nimiplatform/sdk/runtime/wire-types';
 import type { NimiAIConfigOverwriteInput, NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
-import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
 import { ModelConfigAIConfigSurface, type ModelConfigCopy } from '@nimiplatform/kit/features/model-config';
-import { createWebBrowserRealm, webRealmOrigin } from './browser-realm.js';
-import { loadWebCurrentAccount } from './web-account-adapter.js';
 import { AccountFeedback } from './account-center-layout.js';
 import type { RuntimeLivePhase, RuntimeLiveSummary } from './account-runtime.js';
-
-type ManagerConnection = Extract<RemoteRuntimeConnection, { role: 'official_manager' }>;
-type Login = {
-  accountId: string;
-  options: Omit<RuntimeClientLoginOptions, 'currentUserContext' | 'fetch'>;
-  transaction: RuntimeClientLoginTransaction;
-};
-
-const storageKey = 'nimi:runtime-manager:login';
+import {
+  useAccountManager,
+  type ManagerConnection,
+  type ManagerState,
+} from './account-manager-session.js';
 
 const remoteModelConfigCopy: ModelConfigCopy = {
   localChoiceDescription: 'Use the model selected on the primary PC.',
@@ -119,9 +101,6 @@ const remoteModelConfigCopyZh: ModelConfigCopy = {
   cancelLabel: '取消',
   confirmSelectionLabel: '使用所选模型',
 };
-
-type TransportState = Parameters<NonNullable<RemoteRuntimeConnectOptions['onState']>>[0];
-type ManagerState = TransportState | 'running' | 'maintenance' | 'stop' | '';
 
 export function deriveLivePhase(connected: boolean, state: ManagerState): RuntimeLivePhase {
   if (connected) {
@@ -675,20 +654,11 @@ export function AccountRuntimeManager({
   onLiveSummaryChange?: (summary: RuntimeLiveSummary) => void;
 }) {
   const { i18n } = useTranslation();
-  const navigate = useNavigate();
-  const { search } = useLocation();
   const locale: 'zh' | 'en' = i18n.language.startsWith('zh') ? 'zh' : 'en';
   const zh = locale === 'zh';
   const say = (cn: string, en: string) => (zh ? cn : en);
-  const clientId = String(import.meta.env.VITE_NIMI_RUNTIME_MANAGER_CLIENT_ID || '').trim();
-  const realmEnvironmentId = String(import.meta.env.VITE_NIMI_REALM_ENVIRONMENT_ID || '').trim();
-  const ready = !!clientId && !!realmEnvironmentId && window.location.protocol === 'https:';
+  const manager = useAccountManager();
 
-  const [connection, setConnection] = useState<ManagerConnection | null>(null);
-  const [access, setAccess] = useState<GetRemoteAccessStateResponse | null>(null);
-  const [state, setState] = useState<ManagerState>('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [appId, setAppId] = useState('');
   const [config, setConfig] = useState<NimiAIConfigSnapshot | null>(null);
   const [configError, setConfigError] = useState<string | null>(null);
@@ -696,11 +666,6 @@ export function AccountRuntimeManager({
   const [confirmingStop, setConfirmingStop] = useState(false);
 
   const mounted = useRef(true);
-  const generation = useRef<string | null>(null);
-  const session = useRef<RuntimeClientSession | null>(null);
-  const peer = useRef<ManagerConnection | null>(null);
-  const connecting = useRef<AbortController | null>(null);
-  const working = useRef(false);
   const selectedApp = useRef('');
 
   function clearConfig() {
@@ -710,41 +675,27 @@ export function AccountRuntimeManager({
     setConfigError(null);
   }
 
-  function close() {
-    generation.current = null;
-    connecting.current?.abort();
-    connecting.current = null;
-    peer.current?.close();
-    peer.current = null;
-    if (session.current) {
-      void session.current.end().catch((reason) => {
-        if (mounted.current) setError(String(reason.message));
-      });
-    }
-    session.current = null;
-    if (mounted.current) {
-      setConnection(null);
-      setAccess(null);
-      setPendingPauseClientId(null);
-      setConfirmingStop(false);
-      clearConfig();
-    }
-  }
-
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      close();
     };
   }, [accountId]);
 
   useEffect(() => {
+    if (!manager.connected) {
+      setPendingPauseClientId(null);
+      setConfirmingStop(false);
+      clearConfig();
+    }
+  }, [manager.connected]);
+
+  useEffect(() => {
     if (!onLiveSummaryChange) return;
-    const phase = deriveLivePhase(Boolean(connection), state);
-    const connectedPeers = connection && access ? access.connectedPeers : null;
+    const phase = deriveLivePhase(manager.connected, manager.state);
+    const connectedPeers = manager.connected && manager.access ? manager.access.connectedPeers : null;
     onLiveSummaryChange({ phase, connectedPeers });
-  }, [access, connection, onLiveSummaryChange, state]);
+  }, [manager.access, manager.connected, manager.state, onLiveSummaryChange]);
 
   useEffect(() => {
     return () => {
@@ -752,157 +703,8 @@ export function AccountRuntimeManager({
     };
   }, [onLiveSummaryChange]);
 
-  const finishLogin = useEffectEvent(() => {
-    if (ready) void action(connect);
-  });
-
-  useEffect(() => {
-    const callback = new URLSearchParams(search);
-    if (callback.has('code') || callback.has('error')) finishLogin();
-  }, [search]);
-
-  async function action(work: () => Promise<void>) {
-    if (working.current) return;
-    working.current = true;
-    setBusy(true);
-    setError(null);
-    try {
-      await work();
-    } catch (reason) {
-      if (mounted.current) {
-        const fields = extractNimiErrorFields(reason);
-        setError(
-          `${reason instanceof Error ? reason.message : String(reason)}${fields.reasonCode ? ` (${fields.reasonCode})` : ''}`,
-        );
-      }
-    } finally {
-      working.current = false;
-      if (mounted.current) setBusy(false);
-    }
-  }
-
-  async function verifyOwner() {
-    const owner = await loadWebCurrentAccount();
-    if (!mounted.current || owner?.id !== accountId) {
-      close();
-      throw new Error(say('账号已变更，请重新登录。', 'The account changed. Sign in again.'));
-    }
-  }
-
-  async function connect() {
-    await verifyOwner();
-    const callback = new URL(window.location.href);
-    if (!session.current && (callback.searchParams.has('code') || callback.searchParams.has('error'))) {
-      const stored = sessionStorage.getItem(storageKey);
-      navigate('/account/runtime', { replace: true });
-      if (!stored) throw new Error(say('管理登录已失效，请重新验证。', 'Management sign-in expired. Verify again.'));
-      const saved = JSON.parse(stored) as Login;
-      if (
-        saved.accountId !== accountId
-        || saved.options.realmEnvironmentId !== realmEnvironmentId
-        || saved.options.clientId !== clientId
-        || saved.options.realmBaseUrl !== webRealmOrigin()
-        || saved.options.officialWebBaseUrl !== window.location.origin
-        || saved.options.redirectUri !== new URL('/account/runtime', window.location.origin).href
-      ) {
-        throw new Error(say('管理端登录条件已变化，请重新验证。', 'The management sign-in context changed. Verify again.'));
-      }
-      if (
-        !matchesRuntimeClientCallback(callback.href, saved.transaction.redirectUri)
-        || callback.searchParams.get('state') !== saved.transaction.state
-      ) {
-        throw new Error(say('此回调与当前管理登录不匹配。', 'This callback does not match the current management sign-in.'));
-      }
-      sessionStorage.removeItem(storageKey);
-      generation.current = saved.transaction.applicationUserContext;
-      session.current = await completeRuntimeClientLogin(
-        { ...saved.options, currentUserContext: () => (mounted.current ? generation.current : null) },
-        saved.transaction,
-        callback.href,
-      );
-    }
-    if (!session.current?.active) {
-      const source = await createWebBrowserRealm().generated.getRuntimeClientSource({ path: { clientId } });
-      if (
-        source.role !== 'official_manager'
-        || source.origin !== window.location.origin
-        || source.redirectUri !== new URL('/account/runtime', window.location.origin).href
-      ) {
-        throw new Error(
-          say('当前网站没有匹配的官方管理端登记。', 'This origin has no matching official manager registration.'),
-        );
-      }
-      generation.current = crypto.randomUUID();
-      const options = {
-        realmBaseUrl: webRealmOrigin(),
-        officialWebBaseUrl: window.location.origin,
-        realmEnvironmentId,
-        appId: source.appId,
-        clientId,
-        redirectUri: source.redirectUri,
-      };
-      const prepared = await prepareRuntimeClientLogin(
-        { ...options, currentUserContext: () => (mounted.current ? generation.current : null) },
-        accountId,
-      );
-      sessionStorage.setItem(
-        storageKey,
-        JSON.stringify({ accountId, options, transaction: prepared.transaction } satisfies Login),
-      );
-      window.location.assign(prepared.authorizationUrl);
-      return;
-    }
-    const controller = new AbortController();
-    connecting.current = controller;
-    try {
-      const { connectRemoteRuntime } = await import('@nimiplatform/sdk/runtime/remote');
-      if (!mounted.current || controller.signal.aborted || !session.current?.active) return;
-      const connected = await connectRemoteRuntime(session.current, {
-        signal: controller.signal,
-        onState(next) {
-          if (!mounted.current) return;
-          setState(next);
-          if (next === 'closed') {
-            peer.current = null;
-            setConnection(null);
-            setAccess(null);
-            setPendingPauseClientId(null);
-            setConfirmingStop(false);
-            clearConfig();
-          }
-        },
-      });
-      if (!mounted.current || connected.role !== 'official_manager') {
-        connected.close();
-        throw new Error(say('请验证 Runtime 所有者身份后再连接。', 'Verify that you own this Runtime before connecting.'));
-      }
-      peer.current = connected;
-      setConnection(connected);
-      await readState(connected);
-    } finally {
-      if (connecting.current === controller) connecting.current = null;
-    }
-  }
-
-  async function readState(current = peer.current) {
-    if (!current || current.closed) throw new Error(say('请先连接主 Runtime。', 'Connect the primary Runtime first.'));
-    setState('connected');
-    await verifyOwner();
-    if (!mounted.current || peer.current !== current || current.closed) return;
-    const [service, sources] = await Promise.allSettled([current.management.state(), current.management.access()]);
-    if (!mounted.current || peer.current !== current || current.closed) return;
-    if (service.status === 'fulfilled') {
-      if (service.value.mode === RuntimeServiceMode.ORDINARY) setState('running');
-      if (service.value.mode === RuntimeServiceMode.MAINTENANCE) setState('maintenance');
-    }
-    setAccess(sources.status === 'fulfilled' ? sources.value : null);
-    setPendingPauseClientId(null);
-    if (service.status === 'rejected') throw service.reason;
-    if (sources.status === 'rejected') throw sources.reason;
-  }
-
   function isSelected(current: ManagerConnection, id: string) {
-    return mounted.current && peer.current === current && !current.closed && selectedApp.current === id;
+    return mounted.current && manager.connection === current && !current.closed && selectedApp.current === id;
   }
 
   async function refreshConfig(current: ManagerConnection, id: string) {
@@ -923,12 +725,12 @@ export function AccountRuntimeManager({
     clearConfig();
     selectedApp.current = id;
     setAppId(id);
-    const current = peer.current;
+    const current = manager.connection;
     if (id && current && !current.closed) await refreshConfig(current, id);
   }
 
   async function overwriteConfig(current: ManagerConnection, id: string, input: NimiAIConfigOverwriteInput) {
-    await verifyOwner();
+    await manager.verifyOwner();
     if (!isSelected(current, id)) {
       throw new Error(say('连接或所选应用已变更。', 'The connection or selected app changed.'));
     }
@@ -938,34 +740,16 @@ export function AccountRuntimeManager({
   }
 
   async function applyToggleSource(targetClientId: string, pause: boolean) {
-    const current = peer.current;
+    const current = manager.connection;
     if (!current || current.closed) {
       throw new Error(say('请先连接主 Runtime。', 'Connect the primary Runtime first.'));
     }
     setPendingPauseClientId(null);
-    await verifyOwner();
-    const result = await current.management.pauseSource(targetClientId, pause);
-    if (result.auditDiagnostic) {
-      setError(say('访问设置已生效，但审计记录未完成。', 'Access changed, but its audit record could not be completed.'));
-    }
-    if (!current.closed) await readState(current);
-  }
-
-  async function executeStop() {
-    const current = peer.current;
-    if (!current || current.closed) {
-      throw new Error(say('请先连接主 Runtime。', 'Connect the primary Runtime first.'));
-    }
-    setConfirmingStop(false);
-    await verifyOwner();
-    const result = await current.management.stop();
-    if (!result.accepted) throw new Error(say('停止请求未被接受。', 'The stop request was not accepted.'));
-    close();
-    setState('stop');
+    await manager.pauseSource(current, targetClientId, pause);
   }
 
   const apps = new Map<string, { name: string; capabilities: Set<string> }>();
-  for (const source of access?.sources ?? []) {
+  for (const source of manager.access?.sources ?? []) {
     if (
       source.officialManager
       || (source.state !== RemoteSourceAccessState.ALLOWED
@@ -980,7 +764,7 @@ export function AccountRuntimeManager({
   const selected = apps.get(appId);
 
   const modelConfigSlot =
-    connection && selected ? (
+    manager.connection && selected ? (
       <ModelConfigAIConfigSurface
         key={appId}
         context={{ owner: 'app-ai-config', appId }}
@@ -988,12 +772,15 @@ export function AccountRuntimeManager({
         capabilities={config ? config.config?.capabilities ?? null : undefined}
         revision={config?.revision}
         effectiveSelections={config?.effectiveSelections}
-        loading={busy && !config}
+        loading={manager.busy && !config}
         loadError={configError}
-        onRetry={() => void action(() => refreshConfig(connection, appId))}
-        listOptions={(query) => connection.management.appAIConfig(appId).listOptions(query)}
-        onOverwrite={(input) => overwriteConfig(connection, appId, input)}
-        disabled={busy}
+        onRetry={() => {
+          const current = manager.connection;
+          if (current) void manager.action(() => refreshConfig(current, appId));
+        }}
+        listOptions={(query) => manager.connection!.management.appAIConfig(appId).listOptions(query)}
+        onOverwrite={(input) => overwriteConfig(manager.connection!, appId, input)}
+        disabled={manager.busy}
         copy={zh ? remoteModelConfigCopyZh : remoteModelConfigCopy}
         language={i18n.language}
         showTitle={false}
@@ -1003,31 +790,34 @@ export function AccountRuntimeManager({
   return (
     <AccountRuntimeManagerView
       locale={locale}
-      ready={ready}
-      connected={Boolean(connection)}
-      busy={busy}
-      state={state}
-      error={error}
-      access={access}
-      currentClientId={session.current?.identity.clientId ?? null}
+      ready={manager.ready}
+      connected={manager.connected}
+      busy={manager.busy}
+      state={manager.state}
+      error={manager.error}
+      access={manager.access}
+      currentClientId={manager.connected ? manager.clientId : null}
       selectedAppId={selected ? appId : ''}
       pendingPauseClientId={pendingPauseClientId}
       confirmingStop={confirmingStop}
-      onConnect={() => void action(connect)}
-      onRefreshState={() => void action(() => readState())}
-      onDisconnect={close}
+      onConnect={() => void manager.connect()}
+      onRefreshState={() => void manager.action(() => manager.readState())}
+      onDisconnect={manager.disconnect}
       onRequestToggleSource={(targetClientId, currentlyPaused, isCurrentManager) => {
         if (!currentlyPaused && isCurrentManager) {
           setPendingPauseClientId(targetClientId);
           return;
         }
-        void action(() => applyToggleSource(targetClientId, !currentlyPaused));
+        void manager.action(() => applyToggleSource(targetClientId, !currentlyPaused));
       }}
-      onConfirmPauseSelf={(targetClientId) => void action(() => applyToggleSource(targetClientId, true))}
+      onConfirmPauseSelf={(targetClientId) => void manager.action(() => applyToggleSource(targetClientId, true))}
       onCancelPauseSelf={() => setPendingPauseClientId(null)}
-      onSelectApp={(nextAppId) => void action(() => readConfig(nextAppId))}
+      onSelectApp={(nextAppId) => void manager.action(() => readConfig(nextAppId))}
       onRequestStop={() => setConfirmingStop(true)}
-      onConfirmStop={() => void action(executeStop)}
+      onConfirmStop={() => {
+        setConfirmingStop(false);
+        void manager.action(() => manager.stop());
+      }}
       onCancelStop={() => setConfirmingStop(false)}
       modelConfigSlot={modelConfigSlot}
     />

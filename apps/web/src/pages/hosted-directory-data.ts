@@ -1,4 +1,9 @@
-import { storefrontCardSchema, storefrontText } from '@nimiplatform/storefront-ui/core';
+import {
+  storefrontCardSchema,
+  storefrontText,
+  storefrontWebEntrySchema,
+  type StorefrontCard,
+} from '@nimiplatform/storefront-ui/core';
 
 export const DIRECTORY_ENDPOINT = '/.well-known/nimi-apps';
 const slugPattern = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -15,8 +20,8 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function isDirectoryMediaUrl(value: unknown): value is string {
   return (
-    typeof value === 'string' &&
-    (value.startsWith(DIRECTORY_ENDPOINT + '/media/') || mediaNimiAiPattern.test(value))
+    typeof value === 'string'
+    && (value.startsWith(DIRECTORY_ENDPOINT + '/media/') || mediaNimiAiPattern.test(value))
   );
 }
 
@@ -38,16 +43,22 @@ export function readProductSummary(value: Record<string, unknown>) {
       icon_url: p.media?.icon.default.url ?? null,
     };
   }
-  if (!isDirectorySlug(value.slug) || typeof value.display_name !== 'string'
-    || typeof value.blocked !== 'boolean' || !isRecord(value.summary)
-    || typeof value.summary.zh !== 'string' || typeof value.summary.en !== 'string') return null;
+  if (
+    !isDirectorySlug(value.slug)
+    || typeof value.display_name !== 'string'
+    || typeof value.blocked !== 'boolean'
+    || !isRecord(value.summary)
+    || typeof value.summary.zh !== 'string'
+    || typeof value.summary.en !== 'string'
+  ) {
+    return null;
+  }
 
-  let web: { url: string; version: string } | null = null;
+  let web: StorefrontCard['web'] = null;
   if (value.web !== null) {
-    const release = value.web;
-    if (!isRecord(release) || release.url !== `https://${value.slug}.nimi.xyz/`
-      || typeof release.version !== 'string') return null;
-    web = { url: release.url, version: release.version };
+    const release = storefrontWebEntrySchema.safeParse(value.web);
+    if (!release.success || release.data.url !== `https://${value.slug}.nimi.xyz/`) return null;
+    web = release.data;
   }
 
   return {
@@ -60,16 +71,39 @@ export function readProductSummary(value: Record<string, unknown>) {
   };
 }
 
-export async function fetchDirectoryPage(after: string | null, signal: AbortSignal) {
-  const url = after ? DIRECTORY_ENDPOINT + '?after=' + encodeURIComponent(after) : DIRECTORY_ENDPOINT;
-  const response = await fetch(url, { signal, credentials: 'omit' });
+export async function fetchDirectoryPage(after: string | null, signal: AbortSignal, limit?: number) {
+  const params = new URLSearchParams();
+  if (after) params.set('after', after);
+  if (limit) params.set('limit', String(limit));
+  const url = params.size ? `${DIRECTORY_ENDPOINT}?${params.toString()}` : DIRECTORY_ENDPOINT;
+  const response = await fetch(url, { signal, credentials: 'omit', redirect: 'error' });
   if (!response.ok) throw Error('Directory unavailable');
   const page: unknown = await response.json();
   if (!isRecord(page) || !Array.isArray(page.products)) {
     throw Error('Invalid directory page');
   }
   const next = page.next;
-  if (next !== null && (typeof next !== 'string' ||
-      !(page.schema_version === 2 ? /^[A-Za-z0-9_-]{1,2048}$/u.test(next) : isDirectorySlug(next)))) throw Error('Invalid directory cursor');
-  return { products: page.products as unknown[], next, version: page.schema_version === 2 ? 2 : 1 };
+  if (
+    next !== null
+    && (typeof next !== 'string'
+      || !(page.schema_version === 2 ? /^[A-Za-z0-9_-]{1,2048}$/u.test(next) : isDirectorySlug(next)))
+  ) {
+    throw Error('Invalid directory cursor');
+  }
+  if (page.schema_version !== undefined && page.schema_version !== 2) {
+    throw Error('Invalid directory version');
+  }
+  if (
+    page.schema_version === 2
+    && page.revision !== undefined
+    && (typeof page.revision !== 'string' || !/^[0-9a-f]{64}$/u.test(page.revision))
+  ) {
+    throw Error('Invalid directory revision');
+  }
+  return {
+    products: page.products as unknown[],
+    next,
+    version: page.schema_version === 2 ? 2 : 1,
+    revision: typeof page.revision === 'string' ? page.revision : null,
+  };
 }

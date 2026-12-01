@@ -1,19 +1,19 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ReasonCode, createNimiError } from '@nimiplatform/sdk/types';
 import { BROWSER_SESSION_RESPONSE, runWebBrowserSessionLogin } from './browser-realm.js';
-import {
-  completeTikTokAccountOAuth,
-} from './web-provider-link.js';
+import { completeTikTokAccountOAuth } from './web-provider-link.js';
+import { postLoginAccountPath } from './account-center-model.js';
 import { readValidatedOauthNext } from './oauth-continuation.js';
 import './account-center.css';
 
-type PendingTwoFactor = { tempToken: string; oauthNext?: string };
+type LoginDestination = { oauthNext?: string; returnTo?: string; lang?: string };
+type PendingTwoFactor = LoginDestination & { tempToken: string };
 
-function finishLogin(oauthNext: string | undefined, expiredMessage: string): void {
+function finishLogin({ oauthNext, returnTo, lang }: LoginDestination, expiredMessage: string): void {
   if (!oauthNext) {
-    window.location.replace('/account');
+    window.location.replace(postLoginAccountPath(returnTo, lang));
     return;
   }
   const validated = readValidatedOauthNext(`?oauth_next=${encodeURIComponent(oauthNext)}`);
@@ -27,9 +27,11 @@ export function ProviderLinkCallbackPage() {
   const [twoFactor, setTwoFactor] = useState<PendingTwoFactor | null>(null);
   const [code, setCode] = useState('');
   const [pending, setPending] = useState(false);
+  const completion = useRef<ReturnType<typeof completeTikTokAccountOAuth> | null>(null);
   useEffect(() => {
     let active = true;
-    void completeTikTokAccountOAuth(window.location.search, t('Account.oauthAccountUnavailable')).then((result) => {
+    completion.current ??= completeTikTokAccountOAuth(window.location.search, t('Account.oauthAccountUnavailable'));
+    void completion.current.then((result) => {
       if (!active) return;
       if (result.mode === 'link') {
         window.location.replace('/account');
@@ -42,10 +44,10 @@ export function ProviderLinkCallbackPage() {
       if (loginResult.loginState === 'needs_2fa') {
         const tempToken = String(loginResult.tempToken || '').trim();
         if (!tempToken) throw new Error(t('Account.twoFaTransactionMissing'));
-        setTwoFactor({ tempToken, oauthNext: result.oauthNext });
+        setTwoFactor({ tempToken, oauthNext: result.oauthNext, returnTo: result.returnTo, lang: result.lang });
         return;
       }
-      finishLogin(result.oauthNext, t('Account.oauthContinuationExpired'));
+      finishLogin(result, t('Account.oauthContinuationExpired'));
     }).catch((reason) => {
       if (active) setError(reason instanceof Error ? reason.message : String(reason || t('Account.oauthLinkFailed')));
     });
@@ -56,7 +58,7 @@ export function ProviderLinkCallbackPage() {
     if (!twoFactor || code.length !== 6 || pending) return;
     setPending(true);
     setError(null);
-    void runWebBrowserSessionLogin(async realm => {
+    void runWebBrowserSessionLogin(async (realm) => {
       const response = await realm.auth.verify2Fa({
         path: {},
         body: { tempToken: twoFactor.tempToken, code },
@@ -70,7 +72,7 @@ export function ProviderLinkCallbackPage() {
         });
       }
     }, '').then(() => {
-      finishLogin(twoFactor.oauthNext, t('Account.oauthContinuationExpired'));
+      finishLogin(twoFactor, t('Account.oauthContinuationExpired'));
     }).catch((reason) => {
       setError(reason instanceof Error ? reason.message : String(reason || t('Account.twoFaFailed')));
     }).finally(() => {

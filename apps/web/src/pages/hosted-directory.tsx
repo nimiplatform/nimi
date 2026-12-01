@@ -243,15 +243,34 @@ export function useHostedDirectory(slug?: string) {
 }
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.hosted-web-publication
-export function WebLaunch({ item, locale }: { item: Product; locale: LandingLocale }) {
+export function WebLaunch({
+  item,
+  locale,
+  fromSlug,
+}: {
+  item: Product;
+  locale: LandingLocale;
+  fromSlug?: string | null;
+}) {
   if (item.blocked)
     return <p role="status">{locale === 'zh' ? '此产品已停用。' : 'This product is suspended.'}</p>;
   if (!item.web) return null;
+  const showHomeStatusBridge = Boolean(fromSlug && fromSlug === item.slug);
   return (
     <div className="public-app-posture-callout">
-      <a className="story-button" href={item.web.url}>
-        {locale === 'zh' ? '在浏览器打开' : 'Open in browser'}
-      </a>
+      <div className="flex flex-wrap items-center gap-3">
+        <a className="story-button" href={item.web.url}>
+          {locale === 'zh' ? '在浏览器打开' : 'Open in browser'}
+        </a>
+        {showHomeStatusBridge ? (
+          <PublicSiteLink
+            className="story-button story-button-outline"
+            to={withLocaleQuery(`/account/apps/${encodeURIComponent(item.slug)}`, locale)}
+          >
+            {locale === 'zh' ? '在 Nimi Home 查看接入状态' : 'Check access in Nimi Home'}
+          </PublicSiteLink>
+        ) : null}
+      </div>
       <p>
         {locale === 'zh'
           ? '使用 Runtime 功能时，请保持主 PC 在线并可直连，首次接入需在 Nimi Home 确认。'
@@ -372,12 +391,14 @@ export function PublicProduct({
   item,
   locale,
   detail,
+  fromSlug,
   onOpenInteractivePreview,
   previewActionLabel,
 }: {
   item: Product;
   locale: LandingLocale;
   detail?: boolean;
+  fromSlug?: string | null;
   onOpenInteractivePreview?: () => void;
   previewActionLabel?: string;
 }) {
@@ -506,7 +527,7 @@ export function PublicProduct({
       </div>
 
       <p className="public-app-detail-summary">{content.summary}</p>
-      <WebLaunch item={item} locale={locale} />
+      <WebLaunch item={item} locale={locale} fromSlug={fromSlug} />
       {!item.blocked && !item.web && item.pc_targets.length > 0 ? (
         <div className="public-app-posture-callout" data-testid="web-pc-install-guidance">
           <p>
@@ -515,7 +536,7 @@ export function PublicProduct({
               : 'Open Nimi Home on your computer and install this app from the Apps catalog.'}
           </p>
           <PublicSiteLink to={withLocaleQuery('/download', locale)} className="story-button story-button-outline">
-            {locale === 'zh' ? '下载 Nimi Home' : 'Download Nimi Home'}
+            {locale === 'zh' ? '下载 Nimi' : 'Download Nimi'}
           </PublicSiteLink>
         </div>
       ) : null}

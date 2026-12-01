@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowDownToLine, ArrowUpRight, Check, Clipboard, Code2, Laptop, Monitor, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react';
+import { ArrowDownToLine, ArrowRight, ArrowUpRight, Check, Clipboard, Code2, Compass, Laptop, Monitor, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { withLocaleQuery } from '../landing/config/landing-links.js';
 import { useCopyFeedback } from '../landing/components/use-copy-command.js';
@@ -7,6 +7,7 @@ import type { LandingLocale } from '../landing/i18n/locale.js';
 import {
   PublicSiteFooter,
   PublicSiteHeader,
+  PublicSiteLink,
   useResolvedPublicLinks,
 } from './public-site-shell.js';
 import { usePublicPageLocale } from './use-page-locale.js';
@@ -687,9 +688,11 @@ export function DownloadPage() {
 export function DownloadPageContent({
   locale,
   initialPlatform,
+  showWebHome = false,
 }: {
   locale: LandingLocale;
   initialPlatform?: DetectedPlatform;
+  showWebHome?: boolean;
 }) {
   const page = PUBLIC_PAGE_CONTENT[locale].download;
   const shared = PUBLIC_PAGE_CONTENT[locale].shared;
@@ -829,6 +832,20 @@ export function DownloadPageContent({
           <section className="download-panel" aria-labelledby="download-resources">
             <h2 id="download-resources">{shared.docs}</h2>
             <div className="download-resource-list">
+              {showWebHome ? (
+                <PublicSiteLink className="download-resource-row" to={withLocaleQuery('/account/apps', locale)}>
+                  <span className="download-resource-icon"><Compass size={21} aria-hidden="true" /></span>
+                  <span className="download-resource-copy">
+                    <strong>{locale === 'zh' ? '进入 Nimi Home' : 'Open Nimi Home'}</strong>
+                    <small>
+                      {locale === 'zh'
+                        ? '在主电脑安装 Nimi 后，可以从浏览器打开应用、查看接入状态。'
+                        : 'After installing Nimi on your primary PC, open apps and check access status from your browser.'}
+                    </small>
+                  </span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </PublicSiteLink>
+              ) : null}
               <Link className="download-resource-row" to={withLocaleQuery('/code-signing', locale)}>
                 <span className="download-resource-icon"><ShieldCheck size={21} aria-hidden="true" /></span>
                 <span className="download-resource-copy">
@@ -892,7 +909,7 @@ export function DownloadPageView({
       downloadHeader
       mainClassName="release-container download-main"
     >
-      <DownloadPageContent locale={locale} initialPlatform={initialPlatform} />
+      <DownloadPageContent locale={locale} initialPlatform={initialPlatform} showWebHome />
     </PageShell>
   );
 }

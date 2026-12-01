@@ -229,7 +229,7 @@ test('WebStorefrontDetail interpolates real bundled app names, shows desktop OS 
       createElement(WebStorefrontDetail, { product, locale: 'en', onBack: () => {} }),
     ),
   );
-  assert.ok(enHtml.includes('Download Nimi Home (includes Atlas Studio)'));
+  assert.ok(enHtml.includes('Download Nimi (includes Atlas Studio)'));
   assert.ok(!enHtml.includes('Zhiyu'), 'Bundled CTA must interpolate the real product name, never hardcode Zhiyu');
   assert.ok(enHtml.includes('Desktop v0.3.2 · Windows x64 only'));
   assert.ok(enHtml.includes('primary PC to be online and reachable'));
@@ -244,7 +244,7 @@ test('WebStorefrontDetail interpolates real bundled app names, shows desktop OS 
       createElement(WebStorefrontDetail, { product, locale: 'zh', onBack: () => {} }),
     ),
   );
-  assert.ok(zhHtml.includes('下载 Nimi Home（含 图谱工坊）'));
+  assert.ok(zhHtml.includes('下载 Nimi（含 图谱工坊）'));
   assert.ok(!zhHtml.includes('织羽'));
   assert.ok(zhHtml.includes('桌面版 v0.3.2 · 仅支持 Windows x64'));
   assert.ok(zhHtml.includes('主电脑在线并可直连'));

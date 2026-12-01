@@ -1,0 +1,10 @@
+@source "./**/*.{ts,tsx}";
+
+.nimi-home-shell {
+  --nimi-home-content-max-w: 1040px;
+  --nimi-home-sidebar-w: 248px;
+}
+
+.nimi-home-shell [data-nimi-ambient-layer="halo"] {
+  display: none;
+}

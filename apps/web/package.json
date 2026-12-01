@@ -18,6 +18,7 @@
     "test": "pnpm run test:dev && pnpm run test:hosting && node ../../scripts/with-workspace-surfaces.mjs -- tsx --tsconfig tsconfig.test.json --test test/**/*.test.ts"
   },
   "dependencies": {
+    "@nimiplatform/home-shell-ui": "workspace:*",
     "@nimiplatform/kit": "workspace:*",
     "@nimiplatform/sdk": "workspace:*",
     "@nimiplatform/storefront-ui": "workspace:*",

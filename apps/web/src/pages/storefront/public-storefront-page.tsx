@@ -85,10 +85,12 @@ export function WebStorefrontDetail({
   product: p,
   locale,
   onBack,
+  fromSlug,
 }: {
   product: StorefrontDetail;
   locale: LandingLocale;
   onBack: () => void;
+  fromSlug?: string | null;
 }) {
   const zh = locale === 'zh';
   const defaultLocale = p.storefront?.default_locale ?? p.default_locale ?? 'en';
@@ -106,6 +108,7 @@ export function WebStorefrontDetail({
     Boolean(p.technical?.capability_contract_refs?.length) ||
     Boolean(p.technical?.app_access?.some(isAiRuntimeAccessDomain));
   const isBundled = p.distribution_modes.includes('bundled');
+  const showHomeStatusBridge = Boolean(p.web && fromSlug && fromSlug === p.slug);
 
   return (
     <StorefrontDetailView
@@ -122,14 +125,23 @@ export function WebStorefrontDetail({
               <ArrowUpRight size={16} aria-hidden="true" />
             </a>
           )}
+          {showHomeStatusBridge && (
+            <PublicSiteLink
+              className="sf-action sf-secondary"
+              to={withLocaleQuery(`/account/apps/${encodeURIComponent(p.slug)}`, locale)}
+            >
+              {zh ? '在 Nimi Home 查看接入状态' : 'Check access in Nimi Home'}
+              <ArrowRight size={15} aria-hidden="true" />
+            </PublicSiteLink>
+          )}
           {isBundled && (
             <PublicSiteLink
               className={'sf-action ' + (p.web ? 'sf-secondary' : 'sf-primary')}
               to={withLocaleQuery('/download', locale)}
             >
               {zh
-                ? `下载 Nimi Home（含 ${name}）`
-                : `Download Nimi Home (includes ${name})`}
+                ? `下载 Nimi（含 ${name}）`
+                : `Download Nimi (includes ${name})`}
             </PublicSiteLink>
           )}
           {p.pc_targets.length > 0 && (
@@ -172,7 +184,7 @@ export function WebStorefrontDetail({
                 ? '打开 Nimi Home，在「应用」中搜索此名称，然后选择安装。'
                 : 'Open Nimi Home, search Apps for this name, and select Install.'}{' '}
               <PublicSiteLink to={withLocaleQuery('/download', locale)}>
-                {zh ? '下载 Nimi Home' : 'Download Nimi Home'}
+                {zh ? '下载 Nimi' : 'Download Nimi'}
               </PublicSiteLink>
             </p>
           )}
@@ -250,7 +262,12 @@ export function PublicStorefrontPage({ slug, locale, onLocaleChange, initialHome
           language={locale}
           onBack={goBack}
           render={(product) => (
-            <WebStorefrontDetail product={product} locale={locale} onBack={goBack} />
+            <WebStorefrontDetail
+              product={product}
+              locale={locale}
+              onBack={goBack}
+              fromSlug={new URLSearchParams(location.search).get('from')}
+            />
           )}
         />
       ) : (

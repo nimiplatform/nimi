@@ -5206,3 +5206,108 @@
     background: #111827 !important;
   }
 }
+
+/* ========================================================================= */
+/* Nimi Home Web — Shared Desktop HomeShellFrame & Stage Integration         */
+/* ========================================================================= */
+.ac-root--home-shell {
+  min-height: 0;
+  background: var(--nimi-surface-canvas);
+  color: var(--nimi-text-primary);
+}
+
+.ac-brand--compact {
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--nimi-text-secondary);
+}
+
+.ac-identity-menu--rail {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.ac-identity-popover-motion--rail {
+  left: calc(100% + 10px);
+  right: auto;
+  top: auto;
+  bottom: 0;
+  z-index: 60;
+}
+
+.ac-settings-sidebar--stage {
+  position: static;
+  flex: none;
+  width: var(--nimi-home-sidebar-w, 248px);
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
+  padding: 18px 14px 24px;
+  border-right: 1px solid var(--nimi-sidebar-border, var(--nimi-border-subtle));
+  background: var(--nimi-sidebar-canvas, var(--nimi-surface-panel));
+}
+
+.ac-root--home-shell .sf {
+  --sf-fg: var(--nimi-text-primary);
+  --sf-muted: var(--nimi-text-secondary);
+  --sf-stroke: var(--nimi-border-subtle);
+  --sf-paper: var(--nimi-surface-card);
+  --sf-wash: var(--nimi-surface-panel);
+  --sf-link: var(--nimi-action-primary-bg);
+  --sf-focus: var(--nimi-focus-ring-color);
+}
+
+.ac-root--home-shell .sf-catalog {
+  padding-top: 0;
+}
+
+.ac-root--home-shell .sf-discovery-head h1 {
+  font-size: clamp(1.45rem, 2.4vw, 1.85rem);
+}
+
+@media (max-width: 767px) {
+  .ac-stage-layout--settings {
+    flex-direction: column;
+  }
+
+  .ac-settings-sidebar--stage {
+    width: 100%;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--nimi-sidebar-border, var(--nimi-border-subtle));
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .ac-settings-sidebar--stage .ac-settings-nav {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 14px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+
+  .ac-settings-sidebar--stage .ac-settings-nav-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+  }
+
+  .ac-settings-sidebar--stage .ac-settings-nav-label {
+    display: none;
+  }
+
+  .ac-settings-sidebar--stage .ac-settings-nav-items {
+    display: flex;
+    gap: 4px;
+  }
+
+  .ac-settings-sidebar--stage .ac-settings-nav-item {
+    white-space: nowrap;
+    padding: 7px 10px;
+  }
+}

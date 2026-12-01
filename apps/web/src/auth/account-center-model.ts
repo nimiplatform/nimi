@@ -1,7 +1,10 @@
 import { readRuntimeConnectRequest, runtimeConnectSearch } from './runtime-connect-request.js';
+import { withLocaleQuery } from '../landing/config/landing-links.js';
 
 export const accountDestinations = [
   '/account',
+  '/account/apps',
+  '/account/explore',
   '/account/profile',
   '/account/friends',
   '/account/privacy',
@@ -14,6 +17,8 @@ export const accountDestinations = [
   '/account/delete',
 ] as const;
 export type AccountDestination = (typeof accountDestinations)[number];
+
+const APP_SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 export function accountHandle(value: unknown): string {
   return String(value ?? '').trim().replace(/^@+/, '');
@@ -76,9 +81,56 @@ export function evaluateHandleDraft(
   };
 }
 
-function admittedDestination(value: string | null): string {
-  const [path, search = ''] = String(value || '').split('?');
+export function admittedDestination(value: string | null): string {
+  const input = value || '';
+  const separator = input.indexOf('?');
+  const path = separator < 0 ? input : input.slice(0, separator);
+  const search = separator < 0 ? '' : input.slice(separator + 1);
+
+  const appDetail = /^\/account\/apps\/([^/]+)$/.exec(path);
+  if (appDetail) {
+    const slug = appDetail[1] ?? '';
+    return APP_SLUG_PATTERN.test(slug) ? `/account/apps/${slug}` : '/account';
+  }
+
+  const exploreDetail =
+    /^\/account\/explore\/(worlds\/([^/]+)|characters\/(personaCharacter|worldCharacter)\/([^/]+)\/([^/]+))$/.exec(
+      path,
+    );
+  if (exploreDetail) {
+    const segments = exploreDetail[2]
+      ? [exploreDetail[2]]
+      : [exploreDetail[4]!, exploreDetail[5]!];
+    try {
+      const decoded = segments.map((segment) => decodeURIComponent(segment));
+      if (
+        decoded.some(
+          (segment) =>
+            !segment
+            || segment === '.'
+            || segment === '..'
+            || /[\\/%?#\u0000-\u001f\u007f]/u.test(segment),
+        )
+      ) {
+        return '/account';
+      }
+      const prefix = exploreDetail[2] ? 'worlds' : `characters/${exploreDetail[3]}`;
+      return `/account/explore/${prefix}/${decoded.map(encodeURIComponent).join('/')}`;
+    } catch {
+      return '/account';
+    }
+  }
+
   const admitted = accountDestinations.find((item) => item === path) ?? '/account';
+  if (admitted === '/account/explore') {
+    const params = new URLSearchParams(search);
+    const clean = new URLSearchParams();
+    const tab = params.get('tab');
+    if (tab === 'characters' || tab === 'worlds') clean.set('tab', tab);
+    const q = params.get('q');
+    if (q) clean.set('q', q);
+    return clean.size ? `${admitted}?${clean.toString()}` : admitted;
+  }
   if (admitted === '/account/connect') {
     const request = readRuntimeConnectRequest(search);
     return request ? `${admitted}?${runtimeConnectSearch(request)}` : '/account';
@@ -88,12 +140,20 @@ function admittedDestination(value: string | null): string {
   if (admitted === '/account/runtime') {
     const callback = new URLSearchParams(search);
     const state = callback.get('state');
-    if ([...callback].length === 2 && state && /^[A-Za-z0-9_-]{43}$/.test(state)
-      && (/^[A-Za-z0-9_-]{43}$/.test(callback.get('code') || '') || callback.get('error') === 'access_denied')) {
+    if (
+      [...callback].length === 2
+      && state
+      && /^[A-Za-z0-9_-]{43}$/.test(state)
+      && (/^[A-Za-z0-9_-]{43}$/.test(callback.get('code') || '') || callback.get('error') === 'access_denied')
+    ) {
       return `${admitted}?${callback.toString()}`;
     }
   }
-  if (admitted === '/account/runtime' && intent && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(intent)) {
+  if (
+    admitted === '/account/runtime'
+    && intent
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(intent)
+  ) {
     return `${admitted}?intent=${encodeURIComponent(intent)}`;
   }
   return admitted === '/account/friends' && view && ['received', 'sent', 'blocked'].includes(view)
@@ -107,6 +167,15 @@ export function accountReturnTo(search: string): string {
   return admittedDestination(value);
 }
 
+export function postLoginAccountPath(returnTo: string | undefined, lang: string | undefined): string {
+  const path = admittedDestination(returnTo ?? null);
+  // Runtime consumes the exact code/state callback. Locale belongs to ordinary navigation.
+  if (path.startsWith('/account/runtime?') && new URLSearchParams(path.split('?')[1]).has('state')) {
+    return path;
+  }
+  return lang === 'zh' || lang === 'en' ? withLocaleQuery(path, lang) : path;
+}
+
 export function accountLoginUrl(path: string, search = ''): string {
   const admitted = admittedDestination(path + search);
   const params = new URLSearchParams();
@@ -116,6 +185,14 @@ export function accountLoginUrl(path: string, search = ''): string {
     params.set('lang', lang);
   }
   return `/login?${params.toString()}`;
+}
+
+/** Build a hosted Web App launch URL with transparent launch hint and active locale. */
+export function buildAppLaunchUrl(webUrl: string, locale: string): string {
+  const url = new URL(webUrl);
+  url.searchParams.set('nimi_launch', '1');
+  url.searchParams.set('lang', locale.toLowerCase().startsWith('zh') ? 'zh' : 'en');
+  return url.href;
 }
 
 export type WebAuthHeadingKey =

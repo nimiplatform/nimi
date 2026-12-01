@@ -724,10 +724,54 @@ test('apps directory routing and list projection unify live states while preserv
   assert.deepEqual(communityEntry.tags, []);
   assert.equal(communityEntry.previewImageSrc, '');
 
-  // Pure-PC product detail shows explicit Nimi Home install guidance when web is absent.
+  // Pure-PC product detail shows explicit Nimi Home install guidance when web is absent, with canonical Download Nimi copy.
   const pcOnlyHtml = renderToStaticMarkup(
     createElement(MemoryRouter, null, createElement(PublicProduct, { item: legacyPublished, locale: 'en', detail: true })),
   );
   assert.match(pcOnlyHtml, /web-pc-install-guidance/);
   assert.match(pcOnlyHtml, /Open Nimi Home on your computer/);
+  assert.match(pcOnlyHtml, /Download Nimi/);
+  assert.doesNotMatch(pcOnlyHtml, /Download Nimi Home/);
+
+  // Public ?from=<slug> bridge surfaces "Check access in Nimi Home" only when matching a hosted Web product slug.
+  const webBridgeHtml = renderToStaticMarkup(
+    createElement(
+      MemoryRouter,
+      null,
+      createElement(PublicProduct, {
+        item: { ...legacyPublished, web: { url: 'https://shijing.nimi.xyz/', version: '0.3.0' } },
+        locale: 'zh',
+        detail: true,
+        fromSlug: 'shijing',
+      }),
+    ),
+  );
+  assert.match(webBridgeHtml, /在 Nimi Home 查看接入状态/);
+  assert.match(webBridgeHtml, /href="\/account\/apps\/shijing\?lang=zh"/);
+
+  const mismatchedFromHtml = renderToStaticMarkup(
+    createElement(
+      MemoryRouter,
+      null,
+      createElement(PublicProduct, {
+        item: { ...legacyPublished, web: { url: 'https://shijing.nimi.xyz/', version: '0.3.0' } },
+        locale: 'zh',
+        detail: true,
+        fromSlug: 'other',
+      }),
+    ),
+  );
+  assert.doesNotMatch(mismatchedFromHtml, /在 Nimi Home 查看接入状态/);
+
+  // Public /download page exposes the SPA Nimi Home bridge to /account/apps.
+  const downloadHtml = renderToStaticMarkup(
+    createElement(
+      MemoryRouter,
+      null,
+      createElement(DownloadPageView, { locale: 'zh', onLocaleChange: () => {}, initialPlatform: 'macos' }),
+    ),
+  );
+  assert.match(downloadHtml, /href="\/account\/apps\?lang=zh"/);
+  assert.match(downloadHtml, /进入 Nimi Home/);
+  assert.doesNotMatch(downloadHtml, /下载 Nimi Home/);
 });

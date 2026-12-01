@@ -7,8 +7,11 @@ import {
   accountHandle,
   accountLoginUrl,
   accountReturnTo,
+  admittedDestination,
+  buildAppLaunchUrl,
   evaluateHandleDraft,
   normalizeHandleInput,
+  postLoginAccountPath,
   profilePatch,
   resolveWebAuthHeadingKey,
 } from '../src/auth/account-center-model.js';
@@ -380,9 +383,9 @@ test('unbound account overview guides new desktop users with honest Beta disclos
     assert.ok(macHtml.includes('href="/account/profile"'));
     assert.ok(macHtml.includes('href="/account/security"'));
     assert.ok(macHtml.includes('href="/account/friends"'));
-    assert.ok(macHtml.includes(`href="/apps?lang=${locale}"`));
-    assert.ok(macHtml.includes(`href="/home?lang=${locale}"`));
-    assert.ok(macHtml.includes(`href="/apps/utopia?lang=${locale}"`), 'Curated visual gallery links directly to app preview pages');
+    assert.ok(macHtml.includes(`href="/account/apps?lang=${locale}"`));
+    assert.ok(macHtml.includes(`href="/account/explore?lang=${locale}"`));
+    assert.ok(macHtml.includes(`href="/account/apps/utopia?lang=${locale}"`), 'Curated visual gallery links directly into Nimi Home Web app detail pages');
     assert.ok(macHtml.includes(`/story/app-previews/${locale}/nimi.utopia.webp`), 'Localized app preview thumbnails render in onboarding gallery');
     assert.ok(macHtml.includes('ac-stage-play-btn'), 'Live companion voice preview button is available immediately on onboarding');
     assert.ok(!macHtml.includes('两步验证 · 未开启') && !macHtml.includes('Two-step verification · Not enabled'), 'New unbound users are not nagged with an admin-style 2FA warning badge');
@@ -476,7 +479,9 @@ test('bound account overview surfaces primary host management, verified Web apps
   assert.match(html, /data-overview-mode="bound"/);
   assert.ok(html.includes('Halliday MacBook Pro'));
   assert.ok(html.includes('href="/account/runtime"'));
-  assert.ok(html.includes('href="https://zhiyu.nimi.xyz/"'));
+  assert.ok(html.includes('href="https://zhiyu.nimi.xyz/?nimi_launch=1&amp;lang=zh"'));
+  assert.ok(html.includes('href="/account/apps/zhiyu?lang=zh"'));
+  assert.ok(html.includes('href="/account/explore?lang=zh"'));
   assert.ok(html.includes('href="/account/friends?view=received"'));
   assert.ok(html.includes('2 条好友申请待处理'));
   assert.ok(!html.includes('v0.4.0'), 'Launchpad app tiles omit semver clutter on the main face');
@@ -607,13 +612,37 @@ test('account frame keeps only in-portal tabs in topbar and renders a left sideb
     ),
   );
   assert.match(portalHtml, /data-account-layout="portal"/);
-  assert.ok(!portalHtml.includes('ac-settings-sidebar'), 'My Space stays sidebar-free');
+  assert.ok(!portalHtml.includes('ac-settings-sidebar'), 'Home stays sidebar-free');
+  assert.ok(portalHtml.includes('data-testid="home-shell-desktop-rail"'), 'Desktop left icon rail is rendered inside HomeShellFrame');
+  assert.ok(portalHtml.includes('data-testid="nav-item:home"'));
+  assert.ok(portalHtml.includes('data-testid="nav-item:explore"'));
+  assert.ok(portalHtml.includes('data-testid="nav-item:apps"'));
+  assert.ok(portalHtml.includes('data-testid="nav-item:runtime"'));
+  assert.ok(portalHtml.includes('data-testid="nav-item:download"'));
+  assert.ok(portalHtml.includes('data-testid="home-shell-mobile-tabs"'));
+  assert.ok(portalHtml.includes('data-testid="mobile-nav:explore"'));
+  assert.ok(portalHtml.includes('data-testid="mobile-nav:apps"'));
   assert.ok(portalHtml.includes('href="/account/download"'), 'Download tab stays inside the account shell');
-  const portalNavMatch = portalHtml.match(/<nav class="ac-portal-nav"[^>]*>([\s\S]*?)<\/nav>/);
-  assert.ok(portalNavMatch && !portalNavMatch[1]!.includes('href="/apps'), 'Public marketing /apps is not mixed into the in-portal top tab bar');
   assert.ok(portalHtml.includes('ac-friend-alert-pill'));
   assert.ok(portalHtml.includes('ac-topbar-lang'), 'Account topbar uses the shared landing LanguageToggle');
   assert.match(portalHtml, /aria-haspopup="menu"[^>]*aria-label="(?:语言|Language)"/);
+
+  const connectHtml = renderToStaticMarkup(
+    createElement(
+      MemoryRouter,
+      { initialEntries: ['/account/connect'] },
+      createElement(AccountFrame, {
+        user,
+        working: false,
+        pendingReceivedCount: 0,
+        onSignOut: () => {},
+        children: createElement('div', {}, 'connect-body'),
+      }),
+    ),
+  );
+  assert.match(connectHtml, /data-account-layout="connect"/);
+  assert.ok(!connectHtml.includes('data-testid="home-shell-desktop-rail"'), 'Focused /account/connect suppresses the workspace rail');
+  assert.ok(!connectHtml.includes('data-testid="home-shell-mobile-tabs"'), 'Focused /account/connect suppresses the mobile tab bar');
 
   const settingsHtml = renderToStaticMarkup(
     createElement(
@@ -686,6 +715,7 @@ test('my host view renders honest standby state, past vs future eligibility, unb
       publicKey: 'pk-1',
       displayName: 'Harness Source Dev',
       validAfter: '2026-11-19T05:09:18.000Z',
+      presence: 'unknown' as const,
     },
   };
 
@@ -824,7 +854,7 @@ test('direct connectivity alone never claims ordinary service or maintenance', (
     const html = renderToStaticMarkup(createElement(MemoryRouter, {}, createElement(AccountRuntimeView, {
       locale: 'zh', platform: 'macos',
       snapshot: { accountId: 'a', serverTime: '', binding: {
-        bindingId: 'b', runtimeId: 'rt', publicKey: 'pk', displayName: 'PC', validAfter: '',
+        bindingId: 'b', runtimeId: 'rt', publicKey: 'pk', displayName: 'PC', validAfter: '', presence: 'unknown' as const,
       } },
       intent: null, loading: false, working: false, error: null, completed: false, verifyAgain: false,
       liveSummary: { phase: deriveLivePhase(true, state), connectedPeers: null },
@@ -1061,4 +1091,23 @@ test('single-locale v2 summaries fall back via default_locale and media.nimi.ai 
   );
   assert.ok(html.includes('异调局'));
   assert.ok(html.includes('仅提供中文的案件推演简介'));
+});
+
+test('admittedDestination, postLoginAccountPath, and buildAppLaunchUrl handle deep Home Web links and launch hints safely', () => {
+  assert.equal(admittedDestination('/account/apps/shijing'), '/account/apps/shijing');
+  assert.equal(admittedDestination('/account/apps/BAD_SLUG'), '/account');
+  assert.equal(admittedDestination('/account/explore?tab=worlds&q=ember&extra=drop'), '/account/explore?tab=worlds&q=ember');
+  assert.equal(admittedDestination('/account/explore/worlds/world-1'), '/account/explore/worlds/world-1');
+  assert.equal(
+    admittedDestination('/account/explore/characters/worldCharacter/w1/c1'),
+    '/account/explore/characters/worldCharacter/w1/c1',
+  );
+  assert.equal(admittedDestination('/account/explore/worlds/..'), '/account');
+  assert.equal(postLoginAccountPath('/account/apps/zhiyu', 'zh'), '/account/apps/zhiyu?lang=zh');
+  assert.equal(
+    postLoginAccountPath(`/account/runtime?code=${'c'.repeat(43)}&state=${'s'.repeat(43)}`, 'zh'),
+    `/account/runtime?code=${'c'.repeat(43)}&state=${'s'.repeat(43)}`,
+  );
+  assert.equal(buildAppLaunchUrl('https://shijing.nimi.xyz/', 'zh'), 'https://shijing.nimi.xyz/?nimi_launch=1&lang=zh');
+  assert.equal(buildAppLaunchUrl('https://shijing.nimi.xyz/', 'en-US'), 'https://shijing.nimi.xyz/?nimi_launch=1&lang=en');
 });

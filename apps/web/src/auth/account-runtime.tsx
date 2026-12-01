@@ -16,6 +16,7 @@ import { createWebBrowserRealm } from './browser-realm.js';
 import { AccountFeedback, AccountHeading } from './account-center-layout.js';
 import { accountCenterCopy, type AccountCopyKey } from './account-center-copy.js';
 import { InstallNimiPanel } from './account-overview.js';
+import { useAccountManager, type PrimaryPresence } from './account-manager-session.js';
 import { detectVisitorPlatform, type DetectedPlatform } from '../pages/download-assets.js';
 
 const AccountRuntimeManager = lazy(() =>
@@ -92,6 +93,7 @@ export type AccountRuntimeViewProps = {
   completed: boolean;
   verifyAgain: boolean;
   liveSummary?: RuntimeLiveSummary;
+  presence?: PrimaryPresence;
   nowMs?: number;
   onRefresh: () => void;
   onConfirm: () => void;
@@ -113,6 +115,7 @@ export function AccountRuntimeView({
   completed,
   verifyAgain,
   liveSummary = IDLE_LIVE_SUMMARY,
+  presence = 'unknown',
   nowMs,
   onRefresh,
   onConfirm,
@@ -125,6 +128,12 @@ export function AccountRuntimeView({
   const referenceNow = nowMs ?? Date.now();
   const validAfterMs = binding?.validAfter ? Date.parse(binding.validAfter) : Number.NaN;
   const isActivationPending = Number.isFinite(validAfterMs) && validAfterMs > referenceNow;
+  const statusPillLabel =
+    liveSummary.phase === 'idle' && presence === 'recently_online'
+      ? (locale === 'zh' ? '在线 · 未直连' : 'Online · Standby')
+      : liveSummary.phase === 'idle' && presence === 'offline'
+        ? (locale === 'zh' ? '主电脑离线' : 'Primary PC offline')
+        : c(phaseStatusKey(liveSummary.phase));
 
   return (
     <div className="ac-host-page" data-host-view={intent ? 'intent' : binding ? 'bound' : loading ? 'loading' : 'unbound'}>
@@ -275,7 +284,7 @@ export function AccountRuntimeView({
                     role="status"
                   >
                     <span className="ac-host-status-dot" aria-hidden="true" />
-                    <span>{c(phaseStatusKey(liveSummary.phase))}</span>
+                    <span>{statusPillLabel}</span>
                   </span>
                 </div>
 
@@ -380,12 +389,13 @@ export function AccountRuntime({
   );
   const location = useLocation();
   const navigate = useNavigate();
+  const manager = useAccountManager();
   const intentId = new URLSearchParams(location.search).get('intent');
   const [platform, setPlatform] = useState<DetectedPlatform>(null);
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [confirmedSnapshot, setConfirmedSnapshot] = useState<Snapshot | null>(null);
   const [intent, setIntent] = useState<Intent | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [intentLoading, setIntentLoading] = useState(Boolean(intentId));
   const [working, setWorking] = useState(false);
   const [verifyAgain, setVerifyAgain] = useState(false);
   const [completed, setCompleted] = useState(false);
@@ -415,38 +425,64 @@ export function AccountRuntime({
     [c],
   );
 
-  const load = useCallback(async () => {
+  const loadIntent = useCallback(async (forcePrimaryRefresh = false) => {
     const current = ++generation.current;
-    setLoading(true);
     setError(null);
-    setIntent(null);
     setVerifyAgain(false);
+    if (!intentId) {
+      setIntent(null);
+      setIntentLoading(false);
+      if (forcePrimaryRefresh) {
+        setIntentLoading(true);
+        try {
+          await manager.refreshPrimary();
+        } catch (reason) {
+          if (current === generation.current) report(reason);
+        } finally {
+          if (current === generation.current) setIntentLoading(false);
+        }
+      }
+      return;
+    }
+
+    setIntentLoading(true);
+    setIntent(null);
     try {
       const api = createWebBrowserRealm().generated;
       const [next, pending] = await Promise.all([
-        api.getMyPrimaryRuntime({ path: {} }),
-        intentId ? api.getMyPrimaryRuntimeIntent({ path: { intentId } }) : Promise.resolve(null),
+        forcePrimaryRefresh || !manager.primarySnapshot
+          ? manager.refreshPrimary()
+          : Promise.resolve(manager.primarySnapshot),
+        api.getMyPrimaryRuntimeIntent({ path: { intentId } }),
       ]);
       if (current !== generation.current) return;
-      if (next.accountId !== accountId || (pending && pending.expectedAccountId !== accountId)) {
+      if ((next && next.accountId !== accountId) || pending.expectedAccountId !== accountId) {
         setError(c('runtimeWrongAccount'));
         return;
       }
-      setSnapshot(next);
       setIntent(pending);
     } catch (reason) {
       if (current === generation.current) report(reason);
     } finally {
-      if (current === generation.current) setLoading(false);
+      if (current === generation.current) setIntentLoading(false);
     }
-  }, [accountId, intentId, c, report]);
+  }, [accountId, c, intentId, manager.primarySnapshot, manager.refreshPrimary, report]);
 
   useEffect(() => {
-    void load();
+    if (intentId) {
+      void loadIntent(false);
+    } else {
+      setIntent(null);
+      setIntentLoading(false);
+    }
     return () => {
       generation.current += 1;
     };
-  }, [load]);
+  }, [intentId, loadIntent]);
+
+  const snapshot = manager.primarySnapshot ?? confirmedSnapshot;
+  const loading = intentLoading || (manager.primaryStatus === 'loading' && !snapshot);
+  const displayError = error ?? (manager.primaryStatus === 'error' ? (manager.primaryError || c('runtimeFailed')) : null);
 
   const activeBindingId = snapshot?.binding?.bindingId ?? null;
   useEffect(() => {
@@ -469,9 +505,10 @@ export function AccountRuntime({
         setError(c('runtimeWrongAccount'));
         return;
       }
-      setSnapshot(result);
+      setConfirmedSnapshot(result);
       setIntent(null);
       setCompleted(true);
+      void manager.refreshPrimary({ silent: true }).catch(() => undefined);
       navigate('/account/runtime', { replace: true });
     } catch (reason) {
       if (current === generation.current) report(reason);
@@ -506,11 +543,12 @@ export function AccountRuntime({
       intent={intent}
       loading={loading}
       working={working}
-      error={error}
+      error={displayError}
       completed={completed}
       verifyAgain={verifyAgain}
       liveSummary={liveSummary}
-      onRefresh={() => void load()}
+      presence={manager.presence}
+      onRefresh={() => void loadIntent(true)}
       onConfirm={() => void confirm()}
       onCancelIntent={() => navigate('/account/runtime', { replace: true })}
       onVerifyAgain={onVerifyAgain}

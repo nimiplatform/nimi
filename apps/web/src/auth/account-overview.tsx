@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Surface } from '@nimiplatform/kit/ui';
 import { storefrontImage, storefrontText, type StorefrontHome } from '@nimiplatform/storefront-ui/core';
+import { RemoteSourceAccessState, type GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
 import {
   ArrowDownToLine,
   ArrowRight,
@@ -29,10 +30,10 @@ import {
 import { fetchDirectoryPage, isRecord, readProductSummary } from '../pages/hosted-directory-data.js';
 import { editorialSlugs } from '../pages/catalog-slugs.js';
 import { publicStorefrontDirectory } from '../pages/storefront/web-storefront-api.js';
-import { createWebBrowserRealm } from './browser-realm.js';
+import { useAccountManager, type PrimaryPresence } from './account-manager-session.js';
 import { AccountAvatar, AccountFeedback } from './account-center-layout.js';
 import { accountCenterCopy, type AccountCopyKey } from './account-center-copy.js';
-import { accountHandle } from './account-center-model.js';
+import { accountHandle, buildAppLaunchUrl } from './account-center-model.js';
 import {
   ONBOARDING_FEATURED_APPS,
   ONBOARDING_VOICE_COMPANIONS,
@@ -97,7 +98,7 @@ export type HostedWebAppEntry = {
   icons?: { en: string; zh: string };
   summary: { zh: string; en: string };
   iconUrl: string | null;
-  web: { url: string; version: string };
+  web: { url: string; version: string; client_id?: string };
   category?: string;
   genre?: StorefrontHome['taxonomy']['genres'][number];
   tags?: { zh?: string[]; en?: string[] };
@@ -207,7 +208,7 @@ function resolveAppSceneBadge(app: HostedWebAppEntry, locale: 'zh' | 'en'): stri
 
 function OnboardingVoicePreview({ locale }: { locale: 'zh' | 'en' }) {
   const c = copyForLocale(locale);
-  const homeHref = withLocaleQuery('/home', locale);
+  const homeHref = withLocaleQuery('/account/explore', locale);
   const [companionIndex, setCompanionIndex] = useState(0);
   const voice = useVoiceSample();
   const voiceCompanions = ONBOARDING_VOICE_COMPANIONS[locale];
@@ -462,6 +463,9 @@ export function AccountOverviewView({
   onRetryRuntime,
   hostedWebApps = [],
   pendingReceivedCount = null,
+  presence = 'unknown',
+  connected = false,
+  access = null,
   platform,
   locale = 'zh',
   nowMs,
@@ -471,6 +475,9 @@ export function AccountOverviewView({
   onRetryRuntime?: () => void;
   hostedWebApps?: HostedWebAppEntry[];
   pendingReceivedCount?: number | null;
+  presence?: PrimaryPresence;
+  connected?: boolean;
+  access?: GetRemoteAccessStateResponse | null;
   platform: DetectedPlatform;
   locale?: 'zh' | 'en';
   nowMs?: number;
@@ -485,8 +492,8 @@ export function AccountOverviewView({
   const displayName = String(user.displayName || user.handle || c('profile'));
   const handle = accountHandle(user.handle);
   const twoFactor = user.isTwoFactorEnabled === true;
-  const homeHref = withLocaleQuery('/home', locale);
-  const appsHref = withLocaleQuery('/apps', locale);
+  const homeHref = withLocaleQuery('/account/explore', locale);
+  const appsHref = withLocaleQuery('/account/apps', locale);
   const featuredApps = ONBOARDING_FEATURED_APPS[locale];
 
   const availableCategories = useMemo(() => {
@@ -566,6 +573,14 @@ export function AccountOverviewView({
     const showToolbar = showCategoryBar || showSearchBar;
     const isFiltering = activeCategory !== 'all' || searchQuery.trim().length > 0;
 
+    const hostStateLabel = connected
+      ? (locale === 'zh' ? '已直连' : 'Connected')
+      : presence === 'recently_online'
+        ? (locale === 'zh' ? '在线' : 'Online')
+        : presence === 'offline'
+          ? (locale === 'zh' ? '主电脑离线' : 'PC offline')
+          : c('overviewBoundBadge');
+
     return (
       <div className="ac-overview ac-overview--bound" data-overview-mode="bound">
         <header className="ac-space-header">
@@ -585,14 +600,14 @@ export function AccountOverviewView({
           </div>
 
           <div className="ac-space-status-bar">
-            <div className="ac-space-host-card" aria-label={c('overviewBoundBadge')}>
+            <div className="ac-space-host-card" aria-label={hostStateLabel}>
               <span className="ac-space-host-icon" aria-hidden="true">
                 <Monitor size={18} />
               </span>
               <div className="ac-space-host-copy">
                 <div className="ac-space-host-inline">
                   <span className="ac-space-host-name">{binding.displayName || c('runtime')}</span>
-                  <span className="ac-space-host-state">{c('overviewBoundBadge')}</span>
+                  <span className="ac-space-host-state">{hostStateLabel}</span>
                 </div>
                 {validAfterText ? (
                   <span className="ac-space-activation">
@@ -643,9 +658,13 @@ export function AccountOverviewView({
             </div>
 
             <div className="ac-launchpad-controls">
+              <Link className="ac-launchpad-explore" to={homeHref}>
+                <Compass size={14} aria-hidden="true" />
+                <span>{c('overviewExploreHome')}</span>
+              </Link>
               <Link className="ac-launchpad-explore" to={appsHref}>
                 <span>{c('overviewExploreApps')}</span>
-                <ArrowUpRight size={14} aria-hidden="true" />
+                <ArrowRight size={14} aria-hidden="true" />
               </Link>
             </div>
           </div>
@@ -725,6 +744,11 @@ export function AccountOverviewView({
                     const badge = resolveAppSceneBadge(app, locale);
                     const icon = app.icons?.[locale] ?? app.iconUrl;
                     const name = storefrontText(app.names, locale, app.defaultLocale) || app.displayName;
+                    const matchedSource = app.web.client_id
+                      ? access?.sources.find((item) => item.clientId === app.web.client_id)
+                      : undefined;
+                    const isPaused = matchedSource?.state === RemoteSourceAccessState.PAUSED;
+                    const detailHref = withLocaleQuery(`/account/apps/${app.slug}`, locale);
                     return (
                       <article className="ac-app-tile" key={app.slug}>
                         <div className="ac-app-tile-head">
@@ -756,18 +780,25 @@ export function AccountOverviewView({
                         <p className="ac-app-tile-summary">{app.summary[locale]}</p>
 
                         <div className="ac-app-tile-actions">
-                          <a
-                            className="ac-launch-link"
-                            href={app.web.url}
-                            rel="noreferrer"
-                            aria-label={`${c('overviewOpenAppAria')} ${name}`}
-                          >
-                            <span>{c('overviewOpenInBrowser')}</span>
-                            <ArrowUpRight size={14} aria-hidden="true" />
-                          </a>
+                          {isPaused ? (
+                            <Link className="ac-launch-link" to={detailHref}>
+                              <span>{locale === 'zh' ? '已暂停接入' : 'Access paused'}</span>
+                              <ChevronRight size={14} aria-hidden="true" />
+                            </Link>
+                          ) : (
+                            <a
+                              className="ac-launch-link"
+                              href={buildAppLaunchUrl(app.web.url, locale)}
+                              rel="noreferrer"
+                              aria-label={`${c('overviewOpenAppAria')} ${name}`}
+                            >
+                              <span>{c('overviewOpenInBrowser')}</span>
+                              <ArrowUpRight size={14} aria-hidden="true" />
+                            </a>
+                          )}
                           <Link
                             className="ac-tile-detail-link"
-                            to={withLocaleQuery(`/apps/${app.slug}`, locale)}
+                            to={detailHref}
                           >
                             <span>{c('overviewAppDetails')}</span>
                             <ChevronRight size={13} aria-hidden="true" />
@@ -939,7 +970,7 @@ export function AccountOverviewView({
           {featuredApps.map((app) => (
             <Link
               key={app.id}
-              to={withLocaleQuery(`/apps/${editorialSlugs[app.id]}`, locale)}
+              to={withLocaleQuery(`/account/apps/${editorialSlugs[app.id]}`, locale)}
               className="ac-preview-card"
             >
               <div className="ac-preview-thumb">
@@ -1056,51 +1087,33 @@ export function AccountOverview({
   const { i18n } = useTranslation();
   const locale: 'zh' | 'en' = i18n.language.startsWith('zh') ? 'zh' : 'en';
   const c = useCallback((key: AccountCopyKey) => accountCenterCopy[key][locale === 'zh' ? 1 : 0], [locale]);
-  const accountId = String(user.id ?? '');
+  const manager = useAccountManager();
   const [platform, setPlatform] = useState<DetectedPlatform>(null);
-  const [runtimeStatus, setRuntimeStatus] = useState<OverviewRuntimeStatus>({ kind: 'loading' });
   const [hostedWebApps, setHostedWebApps] = useState<HostedWebAppEntry[]>([]);
-  const generation = useRef(0);
 
   useEffect(() => {
     setPlatform(detectVisitorPlatform());
   }, []);
 
-  const loadRuntime = useCallback(async () => {
-    const current = ++generation.current;
-    setRuntimeStatus({ kind: 'loading' });
-    try {
-      const snapshot = await createWebBrowserRealm().generated.getMyPrimaryRuntime({ path: {} });
-      if (current !== generation.current) return;
-      if (snapshot.accountId !== accountId) {
-        setRuntimeStatus({ kind: 'error', message: c('runtimeWrongAccount') });
-        return;
-      }
-      if (snapshot.binding) {
-        setRuntimeStatus({
-          kind: 'bound',
-          binding: {
-            bindingId: snapshot.binding.bindingId,
-            displayName: snapshot.binding.displayName,
-            validAfter: snapshot.binding.validAfter,
-          },
-        });
-      } else {
-        setRuntimeStatus({ kind: 'unbound' });
-      }
-    } catch {
-      if (current === generation.current) {
-        setRuntimeStatus({ kind: 'error', message: c('overviewRuntimeLoadError') });
-      }
+  const runtimeStatus: OverviewRuntimeStatus = useMemo(() => {
+    if (manager.primaryStatus === 'loading' && !manager.primarySnapshot) {
+      return { kind: 'loading' };
     }
-  }, [accountId, c]);
-
-  useEffect(() => {
-    void loadRuntime();
-    return () => {
-      generation.current += 1;
-    };
-  }, [loadRuntime]);
+    if (manager.primaryStatus === 'error') {
+      return { kind: 'error', message: manager.primaryError || c('overviewRuntimeLoadError') };
+    }
+    if (manager.primary) {
+      return {
+        kind: 'bound',
+        binding: {
+          bindingId: manager.primary.bindingId,
+          displayName: manager.primary.displayName,
+          validAfter: manager.primary.validAfter,
+        },
+      };
+    }
+    return { kind: 'unbound' };
+  }, [c, manager.primary, manager.primaryError, manager.primarySnapshot, manager.primaryStatus]);
 
   useEffect(() => {
     if (runtimeStatus.kind !== 'bound') {
@@ -1120,9 +1133,12 @@ export function AccountOverview({
     <AccountOverviewView
       user={user}
       runtimeStatus={runtimeStatus}
-      onRetryRuntime={() => void loadRuntime()}
+      onRetryRuntime={() => void manager.refreshPrimary().catch(() => undefined)}
       hostedWebApps={hostedWebApps}
       pendingReceivedCount={pendingReceivedCount}
+      presence={manager.presence}
+      connected={manager.connected}
+      access={manager.access}
       platform={platform}
       locale={locale}
     />

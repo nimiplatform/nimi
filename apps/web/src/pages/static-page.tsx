@@ -20,7 +20,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { withLocaleQuery } from '../landing/config/landing-links.js';
 import { DemoAppPreview } from '../landing/components/demo-app-preview.js';
 import { useHeroDemoSession } from '../landing/components/hero-demo-context.js';
@@ -382,6 +382,8 @@ function AppsPageInner({
   const [showAllApps, setShowAllApps] = useState(false);
   const catalogSectionRef = useRef<HTMLElement>(null);
 
+  const location = useLocation();
+  const fromSlug = new URLSearchParams(location.search).get('from');
   const directory = useHostedDirectory(slug);
   const liveProduct = slug ? directory.state.products.find((entry) => entry.slug === slug) : undefined;
   const selectedEcosystemEntry = slug ? ecosystemApps.find((entry) => editorialSlugs[entry.id] === slug) : undefined;
@@ -439,6 +441,7 @@ function AppsPageInner({
             item={liveProduct}
             locale={locale}
             detail
+            fromSlug={fromSlug}
             onOpenInteractivePreview={selectedEcosystemEntry ? () => openInteractivePreview(selectedEcosystemEntry.id) : undefined}
             previewActionLabel={selectedEcosystemEntry ? ecosystemCopy.previewAction : undefined}
           />
@@ -549,7 +552,7 @@ function AppsPageInner({
             </div>
 
             <p className="public-app-detail-summary">{liveProduct?.summary[locale] ?? description}</p>
-            {liveProduct && !liveProduct.blocked && <WebLaunch item={liveProduct} locale={locale} />}
+            {liveProduct && !liveProduct.blocked && <WebLaunch item={liveProduct} locale={locale} fromSlug={fromSlug} />}
             <p className="public-app-origin-note">{ecosystemCopy.originDetail[origin]}</p>
 
             <div className="public-app-posture-callout" data-posture={posture}>
