@@ -10,6 +10,8 @@ provides only the exact source Runtime observation. Native peer verification and
 Runtime-owned installed-source/session admission remain required. A failed check
 never selects another Runtime profile, and production Desktop control is unchanged.
 
+On macOS, building the App npm package writes only to the Kit build and package directories. Desktop stages the source-development App Supervisor during its own native preparation. Stop the source Home before preparing an updated supervisor. An identical binary can be prepared while Home is running.
+
 For Host diagnostics, setting `NIMI_PROTECTED_LOCAL_DIAGNOSTICS=1` writes the exact
 admitted control-invalidation reason and any available numeric gRPC status to stderr.
 It does not log status messages or other error metadata.

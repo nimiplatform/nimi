@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, renameSync, realpathSync, readFileSync, unlinkSync } from 'node:fs';
+import { copyFileSync, existsSync, renameSync, realpathSync, readFileSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -46,16 +46,6 @@ const supervisorArgs = [...cargoArguments, '--bin', 'nimi-app-supervisor', '--ta
 supervisorArgs[supervisorArgs.indexOf('--manifest-path') + 1] = path.resolve(crateRoot, '../protected-local/Cargo.toml');
 const supervisor = spawnSync('cargo', supervisorArgs, { cwd: workspaceRoot, env: cargoEnvironment, stdio: 'inherit' });
 if (supervisor.status !== 0) throw new Error('macOS App Supervisor build failed');
-if (sourceLocalDevelopment) {
-  const output = path.join(workspaceRoot, '.nimi/local/imp3/runtime-local-development/nimi-app-supervisor');
-  mkdirSync(path.dirname(output), {recursive:true});
-  const built = path.join(crateRoot, 'target/release/nimi-app-supervisor');
-  if (!existsSync(output) || !readFileSync(built).equals(readFileSync(output))) {
-    const staging = output + '.' + process.pid;
-    copyFileSync(built, staging);
-    renameSync(staging, output);
-  }
-}
 const cargo = spawnSync('cargo', cargoArguments, {
   cwd: workspaceRoot,
   env: cargoEnvironment,

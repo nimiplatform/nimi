@@ -17,4 +17,9 @@ if (process.platform === 'win32') {
   await import('./ensure-rust.mjs');
   process.argv.push('--source-local-development');
   await import('../../../kit/shell/protected-local-node/scripts/build-darwin-arm64-package.mjs');
+  const { stageMacSourceSupervisor } = await import('./lib/mac-source-supervisor.mjs');
+  stageMacSourceSupervisor(
+    new URL('../../../kit/shell/protected-local-node/target/release/nimi-app-supervisor', import.meta.url),
+    new URL('../../../.nimi/local/imp3/runtime-local-development/nimi-app-supervisor', import.meta.url),
+  );
 }
