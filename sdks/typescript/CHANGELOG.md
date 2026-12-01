@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## Unreleased — Pre-GA wire slimdown (breaking)
+
+Retires three always-failing `RuntimeLocalService` first-run Product Control RPCs (`SetProductControlFirstRunInstallLevel`, `CompleteProductControlFirstRunDeviceEnvironmentScan`, `ReconcileProductControlFirstRunSetupState`) and their request messages (`SetProductControlFirstRunInstallLevelRequest`, `CompleteProductControlFirstRunDeviceEnvironmentScanRequest`, `ReconcileProductControlFirstRunSetupStateRequest`), and removes nine unreachable proto types with zero active in-repo Runtime, native, or SDK callers (`ResourceSelectors`, `ConsentRef`, `ArtifactChunk`, `MemoryDistanceMetric`, `MemoryMigrationPolicy`, `MemoryEmbeddingCloudBindingRef`, `MemoryEmbeddingProfile`, `CognitionMemoryAiJobRequest`, `CognitionMemoryAiJobResult`). `UploadArtifactChunk` and all active `CognitionMemory*` and Product Control RPCs remain unchanged. Migration: remove any named imports of those six previously exported `@nimiplatform/sdk/runtime/wire-types` types (`ResourceSelectors`, `ConsentRef`, `ArtifactChunk`, and the three `ProductControlFirstRun*Request` messages) and any dead calls to the three retired always-failing first-run RPCs — there is no direct replacement (use `UploadArtifactChunk` for artifact uploads). No local user database migration is required; update matching Runtime, native carrier, SDK, and Kit builds together.
+
 ## 0.24.0-rc.15 — Ordered image references
 
 Image generation accepts two to fourteen ordered, App-owned image artifact IDs in `referenceImageArtifactIds`. Upload each reference with the active client and pass the IDs in composition order. Use a matching Runtime and Kit native carrier. Single-reference requests keep their existing field. Exact driver support and limits apply.

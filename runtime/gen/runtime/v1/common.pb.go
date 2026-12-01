@@ -1487,134 +1487,6 @@ func (x *UsageStats) GetReasoningOutputTokens() int64 {
 	return 0
 }
 
-type ResourceSelectors struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	ConversationIds []string               `protobuf:"bytes,1,rep,name=conversation_ids,json=conversationIds,proto3" json:"conversation_ids,omitempty"`
-	MessageIds      []string               `protobuf:"bytes,2,rep,name=message_ids,json=messageIds,proto3" json:"message_ids,omitempty"`
-	DocumentIds     []string               `protobuf:"bytes,3,rep,name=document_ids,json=documentIds,proto3" json:"document_ids,omitempty"`
-	Labels          map[string]string      `protobuf:"bytes,10,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *ResourceSelectors) Reset() {
-	*x = ResourceSelectors{}
-	mi := &file_runtime_v1_common_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ResourceSelectors) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ResourceSelectors) ProtoMessage() {}
-
-func (x *ResourceSelectors) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_common_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ResourceSelectors.ProtoReflect.Descriptor instead.
-func (*ResourceSelectors) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_common_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *ResourceSelectors) GetConversationIds() []string {
-	if x != nil {
-		return x.ConversationIds
-	}
-	return nil
-}
-
-func (x *ResourceSelectors) GetMessageIds() []string {
-	if x != nil {
-		return x.MessageIds
-	}
-	return nil
-}
-
-func (x *ResourceSelectors) GetDocumentIds() []string {
-	if x != nil {
-		return x.DocumentIds
-	}
-	return nil
-}
-
-func (x *ResourceSelectors) GetLabels() map[string]string {
-	if x != nil {
-		return x.Labels
-	}
-	return nil
-}
-
-type ConsentRef struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	SubjectUserId  string                 `protobuf:"bytes,1,opt,name=subject_user_id,json=subjectUserId,proto3" json:"subject_user_id,omitempty"`
-	ConsentId      string                 `protobuf:"bytes,2,opt,name=consent_id,json=consentId,proto3" json:"consent_id,omitempty"`
-	ConsentVersion string                 `protobuf:"bytes,3,opt,name=consent_version,json=consentVersion,proto3" json:"consent_version,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *ConsentRef) Reset() {
-	*x = ConsentRef{}
-	mi := &file_runtime_v1_common_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ConsentRef) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ConsentRef) ProtoMessage() {}
-
-func (x *ConsentRef) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_common_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ConsentRef.ProtoReflect.Descriptor instead.
-func (*ConsentRef) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_common_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *ConsentRef) GetSubjectUserId() string {
-	if x != nil {
-		return x.SubjectUserId
-	}
-	return ""
-}
-
-func (x *ConsentRef) GetConsentId() string {
-	if x != nil {
-		return x.ConsentId
-	}
-	return ""
-}
-
-func (x *ConsentRef) GetConsentVersion() string {
-	if x != nil {
-		return x.ConsentVersion
-	}
-	return ""
-}
-
 type ErrorInfo struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ReasonCode    ReasonCode             `protobuf:"varint,1,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
@@ -1626,7 +1498,7 @@ type ErrorInfo struct {
 
 func (x *ErrorInfo) Reset() {
 	*x = ErrorInfo{}
-	mi := &file_runtime_v1_common_proto_msgTypes[3]
+	mi := &file_runtime_v1_common_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1638,7 +1510,7 @@ func (x *ErrorInfo) String() string {
 func (*ErrorInfo) ProtoMessage() {}
 
 func (x *ErrorInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_common_proto_msgTypes[3]
+	mi := &file_runtime_v1_common_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1651,7 +1523,7 @@ func (x *ErrorInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErrorInfo.ProtoReflect.Descriptor instead.
 func (*ErrorInfo) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_common_proto_rawDescGZIP(), []int{3}
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ErrorInfo) GetReasonCode() ReasonCode {
@@ -1686,7 +1558,7 @@ type Ack struct {
 
 func (x *Ack) Reset() {
 	*x = Ack{}
-	mi := &file_runtime_v1_common_proto_msgTypes[4]
+	mi := &file_runtime_v1_common_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1698,7 +1570,7 @@ func (x *Ack) String() string {
 func (*Ack) ProtoMessage() {}
 
 func (x *Ack) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_common_proto_msgTypes[4]
+	mi := &file_runtime_v1_common_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1711,7 +1583,7 @@ func (x *Ack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ack.ProtoReflect.Descriptor instead.
 func (*Ack) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_common_proto_rawDescGZIP(), []int{4}
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Ack) GetOk() bool {
@@ -1747,23 +1619,7 @@ const file_runtime_v1_common_proto_rawDesc = "" +
 	"\n" +
 	"compute_ms\x18\x03 \x01(\x03R\tcomputeMs\x12.\n" +
 	"\x13cached_input_tokens\x18\x04 \x01(\x03R\x11cachedInputTokens\x126\n" +
-	"\x17reasoning_output_tokens\x18\x05 \x01(\x03R\x15reasoningOutputTokens\"\x85\x02\n" +
-	"\x11ResourceSelectors\x12)\n" +
-	"\x10conversation_ids\x18\x01 \x03(\tR\x0fconversationIds\x12\x1f\n" +
-	"\vmessage_ids\x18\x02 \x03(\tR\n" +
-	"messageIds\x12!\n" +
-	"\fdocument_ids\x18\x03 \x03(\tR\vdocumentIds\x12F\n" +
-	"\x06labels\x18\n" +
-	" \x03(\v2..nimi.runtime.v1.ResourceSelectors.LabelsEntryR\x06labels\x1a9\n" +
-	"\vLabelsEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"|\n" +
-	"\n" +
-	"ConsentRef\x12&\n" +
-	"\x0fsubject_user_id\x18\x01 \x01(\tR\rsubjectUserId\x12\x1d\n" +
-	"\n" +
-	"consent_id\x18\x02 \x01(\tR\tconsentId\x12'\n" +
-	"\x0fconsent_version\x18\x03 \x01(\tR\x0econsentVersion\"\x84\x01\n" +
+	"\x17reasoning_output_tokens\x18\x05 \x01(\x03R\x15reasoningOutputTokens\"\x84\x01\n" +
 	"\tErrorInfo\x12<\n" +
 	"\vreason_code\x18\x01 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
 	"reasonCode\x12\x1f\n" +
@@ -2148,7 +2004,7 @@ func file_runtime_v1_common_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_runtime_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_runtime_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_runtime_v1_common_proto_goTypes = []any{
 	(TextBehaviorKind)(0),      // 0: nimi.runtime.v1.TextBehaviorKind
 	(ToolSpecKind)(0),          // 1: nimi.runtime.v1.ToolSpecKind
@@ -2157,21 +2013,17 @@ var file_runtime_v1_common_proto_goTypes = []any{
 	(ExternalPrincipalType)(0), // 4: nimi.runtime.v1.ExternalPrincipalType
 	(CallerKind)(0),            // 5: nimi.runtime.v1.CallerKind
 	(*UsageStats)(nil),         // 6: nimi.runtime.v1.UsageStats
-	(*ResourceSelectors)(nil),  // 7: nimi.runtime.v1.ResourceSelectors
-	(*ConsentRef)(nil),         // 8: nimi.runtime.v1.ConsentRef
-	(*ErrorInfo)(nil),          // 9: nimi.runtime.v1.ErrorInfo
-	(*Ack)(nil),                // 10: nimi.runtime.v1.Ack
-	nil,                        // 11: nimi.runtime.v1.ResourceSelectors.LabelsEntry
+	(*ErrorInfo)(nil),          // 7: nimi.runtime.v1.ErrorInfo
+	(*Ack)(nil),                // 8: nimi.runtime.v1.Ack
 }
 var file_runtime_v1_common_proto_depIdxs = []int32{
-	11, // 0: nimi.runtime.v1.ResourceSelectors.labels:type_name -> nimi.runtime.v1.ResourceSelectors.LabelsEntry
-	3,  // 1: nimi.runtime.v1.ErrorInfo.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	3,  // 2: nimi.runtime.v1.Ack.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	3,  // [3:3] is the sub-list for method output_type
-	3,  // [3:3] is the sub-list for method input_type
-	3,  // [3:3] is the sub-list for extension type_name
-	3,  // [3:3] is the sub-list for extension extendee
-	0,  // [0:3] is the sub-list for field type_name
+	3, // 0: nimi.runtime.v1.ErrorInfo.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	3, // 1: nimi.runtime.v1.Ack.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_common_proto_init() }
@@ -2185,7 +2037,7 @@ func file_runtime_v1_common_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_common_proto_rawDesc), len(file_runtime_v1_common_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   6,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

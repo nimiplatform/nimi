@@ -19,57 +19,54 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	RuntimeLocalService_ListLoadoutRecipes_FullMethodName                                  = "/nimi.runtime.v1.RuntimeLocalService/ListLoadoutRecipes"
-	RuntimeLocalService_GetMachineLoadouts_FullMethodName                                  = "/nimi.runtime.v1.RuntimeLocalService/GetMachineLoadouts"
-	RuntimeLocalService_GetLoadout_FullMethodName                                          = "/nimi.runtime.v1.RuntimeLocalService/GetLoadout"
-	RuntimeLocalService_PrepareLoadout_FullMethodName                                      = "/nimi.runtime.v1.RuntimeLocalService/PrepareLoadout"
-	RuntimeLocalService_CommitLoadout_FullMethodName                                       = "/nimi.runtime.v1.RuntimeLocalService/CommitLoadout"
-	RuntimeLocalService_UpdateLoadout_FullMethodName                                       = "/nimi.runtime.v1.RuntimeLocalService/UpdateLoadout"
-	RuntimeLocalService_SelectLoadout_FullMethodName                                       = "/nimi.runtime.v1.RuntimeLocalService/SelectLoadout"
-	RuntimeLocalService_DeleteLoadout_FullMethodName                                       = "/nimi.runtime.v1.RuntimeLocalService/DeleteLoadout"
-	RuntimeLocalService_ListVerifiedAssets_FullMethodName                                  = "/nimi.runtime.v1.RuntimeLocalService/ListVerifiedAssets"
-	RuntimeLocalService_ImportModelAsset_FullMethodName                                    = "/nimi.runtime.v1.RuntimeLocalService/ImportModelAsset"
-	RuntimeLocalService_ListModelAssets_FullMethodName                                     = "/nimi.runtime.v1.RuntimeLocalService/ListModelAssets"
-	RuntimeLocalService_GetModelAsset_FullMethodName                                       = "/nimi.runtime.v1.RuntimeLocalService/GetModelAsset"
-	RuntimeLocalService_RemoveModelAsset_FullMethodName                                    = "/nimi.runtime.v1.RuntimeLocalService/RemoveModelAsset"
-	RuntimeLocalService_SearchCatalogModels_FullMethodName                                 = "/nimi.runtime.v1.RuntimeLocalService/SearchCatalogModels"
-	RuntimeLocalService_GetCatalogModelCard_FullMethodName                                 = "/nimi.runtime.v1.RuntimeLocalService/GetCatalogModelCard"
-	RuntimeLocalService_ListCatalogVariants_FullMethodName                                 = "/nimi.runtime.v1.RuntimeLocalService/ListCatalogVariants"
-	RuntimeLocalService_ListFeaturedModelAssets_FullMethodName                             = "/nimi.runtime.v1.RuntimeLocalService/ListFeaturedModelAssets"
-	RuntimeLocalService_ListFactoryProfileRecommendations_FullMethodName                   = "/nimi.runtime.v1.RuntimeLocalService/ListFactoryProfileRecommendations"
-	RuntimeLocalService_ResolveModelInstallPlan_FullMethodName                             = "/nimi.runtime.v1.RuntimeLocalService/ResolveModelInstallPlan"
-	RuntimeLocalService_InstallModelFromPlan_FullMethodName                                = "/nimi.runtime.v1.RuntimeLocalService/InstallModelFromPlan"
-	RuntimeLocalService_ListLocalTransfers_FullMethodName                                  = "/nimi.runtime.v1.RuntimeLocalService/ListLocalTransfers"
-	RuntimeLocalService_PauseLocalTransfer_FullMethodName                                  = "/nimi.runtime.v1.RuntimeLocalService/PauseLocalTransfer"
-	RuntimeLocalService_ResumeLocalTransfer_FullMethodName                                 = "/nimi.runtime.v1.RuntimeLocalService/ResumeLocalTransfer"
-	RuntimeLocalService_CancelLocalTransfer_FullMethodName                                 = "/nimi.runtime.v1.RuntimeLocalService/CancelLocalTransfer"
-	RuntimeLocalService_WatchLocalTransfers_FullMethodName                                 = "/nimi.runtime.v1.RuntimeLocalService/WatchLocalTransfers"
-	RuntimeLocalService_ResolveLocalEnvironmentPlan_FullMethodName                         = "/nimi.runtime.v1.RuntimeLocalService/ResolveLocalEnvironmentPlan"
-	RuntimeLocalService_ApplyLocalEnvironmentPlan_FullMethodName                           = "/nimi.runtime.v1.RuntimeLocalService/ApplyLocalEnvironmentPlan"
-	RuntimeLocalService_ListLocalEnvironmentSelectedSources_FullMethodName                 = "/nimi.runtime.v1.RuntimeLocalService/ListLocalEnvironmentSelectedSources"
-	RuntimeLocalService_ListLocalEnvironmentDependencyJobs_FullMethodName                  = "/nimi.runtime.v1.RuntimeLocalService/ListLocalEnvironmentDependencyJobs"
-	RuntimeLocalService_ResolveLocalEnvironmentActivationGate_FullMethodName               = "/nimi.runtime.v1.RuntimeLocalService/ResolveLocalEnvironmentActivationGate"
-	RuntimeLocalService_StartLocalEnvironmentDependencyJob_FullMethodName                  = "/nimi.runtime.v1.RuntimeLocalService/StartLocalEnvironmentDependencyJob"
-	RuntimeLocalService_CancelLocalEnvironmentDependencyJob_FullMethodName                 = "/nimi.runtime.v1.RuntimeLocalService/CancelLocalEnvironmentDependencyJob"
-	RuntimeLocalService_RetryLocalEnvironmentDependencyJob_FullMethodName                  = "/nimi.runtime.v1.RuntimeLocalService/RetryLocalEnvironmentDependencyJob"
-	RuntimeLocalService_RepairLocalEnvironmentDependency_FullMethodName                    = "/nimi.runtime.v1.RuntimeLocalService/RepairLocalEnvironmentDependency"
-	RuntimeLocalService_GetProductControlRecord_FullMethodName                             = "/nimi.runtime.v1.RuntimeLocalService/GetProductControlRecord"
-	RuntimeLocalService_GetProductControlSelectedDataRoot_FullMethodName                   = "/nimi.runtime.v1.RuntimeLocalService/GetProductControlSelectedDataRoot"
-	RuntimeLocalService_EnsureProductControlRecordCreated_FullMethodName                   = "/nimi.runtime.v1.RuntimeLocalService/EnsureProductControlRecordCreated"
-	RuntimeLocalService_SelectProductControlDataRoot_FullMethodName                        = "/nimi.runtime.v1.RuntimeLocalService/SelectProductControlDataRoot"
-	RuntimeLocalService_InitializeProductControlRootActivation_FullMethodName              = "/nimi.runtime.v1.RuntimeLocalService/InitializeProductControlRootActivation"
-	RuntimeLocalService_ReplaceProductControlDataRoot_FullMethodName                       = "/nimi.runtime.v1.RuntimeLocalService/ReplaceProductControlDataRoot"
-	RuntimeLocalService_StartProductControlCheckSync_FullMethodName                        = "/nimi.runtime.v1.RuntimeLocalService/StartProductControlCheckSync"
-	RuntimeLocalService_GetProductControlCheckSync_FullMethodName                          = "/nimi.runtime.v1.RuntimeLocalService/GetProductControlCheckSync"
-	RuntimeLocalService_SetProductControlFirstRunInstallLevel_FullMethodName               = "/nimi.runtime.v1.RuntimeLocalService/SetProductControlFirstRunInstallLevel"
-	RuntimeLocalService_CompleteProductControlFirstRunDeviceEnvironmentScan_FullMethodName = "/nimi.runtime.v1.RuntimeLocalService/CompleteProductControlFirstRunDeviceEnvironmentScan"
-	RuntimeLocalService_AdmitProductControlReadyForUse_FullMethodName                      = "/nimi.runtime.v1.RuntimeLocalService/AdmitProductControlReadyForUse"
-	RuntimeLocalService_ReconcileProductControlFirstRunSetupState_FullMethodName           = "/nimi.runtime.v1.RuntimeLocalService/ReconcileProductControlFirstRunSetupState"
-	RuntimeLocalService_CollectDeviceProfile_FullMethodName                                = "/nimi.runtime.v1.RuntimeLocalService/CollectDeviceProfile"
-	RuntimeLocalService_ListLocalAudits_FullMethodName                                     = "/nimi.runtime.v1.RuntimeLocalService/ListLocalAudits"
-	RuntimeLocalService_AppendInferenceAudit_FullMethodName                                = "/nimi.runtime.v1.RuntimeLocalService/AppendInferenceAudit"
-	RuntimeLocalService_AppendRuntimeAudit_FullMethodName                                  = "/nimi.runtime.v1.RuntimeLocalService/AppendRuntimeAudit"
-	RuntimeLocalService_ImportSelectedModelFile_FullMethodName                             = "/nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile"
+	RuntimeLocalService_ListLoadoutRecipes_FullMethodName                     = "/nimi.runtime.v1.RuntimeLocalService/ListLoadoutRecipes"
+	RuntimeLocalService_GetMachineLoadouts_FullMethodName                     = "/nimi.runtime.v1.RuntimeLocalService/GetMachineLoadouts"
+	RuntimeLocalService_GetLoadout_FullMethodName                             = "/nimi.runtime.v1.RuntimeLocalService/GetLoadout"
+	RuntimeLocalService_PrepareLoadout_FullMethodName                         = "/nimi.runtime.v1.RuntimeLocalService/PrepareLoadout"
+	RuntimeLocalService_CommitLoadout_FullMethodName                          = "/nimi.runtime.v1.RuntimeLocalService/CommitLoadout"
+	RuntimeLocalService_UpdateLoadout_FullMethodName                          = "/nimi.runtime.v1.RuntimeLocalService/UpdateLoadout"
+	RuntimeLocalService_SelectLoadout_FullMethodName                          = "/nimi.runtime.v1.RuntimeLocalService/SelectLoadout"
+	RuntimeLocalService_DeleteLoadout_FullMethodName                          = "/nimi.runtime.v1.RuntimeLocalService/DeleteLoadout"
+	RuntimeLocalService_ListVerifiedAssets_FullMethodName                     = "/nimi.runtime.v1.RuntimeLocalService/ListVerifiedAssets"
+	RuntimeLocalService_ImportModelAsset_FullMethodName                       = "/nimi.runtime.v1.RuntimeLocalService/ImportModelAsset"
+	RuntimeLocalService_ListModelAssets_FullMethodName                        = "/nimi.runtime.v1.RuntimeLocalService/ListModelAssets"
+	RuntimeLocalService_GetModelAsset_FullMethodName                          = "/nimi.runtime.v1.RuntimeLocalService/GetModelAsset"
+	RuntimeLocalService_RemoveModelAsset_FullMethodName                       = "/nimi.runtime.v1.RuntimeLocalService/RemoveModelAsset"
+	RuntimeLocalService_SearchCatalogModels_FullMethodName                    = "/nimi.runtime.v1.RuntimeLocalService/SearchCatalogModels"
+	RuntimeLocalService_GetCatalogModelCard_FullMethodName                    = "/nimi.runtime.v1.RuntimeLocalService/GetCatalogModelCard"
+	RuntimeLocalService_ListCatalogVariants_FullMethodName                    = "/nimi.runtime.v1.RuntimeLocalService/ListCatalogVariants"
+	RuntimeLocalService_ListFeaturedModelAssets_FullMethodName                = "/nimi.runtime.v1.RuntimeLocalService/ListFeaturedModelAssets"
+	RuntimeLocalService_ListFactoryProfileRecommendations_FullMethodName      = "/nimi.runtime.v1.RuntimeLocalService/ListFactoryProfileRecommendations"
+	RuntimeLocalService_ResolveModelInstallPlan_FullMethodName                = "/nimi.runtime.v1.RuntimeLocalService/ResolveModelInstallPlan"
+	RuntimeLocalService_InstallModelFromPlan_FullMethodName                   = "/nimi.runtime.v1.RuntimeLocalService/InstallModelFromPlan"
+	RuntimeLocalService_ListLocalTransfers_FullMethodName                     = "/nimi.runtime.v1.RuntimeLocalService/ListLocalTransfers"
+	RuntimeLocalService_PauseLocalTransfer_FullMethodName                     = "/nimi.runtime.v1.RuntimeLocalService/PauseLocalTransfer"
+	RuntimeLocalService_ResumeLocalTransfer_FullMethodName                    = "/nimi.runtime.v1.RuntimeLocalService/ResumeLocalTransfer"
+	RuntimeLocalService_CancelLocalTransfer_FullMethodName                    = "/nimi.runtime.v1.RuntimeLocalService/CancelLocalTransfer"
+	RuntimeLocalService_WatchLocalTransfers_FullMethodName                    = "/nimi.runtime.v1.RuntimeLocalService/WatchLocalTransfers"
+	RuntimeLocalService_ResolveLocalEnvironmentPlan_FullMethodName            = "/nimi.runtime.v1.RuntimeLocalService/ResolveLocalEnvironmentPlan"
+	RuntimeLocalService_ApplyLocalEnvironmentPlan_FullMethodName              = "/nimi.runtime.v1.RuntimeLocalService/ApplyLocalEnvironmentPlan"
+	RuntimeLocalService_ListLocalEnvironmentSelectedSources_FullMethodName    = "/nimi.runtime.v1.RuntimeLocalService/ListLocalEnvironmentSelectedSources"
+	RuntimeLocalService_ListLocalEnvironmentDependencyJobs_FullMethodName     = "/nimi.runtime.v1.RuntimeLocalService/ListLocalEnvironmentDependencyJobs"
+	RuntimeLocalService_ResolveLocalEnvironmentActivationGate_FullMethodName  = "/nimi.runtime.v1.RuntimeLocalService/ResolveLocalEnvironmentActivationGate"
+	RuntimeLocalService_StartLocalEnvironmentDependencyJob_FullMethodName     = "/nimi.runtime.v1.RuntimeLocalService/StartLocalEnvironmentDependencyJob"
+	RuntimeLocalService_CancelLocalEnvironmentDependencyJob_FullMethodName    = "/nimi.runtime.v1.RuntimeLocalService/CancelLocalEnvironmentDependencyJob"
+	RuntimeLocalService_RetryLocalEnvironmentDependencyJob_FullMethodName     = "/nimi.runtime.v1.RuntimeLocalService/RetryLocalEnvironmentDependencyJob"
+	RuntimeLocalService_RepairLocalEnvironmentDependency_FullMethodName       = "/nimi.runtime.v1.RuntimeLocalService/RepairLocalEnvironmentDependency"
+	RuntimeLocalService_GetProductControlRecord_FullMethodName                = "/nimi.runtime.v1.RuntimeLocalService/GetProductControlRecord"
+	RuntimeLocalService_GetProductControlSelectedDataRoot_FullMethodName      = "/nimi.runtime.v1.RuntimeLocalService/GetProductControlSelectedDataRoot"
+	RuntimeLocalService_EnsureProductControlRecordCreated_FullMethodName      = "/nimi.runtime.v1.RuntimeLocalService/EnsureProductControlRecordCreated"
+	RuntimeLocalService_SelectProductControlDataRoot_FullMethodName           = "/nimi.runtime.v1.RuntimeLocalService/SelectProductControlDataRoot"
+	RuntimeLocalService_InitializeProductControlRootActivation_FullMethodName = "/nimi.runtime.v1.RuntimeLocalService/InitializeProductControlRootActivation"
+	RuntimeLocalService_ReplaceProductControlDataRoot_FullMethodName          = "/nimi.runtime.v1.RuntimeLocalService/ReplaceProductControlDataRoot"
+	RuntimeLocalService_StartProductControlCheckSync_FullMethodName           = "/nimi.runtime.v1.RuntimeLocalService/StartProductControlCheckSync"
+	RuntimeLocalService_GetProductControlCheckSync_FullMethodName             = "/nimi.runtime.v1.RuntimeLocalService/GetProductControlCheckSync"
+	RuntimeLocalService_AdmitProductControlReadyForUse_FullMethodName         = "/nimi.runtime.v1.RuntimeLocalService/AdmitProductControlReadyForUse"
+	RuntimeLocalService_CollectDeviceProfile_FullMethodName                   = "/nimi.runtime.v1.RuntimeLocalService/CollectDeviceProfile"
+	RuntimeLocalService_ListLocalAudits_FullMethodName                        = "/nimi.runtime.v1.RuntimeLocalService/ListLocalAudits"
+	RuntimeLocalService_AppendInferenceAudit_FullMethodName                   = "/nimi.runtime.v1.RuntimeLocalService/AppendInferenceAudit"
+	RuntimeLocalService_AppendRuntimeAudit_FullMethodName                     = "/nimi.runtime.v1.RuntimeLocalService/AppendRuntimeAudit"
+	RuntimeLocalService_ImportSelectedModelFile_FullMethodName                = "/nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile"
 )
 
 // RuntimeLocalServiceClient is the client API for RuntimeLocalService service.
@@ -125,10 +122,7 @@ type RuntimeLocalServiceClient interface {
 	ReplaceProductControlDataRoot(ctx context.Context, in *ReplaceProductControlDataRootRequest, opts ...grpc.CallOption) (*ProductControlProjectionJson, error)
 	StartProductControlCheckSync(ctx context.Context, in *StartProductControlCheckSyncRequest, opts ...grpc.CallOption) (*CheckSyncProjectionJson, error)
 	GetProductControlCheckSync(ctx context.Context, in *GetProductControlCheckSyncRequest, opts ...grpc.CallOption) (*CheckSyncProjectionJson, error)
-	SetProductControlFirstRunInstallLevel(ctx context.Context, in *SetProductControlFirstRunInstallLevelRequest, opts ...grpc.CallOption) (*ProductControlProjectionJson, error)
-	CompleteProductControlFirstRunDeviceEnvironmentScan(ctx context.Context, in *CompleteProductControlFirstRunDeviceEnvironmentScanRequest, opts ...grpc.CallOption) (*ProductControlProjectionJson, error)
 	AdmitProductControlReadyForUse(ctx context.Context, in *AdmitProductControlReadyForUseRequest, opts ...grpc.CallOption) (*ProductControlProjectionJson, error)
-	ReconcileProductControlFirstRunSetupState(ctx context.Context, in *ReconcileProductControlFirstRunSetupStateRequest, opts ...grpc.CallOption) (*ProductControlProjectionJson, error)
 	// Device
 	CollectDeviceProfile(ctx context.Context, in *CollectDeviceProfileRequest, opts ...grpc.CallOption) (*CollectDeviceProfileResponse, error)
 	// Audits
@@ -575,40 +569,10 @@ func (c *runtimeLocalServiceClient) GetProductControlCheckSync(ctx context.Conte
 	return out, nil
 }
 
-func (c *runtimeLocalServiceClient) SetProductControlFirstRunInstallLevel(ctx context.Context, in *SetProductControlFirstRunInstallLevelRequest, opts ...grpc.CallOption) (*ProductControlProjectionJson, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ProductControlProjectionJson)
-	err := c.cc.Invoke(ctx, RuntimeLocalService_SetProductControlFirstRunInstallLevel_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *runtimeLocalServiceClient) CompleteProductControlFirstRunDeviceEnvironmentScan(ctx context.Context, in *CompleteProductControlFirstRunDeviceEnvironmentScanRequest, opts ...grpc.CallOption) (*ProductControlProjectionJson, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ProductControlProjectionJson)
-	err := c.cc.Invoke(ctx, RuntimeLocalService_CompleteProductControlFirstRunDeviceEnvironmentScan_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *runtimeLocalServiceClient) AdmitProductControlReadyForUse(ctx context.Context, in *AdmitProductControlReadyForUseRequest, opts ...grpc.CallOption) (*ProductControlProjectionJson, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ProductControlProjectionJson)
 	err := c.cc.Invoke(ctx, RuntimeLocalService_AdmitProductControlReadyForUse_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *runtimeLocalServiceClient) ReconcileProductControlFirstRunSetupState(ctx context.Context, in *ReconcileProductControlFirstRunSetupStateRequest, opts ...grpc.CallOption) (*ProductControlProjectionJson, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ProductControlProjectionJson)
-	err := c.cc.Invoke(ctx, RuntimeLocalService_ReconcileProductControlFirstRunSetupState_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -721,10 +685,7 @@ type RuntimeLocalServiceServer interface {
 	ReplaceProductControlDataRoot(context.Context, *ReplaceProductControlDataRootRequest) (*ProductControlProjectionJson, error)
 	StartProductControlCheckSync(context.Context, *StartProductControlCheckSyncRequest) (*CheckSyncProjectionJson, error)
 	GetProductControlCheckSync(context.Context, *GetProductControlCheckSyncRequest) (*CheckSyncProjectionJson, error)
-	SetProductControlFirstRunInstallLevel(context.Context, *SetProductControlFirstRunInstallLevelRequest) (*ProductControlProjectionJson, error)
-	CompleteProductControlFirstRunDeviceEnvironmentScan(context.Context, *CompleteProductControlFirstRunDeviceEnvironmentScanRequest) (*ProductControlProjectionJson, error)
 	AdmitProductControlReadyForUse(context.Context, *AdmitProductControlReadyForUseRequest) (*ProductControlProjectionJson, error)
-	ReconcileProductControlFirstRunSetupState(context.Context, *ReconcileProductControlFirstRunSetupStateRequest) (*ProductControlProjectionJson, error)
 	// Device
 	CollectDeviceProfile(context.Context, *CollectDeviceProfileRequest) (*CollectDeviceProfileResponse, error)
 	// Audits
@@ -867,17 +828,8 @@ func (UnimplementedRuntimeLocalServiceServer) StartProductControlCheckSync(conte
 func (UnimplementedRuntimeLocalServiceServer) GetProductControlCheckSync(context.Context, *GetProductControlCheckSyncRequest) (*CheckSyncProjectionJson, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetProductControlCheckSync not implemented")
 }
-func (UnimplementedRuntimeLocalServiceServer) SetProductControlFirstRunInstallLevel(context.Context, *SetProductControlFirstRunInstallLevelRequest) (*ProductControlProjectionJson, error) {
-	return nil, status.Error(codes.Unimplemented, "method SetProductControlFirstRunInstallLevel not implemented")
-}
-func (UnimplementedRuntimeLocalServiceServer) CompleteProductControlFirstRunDeviceEnvironmentScan(context.Context, *CompleteProductControlFirstRunDeviceEnvironmentScanRequest) (*ProductControlProjectionJson, error) {
-	return nil, status.Error(codes.Unimplemented, "method CompleteProductControlFirstRunDeviceEnvironmentScan not implemented")
-}
 func (UnimplementedRuntimeLocalServiceServer) AdmitProductControlReadyForUse(context.Context, *AdmitProductControlReadyForUseRequest) (*ProductControlProjectionJson, error) {
 	return nil, status.Error(codes.Unimplemented, "method AdmitProductControlReadyForUse not implemented")
-}
-func (UnimplementedRuntimeLocalServiceServer) ReconcileProductControlFirstRunSetupState(context.Context, *ReconcileProductControlFirstRunSetupStateRequest) (*ProductControlProjectionJson, error) {
-	return nil, status.Error(codes.Unimplemented, "method ReconcileProductControlFirstRunSetupState not implemented")
 }
 func (UnimplementedRuntimeLocalServiceServer) CollectDeviceProfile(context.Context, *CollectDeviceProfileRequest) (*CollectDeviceProfileResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method CollectDeviceProfile not implemented")
@@ -1663,42 +1615,6 @@ func _RuntimeLocalService_GetProductControlCheckSync_Handler(srv interface{}, ct
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RuntimeLocalService_SetProductControlFirstRunInstallLevel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SetProductControlFirstRunInstallLevelRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeLocalServiceServer).SetProductControlFirstRunInstallLevel(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeLocalService_SetProductControlFirstRunInstallLevel_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeLocalServiceServer).SetProductControlFirstRunInstallLevel(ctx, req.(*SetProductControlFirstRunInstallLevelRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RuntimeLocalService_CompleteProductControlFirstRunDeviceEnvironmentScan_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(CompleteProductControlFirstRunDeviceEnvironmentScanRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeLocalServiceServer).CompleteProductControlFirstRunDeviceEnvironmentScan(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeLocalService_CompleteProductControlFirstRunDeviceEnvironmentScan_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeLocalServiceServer).CompleteProductControlFirstRunDeviceEnvironmentScan(ctx, req.(*CompleteProductControlFirstRunDeviceEnvironmentScanRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _RuntimeLocalService_AdmitProductControlReadyForUse_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(AdmitProductControlReadyForUseRequest)
 	if err := dec(in); err != nil {
@@ -1713,24 +1629,6 @@ func _RuntimeLocalService_AdmitProductControlReadyForUse_Handler(srv interface{}
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RuntimeLocalServiceServer).AdmitProductControlReadyForUse(ctx, req.(*AdmitProductControlReadyForUseRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RuntimeLocalService_ReconcileProductControlFirstRunSetupState_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ReconcileProductControlFirstRunSetupStateRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeLocalServiceServer).ReconcileProductControlFirstRunSetupState(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeLocalService_ReconcileProductControlFirstRunSetupState_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeLocalServiceServer).ReconcileProductControlFirstRunSetupState(ctx, req.(*ReconcileProductControlFirstRunSetupStateRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1986,20 +1884,8 @@ var RuntimeLocalService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RuntimeLocalService_GetProductControlCheckSync_Handler,
 		},
 		{
-			MethodName: "SetProductControlFirstRunInstallLevel",
-			Handler:    _RuntimeLocalService_SetProductControlFirstRunInstallLevel_Handler,
-		},
-		{
-			MethodName: "CompleteProductControlFirstRunDeviceEnvironmentScan",
-			Handler:    _RuntimeLocalService_CompleteProductControlFirstRunDeviceEnvironmentScan_Handler,
-		},
-		{
 			MethodName: "AdmitProductControlReadyForUse",
 			Handler:    _RuntimeLocalService_AdmitProductControlReadyForUse_Handler,
-		},
-		{
-			MethodName: "ReconcileProductControlFirstRunSetupState",
-			Handler:    _RuntimeLocalService_ReconcileProductControlFirstRunSetupState_Handler,
 		},
 		{
 			MethodName: "CollectDeviceProfile",

@@ -8,31 +8,62 @@ pub const DESKTOP_ACCOUNT_PRODUCT_NATIVE_PROFILE_MARKER: &str = "desktop-account
 
 #[rustfmt::skip]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum DesktopMachineProductUnaryMethod { CollectDeviceProfile, ResolveLocalEnvironmentPlan, ApplyLocalEnvironmentPlan, ListLocalEnvironmentDependencyJobs, StartLocalEnvironmentDependencyJob, CancelLocalEnvironmentDependencyJob, RetryLocalEnvironmentDependencyJob, RepairLocalEnvironmentDependency, GetProductControlRecord, GetProductControlSelectedDataRoot, EnsureProductControlRecordCreated, SelectProductControlDataRoot, InitializeProductControlRootActivation, ReplaceProductControlDataRoot, StartProductControlCheckSync, GetProductControlCheckSync, SetProductControlFirstRunInstallLevel, CompleteProductControlFirstRunDeviceEnvironmentScan, AdmitProductControlReadyForUse, ReconcileProductControlFirstRunSetupState, ImportModelAsset, ListModelAssets, GetModelAsset, ListLoadoutRecipes, GetMachineLoadouts, GetLoadout, PrepareLoadout, CommitLoadout, UpdateLoadout, SelectLoadout, DeleteLoadout, ListConnectors, GetRuntimeHealth, ListDesktopAuditEvents, ListUsageStats, PeekScheduling, RemoveModelAsset, ListVerifiedAssets, SearchCatalogModels, ListCatalogVariants, GetCatalogModelCard, ListFeaturedModelAssets, ListFactoryProfileRecommendations, ResolveModelInstallPlan, InstallModelFromPlan, ListLocalTransfers, PauseLocalTransfer, ResumeLocalTransfer, CancelLocalTransfer, ListProviderCatalog, ListLocalAudits, GetExternalAgentGatewayStatus, IssueExternalAgentToken, RevokeExternalAgentToken, ListExternalAgentTokens, ListApprovedAppCatalogTargets, StartAppPackageInstall, PrepareLocalAppPackage, DiscardLocalAppPackage, StartLocalAppPackageInstall, StartLocalAppPackageUpdate, StartAppPackageUpdate, StartAppPackageRepair, StartAppPackageUninstall, ListCommittedAppReleases, GetAppPackageInfo, ListAppPackageJobs, GetAppPackageJob, CancelAppPackageJob, PauseAppPackageJob, ResumeAppPackageJob, ReorderAppPackageJob }
+pub enum DesktopMachineProductUnaryMethod { CollectDeviceProfile, ResolveLocalEnvironmentPlan, ApplyLocalEnvironmentPlan, ListLocalEnvironmentDependencyJobs, StartLocalEnvironmentDependencyJob, CancelLocalEnvironmentDependencyJob, RetryLocalEnvironmentDependencyJob, RepairLocalEnvironmentDependency, GetProductControlRecord, GetProductControlSelectedDataRoot, EnsureProductControlRecordCreated, SelectProductControlDataRoot, InitializeProductControlRootActivation, ReplaceProductControlDataRoot, StartProductControlCheckSync, GetProductControlCheckSync, AdmitProductControlReadyForUse, ImportModelAsset, ListModelAssets, GetModelAsset, ListLoadoutRecipes, GetMachineLoadouts, GetLoadout, PrepareLoadout, CommitLoadout, UpdateLoadout, SelectLoadout, DeleteLoadout, ListConnectors, GetRuntimeHealth, ListDesktopAuditEvents, ListUsageStats, PeekScheduling, RemoveModelAsset, ListVerifiedAssets, SearchCatalogModels, ListCatalogVariants, GetCatalogModelCard, ListFeaturedModelAssets, ListFactoryProfileRecommendations, ResolveModelInstallPlan, InstallModelFromPlan, ListLocalTransfers, PauseLocalTransfer, ResumeLocalTransfer, CancelLocalTransfer, ListProviderCatalog, ListLocalAudits, GetExternalAgentGatewayStatus, IssueExternalAgentToken, RevokeExternalAgentToken, ListExternalAgentTokens, ListApprovedAppCatalogTargets, StartAppPackageInstall, PrepareLocalAppPackage, DiscardLocalAppPackage, StartLocalAppPackageInstall, StartLocalAppPackageUpdate, StartAppPackageUpdate, StartAppPackageRepair, StartAppPackageUninstall, ListCommittedAppReleases, GetAppPackageInfo, ListAppPackageJobs, GetAppPackageJob, CancelAppPackageJob, PauseAppPackageJob, ResumeAppPackageJob, ReorderAppPackageJob }
 
 impl DesktopMachineProductUnaryMethod {
     pub fn from_method_id(method_id: &str) -> Option<Self> {
         Some(match method_id {
-            "/nimi.runtime.v1.RuntimeLocalService/CollectDeviceProfile" => Self::CollectDeviceProfile,
-            "/nimi.runtime.v1.RuntimeLocalService/ResolveLocalEnvironmentPlan" => Self::ResolveLocalEnvironmentPlan,
-            "/nimi.runtime.v1.RuntimeLocalService/ApplyLocalEnvironmentPlan" => Self::ApplyLocalEnvironmentPlan,
-            "/nimi.runtime.v1.RuntimeLocalService/ListLocalEnvironmentDependencyJobs" => Self::ListLocalEnvironmentDependencyJobs,
-            "/nimi.runtime.v1.RuntimeLocalService/StartLocalEnvironmentDependencyJob" => Self::StartLocalEnvironmentDependencyJob,
-            "/nimi.runtime.v1.RuntimeLocalService/CancelLocalEnvironmentDependencyJob" => Self::CancelLocalEnvironmentDependencyJob,
-            "/nimi.runtime.v1.RuntimeLocalService/RetryLocalEnvironmentDependencyJob" => Self::RetryLocalEnvironmentDependencyJob,
-            "/nimi.runtime.v1.RuntimeLocalService/RepairLocalEnvironmentDependency" => Self::RepairLocalEnvironmentDependency,
-            "/nimi.runtime.v1.RuntimeLocalService/GetProductControlRecord" => Self::GetProductControlRecord,
-            "/nimi.runtime.v1.RuntimeLocalService/GetProductControlSelectedDataRoot" => Self::GetProductControlSelectedDataRoot,
-            "/nimi.runtime.v1.RuntimeLocalService/EnsureProductControlRecordCreated" => Self::EnsureProductControlRecordCreated,
-            "/nimi.runtime.v1.RuntimeLocalService/SelectProductControlDataRoot" => Self::SelectProductControlDataRoot,
-            "/nimi.runtime.v1.RuntimeLocalService/InitializeProductControlRootActivation" => Self::InitializeProductControlRootActivation,
-            "/nimi.runtime.v1.RuntimeLocalService/ReplaceProductControlDataRoot" => Self::ReplaceProductControlDataRoot,
-            "/nimi.runtime.v1.RuntimeLocalService/StartProductControlCheckSync" => Self::StartProductControlCheckSync,
-            "/nimi.runtime.v1.RuntimeLocalService/GetProductControlCheckSync" => Self::GetProductControlCheckSync,
-            "/nimi.runtime.v1.RuntimeLocalService/SetProductControlFirstRunInstallLevel" => Self::SetProductControlFirstRunInstallLevel,
-            "/nimi.runtime.v1.RuntimeLocalService/CompleteProductControlFirstRunDeviceEnvironmentScan" => Self::CompleteProductControlFirstRunDeviceEnvironmentScan,
-            "/nimi.runtime.v1.RuntimeLocalService/AdmitProductControlReadyForUse" => Self::AdmitProductControlReadyForUse,
-            "/nimi.runtime.v1.RuntimeLocalService/ReconcileProductControlFirstRunSetupState" => Self::ReconcileProductControlFirstRunSetupState,
+            "/nimi.runtime.v1.RuntimeLocalService/CollectDeviceProfile" => {
+                Self::CollectDeviceProfile
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/ResolveLocalEnvironmentPlan" => {
+                Self::ResolveLocalEnvironmentPlan
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/ApplyLocalEnvironmentPlan" => {
+                Self::ApplyLocalEnvironmentPlan
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/ListLocalEnvironmentDependencyJobs" => {
+                Self::ListLocalEnvironmentDependencyJobs
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/StartLocalEnvironmentDependencyJob" => {
+                Self::StartLocalEnvironmentDependencyJob
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/CancelLocalEnvironmentDependencyJob" => {
+                Self::CancelLocalEnvironmentDependencyJob
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/RetryLocalEnvironmentDependencyJob" => {
+                Self::RetryLocalEnvironmentDependencyJob
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/RepairLocalEnvironmentDependency" => {
+                Self::RepairLocalEnvironmentDependency
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/GetProductControlRecord" => {
+                Self::GetProductControlRecord
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/GetProductControlSelectedDataRoot" => {
+                Self::GetProductControlSelectedDataRoot
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/EnsureProductControlRecordCreated" => {
+                Self::EnsureProductControlRecordCreated
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/SelectProductControlDataRoot" => {
+                Self::SelectProductControlDataRoot
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/InitializeProductControlRootActivation" => {
+                Self::InitializeProductControlRootActivation
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/ReplaceProductControlDataRoot" => {
+                Self::ReplaceProductControlDataRoot
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/StartProductControlCheckSync" => {
+                Self::StartProductControlCheckSync
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/GetProductControlCheckSync" => {
+                Self::GetProductControlCheckSync
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/AdmitProductControlReadyForUse" => {
+                Self::AdmitProductControlReadyForUse
+            }
             "/nimi.runtime.v1.RuntimeLocalService/ImportModelAsset" => Self::ImportModelAsset,
             "/nimi.runtime.v1.RuntimeLocalService/ListModelAssets" => Self::ListModelAssets,
             "/nimi.runtime.v1.RuntimeLocalService/GetModelAsset" => Self::GetModelAsset,
@@ -46,7 +77,9 @@ impl DesktopMachineProductUnaryMethod {
             "/nimi.runtime.v1.RuntimeLocalService/DeleteLoadout" => Self::DeleteLoadout,
             "/nimi.runtime.v1.RuntimeConnectorService/ListConnectors" => Self::ListConnectors,
             "/nimi.runtime.v1.RuntimeAuditService/GetRuntimeHealth" => Self::GetRuntimeHealth,
-            "/nimi.runtime.v1.RuntimeAuditService/ListDesktopAuditEvents" => Self::ListDesktopAuditEvents,
+            "/nimi.runtime.v1.RuntimeAuditService/ListDesktopAuditEvents" => {
+                Self::ListDesktopAuditEvents
+            }
             "/nimi.runtime.v1.RuntimeAuditService/ListUsageStats" => Self::ListUsageStats,
             "/nimi.runtime.v1.RuntimeAiService/PeekScheduling" => Self::PeekScheduling,
             "/nimi.runtime.v1.RuntimeLocalService/RemoveModelAsset" => Self::RemoveModelAsset,
@@ -54,63 +87,144 @@ impl DesktopMachineProductUnaryMethod {
             "/nimi.runtime.v1.RuntimeLocalService/SearchCatalogModels" => Self::SearchCatalogModels,
             "/nimi.runtime.v1.RuntimeLocalService/ListCatalogVariants" => Self::ListCatalogVariants,
             "/nimi.runtime.v1.RuntimeLocalService/GetCatalogModelCard" => Self::GetCatalogModelCard,
-            "/nimi.runtime.v1.RuntimeLocalService/ListFeaturedModelAssets" => Self::ListFeaturedModelAssets,
-            "/nimi.runtime.v1.RuntimeLocalService/ListFactoryProfileRecommendations" => Self::ListFactoryProfileRecommendations,
-            "/nimi.runtime.v1.RuntimeLocalService/ResolveModelInstallPlan" => Self::ResolveModelInstallPlan,
-            "/nimi.runtime.v1.RuntimeLocalService/InstallModelFromPlan" => Self::InstallModelFromPlan,
+            "/nimi.runtime.v1.RuntimeLocalService/ListFeaturedModelAssets" => {
+                Self::ListFeaturedModelAssets
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/ListFactoryProfileRecommendations" => {
+                Self::ListFactoryProfileRecommendations
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/ResolveModelInstallPlan" => {
+                Self::ResolveModelInstallPlan
+            }
+            "/nimi.runtime.v1.RuntimeLocalService/InstallModelFromPlan" => {
+                Self::InstallModelFromPlan
+            }
             "/nimi.runtime.v1.RuntimeLocalService/ListLocalTransfers" => Self::ListLocalTransfers,
             "/nimi.runtime.v1.RuntimeLocalService/PauseLocalTransfer" => Self::PauseLocalTransfer,
             "/nimi.runtime.v1.RuntimeLocalService/ResumeLocalTransfer" => Self::ResumeLocalTransfer,
             "/nimi.runtime.v1.RuntimeLocalService/CancelLocalTransfer" => Self::CancelLocalTransfer,
-            "/nimi.runtime.v1.RuntimeConnectorService/ListProviderCatalog" => Self::ListProviderCatalog,
+            "/nimi.runtime.v1.RuntimeConnectorService/ListProviderCatalog" => {
+                Self::ListProviderCatalog
+            }
             "/nimi.runtime.v1.RuntimeLocalService/ListLocalAudits" => Self::ListLocalAudits,
-            "/nimi.runtime.v1.RuntimeExternalAgentService/GetExternalAgentGatewayStatus" => Self::GetExternalAgentGatewayStatus,
-            "/nimi.runtime.v1.RuntimeExternalAgentService/IssueExternalAgentToken" => Self::IssueExternalAgentToken,
-            "/nimi.runtime.v1.RuntimeExternalAgentService/RevokeExternalAgentToken" => Self::RevokeExternalAgentToken,
-            "/nimi.runtime.v1.RuntimeExternalAgentService/ListExternalAgentTokens" => Self::ListExternalAgentTokens,
-            "/nimi.runtime.v1.RuntimeAppPackageService/ListApprovedAppCatalogTargets" => Self::ListApprovedAppCatalogTargets,
-            "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageInstall" => Self::StartAppPackageInstall,
-            "/nimi.runtime.v1.RuntimeAppPackageService/PrepareLocalAppPackage" => Self::PrepareLocalAppPackage,
-            "/nimi.runtime.v1.RuntimeAppPackageService/DiscardLocalAppPackage" => Self::DiscardLocalAppPackage,
-            "/nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageInstall" => Self::StartLocalAppPackageInstall,
-            "/nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageUpdate" => Self::StartLocalAppPackageUpdate,
-            "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUpdate" => Self::StartAppPackageUpdate,
-            "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageRepair" => Self::StartAppPackageRepair,
-            "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUninstall" => Self::StartAppPackageUninstall,
-            "/nimi.runtime.v1.RuntimeAppPackageService/ListCommittedAppReleases" => Self::ListCommittedAppReleases,
-            "/nimi.runtime.v1.RuntimeAppPackageService/GetAppPackageInfo" => Self::GetAppPackageInfo,
-            "/nimi.runtime.v1.RuntimeAppPackageService/ListAppPackageJobs" => Self::ListAppPackageJobs,
+            "/nimi.runtime.v1.RuntimeExternalAgentService/GetExternalAgentGatewayStatus" => {
+                Self::GetExternalAgentGatewayStatus
+            }
+            "/nimi.runtime.v1.RuntimeExternalAgentService/IssueExternalAgentToken" => {
+                Self::IssueExternalAgentToken
+            }
+            "/nimi.runtime.v1.RuntimeExternalAgentService/RevokeExternalAgentToken" => {
+                Self::RevokeExternalAgentToken
+            }
+            "/nimi.runtime.v1.RuntimeExternalAgentService/ListExternalAgentTokens" => {
+                Self::ListExternalAgentTokens
+            }
+            "/nimi.runtime.v1.RuntimeAppPackageService/ListApprovedAppCatalogTargets" => {
+                Self::ListApprovedAppCatalogTargets
+            }
+            "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageInstall" => {
+                Self::StartAppPackageInstall
+            }
+            "/nimi.runtime.v1.RuntimeAppPackageService/PrepareLocalAppPackage" => {
+                Self::PrepareLocalAppPackage
+            }
+            "/nimi.runtime.v1.RuntimeAppPackageService/DiscardLocalAppPackage" => {
+                Self::DiscardLocalAppPackage
+            }
+            "/nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageInstall" => {
+                Self::StartLocalAppPackageInstall
+            }
+            "/nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageUpdate" => {
+                Self::StartLocalAppPackageUpdate
+            }
+            "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUpdate" => {
+                Self::StartAppPackageUpdate
+            }
+            "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageRepair" => {
+                Self::StartAppPackageRepair
+            }
+            "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUninstall" => {
+                Self::StartAppPackageUninstall
+            }
+            "/nimi.runtime.v1.RuntimeAppPackageService/ListCommittedAppReleases" => {
+                Self::ListCommittedAppReleases
+            }
+            "/nimi.runtime.v1.RuntimeAppPackageService/GetAppPackageInfo" => {
+                Self::GetAppPackageInfo
+            }
+            "/nimi.runtime.v1.RuntimeAppPackageService/ListAppPackageJobs" => {
+                Self::ListAppPackageJobs
+            }
             "/nimi.runtime.v1.RuntimeAppPackageService/GetAppPackageJob" => Self::GetAppPackageJob,
-            "/nimi.runtime.v1.RuntimeAppPackageService/CancelAppPackageJob" => Self::CancelAppPackageJob,
-            "/nimi.runtime.v1.RuntimeAppPackageService/PauseAppPackageJob" => Self::PauseAppPackageJob,
-            "/nimi.runtime.v1.RuntimeAppPackageService/ResumeAppPackageJob" => Self::ResumeAppPackageJob,
-            "/nimi.runtime.v1.RuntimeAppPackageService/ReorderAppPackageJob" => Self::ReorderAppPackageJob,
+            "/nimi.runtime.v1.RuntimeAppPackageService/CancelAppPackageJob" => {
+                Self::CancelAppPackageJob
+            }
+            "/nimi.runtime.v1.RuntimeAppPackageService/PauseAppPackageJob" => {
+                Self::PauseAppPackageJob
+            }
+            "/nimi.runtime.v1.RuntimeAppPackageService/ResumeAppPackageJob" => {
+                Self::ResumeAppPackageJob
+            }
+            "/nimi.runtime.v1.RuntimeAppPackageService/ReorderAppPackageJob" => {
+                Self::ReorderAppPackageJob
+            }
             _ => return None,
         })
     }
 
     pub const fn method_id(self) -> &'static str {
         match self {
-            Self::CollectDeviceProfile => "/nimi.runtime.v1.RuntimeLocalService/CollectDeviceProfile",
-            Self::ResolveLocalEnvironmentPlan => "/nimi.runtime.v1.RuntimeLocalService/ResolveLocalEnvironmentPlan",
-            Self::ApplyLocalEnvironmentPlan => "/nimi.runtime.v1.RuntimeLocalService/ApplyLocalEnvironmentPlan",
-            Self::ListLocalEnvironmentDependencyJobs => "/nimi.runtime.v1.RuntimeLocalService/ListLocalEnvironmentDependencyJobs",
-            Self::StartLocalEnvironmentDependencyJob => "/nimi.runtime.v1.RuntimeLocalService/StartLocalEnvironmentDependencyJob",
-            Self::CancelLocalEnvironmentDependencyJob => "/nimi.runtime.v1.RuntimeLocalService/CancelLocalEnvironmentDependencyJob",
-            Self::RetryLocalEnvironmentDependencyJob => "/nimi.runtime.v1.RuntimeLocalService/RetryLocalEnvironmentDependencyJob",
-            Self::RepairLocalEnvironmentDependency => "/nimi.runtime.v1.RuntimeLocalService/RepairLocalEnvironmentDependency",
-            Self::GetProductControlRecord => "/nimi.runtime.v1.RuntimeLocalService/GetProductControlRecord",
-            Self::GetProductControlSelectedDataRoot => "/nimi.runtime.v1.RuntimeLocalService/GetProductControlSelectedDataRoot",
-            Self::EnsureProductControlRecordCreated => "/nimi.runtime.v1.RuntimeLocalService/EnsureProductControlRecordCreated",
-            Self::SelectProductControlDataRoot => "/nimi.runtime.v1.RuntimeLocalService/SelectProductControlDataRoot",
-            Self::InitializeProductControlRootActivation => "/nimi.runtime.v1.RuntimeLocalService/InitializeProductControlRootActivation",
-            Self::ReplaceProductControlDataRoot => "/nimi.runtime.v1.RuntimeLocalService/ReplaceProductControlDataRoot",
-            Self::StartProductControlCheckSync => "/nimi.runtime.v1.RuntimeLocalService/StartProductControlCheckSync",
-            Self::GetProductControlCheckSync => "/nimi.runtime.v1.RuntimeLocalService/GetProductControlCheckSync",
-            Self::SetProductControlFirstRunInstallLevel => "/nimi.runtime.v1.RuntimeLocalService/SetProductControlFirstRunInstallLevel",
-            Self::CompleteProductControlFirstRunDeviceEnvironmentScan => "/nimi.runtime.v1.RuntimeLocalService/CompleteProductControlFirstRunDeviceEnvironmentScan",
-            Self::AdmitProductControlReadyForUse => "/nimi.runtime.v1.RuntimeLocalService/AdmitProductControlReadyForUse",
-            Self::ReconcileProductControlFirstRunSetupState => "/nimi.runtime.v1.RuntimeLocalService/ReconcileProductControlFirstRunSetupState",
+            Self::CollectDeviceProfile => {
+                "/nimi.runtime.v1.RuntimeLocalService/CollectDeviceProfile"
+            }
+            Self::ResolveLocalEnvironmentPlan => {
+                "/nimi.runtime.v1.RuntimeLocalService/ResolveLocalEnvironmentPlan"
+            }
+            Self::ApplyLocalEnvironmentPlan => {
+                "/nimi.runtime.v1.RuntimeLocalService/ApplyLocalEnvironmentPlan"
+            }
+            Self::ListLocalEnvironmentDependencyJobs => {
+                "/nimi.runtime.v1.RuntimeLocalService/ListLocalEnvironmentDependencyJobs"
+            }
+            Self::StartLocalEnvironmentDependencyJob => {
+                "/nimi.runtime.v1.RuntimeLocalService/StartLocalEnvironmentDependencyJob"
+            }
+            Self::CancelLocalEnvironmentDependencyJob => {
+                "/nimi.runtime.v1.RuntimeLocalService/CancelLocalEnvironmentDependencyJob"
+            }
+            Self::RetryLocalEnvironmentDependencyJob => {
+                "/nimi.runtime.v1.RuntimeLocalService/RetryLocalEnvironmentDependencyJob"
+            }
+            Self::RepairLocalEnvironmentDependency => {
+                "/nimi.runtime.v1.RuntimeLocalService/RepairLocalEnvironmentDependency"
+            }
+            Self::GetProductControlRecord => {
+                "/nimi.runtime.v1.RuntimeLocalService/GetProductControlRecord"
+            }
+            Self::GetProductControlSelectedDataRoot => {
+                "/nimi.runtime.v1.RuntimeLocalService/GetProductControlSelectedDataRoot"
+            }
+            Self::EnsureProductControlRecordCreated => {
+                "/nimi.runtime.v1.RuntimeLocalService/EnsureProductControlRecordCreated"
+            }
+            Self::SelectProductControlDataRoot => {
+                "/nimi.runtime.v1.RuntimeLocalService/SelectProductControlDataRoot"
+            }
+            Self::InitializeProductControlRootActivation => {
+                "/nimi.runtime.v1.RuntimeLocalService/InitializeProductControlRootActivation"
+            }
+            Self::ReplaceProductControlDataRoot => {
+                "/nimi.runtime.v1.RuntimeLocalService/ReplaceProductControlDataRoot"
+            }
+            Self::StartProductControlCheckSync => {
+                "/nimi.runtime.v1.RuntimeLocalService/StartProductControlCheckSync"
+            }
+            Self::GetProductControlCheckSync => {
+                "/nimi.runtime.v1.RuntimeLocalService/GetProductControlCheckSync"
+            }
+            Self::AdmitProductControlReadyForUse => {
+                "/nimi.runtime.v1.RuntimeLocalService/AdmitProductControlReadyForUse"
+            }
             Self::ImportModelAsset => "/nimi.runtime.v1.RuntimeLocalService/ImportModelAsset",
             Self::ListModelAssets => "/nimi.runtime.v1.RuntimeLocalService/ListModelAssets",
             Self::GetModelAsset => "/nimi.runtime.v1.RuntimeLocalService/GetModelAsset",
@@ -124,7 +238,9 @@ impl DesktopMachineProductUnaryMethod {
             Self::DeleteLoadout => "/nimi.runtime.v1.RuntimeLocalService/DeleteLoadout",
             Self::ListConnectors => "/nimi.runtime.v1.RuntimeConnectorService/ListConnectors",
             Self::GetRuntimeHealth => "/nimi.runtime.v1.RuntimeAuditService/GetRuntimeHealth",
-            Self::ListDesktopAuditEvents => "/nimi.runtime.v1.RuntimeAuditService/ListDesktopAuditEvents",
+            Self::ListDesktopAuditEvents => {
+                "/nimi.runtime.v1.RuntimeAuditService/ListDesktopAuditEvents"
+            }
             Self::ListUsageStats => "/nimi.runtime.v1.RuntimeAuditService/ListUsageStats",
             Self::PeekScheduling => "/nimi.runtime.v1.RuntimeAiService/PeekScheduling",
             Self::RemoveModelAsset => "/nimi.runtime.v1.RuntimeLocalService/RemoveModelAsset",
@@ -132,43 +248,93 @@ impl DesktopMachineProductUnaryMethod {
             Self::SearchCatalogModels => "/nimi.runtime.v1.RuntimeLocalService/SearchCatalogModels",
             Self::ListCatalogVariants => "/nimi.runtime.v1.RuntimeLocalService/ListCatalogVariants",
             Self::GetCatalogModelCard => "/nimi.runtime.v1.RuntimeLocalService/GetCatalogModelCard",
-            Self::ListFeaturedModelAssets => "/nimi.runtime.v1.RuntimeLocalService/ListFeaturedModelAssets",
-            Self::ListFactoryProfileRecommendations => "/nimi.runtime.v1.RuntimeLocalService/ListFactoryProfileRecommendations",
-            Self::ResolveModelInstallPlan => "/nimi.runtime.v1.RuntimeLocalService/ResolveModelInstallPlan",
-            Self::InstallModelFromPlan => "/nimi.runtime.v1.RuntimeLocalService/InstallModelFromPlan",
+            Self::ListFeaturedModelAssets => {
+                "/nimi.runtime.v1.RuntimeLocalService/ListFeaturedModelAssets"
+            }
+            Self::ListFactoryProfileRecommendations => {
+                "/nimi.runtime.v1.RuntimeLocalService/ListFactoryProfileRecommendations"
+            }
+            Self::ResolveModelInstallPlan => {
+                "/nimi.runtime.v1.RuntimeLocalService/ResolveModelInstallPlan"
+            }
+            Self::InstallModelFromPlan => {
+                "/nimi.runtime.v1.RuntimeLocalService/InstallModelFromPlan"
+            }
             Self::ListLocalTransfers => "/nimi.runtime.v1.RuntimeLocalService/ListLocalTransfers",
             Self::PauseLocalTransfer => "/nimi.runtime.v1.RuntimeLocalService/PauseLocalTransfer",
             Self::ResumeLocalTransfer => "/nimi.runtime.v1.RuntimeLocalService/ResumeLocalTransfer",
             Self::CancelLocalTransfer => "/nimi.runtime.v1.RuntimeLocalService/CancelLocalTransfer",
-            Self::ListProviderCatalog => "/nimi.runtime.v1.RuntimeConnectorService/ListProviderCatalog",
+            Self::ListProviderCatalog => {
+                "/nimi.runtime.v1.RuntimeConnectorService/ListProviderCatalog"
+            }
             Self::ListLocalAudits => "/nimi.runtime.v1.RuntimeLocalService/ListLocalAudits",
-            Self::GetExternalAgentGatewayStatus => "/nimi.runtime.v1.RuntimeExternalAgentService/GetExternalAgentGatewayStatus",
-            Self::IssueExternalAgentToken => "/nimi.runtime.v1.RuntimeExternalAgentService/IssueExternalAgentToken",
-            Self::RevokeExternalAgentToken => "/nimi.runtime.v1.RuntimeExternalAgentService/RevokeExternalAgentToken",
-            Self::ListExternalAgentTokens => "/nimi.runtime.v1.RuntimeExternalAgentService/ListExternalAgentTokens",
-            Self::ListApprovedAppCatalogTargets => "/nimi.runtime.v1.RuntimeAppPackageService/ListApprovedAppCatalogTargets",
-            Self::StartAppPackageInstall => "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageInstall",
-            Self::PrepareLocalAppPackage => "/nimi.runtime.v1.RuntimeAppPackageService/PrepareLocalAppPackage",
-            Self::DiscardLocalAppPackage => "/nimi.runtime.v1.RuntimeAppPackageService/DiscardLocalAppPackage",
-            Self::StartLocalAppPackageInstall => "/nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageInstall",
-            Self::StartLocalAppPackageUpdate => "/nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageUpdate",
-            Self::StartAppPackageUpdate => "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUpdate",
-            Self::StartAppPackageRepair => "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageRepair",
-            Self::StartAppPackageUninstall => "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUninstall",
-            Self::ListCommittedAppReleases => "/nimi.runtime.v1.RuntimeAppPackageService/ListCommittedAppReleases",
-            Self::GetAppPackageInfo => "/nimi.runtime.v1.RuntimeAppPackageService/GetAppPackageInfo",
-            Self::ListAppPackageJobs => "/nimi.runtime.v1.RuntimeAppPackageService/ListAppPackageJobs",
+            Self::GetExternalAgentGatewayStatus => {
+                "/nimi.runtime.v1.RuntimeExternalAgentService/GetExternalAgentGatewayStatus"
+            }
+            Self::IssueExternalAgentToken => {
+                "/nimi.runtime.v1.RuntimeExternalAgentService/IssueExternalAgentToken"
+            }
+            Self::RevokeExternalAgentToken => {
+                "/nimi.runtime.v1.RuntimeExternalAgentService/RevokeExternalAgentToken"
+            }
+            Self::ListExternalAgentTokens => {
+                "/nimi.runtime.v1.RuntimeExternalAgentService/ListExternalAgentTokens"
+            }
+            Self::ListApprovedAppCatalogTargets => {
+                "/nimi.runtime.v1.RuntimeAppPackageService/ListApprovedAppCatalogTargets"
+            }
+            Self::StartAppPackageInstall => {
+                "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageInstall"
+            }
+            Self::PrepareLocalAppPackage => {
+                "/nimi.runtime.v1.RuntimeAppPackageService/PrepareLocalAppPackage"
+            }
+            Self::DiscardLocalAppPackage => {
+                "/nimi.runtime.v1.RuntimeAppPackageService/DiscardLocalAppPackage"
+            }
+            Self::StartLocalAppPackageInstall => {
+                "/nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageInstall"
+            }
+            Self::StartLocalAppPackageUpdate => {
+                "/nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageUpdate"
+            }
+            Self::StartAppPackageUpdate => {
+                "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUpdate"
+            }
+            Self::StartAppPackageRepair => {
+                "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageRepair"
+            }
+            Self::StartAppPackageUninstall => {
+                "/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUninstall"
+            }
+            Self::ListCommittedAppReleases => {
+                "/nimi.runtime.v1.RuntimeAppPackageService/ListCommittedAppReleases"
+            }
+            Self::GetAppPackageInfo => {
+                "/nimi.runtime.v1.RuntimeAppPackageService/GetAppPackageInfo"
+            }
+            Self::ListAppPackageJobs => {
+                "/nimi.runtime.v1.RuntimeAppPackageService/ListAppPackageJobs"
+            }
             Self::GetAppPackageJob => "/nimi.runtime.v1.RuntimeAppPackageService/GetAppPackageJob",
-            Self::CancelAppPackageJob => "/nimi.runtime.v1.RuntimeAppPackageService/CancelAppPackageJob",
-            Self::PauseAppPackageJob => "/nimi.runtime.v1.RuntimeAppPackageService/PauseAppPackageJob",
-            Self::ResumeAppPackageJob => "/nimi.runtime.v1.RuntimeAppPackageService/ResumeAppPackageJob",
-            Self::ReorderAppPackageJob => "/nimi.runtime.v1.RuntimeAppPackageService/ReorderAppPackageJob",
+            Self::CancelAppPackageJob => {
+                "/nimi.runtime.v1.RuntimeAppPackageService/CancelAppPackageJob"
+            }
+            Self::PauseAppPackageJob => {
+                "/nimi.runtime.v1.RuntimeAppPackageService/PauseAppPackageJob"
+            }
+            Self::ResumeAppPackageJob => {
+                "/nimi.runtime.v1.RuntimeAppPackageService/ResumeAppPackageJob"
+            }
+            Self::ReorderAppPackageJob => {
+                "/nimi.runtime.v1.RuntimeAppPackageService/ReorderAppPackageJob"
+            }
         }
     }
 }
 
 #[rustfmt::skip]
-pub const DESKTOP_MACHINE_PRODUCT_UNARY_METHODS: &[DesktopMachineProductUnaryMethod] = &[DesktopMachineProductUnaryMethod::CollectDeviceProfile, DesktopMachineProductUnaryMethod::ResolveLocalEnvironmentPlan, DesktopMachineProductUnaryMethod::ApplyLocalEnvironmentPlan, DesktopMachineProductUnaryMethod::ListLocalEnvironmentDependencyJobs, DesktopMachineProductUnaryMethod::StartLocalEnvironmentDependencyJob, DesktopMachineProductUnaryMethod::CancelLocalEnvironmentDependencyJob, DesktopMachineProductUnaryMethod::RetryLocalEnvironmentDependencyJob, DesktopMachineProductUnaryMethod::RepairLocalEnvironmentDependency, DesktopMachineProductUnaryMethod::GetProductControlRecord, DesktopMachineProductUnaryMethod::GetProductControlSelectedDataRoot, DesktopMachineProductUnaryMethod::EnsureProductControlRecordCreated, DesktopMachineProductUnaryMethod::SelectProductControlDataRoot, DesktopMachineProductUnaryMethod::InitializeProductControlRootActivation, DesktopMachineProductUnaryMethod::ReplaceProductControlDataRoot, DesktopMachineProductUnaryMethod::StartProductControlCheckSync, DesktopMachineProductUnaryMethod::GetProductControlCheckSync, DesktopMachineProductUnaryMethod::SetProductControlFirstRunInstallLevel, DesktopMachineProductUnaryMethod::CompleteProductControlFirstRunDeviceEnvironmentScan, DesktopMachineProductUnaryMethod::AdmitProductControlReadyForUse, DesktopMachineProductUnaryMethod::ReconcileProductControlFirstRunSetupState, DesktopMachineProductUnaryMethod::ImportModelAsset, DesktopMachineProductUnaryMethod::ListModelAssets, DesktopMachineProductUnaryMethod::GetModelAsset, DesktopMachineProductUnaryMethod::ListLoadoutRecipes, DesktopMachineProductUnaryMethod::GetMachineLoadouts, DesktopMachineProductUnaryMethod::GetLoadout, DesktopMachineProductUnaryMethod::PrepareLoadout, DesktopMachineProductUnaryMethod::CommitLoadout, DesktopMachineProductUnaryMethod::UpdateLoadout, DesktopMachineProductUnaryMethod::SelectLoadout, DesktopMachineProductUnaryMethod::DeleteLoadout, DesktopMachineProductUnaryMethod::ListConnectors, DesktopMachineProductUnaryMethod::GetRuntimeHealth, DesktopMachineProductUnaryMethod::ListDesktopAuditEvents, DesktopMachineProductUnaryMethod::ListUsageStats, DesktopMachineProductUnaryMethod::PeekScheduling, DesktopMachineProductUnaryMethod::RemoveModelAsset, DesktopMachineProductUnaryMethod::ListVerifiedAssets, DesktopMachineProductUnaryMethod::SearchCatalogModels, DesktopMachineProductUnaryMethod::ListCatalogVariants, DesktopMachineProductUnaryMethod::GetCatalogModelCard, DesktopMachineProductUnaryMethod::ListFeaturedModelAssets, DesktopMachineProductUnaryMethod::ListFactoryProfileRecommendations, DesktopMachineProductUnaryMethod::ResolveModelInstallPlan, DesktopMachineProductUnaryMethod::InstallModelFromPlan, DesktopMachineProductUnaryMethod::ListLocalTransfers, DesktopMachineProductUnaryMethod::PauseLocalTransfer, DesktopMachineProductUnaryMethod::ResumeLocalTransfer, DesktopMachineProductUnaryMethod::CancelLocalTransfer, DesktopMachineProductUnaryMethod::ListProviderCatalog, DesktopMachineProductUnaryMethod::ListLocalAudits, DesktopMachineProductUnaryMethod::GetExternalAgentGatewayStatus, DesktopMachineProductUnaryMethod::IssueExternalAgentToken, DesktopMachineProductUnaryMethod::RevokeExternalAgentToken, DesktopMachineProductUnaryMethod::ListExternalAgentTokens, DesktopMachineProductUnaryMethod::ListApprovedAppCatalogTargets, DesktopMachineProductUnaryMethod::StartAppPackageInstall, DesktopMachineProductUnaryMethod::PrepareLocalAppPackage, DesktopMachineProductUnaryMethod::DiscardLocalAppPackage, DesktopMachineProductUnaryMethod::StartLocalAppPackageInstall, DesktopMachineProductUnaryMethod::StartLocalAppPackageUpdate, DesktopMachineProductUnaryMethod::StartAppPackageUpdate, DesktopMachineProductUnaryMethod::StartAppPackageRepair, DesktopMachineProductUnaryMethod::StartAppPackageUninstall, DesktopMachineProductUnaryMethod::ListCommittedAppReleases, DesktopMachineProductUnaryMethod::GetAppPackageInfo, DesktopMachineProductUnaryMethod::ListAppPackageJobs, DesktopMachineProductUnaryMethod::GetAppPackageJob, DesktopMachineProductUnaryMethod::CancelAppPackageJob, DesktopMachineProductUnaryMethod::PauseAppPackageJob, DesktopMachineProductUnaryMethod::ResumeAppPackageJob, DesktopMachineProductUnaryMethod::ReorderAppPackageJob];
+pub const DESKTOP_MACHINE_PRODUCT_UNARY_METHODS: &[DesktopMachineProductUnaryMethod] = &[DesktopMachineProductUnaryMethod::CollectDeviceProfile, DesktopMachineProductUnaryMethod::ResolveLocalEnvironmentPlan, DesktopMachineProductUnaryMethod::ApplyLocalEnvironmentPlan, DesktopMachineProductUnaryMethod::ListLocalEnvironmentDependencyJobs, DesktopMachineProductUnaryMethod::StartLocalEnvironmentDependencyJob, DesktopMachineProductUnaryMethod::CancelLocalEnvironmentDependencyJob, DesktopMachineProductUnaryMethod::RetryLocalEnvironmentDependencyJob, DesktopMachineProductUnaryMethod::RepairLocalEnvironmentDependency, DesktopMachineProductUnaryMethod::GetProductControlRecord, DesktopMachineProductUnaryMethod::GetProductControlSelectedDataRoot, DesktopMachineProductUnaryMethod::EnsureProductControlRecordCreated, DesktopMachineProductUnaryMethod::SelectProductControlDataRoot, DesktopMachineProductUnaryMethod::InitializeProductControlRootActivation, DesktopMachineProductUnaryMethod::ReplaceProductControlDataRoot, DesktopMachineProductUnaryMethod::StartProductControlCheckSync, DesktopMachineProductUnaryMethod::GetProductControlCheckSync, DesktopMachineProductUnaryMethod::AdmitProductControlReadyForUse, DesktopMachineProductUnaryMethod::ImportModelAsset, DesktopMachineProductUnaryMethod::ListModelAssets, DesktopMachineProductUnaryMethod::GetModelAsset, DesktopMachineProductUnaryMethod::ListLoadoutRecipes, DesktopMachineProductUnaryMethod::GetMachineLoadouts, DesktopMachineProductUnaryMethod::GetLoadout, DesktopMachineProductUnaryMethod::PrepareLoadout, DesktopMachineProductUnaryMethod::CommitLoadout, DesktopMachineProductUnaryMethod::UpdateLoadout, DesktopMachineProductUnaryMethod::SelectLoadout, DesktopMachineProductUnaryMethod::DeleteLoadout, DesktopMachineProductUnaryMethod::ListConnectors, DesktopMachineProductUnaryMethod::GetRuntimeHealth, DesktopMachineProductUnaryMethod::ListDesktopAuditEvents, DesktopMachineProductUnaryMethod::ListUsageStats, DesktopMachineProductUnaryMethod::PeekScheduling, DesktopMachineProductUnaryMethod::RemoveModelAsset, DesktopMachineProductUnaryMethod::ListVerifiedAssets, DesktopMachineProductUnaryMethod::SearchCatalogModels, DesktopMachineProductUnaryMethod::ListCatalogVariants, DesktopMachineProductUnaryMethod::GetCatalogModelCard, DesktopMachineProductUnaryMethod::ListFeaturedModelAssets, DesktopMachineProductUnaryMethod::ListFactoryProfileRecommendations, DesktopMachineProductUnaryMethod::ResolveModelInstallPlan, DesktopMachineProductUnaryMethod::InstallModelFromPlan, DesktopMachineProductUnaryMethod::ListLocalTransfers, DesktopMachineProductUnaryMethod::PauseLocalTransfer, DesktopMachineProductUnaryMethod::ResumeLocalTransfer, DesktopMachineProductUnaryMethod::CancelLocalTransfer, DesktopMachineProductUnaryMethod::ListProviderCatalog, DesktopMachineProductUnaryMethod::ListLocalAudits, DesktopMachineProductUnaryMethod::GetExternalAgentGatewayStatus, DesktopMachineProductUnaryMethod::IssueExternalAgentToken, DesktopMachineProductUnaryMethod::RevokeExternalAgentToken, DesktopMachineProductUnaryMethod::ListExternalAgentTokens, DesktopMachineProductUnaryMethod::ListApprovedAppCatalogTargets, DesktopMachineProductUnaryMethod::StartAppPackageInstall, DesktopMachineProductUnaryMethod::PrepareLocalAppPackage, DesktopMachineProductUnaryMethod::DiscardLocalAppPackage, DesktopMachineProductUnaryMethod::StartLocalAppPackageInstall, DesktopMachineProductUnaryMethod::StartLocalAppPackageUpdate, DesktopMachineProductUnaryMethod::StartAppPackageUpdate, DesktopMachineProductUnaryMethod::StartAppPackageRepair, DesktopMachineProductUnaryMethod::StartAppPackageUninstall, DesktopMachineProductUnaryMethod::ListCommittedAppReleases, DesktopMachineProductUnaryMethod::GetAppPackageInfo, DesktopMachineProductUnaryMethod::ListAppPackageJobs, DesktopMachineProductUnaryMethod::GetAppPackageJob, DesktopMachineProductUnaryMethod::CancelAppPackageJob, DesktopMachineProductUnaryMethod::PauseAppPackageJob, DesktopMachineProductUnaryMethod::ResumeAppPackageJob, DesktopMachineProductUnaryMethod::ReorderAppPackageJob];
 
 #[rustfmt::skip]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

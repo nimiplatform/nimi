@@ -255,6 +255,166 @@
         "file": "sdks/typescript/CHANGELOG.md",
         "heading": "Realm foundation slimdown (0.24.0-rc.12, breaking)"
       }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/ai.proto",
+      "message": "Previously present message \"ArtifactChunk\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Authorized pre-GA wire slimdown removes unreachable dead message ArtifactChunk (UploadArtifactChunk remains active). Update matching Runtime, native carrier, SDK, and Kit builds together.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased \u2014 Pre-GA wire slimdown (breaking)"
+      }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/cognition_memory.proto",
+      "message": "Previously present enum \"MemoryDistanceMetric\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Authorized pre-GA wire slimdown removes unreachable Cognition Memory embedding/AI-job proto types that have zero live RPC or carrier callers. Update matching Runtime, native carrier, SDK, and Kit builds together.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased \u2014 Pre-GA wire slimdown (breaking)"
+      }
+    },
+    {
+      "rule": "PACKAGE_ENUM_NO_DELETE",
+      "path": "runtime/v1/cognition_memory.proto",
+      "message": "Previously present enum \"MemoryMigrationPolicy\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Authorized pre-GA wire slimdown removes unreachable Cognition Memory embedding/AI-job proto types that have zero live RPC or carrier callers. Update matching Runtime, native carrier, SDK, and Kit builds together.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased \u2014 Pre-GA wire slimdown (breaking)"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/cognition_memory.proto",
+      "message": "Previously present message \"CognitionMemoryAiJobRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Authorized pre-GA wire slimdown removes unreachable Cognition Memory embedding/AI-job proto types that have zero live RPC or carrier callers. Update matching Runtime, native carrier, SDK, and Kit builds together.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased \u2014 Pre-GA wire slimdown (breaking)"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/cognition_memory.proto",
+      "message": "Previously present message \"CognitionMemoryAiJobResult\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Authorized pre-GA wire slimdown removes unreachable Cognition Memory embedding/AI-job proto types that have zero live RPC or carrier callers. Update matching Runtime, native carrier, SDK, and Kit builds together.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased \u2014 Pre-GA wire slimdown (breaking)"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/cognition_memory.proto",
+      "message": "Previously present message \"MemoryEmbeddingCloudBindingRef\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Authorized pre-GA wire slimdown removes unreachable Cognition Memory embedding/AI-job proto types that have zero live RPC or carrier callers. Update matching Runtime, native carrier, SDK, and Kit builds together.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased \u2014 Pre-GA wire slimdown (breaking)"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/cognition_memory.proto",
+      "message": "Previously present message \"MemoryEmbeddingProfile\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Authorized pre-GA wire slimdown removes unreachable Cognition Memory embedding/AI-job proto types that have zero live RPC or carrier callers. Update matching Runtime, native carrier, SDK, and Kit builds together.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased \u2014 Pre-GA wire slimdown (breaking)"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/common.proto",
+      "message": "Previously present message \"ConsentRef\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Authorized pre-GA wire slimdown removes unreachable dead common message ConsentRef with zero live RPC or carrier callers. Update matching Runtime, native carrier, SDK, and Kit builds together.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased \u2014 Pre-GA wire slimdown (breaking)"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/common.proto",
+      "message": "Previously present message \"ResourceSelectors\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Authorized pre-GA wire slimdown removes unreachable dead common message ResourceSelectors with zero live RPC or carrier callers. Update matching Runtime, native carrier, SDK, and Kit builds together.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased \u2014 Pre-GA wire slimdown (breaking)"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/common.proto",
+      "message": "Previously present message \"ResourceSelectors.LabelsEntry\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Authorized pre-GA wire slimdown removes unreachable dead common message ResourceSelectors (including its map entry ResourceSelectors.LabelsEntry). Update matching Runtime, native carrier, SDK, and Kit builds together.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased \u2014 Pre-GA wire slimdown (breaking)"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/local_runtime.proto",
+      "message": "Previously present message \"CompleteProductControlFirstRunDeviceEnvironmentScanRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Authorized pre-GA wire slimdown retires always-failing first-run Product Control RPC CompleteProductControlFirstRunDeviceEnvironmentScan and its request message. Update matching Runtime, native carrier, SDK, and Kit builds together.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased \u2014 Pre-GA wire slimdown (breaking)"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/local_runtime.proto",
+      "message": "Previously present message \"ReconcileProductControlFirstRunSetupStateRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Authorized pre-GA wire slimdown retires always-failing first-run Product Control RPC ReconcileProductControlFirstRunSetupState and its request message. Update matching Runtime, native carrier, SDK, and Kit builds together.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased \u2014 Pre-GA wire slimdown (breaking)"
+      }
+    },
+    {
+      "rule": "PACKAGE_MESSAGE_NO_DELETE",
+      "path": "runtime/v1/local_runtime.proto",
+      "message": "Previously present message \"SetProductControlFirstRunInstallLevelRequest\" was deleted from package \"nimi.runtime.v1\".",
+      "reason": "Authorized pre-GA wire slimdown retires always-failing first-run Product Control RPC SetProductControlFirstRunInstallLevel and its request message. Update matching Runtime, native carrier, SDK, and Kit builds together.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased \u2014 Pre-GA wire slimdown (breaking)"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/local_runtime.proto",
+      "message": "Previously present RPC \"CompleteProductControlFirstRunDeviceEnvironmentScan\" on service \"RuntimeLocalService\" was deleted.",
+      "reason": "Authorized pre-GA wire slimdown retires always-failing first-run Product Control RPC CompleteProductControlFirstRunDeviceEnvironmentScan. Update matching Runtime, native carrier, SDK, and Kit builds together.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased \u2014 Pre-GA wire slimdown (breaking)"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/local_runtime.proto",
+      "message": "Previously present RPC \"ReconcileProductControlFirstRunSetupState\" on service \"RuntimeLocalService\" was deleted.",
+      "reason": "Authorized pre-GA wire slimdown retires always-failing first-run Product Control RPC ReconcileProductControlFirstRunSetupState. Update matching Runtime, native carrier, SDK, and Kit builds together.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased \u2014 Pre-GA wire slimdown (breaking)"
+      }
+    },
+    {
+      "rule": "RPC_NO_DELETE",
+      "path": "runtime/v1/local_runtime.proto",
+      "message": "Previously present RPC \"SetProductControlFirstRunInstallLevel\" on service \"RuntimeLocalService\" was deleted.",
+      "reason": "Authorized pre-GA wire slimdown retires always-failing first-run Product Control RPC SetProductControlFirstRunInstallLevel. Update matching Runtime, native carrier, SDK, and Kit builds together.",
+      "migration": {
+        "file": "sdks/typescript/CHANGELOG.md",
+        "heading": "Unreleased \u2014 Pre-GA wire slimdown (breaking)"
+      }
     }
   ]
 }

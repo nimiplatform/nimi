@@ -574,19 +574,6 @@ message UsageStats {
   int64 reasoning_output_tokens = 5;
 }
 
-message ResourceSelectors {
-  repeated string conversation_ids = 1;
-  repeated string message_ids = 2;
-  repeated string document_ids = 3;
-  map<string, string> labels = 10;
-}
-
-message ConsentRef {
-  string subject_user_id = 1;
-  string consent_id = 2;
-  string consent_version = 3;
-}
-
 message ErrorInfo {
   ReasonCode reason_code = 1;
   string action_hint = 2;

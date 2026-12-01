@@ -501,22 +501,10 @@ message StartProductControlCheckSyncRequest {}
 
 message GetProductControlCheckSyncRequest {}
 
-message SetProductControlFirstRunInstallLevelRequest {
-  string install_level = 1;
-  string ai_profile_alias = 2;
-}
-
-message CompleteProductControlFirstRunDeviceEnvironmentScanRequest {}
-
 message AdmitProductControlReadyForUseRequest {
   reserved 1, 2;
   reserved "account_default_profile_evidence_json", "built_in_ai_config_evidence_json";
 }
-
-// ReconcileProductControlFirstRunSetupStateRequest is intentionally empty:
-// Runtime derives the first-run setup state from Runtime-owned materialization
-// and activation evidence, then owns the product-control record write.
-message ReconcileProductControlFirstRunSetupStateRequest {}
 
 // === Service Definition ===
 
@@ -576,10 +564,7 @@ service RuntimeLocalService {
   rpc ReplaceProductControlDataRoot(ReplaceProductControlDataRootRequest) returns (ProductControlProjectionJson);
   rpc StartProductControlCheckSync(StartProductControlCheckSyncRequest) returns (CheckSyncProjectionJson);
   rpc GetProductControlCheckSync(GetProductControlCheckSyncRequest) returns (CheckSyncProjectionJson);
-  rpc SetProductControlFirstRunInstallLevel(SetProductControlFirstRunInstallLevelRequest) returns (ProductControlProjectionJson);
-  rpc CompleteProductControlFirstRunDeviceEnvironmentScan(CompleteProductControlFirstRunDeviceEnvironmentScanRequest) returns (ProductControlProjectionJson);
   rpc AdmitProductControlReadyForUse(AdmitProductControlReadyForUseRequest) returns (ProductControlProjectionJson);
-  rpc ReconcileProductControlFirstRunSetupState(ReconcileProductControlFirstRunSetupStateRequest) returns (ProductControlProjectionJson);
 
   // Device
   rpc CollectDeviceProfile(CollectDeviceProfileRequest) returns (CollectDeviceProfileResponse);

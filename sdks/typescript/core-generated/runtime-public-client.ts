@@ -2206,14 +2206,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "CommitLoadoutResponse"
   },
   {
-    "methodId": "/nimi.runtime.v1.RuntimeLocalService/CompleteProductControlFirstRunDeviceEnvironmentScan",
-    "service": "RuntimeLocalService",
-    "method": "CompleteProductControlFirstRunDeviceEnvironmentScan",
-    "kind": "unary",
-    "requestType": "CompleteProductControlFirstRunDeviceEnvironmentScanRequest",
-    "responseType": "ProductControlProjectionJson"
-  },
-  {
     "methodId": "/nimi.runtime.v1.RuntimeLocalService/DeleteLoadout",
     "service": "RuntimeLocalService",
     "method": "DeleteLoadout",
@@ -2406,14 +2398,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "PrepareLoadoutResponse"
   },
   {
-    "methodId": "/nimi.runtime.v1.RuntimeLocalService/ReconcileProductControlFirstRunSetupState",
-    "service": "RuntimeLocalService",
-    "method": "ReconcileProductControlFirstRunSetupState",
-    "kind": "unary",
-    "requestType": "ReconcileProductControlFirstRunSetupStateRequest",
-    "responseType": "ProductControlProjectionJson"
-  },
-  {
     "methodId": "/nimi.runtime.v1.RuntimeLocalService/RemoveModelAsset",
     "service": "RuntimeLocalService",
     "method": "RemoveModelAsset",
@@ -2499,14 +2483,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "method": "SelectProductControlDataRoot",
     "kind": "unary",
     "requestType": "SelectProductControlDataRootRequest",
-    "responseType": "ProductControlProjectionJson"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeLocalService/SetProductControlFirstRunInstallLevel",
-    "service": "RuntimeLocalService",
-    "method": "SetProductControlFirstRunInstallLevel",
-    "kind": "unary",
-    "requestType": "SetProductControlFirstRunInstallLevelRequest",
     "responseType": "ProductControlProjectionJson"
   },
   {

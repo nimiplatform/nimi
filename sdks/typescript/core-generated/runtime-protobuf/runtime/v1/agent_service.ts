@@ -1160,8 +1160,10 @@ export interface SetAutonomyConfigRequest {
      */
     config?: AgentAutonomyConfig;
     /**
-     * When present, this request is the first-party atomic autonomy CAS path.
-     * Omission retains the pre-r168 config-only mutation for compatibility.
+     * Required positive autonomy revision for the atomic autonomy CAS check.
+     * Uses proto3 explicit presence; omitting this field or passing 0 is
+     * rejected with PROTOCOL_ENVELOPE_INVALID. At least one of `config` or
+     * `enabled` must also be supplied.
      *
      * @generated from protobuf field: optional uint64 expected_autonomy_revision = 4
      */

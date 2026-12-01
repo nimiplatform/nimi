@@ -224,18 +224,6 @@ func mintProductControlRootActivationID() string {
 	return "rootact_" + strings.ToLower(ulid.Make().String())
 }
 
-func (s *Service) SetProductControlFirstRunInstallLevel(_ context.Context, req *runtimev1.SetProductControlFirstRunInstallLevelRequest) (*runtimev1.ProductControlProjectionJson, error) {
-	return nil, errors.New("first-run install levels are not part of Product Control")
-}
-
-func (s *Service) CompleteProductControlFirstRunDeviceEnvironmentScan(ctx context.Context, _ *runtimev1.CompleteProductControlFirstRunDeviceEnvironmentScanRequest) (*runtimev1.ProductControlProjectionJson, error) {
-	return nil, errors.New("device environment scan is not part of Product Control first run")
-}
-
-func (s *Service) ReconcileProductControlFirstRunSetupState(_ context.Context, _ *runtimev1.ReconcileProductControlFirstRunSetupStateRequest) (*runtimev1.ProductControlProjectionJson, error) {
-	return nil, errors.New("AI setup reconciliation is not part of Product Control first run")
-}
-
 func (s *Service) AdmitProductControlReadyForUse(ctx context.Context, _ *runtimev1.AdmitProductControlReadyForUseRequest) (*runtimev1.ProductControlProjectionJson, error) {
 	path, err := s.productControlRecordPath()
 	if err != nil {

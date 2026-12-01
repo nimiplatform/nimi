@@ -431,17 +431,13 @@ export type {
 
 import type {
   Ack,
-  ConsentRef,
   ErrorInfo,
-  ResourceSelectors,
   UsageStats,
 } from "../../core-generated/runtime-protobuf/runtime/v1/common";
 
 export type {
   Ack,
-  ConsentRef,
   ErrorInfo,
-  ResourceSelectors,
   UsageStats,
 };
 

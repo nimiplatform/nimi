@@ -2109,18 +2109,6 @@ message SpeechAlignment {
   repeated SpeechAlignmentToken tokens = 2;
 }
 
-message ArtifactChunk {
-  string artifact_id = 1;
-  string mime_type = 2;
-  uint64 sequence = 3;
-  bytes chunk = 4;
-  bool eof = 5;
-  UsageStats usage = 6;
-  RoutePolicy route_decision = 7;
-  string model_resolved = 8;
-  string trace_id = 9;
-}
-
 message UploadArtifactMetadata {
   string app_id = 1;
   string subject_user_id = 2;

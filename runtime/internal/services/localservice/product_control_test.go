@@ -1278,52 +1278,6 @@ func assertProductControlDocumentRejected(t *testing.T, document map[string]any,
 	}
 }
 
-func TestRuntimeProductControlRetiredAISetupOperationsFailClosed(t *testing.T) {
-	service := newTestService(t)
-	operations := []struct {
-		name string
-		call func() error
-	}{
-		{
-			name: "install-level",
-			call: func() error {
-				_, err := service.SetProductControlFirstRunInstallLevel(
-					context.Background(),
-					&runtimev1.SetProductControlFirstRunInstallLevelRequest{},
-				)
-				return err
-			},
-		},
-		{
-			name: "device-scan",
-			call: func() error {
-				_, err := service.CompleteProductControlFirstRunDeviceEnvironmentScan(
-					context.Background(),
-					&runtimev1.CompleteProductControlFirstRunDeviceEnvironmentScanRequest{},
-				)
-				return err
-			},
-		},
-		{
-			name: "setup-reconciliation",
-			call: func() error {
-				_, err := service.ReconcileProductControlFirstRunSetupState(
-					context.Background(),
-					&runtimev1.ReconcileProductControlFirstRunSetupStateRequest{},
-				)
-				return err
-			},
-		},
-	}
-	for _, operation := range operations {
-		t.Run(operation.name, func(t *testing.T) {
-			if err := operation.call(); err == nil || !strings.Contains(err.Error(), "not part of Product Control") {
-				t.Fatalf("retired operation error = %v", err)
-			}
-		})
-	}
-}
-
 func TestRuntimeProductControlAdmitsReadyForUseWithoutAIGates(t *testing.T) {
 	home := setProductControlHomeForTest(t)
 	service := newTestService(t)

@@ -4753,8 +4753,10 @@ type SetAutonomyConfigRequest struct {
 	Context *AgentRequestContext   `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
 	AgentId string                 `protobuf:"bytes,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
 	Config  *AgentAutonomyConfig   `protobuf:"bytes,3,opt,name=config,proto3" json:"config,omitempty"`
-	// When present, this request is the first-party atomic autonomy CAS path.
-	// Omission retains the pre-r168 config-only mutation for compatibility.
+	// Required positive autonomy revision for the atomic autonomy CAS check.
+	// Uses proto3 explicit presence; omitting this field or passing 0 is
+	// rejected with PROTOCOL_ENVELOPE_INVALID. At least one of `config` or
+	// `enabled` must also be supplied.
 	ExpectedAutonomyRevision *uint64 `protobuf:"varint,4,opt,name=expected_autonomy_revision,json=expectedAutonomyRevision,proto3,oneof" json:"expected_autonomy_revision,omitempty"`
 	Enabled                  *bool   `protobuf:"varint,5,opt,name=enabled,proto3,oneof" json:"enabled,omitempty"`
 	unknownFields            protoimpl.UnknownFields

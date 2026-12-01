@@ -361,18 +361,9 @@ services:
       - name: GetProductControlCheckSync
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeLocalService/GetProductControlCheckSync
-      - name: SetProductControlFirstRunInstallLevel
-        type: unary
-        protected_transport_ref: /nimi.runtime.v1.RuntimeLocalService/SetProductControlFirstRunInstallLevel
-      - name: CompleteProductControlFirstRunDeviceEnvironmentScan
-        type: unary
-        protected_transport_ref: /nimi.runtime.v1.RuntimeLocalService/CompleteProductControlFirstRunDeviceEnvironmentScan
       - name: AdmitProductControlReadyForUse
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeLocalService/AdmitProductControlReadyForUse
-      - name: ReconcileProductControlFirstRunSetupState
-        type: unary
-        protected_transport_ref: /nimi.runtime.v1.RuntimeLocalService/ReconcileProductControlFirstRunSetupState
       - name: StartLocalEnvironmentDependencyJob
         type: unary
         protected_transport_ref: /nimi.runtime.v1.RuntimeLocalService/StartLocalEnvironmentDependencyJob

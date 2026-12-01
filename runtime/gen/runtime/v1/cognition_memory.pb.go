@@ -394,107 +394,6 @@ func (CognitionMemoryCapability) EnumDescriptor() ([]byte, []int) {
 	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{5}
 }
 
-// Runtime-resolved embedding execution profile used only by the Cognition
-// Memory and typed Agent Source AI ports. It is not a public Memory bank
-// contract and carries no Agent identity.
-type MemoryDistanceMetric int32
-
-const (
-	MemoryDistanceMetric_MEMORY_DISTANCE_METRIC_UNSPECIFIED MemoryDistanceMetric = 0
-	MemoryDistanceMetric_MEMORY_DISTANCE_METRIC_COSINE      MemoryDistanceMetric = 1
-	MemoryDistanceMetric_MEMORY_DISTANCE_METRIC_EUCLIDEAN   MemoryDistanceMetric = 2
-)
-
-// Enum value maps for MemoryDistanceMetric.
-var (
-	MemoryDistanceMetric_name = map[int32]string{
-		0: "MEMORY_DISTANCE_METRIC_UNSPECIFIED",
-		1: "MEMORY_DISTANCE_METRIC_COSINE",
-		2: "MEMORY_DISTANCE_METRIC_EUCLIDEAN",
-	}
-	MemoryDistanceMetric_value = map[string]int32{
-		"MEMORY_DISTANCE_METRIC_UNSPECIFIED": 0,
-		"MEMORY_DISTANCE_METRIC_COSINE":      1,
-		"MEMORY_DISTANCE_METRIC_EUCLIDEAN":   2,
-	}
-)
-
-func (x MemoryDistanceMetric) Enum() *MemoryDistanceMetric {
-	p := new(MemoryDistanceMetric)
-	*p = x
-	return p
-}
-
-func (x MemoryDistanceMetric) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (MemoryDistanceMetric) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_cognition_memory_proto_enumTypes[6].Descriptor()
-}
-
-func (MemoryDistanceMetric) Type() protoreflect.EnumType {
-	return &file_runtime_v1_cognition_memory_proto_enumTypes[6]
-}
-
-func (x MemoryDistanceMetric) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use MemoryDistanceMetric.Descriptor instead.
-func (MemoryDistanceMetric) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{6}
-}
-
-type MemoryMigrationPolicy int32
-
-const (
-	MemoryMigrationPolicy_MEMORY_MIGRATION_POLICY_UNSPECIFIED MemoryMigrationPolicy = 0
-	MemoryMigrationPolicy_MEMORY_MIGRATION_POLICY_REINDEX     MemoryMigrationPolicy = 1
-	MemoryMigrationPolicy_MEMORY_MIGRATION_POLICY_FREEZE      MemoryMigrationPolicy = 2
-)
-
-// Enum value maps for MemoryMigrationPolicy.
-var (
-	MemoryMigrationPolicy_name = map[int32]string{
-		0: "MEMORY_MIGRATION_POLICY_UNSPECIFIED",
-		1: "MEMORY_MIGRATION_POLICY_REINDEX",
-		2: "MEMORY_MIGRATION_POLICY_FREEZE",
-	}
-	MemoryMigrationPolicy_value = map[string]int32{
-		"MEMORY_MIGRATION_POLICY_UNSPECIFIED": 0,
-		"MEMORY_MIGRATION_POLICY_REINDEX":     1,
-		"MEMORY_MIGRATION_POLICY_FREEZE":      2,
-	}
-)
-
-func (x MemoryMigrationPolicy) Enum() *MemoryMigrationPolicy {
-	p := new(MemoryMigrationPolicy)
-	*p = x
-	return p
-}
-
-func (x MemoryMigrationPolicy) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (MemoryMigrationPolicy) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_cognition_memory_proto_enumTypes[7].Descriptor()
-}
-
-func (MemoryMigrationPolicy) Type() protoreflect.EnumType {
-	return &file_runtime_v1_cognition_memory_proto_enumTypes[7]
-}
-
-func (x MemoryMigrationPolicy) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use MemoryMigrationPolicy.Descriptor instead.
-func (MemoryMigrationPolicy) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{7}
-}
-
 type CognitionMemoryDeleteReason int32
 
 const (
@@ -531,11 +430,11 @@ func (x CognitionMemoryDeleteReason) String() string {
 }
 
 func (CognitionMemoryDeleteReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_cognition_memory_proto_enumTypes[8].Descriptor()
+	return file_runtime_v1_cognition_memory_proto_enumTypes[6].Descriptor()
 }
 
 func (CognitionMemoryDeleteReason) Type() protoreflect.EnumType {
-	return &file_runtime_v1_cognition_memory_proto_enumTypes[8]
+	return &file_runtime_v1_cognition_memory_proto_enumTypes[6]
 }
 
 func (x CognitionMemoryDeleteReason) Number() protoreflect.EnumNumber {
@@ -544,7 +443,7 @@ func (x CognitionMemoryDeleteReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CognitionMemoryDeleteReason.Descriptor instead.
 func (CognitionMemoryDeleteReason) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{8}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{6}
 }
 
 type CognitionMemoryActivityChange int32
@@ -589,11 +488,11 @@ func (x CognitionMemoryActivityChange) String() string {
 }
 
 func (CognitionMemoryActivityChange) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_cognition_memory_proto_enumTypes[9].Descriptor()
+	return file_runtime_v1_cognition_memory_proto_enumTypes[7].Descriptor()
 }
 
 func (CognitionMemoryActivityChange) Type() protoreflect.EnumType {
-	return &file_runtime_v1_cognition_memory_proto_enumTypes[9]
+	return &file_runtime_v1_cognition_memory_proto_enumTypes[7]
 }
 
 func (x CognitionMemoryActivityChange) Number() protoreflect.EnumNumber {
@@ -602,167 +501,7 @@ func (x CognitionMemoryActivityChange) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CognitionMemoryActivityChange.Descriptor instead.
 func (CognitionMemoryActivityChange) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{9}
-}
-
-type MemoryEmbeddingCloudBindingRef struct {
-	state                protoimpl.MessageState `protogen:"open.v1"`
-	ConnectorId          string                 `protobuf:"bytes,1,opt,name=connector_id,json=connectorId,proto3" json:"connector_id,omitempty"`
-	RemoteModelCatalogId string                 `protobuf:"bytes,3,opt,name=remote_model_catalog_id,json=remoteModelCatalogId,proto3" json:"remote_model_catalog_id,omitempty"`
-	ProviderModelId      string                 `protobuf:"bytes,4,opt,name=provider_model_id,json=providerModelId,proto3" json:"provider_model_id,omitempty"`
-	Provider             string                 `protobuf:"bytes,5,opt,name=provider,proto3" json:"provider,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
-}
-
-func (x *MemoryEmbeddingCloudBindingRef) Reset() {
-	*x = MemoryEmbeddingCloudBindingRef{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[0]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MemoryEmbeddingCloudBindingRef) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MemoryEmbeddingCloudBindingRef) ProtoMessage() {}
-
-func (x *MemoryEmbeddingCloudBindingRef) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[0]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MemoryEmbeddingCloudBindingRef.ProtoReflect.Descriptor instead.
-func (*MemoryEmbeddingCloudBindingRef) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *MemoryEmbeddingCloudBindingRef) GetConnectorId() string {
-	if x != nil {
-		return x.ConnectorId
-	}
-	return ""
-}
-
-func (x *MemoryEmbeddingCloudBindingRef) GetRemoteModelCatalogId() string {
-	if x != nil {
-		return x.RemoteModelCatalogId
-	}
-	return ""
-}
-
-func (x *MemoryEmbeddingCloudBindingRef) GetProviderModelId() string {
-	if x != nil {
-		return x.ProviderModelId
-	}
-	return ""
-}
-
-func (x *MemoryEmbeddingCloudBindingRef) GetProvider() string {
-	if x != nil {
-		return x.Provider
-	}
-	return ""
-}
-
-type MemoryEmbeddingProfile struct {
-	state           protoimpl.MessageState          `protogen:"open.v1"`
-	Provider        string                          `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
-	ModelId         string                          `protobuf:"bytes,2,opt,name=model_id,json=modelId,proto3" json:"model_id,omitempty"`
-	Dimension       int32                           `protobuf:"varint,3,opt,name=dimension,proto3" json:"dimension,omitempty"`
-	DistanceMetric  MemoryDistanceMetric            `protobuf:"varint,4,opt,name=distance_metric,json=distanceMetric,proto3,enum=nimi.runtime.v1.MemoryDistanceMetric" json:"distance_metric,omitempty"`
-	Version         string                          `protobuf:"bytes,5,opt,name=version,proto3" json:"version,omitempty"`
-	MigrationPolicy MemoryMigrationPolicy           `protobuf:"varint,6,opt,name=migration_policy,json=migrationPolicy,proto3,enum=nimi.runtime.v1.MemoryMigrationPolicy" json:"migration_policy,omitempty"`
-	CloudBinding    *MemoryEmbeddingCloudBindingRef `protobuf:"bytes,7,opt,name=cloud_binding,json=cloudBinding,proto3" json:"cloud_binding,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *MemoryEmbeddingProfile) Reset() {
-	*x = MemoryEmbeddingProfile{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MemoryEmbeddingProfile) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MemoryEmbeddingProfile) ProtoMessage() {}
-
-func (x *MemoryEmbeddingProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MemoryEmbeddingProfile.ProtoReflect.Descriptor instead.
-func (*MemoryEmbeddingProfile) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *MemoryEmbeddingProfile) GetProvider() string {
-	if x != nil {
-		return x.Provider
-	}
-	return ""
-}
-
-func (x *MemoryEmbeddingProfile) GetModelId() string {
-	if x != nil {
-		return x.ModelId
-	}
-	return ""
-}
-
-func (x *MemoryEmbeddingProfile) GetDimension() int32 {
-	if x != nil {
-		return x.Dimension
-	}
-	return 0
-}
-
-func (x *MemoryEmbeddingProfile) GetDistanceMetric() MemoryDistanceMetric {
-	if x != nil {
-		return x.DistanceMetric
-	}
-	return MemoryDistanceMetric_MEMORY_DISTANCE_METRIC_UNSPECIFIED
-}
-
-func (x *MemoryEmbeddingProfile) GetVersion() string {
-	if x != nil {
-		return x.Version
-	}
-	return ""
-}
-
-func (x *MemoryEmbeddingProfile) GetMigrationPolicy() MemoryMigrationPolicy {
-	if x != nil {
-		return x.MigrationPolicy
-	}
-	return MemoryMigrationPolicy_MEMORY_MIGRATION_POLICY_UNSPECIFIED
-}
-
-func (x *MemoryEmbeddingProfile) GetCloudBinding() *MemoryEmbeddingCloudBindingRef {
-	if x != nil {
-		return x.CloudBinding
-	}
-	return nil
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{7}
 }
 
 type CognitionMemoryBankBindingRef struct {
@@ -774,7 +513,7 @@ type CognitionMemoryBankBindingRef struct {
 
 func (x *CognitionMemoryBankBindingRef) Reset() {
 	*x = CognitionMemoryBankBindingRef{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[2]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -786,7 +525,7 @@ func (x *CognitionMemoryBankBindingRef) String() string {
 func (*CognitionMemoryBankBindingRef) ProtoMessage() {}
 
 func (x *CognitionMemoryBankBindingRef) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[2]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -799,7 +538,7 @@ func (x *CognitionMemoryBankBindingRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryBankBindingRef.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryBankBindingRef) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{2}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *CognitionMemoryBankBindingRef) GetValue() string {
@@ -818,7 +557,7 @@ type CognitionMemoryBankRef struct {
 
 func (x *CognitionMemoryBankRef) Reset() {
 	*x = CognitionMemoryBankRef{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[3]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -830,7 +569,7 @@ func (x *CognitionMemoryBankRef) String() string {
 func (*CognitionMemoryBankRef) ProtoMessage() {}
 
 func (x *CognitionMemoryBankRef) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[3]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -843,7 +582,7 @@ func (x *CognitionMemoryBankRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryBankRef.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryBankRef) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{3}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *CognitionMemoryBankRef) GetValue() string {
@@ -862,7 +601,7 @@ type CognitionMemoryEventRef struct {
 
 func (x *CognitionMemoryEventRef) Reset() {
 	*x = CognitionMemoryEventRef{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[4]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -874,7 +613,7 @@ func (x *CognitionMemoryEventRef) String() string {
 func (*CognitionMemoryEventRef) ProtoMessage() {}
 
 func (x *CognitionMemoryEventRef) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[4]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -887,7 +626,7 @@ func (x *CognitionMemoryEventRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryEventRef.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryEventRef) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{4}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *CognitionMemoryEventRef) GetValue() string {
@@ -906,7 +645,7 @@ type CognitionMemoryOperationRef struct {
 
 func (x *CognitionMemoryOperationRef) Reset() {
 	*x = CognitionMemoryOperationRef{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[5]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -918,7 +657,7 @@ func (x *CognitionMemoryOperationRef) String() string {
 func (*CognitionMemoryOperationRef) ProtoMessage() {}
 
 func (x *CognitionMemoryOperationRef) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[5]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -931,7 +670,7 @@ func (x *CognitionMemoryOperationRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryOperationRef.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryOperationRef) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{5}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *CognitionMemoryOperationRef) GetValue() string {
@@ -950,7 +689,7 @@ type CognitionMemoryRef struct {
 
 func (x *CognitionMemoryRef) Reset() {
 	*x = CognitionMemoryRef{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[6]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -962,7 +701,7 @@ func (x *CognitionMemoryRef) String() string {
 func (*CognitionMemoryRef) ProtoMessage() {}
 
 func (x *CognitionMemoryRef) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[6]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -975,7 +714,7 @@ func (x *CognitionMemoryRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryRef.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryRef) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{6}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CognitionMemoryRef) GetValue() string {
@@ -995,7 +734,7 @@ type CognitionMemorySubjectRef struct {
 
 func (x *CognitionMemorySubjectRef) Reset() {
 	*x = CognitionMemorySubjectRef{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[7]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1007,7 +746,7 @@ func (x *CognitionMemorySubjectRef) String() string {
 func (*CognitionMemorySubjectRef) ProtoMessage() {}
 
 func (x *CognitionMemorySubjectRef) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[7]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1020,7 +759,7 @@ func (x *CognitionMemorySubjectRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemorySubjectRef.ProtoReflect.Descriptor instead.
 func (*CognitionMemorySubjectRef) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{7}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CognitionMemorySubjectRef) GetKind() string {
@@ -1047,7 +786,7 @@ type CognitionMemorySourceRef struct {
 
 func (x *CognitionMemorySourceRef) Reset() {
 	*x = CognitionMemorySourceRef{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[8]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1059,7 +798,7 @@ func (x *CognitionMemorySourceRef) String() string {
 func (*CognitionMemorySourceRef) ProtoMessage() {}
 
 func (x *CognitionMemorySourceRef) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[8]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1072,7 +811,7 @@ func (x *CognitionMemorySourceRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemorySourceRef.ProtoReflect.Descriptor instead.
 func (*CognitionMemorySourceRef) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{8}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CognitionMemorySourceRef) GetKind() string {
@@ -1098,7 +837,7 @@ type CognitionMemoryLifecycleCutoffRef struct {
 
 func (x *CognitionMemoryLifecycleCutoffRef) Reset() {
 	*x = CognitionMemoryLifecycleCutoffRef{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[9]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1110,7 +849,7 @@ func (x *CognitionMemoryLifecycleCutoffRef) String() string {
 func (*CognitionMemoryLifecycleCutoffRef) ProtoMessage() {}
 
 func (x *CognitionMemoryLifecycleCutoffRef) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[9]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1123,7 +862,7 @@ func (x *CognitionMemoryLifecycleCutoffRef) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CognitionMemoryLifecycleCutoffRef.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryLifecycleCutoffRef) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{9}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CognitionMemoryLifecycleCutoffRef) GetValue() string {
@@ -1143,7 +882,7 @@ type CognitionMemoryCapabilitySnapshot struct {
 
 func (x *CognitionMemoryCapabilitySnapshot) Reset() {
 	*x = CognitionMemoryCapabilitySnapshot{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[10]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1155,7 +894,7 @@ func (x *CognitionMemoryCapabilitySnapshot) String() string {
 func (*CognitionMemoryCapabilitySnapshot) ProtoMessage() {}
 
 func (x *CognitionMemoryCapabilitySnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[10]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1168,7 +907,7 @@ func (x *CognitionMemoryCapabilitySnapshot) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CognitionMemoryCapabilitySnapshot.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryCapabilitySnapshot) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{10}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *CognitionMemoryCapabilitySnapshot) GetConfigRevision() uint64 {
@@ -1194,7 +933,7 @@ type CognitionMemoryTextPart struct {
 
 func (x *CognitionMemoryTextPart) Reset() {
 	*x = CognitionMemoryTextPart{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[11]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1206,7 +945,7 @@ func (x *CognitionMemoryTextPart) String() string {
 func (*CognitionMemoryTextPart) ProtoMessage() {}
 
 func (x *CognitionMemoryTextPart) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[11]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1219,7 +958,7 @@ func (x *CognitionMemoryTextPart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryTextPart.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryTextPart) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{11}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *CognitionMemoryTextPart) GetText() string {
@@ -1239,7 +978,7 @@ type CognitionMemoryTranscriptionPart struct {
 
 func (x *CognitionMemoryTranscriptionPart) Reset() {
 	*x = CognitionMemoryTranscriptionPart{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[12]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1251,7 +990,7 @@ func (x *CognitionMemoryTranscriptionPart) String() string {
 func (*CognitionMemoryTranscriptionPart) ProtoMessage() {}
 
 func (x *CognitionMemoryTranscriptionPart) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[12]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1264,7 +1003,7 @@ func (x *CognitionMemoryTranscriptionPart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryTranscriptionPart.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryTranscriptionPart) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{12}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *CognitionMemoryTranscriptionPart) GetText() string {
@@ -1291,7 +1030,7 @@ type CognitionMemoryArtifactPart struct {
 
 func (x *CognitionMemoryArtifactPart) Reset() {
 	*x = CognitionMemoryArtifactPart{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[13]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1303,7 +1042,7 @@ func (x *CognitionMemoryArtifactPart) String() string {
 func (*CognitionMemoryArtifactPart) ProtoMessage() {}
 
 func (x *CognitionMemoryArtifactPart) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[13]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1316,7 +1055,7 @@ func (x *CognitionMemoryArtifactPart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryArtifactPart.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryArtifactPart) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{13}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *CognitionMemoryArtifactPart) GetArtifact() *CognitionMemorySourceRef {
@@ -1348,7 +1087,7 @@ type CognitionMemoryMessagePart struct {
 
 func (x *CognitionMemoryMessagePart) Reset() {
 	*x = CognitionMemoryMessagePart{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[14]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1360,7 +1099,7 @@ func (x *CognitionMemoryMessagePart) String() string {
 func (*CognitionMemoryMessagePart) ProtoMessage() {}
 
 func (x *CognitionMemoryMessagePart) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[14]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1373,7 +1112,7 @@ func (x *CognitionMemoryMessagePart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryMessagePart.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryMessagePart) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{14}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CognitionMemoryMessagePart) GetPart() *CognitionMemorySourceRef {
@@ -1451,7 +1190,7 @@ type CognitionMemoryMessageCommitted struct {
 
 func (x *CognitionMemoryMessageCommitted) Reset() {
 	*x = CognitionMemoryMessageCommitted{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[15]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1463,7 +1202,7 @@ func (x *CognitionMemoryMessageCommitted) String() string {
 func (*CognitionMemoryMessageCommitted) ProtoMessage() {}
 
 func (x *CognitionMemoryMessageCommitted) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[15]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1476,7 +1215,7 @@ func (x *CognitionMemoryMessageCommitted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryMessageCommitted.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryMessageCommitted) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{15}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CognitionMemoryMessageCommitted) GetActor() CognitionMemoryActorRole {
@@ -1518,7 +1257,7 @@ type CognitionMemoryTurnTerminal struct {
 
 func (x *CognitionMemoryTurnTerminal) Reset() {
 	*x = CognitionMemoryTurnTerminal{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[16]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1530,7 +1269,7 @@ func (x *CognitionMemoryTurnTerminal) String() string {
 func (*CognitionMemoryTurnTerminal) ProtoMessage() {}
 
 func (x *CognitionMemoryTurnTerminal) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[16]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1543,7 +1282,7 @@ func (x *CognitionMemoryTurnTerminal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryTurnTerminal.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryTurnTerminal) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{16}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CognitionMemoryTurnTerminal) GetConversation() *CognitionMemorySourceRef {
@@ -1587,7 +1326,7 @@ type CognitionMemoryActivityTerminal struct {
 
 func (x *CognitionMemoryActivityTerminal) Reset() {
 	*x = CognitionMemoryActivityTerminal{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[17]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1599,7 +1338,7 @@ func (x *CognitionMemoryActivityTerminal) String() string {
 func (*CognitionMemoryActivityTerminal) ProtoMessage() {}
 
 func (x *CognitionMemoryActivityTerminal) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[17]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1612,7 +1351,7 @@ func (x *CognitionMemoryActivityTerminal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryActivityTerminal.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryActivityTerminal) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{17}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CognitionMemoryActivityTerminal) GetActivity() *CognitionMemorySourceRef {
@@ -1702,7 +1441,7 @@ type CognitionMemoryCorrectionCommitted struct {
 
 func (x *CognitionMemoryCorrectionCommitted) Reset() {
 	*x = CognitionMemoryCorrectionCommitted{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[18]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1714,7 +1453,7 @@ func (x *CognitionMemoryCorrectionCommitted) String() string {
 func (*CognitionMemoryCorrectionCommitted) ProtoMessage() {}
 
 func (x *CognitionMemoryCorrectionCommitted) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[18]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1727,7 +1466,7 @@ func (x *CognitionMemoryCorrectionCommitted) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CognitionMemoryCorrectionCommitted.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryCorrectionCommitted) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{18}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CognitionMemoryCorrectionCommitted) GetTargetMemory() *CognitionMemoryRef {
@@ -1754,7 +1493,7 @@ type CognitionMemoryRelationshipCommitted struct {
 
 func (x *CognitionMemoryRelationshipCommitted) Reset() {
 	*x = CognitionMemoryRelationshipCommitted{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[19]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1766,7 +1505,7 @@ func (x *CognitionMemoryRelationshipCommitted) String() string {
 func (*CognitionMemoryRelationshipCommitted) ProtoMessage() {}
 
 func (x *CognitionMemoryRelationshipCommitted) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[19]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1779,7 +1518,7 @@ func (x *CognitionMemoryRelationshipCommitted) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use CognitionMemoryRelationshipCommitted.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryRelationshipCommitted) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{19}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CognitionMemoryRelationshipCommitted) GetRelationshipKind() string {
@@ -1809,7 +1548,7 @@ type CognitionMemorySessionPointerCommitted struct {
 
 func (x *CognitionMemorySessionPointerCommitted) Reset() {
 	*x = CognitionMemorySessionPointerCommitted{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[20]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1821,7 +1560,7 @@ func (x *CognitionMemorySessionPointerCommitted) String() string {
 func (*CognitionMemorySessionPointerCommitted) ProtoMessage() {}
 
 func (x *CognitionMemorySessionPointerCommitted) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[20]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1834,7 +1573,7 @@ func (x *CognitionMemorySessionPointerCommitted) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use CognitionMemorySessionPointerCommitted.ProtoReflect.Descriptor instead.
 func (*CognitionMemorySessionPointerCommitted) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{20}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *CognitionMemorySessionPointerCommitted) GetWorkSessionRef() string {
@@ -1899,7 +1638,7 @@ type CognitionMemoryCommittedEventEnvelope struct {
 
 func (x *CognitionMemoryCommittedEventEnvelope) Reset() {
 	*x = CognitionMemoryCommittedEventEnvelope{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[21]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1911,7 +1650,7 @@ func (x *CognitionMemoryCommittedEventEnvelope) String() string {
 func (*CognitionMemoryCommittedEventEnvelope) ProtoMessage() {}
 
 func (x *CognitionMemoryCommittedEventEnvelope) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[21]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1924,7 +1663,7 @@ func (x *CognitionMemoryCommittedEventEnvelope) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use CognitionMemoryCommittedEventEnvelope.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryCommittedEventEnvelope) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{21}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CognitionMemoryCommittedEventEnvelope) GetContractVersion() uint32 {
@@ -2115,7 +1854,7 @@ type CognitionMemoryEnsureBankRequest struct {
 
 func (x *CognitionMemoryEnsureBankRequest) Reset() {
 	*x = CognitionMemoryEnsureBankRequest{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[22]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2127,7 +1866,7 @@ func (x *CognitionMemoryEnsureBankRequest) String() string {
 func (*CognitionMemoryEnsureBankRequest) ProtoMessage() {}
 
 func (x *CognitionMemoryEnsureBankRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[22]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2140,7 +1879,7 @@ func (x *CognitionMemoryEnsureBankRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryEnsureBankRequest.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryEnsureBankRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{22}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CognitionMemoryEnsureBankRequest) GetContractVersion() uint32 {
@@ -2176,7 +1915,7 @@ type CognitionMemoryEnsureBankResponse struct {
 
 func (x *CognitionMemoryEnsureBankResponse) Reset() {
 	*x = CognitionMemoryEnsureBankResponse{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[23]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2188,7 +1927,7 @@ func (x *CognitionMemoryEnsureBankResponse) String() string {
 func (*CognitionMemoryEnsureBankResponse) ProtoMessage() {}
 
 func (x *CognitionMemoryEnsureBankResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[23]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2201,7 +1940,7 @@ func (x *CognitionMemoryEnsureBankResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CognitionMemoryEnsureBankResponse.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryEnsureBankResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{23}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *CognitionMemoryEnsureBankResponse) GetOutcome() CognitionMemoryOutcome {
@@ -2241,7 +1980,7 @@ type CognitionMemoryCommitRequest struct {
 
 func (x *CognitionMemoryCommitRequest) Reset() {
 	*x = CognitionMemoryCommitRequest{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[24]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2253,7 +1992,7 @@ func (x *CognitionMemoryCommitRequest) String() string {
 func (*CognitionMemoryCommitRequest) ProtoMessage() {}
 
 func (x *CognitionMemoryCommitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[24]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2266,7 +2005,7 @@ func (x *CognitionMemoryCommitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryCommitRequest.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryCommitRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{24}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *CognitionMemoryCommitRequest) GetEnvelope() *CognitionMemoryCommittedEventEnvelope {
@@ -2290,7 +2029,7 @@ type CognitionMemoryCommitResponse struct {
 
 func (x *CognitionMemoryCommitResponse) Reset() {
 	*x = CognitionMemoryCommitResponse{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[25]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2302,7 +2041,7 @@ func (x *CognitionMemoryCommitResponse) String() string {
 func (*CognitionMemoryCommitResponse) ProtoMessage() {}
 
 func (x *CognitionMemoryCommitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[25]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2315,7 +2054,7 @@ func (x *CognitionMemoryCommitResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryCommitResponse.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryCommitResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{25}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *CognitionMemoryCommitResponse) GetOutcome() CognitionMemoryOutcome {
@@ -2373,7 +2112,7 @@ type CognitionMemoryEventStatus struct {
 
 func (x *CognitionMemoryEventStatus) Reset() {
 	*x = CognitionMemoryEventStatus{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[26]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2385,7 +2124,7 @@ func (x *CognitionMemoryEventStatus) String() string {
 func (*CognitionMemoryEventStatus) ProtoMessage() {}
 
 func (x *CognitionMemoryEventStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[26]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2398,7 +2137,7 @@ func (x *CognitionMemoryEventStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryEventStatus.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryEventStatus) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{26}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *CognitionMemoryEventStatus) GetEvent() *CognitionMemoryEventRef {
@@ -2447,7 +2186,7 @@ type CognitionMemoryFrontiers struct {
 
 func (x *CognitionMemoryFrontiers) Reset() {
 	*x = CognitionMemoryFrontiers{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[27]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2459,7 +2198,7 @@ func (x *CognitionMemoryFrontiers) String() string {
 func (*CognitionMemoryFrontiers) ProtoMessage() {}
 
 func (x *CognitionMemoryFrontiers) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[27]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2472,7 +2211,7 @@ func (x *CognitionMemoryFrontiers) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryFrontiers.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryFrontiers) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{27}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *CognitionMemoryFrontiers) GetDeliveryFrontier() uint64 {
@@ -2516,7 +2255,7 @@ type CognitionMemoryHit struct {
 
 func (x *CognitionMemoryHit) Reset() {
 	*x = CognitionMemoryHit{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[28]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2528,7 +2267,7 @@ func (x *CognitionMemoryHit) String() string {
 func (*CognitionMemoryHit) ProtoMessage() {}
 
 func (x *CognitionMemoryHit) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[28]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2541,7 +2280,7 @@ func (x *CognitionMemoryHit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryHit.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryHit) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{28}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *CognitionMemoryHit) GetBank() *CognitionMemoryBankRef {
@@ -2646,7 +2385,7 @@ type CognitionMemoryRecallRequest struct {
 
 func (x *CognitionMemoryRecallRequest) Reset() {
 	*x = CognitionMemoryRecallRequest{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[29]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2658,7 +2397,7 @@ func (x *CognitionMemoryRecallRequest) String() string {
 func (*CognitionMemoryRecallRequest) ProtoMessage() {}
 
 func (x *CognitionMemoryRecallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[29]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2671,7 +2410,7 @@ func (x *CognitionMemoryRecallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryRecallRequest.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryRecallRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{29}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *CognitionMemoryRecallRequest) GetContractVersion() uint32 {
@@ -2754,7 +2493,7 @@ type CognitionMemoryRecallResponse struct {
 
 func (x *CognitionMemoryRecallResponse) Reset() {
 	*x = CognitionMemoryRecallResponse{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[30]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2766,7 +2505,7 @@ func (x *CognitionMemoryRecallResponse) String() string {
 func (*CognitionMemoryRecallResponse) ProtoMessage() {}
 
 func (x *CognitionMemoryRecallResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[30]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2779,7 +2518,7 @@ func (x *CognitionMemoryRecallResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryRecallResponse.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryRecallResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{30}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *CognitionMemoryRecallResponse) GetOutcome() CognitionMemoryOutcome {
@@ -2810,7 +2549,7 @@ type CognitionMemoryForgetRequest struct {
 
 func (x *CognitionMemoryForgetRequest) Reset() {
 	*x = CognitionMemoryForgetRequest{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[31]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2822,7 +2561,7 @@ func (x *CognitionMemoryForgetRequest) String() string {
 func (*CognitionMemoryForgetRequest) ProtoMessage() {}
 
 func (x *CognitionMemoryForgetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[31]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2835,7 +2574,7 @@ func (x *CognitionMemoryForgetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryForgetRequest.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryForgetRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{31}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *CognitionMemoryForgetRequest) GetContractVersion() uint32 {
@@ -2890,7 +2629,7 @@ type CognitionMemoryForgetResponse struct {
 
 func (x *CognitionMemoryForgetResponse) Reset() {
 	*x = CognitionMemoryForgetResponse{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[32]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2902,7 +2641,7 @@ func (x *CognitionMemoryForgetResponse) String() string {
 func (*CognitionMemoryForgetResponse) ProtoMessage() {}
 
 func (x *CognitionMemoryForgetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[32]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2915,7 +2654,7 @@ func (x *CognitionMemoryForgetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryForgetResponse.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryForgetResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{32}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *CognitionMemoryForgetResponse) GetOutcome() CognitionMemoryOutcome {
@@ -2947,7 +2686,7 @@ type CognitionMemoryApplyCutoffRequest struct {
 
 func (x *CognitionMemoryApplyCutoffRequest) Reset() {
 	*x = CognitionMemoryApplyCutoffRequest{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[33]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2959,7 +2698,7 @@ func (x *CognitionMemoryApplyCutoffRequest) String() string {
 func (*CognitionMemoryApplyCutoffRequest) ProtoMessage() {}
 
 func (x *CognitionMemoryApplyCutoffRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[33]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2972,7 +2711,7 @@ func (x *CognitionMemoryApplyCutoffRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CognitionMemoryApplyCutoffRequest.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryApplyCutoffRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{33}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *CognitionMemoryApplyCutoffRequest) GetContractVersion() uint32 {
@@ -3035,7 +2774,7 @@ type CognitionMemoryApplyCutoffResponse struct {
 
 func (x *CognitionMemoryApplyCutoffResponse) Reset() {
 	*x = CognitionMemoryApplyCutoffResponse{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[34]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3047,7 +2786,7 @@ func (x *CognitionMemoryApplyCutoffResponse) String() string {
 func (*CognitionMemoryApplyCutoffResponse) ProtoMessage() {}
 
 func (x *CognitionMemoryApplyCutoffResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[34]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3060,7 +2799,7 @@ func (x *CognitionMemoryApplyCutoffResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CognitionMemoryApplyCutoffResponse.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryApplyCutoffResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{34}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CognitionMemoryApplyCutoffResponse) GetOutcome() CognitionMemoryOutcome {
@@ -3098,7 +2837,7 @@ type CognitionMemoryDeleteBankRequest struct {
 
 func (x *CognitionMemoryDeleteBankRequest) Reset() {
 	*x = CognitionMemoryDeleteBankRequest{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[35]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3110,7 +2849,7 @@ func (x *CognitionMemoryDeleteBankRequest) String() string {
 func (*CognitionMemoryDeleteBankRequest) ProtoMessage() {}
 
 func (x *CognitionMemoryDeleteBankRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[35]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3123,7 +2862,7 @@ func (x *CognitionMemoryDeleteBankRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryDeleteBankRequest.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryDeleteBankRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{35}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *CognitionMemoryDeleteBankRequest) GetContractVersion() uint32 {
@@ -3177,7 +2916,7 @@ type CognitionMemoryDeleteBankResponse struct {
 
 func (x *CognitionMemoryDeleteBankResponse) Reset() {
 	*x = CognitionMemoryDeleteBankResponse{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[36]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3189,7 +2928,7 @@ func (x *CognitionMemoryDeleteBankResponse) String() string {
 func (*CognitionMemoryDeleteBankResponse) ProtoMessage() {}
 
 func (x *CognitionMemoryDeleteBankResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[36]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3202,7 +2941,7 @@ func (x *CognitionMemoryDeleteBankResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CognitionMemoryDeleteBankResponse.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryDeleteBankResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{36}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CognitionMemoryDeleteBankResponse) GetOutcome() CognitionMemoryOutcome {
@@ -3224,7 +2963,7 @@ type CognitionMemoryInspectStatusRequest struct {
 
 func (x *CognitionMemoryInspectStatusRequest) Reset() {
 	*x = CognitionMemoryInspectStatusRequest{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[37]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3236,7 +2975,7 @@ func (x *CognitionMemoryInspectStatusRequest) String() string {
 func (*CognitionMemoryInspectStatusRequest) ProtoMessage() {}
 
 func (x *CognitionMemoryInspectStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[37]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3249,7 +2988,7 @@ func (x *CognitionMemoryInspectStatusRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use CognitionMemoryInspectStatusRequest.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryInspectStatusRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{37}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *CognitionMemoryInspectStatusRequest) GetContractVersion() uint32 {
@@ -3294,7 +3033,7 @@ type CognitionMemoryInspectStatusResponse struct {
 
 func (x *CognitionMemoryInspectStatusResponse) Reset() {
 	*x = CognitionMemoryInspectStatusResponse{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[38]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3306,7 +3045,7 @@ func (x *CognitionMemoryInspectStatusResponse) String() string {
 func (*CognitionMemoryInspectStatusResponse) ProtoMessage() {}
 
 func (x *CognitionMemoryInspectStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[38]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3319,7 +3058,7 @@ func (x *CognitionMemoryInspectStatusResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use CognitionMemoryInspectStatusResponse.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryInspectStatusResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{38}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *CognitionMemoryInspectStatusResponse) GetOutcome() CognitionMemoryOutcome {
@@ -3378,7 +3117,7 @@ type CognitionMemoryInspectRequest struct {
 
 func (x *CognitionMemoryInspectRequest) Reset() {
 	*x = CognitionMemoryInspectRequest{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[39]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3390,7 +3129,7 @@ func (x *CognitionMemoryInspectRequest) String() string {
 func (*CognitionMemoryInspectRequest) ProtoMessage() {}
 
 func (x *CognitionMemoryInspectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[39]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3403,7 +3142,7 @@ func (x *CognitionMemoryInspectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryInspectRequest.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryInspectRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{39}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *CognitionMemoryInspectRequest) GetContractVersion() uint32 {
@@ -3459,7 +3198,7 @@ type CognitionMemoryInspectResponse struct {
 
 func (x *CognitionMemoryInspectResponse) Reset() {
 	*x = CognitionMemoryInspectResponse{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[40]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3471,7 +3210,7 @@ func (x *CognitionMemoryInspectResponse) String() string {
 func (*CognitionMemoryInspectResponse) ProtoMessage() {}
 
 func (x *CognitionMemoryInspectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[40]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3484,7 +3223,7 @@ func (x *CognitionMemoryInspectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CognitionMemoryInspectResponse.ProtoReflect.Descriptor instead.
 func (*CognitionMemoryInspectResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{40}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *CognitionMemoryInspectResponse) GetOutcome() CognitionMemoryOutcome {
@@ -3508,158 +3247,6 @@ func (x *CognitionMemoryInspectResponse) GetNextPageToken() string {
 	return ""
 }
 
-type CognitionMemoryAiJobRequest struct {
-	state           protoimpl.MessageState       `protogen:"open.v1"`
-	ContractVersion uint32                       `protobuf:"varint,1,opt,name=contract_version,json=contractVersion,proto3" json:"contract_version,omitempty"`
-	Operation       *CognitionMemoryOperationRef `protobuf:"bytes,2,opt,name=operation,proto3" json:"operation,omitempty"`
-	Capability      CognitionMemoryCapability    `protobuf:"varint,3,opt,name=capability,proto3,enum=nimi.runtime.v1.CognitionMemoryCapability" json:"capability,omitempty"`
-	ConfigRevision  uint64                       `protobuf:"varint,4,opt,name=config_revision,json=configRevision,proto3" json:"config_revision,omitempty"`
-	BoundedInputs   []string                     `protobuf:"bytes,5,rep,name=bounded_inputs,json=boundedInputs,proto3" json:"bounded_inputs,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *CognitionMemoryAiJobRequest) Reset() {
-	*x = CognitionMemoryAiJobRequest{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[41]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CognitionMemoryAiJobRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CognitionMemoryAiJobRequest) ProtoMessage() {}
-
-func (x *CognitionMemoryAiJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[41]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CognitionMemoryAiJobRequest.ProtoReflect.Descriptor instead.
-func (*CognitionMemoryAiJobRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{41}
-}
-
-func (x *CognitionMemoryAiJobRequest) GetContractVersion() uint32 {
-	if x != nil {
-		return x.ContractVersion
-	}
-	return 0
-}
-
-func (x *CognitionMemoryAiJobRequest) GetOperation() *CognitionMemoryOperationRef {
-	if x != nil {
-		return x.Operation
-	}
-	return nil
-}
-
-func (x *CognitionMemoryAiJobRequest) GetCapability() CognitionMemoryCapability {
-	if x != nil {
-		return x.Capability
-	}
-	return CognitionMemoryCapability_COGNITION_MEMORY_CAPABILITY_UNSPECIFIED
-}
-
-func (x *CognitionMemoryAiJobRequest) GetConfigRevision() uint64 {
-	if x != nil {
-		return x.ConfigRevision
-	}
-	return 0
-}
-
-func (x *CognitionMemoryAiJobRequest) GetBoundedInputs() []string {
-	if x != nil {
-		return x.BoundedInputs
-	}
-	return nil
-}
-
-type CognitionMemoryAiJobResult struct {
-	state           protoimpl.MessageState       `protogen:"open.v1"`
-	Outcome         CognitionMemoryOutcome       `protobuf:"varint,1,opt,name=outcome,proto3,enum=nimi.runtime.v1.CognitionMemoryOutcome" json:"outcome,omitempty"`
-	Operation       *CognitionMemoryOperationRef `protobuf:"bytes,2,opt,name=operation,proto3" json:"operation,omitempty"`
-	Vectors         []float64                    `protobuf:"fixed64,3,rep,packed,name=vectors,proto3" json:"vectors,omitempty"`
-	VectorDimension uint32                       `protobuf:"varint,4,opt,name=vector_dimension,json=vectorDimension,proto3" json:"vector_dimension,omitempty"`
-	BoundedText     string                       `protobuf:"bytes,5,opt,name=bounded_text,json=boundedText,proto3" json:"bounded_text,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *CognitionMemoryAiJobResult) Reset() {
-	*x = CognitionMemoryAiJobResult{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[42]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *CognitionMemoryAiJobResult) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*CognitionMemoryAiJobResult) ProtoMessage() {}
-
-func (x *CognitionMemoryAiJobResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[42]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use CognitionMemoryAiJobResult.ProtoReflect.Descriptor instead.
-func (*CognitionMemoryAiJobResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{42}
-}
-
-func (x *CognitionMemoryAiJobResult) GetOutcome() CognitionMemoryOutcome {
-	if x != nil {
-		return x.Outcome
-	}
-	return CognitionMemoryOutcome_COGNITION_MEMORY_OUTCOME_UNSPECIFIED
-}
-
-func (x *CognitionMemoryAiJobResult) GetOperation() *CognitionMemoryOperationRef {
-	if x != nil {
-		return x.Operation
-	}
-	return nil
-}
-
-func (x *CognitionMemoryAiJobResult) GetVectors() []float64 {
-	if x != nil {
-		return x.Vectors
-	}
-	return nil
-}
-
-func (x *CognitionMemoryAiJobResult) GetVectorDimension() uint32 {
-	if x != nil {
-		return x.VectorDimension
-	}
-	return 0
-}
-
-func (x *CognitionMemoryAiJobResult) GetBoundedText() string {
-	if x != nil {
-		return x.BoundedText
-	}
-	return ""
-}
-
 type AgentMemoryItem struct {
 	state             protoimpl.MessageState         `protogen:"open.v1"`
 	MemoryId          string                         `protobuf:"bytes,1,opt,name=memory_id,json=memoryId,proto3" json:"memory_id,omitempty"`
@@ -3677,7 +3264,7 @@ type AgentMemoryItem struct {
 
 func (x *AgentMemoryItem) Reset() {
 	*x = AgentMemoryItem{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[43]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3689,7 +3276,7 @@ func (x *AgentMemoryItem) String() string {
 func (*AgentMemoryItem) ProtoMessage() {}
 
 func (x *AgentMemoryItem) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[43]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3702,7 +3289,7 @@ func (x *AgentMemoryItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentMemoryItem.ProtoReflect.Descriptor instead.
 func (*AgentMemoryItem) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{43}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *AgentMemoryItem) GetMemoryId() string {
@@ -3784,7 +3371,7 @@ type AgentMemoryProjection struct {
 
 func (x *AgentMemoryProjection) Reset() {
 	*x = AgentMemoryProjection{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[44]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3796,7 +3383,7 @@ func (x *AgentMemoryProjection) String() string {
 func (*AgentMemoryProjection) ProtoMessage() {}
 
 func (x *AgentMemoryProjection) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[44]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3809,7 +3396,7 @@ func (x *AgentMemoryProjection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentMemoryProjection.ProtoReflect.Descriptor instead.
 func (*AgentMemoryProjection) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{44}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *AgentMemoryProjection) GetOutcome() CognitionMemoryOutcome {
@@ -3879,7 +3466,7 @@ type InspectLocalAppAgentMemoryRequest struct {
 
 func (x *InspectLocalAppAgentMemoryRequest) Reset() {
 	*x = InspectLocalAppAgentMemoryRequest{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[45]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3891,7 +3478,7 @@ func (x *InspectLocalAppAgentMemoryRequest) String() string {
 func (*InspectLocalAppAgentMemoryRequest) ProtoMessage() {}
 
 func (x *InspectLocalAppAgentMemoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[45]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3904,7 +3491,7 @@ func (x *InspectLocalAppAgentMemoryRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use InspectLocalAppAgentMemoryRequest.ProtoReflect.Descriptor instead.
 func (*InspectLocalAppAgentMemoryRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{45}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *InspectLocalAppAgentMemoryRequest) GetAgentHandle() string {
@@ -3937,7 +3524,7 @@ type InspectLocalAppAgentMemoryResponse struct {
 
 func (x *InspectLocalAppAgentMemoryResponse) Reset() {
 	*x = InspectLocalAppAgentMemoryResponse{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[46]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3949,7 +3536,7 @@ func (x *InspectLocalAppAgentMemoryResponse) String() string {
 func (*InspectLocalAppAgentMemoryResponse) ProtoMessage() {}
 
 func (x *InspectLocalAppAgentMemoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[46]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3962,7 +3549,7 @@ func (x *InspectLocalAppAgentMemoryResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use InspectLocalAppAgentMemoryResponse.ProtoReflect.Descriptor instead.
 func (*InspectLocalAppAgentMemoryResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{46}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *InspectLocalAppAgentMemoryResponse) GetProjection() *AgentMemoryProjection {
@@ -3983,7 +3570,7 @@ type CorrectLocalAppAgentMemoryRequest struct {
 
 func (x *CorrectLocalAppAgentMemoryRequest) Reset() {
 	*x = CorrectLocalAppAgentMemoryRequest{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[47]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3995,7 +3582,7 @@ func (x *CorrectLocalAppAgentMemoryRequest) String() string {
 func (*CorrectLocalAppAgentMemoryRequest) ProtoMessage() {}
 
 func (x *CorrectLocalAppAgentMemoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[47]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4008,7 +3595,7 @@ func (x *CorrectLocalAppAgentMemoryRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CorrectLocalAppAgentMemoryRequest.ProtoReflect.Descriptor instead.
 func (*CorrectLocalAppAgentMemoryRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{47}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *CorrectLocalAppAgentMemoryRequest) GetAgentHandle() string {
@@ -4043,7 +3630,7 @@ type CorrectLocalAppAgentMemoryResponse struct {
 
 func (x *CorrectLocalAppAgentMemoryResponse) Reset() {
 	*x = CorrectLocalAppAgentMemoryResponse{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[48]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4055,7 +3642,7 @@ func (x *CorrectLocalAppAgentMemoryResponse) String() string {
 func (*CorrectLocalAppAgentMemoryResponse) ProtoMessage() {}
 
 func (x *CorrectLocalAppAgentMemoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[48]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4068,7 +3655,7 @@ func (x *CorrectLocalAppAgentMemoryResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CorrectLocalAppAgentMemoryResponse.ProtoReflect.Descriptor instead.
 func (*CorrectLocalAppAgentMemoryResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{48}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *CorrectLocalAppAgentMemoryResponse) GetOutcome() CognitionMemoryOutcome {
@@ -4103,7 +3690,7 @@ type ForgetLocalAppAgentMemoryRequest struct {
 
 func (x *ForgetLocalAppAgentMemoryRequest) Reset() {
 	*x = ForgetLocalAppAgentMemoryRequest{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[49]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4115,7 +3702,7 @@ func (x *ForgetLocalAppAgentMemoryRequest) String() string {
 func (*ForgetLocalAppAgentMemoryRequest) ProtoMessage() {}
 
 func (x *ForgetLocalAppAgentMemoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[49]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4128,7 +3715,7 @@ func (x *ForgetLocalAppAgentMemoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgetLocalAppAgentMemoryRequest.ProtoReflect.Descriptor instead.
 func (*ForgetLocalAppAgentMemoryRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{49}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ForgetLocalAppAgentMemoryRequest) GetAgentHandle() string {
@@ -4163,7 +3750,7 @@ type ForgetLocalAppAgentMemoryResponse struct {
 
 func (x *ForgetLocalAppAgentMemoryResponse) Reset() {
 	*x = ForgetLocalAppAgentMemoryResponse{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[50]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4175,7 +3762,7 @@ func (x *ForgetLocalAppAgentMemoryResponse) String() string {
 func (*ForgetLocalAppAgentMemoryResponse) ProtoMessage() {}
 
 func (x *ForgetLocalAppAgentMemoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[50]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4188,7 +3775,7 @@ func (x *ForgetLocalAppAgentMemoryResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ForgetLocalAppAgentMemoryResponse.ProtoReflect.Descriptor instead.
 func (*ForgetLocalAppAgentMemoryResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{50}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ForgetLocalAppAgentMemoryResponse) GetOutcome() CognitionMemoryOutcome {
@@ -4222,7 +3809,7 @@ type SetLocalAppAgentMemoryEnabledRequest struct {
 
 func (x *SetLocalAppAgentMemoryEnabledRequest) Reset() {
 	*x = SetLocalAppAgentMemoryEnabledRequest{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[51]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4234,7 +3821,7 @@ func (x *SetLocalAppAgentMemoryEnabledRequest) String() string {
 func (*SetLocalAppAgentMemoryEnabledRequest) ProtoMessage() {}
 
 func (x *SetLocalAppAgentMemoryEnabledRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[51]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4247,7 +3834,7 @@ func (x *SetLocalAppAgentMemoryEnabledRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use SetLocalAppAgentMemoryEnabledRequest.ProtoReflect.Descriptor instead.
 func (*SetLocalAppAgentMemoryEnabledRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{51}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *SetLocalAppAgentMemoryEnabledRequest) GetAgentHandle() string {
@@ -4274,7 +3861,7 @@ type SetLocalAppAgentMemoryEnabledResponse struct {
 
 func (x *SetLocalAppAgentMemoryEnabledResponse) Reset() {
 	*x = SetLocalAppAgentMemoryEnabledResponse{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[52]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4286,7 +3873,7 @@ func (x *SetLocalAppAgentMemoryEnabledResponse) String() string {
 func (*SetLocalAppAgentMemoryEnabledResponse) ProtoMessage() {}
 
 func (x *SetLocalAppAgentMemoryEnabledResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[52]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4299,7 +3886,7 @@ func (x *SetLocalAppAgentMemoryEnabledResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use SetLocalAppAgentMemoryEnabledResponse.ProtoReflect.Descriptor instead.
 func (*SetLocalAppAgentMemoryEnabledResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{52}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *SetLocalAppAgentMemoryEnabledResponse) GetOutcome() CognitionMemoryOutcome {
@@ -4326,7 +3913,7 @@ type DeleteAllLocalAppAgentMemoryRequest struct {
 
 func (x *DeleteAllLocalAppAgentMemoryRequest) Reset() {
 	*x = DeleteAllLocalAppAgentMemoryRequest{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[53]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4338,7 +3925,7 @@ func (x *DeleteAllLocalAppAgentMemoryRequest) String() string {
 func (*DeleteAllLocalAppAgentMemoryRequest) ProtoMessage() {}
 
 func (x *DeleteAllLocalAppAgentMemoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[53]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4351,7 +3938,7 @@ func (x *DeleteAllLocalAppAgentMemoryRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use DeleteAllLocalAppAgentMemoryRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAllLocalAppAgentMemoryRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{53}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *DeleteAllLocalAppAgentMemoryRequest) GetAgentHandle() string {
@@ -4379,7 +3966,7 @@ type DeleteAllLocalAppAgentMemoryResponse struct {
 
 func (x *DeleteAllLocalAppAgentMemoryResponse) Reset() {
 	*x = DeleteAllLocalAppAgentMemoryResponse{}
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[54]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4391,7 +3978,7 @@ func (x *DeleteAllLocalAppAgentMemoryResponse) String() string {
 func (*DeleteAllLocalAppAgentMemoryResponse) ProtoMessage() {}
 
 func (x *DeleteAllLocalAppAgentMemoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[54]
+	mi := &file_runtime_v1_cognition_memory_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4404,7 +3991,7 @@ func (x *DeleteAllLocalAppAgentMemoryResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use DeleteAllLocalAppAgentMemoryResponse.ProtoReflect.Descriptor instead.
 func (*DeleteAllLocalAppAgentMemoryResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{54}
+	return file_runtime_v1_cognition_memory_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *DeleteAllLocalAppAgentMemoryResponse) GetOutcome() CognitionMemoryOutcome {
@@ -4432,20 +4019,7 @@ var File_runtime_v1_cognition_memory_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_cognition_memory_proto_rawDesc = "" +
 	"\n" +
-	"!runtime/v1/cognition_memory.proto\x12\x0fnimi.runtime.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd2\x01\n" +
-	"\x1eMemoryEmbeddingCloudBindingRef\x12!\n" +
-	"\fconnector_id\x18\x01 \x01(\tR\vconnectorId\x125\n" +
-	"\x17remote_model_catalog_id\x18\x03 \x01(\tR\x14remoteModelCatalogId\x12*\n" +
-	"\x11provider_model_id\x18\x04 \x01(\tR\x0fproviderModelId\x12\x1a\n" +
-	"\bprovider\x18\x05 \x01(\tR\bproviderJ\x04\b\x02\x10\x03R\bmodel_id\"\x95\x03\n" +
-	"\x16MemoryEmbeddingProfile\x12\x1a\n" +
-	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x19\n" +
-	"\bmodel_id\x18\x02 \x01(\tR\amodelId\x12\x1c\n" +
-	"\tdimension\x18\x03 \x01(\x05R\tdimension\x12N\n" +
-	"\x0fdistance_metric\x18\x04 \x01(\x0e2%.nimi.runtime.v1.MemoryDistanceMetricR\x0edistanceMetric\x12\x18\n" +
-	"\aversion\x18\x05 \x01(\tR\aversion\x12Q\n" +
-	"\x10migration_policy\x18\x06 \x01(\x0e2&.nimi.runtime.v1.MemoryMigrationPolicyR\x0fmigrationPolicy\x12T\n" +
-	"\rcloud_binding\x18\a \x01(\v2/.nimi.runtime.v1.MemoryEmbeddingCloudBindingRefR\fcloudBindingJ\x04\b\b\x10\tR\rlocal_binding\"5\n" +
+	"!runtime/v1/cognition_memory.proto\x12\x0fnimi.runtime.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"5\n" +
 	"\x1dCognitionMemoryBankBindingRef\x12\x14\n" +
 	"\x05value\x18\x01 \x01(\tR\x05value\".\n" +
 	"\x16CognitionMemoryBankRef\x12\x14\n" +
@@ -4655,21 +4229,7 @@ const file_runtime_v1_cognition_memory_proto_rawDesc = "" +
 	"\x1eCognitionMemoryInspectResponse\x12A\n" +
 	"\aoutcome\x18\x01 \x01(\x0e2'.nimi.runtime.v1.CognitionMemoryOutcomeR\aoutcome\x12?\n" +
 	"\bmemories\x18\x02 \x03(\v2#.nimi.runtime.v1.CognitionMemoryHitR\bmemories\x12&\n" +
-	"\x0fnext_page_token\x18\x03 \x01(\tR\rnextPageToken\"\xb0\x02\n" +
-	"\x1bCognitionMemoryAiJobRequest\x12)\n" +
-	"\x10contract_version\x18\x01 \x01(\rR\x0fcontractVersion\x12J\n" +
-	"\toperation\x18\x02 \x01(\v2,.nimi.runtime.v1.CognitionMemoryOperationRefR\toperation\x12J\n" +
-	"\n" +
-	"capability\x18\x03 \x01(\x0e2*.nimi.runtime.v1.CognitionMemoryCapabilityR\n" +
-	"capability\x12'\n" +
-	"\x0fconfig_revision\x18\x04 \x01(\x04R\x0econfigRevision\x12%\n" +
-	"\x0ebounded_inputs\x18\x05 \x03(\tR\rboundedInputs\"\x93\x02\n" +
-	"\x1aCognitionMemoryAiJobResult\x12A\n" +
-	"\aoutcome\x18\x01 \x01(\x0e2'.nimi.runtime.v1.CognitionMemoryOutcomeR\aoutcome\x12J\n" +
-	"\toperation\x18\x02 \x01(\v2,.nimi.runtime.v1.CognitionMemoryOperationRefR\toperation\x12\x18\n" +
-	"\avectors\x18\x03 \x03(\x01R\avectors\x12)\n" +
-	"\x10vector_dimension\x18\x04 \x01(\rR\x0fvectorDimension\x12!\n" +
-	"\fbounded_text\x18\x05 \x01(\tR\vboundedText\"\xcc\x03\n" +
+	"\x0fnext_page_token\x18\x03 \x01(\tR\rnextPageToken\"\xcc\x03\n" +
 	"\x0fAgentMemoryItem\x12\x1b\n" +
 	"\tmemory_id\x18\x01 \x01(\tR\bmemoryId\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\tR\acontent\x12Z\n" +
@@ -4788,15 +4348,7 @@ const file_runtime_v1_cognition_memory_proto_rawDesc = "" +
 	"'COGNITION_MEMORY_CAPABILITY_UNSPECIFIED\x10\x00\x12)\n" +
 	"%COGNITION_MEMORY_CAPABILITY_FTS_INDEX\x10\x01\x12*\n" +
 	"&COGNITION_MEMORY_CAPABILITY_TEXT_EMBED\x10\x02\x12,\n" +
-	"(COGNITION_MEMORY_CAPABILITY_VECTOR_INDEX\x10\x03*\x87\x01\n" +
-	"\x14MemoryDistanceMetric\x12&\n" +
-	"\"MEMORY_DISTANCE_METRIC_UNSPECIFIED\x10\x00\x12!\n" +
-	"\x1dMEMORY_DISTANCE_METRIC_COSINE\x10\x01\x12$\n" +
-	" MEMORY_DISTANCE_METRIC_EUCLIDEAN\x10\x02*\x89\x01\n" +
-	"\x15MemoryMigrationPolicy\x12'\n" +
-	"#MEMORY_MIGRATION_POLICY_UNSPECIFIED\x10\x00\x12#\n" +
-	"\x1fMEMORY_MIGRATION_POLICY_REINDEX\x10\x01\x12\"\n" +
-	"\x1eMEMORY_MIGRATION_POLICY_FREEZE\x10\x02*\xea\x01\n" +
+	"(COGNITION_MEMORY_CAPABILITY_VECTOR_INDEX\x10\x03*\xea\x01\n" +
 	"\x1bCognitionMemoryDeleteReason\x12.\n" +
 	"*COGNITION_MEMORY_DELETE_REASON_UNSPECIFIED\x10\x00\x12-\n" +
 	")COGNITION_MEMORY_DELETE_REASON_DELETE_ALL\x10\x01\x124\n" +
@@ -4822,8 +4374,8 @@ func file_runtime_v1_cognition_memory_proto_rawDescGZIP() []byte {
 	return file_runtime_v1_cognition_memory_proto_rawDescData
 }
 
-var file_runtime_v1_cognition_memory_proto_enumTypes = make([]protoimpl.EnumInfo, 10)
-var file_runtime_v1_cognition_memory_proto_msgTypes = make([]protoimpl.MessageInfo, 55)
+var file_runtime_v1_cognition_memory_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
+var file_runtime_v1_cognition_memory_proto_msgTypes = make([]protoimpl.MessageInfo, 51)
 var file_runtime_v1_cognition_memory_proto_goTypes = []any{
 	(CognitionMemoryOutcome)(0),                    // 0: nimi.runtime.v1.CognitionMemoryOutcome
 	(CognitionMemoryEpistemicStatus)(0),            // 1: nimi.runtime.v1.CognitionMemoryEpistemicStatus
@@ -4831,190 +4383,177 @@ var file_runtime_v1_cognition_memory_proto_goTypes = []any{
 	(CognitionMemoryActorRole)(0),                  // 3: nimi.runtime.v1.CognitionMemoryActorRole
 	(CognitionMemoryTerminalState)(0),              // 4: nimi.runtime.v1.CognitionMemoryTerminalState
 	(CognitionMemoryCapability)(0),                 // 5: nimi.runtime.v1.CognitionMemoryCapability
-	(MemoryDistanceMetric)(0),                      // 6: nimi.runtime.v1.MemoryDistanceMetric
-	(MemoryMigrationPolicy)(0),                     // 7: nimi.runtime.v1.MemoryMigrationPolicy
-	(CognitionMemoryDeleteReason)(0),               // 8: nimi.runtime.v1.CognitionMemoryDeleteReason
-	(CognitionMemoryActivityChange)(0),             // 9: nimi.runtime.v1.CognitionMemoryActivityChange
-	(*MemoryEmbeddingCloudBindingRef)(nil),         // 10: nimi.runtime.v1.MemoryEmbeddingCloudBindingRef
-	(*MemoryEmbeddingProfile)(nil),                 // 11: nimi.runtime.v1.MemoryEmbeddingProfile
-	(*CognitionMemoryBankBindingRef)(nil),          // 12: nimi.runtime.v1.CognitionMemoryBankBindingRef
-	(*CognitionMemoryBankRef)(nil),                 // 13: nimi.runtime.v1.CognitionMemoryBankRef
-	(*CognitionMemoryEventRef)(nil),                // 14: nimi.runtime.v1.CognitionMemoryEventRef
-	(*CognitionMemoryOperationRef)(nil),            // 15: nimi.runtime.v1.CognitionMemoryOperationRef
-	(*CognitionMemoryRef)(nil),                     // 16: nimi.runtime.v1.CognitionMemoryRef
-	(*CognitionMemorySubjectRef)(nil),              // 17: nimi.runtime.v1.CognitionMemorySubjectRef
-	(*CognitionMemorySourceRef)(nil),               // 18: nimi.runtime.v1.CognitionMemorySourceRef
-	(*CognitionMemoryLifecycleCutoffRef)(nil),      // 19: nimi.runtime.v1.CognitionMemoryLifecycleCutoffRef
-	(*CognitionMemoryCapabilitySnapshot)(nil),      // 20: nimi.runtime.v1.CognitionMemoryCapabilitySnapshot
-	(*CognitionMemoryTextPart)(nil),                // 21: nimi.runtime.v1.CognitionMemoryTextPart
-	(*CognitionMemoryTranscriptionPart)(nil),       // 22: nimi.runtime.v1.CognitionMemoryTranscriptionPart
-	(*CognitionMemoryArtifactPart)(nil),            // 23: nimi.runtime.v1.CognitionMemoryArtifactPart
-	(*CognitionMemoryMessagePart)(nil),             // 24: nimi.runtime.v1.CognitionMemoryMessagePart
-	(*CognitionMemoryMessageCommitted)(nil),        // 25: nimi.runtime.v1.CognitionMemoryMessageCommitted
-	(*CognitionMemoryTurnTerminal)(nil),            // 26: nimi.runtime.v1.CognitionMemoryTurnTerminal
-	(*CognitionMemoryActivityTerminal)(nil),        // 27: nimi.runtime.v1.CognitionMemoryActivityTerminal
-	(*CognitionMemoryCorrectionCommitted)(nil),     // 28: nimi.runtime.v1.CognitionMemoryCorrectionCommitted
-	(*CognitionMemoryRelationshipCommitted)(nil),   // 29: nimi.runtime.v1.CognitionMemoryRelationshipCommitted
-	(*CognitionMemorySessionPointerCommitted)(nil), // 30: nimi.runtime.v1.CognitionMemorySessionPointerCommitted
-	(*CognitionMemoryCommittedEventEnvelope)(nil),  // 31: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope
-	(*CognitionMemoryEnsureBankRequest)(nil),       // 32: nimi.runtime.v1.CognitionMemoryEnsureBankRequest
-	(*CognitionMemoryEnsureBankResponse)(nil),      // 33: nimi.runtime.v1.CognitionMemoryEnsureBankResponse
-	(*CognitionMemoryCommitRequest)(nil),           // 34: nimi.runtime.v1.CognitionMemoryCommitRequest
-	(*CognitionMemoryCommitResponse)(nil),          // 35: nimi.runtime.v1.CognitionMemoryCommitResponse
-	(*CognitionMemoryEventStatus)(nil),             // 36: nimi.runtime.v1.CognitionMemoryEventStatus
-	(*CognitionMemoryFrontiers)(nil),               // 37: nimi.runtime.v1.CognitionMemoryFrontiers
-	(*CognitionMemoryHit)(nil),                     // 38: nimi.runtime.v1.CognitionMemoryHit
-	(*CognitionMemoryRecallRequest)(nil),           // 39: nimi.runtime.v1.CognitionMemoryRecallRequest
-	(*CognitionMemoryRecallResponse)(nil),          // 40: nimi.runtime.v1.CognitionMemoryRecallResponse
-	(*CognitionMemoryForgetRequest)(nil),           // 41: nimi.runtime.v1.CognitionMemoryForgetRequest
-	(*CognitionMemoryForgetResponse)(nil),          // 42: nimi.runtime.v1.CognitionMemoryForgetResponse
-	(*CognitionMemoryApplyCutoffRequest)(nil),      // 43: nimi.runtime.v1.CognitionMemoryApplyCutoffRequest
-	(*CognitionMemoryApplyCutoffResponse)(nil),     // 44: nimi.runtime.v1.CognitionMemoryApplyCutoffResponse
-	(*CognitionMemoryDeleteBankRequest)(nil),       // 45: nimi.runtime.v1.CognitionMemoryDeleteBankRequest
-	(*CognitionMemoryDeleteBankResponse)(nil),      // 46: nimi.runtime.v1.CognitionMemoryDeleteBankResponse
-	(*CognitionMemoryInspectStatusRequest)(nil),    // 47: nimi.runtime.v1.CognitionMemoryInspectStatusRequest
-	(*CognitionMemoryInspectStatusResponse)(nil),   // 48: nimi.runtime.v1.CognitionMemoryInspectStatusResponse
-	(*CognitionMemoryInspectRequest)(nil),          // 49: nimi.runtime.v1.CognitionMemoryInspectRequest
-	(*CognitionMemoryInspectResponse)(nil),         // 50: nimi.runtime.v1.CognitionMemoryInspectResponse
-	(*CognitionMemoryAiJobRequest)(nil),            // 51: nimi.runtime.v1.CognitionMemoryAiJobRequest
-	(*CognitionMemoryAiJobResult)(nil),             // 52: nimi.runtime.v1.CognitionMemoryAiJobResult
-	(*AgentMemoryItem)(nil),                        // 53: nimi.runtime.v1.AgentMemoryItem
-	(*AgentMemoryProjection)(nil),                  // 54: nimi.runtime.v1.AgentMemoryProjection
-	(*InspectLocalAppAgentMemoryRequest)(nil),      // 55: nimi.runtime.v1.InspectLocalAppAgentMemoryRequest
-	(*InspectLocalAppAgentMemoryResponse)(nil),     // 56: nimi.runtime.v1.InspectLocalAppAgentMemoryResponse
-	(*CorrectLocalAppAgentMemoryRequest)(nil),      // 57: nimi.runtime.v1.CorrectLocalAppAgentMemoryRequest
-	(*CorrectLocalAppAgentMemoryResponse)(nil),     // 58: nimi.runtime.v1.CorrectLocalAppAgentMemoryResponse
-	(*ForgetLocalAppAgentMemoryRequest)(nil),       // 59: nimi.runtime.v1.ForgetLocalAppAgentMemoryRequest
-	(*ForgetLocalAppAgentMemoryResponse)(nil),      // 60: nimi.runtime.v1.ForgetLocalAppAgentMemoryResponse
-	(*SetLocalAppAgentMemoryEnabledRequest)(nil),   // 61: nimi.runtime.v1.SetLocalAppAgentMemoryEnabledRequest
-	(*SetLocalAppAgentMemoryEnabledResponse)(nil),  // 62: nimi.runtime.v1.SetLocalAppAgentMemoryEnabledResponse
-	(*DeleteAllLocalAppAgentMemoryRequest)(nil),    // 63: nimi.runtime.v1.DeleteAllLocalAppAgentMemoryRequest
-	(*DeleteAllLocalAppAgentMemoryResponse)(nil),   // 64: nimi.runtime.v1.DeleteAllLocalAppAgentMemoryResponse
-	(*timestamppb.Timestamp)(nil),                  // 65: google.protobuf.Timestamp
+	(CognitionMemoryDeleteReason)(0),               // 6: nimi.runtime.v1.CognitionMemoryDeleteReason
+	(CognitionMemoryActivityChange)(0),             // 7: nimi.runtime.v1.CognitionMemoryActivityChange
+	(*CognitionMemoryBankBindingRef)(nil),          // 8: nimi.runtime.v1.CognitionMemoryBankBindingRef
+	(*CognitionMemoryBankRef)(nil),                 // 9: nimi.runtime.v1.CognitionMemoryBankRef
+	(*CognitionMemoryEventRef)(nil),                // 10: nimi.runtime.v1.CognitionMemoryEventRef
+	(*CognitionMemoryOperationRef)(nil),            // 11: nimi.runtime.v1.CognitionMemoryOperationRef
+	(*CognitionMemoryRef)(nil),                     // 12: nimi.runtime.v1.CognitionMemoryRef
+	(*CognitionMemorySubjectRef)(nil),              // 13: nimi.runtime.v1.CognitionMemorySubjectRef
+	(*CognitionMemorySourceRef)(nil),               // 14: nimi.runtime.v1.CognitionMemorySourceRef
+	(*CognitionMemoryLifecycleCutoffRef)(nil),      // 15: nimi.runtime.v1.CognitionMemoryLifecycleCutoffRef
+	(*CognitionMemoryCapabilitySnapshot)(nil),      // 16: nimi.runtime.v1.CognitionMemoryCapabilitySnapshot
+	(*CognitionMemoryTextPart)(nil),                // 17: nimi.runtime.v1.CognitionMemoryTextPart
+	(*CognitionMemoryTranscriptionPart)(nil),       // 18: nimi.runtime.v1.CognitionMemoryTranscriptionPart
+	(*CognitionMemoryArtifactPart)(nil),            // 19: nimi.runtime.v1.CognitionMemoryArtifactPart
+	(*CognitionMemoryMessagePart)(nil),             // 20: nimi.runtime.v1.CognitionMemoryMessagePart
+	(*CognitionMemoryMessageCommitted)(nil),        // 21: nimi.runtime.v1.CognitionMemoryMessageCommitted
+	(*CognitionMemoryTurnTerminal)(nil),            // 22: nimi.runtime.v1.CognitionMemoryTurnTerminal
+	(*CognitionMemoryActivityTerminal)(nil),        // 23: nimi.runtime.v1.CognitionMemoryActivityTerminal
+	(*CognitionMemoryCorrectionCommitted)(nil),     // 24: nimi.runtime.v1.CognitionMemoryCorrectionCommitted
+	(*CognitionMemoryRelationshipCommitted)(nil),   // 25: nimi.runtime.v1.CognitionMemoryRelationshipCommitted
+	(*CognitionMemorySessionPointerCommitted)(nil), // 26: nimi.runtime.v1.CognitionMemorySessionPointerCommitted
+	(*CognitionMemoryCommittedEventEnvelope)(nil),  // 27: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope
+	(*CognitionMemoryEnsureBankRequest)(nil),       // 28: nimi.runtime.v1.CognitionMemoryEnsureBankRequest
+	(*CognitionMemoryEnsureBankResponse)(nil),      // 29: nimi.runtime.v1.CognitionMemoryEnsureBankResponse
+	(*CognitionMemoryCommitRequest)(nil),           // 30: nimi.runtime.v1.CognitionMemoryCommitRequest
+	(*CognitionMemoryCommitResponse)(nil),          // 31: nimi.runtime.v1.CognitionMemoryCommitResponse
+	(*CognitionMemoryEventStatus)(nil),             // 32: nimi.runtime.v1.CognitionMemoryEventStatus
+	(*CognitionMemoryFrontiers)(nil),               // 33: nimi.runtime.v1.CognitionMemoryFrontiers
+	(*CognitionMemoryHit)(nil),                     // 34: nimi.runtime.v1.CognitionMemoryHit
+	(*CognitionMemoryRecallRequest)(nil),           // 35: nimi.runtime.v1.CognitionMemoryRecallRequest
+	(*CognitionMemoryRecallResponse)(nil),          // 36: nimi.runtime.v1.CognitionMemoryRecallResponse
+	(*CognitionMemoryForgetRequest)(nil),           // 37: nimi.runtime.v1.CognitionMemoryForgetRequest
+	(*CognitionMemoryForgetResponse)(nil),          // 38: nimi.runtime.v1.CognitionMemoryForgetResponse
+	(*CognitionMemoryApplyCutoffRequest)(nil),      // 39: nimi.runtime.v1.CognitionMemoryApplyCutoffRequest
+	(*CognitionMemoryApplyCutoffResponse)(nil),     // 40: nimi.runtime.v1.CognitionMemoryApplyCutoffResponse
+	(*CognitionMemoryDeleteBankRequest)(nil),       // 41: nimi.runtime.v1.CognitionMemoryDeleteBankRequest
+	(*CognitionMemoryDeleteBankResponse)(nil),      // 42: nimi.runtime.v1.CognitionMemoryDeleteBankResponse
+	(*CognitionMemoryInspectStatusRequest)(nil),    // 43: nimi.runtime.v1.CognitionMemoryInspectStatusRequest
+	(*CognitionMemoryInspectStatusResponse)(nil),   // 44: nimi.runtime.v1.CognitionMemoryInspectStatusResponse
+	(*CognitionMemoryInspectRequest)(nil),          // 45: nimi.runtime.v1.CognitionMemoryInspectRequest
+	(*CognitionMemoryInspectResponse)(nil),         // 46: nimi.runtime.v1.CognitionMemoryInspectResponse
+	(*AgentMemoryItem)(nil),                        // 47: nimi.runtime.v1.AgentMemoryItem
+	(*AgentMemoryProjection)(nil),                  // 48: nimi.runtime.v1.AgentMemoryProjection
+	(*InspectLocalAppAgentMemoryRequest)(nil),      // 49: nimi.runtime.v1.InspectLocalAppAgentMemoryRequest
+	(*InspectLocalAppAgentMemoryResponse)(nil),     // 50: nimi.runtime.v1.InspectLocalAppAgentMemoryResponse
+	(*CorrectLocalAppAgentMemoryRequest)(nil),      // 51: nimi.runtime.v1.CorrectLocalAppAgentMemoryRequest
+	(*CorrectLocalAppAgentMemoryResponse)(nil),     // 52: nimi.runtime.v1.CorrectLocalAppAgentMemoryResponse
+	(*ForgetLocalAppAgentMemoryRequest)(nil),       // 53: nimi.runtime.v1.ForgetLocalAppAgentMemoryRequest
+	(*ForgetLocalAppAgentMemoryResponse)(nil),      // 54: nimi.runtime.v1.ForgetLocalAppAgentMemoryResponse
+	(*SetLocalAppAgentMemoryEnabledRequest)(nil),   // 55: nimi.runtime.v1.SetLocalAppAgentMemoryEnabledRequest
+	(*SetLocalAppAgentMemoryEnabledResponse)(nil),  // 56: nimi.runtime.v1.SetLocalAppAgentMemoryEnabledResponse
+	(*DeleteAllLocalAppAgentMemoryRequest)(nil),    // 57: nimi.runtime.v1.DeleteAllLocalAppAgentMemoryRequest
+	(*DeleteAllLocalAppAgentMemoryResponse)(nil),   // 58: nimi.runtime.v1.DeleteAllLocalAppAgentMemoryResponse
+	(*timestamppb.Timestamp)(nil),                  // 59: google.protobuf.Timestamp
 }
 var file_runtime_v1_cognition_memory_proto_depIdxs = []int32{
-	6,   // 0: nimi.runtime.v1.MemoryEmbeddingProfile.distance_metric:type_name -> nimi.runtime.v1.MemoryDistanceMetric
-	7,   // 1: nimi.runtime.v1.MemoryEmbeddingProfile.migration_policy:type_name -> nimi.runtime.v1.MemoryMigrationPolicy
-	10,  // 2: nimi.runtime.v1.MemoryEmbeddingProfile.cloud_binding:type_name -> nimi.runtime.v1.MemoryEmbeddingCloudBindingRef
-	5,   // 3: nimi.runtime.v1.CognitionMemoryCapabilitySnapshot.available:type_name -> nimi.runtime.v1.CognitionMemoryCapability
-	18,  // 4: nimi.runtime.v1.CognitionMemoryTranscriptionPart.transcription:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
-	18,  // 5: nimi.runtime.v1.CognitionMemoryArtifactPart.artifact:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
-	18,  // 6: nimi.runtime.v1.CognitionMemoryMessagePart.part:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
-	21,  // 7: nimi.runtime.v1.CognitionMemoryMessagePart.text:type_name -> nimi.runtime.v1.CognitionMemoryTextPart
-	22,  // 8: nimi.runtime.v1.CognitionMemoryMessagePart.transcription:type_name -> nimi.runtime.v1.CognitionMemoryTranscriptionPart
-	23,  // 9: nimi.runtime.v1.CognitionMemoryMessagePart.artifact:type_name -> nimi.runtime.v1.CognitionMemoryArtifactPart
-	3,   // 10: nimi.runtime.v1.CognitionMemoryMessageCommitted.actor:type_name -> nimi.runtime.v1.CognitionMemoryActorRole
-	18,  // 11: nimi.runtime.v1.CognitionMemoryMessageCommitted.conversation:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
-	18,  // 12: nimi.runtime.v1.CognitionMemoryMessageCommitted.message:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
-	24,  // 13: nimi.runtime.v1.CognitionMemoryMessageCommitted.parts:type_name -> nimi.runtime.v1.CognitionMemoryMessagePart
-	18,  // 14: nimi.runtime.v1.CognitionMemoryTurnTerminal.conversation:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
-	18,  // 15: nimi.runtime.v1.CognitionMemoryTurnTerminal.turn:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
-	4,   // 16: nimi.runtime.v1.CognitionMemoryTurnTerminal.state:type_name -> nimi.runtime.v1.CognitionMemoryTerminalState
-	18,  // 17: nimi.runtime.v1.CognitionMemoryActivityTerminal.activity:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
-	65,  // 18: nimi.runtime.v1.CognitionMemoryActivityTerminal.occurred_start:type_name -> google.protobuf.Timestamp
-	65,  // 19: nimi.runtime.v1.CognitionMemoryActivityTerminal.occurred_end:type_name -> google.protobuf.Timestamp
-	9,   // 20: nimi.runtime.v1.CognitionMemoryActivityTerminal.change:type_name -> nimi.runtime.v1.CognitionMemoryActivityChange
-	18,  // 21: nimi.runtime.v1.CognitionMemoryActivityTerminal.change_ref:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
-	16,  // 22: nimi.runtime.v1.CognitionMemoryCorrectionCommitted.target_memory:type_name -> nimi.runtime.v1.CognitionMemoryRef
-	12,  // 23: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
-	13,  // 24: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
-	14,  // 25: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.event:type_name -> nimi.runtime.v1.CognitionMemoryEventRef
-	15,  // 26: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
-	17,  // 27: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.subjects:type_name -> nimi.runtime.v1.CognitionMemorySubjectRef
-	18,  // 28: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.sources:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
-	65,  // 29: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.committed_at:type_name -> google.protobuf.Timestamp
-	19,  // 30: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.lifecycle_cutoff:type_name -> nimi.runtime.v1.CognitionMemoryLifecycleCutoffRef
-	25,  // 31: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.message_committed:type_name -> nimi.runtime.v1.CognitionMemoryMessageCommitted
-	26,  // 32: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.turn_terminal:type_name -> nimi.runtime.v1.CognitionMemoryTurnTerminal
-	27,  // 33: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.activity_terminal:type_name -> nimi.runtime.v1.CognitionMemoryActivityTerminal
-	28,  // 34: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.correction_committed:type_name -> nimi.runtime.v1.CognitionMemoryCorrectionCommitted
-	29,  // 35: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.relationship_committed:type_name -> nimi.runtime.v1.CognitionMemoryRelationshipCommitted
-	30,  // 36: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.session_pointer_committed:type_name -> nimi.runtime.v1.CognitionMemorySessionPointerCommitted
-	12,  // 37: nimi.runtime.v1.CognitionMemoryEnsureBankRequest.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
-	15,  // 38: nimi.runtime.v1.CognitionMemoryEnsureBankRequest.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
-	0,   // 39: nimi.runtime.v1.CognitionMemoryEnsureBankResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
-	12,  // 40: nimi.runtime.v1.CognitionMemoryEnsureBankResponse.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
-	13,  // 41: nimi.runtime.v1.CognitionMemoryEnsureBankResponse.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
-	19,  // 42: nimi.runtime.v1.CognitionMemoryEnsureBankResponse.lifecycle_cutoff:type_name -> nimi.runtime.v1.CognitionMemoryLifecycleCutoffRef
-	31,  // 43: nimi.runtime.v1.CognitionMemoryCommitRequest.envelope:type_name -> nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope
-	0,   // 44: nimi.runtime.v1.CognitionMemoryCommitResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
-	13,  // 45: nimi.runtime.v1.CognitionMemoryCommitResponse.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
-	14,  // 46: nimi.runtime.v1.CognitionMemoryCommitResponse.event:type_name -> nimi.runtime.v1.CognitionMemoryEventRef
-	15,  // 47: nimi.runtime.v1.CognitionMemoryCommitResponse.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
-	14,  // 48: nimi.runtime.v1.CognitionMemoryEventStatus.event:type_name -> nimi.runtime.v1.CognitionMemoryEventRef
-	15,  // 49: nimi.runtime.v1.CognitionMemoryEventStatus.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
-	0,   // 50: nimi.runtime.v1.CognitionMemoryEventStatus.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
-	16,  // 51: nimi.runtime.v1.CognitionMemoryEventStatus.affected_memories:type_name -> nimi.runtime.v1.CognitionMemoryRef
-	13,  // 52: nimi.runtime.v1.CognitionMemoryHit.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
-	16,  // 53: nimi.runtime.v1.CognitionMemoryHit.memory:type_name -> nimi.runtime.v1.CognitionMemoryRef
-	1,   // 54: nimi.runtime.v1.CognitionMemoryHit.epistemic_status:type_name -> nimi.runtime.v1.CognitionMemoryEpistemicStatus
-	2,   // 55: nimi.runtime.v1.CognitionMemoryHit.lifecycle:type_name -> nimi.runtime.v1.CognitionMemoryLifecycle
-	65,  // 56: nimi.runtime.v1.CognitionMemoryHit.occurred_at:type_name -> google.protobuf.Timestamp
-	65,  // 57: nimi.runtime.v1.CognitionMemoryHit.updated_at:type_name -> google.protobuf.Timestamp
-	17,  // 58: nimi.runtime.v1.CognitionMemoryHit.subjects:type_name -> nimi.runtime.v1.CognitionMemorySubjectRef
-	18,  // 59: nimi.runtime.v1.CognitionMemoryHit.sources:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
-	12,  // 60: nimi.runtime.v1.CognitionMemoryRecallRequest.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
-	13,  // 61: nimi.runtime.v1.CognitionMemoryRecallRequest.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
-	15,  // 62: nimi.runtime.v1.CognitionMemoryRecallRequest.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
-	17,  // 63: nimi.runtime.v1.CognitionMemoryRecallRequest.subject_scope:type_name -> nimi.runtime.v1.CognitionMemorySubjectRef
-	20,  // 64: nimi.runtime.v1.CognitionMemoryRecallRequest.capabilities:type_name -> nimi.runtime.v1.CognitionMemoryCapabilitySnapshot
-	0,   // 65: nimi.runtime.v1.CognitionMemoryRecallResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
-	38,  // 66: nimi.runtime.v1.CognitionMemoryRecallResponse.hits:type_name -> nimi.runtime.v1.CognitionMemoryHit
-	12,  // 67: nimi.runtime.v1.CognitionMemoryForgetRequest.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
-	13,  // 68: nimi.runtime.v1.CognitionMemoryForgetRequest.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
-	15,  // 69: nimi.runtime.v1.CognitionMemoryForgetRequest.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
-	16,  // 70: nimi.runtime.v1.CognitionMemoryForgetRequest.targets:type_name -> nimi.runtime.v1.CognitionMemoryRef
-	0,   // 71: nimi.runtime.v1.CognitionMemoryForgetResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
-	16,  // 72: nimi.runtime.v1.CognitionMemoryForgetResponse.affected_memories:type_name -> nimi.runtime.v1.CognitionMemoryRef
-	12,  // 73: nimi.runtime.v1.CognitionMemoryApplyCutoffRequest.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
-	13,  // 74: nimi.runtime.v1.CognitionMemoryApplyCutoffRequest.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
-	15,  // 75: nimi.runtime.v1.CognitionMemoryApplyCutoffRequest.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
-	19,  // 76: nimi.runtime.v1.CognitionMemoryApplyCutoffRequest.cutoff:type_name -> nimi.runtime.v1.CognitionMemoryLifecycleCutoffRef
-	12,  // 77: nimi.runtime.v1.CognitionMemoryApplyCutoffRequest.replacement_bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
-	0,   // 78: nimi.runtime.v1.CognitionMemoryApplyCutoffResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
-	19,  // 79: nimi.runtime.v1.CognitionMemoryApplyCutoffResponse.cutoff:type_name -> nimi.runtime.v1.CognitionMemoryLifecycleCutoffRef
-	12,  // 80: nimi.runtime.v1.CognitionMemoryApplyCutoffResponse.replacement_bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
-	12,  // 81: nimi.runtime.v1.CognitionMemoryDeleteBankRequest.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
-	13,  // 82: nimi.runtime.v1.CognitionMemoryDeleteBankRequest.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
-	15,  // 83: nimi.runtime.v1.CognitionMemoryDeleteBankRequest.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
-	8,   // 84: nimi.runtime.v1.CognitionMemoryDeleteBankRequest.reason:type_name -> nimi.runtime.v1.CognitionMemoryDeleteReason
-	19,  // 85: nimi.runtime.v1.CognitionMemoryDeleteBankRequest.cutoff:type_name -> nimi.runtime.v1.CognitionMemoryLifecycleCutoffRef
-	0,   // 86: nimi.runtime.v1.CognitionMemoryDeleteBankResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
-	12,  // 87: nimi.runtime.v1.CognitionMemoryInspectStatusRequest.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
-	13,  // 88: nimi.runtime.v1.CognitionMemoryInspectStatusRequest.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
-	15,  // 89: nimi.runtime.v1.CognitionMemoryInspectStatusRequest.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
-	0,   // 90: nimi.runtime.v1.CognitionMemoryInspectStatusResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
-	37,  // 91: nimi.runtime.v1.CognitionMemoryInspectStatusResponse.frontiers:type_name -> nimi.runtime.v1.CognitionMemoryFrontiers
-	36,  // 92: nimi.runtime.v1.CognitionMemoryInspectStatusResponse.events:type_name -> nimi.runtime.v1.CognitionMemoryEventStatus
-	12,  // 93: nimi.runtime.v1.CognitionMemoryInspectRequest.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
-	13,  // 94: nimi.runtime.v1.CognitionMemoryInspectRequest.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
-	15,  // 95: nimi.runtime.v1.CognitionMemoryInspectRequest.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
-	0,   // 96: nimi.runtime.v1.CognitionMemoryInspectResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
-	38,  // 97: nimi.runtime.v1.CognitionMemoryInspectResponse.memories:type_name -> nimi.runtime.v1.CognitionMemoryHit
-	15,  // 98: nimi.runtime.v1.CognitionMemoryAiJobRequest.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
-	5,   // 99: nimi.runtime.v1.CognitionMemoryAiJobRequest.capability:type_name -> nimi.runtime.v1.CognitionMemoryCapability
-	0,   // 100: nimi.runtime.v1.CognitionMemoryAiJobResult.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
-	15,  // 101: nimi.runtime.v1.CognitionMemoryAiJobResult.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
-	1,   // 102: nimi.runtime.v1.AgentMemoryItem.epistemic_status:type_name -> nimi.runtime.v1.CognitionMemoryEpistemicStatus
-	2,   // 103: nimi.runtime.v1.AgentMemoryItem.lifecycle:type_name -> nimi.runtime.v1.CognitionMemoryLifecycle
-	65,  // 104: nimi.runtime.v1.AgentMemoryItem.occurred_at:type_name -> google.protobuf.Timestamp
-	65,  // 105: nimi.runtime.v1.AgentMemoryItem.updated_at:type_name -> google.protobuf.Timestamp
-	0,   // 106: nimi.runtime.v1.AgentMemoryProjection.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
-	53,  // 107: nimi.runtime.v1.AgentMemoryProjection.items:type_name -> nimi.runtime.v1.AgentMemoryItem
-	54,  // 108: nimi.runtime.v1.InspectLocalAppAgentMemoryResponse.projection:type_name -> nimi.runtime.v1.AgentMemoryProjection
-	0,   // 109: nimi.runtime.v1.CorrectLocalAppAgentMemoryResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
-	54,  // 110: nimi.runtime.v1.CorrectLocalAppAgentMemoryResponse.projection:type_name -> nimi.runtime.v1.AgentMemoryProjection
-	0,   // 111: nimi.runtime.v1.ForgetLocalAppAgentMemoryResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
-	54,  // 112: nimi.runtime.v1.ForgetLocalAppAgentMemoryResponse.projection:type_name -> nimi.runtime.v1.AgentMemoryProjection
-	0,   // 113: nimi.runtime.v1.SetLocalAppAgentMemoryEnabledResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
-	54,  // 114: nimi.runtime.v1.SetLocalAppAgentMemoryEnabledResponse.projection:type_name -> nimi.runtime.v1.AgentMemoryProjection
-	0,   // 115: nimi.runtime.v1.DeleteAllLocalAppAgentMemoryResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
-	54,  // 116: nimi.runtime.v1.DeleteAllLocalAppAgentMemoryResponse.projection:type_name -> nimi.runtime.v1.AgentMemoryProjection
-	117, // [117:117] is the sub-list for method output_type
-	117, // [117:117] is the sub-list for method input_type
-	117, // [117:117] is the sub-list for extension type_name
-	117, // [117:117] is the sub-list for extension extendee
-	0,   // [0:117] is the sub-list for field type_name
+	5,   // 0: nimi.runtime.v1.CognitionMemoryCapabilitySnapshot.available:type_name -> nimi.runtime.v1.CognitionMemoryCapability
+	14,  // 1: nimi.runtime.v1.CognitionMemoryTranscriptionPart.transcription:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
+	14,  // 2: nimi.runtime.v1.CognitionMemoryArtifactPart.artifact:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
+	14,  // 3: nimi.runtime.v1.CognitionMemoryMessagePart.part:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
+	17,  // 4: nimi.runtime.v1.CognitionMemoryMessagePart.text:type_name -> nimi.runtime.v1.CognitionMemoryTextPart
+	18,  // 5: nimi.runtime.v1.CognitionMemoryMessagePart.transcription:type_name -> nimi.runtime.v1.CognitionMemoryTranscriptionPart
+	19,  // 6: nimi.runtime.v1.CognitionMemoryMessagePart.artifact:type_name -> nimi.runtime.v1.CognitionMemoryArtifactPart
+	3,   // 7: nimi.runtime.v1.CognitionMemoryMessageCommitted.actor:type_name -> nimi.runtime.v1.CognitionMemoryActorRole
+	14,  // 8: nimi.runtime.v1.CognitionMemoryMessageCommitted.conversation:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
+	14,  // 9: nimi.runtime.v1.CognitionMemoryMessageCommitted.message:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
+	20,  // 10: nimi.runtime.v1.CognitionMemoryMessageCommitted.parts:type_name -> nimi.runtime.v1.CognitionMemoryMessagePart
+	14,  // 11: nimi.runtime.v1.CognitionMemoryTurnTerminal.conversation:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
+	14,  // 12: nimi.runtime.v1.CognitionMemoryTurnTerminal.turn:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
+	4,   // 13: nimi.runtime.v1.CognitionMemoryTurnTerminal.state:type_name -> nimi.runtime.v1.CognitionMemoryTerminalState
+	14,  // 14: nimi.runtime.v1.CognitionMemoryActivityTerminal.activity:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
+	59,  // 15: nimi.runtime.v1.CognitionMemoryActivityTerminal.occurred_start:type_name -> google.protobuf.Timestamp
+	59,  // 16: nimi.runtime.v1.CognitionMemoryActivityTerminal.occurred_end:type_name -> google.protobuf.Timestamp
+	7,   // 17: nimi.runtime.v1.CognitionMemoryActivityTerminal.change:type_name -> nimi.runtime.v1.CognitionMemoryActivityChange
+	14,  // 18: nimi.runtime.v1.CognitionMemoryActivityTerminal.change_ref:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
+	12,  // 19: nimi.runtime.v1.CognitionMemoryCorrectionCommitted.target_memory:type_name -> nimi.runtime.v1.CognitionMemoryRef
+	8,   // 20: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
+	9,   // 21: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
+	10,  // 22: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.event:type_name -> nimi.runtime.v1.CognitionMemoryEventRef
+	11,  // 23: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
+	13,  // 24: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.subjects:type_name -> nimi.runtime.v1.CognitionMemorySubjectRef
+	14,  // 25: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.sources:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
+	59,  // 26: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.committed_at:type_name -> google.protobuf.Timestamp
+	15,  // 27: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.lifecycle_cutoff:type_name -> nimi.runtime.v1.CognitionMemoryLifecycleCutoffRef
+	21,  // 28: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.message_committed:type_name -> nimi.runtime.v1.CognitionMemoryMessageCommitted
+	22,  // 29: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.turn_terminal:type_name -> nimi.runtime.v1.CognitionMemoryTurnTerminal
+	23,  // 30: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.activity_terminal:type_name -> nimi.runtime.v1.CognitionMemoryActivityTerminal
+	24,  // 31: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.correction_committed:type_name -> nimi.runtime.v1.CognitionMemoryCorrectionCommitted
+	25,  // 32: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.relationship_committed:type_name -> nimi.runtime.v1.CognitionMemoryRelationshipCommitted
+	26,  // 33: nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope.session_pointer_committed:type_name -> nimi.runtime.v1.CognitionMemorySessionPointerCommitted
+	8,   // 34: nimi.runtime.v1.CognitionMemoryEnsureBankRequest.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
+	11,  // 35: nimi.runtime.v1.CognitionMemoryEnsureBankRequest.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
+	0,   // 36: nimi.runtime.v1.CognitionMemoryEnsureBankResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
+	8,   // 37: nimi.runtime.v1.CognitionMemoryEnsureBankResponse.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
+	9,   // 38: nimi.runtime.v1.CognitionMemoryEnsureBankResponse.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
+	15,  // 39: nimi.runtime.v1.CognitionMemoryEnsureBankResponse.lifecycle_cutoff:type_name -> nimi.runtime.v1.CognitionMemoryLifecycleCutoffRef
+	27,  // 40: nimi.runtime.v1.CognitionMemoryCommitRequest.envelope:type_name -> nimi.runtime.v1.CognitionMemoryCommittedEventEnvelope
+	0,   // 41: nimi.runtime.v1.CognitionMemoryCommitResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
+	9,   // 42: nimi.runtime.v1.CognitionMemoryCommitResponse.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
+	10,  // 43: nimi.runtime.v1.CognitionMemoryCommitResponse.event:type_name -> nimi.runtime.v1.CognitionMemoryEventRef
+	11,  // 44: nimi.runtime.v1.CognitionMemoryCommitResponse.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
+	10,  // 45: nimi.runtime.v1.CognitionMemoryEventStatus.event:type_name -> nimi.runtime.v1.CognitionMemoryEventRef
+	11,  // 46: nimi.runtime.v1.CognitionMemoryEventStatus.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
+	0,   // 47: nimi.runtime.v1.CognitionMemoryEventStatus.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
+	12,  // 48: nimi.runtime.v1.CognitionMemoryEventStatus.affected_memories:type_name -> nimi.runtime.v1.CognitionMemoryRef
+	9,   // 49: nimi.runtime.v1.CognitionMemoryHit.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
+	12,  // 50: nimi.runtime.v1.CognitionMemoryHit.memory:type_name -> nimi.runtime.v1.CognitionMemoryRef
+	1,   // 51: nimi.runtime.v1.CognitionMemoryHit.epistemic_status:type_name -> nimi.runtime.v1.CognitionMemoryEpistemicStatus
+	2,   // 52: nimi.runtime.v1.CognitionMemoryHit.lifecycle:type_name -> nimi.runtime.v1.CognitionMemoryLifecycle
+	59,  // 53: nimi.runtime.v1.CognitionMemoryHit.occurred_at:type_name -> google.protobuf.Timestamp
+	59,  // 54: nimi.runtime.v1.CognitionMemoryHit.updated_at:type_name -> google.protobuf.Timestamp
+	13,  // 55: nimi.runtime.v1.CognitionMemoryHit.subjects:type_name -> nimi.runtime.v1.CognitionMemorySubjectRef
+	14,  // 56: nimi.runtime.v1.CognitionMemoryHit.sources:type_name -> nimi.runtime.v1.CognitionMemorySourceRef
+	8,   // 57: nimi.runtime.v1.CognitionMemoryRecallRequest.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
+	9,   // 58: nimi.runtime.v1.CognitionMemoryRecallRequest.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
+	11,  // 59: nimi.runtime.v1.CognitionMemoryRecallRequest.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
+	13,  // 60: nimi.runtime.v1.CognitionMemoryRecallRequest.subject_scope:type_name -> nimi.runtime.v1.CognitionMemorySubjectRef
+	16,  // 61: nimi.runtime.v1.CognitionMemoryRecallRequest.capabilities:type_name -> nimi.runtime.v1.CognitionMemoryCapabilitySnapshot
+	0,   // 62: nimi.runtime.v1.CognitionMemoryRecallResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
+	34,  // 63: nimi.runtime.v1.CognitionMemoryRecallResponse.hits:type_name -> nimi.runtime.v1.CognitionMemoryHit
+	8,   // 64: nimi.runtime.v1.CognitionMemoryForgetRequest.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
+	9,   // 65: nimi.runtime.v1.CognitionMemoryForgetRequest.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
+	11,  // 66: nimi.runtime.v1.CognitionMemoryForgetRequest.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
+	12,  // 67: nimi.runtime.v1.CognitionMemoryForgetRequest.targets:type_name -> nimi.runtime.v1.CognitionMemoryRef
+	0,   // 68: nimi.runtime.v1.CognitionMemoryForgetResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
+	12,  // 69: nimi.runtime.v1.CognitionMemoryForgetResponse.affected_memories:type_name -> nimi.runtime.v1.CognitionMemoryRef
+	8,   // 70: nimi.runtime.v1.CognitionMemoryApplyCutoffRequest.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
+	9,   // 71: nimi.runtime.v1.CognitionMemoryApplyCutoffRequest.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
+	11,  // 72: nimi.runtime.v1.CognitionMemoryApplyCutoffRequest.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
+	15,  // 73: nimi.runtime.v1.CognitionMemoryApplyCutoffRequest.cutoff:type_name -> nimi.runtime.v1.CognitionMemoryLifecycleCutoffRef
+	8,   // 74: nimi.runtime.v1.CognitionMemoryApplyCutoffRequest.replacement_bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
+	0,   // 75: nimi.runtime.v1.CognitionMemoryApplyCutoffResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
+	15,  // 76: nimi.runtime.v1.CognitionMemoryApplyCutoffResponse.cutoff:type_name -> nimi.runtime.v1.CognitionMemoryLifecycleCutoffRef
+	8,   // 77: nimi.runtime.v1.CognitionMemoryApplyCutoffResponse.replacement_bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
+	8,   // 78: nimi.runtime.v1.CognitionMemoryDeleteBankRequest.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
+	9,   // 79: nimi.runtime.v1.CognitionMemoryDeleteBankRequest.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
+	11,  // 80: nimi.runtime.v1.CognitionMemoryDeleteBankRequest.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
+	6,   // 81: nimi.runtime.v1.CognitionMemoryDeleteBankRequest.reason:type_name -> nimi.runtime.v1.CognitionMemoryDeleteReason
+	15,  // 82: nimi.runtime.v1.CognitionMemoryDeleteBankRequest.cutoff:type_name -> nimi.runtime.v1.CognitionMemoryLifecycleCutoffRef
+	0,   // 83: nimi.runtime.v1.CognitionMemoryDeleteBankResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
+	8,   // 84: nimi.runtime.v1.CognitionMemoryInspectStatusRequest.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
+	9,   // 85: nimi.runtime.v1.CognitionMemoryInspectStatusRequest.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
+	11,  // 86: nimi.runtime.v1.CognitionMemoryInspectStatusRequest.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
+	0,   // 87: nimi.runtime.v1.CognitionMemoryInspectStatusResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
+	33,  // 88: nimi.runtime.v1.CognitionMemoryInspectStatusResponse.frontiers:type_name -> nimi.runtime.v1.CognitionMemoryFrontiers
+	32,  // 89: nimi.runtime.v1.CognitionMemoryInspectStatusResponse.events:type_name -> nimi.runtime.v1.CognitionMemoryEventStatus
+	8,   // 90: nimi.runtime.v1.CognitionMemoryInspectRequest.bank_binding:type_name -> nimi.runtime.v1.CognitionMemoryBankBindingRef
+	9,   // 91: nimi.runtime.v1.CognitionMemoryInspectRequest.bank:type_name -> nimi.runtime.v1.CognitionMemoryBankRef
+	11,  // 92: nimi.runtime.v1.CognitionMemoryInspectRequest.operation:type_name -> nimi.runtime.v1.CognitionMemoryOperationRef
+	0,   // 93: nimi.runtime.v1.CognitionMemoryInspectResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
+	34,  // 94: nimi.runtime.v1.CognitionMemoryInspectResponse.memories:type_name -> nimi.runtime.v1.CognitionMemoryHit
+	1,   // 95: nimi.runtime.v1.AgentMemoryItem.epistemic_status:type_name -> nimi.runtime.v1.CognitionMemoryEpistemicStatus
+	2,   // 96: nimi.runtime.v1.AgentMemoryItem.lifecycle:type_name -> nimi.runtime.v1.CognitionMemoryLifecycle
+	59,  // 97: nimi.runtime.v1.AgentMemoryItem.occurred_at:type_name -> google.protobuf.Timestamp
+	59,  // 98: nimi.runtime.v1.AgentMemoryItem.updated_at:type_name -> google.protobuf.Timestamp
+	0,   // 99: nimi.runtime.v1.AgentMemoryProjection.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
+	47,  // 100: nimi.runtime.v1.AgentMemoryProjection.items:type_name -> nimi.runtime.v1.AgentMemoryItem
+	48,  // 101: nimi.runtime.v1.InspectLocalAppAgentMemoryResponse.projection:type_name -> nimi.runtime.v1.AgentMemoryProjection
+	0,   // 102: nimi.runtime.v1.CorrectLocalAppAgentMemoryResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
+	48,  // 103: nimi.runtime.v1.CorrectLocalAppAgentMemoryResponse.projection:type_name -> nimi.runtime.v1.AgentMemoryProjection
+	0,   // 104: nimi.runtime.v1.ForgetLocalAppAgentMemoryResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
+	48,  // 105: nimi.runtime.v1.ForgetLocalAppAgentMemoryResponse.projection:type_name -> nimi.runtime.v1.AgentMemoryProjection
+	0,   // 106: nimi.runtime.v1.SetLocalAppAgentMemoryEnabledResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
+	48,  // 107: nimi.runtime.v1.SetLocalAppAgentMemoryEnabledResponse.projection:type_name -> nimi.runtime.v1.AgentMemoryProjection
+	0,   // 108: nimi.runtime.v1.DeleteAllLocalAppAgentMemoryResponse.outcome:type_name -> nimi.runtime.v1.CognitionMemoryOutcome
+	48,  // 109: nimi.runtime.v1.DeleteAllLocalAppAgentMemoryResponse.projection:type_name -> nimi.runtime.v1.AgentMemoryProjection
+	110, // [110:110] is the sub-list for method output_type
+	110, // [110:110] is the sub-list for method input_type
+	110, // [110:110] is the sub-list for extension type_name
+	110, // [110:110] is the sub-list for extension extendee
+	0,   // [0:110] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_cognition_memory_proto_init() }
@@ -5022,12 +4561,12 @@ func file_runtime_v1_cognition_memory_proto_init() {
 	if File_runtime_v1_cognition_memory_proto != nil {
 		return
 	}
-	file_runtime_v1_cognition_memory_proto_msgTypes[14].OneofWrappers = []any{
+	file_runtime_v1_cognition_memory_proto_msgTypes[12].OneofWrappers = []any{
 		(*CognitionMemoryMessagePart_Text)(nil),
 		(*CognitionMemoryMessagePart_Transcription)(nil),
 		(*CognitionMemoryMessagePart_Artifact)(nil),
 	}
-	file_runtime_v1_cognition_memory_proto_msgTypes[21].OneofWrappers = []any{
+	file_runtime_v1_cognition_memory_proto_msgTypes[19].OneofWrappers = []any{
 		(*CognitionMemoryCommittedEventEnvelope_MessageCommitted)(nil),
 		(*CognitionMemoryCommittedEventEnvelope_TurnTerminal)(nil),
 		(*CognitionMemoryCommittedEventEnvelope_ActivityTerminal)(nil),
@@ -5040,8 +4579,8 @@ func file_runtime_v1_cognition_memory_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_cognition_memory_proto_rawDesc), len(file_runtime_v1_cognition_memory_proto_rawDesc)),
-			NumEnums:      10,
-			NumMessages:   55,
+			NumEnums:      8,
+			NumMessages:   51,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -241,16 +241,6 @@ func (s *auditStream) SendMsg(m any) error {
 		if msg.GetTraceId() != "" {
 			s.traceID = msg.GetTraceId()
 		}
-	case *runtimev1.ArtifactChunk:
-		if usage := msg.GetUsage(); usage != nil {
-			s.usage = cloneUsage(usage)
-		}
-		if msg.GetModelResolved() != "" {
-			s.modelResolved = msg.GetModelResolved()
-		}
-		if msg.GetTraceId() != "" {
-			s.traceID = msg.GetTraceId()
-		}
 	case *runtimev1.ScenarioJobEvent:
 		if job := msg.GetJob(); job != nil {
 			if usage := job.GetUsage(); usage != nil {

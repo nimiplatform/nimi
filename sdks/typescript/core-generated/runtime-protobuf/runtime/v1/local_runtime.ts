@@ -1207,36 +1207,9 @@ export interface StartProductControlCheckSyncRequest {
 export interface GetProductControlCheckSyncRequest {
 }
 /**
- * @generated from protobuf message nimi.runtime.v1.SetProductControlFirstRunInstallLevelRequest
- */
-export interface SetProductControlFirstRunInstallLevelRequest {
-    /**
-     * @generated from protobuf field: string install_level = 1
-     */
-    installLevel: string;
-    /**
-     * @generated from protobuf field: string ai_profile_alias = 2
-     */
-    aiProfileAlias: string;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.CompleteProductControlFirstRunDeviceEnvironmentScanRequest
- */
-export interface CompleteProductControlFirstRunDeviceEnvironmentScanRequest {
-}
-/**
  * @generated from protobuf message nimi.runtime.v1.AdmitProductControlReadyForUseRequest
  */
 export interface AdmitProductControlReadyForUseRequest {
-}
-/**
- * ReconcileProductControlFirstRunSetupStateRequest is intentionally empty:
- * Runtime derives the first-run setup state from Runtime-owned materialization
- * and activation evidence, then owns the product-control record write.
- *
- * @generated from protobuf message nimi.runtime.v1.ReconcileProductControlFirstRunSetupStateRequest
- */
-export interface ReconcileProductControlFirstRunSetupStateRequest {
 }
 /**
  * A trusted Home opens the selected file and streams one bounded frame at a time.
@@ -5400,99 +5373,6 @@ class GetProductControlCheckSyncRequest$Type extends MessageType<GetProductContr
  */
 export const GetProductControlCheckSyncRequest = new GetProductControlCheckSyncRequest$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class SetProductControlFirstRunInstallLevelRequest$Type extends MessageType<SetProductControlFirstRunInstallLevelRequest> {
-    constructor() {
-        super("nimi.runtime.v1.SetProductControlFirstRunInstallLevelRequest", [
-            { no: 1, name: "install_level", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "ai_profile_alias", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<SetProductControlFirstRunInstallLevelRequest>): SetProductControlFirstRunInstallLevelRequest {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.installLevel = "";
-        message.aiProfileAlias = "";
-        if (value !== undefined)
-            reflectionMergePartial<SetProductControlFirstRunInstallLevelRequest>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SetProductControlFirstRunInstallLevelRequest): SetProductControlFirstRunInstallLevelRequest {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string install_level */ 1:
-                    message.installLevel = reader.string();
-                    break;
-                case /* string ai_profile_alias */ 2:
-                    message.aiProfileAlias = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: SetProductControlFirstRunInstallLevelRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string install_level = 1; */
-        if (message.installLevel !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.installLevel);
-        /* string ai_profile_alias = 2; */
-        if (message.aiProfileAlias !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.aiProfileAlias);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.SetProductControlFirstRunInstallLevelRequest
- */
-export const SetProductControlFirstRunInstallLevelRequest = new SetProductControlFirstRunInstallLevelRequest$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class CompleteProductControlFirstRunDeviceEnvironmentScanRequest$Type extends MessageType<CompleteProductControlFirstRunDeviceEnvironmentScanRequest> {
-    constructor() {
-        super("nimi.runtime.v1.CompleteProductControlFirstRunDeviceEnvironmentScanRequest", []);
-    }
-    create(value?: PartialMessage<CompleteProductControlFirstRunDeviceEnvironmentScanRequest>): CompleteProductControlFirstRunDeviceEnvironmentScanRequest {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        if (value !== undefined)
-            reflectionMergePartial<CompleteProductControlFirstRunDeviceEnvironmentScanRequest>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CompleteProductControlFirstRunDeviceEnvironmentScanRequest): CompleteProductControlFirstRunDeviceEnvironmentScanRequest {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: CompleteProductControlFirstRunDeviceEnvironmentScanRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.CompleteProductControlFirstRunDeviceEnvironmentScanRequest
- */
-export const CompleteProductControlFirstRunDeviceEnvironmentScanRequest = new CompleteProductControlFirstRunDeviceEnvironmentScanRequest$Type();
-// @generated message type with reflection information, may provide speed optimized methods
 class AdmitProductControlReadyForUseRequest$Type extends MessageType<AdmitProductControlReadyForUseRequest> {
     constructor() {
         super("nimi.runtime.v1.AdmitProductControlReadyForUseRequest", []);
@@ -5530,44 +5410,6 @@ class AdmitProductControlReadyForUseRequest$Type extends MessageType<AdmitProduc
  * @generated MessageType for protobuf message nimi.runtime.v1.AdmitProductControlReadyForUseRequest
  */
 export const AdmitProductControlReadyForUseRequest = new AdmitProductControlReadyForUseRequest$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class ReconcileProductControlFirstRunSetupStateRequest$Type extends MessageType<ReconcileProductControlFirstRunSetupStateRequest> {
-    constructor() {
-        super("nimi.runtime.v1.ReconcileProductControlFirstRunSetupStateRequest", []);
-    }
-    create(value?: PartialMessage<ReconcileProductControlFirstRunSetupStateRequest>): ReconcileProductControlFirstRunSetupStateRequest {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        if (value !== undefined)
-            reflectionMergePartial<ReconcileProductControlFirstRunSetupStateRequest>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ReconcileProductControlFirstRunSetupStateRequest): ReconcileProductControlFirstRunSetupStateRequest {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: ReconcileProductControlFirstRunSetupStateRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.ReconcileProductControlFirstRunSetupStateRequest
- */
-export const ReconcileProductControlFirstRunSetupStateRequest = new ReconcileProductControlFirstRunSetupStateRequest$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class ImportSelectedModelFileRequest$Type extends MessageType<ImportSelectedModelFileRequest> {
     constructor() {
