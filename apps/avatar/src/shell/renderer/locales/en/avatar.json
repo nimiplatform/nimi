@@ -100,39 +100,6 @@
         "recovery": "Restart the avatar to continue."
       }
     },
-    "creator_capabilities": {
-      "aria": "Creator package capabilities",
-      "header": "Creator capabilities",
-      "backend": "{{kind}} backend",
-      "status": {
-        "passed": "Available",
-        "unsupported": "Not confirmed",
-        "failed": "Failed"
-      },
-      "motion": {
-        "label": "Motion",
-        "proof_vrm": "{{count}} generated routes",
-        "proof_live2d": "{{count}} motion groups",
-        "proof_missing": "No supported motion route or group found"
-      },
-      "expression": {
-        "label": "Expression",
-        "proof_vrm": "Expression manager present",
-        "proof_live2d": "{{count}} expressions loaded",
-        "proof_adapter": "Adapter {{adapter}} maps expressions",
-        "proof_missing": "No expression support detected"
-      },
-      "hit_region": {
-        "label": "Hit region",
-        "proof_present": "{{strategy}}, {{width}}x{{height}} bounds",
-        "proof_missing": "No valid interaction bounds detected"
-      },
-      "lipsync": {
-        "label": "Lip sync",
-        "proof_present": "Audio profile loaded",
-        "proof_missing": "No lip-sync profile detected"
-      }
-    },
     "settings": {
       "popover_aria": "Avatar settings",
       "header": "Avatar settings",

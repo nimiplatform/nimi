@@ -100,39 +100,6 @@
         "recovery": "请重新启动伙伴形象以继续。"
       }
     },
-    "creator_capabilities": {
-      "aria": "创作者包能力",
-      "header": "创作者能力",
-      "backend": "{{kind}} 后端",
-      "status": {
-        "passed": "可用",
-        "unsupported": "尚未确认",
-        "failed": "失败"
-      },
-      "motion": {
-        "label": "动作",
-        "proof_vrm": "支持 {{count}} 条生成动作路径",
-        "proof_live2d": "{{count}} 个动作组",
-        "proof_missing": "未检测到支持的动作路径或动作组"
-      },
-      "expression": {
-        "label": "表情",
-        "proof_vrm": "表情管理器可用",
-        "proof_live2d": "已加载 {{count}} 个表情",
-        "proof_adapter": "已通过适配器 {{adapter}} 映射表情",
-        "proof_missing": "未检测到表情支持"
-      },
-      "hit_region": {
-        "label": "命中区域",
-        "proof_present": "{{strategy}}，{{width}}x{{height}} 边界",
-        "proof_missing": "未检测到有效的交互边界"
-      },
-      "lipsync": {
-        "label": "嘴型同步",
-        "proof_present": "已加载音频配置",
-        "proof_missing": "未检测到口型同步配置"
-      }
-    },
     "settings": {
       "popover_aria": "伙伴形象设置",
       "header": "伙伴形象设置",

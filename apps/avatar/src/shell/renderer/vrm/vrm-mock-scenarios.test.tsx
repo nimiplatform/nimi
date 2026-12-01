@@ -18,7 +18,7 @@
 // useFrame is mocked no-op (vrm-render-recovery-e2e.test.tsx pattern); we drive
 // the per-frame chain manually so the test stays deterministic in jsdom.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VRM } from '@pixiv/three-vrm';
 import type { Profile } from 'wlipsync';
 
@@ -33,7 +33,6 @@ import {
   AudioPipelineController,
   SYNTHETIC_AUDIO_MIME_TYPE,
   type AudioPlaybackSnapshot,
-  type BackendAudioConsumer,
   type WLipSyncSnapshot,
 } from '@nimiplatform/kit/features/avatar/headless';
 import { createVrmAudioConsumer } from './vrm-audio-consumer.js';
@@ -43,22 +42,12 @@ import {
   createMissingVrmGeneratedMotionProvider,
   createVrmGeneratedMotionRuntime,
 } from './vrm-generated-motion-runtime.js';
-import { createVrmMotionPresetRegistry } from './vrm-motion-preset-registry.js';
 import { createVrmProjectionAdapter } from './vrm-projection-adapter.js';
-import type {
-  VrmMotionPresetEntry,
-  VrmMotionPresetTable,
-} from './vrm-table-normalizers.js';
 import type { ActivityMapping } from './vrm-projection-adapter.js';
 
-// Mock `three` AnimationMixer / loop constants — same shape as
-// vrm-motion-preset-registry.test.ts so motionRegistry.loadAll +
-// play() remain deterministic without bundling the real three.js
-// AnimationMixer.
+// Mock `three` AnimationMixer / loop constants so generatedMotionRuntime
+// stays deterministic in jsdom without requiring WebGL/three mixer internals.
 const mocks = vi.hoisted(() => ({
-  clipFromVRMAnimation: vi.fn((animation: unknown, _vrm: unknown) => ({
-    __clipFor: animation,
-  })),
   createAction: () => ({
     play: vi.fn().mockReturnThis(),
     stop: vi.fn().mockReturnThis(),
@@ -67,7 +56,6 @@ const mocks = vi.hoisted(() => ({
     timeScale: 1 as number,
     loop: 0 as number,
   }),
-  loadAnimation: vi.fn(),
 }));
 
 vi.mock('three', () => ({
@@ -92,16 +80,6 @@ vi.mock('three', () => ({
   },
 }));
 
-vi.mock('./vrm-animation-loader.js', () => ({
-  clipFromVRMAnimation: mocks.clipFromVRMAnimation,
-  loadVrmAnimation: mocks.loadAnimation,
-}));
-
-beforeEach(() => {
-  mocks.clipFromVRMAnimation.mockClear();
-  mocks.loadAnimation.mockReset();
-});
-
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -109,19 +87,6 @@ afterEach(() => {
 // ────────────────────────────────────────────────────────────────────
 // Shared test fixtures.
 // ────────────────────────────────────────────────────────────────────
-
-/** Admitted preset table projection (mirrors vrm-motion-presets.yaml). */
-function makeMotionTable(): VrmMotionPresetTable {
-  return {
-    builtinDir: 'apps/avatar/assets/vrm-motion-presets',
-    presets: [
-      { id: 'idle_subtle', file: 'idle_subtle.vrma', loop: true, license: 'MIT', source: 'internal' },
-      { id: 'listen_lean', file: 'listen_lean.vrma', loop: true, license: 'internal', source: 'internal' },
-      { id: 'nod_yes', file: 'nod_yes.vrma', loop: false, license: 'internal', source: 'internal' },
-      { id: 'shake_no', file: 'shake_no.vrma', loop: false, license: 'internal', source: 'internal' },
-    ],
-  };
-}
 
 /** Subset of vrm-emote-states.yaml for the emote-cycle scenario. Cap
  *  invariant: each non-`neutral` primary expression weight ≤ 0.8. */
@@ -154,18 +119,7 @@ function makeEmoteTable(): VrmEmoteTable {
   };
 }
 
-/** D plan: only `idle_subtle.vrma` is admitted. The fetcher resolves
- *  idle_subtle and rejects everything else with `null` (animation_load_failed). */
-function partialAssetFetcher(): (url: string) => Promise<unknown | null> {
-  return async (url: string) => {
-    if (url.includes('idle_subtle')) {
-      return { __mockAnimation: 'idle_subtle' };
-    }
-    return null;
-  };
-}
-
-/** Fake VRM stub — the registry only reads `vrm.scene` (mixer root) and
+/** Fake VRM stub — the motion runtime reads `vrm.scene` (mixer root) and
  *  the emote state reads `vrm.expressionManager.setValue`. */
 function makeFakeVrm(setValueSpy?: ReturnType<typeof vi.fn>): VRM {
   return {
@@ -389,17 +343,6 @@ describe('chunk 3-E scenario JSON files (fixture sanity)', () => {
 // ────────────────────────────────────────────────────────────────────
 
 describe('scenario vrm-listening (chunk 3-E)', () => {
-  it('motionRegistry.loadAll yields loaded_ids=[idle_subtle], failed_ids contains listen_lean', async () => {
-    mocks.loadAnimation.mockImplementation(partialAssetFetcher());
-    const registry = createVrmMotionPresetRegistry({ table: makeMotionTable() });
-    const result = await registry.loadAll({ vrm: makeFakeVrm() });
-    expect(result.loadedIds).toEqual(['idle_subtle']);
-    const failedById = new Map(result.failedIds.map((f) => [f.id, f.reason]));
-    expect(failedById.get('listen_lean')).toBe('animation_load_failed');
-    expect(failedById.get('nod_yes')).toBe('animation_load_failed');
-    expect(failedById.get('shake_no')).toBe('animation_load_failed');
-  });
-
   it('fixture applyActivity drive routes to expected generatedMotionRuntime.play result', async () => {
     const vrm = makeFakeVrm();
     const generatedMotionRuntime = createVrmGeneratedMotionRuntime(
@@ -467,35 +410,6 @@ describe('scenario vrm-thinking (chunk 3-E)', () => {
     expect(result.reason).toBe(readString(expected, 'reason'));
     const snapshot = expectedDetails(thinkingScenario, 'generated_motion_snapshot');
     expect(generatedMotionRuntime.snapshot().activeRouteId).toBe(snapshot.activeRouteId);
-  });
-});
-
-// ────────────────────────────────────────────────────────────────────
-// Scenario 3: vrm-context-lost — expected evidence is fixture-owned.
-// ────────────────────────────────────────────────────────────────────
-
-describe('scenario vrm-context-lost (chunk 3-E)', () => {
-  it('expected block contains recovery and second-loss fail-closed evidence', () => {
-    const expected = expectedEntries(contextLostScenario);
-    expect(expected).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          kind: 'render_recovery_evidence',
-          details: expect.objectContaining({ kind: 'context_lost' }),
-        }),
-        expect.objectContaining({
-          kind: 'render_recovery_evidence',
-          details: expect.objectContaining({ kind: 'context_restored' }),
-        }),
-        expect.objectContaining({
-          kind: 'render_recovery_evidence',
-          details: expect.objectContaining({
-            kind: 'failed_closed',
-            reason: 'context_lost_twice',
-          }),
-        }),
-      ]),
-    );
   });
 });
 
@@ -657,7 +571,6 @@ describe('scenario vrm-speaking-silent-audio (chunk 3-E)', () => {
 
 describe('scenario vrm-emote-cycle (chunk 3-E)', () => {
   it('sequential applyEmotion updates emoteState.snapshot().activeEmote in order', async () => {
-    mocks.loadAnimation.mockImplementation(partialAssetFetcher());
     const vrm = makeFakeVrm();
     const generatedMotionRuntime = createVrmGeneratedMotionRuntime(
       createMissingVrmGeneratedMotionProvider(),

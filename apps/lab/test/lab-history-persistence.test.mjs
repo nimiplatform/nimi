@@ -44,9 +44,6 @@ const i18nModuleUrl=`data:text/javascript;base64,${Buffer.from(`
  export function t(key,args={}) { const text=key.split('.').reduce((value,part)=>value?.[part],messages); if(typeof text!=='string')throw Error('Missing test translation '+key);return text.replace(/{{(\\w+)}}/g,(_,name)=>String(args[name])); }
 `).toString('base64')}`;
 
-const standardStorageModuleUrl = compileModule('src/lab/lab-standard-storage.ts', [
-  ['../shell/local-app-runtime-platform.js', clientModuleUrl],
-]);
 const separationRequestModuleUrl = compileModule('src/ai-studio-core/audio-separation-request.ts', []);
 const managedReferencesModuleUrl = compileModule('src/ai-studio-core/managed-result-references.ts', []);
 const historyPolicyModuleUrl = compileModule('src/ai-studio-core/history-policy.ts', [
@@ -58,18 +55,15 @@ const historyPolicyModuleUrl = compileModule('src/ai-studio-core/history-policy.
 const historyStorageModuleUrl = compileModule('src/lab/lab-history-storage.ts', [
   ['../shell/i18n/index.js', i18nModuleUrl],
   ['../ai-studio-core/history-policy.js', historyPolicyModuleUrl],
-  ['./lab-standard-storage.js', standardStorageModuleUrl],
   ['../shell/local-app-runtime-platform.js', clientModuleUrl],
   ['@nimiplatform/kit/core/app-record-storage', import.meta.resolve('@nimiplatform/kit/core/app-record-storage')],
 ]);
 const imageHistoryModuleUrl = compileModule('src/lab/lab-image-history.ts', [
   ['@nimiplatform/sdk/types', jsonTypesModuleUrl],
-  ['./lab-standard-storage.js', standardStorageModuleUrl],
   ['../shell/local-app-runtime-platform.js', clientModuleUrl],
   ['@nimiplatform/kit/core/app-record-storage', import.meta.resolve('@nimiplatform/kit/core/app-record-storage')],
   ['./lab-history-storage.js', historyStorageModuleUrl],
 ]);
-const standardStorageModule = await import(standardStorageModuleUrl);
 const historyPolicyModule = await import(historyPolicyModuleUrl);
 const historyStorageModule = await import(historyStorageModuleUrl);
 const imageHistoryModule = await import(imageHistoryModuleUrl);
@@ -346,29 +340,6 @@ function assertNoUndefined(value, path = '$') {
     Object.entries(value).forEach(([key, entry]) => assertNoUndefined(entry, `${path}.${key}`));
   }
 }
-
-test('standard storage normalizes optional object fields without weakening JSON validation', () => {
-  const normalized = standardStorageModule.normalizeLabStandardStorageJsonValue({
-    kept: true,
-    omitted: undefined,
-    nested: { value: 'ready', traceId: undefined },
-  });
-  assert.deepEqual(normalized, { kept: true, nested: { value: 'ready' } });
-  assert.throws(
-    () => standardStorageModule.normalizeLabStandardStorageJsonValue([undefined]),
-    /contains undefined in an array/u,
-  );
-  assert.throws(
-    () => standardStorageModule.normalizeLabStandardStorageJsonValue({ value: Number.POSITIVE_INFINITY }),
-    /non-finite number/u,
-  );
-  const cyclic = {};
-  cyclic.self = cyclic;
-  assert.throws(
-    () => standardStorageModule.normalizeLabStandardStorageJsonValue(cyclic),
-    /contains a cycle/u,
-  );
-});
 
 test('run history persists optional snapshots, reloads them, and retries idempotently', async () => {
   const storage = createStorageClient();
