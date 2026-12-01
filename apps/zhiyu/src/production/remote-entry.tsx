@@ -13,7 +13,7 @@ import '../renderer/styles.css';
 
 export { ZhiyuRemoteShell } from './remote-shell.js';
 
-export function mountZhiyuRemote(session: NimiAppSession, title: string) {
+export function mountZhiyuRemote(session: NimiAppSession, title: string, web = false) {
   setZhiyuRemoteRuntime(null);
   const off = session.subscribe(() => {
     const state = session.getSnapshot();
@@ -52,7 +52,7 @@ export function mountZhiyuRemote(session: NimiAppSession, title: string) {
           <NimiMotionProvider>
             <TooltipProvider>
               <NimiAppSessionProvider session={session}>
-                <ZhiyuRemoteShell host={rendererHost.facade} title={title} />
+                <ZhiyuRemoteShell host={rendererHost.facade} title={title} web={web} />
               </NimiAppSessionProvider>
             </TooltipProvider>
           </NimiMotionProvider>

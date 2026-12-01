@@ -29,7 +29,7 @@ export default defineConfig(({ command, mode }) => {
     });
   }
   if (mode !== 'web' && mode !== 'web-release') return nativeConfig;
-  const web = nimiWebViteConfig({ root: __dirname, env: { ...loadEnv(mode, __dirname, ''), ...process.env }, serve: command === 'serve', release: mode === 'web-release' });
+  const web = nimiWebViteConfig({ root: __dirname, env: { ...loadEnv(mode, __dirname, ''), ...process.env }, serve: command === 'serve', release: mode === 'web-release', credentialMode: 'same-origin-cookie' });
   return mergeConfig(nativeConfig, {
     ...web,
     plugins: [...(web.plugins || []),

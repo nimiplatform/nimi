@@ -1,4 +1,5 @@
 import { useZhiyuConversationReadReceipts, ZhiyuConversationReadReceipt } from './ZhiyuConversationReadReceipts';
+import { useZhiyuTransportConnected } from '../../production/transport-context.js';
 import { agentConfigurationErrorMessage } from './agent-configuration-error';
 import { useNimiNavigationSnapshot } from '@nimiplatform/kit/ui/app-chrome';
 import { useZhiyuNavigationOwner, type ZhiyuDestination } from '../app/navigation.js';
@@ -168,7 +169,8 @@ export function ZhiyuAgentChatSurface({
   onDesktopOpenSelectPartner,
   onAvatarLaunch,
 }: ZhiyuAgentChatSurfaceProps) {
-  const boundClient = useMemo(() => getZhiyuLocalAppClient(), []);
+  const transportConnected = useZhiyuTransportConnected();
+  const boundClient = useMemo(() => (transportConnected ? getZhiyuLocalAppClient() : null), [transportConnected]);
   const reducedMotion = useNimiReducedMotion();
   const drawerBackdropMotion = useMemo(
     () => nimiOverlayBackdropMotion({ reducedMotion }),
@@ -182,7 +184,10 @@ export function ZhiyuAgentChatSurface({
   const hasCurrentPartner = evidence.localAgent.ready;
   const hasLocalPartners = evidence.inventory.localAgents.length > 0;
   const primaryPartnerName = currentPartnerName;
-  const readIntroduction = useCallback<NimiLocalAppAgentIntroductionClient['getIntroduction']>(request => boundClient.agents.getIntroduction(request), []);
+  const readIntroduction = useCallback<NimiLocalAppAgentIntroductionClient['getIntroduction']>(
+    request => (boundClient ?? getZhiyuLocalAppClient()).agents.getIntroduction(request),
+    [boundClient],
+  );
   const { introduction, unavailable: introductionUnavailable, retry: retryIntroduction } = useAgentIntroduction({ agentHandle: hasCurrentPartner ? evidence.localAgent.agentHandle : null, getIntroduction: readIntroduction });
   const emptyTitle = hasCurrentPartner
     ? '开始一段对话'
@@ -230,7 +235,7 @@ export function ZhiyuAgentChatSurface({
     || Boolean(evidence.chat.textTurnId) || connectionStatus !== 'ready' || submitting || Boolean(pendingSubmission);
   const composerKey = `${evidence.conversation.agentHandle ?? ''}|${evidence.conversation.conversationAnchorId ?? ''}`;
   const interactionScope = `${evidence.auth.accountId ?? ''}:${evidence.auth.ready}:${composerKey}`;
-  const readReceipts = useZhiyuConversationReadReceipts(interactionScope, evidence.auth.ready && !accessDenied ? evidence.conversation.agentHandle : null);
+  const readReceipts = useZhiyuConversationReadReceipts(interactionScope, transportConnected && evidence.auth.ready && !accessDenied ? evidence.conversation.agentHandle : null);
   const messageCopy = useMemo(() => getMessageInteractionCopy('zh-CN'), []);
   const playback = useLocalAppConversationPlayback({
     agentHandle: evidence.auth.ready && !accessDenied ? evidence.conversation.agentHandle : null,
@@ -406,13 +411,16 @@ export function ZhiyuAgentChatSurface({
 	voiceTranscriptionAbortRef.current = null;
 	setVoiceError(null);
   }, [evidence.conversation.agentHandle, evidence.conversation.conversationAnchorId]);
-  const voiceState = onTranscribeVoice
+  const voiceState = transportConnected
+    && onTranscribeVoice
     && typeof navigator !== 'undefined'
     && Boolean(navigator.mediaDevices?.getUserMedia)
     && typeof MediaRecorder !== 'undefined'
     ? { status: voiceStatus, onToggle: toggleVoiceCapture, onCancel: cancelVoiceCapture }
     : undefined;
-  const chatRuntimeHint = submitting
+  const chatRuntimeHint = !transportConnected
+    ? '主电脑暂时断开，草稿已保留，恢复连接后可继续发送。'
+    : submitting
     ? '正在提交消息，请稍候。'
     : pendingSubmission ? null
     : isZhiyuAgentBusyReason(evidence.chat.reasonCode)
@@ -441,6 +449,7 @@ export function ZhiyuAgentChatSurface({
         data-zhiyu-chat-stop-action="true"
         data-zhiyu-agent-chat-stop-state="available"
         aria-label="停止当前回复"
+        disabled={!transportConnected}
         onClick={onStopChat}
       >
         <X size={16} aria-hidden="true" />
@@ -497,7 +506,7 @@ export function ZhiyuAgentChatSurface({
         onOpenAgentCenter={() => openPanel('ai-config')} /> : null}
       {evidence.chat.regenerateTurnId && !pendingSubmission ? (
         <div className="flex justify-center pt-1">
-          <button type="button" className="px-3.5 py-1.5" disabled={submitting} onClick={onRegenerate}>重新回答原问题</button>
+          <button type="button" className="px-3.5 py-1.5" disabled={!transportConnected || submitting} onClick={onRegenerate}>重新回答原问题</button>
         </div>
       ) : null}
       {evidence.chat.state === 'failed' ? (
@@ -823,7 +832,7 @@ export function ZhiyuAgentChatSurface({
                 text={draft}
                 onTextChange={onDraftChange}
                 disabled={chatDisabled}
-                submitDisabled={quote.state.status !== 'empty' && quote.state.status !== 'ready'}
+                submitDisabled={!transportConnected || (quote.state.status !== 'empty' && quote.state.status !== 'ready')}
                 quoteSlot={<LocalAppConversationQuotePreview quote={quote} copy={messageCopy} onReturnToComposer={() => composerRootRef.current?.querySelector('textarea')?.focus()} />}
                 placeholder={hasCurrentPartner ? `和 ${currentPartnerName} 聊点什么...` : hasLocalPartners ? '先选择本地伙伴...' : '添加本地伙伴后开始聊天...'}
                 runtimeHint={chatRuntimeHint}

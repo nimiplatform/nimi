@@ -53,13 +53,13 @@ export function useConversationReadReceipts({ scopeKey, agentHandle, activity, l
 }
 
 export function useZhiyuConversationReadReceipts(scopeKey: string, agentHandle: string | null) {
-  const boundClient = useMemo(() => getZhiyuLocalAppClient(), []);
+  const boundClient = useMemo(() => (agentHandle ? getZhiyuLocalAppClient() : null), [scopeKey, agentHandle]);
   const activity = useMemo<ReadClient>(() => ({
-    list: input => boundClient.activity.list(input),
-    subscribe: input => boundClient.activity.subscribe(input),
-    markRead: input => boundClient.activity.markRead(input),
-  }), []);
-  const listReferences = useCallback(() => boundClient.agents.listReferences(), []);
+    list: input => (boundClient ?? getZhiyuLocalAppClient()).activity.list(input),
+    subscribe: input => (boundClient ?? getZhiyuLocalAppClient()).activity.subscribe(input),
+    markRead: input => (boundClient ?? getZhiyuLocalAppClient()).activity.markRead(input),
+  }), [boundClient]);
+  const listReferences = useCallback(() => (boundClient ?? getZhiyuLocalAppClient()).agents.listReferences(), [boundClient]);
   return useConversationReadReceipts({ scopeKey, agentHandle, activity, listReferences });
 }
 

@@ -1,4 +1,5 @@
 import { ZhiyuCharacterDiscovery, type ZhiyuCharacterCache } from '../discovery/ZhiyuCharacterDiscovery.js';
+import { useZhiyuTransportConnected } from '../../production/transport-context.js';
 import type { ZhiyuConversationOpenRequest } from './conversation-open.js';
 import { logRendererEvent } from '@nimiplatform/kit/telemetry';
 import { useNimiNavigationSnapshot } from '@nimiplatform/kit/ui/app-chrome';
@@ -49,6 +50,7 @@ const readNoAgentCenterSnapshot = () => null;
 
 export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRendererBindings }) {
   const { bindings } = props;
+  const transportConnected = useZhiyuTransportConnected();
   const [evidence, setEvidence] = useState<ZhiyuEvidence>(() => createInitialZhiyuEvidence());
   const owner = useZhiyuNavigationOwner();
   const { navigation } = owner;
@@ -133,10 +135,11 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     onAccessDenied: markAccessDenied,
     onError: error => logRendererEvent({ level: 'warn', area: 'zhiyu-chat', message: 'quotation-failed', details: extractNimiErrorFields(error) }),
   });
+  const draftClient = useCallback(() => bindings.app.commands.draftClient(), [bindings, transportConnected]);
   const persistence = useAgentComposerPersistence({ scopeKey, agentHandle: evidence.conversation.agentHandle ?? '',
-    client: bindings.app.commands.draftClient, draft: composerDraft, subscribe: composerDraft.subscribe,
+    client: draftClient, draft: composerDraft, subscribe: composerDraft.subscribe,
     quoteDraft: quote.draftRef, subscribeQuote: quote.subscribe,
-    isCurrent: () => currentScope.current === scopeKey && evidence.conversation.ready,
+    isCurrent: () => transportConnected && currentScope.current === scopeKey && evidence.conversation.ready,
     onRestored: () => setDraft(composerDraft.current),
   });
   useEffect(() => {
@@ -342,6 +345,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
   }, [bindings, renderEvidence]);
 
   useEffect(() => {
+    if (!transportConnected) return;
     let active = true;
     const entry = navigation.getSnapshot();
     const isCurrent = () => active && navigation.getSnapshot().generation === entry.generation && navigation.getSnapshot().current.key === entry.current.key;
@@ -373,9 +377,10 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     return () => {
       active = false;
     };
-  }, [bindings, navigation, selectedAgentHandle, destination.conversationAnchorId, snapshot.current.key, snapshot.generation, selectedLocalAgentRefreshKey]);
+  }, [transportConnected, bindings, navigation, selectedAgentHandle, destination.conversationAnchorId, snapshot.current.key, snapshot.generation, selectedLocalAgentRefreshKey]);
 
   useEffect(() => {
+    if (!transportConnected) return undefined;
     let active = true;
     let inFlight = false;
     const refreshAgentInventory = async () => {
@@ -405,12 +410,12 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
       window.clearInterval(interval);
       window.removeEventListener('focus', handleWindowFocus);
     };
-  }, [agentCenterSession, bindings]);
+  }, [transportConnected, agentCenterSession, bindings]);
 
   useEffect(() => {
     const agentHandle = renderEvidence.conversation.agentHandle;
     const conversationAnchorId = renderEvidence.conversation.conversationAnchorId;
-    if (!renderEvidence.conversation.ready || !agentHandle || !conversationAnchorId) {
+    if (!transportConnected || !renderEvidence.conversation.ready || !agentHandle || !conversationAnchorId) {
       return undefined;
     }
     const observation = bindings.app.events.subscribeConversation({
@@ -425,7 +430,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     });
     observationRef.current = observation;
     return () => { observation.close(); if (observationRef.current === observation) observationRef.current = null; };
-  }, [bindings, renderEvidence.conversation.ready, renderEvidence.conversation.agentHandle, renderEvidence.conversation.conversationAnchorId, markAccessDenied]);
+  }, [transportConnected, bindings, renderEvidence.conversation.ready, renderEvidence.conversation.agentHandle, renderEvidence.conversation.conversationAnchorId, markAccessDenied]);
 
   const product = useMemo(() => projectZhiyuHomeProductState(renderEvidence), [renderEvidence]);
   const avatarLaunchAction = useMemo(() => projectZhiyuAvatarLaunchAction(renderEvidence), [renderEvidence]);
@@ -454,11 +459,11 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     ? pendingResourcePackPlacement.placementKey
     : null;
 
-  const submitEnabled = connectionStatus === 'ready' && !submitting && !persistence.submission && isZhiyuDirectLocalAppSubmitEnabled({ evidence: renderEvidence, draft });
+  const submitEnabled = transportConnected && connectionStatus === 'ready' && !submitting && !persistence.submission && isZhiyuDirectLocalAppSubmitEnabled({ evidence: renderEvidence, draft });
   const composerState = evidence.chat.textTurnId || submitting ? 'submitting' : submitEnabled ? 'ready' : 'blocked';
 
   async function submitPending(submission: AgentPendingSubmission) {
-    if (submissionBusy.current === currentScope.current) return;
+    if (!transportConnected || submissionBusy.current === currentScope.current) return;
     const scope = currentScope.current;
     const agentHandle = evidence.conversation.agentHandle;
     if (!agentHandle || submission.conversationAnchorId !== evidence.conversation.conversationAnchorId) return;
@@ -507,6 +512,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
   }
 
   async function handleSubmit(textInput: string, attachment?: ZhiyuRuntimeAgentChatAttachment, retryOfTurnId?: string, captured?: ZhiyuConversationSubmitIntent) {
+    if (!transportConnected) throw new Error('主电脑暂时未连接，草稿已保留，恢复连接后可继续发送。');
     const intent = retryOfTurnId ? null : captured ?? captureSubmitIntent(textInput);
     if (intent && currentScope.current !== intent.scopeKey) throw new Error('当前会话已变化，原输入未发送。');
     const quoteInput = intent?.quote ?? null;
@@ -549,6 +555,7 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
   }
 
   async function handleStopChat() {
+    if (!transportConnected) return;
     const agentHandle = evidence.conversation.agentHandle;
     const conversationAnchorId = evidence.conversation.conversationAnchorId;
     const expectedTurnId = evidence.chat.textTurnId;
@@ -656,9 +663,9 @@ export function ZhiyuCanonicalApp(props: { readonly bindings: ZhiyuCanonicalRend
     />
     <ZhiyuAgentChatSurface
       onDiscover={() => void navigation.push({ id: 'discover', agentHandle: destination.agentHandle, conversationAnchorId: destination.conversationAnchorId, query: '' })}
-      discovery={destination.id === 'discover' ? <ZhiyuCharacterDiscovery client={bindings.app.commands.characters()} cache={characterCache} inventoryKey={characterInventoryKey} query={destination.query ?? ''} selectedKey={destination.sourceKey}
-        onSearch={query => void navigation.replace({ ...destination, query, sourceKey: undefined })}
-        onSelect={sourceKey => void navigation.push({ ...destination, sourceKey })}
+      discovery={destination.id === 'discover' ? <ZhiyuCharacterDiscovery key={JSON.stringify(destination.sourceRef) ?? 'catalog'} client={bindings.app.commands.characters()} cache={characterCache} inventoryKey={characterInventoryKey} query={destination.query ?? ''} selectedKey={destination.sourceKey} sourceRef={destination.sourceRef}
+        onSearch={query => void navigation.replace({ ...destination, query, sourceKey: undefined, sourceRef: undefined })}
+        onSelect={sourceKey => void navigation.push({ ...destination, sourceKey, sourceRef: undefined })}
         onPartner={partner => handleSelectLocalAgent(partner.agentHandle)}
         onBack={() => void navigation.push({ id: 'partner', agentHandle: destination.agentHandle, conversationAnchorId: destination.conversationAnchorId })}
         openWorld={bindings.app.commands.openDesktopWorld} /> : undefined}

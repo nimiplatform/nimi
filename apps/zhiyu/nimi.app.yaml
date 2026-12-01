@@ -93,8 +93,8 @@ local_development:
     client_id: ''
     command: pnpm run dev:web-renderer
     local:
-      origin: https://127.0.0.1:4472
-      redirect_uri: https://127.0.0.1:4472/
+      origin: https://zhiyu.localhost:4472
+      redirect_uri: https://zhiyu.localhost:4472/
       client_id: nimi.zhiyu.web.dev
       realm_environment_id: dev
       realm_url: http://127.0.0.1:3002

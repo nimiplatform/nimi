@@ -205,6 +205,81 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
       assert.ok(document.querySelector('[data-zhiyu-unified-chrome="true"]'), 'connected view renders unified top chrome');
       assert.equal(document.querySelectorAll('header').length, 1, 'connected remote view never stacks duplicate <header> bars');
       assert.ok(document.querySelector('.zhiyu-top-chrome__trailing')?.textContent?.includes('Tester'), 'account control lives inside unified chrome trailing slot');
+
+      const { useZhiyuTransportConnected } = await import('../src/production/transport-context.ts');
+      const { useZhiyuNavigationOwner } = await import('../src/shell/app/navigation.tsx');
+      const ref = { kind: 'personaCharacter', id: 'a', worldId: 'world', ownerAccountId: 'author', sourceHash: 'b'.repeat(64) };
+      dom.window.history.replaceState(null, '', '/#' + new URLSearchParams({ sourceRef: JSON.stringify(ref) }));
+      let owner, mounts = 0, disposals = 0;
+      function CurrentSurface() {
+        const transportConnected = useZhiyuTransportConnected();
+        owner = useZhiyuNavigationOwner();
+        const [draft, setDraft] = React.useState('');
+        React.useEffect(() => { mounts++; return () => { disposals++; }; }, []);
+        return React.createElement('div', { 'data-transport-connected': String(transportConnected) },
+          React.createElement('textarea', { value: draft, onChange: e => setDraft(e.target.value) }),
+          React.createElement('button', { type: 'button', disabled: !transportConnected }, '发送'),
+        );
+      }
+      const webSession = { ...session, officialWebBaseUrl: 'https://nimi.ai' };
+      const scope = snapshot.runtime.scope;
+      const transition = next => act(async () => { snapshot = next; for (const notify of [...sessionListeners]) notify(); });
+      // Signed-in before first webView: shows NimiConnectionDock pre-view fallback and introductionUrl link.
+      snapshot = { ...snapshot, runtime: { status: 'disconnected' }, webView: null };
+      await act(async () => {
+        reactRoot.render(React.createElement(NimiMotionProvider, { reducedMotion: 'always' },
+          React.createElement(TooltipProvider, null, React.createElement(NimiAppSessionProvider, { session: webSession },
+            React.createElement(ZhiyuRemoteShell, { host: rendererHost.facade, title: '织羽网页版', web: true,
+              renderSurface: React.createElement(CurrentSurface) })))));
+      });
+      assert.ok(document.querySelector('[data-connection-status="disconnected"]'), 'pre-view signed-in Web gate renders NimiConnectionDock trigger');
+      assert.ok([...document.querySelectorAll('a')].some(a => a.href === 'https://nimi.ai/apps/zhiyu?from=zhiyu'), 'Web gate links to /apps/zhiyu?from=zhiyu');
+
+      // Connected webView consumes #sourceRef= and clears it from window.location.hash.
+      await transition({ ...snapshot, runtime: { status: 'connected', scope }, webView: { viewKey: 'verified-context', scope } });
+      assert.deepEqual(owner.navigation.getSnapshot().current.destination.sourceRef, ref);
+      assert.equal(dom.window.location.hash, '', '#sourceRef= hash is cleared once consumed');
+      assert.equal(mounts, 1);
+      assert.equal(disposals, 0);
+      const textarea = document.querySelector('textarea');
+      const setNativeValue = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value').set;
+      await act(async () => {
+        setNativeValue.call(textarea, 'my unsent draft');
+        textarea.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+      });
+      assert.equal(textarea.value, 'my unsent draft');
+
+      // Transient disconnect: real surface stays mounted (0 disposals), textarea stays editable, send button disables.
+      await transition({ ...snapshot, runtime: { status: 'recovering' }, webView: { viewKey: 'verified-context', scope: null } });
+      assert.equal(disposals, 0, 'transient disconnect must NOT unmount/dispose the live surface');
+      assert.equal(document.querySelector('textarea'), textarea, 'same textarea DOM element stays mounted');
+      assert.equal(textarea.disabled, false, 'draft textarea remains editable while disconnected');
+      assert.equal(textarea.value, 'my unsent draft');
+      assert.equal(document.querySelector('[data-transport-connected="false"] button').disabled, true, 'send disabled while disconnected');
+
+      // Reconnect on same viewKey: surface stays mounted, draft preserved, send re-enabled.
+      const fresh = { ...scope, viewKey: 'rt-2', signal: new AbortController().signal };
+      await transition({ ...snapshot, runtime: { status: 'connected', scope: fresh }, webView: { viewKey: 'verified-context', scope: fresh } });
+      assert.equal(mounts, 1);
+      assert.equal(disposals, 0);
+      assert.equal(document.querySelector('textarea').value, 'my unsent draft');
+      assert.equal(document.querySelector('[data-transport-connected="true"] button').disabled, false, 'send re-enables on reconnect');
+
+      // Hard viewKey change (account switch): strictly disposes old surface and does not hijack back to consumed #sourceRef=.
+      await transition({ ...snapshot, webView: { viewKey: 'other-account-context', scope: fresh } });
+      assert.equal(disposals, 1, 'hard viewKey change strictly disposes previous view');
+      assert.equal(mounts, 2);
+      assert.equal(document.querySelector('textarea').value, '');
+      assert.equal(owner.navigation.getSnapshot().current.destination.id, 'partner', 'cleared hash does not hijack next account navigation');
+
+      // Invalid #sourceRef= hash clears when dismissed.
+      dom.window.history.replaceState(null, '', '/#sourceRef=%7B');
+      await transition({ ...snapshot, webView: { viewKey: 'invalid-hash-context', scope: fresh } });
+      assert.ok(document.body.textContent.includes('此角色链接无效'));
+      const continueBtn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('继续使用织羽'));
+      await act(async () => { continueBtn.click(); });
+      assert.equal(dom.window.location.hash, '', 'dismissing invalid handoff clears #sourceRef= from hash');
+      dom.window.history.replaceState(null, '', '/');
     });
 
     await t.test('RightAgentPanel floating drawer dismisses on Escape unless an inner modal dialog is open', async () => {

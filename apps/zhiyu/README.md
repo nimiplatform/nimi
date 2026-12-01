@@ -12,10 +12,12 @@
 
 ## Web 开发
 
+从 Home 打开的角色链接在 URL 片段 `#sourceRef=…` 携带公开的角色来源。织羽登录并连接主电脑后，通过 `agent.acquire` 对应的 SDK 精确查询核对来源与本机伙伴。打开链接只读资料，成为伙伴或进入对话均由用户显式选择。
+
 开发前需准备 Node/pnpm、版本匹配的 SDK/Kit/App Tools 以及已安装的 Nimi。常规开发默认连接官方 Realm：在 `local_development.web` 中填入实际获准的 HTTPS origin、回调地址和 client_id，再运行 `pnpm dev:web`（初始空值表示尚未配置，不得借用官方 manager 身份）。主机上的 Nimi Home 需已登录、开启远程接入并准备好伙伴；浏览器所在设备无需安装 Runtime。如需显式本地联调，使用以下 local 配置：
 
 - App：`nimi.zhiyu`；客户端：`nimi.zhiyu.web.dev`。
-- 来源：`https://127.0.0.1:4472`；回调：同来源 `/`。
+- 本地来源为 `https://zhiyu.localhost:4472`，回调为同来源 `/`。使用包含该主机名的浏览器受信任证书，并为此精确来源登记本地 Realm 客户端。织羽通过自己的主机名隔离应用会话 Cookie。
 - 环境与本地服务地址位于 `nimi.app.yaml` 的 `local_development.web.local`；启动使用 `pnpm dev:web -- --realm local`。
 
 新来源需经 Registry 接纳并在主机 Home 确认一次；原来源在正常重连、开发重启或包更新时会复用既有许可。更改域名或回调地址即视为新来源，不能沿用旧来源的接纳状态。

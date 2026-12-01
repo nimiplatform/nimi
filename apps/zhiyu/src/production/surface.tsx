@@ -1,26 +1,51 @@
 import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { NimiRendererHostFacadeV1, NimiRendererHostMethodMap } from '@nimiplatform/kit/shell/renderer/host';
 import { NimiToaster } from '@nimiplatform/kit/ui';
 import { NimiAppChrome } from '@nimiplatform/kit/ui/app-chrome';
 import type { NimiAppCommand } from '@nimiplatform/kit/core/app-commands';
 import { zhiyuCanonicalRendererFactory } from '../renderer/factory.js';
 import { createZhiyuProductionBindings } from './renderer-bindings.js';
+import { ZhiyuTransportConnectedContext } from './transport-context.js';
 import { useZhiyuNavigationOwner } from '../shell/app/navigation.js';
 import appPackage from '../../package.json';
 
-function ZhiyuProductionSurface({ host, client }: { host: NimiRendererHostFacadeV1<NimiRendererHostMethodMap>; client?: NimiAppRuntimeClient }) {
-  const [canonical, setCanonical] = useState<ReturnType<
-    typeof zhiyuCanonicalRendererFactory.createInstance
-  > | null>(null);
+type CanonicalInstance = ReturnType<typeof zhiyuCanonicalRendererFactory.createInstance>;
+
+function ZhiyuProductionSurface({
+  host,
+  client,
+}: {
+  host: NimiRendererHostFacadeV1<NimiRendererHostMethodMap>;
+  client?: NimiAppRuntimeClient | null;
+}) {
+  const [canonical, setCanonical] = useState<CanonicalInstance | null>(null);
+  const committedRef = useRef<CanonicalInstance | null>(null);
+  committedRef.current = canonical;
+
   useEffect(() => {
+    // Keep the live surface mounted across transient Web disconnects (`client === null`)
+    // so styled messages, quotes, scroll position, and editable drafts stay intact.
+    if (client === null) return;
     const instance = zhiyuCanonicalRendererFactory.createInstance(
       createZhiyuProductionBindings(host, { client }),
     );
     setCanonical(instance);
-    return () => instance.dispose();
+    return () => {
+      if (committedRef.current !== instance) instance.dispose();
+    };
   }, [host, client]);
-  return canonical?.surfaces.main.render() ?? null;
+
+  useEffect(() => {
+    if (!canonical) return;
+    return () => canonical.dispose();
+  }, [canonical]);
+
+  return (
+    <ZhiyuTransportConnectedContext.Provider value={client !== null}>
+      {canonical?.surfaces.main.render() ?? null}
+    </ZhiyuTransportConnectedContext.Provider>
+  );
 }
 
 export function ZhiyuFrame({
@@ -31,7 +56,7 @@ export function ZhiyuFrame({
   chromeTrailing,
   children,
 }: {
-  client: NimiAppRuntimeClient;
+  client?: NimiAppRuntimeClient | null;
   host: NimiRendererHostFacadeV1<NimiRendererHostMethodMap>;
   commands?: readonly NimiAppCommand[];
   appName?: string;
@@ -59,7 +84,13 @@ export function ZhiyuFrame({
         </div>
       ) : chrome}
       <div className="min-h-0 flex-1 overflow-hidden">
-        {children ?? <ZhiyuProductionSurface host={host} client={client} />}
+        {children !== undefined ? (
+          <ZhiyuTransportConnectedContext.Provider value={client !== null}>
+            {children}
+          </ZhiyuTransportConnectedContext.Provider>
+        ) : (
+          <ZhiyuProductionSurface host={host} client={client} />
+        )}
       </div>
       <NimiToaster dismissLabel="关闭" />
     </div>
