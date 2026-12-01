@@ -168,7 +168,7 @@ async function browserCoordination(request, path, site, realm, env) {
     if (path === contextPath && expected === null) return invalidContext(false);
     return json({ reasonCode: 'RUNTIME_CLIENT_CONTEXT_MISMATCH' }, 409);
   }
-  if (!current) return invalidContext(hasRaw);
+  if (!current) return invalidContext(hasRaw && expected === null);
   headers.set('authorization', 'Bearer ' + current.token);
   if (expected === null && path !== contextPath) return reject('Expected context is required', 400);
   if (expected !== null && expected !== current.id) return json({ reasonCode: 'RUNTIME_CLIENT_CONTEXT_MISMATCH' }, 409);
@@ -178,12 +178,14 @@ async function browserCoordination(request, path, site, realm, env) {
   }
   if (path === contextPath) {
     const context = await readContext(realm, headers, site, env);
-    if (context instanceof Response) return attachClearIfConfirmedInvalid(context);
-    if (current.id !== context.contextId || current.clientId !== context.clientId) return invalidContext(true);
+    if (context instanceof Response) {
+      return expected === null ? attachClearIfConfirmedInvalid(context) : context;
+    }
+    if (current.id !== context.contextId || current.clientId !== context.clientId) return invalidContext(expected === null);
     return json(context);
   }
   if (request.headers.has('content-type')) headers.set('content-type', request.headers.get('content-type'));
-  return attachClearIfConfirmedInvalid(await forward(realm, path, request.method, headers, request.body));
+  return forward(realm, path, request.method, headers, request.body);
 }
 
 export async function handleNimiWebCoordination({ request, env, allowLoopbackRealm = false }) {

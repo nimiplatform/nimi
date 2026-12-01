@@ -148,7 +148,15 @@ export function createWebNimiAppSession(config: NimiRemoteAppConfig) {
   });
   let reconnectOnReturn = false;
   let lastForegroundCheckAt = 0;
+  let deferredForegroundTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearDeferredForeground = () => {
+    if (deferredForegroundTimer !== null) {
+      clearTimeout(deferredForegroundTimer);
+      deferredForegroundTimer = null;
+    }
+  };
   const hide = (event: PageTransitionEvent) => {
+    clearDeferredForeground();
     if (!event.persisted) { dispose(); return; }
     const status = session.getSnapshot().runtime.status;
     if (status === 'connected' || status === 'connecting' || status === 'recovering') {
@@ -158,12 +166,24 @@ export function createWebNimiAppSession(config: NimiRemoteAppConfig) {
   };
   let checkingForeground = false;
   const resume = async (force = false) => {
-    if (document.visibilityState !== 'visible' || checkingForeground) return;
-    const now = Date.now();
-    if (!force && !forceNextForegroundCheck && !reconnectOnReturn
-      && lastForegroundCheckAt > 0 && (now - lastForegroundCheckAt) < FOREGROUND_RECHECK_COOLDOWN_MS) {
+    if (document.visibilityState !== 'visible') {
+      clearDeferredForeground();
       return;
     }
+    if (checkingForeground) return;
+    const now = Date.now();
+    const elapsed = now - lastForegroundCheckAt;
+    if (!force && !forceNextForegroundCheck && !reconnectOnReturn
+      && lastForegroundCheckAt > 0 && elapsed >= 0 && elapsed < FOREGROUND_RECHECK_COOLDOWN_MS) {
+      if (deferredForegroundTimer === null) {
+        deferredForegroundTimer = setTimeout(() => {
+          deferredForegroundTimer = null;
+          if (document.visibilityState === 'visible') void resume(true);
+        }, FOREGROUND_RECHECK_COOLDOWN_MS - elapsed);
+      }
+      return;
+    }
+    clearDeferredForeground();
     checkingForeground = true;
     forceNextForegroundCheck = false;
     lastForegroundCheckAt = now;
@@ -185,6 +205,7 @@ export function createWebNimiAppSession(config: NimiRemoteAppConfig) {
   window.addEventListener('online', onOnline);
   document.addEventListener('visibilitychange', onForeground);
   function dispose() {
+    clearDeferredForeground();
     window.removeEventListener('pagehide', hide); window.removeEventListener('pageshow', show);
     window.removeEventListener('focus', onForeground);
     window.removeEventListener('online', onOnline);

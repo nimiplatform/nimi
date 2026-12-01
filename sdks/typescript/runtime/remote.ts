@@ -21,11 +21,14 @@ export interface RuntimePeerConnection {
   onConnectionChange(listener: () => void): () => void;
   close(): void;
 }
+const DEFAULT_DISCONNECT_GRACE_MS = 4500;
+
 export type RuntimePeerFactory = (stunUrls: readonly string[]) => RuntimePeerConnection;
 export type RemoteRuntimeConnectOptions = {
   readonly peerFactory?: RuntimePeerFactory;
   readonly expectedBindingId?: string;
   readonly expectedSourceRevision?: number;
+  readonly disconnectGraceMs?: number;
   readonly signal?: AbortSignal;
   readonly onState?: (state: 'gathering' | 'waiting-for-pc' | 'connecting' | 'connected' | 'closed') => void;
 };
@@ -55,19 +58,54 @@ export async function connectRemoteRuntime(session: RuntimeClientSession, option
   const peer = (options.peerFactory ?? createBrowserRuntimePeer)(current.stunUrls);
   const channel = peer.createDataChannel();
   const controller = new AbortController();
+  const disconnectGraceMs = typeof options.disconnectGraceMs === 'number'
+    && Number.isFinite(options.disconnectGraceMs) && options.disconnectGraceMs >= 0
+    ? options.disconnectGraceMs
+    : DEFAULT_DISCONNECT_GRACE_MS;
+  let disconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearDisconnectTimer = () => {
+    if (disconnectTimer !== null) {
+      clearTimeout(disconnectTimer);
+      disconnectTimer = null;
+    }
+  };
   let transport: RuntimeDataChannelTransport | undefined;
   let closed = false;
   const dispose: Array<() => void> = [];
   const close = () => {
     if (closed) return;
-    closed = true; controller.abort(); transport?.close(); channel.close(); peer.close();
+    closed = true;
+    clearDisconnectTimer();
+    controller.abort(); transport?.close(); channel.close(); peer.close();
     for (const off of dispose) off();
     session.signal.removeEventListener('abort', close); options.signal?.removeEventListener('abort', close);
     options.onState?.('closed');
   };
   session.signal.addEventListener('abort', close, { once: true });
   options.signal?.addEventListener('abort', close, { once: true });
-  dispose.push(peer.onConnectionChange(() => { if (['failed', 'closed', 'disconnected'].includes(peer.connectionState)) close(); }));
+  dispose.push(peer.onConnectionChange(() => {
+    const state = peer.connectionState;
+    if (state === 'failed' || state === 'closed') {
+      close();
+      return;
+    }
+    if (state === 'disconnected') {
+      if (disconnectTimer === null) {
+        if (!(disconnectGraceMs > 0)) {
+          close();
+          return;
+        }
+        disconnectTimer = setTimeout(() => {
+          disconnectTimer = null;
+          if (!closed && peer.connectionState !== 'connected') close();
+        }, disconnectGraceMs);
+      }
+      return;
+    }
+    if (state === 'connected') {
+      clearDisconnectTimer();
+    }
+  }));
   dispose.push(channel.onClose(close));
   try {
     options.onState?.('gathering');

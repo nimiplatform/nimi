@@ -128,3 +128,124 @@ test('offline and unknown primary presence fail before creating an offer', async
     }), { reasonCode });
   }
 });
+
+async function establishPeer(disconnectGraceMs?: number) {
+  const controller = new AbortController();
+  let connectionState = 'connected';
+  const listeners = new Set<() => void>();
+  const states: string[] = [];
+  let peerClosed = 0;
+  const session = {
+    active: true,
+    signal: controller.signal,
+    identity: { accountId: 'A', appId: 'unit', clientId: 'unit.web', contextId: 'ctx-1', realmEnvironmentId: 'unit', expiresAt: '2099-01-01T00:00:00Z' },
+    read: async () => ({
+      primary: { bindingId: 'primary', presence: 'recently_online' },
+      source: { role: 'official_manager', sourceRevision: 1 },
+      stunUrls: [],
+    }),
+    createConnection: async () => ({
+      bindingId: 'primary', connectionId: 'conn-1', status: 'pending', answerSdp: null,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(), rejectionReason: null,
+    }),
+    readConnection: async () => ({
+      bindingId: 'primary', connectionId: 'conn-1', status: 'answered', answerSdp: 'v=0',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(), rejectionReason: null,
+    }),
+  } as unknown as RuntimeClientSession;
+  const listen = () => () => {};
+  const peerFactory = () => ({
+    createOffer: async () => ({ type: 'offer' as const, sdp: 'v=0' }),
+    localDescription: { type: 'offer', sdp: 'v=0' },
+    iceGatheringState: 'complete',
+    get connectionState() { return connectionState; },
+    close() { peerClosed += 1; },
+    onGatheringChange: listen,
+    onConnectionChange(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    async setLocalDescription() {},
+    async setRemoteDescription() {},
+    createDataChannel: () => ({
+      readyState: 'open', bufferedAmount: 0, send() {}, close() {},
+      onMessage: listen, onClose: listen, onBufferLow: listen, onOpen: listen,
+    }),
+  });
+  const pending = connectRemoteRuntime(session, {
+    peerFactory,
+    ...(disconnectGraceMs !== undefined ? { disconnectGraceMs } : {}),
+    onState: state => { states.push(state); },
+  });
+  return {
+    pending,
+    states,
+    peerClosed: () => peerClosed,
+    emitState(next: string) {
+      connectionState = next;
+      for (const listener of [...listeners]) listener();
+    },
+  };
+}
+
+test('transient ICE disconnected -> connected within the 4.5s grace window keeps the peer open', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const harness = await establishPeer();
+  await flush();
+  t.mock.timers.tick(1500);
+  const connected = await harness.pending;
+  assert.equal(connected.closed, false);
+
+  harness.emitState('disconnected');
+  t.mock.timers.tick(2000);
+  // Repeat disconnected must not close early or extend grace.
+  harness.emitState('disconnected');
+  t.mock.timers.tick(2499);
+  assert.equal(connected.closed, false);
+
+  // Recovering to connected cancels the grace timer cleanly.
+  harness.emitState('connected');
+  t.mock.timers.tick(10_000);
+  assert.equal(connected.closed, false);
+  assert.equal(harness.peerClosed(), 0);
+  assert.equal(harness.states.includes('closed'), false);
+
+  connected.close();
+  assert.equal(connected.closed, true);
+});
+
+test('sustained ICE disconnected past grace closes the peer without extending on repeat events, and failed closes immediately', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const sustained = await establishPeer();
+  await flush();
+  t.mock.timers.tick(1500);
+  const peerA = await sustained.pending;
+
+  sustained.emitState('disconnected');
+  t.mock.timers.tick(3000);
+  // Repeat disconnected at 3000ms must not reset the 4500ms deadline.
+  sustained.emitState('disconnected');
+  t.mock.timers.tick(1499);
+  assert.equal(peerA.closed, false);
+  t.mock.timers.tick(1);
+  assert.equal(peerA.closed, true);
+  assert.equal(sustained.peerClosed(), 1);
+  assert.equal(sustained.states.at(-1), 'closed');
+
+  const customGrace = await establishPeer(250);
+  await flush();
+  t.mock.timers.tick(1500);
+  const peerB = await customGrace.pending;
+  customGrace.emitState('disconnected');
+  t.mock.timers.tick(249);
+  assert.equal(peerB.closed, false);
+  t.mock.timers.tick(1);
+  assert.equal(peerB.closed, true);
+
+  const failed = await establishPeer();
+  await flush();
+  t.mock.timers.tick(1500);
+  const peerC = await failed.pending;
+  failed.emitState('failed');
+  assert.equal(peerC.closed, true);
+});

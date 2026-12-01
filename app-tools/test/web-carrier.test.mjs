@@ -218,6 +218,12 @@ test('Web cookie exchange returns verified context, clears cookie on end/401, an
         ? Response.json({ reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED' }, { status: 403 })
         : Response.json({ ...identity, source, primary: null, stunUrls: [], contextToken: credential });
     }
+    if (invalidContextReply && url.pathname.includes('/connections')) {
+      return Response.json({ reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' }, { status: 401 });
+    }
+    if (invalidContextReply && url.pathname.endsWith('/context/end')) {
+      return Response.json({ reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' }, { status: 401 });
+    }
     return Response.json({ ended: true }, { headers: { 'Set-Cookie': 'account=unexpected' } });
   });
   const broker = (route, method = 'GET', headers = {}, body) => handleNimiWebCoordination({
@@ -279,11 +285,26 @@ test('Web cookie exchange returns verified context, clears cookie on end/401, an
   assert.equal(limited.headers.get('x-private-header'), null);
   pollLimited = false;
 
-  // Confirmed 401 RUNTIME_CLIENT_CONTEXT_INVALID clears the dead browser cookie.
+  // Bound 401 RUNTIME_CLIENT_CONTEXT_INVALID must NOT emit Set-Cookie (a late old-tab
+  // response must never wipe a newer tab's fresh cookie); only unbound cold GET /context
+  // and serialized POST /context/end clear the dead browser cookie.
   invalidContextReply = true;
-  const invalidated = await broker('context', 'GET', bound);
-  assert.equal(invalidated.status, 401);
-  assert.match(invalidated.headers.get('set-cookie'), /^__Host-nimi_rc=; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=0;/);
+  const boundInvalid = await broker('context', 'GET', bound);
+  assert.equal(boundInvalid.status, 401);
+  assert.deepEqual(await boundInvalid.json(), { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
+  assert.equal(boundInvalid.headers.get('set-cookie'), null);
+
+  const boundConnInvalid = await broker('connections', 'POST', bound, offer);
+  assert.equal(boundConnInvalid.status, 401);
+  assert.equal(boundConnInvalid.headers.get('set-cookie'), null);
+
+  const unboundInvalid = await broker('context', 'GET', session);
+  assert.equal(unboundInvalid.status, 401);
+  assert.match(unboundInvalid.headers.get('set-cookie'), /^__Host-nimi_rc=; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=0;/);
+
+  const endedInvalid = await broker('context/end', 'POST', bound);
+  assert.equal(endedInvalid.status, 401);
+  assert.match(endedInvalid.headers.get('set-cookie'), /^__Host-nimi_rc=; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=0;/);
   invalidContextReply = false;
 
   // Paused source keeps 403 on context without clearing cookie; explicit /context/end succeeds AND clears cookie.

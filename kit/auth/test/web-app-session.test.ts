@@ -72,3 +72,81 @@ it('throttles rapid window focus rechecks (15s cooldown), bypasses on online, an
     else Reflect.deleteProperty(navigator, 'locks');
   }
 });
+
+it('defers a foreground recheck inside the 15s cooldown to fire once elapsed, and cancels on hide or dispose', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(1_000_000));
+  const visibilityDescriptor = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+  let visibility: DocumentVisibilityState = 'visible';
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+  const { origin, context } = createContext();
+  context.expiresAt = new Date(1_000_000 + 120_000).toISOString();
+  let revoked = false;
+  const fetch = vi.fn(async () =>
+    revoked
+      ? Response.json({ reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' }, { status: 401 })
+      : Response.json(context),
+  );
+  const session = createWebNimiAppSession({
+    appId: context.appId, clientId: context.clientId, realmEnvironmentId: context.realmEnvironmentId,
+    realmBaseUrl: origin, redirectUri: origin + '/', officialWebBaseUrl: 'https://nimi.example',
+    credentialMode: 'same-origin-cookie', autoConnect: false, fetch,
+  });
+  try {
+    await session.start();
+    expect(session.getSnapshot().identity.status).toBe('signed-in');
+    fetch.mockClear();
+
+    // First focus executes immediately (T=0).
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    // Focus at T+5s hits cooldown -> schedules ONE trailing check at T+15s (remaining 10s).
+    await vi.advanceTimersByTimeAsync(5_000);
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(3_000); // T+8s
+    // A second focus inside cooldown does not extend or duplicate the trailing timer.
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(6_999); // T+14.999s
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    // At T+15s, the trailing recheck fires automatically while visible.
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    // Next focus inside cooldown followed by tab hide cancels the deferred timer cleanly.
+    await vi.advanceTimersByTimeAsync(4_000);
+    window.dispatchEvent(new Event('focus'));
+    visibility = 'hidden';
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    // Return visible triggers an immediate check (cooldown already passed), then another
+    // cooldown-deferred focus catches cross-origin revocation once elapsed.
+    visibility = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(3);
+
+    revoked = true;
+    await vi.advanceTimersByTimeAsync(2_000);
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(13_000);
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(session.getSnapshot().identity.status).toBe('signed-out');
+
+    // Dispose cancels any pending deferred recheck.
+    session.dispose();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(fetch).toHaveBeenCalledTimes(4);
+  } finally {
+    session.dispose();
+    localStorage.clear();
+    sessionStorage.clear();
+    if (visibilityDescriptor) Object.defineProperty(document, 'visibilityState', visibilityDescriptor);
+    else Reflect.deleteProperty(document, 'visibilityState');
+    vi.useRealTimers();
+  }
+});
