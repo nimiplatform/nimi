@@ -1,3 +1,4 @@
+import * as shellBridge from '@nimiplatform/kit/shell/renderer/bridge';
 import React, { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -18,6 +19,19 @@ async function mount(element: React.ReactNode) {
 const key = async (target: Element, value: string, options: KeyboardEventInit = {}) => act(async () => { target.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, ...options })); });
 const click = async (target: Element) => act(async () => { target.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
 const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(element => element.textContent?.trim() === label || element.getAttribute('aria-label') === label)!;
+
+it('binds the native title bar after parsing even with subresources still loading', async () => {
+  const state = vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+  vi.spyOn(shellBridge, 'hasShellHostInvoke').mockReturnValue(true);
+  vi.spyOn(shellBridge, 'subscribeNimiAppChromeCommands').mockResolvedValue(() => {});
+  vi.spyOn(shellBridge, 'subscribeNimiAppChromeState').mockResolvedValue(() => {});
+  const bind = vi.spyOn(shellBridge, 'bindNimiAppChrome').mockRejectedValue(new Error('test host'));
+  await mount(<NimiAppChrome metadata={{ name: 'Reader', version: '1' }} />);
+  expect(bind).not.toHaveBeenCalled();
+  state.mockReturnValue('interactive');
+  await act(async () => { document.dispatchEvent(new Event('DOMContentLoaded')); });
+  expect(bind).toHaveBeenCalledTimes(1);
+});
 
 it('updates command ordering and grouping on rerender and visibly projects checked state', async () => {
   const render = (changed: boolean) => <NimiAppChrome metadata={{ name: 'Test', version: '1' }} commands={[

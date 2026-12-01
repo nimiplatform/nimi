@@ -97,30 +97,36 @@ export function NimiAppChrome<D extends NimiDestination>(props: NimiAppChromePro
     const cleanups: (() => void)[] = [];
     active.current = null; setHost(null); setDialog(null); setError(null); editing.invalidate();
     if (!needsHost) return () => { retired = true; };
-    bindingQueue.current = bindingQueue.current.then(async () => {
-      if (retired || desired.current !== scope) return;
-      cleanups.push(await subscribeNimiAppChromeCommands(event => {
-        const binding = active.current;
-        if (!retired && desired.current === scope && binding?.scope === scope && event.generation === binding.state.generation) dispatchRef.current(event.commandId);
-      }));
-      cleanups.push(await subscribeNimiAppChromeState(state => {
-        const binding = active.current;
-        if (!retired && desired.current === scope && binding?.scope === scope && state.generation === binding.state.generation) {
-          active.current = { scope, state }; setHost(state);
+    // Bind once the committed document is parsed, independently of subresource loads.
+    const bind = () => {
+      bindingQueue.current = bindingQueue.current.then(async () => {
+        if (retired || desired.current !== scope) return;
+        cleanups.push(await subscribeNimiAppChromeCommands(event => {
+          const binding = active.current;
+          if (!retired && desired.current === scope && binding?.scope === scope && event.generation === binding.state.generation) dispatchRef.current(event.commandId);
+        }));
+        cleanups.push(await subscribeNimiAppChromeState(state => {
+          const binding = active.current;
+          if (!retired && desired.current === scope && binding?.scope === scope && state.generation === binding.state.generation) {
+            active.current = { scope, state }; setHost(state);
+          }
+        }));
+        const state = await bindNimiAppChrome({ locale: latest.current.locale ?? 'en' });
+        if (retired || desired.current !== scope) {
+          await unbindNimiAppChrome({ generation: state.generation });
+          for (const cleanup of cleanups.splice(0)) cleanup();
+          return;
         }
-      }));
-      const state = await bindNimiAppChrome({ locale: latest.current.locale ?? 'en' });
-      if (retired || desired.current !== scope) {
-        await unbindNimiAppChrome({ generation: state.generation });
+        active.current = { scope, state }; setHost(state);
+      }).catch(value => {
         for (const cleanup of cleanups.splice(0)) cleanup();
-        return;
-      }
-      active.current = { scope, state }; setHost(state);
-    }).catch(value => {
-      for (const cleanup of cleanups.splice(0)) cleanup();
-      if (!retired && desired.current === scope) report(value);
-    });
+        if (!retired && desired.current === scope) report(value);
+      });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind, { once: true });
+    else bind();
     return () => {
+      document.removeEventListener('DOMContentLoaded', bind);
       retired = true;
       for (const cleanup of cleanups.splice(0)) cleanup();
       const previous = active.current;

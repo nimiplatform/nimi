@@ -263,7 +263,9 @@ export function createNimiElectronAppChromeHost(input: NimiElectronAppChromeHost
       const details = args[0] as { isMainFrame?: boolean; isSameDocument?: boolean };
       if (details?.isMainFrame !== false && details?.isSameDocument !== true) { binding.loading = true; revoke(binding); }
     });
-    on(webContents, 'did-finish-load', () => { binding.loading = false; });
+    // did-navigate reports a committed main-frame document. Renderer load
+    // handlers can send IPC before Electron delivers did-finish-load.
+    on(webContents, 'did-navigate', () => { binding.loading = false; });
     on(webContents, 'before-input-event', (_event, value) => {
       const key = value as { isComposing?: boolean; key?: string; control?: boolean; meta?: boolean; alt?: boolean; shift?: boolean };
       const editingConflict = binding.suppress && shortcuts.some(shortcut =>

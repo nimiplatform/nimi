@@ -80,10 +80,20 @@ describe('exact native chrome binding', () => {
     expect(() => f.host.invoke('chromeCommand', { generation: old, command: 'close-window' }, event(f.window), f.send)).toThrow('generation-expired');
     stale(); expect(f.events).toEqual([]);
   });
+  it('binds a committed main document while its remaining resources are loading', () => {
+    const f = fixture(); const old = f.bind().generation;
+    f.window.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+    expect(() => f.bind()).toThrow('exact-main-frame');
+    f.window.webContents.emit('did-navigate');
+    const fresh = f.bind().generation;
+    expect(fresh).not.toBe(old);
+    expect(() => f.host.invoke('chromeStateSet', states(old), event(f.window), f.send)).toThrow('generation-expired');
+  });
   it('revokes on document navigation, excludes an in-progress document and revokes on real destruction', () => {
     const f = fixture(); const old = f.bind().generation;
     f.window.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
     expect(() => f.bind()).toThrow('exact-main-frame');
+    f.window.webContents.emit('did-navigate');
     f.window.webContents.emit('did-finish-load');
     expect(() => f.host.invoke('chromeCommand', { generation: old, command: 'copy' }, event(f.window), f.send)).toThrow('generation-expired');
     const fresh = f.bind().generation; const sender = event(f.window);

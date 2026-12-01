@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 
 import fs from 'node:fs';
+import { registerHooks } from 'node:module';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const repoRoot = process.cwd();
 const kitRoot = path.join(repoRoot, 'kit');
@@ -114,6 +116,20 @@ for (const absPath of walkFiles(path.join(kitRoot, 'dist'))) {
     }
   }
 }
+
+// Headless Apps use these sessions and shell entries without a React renderer.
+// Exercise their compiled dependency graphs, not just the top-level import statements.
+if (pkg.peerDependenciesMeta?.react?.optional !== true) fail('React must be an optional peer for headless sessions');
+const noReact = registerHooks({ resolve(specifier, context, next) {
+  if (/^(?:react|react-dom|react-i18next)(?:\/|$)/u.test(specifier)) throw new Error(`unexpected ${specifier} from ${context.parentURL}`);
+  return next(specifier, context);
+} });
+try {
+  for (const entry of ['auth/app/desktop', 'auth/app/web', 'core/app-session', 'shell/renderer/bridge', 'shell/electron/main', 'features/model-config/headless']) {
+    try { await import(pathToFileURL(path.join(kitRoot, pkg.exports[`./${entry}`].import)).href); }
+    catch (error) { fail(`${entry}: cannot import without React: ${error.message}`); }
+  }
+} finally { noReact.deregister(); }
 
 if (violations.length > 0) {
   process.stderr.write('Kit dist package violations found:\n');
