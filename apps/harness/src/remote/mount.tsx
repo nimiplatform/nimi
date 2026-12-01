@@ -1,15 +1,20 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import type { NimiAppSession } from '@nimiplatform/kit/core/app-session';
+import type { NimiAppSession, NimiRemoteAppConfig } from '@nimiplatform/kit/core/app-session';
+import { createWebNimiAppSession } from '@nimiplatform/kit/auth/app/web';
 import { Button, NimiMotionProvider, NimiThemeProvider, NimiToaster, TooltipProvider } from '@nimiplatform/kit/ui';
-import { NimiAppSessionProvider, NimiAccountControl, NimiAppAccessGate } from '@nimiplatform/kit/auth/app';
+import { NimiAppSessionProvider, NimiAppAccessGate, NimiConnectionTrigger } from '@nimiplatform/kit/auth/app';
 import { Languages, Monitor, Moon, Sun } from 'lucide-react';
 import { I18nProvider, useI18n } from '../i18n.js';
 import { AppThemeProvider, useAppTheme } from '../theme.js';
 import { RemoteSessions } from './sessions.js';
 import '../styles.css';
 
-function RemoteFrame({ session, integrationId }: { session: NimiAppSession; integrationId?: string }) {
+export function createHarnessWebSession(config: NimiRemoteAppConfig) {
+  return createWebNimiAppSession({ ...config, credentialMode: 'same-origin-cookie' });
+}
+
+export function RemoteFrame({ session, integrationId }: { session: NimiAppSession; integrationId?: string }) {
   const { scheme, preference, cyclePreference } = useAppTheme();
   const { locale, toggleLocale, t } = useI18n();
   const ThemeIcon = preference === 'light' ? Sun : preference === 'dark' ? Moon : Monitor;
@@ -27,12 +32,21 @@ function RemoteFrame({ session, integrationId }: { session: NimiAppSession; inte
                   <Button size="sm" tone="ghost" leadingIcon={<Languages size={14} />} onClick={toggleLocale} aria-label={t('app.language.label')}>
                     {locale === 'en' ? '中文' : 'EN'}
                   </Button>
-                  <NimiAccountControl hideSignedOut language={locale} />
+                  <NimiConnectionTrigger language={locale} />
                 </div>
               </header>
               <div className="harness-remote-body">
-                <NimiAppAccessGate title={t('app.name')} language={locale}>
-                  {scope => <RemoteSessions scope={scope} integrationId={integrationId} key={scope.viewKey} />}
+                <NimiAppAccessGate
+                  title={t('app.name')}
+                  language={locale}
+                  retainWebView
+                  externalAccountControl
+                  webApp={{
+                    description: t('remote.webDescription'),
+                    introductionUrl: '/apps/harness?from=harness',
+                  }}
+                >
+                  {view => <RemoteSessions scope={view.scope} integrationId={integrationId} />}
                 </NimiAppAccessGate>
               </div>
               <NimiToaster />

@@ -32,23 +32,26 @@ function parseView(json: string): ProgressView {
   };
 }
 
-export function useSessionProgress(scope: NimiAppScope, target: string, sessionId: string, enabled: boolean) {
+export function useSessionProgress(scope: NimiAppScope | null, target: string, sessionId: string, enabled: boolean) {
   const [view, setView] = useState<ProgressView>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!enabled) {
-      setView(undefined);
+    setView(undefined);
+    setError('');
+  }, [target, sessionId, enabled]);
+
+  useEffect(() => {
+    if (!enabled || !scope) {
       setError('');
       return;
     }
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, scope.signal]);
-    setView(undefined);
     setError('');
     async function observe() {
-      const subscribe = scope.client.integration.subscribeSnapshots;
+      const subscribe = scope!.client.integration.subscribeSnapshots;
       if (!subscribe) throw new Error('This Runtime connection does not support live progress.');
       const stream = subscribe({ targetRef: target, operation: 'session.observeProgress', inputJson: JSON.stringify({ sessionId }) }, { signal });
       for await (const snapshot of stream) {
@@ -68,20 +71,29 @@ export function SessionProgressBadge({
   view,
   error,
   onReconnect,
+  connected = true,
 }: {
   view?: ProgressView;
   error: string;
   onReconnect: () => void;
+  connected?: boolean;
 }) {
   const { t } = useI18n();
   if (error) {
     return (
       <div className="harness-remote-status harness-remote-status--error">
         <span role="alert">{error}</span>
-        <Button size="sm" tone="ghost" leadingIcon={<RefreshCw size={12} />} onClick={onReconnect}>
+        <Button size="sm" tone="ghost" disabled={!connected} leadingIcon={<RefreshCw size={12} />} onClick={onReconnect}>
           {t('remote.reconnect')}
         </Button>
       </div>
+    );
+  }
+  if (!connected) {
+    return (
+      <span className="harness-pill harness-pill--warning" role="status">
+        <span>{t('remote.disconnectedProgress')}</span>
+      </span>
     );
   }
   const stage = view?.stage;

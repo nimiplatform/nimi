@@ -4,7 +4,7 @@ import { ChatMarkdownRenderer } from '@nimiplatform/kit/features/chat';
 import { Button } from '@nimiplatform/kit/ui';
 import { ChevronLeft, Download, File, FileCode2, FileImage, FileText, Folder, Loader2, RefreshCw } from 'lucide-react';
 import { useI18n } from '../i18n.js';
-import { invokeSessionOperation, readSessionCall } from './integration-call.js';
+import { invokeSessionOperation, raceAbort, readSessionCall } from './integration-call.js';
 import { receiveFile } from './received-file.js';
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -34,7 +34,7 @@ export function RemoteSessionFiles({
   mayListFiles,
   mayDownload,
 }: {
-  scope: NimiAppScope;
+  scope: NimiAppScope | null;
   target: string;
   sessionId: string;
   mayListFiles: boolean;
@@ -51,22 +51,49 @@ export function RemoteSessionFiles({
   const [error, setError] = useState('');
   const [result, setResult] = useState<{ url: string; type: string; name: string; text?: string; truncated: boolean }>();
   const lifetime = useRef<AbortController | null>(null);
+  const mounted = useRef(true);
+  const sessionKey = useRef(JSON.stringify([target, sessionId]));
 
   useEffect(() => {
-    const controller = new AbortController();
-    lifetime.current = controller;
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    sessionKey.current = JSON.stringify([target, sessionId]);
     setFolder('');
     setItems([]);
     setNextOffset(null);
     setResult(undefined);
+    setManualId('');
+    setDownloadingRef(undefined);
+    setProgress(undefined);
+    setLoadingList(false);
     setError('');
-    return () => controller.abort();
+  }, [target, sessionId]);
+
+  useEffect(() => {
+    if (!scope) {
+      lifetime.current = null;
+      setLoadingList(false);
+      setDownloadingRef(undefined);
+      setProgress(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => {
+      controller.abort();
+      if (lifetime.current === controller) lifetime.current = null;
+    };
   }, [scope, target, sessionId]);
 
   useEffect(() => () => { if (result) URL.revokeObjectURL(result.url); }, [result]);
 
   const loadFolder = useCallback(async (targetFolder: string, offset: number) => {
-    if (!mayListFiles || !lifetime.current) return;
+    if (!scope || !mayListFiles || !lifetime.current) return;
+    const key = sessionKey.current;
+    const isCurrent = () => mounted.current && sessionKey.current === key;
     const signal = AbortSignal.any([scope.signal, lifetime.current.signal]);
     setLoadingList(true);
     setError('');
@@ -78,57 +105,65 @@ export function RemoteSessionFiles({
         { sessionId, ...(targetFolder ? { folder: targetFolder } : {}), offset },
         signal,
       );
+      if (!isCurrent() || signal.aborted) return;
       const parsed = JSON.parse(json) as { items: RemoteFileItem[]; nextOffset: number | null };
       if (!Array.isArray(parsed.items)) throw new Error('Invalid file list response.');
       setItems(prev => offset === 0 ? parsed.items : [...prev, ...parsed.items]);
       setNextOffset(parsed.nextOffset ?? null);
     } catch (cause) {
-      if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
+      if (isCurrent() && !signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      if (!signal.aborted) setLoadingList(false);
+      if (isCurrent()) setLoadingList(false);
     }
   }, [scope, target, sessionId, mayListFiles]);
 
   useEffect(() => {
-    if (mayListFiles) void loadFolder(folder, 0);
-  }, [mayListFiles, folder, loadFolder]);
+    if (scope && mayListFiles) void loadFolder(folder, 0);
+  }, [scope, mayListFiles, folder, loadFolder]);
 
   async function download(selector: { ref: string; name: string } | { fileId: string }) {
-    if (!mayDownload || !lifetime.current || downloadingRef) return;
-    const signal = AbortSignal.any([scope.signal, lifetime.current.signal]);
+    const sendScope = scope;
+    if (!sendScope || !mayDownload || !lifetime.current || downloadingRef) return;
+    const key = sessionKey.current;
+    const isCurrent = () => mounted.current && sessionKey.current === key;
+    const signal = AbortSignal.any([sendScope.signal, lifetime.current.signal]);
     const label = 'ref' in selector ? selector.ref : selector.fileId;
     setDownloadingRef(label);
     setError('');
     setProgress(undefined);
     try {
-      const storage = scope.client.storage;
+      const storage = sendScope.client.storage;
       const transferPath = 'transfers/' + crypto.randomUUID();
-      const call = await scope.client.integration.invoke({
+      const call = await raceAbort(sendScope.client.integration.invoke({
         targetRef: target,
         operation: 'session.downloadResult',
         inputJson: JSON.stringify('ref' in selector
           ? { sessionId, ref: selector.ref }
           : { sessionId, fileId: selector.fileId }),
         asset: { relativePath: transferPath },
-      });
-      const responseJson = await readSessionCall(scope, call, signal);
+      }), signal);
+      const responseJson = await readSessionCall(sendScope, call, signal);
       const item = JSON.parse(responseJson) as { fileId?: string; name?: string };
       if (typeof item.fileId !== 'string' || !uuid.test(item.fileId)) {
         throw new Error('The PC returned an invalid file reference.');
       }
-      const read = await storage.assets.read({ relativePath: transferPath });
+      const read = await raceAbort(storage.assets.read({ relativePath: transferPath }), signal);
       const preferredName = item.name || ('name' in selector ? selector.name : undefined);
-      const { blob, ...view } = await receiveFile(read, item.fileId, signal, (loaded, total) => setProgress({ loaded, total }), preferredName);
+      const { blob, ...view } = await receiveFile(read, item.fileId, signal, (loaded, total) => {
+        if (isCurrent()) setProgress({ loaded, total });
+      }, preferredName);
       signal.throwIfAborted();
-      setResult(prev => {
-        if (prev) URL.revokeObjectURL(prev.url);
-        return { ...view, url: URL.createObjectURL(blob) };
-      });
-      await storage.assets.remove(transferPath).catch(() => {});
+      if (isCurrent()) {
+        setResult(prev => {
+          if (prev) URL.revokeObjectURL(prev.url);
+          return { ...view, url: URL.createObjectURL(blob) };
+        });
+      }
+      await raceAbort(storage.assets.remove(transferPath), signal).catch(() => {});
     } catch (cause) {
-      if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
+      if (isCurrent() && !signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      if (!signal.aborted) {
+      if (isCurrent()) {
         setDownloadingRef(undefined);
         setProgress(undefined);
       }
@@ -145,6 +180,7 @@ export function RemoteSessionFiles({
                 <Button
                   size="sm"
                   tone="ghost"
+                  disabled={!scope}
                   leadingIcon={<ChevronLeft size={14} />}
                   onClick={() => setFolder(folder.split('/').slice(0, -1).join('/'))}
                   aria-label={t('inspector.backFolder')}
@@ -155,7 +191,7 @@ export function RemoteSessionFiles({
             <Button
               size="sm"
               tone="ghost"
-              disabled={loadingList}
+              disabled={!scope || loadingList}
               leadingIcon={<RefreshCw size={13} className={loadingList ? 'harness-spin' : ''} />}
               onClick={() => void loadFolder(folder, 0)}
               aria-label={t('remote.refresh')}
@@ -171,6 +207,7 @@ export function RemoteSessionFiles({
                   <button
                     type="button"
                     className="harness-file-row"
+                    disabled={!scope}
                     onClick={() => {
                       if (item.directory) setFolder(item.ref);
                       else if (mayDownload) void download({ ref: item.ref, name: item.name });
@@ -196,7 +233,7 @@ export function RemoteSessionFiles({
             <p className="harness-muted harness-muted--sm">{t('remote.filesEmpty')}</p>
           )}
           {nextOffset !== null && (
-            <Button size="sm" tone="secondary" disabled={loadingList} onClick={() => void loadFolder(folder, nextOffset)}>
+            <Button size="sm" tone="secondary" disabled={!scope || loadingList} onClick={() => void loadFolder(folder, nextOffset)}>
               {t('remote.loadMore')}
             </Button>
           )}
@@ -256,7 +293,7 @@ export function RemoteSessionFiles({
             <Button
               size="sm"
               tone="secondary"
-              disabled={Boolean(downloadingRef) || !uuid.test(manualId.trim())}
+              disabled={!scope || Boolean(downloadingRef) || !uuid.test(manualId.trim())}
               onClick={() => void download({ fileId: manualId.trim() })}
             >
               {t('remote.download')}

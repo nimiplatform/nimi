@@ -5,7 +5,7 @@ import { Button } from '@nimiplatform/kit/ui';
 import { extractNimiErrorFields, isJsonObject } from '@nimiplatform/sdk/types';
 import { ArrowDown, ChevronUp, Loader2, Paperclip, RotateCw, Send, Square, Wrench, X } from 'lucide-react';
 import { useI18n } from '../i18n.js';
-import { invokeSessionOperation, readSessionCall } from './integration-call.js';
+import { invokeSessionOperation, raceAbort, readSessionCall } from './integration-call.js';
 import { sessionFileLimit, uploadFile } from './received-file.js';
 import { RemoteDecision } from './session-decision.js';
 import { SessionProgressBadge, useSessionProgress } from './session-progress.js';
@@ -41,7 +41,7 @@ export function RemoteSessionInput({
   mayResolve,
   mayUpload,
 }: {
-  scope: NimiAppScope;
+  scope: NimiAppScope | null;
   target: string;
   session: { id: string; title: string };
   mayHistory: boolean;
@@ -59,6 +59,7 @@ export function RemoteSessionInput({
   const [receiptPath, setReceiptPath] = useState('');
   const [savedReceipt, setSavedReceipt] = useState<SavedReceipt>();
   const [failedText, setFailedText] = useState<string>();
+  const [unconfirmed, setUnconfirmed] = useState<string>();
   const [draft, setDraft] = useState('');
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const [uploading, setUploading] = useState<{ name: string; loaded: number; total: number }>();
@@ -72,7 +73,14 @@ export function RemoteSessionInput({
   const pendingPrependRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
   const [away, setAway] = useState(false);
   const lifetime = useRef<AbortController | null>(null);
+  const mounted = useRef(true);
+  const sessionKey = useRef(JSON.stringify([target, session.id]));
   const prevStageRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const progress = useSessionProgress(scope, target, session.id, mayObserve);
   const stage = progress.view?.stage;
@@ -80,11 +88,14 @@ export function RemoteSessionInput({
   const hasPendingDecision = Boolean(progress.view?.hasPendingDecision || stage === 'waiting');
 
   const fetchHistory = useCallback(async (cursor = 0, prepend = false) => {
-    if (!mayHistory || !lifetime.current) return;
+    if (!scope || !mayHistory || !lifetime.current) return;
+    const key = sessionKey.current;
+    const isCurrent = () => mounted.current && sessionKey.current === key;
     const signal = AbortSignal.any([scope.signal, lifetime.current.signal]);
     setLoadingHistory(true);
     try {
       const json = await invokeSessionOperation(scope, target, 'session.getHistory', { sessionId: session.id, cursor, limit: 30 }, signal);
+      if (!isCurrent() || signal.aborted) return;
       const parsed = JSON.parse(json) as { entries: HistoryEntry[]; nextCursor: number | null };
       if (!Array.isArray(parsed.entries)) throw new Error('Invalid history response.');
       if (prepend && viewportRef.current) {
@@ -96,55 +107,79 @@ export function RemoteSessionInput({
       setEntries(prev => prepend ? [...parsed.entries, ...prev] : parsed.entries);
       setNextCursor(parsed.nextCursor ?? null);
     } catch (cause) {
-      if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
+      if (isCurrent() && !signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      if (!signal.aborted) setLoadingHistory(false);
+      if (isCurrent()) setLoadingHistory(false);
     }
   }, [scope, target, session.id, mayHistory]);
 
+  // Reset per-session state only when switching target or session, never on transient scope drop/reconnect.
   useEffect(() => {
-    const controller = new AbortController();
-    lifetime.current = controller;
-    const signal = AbortSignal.any([controller.signal, scope.signal]);
+    sessionKey.current = JSON.stringify([target, session.id]);
     setEntries([]);
     setNextCursor(null);
+    setReceiptPath('');
+    setSavedReceipt(undefined);
     setDraft('');
     setAttachments([]);
+    setUploading(undefined);
+    setSending(false);
+    setStopping(false);
+    setLoadingHistory(false);
     setError('');
     setFailedText(undefined);
+    setUnconfirmed(undefined);
     follow.current = true;
     pendingPrependRef.current = null;
     setAway(false);
     prevStageRef.current = undefined;
+  }, [target, session.id]);
+
+  // Rebind live transport on connect/reconnect without discarding draft, transcript, or unknown-outcome notices.
+  useEffect(() => {
+    if (!scope) {
+      lifetime.current = null;
+      setLoadingHistory(false);
+      return;
+    }
+    const key = sessionKey.current;
+    const isCurrent = () => mounted.current && sessionKey.current === key;
+    const controller = new AbortController();
+    lifetime.current = controller;
+    const signal = AbortSignal.any([controller.signal, scope.signal]);
 
     async function init() {
-      const key = `remote-input-${await sha256(JSON.stringify([target, session.id]))}.json`;
+      const storageKey = `remote-input-${await sha256(JSON.stringify([target, session.id]))}.json`;
       signal.throwIfAborted();
       try {
-        const { value } = await scope.client.storage.readJson(key);
+        const { value } = await raceAbort(scope!.client.storage.readJson(storageKey), signal);
         signal.throwIfAborted();
-        if (isJsonObject(value) && typeof value.requestId === 'string' && uuid.test(value.requestId)
+        if (isCurrent() && isJsonObject(value) && typeof value.requestId === 'string' && uuid.test(value.requestId)
           && typeof value.digest === 'string' && /^[0-9a-f]{64}$/.test(value.digest)) {
           setSavedReceipt({ requestId: value.requestId, digest: value.digest });
         }
       } catch (cause) {
+        if (signal.aborted) return;
         if (extractNimiErrorFields(cause).reasonCode !== 'APP_STORAGE_ENTRY_NOT_FOUND') throw cause;
       }
-      if (!signal.aborted) setReceiptPath(key);
+      if (isCurrent() && !signal.aborted) setReceiptPath(storageKey);
     }
-    void init().catch(cause => { if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause)); });
+    void init().catch(cause => { if (isCurrent() && !signal.aborted) setError(cause instanceof Error ? cause.message : String(cause)); });
     if (mayHistory) void fetchHistory(0, false);
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (lifetime.current === controller) lifetime.current = null;
+    };
   }, [scope, target, session.id, mayHistory, fetchHistory]);
 
   // Refresh history whenever a turn finishes on the PC.
   useEffect(() => {
     const prev = prevStageRef.current;
     prevStageRef.current = stage;
-    if (mayHistory && prev && prev !== stage && (stage === 'done' || stage === 'unanswered' || stage === 'idle')) {
+    if (scope && mayHistory && prev && prev !== stage && (stage === 'done' || stage === 'unanswered' || stage === 'idle')) {
       void fetchHistory(0, false);
     }
-  }, [stage, mayHistory, fetchHistory]);
+  }, [scope, stage, mayHistory, fetchHistory]);
 
   useLayoutEffect(() => {
     const el = viewportRef.current;
@@ -161,8 +196,11 @@ export function RemoteSessionInput({
   }, [entries.length, progress.view?.text]);
 
   async function handleFileSelect(file: File) {
-    if (!mayUpload || !lifetime.current || uploading) return;
-    const signal = AbortSignal.any([scope.signal, lifetime.current.signal]);
+    const sendScope = scope;
+    if (!sendScope || !mayUpload || !lifetime.current || uploading) return;
+    const key = sessionKey.current;
+    const isCurrent = () => mounted.current && sessionKey.current === key;
+    const signal = AbortSignal.any([sendScope.signal, lifetime.current.signal]);
     setError('');
     if (file.size < 1 || file.size > sessionFileLimit) {
       setError('Choose a nonempty file up to 32 MiB.');
@@ -170,14 +208,16 @@ export function RemoteSessionInput({
     }
     setUploading({ name: file.name, loaded: 0, total: file.size });
     try {
-      const storage = scope.client.storage;
+      const storage = sendScope.client.storage;
       const transferPath = 'transfers/' + crypto.randomUUID();
-      const record = await storage.assets.write({
+      const record = await raceAbort(storage.assets.write({
         relativePath: transferPath,
-        body: uploadFile(file, signal, (loaded, total) => setUploading({ name: file.name, loaded, total })),
+        body: uploadFile(file, signal, (loaded, total) => {
+          if (isCurrent()) setUploading({ name: file.name, loaded, total });
+        }),
         mediaType: file.type || 'application/octet-stream',
-      });
-      const call = await scope.client.integration.invoke({
+      }), signal);
+      const call = await raceAbort(sendScope.client.integration.invoke({
         targetRef: target,
         operation: 'session.importAttachment',
         inputJson: JSON.stringify({ sessionId: session.id }),
@@ -185,32 +225,37 @@ export function RemoteSessionInput({
           relativePath: transferPath,
           source: { sha256: record.sha256, mediaType: record.mediaType ?? 'application/octet-stream', sizeBytes: record.sizeBytes },
         },
-      });
-      const response = await readSessionCall(scope, call, signal);
+      }), signal);
+      const response = await readSessionCall(sendScope, call, signal);
       const item = JSON.parse(response) as { fileId?: string };
       if (typeof item.fileId !== 'string' || !uuid.test(item.fileId)) throw new Error('Invalid attachment ID.');
-      await storage.assets.remove(transferPath).catch(() => {});
+      await raceAbort(storage.assets.remove(transferPath), signal).catch(() => {});
       signal.throwIfAborted();
-      setAttachments(prev => [...prev, { fileId: item.fileId!, name: file.name }]);
+      if (isCurrent()) setAttachments(prev => [...prev, { fileId: item.fileId!, name: file.name }]);
     } catch (cause) {
-      if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
+      if (isCurrent() && !signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      if (!signal.aborted) setUploading(undefined);
+      if (isCurrent()) setUploading(undefined);
     }
   }
 
   async function handleSend(isRetry = false) {
-    if (!maySend || !receiptPath || !lifetime.current || sending || uploading) return;
-    const signal = AbortSignal.any([scope.signal, lifetime.current.signal]);
+    const sendScope = scope;
+    if (!sendScope || !maySend || !receiptPath || !lifetime.current || sending || uploading) return;
+    const key = sessionKey.current;
+    const isCurrent = () => mounted.current && sessionKey.current === key;
+    const signal = AbortSignal.any([sendScope.signal, lifetime.current.signal]);
     const attachmentLines = attachments.map(a => `Attachment ID: ${a.fileId} (${a.name})`);
-    const text = isRetry && failedText
-      ? failedText
+    const retrySource = failedText ?? unconfirmed;
+    const text = isRetry && retrySource
+      ? retrySource
       : [draft.trim(), ...attachmentLines].filter(Boolean).join('\n\n');
     if (!text) return;
     if (new TextEncoder().encode(text).length > 65536) {
       setError('Enter a task of up to 64 KiB.');
       return;
     }
+    let dispatched = false;
     setSending(true);
     setError('');
     try {
@@ -219,49 +264,65 @@ export function RemoteSessionInput({
       let receipt = savedReceipt;
       if (!isRetry || receipt?.digest !== hash) {
         receipt = { requestId: crypto.randomUUID(), digest: hash };
-        await scope.client.storage.writeJson(receiptPath, receipt);
+        await raceAbort(sendScope.client.storage.writeJson(receiptPath, receipt), signal);
         signal.throwIfAborted();
-        setSavedReceipt(receipt);
+        if (isCurrent()) setSavedReceipt(receipt);
       }
+      dispatched = true;
       const res = JSON.parse(await invokeSessionOperation(
-        scope,
+        sendScope,
         target,
         'session.submit',
         { sessionId: session.id, requestId: receipt.requestId, text },
         signal,
       ));
       if (res?.requestId !== receipt.requestId) throw new Error('The PC returned a different input receipt.');
+      if (!isCurrent()) return;
       setDraft('');
       setAttachments([]);
       setFailedText(undefined);
+      setUnconfirmed(undefined);
       if (mayHistory) void fetchHistory(0, false);
     } catch (cause) {
-      if (!signal.aborted) {
+      if (!isCurrent()) return;
+      if (sendScope.signal.aborted) {
+        // Fence in-flight send: zero auto-replay; surface unknown outcome immediately while disconnected.
+        if (dispatched) {
+          setUnconfirmed(text);
+          setFailedText(undefined);
+          setError('');
+        }
+      } else if (!signal.aborted) {
+        // Definite non-transport rejection: clear any stale unknown-outcome notice.
+        setUnconfirmed(undefined);
         setFailedText(text);
         setError(cause instanceof Error ? cause.message : String(cause));
       }
     } finally {
-      if (!signal.aborted) setSending(false);
+      if (isCurrent()) setSending(false);
     }
   }
 
   async function handleStop() {
-    if (!mayStop || !savedReceipt || !lifetime.current || stopping) return;
-    const signal = AbortSignal.any([scope.signal, lifetime.current.signal]);
+    const sendScope = scope;
+    if (!sendScope || !mayStop || !savedReceipt || !lifetime.current || stopping) return;
+    const key = sessionKey.current;
+    const isCurrent = () => mounted.current && sessionKey.current === key;
+    const signal = AbortSignal.any([sendScope.signal, lifetime.current.signal]);
     setStopping(true);
     setError('');
     try {
       await invokeSessionOperation(
-        scope,
+        sendScope,
         target,
         'session.stopInput',
         { sessionId: session.id, requestId: savedReceipt.requestId },
         signal,
       );
     } catch (cause) {
-      if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
+      if (isCurrent() && !signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      if (!signal.aborted) setStopping(false);
+      if (isCurrent()) setStopping(false);
     }
   }
 
@@ -271,7 +332,12 @@ export function RemoteSessionInput({
     <div className="harness-remote-chat">
       <div className="harness-remote-chat__status-bar">
         {mayObserve && (
-          <SessionProgressBadge view={progress.view} error={progress.error} onReconnect={progress.reconnect} />
+          <SessionProgressBadge
+            view={progress.view}
+            error={progress.error}
+            onReconnect={progress.reconnect}
+            connected={Boolean(scope)}
+          />
         )}
       </div>
 
@@ -291,7 +357,7 @@ export function RemoteSessionInput({
               <Button
                 size="sm"
                 tone="ghost"
-                disabled={loadingHistory}
+                disabled={!scope || loadingHistory}
                 leadingIcon={<ChevronUp size={14} />}
                 onClick={() => void fetchHistory(nextCursor, true)}
               >
@@ -370,11 +436,41 @@ export function RemoteSessionInput({
         />
       )}
 
+      {unconfirmed && (
+        <div className="harness-error-banner" role="alert" data-send-unconfirmed="true">
+          <span>{t('remote.sendUnknownOutcome')}</span>
+          <div className="harness-decision-card__actions">
+            <Button
+              size="sm"
+              tone="secondary"
+              disabled={!scope || sending || Boolean(uploading)}
+              leadingIcon={<RotateCw size={13} />}
+              onClick={() => void handleSend(true)}
+            >
+              {t('remote.retrySend')}
+            </Button>
+            <Button
+              size="sm"
+              tone="ghost"
+              onClick={() => setUnconfirmed(undefined)}
+            >
+              {t('remote.dismissNotice')}
+            </Button>
+          </div>
+        </div>
+      )}
+
       {error && (
         <div className="harness-error-banner" role="alert">
           <span>{error}</span>
           {failedText && (
-            <Button size="sm" tone="secondary" leadingIcon={<RotateCw size={13} />} onClick={() => void handleSend(true)}>
+            <Button
+              size="sm"
+              tone="secondary"
+              disabled={!scope || sending || Boolean(uploading)}
+              leadingIcon={<RotateCw size={13} />}
+              onClick={() => void handleSend(true)}
+            >
               {t('remote.retrySend')}
             </Button>
           )}
@@ -424,6 +520,7 @@ export function RemoteSessionInput({
                   hidden
                   ref={fileInputRef}
                   type="file"
+                  disabled={!scope || Boolean(uploading) || sending}
                   onChange={e => {
                     const file = e.currentTarget.files?.[0];
                     e.currentTarget.value = '';
@@ -434,7 +531,7 @@ export function RemoteSessionInput({
                   type="button"
                   size="sm"
                   tone="ghost"
-                  disabled={Boolean(uploading) || sending}
+                  disabled={!scope || Boolean(uploading) || sending}
                   leadingIcon={<Paperclip size={16} />}
                   aria-label={t('remote.attachFile')}
                   title={t('remote.attachFile')}
@@ -462,7 +559,7 @@ export function RemoteSessionInput({
                 type="button"
                 size="sm"
                 tone="secondary"
-                disabled={stopping}
+                disabled={!scope || stopping}
                 leadingIcon={<Square size={14} />}
                 onClick={() => void handleStop()}
               >
@@ -472,7 +569,7 @@ export function RemoteSessionInput({
               <Button
                 type="submit"
                 size="sm"
-                disabled={!receiptPath || sending || Boolean(uploading) || (!draft.trim() && attachments.length === 0)}
+                disabled={!scope || !receiptPath || sending || Boolean(uploading) || (!draft.trim() && attachments.length === 0)}
                 leadingIcon={sending ? <Loader2 size={14} className="harness-spin" /> : <Send size={14} />}
               >
                 {t('remote.send')}

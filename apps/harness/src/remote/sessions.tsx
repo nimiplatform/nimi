@@ -4,7 +4,7 @@ import { extractNimiErrorFields, isJsonObject } from '@nimiplatform/sdk/types';
 import { Button } from '@nimiplatform/kit/ui';
 import { ChevronLeft, Folder, FolderTree, Loader2, MessageSquare, Plus, RefreshCw } from 'lucide-react';
 import { useI18n } from '../i18n.js';
-import { invokeSessionOperation } from './integration-call.js';
+import { invokeSessionOperation, raceAbort } from './integration-call.js';
 import { RemoteSessionInput } from './session-input.js';
 import { RemoteSessionFiles } from './session-files.js';
 
@@ -33,7 +33,7 @@ export function RemoteSessions({
   scope,
   integrationId = 'ai.nimi.harness.sessions.v1',
 }: {
-  scope: NimiAppScope;
+  scope: NimiAppScope | null;
   integrationId?: string;
 }) {
   const { t } = useI18n();
@@ -48,8 +48,19 @@ export function RemoteSessions({
   const sequence = useRef(0);
   const connection = useRef<AbortController | null>(null);
   const creating = useRef(false);
+  const mounted = useRef(true);
+  const selectedRef = useRef(selected);
+  const sessionRef = useRef(session);
   const chatTabRef = useRef<HTMLButtonElement>(null);
   const filesTabRef = useRef<HTMLButtonElement>(null);
+
+  selectedRef.current = selected;
+  sessionRef.current = session;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const target = targets.find(item => item.targetRef === selected);
   const hasOp = (op: string) => target?.permittedOperations.includes(op) === true;
@@ -66,15 +77,15 @@ export function RemoteSessions({
   const mayDownload = hasOp('session.downloadResult');
 
   const loadList = useCallback(async (targetRef: string, offset: number) => {
-    if (!targetRef || !connection.current) return;
+    if (!scope || !targetRef || !connection.current) return;
     const id = ++sequence.current;
-    const current = () => id === sequence.current && !scope.signal.aborted;
+    const isCurrent = () => id === sequence.current && mounted.current;
+    const signal = AbortSignal.any([scope.signal, connection.current.signal]);
     setBusy(true);
     setError('');
     try {
-      const signal = AbortSignal.any([scope.signal, connection.current.signal]);
       const json = await invokeSessionOperation(scope, targetRef, 'session.list', { offset }, signal);
-      if (!current()) return;
+      if (!isCurrent() || signal.aborted) return;
       const next = parsePage(json, offset);
       setPage(previous => ({
         sessions: offset === 0 ? next.sessions : [...(previous?.sessions ?? []), ...next.sessions],
@@ -87,69 +98,86 @@ export function RemoteSessions({
         return found ? { ...prev, ...found } : prev;
       });
     } catch (cause) {
-      if (current()) setError(cause instanceof Error ? cause.message : String(cause));
+      if (isCurrent() && !signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      if (current()) setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   }, [scope]);
 
-  // Auto-discover PC providers & auto-load sessions on mount.
+  // Auto-discover PC providers & auto-load sessions when connected, preserving view across transient disconnects.
   useEffect(() => {
+    if (!scope) {
+      ++sequence.current;
+      connection.current = null;
+      setBusy(false);
+      return;
+    }
     const id = ++sequence.current;
     const controller = new AbortController();
     connection.current = controller;
+    const signal = AbortSignal.any([scope.signal, controller.signal]);
+    const isCurrent = () => id === sequence.current && mounted.current;
     setBusy(true);
     setError('');
-    setPage(undefined);
-    setSession(undefined);
-    setSelected('');
-    setTargets([]);
 
-    scope.client.integration.listCatalog().then(async items => {
-      if (id !== sequence.current || scope.signal.aborted) return;
+    raceAbort(scope.client.integration.listCatalog(), signal).then(async items => {
+      if (!isCurrent() || signal.aborted) return;
       const choices = items.filter(item => item.integrationId === integrationId && item.available);
       setTargets(choices);
-      let chosenRef = choices.length === 1 ? choices[0].targetRef : '';
-      let restoredSession: Row | undefined;
-      try {
-        const { value } = await scope.client.storage.readJson('last-observed-session.json');
-        if (id === sequence.current && !scope.signal.aborted && isJsonObject(value)) {
-          const source = choices.find(choice => choice.targetRef === value.target);
-          if (source && typeof value.sessionId === 'string') {
-            chosenRef = source.targetRef;
-            restoredSession = { id: value.sessionId, title: typeof value.title === 'string' ? value.title : 'Selected PC session' };
+      const existingSelected = selectedRef.current;
+      const retained = existingSelected ? choices.find(choice => choice.targetRef === existingSelected) : undefined;
+      let chosenRef = retained ? retained.targetRef : choices.length === 1 ? choices[0].targetRef : '';
+      let restoredSession: Row | undefined = retained ? sessionRef.current : undefined;
+      if (!retained) {
+        try {
+          const { value } = await raceAbort(scope.client.storage.readJson('last-observed-session.json'), signal);
+          if (isCurrent() && !signal.aborted && isJsonObject(value)) {
+            const source = choices.find(choice => choice.targetRef === value.target);
+            if (source && typeof value.sessionId === 'string') {
+              chosenRef = source.targetRef;
+              restoredSession = { id: value.sessionId, title: typeof value.title === 'string' ? value.title : 'Selected PC session' };
+            }
           }
+        } catch (cause) {
+          if (signal.aborted) return;
+          if (extractNimiErrorFields(cause).reasonCode !== 'APP_STORAGE_ENTRY_NOT_FOUND') throw cause;
         }
-      } catch (cause) {
-        if (extractNimiErrorFields(cause).reasonCode !== 'APP_STORAGE_ENTRY_NOT_FOUND') throw cause;
       }
-      if (id !== sequence.current || scope.signal.aborted) return;
-      if (chosenRef) setSelected(chosenRef);
-      if (restoredSession) setSession(restoredSession);
+      if (!isCurrent() || signal.aborted) return;
+      setSelected(chosenRef);
+      if (!retained) {
+        setSession(restoredSession);
+        if (!chosenRef) setPage(undefined);
+      }
 
       const chosen = choices.find(c => c.targetRef === chosenRef);
       if (chosen && chosen.permittedOperations.includes('session.list')) {
         await loadList(chosen.targetRef, 0);
       }
     }).catch(cause => {
-      if (id === sequence.current && !scope.signal.aborted) setError(cause.message ?? String(cause));
+      if (isCurrent() && !signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
     }).finally(() => {
-      if (id === sequence.current && !scope.signal.aborted) setBusy(false);
+      if (isCurrent()) setBusy(false);
     });
-    return () => { ++sequence.current; controller.abort(); };
+    return () => {
+      ++sequence.current;
+      controller.abort();
+      if (connection.current === controller) connection.current = null;
+      if (mounted.current) setBusy(false);
+    };
   }, [scope, integrationId, refresh, loadList]);
 
   function openSession(row: Row) {
     setSession(row);
     setActiveTab('chat');
-    if (selected) {
+    if (selected && scope) {
       void scope.client.storage.writeJson('last-observed-session.json', { target: selected, sessionId: row.id, title: row.title })
         .catch(() => {});
     }
   }
 
   async function createSession() {
-    if (!selected || !connection.current || creating.current) return;
+    if (!scope || !selected || !connection.current || creating.current) return;
     const signal = AbortSignal.any([scope.signal, connection.current.signal]);
     creating.current = true;
     setBusy(true);
@@ -160,23 +188,24 @@ export function RemoteSessions({
       signal.throwIfAborted();
       let requestId: string | undefined;
       try {
-        const { value } = await scope.client.storage.readJson(key);
+        const { value } = await raceAbort(scope.client.storage.readJson(key), signal);
         if (!isJsonObject(value) || typeof value.requestId !== 'string'
           || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value.requestId) || typeof value.pending !== 'boolean') {
           throw new Error('Invalid saved session request.');
         }
         if (value.pending) requestId = value.requestId;
       } catch (cause) {
+        if (signal.aborted) throw cause;
         if (extractNimiErrorFields(cause).reasonCode !== 'APP_STORAGE_ENTRY_NOT_FOUND') throw cause;
       }
       signal.throwIfAborted();
       if (!requestId) {
         requestId = crypto.randomUUID();
-        await scope.client.storage.writeJson(key, { requestId, pending: true });
+        await raceAbort(scope.client.storage.writeJson(key, { requestId, pending: true }), signal);
       }
       const row = JSON.parse(await invokeSessionOperation(scope, selected, 'session.create', { requestId }, signal)) as Row;
       if (!row || typeof row.id !== 'string' || typeof row.title !== 'string') throw new Error('The PC returned an invalid session.');
-      await scope.client.storage.writeJson(key, { requestId, pending: false });
+      await raceAbort(scope.client.storage.writeJson(key, { requestId, pending: false }), signal);
       signal.throwIfAborted();
       setPage(prev => ({
         sessions: [row, ...(prev?.sessions.filter(item => item.id !== row.id) ?? [])],
@@ -184,10 +213,10 @@ export function RemoteSessions({
       }));
       openSession(row);
     } catch (cause) {
-      if (!signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
+      if (mounted.current && !signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       creating.current = false;
-      if (!signal.aborted) setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
 
@@ -199,14 +228,14 @@ export function RemoteSessions({
           <h2>{t('remote.sessions')}</h2>
           <div className="harness-remote-sidebar__actions">
             {mayCreate && (
-              <Button size="sm" disabled={busy} leadingIcon={<Plus size={14} />} onClick={() => void createSession()}>
+              <Button size="sm" disabled={!scope || busy} leadingIcon={<Plus size={14} />} onClick={() => void createSession()}>
                 {t('remote.newSession')}
               </Button>
             )}
             <Button
               size="sm"
               tone="ghost"
-              disabled={busy}
+              disabled={!scope || busy}
               leadingIcon={<RefreshCw size={14} className={busy ? 'harness-spin' : ''} />}
               aria-label={t('remote.refresh')}
               onClick={() => {
@@ -224,7 +253,7 @@ export function RemoteSessions({
               <select
                 className="harness-input"
                 value={selected}
-                disabled={busy}
+                disabled={!scope || busy}
                 onChange={event => {
                   const nextRef = event.target.value;
                   setSelected(nextRef);
@@ -292,7 +321,7 @@ export function RemoteSessions({
               <p className="harness-muted harness-remote-sidebar__empty">{t('remote.noSessions')}</p>
             )}
             {page.nextOffset !== null && (
-              <Button size="sm" tone="secondary" fullWidth disabled={busy} onClick={() => void loadList(selected, page.nextOffset!)}>
+              <Button size="sm" tone="secondary" fullWidth disabled={!scope || busy} onClick={() => void loadList(selected, page.nextOffset!)}>
                 {t('remote.loadMore')}
               </Button>
             )}

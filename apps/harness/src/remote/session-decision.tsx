@@ -32,7 +32,7 @@ export function RemoteDecision({
   autoTrigger,
   onResolved,
 }: {
-  scope: NimiAppScope;
+  scope: NimiAppScope | null;
   target: string;
   sessionId: string;
   mayResolve: boolean;
@@ -48,26 +48,52 @@ export function RemoteDecision({
   const [feedback, setFeedback] = useState('');
   const lifetime = useRef<AbortController | null>(null);
   const pending = useRef(false);
+  const mounted = useRef(true);
+  const sessionKey = useRef(JSON.stringify([target, sessionId]));
 
   useEffect(() => {
-    const current = new AbortController();
-    lifetime.current = current;
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  useEffect(() => {
+    sessionKey.current = JSON.stringify([target, sessionId]);
     setReview(undefined);
     setOpenOnPc(false);
     setNotice('');
+    setBusy(false);
     setEditingFeedback(false);
     setFeedback('');
-    return () => current.abort();
+  }, [target, sessionId]);
+
+  useEffect(() => {
+    if (!scope) {
+      lifetime.current = null;
+      pending.current = false;
+      setBusy(false);
+      return;
+    }
+    const current = new AbortController();
+    lifetime.current = current;
+    return () => {
+      current.abort();
+      if (lifetime.current === current) lifetime.current = null;
+      pending.current = false;
+      if (mounted.current) setBusy(false);
+    };
   }, [scope, target, sessionId]);
 
   const fetchDecision = useCallback(async (quiet = false) => {
-    if (!lifetime.current || pending.current) return;
+    if (!scope || !lifetime.current || pending.current) return;
+    const key = sessionKey.current;
+    const isCurrent = () => mounted.current && sessionKey.current === key;
     const signal = AbortSignal.any([scope.signal, lifetime.current.signal]);
     pending.current = true;
     setBusy(true);
     if (!quiet) setNotice('');
     try {
       const value = JSON.parse(await invokeSessionOperation(scope, target, 'session.reviewDecision', { sessionId }, signal));
+      if (!isCurrent() || signal.aborted) return;
       if (value?.state === 'none') {
         setReview(undefined);
         setOpenOnPc(false);
@@ -86,26 +112,30 @@ export function RemoteDecision({
         throw new Error('The PC returned an invalid tool proposal.');
       }
     } catch (cause) {
-      if (!signal.aborted && !quiet) setNotice(cause instanceof Error ? cause.message : String(cause));
+      if (isCurrent() && !signal.aborted && !quiet) setNotice(cause instanceof Error ? cause.message : String(cause));
     } finally {
       pending.current = false;
-      if (!signal.aborted) setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   }, [scope, target, sessionId]);
 
-  // Auto-surface pending approval whenever observeProgress enters waiting state.
+  // Auto-surface pending approval whenever observeProgress enters waiting state while connected.
   useEffect(() => {
+    if (!scope) return;
     if (autoTrigger) {
       void fetchDecision(true);
     } else {
       setReview(undefined);
       setOpenOnPc(false);
     }
-  }, [autoTrigger, fetchDecision]);
+  }, [scope, autoTrigger, fetchDecision]);
 
   async function resolve(allow: boolean, note?: string) {
-    if (!lifetime.current || pending.current || !review || !mayResolve) return;
-    const signal = AbortSignal.any([scope.signal, lifetime.current.signal]);
+    const sendScope = scope;
+    if (!sendScope || !lifetime.current || pending.current || !review || !mayResolve) return;
+    const key = sessionKey.current;
+    const isCurrent = () => mounted.current && sessionKey.current === key;
+    const signal = AbortSignal.any([sendScope.signal, lifetime.current.signal]);
     pending.current = true;
     setBusy(true);
     setNotice('');
@@ -117,22 +147,31 @@ export function RemoteDecision({
         allow,
       };
       if (!allow && note?.trim()) input.feedback = note.trim();
-      setReview(undefined);
-      setEditingFeedback(false);
-      setFeedback('');
-      const value = JSON.parse(await invokeSessionOperation(scope, target, 'session.resolveDecision', input, signal));
+      const value = JSON.parse(await invokeSessionOperation(sendScope, target, 'session.resolveDecision', input, signal));
+      if (!isCurrent()) return;
       if (value?.outcome === 'recorded') {
+        setReview(undefined);
+        setEditingFeedback(false);
+        setFeedback('');
         onResolved?.();
       } else if (value?.outcome === 'stale') {
+        setReview(undefined);
+        setEditingFeedback(false);
+        setFeedback('');
         setNotice('That proposal is no longer pending.');
       } else {
         throw new Error('The PC returned an invalid decision receipt.');
       }
     } catch (cause) {
-      if (!signal.aborted) setNotice(cause instanceof Error ? cause.message : String(cause));
+      if (!isCurrent()) return;
+      if (sendScope.signal.aborted) {
+        setNotice(t('remote.decisionUnknownOutcome'));
+      } else if (!signal.aborted) {
+        setNotice(cause instanceof Error ? cause.message : String(cause));
+      }
     } finally {
       pending.current = false;
-      if (!signal.aborted) setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   }
 
@@ -168,10 +207,10 @@ export function RemoteDecision({
                 <Button size="sm" tone="ghost" disabled={busy} leadingIcon={<MessageSquareWarning size={14} />} onClick={() => setEditingFeedback(true)}>
                   {t('decision.requestChanges')}
                 </Button>
-                <Button size="sm" tone="secondary" disabled={busy} leadingIcon={<X size={14} />} onClick={() => void resolve(false)}>
+                <Button size="sm" tone="secondary" disabled={!scope || busy} leadingIcon={<X size={14} />} onClick={() => void resolve(false)}>
                   {t('decision.decline')}
                 </Button>
-                <Button size="sm" disabled={busy} leadingIcon={<Check size={14} />} onClick={() => void resolve(true)}>
+                <Button size="sm" disabled={!scope || busy} leadingIcon={<Check size={14} />} onClick={() => void resolve(true)}>
                   {t('remote.allowOnPc')}
                 </Button>
               </div>
@@ -183,7 +222,7 @@ export function RemoteDecision({
               className="harness-decision-feedback"
               onSubmit={event => {
                 event.preventDefault();
-                if (!busy && feedback.trim()) void resolve(false, feedback.trim());
+                if (scope && !busy && feedback.trim()) void resolve(false, feedback.trim());
               }}
             >
               <label className="harness-decision-feedback__label">
@@ -201,7 +240,7 @@ export function RemoteDecision({
                 <Button type="button" size="sm" tone="ghost" disabled={busy} onClick={() => setEditingFeedback(false)}>
                   {t('decision.cancel')}
                 </Button>
-                <Button type="submit" size="sm" disabled={busy || !feedback.trim()}>
+                <Button type="submit" size="sm" disabled={!scope || busy || !feedback.trim()}>
                   {t('decision.sendFeedback')}
                 </Button>
               </div>
@@ -231,7 +270,7 @@ export function RemoteDecision({
 
       {!review && !openOnPc && autoTrigger && (
         <div className="harness-remote-decision__manual">
-          <Button size="sm" tone="secondary" disabled={busy} onClick={() => void fetchDecision(false)}>
+          <Button size="sm" tone="secondary" disabled={!scope || busy} onClick={() => void fetchDecision(false)}>
             {t('remote.checkDecision')}
           </Button>
         </div>
