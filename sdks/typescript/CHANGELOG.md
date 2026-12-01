@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## 0.24.0-rc.14 — Recoverable Hosted Web sessions and ICE grace
+
+`RuntimeClientSession` adds `detach()` for closing a local session handle without revoking a same-origin hosted cookie context, and `restoreRuntimeClientSession` restores a same-origin cookie session without triggering an interactive login redirect. Hosted remote connections support `expectedBindingId`, `expectedSourceRevision`, and a 4.5-second browser ICE `disconnected` grace window aligned with the Runtime peer. Realm client types include `PrimaryRuntimeBindingDto.presence` and Web runtime disclosure management endpoints.
+
 ## 0.24.0-rc.13 — Storefront release candidate
 
 AppPackageInfo exposes optional, version-bound localized names, summaries and Markdown introductions. Home can read these for an installed or privately imported App while offline. Use the matching Runtime and package-information reader. The preceding release-candidate migration for the Realm and native carrier also applies.

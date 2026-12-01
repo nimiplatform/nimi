@@ -2,11 +2,11 @@
 
 # Changelog
 
-## Unreleased
+## 0.24.0-rc.23 — Recoverable Hosted Web App sessions
 
 ### Hosted Web App sessions
 
-Hosted Apps can use same-origin cookie restoration (`credentialMode: 'same-origin-cookie'`), `retainWebView` draft preservation across transient disconnection and bfcache suspension, `NimiConnectionTrigger` / `NimiConnectionDock` / `NimiConnectionPopover`, and the compact `webApp` gate card. The session snapshot adds `webView` and Runtime status `recovering`; `suspendRuntime()` preserves the retained view while closing WebRTC handles.
+Hosted Apps can use same-origin cookie restoration (`credentialMode: 'same-origin-cookie'`), `retainWebView` draft preservation across transient disconnection and bfcache suspension, `NimiConnectionTrigger` / `NimiConnectionDock` / `NimiConnectionPopover`, and the compact `webApp` gate card. The session snapshot adds `webView` and Runtime status `recovering`; `suspendRuntime()` preserves the retained view while closing WebRTC handles. Foreground rechecks defer within the 15-second cooldown and retain pending returns during in-flight checks. Use SDK `0.24.0-rc.14` and the matching `0.24.0-rc.23` native package on Windows x64 or macOS arm64.
 
 ### Keyboard and field focus
 

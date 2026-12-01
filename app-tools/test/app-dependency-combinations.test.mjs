@@ -5,6 +5,18 @@ import { resolveDependencyCombination } from '../lib/app-dependency-combinations
 const versions={sdkVersion:'^0.18.1',kitVersion:'^0.15.3'};
 const app=(sdk,kit)=>({dependencies:{'@nimiplatform/sdk':sdk,'@nimiplatform/kit':kit}});
 
+test('SDK rc.14 / Kit rc.23 scaffolds preserve the published rc.13 / rc.22 pair on sync', () => {
+  const candidate = { sdkVersion: '^0.24.0-rc.14', kitVersion: '^0.24.0-rc.23' };
+  assert.deepEqual(resolveDependencyCombination({}, candidate), { ...candidate, source: 'default' });
+  for (const [sdkVersion, kitVersion] of [['^0.24.0-rc.13', '^0.24.0-rc.22'], ['0.24.0-rc.13', '0.24.0-rc.22']]) {
+    assert.deepEqual(resolveDependencyCombination(app(sdkVersion, kitVersion), candidate), {
+      sdkVersion, kitVersion, source: 'existing',
+    });
+  }
+  assert.throws(() => resolveDependencyCombination(app('0.24.0-rc.13', '0.24.0-rc.23'), candidate),
+    /Unsupported SDK\/Kit combination/);
+});
+
 test('Kit rc.22 scaffolds preserve the published rc.21 pair on sync', () => {
   const candidate = { sdkVersion: '^0.24.0-rc.13', kitVersion: '^0.24.0-rc.22' };
   assert.deepEqual(resolveDependencyCombination({}, candidate), { ...candidate, source: 'default' });
