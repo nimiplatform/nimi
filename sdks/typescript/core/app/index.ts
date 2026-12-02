@@ -486,6 +486,7 @@ export { validateNimiLocalAppSpeechTranscript } from './local-app-transcription.
 export type { NimiLocalAppSpeechTranscript } from './local-app-transcription.js';
 export type { NimiLocalAppSpeechDiarization } from './local-app-transcription.js';
 export { validateNimiLocalAppSpeechDiarization } from './local-app-transcription.js';
+export { parseNimiDocumentLayout, parseNimiDocumentOcr, type NimiDocumentLayout, type NimiDocumentOcr } from './local-app-document-pages.js';
 export { validateNimiLocalAppSpeakerEmbedding } from './local-app-speaker-embedding.js';
 export type { NimiLocalAppSpeakerEmbedding } from './local-app-speaker-embedding.js';
 export { validateNimiLocalAppAudioSeparation } from './local-app-audio-separation.js';

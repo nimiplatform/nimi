@@ -100,6 +100,7 @@ type localResolvedAssemblyProcessIdentity struct {
 }
 
 type localResolvedAssemblyLoadPlan struct {
+	Document         *localResolvedDocumentPlan                 `json:"document,omitempty"`
 	Annotation       *localResolvedAssemblyAnnotationPlan       `json:"annotation,omitempty"`
 	Kind             string                                     `json:"kind"`
 	Text             *localResolvedAssemblyTextPlan             `json:"text,omitempty"`
@@ -118,33 +119,33 @@ type localResolvedAssemblyMusicPlan struct {
 	Python                         *capabilitydriver.PythonInvocationPlan      `json:"python,omitempty"`
 	ONNXRuntime                    *capabilitydriver.ONNXRuntimeInvocationPlan `json:"onnxruntime,omitempty"`
 	SourcePath                     string                                      `json:"source_path,omitempty"`
-	SourceInfo                     *runtimev1.LocalAppAudioInfo           `json:"source_info,omitempty"`
-	TargetPath                     string                                 `json:"target_path,omitempty"`
-	TargetInfo                     *runtimev1.LocalAppAudioInfo           `json:"target_info,omitempty"`
-	StagingDirectory               string                                 `json:"staging_directory,omitempty"`
-	ProcessKey                     string                                 `json:"process_key"`
-	AudioCppPackageID              string                                 `json:"audio_cpp_package_id"`
-	AudioCppSelectedSourceRecordID string                                 `json:"audio_cpp_selected_source_record_id"`
-	AudioCppRoot                   string                                 `json:"audio_cpp_root"`
-	AudioCppExecutablePath         string                                 `json:"audio_cpp_executable_path"`
-	CUDA13DependencyID             string                                 `json:"cuda13_dependency_id"`
-	CUDA13SelectedSourceRecordID   string                                 `json:"cuda13_selected_source_record_id"`
-	CUDA13Root                     string                                 `json:"cuda13_root"`
-	ModelRoot                      string                                 `json:"model_root"`
-	LanguageModelPath              string                                 `json:"language_model_path"`
-	RVQDepthDecoderPath            string                                 `json:"rvq_depth_decoder_path"`
-	FlowTransformerPath            string                                 `json:"flow_transformer_path"`
-	DurationBudgetSeconds          int                                    `json:"duration_budget_seconds"`
-	NumInferenceSteps              int                                    `json:"num_inference_steps"`
-	GuidanceScale                  float64                                `json:"guidance_scale"`
-	ARGuidanceScale                float64                                `json:"ar_guidance_scale"`
-	TopK                           int                                    `json:"top_k"`
-	Seed                           uint64                                 `json:"seed"`
-	MemorySaver                    bool                                   `json:"memory_saver"`
-	StagingWAVPath                 string                                 `json:"staging_wav_path"`
-	ExpectedSampleRate             int                                    `json:"expected_sample_rate"`
-	ExpectedChannels               int                                    `json:"expected_channels"`
-	ExpectedBitsPerSample          int                                    `json:"expected_bits_per_sample"`
+	SourceInfo                     *runtimev1.LocalAppAudioInfo                `json:"source_info,omitempty"`
+	TargetPath                     string                                      `json:"target_path,omitempty"`
+	TargetInfo                     *runtimev1.LocalAppAudioInfo                `json:"target_info,omitempty"`
+	StagingDirectory               string                                      `json:"staging_directory,omitempty"`
+	ProcessKey                     string                                      `json:"process_key"`
+	AudioCppPackageID              string                                      `json:"audio_cpp_package_id"`
+	AudioCppSelectedSourceRecordID string                                      `json:"audio_cpp_selected_source_record_id"`
+	AudioCppRoot                   string                                      `json:"audio_cpp_root"`
+	AudioCppExecutablePath         string                                      `json:"audio_cpp_executable_path"`
+	CUDA13DependencyID             string                                      `json:"cuda13_dependency_id"`
+	CUDA13SelectedSourceRecordID   string                                      `json:"cuda13_selected_source_record_id"`
+	CUDA13Root                     string                                      `json:"cuda13_root"`
+	ModelRoot                      string                                      `json:"model_root"`
+	LanguageModelPath              string                                      `json:"language_model_path"`
+	RVQDepthDecoderPath            string                                      `json:"rvq_depth_decoder_path"`
+	FlowTransformerPath            string                                      `json:"flow_transformer_path"`
+	DurationBudgetSeconds          int                                         `json:"duration_budget_seconds"`
+	NumInferenceSteps              int                                         `json:"num_inference_steps"`
+	GuidanceScale                  float64                                     `json:"guidance_scale"`
+	ARGuidanceScale                float64                                     `json:"ar_guidance_scale"`
+	TopK                           int                                         `json:"top_k"`
+	Seed                           uint64                                      `json:"seed"`
+	MemorySaver                    bool                                        `json:"memory_saver"`
+	StagingWAVPath                 string                                      `json:"staging_wav_path"`
+	ExpectedSampleRate             int                                         `json:"expected_sample_rate"`
+	ExpectedChannels               int                                         `json:"expected_channels"`
+	ExpectedBitsPerSample          int                                         `json:"expected_bits_per_sample"`
 }
 
 type localResolvedAssemblyInvocationBinding struct {
@@ -1052,6 +1053,10 @@ func validateLocalResolvedAssembly(assembly *localResolvedAssembly) error {
 		if _, err := speakerEmbeddingPlanFromResolvedAssembly(assembly); err != nil {
 			return err
 		}
+	case "document":
+		if _, err := documentPlanFromAssembly(assembly); err != nil {
+			return err
+		}
 	case "annotation":
 		if _, err := annotationPlanFromResolvedAssembly(assembly); err != nil {
 			return err
@@ -1113,6 +1118,10 @@ func validateLocalResolvedAssembly(assembly *localResolvedAssembly) error {
 			// the optional-behavior enum list is not the admission authority.
 		} else if len(assembly.AdmittedTextBehaviors) != 0 {
 			return fmt.Errorf("local ResolvedAssembly admitted text behavior has no adapter")
+		}
+	case "rerank":
+		if assembly.CapabilityContract != "text.rerank" || assembly.Request.Kind != "text.rerank" || assembly.ProcessIdentity.ProcessKey == "" || len(assembly.ModelAxes) != 1 {
+			return fmt.Errorf("invalid captured reranker assembly")
 		}
 	case "embed":
 		if assembly.LoadPlan.Embed == nil || strings.TrimSpace(assembly.LoadPlan.Embed.ProcessKey) == "" || assembly.LoadPlan.Embed.ExpectedCount <= 0 || assembly.EmbeddingDimension <= 0 {

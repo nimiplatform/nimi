@@ -383,6 +383,8 @@ func (localScenarioJobRouteAdapter) Submit(
 		return s.submitLocalFaceSwapJob(ctx, req, mode, ignored)
 	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_UPSCALE, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE:
 		return s.submitLocalUpscaleJob(ctx, req, mode, ignored)
+	case runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT, runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR:
+		return s.submitLocalDocumentJob(ctx, req, mode, ignored)
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE:
 		return s.submitLocalVisionScenarioJob(ctx, req, mode, ignored)
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE:
@@ -529,6 +531,8 @@ func (cloudScenarioJobRouteAdapter) Submit(
 		runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP,
 		runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_UPSCALE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE,
+		runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT,
+		runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR,
 		runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_TRANSCRIBE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_VOICE_CONVERT:

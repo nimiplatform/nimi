@@ -9,6 +9,8 @@ export function displayRuntimeConfigCapabilityLabel(
   if (capabilityContract === 'video.face_swap') return t('runtimeConfig.capabilityLabels.videoFaceSwap');
   if (capabilityContract === 'image.upscale') return t('runtimeConfig.capabilityLabels.imageUpscale');
   if (capabilityContract === 'video.upscale') return t('runtimeConfig.capabilityLabels.videoUpscale');
+  if (capabilityContract === 'document.layout') return t('runtimeConfig.capabilityLabels.documentLayout');
+  if (capabilityContract === 'document.ocr') return t('runtimeConfig.capabilityLabels.documentOcr');
   if (capabilityContract === 'vision.locate') return t('runtimeConfig.capabilityLabels.visionLocate');
   if (capabilityContract === 'text.generate') {
     return t('runtimeConfig.capabilityLabels.textGenerate');

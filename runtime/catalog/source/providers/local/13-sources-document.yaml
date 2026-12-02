@@ -1,0 +1,7 @@
+sources:
+  - source_id: document_docstructbench_modelcard
+    url: https://huggingface.co/wybxc/DocLayout-YOLO-DocStructBench-onnx/tree/ee7c3d744e5c47c58e267044ac825f95abe69653
+    retrieved_at: 2026-12-02
+  - source_id: document_tesseract_modelcard
+    url: https://huggingface.co/lm-kit/tessdata-fast/tree/bc1f3580293f86fabee4b57cdff0c96a7d15bef0
+    retrieved_at: 2026-12-02

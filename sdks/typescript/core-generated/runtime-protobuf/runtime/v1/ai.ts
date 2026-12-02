@@ -2166,6 +2166,142 @@ export interface SoundEffectGenerateScenarioSpec {
     promptInfluence?: number;
 }
 /**
+ * @generated from protobuf message nimi.runtime.v1.DocumentLayoutScenarioSpec
+ */
+export interface DocumentLayoutScenarioSpec {
+    /**
+     * @generated from protobuf field: string image_artifact_id = 1
+     */
+    imageArtifactId: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.DocumentOcrScenarioSpec
+ */
+export interface DocumentOcrScenarioSpec {
+    /**
+     * @generated from protobuf field: string image_artifact_id = 1
+     */
+    imageArtifactId: string;
+    /**
+     * @generated from protobuf field: repeated string languages = 2
+     */
+    languages: string[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.DocumentLayoutRegion
+ */
+export interface DocumentLayoutRegion {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.DocumentRegionRole role = 1
+     */
+    role: DocumentRegionRole;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.VisionLocateBox box = 2
+     */
+    box?: VisionLocateBox;
+    /**
+     * @generated from protobuf field: optional double confidence = 3
+     */
+    confidence?: number;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.DocumentLayoutResult
+ */
+export interface DocumentLayoutResult {
+    /**
+     * @generated from protobuf field: string image_artifact_id = 1
+     */
+    imageArtifactId: string;
+    /**
+     * @generated from protobuf field: uint32 width = 2
+     */
+    width: number;
+    /**
+     * @generated from protobuf field: uint32 height = 3
+     */
+    height: number;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.DocumentLayoutRegion regions = 4
+     */
+    regions: DocumentLayoutRegion[];
+}
+/**
+ * Corners follow the upright glyph frame in the EXIF-oriented input image.
+ * The vector from top_left to top_right gives the orientation in pixel space.
+ *
+ * @generated from protobuf message nimi.runtime.v1.DocumentOcrQuad
+ */
+export interface DocumentOcrQuad {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.VisionLocatePoint top_left = 1
+     */
+    topLeft?: VisionLocatePoint;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.VisionLocatePoint top_right = 2
+     */
+    topRight?: VisionLocatePoint;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.VisionLocatePoint bottom_right = 3
+     */
+    bottomRight?: VisionLocatePoint;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.VisionLocatePoint bottom_left = 4
+     */
+    bottomLeft?: VisionLocatePoint;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.DocumentOcrWord
+ */
+export interface DocumentOcrWord {
+    /**
+     * @generated from protobuf field: string text = 1
+     */
+    text: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.VisionLocateBox box = 2
+     */
+    box?: VisionLocateBox;
+    /**
+     * @generated from protobuf field: uint32 block_index = 3
+     */
+    blockIndex: number;
+    /**
+     * @generated from protobuf field: uint32 line_index = 4
+     */
+    lineIndex: number;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.DocumentOcrQuad quad = 5
+     */
+    quad?: DocumentOcrQuad;
+    /**
+     * @generated from protobuf field: optional double confidence = 6
+     */
+    confidence?: number;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.DocumentOcrResult
+ */
+export interface DocumentOcrResult {
+    /**
+     * @generated from protobuf field: string image_artifact_id = 1
+     */
+    imageArtifactId: string;
+    /**
+     * @generated from protobuf field: uint32 width = 2
+     */
+    width: number;
+    /**
+     * @generated from protobuf field: uint32 height = 3
+     */
+    height: number;
+    /**
+     * Sequence order carries the engine's reading order.
+     *
+     * @generated from protobuf field: repeated nimi.runtime.v1.DocumentOcrWord words = 4
+     */
+    words: DocumentOcrWord[];
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.SoundEffectGenerateResult
  */
 export interface SoundEffectGenerateResult {
@@ -2313,6 +2449,18 @@ export interface ScenarioSpec {
          * @generated from protobuf field: nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate = 24
          */
         soundEffectGenerate: SoundEffectGenerateScenarioSpec;
+    } | {
+        oneofKind: "documentLayout";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout = 25
+         */
+        documentLayout: DocumentLayoutScenarioSpec;
+    } | {
+        oneofKind: "documentOcr";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr = 26
+         */
+        documentOcr: DocumentOcrScenarioSpec;
     } | {
         oneofKind: undefined;
     };
@@ -3719,6 +3867,26 @@ export interface SubmitLocalAppScenarioJobRequest {
          */
         soundEffectGenerate: SoundEffectGenerateScenarioSpec;
     } | {
+        oneofKind: "localSpeechTranscribe";
+        /**
+         * A distinct oneof keeps older servers from treating local-only audio as an ordinary submission.
+         *
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppSpeechTranscribeJobSpec local_speech_transcribe = 24
+         */
+        localSpeechTranscribe: LocalAppSpeechTranscribeJobSpec;
+    } | {
+        oneofKind: "documentLayout";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout = 25
+         */
+        documentLayout: DocumentLayoutScenarioSpec;
+    } | {
+        oneofKind: "documentOcr";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr = 26
+         */
+        documentOcr: DocumentOcrScenarioSpec;
+    } | {
         oneofKind: undefined;
     };
     /**
@@ -3959,6 +4127,14 @@ export interface GetLocalAppScenarioJobResponse {
      * @generated from protobuf field: nimi.runtime.v1.ScenarioJobObservationIssue observation_issue = 5
      */
     observationIssue?: ScenarioJobObservationIssue;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.DocumentLayoutResult document_layout = 6
+     */
+    documentLayout?: DocumentLayoutResult;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.DocumentOcrResult document_ocr = 7
+     */
+    documentOcr?: DocumentOcrResult;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.CancelLocalAppScenarioJobRequest
@@ -4901,6 +5077,16 @@ export interface ScenarioJob {
      * @generated from protobuf field: nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding = 36
      */
     speakerEmbedding?: AudioSpeakerEmbedResult;
+    /**
+     * Persisted terminal state. Public Get projects the page result separately.
+     *
+     * @generated from protobuf field: nimi.runtime.v1.DocumentLayoutResult document_layout = 37
+     */
+    documentLayout?: DocumentLayoutResult;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.DocumentOcrResult document_ocr = 38
+     */
+    documentOcr?: DocumentOcrResult;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.SubmitScenarioJobRequest
@@ -4988,6 +5174,14 @@ export interface GetScenarioJobResponse {
      * @generated from protobuf field: nimi.runtime.v1.ScenarioJobObservationIssue observation_issue = 5
      */
     observationIssue?: ScenarioJobObservationIssue;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.DocumentLayoutResult document_layout = 6
+     */
+    documentLayout?: DocumentLayoutResult;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.DocumentOcrResult document_ocr = 7
+     */
+    documentOcr?: DocumentOcrResult;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.CancelScenarioJobRequest
@@ -5543,7 +5737,15 @@ export enum ScenarioType {
     /**
      * @generated from protobuf enum value: SCENARIO_TYPE_SOUND_EFFECT_GENERATE = 24;
      */
-    SOUND_EFFECT_GENERATE = 24
+    SOUND_EFFECT_GENERATE = 24,
+    /**
+     * @generated from protobuf enum value: SCENARIO_TYPE_DOCUMENT_LAYOUT = 25;
+     */
+    DOCUMENT_LAYOUT = 25,
+    /**
+     * @generated from protobuf enum value: SCENARIO_TYPE_DOCUMENT_OCR = 26;
+     */
+    DOCUMENT_OCR = 26
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.ExecutionMode
@@ -6211,6 +6413,57 @@ export enum AiVideoPixelFormat {
      * @generated from protobuf enum value: AI_VIDEO_PIXEL_FORMAT_RGB8 = 1;
      */
     RGB8 = 1
+}
+/**
+ * Document roles distinguish regions the consumer may translate or protect.
+ *
+ * @generated from protobuf enum nimi.runtime.v1.DocumentRegionRole
+ */
+export enum DocumentRegionRole {
+    /**
+     * @generated from protobuf enum value: DOCUMENT_REGION_ROLE_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: DOCUMENT_REGION_ROLE_TITLE = 1;
+     */
+    TITLE = 1,
+    /**
+     * @generated from protobuf enum value: DOCUMENT_REGION_ROLE_TEXT = 2;
+     */
+    TEXT = 2,
+    /**
+     * @generated from protobuf enum value: DOCUMENT_REGION_ROLE_ABANDON = 3;
+     */
+    ABANDON = 3,
+    /**
+     * @generated from protobuf enum value: DOCUMENT_REGION_ROLE_FIGURE = 4;
+     */
+    FIGURE = 4,
+    /**
+     * @generated from protobuf enum value: DOCUMENT_REGION_ROLE_FIGURE_CAPTION = 5;
+     */
+    FIGURE_CAPTION = 5,
+    /**
+     * @generated from protobuf enum value: DOCUMENT_REGION_ROLE_TABLE = 6;
+     */
+    TABLE = 6,
+    /**
+     * @generated from protobuf enum value: DOCUMENT_REGION_ROLE_TABLE_CAPTION = 7;
+     */
+    TABLE_CAPTION = 7,
+    /**
+     * @generated from protobuf enum value: DOCUMENT_REGION_ROLE_TABLE_FOOTNOTE = 8;
+     */
+    TABLE_FOOTNOTE = 8,
+    /**
+     * @generated from protobuf enum value: DOCUMENT_REGION_ROLE_ISOLATED_FORMULA = 9;
+     */
+    ISOLATED_FORMULA = 9,
+    /**
+     * @generated from protobuf enum value: DOCUMENT_REGION_ROLE_FORMULA_CAPTION = 10;
+     */
+    FORMULA_CAPTION = 10
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.SpeechTranscriptStatus
@@ -12982,6 +13235,462 @@ class SoundEffectGenerateScenarioSpec$Type extends MessageType<SoundEffectGenera
  */
 export const SoundEffectGenerateScenarioSpec = new SoundEffectGenerateScenarioSpec$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class DocumentLayoutScenarioSpec$Type extends MessageType<DocumentLayoutScenarioSpec> {
+    constructor() {
+        super("nimi.runtime.v1.DocumentLayoutScenarioSpec", [
+            { no: 1, name: "image_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<DocumentLayoutScenarioSpec>): DocumentLayoutScenarioSpec {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.imageArtifactId = "";
+        if (value !== undefined)
+            reflectionMergePartial<DocumentLayoutScenarioSpec>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DocumentLayoutScenarioSpec): DocumentLayoutScenarioSpec {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string image_artifact_id */ 1:
+                    message.imageArtifactId = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: DocumentLayoutScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string image_artifact_id = 1; */
+        if (message.imageArtifactId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.imageArtifactId);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.DocumentLayoutScenarioSpec
+ */
+export const DocumentLayoutScenarioSpec = new DocumentLayoutScenarioSpec$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class DocumentOcrScenarioSpec$Type extends MessageType<DocumentOcrScenarioSpec> {
+    constructor() {
+        super("nimi.runtime.v1.DocumentOcrScenarioSpec", [
+            { no: 1, name: "image_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "languages", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<DocumentOcrScenarioSpec>): DocumentOcrScenarioSpec {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.imageArtifactId = "";
+        message.languages = [];
+        if (value !== undefined)
+            reflectionMergePartial<DocumentOcrScenarioSpec>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DocumentOcrScenarioSpec): DocumentOcrScenarioSpec {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string image_artifact_id */ 1:
+                    message.imageArtifactId = reader.string();
+                    break;
+                case /* repeated string languages */ 2:
+                    message.languages.push(reader.string());
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: DocumentOcrScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string image_artifact_id = 1; */
+        if (message.imageArtifactId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.imageArtifactId);
+        /* repeated string languages = 2; */
+        for (let i = 0; i < message.languages.length; i++)
+            writer.tag(2, WireType.LengthDelimited).string(message.languages[i]);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.DocumentOcrScenarioSpec
+ */
+export const DocumentOcrScenarioSpec = new DocumentOcrScenarioSpec$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class DocumentLayoutRegion$Type extends MessageType<DocumentLayoutRegion> {
+    constructor() {
+        super("nimi.runtime.v1.DocumentLayoutRegion", [
+            { no: 1, name: "role", kind: "enum", T: () => ["nimi.runtime.v1.DocumentRegionRole", DocumentRegionRole, "DOCUMENT_REGION_ROLE_"] },
+            { no: 2, name: "box", kind: "message", T: () => VisionLocateBox },
+            { no: 3, name: "confidence", kind: "scalar", opt: true, T: 1 /*ScalarType.DOUBLE*/ }
+        ]);
+    }
+    create(value?: PartialMessage<DocumentLayoutRegion>): DocumentLayoutRegion {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.role = 0;
+        if (value !== undefined)
+            reflectionMergePartial<DocumentLayoutRegion>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DocumentLayoutRegion): DocumentLayoutRegion {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.DocumentRegionRole role */ 1:
+                    message.role = reader.int32();
+                    break;
+                case /* nimi.runtime.v1.VisionLocateBox box */ 2:
+                    message.box = VisionLocateBox.internalBinaryRead(reader, reader.uint32(), options, message.box);
+                    break;
+                case /* optional double confidence */ 3:
+                    message.confidence = reader.double();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: DocumentLayoutRegion, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.DocumentRegionRole role = 1; */
+        if (message.role !== 0)
+            writer.tag(1, WireType.Varint).int32(message.role);
+        /* nimi.runtime.v1.VisionLocateBox box = 2; */
+        if (message.box)
+            VisionLocateBox.internalBinaryWrite(message.box, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* optional double confidence = 3; */
+        if (message.confidence !== undefined)
+            writer.tag(3, WireType.Bit64).double(message.confidence);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.DocumentLayoutRegion
+ */
+export const DocumentLayoutRegion = new DocumentLayoutRegion$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class DocumentLayoutResult$Type extends MessageType<DocumentLayoutResult> {
+    constructor() {
+        super("nimi.runtime.v1.DocumentLayoutResult", [
+            { no: 1, name: "image_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "width", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 3, name: "height", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 4, name: "regions", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => DocumentLayoutRegion }
+        ]);
+    }
+    create(value?: PartialMessage<DocumentLayoutResult>): DocumentLayoutResult {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.imageArtifactId = "";
+        message.width = 0;
+        message.height = 0;
+        message.regions = [];
+        if (value !== undefined)
+            reflectionMergePartial<DocumentLayoutResult>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DocumentLayoutResult): DocumentLayoutResult {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string image_artifact_id */ 1:
+                    message.imageArtifactId = reader.string();
+                    break;
+                case /* uint32 width */ 2:
+                    message.width = reader.uint32();
+                    break;
+                case /* uint32 height */ 3:
+                    message.height = reader.uint32();
+                    break;
+                case /* repeated nimi.runtime.v1.DocumentLayoutRegion regions */ 4:
+                    message.regions.push(DocumentLayoutRegion.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: DocumentLayoutResult, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string image_artifact_id = 1; */
+        if (message.imageArtifactId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.imageArtifactId);
+        /* uint32 width = 2; */
+        if (message.width !== 0)
+            writer.tag(2, WireType.Varint).uint32(message.width);
+        /* uint32 height = 3; */
+        if (message.height !== 0)
+            writer.tag(3, WireType.Varint).uint32(message.height);
+        /* repeated nimi.runtime.v1.DocumentLayoutRegion regions = 4; */
+        for (let i = 0; i < message.regions.length; i++)
+            DocumentLayoutRegion.internalBinaryWrite(message.regions[i], writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.DocumentLayoutResult
+ */
+export const DocumentLayoutResult = new DocumentLayoutResult$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class DocumentOcrQuad$Type extends MessageType<DocumentOcrQuad> {
+    constructor() {
+        super("nimi.runtime.v1.DocumentOcrQuad", [
+            { no: 1, name: "top_left", kind: "message", T: () => VisionLocatePoint },
+            { no: 2, name: "top_right", kind: "message", T: () => VisionLocatePoint },
+            { no: 3, name: "bottom_right", kind: "message", T: () => VisionLocatePoint },
+            { no: 4, name: "bottom_left", kind: "message", T: () => VisionLocatePoint }
+        ]);
+    }
+    create(value?: PartialMessage<DocumentOcrQuad>): DocumentOcrQuad {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<DocumentOcrQuad>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DocumentOcrQuad): DocumentOcrQuad {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.VisionLocatePoint top_left */ 1:
+                    message.topLeft = VisionLocatePoint.internalBinaryRead(reader, reader.uint32(), options, message.topLeft);
+                    break;
+                case /* nimi.runtime.v1.VisionLocatePoint top_right */ 2:
+                    message.topRight = VisionLocatePoint.internalBinaryRead(reader, reader.uint32(), options, message.topRight);
+                    break;
+                case /* nimi.runtime.v1.VisionLocatePoint bottom_right */ 3:
+                    message.bottomRight = VisionLocatePoint.internalBinaryRead(reader, reader.uint32(), options, message.bottomRight);
+                    break;
+                case /* nimi.runtime.v1.VisionLocatePoint bottom_left */ 4:
+                    message.bottomLeft = VisionLocatePoint.internalBinaryRead(reader, reader.uint32(), options, message.bottomLeft);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: DocumentOcrQuad, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.VisionLocatePoint top_left = 1; */
+        if (message.topLeft)
+            VisionLocatePoint.internalBinaryWrite(message.topLeft, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VisionLocatePoint top_right = 2; */
+        if (message.topRight)
+            VisionLocatePoint.internalBinaryWrite(message.topRight, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VisionLocatePoint bottom_right = 3; */
+        if (message.bottomRight)
+            VisionLocatePoint.internalBinaryWrite(message.bottomRight, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VisionLocatePoint bottom_left = 4; */
+        if (message.bottomLeft)
+            VisionLocatePoint.internalBinaryWrite(message.bottomLeft, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.DocumentOcrQuad
+ */
+export const DocumentOcrQuad = new DocumentOcrQuad$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class DocumentOcrWord$Type extends MessageType<DocumentOcrWord> {
+    constructor() {
+        super("nimi.runtime.v1.DocumentOcrWord", [
+            { no: 1, name: "text", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "box", kind: "message", T: () => VisionLocateBox },
+            { no: 3, name: "block_index", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 4, name: "line_index", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 5, name: "quad", kind: "message", T: () => DocumentOcrQuad },
+            { no: 6, name: "confidence", kind: "scalar", opt: true, T: 1 /*ScalarType.DOUBLE*/ }
+        ]);
+    }
+    create(value?: PartialMessage<DocumentOcrWord>): DocumentOcrWord {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.text = "";
+        message.blockIndex = 0;
+        message.lineIndex = 0;
+        if (value !== undefined)
+            reflectionMergePartial<DocumentOcrWord>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DocumentOcrWord): DocumentOcrWord {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string text */ 1:
+                    message.text = reader.string();
+                    break;
+                case /* nimi.runtime.v1.VisionLocateBox box */ 2:
+                    message.box = VisionLocateBox.internalBinaryRead(reader, reader.uint32(), options, message.box);
+                    break;
+                case /* uint32 block_index */ 3:
+                    message.blockIndex = reader.uint32();
+                    break;
+                case /* uint32 line_index */ 4:
+                    message.lineIndex = reader.uint32();
+                    break;
+                case /* nimi.runtime.v1.DocumentOcrQuad quad */ 5:
+                    message.quad = DocumentOcrQuad.internalBinaryRead(reader, reader.uint32(), options, message.quad);
+                    break;
+                case /* optional double confidence */ 6:
+                    message.confidence = reader.double();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: DocumentOcrWord, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string text = 1; */
+        if (message.text !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.text);
+        /* nimi.runtime.v1.VisionLocateBox box = 2; */
+        if (message.box)
+            VisionLocateBox.internalBinaryWrite(message.box, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* uint32 block_index = 3; */
+        if (message.blockIndex !== 0)
+            writer.tag(3, WireType.Varint).uint32(message.blockIndex);
+        /* uint32 line_index = 4; */
+        if (message.lineIndex !== 0)
+            writer.tag(4, WireType.Varint).uint32(message.lineIndex);
+        /* nimi.runtime.v1.DocumentOcrQuad quad = 5; */
+        if (message.quad)
+            DocumentOcrQuad.internalBinaryWrite(message.quad, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* optional double confidence = 6; */
+        if (message.confidence !== undefined)
+            writer.tag(6, WireType.Bit64).double(message.confidence);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.DocumentOcrWord
+ */
+export const DocumentOcrWord = new DocumentOcrWord$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class DocumentOcrResult$Type extends MessageType<DocumentOcrResult> {
+    constructor() {
+        super("nimi.runtime.v1.DocumentOcrResult", [
+            { no: 1, name: "image_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "width", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 3, name: "height", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 4, name: "words", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => DocumentOcrWord }
+        ]);
+    }
+    create(value?: PartialMessage<DocumentOcrResult>): DocumentOcrResult {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.imageArtifactId = "";
+        message.width = 0;
+        message.height = 0;
+        message.words = [];
+        if (value !== undefined)
+            reflectionMergePartial<DocumentOcrResult>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DocumentOcrResult): DocumentOcrResult {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string image_artifact_id */ 1:
+                    message.imageArtifactId = reader.string();
+                    break;
+                case /* uint32 width */ 2:
+                    message.width = reader.uint32();
+                    break;
+                case /* uint32 height */ 3:
+                    message.height = reader.uint32();
+                    break;
+                case /* repeated nimi.runtime.v1.DocumentOcrWord words */ 4:
+                    message.words.push(DocumentOcrWord.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: DocumentOcrResult, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string image_artifact_id = 1; */
+        if (message.imageArtifactId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.imageArtifactId);
+        /* uint32 width = 2; */
+        if (message.width !== 0)
+            writer.tag(2, WireType.Varint).uint32(message.width);
+        /* uint32 height = 3; */
+        if (message.height !== 0)
+            writer.tag(3, WireType.Varint).uint32(message.height);
+        /* repeated nimi.runtime.v1.DocumentOcrWord words = 4; */
+        for (let i = 0; i < message.words.length; i++)
+            DocumentOcrWord.internalBinaryWrite(message.words[i], writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.DocumentOcrResult
+ */
+export const DocumentOcrResult = new DocumentOcrResult$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class SoundEffectGenerateResult$Type extends MessageType<SoundEffectGenerateResult> {
     constructor() {
         super("nimi.runtime.v1.SoundEffectGenerateResult", [
@@ -13053,7 +13762,9 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
             { no: 21, name: "image_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
             { no: 22, name: "video_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
             { no: 23, name: "text_rerank", kind: "message", oneof: "spec", T: () => TextRerankScenarioSpec },
-            { no: 24, name: "sound_effect_generate", kind: "message", oneof: "spec", T: () => SoundEffectGenerateScenarioSpec }
+            { no: 24, name: "sound_effect_generate", kind: "message", oneof: "spec", T: () => SoundEffectGenerateScenarioSpec },
+            { no: 25, name: "document_layout", kind: "message", oneof: "spec", T: () => DocumentLayoutScenarioSpec },
+            { no: 26, name: "document_ocr", kind: "message", oneof: "spec", T: () => DocumentOcrScenarioSpec }
         ]);
     }
     create(value?: PartialMessage<ScenarioSpec>): ScenarioSpec {
@@ -13200,6 +13911,18 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
                         soundEffectGenerate: SoundEffectGenerateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).soundEffectGenerate)
                     };
                     break;
+                case /* nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout */ 25:
+                    message.spec = {
+                        oneofKind: "documentLayout",
+                        documentLayout: DocumentLayoutScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).documentLayout)
+                    };
+                    break;
+                case /* nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr */ 26:
+                    message.spec = {
+                        oneofKind: "documentOcr",
+                        documentOcr: DocumentOcrScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).documentOcr)
+                    };
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -13278,6 +14001,12 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
         /* nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate = 24; */
         if (message.spec.oneofKind === "soundEffectGenerate")
             SoundEffectGenerateScenarioSpec.internalBinaryWrite(message.spec.soundEffectGenerate, writer.tag(24, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout = 25; */
+        if (message.spec.oneofKind === "documentLayout")
+            DocumentLayoutScenarioSpec.internalBinaryWrite(message.spec.documentLayout, writer.tag(25, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr = 26; */
+        if (message.spec.oneofKind === "documentOcr")
+            DocumentOcrScenarioSpec.internalBinaryWrite(message.spec.documentOcr, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -16839,6 +17568,9 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
             { no: 20, name: "image_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
             { no: 21, name: "video_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
             { no: 23, name: "sound_effect_generate", kind: "message", oneof: "spec", T: () => SoundEffectGenerateScenarioSpec },
+            { no: 24, name: "local_speech_transcribe", kind: "message", oneof: "spec", T: () => LocalAppSpeechTranscribeJobSpec },
+            { no: 25, name: "document_layout", kind: "message", oneof: "spec", T: () => DocumentLayoutScenarioSpec },
+            { no: 26, name: "document_ocr", kind: "message", oneof: "spec", T: () => DocumentOcrScenarioSpec },
             { no: 9, name: "timeout_ms", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
             { no: 16, name: "client_submission_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 22, name: "config_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
@@ -16967,6 +17699,24 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
                         soundEffectGenerate: SoundEffectGenerateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).soundEffectGenerate)
                     };
                     break;
+                case /* nimi.runtime.v1.LocalAppSpeechTranscribeJobSpec local_speech_transcribe */ 24:
+                    message.spec = {
+                        oneofKind: "localSpeechTranscribe",
+                        localSpeechTranscribe: LocalAppSpeechTranscribeJobSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).localSpeechTranscribe)
+                    };
+                    break;
+                case /* nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout */ 25:
+                    message.spec = {
+                        oneofKind: "documentLayout",
+                        documentLayout: DocumentLayoutScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).documentLayout)
+                    };
+                    break;
+                case /* nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr */ 26:
+                    message.spec = {
+                        oneofKind: "documentOcr",
+                        documentOcr: DocumentOcrScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).documentOcr)
+                    };
+                    break;
                 case /* int32 timeout_ms = 9 [deprecated = true] */ 9:
                     message.timeoutMs = reader.int32();
                     break;
@@ -17051,6 +17801,15 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
         /* nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate = 23; */
         if (message.spec.oneofKind === "soundEffectGenerate")
             SoundEffectGenerateScenarioSpec.internalBinaryWrite(message.spec.soundEffectGenerate, writer.tag(23, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppSpeechTranscribeJobSpec local_speech_transcribe = 24; */
+        if (message.spec.oneofKind === "localSpeechTranscribe")
+            LocalAppSpeechTranscribeJobSpec.internalBinaryWrite(message.spec.localSpeechTranscribe, writer.tag(24, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout = 25; */
+        if (message.spec.oneofKind === "documentLayout")
+            DocumentLayoutScenarioSpec.internalBinaryWrite(message.spec.documentLayout, writer.tag(25, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr = 26; */
+        if (message.spec.oneofKind === "documentOcr")
+            DocumentOcrScenarioSpec.internalBinaryWrite(message.spec.documentOcr, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -17481,7 +18240,9 @@ class GetLocalAppScenarioJobResponse$Type extends MessageType<GetLocalAppScenari
             { no: 2, name: "asset", kind: "message", T: () => LocalAppVoiceAsset },
             { no: 3, name: "voice_reference", kind: "message", T: () => VoiceReference },
             { no: 4, name: "vision_locate", kind: "message", T: () => VisionLocateResult },
-            { no: 5, name: "observation_issue", kind: "message", T: () => ScenarioJobObservationIssue }
+            { no: 5, name: "observation_issue", kind: "message", T: () => ScenarioJobObservationIssue },
+            { no: 6, name: "document_layout", kind: "message", T: () => DocumentLayoutResult },
+            { no: 7, name: "document_ocr", kind: "message", T: () => DocumentOcrResult }
         ]);
     }
     create(value?: PartialMessage<GetLocalAppScenarioJobResponse>): GetLocalAppScenarioJobResponse {
@@ -17510,6 +18271,12 @@ class GetLocalAppScenarioJobResponse$Type extends MessageType<GetLocalAppScenari
                 case /* nimi.runtime.v1.ScenarioJobObservationIssue observation_issue */ 5:
                     message.observationIssue = ScenarioJobObservationIssue.internalBinaryRead(reader, reader.uint32(), options, message.observationIssue);
                     break;
+                case /* nimi.runtime.v1.DocumentLayoutResult document_layout */ 6:
+                    message.documentLayout = DocumentLayoutResult.internalBinaryRead(reader, reader.uint32(), options, message.documentLayout);
+                    break;
+                case /* nimi.runtime.v1.DocumentOcrResult document_ocr */ 7:
+                    message.documentOcr = DocumentOcrResult.internalBinaryRead(reader, reader.uint32(), options, message.documentOcr);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -17537,6 +18304,12 @@ class GetLocalAppScenarioJobResponse$Type extends MessageType<GetLocalAppScenari
         /* nimi.runtime.v1.ScenarioJobObservationIssue observation_issue = 5; */
         if (message.observationIssue)
             ScenarioJobObservationIssue.internalBinaryWrite(message.observationIssue, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentLayoutResult document_layout = 6; */
+        if (message.documentLayout)
+            DocumentLayoutResult.internalBinaryWrite(message.documentLayout, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentOcrResult document_ocr = 7; */
+        if (message.documentOcr)
+            DocumentOcrResult.internalBinaryWrite(message.documentOcr, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -19905,7 +20678,9 @@ class ScenarioJob$Type extends MessageType<ScenarioJob> {
             { no: 33, name: "voice_conversion", kind: "message", T: () => VoiceConversion },
             { no: 34, name: "submission_outcome", kind: "enum", T: () => ["nimi.runtime.v1.ScenarioJobSubmissionOutcome", ScenarioJobSubmissionOutcome, "SCENARIO_JOB_SUBMISSION_OUTCOME_"] },
             { no: 35, name: "stop_outcome", kind: "enum", T: () => ["nimi.runtime.v1.ScenarioJobStopOutcome", ScenarioJobStopOutcome, "SCENARIO_JOB_STOP_OUTCOME_"] },
-            { no: 36, name: "speaker_embedding", kind: "message", T: () => AudioSpeakerEmbedResult }
+            { no: 36, name: "speaker_embedding", kind: "message", T: () => AudioSpeakerEmbedResult },
+            { no: 37, name: "document_layout", kind: "message", T: () => DocumentLayoutResult },
+            { no: 38, name: "document_ocr", kind: "message", T: () => DocumentOcrResult }
         ]);
     }
     create(value?: PartialMessage<ScenarioJob>): ScenarioJob {
@@ -20046,6 +20821,12 @@ class ScenarioJob$Type extends MessageType<ScenarioJob> {
                 case /* nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding */ 36:
                     message.speakerEmbedding = AudioSpeakerEmbedResult.internalBinaryRead(reader, reader.uint32(), options, message.speakerEmbedding);
                     break;
+                case /* nimi.runtime.v1.DocumentLayoutResult document_layout */ 37:
+                    message.documentLayout = DocumentLayoutResult.internalBinaryRead(reader, reader.uint32(), options, message.documentLayout);
+                    break;
+                case /* nimi.runtime.v1.DocumentOcrResult document_ocr */ 38:
+                    message.documentOcr = DocumentOcrResult.internalBinaryRead(reader, reader.uint32(), options, message.documentOcr);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -20166,6 +20947,12 @@ class ScenarioJob$Type extends MessageType<ScenarioJob> {
         /* nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding = 36; */
         if (message.speakerEmbedding)
             AudioSpeakerEmbedResult.internalBinaryWrite(message.speakerEmbedding, writer.tag(36, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentLayoutResult document_layout = 37; */
+        if (message.documentLayout)
+            DocumentLayoutResult.internalBinaryWrite(message.documentLayout, writer.tag(37, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentOcrResult document_ocr = 38; */
+        if (message.documentOcr)
+            DocumentOcrResult.internalBinaryWrite(message.documentOcr, writer.tag(38, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -20394,7 +21181,9 @@ class GetScenarioJobResponse$Type extends MessageType<GetScenarioJobResponse> {
             { no: 2, name: "asset", kind: "message", T: () => VoiceAsset },
             { no: 3, name: "voice_reference", kind: "message", T: () => VoiceReference },
             { no: 4, name: "vision_locate", kind: "message", T: () => VisionLocateResult },
-            { no: 5, name: "observation_issue", kind: "message", T: () => ScenarioJobObservationIssue }
+            { no: 5, name: "observation_issue", kind: "message", T: () => ScenarioJobObservationIssue },
+            { no: 6, name: "document_layout", kind: "message", T: () => DocumentLayoutResult },
+            { no: 7, name: "document_ocr", kind: "message", T: () => DocumentOcrResult }
         ]);
     }
     create(value?: PartialMessage<GetScenarioJobResponse>): GetScenarioJobResponse {
@@ -20423,6 +21212,12 @@ class GetScenarioJobResponse$Type extends MessageType<GetScenarioJobResponse> {
                 case /* nimi.runtime.v1.ScenarioJobObservationIssue observation_issue */ 5:
                     message.observationIssue = ScenarioJobObservationIssue.internalBinaryRead(reader, reader.uint32(), options, message.observationIssue);
                     break;
+                case /* nimi.runtime.v1.DocumentLayoutResult document_layout */ 6:
+                    message.documentLayout = DocumentLayoutResult.internalBinaryRead(reader, reader.uint32(), options, message.documentLayout);
+                    break;
+                case /* nimi.runtime.v1.DocumentOcrResult document_ocr */ 7:
+                    message.documentOcr = DocumentOcrResult.internalBinaryRead(reader, reader.uint32(), options, message.documentOcr);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -20450,6 +21245,12 @@ class GetScenarioJobResponse$Type extends MessageType<GetScenarioJobResponse> {
         /* nimi.runtime.v1.ScenarioJobObservationIssue observation_issue = 5; */
         if (message.observationIssue)
             ScenarioJobObservationIssue.internalBinaryWrite(message.observationIssue, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentLayoutResult document_layout = 6; */
+        if (message.documentLayout)
+            DocumentLayoutResult.internalBinaryWrite(message.documentLayout, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentOcrResult document_ocr = 7; */
+        if (message.documentOcr)
+            DocumentOcrResult.internalBinaryWrite(message.documentOcr, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

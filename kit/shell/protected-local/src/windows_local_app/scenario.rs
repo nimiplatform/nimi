@@ -33,6 +33,7 @@ use crate::generated::{
     UploadLocalAppArtifactRequest as ProtoUploadArtifactRequest, VideoContentArtifactRef,
     VideoContentAudioUrl, VideoContentImageUrl, VideoContentItem, VideoContentRole,
     VideoContentType, VideoContentVideoUrl, VideoMode, VisionLocateGeometry, VisionLocateResult,
+    DocumentLayoutScenarioSpec, DocumentOcrScenarioSpec, DocumentRegionRole, VisionLocateBox,
     VisionLocateScenarioSpec, VoiceAssetStatus, VoiceCreationSource, VoiceReference,
     VoiceReferenceKind, VoiceRenderHints, VoiceT2vInput, VoiceV2vInput,
 };
@@ -222,6 +223,11 @@ pub(super) async fn get_job(
     )?;
     let expects_locate = job.scenario_type == ScenarioType::VisionLocate as i32
         && job.status == ScenarioJobStatus::Completed as i32;
+    let completed = job.status == ScenarioJobStatus::Completed as i32;
+    let layout = completed && job.scenario_type == ScenarioType::DocumentLayout as i32;
+    let ocr = completed && job.scenario_type == ScenarioType::DocumentOcr as i32;
+    if layout != response.document_layout.is_some() || ocr != response.document_ocr.is_some() ||
+        ((layout || ocr) && !job.artifacts.is_empty()) { return Err(untrusted()); }
     if expects_locate != response.vision_locate.is_some()
         || (expects_locate && !job.artifacts.is_empty())
     {
@@ -232,6 +238,36 @@ pub(super) async fn get_job(
         "asset": response.asset.map(project_voice_asset).transpose()?,
         "voiceReference": response.voice_reference.map(project_voice_asset_reference).transpose()?,
     });
+    if let Some(page) = response.document_layout {
+        require_runtime_identifier(&page.image_artifact_id)?;
+        if page.width == 0 || page.height == 0 || page.regions.len() > 8192 || prost::Message::encoded_len(&page) > 1024 * 1024 { return Err(untrusted()); }
+        let mut regions = Vec::with_capacity(page.regions.len());
+        for region in page.regions {
+            let role = DocumentRegionRole::try_from(region.role).map_err(|_| untrusted())?;
+            let score = region.confidence.ok_or_else(untrusted)?;
+            if role == DocumentRegionRole::Unspecified || !(0.0..=1.0).contains(&score) { return Err(untrusted()); }
+            regions.push(json!({"role":role.as_str_name(), "box":document_box(region.r#box)?, "confidence":score}));
+        }
+        result["documentLayout"] = json!({"imageArtifactId":page.image_artifact_id,"width":page.width,"height":page.height,"regions":regions});
+    }
+    if let Some(page) = response.document_ocr {
+        require_runtime_identifier(&page.image_artifact_id)?;
+        if page.width == 0 || page.height == 0 || page.words.len() > 32768 || prost::Message::encoded_len(&page) > 1024 * 1024 { return Err(untrusted()); }
+        let mut words = Vec::with_capacity(page.words.len());
+        for word in page.words {
+            if word.text.trim().is_empty() || word.text.len() > 8192 { return Err(untrusted()); }
+            let mut value = json!({"text":word.text,"box":document_box(word.r#box)?,"blockIndex":word.block_index,"lineIndex":word.line_index});
+            if let Some(quad) = word.quad {
+                value["quad"] = document_word_quad(quad)?;
+            }
+            if let Some(score) = word.confidence {
+                if !(0.0..=1.0).contains(&score) { return Err(untrusted()); }
+                value["confidence"] = json!(score);
+            }
+            words.push(value);
+        }
+        result["documentOcr"] = json!({"imageArtifactId":page.image_artifact_id,"width":page.width,"height":page.height,"words":words});
+    }
     if let Some(vision) = response.vision_locate {
         result
             .as_object_mut()
@@ -646,6 +682,26 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
             Ok(JobSpec::ImageFaceSwap(ImageFaceSwapScenarioSpec { reference_image_artifact_id, target_image_artifact_id }))
         }
         "image-generate" => Ok(JobSpec::ImageGenerate(parse_image_spec(&object)?)),
+        "document-layout" | "document-ocr" => {
+            let ocr = string_field(&object, "type")? == "document-ocr";
+            let keys: &[&str] = if ocr { &["type", "imageArtifactId", "languages"] } else { &["type", "imageArtifactId"] };
+            exact_keys(&object, keys)?;
+            let image_artifact_id = required_text_field(&object, "imageArtifactId", MAX_IDENTIFIER_BYTES)?;
+            require_identifier(&image_artifact_id)?;
+            if !ocr { return Ok(JobSpec::DocumentLayout(DocumentLayoutScenarioSpec { image_artifact_id })); }
+            let values = object.get("languages").and_then(|v| v.as_array()).ok_or_else(invalid_payload)?;
+            if values.is_empty() || values.len() > 8 { return Err(invalid_payload()); }
+            let mut languages = Vec::new();
+            for value in values {
+                let lang = value.as_str().ok_or_else(invalid_payload)?;
+                if lang.len() > 32 || !lang.as_bytes().first().is_some_and(u8::is_ascii_alphabetic) ||
+                    !lang.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') || languages.iter().any(|s| s == lang) {
+                    return Err(invalid_payload());
+                }
+                languages.push(lang.to_string());
+            }
+            Ok(JobSpec::DocumentOcr(DocumentOcrScenarioSpec { image_artifact_id, languages }))
+        }
         "vision-locate" => {
             exact_keys(&object, &["type", "imageArtifactId", "query", "geometry"])?;
             let image_artifact_id =
@@ -664,6 +720,9 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
         }
         "video-generate" => Ok(JobSpec::VideoGenerate(parse_video_spec(&object)?)),
         "speech-synthesize" => Ok(JobSpec::SpeechSynthesize(parse_speech_synthesize_spec(
+            &object,
+        )?)),
+        "local-speech-transcribe" => Ok(JobSpec::LocalSpeechTranscribe(parse_speech_transcribe_spec(
             &object,
         )?)),
         "speech-transcribe" => Ok(JobSpec::SpeechTranscribe(parse_speech_transcribe_spec(
@@ -1403,6 +1462,8 @@ fn project_job(job: LocalAppScenarioJob) -> Result<JsonValue, LocalAppOperationE
         ScenarioType::ImageUpscale => "image-upscale",
         ScenarioType::VideoUpscale => "video-upscale",
         ScenarioType::VideoFaceSwap => "video-face-swap",
+        ScenarioType::DocumentLayout => "document-layout",
+        ScenarioType::DocumentOcr => "document-ocr",
         ScenarioType::VisionLocate => "vision-locate",
         ScenarioType::VideoGenerate => "video-generate",
         ScenarioType::SpeechSynthesize => "speech-synthesize",
@@ -1556,6 +1617,31 @@ fn project_job(job: LocalAppScenarioJob) -> Result<JsonValue, LocalAppOperationE
 }
 
 // @nimi-authority: rule.nimi.sdks.feature-clients.r102
+fn document_word_quad(quad: crate::generated::DocumentOcrQuad) -> Result<JsonValue, LocalAppOperationError> {
+    let points = [quad.top_left, quad.top_right, quad.bottom_right, quad.bottom_left]
+        .map(|p| p.ok_or_else(untrusted));
+    let [a, b, c, d] = points;
+    let points = [a?, b?, c?, d?];
+    let mut result = Map::new();
+    for (i, key) in ["topLeft", "topRight", "bottomRight", "bottomLeft"].iter().enumerate() {
+        let a = &points[i];
+        let b = &points[(i + 1) % 4];
+        let c = &points[(i + 2) % 4];
+        if !(0.0..=1.0).contains(&a.x) || !(0.0..=1.0).contains(&a.y)
+            || (b.x - a.x) * (c.y - b.y) <= (b.y - a.y) * (c.x - b.x) {
+            return Err(untrusted());
+        }
+        result.insert((*key).into(), json!({"x": a.x, "y": a.y}));
+    }
+    Ok(JsonValue::Object(result))
+}
+
+fn document_box(value: Option<VisionLocateBox>) -> Result<JsonValue, LocalAppOperationError> {
+    let b = value.ok_or_else(untrusted)?;
+    if ![b.x1,b.y1,b.x2,b.y2].iter().all(|v| (0.0..=1.0).contains(v)) || b.x1 >= b.x2 || b.y1 >= b.y2 { return Err(untrusted()); }
+    Ok(json!({"x1":b.x1,"y1":b.y1,"x2":b.x2,"y2":b.y2}))
+}
+
 fn project_vision_locate(result: VisionLocateResult) -> Result<JsonValue, LocalAppOperationError> {
     require_runtime_identifier(&result.image_artifact_id)?;
     if result.width == 0 || result.height == 0 || prost::Message::encoded_len(&result) > 256 * 1024
@@ -3109,8 +3195,34 @@ fn project_transcription(
 }
 
 #[cfg(test)]
+mod document_tests {
+    use super::*;
+
+    #[test]
+    fn document_inputs_keep_their_distinct_wire_variants() {
+        let layout = parse_job_spec(json!({"type":"document-layout","imageArtifactId":"page-one"})).unwrap();
+        assert!(matches!(layout, JobSpec::DocumentLayout(ref spec) if spec.image_artifact_id == "page-one"));
+        let ocr = parse_job_spec(json!({"type":"document-ocr","imageArtifactId":"page-two","languages":["eng","chi_sim"]})).unwrap();
+        assert!(matches!(ocr, JobSpec::DocumentOcr(ref spec) if spec.languages == ["eng","chi_sim"]));
+        assert!(parse_job_spec(json!({"type":"document-ocr","imageArtifactId":"p","languages":["eng","eng"]})).is_err());
+    }
+}
+
+#[cfg(test)]
 mod transcription_tests {
     use super::*;
+
+    #[test]
+    fn local_transcription_uses_the_fail_closed_wire_variant() {
+        let spec = json!({"type": "local-speech-transcribe", "mimeType": "audio/wav",
+            "language": "zh", "prompt": "", "responseFormat": "", "timestamps": true,
+            "audioSource": {"type": "bytes", "bytes": base64_bytes_output(&[1, 2, 3])}});
+        let JobSpec::LocalSpeechTranscribe(value) = parse_job_spec(spec).unwrap() else {
+            panic!("local transcription lost its execution requirement");
+        };
+        assert_eq!(value.timestamps, Some(true));
+        assert_eq!(value.language, "zh");
+    }
 
     #[test]
     fn inline_media_bytes_cross_as_bounded_standard_base64() {

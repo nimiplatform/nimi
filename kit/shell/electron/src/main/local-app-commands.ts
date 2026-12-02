@@ -1453,7 +1453,7 @@ function assertScenarioSpec(value: unknown, command: string, execute: boolean): 
   }
   assertNoForbiddenAuthorityValue(value, command);
   const acceptsInlineAudio = !execute
-    && (value.type === 'speech-transcribe' || value.type === 'voice-create' || value.type === 'audio-separate');
+    && (value.type === 'local-speech-transcribe' || value.type === 'speech-transcribe' || value.type === 'voice-create' || value.type === 'audio-separate');
   validateJsonValue(value, command, 40 * 1024 * 1024, acceptsInlineAudio);
   if (value.type === 'text-rerank' && execute) {
     parseNimiAppRerankSpec(value);
@@ -1544,6 +1544,13 @@ function assertScenarioSpec(value: unknown, command: string, execute: boolean): 
       if (!optionalBoundedIdentifier(value.referenceImageArtifactId, 'referenceImageArtifactId', command) || !optionalBoundedIdentifier(value.targetImageArtifactId, 'targetImageArtifactId', command)) throw invalidPayload(command, 'reference and target artifacts are required');
       return;
     // @nimi-authority: rule.nimi.runtime.ai-provider.r126
+    case 'document-layout':
+    case 'document-ocr':
+      assertExactKeys(value, value.type === 'document-ocr' ? ['type','imageArtifactId','languages'] : ['type','imageArtifactId'], command);
+      if (!optionalBoundedIdentifier(value.imageArtifactId, 'imageArtifactId', command)) throw invalidPayload(command, 'Document page image is required');
+      if (value.type === 'document-ocr' && (!Array.isArray(value.languages) || !value.languages.length || value.languages.length > 8 ||
+          value.languages.some(l => typeof l !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(l)) || new Set(value.languages).size !== value.languages.length)) throw invalidPayload(command, 'Invalid OCR language selection');
+      return;
     case 'vision-locate':
       assertExactKeys(value, ['type', 'imageArtifactId', 'query', 'geometry'], command);
       if (!optionalBoundedIdentifier(value.imageArtifactId, 'imageArtifactId', command)) throw invalidPayload(command, 'Locate image artifact is required');
@@ -1552,6 +1559,7 @@ function assertScenarioSpec(value: unknown, command: string, execute: boolean): 
       return;
     case 'video-generate': validateVideoSpec(value, command); return;
     case 'speech-synthesize': validateSpeechSynthesizeSpec(value, command); return;
+    case 'local-speech-transcribe':
     case 'speech-transcribe': validateSpeechTranscribeSpec(value, command); return;
     case 'voice-create': validateVoiceCreateSpec(value, command); return;
     case 'music-transcribe':

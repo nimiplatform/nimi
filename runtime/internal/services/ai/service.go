@@ -90,6 +90,8 @@ type Service struct {
 	localVideoHost                         localexecution.VideoExecutionHost
 	localSpeechHost                        localexecution.SpeechExecutionHost
 	localVisionHost                        localexecution.VisionExecutionHost
+	localDocumentHost                      localexecution.DocumentExecutionHost
+	localDocumentJobOrder                  localMediaSubmissionOrder
 	localAnnotationHost                    localexecution.TextAnnotationExecutionHost
 	localSpeakerEmbeddingHost              localexecution.SpeakerEmbeddingExecutionHost
 	localDecisionHost                      localexecution.TextDecisionExecutionHost

@@ -29,7 +29,31 @@ import {
   type NimiLocalAppAgentHandle,
   type NimiLocalAppStandardShell,
 } from './local-app-runtime-platform.js';
-import { createNimiLocalAppVoiceAssetsClient, createNimiLocalAppVoiceAssetsRuntimeClient } from './local-app-runtime-platform-ai.js';
+import { createNimiLocalAppAIConsumptionRuntimeClient, createNimiLocalAppVoiceAssetsClient, createNimiLocalAppVoiceAssetsRuntimeClient, type NimiLocalAppAIConsumptionRuntime } from './local-app-runtime-platform-ai.js';
+
+test('local-only transcription reaches Runtime as a distinct protected Job request', async () => {
+  const calls: unknown[] = [];
+  const terminal = new Error('stop after observing the wire request');
+  const runtime = {
+    async submitLocalAppScenarioJob(request: unknown) {
+      calls.push(request);
+      throw terminal;
+    },
+  } as unknown as NimiLocalAppAIConsumptionRuntime;
+  const client = createNimiLocalAppAIConsumptionRuntimeClient(runtime);
+  const bytes = Uint8Array.of(1, 2, 3);
+  await assert.rejects(client.scenarioJobs.submit({
+    type: 'local-speech-transcribe', mimeType: 'audio/wav', language: 'zh', timestamps: true,
+    prompt: '', responseFormat: '', audioSource: { type: 'bytes', bytes },
+  }), terminal);
+  assert.deepEqual(calls, [{
+    timeoutMs: 0, configRef: '', clientSubmissionId: '',
+    spec: { oneofKind: 'localSpeechTranscribe', localSpeechTranscribe: {
+      mimeType: 'audio/wav', language: 'zh', timestamps: true, prompt: '', responseFormat: '',
+      audioSource: { source: { oneofKind: 'audioBytes', audioBytes: bytes } },
+    } },
+  }]);
+});
 
 for (const type of ['image-upscale', 'video-upscale'] as const) {
   test(`${type} keeps one owned source and exact scale through the Runtime adapter`, async () => {

@@ -133,7 +133,7 @@ func localEnvironmentTargetForDriver(driver capabilitydriver.Driver, host localE
 			return "local-vision", engine.GroundingDinoConsumerID, true
 		}
 		return "", "", false
-	case capabilitydriver.LlamaTextDriver, capabilitydriver.LlamaEmbedDriver:
+	case capabilitydriver.LlamaTextDriver, capabilitydriver.LlamaEmbedDriver, capabilitydriver.LlamaRerankDriver:
 		if strings.EqualFold(strings.TrimSpace(host.OS), "windows") &&
 			strings.EqualFold(strings.TrimSpace(host.Arch), "amd64") &&
 			localEnvironmentHostSupportsCUDA(host) {
@@ -202,6 +202,11 @@ func localEnvironmentTargetForDriver(driver capabilitydriver.Driver, host localE
 		return "", "", false
 	case capabilitydriver.DemucsDriver:
 		return "local-speech", "speech.demucs.python", true
+	case capabilitydriver.DocumentDriver:
+		if strings.EqualFold(host.OS, "windows") && strings.EqualFold(host.Arch, "amd64") || strings.EqualFold(host.OS, "darwin") && strings.EqualFold(host.Arch, "arm64") {
+			return "local-document", engine.DocumentConsumerID, true
+		}
+		return "", "", false
 	case capabilitydriver.SpacyDriver:
 		if strings.EqualFold(host.OS, "windows") && strings.EqualFold(host.Arch, "amd64") || strings.EqualFold(host.OS, "darwin") && strings.EqualFold(host.Arch, "arm64") {
 			return "local-nlp", engine.TextAnnotationConsumerID, true
@@ -710,7 +715,7 @@ func (s *Service) resolveLocalEnvironmentDependencyWithID(def localComputePackDe
 }
 
 func (s *Service) resolveExpandedLocalEnvironmentDependencies(def localComputePackDefinition, family string, required bool, hostState localEnvironmentHostProfileState, platformTuple string, runtimeDataRoot string, consumerScope string) ([]localEnvironmentPlanDependency, bool) {
-	if def.PackID != "local-speech" && def.PackID != sherpaSpeechDiarizedPackID && def.PackID != "local-vision" && def.PackID != "local-face-swap" && def.PackID != "local-nlp" && def.PackID != "local-nlp-transformer" && def.PackID != "local-audio-separation" && def.PackID != localDecisionPackID {
+	if def.PackID != "local-speech" && def.PackID != sherpaSpeechDiarizedPackID && def.PackID != "local-vision" && def.PackID != "local-face-swap" && def.PackID != "local-document" && def.PackID != "local-nlp" && def.PackID != "local-nlp-transformer" && def.PackID != "local-audio-separation" && def.PackID != localDecisionPackID {
 		return nil, false
 	}
 	if family != localEnvironmentFamilyPythonUV &&
@@ -730,6 +735,9 @@ func (s *Service) resolveExpandedLocalEnvironmentDependencies(def localComputePa
 	}
 	if def.PackID == "local-audio-separation" {
 		consumers = []string{engine.SpleeterConsumerID}
+	}
+	if def.PackID == "local-document" {
+		consumers = []string{engine.DocumentConsumerID}
 	}
 	if def.PackID == "local-nlp" {
 		consumers = []string{engine.TextAnnotationConsumerID}
@@ -923,6 +931,7 @@ func localComputePackDefinitions() []localComputePackDefinition {
 		{PackID: "local-music-native-cpu", ProductLabel: "Local singing voice conversion", RequiredDependencyFamilies: []string{localEnvironmentFamilyNativeAudioCPP}, CloudOnlyImpact: "none"},
 		{PackID: "local-audio-separation", ProductLabel: "Audio separation", RequiredDependencyFamilies: []string{localEnvironmentFamilyPythonUV, localEnvironmentFamilyPythonRuntime, localEnvironmentFamilyPythonVenv, localEnvironmentFamilyPythonPackageSet}, CloudOnlyImpact: "none"},
 		{PackID: "local-music-notes", ProductLabel: "Music note estimation", RequiredDependencyFamilies: []string{localEnvironmentFamilyNativeONNXRuntime, localEnvironmentFamilyMediaCodec}, CloudOnlyImpact: "none"},
+		{PackID: "local-document", ProductLabel: "Document page analysis", RequiredDependencyFamilies: []string{localEnvironmentFamilyPythonUV, localEnvironmentFamilyPythonRuntime, localEnvironmentFamilyPythonVenv, localEnvironmentFamilyPythonPackageSet}, CloudOnlyImpact: "none"},
 		{
 			PackID: "local-nlp", ProductLabel: "Language analysis",
 			RequiredDependencyFamilies: []string{localEnvironmentFamilyPythonUV, localEnvironmentFamilyPythonRuntime, localEnvironmentFamilyPythonVenv, localEnvironmentFamilyPythonPackageSet},
@@ -1058,7 +1067,7 @@ func localPythonAcceleratorPlaneForPack(packID string, consumer string, host loc
 }
 
 func localPythonAcceleratorPlane(consumer string, host localEnvironmentHostProfileState) string {
-	if strings.TrimSpace(consumer) != engine.TextAnnotationConsumerID && strings.TrimSpace(consumer) != engine.TextAnnotationTrfConsumerID && strings.TrimSpace(consumer) != engine.SpleeterConsumerID && localEnvironmentHostSupportsCUDA(host) {
+	if strings.TrimSpace(consumer) != engine.DocumentConsumerID && strings.TrimSpace(consumer) != engine.TextAnnotationConsumerID && strings.TrimSpace(consumer) != engine.TextAnnotationTrfConsumerID && strings.TrimSpace(consumer) != engine.SpleeterConsumerID && localEnvironmentHostSupportsCUDA(host) {
 		return "cuda"
 	}
 	return "cpu"

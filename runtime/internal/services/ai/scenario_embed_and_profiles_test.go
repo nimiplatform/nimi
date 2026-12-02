@@ -15,9 +15,10 @@ func TestListScenarioProfiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list scenario profiles: %v", err)
 	}
-	if len(resp.GetProfiles()) != 21 {
-		t.Fatalf("expected 21 scenario profiles, got %d", len(resp.GetProfiles()))
+	if len(resp.GetProfiles()) != 23 {
+		t.Fatalf("expected 23 scenario profiles, got %d", len(resp.GetProfiles()))
 	}
+	documentProfiles := make(map[runtimev1.ScenarioType]bool)
 	var foundRerank bool
 	var foundSoundEffect bool
 	var foundTextGenerate bool
@@ -27,6 +28,11 @@ func TestListScenarioProfiles(t *testing.T) {
 	var foundMusicTranscription bool
 	for _, profile := range resp.GetProfiles() {
 		switch profile.GetScenarioType() {
+		case runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT, runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR:
+			documentProfiles[profile.GetScenarioType()] = true
+			if modes := profile.GetSupportedExecutionModes(); len(modes) != 1 || modes[0] != runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB {
+				t.Fatalf("document page analysis modes: %v", modes)
+			}
 		case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_RERANK:
 			foundRerank = true
 			if modes := profile.GetSupportedExecutionModes(); len(modes) != 1 || modes[0] != runtimev1.ExecutionMode_EXECUTION_MODE_SYNC {
@@ -73,6 +79,9 @@ func TestListScenarioProfiles(t *testing.T) {
 				t.Fatalf("world generate profile should expose async-job-only, got=%v", got)
 			}
 		}
+	}
+	if len(documentProfiles) != 2 {
+		t.Fatal("missing document layout or OCR profile")
 	}
 	if !foundRerank {
 		t.Fatal("missing document reranking profile")

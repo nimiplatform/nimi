@@ -86,6 +86,8 @@ func (s *Service) ListScenarioProfiles(_ context.Context, _ *runtimev1.ListScena
 		{runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE, "Language analysis"},
 		{runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_DECIDE, "Decisions"},
 		{runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, "Image generation"},
+		{runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT, "Document layout"},
+		{runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR, "Document OCR"},
 		{runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE, "Visual localization"},
 		{runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP, "Image face replacement"},
 		{runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_FACE_SWAP, "Video face replacement"},

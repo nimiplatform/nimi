@@ -60,6 +60,16 @@ func validateSubmitScenarioAsyncJobRequest(req *runtimev1.SubmitScenarioJobReque
 		return validateMediaUpscaleSpec(req.GetSpec().GetImageUpscale())
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE:
 		return validateMediaUpscaleSpec(req.GetSpec().GetVideoUpscale())
+	case runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT:
+		if req.GetSpec().GetDocumentLayout() == nil {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+		}
+		return validateDocumentSpec(req.GetSpec())
+	case runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR:
+		if req.GetSpec().GetDocumentOcr() == nil {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+		}
+		return validateDocumentSpec(req.GetSpec())
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE:
 		return validateVisionLocateSpec(req.GetSpec().GetVisionLocate())
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE:

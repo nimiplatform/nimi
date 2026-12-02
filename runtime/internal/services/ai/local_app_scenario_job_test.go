@@ -130,6 +130,29 @@ func TestLocalAppVideoSeedUsesCanonicalRange(t *testing.T) {
 	}
 }
 
+func TestLocalSpeechTranscriptionRejectsConfiguredCloudRoute(t *testing.T) {
+	svc := newTestService(nil)
+	config := appAIConfig("nimi.realm-persona-studio", cloudAIConfigIntent(t, capabilitydriver.AudioTranscribeContract))
+	if err := overwriteAIConfigStoreForTest(context.Background(), svc.aiConfigStore, "account-1", config); err != nil {
+		t.Fatal(err)
+	}
+	ctx := localAppScenarioJobContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
+	request := &runtimev1.SubmitLocalAppScenarioJobRequest{
+		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_LocalSpeechTranscribe{
+			LocalSpeechTranscribe: &runtimev1.LocalAppSpeechTranscribeJobSpec{
+				MimeType: "audio/wav", AudioSource: &runtimev1.SpeechTranscriptionAudioSource{
+					Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: []byte("synthetic audio")},
+				},
+			},
+		},
+	}
+	result, err := svc.SubmitLocalAppScenarioJob(ctx, request)
+	if result != nil || len(svc.scenarioJobs.jobs) != 0 {
+		t.Fatal("local-only submission created a Job on a Cloud route")
+	}
+	assertLocalAppTextCandidateError(t, err, codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+}
+
 func TestSubmitLocalAppScenarioJobRequiresExactDecision(t *testing.T) {
 	svc := &Service{}
 	request := &runtimev1.SubmitLocalAppScenarioJobRequest{
@@ -726,6 +749,17 @@ func TestLocalAppMusicDurationIsBoundedAndPreserved(t *testing.T) {
 			}
 		} else if err != nil || result.GetDurationSeconds() != int32(seconds) {
 			t.Fatalf("duration %d: result=%+v err=%v", seconds, result, err)
+		}
+	}
+}
+func TestDocumentJobCanCrossProtectedAppProjection(t *testing.T) {
+	for _, kind := range []runtimev1.ScenarioType{runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR, runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT} {
+		for _, state := range []runtimev1.ScenarioJobStatus{runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_SUBMITTED, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED} {
+			job := &runtimev1.ScenarioJob{JobId: "document-page-job", ScenarioType: kind, Status: state}
+			projected, err := projectLocalAppScenarioJob(job)
+			if err != nil || projected.GetScenarioType() != kind || projected.GetStatus() != state {
+				t.Fatalf("projection failed for %s / %s: %v", kind, state, err)
+			}
 		}
 	}
 }

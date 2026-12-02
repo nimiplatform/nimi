@@ -10,6 +10,23 @@ import { createNimiAppSession } from '../../core/src/app-session.js';
 import type { NimiAppSession, NimiAppSessionSnapshot } from '../../core/src/app-session.js';
 
 afterEach(cleanup);
+it.each([
+  ['zh', '先在主电脑登录应用并关联 Nimi。', '无需单独创建应用账号'],
+  ['en', 'Link Nimi after signing in to the app on your PC.', 'No separate App account'],
+] as const)('preserves the app’s sign-in prerequisite in %s', (language, description, conflictingCopy) => {
+  const snapshot: NimiAppSessionSnapshot = {
+    identity: { status: 'signed-out' }, runtime: { status: 'disconnected' },
+    busy: 'none', issue: null, pendingRevocation: false, webView: null,
+  };
+  const session = { getSnapshot: () => snapshot, subscribe: () => () => {},
+    account: { kind: 'app-session' } } as unknown as NimiAppSession;
+  render(<NimiAppSessionProvider session={session}>
+    <NimiAppAccessGate language={language} webApp={{ description }}>{() => <p>Workspace</p>}</NimiAppAccessGate>
+  </NimiAppSessionProvider>);
+  expect(text(description)).toBe(true);
+  expect(text(conflictingCopy)).toBe(false);
+  expect(text('Workspace')).toBe(false);
+});
 it('retains the Web draft element only for the same view and disables submission while its scope is absent', () => {
   const identity = { status: 'signed-in' as const, user: null, viewKey: 'Alice', signal: new AbortController().signal };
   const first = { viewKey: 'connection-1', client: {} as never, signal: new AbortController().signal };

@@ -56,6 +56,14 @@ routes:
     adapter: decision_execution_host
     source_rule: rule.nimi.runtime.ai-provider.laya-local-decision
   - provider: local
+    capability: document.layout
+    adapter: document_execution_host
+    source_rule: rule.nimi.runtime.ai-provider.document-layout
+  - provider: local
+    capability: document.ocr
+    adapter: document_execution_host
+    source_rule: rule.nimi.runtime.ai-provider.document-ocr
+  - provider: local
     capability: vision.locate
     adapter: vision_execution_host
     source_rule: rule.nimi.runtime.local-compute.r116

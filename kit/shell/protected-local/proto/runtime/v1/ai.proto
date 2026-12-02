@@ -51,6 +51,8 @@ enum ScenarioType {
   SCENARIO_TYPE_VIDEO_UPSCALE = 22;
   SCENARIO_TYPE_TEXT_RERANK = 23;
   SCENARIO_TYPE_SOUND_EFFECT_GENERATE = 24;
+  SCENARIO_TYPE_DOCUMENT_LAYOUT = 25;
+  SCENARIO_TYPE_DOCUMENT_OCR = 26;
 }
 
 enum ExecutionMode {
@@ -1018,6 +1020,69 @@ message SoundEffectGenerateScenarioSpec {
   optional double prompt_influence = 4;
 }
 
+message DocumentLayoutScenarioSpec {
+  string image_artifact_id = 1;
+}
+
+message DocumentOcrScenarioSpec {
+  string image_artifact_id = 1;
+  repeated string languages = 2;
+}
+
+// Document roles distinguish regions the consumer may translate or protect.
+enum DocumentRegionRole {
+  DOCUMENT_REGION_ROLE_UNSPECIFIED = 0;
+  DOCUMENT_REGION_ROLE_TITLE = 1;
+  DOCUMENT_REGION_ROLE_TEXT = 2;
+  DOCUMENT_REGION_ROLE_ABANDON = 3;
+  DOCUMENT_REGION_ROLE_FIGURE = 4;
+  DOCUMENT_REGION_ROLE_FIGURE_CAPTION = 5;
+  DOCUMENT_REGION_ROLE_TABLE = 6;
+  DOCUMENT_REGION_ROLE_TABLE_CAPTION = 7;
+  DOCUMENT_REGION_ROLE_TABLE_FOOTNOTE = 8;
+  DOCUMENT_REGION_ROLE_ISOLATED_FORMULA = 9;
+  DOCUMENT_REGION_ROLE_FORMULA_CAPTION = 10;
+}
+
+message DocumentLayoutRegion {
+  DocumentRegionRole role = 1;
+  VisionLocateBox box = 2;
+  optional double confidence = 3;
+}
+
+message DocumentLayoutResult {
+  string image_artifact_id = 1;
+  uint32 width = 2;
+  uint32 height = 3;
+  repeated DocumentLayoutRegion regions = 4;
+}
+
+// Corners follow the upright glyph frame in the EXIF-oriented input image.
+// The vector from top_left to top_right gives the orientation in pixel space.
+message DocumentOcrQuad {
+  VisionLocatePoint top_left = 1;
+  VisionLocatePoint top_right = 2;
+  VisionLocatePoint bottom_right = 3;
+  VisionLocatePoint bottom_left = 4;
+}
+
+message DocumentOcrWord {
+  string text = 1;
+  VisionLocateBox box = 2;
+  uint32 block_index = 3;
+  uint32 line_index = 4;
+  DocumentOcrQuad quad = 5;
+  optional double confidence = 6;
+}
+
+message DocumentOcrResult {
+  string image_artifact_id = 1;
+  uint32 width = 2;
+  uint32 height = 3;
+  // Sequence order carries the engine's reading order.
+  repeated DocumentOcrWord words = 4;
+}
+
 message SoundEffectGenerateResult {
   repeated ScenarioArtifact artifacts = 1;
 }
@@ -1046,6 +1111,8 @@ message ScenarioSpec {
     MediaUpscaleScenarioSpec video_upscale = 22;
     TextRerankScenarioSpec text_rerank = 23;
     SoundEffectGenerateScenarioSpec sound_effect_generate = 24;
+    DocumentLayoutScenarioSpec document_layout = 25;
+    DocumentOcrScenarioSpec document_ocr = 26;
   }
   reserved 7, 8;
   reserved "voice_clone", "voice_design";
@@ -1534,6 +1601,10 @@ message SubmitLocalAppScenarioJobRequest {
     MediaUpscaleScenarioSpec image_upscale = 20;
     MediaUpscaleScenarioSpec video_upscale = 21;
     SoundEffectGenerateScenarioSpec sound_effect_generate = 23;
+    // A distinct oneof keeps older servers from treating local-only audio as an ordinary submission.
+    LocalAppSpeechTranscribeJobSpec local_speech_transcribe = 24;
+    DocumentLayoutScenarioSpec document_layout = 25;
+    DocumentOcrScenarioSpec document_ocr = 26;
   }
   // Withdrawn Job control: absent/0 only; every nonzero value is rejected
   // before route/capture/dispatch. Never controls a technical call budget.
@@ -1625,6 +1696,8 @@ message GetLocalAppScenarioJobResponse {
   // Present only for a successfully completed VISION_LOCATE Job.
   VisionLocateResult vision_locate = 4;
   ScenarioJobObservationIssue observation_issue = 5;
+  DocumentLayoutResult document_layout = 6;
+  DocumentOcrResult document_ocr = 7;
 }
 
 message CancelLocalAppScenarioJobRequest {
@@ -1998,6 +2071,9 @@ message ScenarioJob {
   // Present only for CANCELED, whether local Cancel or confirmed provider cancellation.
   ScenarioJobStopOutcome stop_outcome = 35;
   AudioSpeakerEmbedResult speaker_embedding = 36;
+  // Persisted terminal state. Public Get projects the page result separately.
+  DocumentLayoutResult document_layout = 37;
+  DocumentOcrResult document_ocr = 38;
 }
 
 message SubmitScenarioJobRequest {
@@ -2030,6 +2106,8 @@ message GetScenarioJobResponse {
   // Get-only terminal result; absent from Submit and Job event snapshots.
   VisionLocateResult vision_locate = 4;
   ScenarioJobObservationIssue observation_issue = 5;
+  DocumentLayoutResult document_layout = 6;
+  DocumentOcrResult document_ocr = 7;
 }
 
 message CancelScenarioJobRequest {

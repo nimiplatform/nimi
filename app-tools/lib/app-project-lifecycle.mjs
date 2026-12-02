@@ -949,10 +949,12 @@ function isScopedComponentReleaseWorkflow(source, targetDir) {
   return releaseSteps.every(step => {
     if (!/^softprops\/action-gh-release@/u.test(String(step.uses)) || step.with?.make_latest !== false) return false;
     const tag = String(step.with?.tag_name ?? '');
-    const prefix = /^([a-zA-Z0-9][a-zA-Z0-9._-]*)-v(?=\$\{\{|\d)/u.exec(tag)?.[1];
-    if (!prefix || prefix === packageJson.name || prefix === packageJson.name?.replace(/^@[^/]+\//u, '')) return false;
+    const prefix = /^([a-zA-Z0-9][a-zA-Z0-9._-]*)-v?(?=\$\{\{|\d)/u.exec(tag)?.[1];
+    if (!prefix || /^(?:v|web-v|storefront-v)(?=\d|\$\{\{)/u.test(tag) || ['v', 'web', 'storefront'].includes(prefix)
+      || prefix === packageJson.name || prefix === packageJson.name?.replace(/^@[^/]+\//u, '')) return false;
     const files = typeof step.with?.files === 'string' ? step.with.files.trim().split(/\r?\n/u) : [];
-    return files.length > 0 && files.every(file => (
+    const archives = files.filter(file => file !== 'checksums.sha256');
+    return archives.length > 0 && archives.every(file => (
       (file.startsWith(`${prefix}-`) || file.startsWith(`${prefix}.`))
       && !/[\\/]/u.test(file) && !file.includes('..')
       && /\.(?:zip|tar\.gz|exe|dll|node|\*)$/u.test(file)

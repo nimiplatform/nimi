@@ -88,6 +88,16 @@ func (s *Service) SubmitLocalAppScenarioJob(ctx context.Context, req *runtimev1.
 	head := localAppScenarioHead(decision)
 	head.TimeoutMs = req.GetTimeoutMs()
 	submitCtx := ctx
+	if req.GetLocalSpeechTranscribe() != nil {
+		capturedCtx, intent, err := s.resolveScenarioExecutionIntent(ctx, head, scenarioTargetCapability(scenarioType))
+		if err != nil {
+			return nil, err
+		}
+		if !intent.IsLocal() {
+			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+		}
+		submitCtx = capturedCtx
+	}
 	if scenarioType == runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE {
 		capturedCtx, intent, err := s.captureScenarioExecutionIntent(ctx, head, scenarioTargetCapability(scenarioType))
 		if err != nil {
@@ -152,6 +162,8 @@ func (s *Service) GetLocalAppScenarioJob(ctx context.Context, req *runtimev1.Get
 	if result.GetObservationIssue() != nil {
 		response.ObservationIssue = proto.Clone(result.GetObservationIssue()).(*runtimev1.ScenarioJobObservationIssue)
 	}
+	response.DocumentLayout = result.GetDocumentLayout()
+	response.DocumentOcr = result.GetDocumentOcr()
 	response.VisionLocate = cloneVisionLocateResult(result.GetVisionLocate())
 	if result.GetAsset() != nil || result.GetVoiceReference() != nil {
 		asset, err := projectLocalAppVoiceAsset(result.GetAsset())
@@ -264,6 +276,8 @@ func projectLocalAppScenarioJob(job *runtimev1.ScenarioJob) (*runtimev1.LocalApp
 		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_FACE_SWAP,
 		runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP,
+		runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT,
+		runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR,
 		runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SPEAKER_EMBED,
@@ -491,6 +505,12 @@ func validateLocalAppScenarioJobRequest(req *runtimev1.SubmitLocalAppScenarioJob
 			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, err
 		}
 		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoUpscale{VideoUpscale: proto.Clone(spec.VideoUpscale).(*runtimev1.MediaUpscaleScenarioSpec)}}, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE, nil
+	case *runtimev1.SubmitLocalAppScenarioJobRequest_DocumentLayout:
+		result := &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_DocumentLayout{DocumentLayout: spec.DocumentLayout}}
+		return result, runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT, validateDocumentSpec(result)
+	case *runtimev1.SubmitLocalAppScenarioJobRequest_DocumentOcr:
+		result := &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_DocumentOcr{DocumentOcr: spec.DocumentOcr}}
+		return result, runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR, validateDocumentSpec(result)
 	case *runtimev1.SubmitLocalAppScenarioJobRequest_VisionLocate:
 		if err := validateVisionLocateSpec(spec.VisionLocate); err != nil {
 			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, err
@@ -550,8 +570,12 @@ func validateLocalAppScenarioJobRequest(req *runtimev1.SubmitLocalAppScenarioJob
 		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechSynthesize{
 			SpeechSynthesize: speech,
 		}}, runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE, nil
-	case *runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe:
-		transcribe, err := validateLocalAppSpeechTranscribeJobSpec(spec.SpeechTranscribe)
+	case *runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe, *runtimev1.SubmitLocalAppScenarioJobRequest_LocalSpeechTranscribe:
+		input := req.GetSpeechTranscribe()
+		if input == nil {
+			input = req.GetLocalSpeechTranscribe()
+		}
+		transcribe, err := validateLocalAppSpeechTranscribeJobSpec(input)
 		if err != nil {
 			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, err
 		}

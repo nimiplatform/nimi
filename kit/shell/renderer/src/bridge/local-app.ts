@@ -13,6 +13,7 @@ import { validateNimiLocalAppMusicGenerateSpec, validateNimiLocalAppMusicGenerat
 import { validateNimiLocalAppTextAnnotationResult, type NimiLocalAppTextAnnotationResult } from '@nimiplatform/kit/core/sdk-contract';
 import { validateNimiLocalAppSpeechTranscript, type NimiLocalAppSpeechTranscript } from '@nimiplatform/kit/core/sdk-contract';
 import { validateNimiLocalAppAudioSeparation, type NimiLocalAppAudioSeparation } from '@nimiplatform/kit/core/sdk-contract';
+import { parseNimiDocumentLayout, parseNimiDocumentOcr, type NimiDocumentLayout, type NimiDocumentOcr } from '@nimiplatform/kit/core/sdk-contract';
 import { validateNimiLocalAppSpeakerEmbedding, validateNimiLocalAppSpeakerEmbedSpec, type NimiLocalAppSpeakerEmbedding, type NimiLocalAppScenarioJobSpec as SdkScenarioJobSpec } from '@nimiplatform/kit/core/sdk-contract';
 import { copyNimiLocalAppBytes, exactNimiLocalAppBytes, isNimiLocalAppByteView } from '@nimiplatform/kit/core/sdk-contract';
 import { validateNimiLocalAppArtifactUploadShellInput, validateNimiLocalAppArtifactUploadResult,
@@ -217,6 +218,7 @@ export type NimiLocalAppScenarioJobSpec =
   | { readonly type: 'image-face-swap'; readonly referenceImageArtifactId: string; readonly targetImageArtifactId: string }
   | { readonly type: 'image-upscale' | 'video-upscale'; readonly sourceArtifactId: string; readonly scale: 2 | 4; readonly seed?: number }
   | { readonly type: 'video-face-swap'; readonly referenceImageArtifactId: string; readonly targetVideoArtifactId: string; readonly noFacePolicy: 'fail' | 'preserve-frame' }
+  | Extract<SdkScenarioJobSpec, { type: 'document-layout' | 'document-ocr' }>
   | { readonly type: 'vision-locate'; readonly imageArtifactId: string; readonly query: string; readonly geometry: 'box' | 'point' }
   | {
       readonly type: 'video-generate'; readonly prompt: string; readonly negativePrompt: string;
@@ -242,13 +244,7 @@ export type NimiLocalAppScenarioJobSpec =
         readonly useSpeakerBoost: boolean; readonly speed: number;
       } | null;
     }
-  | {
-      readonly type: 'speech-transcribe'; readonly mimeType: string; readonly language: string;
-      readonly timestamps?: boolean; readonly diarization?: boolean; readonly speakerCount?: number;
-      readonly prompt: string; readonly responseFormat: string;
-      readonly audioSource: { readonly type: 'bytes'; readonly bytes: Uint8Array }
-        | { readonly type: 'uri'; readonly uri: string };
-    }
+  | Extract<SdkScenarioJobSpec, { type: 'speech-transcribe' | 'local-speech-transcribe' }>
   | {
       readonly type: 'text-annotate'; readonly language: string; readonly texts: readonly string[];
     }
@@ -296,7 +292,7 @@ export type NimiLocalAppScenarioJob = {
   readonly recoveryExpiresAt?: NimiLocalAppScenarioTimestamp;
   readonly videoFaceSwapSummary?: { readonly totalFrames: number; readonly transformedFrames: number; readonly preservedFrames: number; readonly durationUs: number; readonly frameRate: 24 | 25 | 30; readonly audioPreserved: boolean };
   readonly jobId: string;
-  readonly scenarioType: 'image-generate' | 'image-upscale' | 'video-upscale' | 'image-face-swap' | 'video-face-swap' | 'vision-locate' | 'video-generate' | 'speech-synthesize' | 'speech-transcribe' | 'text-annotate' | 'audio-speaker-embed' | 'audio-separate' | 'voice-create' | 'music-generate' | 'music-transcribe' | 'audio-voice-convert' | 'sound-effect-generate' | 'world-generate';
+  readonly scenarioType: 'image-generate' | 'image-upscale' | 'video-upscale' | 'image-face-swap' | 'video-face-swap' | 'document-layout' | 'document-ocr' | 'vision-locate' | 'video-generate' | 'speech-synthesize' | 'speech-transcribe' | 'text-annotate' | 'audio-speaker-embed' | 'audio-separate' | 'voice-create' | 'music-generate' | 'music-transcribe' | 'audio-voice-convert' | 'sound-effect-generate' | 'world-generate';
   readonly status: 'submitted' | 'queued' | 'running' | 'completed' | 'failed' | 'canceled' | 'timeout';
   readonly progressPercent: number; readonly progressCurrentStep: number; readonly progressTotalSteps: number;
   readonly reasonCode: string; readonly reasonDetail: string;
@@ -331,6 +327,8 @@ export type NimiLocalAppScenarioJobSubmitResult = {
 export type NimiLocalAppScenarioJobGetResult = {
   readonly observationIssue?: { readonly reasonCode: string; readonly observedAt: NimiLocalAppScenarioTimestamp };
   readonly job: NimiLocalAppScenarioJob;
+  readonly documentLayout?: NimiDocumentLayout;
+  readonly documentOcr?: NimiDocumentOcr;
   readonly visionLocate?: NimiLocalAppVisionLocateResult;
   readonly asset: NimiLocalAppVoiceAsset | null;
   readonly voiceReference: { readonly kind: 'voice_asset_id'; readonly voiceAssetId: string } | null;
@@ -1231,7 +1229,7 @@ function canonicalScenarioSpec(spec: unknown, command: string): JsonObject {
     const { type, ...input } = record;
     return { type, ...canonicalTextTurnInput(input as unknown as NimiLocalAppTextTurnInput, command) };
   }
-  const audio = record.type === 'speech-transcribe' || record.type === 'audio-separate' || record.type === 'audio-speaker-embed'
+  const audio = record.type === 'local-speech-transcribe' || record.type === 'speech-transcribe' || record.type === 'audio-separate' || record.type === 'audio-speaker-embed'
     ? record.audioSource
     : record.type === 'voice-create' ? record.referenceAudio : undefined;
   const audioRecord = audio && typeof audio === 'object' && !Array.isArray(audio) ? audio as JsonObject : undefined;
@@ -2816,9 +2814,14 @@ function parseScenarioJobSubmit(value: unknown, command: string): NimiLocalAppSc
 
 function parseScenarioJobGet(value: unknown, command: string): NimiLocalAppScenarioJobGetResult {
   const record = assertRecord(value, `${command}: Job result is invalid`);
-  assertProjectionKeys(record, ['job', 'asset', 'voiceReference', ...(Object.hasOwn(record, 'visionLocate') ? ['visionLocate'] : []), ...(Object.hasOwn(record, 'observationIssue') ? ['observationIssue'] : [])], command, 'scenario Job result');
+  assertProjectionKeys(record, ['job', 'asset', 'voiceReference', ...(Object.hasOwn(record, 'visionLocate') ? ['visionLocate'] : []), ...(Object.hasOwn(record, 'documentLayout') ? ['documentLayout'] : []), ...(Object.hasOwn(record, 'documentOcr') ? ['documentOcr'] : []), ...(Object.hasOwn(record, 'observationIssue') ? ['observationIssue'] : [])], command, 'scenario Job result');
   const job = parseScenarioJob(record.job, command);
   const observationIssue = record.observationIssue === undefined ? undefined : parseJobObservationIssue(record.observationIssue, command);
+  const documentLayout = record.documentLayout === undefined ? undefined : parseNimiDocumentLayout(record.documentLayout);
+  const documentOcr = record.documentOcr === undefined ? undefined : parseNimiDocumentOcr(record.documentOcr);
+  if ((job.status === 'completed' && job.scenarioType === 'document-layout') !== Boolean(documentLayout) ||
+      (job.status === 'completed' && job.scenarioType === 'document-ocr') !== Boolean(documentOcr) ||
+      ((documentLayout || documentOcr) && (job.artifacts as readonly unknown[]).length)) throw new Error(command + ': document terminal result is invalid');
   const visionLocate = record.visionLocate === undefined ? undefined : parseVisionLocateResult(record.visionLocate, command);
   if ((job.scenarioType === 'vision-locate' && job.status === 'completed') !== Boolean(visionLocate) || (visionLocate && job.artifacts.length !== 0)) throw new Error(`${command}: Locate terminal result is invalid`);
   const asset = record.asset === null ? null : parseVoiceAsset(record.asset, command);
@@ -2833,6 +2836,8 @@ function parseScenarioJobGet(value: unknown, command: string): NimiLocalAppScena
     ...(observationIssue ? { observationIssue } : {}),
     asset,
     voiceReference,
+    ...(documentLayout ? { documentLayout } : {}),
+    ...(documentOcr ? { documentOcr } : {}),
     ...(visionLocate ? { visionLocate } : {}),
   }) as NimiLocalAppScenarioJobGetResult;
 }
@@ -2862,7 +2867,7 @@ function parseScenarioJob(value: unknown, command: string): NimiLocalAppScenario
     ...(Object.hasOwn(record, 'interruption') ? ['interruption'] : []),
     ...(Object.hasOwn(record, 'videoFaceSwapSummary') ? ['videoFaceSwapSummary'] : []),
   ], command, 'scenario Job');
-  if (!['image-generate', 'image-upscale', 'video-upscale', 'image-face-swap', 'video-face-swap', 'vision-locate', 'video-generate', 'speech-synthesize', 'speech-transcribe', 'text-annotate', 'audio-speaker-embed', 'audio-separate', 'voice-create', 'music-generate', 'music-transcribe', 'audio-voice-convert', 'sound-effect-generate', 'world-generate'].includes(String(record.scenarioType))
+  if (!['image-generate', 'image-upscale', 'video-upscale', 'image-face-swap', 'video-face-swap', 'document-layout', 'document-ocr', 'vision-locate', 'video-generate', 'speech-synthesize', 'speech-transcribe', 'text-annotate', 'audio-speaker-embed', 'audio-separate', 'voice-create', 'music-generate', 'music-transcribe', 'audio-voice-convert', 'sound-effect-generate', 'world-generate'].includes(String(record.scenarioType))
     || !['submitted', 'queued', 'running', 'completed', 'failed', 'canceled', 'timeout'].includes(String(record.status))) {
     throw new Error(`${command}: Job enum is invalid`);
   }

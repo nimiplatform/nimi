@@ -232,6 +232,52 @@ export const CANONICAL_CAPABILITY_CATALOG: ReadonlyArray<CanonicalCapabilityDesc
     }),
   }),
   Object.freeze({
+    capabilityId: 'document.layout',
+    section: 'image',
+    editorKind: null,
+    sourceRef: Object.freeze({
+      table: 'local-adapter-routing',
+      capability: 'document.layout',
+    }),
+    additionalRuntimeTables: Object.freeze([]),
+    i18nKeys: Object.freeze({
+      title: 'AIConfig.capability.documentLayout.title',
+      subtitle: 'AIConfig.capability.documentLayout.subtitle',
+      detail: 'AIConfig.capability.documentLayout.detail',
+    }),
+    runtimeEvidenceClass: 'job',
+    governance: Object.freeze({
+      owner: 'runtime-document-route',
+      dataMovement: 'local-by-selected-route',
+      retention: 'runtime-scenario-job-policy',
+      revocation: 'route-or-job-owner',
+      auditSource: 'runtime-scenario-job-evidence',
+    }),
+  }),
+  Object.freeze({
+    capabilityId: 'document.ocr',
+    section: 'image',
+    editorKind: null,
+    sourceRef: Object.freeze({
+      table: 'local-adapter-routing',
+      capability: 'document.ocr',
+    }),
+    additionalRuntimeTables: Object.freeze([]),
+    i18nKeys: Object.freeze({
+      title: 'AIConfig.capability.documentOcr.title',
+      subtitle: 'AIConfig.capability.documentOcr.subtitle',
+      detail: 'AIConfig.capability.documentOcr.detail',
+    }),
+    runtimeEvidenceClass: 'job',
+    governance: Object.freeze({
+      owner: 'runtime-document-route',
+      dataMovement: 'local-by-selected-route',
+      retention: 'runtime-scenario-job-policy',
+      revocation: 'route-or-job-owner',
+      auditSource: 'runtime-scenario-job-evidence',
+    }),
+  }),
+  Object.freeze({
     capabilityId: 'image.face_swap',
     section: 'image',
     editorKind: null,
@@ -503,7 +549,7 @@ export const CANONICAL_CAPABILITY_CATALOG: ReadonlyArray<CanonicalCapabilityDesc
     runtimeEvidenceClass: 'job',
     governance: Object.freeze({
       owner: 'runtime-text-route',
-      dataMovement: 'cloud-by-selected-route',
+      dataMovement: 'local-or-cloud-by-selected-route',
       retention: 'runtime-scenario-job-policy',
       revocation: 'route-or-connector-owner',
       auditSource: 'runtime-scenario-job-evidence',

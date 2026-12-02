@@ -1713,12 +1713,21 @@ func TestListLoadoutRecipesProjectsSpeechCatalogAndCustody(t *testing.T) {
 	}
 
 	all := list("")
-	if len(all) != 132 {
-		t.Fatalf("all Loadout recipes = %d, want 132", len(all))
+	if len(all) != 135 {
+		t.Fatalf("all Loadout recipes = %d, want 135", len(all))
 	}
 	byID := make(map[string]*runtimev1.LoadoutRecipeDescriptor, len(all))
 	for _, recipe := range all {
 		byID[recipe.GetRecipeId()] = recipe
+	}
+	if recipe := byID[capabilitydriver.LlamaRerankRecipeID]; recipe == nil || recipe.GetCapabilityContract() != "text.rerank" || len(recipe.GetSlots()) != 1 || recipe.GetSlots()[0].GetSlotId() != capabilitydriver.RerankerGGUFSlot {
+		t.Fatal("local document reranking recipe is missing its classifier")
+	}
+	for _, driver := range []capabilitydriver.DocumentDriver{capabilitydriver.LayoutDriver, capabilitydriver.OCRDriver} {
+		recipe := byID[driver.Recipe]
+		if recipe == nil || recipe.GetCapabilityContract() != driver.Contract || len(recipe.GetSlots()) != 1 {
+			t.Fatalf("document page recipe %s is missing its model slot", driver.Recipe)
+		}
 	}
 	if recipe := byID[capabilitydriver.StableDiffusionFlux3KleinRecipeID]; recipe == nil || recipe.GetCapabilityContract() != "image.generate" || len(recipe.GetSlots()) != 3 {
 		t.Fatal("FLUX3 Klein independent main, encoder and VAE slots missing")

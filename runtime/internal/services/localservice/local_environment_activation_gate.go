@@ -275,6 +275,8 @@ func localEnvironmentConsumerRequirementByID(consumerID string) (localEnvironmen
 		return localEnvironmentConsumerRequirement{ConsumerID: engine.ONNXRuntimeCPUConsumerID, PackID: "local-music-notes"}, true
 	case capabilitydriver.VoxCPMMLXConsumerID:
 		return localEnvironmentConsumerRequirement{ConsumerID: capabilitydriver.VoxCPMMLXConsumerID, PackID: mlxVoxCPMPackID}, true
+	case engine.DocumentConsumerID:
+		return localEnvironmentConsumerRequirement{ConsumerID: engine.DocumentConsumerID, PackID: "local-document"}, true
 	case engine.TextAnnotationConsumerID:
 		return localEnvironmentConsumerRequirement{ConsumerID: engine.TextAnnotationConsumerID, PackID: "local-nlp"}, true
 	case engine.TextAnnotationTrfConsumerID, engine.TextAnnotationTrfConsumerID + ".cpu":

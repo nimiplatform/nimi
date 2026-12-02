@@ -35,6 +35,9 @@ func validateScenarioJobTerminalResults(record *scenarioJobRecord) error {
 	if err := validateScenarioJobVoiceResultPair(record.job, record.voiceAsset, record.voiceReference); err != nil {
 		return err
 	}
+	if err := validateDocumentJobResult(record.job, record.resolvedAssembly); err != nil {
+		return err
+	}
 	return validateScenarioJobVisionResult(record.job, record.resolvedAssembly, record.visionLocate)
 }
 

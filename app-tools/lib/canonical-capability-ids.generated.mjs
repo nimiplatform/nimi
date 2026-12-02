@@ -9,6 +9,8 @@ export const CANONICAL_CAPABILITY_IDS = Object.freeze([
   "audio.synthesize",
   "audio.transcribe",
   "audio.voice.convert",
+  "document.layout",
+  "document.ocr",
   "image.face_swap",
   "image.generate",
   "image.upscale",

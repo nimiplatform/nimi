@@ -45,6 +45,8 @@ func scenarioAllowedModes(scenarioType runtimev1.ScenarioType) []runtimev1.Execu
 		runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SEPARATE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_FACE_SWAP,
 		runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP,
+		runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT,
+		runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR,
 		runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE,
@@ -85,6 +87,10 @@ func scenarioRequiredCapabilities(scenarioType runtimev1.ScenarioType) []string 
 		return []string{aicapabilities.VideoFaceSwap}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP:
 		return []string{aicapabilities.ImageFaceSwap}
+	case runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT:
+		return []string{aicapabilities.DocumentLayout}
+	case runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR:
+		return []string{aicapabilities.DocumentOCR}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE:
 		return []string{aicapabilities.VisionLocate}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE:

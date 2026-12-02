@@ -319,6 +319,14 @@
         "label": "视频生成",
         "description": "选择此 App 如何生成视频。"
       },
+      "documentLayout": {
+        "label": "文档版面分析",
+        "description": "识别页面图像中的正文、插图、表格和公式区域。"
+      },
+      "documentOcr": {
+        "label": "扫描文字识别",
+        "description": "识别扫描页上的文字并保留每个词的位置。"
+      },
       "visionLocate": {
         "label": "图像定位",
         "description": "选择此 App 如何在图像中定位元素。"

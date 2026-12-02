@@ -629,6 +629,9 @@ func verifyPythonDependencyProfile(
 	if strings.TrimSpace(consumer) == FaceSwapConsumerID {
 		probeScript = "from face_swap import probe_environment; probe_environment()"
 	}
+	if strings.TrimSpace(consumer) == DocumentConsumerID {
+		probeScript = "from document_pages import probe_environment; probe_environment()"
+	}
 	if strings.TrimSpace(consumer) == TextAnnotationConsumerID {
 		probeScript = "from spacy_text_annotation import probe_environment; probe_environment()"
 	}
@@ -651,7 +654,7 @@ func verifyPythonDependencyProfile(
 		err = verifySpleeterProfileProbe(observed, identity)
 	} else if strings.TrimSpace(consumer) == FaceSwapConsumerID {
 		err = verifyFaceSwapProfileProbe(observed, identity)
-	} else if strings.TrimSpace(consumer) == TextAnnotationConsumerID {
+	} else if strings.TrimSpace(consumer) == TextAnnotationConsumerID || strings.TrimSpace(consumer) == DocumentConsumerID {
 		err = verifyTextAnnotationProfileProbe(observed, identity)
 	} else {
 		err = verifyPythonDependencyProfileTorchProbe(observed, identity)
@@ -835,7 +838,7 @@ func pythonDependencyProfileImportProbes(consumer string, identity PythonDepende
 	if err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(consumer) == SpleeterConsumerID {
+	if strings.TrimSpace(consumer) == SpleeterConsumerID || strings.TrimSpace(consumer) == DocumentConsumerID {
 		return packageManifest.ImportProbes, nil
 	}
 	if strings.TrimSpace(consumer) == FaceSwapConsumerID {
@@ -891,6 +894,9 @@ func pythonDependencyProfileDriverCommands(root string, consumer string) map[str
 
 func pythonDependencyProfileDriverScripts(root string, consumer string) []string {
 	trimmedConsumer := strings.TrimSpace(consumer)
+	if trimmedConsumer == DocumentConsumerID {
+		return []string{filepath.Join(root, "document_pages.py")}
+	}
 	if trimmedConsumer == SpleeterConsumerID {
 		return []string{filepath.Join(root, "spleeter_driver.py")}
 	}

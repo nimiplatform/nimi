@@ -53,8 +53,9 @@ Set `--author` to the person or team responsible for the App and its license.
 Desktop projects default to a static frontend that Home opens in Nimi’s managed carrier on Windows x64 and macOS arm64. Choose `--carrier native` at creation if the App needs its own Electron main process.
 
 ### Feature Profiles
-- `--features studio-create`: Injects creative text and multimodal generation capabilities along with `runtime.consume` permissions.
-- `--features studio-media`: Includes music, audio separation, and speech transcription capabilities.
+- `--features studio-create` includes text generation, streaming chat, and text embeddings with `runtime.consume` access.
+- `--features studio-media` includes image and video generation, music generation and transcription, voice conversion, and audio separation.
+- `--features studio-voice` includes speech transcription (`audio.transcribe`), speech synthesis, and voice creation. For meeting transcripts and text summaries, select `--features 'studio-create,studio-voice'`.
 
 <a id="local-development-packages"></a>
 

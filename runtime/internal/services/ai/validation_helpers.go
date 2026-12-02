@@ -60,6 +60,10 @@ func scenarioTargetCapability(scenarioType runtimev1.ScenarioType) string {
 		return "video.face_swap"
 	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP:
 		return "image.face_swap"
+	case runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT:
+		return "document.layout"
+	case runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR:
+		return "document.ocr"
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE:
 		return "vision.locate"
 	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE:

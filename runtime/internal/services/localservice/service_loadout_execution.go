@@ -578,6 +578,12 @@ func (s *Service) resolveSelectedLocalExecutionDependencySourcesWithContextAndPr
 		}
 		consumer = resolvedConsumer
 		required = append(required, requiredDependency{family: localEnvironmentFamilyNativeMLX, dependencyID: engine.MLXDependencyID, version: engine.MLXSelectedSourceVersion})
+	case capabilitydriver.DocumentDriver:
+		record, _, ok, detail := s.selectedPythonPackageSetSourceForConsumerOnHost(engine.DocumentConsumerID, func(root string) string { return filepath.Join(root, "document_pages.py") }, profile)
+		if !ok {
+			return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "Document analysis environment is not ready", map[string]string{"detail": detail})
+		}
+		return []localexecution.ExactDependencySource{{DependencyFamily: record.DependencyFamily, DependencyID: record.DependencyID, ConsumerScope: engine.DocumentConsumerID, SelectedSourceRecordID: record.RecordID, CanonicalRoot: record.CanonicalRoot, Version: record.Version, VerifiedArtifacts: append([]string(nil), record.VerifiedArtifacts...), Hashes: cloneStringMap(record.Hashes)}}, nil
 	case capabilitydriver.SpacyDriver, capabilitydriver.SpacyTrfDriver:
 		annotationConsumer := engine.TextAnnotationConsumerID
 		if _, transformer := typed.(capabilitydriver.SpacyTrfDriver); transformer {
@@ -615,7 +621,7 @@ func (s *Service) resolveSelectedLocalExecutionDependencySourcesWithContextAndPr
 		}}, nil
 	case capabilitydriver.LayaDriver:
 		return s.localDecisionDependencySources(profile)
-	case capabilitydriver.LlamaTextDriver, capabilitydriver.LlamaEmbedDriver:
+	case capabilitydriver.LlamaTextDriver, capabilitydriver.LlamaEmbedDriver, capabilitydriver.LlamaRerankDriver:
 		_, resolvedConsumer, ok := localEnvironmentTargetForDriver(typed, host)
 		if !ok {
 			return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "llama Runtime package is unsupported on the exact host tuple", nil)

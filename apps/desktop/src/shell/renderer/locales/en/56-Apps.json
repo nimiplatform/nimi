@@ -319,6 +319,14 @@
         "label": "Video generation",
         "description": "Choose how this app generates video."
       },
+      "documentLayout": {
+        "label": "Document layout analysis",
+        "description": "Identify text, figures, tables and formulas on a page image."
+      },
+      "documentOcr": {
+        "label": "Document OCR",
+        "description": "Read words from a scanned page and retain their positions."
+      },
       "visionLocate": {
         "label": "Vision locate",
         "description": "Choose how this app locates elements in images."

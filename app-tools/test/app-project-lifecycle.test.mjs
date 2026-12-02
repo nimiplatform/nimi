@@ -1417,7 +1417,19 @@ test('check is read-only and rejects non-registry Nimi dependencies until sync n
     writeFileSync(helperWorkflow, helperSource);
     result = runCli(['check', '--dir', target, '--json'], tempRoot, env);
     assert.equal(result.status, 0, result.stderr || result.stdout);
+    const dependencyRelease = helperSource
+      .replace('key-listener-v', 'ffmpeg-')
+      .replace('files: key-listener-win32-x64.zip', 'files: |\n            ffmpeg-*.tar.gz\n            checksums.sha256');
+    for (const source of [dependencyRelease, helperSource.replaceAll('key-listener', 'video-helper')]) {
+      writeFileSync(helperWorkflow, source);
+      result = runCli(['check', '--dir', target, '--json'], tempRoot, env);
+      assert.equal(result.status, 0, result.stderr || result.stdout);
+    }
     for (const source of [
+      dependencyRelease.replaceAll('ffmpeg-', 'web-v'),
+      dependencyRelease.replaceAll('ffmpeg-', 'storefront-v'),
+      dependencyRelease.replace('ffmpeg-*.tar.gz', 'opencut-*.zip'),
+      dependencyRelease.replace('ffmpeg-*.tar.gz', 'checksums.sha256'),
       helperSource.replace('key-listener-win32-x64.zip', 'key-listener-win32-x64.nimiapp'),
       helperSource.replace('cl resources/key-listener.c /Fe:key-listener.exe', 'nimi-app pack --target windows-x86_64'),
       `${helperSource}# /api/platform/apps/candidates\n`,

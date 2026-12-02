@@ -80,7 +80,7 @@ func (s *Service) SubmitScenarioJob(ctx context.Context, req *runtimev1.SubmitSc
 	defer releaseIdentity()
 	if idempotencyScope != "" {
 		if existing, ok := s.scenarioJobs.getByIdempotency(idempotencyScope); ok {
-			return &runtimev1.SubmitScenarioJobResponse{Job: existing}, nil
+			return &runtimev1.SubmitScenarioJobResponse{Job: sanitizeScenarioJobForResponse(existing)}, nil
 		}
 	}
 	if err := s.scenarioJobs.admitNewScenarioAction(); err != nil {

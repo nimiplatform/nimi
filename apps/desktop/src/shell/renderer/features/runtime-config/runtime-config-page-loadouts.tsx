@@ -2153,6 +2153,8 @@ export function loadoutCapabilityLabelKey(capabilityContract: string): string {
     case 'video.face_swap': return 'runtimeConfig.loadouts.capability.videoFaceSwap';
     case 'image.upscale': return 'runtimeConfig.loadouts.capability.imageUpscale';
     case 'video.upscale': return 'runtimeConfig.loadouts.capability.videoUpscale';
+    case 'document.layout': return 'runtimeConfig.loadouts.capability.documentLayout';
+    case 'document.ocr': return 'runtimeConfig.loadouts.capability.documentOcr';
     case 'vision.locate': return 'runtimeConfig.loadouts.capability.visionLocate';
     case 'text.generate': return 'runtimeConfig.loadouts.capability.textGenerate';
     case 'text.embed': return 'runtimeConfig.loadouts.capability.textEmbed';

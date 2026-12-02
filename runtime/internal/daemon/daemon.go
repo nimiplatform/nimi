@@ -921,6 +921,7 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 		modelAssetHosts = append(modelAssetHosts, speakerHost)
 		faceSwapHost := engine.NewFaceSwapExecutionHost(mgr)
 		aiSvc.SetLocalVisionExecutionHost(visionHost)
+		aiSvc.SetLocalDocumentExecutionHost(engine.DocumentPageHost{})
 		aiSvc.SetLocalTextAnnotationExecutionHost(annotationHost)
 		aiSvc.SetLocalFaceSwapExecutionHost(faceSwapHost)
 		aiSvc.SetLocalUpscaleExecutionHost(engine.NewUpscaleExecutionHost(mgr, svc.ResolveMediaCodecDependency))

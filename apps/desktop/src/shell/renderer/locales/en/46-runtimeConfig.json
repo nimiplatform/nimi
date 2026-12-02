@@ -614,6 +614,8 @@
     "capability": {
       "imageFaceSwap": "Image face replacement",
       "videoFaceSwap": "Video face replacement",
+      "documentLayout": "Document layout analysis",
+      "documentOcr": "Document OCR",
       "visionLocate": "Visual localization",
       "textGenerate": "Text generation",
       "textEmbed": "Text understanding",
@@ -638,6 +640,8 @@
     "capabilityDescription": {
       "imageFaceSwap": "Replace one face in an image using a reference face",
       "videoFaceSwap": "Replace one face throughout a video while preserving its timeline and audio",
+      "documentLayout": "Identify text, figures, tables and formulas on a page",
+      "documentOcr": "Read words from a scanned page with their locations",
       "visionLocate": "Locate elements in screenshots or images",
       "textGenerate": "Chat, writing, translation, and Q&A",
       "textEmbed": "Semantic search and knowledge retrieval",
@@ -2325,6 +2329,8 @@
   "capabilityLabels": {
     "imageFaceSwap": "Image face replacement",
     "videoFaceSwap": "Video face replacement",
+    "documentLayout": "Document layout analysis",
+    "documentOcr": "Document OCR",
     "visionLocate": "Visual localization",
     "textGenerate": "Text generation",
     "textEmbed": "Text embedding",

@@ -31,6 +31,8 @@ const (
 	AudioVoiceConvert   = "audio.voice.convert"
 	RealtimeInteract    = "realtime.interact"
 	VisionLocate        = "vision.locate"
+	DocumentLayout      = "document.layout"
+	DocumentOCR         = "document.ocr"
 	ImageFaceSwap       = "image.face_swap"
 	VideoFaceSwap       = "video.face_swap"
 	ImageUpscale        = "image.upscale"
@@ -61,6 +63,8 @@ var canonicalCatalog = []string{
 	SoundEffectGenerate,
 	MusicGenerate,
 	RealtimeInteract,
+	DocumentLayout,
+	DocumentOCR,
 	VisionLocate,
 	ImageFaceSwap,
 	VideoFaceSwap,

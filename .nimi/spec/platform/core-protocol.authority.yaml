@@ -1610,6 +1610,20 @@ units:
         target: definition.nimi.platform.core-protocol.capability-governance
       - type: applies_to
         target: definition.nimi.runtime.ai-provider.vision-locate-contract
+  - id: rule.nimi.platform.core-protocol.document-page-analysis-admission
+    kind: rule
+    title: Catalog document layout and optical character recognition independently
+    modality: must
+    statement: The Platform catalog identifies page layout analysis as document.layout and word transcription with geometry as document.ocr. Each task has its own configured route and Runtime-owned Job result. Initial execution scope is Local. Consumer availability requires an admitted implementation on the selected host.
+    condition: Whenever either document page analysis capability is cataloged or configured.
+    failure: Reject incomplete capability declarations and unavailable routes.
+    relations:
+      - type: applies_to
+        target: definition.nimi.platform.core-protocol.capability-catalog
+      - type: applies_to
+        target: definition.nimi.runtime.ai-provider.document-layout
+      - type: applies_to
+        target: definition.nimi.runtime.ai-provider.document-ocr
   - id: rule.nimi.platform.core-protocol.document-reranking-admission
     kind: rule
     title: Admit document reranking to the capability catalog

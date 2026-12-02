@@ -16,6 +16,8 @@ type pythonPackageSetManifest struct {
 func resolvePythonPackageSetManifest(consumer string) (pythonPackageSetManifest, error) {
 	trimmed := strings.TrimSpace(consumer)
 	switch {
+	case trimmed == DocumentConsumerID:
+		return pythonPackageSetManifest{ID: "document-page-python-core", ImportProbes: []string{"PIL", "numpy", "onnxruntime", "tesserocr", "document_pages"}}, nil
 	case trimmed == SpleeterConsumerID:
 		return pythonPackageSetManifest{ID: "audio-spleeter-python-core", ImportProbes: []string{"tensorflow", "numpy", "soundfile", "spleeter_driver"}}, nil
 	case trimmed == TextAnnotationConsumerID:
@@ -299,6 +301,8 @@ func materializePythonPipelineServerScript(root string, consumer string) error {
 		return nil
 	case strings.TrimSpace(consumer) == VisionLocateConsumerID || strings.TrimSpace(consumer) == GroundingDinoConsumerID:
 		return materializeVisionDriverBundle(trimmedRoot)
+	case strings.TrimSpace(consumer) == DocumentConsumerID:
+		return os.WriteFile(filepath.Join(trimmedRoot, "document_pages.py"), documentPageScript, 0o444)
 	case strings.TrimSpace(consumer) == TextDecisionConsumerID:
 		return materializeTextDecisionDriverBundle(trimmedRoot)
 	case strings.TrimSpace(consumer) == TextAnnotationConsumerID || strings.TrimSpace(consumer) == TextAnnotationTrfConsumerID:

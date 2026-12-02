@@ -1,0 +1,69 @@
+models:
+  - model_id: asset-document-docstructbench
+    model_type: auxiliary
+    family: docstructbench
+    updated_at: 2026-12-02
+    capabilities: []
+    source_ids: [document_docstructbench_modelcard]
+    install:
+      repo: wybxc/DocLayout-YOLO-DocStructBench-onnx
+      revision: ee7c3d744e5c47c58e267044ac825f95abe69653
+      install_kind: verified-hf-multi-file
+      entry: doclayout_yolo_docstructbench_imgsz1024.onnx
+      artifact_roles: [document_model]
+      license: Apache-2.0
+    variants:
+      - variant_id: local.document.docstructbench.cpu
+        quant: F32
+        files:
+          - doclayout_yolo_docstructbench_imgsz1024.onnx
+        hashes:
+          doclayout_yolo_docstructbench_imgsz1024.onnx: sha256:fece9af02f618b603ff7921ccec6861d13e7e1f9830e091dfb7e8ad9311e5b21
+        total_size_bytes: 75324598
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 1073741824
+  - model_id: asset-document-tesseract
+    model_type: auxiliary
+    family: tesseract
+    updated_at: 2026-12-02
+    capabilities: []
+    source_ids: [document_tesseract_modelcard]
+    install:
+      repo: lm-kit/tessdata-fast
+      revision: bc1f3580293f86fabee4b57cdff0c96a7d15bef0
+      install_kind: verified-hf-multi-file
+      entry: eng.traineddata
+      artifact_roles: [document_model]
+      license: Apache-2.0
+    variants:
+      - variant_id: local.document.tesseract.cpu
+        quant: INT8
+        files:
+          - chi_sim.traineddata
+          - chi_tra.traineddata
+          - deu.traineddata
+          - eng.traineddata
+          - fra.traineddata
+          - ita.traineddata
+          - jpn.traineddata
+          - kor.traineddata
+          - por.traineddata
+          - rus.traineddata
+          - spa.traineddata
+        hashes:
+          chi_sim.traineddata: sha256:a5fcb6f0db1e1d6d8522f39db4e848f05984669172e584e8d76b6b3141e1f730
+          chi_tra.traineddata: sha256:529c5b5797d64b126065cd55f2bb4c7fd7b15790798091b1ff259941a829330b
+          deu.traineddata: sha256:19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d
+          eng.traineddata: sha256:7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2
+          fra.traineddata: sha256:ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca
+          ita.traineddata: sha256:b8f89e1e785118dac4d51ae042c029a64edb5c3ee42ef73027a6d412748d8827
+          jpn.traineddata: sha256:1f5de9236d2e85f5fdf4b3c500f2d4926f8d9449f28f5394472d9e8d83b91b4d
+          kor.traineddata: sha256:6b85e11d9bbf07863b97b3523b1b112844c43e713df8b66418a081fd1060b3b2
+          por.traineddata: sha256:c4932b937207a9514b7514d518b931a99938c02a28a5a5a553f8599ed58b7deb
+          rus.traineddata: sha256:e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225
+          spa.traineddata: sha256:6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a40ea6b464
+        total_size_bytes: 26593603
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 1073741824

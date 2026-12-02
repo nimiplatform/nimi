@@ -107,6 +107,14 @@ export const CAPABILITY_COPY_KEYS: Readonly<Record<string, {
     label: 'Apps.aiConfig.capability.visionLocate.label',
     description: 'Apps.aiConfig.capability.visionLocate.description',
   },
+  'document.layout': {
+    label: 'Apps.aiConfig.capability.documentLayout.label',
+    description: 'Apps.aiConfig.capability.documentLayout.description',
+  },
+  'document.ocr': {
+    label: 'Apps.aiConfig.capability.documentOcr.label',
+    description: 'Apps.aiConfig.capability.documentOcr.description',
+  },
 });
 
 export function appsAIConfigCapabilityContracts(

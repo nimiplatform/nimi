@@ -32,6 +32,8 @@ const CAPABILITY_PRESENTATION_ORDER = [
   'image.upscale',
   'video.upscale',
   'vision.locate',
+  'document.layout',
+  'document.ocr',
   'text.embed',
 ];
 export type CapabilityPreparationState = 'unset' | 'preparing' | 'ready' | 'attention' | 'unknown';

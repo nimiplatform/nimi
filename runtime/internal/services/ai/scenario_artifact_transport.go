@@ -32,6 +32,8 @@ func sanitizeScenarioJobForResponse(job *runtimev1.ScenarioJob) *runtimev1.Scena
 	if cloned == nil {
 		return nil
 	}
+	cloned.DocumentLayout = nil
+	cloned.DocumentOcr = nil
 	cloned.Artifacts = sanitizeScenarioArtifactsForResponse(cloned, cloned.GetArtifacts())
 	return cloned
 }

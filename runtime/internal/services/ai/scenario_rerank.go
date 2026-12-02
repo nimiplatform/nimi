@@ -37,6 +37,12 @@ func (s *Service) executeTextRerank(ctx context.Context, req *runtimev1.ExecuteS
 	if err != nil {
 		return nil, err
 	}
+	if intent.IsLocal() {
+		if len(spec.ImageArtifactIds) != 0 {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		}
+		return s.executeLocalRerank(ctx, req, intent, ignored)
+	}
 	if !intent.IsAIConfigCloud() {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}

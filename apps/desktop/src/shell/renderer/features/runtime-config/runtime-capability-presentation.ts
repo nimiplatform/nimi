@@ -52,7 +52,7 @@ const CAPABILITY_GROUP_ORDER: readonly CapabilityGroup[] = ['text', 'visual', 'a
 export function capabilityGroup(capability: string): CapabilityGroup {
   const [family] = capability.split('.');
   if (family === 'text') return 'text';
-  if (family === 'image' || family === 'video' || family === 'vision') return 'visual';
+  if (family === 'image' || family === 'video' || family === 'vision' || family === 'document') return 'visual';
   if (family === 'audio' || family === 'voice' || family === 'music') return 'audio';
   return 'other';
 }

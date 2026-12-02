@@ -15,6 +15,7 @@ import { validateNimiLocalAppArtifactUploadShellInput, validateNimiLocalAppArtif
 import { exactNimiLocalAppBytes, isNimiLocalAppByteView } from '@nimiplatform/kit/core/sdk-contract';
 import { validateNimiLocalAppTextDecideOutput, validateNimiLocalAppTextDecideShellSpec,
   type NimiLocalAppTextDecideShellSpec } from '@nimiplatform/kit/core/sdk-contract';
+import { parseNimiDocumentLayout, parseNimiDocumentOcr } from '@nimiplatform/kit/core/sdk-contract';
 import { loadNimiElectronProtectedLocalPackage } from './protected-local-binding-loader.js';
 import {
   requestElectronAppActivitySourceLaunch,
@@ -2606,11 +2607,16 @@ async function invokeScenarioJobGet(
   call: () => Promise<NativeLocalAppOutcome>,
 ): Promise<NimiElectronLocalAppRecord> {
   const value = await invoke(call);
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['job', 'asset', 'voiceReference', ...(Object.hasOwn(value, 'visionLocate') ? ['visionLocate'] : []), ...(Object.hasOwn(value, 'observationIssue') ? ['observationIssue'] : [])])) {
+  if (!isPlainRecord(value) || !hasExactKeys(value, ['job', 'asset', 'voiceReference', ...(Object.hasOwn(value, 'visionLocate') ? ['visionLocate'] : []), ...(Object.hasOwn(value, 'documentLayout') ? ['documentLayout'] : []), ...(Object.hasOwn(value, 'documentOcr') ? ['documentOcr'] : []), ...(Object.hasOwn(value, 'observationIssue') ? ['observationIssue'] : [])])) {
     throw untrustedRuntimeError();
   }
   const job = validateScenarioJob(value.job);
   const observationIssue = value.observationIssue === undefined ? undefined : validateJobObservationIssue(value.observationIssue);
+  const documentLayout = value.documentLayout === undefined ? undefined : parseNimiDocumentLayout(value.documentLayout);
+  const documentOcr = value.documentOcr === undefined ? undefined : parseNimiDocumentOcr(value.documentOcr);
+  if ((job.status === 'completed' && job.scenarioType === 'document-layout') !== Boolean(documentLayout) ||
+      (job.status === 'completed' && job.scenarioType === 'document-ocr') !== Boolean(documentOcr) ||
+      ((documentLayout || documentOcr) && (job.artifacts as readonly unknown[]).length)) throw untrustedRuntimeError();
   const visionLocate = value.visionLocate === undefined ? undefined : validateVisionLocateResult(value.visionLocate);
   if ((job.scenarioType === 'vision-locate' && job.status === 'completed') !== Boolean(visionLocate) || (visionLocate && (job.artifacts as readonly unknown[]).length !== 0)) throw untrustedRuntimeError();
   const asset = value.asset === null ? null : validateVoiceAsset(value.asset);
@@ -2627,6 +2633,8 @@ async function invokeScenarioJobGet(
     ...(observationIssue ? { observationIssue } : {}),
     asset,
     voiceReference,
+    ...(documentLayout ? { documentLayout } : {}),
+    ...(documentOcr ? { documentOcr } : {}),
     ...(visionLocate ? { visionLocate } : {}),
   });
 }
@@ -2746,6 +2754,8 @@ function validateScenarioJob(value: unknown): NimiElectronLocalAppRecord {
     'video-upscale',
     'video-face-swap',
     'image-face-swap',
+    'document-layout',
+    'document-ocr',
     'vision-locate',
     'image-generate',
     'video-generate',

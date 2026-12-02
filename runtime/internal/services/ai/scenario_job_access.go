@@ -98,6 +98,10 @@ func (s *Service) getScenarioJob(ctx context.Context, req *runtimev1.GetScenario
 			}
 		}
 		response := &runtimev1.GetScenarioJobResponse{Job: sanitizeScenarioJobForResponse(job), ObservationIssue: s.scenarioJobs.currentObservationIssue(jobID)}
+		if job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
+			response.DocumentLayout = job.GetDocumentLayout()
+			response.DocumentOcr = job.GetDocumentOcr()
+		}
 		if job.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE && job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
 			result, found := s.scenarioJobs.completedVisionResult(jobID)
 			if !found {

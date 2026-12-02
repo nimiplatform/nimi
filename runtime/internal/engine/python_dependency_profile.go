@@ -77,6 +77,9 @@ func PythonDependencyProfileStaticFiles(consumer string, identity PythonDependen
 		}
 		return append(files, driverFiles...), nil
 	}
+	if strings.TrimSpace(consumer) == DocumentConsumerID {
+		return append(files, PythonDependencyProfileStaticFile{RelativePath: "document_pages.py", Content: documentPageScript}), nil
+	}
 	if strings.TrimSpace(consumer) == SpleeterConsumerID {
 		return append(files, spleeterDriverStaticFiles()...), nil
 	}
@@ -125,7 +128,7 @@ func ResolvePythonDependencyProfileIdentity(consumer string, platformTuple strin
 	torchIdentity := PythonTorchWheelDependencyIdentity{AcceleratorPlane: trimmedPlane}
 	if trimmedConsumer == FaceSwapConsumerID && trimmedPlane == "cuda" {
 		torchIdentity.CUDAABI = "cu13"
-	} else if trimmedConsumer != FaceSwapConsumerID && trimmedConsumer != TextAnnotationConsumerID && trimmedConsumer != SpleeterConsumerID {
+	} else if trimmedConsumer != FaceSwapConsumerID && trimmedConsumer != DocumentConsumerID && trimmedConsumer != TextAnnotationConsumerID && trimmedConsumer != SpleeterConsumerID {
 		torchIdentity, err = ResolvePythonTorchWheelDependencyIdentity(trimmedConsumer + "." + trimmedPlane)
 		if err != nil {
 			return PythonDependencyProfileIdentity{}, err
@@ -184,6 +187,11 @@ func pythonDependencyProfileSourceLabel(consumer string, platformTuple string, a
 			return "", fmt.Errorf("Spleeter requires windows/amd64 CPU")
 		}
 		return "audio-spleeter-cpu", nil
+	case DocumentConsumerID:
+		if acceleratorPlane != "cpu" {
+			return "", fmt.Errorf("document profile requires CPU")
+		}
+		return "document-page-cpu", nil
 	case TextAnnotationConsumerID:
 		if acceleratorPlane != "cpu" {
 			return "", fmt.Errorf("text annotation profile requires CPU")
@@ -256,7 +264,7 @@ func pythonDependencyProfileInput(sourceLabel string, name string) ([]byte, erro
 }
 
 func pythonDependencyProfilePackageSource(consumer string, acceleratorPlane string) (string, error) {
-	if strings.TrimSpace(consumer) == FaceSwapConsumerID || strings.TrimSpace(consumer) == TextAnnotationConsumerID || strings.TrimSpace(consumer) == SpleeterConsumerID {
+	if strings.TrimSpace(consumer) == DocumentConsumerID || strings.TrimSpace(consumer) == FaceSwapConsumerID || strings.TrimSpace(consumer) == TextAnnotationConsumerID || strings.TrimSpace(consumer) == SpleeterConsumerID {
 		return "pypi=https://pypi.org/simple", nil
 	}
 	manifest, err := resolvePythonTorchWheelManifest(strings.TrimSpace(consumer) + "." + strings.TrimSpace(acceleratorPlane))
@@ -267,6 +275,9 @@ func pythonDependencyProfilePackageSource(consumer string, acceleratorPlane stri
 }
 
 func pythonDependencyProfileDriverProtocol(consumer string) string {
+	if strings.TrimSpace(consumer) == DocumentConsumerID {
+		return capabilitydriver.DocumentProtocol
+	}
 	if strings.TrimSpace(consumer) == SpleeterConsumerID {
 		return capabilitydriver.SpleeterProtocol
 	}
@@ -289,6 +300,9 @@ func pythonDependencyProfileDriverProtocol(consumer string) string {
 }
 
 func pythonDependencyProfileDriverBundleDigest(consumer string, driverProtocol string) (string, error) {
+	if strings.TrimSpace(consumer) == DocumentConsumerID {
+		return sha256Hex([]byte(driverProtocol + "\ndocument_pages.py\n" + string(documentPageScript))), nil
+	}
 	if strings.TrimSpace(consumer) == SpleeterConsumerID {
 		lines := []string{"driver_protocol=" + driverProtocol}
 		for _, file := range spleeterDriverStaticFiles() {

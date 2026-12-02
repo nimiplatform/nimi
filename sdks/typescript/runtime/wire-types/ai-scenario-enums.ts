@@ -197,6 +197,20 @@ export enum DeveloperModeState {
   UNAVAILABLE = 3,
 }
 
+export enum DocumentRegionRole {
+  UNSPECIFIED = 0,
+  TITLE = 1,
+  TEXT = 2,
+  ABANDON = 3,
+  FIGURE = 4,
+  FIGURE_CAPTION = 5,
+  TABLE = 6,
+  TABLE_CAPTION = 7,
+  TABLE_FOOTNOTE = 8,
+  ISOLATED_FORMULA = 9,
+  FORMULA_CAPTION = 10,
+}
+
 export enum EffectClass {
   UNSPECIFIED = 0,
   READ_ONLY = 1,
@@ -550,6 +564,8 @@ export enum ScenarioType {
   VIDEO_UPSCALE = 22,
   TEXT_RERANK = 23,
   SOUND_EFFECT_GENERATE = 24,
+  DOCUMENT_LAYOUT = 25,
+  DOCUMENT_OCR = 26,
 }
 
 export enum SchedulingState {

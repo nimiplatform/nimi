@@ -614,6 +614,8 @@
     "capability": {
       "imageFaceSwap": "图片换脸",
       "videoFaceSwap": "视频换脸",
+      "documentLayout": "文档版面分析",
+      "documentOcr": "扫描文字识别",
       "visionLocate": "图像定位",
       "textGenerate": "文本生成",
       "textEmbed": "文本理解",
@@ -638,6 +640,8 @@
     "capabilityDescription": {
       "imageFaceSwap": "使用参考人脸替换目标图片中的单个人脸",
       "videoFaceSwap": "使用参考人脸替换视频中的单个人脸，保留时间轴和音频",
+      "documentLayout": "识别页面上的正文、图表和公式",
+      "documentOcr": "识别扫描页面上的词语及其位置",
       "visionLocate": "在截图或图片中找到指定元素",
       "textGenerate": "对话、写作、翻译与问答",
       "textEmbed": "语义搜索与知识库检索",
@@ -2325,6 +2329,8 @@
   "capabilityLabels": {
     "imageFaceSwap": "图片换脸",
     "videoFaceSwap": "视频换脸",
+    "documentLayout": "文档版面分析",
+    "documentOcr": "扫描文字识别",
     "visionLocate": "图像定位",
     "textGenerate": "文本生成",
     "textEmbed": "文本嵌入",

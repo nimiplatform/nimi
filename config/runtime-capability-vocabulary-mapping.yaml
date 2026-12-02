@@ -5,6 +5,8 @@ table_family: product_catalog
 owner: runtime
 catalog_id: runtime_capability_vocabulary_mapping
 entries:
+  - document.layout
+  - document.ocr
   - text.generate
   - text.annotate
   - text.decide
@@ -80,6 +82,8 @@ version: 1
 # remote provider source, snapshot, registry, resolver, scenario guard,
 # and live-provider checks.
 canonical_tokens:
+  - document.layout
+  - document.ocr
   - text.generate
   - text.annotate
   - text.decide
