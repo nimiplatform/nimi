@@ -68,7 +68,7 @@ export function createNimiElectronBundledAppLocalHostOwner(input: {
     profile: input.appId === 'nimi.avatar' ? 'avatar' : 'zhiyu',
     control: createNimiElectronDesktopControlHost(),
   });
-  return { host: owner.host, shutdown: () => owner.shutdown() };
+  return { host: owner.host, shutdown: owner.shutdown };
 }
 type RuntimeCallOptions = Readonly<{ signal?: AbortSignal; timeoutMs?: number }>;
 type FormalOperationTracker = <T>(operation: () => Promise<T>) => Promise<T>;
@@ -108,7 +108,7 @@ export type NimiElectronFormalAppLocalHostOwner = Readonly<{
   invalidateResources: () => Promise<void>;
   dispose: () => Promise<void>;
   /** Host-private critical shutdown barrier; disposal diagnostics are not success. */
-  shutdown: () => Promise<void>;
+  shutdown: (mode?: 'process-exit') => Promise<void>;
 }>;
 
 type FormalAppHostOperations = NimiElectronLocalAppHost & Pick<NimiElectronFormalAppLocalHostOwner, 'resolveDesktopAgentReference'>;
@@ -268,9 +268,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
         await stream.cancel();
         pullStreams.delete(id);
       }));
-      if ([...scopeResults, ...streamResults].some(result => result.status === 'rejected')) {
-        throw new Error('formal-app-critical-cleanup-failed');
-      }
+      requireFormalCleanup([...scopeResults, ...streamResults], 'formal-app-critical-cleanup-failed');
     })().finally(() => {
       invalidationInFlight = undefined;
     });
@@ -1415,9 +1413,14 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     disposed = true;
     if (sessionRenewalTimer !== undefined) clearInterval(sessionRenewalTimer);
     sessionRenewalTimer = undefined;
-    await invalidateResources();
-    // A concurrent session invalidation may have retired handles before disposal started.
-    if (resourceScopes.size > 0) await invalidateResources();
+    // An invalidation already in progress may be retiring handles without
+    // disposing their scopes. Shutdown must fence those scopes as well.
+    await runBoundedFormalHostOperation(async () => {
+      if (invalidationInFlight) await invalidationInFlight.catch(error => {
+        if (!(error instanceof RealtimeReleaseUnavailableError)) throw error;
+      });
+      await invalidateFormalSessionResources();
+    });
   }
   const owner: NimiElectronFormalAppLocalHostOwner = Object.freeze({
     host: defaultScope.host,
@@ -1431,9 +1434,14 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     invalidateResources,
     dispose: () => logFormalDisposalFailure(disposeOwner(), `${input.profile} formal App owner disposal`),
     // @nimi-authority: rule.nimi.platform.product-lifecycle.p-supd-006
-    shutdown: async () => {
+    shutdown: async (mode?: 'process-exit') => {
       try {
-        await disposeOwner();
+        await disposeOwner().catch(error => {
+          if (mode !== 'process-exit' || !(error instanceof RealtimeReleaseUnavailableError)) throw error;
+          // Runtime owns these sessions and revokes them on disconnect. The
+          // close calls remain available for a strict retry if Home stays open.
+          console.warn('[nimi-shell] Runtime unavailable during realtime session release', { appId: input.appId });
+        });
         await runBoundedFormalHostOperation(waitForFormalCarrierSettlement);
       } catch (cause) { throw new Error('formal-app-critical-cleanup-failed', { cause }); }
     },
@@ -1818,6 +1826,8 @@ function createFormalAppResourceScope(
           ...reads.map((streamId) => () => closeHost.assetReadClose({ streamId })),
           ...writes.map((streamId) => () => closeHost.assetWriteAbort({ streamId })),
           ...transcriptions.map((requestId) => () => closeHost.conversationVoiceTranscribe({ action: 'cancel', requestId })),
+        ];
+        const sessionReleases = [
           ...realmChannels.map(record => async () => {
             try { await closeHost.realmRealtimeChannelClose(record); }
             catch (error) {
@@ -1834,11 +1844,20 @@ function createFormalAppResourceScope(
           ...agentSessions.map((record) => () => closeHost.agentRealtimeClose(record)),
         ];
         for (const close of closes) pendingCloses.add(close);
+        for (const release of sessionReleases) pendingCloses.add(async () => {
+          try { await release(); }
+          catch (error) {
+            if (error instanceof NimiElectronDesktopControlHostError && error.reasonCode === 'runtime-service-unavailable') {
+              throw new RealtimeReleaseUnavailableError();
+            }
+            throw error;
+          }
+        });
         const results = await Promise.allSettled([...pendingCloses].map(async close => {
           await close();
           pendingCloses.delete(close);
         }));
-        if (results.some(result => result.status === 'rejected')) throw new Error('formal-app-resource-cleanup-failed');
+        requireFormalCleanup(results, 'formal-app-resource-cleanup-failed');
       })().finally(() => {
         invalidationInFlight = undefined;
       });
@@ -1849,7 +1868,10 @@ function createFormalAppResourceScope(
   async function shutdownScope(): Promise<void> {
     disposed = true;
     try { await invalidateResources(); }
-    catch (cause) { throw new Error('formal-app-critical-cleanup-failed', { cause }); }
+    catch (cause) {
+      if (cause instanceof RealtimeReleaseUnavailableError) throw cause;
+      throw new Error('formal-app-critical-cleanup-failed', { cause });
+    }
     onDispose();
   }
 
@@ -1860,6 +1882,17 @@ function createFormalAppResourceScope(
     shutdown: shutdownScope,
   });
   return scope;
+}
+
+class RealtimeReleaseUnavailableError extends Error {
+  constructor() { super('formal-app-runtime-release-unavailable'); }
+}
+
+function requireFormalCleanup(results: PromiseSettledResult<unknown>[], message: string): void {
+  const failures = results.filter(result => result.status === 'rejected');
+  if (failures.length === 0) return;
+  if (failures.every(failure => failure.reason instanceof RealtimeReleaseUnavailableError)) throw failures[0].reason;
+  throw new Error(message);
 }
 
 async function logFormalDisposalFailure(cleanup: Promise<void>, operation: string): Promise<void> {

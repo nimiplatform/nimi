@@ -42,6 +42,7 @@ import {
 } from '../../../../sdks/typescript/core-generated/runtime-protobuf/runtime/v1/app.js';
 import {
   OpenRealmRealtimeChannelResponse,
+  CloseRealmRealtimeChannelRequest,
   CloseRealmRealtimeChannelResponse,
 } from '../../../../sdks/typescript/core-generated/runtime-protobuf/runtime/v1/realm_realtime.js';
 import {
@@ -87,6 +88,30 @@ function control(profile: 'desktop' | 'avatar') {
     bundledAppUnary: profile === 'avatar' ? unary : vi.fn(async () => { throw new Error('wrong profile'); }),
   } as unknown as NimiElectronDesktopControlHost;
   return { bodies, calls, host };
+}
+
+function openedRealmChannel(channelId: string): Uint8Array {
+  return OpenRealmRealtimeChannelResponse.toBinary(OpenRealmRealtimeChannelResponse.create({
+    realtimeSessionId: 'realm-session-1',
+    channelId,
+    generation: '1',
+    status: RealtimeControlStatus.create({
+      realtimeSessionId: 'realm-session-1',
+      channelId,
+      subscriptionId: '',
+      adapterKind: RealtimeAdapterKind.REALM,
+      lifecycle: RealtimeLifecycle.READY,
+      generation: '1',
+      sequence: '0',
+      correlationId: 'correlation-1',
+      backpressure: RealtimeBackpressureState.NORMAL,
+      bufferedItems: 0,
+      bufferCapacity: 32,
+      terminalReason: RealtimeTerminalReason.UNSPECIFIED,
+      actionHint: '',
+      occurredAt: { seconds: '1', nanos: 0 },
+    }),
+  }));
 }
 
 describe('Electron formal App local host', () => {
@@ -1421,27 +1446,7 @@ describe('Electron formal App local host', () => {
     const pendingClose = new Promise<Uint8Array>(resolve => { finishClose = resolve; });
     const unary = vi.fn(async (input: { methodId: string }) => {
       if (input.methodId.endsWith('/OpenRealmRealtimeChannel')) {
-        return OpenRealmRealtimeChannelResponse.toBinary(OpenRealmRealtimeChannelResponse.create({
-          realtimeSessionId: 'realm-session-1',
-          channelId: 'realm-channel-1',
-          generation: '1',
-          status: RealtimeControlStatus.create({
-            realtimeSessionId: 'realm-session-1',
-            channelId: 'realm-channel-1',
-            subscriptionId: '',
-            adapterKind: RealtimeAdapterKind.REALM,
-            lifecycle: RealtimeLifecycle.READY,
-            generation: '1',
-            sequence: '0',
-            correlationId: 'correlation-1',
-            backpressure: RealtimeBackpressureState.NORMAL,
-            bufferedItems: 0,
-            bufferCapacity: 32,
-            terminalReason: RealtimeTerminalReason.UNSPECIFIED,
-            actionHint: '',
-            occurredAt: { seconds: '1', nanos: 0 },
-          }),
-        }));
+        return openedRealmChannel('realm-channel-1');
       }
       if (input.methodId.endsWith('/CloseRealmRealtimeChannel')) {
         closeCalls += 1;
@@ -1494,6 +1499,54 @@ describe('Electron formal App local host', () => {
       warning.mockRestore();
     }
   });
+
+  it.each(['confirmed', 'native-close-failed', 'other-channel-denied'] as const)(
+    'allows an offline Runtime release only on final exit with successful local cleanup (%s)', async outcome => {
+      let online = false;
+      let opened = 0;
+      const unary = async ({ methodId, requestBytes }: { methodId: string; requestBytes: Uint8Array }) => {
+        if (methodId.endsWith('/OpenRealmRealtimeChannel')) return openedRealmChannel(`channel-${++opened}`);
+        if (methodId.endsWith('/CloseRealmRealtimeChannel')) {
+          const { channelId } = CloseRealmRealtimeChannelRequest.fromBinary(requestBytes);
+          if (!online) {
+            const denied = outcome === 'other-channel-denied' && channelId === 'channel-2';
+            throw new NimiElectronDesktopControlHostError(denied ? 'LOCAL_APP_ACCESS_DENIED' : 'runtime-service-unavailable', !denied);
+          }
+          return CloseRealmRealtimeChannelResponse.toBinary(CloseRealmRealtimeChannelResponse.create({ ack: { ok: true } }));
+        }
+        throw new Error(`Unexpected call: ${methodId}`);
+      };
+      const nativeClose = Promise.withResolvers<void>();
+      const cancel = vi.fn();
+      const owner = createNimiElectronFormalAppLocalHostOwner({
+        profile: 'desktop', appId: 'nimi.desktop',
+        control: {
+          accountProductUnary: unary,
+          accountProductServerStream: () => ({ start() {}, cancel, closed: nativeClose.promise }),
+        } as unknown as NimiElectronDesktopControlHost,
+      });
+      await owner.host.realmRealtimeOpen();
+      if (outcome === 'other-channel-denied') await owner.createResourceScope().host.realmRealtimeOpen();
+      const stream = await owner.host.textTurnSubscribe({ messages: [{ role: 'user', text: 'hello' }] });
+      const next = owner.host.textTurnStreamNext({ streamId: stream.streamId });
+      await expect(owner.shutdown()).rejects.toThrow('formal-app-critical-cleanup-failed');
+      await next;
+      expect(cancel).toHaveBeenCalled();
+      if (outcome === 'native-close-failed') nativeClose.reject(new Error('native close failed'));
+      else nativeClose.resolve();
+
+      if (outcome === 'confirmed') {
+        await expect(owner.shutdown('process-exit')).resolves.toBeUndefined();
+        await expect(owner.host.realmRealtimeOpen()).rejects.toMatchObject({ reasonCode: 'runtime-service-unavailable' });
+        // A later step may keep Home open. Reuse still requires an acknowledged release.
+        await expect(owner.shutdown()).rejects.toThrow('formal-app-critical-cleanup-failed');
+        online = true;
+        await expect(owner.shutdown()).resolves.toBeUndefined();
+      } else {
+        await expect(owner.shutdown('process-exit')).rejects.toThrow('formal-app-critical-cleanup-failed');
+      }
+    },
+  );
 
   it('sender disposal fences late pull and write opens before they can enter the disposed scope', async () => {
     const runtime = control('avatar');

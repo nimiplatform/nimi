@@ -64,7 +64,7 @@ function shutdownFixture(stopLocal: () => Promise<void> = async () => {}) {
     desktopOpenIntentHost: undefined, bundledAvatarHost: undefined, bundledZhiyuHost: undefined,
     systemEntryHost: undefined, connectorAuthAcquisitionHost: undefined,
     registeredRuntimeBridge: bridge, productUpdateHost: undefined,
-    DESKTOP_FORMAL_RESOURCE_SHUTDOWN_TIMEOUT_MS: 100,
+    DESKTOP_FORMAL_RESOURCE_SHUTDOWN_TIMEOUT_MS: 100, quitCleanup: undefined,
     process: launcher, exitHomeOnly: false, homeRelaunchRequested: false, ownerQuitRequested: false,
     stopProductRuntime: async () => {}, maintenanceRelaunchRequested: false,
     homeHostProfile: { mode: 'root' }, homeTemporaryEnvironment: { restore() {} },
@@ -84,11 +84,11 @@ function shutdownFixture(stopLocal: () => Promise<void> = async () => {}) {
     { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } },
   ).outputText;
   const owner = runInNewContext(
-    `${setup}\n${mainFunctions('desktopBootstrapFailureCode', 'shutdownBeforeQuit', 'finishDesktopHomeProfileBeforeExit', 'recoverDesktopAfterFailedQuit')}
-    ({ shutdownBeforeQuit, finishDesktopHomeProfileBeforeExit, recoverDesktopAfterFailedQuit });`, state,
-  ) as { shutdownBeforeQuit(): Promise<unknown>; finishDesktopHomeProfileBeforeExit(): Promise<void>; recoverDesktopAfterFailedQuit(error: unknown): Promise<void> };
+    `${setup}\n${mainFunctions('desktopBootstrapFailureCode', 'prepareDesktopQuit', 'shutdownBeforeQuit', 'finishDesktopHomeProfileBeforeExit', 'recoverDesktopAfterFailedQuit')}
+    ({ prepareDesktopQuit, shutdownBeforeQuit, finishDesktopHomeProfileBeforeExit, recoverDesktopAfterFailedQuit });`, state,
+  ) as { prepareDesktopQuit(): Promise<void>; shutdownBeforeQuit(mode?: 'quit' | 'handoff' | 'update'): Promise<unknown>; finishDesktopHomeProfileBeforeExit(): Promise<void>; recoverDesktopAfterFailedQuit(error: unknown): Promise<void> };
   return {
-    bridge, state, exits, launcher, shutdown: owner.shutdownBeforeQuit, finishHomeProfile: owner.finishDesktopHomeProfileBeforeExit,
+    bridge, state, exits, launcher, prepareQuit: owner.prepareDesktopQuit, shutdown: owner.shutdownBeforeQuit, finishHomeProfile: owner.finishDesktopHomeProfileBeforeExit,
     recover: owner.recoverDesktopAfterFailedQuit,
     finishNativeQuit: () => { listeners.get('will-quit')!(); },
     quitCount: () => quitCount,
@@ -122,6 +122,23 @@ test('resource cleanup retains the IPC owner while Home can still send its final
   fixture.finishNativeQuit();
   assert.equal(fixture.state.registeredRuntimeBridge, undefined);
   assert.equal(fixture.unregisterCount(), 1);
+});
+
+test('only final Home or product quit permits an offline realtime session release', async () => {
+  for (const action of ['quit', 'home-only', 'profile-relaunch', 'maintenance-relaunch', 'update', 'handoff'] as const) {
+    const fixture = shutdownFixture();
+    const modes: Array<'process-exit' | undefined> = [];
+    const shutdown = async (mode?: 'process-exit') => { modes.push(mode); };
+    fixture.bridge.disposeFormalAppResources = shutdown;
+    fixture.state.bundledZhiyuHost = { shutdown };
+    fixture.state.exitHomeOnly = action === 'home-only';
+    fixture.state.homeRelaunchRequested = action === 'profile-relaunch';
+    fixture.state.maintenanceRelaunchRequested = action === 'maintenance-relaunch';
+    if (action === 'update' || action === 'handoff') await fixture.shutdown(action);
+    else await fixture.prepareQuit();
+    const mode = action === 'quit' || action === 'home-only' ? 'process-exit' : undefined;
+    assert.deepEqual(modes, [mode, mode], action);
+  }
 });
 
 test('Home waits for bundled Zhiyu cleanup before disposing its formal bridge', async () => {

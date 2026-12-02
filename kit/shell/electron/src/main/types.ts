@@ -460,8 +460,8 @@ export type RegisteredNimiElectronRuntimeBridge = {
   readonly resolveAppActivityOpenLaunch?: (openRequestId: string) => Promise<NimiElectronAppActivityOpenLaunchTarget>;
   /** Main-only cleanup of current resources while the selected Runtime data root still authorizes them. */
   readonly quiesceFormalAppResources?: () => Promise<void>;
-  /** Bounded owner cleanup used before Desktop Host shutdown. */
-  readonly disposeFormalAppResources?: () => Promise<void>;
+  /** Only final process exit can release Runtime-owned sessions without an offline Runtime acknowledgement. */
+  readonly disposeFormalAppResources?: (mode?: 'process-exit') => Promise<void>;
   /** Main-only failed-quit recovery. Replaces stopped owners after cleanup; true requires a fresh Home renderer. */
   readonly restoreFormalAppResources?: () => Promise<boolean>;
   readonly unregister: () => void;

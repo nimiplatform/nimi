@@ -541,7 +541,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         shutdown: async () => {
           homeProfileWorkBlocked = true;
           systemEntryAdmission?.invalidate();
-          return shutdownBeforeQuit(true);
+          return shutdownBeforeQuit('update');
         },
         handoff: (candidate, report) => productUpdateAdapter!.handoff(candidate, report),
         preserveFailure: async (failure) => {
@@ -1530,7 +1530,7 @@ app.on('before-quit', (event) => {
 
 function prepareDesktopQuit(): Promise<void> {
   if (!quitCleanup) {
-    const cleanup = shutdownBeforeQuit().then(() => undefined);
+    const cleanup = shutdownBeforeQuit(homeRelaunchRequested || maintenanceRelaunchRequested ? 'handoff' : 'quit').then(() => undefined);
     const tracked = cleanup.catch((error: unknown) => { if (quitCleanup === tracked) quitCleanup = undefined; throw error; });
     quitCleanup = tracked;
   }
@@ -1801,7 +1801,9 @@ function assertProductUpdateRequest(payload: Readonly<Record<string, unknown>>, 
   }
 }
 
-async function shutdownBeforeQuit(forUpdate = false): Promise<DesktopShutdownReport> {
+async function shutdownBeforeQuit(mode: 'quit' | 'handoff' | 'update' = 'handoff'): Promise<DesktopShutdownReport> {
+  const forUpdate = mode === 'update';
+  const formalShutdownMode = mode === 'quit' ? 'process-exit' : undefined;
   const localHost = localDevelopmentHost;
   const installedHost = installedAppHost;
   const openIntentHost = desktopOpenIntentHost;
@@ -1833,8 +1835,8 @@ async function shutdownBeforeQuit(forUpdate = false): Promise<DesktopShutdownRep
     { operation: 'installed-app-host', critical: true, timeoutMs: 30_000, run: () => exitHomeOnly && !forUpdate ? installedHost?.detach() : installedHost?.shutdown(
       forUpdate || homeRelaunchRequested || maintenanceRelaunchRequested ? 'required' : 'quit-after-process-exit',
     ) },
-    { operation: 'bundled-zhiyu-host', critical: true, timeoutMs: 30_000, run: () => bundledZhiyuHost?.shutdown() },
-    { operation: 'formal-app-resources', critical: true, abortRemainingOnFailure: false, timeoutMs: DESKTOP_FORMAL_RESOURCE_SHUTDOWN_TIMEOUT_MS, run: () => runtimeBridge?.disposeFormalAppResources?.() },
+    { operation: 'bundled-zhiyu-host', critical: true, timeoutMs: 30_000, run: () => bundledZhiyuHost?.shutdown(formalShutdownMode) },
+    { operation: 'formal-app-resources', critical: true, abortRemainingOnFailure: false, timeoutMs: DESKTOP_FORMAL_RESOURCE_SHUTDOWN_TIMEOUT_MS, run: () => runtimeBridge?.disposeFormalAppResources?.(formalShutdownMode) },
     { operation: 'avatar-host', critical: true, timeoutMs: 30_000, run: stopAvatar },
     { operation: 'system-entry-observation', critical: false, timeoutMs: 5_000, run: () => {
       systemEntryAccountUnsubscribe?.(); systemEntryAccountUnsubscribe = undefined;

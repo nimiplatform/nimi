@@ -236,11 +236,11 @@ export function registerNimiElectronRuntimeBridge(
   const oauthCallbacks = createElectronOauthCallbackHost();
   let formalOwnersStopped = false;
   let unregistered = false;
-  const disposeFormalAppResources = async (): Promise<void> => {
+  const disposeFormalAppResources = async (mode?: 'process-exit'): Promise<void> => {
     formalOwnersStopped = true;
     await Promise.all([
-      desktopFormalHostOwner?.shutdown(),
-      bundledAvatarFormalHostOwner?.shutdown(),
+      desktopFormalHostOwner?.shutdown(mode),
+      bundledAvatarFormalHostOwner?.shutdown(mode),
     ]);
   };
   const assertBundledAvatarSenderActive = (sender: object): void => {

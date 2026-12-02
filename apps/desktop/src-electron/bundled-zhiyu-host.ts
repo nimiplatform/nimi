@@ -100,7 +100,7 @@ export function createDesktopBundledZhiyuHost(input: {
     if (current.window.isMinimized()) current.window.restore();
     current.window.show(); current.window.focus();
   };
-  const close = (): Promise<void> => {
+  const close = (mode?: 'process-exit'): Promise<void> => {
     if (closing) return closing;
     conversationDelivery.close();
     const record = current;
@@ -111,7 +111,7 @@ export function createDesktopBundledZhiyuHost(input: {
     closing = (async () => {
       try {
         try { await record.placement?.shutdown(); }
-        finally { await record.owner.shutdown(); }
+        finally { await record.owner.shutdown(mode); }
       } finally {
         record.bridge.unregister(); record.media.close(); record.chrome.dispose();
       }
@@ -212,9 +212,9 @@ export function createDesktopBundledZhiyuHost(input: {
     resumeAfterFailedShutdown() {
       registerIpc();
     },
-    async shutdown() {
+    async shutdown(mode?: 'process-exit') {
       if (opening) await opening.catch(() => undefined);
-      await close();
+      await close(mode);
       unregisterIpc();
     },
   };
