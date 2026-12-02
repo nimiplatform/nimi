@@ -16,6 +16,9 @@ import type { DesktopRendererSdkPort } from './sdk-port.js';
 import type {
   LocalDevelopmentRegistration,
   LocalDevelopmentRun,
+  LocalDevelopmentWebApproval,
+  LocalDevelopmentWebRegistration,
+  LocalDevelopmentWebRun,
 } from '../features/local-development/local-development-types.js';
 import type { DeveloperModeProjection } from '../features/developer/developer-mode-types.js';
 import type { QueryClient } from '@tanstack/react-query';
@@ -107,6 +110,12 @@ export interface DesktopRendererCommandPort {
   startLocalDevelopmentRegistration(selector: string): Promise<LocalDevelopmentRun>;
   stopLocalDevelopmentRun(selector: string): Promise<void>;
   removeLocalDevelopmentRegistration(selector: string): Promise<void>;
+  listLocalDevelopmentWebRuns?(): Promise<LocalDevelopmentWebRun[]>;
+  stopLocalDevelopmentWebRun?(runId: string): Promise<void>;
+  listLocalDevelopmentWebRegistrations?(): Promise<LocalDevelopmentWebRegistration[]>;
+  removeLocalDevelopmentWebRegistration?(selector: string): Promise<void>;
+  listLocalDevelopmentWebApprovals?(): Promise<LocalDevelopmentWebApproval[]>;
+  resolveLocalDevelopmentWebApproval?(requestId: string, approved: boolean): Promise<void>;
   refreshDeveloperMode(): Promise<DeveloperModeProjection>;
   setDeveloperMode(enabled: boolean): Promise<DeveloperModeProjection>;
 }

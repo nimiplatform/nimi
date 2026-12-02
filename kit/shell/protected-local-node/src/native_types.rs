@@ -190,6 +190,21 @@ pub struct NativeLocalDevelopmentEndRunInput {
 }
 
 #[napi(object)]
+pub struct NativeLocalDevelopmentWebPeerConnectInput {
+    pub registration_handle: String,
+    pub supervisor_run_id: String,
+    pub origin: String,
+    pub offer_sdp: String,
+}
+
+#[napi(object)]
+pub struct NativeLocalDevelopmentWebPeersDisconnectInput {
+    pub registration_handle: String,
+    pub supervisor_run_id: String,
+    pub connection_ids: Vec<String>,
+}
+
+#[napi(object)]
 pub struct NativeAppAIConfigOverwriteInput {
     pub record: Option<JsonValue>,
     pub expected_revision: String,

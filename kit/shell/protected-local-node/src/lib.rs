@@ -62,8 +62,10 @@ use nimi_shell_protected_local::{
     LocalAppWorldEntityGetRequest, LocalAppWorldEntityListRequest,
     LocalAppWorldRelationshipGetRequest, LocalAppWorldRelationshipListRequest,
     LocalDevelopmentEndRunRequest, LocalDevelopmentLaunchRequest, LocalDevelopmentRegistration,
-    LocalDevelopmentRegistrationRequest, LocalDevelopmentShellKind, NimiDesktopControl,
-    NimiHostError, NimiLocalAppCarrier, NimiLocalAppSession, NimiProtectedLocalHostCarrier,
+    LocalDevelopmentRegistrationRequest, LocalDevelopmentShellKind,
+    LocalDevelopmentWebPeerConnectRequest, LocalDevelopmentWebPeersDisconnectRequest,
+    NimiDesktopControl, NimiHostError, NimiLocalAppCarrier, NimiLocalAppSession,
+    NimiProtectedLocalHostCarrier,
 };
 #[cfg(target_os = "macos")]
 use nimi_shell_protected_local::{MacOsLocalAppCarrier, MacOsUnixSocketCarrier};
@@ -1531,6 +1533,67 @@ pub async fn desktop_end_local_development_run(
             })
             .await
             .map(|()| json!({ "ended": true }))
+    })
+    .await
+}
+
+#[napi(js_name = "desktopConnectLocalDevelopmentWebPeer")]
+pub async fn desktop_connect_local_development_web_peer(
+    input: NativeLocalDevelopmentWebPeerConnectInput,
+) -> NativeJsonOutcome {
+    let registration_handle = match decode_identifier(&input.registration_handle) {
+        Some(value) => value,
+        None => return NativeJsonOutcome::host_reason("runtime-service-untrusted", false),
+    };
+    let supervisor_run_id = match decode_identifier(&input.supervisor_run_id) {
+        Some(value) => value,
+        None => return NativeJsonOutcome::host_reason("runtime-service-untrusted", false),
+    };
+    invoke_desktop_json(|control| async move {
+        control
+            .connect_local_development_web_peer(LocalDevelopmentWebPeerConnectRequest {
+                registration_handle,
+                supervisor_run_id,
+                origin: input.origin,
+                offer_sdp: input.offer_sdp,
+            })
+            .await
+            .map(|outcome| {
+                json!({
+                    "connectionId": outcome.connection_id,
+                    "answerSdp": outcome.answer_sdp,
+                    "expiresAtUnixMs": outcome.expires_at_unix_ms,
+                })
+            })
+    })
+    .await
+}
+
+#[napi(js_name = "desktopDisconnectLocalDevelopmentWebPeers")]
+pub async fn desktop_disconnect_local_development_web_peers(
+    input: NativeLocalDevelopmentWebPeersDisconnectInput,
+) -> NativeJsonOutcome {
+    let registration_handle = match decode_identifier(&input.registration_handle) {
+        Some(value) => value,
+        None => return NativeJsonOutcome::host_reason("runtime-service-untrusted", false),
+    };
+    let supervisor_run_id = match decode_identifier(&input.supervisor_run_id) {
+        Some(value) => value,
+        None => return NativeJsonOutcome::host_reason("runtime-service-untrusted", false),
+    };
+    invoke_desktop_json(|control| async move {
+        control
+            .disconnect_local_development_web_peers(LocalDevelopmentWebPeersDisconnectRequest {
+                registration_handle,
+                supervisor_run_id,
+                connection_ids: input.connection_ids,
+            })
+            .await
+            .map(|outcome| {
+                json!({
+                    "closedPeers": outcome.closed_peers,
+                })
+            })
     })
     .await
 }

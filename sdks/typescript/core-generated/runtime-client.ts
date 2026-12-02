@@ -1879,6 +1879,22 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "UpsertModelCatalogProviderResponse"
   },
   {
+    "methodId": "/nimi.runtime.v1.RuntimeDevelopmentService/ConnectLocalDevelopmentWebPeer",
+    "service": "RuntimeDevelopmentService",
+    "method": "ConnectLocalDevelopmentWebPeer",
+    "kind": "unary",
+    "requestType": "ConnectLocalDevelopmentWebPeerRequest",
+    "responseType": "ConnectLocalDevelopmentWebPeerResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeDevelopmentService/DisconnectLocalDevelopmentWebPeers",
+    "service": "RuntimeDevelopmentService",
+    "method": "DisconnectLocalDevelopmentWebPeers",
+    "kind": "unary",
+    "requestType": "DisconnectLocalDevelopmentWebPeersRequest",
+    "responseType": "DisconnectLocalDevelopmentWebPeersResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.RuntimeDevelopmentService/EndLocalDevelopmentRun",
     "service": "RuntimeDevelopmentService",
     "method": "EndLocalDevelopmentRun",

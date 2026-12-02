@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { completeRuntimeClientLogin, prepareRuntimeClientLogin, readRuntimeClientSource, restoreRuntimeClientSession, type RuntimeClientLoginOptions, type RuntimeClientLoginTransaction } from '@nimiplatform/sdk/realm/runtime-client';
+import { completeRuntimeClientLogin, isRuntimeClientRedirectUri, matchesRuntimeClientCallback, prepareRuntimeClientLogin, readRuntimeClientSource, restoreRuntimeClientSession, type RuntimeClientLoginOptions, type RuntimeClientLoginTransaction } from '@nimiplatform/sdk/realm/runtime-client';
 
 function fixture() {
   let user = 'verified-app-session-A';
@@ -265,4 +265,73 @@ test('private-use callbacks use the same PKCE exchange and reject another scheme
   assert.equal(session.identity.accountId, f.token.accountId);
   assert.equal(JSON.parse(String(f.requests[0].init.body)).redirectUri, options.redirectUri);
   await session.end();
+});
+
+test('localDev allows http loopback origins and callbacks only when opted in and fails closed otherwise', async () => {
+  for (const redirectUri of ['http://127.0.0.1:4401/', 'http://localhost:4401/', 'http://shijing.localhost:4401/']) {
+    assert.equal(isRuntimeClientRedirectUri(redirectUri), false);
+    assert.equal(isRuntimeClientRedirectUri(redirectUri, true), true);
+    assert.equal(matchesRuntimeClientCallback(`${redirectUri}?code=${'c'.repeat(43)}&state=${'s'.repeat(43)}`, redirectUri), false);
+    assert.equal(matchesRuntimeClientCallback(`${redirectUri}?code=${'c'.repeat(43)}&state=${'s'.repeat(43)}`, redirectUri, true), true);
+  }
+  for (const nonLoopback of [
+    'http://editor.test/',
+    'http://shijing.localhost.evil.test:4401/',
+    'http://.localhost:4401/',
+    'http://-bad.localhost:4401/',
+    'http://127.0.0.2:4401/',
+  ]) {
+    assert.equal(isRuntimeClientRedirectUri(nonLoopback, true), false);
+    assert.equal(matchesRuntimeClientCallback(`${nonLoopback}?code=${'c'.repeat(43)}&state=${'s'.repeat(43)}`, nonLoopback, true), false);
+  }
+
+  const f = hostedFixture();
+  const localSite = 'http://shijing.localhost:4401';
+  const localOfficial = 'http://127.0.0.1:4401';
+  const localRedirect = `${localSite}/`;
+  const localContext = {
+    ...f.context,
+    source: { ...f.context.source, origin: localSite, redirectUri: localRedirect },
+  };
+  const localOptions: RuntimeClientLoginOptions = {
+    ...f.options,
+    localDev: true,
+    realmBaseUrl: localSite,
+    officialWebBaseUrl: localOfficial,
+    redirectUri: localRedirect,
+  };
+  const connection = { bindingId: 'local-dev', status: 'pending', connectionId: 'conn-1', answerSdp: null,
+    expiresAt: f.identity.expiresAt, rejectionReason: null };
+  f.respond(async path => Response.json(path.endsWith('/end') ? { ended: true }
+    : path.includes('/connections') ? connection : localContext));
+
+  const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  try {
+    Object.defineProperty(globalThis, 'location', { configurable: true, value: { origin: localSite } });
+    const prepared = await prepareRuntimeClientLogin(localOptions);
+    assert.equal(new URL(prepared.authorizationUrl).origin, localOfficial);
+    const exchanged = await completeRuntimeClientLogin(localOptions, prepared.transaction, callback(prepared.transaction));
+    assert.deepEqual(exchanged.identity, f.identity);
+    await exchanged.createConnection('v=0...', 'local-dev');
+    exchanged.detach();
+    const restored = await restoreRuntimeClientSession(localOptions, f.identity.accountId);
+    assert.ok(restored);
+    await restored.end();
+
+    // Non-localDev rejects http loopback even on a loopback page.
+    await assert.rejects(prepareRuntimeClientLogin({ ...localOptions, localDev: false }), { reasonCode: 'RUNTIME_CLIENT_INPUT_INVALID' });
+    await assert.rejects(restoreRuntimeClientSession({ ...localOptions, localDev: undefined }), { reasonCode: 'RUNTIME_CLIENT_INPUT_INVALID' });
+    // Non-loopback http rejects even with localDev: true.
+    await assert.rejects(prepareRuntimeClientLogin({ ...localOptions, realmBaseUrl: 'http://evil.test', redirectUri: 'http://evil.test/' }), { reasonCode: 'RUNTIME_CLIENT_INPUT_INVALID' });
+
+    // Non-loopback browser page fails closed even if localDev: true is passed.
+    Object.defineProperty(globalThis, 'location', { configurable: true, value: { origin: 'https://shijing.nimi.xyz' } });
+    assert.equal(isRuntimeClientRedirectUri(localRedirect, true), false);
+    assert.equal(matchesRuntimeClientCallback(`${localRedirect}?code=${'c'.repeat(43)}&state=${'s'.repeat(43)}`, localRedirect, true), false);
+    await assert.rejects(prepareRuntimeClientLogin(localOptions), { reasonCode: 'RUNTIME_CLIENT_INPUT_INVALID' });
+    await assert.rejects(restoreRuntimeClientSession(localOptions), { reasonCode: 'RUNTIME_CLIENT_INPUT_INVALID' });
+  } finally {
+    if (originalLocation) Object.defineProperty(globalThis, 'location', originalLocation);
+    else delete (globalThis as { location?: unknown }).location;
+  }
 });

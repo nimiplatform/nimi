@@ -19,6 +19,7 @@ import { MainLayoutView } from './main-layout-view';
 import { AppsDownloadsProvider } from '../../features/apps/apps-downloads-context.js';
 import { SystemEntryProvider } from '../../features/system-entry/system-entry-provider.js';
 import { useHomeExecutionNotificationControls } from '../../features/home/execution-notices.js';
+import { LocalDevelopmentWebApprovalModal } from '../../features/local-development/local-development-web-approval-modal.js';
 
 const ChatRealtimeSyncHost = lazy(async () => {
   const mod = await import('../../features/realtime/use-chat-realtime-sync');
@@ -141,6 +142,7 @@ export function MainLayout() {
       <GlobalDownloadsProvider nativeVisible={homeVisible}>
         <SystemEntryProvider notifications={notifications} reading={reading} onHomeVisibility={setHomeVisible}>
         <CurrentUserProfileObserver />
+        <LocalDevelopmentWebApprovalModal authStatus={authStatus} />
         <MainLayoutView
         activeTab={activeTab}
         authStatus={authStatus}

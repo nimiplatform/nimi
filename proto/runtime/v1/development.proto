@@ -11,6 +11,7 @@ enum LocalDevelopmentShellKind {
   LOCAL_DEVELOPMENT_SHELL_KIND_UNSPECIFIED = 0;
   LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON = 1;
   LOCAL_DEVELOPMENT_SHELL_KIND_TAURI = 2;
+  LOCAL_DEVELOPMENT_SHELL_KIND_WEB = 3;
 }
 
 enum DeveloperModeState {
@@ -121,6 +122,31 @@ message GetLocalDevelopmentRunAccessResponse {
   string execution_scope_ref = 3;
 }
 
+message ConnectLocalDevelopmentWebPeerRequest {
+  bytes registration_handle = 1;
+  bytes supervisor_run_id = 2;
+  string origin = 3;
+  string offer_sdp = 4;
+}
+
+message ConnectLocalDevelopmentWebPeerResponse {
+  string connection_id = 1;
+  string answer_sdp = 2;
+  google.protobuf.Timestamp expires_at = 3;
+  ReasonCode reason_code = 4;
+}
+
+message DisconnectLocalDevelopmentWebPeersRequest {
+  bytes registration_handle = 1;
+  bytes supervisor_run_id = 2;
+  repeated string connection_ids = 3;
+}
+
+message DisconnectLocalDevelopmentWebPeersResponse {
+  uint32 closed_peers = 1;
+  ReasonCode reason_code = 2;
+}
+
 // Registered only on protected Desktop control. Registration is per verified
 // local OS-user scope and does not require or persist an account decision.
 service RuntimeDevelopmentService {
@@ -131,4 +157,6 @@ service RuntimeDevelopmentService {
   rpc RemoveLocalDevelopmentRegistration(RemoveLocalDevelopmentRegistrationRequest) returns (RemoveLocalDevelopmentRegistrationResponse);
   rpc EndLocalDevelopmentRun(EndLocalDevelopmentRunRequest) returns (EndLocalDevelopmentRunResponse);
   rpc GetLocalDevelopmentRunAccess(GetLocalDevelopmentRunAccessRequest) returns (GetLocalDevelopmentRunAccessResponse);
+  rpc ConnectLocalDevelopmentWebPeer(ConnectLocalDevelopmentWebPeerRequest) returns (ConnectLocalDevelopmentWebPeerResponse);
+  rpc DisconnectLocalDevelopmentWebPeers(DisconnectLocalDevelopmentWebPeersRequest) returns (DisconnectLocalDevelopmentWebPeersResponse);
 }

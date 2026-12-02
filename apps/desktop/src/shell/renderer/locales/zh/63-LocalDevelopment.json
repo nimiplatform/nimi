@@ -3,6 +3,8 @@
   "field": {
     "app": "应用",
     "projectRoot": "项目根目录",
+    "origin": "本地访问地址",
+    "account": "当前登录账号",
     "shell": "Shell 类型",
     "appAccess": "已声明的 App Access",
     "noAppAccess": "未声明 App Access 域。",
@@ -10,7 +12,8 @@
     "declarationGeneration": "声明代次"
   },
   "shell": {
-    "electron": "Electron"
+    "electron": "Electron",
+    "web": "Web"
   },
   "state": {
     "preparing": "准备中",
@@ -28,6 +31,7 @@
   },
   "action": {
     "refresh": "刷新",
+    "stop": "停止",
     "remove": "移除注册",
     "confirmRemove": "立即移除",
     "cancel": "取消"
@@ -37,8 +41,15 @@
     "description": "查看受监管的实时运行状态与最近的停止记录。此处不会显示会话、凭据或 Runtime endpoint。",
     "empty": "本次 Nimi Home 会话中尚无本地开发活动。",
     "runningMessage": "受监管的 Electron 开发宿主正在运行",
+    "webRunningMessage": "本地 Web 开发服务运行中。",
     "hostGeneration": "宿主第 {{count}} 代",
     "retryable": "只要当前命令保持运行，Nimi Home 就会继续自动重试。"
+  },
+  "webApproval": {
+    "title": "允许本地 Web 开发连接",
+    "description": "该本地项目请求在开发者模式开启期间通过本机回环 WebRTC 连接 Nimi Runtime。确认后将为当前账号与该项目注册记录记住此选择，直到移除该注册记录。",
+    "allow": "允许连接",
+    "deny": "拒绝"
   },
   "management": {
     "title": "已注册的开发项目",

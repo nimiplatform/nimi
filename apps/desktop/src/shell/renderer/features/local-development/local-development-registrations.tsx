@@ -5,6 +5,8 @@ import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shel
 import type {
   LocalDevelopmentRegistration,
   LocalDevelopmentRun,
+  LocalDevelopmentWebRegistration,
+  LocalDevelopmentWebRun,
 } from './local-development-types.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 
@@ -13,7 +15,9 @@ export function LocalDevelopmentRegistrations() {
   const bindings = useDesktopRendererBindings();
   const available = bindings.app.projection.localDevelopmentAvailable();
   const [rows, setRows] = useState<LocalDevelopmentRegistration[]>([]);
+  const [webRows, setWebRows] = useState<LocalDevelopmentWebRegistration[]>([]);
   const [runs, setRuns] = useState<LocalDevelopmentRun[]>([]);
+  const [webRuns, setWebRuns] = useState<LocalDevelopmentWebRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [confirmSelector, setConfirmSelector] = useState('');
@@ -22,15 +26,25 @@ export function LocalDevelopmentRegistrations() {
   const refresh = useCallback(async (showLoading = true) => {
     if (!available) return;
     if (showLoading) setLoading(true);
-    const [registrations, activity] = await Promise.allSettled([
+    const [registrations, activity, webRegistrations, webActivity] = await Promise.allSettled([
       bindings.app.commands.listLocalDevelopmentRegistrations(),
       bindings.app.commands.listLocalDevelopmentRuns(),
+      bindings.app.commands.listLocalDevelopmentWebRegistrations
+        ? bindings.app.commands.listLocalDevelopmentWebRegistrations()
+        : Promise.resolve<LocalDevelopmentWebRegistration[]>([]),
+      bindings.app.commands.listLocalDevelopmentWebRuns
+        ? bindings.app.commands.listLocalDevelopmentWebRuns()
+        : Promise.resolve<LocalDevelopmentWebRun[]>([]),
     ]);
     const errors: string[] = [];
     if (registrations.status === 'fulfilled') setRows(registrations.value);
     else errors.push(registrations.reason instanceof Error ? registrations.reason.message : String(registrations.reason));
     if (activity.status === 'fulfilled') setRuns(activity.value);
     else errors.push(activity.reason instanceof Error ? activity.reason.message : String(activity.reason));
+    if (webRegistrations.status === 'fulfilled') setWebRows(webRegistrations.value);
+    else errors.push(webRegistrations.reason instanceof Error ? webRegistrations.reason.message : String(webRegistrations.reason));
+    if (webActivity.status === 'fulfilled') setWebRuns(webActivity.value);
+    else errors.push(webActivity.reason instanceof Error ? webActivity.reason.message : String(webActivity.reason));
     setError(errors.join(' '));
     if (showLoading) setLoading(false);
   }, [available, bindings.app.commands]);
@@ -63,12 +77,17 @@ export function LocalDevelopmentRegistrations() {
 
   if (!available) return null;
 
-  const remove = async (selector: string) => {
+  const remove = async (selector: string, shell: 'electron' | 'web') => {
     setBusySelector(selector);
     setError('');
     try {
-      await bindings.app.commands.removeLocalDevelopmentRegistration(selector);
-      setRows((current) => current.filter((row) => row.selector !== selector));
+      if (shell === 'web') {
+        await bindings.app.commands.removeLocalDevelopmentWebRegistration?.(selector);
+        setWebRows((current) => current.filter((row) => row.selector !== selector));
+      } else {
+        await bindings.app.commands.removeLocalDevelopmentRegistration(selector);
+        setRows((current) => current.filter((row) => row.selector !== selector));
+      }
       setConfirmSelector('');
       await refresh(false);
     } catch (cause) {
@@ -77,6 +96,25 @@ export function LocalDevelopmentRegistrations() {
       setBusySelector('');
     }
   };
+
+  const stopWebRun = async (runId: string) => {
+    setBusySelector(runId);
+    setError('');
+    try {
+      await bindings.app.commands.stopLocalDevelopmentWebRun?.(runId);
+      setWebRuns((current) => current.filter((run) => run.runId !== runId));
+      await refresh(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusySelector('');
+    }
+  };
+
+  const allRegistrations: readonly (LocalDevelopmentRegistration | LocalDevelopmentWebRegistration)[] = [
+    ...rows,
+    ...webRows,
+  ];
 
   return (
     <>
@@ -93,7 +131,7 @@ export function LocalDevelopmentRegistrations() {
           </Button>
         </div>
         {error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}
-        {!loading && runs.length === 0 ? (
+        {!loading && runs.length === 0 && webRuns.length === 0 ? (
           <DesktopRecessedWell padding="md">
             <NimiText role="body">{t('LocalDevelopment.activity.empty')}</NimiText>
           </DesktopRecessedWell>
@@ -130,6 +168,43 @@ export function LocalDevelopmentRegistrations() {
               </div>
             </DesktopRecessedWell>
           ))}
+          {webRuns.map((webRun) => (
+            <DesktopRecessedWell
+              key={webRun.runId}
+              padding="md"
+              className="grid gap-2"
+              data-state={webRun.state}
+              data-testid={`local-development-web-run:${webRun.runId}`}
+            >
+              <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <NimiText role="card-title">{webRun.displayName}</NimiText>
+                  <p className="mt-1 font-mono text-xs leading-5 text-[var(--nimi-text-muted)] break-all">
+                    {webRun.appId} · {webRun.canonicalProjectRoot}
+                  </p>
+                  <p className="mt-0.5 font-mono text-xs leading-5 text-[var(--nimi-text-secondary)] break-all">
+                    {webRun.origin}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge tone="success">{t(`LocalDevelopment.state.${webRun.state}`)}</StatusBadge>
+                  <StatusBadge tone="info">{t(`LocalDevelopment.shell.${webRun.shell}`)}</StatusBadge>
+                  <Button
+                    tone="secondary"
+                    size="sm"
+                    loading={busySelector === webRun.runId}
+                    data-testid={`local-development-web-run-stop:${webRun.runId}`}
+                    onClick={() => { void stopWebRun(webRun.runId); }}
+                  >
+                    {t('LocalDevelopment.action.stop')}
+                  </Button>
+                </div>
+              </div>
+              <NimiText role="body" className="text-sm">
+                {t('LocalDevelopment.activity.webRunningMessage')}
+              </NimiText>
+            </DesktopRecessedWell>
+          ))}
         </div>
       </section>
 
@@ -138,13 +213,13 @@ export function LocalDevelopmentRegistrations() {
           <NimiText as="h3" role="section-title">{t('LocalDevelopment.management.title')}</NimiText>
           <NimiText role="helper" className="mt-1 max-w-2xl">{t('LocalDevelopment.management.description')}</NimiText>
         </div>
-        {!loading && rows.length === 0 ? (
+        {!loading && allRegistrations.length === 0 ? (
           <DesktopRecessedWell padding="md">
             <NimiText role="body">{t('LocalDevelopment.management.empty')}</NimiText>
           </DesktopRecessedWell>
         ) : null}
         <div className="grid gap-3">
-          {rows.map((row) => {
+          {allRegistrations.map((row) => {
             const confirming = confirmSelector === row.selector;
             return (
               <DesktopRecessedWell key={row.selector} padding="md" className="grid gap-3">
@@ -179,7 +254,7 @@ export function LocalDevelopmentRegistrations() {
                       <Button tone="ghost" size="sm" onClick={() => setConfirmSelector('')} disabled={Boolean(busySelector)}>
                         {t('LocalDevelopment.action.cancel')}
                       </Button>
-                      <Button data-testid={`local-development-remove-confirm:${row.selector}`} tone="danger" size="sm" loading={busySelector === row.selector} onClick={() => { void remove(row.selector); }}>
+                      <Button data-testid={`local-development-remove-confirm:${row.selector}`} tone="danger" size="sm" loading={busySelector === row.selector} onClick={() => { void remove(row.selector, row.shell); }}>
                         {t('LocalDevelopment.action.confirmRemove')}
                       </Button>
                     </>

@@ -17,7 +17,7 @@ Verify the requested behavior in the real supported Home or App. Start from the 
 
 ## Web Apps
 
-Use the declared Web entry (`nimi-app dev --platform web` when supported) and its exact HTTPS origin. Official Runtime-client login, source admission and first PC Home confirmation remain real prerequisites. Operate the browser UI with DOM/CDP and reuse existing source approval; never inject a native bridge or treat local startup/build as successful AI consumption. Native registration selectors, installers and native launch checks do not apply to the Web carrier.
+Use the declared Web entry (`nimi-app dev --platform web` when supported). For same-machine development, use a signed-in Home with Developer Mode enabled, confirm the project in Home and open the exact printed HTTP origin. For Realm-backed development, pass `--realm official` or `--realm local` and use the environment’s admitted HTTPS origin, official Runtime-client login and first PC Home confirmation. Operate the browser UI with DOM/CDP and reuse existing source approval; never inject a native bridge or treat local startup/build as successful AI consumption. Native registration selectors, installers and native launch checks do not apply to the Web carrier.
 
 ## Android Apps
 

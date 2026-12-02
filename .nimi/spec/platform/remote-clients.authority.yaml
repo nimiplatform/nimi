@@ -7,7 +7,7 @@ units:
     title: Official Realm development retains reviewed source qualification
     modality: must
     statement: A Web development origin or Android debug App Link may use the existing reviewed remote registration without a native package release. Debug build type does not select local Realm or waive package, certificate, verified App Link, exact callback, PKCE or Home confirmation. Untrusted Web Apps use distinct explicitly configured HTTPS origins; a scaffold port hash and client id storage key are not browser isolation. Ordinary content updates do not advance source revision. The local-only android-dev-scheme remains unavailable in official production and the public Registry. Tools report unregistered input honestly and never manufacture approval, an official-manager identity or another source database.
-    condition: When preparing or running an ecosystem Web or Android development source.
+    condition: When preparing or running a Realm-backed ecosystem Web or Android development source.
     failure: Refuse unregistered or mismatched sources and preserve existing account, source and operation admission; do not turn a local Registry check into official acceptance.
     relations:
       - type: applies_to
@@ -56,3 +56,13 @@ units:
     relations:
       - type: applies_to
         target: definition.nimi.platform.remote-clients.registration
+  - id: rule.nimi.platform.remote-clients.local-web-development
+    kind: rule
+    title: Same-machine local Web development uses isolated loopback WebRTC under local-development registration
+    modality: must
+    statement: Same-machine local Web development reuses the existing browser PKCE login state machine and WebRTC direct data-channel operation carrier while signaling exclusively over the local dev server and protected Desktop control transport without requiring Official Realm primary binding or public Registry publication. Each project uses a persistent local-development Web registration bound to its canonical project root and manifest digest, a deterministic loopback origin with browser session isolation between projects using distinct development hostnames and a separate local authorization host, and in-memory loopback-only WebRTC peers physically separated from Official Realm remote-access peers. Local Web development peers never acquire remote runtime-owner management authority, never activate agent.body.pc, keep browser logout peer disconnection separate from ending the CLI supervisor run, and close immediately when Developer Mode disables, the active account changes, the run stops, or the registration is removed. Release artifacts exclude the development signaling server and project-local addresses. Production configuration cannot enable local signaling or loopback HTTP relaxation. The shared SDK retains the guard that admits them only for explicit local development.
+    condition: When developing a Web App locally on the same machine against Desktop Home and Runtime without selecting Official or local Realm signaling.
+    failure: Reject non-loopback origins or candidate pairs, remote manager elevation, inactive runs, disabled Developer Mode, account mismatches, and release-build dev signaling leakage; preserve Official Realm production source qualification unchanged.
+    relations:
+      - type: applies_to
+        target: definition.nimi.platform.app-ecosystem.registered-app-subject

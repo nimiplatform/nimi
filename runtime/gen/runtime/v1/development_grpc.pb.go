@@ -26,6 +26,8 @@ const (
 	RuntimeDevelopmentService_RemoveLocalDevelopmentRegistration_FullMethodName = "/nimi.runtime.v1.RuntimeDevelopmentService/RemoveLocalDevelopmentRegistration"
 	RuntimeDevelopmentService_EndLocalDevelopmentRun_FullMethodName             = "/nimi.runtime.v1.RuntimeDevelopmentService/EndLocalDevelopmentRun"
 	RuntimeDevelopmentService_GetLocalDevelopmentRunAccess_FullMethodName       = "/nimi.runtime.v1.RuntimeDevelopmentService/GetLocalDevelopmentRunAccess"
+	RuntimeDevelopmentService_ConnectLocalDevelopmentWebPeer_FullMethodName     = "/nimi.runtime.v1.RuntimeDevelopmentService/ConnectLocalDevelopmentWebPeer"
+	RuntimeDevelopmentService_DisconnectLocalDevelopmentWebPeers_FullMethodName = "/nimi.runtime.v1.RuntimeDevelopmentService/DisconnectLocalDevelopmentWebPeers"
 )
 
 // RuntimeDevelopmentServiceClient is the client API for RuntimeDevelopmentService service.
@@ -42,6 +44,8 @@ type RuntimeDevelopmentServiceClient interface {
 	RemoveLocalDevelopmentRegistration(ctx context.Context, in *RemoveLocalDevelopmentRegistrationRequest, opts ...grpc.CallOption) (*RemoveLocalDevelopmentRegistrationResponse, error)
 	EndLocalDevelopmentRun(ctx context.Context, in *EndLocalDevelopmentRunRequest, opts ...grpc.CallOption) (*EndLocalDevelopmentRunResponse, error)
 	GetLocalDevelopmentRunAccess(ctx context.Context, in *GetLocalDevelopmentRunAccessRequest, opts ...grpc.CallOption) (*GetLocalDevelopmentRunAccessResponse, error)
+	ConnectLocalDevelopmentWebPeer(ctx context.Context, in *ConnectLocalDevelopmentWebPeerRequest, opts ...grpc.CallOption) (*ConnectLocalDevelopmentWebPeerResponse, error)
+	DisconnectLocalDevelopmentWebPeers(ctx context.Context, in *DisconnectLocalDevelopmentWebPeersRequest, opts ...grpc.CallOption) (*DisconnectLocalDevelopmentWebPeersResponse, error)
 }
 
 type runtimeDevelopmentServiceClient struct {
@@ -122,6 +126,26 @@ func (c *runtimeDevelopmentServiceClient) GetLocalDevelopmentRunAccess(ctx conte
 	return out, nil
 }
 
+func (c *runtimeDevelopmentServiceClient) ConnectLocalDevelopmentWebPeer(ctx context.Context, in *ConnectLocalDevelopmentWebPeerRequest, opts ...grpc.CallOption) (*ConnectLocalDevelopmentWebPeerResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ConnectLocalDevelopmentWebPeerResponse)
+	err := c.cc.Invoke(ctx, RuntimeDevelopmentService_ConnectLocalDevelopmentWebPeer_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeDevelopmentServiceClient) DisconnectLocalDevelopmentWebPeers(ctx context.Context, in *DisconnectLocalDevelopmentWebPeersRequest, opts ...grpc.CallOption) (*DisconnectLocalDevelopmentWebPeersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DisconnectLocalDevelopmentWebPeersResponse)
+	err := c.cc.Invoke(ctx, RuntimeDevelopmentService_DisconnectLocalDevelopmentWebPeers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RuntimeDevelopmentServiceServer is the server API for RuntimeDevelopmentService service.
 // All implementations should embed UnimplementedRuntimeDevelopmentServiceServer
 // for forward compatibility.
@@ -136,6 +160,8 @@ type RuntimeDevelopmentServiceServer interface {
 	RemoveLocalDevelopmentRegistration(context.Context, *RemoveLocalDevelopmentRegistrationRequest) (*RemoveLocalDevelopmentRegistrationResponse, error)
 	EndLocalDevelopmentRun(context.Context, *EndLocalDevelopmentRunRequest) (*EndLocalDevelopmentRunResponse, error)
 	GetLocalDevelopmentRunAccess(context.Context, *GetLocalDevelopmentRunAccessRequest) (*GetLocalDevelopmentRunAccessResponse, error)
+	ConnectLocalDevelopmentWebPeer(context.Context, *ConnectLocalDevelopmentWebPeerRequest) (*ConnectLocalDevelopmentWebPeerResponse, error)
+	DisconnectLocalDevelopmentWebPeers(context.Context, *DisconnectLocalDevelopmentWebPeersRequest) (*DisconnectLocalDevelopmentWebPeersResponse, error)
 }
 
 // UnimplementedRuntimeDevelopmentServiceServer should be embedded to have
@@ -165,6 +191,12 @@ func (UnimplementedRuntimeDevelopmentServiceServer) EndLocalDevelopmentRun(conte
 }
 func (UnimplementedRuntimeDevelopmentServiceServer) GetLocalDevelopmentRunAccess(context.Context, *GetLocalDevelopmentRunAccessRequest) (*GetLocalDevelopmentRunAccessResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetLocalDevelopmentRunAccess not implemented")
+}
+func (UnimplementedRuntimeDevelopmentServiceServer) ConnectLocalDevelopmentWebPeer(context.Context, *ConnectLocalDevelopmentWebPeerRequest) (*ConnectLocalDevelopmentWebPeerResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ConnectLocalDevelopmentWebPeer not implemented")
+}
+func (UnimplementedRuntimeDevelopmentServiceServer) DisconnectLocalDevelopmentWebPeers(context.Context, *DisconnectLocalDevelopmentWebPeersRequest) (*DisconnectLocalDevelopmentWebPeersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DisconnectLocalDevelopmentWebPeers not implemented")
 }
 func (UnimplementedRuntimeDevelopmentServiceServer) testEmbeddedByValue() {}
 
@@ -312,6 +344,42 @@ func _RuntimeDevelopmentService_GetLocalDevelopmentRunAccess_Handler(srv interfa
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RuntimeDevelopmentService_ConnectLocalDevelopmentWebPeer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ConnectLocalDevelopmentWebPeerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeDevelopmentServiceServer).ConnectLocalDevelopmentWebPeer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeDevelopmentService_ConnectLocalDevelopmentWebPeer_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeDevelopmentServiceServer).ConnectLocalDevelopmentWebPeer(ctx, req.(*ConnectLocalDevelopmentWebPeerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeDevelopmentService_DisconnectLocalDevelopmentWebPeers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DisconnectLocalDevelopmentWebPeersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeDevelopmentServiceServer).DisconnectLocalDevelopmentWebPeers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeDevelopmentService_DisconnectLocalDevelopmentWebPeers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeDevelopmentServiceServer).DisconnectLocalDevelopmentWebPeers(ctx, req.(*DisconnectLocalDevelopmentWebPeersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RuntimeDevelopmentService_ServiceDesc is the grpc.ServiceDesc for RuntimeDevelopmentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -346,6 +414,14 @@ var RuntimeDevelopmentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetLocalDevelopmentRunAccess",
 			Handler:    _RuntimeDevelopmentService_GetLocalDevelopmentRunAccess_Handler,
+		},
+		{
+			MethodName: "ConnectLocalDevelopmentWebPeer",
+			Handler:    _RuntimeDevelopmentService_ConnectLocalDevelopmentWebPeer_Handler,
+		},
+		{
+			MethodName: "DisconnectLocalDevelopmentWebPeers",
+			Handler:    _RuntimeDevelopmentService_DisconnectLocalDevelopmentWebPeers_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

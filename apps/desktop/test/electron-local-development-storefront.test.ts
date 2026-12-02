@@ -53,6 +53,14 @@ function makeControl(projectRoot: string): NimiElectronLocalDevelopmentControl {
     focusHost: async () => undefined,
     terminateHost: async () => undefined,
     endRun: async () => undefined,
+    connectLocalDevelopmentWebPeer: async () => ({
+      connectionId: 'dev-conn-1',
+      answerSdp: 'v=0\r\n',
+      expiresAtUnixMs: Date.now() + 60_000,
+    }),
+    disconnectLocalDevelopmentWebPeers: async ({ connectionIds }) => ({
+      closedPeers: connectionIds.length,
+    }),
   };
 }
 

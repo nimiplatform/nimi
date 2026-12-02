@@ -96,16 +96,31 @@ type Service struct {
 	wake      chan struct{}
 	stepDelay func() time.Duration
 	onStep    func(active bool)
-	mu        sync.Mutex
-	run       *hostRun
-	wg        sync.WaitGroup
-	start     sync.Once
-	close     sync.Once
+	mu               sync.Mutex
+	run              *hostRun
+	devMu            sync.Mutex
+	activeWebDevRuns map[protectedlocal.Identifier]*localDevWebRun
+	devPeers         map[string]*localDevPeerRecord
+	wg               sync.WaitGroup
+	start            sync.Once
+	close            sync.Once
 }
 
 func New(account *accountservice.Service, kernel *localappkernel.Kernel, instance protectedlocal.Identifier, dispatch Dispatcher, logger *slog.Logger, audit *auditlog.Store) *Service {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Service{account: account, kernel: kernel, instance: instance, dispatch: dispatch, logger: logger, audit: audit, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1)}
+	return &Service{
+		account:          account,
+		kernel:           kernel,
+		instance:         instance,
+		dispatch:         dispatch,
+		logger:           logger,
+		audit:            audit,
+		ctx:              ctx,
+		cancel:           cancel,
+		wake:             make(chan struct{}, 1),
+		activeWebDevRuns: make(map[protectedlocal.Identifier]*localDevWebRun),
+		devPeers:         make(map[string]*localDevPeerRecord),
+	}
 }
 func (s *Service) nextStepDelay() time.Duration {
 	if s.stepDelay != nil {
@@ -181,7 +196,7 @@ func (s *Service) Close() {
 	if s == nil {
 		return
 	}
-	s.close.Do(func() { s.cancel(); s.stopRun(); s.wg.Wait() })
+	s.close.Do(func() { s.cancel(); s.stopRun(); s.StopAllLocalDevRuns(); s.wg.Wait() })
 }
 func (s *Service) changed() {
 	s.mu.Lock()

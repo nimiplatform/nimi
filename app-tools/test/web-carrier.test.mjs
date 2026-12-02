@@ -535,3 +535,5 @@ test('two generated Web clients retain independently saved runs in the same owne
   ]);
   assert.deepEqual(Array.from((await a.historyRepository.load())['text.generate'], row => row.id), ['B', 'A']);
 });
+
+import './web-local-dev.test.mjs';

@@ -18,6 +18,7 @@ export type ElectronLocalDevelopmentCarrier = 'native' | 'managed-web';
 export type ElectronLocalDevelopmentPlan = {
   readonly appId: string;
   readonly displayName: string;
+  readonly shell?: 'electron';
   readonly carrier: ElectronLocalDevelopmentCarrier;
   readonly aiConfigAllowedRoutes: readonly ElectronAIConfigAllowedRoute[];
   readonly projectRoot: string;
@@ -59,6 +60,7 @@ export async function resolveElectronLocalDevelopmentPlan(
     return {
       appId,
       displayName,
+      shell: 'electron',
       carrier,
       aiConfigAllowedRoutes,
       projectRoot,
@@ -77,7 +79,7 @@ export async function resolveElectronLocalDevelopmentPlan(
       projectRoot, 'node_modules', 'electron', 'dist', 'electron.exe',
     )));
   const mainEntry = within(projectRoot, path.join(projectRoot, 'dist-electron', 'main.js'));
-  return { appId, displayName, carrier, aiConfigAllowedRoutes, projectRoot, rendererOrigin, electronExecutable, mainEntry, hostSourceDirectory };
+  return { appId, displayName, shell: 'electron', carrier, aiConfigAllowedRoutes, projectRoot, rendererOrigin, electronExecutable, mainEntry, hostSourceDirectory };
 }
 
 async function resolveLocalDevelopmentCarrier(projectRoot: string): Promise<ElectronLocalDevelopmentCarrier> {

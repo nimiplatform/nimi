@@ -1172,6 +1172,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		remoteInstance = protected.DesktopSessions.OperationSessionID()
 	}
 	remoteAccessSvc := remoteaccess.New(accountSvc, localAppKernel, remoteInstance, remoteDispatcher.dispatch, logger, auditStore)
+	appSvc.SetLocalDevelopmentWebPeers(remoteAccessSvc)
 	remoteDispatcher.register(accountSvc, &runtimev1.RuntimeAccountService_ServiceDesc)
 	remoteDispatcher.register(aiSvc, &runtimev1.RuntimeAiService_ServiceDesc)
 	remoteDispatcher.register(aiSvc, &runtimev1.RuntimeAiRealtimeService_ServiceDesc)

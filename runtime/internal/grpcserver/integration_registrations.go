@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/services/integration"
 )
@@ -27,12 +28,26 @@ func (r integrationRegistrations) Consumers(ctx context.Context) ([]integration.
 			continue
 		}
 		var registration localappkernel.Registration
-		if status.SourceClass == localappkernel.SourceClassRemote {
+		switch status.SourceClass {
+		case localappkernel.SourceClassRemote:
 			if r.remoteSubjectLive == nil || !r.remoteSubjectLive(ctx, status.RegisteredAppSubject) {
 				continue
 			}
 			registration, err = r.store.GetActiveByHandle(ctx, status.RegistrationHandle)
-		} else {
+		case localappkernel.SourceClassLocalDevelopment:
+			if status.CurrentHostBound {
+				registration, err = r.store.GetBySubject(ctx, status.RegisteredAppSubject)
+			} else if r.remoteSubjectLive != nil && r.remoteSubjectLive(ctx, status.RegisteredAppSubject) {
+				registration, err = r.store.GetActiveByHandle(ctx, status.RegistrationHandle)
+			} else {
+				continue
+			}
+			if err == nil && registration.ShellKind == int32(runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB) {
+				if r.remoteSubjectLive == nil || !r.remoteSubjectLive(ctx, status.RegisteredAppSubject) {
+					continue
+				}
+			}
+		default:
 			if !status.CurrentHostBound {
 				continue
 			}

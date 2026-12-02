@@ -67,6 +67,8 @@ func TestLocalAppMethodsHaveClosedFinalTransportPosture(t *testing.T) {
 		"/nimi.runtime.v1.RuntimeDevelopmentService/ListLocalDevelopmentRegistrations",
 		"/nimi.runtime.v1.RuntimeDevelopmentService/RemoveLocalDevelopmentRegistration",
 		"/nimi.runtime.v1.RuntimeDevelopmentService/EndLocalDevelopmentRun",
+		"/nimi.runtime.v1.RuntimeDevelopmentService/ConnectLocalDevelopmentWebPeer",
+		"/nimi.runtime.v1.RuntimeDevelopmentService/DisconnectLocalDevelopmentWebPeers",
 	}
 	for _, method := range desktopMethods {
 		if role, allowed := protectedDesktopMethodRole(method); !allowed || role != protectedlocal.RoleLocalAppControl {

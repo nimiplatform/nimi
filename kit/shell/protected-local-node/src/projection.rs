@@ -199,6 +199,7 @@ pub(super) fn local_development_shell(value: &str) -> Option<LocalDevelopmentShe
     match value {
         "electron" => Some(LocalDevelopmentShellKind::Electron),
         "tauri" => Some(LocalDevelopmentShellKind::Tauri),
+        "web" => Some(LocalDevelopmentShellKind::Web),
         _ => None,
     }
 }

@@ -1,6 +1,6 @@
 import { isAppId } from './app-identifiers.mjs';
 import { validateManifestDesktop } from './desktop-window.mjs';
-import { readWebDevelopment } from './web-development.mjs';
+import { readLocalWebDevelopment, readWebDevelopment } from './web-development.mjs';
 import { readMobileDevelopment } from './mobile-development.mjs';
 import { APP_AUTHOR_DECLARATION_FIELDS, hashScaffoldManagedContent } from './app-scaffold.mjs';
 import { readAppIntroduction, readAppStorefront } from './app-info.mjs';
@@ -708,10 +708,14 @@ function assertNimicodingProjectionCurrent(targetDir, runners) {
 function assertCarrierDevelopmentInputs(targetDir, manifest, packageJson, managed, plannedSources) {
   if (manifest.local_development && Object.hasOwn(manifest.local_development, 'mobile')) readMobileDevelopment(manifest, packageJson);
   if (manifest.platform === 'web' || (manifest.local_development && Object.hasOwn(manifest.local_development, 'web'))) {
-    const declaration = manifest.local_development.web;
+    const declaration = manifest.local_development?.web;
+    if (!declaration || typeof declaration !== 'object' || Array.isArray(declaration)) {
+      throw new Error('Declare local_development.web in nimi.app.yaml.');
+    }
     const script = /^pnpm run ([A-Za-z0-9][A-Za-z0-9:_.-]*)$/u.exec(declaration?.command || '')?.[1];
     if (!script || !packageJson.scripts?.[script] || /\bnimi-app\s+dev\b/u.test(packageJson.scripts[script])) throw new Error('Web dev requires a non-recursive App-owned renderer script.');
-    if (manifest.platform === 'web' || declaration.origin || declaration.redirect_uri || declaration.client_id) readWebDevelopment(manifest);
+    readLocalWebDevelopment(manifest, { root: targetDir });
+    if (declaration.origin || declaration.redirect_uri || declaration.client_id) readWebDevelopment(manifest);
     if (declaration.local) readWebDevelopment(manifest, { realm: 'local' });
   }
   if (manifest.platform !== 'web') {

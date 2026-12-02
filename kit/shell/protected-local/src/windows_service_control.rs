@@ -713,6 +713,42 @@ impl NimiDesktopControl for WindowsDesktopControl {
         })
     }
 
+    fn connect_local_development_web_peer(
+        &self,
+        request: crate::LocalDevelopmentWebPeerConnectRequest,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<crate::LocalDevelopmentWebPeerConnectOutcome, NimiHostError>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(crate::windows_local_development::connect_web_peer(
+            self.channel(),
+            request,
+        ))
+    }
+
+    fn disconnect_local_development_web_peers(
+        &self,
+        request: crate::LocalDevelopmentWebPeersDisconnectRequest,
+    ) -> Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        crate::LocalDevelopmentWebPeersDisconnectOutcome,
+                        NimiHostError,
+                    >,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(crate::windows_local_development::disconnect_web_peers(
+            self.channel(),
+            request,
+        ))
+    }
+
     fn local_development_run_access(
         &self,
         request: crate::LocalDevelopmentRunAccessRequest,

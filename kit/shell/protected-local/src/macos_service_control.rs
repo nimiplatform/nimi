@@ -579,6 +579,41 @@ impl NimiDesktopControl for MacOSDesktopControl {
         })
     }
 
+    fn connect_local_development_web_peer(
+        &self,
+        request: crate::LocalDevelopmentWebPeerConnectRequest,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<crate::LocalDevelopmentWebPeerConnectOutcome, NimiHostError>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move {
+            crate::windows_local_development::connect_web_peer(self.host_channel()?, request).await
+        })
+    }
+
+    fn disconnect_local_development_web_peers(
+        &self,
+        request: crate::LocalDevelopmentWebPeersDisconnectRequest,
+    ) -> Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        crate::LocalDevelopmentWebPeersDisconnectOutcome,
+                        NimiHostError,
+                    >,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move {
+            crate::windows_local_development::disconnect_web_peers(self.host_channel()?, request)
+                .await
+        })
+    }
+
     fn local_development_host_status(
         &self,
         supervisor_run_id: [u8; 32],

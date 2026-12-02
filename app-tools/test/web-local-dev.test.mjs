@@ -1,0 +1,1232 @@
+import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createServer as createViteServer } from 'vite';
+import { stringify as stringifyYaml } from 'yaml';
+import { validateAppProjectInputs } from '../lib/app-doctor-update.mjs';
+import { adoptAppProject, checkAppProject } from '../lib/app-project-lifecycle.mjs';
+import { appScaffoldVersions, runAppDevelopment } from '../lib/index.mjs';
+import {
+  deterministicLocalWebPort,
+  nimiWebViteConfig,
+  normalizeLocalWebHost,
+  readLocalWebDevelopment,
+  resolveLocalWebDevOrigin,
+} from '../lib/web-development.mjs';
+import {
+  assertLocalPortAvailable,
+  createDesktopWebBridgeClient,
+  createLocalWebDevMiddleware,
+  runLocalWebDevelopment,
+} from '../lib/web-local-dev.mjs';
+
+function httpRequest({ port, method = 'GET', path: reqPath = '/', headers = {}, body }) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: reqPath, headers }, (res) => {
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        resolve({
+          status: res.statusCode,
+          headers: res.headers,
+          text,
+          json() { return JSON.parse(text); },
+        });
+      });
+    });
+    req.on('error', reject);
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
+}
+
+function makePkce() {
+  const verifier = randomBytes(32).toString('base64url');
+  const challenge = createHash('sha256').update(verifier, 'utf8').digest('base64url');
+  const state = randomBytes(32).toString('base64url');
+  return { verifier, challenge, state };
+}
+
+function writePresenceFile(dir, endpoint, callerToken = 'a'.repeat(64), now = Date.now()) {
+  const descriptorPath = path.join(dir, 'presence.v1.json');
+  writeFileSync(descriptorPath, JSON.stringify({
+    schemaVersion: 1,
+    desktopAppId: 'nimi.desktop',
+    desktopPid: process.pid,
+    endpoint,
+    callerToken,
+    startedAt: new Date(now - 2_000).toISOString(),
+    lastHeartbeatAt: new Date(now).toISOString(),
+  }));
+  return { descriptorPath, callerToken };
+}
+
+test('deterministic local Web origin uses public_slug or full normalized app_id and deterministic port in 4400-4999', () => {
+  const withSlug = resolveLocalWebDevOrigin({
+    app_id: 'nimi.shijing',
+    public_slug: 'shijing',
+    local_development: { web: { command: 'pnpm run dev:web-renderer' } },
+  });
+  assert.match(withSlug.host, /^shijing-[a-f0-9]{16}$/u);
+  assert.ok(withSlug.port >= 4400 && withSlug.port <= 4999);
+  assert.equal(withSlug.site.origin, `http://${withSlug.host}.localhost:${withSlug.port}`);
+  assert.equal(withSlug.official.origin, `http://127.0.0.1:${withSlug.port}`);
+  assert.deepEqual(withSlug.config, {
+    credentialMode: 'same-origin-cookie',
+    localDev: true,
+    appId: 'nimi.shijing',
+    clientId: `local-dev.${withSlug.host}`,
+    realmEnvironmentId: 'local-dev',
+    officialWebBaseUrl: `http://127.0.0.1:${withSlug.port}`,
+    realmBaseUrl: `http://${withSlug.host}.localhost:${withSlug.port}`,
+    redirectUri: `http://${withSlug.host}.localhost:${withSlug.port}/`,
+  });
+
+  // Two apps with the same trailing segment MUST get distinct hostnames so they never share cookies.
+  const alpha = resolveLocalWebDevOrigin({ app_id: 'com.alpha.editor' });
+  const beta = resolveLocalWebDevOrigin({ app_id: 'com.beta.editor' });
+  assert.match(alpha.host, /^com-alpha-editor-/u);
+  assert.match(beta.host, /^com-beta-editor-/u);
+  assert.notEqual(alpha.site.hostname, beta.site.hostname);
+  assert.equal(deterministicLocalWebPort('com.alpha.editor'), alpha.port);
+
+  // App IDs exceeding 63 chars truncate cleanly with an project-specific suffix.
+  const longA = 'com.extremely-long-organization-name.product-family.suite.editor-alpha';
+  const longB = 'com.extremely-long-organization-name.product-family.suite.editor-beta';
+  assert.ok(longA.length > 63);
+  const hostA = normalizeLocalWebHost(longA);
+  const hostB = normalizeLocalWebHost(longB);
+  assert.ok(hostA.length <= 63);
+  assert.ok(hostB.length <= 63);
+  assert.match(hostA, /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u);
+  assert.match(hostB, /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u);
+  assert.notEqual(hostA, hostB);
+  assert.match(hostA, /-[a-f0-9]{16}$/u);
+
+  // Port override precedence: CLI --port > env > manifest local_port > hash.
+  const manifestWithPort = {
+    app_id: 'com.alpha.editor',
+    local_development: { web: { command: 'pnpm run dev', local_port: 4612 } },
+  };
+  assert.equal(resolveLocalWebDevOrigin(manifestWithPort).port, 4612);
+  assert.equal(resolveLocalWebDevOrigin(manifestWithPort, { env: { NIMI_WEB_LOCAL_DEV_PORT: '4720' } }).port, 4720);
+  assert.equal(resolveLocalWebDevOrigin(manifestWithPort, { port: '4830', env: { NIMI_WEB_LOCAL_DEV_PORT: '4720' } }).port, 4830);
+  assert.throws(() => resolveLocalWebDevOrigin(manifestWithPort, { port: '80' }), /1024 and 65535/);
+  assert.throws(() => resolveLocalWebDevOrigin(manifestWithPort, { port: '70000' }), /1024 and 65535/);
+});
+
+test('separate checkouts of the same Web App keep distinct cookie hosts even on different ports', (t) => {
+  const parent = mkdtempSync(path.join(os.tmpdir(), 'nimi-web-checkouts-'));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const manifest = { app_id: 'nimi.shijing', public_slug: 'shijing' };
+  const first = path.join(parent, 'first');
+  const second = path.join(parent, 'second');
+  mkdirSync(first);
+  mkdirSync(second);
+  const site = (root, port) => resolveLocalWebDevOrigin(manifest, { root, port }).site;
+  assert.notEqual(site(first, 4512).hostname, site(second, 4513).hostname);
+  assert.equal(site(first, 4512).hostname, site(realpathSync(first), 4513).hostname);
+});
+
+test('occupied local Web dev port fails clearly with actionable --port error and never switches origin', async (t) => {
+  const blocker = net.createServer();
+  await new Promise((resolve) => blocker.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => blocker.close(resolve)));
+  const busyPort = blocker.address().port;
+  await assert.rejects(
+    () => assertLocalPortAvailable(busyPort, `http://demo.localhost:${busyPort}`),
+    (error) => {
+      assert.equal(error.reasonCode, 'local-development-port-in-use');
+      assert.match(error.message, /--port/);
+      assert.match(error.message, new RegExp(String(busyPort)));
+      return true;
+    },
+  );
+});
+
+test('minimal Web manifest with only local_development.web.command passes check and adopt cleanly', (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'nimi-minimal-web-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const versions = appScaffoldVersions();
+  const manifest = {
+    app_id: 'com.minimal.webdemo',
+    display_name: 'Minimal Web Demo',
+    version: '0.1.0',
+    profile: 'standalone',
+    platform: 'web',
+    manifest_role: 'submitted-input',
+    app_access: ['runtime.consume'],
+    capability_contract_refs: [],
+    required_standardized_feature_refs: [],
+    storage_policy: { kind: 'nimi-mediated-default' },
+    metadata: { summary: 'Minimal local-dev Web app.' },
+    local_development: {
+      web: {
+        command: 'pnpm run dev:web',
+      },
+    },
+  };
+  const pkg = {
+    name: 'minimal-web-demo',
+    version: '0.1.0',
+    private: true,
+    type: 'module',
+    license: 'MIT',
+    scripts: {
+      dev: 'nimi-app dev --platform web',
+      'dev:web': 'vite',
+      build: 'vite build',
+      test: 'tsc --noEmit',
+    },
+    dependencies: {
+      '@nimiplatform/sdk': versions.sdkVersion,
+      '@nimiplatform/kit': versions.kitVersion,
+    },
+    devDependencies: {
+      '@nimiplatform/app-tools': versions.appToolsVersion,
+      '@nimiplatform/nimi-coding': versions.nimicodingVersion,
+      vite: versions.viteVersion,
+    },
+  };
+  writeFileSync(path.join(root, 'nimi.app.yaml'), stringifyYaml(manifest));
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify(pkg, null, 2));
+  writeFileSync(path.join(root, 'pnpm-lock.yaml'), stringifyYaml({
+    lockfileVersion: '9.0',
+    importers: {
+      '.': {
+        dependencies: {
+          '@nimiplatform/sdk': { specifier: versions.sdkVersion, version: versions.sdkVersion.replace(/^\^/u, '') },
+          '@nimiplatform/kit': { specifier: versions.kitVersion, version: versions.kitVersion.replace(/^\^/u, '') },
+        },
+        devDependencies: {
+          '@nimiplatform/app-tools': { specifier: versions.appToolsVersion, version: versions.appToolsVersion.replace(/^\^/u, '') },
+          '@nimiplatform/nimi-coding': { specifier: versions.nimicodingVersion, version: versions.nimicodingVersion },
+          vite: { specifier: versions.viteVersion, version: versions.viteVersion.replace(/^\^/u, '') },
+        },
+      },
+    },
+  }));
+  writeFileSync(path.join(root, 'NIMI_APP.md'), '# Minimal Web Demo\n\nHelps test minimal Web manifests.\n');
+  writeFileSync(path.join(root, 'LICENSE'), 'MIT License\n');
+  mkdirSync(path.join(root, '.nimi/config'), { recursive: true });
+  writeFileSync(path.join(root, '.nimi/config/build-profile.yaml'), stringifyYaml({
+    build_profile_ref: 'web-pnpm',
+    test_command: 'pnpm run test',
+    build_command: 'pnpm run build',
+    output_path: 'dist',
+    lockfile_path: 'pnpm-lock.yaml',
+    lockfile_policy: 'author-install-generates-lockfile',
+    ci_install_command: 'pnpm install --frozen-lockfile',
+    targets: { web: { build_command: 'pnpm run build', payload_path: 'dist', runtime_entry: 'payload/index.html' } },
+    profile_role: 'developer-workflow-input',
+  }));
+
+  // Validates cleanly without public_slug or official origin/redirect_uri/client_id.
+  assert.doesNotThrow(() => validateAppProjectInputs(root, manifest, pkg, false));
+
+  // Dry-run adopt and check succeed on minimal Web manifest.
+  const runners = { runNimicodingSync: () => ({ ok: true }) };
+  const preview = adoptAppProject(root, { dryRun: true }, versions, runners);
+  assert.equal(preview.ok, true);
+
+  // Apply adopt so lifecycle guidance and admission files exist, then run checkAppProject.
+  adoptAppProject(root, {}, versions, runners);
+  const checked = checkAppProject(root, {}, versions, runners);
+  assert.equal(checked.ok, true);
+  assert.equal(checked.platform, 'web');
+
+  // If official origin IS declared with invalid http://, validation still rejects it.
+  const badManifest = {
+    ...manifest,
+    local_development: {
+      web: { command: 'pnpm run dev:web', origin: 'http://127.0.0.1:4475', redirect_uri: 'http://127.0.0.1:4475/', client_id: 'bad.web' },
+    },
+  };
+  assert.throws(() => validateAppProjectInputs(root, badManifest, pkg, false), /HTTPS/);
+});
+
+test('local Web dev CLI default starts Desktop run, passes env vars, stops on exit, and fails clearly on old Home', async (t) => {
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'nimi-cli-local-web-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const manifest = {
+    app_id: 'nimi.shijing',
+    public_slug: 'shijing',
+    display_name: 'ShiJing',
+    local_development: { web: { command: 'pnpm run dev:web-renderer' } },
+  };
+  const pkg = {
+    name: 'shijing-fixture',
+    scripts: { 'dev:web-renderer': 'vite --config vite.web.config.ts' },
+  };
+  writeFileSync(path.join(root, 'nimi.app.yaml'), stringifyYaml(manifest));
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify(pkg));
+
+  const calls = [];
+  let mode = 'ok';
+  const desktopServer = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      calls.push({ url: req.url, auth: req.headers.authorization, body });
+      if (req.url === '/v1/web/start') {
+        if (mode === 'old-home-404') {
+          res.writeHead(404);
+          res.end('Not Found');
+          return;
+        }
+        if (mode === 'old-home-intent-invalid') {
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ status: 'error', reasonCode: 'local-development-intent-invalid' }));
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          status: 'ok',
+          runId: 'dev-run-abc123',
+          registrationHandle: 'b'.repeat(64),
+          sourceRevision: 3,
+          account: {
+            accountId: 'acct-1',
+            displayName: 'Alice',
+            handle: 'alice',
+            avatarUrl: null,
+            accountGeneration: 'rev-1',
+          },
+          app: {
+            appId: 'nimi.shijing',
+            displayName: 'ShiJing',
+            appAccess: ['runtime.consume'],
+            capabilityContractRefs: ['text.generate'],
+          },
+        }));
+        return;
+      }
+      if (req.url === '/v1/web/stop') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: 'ok', stopped: true }));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'ok', active: true, developerMode: true, account: null }));
+    });
+  });
+  await new Promise((resolve) => desktopServer.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => desktopServer.close(resolve)));
+  const endpoint = `http://127.0.0.1:${desktopServer.address().port}`;
+  const { descriptorPath, callerToken } = writePresenceFile(root, endpoint);
+
+  // Old Home returning 404 or legacy intent-invalid MUST fail clearly with upgrade message.
+  mode = 'old-home-404';
+  await assert.rejects(
+    () => runAppDevelopment(root, { platform: 'web', descriptorPath, skipPortCheck: true, installSignalHandlers: false }),
+    /Upgrade Nimi Home/u,
+  );
+  mode = 'old-home-intent-invalid';
+  await assert.rejects(
+    () => runAppDevelopment(root, { platform: 'web', descriptorPath, skipPortCheck: true, installSignalHandlers: false }),
+    /Upgrade Nimi Home/u,
+  );
+
+  // Normal local Web dev flow starts run, passes env vars, prints URL, and calls /v1/web/stop on exit.
+  mode = 'ok';
+  calls.length = 0;
+  let capturedEnv;
+  let printed = '';
+  const result = await runLocalWebDevelopment({
+    root,
+    manifest,
+    pkg,
+    options: {
+      descriptorPath,
+      port: 4789,
+      skipPortCheck: true,
+      heartbeatIntervalMs: 0,
+      installSignalHandlers: false,
+      output: { write(chunk) { printed += chunk; } },
+      async runCommand(_target, command, { env }) {
+        assert.equal(command, 'pnpm run dev:web-renderer');
+        capturedEnv = env;
+        return { status: 0 };
+      },
+    },
+  });
+  assert.equal(result.runId, 'dev-run-abc123');
+  const expectedOrigin = resolveLocalWebDevOrigin(manifest, { root, port: 4789 }).site.origin;
+  assert.equal(result.origin, expectedOrigin);
+  assert.equal(capturedEnv.NIMI_WEB_LOCAL_DEV, '1');
+  assert.equal(capturedEnv.NIMI_WEB_LOCAL_DEV_PORT, '4789');
+  assert.equal(capturedEnv.NIMI_WEB_LOCAL_DEV_RUN_ID, 'dev-run-abc123');
+  assert.equal(capturedEnv.NIMI_WEB_LOCAL_DEV_REGISTRATION_HANDLE, 'b'.repeat(64));
+  assert.equal(capturedEnv.NIMI_WEB_LOCAL_DEV_PRESENCE_PATH, descriptorPath);
+  assert.ok(printed.includes(expectedOrigin + '/'));
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].url, '/v1/web/start');
+  assert.equal(calls[0].auth, `Bearer ${callerToken}`);
+  assert.equal(calls[0].body.origin, expectedOrigin);
+  assert.equal(calls[1].url, '/v1/web/stop');
+  assert.deepEqual(calls[1].body, { schemaVersion: 1, runId: 'dev-run-abc123' });
+
+  // Passing --port with --realm official is rejected.
+  await assert.rejects(
+    () => runAppDevelopment(root, { platform: 'web', realm: 'official', port: '4500' }),
+    /--port applies only to local WebRTC Web development/,
+  );
+});
+
+for (const stopReason of ['local-development-run-stopped', 'local-development-developer-mode-disabled']) {
+  test(`CLI keeps the renderer through unavailable heartbeats and releases its port on ${stopReason}`, async (t) => {
+    const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'nimi-web-cli-tree-')));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const pkg = { scripts: { 'dev:web-renderer': 'node server.cjs' } };
+    writeFileSync(path.join(root, 'package.json'), JSON.stringify(pkg));
+    writeFileSync(path.join(root, 'server.cjs'), [
+      "process.on('SIGTERM', () => {});",
+      "require('node:http').createServer((req, res) => res.end('ready')).listen(Number(process.env.NIMI_WEB_LOCAL_DEV_PORT), '127.0.0.1');",
+    ].join('\n'));
+    const probe = net.createServer();
+    await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
+    const port = probe.address().port;
+    await new Promise(resolve => probe.close(resolve));
+    const manifest = { app_id: 'nimi.tree', local_development: { web: { command: 'pnpm run dev:web-renderer' } } };
+    let reasonCode = 'local-development-desktop-not-running';
+    let heartbeats = 0;
+    let output = '';
+    const bridge = {
+      startWebRun: async () => ({ runId: 'tree', account: { displayName: 'Alice', accountId: 'alice' } }),
+      getWebStatus: async () => {
+        heartbeats++;
+        if (reasonCode === 'timeout') throw new Error('timeout');
+        return { reasonCode };
+      },
+      stopWebRun: async () => ({ ok: true }),
+    };
+    const run = runLocalWebDevelopment({ root, manifest, pkg, options: {
+      port, bridge, heartbeatIntervalMs: 30, installSignalHandlers: false, output: { write(chunk) { output += chunk; } },
+    } });
+    try {
+      const deadline = Date.now() + 12000;
+      let ready = false;
+      while (!ready && Date.now() < deadline) {
+        ready = await httpRequest({ port }).then(r => r.text === 'ready', () => false);
+        if (!ready) await delay(40);
+      }
+      assert.ok(ready);
+      for (const transient of ['local-development-launcher-unavailable', 'timeout']) {
+        reasonCode = transient;
+        const previous = heartbeats;
+        await delay(100);
+        assert.ok(heartbeats > previous);
+        assert.equal((await httpRequest({ port })).text, 'ready');
+      }
+    } finally {
+      reasonCode = stopReason;
+      await run;
+    }
+    assert.match(output, /Stopping the development server/);
+    await assertLocalPortAvailable(port, `http://nimi-tree.localhost:${port}`);
+  });
+}
+
+test('bridge distinguishes missing Home presence from a failed online disconnect', async (t) => {
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'nimi-web-presence-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { descriptorPath } = writePresenceFile(root, 'http://127.0.0.1:4567');
+  const bridge = createDesktopWebBridgeClient({ descriptorPath, fetch: async () => { throw new Error('timeout'); } });
+  const request = { runId: 'web', connectionIds: ['peer'] };
+  assert.equal((await bridge.disconnectWebPeers(request)).reasonCode, 'local-development-launcher-unavailable');
+  rmSync(descriptorPath);
+  assert.equal((await bridge.disconnectWebPeers(request)).reasonCode, 'local-development-desktop-not-running');
+});
+
+test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, cookie context, pending->answered, context/end vs stop, and accountGeneration mismatch', async (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'nimi-local-web-mw-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const manifest = {
+    app_id: 'nimi.shijing',
+    public_slug: 'shijing',
+    display_name: 'ShiJing',
+    app_access: ['runtime.consume'],
+    capability_contract_refs: ['text.generate'],
+    local_development: { web: { command: 'pnpm run dev:web-renderer' } },
+  };
+  writeFileSync(path.join(root, 'nimi.app.yaml'), stringifyYaml(manifest));
+  mkdirSync(path.join(root, '.nimi/local'), { recursive: true });
+  writeFileSync(path.join(root, '.nimi/local/secret.txt'), 'secret-data');
+  writeFileSync(path.join(root, '.env'), 'SECRET=1');
+  writeFileSync(path.join(root, 'public-asset.txt'), 'ok-asset');
+
+  let bridgeState = {
+    active: true,
+    developerMode: true,
+    account: {
+      accountId: 'acct-alice',
+      displayName: 'Alice',
+      handle: 'alice',
+      avatarUrl: null,
+      accountGeneration: 'gen-1',
+    },
+    app: {
+      appId: 'nimi.shijing',
+      displayName: 'ShiJing',
+      appAccess: ['runtime.consume'],
+      capabilityContractRefs: ['text.generate'],
+    },
+    sourceRevision: 2,
+  };
+  const bridgeCalls = [];
+  let peerCounter = 0;
+  const mockBridge = {
+    async getWebStatus(runId) {
+      bridgeCalls.push({ route: '/v1/web/status', runId });
+      return { reasonCode: bridgeState.active ? null : 'local-development-run-not-found', ...bridgeState };
+    },
+    async connectWebPeer({ runId, origin, offerSdp, expectedAccountId, expectedAccountGeneration }) {
+      assert.equal(expectedAccountId, bridgeState.account.accountId);
+      assert.equal(expectedAccountGeneration, bridgeState.account.accountGeneration);
+      bridgeCalls.push({ route: '/v1/web/connect', runId, origin, offerSdp });
+      peerCounter += 1;
+      return {
+        ok: true,
+        connectionId: `devconn_${peerCounter}`,
+        answerSdp: `v=0\r\na=answer-${peerCounter}\r\n`,
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      };
+    },
+    async disconnectWebPeers({ runId, connectionIds }) {
+      bridgeCalls.push({ route: '/v1/web/disconnect', runId, connectionIds });
+      return { ok: true, closedPeers: connectionIds.length };
+    },
+    async stopWebRun(runId) {
+      bridgeCalls.push({ route: '/v1/web/stop', runId });
+      return { ok: true, stopped: true };
+    },
+  };
+
+  let vite;
+  const devServer = http.createServer((req, res) => vite.middlewares(req, res));
+  await new Promise((resolve) => devServer.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => devServer.close(resolve)));
+  const port = devServer.address().port;
+  const localWeb = readLocalWebDevelopment(manifest, { port });
+  const siteHost = localWeb.site.host;
+  const officialHost = localWeb.official.host;
+  const siteOrigin = localWeb.site.origin;
+  const officialOrigin = localWeb.official.origin;
+
+  let observedStaticCookie = 'not-called';
+  vite = await createViteServer({
+    root,
+    configFile: false,
+    logLevel: 'silent',
+    server: { middlewareMode: true, hmr: false },
+    plugins: [
+      {
+        name: 'test-local-web-dev',
+        enforce: 'pre',
+        configureServer(server) {
+          server.middlewares.use(createLocalWebDevMiddleware({
+            root,
+            publicDir: server.config?.publicDir,
+            localWeb,
+            manifest,
+            env: { NIMI_WEB_LOCAL_DEV: '1', NIMI_WEB_LOCAL_DEV_RUN_ID: 'dev-run-live' },
+            bridge: mockBridge,
+          }));
+        },
+      },
+      {
+        name: 'observe-static',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            if (req.url === '/public-asset.txt') {
+              observedStaticCookie = req.headers.cookie;
+              res.writeHead(200, { 'Content-Type': 'text/plain' });
+              res.end('ok-asset');
+              return;
+            }
+            next();
+          });
+        },
+      },
+    ],
+  });
+  t.after(() => vite.close());
+
+  // 1. Host isolation & sensitive path blocking
+  assert.equal((await httpRequest({ port, headers: { Host: 'evil.localhost:' + port } })).status, 421);
+  assert.equal((await httpRequest({ port, headers: { Host: officialHost }, path: '/' })).status, 421);
+  assert.equal((await httpRequest({ port, headers: { Host: siteHost }, path: '/api/other' })).status, 404);
+  assert.equal((await httpRequest({ port, headers: { Host: siteHost }, path: '/.nimi/local/secret.txt' })).status, 403);
+  assert.equal((await httpRequest({ port, headers: { Host: siteHost }, path: '/.env' })).status, 403);
+
+  // 2. Cold GET /context -> 401 without cookie
+  const cold = await httpRequest({
+    port,
+    path: '/api/runtime-access/browser/v1/context',
+    headers: { Host: siteHost, 'Sec-Fetch-Site': 'same-origin' },
+  });
+  assert.equal(cold.status, 401);
+  assert.deepEqual(cold.json(), { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
+  assert.equal(cold.headers['set-cookie'], undefined);
+
+  // 3. Invalid /account/connect parameters fail closed with 400 (no open redirect)
+  const badAuth = await httpRequest({
+    port,
+    path: '/account/connect?client_id=wrong&redirect_uri=https://evil.example/&code_challenge=abc&code_challenge_method=S256&state=1234567890123456',
+    headers: { Host: officialHost },
+  });
+  assert.equal(badAuth.status, 400);
+
+  // 4. Interactive Cancel flow on 127.0.0.1:<port>/account/connect
+  const pkceCancel = makePkce();
+  const cancelQuery = new URLSearchParams({
+    client_id: localWeb.config.clientId,
+    redirect_uri: localWeb.config.redirectUri,
+    code_challenge: pkceCancel.challenge,
+    code_challenge_method: 'S256',
+    state: pkceCancel.state,
+  }).toString();
+  const authPageCancel = await httpRequest({
+    port,
+    path: `/account/connect?${cancelQuery}`,
+    headers: { Host: officialHost },
+  });
+  assert.equal(authPageCancel.status, 200);
+  assert.equal(
+    authPageCancel.headers['content-security-policy'],
+    `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${siteOrigin}; frame-ancestors 'none'`,
+  );
+  assert.match(authPageCancel.text, /ShiJing/);
+  assert.match(authPageCancel.text, /Alice/);
+  const cancelReqId = /name="request_id" value="([^"]+)"/u.exec(authPageCancel.text)[1];
+  const cancelCsrf = /name="csrf" value="([^"]+)"/u.exec(authPageCancel.text)[1];
+  const cancelCsrfCookie = authPageCancel.headers['set-cookie'][0].split(';')[0];
+  // 5. prompt=none silent redirect (matching vs mismatching expected_account_id)
+  const pkceSilent = makePkce();
+  const silentMismatch = await httpRequest({
+    port,
+    path: '/account/connect?' + new URLSearchParams({
+      client_id: localWeb.config.clientId,
+      redirect_uri: localWeb.config.redirectUri,
+      code_challenge: pkceSilent.challenge,
+      code_challenge_method: 'S256',
+      state: pkceSilent.state,
+      prompt: 'none',
+      expected_account_id: 'acct-other',
+      source_revision: '2',
+    }).toString(),
+    headers: { Host: officialHost },
+  });
+  assert.equal(silentMismatch.status, 302);
+  assert.equal(new URL(silentMismatch.headers.location).searchParams.get('error'), 'consent_required');
+
+  for (const field of ['expected_account_id', 'source_revision']) {
+    const query = new URLSearchParams(cancelQuery);
+    query.set('prompt', 'none');
+    query.set('expected_account_id', 'acct-alice');
+    query.set('source_revision', '2');
+    query.delete(field);
+    const denied = await httpRequest({ port, path: `/account/connect?${query}`, headers: { Host: officialHost } });
+    assert.equal(new URL(denied.headers.location).searchParams.get('error'), 'consent_required');
+  }
+
+  const silentMatch = await httpRequest({
+    port,
+    path: '/account/connect?' + new URLSearchParams({
+      client_id: localWeb.config.clientId,
+      redirect_uri: localWeb.config.redirectUri,
+      code_challenge: pkceSilent.challenge,
+      code_challenge_method: 'S256',
+      state: pkceSilent.state,
+      prompt: 'none',
+      expected_account_id: 'acct-alice',
+      source_revision: '2',
+    }).toString(),
+    headers: { Host: officialHost },
+  });
+  assert.equal(silentMatch.status, 302);
+  const silentCode = new URL(silentMatch.headers.location).searchParams.get('code');
+  assert.match(silentCode, /^[A-Za-z0-9_-]{43}$/u);
+
+  // 6. Interactive Confirm flow + PKCE verifier enforcement + full RuntimeClientContextDto
+  const pkce = makePkce();
+  const authPage = await httpRequest({
+    port,
+    path: '/account/connect?' + new URLSearchParams({
+      client_id: localWeb.config.clientId,
+      redirect_uri: localWeb.config.redirectUri,
+      code_challenge: pkce.challenge,
+      code_challenge_method: 'S256',
+      state: pkce.state,
+    }).toString(),
+    headers: { Host: officialHost },
+  });
+  const reqId = /name="request_id" value="([^"]+)"/u.exec(authPage.text)[1];
+  const csrf = /name="csrf" value="([^"]+)"/u.exec(authPage.text)[1];
+  const csrfCookie = authPage.headers['set-cookie'][0].split(';')[0];
+  assert.equal(csrfCookie, `nimi_dev_auth_csrf_${reqId}=${csrf}`);
+  assert.equal(cancelCsrfCookie, `nimi_dev_auth_csrf_${cancelReqId}=${cancelCsrf}`);
+  assert.match(authPage.headers['set-cookie'][0], /Max-Age=300/);
+  const cancelSubmit = await httpRequest({
+    port,
+    method: 'POST',
+    path: '/account/connect',
+    headers: {
+      Host: officialHost,
+      Origin: officialOrigin,
+      'Sec-Fetch-Site': 'same-origin',
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Cookie: [csrfCookie, cancelCsrfCookie].join('; '),
+    },
+    body: new URLSearchParams({ request_id: cancelReqId, csrf: cancelCsrf, decision: 'cancel' }).toString(),
+  });
+  assert.equal(cancelSubmit.status, 302);
+  const cancelLoc = new URL(cancelSubmit.headers.location);
+  assert.equal(cancelLoc.origin + cancelLoc.pathname, localWeb.config.redirectUri);
+  assert.equal(cancelLoc.searchParams.get('error'), 'access_denied');
+  assert.equal(cancelLoc.searchParams.get('state'), pkceCancel.state);
+  assert.equal([...cancelLoc.searchParams].length, 2);
+
+  assert.ok(cancelSubmit.headers['set-cookie'][0].startsWith(`nimi_dev_auth_csrf_${cancelReqId}=;`));
+  const approveRes = await httpRequest({
+    port,
+    method: 'POST',
+    path: '/account/connect',
+    headers: {
+      Host: officialHost,
+      Origin: officialOrigin,
+      'Sec-Fetch-Site': 'same-origin',
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Cookie: csrfCookie,
+    },
+    body: new URLSearchParams({ request_id: reqId, csrf, decision: 'approve' }).toString(),
+  });
+  assert.equal(approveRes.status, 302);
+  const approveLoc = new URL(approveRes.headers.location);
+  assert.equal([...approveLoc.searchParams].length, 2);
+  const code = approveLoc.searchParams.get('code');
+  assert.match(code, /^[A-Za-z0-9_-]{43}$/u);
+  assert.equal(approveLoc.searchParams.get('state'), pkce.state);
+
+  // Wrong Origin / Sec-Fetch-Site rejected on /token (403)
+  assert.equal((await httpRequest({
+    port,
+    method: 'POST',
+    path: '/api/runtime-access/browser/v1/token',
+    headers: { Host: siteHost, Origin: 'http://evil.localhost:' + port, 'Sec-Fetch-Site': 'same-origin' },
+    body: '{}',
+  })).status, 403);
+  assert.equal((await httpRequest({
+    port,
+    method: 'POST',
+    path: '/api/runtime-access/browser/v1/token',
+    headers: { Host: siteHost, Origin: siteOrigin, 'Sec-Fetch-Site': 'cross-site' },
+    body: '{}',
+  })).status, 403);
+
+  // Wrong PKCE verifier consumes the silentCode and rejects with 401
+  const badVerifier = await httpRequest({
+    port,
+    method: 'POST',
+    path: '/api/runtime-access/browser/v1/token',
+    headers: { Host: siteHost, Origin: siteOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      clientId: localWeb.config.clientId,
+      redirectUri: localWeb.config.redirectUri,
+      authorizationCode: silentCode,
+      codeVerifier: 'z'.repeat(43),
+    }),
+  });
+  assert.equal(badVerifier.status, 401);
+
+  // Valid PKCE exchange -> 200 RuntimeClientContextDto + nimi_dev_rc cookie (NO Secure!)
+  const tokenRes = await httpRequest({
+    port,
+    method: 'POST',
+    path: '/api/runtime-access/browser/v1/token',
+    headers: { Host: siteHost, Origin: siteOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      clientId: localWeb.config.clientId,
+      redirectUri: localWeb.config.redirectUri,
+      authorizationCode: code,
+      codeVerifier: pkce.verifier,
+    }),
+  });
+  assert.equal(tokenRes.status, 200);
+  const setCookieHeader = tokenRes.headers['set-cookie'][0];
+  assert.ok(setCookieHeader.startsWith('nimi_dev_rc='));
+  assert.match(setCookieHeader, /Path=\/; HttpOnly; SameSite=Strict;/);
+  assert.doesNotMatch(setCookieHeader, /;\s*Secure\b/i);
+  const devCookie = setCookieHeader.split(';')[0];
+
+  const ctxDto = tokenRes.json();
+  assert.equal('contextToken' in ctxDto, false);
+  assert.equal(ctxDto.accountId, 'acct-alice');
+  assert.equal(ctxDto.displayName, 'Alice');
+  assert.equal(ctxDto.appId, 'nimi.shijing');
+  assert.equal(ctxDto.clientId, localWeb.config.clientId);
+  assert.equal(ctxDto.realmEnvironmentId, 'local-dev');
+  assert.deepEqual(ctxDto.stunUrls, []);
+  assert.equal(ctxDto.primary.bindingId, 'local-dev');
+  assert.equal(ctxDto.primary.presence, 'recently_online');
+  assert.equal(ctxDto.source.kind, 'web');
+  assert.equal(ctxDto.source.role, 'app');
+  assert.equal(ctxDto.source.origin, siteOrigin);
+  assert.equal(ctxDto.source.redirectUri, localWeb.config.redirectUri);
+  assert.equal(ctxDto.source.sourceRevision, 2);
+
+  // Replaying one-time code fails with 401
+  assert.equal((await httpRequest({
+    port,
+    method: 'POST',
+    path: '/api/runtime-access/browser/v1/token',
+    headers: { Host: siteHost, Origin: siteOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      clientId: localWeb.config.clientId,
+      redirectUri: localWeb.config.redirectUri,
+      authorizationCode: code,
+      codeVerifier: pkce.verifier,
+    }),
+  })).status, 401);
+
+  // Static asset requests strip Cookie header before reaching Vite
+  const assetRes = await httpRequest({
+    port,
+    path: '/public-asset.txt',
+    headers: { Host: siteHost, Cookie: devCookie },
+  });
+  assert.equal(assetRes.status, 200);
+  assert.equal(observedStaticCookie, undefined);
+
+  // 7. GET /context restores session; X-Nimi-Expected-Context-Id mismatch returns 409 without clearing cookie
+  const healthyStatus = bridgeState;
+  bridgeState = { active: false, reasonCode: 'local-development-launcher-unavailable' };
+  const unavailable = await httpRequest({
+    port, path: '/api/runtime-access/browser/v1/context',
+    headers: { Host: siteHost, 'Sec-Fetch-Site': 'same-origin', Cookie: devCookie },
+  });
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.headers['set-cookie'], undefined);
+  bridgeState = healthyStatus;
+  const restored = await httpRequest({
+    port,
+    path: '/api/runtime-access/browser/v1/context',
+    headers: { Host: siteHost, 'Sec-Fetch-Site': 'same-origin', Cookie: devCookie },
+  });
+  assert.equal(restored.status, 200);
+  assert.equal(restored.json().contextId, ctxDto.contextId);
+
+  const staleCtx = await httpRequest({
+    port,
+    path: '/api/runtime-access/browser/v1/context',
+    headers: {
+      Host: siteHost,
+      'Sec-Fetch-Site': 'same-origin',
+      Cookie: devCookie,
+      'X-Nimi-Expected-Context-Id': 'devctx_stale',
+    },
+  });
+  assert.equal(staleCtx.status, 409);
+  assert.deepEqual(staleCtx.json(), { reasonCode: 'RUNTIME_CLIENT_CONTEXT_MISMATCH' });
+  assert.equal(staleCtx.headers['set-cookie'], undefined);
+
+  // 8. POST /connections -> strictly pending (answerSdp: null) -> GET /connections/:id -> answered
+  const missingExpected = await httpRequest({
+    port,
+    method: 'POST',
+    path: '/api/runtime-access/browser/v1/connections',
+    headers: { Host: siteHost, Origin: siteOrigin, 'Sec-Fetch-Site': 'same-origin', Cookie: devCookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ bindingId: 'local-dev', offerSdp: 'v=0\r\na=offer\r\n' }),
+  });
+  assert.equal(missingExpected.status, 400);
+
+  const createdConn = await httpRequest({
+    port,
+    method: 'POST',
+    path: '/api/runtime-access/browser/v1/connections',
+    headers: {
+      Host: siteHost,
+      Origin: siteOrigin,
+      'Sec-Fetch-Site': 'same-origin',
+      Cookie: devCookie,
+      'X-Nimi-Expected-Context-Id': ctxDto.contextId,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ bindingId: 'local-dev', offerSdp: 'v=0\r\na=offer-1\r\n' }),
+  });
+  assert.equal(createdConn.status, 200);
+  const pendingDto = createdConn.json();
+  assert.equal(pendingDto.connectionId, 'devconn_1');
+  assert.equal(pendingDto.bindingId, 'local-dev');
+  assert.equal(pendingDto.status, 'pending');
+  assert.equal(pendingDto.answerSdp, null);
+  assert.equal(pendingDto.rejectionReason, null);
+
+  const polledConn = await httpRequest({
+    port,
+    path: `/api/runtime-access/browser/v1/connections/${pendingDto.connectionId}`,
+    headers: {
+      Host: siteHost,
+      'Sec-Fetch-Site': 'same-origin',
+      Cookie: devCookie,
+      'X-Nimi-Expected-Context-Id': ctxDto.contextId,
+    },
+  });
+  assert.equal(polledConn.status, 200);
+  const answeredDto = polledConn.json();
+  assert.equal(answeredDto.connectionId, 'devconn_1');
+  assert.equal(answeredDto.bindingId, 'local-dev');
+  assert.equal(answeredDto.status, 'answered');
+  assert.equal(answeredDto.answerSdp, 'v=0\r\na=answer-1\r\n');
+  assert.equal(answeredDto.rejectionReason, null);
+
+  // 9. POST /context/end checks X-Nimi-Expected-Context-Id, calls /v1/web/disconnect ONLY, NEVER /v1/web/stop!
+  const staleEnd = await httpRequest({
+    port,
+    method: 'POST',
+    path: '/api/runtime-access/browser/v1/context/end',
+    headers: {
+      Host: siteHost,
+      Origin: siteOrigin,
+      'Sec-Fetch-Site': 'same-origin',
+      Cookie: devCookie,
+      'X-Nimi-Expected-Context-Id': 'devctx_wrong',
+    },
+  });
+  assert.equal(staleEnd.status, 409);
+  assert.equal(staleEnd.headers['set-cookie'], undefined);
+  assert.equal(bridgeCalls.some((c) => c.route === '/v1/web/disconnect'), false);
+
+  const disconnect = mockBridge.disconnectWebPeers;
+  let attempts = 0;
+  mockBridge.disconnectWebPeers = async (input) => {
+    if (++attempts === 1) {
+      assert.deepEqual(input.connectionIds, ['devconn_1']);
+      return { ok: false, reasonCode: 'local-development-launcher-unavailable' };
+    }
+    return disconnect(input);
+  };
+  const connecting = Promise.withResolvers();
+  const answer = Promise.withResolvers();
+  const originalConnect = mockBridge.connectWebPeer;
+  mockBridge.connectWebPeer = async (input) => {
+    connecting.resolve();
+    await answer.promise;
+    return originalConnect(input);
+  };
+  const late = httpRequest({
+    port, method: 'POST', path: '/api/runtime-access/browser/v1/connections',
+    headers: { Host: siteHost, Origin: siteOrigin, 'Sec-Fetch-Site': 'same-origin', Cookie: devCookie,
+      'X-Nimi-Expected-Context-Id': ctxDto.contextId, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ bindingId: 'local-dev', offerSdp: 'late offer' }),
+  });
+  await connecting.promise;
+  const endSession = () => httpRequest({
+    port,
+    method: 'POST',
+    path: '/api/runtime-access/browser/v1/context/end',
+    headers: {
+      Host: siteHost,
+      Origin: siteOrigin,
+      'Sec-Fetch-Site': 'same-origin',
+      Cookie: devCookie,
+      'X-Nimi-Expected-Context-Id': ctxDto.contextId,
+    },
+  });
+  const failed = await endSession();
+  assert.equal(failed.status, 502);
+  assert.equal(failed.headers['set-cookie'], undefined);
+  const ended = await endSession();
+  assert.equal(ended.status, 200);
+  assert.deepEqual(ended.json(), { ended: true });
+  assert.match(ended.headers['set-cookie'][0], /^nimi_dev_rc=; Path=\/; HttpOnly; SameSite=Strict; Max-Age=0;/);
+  const disconnectCalls = bridgeCalls.filter((c) => c.route === '/v1/web/disconnect');
+  assert.equal(disconnectCalls.length, 1);
+  assert.deepEqual(disconnectCalls[0].connectionIds, ['devconn_1']);
+  assert.equal(bridgeCalls.some((c) => c.route === '/v1/web/stop'), false);
+
+  answer.resolve();
+  assert.equal((await late).status, 401);
+  assert.deepEqual(bridgeCalls.filter(c => c.route === '/v1/web/disconnect').at(-1).connectionIds, ['devconn_2']);
+
+  // 10. accountGeneration mismatch during /token and /context fails closed and clears cookie
+  const pkceSwitch = makePkce();
+  const silentBeforeSwitch = await httpRequest({
+    port,
+    path: '/account/connect?' + new URLSearchParams({
+      client_id: localWeb.config.clientId,
+      redirect_uri: localWeb.config.redirectUri,
+      code_challenge: pkceSwitch.challenge,
+      code_challenge_method: 'S256',
+      state: pkceSwitch.state,
+      prompt: 'none',
+      expected_account_id: 'acct-alice',
+      source_revision: '2',
+    }).toString(),
+    headers: { Host: officialHost },
+  });
+  const codeBeforeSwitch = new URL(silentBeforeSwitch.headers.location).searchParams.get('code');
+  assert.ok(codeBeforeSwitch);
+  // Home switches account BEFORE /token is called -> /token MUST reject!
+  bridgeState = {
+    ...bridgeState,
+    account: { ...bridgeState.account, accountId: 'acct-bob', displayName: 'Bob', accountGeneration: 'gen-2' },
+  };
+  const rejectedToken = await httpRequest({
+    port,
+    method: 'POST',
+    path: '/api/runtime-access/browser/v1/token',
+    headers: { Host: siteHost, Origin: siteOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      clientId: localWeb.config.clientId,
+      redirectUri: localWeb.config.redirectUri,
+      authorizationCode: codeBeforeSwitch,
+      codeVerifier: pkceSwitch.verifier,
+    }),
+  });
+  assert.equal(rejectedToken.status, 401);
+
+  // Now sign in cleanly as Bob (gen-2), then flip Home to gen-3 -> GET /context returns 401 and clears cookie!
+  const pkceBob = makePkce();
+  const silentBob = await httpRequest({
+    port,
+    path: '/account/connect?' + new URLSearchParams({
+      client_id: localWeb.config.clientId,
+      redirect_uri: localWeb.config.redirectUri,
+      code_challenge: pkceBob.challenge,
+      code_challenge_method: 'S256',
+      state: pkceBob.state,
+      prompt: 'none',
+      expected_account_id: 'acct-bob',
+      source_revision: '2',
+    }).toString(),
+    headers: { Host: officialHost },
+  });
+  const bobCode = new URL(silentBob.headers.location).searchParams.get('code');
+  const bobToken = await httpRequest({
+    port,
+    method: 'POST',
+    path: '/api/runtime-access/browser/v1/token',
+    headers: { Host: siteHost, Origin: siteOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      clientId: localWeb.config.clientId,
+      redirectUri: localWeb.config.redirectUri,
+      authorizationCode: bobCode,
+      codeVerifier: pkceBob.verifier,
+    }),
+  });
+  assert.equal(bobToken.status, 200);
+  const bobCookie = bobToken.headers['set-cookie'][0].split(';')[0];
+
+  bridgeState = {
+    ...bridgeState,
+    account: { ...bridgeState.account, accountGeneration: 'gen-3' },
+  };
+  const invalidated = await httpRequest({
+    port,
+    path: '/api/runtime-access/browser/v1/context',
+    headers: { Host: siteHost, 'Sec-Fetch-Site': 'same-origin', Cookie: bobCookie },
+  });
+  assert.equal(invalidated.status, 401);
+  assert.deepEqual(invalidated.json(), { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
+  assert.match(invalidated.headers['set-cookie'][0], /^nimi_dev_rc=; Path=\/; HttpOnly; SameSite=Strict; Max-Age=0;/);
+});
+
+test('hard production firewall rejects NIMI_WEB_LOCAL_DEV=1 in release/non-serve builds and never loads web-local-dev.mjs', (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'nimi-release-firewall-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(path.join(root, 'nimi.app.yaml'), stringifyYaml({
+    app_id: 'nimi.shijing',
+    public_slug: 'shijing',
+    version: '1.0.0',
+    app_access: ['runtime.consume'],
+    local_development: { web: { command: 'pnpm run dev:web-renderer' } },
+  }));
+
+  // 1. release: true + NIMI_WEB_LOCAL_DEV=1 MUST throw immediately
+  assert.throws(
+    () => nimiWebViteConfig({
+      root,
+      serve: false,
+      release: true,
+      credentialMode: 'same-origin-cookie',
+      env: { NIMI_WEB_LOCAL_DEV: '1' },
+    }),
+    /not allowed in Web release builds/,
+  );
+
+  // 2. serve: false + NIMI_WEB_LOCAL_DEV=1 MUST throw immediately
+  assert.throws(
+    () => nimiWebViteConfig({
+      root,
+      serve: false,
+      release: false,
+      credentialMode: 'same-origin-cookie',
+      env: { NIMI_WEB_LOCAL_DEV: '1' },
+    }),
+    /requires Vite serve mode/,
+  );
+
+  // 3. Verify in an isolated Node process that release: true NEVER imports web-local-dev.mjs
+  const webDevPath = path.resolve(import.meta.dirname, '../lib/web-development.mjs');
+  const script = `
+    import { registerHooks } from 'node:module';
+    const loaded = [];
+    registerHooks({
+      resolve(specifier, context, nextResolve) {
+        if (specifier.includes('web-local-dev')) loaded.push(specifier);
+        return nextResolve(specifier, context);
+      },
+    });
+    const { nimiWebViteConfig } = await import(${JSON.stringify(webDevPath)});
+    const cfg = nimiWebViteConfig({ root: ${JSON.stringify(root)}, serve: false, release: true, credentialMode: 'same-origin-cookie', env: {} });
+    const parsed = JSON.parse(cfg.define.__NIMI_APP_WEB_CONFIG__);
+    if (parsed.localDev !== undefined) throw new Error('localDev leaked into release config');
+    if (loaded.length > 0) throw new Error('web-local-dev was loaded during release: ' + loaded.join(','));
+  `;
+  const proc = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
+  assert.equal(proc.status, 0, proc.stderr || proc.stdout);
+
+  // 4. serve: true + NIMI_WEB_LOCAL_DEV=1 returns HTTP loopback Vite config with localDev: true
+  const devCfg = nimiWebViteConfig({
+    root,
+    serve: true,
+    release: false,
+    credentialMode: 'same-origin-cookie',
+    env: { NIMI_WEB_LOCAL_DEV: '1', NIMI_WEB_LOCAL_DEV_PORT: '4666' },
+  });
+  const parsedDev = JSON.parse(devCfg.define.__NIMI_APP_WEB_CONFIG__);
+  assert.equal(parsedDev.localDev, true);
+  assert.equal(parsedDev.credentialMode, 'same-origin-cookie');
+  assert.match(parsedDev.realmBaseUrl, /^http:\/\/shijing-[a-f0-9]{16}\.localhost:4666$/u);
+  assert.equal(parsedDev.officialWebBaseUrl, 'http://127.0.0.1:4666');
+  assert.equal(devCfg.server.host, '127.0.0.1');
+  assert.equal(devCfg.server.port, 4666);
+  assert.equal(devCfg.server.strictPort, true);
+  assert.equal(devCfg.server.https, undefined);
+  assert.deepEqual(devCfg.server.allowedHosts, [new URL(parsedDev.realmBaseUrl).hostname, '127.0.0.1']);
+
+  // 5. Desktop bridge client throws clear errors for developer mode off / account required / consent denied
+  const bridge = createDesktopWebBridgeClient({
+    endpoint: 'http://127.0.0.1:43210',
+    callerToken: 'c'.repeat(64),
+    fetch: async () => new Response(JSON.stringify({
+      status: 'error',
+      reasonCode: 'local-development-developer-mode-disabled',
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+  });
+  return assert.rejects(
+    () => bridge.startWebRun({ appId: 'nimi.shijing', projectRoot: root, origin: 'http://shijing.localhost:4666' }),
+    /Developer Mode is disabled/u,
+  );
+});
+
+test('nimiWebViteConfig async configureServer dynamically loads web-local-dev.mjs and serves live HTTP loopback routes', async (t) => {
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'nimi-vite-local-live-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(path.join(root, 'nimi.app.yaml'), stringifyYaml({
+    app_id: 'nimi.shijing',
+    public_slug: 'shijing',
+    display_name: 'ShiJing',
+    app_access: ['runtime.consume'],
+    local_development: { web: { command: 'pnpm run dev:web-renderer' } },
+  }));
+  const desktop = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      if (req.url === '/v1/web/status') {
+        res.end(JSON.stringify({
+          status: 'ok',
+          active: true,
+          developerMode: true,
+          account: {
+            accountId: 'acct-live',
+            displayName: 'Live User',
+            handle: null,
+            avatarUrl: null,
+            accountGeneration: 'rev-live',
+          },
+          app: {
+            appId: 'nimi.shijing',
+            displayName: 'ShiJing',
+            appAccess: ['runtime.consume'],
+            capabilityContractRefs: [],
+          },
+          sourceRevision: 1,
+        }));
+        return;
+      }
+      res.end(JSON.stringify({ status: 'ok' }));
+    });
+  });
+  await new Promise((resolve) => desktop.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => desktop.close(resolve)));
+  const { descriptorPath } = writePresenceFile(root, `http://127.0.0.1:${desktop.address().port}`);
+
+  let vite;
+  const httpServer = http.createServer((req, res) => vite.middlewares(req, res));
+  await new Promise((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => httpServer.close(resolve)));
+  const port = httpServer.address().port;
+
+  const cfg = nimiWebViteConfig({
+    root,
+    serve: true,
+    release: false,
+    credentialMode: 'same-origin-cookie',
+    env: {
+      NIMI_WEB_LOCAL_DEV: '1',
+      NIMI_WEB_LOCAL_DEV_PORT: String(port),
+      NIMI_WEB_LOCAL_DEV_RUN_ID: 'dev-run-vite-live',
+      NIMI_WEB_LOCAL_DEV_PRESENCE_PATH: descriptorPath,
+    },
+  });
+  vite = await createViteServer({
+    ...cfg,
+    root,
+    configFile: false,
+    logLevel: 'silent',
+    server: { ...cfg.server, middlewareMode: true, hmr: false },
+  });
+  t.after(() => vite.close());
+
+  const config = JSON.parse(cfg.define.__NIMI_APP_WEB_CONFIG__);
+  const pkce = makePkce();
+  const page = await httpRequest({
+    port,
+    path: '/account/connect?' + new URLSearchParams({
+      client_id: config.clientId,
+      redirect_uri: config.redirectUri,
+      code_challenge: pkce.challenge,
+      code_challenge_method: 'S256',
+      state: pkce.state,
+    }).toString(),
+    headers: { Host: `127.0.0.1:${port}` },
+  });
+  assert.equal(page.status, 200);
+  assert.match(page.text, /Live User/);
+  assert.match(page.text, /local-auth-confirm/);
+  assert.match(page.text, /local-auth-cancel/);
+});
+
+test('nimi-app CLI parses --port for dev and rejects --port on non-dev commands', () => {
+  const cliPath = path.resolve(import.meta.dirname, '../bin/nimi-app.mjs');
+  const help = spawnSync(process.execPath, [cliPath, '--help'], { encoding: 'utf8' });
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /--port 1024\.\.65535/);
+
+  const badCheck = spawnSync(process.execPath, [cliPath, 'check', '--port', '4500'], { encoding: 'utf8' });
+  assert.notEqual(badCheck.status, 0);
+  assert.match(badCheck.stderr, /--port is available only for dev/);
+});

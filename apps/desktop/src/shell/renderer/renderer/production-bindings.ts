@@ -21,9 +21,15 @@ import { desktopBridge } from '@renderer/bridge';
 import {
   listLocalDevelopmentRegistrations,
   listLocalDevelopmentRuns,
+  listLocalDevelopmentWebApprovals,
+  listLocalDevelopmentWebRegistrations,
+  listLocalDevelopmentWebRuns,
   removeLocalDevelopmentRegistration,
+  removeLocalDevelopmentWebRegistration,
+  resolveLocalDevelopmentWebApproval,
   startLocalDevelopmentRegistration,
   stopLocalDevelopmentRun,
+  stopLocalDevelopmentWebRun,
   localDevelopmentBridgeAvailable,
 } from '../features/local-development/local-development-bridge.js';
 import {
@@ -300,6 +306,12 @@ export function createDesktopProductionBindings(
         startLocalDevelopmentRegistration,
         stopLocalDevelopmentRun,
         removeLocalDevelopmentRegistration,
+        listLocalDevelopmentWebRuns,
+        stopLocalDevelopmentWebRun,
+        listLocalDevelopmentWebRegistrations,
+        removeLocalDevelopmentWebRegistration,
+        listLocalDevelopmentWebApprovals,
+        resolveLocalDevelopmentWebApproval,
         refreshDeveloperMode,
         setDeveloperMode,
       }),

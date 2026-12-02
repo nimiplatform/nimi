@@ -11,6 +11,8 @@ export interface RuntimeClientLoginOptions {
   readonly redirectUri: string;
   /** Hosted Web coordination retains the scoped credential in the App origin's HttpOnly cookie. */
   readonly credentialMode?: 'same-origin-cookie';
+  /** Enables same-machine loopback http:// origins for local Web development. */
+  readonly localDev?: boolean;
   /** Optional non-authorizing UI language forwarded to the official sign-in page. */
   readonly language?: 'zh' | 'en';
   /** An opaque generation from the application's authenticated user session.
@@ -31,11 +33,12 @@ export function runtimeClientConfirmationUrl(realmBaseUrl: string): string {
 
 // @nimi-authority: rule.nimi.platform.remote-clients.android-development
 /** URI syntax only. Realm still owns exact source admission and environment. */
-export function isRuntimeClientRedirectUri(value: string): boolean {
+export function isRuntimeClientRedirectUri(value: string, allowLocalDevLoopback = false): boolean {
   try {
     const url = new URL(value);
     if (url.href !== value || url.username || url.password || url.search || url.hash) return false;
     if (url.protocol === 'https:') return true;
+    if (allowLocalDevLoopback === true && isBrowserLocalDevLoopback() && isLocalDevLoopbackUrl(url)) return true;
     return /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+:$/.test(url.protocol)
       && !url.host && url.pathname.startsWith('/') && !url.pathname.startsWith('//')
       && url.href === url.protocol + url.pathname;
@@ -44,8 +47,8 @@ export function isRuntimeClientRedirectUri(value: string): boolean {
 
 /** Match the registered destination before consuming a transaction. Private-use
  * URLs have the same opaque `origin`, so origin/path comparison is insufficient. */
-export function matchesRuntimeClientCallback(value: string, redirectUri: string): boolean {
-  if (!isRuntimeClientRedirectUri(redirectUri)) return false;
+export function matchesRuntimeClientCallback(value: string, redirectUri: string, allowLocalDevLoopback = false): boolean {
+  if (!isRuntimeClientRedirectUri(redirectUri, allowLocalDevLoopback)) return false;
   try {
     const url = new URL(value);
     if (url.username || url.password || url.hash) return false;
@@ -72,7 +75,7 @@ export interface RuntimeClientLoginTransaction {
  * This returns public source facts, never a user identity or permission. */
 // @nimi-authority: rule.nimi.sdks.realm-consumer.runtime-client-context
 export async function readRuntimeClientSource(options: Pick<RuntimeClientLoginOptions,
-  'realmBaseUrl' | 'appId' | 'clientId' | 'redirectUri' | 'fetch'>): Promise<RuntimeClientSourceDto> {
+  'realmBaseUrl' | 'appId' | 'clientId' | 'redirectUri' | 'fetch' | 'localDev'>): Promise<RuntimeClientSourceDto> {
   const { api } = await loadClient(options);
   const source = await api.getRuntimeClientSource({ path: { clientId: options.clientId } });
   if (source.appId !== options.appId || source.clientId !== options.clientId || source.redirectUri !== options.redirectUri) throw invalidLogin();
@@ -87,9 +90,10 @@ export async function prepareRuntimeClientLogin(options: RuntimeClientLoginOptio
 }> {
   const owner = options.currentUserContext();
   if (!owner) throw contextChanged();
-  const realmBaseUrl = trustedOrigin(options.realmBaseUrl);
-  const officialWebBaseUrl = trustedOrigin(options.officialWebBaseUrl);
-  if (!isRuntimeClientRedirectUri(options.redirectUri)) throw invalidLogin();
+  const allowLocalDev = allowLocalDevLoopback(options);
+  const realmBaseUrl = trustedOrigin(options.realmBaseUrl, allowLocalDev);
+  const officialWebBaseUrl = trustedOrigin(options.officialWebBaseUrl, allowLocalDev);
+  if (!isRuntimeClientRedirectUri(options.redirectUri, allowLocalDev)) throw invalidLogin();
   if (!options.appId || !options.clientId || !options.realmEnvironmentId || expectedAccountId === '') throw invalidLogin();
   if (options.language !== undefined && options.language !== 'zh' && options.language !== 'en') throw invalidLogin();
   if (revisit && (options.credentialMode !== 'same-origin-cookie' || !/^[A-Za-z0-9_-]{1,120}$/.test(revisit.accountId)
@@ -124,11 +128,12 @@ export async function completeRuntimeClientLogin(options: RuntimeClientLoginOpti
   callbackUrl: string): Promise<RuntimeClientSession> {
   const current = options.currentUserContext();
   if (!current || transaction.applicationUserContext !== current) throw contextChanged();
+  const allowLocalDev = allowLocalDevLoopback(options);
   if (transaction.clientId !== options.clientId || transaction.appId !== options.appId
-    || transaction.redirectUri !== options.redirectUri || transaction.realmBaseUrl !== trustedOrigin(options.realmBaseUrl)
+    || transaction.redirectUri !== options.redirectUri || transaction.realmBaseUrl !== trustedOrigin(options.realmBaseUrl, allowLocalDev)
     || transaction.realmEnvironmentId !== options.realmEnvironmentId
     || !/^[A-Za-z0-9_-]{43}$/.test(transaction.codeVerifier) || !/^[A-Za-z0-9_-]{43}$/.test(transaction.state)) throw invalidLogin();
-  if (!matchesRuntimeClientCallback(callbackUrl, transaction.redirectUri)) throw invalidLogin();
+  if (!matchesRuntimeClientCallback(callbackUrl, transaction.redirectUri, allowLocalDev)) throw invalidLogin();
   const callback = new URL(callbackUrl);
   if (callback.searchParams.get('state') !== transaction.state) throw invalidLogin();
   const callbackError = callback.searchParams.get('error');
@@ -346,10 +351,13 @@ class CurrentRuntimeClientSession implements RuntimeClientSession {
 }
 
 type Credential = { mode: 'cookie'; expectedContextId?: string } | { mode: 'bearer'; token: string };
-async function loadClient(options: Pick<RuntimeClientLoginOptions, 'realmBaseUrl' | 'redirectUri' | 'fetch'>, credential?: Credential) {
-  const baseUrl = trustedOrigin(options.realmBaseUrl);
+async function loadClient(options: Pick<RuntimeClientLoginOptions, 'realmBaseUrl' | 'redirectUri' | 'fetch' | 'localDev'>, credential?: Credential) {
+  const allowLocalDev = allowLocalDevLoopback(options);
+  const baseUrl = trustedOrigin(options.realmBaseUrl, allowLocalDev);
   const cookie = credential?.mode === 'cookie';
-  if (cookie && (!baseUrl.startsWith('https://') || !isRuntimeClientRedirectUri(options.redirectUri)
+  const allowedCookieScheme = baseUrl.startsWith('https://')
+    || (allowLocalDev && isLocalDevLoopbackUrl(new URL(baseUrl)));
+  if (cookie && (!allowedCookieScheme || !isRuntimeClientRedirectUri(options.redirectUri, allowLocalDev)
     || new URL(options.redirectUri).origin !== baseUrl || (globalThis.location && globalThis.location.origin !== baseUrl))) throw invalidLogin();
   const [{ CoreClient }, { RealmTypedClient }, { createRealmFetchTransport }] = await Promise.all([
     import('../core-client/index.js'),
@@ -371,9 +379,30 @@ async function loadClient(options: Pick<RuntimeClientLoginOptions, 'realmBaseUrl
   });
   return { transport, api: new RealmTypedClient(new CoreClient({ transport })) };
 }
-function trustedOrigin(value: string): string {
-  const url = new URL(value);
-  if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)))
+const LOCAL_DEV_SUBDOMAIN_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.localhost$/;
+function isLocalDevLoopbackHost(hostname: string): boolean {
+  return hostname === '127.0.0.1' || hostname === 'localhost' || LOCAL_DEV_SUBDOMAIN_HOST.test(hostname);
+}
+function isLocalDevLoopbackUrl(url: URL): boolean {
+  return url.protocol === 'http:' && isLocalDevLoopbackHost(url.hostname);
+}
+function isBrowserLocalDevLoopback(): boolean {
+  if (!globalThis.location) return true;
+  try {
+    return isLocalDevLoopbackUrl(new URL(globalThis.location.origin));
+  } catch { return false; }
+}
+function allowLocalDevLoopback(options: Pick<RuntimeClientLoginOptions, 'localDev'>): boolean {
+  return options.localDev === true && isBrowserLocalDevLoopback();
+}
+function trustedOrigin(value: string, allowLocalDevLoopback = false): string {
+  let url: URL;
+  try { url = new URL(value); } catch { throw invalidLogin(); }
+  const allowedHttp = url.protocol === 'http:' && (
+    ['localhost', '127.0.0.1'].includes(url.hostname)
+    || (allowLocalDevLoopback === true && isBrowserLocalDevLoopback() && isLocalDevLoopbackHost(url.hostname))
+  );
+  if ((url.protocol !== 'https:' && !allowedHttp)
     || url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw invalidLogin();
   return url.origin;
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 )
 
@@ -158,5 +159,84 @@ func TestRemoteIntegrationConsumerRequiresCurrentVerifiedPeer(t *testing.T) {
 	description, found, err := registry.DescribeConsumer(ctx, registered.RegisteredAppSubject)
 	if err != nil || !found || description.SourceKind != "remote" {
 		t.Fatalf("offline remote display facts lost: %v %v", description, err)
+	}
+}
+
+func TestLocalDevelopmentWebIntegrationConsumerRequiresLiveDevPeer(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	dbPath, err := localappkernel.CanonicalRegistrationDatabasePath(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := localappkernel.ValidateVerifiedMacOSInteractiveUser(501, 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kernel, err := localappkernel.OpenSQLite(ctx, dbPath, identity, localappkernel.Options{HostInstallID: "web-dev-consumer", DataRoot: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := kernel.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	electronDev, err := kernel.Registrations().RegisterDevelopment(ctx, localappkernel.RegisterDevelopmentInput{
+		AppID: "example.tier3", DisplayName: "Tier3 App", SourceRef: "project:tier3",
+		ProjectRoot: "/project/tier3", ManifestPath: "/project/tier3/nimi.app.yaml",
+		ShellKind:      int32(runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON),
+		RawDeclaration: []string{"integration.consume"}, HostExecutableDigest: "host:electron",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	webDev, err := kernel.Registrations().RegisterDevelopment(ctx, localappkernel.RegisterDevelopmentInput{
+		AppID: "example.tier3", DisplayName: "Tier3 App", SourceRef: "project:tier3",
+		ProjectRoot: "/project/tier3", ManifestPath: "/project/tier3/nimi.app.yaml",
+		ShellKind:      int32(runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB),
+		RawDeclaration: []string{"integration.consume"}, HostExecutableDigest: "web-dev-manifest:abc123",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	webPeerLive := false
+	registry := integrationRegistrations{
+		store: kernel.Registrations(),
+		remoteSubjectLive: func(_ context.Context, subject string) bool {
+			return webPeerLive && subject == webDev.RegisteredAppSubject
+		},
+	}
+
+	// Offline Web dev registration must not appear; Electron dev registration remains eligible.
+	consumers, err := registry.Consumers(ctx)
+	if err != nil || len(consumers) != 1 || consumers[0].Subject != electronDev.RegisteredAppSubject {
+		t.Fatalf("expected only electron dev consumer while web peer offline, got %v err=%v", consumers, err)
+	}
+
+	// Active DevLocal Web peer includes the Web dev subject alongside Electron.
+	webPeerLive = true
+	consumers, err = registry.Consumers(ctx)
+	if err != nil || len(consumers) != 2 {
+		t.Fatalf("expected both electron and live web dev consumers, got %v err=%v", consumers, err)
+	}
+	foundWeb := false
+	for _, consumer := range consumers {
+		if consumer.Subject == webDev.RegisteredAppSubject {
+			if consumer.SourceKind != "development" || consumer.AppID != "example.tier3" {
+				t.Fatalf("unexpected web dev consumer metadata: %v", consumer)
+			}
+			foundWeb = true
+		}
+	}
+	if !foundWeb {
+		t.Fatalf("live web dev consumer missing: %v", consumers)
+	}
+
+	// Stopping Web peer removes Web consumer while keeping Electron alive.
+	webPeerLive = false
+	consumers, err = registry.Consumers(ctx)
+	if err != nil || len(consumers) != 1 || consumers[0].Subject != electronDev.RegisteredAppSubject {
+		t.Fatalf("stopping web peer did not leave only electron consumer: %v err=%v", consumers, err)
 	}
 }

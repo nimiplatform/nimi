@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## Unreleased — Local Web development
+
+Web App Tools sets `localDev` for same-machine Runtime-client login. This enables the SDK’s loopback HTTP callback and same-origin cookie exchange for the local browser entry. Realm-backed Apps continue to use their registered callback.
+
 ## Unreleased — Pre-GA wire slimdown (breaking)
 
 Retires three always-failing `RuntimeLocalService` first-run Product Control RPCs (`SetProductControlFirstRunInstallLevel`, `CompleteProductControlFirstRunDeviceEnvironmentScan`, `ReconcileProductControlFirstRunSetupState`) and their request messages (`SetProductControlFirstRunInstallLevelRequest`, `CompleteProductControlFirstRunDeviceEnvironmentScanRequest`, `ReconcileProductControlFirstRunSetupStateRequest`), and removes nine unreachable proto types with zero active in-repo Runtime, native, or SDK callers (`ResourceSelectors`, `ConsentRef`, `ArtifactChunk`, `MemoryDistanceMetric`, `MemoryMigrationPolicy`, `MemoryEmbeddingCloudBindingRef`, `MemoryEmbeddingProfile`, `CognitionMemoryAiJobRequest`, `CognitionMemoryAiJobResult`). `UploadArtifactChunk` and all active `CognitionMemory*` and Product Control RPCs remain unchanged. Migration: remove any named imports of those six previously exported `@nimiplatform/sdk/runtime/wire-types` types (`ResourceSelectors`, `ConsentRef`, `ArtifactChunk`, and the three `ProductControlFirstRun*Request` messages) and any dead calls to the three retired always-failing first-run RPCs — there is no direct replacement (use `UploadArtifactChunk` for artifact uploads). No local user database migration is required; update matching Runtime, native carrier, SDK, and Kit builds together.

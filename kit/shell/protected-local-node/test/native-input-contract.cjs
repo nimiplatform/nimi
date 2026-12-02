@@ -221,6 +221,8 @@ async function main() {
   }
   for (const name of [
     'desktopFocusLocalDevelopmentHost',
+    'desktopConnectLocalDevelopmentWebPeer',
+    'desktopDisconnectLocalDevelopmentWebPeers',
     'localAppScenarioExecute',
     'localAppScenarioExecuteCancel',
     'localAppScenarioExecuteRelease',
@@ -260,6 +262,21 @@ async function main() {
   const focus = await addon.desktopFocusLocalDevelopmentHost({ supervisorRunId: 'invalid' });
   assert.equal(focus.status, 'error');
   assert.equal(focus.reasonCode, 'runtime-service-untrusted', 'an invalid focus selector must fail before transport');
+  const connectWeb = await addon.desktopConnectLocalDevelopmentWebPeer({
+    registrationHandle: 'invalid',
+    supervisorRunId: 'invalid',
+    origin: 'http://shijing.localhost:4401',
+    offerSdp: 'v=0\r\n',
+  });
+  assert.equal(connectWeb.status, 'error');
+  assert.equal(connectWeb.reasonCode, 'runtime-service-untrusted', 'an invalid web peer connect selector must fail before transport');
+  const disconnectWeb = await addon.desktopDisconnectLocalDevelopmentWebPeers({
+    registrationHandle: 'invalid',
+    supervisorRunId: 'invalid',
+    connectionIds: [],
+  });
+  assert.equal(disconnectWeb.status, 'error');
+  assert.equal(disconnectWeb.reasonCode, 'runtime-service-untrusted', 'an invalid web peer disconnect selector must fail before transport');
   assert.throws(
     () => addon.localAppActivityPut(putWithoutSeconds),
     /Missing field `occurredAtSeconds`/u,

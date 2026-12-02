@@ -4,11 +4,17 @@ import { invokeChecked } from '../../bridge/runtime-bridge/invoke.js';
 import type {
   LocalDevelopmentRegistration,
   LocalDevelopmentRun,
+  LocalDevelopmentWebApproval,
+  LocalDevelopmentWebRegistration,
+  LocalDevelopmentWebRun,
 } from './local-development-types.js';
 
 export type {
   LocalDevelopmentRegistration,
   LocalDevelopmentRun,
+  LocalDevelopmentWebApproval,
+  LocalDevelopmentWebRegistration,
+  LocalDevelopmentWebRun,
 } from './local-development-types.js';
 
 export function localDevelopmentBridgeAvailable(): boolean {
@@ -68,6 +74,74 @@ export async function listLocalDevelopmentRuns(): Promise<LocalDevelopmentRun[]>
   );
   if (!Array.isArray(response)) throw new Error('Local development runs response is invalid');
   return response.map(parseRun);
+}
+
+export async function listLocalDevelopmentWebRuns(): Promise<LocalDevelopmentWebRun[]> {
+  const response = await invokeChecked(
+    'local_development_web_runs_list',
+    {},
+    (value) => value,
+  );
+  if (!Array.isArray(response)) throw new Error('Local development web runs response is invalid');
+  return response.map(parseWebRun);
+}
+
+export async function stopLocalDevelopmentWebRun(runId: string): Promise<void> {
+  const validatedRunId = requirePrefixedSelector(runId, 'dev-run');
+  const response = await invokeChecked(
+    'local_development_web_run_stop',
+    { payload: { runId: validatedRunId } },
+    (value) => value,
+  );
+  const record = exactRecord(response, ['runId', 'stopped']);
+  if (record.stopped !== true || record.runId !== validatedRunId) {
+    throw new Error('Local development web stop response is invalid');
+  }
+}
+
+export async function listLocalDevelopmentWebRegistrations(): Promise<LocalDevelopmentWebRegistration[]> {
+  const response = await invokeChecked(
+    'local_development_web_registrations_list',
+    {},
+    (value) => value,
+  );
+  if (!Array.isArray(response)) throw new Error('Local development web registrations response is invalid');
+  return response.map(parseWebRegistration);
+}
+
+export async function removeLocalDevelopmentWebRegistration(selector: string): Promise<void> {
+  const response = await invokeChecked(
+    'local_development_web_registration_remove',
+    { payload: { selector: requireSelector(selector) } },
+    (value) => value,
+  );
+  const record = exactRecord(response, ['removed', 'selector']);
+  if (record.removed !== true || record.selector !== selector) {
+    throw new Error('Local development web registration removal response is invalid');
+  }
+}
+
+export async function listLocalDevelopmentWebApprovals(): Promise<LocalDevelopmentWebApproval[]> {
+  const response = await invokeChecked(
+    'local_development_web_approvals_list',
+    {},
+    (value) => value,
+  );
+  if (!Array.isArray(response)) throw new Error('Local development web approvals response is invalid');
+  return response.map(parseWebApproval);
+}
+
+export async function resolveLocalDevelopmentWebApproval(requestId: string, approved: boolean): Promise<void> {
+  const validatedRequestId = requirePrefixedSelector(requestId, 'dev-web-approval');
+  const response = await invokeChecked(
+    'local_development_web_approval_resolve',
+    { payload: { requestId: validatedRequestId, approved: Boolean(approved) } },
+    (value) => value,
+  );
+  const record = exactRecord(response, ['approved', 'requestId']);
+  if (record.requestId !== validatedRequestId || typeof record.approved !== 'boolean') {
+    throw new Error('Local development web approval response is invalid');
+  }
 }
 
 export type LocalDevelopmentProjectReadme = {
@@ -269,6 +343,94 @@ function parseRun(value: unknown): LocalDevelopmentRun {
   };
 }
 
+function parseWebRun(value: unknown): LocalDevelopmentWebRun {
+  const record = exactRecord(value, [
+    'appId',
+    'canonicalProjectRoot',
+    'displayName',
+    'origin',
+    'runId',
+    'selector',
+    'shell',
+    'startedAtUnixMs',
+    'state',
+  ]);
+  if (record.shell !== 'web' || record.state !== 'running') {
+    throw new Error('Local development web run response is invalid');
+  }
+  return {
+    runId: requirePrefixedSelector(record.runId, 'dev-run'),
+    selector: requireSelector(record.selector),
+    appId: requireText(record.appId),
+    displayName: requireText(record.displayName),
+    canonicalProjectRoot: requireText(record.canonicalProjectRoot),
+    origin: requireText(record.origin),
+    shell: 'web',
+    state: 'running',
+    startedAtUnixMs: requireInteger(record.startedAtUnixMs, 1),
+  };
+}
+
+function parseWebRegistration(value: unknown): LocalDevelopmentWebRegistration {
+  const record = exactRecord(value, [
+    'appAccess',
+    'appId',
+    'canonicalProjectRoot',
+    'capabilityContractRefs',
+    'declarationGeneration',
+    'displayName',
+    'registeredAtUnixMs',
+    'selector',
+    'shell',
+    'sourceGeneration',
+    'updatedAtUnixMs',
+  ]);
+  if (record.shell !== 'web' || !Array.isArray(record.appAccess) || !Array.isArray(record.capabilityContractRefs)) {
+    throw new Error('Local development web registration response is invalid');
+  }
+  return {
+    selector: requireSelector(record.selector),
+    appId: requireText(record.appId),
+    displayName: requireText(record.displayName),
+    canonicalProjectRoot: requireText(record.canonicalProjectRoot),
+    shell: 'web',
+    appAccess: record.appAccess.map(requireText),
+    capabilityContractRefs: record.capabilityContractRefs.map(requireText),
+    sourceGeneration: requireInteger(record.sourceGeneration, 1),
+    declarationGeneration: requireInteger(record.declarationGeneration, 1),
+    registeredAtUnixMs: requireInteger(record.registeredAtUnixMs, 1),
+    updatedAtUnixMs: requireInteger(record.updatedAtUnixMs, 1),
+  };
+}
+
+function parseWebApproval(value: unknown): LocalDevelopmentWebApproval {
+  const record = exactRecord(value, [
+    'accountDisplayName',
+    'appAccess',
+    'appId',
+    'canonicalProjectRoot',
+    'capabilityContractRefs',
+    'createdAtUnixMs',
+    'displayName',
+    'origin',
+    'requestId',
+  ]);
+  if (!Array.isArray(record.appAccess) || !Array.isArray(record.capabilityContractRefs)) {
+    throw new Error('Local development web approval response is invalid');
+  }
+  return {
+    requestId: requirePrefixedSelector(record.requestId, 'dev-web-approval'),
+    appId: requireText(record.appId),
+    displayName: requireText(record.displayName),
+    canonicalProjectRoot: requireText(record.canonicalProjectRoot),
+    origin: requireText(record.origin),
+    appAccess: record.appAccess.map(requireText),
+    capabilityContractRefs: record.capabilityContractRefs.map(requireText),
+    accountDisplayName: requireText(record.accountDisplayName),
+    createdAtUnixMs: requireInteger(record.createdAtUnixMs, 1),
+  };
+}
+
 function exactRecord(value: unknown, keys: readonly string[]): Record<string, unknown> {
   const record = requiredRecord(value);
   if (Object.keys(record).sort().join('|') !== [...keys].sort().join('|')) {
@@ -285,8 +447,12 @@ function requiredRecord(value: unknown): Record<string, unknown> {
 }
 
 function requireSelector(value: unknown): string {
+  return requirePrefixedSelector(value, 'dev-project');
+}
+
+function requirePrefixedSelector(value: unknown, prefix: string): string {
   const selected = requireText(value);
-  if (!selected.startsWith('dev-project-') || selected.length > 160 || !/^[A-Za-z0-9_-]+$/u.test(selected)) {
+  if (!selected.startsWith(`${prefix}-`) || selected.length > 160 || !/^[A-Za-z0-9_-]+$/u.test(selected)) {
     throw new Error('Local development selector is invalid');
   }
   return selected;

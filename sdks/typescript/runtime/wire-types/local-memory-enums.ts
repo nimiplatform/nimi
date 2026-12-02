@@ -241,6 +241,7 @@ export enum LocalDevelopmentShellKind {
   UNSPECIFIED = 0,
   ELECTRON = 1,
   TAURI = 2,
+  WEB = 3,
 }
 
 export enum LocalEngineRuntimeMode {

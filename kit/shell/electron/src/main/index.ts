@@ -71,6 +71,10 @@ export {
   type NimiElectronLocalDevelopmentProject,
   type NimiElectronLocalDevelopmentRegistration,
   type NimiElectronLocalDevelopmentShell,
+  type NimiElectronLocalDevelopmentWebPeerConnectInput,
+  type NimiElectronLocalDevelopmentWebPeerConnectResult,
+  type NimiElectronLocalDevelopmentWebPeersDisconnectInput,
+  type NimiElectronLocalDevelopmentWebPeersDisconnectResult,
 } from './local-development-control.js';
 export {
   createNimiElectronDesktopControlHost,

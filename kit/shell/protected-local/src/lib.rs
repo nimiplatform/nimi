@@ -246,8 +246,10 @@ pub use local_development::{
     DeveloperModeState, DeveloperModeStatus, LocalDevelopmentEndRunRequest,
     LocalDevelopmentLaunchOutcome, LocalDevelopmentLaunchRequest, LocalDevelopmentProject,
     LocalDevelopmentRegistration, LocalDevelopmentRegistrationRequest, LocalDevelopmentRunAccess,
-    LocalDevelopmentRunAccessRequest, LocalDevelopmentShellKind, NimiHostError,
-    NimiHostErrorReasonCode, LOCAL_DEVELOPMENT_TRUST_CLASS,
+    LocalDevelopmentRunAccessRequest, LocalDevelopmentShellKind,
+    LocalDevelopmentWebPeerConnectOutcome, LocalDevelopmentWebPeerConnectRequest,
+    LocalDevelopmentWebPeersDisconnectOutcome, LocalDevelopmentWebPeersDisconnectRequest,
+    NimiHostError, NimiHostErrorReasonCode, LOCAL_DEVELOPMENT_TRUST_CLASS,
 };
 #[cfg(target_os = "macos")]
 pub use macos_data_root::{prepare_fixed_runtime_data_root, FixedRuntimeDataRootError};

@@ -563,6 +563,12 @@ describe('Electron local-development protected control', () => {
       desktopFocusLocalDevelopmentHost: async () => ok({ focused: true }),
       desktopTerminateLocalDevelopmentHost: async () => ok({ terminated: true }),
       desktopEndLocalDevelopmentRun: async () => ok({ ended: true }),
+      desktopConnectLocalDevelopmentWebPeer: async () => ok({
+        connectionId: 'dev-web-conn-1',
+        answerSdp: 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\n',
+        expiresAtUnixMs: Date.now() + 60_000,
+      }),
+      desktopDisconnectLocalDevelopmentWebPeers: async () => ok({ closedPeers: 1 }),
       ...overrides,
     };
   }
@@ -751,6 +757,98 @@ describe('Electron local-development protected control', () => {
     }));
     await expect(control.removeRegistration(registrationHandle)).resolves.toBeUndefined();
     expect(remove).toHaveBeenCalledWith({ registrationHandle });
+  });
+
+  it('supports web shell registration and typed web peer connect/disconnect without allowing host launch', async () => {
+    const webProject = { ...project, shell: 'web' };
+    const webRegistration = { ...registration, project: webProject };
+    const largeOffer = `v=0\r\n${'a=candidate:1 1 udp 1 127.0.0.1 9 typ host\r\n'.repeat(200)}`;
+    const largeAnswer = `v=0\r\n${'a=candidate:2 1 udp 1 127.0.0.1 10 typ host\r\n'.repeat(200)}`;
+    const expiresAtUnixMs = Date.now() + 60_000;
+    const register = vi.fn(async () => ({ status: 'ok' as const, value: webRegistration }));
+    const connectWebPeer = vi.fn(async () => ({
+      status: 'ok' as const,
+      value: { connectionId: 'dev-web-conn_1:abc', answerSdp: largeAnswer, expiresAtUnixMs },
+    }));
+    const disconnectWebPeers = vi.fn(async () => ({ status: 'ok' as const, value: { closedPeers: 2 } }));
+    const control = createNimiElectronLocalDevelopmentControlForBinding(binding({
+      desktopRegisterLocalDevelopmentProject: register,
+      desktopConnectLocalDevelopmentWebPeer: connectWebPeer,
+      desktopDisconnectLocalDevelopmentWebPeers: disconnectWebPeers,
+    }));
+
+    const registered = await control.register({
+      expectedAppId: project.appId,
+      projectRoot: project.canonicalProjectRoot,
+      shell: 'web',
+      supervisorRunId,
+    });
+    expect(registered.project.shell).toBe('web');
+    expect(register).toHaveBeenCalledWith({
+      expectedAppId: project.appId,
+      projectRoot: project.canonicalProjectRoot,
+      shell: 'web',
+      supervisorRunId,
+    });
+
+    await expect(control.launch({
+      registrationHandle,
+      supervisorRunId,
+      shell: 'web',
+      hostExecutablePath: 'D:\\electron.exe',
+      rendererOrigin: 'http://127.0.0.1:4401',
+      hostArguments: [],
+      workingDirectory: project.canonicalProjectRoot,
+    })).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
+
+    const connected = await control.connectLocalDevelopmentWebPeer({
+      registrationHandle,
+      supervisorRunId,
+      origin: 'http://shijing.localhost:4401',
+      offerSdp: largeOffer,
+    });
+    expect(connected).toEqual({
+      connectionId: 'dev-web-conn_1:abc',
+      answerSdp: largeAnswer,
+      expiresAtUnixMs,
+    });
+    expect(connectWebPeer).toHaveBeenCalledWith({
+      registrationHandle,
+      supervisorRunId,
+      origin: 'http://shijing.localhost:4401',
+      offerSdp: largeOffer,
+    });
+
+    for (const badOrigin of [
+      'https://shijing.localhost:4401',
+      'http://shijing.localhost:4401/',
+      'http://evil.example:4401',
+      'http://shijing.localhost.evil.example:4401',
+    ]) {
+      await expect(control.connectLocalDevelopmentWebPeer({
+        registrationHandle,
+        supervisorRunId,
+        origin: badOrigin,
+        offerSdp: 'v=0\r\n',
+      })).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
+    }
+
+    const disconnected = await control.disconnectLocalDevelopmentWebPeers({
+      registrationHandle,
+      supervisorRunId,
+      connectionIds: ['dev-web-conn_1:abc', 'dev-web-conn_2'],
+    });
+    expect(disconnected).toEqual({ closedPeers: 2 });
+    expect(disconnectWebPeers).toHaveBeenCalledWith({
+      registrationHandle,
+      supervisorRunId,
+      connectionIds: ['dev-web-conn_1:abc', 'dev-web-conn_2'],
+    });
+    await expect(control.disconnectLocalDevelopmentWebPeers({
+      registrationHandle,
+      supervisorRunId,
+      connectionIds: ['bad/id'],
+    })).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
   });
 });
 

@@ -12,12 +12,31 @@ import path from 'node:path';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 
 import {
+  createNimiElectronDeveloperModeStatusProbe,
   createNimiElectronLocalDevelopmentControl,
   NIMI_APP_HOST_RESTART_EXIT_CODE,
+  type NimiElectronDeveloperModeStatus,
   type NimiElectronLocalDevelopmentControl,
   type NimiElectronLocalDevelopmentRegistration,
   type NimiElectronShellFileProtocolHost,
 } from '@nimiplatform/kit/shell/electron/main';
+import {
+  extractActiveWebDevAccount,
+  LOCAL_DEVELOPMENT_WEB_CONNECT_MAX_BYTES,
+  LocalDevelopmentWebError,
+  parseWebDevConnectionIds,
+  parseWebDevOfferSdp,
+  parseWebDevOrigin,
+  projectPublicWebDevAccount,
+  WebDevApprovalStore,
+  type PublicWebDevAccount,
+  type PublicWebDevAppSummary,
+  type PublicWebDevelopmentApproval,
+  type PublicWebDevelopmentRegistration,
+  type PublicWebDevelopmentRun,
+  type WebDevAccountStatusInput,
+  type WebDevAccountSummary,
+} from './local-development-web.js';
 import {
   createDesktopElectronLocalDevelopmentPresencePublisher,
   type DesktopElectronLocalDevelopmentPresencePublisher,
@@ -63,6 +82,12 @@ const COMMANDS = new Set([
   'local_development_project_readme',
   'local_development_project_icon',
   'local_development_project_storefront',
+  'local_development_web_runs_list',
+  'local_development_web_run_stop',
+  'local_development_web_registrations_list',
+  'local_development_web_registration_remove',
+  'local_development_web_approvals_list',
+  'local_development_web_approval_resolve',
 ]);
 const PROJECT_README_MAX_BYTES = 96 * 1024;
 const PROJECT_ICON_MAX_BYTES = 512 * 1024;
@@ -70,6 +95,8 @@ const PROJECT_STOREFRONT_IMAGE_MAX_BYTES = 512 * 1024;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const HEALTH_MS = 2_000;
 const LAUNCHER_LEASE_MS = 10_000;
+const WEB_LAUNCHER_LEASE_MS = 30_000;
+const WEB_APPROVAL_TIMEOUT_MS = 120_000;
 const REBUILD_DEBOUNCE_MS = 450;
 const DEVTOOLS_ACTIVE_PORT_FILE = 'DevToolsActivePort';
 const DEVTOOLS_ACTIVE_PORT_TIMEOUT_MS = 15_000;
@@ -148,6 +175,43 @@ type RendererRegistration = {
   readonly updatedAtUnixMs: number;
 };
 
+export type LocalDevelopmentWebHostDependencies = {
+  readonly readDeveloperModeStatus?: () => Promise<Pick<NimiElectronDeveloperModeStatus, 'state'>>;
+  readonly readAccountSessionStatus?: () => Promise<WebDevAccountStatusInput | null>;
+  readonly confirmWebDevelopment?: (request: PublicWebDevelopmentApproval) => Promise<boolean>;
+  readonly focusHomeWindow?: () => Promise<void>;
+  readonly webApprovalTimeoutMs?: number;
+  readonly webLauncherLeaseMs?: number;
+};
+
+type WebDevRunContext = {
+  readonly runId: string;
+  readonly supervisorRunId: string;
+  readonly registrationHandle: string;
+  readonly origin: string;
+  readonly appId: string;
+  readonly displayName: string;
+  readonly canonicalProjectRoot: string;
+  readonly appAccess: readonly string[];
+  readonly capabilityContractRefs: readonly string[];
+  readonly sourceRevision: number;
+  readonly accountGeneration: string;
+  readonly startedAtUnixMs: number;
+  stopping: boolean;
+  stopped: boolean;
+  stopPromise?: Promise<void>;
+  launcherLeaseTimer?: ReturnType<typeof setTimeout>;
+};
+
+type PendingWebApprovalContext = {
+  readonly projection: PublicWebDevelopmentApproval;
+  readonly realmEnvironmentId: string;
+  readonly accountId: string;
+  readonly accountGeneration: string;
+  readonly registrationHandle: string;
+  readonly settle: (approved: boolean) => void;
+};
+
 export type DesktopElectronLocalDevelopmentHost = {
   readonly commandHandlers: Readonly<Record<string, (context: {
     readonly command: string;
@@ -164,6 +228,7 @@ export type DesktopElectronLocalDevelopmentHost = {
   readonly hasActiveRuns: () => boolean;
   readonly quitImpact: () => readonly string[];
   readonly resumeAfterFailedShutdown: () => Promise<void>;
+  readonly observeAccountProjection: (projection: WebDevAccountStatusInput | null) => void;
 };
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-035f
@@ -174,7 +239,11 @@ export async function createDesktopElectronLocalDevelopmentHost(input: {
   readonly control?: NimiElectronLocalDevelopmentControl;
   readonly operationGate?: DesktopDataRootOperationGate;
   readonly localAssetProtocolHost?: NimiElectronShellFileProtocolHost;
+  readonly webHost?: LocalDevelopmentWebHostDependencies;
 }): Promise<DesktopElectronLocalDevelopmentHost> {
+  const defaultDeveloperModeProbe = input.webHost?.readDeveloperModeStatus
+    ? undefined
+    : createNimiElectronDeveloperModeStatusProbe();
   const host = new ElectronLocalDevelopmentHost(
     input.control ?? createNimiElectronLocalDevelopmentControl(),
     path.resolve(input.homeDirectory),
@@ -183,6 +252,11 @@ export async function createDesktopElectronLocalDevelopmentHost(input: {
     input.onExecutorChanged,
     input.authorizeSystemEntryFocus,
     input.localAssetProtocolHost,
+    {
+      ...input.webHost,
+      readDeveloperModeStatus: input.webHost?.readDeveloperModeStatus
+        ?? (() => defaultDeveloperModeProbe!.probe()),
+    },
   );
   await host.start();
   return {
@@ -200,12 +274,19 @@ export async function createDesktopElectronLocalDevelopmentHost(input: {
     focusRunningRegistration: (selector, authorize) => host.focusRunningRegistration(selector, authorize),
     quiesceDataRoot: () => host.quiesceDataRoot(),
     hasActiveRuns: () => host.hasActiveRuns(),
+    observeAccountProjection: (projection) => host.observeAccountProjection(projection),
   };
 }
 
 export class ElectronLocalDevelopmentHost {
   private readonly runs = new Map<string, RunContext>();
+  private readonly webDevRuns = new Map<string, WebDevRunContext>();
   private readonly registrationSelectors = new Map<string, string>();
+  private readonly webRegistrationSelectors = new Map<string, string>();
+  private readonly pendingWebApprovals = new Map<string, PendingWebApprovalContext>();
+  private readonly webApprovalStore: WebDevApprovalStore;
+  private webHealthTimer: ReturnType<typeof setInterval> | undefined;
+  private webHealthRefreshing = false;
   private readonly storefrontAssetGrants = new Map<string, Set<string>>();
   private presentationRegistrations: ReturnType<NimiElectronLocalDevelopmentControl['listRegistrations']> | null = null;
   private readonly registrationRemovalSequences = new Map<string, number>();
@@ -230,8 +311,10 @@ export class ElectronLocalDevelopmentHost {
     private readonly onExecutorChanged?: (value: DesktopExecutorObservation) => void,
     private readonly authorizeSystemEntryFocus?: SystemEntryFocusAuthorization,
     private readonly localAssetProtocolHost?: NimiElectronShellFileProtocolHost,
+    private readonly webHostDeps: LocalDevelopmentWebHostDependencies = {},
   ) {
     this.presencePublisher = createDesktopElectronLocalDevelopmentPresencePublisher({ homeDirectory });
+    this.webApprovalStore = new WebDevApprovalStore(homeDirectory);
   }
 
   async start(): Promise<void> {
@@ -269,6 +352,9 @@ export class ElectronLocalDevelopmentHost {
       return [...latestBySelector].map(([selectorValue, run]) => projectRun(run.status, selectorValue));
     }
     if (command === 'local_development_registrations_list') return this.listRegistrations();
+    if (command === 'local_development_web_runs_list') return this.listWebRuns();
+    if (command === 'local_development_web_registrations_list') return this.listWebRegistrations();
+    if (command === 'local_development_web_approvals_list') return this.listPendingWebApprovals();
     const exactPayload = exactNestedPayload(payload);
     if (command === 'local_development_registration_remove') return this.removeRegistration(exactPayload);
     if (command === 'local_development_registration_start') return this.startRegistration(exactPayload);
@@ -276,6 +362,9 @@ export class ElectronLocalDevelopmentHost {
     if (command === 'local_development_project_readme') return this.readProjectReadme(exactPayload);
     if (command === 'local_development_project_icon') return this.readProjectIcon(exactPayload);
     if (command === 'local_development_project_storefront') return this.readProjectStorefront(exactPayload);
+    if (command === 'local_development_web_run_stop') return this.stopWebRunCommand(exactPayload);
+    if (command === 'local_development_web_registration_remove') return this.removeWebRegistration(exactPayload);
+    if (command === 'local_development_web_approval_resolve') return this.resolvePendingWebApproval(exactPayload);
     return this.stopRegistrationRun(exactPayload);
   }
 
@@ -316,9 +405,26 @@ export class ElectronLocalDevelopmentHost {
   }
 
   quitImpact(): readonly string[] {
-    return [...this.runs.values()]
-      .filter(run => !run.stopped || !run.stoppedCleanupComplete)
-      .map(run => run.status.displayName);
+    return [
+      ...[...this.runs.values()]
+        .filter(run => !run.stopped || !run.stoppedCleanupComplete)
+        .map(run => run.status.displayName),
+      ...[...this.webDevRuns.values()]
+        .filter(run => !run.stopped)
+        .map(run => run.displayName),
+    ];
+  }
+
+  observeAccountProjection(projection: WebDevAccountStatusInput | null): void {
+    const active = extractActiveWebDevAccount(projection);
+    for (const pending of [...this.pendingWebApprovals.values()]) {
+      if (!active
+        || active.realmEnvironmentId !== pending.realmEnvironmentId
+        || active.accountId !== pending.accountId
+        || active.accountGeneration !== pending.accountGeneration) {
+        pending.settle(false);
+      }
+    }
   }
 
   async resumeAfterFailedShutdown(): Promise<void> {
@@ -341,8 +447,12 @@ export class ElectronLocalDevelopmentHost {
   // stopping never enters the gate, so it cannot wait on queued launches, and
   // a queued launch observes its stopped run instead of starting a host.
   async quiesceDataRoot(): Promise<void> {
+    this.rejectAllPendingWebApprovals();
     const failures: unknown[] = [];
-    const stopped = await Promise.allSettled([...this.runs.values()].map((run) => this.stopRun(run, 'stopped')));
+    const stopped = await Promise.allSettled([
+      ...[...this.runs.values()].map((run) => this.stopRun(run, 'stopped')),
+      ...[...this.webDevRuns.values()].map((run) => this.stopWebRun(run)),
+    ]);
     for (const result of stopped) {
       if (result.status === 'rejected') failures.push(result.reason);
     }
@@ -353,7 +463,7 @@ export class ElectronLocalDevelopmentHost {
   hasActiveRuns(): boolean {
     return [...this.runs.values()].some((run) => (
       run.stopped ? !run.stoppedCleanupComplete : !isIdleRetainedRun(run)
-    ));
+    )) || [...this.webDevRuns.values()].some((run) => !run.stopped);
   }
 
   shutdown(): Promise<void> {
@@ -374,14 +484,29 @@ export class ElectronLocalDevelopmentHost {
   }
 
   private async performShutdown(): Promise<void> {
+    this.rejectAllPendingWebApprovals();
+    if (this.webHealthTimer) clearInterval(this.webHealthTimer);
+    this.webHealthTimer = undefined;
     const failures: unknown[] = [];
-    const stopped = await Promise.allSettled([...this.runs.values()].map(async (run) => {
-      // An explicit Stop may already be releasing Runtime metadata. Wait for
-      // that attempt, then apply quit's narrower policy with fresh process
-      // cleanup; its failure is not evidence that owned children survived.
-      if (run.stopPromise) await run.stopPromise.catch(() => undefined);
-      await this.stopRun(run, 'stopped', 'quit-after-process-exit');
-    }));
+    const stopped = await Promise.allSettled([
+      ...[...this.runs.values()].map(async (run) => {
+        // An explicit Stop may already be releasing Runtime metadata. Wait for
+        // that attempt, then apply quit's narrower policy with fresh process
+        // cleanup; its failure is not evidence that owned children survived.
+        if (run.stopPromise) await run.stopPromise.catch(() => undefined);
+        await this.stopRun(run, 'stopped', 'quit-after-process-exit');
+      }),
+      ...[...this.webDevRuns.values()].map(async (run) => {
+        if (run.stopPromise) await run.stopPromise.catch(() => undefined);
+        try {
+          await this.stopWebRun(run);
+        } catch (error) {
+          const code = reason(error);
+          if (!isLocalDevelopmentRuntimeTransportFailure(code)) throw error;
+          process.stderr.write(`[local-development-shutdown] stage=web-run-release code=${code}\n`);
+        }
+      }),
+    ]);
     for (const result of stopped) {
       if (result.status === 'rejected') failures.push(result.reason);
     }
@@ -425,7 +550,53 @@ export class ElectronLocalDevelopmentHost {
         || !String(request.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
         return json(response, { status: 'error', reasonCode: 'local-development-intent-invalid', actionHint: 'use_official_nimi_app_dev_launcher' });
       }
-      const body = await readJsonBody(request);
+      const maxBodyBytes = request.url === '/v1/web/connect'
+        ? LOCAL_DEVELOPMENT_WEB_CONNECT_MAX_BYTES
+        : undefined;
+      const body = await readJsonBody(request, maxBodyBytes);
+      if (request.url === '/v1/web/start') {
+        const value = exact(body, ['appId', 'origin', 'projectRoot', 'schemaVersion']);
+        if (value.schemaVersion !== 1) throw new Error('local-development-intent-invalid');
+        const started = await this.startWebRun(
+          text(value.appId),
+          text(value.projectRoot),
+          parseWebDevOrigin(value.origin),
+        );
+        return json(response, { status: 'ok', ...started });
+      }
+      if (request.url === '/v1/web/status') {
+        const value = exact(body, ['runId', 'schemaVersion']);
+        if (value.schemaVersion !== 1) throw new Error('local-development-intent-invalid');
+        const status = await this.statusWebRun(selector(value.runId, 'dev-run'));
+        return json(response, { status: 'ok', ...status });
+      }
+      if (request.url === '/v1/web/connect') {
+        const value = exact(body, ['expectedAccountId', 'expectedAccountGeneration', 'offerSdp', 'origin', 'runId', 'schemaVersion']);
+        if (value.schemaVersion !== 1) throw new Error('local-development-intent-invalid');
+        const connected = await this.connectWebPeer(
+          selector(value.runId, 'dev-run'),
+          parseWebDevOrigin(value.origin),
+          parseWebDevOfferSdp(value.offerSdp),
+          text(value.expectedAccountId),
+          text(value.expectedAccountGeneration),
+        );
+        return json(response, { status: 'ok', ...connected });
+      }
+      if (request.url === '/v1/web/disconnect') {
+        const value = exact(body, ['connectionIds', 'runId', 'schemaVersion']);
+        if (value.schemaVersion !== 1) throw new Error('local-development-intent-invalid');
+        const disconnected = await this.disconnectWebPeers(
+          selector(value.runId, 'dev-run'),
+          parseWebDevConnectionIds(value.connectionIds),
+        );
+        return json(response, { status: 'ok', ...disconnected });
+      }
+      if (request.url === '/v1/web/stop') {
+        const value = exact(body, ['runId', 'schemaVersion']);
+        if (value.schemaVersion !== 1) throw new Error('local-development-intent-invalid');
+        await this.stopWebRunById(selector(value.runId, 'dev-run'));
+        return json(response, { status: 'ok', stopped: true });
+      }
       if (request.url === '/v1/registrations') {
         const value = exact(body, ['appId', 'projectRoot', 'schemaVersion', 'shell']);
         if (value.schemaVersion !== 1) throw new Error('local-development-intent-invalid');
@@ -468,6 +639,7 @@ export class ElectronLocalDevelopmentHost {
       json(response, {
         status: 'error',
         reasonCode: reason(error),
+        ...(error instanceof LocalDevelopmentWebError && error.message !== error.reasonCode ? { message: error.message } : {}),
         actionHint: 'use_official_nimi_app_dev_launcher',
       });
     }
@@ -489,6 +661,7 @@ export class ElectronLocalDevelopmentHost {
       ))) throw new Error('local-development-registration-selection-required');
       if ([...this.runs.values()].some((run) => !run.stopped
         && run.plan.appId === appId
+        && (run.plan.shell ?? run.status.shell) === shell
         && comparableCanonicalProjectPath(run.plan.projectRoot) === comparableCanonicalProjectPath(projectRoot))) {
         throw new Error('local-development-registration-selection-required');
       }
@@ -534,6 +707,7 @@ export class ElectronLocalDevelopmentHost {
     // the old cleanup or reuse its renderer while it is being terminated.
     for (const candidate of this.runs.values()) {
       if (candidate.plan.appId === plan.appId
+        && (candidate.plan.shell ?? candidate.status.shell) === (plan.shell ?? 'electron')
         && comparableCanonicalProjectPath(candidate.plan.projectRoot) === comparableCanonicalProjectPath(plan.projectRoot)
         && candidate.stopped
         && (!candidate.stoppedCleanupComplete || candidate.pendingEndRunRegistrationHandle)) {
@@ -1685,6 +1859,570 @@ export class ElectronLocalDevelopmentHost {
       failures.push(error);
     }
     if (failures.length > 0) throw new AggregateError(failures, 'local-development-process-cleanup-failed');
+  }
+
+  private async startWebRun(appId: string, projectRoot: string, origin: string): Promise<{
+    readonly runId: string;
+    readonly registrationHandle: string;
+    readonly sourceRevision: number;
+    readonly account: PublicWebDevAccount;
+    readonly app: PublicWebDevAppSummary;
+  }> {
+    if (this.closing) throw new LocalDevelopmentWebError('local-development-owner-closing');
+    await this.requireWebDeveloperMode();
+    const account = await this.readActiveWebAccount();
+    if (!account) throw new LocalDevelopmentWebError('local-development-account-required');
+
+    const supervisorRunId = randomIdentifier();
+    const runId = randomSelector('dev-run');
+    let registration: NimiElectronLocalDevelopmentRegistration;
+    try {
+      registration = await this.control.register({
+        expectedAppId: appId,
+        projectRoot,
+        shell: 'web',
+        supervisorRunId,
+      });
+    } catch (error) {
+      const code = reason(error);
+      if (code === 'local-app-developer-mode-disabled') {
+        await this.stopAllWebRuns();
+        throw new LocalDevelopmentWebError('local-development-developer-mode-disabled', error);
+      }
+      throw error;
+    }
+    if (registration.project.shell !== 'web') {
+      await this.endWebRunBestEffort(registration.registrationHandle, supervisorRunId);
+      throw new LocalDevelopmentWebError('local-development-project-changed');
+    }
+    let capabilityContractRefs: readonly string[];
+    try {
+      capabilityContractRefs = await readElectronCapabilityContractRefs(
+        registration.project.canonicalManifestPath,
+      );
+    } catch (error) {
+      await this.endWebRunBestEffort(registration.registrationHandle, supervisorRunId);
+      if (error instanceof ElectronLocalDevelopmentPlanError) throw error;
+      throw new LocalDevelopmentWebError('local-development-project-changed', error);
+    }
+
+    try {
+      await this.ensureWebApproval({
+        account,
+        registrationHandle: registration.registrationHandle,
+        appId: registration.project.appId,
+        displayName: registration.project.displayName,
+        canonicalProjectRoot: registration.project.canonicalProjectRoot,
+        origin,
+        appAccess: registration.project.appAccess,
+        capabilityContractRefs,
+      });
+      return await this.operationGate.runShared(async () => {
+        if (this.closing) throw new LocalDevelopmentWebError('local-development-owner-closing');
+        await this.requireWebDeveloperMode();
+        await this.requireWebAccount(account.accountId, account.accountGeneration);
+        const current = (await this.control.listRegistrations()).find(row => row.registrationHandle === registration.registrationHandle);
+        if (!current || current.project.sourceGeneration !== registration.project.sourceGeneration
+          || current.project.declarationGeneration !== registration.project.declarationGeneration) {
+          throw new LocalDevelopmentWebError('local-development-project-changed');
+        }
+        const previousRuns = [...this.webDevRuns.values()].filter((candidate) => (
+          !candidate.stopped && candidate.registrationHandle === registration.registrationHandle
+        ));
+        for (const previous of previousRuns) {
+          await this.stopWebRun(previous);
+        }
+
+        const sourceRevision = registration.project.declarationGeneration || 1;
+        const webRun: WebDevRunContext = {
+          runId,
+          supervisorRunId,
+          registrationHandle: registration.registrationHandle,
+          origin,
+          appId: registration.project.appId,
+          displayName: registration.project.displayName,
+          canonicalProjectRoot: registration.project.canonicalProjectRoot,
+          appAccess: [...registration.project.appAccess],
+          capabilityContractRefs: [...capabilityContractRefs],
+          sourceRevision,
+          accountGeneration: account.accountGeneration,
+          startedAtUnixMs: Date.now(),
+          stopping: false,
+          stopped: false,
+        };
+        this.webDevRuns.set(runId, webRun);
+        this.ensureWebRegistrationSelector(registration.registrationHandle);
+        this.touchWebLauncherLease(webRun);
+        this.ensureWebHealthTimer();
+
+        return {
+          runId,
+          registrationHandle: registration.registrationHandle,
+          sourceRevision,
+          account: projectPublicWebDevAccount(account)!,
+          app: {
+            appId: webRun.appId,
+            displayName: webRun.displayName,
+            appAccess: [...webRun.appAccess],
+            capabilityContractRefs: [...webRun.capabilityContractRefs],
+          },
+        };
+      });
+    } catch (error) {
+      await this.endWebRunBestEffort(registration.registrationHandle, supervisorRunId);
+      throw error;
+    }
+  }
+
+  private async statusWebRun(runId: string): Promise<{
+    readonly active: boolean;
+    readonly developerMode: boolean;
+    readonly account: PublicWebDevAccount | null;
+    readonly app?: PublicWebDevAppSummary;
+    readonly sourceRevision?: number;
+    readonly reasonCode: string | null;
+  }> {
+    const [developerMode, account] = await Promise.all([
+      this.readDeveloperModeEnabled(),
+      this.readActiveWebAccount(),
+    ]);
+    const publicAccount = projectPublicWebDevAccount(account);
+    if (developerMode === 'disabled') {
+      this.rejectAllPendingWebApprovals();
+      await this.stopAllWebRuns();
+      return {
+        active: false,
+        developerMode: false,
+        account: publicAccount,
+        reasonCode: 'local-development-developer-mode-disabled',
+      };
+    }
+    const webRun = this.webDevRuns.get(runId);
+    if (!webRun || webRun.stopped) {
+      return {
+        active: false,
+        developerMode: true,
+        account: publicAccount,
+        reasonCode: 'local-development-run-stopped',
+      };
+    }
+    if (webRun.stopping) throw new LocalDevelopmentWebError('local-development-run-stopping');
+    this.touchWebLauncherLease(webRun);
+    if (developerMode === 'unavailable') throw new LocalDevelopmentWebError('local-development-launcher-unavailable');
+    return {
+      active: true,
+      developerMode: true,
+      account: publicAccount,
+      app: {
+        appId: webRun.appId,
+        displayName: webRun.displayName,
+        appAccess: [...webRun.appAccess],
+        capabilityContractRefs: [...webRun.capabilityContractRefs],
+      },
+      sourceRevision: webRun.sourceRevision,
+      reasonCode: account ? null : 'local-development-account-required',
+    };
+  }
+
+  private async connectWebPeer(runId: string, origin: string, offerSdp: string, expectedAccountId: string, expectedAccountGeneration: string): Promise<{
+    readonly connectionId: string;
+    readonly answerSdp: string;
+    readonly expiresAt: string;
+  }> {
+    return this.operationGate.runShared(async () => {
+      if (this.closing) throw new LocalDevelopmentWebError('local-development-owner-closing');
+      const webRun = this.webDevRuns.get(runId);
+      if (!webRun || webRun.stopping) throw new LocalDevelopmentWebError('local-development-run-not-found');
+      if (origin !== webRun.origin) throw new LocalDevelopmentWebError('local-development-origin-invalid');
+      await this.requireWebDeveloperMode();
+      const account = await this.requireWebAccount(expectedAccountId, expectedAccountGeneration);
+      if (!(await this.webApprovalStore.has(account.realmEnvironmentId, account.accountId, webRun.registrationHandle))) {
+        throw new LocalDevelopmentWebError('local-development-approval-required', undefined,
+          'Press Ctrl+C to stop, rerun the same command, and confirm this project in Nimi Home for the current account.');
+      }
+      if (webRun.stopping) throw new LocalDevelopmentWebError('local-development-run-not-found');
+      this.touchWebLauncherLease(webRun);
+      const peerRun = { registrationHandle: webRun.registrationHandle, supervisorRunId: webRun.supervisorRunId };
+      let connected;
+      try {
+        connected = await this.control.connectLocalDevelopmentWebPeer({ ...peerRun, origin, offerSdp });
+      } catch (error) {
+        if (reason(error) === 'local-app-developer-mode-disabled') {
+          this.rejectAllPendingWebApprovals();
+          await this.stopAllWebRuns();
+          throw new LocalDevelopmentWebError('local-development-developer-mode-disabled', error);
+        }
+        throw error;
+      }
+      try {
+        await this.requireWebAccount(expectedAccountId, expectedAccountGeneration);
+        if (webRun.stopping) throw new LocalDevelopmentWebError('local-development-run-not-found');
+      } catch (error) {
+        await this.control.disconnectLocalDevelopmentWebPeers({ ...peerRun, connectionIds: [connected.connectionId] })
+          .catch((failure: unknown) => process.stderr.write(`[local-development] peer disconnect failed: ${reason(failure)}\n`));
+        throw error;
+      }
+      return {
+        connectionId: connected.connectionId,
+        answerSdp: connected.answerSdp,
+        expiresAt: new Date(connected.expiresAtUnixMs).toISOString(),
+      };
+    });
+  }
+
+  private async disconnectWebPeers(runId: string, connectionIds: readonly string[]): Promise<{
+    readonly closedPeers: number;
+  }> {
+    const webRun = this.webDevRuns.get(runId);
+    if (!webRun || webRun.stopped || connectionIds.length === 0) {
+      return { closedPeers: 0 };
+    }
+    const result = await this.control.disconnectLocalDevelopmentWebPeers({
+      registrationHandle: webRun.registrationHandle,
+      supervisorRunId: webRun.supervisorRunId,
+      connectionIds,
+    });
+    return { closedPeers: result.closedPeers };
+  }
+
+  private async stopWebRunById(runId: string): Promise<void> {
+    const webRun = this.webDevRuns.get(runId);
+    if (!webRun) return;
+    await this.stopWebRun(webRun);
+  }
+
+  private async listWebRegistrations(): Promise<PublicWebDevelopmentRegistration[]> {
+    const rows = (await this.control.listRegistrations())
+      .filter((registration) => registration.project.shell === 'web');
+    const currentHandles = new Set(rows.map((registration) => registration.registrationHandle));
+    for (const [selectorValue, handle] of this.webRegistrationSelectors) {
+      if (!currentHandles.has(handle)) this.webRegistrationSelectors.delete(selectorValue);
+    }
+    return Promise.all(rows.map(async (registration): Promise<PublicWebDevelopmentRegistration> => {
+      let capabilityContractRefs: readonly string[] = [];
+      try {
+        capabilityContractRefs = await readElectronCapabilityContractRefs(registration.project.canonicalManifestPath);
+      } catch (error) {
+        if (!(error instanceof ElectronLocalDevelopmentPlanError)) throw error;
+      }
+      const selectorValue = this.ensureWebRegistrationSelector(registration.registrationHandle);
+      return {
+        selector: selectorValue,
+        appId: registration.project.appId,
+        displayName: registration.project.displayName,
+        canonicalProjectRoot: registration.project.canonicalProjectRoot,
+        shell: 'web',
+        appAccess: [...registration.project.appAccess],
+        capabilityContractRefs: [...capabilityContractRefs],
+        sourceGeneration: registration.project.sourceGeneration,
+        declarationGeneration: registration.project.declarationGeneration,
+        registeredAtUnixMs: registration.registeredAtUnixMs,
+        updatedAtUnixMs: registration.updatedAtUnixMs,
+      };
+    }));
+  }
+
+  private async listWebRuns(): Promise<PublicWebDevelopmentRun[]> {
+    await this.listWebRegistrations().catch(() => undefined);
+    const active: PublicWebDevelopmentRun[] = [];
+    for (const webRun of this.webDevRuns.values()) {
+      if (webRun.stopped) continue;
+      const selectorValue = this.ensureWebRegistrationSelector(webRun.registrationHandle);
+      active.push({
+        runId: webRun.runId,
+        selector: selectorValue,
+        appId: webRun.appId,
+        displayName: webRun.displayName,
+        canonicalProjectRoot: webRun.canonicalProjectRoot,
+        origin: webRun.origin,
+        shell: 'web',
+        state: 'running',
+        startedAtUnixMs: webRun.startedAtUnixMs,
+      });
+    }
+    return active;
+  }
+
+  private async stopWebRunCommand(payload: Readonly<Record<string, unknown>>): Promise<{
+    readonly runId: string;
+    readonly stopped: true;
+  }> {
+    const value = exact(payload, ['runId']);
+    const runId = selector(value.runId, 'dev-run');
+    const webRun = this.webDevRuns.get(runId);
+    if (!webRun) throw new Error('local-development-run-not-found');
+    await this.stopWebRun(webRun);
+    return { runId, stopped: true };
+  }
+
+  private async removeWebRegistration(payload: Readonly<Record<string, unknown>>): Promise<{
+    readonly selector: string;
+    readonly removed: true;
+  }> {
+    if (Object.keys(payload).join('|') !== 'selector') throw new Error('local-development-registration-not-found');
+    const selectorValue = selector(payload.selector, 'dev-project');
+    const registrationHandle = this.webRegistrationSelectors.get(selectorValue);
+    if (!registrationHandle) throw new Error('local-development-registration-not-found');
+    for (const pending of [...this.pendingWebApprovals.values()]) {
+      if (pending.registrationHandle === registrationHandle) pending.settle(false);
+    }
+    const matchingRuns = [...this.webDevRuns.values()].filter((run) => (
+      run.registrationHandle === registrationHandle && !run.stopped
+    ));
+    await Promise.all(matchingRuns.map((run) => this.stopWebRun(run)));
+    await this.webApprovalStore.revokeRegistration(registrationHandle);
+    await this.control.removeRegistration(registrationHandle);
+    this.webRegistrationSelectors.delete(selectorValue);
+    return { selector: selectorValue, removed: true };
+  }
+
+  private listPendingWebApprovals(): PublicWebDevelopmentApproval[] {
+    return [...this.pendingWebApprovals.values()].map((entry) => entry.projection);
+  }
+
+  private resolvePendingWebApproval(payload: Readonly<Record<string, unknown>>): {
+    readonly requestId: string;
+    readonly approved: boolean;
+  } {
+    const value = exact(payload, ['approved', 'requestId']);
+    if (typeof value.approved !== 'boolean') throw new Error('local-development-intent-invalid');
+    const requestId = selector(value.requestId, 'dev-web-approval');
+    const pending = this.pendingWebApprovals.get(requestId);
+    if (!pending) throw new Error('local-development-approval-not-found');
+    pending.settle(value.approved);
+    return { requestId, approved: value.approved };
+  }
+
+  private async ensureWebApproval(input: {
+    readonly account: WebDevAccountSummary;
+    readonly registrationHandle: string;
+    readonly appId: string;
+    readonly displayName: string;
+    readonly canonicalProjectRoot: string;
+    readonly origin: string;
+    readonly appAccess: readonly string[];
+    readonly capabilityContractRefs: readonly string[];
+  }): Promise<void> {
+    if (await this.webApprovalStore.has(
+      input.account.realmEnvironmentId,
+      input.account.accountId,
+      input.registrationHandle,
+    )) {
+      return;
+    }
+    const requestId = randomSelector('dev-web-approval');
+    const projection: PublicWebDevelopmentApproval = {
+      requestId,
+      appId: input.appId,
+      displayName: input.displayName,
+      canonicalProjectRoot: input.canonicalProjectRoot,
+      origin: input.origin,
+      appAccess: [...input.appAccess],
+      capabilityContractRefs: [...input.capabilityContractRefs],
+      accountDisplayName: input.account.displayName,
+      createdAtUnixMs: Date.now(),
+    };
+    const approved = await this.requestWebApproval({
+      projection,
+      realmEnvironmentId: input.account.realmEnvironmentId,
+      accountId: input.account.accountId,
+      accountGeneration: input.account.accountGeneration,
+      registrationHandle: input.registrationHandle,
+    });
+    if (this.closing) throw new LocalDevelopmentWebError('local-development-owner-closing');
+    await this.requireWebDeveloperMode();
+    const currentAccount = await this.readActiveWebAccount();
+    if (!currentAccount
+      || currentAccount.realmEnvironmentId !== input.account.realmEnvironmentId
+      || currentAccount.accountId !== input.account.accountId
+      || currentAccount.accountGeneration !== input.account.accountGeneration) {
+      throw new LocalDevelopmentWebError('local-development-account-required');
+    }
+    if (!approved) throw new LocalDevelopmentWebError('local-development-consent-denied');
+    await this.webApprovalStore.approve(
+      input.account.realmEnvironmentId,
+      input.account.accountId,
+      input.registrationHandle,
+    );
+  }
+
+  private requestWebApproval(input: {
+    readonly projection: PublicWebDevelopmentApproval;
+    readonly realmEnvironmentId: string;
+    readonly accountId: string;
+    readonly accountGeneration: string;
+    readonly registrationHandle: string;
+  }): Promise<boolean> {
+    if (this.webHostDeps.confirmWebDevelopment) {
+      return Promise.resolve(this.webHostDeps.confirmWebDevelopment(input.projection)).catch(() => false);
+    }
+    const timeoutMs = this.webHostDeps.webApprovalTimeoutMs ?? WEB_APPROVAL_TIMEOUT_MS;
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => settle(false), timeoutMs);
+      const settle = (approved: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        this.pendingWebApprovals.delete(input.projection.requestId);
+        resolve(approved);
+      };
+      this.pendingWebApprovals.set(input.projection.requestId, {
+        projection: input.projection,
+        realmEnvironmentId: input.realmEnvironmentId,
+        accountId: input.accountId,
+        accountGeneration: input.accountGeneration,
+        registrationHandle: input.registrationHandle,
+        settle,
+      });
+      void this.webHostDeps.focusHomeWindow?.().catch(() => undefined);
+    });
+  }
+
+  private rejectAllPendingWebApprovals(): void {
+    for (const pending of [...this.pendingWebApprovals.values()]) {
+      pending.settle(false);
+    }
+  }
+
+  private ensureWebRegistrationSelector(registrationHandle: string): string {
+    let selectorValue = [...this.webRegistrationSelectors]
+      .find(([, handle]) => handle === registrationHandle)?.[0];
+    selectorValue ??= randomSelector('dev-project');
+    this.webRegistrationSelectors.set(selectorValue, registrationHandle);
+    return selectorValue;
+  }
+
+  private touchWebLauncherLease(webRun: WebDevRunContext): void {
+    if (webRun.stopping) return;
+    if (webRun.launcherLeaseTimer) clearTimeout(webRun.launcherLeaseTimer);
+    const leaseMs = this.webHostDeps.webLauncherLeaseMs ?? WEB_LAUNCHER_LEASE_MS;
+    webRun.launcherLeaseTimer = setTimeout(() => {
+      webRun.launcherLeaseTimer = undefined;
+      if (webRun.stopping) return;
+      void this.stopWebRun(webRun).catch(() => undefined);
+    }, leaseMs);
+  }
+
+  private clearWebLauncherLease(webRun: WebDevRunContext): void {
+    if (webRun.launcherLeaseTimer) clearTimeout(webRun.launcherLeaseTimer);
+    webRun.launcherLeaseTimer = undefined;
+  }
+
+  private ensureWebHealthTimer(): void {
+    if (this.webHealthTimer || this.closing || this.webDevRuns.size === 0) return;
+    this.webHealthTimer = setInterval(() => {
+      if (this.webHealthRefreshing || this.closing) return;
+      this.webHealthRefreshing = true;
+      void this.refreshWebRunsHealth().finally(() => {
+        this.webHealthRefreshing = false;
+        this.clearWebHealthTimerIfIdle();
+      });
+    }, HEALTH_MS);
+  }
+
+  private clearWebHealthTimerIfIdle(): void {
+    if (this.webDevRuns.size === 0 && this.webHealthTimer) {
+      clearInterval(this.webHealthTimer);
+      this.webHealthTimer = undefined;
+    }
+  }
+
+  private async refreshWebRunsHealth(): Promise<void> {
+    if (this.webDevRuns.size === 0) return;
+    const mode = await this.readDeveloperModeEnabled();
+    if (mode === 'unavailable') return;
+    if (mode === 'disabled') {
+      this.rejectAllPendingWebApprovals();
+      await this.stopAllWebRuns();
+      return;
+    }
+    let activeHandles: Set<string>;
+    try {
+      activeHandles = new Set(
+        (await this.control.listRegistrations())
+          .filter((registration) => registration.project.shell === 'web')
+          .map((registration) => registration.registrationHandle),
+      );
+    } catch (error) {
+      if (reason(error) === 'local-app-developer-mode-disabled') {
+        this.rejectAllPendingWebApprovals();
+        await this.stopAllWebRuns();
+      }
+      return;
+    }
+    const staleRuns = [...this.webDevRuns.values()].filter((run) => (
+      !run.stopped && !activeHandles.has(run.registrationHandle)
+    ));
+    await Promise.allSettled(staleRuns.map((run) => this.stopWebRun(run)));
+  }
+
+  private stopWebRun(webRun: WebDevRunContext): Promise<void> {
+    if (webRun.stopPromise) return webRun.stopPromise;
+    if (webRun.stopped) return Promise.resolve();
+    webRun.stopping = true;
+    this.clearWebLauncherLease(webRun);
+    const stopping = (async () => {
+      try {
+        await this.endRunWithTransportRetry(webRun.registrationHandle, webRun.supervisorRunId);
+      } catch (error) {
+        const code = reason(error);
+        if (code !== 'local-app-developer-mode-disabled' && code !== 'local-development-registration-not-found') throw error;
+      }
+      webRun.stopped = true;
+      this.webDevRuns.delete(webRun.runId);
+      this.clearWebHealthTimerIfIdle();
+    })().finally(() => {
+      if (webRun.stopPromise === stopping) webRun.stopPromise = undefined;
+    });
+    webRun.stopPromise = stopping;
+    return stopping;
+  }
+
+  private async stopAllWebRuns(): Promise<void> {
+    const runs = [...this.webDevRuns.values()];
+    if (runs.length === 0) return;
+    await Promise.allSettled(runs.map((run) => this.stopWebRun(run)));
+  }
+
+  private async endWebRunBestEffort(registrationHandle: string, supervisorRunId: string): Promise<void> {
+    await this.endRunWithTransportRetry(registrationHandle, supervisorRunId).catch(() => undefined);
+  }
+
+  private async readDeveloperModeEnabled(): Promise<'enabled' | 'disabled' | 'unavailable'> {
+    try {
+      const status = await this.webHostDeps.readDeveloperModeStatus?.();
+      return status?.state ?? 'unavailable';
+    } catch {
+      return 'unavailable';
+    }
+  }
+
+  private async requireWebDeveloperMode(): Promise<void> {
+    const mode = await this.readDeveloperModeEnabled();
+    if (mode === 'unavailable') throw new LocalDevelopmentWebError('local-development-launcher-unavailable');
+    if (mode === 'disabled') {
+      this.rejectAllPendingWebApprovals();
+      await this.stopAllWebRuns();
+      throw new LocalDevelopmentWebError('local-development-developer-mode-disabled');
+    }
+  }
+
+  private async requireWebAccount(id: string, generation: string): Promise<WebDevAccountSummary> {
+    const account = await this.readActiveWebAccount();
+    if (!account || account.accountId !== id || account.accountGeneration !== generation) {
+      throw new LocalDevelopmentWebError('local-development-account-required');
+    }
+    return account;
+  }
+
+  private async readActiveWebAccount(): Promise<WebDevAccountSummary | null> {
+    if (!this.webHostDeps.readAccountSessionStatus) return null;
+    try {
+      return extractActiveWebDevAccount(await this.webHostDeps.readAccountSessionStatus());
+    } catch (error) {
+      throw new LocalDevelopmentWebError('local-development-launcher-unavailable', error);
+    }
   }
 
 }

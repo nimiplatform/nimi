@@ -259,26 +259,50 @@ export async function packApp(cwd, options = {}) {
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.scaffold-web-carrier
 // @nimi-authority: rule.nimi.platform.app-ecosystem.mobile-development-entry
+// @nimi-authority: rule.nimi.platform.remote-clients.local-web-development
 export async function runAppDevelopment(cwd, options = {}) {
   const root = path.resolve(cwd, options.dir || '.');
   if (!existsSync(path.join(root, 'nimi.app.yaml'))) throw new Error('nimi.app.yaml is required for App development.');
   const manifest = parseYaml(readFileSync(path.join(root, 'nimi.app.yaml'), 'utf8'));
   const platform = options.platform || manifest.platform || 'desktop';
   if (!['desktop', 'web', 'mobile'].includes(platform)) throw new Error(`Unsupported App development platform: ${platform}`);
-  if (platform === 'desktop') return runDevShell(cwd, options);
+  if (platform === 'desktop') {
+    if (options.port !== undefined && options.port !== '') {
+      throw new Error('--port applies only to local Web development; use --cdp-port for Electron CDP.');
+    }
+    return runDevShell(cwd, options);
+  }
   if (options.shell || options.cdpPort !== undefined || options.noCdp || options.resume || options.newRegistration || options.listRegistrations) {
     throw new Error('Desktop shell, registration and CDP launch options do not apply to remote Web or Mobile dev.');
   }
   const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
-  const selectedRealm = resolveDevelopmentRealm(options.realm || undefined);
-  const environment = { ...process.env, ...developmentRealmEnvironment(selectedRealm) };
   if (platform === 'mobile') {
+    if (options.port !== undefined && options.port !== '') {
+      throw new Error('--port applies only to local Web development.');
+    }
+    const selectedRealm = resolveDevelopmentRealm(options.realm || undefined);
+    const environment = { ...process.env, ...developmentRealmEnvironment(selectedRealm) };
     const mobile = readMobileDevelopment(manifest, pkg);
     process.stdout.write('[nimi-app] Running the App-owned mobile command; native source admission and verified OS callback remain required.\n');
     const result = await runAppCommand(root, mobile.command, { env: environment });
     if (result.status !== 0) throw new Error(`Mobile development command exited with ${result.status}: ${result.stderr}`);
     return;
   }
+  if (!options.realm) {
+    const { runLocalWebDevelopment } = await import('./web-local-dev.mjs');
+    return runLocalWebDevelopment({ root, manifest, pkg, options });
+  }
+  if (options.port !== undefined && options.port !== '') {
+    throw new Error('--port applies only to local WebRTC Web development (without --realm).');
+  }
+  const selectedRealm = resolveDevelopmentRealm(options.realm);
+  const environment = { ...process.env, ...developmentRealmEnvironment(selectedRealm) };
+  delete environment.NIMI_WEB_LOCAL_DEV;
+  delete environment.NIMI_WEB_LOCAL_DEV_PORT;
+  delete environment.NIMI_WEB_LOCAL_DEV_RUN_ID;
+  delete environment.NIMI_WEB_LOCAL_DEV_REGISTRATION_HANDLE;
+  delete environment.NIMI_WEB_LOCAL_DEV_APP_META;
+  delete environment.NIMI_WEB_LOCAL_DEV_PRESENCE_PATH;
   const web = readWebDevelopment(manifest, { realm: selectedRealm.name, env: environment });
   if (!pkg.scripts?.[web.script] || /\bnimi-app\s+dev\b/u.test(pkg.scripts[web.script])) throw new Error('Web dev requires a real, non-recursive App-owned renderer script.');
   process.stdout.write(`[nimi-app] Web source: ${web.site.origin}; official sign-in and first Home source confirmation are required.\n`);

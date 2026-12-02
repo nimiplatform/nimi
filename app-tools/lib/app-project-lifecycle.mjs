@@ -1,7 +1,7 @@
 import { assertDesktopHostSupport } from './app-host-support.mjs';
 import { validateManifestDesktop } from './desktop-window.mjs';
 import { hostedWebIdentity, isAppId } from './app-identifiers.mjs';
-import { readWebDevelopment } from './web-development.mjs';
+import { readLocalWebDevelopment, readWebDevelopment } from './web-development.mjs';
 import { readAppInfo } from './app-info.mjs';
 import { CANONICAL_CAPABILITY_IDS } from './canonical-capability-ids.generated.mjs';
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-018c
@@ -154,7 +154,14 @@ function readSubmittedManifest(targetDir, sources) {
   const platform = document.platform || 'desktop';
   if (!['desktop', 'web'].includes(platform)) throw new Error('Unsupported App platform.');
   const hosted = Object.hasOwn(document, 'public_slug') ? hostedWebIdentity(appId, document.public_slug) : null;
-  const rendererOrigin = platform === 'web' ? (hosted?.origin ?? readWebDevelopment(document).site.origin) : document?.local_development?.electron?.renderer_origin;
+  const hasOfficialWebSource = Boolean(
+    document?.local_development?.web?.origin
+    || document?.local_development?.web?.redirect_uri
+    || document?.local_development?.web?.client_id,
+  );
+  const rendererOrigin = platform === 'web'
+    ? (hosted?.origin ?? (hasOfficialWebSource ? readWebDevelopment(document).site.origin : readLocalWebDevelopment(document, { root: targetDir }).site.origin))
+    : document?.local_development?.electron?.renderer_origin;
   let parsedOrigin;
   try {
     parsedOrigin = new URL(rendererOrigin);

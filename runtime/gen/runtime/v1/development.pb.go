@@ -28,6 +28,7 @@ const (
 	LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_UNSPECIFIED LocalDevelopmentShellKind = 0
 	LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON    LocalDevelopmentShellKind = 1
 	LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_TAURI       LocalDevelopmentShellKind = 2
+	LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB         LocalDevelopmentShellKind = 3
 )
 
 // Enum value maps for LocalDevelopmentShellKind.
@@ -36,11 +37,13 @@ var (
 		0: "LOCAL_DEVELOPMENT_SHELL_KIND_UNSPECIFIED",
 		1: "LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON",
 		2: "LOCAL_DEVELOPMENT_SHELL_KIND_TAURI",
+		3: "LOCAL_DEVELOPMENT_SHELL_KIND_WEB",
 	}
 	LocalDevelopmentShellKind_value = map[string]int32{
 		"LOCAL_DEVELOPMENT_SHELL_KIND_UNSPECIFIED": 0,
 		"LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON":    1,
 		"LOCAL_DEVELOPMENT_SHELL_KIND_TAURI":       2,
+		"LOCAL_DEVELOPMENT_SHELL_KIND_WEB":         3,
 	}
 )
 
@@ -1019,6 +1022,254 @@ func (x *GetLocalDevelopmentRunAccessResponse) GetExecutionScopeRef() string {
 	return ""
 }
 
+type ConnectLocalDevelopmentWebPeerRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	RegistrationHandle []byte                 `protobuf:"bytes,1,opt,name=registration_handle,json=registrationHandle,proto3" json:"registration_handle,omitempty"`
+	SupervisorRunId    []byte                 `protobuf:"bytes,2,opt,name=supervisor_run_id,json=supervisorRunId,proto3" json:"supervisor_run_id,omitempty"`
+	Origin             string                 `protobuf:"bytes,3,opt,name=origin,proto3" json:"origin,omitempty"`
+	OfferSdp           string                 `protobuf:"bytes,4,opt,name=offer_sdp,json=offerSdp,proto3" json:"offer_sdp,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *ConnectLocalDevelopmentWebPeerRequest) Reset() {
+	*x = ConnectLocalDevelopmentWebPeerRequest{}
+	mi := &file_runtime_v1_development_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConnectLocalDevelopmentWebPeerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConnectLocalDevelopmentWebPeerRequest) ProtoMessage() {}
+
+func (x *ConnectLocalDevelopmentWebPeerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_development_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConnectLocalDevelopmentWebPeerRequest.ProtoReflect.Descriptor instead.
+func (*ConnectLocalDevelopmentWebPeerRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_development_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *ConnectLocalDevelopmentWebPeerRequest) GetRegistrationHandle() []byte {
+	if x != nil {
+		return x.RegistrationHandle
+	}
+	return nil
+}
+
+func (x *ConnectLocalDevelopmentWebPeerRequest) GetSupervisorRunId() []byte {
+	if x != nil {
+		return x.SupervisorRunId
+	}
+	return nil
+}
+
+func (x *ConnectLocalDevelopmentWebPeerRequest) GetOrigin() string {
+	if x != nil {
+		return x.Origin
+	}
+	return ""
+}
+
+func (x *ConnectLocalDevelopmentWebPeerRequest) GetOfferSdp() string {
+	if x != nil {
+		return x.OfferSdp
+	}
+	return ""
+}
+
+type ConnectLocalDevelopmentWebPeerResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ConnectionId  string                 `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
+	AnswerSdp     string                 `protobuf:"bytes,2,opt,name=answer_sdp,json=answerSdp,proto3" json:"answer_sdp,omitempty"`
+	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	ReasonCode    ReasonCode             `protobuf:"varint,4,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ConnectLocalDevelopmentWebPeerResponse) Reset() {
+	*x = ConnectLocalDevelopmentWebPeerResponse{}
+	mi := &file_runtime_v1_development_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConnectLocalDevelopmentWebPeerResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConnectLocalDevelopmentWebPeerResponse) ProtoMessage() {}
+
+func (x *ConnectLocalDevelopmentWebPeerResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_development_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConnectLocalDevelopmentWebPeerResponse.ProtoReflect.Descriptor instead.
+func (*ConnectLocalDevelopmentWebPeerResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_development_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ConnectLocalDevelopmentWebPeerResponse) GetConnectionId() string {
+	if x != nil {
+		return x.ConnectionId
+	}
+	return ""
+}
+
+func (x *ConnectLocalDevelopmentWebPeerResponse) GetAnswerSdp() string {
+	if x != nil {
+		return x.AnswerSdp
+	}
+	return ""
+}
+
+func (x *ConnectLocalDevelopmentWebPeerResponse) GetExpiresAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ExpiresAt
+	}
+	return nil
+}
+
+func (x *ConnectLocalDevelopmentWebPeerResponse) GetReasonCode() ReasonCode {
+	if x != nil {
+		return x.ReasonCode
+	}
+	return ReasonCode_REASON_CODE_UNSPECIFIED
+}
+
+type DisconnectLocalDevelopmentWebPeersRequest struct {
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	RegistrationHandle []byte                 `protobuf:"bytes,1,opt,name=registration_handle,json=registrationHandle,proto3" json:"registration_handle,omitempty"`
+	SupervisorRunId    []byte                 `protobuf:"bytes,2,opt,name=supervisor_run_id,json=supervisorRunId,proto3" json:"supervisor_run_id,omitempty"`
+	ConnectionIds      []string               `protobuf:"bytes,3,rep,name=connection_ids,json=connectionIds,proto3" json:"connection_ids,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
+}
+
+func (x *DisconnectLocalDevelopmentWebPeersRequest) Reset() {
+	*x = DisconnectLocalDevelopmentWebPeersRequest{}
+	mi := &file_runtime_v1_development_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DisconnectLocalDevelopmentWebPeersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DisconnectLocalDevelopmentWebPeersRequest) ProtoMessage() {}
+
+func (x *DisconnectLocalDevelopmentWebPeersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_development_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DisconnectLocalDevelopmentWebPeersRequest.ProtoReflect.Descriptor instead.
+func (*DisconnectLocalDevelopmentWebPeersRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_development_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *DisconnectLocalDevelopmentWebPeersRequest) GetRegistrationHandle() []byte {
+	if x != nil {
+		return x.RegistrationHandle
+	}
+	return nil
+}
+
+func (x *DisconnectLocalDevelopmentWebPeersRequest) GetSupervisorRunId() []byte {
+	if x != nil {
+		return x.SupervisorRunId
+	}
+	return nil
+}
+
+func (x *DisconnectLocalDevelopmentWebPeersRequest) GetConnectionIds() []string {
+	if x != nil {
+		return x.ConnectionIds
+	}
+	return nil
+}
+
+type DisconnectLocalDevelopmentWebPeersResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ClosedPeers   uint32                 `protobuf:"varint,1,opt,name=closed_peers,json=closedPeers,proto3" json:"closed_peers,omitempty"`
+	ReasonCode    ReasonCode             `protobuf:"varint,2,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DisconnectLocalDevelopmentWebPeersResponse) Reset() {
+	*x = DisconnectLocalDevelopmentWebPeersResponse{}
+	mi := &file_runtime_v1_development_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DisconnectLocalDevelopmentWebPeersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DisconnectLocalDevelopmentWebPeersResponse) ProtoMessage() {}
+
+func (x *DisconnectLocalDevelopmentWebPeersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_development_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DisconnectLocalDevelopmentWebPeersResponse.ProtoReflect.Descriptor instead.
+func (*DisconnectLocalDevelopmentWebPeersResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_development_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *DisconnectLocalDevelopmentWebPeersResponse) GetClosedPeers() uint32 {
+	if x != nil {
+		return x.ClosedPeers
+	}
+	return 0
+}
+
+func (x *DisconnectLocalDevelopmentWebPeersResponse) GetReasonCode() ReasonCode {
+	if x != nil {
+		return x.ReasonCode
+	}
+	return ReasonCode_REASON_CODE_UNSPECIFIED
+}
+
 var File_runtime_v1_development_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_development_proto_rawDesc = "" +
@@ -1093,16 +1344,39 @@ const file_runtime_v1_development_proto_rawDesc = "" +
 	"\tavailable\x18\x01 \x01(\bR\tavailable\x12<\n" +
 	"\vreason_code\x18\x02 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
 	"reasonCode\x12.\n" +
-	"\x13execution_scope_ref\x18\x03 \x01(\tR\x11executionScopeRef*\x9c\x01\n" +
+	"\x13execution_scope_ref\x18\x03 \x01(\tR\x11executionScopeRef\"\xb9\x01\n" +
+	"%ConnectLocalDevelopmentWebPeerRequest\x12/\n" +
+	"\x13registration_handle\x18\x01 \x01(\fR\x12registrationHandle\x12*\n" +
+	"\x11supervisor_run_id\x18\x02 \x01(\fR\x0fsupervisorRunId\x12\x16\n" +
+	"\x06origin\x18\x03 \x01(\tR\x06origin\x12\x1b\n" +
+	"\toffer_sdp\x18\x04 \x01(\tR\bofferSdp\"\xe5\x01\n" +
+	"&ConnectLocalDevelopmentWebPeerResponse\x12#\n" +
+	"\rconnection_id\x18\x01 \x01(\tR\fconnectionId\x12\x1d\n" +
+	"\n" +
+	"answer_sdp\x18\x02 \x01(\tR\tanswerSdp\x129\n" +
+	"\n" +
+	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12<\n" +
+	"\vreason_code\x18\x04 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
+	"reasonCode\"\xaf\x01\n" +
+	")DisconnectLocalDevelopmentWebPeersRequest\x12/\n" +
+	"\x13registration_handle\x18\x01 \x01(\fR\x12registrationHandle\x12*\n" +
+	"\x11supervisor_run_id\x18\x02 \x01(\fR\x0fsupervisorRunId\x12%\n" +
+	"\x0econnection_ids\x18\x03 \x03(\tR\rconnectionIds\"\x8d\x01\n" +
+	"*DisconnectLocalDevelopmentWebPeersResponse\x12!\n" +
+	"\fclosed_peers\x18\x01 \x01(\rR\vclosedPeers\x12<\n" +
+	"\vreason_code\x18\x02 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
+	"reasonCode*\xc2\x01\n" +
 	"\x19LocalDevelopmentShellKind\x12,\n" +
 	"(LOCAL_DEVELOPMENT_SHELL_KIND_UNSPECIFIED\x10\x00\x12)\n" +
 	"%LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON\x10\x01\x12&\n" +
-	"\"LOCAL_DEVELOPMENT_SHELL_KIND_TAURI\x10\x02*\xa5\x01\n" +
+	"\"LOCAL_DEVELOPMENT_SHELL_KIND_TAURI\x10\x02\x12$\n" +
+	" LOCAL_DEVELOPMENT_SHELL_KIND_WEB\x10\x03*\xa5\x01\n" +
 	"\x12DeveloperModeState\x12$\n" +
 	" DEVELOPER_MODE_STATE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dDEVELOPER_MODE_STATE_DISABLED\x10\x01\x12 \n" +
 	"\x1cDEVELOPER_MODE_STATE_ENABLED\x10\x02\x12$\n" +
-	" DEVELOPER_MODE_STATE_UNAVAILABLE\x10\x032\xdc\a\n" +
+	" DEVELOPER_MODE_STATE_UNAVAILABLE\x10\x032\x90\n" +
+	"\n" +
 	"\x19RuntimeDevelopmentService\x12y\n" +
 	"\x16GetDeveloperModeStatus\x12..nimi.runtime.v1.GetDeveloperModeStatusRequest\x1a/.nimi.runtime.v1.GetDeveloperModeStatusResponse\x12g\n" +
 	"\x10SetDeveloperMode\x12(.nimi.runtime.v1.SetDeveloperModeRequest\x1a).nimi.runtime.v1.SetDeveloperModeResponse\x12\x94\x01\n" +
@@ -1110,7 +1384,9 @@ const file_runtime_v1_development_proto_rawDesc = "" +
 	"!ListLocalDevelopmentRegistrations\x129.nimi.runtime.v1.ListLocalDevelopmentRegistrationsRequest\x1a:.nimi.runtime.v1.ListLocalDevelopmentRegistrationsResponse\x12\x9d\x01\n" +
 	"\"RemoveLocalDevelopmentRegistration\x12:.nimi.runtime.v1.RemoveLocalDevelopmentRegistrationRequest\x1a;.nimi.runtime.v1.RemoveLocalDevelopmentRegistrationResponse\x12y\n" +
 	"\x16EndLocalDevelopmentRun\x12..nimi.runtime.v1.EndLocalDevelopmentRunRequest\x1a/.nimi.runtime.v1.EndLocalDevelopmentRunResponse\x12\x8b\x01\n" +
-	"\x1cGetLocalDevelopmentRunAccess\x124.nimi.runtime.v1.GetLocalDevelopmentRunAccessRequest\x1a5.nimi.runtime.v1.GetLocalDevelopmentRunAccessResponseB?Z=github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1b\x06proto3"
+	"\x1cGetLocalDevelopmentRunAccess\x124.nimi.runtime.v1.GetLocalDevelopmentRunAccessRequest\x1a5.nimi.runtime.v1.GetLocalDevelopmentRunAccessResponse\x12\x91\x01\n" +
+	"\x1eConnectLocalDevelopmentWebPeer\x126.nimi.runtime.v1.ConnectLocalDevelopmentWebPeerRequest\x1a7.nimi.runtime.v1.ConnectLocalDevelopmentWebPeerResponse\x12\x9d\x01\n" +
+	"\"DisconnectLocalDevelopmentWebPeers\x12:.nimi.runtime.v1.DisconnectLocalDevelopmentWebPeersRequest\x1a;.nimi.runtime.v1.DisconnectLocalDevelopmentWebPeersResponseB?Z=github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1b\x06proto3"
 
 var (
 	file_runtime_v1_development_proto_rawDescOnce sync.Once
@@ -1125,7 +1401,7 @@ func file_runtime_v1_development_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_development_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_runtime_v1_development_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_runtime_v1_development_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_runtime_v1_development_proto_goTypes = []any{
 	(LocalDevelopmentShellKind)(0),                     // 0: nimi.runtime.v1.LocalDevelopmentShellKind
 	(DeveloperModeState)(0),                            // 1: nimi.runtime.v1.DeveloperModeState
@@ -1145,46 +1421,57 @@ var file_runtime_v1_development_proto_goTypes = []any{
 	(*EndLocalDevelopmentRunResponse)(nil),             // 15: nimi.runtime.v1.EndLocalDevelopmentRunResponse
 	(*GetLocalDevelopmentRunAccessRequest)(nil),        // 16: nimi.runtime.v1.GetLocalDevelopmentRunAccessRequest
 	(*GetLocalDevelopmentRunAccessResponse)(nil),       // 17: nimi.runtime.v1.GetLocalDevelopmentRunAccessResponse
-	(ReasonCode)(0),               // 18: nimi.runtime.v1.ReasonCode
-	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
+	(*ConnectLocalDevelopmentWebPeerRequest)(nil),      // 18: nimi.runtime.v1.ConnectLocalDevelopmentWebPeerRequest
+	(*ConnectLocalDevelopmentWebPeerResponse)(nil),     // 19: nimi.runtime.v1.ConnectLocalDevelopmentWebPeerResponse
+	(*DisconnectLocalDevelopmentWebPeersRequest)(nil),  // 20: nimi.runtime.v1.DisconnectLocalDevelopmentWebPeersRequest
+	(*DisconnectLocalDevelopmentWebPeersResponse)(nil), // 21: nimi.runtime.v1.DisconnectLocalDevelopmentWebPeersResponse
+	(ReasonCode)(0),               // 22: nimi.runtime.v1.ReasonCode
+	(*timestamppb.Timestamp)(nil), // 23: google.protobuf.Timestamp
 }
 var file_runtime_v1_development_proto_depIdxs = []int32{
 	1,  // 0: nimi.runtime.v1.GetDeveloperModeStatusResponse.state:type_name -> nimi.runtime.v1.DeveloperModeState
-	18, // 1: nimi.runtime.v1.GetDeveloperModeStatusResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	22, // 1: nimi.runtime.v1.GetDeveloperModeStatusResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	1,  // 2: nimi.runtime.v1.SetDeveloperModeResponse.state:type_name -> nimi.runtime.v1.DeveloperModeState
-	18, // 3: nimi.runtime.v1.SetDeveloperModeResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	22, // 3: nimi.runtime.v1.SetDeveloperModeResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	0,  // 4: nimi.runtime.v1.LocalDevelopmentProjectProjection.shell_kind:type_name -> nimi.runtime.v1.LocalDevelopmentShellKind
 	6,  // 5: nimi.runtime.v1.LocalDevelopmentRegistrationProjection.project:type_name -> nimi.runtime.v1.LocalDevelopmentProjectProjection
-	19, // 6: nimi.runtime.v1.LocalDevelopmentRegistrationProjection.registered_at:type_name -> google.protobuf.Timestamp
-	19, // 7: nimi.runtime.v1.LocalDevelopmentRegistrationProjection.updated_at:type_name -> google.protobuf.Timestamp
-	18, // 8: nimi.runtime.v1.LocalDevelopmentRegistrationProjection.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	23, // 6: nimi.runtime.v1.LocalDevelopmentRegistrationProjection.registered_at:type_name -> google.protobuf.Timestamp
+	23, // 7: nimi.runtime.v1.LocalDevelopmentRegistrationProjection.updated_at:type_name -> google.protobuf.Timestamp
+	22, // 8: nimi.runtime.v1.LocalDevelopmentRegistrationProjection.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	0,  // 9: nimi.runtime.v1.RegisterLocalDevelopmentProjectRequest.shell_kind:type_name -> nimi.runtime.v1.LocalDevelopmentShellKind
 	7,  // 10: nimi.runtime.v1.RegisterLocalDevelopmentProjectResponse.registration:type_name -> nimi.runtime.v1.LocalDevelopmentRegistrationProjection
-	18, // 11: nimi.runtime.v1.RegisterLocalDevelopmentProjectResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	22, // 11: nimi.runtime.v1.RegisterLocalDevelopmentProjectResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	7,  // 12: nimi.runtime.v1.ListLocalDevelopmentRegistrationsResponse.registrations:type_name -> nimi.runtime.v1.LocalDevelopmentRegistrationProjection
-	18, // 13: nimi.runtime.v1.ListLocalDevelopmentRegistrationsResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	18, // 14: nimi.runtime.v1.RemoveLocalDevelopmentRegistrationResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	18, // 15: nimi.runtime.v1.EndLocalDevelopmentRunResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	18, // 16: nimi.runtime.v1.GetLocalDevelopmentRunAccessResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	2,  // 17: nimi.runtime.v1.RuntimeDevelopmentService.GetDeveloperModeStatus:input_type -> nimi.runtime.v1.GetDeveloperModeStatusRequest
-	4,  // 18: nimi.runtime.v1.RuntimeDevelopmentService.SetDeveloperMode:input_type -> nimi.runtime.v1.SetDeveloperModeRequest
-	8,  // 19: nimi.runtime.v1.RuntimeDevelopmentService.RegisterLocalDevelopmentProject:input_type -> nimi.runtime.v1.RegisterLocalDevelopmentProjectRequest
-	10, // 20: nimi.runtime.v1.RuntimeDevelopmentService.ListLocalDevelopmentRegistrations:input_type -> nimi.runtime.v1.ListLocalDevelopmentRegistrationsRequest
-	12, // 21: nimi.runtime.v1.RuntimeDevelopmentService.RemoveLocalDevelopmentRegistration:input_type -> nimi.runtime.v1.RemoveLocalDevelopmentRegistrationRequest
-	14, // 22: nimi.runtime.v1.RuntimeDevelopmentService.EndLocalDevelopmentRun:input_type -> nimi.runtime.v1.EndLocalDevelopmentRunRequest
-	16, // 23: nimi.runtime.v1.RuntimeDevelopmentService.GetLocalDevelopmentRunAccess:input_type -> nimi.runtime.v1.GetLocalDevelopmentRunAccessRequest
-	3,  // 24: nimi.runtime.v1.RuntimeDevelopmentService.GetDeveloperModeStatus:output_type -> nimi.runtime.v1.GetDeveloperModeStatusResponse
-	5,  // 25: nimi.runtime.v1.RuntimeDevelopmentService.SetDeveloperMode:output_type -> nimi.runtime.v1.SetDeveloperModeResponse
-	9,  // 26: nimi.runtime.v1.RuntimeDevelopmentService.RegisterLocalDevelopmentProject:output_type -> nimi.runtime.v1.RegisterLocalDevelopmentProjectResponse
-	11, // 27: nimi.runtime.v1.RuntimeDevelopmentService.ListLocalDevelopmentRegistrations:output_type -> nimi.runtime.v1.ListLocalDevelopmentRegistrationsResponse
-	13, // 28: nimi.runtime.v1.RuntimeDevelopmentService.RemoveLocalDevelopmentRegistration:output_type -> nimi.runtime.v1.RemoveLocalDevelopmentRegistrationResponse
-	15, // 29: nimi.runtime.v1.RuntimeDevelopmentService.EndLocalDevelopmentRun:output_type -> nimi.runtime.v1.EndLocalDevelopmentRunResponse
-	17, // 30: nimi.runtime.v1.RuntimeDevelopmentService.GetLocalDevelopmentRunAccess:output_type -> nimi.runtime.v1.GetLocalDevelopmentRunAccessResponse
-	24, // [24:31] is the sub-list for method output_type
-	17, // [17:24] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	22, // 13: nimi.runtime.v1.ListLocalDevelopmentRegistrationsResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	22, // 14: nimi.runtime.v1.RemoveLocalDevelopmentRegistrationResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	22, // 15: nimi.runtime.v1.EndLocalDevelopmentRunResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	22, // 16: nimi.runtime.v1.GetLocalDevelopmentRunAccessResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	23, // 17: nimi.runtime.v1.ConnectLocalDevelopmentWebPeerResponse.expires_at:type_name -> google.protobuf.Timestamp
+	22, // 18: nimi.runtime.v1.ConnectLocalDevelopmentWebPeerResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	22, // 19: nimi.runtime.v1.DisconnectLocalDevelopmentWebPeersResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	2,  // 20: nimi.runtime.v1.RuntimeDevelopmentService.GetDeveloperModeStatus:input_type -> nimi.runtime.v1.GetDeveloperModeStatusRequest
+	4,  // 21: nimi.runtime.v1.RuntimeDevelopmentService.SetDeveloperMode:input_type -> nimi.runtime.v1.SetDeveloperModeRequest
+	8,  // 22: nimi.runtime.v1.RuntimeDevelopmentService.RegisterLocalDevelopmentProject:input_type -> nimi.runtime.v1.RegisterLocalDevelopmentProjectRequest
+	10, // 23: nimi.runtime.v1.RuntimeDevelopmentService.ListLocalDevelopmentRegistrations:input_type -> nimi.runtime.v1.ListLocalDevelopmentRegistrationsRequest
+	12, // 24: nimi.runtime.v1.RuntimeDevelopmentService.RemoveLocalDevelopmentRegistration:input_type -> nimi.runtime.v1.RemoveLocalDevelopmentRegistrationRequest
+	14, // 25: nimi.runtime.v1.RuntimeDevelopmentService.EndLocalDevelopmentRun:input_type -> nimi.runtime.v1.EndLocalDevelopmentRunRequest
+	16, // 26: nimi.runtime.v1.RuntimeDevelopmentService.GetLocalDevelopmentRunAccess:input_type -> nimi.runtime.v1.GetLocalDevelopmentRunAccessRequest
+	18, // 27: nimi.runtime.v1.RuntimeDevelopmentService.ConnectLocalDevelopmentWebPeer:input_type -> nimi.runtime.v1.ConnectLocalDevelopmentWebPeerRequest
+	20, // 28: nimi.runtime.v1.RuntimeDevelopmentService.DisconnectLocalDevelopmentWebPeers:input_type -> nimi.runtime.v1.DisconnectLocalDevelopmentWebPeersRequest
+	3,  // 29: nimi.runtime.v1.RuntimeDevelopmentService.GetDeveloperModeStatus:output_type -> nimi.runtime.v1.GetDeveloperModeStatusResponse
+	5,  // 30: nimi.runtime.v1.RuntimeDevelopmentService.SetDeveloperMode:output_type -> nimi.runtime.v1.SetDeveloperModeResponse
+	9,  // 31: nimi.runtime.v1.RuntimeDevelopmentService.RegisterLocalDevelopmentProject:output_type -> nimi.runtime.v1.RegisterLocalDevelopmentProjectResponse
+	11, // 32: nimi.runtime.v1.RuntimeDevelopmentService.ListLocalDevelopmentRegistrations:output_type -> nimi.runtime.v1.ListLocalDevelopmentRegistrationsResponse
+	13, // 33: nimi.runtime.v1.RuntimeDevelopmentService.RemoveLocalDevelopmentRegistration:output_type -> nimi.runtime.v1.RemoveLocalDevelopmentRegistrationResponse
+	15, // 34: nimi.runtime.v1.RuntimeDevelopmentService.EndLocalDevelopmentRun:output_type -> nimi.runtime.v1.EndLocalDevelopmentRunResponse
+	17, // 35: nimi.runtime.v1.RuntimeDevelopmentService.GetLocalDevelopmentRunAccess:output_type -> nimi.runtime.v1.GetLocalDevelopmentRunAccessResponse
+	19, // 36: nimi.runtime.v1.RuntimeDevelopmentService.ConnectLocalDevelopmentWebPeer:output_type -> nimi.runtime.v1.ConnectLocalDevelopmentWebPeerResponse
+	21, // 37: nimi.runtime.v1.RuntimeDevelopmentService.DisconnectLocalDevelopmentWebPeers:output_type -> nimi.runtime.v1.DisconnectLocalDevelopmentWebPeersResponse
+	29, // [29:38] is the sub-list for method output_type
+	20, // [20:29] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_development_proto_init() }
@@ -1199,7 +1486,7 @@ func file_runtime_v1_development_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_development_proto_rawDesc), len(file_runtime_v1_development_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   16,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

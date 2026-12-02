@@ -23,6 +23,17 @@ type remoteAppRuntimeSession struct {
 
 type remoteAppPeerContextKey struct{}
 
+type localDevWebPeerManager interface {
+	StartLocalDevRun(registrationHandle string, runID protectedlocal.Identifier) error
+	IsLocalDevRunActive(registrationHandle string, runID protectedlocal.Identifier) bool
+	ConnectLocalDevPeer(ctx context.Context, req remoteaccess.LocalDevPeerConnectRequest) (remoteaccess.LocalDevPeerConnectResult, error)
+	DisconnectLocalDevPeers(registrationHandle string, runID protectedlocal.Identifier, connectionIDs []string) (uint32, error)
+	StopLocalDevRun(registrationHandle string, runID protectedlocal.Identifier)
+	StopLocalDevRegistration(registrationHandle string, sourceGeneration, declarationGeneration uint64, removed bool)
+	StopAllLocalDevRuns()
+	LiveLocalDevPeersForSubject(subject string) []*remoteaccess.Peer
+}
+
 // @nimi-authority: rule.nimi.runtime.integration.standing-permission
 // Integration management can offer a live remote subject without inventing
 // native Host binding. The original peer, account and source fences still own it.
@@ -42,7 +53,16 @@ func (s *Service) RemoteAppSubjectLive(ctx context.Context, subject string) bool
 		}
 		return !live
 	})
-	return live
+	if live || s.localDevWebPeers == nil {
+		return live
+	}
+	for _, peer := range s.localDevWebPeers.LiveLocalDevPeersForSubject(subject) {
+		info, _, _, err := s.currentRemotePeer(ctx, peer)
+		if err == nil && info.DevLocal && info.Source.Role == "app" && info.Registration.RegisteredAppSubject == subject {
+			return true
+		}
+	}
+	return false
 }
 
 type remoteAppPeer interface {
@@ -64,6 +84,28 @@ func (s *Service) currentRemotePeer(ctx context.Context, peer remoteAppPeer) (re
 	account, generation, invalidated, current := s.bindAuthenticatedRuntimeAccount(ctx)
 	if !live || !current || generation != info.AccountGeneration || account.AccountId != info.Scope.AccountID || account.RealmEnvironmentId != info.Scope.RealmEnvironmentID {
 		return info, nil, nil, remoteAdmissionDenied()
+	}
+	if info.DevLocal {
+		if s.localDevelopment == nil || s.localDevWebPeers == nil {
+			return info, nil, nil, remoteAdmissionDenied()
+		}
+		if err := s.localDevelopment.RequireDeveloperMode(ctx); err != nil {
+			return info, nil, nil, remoteAdmissionDenied()
+		}
+		runID, ok := localDevelopmentIdentifierFromBytes(info.DevSupervisorRunID)
+		if !ok || !s.localDevWebPeers.IsLocalDevRunActive(info.Registration.RegistrationHandle, runID) {
+			return info, nil, nil, remoteAdmissionDenied()
+		}
+		registration, err := s.localAppKernel.Registrations().GetActiveByHandle(ctx, info.Registration.RegistrationHandle)
+		if err != nil || registration.SourceClass != localappkernel.SourceClassLocalDevelopment ||
+			registration.ShellKind != int32(runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB) ||
+			registration.AppID != info.Registration.AppID ||
+			registration.RegisteredAppSubject != info.Registration.RegisteredAppSubject ||
+			registration.SourceGeneration != info.Registration.SourceGeneration ||
+			registration.DeclarationGeneration != info.Registration.DeclarationGeneration {
+			return info, nil, nil, remoteAdmissionDenied()
+		}
+		return info, account, invalidated, nil
 	}
 	settings, err := s.localAppKernel.RemoteAccess().Settings(ctx, info.Scope.RealmEnvironmentID, info.Scope.AccountID)
 	if err != nil || !settings.Enabled || settings.BindingID != info.Scope.BindingID {
@@ -190,11 +232,14 @@ func (s *Service) AuthorizeRemoteManager(ctx context.Context, peer *remoteaccess
 	if peer == nil {
 		return nil, remoteAdmissionDenied()
 	}
+	if info, live := peer.Snapshot(); !live || info.DevLocal {
+		return nil, remoteAdmissionDenied()
+	}
 	info, account, invalidated, err := s.currentRemotePeer(ctx, peer)
 	if err != nil {
 		return nil, err
 	}
-	if info.Source.Role != "official_manager" {
+	if info.DevLocal || info.Source.Role != "official_manager" {
 		return nil, remoteAdmissionDenied()
 	}
 	principal := protectedprincipal.NewDirect(info.Registration.AppID, protectedprincipal.RemoteRuntimeOwnerProfileID, protectedprincipal.RemoteRuntimeOwnerProfileID,

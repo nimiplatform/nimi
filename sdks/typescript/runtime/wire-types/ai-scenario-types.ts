@@ -782,6 +782,10 @@ export type {
 };
 
 import type {
+  ConnectLocalDevelopmentWebPeerRequest,
+  ConnectLocalDevelopmentWebPeerResponse,
+  DisconnectLocalDevelopmentWebPeersRequest,
+  DisconnectLocalDevelopmentWebPeersResponse,
   EndLocalDevelopmentRunRequest,
   EndLocalDevelopmentRunResponse,
   GetDeveloperModeStatusRequest,
@@ -799,6 +803,10 @@ import type {
 } from "../../core-generated/runtime-protobuf/runtime/v1/development";
 
 export type {
+  ConnectLocalDevelopmentWebPeerRequest,
+  ConnectLocalDevelopmentWebPeerResponse,
+  DisconnectLocalDevelopmentWebPeersRequest,
+  DisconnectLocalDevelopmentWebPeersResponse,
   EndLocalDevelopmentRunRequest,
   EndLocalDevelopmentRunResponse,
   GetDeveloperModeStatusRequest,

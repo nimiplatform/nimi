@@ -2,13 +2,16 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 const MAX_REQUEST_BYTES = 32 * 1024;
 
-export async function readLocalDevelopmentJsonBody(request: IncomingMessage): Promise<unknown> {
+export async function readLocalDevelopmentJsonBody(
+  request: IncomingMessage,
+  maxBytes = MAX_REQUEST_BYTES,
+): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += bytes.length;
-    if (size > MAX_REQUEST_BYTES) throw new Error('local-development-intent-invalid');
+    if (size > maxBytes) throw new Error('local-development-intent-invalid');
     chunks.push(bytes);
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;

@@ -1699,6 +1699,46 @@ pub trait NimiDesktopControl: Send + Sync {
         request: LocalDevelopmentEndRunRequest,
     ) -> Pin<Box<dyn Future<Output = Result<(), NimiHostError>> + Send + '_>>;
 
+    fn connect_local_development_web_peer(
+        &self,
+        _request: crate::LocalDevelopmentWebPeerConnectRequest,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<crate::LocalDevelopmentWebPeerConnectOutcome, NimiHostError>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async {
+            Err(NimiHostError::new(
+                crate::NimiHostErrorReasonCode::LocalAppOperationUnavailable,
+                false,
+            ))
+        })
+    }
+
+    fn disconnect_local_development_web_peers(
+        &self,
+        _request: crate::LocalDevelopmentWebPeersDisconnectRequest,
+    ) -> Pin<
+        Box<
+            dyn Future<
+                    Output = Result<
+                        crate::LocalDevelopmentWebPeersDisconnectOutcome,
+                        NimiHostError,
+                    >,
+                > + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async {
+            Err(NimiHostError::new(
+                crate::NimiHostErrorReasonCode::LocalAppOperationUnavailable,
+                false,
+            ))
+        })
+    }
+
     fn launch_installed_app(
         &self,
         _selector: Vec<u8>,

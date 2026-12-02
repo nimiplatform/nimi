@@ -5,12 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 )
@@ -35,6 +37,16 @@ func (s *Service) observeLocalDevelopmentExecution(ctx context.Context, project 
 	if err != nil {
 		return localDevelopmentExecutionObservation{}, err
 	}
+	if project.ShellKind == runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB {
+		manifestDigest, err := localDevelopmentFileDigest(project.ManifestPath)
+		if err != nil {
+			return localDevelopmentExecutionObservation{}, err
+		}
+		return localDevelopmentExecutionObservation{
+			CanonicalProjectFileID: projectFileID,
+			HostExecutableDigest:   "web-dev-manifest:" + hex.EncodeToString(manifestDigest[:]),
+		}, nil
+	}
 	hostExecutable, err := s.resolveLocalDevelopmentHostExecutable(ctx, project)
 	if err != nil {
 		return localDevelopmentExecutionObservation{}, err
@@ -58,7 +70,36 @@ func (s *Service) registerLocalDevelopmentProject(ctx context.Context, project l
 	if err != nil {
 		return localappkernel.Registration{}, err
 	}
-	registration, err := s.localAppKernel.Registrations().RegisterDevelopment(ctx, localappkernel.RegisterDevelopmentInput{
+	registration, err := s.persistLocalDevelopmentRegistration(ctx, project, observation, existingHandle)
+	if err != nil {
+		return localappkernel.Registration{}, err
+	}
+	s.invalidateLocalAppSessionsForRegistration(registration, false)
+	if s.localDevWebPeers != nil {
+		s.localDevWebPeers.StopLocalDevRegistration(registration.RegistrationHandle, registration.SourceGeneration, registration.DeclarationGeneration, false)
+	}
+	return registration, nil
+}
+
+func (s *Service) persistLocalDevelopmentRegistration(ctx context.Context, project localDevelopmentProjectSnapshot, observation localDevelopmentExecutionObservation, existingHandle string) (localappkernel.Registration, error) {
+	if project.ShellKind == runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB && existingHandle == "" {
+		s.webRegistrationMu.Lock()
+		defer s.webRegistrationMu.Unlock()
+		rows, listErr := s.localAppKernel.Registrations().ListDevelopment(ctx)
+		if listErr != nil {
+			return localappkernel.Registration{}, listErr
+		}
+		for _, row := range rows {
+			if row.AppID == project.AppID &&
+				sameLocalDevelopmentPath(row.ProjectRoot, project.ProjectRoot) &&
+				row.ShellKind == int32(runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB) &&
+				row.SourceRef == observation.CanonicalProjectFileID {
+				existingHandle = row.RegistrationHandle
+				break
+			}
+		}
+	}
+	return s.localAppKernel.Registrations().RegisterDevelopment(ctx, localappkernel.RegisterDevelopmentInput{
 		ExistingRegistrationHandle: existingHandle,
 		AppID:                      project.AppID, DisplayName: project.DisplayName,
 		SourceRef: observation.CanonicalProjectFileID, ProjectRoot: project.ProjectRoot,
@@ -66,11 +107,6 @@ func (s *Service) registerLocalDevelopmentProject(ctx context.Context, project l
 		RawDeclaration:       project.RawAppAccess,
 		HostExecutableDigest: observation.HostExecutableDigest,
 	})
-	if err != nil {
-		return localappkernel.Registration{}, err
-	}
-	s.invalidateLocalAppSessionsForRegistration(registration, false)
-	return registration, nil
 }
 
 func localDevelopmentRegistrationHandleRef(identifier protectedlocal.Identifier) string {

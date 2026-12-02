@@ -258,6 +258,8 @@ func isWriteMethod(fullMethod string) bool {
 		"/nimi.runtime.v1.RuntimeDevelopmentService/RegisterLocalDevelopmentProject",
 		"/nimi.runtime.v1.RuntimeDevelopmentService/RemoveLocalDevelopmentRegistration",
 		"/nimi.runtime.v1.RuntimeDevelopmentService/EndLocalDevelopmentRun",
+		"/nimi.runtime.v1.RuntimeDevelopmentService/ConnectLocalDevelopmentWebPeer",
+		"/nimi.runtime.v1.RuntimeDevelopmentService/DisconnectLocalDevelopmentWebPeers",
 		"/nimi.runtime.v1.RuntimeLocalService/PrepareLoadout",
 		"/nimi.runtime.v1.RuntimeLocalService/CommitLoadout",
 		"/nimi.runtime.v1.RuntimeLocalService/UpdateLoadout",

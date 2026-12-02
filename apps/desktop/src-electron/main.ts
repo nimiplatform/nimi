@@ -585,12 +585,21 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       const assertCurrent = await systemEntryAdmission.authorizeFocus(generation);
       return () => { assertCurrent(); claim(); };
     };
+    const developerModeStatusProbe = createNimiElectronDeveloperModeStatusProbe();
     localDevelopmentHost = await createDesktopElectronLocalDevelopmentHost({
       homeDirectory: app.getPath('home'),
       authorizeSystemEntryFocus,
       operationGate: appLaunchGate,
       onExecutorChanged: executionNotices.observe,
       localAssetProtocolHost,
+      webHost: {
+        readDeveloperModeStatus: () => developerModeStatusProbe.probe(),
+        readAccountSessionStatus: async () => {
+          const read = registeredRuntimeBridge?.readDesktopAccountSessionStatus;
+          return read ? read() : null;
+        },
+        focusHomeWindow: focusDesktopMainWindow,
+      },
     });
     installedAppHost = createDesktopInstalledAppHost(undefined, appLaunchGate, executionNotices.observe, authorizeSystemEntryFocus);
     const runtimeDeploymentProfile = resolveElectronRuntimeDeploymentProfile({
@@ -1270,6 +1279,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
     });
     systemEntryAccountUnsubscribe = registeredRuntimeBridge.subscribeDesktopAccountSessionProjection?.((projection) => {
       systemEntryAdmission?.observeAccount(projection);
+      localDevelopmentHost?.observeAccountProjection(projection);
     });
     powerMonitor.on('lock-screen', lockDesktopSystemEntry);
     powerMonitor.on('unlock-screen', unlockDesktopSystemEntry);

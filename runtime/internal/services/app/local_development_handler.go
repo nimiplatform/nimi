@@ -12,6 +12,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappkernel"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
+	"github.com/nimiplatform/nimi/runtime/internal/remoteaccess"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -76,6 +77,8 @@ func (s *Service) SetDeveloperMode(ctx context.Context, req *runtimev1.SetDevelo
 	state := runtimev1.DeveloperModeState_DEVELOPER_MODE_STATE_DISABLED
 	if mode.Enabled {
 		state = runtimev1.DeveloperModeState_DEVELOPER_MODE_STATE_ENABLED
+	} else if s.localDevWebPeers != nil {
+		s.localDevWebPeers.StopAllLocalDevRuns()
 	}
 	return &runtimev1.SetDeveloperModeResponse{State: state, Revision: mode.Revision, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}, nil
 }
@@ -87,7 +90,8 @@ func (s *Service) RegisterLocalDevelopmentProject(ctx context.Context, req *runt
 	if s == nil || s.localDevelopment == nil || s.localAppKernel == nil || req == nil {
 		return nil, localDevelopmentFailure(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE)
 	}
-	if _, ok := localDevelopmentIdentifierFromBytes(req.GetSupervisorRunId()); !ok {
+	runID, ok := localDevelopmentIdentifierFromBytes(req.GetSupervisorRunId())
+	if !ok {
 		return nil, localDevelopmentFailure(codes.InvalidArgument, runtimev1.ReasonCode_LOCAL_APP_LAUNCH_LEASE_REQUIRED)
 	}
 	if err := s.localDevelopment.RequireDeveloperMode(ctx); err != nil {
@@ -100,6 +104,20 @@ func (s *Service) RegisterLocalDevelopmentProject(ctx context.Context, req *runt
 	registration, err := s.registerLocalDevelopmentProject(ctx, project, "")
 	if err != nil {
 		return nil, localDevelopmentStoreError(err)
+	}
+	if project.ShellKind == runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB && s.localDevWebPeers != nil {
+		if startErr := s.localDevWebPeers.StartLocalDevRun(registration.RegistrationHandle, runID); startErr != nil {
+			return nil, localDevelopmentFailureFromCause(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE, startErr)
+		}
+		if desktopConnection, ok := protectedlocal.DesktopConnectionFromContext(ctx); ok && desktopConnection != nil {
+			regHandle := registration.RegistrationHandle
+			if bindErr := desktopConnection.BindRevocationHook(runID, func() {
+				s.localDevWebPeers.StopLocalDevRun(regHandle, runID)
+			}); bindErr != nil {
+				s.localDevWebPeers.StopLocalDevRun(regHandle, runID)
+				return nil, localDevelopmentFailureFromCause(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_LAUNCH_LEASE_REQUIRED, bindErr)
+			}
+		}
 	}
 	return &runtimev1.RegisterLocalDevelopmentProjectResponse{
 		Registration: localDevelopmentRegistrationToProto(registration),
@@ -144,6 +162,9 @@ func (s *Service) RemoveLocalDevelopmentRegistration(ctx context.Context, req *r
 		return nil, localDevelopmentStoreError(err)
 	}
 	s.invalidateLocalAppSessionsForRegistration(registration, true)
+	if s.localDevWebPeers != nil {
+		s.localDevWebPeers.StopLocalDevRegistration(registration.RegistrationHandle, registration.SourceGeneration, registration.DeclarationGeneration, true)
+	}
 	if s.localDevelopment != nil {
 		s.localDevelopment.RevokeRegistration(handle)
 	}
@@ -171,6 +192,9 @@ func (s *Service) PrepareLocalAppLaunch(ctx context.Context, req *runtimev1.Prep
 	registration, err := s.localAppKernel.Registrations().GetByHandle(ctx, localDevelopmentRegistrationHandleRef(handle))
 	if err != nil || registration.State != localappkernel.RegistrationStateActive {
 		return nil, localDevelopmentFailureFromCause(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_RECORD_NOT_FOUND, err)
+	}
+	if runtimev1.LocalDevelopmentShellKind(registration.ShellKind) == runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB {
+		return nil, localDevelopmentProjectAuthorityError(errors.New("web local-development does not use native process launch"))
 	}
 	project, err := resolveLocalDevelopmentProject(registration.ProjectRoot, registration.AppID, runtimev1.LocalDevelopmentShellKind(registration.ShellKind))
 	if err != nil {
@@ -353,10 +377,99 @@ func (s *Service) EndLocalDevelopmentRun(ctx context.Context, req *runtimev1.End
 	if s.directLocalAppLaunches != nil {
 		s.directLocalAppLaunches.RevokeRun(handle, runID)
 	}
+	if s.localDevWebPeers != nil {
+		s.localDevWebPeers.StopLocalDevRun(localDevelopmentRegistrationHandleRef(handle), runID)
+	}
 	if connection, ok := protectedlocal.DesktopConnectionFromContext(ctx); ok {
 		connection.UnbindRevocationHook(runID)
 	}
 	return &runtimev1.EndLocalDevelopmentRunResponse{ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}, nil
+}
+
+// @nimi-authority: rule.nimi.platform.remote-clients.local-web-development
+func (s *Service) ConnectLocalDevelopmentWebPeer(ctx context.Context, req *runtimev1.ConnectLocalDevelopmentWebPeerRequest) (*runtimev1.ConnectLocalDevelopmentWebPeerResponse, error) {
+	if err := requireProtectedLocalDevelopmentDesktop(ctx); err != nil {
+		return nil, err
+	}
+	if s == nil || s.localDevelopment == nil || s.localAppKernel == nil || s.localDevWebPeers == nil || req == nil {
+		return nil, localDevelopmentFailure(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE)
+	}
+	handle, handleOK := localDevelopmentIdentifierFromBytes(req.GetRegistrationHandle())
+	runID, runOK := localDevelopmentIdentifierFromBytes(req.GetSupervisorRunId())
+	if !handleOK || !runOK {
+		return nil, localDevelopmentFailure(codes.InvalidArgument, runtimev1.ReasonCode_LOCAL_APP_LAUNCH_LEASE_REQUIRED)
+	}
+	if strings.TrimSpace(req.GetOrigin()) == "" || strings.TrimSpace(req.GetOfferSdp()) == "" {
+		return nil, localDevelopmentFailure(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	}
+	if err := s.localDevelopment.RequireDeveloperMode(ctx); err != nil {
+		return nil, localDevelopmentFailureFromCause(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_DEVELOPER_MODE_DISABLED, err)
+	}
+	account, generation, invalidated, accountOK := s.bindAuthenticatedRuntimeAccount(ctx)
+	if !accountOK || account == nil {
+		return nil, localDevelopmentFailure(codes.FailedPrecondition, runtimev1.ReasonCode_PRINCIPAL_UNAUTHORIZED)
+	}
+	regHandle := localDevelopmentRegistrationHandleRef(handle)
+	registration, err := s.localAppKernel.Registrations().GetActiveByHandle(ctx, regHandle)
+	if err != nil || registration.State != localappkernel.RegistrationStateActive ||
+		registration.SourceClass != localappkernel.SourceClassLocalDevelopment ||
+		registration.ShellKind != int32(runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB) {
+		return nil, localDevelopmentFailureFromCause(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_RECORD_NOT_FOUND, err)
+	}
+	if !s.localDevWebPeers.IsLocalDevRunActive(registration.RegistrationHandle, runID) {
+		return nil, localDevelopmentFailure(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED)
+	}
+	result, err := s.localDevWebPeers.ConnectLocalDevPeer(ctx, remoteaccess.LocalDevPeerConnectRequest{
+		Registration:       registration,
+		SupervisorRunID:    runID,
+		Origin:             req.GetOrigin(),
+		OfferSDP:           req.GetOfferSdp(),
+		AccountID:          account.GetAccountId(),
+		RealmEnvironmentID: account.GetRealmEnvironmentId(),
+		AccountGeneration:  generation,
+		AccountInvalidated: invalidated,
+	})
+	if err != nil {
+		switch {
+		case errors.Is(err, remoteaccess.ErrLocalDevOriginInvalid):
+			return nil, localDevelopmentFailureFromCause(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID, err)
+		case errors.Is(err, remoteaccess.ErrLocalDevRunInactive):
+			return nil, localDevelopmentFailureFromCause(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_SESSION_REVOKED, err)
+		case errors.Is(err, remoteaccess.ErrLocalDevPeerLimitReached):
+			return nil, localDevelopmentFailureFromCause(codes.ResourceExhausted, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE, err)
+		default:
+			return nil, localDevelopmentFailureFromCause(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE, err)
+		}
+	}
+	return &runtimev1.ConnectLocalDevelopmentWebPeerResponse{
+		ConnectionId: result.ConnectionID,
+		AnswerSdp:    result.AnswerSDP,
+		ExpiresAt:    timestamppb.New(result.ExpiresAt.UTC()),
+		ReasonCode:   runtimev1.ReasonCode_ACTION_EXECUTED,
+	}, nil
+}
+
+// @nimi-authority: rule.nimi.platform.remote-clients.local-web-development
+func (s *Service) DisconnectLocalDevelopmentWebPeers(ctx context.Context, req *runtimev1.DisconnectLocalDevelopmentWebPeersRequest) (*runtimev1.DisconnectLocalDevelopmentWebPeersResponse, error) {
+	if err := requireProtectedLocalDevelopmentDesktop(ctx); err != nil {
+		return nil, err
+	}
+	if s == nil || s.localDevWebPeers == nil || req == nil {
+		return nil, localDevelopmentFailure(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE)
+	}
+	handle, handleOK := localDevelopmentIdentifierFromBytes(req.GetRegistrationHandle())
+	runID, runOK := localDevelopmentIdentifierFromBytes(req.GetSupervisorRunId())
+	if !handleOK || !runOK {
+		return nil, localDevelopmentFailure(codes.InvalidArgument, runtimev1.ReasonCode_LOCAL_APP_LAUNCH_LEASE_REQUIRED)
+	}
+	closed, err := s.localDevWebPeers.DisconnectLocalDevPeers(localDevelopmentRegistrationHandleRef(handle), runID, req.GetConnectionIds())
+	if err != nil {
+		return nil, localDevelopmentFailureFromCause(codes.FailedPrecondition, runtimev1.ReasonCode_LOCAL_APP_OPERATION_UNAVAILABLE, err)
+	}
+	return &runtimev1.DisconnectLocalDevelopmentWebPeersResponse{
+		ClosedPeers: closed,
+		ReasonCode:  runtimev1.ReasonCode_ACTION_EXECUTED,
+	}, nil
 }
 
 func localDevelopmentIdentifierFromBytes(value []byte) (protectedlocal.Identifier, bool) {

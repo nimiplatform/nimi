@@ -2,6 +2,10 @@
 
 # Changelog
 
+## Unreleased — Local Web development
+
+The Web App session supports local browser sign-in with a project-specific loopback callback. The Electron main-process development control host adds typed Web peer connect and disconnect operations. Use matching App Tools, SDK, Home and Runtime builds.
+
 ## Unreleased — Pre-GA public surface slimdown (breaking)
 
 Removes retired zero-caller public exports ahead of 1.0:

@@ -170,6 +170,8 @@ type Service struct {
 	localAppSessionMu           sync.RWMutex
 	localAppSessions            map[*protectedlocal.LocalAppConnection]localAppRuntimeSession
 	remoteAppSessions           sync.Map
+	webRegistrationMu           sync.Mutex
+	localDevWebPeers            localDevWebPeerManager
 	localAppSessionEntropy      io.Reader
 	localAppSessionTTL          time.Duration
 	localAppRuntimeGeneration   uint64
@@ -276,6 +278,19 @@ func WithLocalAppKernel(kernel *localappkernel.Kernel) Option {
 	return func(s *Service) {
 		s.localAppKernel = kernel
 	}
+}
+
+func WithLocalDevelopmentWebPeers(manager localDevWebPeerManager) Option {
+	return func(s *Service) {
+		s.localDevWebPeers = manager
+	}
+}
+
+func (s *Service) SetLocalDevelopmentWebPeers(manager localDevWebPeerManager) {
+	if s == nil {
+		return
+	}
+	s.localDevWebPeers = manager
 }
 
 func WithApprovedAppCatalogProvider(provider ApprovedAppCatalogProvider) Option {

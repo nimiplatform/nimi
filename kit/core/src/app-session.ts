@@ -413,7 +413,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     if (platform.kind === 'desktop') { await recheck(); return; }
     const url = platform.callbackUrl();
     if (await acceptCallback(url) || disposed || snapshot.identity.status !== 'checking' || completingCallback === operation) return;
-    if (web && matchesRuntimeClientCallback(url, platform.config.redirectUri)) {
+    if (web && matchesRuntimeClientCallback(url, platform.config.redirectUri, platform.config.localDev)) {
       const params = new URL(url).searchParams;
       if (params.has('code') || params.has('error')) {
         platform.clearCallback(); clearIdentity();
@@ -429,7 +429,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     if (disposed || platform.kind !== 'remote' || completingCallback === operation || snapshot.identity.status === 'signed-in') return false;
     let callback: URL;
     try { callback = new URL(url); } catch { return false; }
-    if (!matchesRuntimeClientCallback(url, platform.config.redirectUri)
+    if (!matchesRuntimeClientCallback(url, platform.config.redirectUri, platform.config.localDev)
       || (!callback.searchParams.has('code') && !callback.searchParams.has('error'))) return false;
     const saved = platform.storage.getItem(transactionKey);
     // A previous browser attempt can return while a new native preflight is
@@ -512,7 +512,7 @@ export function createNimiAppSession(platform: NimiRemoteAppPlatform | NimiDeskt
     clearIdentity(); publish({ pendingRevocation: false, issue: null });
   });
   return Object.freeze({
-    ...(platform.kind === 'remote' ? { officialWebBaseUrl: platform.config.officialWebBaseUrl } : {}),
+    ...(platform.kind === 'remote' && !platform.config.localDev ? { officialWebBaseUrl: platform.config.officialWebBaseUrl } : {}),
     getSnapshot: () => snapshot,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     start: () => started ??= initialize(), acceptCallback, recheck,

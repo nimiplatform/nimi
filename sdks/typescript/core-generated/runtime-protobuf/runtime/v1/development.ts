@@ -262,6 +262,78 @@ export interface GetLocalDevelopmentRunAccessResponse {
     executionScopeRef: string;
 }
 /**
+ * @generated from protobuf message nimi.runtime.v1.ConnectLocalDevelopmentWebPeerRequest
+ */
+export interface ConnectLocalDevelopmentWebPeerRequest {
+    /**
+     * @generated from protobuf field: bytes registration_handle = 1
+     */
+    registrationHandle: Uint8Array;
+    /**
+     * @generated from protobuf field: bytes supervisor_run_id = 2
+     */
+    supervisorRunId: Uint8Array;
+    /**
+     * @generated from protobuf field: string origin = 3
+     */
+    origin: string;
+    /**
+     * @generated from protobuf field: string offer_sdp = 4
+     */
+    offerSdp: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.ConnectLocalDevelopmentWebPeerResponse
+ */
+export interface ConnectLocalDevelopmentWebPeerResponse {
+    /**
+     * @generated from protobuf field: string connection_id = 1
+     */
+    connectionId: string;
+    /**
+     * @generated from protobuf field: string answer_sdp = 2
+     */
+    answerSdp: string;
+    /**
+     * @generated from protobuf field: google.protobuf.Timestamp expires_at = 3
+     */
+    expiresAt?: Timestamp;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 4
+     */
+    reasonCode: ReasonCode;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.DisconnectLocalDevelopmentWebPeersRequest
+ */
+export interface DisconnectLocalDevelopmentWebPeersRequest {
+    /**
+     * @generated from protobuf field: bytes registration_handle = 1
+     */
+    registrationHandle: Uint8Array;
+    /**
+     * @generated from protobuf field: bytes supervisor_run_id = 2
+     */
+    supervisorRunId: Uint8Array;
+    /**
+     * @generated from protobuf field: repeated string connection_ids = 3
+     */
+    connectionIds: string[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.DisconnectLocalDevelopmentWebPeersResponse
+ */
+export interface DisconnectLocalDevelopmentWebPeersResponse {
+    /**
+     * @generated from protobuf field: uint32 closed_peers = 1
+     */
+    closedPeers: number;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 2
+     */
+    reasonCode: ReasonCode;
+}
+/**
  * @generated from protobuf enum nimi.runtime.v1.LocalDevelopmentShellKind
  */
 export enum LocalDevelopmentShellKind {
@@ -276,7 +348,11 @@ export enum LocalDevelopmentShellKind {
     /**
      * @generated from protobuf enum value: LOCAL_DEVELOPMENT_SHELL_KIND_TAURI = 2;
      */
-    TAURI = 2
+    TAURI = 2,
+    /**
+     * @generated from protobuf enum value: LOCAL_DEVELOPMENT_SHELL_KIND_WEB = 3;
+     */
+    WEB = 3
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.DeveloperModeState
@@ -1229,3 +1305,262 @@ class GetLocalDevelopmentRunAccessResponse$Type extends MessageType<GetLocalDeve
  * @generated MessageType for protobuf message nimi.runtime.v1.GetLocalDevelopmentRunAccessResponse
  */
 export const GetLocalDevelopmentRunAccessResponse = new GetLocalDevelopmentRunAccessResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ConnectLocalDevelopmentWebPeerRequest$Type extends MessageType<ConnectLocalDevelopmentWebPeerRequest> {
+    constructor() {
+        super("nimi.runtime.v1.ConnectLocalDevelopmentWebPeerRequest", [
+            { no: 1, name: "registration_handle", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
+            { no: 2, name: "supervisor_run_id", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
+            { no: 3, name: "origin", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "offer_sdp", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<ConnectLocalDevelopmentWebPeerRequest>): ConnectLocalDevelopmentWebPeerRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.registrationHandle = new Uint8Array(0);
+        message.supervisorRunId = new Uint8Array(0);
+        message.origin = "";
+        message.offerSdp = "";
+        if (value !== undefined)
+            reflectionMergePartial<ConnectLocalDevelopmentWebPeerRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ConnectLocalDevelopmentWebPeerRequest): ConnectLocalDevelopmentWebPeerRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* bytes registration_handle */ 1:
+                    message.registrationHandle = reader.bytes();
+                    break;
+                case /* bytes supervisor_run_id */ 2:
+                    message.supervisorRunId = reader.bytes();
+                    break;
+                case /* string origin */ 3:
+                    message.origin = reader.string();
+                    break;
+                case /* string offer_sdp */ 4:
+                    message.offerSdp = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ConnectLocalDevelopmentWebPeerRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* bytes registration_handle = 1; */
+        if (message.registrationHandle.length)
+            writer.tag(1, WireType.LengthDelimited).bytes(message.registrationHandle);
+        /* bytes supervisor_run_id = 2; */
+        if (message.supervisorRunId.length)
+            writer.tag(2, WireType.LengthDelimited).bytes(message.supervisorRunId);
+        /* string origin = 3; */
+        if (message.origin !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.origin);
+        /* string offer_sdp = 4; */
+        if (message.offerSdp !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.offerSdp);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ConnectLocalDevelopmentWebPeerRequest
+ */
+export const ConnectLocalDevelopmentWebPeerRequest = new ConnectLocalDevelopmentWebPeerRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ConnectLocalDevelopmentWebPeerResponse$Type extends MessageType<ConnectLocalDevelopmentWebPeerResponse> {
+    constructor() {
+        super("nimi.runtime.v1.ConnectLocalDevelopmentWebPeerResponse", [
+            { no: 1, name: "connection_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "answer_sdp", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "expires_at", kind: "message", T: () => Timestamp },
+            { no: 4, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] }
+        ]);
+    }
+    create(value?: PartialMessage<ConnectLocalDevelopmentWebPeerResponse>): ConnectLocalDevelopmentWebPeerResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.connectionId = "";
+        message.answerSdp = "";
+        message.reasonCode = 0;
+        if (value !== undefined)
+            reflectionMergePartial<ConnectLocalDevelopmentWebPeerResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ConnectLocalDevelopmentWebPeerResponse): ConnectLocalDevelopmentWebPeerResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string connection_id */ 1:
+                    message.connectionId = reader.string();
+                    break;
+                case /* string answer_sdp */ 2:
+                    message.answerSdp = reader.string();
+                    break;
+                case /* google.protobuf.Timestamp expires_at */ 3:
+                    message.expiresAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.expiresAt);
+                    break;
+                case /* nimi.runtime.v1.ReasonCode reason_code */ 4:
+                    message.reasonCode = reader.int32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ConnectLocalDevelopmentWebPeerResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string connection_id = 1; */
+        if (message.connectionId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.connectionId);
+        /* string answer_sdp = 2; */
+        if (message.answerSdp !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.answerSdp);
+        /* google.protobuf.Timestamp expires_at = 3; */
+        if (message.expiresAt)
+            Timestamp.internalBinaryWrite(message.expiresAt, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ReasonCode reason_code = 4; */
+        if (message.reasonCode !== 0)
+            writer.tag(4, WireType.Varint).int32(message.reasonCode);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ConnectLocalDevelopmentWebPeerResponse
+ */
+export const ConnectLocalDevelopmentWebPeerResponse = new ConnectLocalDevelopmentWebPeerResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class DisconnectLocalDevelopmentWebPeersRequest$Type extends MessageType<DisconnectLocalDevelopmentWebPeersRequest> {
+    constructor() {
+        super("nimi.runtime.v1.DisconnectLocalDevelopmentWebPeersRequest", [
+            { no: 1, name: "registration_handle", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
+            { no: 2, name: "supervisor_run_id", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
+            { no: 3, name: "connection_ids", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<DisconnectLocalDevelopmentWebPeersRequest>): DisconnectLocalDevelopmentWebPeersRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.registrationHandle = new Uint8Array(0);
+        message.supervisorRunId = new Uint8Array(0);
+        message.connectionIds = [];
+        if (value !== undefined)
+            reflectionMergePartial<DisconnectLocalDevelopmentWebPeersRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DisconnectLocalDevelopmentWebPeersRequest): DisconnectLocalDevelopmentWebPeersRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* bytes registration_handle */ 1:
+                    message.registrationHandle = reader.bytes();
+                    break;
+                case /* bytes supervisor_run_id */ 2:
+                    message.supervisorRunId = reader.bytes();
+                    break;
+                case /* repeated string connection_ids */ 3:
+                    message.connectionIds.push(reader.string());
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: DisconnectLocalDevelopmentWebPeersRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* bytes registration_handle = 1; */
+        if (message.registrationHandle.length)
+            writer.tag(1, WireType.LengthDelimited).bytes(message.registrationHandle);
+        /* bytes supervisor_run_id = 2; */
+        if (message.supervisorRunId.length)
+            writer.tag(2, WireType.LengthDelimited).bytes(message.supervisorRunId);
+        /* repeated string connection_ids = 3; */
+        for (let i = 0; i < message.connectionIds.length; i++)
+            writer.tag(3, WireType.LengthDelimited).string(message.connectionIds[i]);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.DisconnectLocalDevelopmentWebPeersRequest
+ */
+export const DisconnectLocalDevelopmentWebPeersRequest = new DisconnectLocalDevelopmentWebPeersRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class DisconnectLocalDevelopmentWebPeersResponse$Type extends MessageType<DisconnectLocalDevelopmentWebPeersResponse> {
+    constructor() {
+        super("nimi.runtime.v1.DisconnectLocalDevelopmentWebPeersResponse", [
+            { no: 1, name: "closed_peers", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 2, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] }
+        ]);
+    }
+    create(value?: PartialMessage<DisconnectLocalDevelopmentWebPeersResponse>): DisconnectLocalDevelopmentWebPeersResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.closedPeers = 0;
+        message.reasonCode = 0;
+        if (value !== undefined)
+            reflectionMergePartial<DisconnectLocalDevelopmentWebPeersResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DisconnectLocalDevelopmentWebPeersResponse): DisconnectLocalDevelopmentWebPeersResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* uint32 closed_peers */ 1:
+                    message.closedPeers = reader.uint32();
+                    break;
+                case /* nimi.runtime.v1.ReasonCode reason_code */ 2:
+                    message.reasonCode = reader.int32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: DisconnectLocalDevelopmentWebPeersResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* uint32 closed_peers = 1; */
+        if (message.closedPeers !== 0)
+            writer.tag(1, WireType.Varint).uint32(message.closedPeers);
+        /* nimi.runtime.v1.ReasonCode reason_code = 2; */
+        if (message.reasonCode !== 0)
+            writer.tag(2, WireType.Varint).int32(message.reasonCode);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.DisconnectLocalDevelopmentWebPeersResponse
+ */
+export const DisconnectLocalDevelopmentWebPeersResponse = new DisconnectLocalDevelopmentWebPeersResponse$Type();

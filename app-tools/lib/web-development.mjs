@@ -1,7 +1,8 @@
 // @nimi-authority: rule.nimi.platform.app-ecosystem.scaffold-web-carrier
+import { createHash } from 'node:crypto';
 import { isAppId, isClientId } from './app-identifiers.mjs';
 import { hostedWebViteConfig } from './hosted-web-release.mjs';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import {
@@ -13,6 +14,86 @@ import { resolveDevelopmentRealm } from './development-environment.mjs';
 
 const privateDirectories = ['**/.nimi/local', '**/.local', '**/.tmp'];
 const privateWatchPaths = privateDirectories.flatMap(pattern => [pattern, pattern + '/**']);
+const PUBLIC_SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u;
+const LOCAL_WEB_PORT_MIN = 4400;
+const LOCAL_WEB_PORT_RANGE = 600; // 4400..4999 inclusive
+
+export function normalizeLocalWebHost(appId, publicSlug, root = process.cwd()) {
+  if (!isAppId(appId)) throw new Error('Invalid Web app_id.');
+  if (publicSlug !== undefined && publicSlug !== null && publicSlug !== '') {
+    if (typeof publicSlug !== 'string' || publicSlug.length > 63 || !PUBLIC_SLUG_PATTERN.test(publicSlug)) {
+      throw new Error('Invalid Web public_slug.');
+    }
+  }
+  const normalized = publicSlug || appId.replaceAll('.', '-');
+  // Cookies are scoped to a hostname, regardless of the port a checkout uses.
+  const suffix = createHash('sha256').update(appId).update('\0').update(realpathSync(root)).digest('hex').slice(0, 16);
+  const prefix = normalized.slice(0, 63 - 1 - suffix.length).replace(/-+$/u, '');
+  return `${prefix}-${suffix}`;
+}
+
+export function deterministicLocalWebPort(appId) {
+  if (!isAppId(appId)) throw new Error('Invalid Web app_id.');
+  const digest = createHash('sha256').update(appId).digest();
+  return LOCAL_WEB_PORT_MIN + (digest.readUInt32BE(0) % LOCAL_WEB_PORT_RANGE);
+}
+
+export function parseLocalWebPort(value, label = '--port') {
+  const raw = typeof value === 'number' ? String(value) : value;
+  if (typeof raw !== 'string' || raw.trim() !== raw || !/^[1-9][0-9]*$/u.test(raw)) {
+    throw new Error(`${label} must be an integer port between 1024 and 65535.`);
+  }
+  const port = Number(raw);
+  if (!Number.isSafeInteger(port) || port < 1024 || port > 65535) {
+    throw new Error(`${label} must be an integer port between 1024 and 65535.`);
+  }
+  return port;
+}
+
+export function resolveLocalWebDevOrigin(manifest, options = {}) {
+  const appId = manifest?.app_id;
+  const host = normalizeLocalWebHost(appId, manifest?.public_slug, options.root);
+  let port;
+  if (options.port !== undefined && options.port !== null && options.port !== '') {
+    port = parseLocalWebPort(options.port, '--port');
+  } else if (options.env?.NIMI_WEB_LOCAL_DEV_PORT !== undefined && options.env.NIMI_WEB_LOCAL_DEV_PORT !== '') {
+    port = parseLocalWebPort(options.env.NIMI_WEB_LOCAL_DEV_PORT, 'NIMI_WEB_LOCAL_DEV_PORT');
+  } else {
+    const manifestPort = manifest?.local_development?.web?.local_port;
+    if (manifestPort !== undefined && manifestPort !== null && manifestPort !== '') {
+      port = parseLocalWebPort(manifestPort, 'local_development.web.local_port');
+    } else {
+      port = deterministicLocalWebPort(appId);
+    }
+  }
+  const site = new URL(`http://${host}.localhost:${port}`);
+  const official = new URL(`http://127.0.0.1:${port}`);
+  const redirectUri = `${site.origin}/`;
+  const clientId = `local-dev.${host}`;
+  const config = Object.freeze({
+    credentialMode: 'same-origin-cookie',
+    localDev: true,
+    appId,
+    clientId,
+    realmEnvironmentId: 'local-dev',
+    officialWebBaseUrl: official.origin,
+    realmBaseUrl: site.origin,
+    redirectUri,
+  });
+  return Object.freeze({ host, port, site, official, config });
+}
+
+export function readLocalWebDevelopment(manifest, options = {}) {
+  const declaration = manifest?.local_development?.web;
+  if (!declaration || typeof declaration !== 'object' || Array.isArray(declaration)) {
+    throw new Error('Declare local_development.web in nimi.app.yaml.');
+  }
+  const match = typeof declaration.command === 'string'
+    && /^pnpm run ([A-Za-z0-9][A-Za-z0-9:_.-]*)$/u.exec(declaration.command);
+  if (!match) throw new Error('Web command must name an App-owned pnpm script.');
+  const resolved = resolveLocalWebDevOrigin(manifest, options);
+  return Object.freeze({ ...resolved, command: declaration.command, script: match[1] });
+}
 
 function exactOrigin(value, label, requireHttps = false) {
   let url;
@@ -93,7 +174,7 @@ function writeResponseHeaders(res, result) {
   res.writeHead(result.status, headers);
 }
 
-function isSensitiveDevPath(filePath, root, publicDir, tlsFiles) {
+export function isSensitiveDevPath(filePath, root, publicDir, tlsFiles = []) {
   const normalized = filePath.toLowerCase();
   if (/(?:^|\/)(?:\.nimi\/local|\.local|\.tmp|\.git)(?:\/|$)/iu.test(normalized)) return true;
   const basename = path.posix.basename(normalized);
@@ -157,6 +238,9 @@ export function nimiWebViteConfig({ root, env = process.env, serve = true, relea
   const mode = credentialMode ? { credentialMode } : {};
   const manifest = parseYaml(readFileSync(path.join(root, 'nimi.app.yaml'), 'utf8'));
   if (release) {
+    if (env.NIMI_WEB_LOCAL_DEV === '1') {
+      throw new Error('Local Web development mode (NIMI_WEB_LOCAL_DEV=1) is not allowed in Web release builds.');
+    }
     if (serve) throw new Error('Web release configuration requires a build.');
     if (Object.hasOwn(manifest, 'public_slug')) return hostedWebViteConfig(manifest, env, credentialMode);
     const required = key => {
@@ -172,6 +256,38 @@ export function nimiWebViteConfig({ root, env = process.env, serve = true, relea
       official_web_url: required('NIMI_WEB_OFFICIAL_WEB_URL'),
     }, true);
     return { define: { __NIMI_APP_WEB_CONFIG__: JSON.stringify({ ...config, ...mode }) } };
+  }
+  if (env.NIMI_WEB_LOCAL_DEV === '1') {
+    if (!serve) {
+      throw new Error('Local Web development mode (NIMI_WEB_LOCAL_DEV=1) requires Vite serve mode.');
+    }
+    const localWeb = readLocalWebDevelopment(manifest, { root, env });
+    const define = { __NIMI_APP_WEB_CONFIG__: JSON.stringify(localWeb.config) };
+    return {
+      define,
+      server: {
+        host: '127.0.0.1',
+        port: localWeb.port,
+        strictPort: true,
+        allowedHosts: [localWeb.site.hostname, '127.0.0.1'],
+        fs: { strict: true },
+        watch: { ignored: privateWatchPaths, exclude: privateWatchPaths },
+      },
+      plugins: [{
+        name: 'nimi-web-local-dev',
+        enforce: 'pre',
+        async configureServer(server) {
+          const { createLocalWebDevMiddleware } = await import('./web-local-dev.mjs');
+          server.middlewares.use(createLocalWebDevMiddleware({
+            root,
+            publicDir: server.config?.publicDir,
+            localWeb,
+            manifest,
+            env,
+          }));
+        },
+      }],
+    };
   }
   const { site, realm, config: source } = readWebDevelopment(manifest, { env });
   const config = { ...source, ...mode };

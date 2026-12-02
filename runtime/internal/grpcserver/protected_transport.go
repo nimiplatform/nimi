@@ -97,7 +97,9 @@ func protectedDesktopMethodRole(method string) (protectedlocal.OriginRole, bool)
 		"/nimi.runtime.v1.RuntimeDevelopmentService/RegisterLocalDevelopmentProject",
 		"/nimi.runtime.v1.RuntimeDevelopmentService/ListLocalDevelopmentRegistrations",
 		"/nimi.runtime.v1.RuntimeDevelopmentService/RemoveLocalDevelopmentRegistration",
-		"/nimi.runtime.v1.RuntimeDevelopmentService/EndLocalDevelopmentRun":
+		"/nimi.runtime.v1.RuntimeDevelopmentService/EndLocalDevelopmentRun",
+		"/nimi.runtime.v1.RuntimeDevelopmentService/ConnectLocalDevelopmentWebPeer",
+		"/nimi.runtime.v1.RuntimeDevelopmentService/DisconnectLocalDevelopmentWebPeers":
 		return protectedlocal.RoleLocalAppControl, true
 	default:
 		return "", false

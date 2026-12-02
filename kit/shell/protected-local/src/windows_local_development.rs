@@ -13,11 +13,12 @@ use url::Url;
 ))]
 use crate::generated::RebindLocalAppProcessRequest;
 use crate::generated::{
-    BindLocalAppProcessRequest, EndLocalDevelopmentRunRequest, GetDeveloperModeStatusRequest,
-    ListLocalDevelopmentRegistrationsRequest, LocalDevelopmentProjectProjection,
-    LocalDevelopmentRegistrationProjection, PrepareLocalAppLaunchRequest,
-    RegisterLocalDevelopmentProjectRequest, RemoveLocalDevelopmentRegistrationRequest,
-    SetDeveloperModeRequest,
+    BindLocalAppProcessRequest, ConnectLocalDevelopmentWebPeerRequest,
+    DisconnectLocalDevelopmentWebPeersRequest, EndLocalDevelopmentRunRequest,
+    GetDeveloperModeStatusRequest, ListLocalDevelopmentRegistrationsRequest,
+    LocalDevelopmentProjectProjection, LocalDevelopmentRegistrationProjection,
+    PrepareLocalAppLaunchRequest, RegisterLocalDevelopmentProjectRequest,
+    RemoveLocalDevelopmentRegistrationRequest, SetDeveloperModeRequest,
 };
 use crate::grpc_status::host_error_from_status;
 #[cfg(target_os = "macos")]
@@ -190,6 +191,9 @@ pub(crate) async fn launch_host(
     channel: Channel,
     request: LocalDevelopmentLaunchRequest,
 ) -> Result<(LocalDevelopmentLaunchOutcome, SupervisedDevelopmentProcess), NimiHostError> {
+    if request.shell_kind == LocalDevelopmentShellKind::Web {
+        return Err(untrusted());
+    }
     validate_identifier(request.registration_handle)?;
     validate_identifier(request.supervisor_run_id)?;
     let host_executable_path = canonical_file(&request.host_executable_path)?;
@@ -263,6 +267,9 @@ fn development_host_arguments(
     caller_arguments: &[String],
     expected_renderer_origin: &str,
 ) -> Result<Vec<String>, NimiHostError> {
+    if shell_kind == LocalDevelopmentShellKind::Web {
+        return Err(untrusted());
+    }
     if caller_arguments.iter().any(|argument| {
         argument == "--user-data-dir"
             || argument.starts_with("--user-data-dir=")
@@ -561,6 +568,72 @@ pub(crate) async fn end_run(
     require_success_reason(response.reason_code)
 }
 
+const MAX_WEB_SDP_BYTES: usize = 256 * 1024;
+const MAX_WEB_DISCONNECT_CONNECTION_IDS: usize = 256;
+const WEB_PEER_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const WEB_PEER_DISCONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+pub(crate) async fn connect_web_peer(
+    channel: Channel,
+    input: crate::LocalDevelopmentWebPeerConnectRequest,
+) -> Result<crate::LocalDevelopmentWebPeerConnectOutcome, NimiHostError> {
+    validate_identifier(input.registration_handle)?;
+    validate_identifier(input.supervisor_run_id)?;
+    let origin = controlled_web_peer_origin(&input.origin)?;
+    let offer_sdp = required_web_sdp(input.offer_sdp)?;
+    let mut request = tonic::Request::new(ConnectLocalDevelopmentWebPeerRequest {
+        registration_handle: input.registration_handle.to_vec(),
+        supervisor_run_id: input.supervisor_run_id.to_vec(),
+        origin,
+        offer_sdp,
+    });
+    request.set_timeout(WEB_PEER_CONNECT_TIMEOUT);
+    let response = crate::grpc_limits::runtime_development_client(channel)
+        .connect_local_development_web_peer(request)
+        .await
+        .map_err(host_error_from_status)?
+        .into_inner();
+    require_success_reason(response.reason_code)?;
+    let connection_id = required_web_connection_id(response.connection_id)?;
+    let answer_sdp = required_web_sdp(response.answer_sdp)?;
+    let expires_at_unix_ms = required_timestamp_ms(response.expires_at)?;
+    Ok(crate::LocalDevelopmentWebPeerConnectOutcome {
+        connection_id,
+        answer_sdp,
+        expires_at_unix_ms,
+    })
+}
+
+pub(crate) async fn disconnect_web_peers(
+    channel: Channel,
+    input: crate::LocalDevelopmentWebPeersDisconnectRequest,
+) -> Result<crate::LocalDevelopmentWebPeersDisconnectOutcome, NimiHostError> {
+    validate_identifier(input.registration_handle)?;
+    validate_identifier(input.supervisor_run_id)?;
+    if input.connection_ids.len() > MAX_WEB_DISCONNECT_CONNECTION_IDS {
+        return Err(untrusted());
+    }
+    let mut connection_ids = Vec::with_capacity(input.connection_ids.len());
+    for connection_id in input.connection_ids {
+        connection_ids.push(required_web_connection_id(connection_id)?);
+    }
+    let mut request = tonic::Request::new(DisconnectLocalDevelopmentWebPeersRequest {
+        registration_handle: input.registration_handle.to_vec(),
+        supervisor_run_id: input.supervisor_run_id.to_vec(),
+        connection_ids,
+    });
+    request.set_timeout(WEB_PEER_DISCONNECT_TIMEOUT);
+    let response = crate::grpc_limits::runtime_development_client(channel)
+        .disconnect_local_development_web_peers(request)
+        .await
+        .map_err(host_error_from_status)?
+        .into_inner();
+    require_success_reason(response.reason_code)?;
+    Ok(crate::LocalDevelopmentWebPeersDisconnectOutcome {
+        closed_peers: response.closed_peers,
+    })
+}
+
 // Listing preserves Runtime-owned registration metadata even when one mutable
 // source has moved; current-source checks remain mandatory before registration
 // or launch so a stale row stays inspectable and removable without being runnable.
@@ -642,8 +715,75 @@ fn shell_kind(value: i32) -> Result<LocalDevelopmentShellKind, NimiHostError> {
     match value {
         1 => Ok(LocalDevelopmentShellKind::Electron),
         2 => Ok(LocalDevelopmentShellKind::Tauri),
+        3 => Ok(LocalDevelopmentShellKind::Web),
         _ => Err(untrusted()),
     }
+}
+
+fn is_local_dev_web_host(host: &str) -> bool {
+    if matches!(host, "127.0.0.1" | "localhost") {
+        return true;
+    }
+    let Some(prefix) = host.strip_suffix(".localhost") else {
+        return false;
+    };
+    if prefix.is_empty() {
+        return false;
+    }
+    prefix.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    })
+}
+
+fn controlled_web_peer_origin(value: &str) -> Result<String, NimiHostError> {
+    let normalized = value.trim();
+    if normalized.is_empty() || normalized != value || normalized.len() > 256 {
+        return Err(dev_server_uncontrolled());
+    }
+    let parsed = Url::parse(normalized).map_err(|_| dev_server_uncontrolled())?;
+    let host = parsed.host_str().ok_or_else(dev_server_uncontrolled)?;
+    let port = parsed.port().ok_or_else(dev_server_uncontrolled)?;
+    if parsed.scheme() != "http"
+        || !is_local_dev_web_host(host)
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.path() != "/"
+        || parsed.query().is_some()
+        || parsed.fragment().is_some()
+    {
+        return Err(dev_server_uncontrolled());
+    }
+    let canonical = format!("http://{host}:{port}");
+    if canonical != normalized {
+        return Err(dev_server_uncontrolled());
+    }
+    Ok(canonical)
+}
+
+fn required_web_sdp(value: String) -> Result<String, NimiHostError> {
+    if value.trim().is_empty() || value.len() > MAX_WEB_SDP_BYTES || value.contains('\0') {
+        return Err(untrusted());
+    }
+    Ok(value)
+}
+
+fn required_web_connection_id(value: String) -> Result<String, NimiHostError> {
+    if value.is_empty()
+        || value.len() > 128
+        || value.trim() != value
+        || !value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':'))
+    {
+        return Err(untrusted());
+    }
+    Ok(value)
 }
 
 fn controlled_renderer_origin(value: &str) -> Result<String, NimiHostError> {
@@ -970,6 +1110,57 @@ mod tests {
     fn renderer_origin_accepts_only_explicit_loopback_http_ports() {
         assert!(controlled_renderer_origin("http://127.0.0.1:5173").is_ok());
         assert!(controlled_renderer_origin("https://localhost:5173").is_err());
+    }
+
+    #[test]
+    fn web_shell_kind_and_peer_validators_accept_loopback_origins_and_large_sdp() {
+        assert_eq!(shell_kind(3), Ok(LocalDevelopmentShellKind::Web));
+        assert_eq!(LocalDevelopmentShellKind::Web.as_str(), "web");
+        assert_eq!(LocalDevelopmentShellKind::Web.proto_value(), 3);
+
+        for ok_origin in [
+            "http://127.0.0.1:4401",
+            "http://localhost:4401",
+            "http://shijing.localhost:4401",
+            "http://a-1.b-2.localhost:4999",
+        ] {
+            assert_eq!(
+                controlled_web_peer_origin(ok_origin).as_deref(),
+                Ok(ok_origin)
+            );
+        }
+        for bad_origin in [
+            "https://shijing.localhost:4401",
+            "http://shijing.localhost:4401/",
+            "http://shijing.localhost",
+            "http://.localhost:4401",
+            "http://-bad.localhost:4401",
+            "http://evil.example:4401",
+            "http://shijing.localhost.evil.example:4401",
+            "http://127.0.0.2:4401",
+        ] {
+            assert!(
+                controlled_web_peer_origin(bad_origin).is_err(),
+                "{bad_origin}"
+            );
+        }
+
+        let large_sdp = format!(
+            "v=0\r\n{}\r\n",
+            "a=candidate:1 1 udp 1 127.0.0.1 9 typ host\r\n".repeat(200)
+        );
+        assert!(large_sdp.len() > 4096);
+        assert_eq!(required_web_sdp(large_sdp.clone()), Ok(large_sdp));
+        assert!(required_web_sdp(String::new()).is_err());
+        assert!(required_web_sdp("v=0\0bad".to_string()).is_err());
+        assert!(required_web_sdp("a".repeat(MAX_WEB_SDP_BYTES + 1)).is_err());
+
+        assert_eq!(
+            required_web_connection_id("dev-web-conn_1:abc.2".to_string()),
+            Ok("dev-web-conn_1:abc.2".to_string())
+        );
+        assert!(required_web_connection_id(String::new()).is_err());
+        assert!(required_web_connection_id("bad/id".to_string()).is_err());
     }
 }
 

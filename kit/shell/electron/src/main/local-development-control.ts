@@ -9,8 +9,11 @@ type NativeJsonOutcome =
   | { readonly status: 'error'; readonly reasonCode: unknown; readonly retryable: unknown; readonly reasonMetadata?: unknown };
 
 const NATIVE_CONTROL_DEADLINE_MS = 20_000;
+const MAX_WEB_SDP_BYTES = 256 * 1024;
+const MAX_WEB_DISCONNECT_CONNECTION_IDS = 256;
+const LOCAL_DEV_WEB_SUBDOMAIN_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.localhost$/u;
 
-export type NimiElectronLocalDevelopmentShell = 'electron' | 'tauri';
+export type NimiElectronLocalDevelopmentShell = 'electron' | 'tauri' | 'web';
 
 export type NimiElectronLocalDevelopmentProject = {
   readonly appId: string;
@@ -41,6 +44,31 @@ export type NimiElectronLocalDevelopmentBinding = {
   readonly desktopFocusLocalDevelopmentHost: (input: Readonly<Record<string, unknown>>) => Promise<NativeJsonOutcome>;
   readonly desktopTerminateLocalDevelopmentHost: (input: Readonly<Record<string, unknown>>) => Promise<NativeJsonOutcome>;
   readonly desktopEndLocalDevelopmentRun: (input: Readonly<Record<string, unknown>>) => Promise<NativeJsonOutcome>;
+  readonly desktopConnectLocalDevelopmentWebPeer: (input: Readonly<Record<string, unknown>>) => Promise<NativeJsonOutcome>;
+  readonly desktopDisconnectLocalDevelopmentWebPeers: (input: Readonly<Record<string, unknown>>) => Promise<NativeJsonOutcome>;
+};
+
+export type NimiElectronLocalDevelopmentWebPeerConnectInput = {
+  readonly registrationHandle: string;
+  readonly supervisorRunId: string;
+  readonly origin: string;
+  readonly offerSdp: string;
+};
+
+export type NimiElectronLocalDevelopmentWebPeerConnectResult = {
+  readonly connectionId: string;
+  readonly answerSdp: string;
+  readonly expiresAtUnixMs: number;
+};
+
+export type NimiElectronLocalDevelopmentWebPeersDisconnectInput = {
+  readonly registrationHandle: string;
+  readonly supervisorRunId: string;
+  readonly connectionIds: readonly string[];
+};
+
+export type NimiElectronLocalDevelopmentWebPeersDisconnectResult = {
+  readonly closedPeers: number;
 };
 
 export type NimiElectronLocalDevelopmentControl = {
@@ -72,6 +100,12 @@ export type NimiElectronLocalDevelopmentControl = {
   readonly focusHost: (supervisorRunId: string) => Promise<void>;
   readonly terminateHost: (supervisorRunId: string) => Promise<void>;
   readonly endRun: (registrationHandle: string, supervisorRunId: string) => Promise<void>;
+  readonly connectLocalDevelopmentWebPeer: (
+    input: NimiElectronLocalDevelopmentWebPeerConnectInput,
+  ) => Promise<NimiElectronLocalDevelopmentWebPeerConnectResult>;
+  readonly disconnectLocalDevelopmentWebPeers: (
+    input: NimiElectronLocalDevelopmentWebPeersDisconnectInput,
+  ) => Promise<NimiElectronLocalDevelopmentWebPeersDisconnectResult>;
 };
 
 class ElectronLocalDevelopmentControl implements NimiElectronLocalDevelopmentControl {
@@ -114,11 +148,13 @@ class ElectronLocalDevelopmentControl implements NimiElectronLocalDevelopmentCon
   }
 
   async launch(input: Parameters<NimiElectronLocalDevelopmentControl['launch']>[0]) {
+    const targetShell = shell(input.shell);
+    if (targetShell === 'web') invalid();
     const value = exact(await invokeNative(
       () => this.binding.desktopLaunchLocalDevelopmentHost({
         registrationHandle: identifier(input.registrationHandle),
         supervisorRunId: identifier(input.supervisorRunId),
-        shell: shell(input.shell),
+        shell: targetShell,
         hostExecutablePath: boundedText(input.hostExecutablePath),
         rendererOrigin: boundedText(input.rendererOrigin),
         hostArguments: input.hostArguments.map(boundedText),
@@ -177,6 +213,41 @@ class ElectronLocalDevelopmentControl implements NimiElectronLocalDevelopmentCon
     ), ['ended']);
     if (value.ended !== true) invalid();
   }
+
+  async connectLocalDevelopmentWebPeer(input: NimiElectronLocalDevelopmentWebPeerConnectInput) {
+    const value = exact(await invokeNative(
+      () => this.binding.desktopConnectLocalDevelopmentWebPeer({
+        registrationHandle: identifier(input.registrationHandle),
+        supervisorRunId: identifier(input.supervisorRunId),
+        origin: webPeerOrigin(input.origin),
+        offerSdp: sdpText(input.offerSdp),
+      }),
+      'connect_local_development_web_peer',
+    ), ['answerSdp', 'connectionId', 'expiresAtUnixMs']);
+    return {
+      connectionId: webConnectionId(value.connectionId),
+      answerSdp: sdpText(value.answerSdp),
+      expiresAtUnixMs: integer(value.expiresAtUnixMs, 1),
+    };
+  }
+
+  async disconnectLocalDevelopmentWebPeers(input: NimiElectronLocalDevelopmentWebPeersDisconnectInput) {
+    if (!Array.isArray(input.connectionIds) || input.connectionIds.length > MAX_WEB_DISCONNECT_CONNECTION_IDS) {
+      invalid();
+    }
+    const connectionIds = input.connectionIds.map(webConnectionId);
+    const value = exact(await invokeNative(
+      () => this.binding.desktopDisconnectLocalDevelopmentWebPeers({
+        registrationHandle: identifier(input.registrationHandle),
+        supervisorRunId: identifier(input.supervisorRunId),
+        connectionIds,
+      }),
+      'disconnect_local_development_web_peers',
+    ), ['closedPeers']);
+    return {
+      closedPeers: integer(value.closedPeers, 0),
+    };
+  }
 }
 
 class LazyElectronLocalDevelopmentControl implements NimiElectronLocalDevelopmentControl {
@@ -196,6 +267,12 @@ class LazyElectronLocalDevelopmentControl implements NimiElectronLocalDevelopmen
   focusHost: NimiElectronLocalDevelopmentControl['focusHost'] = (id) => this.resolve().focusHost(id);
   terminateHost: NimiElectronLocalDevelopmentControl['terminateHost'] = (id) => this.resolve().terminateHost(id);
   endRun: NimiElectronLocalDevelopmentControl['endRun'] = (handle, runId) => this.resolve().endRun(handle, runId);
+  connectLocalDevelopmentWebPeer: NimiElectronLocalDevelopmentControl['connectLocalDevelopmentWebPeer'] = (input) => (
+    this.resolve().connectLocalDevelopmentWebPeer(input)
+  );
+  disconnectLocalDevelopmentWebPeers: NimiElectronLocalDevelopmentControl['disconnectLocalDevelopmentWebPeers'] = (input) => (
+    this.resolve().disconnectLocalDevelopmentWebPeers(input)
+  );
 }
 
 export function createNimiElectronLocalDevelopmentControl(): NimiElectronLocalDevelopmentControl {
@@ -305,7 +382,36 @@ function integer(value: unknown, minimum: number): number {
 }
 
 function shell(value: unknown): NimiElectronLocalDevelopmentShell {
-  if (value !== 'electron' && value !== 'tauri') invalid();
+  if (value !== 'electron' && value !== 'tauri' && value !== 'web') invalid();
+  return value;
+}
+
+function webPeerOrigin(value: unknown): string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 256 || value.trim() !== value) invalid();
+  let parsed: URL;
+  try { parsed = new URL(value); } catch { invalid(); }
+  const loopbackHost = parsed.hostname === '127.0.0.1'
+    || parsed.hostname === 'localhost'
+    || LOCAL_DEV_WEB_SUBDOMAIN_HOST.test(parsed.hostname);
+  if (parsed.protocol !== 'http:' || !parsed.port || !loopbackHost
+    || parsed.username || parsed.password || parsed.pathname !== '/'
+    || parsed.search || parsed.hash || parsed.origin !== value) {
+    invalid();
+  }
+  return value;
+}
+
+function sdpText(value: unknown): string {
+  if (typeof value !== 'string' || value.trim().length === 0 || value.length > MAX_WEB_SDP_BYTES || value.includes('\0')) {
+    invalid();
+  }
+  return value;
+}
+
+function webConnectionId(value: unknown): string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 128 || !/^[A-Za-z0-9_.:-]+$/u.test(value)) {
+    invalid();
+  }
   return value;
 }
 
@@ -320,6 +426,8 @@ function validateBinding(value: unknown): NimiElectronLocalDevelopmentBinding {
     'desktopFocusLocalDevelopmentHost',
     'desktopTerminateLocalDevelopmentHost',
     'desktopEndLocalDevelopmentRun',
+    'desktopConnectLocalDevelopmentWebPeer',
+    'desktopDisconnectLocalDevelopmentWebPeers',
   ];
   if (!isRecord(value) || methods.some((method) => typeof value[method] !== 'function')) {
     throw controlError('runtime-service-untrusted', false, 'load_local_development_control');

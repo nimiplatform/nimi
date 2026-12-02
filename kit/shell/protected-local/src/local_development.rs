@@ -45,6 +45,7 @@ pub struct DeveloperModeStatus {
 pub enum LocalDevelopmentShellKind {
     Electron,
     Tauri,
+    Web,
 }
 
 impl LocalDevelopmentShellKind {
@@ -52,6 +53,7 @@ impl LocalDevelopmentShellKind {
         match self {
             Self::Electron => "electron",
             Self::Tauri => "tauri",
+            Self::Web => "web",
         }
     }
 
@@ -59,6 +61,7 @@ impl LocalDevelopmentShellKind {
         match self {
             Self::Electron => 1,
             Self::Tauri => 2,
+            Self::Web => 3,
         }
     }
 }
@@ -127,6 +130,33 @@ pub struct LocalDevelopmentRunAccess {
     pub reason_code: String,
     /// Host-private comparison only, never an App selector or proof.
     pub execution_scope_ref: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LocalDevelopmentWebPeerConnectRequest {
+    pub registration_handle: [u8; 32],
+    pub supervisor_run_id: [u8; 32],
+    pub origin: String,
+    pub offer_sdp: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LocalDevelopmentWebPeerConnectOutcome {
+    pub connection_id: String,
+    pub answer_sdp: String,
+    pub expires_at_unix_ms: i64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LocalDevelopmentWebPeersDisconnectRequest {
+    pub registration_handle: [u8; 32],
+    pub supervisor_run_id: [u8; 32],
+    pub connection_ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LocalDevelopmentWebPeersDisconnectOutcome {
+    pub closed_peers: u32,
 }
 
 

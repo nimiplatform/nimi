@@ -23,7 +23,7 @@ function parseArgs(argv) {
   const values = {
     dir: '', profile: '', platform: '', carrier: '', appId: '', version: '', title: '', packageName: '', author: '',
     features: undefined, shell: '', cdpPort: undefined, noCdp: false, listRegistrations: false, resume: '', newRegistration: false, target: '', aggregate: false, production: false, json: false,
-    adopt: false, dryRun: false, input: '', realm: '', storefront: false, rev: '',
+    adopt: false, dryRun: false, input: '', realm: '', port: undefined, storefront: false, rev: '',
   };
   const seen = new Set();
   const readValue = (index, flag, key, preserve = false) => {
@@ -42,6 +42,11 @@ function parseArgs(argv) {
     if (rest[index] === '--realm') {
       if (command !== 'dev') throw new Error(`${rest[index]} is available only for dev.`);
       index = readValue(index, rest[index], rest[index].slice(2));
+      continue;
+    }
+    if (rest[index] === '--port') {
+      if (command !== 'dev') throw new Error('--port is available only for dev.');
+      index = readValue(index, '--port', 'port');
       continue;
     }
     if (rest[index] === '--input') {
@@ -175,7 +180,7 @@ function assertCommandOptions(command, providedOptions) {
     init: new Set(['dir', 'json', 'adopt', 'input', 'dryRun']),
     sync: new Set(['dir', 'json', 'dryRun']),
     check: new Set(['dir', 'json', 'production', 'storefront']),
-    dev: new Set(['dir', 'platform', 'shell', 'realm', 'cdpPort', 'noCdp', 'listRegistrations', 'resume', 'newRegistration']),
+    dev: new Set(['dir', 'platform', 'shell', 'realm', 'port', 'cdpPort', 'noCdp', 'listRegistrations', 'resume', 'newRegistration']),
     test: new Set(['dir', 'json']),
     build: new Set(['dir', 'target', 'production', 'json']),
     pack: new Set(['dir', 'target', 'aggregate', 'production', 'json', 'storefront', 'rev']),
@@ -206,7 +211,7 @@ function printUsage() {
       '  nimi-app init [--adopt [--input json-path]] [--dry-run] [--dir path] [--json]',
       '  nimi-app sync [--dry-run] [--dir path] [--json]',
       '  nimi-app check [--dir path] [--production] [--json] [--storefront]',
-      '  nimi-app dev [--dir path] [--platform desktop|web|mobile] [--realm official|local (web/mobile)] [--shell electron] [--list-registrations | --resume <selector> | --new-registration] [--cdp-port 1024..65535 | --no-cdp]',
+      '  nimi-app dev [--dir path] [--platform desktop|web|mobile] [--port 1024..65535 (web local dev)] [--realm official|local (web/mobile)] [--shell electron] [--list-registrations | --resume <selector> | --new-registration] [--cdp-port 1024..65535 | --no-cdp]',
       '  nimi-app test [--dir path] [--json]',
       '  nimi-app build [--dir path] [--target target-id] [--production] [--json]',
       '  nimi-app pack [--dir path] (--target target-id [--production] | --aggregate | --storefront --rev integer [--production]) [--json]',
@@ -349,6 +354,7 @@ try {
     storefront,
     rev,
     realm,
+    port,
     shell,
     cdpPort,
     noCdp,
@@ -465,6 +471,7 @@ try {
     case 'dev':
       await runAppDevelopment(process.cwd(), {
         realm,
+        port,
         dir,
         shell,
         platform,

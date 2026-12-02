@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"strings"
 	"sync"
@@ -38,6 +39,8 @@ type PeerInfo struct {
 	SessionID          protectedlocal.Identifier
 	RuntimeInstanceID  protectedlocal.Identifier
 	Deadline           time.Time
+	DevLocal           bool
+	DevSupervisorRunID []byte
 }
 
 type Call struct {
@@ -134,6 +137,10 @@ func newPeer(ctx context.Context, negotiation context.Context, api *webrtc.API, 
 				go p.Close()
 				return
 			}
+			if p.info.DevLocal && (!isLoopbackCandidateAddress(pair.Local.Address) || !isLoopbackCandidateAddress(pair.Remote.Address)) {
+				go p.Close()
+				return
+			}
 			p.mu.Lock()
 			p.ready = !p.closed
 			if p.ready {
@@ -215,6 +222,19 @@ func (p *Peer) ConnectionSnapshot() (PeerInfo, time.Time, bool) {
 }
 func (p *Peer) Live() bool            { _, live := p.Snapshot(); return live }
 func (p *Peer) Done() <-chan struct{} { return p.ctx.Done() }
+
+func (p *Peer) SelectedCandidatePair() (*webrtc.ICECandidatePair, error) {
+	if p == nil || p.pc == nil || p.pc.SCTP() == nil || p.pc.SCTP().Transport() == nil || p.pc.SCTP().Transport().ICETransport() == nil {
+		return nil, errors.New("ice transport unavailable")
+	}
+	return p.pc.SCTP().Transport().ICETransport().GetSelectedCandidatePair()
+}
+
+func isLoopbackCandidateAddress(address string) bool {
+	host, _, _ := strings.Cut(strings.TrimSpace(address), "%")
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
 
 // @nimi-authority: rule.nimi.runtime.remote-access.source-admission
 // Commit serializes a short owner publication with direct-peer closure. The callback

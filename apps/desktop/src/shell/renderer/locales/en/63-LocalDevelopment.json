@@ -3,6 +3,8 @@
   "field": {
     "app": "App",
     "projectRoot": "Project root",
+    "origin": "Local origin",
+    "account": "Signed-in account",
     "shell": "Shell",
     "appAccess": "Declared App Access",
     "noAppAccess": "No App Access domains declared.",
@@ -10,7 +12,8 @@
     "declarationGeneration": "Declaration generation"
   },
   "shell": {
-    "electron": "Electron"
+    "electron": "Electron",
+    "web": "Web"
   },
   "state": {
     "preparing": "Preparing",
@@ -28,6 +31,7 @@
   },
   "action": {
     "refresh": "Refresh",
+    "stop": "Stop",
     "remove": "Remove registration",
     "confirmRemove": "Remove now",
     "cancel": "Cancel"
@@ -37,8 +41,15 @@
     "description": "Live supervised runs and recent fail-closed states. No session, credential, or Runtime endpoint is exposed here.",
     "empty": "No local development activity has been recorded in this Nimi Home session.",
     "runningMessage": "Supervised Electron host is running",
+    "webRunningMessage": "The local Web development server is running.",
     "hostGeneration": "Host generation {{count}}",
     "retryable": "Nimi Home will retry while this command remains active."
+  },
+  "webApproval": {
+    "title": "Allow local Web development connection",
+    "description": "This local project wants to connect from your browser to Nimi Runtime over loopback WebRTC while Developer Mode is on. Your choice is remembered for this project registration and account until the registration is removed.",
+    "allow": "Allow connection",
+    "deny": "Deny"
   },
   "management": {
     "title": "Registered development projects",

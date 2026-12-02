@@ -530,3 +530,82 @@ it('checks the current website account binding when the official callback return
   expect(f.stats().connects).toBe(0);
   returned.dispose();
 });
+
+it('forwards localDev for http loopback callbacks, cancel flows, and mismatched attempts', async () => {
+  const localSite = 'http://shijing.localhost:4401';
+  const localOfficial = 'http://127.0.0.1:4401';
+  const localRedirect = `${localSite}/`;
+
+  const makeLocal = (localDev: boolean) => {
+    const f = hostedFixture();
+    f.platform.config = {
+      ...f.platform.config,
+      localDev,
+      realmBaseUrl: localSite,
+      officialWebBaseUrl: localOfficial,
+      redirectUri: localRedirect,
+      fetch: async input => {
+        const path = new URL(String(input)).pathname;
+        f.requests.push(path);
+        if (path.endsWith('/end')) return Response.json({ ended: true });
+        return Response.json({
+          ...f.token,
+          contextToken: undefined,
+          stunUrls: [],
+          primary: { bindingId: 'local-dev', runtimeId: 'host', publicKey: 'key', validAfter: '', displayName: 'PC', presence: 'recently_online' },
+          source: { kind: 'web', role: 'app', appId: f.token.appId, clientId: f.token.clientId, origin: localSite, redirectUri: localRedirect,
+            displayName: 'Shijing', sourceRevision: 1, capabilityContractRefs: [], appAccess: [] },
+        });
+      },
+    };
+    return f;
+  };
+
+  // Success callback flow
+  const ok = makeLocal(true);
+  const start = ok.create();
+  expect(start.officialWebBaseUrl).toBeUndefined();
+  if (start.account.kind !== 'app-session') throw new Error('wrong fixture');
+  await start.account.signIn();
+  expect(new URL(ok.navigation[0]!).origin).toBe(localOfficial);
+  ok.platform.callbackUrl = () => `${localRedirect}?code=${'c'.repeat(43)}&state=${ok.attempt()}`;
+  start.dispose();
+  const signedIn = ok.create();
+  await signedIn.start();
+  expect(signedIn.getSnapshot().identity.status).toBe('signed-in');
+  expect(signedIn.getSnapshot().runtime.status).toBe('connected');
+  signedIn.dispose();
+
+  // Cancel callback flow
+  const canceled = makeLocal(true);
+  const cancelStart = canceled.create();
+  if (cancelStart.account.kind !== 'app-session') throw new Error('wrong fixture');
+  await cancelStart.account.signIn();
+  canceled.platform.callbackUrl = () => `${localRedirect}?error=access_denied&state=${canceled.attempt()}`;
+  cancelStart.dispose();
+  const afterCancel = canceled.create();
+  await afterCancel.start();
+  expect(afterCancel.getSnapshot().identity.status).toBe('signed-out');
+  expect(afterCancel.getSnapshot().issue?.reasonCode).toBe('RUNTIME_CLIENT_LOGIN_CANCELLED');
+  afterCancel.dispose();
+
+  // Mismatched callback on localDev redirectUri (with an active stored transaction of another state) is cleared and reported
+  const mismatched = makeLocal(true);
+  const mismatchStart = mismatched.create();
+  if (mismatchStart.account.kind !== 'app-session') throw new Error('wrong fixture');
+  await mismatchStart.account.signIn();
+  mismatchStart.dispose();
+  mismatched.platform.clearCallback = vi.fn();
+  mismatched.platform.callbackUrl = () => `${localRedirect}?code=${'c'.repeat(43)}&state=${'x'.repeat(43)}`;
+  const mismatchSession = mismatched.create();
+  await mismatchSession.start();
+  expect(mismatched.platform.clearCallback).toHaveBeenCalled();
+  expect(mismatchSession.getSnapshot().issue?.reasonCode).toBe('RUNTIME_CLIENT_INPUT_INVALID');
+  mismatchSession.dispose();
+
+  // Non-localDev refuses http loopback callback
+  const disallowed = makeLocal(false);
+  const disallowedSession = disallowed.create();
+  expect(await disallowedSession.acceptCallback(`${localRedirect}?code=${'c'.repeat(43)}&state=${'s'.repeat(43)}`)).toBe(false);
+  disallowedSession.dispose();
+});
