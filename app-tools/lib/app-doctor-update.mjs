@@ -469,8 +469,17 @@ function importsIndependentPlatformClient(file, source) {
   });
 }
 
+// A submitted App may keep its independent website login. Limit the exception to
+// a literal App-owned token slot and a plain business-token variable in code
+// without a Nimi credential source. Other writes on the same line still count.
+function businessTokenStorageSource(source, namespace) {
+  if (!namespace || /@nimiplatform\/|\bnimi(?:[._-]|[A-Z])|\bruntime(?:[._-]|[A-Z])/u.test(source)) return source;
+  return source.replace(/\b(?:localStorage|sessionStorage)\.setItem\(\s*(['"])([a-z0-9-]+)[_-](?:access|refresh)[_-]token\1\s*,\s*((?:new|current)?(?:access|refresh)?token(?:value)?)\s*\)/giu,
+    (call, _quote, owner) => owner === namespace ? '' : call);
+}
+
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-016b
-function scanForbiddenPatterns(targetDir, profile, selectedLabels = null, plannedSources) {
+function scanForbiddenPatterns(targetDir, profile, selectedLabels = null, plannedSources, appNamespace) {
   const findings = [];
   const patterns = buildForbiddenPatterns();
   const testFileAllowedLabels = new Set([
@@ -535,7 +544,9 @@ function scanForbiddenPatterns(targetDir, profile, selectedLabels = null, planne
       const detector = selectedLabels && label === 'renderer or app storage of protected material'
         ? /\b(?:localStorage|sessionStorage)\.setItem\s*\([^\n]{0,160}(?:access[_-]?token|refresh[_-]?token|launch[_-]?ticket|protected[_-]?session|(?:nimi|runtime)[^\n,;]{0,50}credential|credential[^\n,;]{0,50}(?:nimi|runtime)|['"`]credentials?['"`])/iu
         : pattern;
-      if (detector.test(scanText)) {
+      const storageSource = selectedLabels && label === 'renderer or app storage of protected material'
+        ? businessTokenStorageSource(scanText, appNamespace) : scanText;
+      if (detector.test(storageSource)) {
         if (selectedLabels && label === 'generic platform auth helper in scaffold'
           && importsIndependentPlatformClient(relativePath, text)) continue;
         findings.push(`${relativePath}: ${label}`);
@@ -718,7 +729,7 @@ export function validateAppProjectInputs(targetDir, manifest, packageJson, manag
   readAppIntroduction(targetDir, manifest);
   readAppStorefront(targetDir, manifest);
   assertCarrierDevelopmentInputs(targetDir, manifest, packageJson, managed, plannedSources);
-  const findings = scanForbiddenPatterns(targetDir, manifest.profile, managed ? null : LOCAL_DEVELOPMENT_BYPASS_LABELS, plannedSources);
+  const findings = scanForbiddenPatterns(targetDir, manifest.profile, managed ? null : LOCAL_DEVELOPMENT_BYPASS_LABELS, plannedSources, manifest.public_slug ?? manifest.app_id.split('.').at(-1));
   if (findings.length) throw new Error(`Forbidden App source patterns: ${findings.join('; ')}`);
 }
 
@@ -797,7 +808,7 @@ function validateExistingSubmittedApp(targetDir) {
     throw new Error('Submitted manifest marker missing');
   }
   assertProjectConfiguration(targetDir, parsed, false);
-  const forbiddenFindings = scanForbiddenPatterns(targetDir, profile, LOCAL_DEVELOPMENT_BYPASS_LABELS);
+  const forbiddenFindings = scanForbiddenPatterns(targetDir, profile, LOCAL_DEVELOPMENT_BYPASS_LABELS, undefined, parsed.public_slug ?? appId.split('.').at(-1));
   if (forbiddenFindings.length > 0) {
     throw new Error(`Forbidden local-development bypasses detected: ${forbiddenFindings.join('; ')}`);
   }

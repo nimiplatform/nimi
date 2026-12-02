@@ -913,6 +913,7 @@ test('adoption keeps App-owned login and refresh routes without claiming Realm a
       'web/lib/auth.ts': "export const login = body => fetch('/api/auth/login', { method: 'POST', body });\nexport const refresh = () => fetch('/api/auth/refresh', { method: 'POST' });\n",
       'web/host.ts': "import { createPlatformClient } from '@example/window-host';\nexport const windows = createPlatformClient();\n",
       'web/reader.ts': "import createPlatformClient from 'reader.js';\nexport const reader = createPlatformClient();\n",
+      'web/business-session.ts': "localStorage.setItem('existing_refresh_token', newRefreshToken);\n",
       'web/settings.ts': "localStorage.setItem('settings/credentials/providers', JSON.stringify(credentials));\n",
       'web/contracts/generated/api.ts': 'export interface Paths { "/api/auth/login": unknown; "/api/auth/refresh": unknown; }\n',
     };
@@ -965,6 +966,10 @@ test('adoption excludes independent Git checkouts and Python environments but st
     result = runCli(['init', '--adopt', '--input', input, '--dry-run', '--json'], target, env);
     assert.notEqual(result.status, 0);
     assert.match(jsonErrorMessage(result), /Nimi platform auth helper in adopted App/);
+    assert.match(jsonErrorMessage(result), /storage of protected material/);
+    writeFileSync(path.join(target, 'src/product/leak.ts'), "import '@nimiplatform/kit/auth/app/web';\nlocalStorage.setItem('existing_refresh_token', newRefreshToken);\n");
+    result = runCli(['init', '--adopt', '--input', input, '--dry-run', '--json'], target, env);
+    assert.notEqual(result.status, 0);
     assert.match(jsonErrorMessage(result), /storage of protected material/);
     rmSync(path.join(target, 'src/product/leak.ts'));
     assert.deepEqual(snapshotTree(target), before);

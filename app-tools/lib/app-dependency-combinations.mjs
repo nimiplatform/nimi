@@ -10,6 +10,7 @@ const SDK = '@nimiplatform/sdk';
 const KIT = '@nimiplatform/kit';
 
 export const ADDITIONAL_DEPENDENCY_COMBINATIONS = Object.freeze([
+  Object.freeze({ sdkVersion: '^0.24.0-rc.16', kitVersion: '^0.24.0-rc.28', source: 'existing' }),
   Object.freeze({ sdkVersion: '^0.24.0-rc.13', kitVersion: '^0.24.0-rc.22', source: 'existing' }),
   Object.freeze({ sdkVersion: '^0.24.0-rc.13', kitVersion: '^0.24.0-rc.21', source: 'existing' }),
   Object.freeze({ sdkVersion: '^0.24.0-rc.11', kitVersion: '^0.24.0-rc.18', source: 'existing' }),
