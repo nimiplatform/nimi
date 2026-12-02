@@ -890,22 +890,8 @@ async fn observe_development_run_access(
     access: impl Future<Output = Result<crate::LocalDevelopmentRunAccess, NimiHostError>>,
     rebind: impl Future<Output = Result<(), NimiHostError>>,
 ) -> Result<crate::LocalDevelopmentRunAccess, NimiHostError> {
-    match mode.await?.state {
-        crate::DeveloperModeState::Enabled => {}
-        crate::DeveloperModeState::Disabled => {
-            return Err(NimiHostError::new(
-                NimiHostErrorReasonCode::LocalAppDeveloperModeDisabled,
-                false,
-            ));
-        }
-        crate::DeveloperModeState::Unavailable => {
-            return Err(NimiHostError::new(
-                NimiHostErrorReasonCode::LocalAppOperationUnavailable,
-                true,
-            ));
-        }
-    }
-    let current = access.await?;
+    let current =
+        crate::windows_local_development::enabled_development_run_access(mode, access).await?;
     if !current.available && current.reason_code == "LOCAL_APP_SESSION_REVOKED" {
         // A fresh witness permits a connection attempt. Only the owner can
         // later report an available scope, even after a successful rebind.

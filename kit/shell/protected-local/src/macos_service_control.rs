@@ -567,7 +567,15 @@ impl NimiDesktopControl for MacOSDesktopControl {
         >,
     > {
         Box::pin(async move {
-            crate::windows_local_development::run_access(self.host_channel()?, request).await
+            let channel = self.host_channel()?;
+            #[cfg(feature = "macos-source-local-development")]
+            return crate::windows_local_development::enabled_development_run_access(
+                crate::windows_local_development::get_developer_mode_status(channel.clone()),
+                crate::windows_local_development::run_access(channel, request),
+            )
+            .await;
+            #[cfg(not(feature = "macos-source-local-development"))]
+            crate::windows_local_development::run_access(channel, request).await
         })
     }
 
@@ -1097,13 +1105,34 @@ fn untrusted_host() -> NimiHostError {
 mod source_local_development_readiness_tests {
     use super::*;
 
+    #[tokio::test]
+    async fn disabled_development_run_does_not_observe_an_existing_access_scope() {
+        let mode = DeveloperModeStatus {
+            state: crate::DeveloperModeState::Disabled,
+            revision: 3,
+        };
+        let error = crate::windows_local_development::enabled_development_run_access(
+            async { Ok(mode) },
+            async { panic!("disabled run must not consult its old scope") },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(
+            error.reason_code(),
+            NimiHostErrorReasonCode::LocalAppDeveloperModeDisabled
+        );
+        assert!(!error.retryable());
+    }
+
     #[test]
     fn rejected_development_app_witness_allows_desktop_checks_to_continue() {
-        let project_changed = NimiHostError::new(
+        for reason in [
             NimiHostErrorReasonCode::LocalDevelopmentProjectChanged,
-            false,
-        );
-        handle_development_rebind_failure(project_changed, || Ok(false)).unwrap();
+            NimiHostErrorReasonCode::LocalAppDeveloperModeDisabled,
+        ] {
+            handle_development_rebind_failure(NimiHostError::new(reason, false), || Ok(false))
+                .unwrap();
+        }
 
         for stage in ["rebind-direct-peer", "rebind-launch-unavailable"] {
             let child_rejected = NimiHostError::new(

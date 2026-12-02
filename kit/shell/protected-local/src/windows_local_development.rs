@@ -403,6 +403,27 @@ pub(crate) async fn rebind_host(
         .await
 }
 
+#[cfg(any(
+    all(target_os = "macos", feature = "macos-source-local-development"),
+    all(target_os = "windows", feature = "windows-source-local-development")
+))]
+pub(crate) async fn enabled_development_run_access(
+    mode: impl Future<Output = Result<DeveloperModeStatus, NimiHostError>>,
+    access: impl Future<Output = Result<crate::LocalDevelopmentRunAccess, NimiHostError>>,
+) -> Result<crate::LocalDevelopmentRunAccess, NimiHostError> {
+    match mode.await?.state {
+        DeveloperModeState::Enabled => access.await,
+        DeveloperModeState::Disabled => Err(NimiHostError::new(
+            NimiHostErrorReasonCode::LocalAppDeveloperModeDisabled,
+            false,
+        )),
+        DeveloperModeState::Unavailable => Err(NimiHostError::new(
+            NimiHostErrorReasonCode::LocalAppOperationUnavailable,
+            true,
+        )),
+    }
+}
+
 // @nimi-authority: rule.nimi.runtime.protected-session.r016
 #[cfg(any(
     all(target_os = "macos", feature = "macos-source-local-development"),
@@ -410,7 +431,8 @@ pub(crate) async fn rebind_host(
 ))]
 pub(crate) fn development_app_rebind_rejection(error: &NimiHostError) -> Option<&str> {
     match error.reason_code() {
-        NimiHostErrorReasonCode::LocalDevelopmentProjectChanged => {
+        NimiHostErrorReasonCode::LocalDevelopmentProjectChanged
+        | NimiHostErrorReasonCode::LocalAppDeveloperModeDisabled => {
             Some(error.reason_code().as_str())
         }
         NimiHostErrorReasonCode::LocalDevelopmentSupervisorRequired => {
