@@ -80,6 +80,9 @@ func (h *ProviderEmbedHost) ExecuteEmbed(
 	}
 	defer clearRequestScopedProviderTarget(remoteTarget)
 	inputs := request.Inputs()
+	if ids := request.ImageArtifactIDs(); len(ids) > 0 {
+		inputs = ids
+	}
 	batchSize := request.TransportBatchSize()
 	vectors := make([]*structpb.ListValue, 0, len(inputs))
 	var inputTokens, outputTokens int64

@@ -19,11 +19,19 @@ type geminiEmbeddingConfig struct {
 	OutputDimensionality *uint32 `json:"outputDimensionality,omitempty"`
 }
 
+type geminiEmbeddingBlob struct {
+	MIMEType string `json:"mimeType"`
+	Data     []byte `json:"data"`
+}
+
+type geminiEmbeddingPart struct {
+	Text       string               `json:"text,omitempty"`
+	InlineData *geminiEmbeddingBlob `json:"inlineData,omitempty"`
+}
+
 type geminiEmbeddingRequest struct {
 	Content struct {
-		Parts []struct {
-			Text string `json:"text"`
-		} `json:"parts"`
+		Parts []geminiEmbeddingPart `json:"parts"`
 	} `json:"content"`
 	Config geminiEmbeddingConfig `json:"embedContentConfig"`
 }
@@ -71,11 +79,21 @@ func (b *Backend) EmbedGeminiNative(ctx context.Context, modelID string, inputs 
 	vectors := make([]*structpb.ListValue, 0, len(inputs))
 	var total int64
 	completeUsage := true
-	for _, text := range inputs {
+	refs, _ := ctx.Value(orderedImageReferencesContextKey{}).([]CapturedMediaReference)
+	if len(refs) > 0 && len(refs) != len(inputs) {
+		return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+	}
+	for i, text := range inputs {
 		request := geminiEmbeddingRequest{Config: geminiEmbeddingConfig{AutoTruncate: false, OutputDimensionality: requestedDimensions}}
-		request.Content.Parts = []struct {
-			Text string `json:"text"`
-		}{{Text: text}}
+		part := geminiEmbeddingPart{Text: text}
+		if len(refs) > 0 {
+			ref := refs[i]
+			if ref.ArtifactID != text {
+				return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+			}
+			part = geminiEmbeddingPart{InlineData: &geminiEmbeddingBlob{MIMEType: ref.MIMEType, Data: ref.Bytes}}
+		}
+		request.Content.Parts = []geminiEmbeddingPart{part}
 		var response geminiEmbeddingResponse
 		if err := native.postJSON(ctx, "/models/"+url.PathEscape(modelID)+":embedContent", request, &response); err != nil {
 			return nil, nil, err

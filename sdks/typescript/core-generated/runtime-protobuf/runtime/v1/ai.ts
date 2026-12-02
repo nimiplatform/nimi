@@ -669,6 +669,12 @@ export interface TextRerankScenarioSpec {
      * @generated from protobuf field: repeated string documents = 2
      */
     documents: string[];
+    /**
+     * An ordered batch of caller-owned images, mutually exclusive with text candidates.
+     *
+     * @generated from protobuf field: repeated string image_artifact_ids = 3
+     */
+    imageArtifactIds: string[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.RankedDocument
@@ -708,6 +714,12 @@ export interface TextEmbedScenarioSpec {
      * @generated from protobuf field: nimi.runtime.v1.TextEmbedPurpose purpose = 3
      */
     purpose: TextEmbedPurpose;
+    /**
+     * An ordered batch of caller-owned images, mutually exclusive with text candidates.
+     *
+     * @generated from protobuf field: repeated string image_artifact_ids = 4
+     */
+    imageArtifactIds: string[];
 }
 /**
  * An already-prepared control map owned by the requesting App. Runtime does
@@ -3101,6 +3113,12 @@ export interface LocalAppTextEmbedScenarioSpec {
      * @generated from protobuf field: nimi.runtime.v1.TextEmbedPurpose purpose = 3
      */
     purpose: TextEmbedPurpose;
+    /**
+     * An ordered batch of caller-owned images, mutually exclusive with text candidates.
+     *
+     * @generated from protobuf field: repeated string image_artifact_ids = 4
+     */
+    imageArtifactIds: string[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.LocalAppImageGenerateScenarioSpec
@@ -8188,13 +8206,15 @@ class TextRerankScenarioSpec$Type extends MessageType<TextRerankScenarioSpec> {
     constructor() {
         super("nimi.runtime.v1.TextRerankScenarioSpec", [
             { no: 1, name: "query", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "documents", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+            { no: 2, name: "documents", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "image_artifact_ids", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<TextRerankScenarioSpec>): TextRerankScenarioSpec {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.query = "";
         message.documents = [];
+        message.imageArtifactIds = [];
         if (value !== undefined)
             reflectionMergePartial<TextRerankScenarioSpec>(this, message, value);
         return message;
@@ -8209,6 +8229,9 @@ class TextRerankScenarioSpec$Type extends MessageType<TextRerankScenarioSpec> {
                     break;
                 case /* repeated string documents */ 2:
                     message.documents.push(reader.string());
+                    break;
+                case /* repeated string image_artifact_ids */ 3:
+                    message.imageArtifactIds.push(reader.string());
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -8228,6 +8251,9 @@ class TextRerankScenarioSpec$Type extends MessageType<TextRerankScenarioSpec> {
         /* repeated string documents = 2; */
         for (let i = 0; i < message.documents.length; i++)
             writer.tag(2, WireType.LengthDelimited).string(message.documents[i]);
+        /* repeated string image_artifact_ids = 3; */
+        for (let i = 0; i < message.imageArtifactIds.length; i++)
+            writer.tag(3, WireType.LengthDelimited).string(message.imageArtifactIds[i]);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -8346,13 +8372,15 @@ class TextEmbedScenarioSpec$Type extends MessageType<TextEmbedScenarioSpec> {
         super("nimi.runtime.v1.TextEmbedScenarioSpec", [
             { no: 1, name: "inputs", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "dimensions", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
-            { no: 3, name: "purpose", kind: "enum", T: () => ["nimi.runtime.v1.TextEmbedPurpose", TextEmbedPurpose, "TEXT_EMBED_PURPOSE_"] }
+            { no: 3, name: "purpose", kind: "enum", T: () => ["nimi.runtime.v1.TextEmbedPurpose", TextEmbedPurpose, "TEXT_EMBED_PURPOSE_"] },
+            { no: 4, name: "image_artifact_ids", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<TextEmbedScenarioSpec>): TextEmbedScenarioSpec {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.inputs = [];
         message.purpose = 0;
+        message.imageArtifactIds = [];
         if (value !== undefined)
             reflectionMergePartial<TextEmbedScenarioSpec>(this, message, value);
         return message;
@@ -8370,6 +8398,9 @@ class TextEmbedScenarioSpec$Type extends MessageType<TextEmbedScenarioSpec> {
                     break;
                 case /* nimi.runtime.v1.TextEmbedPurpose purpose */ 3:
                     message.purpose = reader.int32();
+                    break;
+                case /* repeated string image_artifact_ids */ 4:
+                    message.imageArtifactIds.push(reader.string());
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -8392,6 +8423,9 @@ class TextEmbedScenarioSpec$Type extends MessageType<TextEmbedScenarioSpec> {
         /* nimi.runtime.v1.TextEmbedPurpose purpose = 3; */
         if (message.purpose !== 0)
             writer.tag(3, WireType.Varint).int32(message.purpose);
+        /* repeated string image_artifact_ids = 4; */
+        for (let i = 0; i < message.imageArtifactIds.length; i++)
+            writer.tag(4, WireType.LengthDelimited).string(message.imageArtifactIds[i]);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -15543,13 +15577,15 @@ class LocalAppTextEmbedScenarioSpec$Type extends MessageType<LocalAppTextEmbedSc
         super("nimi.runtime.v1.LocalAppTextEmbedScenarioSpec", [
             { no: 1, name: "inputs", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "dimensions", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
-            { no: 3, name: "purpose", kind: "enum", T: () => ["nimi.runtime.v1.TextEmbedPurpose", TextEmbedPurpose, "TEXT_EMBED_PURPOSE_"] }
+            { no: 3, name: "purpose", kind: "enum", T: () => ["nimi.runtime.v1.TextEmbedPurpose", TextEmbedPurpose, "TEXT_EMBED_PURPOSE_"] },
+            { no: 4, name: "image_artifact_ids", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<LocalAppTextEmbedScenarioSpec>): LocalAppTextEmbedScenarioSpec {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.inputs = [];
         message.purpose = 0;
+        message.imageArtifactIds = [];
         if (value !== undefined)
             reflectionMergePartial<LocalAppTextEmbedScenarioSpec>(this, message, value);
         return message;
@@ -15567,6 +15603,9 @@ class LocalAppTextEmbedScenarioSpec$Type extends MessageType<LocalAppTextEmbedSc
                     break;
                 case /* nimi.runtime.v1.TextEmbedPurpose purpose */ 3:
                     message.purpose = reader.int32();
+                    break;
+                case /* repeated string image_artifact_ids */ 4:
+                    message.imageArtifactIds.push(reader.string());
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -15589,6 +15628,9 @@ class LocalAppTextEmbedScenarioSpec$Type extends MessageType<LocalAppTextEmbedSc
         /* nimi.runtime.v1.TextEmbedPurpose purpose = 3; */
         if (message.purpose !== 0)
             writer.tag(3, WireType.Varint).int32(message.purpose);
+        /* repeated string image_artifact_ids = 4; */
+        for (let i = 0; i < message.imageArtifactIds.length; i++)
+            writer.tag(4, WireType.LengthDelimited).string(message.imageArtifactIds[i]);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

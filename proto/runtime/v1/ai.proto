@@ -412,6 +412,8 @@ enum TextEmbedPurpose {
 message TextRerankScenarioSpec {
   string query = 1;
   repeated string documents = 2;
+  // An ordered batch of caller-owned images, mutually exclusive with text candidates.
+  repeated string image_artifact_ids = 3;
 }
 
 message RankedDocument {
@@ -427,6 +429,8 @@ message TextEmbedScenarioSpec {
   repeated string inputs = 1;
   optional uint32 dimensions = 2;
   TextEmbedPurpose purpose = 3;
+  // An ordered batch of caller-owned images, mutually exclusive with text candidates.
+  repeated string image_artifact_ids = 4;
 }
 
 enum ImageControlType {
@@ -1354,6 +1358,8 @@ message LocalAppTextEmbedScenarioSpec {
   repeated string inputs = 1;
   optional uint32 dimensions = 2;
   TextEmbedPurpose purpose = 3;
+  // An ordered batch of caller-owned images, mutually exclusive with text candidates.
+  repeated string image_artifact_ids = 4;
 }
 
 message LocalAppImageGenerateScenarioSpec {

@@ -4222,11 +4222,13 @@ func (x *TextGenerateScenarioSpec) GetIncludeRawChunks() bool {
 }
 
 type TextRerankScenarioSpec struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Query         string                 `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
-	Documents     []string               `protobuf:"bytes,2,rep,name=documents,proto3" json:"documents,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Query     string                 `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
+	Documents []string               `protobuf:"bytes,2,rep,name=documents,proto3" json:"documents,omitempty"`
+	// An ordered batch of caller-owned images, mutually exclusive with text candidates.
+	ImageArtifactIds []string `protobuf:"bytes,3,rep,name=image_artifact_ids,json=imageArtifactIds,proto3" json:"image_artifact_ids,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *TextRerankScenarioSpec) Reset() {
@@ -4269,6 +4271,13 @@ func (x *TextRerankScenarioSpec) GetQuery() string {
 func (x *TextRerankScenarioSpec) GetDocuments() []string {
 	if x != nil {
 		return x.Documents
+	}
+	return nil
+}
+
+func (x *TextRerankScenarioSpec) GetImageArtifactIds() []string {
+	if x != nil {
+		return x.ImageArtifactIds
 	}
 	return nil
 }
@@ -4370,12 +4379,14 @@ func (x *TextRerankOutput) GetResults() []*RankedDocument {
 }
 
 type TextEmbedScenarioSpec struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Inputs        []string               `protobuf:"bytes,1,rep,name=inputs,proto3" json:"inputs,omitempty"`
-	Dimensions    *uint32                `protobuf:"varint,2,opt,name=dimensions,proto3,oneof" json:"dimensions,omitempty"`
-	Purpose       TextEmbedPurpose       `protobuf:"varint,3,opt,name=purpose,proto3,enum=nimi.runtime.v1.TextEmbedPurpose" json:"purpose,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Inputs     []string               `protobuf:"bytes,1,rep,name=inputs,proto3" json:"inputs,omitempty"`
+	Dimensions *uint32                `protobuf:"varint,2,opt,name=dimensions,proto3,oneof" json:"dimensions,omitempty"`
+	Purpose    TextEmbedPurpose       `protobuf:"varint,3,opt,name=purpose,proto3,enum=nimi.runtime.v1.TextEmbedPurpose" json:"purpose,omitempty"`
+	// An ordered batch of caller-owned images, mutually exclusive with text candidates.
+	ImageArtifactIds []string `protobuf:"bytes,4,rep,name=image_artifact_ids,json=imageArtifactIds,proto3" json:"image_artifact_ids,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *TextEmbedScenarioSpec) Reset() {
@@ -4427,6 +4438,13 @@ func (x *TextEmbedScenarioSpec) GetPurpose() TextEmbedPurpose {
 		return x.Purpose
 	}
 	return TextEmbedPurpose_TEXT_EMBED_PURPOSE_UNSPECIFIED
+}
+
+func (x *TextEmbedScenarioSpec) GetImageArtifactIds() []string {
+	if x != nil {
+		return x.ImageArtifactIds
+	}
+	return nil
 }
 
 // An already-prepared control map owned by the requesting App. Runtime does
@@ -11909,12 +11927,14 @@ func (x *LocalAppScenarioArtifact) GetSpeechAlignment() *SpeechAlignment {
 
 // Synchronous closed-set scenario specs admitted for ExecuteLocalAppScenario.
 type LocalAppTextEmbedScenarioSpec struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Inputs        []string               `protobuf:"bytes,1,rep,name=inputs,proto3" json:"inputs,omitempty"`
-	Dimensions    *uint32                `protobuf:"varint,2,opt,name=dimensions,proto3,oneof" json:"dimensions,omitempty"`
-	Purpose       TextEmbedPurpose       `protobuf:"varint,3,opt,name=purpose,proto3,enum=nimi.runtime.v1.TextEmbedPurpose" json:"purpose,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Inputs     []string               `protobuf:"bytes,1,rep,name=inputs,proto3" json:"inputs,omitempty"`
+	Dimensions *uint32                `protobuf:"varint,2,opt,name=dimensions,proto3,oneof" json:"dimensions,omitempty"`
+	Purpose    TextEmbedPurpose       `protobuf:"varint,3,opt,name=purpose,proto3,enum=nimi.runtime.v1.TextEmbedPurpose" json:"purpose,omitempty"`
+	// An ordered batch of caller-owned images, mutually exclusive with text candidates.
+	ImageArtifactIds []string `protobuf:"bytes,4,rep,name=image_artifact_ids,json=imageArtifactIds,proto3" json:"image_artifact_ids,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *LocalAppTextEmbedScenarioSpec) Reset() {
@@ -11966,6 +11986,13 @@ func (x *LocalAppTextEmbedScenarioSpec) GetPurpose() TextEmbedPurpose {
 		return x.Purpose
 	}
 	return TextEmbedPurpose_TEXT_EMBED_PURPOSE_UNSPECIFIED
+}
+
+func (x *LocalAppTextEmbedScenarioSpec) GetImageArtifactIds() []string {
+	if x != nil {
+		return x.ImageArtifactIds
+	}
+	return nil
 }
 
 type LocalAppImageGenerateScenarioSpec struct {
@@ -18786,21 +18813,23 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x06_top_kB\x13\n" +
 	"\x11_presence_penaltyB\x14\n" +
 	"\x12_frequency_penaltyB\a\n" +
-	"\x05_seed\"L\n" +
+	"\x05_seed\"z\n" +
 	"\x16TextRerankScenarioSpec\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12\x1c\n" +
-	"\tdocuments\x18\x02 \x03(\tR\tdocuments\"O\n" +
+	"\tdocuments\x18\x02 \x03(\tR\tdocuments\x12,\n" +
+	"\x12image_artifact_ids\x18\x03 \x03(\tR\x10imageArtifactIds\"O\n" +
 	"\x0eRankedDocument\x12\x14\n" +
 	"\x05index\x18\x01 \x01(\rR\x05index\x12'\n" +
 	"\x0frelevance_score\x18\x02 \x01(\x01R\x0erelevanceScore\"M\n" +
 	"\x10TextRerankOutput\x129\n" +
-	"\aresults\x18\x01 \x03(\v2\x1f.nimi.runtime.v1.RankedDocumentR\aresults\"\xa0\x01\n" +
+	"\aresults\x18\x01 \x03(\v2\x1f.nimi.runtime.v1.RankedDocumentR\aresults\"\xce\x01\n" +
 	"\x15TextEmbedScenarioSpec\x12\x16\n" +
 	"\x06inputs\x18\x01 \x03(\tR\x06inputs\x12#\n" +
 	"\n" +
 	"dimensions\x18\x02 \x01(\rH\x00R\n" +
 	"dimensions\x88\x01\x01\x12;\n" +
-	"\apurpose\x18\x03 \x01(\x0e2!.nimi.runtime.v1.TextEmbedPurposeR\apurposeB\r\n" +
+	"\apurpose\x18\x03 \x01(\x0e2!.nimi.runtime.v1.TextEmbedPurposeR\apurpose\x12,\n" +
+	"\x12image_artifact_ids\x18\x04 \x03(\tR\x10imageArtifactIdsB\r\n" +
 	"\v_dimensions\"\xa4\x01\n" +
 	"\x11ImageControlInput\x12*\n" +
 	"\x11image_artifact_id\x18\x01 \x01(\tR\x0fimageArtifactId\x125\n" +
@@ -19410,13 +19439,14 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\vframe_count\x18\f \x01(\x04R\n" +
 	"frameCount\x12K\n" +
 	"\x10speech_alignment\x18\r \x01(\v2 .nimi.runtime.v1.SpeechAlignmentR\x0fspeechAlignmentB\a\n" +
-	"\x05_seed\"\xa8\x01\n" +
+	"\x05_seed\"\xd6\x01\n" +
 	"\x1dLocalAppTextEmbedScenarioSpec\x12\x16\n" +
 	"\x06inputs\x18\x01 \x03(\tR\x06inputs\x12#\n" +
 	"\n" +
 	"dimensions\x18\x02 \x01(\rH\x00R\n" +
 	"dimensions\x88\x01\x01\x12;\n" +
-	"\apurpose\x18\x03 \x01(\x0e2!.nimi.runtime.v1.TextEmbedPurposeR\apurposeB\r\n" +
+	"\apurpose\x18\x03 \x01(\x0e2!.nimi.runtime.v1.TextEmbedPurposeR\apurpose\x12,\n" +
+	"\x12image_artifact_ids\x18\x04 \x03(\tR\x10imageArtifactIdsB\r\n" +
 	"\v_dimensions\"\x97\a\n" +
 	"!LocalAppImageGenerateScenarioSpec\x12\x16\n" +
 	"\x06prompt\x18\x01 \x01(\tR\x06prompt\x12'\n" +

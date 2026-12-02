@@ -6,10 +6,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -25,20 +27,21 @@ import (
 )
 
 type cloudEmbedEffectiveInputs struct {
-	dimension        int
-	implementation   *runtimev1.CapabilityImplementationIdentity
-	rawTarget        *structpb.Struct
-	target           capabilitydriver.CloudEmbedTarget
-	catalogTarget    *nimillm.RemoteTarget
-	connector        connector.ConnectorRecord
-	defaults         *structpb.Struct
-	request          *runtimev1.TextEmbedScenarioSpec
-	mapped           *capabilitydriver.CloudEmbedMappedRequest
-	driver           capabilitydriver.CloudEmbedDriver
-	traceID          string
-	appID            string
-	accountID        string
-	resolvedAssembly *cloudResolvedAssembly
+	supportsImageInput bool
+	dimension          int
+	implementation     *runtimev1.CapabilityImplementationIdentity
+	rawTarget          *structpb.Struct
+	target             capabilitydriver.CloudEmbedTarget
+	catalogTarget      *nimillm.RemoteTarget
+	connector          connector.ConnectorRecord
+	defaults           *structpb.Struct
+	request            *runtimev1.TextEmbedScenarioSpec
+	mapped             *capabilitydriver.CloudEmbedMappedRequest
+	driver             capabilitydriver.CloudEmbedDriver
+	traceID            string
+	appID              string
+	accountID          string
+	resolvedAssembly   *cloudResolvedAssembly
 }
 
 func (input *cloudEmbedEffectiveInputs) release() {
@@ -141,6 +144,9 @@ func (s *Service) captureCloudEmbedBinding(ctx context.Context, head *runtimev1.
 	if binding == nil {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
+	if err := requireCloudRequiredFeatures(intent.RequiredFeatures, binding); err != nil {
+		return nil, err
+	}
 	applyRemoteModelCatalogBinding(safeTarget, binding)
 	implementation, _ := proto.Clone(intent.CloudImplementation).(*runtimev1.CapabilityImplementationIdentity)
 	rawTarget, _ := proto.Clone(intent.ProviderModelTarget).(*structpb.Struct)
@@ -152,22 +158,26 @@ func (s *Service) captureCloudEmbedBinding(ctx context.Context, head *runtimev1.
 		return nil, memoryEmbeddingUnavailable()
 	}
 	effective := &cloudEmbedEffectiveInputs{
-		dimension:      int(binding.EmbeddingDimension),
-		implementation: implementation,
-		rawTarget:      rawTarget,
-		target:         target,
-		catalogTarget:  safeTarget,
-		connector:      connectorRecord,
-		defaults:       defaults,
-		driver:         driver,
-		traceID:        ulid.Make().String(),
-		appID:          strings.TrimSpace(head.GetAppId()),
-		accountID:      accountID,
+		supportsImageInput: slices.Contains(binding.Features, aicapabilities.FeatureInputImage),
+		dimension:          int(binding.EmbeddingDimension),
+		implementation:     implementation,
+		rawTarget:          rawTarget,
+		target:             target,
+		catalogTarget:      safeTarget,
+		connector:          connectorRecord,
+		defaults:           defaults,
+		driver:             driver,
+		traceID:            ulid.Make().String(),
+		appID:              strings.TrimSpace(head.GetAppId()),
+		accountID:          accountID,
 	}
 	return effective, nil
 }
 
 func (s *Service) bindCloudEmbedRequest(ctx context.Context, binding *cloudEmbedEffectiveInputs, spec *runtimev1.TextEmbedScenarioSpec) (*cloudEmbedEffectiveInputs, error) {
+	if len(spec.GetImageArtifactIds()) > 0 && !binding.supportsImageInput {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+	}
 	effective := *binding
 	effective.traceID = ulid.Make().String()
 	request := &runtimev1.ExecuteScenarioRequest{Head: &runtimev1.ScenarioRequestHead{AppId: binding.appID, SubjectUserId: binding.accountID}, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED,
@@ -179,7 +189,7 @@ func (s *Service) bindCloudEmbedRequest(ctx context.Context, binding *cloudEmbed
 	if err != nil {
 		return nil, cloudEmbedDriverError(err)
 	}
-	effective.request = &runtimev1.TextEmbedScenarioSpec{Inputs: mapped.Inputs(), Dimensions: mapped.Dimensions(), Purpose: spec.GetPurpose()}
+	effective.request = &runtimev1.TextEmbedScenarioSpec{Inputs: mapped.Inputs(), ImageArtifactIds: mapped.ImageArtifactIDs(), Dimensions: mapped.Dimensions(), Purpose: spec.GetPurpose()}
 	if dimensions := mapped.Dimensions(); dimensions != nil {
 		if int(*dimensions) > binding.dimension {
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
@@ -195,6 +205,10 @@ func (s *Service) bindCloudEmbedRequest(ctx context.Context, binding *cloudEmbed
 	if err != nil {
 		effective.release()
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "Cloud ResolvedAssembly capture failed"})
+	}
+	effective.resolvedAssembly.RetrievalImages, err = s.captureRetrievalImages(ctx, request.Head, spec.ImageArtifactIds)
+	if err != nil {
+		return nil, err
 	}
 	effective.resolvedAssembly.EmbeddingDimension = effective.dimension
 	// @nimi-authority: rule.nimi.runtime.ai-provider.embedding-output-contract
@@ -293,6 +307,7 @@ func (s *Service) executeCapturedCloudEmbed(ctx context.Context, effective *clou
 	if _, isProviderHost := s.remoteEmbedHost.(*remoteexecution.ProviderEmbedHost); !isProviderHost {
 		remoteexecution.NotifyImmediateDispatch(ctx)
 	}
+	ctx = nimillm.WithOrderedImageReferences(ctx, effective.resolvedAssembly.RetrievalImages)
 	response, err := s.remoteEmbedHost.ExecuteEmbed(ctx, effective.connector, effective.target, effective.mapped, effective.dispatchAudit())
 	if err != nil {
 		return capabilitydriver.CloudEmbedResult{}, effective.driver.NormalizeReason(err)
@@ -366,7 +381,7 @@ func (s *Service) runCapturedCloudEmbedJob(jobCtx context.Context, job *runtimev
 		s.finishCloudScenarioJobFailure(requestCtx, jobID, err)
 		return capabilitydriver.CloudEmbedResult{}, job, err
 	}
-	if err := validateEmbeddingOutput(result.Vectors, len(executionEffective.request.GetInputs()), assembly.EmbeddingDimension); err != nil {
+	if err := validateEmbeddingOutput(result.Vectors, executionEffective.mapped.InputCount(), assembly.EmbeddingDimension); err != nil {
 		s.finishCloudScenarioJobFailure(requestCtx, jobID, err)
 		return capabilitydriver.CloudEmbedResult{}, job, err
 	}
@@ -411,7 +426,7 @@ func (s *Service) auditCloudEmbedCapture(effective *cloudEmbedEffectiveInputs) e
 		"defaults":              defaults,
 		"request_sha256":        "sha256:" + hex.EncodeToString(digest[:]),
 		"request_size_bytes":    len(raw),
-		"input_count":           len(effective.request.GetInputs()),
+		"input_count":           effective.mapped.InputCount(),
 		"remote_execution_host": remoteexecution.ProviderHTTPEmbedHostID,
 		"remote_dispatch_state": "captured",
 		"secret_material":       "absent",

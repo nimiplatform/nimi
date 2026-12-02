@@ -142,7 +142,14 @@ export type NimiLocalAppImageGenerateSpec = {
 export type NimiLocalAppScenarioExecuteSpec =
   | (NimiLocalAppTextTurnInput & { readonly type: 'text-generate' })
   | NimiAppRerankSpec
-  | { readonly type: 'text-embed'; readonly inputs: readonly string[]; readonly dimensions?: number; readonly purpose?: 'retrieval-document' | 'retrieval-query' }
+  | ({
+      readonly type: 'text-embed';
+      readonly dimensions?: number;
+      readonly purpose?: 'retrieval-document' | 'retrieval-query';
+    } & (
+      | { readonly inputs: readonly string[]; readonly imageArtifactIds?: never }
+      | { readonly inputs?: never; readonly imageArtifactIds: readonly string[] }
+    ))
   | NimiLocalAppTextDecideSpec;
 
 /**
@@ -635,14 +642,14 @@ export function createNimiLocalAppAIConsumptionClient(
           call,
           (shellOptions) => shell.scenario.execute(prepared.shellSpec, shellOptions),
           (value) => {
-            const projected = projectScenarioExecute(value, prepared.decide, prepared.shellSpec.type === 'text-rerank' ? prepared.shellSpec.documents.length : undefined);
+            const projected = projectScenarioExecute(value, prepared.decide, prepared.shellSpec.type === 'text-rerank' ? (prepared.shellSpec.documents ?? prepared.shellSpec.imageArtifactIds).length : undefined);
             if (prepared.shellSpec.type === 'text-generate' && projected.output.type === 'text-generate'
               && prepared.shellSpec.reasoning?.presentation !== 'summary' && projected.output.items.some((item) => item.type === 'reasoning-summary')) localAppProjectionError('unrequested reasoning summary');
             if (prepared.shellSpec.type === 'text-embed') {
               const output = projected.output;
               if (output.type !== 'text-embed') localAppProjectionError('text embed output type');
               const dimensions = prepared.shellSpec.dimensions ?? output.vectors[0]?.length;
-              if (output.vectors.length !== prepared.shellSpec.inputs.length ||
+              if (output.vectors.length !== (prepared.shellSpec.inputs ?? prepared.shellSpec.imageArtifactIds).length ||
                 output.vectors.some((row) => row.length !== dimensions)) {
                 localAppProjectionError('text embed output contract');
               }
@@ -1015,16 +1022,19 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
       return parseNimiAppRerankSpec(record) as T;
     case 'text-embed':
       if (!execute) invalidAIInput('text-embed is not an async Job spec');
-      assertExactKeys(record, ['type', 'inputs', 'dimensions', 'purpose'], 'text embed spec');
+      assertExactKeys(record, ['type', 'inputs', 'imageArtifactIds', 'dimensions', 'purpose'], 'text embed spec');
       if (record.purpose !== undefined && record.purpose !== 'retrieval-document' && record.purpose !== 'retrieval-query') invalidAIInput('text embed purpose');
       optionalBoundedInteger(record.dimensions, 'text embed dimensions', 1, 0xffff_ffff);
-      if (!Array.isArray(record.inputs) || record.inputs.length === 0 || record.inputs.length > 16) {
-        invalidAIInput('text embed inputs are invalid');
+      const images = record.imageArtifactIds !== undefined;
+      const values = images ? record.imageArtifactIds : record.inputs;
+      if ((images && record.inputs !== undefined) || !Array.isArray(values) || values.length === 0 || values.length > 16) invalidAIInput('invalid embedding batch');
+      for (const value of values) {
+        if (images) boundedIdentifier(value, 'embedding image artifact');
+        else boundedContent(value, 'text embed input', 32 * 1024);
       }
-      record.inputs.forEach((value, index) => boundedContent(value, `text embed input ${index}`, 32 * 1024));
       return Object.freeze({
         type: 'text-embed',
-        inputs: Object.freeze([...record.inputs]),
+        ...(images ? { imageArtifactIds: Object.freeze([...values]) } : { inputs: Object.freeze([...values]) }),
         ...(record.dimensions !== undefined ? { dimensions: record.dimensions } : {}),
         ...(record.purpose !== undefined ? { purpose: record.purpose } : {}),
       }) as T;
@@ -1990,9 +2000,23 @@ function projectTokenUsage(value: unknown): NimiUsage {
 
 function runtimeExecuteRequest(spec: NimiLocalAppScenarioExecuteShellSpec, timeoutMs: number): ExecuteLocalAppScenarioRequest {
   if (spec.type === 'text-generate') return { spec: { oneofKind: 'textGenerate', textGenerate: runtimeTextTurnRequest(spec) }, timeoutMs };
-  if (spec.type === 'text-rerank') return { spec: { oneofKind: 'textRerank', textRerank: { query: spec.query, documents: [...spec.documents] } }, timeoutMs };
+  if (spec.type === 'text-rerank') {
+    const textRerank = {
+      query: spec.query,
+      documents: [...(spec.documents ?? [])],
+      imageArtifactIds: [...(spec.imageArtifactIds ?? [])],
+    };
+    return { spec: { oneofKind: 'textRerank', textRerank }, timeoutMs };
+  }
   if (spec.type === 'text-embed') {
-    return { spec: { oneofKind: 'textEmbed', textEmbed: { inputs: [...spec.inputs], purpose: spec.purpose === 'retrieval-document' ? TextEmbedPurpose.RETRIEVAL_DOCUMENT : spec.purpose === 'retrieval-query' ? TextEmbedPurpose.RETRIEVAL_QUERY : TextEmbedPurpose.UNSPECIFIED, ...(spec.dimensions !== undefined ? { dimensions: spec.dimensions } : {}) } }, timeoutMs };
+    const textEmbed = {
+      inputs: [...(spec.inputs ?? [])],
+      imageArtifactIds: [...(spec.imageArtifactIds ?? [])],
+      purpose: spec.purpose === 'retrieval-document' ? TextEmbedPurpose.RETRIEVAL_DOCUMENT
+        : spec.purpose === 'retrieval-query' ? TextEmbedPurpose.RETRIEVAL_QUERY : TextEmbedPurpose.UNSPECIFIED,
+      ...(spec.dimensions !== undefined ? { dimensions: spec.dimensions } : {}),
+    };
+    return { spec: { oneofKind: 'textEmbed', textEmbed }, timeoutMs };
   }
   if (spec.type === 'text-decide') {
     return { spec: { oneofKind: 'textDecide', textDecide: runtimeTextDecideSpec(spec) }, timeoutMs };

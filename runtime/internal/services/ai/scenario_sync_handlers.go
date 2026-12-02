@@ -108,7 +108,7 @@ func executeTextEmbedScenario(ctx context.Context, s *Service, req *runtimev1.Ex
 	if spec == nil {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
-	if len(spec.GetInputs()) == 0 {
+	if (len(spec.GetInputs()) == 0) == (len(spec.GetImageArtifactIds()) == 0) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
 	for _, input := range spec.GetInputs() {
@@ -119,6 +119,9 @@ func executeTextEmbedScenario(ctx context.Context, s *Service, req *runtimev1.Ex
 	intent, err := scenarioExecutionIntentFromContext(ctx, aicapabilities.TextEmbed)
 	if err != nil {
 		return nil, err
+	}
+	if len(spec.GetImageArtifactIds()) != 0 && !intent.IsAIConfigCloud() {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
 	if intent.IsLocal() {
 		return executeLocalTextEmbedScenario(ctx, s, req, ignored)

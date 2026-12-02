@@ -26,6 +26,10 @@ defaults:
     notes: Official document does not provide stable public pricing in a unified schema.
 
 sources:
+  - source_id: dashscope_multimodal_rerank
+    url: https://help.aliyun.com/zh/model-studio/text-rerank-api
+    retrieved_at: 2026-12-02
+    note: Native qwen3-vl-rerank accepts a text query and text or image candidates on the Beijing service.
   - source_id: dashscope_z_image_api
     url: https://help.aliyun.com/zh/model-studio/z-image-api-reference
     retrieved_at: 2026-11-28
@@ -1128,6 +1132,12 @@ models:
     source_ids: [dashscope_models_pricing_doc]
     aliases:
       - MiniMax-M2.1
+
+  - model_id: qwen3-vl-rerank
+    model_type: rerank
+    features: [input.image]
+    capabilities: [text.rerank]
+    source_ids: [dashscope_multimodal_rerank]
 
   - model_id: text-embedding-v4
     model_type: embedding

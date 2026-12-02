@@ -14,12 +14,15 @@ import (
 )
 
 func (b *Backend) postJSON(ctx context.Context, path string, requestBody any, responseBody any) error {
+	return b.postJSONAbsolute(ctx, b.baseURL+path, requestBody, responseBody)
+}
+
+func (b *Backend) postJSONAbsolute(ctx context.Context, endpoint string, requestBody any, responseBody any) error {
 	payload, err := json.Marshal(requestBody)
 	if err != nil {
 		return MapProviderRequestError(err)
 	}
 
-	endpoint := b.baseURL + path
 	request, err := b.newRequest(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return err

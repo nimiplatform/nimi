@@ -1443,6 +1443,25 @@ models:
       note: DashScope official model pricing and current model listing overview.
     api_model_id: MiniMax/MiniMax-M2.1
     context_window_tokens: 8192
+  - model_id: qwen3-vl-rerank
+    provider: dashscope
+    model_type: rerank
+    updated_at: unknown
+    capabilities:
+      - text.rerank
+    pricing:
+      unit: char
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-03-05
+      notes: Official document does not provide stable public pricing in a unified schema.
+    source_ref:
+      url: https://help.aliyun.com/zh/model-studio/text-rerank-api
+      retrieved_at: 2026-12-02
+      note: Native qwen3-vl-rerank accepts a text query and text or image candidates on the Beijing service.
+    features:
+      - input.image
   - model_id: text-embedding-v4
     provider: dashscope
     model_type: embedding

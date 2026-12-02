@@ -98,6 +98,7 @@ export function buildRuntimeTextEmbeddingRequest(input: {
         oneofKind: 'textEmbed',
         textEmbed: {
           inputs: [...input.values],
+          imageArtifactIds: [],
           purpose: input.purpose === 'retrieval-document' ? TextEmbedPurpose.RETRIEVAL_DOCUMENT : input.purpose === 'retrieval-query' ? TextEmbedPurpose.RETRIEVAL_QUERY : TextEmbedPurpose.UNSPECIFIED,
           ...(input.dimensions !== undefined ? { dimensions: input.dimensions } : {}),
         },

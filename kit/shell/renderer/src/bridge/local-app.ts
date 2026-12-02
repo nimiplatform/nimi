@@ -157,7 +157,14 @@ export type NimiLocalAppTextCandidateResult = {
 export type NimiLocalAppScenarioExecuteSpec =
   | ({ readonly type: 'text-generate' } & NimiLocalAppTextTurnInput)
   | NimiAppRerankSpec
-  | { readonly type: 'text-embed'; readonly inputs: readonly string[]; readonly dimensions?: number }
+  | ({
+      readonly type: 'text-embed';
+      readonly dimensions?: number;
+      readonly purpose?: 'retrieval-document' | 'retrieval-query';
+    } & (
+      | { readonly inputs: readonly string[]; readonly imageArtifactIds?: never }
+      | { readonly inputs?: never; readonly imageArtifactIds: readonly string[] }
+    ))
   | NimiLocalAppImageGenerateSpec
   // Carrier form: JSON content is the SDK's canonical JSON.stringify text.
   | NimiLocalAppTextDecideShellSpec;

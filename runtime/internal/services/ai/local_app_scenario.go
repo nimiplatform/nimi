@@ -301,6 +301,15 @@ func validateLocalAppScenarioExecuteRequest(req *runtimev1.ExecuteLocalAppScenar
 			TextGenerate: text,
 		}}, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE, nil
 	case *runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed:
+		if spec.TextEmbed == nil {
+			return nil, 0, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		if ids := spec.TextEmbed.GetImageArtifactIds(); len(ids) > 0 {
+			if len(ids) > capabilitydriver.CloudEmbedMaxInputsPerRequest || len(spec.TextEmbed.Inputs) > 0 {
+				return nil, 0, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+			}
+			return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextEmbed{TextEmbed: &runtimev1.TextEmbedScenarioSpec{ImageArtifactIds: ids, Dimensions: spec.TextEmbed.Dimensions, Purpose: spec.TextEmbed.Purpose}}}, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED, nil
+		}
 		inputs, err := validateLocalAppEmbedInputs(spec.TextEmbed.GetInputs())
 		if err != nil {
 			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, err

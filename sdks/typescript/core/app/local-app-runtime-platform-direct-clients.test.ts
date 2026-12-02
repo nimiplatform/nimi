@@ -38,6 +38,14 @@ test('formal AI consumption runtime adapter keeps the canonical Local App operat
     },
     async executeLocalAppScenario(request) {
       executeRequest = request;
+      if (request.spec.oneofKind === 'textRerank') {
+        return {
+          output: { oneofKind: 'textRerank' as const, textRerank: { results: [
+            { index: 1, relevanceScore: 0.8 }, { index: 0, relevanceScore: 0.5 },
+          ] } },
+          traceId: 'trace-rerank',
+        };
+      }
       return {
         output: {
           oneofKind: 'textEmbed' as const,
@@ -107,8 +115,21 @@ test('formal AI consumption runtime adapter keeps the canonical Local App operat
     traceId: 'trace-embed',
   });
   assert.deepEqual(executeRequest, {
-    spec: { oneofKind: 'textEmbed', textEmbed: { inputs: ['hello'], purpose: 0 } },
+    spec: { oneofKind: 'textEmbed', textEmbed: { inputs: ['hello'], imageArtifactIds: [], purpose: 0 } },
     // No caller deadline: Runtime keeps its capability-owned default.
+    timeoutMs: 0,
+  });
+  await client.scenario.execute({ type: 'text-embed', imageArtifactIds: ['image-a'], purpose: 'retrieval-query' });
+  assert.deepEqual(executeRequest, {
+    spec: { oneofKind: 'textEmbed', textEmbed: { inputs: [], imageArtifactIds: ['image-a'], purpose: 2 } },
+    timeoutMs: 0,
+  });
+  const ranking = await client.scenario.execute({ type: 'text-rerank', query: 'diagram', imageArtifactIds: ['b', 'a'] });
+  assert.deepEqual(ranking.output, { type: 'text-rerank', results: [
+    { index: 1, relevanceScore: 0.8 }, { index: 0, relevanceScore: 0.5 },
+  ] });
+  assert.deepEqual(executeRequest, {
+    spec: { oneofKind: 'textRerank', textRerank: { query: 'diagram', documents: [], imageArtifactIds: ['b', 'a'] } },
     timeoutMs: 0,
   });
   embeddingSpaceId = '';

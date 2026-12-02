@@ -119,6 +119,7 @@ export const cloudModelCatalog: Readonly<Record<string, readonly DemoCloudModel[
     {"label":"glm-4.5-air","id":"glm-4.5-air","capabilities":["text.generate"]},
     {"label":"MiniMax/MiniMax-M2.5","id":"MiniMax/MiniMax-M2.5","capabilities":["text.generate"]},
     {"label":"MiniMax/MiniMax-M2.1","id":"MiniMax/MiniMax-M2.1","capabilities":["text.generate"]},
+    {"label":"qwen3-vl-rerank","id":"qwen3-vl-rerank","capabilities":["text.rerank"]},
     {"label":"text-embedding-v4","id":"text-embedding-v4","capabilities":["text.embed"]},
     {"label":"qwen3-asr-flash","id":"qwen3-asr-flash","capabilities":["audio.transcribe"]},
     {"label":"qwen3.8-omni-flash-realtime","id":"qwen3.8-omni-flash-realtime","capabilities":["realtime.interact"]},

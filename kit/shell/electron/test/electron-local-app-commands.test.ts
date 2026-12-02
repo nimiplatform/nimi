@@ -478,6 +478,24 @@ describe('Electron local-app standard-shell operations', () => {
     })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
   });
 
+  it('forwards retrieval image positions and rejects mixed inputs or invalid artifact IDs', async () => {
+    const calls: unknown[] = [];
+    const host = localAppHost(calls);
+    const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioExecute'];
+    const imageArtifactIds = ['picture-2', 'picture-1', 'picture-2'];
+    const embed = { type: 'text-embed', imageArtifactIds };
+    const rerank = { type: 'text-rerank', query: 'diagram', imageArtifactIds };
+    for (const spec of [embed, rerank]) {
+      await dispatchElectronLocalAppCommand({ host, command, payload: { spec } });
+    }
+    for (const spec of [{ ...embed, inputs: ['text'] }, { ...embed, imageArtifactIds: ['broken\nid'] },
+      { ...rerank, documents: ['text'] }, { ...rerank, imageArtifactIds: [] }]) {
+      await expect(dispatchElectronLocalAppCommand({ host, command, payload: { spec } }))
+        .rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+    }
+    expect(calls).toEqual([['scenarioExecute', { spec: embed }], ['scenarioExecute', { spec: rerank }]]);
+  });
+
   it('carries explicit retrieval purpose without accepting model-specific fields', async () => {
     const calls:unknown[]=[];const host=localAppHost(calls);const command='nimi.shell.localApp.scenarioExecute';
     for(const purpose of ['retrieval-document','retrieval-query']) await dispatchElectronLocalAppCommand({host,command,payload:{spec:{type:'text-embed',inputs:['text'],purpose}}});

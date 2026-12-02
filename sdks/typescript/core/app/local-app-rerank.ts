@@ -3,8 +3,10 @@ import { asRecord, localAppError } from './local-app-runtime-platform-validation
 export type NimiAppRerankSpec = {
   readonly type: 'text-rerank';
   readonly query: string;
-  readonly documents: readonly string[];
-};
+} & (
+  | { readonly documents: readonly string[]; readonly imageArtifactIds?: never }
+  | { readonly documents?: never; readonly imageArtifactIds: readonly string[] }
+);
 
 export type NimiAppRerankOutput = {
   readonly type: 'text-rerank';
@@ -13,20 +15,26 @@ export type NimiAppRerankOutput = {
 
 export function parseNimiAppRerankSpec(value: unknown): NimiAppRerankSpec {
   const spec = asRecord(value);
+  const images = spec?.imageArtifactIds !== undefined;
+  const candidates = images ? spec?.imageArtifactIds : spec?.documents;
   if (!spec || spec.type !== 'text-rerank' || Object.keys(spec).length !== 3
-    || typeof spec.query !== 'string' || !spec.query.trim() || !Array.isArray(spec.documents)
-    || !spec.documents.length || spec.documents.length > 1000) {
+    || typeof spec.query !== 'string' || !spec.query.trim() || !Array.isArray(candidates)
+    || !candidates.length || candidates.length > (images ? 40 : 1000)) {
     return localAppError('Invalid document reranking request.', 'SDK_AI_INPUT_INVALID', 'provide_query_and_documents');
   }
-  const documents: string[] = [];
-  for (let index = 0; index < spec.documents.length; index++) {
-    const document = spec.documents[index];
-    if (typeof document !== 'string' || !document.trim()) {
-      return localAppError('Invalid reranking document.', 'SDK_AI_INPUT_INVALID', 'provide_nonempty_documents');
+  const values: string[] = [];
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string' || !candidate.trim() || (images &&
+      (candidate.trim() !== candidate || new TextEncoder().encode(candidate).length > 128 || /[\u0000-\u001f\u007f]/u.test(candidate)))) {
+      return localAppError('Invalid reranking candidate.', 'SDK_AI_INPUT_INVALID', 'provide_nonempty_documents');
     }
-    documents.push(document);
+    values.push(candidate);
   }
-  return Object.freeze({ type: 'text-rerank', query: spec.query, documents: Object.freeze(documents) });
+  return Object.freeze({
+    type: 'text-rerank',
+    query: spec.query,
+    ...(images ? { imageArtifactIds: Object.freeze(values) } : { documents: Object.freeze(values) }),
+  });
 }
 
 export function parseNimiAppRerankOutput(value: unknown, count?: number): NimiAppRerankOutput {

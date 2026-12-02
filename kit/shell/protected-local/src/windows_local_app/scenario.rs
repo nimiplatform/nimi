@@ -532,6 +532,13 @@ pub(super) async fn list_voice_assets(
     }))
 }
 
+fn retrieval_image_ids(value: &JsonValue, limit: usize) -> Result<Vec<String>, LocalAppOperationError> {
+    let ids = string_array(value, limit, MAX_IDENTIFIER_BYTES, false)?;
+    if ids.is_empty() { return Err(invalid_payload()); }
+    for id in &ids { require_identifier(id)?; }
+    Ok(ids)
+}
+
 fn parse_execute_spec(value: JsonValue) -> Result<ExecuteSpec, LocalAppOperationError> {
     let mut object = exact_object(value)?;
     let kind = string_field(&object, "type")?.to_string();
@@ -542,26 +549,35 @@ fn parse_execute_spec(value: JsonValue) -> Result<ExecuteSpec, LocalAppOperation
             Ok(ExecuteSpec::TextGenerate(text_behavior::request(input)?))
         }
         "text-rerank" => {
-            allowed_keys(&object, &["type", "query", "documents"], &["type", "query", "documents"])?;
+            let images = object.contains_key("imageArtifactIds");
+            let field_name = if images { "imageArtifactIds" } else { "documents" };
+            allowed_keys(&object, &["type", "query", field_name], &["type", "query", field_name])?;
             let query = string_field(&object, "query")?.to_owned();
-            let values = field(&object, "documents")?.as_array().ok_or_else(invalid_payload)?;
-            if query.trim().is_empty() || !(1..=1000).contains(&values.len()) {
-                return Err(invalid_payload());
-            }
-            let documents = values.iter().map(|value| {
-                value.as_str().filter(|text| !text.trim().is_empty())
-                    .map(str::to_owned).ok_or_else(invalid_payload)
-            }).collect::<Result<Vec<_>, _>>()?;
-            Ok(ExecuteSpec::TextRerank(crate::generated::TextRerankScenarioSpec { query, documents }))
+            if query.trim().is_empty() { return Err(invalid_payload()); }
+            let (documents, image_artifact_ids) = if images {
+                (Vec::new(), retrieval_image_ids(field(&object, field_name)?, 40)?)
+            } else {
+                let values = field(&object, "documents")?.as_array().ok_or_else(invalid_payload)?;
+                if !(1..=1000).contains(&values.len()) { return Err(invalid_payload()); }
+                let documents = values.iter().map(|value| value.as_str().filter(|text| !text.trim().is_empty())
+                    .map(str::to_owned).ok_or_else(invalid_payload)).collect::<Result<Vec<_>, _>>()?;
+                (documents, Vec::new())
+            };
+            Ok(ExecuteSpec::TextRerank(crate::generated::TextRerankScenarioSpec { query, documents, image_artifact_ids }))
         }
         "text-embed" => {
-            allowed_keys(&object, &["type", "inputs", "dimensions", "purpose"], &["type", "inputs"])?;
-            let inputs = string_array(field(&object, "inputs")?, 16, MAX_PROMPT_BYTES, false)?;
-            if inputs.is_empty() || inputs.iter().map(String::len).sum::<usize>() > 64 * 1024 {
-                return Err(invalid_payload());
-            }
+            let images = object.contains_key("imageArtifactIds");
+            let field_name = if images { "imageArtifactIds" } else { "inputs" };
+            allowed_keys(&object, &["type", field_name, "dimensions", "purpose"], &["type", field_name])?;
+            let (inputs, image_artifact_ids) = if images {
+                (Vec::new(), retrieval_image_ids(field(&object, field_name)?, 16)?)
+            } else {
+                let inputs = string_array(field(&object, "inputs")?, 16, MAX_PROMPT_BYTES, false)?;
+                if inputs.is_empty() || inputs.iter().map(String::len).sum::<usize>() > 64 * 1024 { return Err(invalid_payload()); }
+                (inputs, Vec::new())
+            };
             Ok(ExecuteSpec::TextEmbed(LocalAppTextEmbedScenarioSpec {
-                inputs,
+                inputs, image_artifact_ids,
                 purpose: match object.get("purpose").and_then(JsonValue::as_str) {
                     None if !object.contains_key("purpose") => crate::generated::TextEmbedPurpose::Unspecified as i32,
                     Some("retrieval-document") => crate::generated::TextEmbedPurpose::RetrievalDocument as i32,
@@ -2710,6 +2726,19 @@ mod tests {
         assert!(project_artifacts(vec![invalid]).is_err());
         let mut image = audio(1); image.mime_type = "image/png".to_string();
         assert!(project_artifacts(vec![image]).is_err());
+    }
+
+    #[test]
+    fn retrieval_image_batches_keep_order_and_exclude_text() {
+        let images = ["second", "first", "second"];
+        let embed = json!({"type": "text-embed", "imageArtifactIds": images});
+        assert!(matches!(parse_execute_spec(embed).unwrap(), ExecuteSpec::TextEmbed(spec)
+            if spec.inputs.is_empty() && spec.image_artifact_ids == images));
+        let rerank = json!({"type": "text-rerank", "query": "diagram", "imageArtifactIds": images});
+        assert!(matches!(parse_execute_spec(rerank).unwrap(), ExecuteSpec::TextRerank(spec)
+            if spec.documents.is_empty() && spec.image_artifact_ids == images));
+        assert!(parse_execute_spec(json!({"type": "text-embed", "inputs": ["text"], "imageArtifactIds": images})).is_err());
+        assert!(parse_execute_spec(json!({"type": "text-rerank", "query": "diagram", "documents": ["text"], "imageArtifactIds": images})).is_err());
     }
 
     #[test]

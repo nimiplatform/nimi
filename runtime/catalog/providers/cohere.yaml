@@ -21,6 +21,8 @@ models:
       url: https://docs.cohere.com/docs/models
       retrieved_at: 2026-11-04
       note: Embed v5.0 Pro and Fast support text embedding with selectable 256/512/768/1024/1536/2048 output dimensions and default 2048; native text and image modes remain separate.
+    features:
+      - input.image
     embedding:
       dimension: 2048
   - model_id: embed-v5.0-fast
@@ -40,6 +42,8 @@ models:
       url: https://docs.cohere.com/docs/models
       retrieved_at: 2026-11-04
       note: Embed v5.0 Pro and Fast support text embedding with selectable 256/512/768/1024/1536/2048 output dimensions and default 2048; native text and image modes remain separate.
+    features:
+      - input.image
     embedding:
       dimension: 2048
   - model_id: north-mini-code-1-0

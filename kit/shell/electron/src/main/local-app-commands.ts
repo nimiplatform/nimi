@@ -1460,9 +1460,17 @@ function assertScenarioSpec(value: unknown, command: string, execute: boolean): 
     return;
   }
   if (value.type === 'text-embed' && execute) {
-    assertExactKeys(value, ['type', 'inputs', ...(value.dimensions !== undefined ? ['dimensions'] : []), ...(value.purpose !== undefined ? ['purpose'] : [])], command);
+    const images = value.imageArtifactIds !== undefined;
+    assertExactKeys(value, ['type', images ? 'imageArtifactIds' : 'inputs', ...(value.dimensions !== undefined ? ['dimensions'] : []), ...(value.purpose !== undefined ? ['purpose'] : [])], command);
     if (value.purpose !== undefined && value.purpose !== 'retrieval-document' && value.purpose !== 'retrieval-query') throw invalidPayload(command, 'embed purpose is invalid');
     if (value.dimensions !== undefined) boundedSafeInteger(value.dimensions, 'dimensions', command, 1, 0xffff_ffff);
+    if (images) {
+      if (!Array.isArray(value.imageArtifactIds) || !value.imageArtifactIds.length || value.imageArtifactIds.length > 16) throw invalidPayload(command, 'invalid embedding image batch');
+      for (const id of value.imageArtifactIds) {
+        if (!optionalBoundedIdentifier(id, 'embedding image artifact', command)) throw invalidPayload(command, 'embedding image artifact is required');
+      }
+      return;
+    }
     if (!Array.isArray(value.inputs) || value.inputs.length === 0 || value.inputs.length > 16) {
       throw invalidPayload(command, 'embed inputs are invalid');
     }

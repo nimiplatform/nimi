@@ -642,6 +642,7 @@ models:
       - gemini_pricing_doc
   - model_id: gemini-embedding-2
     model_type: embedding
+    features: [input.image]
     updated_at: 2026-09-28
     capabilities:
       - text.embed

@@ -101,6 +101,7 @@ func (t CloudEmbedTarget) DefaultDimensions() uint32 {
 type CloudEmbedMappedRequest struct {
 	providerModelID    string
 	inputs             []string
+	imageArtifactIDs   []string
 	dimensions         *uint32
 	protocol           CloudEmbedProtocol
 	defaultDimensions  uint32
@@ -147,6 +148,14 @@ func (r *CloudEmbedMappedRequest) Inputs() []string {
 		return nil
 	}
 	return append([]string(nil), r.inputs...)
+}
+
+func (r *CloudEmbedMappedRequest) ImageArtifactIDs() []string {
+	return append([]string(nil), r.imageArtifactIDs...)
+}
+
+func (r *CloudEmbedMappedRequest) InputCount() int {
+	return len(r.inputs) + len(r.imageArtifactIDs)
 }
 
 func (r *CloudEmbedMappedRequest) Dimensions() *uint32 {
@@ -280,7 +289,14 @@ func (d providerCloudEmbedDriver) MapRequest(target CloudEmbedTarget, spec *runt
 	if defaults != nil && len(defaults.GetFields()) > 0 {
 		return nil, cloudInvocationError(CloudInvocationFailureRequest, fmt.Errorf("text.embed defaults are unsupported"))
 	}
-	if len(spec.GetInputs()) == 0 {
+	if len(spec.GetImageArtifactIds()) > 0 {
+		if target.Protocol() != CloudEmbedProtocolCohereV2 && target.Protocol() != CloudEmbedProtocolGeminiV1 {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		}
+		if len(spec.GetInputs()) != 0 || len(spec.GetImageArtifactIds()) > CloudEmbedMaxInputsPerRequest {
+			return nil, cloudInvocationError(CloudInvocationFailureRequest, fmt.Errorf("expected a homogeneous batch of at most %d owned images", CloudEmbedMaxInputsPerRequest))
+		}
+	} else if len(spec.GetInputs()) == 0 {
 		return nil, cloudInvocationError(CloudInvocationFailureRequest, fmt.Errorf("text.embed inputs are required"))
 	}
 	if len(spec.GetInputs()) > CloudEmbedMaxInputsPerRequest {
@@ -334,7 +350,7 @@ func (d providerCloudEmbedDriver) MapRequest(target CloudEmbedTarget, spec *runt
 	if target.provider == "dashscope" && (target.providerModelID == "text-embedding-v3" || target.providerModelID == "text-embedding-v4") {
 		transportBatchSize = 10
 	}
-	return &CloudEmbedMappedRequest{providerModelID: target.providerModelID, inputs: inputs, dimensions: dimensions, protocol: protocol, defaultDimensions: defaultDimensions, transportBatchSize: transportBatchSize, purpose: spec.GetPurpose()}, nil
+	return &CloudEmbedMappedRequest{providerModelID: target.providerModelID, inputs: inputs, imageArtifactIDs: append([]string(nil), spec.GetImageArtifactIds()...), dimensions: dimensions, protocol: protocol, defaultDimensions: defaultDimensions, transportBatchSize: transportBatchSize, purpose: spec.GetPurpose()}, nil
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.embedding-output-contract
@@ -372,7 +388,7 @@ func nativeCloudEmbeddingDimensionBounds(provider, modelID string) (uint32, uint
 }
 
 func (providerCloudEmbedDriver) NormalizeResponse(request *CloudEmbedMappedRequest, response CloudEmbedTransportResponse) (CloudEmbedResult, error) {
-	if request == nil || len(request.inputs) == 0 || len(response.Vectors) != len(request.inputs) {
+	if request == nil || request.InputCount() == 0 || len(response.Vectors) != request.InputCount() {
 		return CloudEmbedResult{}, cloudInvocationError(CloudInvocationFailureResponse, fmt.Errorf("provider embedding vector count does not match request"))
 	}
 	vectors := make([]*runtimev1.EmbeddingVector, 0, len(response.Vectors))

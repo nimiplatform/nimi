@@ -25,6 +25,10 @@ type CapturedMediaReference struct {
 	Bytes      []byte `json:"bytes"`
 }
 
+func (r CapturedMediaReference) DataURL() string {
+	return "data:" + r.MIMEType + ";base64," + base64.StdEncoding.EncodeToString(r.Bytes)
+}
+
 type imageReferenceContextKey struct{}
 type orderedImageReferencesContextKey struct{}
 

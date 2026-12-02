@@ -22,8 +22,19 @@ func (b *Backend) EmbedCohereV2(ctx context.Context, model string, inputs []stri
 		inputType = "search_query"
 	}
 	texts := make([]map[string]any, 0, len(inputs))
-	for _, input := range inputs {
-		texts = append(texts, map[string]any{"content": []map[string]any{{"type": "text", "text": input}}})
+	refs, _ := ctx.Value(orderedImageReferencesContextKey{}).([]CapturedMediaReference)
+	if len(refs) > 0 && len(refs) != len(inputs) {
+		return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+	}
+	for i, input := range inputs {
+		part := map[string]any{"type": "text", "text": input}
+		if len(refs) > 0 {
+			if refs[i].ArtifactID != input {
+				return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+			}
+			part = map[string]any{"type": "image_url", "image_url": map[string]string{"url": refs[i].DataURL()}}
+		}
+		texts = append(texts, map[string]any{"content": []map[string]any{part}})
 	}
 	body := map[string]any{"model": model, "inputs": texts, "input_type": inputType, "embedding_types": []string{"float"}, "truncate": "NONE"}
 	if dimensions != nil {

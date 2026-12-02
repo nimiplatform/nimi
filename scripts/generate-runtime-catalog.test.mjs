@@ -345,7 +345,7 @@ test('retired voice workflow capability tokens are rejected', () => {
   );
 });
 
-test('video.generate models admit input.image', () => {
+test('video generation and retrieval models admit input.image', () => {
   const source = {
     source_id: 'provider_documentation',
     source_kind: 'provider_documentation',
@@ -354,11 +354,12 @@ test('video.generate models admit input.image', () => {
     note: 'Provider documentation.',
   };
   const doc = staticTextProviderWithSource(source);
-  doc.models[0].capabilities = ['video.generate'];
   doc.models[0].features = ['input.image'];
-
-  const generated = generateProviderCatalog(doc);
-  assert.deepEqual(generated.models[0].features, ['input.image']);
+  for (const capability of ['video.generate', 'text.embed', 'text.rerank']) {
+    doc.models[0].capabilities = [capability];
+    const generated = generateProviderCatalog(doc);
+    assert.deepEqual(generated.models[0].features, ['input.image']);
+  }
 });
 
 test('image-conditioned video modes require input.image', () => {
@@ -412,7 +413,7 @@ test('model features reject capabilities without a feature contract', () => {
     note: 'Provider documentation.',
   };
   const doc = staticTextProviderWithSource(source);
-  doc.models[0].capabilities = ['text.embed'];
+  doc.models[0].capabilities = ['text.decide'];
   doc.models[0].features = ['input.image'];
   delete doc.models[0].context_window_tokens;
 

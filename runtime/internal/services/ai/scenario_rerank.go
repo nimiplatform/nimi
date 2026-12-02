@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -16,7 +17,7 @@ import (
 )
 
 func validateRerankSpec(spec *runtimev1.TextRerankScenarioSpec) error {
-	if strings.TrimSpace(spec.GetQuery()) == "" || len(spec.GetDocuments()) == 0 || len(spec.GetDocuments()) > 1000 {
+	if strings.TrimSpace(spec.GetQuery()) == "" || (len(spec.GetDocuments()) == 0) == (len(spec.GetImageArtifactIds()) == 0) || len(spec.GetDocuments()) > 1000 || len(spec.GetImageArtifactIds()) > 40 {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
 	for _, document := range spec.Documents {
@@ -43,6 +44,9 @@ func (s *Service) executeTextRerank(ctx context.Context, req *runtimev1.ExecuteS
 	if err != nil {
 		return nil, err
 	}
+	if target.Provider() == "dashscope" && len(spec.Documents) > 100 {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+	}
 	account := scenarioTargetSubjectUserID(ctx, head)
 	record, binding, err := connector.ResolveExactAccountConnectorBinding(s.connStore, s.speechCatalog, account, connector.RemoteModelCatalogRef{
 		ConnectorID: intent.ConnectorRef, RemoteModelCatalogID: target.RemoteModelCatalogID(),
@@ -54,12 +58,22 @@ func (s *Service) executeTextRerank(ctx context.Context, req *runtimev1.ExecuteS
 	if binding == nil {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
+	if err := requireCloudRequiredFeatures(intent.RequiredFeatures, binding); err != nil {
+		return nil, err
+	}
+	if len(spec.ImageArtifactIds) > 0 && (target.Provider() != "dashscope" || !slices.Contains(binding.Features, aicapabilities.FeatureInputImage)) {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+	}
 	catalog := &nimillm.RemoteTarget{ProviderType: target.Provider(), ProviderModelID: target.ProviderModelID(), RemoteModelCatalogID: target.RemoteModelCatalogID(), ConnectorID: record.ConnectorID}
 	applyRemoteModelCatalogBinding(catalog, binding)
 	if err = s.validateScenarioCapability(ctx, req, target.ProviderModelID(), catalog, s.cloudTextProvider); err != nil {
 		return nil, err
 	}
 	assembly, err := newCloudResolvedAssembly(cloudResolvedRequestRerank, aicapabilities.TextRerank, intent.CloudImplementation, intent.ProviderModelTarget, record, intent.Defaults, spec, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, capabilitydriver.CloudMediaStreamNone, ulid.Make().String(), head.AppId, account, nil)
+	if err != nil {
+		return nil, err
+	}
+	assembly.RetrievalImages, err = s.captureRetrievalImages(ctx, head, spec.ImageArtifactIds)
 	if err != nil {
 		return nil, err
 	}
@@ -121,6 +135,7 @@ func (s *Service) runRerankJob(jobCtx context.Context, job *runtimev1.ScenarioJo
 	}
 	defer cancel()
 	record := connectorRecordWithCredentialCustody(captured.Connector, captured.CredentialCustodyRef)
+	requestCtx = nimillm.WithOrderedImageReferences(requestCtx, captured.RetrievalImages)
 	result, err = s.remoteRerankHost.Execute(requestCtx, captured.AccountID, record, target, &spec)
 	if err != nil {
 		return nil, err

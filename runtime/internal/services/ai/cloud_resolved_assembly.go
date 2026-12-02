@@ -35,6 +35,7 @@ const (
 // an exact Connector custody record; credential material stays in the
 // request-scoped Remote ExecutionHost opening point.
 type cloudResolvedAssembly struct {
+	RetrievalImages        []nimillm.CapturedMediaReference      `json:"retrieval_images,omitempty"`
 	ImageMarkupReference   *nimillm.CapturedMediaReference       `json:"image_markup_reference,omitempty"`
 	ImageMaskReference     *nimillm.CapturedMediaReference       `json:"image_mask_reference,omitempty"`
 	VideoMediaReferences   []nimillm.CloudVideoMediaReference    `json:"video_media_references,omitempty"`
@@ -166,6 +167,9 @@ func validateCloudResolvedAssembly(assembly *cloudResolvedAssembly) error {
 	}
 	if assembly != nil && assembly.RequestKind != cloudResolvedRequestEmbed && assembly.EmbeddingProtocol != "" {
 		return fmt.Errorf("Cloud embedding protocol belongs only to an embedding request")
+	}
+	if err := validateCapturedRetrievalImages(assembly); err != nil {
+		return err
 	}
 	if err := validateCloudResolvedAssemblyDraft(assembly); err != nil {
 		return err
@@ -324,7 +328,7 @@ func validateCloudResolvedAssemblyRequest(assembly *cloudResolvedAssembly, provi
 		}
 	case cloudResolvedRequestEmbed:
 		request := &runtimev1.TextEmbedScenarioSpec{}
-		if err := unmarshal.Unmarshal(assembly.Request, request); err != nil || len(request.GetInputs()) == 0 {
+		if err := unmarshal.Unmarshal(assembly.Request, request); err != nil || (len(request.GetInputs()) == 0) == (len(request.GetImageArtifactIds()) == 0) {
 			return fmt.Errorf("Cloud embedding ResolvedAssembly request is invalid")
 		}
 		for _, input := range request.GetInputs() {
