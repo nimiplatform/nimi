@@ -234,9 +234,27 @@ func (validation *worldCoreDTOValidation) identity(value any, depth int) bool {
 // @nimi-authority: rule.nimi.platform.core-protocol.world-creator-app-operations
 func (validation *worldCoreDTOValidation) presentation(value any, depth int) bool {
 	object, ok := validation.object(value, depth,
-		[]string{"bannerResourceRef", "displayName", "heroResourceRef", "iconResourceRef", "palette", "tagline", "title"}, nil)
-	return ok && optionalTextFields(object, 4_096, "bannerResourceRef", "displayName", "heroResourceRef", "iconResourceRef", "tagline", "title") &&
-		validation.optionalTextArray(object, "palette", depth+1, true)
+		[]string{"bannerResourceRef", "displayName", "heroResourceRef", "iconResourceRef", "palette", "tagline", "title", "visualIdentity"}, nil)
+	if !ok || !optionalTextFields(object, 4_096, "bannerResourceRef", "displayName", "heroResourceRef", "iconResourceRef", "tagline", "title") ||
+		!validation.optionalTextArray(object, "palette", depth+1, true) {
+		return false
+	}
+	identity, exists := object["visualIdentity"]
+	return !exists || validation.visualIdentity(identity, depth+1)
+}
+
+func (validation *worldCoreDTOValidation) visualIdentity(value any, depth int) bool {
+	object, ok := validation.object(value, depth,
+		[]string{"artMedium", "materialArchitecture", "lightingAtmosphere", "styleBoundaries", "sonicMood"},
+		[]string{"artMedium", "materialArchitecture", "lightingAtmosphere", "styleBoundaries"})
+	if !ok {
+		return false
+	}
+	nonblankText := func(value any) bool { return worldCoreProfileText(value, true, localAppWorldCoreMaxTextBytes) }
+	mood, hasMood := object["sonicMood"]
+	return nonblankText(object["artMedium"]) && nonblankText(object["materialArchitecture"]) &&
+		nonblankText(object["lightingAtmosphere"]) && (!hasMood || nonblankText(mood)) &&
+		validation.stringList(object["styleBoundaries"], depth+1, 1, nonblankText)
 }
 
 func (validation *worldCoreDTOValidation) ontology(value any, depth int) bool {
@@ -349,9 +367,19 @@ func (validation *worldCoreDTOValidation) system(value any, depth int) bool {
 
 func (validation *worldCoreDTOValidation) scene(value any, depth int) bool {
 	object, ok := validation.object(value, depth,
-		[]string{"assetRefs", "entityRefs", "name", "sceneId", "summary"}, []string{"sceneId", "name", "summary"})
-	return ok && text(object["sceneId"], true, 512) && text(object["name"], true, 4_096) && text(object["summary"], true, localAppWorldCoreMaxTextBytes) &&
-		validation.optionalTextArray(object, "assetRefs", depth+1, true) && validation.optionalTextArray(object, "entityRefs", depth+1, true)
+		[]string{"assetRefs", "entityRefs", "name", "sceneId", "spatial", "summary"}, []string{"sceneId", "name", "summary"})
+	if !ok || !text(object["sceneId"], true, 512) || !text(object["name"], true, 4_096) || !text(object["summary"], true, localAppWorldCoreMaxTextBytes) ||
+		!validation.optionalTextArray(object, "assetRefs", depth+1, true) || !validation.optionalTextArray(object, "entityRefs", depth+1, true) {
+		return false
+	}
+	value, exists := object["spatial"]
+	if !exists {
+		return true
+	}
+	fields := []string{"settingType", "connectedSceneIds"}
+	spatial, ok := validation.object(value, depth+1, fields, fields)
+	return ok && oneOfText(spatial["settingType"], "interior", "exterior", "mixed") &&
+		validation.stringList(spatial["connectedSceneIds"], depth+2, 0, worldCreatorIdentifier)
 }
 
 func (validation *worldCoreDTOValidation) assets(value any, depth int) bool {
@@ -442,12 +470,18 @@ func (validation *worldCoreDTOValidation) arrayObjects(value any, depth int, val
 }
 
 func (validation *worldCoreDTOValidation) textArray(value any, depth int, nonempty bool) bool {
+	return validation.stringList(value, depth, 0, func(item any) bool {
+		return text(item, nonempty, localAppWorldCoreMaxTextBytes)
+	})
+}
+
+func (validation *worldCoreDTOValidation) stringList(value any, depth, minimum int, valid func(any) bool) bool {
 	items, ok := value.([]any)
-	if !ok || len(items) > localAppWorldCoreMaxArrayItems || depth > localAppWorldCoreMaxDepth {
+	if !ok || len(items) < minimum || len(items) > localAppWorldCoreMaxArrayItems || depth > localAppWorldCoreMaxDepth {
 		return false
 	}
 	for _, item := range items {
-		if !validation.addNode() || !text(item, nonempty, localAppWorldCoreMaxTextBytes) {
+		if !validation.addNode() || !valid(item) {
 			return false
 		}
 	}

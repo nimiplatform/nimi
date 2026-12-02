@@ -3,6 +3,7 @@ package account
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -50,6 +51,56 @@ func TestLocalAppWorldCoreListProjectsOnlyExactDTOs(t *testing.T) {
 	if !response.GetAccepted() || response.GetReasonCode() != runtimev1.ReasonCode_ACTION_EXECUTED ||
 		!strings.Contains(response.GetResponseJson(), `"id":"world-1"`) {
 		t.Fatalf("exact WorldCore projection = %+v", response)
+	}
+}
+
+func TestLocalAppWorldCoreListProjectsVisualIdentityAndSceneSpatial(t *testing.T) {
+	const identity = `{"artMedium":"ink","materialArchitecture":"timber","lightingAtmosphere":"mist","styleBoundaries":["muted"],"sonicMood":"quiet"}`
+	const spatial = `{"settingType":"mixed","connectedSceneIds":["scene-b"]}`
+	world := strings.Replace(validLocalAppWorldCoreJSON("world-1"), `"presentation":{}`, `"presentation":{"visualIdentity":`+identity+`}`, 1)
+	world = strings.Replace(world, `"scenes":[]`, `"scenes":[{"sceneId":"scene-a","name":"Shore","summary":"A harbor","spatial":`+spatial+`},{"sceneId":"scene-b","name":"Bay","summary":"Coastal waters"}]`, 1)
+	project := func(row string) *runtimev1.InvokeRealmUnaryResponse {
+		return projectLocalAppWorldCoreListResponse(&runtimev1.InvokeRealmUnaryResponse{
+			Accepted: true, ResponseJson: "[" + row + "]", ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED,
+			AccountReasonCode: runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_ACTION_EXECUTED, HttpStatus: 200,
+		})
+	}
+	response := project(world)
+	if !response.GetAccepted() {
+		t.Fatal("canonical visual identity and spatial metadata rejected")
+	}
+	var rows []struct {
+		Core struct {
+			Presentation struct{ VisualIdentity map[string]any }
+			Scenes       []struct{ Spatial map[string]any }
+		}
+	}
+	if err := json.Unmarshal([]byte(response.GetResponseJson()), &rows); err != nil || len(rows) != 1 || len(rows[0].Core.Scenes) != 2 {
+		t.Fatal("world page lost its scene records")
+	}
+	for _, pair := range []struct {
+		raw string
+		got map[string]any
+	}{{identity, rows[0].Core.Presentation.VisualIdentity}, {spatial, rows[0].Core.Scenes[0].Spatial}} {
+		var want map[string]any
+		if json.Unmarshal([]byte(pair.raw), &want) != nil || !reflect.DeepEqual(pair.got, want) {
+			t.Fatal("metadata changed during projection")
+		}
+	}
+	for name, change := range map[string][2]string{
+		"unknown identity field": {`"artMedium":"ink"`, `"artMedium":"ink","privateField":"hidden"`},
+		"missing required field": {`"lightingAtmosphere":"mist",`, ""},
+		"invalid optional field": {`"sonicMood":"quiet"`, `"sonicMood":null`},
+		"empty boundaries":       {`["muted"]`, `[]`}, "blank boundary": {`["muted"]`, `[" "]`},
+		"unknown spatial field": {`"settingType":"mixed"`, `"settingType":"mixed","privateField":"hidden"`},
+		"unknown setting type":  {`"mixed"`, `"other"`}, "invalid scene reference": {`["scene-b"]`, `[{}]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			response := project(strings.Replace(world, change[0], change[1], 1))
+			if response.GetAccepted() || response.GetReasonCode() != runtimev1.ReasonCode_REALM_CONTRACT_INVALID || response.GetResponseJson() != "" {
+				t.Fatal("invalid nested metadata escaped the protected projection")
+			}
+		})
 	}
 }
 
