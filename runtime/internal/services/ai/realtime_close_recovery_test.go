@@ -178,3 +178,29 @@ func TestRealtimeCloseReplaysActualOwnerFailureWithoutRewritingIt(t *testing.T) 
 		t.Fatalf("failure was rewritten as a successful cancel: %v %v", reply, err)
 	}
 }
+
+func TestRealtimeSessionFencesReplacementAndRevokedRemotePeers(t *testing.T) {
+	invalidated := make(chan struct{})
+	var id accountservice.LocalAppSessionID
+	id[0] = 1
+	origin := accountservice.LocalAppCallerDecision{AccountID: "account", AppID: "app", RegisteredAppSubject: "subject", SessionID: id, SessionInvalidated: invalidated}
+	svc := &Service{realtimeSessions: newRealtimeSessionStore()}
+	svc.realtimeSessions.create(&realtimeSessionRecord{sessionID: "voice", generation: 1, appID: "app", subjectUserID: "account", ownerSessionID: id, ownerInvalidated: invalidated})
+	admit := func(caller accountservice.LocalAppCallerDecision) error {
+		_, err := svc.authorizedRealtimeRecord(accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), caller), "voice", 1)
+		return err
+	}
+	if err := admit(origin); err != nil {
+		t.Fatal(err)
+	}
+	next := origin
+	next.SessionID[0]++
+	next.SessionInvalidated = make(chan struct{})
+	if err := admit(next); err == nil {
+		t.Fatal("another live peer acquired the session")
+	}
+	close(invalidated)
+	if err := admit(origin); err == nil {
+		t.Fatal("revoked peer retained the session")
+	}
+}

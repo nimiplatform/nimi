@@ -1174,6 +1174,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	remoteAccessSvc := remoteaccess.New(accountSvc, localAppKernel, remoteInstance, remoteDispatcher.dispatch, logger, auditStore)
 	remoteDispatcher.register(accountSvc, &runtimev1.RuntimeAccountService_ServiceDesc)
 	remoteDispatcher.register(aiSvc, &runtimev1.RuntimeAiService_ServiceDesc)
+	remoteDispatcher.register(aiSvc, &runtimev1.RuntimeAiRealtimeService_ServiceDesc)
 	remoteDispatcher.register(appSvc, &runtimev1.RuntimeAppService_ServiceDesc)
 	if agentSessionSvc != nil {
 		remoteDispatcher.register(agentSessionSvc, &runtimev1.AgentSessionService_ServiceDesc)

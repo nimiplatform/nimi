@@ -200,3 +200,17 @@ func TestRemoteMediaBoundaryPreservesBusinessContentAndOwnedArtifacts(t *testing
 		t.Fatal("typed PC-network media locator was accepted")
 	}
 }
+
+func TestRemoteAIRealtimeDispatchUsesExistingOperationOwners(t *testing.T) {
+	dispatcher := newRemoteDispatcher(nil, nil, nil)
+	dispatcher.register(nil, &runtimev1.RuntimeAiRealtimeService_ServiceDesc)
+	for _, method := range []string{protectedOpenAIRealtimeMethod, protectedAppendAIRealtimeInputMethod, protectedSubmitAIRealtimeOwnerControlMethod, protectedReadAIRealtimeEventsMethod, protectedInterruptAIRealtimeOutputMethod, protectedCloseAIRealtimeMethod} {
+		rpc, ok := dispatcher.methods[method]
+		if !ok || !remoteAppMethodSupported(method) {
+			t.Fatalf("missing App RPC %s", method)
+		}
+		if _, enabled := remoteAppIngress(method, rpc.input.New().Interface(), rpc.stream != nil); !enabled {
+			t.Fatalf("missing ingress %s", method)
+		}
+	}
+}

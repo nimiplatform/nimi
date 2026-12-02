@@ -645,16 +645,7 @@ func (s *Service) ReplayClosedRealtimeSession(ctx context.Context, req *runtimev
 	if err != nil || caller.appID != terminal.appID || caller.accountNamespace != terminal.subjectUserID {
 		return nil, false
 	}
-	var sessionID accountservice.LocalAppSessionID
-	if decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(ctx); ok {
-		sessionID = decision.SessionID
-		select {
-		case <-decision.SessionInvalidated:
-			return nil, false
-		default:
-		}
-	}
-	if sessionID != terminal.ownerSessionID {
+	if !sameLiveRealtimeOwner(ctx, terminal.ownerSessionID) {
 		return nil, false
 	}
 	return &runtimev1.CloseRealtimeSessionResponse{Ack: &runtimev1.Ack{Ok: true}, Control: terminal.control, Usage: cloneRealtimeSessionUsage(terminal.usage), Closure: cloneRealtimeSessionClosure(terminal.closure)}, true
@@ -1349,6 +1340,20 @@ func (s *Service) terminalizeRealtimeSession(record *realtimeSessionRecord, reas
 	record.mu.Unlock()
 }
 
+// An account and App can have independent concurrent desktop and browser sessions.
+func sameLiveRealtimeOwner(ctx context.Context, owner accountservice.LocalAppSessionID) bool {
+	var sessionID accountservice.LocalAppSessionID
+	if decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(ctx); ok {
+		sessionID = decision.SessionID
+		select {
+		case <-decision.SessionInvalidated:
+			return false
+		default:
+		}
+	}
+	return sessionID == owner
+}
+
 func (s *Service) authorizedRealtimeRecord(ctx context.Context, sessionID string, generation uint64) (*realtimeSessionRecord, error) {
 	if s == nil || s.realtimeSessions == nil || strings.TrimSpace(sessionID) == "" || generation == 0 {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
@@ -1358,7 +1363,7 @@ func (s *Service) authorizedRealtimeRecord(ctx context.Context, sessionID string
 		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_REALTIME_SESSION_NOT_FOUND)
 	}
 	caller, err := realtimeAppCaller(ctx)
-	if err != nil || caller.appID != record.appID || caller.accountNamespace != record.subjectUserID {
+	if err != nil || caller.appID != record.appID || caller.accountNamespace != record.subjectUserID || !sameLiveRealtimeOwner(ctx, record.ownerSessionID) {
 		return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN)
 	}
 	if generation != record.generation {

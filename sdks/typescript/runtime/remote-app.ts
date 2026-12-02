@@ -1,3 +1,4 @@
+import { createNimiAiRealtimeRuntimeClient } from '../core/app/local-app-runtime-platform-direct-ai-realtime.js';
 import { FinishReason, type RuntimeTypedClient } from '../core-generated/runtime-typed-client.js';
 import { createNimiAppCharacterDiscoveryRuntimeClient } from '../core/app/local-app-character-discovery.js';
 import type { LocalAppAssetRecord, WriteLocalAppAssetRequest } from '../core-generated/runtime-protobuf/runtime/v1/app.js';
@@ -31,7 +32,7 @@ export function createRemoteRuntimeAppClients(runtime: RuntimeTypedClient, appId
           : result.finishReason === FinishReason.CONTENT_FILTER ? 'content-filter' : 'invalid' };
   } });
   return Object.freeze({
-    ai: Object.freeze({ ...ai, text: Object.freeze({ ...ai.text, ...candidate }) }),
+    ai: Object.freeze({ ...ai, realtime: createNimiAiRealtimeRuntimeClient(runtime), text: Object.freeze({ ...ai.text, ...candidate }) }),
     aiConfig: createNimiLocalAppAIConfigRuntimeClient({ appId, runtime }),
     storage: createRemoteRuntimeStorage(runtime),
     agentWork: createNimiLocalAppAgentWorkRuntimeClient(runtime),

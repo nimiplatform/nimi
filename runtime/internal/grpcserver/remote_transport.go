@@ -78,6 +78,9 @@ func (d *remoteDispatcher) register(service any, descriptor *grpc.ServiceDesc) {
 // @nimi-authority: rule.nimi.runtime.remote-access.operation-carrier
 func remoteAppMethodSupported(method string) bool {
 	switch method {
+	case protectedOpenAIRealtimeMethod, protectedAppendAIRealtimeInputMethod, protectedSubmitAIRealtimeOwnerControlMethod,
+		protectedReadAIRealtimeEventsMethod, protectedInterruptAIRealtimeOutputMethod, protectedCloseAIRealtimeMethod:
+		return true
 	case protectedAgentBodyRegisterMethod, protectedAgentBodyHeartbeatMethod, protectedAgentBodyUnregisterMethod,
 		protectedAgentBodyOutboxSubscribeMethod, protectedAgentBodyOutboxAckMethod, protectedAgentBodySideEffectAuthorizeMethod,
 		protectedAgentBodyStepStreamMethod, protectedAgentBodyProjectionReportMethod,

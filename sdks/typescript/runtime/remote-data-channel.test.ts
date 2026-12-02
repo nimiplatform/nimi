@@ -1,3 +1,4 @@
+import { AppendRealtimeInputRequest } from '../core-generated/runtime-protobuf/runtime/v1/ai_realtime.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RuntimeDataChannelTransport, type RuntimeDataChannel } from './remote-data-channel.js';
@@ -27,6 +28,25 @@ class Channel implements RuntimeDataChannel {
   onOpen() { return () => undefined; } onBufferLow() { return () => undefined; }
   receive(frame: Partial<RemoteTransportFrame>) { const data = RemoteTransportFrame.toBinary(RemoteTransportFrame.create(frame)); for (const next of this.receivers) next(data); }
 }
+
+test('remote AI realtime preserves PCM frames and rejects pending work when the peer closes', async () => {
+  const channel = new Channel();
+  const transport = new RuntimeDataChannelTransport(channel, () => true);
+  const app = createRemoteRuntimeAppClients(new RuntimeTypedClient(new CoreClient({ transport })), 'nimi.test');
+  const bytes = Uint8Array.of(1, 2, 3, 4);
+  const pending = app.ai.realtime.appendInput({ realtimeSessionId: 'session', generation: '1',
+    input: { type: 'audio-frame', inputTrackId: 'microphone', utteranceId: 'utterance', frameSequence: '1', frame: bytes } });
+  await until(() => channel.sent.length > 0);
+  const request = channel.sent[0]!;
+  assert.equal(request.method, '/nimi.runtime.v1.RuntimeAiRealtimeService/AppendRealtimeInput');
+  const input = AppendRealtimeInputRequest.fromBinary(request.payload);
+  assert.equal(input.realtimeSessionId, 'session');
+  assert.equal(input.input.oneofKind, 'audioFrame');
+  if (input.input.oneofKind === 'audioFrame') assert.deepEqual(input.input.audioFrame.frame, bytes);
+  channel.close();
+  await assert.rejects(pending, { reasonCode: 'SDK_RUNTIME_REMOTE_UNAVAILABLE' });
+  assert.equal(channel.sent.filter(frame => frame.method).length, 1);
+});
 
 test('ordinary remote Agent Work projects all eight wire operations and ends observation separately from work', async () => {
   const channel = new Channel();
