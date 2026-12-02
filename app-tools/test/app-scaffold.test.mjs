@@ -2874,7 +2874,8 @@ test('sync hands a LICENSE that an earlier scaffold managed to the App without r
     const lock = JSON.parse(generated.read(SCAFFOLD_LOCK_PATH));
     const licensePath = path.join(generated.target, 'LICENSE');
     const noticePath = path.join(generated.target, SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH);
-    writeFileSync(licensePath, TEMPLATE_LICENSE);
+    const checkedOutLicense = TEMPLATE_LICENSE.replaceAll('\n', '\r\n');
+    writeFileSync(licensePath, checkedOutLicense);
     rmSync(path.dirname(noticePath), { recursive: true, force: true });
     delete lock.appOwnedInitialHashes.LICENSE;
     delete lock.managedFileHashes[SCAFFOLD_TEMPLATE_LICENSE_NOTICE_PATH];
@@ -2901,7 +2902,7 @@ test('sync hands a LICENSE that an earlier scaffold managed to the App without r
     result = runNimiApp(['sync', '--dir', generated.target], generated.tempRoot, { env: generated.env });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /LICENSE now belongs to the App; sync keeps it unchanged and will not rewrite it\. It still holds the text the earlier scaffold wrote/u);
-    assert.equal(readFileSync(licensePath, 'utf8'), TEMPLATE_LICENSE, 'the handed-over LICENSE keeps its exact bytes');
+    assert.equal(readFileSync(licensePath, 'utf8'), checkedOutLicense, 'the handed-over LICENSE keeps its exact bytes');
     assert.ok(readFileSync(noticePath, 'utf8').endsWith(TEMPLATE_LICENSE));
     const handedOver = JSON.parse(generated.read(SCAFFOLD_LOCK_PATH));
     assert.equal(Object.hasOwn(handedOver.managedFileHashes, 'LICENSE'), false);

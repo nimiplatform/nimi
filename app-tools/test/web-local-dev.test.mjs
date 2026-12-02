@@ -1077,7 +1077,7 @@ test('hard production firewall rejects NIMI_WEB_LOCAL_DEV=1 in release/non-serve
   );
 
   // 3. Verify in an isolated Node process that release: true NEVER imports web-local-dev.mjs
-  const webDevPath = path.resolve(import.meta.dirname, '../lib/web-development.mjs');
+  const webDevUrl = new URL('../lib/web-development.mjs', import.meta.url).href;
   const script = `
     import { registerHooks } from 'node:module';
     const loaded = [];
@@ -1087,7 +1087,7 @@ test('hard production firewall rejects NIMI_WEB_LOCAL_DEV=1 in release/non-serve
         return nextResolve(specifier, context);
       },
     });
-    const { nimiWebViteConfig } = await import(${JSON.stringify(webDevPath)});
+    const { nimiWebViteConfig } = await import(${JSON.stringify(webDevUrl)});
     const cfg = nimiWebViteConfig({ root: ${JSON.stringify(root)}, serve: false, release: true, credentialMode: 'same-origin-cookie', env: {} });
     const parsed = JSON.parse(cfg.define.__NIMI_APP_WEB_CONFIG__);
     if (parsed.localDev !== undefined) throw new Error('localDev leaked into release config');

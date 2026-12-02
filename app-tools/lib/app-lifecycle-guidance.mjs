@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { assertProjectOutputPath, changedFiles, plannedFile } from './app-project-files.mjs';
+import { assertProjectOutputPath, changedFiles, matchesProjectContent, plannedFile } from './app-project-files.mjs';
 
 export const LIFECYCLE_SKILL_PATH = fileURLToPath(new URL('../skills/nimi-app-lifecycle/SKILL.md', import.meta.url));
 export const PROJECT_SKILL_DIR = '.agents/skills/nimi-app-lifecycle';
@@ -71,7 +71,7 @@ export function planLifecycleGuidance(targetDir) {
       else {
         const relativePath = path.relative(targetDir, filePath).split(path.sep).join('/');
         const file = expected.get(relativePath);
-        if (!block && (!file || readFileSync(filePath, 'utf8') !== file.content)) {
+        if (!block && (!file || !matchesProjectContent(file.content, readFileSync(filePath)))) {
           throw new Error(`Unknown lifecycle skill content: ${relativePath}. Preserve or relocate it before adoption.`);
         }
         if (!file) planned.push(plannedFile(targetDir, relativePath, null));

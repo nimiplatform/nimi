@@ -68,6 +68,15 @@ The supported native App host is Electron on Windows x64 and macOS arm64. Standa
 - **Testing Local Tarballs**: During local development, select complete `.tgz` archives via `pnpm-workspace.yaml` overrides, including Kit's matching optional native package. A package version identifies fixed content: increment the candidate version for a content change, then update declarations, overrides and the lockfile with `pnpm install`. Do not overwrite an archive with different content under the same version. Record the selected native trust profile in the existing delivery notes. For local acceptance, run ordinary `check` and `build`, followed by `pack --production` when inspecting a native payload (`check --production` requires dependencies resolved from the public registry). Builds do not replace real login, source confirmation, direct connection, AI/data and recovery acceptance.
 - **Adopting or Upgrading Projects**: Follow the [adoption guide](skills/nimi-app-lifecycle/SKILL.md) and [platform upgrade reference](skills/nimi-app-lifecycle/references/upgrade-platform.md). Preview managed changes before applying them with `init --adopt --dry-run --json` or `sync --dry-run --json`. Adoption preserves your App-owned product and Host code rather than converting an application framework; migrating from an older scaffold contract requires following the documented migration steps, not just bumping dependency versions.
 
+### Git checkout settings for existing Apps
+
+App Tools accepts LF and CRLF in managed text. Nimi Coding checks its block in the root `AGENTS.md` and its methodology file using LF. New scaffolds include the following rules. If you adopt an existing repository that checks out text as CRLF, add these rules to its root `.gitattributes` and run `pnpm exec nimi-app sync` once to refresh the current checkout.
+
+```gitattributes
+/AGENTS.md text eol=lf
+/.nimi/methodology/authority-authoring.yaml text eol=lf
+```
+
 ---
 
 ## 3. Desktop-Supervised Development

@@ -1,4 +1,5 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { isUtf8 } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
@@ -27,11 +28,23 @@ export function assertProjectOutputPath(targetDir, filePath) {
   }
 }
 
+export function normalizedProjectText(content) {
+  if (typeof content !== 'string' && !isUtf8(content)) return null;
+  return content.toString('utf8').replaceAll('\r\n', '\n');
+}
+
+export function matchesProjectContent(expected, previous) {
+  // Git can check out the same managed text with CRLF. Binary outputs stay byte-exact.
+  return typeof expected === 'string'
+    ? normalizedProjectText(expected) === normalizedProjectText(previous)
+    : Buffer.from(expected).equals(Buffer.from(previous));
+}
+
 export function changedFiles(planned) {
   // Later normalization of the same owned file supplies its final content.
   return [...new Map(planned.map((file) => [file.path, file])).values()].filter((file) => (
     file.content === null ? file.previous !== null
-      : file.previous === null || !Buffer.from(file.content).equals(Buffer.from(file.previous))
+      : file.previous === null || !matchesProjectContent(file.content, file.previous)
   ));
 }
 

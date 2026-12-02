@@ -1281,6 +1281,77 @@ test('sync closes the former unknown-command path and only normalizes submitted 
   }
 });
 
+test('native App check and sync preserve a CRLF checkout and detect changes to managed text', () => {
+  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-crlf-'));
+  const target = writeExistingSubmittedApp(tempRoot, { buildProfileRef: 'electron-pnpm' });
+  const env = fakeNimicodingEnv(tempRoot);
+  const run = (...args) => runCli([...args, '--dir', target, '--json'], tempRoot, env);
+  try {
+    const synced = run('sync');
+    assert.equal(synced.status, 0, synced.stdout + synced.stderr);
+    writePublicRegistryLock(target);
+    for (const file of JSON.parse(synced.stdout).synchronizedFiles) {
+      const filePath = path.join(target, file);
+      writeFileSync(filePath, readFileSync(filePath, 'utf8').replace(/\r?\n/gu, '\r\n'));
+    }
+    const before = snapshotTree(target);
+    const checked = run('check');
+    assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+    const preview = run('sync', '--dry-run');
+    assert.equal(preview.status, 0, preview.stdout + preview.stderr);
+    assert.deepEqual(JSON.parse(preview.stdout).changes, []);
+    const applied = run('sync');
+    assert.equal(applied.status, 0, applied.stdout + applied.stderr);
+    assert.deepEqual(snapshotTree(target), before);
+
+    const workflow = path.join(target, '.github/workflows/nimi-app-release.yml');
+    const original = readFileSync(workflow);
+    writeFileSync(workflow, original.toString('utf8').replace('submodules: recursive', 'submodules: false'));
+    assert.match(jsonErrorMessage(run('check')), /must match the app-tools managed workflow/u);
+    writeFileSync(workflow, original);
+    const skill = path.join(target, '.agents/skills/nimi-app-lifecycle/SKILL.md');
+    writeFileSync(skill, readFileSync(skill, 'utf8') + 'Extra line\r\n');
+    assert.match(jsonErrorMessage(run('check')), /Lifecycle guidance drift/u);
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('a CRLF Git checkout passes check and sync with the installed Nimi Coding package', t => {
+  const target = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-git-crlf-'));
+  t.after(() => rmSync(target, { recursive: true, force: true }));
+  const run = (...args) => {
+    const result = runCli([...args, '--json'], target, process.env);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  run('create', '--dir', '.', '--profile', 'standalone', '--carrier', 'native', '--app-id', 'test.checkout', '--title', 'Checkout', '--package-name', 'checkout-app');
+  const scope = path.join(target, 'node_modules/@nimiplatform');
+  mkdirSync(scope, { recursive: true });
+  symlinkSync(realpathSync(path.resolve(appToolsRoot, '../node_modules/@nimiplatform/nimi-coding')), path.join(scope, 'nimi-coding'), 'junction');
+  writePublicRegistryLock(target);
+  run('init');
+
+  const paths = ['AGENTS.md', '.nimi/methodology/authority-authoring.yaml', '.github/workflows/nimi-app-release.yml', 'src/shell/auth/local-app-client.ts'];
+  const git = (...args) => {
+    const result = spawnSync('git', args, { cwd: target, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  git('init', '--quiet');
+  git('config', 'core.autocrlf', 'true');
+  git('add', '--', '.gitattributes', ...paths);
+  for (const file of paths) rmSync(path.join(target, file));
+  git('checkout-index', '--', ...paths);
+  const before = paths.map(file => readFileSync(path.join(target, file)));
+  assert.deepEqual(before.map(content => content.includes('\r\n')), [false, false, true, true]);
+  run('check');
+  assert.deepEqual(run('sync', '--dry-run').changes, []);
+  const synced = run('sync');
+  assert.deepEqual(synced.synchronizedFiles, []);
+  assert.equal(synced.nimicodingSync.updated, 0);
+  assert.deepEqual(paths.map(file => readFileSync(path.join(target, file))), before);
+});
+
 test('Electron lifecycle sync and check do not require or rewrite optional Tauri source and Cargo state', () => {
   const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-project-electron-lifecycle-'));
   const target = writeExistingSubmittedApp(tempRoot, {
@@ -1864,7 +1935,7 @@ test('a compatible creator patch initializes with retained specifiers and still 
     for (const file of initial.createFiles) {
       const dest = path.join(target, file.path);
       mkdirSync(path.dirname(dest), { recursive: true });
-      writeFileSync(dest, file.content);
+      writeFileSync(dest, file.path === 'src/shell/auth/local-app-client.ts' ? file.content.replaceAll('\n', '\r\n') : file.content);
     }
     validateAppInitialization(target, patched);
     const preview = initApp(target, { dryRun: true }, patched);
@@ -1947,10 +2018,11 @@ test('a tool update preserves the locked Host of a maintained combination and re
       appTitle: 'Retained', packageName: 'retained-example', targetDir: target, features: [] });
     const clientPath = 'src/shell/auth/local-app-client.ts';
     const priorClient = "export { createNimiClient } from '@nimiplatform/sdk';\n";
+    const checkedOutClient = priorClient.replaceAll('\n', '\r\n');
     for (const file of prior.files) {
       const dest = path.join(target, file.path);
       mkdirSync(path.dirname(dest), { recursive: true });
-      writeFileSync(dest, file.path === clientPath ? priorClient : file.content);
+      writeFileSync(dest, file.path === clientPath ? checkedOutClient : file.content);
     }
     const lockPath = path.join(target, SCAFFOLD_LOCK_PATH);
     const lock = JSON.parse(readFileSync(lockPath));
@@ -1960,7 +2032,7 @@ test('a tool update preserves the locked Host of a maintained combination and re
     const planned = planManagedAppSync(target, {}, selected);
     assert.ok(planned.snapshot.retainedHostFiles.includes(clientPath));
     const client = planned.planned.find(file => file.path === path.join(target, clientPath));
-    assert.equal(Buffer.from(client.content).toString(), priorClient);
+    assert.equal(Buffer.from(client.content).toString(), checkedOutClient);
     writeFileSync(path.join(target, clientPath), priorClient + '// changed');
     assert.throws(() => planManagedAppSync(target, {}, selected), /Restore its locked source/);
   } finally { rmSync(target, { recursive: true, force: true }); }

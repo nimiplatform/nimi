@@ -20,7 +20,7 @@ import { appToolsDeclaration, defaultDependencyCombination, isLocalDependencySpe
 import { SAFETY_PROFILE_FIELD, normalizeSafetyProfile } from './app-safety-profile.mjs';
 import { planManagedAppSync, validateAppProject, validateAppProjectInputs, validateManagedAppFiles } from './app-doctor-update.mjs';
 import { LIFECYCLE_SKILL_PATH, hasLifecycleGuidanceOwner, lifecycleOwnerSteps, planLifecycleGuidance } from './app-lifecycle-guidance.mjs';
-import { applyProjectFiles, describeChanges, plannedFile } from './app-project-files.mjs';
+import { applyProjectFiles, describeChanges, matchesProjectContent, plannedFile } from './app-project-files.mjs';
 import {
   SCAFFOLD_INTENT_PATH,
   SCAFFOLD_LOCK_PATH,
@@ -972,7 +972,7 @@ function isScopedComponentReleaseWorkflow(source, targetDir) {
 function assertManagedWorkflowCurrent(targetDir, sources, descriptor) {
   const workflowPath = path.join(targetDir, MANAGED_WORKFLOW_PATH);
   if (!hasProjectFile(targetDir, MANAGED_WORKFLOW_PATH, sources)) throw new Error(`Required App lifecycle file is missing: ${MANAGED_WORKFLOW_PATH}`);
-  if (readProjectText(targetDir, MANAGED_WORKFLOW_PATH, sources) !== managedAppReleaseWorkflowSource()) {
+  if (!matchesProjectContent(managedAppReleaseWorkflowSource(), readProjectText(targetDir, MANAGED_WORKFLOW_PATH, sources))) {
     throw new Error(`${MANAGED_WORKFLOW_PATH} must match the app-tools managed workflow`);
   }
   const workflowDir = path.dirname(workflowPath);
@@ -1331,7 +1331,7 @@ function ownershipHandoverMessage(handover) {
     return `${handover.path} now belongs to the App and is missing; add the App's own ${handover.path} before packaging.`;
   }
   const kept = `${handover.path} now belongs to the App; sync keeps it unchanged and will not rewrite it.`;
-  return handover.earlierScaffoldContent
+  return handover.earlierScaffoldContent && handover.path === 'LICENSE'
     ? `${kept} It still holds the text the earlier scaffold wrote: replace it with the App's own license and copyright holder.`
     : kept;
 }
@@ -1342,7 +1342,7 @@ function emitOwnershipHandovers(handovers, options) {
 }
 
 function executeProjectPlan(targetDir, options, versions, runners, plan, scaffold, toolVersions = versions) {
-  if (scaffold) validateManagedAppFiles(targetDir, scaffold.snapshot.lock, planSources(targetDir, plan.planned));
+  if (scaffold) validateManagedAppFiles(targetDir, scaffold.snapshot, planSources(targetDir, plan.planned));
   validateProjectPlan(targetDir, versions, plan.planned, Boolean(scaffold));
   const handovers = scaffold?.handovers ?? [];
   const dependencyChanges = expectedNimiDependencies(versions, plan.combination, plan.packageJson).flatMap(({ name, section, version }) => {
@@ -1385,7 +1385,7 @@ function executeProjectPlan(targetDir, options, versions, runners, plan, scaffol
   ]);
   assertProjectLifecycleCurrent(targetDir, versions, { managed: Boolean(scaffold) });
   if (scaffold) {
-    validateManagedAppFiles(targetDir, scaffold.snapshot.lock);
+    validateManagedAppFiles(targetDir, scaffold.snapshot);
     synchronizedFiles.push(...applyProjectFiles(targetDir, [lockFile]));
   }
   validateAppProject(targetDir, { silent: true }, versions, runners);
@@ -1457,7 +1457,7 @@ export function adoptAppProject(cwd, options = {}, versions, runners = {}) {
   plan.planned.push(boundary, ...[...sources].map(([relativePath, content]) => plannedFile(targetDir, relativePath, content)), ...guidance);
   if (!established) {
     for (const file of plan.planned.filter((file) => [MANAGED_WORKFLOW_PATH, APP_IDENTITY_PATH, '.nimi/contracts/scaffold-boundary.yaml'].includes(path.relative(targetDir, file.path).split(path.sep).join('/')))) {
-      if (file.previous !== null && !Buffer.from(file.previous).equals(Buffer.from(file.content))) throw new Error(`Unknown adoption file collision: ${path.relative(targetDir, file.path)}`);
+      if (file.previous !== null && !matchesProjectContent(file.content, file.previous)) throw new Error(`Unknown adoption file collision: ${path.relative(targetDir, file.path)}`);
     }
   }
   return executeProjectPlan(targetDir, { ...options, adopt: true }, versions, runners, plan, null);

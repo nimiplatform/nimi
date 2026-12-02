@@ -22,7 +22,7 @@ import {
 } from './app-scaffold.mjs';
 import { assertManifestAppAccessDeclaration } from './app-access-declaration.mjs';
 import { assertLifecycleGuidanceCurrent, LIFECYCLE_SKILL_PATH, lifecycleOwnerSteps, planLifecycleGuidance } from './app-lifecycle-guidance.mjs';
-import { applyProjectFiles, assertProjectOutputPath, describeChanges, plannedFile } from './app-project-files.mjs';
+import { applyProjectFiles, assertProjectOutputPath, describeChanges, normalizedProjectText, plannedFile } from './app-project-files.mjs';
 import { appToolsDeclaration, matchesRecordedHostDependencies, resolveDependencyCombination } from './app-dependency-combinations.mjs';
 
 const SCAN_EXCLUDED_DIRS = new Set([
@@ -241,7 +241,7 @@ function retainMatchingHostFiles(targetDir, lock, snapshot, versions) {
     const absolute = path.join(targetDir, file.path);
     assertProjectOutputPath(targetDir, absolute);
     const content = existsSync(absolute) ? readFileSync(absolute) : null;
-    if (!content || hashScaffoldManagedContent(file.path, content) !== recorded.sha256) {
+    if (!content || !matchesManagedHash(file.path, content, recorded.sha256, typeof file.content === 'string')) {
       throw new Error(`Managed scaffold drift detected: ${file.path}. Restore its locked source before sync.`);
     }
     if (recorded.sha256 === expected.sha256) return file;
@@ -249,10 +249,6 @@ function retainMatchingHostFiles(targetDir, lock, snapshot, versions) {
     snapshot.retainedHostFiles.push(file.path);
     return { ...file, content };
   });
-}
-
-function readContentForHash(filePath) {
-  return readFileSync(filePath);
 }
 
 function ensureLockMatchesCurrentGenerator(lock, snapshot) {
@@ -737,23 +733,26 @@ export function validateAppProjectInputs(targetDir, manifest, packageJson, manag
   if (findings.length) throw new Error(`Forbidden App source patterns: ${findings.join('; ')}`);
 }
 
-export function validateManagedAppFiles(targetDir, lock, plannedSources) {
-  assertManagedFilesCurrent(targetDir, lock, plannedSources);
+function matchesManagedHash(relativePath, content, expectedHash, isText) {
+  if (hashScaffoldManagedContent(relativePath, content) === expectedHash) return true;
+  if (!isText) return false;
+  const text = normalizedProjectText(content);
+  return text !== null && hashScaffoldManagedContent(relativePath, text) === expectedHash;
 }
 
-function assertManagedFilesCurrent(targetDir, lock, plannedSources) {
+export function validateManagedAppFiles(targetDir, snapshot, plannedSources, hashes = snapshot.lock.managedFileHashes) {
   const drift = [];
-  for (const [relativePath, entry] of Object.entries(lock.managedFileHashes || {})) {
+  for (const [relativePath, entry] of Object.entries(hashes)) {
     const absolutePath = path.join(targetDir, relativePath);
     const content = plannedSources?.has(relativePath)
       ? plannedSources.get(relativePath)
-      : existsSync(absolutePath) ? readContentForHash(absolutePath) : null;
+      : existsSync(absolutePath) ? readFileSync(absolutePath) : null;
     if (content === null) {
       drift.push(`${relativePath}: missing`);
       continue;
     }
-    const currentHash = hashScaffoldManagedContent(relativePath, content);
-    if (currentHash !== entry.sha256) {
+    const isText = typeof snapshot.filesByPath.get(relativePath).content === 'string';
+    if (!matchesManagedHash(relativePath, content, entry.sha256, isText)) {
       drift.push(`${relativePath}: sha256 drift`);
     }
   }
@@ -778,7 +777,7 @@ function validateAppProjectState(targetDir, versions, runners = {}) {
   ensureLockMatchesCurrentGenerator(lock, snapshot);
   assertRequiredSupportFiles(targetDir, snapshot);
   assertProjectConfiguration(targetDir);
-  assertManagedFilesCurrent(targetDir, lock);
+  validateManagedAppFiles(targetDir, snapshot);
   assertNimicodingProjectionCurrent(targetDir, runners);
   const forbiddenFindings = scanForbiddenPatterns(targetDir, lock.profile);
   if (forbiddenFindings.length > 0) {
@@ -854,7 +853,7 @@ export function initApp(cwd, options = {}, versions, runners = {}, workflows = [
   const initialFiles = Object.entries(original.lock.managedFileHashes).filter(([relativePath]) =>
     !initializedPaths.has(relativePath) && !(compatiblePatch && relativePath === SCAFFOLD_INTENT_PATH));
   try {
-    assertManagedFilesCurrent(targetDir, { managedFileHashes: Object.fromEntries(initialFiles) });
+    validateManagedAppFiles(targetDir, original, undefined, Object.fromEntries(initialFiles));
   } catch (cause) {
     if (!compatiblePatch) throw cause;
     throw new Error(`${cause.message}. Review the listed files. For an untouched scaffold from a different generator, run nimi-app init with its exact creator ${minVersion(creatorSpec).version} (published package or original tarball), then sync with the selected tool.`, { cause });
@@ -887,7 +886,7 @@ export function initApp(cwd, options = {}, versions, runners = {}, workflows = [
   const lockFile = planned.find((file) => file.path === path.join(targetDir, SCAFFOLD_LOCK_PATH));
   applyProjectFiles(targetDir, [...planned.filter((file) => file !== lockFile), ...planLifecycleGuidance(targetDir)]);
   assertProjectConfiguration(targetDir);
-  assertManagedFilesCurrent(targetDir, snapshot.lock);
+  validateManagedAppFiles(targetDir, snapshot);
   assertNimicodingProjectionCurrent(targetDir, runners);
   applyProjectFiles(targetDir, [lockFile]);
   validateAppProjectState(targetDir, effective, runners);
@@ -983,8 +982,8 @@ function describeAppOwnedHandover(targetDir, relativePath, lockedEntry) {
     path: relativePath,
     owner: 'app',
     file: 'kept',
-    // True when the file still holds exactly what the earlier scaffold managed.
-    earlierScaffoldContent: hashScaffoldManagedContent(relativePath, readContentForHash(filePath)) === lockedEntry.sha256,
+    // The only binary ownership handovers are the retired Tauri icons.
+    earlierScaffoldContent: matchesManagedHash(relativePath, readFileSync(filePath), lockedEntry.sha256, !/\.(?:png|ico)$/u.test(relativePath)),
   };
 }
 
