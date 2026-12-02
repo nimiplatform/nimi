@@ -180,6 +180,7 @@ type RegistrationDescription struct {
 	AppID       string
 	DisplayName string
 	SourceClass SourceClass
+	ShellKind   int32
 	Platform    bool
 }
 

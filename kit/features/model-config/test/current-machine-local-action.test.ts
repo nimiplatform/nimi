@@ -12,8 +12,9 @@ import {
 import {
   ModelConfigCurrentMachineLocalActionError,
   runModelConfigCurrentMachineLocalAction,
-} from '../src/current-machine-local-action.js';
-import type { ModelConfigListOptions, ModelConfigOverwrite } from '../src/types.js';
+  type ModelConfigListOptions,
+  type ModelConfigOverwrite,
+} from '@nimiplatform/kit/features/model-config/headless';
 
 function localOption(
   capabilityContract: string,

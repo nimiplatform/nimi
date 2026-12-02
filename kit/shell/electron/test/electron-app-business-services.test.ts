@@ -4,6 +4,36 @@ import { createAppBusinessServices } from '../src/main/app-business-services.js'
 import type { NimiElectronLocalAppHost } from '../src/main/local-app-host.js';
 
 describe('App-owned Node services on the existing protected Host', () => {
+  it('preserves the digest for conditional asset replacement and propagates a commit conflict without retrying', async () => {
+    const path = 'designs/draft.json';
+    const digest = 'sha256:' + 'a'.repeat(64);
+    const opened: unknown[] = [];
+    const aborted: string[] = [];
+    let conflict = false;
+    const conflictError = Object.assign(new Error('Asset changed'), { reasonCode: 'content-conflict' });
+    const owner = createAppBusinessServices({
+      assetWriteOpen: async (input: unknown) => { opened.push(input); return { streamId: 'stream' }; },
+      assetWriteChunk: async () => ({ accepted: true }),
+      assetWriteCommit: async () => {
+        if (conflict) throw conflictError;
+        return { relativePath: path, mediaType: 'application/json', sizeBytes: 2, sha256: digest,
+          createdAt: '2026-09-12T00:00:00Z', updatedAt: '2026-09-12T00:00:00Z' };
+      },
+      assetWriteAbort: async ({ streamId }: {streamId: string}) => { aborted.push(streamId); return { aborted: true }; },
+    } as unknown as NimiElectronLocalAppHost);
+    const input = { relativePath: path, body: new Uint8Array([123, 125]), mediaType: 'application/json' };
+    const metadata = { relativePath: path, mediaType: input.mediaType, overwrite: false };
+    try {
+      await owner.services.storage.assets.write(input);
+      await owner.services.storage.assets.write({ ...input, expectedSha256: digest });
+      conflict = true;
+      await expect(owner.services.storage.assets.write({ ...input, expectedSha256: digest })).rejects.toBe(conflictError);
+      expect(opened).toEqual([metadata, { ...metadata, expectedSha256: digest }, { ...metadata, expectedSha256: digest }]);
+      expect(aborted).toEqual(['stream']);
+    } finally {
+      owner.close();
+    }
+  });
   it('projects the public preset voice query to the native Host input without App-owned selectors', async () => {
     const requests: unknown[] = [];
     const voices = [{ voiceId: 'serena', name: 'Serena', supportedLangs: ['en', 'zh'] }];

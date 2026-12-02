@@ -10,7 +10,10 @@ export type NimiIntegrationConsumer = Readonly<IntegrationConsumer>;
 export type NimiIntegrationCall = Readonly<Omit<IntegrationCall, 'createdAt' | 'updatedAt' | 'status'>> & { readonly createdAt: string | null; readonly updatedAt: string | null; readonly status: 'accepted' | 'completed' | 'failed' | 'canceled' | 'unconfirmed' };
 export type NimiIntegrationProviderCall = Readonly<IntegrationProviderCall>;
 export type NimiIntegrationProviderPoll = { readonly calls: readonly NimiIntegrationProviderCall[]; readonly canceledCallIds: readonly string[] };
-export type NimiIntegrationManagement = { readonly targets: readonly NimiIntegrationTarget[]; readonly permissions: readonly NimiIntegrationPermission[]; readonly consumers: readonly NimiIntegrationConsumer[]; readonly calls: readonly NimiIntegrationCall[] };
+export type NimiIntegrationManagement = { readonly targets: readonly NimiIntegrationTarget[]; readonly permissions: readonly NimiIntegrationPermission[]; readonly consumers: readonly NimiIntegrationConsumer[]; readonly calls: readonly NimiIntegrationCall[];
+  /** Optional Home management labels keyed by the registration's account-scoped consumer reference. */
+  readonly developmentConsumerShells?: Readonly<Record<string, 'web' | 'electron'>>;
+};
 export type NimiIntegrationInvokeIntegrationCallInput = Readonly<InvokeIntegrationCallRequest>;
 export type NimiIntegrationGetIntegrationCallInput = Readonly<GetIntegrationCallRequest>;
 export type NimiIntegrationListIntegrationCallsInput = Readonly<ListIntegrationCallsRequest>;
@@ -232,8 +235,21 @@ function project(method: NimiLocalAppIntegrationMethod, value: unknown): unknown
     });
     return Object.freeze({ calls: Object.freeze(calls), canceledCallIds: Object.freeze(list(row.canceledCallIds,1024).map(v => text(v,512,false,true))) });
   }
-  assertExactProjectionKeys(row,['targets','permissions','consumers','calls'],'Integration management');
-  return Object.freeze({ targets: Object.freeze(list(row.targets).map(target)), permissions: Object.freeze(list(row.permissions,4096).map(permission)), consumers: Object.freeze(list(row.consumers).map(consumer)), calls: Object.freeze(list(row.calls,100).map(call)) });
+  const hasShells = row && Object.hasOwn(row, 'developmentConsumerShells');
+  assertExactProjectionKeys(row,['targets','permissions','consumers','calls', ...(hasShells ? ['developmentConsumerShells'] : [])],'Integration management');
+  const permissions = Object.freeze(list(row.permissions,4096).map(permission));
+  const consumers = Object.freeze(list(row.consumers).map(consumer));
+  const management = { targets: Object.freeze(list(row.targets).map(target)), permissions, consumers, calls: Object.freeze(list(row.calls,100).map(call)) };
+  if (!hasShells) return Object.freeze(management);
+  const shells = asRecord(row.developmentConsumerShells);
+  if (!shells) return localAppProjectionError('Integration development shells');
+  const developmentConsumerShells: Record<string, 'web' | 'electron'> = Object.create(null);
+  for (const source of [...consumers, ...permissions.map((item) => item.consumer)]) {
+    if (source?.sourceKind !== 'development') continue;
+    const shell = shells[source.consumerRef];
+    if (shell === 'web' || shell === 'electron') developmentConsumerShells[source.consumerRef] = shell;
+  }
+  return Object.freeze({ ...management, developmentConsumerShells: Object.freeze(developmentConsumerShells) });
 }
 // @nimi-authority: rule.nimi.sdks.feature-clients.integrations
 export function createNimiLocalAppIntegrationClient(shell: NimiLocalAppIntegrationShell): NimiLocalAppIntegrationClient {
@@ -281,7 +297,11 @@ export function createNimiLocalAppIntegrationRuntimeShell(runtime: NimiLocalAppI
     unregisterProvider: async (input) => { const value = await runtime.unregisterIntegrationProvider(input); return { removed: value.removed }; },
     pollProvider: async (input) => { const value = await runtime.pollIntegrationProvider(input); return { calls: value.calls.map(call => ({ ...call })), canceledCallIds: [...value.canceledCallIds] }; },
     completeProvider: async (input) => { const value = await runtime.completeIntegrationProvider(input); return { accepted: value.accepted }; },
-    getManagement: async () => { const value = await runtime.getIntegrationManagement({}); return { targets: value.targets.map(wireTarget), consumers: value.consumers.map(consumer => ({ ...consumer })), permissions: value.permissions.map(wirePermission), calls: value.calls.map(wireCall) }; },
+    getManagement: async () => { const value = await runtime.getIntegrationManagement({}); return {
+      targets: value.targets.map(wireTarget), consumers: value.consumers.map(consumer => ({ ...consumer })),
+      permissions: value.permissions.map(wirePermission), calls: value.calls.map(wireCall),
+      ...(Object.keys(value.developmentConsumerShells ?? {}).length ? { developmentConsumerShells: { ...value.developmentConsumerShells } } : {}),
+    }; },
     putConnection: async (input) => { const value = await runtime.putIntegrationConnection({ ...input, displayName: input.displayName ?? '', config: wireConnectionConfig(input.config) }); return { connection: wireTarget(value.connection) }; },
     removeConnection: async (input) => { const value = await runtime.removeIntegrationConnection(input); return { removed: value.removed }; },
     setPermission: async (input) => { const value = await runtime.setIntegrationPermission(input); return { permission: wirePermission(value.permission) }; },

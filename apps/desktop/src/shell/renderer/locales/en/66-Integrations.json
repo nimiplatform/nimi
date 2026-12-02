@@ -74,6 +74,8 @@
   "identifierCopied": "Copied",
   "identifierCopyFailed": "Copy failed. Select the identifier above to copy it manually.",
   "sourceKinds": {
+    "developmentWeb": "Web development app",
+    "developmentElectron": "Desktop development app (Electron)",
     "development": "Development app",
     "installed": "Installed app",
     "platform": "Built-in app",

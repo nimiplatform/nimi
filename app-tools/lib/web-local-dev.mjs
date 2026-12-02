@@ -459,6 +459,7 @@ export async function runLocalWebDevelopment({ root, manifest, pkg, options = {}
   const childEnv = {
     ...(options.env ?? process.env),
     NIMI_WEB_LOCAL_DEV: '1',
+    NIMI_WEB_LOCAL_DEV_ORIGIN: localWeb.site.origin,
     NIMI_WEB_LOCAL_DEV_PORT: String(localWeb.port),
     NIMI_WEB_LOCAL_DEV_RUN_ID: started.runId,
     NIMI_WEB_LOCAL_DEV_REGISTRATION_HANDLE: started.registrationHandle,
@@ -580,8 +581,10 @@ function parseCookies(headerValue) {
     const trimmed = part.trim();
     if (!trimmed) continue;
     const eq = trimmed.indexOf('=');
-    if (eq <= 0) continue;
-    result.push([trimmed.slice(0, eq), trimmed.slice(eq + 1)]);
+    if (eq === 0) continue;
+    // Keep a supplied name without a value distinguishable from an absent cookie.
+    if (eq < 0) result.push([trimmed, '']);
+    else result.push([trimmed.slice(0, eq), trimmed.slice(eq + 1)]);
   }
   return result;
 }
@@ -1155,6 +1158,11 @@ export function createLocalWebDevMiddleware({
       return;
     }
     if (!current) {
+      if (isContext && !hasRaw && expected === null && req.headers['x-nimi-optional-context'] === '1') {
+        res.writeHead(204, { 'Cache-Control': 'no-store' });
+        res.end();
+        return;
+      }
       writeJson(
         res,
         401,
@@ -1415,12 +1423,20 @@ export function createLocalWebDevMiddleware({
         res.end();
         return;
       }
+      // Framework request handlers can also read Node's raw and distinct headers.
+      // Keep the carrier's HttpOnly cookie inside this server boundary.
       delete req.headers.cookie;
-      next();
+      delete req.headersDistinct.cookie;
+      for (let i = req.rawHeaders.length - 2; i >= 0; i -= 2) {
+        if (req.rawHeaders[i].toLowerCase() === 'cookie') req.rawHeaders.splice(i, 2);
+      }
+      return next();
     })().catch(() => {
       if (!res.headersSent) {
         res.writeHead(500, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
         res.end('Local Web development middleware error.');
+      } else if (!res.writableEnded) {
+        res.destroy();
       }
     });
   };

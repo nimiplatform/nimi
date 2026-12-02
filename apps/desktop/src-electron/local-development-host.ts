@@ -82,6 +82,7 @@ const COMMANDS = new Set([
   'local_development_project_readme',
   'local_development_project_icon',
   'local_development_project_storefront',
+  'local_development_web_storefront_close',
   'local_development_web_runs_list',
   'local_development_web_run_stop',
   'local_development_web_registrations_list',
@@ -288,6 +289,7 @@ export class ElectronLocalDevelopmentHost {
   private webHealthTimer: ReturnType<typeof setInterval> | undefined;
   private webHealthRefreshing = false;
   private readonly storefrontAssetGrants = new Map<string, Set<string>>();
+  private readonly webStorefrontOwners = new Map<string, { handle: string; account: WebDevAccountSummary }>();
   private presentationRegistrations: ReturnType<NimiElectronLocalDevelopmentControl['listRegistrations']> | null = null;
   private readonly registrationRemovalSequences = new Map<string, number>();
   private readonly removingRegistrationHandles = new Set<string>();
@@ -362,6 +364,11 @@ export class ElectronLocalDevelopmentHost {
     if (command === 'local_development_project_readme') return this.readProjectReadme(exactPayload);
     if (command === 'local_development_project_icon') return this.readProjectIcon(exactPayload);
     if (command === 'local_development_project_storefront') return this.readProjectStorefront(exactPayload);
+    if (command === 'local_development_web_storefront_close') {
+      const key = selector(exact(exactPayload, ['selector']).selector, 'dev-project');
+      if (this.webStorefrontOwners.has(key)) await this.revokeStorefrontAssetGrants(key);
+      return null;
+    }
     if (command === 'local_development_web_run_stop') return this.stopWebRunCommand(exactPayload);
     if (command === 'local_development_web_registration_remove') return this.removeWebRegistration(exactPayload);
     if (command === 'local_development_web_approval_resolve') return this.resolvePendingWebApproval(exactPayload);
@@ -417,6 +424,10 @@ export class ElectronLocalDevelopmentHost {
 
   observeAccountProjection(projection: WebDevAccountStatusInput | null): void {
     const active = extractActiveWebDevAccount(projection);
+    for (const [key, { account }] of this.webStorefrontOwners) {
+      if (active?.accountId !== account.accountId || active.accountGeneration !== account.accountGeneration
+        || active.realmEnvironmentId !== account.realmEnvironmentId) void this.revokeStorefrontAssetGrants(key);
+    }
     for (const pending of [...this.pendingWebApprovals.values()]) {
       if (!active
         || active.realmEnvironmentId !== pending.realmEnvironmentId
@@ -876,7 +887,7 @@ export class ElectronLocalDevelopmentHost {
 
   // The App introduction is presentation content for the Apps detail surface,
   // never runnable truth; reads stay bounded and inside the registered root.
-  private async projectMetadata(projectRoot: string): Promise<Record<string, unknown>> {
+  private async projectMetadata(projectRoot: string, expectedAppId?: string): Promise<Record<string, unknown>> {
     const file = await open(path.join(projectRoot, 'nimi.app.yaml'), 'r');
     let source: string;
     try {
@@ -884,7 +895,8 @@ export class ElectronLocalDevelopmentHost {
       if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error('local-development-metadata-too-large');
       source = new TextDecoder('utf-8', { fatal: true }).decode(await file.readFile());
     } finally { await file.close(); }
-    const document = parseYaml(source) as { metadata?: Record<string, unknown> };
+    const document = parseYaml(source) as { app_id?: string; metadata?: Record<string, unknown> };
+    if (expectedAppId && document?.app_id !== expectedAppId) throw new Error('local-development-project-changed');
     return document?.metadata && typeof document.metadata === 'object' ? document.metadata : {};
   }
 
@@ -956,6 +968,7 @@ export class ElectronLocalDevelopmentHost {
   }
 
   private async revokeStorefrontAssetGrants(selectorValue: string, retain: ReadonlySet<string> = new Set()): Promise<void> {
+    if (retain.size === 0 && this.webStorefrontOwners.delete(selectorValue)) this.clearWebHealthTimerIfIdle();
     const previous = this.storefrontAssetGrants.get(selectorValue);
     if (!previous) return;
     if (retain.size === 0) {
@@ -1053,7 +1066,8 @@ export class ElectronLocalDevelopmentHost {
   }> {
     const value = exact(payload, ['selector']);
     const selectorValue = selector(value.selector, 'dev-project');
-    const expectedHandle = this.registrationSelectors.get(selectorValue);
+    const selectors = this.webRegistrationSelectors.has(selectorValue) ? this.webRegistrationSelectors : this.registrationSelectors;
+    const expectedHandle = selectors.get(selectorValue);
     if (!expectedHandle || this.removingRegistrationHandles.has(expectedHandle)) {
       throw new Error('local-development-registration-not-found');
     }
@@ -1061,12 +1075,15 @@ export class ElectronLocalDevelopmentHost {
     const isStillCurrent = (): boolean => (
       !this.closing
       && !this.removingRegistrationHandles.has(expectedHandle)
-      && this.registrationSelectors.get(selectorValue) === expectedHandle
+      && selectors.get(selectorValue) === expectedHandle
       && (this.registrationRemovalSequences.get(expectedHandle) ?? 0) === expectedRemovalSequence
     );
-    const projectRoot = await this.registeredProjectRoot(selectorValue);
+    const webOwner = selectors === this.webRegistrationSelectors
+      ? await this.webStorefrontOwner(selectorValue, expectedHandle)
+      : null;
+    const projectRoot = webOwner?.project.canonicalProjectRoot ?? await this.registeredProjectRoot(selectorValue);
     const projectRealRoot = await realpath(projectRoot);
-    const metadata = await this.projectMetadata(projectRoot);
+    const metadata = await this.projectMetadata(projectRoot, webOwner?.project.appId);
     const raw = metadata.storefront;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       if (isStillCurrent()) await this.revokeStorefrontAssetGrants(selectorValue);
@@ -1214,13 +1231,20 @@ export class ElectronLocalDevelopmentHost {
       }
     }
 
-    if (!isStillCurrent()) {
+    try {
+      if (webOwner) await this.webStorefrontOwner(selectorValue, expectedHandle, webOwner);
+      if (!isStillCurrent()) throw new Error('local-development-registration-not-found');
+    } catch (error) {
       await discardPendingGrants();
-      throw new Error('local-development-registration-not-found');
+      throw error;
     }
 
     await this.revokeStorefrontAssetGrants(selectorValue, nextGrants);
     if (nextGrants.size > 0) this.storefrontAssetGrants.set(selectorValue, nextGrants);
+    if (webOwner && nextGrants.size > 0) {
+      this.webStorefrontOwners.set(selectorValue, { handle: expectedHandle, account: webOwner.account });
+      this.ensureWebHealthTimer();
+    }
 
     return {
       selector: selectorValue,
@@ -1234,6 +1258,40 @@ export class ElectronLocalDevelopmentHost {
         ...(previewError ? { previewError } : {}),
       },
     };
+  }
+
+  private async webStorefrontOwner(selectorValue: string, handle: string, expected?: {
+    account: WebDevAccountSummary;
+    project: NimiElectronLocalDevelopmentRegistration['project'];
+  }) {
+    try {
+      const [mode, account, registrations] = await Promise.all([
+        this.readDeveloperModeEnabled(), this.readActiveWebAccount(), this.control.listRegistrations(),
+      ]);
+      if (mode !== 'enabled') throw new Error(mode === 'disabled' ? 'local-development-developer-mode-disabled' : 'local-development-launcher-unavailable');
+      if (!account || (expected && (expected.account.accountId !== account.accountId
+        || expected.account.accountGeneration !== account.accountGeneration
+        || expected.account.realmEnvironmentId !== account.realmEnvironmentId))
+        || !await this.webApprovalStore.has(account.realmEnvironmentId, account.accountId, handle)) {
+        throw new Error('local-development-account-required');
+      }
+      const project = registrations.find((row) => row.registrationHandle === handle && row.project.shell === 'web')?.project;
+      if (!project || this.webRegistrationSelectors.get(selectorValue) !== handle || this.removingRegistrationHandles.has(handle)) {
+        throw new Error('local-development-registration-not-found');
+      }
+      if (expected && (expected.project.appId !== project.appId || expected.project.sourceGeneration !== project.sourceGeneration
+        || expected.project.declarationGeneration !== project.declarationGeneration || expected.project.canonicalProjectRoot !== project.canonicalProjectRoot)) {
+        throw new Error('local-development-project-changed');
+      }
+      const manifest = path.join(project.canonicalProjectRoot, 'nimi.app.yaml');
+      if (project.canonicalManifestPath !== manifest || await realpath(manifest) !== manifest) {
+        throw new Error('local-development-project-changed');
+      }
+      return { account, project };
+    } catch (error) {
+      await this.revokeStorefrontAssetGrants(selectorValue);
+      throw error;
+    }
   }
 
   private async registeredProjectRoot(selectorValue: string): Promise<string> {
@@ -2096,7 +2154,10 @@ export class ElectronLocalDevelopmentHost {
       .filter((registration) => registration.project.shell === 'web');
     const currentHandles = new Set(rows.map((registration) => registration.registrationHandle));
     for (const [selectorValue, handle] of this.webRegistrationSelectors) {
-      if (!currentHandles.has(handle)) this.webRegistrationSelectors.delete(selectorValue);
+      if (!currentHandles.has(handle)) {
+        this.webRegistrationSelectors.delete(selectorValue);
+        await this.revokeStorefrontAssetGrants(selectorValue);
+      }
     }
     return Promise.all(rows.map(async (registration): Promise<PublicWebDevelopmentRegistration> => {
       let capabilityContractRefs: readonly string[] = [];
@@ -2163,17 +2224,24 @@ export class ElectronLocalDevelopmentHost {
     const selectorValue = selector(payload.selector, 'dev-project');
     const registrationHandle = this.webRegistrationSelectors.get(selectorValue);
     if (!registrationHandle) throw new Error('local-development-registration-not-found');
-    for (const pending of [...this.pendingWebApprovals.values()]) {
-      if (pending.registrationHandle === registrationHandle) pending.settle(false);
+    this.registrationRemovalSequences.set(registrationHandle, ++this.registrationIntentSequence);
+    this.removingRegistrationHandles.add(registrationHandle);
+    try {
+      for (const pending of [...this.pendingWebApprovals.values()]) {
+        if (pending.registrationHandle === registrationHandle) pending.settle(false);
+      }
+      const matchingRuns = [...this.webDevRuns.values()].filter((run) => (
+        run.registrationHandle === registrationHandle && !run.stopped
+      ));
+      await Promise.all(matchingRuns.map((run) => this.stopWebRun(run)));
+      await this.revokeStorefrontAssetGrants(selectorValue);
+      await this.webApprovalStore.revokeRegistration(registrationHandle);
+      await this.control.removeRegistration(registrationHandle);
+      this.webRegistrationSelectors.delete(selectorValue);
+      return { selector: selectorValue, removed: true };
+    } finally {
+      this.removingRegistrationHandles.delete(registrationHandle);
     }
-    const matchingRuns = [...this.webDevRuns.values()].filter((run) => (
-      run.registrationHandle === registrationHandle && !run.stopped
-    ));
-    await Promise.all(matchingRuns.map((run) => this.stopWebRun(run)));
-    await this.webApprovalStore.revokeRegistration(registrationHandle);
-    await this.control.removeRegistration(registrationHandle);
-    this.webRegistrationSelectors.delete(selectorValue);
-    return { selector: selectorValue, removed: true };
   }
 
   private listPendingWebApprovals(): PublicWebDevelopmentApproval[] {
@@ -2310,7 +2378,7 @@ export class ElectronLocalDevelopmentHost {
   }
 
   private ensureWebHealthTimer(): void {
-    if (this.webHealthTimer || this.closing || this.webDevRuns.size === 0) return;
+    if (this.webHealthTimer || this.closing || (this.webDevRuns.size === 0 && this.webStorefrontOwners.size === 0)) return;
     this.webHealthTimer = setInterval(() => {
       if (this.webHealthRefreshing || this.closing) return;
       this.webHealthRefreshing = true;
@@ -2322,15 +2390,18 @@ export class ElectronLocalDevelopmentHost {
   }
 
   private clearWebHealthTimerIfIdle(): void {
-    if (this.webDevRuns.size === 0 && this.webHealthTimer) {
+    if (this.webDevRuns.size === 0 && this.webStorefrontOwners.size === 0 && this.webHealthTimer) {
       clearInterval(this.webHealthTimer);
       this.webHealthTimer = undefined;
     }
   }
 
   private async refreshWebRunsHealth(): Promise<void> {
-    if (this.webDevRuns.size === 0) return;
+    if (this.webDevRuns.size === 0 && this.webStorefrontOwners.size === 0) return;
     const mode = await this.readDeveloperModeEnabled();
+    if (mode !== 'enabled') {
+      await Promise.all([...this.webStorefrontOwners.keys()].map((key) => this.revokeStorefrontAssetGrants(key)));
+    }
     if (mode === 'unavailable') return;
     if (mode === 'disabled') {
       this.rejectAllPendingWebApprovals();
@@ -2354,6 +2425,9 @@ export class ElectronLocalDevelopmentHost {
     const staleRuns = [...this.webDevRuns.values()].filter((run) => (
       !run.stopped && !activeHandles.has(run.registrationHandle)
     ));
+    for (const [key, owner] of this.webStorefrontOwners) {
+      if (!activeHandles.has(owner.handle)) await this.revokeStorefrontAssetGrants(key);
+    }
     await Promise.allSettled(staleRuns.map((run) => this.stopWebRun(run)));
   }
 

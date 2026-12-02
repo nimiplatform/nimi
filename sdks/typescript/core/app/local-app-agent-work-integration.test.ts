@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { GetIntegrationManagementResponse } from '../../core-generated/runtime-protobuf/runtime/v1/integration.js';
 import { createNimiLocalAppAgentWorkClient, type NimiLocalAppAgentWorkShell } from './local-app-runtime-platform-agent-work.js';
 import { createNimiLocalAppConversationClient } from './local-app-runtime-platform-conversation.js';
 import { createNimiLocalAppIntegrationClient, createNimiLocalAppIntegrationRuntimeClient, validateNimiLocalAppIntegrationInput, type NimiLocalAppIntegrationRuntime, type NimiLocalAppIntegrationShell } from './local-app-runtime-platform-integration.js';
@@ -262,6 +263,7 @@ test('Integration preserves unavailable permission source metadata without turni
     setPermission: async input => { writes++; return { permission: { ...input, consumer: null } }; },
   } as unknown as NimiLocalAppIntegrationShell);
   const result = await client.getManagement();
+  assert.equal(Object.hasOwn(result, 'developmentConsumerShells'), false);
   assert.deepEqual(result.consumers, [development]);
   assert.deepEqual(result.permissions[0]?.consumer, installed);
   await assert.rejects(client.setPermission({ ...permission, operations: [] } as never));
@@ -270,6 +272,22 @@ test('Integration preserves unavailable permission source metadata without turni
   assert.equal(writes, 1);
   projected = { ...permission, consumer: { ...installed, consumerRef: development.consumerRef } };
   await assert.rejects(client.getManagement());
+});
+
+test('management shell labels use exact development references and keep ordinary consumer records unchanged', async () => {
+  const base = { appId: 'same.app', displayName: 'Same app', sourceKind: 'development' };
+  const consumers = ['native-ref', 'web-ref', 'future-ref'].map(consumerRef => ({ ...base, consumerRef }));
+  const installed = { ...base, sourceKind: 'installed', consumerRef: 'installed-ref' };
+  const response = GetIntegrationManagementResponse.create({
+      targets: [], permissions: [], calls: [], consumers: [...consumers, installed],
+      developmentConsumerShells: { 'web-ref': 'web', 'native-ref': 'electron', 'installed-ref': 'web',
+        'future-ref': 'other', 'unrelated-ref': 'electron' },
+  });
+  const result = await createNimiLocalAppIntegrationRuntimeClient({
+    getIntegrationManagement: async () => GetIntegrationManagementResponse.fromBinary(GetIntegrationManagementResponse.toBinary(response)),
+  } as unknown as NimiLocalAppIntegrationRuntime).getManagement();
+  assert.deepEqual({ ...result.developmentConsumerShells }, { 'web-ref': 'web', 'native-ref': 'electron' });
+  assert.deepEqual(result.consumers, [...consumers, installed]);
 });
 
 test('integration asset endpoints preserve each participant’s fields and bound offered metadata', async () => {

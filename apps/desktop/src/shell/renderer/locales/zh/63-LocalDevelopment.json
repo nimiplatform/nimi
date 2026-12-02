@@ -30,6 +30,8 @@
     "stopped": "已停止"
   },
   "action": {
+    "preview": "预览商店页",
+    "backToRegistrations": "返回开发登记",
     "refresh": "刷新",
     "stop": "停止",
     "remove": "移除注册",
@@ -52,6 +54,7 @@
     "deny": "拒绝"
   },
   "management": {
+    "previewUnavailable": "无法打开此项目的商店页。请检查商店展示配置及当前账号的本地开发授权。",
     "title": "已注册的开发项目",
     "description": "注册记录用于绑定本地项目根目录，并保留原始 App Access 声明。注册本身不会授予受保护的访问权限。",
     "empty": "尚未注册本地开发项目。",

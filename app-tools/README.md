@@ -286,6 +286,31 @@ The same CLI supports `create --platform web`, Web `init/sync/check/test/build`,
 
 Use a compatible host and the SDK and Kit combination declared by your App Tools package in `nimiScaffoldVersions`. For unpublished changes, install matching complete package archives using the [local development package instructions](#local-development-packages).
 
+An App-owned Express or Next server can use the same local Web carrier as Vite. In its Node development entry, call `createNimiLocalWebDevServer` after the managed launcher starts the project. Pass only the returned `config` to the App’s normal browser bootstrap. Keep the server middleware and launcher environment in Node. For Express, mount the middleware before the product routes.
+
+```js
+import { createNimiLocalWebDevServer } from '@nimiplatform/app-tools/web';
+
+const dev = await createNimiLocalWebDevServer({ root: projectRoot });
+app.use(dev.middleware);
+// Register the existing Express routes here.
+app.listen(dev.port, dev.host);
+```
+
+For Next, pass requests through the middleware to the prepared Next development server.
+
+```js
+import http from 'node:http';
+import { createNimiLocalWebDevServer } from '@nimiplatform/app-tools/web';
+
+const dev = await createNimiLocalWebDevServer({ root: projectRoot });
+const handle = nextApp.getRequestHandler();
+http.createServer((req, res) => dev.middleware(req, res, () => handle(req, res)))
+  .listen(dev.port, dev.host);
+```
+
+The factory checks the launcher’s project origin and the active run in Nimi Home. It owns the local sign-in route and browser coordination. Other `/api/` requests remain closed. The middleware removes the entire incoming `Cookie` header before passing page and asset requests to the App’s handler. Use the project’s normal build and release entries for static output.
+
 The current workbench uses account-owned prompt drafts with an asynchronous `promptDraft` projection and independent history record documents. For existing unreleased generated prototypes, update the App-owned AI Studio capability source together with the generated host adapters. `sync` intentionally preserves `src/capabilities` and does not migrate or overwrite that business source; running `check` alone is not a substitute for the project's typecheck/build after this source update.
 
 Sign in to Nimi Home on the same computer and enable Developer Mode in Settings. Declare an executable renderer script as `local_development.web.command` in `nimi.app.yaml`. With matching Home, Runtime, App Tools, SDK and Kit, run `nimi-app dev --platform web`. Confirm the project in Home, open the printed local HTTP App URL and sign in. App operations use a direct local WebRTC data channel. Signing out ends the browser session. Stop the server in Home Settings → Developer or press Ctrl+C. Rerun the command to reuse the registration and its data. App Tools assigns each project directory its own development hostname so separate checkouts keep separate browser sessions.

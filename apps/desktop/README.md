@@ -24,6 +24,8 @@ Pass `-- --realm local` when developing against a local Realm instead of the def
 
 Once launched, sign in through Nimi Home (which routes through your default browser) before launching supervised Nimi Apps. See [LOCAL_DEVELOPMENT.md](../../LOCAL_DEVELOPMENT.md) for full development setup across Windows and macOS.
 
+When the same project has Web and Electron development registrations, Home’s **Integrations → Authorize apps** distinguishes their carriers. Select the registration that will invoke the provider. Its permission applies to that consumer and the operations you select. When Runtime cannot identify the carrier, Home shows the general development label.
+
 Connections & access opens `/account/runtime` on the official account site. When the admitted HTTPS manager is deployed separately from the login site, set `NIMI_RUNTIME_MANAGER_WEB_URL` to that manager's base URL; otherwise, it falls back to `NIMI_WEB_URL`. HTTP login-only deployments cannot be used as remote manager entries. Loopback URLs are labeled as local development previews and do not serve other devices. Configuring these URLs does not start a website, register a source, or grant access. Account security continues to use `NIMI_WEB_URL`.
 
 ### Recover a retired Nimi Chat v2 backup

@@ -148,6 +148,9 @@ message GetIntegrationManagementResponse {
   repeated IntegrationPermission permissions = 2;
   repeated IntegrationConsumer consumers = 3;
   repeated IntegrationCall calls = 4;
+  // Display only, keyed by the exact consumer_ref. Present only for known
+  // development registrations with a recognized shell ("web" or "electron").
+  map<string, string> development_consumer_shells = 5;
 }
 message PutIntegrationConnectionRequest {
   // Empty creates a new connection. Updates retain only an identical target.

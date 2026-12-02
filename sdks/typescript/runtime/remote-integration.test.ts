@@ -26,7 +26,9 @@ test('remote Integration accepts an empty catalog decoded from the wire', async 
 test('typed Integration projects nested permission identities, provider calls and acknowledgements', async () => {
   const consumer = { consumerRef: 'consumer-1', appId: 'search.web', displayName: 'Web', sourceKind: 'remote' };
   const permission = { consumerRef: consumer.consumerRef, consumer, targetRef: 'pc-search', operations: ['search.run'] };
-  const management = GetIntegrationManagementResponse.fromBinary(GetIntegrationManagementResponse.toBinary({ targets: [], consumers: [consumer], permissions: [permission], calls: [] }));
+  const management = GetIntegrationManagementResponse.fromBinary(GetIntegrationManagementResponse.toBinary(
+    GetIntegrationManagementResponse.create({ targets: [], consumers: [consumer], permissions: [permission], calls: [] }),
+  ));
   const call = { callId: 'call-1', targetRef: 'pc-search', operation: 'search.run', inputJson: '{}', consumerDisplayName: 'Web', consumerRef: consumer.consumerRef };
   const poll = PollIntegrationProviderResponse.fromBinary(PollIntegrationProviderResponse.toBinary({ calls: [call], canceledCallIds: [] }));
   const client = createNimiLocalAppIntegrationRuntimeClient({

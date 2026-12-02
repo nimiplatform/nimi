@@ -14,17 +14,15 @@
 
 从 Home 打开的角色链接在 URL 片段 `#sourceRef=…` 携带公开的角色来源。织羽登录并连接主电脑后，通过 `agent.acquire` 对应的 SDK 精确查询核对来源与本机伙伴。打开链接只读资料，成为伙伴或进入对话均由用户显式选择。
 
-开发前需准备 Node/pnpm、版本匹配的 SDK/Kit/App Tools 以及已安装的 Nimi。常规开发默认连接官方 Realm：在 `local_development.web` 中填入实际获准的 HTTPS origin、回调地址和 client_id，再运行 `pnpm dev:web`（初始空值表示尚未配置，不得借用官方 manager 身份）。主机上的 Nimi Home 需已登录、开启远程接入并准备好伙伴；浏览器所在设备无需安装 Runtime。如需显式本地联调，使用以下 local 配置：
+开发前需准备 Node/pnpm、版本匹配的 SDK/Kit/App Tools 和已登录的 Nimi Home。在 Home 设置中开启开发者模式，进入织羽目录运行 `pnpm dev:web`。首次启动时在 Home 确认项目，然后用同一台电脑的浏览器打开终端打印的 HTTP App 地址，点击“使用 Nimi 账号登录”。再次启动会复用该项目的开发登记。
 
-- App：`nimi.zhiyu`；客户端：`nimi.zhiyu.web.dev`。
-- 本地来源为 `https://zhiyu.localhost:4472`，回调为同来源 `/`。使用包含该主机名的浏览器受信任证书，并为此精确来源登记本地 Realm 客户端。织羽通过自己的主机名隔离应用会话 Cookie。
-- 环境与本地服务地址位于 `nimi.app.yaml` 的 `local_development.web.local`；启动使用 `pnpm dev:web -- --realm local`。
+### 通过 Realm 联调
 
-新来源需经 Registry 接纳并在主机 Home 确认一次；原来源在正常重连、开发重启或包更新时会复用既有许可。更改域名或回调地址即视为新来源，不能沿用旧来源的接纳状态。
+在主机 Home 开启远程接入。浏览器所在设备可通过已登记的 HTTPS 来源连接主机。新来源需经 Registry 接纳并在主机 Home 确认一次，后续重连复用既有许可。更改域名或回调地址后需重新接纳。
 
-1. 将 `.env.web.example` 复制为 `.env.web.local`，填写浏览器已信任证书的 key/cert 路径。现有本机文件可直接复用，不提交私钥。
-2. 在织羽目录执行 `pnpm dev:web`，由 App Tools 的 Web 载体启动正式 HTTPS 入口。
-3. 点击“使用 Nimi 账号登录”，完成官方页面流程后连接主 Runtime；首次使用来源时在主机 Home 确认。
+1. 将 `.env.web.example` 复制为 `.env.web.local`，填写该来源的浏览器受信任证书和私钥路径。已有的本机文件可直接复用。
+2. 联调官方 Realm 时，在 `nimi.app.yaml` 的 `local_development.web` 中填写织羽获准的 HTTPS origin、回调地址和 client_id，然后运行 `pnpm dev:web --realm official`。联调本地 Realm 时，运行 `pnpm dev:web --realm local`。这会读取 `local_development.web.local`，其默认来源为 `https://zhiyu.localhost:4472`，回调为同来源的 `/`，客户端为 `nimi.zhiyu.web.dev`。
+3. 打开该 HTTPS 地址，点击“使用 Nimi 账号登录”，完成所选环境的登录流程后连接主 Runtime。
 
 浏览器已登录与 PC 在线是两个状态。断开只关闭当前 Runtime 连接；“退出此应用”结束当前应用上下文，不退出 Home 或其它应用。重新连接不会重复提交旧业务。真实功能验证必须走此入口，不能以直接 Vite 页面或构建成功代替。
 

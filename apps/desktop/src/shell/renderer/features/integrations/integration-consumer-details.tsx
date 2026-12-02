@@ -2,6 +2,16 @@ import { useState } from 'react';
 import { IconButton } from '@nimiplatform/kit/ui';
 import { Check, Copy } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { NimiIntegrationConsumer, NimiIntegrationManagement } from '@nimiplatform/sdk/app';
+
+export function integrationConsumerSourceLabel(consumer: NimiIntegrationConsumer | undefined, shells: NimiIntegrationManagement['developmentConsumerShells']) {
+  if (consumer?.sourceKind === 'development') {
+    const shell = shells?.[consumer.consumerRef];
+    if (shell === 'web') return 'Integrations.sourceKinds.developmentWeb';
+    if (shell === 'electron') return 'Integrations.sourceKinds.developmentElectron';
+  }
+  return `Integrations.sourceKinds.${consumer?.sourceKind || 'unknown'}`;
+}
 
 export function IntegrationConsumerDetails({ consumerRef, targetRef, operations }: {
   consumerRef: string;

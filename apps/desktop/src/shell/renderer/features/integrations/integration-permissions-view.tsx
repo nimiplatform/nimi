@@ -9,7 +9,7 @@ import type {
 import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { AppArtworkIcon } from '../apps/apps-card-visuals.js';
 import { integrationOperationDisplayName, integrationOperationPresentation } from './integration-operation-presentation.js';
-import { IntegrationConsumerDetails } from './integration-consumer-details.js';
+import { IntegrationConsumerDetails, integrationConsumerSourceLabel } from './integration-consumer-details.js';
 
 export function IntegrationPermissionsView({
   snapshot,
@@ -96,7 +96,7 @@ export function IntegrationPermissionsView({
                             {app?.displayName || app?.appId || t('Integrations.unavailableApp')}
                           </p>
                           <p className="mt-1 text-xs text-[var(--nimi-text-secondary)]">
-                            {t(`Integrations.sourceKinds.${app?.sourceKind || 'unknown'}`)}
+                            {t(integrationConsumerSourceLabel(app, snapshot.developmentConsumerShells))}
                           </p>
                           {all ? (
                             <p className="mt-1 text-xs">

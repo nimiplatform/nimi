@@ -380,6 +380,12 @@ pub(super) async fn get_management(
         .await
         .map_err(local_app_error_from_status)?
         .into_inner();
+    project_app_management(response)
+}
+
+// Ordinary App shells retain their four-field management projection. Home's
+// formal product carrier projects its management-only display metadata.
+fn project_app_management(response: GetIntegrationManagementResponse) -> Result<Value, LocalAppOperationError> {
     Ok(
         json!({"targets":response.targets.into_iter().map(target).collect::<Vec<_>>(),"permissions":response.permissions.into_iter().map(permission).collect::<Vec<_>>(),"consumers":response.consumers.into_iter().map(consumer).collect::<Vec<_>>(),"calls":response.calls.into_iter().map(call).collect::<Result<Vec<_>,_>>()?}),
     )
@@ -550,6 +556,25 @@ pub(super) async fn set_permission(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn new_management_wire_metadata_keeps_the_ordinary_app_json_compatible() {
+        use prost::Message;
+        let response = GetIntegrationManagementResponse {
+            consumers: vec![IntegrationConsumer {
+                consumer_ref: "icons_example".into(), app_id: "example.app".into(),
+                display_name: "Example".into(), source_kind: "development".into(),
+            }],
+            development_consumer_shells: [("icons_example".into(), "web".into())].into(),
+            ..Default::default()
+        };
+        let decoded = GetIntegrationManagementResponse::decode(response.encode_to_vec().as_slice()).unwrap();
+        assert_eq!(project_app_management(decoded).unwrap(), json!({
+            "targets": [], "permissions": [], "calls": [], "consumers": [{
+                "consumerRef": "icons_example", "appId": "example.app",
+                "displayName": "Example", "sourceKind": "development"
+            }]
+        }));
+    }
     #[test]
     fn weixin_new_target_confirmation_has_closed_typed_action() {
         for (action, expected) in [("", IntegrationConnectionSetupAction::Unspecified), ("create-new-target", IntegrationConnectionSetupAction::CreateNewTarget)] {

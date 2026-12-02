@@ -39,7 +39,7 @@ import {
 } from './integration-workspace.js';
 import { IntegrationCallsView } from './integration-calls-view.js';
 import { IntegrationPermissionsView } from './integration-permissions-view.js';
-import { IntegrationConsumerDetails } from './integration-consumer-details.js';
+import { IntegrationConsumerDetails, integrationConsumerSourceLabel } from './integration-consumer-details.js';
 import { IntegrationSettingsView, integrationAvailabilityKey } from './integration-settings-view.js';
 import { integrationOperationDisplayName, integrationOperationIcon, integrationOperationPresentation } from './integration-operation-presentation.js';
 
@@ -304,7 +304,7 @@ export function IntegrationsPanel({
   };
   const target = snapshot?.targets.find((item) => item.targetRef === targetRef);
   const describeSource = (app: NimiIntegrationConsumer | undefined) =>
-    t(`Integrations.sourceKinds.${app?.sourceKind || 'unknown'}`);
+    t(integrationConsumerSourceLabel(app, snapshot?.developmentConsumerShells));
   const sourceTone = (app: NimiIntegrationConsumer | undefined): 'neutral' | 'success' | 'info' =>
     app?.sourceKind === 'platform' ? 'success' : app?.sourceKind === 'installed' ? 'info' : 'neutral';
   const toggle = (values: string[], value: string) =>

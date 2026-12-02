@@ -31,7 +31,8 @@ func TestIntegrationPermissionMetadataSurvivesEligibilityLossWithoutGrantingAcce
 	s := newIntegrationTestService(t, nil)
 	provider, dev, installed := testDecision("provider", 1), testDecision("dev", 2), testDecision("installed", 3)
 	target := registerTestProvider(t, s, provider, "read")
-	development := Consumer{Subject: dev.RegisteredAppSubject, AppID: "example.same", DisplayName: "Same App", SourceKind: "development"}
+	development := Consumer{Subject: dev.RegisteredAppSubject, AppID: "example.same", DisplayName: "Same App", SourceKind: "development",
+		DevelopmentShell: runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB}
 	packaged := Consumer{Subject: installed.RegisteredAppSubject, AppID: "example.same", DisplayName: "Same App", SourceKind: "installed"}
 	registrations := &integrationDescriptionRegistrations{
 		eligible:     []Consumer{development, packaged},
@@ -59,6 +60,9 @@ func TestIntegrationPermissionMetadataSurvivesEligibilityLossWithoutGrantingAcce
 	result, err := s.GetIntegrationManagement(desktopIntegrationContext(t, localappop.OperationIntegrationManagementGet), &runtimev1.GetIntegrationManagementRequest{})
 	if err != nil || len(result.GetConsumers()) != 1 || len(result.GetPermissions()) != 3 {
 		t.Fatalf("eligibility or persisted permission list changed: %v %v", result, err)
+	}
+	if shells := result.GetDevelopmentConsumerShells(); len(shells) != 1 || shells[ref("icons_", dev.AccountID, dev.RegisteredAppSubject)] != "web" {
+		t.Fatalf("expected only the exact retained Web subject to have a development shell: %v", shells)
 	}
 	if consumer := result.Consumers[0]; consumer.SourceKind != "installed" || consumer.ConsumerRef != ref("icons_", dev.AccountID, installed.RegisteredAppSubject) {
 		t.Fatalf("display metadata promoted ineligible development App: %v", consumer)
@@ -93,6 +97,33 @@ func TestIntegrationPermissionMetadataSurvivesEligibilityLossWithoutGrantingAcce
 	}
 	if !s.permitted(context.Background(), installed.AccountID, installed.RegisteredAppSubject, target, "document.read") || !s.permitted(context.Background(), foreign.AccountID, foreign.RegisteredAppSubject, target, "document.read") {
 		t.Fatal("metadata/revocation affected another subject or account")
+	}
+}
+
+func TestIntegrationManagementDistinguishesSameAppDevelopmentCarriers(t *testing.T) {
+	s := newIntegrationTestService(t, nil)
+	web := testDecision("web", 1)
+	desktop := testDecision("electron", 2)
+	webConsumer := Consumer{Subject: web.RegisteredAppSubject, AppID: "example.same", DisplayName: "Same App",
+		SourceKind: "development", DevelopmentShell: runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB}
+	desktopConsumer := webConsumer
+	desktopConsumer.Subject = desktop.RegisteredAppSubject
+	desktopConsumer.DevelopmentShell = runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON
+	unknown := webConsumer
+	unknown.Subject, unknown.DevelopmentShell = "unknown-shell", runtimev1.LocalDevelopmentShellKind(99)
+	s.registrations = &integrationDescriptionRegistrations{eligible: []Consumer{desktopConsumer, unknown, webConsumer}}
+	ctx := desktopIntegrationContext(t, localappop.OperationIntegrationManagementGet)
+	got, err := s.GetIntegrationManagement(ctx, &runtimev1.GetIntegrationManagementRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.GetConsumers()) != 3 || len(got.GetPermissions()) != 0 {
+		t.Fatal("display metadata changed eligibility or granted operations")
+	}
+	shells := got.GetDevelopmentConsumerShells()
+	if len(shells) != 2 || shells[ref("icons_", web.AccountID, webConsumer.Subject)] != "web" ||
+		shells[ref("icons_", web.AccountID, desktopConsumer.Subject)] != "electron" {
+		t.Fatalf("incorrect subject-to-carrier mapping: %v", shells)
 	}
 }
 

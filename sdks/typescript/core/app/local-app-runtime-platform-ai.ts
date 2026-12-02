@@ -2301,7 +2301,9 @@ function projectRuntimeTextTurnEvent(event: StreamLocalAppTextTurnEvent): unknow
         ...base,
         type: 'completed',
         finishReason: runtimeFinishReason(event.payload.completed.finishReason),
-        ...(event.payload.completed.configuration ? {configuration:event.payload.completed.configuration} : {}),
+        // Protobuf messages have a generated prototype. Pass their own fields
+        // through the same plain-record capture validator as the native carrier.
+        ...(event.payload.completed.configuration ? { configuration: { ...event.payload.completed.configuration } } : {}),
         ...(event.payload.completed.usage ? { usage: runtimeTokenUsage(event.payload.completed.usage) } : {}),
       };
     case 'failed':

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  MODEL_CONFIG_CURRENT_MACHINE_LOCAL_ACTION_COPY,
-  resolveModelConfigCurrentMachineLocalActionCopy,
-} from '../src/current-machine-local-action-copy.js';
+import { resolveModelConfigCurrentMachineLocalActionCopy } from '@nimiplatform/kit/features/model-config/headless';
+import { MODEL_CONFIG_CURRENT_MACHINE_LOCAL_ACTION_COPY } from '../src/current-machine-local-action-copy.js';
 
 describe('Model Config current-machine Local action copy', () => {
   it('ships matching complete English and Chinese Kit-owned state catalogs', () => {

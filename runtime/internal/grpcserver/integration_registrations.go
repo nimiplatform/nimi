@@ -99,5 +99,6 @@ func (r integrationRegistrations) DescribeConsumer(ctx context.Context, subject 
 	case description.SourceClass == localappkernel.SourceClassVerified || description.SourceClass == localappkernel.SourceClassUserImported:
 		kind = "installed"
 	}
-	return integration.Consumer{Subject: subject, AppID: description.AppID, DisplayName: description.DisplayName, SourceKind: kind}, true, nil
+	return integration.Consumer{Subject: subject, AppID: description.AppID, DisplayName: description.DisplayName,
+		SourceKind: kind, DevelopmentShell: runtimev1.LocalDevelopmentShellKind(description.ShellKind)}, true, nil
 }

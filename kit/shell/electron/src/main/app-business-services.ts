@@ -150,6 +150,7 @@ export function createAppBusinessServices(host: NimiElectronLocalAppHost) {
       const expected = generation;
       const { streamId } = await request('assetWriteOpen', {
         relativePath: input.relativePath, mediaType: input.mediaType ?? '', overwrite: input.overwrite ?? false,
+        ...(input.expectedSha256 === undefined ? {} : { expectedSha256: input.expectedSha256 }),
       });
       let committed = false;
       let aborted = false;

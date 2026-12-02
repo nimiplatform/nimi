@@ -16,6 +16,13 @@ export function readWebDevelopment(manifest: unknown, options?: { realm?: 'offic
 }>;
 export function isWebCoordinationPath(method: string, url: string): boolean;
 export function webOriginGuard(site: URL): (request: IncomingMessage, response: ServerResponse, next: () => void) => void;
+/** Server-only. Requires the live environment of nimi-app dev --platform web. */
+export function createNimiLocalWebDevServer(options: { root: string; publicDir?: string }): Promise<Readonly<{
+  host: '127.0.0.1';
+  port: number;
+  config: Readonly<NimiWebClientConfig & { localDev: true; credentialMode: 'same-origin-cookie' }>;
+  middleware: (request: IncomingMessage, response: ServerResponse, next: () => void | Promise<void>) => void;
+}>>;
 export function nimiWebViteConfig(options: {
   root: string;
   env?: Record<string, string | undefined>;

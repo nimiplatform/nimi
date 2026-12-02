@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineAlert, NimiText, StatusBadge } from '@nimiplatform/kit/ui';
 import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
@@ -9,8 +9,11 @@ import type {
   LocalDevelopmentWebRun,
 } from './local-development-types.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
+import { closeWebStorefrontPreview, readLocalDevelopmentProjectStorefront, type LocalDevelopmentStorefrontPreview } from './local-development-bridge.js';
 
-export function LocalDevelopmentRegistrations() {
+export function LocalDevelopmentRegistrations({ onPreview }: {
+  onPreview: (preview: { selector: string; content: LocalDevelopmentStorefrontPreview }) => void;
+}) {
   const { t } = useTranslation();
   const bindings = useDesktopRendererBindings();
   const available = bindings.app.projection.localDevelopmentAvailable();
@@ -22,6 +25,9 @@ export function LocalDevelopmentRegistrations() {
   const [error, setError] = useState('');
   const [confirmSelector, setConfirmSelector] = useState('');
   const [busySelector, setBusySelector] = useState('');
+  const [previewError, setPreviewError] = useState('');
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   const refresh = useCallback(async (showLoading = true) => {
     if (!available) return;
@@ -76,6 +82,23 @@ export function LocalDevelopmentRegistrations() {
   }, [available, bindings.clock, refresh]);
 
   if (!available) return null;
+
+  const openPreview = async (selector: string) => {
+    setBusySelector(selector);
+    setPreviewError('');
+    try {
+      const storefront = await readLocalDevelopmentProjectStorefront(selector);
+      if (mounted.current && storefront?.preview) onPreview({ selector, content: storefront.preview });
+      else {
+        await closeWebStorefrontPreview(selector);
+        if (mounted.current) setPreviewError(storefront?.previewError || t('LocalDevelopment.management.previewUnavailable'));
+      }
+    } catch {
+      setPreviewError(t('LocalDevelopment.management.previewUnavailable'));
+    } finally {
+      setBusySelector('');
+    }
+  };
 
   const remove = async (selector: string, shell: 'electron' | 'web') => {
     setBusySelector(selector);
@@ -213,6 +236,7 @@ export function LocalDevelopmentRegistrations() {
           <NimiText as="h3" role="section-title">{t('LocalDevelopment.management.title')}</NimiText>
           <NimiText role="helper" className="mt-1 max-w-2xl">{t('LocalDevelopment.management.description')}</NimiText>
         </div>
+        {previewError && <InlineAlert tone="warning">{previewError}</InlineAlert>}
         {!loading && allRegistrations.length === 0 ? (
           <DesktopRecessedWell padding="md">
             <NimiText role="body">{t('LocalDevelopment.management.empty')}</NimiText>
@@ -248,6 +272,12 @@ export function LocalDevelopmentRegistrations() {
                   })}
                 </NimiText>
                 <div className="flex flex-wrap items-center justify-end gap-2">
+                  {row.shell === 'web' && !confirming && (
+                    <Button tone="secondary" size="sm" disabled={Boolean(busySelector)}
+                      data-testid={`local-development-preview:${row.selector}`} onClick={() => { void openPreview(row.selector); }}>
+                      {t('LocalDevelopment.action.preview')}
+                    </Button>
+                  )}
                   {confirming ? (
                     <>
                       <NimiText role="helper" className="mr-auto">{t('LocalDevelopment.management.removeConfirm')}</NimiText>

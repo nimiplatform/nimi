@@ -1768,13 +1768,16 @@ func (*GetIntegrationManagementRequest) Descriptor() ([]byte, []int) {
 }
 
 type GetIntegrationManagementResponse struct {
-	state         protoimpl.MessageState   `protogen:"open.v1"`
-	Targets       []*IntegrationTarget     `protobuf:"bytes,1,rep,name=targets,proto3" json:"targets,omitempty"`
-	Permissions   []*IntegrationPermission `protobuf:"bytes,2,rep,name=permissions,proto3" json:"permissions,omitempty"`
-	Consumers     []*IntegrationConsumer   `protobuf:"bytes,3,rep,name=consumers,proto3" json:"consumers,omitempty"`
-	Calls         []*IntegrationCall       `protobuf:"bytes,4,rep,name=calls,proto3" json:"calls,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state       protoimpl.MessageState   `protogen:"open.v1"`
+	Targets     []*IntegrationTarget     `protobuf:"bytes,1,rep,name=targets,proto3" json:"targets,omitempty"`
+	Permissions []*IntegrationPermission `protobuf:"bytes,2,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	Consumers   []*IntegrationConsumer   `protobuf:"bytes,3,rep,name=consumers,proto3" json:"consumers,omitempty"`
+	Calls       []*IntegrationCall       `protobuf:"bytes,4,rep,name=calls,proto3" json:"calls,omitempty"`
+	// Display only, keyed by the exact consumer_ref. Present only for known
+	// development registrations with a recognized shell ("web" or "electron").
+	DevelopmentConsumerShells map[string]string `protobuf:"bytes,5,rep,name=development_consumer_shells,json=developmentConsumerShells,proto3" json:"development_consumer_shells,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *GetIntegrationManagementResponse) Reset() {
@@ -1831,6 +1834,13 @@ func (x *GetIntegrationManagementResponse) GetConsumers() []*IntegrationConsumer
 func (x *GetIntegrationManagementResponse) GetCalls() []*IntegrationCall {
 	if x != nil {
 		return x.Calls
+	}
+	return nil
+}
+
+func (x *GetIntegrationManagementResponse) GetDevelopmentConsumerShells() map[string]string {
+	if x != nil {
+		return x.DevelopmentConsumerShells
 	}
 	return nil
 }
@@ -3284,12 +3294,16 @@ const file_runtime_v1_integration_proto_rawDesc = "" +
 	"\x05asset\x18\x04 \x01(\v2).nimi.runtime.v1.IntegrationAssetEndpointR\x05asset\"A\n" +
 	"#CompleteIntegrationProviderResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\"!\n" +
-	"\x1fGetIntegrationManagementRequest\"\xa6\x02\n" +
+	"\x1fGetIntegrationManagementRequest\"\x87\x04\n" +
 	" GetIntegrationManagementResponse\x12<\n" +
 	"\atargets\x18\x01 \x03(\v2\".nimi.runtime.v1.IntegrationTargetR\atargets\x12H\n" +
 	"\vpermissions\x18\x02 \x03(\v2&.nimi.runtime.v1.IntegrationPermissionR\vpermissions\x12B\n" +
 	"\tconsumers\x18\x03 \x03(\v2$.nimi.runtime.v1.IntegrationConsumerR\tconsumers\x126\n" +
-	"\x05calls\x18\x04 \x03(\v2 .nimi.runtime.v1.IntegrationCallR\x05calls\"\x90\x02\n" +
+	"\x05calls\x18\x04 \x03(\v2 .nimi.runtime.v1.IntegrationCallR\x05calls\x12\x90\x01\n" +
+	"\x1bdevelopment_consumer_shells\x18\x05 \x03(\v2P.nimi.runtime.v1.GetIntegrationManagementResponse.DevelopmentConsumerShellsEntryR\x19developmentConsumerShells\x1aL\n" +
+	"\x1eDevelopmentConsumerShellsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x90\x02\n" +
 	"\x1fPutIntegrationConnectionRequest\x12\x1d\n" +
 	"\n" +
 	"target_ref\x18\x01 \x01(\tR\ttargetRef\x12\x18\n" +
@@ -3424,7 +3438,7 @@ func file_runtime_v1_integration_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_integration_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_runtime_v1_integration_proto_msgTypes = make([]protoimpl.MessageInfo, 54)
+var file_runtime_v1_integration_proto_msgTypes = make([]protoimpl.MessageInfo, 55)
 var file_runtime_v1_integration_proto_goTypes = []any{
 	(IntegrationConnectionSetupAction)(0),            // 0: nimi.runtime.v1.IntegrationConnectionSetupAction
 	(*IntegrationOperation)(nil),                     // 1: nimi.runtime.v1.IntegrationOperation
@@ -3481,13 +3495,14 @@ var file_runtime_v1_integration_proto_goTypes = []any{
 	(*SetIntegrationPermissionResponse)(nil),         // 52: nimi.runtime.v1.SetIntegrationPermissionResponse
 	(*SubscribeIntegrationSnapshotsRequest)(nil),     // 53: nimi.runtime.v1.SubscribeIntegrationSnapshotsRequest
 	(*SubscribeIntegrationSnapshotsResponse)(nil),    // 54: nimi.runtime.v1.SubscribeIntegrationSnapshotsResponse
-	(*timestamppb.Timestamp)(nil),                    // 55: google.protobuf.Timestamp
+	nil,                           // 55: nimi.runtime.v1.GetIntegrationManagementResponse.DevelopmentConsumerShellsEntry
+	(*timestamppb.Timestamp)(nil), // 56: google.protobuf.Timestamp
 }
 var file_runtime_v1_integration_proto_depIdxs = []int32{
 	1,  // 0: nimi.runtime.v1.IntegrationTarget.operations:type_name -> nimi.runtime.v1.IntegrationOperation
 	4,  // 1: nimi.runtime.v1.IntegrationPermission.consumer:type_name -> nimi.runtime.v1.IntegrationConsumer
-	55, // 2: nimi.runtime.v1.IntegrationCall.created_at:type_name -> google.protobuf.Timestamp
-	55, // 3: nimi.runtime.v1.IntegrationCall.updated_at:type_name -> google.protobuf.Timestamp
+	56, // 2: nimi.runtime.v1.IntegrationCall.created_at:type_name -> google.protobuf.Timestamp
+	56, // 3: nimi.runtime.v1.IntegrationCall.updated_at:type_name -> google.protobuf.Timestamp
 	2,  // 4: nimi.runtime.v1.ListIntegrationCatalogResponse.targets:type_name -> nimi.runtime.v1.IntegrationTarget
 	2,  // 5: nimi.runtime.v1.ListIntegrationConnectionsResponse.connections:type_name -> nimi.runtime.v1.IntegrationTarget
 	10, // 6: nimi.runtime.v1.IntegrationAssetEndpoint.source:type_name -> nimi.runtime.v1.IntegrationAssetInfo
@@ -3505,65 +3520,66 @@ var file_runtime_v1_integration_proto_depIdxs = []int32{
 	3,  // 18: nimi.runtime.v1.GetIntegrationManagementResponse.permissions:type_name -> nimi.runtime.v1.IntegrationPermission
 	4,  // 19: nimi.runtime.v1.GetIntegrationManagementResponse.consumers:type_name -> nimi.runtime.v1.IntegrationConsumer
 	5,  // 20: nimi.runtime.v1.GetIntegrationManagementResponse.calls:type_name -> nimi.runtime.v1.IntegrationCall
-	33, // 21: nimi.runtime.v1.PutIntegrationConnectionRequest.config:type_name -> nimi.runtime.v1.IntegrationConnectionConfig
-	2,  // 22: nimi.runtime.v1.PutIntegrationConnectionResponse.connection:type_name -> nimi.runtime.v1.IntegrationTarget
-	34, // 23: nimi.runtime.v1.IntegrationConnectionConfig.mcp:type_name -> nimi.runtime.v1.IntegrationMcpConfig
-	35, // 24: nimi.runtime.v1.IntegrationConnectionConfig.telegram:type_name -> nimi.runtime.v1.IntegrationTelegramConfig
-	36, // 25: nimi.runtime.v1.IntegrationConnectionConfig.weixin:type_name -> nimi.runtime.v1.IntegrationWeixinConfig
-	37, // 26: nimi.runtime.v1.IntegrationConnectionConfig.feishu:type_name -> nimi.runtime.v1.IntegrationFeishuConfig
-	38, // 27: nimi.runtime.v1.IntegrationConnectionConfig.qq_official:type_name -> nimi.runtime.v1.IntegrationQQOfficialConfig
-	39, // 28: nimi.runtime.v1.IntegrationConnectionConfig.onebot_v11:type_name -> nimi.runtime.v1.IntegrationOneBotV11Config
-	55, // 29: nimi.runtime.v1.IntegrationConnectionSetup.expires_at:type_name -> google.protobuf.Timestamp
-	33, // 30: nimi.runtime.v1.StartIntegrationConnectionSetupRequest.config:type_name -> nimi.runtime.v1.IntegrationConnectionConfig
-	40, // 31: nimi.runtime.v1.StartIntegrationConnectionSetupResponse.setup:type_name -> nimi.runtime.v1.IntegrationConnectionSetup
-	40, // 32: nimi.runtime.v1.GetIntegrationConnectionSetupResponse.setup:type_name -> nimi.runtime.v1.IntegrationConnectionSetup
-	0,  // 33: nimi.runtime.v1.SubmitIntegrationConnectionSetupRequest.action:type_name -> nimi.runtime.v1.IntegrationConnectionSetupAction
-	40, // 34: nimi.runtime.v1.SubmitIntegrationConnectionSetupResponse.setup:type_name -> nimi.runtime.v1.IntegrationConnectionSetup
-	40, // 35: nimi.runtime.v1.CancelIntegrationConnectionSetupResponse.setup:type_name -> nimi.runtime.v1.IntegrationConnectionSetup
-	3,  // 36: nimi.runtime.v1.SetIntegrationPermissionResponse.permission:type_name -> nimi.runtime.v1.IntegrationPermission
-	53, // 37: nimi.runtime.v1.RuntimeIntegrationService.SubscribeIntegrationSnapshots:input_type -> nimi.runtime.v1.SubscribeIntegrationSnapshotsRequest
-	6,  // 38: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationCatalog:input_type -> nimi.runtime.v1.ListIntegrationCatalogRequest
-	8,  // 39: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationConnections:input_type -> nimi.runtime.v1.ListIntegrationConnectionsRequest
-	12, // 40: nimi.runtime.v1.RuntimeIntegrationService.InvokeIntegrationCall:input_type -> nimi.runtime.v1.InvokeIntegrationCallRequest
-	14, // 41: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationCall:input_type -> nimi.runtime.v1.GetIntegrationCallRequest
-	16, // 42: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationCalls:input_type -> nimi.runtime.v1.ListIntegrationCallsRequest
-	18, // 43: nimi.runtime.v1.RuntimeIntegrationService.CancelIntegrationCall:input_type -> nimi.runtime.v1.CancelIntegrationCallRequest
-	20, // 44: nimi.runtime.v1.RuntimeIntegrationService.RegisterIntegrationProvider:input_type -> nimi.runtime.v1.RegisterIntegrationProviderRequest
-	22, // 45: nimi.runtime.v1.RuntimeIntegrationService.UnregisterIntegrationProvider:input_type -> nimi.runtime.v1.UnregisterIntegrationProviderRequest
-	24, // 46: nimi.runtime.v1.RuntimeIntegrationService.PollIntegrationProvider:input_type -> nimi.runtime.v1.PollIntegrationProviderRequest
-	27, // 47: nimi.runtime.v1.RuntimeIntegrationService.CompleteIntegrationProvider:input_type -> nimi.runtime.v1.CompleteIntegrationProviderRequest
-	29, // 48: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationManagement:input_type -> nimi.runtime.v1.GetIntegrationManagementRequest
-	31, // 49: nimi.runtime.v1.RuntimeIntegrationService.PutIntegrationConnection:input_type -> nimi.runtime.v1.PutIntegrationConnectionRequest
-	49, // 50: nimi.runtime.v1.RuntimeIntegrationService.RemoveIntegrationConnection:input_type -> nimi.runtime.v1.RemoveIntegrationConnectionRequest
-	51, // 51: nimi.runtime.v1.RuntimeIntegrationService.SetIntegrationPermission:input_type -> nimi.runtime.v1.SetIntegrationPermissionRequest
-	41, // 52: nimi.runtime.v1.RuntimeIntegrationService.StartIntegrationConnectionSetup:input_type -> nimi.runtime.v1.StartIntegrationConnectionSetupRequest
-	43, // 53: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationConnectionSetup:input_type -> nimi.runtime.v1.GetIntegrationConnectionSetupRequest
-	45, // 54: nimi.runtime.v1.RuntimeIntegrationService.SubmitIntegrationConnectionSetup:input_type -> nimi.runtime.v1.SubmitIntegrationConnectionSetupRequest
-	47, // 55: nimi.runtime.v1.RuntimeIntegrationService.CancelIntegrationConnectionSetup:input_type -> nimi.runtime.v1.CancelIntegrationConnectionSetupRequest
-	54, // 56: nimi.runtime.v1.RuntimeIntegrationService.SubscribeIntegrationSnapshots:output_type -> nimi.runtime.v1.SubscribeIntegrationSnapshotsResponse
-	7,  // 57: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationCatalog:output_type -> nimi.runtime.v1.ListIntegrationCatalogResponse
-	9,  // 58: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationConnections:output_type -> nimi.runtime.v1.ListIntegrationConnectionsResponse
-	13, // 59: nimi.runtime.v1.RuntimeIntegrationService.InvokeIntegrationCall:output_type -> nimi.runtime.v1.InvokeIntegrationCallResponse
-	15, // 60: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationCall:output_type -> nimi.runtime.v1.GetIntegrationCallResponse
-	17, // 61: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationCalls:output_type -> nimi.runtime.v1.ListIntegrationCallsResponse
-	19, // 62: nimi.runtime.v1.RuntimeIntegrationService.CancelIntegrationCall:output_type -> nimi.runtime.v1.CancelIntegrationCallResponse
-	21, // 63: nimi.runtime.v1.RuntimeIntegrationService.RegisterIntegrationProvider:output_type -> nimi.runtime.v1.RegisterIntegrationProviderResponse
-	23, // 64: nimi.runtime.v1.RuntimeIntegrationService.UnregisterIntegrationProvider:output_type -> nimi.runtime.v1.UnregisterIntegrationProviderResponse
-	26, // 65: nimi.runtime.v1.RuntimeIntegrationService.PollIntegrationProvider:output_type -> nimi.runtime.v1.PollIntegrationProviderResponse
-	28, // 66: nimi.runtime.v1.RuntimeIntegrationService.CompleteIntegrationProvider:output_type -> nimi.runtime.v1.CompleteIntegrationProviderResponse
-	30, // 67: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationManagement:output_type -> nimi.runtime.v1.GetIntegrationManagementResponse
-	32, // 68: nimi.runtime.v1.RuntimeIntegrationService.PutIntegrationConnection:output_type -> nimi.runtime.v1.PutIntegrationConnectionResponse
-	50, // 69: nimi.runtime.v1.RuntimeIntegrationService.RemoveIntegrationConnection:output_type -> nimi.runtime.v1.RemoveIntegrationConnectionResponse
-	52, // 70: nimi.runtime.v1.RuntimeIntegrationService.SetIntegrationPermission:output_type -> nimi.runtime.v1.SetIntegrationPermissionResponse
-	42, // 71: nimi.runtime.v1.RuntimeIntegrationService.StartIntegrationConnectionSetup:output_type -> nimi.runtime.v1.StartIntegrationConnectionSetupResponse
-	44, // 72: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationConnectionSetup:output_type -> nimi.runtime.v1.GetIntegrationConnectionSetupResponse
-	46, // 73: nimi.runtime.v1.RuntimeIntegrationService.SubmitIntegrationConnectionSetup:output_type -> nimi.runtime.v1.SubmitIntegrationConnectionSetupResponse
-	48, // 74: nimi.runtime.v1.RuntimeIntegrationService.CancelIntegrationConnectionSetup:output_type -> nimi.runtime.v1.CancelIntegrationConnectionSetupResponse
-	56, // [56:75] is the sub-list for method output_type
-	37, // [37:56] is the sub-list for method input_type
-	37, // [37:37] is the sub-list for extension type_name
-	37, // [37:37] is the sub-list for extension extendee
-	0,  // [0:37] is the sub-list for field type_name
+	55, // 21: nimi.runtime.v1.GetIntegrationManagementResponse.development_consumer_shells:type_name -> nimi.runtime.v1.GetIntegrationManagementResponse.DevelopmentConsumerShellsEntry
+	33, // 22: nimi.runtime.v1.PutIntegrationConnectionRequest.config:type_name -> nimi.runtime.v1.IntegrationConnectionConfig
+	2,  // 23: nimi.runtime.v1.PutIntegrationConnectionResponse.connection:type_name -> nimi.runtime.v1.IntegrationTarget
+	34, // 24: nimi.runtime.v1.IntegrationConnectionConfig.mcp:type_name -> nimi.runtime.v1.IntegrationMcpConfig
+	35, // 25: nimi.runtime.v1.IntegrationConnectionConfig.telegram:type_name -> nimi.runtime.v1.IntegrationTelegramConfig
+	36, // 26: nimi.runtime.v1.IntegrationConnectionConfig.weixin:type_name -> nimi.runtime.v1.IntegrationWeixinConfig
+	37, // 27: nimi.runtime.v1.IntegrationConnectionConfig.feishu:type_name -> nimi.runtime.v1.IntegrationFeishuConfig
+	38, // 28: nimi.runtime.v1.IntegrationConnectionConfig.qq_official:type_name -> nimi.runtime.v1.IntegrationQQOfficialConfig
+	39, // 29: nimi.runtime.v1.IntegrationConnectionConfig.onebot_v11:type_name -> nimi.runtime.v1.IntegrationOneBotV11Config
+	56, // 30: nimi.runtime.v1.IntegrationConnectionSetup.expires_at:type_name -> google.protobuf.Timestamp
+	33, // 31: nimi.runtime.v1.StartIntegrationConnectionSetupRequest.config:type_name -> nimi.runtime.v1.IntegrationConnectionConfig
+	40, // 32: nimi.runtime.v1.StartIntegrationConnectionSetupResponse.setup:type_name -> nimi.runtime.v1.IntegrationConnectionSetup
+	40, // 33: nimi.runtime.v1.GetIntegrationConnectionSetupResponse.setup:type_name -> nimi.runtime.v1.IntegrationConnectionSetup
+	0,  // 34: nimi.runtime.v1.SubmitIntegrationConnectionSetupRequest.action:type_name -> nimi.runtime.v1.IntegrationConnectionSetupAction
+	40, // 35: nimi.runtime.v1.SubmitIntegrationConnectionSetupResponse.setup:type_name -> nimi.runtime.v1.IntegrationConnectionSetup
+	40, // 36: nimi.runtime.v1.CancelIntegrationConnectionSetupResponse.setup:type_name -> nimi.runtime.v1.IntegrationConnectionSetup
+	3,  // 37: nimi.runtime.v1.SetIntegrationPermissionResponse.permission:type_name -> nimi.runtime.v1.IntegrationPermission
+	53, // 38: nimi.runtime.v1.RuntimeIntegrationService.SubscribeIntegrationSnapshots:input_type -> nimi.runtime.v1.SubscribeIntegrationSnapshotsRequest
+	6,  // 39: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationCatalog:input_type -> nimi.runtime.v1.ListIntegrationCatalogRequest
+	8,  // 40: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationConnections:input_type -> nimi.runtime.v1.ListIntegrationConnectionsRequest
+	12, // 41: nimi.runtime.v1.RuntimeIntegrationService.InvokeIntegrationCall:input_type -> nimi.runtime.v1.InvokeIntegrationCallRequest
+	14, // 42: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationCall:input_type -> nimi.runtime.v1.GetIntegrationCallRequest
+	16, // 43: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationCalls:input_type -> nimi.runtime.v1.ListIntegrationCallsRequest
+	18, // 44: nimi.runtime.v1.RuntimeIntegrationService.CancelIntegrationCall:input_type -> nimi.runtime.v1.CancelIntegrationCallRequest
+	20, // 45: nimi.runtime.v1.RuntimeIntegrationService.RegisterIntegrationProvider:input_type -> nimi.runtime.v1.RegisterIntegrationProviderRequest
+	22, // 46: nimi.runtime.v1.RuntimeIntegrationService.UnregisterIntegrationProvider:input_type -> nimi.runtime.v1.UnregisterIntegrationProviderRequest
+	24, // 47: nimi.runtime.v1.RuntimeIntegrationService.PollIntegrationProvider:input_type -> nimi.runtime.v1.PollIntegrationProviderRequest
+	27, // 48: nimi.runtime.v1.RuntimeIntegrationService.CompleteIntegrationProvider:input_type -> nimi.runtime.v1.CompleteIntegrationProviderRequest
+	29, // 49: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationManagement:input_type -> nimi.runtime.v1.GetIntegrationManagementRequest
+	31, // 50: nimi.runtime.v1.RuntimeIntegrationService.PutIntegrationConnection:input_type -> nimi.runtime.v1.PutIntegrationConnectionRequest
+	49, // 51: nimi.runtime.v1.RuntimeIntegrationService.RemoveIntegrationConnection:input_type -> nimi.runtime.v1.RemoveIntegrationConnectionRequest
+	51, // 52: nimi.runtime.v1.RuntimeIntegrationService.SetIntegrationPermission:input_type -> nimi.runtime.v1.SetIntegrationPermissionRequest
+	41, // 53: nimi.runtime.v1.RuntimeIntegrationService.StartIntegrationConnectionSetup:input_type -> nimi.runtime.v1.StartIntegrationConnectionSetupRequest
+	43, // 54: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationConnectionSetup:input_type -> nimi.runtime.v1.GetIntegrationConnectionSetupRequest
+	45, // 55: nimi.runtime.v1.RuntimeIntegrationService.SubmitIntegrationConnectionSetup:input_type -> nimi.runtime.v1.SubmitIntegrationConnectionSetupRequest
+	47, // 56: nimi.runtime.v1.RuntimeIntegrationService.CancelIntegrationConnectionSetup:input_type -> nimi.runtime.v1.CancelIntegrationConnectionSetupRequest
+	54, // 57: nimi.runtime.v1.RuntimeIntegrationService.SubscribeIntegrationSnapshots:output_type -> nimi.runtime.v1.SubscribeIntegrationSnapshotsResponse
+	7,  // 58: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationCatalog:output_type -> nimi.runtime.v1.ListIntegrationCatalogResponse
+	9,  // 59: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationConnections:output_type -> nimi.runtime.v1.ListIntegrationConnectionsResponse
+	13, // 60: nimi.runtime.v1.RuntimeIntegrationService.InvokeIntegrationCall:output_type -> nimi.runtime.v1.InvokeIntegrationCallResponse
+	15, // 61: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationCall:output_type -> nimi.runtime.v1.GetIntegrationCallResponse
+	17, // 62: nimi.runtime.v1.RuntimeIntegrationService.ListIntegrationCalls:output_type -> nimi.runtime.v1.ListIntegrationCallsResponse
+	19, // 63: nimi.runtime.v1.RuntimeIntegrationService.CancelIntegrationCall:output_type -> nimi.runtime.v1.CancelIntegrationCallResponse
+	21, // 64: nimi.runtime.v1.RuntimeIntegrationService.RegisterIntegrationProvider:output_type -> nimi.runtime.v1.RegisterIntegrationProviderResponse
+	23, // 65: nimi.runtime.v1.RuntimeIntegrationService.UnregisterIntegrationProvider:output_type -> nimi.runtime.v1.UnregisterIntegrationProviderResponse
+	26, // 66: nimi.runtime.v1.RuntimeIntegrationService.PollIntegrationProvider:output_type -> nimi.runtime.v1.PollIntegrationProviderResponse
+	28, // 67: nimi.runtime.v1.RuntimeIntegrationService.CompleteIntegrationProvider:output_type -> nimi.runtime.v1.CompleteIntegrationProviderResponse
+	30, // 68: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationManagement:output_type -> nimi.runtime.v1.GetIntegrationManagementResponse
+	32, // 69: nimi.runtime.v1.RuntimeIntegrationService.PutIntegrationConnection:output_type -> nimi.runtime.v1.PutIntegrationConnectionResponse
+	50, // 70: nimi.runtime.v1.RuntimeIntegrationService.RemoveIntegrationConnection:output_type -> nimi.runtime.v1.RemoveIntegrationConnectionResponse
+	52, // 71: nimi.runtime.v1.RuntimeIntegrationService.SetIntegrationPermission:output_type -> nimi.runtime.v1.SetIntegrationPermissionResponse
+	42, // 72: nimi.runtime.v1.RuntimeIntegrationService.StartIntegrationConnectionSetup:output_type -> nimi.runtime.v1.StartIntegrationConnectionSetupResponse
+	44, // 73: nimi.runtime.v1.RuntimeIntegrationService.GetIntegrationConnectionSetup:output_type -> nimi.runtime.v1.GetIntegrationConnectionSetupResponse
+	46, // 74: nimi.runtime.v1.RuntimeIntegrationService.SubmitIntegrationConnectionSetup:output_type -> nimi.runtime.v1.SubmitIntegrationConnectionSetupResponse
+	48, // 75: nimi.runtime.v1.RuntimeIntegrationService.CancelIntegrationConnectionSetup:output_type -> nimi.runtime.v1.CancelIntegrationConnectionSetupResponse
+	57, // [57:76] is the sub-list for method output_type
+	38, // [38:57] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_integration_proto_init() }
@@ -3579,7 +3595,7 @@ func file_runtime_v1_integration_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_integration_proto_rawDesc), len(file_runtime_v1_integration_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   54,
+			NumMessages:   55,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

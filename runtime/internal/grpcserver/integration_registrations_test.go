@@ -220,6 +220,20 @@ func TestLocalDevelopmentWebIntegrationConsumerRequiresLiveDevPeer(t *testing.T)
 	if err != nil || len(consumers) != 2 {
 		t.Fatalf("expected both electron and live web dev consumers, got %v err=%v", consumers, err)
 	}
+	for _, c := range consumers {
+		switch c.Subject {
+		case webDev.RegisteredAppSubject:
+			if c.DevelopmentShell != runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB {
+				t.Fatal("Web subject lost its registered shell")
+			}
+		case electronDev.RegisteredAppSubject:
+			if c.DevelopmentShell != runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON {
+				t.Fatal("Electron subject lost its registered shell")
+			}
+		default:
+			t.Fatal("unexpected consumer subject")
+		}
+	}
 	foundWeb := false
 	for _, consumer := range consumers {
 		if consumer.Subject == webDev.RegisteredAppSubject {

@@ -30,6 +30,8 @@
     "stopped": "Stopped"
   },
   "action": {
+    "preview": "Preview app page",
+    "backToRegistrations": "Back to registrations",
     "refresh": "Refresh",
     "stop": "Stop",
     "remove": "Remove registration",
@@ -52,6 +54,7 @@
     "deny": "Deny"
   },
   "management": {
+    "previewUnavailable": "This project’s app page could not be opened. Check the storefront metadata and this account’s local development approval.",
     "title": "Registered development projects",
     "description": "Registrations identify exact local project roots and preserve their raw App Access declarations. Registration does not grant protected access.",
     "empty": "No local development projects are registered.",

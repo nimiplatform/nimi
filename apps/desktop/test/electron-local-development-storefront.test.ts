@@ -12,6 +12,7 @@ import {
   type NimiElectronShellFileProtocolHost,
 } from '@nimiplatform/kit/shell/electron/main';
 import { ElectronLocalDevelopmentHost } from '../src-electron/local-development-host.js';
+import { WebDevApprovalStore } from '../src-electron/local-development-web.js';
 
 const HANDLE = 'ab'.repeat(32);
 
@@ -151,6 +152,59 @@ describe('ElectronLocalDevelopmentHost local_development_project_storefront', ()
 
     await host.invoke('local_development_registration_remove', {payload});
     assert.equal(tracked.granted.size, 0);
+
+    await t.test('Web project preview stays bound to its approved account and live Web registration', async () => {
+      const reg = makeRegistration(project);
+      const webReg: NimiElectronLocalDevelopmentRegistration = { ...reg, project: { ...reg.project, shell: 'web' } };
+      let rows = [webReg];
+      let enabled = true;
+      let accountId = 'other-account';
+      let revision = 1;
+      let switchDuringRead = false;
+      const webAssets = makeTrackedProtocolHost();
+      await new WebDevApprovalStore(root).approve('test-realm', 'approved-account', HANDLE);
+      const webHost = new ElectronLocalDevelopmentHost(
+        { ...makeControl(project), listRegistrations: async () => rows }, root, undefined, undefined,
+        undefined, undefined, webAssets.host, {
+          readDeveloperModeStatus: async () => ({ state: enabled ? 'enabled' : 'disabled' }),
+          readAccountSessionStatus: async () => ({
+            state: 'authenticated', authorizationRevision: String(switchDuringRead ? ++revision : revision),
+            accountProjection: { realmEnvironmentId: 'test-realm', accountId, displayName: 'Developer' },
+          }),
+        },
+      );
+      t.after(() => webHost.shutdown());
+      assert.deepEqual(await webHost.invoke('local_development_registrations_list', {}), []);
+      const [web] = await webHost.invoke('local_development_web_registrations_list', {}) as {selector: string}[];
+      assert.ok(web);
+      const query = { payload: { selector: web.selector } };
+      const readWeb = () => webHost.invoke('local_development_project_storefront', query);
+      await assert.rejects(webHost.invoke('local_development_registration_start', query), /registration-not-found/);
+      await assert.rejects(readWeb(), /account-required/);
+      accountId = 'approved-account';
+      const result = await readWeb() as { storefront: { preview: StorefrontPreview } };
+      assert.equal(result.storefront.preview.locales.en?.introduction_markdown, '# Garden');
+      assert.match(result.storefront.preview.media.showcase[0]!.default.url, /^nimi-shell-file:/);
+      assert.equal(webAssets.granted.size, 3);
+      await webHost.invoke('local_development_web_storefront_close', query);
+      assert.equal(webAssets.granted.size, 0);
+      await readWeb();
+      webHost.observeAccountProjection(null);
+      await t.waitFor(() => assert.equal(webAssets.granted.size, 0), { interval: 5, timeout: 1000 });
+      await readWeb();
+      enabled = false;
+      await assert.rejects(readWeb(), /developer-mode-disabled/);
+      assert.equal(webAssets.granted.size, 0);
+      enabled = true;
+      switchDuringRead = true;
+      await assert.rejects(readWeb(), /account-required/);
+      assert.equal(webAssets.granted.size, 0);
+      switchDuringRead = false;
+      rows = [];
+      await assert.rejects(readWeb(), /registration-not-found/);
+      assert.deepEqual(await webHost.invoke('local_development_web_registrations_list', {}), []);
+      await assert.rejects(readWeb(), /registration-not-found/);
+    });
   });
   it('reads bilingual markdown + storefront images via nimi-shell-file, enforces realpath containment, and revokes replaced/removed grants', async (context) => {
     const tempParent = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nimi-dev-storefront-')));

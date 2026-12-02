@@ -322,9 +322,24 @@ func (s *Service) GetIntegrationManagement(ctx context.Context, _ *runtimev1.Get
 	if err != nil {
 		return nil, err
 	}
-	_, consumers, err := s.consumerList(ctx, d.AccountID)
+	candidates, consumers, err := s.consumerList(ctx, d.AccountID)
 	if err != nil {
 		return nil, err
+	}
+	developmentShells := make(map[string]string)
+	recordShell := func(consumerRef string, candidate Consumer) {
+		if candidate.SourceKind != "development" {
+			return
+		}
+		switch candidate.DevelopmentShell {
+		case runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON:
+			developmentShells[consumerRef] = "electron"
+		case runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB:
+			developmentShells[consumerRef] = "web"
+		}
+	}
+	for _, candidate := range candidates {
+		recordShell(ref("icons_", d.AccountID, candidate.Subject), candidate)
 	}
 	calls, err := s.listFacts(ctx, d, 100, true)
 	if err != nil {
@@ -364,12 +379,14 @@ func (s *Service) GetIntegrationManagement(ctx context.Context, _ *runtimev1.Get
 			consumer, found, err := s.registrations.DescribeConsumer(ctx, subject)
 			if err == nil && found && consumer.Subject == subject && consumer.AppID != "" && consumer.DisplayName != "" {
 				description = consumerProjection(d.AccountID, consumer)
+				recordShell(description.ConsumerRef, consumer)
 			}
 			descriptions[subject] = description
 		}
 		permissions[index].Consumer = description
 	}
-	return &runtimev1.GetIntegrationManagementResponse{Targets: targets, Consumers: consumers, Permissions: permissions, Calls: calls}, nil
+	return &runtimev1.GetIntegrationManagementResponse{Targets: targets, Consumers: consumers, Permissions: permissions, Calls: calls,
+		DevelopmentConsumerShells: developmentShells}, nil
 }
 func (s *Service) SetIntegrationPermission(ctx context.Context, req *runtimev1.SetIntegrationPermissionRequest) (_ *runtimev1.SetIntegrationPermissionResponse, err error) {
 	record := s.beginAudit(ctx, "integration.permission.set")

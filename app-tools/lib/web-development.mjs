@@ -231,6 +231,43 @@ function coordinationMiddleware(site, realm, config, root, publicDir, tlsFiles) 
   };
 }
 
+/** Attach the supervised loopback carrier before an App-owned Node renderer. */
+export async function createNimiLocalWebDevServer({ root, publicDir }) {
+  const env = process.env;
+  if (env.NODE_ENV === 'production' || env.NIMI_WEB_LOCAL_DEV !== '1' ||
+      !env.NIMI_WEB_LOCAL_DEV_RUN_ID || !env.NIMI_WEB_LOCAL_DEV_REGISTRATION_HANDLE ||
+      !env.NIMI_WEB_LOCAL_DEV_PORT || !env.NIMI_WEB_LOCAL_DEV_ORIGIN) {
+    throw new Error('Start this development server with nimi-app dev --platform web.');
+  }
+  const projectRoot = realpathSync(root);
+  const manifest = parseYaml(readFileSync(path.join(projectRoot, 'nimi.app.yaml'), 'utf8'));
+  const localWeb = readLocalWebDevelopment(manifest, { root: projectRoot, env });
+  if (localWeb.site.origin !== env.NIMI_WEB_LOCAL_DEV_ORIGIN) {
+    throw new Error('The development server project does not match the supervised Web origin.');
+  }
+  const { createDesktopWebBridgeClient, createLocalWebDevMiddleware } = await import('./web-local-dev.mjs');
+  const bridge = createDesktopWebBridgeClient({ descriptorPath: env.NIMI_WEB_LOCAL_DEV_PRESENCE_PATH || undefined });
+  const status = await bridge.getWebStatus(env.NIMI_WEB_LOCAL_DEV_RUN_ID);
+  if (!status.active || !status.developerMode || !status.account || status.app?.appId !== manifest.app_id) {
+    throw new Error('A signed-in Nimi Home must supervise this Web project with Developer Mode enabled.');
+  }
+  const handle = createLocalWebDevMiddleware({ root: projectRoot, publicDir, localWeb, manifest, env, bridge });
+  const host = '127.0.0.1';
+  return Object.freeze({
+    host,
+    port: localWeb.port,
+    config: localWeb.config,
+    middleware(req, res, next) {
+      if (req.socket.localAddress !== host || req.socket.remoteAddress !== host || req.socket.localPort !== localWeb.port) {
+        res.writeHead(403, { 'Cache-Control': 'no-store' });
+        res.end();
+        return;
+      }
+      handle(req, res, next);
+    },
+  });
+}
+
 /** Vite configuration for a declared source. Release hosting owns the same
  * bounded coordination routes independently of the development server. */
 export function nimiWebViteConfig({ root, env = process.env, serve = true, release = false, credentialMode }) {

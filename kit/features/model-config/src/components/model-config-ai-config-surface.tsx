@@ -850,8 +850,11 @@ function ReadOnlyCapabilityIntentView(props: CapabilityIntentEditorProps) {
 
 function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
   const currentChoice = useMemo(
-    () => currentRouteChoice(props.currentIntent, props.selection, props.copy),
-    [props.copy, props.currentIntent, props.selection],
+    () => {
+      const choice = currentRouteChoice(props.currentIntent, props.selection, props.copy);
+      return choice && props.allowedRoutes.includes(choice.route) ? choice : null;
+    },
+    [props.copy, props.currentIntent, props.selection, props.allowedRoutes],
   );
   const currentDefaults = useMemo(
     () => sanitizeCapabilityDefaults(

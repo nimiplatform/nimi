@@ -9,6 +9,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createServer as createViteServer } from 'vite';
+import { createNimiLocalWebDevServer } from '@nimiplatform/app-tools/web';
 import { stringify as stringifyYaml } from 'yaml';
 import { validateAppProjectInputs } from '../lib/app-doctor-update.mjs';
 import { adoptAppProject, checkAppProject } from '../lib/app-project-lifecycle.mjs';
@@ -27,10 +28,11 @@ import {
   runLocalWebDevelopment,
 } from '../lib/web-local-dev.mjs';
 
-function httpRequest({ port, method = 'GET', path: reqPath = '/', headers = {}, body }) {
+function httpRequest({ port, method = 'GET', path: reqPath = '/', headers = {}, body, signal }) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port, method, path: reqPath, headers }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: reqPath, headers, signal }, (res) => {
       const chunks = [];
+      res.on('error', reject);
       res.on('data', (chunk) => chunks.push(chunk));
       res.on('end', () => {
         const text = Buffer.concat(chunks).toString('utf8');
@@ -363,6 +365,7 @@ test('local Web dev CLI default starts Desktop run, passes env vars, stops on ex
   const expectedOrigin = resolveLocalWebDevOrigin(manifest, { root, port: 4789 }).site.origin;
   assert.equal(result.origin, expectedOrigin);
   assert.equal(capturedEnv.NIMI_WEB_LOCAL_DEV, '1');
+  assert.equal(capturedEnv.NIMI_WEB_LOCAL_DEV_ORIGIN, expectedOrigin);
   assert.equal(capturedEnv.NIMI_WEB_LOCAL_DEV_PORT, '4789');
   assert.equal(capturedEnv.NIMI_WEB_LOCAL_DEV_RUN_ID, 'dev-run-abc123');
   assert.equal(capturedEnv.NIMI_WEB_LOCAL_DEV_REGISTRATION_HANDLE, 'b'.repeat(64));
@@ -577,6 +580,23 @@ test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, coo
   assert.equal(cold.status, 401);
   assert.deepEqual(cold.json(), { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
   assert.equal(cold.headers['set-cookie'], undefined);
+
+  const discoveryHeaders = { Host: siteHost, 'Sec-Fetch-Site': 'same-origin', 'X-Nimi-Optional-Context': '1' };
+  const contextPath = '/api/runtime-access/browser/v1/context';
+  const absent = await httpRequest({ port, path: contextPath, headers: discoveryHeaders });
+  assert.equal(absent.status, 204);
+  assert.equal(absent.text, '');
+  assert.equal(absent.headers['cache-control'], 'no-store');
+  assert.equal(absent.headers['set-cookie'], undefined);
+  for (const cookie of ['nimi_dev_rc=invalid', 'nimi_dev_rc=', 'nimi_dev_rc']) {
+    const malformed = await httpRequest({ port, path: contextPath, headers: { ...discoveryHeaders, Cookie: cookie } });
+    assert.equal(malformed.status, 401);
+    assert.match(malformed.headers['set-cookie'][0], /^nimi_dev_rc=;.*Max-Age=0/u);
+  }
+  const pinnedAbsent = await httpRequest({ port, path: contextPath, headers: { ...discoveryHeaders, 'X-Nimi-Expected-Context-Id': 'existing' } });
+  assert.equal(pinnedAbsent.status, 401);
+  const foreign = await httpRequest({ port, path: contextPath, headers: { ...discoveryHeaders, 'Sec-Fetch-Site': 'cross-site' } });
+  assert.equal(foreign.status, 403);
 
   // 3. Invalid /account/connect parameters fail closed with 400 (no open redirect)
   const badAuth = await httpRequest({
@@ -812,7 +832,7 @@ test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, coo
   bridgeState = { active: false, reasonCode: 'local-development-launcher-unavailable' };
   const unavailable = await httpRequest({
     port, path: '/api/runtime-access/browser/v1/context',
-    headers: { Host: siteHost, 'Sec-Fetch-Site': 'same-origin', Cookie: devCookie },
+    headers: { ...discoveryHeaders, Cookie: devCookie },
   });
   assert.equal(unavailable.status, 503);
   assert.equal(unavailable.headers['set-cookie'], undefined);
@@ -824,6 +844,9 @@ test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, coo
   });
   assert.equal(restored.status, 200);
   assert.equal(restored.json().contextId, ctxDto.contextId);
+  const discovered = await httpRequest({ port, path: contextPath, headers: { ...discoveryHeaders, Cookie: devCookie } });
+  assert.equal(discovered.status, 200);
+  assert.deepEqual(discovered.json(), restored.json());
 
   const staleCtx = await httpRequest({
     port,
@@ -1128,6 +1151,99 @@ test('hard production firewall rejects NIMI_WEB_LOCAL_DEV=1 in release/non-serve
     () => bridge.startWebRun({ appId: 'nimi.shijing', projectRoot: root, origin: 'http://shijing.localhost:4666' }),
     /Developer Mode is disabled/u,
   );
+});
+
+test('App-owned Node servers mount the supervised carrier before their framework', async (t) => {
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'nimi-local-node-server-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const manifest = { app_id: 'nimi.node-app', local_development: { web: { command: 'pnpm run dev:web' } } };
+  writeFileSync(path.join(root, 'nimi.app.yaml'), stringifyYaml(manifest));
+  const ownerStatus = {
+    status: 'ok', active: true, developerMode: true,
+    account: { accountId: 'account-a', accountGeneration: '1' },
+    app: { appId: manifest.app_id, displayName: 'Node App', appAccess: ['runtime.consume'], capabilityContractRefs: [] },
+    sourceRevision: 1,
+  };
+  const desktop = http.createServer((req, res) => {
+    assert.equal(req.url, '/v1/web/status');
+    assert.equal(req.headers.authorization, 'Bearer ' + 'a'.repeat(64));
+    req.resume();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(ownerStatus));
+  });
+  await new Promise(resolve => desktop.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => desktop.close(resolve)));
+  const { descriptorPath } = writePresenceFile(root, `http://127.0.0.1:${desktop.address().port}`);
+  t.mock.property(process, 'env', { ...process.env, NODE_ENV: 'development',
+    NIMI_WEB_LOCAL_DEV: '1', NIMI_WEB_LOCAL_DEV_RUN_ID: 'dev-run-node',
+    NIMI_WEB_LOCAL_DEV_REGISTRATION_HANDLE: 'b'.repeat(64), NIMI_WEB_LOCAL_DEV_PRESENCE_PATH: descriptorPath,
+  });
+
+  await t.test('Connect/Express-style static rendering retains its product route without receiving session cookies', async (t) => {
+    let middleware;
+    const server = http.createServer((req, res) => middleware(req, res, () => {
+      assert.equal(req.headers.cookie, undefined);
+      assert.equal(req.headersDistinct.cookie, undefined);
+      assert.equal(req.rawHeaders.some((name, i) => i % 2 === 0 && name.toLowerCase() === 'cookie'), false);
+      res.end(`workspace:${req.url}`);
+    }));
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const port = server.address().port;
+    const { site } = readLocalWebDevelopment(manifest, { root, port });
+    process.env.NIMI_WEB_LOCAL_DEV_ORIGIN = site.origin;
+    process.env.NIMI_WEB_LOCAL_DEV_PORT = String(port);
+    const dev = await createNimiLocalWebDevServer({ root });
+    middleware = dev.middleware;
+    assert.equal(dev.host, '127.0.0.1');
+    assert.equal(dev.port, port);
+    assert.deepEqual(dev.config, readLocalWebDevelopment(manifest, { root, port }).config);
+    const page = await httpRequest({ port, path: '/workspace', headers: { Host: site.host, Cookie: 'nimi_dev_rc=not-for-renderer' } });
+    assert.equal(page.text, 'workspace:/workspace');
+    assert.equal((await httpRequest({ port, path: '/workspace', headers: { Host: 'foreign.example' } })).status, 421);
+    assert.equal((await httpRequest({ port, path: '/.env', headers: { Host: site.host } })).status, 403);
+  });
+
+  await t.test('a native Node listener for Next delegates pages and keeps coordination on the managed origin', async (t) => {
+    let dev;
+    const handle = async (req, res) => {
+      if (req.url === '/failed-page') throw new Error('Page render failed');
+      if (req.url === '/failed-stream') {
+        await new Promise(resolve => res.write('partial page', resolve));
+        throw new Error('Page render interrupted');
+      }
+      res.end(`next:${req.url}`);
+    };
+    const server = http.createServer((req, res) => dev.middleware(req, res, () => handle(req, res)));
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const port = server.address().port;
+    const { site } = readLocalWebDevelopment(manifest, { root, port });
+    process.env.NIMI_WEB_LOCAL_DEV_ORIGIN = site.origin;
+    process.env.NIMI_WEB_LOCAL_DEV_PORT = String(port);
+    dev = await createNimiLocalWebDevServer({ root });
+    const headers = { Host: site.host, 'Sec-Fetch-Site': 'same-origin' };
+    assert.equal((await httpRequest({ port, path: '/diagram/1', headers })).text, 'next:/diagram/1');
+    assert.equal((await httpRequest({ port, path: '/failed-page', headers })).status, 500);
+    await assert.rejects(httpRequest({ port, path: '/failed-stream', headers, signal: AbortSignal.timeout(2_000) }),
+      { code: 'ECONNRESET' });
+    assert.equal((await httpRequest({ port, path: '/api/app-private', headers })).status, 404);
+    const cold = await httpRequest({ port, path: '/api/runtime-access/browser/v1/context', headers });
+    assert.equal(cold.status, 401);
+    assert.deepEqual(cold.json(), { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
+    assert.equal((await httpRequest({ port, path: '/api/runtime-access/browser/v1/context',
+      headers: { ...headers, 'X-Nimi-Optional-Context': '1' } })).status, 204);
+  });
+
+  ownerStatus.app.appId = 'nimi.other';
+  await assert.rejects(createNimiLocalWebDevServer({ root }), /Nimi Home must supervise/);
+  process.env.NIMI_WEB_LOCAL_DEV_ORIGIN = 'http://other.localhost:4700';
+  await assert.rejects(createNimiLocalWebDevServer({ root }), /does not match/);
+  process.env.NODE_ENV = 'production';
+  await assert.rejects(createNimiLocalWebDevServer({ root }), /nimi-app dev/);
+  process.env.NODE_ENV = 'development';
+  delete process.env.NIMI_WEB_LOCAL_DEV_RUN_ID;
+  await assert.rejects(createNimiLocalWebDevServer({ root }), /nimi-app dev/);
 });
 
 test('nimiWebViteConfig async configureServer dynamically loads web-local-dev.mjs and serves live HTTP loopback routes', async (t) => {

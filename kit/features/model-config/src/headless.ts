@@ -3,11 +3,21 @@ export type {
   ModelConfigCapabilityPosture,
   ModelConfigCapabilitySection,
   ModelConfigCopy,
+  ModelConfigCurrentMachineLocalActionCopy,
   ModelConfigEffectiveSelectionProjection,
   ModelConfigFormattedError,
+  ModelConfigListOptions,
   ModelConfigOverwrite,
   ModelConfigOwnerContext,
 } from './types.js';
+export {
+  ModelConfigCurrentMachineLocalActionError,
+  runModelConfigCurrentMachineLocalAction,
+  type ModelConfigCurrentMachineLocalActionErrorCode,
+  type ModelConfigCurrentMachineLocalActionInput,
+  type ModelConfigCurrentMachineLocalActionResult,
+} from './current-machine-local-action.js';
+export { resolveModelConfigCurrentMachineLocalActionCopy } from './current-machine-local-action-copy.js';
 export {
   modelConfigCapabilityFallbackLabel,
   modelConfigCapabilityPosture,

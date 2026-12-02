@@ -30,3 +30,26 @@ test('same-named permission rows expose their distinct connection references wit
   dom.window.close();
 });
 
+test('same-name development grants distinguish the Web and Electron registrations by their exact references', async () => {
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const { IntegrationPermissionsView } = await import('../src/shell/renderer/features/integrations/integration-permissions-view.js');
+  const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.js');
+  await initI18n();
+  await changeLocale('en');
+  (globalThis as { React?: typeof React }).React = React;
+  const consumers = ['desktop-ref', 'web-ref', 'unknown-ref'].map(consumerRef => ({
+    consumerRef, appId: 'same.app', displayName: 'Same app', sourceKind: 'development',
+  }));
+  const snapshot = {
+    targets: [], consumers, calls: [], developmentConsumerShells: { 'web-ref': 'web', 'desktop-ref': 'electron' },
+    permissions: consumers.map(consumer => ({ consumerRef: consumer.consumerRef, targetRef: 'target-ref', operations: ['read'], consumer })),
+  } as React.ComponentProps<typeof IntegrationPermissionsView>['snapshot'];
+  const html = renderToStaticMarkup(<IntegrationPermissionsView snapshot={snapshot} all busy={false} onAdd={() => {}} onEdit={() => {}} onRevoke={() => {}} />);
+  const dom = new JSDOM(html);
+  const rows = [...dom.window.document.querySelectorAll('tbody tr')];
+  for (const [ref, label] of [['web-ref', 'Web development app'], ['desktop-ref', 'Desktop development app (Electron)'], ['unknown-ref', 'Development app']]) {
+    assert.ok(rows.find(row => row.querySelector('details')?.textContent?.includes(ref))?.textContent?.includes(label));
+  }
+  dom.window.close();
+});
+

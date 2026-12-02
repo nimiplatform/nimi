@@ -47,6 +47,7 @@ test('hosted Web exchanges full verified context without a JS token and pins est
   const restored = await restoreRuntimeClientSession(f.options, f.identity.accountId);
   assert.ok(restored);
   assert.deepEqual(restored.identity, f.identity);
+  assert.equal(new Headers(f.requests.at(-1)?.init.headers).has('x-nimi-optional-context'), false);
   assert.deepEqual(restored.initialContext, f.context);
   assert.deepEqual(await restored.read(), f.context);
   await restored.createConnection('offer', 'binding');
@@ -316,7 +317,16 @@ test('localDev allows http loopback origins and callbacks only when opted in and
     exchanged.detach();
     const restored = await restoreRuntimeClientSession(localOptions, f.identity.accountId);
     assert.ok(restored);
+    assert.equal(new Headers(f.requests.at(-1)?.init.headers).get('x-nimi-optional-context'), '1');
     await restored.end();
+    assert.equal(new Headers(f.requests.at(-1)?.init.headers).has('x-nimi-optional-context'), false);
+
+    f.respond(async () => new Response(null, { status: 204 }));
+    assert.equal(await restoreRuntimeClientSession(localOptions), null);
+    f.respond(async () => Response.json({ reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' }, { status: 401 }));
+    assert.equal(await restoreRuntimeClientSession(localOptions), null);
+    f.respond(async () => Response.json({ reasonCode: 'REALM_UNAVAILABLE' }, { status: 503 }));
+    await assert.rejects(restoreRuntimeClientSession(localOptions), { reasonCode: 'REALM_UNAVAILABLE' });
 
     // Non-localDev rejects http loopback even on a loopback page.
     await assert.rejects(prepareRuntimeClientLogin({ ...localOptions, localDev: false }), { reasonCode: 'RUNTIME_CLIENT_INPUT_INVALID' });

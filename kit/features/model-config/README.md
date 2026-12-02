@@ -32,9 +32,30 @@ If a reloaded intent has a missing or inconsistent exact target identity, it rem
 
 `AppModelConfigSurface` binds the editor to the connected Kit App session supplied by its host. It reads the current App AIConfig on entry and focus, lists options on that same scope, submits the revision-checked edit and refreshes the effective selection. The App owns navigation, account controls and the optional Home handoff.
 
+Pass `allowedRoutes={['local']}` to offer only models on this device. Opening the editor preserves saved records. If a record contains a source outside the allowed routes, the user can change its routes or create an empty record. Copying the record’s settings or making it the default requires compatible routes. The App’s inference requests must also enforce its routing policy.
+
 ### Current-Machine Local Action
 
-The Kit-owned current-machine Local action is constructed from the surface's explicit `CapabilityContracts`, observed whole-owner configuration, opaque revision, options reader, and whole-owner overwrite manager. It remains unmounted until the single active product cutover and enforces the following invariants:
+The React surface provides this action when the owner supports Local and its configuration has been read. Other renderers can import `runModelConfigCurrentMachineLocalAction` and `resolveModelConfigCurrentMachineLocalActionCopy` from `@nimiplatform/kit/features/model-config/headless`. The copy resolver supplies the same English and Chinese action labels and outcome messages.
+
+For an App with `runtime.consume`, use the connected App session’s own AIConfig manager. Pass the complete snapshot returned by `get` for the record the user is editing, together with the App’s explicit capability contracts. In this example, `currentSnapshot` is the snapshot currently displayed by the editor.
+
+```ts
+const snapshot = currentSnapshot;
+const manager = scope.client.aiConfig;
+const result = await runModelConfigCurrentMachineLocalAction({
+  capabilityContracts,
+  capabilities: snapshot.config?.capabilities ?? [],
+  revision: snapshot.revision,
+  listOptions: (query) => manager.listOptions(query),
+  onOverwrite: (input) => manager.overwrite(snapshot.record
+    ? { ...input, record: { action: 'save', configRef: snapshot.record.configRef } }
+    : input),
+  isCurrent: () => !scope.signal.aborted && currentSnapshot === snapshot,
+});
+```
+
+On `committed`, refresh the owner snapshot and effective selection. On `conflict`, retain `result.draftCapabilities` and present the returned current config and revision for review. `no-selection` and `no-change` complete without a write.
 
 - Reads the current Local selection for every explicit contract exactly once.
 - Withholds all mutations if any projection is unavailable or invalid.

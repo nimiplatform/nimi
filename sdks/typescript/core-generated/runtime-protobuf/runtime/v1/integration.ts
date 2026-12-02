@@ -529,6 +529,15 @@ export interface GetIntegrationManagementResponse {
      * @generated from protobuf field: repeated nimi.runtime.v1.IntegrationCall calls = 4
      */
     calls: IntegrationCall[];
+    /**
+     * Display only, keyed by the exact consumer_ref. Present only for known
+     * development registrations with a recognized shell ("web" or "electron").
+     *
+     * @generated from protobuf field: map<string, string> development_consumer_shells = 5
+     */
+    developmentConsumerShells: {
+        [key: string]: string;
+    };
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.PutIntegrationConnectionRequest
@@ -2653,7 +2662,8 @@ class GetIntegrationManagementResponse$Type extends MessageType<GetIntegrationMa
             { no: 1, name: "targets", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => IntegrationTarget },
             { no: 2, name: "permissions", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => IntegrationPermission },
             { no: 3, name: "consumers", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => IntegrationConsumer },
-            { no: 4, name: "calls", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => IntegrationCall }
+            { no: 4, name: "calls", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => IntegrationCall },
+            { no: 5, name: "development_consumer_shells", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } }
         ]);
     }
     create(value?: PartialMessage<GetIntegrationManagementResponse>): GetIntegrationManagementResponse {
@@ -2662,6 +2672,7 @@ class GetIntegrationManagementResponse$Type extends MessageType<GetIntegrationMa
         message.permissions = [];
         message.consumers = [];
         message.calls = [];
+        message.developmentConsumerShells = {};
         if (value !== undefined)
             reflectionMergePartial<GetIntegrationManagementResponse>(this, message, value);
         return message;
@@ -2683,6 +2694,9 @@ class GetIntegrationManagementResponse$Type extends MessageType<GetIntegrationMa
                 case /* repeated nimi.runtime.v1.IntegrationCall calls */ 4:
                     message.calls.push(IntegrationCall.internalBinaryRead(reader, reader.uint32(), options));
                     break;
+                case /* map<string, string> development_consumer_shells */ 5:
+                    this.binaryReadMap5(message.developmentConsumerShells, reader, options);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -2693,6 +2707,22 @@ class GetIntegrationManagementResponse$Type extends MessageType<GetIntegrationMa
             }
         }
         return message;
+    }
+    private binaryReadMap5(map: GetIntegrationManagementResponse["developmentConsumerShells"], reader: IBinaryReader, options: BinaryReadOptions): void {
+        let len = reader.uint32(), end = reader.pos + len, key: keyof GetIntegrationManagementResponse["developmentConsumerShells"] | undefined, val: GetIntegrationManagementResponse["developmentConsumerShells"][any] | undefined;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case 1:
+                    key = reader.string();
+                    break;
+                case 2:
+                    val = reader.string();
+                    break;
+                default: throw new globalThis.Error("unknown map entry field for nimi.runtime.v1.GetIntegrationManagementResponse.development_consumer_shells");
+            }
+        }
+        map[key ?? ""] = val ?? "";
     }
     internalBinaryWrite(message: GetIntegrationManagementResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
         /* repeated nimi.runtime.v1.IntegrationTarget targets = 1; */
@@ -2707,6 +2737,9 @@ class GetIntegrationManagementResponse$Type extends MessageType<GetIntegrationMa
         /* repeated nimi.runtime.v1.IntegrationCall calls = 4; */
         for (let i = 0; i < message.calls.length; i++)
             IntegrationCall.internalBinaryWrite(message.calls[i], writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* map<string, string> development_consumer_shells = 5; */
+        for (let k of globalThis.Object.keys(message.developmentConsumerShells))
+            writer.tag(5, WireType.LengthDelimited).fork().tag(1, WireType.LengthDelimited).string(k).tag(2, WireType.LengthDelimited).string(message.developmentConsumerShells[k]).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

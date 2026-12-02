@@ -196,7 +196,7 @@ export async function restoreRuntimeClientSession(options: RuntimeClientLoginOpt
   if (options.credentialMode !== 'same-origin-cookie') throw invalidLogin();
   const owner = options.currentUserContext();
   if (!owner) throw contextChanged();
-  const { api: discovery } = await loadClient(options, { mode: 'cookie' });
+  const { api: discovery } = await loadClient(options, { mode: 'cookie', discovery: true });
   let context: RuntimeClientContextDto;
   try { context = await discovery.getRuntimeClientContext({ path: {} }); }
   catch (error) {
@@ -350,7 +350,7 @@ class CurrentRuntimeClientSession implements RuntimeClientSession {
   }
 }
 
-type Credential = { mode: 'cookie'; expectedContextId?: string } | { mode: 'bearer'; token: string };
+type Credential = { mode: 'cookie'; expectedContextId?: string; discovery?: true } | { mode: 'bearer'; token: string };
 async function loadClient(options: Pick<RuntimeClientLoginOptions, 'realmBaseUrl' | 'redirectUri' | 'fetch' | 'localDev'>, credential?: Credential) {
   const allowLocalDev = allowLocalDevLoopback(options);
   const baseUrl = trustedOrigin(options.realmBaseUrl, allowLocalDev);
@@ -365,17 +365,25 @@ async function loadClient(options: Pick<RuntimeClientLoginOptions, 'realmBaseUrl
     import('./fetch-transport.js'),
   ]);
   const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const optionalLocalContext = cookie && credential.discovery && allowLocalDev && isLocalDevLoopbackUrl(new URL(baseUrl));
   const transport = createRealmFetchTransport({ baseUrl,
-    fetch: (input, init) => {
+    fetch: async (input, init) => {
       if (!cookie) return fetchImpl(input, { ...init, redirect: 'error', credentials: 'omit' });
       const url = new URL(String(input));
       const prefix = '/api/runtime-access/';
       if (url.origin !== baseUrl || !url.pathname.startsWith(prefix)) throw invalidLogin();
       url.pathname = prefix + 'browser/v1/' + url.pathname.slice(prefix.length);
-      return fetchImpl(url, { ...init, mode: 'same-origin', redirect: 'error', credentials: 'same-origin', cache: 'no-store' });
+      const response = await fetchImpl(url, { ...init, mode: 'same-origin', redirect: 'error', credentials: 'same-origin', cache: 'no-store' });
+      // Local discovery alone can confirm absence before a DTO exists. All present
+      // contexts still pass the same Realm decoder and identity/source checks.
+      if (optionalLocalContext && response.status === 204) {
+        throw createNimiError({ message: 'No local Web session cookie was supplied.', reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID', source: 'sdk' });
+      }
+      return response;
     },
     ...(credential?.mode === 'bearer' ? { headers: { authorization: `Bearer ${credential.token}` } }
-      : credential?.expectedContextId ? { headers: { 'X-Nimi-Expected-Context-Id': credential.expectedContextId } } : {}),
+      : credential?.expectedContextId ? { headers: { 'X-Nimi-Expected-Context-Id': credential.expectedContextId } }
+      : optionalLocalContext ? { headers: { 'X-Nimi-Optional-Context': '1' } } : {}),
   });
   return { transport, api: new RealmTypedClient(new CoreClient({ transport })) };
 }

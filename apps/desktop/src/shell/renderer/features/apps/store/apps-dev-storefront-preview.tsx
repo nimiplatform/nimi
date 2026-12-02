@@ -27,10 +27,12 @@ export function DevelopmentStorefrontPage({
   preview,
   language,
   onBack,
+  backLabel,
 }: {
   preview: LocalDevelopmentStorefrontPreview;
   language: string;
   onBack: () => void;
+  backLabel?: string;
 }) {
   const { t } = useTranslation();
   const matchedLocale = resolvePreviewLocaleKey(preview.locales, language, preview.default_locale);
@@ -45,7 +47,7 @@ export function DevelopmentStorefrontPage({
       <div style={{ '--sf-accent': preview.accent_color } as CSSProperties}>
       <button type="button" className="sf-back" onClick={onBack}>
         <ArrowLeft size={16} aria-hidden="true" />
-        {t('Apps.storefront.devPreviewBack')}
+        {backLabel ?? t('Apps.storefront.devPreviewBack')}
       </button>
       <h1>{t('Apps.storefront.devPreviewTitle')}</h1>
       {missingIntroductions.length > 0 && (

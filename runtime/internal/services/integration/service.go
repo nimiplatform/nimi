@@ -50,7 +50,10 @@ type Revalidator interface {
 	CommitLocalAppIngress(context.Context, localappop.Ingress, func(context.Context) error) error
 	CommitLocalAppProviderCompletion(context.Context, context.Context, func(context.Context, context.Context) error) error
 }
-type Consumer struct{ Subject, AppID, DisplayName, SourceKind string }
+type Consumer struct {
+	Subject, AppID, DisplayName, SourceKind string
+	DevelopmentShell                        runtimev1.LocalDevelopmentShellKind
+}
 type Registrations interface {
 	Consumers(context.Context) ([]Consumer, error)
 	// DescribeConsumer is display-only and may describe an ineligible subject.

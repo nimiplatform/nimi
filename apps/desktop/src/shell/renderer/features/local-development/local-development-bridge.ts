@@ -235,6 +235,10 @@ export async function readLocalDevelopmentProjectStorefront(
   return record.storefront as LocalDevelopmentProjectStorefront;
 }
 
+export async function closeWebStorefrontPreview(selector: string): Promise<void> {
+  await invokeChecked('local_development_web_storefront_close', { payload: { selector: requireSelector(selector) } }, () => undefined);
+}
+
 export async function readLocalDevelopmentProjectReadme(
   selector: string,
 ): Promise<LocalDevelopmentProjectReadme> {
