@@ -6,7 +6,7 @@
  *   config/runtime-provider-capabilities.yaml
  *     sha256: ddbfe258d9b7a1f6bf06376132ab6b5aeb5d21d3b6ec1ae8949503b871bb3b55
  *   runtime/catalog/providers/local.yaml
- *     sha256: f916c586c88cfd9b344dc0a048120c4d2b72543658ac131184c71264f0eae129
+ *     sha256: 3942a967a40c3808abb8c1bb1b0c010aaca11df93f654f51c0ced454edc8bbf7
  * Generator: apps/web/scripts/generate-landing-data.mjs
  * DO NOT EDIT MANUALLY. Re-run generator (`pnpm prebuild` or
  * `node scripts/generate-landing-data.mjs` from apps/web/) to refresh.

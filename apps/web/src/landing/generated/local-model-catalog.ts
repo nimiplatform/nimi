@@ -1,7 +1,7 @@
 /**
  * @generated
  * Source: runtime/catalog/providers/local.yaml
- *   sha256: f916c586c88cfd9b344dc0a048120c4d2b72543658ac131184c71264f0eae129
+ *   sha256: 3942a967a40c3808abb8c1bb1b0c010aaca11df93f654f51c0ced454edc8bbf7
  * Generator: apps/web/scripts/generate-landing-data.mjs
  * DO NOT EDIT MANUALLY. Re-run generator (`pnpm prebuild` or
  * `node scripts/generate-landing-data.mjs` from apps/web/) to refresh.
@@ -74,6 +74,12 @@ export const LOCAL_MODEL_CATALOG: Readonly<Record<string, readonly LocalCapabili
     {"id":"seed-vc.v1-svc.audio-cpp.v1","label":"Seed-VC","byo":true},
     {"id":"vevo2-audio-cpp-local","label":"VeVo2"},
   ],
+  "document.layout": [
+    {"id":"asset-document-docstructbench","label":"Document layout"},
+  ],
+  "document.ocr": [
+    {"id":"asset-document-tesseract","label":"Document optical character recognition"},
+  ],
   "image.face_swap": [
     {"id":"insightface.image-face-swap.v1","label":"InsightFace","byo":true},
     {"id":"hyperswap-1a.image-face-swap.v1","label":"HyperSwap 1a","byo":true},
@@ -131,6 +137,9 @@ export const LOCAL_MODEL_CATALOG: Readonly<Record<string, readonly LocalCapabili
     {"id":"domyn-edge-sft-local","label":"Domyn-Edge-SFT"},
     {"id":"raon-1-mini-preview-local","label":"Raon-1-mini-preview"},
     {"id":"gemma-4-12b-unified-local","label":"Gemma 4 12B Unified"},
+  ],
+  "text.rerank": [
+    {"id":"bge-reranker-v2-m3-gguf-local","label":"BGE multilingual document reranking"},
   ],
   "video.face_swap": [
     {"id":"insightface.video-face-swap.v1","label":"InsightFace","byo":true},
