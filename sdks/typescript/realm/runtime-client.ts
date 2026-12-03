@@ -268,6 +268,7 @@ class CurrentRuntimeClientSession implements RuntimeClientSession {
   #closed = false;
   #revoked = false;
   #ending?: Promise<void>;
+  #watchingLocalContext = false;
 
   constructor(options: RuntimeClientLoginOptions, owner: string, token: RuntimeClientIdentity, api: RealmTypedClient,
     initialContext?: RuntimeClientContextDto) {
@@ -276,6 +277,41 @@ class CurrentRuntimeClientSession implements RuntimeClientSession {
       displayName: token.displayName, appId: token.appId, clientId: token.clientId, contextId: token.contextId, expiresAt: token.expiresAt });
     if (initialContext) this.initialContext = Object.freeze({ ...initialContext });
     this.#api = api;
+    if (initialContext) this.#watchLocalContext();
+  }
+
+  #watchLocalContext(): void {
+    if (!this.active || this.#watchingLocalContext || this.#options.credentialMode !== 'same-origin-cookie'
+      || !allowLocalDevLoopback(this.#options) || !isLocalDevLoopbackUrl(new URL(this.#options.realmBaseUrl))) return;
+    this.#watchingLocalContext = true;
+    // Share one pending HTTP/1 request per context across tabs. Per-tab long
+    // polls can otherwise exhaust the browser's connections to the dev origin.
+    const key = `nimi.local-dev.context-end.${this.identity.contextId}`;
+    const locks = typeof window !== 'undefined' && typeof BroadcastChannel === 'function' ? navigator.locks : undefined;
+    const channel = locks ? new BroadcastChannel(key) : undefined;
+    if (channel) channel.onmessage = event => { if (event.data === this.identity.contextId) this.detach(); };
+    const page = new AbortController();
+    const hide = () => page.abort();
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', hide, { once: true });
+    const signal = AbortSignal.any([this.#abort.signal, page.signal]);
+    const watch = async () => {
+      try {
+        await this.#request(() => this.#api.getRuntimeClientContext({ path: {} }, {
+          metadata: { 'X-Nimi-Local-Dev-Watch': 'context-end' }, signal,
+        }));
+      } catch (error) {
+        const { reasonCode } = extractNimiErrorFields(error);
+        if (reasonCode === 'RUNTIME_CLIENT_CONTEXT_INVALID' || reasonCode === 'RUNTIME_CLIENT_CONTEXT_MISMATCH') {
+          channel?.postMessage(this.identity.contextId);
+        }
+        // Network loss leaves the context active. A verified read rearms it.
+      }
+    };
+    void (locks ? locks.request(key, { signal }, watch) : watch()).catch(() => {}).finally(() => {
+      if (typeof window !== 'undefined') window.removeEventListener('pagehide', hide);
+      channel?.close();
+      this.#watchingLocalContext = false;
+    });
   }
 
   get closed(): boolean { return this.#closed; }
@@ -311,6 +347,7 @@ class CurrentRuntimeClientSession implements RuntimeClientSession {
       || (this.#options.credentialMode === 'same-origin-cookie' && !matchesWebSource(this.#options, result))) {
       await this.end().catch(() => undefined); throw contextChanged();
     }
+    this.#watchLocalContext();
     return result;
   }
 

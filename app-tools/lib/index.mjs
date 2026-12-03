@@ -300,6 +300,7 @@ export async function runAppDevelopment(cwd, options = {}) {
   delete environment.NIMI_WEB_LOCAL_DEV;
   delete environment.NIMI_WEB_LOCAL_DEV_PORT;
   delete environment.NIMI_WEB_LOCAL_DEV_RUN_ID;
+  delete environment.NIMI_WEB_LOCAL_DEV_NOTICE_TOKEN;
   delete environment.NIMI_WEB_LOCAL_DEV_REGISTRATION_HANDLE;
   delete environment.NIMI_WEB_LOCAL_DEV_APP_META;
   delete environment.NIMI_WEB_LOCAL_DEV_PRESENCE_PATH;

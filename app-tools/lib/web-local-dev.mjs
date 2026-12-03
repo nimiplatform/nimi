@@ -3,6 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { once } from 'node:events';
+import { finished } from 'node:stream/promises';
 import { realpathSync } from 'node:fs';
 import { lstat, readFile } from 'node:fs/promises';
 import net from 'node:net';
@@ -24,6 +25,7 @@ const MAX_JSON_BODY_BYTES = 256 * 1024;
 const MAX_FORM_BODY_BYTES = 8 * 1024;
 
 const BROWSER_PREFIX = '/api/runtime-access/browser/v1/';
+const LOCAL_CONTEXT_END_PATH = '/_nimi/local-web/context-end';
 const DEV_COOKIE_NAME = 'nimi_dev_rc';
 const DEV_CLEAR_COOKIE =
   `${DEV_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
@@ -456,12 +458,14 @@ export async function runLocalWebDevelopment({ root, manifest, pkg, options = {}
     ].join('\n'),
   );
 
+  const noticeToken = randomBytes(32).toString('base64url');
   const childEnv = {
     ...(options.env ?? process.env),
     NIMI_WEB_LOCAL_DEV: '1',
     NIMI_WEB_LOCAL_DEV_ORIGIN: localWeb.site.origin,
     NIMI_WEB_LOCAL_DEV_PORT: String(localWeb.port),
     NIMI_WEB_LOCAL_DEV_RUN_ID: started.runId,
+    NIMI_WEB_LOCAL_DEV_NOTICE_TOKEN: noticeToken,
     NIMI_WEB_LOCAL_DEV_REGISTRATION_HANDLE: started.registrationHandle,
     NIMI_WEB_LOCAL_DEV_APP_META: JSON.stringify({
       app: started.app,
@@ -496,6 +500,21 @@ export async function runLocalWebDevelopment({ root, manifest, pkg, options = {}
   };
 
   let checking = false;
+  let observedAccount = started.account;
+  async function notifyEndedContexts(account) {
+    // The launcher and middleware live in different processes. Wait until the
+    // middleware has flushed the active pages' responses before stopping it.
+    try {
+      const reply = await fetch(new URL(LOCAL_CONTEXT_END_PATH, localWeb.official.origin), {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(DEFAULT_BRIDGE_TIMEOUT_MS),
+        headers: { authorization: `Bearer ${noticeToken}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ runId: started.runId, account: account
+          ? { accountId: account.accountId, accountGeneration: account.accountGeneration } : null }),
+      });
+      await reply.body?.cancel();
+      return reply.status === 204;
+    } catch { return false; } // The renderer may already have exited.
+  }
   const heartbeat = async () => {
     if (checking || stopping) return;
     checking = true;
@@ -505,7 +524,14 @@ export async function runLocalWebDevelopment({ root, manifest, pkg, options = {}
         output.write(status.reasonCode === 'local-development-run-stopped'
           ? '[nimi-app] Nimi Home stopped this Web run. Stopping the development server.\n'
           : '[nimi-app] Developer Mode was disabled in Nimi Home. Stopping the development server.\n');
+        await notifyEndedContexts(null);
         handleTermination();
+      } else if (status.active && (status.account || status.reasonCode === 'local-development-account-required')) {
+        if (observedAccount && (observedAccount.accountId !== status.account?.accountId
+          || observedAccount.accountGeneration !== status.account?.accountGeneration)) {
+          if (!await notifyEndedContexts(observedAccount)) return;
+        }
+        observedAccount = status.account;
       }
     } catch {
       // Keep the launcher alive while Home restarts or a status request times out.
@@ -785,6 +811,43 @@ export function createLocalWebDevMiddleware({
   const authCodes = new Map();
   const contexts = new Map();
   let latestContextId = null;
+  let runEnded = false;
+
+  async function invalidateContext(session) {
+    contexts.delete(session.contextId);
+    if (latestContextId === session.contextId) latestContextId = null;
+    const waiters = [...session.waiters];
+    session.waiters.clear();
+    await Promise.allSettled(waiters.map(async (res) => {
+      const flushed = finished(res, { cleanup: true });
+      writeJson(res, 401, { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
+      await flushed;
+    }));
+  }
+
+  async function handleLauncherNotice(req, res) {
+    const token = env.NIMI_WEB_LOCAL_DEV_NOTICE_TOKEN;
+    if (req.method !== 'POST' || req.headers.origin || req.headers['sec-fetch-site'] || !token
+      || !timingSafeEqualsText(req.headers.authorization ?? '', `Bearer ${token}`)) {
+      writeJson(res, 403, { reasonCode: 'FORBIDDEN' });
+      return;
+    }
+    let notice;
+    try { notice = JSON.parse((await readBodyBuffer(req, MAX_FORM_BODY_BYTES)).toString('utf8')); } catch { /* Reject below. */ }
+    if (!isPlainObject(notice) || notice.runId !== runId || !runId
+      || (notice.account !== null && (!isPlainObject(notice.account)
+        || typeof notice.account.accountId !== 'string' || !notice.account.accountId
+        || typeof notice.account.accountGeneration !== 'string' || !notice.account.accountGeneration))) {
+      writeJson(res, 400, { reasonCode: 'RUNTIME_CLIENT_INPUT_INVALID' });
+      return;
+    }
+    if (notice.account === null) runEnded = true;
+    await Promise.all([...contexts.values()].filter(session => runEnded || (
+      session.accountId === notice.account.accountId && session.accountGeneration === notice.account.accountGeneration
+    )).map(invalidateContext));
+    res.writeHead(204, { 'Cache-Control': 'no-store' });
+    res.end();
+  }
 
   function pruneExpired() {
     const t = now();
@@ -1035,8 +1098,7 @@ export function createLocalWebDevMiddleware({
       const result = await bridgeClient.disconnectWebPeers({ runId, connectionIds });
       if (!result.ok && result.reasonCode !== 'local-development-desktop-not-running') return false;
     }
-    contexts.delete(session.contextId);
-    if (latestContextId === session.contextId) latestContextId = null;
+    await invalidateContext(session);
     return true;
   }
 
@@ -1050,6 +1112,7 @@ export function createLocalWebDevMiddleware({
     const method = req.method || 'GET';
     const isToken = method === 'POST' && route === 'token';
     const isContext = method === 'GET' && route === 'context';
+    const watchContext = isContext && req.headers['x-nimi-local-dev-watch'] === 'context-end';
     const isContextEnd = method === 'POST' && route === 'context/end';
     const isCreateConnection = method === 'POST' && route === 'connections';
     const connMatch = method === 'GET' ? /^connections\/([^/]+)$/u.exec(route) : null;
@@ -1107,7 +1170,7 @@ export function createLocalWebDevMiddleware({
       const status = await bridgeClient.getWebStatus(runId);
       updateAppMeta(status);
       if (
-        !status.active
+        runEnded || !status.active
         || !status.developerMode
         || !status.account
         || status.account.accountGeneration !== entry.accountGeneration
@@ -1139,6 +1202,7 @@ export function createLocalWebDevMiddleware({
         ending: false,
         connections: new Map(),
         connectionIds: new Set(),
+        waiters: new Set(),
       };
       contexts.set(session.contextId, session);
       latestContextId = session.contextId;
@@ -1171,7 +1235,7 @@ export function createLocalWebDevMiddleware({
       );
       return;
     }
-    if (expected === null && !isContext) {
+    if (expected === null && (!isContext || watchContext)) {
       writeJson(res, 400, { reasonCode: 'RUNTIME_CLIENT_INPUT_INVALID', message: 'Expected context is required.' });
       return;
     }
@@ -1188,8 +1252,8 @@ export function createLocalWebDevMiddleware({
     );
 
     if (!sessionValid) {
-      if (session && Date.parse(session.expiresAt) <= now()) contexts.delete(session.contextId);
       const shouldClear = isContextEnd || expected === null || latestContextId === current.id;
+      if (session && Date.parse(session.expiresAt) <= now()) await invalidateContext(session);
       writeJson(
         res,
         401,
@@ -1222,15 +1286,14 @@ export function createLocalWebDevMiddleware({
       }
       updateAppMeta(status);
       if (
-        !status.active
+        runEnded || !contexts.has(session.contextId) || !status.active
         || !status.developerMode
         || !status.account
         || status.account.accountGeneration !== session.accountGeneration
         || status.account.accountId !== session.accountId
       ) {
-        contexts.delete(session.contextId);
         const shouldClear = isContext && (expected === null || latestContextId === session.contextId);
-        if (latestContextId === session.contextId) latestContextId = null;
+        await invalidateContext(session);
         writeJson(
           res,
           401,
@@ -1240,6 +1303,13 @@ export function createLocalWebDevMiddleware({
         return;
       }
       session.displayName = status.account.displayName;
+      if (watchContext) {
+        if (!res.destroyed) {
+          session.waiters.add(res);
+          res.once('close', () => session.waiters.delete(res));
+        }
+        return;
+      }
       if (isContext) {
         writeJson(res, 200, buildContextDto(session));
         return;
@@ -1276,7 +1346,7 @@ export function createLocalWebDevMiddleware({
           'local-development-developer-mode-disabled',
           'local-development-account-required',
         ].includes(connected.reasonCode)) {
-          contexts.delete(session.contextId);
+          await invalidateContext(session);
           writeJson(res, 401, { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
           return;
         }
@@ -1362,6 +1432,10 @@ export function createLocalWebDevMiddleware({
       const requestHost = authority.toLowerCase();
 
       if (requestHost === official.host) {
+        if (req.url === LOCAL_CONTEXT_END_PATH) {
+          await handleLauncherNotice(req, res);
+          return;
+        }
         let url;
         try { url = new URL(req.url || '/', official); }
         catch {
