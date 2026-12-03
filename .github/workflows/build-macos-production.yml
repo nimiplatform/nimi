@@ -49,11 +49,12 @@ jobs:
 
   candidate:
     needs: security
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 180
     env:
       SOURCE_SHA: ${{ inputs.source_ref || github.sha }}
       REALM_TARGET: ${{ inputs.prepare_product && 'production' || inputs.realm_target || 'local-acceptance' }}
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       CARGO_BUILD_JOBS: '2'
       NIMI_MACOS_TEAM_ID: RMZJPQQR3X
       NIMI_MACOS_APPLICATION_SIGNING_IDENTITY: 'Developer ID Application: HAO WANG (RMZJPQQR3X)'
@@ -135,6 +136,8 @@ jobs:
           pnpm --filter @nimiplatform/desktop test:unit:rest -- macos-runtime-service.test.ts chat-agent-voice-capture.test.ts runtime-config-loadout-behavior.test.ts
           node --test apps/desktop/test/macos-release-policy.test.mjs apps/desktop/test/macos-release-command.test.mjs
           go -C runtime test ./internal/services/account ./internal/services/localservice -run 'TestProtectedBinaryCustody|TestSearchCatalogModels' -count=1
+      - name: Prepare the Metal compiler for the MLX runner
+        run: xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
       - name: Import signing identities into a temporary Keychain
         env:
           SIGNING_P12_BASE64: ${{ secrets.NIMI_MACOS_SIGNING_P12_BASE64 }}
