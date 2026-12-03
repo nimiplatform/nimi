@@ -268,6 +268,84 @@ test('private-use callbacks use the same PKCE exchange and reject another scheme
   await session.end();
 });
 
+test('a local dev context survives watch transport loss and detaches on its authenticated end', async () => {
+  const f = hostedFixture();
+  const origin = 'http://editor.localhost:4401';
+  const context = { ...f.context, source: { ...f.context.source, origin, redirectUri: origin + '/' } };
+  let watch = Promise.withResolvers<Response>();
+  let started = Promise.withResolvers<void>();
+  const session = await restoreRuntimeClientSession({
+    ...f.options, localDev: true, realmBaseUrl: origin, redirectUri: origin + '/', officialWebBaseUrl: 'http://127.0.0.1:4401',
+    fetch: async (input, init) => {
+      assert.equal(String(input), origin + '/api/runtime-access/browser/v1/context');
+      const headers = new Headers(init?.headers);
+      if (!headers.has('x-nimi-local-dev-watch')) return Response.json(context);
+      assert.equal(headers.get('x-nimi-expected-context-id'), context.contextId);
+      assert.equal(init?.credentials, 'same-origin');
+      started.resolve();
+      return watch.promise;
+    },
+  });
+  assert.ok(session);
+  await started.promise;
+  watch.reject(new TypeError('connection closed'));
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(session.active, true);
+  watch = Promise.withResolvers<Response>();
+  started = Promise.withResolvers<void>();
+  await session.read();
+  await started.promise;
+  const ended = new Promise<void>(resolve => session.signal.addEventListener('abort', () => resolve(), { once: true }));
+  watch.resolve(Response.json({ reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' }, { status: 401 }));
+  await ended;
+  assert.equal(session.active, false);
+});
+
+test('active tabs share the local dev context watch and close the same context together', { timeout: 5000 }, async (t) => {
+  const f = hostedFixture();
+  const origin = 'http://editor.localhost:4401';
+  const context = { ...f.context, source: { ...f.context.source, origin, redirectUri: origin + '/' } };
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() });
+  t.after(() => {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+  });
+  const started = Promise.withResolvers<void>();
+  const notice = Promise.withResolvers<Response>();
+  let watching = 0;
+  const options: RuntimeClientLoginOptions = {
+    ...f.options, localDev: true, realmBaseUrl: origin, redirectUri: origin + '/',
+    fetch: async (_input, init) => {
+      if (!new Headers(init?.headers).has('x-nimi-local-dev-watch')) return Response.json(context);
+      watching++;
+      if (watching === 1) {
+        started.resolve();
+        return notice.promise;
+      }
+      // The next tab can acquire the lock before its broadcast is delivered.
+      // Keep its own request pending so only that broadcast can close the tab.
+      const signal = init?.signal;
+      assert.ok(signal);
+      signal.throwIfAborted();
+      return new Promise<Response>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    },
+  };
+  const [first, second] = await Promise.all([restoreRuntimeClientSession(options), restoreRuntimeClientSession(options)]);
+  assert.ok(first && second);
+  const sessions = [first, second];
+  for (const session of sessions) t.after(() => session.detach());
+  await started.promise;
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(watching, 1);
+  const ended = sessions.map(session => new Promise<void>(resolve => session.signal.addEventListener('abort', () => resolve(), { once: true })));
+  notice.resolve(Response.json({ reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' }, { status: 401 }));
+  await Promise.all(ended);
+  assert.ok(sessions.every(session => !session.active));
+});
+
 test('localDev allows http loopback origins and callbacks only when opted in and fails closed otherwise', async () => {
   for (const redirectUri of ['http://127.0.0.1:4401/', 'http://localhost:4401/', 'http://shijing.localhost:4401/']) {
     assert.equal(isRuntimeClientRedirectUri(redirectUri), false);

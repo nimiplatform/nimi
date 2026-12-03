@@ -493,45 +493,40 @@ export async function runLocalWebDevelopment({ root, manifest, pkg, options = {}
   const handleTermination = () => {
     if (stopping) return;
     stopping = true;
-    termination = terminateRendererTree(child);
+    termination = notifyRenderer({ kind: 'run-ended' }).then(() => terminateRendererTree(child));
     // Observe failures here and propagate them from the awaited cleanup below.
     termination.catch(() => {});
     void stopRunOnce();
   };
 
   let checking = false;
-  let observedAccount = started.account;
-  async function notifyEndedContexts(account) {
+  async function notifyRenderer(notice) {
     // The launcher and middleware live in different processes. Wait until the
     // middleware has flushed the active pages' responses before stopping it.
     try {
       const reply = await fetch(new URL(LOCAL_CONTEXT_END_PATH, localWeb.official.origin), {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(DEFAULT_BRIDGE_TIMEOUT_MS),
         headers: { authorization: `Bearer ${noticeToken}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ runId: started.runId, account: account
-          ? { accountId: account.accountId, accountGeneration: account.accountGeneration } : null }),
+        body: JSON.stringify({ runId: started.runId, ...notice }),
       });
       await reply.body?.cancel();
-      return reply.status === 204;
-    } catch { return false; } // The renderer may already have exited.
+    } catch { /* The renderer may already have exited. */ }
   }
   const heartbeat = async () => {
     if (checking || stopping) return;
     checking = true;
     try {
       const status = await bridge.getWebStatus(started.runId);
-      if (!stopping && ['local-development-run-stopped', 'local-development-developer-mode-disabled'].includes(status.reasonCode)) {
+      if (stopping) return;
+      if (['local-development-run-stopped', 'local-development-developer-mode-disabled'].includes(status.reasonCode)) {
         output.write(status.reasonCode === 'local-development-run-stopped'
           ? '[nimi-app] Nimi Home stopped this Web run. Stopping the development server.\n'
           : '[nimi-app] Developer Mode was disabled in Nimi Home. Stopping the development server.\n');
-        await notifyEndedContexts(null);
         handleTermination();
       } else if (status.active && (status.account || status.reasonCode === 'local-development-account-required')) {
-        if (observedAccount && (observedAccount.accountId !== status.account?.accountId
-          || observedAccount.accountGeneration !== status.account?.accountGeneration)) {
-          if (!await notifyEndedContexts(observedAccount)) return;
-        }
-        observedAccount = status.account;
+        const account = status.account;
+        await notifyRenderer({ kind: 'account-status', account: account
+          ? { accountId: account.accountId, accountGeneration: account.accountGeneration } : null });
       }
     } catch {
       // Keep the launcher alive while Home restarts or a status request times out.
@@ -558,14 +553,25 @@ export async function runLocalWebDevelopment({ root, manifest, pkg, options = {}
       }
       return { runId: started.runId, origin: localWeb.site.origin, port: localWeb.port };
     }
+    const windows = process.platform === 'win32';
     child = spawn(localWeb.command, {
       cwd: root,
       shell: true,
-      detached: process.platform !== 'win32',
-      stdio: 'inherit',
+      // Give Windows a hidden console with piped I/O and POSIX a process group.
+      // Only the launcher should receive the terminal's Ctrl+C.
+      detached: !windows,
+      stdio: windows ? 'pipe' : 'inherit',
       env: childEnv,
       windowsHide: true,
     });
+    child.stdout?.pipe(process.stdout, { end: false });
+    child.stderr?.pipe(process.stderr, { end: false });
+    if (child.stdin) {
+      child.stdin.on('error', error => {
+        if (error.code !== 'EPIPE') child.emit('error', error);
+      });
+      process.stdin.pipe(child.stdin);
+    }
     const [status, signal] = await once(child, 'close');
     if (stopping) {
       return { runId: started.runId, origin: localWeb.site.origin, port: localWeb.port };
@@ -834,17 +840,32 @@ export function createLocalWebDevMiddleware({
     }
     let notice;
     try { notice = JSON.parse((await readBodyBuffer(req, MAX_FORM_BODY_BYTES)).toString('utf8')); } catch { /* Reject below. */ }
+    const account = notice?.account;
+    const accountStatus = notice?.kind === 'account-status' && (account === null || (
+      isPlainObject(account) && typeof account.accountId === 'string' && account.accountId.length > 0
+      && typeof account.accountGeneration === 'string' && account.accountGeneration.length > 0));
     if (!isPlainObject(notice) || notice.runId !== runId || !runId
-      || (notice.account !== null && (!isPlainObject(notice.account)
-        || typeof notice.account.accountId !== 'string' || !notice.account.accountId
-        || typeof notice.account.accountGeneration !== 'string' || !notice.account.accountGeneration))) {
+      || (notice.kind !== 'run-ended' && !accountStatus)) {
       writeJson(res, 400, { reasonCode: 'RUNTIME_CLIENT_INPUT_INVALID' });
       return;
     }
-    if (notice.account === null) runEnded = true;
-    await Promise.all([...contexts.values()].filter(session => runEnded || (
-      session.accountId === notice.account.accountId && session.accountGeneration === notice.account.accountGeneration
-    )).map(invalidateContext));
+    const sessions = [...contexts.values()];
+    if (notice.kind === 'run-ended') {
+      runEnded = true;
+      await Promise.all(sessions.map(invalidateContext));
+    } else {
+      const matchesAccount = (session, current) => session.accountId === current?.accountId
+        && session.accountGeneration === current?.accountGeneration;
+      const candidates = sessions.filter(session => !matchesAccount(session, account));
+      if (candidates.length) {
+        // A newer login can reach the renderer before the launcher's heartbeat.
+        // Check Home after capturing the candidates so a stale notice cannot retire it.
+        const status = await bridgeClient.getWebStatus(runId);
+        if (status.active && (status.account || status.reasonCode === 'local-development-account-required')) {
+          await Promise.all(candidates.filter(session => !matchesAccount(session, status.account)).map(invalidateContext));
+        }
+      }
+    }
     res.writeHead(204, { 'Cache-Control': 'no-store' });
     res.end();
   }

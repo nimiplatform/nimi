@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
@@ -385,7 +385,7 @@ test('local Web dev CLI default starts Desktop run, passes env vars, stops on ex
   );
 });
 
-for (const stopReason of ['local-development-run-stopped', 'local-development-developer-mode-disabled']) {
+for (const stopReason of ['local-development-run-stopped', 'local-development-developer-mode-disabled', 'SIGINT', 'SIGTERM']) {
   test(`CLI keeps the renderer through unavailable heartbeats and releases its port on ${stopReason}`, async (t) => {
     const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'nimi-web-cli-tree-')));
     t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -393,7 +393,13 @@ for (const stopReason of ['local-development-run-stopped', 'local-development-de
     writeFileSync(path.join(root, 'package.json'), JSON.stringify(pkg));
     writeFileSync(path.join(root, 'server.cjs'), [
       "process.on('SIGTERM', () => {});",
-      "require('node:http').createServer((req, res) => res.end('ready')).listen(Number(process.env.NIMI_WEB_LOCAL_DEV_PORT), '127.0.0.1');",
+      "require('node:http').createServer(async (req, res) => {",
+      "  if (req.url === '/' ) return res.end('ready');",
+      "  if (req.url !== '/_nimi/local-web/context-end' || req.headers.authorization !== 'Bearer ' + process.env.NIMI_WEB_LOCAL_DEV_NOTICE_TOKEN) return res.writeHead(403).end();",
+      "  const chunks = []; for await (const chunk of req) chunks.push(chunk);",
+      "  require('node:fs').appendFileSync('notices.jsonl', Buffer.concat(chunks).toString() + '\\n');",
+      "  res.writeHead(204).end();",
+      "}).listen(Number(process.env.NIMI_WEB_LOCAL_DEV_PORT), '127.0.0.1');",
     ].join('\n'));
     const probe = net.createServer();
     await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
@@ -403,17 +409,20 @@ for (const stopReason of ['local-development-run-stopped', 'local-development-de
     let reasonCode = 'local-development-desktop-not-running';
     let heartbeats = 0;
     let output = '';
+    const alice = { accountId: 'alice', accountGeneration: 'gen-1' };
     const bridge = {
-      startWebRun: async () => ({ runId: 'tree', account: { displayName: 'Alice', accountId: 'alice' } }),
+      startWebRun: async () => ({ runId: 'tree', account: { displayName: 'Alice', ...alice } }),
       getWebStatus: async () => {
         heartbeats++;
         if (reasonCode === 'timeout') throw new Error('timeout');
+        if (reasonCode === null) return { active: true, account: alice, reasonCode };
         return { reasonCode };
       },
       stopWebRun: async () => ({ ok: true }),
     };
+    const terminalSignal = stopReason === 'SIGINT' || stopReason === 'SIGTERM';
     const run = runLocalWebDevelopment({ root, manifest, pkg, options: {
-      port, bridge, heartbeatIntervalMs: 30, installSignalHandlers: false, output: { write(chunk) { output += chunk; } },
+      port, bridge, heartbeatIntervalMs: 30, installSignalHandlers: terminalSignal, output: { write(chunk) { output += chunk; } },
     } });
     try {
       const deadline = Date.now() + 12000;
@@ -430,11 +439,22 @@ for (const stopReason of ['local-development-run-stopped', 'local-development-de
         assert.ok(heartbeats > previous);
         assert.equal((await httpRequest({ port })).text, 'ready');
       }
+      // A page can sign in under another account between two identical samples.
+      // Each healthy heartbeat must give the renderer an opportunity to retire it.
+      reasonCode = null;
+      const observed = heartbeats;
+      while (heartbeats < observed + 3 && Date.now() < deadline) await delay(20);
+      assert.ok(heartbeats >= observed + 3);
     } finally {
-      reasonCode = stopReason;
+      if (terminalSignal) process.emit(stopReason);
+      else reasonCode = stopReason;
       await run;
     }
-    assert.match(output, /Stopping the development server/);
+    if (!terminalSignal) assert.match(output, /Stopping the development server/);
+    const notices = readFileSync(path.join(root, 'notices.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    assert.deepEqual(notices.pop(), { runId: 'tree', kind: 'run-ended' });
+    assert.ok(notices.length >= 2);
+    for (const notice of notices) assert.deepEqual(notice, { runId: 'tree', kind: 'account-status', account: alice });
     await assertLocalPortAvailable(port, `http://nimi-tree.localhost:${port}`);
   });
 }
@@ -452,6 +472,7 @@ test('bridge distinguishes missing Home presence from a failed online disconnect
 
 test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, cookie context, pending->answered, context/end vs stop, and accountGeneration mismatch', async (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nimi-local-web-mw-'));
+  const noticeToken = randomBytes(32).toString('base64url');
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const manifest = {
     app_id: 'nimi.shijing',
@@ -541,7 +562,7 @@ test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, coo
             publicDir: server.config?.publicDir,
             localWeb,
             manifest,
-            env: { NIMI_WEB_LOCAL_DEV: '1', NIMI_WEB_LOCAL_DEV_RUN_ID: 'dev-run-live' },
+            env: { NIMI_WEB_LOCAL_DEV: '1', NIMI_WEB_LOCAL_DEV_RUN_ID: 'dev-run-live', NIMI_WEB_LOCAL_DEV_NOTICE_TOKEN: noticeToken },
             bridge: mockBridge,
           }));
         },
@@ -1019,35 +1040,39 @@ test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, coo
   assert.equal(rejectedToken.status, 401);
 
   // Now sign in cleanly as Bob (gen-2), then flip Home to gen-3 -> GET /context returns 401 and clears cookie!
-  const pkceBob = makePkce();
-  const silentBob = await httpRequest({
-    port,
-    path: '/account/connect?' + new URLSearchParams({
-      client_id: localWeb.config.clientId,
-      redirect_uri: localWeb.config.redirectUri,
-      code_challenge: pkceBob.challenge,
-      code_challenge_method: 'S256',
-      state: pkceBob.state,
-      prompt: 'none',
-      expected_account_id: 'acct-bob',
-      source_revision: '2',
-    }).toString(),
-    headers: { Host: officialHost },
-  });
-  const bobCode = new URL(silentBob.headers.location).searchParams.get('code');
-  const bobToken = await httpRequest({
-    port,
-    method: 'POST',
-    path: '/api/runtime-access/browser/v1/token',
-    headers: { Host: siteHost, Origin: siteOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      clientId: localWeb.config.clientId,
-      redirectUri: localWeb.config.redirectUri,
-      authorizationCode: bobCode,
-      codeVerifier: pkceBob.verifier,
-    }),
-  });
-  assert.equal(bobToken.status, 200);
+  async function signInBob() {
+    const pkceBob = makePkce();
+    const silentBob = await httpRequest({
+      port,
+      path: '/account/connect?' + new URLSearchParams({
+        client_id: localWeb.config.clientId,
+        redirect_uri: localWeb.config.redirectUri,
+        code_challenge: pkceBob.challenge,
+        code_challenge_method: 'S256',
+        state: pkceBob.state,
+        prompt: 'none',
+        expected_account_id: 'acct-bob',
+        source_revision: '2',
+      }).toString(),
+      headers: { Host: officialHost },
+    });
+    const bobCode = new URL(silentBob.headers.location).searchParams.get('code');
+    const bobToken = await httpRequest({
+      port,
+      method: 'POST',
+      path: '/api/runtime-access/browser/v1/token',
+      headers: { Host: siteHost, Origin: siteOrigin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clientId: localWeb.config.clientId,
+        redirectUri: localWeb.config.redirectUri,
+        authorizationCode: bobCode,
+        codeVerifier: pkceBob.verifier,
+      }),
+    });
+    assert.equal(bobToken.status, 200);
+    return bobToken;
+  }
+  const bobToken = await signInBob();
   const bobCookie = bobToken.headers['set-cookie'][0].split(';')[0];
 
   bridgeState = {
@@ -1062,6 +1087,40 @@ test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, coo
   assert.equal(invalidated.status, 401);
   assert.deepEqual(invalidated.json(), { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
   assert.match(invalidated.headers['set-cookie'][0], /^nimi_dev_rc=; Path=\/; HttpOnly; SameSite=Strict; Max-Age=0;/);
+
+  const notify = (notice, token = noticeToken, runId = 'dev-run-live') => httpRequest({
+    port, method: 'POST', path: '/_nimi/local-web/context-end',
+    headers: { Host: officialHost, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ runId, ...notice }),
+  });
+  for (const scope of ['account-change', 'sign-out', 'run']) {
+    const token = await signInBob();
+    const headers = { Host: siteHost, 'Sec-Fetch-Site': 'same-origin', Cookie: token.headers['set-cookie'][0].split(';')[0],
+      'X-Nimi-Expected-Context-Id': token.json().contextId };
+    const endpoint = { port, path: '/api/runtime-access/browser/v1/context' };
+    const waiting = httpRequest({ ...endpoint, headers: { ...headers, 'X-Nimi-Local-Dev-Watch': 'context-end' },
+      signal: AbortSignal.timeout(5000) });
+    const runEnded = { kind: 'run-ended' };
+    assert.equal((await notify(runEnded, 'wrong')).status, 403);
+    assert.equal((await notify(runEnded, noticeToken, 'some-other-run')).status, 400);
+    assert.equal((await notify({ kind: 'account-status' })).status, 400);
+    const bob = bridgeState.account;
+    // The launcher sampled an earlier generation before this login reached Home.
+    assert.equal((await notify({ kind: 'account-status', account: { accountId: bob.accountId, accountGeneration: 'gen-2' } })).status, 204);
+    assert.equal((await httpRequest({ ...endpoint, headers })).status, 200);
+    if (scope === 'run') {
+      assert.equal((await notify(runEnded)).status, 204);
+    } else {
+      const account = scope === 'sign-out' ? null : { ...bob, accountGeneration: 'gen-4' };
+      bridgeState = { ...bridgeState, account, reasonCode: account ? null : 'local-development-account-required' };
+      assert.equal((await notify({ kind: 'account-status', account })).status, 204);
+      bridgeState = { ...bridgeState, account: bob, reasonCode: null };
+    }
+    const notice = await waiting;
+    assert.equal(notice.status, 401);
+    assert.deepEqual(notice.json(), { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
+    assert.equal(notice.headers['set-cookie'], undefined);
+  }
 });
 
 test('hard production firewall rejects NIMI_WEB_LOCAL_DEV=1 in release/non-serve builds and never loads web-local-dev.mjs', (t) => {
