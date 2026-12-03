@@ -35,7 +35,7 @@ func testLoopbackWebRTCAPI() *webrtc.API {
 	return webrtc.NewAPI(webrtc.WithSettingEngine(settings))
 }
 
-func testConnectLocalDevWebPeerClient(t *testing.T, ctx context.Context, desktopCtx context.Context, service *Service, handle, runID []byte, origin string) (*runtimev1.ConnectLocalDevelopmentWebPeerResponse, *webrtc.PeerConnection) {
+func testConnectLocalDevWebPeerClient(t *testing.T, ctx context.Context, desktopCtx context.Context, service *Service, remoteSvc *remoteaccess.Service, handle, runID []byte, origin string) (string, *remoteaccess.Peer) {
 	t.Helper()
 	api := testLoopbackWebRTCAPI()
 	pc, err := api.NewPeerConnection(webrtc.Configuration{})
@@ -80,7 +80,21 @@ func testConnectLocalDevWebPeerClient(t *testing.T, ctx context.Context, desktop
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	return resp, pc
+	// Local OnOpen and the server's selected-candidate check run independently.
+	peer := remoteSvc.LocalDevPeerByID(resp.GetConnectionId())
+	if peer == nil {
+		t.Fatal("Web peer disappeared during negotiation")
+	}
+	for !peer.Ready() {
+		select {
+		case <-peer.Done():
+			t.Fatal("Web peer closed before server readiness")
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(time.Millisecond):
+		}
+	}
+	return resp.GetConnectionId(), peer
 }
 
 func newLocalDevWebTestHarness(t *testing.T) (context.Context, *Service, *remoteaccess.Service, *remoteSessionTestAccount, context.Context, string) {
@@ -303,11 +317,7 @@ func TestLocalDevelopmentWebPeerLifecycleAdmissionManagerDenialAndInvalidation(t
 	}
 
 	// Official Remote Access is intentionally disabled & unbound; local Web dev must still work!
-	conn1Resp, _ := testConnectLocalDevWebPeerClient(t, ctx, desktopCtx, service, handleBytes, run1[:], "http://shijing.localhost:4421")
-	peer1 := remoteSvc.LocalDevPeerByID(conn1Resp.GetConnectionId())
-	if peer1 == nil || !peer1.Live() {
-		t.Fatal("expected live Web dev peer after ConnectLocalDevelopmentWebPeer")
-	}
+	connectionID, peer1 := testConnectLocalDevWebPeerClient(t, ctx, desktopCtx, service, remoteSvc, handleBytes, run1[:], "http://shijing.localhost:4421")
 
 	// Tier 3 integration consumer liveness must see the active DevLocal Web peer even before first RPC.
 	if !service.RemoteAppSubjectLive(ctx, registration.RegisteredAppSubject) {
@@ -348,7 +358,7 @@ func TestLocalDevelopmentWebPeerLifecycleAdmissionManagerDenialAndInvalidation(t
 	discResp, err := service.DisconnectLocalDevelopmentWebPeers(desktopCtx, &runtimev1.DisconnectLocalDevelopmentWebPeersRequest{
 		RegistrationHandle: handleBytes,
 		SupervisorRunId:    run1[:],
-		ConnectionIds:      []string{conn1Resp.GetConnectionId()},
+		ConnectionIds:      []string{connectionID},
 	})
 	if err != nil || discResp.GetClosedPeers() != 1 {
 		t.Fatalf("DisconnectLocalDevelopmentWebPeers closed=%d err=%v", discResp.GetClosedPeers(), err)
@@ -364,8 +374,7 @@ func TestLocalDevelopmentWebPeerLifecycleAdmissionManagerDenialAndInvalidation(t
 	}
 
 	// run1 is still alive -> reconnecting a new browser session succeeds!
-	conn2Resp, _ := testConnectLocalDevWebPeerClient(t, ctx, desktopCtx, service, handleBytes, run1[:], "http://shijing.localhost:4421")
-	peer2 := remoteSvc.LocalDevPeerByID(conn2Resp.GetConnectionId())
+	_, peer2 := testConnectLocalDevWebPeerClient(t, ctx, desktopCtx, service, remoteSvc, handleBytes, run1[:], "http://shijing.localhost:4421")
 	writeCtx2, err := service.AuthorizeRemoteAppIngress(ctx, peer2, localappop.IngressStorageJSONWrite)
 	if err != nil {
 		t.Fatalf("reconnected peer2 on still-active run1 failed admission: %v", err)
@@ -406,8 +415,7 @@ func TestLocalDevelopmentWebPeerLifecycleAdmissionManagerDenialAndInvalidation(t
 	}); err != nil {
 		t.Fatal(err)
 	}
-	conn3Resp, _ := testConnectLocalDevWebPeerClient(t, ctx, desktopCtx, service, handleBytes, run2[:], "http://shijing.localhost:4421")
-	peer3 := remoteSvc.LocalDevPeerByID(conn3Resp.GetConnectionId())
+	_, peer3 := testConnectLocalDevWebPeerClient(t, ctx, desktopCtx, service, remoteSvc, handleBytes, run2[:], "http://shijing.localhost:4421")
 	if _, err := service.SetDeveloperMode(desktopCtx, &runtimev1.SetDeveloperModeRequest{Enabled: false}); err != nil {
 		t.Fatal(err)
 	}
@@ -438,8 +446,7 @@ func TestLocalDevelopmentWebPeerLifecycleAdmissionManagerDenialAndInvalidation(t
 	}); err != nil {
 		t.Fatal(err)
 	}
-	conn4Resp, _ := testConnectLocalDevWebPeerClient(t, ctx, desktopCtx, service, handleBytes, run3[:], "http://shijing.localhost:4421")
-	peer4 := remoteSvc.LocalDevPeerByID(conn4Resp.GetConnectionId())
+	_, peer4 := testConnectLocalDevWebPeerClient(t, ctx, desktopCtx, service, remoteSvc, handleBytes, run3[:], "http://shijing.localhost:4421")
 	writeCtx4, err := service.AuthorizeRemoteAppIngress(ctx, peer4, localappop.IngressStorageJSONWrite)
 	if err != nil {
 		t.Fatal(err)
