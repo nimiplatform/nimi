@@ -2296,16 +2296,25 @@ function projectRuntimeTextTurnEvent(event: StreamLocalAppTextTurnEvent): unknow
       return { ...base, type: 'tool-call', itemIndex: event.payload.toolCall.itemIndex, toolCall: toNimiToolCall(event.payload.toolCall.toolCall) };
     case 'delta':
       return { ...base, type: 'delta', text: event.payload.delta.text, itemIndex: event.payload.delta.itemIndex };
-    case 'completed':
+    case 'completed': {
+      const { configuration, finishReason, usage } = event.payload.completed;
       return {
         ...base,
         type: 'completed',
-        finishReason: runtimeFinishReason(event.payload.completed.finishReason),
+        finishReason: runtimeFinishReason(finishReason),
         // Protobuf messages have a generated prototype. Pass their own fields
         // through the same plain-record capture validator as the native carrier.
-        ...(event.payload.completed.configuration ? { configuration: { ...event.payload.completed.configuration } } : {}),
-        ...(event.payload.completed.usage ? { usage: runtimeTokenUsage(event.payload.completed.usage) } : {}),
+        ...(configuration && {
+          configuration: {
+            configRef: configuration.configRef,
+            revision: configuration.revision,
+            ...(configuration.localLoadoutRef !== undefined && { localLoadoutRef: configuration.localLoadoutRef }),
+            ...(configuration.localLoadoutRevision !== undefined && { localLoadoutRevision: configuration.localLoadoutRevision }),
+          },
+        }),
+        ...(usage ? { usage: runtimeTokenUsage(usage) } : {}),
       };
+    }
     case 'failed':
       return {
         ...base,

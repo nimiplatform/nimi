@@ -11,17 +11,20 @@ import {
   ToolChoiceMode,
 } from '../../core-generated/runtime-typed-client.js';
 import {
+  StreamLocalAppTextTurnEvent,
+  type AppTextConfigCapture,
+} from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
+import {
   AiRealtimeAudioCodec,
   AiRealtimeTurnDetectionMode,
   AiRealtimeInteractionMode,
 } from '../../core-generated/runtime-protobuf/runtime/v1/ai_realtime.js';
-import { StreamLocalAppTextTurnEvent, type AppTextConfigCapture } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
 import { createNimiLocalAppAIConsumptionRuntimeClient } from './local-app-runtime-platform-ai.js';
 import { createNimiAiRealtimeRuntimeClient } from './local-app-runtime-platform-direct-ai-realtime.js';
 
 test('formal AI consumption runtime adapter keeps the canonical Local App operation family', async () => {
   let textRequest: unknown;
-  let configuration: AppTextConfigCapture | undefined;
+  let completionCapture: AppTextConfigCapture | undefined;
   let executeRequest: unknown;
   let embeddingSpaceId = 'space-test-1';
   const client = createNimiLocalAppAIConsumptionRuntimeClient({
@@ -34,7 +37,7 @@ test('formal AI consumption runtime adapter keeps the canonical Local App operat
         };
         const completed = StreamLocalAppTextTurnEvent.create({
           sequence: '2', traceId: 'trace-1',
-          payload: { oneofKind: 'completed', completed: { finishReason: FinishReason.STOP, configuration } },
+          payload: { oneofKind: 'completed', completed: { finishReason: FinishReason.STOP, configuration: completionCapture } },
         });
         yield StreamLocalAppTextTurnEvent.fromBinary(StreamLocalAppTextTurnEvent.toBinary(completed));
       })();
@@ -92,7 +95,7 @@ test('formal AI consumption runtime adapter keeps the canonical Local App operat
     { type: 'completed', sequence: '2', traceId: 'trace-1', finishReason: 'stop' },
   ]);
   async function readTerminal(capture: AppTextConfigCapture) {
-    configuration = capture;
+    completionCapture = capture;
     const turn = await client.text.streamTurn({ messages: [{ role: 'user', text: 'hello' }] });
     for await (const event of turn) if (event.type === 'completed') return event.configuration;
     assert.fail('Missing completed event');
@@ -118,6 +121,34 @@ test('formal AI consumption runtime adapter keeps the canonical Local App operat
     responseFormat: undefined,
     stop: [],
   });
+
+  const collectConfiguredTurn = async () => {
+    const stream = await client.text.streamTurn({
+      messages: [{ role: 'user', text: 'hello' }],
+      configuration: { configRef: 'main', expectedRevision: '1' },
+    });
+    const events = [];
+    for await (const event of stream) events.push(event);
+    return events;
+  };
+  for (const configuration of [
+    { configRef: 'main', revision: '1' },
+    { configRef: 'main', revision: '1', localLoadoutRef: 'loadout:text', localLoadoutRevision: '3' },
+  ]) {
+    completionCapture = configuration;
+    assert.deepEqual(await collectConfiguredTurn(), [
+      { type: 'delta', sequence: '1', traceId: 'trace-1', text: 'hello', itemIndex: 0 },
+      { type: 'completed', sequence: '2', traceId: 'trace-1', finishReason: 'stop', configuration },
+    ]);
+  }
+  for (const configuration of [
+    { configRef: 'main', revision: '1', localLoadoutRef: 'loadout:text' },
+    { configRef: 'main', revision: '1', localLoadoutRevision: '3' },
+    { configRef: 'main', revision: '' },
+  ]) {
+    completionCapture = configuration;
+    await assert.rejects(collectConfiguredTurn, { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' });
+  }
 
   const imageStream = await client.text.streamTurn({ messages: [{ role: 'user', text: '', parts: [
     { type: 'text', text: 'Inspect.' },
