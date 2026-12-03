@@ -635,7 +635,9 @@
       "audioSeparate": "Vocal and background separation",
       "audioSpeakerEmbed": "Speaker representation",
       "imageUpscale": "Image super-resolution",
-      "videoUpscale": "Video super-resolution"
+      "videoUpscale": "Video super-resolution",
+      "handLandmarks": "Hand landmarks",
+      "normalMap": "Material normal map"
     },
     "capabilityDescription": {
       "imageFaceSwap": "Replace one face in an image using a reference face",
@@ -661,7 +663,9 @@
       "audioSeparate": "Separate vocals from background audio while preserving timing",
       "audioSpeakerEmbed": "Extract speaker vectors from short audio without inferring identity",
       "imageUpscale": "Upscale an image stored for this app and save the result as a PNG.",
-      "videoUpscale": "Enlarge a complete MP4 while retaining frame timing and audio."
+      "videoUpscale": "Enlarge a complete MP4 while retaining frame timing and audio.",
+      "handLandmarks": "Locate finger joints and wrists in a still image.",
+      "normalMap": "Generate a normal map from a texture photograph."
     },
     "required": "Required",
     "optional": "Optional",
@@ -2349,7 +2353,9 @@
     "audioSeparate": "Vocal and background separation",
     "audioSpeakerEmbed": "Speaker representation",
     "imageUpscale": "Image super-resolution",
-    "videoUpscale": "Video super-resolution"
+    "videoUpscale": "Video super-resolution",
+    "handLandmarks": "Hand landmarks",
+    "normalMap": "Material normal map"
   },
   "common": {
     "noModelsDiscovered": "No models discovered yet.",
@@ -2970,6 +2976,8 @@
       "image-face-swap": "Replace faces in images using supported inputs and models.",
       "video-face-swap": "Apply face replacement to video in supported apps.",
       "vision-locate": "Locate objects or regions in images for visual tools.",
+      "vision-hand-landmarks": "Locate wrists and finger joints in a still image.",
+      "image-normal-map": "Generate a material normal map from a texture photograph.",
       "audio-speaker-embed": "Extract speaker vectors from short audio without inferring identity.",
       "image-upscale": "Upscale an image stored for this app and save the result as a PNG.",
       "video-upscale": "Enlarge a complete MP4 while retaining frame timing and audio."

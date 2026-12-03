@@ -64,6 +64,14 @@ routes:
     adapter: document_execution_host
     source_rule: rule.nimi.runtime.ai-provider.document-ocr
   - provider: local
+    capability: vision.hand_landmarks
+    adapter: onnx_image_execution_host
+    source_rule: rule.nimi.runtime.ai-provider.hand-landmarks-job
+  - provider: local
+    capability: image.normal_map
+    adapter: onnx_image_execution_host
+    source_rule: rule.nimi.runtime.ai-provider.material-normal-map-job
+  - provider: local
     capability: vision.locate
     adapter: vision_execution_host
     source_rule: rule.nimi.runtime.local-compute.r116

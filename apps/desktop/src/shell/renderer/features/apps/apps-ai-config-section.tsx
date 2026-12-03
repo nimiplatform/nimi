@@ -107,6 +107,14 @@ export const CAPABILITY_COPY_KEYS: Readonly<Record<string, {
     label: 'Apps.aiConfig.capability.visionLocate.label',
     description: 'Apps.aiConfig.capability.visionLocate.description',
   },
+  'vision.hand_landmarks': {
+    label: 'Apps.aiConfig.capability.handLandmarks.label',
+    description: 'Apps.aiConfig.capability.handLandmarks.description',
+  },
+  'image.normal_map': {
+    label: 'Apps.aiConfig.capability.normalMap.label',
+    description: 'Apps.aiConfig.capability.normalMap.description',
+  },
   'document.layout': {
     label: 'Apps.aiConfig.capability.documentLayout.label',
     description: 'Apps.aiConfig.capability.documentLayout.description',

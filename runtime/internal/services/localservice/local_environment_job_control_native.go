@@ -64,7 +64,7 @@ func (s *Service) executeNativeAudioCPPEnvironmentDependencyJob(ctx context.Cont
 // @nimi-authority: rule.nimi.runtime.local-compute.supervised-inference-engines
 func (s *Service) executeNativeONNXRuntimeEnvironmentDependencyJob(ctx context.Context, job localEnvironmentDependencyJobState, report localEnvironmentDependencyJobProgressReporter) (localEnvironmentDependencyJobResult, error) {
 	consumer := strings.TrimSpace(job.ConsumerScope)
-	if strings.TrimSpace(job.DependencyID) != engine.ONNXRuntimeDependencyID || consumer != engine.ONNXRuntimeCPUConsumerID {
+	if strings.TrimSpace(job.DependencyID) != engine.ONNXRuntimeDependencyID || (consumer != engine.ONNXRuntimeCPUConsumerID && consumer != engine.ONNXRuntimeImageConsumerID) {
 		return localEnvironmentDependencyJobResult{
 			State:           localEnvironmentStateUnsupported,
 			SourceKind:      localEnvironmentSourceUnavailable,
@@ -123,7 +123,7 @@ func (s *Service) executeNativeONNXRuntimeEnvironmentDependencyJob(ctx context.C
 			"archive_sha256": identity.ArchiveSHA256,
 			"library_sha256": librarySHA256,
 		},
-		SelectedConsumers: []string{engine.ONNXRuntimeCPUConsumerID},
+		SelectedConsumers: []string{consumer},
 		AuditReasonCode:   "LOCAL_ENVIRONMENT_DEPENDENCY_READY_MANAGED",
 	}, nil
 }

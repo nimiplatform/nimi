@@ -329,6 +329,34 @@ export const CANONICAL_CAPABILITY_CATALOG: ReadonlyArray<CanonicalCapabilityDesc
     }),
   }),
   Object.freeze({
+    capabilityId: 'image.normal_map',
+    section: 'image',
+    editorKind: null,
+    sourceRef: Object.freeze({
+      table: 'local-adapter-routing',
+      capability: 'image.normal_map',
+    }),
+    additionalRuntimeTables: Object.freeze([
+      Object.freeze({
+        table: 'provider-capabilities',
+        capability: 'image.normal_map',
+      }),
+    ]),
+    i18nKeys: Object.freeze({
+      title: 'AIConfig.capability.normalMap.title',
+      subtitle: 'AIConfig.capability.normalMap.subtitle',
+      detail: 'AIConfig.capability.normalMap.detail',
+    }),
+    runtimeEvidenceClass: 'job',
+    governance: Object.freeze({
+      owner: 'runtime-image-route',
+      dataMovement: 'local-by-selected-route',
+      retention: 'runtime-scenario-job-policy',
+      revocation: 'route-or-job-owner',
+      auditSource: 'runtime-scenario-job-evidence',
+    }),
+  }),
+  Object.freeze({
     capabilityId: 'image.upscale',
     section: 'image',
     editorKind: null,
@@ -628,6 +656,34 @@ export const CANONICAL_CAPABILITY_CATALOG: ReadonlyArray<CanonicalCapabilityDesc
     runtimeEvidenceClass: 'job',
     governance: Object.freeze({
       owner: 'runtime-video-route',
+      dataMovement: 'local-by-selected-route',
+      retention: 'runtime-scenario-job-policy',
+      revocation: 'route-or-job-owner',
+      auditSource: 'runtime-scenario-job-evidence',
+    }),
+  }),
+  Object.freeze({
+    capabilityId: 'vision.hand_landmarks',
+    section: 'image',
+    editorKind: null,
+    sourceRef: Object.freeze({
+      table: 'local-adapter-routing',
+      capability: 'vision.hand_landmarks',
+    }),
+    additionalRuntimeTables: Object.freeze([
+      Object.freeze({
+        table: 'provider-capabilities',
+        capability: 'vision.hand_landmarks',
+      }),
+    ]),
+    i18nKeys: Object.freeze({
+      title: 'AIConfig.capability.handLandmarks.title',
+      subtitle: 'AIConfig.capability.handLandmarks.subtitle',
+      detail: 'AIConfig.capability.handLandmarks.detail',
+    }),
+    runtimeEvidenceClass: 'job',
+    governance: Object.freeze({
+      owner: 'runtime-image-route',
       dataMovement: 'local-by-selected-route',
       retention: 'runtime-scenario-job-policy',
       revocation: 'route-or-job-owner',

@@ -346,6 +346,7 @@ providers:
       - audio.transcribe
       - audio.voice.convert
       - image.generate
+      - image.normal_map
       - image.upscale
       - music.generate
       - music.transcribe
@@ -353,6 +354,7 @@ providers:
       - text.generate
       - video.generate
       - video.upscale
+      - vision.hand_landmarks
       - vision.locate
       - voice.create
     sources:

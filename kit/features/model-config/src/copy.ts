@@ -24,6 +24,8 @@ const ENGLISH_CAPABILITY_DESCRIPTIONS: Readonly<Record<string, string>> = Object
   'document.layout': 'Identify text, figures, tables and formulas on a document page.',
   'document.ocr': 'Read words on scanned pages and preserve their positions.',
   'vision.locate': 'Locate visual elements in images.',
+  'vision.hand_landmarks': 'Locate wrists and finger joints in a still image.',
+  'image.normal_map': 'Generate a material normal map from a texture photograph.',
   'voice.create': 'Create reusable custom voices.',
   'world.generate': 'Generate interactive worlds and scenes.',
 });
@@ -52,6 +54,8 @@ const CHINESE_CAPABILITY_LABELS: Readonly<Record<string, string>> = Object.freez
   'document.layout': '文档版面分析',
   'document.ocr': '扫描文字识别',
   'vision.locate': '图像定位',
+  'vision.hand_landmarks': '手部关键点',
+  'image.normal_map': '材质法线图',
   'voice.create': '声音创建',
   'world.generate': '世界生成',
 });
@@ -80,6 +84,8 @@ const CHINESE_CAPABILITY_DESCRIPTIONS: Readonly<Record<string, string>> = Object
   'document.layout': '识别页面上的正文、图表与公式区域。',
   'document.ocr': '识别扫描页上的文字并保留词语位置。',
   'vision.locate': '在图像中定位视觉元素。',
+  'vision.hand_landmarks': '在静态图像中标出手腕和手指关节的位置。',
+  'image.normal_map': '将纹理照片转换为材质法线图。',
   'voice.create': '选择用于创建可复用声音的模型。',
   'world.generate': '选择用于生成世界与场景的模型。',
 });

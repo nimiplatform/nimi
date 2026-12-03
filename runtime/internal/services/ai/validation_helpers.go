@@ -64,6 +64,10 @@ func scenarioTargetCapability(scenarioType runtimev1.ScenarioType) string {
 		return "document.layout"
 	case runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR:
 		return "document.ocr"
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS:
+		return "vision.hand_landmarks"
+	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP:
+		return "image.normal_map"
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE:
 		return "vision.locate"
 	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE:

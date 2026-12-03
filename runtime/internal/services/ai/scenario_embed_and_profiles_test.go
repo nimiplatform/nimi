@@ -15,18 +15,26 @@ func TestListScenarioProfiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list scenario profiles: %v", err)
 	}
-	if len(resp.GetProfiles()) != 23 {
-		t.Fatalf("expected 23 scenario profiles, got %d", len(resp.GetProfiles()))
+	if len(resp.GetProfiles()) != 25 {
+		t.Fatalf("expected 25 scenario profiles, got %d", len(resp.GetProfiles()))
 	}
 	documentProfiles := make(map[runtimev1.ScenarioType]bool)
 	var foundRerank bool
 	var foundSoundEffect bool
+	analysis := map[runtimev1.ScenarioType]bool{runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS: false, runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP: false}
 	var foundTextGenerate bool
 	var foundImageGenerate bool
 	var foundWorldGenerate bool
 	var foundFaceSwap bool
 	var foundMusicTranscription bool
 	for _, profile := range resp.GetProfiles() {
+		if _, ok := analysis[profile.GetScenarioType()]; ok {
+			modes := profile.GetSupportedExecutionModes()
+			if len(modes) != 1 || modes[0] != runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB {
+				t.Fatalf("%s must expose an async Job: %v", profile.GetScenarioType(), modes)
+			}
+			analysis[profile.GetScenarioType()] = true
+		}
 		switch profile.GetScenarioType() {
 		case runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT, runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR:
 			documentProfiles[profile.GetScenarioType()] = true
@@ -90,6 +98,11 @@ func TestListScenarioProfiles(t *testing.T) {
 		t.Fatal("missing sound effect profile")
 	}
 
+	for kind, found := range analysis {
+		if !found {
+			t.Fatalf("image analysis profile %s not found", kind)
+		}
+	}
 	if !foundTextGenerate {
 		t.Fatalf("text generate profile not found")
 	}

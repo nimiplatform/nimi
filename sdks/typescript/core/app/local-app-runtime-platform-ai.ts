@@ -1,4 +1,5 @@
 import { fromRuntimeLayout, parseNimiDocumentLayout, parseNimiDocumentOcr, toRuntimeLayout, toRuntimeOcr, type NimiDocumentLayout, type NimiDocumentOcr } from './local-app-document-pages.js';
+import { validateNimiLocalAppHandLandmarks, type NimiLocalAppHandLandmarks } from './local-app-hand-landmarks.js';
 import { parseNimiAppRerankSpec, parseNimiAppRerankOutput, type NimiAppRerankSpec, type NimiAppRerankOutput } from './local-app-rerank.js';
 import { validateNimiLocalAppVoiceConvertSpec, validateNimiLocalAppVoiceConversion, runtimeVoiceConvertSpec, localVoiceConvertSpec, localVoiceConversion, runtimeVoiceConversion, type NimiLocalAppVoiceConvertSpec, type NimiLocalAppVoiceConversion } from './local-app-voice-convert.js';
 import { validateNimiLocalAppMusicTranscribeSpec, validateNimiLocalAppMusicTranscription, runtimeMusicTranscribeSpec, localMusicTranscribeSpec, localMusicTranscription, runtimeMusicTranscription, type NimiLocalAppMusicTranscribeSpec, type NimiLocalAppMusicTranscription } from './local-app-music-transcription.js';
@@ -14,7 +15,7 @@ import {
 import { ReasonCode, createNimiError } from '../../types/index.js';
 import { withTextStreamCleanupFailure } from '../text-stream-cleanup.js';
 import { projectImmediateExecutionFailure } from '../../runtime/immediate-execution-outcome.js';
-import { TextEmbedPurpose } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
+import { NormalMapConvention, TextEmbedPurpose } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
 import type { NimiUsage } from '../contracts/index.js';
 import { copyNimiLocalAppBytes, exactNimiLocalAppBytes, isNimiLocalAppByteView } from './local-app-bytes.js';
 import {
@@ -188,6 +189,8 @@ export type NimiLocalAppScenarioJobSpec =
   | { readonly type: 'video-face-swap'; readonly referenceImageArtifactId: string; readonly targetVideoArtifactId: string; readonly noFacePolicy: 'fail' | 'preserve-frame' }
   | { readonly type: 'document-layout'; readonly imageArtifactId: string }
   | { readonly type: 'document-ocr'; readonly imageArtifactId: string; readonly languages: readonly string[] }
+  | { readonly type: 'vision-hand-landmarks'; readonly imageArtifactId: string }
+  | { readonly type: 'image-normal-map'; readonly imageArtifactId: string; readonly convention?: 'opengl' | 'directx'; readonly strength?: number }
   | { readonly type: 'vision-locate'; readonly imageArtifactId: string; readonly query: string; readonly geometry: 'box' | 'point' }
   | { readonly type: 'sound-effect-generate'; readonly prompt: string; readonly durationSeconds?: number; readonly loop?: boolean; readonly promptInfluence?: number }
   | { readonly type: 'world-generate'; readonly prompt?: string; readonly displayName: string; readonly image?: { readonly artifactId: string; readonly projection: 'ordinary' | 'equirectangular-360' } }
@@ -333,7 +336,7 @@ export type NimiLocalAppScenarioJob = {
 	readonly recoveryExpiresAt?: NimiLocalAppScenarioTimestamp;
   readonly videoFaceSwapSummary?: NimiLocalAppVideoFaceSwapSummary;
   readonly jobId: string;
-  readonly scenarioType: 'image-generate' | 'image-upscale' | 'video-upscale' | 'image-face-swap' | 'video-face-swap' | 'document-layout' | 'document-ocr' | 'vision-locate' | 'video-generate' | 'speech-synthesize' | 'speech-transcribe' | 'text-annotate' | 'audio-speaker-embed' | 'audio-separate' | 'voice-create' | 'music-generate' | 'music-transcribe' | 'audio-voice-convert' | 'sound-effect-generate' | 'world-generate';
+  readonly scenarioType: 'image-generate' | 'image-upscale' | 'video-upscale' | 'image-face-swap' | 'video-face-swap' | 'document-layout' | 'document-ocr' | 'vision-hand-landmarks' | 'image-normal-map' | 'vision-locate' | 'video-generate' | 'speech-synthesize' | 'speech-transcribe' | 'text-annotate' | 'audio-speaker-embed' | 'audio-separate' | 'voice-create' | 'music-generate' | 'music-transcribe' | 'audio-voice-convert' | 'sound-effect-generate' | 'world-generate';
   readonly status: 'submitted' | 'queued' | 'running' | 'completed' | 'failed' | 'canceled' | 'timeout';
   readonly progressPercent: number;
   readonly progressCurrentStep: number;
@@ -348,6 +351,7 @@ export type NimiLocalAppScenarioJob = {
   readonly transcription?: NimiLocalAppSpeechTranscript;
   readonly textAnnotation?: NimiLocalAppTextAnnotationResult;
   readonly audioSeparation?: NimiLocalAppAudioSeparation;
+  readonly handLandmarks?: NimiLocalAppHandLandmarks;
   readonly speakerEmbedding?: NimiLocalAppSpeakerEmbedding;
   readonly interruption?: NimiLocalAppExecutionInterruption;
 };
@@ -1026,6 +1030,16 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
       if (spec.type === 'document-ocr' && (!Array.isArray(record.languages) || !record.languages.length || record.languages.length > 8 ||
           record.languages.some(l => typeof l !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(l)) || new Set(record.languages).size !== record.languages.length)) invalidAIInput('Document OCR languages');
       break;
+    case 'vision-hand-landmarks':
+    case 'image-normal-map':
+      if (execute) invalidAIInput('image analysis requires an async Job');
+      assertExactKeys(record, record.type === 'image-normal-map' ? ['type', 'imageArtifactId', 'convention', 'strength'] : ['type', 'imageArtifactId'], 'image analysis spec');
+      boundedIdentifier(record.imageArtifactId, 'imageArtifactId');
+      if (record.type === 'image-normal-map') {
+        if (record.convention !== undefined && record.convention !== 'opengl' && record.convention !== 'directx') invalidAIInput('normal map convention');
+        optionalBoundedNumber(record.strength, 'normal map strength', 0.1, 2);
+      }
+      break;
     case 'vision-locate':
       if (execute) invalidAIInput('vision-locate requires an async Job');
       assertExactKeys(record, ['type', 'imageArtifactId', 'query', 'geometry'], 'Locate spec');
@@ -1632,7 +1646,7 @@ function projectScenarioJobEnvelope(value: unknown): { readonly job: NimiLocalAp
 
 function projectScenarioJob(value: unknown): NimiLocalAppScenarioJob {
   const record = asRecord(value);
-  assertExactProjectionKeys(record, [...(record && Object.hasOwn(record, 'submissionOutcome') ? ['submissionOutcome'] : []), ...(record && Object.hasOwn(record, 'stopOutcome') ? ['stopOutcome'] : []), ...(record && Object.hasOwn(record, 'recoveryExpiresAt') ? ['recoveryExpiresAt'] : []), 'jobId', 'scenarioType', 'status', 'progressPercent', 'progressCurrentStep', 'progressTotalSteps', 'reasonCode', 'reasonDetail', 'artifacts', 'traceId', 'createdAt', 'updatedAt', 'transcriptionText', ...(record && Object.hasOwn(record, 'textAnnotation') ? ['textAnnotation'] : []), ...(record && Object.hasOwn(record, 'audioSeparation') ? ['audioSeparation'] : []), ...(record && Object.hasOwn(record, 'speakerEmbedding') ? ['speakerEmbedding'] : []), ...(record && Object.hasOwn(record, 'musicGeneration') ? ['musicGeneration'] : []), ...(record && Object.hasOwn(record, 'musicTranscription') ? ['musicTranscription'] : []), ...(record && Object.hasOwn(record, 'voiceConversion') ? ['voiceConversion'] : []), ...(record && Object.hasOwn(record, 'transcription') ? ['transcription'] : []), ...(record && Object.hasOwn(record, 'interruption') ? ['interruption'] : []), ...(record && Object.hasOwn(record, 'videoFaceSwapSummary') ? ['videoFaceSwapSummary'] : [])], 'scenario Job');
+  assertExactProjectionKeys(record, [...(record && Object.hasOwn(record, 'submissionOutcome') ? ['submissionOutcome'] : []), ...(record && Object.hasOwn(record, 'stopOutcome') ? ['stopOutcome'] : []), ...(record && Object.hasOwn(record, 'recoveryExpiresAt') ? ['recoveryExpiresAt'] : []), 'jobId', 'scenarioType', 'status', 'progressPercent', 'progressCurrentStep', 'progressTotalSteps', 'reasonCode', 'reasonDetail', 'artifacts', 'traceId', 'createdAt', 'updatedAt', 'transcriptionText', ...(record && Object.hasOwn(record, 'textAnnotation') ? ['textAnnotation'] : []), ...(record && Object.hasOwn(record, 'audioSeparation') ? ['audioSeparation'] : []), ...(record && Object.hasOwn(record, 'handLandmarks') ? ['handLandmarks'] : []), ...(record && Object.hasOwn(record, 'speakerEmbedding') ? ['speakerEmbedding'] : []), ...(record && Object.hasOwn(record, 'musicGeneration') ? ['musicGeneration'] : []), ...(record && Object.hasOwn(record, 'musicTranscription') ? ['musicTranscription'] : []), ...(record && Object.hasOwn(record, 'voiceConversion') ? ['voiceConversion'] : []), ...(record && Object.hasOwn(record, 'transcription') ? ['transcription'] : []), ...(record && Object.hasOwn(record, 'interruption') ? ['interruption'] : []), ...(record && Object.hasOwn(record, 'videoFaceSwapSummary') ? ['videoFaceSwapSummary'] : [])], 'scenario Job');
   const speechAlignments = new Map<object, NonNullable<NimiLocalAppScenarioArtifact['speechAlignment']>>();
   assertSafeProjection(record, new Set(), false, { speechAlignments });
   if (!LOCAL_SCENARIO_TYPES.includes(record.scenarioType as never) || !LOCAL_JOB_STATUSES.includes(record.status as never)) localAppProjectionError('scenario Job enum');
@@ -1650,6 +1664,9 @@ function projectScenarioJob(value: unknown): NimiLocalAppScenarioJob {
   if ((record.textAnnotation !== undefined) !== (record.scenarioType === 'text-annotate' && record.status === 'completed')) localAppProjectionError('text annotation state');
   const textAnnotation = record.textAnnotation === undefined ? undefined : validateNimiLocalAppTextAnnotationResult(record.textAnnotation);
   if ((record.speakerEmbedding !== undefined) !== (record.scenarioType === 'audio-speaker-embed' && record.status === 'completed')) localAppProjectionError('speaker representation state');
+  if ((record.handLandmarks !== undefined) !== (record.scenarioType === 'vision-hand-landmarks' && record.status === 'completed')) localAppProjectionError('hand landmarks Job state');
+  const handLandmarks = record.handLandmarks === undefined ? undefined : validateNimiLocalAppHandLandmarks(record.handLandmarks);
+  if (handLandmarks && artifacts.length) localAppProjectionError('hand landmarks artifacts');
   const speakerEmbedding = record.speakerEmbedding === undefined ? undefined : validateNimiLocalAppSpeakerEmbedding(record.speakerEmbedding);
   if (speakerEmbedding && artifacts.length) localAppProjectionError('speaker representation artifacts');
   const audioSeparation = record.audioSeparation === undefined ? undefined : validateNimiLocalAppAudioSeparation(record.audioSeparation, artifacts);
@@ -1669,6 +1686,7 @@ function projectScenarioJob(value: unknown): NimiLocalAppScenarioJob {
     ...(voiceConversion ? { voiceConversion } : {}),
     ...(textAnnotation ? { textAnnotation } : {}),
     ...(audioSeparation ? { audioSeparation } : {}),
+    ...(handLandmarks ? { handLandmarks } : {}),
     ...(speakerEmbedding ? { speakerEmbedding } : {}),
     ...(videoFaceSwapSummary ? { videoFaceSwapSummary } : {}),
     ...(transcription ? { transcription } : {}),
@@ -2064,6 +2082,10 @@ function runtimeLocalJobSpec(
       return { oneofKind: 'documentLayout', documentLayout: { imageArtifactId: spec.imageArtifactId } };
     case 'document-ocr':
       return { oneofKind: 'documentOcr', documentOcr: { imageArtifactId: spec.imageArtifactId, languages: [...spec.languages] } };
+    case 'vision-hand-landmarks':
+      return { oneofKind: 'visionHandLandmarks', visionHandLandmarks: { imageArtifactId: spec.imageArtifactId } };
+    case 'image-normal-map':
+      return { oneofKind: 'imageNormalMap', imageNormalMap: { imageArtifactId: spec.imageArtifactId, convention: spec.convention === undefined ? NormalMapConvention.UNSPECIFIED : spec.convention === 'opengl' ? NormalMapConvention.OPENGL : NormalMapConvention.DIRECTX, strength: spec.strength } };
     case 'vision-locate':
       return { oneofKind: 'visionLocate', visionLocate: { imageArtifactId: spec.imageArtifactId, query: spec.query, geometry: spec.geometry === 'box' ? VisionLocateGeometry.BOX : VisionLocateGeometry.POINT } };
     case 'image-generate':
@@ -2372,6 +2394,10 @@ function projectRuntimeLocalJob(job: LocalAppScenarioJob): unknown {
     ...(job.recoveryExpiresAt ? { recoveryExpiresAt: plainRuntimeTimestamp(job.recoveryExpiresAt) } : {}),
     transcriptionText: job.transcriptionText,
     ...(job.textAnnotation ? { textAnnotation: copyTextAnnotationResult(job.textAnnotation) } : {}),
+    ...(job.handLandmarks ? { handLandmarks: {
+      imageArtifactId: job.handLandmarks.imageArtifactId, width: job.handLandmarks.width, height: job.handLandmarks.height,
+      hands: job.handLandmarks.hands.map(hand => ({ joints: hand.joints.map(({ x, y }) => ({ x, y })) })),
+    } } : {}),
     ...(job.speakerEmbedding ? { speakerEmbedding: validateNimiLocalAppSpeakerEmbedding({ vector: job.speakerEmbedding.vector?.values, spaceId: job.speakerEmbedding.spaceId }) } : {}),
     ...(job.audioSeparation ? { audioSeparation: localAudioSeparation(job.audioSeparation) } : {}),
     ...(job.musicGeneration ? { musicGeneration: localMusicGeneration(job.musicGeneration) } : {}),
@@ -2430,6 +2456,8 @@ function runtimeScenarioTypeName(value: ScenarioType): NimiLocalAppScenarioJob['
     [ScenarioType.VIDEO_UPSCALE]: 'video-upscale',
     [ScenarioType.DOCUMENT_LAYOUT]: 'document-layout',
     [ScenarioType.DOCUMENT_OCR]: 'document-ocr',
+    [ScenarioType.VISION_HAND_LANDMARKS]: 'vision-hand-landmarks',
+    [ScenarioType.IMAGE_NORMAL_MAP]: 'image-normal-map',
     [ScenarioType.VISION_LOCATE]: 'vision-locate',
     [ScenarioType.IMAGE_GENERATE]: 'image-generate',
     [ScenarioType.VIDEO_GENERATE]: 'video-generate',
@@ -2523,7 +2551,7 @@ function localVoiceCreationSource(source: VoiceCreationSource): NimiLocalAppVoic
   return localAppProjectionError('voice asset creationSource');
 }
 
-const LOCAL_SCENARIO_TYPES = ['image-generate', 'image-upscale', 'video-upscale', 'image-face-swap', 'video-face-swap', 'document-layout', 'document-ocr', 'vision-locate', 'video-generate', 'speech-synthesize', 'speech-transcribe', 'text-annotate', 'audio-speaker-embed', 'audio-separate', 'voice-create', 'music-generate', 'music-transcribe', 'audio-voice-convert', 'sound-effect-generate', 'world-generate'] as const;
+const LOCAL_SCENARIO_TYPES = ['image-generate', 'image-upscale', 'video-upscale', 'image-face-swap', 'video-face-swap', 'document-layout', 'document-ocr', 'vision-hand-landmarks', 'image-normal-map', 'vision-locate', 'video-generate', 'speech-synthesize', 'speech-transcribe', 'text-annotate', 'audio-speaker-embed', 'audio-separate', 'voice-create', 'music-generate', 'music-transcribe', 'audio-voice-convert', 'sound-effect-generate', 'world-generate'] as const;
 const LOCAL_JOB_STATUSES = ['submitted', 'queued', 'running', 'completed', 'failed', 'canceled', 'timeout'] as const;
 
 export function validateNimiLocalAppSpeakerEmbedSpec(value: unknown): Extract<NimiLocalAppScenarioJobSpec, { type: 'audio-speaker-embed' }> {
@@ -2578,6 +2606,17 @@ function localJobSpecFromRuntimeRequest(request: SubmitScenarioJobRequest): Nimi
     case 'documentOcr':
       requireScenarioType(request, ScenarioType.DOCUMENT_OCR);
       return validateScenarioSpec({ type: 'document-ocr', ...spec.documentOcr }, false);
+    case 'visionHandLandmarks':
+      requireScenarioType(request, ScenarioType.VISION_HAND_LANDMARKS);
+      return validateScenarioSpec({ type: 'vision-hand-landmarks', imageArtifactId: spec.visionHandLandmarks.imageArtifactId }, false);
+    case 'imageNormalMap': {
+      requireScenarioType(request, ScenarioType.IMAGE_NORMAL_MAP);
+      const input = spec.imageNormalMap;
+      if (input.convention !== NormalMapConvention.UNSPECIFIED && input.convention !== NormalMapConvention.OPENGL && input.convention !== NormalMapConvention.DIRECTX) invalidAIInput('normal map convention');
+      return validateScenarioSpec({ type: 'image-normal-map', imageArtifactId: input.imageArtifactId,
+        ...(input.convention === NormalMapConvention.UNSPECIFIED ? {} : { convention: input.convention === NormalMapConvention.OPENGL ? 'opengl' : 'directx' }),
+        ...(input.strength === undefined ? {} : { strength: input.strength }) }, false);
+    }
     case 'visionLocate':
       requireScenarioType(request, ScenarioType.VISION_LOCATE);
       return validateScenarioSpec({ type: 'vision-locate', imageArtifactId: spec.visionLocate.imageArtifactId, query: spec.visionLocate.query, geometry: localLocateGeometry(spec.visionLocate.geometry) }, false);
@@ -2774,6 +2813,7 @@ function runtimeJobFromLocal(job: NimiLocalAppScenarioJob): ScenarioJob {
     transcriptionText: job.transcriptionText,
     transcription: runtimeTranscriptionFromLocal(job.transcription),
     audioSeparation: runtimeAudioSeparation(job.audioSeparation),
+    handLandmarks: job.handLandmarks ? { ...job.handLandmarks, hands: job.handLandmarks.hands.map(hand => ({ joints: hand.joints.map(point => ({ ...point })) })) } : undefined,
     speakerEmbedding: job.speakerEmbedding ? { vector: { values: [...job.speakerEmbedding.vector] }, spaceId: job.speakerEmbedding.spaceId } : undefined,
     musicGeneration: runtimeMusicGeneration(job.musicGeneration),
     musicTranscription: runtimeMusicTranscription(job.musicTranscription),
@@ -2838,7 +2878,7 @@ function runtimeScenarioType(type: NimiLocalAppScenarioJob['scenarioType']): Sce
   if (type === 'video-upscale') return ScenarioType.VIDEO_UPSCALE;
   return ({ 'image-generate': ScenarioType.IMAGE_GENERATE, 'image-face-swap': ScenarioType.IMAGE_FACE_SWAP, 'video-face-swap': ScenarioType.VIDEO_FACE_SWAP, 'document-layout': ScenarioType.DOCUMENT_LAYOUT,
     'document-ocr': ScenarioType.DOCUMENT_OCR,
-    'vision-locate': ScenarioType.VISION_LOCATE, 'video-generate': ScenarioType.VIDEO_GENERATE, 'speech-synthesize': ScenarioType.SPEECH_SYNTHESIZE, 'speech-transcribe': ScenarioType.SPEECH_TRANSCRIBE, 'text-annotate': ScenarioType.TEXT_ANNOTATE, 'audio-speaker-embed': ScenarioType.AUDIO_SPEAKER_EMBED, 'audio-separate': ScenarioType.AUDIO_SEPARATE, 'voice-create': ScenarioType.VOICE_CREATE, 'music-generate': ScenarioType.MUSIC_GENERATE, 'music-transcribe': ScenarioType.MUSIC_TRANSCRIBE, 'audio-voice-convert': ScenarioType.AUDIO_VOICE_CONVERT, 'sound-effect-generate': ScenarioType.SOUND_EFFECT_GENERATE, 'world-generate': ScenarioType.WORLD_GENERATE })[type];
+    'vision-hand-landmarks': ScenarioType.VISION_HAND_LANDMARKS, 'image-normal-map': ScenarioType.IMAGE_NORMAL_MAP, 'vision-locate': ScenarioType.VISION_LOCATE, 'video-generate': ScenarioType.VIDEO_GENERATE, 'speech-synthesize': ScenarioType.SPEECH_SYNTHESIZE, 'speech-transcribe': ScenarioType.SPEECH_TRANSCRIBE, 'text-annotate': ScenarioType.TEXT_ANNOTATE, 'audio-speaker-embed': ScenarioType.AUDIO_SPEAKER_EMBED, 'audio-separate': ScenarioType.AUDIO_SEPARATE, 'voice-create': ScenarioType.VOICE_CREATE, 'music-generate': ScenarioType.MUSIC_GENERATE, 'music-transcribe': ScenarioType.MUSIC_TRANSCRIBE, 'audio-voice-convert': ScenarioType.AUDIO_VOICE_CONVERT, 'sound-effect-generate': ScenarioType.SOUND_EFFECT_GENERATE, 'world-generate': ScenarioType.WORLD_GENERATE })[type];
 }
 
 function runtimeJobStatus(status: NimiLocalAppScenarioJob['status']): ScenarioJobStatus {

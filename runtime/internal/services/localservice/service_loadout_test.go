@@ -1713,8 +1713,8 @@ func TestListLoadoutRecipesProjectsSpeechCatalogAndCustody(t *testing.T) {
 	}
 
 	all := list("")
-	if len(all) != 135 {
-		t.Fatalf("all Loadout recipes = %d, want 135", len(all))
+	if len(all) != 137 {
+		t.Fatalf("all Loadout recipes = %d, want 137", len(all))
 	}
 	byID := make(map[string]*runtimev1.LoadoutRecipeDescriptor, len(all))
 	for _, recipe := range all {
@@ -1728,6 +1728,12 @@ func TestListLoadoutRecipesProjectsSpeechCatalogAndCustody(t *testing.T) {
 		if recipe == nil || recipe.GetCapabilityContract() != driver.Contract || len(recipe.GetSlots()) != 1 {
 			t.Fatalf("document page recipe %s is missing its model slot", driver.Recipe)
 		}
+	}
+	if recipe := byID["mediapipe-hands.onnx-cpu.v1"]; recipe == nil || recipe.GetCapabilityContract() != capabilitydriver.HandLandmarksContract || len(recipe.GetSlots()) != 2 {
+		t.Fatal("hand analysis must project both the palm and landmark models")
+	}
+	if recipe := byID["deepbump.onnx-cpu.v1"]; recipe == nil || recipe.GetCapabilityContract() != capabilitydriver.MaterialNormalsContract || len(recipe.GetSlots()) != 1 {
+		t.Fatal("normal maps must project their material model")
 	}
 	if recipe := byID[capabilitydriver.StableDiffusionFlux3KleinRecipeID]; recipe == nil || recipe.GetCapabilityContract() != "image.generate" || len(recipe.GetSlots()) != 3 {
 		t.Fatal("FLUX3 Klein independent main, encoder and VAE slots missing")
@@ -2340,6 +2346,52 @@ func TestSafeModelAssetEntryPrioritizesGGUFFileAndONNXOverLicense(t *testing.T) 
 	})
 	if len(variants) != 1 || variants[0].Format != "gguf" || variants[0].Entry != "Mainline_Support/Inkling-2-Mini-UD-Q8_K_XL.gguf_file" {
 		t.Fatalf("listHFCatalogVariantsFromDetails(.gguf_file) = %+v", variants)
+	}
+}
+
+func TestImportAndPrepareCreativeImageRecipes(t *testing.T) {
+	if os.Getenv("NIMI_LIVE_NORMAL_MODEL") == "" {
+		t.Skip("requires the pinned model files and their companion licenses")
+	}
+	svc := newTestService(t)
+	for _, tc := range []struct {
+		contract, recipe string
+		slots            map[string]string
+	}{
+		{capabilitydriver.HandLandmarksContract, "mediapipe-hands.onnx-cpu.v1", map[string]string{"vision.palms": "NIMI_LIVE_PALM_MODEL", "vision.hands": "NIMI_LIVE_HAND_MODEL"}},
+		{capabilitydriver.MaterialNormalsContract, "deepbump.onnx-cpu.v1", map[string]string{"image.normals": "NIMI_LIVE_NORMAL_MODEL"}},
+	} {
+		req := &runtimev1.PrepareLoadoutRequest{CapabilityContract: tc.contract, RecipeId: tc.recipe, DisplayName: tc.recipe}
+		for slot, env := range tc.slots {
+			model := os.Getenv(env)
+			folder := t.TempDir()
+			for _, name := range []string{filepath.Base(model), "LICENSE"} {
+				data, err := os.ReadFile(filepath.Join(filepath.Dir(model), name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(folder, name), data, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			asset := importModelAssetForTest(t, svc, folder, slot)
+			req.ModelAxes = append(req.ModelAxes, &runtimev1.LoadoutModelAxisInput{SlotId: slot, ModelAssetId: asset.GetModelAssetId(), ExpectedContentId: asset.GetContentId()})
+		}
+		prepared, err := svc.PrepareLoadout(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		loadout := prepared.GetProposedLoadout()
+		for _, axis := range loadout.GetModelAxes() {
+			if !axis.GetRecipeCompatible() || axis.GetResolution() != runtimev1.LocalCapabilityRequirementResolution_LOCAL_CAPABILITY_REQUIREMENT_RESOLUTION_CONFIGURED {
+				t.Fatalf("%s model slot %s is not usable: %+v", tc.contract, axis.GetSlotId(), axis)
+			}
+		}
+		committed := commitLoadoutForTest(t, svc, context.Background(), prepared.GetPrepareId(), false)
+		if committed.GetRecipeId() != tc.recipe || len(committed.GetModelAxes()) != len(tc.slots) {
+			t.Fatalf("incomplete %s loadout: %+v", tc.contract, committed)
+		}
+		t.Logf("%s: imported and configured %d verified model(s)", tc.recipe, len(committed.GetModelAxes()))
 	}
 }
 

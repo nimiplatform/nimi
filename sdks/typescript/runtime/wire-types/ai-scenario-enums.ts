@@ -338,6 +338,12 @@ export enum MusicTranscriptionPart {
   NOTE_EVENTS = 4,
 }
 
+export enum NormalMapConvention {
+  UNSPECIFIED = 0,
+  OPENGL = 1,
+  DIRECTX = 2,
+}
+
 export enum RealmAttachmentDisplayKind {
   UNSPECIFIED = 0,
   IMAGE = 1,
@@ -566,6 +572,8 @@ export enum ScenarioType {
   SOUND_EFFECT_GENERATE = 24,
   DOCUMENT_LAYOUT = 25,
   DOCUMENT_OCR = 26,
+  VISION_HAND_LANDMARKS = 27,
+  IMAGE_NORMAL_MAP = 28,
 }
 
 export enum SchedulingState {

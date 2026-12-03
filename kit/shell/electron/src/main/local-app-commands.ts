@@ -1551,6 +1551,15 @@ function assertScenarioSpec(value: unknown, command: string, execute: boolean): 
       if (value.type === 'document-ocr' && (!Array.isArray(value.languages) || !value.languages.length || value.languages.length > 8 ||
           value.languages.some(l => typeof l !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(l)) || new Set(value.languages).size !== value.languages.length)) throw invalidPayload(command, 'Invalid OCR language selection');
       return;
+    case 'vision-hand-landmarks':
+    case 'image-normal-map':
+      assertExactKeys(value, value.type === 'image-normal-map' ? ['type', 'imageArtifactId', ...(value.convention === undefined ? [] : ['convention']), ...(value.strength === undefined ? [] : ['strength'])] : ['type', 'imageArtifactId'], command);
+      if (!optionalBoundedIdentifier(value.imageArtifactId, 'imageArtifactId', command)) throw invalidPayload(command, 'an input image is required');
+      if (value.type === 'image-normal-map') {
+        if (value.convention !== undefined && value.convention !== 'opengl' && value.convention !== 'directx') throw invalidPayload(command, 'invalid normal convention');
+        if (value.strength !== undefined) boundedFiniteNumber(value.strength, 'strength', command, 0.1, 2);
+      }
+      return;
     case 'vision-locate':
       assertExactKeys(value, ['type', 'imageArtifactId', 'query', 'geometry'], command);
       if (!optionalBoundedIdentifier(value.imageArtifactId, 'imageArtifactId', command)) throw invalidPayload(command, 'Locate image artifact is required');

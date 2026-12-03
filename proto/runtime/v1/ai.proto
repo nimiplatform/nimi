@@ -53,6 +53,8 @@ enum ScenarioType {
   SCENARIO_TYPE_SOUND_EFFECT_GENERATE = 24;
   SCENARIO_TYPE_DOCUMENT_LAYOUT = 25;
   SCENARIO_TYPE_DOCUMENT_OCR = 26;
+  SCENARIO_TYPE_VISION_HAND_LANDMARKS = 27;
+  SCENARIO_TYPE_IMAGE_NORMAL_MAP = 28;
 }
 
 enum ExecutionMode {
@@ -983,6 +985,41 @@ message VisionLocateScenarioSpec {
   VisionLocateGeometry geometry = 3;
 }
 
+message HandLandmarksScenarioSpec {
+  string image_artifact_id = 1;
+}
+
+message HandObservation {
+  // Wrist followed by thumb, index, middle, ring and little finger.
+  // Each finger lists its four joints from palm to tip. Pixel coordinates
+  // refer to the oriented source, including predicted joints outside its crop.
+  repeated HandLandmark joints = 1;
+}
+
+message HandLandmark {
+  float x = 1;
+  float y = 2;
+}
+
+message HandLandmarksResult {
+  string image_artifact_id = 1;
+  uint32 width = 2;
+  uint32 height = 3;
+  repeated HandObservation hands = 4;
+}
+
+enum NormalMapConvention {
+  NORMAL_MAP_CONVENTION_UNSPECIFIED = 0;
+  NORMAL_MAP_CONVENTION_OPENGL = 1;
+  NORMAL_MAP_CONVENTION_DIRECTX = 2;
+}
+
+message NormalMapScenarioSpec {
+  string image_artifact_id = 1;
+  NormalMapConvention convention = 2;
+  optional float strength = 3;
+}
+
 message VisionLocateBox {
   double x1 = 1;
   double y1 = 2;
@@ -1113,6 +1150,8 @@ message ScenarioSpec {
     SoundEffectGenerateScenarioSpec sound_effect_generate = 24;
     DocumentLayoutScenarioSpec document_layout = 25;
     DocumentOcrScenarioSpec document_ocr = 26;
+    HandLandmarksScenarioSpec vision_hand_landmarks = 27;
+    NormalMapScenarioSpec image_normal_map = 28;
   }
   reserved 7, 8;
   reserved "voice_clone", "voice_design";
@@ -1605,6 +1644,8 @@ message SubmitLocalAppScenarioJobRequest {
     LocalAppSpeechTranscribeJobSpec local_speech_transcribe = 24;
     DocumentLayoutScenarioSpec document_layout = 25;
     DocumentOcrScenarioSpec document_ocr = 26;
+    HandLandmarksScenarioSpec vision_hand_landmarks = 27;
+    NormalMapScenarioSpec image_normal_map = 28;
   }
   // Withdrawn Job control: absent/0 only; every nonzero value is rejected
   // before route/capture/dispatch. Never controls a technical call budget.
@@ -1660,6 +1701,7 @@ message LocalAppScenarioJob {
   ScenarioJobStopOutcome stop_outcome = 24;
   // Present only for a completed AUDIO_SPEAKER_EMBED Job.
   AudioSpeakerEmbedResult speaker_embedding = 25;
+  HandLandmarksResult hand_landmarks = 26;
 }
 
 // Trimmed voice asset catalog projection. Provider, model, provider voice
@@ -2074,6 +2116,7 @@ message ScenarioJob {
   // Persisted terminal state. Public Get projects the page result separately.
   DocumentLayoutResult document_layout = 37;
   DocumentOcrResult document_ocr = 38;
+  HandLandmarksResult hand_landmarks = 39;
 }
 
 message SubmitScenarioJobRequest {

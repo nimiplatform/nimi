@@ -17,6 +17,36 @@ func cloneVisionLocateResult(value *runtimev1.VisionLocateResult) *runtimev1.Vis
 }
 
 func validateScenarioJobTerminalResults(record *scenarioJobRecord) error {
+	job := record.job
+	if job.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS && job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
+		plan, err := imageAnalysisPlan(record.resolvedAssembly)
+		if err != nil {
+			return err
+		}
+		width, height, err := localexecution.VisionLocateImageSize(plan.Source)
+		if err != nil {
+			return err
+		}
+		if len(job.GetArtifacts()) != 0 {
+			return fmt.Errorf("unexpected raster for hand observation")
+		}
+		if err := validateHandResult(job.GetHandLandmarks(), plan.ImageArtifactID, width, height); err != nil {
+			return err
+		}
+	} else if job.GetHandLandmarks() != nil {
+		return fmt.Errorf("unexpected hand result for job state")
+	}
+	if job.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP && job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
+		if record.resolvedAssembly == nil || len(job.GetArtifacts()) != 1 {
+			return fmt.Errorf("completed material normal map requires one captured image and one output")
+		}
+		width, height, err := localexecution.VisionLocateImageSize(record.resolvedAssembly.Request.BinaryInput)
+		artifact := job.GetArtifacts()[0]
+		if err != nil || artifact.GetMimeType() != "image/png" || artifact.GetSizeBytes() <= 0 ||
+			artifact.GetWidth() != int32(width) || artifact.GetHeight() != int32(height) {
+			return fmt.Errorf("material normal map must be a source-aligned PNG")
+		}
+	}
 	if err := validateCapturedVoiceConvert(record.job, record.resolvedAssembly); err != nil {
 		return err
 	}

@@ -11,6 +11,7 @@ import {
   ToolChoiceMode,
 } from '../../core-generated/runtime-typed-client.js';
 import {
+  LocalAppScenarioJob,
   StreamLocalAppTextTurnEvent,
   type AppTextConfigCapture,
 } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
@@ -71,7 +72,15 @@ test('formal AI consumption runtime adapter keeps the canonical Local App operat
         },
       };
     },
-    async getLocalAppScenarioJob() { throw new Error('not used'); },
+    async getLocalAppScenarioJob() {
+      const job = LocalAppScenarioJob.create({
+        jobId: 'hand-job', traceId: 'trace-hand', scenarioType: ScenarioType.VISION_HAND_LANDMARKS,
+        status: ScenarioJobStatus.COMPLETED, progressPercent: 100,
+        handLandmarks: { imageArtifactId: 'source', width: 200, height: 100,
+          hands: [{ joints: Array.from({ length: 21 }, (_, i) => ({ x: i + 0.5, y: 90 - i })) }] },
+      });
+      return { job: LocalAppScenarioJob.fromBinary(LocalAppScenarioJob.toBinary(job)) };
+    },
     subscribeLocalAppScenarioJobEvents() {
       return (async function* () {
         yield {
@@ -155,6 +164,8 @@ test('formal AI consumption runtime adapter keeps the canonical Local App operat
     { type: 'artifact-ref', artifactId: 'uploaded-image', mediaType: 'image/png' },
   ] }] });
   await imageStream.cancel();
+  const hand = (await client.scenarioJobs.get('hand-job')).job.handLandmarks;
+  assert.deepEqual(hand?.hands[0]?.joints, Array.from({ length: 21 }, (_, i) => ({ x: i + 0.5, y: 90 - i })));
   assert.deepEqual(textRequest, {
     messages: [{ role: 'user', text: '', turnItems: [], parts: [
       { type: ChatContentPartType.TEXT, content: { oneofKind: 'text', text: 'Inspect.' } },

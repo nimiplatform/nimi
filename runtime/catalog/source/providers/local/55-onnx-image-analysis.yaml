@@ -1,0 +1,118 @@
+sources:
+  - source_id: opencv_palm_2023
+    url: https://huggingface.co/opencv/palm_detection_mediapipe/tree/233e619dcea1759bf6de707b9b904fe30881ea55
+    retrieved_at: 2026-12-02
+    note: MediaPipe palm detector model and upstream license at the verified revision.
+  - source_id: opencv_hand_2023
+    url: https://huggingface.co/opencv/handpose_estimation_mediapipe/tree/4b2a0b446e5cf2f11fb6b2c7251091c035d2c1f7
+    retrieved_at: 2026-12-02
+    note: MediaPipe hand landmarks model and upstream license at the verified revision.
+  - source_id: deepbump_official
+    url: https://github.com/HugoTini/DeepBump/tree/fad19ba87daed12b1d0410a57e74f3d79e82f78d
+    retrieved_at: 2026-12-02
+    note: DeepBump material normals model and upstream license at the verified revision.
+models:
+  - model_id: mediapipe-palm-onnx-local
+    model_type: vision
+    family: mediapipe-palm
+    updated_at: 2026-12-02
+    capabilities: [vision.hand_landmarks]
+    source_ids: [opencv_palm_2023]
+    install:
+      repo: opencv/palm_detection_mediapipe
+      revision: 233e619dcea1759bf6de707b9b904fe30881ea55
+      license: Apache-2.0
+      install_kind: verified-hf-multi-file
+      entry: palm_detection_mediapipe_2023feb.onnx
+      artifact_roles: [vision_model]
+    variants:
+      - variant_id: local.vision.mediapipe-palm.onnx.f32.cpu
+        quant: F32
+        entry: palm_detection_mediapipe_2023feb.onnx
+        files: [LICENSE, palm_detection_mediapipe_2023feb.onnx]
+        hashes:
+          LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+          palm_detection_mediapipe_2023feb.onnx: sha256:78ff51c38496b7fc8b8ebdb6cc8c1abb02fa6c38427c6848254cdaba57fcce7c
+        total_size_bytes: 3917092
+        host_requirement: {accelerator: cpu}
+  - model_id: mediapipe-hand-onnx-local
+    model_type: vision
+    family: mediapipe-hand
+    updated_at: 2026-12-02
+    capabilities: [vision.hand_landmarks]
+    source_ids: [opencv_hand_2023]
+    install:
+      repo: opencv/handpose_estimation_mediapipe
+      revision: 4b2a0b446e5cf2f11fb6b2c7251091c035d2c1f7
+      license: Apache-2.0
+      install_kind: verified-hf-multi-file
+      entry: handpose_estimation_mediapipe_2023feb.onnx
+      artifact_roles: [vision_model]
+    variants:
+      - variant_id: local.vision.mediapipe-hand.onnx.f32.cpu
+        quant: F32
+        entry: handpose_estimation_mediapipe_2023feb.onnx
+        files: [LICENSE, handpose_estimation_mediapipe_2023feb.onnx]
+        hashes:
+          LICENSE: sha256:58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd
+          handpose_estimation_mediapipe_2023feb.onnx: sha256:db0898ae717b76b075d9bf563af315b29562e11f8df5027a1ef07b02bef6d81c
+        total_size_bytes: 4110978
+        host_requirement: {accelerator: cpu}
+  - model_id: deepbump-onnx-local
+    model_type: vision
+    family: deepbump
+    updated_at: 2026-12-02
+    capabilities: [image.normal_map]
+    source_ids: [deepbump_official]
+    install:
+      repo: HugoTini/DeepBump
+      revision: fad19ba87daed12b1d0410a57e74f3d79e82f78d
+      license: GPL-3.0
+      install_kind: verified-github-commit-files
+      entry: deepbump256.onnx
+      artifact_roles: [vision_model]
+    variants:
+      - variant_id: local.vision.deepbump.onnx.f32.cpu
+        quant: F32
+        entry: deepbump256.onnx
+        files: [LICENSE, deepbump256.onnx]
+        hashes:
+          LICENSE: sha256:3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986
+          deepbump256.onnx: sha256:3a2ababc5fa652b19040a0f3d639b71826368e52ad805cf70ffb0e7c96a54d67
+        total_size_bytes: 26742128
+        host_requirement: {accelerator: cpu}
+loadout_recipes:
+  - recipe_id: mediapipe-hands.onnx-cpu.v1
+    revision: "1"
+    title: Hand landmarks
+    capability_contract: vision.hand_landmarks
+    implementation_id: local.vision.hand-landmarks.mediapipe.onnx-cpu
+    driver_id: nimi.runtime.driver.onnxruntime.hands
+    driver_dialect: onnxruntime/mediapipe/hand-landmarks/v1
+    default_options: {}
+    supported_features: []
+    custody: []
+    slot_metadata:
+      - slot_id: vision.palms
+        display_label: Palm detector
+        recommended_variant_ids: [local.vision.mediapipe-palm.onnx.f32.cpu]
+        model_contract: {format: onnx, artifact_role: vision_model}
+      - slot_id: vision.hands
+        display_label: Hand landmark model
+        recommended_variant_ids: [local.vision.mediapipe-hand.onnx.f32.cpu]
+        model_contract: {format: onnx, artifact_role: vision_model}
+  - recipe_id: deepbump.onnx-cpu.v1
+    revision: "1"
+    title: Material normal maps
+    capability_contract: image.normal_map
+    implementation_id: local.image.normal-map.deepbump.onnx-cpu
+    driver_id: nimi.runtime.driver.onnxruntime.normals
+    driver_dialect: onnxruntime/deepbump/normal-map/v1
+    default_options: {}
+    supported_features: []
+    custody: []
+    slot_metadata:
+      - slot_id: image.normals
+        display_label: Surface normal model
+        recommended_variant_ids: [local.vision.deepbump.onnx.f32.cpu]
+        model_contract: {format: onnx, artifact_role: vision_model}

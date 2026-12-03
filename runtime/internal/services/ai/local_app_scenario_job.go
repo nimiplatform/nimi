@@ -278,7 +278,7 @@ func projectLocalAppScenarioJob(job *runtimev1.ScenarioJob) (*runtimev1.LocalApp
 		runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP,
 		runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT,
 		runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR,
-		runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE,
+		runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS, runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP, runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE,
 		runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SPEAKER_EMBED,
 		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
@@ -310,6 +310,16 @@ func projectLocalAppScenarioJob(job *runtimev1.ScenarioJob) (*runtimev1.LocalApp
 	transcriptionText := job.GetTranscriptionText()
 	if !localAppOptionalExactText(transcriptionText, maxLocalAppTranscriptionTextBytes) ||
 		(job.GetScenarioType() != runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE && transcriptionText != "") {
+		return invalid()
+	}
+	var hands *runtimev1.HandLandmarksResult
+	if job.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS && job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
+		observed := job.GetHandLandmarks()
+		if len(job.Artifacts) != 0 || validateHandResult(observed, observed.GetImageArtifactId(), observed.GetWidth(), observed.GetHeight()) != nil {
+			return invalid()
+		}
+		hands = proto.Clone(observed).(*runtimev1.HandLandmarksResult)
+	} else if job.GetHandLandmarks() != nil {
 		return invalid()
 	}
 	var transcription *runtimev1.SpeechTranscript
@@ -398,6 +408,7 @@ func projectLocalAppScenarioJob(job *runtimev1.ScenarioJob) (*runtimev1.LocalApp
 	}
 	return &runtimev1.LocalAppScenarioJob{
 		TextAnnotation:       annotation,
+		HandLandmarks:        hands,
 		SpeakerEmbedding:     speakerEmbedding,
 		VideoFaceSwapSummary: videoSummary,
 		JobId:                job.GetJobId(),
@@ -511,6 +522,16 @@ func validateLocalAppScenarioJobRequest(req *runtimev1.SubmitLocalAppScenarioJob
 	case *runtimev1.SubmitLocalAppScenarioJobRequest_DocumentOcr:
 		result := &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_DocumentOcr{DocumentOcr: spec.DocumentOcr}}
 		return result, runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR, validateDocumentSpec(result)
+	case *runtimev1.SubmitLocalAppScenarioJobRequest_VisionHandLandmarks:
+		if err := validateImageAnalysisSpec(spec.VisionHandLandmarks, nil); err != nil {
+			return nil, 0, err
+		}
+		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VisionHandLandmarks{VisionHandLandmarks: proto.Clone(spec.VisionHandLandmarks).(*runtimev1.HandLandmarksScenarioSpec)}}, runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS, nil
+	case *runtimev1.SubmitLocalAppScenarioJobRequest_ImageNormalMap:
+		if err := validateImageAnalysisSpec(nil, spec.ImageNormalMap); err != nil {
+			return nil, 0, err
+		}
+		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageNormalMap{ImageNormalMap: proto.Clone(spec.ImageNormalMap).(*runtimev1.NormalMapScenarioSpec)}}, runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP, nil
 	case *runtimev1.SubmitLocalAppScenarioJobRequest_VisionLocate:
 		if err := validateVisionLocateSpec(spec.VisionLocate); err != nil {
 			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, err

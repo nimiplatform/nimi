@@ -37,6 +37,8 @@ const (
 	VideoFaceSwap       = "video.face_swap"
 	ImageUpscale        = "image.upscale"
 	VideoUpscale        = "video.upscale"
+	HandLandmarks       = "vision.hand_landmarks"
+	MaterialNormals     = "image.normal_map"
 )
 
 var ErrUnknownCatalogCapability = errors.New("unknown catalog capability")
@@ -70,6 +72,8 @@ var canonicalCatalog = []string{
 	VideoFaceSwap,
 	ImageUpscale,
 	VideoUpscale,
+	HandLandmarks,
+	MaterialNormals,
 }
 
 var standardizedFeaturesByCapability = map[string]map[string]struct{}{

@@ -13,6 +13,7 @@ export const CANONICAL_CAPABILITY_IDS = Object.freeze([
   "document.ocr",
   "image.face_swap",
   "image.generate",
+  "image.normal_map",
   "image.upscale",
   "music.generate",
   "music.transcribe",
@@ -25,6 +26,7 @@ export const CANONICAL_CAPABILITY_IDS = Object.freeze([
   "video.face_swap",
   "video.generate",
   "video.upscale",
+  "vision.hand_landmarks",
   "vision.locate",
   "voice.create",
   "world.generate"

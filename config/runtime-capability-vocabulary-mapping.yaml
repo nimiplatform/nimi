@@ -25,6 +25,8 @@ entries:
   - voice.create
   - realtime.interact
   - vision.locate
+  - vision.hand_landmarks
+  - image.normal_map
   - image.face_swap
   - video.face_swap
   - image.upscale
@@ -102,6 +104,8 @@ canonical_tokens:
   - voice.create
   - realtime.interact
   - vision.locate
+  - vision.hand_landmarks
+  - image.normal_map
   - image.face_swap
   - video.face_swap
   - image.upscale

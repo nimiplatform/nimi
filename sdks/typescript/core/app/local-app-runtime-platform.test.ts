@@ -55,6 +55,28 @@ test('local-only transcription reaches Runtime as a distinct protected Job reque
   }]);
 });
 
+test('image analysis keeps the source and convention and exposes only complete landmark results', async () => {
+  const shell = standardShell([]);
+  const inputs: unknown[] = [];
+  const baseJob = { jobId: 'analysis', progressPercent: 100, progressCurrentStep: 1, progressTotalSteps: 1, reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'test', createdAt: null, updatedAt: null, transcriptionText: '' };
+  let handResult: unknown = { imageArtifactId: 'hand', width: 100, height: 80, hands: [{ joints: Array.from({ length: 21 }, (_, i) => ({ x: i, y: i + 1 })) }] };
+  const client = createNimiLocalAppClient({ standardShell: { ...shell, ai: { ...shell.ai, scenarioJobs: { ...shell.ai.scenarioJobs,
+    async submit(spec) { inputs.push(spec); return { job: { ...baseJob, scenarioType: 'image-normal-map', status: 'submitted' } }; },
+    async get() { return { asset: null, voiceReference: null, job: { ...baseJob, scenarioType: 'vision-hand-landmarks', status: 'completed', handLandmarks: handResult } }; },
+  } } } });
+  const spec = { type: 'image-normal-map' as const, imageArtifactId: 'texture', convention: 'directx' as const, strength: 0.5 };
+  await client.ai.scenarioJobs.submit(spec);
+  assert.deepEqual(inputs, [spec]);
+  const defaults = { type: 'image-normal-map' as const, imageArtifactId: 'texture' };
+  await client.ai.scenarioJobs.submit(defaults);
+  assert.deepEqual(inputs[1], defaults);
+  await assert.rejects(client.ai.scenarioJobs.submit({ ...spec, strength: 2.5 }));
+  const observed = await client.ai.scenarioJobs.get('analysis');
+  assert.equal(observed.job.handLandmarks?.hands[0]?.joints.length, 21);
+  handResult = { imageArtifactId: 'hand', width: 100, height: 80, hands: [{ joints: [] }] };
+  await assert.rejects(client.ai.scenarioJobs.get('analysis'));
+});
+
 for (const type of ['image-upscale', 'video-upscale'] as const) {
   test(`${type} keeps one owned source and exact scale through the Runtime adapter`, async () => {
     const base = standardShell([]);

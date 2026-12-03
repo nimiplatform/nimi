@@ -12,6 +12,8 @@ export function displayRuntimeConfigCapabilityLabel(
   if (capabilityContract === 'document.layout') return t('runtimeConfig.capabilityLabels.documentLayout');
   if (capabilityContract === 'document.ocr') return t('runtimeConfig.capabilityLabels.documentOcr');
   if (capabilityContract === 'vision.locate') return t('runtimeConfig.capabilityLabels.visionLocate');
+  if (capabilityContract === 'vision.hand_landmarks') return t('runtimeConfig.capabilityLabels.handLandmarks');
+  if (capabilityContract === 'image.normal_map') return t('runtimeConfig.capabilityLabels.normalMap');
   if (capabilityContract === 'text.generate') {
     return t('runtimeConfig.capabilityLabels.textGenerate');
   }

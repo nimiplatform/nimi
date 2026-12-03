@@ -2478,3 +2478,31 @@ units:
         target: definition.nimi.runtime.ai-provider.external-execution-plane
       - type: applies_to
         target: definition.nimi.runtime.ai-provider.multimodal-provider-plane
+  - id: definition.nimi.runtime.ai-provider.hand-landmarks-contract
+    kind: definition
+    title: Hand landmark estimation
+    meaning: vision.hand_landmarks locates visible hands in one owned static image and returns the ordered anatomical landmarks of each detected hand in the source image coordinate frame. The App owns drawing and editing the skeleton.
+  - id: rule.nimi.runtime.ai-provider.hand-landmarks-job
+    kind: rule
+    title: Publish complete hand observations
+    modality: must
+    statement: A successful protected ScenarioJob identifies the captured source and its oriented pixel dimensions and returns complete wrist and finger joint observations grouped by detected hand. A successful empty set is a complete negative observation. Failed or canceled Jobs expose no landmarks.
+    condition: Whenever vision.hand_landmarks is submitted or observed.
+    failure: Reject foreign source artifacts or malformed, nonfinite or incomplete hand observations without publishing partial success.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.ai-provider.hand-landmarks-contract
+  - id: definition.nimi.runtime.ai-provider.material-normal-map-contract
+    kind: definition
+    title: Material normal map estimation
+    meaning: image.normal_map estimates a tangent-space material normal map from one owned texture photograph and returns a lossless image aligned with the source pixels. It defaults to OpenGL axes and unit strength and supports an explicit OpenGL or DirectX convention and strength from 0.1 to 2.
+  - id: rule.nimi.runtime.ai-provider.material-normal-map-job
+    kind: rule
+    title: Preserve source alignment and normal convention
+    modality: must
+    statement: A protected image.normal_map ScenarioJob captures the source image, selected implementation, axis convention and finite strength. Terminal success publishes one owned PNG of the oriented source dimensions with unit-length tangent normals encoded in RGB and source alpha preserved.
+    condition: Whenever image.normal_map is submitted or consumed.
+    failure: Reject unsupported inputs, nonfinite predictions and incomplete output without a success artifact.
+    relations:
+      - type: applies_to
+        target: definition.nimi.runtime.ai-provider.material-normal-map-contract

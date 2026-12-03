@@ -181,21 +181,31 @@ func (h *MusicExecutionHost) ensureORTWorker(ctx context.Context, o *capabilityd
 		}
 	}
 
+	env := append(os.Environ(), h.ortExtraEnv...)
+	client, err := startManagedORTWorker(ctx, execPath, h.ortExtraArgs, env, o, h.ortWaitTree)
+	if err != nil {
+		if client != nil {
+			h.ortClient, h.ortPoisoned = client, err
+		}
+		return nil, fmt.Errorf("start supervised ort-worker: %w", err)
+	}
+	h.ortClient = client
+	h.ortLibraryPath = o.LibraryPath
+	h.ortArchiveSHA = o.ArchiveSHA256
+	return client, nil
+}
+
+func startManagedORTWorker(ctx context.Context, execPath string, args, env []string, o *capabilitydriver.ONNXRuntimeInvocationPlan, waitTreeImpl func(context.Context, *supervisorProcessLifecycle) error) (*ortworker.Client, error) {
 	var ownerReader *os.File
 	var ownerRelease *supervisorOwnerRelease
 
-	env := os.Environ()
-	if len(h.ortExtraEnv) > 0 {
-		env = append(append([]string(nil), env...), h.ortExtraEnv...)
-	}
-	waitTreeImpl := h.ortWaitTree
 	if waitTreeImpl == nil {
 		waitTreeImpl = waitORTProcessTreeExitBounded
 	}
 
-	client, err := ortworker.StartClient(ctx, ortworker.ClientConfig{
+	return ortworker.StartClient(ctx, ortworker.ClientConfig{
 		ExecutablePath:        execPath,
-		ExtraArgsPrefix:       h.ortExtraArgs,
+		ExtraArgsPrefix:       args,
 		LibraryPath:           o.LibraryPath,
 		ExpectedLibrarySHA256: o.LibrarySHA256,
 		ExpectedArchiveSHA256: o.ArchiveSHA256,
@@ -234,16 +244,6 @@ func (h *MusicExecutionHost) ensureORTWorker(ctx context.Context, o *capabilityd
 			ownerRelease.release()
 		},
 	})
-	if err != nil {
-		if client != nil {
-			h.ortClient, h.ortPoisoned = client, err
-		}
-		return nil, fmt.Errorf("start supervised ort-worker: %w", err)
-	}
-	h.ortClient = client
-	h.ortLibraryPath = o.LibraryPath
-	h.ortArchiveSHA = o.ArchiveSHA256
-	return client, nil
 }
 
 // waitORTProcessTreeExitBounded waits for the captured ORT worker process tree

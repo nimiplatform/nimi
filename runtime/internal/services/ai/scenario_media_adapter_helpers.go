@@ -30,7 +30,9 @@ func scenarioModalFromType(scenarioType runtimev1.ScenarioType) runtimev1.Modal 
 	switch scenarioType {
 	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE:
 		return runtimev1.Modal_MODAL_TEXT
-	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE:
+	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP:
+		return runtimev1.Modal_MODAL_IMAGE
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS, runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE:
 		return runtimev1.Modal_MODAL_VISION
 	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP, runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_UPSCALE:
 		return runtimev1.Modal_MODAL_IMAGE

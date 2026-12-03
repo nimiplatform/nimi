@@ -2058,6 +2058,79 @@ export interface VisionLocateScenarioSpec {
     geometry: VisionLocateGeometry;
 }
 /**
+ * @generated from protobuf message nimi.runtime.v1.HandLandmarksScenarioSpec
+ */
+export interface HandLandmarksScenarioSpec {
+    /**
+     * @generated from protobuf field: string image_artifact_id = 1
+     */
+    imageArtifactId: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.HandObservation
+ */
+export interface HandObservation {
+    /**
+     * Wrist followed by thumb, index, middle, ring and little finger.
+     * Each finger lists its four joints from palm to tip. Pixel coordinates
+     * refer to the oriented source, including predicted joints outside its crop.
+     *
+     * @generated from protobuf field: repeated nimi.runtime.v1.HandLandmark joints = 1
+     */
+    joints: HandLandmark[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.HandLandmark
+ */
+export interface HandLandmark {
+    /**
+     * @generated from protobuf field: float x = 1
+     */
+    x: number;
+    /**
+     * @generated from protobuf field: float y = 2
+     */
+    y: number;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.HandLandmarksResult
+ */
+export interface HandLandmarksResult {
+    /**
+     * @generated from protobuf field: string image_artifact_id = 1
+     */
+    imageArtifactId: string;
+    /**
+     * @generated from protobuf field: uint32 width = 2
+     */
+    width: number;
+    /**
+     * @generated from protobuf field: uint32 height = 3
+     */
+    height: number;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.HandObservation hands = 4
+     */
+    hands: HandObservation[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.NormalMapScenarioSpec
+ */
+export interface NormalMapScenarioSpec {
+    /**
+     * @generated from protobuf field: string image_artifact_id = 1
+     */
+    imageArtifactId: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.NormalMapConvention convention = 2
+     */
+    convention: NormalMapConvention;
+    /**
+     * @generated from protobuf field: optional float strength = 3
+     */
+    strength?: number;
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.VisionLocateBox
  */
 export interface VisionLocateBox {
@@ -2461,6 +2534,18 @@ export interface ScenarioSpec {
          * @generated from protobuf field: nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr = 26
          */
         documentOcr: DocumentOcrScenarioSpec;
+    } | {
+        oneofKind: "visionHandLandmarks";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks = 27
+         */
+        visionHandLandmarks: HandLandmarksScenarioSpec;
+    } | {
+        oneofKind: "imageNormalMap";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.NormalMapScenarioSpec image_normal_map = 28
+         */
+        imageNormalMap: NormalMapScenarioSpec;
     } | {
         oneofKind: undefined;
     };
@@ -3887,6 +3972,18 @@ export interface SubmitLocalAppScenarioJobRequest {
          */
         documentOcr: DocumentOcrScenarioSpec;
     } | {
+        oneofKind: "visionHandLandmarks";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks = 27
+         */
+        visionHandLandmarks: HandLandmarksScenarioSpec;
+    } | {
+        oneofKind: "imageNormalMap";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.NormalMapScenarioSpec image_normal_map = 28
+         */
+        imageNormalMap: NormalMapScenarioSpec;
+    } | {
         oneofKind: undefined;
     };
     /**
@@ -4041,6 +4138,10 @@ export interface LocalAppScenarioJob {
      * @generated from protobuf field: nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding = 25
      */
     speakerEmbedding?: AudioSpeakerEmbedResult;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.HandLandmarksResult hand_landmarks = 26
+     */
+    handLandmarks?: HandLandmarksResult;
 }
 /**
  * Trimmed voice asset catalog projection. Provider, model, provider voice
@@ -5087,6 +5188,10 @@ export interface ScenarioJob {
      * @generated from protobuf field: nimi.runtime.v1.DocumentOcrResult document_ocr = 38
      */
     documentOcr?: DocumentOcrResult;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.HandLandmarksResult hand_landmarks = 39
+     */
+    handLandmarks?: HandLandmarksResult;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.SubmitScenarioJobRequest
@@ -5745,7 +5850,15 @@ export enum ScenarioType {
     /**
      * @generated from protobuf enum value: SCENARIO_TYPE_DOCUMENT_OCR = 26;
      */
-    DOCUMENT_OCR = 26
+    DOCUMENT_OCR = 26,
+    /**
+     * @generated from protobuf enum value: SCENARIO_TYPE_VISION_HAND_LANDMARKS = 27;
+     */
+    VISION_HAND_LANDMARKS = 27,
+    /**
+     * @generated from protobuf enum value: SCENARIO_TYPE_IMAGE_NORMAL_MAP = 28;
+     */
+    IMAGE_NORMAL_MAP = 28
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.ExecutionMode
@@ -6413,6 +6526,23 @@ export enum AiVideoPixelFormat {
      * @generated from protobuf enum value: AI_VIDEO_PIXEL_FORMAT_RGB8 = 1;
      */
     RGB8 = 1
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.NormalMapConvention
+ */
+export enum NormalMapConvention {
+    /**
+     * @generated from protobuf enum value: NORMAL_MAP_CONVENTION_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: NORMAL_MAP_CONVENTION_OPENGL = 1;
+     */
+    OPENGL = 1,
+    /**
+     * @generated from protobuf enum value: NORMAL_MAP_CONVENTION_DIRECTX = 2;
+     */
+    DIRECTX = 2
 }
 /**
  * Document roles distinguish regions the consumer may translate or protect.
@@ -12902,6 +13032,288 @@ class VisionLocateScenarioSpec$Type extends MessageType<VisionLocateScenarioSpec
  */
 export const VisionLocateScenarioSpec = new VisionLocateScenarioSpec$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class HandLandmarksScenarioSpec$Type extends MessageType<HandLandmarksScenarioSpec> {
+    constructor() {
+        super("nimi.runtime.v1.HandLandmarksScenarioSpec", [
+            { no: 1, name: "image_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<HandLandmarksScenarioSpec>): HandLandmarksScenarioSpec {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.imageArtifactId = "";
+        if (value !== undefined)
+            reflectionMergePartial<HandLandmarksScenarioSpec>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: HandLandmarksScenarioSpec): HandLandmarksScenarioSpec {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string image_artifact_id */ 1:
+                    message.imageArtifactId = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: HandLandmarksScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string image_artifact_id = 1; */
+        if (message.imageArtifactId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.imageArtifactId);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.HandLandmarksScenarioSpec
+ */
+export const HandLandmarksScenarioSpec = new HandLandmarksScenarioSpec$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class HandObservation$Type extends MessageType<HandObservation> {
+    constructor() {
+        super("nimi.runtime.v1.HandObservation", [
+            { no: 1, name: "joints", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => HandLandmark }
+        ]);
+    }
+    create(value?: PartialMessage<HandObservation>): HandObservation {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.joints = [];
+        if (value !== undefined)
+            reflectionMergePartial<HandObservation>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: HandObservation): HandObservation {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.HandLandmark joints */ 1:
+                    message.joints.push(HandLandmark.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: HandObservation, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.HandLandmark joints = 1; */
+        for (let i = 0; i < message.joints.length; i++)
+            HandLandmark.internalBinaryWrite(message.joints[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.HandObservation
+ */
+export const HandObservation = new HandObservation$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class HandLandmark$Type extends MessageType<HandLandmark> {
+    constructor() {
+        super("nimi.runtime.v1.HandLandmark", [
+            { no: 1, name: "x", kind: "scalar", T: 2 /*ScalarType.FLOAT*/ },
+            { no: 2, name: "y", kind: "scalar", T: 2 /*ScalarType.FLOAT*/ }
+        ]);
+    }
+    create(value?: PartialMessage<HandLandmark>): HandLandmark {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.x = 0;
+        message.y = 0;
+        if (value !== undefined)
+            reflectionMergePartial<HandLandmark>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: HandLandmark): HandLandmark {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* float x */ 1:
+                    message.x = reader.float();
+                    break;
+                case /* float y */ 2:
+                    message.y = reader.float();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: HandLandmark, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* float x = 1; */
+        if (message.x !== 0)
+            writer.tag(1, WireType.Bit32).float(message.x);
+        /* float y = 2; */
+        if (message.y !== 0)
+            writer.tag(2, WireType.Bit32).float(message.y);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.HandLandmark
+ */
+export const HandLandmark = new HandLandmark$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class HandLandmarksResult$Type extends MessageType<HandLandmarksResult> {
+    constructor() {
+        super("nimi.runtime.v1.HandLandmarksResult", [
+            { no: 1, name: "image_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "width", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 3, name: "height", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 4, name: "hands", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => HandObservation }
+        ]);
+    }
+    create(value?: PartialMessage<HandLandmarksResult>): HandLandmarksResult {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.imageArtifactId = "";
+        message.width = 0;
+        message.height = 0;
+        message.hands = [];
+        if (value !== undefined)
+            reflectionMergePartial<HandLandmarksResult>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: HandLandmarksResult): HandLandmarksResult {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string image_artifact_id */ 1:
+                    message.imageArtifactId = reader.string();
+                    break;
+                case /* uint32 width */ 2:
+                    message.width = reader.uint32();
+                    break;
+                case /* uint32 height */ 3:
+                    message.height = reader.uint32();
+                    break;
+                case /* repeated nimi.runtime.v1.HandObservation hands */ 4:
+                    message.hands.push(HandObservation.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: HandLandmarksResult, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string image_artifact_id = 1; */
+        if (message.imageArtifactId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.imageArtifactId);
+        /* uint32 width = 2; */
+        if (message.width !== 0)
+            writer.tag(2, WireType.Varint).uint32(message.width);
+        /* uint32 height = 3; */
+        if (message.height !== 0)
+            writer.tag(3, WireType.Varint).uint32(message.height);
+        /* repeated nimi.runtime.v1.HandObservation hands = 4; */
+        for (let i = 0; i < message.hands.length; i++)
+            HandObservation.internalBinaryWrite(message.hands[i], writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.HandLandmarksResult
+ */
+export const HandLandmarksResult = new HandLandmarksResult$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class NormalMapScenarioSpec$Type extends MessageType<NormalMapScenarioSpec> {
+    constructor() {
+        super("nimi.runtime.v1.NormalMapScenarioSpec", [
+            { no: 1, name: "image_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "convention", kind: "enum", T: () => ["nimi.runtime.v1.NormalMapConvention", NormalMapConvention, "NORMAL_MAP_CONVENTION_"] },
+            { no: 3, name: "strength", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ }
+        ]);
+    }
+    create(value?: PartialMessage<NormalMapScenarioSpec>): NormalMapScenarioSpec {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.imageArtifactId = "";
+        message.convention = 0;
+        if (value !== undefined)
+            reflectionMergePartial<NormalMapScenarioSpec>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: NormalMapScenarioSpec): NormalMapScenarioSpec {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string image_artifact_id */ 1:
+                    message.imageArtifactId = reader.string();
+                    break;
+                case /* nimi.runtime.v1.NormalMapConvention convention */ 2:
+                    message.convention = reader.int32();
+                    break;
+                case /* optional float strength */ 3:
+                    message.strength = reader.float();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: NormalMapScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string image_artifact_id = 1; */
+        if (message.imageArtifactId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.imageArtifactId);
+        /* nimi.runtime.v1.NormalMapConvention convention = 2; */
+        if (message.convention !== 0)
+            writer.tag(2, WireType.Varint).int32(message.convention);
+        /* optional float strength = 3; */
+        if (message.strength !== undefined)
+            writer.tag(3, WireType.Bit32).float(message.strength);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.NormalMapScenarioSpec
+ */
+export const NormalMapScenarioSpec = new NormalMapScenarioSpec$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class VisionLocateBox$Type extends MessageType<VisionLocateBox> {
     constructor() {
         super("nimi.runtime.v1.VisionLocateBox", [
@@ -13764,7 +14176,9 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
             { no: 23, name: "text_rerank", kind: "message", oneof: "spec", T: () => TextRerankScenarioSpec },
             { no: 24, name: "sound_effect_generate", kind: "message", oneof: "spec", T: () => SoundEffectGenerateScenarioSpec },
             { no: 25, name: "document_layout", kind: "message", oneof: "spec", T: () => DocumentLayoutScenarioSpec },
-            { no: 26, name: "document_ocr", kind: "message", oneof: "spec", T: () => DocumentOcrScenarioSpec }
+            { no: 26, name: "document_ocr", kind: "message", oneof: "spec", T: () => DocumentOcrScenarioSpec },
+            { no: 27, name: "vision_hand_landmarks", kind: "message", oneof: "spec", T: () => HandLandmarksScenarioSpec },
+            { no: 28, name: "image_normal_map", kind: "message", oneof: "spec", T: () => NormalMapScenarioSpec }
         ]);
     }
     create(value?: PartialMessage<ScenarioSpec>): ScenarioSpec {
@@ -13923,6 +14337,18 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
                         documentOcr: DocumentOcrScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).documentOcr)
                     };
                     break;
+                case /* nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks */ 27:
+                    message.spec = {
+                        oneofKind: "visionHandLandmarks",
+                        visionHandLandmarks: HandLandmarksScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).visionHandLandmarks)
+                    };
+                    break;
+                case /* nimi.runtime.v1.NormalMapScenarioSpec image_normal_map */ 28:
+                    message.spec = {
+                        oneofKind: "imageNormalMap",
+                        imageNormalMap: NormalMapScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).imageNormalMap)
+                    };
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -14007,6 +14433,12 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
         /* nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr = 26; */
         if (message.spec.oneofKind === "documentOcr")
             DocumentOcrScenarioSpec.internalBinaryWrite(message.spec.documentOcr, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks = 27; */
+        if (message.spec.oneofKind === "visionHandLandmarks")
+            HandLandmarksScenarioSpec.internalBinaryWrite(message.spec.visionHandLandmarks, writer.tag(27, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.NormalMapScenarioSpec image_normal_map = 28; */
+        if (message.spec.oneofKind === "imageNormalMap")
+            NormalMapScenarioSpec.internalBinaryWrite(message.spec.imageNormalMap, writer.tag(28, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -17571,6 +18003,8 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
             { no: 24, name: "local_speech_transcribe", kind: "message", oneof: "spec", T: () => LocalAppSpeechTranscribeJobSpec },
             { no: 25, name: "document_layout", kind: "message", oneof: "spec", T: () => DocumentLayoutScenarioSpec },
             { no: 26, name: "document_ocr", kind: "message", oneof: "spec", T: () => DocumentOcrScenarioSpec },
+            { no: 27, name: "vision_hand_landmarks", kind: "message", oneof: "spec", T: () => HandLandmarksScenarioSpec },
+            { no: 28, name: "image_normal_map", kind: "message", oneof: "spec", T: () => NormalMapScenarioSpec },
             { no: 9, name: "timeout_ms", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
             { no: 16, name: "client_submission_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 22, name: "config_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
@@ -17717,6 +18151,18 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
                         documentOcr: DocumentOcrScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).documentOcr)
                     };
                     break;
+                case /* nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks */ 27:
+                    message.spec = {
+                        oneofKind: "visionHandLandmarks",
+                        visionHandLandmarks: HandLandmarksScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).visionHandLandmarks)
+                    };
+                    break;
+                case /* nimi.runtime.v1.NormalMapScenarioSpec image_normal_map */ 28:
+                    message.spec = {
+                        oneofKind: "imageNormalMap",
+                        imageNormalMap: NormalMapScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).imageNormalMap)
+                    };
+                    break;
                 case /* int32 timeout_ms = 9 [deprecated = true] */ 9:
                     message.timeoutMs = reader.int32();
                     break;
@@ -17810,6 +18256,12 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
         /* nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr = 26; */
         if (message.spec.oneofKind === "documentOcr")
             DocumentOcrScenarioSpec.internalBinaryWrite(message.spec.documentOcr, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks = 27; */
+        if (message.spec.oneofKind === "visionHandLandmarks")
+            HandLandmarksScenarioSpec.internalBinaryWrite(message.spec.visionHandLandmarks, writer.tag(27, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.NormalMapScenarioSpec image_normal_map = 28; */
+        if (message.spec.oneofKind === "imageNormalMap")
+            NormalMapScenarioSpec.internalBinaryWrite(message.spec.imageNormalMap, writer.tag(28, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -17848,7 +18300,8 @@ class LocalAppScenarioJob$Type extends MessageType<LocalAppScenarioJob> {
             { no: 22, name: "voice_conversion", kind: "message", T: () => VoiceConversion },
             { no: 23, name: "submission_outcome", kind: "enum", T: () => ["nimi.runtime.v1.ScenarioJobSubmissionOutcome", ScenarioJobSubmissionOutcome, "SCENARIO_JOB_SUBMISSION_OUTCOME_"] },
             { no: 24, name: "stop_outcome", kind: "enum", T: () => ["nimi.runtime.v1.ScenarioJobStopOutcome", ScenarioJobStopOutcome, "SCENARIO_JOB_STOP_OUTCOME_"] },
-            { no: 25, name: "speaker_embedding", kind: "message", T: () => AudioSpeakerEmbedResult }
+            { no: 25, name: "speaker_embedding", kind: "message", T: () => AudioSpeakerEmbedResult },
+            { no: 26, name: "hand_landmarks", kind: "message", T: () => HandLandmarksResult }
         ]);
     }
     create(value?: PartialMessage<LocalAppScenarioJob>): LocalAppScenarioJob {
@@ -17950,6 +18403,9 @@ class LocalAppScenarioJob$Type extends MessageType<LocalAppScenarioJob> {
                 case /* nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding */ 25:
                     message.speakerEmbedding = AudioSpeakerEmbedResult.internalBinaryRead(reader, reader.uint32(), options, message.speakerEmbedding);
                     break;
+                case /* nimi.runtime.v1.HandLandmarksResult hand_landmarks */ 26:
+                    message.handLandmarks = HandLandmarksResult.internalBinaryRead(reader, reader.uint32(), options, message.handLandmarks);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -18037,6 +18493,9 @@ class LocalAppScenarioJob$Type extends MessageType<LocalAppScenarioJob> {
         /* nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding = 25; */
         if (message.speakerEmbedding)
             AudioSpeakerEmbedResult.internalBinaryWrite(message.speakerEmbedding, writer.tag(25, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.HandLandmarksResult hand_landmarks = 26; */
+        if (message.handLandmarks)
+            HandLandmarksResult.internalBinaryWrite(message.handLandmarks, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -20680,7 +21139,8 @@ class ScenarioJob$Type extends MessageType<ScenarioJob> {
             { no: 35, name: "stop_outcome", kind: "enum", T: () => ["nimi.runtime.v1.ScenarioJobStopOutcome", ScenarioJobStopOutcome, "SCENARIO_JOB_STOP_OUTCOME_"] },
             { no: 36, name: "speaker_embedding", kind: "message", T: () => AudioSpeakerEmbedResult },
             { no: 37, name: "document_layout", kind: "message", T: () => DocumentLayoutResult },
-            { no: 38, name: "document_ocr", kind: "message", T: () => DocumentOcrResult }
+            { no: 38, name: "document_ocr", kind: "message", T: () => DocumentOcrResult },
+            { no: 39, name: "hand_landmarks", kind: "message", T: () => HandLandmarksResult }
         ]);
     }
     create(value?: PartialMessage<ScenarioJob>): ScenarioJob {
@@ -20827,6 +21287,9 @@ class ScenarioJob$Type extends MessageType<ScenarioJob> {
                 case /* nimi.runtime.v1.DocumentOcrResult document_ocr */ 38:
                     message.documentOcr = DocumentOcrResult.internalBinaryRead(reader, reader.uint32(), options, message.documentOcr);
                     break;
+                case /* nimi.runtime.v1.HandLandmarksResult hand_landmarks */ 39:
+                    message.handLandmarks = HandLandmarksResult.internalBinaryRead(reader, reader.uint32(), options, message.handLandmarks);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -20953,6 +21416,9 @@ class ScenarioJob$Type extends MessageType<ScenarioJob> {
         /* nimi.runtime.v1.DocumentOcrResult document_ocr = 38; */
         if (message.documentOcr)
             DocumentOcrResult.internalBinaryWrite(message.documentOcr, writer.tag(38, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.HandLandmarksResult hand_landmarks = 39; */
+        if (message.handLandmarks)
+            HandLandmarksResult.internalBinaryWrite(message.handLandmarks, writer.tag(39, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

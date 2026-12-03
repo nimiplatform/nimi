@@ -59,6 +59,8 @@ const canonicalModelCapabilities = new Set([
   'image.generate',
   'image.upscale',
   'vision.locate',
+  'vision.hand_landmarks',
+  'image.normal_map',
   'video.generate',
   'video.upscale',
   'audio.sound_effect.generate',

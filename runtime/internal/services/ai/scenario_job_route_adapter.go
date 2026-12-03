@@ -385,6 +385,8 @@ func (localScenarioJobRouteAdapter) Submit(
 		return s.submitLocalUpscaleJob(ctx, req, mode, ignored)
 	case runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT, runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR:
 		return s.submitLocalDocumentJob(ctx, req, mode, ignored)
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS, runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP:
+		return s.submitImageAnalysisJob(ctx, req, mode, ignored)
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE:
 		return s.submitLocalVisionScenarioJob(ctx, req, mode, ignored)
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE:

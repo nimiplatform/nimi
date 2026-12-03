@@ -702,6 +702,25 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
             }
             Ok(JobSpec::DocumentOcr(DocumentOcrScenarioSpec { image_artifact_id, languages }))
         }
+        "vision-hand-landmarks" => {
+            exact_keys(&object, &["type", "imageArtifactId"])?;
+            let image_artifact_id = required_text_field(&object, "imageArtifactId", MAX_IDENTIFIER_BYTES)?;
+            require_identifier(&image_artifact_id)?;
+            Ok(JobSpec::VisionHandLandmarks(crate::generated::HandLandmarksScenarioSpec { image_artifact_id }))
+        }
+        "image-normal-map" => {
+            allowed_keys(&object, &["type", "imageArtifactId", "convention", "strength"], &["type", "imageArtifactId"])?;
+            let image_artifact_id = required_text_field(&object, "imageArtifactId", MAX_IDENTIFIER_BYTES)?;
+            require_identifier(&image_artifact_id)?;
+            let convention = match object.get("convention") {
+                None => crate::generated::NormalMapConvention::Unspecified,
+                Some(value) if value.as_str() == Some("opengl") => crate::generated::NormalMapConvention::Opengl,
+                Some(value) if value.as_str() == Some("directx") => crate::generated::NormalMapConvention::Directx,
+                _ => return Err(invalid_payload()),
+            };
+            let strength = optional_float_field(&object, "strength", 0.1, 2.0)?;
+            Ok(JobSpec::ImageNormalMap(crate::generated::NormalMapScenarioSpec { image_artifact_id, convention: convention as i32, strength }))
+        }
         "vision-locate" => {
             exact_keys(&object, &["type", "imageArtifactId", "query", "geometry"])?;
             let image_artifact_id =
@@ -1464,6 +1483,8 @@ fn project_job(job: LocalAppScenarioJob) -> Result<JsonValue, LocalAppOperationE
         ScenarioType::VideoFaceSwap => "video-face-swap",
         ScenarioType::DocumentLayout => "document-layout",
         ScenarioType::DocumentOcr => "document-ocr",
+        ScenarioType::VisionHandLandmarks => "vision-hand-landmarks",
+        ScenarioType::ImageNormalMap => "image-normal-map",
         ScenarioType::VisionLocate => "vision-locate",
         ScenarioType::VideoGenerate => "video-generate",
         ScenarioType::SpeechSynthesize => "speech-synthesize",
@@ -1571,6 +1592,19 @@ fn project_job(job: LocalAppScenarioJob) -> Result<JsonValue, LocalAppOperationE
     });
     if let Some(value) = submission_outcome { projected["submissionOutcome"] = json!(value); }
     if let Some(value) = stop_outcome { projected["stopOutcome"] = json!(value); }
+    if scenario_type == "vision-hand-landmarks" && status == "completed" {
+        let result = job.hand_landmarks.as_ref().ok_or_else(untrusted)?;
+        require_runtime_identifier(&result.image_artifact_id)?;
+        if result.width == 0 || result.height == 0 || u64::from(result.width)*u64::from(result.height) > 16*1024*1024 || result.hands.len() > 2016
+            || projected["artifacts"].as_array().map_or(true, |items| !items.is_empty()) { return Err(untrusted()); }
+        let mut hands = Vec::with_capacity(result.hands.len());
+        for hand in &result.hands {
+            if hand.joints.len() != 21 || hand.joints.iter().any(|p| !p.x.is_finite() || !p.y.is_finite()) { return Err(untrusted()); }
+            let joints: Vec<_> = hand.joints.iter().map(|p| json!({"x":p.x,"y":p.y})).collect();
+            hands.push(json!({"joints":joints}));
+        }
+        projected["handLandmarks"] = json!({"imageArtifactId":result.image_artifact_id,"width":result.width,"height":result.height,"hands":hands});
+    } else if job.hand_landmarks.is_some() { return Err(untrusted()); }
     if scenario_type == "audio-speaker-embed" && status == "completed" {
         let result = job.speaker_embedding.as_ref().ok_or_else(untrusted)?;
         let vector = &result.vector.as_ref().ok_or_else(untrusted)?.values;

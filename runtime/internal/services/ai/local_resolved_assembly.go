@@ -1045,6 +1045,10 @@ func validateLocalResolvedAssembly(assembly *localResolvedAssembly) error {
 		return fmt.Errorf("non-text ResolvedAssembly carries admitted text behaviors")
 	}
 	switch assembly.LoadPlan.Kind {
+	case capabilitydriver.MaterialNormalsContract, capabilitydriver.HandLandmarksContract:
+		if _, err := imageAnalysisPlan(assembly); err != nil {
+			return err
+		}
 	case "image-upscale", "video-upscale":
 		if _, err := upscalePlanFromResolvedAssembly(assembly); err != nil {
 			return err

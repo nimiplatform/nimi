@@ -370,6 +370,14 @@
       "videoUpscale": {
         "label": "Video super-resolution",
         "description": "Enlarge a complete MP4 while retaining frame timing and audio."
+      },
+      "handLandmarks": {
+        "label": "Hand landmarks",
+        "description": "Locate finger joints and wrists in a still image."
+      },
+      "normalMap": {
+        "label": "Material normal map",
+        "description": "Generate a normal map from a texture photograph."
       }
     },
     "profileSource": {

@@ -79,7 +79,7 @@ func inferAssetKindFromCapabilities(capabilities []string) runtimev1.LocalAssetK
 			kind = runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_TTS
 		case "audio.transcribe":
 			kind = runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_STT
-		case "vision.locate":
+		case "vision.locate", "vision.hand_landmarks", "image.normal_map":
 			kind = runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_VISION
 		default:
 			return runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_UNSPECIFIED

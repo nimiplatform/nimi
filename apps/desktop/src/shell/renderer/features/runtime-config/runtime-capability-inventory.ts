@@ -32,6 +32,8 @@ const CAPABILITY_PRESENTATION_ORDER = [
   'image.upscale',
   'video.upscale',
   'vision.locate',
+  'vision.hand_landmarks',
+  'image.normal_map',
   'document.layout',
   'document.ocr',
   'text.embed',

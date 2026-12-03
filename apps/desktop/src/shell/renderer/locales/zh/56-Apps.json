@@ -370,6 +370,14 @@
       "videoUpscale": {
         "label": "视频超分辨率",
         "description": "放大完整 MP4，保留帧时间与音轨。"
+      },
+      "handLandmarks": {
+        "label": "手部关键点",
+        "description": "从静态图像中提取手腕和手指关节的位置。"
+      },
+      "normalMap": {
+        "label": "材质法线图",
+        "description": "从纹理照片生成与原图对齐的法线贴图。"
       }
     },
     "profileSource": {

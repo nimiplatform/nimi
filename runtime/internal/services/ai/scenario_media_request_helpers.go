@@ -56,6 +56,11 @@ func validateSubmitScenarioAsyncJobRequest(req *runtimev1.SubmitScenarioJobReque
 		return validateVideoFaceSwapSpec(req.GetSpec().GetVideoFaceSwap())
 	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP:
 		return validateImageFaceSwapSpec(req.GetSpec().GetImageFaceSwap())
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS, runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP:
+		if len(req.GetExtensions()) != 0 {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		}
+		return validateImageAnalysisSpec(req.GetSpec().GetVisionHandLandmarks(), req.GetSpec().GetImageNormalMap())
 	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_UPSCALE:
 		return validateMediaUpscaleSpec(req.GetSpec().GetImageUpscale())
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE:

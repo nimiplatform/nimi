@@ -635,7 +635,9 @@
       "audioSeparate": "人声与背景分离",
       "audioSpeakerEmbed": "说话人特征",
       "imageUpscale": "图像超分辨率",
-      "videoUpscale": "视频超分辨率"
+      "videoUpscale": "视频超分辨率",
+      "handLandmarks": "手部关键点",
+      "normalMap": "材质法线图"
     },
     "capabilityDescription": {
       "imageFaceSwap": "使用参考人脸替换目标图片中的单个人脸",
@@ -661,7 +663,9 @@
       "audioSeparate": "分离人声和背景音，保留原有时间轴",
       "audioSpeakerEmbed": "提取短音频的说话人特征向量，不推断身份",
       "imageUpscale": "放大已保存到本应用的图像，并将结果保存为 PNG。",
-      "videoUpscale": "放大完整 MP4，保留帧时序与音轨。"
+      "videoUpscale": "放大完整 MP4，保留帧时序与音轨。",
+      "handLandmarks": "从静态图像中提取手腕和手指关节的位置。",
+      "normalMap": "从纹理照片生成与原图对齐的法线贴图。"
     },
     "required": "必需",
     "optional": "可选",
@@ -2349,7 +2353,9 @@
     "audioSeparate": "人声与背景分离",
     "audioSpeakerEmbed": "说话人特征",
     "imageUpscale": "图像超分辨率",
-    "videoUpscale": "视频超分辨率"
+    "videoUpscale": "视频超分辨率",
+    "handLandmarks": "手部关键点",
+    "normalMap": "材质法线图"
   },
   "common": {
     "noModelsDiscovered": "尚未发现任何模型。",
@@ -2970,6 +2976,8 @@
       "image-face-swap": "使用支持的输入和模型替换图像中的人脸。",
       "video-face-swap": "在支持的应用中对视频进行人脸替换。",
       "vision-locate": "为视觉工具定位图像中的对象或区域。",
+      "vision-hand-landmarks": "在静态图像中标出手腕和手指关节的位置。",
+      "image-normal-map": "将纹理照片转换为材质法线图。",
       "audio-speaker-embed": "提取短音频的说话人特征向量，不推断身份。",
       "image-upscale": "放大已保存到本应用的图像，并将结果保存为 PNG。",
       "video-upscale": "放大完整 MP4，保留帧时序与音轨。"

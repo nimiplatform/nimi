@@ -61,6 +61,10 @@ func localScenarioCapability(scenarioType runtimev1.ScenarioType) (string, bool)
 		return aicapabilities.DocumentLayout, true
 	case runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR:
 		return aicapabilities.DocumentOCR, true
+	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS:
+		return "vision.hand_landmarks", true
+	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP:
+		return "image.normal_map", true
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE:
 		return "vision.locate", true
 	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE:

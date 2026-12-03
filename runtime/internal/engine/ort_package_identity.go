@@ -11,6 +11,7 @@ const (
 	ONNXRuntimeAPIVersion            = 31
 	ONNXRuntimeDependencyID          = "onnxruntime.package"
 	ONNXRuntimeCPUConsumerID         = "onnxruntime.cpu"
+	ONNXRuntimeImageConsumerID       = "onnxruntime.image"
 	ONNXRuntimeSelectedSourceVersion = "release-" + ONNXRuntimePackageVersion + "@ort-api-31"
 
 	ONNXRuntimeWinAssetName     = "onnxruntime-1.31.0-cp312-cp312-win_amd64.whl"
