@@ -170,12 +170,17 @@ func TestAnthropicOriginalPDF(t *testing.T) {
 				`{"type":"message_delta","delta":{"stop_reason":"end_turn"}}`,
 				`{"type":"message_stop"}`,
 			} {
-				fmt.Fprintf(w, "data: %s\n\n", event)
+				if _, err := fmt.Fprintf(w, "data: %s\n\n", event); err != nil {
+					t.Error(err)
+					return
+				}
 			}
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"id":"msg1","type":"message","role":"assistant","model":"claude-sonnet-5-5","content":[{"type":"text","text":"received"}],"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":1}}`)
+		if _, err := fmt.Fprint(w, `{"id":"msg1","type":"message","role":"assistant","model":"claude-sonnet-5-5","content":[{"type":"text","text":"received"}],"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":1}}`); err != nil {
+			t.Error(err)
+		}
 	})
 	uploadCtx := decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload)
 	uploaded, err := fixture.service.UploadLocalAppArtifact(uploadCtx, &runtimev1.UploadLocalAppArtifactRequest{MimeType: "application/pdf", Bytes: document})

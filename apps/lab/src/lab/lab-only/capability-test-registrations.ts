@@ -3,6 +3,7 @@ import { MessagesSquare, Workflow, Wrench } from 'lucide-react';
 import type { StudioCapabilityRegistration } from '../../ai-studio-core/module-registration.js';
 import { EMPTY_STUDIO_PARAMETERS } from '../../ai-studio-core/parameters.js';
 import {
+  LabDocumentPageParameterPanel,
   LabSpeakerEmbeddingParameterPanel,
   LabImageFaceSwapParameterPanel,
   LabTextAnnotateParameterPanel,
@@ -12,6 +13,10 @@ import {
   LabVideoUpscaleParameterPanel,
 } from './capability-test-panels.js';
 import {
+  labSoundEffectDescriptor,
+  labDocumentLayoutDescriptor,
+  labDocumentOcrDescriptor,
+  labTextRerankDescriptor,
   labSpeakerEmbeddingDescriptor,
   labAiRealtimeDescriptor,
   labChatSessionDescriptor,
@@ -26,6 +31,7 @@ import {
   type LabCapabilityTestId,
 } from './capability-test-descriptors.js';
 import { labImageFaceSwapParameters, labVideoFaceSwapParameters } from './face-swap.js';
+import { documentPageParameters } from './document-analysis.js';
 import { labUpscaleParameters } from './upscale.js';
 import { labTextAnnotateParameters } from './text-annotate.js';
 import { labTextDecideParameters } from './text-decide.js';
@@ -173,6 +179,28 @@ export const labVideoUpscaleCapability = Object.freeze({
   parameters: labUpscaleParameters, parameterPanel: LabVideoUpscaleParameterPanel,
 } as const satisfies StudioCapabilityRegistration<LabCapabilityTestId>);
 
+function registerAnalysisCapability(
+  descriptor: StudioCapabilityRegistration<LabCapabilityTestId>['descriptor'],
+  input: 'page' | 'prompt',
+  resultKind: 'text' | 'artifacts',
+): StudioCapabilityRegistration<LabCapabilityTestId> {
+  const keys = descriptor.labelKey.slice(0, -'.label'.length);
+  return {
+    descriptor, icon: capabilityIcon(descriptor.id),
+    profile: {
+      studioTag: descriptor.label, inputTitleKey: descriptor.labelKey, inputPlaceholderKey: keys + '.hint',
+      inputKind: input === 'page' ? 'none' : 'prompt', supportsAttachments: false, controls: [],
+      primaryLabelKey: keys + '.run', primaryRunningLabelKey: keys + '.running', resultTitle: descriptor.label,
+      emptyTitleKey: descriptor.labelKey, emptyHintKey: keys + '.hint', footnoteKey: descriptor.summaryKey,
+      resultKind, rawPrompt: true, requiresParameterInput: input === 'page',
+    },
+    preset: { id: descriptor.id, label: descriptor.label, prompt: '' },
+    runtimeMethod: descriptor.surface,
+    parameters: input === 'page' ? documentPageParameters(descriptor.id === 'document.ocr') : EMPTY_STUDIO_PARAMETERS,
+    ...(input === 'page' ? { parameterPanel: LabDocumentPageParameterPanel } : {}),
+  };
+}
+
 export const labCapabilityTestRegistrations = Object.freeze([
   labImageUpscaleCapability,
   labVideoUpscaleCapability,
@@ -185,4 +213,8 @@ export const labCapabilityTestRegistrations = Object.freeze([
   labImageFaceSwapCapability,
   labVideoFaceSwapCapability,
   labAiRealtimeCapability,
+  registerAnalysisCapability(labSoundEffectDescriptor, 'prompt', 'artifacts'),
+  registerAnalysisCapability(labDocumentLayoutDescriptor, 'page', 'artifacts'),
+  registerAnalysisCapability(labDocumentOcrDescriptor, 'page', 'artifacts'),
+  registerAnalysisCapability(labTextRerankDescriptor, 'prompt', 'text'),
 ]);

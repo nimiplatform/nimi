@@ -23,7 +23,7 @@ func publishPackageTree(work *os.Root, stage string, root *os.Root, final string
 	if err != nil {
 		return fmt.Errorf("open macOS staging directory: %w", err)
 	}
-	defer source.Close()
+	defer func() { _ = source.Close() }()
 	if err := work.Chmod(stage, 0o755); err != nil {
 		return fmt.Errorf("make verified App bundle traversable: %w", err)
 	}

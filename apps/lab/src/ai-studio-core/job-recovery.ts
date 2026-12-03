@@ -44,6 +44,9 @@ export type StudioJobRecoveryDetails = {
 export const STUDIO_JOB_RECOVERY_PREFIX = 'studio/recovery/';
 
 const STUDIO_JOB_RECOVERY_CAPABILITY_LIST = [
+  'audio.sound_effect.generate',
+  'document.layout',
+  'document.ocr',
   'image.upscale',
   'video.upscale',
   'audio.speaker.embed',

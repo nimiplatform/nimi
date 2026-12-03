@@ -48,7 +48,7 @@ func (h *ExecutionHost) ExecuteRerank(ctx context.Context, plan *capabilitydrive
 	if err != nil {
 		return nil, h.embedInferenceFailure(ctx, err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode != http.StatusOK {
 		return nil, h.embedInferenceFailure(ctx, fmt.Errorf("llama rerank HTTP %d", response.StatusCode))
 	}

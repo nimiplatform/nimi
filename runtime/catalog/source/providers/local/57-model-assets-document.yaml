@@ -7,7 +7,7 @@ models:
     source_ids: [document_docstructbench_modelcard]
     install:
       repo: wybxc/DocLayout-YOLO-DocStructBench-onnx
-      revision: ee7c3d744e5c47c58e267044ac825f95abe69653
+      revision: ee7c3d744e5c47c58e267044ac825f95abe69653 # pragma: allowlist secret -- public immutable model revision
       install_kind: verified-hf-multi-file
       entry: doclayout_yolo_docstructbench_imgsz1024.onnx
       artifact_roles: [document_model]
@@ -31,7 +31,7 @@ models:
     source_ids: [document_tesseract_modelcard]
     install:
       repo: lm-kit/tessdata-fast
-      revision: bc1f3580293f86fabee4b57cdff0c96a7d15bef0
+      revision: bc1f3580293f86fabee4b57cdff0c96a7d15bef0 # pragma: allowlist secret -- public immutable model revision
       install_kind: verified-hf-multi-file
       entry: eng.traineddata
       artifact_roles: [document_model]

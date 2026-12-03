@@ -122,6 +122,10 @@ test('lab shared Model Config inventory covers every Lab entry and deduplicates 
     'image.face_swap',
     'video.face_swap',
     'realtime.interact',
+    'audio.sound_effect.generate',
+    'document.layout',
+    'document.ocr',
+    'text.rerank',
   ]);
   for (const capability of labCapabilities.filter((entry) => entry.execution === 'runtime-sdk')) {
     assert.doesNotMatch(capability.summary, /currently unavailable/iu);

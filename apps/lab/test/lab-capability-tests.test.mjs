@@ -502,6 +502,60 @@ const png = { name: 'ref.png', mimeType: 'image/png', sizeBytes: 4, bytes: new U
 const jpeg = { name: 'target.jpg', mimeType: 'image/jpeg', sizeBytes: 3, bytes: new Uint8Array([5, 6, 7]) };
 const mp4 = { name: 'clip.mp4', mimeType: 'video/mp4', sizeBytes: 5, bytes: new Uint8Array([8, 9, 10, 11, 12]) };
 
+for (const [capabilityId, type, field, details] of [
+  ['document.layout', 'document-layout', 'documentLayout', { regions: [] }],
+  ['document.ocr', 'document-ocr', 'documentOcr', {
+    words: [{ text: 'Hello', box: { x1: 0, y1: 0, x2: 1, y2: 1 }, blockIndex: 0, lineIndex: 0 }],
+  }],
+]) {
+  test(capabilityId + ' saves the completed page analysis from the uploaded image', async () => {
+    const { runLabCapability } = await load('lab/lab-runtime.js');
+    const page = { imageArtifactId: 'upload-1', width: 120, height: 80, ...details };
+    const fake = fakeClient({
+      submit: () => ({ job: job('page-job', 'queued', { scenarioType: type }) }),
+      get: async () => ({ job: job('page-job', 'completed', { scenarioType: type }), [field]: page }),
+    });
+    const result = await runLabCapability({
+      capabilityId, prompt: '', parameters: { page: png, languages: 'eng, chi_sim' },
+    }, ready(fake.client));
+    assert.equal(result.ok, true, result.message);
+    assert.deepEqual(fake.calls.submit[0].spec, {
+      type, imageArtifactId: 'upload-1', ...(field === 'documentOcr' ? { languages: ['eng', 'chi_sim'] } : {}),
+    });
+    const asset = fake.assets.get(result.output.firstArtifact.relativePath);
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(asset.bytes)), page);
+  });
+}
+
+test('sound effects save the audio returned by the completed Job', async () => {
+  const { runLabCapability } = await load('lab/lab-runtime.js');
+  const type = 'sound-effect-generate';
+  const fake = fakeClient({
+    adoptedMediaType: 'audio/mpeg',
+    submit: () => ({ job: job('sound-job', 'queued', { scenarioType: type }) }),
+    get: async () => ({ job: job('sound-job', 'completed', { scenarioType: type, artifacts: [{
+      artifactId: 'out-sound', mimeType: 'audio/mpeg', bytes: [], sizeBytes: 1234, sha256: 'f'.repeat(64),
+      durationMs: 100, width: 0, height: 0, sampleRateHz: 44100, channels: 1,
+    }] }) }),
+  });
+  const result = await runLabCapability({ capabilityId: 'audio.sound_effect.generate', prompt: 'Wind in trees' }, ready(fake.client));
+  assert.equal(result.ok, true, result.message);
+  assert.deepEqual(fake.calls.submit[0].spec, { type, prompt: 'Wind in trees' });
+  assert.equal(fake.calls.adopt[0].artifactId, 'out-sound');
+  assert.equal(result.output.firstArtifact.mediaType, 'audio/mpeg');
+});
+
+test('passage ranking preserves the submitted positions and returned score order', async () => {
+  const { runLabCapability } = await load('lab/lab-runtime.js');
+  const type = 'text-rerank';
+  const results = [{ index: 1, relevanceScore: 0.9 }, { index: 0, relevanceScore: 0.1 }];
+  const fake = fakeClient({ execute: () => ({ output: { type, results } }) });
+  const result = await runLabCapability({ capabilityId: 'text.rerank', prompt: 'trees\nbridge\nforest' }, ready(fake.client));
+  assert.equal(result.ok, true, result.message);
+  assert.deepEqual(fake.calls.execute, [{ type, query: 'trees', documents: ['bridge', 'forest'] }]);
+  assert.deepEqual(JSON.parse(result.output.text), [{ ...results[0], text: 'forest' }, { ...results[1], text: 'bridge' }]);
+});
+
 for (const [capabilityId, type, source, mimeType] of [
   ['image.upscale', 'image-upscale', png, 'image/png'],
   ['video.upscale', 'video-upscale', mp4, 'video/mp4'],

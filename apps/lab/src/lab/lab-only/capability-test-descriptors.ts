@@ -3,6 +3,10 @@
 // the formal Local App client; public scaffold admission stays a separate
 // decision in App Tools.
 export type LabCapabilityTestId =
+  | 'audio.sound_effect.generate'
+  | 'document.layout'
+  | 'document.ocr'
+  | 'text.rerank'
   | 'app.assets'
   | 'audio.speaker.embed'
   | 'text.annotate'
@@ -114,7 +118,35 @@ export const labVideoUpscaleDescriptor = Object.freeze({
   surface: 'sdk.localApp.ai.scenarioJobs:video-upscale', execution: 'runtime-sdk', capabilityContract: 'video.upscale',
 } as const);
 
+export const labSoundEffectDescriptor = Object.freeze({
+  id: 'audio.sound_effect.generate', label: 'Sound effects', labelKey: 'CapabilityTests.soundEffect.label', group: 'audio', section: 'music',
+  summary: 'Generate and play a sound from a description.', summaryKey: 'CapabilityTests.soundEffect.summary',
+  surface: 'sdk.localApp.ai.scenarioJobs.submit:sound-effect-generate', execution: 'runtime-sdk', capabilityContract: 'audio.sound_effect.generate',
+} as const);
+
+export const labDocumentLayoutDescriptor = Object.freeze({
+  id: 'document.layout', label: 'Page layout', labelKey: 'CapabilityTests.documentLayout.label', group: 'media', section: 'image',
+  summary: 'Locate the regions of a page and save their coordinates.', summaryKey: 'CapabilityTests.documentLayout.summary',
+  surface: 'sdk.localApp.ai.scenarioJobs.submit:document-layout', execution: 'runtime-sdk', capabilityContract: 'document.layout',
+} as const);
+
+export const labDocumentOcrDescriptor = Object.freeze({
+  id: 'document.ocr', label: 'Recognize page text', labelKey: 'CapabilityTests.documentOcr.label', group: 'media', section: 'image',
+  summary: 'Read the words on a page and save their positions.', summaryKey: 'CapabilityTests.documentOcr.summary',
+  surface: 'sdk.localApp.ai.scenarioJobs.submit:document-ocr', execution: 'runtime-sdk', capabilityContract: 'document.ocr',
+} as const);
+
+export const labTextRerankDescriptor = Object.freeze({
+  id: 'text.rerank', label: 'Rank passages', labelKey: 'CapabilityTests.textRerank.label', group: 'text', section: 'embed',
+  summary: 'Rank candidate passages by relevance to a query.', summaryKey: 'CapabilityTests.textRerank.summary',
+  surface: 'sdk.localApp.ai.scenario.execute:text-rerank', execution: 'runtime-sdk', capabilityContract: 'text.rerank',
+} as const);
+
 export const labCapabilityTestDescriptors = Object.freeze([
+  labSoundEffectDescriptor,
+  labDocumentLayoutDescriptor,
+  labDocumentOcrDescriptor,
+  labTextRerankDescriptor,
   labAppFilesDescriptor,
   labSpeakerEmbeddingDescriptor,
   labTextAnnotateDescriptor,
@@ -133,7 +165,7 @@ export const labCapabilityTestDescriptors = Object.freeze([
 // annotation, speaker representation, both face swap Jobs and the video Session refuse a Cloud intent
 // with AI_ROUTE_UNSUPPORTED. AI Realtime is not listed; its Local refusal is a
 // missing driver that Runtime reports when a Session opens.
-const labLocalRouteOnlyTestIds: ReadonlySet<string> = new Set<LabCapabilityTestId>(['audio.speaker.embed', 'text.annotate', 'image.face_swap', 'video.face_swap', 'image.upscale', 'video.upscale']);
+const labLocalRouteOnlyTestIds: ReadonlySet<string> = new Set<LabCapabilityTestId>(['document.layout', 'document.ocr', 'audio.speaker.embed', 'text.annotate', 'image.face_swap', 'video.face_swap', 'image.upscale', 'video.upscale']);
 
 export function isLabLocalRouteOnlyCapability(capabilityId: string): boolean {
   return labLocalRouteOnlyTestIds.has(capabilityId);

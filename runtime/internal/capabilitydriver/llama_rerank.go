@@ -133,11 +133,11 @@ func (d LlamaRerankDriver) Plan(recipe string, portable *structpb.Struct, bindin
 	args := []string{"--model", bindings[0].AbsolutePath, "--reranking", "--ctx-size", context, "--batch-size", context, "--ubatch-size", context, "--parallel", "1"}
 	hash := sha256.New()
 	for _, v := range append(slices.Clone(args), invocationExactBindingIdentity(bindings[0])...) {
-		fmt.Fprintf(hash, "%s\x00", v)
+		_, _ = fmt.Fprintf(hash, "%s\x00", v)
 	}
 	for _, dep := range deps {
 		for _, v := range invocationExactDependencySourceIdentity(dep) {
-			fmt.Fprintf(hash, "%s\x00", v)
+			_, _ = fmt.Fprintf(hash, "%s\x00", v)
 		}
 	}
 	return &RerankInvocationPlan{ProcessKey: hex.EncodeToString(hash.Sum(nil)), ProcessArgs: args, ModelFiles: cloneInvocationExactBindings(bindings), DependencySources: cloneInvocationExactDependencySources(deps), RequestBody: body, ExpectedCount: len(request.Documents)}, nil

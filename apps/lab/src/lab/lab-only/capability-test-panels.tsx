@@ -18,6 +18,7 @@ import {
   type LabMediaFile,
   type LabVideoFaceSwapParameters,
 } from './face-swap.js';
+import type { DocumentPageInput } from './document-analysis.js';
 import type { LabTextAnnotateParameters } from './text-annotate.js';
 import { supportsLabTextExchange, type LabTextExchangeParameters } from './text-exchange.js';
 import { LabReasoningControls } from './reasoning-controls.js';
@@ -155,6 +156,29 @@ function MediaFilePicker({
       </span>
       {error ? <span role="alert">{error}</span> : null}
     </StudioParameterField>
+  );
+}
+
+export function LabDocumentPageParameterPanel(props: StudioParameterPanelProps) {
+  const { t } = useTranslation();
+  const parameters = props.parameters as DocumentPageInput;
+  const locked = localInputsLocked(props);
+  return (
+    <Frame {...props} localRouteOnly>
+      <MediaFilePicker
+        label={t('CapabilityTests.documentPage.page')} accept="image/png,image/jpeg" file={parameters.page}
+        disabled={locked} maxSizeBytes={32 * 1024 * 1024}
+        valid={file => file.sizeBytes > 0 && (file.mimeType === 'image/png' || file.mimeType === 'image/jpeg')}
+        invalidMessage={t('CapabilityTests.documentPage.choose')}
+        onChange={page => props.onChange(page ? { ...parameters, page } : { ...(parameters.languages ? { languages: parameters.languages } : {}) })}
+      />
+      {props.capabilityId === 'document.ocr' && (
+        <StudioParameterField label={t('CapabilityTests.documentPage.languages')}>
+          <TextField disabled={locked} value={parameters.languages ?? ''} placeholder="eng, chi_sim"
+            onChange={event => props.onChange({ ...parameters, languages: event.currentTarget.value })} />
+        </StudioParameterField>
+      )}
+    </Frame>
   );
 }
 

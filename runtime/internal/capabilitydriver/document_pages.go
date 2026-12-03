@@ -13,7 +13,7 @@ import (
 const DocumentConsumerID = "document.page.python"
 const DocumentProtocol = "nimi-document-page/1"
 const DocumentSlot = "document.model"
-const layoutDigest = "fece9af02f618b603ff7921ccec6861d13e7e1f9830e091dfb7e8ad9311e5b21"
+const layoutDigest = "fece9af02f618b603ff7921ccec6861d13e7e1f9830e091dfb7e8ad9311e5b21" // pragma: allowlist secret -- public model SHA-256
 
 var documentLanguage = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,31}$`)
 

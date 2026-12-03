@@ -1,5 +1,45 @@
 {
   "CapabilityTests": {
+    "soundEffect": {
+      "label": "Sound effects",
+      "summary": "Generate and play a sound from a description.",
+      "hint": "Describe a sound, such as footsteps on gravel.",
+      "run": "Generate sound",
+      "running": "Generating sound",
+      "missing": "The completed job returned no playable sound effect.",
+      "completed": "Sound effect saved."
+    },
+    "textRerank": {
+      "label": "Rank passages",
+      "summary": "Rank candidate passages by relevance to a query.",
+      "hint": "Enter a query on the first line and one candidate passage on each following line.",
+      "run": "Rank passages",
+      "running": "Ranking passages",
+      "missing": "The response did not contain ranked passages.",
+      "completed": "Ranked {{count}} passages."
+    },
+    "documentLayout": {
+      "label": "Page layout",
+      "summary": "Locate the regions of a page and save their coordinates.",
+      "hint": "Choose a page image in Parameters to locate its regions.",
+      "run": "Locate regions",
+      "running": "Locating regions"
+    },
+    "documentOcr": {
+      "label": "Recognize page text",
+      "summary": "Read the words on a page and save their positions.",
+      "hint": "Choose a page image and its recognition languages in Parameters.",
+      "run": "Recognize text",
+      "running": "Recognizing text"
+    },
+    "documentPage": {
+      "page": "Page image",
+      "languages": "Recognition language codes",
+      "choose": "Choose a PNG or JPEG page up to 32 MiB.",
+      "missing": "The completed job returned no page analysis.",
+      "words": "Saved {{count}} recognized words with their positions.",
+      "regions": "Saved {{count}} page regions with their coordinates."
+    },
     "upscale": {
       "title": "Super-resolution",
       "inputNote": "Choose one source file and an enlargement factor.",

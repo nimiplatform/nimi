@@ -1,5 +1,45 @@
 {
   "CapabilityTests": {
+    "soundEffect": {
+      "label": "生成音效",
+      "summary": "根据描述生成并播放音效。",
+      "hint": "描述想听到的声音，例如踩过碎石路的脚步声。",
+      "run": "生成音效",
+      "running": "正在生成音效",
+      "missing": "任务已完成，但没有返回可播放的音效。",
+      "completed": "音效已保存。"
+    },
+    "textRerank": {
+      "label": "段落排序",
+      "summary": "按与查询的相关性排列候选段落。",
+      "hint": "第一行输入查询，之后每行输入一个候选段落。",
+      "run": "排列段落",
+      "running": "正在排列段落",
+      "missing": "响应中没有排序结果。",
+      "completed": "已对 {{count}} 个段落排序。"
+    },
+    "documentLayout": {
+      "label": "页面布局",
+      "summary": "检测页面区域并保存其坐标。",
+      "hint": "在参数中选择页面图片以检测区域。",
+      "run": "检测区域",
+      "running": "正在检测区域"
+    },
+    "documentOcr": {
+      "label": "页面文字识别",
+      "summary": "识别页面文字并保存位置。",
+      "hint": "在参数中选择页面图片并指定识别语言。",
+      "run": "识别文字",
+      "running": "正在识别文字"
+    },
+    "documentPage": {
+      "page": "页面图片",
+      "languages": "识别语言代码",
+      "choose": "请选择不超过 32 MiB 的 PNG 或 JPEG 页面图片。",
+      "missing": "任务已完成，但没有返回页面分析结果。",
+      "words": "已保存 {{count}} 个识别词及其位置。",
+      "regions": "已保存 {{count}} 个页面区域及其坐标。"
+    },
     "common": {
       "stoppedBeforeSubmit": "已在提交请求前停止。",
       "recordFailed": "运行已结束，但未能保存历史记录：{{detail}}",
