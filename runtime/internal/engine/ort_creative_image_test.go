@@ -10,11 +10,13 @@ import (
 	"image/png"
 	"math"
 	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/ortworker"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 )
 
 func TestONNXCreativeImageModels(t *testing.T) {
@@ -24,7 +26,14 @@ func TestONNXCreativeImageModels(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	client, err := ortworker.StartClient(ctx, ortworker.ClientConfig{ExecutablePath: executable, LibraryPath: os.Getenv("NIMI_LIVE_ORT_LIBRARY"), ExpectedLibrarySHA256: ONNXRuntimeWinLibrarySHA256})
+	pkg, err := ONNXRuntimePackageForPlatform(runtime.GOOS + "/" + runtime.GOARCH)
+	if err != nil {
+		t.Fatal(err)
+	}
+	library := os.Getenv("NIMI_LIVE_ORT_LIBRARY")
+	client, err := startManagedORTWorker(ctx, executable, nil, os.Environ(), &capabilitydriver.ONNXRuntimeInvocationPlan{
+		PackageRoot: filepath.Dir(library), LibraryPath: library, LibrarySHA256: pkg.ExpectedFileSHA256[pkg.LibraryName], ArchiveSHA256: pkg.ArchiveSHA256,
+	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -160,7 +160,7 @@ func (m *basicPitchAdmissionMockManager) ResolveMediaCodecDependency(context.Con
 	return m.ffmpegPath, m.ffprobePath, nil
 }
 
-func TestBasicPitchAdmissionRequiresVerifiedONNXRuntimeAndMediaCodec(t *testing.T) {
+func TestONNXAdmissionsCaptureTheSelectedConsumersDependencies(t *testing.T) {
 	setLocalRuntimePlatformForTest(t, "windows", "amd64")
 	platform := localRuntimeGOOS + "/" + localRuntimeGOARCH
 	identity, err := engine.ONNXRuntimePackageForPlatform(platform)
@@ -270,5 +270,25 @@ func TestBasicPitchAdmissionRequiresVerifiedONNXRuntimeAndMediaCodec(t *testing.
 	}
 	if mgr.verifyEngineBinaryDependencyCalls != 2 {
 		t.Fatalf("expected 2 fresh ORT owner verification calls across both admissions, got %d", mgr.verifyEngineBinaryDependencyCalls)
+	}
+
+	imageDriver := capabilitydriver.ONNXImageDriver{}
+	imageID := imageDriver.Identity()
+	if _, err := svc.resolveSelectedLocalExecutionDependencySourcesWithContextAndProfile(context.Background(), capabilitydriver.MaterialNormalsContract, imageDriver, imageID.Proto(), profile); err == nil {
+		t.Fatal("image analysis admitted ORT selected only for music transcription")
+	}
+	ortRecord.SelectedConsumers = append(ortRecord.SelectedConsumers, engine.ONNXRuntimeImageConsumerID)
+	svc.upsertLocalEnvironmentSelectedSourceRecord(ortRecord)
+	for _, driver := range []capabilitydriver.ONNXImageDriver{{Hand: true}, {}} {
+		contract := capabilitydriver.MaterialNormalsContract
+		if driver.Hand {
+			contract = capabilitydriver.HandLandmarksContract
+		}
+		identity := driver.Identity()
+		sources, err := svc.resolveSelectedLocalExecutionDependencySourcesWithContextAndProfile(context.Background(), contract, driver, identity.Proto(), profile)
+		if err != nil || len(sources) != 1 || sources[0].ConsumerScope != engine.ONNXRuntimeImageConsumerID ||
+			sources[0].SelectedSourceRecordID != ortRecord.RecordID || sources[0].Hashes["library_sha256"] != ortRecord.Hashes["library_sha256"] {
+			t.Fatalf("%s captured dependencies: %+v, error: %v", contract, sources, err)
+		}
 	}
 }

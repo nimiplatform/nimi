@@ -2353,7 +2353,36 @@ func TestImportAndPrepareCreativeImageRecipes(t *testing.T) {
 	if os.Getenv("NIMI_LIVE_NORMAL_MODEL") == "" {
 		t.Skip("requires the pinned model files and their companion licenses")
 	}
-	svc := newTestService(t)
+	svc := newLocalEnvironmentTestService(t)
+	t.Cleanup(svc.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	// Exercise the same environment owner as Home in an isolated store, using
+	// a copy of its content-addressed archive to prevent network acquisition.
+	ort, err := engine.ONNXRuntimePackageForPlatform(runtime.GOOS + "/" + runtime.GOARCH)
+	if err != nil {
+		t.Skip(err)
+	}
+	archive := os.Getenv("NIMI_LIVE_ORT_ARCHIVE")
+	if archive == "" {
+		t.Skip("requires the pinned ORT archive from the release cache")
+	}
+	cache := filepath.Join(svc.runtimeDataRoot, "dependencies", "release-archives")
+	if err := os.MkdirAll(cache, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cache, ort.ArchiveSHA256), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := engine.NewManager(nil, engine.ManagedRoots{Environments: filepath.Join(svc.runtimeDataRoot, "environments"), Dependencies: filepath.Dir(cache)}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetEngineManager(engine.NewServiceAdapter(manager))
 	for _, tc := range []struct {
 		contract, recipe string
 		slots            map[string]string
@@ -2391,7 +2420,68 @@ func TestImportAndPrepareCreativeImageRecipes(t *testing.T) {
 		if committed.GetRecipeId() != tc.recipe || len(committed.GetModelAxes()) != len(tc.slots) {
 			t.Fatalf("incomplete %s loadout: %+v", tc.contract, committed)
 		}
-		t.Logf("%s: imported and configured %d verified model(s)", tc.recipe, len(committed.GetModelAxes()))
+		request := &runtimev1.ResolveLocalEnvironmentPlanRequest{CandidateLoadoutId: committed.GetLoadoutId()}
+		envPlan, err := svc.ResolveLocalEnvironmentPlan(ctx, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		applied, err := svc.ApplyLocalEnvironmentPlan(ctx, &runtimev1.ApplyLocalEnvironmentPlanRequest{Resolution: request, ExpectedPlanId: envPlan.GetPlan().GetPlanId(), Confirmed: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, job := range applied.GetJobs() {
+			for {
+				current, ok := svc.localEnvironmentDependencyJob(job.GetJobId())
+				if !ok || current.State == localEnvironmentStateFailed || current.State == localEnvironmentStateCancelled || current.State == localEnvironmentStateUnsupported {
+					t.Fatalf("ORT preparation failed: %+v", current)
+				}
+				if current.State == localEnvironmentStateReadyManaged {
+					break
+				}
+				select {
+				case <-ctx.Done():
+					t.Fatal(ctx.Err())
+				case <-time.After(50 * time.Millisecond):
+				}
+			}
+		}
+		if _, err := svc.SelectLoadout(ctx, &runtimev1.SelectLoadoutRequest{CapabilityContract: tc.contract, LoadoutId: committed.GetLoadoutId(), ConfirmedMachineImpact: true}); err != nil {
+			t.Fatal(err)
+		}
+		resolved, err := svc.ResolveSelectedLocalExecution(tc.contract)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resolved.ModelAssetUse.Release()
+		if len(resolved.ExactDependencySources) != 1 {
+			t.Fatalf("%s resolved %d dependencies; expected its ORT runtime", tc.recipe, len(resolved.ExactDependencySources))
+		}
+		var bindings []capabilitydriver.InvocationExactBinding
+		for _, b := range resolved.ExactBindings {
+			bindings = append(bindings, capabilitydriver.InvocationExactBinding{RequirementID: b.RequirementID, ModelAssetID: b.ModelAssetID,
+				BundleDir: b.BundleDir, DeclaredFiles: b.DeclaredFiles, AbsolutePath: b.AbsolutePath, VerifiedContentID: b.VerifiedContentID, EntrySHA256: b.EntrySHA256})
+		}
+		dep := resolved.ExactDependencySources[0]
+		sources := []capabilitydriver.InvocationExactDependencySource{{DependencyFamily: dep.DependencyFamily, DependencyID: dep.DependencyID, ConsumerScope: dep.ConsumerScope,
+			SelectedSourceRecordID: dep.SelectedSourceRecordID, CanonicalRoot: dep.CanonicalRoot, Version: dep.Version, VerifiedArtifacts: dep.VerifiedArtifacts, Hashes: dep.Hashes}}
+		driver := capabilitydriver.ONNXImageDriver{Hand: tc.contract == capabilitydriver.HandLandmarksContract}
+		var normal *runtimev1.NormalMapScenarioSpec
+		if !driver.Hand {
+			normal = &runtimev1.NormalMapScenarioSpec{ImageArtifactId: "source", Convention: runtimev1.NormalMapConvention_NORMAL_MAP_CONVENTION_OPENGL}
+		}
+		imagePath := os.Getenv("NIMI_LIVE_NORMAL_IMAGE")
+		if driver.Hand {
+			imagePath = os.Getenv("NIMI_LIVE_HAND_IMAGE")
+		}
+		image, err := os.ReadFile(imagePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err := driver.Plan(resolved.RecipeID, runtime.GOOS+"/"+runtime.GOARCH, "source", normal, image, bindings, sources)
+		if err != nil || plan.ORT.ConsumerID != engine.ONNXRuntimeImageConsumerID || plan.ORT.LibrarySHA256 != ort.ExpectedFileSHA256[ort.LibraryName] || len(plan.Models) != len(tc.slots) {
+			t.Fatalf("%s could not plan the selected models and verified ORT: %v", tc.recipe, err)
+		}
+		t.Logf("%s: resolved %d verified model(s) with %s", tc.recipe, len(plan.Models), plan.ORT.ConsumerID)
 	}
 }
 

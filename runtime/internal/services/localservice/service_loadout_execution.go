@@ -563,14 +563,14 @@ func (s *Service) resolveSelectedLocalExecutionDependencySourcesWithContextAndPr
 			return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "Audio separation environment is not ready", map[string]string{"detail": detail})
 		}
 		return []localexecution.ExactDependencySource{{DependencyFamily: record.DependencyFamily, DependencyID: record.DependencyID, ConsumerScope: engine.SpleeterConsumerID, SelectedSourceRecordID: record.RecordID, CanonicalRoot: record.CanonicalRoot, Version: record.Version, VerifiedArtifacts: append([]string(nil), record.VerifiedArtifacts...), Hashes: cloneStringMap(record.Hashes)}}, nil
-	case capabilitydriver.BasicPitchDriver:
+	case capabilitydriver.BasicPitchDriver, capabilitydriver.ONNXImageDriver:
 		_, resolvedConsumer, ok := localEnvironmentTargetForDriver(typed, host)
 		if !ok {
 			return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "ONNX Runtime native package is unsupported on the exact host tuple", nil)
 		}
 		consumer = resolvedConsumer
 		required = append(required, requiredDependency{family: localEnvironmentFamilyNativeONNXRuntime, dependencyID: engine.ONNXRuntimeDependencyID})
-		requireMediaCodec = true
+		_, requireMediaCodec = typed.(capabilitydriver.BasicPitchDriver)
 	case capabilitydriver.VoxCPMDriver:
 		pack, resolvedConsumer, supported := localEnvironmentTargetForDriver(typed, host)
 		if !supported || pack != mlxVoxCPMPackID {
