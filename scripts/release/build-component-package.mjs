@@ -145,7 +145,16 @@ function smokeAppTools(tarball) {
   const smokeRoot = mkdtempSync(path.join(tmpdir(), 'nimi-app-tools-package-'));
   try {
     writeFileSync(path.join(smokeRoot, 'package.json'), '{"private":true}\n', 'utf8');
-    run('npm', ['install', '--ignore-scripts', '--no-package-lock', tarball], { cwd: smokeRoot });
+    const nodeTypes = readJson('app-tools/package.json').devDependencies['@types/node'];
+    run('npm', ['install', '--ignore-scripts', '--no-package-lock', tarball, `@types/node@${nodeTypes}`], { cwd: smokeRoot });
+    writeFileSync(path.join(smokeRoot, 'web-server.mts'), [
+      "import { createServer } from 'node:http';",
+      "import { createNimiLocalWebDevServer } from '@nimiplatform/app-tools/web/server';",
+      "const dev = await createNimiLocalWebDevServer({ root: process.cwd() });",
+      "createServer((req, res) => dev.middleware(req, res, () => { res.end(); }));",
+    ].join('\n'));
+    run('npm', ['exec', '--offline', '--', 'tsc', '--noEmit', '--strict', '--module', 'NodeNext',
+      '--target', 'ES2022', '--types', 'node', 'web-server.mts'], { cwd: smokeRoot });
     const command = path.join(
       smokeRoot,
       'node_modules',

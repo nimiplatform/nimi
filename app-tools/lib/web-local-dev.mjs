@@ -10,7 +10,8 @@ import net from 'node:net';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
-import { isSensitiveDevPath, readLocalWebDevelopment } from './web-development.mjs';
+import { isSensitiveDevPath } from './web-development.mjs';
+import { readLocalWebDevelopment } from './web-server.mjs';
 
 const DESCRIPTOR_RELATIVE_PATH = ['.nimi', 'run', 'desktop', 'local-development', 'presence.v1.json'];
 const MAX_HEARTBEAT_AGE_MS = 10_000;
@@ -367,7 +368,8 @@ export function createDesktopWebBridgeClient(options = {}) {
       if (!runId) return { ok: true, stopped: true };
       try {
         const { httpStatus, body } = await post('/v1/web/stop', { schemaVersion: 1, runId }, timeoutMs);
-        return { ok: httpStatus === 200 && body?.status === 'ok', stopped: true };
+        const stopped = httpStatus === 200 && body?.status === 'ok' && body.stopped === true;
+        return { ok: stopped, stopped };
       } catch {
         return { ok: false, stopped: false };
       }
@@ -545,6 +547,7 @@ export async function runLocalWebDevelopment({ root, manifest, pkg, options = {}
     }
   }
 
+  let rendererFailed = false;
   try {
     if (typeof options.runCommand === 'function') {
       const result = await options.runCommand(root, localWeb.command, { env: childEnv });
@@ -583,10 +586,18 @@ export async function runLocalWebDevelopment({ root, manifest, pkg, options = {}
       throw new Error(`Web development command exited with ${status}`);
     }
     return { runId: started.runId, origin: localWeb.site.origin, port: localWeb.port };
+  } catch (error) {
+    rendererFailed = true;
+    throw error;
   } finally {
     if (heartbeatTimer) clearInterval(heartbeatTimer);
     removeSignalHandlers();
-    await Promise.all([termination ?? terminateRendererTree(child), stopRunOnce()]);
+    const [, stop] = await Promise.all([termination ?? terminateRendererTree(child), stopRunOnce()]);
+    if (!stop.ok) {
+      const message = 'Nimi Home did not confirm that the Web run stopped. Check the run in Home.';
+      if (!rendererFailed) throw new Error(message);
+      output.write(`[nimi-app] ${message}\n`);
+    }
   }
 }
 

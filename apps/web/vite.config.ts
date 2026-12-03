@@ -62,6 +62,7 @@ function chunkName(id: string): string | undefined {
     // Apps add their clients. Do not collapse all helpers into an eager SDK bundle.
     if (/\/core\/app\/local-app-runtime-platform-ai\.js$/u.test(normalized)) return 'vendor-nimi-app-ai';
     if (/\/core\/app\/local-app-runtime-platform-configure\.js$/u.test(normalized)) return 'vendor-nimi-app-agent-configure';
+    if (/\/core\/app\/local-app-runtime-platform-(?:realtime|direct-realtime-shared|direct-ai-realtime)\.js$/u.test(normalized)) return 'remote-app-realtime';
     const agentOperations = /\/core\/app\/local-app-(?:runtime-platform-(?:(?:direct-)?(?:agent-work|conversation)|agent-references|embodiment|life|proactive)|agent-(?:introduction|work-input))\.js$/u;
     if (agentOperations.test(normalized)) return 'remote-app-agent-operations';
     const wire = /\/core-generated\/runtime-protobuf\/(?:.+\/)?([^/]+)\.js$/u.exec(normalized);

@@ -1,6 +1,6 @@
 {
   "name": "@nimiplatform/desktop",
-  "version": "0.2.5-rc.15",
+  "version": "0.2.5-rc.16",
   "private": true,
   "type": "module",
   "scripts": {

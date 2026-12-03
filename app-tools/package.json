@@ -1,6 +1,6 @@
 {
   "name": "@nimiplatform/app-tools",
-  "version": "0.16.0-rc.36",
+  "version": "0.16.0-rc.37",
   "description": "Public app-authoring CLI for Nimi App projects.",
   "license": "Apache-2.0",
   "type": "module",
@@ -18,11 +18,11 @@
     "provenance": true
   },
   "nimiScaffoldVersions": {
-    "sdkVersion": "^0.24.0-rc.19",
-    "appToolsVersion": "^0.16.0-rc.36",
+    "sdkVersion": "^0.24.0-rc.20",
+    "appToolsVersion": "^0.16.0-rc.37",
     "nimicodingVersion": "0.7.1",
     "aiSdkVersion": "^7.0.171",
-    "kitVersion": "^0.24.0-rc.31",
+    "kitVersion": "^0.24.0-rc.32",
     "reactVersion": "^19.3.1",
     "reactDomVersion": "^19.3.1",
     "i18nextVersion": "^26.7.2",
@@ -57,6 +57,11 @@
     },
     "./web/release": "./lib/hosted-web-release.mjs",
     "./web/coordination": "./lib/web-coordination.mjs",
+    "./web/server": {
+      "types": "./lib/web-server.d.mts",
+      "import": "./lib/web-server.mjs",
+      "default": "./lib/web-server.mjs"
+    },
     "./web": {
       "types": "./lib/web-development.d.mts",
       "import": "./lib/web-development.mjs",

@@ -289,7 +289,7 @@ Use a compatible host and the SDK and Kit combination declared by your App Tools
 An App-owned Express or Next server can use the same local Web carrier as Vite. In its Node development entry, call `createNimiLocalWebDevServer` after the managed launcher starts the project. Pass only the returned `config` to the App’s normal browser bootstrap. Keep the server middleware and launcher environment in Node. For Express, mount the middleware before the product routes.
 
 ```js
-import { createNimiLocalWebDevServer } from '@nimiplatform/app-tools/web';
+import { createNimiLocalWebDevServer } from '@nimiplatform/app-tools/web/server';
 
 const dev = await createNimiLocalWebDevServer({ root: projectRoot });
 app.use(dev.middleware);
@@ -301,7 +301,7 @@ For Next, pass requests through the middleware to the prepared Next development 
 
 ```js
 import http from 'node:http';
-import { createNimiLocalWebDevServer } from '@nimiplatform/app-tools/web';
+import { createNimiLocalWebDevServer } from '@nimiplatform/app-tools/web/server';
 
 const dev = await createNimiLocalWebDevServer({ root: projectRoot });
 const handle = nextApp.getRequestHandler();

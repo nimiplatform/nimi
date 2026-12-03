@@ -9,7 +9,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createServer as createViteServer } from 'vite';
-import { createNimiLocalWebDevServer } from '@nimiplatform/app-tools/web';
+import { createNimiLocalWebDevServer } from '@nimiplatform/app-tools/web/server';
 import { stringify as stringifyYaml } from 'yaml';
 import { validateAppProjectInputs } from '../lib/app-doctor-update.mjs';
 import { adoptAppProject, checkAppProject } from '../lib/app-project-lifecycle.mjs';
@@ -314,7 +314,9 @@ test('local Web dev CLI default starts Desktop run, passes env vars, stops on ex
       }
       if (req.url === '/v1/web/stop') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ status: 'ok', stopped: true }));
+        const result = mode === 'stop-unavailable' ? { status: 'error', reasonCode: 'runtime-service-unavailable' }
+          : mode === 'stop-unconfirmed' ? { status: 'ok', stopped: false } : { status: 'ok', stopped: true };
+        res.end(JSON.stringify(result));
         return;
       }
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -378,6 +380,16 @@ test('local Web dev CLI default starts Desktop run, passes env vars, stops on ex
   assert.equal(calls[1].url, '/v1/web/stop');
   assert.deepEqual(calls[1].body, { schemaVersion: 1, runId: 'dev-run-abc123' });
 
+  for (mode of ['stop-unavailable', 'stop-unconfirmed']) {
+    await assert.rejects(() => runLocalWebDevelopment({
+      root, manifest, pkg,
+      options: {
+        descriptorPath, skipPortCheck: true, heartbeatIntervalMs: 0, installSignalHandlers: false,
+        output: { write() {} }, runCommand: async () => ({ status: 0 }),
+      },
+    }), /Home did not confirm that the Web run stopped/u);
+  }
+
   // Passing --port with --realm official is rejected.
   await assert.rejects(
     () => runAppDevelopment(root, { platform: 'web', realm: 'official', port: '4500' }),
@@ -418,7 +430,7 @@ for (const stopReason of ['local-development-run-stopped', 'local-development-de
         if (reasonCode === null) return { active: true, account: alice, reasonCode };
         return { reasonCode };
       },
-      stopWebRun: async () => ({ ok: true }),
+      stopWebRun: async () => ({ ok: true, stopped: true }),
     };
     const terminalSignal = stopReason === 'SIGINT' || stopReason === 'SIGTERM';
     const run = runLocalWebDevelopment({ root, manifest, pkg, options: {

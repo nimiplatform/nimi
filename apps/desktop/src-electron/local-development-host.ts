@@ -2422,13 +2422,13 @@ export class ElectronLocalDevelopmentHost {
       }
       return;
     }
-    const staleRuns = [...this.webDevRuns.values()].filter((run) => (
-      !run.stopped && !activeHandles.has(run.registrationHandle)
+    const runsToStop = [...this.webDevRuns.values()].filter((run) => (
+      !run.stopped && (run.stopping || !activeHandles.has(run.registrationHandle))
     ));
     for (const [key, owner] of this.webStorefrontOwners) {
       if (!activeHandles.has(owner.handle)) await this.revokeStorefrontAssetGrants(key);
     }
-    await Promise.allSettled(staleRuns.map((run) => this.stopWebRun(run)));
+    await Promise.allSettled(runsToStop.map((run) => this.stopWebRun(run)));
   }
 
   private stopWebRun(webRun: WebDevRunContext): Promise<void> {

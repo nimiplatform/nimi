@@ -472,7 +472,8 @@ describe('Desktop local-development Web WebRTC bridge', () => {
       assert.equal((await postBridge(presence, '/v1/web/status', payload)).json.reasonCode, 'local-development-run-stopping');
       assert.equal((await postBridge(presence, '/v1/web/connect', { ...payload, origin, offerSdp: 'offer',
         expectedAccountId: 'acct-1', expectedAccountGeneration: 'rev-account-1' })).json.status, 'error');
-      assert.equal((await postBridge(presence, '/v1/web/stop', payload)).json.stopped, true);
+      await (host as unknown as { refreshWebRunsHealth(): Promise<void> }).refreshWebRunsHealth();
+      assert.equal((await postBridge(presence, '/v1/web/status', payload)).json.reasonCode, 'local-development-run-stopped');
       assert.equal(releases, 3);
       assert.equal(host.hasActiveRuns(), false);
       await rm(fixture.projectRoot, { recursive: true });
