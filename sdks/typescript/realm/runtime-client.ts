@@ -269,6 +269,7 @@ class CurrentRuntimeClientSession implements RuntimeClientSession {
   #revoked = false;
   #ending?: Promise<void>;
   #watchingLocalContext = false;
+  #localContextChannel?: BroadcastChannel;
 
   constructor(options: RuntimeClientLoginOptions, owner: string, token: RuntimeClientIdentity, api: RealmTypedClient,
     initialContext?: RuntimeClientContextDto) {
@@ -288,8 +289,15 @@ class CurrentRuntimeClientSession implements RuntimeClientSession {
     // polls can otherwise exhaust the browser's connections to the dev origin.
     const key = `nimi.local-dev.context-end.${this.identity.contextId}`;
     const locks = typeof window !== 'undefined' && typeof BroadcastChannel === 'function' ? navigator.locks : undefined;
-    const channel = locks ? new BroadcastChannel(key) : undefined;
-    if (channel) channel.onmessage = event => { if (event.data === this.identity.contextId) this.detach(); };
+    if (locks && !this.#localContextChannel) {
+      const channel = new BroadcastChannel(key);
+      this.#localContextChannel = channel;
+      channel.onmessage = event => { if (event.data === this.identity.contextId) this.detach(); };
+      window.addEventListener('pagehide', () => {
+        channel.close();
+        this.#localContextChannel = undefined;
+      }, { once: true, signal: this.#abort.signal });
+    }
     const page = new AbortController();
     const hide = () => page.abort();
     if (typeof window !== 'undefined') window.addEventListener('pagehide', hide, { once: true });
@@ -299,17 +307,12 @@ class CurrentRuntimeClientSession implements RuntimeClientSession {
         await this.#request(() => this.#api.getRuntimeClientContext({ path: {} }, {
           metadata: { 'X-Nimi-Local-Dev-Watch': 'context-end' }, signal,
         }));
-      } catch (error) {
-        const { reasonCode } = extractNimiErrorFields(error);
-        if (reasonCode === 'RUNTIME_CLIENT_CONTEXT_INVALID' || reasonCode === 'RUNTIME_CLIENT_CONTEXT_MISMATCH') {
-          channel?.postMessage(this.identity.contextId);
-        }
+      } catch {
         // Network loss leaves the context active. A verified read rearms it.
       }
     };
     void (locks ? locks.request(key, { signal }, watch) : watch()).catch(() => {}).finally(() => {
       if (typeof window !== 'undefined') window.removeEventListener('pagehide', hide);
-      channel?.close();
       this.#watchingLocalContext = false;
     });
   }
@@ -367,7 +370,12 @@ class CurrentRuntimeClientSession implements RuntimeClientSession {
     await this.#ending;
   }
 
-  detach(): void { this.#closed = true; this.#abort.abort(); }
+  detach(): void {
+    this.#closed = true;
+    this.#localContextChannel?.close();
+    this.#localContextChannel = undefined;
+    this.#abort.abort();
+  }
 
   #assertCurrent(): void {
     if (!this.active) {
@@ -380,8 +388,11 @@ class CurrentRuntimeClientSession implements RuntimeClientSession {
     try { return await execute(); }
     catch (error) {
       const reason = extractNimiErrorFields(error).reasonCode;
-      if (reason === 'RUNTIME_CLIENT_CONTEXT_INVALID') { this.#revoked = true; this.detach(); }
-      if (reason === 'RUNTIME_CLIENT_CONTEXT_MISMATCH') this.detach();
+      if (reason === 'RUNTIME_CLIENT_CONTEXT_INVALID' || reason === 'RUNTIME_CLIENT_CONTEXT_MISMATCH') {
+        if (reason === 'RUNTIME_CLIENT_CONTEXT_INVALID') this.#revoked = true;
+        this.#localContextChannel?.postMessage(this.identity.contextId);
+        this.detach();
+      }
       throw error;
     }
   }

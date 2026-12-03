@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { createHash } from 'node:crypto';
 import { completeRuntimeClientLogin, isRuntimeClientRedirectUri, matchesRuntimeClientCallback, prepareRuntimeClientLogin, readRuntimeClientSource, restoreRuntimeClientSession, type RuntimeClientLoginOptions, type RuntimeClientLoginTransaction } from '@nimiplatform/sdk/realm/runtime-client';
 
@@ -301,7 +301,7 @@ test('a local dev context survives watch transport loss and detaches on its auth
   assert.equal(session.active, false);
 });
 
-test('active tabs share the local dev context watch and close the same context together', { timeout: 5000 }, async (t) => {
+async function assertTabsCloseTogether(t: TestContext, serverStopped: boolean) {
   const f = hostedFixture();
   const origin = 'http://editor.localhost:4401';
   const context = { ...f.context, source: { ...f.context.source, origin, redirectUri: origin + '/' } };
@@ -324,7 +324,7 @@ test('active tabs share the local dev context watch and close the same context t
         return notice.promise;
       }
       // The next tab can acquire the lock before its broadcast is delivered.
-      // Keep its own request pending so only that broadcast can close the tab.
+      if (serverStopped) throw new TypeError('development server already stopped');
       const signal = init?.signal;
       assert.ok(signal);
       signal.throwIfAborted();
@@ -344,7 +344,12 @@ test('active tabs share the local dev context watch and close the same context t
   notice.resolve(Response.json({ reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' }, { status: 401 }));
   await Promise.all(ended);
   assert.ok(sessions.every(session => !session.active));
-});
+}
+
+test('active tabs share the local dev context watch and close the same context together',
+  { timeout: 5000 }, t => assertTabsCloseTogether(t, false));
+test('active tabs receive the context end after the local dev server stops answering',
+  { timeout: 5000 }, t => assertTabsCloseTogether(t, true));
 
 test('localDev allows http loopback origins and callbacks only when opted in and fails closed otherwise', async () => {
   for (const redirectUri of ['http://127.0.0.1:4401/', 'http://localhost:4401/', 'http://shijing.localhost:4401/']) {

@@ -976,6 +976,36 @@ test('adoption excludes independent Git checkouts and Python environments but st
   } finally { rmSync(temp, { recursive: true, force: true }); }
 });
 
+test('a submitted workspace may import its own desktop package, while external or unresolved Desktop imports fail', () => {
+  const temp = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-desktop-import-'));
+  try {
+    const target = writeExistingSubmittedApp(temp, { buildProfileRef: 'electron-pnpm' });
+    const desktop = path.join(target, 'apps/desktop');
+    const importer = path.join(target, 'electrobun.config.ts');
+    mkdirSync(desktop, { recursive: true });
+    writeFileSync(path.join(desktop, 'runtimeInfo.json'), '{}');
+    writeFileSync(path.join(desktop, 'profile.ts'), "export const channel = 'desktop';\n");
+    writeFileSync(path.join(target, 'src/product/desktop.ts'), "export { channel } from '../../apps/desktop/profile';\n");
+    const ownImport = 'import info from "./apps/desktop/runtimeInfo.json" with { type: "json" };\n';
+    writeFileSync(importer, ownImport);
+    const check = () => runCli(['sync', '--dry-run', '--json'], target, fakeNimicodingEnv(temp));
+    const pass = check();
+    assert.equal(pass.status, 0, pass.stdout + pass.stderr);
+
+    const outside = path.join(temp, 'other/apps/desktop');
+    mkdirSync(outside, { recursive: true });
+    writeFileSync(path.join(outside, 'private.ts'), 'export default 1;\n');
+    symlinkSync(outside, path.join(desktop, 'linked-package'), process.platform === 'win32' ? 'junction' : 'dir');
+    for (const source of [
+      '../other/apps/desktop/private.ts', './apps/desktop/linked-package/private.ts',
+      '@vendor/apps/desktop/private', './apps/desktop/missing',
+    ]) {
+      writeFileSync(importer, ownImport + `import external from '${source}';\n`);
+      assert.match(jsonErrorMessage(check()), /electrobun\.config\.ts: Desktop private import/u);
+    }
+  } finally { rmSync(temp, { recursive: true, force: true }); }
+});
+
 test('adoption rejects an invalid or missing declared Host source directory before writes', () => {
   for (const sourceDirectory of ['../outside', '/absolute', 'missing', 'electron\\main']) {
     const temp = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-host-source-'));

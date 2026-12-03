@@ -441,7 +441,7 @@ function buildForbiddenPatterns() {
     ['external principal installed-app posture', /\bACCOUNT_CALLER_MODE_EXTERNAL_PRINCIPAL\b/],
     ['renderer launch binding custody', /\b(?:launchNonce|releaseDescriptorRef|launchBinding)\b/],
     ['installed-app developer registration bypass', /(?:developerRegistration\s*:\s*true[\s\S]{0,160}third-party-nimi-app|third-party-nimi-app[\s\S]{0,160}developerRegistration\s*:\s*true)/],
-    ['Desktop private import', /\bfrom\s+['"`][^'"`]*apps\/desktop\//],
+    ['Desktop private import', /\bfrom\s+['"`]([^'"`\r\n]*apps\/desktop\/[^'"`\r\n]*)['"`]/u],
     ['Runtime private import', /\bfrom\s+['"`][^'"`]*runtime\/internal\//],
     ['generated private Runtime client', /\bfrom\s+['"`][^'"`]*(?:@nimiplatform\/runtime\/generated\/private-client|runtime\/generated\/private|generated\/private-client)/],
     ['forbidden installed-app shell capability', /\b(?:auth\.session(?:Load|Save|Clear)|local-agent\.runtimeTrustedCaller|platform-projection\.get|tauri-only\.commands)\b/],
@@ -463,6 +463,20 @@ function importsIndependentPlatformClient(file, source) {
     return bindings && ts.isNamedImports(bindings)
       && bindings.elements.some(item => !item.isTypeOnly && item.name.text === 'createPlatformClient');
   });
+}
+
+function importsOnlyAppDesktopSources(root, importer, source, pattern, projectFiles) {
+  const projectRoot = realpathSync(root);
+  const sourceFile = path.join(projectRoot, importer);
+  for (const [, specifier] of source.matchAll(new RegExp(pattern.source, 'gu'))) {
+    if (!/^\.{1,2}\//u.test(specifier)) return false;
+    const literal = path.resolve(path.dirname(sourceFile), specifier);
+    const target = statSync(literal, { throwIfNoEntry: false })?.isFile()
+      ? literal
+      : ts.resolveModuleName(specifier, sourceFile, { moduleResolution: ts.ModuleResolutionKind.Bundler, resolveJsonModule: true }, ts.sys).resolvedModule?.resolvedFileName;
+    if (!target || !projectFiles.has(path.relative(projectRoot, realpathSync(target)).split(path.sep).join('/'))) return false;
+  }
+  return true;
 }
 
 // A submitted App may keep its independent website login. Limit the exception to
@@ -543,6 +557,8 @@ function scanForbiddenPatterns(targetDir, profile, selectedLabels = null, planne
       const storageSource = selectedLabels && label === 'renderer or app storage of protected material'
         ? businessTokenStorageSource(scanText, appNamespace) : scanText;
       if (detector.test(storageSource)) {
+        if (label === 'Desktop private import'
+          && importsOnlyAppDesktopSources(targetDir, relativePath, storageSource, detector, relativePaths)) continue;
         if (selectedLabels && label === 'generic platform auth helper in scaffold'
           && importsIndependentPlatformClient(relativePath, text)) continue;
         findings.push(`${relativePath}: ${label}`);
