@@ -7,7 +7,7 @@ import {
   validateNimiLocalAppTextAnnotationResult,
 } from '@nimiplatform/kit/core/sdk-contract';
 import { validateNimiLocalAppSpeechTranscript, validateNimiLocalAppAudioSeparation } from '@nimiplatform/kit/core/sdk-contract';
-import { validateNimiLocalAppSpeakerEmbedding } from '@nimiplatform/kit/core/sdk-contract';
+import { validateNimiLocalAppHandLandmarks, validateNimiLocalAppSpeakerEmbedding } from '@nimiplatform/kit/core/sdk-contract';
 import { validateNimiLocalAppSpeechAlignment } from '@nimiplatform/kit/core/sdk-contract';
 import { validateNimiLocalAppMusicGeneration, validateNimiLocalAppMusicTranscription, validateNimiLocalAppVoiceConversion } from '@nimiplatform/kit/core/sdk-contract';
 import { validateNimiLocalAppArtifactUploadShellInput, validateNimiLocalAppArtifactUploadResult,
@@ -2741,6 +2741,7 @@ function validateScenarioJob(value: unknown): NimiElectronLocalAppRecord {
     'createdAt', 'updatedAt', 'transcriptionText',
     ...(Object.hasOwn(value, 'transcription') ? ['transcription'] : []),
     ...(Object.hasOwn(value, 'speakerEmbedding') ? ['speakerEmbedding'] : []),
+    ...(Object.hasOwn(value, 'handLandmarks') ? ['handLandmarks'] : []),
     ...(Object.hasOwn(value, 'textAnnotation') ? ['textAnnotation'] : []),
     ...(Object.hasOwn(value, 'audioSeparation') ? ['audioSeparation'] : []),
     ...(Object.hasOwn(value, 'musicGeneration') ? ['musicGeneration'] : []),
@@ -2756,6 +2757,8 @@ function validateScenarioJob(value: unknown): NimiElectronLocalAppRecord {
     'image-face-swap',
     'document-layout',
     'document-ocr',
+    'vision-hand-landmarks',
+    'image-normal-map',
     'vision-locate',
     'image-generate',
     'video-generate',
@@ -2782,6 +2785,20 @@ function validateScenarioJob(value: unknown): NimiElectronLocalAppRecord {
   const transcription = value.transcription === undefined ? undefined : validateNimiLocalAppSpeechTranscript(value.transcription);
   if (transcription && (value.scenarioType !== 'speech-transcribe' || value.status !== 'completed' || transcription.text !== value.transcriptionText)) throw untrustedRuntimeError();
   const artifacts = validateScenarioArtifacts(value.artifacts);
+  const handJob = value.scenarioType === 'vision-hand-landmarks';
+  if (Object.hasOwn(value, 'handLandmarks') !== (handJob && value.status === 'completed')
+    || (handJob && artifacts.length !== 0)) throw untrustedRuntimeError();
+  let handLandmarks;
+  if (handJob && value.status === 'completed') {
+    try { handLandmarks = validateNimiLocalAppHandLandmarks(value.handLandmarks); }
+    catch { throw untrustedRuntimeError(); }
+  }
+  if (value.scenarioType === 'image-normal-map') {
+    if (value.status === 'completed') {
+      const [png] = artifacts;
+      if (artifacts.length !== 1 || png?.mimeType !== 'image/png' || !png.width || !png.height || !png.sizeBytes) throw untrustedRuntimeError();
+    } else if (artifacts.length !== 0) throw untrustedRuntimeError();
+  }
   if ((value.speakerEmbedding !== undefined) !== (value.scenarioType === 'audio-speaker-embed' && value.status === 'completed')) throw untrustedRuntimeError();
   if (value.scenarioType === 'audio-speaker-embed' && artifacts.length !== 0) throw untrustedRuntimeError();
   const speakerEmbedding = value.speakerEmbedding === undefined ? undefined : validateNimiLocalAppSpeakerEmbedding(value.speakerEmbedding);
@@ -2808,6 +2825,7 @@ function validateScenarioJob(value: unknown): NimiElectronLocalAppRecord {
     ...(voiceConversion ? { voiceConversion } : {}),
     ...(transcription ? { transcription } : {}),
     ...(speakerEmbedding ? { speakerEmbedding } : {}),
+    ...(handLandmarks ? { handLandmarks } : {}),
     ...(videoFaceSwapSummary ? { videoFaceSwapSummary } : {}),
     ...(interruption !== undefined ? { interruption: Object.freeze({ ...(interruption as Record<string, unknown>) }) } : {}),
     jobId: boundedExactText(value.jobId, 128, false),

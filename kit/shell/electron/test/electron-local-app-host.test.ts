@@ -255,6 +255,44 @@ describe('Electron protected local-app host', () => {
     candidate.localAppScenarioJobGet = async () => ({ status: 'ok', value: { job: nativeJob(malformed), asset: null, voiceReference: null } });
     await expect(host.scenarioJobGet({ jobId: job.jobId })).rejects.toBeDefined();
   });
+  it('projects submitted and completed image analysis Jobs across the native host boundary', async () => {
+    const handLandmarks = { imageArtifactId: 'input', width: 720, height: 382,
+      hands: [{ joints: Array.from({ length: 21 }, (_, i) => ({ x: 7.5 + i, y: 3.25 - i })) }] };
+    const png = { artifactId: 'normal-map', mimeType: 'image/png', bytes: new Uint8Array(), sizeBytes: 55862,
+      sha256: 'a'.repeat(64), width: 320, height: 256, durationMs: 0, channels: 0, sampleRateHz: 0 };
+    let job = scenarioJobProjection();
+    const event = () => ({ eventType: 'completed', sequence: '4', traceId: 'trace-1', timestamp: null, job });
+    const host = createNimiElectronLocalAppHostForBinding({ ...binding([]),
+      localAppScenarioJobSubmit: async () => ({ status: 'ok', value: { job: nativeJob(job) } }),
+      localAppScenarioJobGet: async () => ({ status: 'ok', value: { job: nativeJob(job), asset: null, voiceReference: null } }),
+      localAppScenarioJobStreamNext: async () => ({ status: 'ok', value: { completed: false, event: { ...event(), job: nativeJob(job) } } }),
+    });
+    const get = () => host.scenarioJobGet({ jobId: 'job-1' });
+    for (const type of ['vision-hand-landmarks', 'image-normal-map']) {
+      job = scenarioJobProjection({ scenarioType: type, status: 'submitted', submissionOutcome: 'not-dispatched' });
+      await expect(host.scenarioJobSubmit({ spec: { type, imageArtifactId: 'input' }, timeoutMs: 0 })).resolves.toEqual({ job });
+      job = scenarioJobProjection({ scenarioType: type, status: 'completed', submissionOutcome: 'accepted',
+        ...(type === 'vision-hand-landmarks' ? { handLandmarks } : { artifacts: [png] }) });
+      await expect(get()).resolves.toEqual({ job, asset: null, voiceReference: null });
+      await expect(host.scenarioJobStreamNext({ streamId: 'image-stream' })).resolves.toEqual({ completed: false, event: event() });
+    }
+    for (const invalid of [
+      { scenarioType: 'vision-hand-landmarks' },
+      { scenarioType: 'vision-hand-landmarks', handLandmarks: { ...handLandmarks, hands: [{ joints: [] }] } },
+      { scenarioType: 'vision-hand-landmarks', handLandmarks, artifacts: [png] },
+      { scenarioType: 'vision-hand-landmarks', handLandmarks, status: 'failed' },
+      { scenarioType: 'image-normal-map', artifacts: [png], handLandmarks },
+      { scenarioType: 'image-normal-map' },
+      { scenarioType: 'image-normal-map', artifacts: [{ ...png, mimeType: 'image/jpeg' }] },
+      { scenarioType: 'image-normal-map', artifacts: [{ ...png, width: 0 }] },
+      { scenarioType: 'image-normal-map', artifacts: [png, png] },
+      { scenarioType: 'image-normal-map', artifacts: [png], status: 'running' },
+      { scenarioType: 'vision-hand-landmarks', handLandmarks: { ...handLandmarks, unrecognized: true } },
+    ]) {
+      job = scenarioJobProjection({ status: 'completed', ...invalid });
+      await expect(get()).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
+    }
+  });
   it('carries speaker Job states and the sole terminal representation through submit, Get and events', async () => {
     const speakerEmbedding = { vector: [0.25, -0.5], spaceId: 'speaker-declared-fixture' };
     let job = scenarioJobProjection({ scenarioType: 'audio-speaker-embed', status: 'completed', speakerEmbedding });
