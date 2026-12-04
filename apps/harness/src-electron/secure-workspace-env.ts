@@ -51,7 +51,6 @@ import {
   filterSafeCallerEnvOverrides,
   isControlPlanePath,
   isSensitivePath,
-  redactCanarySecrets,
   resolveSafeWorkspacePath,
   StreamingCanaryRedactor,
   truncateUtf8Bytes,
@@ -60,6 +59,9 @@ import {
 export const SPILL_MAX_BYTES = 2 * 1024 * 1024 * 1024; // 2 GiB
 export const SPILL_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
 export const MAX_CONTROL_FRAME_BYTES = 256 * 1024; // 256 KiB (UTF-8 bytes)
+const MAX_NATIVE_EXEC_OUTPUT_BYTES = 4 * 1024 * 1024; // 4 MiB per stream
+const NATIVE_OUTPUT_READ_WAIT_MS = 250;
+const LINGERING_JOB_POLL_INTERVAL_MS = 100;
 
 const READ_ONLY_GIT_OPTIONS: Readonly<Record<string, readonly string[]>> = {
   status: ['--short', '--branch', '--porcelain', '--porcelain=v1', '-s', '-b'],
@@ -317,6 +319,8 @@ function hasHarnessSecurityExports(candidate: unknown): candidate is NimiElectro
     && typeof record.harnessSpawnJobProcess === 'function'
     && typeof record.harnessWaitJobProcess === 'function'
     && typeof record.harnessKillJobProcess === 'function'
+    && typeof record.harnessReadJobOutput === 'function'
+    && typeof record.harnessPollJobProcess === 'function'
     && typeof record.harnessListWorkspaceDirectory === 'function'
     && typeof record.harnessVerifyWorkspacePath === 'function'
     && typeof record.harnessSecureReadFile === 'function'
@@ -415,6 +419,11 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
   private readonly snapshots: PreWriteSnapshotRecord[] = [];
   private readonly recentAiEdits = new Map<string, RecentAiEditRecord>();
   private readonly activeJobIds = new Set<string>();
+  private readonly lingeringJobMonitors = new Map<string, {
+    timer: ReturnType<typeof setTimeout> | null;
+    clearFrozen: () => void;
+    stopped: boolean;
+  }>();
 
   constructor(options: SecureWorkspaceExecutionEnvOptions) {
     this.sessionId = options.sessionId;
@@ -1434,7 +1443,7 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
             workingDirectory: execCwd,
             env: minimalEnv,
             timeoutMs,
-            maxOutputBytes: 4 * 1024 * 1024,
+            maxOutputBytes: MAX_NATIVE_EXEC_OUTPUT_BYTES,
           });
         } catch (spawnErr) {
           return err(new ExecutionError('spawn_error', spawnErr instanceof Error ? spawnErr.message : String(spawnErr)));
@@ -1442,6 +1451,7 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
         this.activeJobIds.add(spawned.jobId);
         let aborted = false;
         let workspaceFrozenByJob = false;
+        let keepJobActiveAfterExec = false;
         const markFrozen = () => {
           if (!workspaceFrozenByJob) {
             workspaceFrozenByJob = true;
@@ -1457,11 +1467,7 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
         const onAbort = () => {
           aborted = true;
           markFrozen();
-          void native!.killJobProcess({ jobId: spawned.jobId }).then(k => {
-            if (k.activeProcessesRemaining === 0) {
-              clearFrozen();
-            }
-          }).catch(() => {});
+          void native!.killJobProcess({ jobId: spawned.jobId }).catch(() => {});
         };
         const abortSignal = extractContextAbortSignal(context);
         if (abortSignal?.aborted) {
@@ -1469,22 +1475,139 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
         } else {
           abortSignal?.addEventListener('abort', onAbort, { once: true });
         }
-        try {
-          const result = await native.waitJobProcess({ jobId: spawned.jobId, timeoutMs });
-          if (result.timedOut || result.killed || result.activeProcessesRemaining > 0) {
-            markFrozen();
-            if (result.activeProcessesRemaining === 0) {
-              clearFrozen();
+
+        const stdoutDecoder = new TextDecoder('utf-8', { fatal: false });
+        const stderrDecoder = new TextDecoder('utf-8', { fatal: false });
+        const stdoutRedactor = new StreamingCanaryRedactor(canarySecrets);
+        const stderrRedactor = new StreamingCanaryRedactor(canarySecrets);
+        let cleanStdout = '';
+        let cleanStderr = '';
+        let cleanStdoutBytes = 0;
+        let cleanStderrBytes = 0;
+        let callbackError: unknown;
+
+        const appendBounded = (stream: 'stdout' | 'stderr', piece: string): void => {
+          if (!piece) return;
+          const used = stream === 'stdout' ? cleanStdoutBytes : cleanStderrBytes;
+          const remaining = MAX_NATIVE_EXEC_OUTPUT_BYTES - used;
+          if (remaining <= 0) return;
+          const bounded = truncateUtf8Bytes(piece, remaining, false);
+          if (!bounded) return;
+          const addedBytes = Buffer.byteLength(bounded, 'utf8');
+          if (stream === 'stdout') {
+            cleanStdout += bounded;
+            cleanStdoutBytes += addedBytes;
+          } else {
+            cleanStderr += bounded;
+            cleanStderrBytes += addedBytes;
+          }
+        };
+
+        const emitSanitized = (stream: 'stdout' | 'stderr', piece: string): void => {
+          if (!piece) return;
+          appendBounded(stream, piece);
+          if (options?.onOutput && callbackError === undefined) {
+            try {
+              options.onOutput(truncateUtf8Bytes(piece, MAX_CONTROL_FRAME_BYTES, true), context, { stream });
+            } catch (error) {
+              callbackError = error;
             }
+          }
+        };
+
+        const pushRawBytes = (stream: 'stdout' | 'stderr', raw: Uint8Array): void => {
+          if (raw.byteLength === 0) return;
+          const decoder = stream === 'stdout' ? stdoutDecoder : stderrDecoder;
+          const redactor = stream === 'stdout' ? stdoutRedactor : stderrRedactor;
+          const decoded = decoder.decode(raw, { stream: true });
+          if (!decoded) return;
+          emitSanitized(stream, redactor.push(decoded));
+        };
+
+        const flushStreams = (): void => {
+          const tailDecodedOut = stdoutDecoder.decode();
+          if (tailDecodedOut) emitSanitized('stdout', stdoutRedactor.push(tailDecodedOut));
+          emitSanitized('stdout', stdoutRedactor.flush());
+
+          const tailDecodedErr = stderrDecoder.decode();
+          if (tailDecodedErr) emitSanitized('stderr', stderrRedactor.push(tailDecodedErr));
+          emitSanitized('stderr', stderrRedactor.flush());
+        };
+
+        let stopStreamLoop = false;
+        const streamLoop = (async () => {
+          for (;;) {
+            if (stopStreamLoop) break;
+            let batch;
+            try {
+              batch = await native!.readJobOutput({
+                jobId: spawned.jobId,
+                timeoutMs: NATIVE_OUTPUT_READ_WAIT_MS,
+              });
+            } catch {
+              break;
+            }
+            for (const chunk of batch.chunks) {
+              if (!chunk.dataBase64) continue;
+              pushRawBytes(chunk.stream, Buffer.from(chunk.dataBase64, 'base64'));
+            }
+            if (batch.eof || (stopStreamLoop && batch.chunks.length === 0)) break;
+          }
+        })();
+
+        try {
+          let result;
+          try {
+            result = await native.waitJobProcess({ jobId: spawned.jobId, timeoutMs });
+          } catch (waitErr) {
+            stopStreamLoop = true;
+            await streamLoop.catch(() => {});
+            markFrozen();
+            keepJobActiveAfterExec = true;
+            this.watchLingeringJobUntilDrained(native, spawned.jobId, clearFrozen);
+            return err(new ExecutionError(
+              'unknown',
+              waitErr instanceof Error ? waitErr.message : String(waitErr),
+              waitErr instanceof Error ? waitErr : undefined,
+            ));
+          }
+
+          if (result.activeProcessesRemaining > 0) {
+            markFrozen();
+            keepJobActiveAfterExec = true;
+            this.watchLingeringJobUntilDrained(native, spawned.jobId, clearFrozen);
+            stopStreamLoop = true;
           } else {
             clearFrozen();
           }
-          const cleanStdout = redactCanarySecrets(result.stdoutUtf8, canarySecrets);
-          const cleanStderr = redactCanarySecrets(result.stderrUtf8, canarySecrets);
+
+          await streamLoop;
+
+          const feedLeftoverBase64 = (stream: 'stdout' | 'stderr', b64: string): void => {
+            if (!b64) return;
+            const buf = Buffer.from(b64, 'base64');
+            const SLICE_BYTES = 64 * 1024;
+            for (let offset = 0; offset < buf.byteLength; offset += SLICE_BYTES) {
+              pushRawBytes(stream, buf.subarray(offset, Math.min(offset + SLICE_BYTES, buf.byteLength)));
+            }
+          };
+          feedLeftoverBase64('stdout', result.stdoutBase64);
+          feedLeftoverBase64('stderr', result.stderrBase64);
+          flushStreams();
+
           let spillPath: string | undefined;
           const combinedText = cleanStdout + (cleanStderr ? `\n${cleanStderr}` : '');
           const totalBytes = Buffer.byteLength(combinedText, 'utf8');
-          if (options?.spill && totalBytes > options.spill.afterBytes) {
+          const totalLines = combinedText.length === 0
+            ? 0
+            : combinedText.split('\n').length - (combinedText.endsWith('\n') ? 1 : 0);
+          if (
+            options?.spill
+            && (
+              totalBytes > options.spill.afterBytes
+              || (typeof options.spill.afterLines === 'number' && totalLines > options.spill.afterLines)
+            )
+          ) {
             await this.enforceSpillQuota(totalBytes);
             const temp = await this.createTempFile({ prefix: 'exec-', suffix: '.log' }, context);
             if (temp.ok) {
@@ -1493,28 +1616,38 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
               spillPath = temp.value;
             }
           }
-          if (cleanStdout && options?.onOutput) {
-            options.onOutput(truncateUtf8Bytes(cleanStdout, MAX_CONTROL_FRAME_BYTES, true), context, { stream: 'stdout' });
-          }
-          if (cleanStderr && options?.onOutput) {
-            options.onOutput(truncateUtf8Bytes(cleanStderr, MAX_CONTROL_FRAME_BYTES, true), context, { stream: 'stderr' });
-          }
+
           if (result.activeProcessesRemaining > 0) {
-            return err(new ExecutionError(
-              'timeout',
+            const frozenErr = new ExecutionError(
+              aborted ? 'aborted' : 'timeout',
               `Workspace writes remain frozen: ${result.activeProcessesRemaining} child process(es) did not terminate.`,
-            ));
+            );
+            if (spillPath) frozenErr.spillPath = spillPath;
+            return err(frozenErr);
           }
-          if (aborted) return err(new ExecutionError('aborted', 'Command aborted and process tree terminated.'));
+          if (aborted) {
+            const abortErr = new ExecutionError('aborted', 'Command aborted and process tree terminated.');
+            if (spillPath) abortErr.spillPath = spillPath;
+            return err(abortErr);
+          }
           if (result.timedOut) {
             const timeoutErr = new ExecutionError('timeout', `Command timed out after ${timeoutMs}ms (remaining=${result.activeProcessesRemaining}).`);
             if (spillPath) timeoutErr.spillPath = spillPath;
             return err(timeoutErr);
           }
+          if (callbackError !== undefined) {
+            return err(new ExecutionError(
+              'callback_error',
+              callbackError instanceof Error ? callbackError.message : String(callbackError),
+              callbackError instanceof Error ? callbackError : undefined,
+            ));
+          }
           return ok({ exitCode: result.exitCode ?? 1, ...(spillPath ? { spillPath } : {}) });
         } finally {
           abortSignal?.removeEventListener('abort', onAbort);
-          this.activeJobIds.delete(spawned.jobId);
+          if (!keepJobActiveAfterExec) {
+            this.activeJobIds.delete(spawned.jobId);
+          }
         }
       }
 
@@ -1603,13 +1736,84 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
     }
   }
 
+  private watchLingeringJobUntilDrained(
+    native: NimiElectronHarnessSecurityHost,
+    jobId: string,
+    clearFrozen: () => void,
+  ): void {
+    if (this.lingeringJobMonitors.has(jobId)) return;
+    const entry: {
+      timer: ReturnType<typeof setTimeout> | null;
+      clearFrozen: () => void;
+      stopped: boolean;
+    } = {
+      timer: null,
+      clearFrozen,
+      stopped: false,
+    };
+    this.lingeringJobMonitors.set(jobId, entry);
+
+    const pollOnce = async (): Promise<void> => {
+      if (entry.stopped) return;
+      try {
+        const status = await native.pollJobProcess({ jobId, releaseIfExited: true });
+        if (entry.stopped) return;
+        if (status.activeProcessesRemaining === 0) {
+          entry.stopped = true;
+          if (entry.timer) clearTimeout(entry.timer);
+          this.lingeringJobMonitors.delete(jobId);
+          this.activeJobIds.delete(jobId);
+          clearFrozen();
+          return;
+        }
+      } catch (error) {
+        if (entry.stopped) return;
+        const reason = (error as { reasonCode?: unknown })?.reasonCode;
+        // Never treat a missing/removed record as activeProcessesRemaining === 0;
+        // stop polling but keep workspace writes frozen fail-closed.
+        if (reason === 'not-found') {
+          entry.stopped = true;
+          if (entry.timer) clearTimeout(entry.timer);
+          this.lingeringJobMonitors.delete(jobId);
+          this.activeJobIds.delete(jobId);
+          return;
+        }
+      }
+      if (!entry.stopped) {
+        entry.timer = setTimeout(() => { void pollOnce(); }, LINGERING_JOB_POLL_INTERVAL_MS);
+        entry.timer.unref?.();
+      }
+    };
+
+    entry.timer = setTimeout(() => { void pollOnce(); }, LINGERING_JOB_POLL_INTERVAL_MS);
+    entry.timer.unref?.();
+  }
+
   async cleanup(context: Context): Promise<void> {
+    for (const monitor of this.lingeringJobMonitors.values()) {
+      monitor.stopped = true;
+      if (monitor.timer) {
+        clearTimeout(monitor.timer);
+        monitor.timer = null;
+      }
+    }
     if (this.nativeHost) {
       for (const jobId of [...this.activeJobIds]) {
-        await this.nativeHost.killJobProcess({ jobId }).catch(() => {});
-        // Drain/reap the tracked job handle from native HARNESS_JOBS registry.
-        await this.nativeHost.waitJobProcess({ jobId, timeoutMs: 2_000 }).catch(() => {});
-        this.activeJobIds.delete(jobId);
+        const monitor = this.lingeringJobMonitors.get(jobId);
+        let drained = false;
+        const killResult = await this.nativeHost.killJobProcess({ jobId }).catch(() => null);
+        if (killResult && killResult.activeProcessesRemaining === 0) {
+          drained = true;
+        }
+        const pollResult = await this.nativeHost.pollJobProcess({ jobId, releaseIfExited: true }).catch(() => null);
+        if (pollResult && pollResult.activeProcessesRemaining === 0) {
+          drained = true;
+        }
+        if (drained) {
+          monitor?.clearFrozen();
+          this.lingeringJobMonitors.delete(jobId);
+          this.activeJobIds.delete(jobId);
+        }
       }
     }
     await this.inner.cleanup(context);

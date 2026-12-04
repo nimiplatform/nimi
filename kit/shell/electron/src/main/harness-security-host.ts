@@ -38,6 +38,26 @@ export interface NimiHarnessKillJobResult {
   readonly activeProcessesRemaining: number;
 }
 
+export interface NimiHarnessJobOutputChunk {
+  readonly stream: 'stdout' | 'stderr';
+  readonly dataBase64: string;
+}
+
+export interface NimiHarnessJobOutputRead {
+  readonly chunks: readonly NimiHarnessJobOutputChunk[];
+  readonly stdoutTruncated: boolean;
+  readonly stderrTruncated: boolean;
+  readonly eof: boolean;
+}
+
+export interface NimiHarnessJobProcessStatus {
+  readonly pid: number;
+  readonly activeProcessesRemaining: number;
+  readonly exited: boolean;
+  readonly exitCode: number | null;
+  readonly killed: boolean;
+}
+
 export interface NimiHarnessVerifiedPath {
   readonly canonicalWorkspaceRoot: string;
   readonly finalPath: string;
@@ -105,6 +125,8 @@ export interface NimiElectronHarnessSecurityBinding {
   harnessSpawnJobProcess(input: Record<string, unknown>): Promise<NativeOutcome>;
   harnessWaitJobProcess(input: Record<string, unknown>): Promise<NativeOutcome>;
   harnessKillJobProcess(input: Record<string, unknown>): Promise<NativeOutcome>;
+  harnessReadJobOutput(input: Record<string, unknown>): Promise<NativeOutcome>;
+  harnessPollJobProcess(input: Record<string, unknown>): Promise<NativeOutcome>;
   harnessListWorkspaceDirectory(input: Record<string, unknown>): Promise<NativeOutcome>;
   harnessVerifyWorkspacePath(input: Record<string, unknown>): Promise<NativeOutcome>;
   harnessSecureReadFile(input: Record<string, unknown>): Promise<NativeOutcome>;
@@ -117,6 +139,8 @@ export interface NimiElectronHarnessSecurityHost {
   spawnJobProcess(input: NimiHarnessJobProcessInput): Promise<NimiHarnessSpawnedJob>;
   waitJobProcess(input: { readonly jobId: string; readonly timeoutMs?: number }): Promise<NimiHarnessJobProcessResult>;
   killJobProcess(input: { readonly jobId: string }): Promise<NimiHarnessKillJobResult>;
+  readJobOutput(input: { readonly jobId: string; readonly timeoutMs?: number }): Promise<NimiHarnessJobOutputRead>;
+  pollJobProcess(input: { readonly jobId: string; readonly releaseIfExited?: boolean }): Promise<NimiHarnessJobProcessStatus>;
   listWorkspaceDirectory(input: {workspaceRoot: string; relativePath: string}): Promise<{name: string; directory: boolean; size: number; mtimeMs: number}[]>;
   verifyWorkspacePath(input: {
     readonly workspaceRoot: string;
@@ -138,6 +162,8 @@ const REQUIRED_METHODS = [
   'harnessSpawnJobProcess',
   'harnessWaitJobProcess',
   'harnessKillJobProcess',
+  'harnessReadJobOutput',
+  'harnessPollJobProcess',
   'harnessVerifyWorkspacePath',
   'harnessListWorkspaceDirectory',
   'harnessSecureReadFile',
@@ -236,6 +262,18 @@ export function createNimiElectronHarnessSecurityHost(
     },
     async killJobProcess(input) {
       return unwrapOutcome(await resolved.harnessKillJobProcess({ jobId: input.jobId }));
+    },
+    async readJobOutput(input) {
+      return unwrapOutcome(await resolved.harnessReadJobOutput({
+        jobId: input.jobId,
+        ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
+      }));
+    },
+    async pollJobProcess(input) {
+      return unwrapOutcome(await resolved.harnessPollJobProcess({
+        jobId: input.jobId,
+        ...(input.releaseIfExited !== undefined ? { releaseIfExited: input.releaseIfExited } : {}),
+      }));
     },
     async listWorkspaceDirectory(input) {
       return unwrapOutcome(await resolved.harnessListWorkspaceDirectory({ workspaceRoot: input.workspaceRoot, relativePath: input.relativePath }));

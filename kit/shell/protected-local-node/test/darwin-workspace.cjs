@@ -73,10 +73,42 @@ async function checkDarwinWorkspace(addon) {
         process.kill(control.pid, 0);
         console.log('Darwin ' + action + ' drained owned child and grandchild; control and test process alive');
       } finally {
-        await addon.harnessKillJobProcess({ jobId: started.jobId });
+        const postKill = await addon.harnessKillJobProcess({ jobId: started.jobId });
+        assert.equal(postKill.status, 'error');
+        assert.equal(postKill.reasonCode, 'not-found');
         await fs.rm(childFile, { force: true });
       }
     }
+
+    // Streaming output before command exit + real OS grandchild polling before removal.
+    const streaming = await ok(addon.harnessSpawnJobProcess({
+      ...job,
+      args: ['-c', 'echo DARWIN_LIVE_CHUNK; /bin/sleep 0.6; echo DARWIN_END_CHUNK'],
+    }));
+    let liveText = '';
+    let sawLiveWhileRunning = false;
+    const streamDeadline = Date.now() + 5000;
+    while (Date.now() < streamDeadline) {
+      const batch = await ok(addon.harnessReadJobOutput({ jobId: streaming.jobId, timeoutMs: 200 }));
+      for (const chunk of batch.chunks) {
+        liveText += Buffer.from(chunk.dataBase64, 'base64').toString('utf8');
+      }
+      if (liveText.includes('DARWIN_LIVE_CHUNK')) {
+        const polled = await ok(addon.harnessPollJobProcess({ jobId: streaming.jobId, releaseIfExited: false }));
+        assert.equal(polled.exited, false);
+        assert.ok(polled.activeProcessesRemaining >= 1);
+        sawLiveWhileRunning = true;
+        break;
+      }
+      if (batch.eof) break;
+    }
+    assert.equal(sawLiveWhileRunning, true, 'expected DARWIN_LIVE_CHUNK while child still running');
+    const streamDone = await ok(addon.harnessWaitJobProcess({ jobId: streaming.jobId, timeoutMs: 5000 }));
+    liveText += streamDone.stdoutUtf8;
+    assert.equal(streamDone.exitCode, 0);
+    assert.equal(streamDone.activeProcessesRemaining, 0);
+    assert.ok(liveText.includes('DARWIN_END_CHUNK'));
+    console.log('Darwin live streaming output before exit verified');
   } finally {
     control.kill();
     await controlExit;

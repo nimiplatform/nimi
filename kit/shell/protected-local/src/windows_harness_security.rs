@@ -5,8 +5,7 @@ use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{
@@ -42,18 +41,21 @@ use windows_sys::Win32::System::Threading::{
 
 use crate::harness_security::{
     is_sensitive_relative_path, sha256_hex, validate_relative_workspace_path,
-    HarnessJobProcessRequest, HarnessJobProcessResult, HarnessSecureDeleteRequest,
-    HarnessSecureDeleteResult, HarnessSecureReadResult, HarnessSecureWriteRequest,
-    HarnessSecureWriteResult, HarnessSecurityError, HarnessVerifiedPath,
+    HarnessJobOutputBuffer, HarnessJobOutputRead, HarnessJobOutputStream,
+    HarnessJobProcessRequest, HarnessJobProcessResult, HarnessJobProcessStatus,
+    HarnessSecureDeleteRequest, HarnessSecureDeleteResult, HarnessSecureReadResult,
+    HarnessSecureWriteRequest, HarnessSecureWriteResult, HarnessSecurityError,
+    HarnessVerifiedPath,
 };
 
 const JOB_EXIT_POLL_TIMEOUT_MS: u64 = 5_000;
-const DEFAULT_MAX_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
-const MAX_HARD_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
 
-struct PipeReadOutcome {
-    bytes: Vec<u8>,
-    truncated: bool,
+struct WaitCompletionGuard<'a>(&'a AtomicBool);
+
+impl Drop for WaitCompletionGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
 }
 
 pub struct HarnessRunningJob {
@@ -61,8 +63,9 @@ pub struct HarnessRunningJob {
     job: OwnedHandle,
     process: OwnedHandle,
     killed: Arc<AtomicBool>,
-    stdout_rx: Mutex<Option<mpsc::Receiver<PipeReadOutcome>>>,
-    stderr_rx: Mutex<Option<mpsc::Receiver<PipeReadOutcome>>>,
+    wait_started: AtomicBool,
+    wait_completed: AtomicBool,
+    output: Arc<HarnessJobOutputBuffer>,
 }
 
 // SAFETY: OwnedHandle wraps exclusive Windows kernel handles valid across threads.
@@ -72,6 +75,10 @@ unsafe impl Sync for HarnessRunningJob {}
 impl HarnessRunningJob {
     pub fn pid(&self) -> u32 {
         self.pid
+    }
+
+    pub fn is_wait_completed(&self) -> bool {
+        self.wait_completed.load(Ordering::SeqCst)
     }
 }
 
@@ -356,11 +363,12 @@ fn terminate_and_drain_job(job: &OwnedHandle) -> Result<u32, HarnessSecurityErro
     }
 }
 
-fn spawn_pipe_drainer(handle: OwnedHandle, max_bytes: usize) -> mpsc::Receiver<PipeReadOutcome> {
-    let (tx, rx) = mpsc::channel();
+fn spawn_pipe_drainer(
+    handle: OwnedHandle,
+    stream: HarnessJobOutputStream,
+    output: Arc<HarnessJobOutputBuffer>,
+) {
     std::thread::spawn(move || {
-        let mut collected = Vec::new();
-        let mut truncated = false;
         let mut buf = [0_u8; 8192];
         loop {
             let mut bytes_read: u32 = 0;
@@ -376,24 +384,10 @@ fn spawn_pipe_drainer(handle: OwnedHandle, max_bytes: usize) -> mpsc::Receiver<P
             if ok == 0 || bytes_read == 0 {
                 break;
             }
-            let chunk = &buf[..bytes_read as usize];
-            if collected.len() < max_bytes {
-                let remaining = max_bytes - collected.len();
-                let take = remaining.min(chunk.len());
-                collected.extend_from_slice(&chunk[..take]);
-                if take < chunk.len() {
-                    truncated = true;
-                }
-            } else {
-                truncated = true;
-            }
+            output.push_chunk(stream, &buf[..bytes_read as usize]);
         }
-        let _ = tx.send(PipeReadOutcome {
-            bytes: collected,
-            truncated,
-        });
+        output.mark_eof(stream);
     });
-    rx
 }
 
 fn resolve_windows_executable(raw: &str) -> PathBuf {
@@ -427,11 +421,7 @@ pub fn spawn_job_process(
             "working directory does not exist",
         ));
     }
-    let max_output = if request.max_output_bytes == 0 {
-        DEFAULT_MAX_OUTPUT_BYTES
-    } else {
-        request.max_output_bytes.min(MAX_HARD_OUTPUT_BYTES)
-    };
+    let output = Arc::new(HarnessJobOutputBuffer::new(request.max_output_bytes));
 
     let (stdout_read, stdout_write) = create_inheritable_pipe()?;
     let (stderr_read, stderr_write) = create_inheritable_pipe()?;
@@ -571,8 +561,16 @@ pub fn spawn_job_process(
         ));
     }
 
-    let stdout_rx = spawn_pipe_drainer(stdout_read, max_output);
-    let stderr_rx = spawn_pipe_drainer(stderr_read, max_output);
+    spawn_pipe_drainer(
+        stdout_read,
+        HarnessJobOutputStream::Stdout,
+        Arc::clone(&output),
+    );
+    spawn_pipe_drainer(
+        stderr_read,
+        HarnessJobOutputStream::Stderr,
+        Arc::clone(&output),
+    );
 
     if unsafe { ResumeThread(thread_owned.as_raw_handle().cast()) } == u32::MAX {
         let code = unsafe { GetLastError() };
@@ -586,8 +584,48 @@ pub fn spawn_job_process(
         job: job_owned,
         process: process_owned,
         killed: Arc::new(AtomicBool::new(false)),
-        stdout_rx: Mutex::new(Some(stdout_rx)),
-        stderr_rx: Mutex::new(Some(stderr_rx)),
+        wait_started: AtomicBool::new(false),
+        wait_completed: AtomicBool::new(false),
+        output,
+    })
+}
+
+pub fn read_job_output(job: &HarnessRunningJob, wait_timeout_ms: u64) -> HarnessJobOutputRead {
+    job.output.read_chunks(wait_timeout_ms)
+}
+
+pub fn poll_job_process(
+    job: &HarnessRunningJob,
+) -> Result<HarnessJobProcessStatus, HarnessSecurityError> {
+    let active_processes_remaining = query_job_active_processes(&job.job)?;
+    let wait = unsafe { WaitForSingleObject(job.process.as_raw_handle().cast(), 0) };
+    let (exited, exit_code) = match wait {
+        WAIT_OBJECT_0 => {
+            let mut raw_code: u32 = 0;
+            let code = if unsafe { GetExitCodeProcess(job.process.as_raw_handle().cast(), &mut raw_code) }
+                != 0
+            {
+                Some(raw_code as i32)
+            } else {
+                None
+            };
+            (true, code)
+        }
+        WAIT_TIMEOUT => (false, None),
+        _ => {
+            return Err(win32_err(
+                "process-wait-failed",
+                "WaitForSingleObject",
+                unsafe { GetLastError() },
+            ));
+        }
+    };
+    Ok(HarnessJobProcessStatus {
+        pid: job.pid,
+        active_processes_remaining,
+        exited,
+        exit_code,
+        killed: job.killed.load(Ordering::SeqCst),
     })
 }
 
@@ -600,6 +638,13 @@ pub fn wait_job_process(
     job: &HarnessRunningJob,
     timeout_ms: u64,
 ) -> Result<HarnessJobProcessResult, HarnessSecurityError> {
+    if job.wait_started.swap(true, Ordering::SeqCst) {
+        return Err(HarnessSecurityError::new(
+            "process-already-waited",
+            "process handle already waited",
+        ));
+    }
+    let _wait_done = WaitCompletionGuard(&job.wait_completed);
     let deadline = if timeout_ms > 0 {
         Some(Instant::now() + Duration::from_millis(timeout_ms))
     } else {
@@ -656,36 +701,18 @@ pub fn wait_job_process(
     } else {
         Duration::from_secs(5)
     };
-    let stdout_out = job
-        .stdout_rx
-        .lock()
-        .ok()
-        .and_then(|mut g| g.take())
-        .and_then(|rx| rx.recv_timeout(drain_timeout).ok())
-        .unwrap_or(PipeReadOutcome {
-            bytes: Vec::new(),
-            truncated: false,
-        });
-    let stderr_out = job
-        .stderr_rx
-        .lock()
-        .ok()
-        .and_then(|mut g| g.take())
-        .and_then(|rx| rx.recv_timeout(drain_timeout).ok())
-        .unwrap_or(PipeReadOutcome {
-            bytes: Vec::new(),
-            truncated: false,
-        });
+    let (stdout, stderr, stdout_truncated, stderr_truncated) =
+        job.output.finish_and_drain(drain_timeout);
 
     Ok(HarnessJobProcessResult {
         pid: job.pid,
         exit_code,
         timed_out,
         killed,
-        stdout: stdout_out.bytes,
-        stderr: stderr_out.bytes,
-        stdout_truncated: stdout_out.truncated,
-        stderr_truncated: stderr_out.truncated,
+        stdout,
+        stderr,
+        stdout_truncated,
+        stderr_truncated,
         active_processes_remaining,
     })
 }
@@ -1975,6 +2002,51 @@ mod tests {
         .unwrap();
         assert!(tree.timed_out);
         assert_eq!(tree.active_processes_remaining, 0);
+
+        // 3. Real-time streaming output arrives before a long-running command finishes,
+        // and poll_job_process reports live status accurately.
+        let mut stream_env = BTreeMap::new();
+        stream_env.insert("SystemRoot".to_string(), system_root);
+        let stream_job = spawn_job_process(HarnessJobProcessRequest {
+            executable: cmd_exe.to_string_lossy().into_owned(),
+            args: vec![
+                "/C".to_string(),
+                "echo FIRST_WIN_STREAM & C:\\Windows\\System32\\ping.exe -n 2 127.0.0.1 >nul & echo FINAL_WIN_STREAM"
+                    .to_string(),
+            ],
+            working_directory: workspace.to_string_lossy().into_owned(),
+            env: stream_env,
+            timeout_ms: 10_000,
+            max_output_bytes: 65536,
+        })
+        .unwrap();
+        let mut live_out = String::new();
+        let mut saw_live = false;
+        let stream_deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < stream_deadline {
+            let batch = read_job_output(&stream_job, 200);
+            for chunk in batch.chunks {
+                if chunk.stream == HarnessJobOutputStream::Stdout {
+                    live_out.push_str(&String::from_utf8_lossy(&chunk.bytes));
+                }
+            }
+            if live_out.contains("FIRST_WIN_STREAM") {
+                let status = poll_job_process(&stream_job).unwrap();
+                assert!(!status.exited);
+                assert!(status.active_processes_remaining >= 1);
+                saw_live = true;
+                break;
+            }
+            if batch.eof {
+                break;
+            }
+        }
+        assert!(saw_live);
+        let stream_done = wait_job_process(&stream_job, 10_000).unwrap();
+        live_out.push_str(&String::from_utf8_lossy(&stream_done.stdout));
+        assert_eq!(stream_done.exit_code, Some(0));
+        assert_eq!(stream_done.active_processes_remaining, 0);
+        assert!(live_out.contains("FINAL_WIN_STREAM"));
 
         let _ = std::fs::remove_dir_all(&workspace);
     }

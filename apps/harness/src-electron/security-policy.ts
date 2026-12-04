@@ -400,9 +400,11 @@ export function redactCanarySecrets(text: string, canarySecrets: readonly string
 export class StreamingCanaryRedactor {
   private buffer = '';
   private readonly overlap: number;
+  private readonly canFlushAtNewline: boolean;
 
   constructor(private readonly secrets: readonly string[]) {
     this.overlap = secrets.reduce((max, s) => Math.max(max, s.length), 0);
+    this.canFlushAtNewline = secrets.every(s => !s.includes('\n'));
   }
 
   push(chunk: string): string {
@@ -410,11 +412,17 @@ export class StreamingCanaryRedactor {
     if (this.secrets.length === 0) return chunk;
     const combined = redactCanarySecrets(this.buffer + chunk, this.secrets);
     const keep = Math.max(0, this.overlap - 1);
-    if (combined.length <= keep) {
+    let emitLen = combined.length > keep ? combined.length - keep : 0;
+    if (this.canFlushAtNewline) {
+      const lastNewline = combined.lastIndexOf('\n');
+      if (lastNewline >= 0) {
+        emitLen = Math.max(emitLen, lastNewline + 1);
+      }
+    }
+    if (emitLen <= 0) {
       this.buffer = combined;
       return '';
     }
-    const emitLen = combined.length - keep;
     const out = combined.slice(0, emitLen);
     this.buffer = combined.slice(emitLen);
     return out;

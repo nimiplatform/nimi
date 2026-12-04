@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile, link } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rm, writeFile, link } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
+import { fileURLToPath } from 'node:url';
+import { BACKGROUND_CONTEXT as context, withAbortSignal } from '@earendil-works/chord/context';
+import { createNimiElectronHarnessSecurityHost } from '@nimiplatform/kit/shell/electron/main';
 import { openDurableFullStorage } from '../dist-electron/durable-sqlite.js';
 import {
   buildMinimalShellEnv,
@@ -439,4 +443,379 @@ test('Sanity: buildMinimalShellEnv omits arbitrary secrets & extractWorkspaceEnv
   assert.equal(minimal.LANG, 'C.UTF-8');
   const redacted = redactCanarySecrets('token=abc1234567890 ok=production', ['abc1234567890']);
   assert.equal(redacted, 'token=[REDACTED_WORKSPACE_SECRET] ok=production');
+
+  // StreamingCanaryRedactor flushes complete lines immediately when no secret contains '\n',
+  // while still holding incomplete line tails for cross-chunk redaction and preserving multiline secrets.
+  const lineRedactor = new StreamingCanaryRedactor(['sk_live_very_long_single_line_secret_1234567890']);
+  assert.equal(lineRedactor.push('STEP_1_SHORT\n'), 'STEP_1_SHORT\n');
+  assert.equal(lineRedactor.push('split sk_live_very_long_'), '');
+  const redactedLine = lineRedactor.push('single_line_secret_1234567890\n');
+  assert.equal(redactedLine, 'split [REDACTED_WORKSPACE_SECRET]\n');
+  assert.equal(lineRedactor.flush(), '');
+
+  const multilineSecret = 'lineA_secret\nlineB_secret';
+  const multiRedactor = new StreamingCanaryRedactor([multilineSecret]);
+  assert.equal(multiRedactor.push('prefix lineA_secret\n'), '');
+  const multiTail = multiRedactor.push('lineB_secret suffix') + multiRedactor.flush();
+  assert.ok(!multiTail.includes('lineA_secret'));
+  assert.ok(!multiTail.includes('lineB_secret'));
+  assert.ok(multiTail.includes('[REDACTED_WORKSPACE_SECRET]'));
 });
+
+function loadCompiledNativeHarnessHost() {
+  const packageName = process.platform === 'win32'
+    ? '@nimiplatform/kit-protected-local-win32-x64'
+    : '@nimiplatform/kit-protected-local-darwin-arm64';
+  try {
+    const req = createRequire(import.meta.url);
+    const packaged = req(packageName);
+    if (
+      packaged
+      && typeof packaged === 'object'
+      && typeof packaged.harnessReadJobOutput === 'function'
+      && typeof packaged.harnessPollJobProcess === 'function'
+    ) {
+      return createNimiElectronHarnessSecurityHost({ injectedBinding: packaged });
+    }
+  } catch {
+    // Fall back to workspace cargo outputs when the packaged .node binary is not staged.
+  }
+  const library = process.platform === 'darwin'
+    ? 'libnimi_shell_protected_local_node.dylib'
+    : 'nimi_shell_protected_local_node.dll';
+  for (const rel of [
+    `../../../kit/shell/protected-local-node/target/windows-production/release/${library}`,
+    `../../../kit/shell/protected-local-node/target/release/${library}`,
+    `../../../kit/shell/protected-local-node/target/debug/${library}`,
+  ]) {
+    const candidate = fileURLToPath(new URL(rel, import.meta.url));
+    if (!existsSync(candidate)) continue;
+    const addon = { exports: {} };
+    process.dlopen(addon, candidate);
+    return createNimiElectronHarnessSecurityHost({ injectedBinding: addon.exports });
+  }
+  throw new Error(`Unable to load native Harness security addon (${packageName} or workspace build).`);
+}
+
+test(
+  'Native terminal exec streams sanitized stdout/stderr BEFORE long-running command finishes and preserves spill behavior',
+  { skip: !['win32', 'darwin'].includes(process.platform) },
+  async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), 'nimi-harness-native-stream-'));
+    const workspace = join(baseDir, 'repo');
+    const dataRoot = join(baseDir, 'data');
+    try {
+      await mkdir(workspace, { recursive: true });
+      await mkdir(dataRoot, { recursive: true });
+
+      const secret = 'sk_live_streaming_canary_9876543210abcdef';
+      await writeFile(join(workspace, '.env'), `STREAM_API_SECRET=${secret}\n`, 'utf8');
+
+      const env = new SecureWorkspaceExecutionEnv({
+        sessionId: 'sess-native-stream',
+        workspaceRoot: workspace,
+        explicitDevWorkspace: true,
+        dataRoot,
+      });
+
+      const events = [];
+      const cmd = process.platform === 'win32'
+        ? `Write-Output "LIVE_OUT_1 secret=${secret}"; [Console]::Error.WriteLine("LIVE_ERR_1 secret=${secret}"); Start-Sleep -Milliseconds 1200; Write-Output "LIVE_OUT_2_DONE"`
+        : `echo "LIVE_OUT_1 secret=${secret}"; echo "LIVE_ERR_1 secret=${secret}" >&2; /bin/sleep 1.2; echo "LIVE_OUT_2_DONE"`;
+
+      const execRes = await env.exec(cmd, {
+        timeout: 15,
+        spill: { afterBytes: 24, afterLines: 100 },
+        onOutput: (text, _ctx, info) => {
+          events.push({ at: Date.now(), stream: info.stream, text });
+        },
+      }, context);
+      const finishedAt = Date.now();
+
+      assert.equal(execRes.ok, true);
+      assert.equal(execRes.value.exitCode, 0);
+
+      const firstOutEvent = events.find(e => e.stream === 'stdout' && e.text.includes('LIVE_OUT_1'));
+      const firstErrEvent = events.find(e => e.stream === 'stderr' && e.text.includes('LIVE_ERR_1'));
+      assert.ok(firstOutEvent, `expected LIVE_OUT_1 in streamed stdout events: ${JSON.stringify(events)}`);
+      assert.ok(firstErrEvent, `expected LIVE_ERR_1 in streamed stderr events: ${JSON.stringify(events)}`);
+
+      // Both stdout and stderr chunks MUST arrive BEFORE the 1.2s sleep finishes!
+      assert.ok(
+        finishedAt - firstOutEvent.at >= 400,
+        `stdout chunk did not stream before command exit (delta=${finishedAt - firstOutEvent.at}ms)`,
+      );
+      assert.ok(
+        finishedAt - firstErrEvent.at >= 400,
+        `stderr chunk did not stream before command exit (delta=${finishedAt - firstErrEvent.at}ms)`,
+      );
+
+      // Every live chunk must already be sanitized (no raw canary secret leaked at any point).
+      const allOut = events.filter(e => e.stream === 'stdout').map(e => e.text).join('');
+      const allErr = events.filter(e => e.stream === 'stderr').map(e => e.text).join('');
+      assert.ok(!allOut.includes(secret), `raw secret leaked in live stdout: ${allOut}`);
+      assert.ok(!allErr.includes(secret), `raw secret leaked in live stderr: ${allErr}`);
+      assert.ok(allOut.includes('[REDACTED_WORKSPACE_SECRET]'));
+      assert.ok(allErr.includes('[REDACTED_WORKSPACE_SECRET]'));
+      assert.ok(allOut.includes('LIVE_OUT_2_DONE'));
+
+      // Spill file must be written inside <dataRoot>/spill/ with sanitized output.
+      assert.ok(execRes.value.spillPath, 'expected spillPath when output exceeds afterBytes');
+      assert.ok(resolve(execRes.value.spillPath).startsWith(resolve(join(dataRoot, 'spill'))));
+      const spilled = await readFile(execRes.value.spillPath, 'utf8');
+      assert.ok(!spilled.includes(secret), 'raw secret must never appear in spill file');
+      assert.ok(spilled.includes('LIVE_OUT_1'));
+      assert.ok(spilled.includes('LIVE_OUT_2_DONE'));
+      assert.ok(spilled.includes('LIVE_ERR_1'));
+    } finally {
+      await rm(baseDir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  'Native lingering child process keeps workspace writes frozen while alive and automatically unfreezes after real OS exit (and never unfreezes on not-found)',
+  { skip: process.platform !== 'darwin' },
+  async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), 'nimi-harness-lingering-freeze-'));
+    const workspace = join(baseDir, 'repo');
+    const dataRoot = join(baseDir, 'data');
+    try {
+      await mkdir(workspace, { recursive: true });
+      await mkdir(dataRoot, { recursive: true });
+      const realHost = loadCompiledNativeHarnessHost();
+
+      for (const mode of ['timeout', 'abort']) {
+        const coordinator = new WorkspaceWriteCoordinator();
+        let trackedJobId = '';
+        let trackedPid = 0;
+
+        // Use the REAL compiled native addon for spawnJobProcess, readJobOutput, and
+        // pollJobProcess (real OS kill(-pgid, 0) probe + real Rust HARNESS_JOBS retention),
+        // simulating waitJobProcess returning activeProcessesRemaining=1 while the real
+        // OS child process tree is still alive.
+        const lingeringHost = {
+          ...realHost,
+          async spawnJobProcess(input) {
+            const spawned = await realHost.spawnJobProcess(input);
+            trackedJobId = spawned.jobId;
+            trackedPid = spawned.pid;
+            return spawned;
+          },
+          async killJobProcess(input) {
+            // Simulate a stubborn child surviving initial abort kill (real OS status still >= 1).
+            const status = await realHost.pollJobProcess({ jobId: input.jobId, releaseIfExited: false });
+            return { killed: true, activeProcessesRemaining: Math.max(1, status.activeProcessesRemaining) };
+          },
+          async waitJobProcess(input) {
+            // Wait briefly so the real grandchild (/bin/sleep 0.7) is spawned, then return
+            // with activeProcessesRemaining from real OS poll (without killing the real child).
+            await new Promise(r => setTimeout(r, 120));
+            const status = await realHost.pollJobProcess({ jobId: input.jobId, releaseIfExited: false });
+            return {
+              pid: trackedPid,
+              exitCode: null,
+              timedOut: mode === 'timeout',
+              killed: mode === 'abort',
+              stdoutBase64: '',
+              stderrBase64: '',
+              stdoutUtf8: '',
+              stderrUtf8: '',
+              stdoutTruncated: false,
+              stderrTruncated: false,
+              activeProcessesRemaining: Math.max(1, status.activeProcessesRemaining),
+            };
+          },
+        };
+
+        const env = new SecureWorkspaceExecutionEnv({
+          sessionId: `sess-lingering-${mode}`,
+          workspaceRoot: workspace,
+          explicitDevWorkspace: true,
+          dataRoot,
+          securityHost: lingeringHost,
+          writeCoordinator: coordinator,
+        });
+
+        const abortController = new AbortController();
+        const execContext = mode === 'abort'
+          ? withAbortSignal(abortController.signal, context)
+          : context;
+        if (mode === 'abort') {
+          setTimeout(() => abortController.abort(), 30);
+        }
+
+        const execRes = await env.exec('/bin/sleep 1.2 & exit 0', { timeout: 1 }, execContext);
+        assert.equal(execRes.ok, false);
+        assert.equal(execRes.error.code, mode === 'abort' ? 'aborted' : 'timeout');
+        assert.match(execRes.error.message, /Workspace writes remain frozen/u);
+        assert.ok(trackedJobId.length > 0);
+
+        // While the real OS grandchild (/bin/sleep 0.7) is alive:
+        // 1. Workspace writes MUST be frozen and rejected.
+        // 2. Real OS pollJobProcess MUST confirm activeProcessesRemaining >= 1 and retain jobId.
+        assert.equal(coordinator.isFrozen(workspace), true, `${mode}: workspace must be frozen while child lives`);
+        const blockedWrite = await env.writeFile(`blocked-${mode}.txt`, 'must-fail', context);
+        assert.equal(blockedWrite.ok, false, `${mode}: writeFile must fail while frozen`);
+        assert.match(blockedWrite.error.message, /frozen/u);
+        const liveStatus = await realHost.pollJobProcess({ jobId: trackedJobId, releaseIfExited: false });
+        assert.ok(liveStatus.activeProcessesRemaining >= 1, `${mode}: real OS must report active child`);
+
+        // Wait for the real OS grandchild (/bin/sleep 0.7) to exit naturally — WITHOUT
+        // calling unfreezeWorkspace manually! SecureWorkspaceExecutionEnv's real OS poller
+        // must automatically unfreeze once the OS confirms 0 active processes.
+        const unfreezeDeadline = Date.now() + 5_000;
+        while (coordinator.isFrozen(workspace) && Date.now() < unfreezeDeadline) {
+          await new Promise(r => setTimeout(r, 40));
+        }
+        assert.equal(
+          coordinator.isFrozen(workspace),
+          false,
+          `${mode}: workspace must automatically unfreeze once real OS child exits`,
+        );
+
+        // Workspace writes now succeed again.
+        const allowedWrite = await env.writeFile(`unfrozen-${mode}.txt`, `ok-${mode}`, context);
+        assert.equal(allowedWrite.ok, true, `${mode}: writeFile must succeed after auto-unfreeze`);
+        assert.equal(await readFile(join(workspace, `unfrozen-${mode}.txt`), 'utf8'), `ok-${mode}`);
+
+        // Native Rust registry must have removed jobId ONLY after confirming 0 active processes.
+        await assert.rejects(
+          () => realHost.pollJobProcess({ jobId: trackedJobId, releaseIfExited: false }),
+          err => (err)?.reasonCode === 'not-found',
+        );
+        await env.cleanup(context);
+      }
+
+      // Regression: delayed in-flight onAbort killJobProcess finishing with remaining=0 AFTER
+      // waitJobProcess returned activeProcessesRemaining=1 must NOT remove jobId prematurely
+      // or cause watchLingeringJobUntilDrained to hit not-found and permanently freeze.
+      {
+        const raceCoordinator = new WorkspaceWriteCoordinator();
+        let raceJobId = '';
+        let racePid = 0;
+        let killCompleted = false;
+        const raceHost = {
+          ...realHost,
+          async spawnJobProcess(input) {
+            const spawned = await realHost.spawnJobProcess(input);
+            raceJobId = spawned.jobId;
+            racePid = spawned.pid;
+            return spawned;
+          },
+          async killJobProcess(input) {
+            // Delay real killJobProcess until AFTER waitJobProcess has already returned > 0
+            // and started watchLingeringJobUntilDrained.
+            await new Promise(r => setTimeout(r, 180));
+            const res = await realHost.killJobProcess(input);
+            killCompleted = true;
+            return res;
+          },
+          async waitJobProcess(input) {
+            await new Promise(r => setTimeout(r, 60));
+            const status = await realHost.pollJobProcess({ jobId: input.jobId, releaseIfExited: false });
+            return {
+              pid: racePid,
+              exitCode: null,
+              timedOut: false,
+              killed: true,
+              stdoutBase64: '',
+              stderrBase64: '',
+              stdoutUtf8: '',
+              stderrUtf8: '',
+              stdoutTruncated: false,
+              stderrTruncated: false,
+              activeProcessesRemaining: Math.max(1, status.activeProcessesRemaining),
+            };
+          },
+        };
+        const raceEnv = new SecureWorkspaceExecutionEnv({
+          sessionId: 'sess-abort-kill-poll-race',
+          workspaceRoot: workspace,
+          explicitDevWorkspace: true,
+          dataRoot,
+          securityHost: raceHost,
+          writeCoordinator: raceCoordinator,
+        });
+        const raceAbort = new AbortController();
+        setTimeout(() => raceAbort.abort(), 10);
+        const raceRes = await raceEnv.exec(
+          '/bin/sleep 10 & exit 0',
+          { timeout: 1 },
+          withAbortSignal(raceAbort.signal, context),
+        );
+        assert.equal(raceRes.ok, false);
+        assert.equal(raceCoordinator.isFrozen(workspace), true);
+        const raceDeadline = Date.now() + 5_000;
+        while ((raceCoordinator.isFrozen(workspace) || !killCompleted) && Date.now() < raceDeadline) {
+          await new Promise(r => setTimeout(r, 30));
+        }
+        assert.equal(killCompleted, true, 'delayed in-flight killJobProcess must have completed');
+        assert.equal(
+          raceCoordinator.isFrozen(workspace),
+          false,
+          'delayed onAbort killJobProcess must NOT cause permanent freeze via premature jobId removal',
+        );
+        await assert.rejects(
+          () => realHost.pollJobProcess({ jobId: raceJobId, releaseIfExited: false }),
+          err => (err)?.reasonCode === 'not-found',
+        );
+        await raceEnv.cleanup(context);
+      }
+
+      // Hard invariant: missing/not-found job record MUST NEVER unfreeze workspace writes!
+      const notFoundCoordinator = new WorkspaceWriteCoordinator();
+      const missingHost = {
+        ...realHost,
+        async spawnJobProcess() {
+          return { jobId: 'phantom-missing-job-id', pid: 999999 };
+        },
+        async readJobOutput() {
+          return { chunks: [], stdoutTruncated: false, stderrTruncated: false, eof: true };
+        },
+        async waitJobProcess() {
+          return {
+            pid: 999999,
+            exitCode: null,
+            timedOut: true,
+            killed: false,
+            stdoutBase64: '',
+            stderrBase64: '',
+            stdoutUtf8: '',
+            stderrUtf8: '',
+            stdoutTruncated: false,
+            stderrTruncated: false,
+            activeProcessesRemaining: 1,
+          };
+        },
+        // Delegates pollJobProcess directly to real native addon -> returns real not-found error!
+      };
+      const notFoundEnv = new SecureWorkspaceExecutionEnv({
+        sessionId: 'sess-not-found-fail-closed',
+        workspaceRoot: workspace,
+        explicitDevWorkspace: true,
+        dataRoot,
+        securityHost: missingHost,
+        writeCoordinator: notFoundCoordinator,
+      });
+      const nfRes = await notFoundEnv.exec('echo phantom', { timeout: 1 }, context);
+      assert.equal(nfRes.ok, false);
+      assert.equal(notFoundCoordinator.isFrozen(workspace), true);
+      // Wait past several poll intervals to prove not-found NEVER calls clearFrozen().
+      await new Promise(r => setTimeout(r, 350));
+      assert.equal(
+        notFoundCoordinator.isFrozen(workspace),
+        true,
+        'missing/not-found jobId must NEVER be treated as activeProcessesRemaining === 0',
+      );
+      await notFoundEnv.cleanup(context);
+      assert.equal(
+        notFoundCoordinator.isFrozen(workspace),
+        true,
+        'cleanup on missing/not-found jobId must still never falsely unfreeze',
+      );
+    } finally {
+      await rm(baseDir, { recursive: true, force: true });
+    }
+  },
+);

@@ -182,6 +182,46 @@ describe('Stage 1 Electron protected AgentSession + Rust HarnessSecurity smoke',
         (err: unknown) => err instanceof NimiElectronLocalAppHostError && err.reasonCode === 'invalid-path',
       );
 
+      await assert.rejects(
+        () => security.killJobProcess({ jobId: 'nonexistent-smoke-job' }),
+        (err: unknown) => err instanceof NimiElectronLocalAppHostError && err.reasonCode === 'not-found',
+      );
+      await assert.rejects(
+        () => security.pollJobProcess({ jobId: 'nonexistent-smoke-job', releaseIfExited: true }),
+        (err: unknown) => err instanceof NimiElectronLocalAppHostError && err.reasonCode === 'not-found',
+      );
+
+      if (process.platform === 'darwin') {
+        const spawned = await security.spawnJobProcess({
+          executable: '/bin/sh',
+          args: ['-c', 'echo SMOKE_STREAM_EARLY; /bin/sleep 0.5; echo SMOKE_STREAM_LATE'],
+          workingDirectory: workspace,
+          timeoutMs: 10_000,
+        });
+        let seen = '';
+        let streamedBeforeExit = false;
+        const deadline = Date.now() + 5_000;
+        while (Date.now() < deadline) {
+          const batch = await security.readJobOutput({ jobId: spawned.jobId, timeoutMs: 200 });
+          for (const chunk of batch.chunks) {
+            seen += Buffer.from(chunk.dataBase64, 'base64').toString('utf8');
+          }
+          if (seen.includes('SMOKE_STREAM_EARLY')) {
+            const status = await security.pollJobProcess({ jobId: spawned.jobId, releaseIfExited: false });
+            assert.equal(status.exited, false);
+            assert.ok(status.activeProcessesRemaining >= 1);
+            streamedBeforeExit = true;
+            break;
+          }
+          if (batch.eof) break;
+        }
+        assert.equal(streamedBeforeExit, true);
+        const done = await security.waitJobProcess({ jobId: spawned.jobId, timeoutMs: 10_000 });
+        assert.equal(done.exitCode, 0);
+        assert.equal(done.activeProcessesRemaining, 0);
+        assert.match(seen + done.stdoutUtf8, /SMOKE_STREAM_LATE/u);
+      }
+
       if (process.platform === 'win32') {
         const sysRoot = process.env.SystemRoot || 'C:\\Windows';
         const jobRes = await security.runJobProcess({

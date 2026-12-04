@@ -384,12 +384,24 @@ async function main() {
     'harnessSpawnJobProcess',
     'harnessWaitJobProcess',
     'harnessKillJobProcess',
+    'harnessReadJobOutput',
+    'harnessPollJobProcess',
     'harnessVerifyWorkspacePath',
     'harnessSecureReadFile',
     'harnessSecureWriteFile',
     'harnessSecureDeleteFile',
   ]) {
     assert.equal(typeof addon[name], 'function', `${name} export is missing`);
+  }
+  for (const [name, input] of [
+    ['harnessKillJobProcess', { jobId: 'nonexistent-job-id' }],
+    ['harnessPollJobProcess', { jobId: 'nonexistent-job-id', releaseIfExited: true }],
+    ['harnessReadJobOutput', { jobId: 'nonexistent-job-id', timeoutMs: 10 }],
+    ['harnessWaitJobProcess', { jobId: 'nonexistent-job-id', timeoutMs: 10 }],
+  ]) {
+    const missing = await addon[name](input);
+    assert.equal(missing?.status, 'error', `${name} must fail closed for missing jobId`);
+    assert.equal(missing?.reasonCode, 'not-found', `${name} must return not-found for missing jobId`);
   }
   const badAgentSessionClose = await addon.localAppAgentSessionStreamClose({ streamId: 'nonexistent-stream' });
   assert.equal(badAgentSessionClose?.status, 'ok');

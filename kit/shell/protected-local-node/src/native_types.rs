@@ -893,6 +893,18 @@ pub struct NativeHarnessJobKillInput {
 }
 
 #[napi(object)]
+pub struct NativeHarnessJobReadOutputInput {
+    pub job_id: String,
+    pub timeout_ms: Option<u32>,
+}
+
+#[napi(object)]
+pub struct NativeHarnessJobPollInput {
+    pub job_id: String,
+    pub release_if_exited: Option<bool>,
+}
+
+#[napi(object)]
 pub struct NativeHarnessVerifyPathInput {
     pub workspace_root: String,
     pub relative_path: String,

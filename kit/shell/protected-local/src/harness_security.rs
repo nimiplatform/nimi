@@ -1,7 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt::{Display, Formatter};
 #[cfg(not(target_os = "windows"))]
 use std::path::Path;
+use std::sync::{Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HarnessSecurityError {
@@ -56,6 +58,234 @@ pub struct HarnessJobProcessResult {
     pub stdout_truncated: bool,
     pub stderr_truncated: bool,
     pub active_processes_remaining: u32,
+}
+
+pub const DEFAULT_MAX_JOB_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
+pub const MAX_HARD_JOB_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
+const MAX_READ_OUTPUT_BATCH_BYTES: usize = 256 * 1024;
+const MAX_READ_OUTPUT_WAIT_MS: u64 = 5_000;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HarnessJobOutputStream {
+    Stdout,
+    Stderr,
+}
+
+impl HarnessJobOutputStream {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Stdout => "stdout",
+            Self::Stderr => "stderr",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HarnessJobOutputChunk {
+    pub stream: HarnessJobOutputStream,
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HarnessJobOutputRead {
+    pub chunks: Vec<HarnessJobOutputChunk>,
+    pub stdout_truncated: bool,
+    pub stderr_truncated: bool,
+    pub eof: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HarnessJobProcessStatus {
+    pub pid: u32,
+    pub active_processes_remaining: u32,
+    pub exited: bool,
+    pub exit_code: Option<i32>,
+    pub killed: bool,
+}
+
+struct OutputQueueState {
+    chunks: VecDeque<HarnessJobOutputChunk>,
+    stdout_captured: usize,
+    stderr_captured: usize,
+    stdout_truncated: bool,
+    stderr_truncated: bool,
+    stdout_eof: bool,
+    stderr_eof: bool,
+    closed: bool,
+}
+
+pub(crate) struct HarnessJobOutputBuffer {
+    max_output_bytes: usize,
+    state: Mutex<OutputQueueState>,
+    available: Condvar,
+}
+
+impl HarnessJobOutputBuffer {
+    pub(crate) fn new(max_output_bytes: usize) -> Self {
+        let cap = if max_output_bytes == 0 {
+            DEFAULT_MAX_JOB_OUTPUT_BYTES
+        } else {
+            max_output_bytes.min(MAX_HARD_JOB_OUTPUT_BYTES)
+        };
+        Self {
+            max_output_bytes: cap,
+            state: Mutex::new(OutputQueueState {
+                chunks: VecDeque::new(),
+                stdout_captured: 0,
+                stderr_captured: 0,
+                stdout_truncated: false,
+                stderr_truncated: false,
+                stdout_eof: false,
+                stderr_eof: false,
+                closed: false,
+            }),
+            available: Condvar::new(),
+        }
+    }
+
+    pub(crate) fn push_chunk(&self, stream: HarnessJobOutputStream, data: &[u8]) {
+        if data.is_empty() {
+            return;
+        }
+        let mut state_guard = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let state = &mut *state_guard;
+        if state.closed {
+            return;
+        }
+        let (captured, truncated) = match stream {
+            HarnessJobOutputStream::Stdout => {
+                (&mut state.stdout_captured, &mut state.stdout_truncated)
+            }
+            HarnessJobOutputStream::Stderr => {
+                (&mut state.stderr_captured, &mut state.stderr_truncated)
+            }
+        };
+        if *captured < self.max_output_bytes {
+            let remaining = self.max_output_bytes - *captured;
+            let take = remaining.min(data.len());
+            *captured += take;
+            if take < data.len() {
+                *truncated = true;
+            }
+            if take > 0 {
+                state.chunks.push_back(HarnessJobOutputChunk {
+                    stream,
+                    bytes: data[..take].to_vec(),
+                });
+                self.available.notify_all();
+            }
+        } else if !*truncated {
+            *truncated = true;
+            self.available.notify_all();
+        }
+    }
+
+    pub(crate) fn mark_eof(&self, stream: HarnessJobOutputStream) {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match stream {
+            HarnessJobOutputStream::Stdout => state.stdout_eof = true,
+            HarnessJobOutputStream::Stderr => state.stderr_eof = true,
+        }
+        if state.stdout_eof && state.stderr_eof {
+            self.available.notify_all();
+        }
+    }
+
+    pub(crate) fn read_chunks(&self, wait_timeout_ms: u64) -> HarnessJobOutputRead {
+        let wait_timeout = Duration::from_millis(wait_timeout_ms.min(MAX_READ_OUTPUT_WAIT_MS));
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if state.chunks.is_empty()
+            && !state.closed
+            && !(state.stdout_eof && state.stderr_eof)
+            && !wait_timeout.is_zero()
+        {
+            let deadline = Instant::now() + wait_timeout;
+            while state.chunks.is_empty()
+                && !state.closed
+                && !(state.stdout_eof && state.stderr_eof)
+            {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    break;
+                }
+                let (guard, timeout_result) = self
+                    .available
+                    .wait_timeout(state, remaining)
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                state = guard;
+                if timeout_result.timed_out() {
+                    break;
+                }
+            }
+        }
+        let mut chunks = Vec::new();
+        let mut batch_bytes = 0usize;
+        while let Some(front) = state.chunks.front() {
+            if !chunks.is_empty() && batch_bytes + front.bytes.len() > MAX_READ_OUTPUT_BATCH_BYTES {
+                break;
+            }
+            if let Some(chunk) = state.chunks.pop_front() {
+                batch_bytes += chunk.bytes.len();
+                chunks.push(chunk);
+            }
+        }
+        let eof = state.chunks.is_empty() && (state.closed || (state.stdout_eof && state.stderr_eof));
+        HarnessJobOutputRead {
+            chunks,
+            stdout_truncated: state.stdout_truncated,
+            stderr_truncated: state.stderr_truncated,
+            eof,
+        }
+    }
+
+    pub(crate) fn finish_and_drain(
+        &self,
+        drain_timeout: Duration,
+    ) -> (Vec<u8>, Vec<u8>, bool, bool) {
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !(state.stdout_eof && state.stderr_eof) && !drain_timeout.is_zero() {
+            let deadline = Instant::now() + drain_timeout;
+            while !(state.stdout_eof && state.stderr_eof) {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    break;
+                }
+                let (guard, timeout_result) = self
+                    .available
+                    .wait_timeout(state, remaining)
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                state = guard;
+                if timeout_result.timed_out() {
+                    break;
+                }
+            }
+        }
+        state.closed = true;
+        let mut stdout = Vec::new();
+        let mut stderr = Vec::new();
+        while let Some(chunk) = state.chunks.pop_front() {
+            match chunk.stream {
+                HarnessJobOutputStream::Stdout => stdout.extend_from_slice(&chunk.bytes),
+                HarnessJobOutputStream::Stderr => stderr.extend_from_slice(&chunk.bytes),
+            }
+        }
+        let stdout_truncated = state.stdout_truncated;
+        let stderr_truncated = state.stderr_truncated;
+        self.available.notify_all();
+        (stdout, stderr, stdout_truncated, stderr_truncated)
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -331,8 +561,8 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 
 #[cfg(target_os = "windows")]
 pub use crate::windows_harness_security::{
-    kill_job_process, list_workspace_directory, run_job_process, secure_delete_file,
-    secure_read_file, secure_read_range, secure_write_file, spawn_job_process,
+    kill_job_process, list_workspace_directory, poll_job_process, read_job_output, run_job_process,
+    secure_delete_file, secure_read_file, secure_read_range, secure_write_file, spawn_job_process,
     verify_workspace_path, wait_job_process, HarnessRunningJob,
 };
 
@@ -342,7 +572,7 @@ mod non_windows_fallback {
     use super::*;
     use std::io::{Read, Seek, SeekFrom, Write};
     use std::process::{Command, Stdio};
-    use std::sync::mpsc;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
@@ -356,61 +586,74 @@ mod non_windows_fallback {
         fn kill(pid: i32, sig: i32) -> i32;
     }
 
-    struct PipeReadOutcome {
-        bytes: Vec<u8>,
-        truncated: bool,
+    const UNIX_GROUP_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
+
+    struct UnixJobProcessState {
+        child: Option<std::process::Child>,
+        exit_code: Option<i32>,
+        leader_reaped: bool,
+        group_drained: bool,
+    }
+
+    struct WaitCompletionGuard<'a>(&'a AtomicBool);
+
+    impl Drop for WaitCompletionGuard<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
     }
 
     pub struct HarnessRunningJob {
         pid: u32,
-        child: Arc<Mutex<Option<std::process::Child>>>,
-        killed: Arc<std::sync::atomic::AtomicBool>,
-        stdout_rx: Mutex<Option<mpsc::Receiver<PipeReadOutcome>>>,
-        stderr_rx: Mutex<Option<mpsc::Receiver<PipeReadOutcome>>>,
+        process_state: Arc<Mutex<UnixJobProcessState>>,
+        killed: Arc<AtomicBool>,
+        wait_started: AtomicBool,
+        wait_completed: AtomicBool,
+        output: Arc<HarnessJobOutputBuffer>,
     }
 
     impl HarnessRunningJob {
         pub fn pid(&self) -> u32 {
             self.pid
         }
+
+        pub fn is_wait_completed(&self) -> bool {
+            self.wait_completed.load(Ordering::SeqCst)
+        }
     }
 
     impl Drop for HarnessRunningJob {
         fn drop(&mut self) {
-            let _ = kill_job_process(self);
+            let drained = self
+                .process_state
+                .lock()
+                .map(|state| state.group_drained)
+                .unwrap_or(false);
+            if !drained {
+                let _ = kill_job_process(self);
+            }
         }
     }
 
     fn spawn_stream_drainer<R: Read + Send + 'static>(
         mut reader: R,
-        max_bytes: usize,
-    ) -> mpsc::Receiver<PipeReadOutcome> {
-        let (tx, rx) = mpsc::channel();
+        stream: HarnessJobOutputStream,
+        output: Arc<HarnessJobOutputBuffer>,
+    ) {
         std::thread::spawn(move || {
-            let mut bytes = Vec::new();
-            let mut truncated = false;
             let mut buf = [0_u8; 8192];
             loop {
                 match reader.read(&mut buf) {
-                    Ok(0) | Err(_) => break,
+                    Ok(0) => break,
+                    Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+                    Err(_) => break,
                     Ok(n) => {
-                        let chunk = &buf[..n];
-                        if bytes.len() < max_bytes {
-                            let rem = max_bytes - bytes.len();
-                            let take = rem.min(chunk.len());
-                            bytes.extend_from_slice(&chunk[..take]);
-                            if take < chunk.len() {
-                                truncated = true;
-                            }
-                        } else {
-                            truncated = true;
-                        }
+                        output.push_chunk(stream, &buf[..n]);
                     }
                 }
             }
-            let _ = tx.send(PipeReadOutcome { bytes, truncated });
+            output.mark_eof(stream);
         });
-        rx
     }
 
     fn signal_kill_process_group(pid: u32) {
@@ -429,18 +672,18 @@ mod non_windows_fallback {
         }
     }
 
-    fn poll_process_group_drained(pid: u32) -> u32 {
+    fn probe_process_group_alive(pid: u32) -> u32 {
         #[cfg(unix)]
         {
             if pid > 0 && pid <= i32::MAX as u32 {
-                let deadline = Instant::now() + Duration::from_secs(2);
-                while Instant::now() < deadline {
-                    let probe = unsafe { kill(-(pid as i32), 0) };
-                    if probe != 0 {
-                        return 0;
-                    }
-                    std::thread::sleep(Duration::from_millis(10));
+                let probe = unsafe { kill(-(pid as i32), 0) };
+                if probe == 0 {
+                    return 1;
                 }
+                if std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH) {
+                    return 0;
+                }
+                // EPERM or any non-ESRCH error fails closed as active process remaining.
                 return 1;
             }
         }
@@ -483,47 +726,152 @@ mod non_windows_fallback {
             .spawn()
             .map_err(|err| HarnessSecurityError::new("process-spawn-failed", err.to_string()))?;
         let pid = child.id();
-        let max_output = request.max_output_bytes.clamp(1024, 32 * 1024 * 1024);
-        let stdout_rx = child
-            .stdout
-            .take()
-            .map(|s| spawn_stream_drainer(s, max_output));
-        let stderr_rx = child
-            .stderr
-            .take()
-            .map(|s| spawn_stream_drainer(s, max_output));
+        let output = Arc::new(HarnessJobOutputBuffer::new(request.max_output_bytes));
+        if let Some(stdout) = child.stdout.take() {
+            spawn_stream_drainer(stdout, HarnessJobOutputStream::Stdout, Arc::clone(&output));
+        } else {
+            output.mark_eof(HarnessJobOutputStream::Stdout);
+        }
+        if let Some(stderr) = child.stderr.take() {
+            spawn_stream_drainer(stderr, HarnessJobOutputStream::Stderr, Arc::clone(&output));
+        } else {
+            output.mark_eof(HarnessJobOutputStream::Stderr);
+        }
         Ok(HarnessRunningJob {
             pid,
-            child: Arc::new(Mutex::new(Some(child))),
-            killed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            stdout_rx: Mutex::new(stdout_rx),
-            stderr_rx: Mutex::new(stderr_rx),
+            process_state: Arc::new(Mutex::new(UnixJobProcessState {
+                child: Some(child),
+                exit_code: None,
+                leader_reaped: false,
+                group_drained: false,
+            })),
+            killed: Arc::new(AtomicBool::new(false)),
+            wait_started: AtomicBool::new(false),
+            wait_completed: AtomicBool::new(false),
+            output,
+        })
+    }
+
+    pub fn read_job_output(job: &HarnessRunningJob, wait_timeout_ms: u64) -> HarnessJobOutputRead {
+        job.output.read_chunks(wait_timeout_ms)
+    }
+
+    pub fn poll_job_process(
+        job: &HarnessRunningJob,
+    ) -> Result<HarnessJobProcessStatus, HarnessSecurityError> {
+        let mut state = job
+            .process_state
+            .lock()
+            .map_err(|_| HarnessSecurityError::new("process-lock-poisoned", "lock poisoned"))?;
+        let killed = job.killed.load(Ordering::SeqCst);
+        if state.group_drained {
+            return Ok(HarnessJobProcessStatus {
+                pid: job.pid,
+                active_processes_remaining: 0,
+                exited: true,
+                exit_code: state.exit_code,
+                killed,
+            });
+        }
+        if let Some(child) = state.child.as_mut() {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    if !state.leader_reaped {
+                        state.exit_code = status.code();
+                        state.leader_reaped = true;
+                    }
+                    state.child = None;
+                }
+                Ok(None) => {
+                    return Ok(HarnessJobProcessStatus {
+                        pid: job.pid,
+                        active_processes_remaining: 1,
+                        exited: false,
+                        exit_code: None,
+                        killed,
+                    });
+                }
+                Err(err) => {
+                    return Err(HarnessSecurityError::new(
+                        "process-wait-failed",
+                        err.to_string(),
+                    ));
+                }
+            }
+        }
+        let remaining = probe_process_group_alive(job.pid);
+        if remaining == 0 {
+            state.group_drained = true;
+        }
+        Ok(HarnessJobProcessStatus {
+            pid: job.pid,
+            active_processes_remaining: remaining,
+            exited: true,
+            exit_code: state.exit_code,
+            killed,
         })
     }
 
     pub fn kill_job_process(job: &HarnessRunningJob) -> Result<u32, HarnessSecurityError> {
-        job.killed.store(true, std::sync::atomic::Ordering::SeqCst);
-        let (_, remaining) = finish_process_group(job)?;
+        job.killed.store(true, Ordering::SeqCst);
+        let (_, remaining) = finish_process_group(job, UNIX_GROUP_DRAIN_TIMEOUT)?;
         Ok(remaining)
     }
 
     fn finish_process_group(
         job: &HarnessRunningJob,
+        drain_timeout: Duration,
     ) -> Result<(Option<i32>, u32), HarnessSecurityError> {
-        let mut guard = job
-            .child
-            .lock()
-            .map_err(|_| HarnessSecurityError::new("process-lock-poisoned", "lock poisoned"))?;
-        let Some(child) = guard.as_mut() else {
-            return Ok((None, 0));
-        };
-        // The unreaped leader reserves its numeric identity through the final group signal.
-        signal_kill_process_group(job.pid);
-        let status = child
-            .wait()
-            .map_err(|err| HarnessSecurityError::new("process-wait-failed", err.to_string()))?;
-        guard.take();
-        Ok((status.code(), poll_process_group_drained(job.pid)))
+        let deadline = Instant::now() + drain_timeout;
+        let mut signaled = false;
+        loop {
+            let mut state = job.process_state.lock().map_err(|_| {
+                HarnessSecurityError::new("process-lock-poisoned", "lock poisoned")
+            })?;
+            if state.group_drained {
+                return Ok((state.exit_code, 0));
+            }
+            if !signaled {
+                // Safe because !group_drained guarantees either the unreaped leader
+                // or at least one surviving descendant still pins this process group ID.
+                signal_kill_process_group(job.pid);
+                signaled = true;
+            }
+            if let Some(child) = state.child.as_mut() {
+                match child.try_wait() {
+                    Ok(Some(status)) => {
+                        if !state.leader_reaped {
+                            state.exit_code = status.code();
+                            state.leader_reaped = true;
+                        }
+                        state.child = None;
+                    }
+                    Ok(None) => {
+                        if Instant::now() >= deadline {
+                            return Ok((state.exit_code, 1));
+                        }
+                        drop(state);
+                        std::thread::sleep(Duration::from_millis(10));
+                        continue;
+                    }
+                    Err(err) => {
+                        return Err(HarnessSecurityError::new(
+                            "process-wait-failed",
+                            err.to_string(),
+                        ));
+                    }
+                }
+            }
+            if probe_process_group_alive(job.pid) == 0 {
+                state.group_drained = true;
+                return Ok((state.exit_code, 0));
+            }
+            if Instant::now() >= deadline {
+                return Ok((state.exit_code, 1));
+            }
+            drop(state);
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     #[cfg(unix)]
@@ -547,10 +895,22 @@ mod non_windows_fallback {
         Err(err)
     }
 
+    #[cfg(not(unix))]
+    fn child_exited(child: &mut std::process::Child) -> std::io::Result<bool> {
+        Ok(child.try_wait()?.is_some())
+    }
+
     pub fn wait_job_process(
         job: &HarnessRunningJob,
         timeout_ms: u64,
     ) -> Result<HarnessJobProcessResult, HarnessSecurityError> {
+        if job.wait_started.swap(true, Ordering::SeqCst) {
+            return Err(HarnessSecurityError::new(
+                "process-already-waited",
+                "process handle already waited",
+            ));
+        }
+        let _wait_done = WaitCompletionGuard(&job.wait_completed);
         let deadline = if timeout_ms > 0 {
             Some(Instant::now() + Duration::from_millis(timeout_ms))
         } else {
@@ -558,7 +918,7 @@ mod non_windows_fallback {
         };
         let mut timed_out = false;
         loop {
-            if job.killed.load(std::sync::atomic::Ordering::SeqCst) {
+            if job.killed.load(Ordering::SeqCst) {
                 break;
             }
             if let Some(dl) = deadline {
@@ -567,67 +927,47 @@ mod non_windows_fallback {
                     break;
                 }
             }
-            let status = {
-                let mut guard = job.child.lock().map_err(|_| {
+            let leader_done = {
+                let mut state = job.process_state.lock().map_err(|_| {
                     HarnessSecurityError::new("process-lock-poisoned", "lock poisoned")
                 })?;
-                let Some(child) = guard.as_mut() else {
-                    if job.killed.load(std::sync::atomic::Ordering::SeqCst) {
-                        break;
-                    }
-                    return Err(HarnessSecurityError::new(
-                        "process-already-waited",
-                        "process handle already consumed",
-                    ));
-                };
-                child_exited(child).map_err(|err| {
-                    HarnessSecurityError::new("process-wait-failed", err.to_string())
-                })?
+                if state.group_drained || state.leader_reaped {
+                    true
+                } else if let Some(child) = state.child.as_mut() {
+                    child_exited(child).map_err(|err| {
+                        HarnessSecurityError::new("process-wait-failed", err.to_string())
+                    })?
+                } else {
+                    true
+                }
             };
-            if status {
+            if leader_done {
                 break;
             }
             std::thread::sleep(Duration::from_millis(15));
         }
 
-        let killed = job.killed.load(std::sync::atomic::Ordering::SeqCst);
-        let (exit_code, active_processes_remaining) = finish_process_group(job)?;
+        let killed = job.killed.load(Ordering::SeqCst);
+        let (exit_code, active_processes_remaining) =
+            finish_process_group(job, UNIX_GROUP_DRAIN_TIMEOUT)?;
 
         let drain_timeout = if active_processes_remaining > 0 {
             Duration::from_millis(500)
         } else {
             Duration::from_secs(5)
         };
-        let stdout_out = job
-            .stdout_rx
-            .lock()
-            .ok()
-            .and_then(|mut g| g.take())
-            .and_then(|rx| rx.recv_timeout(drain_timeout).ok())
-            .unwrap_or(PipeReadOutcome {
-                bytes: Vec::new(),
-                truncated: false,
-            });
-        let stderr_out = job
-            .stderr_rx
-            .lock()
-            .ok()
-            .and_then(|mut g| g.take())
-            .and_then(|rx| rx.recv_timeout(drain_timeout).ok())
-            .unwrap_or(PipeReadOutcome {
-                bytes: Vec::new(),
-                truncated: false,
-            });
+        let (stdout, stderr, stdout_truncated, stderr_truncated) =
+            job.output.finish_and_drain(drain_timeout);
 
         Ok(HarnessJobProcessResult {
             pid: job.pid,
             exit_code,
             timed_out,
             killed,
-            stdout: stdout_out.bytes,
-            stderr: stderr_out.bytes,
-            stdout_truncated: stdout_out.truncated,
-            stderr_truncated: stderr_out.truncated,
+            stdout,
+            stderr,
+            stdout_truncated,
+            stderr_truncated,
             active_processes_remaining,
         })
     }
@@ -1983,8 +2323,8 @@ mod non_windows_fallback {
 
 #[cfg(not(target_os = "windows"))]
 pub use non_windows_fallback::{
-    kill_job_process, list_workspace_directory, run_job_process, secure_delete_file,
-    secure_read_file, secure_read_range, secure_write_file, spawn_job_process,
+    kill_job_process, list_workspace_directory, poll_job_process, read_job_output, run_job_process,
+    secure_delete_file, secure_read_file, secure_read_range, secure_write_file, spawn_job_process,
     verify_workspace_path, wait_job_process, HarnessRunningJob,
 };
 
@@ -2033,5 +2373,211 @@ mod lexical_tests {
             validate_relative_workspace_path(".", true).unwrap(),
             Vec::<String>::new()
         );
+    }
+}
+
+#[cfg(test)]
+mod job_streaming_and_lifecycle_tests {
+    use super::*;
+    use std::time::Duration;
+    #[cfg(unix)]
+    use std::time::Instant;
+
+    #[test]
+    fn output_buffer_enforces_per_stream_bounds_and_order() {
+        let buf = HarnessJobOutputBuffer::new(8);
+        buf.push_chunk(HarnessJobOutputStream::Stdout, b"12345");
+        buf.push_chunk(HarnessJobOutputStream::Stderr, b"abc");
+        buf.push_chunk(HarnessJobOutputStream::Stdout, b"67890");
+        buf.push_chunk(HarnessJobOutputStream::Stderr, b"defghijk");
+
+        let read1 = buf.read_chunks(0);
+        assert!(!read1.eof);
+        assert!(read1.stdout_truncated);
+        assert!(read1.stderr_truncated);
+        let out: Vec<u8> = read1
+            .chunks
+            .iter()
+            .filter(|c| c.stream == HarnessJobOutputStream::Stdout)
+            .flat_map(|c| c.bytes.iter().copied())
+            .collect();
+        let err: Vec<u8> = read1
+            .chunks
+            .iter()
+            .filter(|c| c.stream == HarnessJobOutputStream::Stderr)
+            .flat_map(|c| c.bytes.iter().copied())
+            .collect();
+        assert_eq!(out, b"12345678");
+        assert_eq!(err, b"abcdefgh");
+
+        buf.mark_eof(HarnessJobOutputStream::Stdout);
+        buf.mark_eof(HarnessJobOutputStream::Stderr);
+        let read2 = buf.read_chunks(0);
+        assert!(read2.eof);
+        assert!(read2.chunks.is_empty());
+
+        let (tail_out, tail_err, out_trunc, err_trunc) =
+            buf.finish_and_drain(Duration::from_millis(50));
+        assert!(tail_out.is_empty());
+        assert!(tail_err.is_empty());
+        assert!(out_trunc);
+        assert!(err_trunc);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn streaming_output_arrives_before_long_running_command_exits() {
+        let workspace = std::env::temp_dir();
+        let job = spawn_job_process(HarnessJobProcessRequest {
+            executable: "/bin/sh".to_string(),
+            args: vec![
+                "-c".to_string(),
+                "echo FIRST_LIVE_CHUNK; echo FIRST_LIVE_ERR >&2; /bin/sleep 1.0; echo FINAL_CHUNK"
+                    .to_string(),
+            ],
+            working_directory: workspace.to_string_lossy().into_owned(),
+            env: BTreeMap::new(),
+            timeout_ms: 10_000,
+            max_output_bytes: 65_536,
+        })
+        .expect("spawn job");
+
+        let mut streamed_out = String::new();
+        let mut streamed_err = String::new();
+        let mut saw_live_before_exit = false;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            let batch = read_job_output(&job, 200);
+            for chunk in batch.chunks {
+                match chunk.stream {
+                    HarnessJobOutputStream::Stdout => {
+                        streamed_out.push_str(&String::from_utf8_lossy(&chunk.bytes));
+                    }
+                    HarnessJobOutputStream::Stderr => {
+                        streamed_err.push_str(&String::from_utf8_lossy(&chunk.bytes));
+                    }
+                }
+            }
+            if streamed_out.contains("FIRST_LIVE_CHUNK")
+                && streamed_err.contains("FIRST_LIVE_ERR")
+            {
+                let status = poll_job_process(&job).expect("poll running job");
+                assert!(
+                    !status.exited,
+                    "first stdout/stderr chunks must stream BEFORE command exits"
+                );
+                assert!(
+                    status.active_processes_remaining >= 1,
+                    "running command must report active_processes_remaining >= 1"
+                );
+                saw_live_before_exit = true;
+                break;
+            }
+            if batch.eof {
+                break;
+            }
+        }
+        assert!(
+            saw_live_before_exit,
+            "expected live stdout/stderr chunks before command exit (out={streamed_out:?}, err={streamed_err:?})"
+        );
+
+        let result = wait_job_process(&job, 10_000).expect("wait job");
+        streamed_out.push_str(&String::from_utf8_lossy(&result.stdout));
+        streamed_err.push_str(&String::from_utf8_lossy(&result.stderr));
+        assert_eq!(result.exit_code, Some(0));
+        assert_eq!(result.active_processes_remaining, 0);
+        assert!(streamed_out.contains("FIRST_LIVE_CHUNK"));
+        assert!(streamed_out.contains("FINAL_CHUNK"));
+        assert!(streamed_err.contains("FIRST_LIVE_ERR"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn poll_job_process_tracks_lingering_grandchild_until_real_os_exit() {
+        let workspace = std::env::temp_dir();
+        let job = spawn_job_process(HarnessJobProcessRequest {
+            executable: "/bin/sh".to_string(),
+            args: vec!["-c".to_string(), "/bin/sleep 0.5 & exit 0".to_string()],
+            working_directory: workspace.to_string_lossy().into_owned(),
+            env: BTreeMap::new(),
+            timeout_ms: 10_000,
+            max_output_bytes: 4_096,
+        })
+        .expect("spawn job with lingering grandchild");
+
+        let mut saw_exited_leader_with_live_grandchild = false;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            let status = poll_job_process(&job).expect("poll job");
+            if status.exited && status.active_processes_remaining > 0 {
+                saw_exited_leader_with_live_grandchild = true;
+                break;
+            }
+            if status.exited && status.active_processes_remaining == 0 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(
+            saw_exited_leader_with_live_grandchild,
+            "expected leader to exit while grandchild remained active in OS process group"
+        );
+
+        let mut drained = false;
+        let drain_deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < drain_deadline {
+            let status = poll_job_process(&job).expect("poll lingering grandchild");
+            if status.active_processes_remaining == 0 {
+                assert!(status.exited);
+                assert_eq!(status.exit_code, Some(0));
+                drained = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        assert!(
+            drained,
+            "expected poll_job_process to observe active_processes_remaining == 0 once grandchild exits"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn bounded_output_cap_sets_truncated_without_blocking_child() {
+        let workspace = std::env::temp_dir();
+        let job = spawn_job_process(HarnessJobProcessRequest {
+            executable: "/bin/sh".to_string(),
+            args: vec![
+                "-c".to_string(),
+                "i=0; while [ $i -lt 400 ]; do printf '0123456789abcdef0123456789abcdef'; i=$((i+1)); done"
+                    .to_string(),
+            ],
+            working_directory: workspace.to_string_lossy().into_owned(),
+            env: BTreeMap::new(),
+            timeout_ms: 10_000,
+            max_output_bytes: 256,
+        })
+        .expect("spawn bounded job");
+
+        let mut total_bytes = 0usize;
+        let mut saw_truncated = false;
+        loop {
+            let batch = read_job_output(&job, 200);
+            for chunk in batch.chunks {
+                if chunk.stream == HarnessJobOutputStream::Stdout {
+                    total_bytes += chunk.bytes.len();
+                }
+            }
+            saw_truncated |= batch.stdout_truncated;
+            if batch.eof {
+                break;
+            }
+        }
+        let result = wait_job_process(&job, 10_000).expect("wait bounded job");
+        total_bytes += result.stdout.len();
+        assert_eq!(result.exit_code, Some(0));
+        assert_eq!(total_bytes, 256);
+        assert!(saw_truncated || result.stdout_truncated);
     }
 }
