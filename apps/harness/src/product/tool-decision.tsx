@@ -125,6 +125,12 @@ export function ToolDecision({
   const isEdit = name === 'edit' && path && Array.isArray(args.edits) && args.edits.every(isReplacement);
   const isShell = (name === 'bash' || name === 'powershell') && typeof args.command === 'string';
   const isWebFetch = name === 'web_fetch' && typeof args.url === 'string';
+  const fetchLocality = isWebFetch && (args.locality === 'loopback' || args.locality === 'private-lan')
+    ? args.locality
+    : undefined;
+  const fetchIsRedirect = isWebFetch && args.isRedirect === true;
+  const fetchHostname = isWebFetch && typeof args.hostname === 'string' ? args.hostname : undefined;
+  const fetchResolvedAddress = isWebFetch && typeof args.resolvedAddress === 'string' ? args.resolvedAddress : undefined;
   const isIntegration = name === 'invoke_nimi_integration' || name === 'read_nimi_integration';
   const isRecording = name === 'transcribe_audio' && Boolean(path);
   const sharedFile = name === 'share_result_file' && typeof args.filename === 'string' ? args.filename : undefined;
@@ -136,7 +142,11 @@ export function ToolDecision({
       : isShell
         ? t('decision.shellTitle')
         : isWebFetch
-          ? t('decision.webFetchTitle')
+          ? fetchLocality === 'loopback'
+            ? (fetchIsRedirect ? t('decision.webFetchLocalRedirectTitle') : t('decision.webFetchLocalTitle'))
+            : fetchLocality === 'private-lan'
+              ? (fetchIsRedirect ? t('decision.webFetchPrivateRedirectTitle') : t('decision.webFetchPrivateTitle'))
+              : t('decision.webFetchTitle')
           : isIntegration
             ? t('decision.integrationTitle')
             : isRecording
@@ -171,6 +181,14 @@ export function ToolDecision({
                   {integrationEffect === 'write' ? t('decision.writeBadge') : t('decision.readBadge')}
                 </span>
               )}
+              {fetchLocality && (
+                <span className="harness-pill harness-pill--danger">
+                  {fetchLocality === 'loopback' ? t('decision.loopbackBadge') : t('decision.privateLanBadge')}
+                </span>
+              )}
+              {fetchIsRedirect && (
+                <span className="harness-pill harness-pill--warning">{t('decision.redirectBadge')}</span>
+              )}
               <code className="harness-decision-card__tool-name">{name}</code>
             </div>
             <strong>{title}</strong>
@@ -180,7 +198,21 @@ export function ToolDecision({
                 <code>{operationDisplayName || String(args.operation ?? '')}</code>
               </p>
             )}
-            {isWebFetch && <p className="harness-decision-card__subtitle"><code>{String(args.url)}</code></p>}
+            {isWebFetch && (
+              <p className="harness-decision-card__subtitle">
+                <code>{String(args.url)}</code>
+                {fetchHostname && (
+                  <>
+                    {' · '}
+                    <code>
+                      {fetchResolvedAddress && fetchResolvedAddress !== fetchHostname
+                        ? `${fetchHostname} -> ${fetchResolvedAddress}`
+                        : fetchHostname}
+                    </code>
+                  </>
+                )}
+              </p>
+            )}
             {isRecording && <p className="harness-decision-card__subtitle"><code>{path}</code></p>}
             {sharedFile && <p className="harness-decision-card__subtitle"><code>{sharedFile}</code></p>}
           </div>
@@ -208,6 +240,13 @@ export function ToolDecision({
       {isControlPlane && (
         <p className="harness-decision-card__hint" role="note">
           {t('decision.controlPlaneWarning')}
+        </p>
+      )}
+      {fetchLocality && (
+        <p className="harness-decision-card__hint" role="note">
+          {fetchLocality === 'loopback'
+            ? (fetchIsRedirect ? t('decision.webFetchLocalRedirectWarning') : t('decision.webFetchLocalWarning'))
+            : (fetchIsRedirect ? t('decision.webFetchPrivateRedirectWarning') : t('decision.webFetchPrivateWarning'))}
         </p>
       )}
       {isFreeShell && (

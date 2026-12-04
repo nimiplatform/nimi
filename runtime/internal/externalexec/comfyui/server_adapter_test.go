@@ -3,6 +3,12 @@ package comfyui
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +17,7 @@ import (
 	"image/png"
 	"io"
 	"math"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -24,6 +31,7 @@ import (
 	"github.com/gorilla/websocket"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 )
@@ -1265,4 +1273,260 @@ func TestAdapters_TransportErrorsNeverLeakResolvedLANIPOrSecret(t *testing.T) {
 		t.Fatalf("expected v2 SubmitMediaJob dial failure")
 	}
 	assertNoLeak(t, "V2Adapter.SubmitMediaJob", receiptV2.Detail, subErrV2)
+}
+
+type countingFailResolver struct {
+	calls atomic.Int32
+}
+
+func (r *countingFailResolver) LookupHost(_ context.Context, host string) ([]string, error) {
+	r.calls.Add(1)
+	return nil, fmt.Errorf("no local DNS allowed for %s", host)
+}
+
+func generateComfyTestTLSLeaf(t *testing.T, dnsName string) (*x509.CertPool, tls.Certificate) {
+	t.Helper()
+	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "nimi-comfyui-test-ca"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caCert, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafTmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(2),
+		Subject:      pkix.Name{CommonName: dnsName},
+		DNSNames:     []string{dnsName},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	leafDER, err := x509.CreateCertificate(rand.Reader, leafTmpl, caCert, &leafKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(caCert)
+	return pool, tls.Certificate{
+		Certificate: [][]byte{leafDER, caDER},
+		PrivateKey:  leafKey,
+	}
+}
+
+func TestServerAdapter_ProxyOnlyCloudWSSAndLANWS_ZeroLocalDNS(t *testing.T) {
+	const (
+		cloudHost = "proxy-only-cloud.comfy.example"
+		lanHost   = "proxy-only-lan.comfy.example"
+	)
+
+	makeComfyHandler := func(wsSeen, promptSeen *atomic.Int32) http.Handler {
+		upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/object_info":
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(defaultComfyObjectInfoJSON()))
+			case "/ws":
+				conn, err := upgrader.Upgrade(w, r, nil)
+				if err != nil {
+					return
+				}
+				wsSeen.Add(1)
+				go func() {
+					defer func() { _ = conn.Close() }()
+					for {
+						if _, _, err := conn.ReadMessage(); err != nil {
+							return
+						}
+					}
+				}()
+			case "/prompt":
+				promptSeen.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"prompt_id":"prompt-proxied-1","number":1,"node_errors":{}}`))
+			default:
+				http.NotFound(w, r)
+			}
+		})
+	}
+
+	// 1. Proxy-only Cloud HTTPS + WSS target.
+	var cloudWS, cloudPrompt, cloudConnects atomic.Int32
+	pool, cert := generateComfyTestTLSLeaf(t, cloudHost)
+	cloudSrv := httptest.NewUnstartedServer(makeComfyHandler(&cloudWS, &cloudPrompt))
+	cloudSrv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
+	cloudSrv.StartTLS()
+	defer cloudSrv.Close()
+
+	// 2. Proxy-only LAN HTTP + WS target.
+	var lanWS, lanPrompt, lanConnects, lanHTTPProxyHits atomic.Int32
+	lanSrv := httptest.NewServer(makeComfyHandler(&lanWS, &lanPrompt))
+	defer lanSrv.Close()
+
+	// Forward HTTP + CONNECT proxy routing cloudHost -> cloudSrv and lanHost -> lanSrv.
+	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodConnect {
+			var dest string
+			switch {
+			case strings.HasPrefix(r.Host, cloudHost+":"):
+				cloudConnects.Add(1)
+				dest = cloudSrv.Listener.Addr().String()
+			case strings.HasPrefix(r.Host, lanHost+":"):
+				lanConnects.Add(1)
+				dest = lanSrv.Listener.Addr().String()
+			default:
+				http.Error(w, "unknown target", http.StatusBadGateway)
+				return
+			}
+			upstream, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(r.Context(), "tcp", dest)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadGateway)
+				return
+			}
+			clientConn, _, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				_ = upstream.Close()
+				return
+			}
+			_, _ = io.WriteString(clientConn, "HTTP/1.1 200 Connection Established\r\n\r\n")
+			go func() {
+				defer func() { _ = upstream.Close(); _ = clientConn.Close() }()
+				_, _ = io.Copy(upstream, clientConn)
+			}()
+			go func() {
+				defer func() { _ = upstream.Close(); _ = clientConn.Close() }()
+				_, _ = io.Copy(clientConn, upstream)
+			}()
+			return
+		}
+
+		// Plain HTTP forward proxy for LAN /prompt requests.
+		lanHTTPProxyHits.Add(1)
+		fwdURL := lanSrv.URL + r.URL.RequestURI()
+		if strings.HasPrefix(r.URL.RequestURI(), "http://") {
+			fwdURL = lanSrv.URL + r.URL.Path
+			if r.URL.RawQuery != "" {
+				fwdURL += "?" + r.URL.RawQuery
+			}
+		}
+		fwdReq, err := http.NewRequestWithContext(r.Context(), r.Method, fwdURL, r.Body)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		fwdReq.Header = r.Header.Clone()
+		resp, err := http.DefaultClient.Do(fwdReq)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		defer func() { _ = resp.Body.Close() }()
+		for k, vs := range resp.Header {
+			for _, v := range vs {
+				w.Header().Add(k, v)
+			}
+		}
+		w.WriteHeader(resp.StatusCode)
+		_, _ = io.Copy(w, resp.Body)
+	}))
+	defer proxySrv.Close()
+
+	noDNS := &countingFailResolver{}
+	pr := endpointsec.NewProxyResolverWithOptions(endpointsec.ProxyResolverOptions{
+		Config: endpointsec.ProxyConfig{
+			HTTPProxy:  proxySrv.URL,
+			HTTPSProxy: proxySrv.URL,
+		},
+		DisableOSProxy: true,
+	})
+	adapter := NewServerAdapterWithOptions(ServerOptions{
+		ClientOptions: externalexec.ClientOptions{
+			Resolver:      noDNS,
+			RootCAs:       pool,
+			ProxyResolver: pr,
+		},
+	})
+	defer adapter.Close()
+
+	tpl := sampleTextToImageTemplate()
+
+	// Cloud WSS + HTTPS /prompt
+	epCloud := externalexec.ResolvedEndpoint{
+		ExecutorID:  "exec-cloud-proxy-only",
+		AdapterKind: externalexec.AdapterComfyUIServer,
+		Locality:    externalexec.LocalityCloud,
+		BaseURL:     "https://" + cloudHost,
+		AuthKind:    externalexec.AuthNone,
+		Generation:  1,
+	}
+	capCloud := &externalexec.MediaJobCapture{
+		JobID:               "job-cloud-proxy-ws",
+		IdempotencyKey:      "idem-cloud-proxy-ws",
+		FrozenAPIPromptJSON: tpl.APIPromptJSON,
+		InputBindings:       tpl.InputBindings,
+		OutputBindings:      tpl.OutputBindings,
+	}
+	receiptCloud, err := adapter.SubmitMediaJob(context.Background(), epCloud, capCloud)
+	if err != nil {
+		t.Fatalf("SubmitMediaJob(cloud proxy-only wss): %v", err)
+	}
+	if receiptCloud.RemoteJobID != "prompt-proxied-1" {
+		t.Fatalf("cloud RemoteJobID = %q, want prompt-proxied-1", receiptCloud.RemoteJobID)
+	}
+	if cloudWS.Load() != 1 || cloudPrompt.Load() != 1 {
+		t.Fatalf("expected cloud WS=1 and /prompt=1, got ws=%d prompt=%d", cloudWS.Load(), cloudPrompt.Load())
+	}
+	if cloudConnects.Load() < 2 {
+		t.Fatalf("expected CONNECT tunnels for both wss and https /prompt, got %d", cloudConnects.Load())
+	}
+
+	// LAN WS + HTTP /prompt
+	epLAN := externalexec.ResolvedEndpoint{
+		ExecutorID:  "exec-lan-proxy-only",
+		AdapterKind: externalexec.AdapterComfyUIServer,
+		Locality:    externalexec.LocalityLAN,
+		BaseURL:     "http://" + lanHost + ":8188",
+		AuthKind:    externalexec.AuthNone,
+		Generation:  1,
+	}
+	capLAN := &externalexec.MediaJobCapture{
+		JobID:               "job-lan-proxy-ws",
+		IdempotencyKey:      "idem-lan-proxy-ws",
+		FrozenAPIPromptJSON: tpl.APIPromptJSON,
+		InputBindings:       tpl.InputBindings,
+		OutputBindings:      tpl.OutputBindings,
+	}
+	receiptLAN, err := adapter.SubmitMediaJob(context.Background(), epLAN, capLAN)
+	if err != nil {
+		t.Fatalf("SubmitMediaJob(lan proxy-only ws): %v", err)
+	}
+	if receiptLAN.RemoteJobID != "prompt-proxied-1" {
+		t.Fatalf("lan RemoteJobID = %q, want prompt-proxied-1", receiptLAN.RemoteJobID)
+	}
+	if lanWS.Load() != 1 || lanPrompt.Load() != 1 || lanConnects.Load() != 1 || lanHTTPProxyHits.Load() < 1 {
+		t.Fatalf("unexpected LAN proxy counts: ws=%d prompt=%d connects=%d httpProxy=%d",
+			lanWS.Load(), lanPrompt.Load(), lanConnects.Load(), lanHTTPProxyHits.Load())
+	}
+	if noDNS.calls.Load() != 0 {
+		t.Fatalf("expected 0 local DNS lookups for proxy-only ComfyUI targets, got %d", noDNS.calls.Load())
+	}
 }

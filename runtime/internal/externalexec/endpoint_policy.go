@@ -223,12 +223,17 @@ func NewPinnedDialContext(ctx context.Context, locality Locality, rawURL string,
 }
 
 // NewPinnedDialContextWithOptions validates rawURL and returns a validated DialContext plus TLSConfig.
+// For non-same_host localities, it resolves outbound proxies through the exact same
+// ProxyResolver as NewPinnedTransportWithOptions and tunnels through HTTP/HTTPS CONNECT
+// or SOCKS5 without local DNS queries for remote target hostnames.
 func NewPinnedDialContextWithOptions(ctx context.Context, locality Locality, rawURL string, isWebSocket bool, opts ClientOptions) (func(ctx context.Context, network, addr string) (net.Conn, error), *tls.Config, error) {
-	parsed, safeIPs, err := resolveValidatedURL(ctx, opts.Resolver, locality, rawURL, true, isWebSocket)
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	parsed, err := validateExternalURLOffline(locality, rawURL, true, isWebSocket)
 	if err != nil {
 		return nil, nil, err
 	}
-	dialFn := buildPinnedDialFunc(parsed, safeIPs, opts.DialFn)
 	var tlsCfg *tls.Config
 	if parsed.Scheme == "https" || parsed.Scheme == "wss" {
 		tlsCfg = &tls.Config{
@@ -237,7 +242,23 @@ func NewPinnedDialContextWithOptions(ctx context.Context, locality Locality, raw
 			RootCAs:    opts.RootCAs,
 		}
 	}
-	return dialFn, tlsCfg, nil
+	if locality != LocalitySameHost {
+		pr := opts.effectiveProxyResolver()
+		if proxyURL, proxyErr := pr.ProxyURLForTarget(ctx, parsed); proxyErr != nil {
+			return nil, nil, wrapEndpointPolicyError(proxyErr)
+		} else if proxyURL != nil {
+			dialFn, tunnelErr := buildProxiedDialFunc(parsed, proxyURL, opts)
+			if tunnelErr != nil {
+				return nil, nil, wrapEndpointPolicyError(tunnelErr)
+			}
+			return dialFn, tlsCfg, nil
+		}
+	}
+	parsed, safeIPs, err := resolveValidatedURL(ctx, opts.Resolver, locality, rawURL, true, isWebSocket)
+	if err != nil {
+		return nil, nil, err
+	}
+	return buildPinnedDialFunc(parsed, safeIPs, opts.DialFn), tlsCfg, nil
 }
 
 // NewPinnedClient builds a pooled, HTTP/2-capable, proxy-aware *http.Client for API
@@ -668,6 +689,55 @@ func buildPinnedTransport(parsed *url.URL, safeIPs []string, opts ClientOptions)
 		}
 	}
 	return transport
+}
+
+func buildProxiedDialFunc(
+	parsed *url.URL,
+	proxyURL *url.URL,
+	opts ClientOptions,
+) (func(ctx context.Context, network, addr string) (net.Conn, error), error) {
+	resolver := opts.Resolver
+	if resolver == nil {
+		resolver = net.DefaultResolver
+	}
+	baseDial := opts.DialFn
+	if baseDial == nil {
+		dialer := &net.Dialer{Timeout: defaultDialTimeout, KeepAlive: 30 * time.Second}
+		baseDial = dialer.DialContext
+	}
+	var proxyTLS *tls.Config
+	if opts.RootCAs != nil {
+		proxyTLS = &tls.Config{
+			MinVersion: tls.VersionTLS12,
+			RootCAs:    opts.RootCAs,
+		}
+	}
+	tunnelDial, err := endpointsec.NewProxyTunnelDialContext(proxyURL, endpointsec.ProxyTunnelOptions{
+		Resolver:       resolver,
+		DialFn:         baseDial,
+		ProxyTLSConfig: proxyTLS,
+		DialTimeout:    defaultDialTimeout,
+	})
+	if err != nil {
+		return nil, err
+	}
+	targetAuthority := net.JoinHostPort(parsed.Hostname(), defaultPortForURL(parsed))
+	return func(ctx context.Context, network, _ string) (net.Conn, error) {
+		if err := CheckOutbound(ctx); err != nil {
+			return nil, err
+		}
+		conn, dialErr := tunnelDial(ctx, network, targetAuthority)
+		if dialErr != nil {
+			if errors.Is(dialErr, endpointsec.ErrEndpointPolicy) {
+				return nil, wrapEndpointPolicyError(dialErr)
+			}
+			if errors.Is(dialErr, endpointsec.ErrDNSResolution) {
+				return nil, wrapDNSResolutionError(proxyURL.Hostname(), dialErr)
+			}
+			return nil, dialErr
+		}
+		return conn, nil
+	}, nil
 }
 
 func buildPinnedDialFunc(parsed *url.URL, safeIPs []string, customDial func(ctx context.Context, network, addr string) (net.Conn, error)) func(ctx context.Context, network, addr string) (net.Conn, error) {

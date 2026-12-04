@@ -163,6 +163,9 @@ func (r *ProxyResolver) ProxyURLForTarget(ctx context.Context, target *url.URL) 
 
 	// Layer 1: Explicit Runtime / configured proxy settings.
 	configured := r.effectiveConfiguredProxy()
+	if configured.NoProxy != "" && matchesNoProxyList(&normalized, configured.NoProxy) {
+		return nil, nil
+	}
 	if configured.hasProxy() {
 		proxyURL, err := resolveFromProxyConfig(configured, &normalized)
 		if err != nil {
@@ -172,8 +175,14 @@ func (r *ProxyResolver) ProxyURLForTarget(ctx context.Context, target *url.URL) 
 			if err := validateProxyURL(proxyURL); err != nil {
 				return nil, err
 			}
+			return proxyURL, nil
 		}
-		return proxyURL, nil
+		// If the matching scheme explicitly had a configured proxy (and was bypassed),
+		// do not fall through to env/OS proxy. Only fall through if the requested scheme
+		// had no configured proxy at all (e.g. HTTPProxy set, HTTPSProxy/AllProxy empty).
+		if configured.hasProxyForScheme(scheme) {
+			return nil, nil
+		}
 	}
 
 	// Layer 2: Standard environment proxy variables (HTTP_PROXY/HTTPS_PROXY/ALL_PROXY/NO_PROXY).
@@ -459,7 +468,7 @@ func validateProxyURL(proxyURL *url.URL) error {
 		return fmt.Errorf("%w: proxy host %q is blocked", ErrEndpointPolicy, host)
 	}
 	if addr, err := netip.ParseAddr(host); err == nil {
-		if err := CheckMetadataOrLinkLocalAddr(addr.Unmap()); err != nil {
+		if err := checkProxySafeAddr(addr); err != nil {
 			return fmt.Errorf("%w: proxy address %s is blocked: %w", ErrEndpointPolicy, host, err)
 		}
 	}

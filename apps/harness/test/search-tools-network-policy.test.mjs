@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { link, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import * as http from 'node:http';
 import * as https from 'node:https';
 import * as net from 'node:net';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { NimiElectronLocalAppHostError } from '@nimiplatform/kit/shell/electron/main';
+import { openHarness } from '../dist-electron/harness.js';
 import {
   classifyFetchHost,
   classifyFetchIP,
@@ -572,4 +575,299 @@ test('glob and grep read hardlinked files inside workspace (D10=B) while still b
 
   // Symlinks remain blocked.
   await assert.rejects(run('glob', { pattern: '*', path: 'sym.ts' }), /symbolic links/);
+});
+
+function createHarnessMockServices(namespace, streamTurnImpl) {
+  const documents = new Map([['harness-namespace.json', namespace]]);
+  return {
+    storage: {
+      async readJson(key) {
+        if (!documents.has(key)) throw new NimiElectronLocalAppHostError('not-found', false);
+        return { value: structuredClone(documents.get(key)) };
+      },
+      async writeJson(key, value) {
+        documents.set(key, structuredClone(value));
+        return { value };
+      },
+      assets: {
+        async write({ relativePath, mediaType, body }) {
+          const chunks = [];
+          for await (const chunk of body) chunks.push(Buffer.from(chunk));
+          const buf = Buffer.concat(chunks);
+          return { relativePath, mediaType, sizeBytes: buf.length, sha256: 'sha256:test', bytes: buf };
+        },
+        async stat() {
+          throw new Error('Asset not found');
+        },
+      },
+    },
+    activity: {
+      async put(entry) {
+        return { record: entry, changed: true };
+      },
+    },
+    integration: {
+      async listCatalog() {
+        return [];
+      },
+    },
+    aiConfig: {
+      async get() {
+        return {
+          record: { configRef: 'main', name: 'Default', revision: '1', isDefault: true },
+          effectiveSelections: [{
+            capabilityContract: 'text.generate',
+            state: 'ready',
+            contextWindowTokens: 32768,
+            resource: {
+              oneofKind: 'local',
+              local: {
+                label: 'Test Model',
+                loadoutRef: 'loadout-1',
+                implementation: { implementationId: 'test-1' },
+                configuredFeatures: [],
+              },
+            },
+          }],
+        };
+      },
+    },
+    ai: { text: { streamTurn: streamTurnImpl } },
+  };
+}
+
+async function waitForHarnessView(harness, predicate, limit = 300) {
+  let last;
+  for (let i = 0; i < limit; i++) {
+    const view = await harness.snapshot();
+    last = view;
+    if (predicate(view)) return view;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.fail(`Harness condition not reached: ${JSON.stringify(last)}`);
+}
+
+test('production Harness wires authorizeLocalOrPrivateFetch for approve, deny, redirect re-prompt, and hard-blocks metadata', async t => {
+  const savedProxyEnv = {};
+  for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy']) {
+    savedProxyEnv[key] = process.env[key];
+    delete process.env[key];
+  }
+  t.after(() => {
+    for (const [key, val] of Object.entries(savedProxyEnv)) {
+      if (val === undefined) delete process.env[key];
+      else process.env[key] = val;
+    }
+  });
+
+  let serverAHits = 0;
+  let serverBHits = 0;
+  const serverB = await startServer(http.createServer((req, res) => {
+    serverBHits += 1;
+    res.writeHead(200, { 'content-type': 'text/plain' });
+    res.end(`server-b:${req.url}`);
+  }));
+  t.after(() => serverB.close());
+
+  const serverA = await startServer(http.createServer((req, res) => {
+    serverAHits += 1;
+    if (req.url === '/redir-b') {
+      res.writeHead(302, { location: `http://127.0.0.1:${serverB.port}/redirected-target` });
+      res.end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/plain' });
+    res.end(`server-a:${req.url}`);
+  }));
+  t.after(() => serverA.close());
+
+  const publicProxy = await startServer(http.createServer((req, res) => {
+    if (req.url === 'http://public.example/redir-local') {
+      res.writeHead(302, { location: `http://127.0.0.1:${serverB.port}/from-public` });
+      res.end();
+      return;
+    }
+    if (req.url === 'http://public.example/redir-meta') {
+      res.writeHead(302, { location: 'http://169.254.169.254/latest/meta-data/' });
+      res.end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/plain' });
+    res.end(`public-ok:${req.url}`);
+  }));
+  t.after(() => publicProxy.close());
+  process.env.HTTP_PROXY = `http://127.0.0.1:${publicProxy.port}`;
+
+  const namespace = randomUUID();
+  const folder = join(homedir(), '.nimi-harness', namespace);
+  let harness;
+  t.after(async () => {
+    await harness?.close();
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  const observedToolResults = new Map();
+  const services = createHarnessMockServices(namespace, async input => {
+    const lastUser = input.messages.findLastIndex(m => m.role === 'user');
+    const promptText = input.messages[lastUser].text;
+    const toolResults = input.messages
+      .slice(lastUser + 1)
+      .flatMap(m => (m.turnItems ?? []).filter(item => item.type === 'tool-result'));
+    return {
+      async *[Symbol.asyncIterator]() {
+        if (toolResults.length === 0) {
+          yield {
+            type: 'tool-call',
+            itemIndex: 0,
+            toolCall: { id: randomUUID(), name: 'web_fetch', arguments: { url: promptText } },
+          };
+          yield { type: 'completed', finishReason: 'tool-calls' };
+        } else {
+          observedToolResults.set(promptText, toolResults[0]);
+          yield { type: 'delta', itemIndex: 0, text: `DONE:${promptText}` };
+          yield { type: 'completed', finishReason: 'stop' };
+        }
+      },
+      async cancel() {},
+    };
+  });
+
+  harness = await openHarness(services, new AbortController().signal);
+  const initialView = await harness.snapshot();
+  const sessionId = initialView.sessionId;
+
+  // 1. Direct localhost fetch -> prompts with exact destination metadata, approve succeeds.
+  const urlLocalApprove = `http://127.0.0.1:${serverA.port}/health`;
+  await harness.submit(sessionId, urlLocalApprove, randomUUID());
+  const localPromptView = await waitForHarnessView(harness, v => v.decisions.length === 1);
+  const localDec = localPromptView.decisions[0];
+  assert.equal(localDec.name, 'web_fetch');
+  assert.equal(localDec.allowSessionPermitted, false);
+  assert.equal(localDec.args.url, urlLocalApprove);
+  assert.equal(localDec.args.hostname, '127.0.0.1');
+  assert.equal(localDec.args.resolvedAddress, '127.0.0.1');
+  assert.equal(localDec.args.locality, 'loopback');
+  assert.equal(localDec.args.isRedirect, false);
+  const localPending = await harness.pendingDecision(sessionId, localDec.id);
+  assert.equal(localPending.state, 'review');
+  assert.equal(localPending.remoteApprovalAllowed, false);
+  assert.match(localPending.title, /localhost/i);
+
+  await harness.decide(sessionId, localDec.id, true, undefined, false, localDec.revision);
+  await waitForHarnessView(harness, v => !v.running && v.entries.some(e => e.text === `DONE:${urlLocalApprove}`));
+  assert.equal(serverAHits, 1);
+  assert.match(JSON.stringify(observedToolResults.get(urlLocalApprove)), /server-a:\/health/);
+
+  // 2. Direct localhost fetch to a DIFFERENT destination re-prompts; denying blocks with 0 server hits.
+  const urlLocalDeny = `http://127.0.0.1:${serverA.port}/denied-endpoint`;
+  await harness.submit(sessionId, urlLocalDeny, randomUUID());
+  const denyPromptView = await waitForHarnessView(harness, v => v.decisions.length === 1);
+  const denyDec = denyPromptView.decisions[0];
+  assert.equal(denyDec.args.url, urlLocalDeny);
+  assert.equal(denyDec.args.locality, 'loopback');
+  await harness.decide(sessionId, denyDec.id, false, undefined, false, denyDec.revision);
+  await waitForHarnessView(harness, v => !v.running && v.entries.some(e => e.text === `DONE:${urlLocalDeny}`));
+  assert.equal(serverAHits, 1, 'denied localhost request must never hit the server');
+
+  // 3. Approved localhost URL redirecting to a DIFFERENT localhost destination MUST re-prompt live!
+  const urlRedirB = `http://127.0.0.1:${serverA.port}/redir-b`;
+  await harness.submit(sessionId, urlRedirB, randomUUID());
+  const redirHop1View = await waitForHarnessView(harness, v => v.decisions.length === 1);
+  const redirHop1Dec = redirHop1View.decisions[0];
+  assert.equal(redirHop1Dec.args.url, urlRedirB);
+  assert.equal(redirHop1Dec.args.isRedirect, false);
+  await harness.decide(sessionId, redirHop1Dec.id, true, undefined, false, redirHop1Dec.revision);
+
+  const redirHop2View = await waitForHarnessView(
+    harness,
+    v => v.decisions.length === 1 && v.decisions[0].id !== redirHop1Dec.id,
+  );
+  const redirHop2Dec = redirHop2View.decisions[0];
+  assert.equal(redirHop2Dec.name, 'web_fetch');
+  assert.equal(redirHop2Dec.allowSessionPermitted, false);
+  assert.equal(redirHop2Dec.args.url, `http://127.0.0.1:${serverB.port}/redirected-target`);
+  assert.equal(redirHop2Dec.args.hostname, '127.0.0.1');
+  assert.equal(redirHop2Dec.args.resolvedAddress, '127.0.0.1');
+  assert.equal(redirHop2Dec.args.locality, 'loopback');
+  assert.equal(redirHop2Dec.args.isRedirect, true);
+  assert.notEqual(redirHop2Dec.revision, redirHop1Dec.revision);
+
+  // Stale revision from hop 1 MUST be rejected by revision CAS!
+  await assert.rejects(
+    harness.decide(sessionId, redirHop2Dec.id, true, undefined, false, redirHop1Dec.revision),
+    /changed before your decision/i,
+  );
+  const redirPending = await harness.pendingDecision(sessionId, redirHop2Dec.id);
+  assert.equal(redirPending.state, 'review');
+  assert.equal(redirPending.remoteApprovalAllowed, false);
+  assert.match(redirPending.title, /redirect to localhost/i);
+
+  // Approving the redirect decision completes the fetch against Server B.
+  await harness.decide(sessionId, redirHop2Dec.id, true, undefined, false, redirHop2Dec.revision);
+  await waitForHarnessView(harness, v => !v.running && v.entries.some(e => e.text === `DONE:${urlRedirB}`));
+  assert.equal(serverBHits, 1);
+  assert.match(JSON.stringify(observedToolResults.get(urlRedirB)), /server-b:\/redirected-target/);
+
+  // 4. Public URL redirecting to localhost -> live re-prompt; DENY blocks Server B!
+  const urlPublicRedirLocal = 'http://public.example/redir-local';
+  await harness.submit(sessionId, urlPublicRedirLocal, randomUUID());
+  const pubHop1View = await waitForHarnessView(harness, v => v.decisions.length === 1);
+  const pubHop1Dec = pubHop1View.decisions[0];
+  assert.equal(pubHop1Dec.args.url, urlPublicRedirLocal);
+  assert.equal(pubHop1Dec.args.locality, undefined);
+  await harness.decide(sessionId, pubHop1Dec.id, true, undefined, false, pubHop1Dec.revision);
+
+  const pubHop2View = await waitForHarnessView(
+    harness,
+    v => v.decisions.length === 1 && v.decisions[0].id !== pubHop1Dec.id,
+  );
+  const pubHop2Dec = pubHop2View.decisions[0];
+  assert.equal(pubHop2Dec.args.url, `http://127.0.0.1:${serverB.port}/from-public`);
+  assert.equal(pubHop2Dec.args.locality, 'loopback');
+  assert.equal(pubHop2Dec.args.isRedirect, true);
+  // Deny the redirect -> Server B must NOT be hit!
+  await harness.decide(sessionId, pubHop2Dec.id, false, undefined, false, pubHop2Dec.revision);
+  await waitForHarnessView(harness, v => !v.running && v.entries.some(e => e.text === `DONE:${urlPublicRedirLocal}`));
+  assert.equal(serverBHits, 1, 'denied redirect to localhost must not hit Server B');
+  assert.match(JSON.stringify(observedToolResults.get(urlPublicRedirLocal)), /explicit user approval/i);
+
+  // 5. Private LAN destination -> surfaces private-lan locality and honors deny.
+  const urlPrivateLan = 'http://192.168.1.20:8188/api/status';
+  await harness.submit(sessionId, urlPrivateLan, randomUUID());
+  const lanView = await waitForHarnessView(harness, v => v.decisions.length === 1);
+  const lanDec = lanView.decisions[0];
+  assert.equal(lanDec.args.url, urlPrivateLan);
+  assert.equal(lanDec.args.hostname, '192.168.1.20');
+  assert.equal(lanDec.args.resolvedAddress, '192.168.1.20');
+  assert.equal(lanDec.args.locality, 'private-lan');
+  assert.equal(lanDec.args.isRedirect, false);
+  const lanPending = await harness.pendingDecision(sessionId, lanDec.id);
+  assert.equal(lanPending.state, 'review');
+  assert.equal(lanPending.remoteApprovalAllowed, false);
+  assert.match(lanPending.title, /private network/i);
+  await harness.decide(sessionId, lanDec.id, false, undefined, false, lanDec.revision);
+  await waitForHarnessView(harness, v => !v.running && v.entries.some(e => e.text === `DONE:${urlPrivateLan}`));
+
+  // 6. Cloud metadata endpoints are unconditionally blocked with ZERO user prompts!
+  for (const blockedMetaUrl of [
+    'http://169.254.169.254/latest/meta-data/',
+    'http://[fd00:ec2::254]/latest/meta-data/',
+    'http://[fe80::1]/status',
+    'http://metadata.google.internal/computeMetadata/v1/',
+  ]) {
+    await harness.submit(sessionId, blockedMetaUrl, randomUUID());
+    const doneView = await waitForHarnessView(harness, v => !v.running && v.entries.some(e => e.text === `DONE:${blockedMetaUrl}`));
+    assert.equal(doneView.decisions.length, 0, `metadata URL ${blockedMetaUrl} must never prompt`);
+    assert.match(JSON.stringify(observedToolResults.get(blockedMetaUrl)), /metadata/i);
+  }
+
+  // 7. Public URL redirecting to cloud metadata -> blocked immediately with ZERO live re-prompt!
+  const urlPublicRedirMeta = 'http://public.example/redir-meta';
+  await harness.submit(sessionId, urlPublicRedirMeta, randomUUID());
+  const metaHop1View = await waitForHarnessView(harness, v => v.decisions.length === 1);
+  const metaHop1Dec = metaHop1View.decisions[0];
+  await harness.decide(sessionId, metaHop1Dec.id, true, undefined, false, metaHop1Dec.revision);
+  const metaDoneView = await waitForHarnessView(harness, v => !v.running && v.entries.some(e => e.text === `DONE:${urlPublicRedirMeta}`));
+  assert.equal(metaDoneView.decisions.length, 0, 'redirect to cloud metadata must never prompt');
+  assert.match(JSON.stringify(observedToolResults.get(urlPublicRedirMeta)), /metadata/i);
 });

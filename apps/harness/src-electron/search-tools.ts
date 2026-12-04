@@ -171,6 +171,34 @@ export type LocalPrivateFetchAuthorizationRequest = {
   isRedirect: boolean;
 };
 
+export type WebFetchDestinationPreview = {
+  url: string;
+  hostname: string;
+  resolvedAddress?: string;
+  classification: FetchAddressClassification;
+};
+
+export function inspectWebFetchUrl(rawUrl: string): WebFetchDestinationPreview | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return null;
+  }
+  const hostname = parsed.hostname;
+  const bareHost = hostname.replace(/^\[|\]$/g, '');
+  const classification = classifyFetchHost(hostname);
+  return {
+    url: parsed.toString(),
+    hostname,
+    ...(isIP(bareHost) ? { resolvedAddress: bareHost } : {}),
+    classification,
+  };
+}
+
 export type SystemProxyConfig = {
   httpProxy?: string;
   httpsProxy?: string;
@@ -621,10 +649,9 @@ async function enforceClassificationPolicy(
   throw new Error('Fetching local or private network addresses is blocked without explicit authorization.');
 }
 
-async function validateFetchUrlSyntaxAndHost(
+function validateFetchUrlSyntaxAndBlocked(
   parsed: URL,
-  policy: FetchPolicyContext,
-): Promise<FetchAddressClassification> {
+): { hostClass: FetchAddressClassification; bareHost: string; literalIP?: string } {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error('Only http:// and https:// URLs are supported.');
   }
@@ -632,10 +659,12 @@ async function validateFetchUrlSyntaxAndHost(
     throw new Error('URLs with embedded credentials are not allowed.');
   }
   const hostClass = classifyFetchHost(parsed.hostname);
+  if (hostClass === 'blocked') {
+    throw new Error('Fetching cloud metadata or disallowed link-local/reserved addresses is blocked (local or private metadata protection).');
+  }
   const bareHost = parsed.hostname.replace(/^\[|\]$/g, '');
   const literalIP = isIP(bareHost) ? bareHost : undefined;
-  await enforceClassificationPolicy(hostClass, parsed, literalIP, policy);
-  return hostClass;
+  return { hostClass, bareHost, literalIP };
 }
 
 async function resolvePinnedFetchTarget(
@@ -643,16 +672,28 @@ async function resolvePinnedFetchTarget(
   policy: FetchPolicyContext,
   dnsLookupFn?: DnsLookupFn | null,
 ): Promise<PinnedTarget> {
-  await validateFetchUrlSyntaxAndHost(parsed, policy);
-  const bareHost = parsed.hostname.replace(/^\[|\]$/g, '');
+  const { hostClass, bareHost, literalIP } = validateFetchUrlSyntaxAndBlocked(parsed);
   const ipVer = isIP(bareHost);
   if (ipVer === 4 || ipVer === 6) {
+    await enforceClassificationPolicy(hostClass, parsed, literalIP, policy);
     return { address: bareHost, family: ipVer };
   }
   if (dnsLookupFn === null) {
     // Only reachable when a unit test supplies a mock fetchImpl without a mock DNS resolver.
+    await enforceClassificationPolicy(hostClass, parsed, undefined, policy);
     return { address: bareHost, family: 4 };
   }
+  // Reject unauthorized local/private hostnames before issuing DNS queries so
+  // callers without authorization cannot probe internal DNS names.
+  const canAuthorizeHostClass = policy.authorizeLocalOrPrivateFetch !== undefined
+    || (!policy.isRedirect && (
+      (hostClass === 'loopback' && policy.allowLoopbackFetch)
+      || (hostClass === 'private-lan' && policy.allowPrivateNetworkFetch)
+    ));
+  if ((hostClass === 'loopback' || hostClass === 'private-lan') && !canAuthorizeHostClass) {
+    await enforceClassificationPolicy(hostClass, parsed, undefined, policy);
+  }
+
   const lookup = dnsLookupFn ?? ((host: string) => dnsLookup(host, { all: true }));
   const records = await lookup(bareHost).catch(() => {
     throw new Error(`Unable to resolve host "${parsed.hostname}".`);
@@ -660,11 +701,26 @@ async function resolvePinnedFetchTarget(
   if (!records.length) {
     throw new Error(`Unable to resolve host "${parsed.hostname}".`);
   }
-  for (const rec of records) {
-    const ipClass = classifyFetchIP(rec.address);
-    await enforceClassificationPolicy(ipClass, parsed, rec.address, policy);
+  const classified = records.map(rec => ({ rec, ipClass: classifyFetchIP(rec.address) }));
+  // Unconditionally block metadata / link-local / reserved IPs before any prompt.
+  if (classified.some(item => item.ipClass === 'blocked')) {
+    throw new Error('Fetching cloud metadata or disallowed link-local/reserved addresses is blocked (local or private metadata protection).');
   }
-  const first = records[0];
+  const requiredChecks: { classification: 'loopback' | 'private-lan'; resolvedAddress: string }[] = [];
+  const seenCategories = new Set<'loopback' | 'private-lan'>();
+  for (const item of classified) {
+    if ((item.ipClass === 'loopback' || item.ipClass === 'private-lan') && !seenCategories.has(item.ipClass)) {
+      seenCategories.add(item.ipClass);
+      requiredChecks.push({ classification: item.ipClass, resolvedAddress: item.rec.address });
+    }
+  }
+  if (requiredChecks.length === 0 && (hostClass === 'loopback' || hostClass === 'private-lan')) {
+    requiredChecks.push({ classification: hostClass, resolvedAddress: classified[0].rec.address });
+  }
+  for (const check of requiredChecks) {
+    await enforceClassificationPolicy(check.classification, parsed, check.resolvedAddress, policy);
+  }
+  const first = classified[0].rec;
   return { address: first.address, family: first.family === 6 ? 6 : 4 };
 }
 
@@ -1444,7 +1500,6 @@ export function searchTools(workspace: string | (() => string), account: AbortSi
           }
           const byteLimit = Math.max(1024, Math.min(MAX_FETCH_BYTES, maxBytes ?? DEFAULT_FETCH_BYTES));
           const timeout = Math.max(1000, Math.min(MAX_FETCH_TIMEOUT_MS, timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS));
-          const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
           let currentUrl = parsed;
           let finalUrl = parsed.toString();
           let status = 0;
@@ -1453,24 +1508,29 @@ export function searchTools(workspace: string | (() => string), account: AbortSi
           let totalBytes = 0;
           let truncatedByBytes = false;
 
+          // Pass the cancellation signal (not the per-hop network timeout) to user
+          // authorization prompts so reviewing a local/private confirmation card
+          // does not time out after DEFAULT_FETCH_TIMEOUT_MS.
           const policyForHop = (isRedirect: boolean): FetchPolicyContext => ({
             allowLoopbackFetch: Boolean(options.allowLoopbackFetch),
             allowPrivateNetworkFetch: Boolean(options.allowPrivateNetworkFetch),
             authorizeLocalOrPrivateFetch: options.authorizeLocalOrPrivateFetch,
             isRedirect,
-            signal: requestSignal,
+            signal,
           });
 
           if (options.fetchImpl) {
             // Test-injected fetch implementation: enforce full network policy & authorization boundary on every hop.
             const testDns = options.dnsLookupImpl ?? null;
             let response!: Response;
+            let hopSignal: AbortSignal = signal;
             for (let hop = 0; hop <= 5; hop++) {
               await resolvePinnedFetchTarget(currentUrl, policyForHop(hop > 0), testDns);
+              hopSignal = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
               response = await fetchFn(currentUrl.toString(), {
                 method: 'GET',
                 redirect: 'manual',
-                signal: requestSignal,
+                signal: hopSignal,
                 headers: {
                   Accept: 'text/plain, text/markdown, text/html, application/json, application/xml;q=0.9, */*;q=0.5',
                 },
@@ -1492,7 +1552,7 @@ export function searchTools(workspace: string | (() => string), account: AbortSi
               const reader = response.body.getReader();
               try {
                 for (;;) {
-                  requestSignal.throwIfAborted();
+                  hopSignal.throwIfAborted();
                   const { done, value } = await reader.read();
                   if (done) break;
                   if (!value) continue;
@@ -1519,17 +1579,20 @@ export function searchTools(workspace: string | (() => string), account: AbortSi
             let pinnedRes!: PinnedHttpResponse;
             for (let hop = 0; hop <= 5; hop++) {
               const hopPolicy = policyForHop(hop > 0);
-              const hostClass = await validateFetchUrlSyntaxAndHost(currentUrl, hopPolicy);
+              const { hostClass, literalIP } = validateFetchUrlSyntaxAndBlocked(currentUrl);
               let proxyUrl = resolveFetchProxyUrl(currentUrl, activeEnv, null);
               if (!proxyUrl && hostClass !== 'loopback') {
                 const sysProxy = await getSystemProxy();
                 proxyUrl = resolveFetchProxyUrl(currentUrl, activeEnv, sysProxy);
               }
               if (proxyUrl) {
-                pinnedRes = await proxiedHttpGet(currentUrl, proxyUrl, byteLimit, requestSignal, options.dnsLookupImpl, options.tlsCa);
+                await enforceClassificationPolicy(hostClass, currentUrl, literalIP, hopPolicy);
+                const hopSignal = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
+                pinnedRes = await proxiedHttpGet(currentUrl, proxyUrl, byteLimit, hopSignal, options.dnsLookupImpl, options.tlsCa);
               } else {
                 const pinned = await resolvePinnedFetchTarget(currentUrl, hopPolicy, options.dnsLookupImpl);
-                pinnedRes = await pinnedHttpGet(currentUrl, pinned, byteLimit, requestSignal, options.tlsCa);
+                const hopSignal = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
+                pinnedRes = await pinnedHttpGet(currentUrl, pinned, byteLimit, hopSignal, options.tlsCa);
               }
               if (pinnedRes.status >= 300 && pinnedRes.status < 400) {
                 const location = pinnedRes.headers['location'];

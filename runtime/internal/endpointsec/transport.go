@@ -1,15 +1,21 @@
 package endpointsec
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"strings"
 	"time"
+
+	xproxy "golang.org/x/net/proxy"
 )
 
 const (
@@ -272,6 +278,246 @@ func newTargetSafeDialContext(resolver HostResolver, dialFn dialContextFunc, all
 	}
 }
 
+var addrIPv4Broadcast = netip.AddrFrom4([4]byte{255, 255, 255, 255})
+
+func checkProxySafeAddr(addr netip.Addr) error {
+	unmapped := addr.Unmap()
+	if err := CheckMetadataOrLinkLocalAddr(unmapped); err != nil {
+		return err
+	}
+	if unmapped.IsMulticast() {
+		return fmt.Errorf("multicast address")
+	}
+	if unmapped == addrIPv4Broadcast {
+		return fmt.Errorf("broadcast address")
+	}
+	return nil
+}
+
+// ProxyTunnelOptions configures dialing a TCP tunnel through an HTTP, HTTPS,
+// or SOCKS5 proxy server without performing local DNS lookups for the remote
+// target hostname.
+type ProxyTunnelOptions struct {
+	Resolver       HostResolver
+	DialFn         func(ctx context.Context, network, addr string) (net.Conn, error)
+	ProxyTLSConfig *tls.Config
+	DialTimeout    time.Duration
+}
+
+type contextDialerFunc func(ctx context.Context, network, addr string) (net.Conn, error)
+
+func (f contextDialerFunc) Dial(network, addr string) (net.Conn, error) {
+	return f(context.Background(), network, addr)
+}
+
+func (f contextDialerFunc) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	return f(ctx, network, addr)
+}
+
+type bufferedPrefixConn struct {
+	net.Conn
+	r io.Reader
+}
+
+func (c *bufferedPrefixConn) Read(p []byte) (int, error) {
+	return c.r.Read(p)
+}
+
+// NewProxyTunnelDialContext builds a DialContext function that establishes a
+// raw TCP tunnel to the requested target address through proxyURL (supporting
+// http/https CONNECT and socks5/socks5h) without performing local DNS lookups
+// on the remote target hostname.
+//
+// The proxy server itself is dialed through a proxy-safe dialer that blocks
+// cloud metadata, link-local, unspecified, multicast, and broadcast addresses.
+func NewProxyTunnelDialContext(
+	proxyURL *url.URL,
+	opts ProxyTunnelOptions,
+) (func(ctx context.Context, network, addr string) (net.Conn, error), error) {
+	if proxyURL == nil {
+		return nil, fmt.Errorf("%w: proxy URL is required", ErrEndpointPolicy)
+	}
+	if err := validateProxyURL(proxyURL); err != nil {
+		return nil, err
+	}
+	resolver := opts.Resolver
+	if resolver == nil {
+		resolver = net.DefaultResolver
+	}
+	dialTimeout := opts.DialTimeout
+	if dialTimeout <= 0 {
+		dialTimeout = defaultDialTimeout
+	}
+	baseDial := opts.DialFn
+	if baseDial == nil {
+		baseDial = (&net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}).DialContext
+	}
+	proxySafeDial := newProxySafeDialContext(resolver, baseDial)
+
+	scheme := strings.ToLower(proxyURL.Scheme)
+	switch scheme {
+	case "socks5", "socks5h":
+		var auth *xproxy.Auth
+		if proxyURL.User != nil {
+			pass, _ := proxyURL.User.Password()
+			auth = &xproxy.Auth{
+				User:     proxyURL.User.Username(),
+				Password: pass,
+			}
+		}
+		proxyPort := proxyURL.Port()
+		if proxyPort == "" {
+			proxyPort = "1080"
+		}
+		proxyAddr := net.JoinHostPort(proxyURL.Hostname(), proxyPort)
+		socksDialer, err := xproxy.SOCKS5("tcp", proxyAddr, auth, contextDialerFunc(proxySafeDial))
+		if err != nil {
+			return nil, fmt.Errorf("endpointsec: initialize SOCKS5 proxy dialer: %w", err)
+		}
+		if cd, ok := socksDialer.(xproxy.ContextDialer); ok {
+			return cd.DialContext, nil
+		}
+		return func(_ context.Context, network, addr string) (net.Conn, error) {
+			return socksDialer.Dial(network, addr)
+		}, nil
+
+	case "http", "https":
+		proxyHost := proxyURL.Hostname()
+		proxyPort := proxyURL.Port()
+		if proxyPort == "" {
+			if scheme == "https" {
+				proxyPort = "443"
+			} else {
+				proxyPort = "80"
+			}
+		}
+		proxyAddr := net.JoinHostPort(proxyHost, proxyPort)
+		var proxyAuthHeader string
+		if proxyURL.User != nil {
+			user := proxyURL.User.Username()
+			pass, _ := proxyURL.User.Password()
+			proxyAuthHeader = "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+pass))
+		}
+		var proxyTLS *tls.Config
+		if scheme == "https" {
+			if opts.ProxyTLSConfig != nil {
+				proxyTLS = opts.ProxyTLSConfig.Clone()
+				if proxyTLS.MinVersion < tls.VersionTLS12 {
+					proxyTLS.MinVersion = tls.VersionTLS12
+				}
+			} else {
+				proxyTLS = &tls.Config{MinVersion: tls.VersionTLS12}
+			}
+			proxyTLS.ServerName = proxyHost
+		}
+		return func(ctx context.Context, network, targetAddr string) (net.Conn, error) {
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			targetHost, targetPort, splitErr := net.SplitHostPort(targetAddr)
+			if splitErr != nil {
+				return nil, fmt.Errorf("%w: invalid tunnel target address %q: %w", ErrEndpointPolicy, targetAddr, splitErr)
+			}
+			authority := net.JoinHostPort(targetHost, targetPort)
+
+			conn, dialErr := proxySafeDial(ctx, network, proxyAddr)
+			if dialErr != nil {
+				return nil, dialErr
+			}
+
+			if proxyTLS != nil {
+				tlsConn := tls.Client(conn, proxyTLS.Clone())
+				if hsErr := tlsConn.HandshakeContext(ctx); hsErr != nil {
+					_ = conn.Close()
+					return nil, hsErr
+				}
+				conn = tlsConn
+			}
+
+			if deadline, ok := ctx.Deadline(); ok {
+				if err := conn.SetDeadline(deadline); err != nil {
+					_ = conn.Close()
+					return nil, err
+				}
+			}
+			interrupted := make(chan struct{})
+			stop := context.AfterFunc(ctx, func() {
+				_ = conn.Close()
+				close(interrupted)
+			})
+			cleanupCancel := func() bool {
+				if !stop() {
+					<-interrupted
+					return true
+				}
+				return false
+			}
+
+			connectHeader := make(http.Header)
+			if proxyAuthHeader != "" {
+				connectHeader.Set("Proxy-Authorization", proxyAuthHeader)
+			}
+			connectReq := &http.Request{
+				Method: http.MethodConnect,
+				URL:    &url.URL{Opaque: authority},
+				Host:   authority,
+				Header: connectHeader,
+			}
+			if writeErr := connectReq.Write(conn); writeErr != nil {
+				canceled := cleanupCancel()
+				_ = conn.Close()
+				if canceled || ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				return nil, fmt.Errorf("endpointsec: proxy CONNECT write failed: %w", writeErr)
+			}
+
+			br := bufio.NewReader(conn)
+			resp, readErr := http.ReadResponse(br, connectReq)
+			if readErr != nil {
+				canceled := cleanupCancel()
+				_ = conn.Close()
+				if canceled || ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				return nil, fmt.Errorf("endpointsec: proxy CONNECT response failed: %w", readErr)
+			}
+			if resp.StatusCode != http.StatusOK {
+				_ = resp.Body.Close()
+				canceled := cleanupCancel()
+				_ = conn.Close()
+				if canceled || ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				return nil, fmt.Errorf("endpointsec: proxy CONNECT failed with HTTP %d", resp.StatusCode)
+			}
+			if cleanupCancel() {
+				_ = resp.Body.Close()
+				return nil, ctx.Err()
+			}
+			if _, ok := ctx.Deadline(); ok {
+				if err := conn.SetDeadline(time.Time{}); err != nil {
+					_ = conn.Close()
+					return nil, err
+				}
+			}
+			if n := br.Buffered(); n > 0 {
+				peeked, _ := br.Peek(n)
+				bufferedCopy := append([]byte(nil), peeked...)
+				br.Reset(bytes.NewReader(nil))
+				_ = resp.Body.Close()
+				return &bufferedPrefixConn{Conn: conn, r: io.MultiReader(bytes.NewReader(bufferedCopy), conn)}, nil
+			}
+			br.Reset(bytes.NewReader(nil))
+			_ = resp.Body.Close()
+			return conn, nil
+		}, nil
+
+	default:
+		return nil, fmt.Errorf("%w: unsupported proxy scheme %q", ErrEndpointPolicy, proxyURL.Scheme)
+	}
+}
+
 // newProxySafeDialContext dials an outbound proxy server (loopback, LAN, Tailscale,
 // ULA, or public) while still blocking cloud metadata / link-local proxy addresses.
 func newProxySafeDialContext(resolver HostResolver, dialFn dialContextFunc) dialContextFunc {
@@ -288,7 +534,7 @@ func newProxySafeDialContext(resolver HostResolver, dialFn dialContextFunc) dial
 				return nil, fmt.Errorf("%w: scoped proxy IP %q is blocked", ErrEndpointPolicy, host)
 			}
 			unmapped := parsedAddr.Unmap()
-			if err := CheckMetadataOrLinkLocalAddr(unmapped); err != nil {
+			if err := checkProxySafeAddr(unmapped); err != nil {
 				return nil, fmt.Errorf("%w: proxy IP %s is blocked: %w", ErrEndpointPolicy, host, err)
 			}
 			return dialFn(ctx, network, net.JoinHostPort(unmapped.String(), port))
@@ -305,7 +551,7 @@ func newProxySafeDialContext(resolver HostResolver, dialFn dialContextFunc) dial
 				continue
 			}
 			unmapped := parsedAddr.Unmap()
-			if CheckMetadataOrLinkLocalAddr(unmapped) != nil {
+			if checkProxySafeAddr(unmapped) != nil {
 				continue
 			}
 			safeIPs = append(safeIPs, unmapped.String())

@@ -15,10 +15,10 @@ import { buildReasoningOptions, nimiBodySymbiosisProvider, nimiProvider, project
 import { copyMaterial, isInsideWorkspace, listWorkspace, previewWorkspaceFile, resultReference, sessionWorkspace, validateWorkspaceDir, workspaceFile } from './workspace-files.js';
 import { publishWorkspaceFile, sessionFileTools, sessionFilePath } from './session-files.js';
 import { integrationTools, listGrantedIntegrations, lookupIntegrationOperation } from './integration-tools.js';
-import { searchTools } from './search-tools.js';
+import { inspectWebFetchUrl, searchTools, type LocalPrivateFetchAuthorizationRequest } from './search-tools.js';
 import { transcriptionTools } from './transcribe.js';
 import { progressText, textPreview } from './text-preview.js';
-import { canAllowToolForSession, readPendingDecision, sanitizeDecisionArgsForDisplay, sessionAllowlistKeyForTool, type PendingDecision } from './pending-decision.js';
+import { buildLocalPrivateFetchPendingDecision, canAllowToolForSession, DEFAULT_APPROVAL_TTL_MS, readPendingDecision, sanitizeDecisionArgsForDisplay, sessionAllowlistKeyForTool, type PendingDecision } from './pending-decision.js';
 import { needsCompaction } from './request-budget.js';
 import { HomeHistory, parseHomeHandoff } from './home-handoff.js';
 import { hashOutboxPayload, openDurableFullStorage, OutboxReceiptsDoc } from './durable-sqlite.js';
@@ -216,6 +216,13 @@ type AuthorizedSideEffectGrant = {
   leaseEpoch: number;
 };
 
+type ApprovedInitialLocalPrivateFetch = {
+  url: string;
+  hostname: string;
+  resolvedAddress?: string;
+  category: 'loopback' | 'private-lan';
+};
+
 function workspaceLabelOf(workspaceDir?: string): string | undefined {
   if (!workspaceDir) return undefined;
   return basename(workspaceDir) || workspaceDir;
@@ -233,24 +240,36 @@ function createApprovalsExtension(options: {
   requireSymbiosis?: boolean;
   getWorkSessionRef: () => string;
   authorizedGrants: Map<string, AuthorizedSideEffectGrant>;
+  approvedInitialLocalPrivateFetch: Map<string, ApprovedInitialLocalPrivateFetch>;
   activeTool: AsyncLocalStorage<string>;
   signal: AbortSignal;
 }) {
   return defineExtension({
     name: 'nimi-harness.approvals',
-    wraps: ['write', 'edit', process.platform === 'win32' ? 'powershell' : 'bash'].map(name => ({
-      tool: name,
-      wrap: (tool: ToolRegistration): ToolRegistration => ({
-        ...tool,
-        execute(args, api, ctx) {
-          const grant = options.authorizedGrants.get(api.callId);
-          if (options.requireSymbiosis && (!grant || grant.toolName !== name || grant.argsHash !== hashOutboxPayload(canonicalJsonStringify(args)))) {
-            throw new Error('Tool invocation differs from its authorized arguments.');
-          }
-          return options.activeTool.run(api.callId, () => tool.execute(args, api, ctx));
-        },
-      }),
-    })),
+    wraps: [
+      ...['write', 'edit', process.platform === 'win32' ? 'powershell' : 'bash'].map(name => ({
+        tool: name,
+        wrap: (tool: ToolRegistration): ToolRegistration => ({
+          ...tool,
+          execute(args, api, ctx) {
+            const grant = options.authorizedGrants.get(api.callId);
+            if (options.requireSymbiosis && (!grant || grant.toolName !== name || grant.argsHash !== hashOutboxPayload(canonicalJsonStringify(args)))) {
+              throw new Error('Tool invocation differs from its authorized arguments.');
+            }
+            return options.activeTool.run(api.callId, () => tool.execute(args, api, ctx));
+          },
+        }),
+      })),
+      {
+        tool: 'web_fetch',
+        wrap: (tool: ToolRegistration): ToolRegistration => ({
+          ...tool,
+          execute(args, api, ctx) {
+            return options.activeTool.run(api.callId, () => tool.execute(args, api, ctx));
+          },
+        }),
+      },
+    ],
     hooks: [hook(ToolTask, {
       async beforeTool(call, api, ctx) {
         const args = (call.arguments ?? {}) as Record<string, unknown>;
@@ -267,6 +286,15 @@ function createApprovalsExtension(options: {
             }
           } catch (error) {
             return { block: error instanceof Error ? error.message : 'Workspace path rejected by Harness security policy.' };
+          }
+        }
+
+        // Cloud metadata & disallowed link-local/reserved destinations are unconditionally
+        // blocked before any approval card is ever presented.
+        if (call.name === 'web_fetch' && typeof args.url === 'string') {
+          const fetchPreview = inspectWebFetchUrl(args.url);
+          if (fetchPreview?.classification === 'blocked') {
+            return { block: 'Fetching cloud metadata or disallowed link-local/reserved addresses is blocked (local or private metadata protection).' };
           }
         }
 
@@ -376,9 +404,25 @@ function createApprovalsExtension(options: {
             }
           }
         }
+
+        // Record single-use exact-destination grant ONLY for the direct localhost/private-LAN
+        // URL the user just explicitly confirmed on the approval card. Any redirect, DNS rebind,
+        // or destination/locality change re-prompts live inside authorizeLocalOrPrivateFetch.
+        if (call.name === 'web_fetch' && typeof args.url === 'string') {
+          const fetchPreview = inspectWebFetchUrl(args.url);
+          if (fetchPreview && (fetchPreview.classification === 'loopback' || fetchPreview.classification === 'private-lan')) {
+            options.approvedInitialLocalPrivateFetch.set(call.id, {
+              url: fetchPreview.url,
+              hostname: fetchPreview.hostname,
+              ...(fetchPreview.resolvedAddress ? { resolvedAddress: fetchPreview.resolvedAddress } : {}),
+              category: fetchPreview.classification,
+            });
+          }
+        }
       },
       afterTool(call) {
         options.authorizedGrants.delete(call.id);
+        options.approvedInitialLocalPrivateFetch.delete(call.id);
         return undefined;
       },
     })],
@@ -849,10 +893,17 @@ export async function openHarness(
   }, context));
 
   const waitKey = decision.key('decision');
-  const pendingDecision = (id: string, taskId?: number) => readSession<PendingDecision>(id, { state: 'none' }, async reader => {
-    if (!(await reader.snapshot(LiveDoc, ROOT_CONVERSATION_ID, context))?.tools?.length) return { state: 'none' };
-    return reader.commit(tx => readPendingDecision(tx, id, waitKey.signal, { permissionMode: recordOf(id).permissionMode, workspaceRoot: workspaceOf(id), ...(taskId !== undefined ? { taskId } : {}) }), context);
-  });
+  const pendingDecision = async (id: string, taskId?: number): Promise<PendingDecision> => {
+    const active = opened.get(id);
+    if (active) {
+      const liveFetch = (await active).pendingFetchDecision(taskId);
+      if (liveFetch) return liveFetch;
+    }
+    return readSession<PendingDecision>(id, { state: 'none' }, async reader => {
+      if (!(await reader.snapshot(LiveDoc, ROOT_CONVERSATION_ID, context))?.tools?.length) return { state: 'none' };
+      return reader.commit(tx => readPendingDecision(tx, id, waitKey.signal, { permissionMode: recordOf(id).permissionMode, workspaceRoot: workspaceOf(id), ...(taskId !== undefined ? { taskId } : {}) }), context);
+    });
+  };
 
   async function addSession(configRef?: string, creationKey?: string, workspaceDir?: string) {
     const resolvedWorkspace = workspaceDir ? await validateWorkspaceDir(workspaceDir, forbiddenWorkspaceRoots) : undefined;
@@ -1901,6 +1952,99 @@ async function openSession(opts: OpenSessionOptions) {
   const sessionAllowlist = new Set<string>();
   const activeTool = new AsyncLocalStorage<string>();
   const authorizedGrants = new Map<string, AuthorizedSideEffectGrant>();
+  const approvedInitialLocalPrivateFetch = new Map<string, ApprovedInitialLocalPrivateFetch>();
+  type PendingFetchAuthorization = {
+    id: number;
+    callId: string;
+    revision: string;
+    request: LocalPrivateFetchAuthorizationRequest;
+    displayArgs: Record<string, unknown>;
+    rawArgumentsJson: string;
+    expiresAt: number;
+    settle: (approved: boolean, feedback?: string) => void;
+    abort: (reason: unknown) => void;
+  };
+  const pendingFetchAuthorizations = new Map<number, PendingFetchAuthorization>();
+  let nextLiveDecisionId = 1_000_000_000;
+  let triggerReportStatus: () => void = () => {};
+
+  const authorizeLocalOrPrivateFetch = async (
+    request: LocalPrivateFetchAuthorizationRequest,
+    authSignal: AbortSignal,
+  ): Promise<boolean> => {
+    authSignal.throwIfAborted();
+    const activeCallId = activeTool.getStore();
+    if (activeCallId && !request.isRedirect) {
+      const initial = approvedInitialLocalPrivateFetch.get(activeCallId);
+      if (
+        initial
+        && initial.url === request.url
+        && initial.hostname === request.hostname
+        && initial.category === request.category
+        && (!initial.resolvedAddress || initial.resolvedAddress === request.resolvedAddress)
+      ) {
+        approvedInitialLocalPrivateFetch.delete(activeCallId);
+        return true;
+      }
+    }
+
+    const decisionId = ++nextLiveDecisionId;
+    const callId = activeCallId ?? `web_fetch:${decisionId}`;
+    const displayArgs: Record<string, unknown> = {
+      url: request.url,
+      hostname: request.hostname,
+      ...(request.resolvedAddress ? { resolvedAddress: request.resolvedAddress } : {}),
+      locality: request.category,
+      isRedirect: request.isRedirect,
+    };
+    const rawArgumentsJson = JSON.stringify(displayArgs);
+    const revision = createHash('sha256')
+      .update(JSON.stringify([sessionId, decisionId, callId, 'web_fetch:local-private', rawArgumentsJson]))
+      .digest('hex');
+
+    return new Promise<boolean>((resolvePromise, rejectPromise) => {
+      let done = false;
+      const cleanup = () => {
+        pendingFetchAuthorizations.delete(decisionId);
+        authSignal.removeEventListener('abort', onAbort);
+        onProgress();
+        triggerReportStatus();
+      };
+      const settle = (approved: boolean, feedback?: string) => {
+        if (done) return;
+        done = true;
+        cleanup();
+        if (!approved && feedback) {
+          rejectPromise(new Error('The user declined this local or private network fetch and requested changes:\n' + feedback));
+          return;
+        }
+        resolvePromise(approved);
+      };
+      const abort = (reason: unknown) => {
+        if (done) return;
+        done = true;
+        cleanup();
+        rejectPromise(reason instanceof Error ? reason : new Error('Local/private fetch authorization aborted.'));
+      };
+      const onAbort = () => {
+        abort(authSignal.reason ?? new Error('Local/private fetch authorization aborted.'));
+      };
+      pendingFetchAuthorizations.set(decisionId, {
+        id: decisionId,
+        callId,
+        revision,
+        request,
+        displayArgs,
+        rawArgumentsJson,
+        expiresAt: Date.now() + DEFAULT_APPROVAL_TTL_MS,
+        settle,
+        abort,
+      });
+      authSignal.addEventListener('abort', onAbort, { once: true });
+      onProgress();
+      triggerReportStatus();
+    });
+  };
   // A queued input has no transcript entry yet. Resolve IDs from placed entries so equal
   // text, withdrawals and compaction retain the original Runtime delivery identity.
   const legacyEntries = new Map<number, string>();
@@ -1982,6 +2126,7 @@ async function openSession(opts: OpenSessionOptions) {
   registry.install(searchTools(() => currentWorkspace, signal, {
     directoryHost: () => secureEnv.workspaceBrowsingHost(),
     readWorkspaceFile: (rel, maxBytes) => secureEnv.readWorkspaceFileSecure(rel, maxBytes),
+    authorizeLocalOrPrivateFetch,
   }));
   registry.install(sessionFileTools(services.storage.assets, sessionId, signal,
     (ref, bytes) => secureEnv.createImportedFile(ref, bytes), (ref, limit) => secureEnv.readWorkspaceFileSecure(ref, limit)));
@@ -2005,6 +2150,7 @@ async function openSession(opts: OpenSessionOptions) {
     requireSymbiosis: opts.requireSymbiosis,
     getWorkSessionRef: () => effectiveWorkSessionRef ?? sessionId,
     authorizedGrants,
+    approvedInitialLocalPrivateFetch,
     activeTool,
     signal,
   }));
@@ -2149,11 +2295,13 @@ async function openSession(opts: OpenSessionOptions) {
       try {
         const live = await harness.snapshot(LiveDoc, conversation.id, context);
         const waitingSlot = live?.tools?.find(slot => slot.status === 'sleeping');
+        const pendingFetch = pendingFetchAuthorizations.values().next().value;
         const runningSlot = live?.tools?.find(slot => slot.status === 'running' || slot.status === 'pending');
         const conflict = isModelConflict(live?.runFailure);
         const reviewNeeded = conflict && live?.runFailure?.taskId !== reviewedConflict;
         const hasError = Boolean(reviewNeeded || (live?.runFailure && live.runFailure.reason !== 'aborted'));
-        const status: SessionStatus = waitingSlot
+        const hasPendingDecision = Boolean(waitingSlot || pendingFetch);
+        const status: SessionStatus = hasPendingDecision
           ? 'waiting'
           : live?.run
             ? 'running'
@@ -2162,14 +2310,15 @@ async function openSession(opts: OpenSessionOptions) {
               : 'idle';
         const lastMessage = watch.value.entries.flatMap(entry => entry.model ?? []).reverse().find(message => message.role === 'assistant');
         onStatus(
-          { status, hasPendingDecision: Boolean(waitingSlot), activeTool: waitingSlot?.name ?? runningSlot?.name },
-          waitingSlot?.taskId ?? live?.run?.taskId ?? live?.runFailure?.taskId,
+          { status, hasPendingDecision, activeTool: waitingSlot?.name ?? (pendingFetch ? 'web_fetch' : runningSlot?.name) },
+          waitingSlot?.taskId ?? pendingFetch?.id ?? live?.run?.taskId ?? live?.runFailure?.taskId,
           lastMessage?.timestamp,
         );
       } catch {
         // Ignore transient status reads during close.
       }
     };
+    triggerReportStatus = () => { void reportStatus(); };
 
     harness.observeCommits({
       advance: publication => {
@@ -2256,7 +2405,25 @@ async function openSession(opts: OpenSessionOptions) {
         const deliverablePaths = secureEnv.getRecentAiEditedFiles().slice(0, 12).map(f => f.relativePath);
         return { deliverablePaths };
       },
+      pendingFetchDecision(taskId?: number): PendingDecision | undefined {
+        const pending = taskId !== undefined
+          ? pendingFetchAuthorizations.get(taskId)
+          : pendingFetchAuthorizations.values().next().value;
+        if (!pending) return undefined;
+        return buildLocalPrivateFetchPendingDecision({
+          taskId: pending.id,
+          callId: pending.callId,
+          revision: pending.revision,
+          request: pending.request,
+          rawArgumentsJson: pending.rawArgumentsJson,
+          expiresAt: pending.expiresAt,
+        });
+      },
       close: () => {
+        for (const pending of [...pendingFetchAuthorizations.values()]) {
+          pending.abort(new Error('Harness session closed.'));
+        }
+        approvedInitialLocalPrivateFetch.clear();
         sessionAllowlist.clear();
         authorizedGrants.clear();
         return harness.close(context);
@@ -2264,6 +2431,17 @@ async function openSession(opts: OpenSessionOptions) {
       async resolveDecision(taskId: number, revision: string, allow: boolean, feedback?: string) {
         signal.throwIfAborted();
         const trimmedFeedback = !allow && typeof feedback === 'string' && feedback.trim() ? feedback.trim().slice(0, 4000) : undefined;
+        const liveFetch = pendingFetchAuthorizations.get(taskId);
+        if (liveFetch) {
+          if (liveFetch.revision !== revision || Date.now() > liveFetch.expiresAt) {
+            if (Date.now() > liveFetch.expiresAt) liveFetch.settle(false);
+            return 'stale' as const;
+          }
+          // Outbound local/private network fetches are PC-only and cannot be approved remotely.
+          if (allow) return 'stale' as const;
+          liveFetch.settle(false, trimmedFeedback);
+          return 'recorded' as const;
+        }
         const result = await harness.commit(async tx => {
           const pending = await readPendingDecision(tx, sessionId, decision.key('decision').signal, {
             permissionMode: currentPermissionMode,
@@ -2326,6 +2504,7 @@ async function openSession(opts: OpenSessionOptions) {
         const activeCalls = new Map<string, ToolCall>();
         const toolCallNodes = new Map<string, TranscriptToolCall>();
         const liveSlotByCallId = new Map((live?.tools ?? []).map(slot => [slot.callId, slot]));
+        const waitingFetchCallIds = new Set([...pendingFetchAuthorizations.values()].map(item => item.callId));
         let failureReasonCode: string | undefined;
         let workspaceRevision: number | undefined;
         const entries: TranscriptEntry[] = [];
@@ -2365,7 +2544,7 @@ async function openSession(opts: OpenSessionOptions) {
                 } else if (part.type === 'toolCall') {
                   activeCalls.set(part.id, part);
                   const slot = liveSlotByCallId.get(part.id);
-                  const status: TranscriptToolCall['status'] = slot?.status === 'sleeping'
+                  const status: TranscriptToolCall['status'] = slot?.status === 'sleeping' || waitingFetchCallIds.has(part.id)
                     ? 'waiting'
                     : slot && slot.status !== 'done'
                       ? 'running'
@@ -2460,10 +2639,24 @@ async function openSession(opts: OpenSessionOptions) {
           const isControlPlane = Boolean(targetPath && (call.name === 'write' || call.name === 'edit') && isControlPlanePath(targetPath, currentWorkspace));
           const argumentsJson = JSON.stringify(call.arguments ?? {});
           const revision = createHash('sha256').update(JSON.stringify([sessionId, slot.taskId, call.id, call.name, argumentsJson])).digest('hex');
+          let displayArgsObj = argsObj;
+          if (call.name === 'web_fetch' && typeof argsObj.url === 'string') {
+            const fetchPreview = inspectWebFetchUrl(argsObj.url);
+            if (fetchPreview && (fetchPreview.classification === 'loopback' || fetchPreview.classification === 'private-lan')) {
+              displayArgsObj = {
+                ...argsObj,
+                url: fetchPreview.url,
+                hostname: fetchPreview.hostname,
+                ...(fetchPreview.resolvedAddress ? { resolvedAddress: fetchPreview.resolvedAddress } : {}),
+                locality: fetchPreview.classification,
+                isRedirect: false,
+              };
+            }
+          }
           return {
-            id: slot.taskId,
+            id: Number(slot.taskId),
             name: call.name,
-            args: sanitizeDecisionArgsForDisplay(argsObj),
+            args: sanitizeDecisionArgsForDisplay(displayArgsObj),
             revision,
             allowSessionPermitted: canAllowToolForSession(currentPermissionMode, call.name, isControlPlane, isFreeShell),
             isControlPlane,
@@ -2472,6 +2665,17 @@ async function openSession(opts: OpenSessionOptions) {
             ...(integrationMeta ? integrationMeta : {}),
           };
         }))).filter(item => item !== undefined);
+        for (const pendingFetch of pendingFetchAuthorizations.values()) {
+          decisions.push({
+            id: pendingFetch.id,
+            name: 'web_fetch',
+            args: sanitizeDecisionArgsForDisplay(pendingFetch.displayArgs),
+            revision: pendingFetch.revision,
+            allowSessionPermitted: false,
+            isControlPlane: false,
+            isFreeShell: false,
+          });
+        }
 
         const partial = live?.generation?.message?.content.flatMap(item => item.type === 'text' ? [item.text] : []).join('');
         const partialThinking = live?.generation?.message?.content.flatMap(item => item.type === 'thinking' && item.thinking ? [item.thinking] : []).join('') || undefined;
@@ -2637,6 +2841,19 @@ async function openSession(opts: OpenSessionOptions) {
         if (typeof expectedRevision !== 'string' || !/^[a-f0-9]{64}$/.test(expectedRevision)) {
           throw new Error('Decision revision is required to prevent stale approvals.');
         }
+        const liveFetch = pendingFetchAuthorizations.get(id);
+        if (liveFetch) {
+          if (liveFetch.revision !== expectedRevision) {
+            throw new Error('This operation changed before your decision was applied. Review the updated proposal.');
+          }
+          if (Date.now() > liveFetch.expiresAt) {
+            liveFetch.settle(false);
+            throw new Error('This approval request expired before a decision was recorded.');
+          }
+          const liveFeedback = !allow && typeof feedback === 'string' && feedback.trim() ? feedback.trim().slice(0, 4000) : undefined;
+          liveFetch.settle(allow, liveFeedback);
+          return 'delivered' as const;
+        }
         const trimmedFeedback = !allow && typeof feedback === 'string' && feedback.trim() ? feedback.trim().slice(0, 4000) : undefined;
         let allowedToolForSession: string | undefined;
         const result = await harness.commit(async tx => {
@@ -2691,6 +2908,9 @@ async function openSession(opts: OpenSessionOptions) {
       },
       async stop() {
         signal.throwIfAborted();
+        for (const pending of [...pendingFetchAuthorizations.values()]) {
+          pending.abort(new Error('Task stopped by user.'));
+        }
         if (!needsResume) return conversation.abort(context);
         const live = await harness.snapshot(LiveDoc, conversation.id, context);
         if (!live?.run) return;

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { LiveDoc, ROOT_CONVERSATION_ID, ToolTask, type EntryId, type Tx } from '@earendil-works/pi-durable';
 import { isJsonObject } from '@nimiplatform/sdk/types';
 import { isControlPlanePath, sanitizeBidi } from './security-policy.js';
+import { inspectWebFetchUrl, type LocalPrivateFetchAuthorizationRequest } from './search-tools.js';
 import { textPreview } from './text-preview.js';
 
 export const DEFAULT_APPROVAL_TTL_MS = 48 * 60 * 60 * 1000; // 48h within v2.1 24-72h TTL policy
@@ -51,6 +52,77 @@ export function sessionAllowlistKeyForTool(tool: string, controlPlane: boolean):
 export function canAllowToolForSession(mode: string | undefined, tool: string, _controlPlane: boolean, freeShell: boolean): boolean {
   if (freeShell || PC_ONLY_OUTBOUND_TOOLS.has(tool)) return false;
   return mode === 'workspace-edit';
+}
+
+function describeWebFetchDecision(
+  rawUrl: string,
+  overrides?: {
+    hostname?: string;
+    resolvedAddress?: string;
+    locality?: 'loopback' | 'private-lan';
+    isRedirect?: boolean;
+  },
+): { title: string; summary: string } {
+  const preview = inspectWebFetchUrl(rawUrl);
+  const locality = overrides?.locality
+    ?? (preview && (preview.classification === 'loopback' || preview.classification === 'private-lan')
+      ? preview.classification
+      : undefined);
+  const isRedirect = overrides?.isRedirect === true;
+  const displayUrl = textPreview(sanitizeBidi(preview?.url ?? rawUrl), 180).text;
+  if (!locality) {
+    return { title: 'Fetch web URL', summary: displayUrl };
+  }
+  const hostname = sanitizeBidi(overrides?.hostname ?? preview?.hostname ?? '');
+  const resolvedAddress = overrides?.resolvedAddress
+    ? sanitizeBidi(overrides.resolvedAddress)
+    : preview?.resolvedAddress
+      ? sanitizeBidi(preview.resolvedAddress)
+      : undefined;
+  const hostDetail = resolvedAddress && resolvedAddress !== hostname
+    ? `${hostname} -> ${resolvedAddress}`
+    : (hostname || resolvedAddress || locality);
+  if (locality === 'loopback') {
+    return {
+      title: isRedirect ? 'Allow redirect to localhost' : 'Fetch localhost URL',
+      summary: `${isRedirect ? 'Redirect to localhost' : 'Localhost'} (${hostDetail}): ${displayUrl}`,
+    };
+  }
+  return {
+    title: isRedirect ? 'Allow redirect to private network' : 'Fetch private network URL',
+    summary: `${isRedirect ? 'Redirect to private LAN' : 'Private LAN'} (${hostDetail}): ${displayUrl}`,
+  };
+}
+
+export function buildLocalPrivateFetchPendingDecision(params: {
+  taskId: number;
+  callId: string;
+  revision: string;
+  request: LocalPrivateFetchAuthorizationRequest;
+  rawArgumentsJson: string;
+  expiresAt: number;
+}): PendingDecision {
+  const { title, summary } = describeWebFetchDecision(params.request.url, {
+    hostname: params.request.hostname,
+    resolvedAddress: params.request.resolvedAddress,
+    locality: params.request.category,
+    isRedirect: params.request.isRedirect,
+  });
+  return {
+    state: 'review',
+    taskId: params.taskId,
+    callId: params.callId,
+    revision: params.revision,
+    tool: 'web_fetch',
+    title,
+    summary,
+    argumentsJson: sanitizeBidi(params.rawArgumentsJson),
+    allowSessionPermitted: false,
+    isControlPlane: false,
+    isFreeShell: false,
+    remoteApprovalAllowed: false,
+    expiresAt: params.expiresAt,
+  };
 }
 
 function buildDecisionMetadata(
@@ -118,7 +190,14 @@ function buildDecisionMetadata(
     };
   }
   if (tool === 'web_fetch' && typeof args.url === 'string') {
-    return { title: 'Fetch web URL', summary: textPreview(sanitizeBidi(args.url), 200).text, isControlPlane: false, isFreeShell: false, isPcOnlyOutbound: true };
+    const locality = args.locality === 'loopback' || args.locality === 'private-lan' ? args.locality : undefined;
+    const { title, summary } = describeWebFetchDecision(args.url, {
+      ...(typeof args.hostname === 'string' ? { hostname: args.hostname } : {}),
+      ...(typeof args.resolvedAddress === 'string' ? { resolvedAddress: args.resolvedAddress } : {}),
+      ...(locality ? { locality } : {}),
+      ...(args.isRedirect === true ? { isRedirect: true } : {}),
+    });
+    return { title, summary, isControlPlane: false, isFreeShell: false, isPcOnlyOutbound: true };
   }
   if ((tool === 'invoke_nimi_integration' || tool === 'read_nimi_integration') && typeof args.operation === 'string') {
     return { title: `Run integration: ${sanitizeBidi(args.operation)}`, summary: `Target ${sanitizeBidi(String(args.targetRef ?? ''))}`, isControlPlane: false, isFreeShell: false, isPcOnlyOutbound };

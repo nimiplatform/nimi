@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"strings"
 	"time"
 
@@ -39,12 +40,35 @@ func dialWebSocket(ctx context.Context, config *websocket.Config, allowLoopback 
 	// deadline. A successful connection is detached from this handshake context.
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	parsed, addresses, err := ResolveValidatedEndpoint(ctx, resolver, endpoint.String(), allowLoopback)
-	if err != nil {
-		if errors.Is(err, ErrDNSResolution) {
-			return nil, nil, err
+	var (
+		parsed    *url.URL
+		addresses []string
+		proxyURL  *url.URL
+		err       error
+	)
+	if dial == nil && resolver == net.DefaultResolver && endpoint.Scheme == "https" {
+		validatedURL, valErr := ValidateEndpointURL(endpoint.String(), allowLoopback)
+		if valErr != nil {
+			return nil, nil, fmt.Errorf("%w: %w", ErrWebSocketEndpoint, valErr)
 		}
-		return nil, nil, fmt.Errorf("%w: %w", ErrWebSocketEndpoint, err)
+		pr := NewProxyResolver(ProxyConfig{})
+		pURL, proxyErr := pr.ProxyURLForTarget(ctx, validatedURL)
+		if proxyErr != nil {
+			return nil, nil, fmt.Errorf("%w: %w", ErrWebSocketEndpoint, proxyErr)
+		}
+		if pURL != nil {
+			parsed = validatedURL
+			proxyURL = pURL
+		}
+	}
+	if proxyURL == nil {
+		parsed, addresses, err = ResolveValidatedEndpoint(ctx, resolver, endpoint.String(), allowLoopback)
+		if err != nil {
+			if errors.Is(err, ErrDNSResolution) {
+				return nil, nil, err
+			}
+			return nil, nil, fmt.Errorf("%w: %w", ErrWebSocketEndpoint, err)
+		}
 	}
 	if dial == nil {
 		dialer := &net.Dialer{Timeout: 10 * time.Second}
@@ -62,17 +86,33 @@ func dialWebSocket(ctx context.Context, config *websocket.Config, allowLoopback 
 		}
 	}
 	var transport net.Conn
-	for _, address := range addresses {
-		transport, err = dial(ctx, "tcp", net.JoinHostPort(address, port))
-		if err == nil {
-			break
+	if proxyURL != nil {
+		tunnelDial, tunnelErr := NewProxyTunnelDialContext(proxyURL, ProxyTunnelOptions{
+			Resolver:       resolver,
+			DialFn:         dial,
+			ProxyTLSConfig: config.TlsConfig,
+			DialTimeout:    10 * time.Second,
+		})
+		if tunnelErr != nil {
+			return nil, nil, fmt.Errorf("%w: %w", ErrWebSocketEndpoint, tunnelErr)
 		}
-		if ctx.Err() != nil {
-			return nil, nil, ctx.Err()
+		transport, err = tunnelDial(ctx, "tcp", net.JoinHostPort(parsed.Hostname(), port))
+		if err != nil {
+			return nil, nil, err
 		}
-	}
-	if err != nil {
-		return nil, nil, err
+	} else {
+		for _, address := range addresses {
+			transport, err = dial(ctx, "tcp", net.JoinHostPort(address, port))
+			if err == nil {
+				break
+			}
+			if ctx.Err() != nil {
+				return nil, nil, ctx.Err()
+			}
+		}
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 	raw := transport
 	interrupted := make(chan struct{})

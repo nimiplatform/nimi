@@ -62,7 +62,16 @@ func dialServerWebSocket(ctx context.Context, endpoint string, headers http.Head
 	var tlsCfg *tls.Config
 	if proxyURL != nil {
 		baseDial := (&net.Dialer{Timeout: 10 * time.Second}).DialContext
-		dialFn = newProxySafeDialContext(net.DefaultResolver, baseDial)
+		tunnelDial, tunnelErr := NewProxyTunnelDialContext(proxyURL, ProxyTunnelOptions{
+			Resolver:       resolver,
+			DialFn:         baseDial,
+			ProxyTLSConfig: security,
+			DialTimeout:    10 * time.Second,
+		})
+		if tunnelErr != nil {
+			return nil, nil, fmt.Errorf("%w: %w", ErrWebSocketEndpoint, tunnelErr)
+		}
+		dialFn = tunnelDial
 		tlsCfg = &tls.Config{
 			MinVersion: tls.VersionTLS12,
 			ServerName: validatedURL.Hostname(),
@@ -104,9 +113,6 @@ func dialServerWebSocket(ctx context.Context, endpoint string, headers http.Head
 		},
 		TLSClientConfig:  tlsCfg,
 		HandshakeTimeout: 10 * time.Second,
-	}
-	if proxyURL != nil {
-		wsDialer.Proxy = http.ProxyURL(proxyURL)
 	}
 	conn, response, err := wsDialer.DialContext(bounded, endpoint, headers)
 	if stop != nil && !stop() {

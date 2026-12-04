@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -692,5 +693,258 @@ func TestNewPinnedClient_CloudRoutesThroughLayeredProxyWithoutLocalDNS(t *testin
 	}
 	if connects.Load() != 1 {
 		t.Fatalf("expected 1 proxy CONNECT, got %d", connects.Load())
+	}
+}
+
+func TestNewPinnedDialContext_WebSocketRoutesThroughHTTPConnectAndSOCKS5WithoutLocalDNS(t *testing.T) {
+	const cloudHost = "ws-cloud.comfy.example"
+	const lanHost = "ws-lan.comfy.example"
+	pool, cert := generateExternalExecTLSLeaf(t, cloudHost)
+
+	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+	tlsWS := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		_ = conn.WriteMessage(websocket.TextMessage, []byte("wss-ok:"+r.Host+":"+r.TLS.ServerName))
+	}))
+	tlsWS.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
+	tlsWS.StartTLS()
+	defer tlsWS.Close()
+
+	plainWS := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		_ = conn.WriteMessage(websocket.TextMessage, []byte("ws-ok:"+r.Host))
+	}))
+	defer plainWS.Close()
+
+	var connects atomic.Int32
+	connectProxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect {
+			http.Error(w, "CONNECT required", http.StatusMethodNotAllowed)
+			return
+		}
+		connects.Add(1)
+		dest := tlsWS.Listener.Addr().String()
+		if strings.HasPrefix(r.Host, lanHost+":") {
+			dest = plainWS.Listener.Addr().String()
+		}
+		upstream, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(r.Context(), "tcp", dest)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		clientConn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			_ = upstream.Close()
+			return
+		}
+		_, _ = io.WriteString(clientConn, "HTTP/1.1 200 Connection Established\r\n\r\n")
+		go func() {
+			defer func() { _ = upstream.Close(); _ = clientConn.Close() }()
+			_, _ = io.Copy(upstream, clientConn)
+		}()
+		go func() {
+			defer func() { _ = upstream.Close(); _ = clientConn.Close() }()
+			_, _ = io.Copy(clientConn, upstream)
+		}()
+	}))
+	defer connectProxy.Close()
+
+	// SOCKS5 proxy forwarding cloudHost -> tlsWS without local DNS.
+	var socksCalls atomic.Int32
+	socksLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = socksLn.Close() }()
+	go func() {
+		for {
+			c, acceptErr := socksLn.Accept()
+			if acceptErr != nil {
+				return
+			}
+			go func(client net.Conn) {
+				defer func() { _ = client.Close() }()
+				hdr := make([]byte, 2)
+				if _, err := io.ReadFull(client, hdr); err != nil || hdr[0] != 0x05 {
+					return
+				}
+				methods := make([]byte, int(hdr[1]))
+				if _, err := io.ReadFull(client, methods); err != nil {
+					return
+				}
+				_, _ = client.Write([]byte{0x05, 0x00})
+				req := make([]byte, 4)
+				if _, err := io.ReadFull(client, req); err != nil || req[0] != 0x05 || req[1] != 0x01 || req[3] != 0x03 {
+					return
+				}
+				lenBuf := make([]byte, 1)
+				if _, err := io.ReadFull(client, lenBuf); err != nil {
+					return
+				}
+				hostBuf := make([]byte, int(lenBuf[0]))
+				if _, err := io.ReadFull(client, hostBuf); err != nil {
+					return
+				}
+				portBuf := make([]byte, 2)
+				if _, err := io.ReadFull(client, portBuf); err != nil {
+					return
+				}
+				socksCalls.Add(1)
+				upstream, dialErr := net.DialTimeout("tcp", tlsWS.Listener.Addr().String(), 5*time.Second)
+				if dialErr != nil {
+					return
+				}
+				defer func() { _ = upstream.Close() }()
+				_, _ = client.Write([]byte{0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 0})
+				done := make(chan struct{}, 2)
+				go func() { _, _ = io.Copy(upstream, client); done <- struct{}{} }()
+				go func() { _, _ = io.Copy(client, upstream); done <- struct{}{} }()
+				<-done
+			}(c)
+		}
+	}()
+
+	noLocalDNS := &stubResolver{hosts: map[string][]string{}}
+
+	// 1. Cloud wss:// via HTTP CONNECT proxy -> zero local DNS, verifies TLS ServerName + RootCAs.
+	prHTTP := endpointsec.NewProxyResolverWithOptions(endpointsec.ProxyResolverOptions{
+		Config:         endpointsec.ProxyConfig{HTTPSProxy: connectProxy.URL, HTTPProxy: connectProxy.URL},
+		DisableOSProxy: true,
+	})
+	dialFn, tlsCfg, err := NewPinnedDialContextWithOptions(
+		context.Background(),
+		LocalityCloud,
+		"wss://"+cloudHost+"/ws?clientId=c1",
+		true,
+		ClientOptions{Resolver: noLocalDNS, RootCAs: pool, ProxyResolver: prHTTP},
+	)
+	if err != nil {
+		t.Fatalf("NewPinnedDialContextWithOptions(wss CONNECT): %v", err)
+	}
+	wsDialer := websocket.Dialer{NetDialContext: dialFn, TLSClientConfig: tlsCfg, HandshakeTimeout: 5 * time.Second}
+	conn, _, err := wsDialer.DialContext(context.Background(), "wss://"+cloudHost+"/ws?clientId=c1", nil)
+	if err != nil {
+		t.Fatalf("wss dial via HTTP CONNECT failed: %v", err)
+	}
+	_, msg, err := conn.ReadMessage()
+	_ = conn.Close()
+	if err != nil || string(msg) != "wss-ok:"+cloudHost+":"+cloudHost {
+		t.Fatalf("wss CONNECT payload = (%q, %v)", string(msg), err)
+	}
+
+	// 2. LAN ws:// via HTTP CONNECT proxy -> zero local DNS.
+	lanDialFn, lanTLS, err := NewPinnedDialContextWithOptions(
+		context.Background(),
+		LocalityLAN,
+		"ws://"+lanHost+":8188/ws?clientId=c2",
+		true,
+		ClientOptions{Resolver: noLocalDNS, ProxyResolver: prHTTP},
+	)
+	if err != nil {
+		t.Fatalf("NewPinnedDialContextWithOptions(ws CONNECT): %v", err)
+	}
+	if lanTLS != nil {
+		t.Fatalf("expected nil TLS config for plaintext ws://, got %+v", lanTLS)
+	}
+	lanConn, _, err := (&websocket.Dialer{NetDialContext: lanDialFn, HandshakeTimeout: 5 * time.Second}).DialContext(
+		context.Background(), "ws://"+lanHost+":8188/ws?clientId=c2", nil,
+	)
+	if err != nil {
+		t.Fatalf("ws dial via HTTP CONNECT failed: %v", err)
+	}
+	_, msg, err = lanConn.ReadMessage()
+	_ = lanConn.Close()
+	if err != nil || string(msg) != "ws-ok:"+lanHost+":8188" {
+		t.Fatalf("ws CONNECT payload = (%q, %v)", string(msg), err)
+	}
+
+	// 3. Cloud wss:// via SOCKS5 proxy -> zero local DNS.
+	prSocks := endpointsec.NewProxyResolverWithOptions(endpointsec.ProxyResolverOptions{
+		Config:         endpointsec.ProxyConfig{AllProxy: "socks5://" + socksLn.Addr().String()},
+		DisableOSProxy: true,
+	})
+	socksDialFn, socksTLS, err := NewPinnedDialContextWithOptions(
+		context.Background(),
+		LocalityCloud,
+		"wss://"+cloudHost+"/ws?clientId=c3",
+		true,
+		ClientOptions{Resolver: noLocalDNS, RootCAs: pool, ProxyResolver: prSocks},
+	)
+	if err != nil {
+		t.Fatalf("NewPinnedDialContextWithOptions(wss SOCKS5): %v", err)
+	}
+	socksConn, _, err := (&websocket.Dialer{NetDialContext: socksDialFn, TLSClientConfig: socksTLS, HandshakeTimeout: 5 * time.Second}).DialContext(
+		context.Background(), "wss://"+cloudHost+"/ws?clientId=c3", nil,
+	)
+	if err != nil {
+		t.Fatalf("wss dial via SOCKS5 failed: %v", err)
+	}
+	_, msg, err = socksConn.ReadMessage()
+	_ = socksConn.Close()
+	if err != nil || string(msg) != "wss-ok:"+cloudHost+":"+cloudHost {
+		t.Fatalf("wss SOCKS5 payload = (%q, %v)", string(msg), err)
+	}
+
+	if noLocalDNS.calls.Load() != 0 {
+		t.Fatalf("expected 0 local DNS calls for proxied WebSocket targets, got %d", noLocalDNS.calls.Load())
+	}
+	if connects.Load() != 2 {
+		t.Fatalf("expected 2 HTTP CONNECT tunnels, got %d", connects.Load())
+	}
+	if socksCalls.Load() != 1 {
+		t.Fatalf("expected 1 SOCKS5 tunnel, got %d", socksCalls.Load())
+	}
+
+	// 4. NO_PROXY falls back to validated pinned direct dialing (uses local DNS).
+	prBypass := endpointsec.NewProxyResolverWithOptions(endpointsec.ProxyResolverOptions{
+		Config:         endpointsec.ProxyConfig{HTTPSProxy: connectProxy.URL, NoProxy: cloudHost},
+		DisableOSProxy: true,
+	})
+	bypassResolver := &stubResolver{hosts: map[string][]string{cloudHost: {"93.184.216.34"}}}
+	var dialedDirect string
+	directDialFn, _, err := NewPinnedDialContextWithOptions(
+		context.Background(),
+		LocalityCloud,
+		"wss://"+cloudHost+"/ws?clientId=c4",
+		true,
+		ClientOptions{
+			Resolver:      bypassResolver,
+			ProxyResolver: prBypass,
+			DialFn: func(_ context.Context, _ string, addr string) (net.Conn, error) {
+				dialedDirect = addr
+				return nil, errors.New("sentinel direct dial")
+			},
+		},
+	)
+	if err != nil {
+		t.Fatalf("NO_PROXY direct fallback construction failed: %v", err)
+	}
+	_, err = directDialFn(context.Background(), "tcp", cloudHost+":443")
+	if err == nil || !strings.Contains(err.Error(), "sentinel direct dial") {
+		t.Fatalf("expected direct dial sentinel, got %v", err)
+	}
+	if dialedDirect != "93.184.216.34:443" || bypassResolver.calls.Load() != 1 {
+		t.Fatalf("NO_PROXY should pin direct IP via DNS: dialed=%q dnsCalls=%d", dialedDirect, bypassResolver.calls.Load())
+	}
+
+	// 5. Cloud metadata WebSocket targets remain blocked even when proxy is active.
+	for _, blocked := range []string{
+		"wss://169.254.169.254/ws",
+		"wss://metadata.google.internal/ws",
+		"ws://cloud.comfy.example/ws",
+	} {
+		if _, _, err := NewPinnedDialContextWithOptions(
+			context.Background(), LocalityCloud, blocked, true, ClientOptions{Resolver: noLocalDNS, ProxyResolver: prHTTP},
+		); !errors.Is(err, ErrEndpointPolicyRejected) {
+			t.Fatalf("expected ErrEndpointPolicyRejected for %s, got %v", blocked, err)
+		}
 	}
 }

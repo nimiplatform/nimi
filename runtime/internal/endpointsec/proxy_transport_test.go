@@ -3,6 +3,7 @@ package endpointsec
 import (
 	"context"
 	"crypto/tls"
+	"encoding/base64"
 	"errors"
 	"io"
 	"net"
@@ -268,6 +269,90 @@ func TestProxyResolverLayeredPrecedence(t *testing.T) {
 		}
 		if reads.Load() != 3 {
 			t.Fatalf("expected 3rd OS probe after short backoff, got %d", reads.Load())
+		}
+	})
+
+	t.Run("Layer1PerSchemeFallthroughToEnvAndOS", func(t *testing.T) {
+		// Explicit HTTPProxy only -> HTTP uses Layer 1, HTTPS falls through to Layer 2 env HTTPS_PROXY.
+		rEnv := NewProxyResolverWithOptions(ProxyResolverOptions{
+			Config: ProxyConfig{
+				HTTPProxy: "http://127.0.0.1:9001",
+			},
+			LookupEnv: mapEnvLookup(map[string]string{
+				"HTTP_PROXY":  "http://127.0.0.1:9011",
+				"HTTPS_PROXY": "http://127.0.0.1:9012",
+			}),
+			DisableOSProxy: true,
+		})
+		gotHTTP, err := rEnv.ProxyURLForTarget(context.Background(), targetHTTP)
+		if err != nil || gotHTTP == nil || gotHTTP.String() != "http://127.0.0.1:9001" {
+			t.Fatalf("HTTP with explicit HTTPProxy got (%v, %v), want http://127.0.0.1:9001", gotHTTP, err)
+		}
+		gotHTTPS, err := rEnv.ProxyURLForTarget(context.Background(), targetHTTPS)
+		if err != nil || gotHTTPS == nil || gotHTTPS.String() != "http://127.0.0.1:9012" {
+			t.Fatalf("HTTPS with only explicit HTTPProxy should fall through to env HTTPS_PROXY, got (%v, %v)", gotHTTPS, err)
+		}
+
+		// Explicit HTTPProxy only + empty env -> HTTPS falls through to Layer 3 OS proxy.
+		rOS := NewProxyResolverWithOptions(ProxyResolverOptions{
+			Config: ProxyConfig{
+				HTTPProxy: "http://127.0.0.1:9001",
+			},
+			LookupEnv: mapEnvLookup(map[string]string{}),
+			ReadOSProxy: func(context.Context) (SystemProxySnapshot, error) {
+				return SystemProxySnapshot{HTTPSProxy: "http://127.0.0.1:9022"}, nil
+			},
+		})
+		gotOSHTTPS, err := rOS.ProxyURLForTarget(context.Background(), targetHTTPS)
+		if err != nil || gotOSHTTPS == nil || gotOSHTTPS.String() != "http://127.0.0.1:9022" {
+			t.Fatalf("HTTPS with only explicit HTTPProxy should fall through to OS HTTPSProxy, got (%v, %v)", gotOSHTTPS, err)
+		}
+
+		// Explicit HTTPProxy + explicit NO_PROXY still bypasses BOTH HTTP and HTTPS without falling through.
+		rBypass := NewProxyResolverWithOptions(ProxyResolverOptions{
+			Config: ProxyConfig{
+				HTTPProxy: "http://127.0.0.1:9001",
+				NoProxy:   "openai.com,example.org",
+			},
+			LookupEnv: mapEnvLookup(map[string]string{
+				"HTTP_PROXY":  "http://127.0.0.1:9011",
+				"HTTPS_PROXY": "http://127.0.0.1:9012",
+			}),
+			ReadOSProxy: func(context.Context) (SystemProxySnapshot, error) {
+				return SystemProxySnapshot{HTTPSProxy: "http://127.0.0.1:9022"}, nil
+			},
+		})
+		if got, err := rBypass.ProxyURLForTarget(context.Background(), targetHTTPS); err != nil || got != nil {
+			t.Fatalf("explicit NO_PROXY must bypass HTTPS without falling through, got (%v, %v)", got, err)
+		}
+		if got, err := rBypass.ProxyURLForTarget(context.Background(), targetHTTP); err != nil || got != nil {
+			t.Fatalf("explicit NO_PROXY must bypass HTTP without falling through, got (%v, %v)", got, err)
+		}
+
+		// Explicit HTTPProxy + explicit HTTPSProxy -> both schemes win over env and OS.
+		var osCalls atomic.Int32
+		rBoth := NewProxyResolverWithOptions(ProxyResolverOptions{
+			Config: ProxyConfig{
+				HTTPProxy:  "http://127.0.0.1:9001",
+				HTTPSProxy: "http://127.0.0.1:9002",
+			},
+			LookupEnv: mapEnvLookup(map[string]string{
+				"HTTP_PROXY":  "http://127.0.0.1:9011",
+				"HTTPS_PROXY": "http://127.0.0.1:9012",
+			}),
+			ReadOSProxy: func(context.Context) (SystemProxySnapshot, error) {
+				osCalls.Add(1)
+				return SystemProxySnapshot{HTTPProxy: "http://127.0.0.1:9021", HTTPSProxy: "http://127.0.0.1:9022"}, nil
+			},
+		})
+		if got, err := rBoth.ProxyURLForTarget(context.Background(), targetHTTP); err != nil || got == nil || got.String() != "http://127.0.0.1:9001" {
+			t.Fatalf("explicit HTTPProxy should win, got (%v, %v)", got, err)
+		}
+		if got, err := rBoth.ProxyURLForTarget(context.Background(), targetHTTPS); err != nil || got == nil || got.String() != "http://127.0.0.1:9002" {
+			t.Fatalf("explicit HTTPSProxy should win, got (%v, %v)", got, err)
+		}
+		if osCalls.Load() != 0 {
+			t.Fatalf("OS proxy should not be called when both explicit proxies win, got %d", osCalls.Load())
 		}
 	})
 
@@ -564,5 +649,224 @@ func TestOutboundTransport_DirectAllowsFakeIPTailscaleULAAndBlocksMetadata(t *te
 	}
 	if len(dialed) != 3 {
 		t.Fatalf("blocked hosts must not dial: dialed=%v", dialed)
+	}
+}
+
+func TestNewProxyTunnelDialContext_HTTPHTTPSConnectAndSOCKS5WithoutLocalDNS(t *testing.T) {
+	// Echo TCP upstream server.
+	echoLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = echoLn.Close() }()
+	go func() {
+		for {
+			c, acceptErr := echoLn.Accept()
+			if acceptErr != nil {
+				return
+			}
+			go func(conn net.Conn) {
+				defer func() { _ = conn.Close() }()
+				buf := make([]byte, 64)
+				n, readErr := conn.Read(buf)
+				if readErr == nil && n > 0 {
+					_, _ = conn.Write(append([]byte("echo:"), buf[:n]...))
+				}
+			}(c)
+		}
+	}()
+
+	var dnsCalls atomic.Int32
+	failingDNS := testResolver{lookup: func(_ context.Context, host string) ([]string, error) {
+		dnsCalls.Add(1)
+		return nil, errors.New("unexpected local DNS lookup: " + host)
+	}}
+
+	// 1. HTTP CONNECT proxy with Proxy-Authorization.
+	var seenAuthority, seenAuth string
+	httpConnectProxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect {
+			http.Error(w, "CONNECT only", http.StatusMethodNotAllowed)
+			return
+		}
+		seenAuthority = r.Host
+		seenAuth = r.Header.Get("Proxy-Authorization")
+		upstream, dialErr := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(r.Context(), "tcp", echoLn.Addr().String())
+		if dialErr != nil {
+			http.Error(w, dialErr.Error(), http.StatusBadGateway)
+			return
+		}
+		clientConn, _, hijackErr := w.(http.Hijacker).Hijack()
+		if hijackErr != nil {
+			_ = upstream.Close()
+			return
+		}
+		_, _ = io.WriteString(clientConn, "HTTP/1.1 200 Connection Established\r\n\r\n")
+		go func() {
+			defer func() { _ = upstream.Close(); _ = clientConn.Close() }()
+			_, _ = io.Copy(upstream, clientConn)
+		}()
+		go func() {
+			defer func() { _ = upstream.Close(); _ = clientConn.Close() }()
+			_, _ = io.Copy(clientConn, upstream)
+		}()
+	}))
+	defer httpConnectProxy.Close()
+
+	httpProxyURL, _ := url.Parse(httpConnectProxy.URL)
+	httpProxyURL.User = url.UserPassword("alice", "s3cr3t")
+	httpDial, err := NewProxyTunnelDialContext(httpProxyURL, ProxyTunnelOptions{Resolver: failingDNS})
+	if err != nil {
+		t.Fatalf("NewProxyTunnelDialContext(http): %v", err)
+	}
+	conn, err := httpDial(context.Background(), "tcp", "proxy-only.example:8443")
+	if err != nil {
+		t.Fatalf("HTTP CONNECT tunnel dial failed: %v", err)
+	}
+	_, _ = conn.Write([]byte("ping"))
+	got := make([]byte, 32)
+	n, err := conn.Read(got)
+	_ = conn.Close()
+	if err != nil || string(got[:n]) != "echo:ping" {
+		t.Fatalf("HTTP CONNECT echo = (%q, %v), want echo:ping", string(got[:n]), err)
+	}
+	if seenAuthority != "proxy-only.example:8443" {
+		t.Fatalf("CONNECT authority = %q, want proxy-only.example:8443", seenAuthority)
+	}
+	wantAuth := "Basic " + base64.StdEncoding.EncodeToString([]byte("alice:s3cr3t"))
+	if seenAuth != wantAuth {
+		t.Fatalf("Proxy-Authorization = %q, want %q", seenAuth, wantAuth)
+	}
+
+	// 2. HTTPS CONNECT proxy (TLS to proxy itself).
+	httpsProxySrv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect {
+			http.Error(w, "CONNECT only", http.StatusMethodNotAllowed)
+			return
+		}
+		upstream, dialErr := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(r.Context(), "tcp", echoLn.Addr().String())
+		if dialErr != nil {
+			http.Error(w, dialErr.Error(), http.StatusBadGateway)
+			return
+		}
+		clientConn, _, hijackErr := w.(http.Hijacker).Hijack()
+		if hijackErr != nil {
+			_ = upstream.Close()
+			return
+		}
+		_, _ = io.WriteString(clientConn, "HTTP/1.1 200 Connection Established\r\n\r\n")
+		go func() {
+			defer func() { _ = upstream.Close(); _ = clientConn.Close() }()
+			_, _ = io.Copy(upstream, clientConn)
+		}()
+		go func() {
+			defer func() { _ = upstream.Close(); _ = clientConn.Close() }()
+			_, _ = io.Copy(clientConn, upstream)
+		}()
+	}))
+	httpsProxySrv.StartTLS()
+	defer httpsProxySrv.Close()
+
+	httpsProxyURL, _ := url.Parse(httpsProxySrv.URL)
+	proxyRoots := httpsProxySrv.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
+	httpsDial, err := NewProxyTunnelDialContext(httpsProxyURL, ProxyTunnelOptions{
+		Resolver:       failingDNS,
+		ProxyTLSConfig: &tls.Config{RootCAs: proxyRoots},
+	})
+	if err != nil {
+		t.Fatalf("NewProxyTunnelDialContext(https): %v", err)
+	}
+	connHTTPS, err := httpsDial(context.Background(), "tcp", "proxy-only.example:443")
+	if err != nil {
+		t.Fatalf("HTTPS CONNECT tunnel dial failed: %v", err)
+	}
+	_, _ = connHTTPS.Write([]byte("tls-proxy"))
+	n, err = connHTTPS.Read(got)
+	_ = connHTTPS.Close()
+	if err != nil || string(got[:n]) != "echo:tls-proxy" {
+		t.Fatalf("HTTPS CONNECT echo = (%q, %v), want echo:tls-proxy", string(got[:n]), err)
+	}
+
+	// 3. SOCKS5 proxy forwarding FQDN without local DNS.
+	var socksHostSeen atomic.Value
+	socksLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = socksLn.Close() }()
+	go func() {
+		for {
+			c, acceptErr := socksLn.Accept()
+			if acceptErr != nil {
+				return
+			}
+			go func(client net.Conn) {
+				defer func() { _ = client.Close() }()
+				hdr := make([]byte, 2)
+				if _, err := io.ReadFull(client, hdr); err != nil || hdr[0] != 0x05 {
+					return
+				}
+				methods := make([]byte, int(hdr[1]))
+				if _, err := io.ReadFull(client, methods); err != nil {
+					return
+				}
+				_, _ = client.Write([]byte{0x05, 0x00})
+				req := make([]byte, 4)
+				if _, err := io.ReadFull(client, req); err != nil || req[0] != 0x05 || req[1] != 0x01 || req[3] != 0x03 {
+					return
+				}
+				lenBuf := make([]byte, 1)
+				if _, err := io.ReadFull(client, lenBuf); err != nil {
+					return
+				}
+				hostBuf := make([]byte, int(lenBuf[0]))
+				if _, err := io.ReadFull(client, hostBuf); err != nil {
+					return
+				}
+				portBuf := make([]byte, 2)
+				if _, err := io.ReadFull(client, portBuf); err != nil {
+					return
+				}
+				socksHostSeen.Store(string(hostBuf))
+				upstream, dialErr := net.DialTimeout("tcp", echoLn.Addr().String(), 5*time.Second)
+				if dialErr != nil {
+					return
+				}
+				defer func() { _ = upstream.Close() }()
+				_, _ = client.Write([]byte{0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 0})
+				done := make(chan struct{}, 2)
+				go func() { _, _ = io.Copy(upstream, client); done <- struct{}{} }()
+				go func() { _, _ = io.Copy(client, upstream); done <- struct{}{} }()
+				<-done
+			}(c)
+		}
+	}()
+
+	socksURL, _ := url.Parse("socks5://" + socksLn.Addr().String())
+	socksDial, err := NewProxyTunnelDialContext(socksURL, ProxyTunnelOptions{Resolver: failingDNS})
+	if err != nil {
+		t.Fatalf("NewProxyTunnelDialContext(socks5): %v", err)
+	}
+	connSocks, err := socksDial(context.Background(), "tcp", "socks-only.example:443")
+	if err != nil {
+		t.Fatalf("SOCKS5 tunnel dial failed: %v", err)
+	}
+	_, _ = connSocks.Write([]byte("socks"))
+	n, err = connSocks.Read(got)
+	_ = connSocks.Close()
+	if err != nil || string(got[:n]) != "echo:socks" {
+		t.Fatalf("SOCKS5 echo = (%q, %v), want echo:socks", string(got[:n]), err)
+	}
+	if socksHostSeen.Load() != "socks-only.example" {
+		t.Fatalf("SOCKS5 target FQDN = %v, want socks-only.example", socksHostSeen.Load())
+	}
+	if dnsCalls.Load() != 0 {
+		t.Fatalf("expected 0 local DNS lookups for proxy-only hostnames, got %d", dnsCalls.Load())
+	}
+
+	// 4. Blocked metadata proxy is rejected.
+	metaProxy, _ := url.Parse("http://169.254.169.254:80")
+	if _, err := NewProxyTunnelDialContext(metaProxy, ProxyTunnelOptions{}); !errors.Is(err, ErrEndpointPolicy) {
+		t.Fatalf("expected ErrEndpointPolicy for metadata proxy, got %v", err)
 	}
 }
