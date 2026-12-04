@@ -3,7 +3,6 @@
 package protectedlocal
 
 /*
-#cgo CFLAGS: -mmacosx-version-min=13.0
 #cgo LDFLAGS: -framework CoreFoundation -framework Security -framework SystemConfiguration -lbsm
 
 #include <CoreFoundation/CoreFoundation.h>

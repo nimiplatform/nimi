@@ -3,8 +3,6 @@
 package protectedlocal
 
 /*
-#cgo CFLAGS: -mmacosx-version-min=13.0
-
 #include <errno.h>
 #include <fcntl.h>
 #include <launch.h>

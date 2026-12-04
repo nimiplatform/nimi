@@ -4,6 +4,111 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { stageReleaseTree } from './release-source-maps.mjs';
 
+export const MACOS_MINIMUM_OS_VERSION = '26.0';
+const MACOS_VERSION_PATTERN = /^\d+\.\d+(?:\.\d+)?$/u;
+
+function requireMacOSVersion(value, label = 'macOS version') {
+  if (typeof value !== 'string' || !MACOS_VERSION_PATTERN.test(value)) {
+    throw new Error(`${label} is invalid`);
+  }
+  return value;
+}
+
+function compareMacOSVersions(left, right) {
+  const leftParts = requireMacOSVersion(left).split('.').map(Number);
+  const rightParts = requireMacOSVersion(right).split('.').map(Number);
+  const length = Math.max(leftParts.length, rightParts.length);
+  for (let index = 0; index < length; index += 1) {
+    const diff = (leftParts[index] ?? 0) - (rightParts[index] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+function withMacOSMinVersionFlag(existing, minimumMacOSVersion) {
+  const filtered = typeof existing === 'string' && existing.trim()
+    ? existing.trim().split(/\s+/u).filter((token) => !/^-mmacosx?-version-min=/u.test(token))
+    : [];
+  const base = filtered.length > 0 ? filtered : ['-O2', '-g'];
+  return [...base, `-mmacosx-version-min=${minimumMacOSVersion}`].join(' ');
+}
+
+export function macOSReleaseCompileEnvironment({
+  release,
+  baseEnv = process.env,
+  minimumMacOSVersion = MACOS_MINIMUM_OS_VERSION,
+} = {}) {
+  const deploymentTarget = requireMacOSVersion(minimumMacOSVersion, 'macOS deployment target');
+  const env = { ...baseEnv, MACOSX_DEPLOYMENT_TARGET: deploymentTarget };
+  delete env.NIMI_MACOS_TEAM_ID;
+  if (release) {
+    env.NIMI_MACOS_TEAM_ID = release.teamId;
+  }
+  return env;
+}
+
+// Go's build cache does not key on MACOSX_DEPLOYMENT_TARGET alone; passing
+// -mmacosx-version-min via CGO_CFLAGS/CGO_CXXFLAGS/CGO_LDFLAGS prevents cached
+// host-SDK objects (e.g. macOS 27.2) from leaking into a 26.0 release link.
+export function macOSReleaseGoCompileEnvironment({
+  release,
+  baseEnv = process.env,
+  minimumMacOSVersion = MACOS_MINIMUM_OS_VERSION,
+} = {}) {
+  const deploymentTarget = requireMacOSVersion(minimumMacOSVersion, 'macOS deployment target');
+  const env = macOSReleaseCompileEnvironment({ release, baseEnv, minimumMacOSVersion: deploymentTarget });
+  return {
+    ...env,
+    CGO_CFLAGS: withMacOSMinVersionFlag(env.CGO_CFLAGS, deploymentTarget),
+    CGO_CXXFLAGS: withMacOSMinVersionFlag(env.CGO_CXXFLAGS, deploymentTarget),
+    CGO_ENABLED: '1',
+    CGO_LDFLAGS: withMacOSMinVersionFlag(env.CGO_LDFLAGS, deploymentTarget),
+    GOARCH: 'arm64',
+    GOOS: 'darwin',
+  };
+}
+
+export function parseMacOSMachOMinOS(otoolOutput) {
+  const blocks = String(otoolOutput || '').split(/^Load command \d+\s*$/mu).slice(1);
+  const versions = [];
+  for (const block of blocks) {
+    const command = /^\s*cmd\s+(\S+)\s*$/mu.exec(block)?.[1];
+    if (command === 'LC_BUILD_VERSION') {
+      const platform = /^\s*platform\s+(\S+)\s*$/mu.exec(block)?.[1];
+      const minos = /^\s*minos\s+(\S+)\s*$/mu.exec(block)?.[1];
+      if ((platform === '1' || platform === 'MACOS') && minos && MACOS_VERSION_PATTERN.test(minos)) {
+        versions.push(minos);
+      }
+    } else if (command === 'LC_VERSION_MIN_MACOSX') {
+      const version = /^\s*version\s+(\S+)\s*$/mu.exec(block)?.[1];
+      if (version && MACOS_VERSION_PATTERN.test(version)) {
+        versions.push(version);
+      }
+    }
+  }
+  if (versions.length !== 1) {
+    throw new Error('macOS Mach-O minimum OS version is missing or ambiguous');
+  }
+  return versions[0];
+}
+
+export function verifyMacOSMachOMinOS(
+  executable,
+  expectedMaxMinOS = MACOS_MINIMUM_OS_VERSION,
+  { exact = false, runCommand = runReleaseCommand } = {},
+) {
+  const limit = requireMacOSVersion(expectedMaxMinOS, 'macOS minimum OS version');
+  const output = runCommand('/usr/bin/otool', ['-arch', 'all', '-l', executable]).stdout;
+  const actual = parseMacOSMachOMinOS(output);
+  const comparison = compareMacOSVersions(actual, limit);
+  if (exact ? comparison !== 0 : comparison > 0) {
+    throw new Error(
+      `macOS Mach-O ${path.basename(executable)} minos ${actual} does not satisfy ${exact ? 'exact' : 'maximum'} ${limit}`,
+    );
+  }
+  return actual;
+}
+
 // Called while the existing workspace build lock is held. Packaging and
 // signing subsequently read only this transaction's built inputs.
 export async function stageMacOSBuiltInputs({ sourceRoot, desktopRoot, avatarRoot, zhiyuRoot, nativeRoot, supervisorPath, debugRoot }) {
@@ -129,6 +234,7 @@ export function verifySignedMacOSCode(executable, expectedIdentifier, expectedTe
   if (architectures.length !== 1 || architectures[0] !== 'arm64') {
     throw new Error(`signed macOS role ${expectedIdentifier} is not exact native arm64`);
   }
+  verifyMacOSMachOMinOS(executable, MACOS_MINIMUM_OS_VERSION);
 }
 
 export function verifySignedMacOSApplication(appPath, roleExecutables) {

@@ -29,6 +29,9 @@ import { assertNoCompilerSourceMaps, assertReleaseDebugSeparation, preserveRelea
 import { flipElectronFuses, HOME_MACOS_FUSES, requireElectronFuses } from '../../../scripts/lib/electron-fuses.mjs';
 import { withSdkDistLock } from '../../../scripts/lib/sdk-dist-lock.mjs';
 import {
+  MACOS_MINIMUM_OS_VERSION,
+  macOSReleaseCompileEnvironment,
+  macOSReleaseGoCompileEnvironment,
   requireMacOSSigningIdentity,
   macOSReleaseRealmBaseURL,
   macOSPublicProductRelease,
@@ -36,6 +39,7 @@ import {
   macOSAudioCaptureRole,
   isMacOSMachO,
   runReleaseCommand,
+  verifyMacOSMachOMinOS,
   verifySignedMacOSCode,
   verifySignedMacOSApplication,
   verifySignedMacOSInstaller,
@@ -60,7 +64,7 @@ const desktopRoot = path.resolve(scriptRoot, '..');
 const repoRoot = path.resolve(desktopRoot, '../..');
 const avatarRoot = path.join(repoRoot, 'apps', 'avatar');
 const zhiyuRoot = path.join(repoRoot, 'apps', 'zhiyu');
-const minimumMacOSVersion = '26.0';
+const minimumMacOSVersion = MACOS_MINIMUM_OS_VERSION;
 const localRoot = path.join(repoRoot, '.nimi', 'local');
 const layoutOnly = process.argv.includes('--layout-only');
 const production = process.argv.includes('--production');
@@ -124,9 +128,11 @@ try {
     const mlxStage = path.join(sourceRoot, 'mlx');
     runReleaseCommand('/bin/bash', [path.join(repoRoot, 'runtime/native/mlx-runner/scripts/build-macos-arm64.sh'), mlxStage], {
       cwd: repoRoot,
+      env: macOSReleaseCompileEnvironment({ release, minimumMacOSVersion }),
       inherit: true,
     });
     const runner = path.join(mlxStage, 'nimi-mlx-runner');
+    verifyMacOSMachOMinOS(runner, minimumMacOSVersion, { exact: true });
     const metallib = path.join(mlxStage, 'mlx.metallib');
     mlxBundle = { runner, metallib, metallibSHA256: await hashProductFile(metallib) };
   }
@@ -223,7 +229,10 @@ try {
       './internal/protectedlocal',
     ], {
       cwd: path.join(repoRoot, 'runtime'),
-      env: { ...process.env, GOOS: 'darwin', GOARCH: 'arm64', CGO_ENABLED: '1', NIMI_TEST_NOTARIZED_LOCAL_APP_HOST: embeddedLocalHost },
+      env: {
+        ...macOSReleaseGoCompileEnvironment({ release, minimumMacOSVersion }),
+        NIMI_TEST_NOTARIZED_LOCAL_APP_HOST: embeddedLocalHost,
+      },
       inherit: true,
     });
     const pkgPath = await buildSignedInstaller({
@@ -295,11 +304,19 @@ async function buildReleaseInputs({
   });
   runReleaseCommand(process.execPath, [path.join(scriptRoot, 'bundle-electron-preload.mjs')], { cwd: repoRoot, inherit: true });
 
-  const nativeBuildEnvironment = releaseCompileEnvironment({ release: releaseInput });
+  const nativeBuildEnvironment = macOSReleaseCompileEnvironment({
+    release: releaseInput,
+    minimumMacOSVersion,
+  });
   runReleaseCommand(process.execPath, [
     path.join(repoRoot, 'kit', 'shell', 'protected-local-node', 'scripts', 'build-darwin-arm64-package.mjs'),
     ...(releaseInput ? [] : ['--layout-only']),
   ], { cwd: repoRoot, env: nativeBuildEnvironment, inherit: true });
+
+  const nativeRoot = path.join(repoRoot, 'kit', 'shell', 'protected-local-node', 'npm', 'darwin-arm64');
+  const supervisorPath = path.join(repoRoot, 'kit', 'shell', 'protected-local-node', 'target', 'release', 'nimi-app-supervisor');
+  verifyMacOSMachOMinOS(supervisorPath, minimumMacOSVersion, { exact: true });
+  verifyMacOSMachOMinOS(path.join(nativeRoot, 'nimi_shell_protected_local.node'), minimumMacOSVersion, { exact: true });
 
   const runtimeOutput = path.join(sourceRoot, 'nimi-runtime');
   const goArguments = ['build', '-trimpath', '-buildvcs=true', '-o', runtimeOutput];
@@ -318,21 +335,27 @@ async function buildReleaseInputs({
   goArguments.push('./cmd/nimi');
   runReleaseCommand('go', goArguments, {
     cwd: path.join(repoRoot, 'runtime'),
-    env: { ...nativeBuildEnvironment, CGO_ENABLED: '1', GOARCH: 'arm64', GOOS: 'darwin' },
+    env: macOSReleaseGoCompileEnvironment({ release: releaseInput, minimumMacOSVersion }),
     inherit: true,
   });
   await chmod(runtimeOutput, 0o755);
+  verifyMacOSMachOMinOS(runtimeOutput, minimumMacOSVersion, { exact: true });
   await stageMacOSBuiltInputs({
     sourceRoot,
     desktopRoot,
     avatarRoot,
     zhiyuRoot,
     debugRoot: path.join(transactionRoot, 'source-maps'),
-    nativeRoot: path.join(repoRoot, 'kit', 'shell', 'protected-local-node', 'npm', 'darwin-arm64'),
-    supervisorPath: path.join(repoRoot, 'kit', 'shell', 'protected-local-node', 'target', 'release', 'nimi-app-supervisor'),
+    nativeRoot,
+    supervisorPath,
   });
   const desktopSource = path.join(sourceRoot, 'desktop-app');
-  await buildMacOSProductUpdater(path.join(sourceRoot, 'product-updater'), releaseInput?.realmBaseURL);
+  const updaterBinary = await buildMacOSProductUpdater(
+    path.join(sourceRoot, 'product-updater'),
+    releaseInput?.realmBaseURL,
+    { deploymentTarget: minimumMacOSVersion, env: nativeBuildEnvironment },
+  );
+  verifyMacOSMachOMinOS(updaterBinary, minimumMacOSVersion, { exact: true });
   await stageSharpRuntime(desktopSource);
   await writeManifest(path.join(desktopSource, 'package.json'), {
     main: 'dist-electron/main.js',
@@ -686,15 +709,6 @@ function localHostExecutable(appPath) {
 async function runDittoCopy(source, destination) {
   await mkdir(path.dirname(destination), { recursive: true });
   runReleaseCommand('/usr/bin/ditto', [source, destination]);
-}
-
-function releaseCompileEnvironment({ release: releaseInput }) {
-  const env = { ...process.env };
-  delete env.NIMI_MACOS_TEAM_ID;
-  if (releaseInput) {
-    env.NIMI_MACOS_TEAM_ID = releaseInput.teamId;
-  }
-  return env;
 }
 
 function readMacOSProductionInputs(env) {
