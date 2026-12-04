@@ -48,8 +48,8 @@ const CAPABILITIES_ONLY_PROVIDERS = new Set(['local']);
 // DISTINCT capability values discovered in provider-capabilities.yaml.
 // Generator fail-closes if YAML adds a capability not present in this admitted
 // list (forces an authority update before drift can ship). To extend: add the new
-// value here, regenerate, and ensure both en + zh content tree dicts include
-// the matching label key in modelCatalog.capabilityLabels.
+// value here, regenerate, and ensure both en + zh capabilityLabels in
+// apps/web/src/landing/content/demo-cloud-data.ts include the matching key.
 const ADMITTED_CAPABILITIES_ALLOWLIST = new Set([
   'audio.separate',
   'audio.sound_effect.generate',
@@ -57,6 +57,7 @@ const ADMITTED_CAPABILITIES_ALLOWLIST = new Set([
   'audio.transcribe',
   'audio.voice.convert',
   'image.generate',
+  'image.normal_map',
   'image.upscale',
   'music.generate',
   'music.transcribe',
@@ -67,6 +68,7 @@ const ADMITTED_CAPABILITIES_ALLOWLIST = new Set([
   'text.rerank',
   'video.generate',
   'video.upscale',
+  'vision.hand_landmarks',
   'vision.locate',
   'voice.create',
   'world.generate',
@@ -98,7 +100,7 @@ function validateEnum(value, admitted, fieldName, providerName) {
       `provider "${providerName}" has unadmitted ${fieldName}="${value}". ` +
         `Admitted values: [${[...admitted].join(', ')}]. ` +
         `Add the new value to the admitted union in this generator AND ensure ` +
-        `downstream consumer (LandingContent.modelCatalog.capabilityLabels for ` +
+        `downstream consumer (capabilityLabels in apps/web/src/landing/content/demo-cloud-data.ts for ` +
         `capability values; component logic for plane/inventory/endpoint values) ` +
         `is updated in the same authority change.`,
     );
@@ -242,8 +244,9 @@ function generateProviderCapabilities(capYaml, catalogHash, capHash) {
             `Admitted values: [${[...ADMITTED_CAPABILITIES_ALLOWLIST].sort().join(', ')}]. ` +
             `Per audit r4 F-002 r5 strengthening: AdmittedCapability is a typed union. ` +
             `To admit a new capability: add it to ADMITTED_CAPABILITIES_ALLOWLIST in this ` +
-            `generator AND add a matching label key to LandingContent.modelCatalog.capabilityLabels ` +
-            `in both en + zh content trees (typecheck-enforced via Record<AdmittedCapability, string>).`,
+            `generator AND add a matching label key to capabilityLabels ` +
+            `in apps/web/src/landing/content/demo-cloud-data.ts for both en + zh ` +
+            `(typecheck-enforced via Record<AdmittedCapability, string>).`,
         );
       }
       distinctCapabilities.add(cap);

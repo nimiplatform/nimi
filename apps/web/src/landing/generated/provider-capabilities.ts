@@ -2,7 +2,7 @@
  * @generated
  * Sources:
  *   config/runtime-provider-capabilities.yaml
- *     sha256: ddbfe258d9b7a1f6bf06376132ab6b5aeb5d21d3b6ec1ae8949503b871bb3b55
+ *     sha256: 01c6375ef163d0ce8cd5772632e72f6928b581909ba83d7e563d64d522173ca4
  *   config/runtime-provider-catalog.yaml
  *     sha256: 639e1efe3ad8e9f7ee28104301e256f15e712f6c0dae9658e34703868a98427b
  * Generator: apps/web/scripts/generate-landing-data.mjs
@@ -31,6 +31,7 @@ export type AdmittedCapability =
   | "audio.transcribe"
   | "audio.voice.convert"
   | "image.generate"
+  | "image.normal_map"
   | "image.upscale"
   | "music.generate"
   | "music.transcribe"
@@ -41,6 +42,7 @@ export type AdmittedCapability =
   | "text.rerank"
   | "video.generate"
   | "video.upscale"
+  | "vision.hand_landmarks"
   | "vision.locate"
   | "voice.create"
   | "world.generate";
@@ -54,6 +56,7 @@ export const ADMITTED_CAPABILITIES = [
   "audio.transcribe",
   "audio.voice.convert",
   "image.generate",
+  "image.normal_map",
   "image.upscale",
   "music.generate",
   "music.transcribe",
@@ -64,6 +67,7 @@ export const ADMITTED_CAPABILITIES = [
   "text.rerank",
   "video.generate",
   "video.upscale",
+  "vision.hand_landmarks",
   "vision.locate",
   "voice.create",
   "world.generate",
@@ -299,7 +303,7 @@ export const PROVIDER_CAPABILITIES: readonly ProviderCapability[] = [
     inlineSupported: false,
     endpointRequirement: "empty_string_only",
     inventoryMode: "static_source",
-    capabilities: ["audio.separate", "audio.synthesize", "audio.transcribe", "audio.voice.convert", "image.generate", "image.upscale", "music.generate", "music.transcribe", "text.embed", "text.generate", "video.generate", "video.upscale", "vision.locate", "voice.create"],
+    capabilities: ["audio.separate", "audio.synthesize", "audio.transcribe", "audio.voice.convert", "image.generate", "image.normal_map", "image.upscale", "music.generate", "music.transcribe", "text.embed", "text.generate", "video.generate", "video.upscale", "vision.hand_landmarks", "vision.locate", "voice.create"],
     sources: ["K-LOCAL-001", "K-LOCAL-002", "K-MCAT-027"],
   },
   {

@@ -1,7 +1,7 @@
 /**
  * @generated
  * Source: runtime/catalog/providers/local.yaml
- *   sha256: 3942a967a40c3808abb8c1bb1b0c010aaca11df93f654f51c0ced454edc8bbf7
+ *   sha256: 87a476c2fe938ac9bedbb728af12de83b4f892f1c2626e88d8fb102a278c3abb
  * Generator: apps/web/scripts/generate-landing-data.mjs
  * DO NOT EDIT MANUALLY. Re-run generator (`pnpm prebuild` or
  * `node scripts/generate-landing-data.mjs` from apps/web/) to refresh.
@@ -95,6 +95,9 @@ export const LOCAL_MODEL_CATALOG: Readonly<Record<string, readonly LocalCapabili
     {"id":"minimax-h3-image-local","label":"MiniMax-H3-Image"},
     {"id":"qwen-image-edit-2511-local","label":"Qwen Image Edit 2511"},
   ],
+  "image.normal_map": [
+    {"id":"deepbump-onnx-local","label":"Material normal maps"},
+  ],
   "image.upscale": [
     {"id":"relayvsr-2x-local","label":"RelayVSR 2x"},
     {"id":"relayvsr-4x-local","label":"RelayVSR 4x"},
@@ -155,6 +158,9 @@ export const LOCAL_MODEL_CATALOG: Readonly<Record<string, readonly LocalCapabili
     {"id":"relayvsr-4x-local","label":"RelayVSR 4x"},
     {"id":"seedvr2-3b-local","label":"SeedVR2 3B"},
     {"id":"seedvr2-7b-sharp-local","label":"SeedVR2 7B Sharp"},
+  ],
+  "vision.hand_landmarks": [
+    {"id":"mediapipe-palm-onnx-local","label":"Hand landmarks"},
   ],
   "vision.locate": [
     {"id":"locateanything-local","label":"LocateAnything 3B"},

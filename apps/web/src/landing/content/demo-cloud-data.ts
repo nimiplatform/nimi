@@ -1,7 +1,8 @@
 import { listNimiRuntimeConnectorAuthOptionsForProvider, nimiRuntimeConfigConnectorVendorLabel, providerToNimiRuntimeConnectorVendor } from '@nimiplatform/sdk/runtime';
 import type { ProviderCatalogEntry } from '@nimiplatform/sdk/runtime/wire-types';
-import { ADMITTED_PROVIDERS, PROVIDER_CAPABILITIES } from '../generated/index.js';
+import { ADMITTED_PROVIDERS, PROVIDER_CAPABILITIES, type AdmittedCapability } from '../generated/index.js';
 import { cloudModelCatalog, type DemoCloudModel } from '../generated/cloud-model-catalog.js';
+import type { LandingLocale } from '../i18n/locale.js';
 import { APP_CATALOG, CAPABILITY_LABELS } from '../../pages/informational-content.js';
 import type { HeroDemo } from './landing-content.js';
 
@@ -39,10 +40,61 @@ export function authOptions(id: string) {
 export function modelsFor(id: string): readonly DemoCloudModel[] {
   return cloudModelCatalog[id] ?? [];
 }
+export const capabilityLabels: Readonly<Record<LandingLocale, Readonly<Record<AdmittedCapability, string>>>> = {
+  en: {
+    'audio.separate': 'Audio stem separation',
+    'audio.sound_effect.generate': 'Sound effects',
+    'audio.synthesize': 'Speech synthesis',
+    'audio.transcribe': 'Speech transcription',
+    'audio.voice.convert': 'Singing & voice conversion',
+    'image.generate': 'Image generation',
+    'image.normal_map': 'Material normal map',
+    'image.upscale': 'Image super-resolution',
+    'music.generate': 'Music generation',
+    'music.transcribe': 'Music transcription',
+    'realtime.interact': 'Realtime multimodal',
+    'text.decide': 'Structured decisions',
+    'text.embed': 'Text embeddings',
+    'text.generate': 'Text generation',
+    'text.rerank': 'Document reranking',
+    'video.generate': 'Video generation',
+    'video.upscale': 'Temporal video upscale',
+    'vision.hand_landmarks': 'Hand landmarks',
+    'vision.locate': 'Visual grounding',
+    'voice.create': 'Voice creation',
+    'world.generate': 'World generation',
+  },
+  zh: {
+    'audio.separate': '音轨分离',
+    'audio.sound_effect.generate': '音效生成',
+    'audio.synthesize': '语音合成',
+    'audio.transcribe': '语音转写',
+    'audio.voice.convert': '歌声与音色转换',
+    'image.generate': '图像生成',
+    'image.normal_map': '材质法线图',
+    'image.upscale': '图像超分修复',
+    'music.generate': '音乐生成',
+    'music.transcribe': '音乐扒谱与制谱',
+    'realtime.interact': '实时多模态交互',
+    'text.decide': '结构化决策',
+    'text.embed': '文本嵌入',
+    'text.generate': '文本生成',
+    'text.rerank': '文档重排序',
+    'video.generate': '视频生成',
+    'video.upscale': '视频时序超分',
+    'vision.hand_landmarks': '手部关键点',
+    'vision.locate': '视觉定位',
+    'voice.create': '音色创建',
+    'world.generate': '世界生成',
+  },
+};
+
 export function capabilityLabel(capability: string, demo: HeroDemo) {
   const locale = demo.appPreview.locale;
-  return demo.home.capabilities.find(item => item.id === capability)?.label ?? CAPABILITY_LABELS[locale][capability]
-    ?? (capability === 'world.generate' ? (locale === 'zh' ? '世界生成' : 'World generation') : capability);
+  return demo.home.capabilities.find(item => item.id === capability)?.label
+    ?? (capabilityLabels[locale] as Readonly<Record<string, string>>)[capability]
+    ?? CAPABILITY_LABELS[locale][capability]
+    ?? capability;
 }
 export function endpointHost(value: string) {
   try { return new URL(value).host; } catch { return value; }

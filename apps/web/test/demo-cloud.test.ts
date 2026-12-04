@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { DemoCloudSetup } from '../src/landing/components/demo-cloud-setup.js';
 import { DemoSessionContext, useHeroDemoSession } from '../src/landing/components/hero-demo-context.js';
 import { HeroDemoSessionProvider } from '../src/landing/components/hero-demo-session.js';
-import { authOptions, cloudProviders, cloudSetupTarget, modelsFor, newCloudExample, ownerOptions } from '../src/landing/content/demo-cloud-data.js';
+import { authOptions, capabilityLabel, cloudProviders, cloudSetupTarget, modelsFor, newCloudExample, ownerOptions } from '../src/landing/content/demo-cloud-data.js';
 import { loadLandingContent } from '../src/landing/content/landing-content.js';
 
 test('the provider picker includes services outside the sample connections and respects their credential modes', () => {
@@ -55,4 +55,18 @@ test('revisiting a cloud setup shows its saved model unless that consumer has a 
   const pendingModel = models.find(model => model.id === chat.model)!;
   assert.ok(edited.includes(`Selected model: ${pendingModel.label}`));
   assert.ok(!edited.includes('Saved model:'));
+});
+
+test('capabilityLabel resolves admitted capabilities to localized labels in both locales', async () => {
+  const enDemo = (await loadLandingContent('en')).hero.demo;
+  const zhDemo = (await loadLandingContent('zh')).hero.demo;
+
+  assert.equal(capabilityLabel('image.normal_map', enDemo), 'Material normal map');
+  assert.equal(capabilityLabel('image.normal_map', zhDemo), '材质法线图');
+  assert.equal(capabilityLabel('vision.hand_landmarks', enDemo), 'Hand landmarks');
+  assert.equal(capabilityLabel('vision.hand_landmarks', zhDemo), '手部关键点');
+  assert.equal(capabilityLabel('text.rerank', enDemo), 'Document reranking');
+  assert.equal(capabilityLabel('text.rerank', zhDemo), '文档重排序');
+  assert.equal(capabilityLabel('audio.sound_effect.generate', enDemo), 'Sound effects');
+  assert.equal(capabilityLabel('audio.sound_effect.generate', zhDemo), '音效生成');
 });
