@@ -53,14 +53,14 @@ type workerProcess struct {
 
 // Client supervises one private resident Sherpa-ONNX stdio worker process with
 // strict single-active-call isolation, resident reuse for identical package identity,
-// and confirmed hard process termination on cancellation.
+// confirmed hard process termination on cancellation, and automatic respawn self-healing
+// after crash or forced-termination failures.
 type Client struct {
-	cfg      ClientConfig
-	sem      chan struct{}
-	mu       sync.Mutex
-	proc     *workerProcess
-	poisoned error
-	nextID   atomic.Uint64
+	cfg                  ClientConfig
+	sem                  chan struct{}
+	proc                 *workerProcess
+	nextID               atomic.Uint64
+	forceKillWaitTimeout time.Duration
 }
 
 // NewClient constructs a supervised Sherpa worker client.
@@ -77,8 +77,9 @@ func NewClient(cfg ClientConfig) *Client {
 		cfg.ExtraEnv = append([]string(nil), cfg.ExtraEnv...)
 	}
 	return &Client{
-		cfg: cfg,
-		sem: make(chan struct{}, 1),
+		cfg:                  cfg,
+		sem:                  make(chan struct{}, 1),
+		forceKillWaitTimeout: 5 * time.Second,
 	}
 }
 
@@ -158,16 +159,6 @@ func (c *Client) Diarize(ctx context.Context, packageDir string, req DiarizeRequ
 	return *resp.Diarization, nil
 }
 
-// Poisoned returns the non-nil unconfirmed-stop error if the client is permanently poisoned.
-func (c *Client) Poisoned() error {
-	if c == nil {
-		return nil
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.poisoned
-}
-
 // Close terminates any resident worker process cleanly.
 func (c *Client) Close() error {
 	if c == nil {
@@ -181,12 +172,6 @@ func (c *Client) Close() error {
 func (c *Client) callLocked(ctx context.Context, packageDir string, req Request) (Response, error) {
 	if ctx == nil {
 		ctx = context.Background()
-	}
-	c.mu.Lock()
-	poisoned := c.poisoned
-	c.mu.Unlock()
-	if poisoned != nil {
-		return Response{}, wrapError(ErrorKindProcessCrash, poisoned)
 	}
 	if err := ctx.Err(); err != nil {
 		return Response{}, err
@@ -437,16 +422,23 @@ func (c *Client) stopLocked(graceful bool) error {
 	if err := proc.guard.terminate(); err != nil && proc.cmd != nil && proc.cmd.Process != nil {
 		_ = proc.cmd.Process.Kill()
 	}
+	killWait := c.forceKillWaitTimeout
+	if killWait <= 0 {
+		killWait = 5 * time.Second
+	}
 	select {
 	case <-proc.waitDone:
 		proc.guard.close()
 		return nil
-	case <-time.After(5 * time.Second):
+	case <-time.After(killWait):
+		if proc.cmd != nil && proc.cmd.Process != nil {
+			_ = proc.cmd.Process.Kill()
+		}
 		proc.guard.close()
-		err := fmt.Errorf("sherpa worker process did not exit after forced termination")
-		c.mu.Lock()
-		c.poisoned = err
-		c.mu.Unlock()
+		err := fmt.Errorf("sherpa worker process did not exit after forced termination; cleared worker handle for respawn")
+		if c.cfg.Logger != nil {
+			c.cfg.Logger.Warn("sherpa worker forced termination reap timed out; detaching for self-healing respawn")
+		}
 		return wrapError(ErrorKindProcessCrash, err)
 	}
 }

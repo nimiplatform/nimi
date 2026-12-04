@@ -63,9 +63,6 @@ func (host *SpeechExecutionHost) executeNativeDiarizedFasterWhisper(
 		return localexecution.SpeechTranscriptionResult{}, speechHostError(localexecution.FailureCanceled, err)
 	}
 	defer func() { release(); host.residentModelAssets.notifyIdle() }()
-	if host.poisoned != nil {
-		return localexecution.SpeechTranscriptionResult{}, speechHostError(localexecution.FailureProcessCrash, host.poisoned)
-	}
 	if err := beginSpeechExecution(ctx, onStart); err != nil {
 		return localexecution.SpeechTranscriptionResult{}, err
 	}
@@ -148,9 +145,8 @@ func (host *SpeechExecutionHost) executeNativeDiarizedFasterWhisper(
 			NumThreads:         1,
 		})
 		if err != nil {
-			if poisonErr := host.sherpaWorker.Poisoned(); poisonErr != nil {
-				host.poisoned = fmt.Errorf("native sherpa diarization worker failed to exit cleanly: %w", poisonErr)
-				return localexecution.SpeechTranscriptionResult{}, speechHostError(localexecution.FailureProcessCrash, host.poisoned)
+			if sherpaworker.KindOf(err) == sherpaworker.ErrorKindProcessCrash {
+				return localexecution.SpeechTranscriptionResult{}, speechHostError(localexecution.FailureProcessCrash, err)
 			}
 			if ctx != nil && ctx.Err() != nil {
 				return localexecution.SpeechTranscriptionResult{}, host.stopCanceledExecution(ctx.Err(), err)

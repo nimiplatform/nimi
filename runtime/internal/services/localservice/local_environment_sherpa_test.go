@@ -122,3 +122,96 @@ func TestLocalEnvironmentPlanRoutesDiarizedWhisperToCPUPlanePlusSherpaOnCUDAHost
 		t.Fatalf("diarized Whisper plan incomplete (sherpa=%v codec=%v whisperCPU=%v): %+v", hasSherpa, hasCodec, hasWhisperCPU, plan.Dependencies)
 	}
 }
+
+func TestLocalEnvironmentPlanRoutesSherpaSpeakerEmbedAndDiarizedWhisperOnDarwinArm64(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	root := t.TempDir()
+	svc, err := NewWithProductControlDataRoot(logger, nil, filepath.Join(root, "local.json"), 0, filepath.Join(root, "models"), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+
+	macHost := &runtimev1.LocalDeviceProfile{
+		Os:   "darwin",
+		Arch: "arm64",
+		Gpu:  &runtimev1.LocalGpuProfile{Available: true, Vendor: "apple", Model: "Apple M4 Max"},
+	}
+
+	// 1. Speaker embedding on darwin/arm64 routes to native Sherpa-ONNX + media-codec.
+	embedPack, embedConsumer, ok := localEnvironmentTargetForDriver(capabilitydriver.SherpaSpeakerEmbedDriver{}, localEnvironmentHostProfileFromDeviceProfile(macHost))
+	if !ok || embedPack != sherpaSpeakerEmbedPackID || embedConsumer != sherpaSpeakerEmbedCPUConsumerID {
+		t.Fatalf("localEnvironmentTargetForDriver(SherpaSpeakerEmbedDriver, darwin/arm64) = (%q, %q, %v), want (%q, %q, true)", embedPack, embedConsumer, ok, sherpaSpeakerEmbedPackID, sherpaSpeakerEmbedCPUConsumerID)
+	}
+	embedPlan, err := svc.resolveLocalEnvironmentPlan(context.Background(), localEnvironmentPlanRequest{
+		PackID:            embedPack,
+		ConsumerScope:     embedConsumer,
+		HostProfile:       macHost,
+		RuntimeDataRoot:   root,
+		IncludeMediaCodec: true,
+	})
+	if err != nil {
+		t.Fatalf("resolveLocalEnvironmentPlan(speaker embed darwin/arm64): %v", err)
+	}
+	if len(embedPlan.Dependencies) != 2 {
+		t.Fatalf("expected 2 dependencies for darwin/arm64 speaker embed, got %d: %+v", len(embedPlan.Dependencies), embedPlan.Dependencies)
+	}
+	for _, dep := range embedPlan.Dependencies {
+		if dep.State == localEnvironmentStateUnsupported {
+			t.Fatalf("darwin/arm64 speaker embed dependency unexpectedly unsupported: %+v", dep)
+		}
+	}
+
+	// 2. Diarized Faster Whisper on darwin/arm64 routes to Faster Whisper CPU + Sherpa-ONNX + media-codec.
+	diarPack, diarConsumer, ok := localEnvironmentTargetForDriver(capabilitydriver.FasterWhisperSherpaDriver{}, localEnvironmentHostProfileFromDeviceProfile(macHost))
+	if !ok || diarPack != sherpaSpeechDiarizedPackID || diarConsumer != sherpaWhisperDiarizationCPUConsumerID {
+		t.Fatalf("localEnvironmentTargetForDriver(FasterWhisperSherpaDriver, darwin/arm64) = (%q, %q, %v), want (%q, %q, true)", diarPack, diarConsumer, ok, sherpaSpeechDiarizedPackID, sherpaWhisperDiarizationCPUConsumerID)
+	}
+	diarPlan, err := svc.resolveLocalEnvironmentPlan(context.Background(), localEnvironmentPlanRequest{
+		PackID:            diarPack,
+		ConsumerScope:     diarConsumer,
+		HostProfile:       macHost,
+		RuntimeDataRoot:   root,
+		IncludeMediaCodec: true,
+	})
+	if err != nil {
+		t.Fatalf("resolveLocalEnvironmentPlan(diarized whisper darwin/arm64): %v", err)
+	}
+	wantCPUWhisper, err := engine.ResolvePythonDependencyProfileIdentity(capabilitydriver.FasterWhisperCPUConsumerID, "darwin/arm64", "cpu")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasSherpa, hasCodec, hasWhisperCPU := false, false, false
+	for _, dep := range diarPlan.Dependencies {
+		if dep.State == localEnvironmentStateUnsupported {
+			t.Fatalf("darwin/arm64 diarized Whisper dependency unexpectedly unsupported: %+v", dep)
+		}
+		if dep.DependencyFamily == localEnvironmentFamilyCUDA {
+			t.Fatalf("darwin/arm64 diarized Whisper must NOT pull CUDA dependency: %+v", dep)
+		}
+		if dep.DependencyFamily == localEnvironmentFamilyNativeSherpaONNX && dep.DependencyID == sherpaONNXPackageDependencyID && dep.ConsumerScope == sherpaWhisperDiarizationCPUConsumerID {
+			hasSherpa = true
+		}
+		if dep.DependencyFamily == localEnvironmentFamilyMediaCodec && dep.ConsumerScope == "media-codec" {
+			hasCodec = true
+		}
+		if dep.DependencyFamily == localEnvironmentFamilyPythonPackageSet {
+			if dep.DependencyID != wantCPUWhisper.DependencyID || dep.ConsumerScope != capabilitydriver.FasterWhisperCPUConsumerID {
+				t.Fatalf("darwin/arm64 diarized Whisper package-set = (%s, %s), want (%s, %s)", dep.DependencyID, dep.ConsumerScope, wantCPUWhisper.DependencyID, capabilitydriver.FasterWhisperCPUConsumerID)
+			}
+			hasWhisperCPU = true
+		}
+	}
+	if !hasSherpa || !hasCodec || !hasWhisperCPU {
+		t.Fatalf("darwin/arm64 diarized Whisper plan incomplete (sherpa=%v codec=%v whisperCPU=%v): %+v", hasSherpa, hasCodec, hasWhisperCPU, diarPlan.Dependencies)
+	}
+
+	// 3. Unsupported host platform (linux/amd64) remains rejected cleanly.
+	linuxHost := localEnvironmentHostProfileFromDeviceProfile(&runtimev1.LocalDeviceProfile{Os: "linux", Arch: "amd64"})
+	if _, _, ok := localEnvironmentTargetForDriver(capabilitydriver.SherpaSpeakerEmbedDriver{}, linuxHost); ok {
+		t.Fatal("linux/amd64 must remain unsupported for SherpaSpeakerEmbedDriver")
+	}
+	if _, _, ok := localEnvironmentTargetForDriver(capabilitydriver.FasterWhisperSherpaDriver{}, linuxHost); ok {
+		t.Fatal("linux/amd64 must remain unsupported for FasterWhisperSherpaDriver")
+	}
+}

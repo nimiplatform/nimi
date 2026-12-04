@@ -23,6 +23,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/sherpaworker"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -69,8 +70,10 @@ func (s *stubSpeechMaterializer) StopSpeechExecutionHost() error {
 
 func promoteRealSherpaPackageForEngineTest(t *testing.T) (*Manager, string, SherpaPackageIdentity) {
 	t.Helper()
-	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
-		t.Skip("sherpa-onnx native tests require windows/amd64")
+	platform := runtime.GOOS + "/" + runtime.GOARCH
+	identity, err := SherpaPackageForPlatform(platform)
+	if err != nil {
+		t.Skipf("sherpa-onnx native tests unsupported on %s", platform)
 	}
 	sherpaTarBz2, ortWhl := testSherpaUpstreamPaths(t)
 	dataRoot := t.TempDir()
@@ -80,8 +83,8 @@ func promoteRealSherpaPackageForEngineTest(t *testing.T) (*Manager, string, Sher
 	if err := os.MkdirAll(archivesDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	copyTestFile(t, sherpaTarBz2, filepath.Join(archivesDir, SherpaPackageArchiveSHA256))
-	copyTestFile(t, ortWhl, filepath.Join(archivesDir, SherpaPairedORTArchiveSHA256))
+	copyTestFile(t, sherpaTarBz2, filepath.Join(archivesDir, identity.ArchiveSHA256))
+	copyTestFile(t, ortWhl, filepath.Join(archivesDir, identity.ORTArchiveSHA256))
 
 	mgr, err := NewManager(slog.New(slog.NewTextHandler(io.Discard, nil)), ManagedRoots{
 		Environments: envDir,
@@ -95,17 +98,17 @@ func promoteRealSherpaPackageForEngineTest(t *testing.T) (*Manager, string, Sher
 	if err != nil {
 		t.Fatalf("EnsureEngineBinaryDependency(sherpa-onnx): %v", err)
 	}
-	identity, err := SherpaPackageForPlatform("windows/amd64")
-	if err != nil {
-		t.Fatal(err)
-	}
 	return mgr, filepath.Dir(status.BinaryPath), identity
 }
 
 func buildNimiBinaryForTest(t *testing.T) string {
 	t.Helper()
-	bin := filepath.Join(t.TempDir(), "nimi.exe")
-	cmd := exec.Command("go", "build", "-o", bin, "../../cmd/nimi")
+	binName := "nimi"
+	if runtime.GOOS == "windows" {
+		binName = "nimi.exe"
+	}
+	bin := filepath.Join(t.TempDir(), binName)
+	cmd := exec.Command("go", "build", "-buildvcs=false", "-o", bin, "../../cmd/nimi")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("go build cmd/nimi failed: %v (%s)", err, string(out))
 	}
@@ -115,22 +118,26 @@ func buildNimiBinaryForTest(t *testing.T) string {
 func makeCanonicalMono16kWAVForEngineTest(t *testing.T, samples []float32) []byte {
 	t.Helper()
 	dataSize := uint32(len(samples) * 4)
-	buf := make([]byte, 44+dataSize)
+	const headerBytes = 58
+	buf := make([]byte, headerBytes+dataSize)
 	copy(buf[0:4], "RIFF")
-	binary.LittleEndian.PutUint32(buf[4:8], 36+dataSize)
-	copy(buf[8:12], "WAVE")
-	copy(buf[12:16], "fmt ")
-	binary.LittleEndian.PutUint32(buf[16:20], 16)
+	binary.LittleEndian.PutUint32(buf[4:8], dataSize+headerBytes-8)
+	copy(buf[8:16], "WAVEfmt ")
+	binary.LittleEndian.PutUint32(buf[16:20], 18)
 	binary.LittleEndian.PutUint16(buf[20:22], 3) // IEEE float
 	binary.LittleEndian.PutUint16(buf[22:24], 1) // mono
 	binary.LittleEndian.PutUint32(buf[24:28], 16000)
 	binary.LittleEndian.PutUint32(buf[28:32], 16000*4)
 	binary.LittleEndian.PutUint16(buf[32:34], 4)
 	binary.LittleEndian.PutUint16(buf[34:36], 32)
-	copy(buf[36:40], "data")
-	binary.LittleEndian.PutUint32(buf[40:44], dataSize)
+	// buf[36:38] is cbSize = 0
+	copy(buf[38:42], "fact")
+	binary.LittleEndian.PutUint32(buf[42:46], 4)
+	binary.LittleEndian.PutUint32(buf[46:50], uint32(len(samples)))
+	copy(buf[50:54], "data")
+	binary.LittleEndian.PutUint32(buf[54:58], dataSize)
 	for i, s := range samples {
-		binary.LittleEndian.PutUint32(buf[44+i*4:48+i*4], math.Float32bits(s))
+		binary.LittleEndian.PutUint32(buf[headerBytes+i*4:headerBytes+4+i*4], math.Float32bits(s))
 	}
 	return buf
 }
@@ -550,32 +557,373 @@ func TestMapSherpaWorkerErrorPrioritizesProcessCrashOverCanceledContext(t *testi
 	}
 }
 
-func TestVerifyCapturedSherpaPackageRejectsEmptyDigestAndPoisonedHostDoesNotCaptureResidency(t *testing.T) {
-	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
-		t.Skip("sherpa-onnx package is admitted only on windows/amd64")
-	}
-	identity, err := SherpaPackageForPlatform("windows/amd64")
+func TestVerifyCapturedSherpaPackageRejectsEmptyDigest(t *testing.T) {
+	platform := runtime.GOOS + "/" + runtime.GOARCH
+	identity, err := SherpaPackageForPlatform(platform)
 	if err != nil {
-		t.Fatal(err)
+		t.Skipf("sherpa-onnx package unsupported on %s", platform)
 	}
 	if err := verifyCapturedSherpaPackage(t.TempDir(), SherpaPackageSelectedSourceVersion, identity.ArchiveSHA256, ""); err == nil {
 		t.Fatal("expected empty packageDigest to fail closed")
 	}
-	host := &SpeakerEmbeddingExecutionHost{
-		manager:  &Manager{},
-		worker:   sherpaworker.NewClient(sherpaworker.ClientConfig{}),
-		poisoned: fmt.Errorf("previously poisoned"),
+}
+
+type engineTestSherpaBackend struct {
+	crashModel string
+	slowModel  string
+}
+
+type engineTestSherpaEmbedder struct {
+	crash bool
+	slow  bool
+}
+
+func (e *engineTestSherpaEmbedder) Dim() int { return 4 }
+func (e *engineTestSherpaEmbedder) Compute(_ int32, _ []float32) ([]float64, error) {
+	if e.crash {
+		os.Exit(42)
 	}
-	plan := &capabilitydriver.SpeakerEmbeddingInvocationPlan{
-		Request:    &runtimev1.AudioSpeakerEmbedScenarioSpec{MimeType: "audio/wav"},
-		AudioBytes: []byte("stub"),
-		Dimension:  512,
-		Binding:    capabilitydriver.InvocationExactBinding{ModelAssetID: "poisoned-must-not-capture"},
+	if e.slow {
+		time.Sleep(10 * time.Second)
 	}
-	if _, err := host.ExecuteSpeakerEmbedding(context.Background(), plan, nil); localexecution.FailureKindOf(err) != localexecution.FailureProcessCrash {
-		t.Fatalf("poisoned host failure kind = %q (%v), want process_crash", localexecution.FailureKindOf(err), err)
+	return []float64{float64(os.Getpid()), 0.25, -0.5, 0.75}, nil
+}
+func (e *engineTestSherpaEmbedder) Close() {}
+
+type engineTestSherpaDiarizer struct {
+	crash bool
+}
+
+func (d *engineTestSherpaDiarizer) SampleRate() int32            { return sherpaworker.SampleRateHz }
+func (d *engineTestSherpaDiarizer) SetClustering(int32, float32) {}
+func (d *engineTestSherpaDiarizer) Process(_ []float32) ([]sherpaworker.RawSegment, error) {
+	if d.crash {
+		os.Exit(43)
 	}
-	if host.residentModelAssets.uses("poisoned-must-not-capture") {
-		t.Fatal("poisoned execution must not capture resident model assets")
+	return []sherpaworker.RawSegment{
+		{Start: 0.2, End: 1.5, Speaker: 0},
+		{Start: 2.0, End: 3.5, Speaker: 1},
+	}, nil
+}
+func (d *engineTestSherpaDiarizer) Close() {}
+
+func (b *engineTestSherpaBackend) SherpaVersion() string      { return sherpaworker.PackageVersion }
+func (b *engineTestSherpaBackend) OnnxRuntimeVersion() string { return sherpaworker.PairedORTVersion }
+func (b *engineTestSherpaBackend) Close() error               { return nil }
+func (b *engineTestSherpaBackend) NewSpeakerEmbeddingExtractor(modelPath string, _ int32, _ string) (sherpaworker.Embedder, error) {
+	return &engineTestSherpaEmbedder{
+		crash: modelPath == b.crashModel,
+		slow:  modelPath == b.slowModel,
+	}, nil
+}
+func (b *engineTestSherpaBackend) NewOfflineSpeakerDiarizer(cfg sherpaworker.DiarizerConfig) (sherpaworker.Diarizer, error) {
+	return &engineTestSherpaDiarizer{
+		crash: cfg.EncoderModelPath == b.crashModel,
+	}, nil
+}
+
+// TestEngineSherpaWorkerHelperProcess runs as a child subprocess for host self-healing tests.
+func TestEngineSherpaWorkerHelperProcess(t *testing.T) {
+	if os.Getenv("NIMI_ENGINE_SHERPA_HELPER") != "1" {
+		return
+	}
+	protoOut, err := sherpaworker.IsolateProtocolStdout()
+	if err != nil {
+		os.Exit(2)
+	}
+	defer func() { _ = protoOut.Close() }()
+	backend := &engineTestSherpaBackend{
+		crashModel: os.Getenv("NIMI_ENGINE_SHERPA_CRASH_MODEL"),
+		slowModel:  os.Getenv("NIMI_ENGINE_SHERPA_SLOW_MODEL"),
+	}
+	if err := sherpaworker.RunServer(context.Background(), sherpaworker.ServerConfig{
+		PackageDir:  t.TempDir(),
+		OpenBackend: func(string) (sherpaworker.Backend, error) { return backend, nil },
+	}, os.Stdin, protoOut, os.Stderr); err != nil {
+		os.Exit(1)
+	}
+	os.Exit(0)
+}
+
+func createSyntheticFastSherpaPackageDirForTest(t *testing.T, identity SherpaPackageIdentity) string {
+	t.Helper()
+	pkgDir := t.TempDir()
+	for _, name := range identity.AdmittedFiles {
+		f, err := os.Create(filepath.Join(pkgDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Truncate(identity.PinnedFileBytes[name]); err != nil {
+			_ = f.Close()
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return pkgDir
+}
+
+func writeSyntheticPyannoteModelForEngineTest(t *testing.T, dir string, name string) string {
+	t.Helper()
+	var buf []byte
+	buf = protowire.AppendTag(buf, 1, protowire.VarintType)
+	buf = protowire.AppendVarint(buf, 8)
+	for k, v := range map[string]string{
+		"model_type":            "pyannote-segmentation-3.0",
+		"version":               "1",
+		"sample_rate":           "16000",
+		"window_size":           "160000",
+		"receptive_field_size":  "991",
+		"receptive_field_shift": "270",
+	} {
+		var entry []byte
+		entry = protowire.AppendTag(entry, 1, protowire.BytesType)
+		entry = protowire.AppendString(entry, k)
+		entry = protowire.AppendTag(entry, 2, protowire.BytesType)
+		entry = protowire.AppendString(entry, v)
+		buf = protowire.AppendTag(buf, 14, protowire.BytesType)
+		buf = protowire.AppendBytes(buf, entry)
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, buf, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestSpeakerEmbeddingExecutionHostSelfHealsAfterWorkerCrashAndCancel(t *testing.T) {
+	platform := runtime.GOOS + "/" + runtime.GOARCH
+	identity, err := SherpaPackageForPlatform(platform)
+	if err != nil {
+		t.Skipf("sherpa-onnx package unsupported on %s", platform)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	pkgDir := createSyntheticFastSherpaPackageDirForTest(t, identity)
+	codecSource, _ := createDummyCapturedMediaCodecSource(t, t.TempDir())
+	capturedCodec, _, err := capabilitydriver.CaptureMediaCodecInvocationPlan([]capabilitydriver.InvocationExactDependencySource{codecSource})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	makeModelBinding := func(name, content string) capabilitydriver.InvocationExactBinding {
+		dir := t.TempDir()
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		h, err := hashInvocationContentFileContext(context.Background(), p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return capabilitydriver.InvocationExactBinding{
+			RequirementID:     capabilitydriver.SpeakerEncoderSlot,
+			ModelAssetID:      name,
+			AbsolutePath:      p,
+			BundleDir:         dir,
+			DeclaredFiles:     []string{name},
+			VerifiedContentID: "sha256:" + h,
+			EntrySHA256:       h,
+		}
+	}
+	okBinding := makeModelBinding("ok.onnx", "ok-model")
+	crashBinding := makeModelBinding("crash.onnx", "crash-model")
+	slowBinding := makeModelBinding("slow.onnx", "slow-model")
+
+	mgr := &Manager{runtimeWorkRoot: t.TempDir()}
+	host := NewSpeakerEmbeddingExecutionHost(mgr)
+	host.SetWorkerClient(sherpaworker.NewClient(sherpaworker.ClientConfig{
+		ExecutablePath:    exe,
+		CommandArgsPrefix: []string{"-test.run=^TestEngineSherpaWorkerHelperProcess$", "--"},
+		ExtraEnv: []string{
+			"NIMI_ENGINE_SHERPA_HELPER=1",
+			"NIMI_ENGINE_SHERPA_CRASH_MODEL=" + crashBinding.AbsolutePath,
+			"NIMI_ENGINE_SHERPA_SLOW_MODEL=" + slowBinding.AbsolutePath,
+		},
+		StartupTimeout: 10 * time.Second,
+	}))
+	defer func() { _ = host.stop() }()
+
+	wavBytes := makeCanonicalMono16kWAVForEngineTest(t, make([]float32, 16000))
+	makePlan := func(binding capabilitydriver.InvocationExactBinding) *capabilitydriver.SpeakerEmbeddingInvocationPlan {
+		return &capabilitydriver.SpeakerEmbeddingInvocationPlan{
+			Request:          &runtimev1.AudioSpeakerEmbedScenarioSpec{MimeType: "audio/wav"},
+			PackageRoot:      pkgDir,
+			PackageVersion:   SherpaPackageSelectedSourceVersion,
+			PackageDigest:    SherpaPackageCompositeDigest(identity),
+			ArchiveSHA256:    identity.ArchiveSHA256,
+			ORTArchiveSHA256: identity.ORTArchiveSHA256,
+			PreprocessingID:  capabilitydriver.SherpaSpeakerEmbedPreprocessingID,
+			MediaCodec:       capturedCodec,
+			Binding:          binding,
+			AudioBytes:       wavBytes,
+			MIMEType:         "audio/wav",
+			Dimension:        4,
+		}
+	}
+
+	// 1. Initial call succeeds.
+	res1, err := host.ExecuteSpeakerEmbedding(context.Background(), makePlan(okBinding), nil)
+	if err != nil {
+		t.Fatalf("call #1 failed: %v", err)
+	}
+	pid1 := res1.GetVector().GetValues()[0]
+
+	// 2. Worker crash fails honestly for THIS call without permanently poisoning the host.
+	if _, err := host.ExecuteSpeakerEmbedding(context.Background(), makePlan(crashBinding), nil); localexecution.FailureKindOf(err) != localexecution.FailureProcessCrash {
+		t.Fatalf("crash call kind = %q (%v), want process_crash", localexecution.FailureKindOf(err), err)
+	}
+
+	// 3. Subsequent call self-heals by spawning a fresh worker (new PID) and succeeds.
+	res2, err := host.ExecuteSpeakerEmbedding(context.Background(), makePlan(okBinding), nil)
+	if err != nil {
+		t.Fatalf("recovery after crash failed: %v", err)
+	}
+	pid2 := res2.GetVector().GetValues()[0]
+	if pid2 == pid1 {
+		t.Fatalf("expected respawned worker PID after crash, still got %v", pid2)
+	}
+
+	// 4. Context timeout hard-kills the stuck worker and reports cancel honestly.
+	cancelCtx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if _, err := host.ExecuteSpeakerEmbedding(cancelCtx, makePlan(slowBinding), nil); localexecution.FailureKindOf(err) != localexecution.FailureCanceled {
+		t.Fatalf("timeout call kind = %q (%v), want canceled", localexecution.FailureKindOf(err), err)
+	}
+
+	// 5. Subsequent call after timeout self-heals on a fresh worker (new PID) and succeeds.
+	res3, err := host.ExecuteSpeakerEmbedding(context.Background(), makePlan(okBinding), nil)
+	if err != nil {
+		t.Fatalf("recovery after timeout failed: %v", err)
+	}
+	pid3 := res3.GetVector().GetValues()[0]
+	if pid3 == pid2 {
+		t.Fatalf("expected respawned worker PID after timeout, still got %v", pid3)
+	}
+}
+
+func TestNativeDiarizedFasterWhisperSelfHealsAfterSherpaWorkerCrash(t *testing.T) {
+	platform := runtime.GOOS + "/" + runtime.GOARCH
+	identity, err := SherpaPackageForPlatform(platform)
+	if err != nil {
+		t.Skipf("sherpa-onnx package unsupported on %s", platform)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	whisperServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"text":"hello world","language":"en"}`))
+	}))
+	defer whisperServer.Close()
+
+	pkgDir := createSyntheticFastSherpaPackageDirForTest(t, identity)
+	codecSource, _ := createDummyCapturedMediaCodecSource(t, t.TempDir())
+
+	makeFileBinding := func(reqID, assetID, path string) capabilitydriver.InvocationExactBinding {
+		h, err := hashInvocationContentFileContext(context.Background(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return capabilitydriver.InvocationExactBinding{
+			RequirementID:     reqID,
+			ModelAssetID:      assetID,
+			AbsolutePath:      path,
+			BundleDir:         filepath.Dir(path),
+			DeclaredFiles:     []string{filepath.Base(path)},
+			VerifiedContentID: "sha256:" + h,
+			EntrySHA256:       h,
+		}
+	}
+	whisperFile := filepath.Join(t.TempDir(), "model.bin")
+	vadFile := filepath.Join(t.TempDir(), "silero_vad.onnx")
+	segFile := writeSyntheticPyannoteModelForEngineTest(t, t.TempDir(), "pyannote.onnx")
+	okEncFile := filepath.Join(t.TempDir(), "enc-ok.onnx")
+	crashEncFile := filepath.Join(t.TempDir(), "enc-crash.onnx")
+	for _, f := range []string{whisperFile, vadFile, okEncFile, crashEncFile} {
+		if err := os.WriteFile(f, []byte("stub-"+filepath.Base(f)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	hash := strings.Repeat("a", 64)
+	depSources := []capabilitydriver.InvocationExactDependencySource{
+		{
+			DependencyFamily:       "python.package-set",
+			DependencyID:           "python-profile." + hash,
+			ConsumerScope:          capabilitydriver.FasterWhisperCPUConsumerID,
+			SelectedSourceRecordID: "whisper-cpu-rec",
+			CanonicalRoot:          filepath.Dir(whisperFile),
+			Version:                hash,
+			Hashes:                 map[string]string{"profile_digest": hash, "driver_bundle_sha256": hash},
+		},
+		{
+			DependencyFamily:       capabilitydriver.SherpaPackageDependencyFamily,
+			DependencyID:           capabilitydriver.SherpaPackageDependencyID,
+			ConsumerScope:          capabilitydriver.SherpaWhisperDiarizationConsumerID,
+			SelectedSourceRecordID: "sherpa-rec",
+			CanonicalRoot:          pkgDir,
+			Version:                SherpaPackageSelectedSourceVersion,
+			Hashes: map[string]string{
+				"archive_sha256":     identity.ArchiveSHA256,
+				"ort_archive_sha256": identity.ORTArchiveSHA256,
+				"package_digest":     SherpaPackageCompositeDigest(identity),
+			},
+		},
+		codecSource,
+	}
+
+	driver := capabilitydriver.FasterWhisperSherpaDriver{}
+	wavBytes := makeCanonicalMono16kWAVForEngineTest(t, make([]float32, 4*16000))
+	buildPlan := func(encPath string) *capabilitydriver.SpeechTranscribeInvocationPlan {
+		bindings := []capabilitydriver.InvocationExactBinding{
+			makeFileBinding(capabilitydriver.Qwen3ASRModelRequirementID, "whisper-model", whisperFile),
+			makeFileBinding(capabilitydriver.FasterWhisperVADRequirementID, "vad-model", vadFile),
+			makeFileBinding(capabilitydriver.SpeechSegmenterSlot, "pyannote-model", segFile),
+			makeFileBinding(capabilitydriver.SpeechSpeakerEncoderSlot, "speaker-encoder", encPath),
+		}
+		plan, err := driver.PlanSpeechTranscribeInvocation(capabilitydriver.SpeechTranscribeInvocationInput{
+			ExactBindings:     bindings,
+			DependencySources: depSources,
+			Request:           &runtimev1.SpeechTranscribeScenarioSpec{MimeType: "audio/wav", Diarization: proto.Bool(true)},
+			AudioBytes:        wavBytes,
+			MIMEType:          "audio/wav",
+		})
+		if err != nil {
+			t.Fatalf("PlanSpeechTranscribeInvocation: %v", err)
+		}
+		return plan
+	}
+
+	host := NewSpeechExecutionHost(&stubSpeechMaterializer{endpoint: whisperServer.URL}, 8330, 30*time.Second)
+	host.SetSherpaDiarization(t.TempDir(), sherpaworker.NewClient(sherpaworker.ClientConfig{
+		ExecutablePath:    exe,
+		CommandArgsPrefix: []string{"-test.run=^TestEngineSherpaWorkerHelperProcess$", "--"},
+		ExtraEnv: []string{
+			"NIMI_ENGINE_SHERPA_HELPER=1",
+			"NIMI_ENGINE_SHERPA_CRASH_MODEL=" + crashEncFile,
+		},
+		StartupTimeout: 10 * time.Second,
+	}))
+	defer func() { _ = host.stopResidentProcesses() }()
+
+	// 1. Crashing Stage 1 Sherpa worker fails honestly without poisoning SpeechExecutionHost.
+	if _, err := host.ExecuteSpeechTranscription(context.Background(), buildPlan(crashEncFile), nil); localexecution.FailureKindOf(err) != localexecution.FailureProcessCrash {
+		t.Fatalf("crash diarization kind = %q (%v), want process_crash", localexecution.FailureKindOf(err), err)
+	}
+
+	// 2. Subsequent call self-heals on a fresh Sherpa worker and produces full diarized transcript.
+	res, err := host.ExecuteSpeechTranscription(context.Background(), buildPlan(okEncFile), nil)
+	if err != nil {
+		t.Fatalf("recovery diarization after crash failed: %v", err)
+	}
+	if res.Transcript.GetDiarization() == nil || len(res.Transcript.GetDiarization().GetIntervals()) != 2 {
+		t.Fatalf("unexpected recovered diarization result: %+v", res.Transcript)
 	}
 }

@@ -358,22 +358,51 @@ func TestClientSubprocessIsolationResidencyAndCancelKill(t *testing.T) {
 	_ = io.Discard
 }
 
-func TestClientPoisonedFailsClosed(t *testing.T) {
-	client := NewClient(ClientConfig{ExecutablePath: filepath.Join(t.TempDir(), "nonexistent.exe")})
-	client.mu.Lock()
-	client.poisoned = errors.New("unconfirmed worker termination")
-	client.mu.Unlock()
-	if client.Poisoned() == nil {
-		t.Fatal("expected Poisoned() to report poison error")
+func TestClientSelfHealsAfterForcedTerminationTimeout(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	if _, err := client.Ping(context.Background(), dir); KindOf(err) != ErrorKindProcessCrash {
-		t.Fatalf("Ping on poisoned client: got kind=%q err=%v, want process_crash", KindOf(err), err)
+	pcmPath := writeTestRawPCM(t, dir, "sample.pcm", make([]float32, 16000))
+	fastModel := filepath.Join(dir, "fast.onnx")
+	if err := os.WriteFile(fastModel, []byte("stub"), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := client.Embed(context.Background(), dir, EmbedRequest{}); KindOf(err) != ErrorKindProcessCrash {
-		t.Fatalf("Embed on poisoned client: got kind=%q err=%v, want process_crash", KindOf(err), err)
+
+	client := NewClient(ClientConfig{
+		ExecutablePath:    exe,
+		CommandArgsPrefix: []string{"-test.run=^TestSherpaWorkerHelperProcess$", "--"},
+		ExtraEnv:          []string{"NIMI_SHERPA_TEST_HELPER=1"},
+		StartupTimeout:    10 * time.Second,
+	})
+	defer func() { _ = client.Close() }()
+
+	// Inject a stuck process whose waitDone never closes before forceKillWaitTimeout.
+	// Close must fail honestly for this operation, clear c.proc, and NOT permanently poison Client.
+	client.forceKillWaitTimeout = 30 * time.Millisecond
+	client.proc = &workerProcess{
+		packageDir: dir,
+		guard:      &workerProcessGuard{},
+		waitDone:   make(chan struct{}),
 	}
-	if _, err := client.Diarize(context.Background(), dir, DiarizeRequest{}); KindOf(err) != ErrorKindProcessCrash {
-		t.Fatalf("Diarize on poisoned client: got kind=%q err=%v, want process_crash", KindOf(err), err)
+	if err := client.Close(); KindOf(err) != ErrorKindProcessCrash {
+		t.Fatalf("Close on unconfirmed stop: got kind=%q err=%v, want process_crash", KindOf(err), err)
+	}
+	client.forceKillWaitTimeout = 5 * time.Second
+
+	// Next call must self-heal by spawning a fresh resident worker cleanly.
+	info, err := client.Ping(context.Background(), dir)
+	if err != nil {
+		t.Fatalf("Ping after forced-stop timeout failed to self-heal: %v", err)
+	}
+	if info.SherpaVersion != PackageVersion {
+		t.Fatalf("Ping version = %q, want %q", info.SherpaVersion, PackageVersion)
+	}
+	vec, err := client.Embed(context.Background(), dir, EmbedRequest{
+		ModelPath: fastModel, ExpectedDim: 3, PCMPath: pcmPath, RawPCM: true, SampleRate: 16000, SampleCount: 16000,
+	})
+	if err != nil || len(vec) != 3 {
+		t.Fatalf("Embed after self-heal recovery failed: vec=%v err=%v", vec, err)
 	}
 }

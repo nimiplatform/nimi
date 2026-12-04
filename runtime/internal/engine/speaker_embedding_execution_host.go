@@ -20,10 +20,9 @@ import (
 // @nimi-authority: rule.nimi.runtime.speaker-representation.sherpa-speaker-encoder
 type SpeakerEmbeddingExecutionHost struct {
 	residentModelAssets
-	manager  *Manager
-	worker   *sherpaworker.Client
-	lease    speechExecutionLease
-	poisoned error
+	manager *Manager
+	worker  *sherpaworker.Client
+	lease   speechExecutionLease
 }
 
 // NewSpeakerEmbeddingExecutionHost creates the Runtime-native Sherpa-ONNX
@@ -55,9 +54,6 @@ func (host *SpeakerEmbeddingExecutionHost) ExecuteSpeakerEmbedding(ctx context.C
 		return nil, err
 	}
 	defer func() { release(); host.residentModelAssets.notifyIdle() }()
-	if host.poisoned != nil {
-		return nil, executionFailure(localexecution.FailureProcessCrash, host.poisoned)
-	}
 	if err := ctx.Err(); err != nil {
 		return nil, executionFailure(localexecution.FailureCanceled, err)
 	}
@@ -124,9 +120,6 @@ func (host *SpeakerEmbeddingExecutionHost) ExecuteSpeakerEmbedding(ctx context.C
 		NumThreads:  1,
 	})
 	if err != nil {
-		if poisonErr := host.worker.Poisoned(); poisonErr != nil {
-			host.poisoned = fmt.Errorf("native sherpa speaker worker failed to exit cleanly: %w", poisonErr)
-		}
 		return nil, mapSherpaWorkerError(ctx, err)
 	}
 	if len(vector) != plan.Dimension {
@@ -152,8 +145,7 @@ func (host *SpeakerEmbeddingExecutionHost) stop() error {
 		return nil
 	}
 	if err := host.worker.Close(); err != nil {
-		host.poisoned = fmt.Errorf("stop native sherpa speaker worker before releasing its lease: %w", err)
-		return executionFailure(localexecution.FailureProcessCrash, host.poisoned)
+		return executionFailure(localexecution.FailureProcessCrash, fmt.Errorf("stop native sherpa speaker worker before releasing its lease: %w", err))
 	}
 	return nil
 }
@@ -172,7 +164,7 @@ func verifyCapturedSherpaPackage(packageRoot, packageVersion, archiveSHA256, pac
 	if !strings.EqualFold(strings.TrimSpace(packageDigest), SherpaPackageCompositeDigest(identity)) {
 		return fmt.Errorf("captured sherpa-onnx package composite digest mismatch")
 	}
-	if err := VerifySherpaONNXPackageRoot(packageRoot); err != nil {
+	if err := VerifySherpaONNXPackageRootFast(packageRoot); err != nil {
 		return fmt.Errorf("verify captured sherpa-onnx package: %w", err)
 	}
 	return nil

@@ -43,13 +43,35 @@ func TestSherpaPackagePublicBoundaryAndIdentity(t *testing.T) {
 	if cfg.Kind != EngineSherpaONNX || cfg.Version != SherpaPackageVersion {
 		t.Fatalf("resolved config = %+v, want kind=%s version=%s", cfg, EngineSherpaONNX, SherpaPackageVersion)
 	}
-	identity, err := SherpaPackageForPlatform("windows/amd64")
+
+	winIdentity, err := SherpaPackageForPlatform("windows/amd64")
 	if err != nil {
 		t.Fatalf("SherpaPackageForPlatform(windows/amd64): %v", err)
 	}
-	if identity.PairedORTVersion != "1.31.0" || identity.PrimaryLibraryName != "sherpa-onnx-c-api.dll" {
-		t.Fatalf("unexpected identity: %+v", identity)
+	if winIdentity.PairedORTVersion != "1.31.0" || winIdentity.PrimaryLibraryName != "sherpa-onnx-c-api.dll" || winIdentity.PairedORTName != "onnxruntime.dll" {
+		t.Fatalf("unexpected windows/amd64 identity: %+v", winIdentity)
 	}
+	if len(winIdentity.PinnedFileBytes) != len(winIdentity.AdmittedFiles) {
+		t.Fatalf("windows/amd64 PinnedFileBytes count = %d, want %d", len(winIdentity.PinnedFileBytes), len(winIdentity.AdmittedFiles))
+	}
+
+	macIdentity, err := SherpaPackageForPlatform("darwin/arm64")
+	if err != nil {
+		t.Fatalf("SherpaPackageForPlatform(darwin/arm64): %v", err)
+	}
+	if macIdentity.PairedORTVersion != "1.31.0" || macIdentity.PrimaryLibraryName != "libsherpa-onnx-c-api.dylib" || macIdentity.PairedORTName != "libonnxruntime.dylib" {
+		t.Fatalf("unexpected darwin/arm64 identity: %+v", macIdentity)
+	}
+	if macIdentity.ORTArchiveSHA256 != ONNXRuntimeDarwinArchiveSHA256 || macIdentity.PinnedFileSHA256[macIdentity.PairedORTName] != ONNXRuntimeDarwinLibrarySHA256 {
+		t.Fatalf("darwin/arm64 paired ORT identity drifted from pinned ORT wheel: %+v", macIdentity)
+	}
+	if len(macIdentity.PinnedFileBytes) != len(macIdentity.AdmittedFiles) {
+		t.Fatalf("darwin/arm64 PinnedFileBytes count = %d, want %d", len(macIdentity.PinnedFileBytes), len(macIdentity.AdmittedFiles))
+	}
+	if SherpaPackageCompositeDigest(winIdentity) == SherpaPackageCompositeDigest(macIdentity) {
+		t.Fatal("windows/amd64 and darwin/arm64 composite digests must be distinct")
+	}
+
 	if _, err := SherpaPackageForPlatform("linux/amd64"); err == nil {
 		t.Fatal("expected unsupported error for linux/amd64")
 	}
@@ -59,9 +81,104 @@ func TestSherpaPackagePublicBoundaryAndIdentity(t *testing.T) {
 	}
 }
 
+func TestSherpaPackageHotPathFastStatVsStrongBoundaryVerification(t *testing.T) {
+	platform := runtime.GOOS + "/" + runtime.GOARCH
+	identity, err := SherpaPackageForPlatform(platform)
+	if err != nil {
+		t.Skipf("sherpa-onnx package unsupported on %s", platform)
+	}
+
+	// Build a synthetic package directory whose files have the exact pinned byte sizes
+	// (but synthetic contents, not matching pinned SHA-256).
+	root := t.TempDir()
+	baseDir := filepath.Join(root, "environments")
+	pkgDir := engineVersionDir(baseDir, EngineSherpaONNX, SherpaPackageVersion)
+	if err := os.MkdirAll(pkgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range identity.AdmittedFiles {
+		size := identity.PinnedFileBytes[name]
+		f, err := os.Create(filepath.Join(pkgDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Truncate(size); err != nil {
+			_ = f.Close()
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	reg, err := NewRegistry(baseDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	primaryPath := filepath.Join(pkgDir, identity.PrimaryLibraryName)
+	if err := reg.Put(&RegistryEntry{
+		Engine:           EngineSherpaONNX,
+		Version:          SherpaPackageVersion,
+		BinaryPath:       primaryPath,
+		SHA256:           identity.ArchiveSHA256,
+		BinarySHA256:     identity.PinnedFileSHA256[identity.PrimaryLibraryName],
+		SherpaFileSHA256: identity.PinnedFileSHA256,
+		Platform:         identity.Platform,
+		AssetName:        identity.AssetName,
+		AcceleratorPlane: identity.AcceleratorPlane,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mgr := &Manager{baseDir: baseDir, registry: reg}
+
+	// Hot path (RequireEngineBinaryDependency & VerifySherpaONNXPackageRootFast) uses fast
+	// stat/identity checks without re-hashing all 6 files on every inference call.
+	if err := VerifySherpaONNXPackageRootFast(pkgDir); err != nil {
+		t.Fatalf("VerifySherpaONNXPackageRootFast: %v", err)
+	}
+	if _, err := mgr.RequireEngineBinaryDependency(context.Background(), DefaultSherpaONNXConfig()); err != nil {
+		t.Fatalf("RequireEngineBinaryDependency (hot path): %v", err)
+	}
+
+	// Strong verification boundaries (VerifySherpaONNXPackageRoot & CheckSync) MUST still
+	// hash all files and catch same-size content tamper.
+	if err := VerifySherpaONNXPackageRoot(pkgDir); err == nil {
+		t.Fatal("VerifySherpaONNXPackageRoot must fail on synthetic content via strong SHA-256")
+	}
+	if _, err := mgr.checkSyncSherpaONNXRelease(reg.Get(EngineSherpaONNX, SherpaPackageVersion)); err == nil {
+		t.Fatal("checkSyncSherpaONNXRelease must fail on synthetic content via strong SHA-256")
+	}
+
+	// Stray file must fail fast hot-path check too.
+	stray := filepath.Join(pkgDir, "unexpected.dylib")
+	if err := os.WriteFile(stray, []byte("stray"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifySherpaONNXPackageRootFast(pkgDir); err == nil {
+		t.Fatal("VerifySherpaONNXPackageRootFast must reject stray unadmitted file")
+	}
+	if err := os.Remove(stray); err != nil {
+		t.Fatal(err)
+	}
+
+	// Size-altering tamper must fail fast hot-path check too.
+	ortPath := filepath.Join(pkgDir, identity.PairedORTName)
+	if err := os.WriteFile(ortPath, []byte("tampered"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifySherpaONNXPackageRootFast(pkgDir); err == nil {
+		t.Fatal("VerifySherpaONNXPackageRootFast must reject size-tampered paired ORT library")
+	}
+	if _, err := mgr.RequireEngineBinaryDependency(context.Background(), DefaultSherpaONNXConfig()); err == nil {
+		t.Fatal("RequireEngineBinaryDependency must reject size-tampered paired ORT library")
+	}
+}
+
 func TestSherpaPackagePromoteVerifyCheckSyncAndTamper(t *testing.T) {
-	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
-		t.Skip("sherpa-onnx package is admitted only on windows/amd64")
+	platform := runtime.GOOS + "/" + runtime.GOARCH
+	identity, err := SherpaPackageForPlatform(platform)
+	if err != nil {
+		t.Skipf("sherpa-onnx package unsupported on %s", platform)
 	}
 	sherpaTarBz2, ortWhl := testSherpaUpstreamPaths(t)
 
@@ -72,8 +189,8 @@ func TestSherpaPackagePromoteVerifyCheckSyncAndTamper(t *testing.T) {
 	if err := os.MkdirAll(archivesDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	copyTestFile(t, sherpaTarBz2, filepath.Join(archivesDir, SherpaPackageArchiveSHA256))
-	copyTestFile(t, ortWhl, filepath.Join(archivesDir, SherpaPairedORTArchiveSHA256))
+	copyTestFile(t, sherpaTarBz2, filepath.Join(archivesDir, identity.ArchiveSHA256))
+	copyTestFile(t, ortWhl, filepath.Join(archivesDir, identity.ORTArchiveSHA256))
 
 	mgr, err := NewManager(slog.New(slog.NewTextHandler(io.Discard, nil)), ManagedRoots{
 		Environments: envDir,
@@ -96,12 +213,15 @@ func TestSherpaPackagePromoteVerifyCheckSyncAndTamper(t *testing.T) {
 	if status.Engine != string(EngineSherpaONNX) || status.Version != SherpaPackageVersion {
 		t.Fatalf("unexpected status: %+v", status)
 	}
-	if !strings.EqualFold(status.SHA256, SherpaPackageArchiveSHA256) {
-		t.Fatalf("status SHA256 = %q, want %q", status.SHA256, SherpaPackageArchiveSHA256)
+	if !strings.EqualFold(status.SHA256, identity.ArchiveSHA256) {
+		t.Fatalf("status SHA256 = %q, want %q", status.SHA256, identity.ArchiveSHA256)
 	}
 	pkgRoot := filepath.Dir(status.BinaryPath)
 	if err := VerifySherpaONNXPackageRoot(pkgRoot); err != nil {
 		t.Fatalf("VerifySherpaONNXPackageRoot: %v", err)
+	}
+	if err := VerifySherpaONNXPackageRootFast(pkgRoot); err != nil {
+		t.Fatalf("VerifySherpaONNXPackageRootFast: %v", err)
 	}
 	if err := adapter.VerifyEngineBinaryDependency("sherpa-onnx", SherpaPackageVersion, status.BinaryPath); err != nil {
 		t.Fatalf("VerifyEngineBinaryDependency: %v", err)
@@ -115,8 +235,8 @@ func TestSherpaPackagePromoteVerifyCheckSyncAndTamper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != len(sherpaWin64AdmittedFiles) {
-		t.Fatalf("promoted entry count = %d, want %d", len(entries), len(sherpaWin64AdmittedFiles))
+	if len(entries) != len(identity.AdmittedFiles) {
+		t.Fatalf("promoted entry count = %d, want %d", len(entries), len(identity.AdmittedFiles))
 	}
 
 	// Verify CheckSync claims sherpa-onnx and reports available.
@@ -145,37 +265,42 @@ func TestSherpaPackagePromoteVerifyCheckSyncAndTamper(t *testing.T) {
 	if err := VerifySherpaONNXPackageRoot(pkgRoot); err == nil {
 		t.Fatal("expected stray unadmitted file to fail VerifySherpaONNXPackageRoot")
 	}
+	if err := VerifySherpaONNXPackageRootFast(pkgRoot); err == nil {
+		t.Fatal("expected stray unadmitted file to fail VerifySherpaONNXPackageRootFast")
+	}
 	if err := os.Remove(stray); err != nil {
 		t.Fatal(err)
 	}
 
-	// Tampering with isolated paired onnxruntime.dll must fail closed everywhere.
-	ortPath := filepath.Join(pkgRoot, SherpaPackagePairedORTLibraryName)
+	// Tampering with isolated paired ORT library must fail closed everywhere.
+	ortPath := filepath.Join(pkgRoot, identity.PairedORTName)
 	if err := os.WriteFile(ortPath, []byte("tampered"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := VerifySherpaONNXPackageRoot(pkgRoot); err == nil {
-		t.Fatal("expected tampered onnxruntime.dll to fail VerifySherpaONNXPackageRoot")
+		t.Fatal("expected tampered paired ORT library to fail VerifySherpaONNXPackageRoot")
 	}
 	if _, err := mgr.RequireEngineBinaryDependency(context.Background(), DefaultSherpaONNXConfig()); err == nil {
-		t.Fatal("expected tampered onnxruntime.dll to fail RequireEngineBinaryDependency")
+		t.Fatal("expected tampered paired ORT library to fail RequireEngineBinaryDependency")
 	}
 }
 
 func TestSherpaPackageCheckSyncRetiredVersion(t *testing.T) {
-	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
-		t.Skip("sherpa-onnx package is admitted only on windows/amd64")
+	platform := runtime.GOOS + "/" + runtime.GOARCH
+	identity, err := SherpaPackageForPlatform(platform)
+	if err != nil {
+		t.Skipf("sherpa-onnx package unsupported on %s", platform)
 	}
 	root := t.TempDir()
-	primaryPath := filepath.Join(root, SherpaPackagePrimaryLibraryName)
-	ortPath := filepath.Join(root, SherpaPackagePairedORTLibraryName)
+	primaryPath := filepath.Join(root, identity.PrimaryLibraryName)
+	ortPath := filepath.Join(root, identity.PairedORTName)
 	if err := os.WriteFile(primaryPath, []byte("old-sherpa"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(ortPath, []byte("old-ort"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	digests, err := sherpaPackageFilesSHA256(root, []string{SherpaPackagePrimaryLibraryName, SherpaPackagePairedORTLibraryName})
+	digests, err := sherpaPackageFilesSHA256(root, []string{identity.PrimaryLibraryName, identity.PairedORTName})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,10 +309,10 @@ func TestSherpaPackageCheckSyncRetiredVersion(t *testing.T) {
 		Version:          "1.13.0",
 		BinaryPath:       primaryPath,
 		SHA256:           strings.Repeat("a", 64),
-		BinarySHA256:     digests[SherpaPackagePrimaryLibraryName],
+		BinarySHA256:     digests[identity.PrimaryLibraryName],
 		SherpaFileSHA256: digests,
-		Platform:         "windows/amd64",
-		AssetName:        "sherpa-onnx-v1.13.0-win-x64.tar.bz2",
+		Platform:         identity.Platform,
+		AssetName:        "sherpa-onnx-v1.13.0-retired.tar.bz2",
 		AcceleratorPlane: "cpu",
 	}
 	mgr := &Manager{}
@@ -198,8 +323,10 @@ func TestSherpaPackageCheckSyncRetiredVersion(t *testing.T) {
 }
 
 func TestSherpaPackageRetirePrivateNativeVersion(t *testing.T) {
-	if runtime.GOOS != "windows" || runtime.GOARCH != "amd64" {
-		t.Skip("sherpa-onnx package is admitted only on windows/amd64")
+	platform := runtime.GOOS + "/" + runtime.GOARCH
+	identity, err := SherpaPackageForPlatform(platform)
+	if err != nil {
+		t.Skipf("sherpa-onnx package unsupported on %s", platform)
 	}
 	root := t.TempDir()
 	baseDir := filepath.Join(root, "environments")
@@ -209,7 +336,7 @@ func TestSherpaPackageRetirePrivateNativeVersion(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, SherpaPackagePrimaryLibraryName), []byte("stub"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, identity.PrimaryLibraryName), []byte("stub"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -221,8 +348,8 @@ func TestSherpaPackageRetirePrivateNativeVersion(t *testing.T) {
 		if err := reg.Put(&RegistryEntry{
 			Engine:     EngineSherpaONNX,
 			Version:    ver,
-			BinaryPath: filepath.Join(engineVersionDir(baseDir, EngineSherpaONNX, ver), SherpaPackagePrimaryLibraryName),
-			Platform:   "windows/amd64",
+			BinaryPath: filepath.Join(engineVersionDir(baseDir, EngineSherpaONNX, ver), identity.PrimaryLibraryName),
+			Platform:   identity.Platform,
 		}); err != nil {
 			t.Fatal(err)
 		}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -105,12 +106,16 @@ func TestSpeakerEmbeddingNativePlanRequiresSherpaPackageAndMediaCodec(t *testing
 		Hashes: map[string]string{"archive_sha256": hash, "ort_archive_sha256": hash, "package_digest": hash},
 	}
 	codecRoot := filepath.Join(root, "codec")
+	ffmpegRel, ffprobeRel := "bin/ffmpeg", "bin/ffprobe"
+	if runtime.GOOS == "windows" {
+		ffmpegRel, ffprobeRel = "bin/ffmpeg.exe", "bin/ffprobe.exe"
+	}
 	codec := InvocationExactDependencySource{
 		DependencyFamily: MediaCodecDependencyFamily, DependencyID: MediaCodecDependencyID,
 		ConsumerScope: MediaCodecConsumerScope, SelectedSourceRecordID: "codec-rec",
 		CanonicalRoot: codecRoot, Version: "9.0.2-gyan",
-		VerifiedArtifacts: []string{filepath.Join(codecRoot, "bin", "ffmpeg.exe"), filepath.Join(codecRoot, "bin", "ffprobe.exe")},
-		Hashes:            map[string]string{"bin/ffmpeg.exe": hash, "bin/ffprobe.exe": hash},
+		VerifiedArtifacts: []string{filepath.Join(codecRoot, filepath.FromSlash(ffmpegRel)), filepath.Join(codecRoot, filepath.FromSlash(ffprobeRel))},
+		Hashes:            map[string]string{ffmpegRel: hash, ffprobeRel: hash},
 	}
 	if _, err := driver.PlanSpeakerEmbeddingInvocation(base); err == nil {
 		t.Fatal("missing dependency sources accepted")
@@ -131,7 +136,7 @@ func TestSpeakerEmbeddingNativePlanRequiresSherpaPackageAndMediaCodec(t *testing
 		t.Fatalf("PlanSpeakerEmbeddingInvocation: %v", err)
 	}
 	if plan.PackageRoot != sherpa.CanonicalRoot || plan.PackageDigest != hash || plan.PreprocessingID != SherpaSpeakerEmbedPreprocessingID ||
-		plan.MediaCodec == nil || plan.MediaCodec.FFmpegPath != filepath.Join(codecRoot, "bin", "ffmpeg.exe") || plan.MediaCodec.FFmpegSHA256 != hash {
+		plan.MediaCodec == nil || plan.MediaCodec.FFmpegPath != filepath.Join(codecRoot, filepath.FromSlash(ffmpegRel)) || plan.MediaCodec.FFmpegSHA256 != hash {
 		t.Fatalf("unexpected speaker plan: %+v", plan)
 	}
 }

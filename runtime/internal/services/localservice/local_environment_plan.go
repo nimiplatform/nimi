@@ -196,12 +196,12 @@ func localEnvironmentTargetForDriver(driver capabilitydriver.Driver, host localE
 	case capabilitydriver.FasterWhisperDriver:
 		return "local-speech", "speech.faster-whisper.python", true
 	case capabilitydriver.FasterWhisperSherpaDriver:
-		if strings.EqualFold(host.OS, "windows") && strings.EqualFold(host.Arch, "amd64") {
+		if _, err := engine.SherpaPackageForPlatform(localEnvironmentPlatformTuple(host)); err == nil {
 			return sherpaSpeechDiarizedPackID, sherpaWhisperDiarizationCPUConsumerID, true
 		}
 		return "", "", false
 	case capabilitydriver.SherpaSpeakerEmbedDriver:
-		if strings.EqualFold(host.OS, "windows") && strings.EqualFold(host.Arch, "amd64") {
+		if _, err := engine.SherpaPackageForPlatform(localEnvironmentPlatformTuple(host)); err == nil {
 			return sherpaSpeakerEmbedPackID, sherpaSpeakerEmbedCPUConsumerID, true
 		}
 		return "", "", false
