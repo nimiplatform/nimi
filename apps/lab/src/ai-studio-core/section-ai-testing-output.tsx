@@ -367,19 +367,118 @@ export function SpeechAlignmentResultView({ alignment }: { readonly alignment: N
   </section>;
 }
 
+const MAX_JSON_ARTIFACT_PREVIEW_BYTES = 64 * 1024;
+
+function JsonArtifactPreview({
+  artifact,
+  summaryMessage,
+}: {
+  artifact: StudioArtifactPreviewSource;
+  summaryMessage?: string;
+}) {
+  const { translate: t, sdk: { assets } } = useAIStudioHost();
+  const relativePath = artifact.relativePath ?? '';
+  const sha256 = artifact.sha256;
+  const sizeBytes = artifact.sizeBytes;
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<
+    | { readonly status: 'loading' }
+    | { readonly status: 'ready'; readonly text: string; readonly truncated: boolean }
+    | { readonly status: 'error' }
+  >({ status: 'loading' });
+
+  useEffect(() => {
+    if (!relativePath) {
+      setState({ status: 'error' });
+      return undefined;
+    }
+    let active = true;
+    setState({ status: 'loading' });
+    void (async () => {
+      const read = await assets.read({ relativePath });
+      const iterator = read.body[Symbol.asyncIterator]();
+      try {
+        if (
+          (sha256 !== undefined && read.asset.sha256 !== sha256)
+          || (sizeBytes !== undefined && read.asset.sizeBytes !== sizeBytes)
+        ) {
+          throw new Error('Saved JSON artifact no longer matches its record');
+        }
+        const decoder = new TextDecoder('utf-8', { fatal: false });
+        let collected = 0;
+        let truncated = false;
+        let text = '';
+        for (;;) {
+          if (!active) break;
+          const next = await iterator.next();
+          if (next.done || !active) break;
+          const remaining = MAX_JSON_ARTIFACT_PREVIEW_BYTES - collected;
+          if (remaining <= 0) {
+            truncated = true;
+            break;
+          }
+          const slice = next.value.byteLength > remaining ? next.value.subarray(0, remaining) : next.value;
+          text += decoder.decode(slice, { stream: true });
+          collected += slice.byteLength;
+          if (next.value.byteLength > remaining) {
+            truncated = true;
+            break;
+          }
+        }
+        text += decoder.decode();
+        if (read.asset.sizeBytes > collected) truncated = true;
+        if (active) setState({ status: 'ready', text, truncated });
+      } finally {
+        await iterator.return?.().catch(() => undefined);
+      }
+    })().catch(() => {
+      if (active) setState({ status: 'error' });
+    });
+    return () => { active = false; };
+  }, [assets, relativePath, sha256, sizeBytes, attempt]);
+
+  return (
+    <div className="studio-result__rich">
+      {summaryMessage ? <p className="studio-result__plain">{summaryMessage}</p> : null}
+      {state.status === 'loading' ? <p role="status">{t('Common.loading')}</p> : null}
+      {state.status === 'error' ? (
+        <div role="alert">
+          <p>{t('StudioShell.mediaPreviewFailed')}</p>
+          <Button size="sm" tone="secondary" onClick={() => setAttempt((value) => value + 1)}>{t('Common.retry')}</Button>
+        </div>
+      ) : null}
+      {state.status === 'ready' ? (
+        <>
+          <pre className="studio-diag__json">{state.text}</pre>
+          {state.truncated ? <p className="studio-result__hint">{t('StudioShell.mediaMetadataDownloadHint')}</p> : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 export function ArtifactMediaResult({
   artifact,
   fallbackLabel,
   mediaLabel,
+  summaryMessage,
 }: {
   artifact?: StudioArtifactPreviewSource;
   fallbackLabel: string;
   mediaLabel?: string;
+  summaryMessage?: string;
 }) {
   const { translate: t } = useAIStudioHost();
   const branch = studioArtifactRenderBranch(artifact);
   if (branch === 'image' || branch === 'audio' || branch === 'video') {
     return <ArtifactMediaPreview artifact={artifact} fallbackLabel={fallbackLabel} mediaLabel={mediaLabel} />;
+  }
+  if (
+    artifact?.previewSource === 'managed-asset'
+    && artifact.relativePath?.trim()
+    && artifact.mediaType?.trim().toLowerCase() === 'application/json'
+  ) {
+    return <JsonArtifactPreview artifact={artifact} summaryMessage={summaryMessage} />;
   }
   return (
     <div className="studio-result__media-unavailable">

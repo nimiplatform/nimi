@@ -235,7 +235,7 @@ function TextStudioHistoryRecordResult({
           <AlertTriangle size={15} aria-hidden="true" />
           <span>{studioNonSuccessReasonTitle(snapshot.reason, t, record.capabilityId)}</span>
         </div>
-        <p>{studioNonSuccessReasonUserMessage(snapshot.reason, t, record.capabilityId, snapshot.diagnostics)}</p>
+        <p>{studioNonSuccessReasonUserMessage(snapshot.reason, t, record.capabilityId, snapshot.diagnostics, snapshot.message)}</p>
         <p className="studio-result__hint">{studioNonSuccessReasonUserAction(snapshot.reason, t, record.capabilityId, snapshot.diagnostics)}</p>
         <KnownJobNotice jobId={snapshot.jobId} />
         <details className="studio-diag">
@@ -246,7 +246,7 @@ function TextStudioHistoryRecordResult({
       </div>
     );
   } else {
-    body = <TextStudioHistorySnapshotBody snapshot={snapshot} recordId={record.id}
+    body = <TextStudioHistorySnapshotBody snapshot={snapshot} recordId={record.id} recordMessage={record.message}
       submittedParameters={record.capabilityId === 'audio.separate' ? record.runConfig?.target.params : undefined} />;
   }
   return (
@@ -303,8 +303,9 @@ function TextStudioHistoryRecordResult({
   );
 }
 
-function TextStudioHistorySnapshotBody({ snapshot, recordId, submittedParameters }: {
+function TextStudioHistorySnapshotBody({ snapshot, recordId, recordMessage, submittedParameters }: {
   snapshot: Extract<StudioRunHistoryResultSnapshot, { ok: true }>; recordId: string;
+  recordMessage?: string;
   submittedParameters?: Readonly<Record<string, unknown>>;
 }) {
   const { translate: t } = useAIStudioHost();
@@ -361,6 +362,7 @@ function TextStudioHistorySnapshotBody({ snapshot, recordId, submittedParameters
             key={artifact.relativePath}
             artifact={artifact}
             fallbackLabel={`${snapshot.jobId}:${index + 1}`}
+            summaryMessage={index === 0 ? recordMessage : undefined}
           />
         ))}
       </div>

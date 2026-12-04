@@ -47,6 +47,8 @@ const STUDIO_JOB_RECOVERY_CAPABILITY_LIST = [
   'audio.sound_effect.generate',
   'document.layout',
   'document.ocr',
+  'vision.hand_landmarks',
+  'image.normal_map',
   'image.upscale',
   'video.upscale',
   'audio.speaker.embed',

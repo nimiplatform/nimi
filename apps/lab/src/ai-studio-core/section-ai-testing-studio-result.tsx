@@ -55,6 +55,7 @@ function ReadyBody({ result }: { result: StudioCapabilityRunResult & { ok: true 
             key={artifact.relativePath}
             artifact={artifact}
             fallbackLabel={`${output.jobId}:${index + 1}`}
+            summaryMessage={index === 0 ? result.message : undefined}
           />
         ))}
       </div>

@@ -18,7 +18,19 @@ import {
   type LabMediaFile,
   type LabVideoFaceSwapParameters,
 } from './face-swap.js';
-import type { DocumentPageInput } from './document-analysis.js';
+import {
+  isDocumentPageImage,
+  parseDocumentOcrLanguages,
+  type DocumentPageInput,
+} from './document-analysis.js';
+import {
+  LAB_IMAGE_ANALYSIS_MAX_BYTES,
+  LAB_IMAGE_ANALYSIS_MIME_TYPES,
+  isLabImageAnalysisSource,
+  isValidLabNormalMapStrength,
+  type LabHandLandmarksParameters,
+  type LabNormalMapParameters,
+} from './image-analysis.js';
 import type { LabTextAnnotateParameters } from './text-annotate.js';
 import { supportsLabTextExchange, type LabTextExchangeParameters } from './text-exchange.js';
 import { LabReasoningControls } from './reasoning-controls.js';
@@ -163,21 +175,102 @@ export function LabDocumentPageParameterPanel(props: StudioParameterPanelProps) 
   const { t } = useTranslation();
   const parameters = props.parameters as DocumentPageInput;
   const locked = localInputsLocked(props);
+  const ocr = props.capabilityId === 'document.ocr';
+  const languageCheck = ocr ? parseDocumentOcrLanguages(parameters.languages) : null;
   return (
     <Frame {...props} localRouteOnly>
       <MediaFilePicker
         label={t('CapabilityTests.documentPage.page')} accept="image/png,image/jpeg" file={parameters.page}
         disabled={locked} maxSizeBytes={32 * 1024 * 1024}
-        valid={file => file.sizeBytes > 0 && (file.mimeType === 'image/png' || file.mimeType === 'image/jpeg')}
+        valid={isDocumentPageImage}
         invalidMessage={t('CapabilityTests.documentPage.choose')}
-        onChange={page => props.onChange(page ? { ...parameters, page } : { ...(parameters.languages ? { languages: parameters.languages } : {}) })}
+        onChange={page => props.onChange(page ? { ...parameters, page } : { ...(parameters.languages !== undefined ? { languages: parameters.languages } : {}) })}
       />
-      {props.capabilityId === 'document.ocr' && (
+      {ocr && (
         <StudioParameterField label={t('CapabilityTests.documentPage.languages')}>
           <TextField disabled={locked} value={parameters.languages ?? ''} placeholder="eng, chi_sim"
             onChange={event => props.onChange({ ...parameters, languages: event.currentTarget.value })} />
+          <p className="text-sm opacity-70">{t('CapabilityTests.documentPage.languagesHint')}</p>
+          {languageCheck && !languageCheck.ok ? <span role="alert">{t(languageCheck.messageKey)}</span> : null}
         </StudioParameterField>
       )}
+    </Frame>
+  );
+}
+
+export function LabHandLandmarksParameterPanel(props: StudioParameterPanelProps) {
+  const { t } = useTranslation();
+  const parameters = props.parameters as LabHandLandmarksParameters;
+  const locked = localInputsLocked(props);
+  return (
+    <Frame {...props} localRouteOnly>
+      <MediaFilePicker
+        label={t('CapabilityTests.imageAnalysis.source')}
+        accept={LAB_IMAGE_ANALYSIS_MIME_TYPES.join(',')}
+        file={parameters.image}
+        disabled={locked}
+        maxSizeBytes={LAB_IMAGE_ANALYSIS_MAX_BYTES}
+        valid={isLabImageAnalysisSource}
+        invalidMessage={t('CapabilityTests.imageAnalysis.invalidImage')}
+        onChange={(image) => props.onChange(image ? { image } : {})}
+      />
+      <p className="text-sm opacity-70">{t('CapabilityTests.handLandmarks.imageHint')}</p>
+    </Frame>
+  );
+}
+
+export function LabNormalMapParameterPanel(props: StudioParameterPanelProps) {
+  const { t } = useTranslation();
+  const parameters = props.parameters as LabNormalMapParameters;
+  const locked = localInputsLocked(props);
+  const strengthValid = isValidLabNormalMapStrength(parameters.strength);
+  const update = (patch: Partial<LabNormalMapParameters>) => {
+    const next: LabNormalMapParameters = { ...parameters, ...patch };
+    if (!next.image) delete next.image;
+    if (!next.convention) delete next.convention;
+    if (next.strength === undefined) delete next.strength;
+    props.onChange(next);
+  };
+  return (
+    <Frame {...props} localRouteOnly>
+      <MediaFilePicker
+        label={t('CapabilityTests.imageAnalysis.source')}
+        accept={LAB_IMAGE_ANALYSIS_MIME_TYPES.join(',')}
+        file={parameters.image}
+        disabled={locked}
+        maxSizeBytes={LAB_IMAGE_ANALYSIS_MAX_BYTES}
+        valid={isLabImageAnalysisSource}
+        invalidMessage={t('CapabilityTests.imageAnalysis.invalidImage')}
+        onChange={(image) => update({ image })}
+      />
+      <StudioParameterField label={t('CapabilityTests.normalMap.convention')}>
+        <SelectField
+          value={parameters.convention ?? 'default'}
+          disabled={locked}
+          options={[
+            { value: 'default', label: t('CapabilityTests.normalMap.conventionDefault') },
+            { value: 'opengl', label: t('CapabilityTests.normalMap.conventionOpenGL') },
+            { value: 'directx', label: t('CapabilityTests.normalMap.conventionDirectX') },
+          ]}
+          onValueChange={(value) => update({ convention: value === 'opengl' || value === 'directx' ? value : undefined })}
+        />
+      </StudioParameterField>
+      <StudioParameterField label={t('CapabilityTests.normalMap.strength')}>
+        <TextField
+          type="number"
+          min={0.1}
+          max={2}
+          step={0.1}
+          value={parameters.strength ?? ''}
+          placeholder="1"
+          disabled={locked}
+          onChange={(event) => update({
+            strength: event.currentTarget.value === '' ? undefined : Number(event.currentTarget.value),
+          })}
+        />
+        {!strengthValid ? <span role="alert">{t('CapabilityTests.normalMap.invalidStrength')}</span> : null}
+      </StudioParameterField>
+      <p className="text-sm opacity-70">{t('CapabilityTests.normalMap.imageHint')}</p>
     </Frame>
   );
 }

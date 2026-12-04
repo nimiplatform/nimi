@@ -7,6 +7,8 @@ export type LabCapabilityTestId =
   | 'document.layout'
   | 'document.ocr'
   | 'text.rerank'
+  | 'vision.hand_landmarks'
+  | 'image.normal_map'
   | 'app.assets'
   | 'audio.speaker.embed'
   | 'text.annotate'
@@ -142,11 +144,25 @@ export const labTextRerankDescriptor = Object.freeze({
   surface: 'sdk.localApp.ai.scenario.execute:text-rerank', execution: 'runtime-sdk', capabilityContract: 'text.rerank',
 } as const);
 
+export const labHandLandmarksDescriptor = Object.freeze({
+  id: 'vision.hand_landmarks', label: 'Hand landmarks', labelKey: 'CapabilityTests.handLandmarks.label', group: 'media', section: 'image',
+  summary: 'Locate wrists and finger joints in a still image.', summaryKey: 'CapabilityTests.handLandmarks.summary',
+  surface: 'sdk.localApp.ai.scenarioJobs.submit:vision-hand-landmarks', execution: 'runtime-sdk', capabilityContract: 'vision.hand_landmarks',
+} as const);
+
+export const labNormalMapDescriptor = Object.freeze({
+  id: 'image.normal_map', label: 'Material normal map', labelKey: 'CapabilityTests.normalMap.label', group: 'media', section: 'image',
+  summary: 'Generate a material normal map from a texture photograph.', summaryKey: 'CapabilityTests.normalMap.summary',
+  surface: 'sdk.localApp.ai.scenarioJobs.submit:image-normal-map', execution: 'runtime-sdk', capabilityContract: 'image.normal_map',
+} as const);
+
 export const labCapabilityTestDescriptors = Object.freeze([
   labSoundEffectDescriptor,
   labDocumentLayoutDescriptor,
   labDocumentOcrDescriptor,
   labTextRerankDescriptor,
+  labHandLandmarksDescriptor,
+  labNormalMapDescriptor,
   labAppFilesDescriptor,
   labSpeakerEmbeddingDescriptor,
   labTextAnnotateDescriptor,
@@ -165,7 +181,7 @@ export const labCapabilityTestDescriptors = Object.freeze([
 // annotation, speaker representation, both face swap Jobs and the video Session refuse a Cloud intent
 // with AI_ROUTE_UNSUPPORTED. AI Realtime is not listed; its Local refusal is a
 // missing driver that Runtime reports when a Session opens.
-const labLocalRouteOnlyTestIds: ReadonlySet<string> = new Set<LabCapabilityTestId>(['document.layout', 'document.ocr', 'audio.speaker.embed', 'text.annotate', 'image.face_swap', 'video.face_swap', 'image.upscale', 'video.upscale']);
+const labLocalRouteOnlyTestIds: ReadonlySet<string> = new Set<LabCapabilityTestId>(['document.layout', 'document.ocr', 'vision.hand_landmarks', 'image.normal_map', 'audio.speaker.embed', 'text.annotate', 'image.face_swap', 'video.face_swap', 'image.upscale', 'video.upscale']);
 
 export function isLabLocalRouteOnlyCapability(capabilityId: string): boolean {
   return labLocalRouteOnlyTestIds.has(capabilityId);

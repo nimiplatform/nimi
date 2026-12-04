@@ -10,11 +10,47 @@ import { observeLabScenarioJob } from './lab-scenario-job.js';
 
 export type DocumentPageInput = { page?: LabMediaFile; languages?: string };
 
+const DOCUMENT_PAGE_MAX_BYTES = 32 * 1024 * 1024;
+const DOCUMENT_OCR_LANGUAGE_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,31}$/u;
+
+export function isDocumentPageImage(file: LabMediaFile): boolean {
+  return (file.mimeType === 'image/png' || file.mimeType === 'image/jpeg')
+    && file.bytes instanceof Uint8Array
+    && file.bytes.byteLength > 0
+    && file.bytes.byteLength === file.sizeBytes
+    && file.sizeBytes <= DOCUMENT_PAGE_MAX_BYTES;
+}
+
+export function parseDocumentOcrLanguages(raw?: string):
+  | { readonly ok: true; readonly languages: readonly string[] }
+  | { readonly ok: false; readonly messageKey: 'CapabilityTests.documentPage.languagesRequired' | 'CapabilityTests.documentPage.languagesInvalid' } {
+  const languages = (raw ?? '').trim().split(/[\s,]+/u).filter(Boolean);
+  if (languages.length === 0) {
+    return { ok: false, messageKey: 'CapabilityTests.documentPage.languagesRequired' };
+  }
+  if (
+    languages.length > 8
+    || languages.some((code) => !DOCUMENT_OCR_LANGUAGE_PATTERN.test(code))
+    || new Set(languages).size !== languages.length
+  ) {
+    return { ok: false, messageKey: 'CapabilityTests.documentPage.languagesInvalid' };
+  }
+  return { ok: true, languages };
+}
+
 export function documentPageParameters(ocr: boolean) {
   return defineStudioParameters<DocumentPageInput>({
     initial: () => ocr ? { languages: 'eng' } : {},
     routeMatrix: { page: LOCAL_ONLY_STUDIO_PARAMETER, ...(ocr ? { languages: LOCAL_ONLY_STUDIO_PARAMETER } : {}) },
-    hasAlternativeInput: ({ page }) => Boolean(page),
+    hasAlternativeInput: ({ page }) => Boolean(page && isDocumentPageImage(page)),
+    ...(ocr
+      ? {
+          requiredInputIssue: ({ languages }) => {
+            const parsed = parseDocumentOcrLanguages(languages);
+            return parsed.ok ? undefined : parsed.messageKey;
+          },
+        }
+      : {}),
     summarize: ({ page, languages }) => ({
       ...(page ? { page: page.name } : {}),
       ...(languages ? { languages } : {}),
@@ -32,13 +68,31 @@ export async function runDocumentAnalysis(context: StudioCapabilityRuntimeContex
   let jobId = recovery?.jobId;
   if (!jobId) {
     const { page, languages } = (input.parameters ?? {}) as DocumentPageInput;
-    if (!page || (page.mimeType !== 'image/png' && page.mimeType !== 'image/jpeg')) {
+    if (!page || !isDocumentPageImage(page)) {
       return host.nonSuccess(capability, 'input-invalid', host.translate('CapabilityTests.documentPage.choose'));
     }
+    let parsedLanguages: readonly string[] | undefined;
+    if (ocr) {
+      const parsed = parseDocumentOcrLanguages(languages);
+      if (!parsed.ok) {
+        return host.nonSuccess(capability, 'input-invalid', host.translate(parsed.messageKey));
+      }
+      parsedLanguages = parsed.languages;
+    }
+    if (input.signal?.aborted) {
+      return host.nonSuccess(capability, 'operation-aborted', host.translate('CapabilityTests.common.stoppedBeforeSubmit'));
+    }
     signal.throwIfAborted();
-    const { artifactId: imageArtifactId } = await host.client.ai.artifacts.upload({ bytes: page.bytes, mimeType: page.mimeType });
+    const { artifactId: imageArtifactId } = await host.client.ai.artifacts.upload({
+      bytes: page.bytes,
+      mimeType: page.mimeType as 'image/png' | 'image/jpeg',
+    });
+    if (input.signal?.aborted) {
+      return host.nonSuccess(capability, 'operation-aborted', host.translate('CapabilityTests.common.stoppedBeforeSubmit'));
+    }
+    signal.throwIfAborted();
     const spec = ocr
-      ? { type: 'document-ocr' as const, imageArtifactId, languages: (languages ?? '').trim().split(/[\s,]+/u) }
+      ? { type: 'document-ocr' as const, imageArtifactId, languages: [...parsedLanguages!] }
       : { type: 'document-layout' as const, imageArtifactId };
     const { job } = await submitStudioLocalJob(context, spec, { scenarioType });
     jobId = job.jobId;

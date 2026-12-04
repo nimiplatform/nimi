@@ -527,6 +527,271 @@ for (const [capabilityId, type, field, details] of [
   });
 }
 
+test('document.ocr rejects empty, whitespace-only, or malformed languages before uploading the image artifact', async () => {
+  const { runLabCapability } = await load('lab/lab-runtime.js');
+  const { documentPageParameters, parseDocumentOcrLanguages } = await load('lab/lab-only/document-analysis.js');
+  const { studioNonSuccessReasonUserMessage } = await load('ai-studio-core/non-success-presentation.js');
+  const { t } = await load('shell/i18n/index.js');
+  const ocrParameters = documentPageParameters(true);
+
+  for (const [languages, expectedKey] of [
+    [undefined, 'CapabilityTests.documentPage.languagesRequired'],
+    ['', 'CapabilityTests.documentPage.languagesRequired'],
+    ['   \t\n ', 'CapabilityTests.documentPage.languagesRequired'],
+    [', , ', 'CapabilityTests.documentPage.languagesRequired'],
+    ['eng, eng', 'CapabilityTests.documentPage.languagesInvalid'],
+    ['123', 'CapabilityTests.documentPage.languagesInvalid'],
+    ['eng-us', 'CapabilityTests.documentPage.languagesInvalid'],
+    ['a, b, c, d, e, f, g, h, i', 'CapabilityTests.documentPage.languagesInvalid'],
+  ]) {
+    assert.equal(ocrParameters.requiredInputIssue({ page: png, languages }), expectedKey, String(languages));
+    assert.deepEqual(parseDocumentOcrLanguages(languages), { ok: false, messageKey: expectedKey });
+    const fake = fakeClient();
+    const result = await runLabCapability({
+      capabilityId: 'document.ocr',
+      prompt: '',
+      parameters: { page: png, ...(languages !== undefined ? { languages } : {}) },
+    }, ready(fake.client));
+    assert.equal(result.ok, false, `rejected for languages=${JSON.stringify(languages)}`);
+    assert.equal(result.reason, 'input-invalid');
+    assert.equal(result.message, t(expectedKey));
+    assert.equal(
+      studioNonSuccessReasonUserMessage(result.reason, t, result.capabilityId, result.diagnostics, result.message),
+      t(expectedKey),
+    );
+    assert.equal(fake.calls.upload.length, 0, 'image must not be uploaded before language validation passes');
+    assert.equal(fake.calls.submit.length, 0, 'job must not be submitted with empty or invalid languages');
+  }
+
+  assert.equal(ocrParameters.requiredInputIssue({ page: png, languages: '  eng , chi_sim  ' }), undefined);
+  assert.deepEqual(parseDocumentOcrLanguages('  eng , chi_sim  '), { ok: true, languages: ['eng', 'chi_sim'] });
+
+  // document.layout does not require OCR languages and stays runnable when languages is empty.
+  const layoutFake = fakeClient({
+    submit: () => ({ job: job('layout-job', 'queued', { scenarioType: 'document-layout' }) }),
+    get: async () => ({
+      job: job('layout-job', 'completed', { scenarioType: 'document-layout' }),
+      documentLayout: { imageArtifactId: 'upload-1', width: 120, height: 80, regions: [] },
+    }),
+  });
+  const layoutResult = await runLabCapability({
+    capabilityId: 'document.layout',
+    prompt: '',
+    parameters: { page: png, languages: '   ' },
+  }, ready(layoutFake.client));
+  assert.equal(layoutResult.ok, true, layoutResult.message);
+  assert.equal(layoutFake.calls.upload.length, 1);
+  assert.deepEqual(layoutFake.calls.submit[0].spec, { type: 'document-layout', imageArtifactId: 'upload-1' });
+});
+
+test('vision.hand_landmarks uploads a static image, saves complete observations (including empty sets), and rejects malformed inputs/outputs', async () => {
+  const { runLabCapability } = await load('lab/lab-runtime.js');
+  const { studioNonSuccessReasonUserMessage } = await load('ai-studio-core/non-success-presentation.js');
+  const { t } = await load('shell/i18n/index.js');
+  const joints = Array.from({ length: 21 }, (_, index) => ({ x: index * 10 + 0.5, y: 200 - index * 5 }));
+  const detected = { imageArtifactId: 'upload-1', width: 320, height: 240, hands: [{ joints }] };
+  const fake = fakeClient({
+    submit: () => ({ job: job('hand-job-1', 'queued', { scenarioType: 'vision-hand-landmarks' }) }),
+    get: async () => ({
+      job: job('hand-job-1', 'completed', { scenarioType: 'vision-hand-landmarks', handLandmarks: detected }),
+      asset: null,
+      voiceReference: null,
+    }),
+  });
+  const result = await runLabCapability({
+    capabilityId: 'vision.hand_landmarks',
+    prompt: '',
+    parameters: { image: png },
+  }, ready(fake.client));
+  assert.equal(result.ok, true, result.message);
+  assert.equal(fake.calls.upload.length, 1);
+  assert.equal(fake.calls.upload[0].mimeType, 'image/png');
+  assert.deepEqual(fake.calls.submit[0].spec, { type: 'vision-hand-landmarks', imageArtifactId: 'upload-1' });
+  assert.equal(result.output.kind, 'artifacts');
+  assert.equal(result.output.firstArtifact.mediaType, 'application/json');
+  const saved = fake.assets.get(result.output.firstArtifact.relativePath);
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(saved.bytes)), detected);
+  assert.equal(result.message, t('CapabilityTests.handLandmarks.completed', { count: 1, width: 320, height: 240 }));
+
+  // Complete negative observation (zero hands detected) is valid success.
+  const emptyHands = { imageArtifactId: 'upload-1', width: 320, height: 240, hands: [] };
+  const negativeFake = fakeClient({
+    submit: () => ({ job: job('hand-job-empty', 'queued', { scenarioType: 'vision-hand-landmarks' }) }),
+    get: async () => ({
+      job: job('hand-job-empty', 'completed', { scenarioType: 'vision-hand-landmarks', handLandmarks: emptyHands }),
+      asset: null,
+      voiceReference: null,
+    }),
+  });
+  const webp = { name: 'palm.webp', mimeType: 'image/webp', sizeBytes: 4, bytes: new Uint8Array([1, 2, 3, 4]) };
+  const negativeResult = await runLabCapability({
+    capabilityId: 'vision.hand_landmarks',
+    prompt: '',
+    parameters: { image: webp },
+  }, ready(negativeFake.client));
+  assert.equal(negativeResult.ok, true, negativeResult.message);
+  assert.equal(negativeResult.message, t('CapabilityTests.handLandmarks.noHands', { width: 320, height: 240 }));
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(negativeFake.assets.get(negativeResult.output.firstArtifact.relativePath).bytes)), emptyHands);
+
+  // Invalid source is rejected before upload.
+  const invalidFake = fakeClient();
+  const invalid = await runLabCapability({
+    capabilityId: 'vision.hand_landmarks',
+    prompt: '',
+    parameters: { image: mp4 },
+  }, ready(invalidFake.client));
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.reason, 'input-invalid');
+  assert.equal(
+    studioNonSuccessReasonUserMessage(invalid.reason, t, invalid.capabilityId, invalid.diagnostics, invalid.message),
+    t('CapabilityTests.imageAnalysis.invalidImage'),
+  );
+  assert.equal(invalidFake.calls.upload.length, 0);
+  assert.equal(invalidFake.calls.submit.length, 0);
+
+  // Incomplete joint list on a completed Job is rejected without saving any asset.
+  const malformedFake = fakeClient({
+    submit: () => ({ job: job('hand-job-bad', 'queued', { scenarioType: 'vision-hand-landmarks' }) }),
+    get: async () => ({
+      job: job('hand-job-bad', 'completed', {
+        scenarioType: 'vision-hand-landmarks',
+        handLandmarks: { imageArtifactId: 'upload-1', width: 320, height: 240, hands: [{ joints: joints.slice(0, 10) }] },
+      }),
+      asset: null,
+      voiceReference: null,
+    }),
+  });
+  const malformed = await runLabCapability({
+    capabilityId: 'vision.hand_landmarks',
+    prompt: '',
+    parameters: { image: jpeg },
+  }, ready(malformedFake.client));
+  assert.equal(malformed.ok, false);
+  assert.equal(malformed.reason, 'runtime-call-failed');
+  assert.equal(malformed.jobId, 'hand-job-bad');
+  assert.deepEqual(malformedFake.calls.write.filter((call) => !call.relativePath.startsWith('studio/recovery/')), []);
+});
+
+test('image.normal_map uploads a static image, preserves optional convention/strength, adopts the PNG, and rejects invalid inputs/outputs', async () => {
+  const { runLabCapability } = await load('lab/lab-runtime.js');
+  const { labNormalMapParameters } = await load('lab/lab-only/image-analysis.js');
+  const { studioNonSuccessReasonUserMessage } = await load('ai-studio-core/non-success-presentation.js');
+  const { t } = await load('shell/i18n/index.js');
+
+  // Default options omit convention and strength so Runtime applies OpenGL + strength 1.
+  const { isStudioJobRecoveryCapability } = await load('ai-studio-core/job-recovery.js');
+  assert.equal(isStudioJobRecoveryCapability('vision.hand_landmarks'), true);
+  assert.equal(isStudioJobRecoveryCapability('image.normal_map'), true);
+  const defaultFake = fakeClient({
+    adoptedMediaType: 'image/png',
+    submit: () => ({ job: job('normal-job-default', 'queued', { scenarioType: 'image-normal-map' }) }),
+    get: async () => ({
+      job: job('normal-job-default', 'completed', {
+        scenarioType: 'image-normal-map',
+        artifacts: [{
+          artifactId: 'out-normal-1', mimeType: 'image/png', bytes: [], sizeBytes: 1234, sha256: 'f'.repeat(64),
+          durationMs: 0, width: 256, height: 192, sampleRateHz: 0, channels: 0,
+        }],
+      }),
+      asset: null,
+      voiceReference: null,
+    }),
+  });
+  const defaultResult = await runLabCapability({
+    capabilityId: 'image.normal_map',
+    prompt: '',
+    parameters: { image: png },
+  }, ready(defaultFake.client));
+  assert.equal(defaultResult.ok, true, defaultResult.message);
+  assert.equal(defaultFake.calls.upload.length, 1);
+  assert.deepEqual(defaultFake.calls.submit[0].spec, { type: 'image-normal-map', imageArtifactId: 'upload-1' });
+  assert.equal(defaultFake.calls.adopt[0].artifactId, 'out-normal-1');
+  assert.equal(defaultResult.output.firstArtifact.mediaType, 'image/png');
+  assert.equal(defaultResult.message, t('CapabilityTests.normalMap.completed', { width: 256, height: 192 }));
+
+  // Explicit DirectX convention and custom strength are forwarded cleanly.
+  const customFake = fakeClient({
+    adoptedMediaType: 'image/png',
+    submit: () => ({ job: job('normal-job-dx', 'queued', { scenarioType: 'image-normal-map' }) }),
+    get: async () => ({
+      job: job('normal-job-dx', 'completed', {
+        scenarioType: 'image-normal-map',
+        artifacts: [{
+          artifactId: 'out-normal-2', mimeType: 'image/png', bytes: [], sizeBytes: 1234, sha256: 'f'.repeat(64),
+          durationMs: 0, width: 512, height: 512, sampleRateHz: 0, channels: 0,
+        }],
+      }),
+      asset: null,
+      voiceReference: null,
+    }),
+  });
+  const customResult = await runLabCapability({
+    capabilityId: 'image.normal_map',
+    prompt: '',
+    parameters: { image: jpeg, convention: 'directx', strength: 0.75 },
+  }, ready(customFake.client));
+  assert.equal(customResult.ok, true, customResult.message);
+  assert.deepEqual(customFake.calls.submit[0].spec, {
+    type: 'image-normal-map',
+    imageArtifactId: 'upload-1',
+    convention: 'directx',
+    strength: 0.75,
+  });
+
+  // Out-of-range strength and invalid convention reject before upload.
+  for (const [params, expectedKey] of [
+    [{ image: png, strength: 0 }, 'CapabilityTests.normalMap.invalidStrength'],
+    [{ image: png, strength: 0.05 }, 'CapabilityTests.normalMap.invalidStrength'],
+    [{ image: png, strength: 2.5 }, 'CapabilityTests.normalMap.invalidStrength'],
+    [{ image: png, strength: Number.NaN }, 'CapabilityTests.normalMap.invalidStrength'],
+    [{ image: png, convention: 'vulkan' }, 'CapabilityTests.normalMap.invalidInput'],
+    [{ image: mp4 }, 'CapabilityTests.imageAnalysis.invalidImage'],
+  ]) {
+    if (params.image === png) {
+      assert.equal(labNormalMapParameters.requiredInputIssue(params), expectedKey);
+    }
+    const invalidFake = fakeClient();
+    const rejected = await runLabCapability({
+      capabilityId: 'image.normal_map',
+      prompt: '',
+      parameters: params,
+    }, ready(invalidFake.client));
+    assert.equal(rejected.ok, false);
+    assert.equal(rejected.reason, 'input-invalid');
+    assert.equal(
+      studioNonSuccessReasonUserMessage(rejected.reason, t, rejected.capabilityId, rejected.diagnostics, rejected.message),
+      t(expectedKey),
+    );
+    assert.equal(invalidFake.calls.upload.length, 0);
+    assert.equal(invalidFake.calls.submit.length, 0);
+  }
+
+  // Non-PNG or zero-dimension output is rejected without adopting.
+  const badOutputFake = fakeClient({
+    submit: () => ({ job: job('normal-job-bad', 'queued', { scenarioType: 'image-normal-map' }) }),
+    get: async () => ({
+      job: job('normal-job-bad', 'completed', {
+        scenarioType: 'image-normal-map',
+        artifacts: [{
+          artifactId: 'out-bad', mimeType: 'image/png', bytes: [], sizeBytes: 100, sha256: 'c'.repeat(64),
+          durationMs: 0, width: 0, height: 256, sampleRateHz: 0, channels: 0,
+        }],
+      }),
+      asset: null,
+      voiceReference: null,
+    }),
+  });
+  const badOutput = await runLabCapability({
+    capabilityId: 'image.normal_map',
+    prompt: '',
+    parameters: { image: png },
+  }, ready(badOutputFake.client));
+  assert.equal(badOutput.ok, false);
+  assert.equal(badOutput.reason, 'runtime-call-failed');
+  assert.equal(badOutput.jobId, 'normal-job-bad');
+  assert.equal(badOutputFake.calls.adopt.length, 0);
+});
+
 test('sound effects save the audio returned by the completed Job', async () => {
   const { runLabCapability } = await load('lab/lab-runtime.js');
   const type = 'sound-effect-generate';

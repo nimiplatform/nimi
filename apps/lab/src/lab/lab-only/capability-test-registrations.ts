@@ -4,6 +4,8 @@ import type { StudioCapabilityRegistration } from '../../ai-studio-core/module-r
 import { EMPTY_STUDIO_PARAMETERS } from '../../ai-studio-core/parameters.js';
 import {
   LabDocumentPageParameterPanel,
+  LabHandLandmarksParameterPanel,
+  LabNormalMapParameterPanel,
   LabSpeakerEmbeddingParameterPanel,
   LabImageFaceSwapParameterPanel,
   LabTextAnnotateParameterPanel,
@@ -17,6 +19,8 @@ import {
   labDocumentLayoutDescriptor,
   labDocumentOcrDescriptor,
   labTextRerankDescriptor,
+  labHandLandmarksDescriptor,
+  labNormalMapDescriptor,
   labSpeakerEmbeddingDescriptor,
   labAiRealtimeDescriptor,
   labChatSessionDescriptor,
@@ -32,6 +36,7 @@ import {
 } from './capability-test-descriptors.js';
 import { labImageFaceSwapParameters, labVideoFaceSwapParameters } from './face-swap.js';
 import { documentPageParameters } from './document-analysis.js';
+import { labHandLandmarksParameters, labNormalMapParameters } from './image-analysis.js';
 import { labUpscaleParameters } from './upscale.js';
 import { labTextAnnotateParameters } from './text-annotate.js';
 import { labTextDecideParameters } from './text-decide.js';
@@ -179,6 +184,60 @@ export const labVideoUpscaleCapability = Object.freeze({
   parameters: labUpscaleParameters, parameterPanel: LabVideoUpscaleParameterPanel,
 } as const satisfies StudioCapabilityRegistration<LabCapabilityTestId>);
 
+export const labHandLandmarksCapability = Object.freeze({
+  descriptor: labHandLandmarksDescriptor,
+  icon: capabilityIcon(labHandLandmarksDescriptor.id),
+  profile: {
+    studioTag: 'Hand landmarks',
+    inputTitleKey: k('handLandmarks', 'inputTitle'),
+    inputPlaceholderKey: k('handLandmarks', 'inputTitle'),
+    inputKind: 'none',
+    inputNoteKey: k('handLandmarks', 'inputNote'),
+    supportsAttachments: false,
+    controls: [],
+    primaryLabelKey: k('handLandmarks', 'primaryLabel'),
+    primaryRunningLabelKey: k('handLandmarks', 'primaryRunningLabel'),
+    resultTitle: 'Hand landmarks',
+    emptyTitleKey: k('handLandmarks', 'emptyTitle'),
+    emptyHintKey: k('handLandmarks', 'emptyHint'),
+    resultKind: 'artifacts',
+    footnoteKey: k('handLandmarks', 'footnote'),
+    pendingLabelKey: k('handLandmarks', 'pending'),
+    requiresParameterInput: true,
+  },
+  preset: { id: 'hand-image', label: 'Source image', prompt: '' },
+  runtimeMethod: labHandLandmarksDescriptor.surface,
+  parameters: labHandLandmarksParameters,
+  parameterPanel: LabHandLandmarksParameterPanel,
+} as const satisfies StudioCapabilityRegistration<LabCapabilityTestId>);
+
+export const labNormalMapCapability = Object.freeze({
+  descriptor: labNormalMapDescriptor,
+  icon: capabilityIcon(labNormalMapDescriptor.id),
+  profile: {
+    studioTag: 'Material normal map',
+    inputTitleKey: k('normalMap', 'inputTitle'),
+    inputPlaceholderKey: k('normalMap', 'inputTitle'),
+    inputKind: 'none',
+    inputNoteKey: k('normalMap', 'inputNote'),
+    supportsAttachments: false,
+    controls: [],
+    primaryLabelKey: k('normalMap', 'primaryLabel'),
+    primaryRunningLabelKey: k('normalMap', 'primaryRunningLabel'),
+    resultTitle: 'Material normal map',
+    emptyTitleKey: k('normalMap', 'emptyTitle'),
+    emptyHintKey: k('normalMap', 'emptyHint'),
+    resultKind: 'artifacts',
+    footnoteKey: k('normalMap', 'footnote'),
+    pendingLabelKey: k('normalMap', 'pending'),
+    requiresParameterInput: true,
+  },
+  preset: { id: 'texture-image', label: 'Texture image', prompt: '' },
+  runtimeMethod: labNormalMapDescriptor.surface,
+  parameters: labNormalMapParameters,
+  parameterPanel: LabNormalMapParameterPanel,
+} as const satisfies StudioCapabilityRegistration<LabCapabilityTestId>);
+
 function registerAnalysisCapability(
   descriptor: StudioCapabilityRegistration<LabCapabilityTestId>['descriptor'],
   input: 'page' | 'prompt',
@@ -189,7 +248,9 @@ function registerAnalysisCapability(
     descriptor, icon: capabilityIcon(descriptor.id),
     profile: {
       studioTag: descriptor.label, inputTitleKey: descriptor.labelKey, inputPlaceholderKey: keys + '.hint',
-      inputKind: input === 'page' ? 'none' : 'prompt', supportsAttachments: false, controls: [],
+      inputKind: input === 'page' ? 'none' : 'prompt',
+      ...(input === 'page' ? { inputNoteKey: keys + '.hint' } : {}),
+      supportsAttachments: false, controls: [],
       primaryLabelKey: keys + '.run', primaryRunningLabelKey: keys + '.running', resultTitle: descriptor.label,
       emptyTitleKey: descriptor.labelKey, emptyHintKey: keys + '.hint', footnoteKey: descriptor.summaryKey,
       resultKind, rawPrompt: true, requiresParameterInput: input === 'page',
@@ -204,6 +265,8 @@ function registerAnalysisCapability(
 export const labCapabilityTestRegistrations = Object.freeze([
   labImageUpscaleCapability,
   labVideoUpscaleCapability,
+  labHandLandmarksCapability,
+  labNormalMapCapability,
   labSpeakerEmbeddingCapability,
   labTextAnnotateCapability,
   labTextToolsCapability,

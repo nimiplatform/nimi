@@ -1,4 +1,5 @@
 import { runDocumentAnalysis } from './document-analysis.js';
+import { runLabHandLandmarks, runLabNormalMap } from './image-analysis.js';
 import { runSoundEffect } from './sound-effect.js';
 import { runTextRerank } from './text-rerank.js';
 import { runLabSpeakerEmbedding } from './speaker-embedding.js';
@@ -15,6 +16,8 @@ export const labCapabilityTestRuntimeHandlers: StudioCapabilityRuntimeHandlers =
   'audio.sound_effect.generate': runSoundEffect,
   'document.layout': runDocumentAnalysis,
   'document.ocr': runDocumentAnalysis,
+  'vision.hand_landmarks': runLabHandLandmarks,
+  'image.normal_map': runLabNormalMap,
   'text.rerank': runTextRerank,
   'audio.speaker.embed': runLabSpeakerEmbedding,
   'text.annotate': runLabTextAnnotate,

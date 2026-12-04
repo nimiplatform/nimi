@@ -116,6 +116,8 @@ test('lab shared Model Config inventory covers every Lab entry and deduplicates 
     'world.generate',
     'image.upscale',
     'video.upscale',
+    'vision.hand_landmarks',
+    'image.normal_map',
     'audio.speaker.embed',
     'text.annotate',
     'text.decide',
@@ -157,9 +159,11 @@ test('lab-only capability tests join the existing section-based navigation witho
   assert.equal(groupOf('video.face_swap'), 'image-video');
   assert.equal(groupOf('image.upscale'), 'image-video');
   assert.equal(groupOf('video.upscale'), 'image-video');
+  assert.equal(groupOf('vision.hand_landmarks'), 'image-video');
+  assert.equal(groupOf('image.normal_map'), 'image-video');
   assert.equal(groupOf('realtime.interact'), 'voice-music');
   const scaffold = readFileSync(path.join(root, '../../app-tools/lib/app-scaffold-capabilities.mjs'), 'utf8');
-  for (const id of ['app.assets', 'text.annotate', 'text.tools', 'text.decide', 'text.conversation', 'text.chat-session', 'image.face_swap', 'video.face_swap', 'image.upscale', 'video.upscale', 'realtime.interact']) {
+  for (const id of ['app.assets', 'text.annotate', 'text.tools', 'text.decide', 'text.conversation', 'text.chat-session', 'image.face_swap', 'video.face_swap', 'image.upscale', 'video.upscale', 'vision.hand_landmarks', 'image.normal_map', 'realtime.interact']) {
     assert.equal(scaffold.includes(`'${id}'`), false, `${id} stays out of public scaffold admission`);
   }
   for (const relative of ['src/ai-studio-core', 'src/studio-modules']) {
@@ -295,7 +299,7 @@ test('lab never presents a saved Cloud intent as runnable for Local-only Lab ent
   const capability = (id, capabilityContract) => ({
     id, label: id, group: 'media', section: 'image', summary: '', surface: '', execution: 'runtime-sdk', capabilityContract,
   });
-  for (const id of ['text.annotate', 'image.face_swap', 'video.face_swap']) {
+  for (const id of ['text.annotate', 'image.face_swap', 'video.face_swap', 'vision.hand_landmarks', 'image.normal_map']) {
     const cloud = createLabRunTargetSummary({ capability: capability(id, id), runtime, config: config(cloudIntent(id)) });
     assert.equal(cloud.status, 'blocked', id);
     assert.equal(cloud.source, 'cloud');
