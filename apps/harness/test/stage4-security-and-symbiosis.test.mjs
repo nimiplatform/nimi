@@ -1229,3 +1229,323 @@ test(
     }
   },
 );
+
+test(
+  'cleanup() starting before exec() registers watcher still unfreezes both pre-drain and post-drain late wait not-found handoffs',
+  { skip: process.platform !== 'darwin' },
+  async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), 'nimi-harness-cleanup-before-watcher-'));
+    const workspace = join(baseDir, 'repo');
+    const dataRoot = join(baseDir, 'data');
+    try {
+      await mkdir(workspace, { recursive: true });
+      await mkdir(dataRoot, { recursive: true });
+      const realHost = loadCompiledNativeHarnessHost();
+
+      // Case A0 (exact unmodified native kill/poll/wait return values):
+      // cleanup() starts while exec() is waiting (empty monitor snapshot), runs real
+      // kill + poll (both real OS 0, evicting native record), holds poll's JS reply
+      // while exec()'s real waitJobProcess hits real not-found, then releases poll.
+      {
+        const coordinator = new WorkspaceWriteCoordinator();
+        let notifyWaitStarted;
+        const waitStarted = new Promise(resolve => { notifyWaitStarted = resolve; });
+        let releaseWait;
+        const waitGate = new Promise(resolve => { releaseWait = resolve; });
+        let releaseCleanupPoll;
+        const cleanupPollGate = new Promise(resolve => { releaseCleanupPoll = resolve; });
+        let trackedJobId = '';
+
+        const host = {
+          ...realHost,
+          async spawnJobProcess(input) {
+            const spawned = await realHost.spawnJobProcess(input);
+            trackedJobId = spawned.jobId;
+            return spawned;
+          },
+          async waitJobProcess(input) {
+            notifyWaitStarted();
+            await waitGate;
+            return realHost.waitJobProcess(input);
+          },
+          async pollJobProcess(input) {
+            const status = await realHost.pollJobProcess(input);
+            if (status.activeProcessesRemaining === 0) {
+              releaseWait();
+              await cleanupPollGate;
+            }
+            return status;
+          },
+        };
+
+        const env = new SecureWorkspaceExecutionEnv({
+          sessionId: 'sess-cleanup-before-watcher-a0',
+          workspaceRoot: workspace,
+          explicitDevWorkspace: true,
+          dataRoot,
+          securityHost: host,
+          writeCoordinator: coordinator,
+        });
+
+        const execPromise = env.exec('/bin/sleep 5', { timeout: 10 }, context);
+        await waitStarted;
+        const cleanupPromise = env.cleanup(context);
+
+        const execRes = await execPromise;
+        assert.equal(execRes.ok, false);
+        releaseCleanupPoll();
+        await cleanupPromise;
+
+        assert.equal(
+          coordinator.isFrozen(workspace),
+          false,
+          'unmodified real kill/poll=0 handoff while wait hits not-found must leave workspace unfrozen',
+        );
+        await assert.rejects(
+          () => realHost.pollJobProcess({ jobId: trackedJobId, releaseIfExited: false }),
+          err => (err)?.reasonCode === 'not-found',
+        );
+        const writeAfter = await env.writeFile('case-a0.txt', 'ok\n', context);
+        assert.equal(writeAfter.ok, true);
+      }
+
+      // Case A: cleanup() starts with no watcher yet; kill sees real live process (>=1)
+      // so state.drained is still false when pollJobProcess({ releaseIfExited: true })
+      // receives the first real OS 0 and evicts the native record; exec()'s waitJobProcess
+      // hits real not-found, ACTUALLY freezes workspace, and registers a watcher BEFORE
+      // cleanup()'s 0 reply lands. Once cleanup()'s 0 arrives, it must unfreeze exec()'s hold.
+      {
+        const coordinator = new WorkspaceWriteCoordinator();
+        let notifyWaitStarted;
+        const waitStarted = new Promise(resolve => { notifyWaitStarted = resolve; });
+        let releaseWait;
+        const waitGate = new Promise(resolve => { releaseWait = resolve; });
+        let releaseCleanupPoll;
+        const cleanupPollGate = new Promise(resolve => { releaseCleanupPoll = resolve; });
+        let trackedJobId = '';
+
+        const host = {
+          ...realHost,
+          async spawnJobProcess(input) {
+            const spawned = await realHost.spawnJobProcess(input);
+            trackedJobId = spawned.jobId;
+            return spawned;
+          },
+          async waitJobProcess(input) {
+            notifyWaitStarted();
+            await waitGate;
+            return realHost.waitJobProcess(input);
+          },
+          async killJobProcess(input) {
+            // Observe real live child status (>=1) without killing so state.drained
+            // remains false until cleanup()'s pollJobProcess observes the real OS 0.
+            const live = await realHost.pollJobProcess({ jobId: input.jobId, releaseIfExited: false });
+            return { killed: true, activeProcessesRemaining: Math.max(1, live.activeProcessesRemaining) };
+          },
+          async pollJobProcess(input) {
+            // Wait until the real short-lived child has naturally exited so the real native
+            // poll returns activeProcessesRemaining === 0 and evicts trackedJobId.
+            let status = await realHost.pollJobProcess(input);
+            const deadline = Date.now() + 5_000;
+            while (status.activeProcessesRemaining > 0 && Date.now() < deadline) {
+              await new Promise(r => setTimeout(r, 25));
+              status = await realHost.pollJobProcess(input);
+            }
+            if (status.activeProcessesRemaining === 0) {
+              // Let exec()'s waitJobProcess hit real not-found, freeze workspace, and
+              // register a lingering watcher BEFORE cleanup() receives this real 0 reply.
+              releaseWait();
+              await cleanupPollGate;
+            }
+            return status;
+          },
+        };
+
+        const env = new SecureWorkspaceExecutionEnv({
+          sessionId: 'sess-cleanup-before-watcher-a',
+          workspaceRoot: workspace,
+          explicitDevWorkspace: true,
+          dataRoot,
+          securityHost: host,
+          writeCoordinator: coordinator,
+        });
+
+        const execPromise = env.exec('/bin/sleep 0.15', { timeout: 5 }, context);
+        await waitStarted;
+        const cleanupPromise = env.cleanup(context);
+
+        const execRes = await execPromise;
+        assert.equal(execRes.ok, false);
+        assert.equal(
+          coordinator.isFrozen(workspace),
+          true,
+          'exec() must freeze workspace on not-found before cleanup() delivers its real 0 reply',
+        );
+
+        releaseCleanupPoll();
+        await cleanupPromise;
+
+        assert.equal(
+          coordinator.isFrozen(workspace),
+          false,
+          'cleanup() real 0 reply must clear freeze callback registered after cleanup() started',
+        );
+        await assert.rejects(
+          () => realHost.pollJobProcess({ jobId: trackedJobId, releaseIfExited: false }),
+          err => (err)?.reasonCode === 'not-found',
+        );
+        const writeAfter = await env.writeFile('case-a.txt', 'ok\n', context);
+        assert.equal(writeAfter.ok, true);
+      }
+
+      // Case B: cleanup() runs real kill + poll (real 0) and finishes COMPLETELY
+      // BEFORE exec()'s waitJobProcess receives real not-found. Late wait not-found
+      // must observe the recorded drained state and must NOT re-freeze the workspace.
+      {
+        const coordinator = new WorkspaceWriteCoordinator();
+        let notifyWaitStarted;
+        const waitStarted = new Promise(resolve => { notifyWaitStarted = resolve; });
+        let releaseWait;
+        const waitGate = new Promise(resolve => { releaseWait = resolve; });
+
+        const host = {
+          ...realHost,
+          async waitJobProcess(input) {
+            notifyWaitStarted();
+            await waitGate;
+            return realHost.waitJobProcess(input);
+          },
+        };
+
+        const env = new SecureWorkspaceExecutionEnv({
+          sessionId: 'sess-cleanup-before-watcher-b',
+          workspaceRoot: workspace,
+          explicitDevWorkspace: true,
+          dataRoot,
+          securityHost: host,
+          writeCoordinator: coordinator,
+        });
+
+        const execPromise = env.exec('/bin/sleep 5', { timeout: 10 }, context);
+        await waitStarted;
+
+        await env.cleanup(context);
+        assert.equal(coordinator.isFrozen(workspace), false);
+
+        releaseWait();
+        const execRes = await execPromise;
+        assert.equal(execRes.ok, false);
+        assert.equal(
+          coordinator.isFrozen(workspace),
+          false,
+          'late waitJobProcess not-found after cleanup() already confirmed real 0 must NOT freeze workspace',
+        );
+        const writeAfter = await env.writeFile('case-b.txt', 'ok\n', context);
+        assert.equal(writeAfter.ok, true);
+      }
+
+      // Case C (symmetric): cleanup() observes real live child (>=1), freezes workspace
+      // and arms a lingering watcher, then exec()'s real waitJobProcess completes with
+      // real 0 (evicting the native record). exec()'s real 0 must clear cleanup()'s freeze.
+      {
+        const coordinator = new WorkspaceWriteCoordinator();
+        let notifyWaitStarted;
+        const waitStarted = new Promise(resolve => { notifyWaitStarted = resolve; });
+        let releaseWait;
+        const waitGate = new Promise(resolve => { releaseWait = resolve; });
+
+        const host = {
+          ...realHost,
+          async killJobProcess(input) {
+            const live = await realHost.pollJobProcess({ jobId: input.jobId, releaseIfExited: false });
+            return { killed: true, activeProcessesRemaining: Math.max(1, live.activeProcessesRemaining) };
+          },
+          async waitJobProcess(input) {
+            notifyWaitStarted();
+            await waitGate;
+            return realHost.waitJobProcess(input);
+          },
+        };
+
+        const env = new SecureWorkspaceExecutionEnv({
+          sessionId: 'sess-cleanup-before-watcher-c',
+          workspaceRoot: workspace,
+          explicitDevWorkspace: true,
+          dataRoot,
+          securityHost: host,
+          writeCoordinator: coordinator,
+        });
+
+        const execPromise = env.exec('/bin/sleep 0.25', { timeout: 5 }, context);
+        await waitStarted;
+
+        await env.cleanup(context);
+        assert.equal(
+          coordinator.isFrozen(workspace),
+          true,
+          'cleanup() seeing real live process must freeze workspace until drained',
+        );
+
+        releaseWait();
+        const execRes = await execPromise;
+        assert.equal(execRes.ok, true);
+        assert.equal(
+          coordinator.isFrozen(workspace),
+          false,
+          'exec() real waitJobProcess 0 must clear cleanup() lingering freeze even though native record was evicted',
+        );
+        const writeAfter = await env.writeFile('case-c.txt', 'ok\n', context);
+        assert.equal(writeAfter.ok, true);
+      }
+
+      // Case D (fail-closed control): genuine not-found with ZERO prior OS 0 confirmation
+      // must keep workspace writes frozen across exec(), watcher poll, and cleanup().
+      {
+        const coordinator = new WorkspaceWriteCoordinator();
+        const notFoundErr = () => Object.assign(new Error('missing job'), { reasonCode: 'not-found' });
+        const host = {
+          ...realHost,
+          async spawnJobProcess() {
+            return { jobId: 'phantom-missing-job', pid: 999999 };
+          },
+          async readJobOutput() {
+            throw notFoundErr();
+          },
+          async waitJobProcess() {
+            throw notFoundErr();
+          },
+          async killJobProcess() {
+            throw notFoundErr();
+          },
+          async pollJobProcess() {
+            throw notFoundErr();
+          },
+        };
+
+        const env = new SecureWorkspaceExecutionEnv({
+          sessionId: 'sess-not-found-fail-closed',
+          workspaceRoot: workspace,
+          explicitDevWorkspace: true,
+          dataRoot,
+          securityHost: host,
+          writeCoordinator: coordinator,
+        });
+
+        const execRes = await env.exec('echo hi', { timeout: 5 }, context);
+        assert.equal(execRes.ok, false);
+        assert.equal(coordinator.isFrozen(workspace), true);
+
+        await env.cleanup(context);
+        assert.equal(
+          coordinator.isFrozen(workspace),
+          true,
+          'not-found alone without any real 0 confirmation must NEVER unfreeze workspace',
+        );
+        const blockedWrite = await env.writeFile('blocked.txt', 'nope\n', context);
+        assert.equal(blockedWrite.ok, false);
+      }
+    } finally {
+      await rm(baseDir, { recursive: true, force: true });
+    }
+  },
+);

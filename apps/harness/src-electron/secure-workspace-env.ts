@@ -421,11 +421,15 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
   private readonly snapshots: PreWriteSnapshotRecord[] = [];
   private readonly recentAiEdits = new Map<string, RecentAiEditRecord>();
   private readonly activeJobIds = new Set<string>();
-  private readonly lingeringJobMonitors = new Map<string, {
-    timer: ReturnType<typeof setTimeout> | null;
-    inFlightPoll: Promise<void> | null;
+  private readonly jobDrainStates = new Map<string, {
+    drained: boolean;
+    activeScopes: number;
     clearFrozenCallbacks: Array<() => void>;
-    stopped: boolean;
+    monitor: {
+      timer: ReturnType<typeof setTimeout> | null;
+      inFlightPoll: Promise<void> | null;
+      stopped: boolean;
+    } | null;
   }>();
 
   constructor(options: SecureWorkspaceExecutionEnvOptions) {
@@ -1452,19 +1456,26 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
           return err(new ExecutionError('spawn_error', spawnErr instanceof Error ? spawnErr.message : String(spawnErr)));
         }
         this.activeJobIds.add(spawned.jobId);
+        const jobDrainState = this.getOrCreateJobDrainState(spawned.jobId);
+        jobDrainState.activeScopes += 1;
         let aborted = false;
         let workspaceFrozenByJob = false;
         let keepJobActiveAfterExec = false;
-        const markFrozen = () => {
-          if (!workspaceFrozenByJob) {
-            workspaceFrozenByJob = true;
-            this.coordinator.freezeWorkspace(this.workspaceRoot);
-          }
-        };
         const clearFrozen = () => {
           if (workspaceFrozenByJob) {
             workspaceFrozenByJob = false;
             this.coordinator.unfreezeWorkspace(this.workspaceRoot);
+          }
+        };
+        const markFrozen = () => {
+          if (this.isJobDrained(spawned.jobId)) {
+            clearFrozen();
+            return;
+          }
+          if (!workspaceFrozenByJob) {
+            workspaceFrozenByJob = true;
+            this.coordinator.freezeWorkspace(this.workspaceRoot);
+            this.registerJobClearFrozen(spawned.jobId, clearFrozen);
           }
         };
         const onAbort = () => {
@@ -1680,9 +1691,13 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
           } catch (waitErr) {
             stopStreamLoop = true;
             await streamLoop.catch(() => {});
-            markFrozen();
-            keepJobActiveAfterExec = true;
-            this.watchLingeringJobUntilDrained(native, spawned.jobId, clearFrozen);
+            if (!this.isJobDrained(spawned.jobId)) {
+              markFrozen();
+              keepJobActiveAfterExec = true;
+              this.watchLingeringJobUntilDrained(native, spawned.jobId, clearFrozen);
+            } else {
+              clearFrozen();
+            }
             return err(new ExecutionError(
               'unknown',
               waitErr instanceof Error ? waitErr.message : String(waitErr),
@@ -1694,11 +1709,16 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
           if (result.stderrTruncated) nativeStderrTruncated = true;
 
           if (result.activeProcessesRemaining > 0) {
-            markFrozen();
-            keepJobActiveAfterExec = true;
-            this.watchLingeringJobUntilDrained(native, spawned.jobId, clearFrozen);
+            if (!this.isJobDrained(spawned.jobId)) {
+              markFrozen();
+              keepJobActiveAfterExec = true;
+              this.watchLingeringJobUntilDrained(native, spawned.jobId, clearFrozen);
+            } else {
+              clearFrozen();
+            }
             stopStreamLoop = true;
           } else {
+            this.confirmJobDrained(spawned.jobId);
             clearFrozen();
           }
 
@@ -1822,9 +1842,11 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
           await spillWriteChain.catch(() => {});
           await closeSpillHandle();
           abortSignal?.removeEventListener('abort', onAbort);
-          if (!keepJobActiveAfterExec) {
+          if (!keepJobActiveAfterExec || this.isJobDrained(spawned.jobId)) {
             this.activeJobIds.delete(spawned.jobId);
           }
+          jobDrainState.activeScopes = Math.max(0, jobDrainState.activeScopes - 1);
+          this.pruneJobDrainStateIfIdle(spawned.jobId);
         }
       }
 
@@ -1913,38 +1935,118 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
     }
   }
 
+  private getOrCreateJobDrainState(jobId: string) {
+    let state = this.jobDrainStates.get(jobId);
+    if (!state) {
+      state = {
+        drained: false,
+        activeScopes: 0,
+        clearFrozenCallbacks: [],
+        monitor: null,
+      };
+      this.jobDrainStates.set(jobId, state);
+    }
+    return state;
+  }
+
+  private isJobDrained(jobId: string): boolean {
+    return this.jobDrainStates.get(jobId)?.drained === true;
+  }
+
+  private registerJobClearFrozen(jobId: string, clearFrozen: () => void): void {
+    const state = this.getOrCreateJobDrainState(jobId);
+    if (state.drained) {
+      clearFrozen();
+      return;
+    }
+    if (!state.clearFrozenCallbacks.includes(clearFrozen)) {
+      state.clearFrozenCallbacks.push(clearFrozen);
+    }
+  }
+
+  private pruneJobDrainStateIfIdle(jobId: string): void {
+    const state = this.jobDrainStates.get(jobId);
+    if (!state) return;
+    if (state.activeScopes === 0 && state.monitor === null && !this.activeJobIds.has(jobId)) {
+      this.jobDrainStates.delete(jobId);
+    }
+  }
+
+  /**
+   * Single authoritative drain rule: once any real OS probe (wait, kill, or poll)
+   * confirms activeProcessesRemaining === 0 for a jobId, mark the job drained,
+   * stop any lingering monitor, clear every freeze registered for that jobId,
+   * and let any late wait/exec/cleanup path observe the drained state.
+   * `not-found` alone must NEVER call this method.
+   */
+  private confirmJobDrained(jobId: string): void {
+    const state = this.getOrCreateJobDrainState(jobId);
+    state.drained = true;
+    const monitor = state.monitor;
+    if (monitor) {
+      monitor.stopped = true;
+      if (monitor.timer) {
+        clearTimeout(monitor.timer);
+        monitor.timer = null;
+      }
+      if (!monitor.inFlightPoll) {
+        state.monitor = null;
+      }
+    }
+    this.activeJobIds.delete(jobId);
+    const callbacks = state.clearFrozenCallbacks.splice(0);
+    for (const cb of callbacks) {
+      cb();
+    }
+    this.pruneJobDrainStateIfIdle(jobId);
+  }
+
+  private async pauseJobMonitor(jobId: string): Promise<void> {
+    const state = this.jobDrainStates.get(jobId);
+    const monitor = state?.monitor;
+    if (!state || !monitor) return;
+    monitor.stopped = true;
+    if (monitor.timer) {
+      clearTimeout(monitor.timer);
+      monitor.timer = null;
+    }
+    const pending = monitor.inFlightPoll;
+    if (pending) {
+      await pending.catch(() => {});
+    } else if (state.monitor === monitor) {
+      state.monitor = null;
+    }
+  }
+
   private watchLingeringJobUntilDrained(
     native: NimiElectronHarnessSecurityHost,
     jobId: string,
-    clearFrozen: () => void,
+    clearFrozen?: () => void,
   ): void {
-    const existing = this.lingeringJobMonitors.get(jobId);
-    if (existing) {
-      existing.clearFrozenCallbacks.push(clearFrozen);
+    const state = this.getOrCreateJobDrainState(jobId);
+    if (clearFrozen) {
+      this.registerJobClearFrozen(jobId, clearFrozen);
+    }
+    if (state.drained) {
+      this.confirmJobDrained(jobId);
       return;
     }
-    const entry: {
+    if (state.monitor && !state.monitor.stopped) {
+      return;
+    }
+    const monitor: {
       timer: ReturnType<typeof setTimeout> | null;
       inFlightPoll: Promise<void> | null;
-      clearFrozenCallbacks: Array<() => void>;
       stopped: boolean;
     } = {
       timer: null,
       inFlightPoll: null,
-      clearFrozenCallbacks: [clearFrozen],
       stopped: false,
     };
-    this.lingeringJobMonitors.set(jobId, entry);
-
-    const flushClearFrozen = (): void => {
-      const callbacks = entry.clearFrozenCallbacks.splice(0);
-      for (const cb of callbacks) {
-        cb();
-      }
-    };
+    state.monitor = monitor;
 
     const pollOnce = (): Promise<void> => {
-      if (entry.stopped) return Promise.resolve();
+      if (monitor.stopped || state.drained) return Promise.resolve();
       const run = (async (): Promise<void> => {
         try {
           const status = await native.pollJobProcess({ jobId, releaseIfExited: true });
@@ -1953,59 +2055,55 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
           // otherwise the native job record has already been evicted and a
           // subsequent cleanup() poll would see `not-found` and leave writes frozen.
           if (status.activeProcessesRemaining === 0) {
-            entry.stopped = true;
-            if (entry.timer) {
-              clearTimeout(entry.timer);
-              entry.timer = null;
-            }
-            if (this.lingeringJobMonitors.get(jobId) === entry) {
-              this.lingeringJobMonitors.delete(jobId);
-            }
-            this.activeJobIds.delete(jobId);
-            flushClearFrozen();
+            this.confirmJobDrained(jobId);
             return;
           }
         } catch (error) {
           const reason = (error as { reasonCode?: unknown })?.reasonCode;
           // Never treat a missing/removed record as activeProcessesRemaining === 0;
-          // stop polling but keep workspace writes frozen fail-closed.
+          // stop polling but keep workspace writes frozen fail-closed unless an
+          // authoritative 0 confirmation was already recorded via confirmJobDrained().
           if (reason === 'not-found') {
-            entry.stopped = true;
-            if (entry.timer) {
-              clearTimeout(entry.timer);
-              entry.timer = null;
+            monitor.stopped = true;
+            if (monitor.timer) {
+              clearTimeout(monitor.timer);
+              monitor.timer = null;
             }
-            if (this.lingeringJobMonitors.get(jobId) === entry) {
-              this.lingeringJobMonitors.delete(jobId);
+            if (!state.drained && state.monitor === monitor) {
+              this.activeJobIds.delete(jobId);
             }
-            this.activeJobIds.delete(jobId);
             return;
           }
         }
-        if (!entry.stopped) {
-          entry.timer = setTimeout(() => { void pollOnce(); }, LINGERING_JOB_POLL_INTERVAL_MS);
-          entry.timer.unref?.();
+        if (!monitor.stopped && !state.drained && state.monitor === monitor) {
+          monitor.timer = setTimeout(() => { void pollOnce(); }, LINGERING_JOB_POLL_INTERVAL_MS);
+          monitor.timer.unref?.();
         }
       })().finally(() => {
-        if (entry.inFlightPoll === run) {
-          entry.inFlightPoll = null;
+        if (monitor.inFlightPoll === run) {
+          monitor.inFlightPoll = null;
         }
+        if ((monitor.stopped || state.drained) && state.monitor === monitor) {
+          state.monitor = null;
+        }
+        this.pruneJobDrainStateIfIdle(jobId);
       });
-      entry.inFlightPoll = run;
+      monitor.inFlightPoll = run;
       return run;
     };
 
-    entry.timer = setTimeout(() => { void pollOnce(); }, LINGERING_JOB_POLL_INTERVAL_MS);
-    entry.timer.unref?.();
+    monitor.timer = setTimeout(() => { void pollOnce(); }, LINGERING_JOB_POLL_INTERVAL_MS);
+    monitor.timer.unref?.();
   }
 
   async cleanup(context: Context): Promise<void> {
-    // Pause future timer ticks and await any already in-flight poll so an OS
-    // confirmation of activeProcessesRemaining === 0 is always delivered before
-    // cleanup() takes over polling ownership (preventing a not-found freeze race).
-    const pausedMonitors = new Map(this.lingeringJobMonitors);
+    // Pause future timer ticks on existing lingering monitors and await any
+    // already in-flight poll so an OS confirmation of activeProcessesRemaining === 0
+    // is recorded via confirmJobDrained() before cleanup() takes over polling.
     const inFlightPolls: Promise<void>[] = [];
-    for (const monitor of pausedMonitors.values()) {
+    for (const state of this.jobDrainStates.values()) {
+      const monitor = state.monitor;
+      if (!monitor) continue;
       monitor.stopped = true;
       if (monitor.timer) {
         clearTimeout(monitor.timer);
@@ -2013,73 +2111,74 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
       }
       if (monitor.inFlightPoll) {
         inFlightPolls.push(monitor.inFlightPoll);
+      } else {
+        state.monitor = null;
       }
     }
-    this.lingeringJobMonitors.clear();
     if (inFlightPolls.length > 0) {
       await Promise.allSettled(inFlightPolls);
     }
 
     if (this.nativeHost) {
       for (const jobId of [...this.activeJobIds]) {
-        const monitor = pausedMonitors.get(jobId);
-        let drained = false;
-        let notFound = false;
-
-        const killResult = await this.nativeHost.killJobProcess({ jobId }).catch((error: unknown) => {
-          if ((error as { reasonCode?: unknown })?.reasonCode === 'not-found') {
-            notFound = true;
-          }
-          return null;
-        });
-        if (killResult && killResult.activeProcessesRemaining === 0) {
-          drained = true;
-        }
-
-        let pollResult: NimiHarnessJobProcessStatus | null = null;
+        const state = this.getOrCreateJobDrainState(jobId);
+        state.activeScopes += 1;
         try {
-          pollResult = await this.nativeHost.pollJobProcess({ jobId, releaseIfExited: true });
-        } catch (error: unknown) {
-          if ((error as { reasonCode?: unknown })?.reasonCode === 'not-found') {
-            notFound = true;
+          await this.pauseJobMonitor(jobId);
+          if (state.drained) {
+            this.confirmJobDrained(jobId);
+            continue;
           }
-        }
-        if (pollResult && pollResult.activeProcessesRemaining === 0) {
-          drained = true;
-        }
 
-        if (drained) {
-          if (monitor) {
-            const callbacks = monitor.clearFrozenCallbacks.splice(0);
-            for (const cb of callbacks) {
-              cb();
+          let notFound = false;
+
+          const killResult = await this.nativeHost.killJobProcess({ jobId }).catch((error: unknown) => {
+            if ((error as { reasonCode?: unknown })?.reasonCode === 'not-found') {
+              notFound = true;
+            }
+            return null;
+          });
+          if (killResult && killResult.activeProcessesRemaining === 0) {
+            this.confirmJobDrained(jobId);
+          }
+
+          let pollResult: NimiHarnessJobProcessStatus | null = null;
+          try {
+            pollResult = await this.nativeHost.pollJobProcess({ jobId, releaseIfExited: true });
+          } catch (error: unknown) {
+            if ((error as { reasonCode?: unknown })?.reasonCode === 'not-found') {
+              notFound = true;
             }
           }
-          this.activeJobIds.delete(jobId);
-        } else if (notFound) {
-          // Never treat not-found as activeProcessesRemaining === 0; keep workspace
-          // frozen fail-closed and drop the missing job ID.
-          this.activeJobIds.delete(jobId);
-        } else {
-          let clearFrozen: () => void;
-          if (monitor) {
-            clearFrozen = () => {
-              const callbacks = monitor.clearFrozenCallbacks.splice(0);
-              for (const cb of callbacks) {
-                cb();
-              }
-            };
-          } else {
-            let frozen = true;
-            this.coordinator.freezeWorkspace(this.workspaceRoot);
-            clearFrozen = () => {
-              if (frozen) {
-                frozen = false;
-                this.coordinator.unfreezeWorkspace(this.workspaceRoot);
-              }
-            };
+          if (pollResult && pollResult.activeProcessesRemaining === 0) {
+            this.confirmJobDrained(jobId);
           }
-          this.watchLingeringJobUntilDrained(this.nativeHost, jobId, clearFrozen);
+
+          if (state.drained) {
+            // Re-run confirmJobDrained() to also clear any freeze callback or monitor
+            // registered concurrently while killJobProcess/pollJobProcess were in flight.
+            this.confirmJobDrained(jobId);
+          } else if (notFound) {
+            // Never treat not-found as activeProcessesRemaining === 0; keep workspace
+            // frozen fail-closed and drop the missing job ID.
+            this.activeJobIds.delete(jobId);
+          } else {
+            if (state.clearFrozenCallbacks.length === 0) {
+              let frozen = true;
+              this.coordinator.freezeWorkspace(this.workspaceRoot);
+              const clearFrozen = () => {
+                if (frozen) {
+                  frozen = false;
+                  this.coordinator.unfreezeWorkspace(this.workspaceRoot);
+                }
+              };
+              this.registerJobClearFrozen(jobId, clearFrozen);
+            }
+            this.watchLingeringJobUntilDrained(this.nativeHost, jobId);
+          }
+        } finally {
+          state.activeScopes = Math.max(0, state.activeScopes - 1);
+          this.pruneJobDrainStateIfIdle(jobId);
         }
       }
     }
