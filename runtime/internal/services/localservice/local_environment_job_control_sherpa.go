@@ -43,6 +43,11 @@ func sherpaONNXConsumerIDKnown(consumer string) bool {
 }
 
 func (s *Service) executeNativeSherpaONNXEnvironmentDependencyJob(ctx context.Context, job localEnvironmentDependencyJobState, report localEnvironmentDependencyJobProgressReporter) (localEnvironmentDependencyJobResult, error) {
+	bundledPaths, bundled := engine.BundledInferencePaths(engine.EngineSherpaONNX)
+	return s.executeNativeSherpaONNXEnvironmentDependencyJobWithBundled(ctx, job, report, bundledPaths, bundled)
+}
+
+func (s *Service) executeNativeSherpaONNXEnvironmentDependencyJobWithBundled(ctx context.Context, job localEnvironmentDependencyJobState, report localEnvironmentDependencyJobProgressReporter, bundledPaths engine.InferencePackagePaths, bundled bool) (localEnvironmentDependencyJobResult, error) {
 	consumer := strings.TrimSpace(job.ConsumerScope)
 	if strings.TrimSpace(job.DependencyID) != sherpaONNXPackageDependencyID || !sherpaONNXConsumerIDKnown(consumer) {
 		return localEnvironmentDependencyJobResult{
@@ -67,25 +72,33 @@ func (s *Service) executeNativeSherpaONNXEnvironmentDependencyJob(ctx context.Co
 	if mgr == nil {
 		return localEnvironmentDependencyJobResult{}, errors.New("runtime engine manager unavailable")
 	}
-	reportLocalEnvironmentJobProgress(report, localEnvironmentStateDownloading)
-	status, err := mgr.EnsureEngineBinaryDependency(localEnvironmentEngineDownloadProgressContext(ctx, report), string(engine.EngineSherpaONNX), engine.SherpaPackageVersion)
+	sourceKind := localEnvironmentSourceManaged
+	ensureCtx := localEnvironmentEngineDownloadProgressContext(ctx, report)
+	if bundled && platform == "darwin/arm64" {
+		sourceKind = localEnvironmentSourceBundled
+		ensureCtx = ctx
+	} else {
+		reportLocalEnvironmentJobProgress(report, localEnvironmentStateDownloading)
+	}
+	status, err := mgr.EnsureEngineBinaryDependency(ensureCtx, string(engine.EngineSherpaONNX), engine.SherpaPackageVersion)
 	if err != nil {
 		return localEnvironmentDependencyJobResult{}, err
 	}
 	reportLocalEnvironmentJobProgress(report, localEnvironmentStateVerifying)
 	primaryPath := strings.TrimSpace(status.BinaryPath)
-	if status.Platform != platform || primaryPath == "" || !strings.EqualFold(strings.TrimSpace(status.SHA256), identity.ArchiveSHA256) {
+	canonicalRoot := filepath.Dir(primaryPath)
+	pairedORTPath := filepath.Join(canonicalRoot, identity.PairedORTName)
+	if status.Platform != platform || primaryPath == "" || !strings.EqualFold(strings.TrimSpace(status.SHA256), identity.ArchiveSHA256) ||
+		(sourceKind == localEnvironmentSourceBundled && (!productControlPathsEqual(primaryPath, bundledPaths.Binary) || !productControlPathsEqual(pairedORTPath, bundledPaths.PairedORT))) {
 		return localEnvironmentDependencyJobResult{
 			State:           localEnvironmentStateRepairRequired,
-			SourceKind:      localEnvironmentSourceManaged,
+			SourceKind:      sourceKind,
 			AuditReasonCode: "LOCAL_ENVIRONMENT_DEPENDENCY_REPAIR_REQUIRED",
 		}, nil
 	}
-	canonicalRoot := filepath.Dir(primaryPath)
-	pairedORTPath := filepath.Join(canonicalRoot, identity.PairedORTName)
 	return localEnvironmentDependencyJobResult{
 		State:         localEnvironmentStateReadyManaged,
-		SourceKind:    localEnvironmentSourceManaged,
+		SourceKind:    sourceKind,
 		CanonicalRoot: canonicalRoot,
 		Version:       engine.SherpaPackageSelectedSourceVersion,
 		CompatibilityEvidence: []string{
@@ -116,6 +129,15 @@ func (s *Service) captureVerifiedNativeSherpaONNXSource(consumer string, host lo
 			"dependency_id":     sherpaONNXPackageDependencyID,
 			"detail":            detail,
 		})
+	}
+	if record.SourceKind == localEnvironmentSourceBundled {
+		if err := validateBundledInferenceReceipt(record); err != nil {
+			return localexecution.ExactDependencySource{}, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "Sherpa-ONNX bundled native engine package requires fresh owner verification", map[string]string{
+				"dependency_family": localEnvironmentFamilyNativeSherpaONNX,
+				"dependency_id":     sherpaONNXPackageDependencyID,
+				"detail":            err.Error(),
+			})
+		}
 	}
 	mgr := s.engineManagerOrNil()
 	recordRoot := filepath.Clean(strings.TrimSpace(record.CanonicalRoot))

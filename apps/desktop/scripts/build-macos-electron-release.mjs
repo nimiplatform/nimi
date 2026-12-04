@@ -57,6 +57,16 @@ import {
   prepareMacOSONNXRuntimeLibrary,
   MACOS_ONNXRUNTIME_SIGNING_IDENTIFIER,
 } from './lib/macos-onnxruntime-library.mjs';
+import {
+  MACOS_SHERPA_DIRECTORY,
+  MACOS_SHERPA_LICENSES,
+  MACOS_SHERPA_ORT_SIGNING_IDENTIFIER,
+  MACOS_SHERPA_PAIRED_ORT_LIBRARY,
+  MACOS_SHERPA_PRIMARY_LIBRARY,
+  MACOS_SHERPA_SIGNING_IDENTIFIER,
+  macOSSherpaSigningIdentifierForCandidate,
+  prepareMacOSSherpaLibrary,
+} from './lib/macos-sherpa-library.mjs';
 
 const requireFromScript = createRequire(import.meta.url);
 const scriptRoot = path.dirname(fileURLToPath(import.meta.url));
@@ -113,6 +123,7 @@ try {
 
   let videoLibrary;
   let ortLibrary;
+  let sherpaLibrary;
   let mlxBundle;
   if (release) {
     requireMacOSSigningIdentity(release.applicationIdentity);
@@ -124,6 +135,12 @@ try {
     });
     ortLibrary = await prepareMacOSONNXRuntimeLibrary({
       directory: path.join(sourceRoot, 'onnxruntime'),
+    });
+    sherpaLibrary = await prepareMacOSSherpaLibrary({
+      directory: path.join(sourceRoot, 'sherpa-onnx'),
+      repoRoot,
+      ortPrepared: ortLibrary,
+      minimumMacOSVersion,
     });
     const mlxStage = path.join(sourceRoot, 'mlx');
     runReleaseCommand('/bin/bash', [path.join(repoRoot, 'runtime/native/mlx-runner/scripts/build-macos-arm64.sh'), mlxStage], {
@@ -181,6 +198,17 @@ try {
     for (const name of MACOS_ONNXRUNTIME_LICENSES) {
       await cp(path.join(ortLibrary.licenseDirectory, name), path.join(ortLicenses, name), { force: false, errorOnExist: true });
     }
+    const bundledSherpaDir = path.join(desktopApp, 'Contents', 'Frameworks', MACOS_SHERPA_DIRECTORY);
+    await mkdir(bundledSherpaDir, { recursive: true, mode: 0o755 });
+    const bundledSherpaPrimaryLibrary = path.join(bundledSherpaDir, MACOS_SHERPA_PRIMARY_LIBRARY);
+    const bundledSherpaPairedORTLibrary = path.join(bundledSherpaDir, MACOS_SHERPA_PAIRED_ORT_LIBRARY);
+    await cp(sherpaLibrary.primaryLibrary, bundledSherpaPrimaryLibrary, { force: false, errorOnExist: true });
+    await cp(sherpaLibrary.pairedORTLibrary, bundledSherpaPairedORTLibrary, { force: false, errorOnExist: true });
+    const sherpaLicenses = path.join(desktopApp, 'Contents', 'Resources', 'licenses', MACOS_SHERPA_DIRECTORY);
+    await mkdir(sherpaLicenses, { recursive: true, mode: 0o755 });
+    for (const name of MACOS_SHERPA_LICENSES) {
+      await cp(path.join(sherpaLibrary.licenseDirectory, name), path.join(sherpaLicenses, name), { force: false, errorOnExist: true });
+    }
     await cp(path.join(repoRoot, 'runtime', 'licenses', 'basic-pitch'),
       path.join(desktopApp, 'Contents', 'Resources', 'licenses', 'basic-pitch'), { recursive: true, force: false, errorOnExist: true });
     const bundledRunner = path.join(desktopApp, 'Contents', 'Helpers', 'nimi-mlx-runner');
@@ -196,6 +224,8 @@ try {
     });
     await verifyBundledMacOSSDCPPVideoLibrary(bundledVideoLibrary, videoLibrary, release.teamId);
     verifySignedMacOSCode(bundledORTLibrary, MACOS_ONNXRUNTIME_SIGNING_IDENTIFIER, release.teamId);
+    verifySignedMacOSCode(bundledSherpaPrimaryLibrary, MACOS_SHERPA_SIGNING_IDENTIFIER, release.teamId);
+    verifySignedMacOSCode(bundledSherpaPairedORTLibrary, MACOS_SHERPA_ORT_SIGNING_IDENTIFIER, release.teamId);
     verifySignedMacOSCode(bundledRunner, 'ai.nimi.runtime.mlx-runner', release.teamId);
 
     const avatarPackage = JSON.parse(await readFile(path.join(avatarRoot, 'package.json'), 'utf8'));
@@ -603,6 +633,15 @@ async function signMacOSApplication(appPath, releaseInput, options) {
           ? MACOS_ONNXRUNTIME_SIGNING_IDENTIFIER : 'ai.nimi.runtime.mlx-runner';
         return { additionalArguments: ['--identifier', identifier], entitlements: runtimeEntitlements,
           hardenedRuntime: true, signatureFlags: 'runtime' };
+      }
+      const sherpaIdentifier = macOSSherpaSigningIdentifierForCandidate(appPath, candidate);
+      if (sherpaIdentifier) {
+        return {
+          additionalArguments: ['--identifier', sherpaIdentifier],
+          entitlements: runtimeEntitlements,
+          hardenedRuntime: true,
+          signatureFlags: 'runtime',
+        };
       }
       if (candidate === updaterPath) return { additionalArguments: ['--identifier', 'ai.nimi.product-update'], entitlements: runtimeEntitlements,
         hardenedRuntime: true, signatureFlags: 'runtime' };

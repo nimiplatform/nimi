@@ -31,7 +31,105 @@ const (
 	sherpaORTWheelNoticesEntry = "onnxruntime/ThirdPartyNotices.txt"
 )
 
+var (
+	errSherpaFileIdentityMissing  = errors.New("sherpa-onnx package file identity snapshot is missing")
+	errSherpaFileIdentityMismatch = errors.New("sherpa-onnx package file identity changed since verification")
+)
+
+type sherpaBundledAccess struct {
+	dir    string
+	verify func() error
+}
+
+func defaultSherpaBundledAccess() sherpaBundledAccess {
+	return sherpaBundledAccess{
+		dir:    sherpaworker.BundledSherpaPackageDir(),
+		verify: sherpaworker.VerifyBundledSherpaLibraries,
+	}
+}
+
+func inspectBundledSherpaPackage(bundledDir string, verifySignatures func() error) (EngineBinaryDependencyStatus, error) {
+	identity, err := SherpaPackageForPlatform("darwin/arm64")
+	if err != nil {
+		return EngineBinaryDependencyStatus{}, err
+	}
+	cleaned := filepath.Clean(strings.TrimSpace(bundledDir))
+	primarySize, err := verifyBundledSherpaPackageDir(cleaned, identity, verifySignatures)
+	if err != nil {
+		return EngineBinaryDependencyStatus{}, err
+	}
+	return EngineBinaryDependencyStatus{
+		Engine:           string(EngineSherpaONNX),
+		Version:          SherpaPackageVersion,
+		BinaryPath:       filepath.Join(cleaned, identity.PrimaryLibraryName),
+		BinarySizeBytes:  primarySize,
+		SHA256:           identity.ArchiveSHA256,
+		Platform:         identity.Platform,
+		AssetName:        identity.AssetName,
+		AcceleratorPlane: identity.AcceleratorPlane,
+		Detail:           "Bundled sherpa-onnx v" + SherpaPackageVersion + " (paired isolated onnxruntime v" + SherpaPackagePairedORTVersion + ") CPU libraries verified",
+	}, nil
+}
+
+func verifyBundledSherpaPackageDir(root string, identity SherpaPackageIdentity, verifySignatures func() error) (int64, error) {
+	trimmed := strings.TrimSpace(root)
+	cleaned := filepath.Clean(trimmed)
+	if cleaned == "" || !filepath.IsAbs(cleaned) || cleaned != trimmed {
+		return 0, fmt.Errorf("bundled sherpa-onnx package root must be a canonical absolute path")
+	}
+	dirInfo, err := os.Lstat(cleaned)
+	if err != nil || !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 {
+		return 0, fmt.Errorf("bundled sherpa-onnx package root must be a regular non-symlink directory")
+	}
+	declaredBundledFiles := []string{
+		identity.PrimaryLibraryName,
+		identity.PairedORTName,
+	}
+	admittedSet := make(map[string]struct{}, len(declaredBundledFiles))
+	var primarySize int64
+	for _, name := range declaredBundledFiles {
+		admittedSet[strings.ToLower(name)] = struct{}{}
+		artifactPath := filepath.Join(cleaned, name)
+		info, statErr := os.Lstat(artifactPath)
+		if statErr != nil {
+			return 0, fmt.Errorf("bundled sherpa-onnx artifact %s is missing: %w", name, statErr)
+		}
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			return 0, fmt.Errorf("bundled sherpa-onnx artifact %s must be a regular non-symlink file", name)
+		}
+		if info.Size() <= 0 {
+			return 0, fmt.Errorf("bundled sherpa-onnx artifact %s is empty", name)
+		}
+		if name == identity.PrimaryLibraryName {
+			primarySize = info.Size()
+		}
+	}
+	entries, err := os.ReadDir(cleaned)
+	if err != nil {
+		return 0, fmt.Errorf("read bundled sherpa-onnx package directory: %w", err)
+	}
+	for _, item := range entries {
+		if _, ok := admittedSet[strings.ToLower(item.Name())]; !ok {
+			return 0, fmt.Errorf("bundled sherpa-onnx package contains unadmitted entry %s", item.Name())
+		}
+	}
+	if verifySignatures == nil {
+		return 0, fmt.Errorf("bundled sherpa-onnx signature verifier is unavailable")
+	}
+	if err := verifySignatures(); err != nil {
+		return 0, fmt.Errorf("verify bundled sherpa-onnx signatures: %w", err)
+	}
+	return primarySize, nil
+}
+
 func (m *Manager) ensureSherpaONNXBinaryDependency(ctx context.Context, cfg EngineConfig) (EngineBinaryDependencyStatus, error) {
+	return m.ensureSherpaONNXBinaryDependencyWithBundled(ctx, cfg, defaultSherpaBundledAccess())
+}
+
+func (m *Manager) ensureSherpaONNXBinaryDependencyWithBundled(ctx context.Context, cfg EngineConfig, bundled sherpaBundledAccess) (EngineBinaryDependencyStatus, error) {
+	if (strings.TrimSpace(cfg.Version) == "" || strings.TrimSpace(cfg.Version) == SherpaPackageVersion) && bundled.dir != "" {
+		return inspectBundledSherpaPackage(bundled.dir, bundled.verify)
+	}
 	if strings.TrimSpace(cfg.Version) == "" {
 		cfg.Version = SherpaPackageVersion
 	}
@@ -92,25 +190,26 @@ func (m *Manager) ensureSherpaONNXBinaryDependency(ctx context.Context, cfg Engi
 	}
 
 	primaryPath := filepath.Join(targetDir, identity.PrimaryLibraryName)
-	primarySHA256, err := sha256File(primaryPath)
-	if err != nil {
-		return EngineBinaryDependencyStatus{}, fmt.Errorf("hash promoted sherpa-onnx primary library: %w", err)
-	}
-	fileDigests, err := sherpaPackageFilesSHA256(targetDir, identity.AdmittedFiles)
+	fileDigests, fileIdentities, err := sherpaPackageFilesSHA256AndIdentities(targetDir, identity.AdmittedFiles)
 	if err != nil {
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("hash promoted sherpa-onnx package: %w", err)
 	}
+	primarySHA256 := fileDigests[identity.PrimaryLibraryName]
+	if primarySHA256 == "" {
+		return EngineBinaryDependencyStatus{}, fmt.Errorf("promoted sherpa-onnx primary library digest missing")
+	}
 	if err := m.registry.Put(&RegistryEntry{
-		Engine:           EngineSherpaONNX,
-		Version:          cfg.Version,
-		BinaryPath:       primaryPath,
-		SHA256:           identity.ArchiveSHA256,
-		BinarySHA256:     primarySHA256,
-		SherpaFileSHA256: fileDigests,
-		Platform:         identity.Platform,
-		AssetName:        identity.AssetName,
-		AcceleratorPlane: identity.AcceleratorPlane,
-		InstalledAt:      time.Now().UTC().Format(time.RFC3339),
+		Engine:               EngineSherpaONNX,
+		Version:              cfg.Version,
+		BinaryPath:           primaryPath,
+		SHA256:               identity.ArchiveSHA256,
+		BinarySHA256:         primarySHA256,
+		SherpaFileSHA256:     fileDigests,
+		SherpaFileIdentities: fileIdentities,
+		Platform:             identity.Platform,
+		AssetName:            identity.AssetName,
+		AcceleratorPlane:     identity.AcceleratorPlane,
+		InstalledAt:          time.Now().UTC().Format(time.RFC3339),
 	}); err != nil {
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("persist sherpa-onnx package registry entry: %w", err)
 	}
@@ -261,11 +360,24 @@ func extractSherpaPairedORTFromWheel(wheelPath, destination string, identity She
 	return nil
 }
 
-// requireSherpaONNXBinaryDependency validates the managed Sherpa-ONNX package on the
-// execution admission hot path using fast canonical-path, registry identity, and stat checks
-// without re-hashing all 6 package files on every inference call. Strong SHA-256 verification
-// runs at install/promote (ensureSherpaONNXBinaryDependency) and Check & Sync boundaries.
+// requireSherpaONNXBinaryDependency validates the Sherpa-ONNX package on the
+// execution admission hot path. Signed production macOS builds select and
+// signature-verify the bundled app directory; dev/Windows managed installs use
+// fast canonical-path, registry identity, and recorded file-identity checks
+// without re-hashing all 6 package files on every inference call.
 func (m *Manager) requireSherpaONNXBinaryDependency(cfg EngineConfig) (EngineConfig, error) {
+	return m.requireSherpaONNXBinaryDependencyWithBundled(cfg, defaultSherpaBundledAccess())
+}
+
+func (m *Manager) requireSherpaONNXBinaryDependencyWithBundled(cfg EngineConfig, bundled sherpaBundledAccess) (EngineConfig, error) {
+	if (strings.TrimSpace(cfg.Version) == "" || strings.TrimSpace(cfg.Version) == SherpaPackageVersion) && bundled.dir != "" {
+		status, err := inspectBundledSherpaPackage(bundled.dir, bundled.verify)
+		if err != nil {
+			return cfg, err
+		}
+		cfg.BinaryPath = status.BinaryPath
+		return cfg, nil
+	}
 	if strings.TrimSpace(cfg.Version) == "" {
 		cfg.Version = SherpaPackageVersion
 	}
@@ -298,11 +410,18 @@ func (m *Manager) sherpaONNXHotPathStatusFromRegistryEntry(entry *RegistryEntry)
 }
 
 func (m *Manager) sherpaONNXStatusFromRegistryEntryMode(entry *RegistryEntry, verifyFullSHA256 bool) (EngineBinaryDependencyStatus, error) {
+	identity, err := SherpaPackageForPlatform(currentGOOS() + "/" + currentGOARCH())
+	if err != nil {
+		return EngineBinaryDependencyStatus{}, fmt.Errorf("sherpa-onnx package platform does not match the current host")
+	}
+	return m.sherpaONNXStatusFromRegistryEntryForIdentity(entry, identity, verifyFullSHA256)
+}
+
+func (m *Manager) sherpaONNXStatusFromRegistryEntryForIdentity(entry *RegistryEntry, identity SherpaPackageIdentity, verifyFullSHA256 bool) (EngineBinaryDependencyStatus, error) {
 	if entry == nil || entry.Engine != EngineSherpaONNX || strings.TrimSpace(entry.Version) != SherpaPackageVersion {
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("sherpa-onnx package registry entry is missing")
 	}
-	identity, err := SherpaPackageForPlatform(currentGOOS() + "/" + currentGOARCH())
-	if err != nil || entry.Platform != identity.Platform {
+	if entry.Platform != identity.Platform {
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("sherpa-onnx package platform does not match the current host")
 	}
 	if !strings.EqualFold(strings.TrimSpace(entry.SHA256), identity.ArchiveSHA256) ||
@@ -311,10 +430,22 @@ func (m *Manager) sherpaONNXStatusFromRegistryEntryMode(entry *RegistryEntry, ve
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("sherpa-onnx package source identity mismatch")
 	}
 	var size int64
+	var err error
 	if verifyFullSHA256 {
-		size, err = verifySherpaONNXRecordedFiles(entry, identity, true)
+		var observed map[string]SherpaFileIdentity
+		size, observed, err = verifySherpaONNXRecordedFiles(entry, identity, true)
+		if err == nil {
+			m.persistSherpaFileIdentities(entry, observed)
+		}
 	} else {
 		size, err = verifySherpaONNXRecordedFilesFast(entry, identity)
+		if errors.Is(err, errSherpaFileIdentityMissing) || errors.Is(err, errSherpaFileIdentityMismatch) {
+			var observed map[string]SherpaFileIdentity
+			size, observed, err = verifySherpaONNXRecordedFiles(entry, identity, true)
+			if err == nil {
+				m.persistSherpaFileIdentities(entry, observed)
+			}
+		}
 	}
 	if err != nil {
 		return EngineBinaryDependencyStatus{}, err
@@ -332,42 +463,49 @@ func (m *Manager) sherpaONNXStatusFromRegistryEntryMode(entry *RegistryEntry, ve
 	}, nil
 }
 
-// VerifySherpaONNXPackageRoot performs a standalone strong SHA-256 integrity verification
-// of a promoted Sherpa-ONNX package directory against the current platform's pinned digests.
+// VerifySherpaONNXPackageRoot performs a standalone strong verification of a
+// Sherpa-ONNX package directory: Developer ID signature + bundled layout on
+// signed macOS builds, or full pinned SHA-256 verification on managed installs.
 func VerifySherpaONNXPackageRoot(packageRoot string) error {
-	cleaned, identity, err := resolveSherpaPackageRootForCurrentHost(packageRoot)
-	if err != nil {
-		return err
-	}
-	if bundled := sherpaworker.BundledSherpaPackageDir(); bundled != "" && sameManagedPath(cleaned, bundled) {
-		return sherpaworker.VerifyBundledSherpaLibraries()
-	}
-	entry := &RegistryEntry{
-		Engine:           EngineSherpaONNX,
-		Version:          identity.Version,
-		BinaryPath:       filepath.Join(cleaned, identity.PrimaryLibraryName),
-		SHA256:           identity.ArchiveSHA256,
-		BinarySHA256:     identity.PinnedFileSHA256[identity.PrimaryLibraryName],
-		SherpaFileSHA256: identity.PinnedFileSHA256,
-		Platform:         identity.Platform,
-		AssetName:        identity.AssetName,
-		AcceleratorPlane: identity.AcceleratorPlane,
-	}
-	_, err = verifySherpaONNXRecordedFiles(entry, identity, true)
-	return err
+	return verifySherpaONNXPackageRootWithBundled(packageRoot, defaultSherpaBundledAccess(), true)
 }
 
-// VerifySherpaONNXPackageRootFast performs fast hot-path canonical-path, directory layout,
-// non-symlink regular-file, and pinned-byte-size verification without re-hashing package files.
+// VerifySherpaONNXPackageRootFast performs fast hot-path verification of a
+// Sherpa-ONNX package directory: Developer ID signature + bundled layout on
+// signed macOS builds, or canonical-path, regular-file, and pinned-byte-size
+// checks without re-hashing on managed installs.
 func VerifySherpaONNXPackageRootFast(packageRoot string) error {
+	return verifySherpaONNXPackageRootWithBundled(packageRoot, defaultSherpaBundledAccess(), false)
+}
+
+func verifySherpaONNXPackageRootWithBundled(packageRoot string, bundled sherpaBundledAccess, verifyFullSHA256 bool) error {
 	cleaned, identity, err := resolveSherpaPackageRootForCurrentHost(packageRoot)
 	if err != nil {
 		return err
 	}
-	if bundled := sherpaworker.BundledSherpaPackageDir(); bundled != "" && sameManagedPath(cleaned, bundled) {
-		return sherpaworker.VerifyBundledSherpaLibraries()
+	if bundled.dir != "" {
+		if !sameManagedPath(cleaned, bundled.dir) {
+			return fmt.Errorf("sherpa-onnx package root differs from the installed signed product bundle")
+		}
+		_, err := verifyBundledSherpaPackageDir(cleaned, identity, bundled.verify)
+		return err
 	}
-	_, err = verifySherpaONNXDirectoryFast(cleaned, identity)
+	if verifyFullSHA256 {
+		entry := &RegistryEntry{
+			Engine:           EngineSherpaONNX,
+			Version:          identity.Version,
+			BinaryPath:       filepath.Join(cleaned, identity.PrimaryLibraryName),
+			SHA256:           identity.ArchiveSHA256,
+			BinarySHA256:     identity.PinnedFileSHA256[identity.PrimaryLibraryName],
+			SherpaFileSHA256: identity.PinnedFileSHA256,
+			Platform:         identity.Platform,
+			AssetName:        identity.AssetName,
+			AcceleratorPlane: identity.AcceleratorPlane,
+		}
+		_, _, err = verifySherpaONNXRecordedFiles(entry, identity, true)
+		return err
+	}
+	_, err = verifySherpaONNXDirectoryFast(cleaned, identity, nil)
 	return err
 }
 
@@ -411,30 +549,45 @@ func verifySherpaONNXRecordedFilesFast(entry *RegistryEntry, identity SherpaPack
 	if err != nil || !dirInfo.IsDir() || dirInfo.Mode()&os.ModeSymlink != 0 {
 		return 0, fmt.Errorf("sherpa-onnx package root must be a regular non-symlink directory")
 	}
-	return verifySherpaONNXDirectoryFast(root, identity)
+	if !hasCompleteSherpaFileIdentities(entry.SherpaFileIdentities, identity.AdmittedFiles) {
+		return 0, errSherpaFileIdentityMissing
+	}
+	return verifySherpaONNXDirectoryFast(root, identity, entry.SherpaFileIdentities)
 }
 
-func verifySherpaONNXDirectoryFast(root string, identity SherpaPackageIdentity) (int64, error) {
+func verifySherpaONNXDirectoryFast(root string, identity SherpaPackageIdentity, expectedIdentities map[string]SherpaFileIdentity) (int64, error) {
 	admittedSet := make(map[string]struct{}, len(identity.AdmittedFiles))
 	var primarySize int64
 	for _, name := range identity.AdmittedFiles {
 		admittedSet[strings.ToLower(name)] = struct{}{}
 		artifactPath := filepath.Join(root, name)
-		info, err := os.Lstat(artifactPath)
+		observed, err := sherpaFileIdentityOf(artifactPath)
 		if err != nil {
-			return 0, fmt.Errorf("sherpa-onnx package artifact %s is missing: %w", name, err)
+			return 0, fmt.Errorf("sherpa-onnx package artifact %s is invalid or missing: %w", name, err)
 		}
-		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
-			return 0, fmt.Errorf("sherpa-onnx package artifact %s must be a regular non-symlink file", name)
-		}
-		if info.Size() <= 0 {
+		if observed.Size <= 0 {
 			return 0, fmt.Errorf("sherpa-onnx package artifact %s is empty", name)
 		}
-		if expectedBytes := identity.PinnedFileBytes[name]; expectedBytes > 0 && info.Size() != expectedBytes {
-			return 0, fmt.Errorf("sherpa-onnx package artifact %s size mismatch: expected=%d actual=%d", name, expectedBytes, info.Size())
+		if expectedBytes := identity.PinnedFileBytes[name]; expectedBytes > 0 && observed.Size != expectedBytes {
+			return 0, fmt.Errorf("sherpa-onnx package artifact %s size mismatch: expected=%d actual=%d", name, expectedBytes, observed.Size)
+		}
+		if expectedIdentities != nil {
+			recorded, ok := expectedIdentities[name]
+			if !ok || recorded.Size <= 0 || recorded.ModTimeUnixNano == 0 || strings.TrimSpace(recorded.FileIdentity) == "" {
+				return 0, fmt.Errorf("%w: missing snapshot for %s", errSherpaFileIdentityMissing, name)
+			}
+			if observed.Size != recorded.Size {
+				return 0, fmt.Errorf("%w: sherpa-onnx package artifact %s size changed", errSherpaFileIdentityMismatch, name)
+			}
+			if observed.ModTimeUnixNano != recorded.ModTimeUnixNano {
+				return 0, fmt.Errorf("%w: sherpa-onnx package artifact %s mtime changed", errSherpaFileIdentityMismatch, name)
+			}
+			if observed.FileIdentity != recorded.FileIdentity {
+				return 0, fmt.Errorf("%w: sherpa-onnx package artifact %s file identity changed", errSherpaFileIdentityMismatch, name)
+			}
 		}
 		if name == identity.PrimaryLibraryName {
-			primarySize = info.Size()
+			primarySize = observed.Size
 		}
 	}
 	// Reject any stray/unadmitted binaries or Python extensions in the package directory.
@@ -450,62 +603,70 @@ func verifySherpaONNXDirectoryFast(root string, identity SherpaPackageIdentity) 
 	return primarySize, nil
 }
 
-func verifySherpaONNXRecordedFiles(entry *RegistryEntry, identity SherpaPackageIdentity, enforcePinned bool) (int64, error) {
+func verifySherpaONNXRecordedFiles(entry *RegistryEntry, identity SherpaPackageIdentity, enforcePinned bool) (int64, map[string]SherpaFileIdentity, error) {
 	binaryPath := strings.TrimSpace(entry.BinaryPath)
 	if binaryPath == "" || filepath.Base(binaryPath) != identity.PrimaryLibraryName {
-		return 0, fmt.Errorf("sherpa-onnx package primary library path is missing")
+		return 0, nil, fmt.Errorf("sherpa-onnx package primary library path is missing")
 	}
 	root := filepath.Dir(binaryPath)
 	if len(entry.SherpaFileSHA256) != len(identity.AdmittedFiles) {
-		return 0, fmt.Errorf("sherpa-onnx package file evidence is incomplete")
+		return 0, nil, fmt.Errorf("sherpa-onnx package file evidence is incomplete")
 	}
 	admittedSet := make(map[string]struct{}, len(identity.AdmittedFiles))
+	observedIdentities := make(map[string]SherpaFileIdentity, len(identity.AdmittedFiles))
 	for _, name := range identity.AdmittedFiles {
 		admittedSet[strings.ToLower(name)] = struct{}{}
 		artifactPath := filepath.Join(root, name)
-		info, err := os.Lstat(artifactPath)
+		before, err := sherpaFileIdentityOf(artifactPath)
 		if err != nil {
-			return 0, fmt.Errorf("sherpa-onnx package artifact %s is missing: %w", name, err)
-		}
-		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
-			return 0, fmt.Errorf("sherpa-onnx package artifact %s must be a regular non-symlink file", name)
+			return 0, nil, fmt.Errorf("sherpa-onnx package artifact %s is invalid or missing: %w", name, err)
 		}
 		digest, digestErr := sha256File(artifactPath)
+		after, afterErr := sherpaFileIdentityOf(artifactPath)
+		if afterErr != nil || before != after {
+			return 0, nil, fmt.Errorf("sherpa-onnx package artifact %s changed during verification", name)
+		}
 		expectedDigest := strings.TrimSpace(entry.SherpaFileSHA256[name])
 		if digestErr != nil || expectedDigest == "" || !strings.EqualFold(digest, expectedDigest) {
-			return 0, fmt.Errorf("sherpa-onnx package artifact %s SHA-256 evidence mismatch", name)
+			return 0, nil, fmt.Errorf("sherpa-onnx package artifact %s SHA-256 evidence mismatch", name)
 		}
 		if enforcePinned {
 			pinnedDigest := strings.TrimSpace(identity.PinnedFileSHA256[name])
 			if pinnedDigest == "" || !strings.EqualFold(digest, pinnedDigest) {
-				return 0, fmt.Errorf("sherpa-onnx package artifact %s does not match pinned release SHA-256", name)
+				return 0, nil, fmt.Errorf("sherpa-onnx package artifact %s does not match pinned release SHA-256", name)
 			}
 		}
+		observedIdentities[name] = after
 	}
 	// Reject any stray/unadmitted binaries or Python extensions in the package directory.
 	entries, err := os.ReadDir(root)
 	if err != nil {
-		return 0, fmt.Errorf("read sherpa-onnx package directory: %w", err)
+		return 0, nil, fmt.Errorf("read sherpa-onnx package directory: %w", err)
 	}
 	for _, item := range entries {
 		if _, ok := admittedSet[strings.ToLower(item.Name())]; !ok {
-			return 0, fmt.Errorf("sherpa-onnx package contains unadmitted entry %s", item.Name())
+			return 0, nil, fmt.Errorf("sherpa-onnx package contains unadmitted entry %s", item.Name())
 		}
 	}
-	info, err := os.Lstat(binaryPath)
-	if err != nil {
-		return 0, fmt.Errorf("stat sherpa-onnx primary library: %w", err)
-	}
-	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
-		return 0, fmt.Errorf("sherpa-onnx primary library must be a regular non-symlink file")
+	primaryIdentity, ok := observedIdentities[identity.PrimaryLibraryName]
+	if !ok {
+		return 0, nil, fmt.Errorf("sherpa-onnx primary library identity missing")
 	}
 	if !strings.EqualFold(strings.TrimSpace(entry.SherpaFileSHA256[identity.PrimaryLibraryName]), strings.TrimSpace(entry.BinarySHA256)) {
-		return 0, fmt.Errorf("sherpa-onnx package primary library evidence is inconsistent")
+		return 0, nil, fmt.Errorf("sherpa-onnx package primary library evidence is inconsistent")
 	}
-	return info.Size(), nil
+	return primaryIdentity.Size, observedIdentities, nil
 }
 
 func (m *Manager) checkSyncSherpaONNXRelease(entry *RegistryEntry) (bool, error) {
+	return m.checkSyncSherpaONNXReleaseWithBundled(entry, defaultSherpaBundledAccess())
+}
+
+func (m *Manager) checkSyncSherpaONNXReleaseWithBundled(entry *RegistryEntry, bundled sherpaBundledAccess) (bool, error) {
+	if bundled.dir != "" {
+		_, err := inspectBundledSherpaPackage(bundled.dir, bundled.verify)
+		return entry.Version != SherpaPackageVersion, err
+	}
 	if entry.Version == SherpaPackageVersion {
 		_, err := m.sherpaONNXStatusFromRegistryEntry(entry)
 		return false, err
@@ -529,18 +690,107 @@ func (m *Manager) checkSyncSherpaONNXRelease(entry *RegistryEntry) (bool, error)
 		identity.AdmittedFiles = append(identity.AdmittedFiles, name)
 	}
 	sort.Strings(identity.AdmittedFiles)
-	_, err = verifySherpaONNXRecordedFiles(entry, identity, false)
+	_, _, err = verifySherpaONNXRecordedFiles(entry, identity, false)
 	return true, err
 }
 
-func sherpaPackageFilesSHA256(root string, files []string) (map[string]string, error) {
-	result := make(map[string]string, len(files))
-	for _, name := range files {
-		digest, err := sha256File(filepath.Join(root, name))
-		if err != nil {
-			return nil, err
-		}
-		result[name] = digest
+func sherpaFileIdentityOf(path string) (SherpaFileIdentity, error) {
+	id, err := engineFileIdentityOf(filepath.Clean(strings.TrimSpace(path)))
+	if err != nil {
+		return SherpaFileIdentity{}, err
 	}
-	return result, nil
+	return SherpaFileIdentity{
+		Size:            id.size,
+		ModTimeUnixNano: id.modTimeUnixNano,
+		FileIdentity:    fmt.Sprintf("%x:%x", id.volume, id.index),
+	}, nil
+}
+
+func hasCompleteSherpaFileIdentities(identities map[string]SherpaFileIdentity, admittedFiles []string) bool {
+	if len(identities) != len(admittedFiles) {
+		return false
+	}
+	for _, name := range admittedFiles {
+		recorded, ok := identities[name]
+		if !ok || recorded.Size <= 0 || recorded.ModTimeUnixNano == 0 || strings.TrimSpace(recorded.FileIdentity) == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func sherpaFileIdentitiesEqual(left, right map[string]SherpaFileIdentity) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for name, leftID := range left {
+		if rightID, ok := right[name]; !ok || leftID != rightID {
+			return false
+		}
+	}
+	return true
+}
+
+func cloneSherpaFileIdentities(src map[string]SherpaFileIdentity) map[string]SherpaFileIdentity {
+	if src == nil {
+		return nil
+	}
+	cloned := make(map[string]SherpaFileIdentity, len(src))
+	for name, id := range src {
+		cloned[name] = id
+	}
+	return cloned
+}
+
+func (m *Manager) persistSherpaFileIdentities(entry *RegistryEntry, observed map[string]SherpaFileIdentity) {
+	if m == nil || entry == nil || len(observed) == 0 {
+		return
+	}
+	if sherpaFileIdentitiesEqual(entry.SherpaFileIdentities, observed) {
+		return
+	}
+	for _, reg := range []*Registry{m.registry, m.sharedRegistry} {
+		if reg == nil {
+			continue
+		}
+		existing := reg.Get(entry.Engine, entry.Version)
+		if existing == nil || !sameManagedPath(existing.BinaryPath, entry.BinaryPath) {
+			continue
+		}
+		if sherpaFileIdentitiesEqual(existing.SherpaFileIdentities, observed) {
+			return
+		}
+		updated := cloneRegistryEntry(existing)
+		updated.SherpaFileIdentities = cloneSherpaFileIdentities(observed)
+		_ = reg.Put(updated)
+		return
+	}
+}
+
+func sherpaPackageFilesSHA256AndIdentities(root string, files []string) (map[string]string, map[string]SherpaFileIdentity, error) {
+	digests := make(map[string]string, len(files))
+	identities := make(map[string]SherpaFileIdentity, len(files))
+	for _, name := range files {
+		artifactPath := filepath.Join(root, name)
+		before, err := sherpaFileIdentityOf(artifactPath)
+		if err != nil {
+			return nil, nil, err
+		}
+		digest, err := sha256File(artifactPath)
+		if err != nil {
+			return nil, nil, err
+		}
+		after, err := sherpaFileIdentityOf(artifactPath)
+		if err != nil || before != after {
+			return nil, nil, fmt.Errorf("sherpa-onnx package artifact %s changed during hashing", name)
+		}
+		digests[name] = digest
+		identities[name] = after
+	}
+	return digests, identities, nil
+}
+
+func sherpaPackageFilesSHA256(root string, files []string) (map[string]string, error) {
+	digests, _, err := sherpaPackageFilesSHA256AndIdentities(root, files)
+	return digests, err
 }

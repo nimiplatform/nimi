@@ -4,7 +4,6 @@ package sherpaworker
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
@@ -45,16 +44,15 @@ func VerifyBundledSherpaLibraries() error {
 }
 
 func verifyDarwinSherpaPackageTrust(packageDir string) error {
-	bundled := BundledSherpaPackageDir()
+	return verifyDarwinSherpaPackageTrustWith(packageDir, BundledSherpaPackageDir(), VerifyBundledSherpaLibraries)
+}
+
+func verifyDarwinSherpaPackageTrustWith(packageDir, bundled string, verifyBundled func() error) error {
 	if bundled == "" {
 		return nil
 	}
-	if filepath.Clean(packageDir) == filepath.Clean(bundled) {
-		return VerifyBundledSherpaLibraries()
-	}
-	// If the installed signed app ships bundled Sherpa dylibs, refuse loading an external directory.
-	if info, err := os.Stat(filepath.Join(bundled, DarwinPrimaryLibraryName)); err == nil && info.Mode().IsRegular() {
+	if filepath.Clean(packageDir) != filepath.Clean(bundled) {
 		return fmt.Errorf("sherpa-onnx package directory differs from the installed signed product bundle")
 	}
-	return nil
+	return verifyBundled()
 }

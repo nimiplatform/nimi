@@ -9,6 +9,7 @@ import (
 
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/ortworker"
+	"github.com/nimiplatform/nimi/runtime/internal/sherpaworker"
 )
 
 // @nimi-authority: rule.nimi.runtime.local-compute.supervised-inference-engines
@@ -50,9 +51,10 @@ func (bundle MLXResolvedBundle) packageDigest() string {
 // BundledInferencePaths names the installed product artifacts, or the explicitly
 // staged source runner. These paths are derived by the owner, never from PATH.
 type InferencePackagePaths struct {
-	Root     string
-	Binary   string
-	Metallib string
+	Root      string
+	Binary    string
+	Metallib  string
+	PairedORT string
 }
 
 func BundledInferencePaths(kind EngineKind) (InferencePackagePaths, bool) {
@@ -60,6 +62,16 @@ func BundledInferencePaths(kind EngineKind) (InferencePackagePaths, bool) {
 	case EngineONNXRuntime:
 		if path := ortworker.BundledORTLibraryPath(); path != "" {
 			return InferencePackagePaths{Root: filepath.Dir(path), Binary: path}, true
+		}
+	case EngineSherpaONNX:
+		if dir := sherpaworker.BundledSherpaPackageDir(); dir != "" {
+			if identity, err := SherpaPackageForPlatform("darwin/arm64"); err == nil {
+				return InferencePackagePaths{
+					Root:      dir,
+					Binary:    filepath.Join(dir, identity.PrimaryLibraryName),
+					PairedORT: filepath.Join(dir, identity.PairedORTName),
+				}, true
+			}
 		}
 	case EngineMLX:
 		cfg, err := RuntimeMLXBundleTrustConfig()
@@ -89,7 +101,8 @@ func InspectBundledInferencePackage(kind EngineKind) (EngineBinaryDependencyStat
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("no bundled %s package on this host", kind)
 	}
 	status := EngineBinaryDependencyStatus{Engine: string(kind), Platform: "darwin/arm64", BinaryPath: paths.Binary, AssetName: filepath.Base(paths.Binary)}
-	if kind == EngineMLX {
+	switch kind {
+	case EngineMLX:
 		b, err := currentMLXBundle()
 		if err != nil {
 			return status, err
@@ -97,7 +110,9 @@ func InspectBundledInferencePackage(kind EngineKind) (EngineBinaryDependencyStat
 		status.Version, status.AcceleratorPlane, status.SHA256 = MLXPackageVersion, "metal", b.packageDigest()
 		status.PackageFileSHA256 = map[string]string{MLXRunnerExecutableName: b.RunnerSHA256, MLXMetallibFilename: b.MetallibSHA256}
 		status.Detail = "Bundled MLX runner and Metal library verified"
-	} else {
+	case EngineSherpaONNX:
+		return inspectBundledSherpaPackage(paths.Root, sherpaworker.VerifyBundledSherpaLibraries)
+	default:
 		identity, err := ONNXRuntimePackageForPlatform(status.Platform)
 		if err != nil {
 			return status, err

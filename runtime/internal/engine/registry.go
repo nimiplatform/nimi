@@ -12,20 +12,29 @@ import (
 	"sync"
 )
 
+// SherpaFileIdentity records the verified on-disk file snapshot captured
+// alongside strong SHA-256 verification for fast hot-path tamper detection.
+type SherpaFileIdentity struct {
+	Size            int64  `json:"size"`
+	ModTimeUnixNano int64  `json:"mtime_unix_nano"`
+	FileIdentity    string `json:"file_identity"`
+}
+
 // RegistryEntry records a managed engine binary.
 type RegistryEntry struct {
-	Engine             EngineKind        `json:"engine"`
-	Version            string            `json:"version"`
-	BinaryPath         string            `json:"binary_path"`
-	SHA256             string            `json:"sha256,omitempty"`
-	BinarySHA256       string            `json:"binary_sha256,omitempty"`
-	AudioCppFileSHA256 map[string]string `json:"audio_cpp_file_sha256,omitempty"`
-	PackageFileSHA256  map[string]string `json:"package_file_sha256,omitempty"`
-	SherpaFileSHA256   map[string]string `json:"sherpa_file_sha256,omitempty"`
-	Platform           string            `json:"platform"`
-	AssetName          string            `json:"asset_name,omitempty"`
-	AcceleratorPlane   string            `json:"accelerator_plane,omitempty"`
-	InstalledAt        string            `json:"installed_at"`
+	Engine               EngineKind                    `json:"engine"`
+	Version              string                        `json:"version"`
+	BinaryPath           string                        `json:"binary_path"`
+	SHA256               string                        `json:"sha256,omitempty"`
+	BinarySHA256         string                        `json:"binary_sha256,omitempty"`
+	AudioCppFileSHA256   map[string]string             `json:"audio_cpp_file_sha256,omitempty"`
+	PackageFileSHA256    map[string]string             `json:"package_file_sha256,omitempty"`
+	SherpaFileSHA256     map[string]string             `json:"sherpa_file_sha256,omitempty"`
+	SherpaFileIdentities map[string]SherpaFileIdentity `json:"sherpa_file_identities,omitempty"`
+	Platform             string                        `json:"platform"`
+	AssetName            string                        `json:"asset_name,omitempty"`
+	AcceleratorPlane     string                        `json:"accelerator_plane,omitempty"`
+	InstalledAt          string                        `json:"installed_at"`
 }
 
 // Registry manages the on-disk engine binary inventory.
@@ -279,6 +288,12 @@ func cloneRegistryEntry(entry *RegistryEntry) *RegistryEntry {
 		cloned.SherpaFileSHA256 = make(map[string]string, len(entry.SherpaFileSHA256))
 		for name, digest := range entry.SherpaFileSHA256 {
 			cloned.SherpaFileSHA256[name] = digest
+		}
+	}
+	if entry.SherpaFileIdentities != nil {
+		cloned.SherpaFileIdentities = make(map[string]SherpaFileIdentity, len(entry.SherpaFileIdentities))
+		for name, identity := range entry.SherpaFileIdentities {
+			cloned.SherpaFileIdentities[name] = identity
 		}
 	}
 	return &cloned

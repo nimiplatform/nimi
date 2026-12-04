@@ -60,32 +60,50 @@ func (s *Service) executeMLXEnvironmentDependencyJob(ctx context.Context, job lo
 // A bundled receipt records the dependency selected by Prepare. Reconstruct its
 // machine paths from this Runtime, including after a same-dialect App update.
 func bundledInferenceReceipt(record localEnvironmentSelectedSourceRecordState) (engine.EngineKind, engine.InferencePackagePaths, bool) {
-	if record.EnvironmentKey != localEnvironmentKey(record.DependencyFamily, record.DependencyID, "", "darwin/arm64", "") {
-		return "", engine.InferencePackagePaths{}, false
-	}
-	var kind engine.EngineKind
-	switch {
-	case record.DependencyFamily == localEnvironmentFamilyNativeMLX && record.DependencyID == engine.MLXDependencyID && record.Version == engine.MLXSelectedSourceVersion:
-		kind = engine.EngineMLX
-	case record.DependencyFamily == localEnvironmentFamilyNativeONNXRuntime && record.DependencyID == engine.ONNXRuntimeDependencyID && record.Version == engine.ONNXRuntimeSelectedSourceVersion:
-		kind = engine.EngineONNXRuntime
-	default:
+	kind, ok := bundledInferenceReceiptKind(record)
+	if !ok {
 		return "", engine.InferencePackagePaths{}, false
 	}
 	paths, ok := engine.BundledInferencePaths(kind)
 	return kind, paths, ok
 }
 
+func bundledInferenceReceiptKind(record localEnvironmentSelectedSourceRecordState) (engine.EngineKind, bool) {
+	if record.EnvironmentKey != localEnvironmentKey(record.DependencyFamily, record.DependencyID, "", "darwin/arm64", "") {
+		return "", false
+	}
+	switch {
+	case record.DependencyFamily == localEnvironmentFamilyNativeMLX && record.DependencyID == engine.MLXDependencyID && record.Version == engine.MLXSelectedSourceVersion:
+		return engine.EngineMLX, true
+	case record.DependencyFamily == localEnvironmentFamilyNativeONNXRuntime && record.DependencyID == engine.ONNXRuntimeDependencyID && record.Version == engine.ONNXRuntimeSelectedSourceVersion:
+		return engine.EngineONNXRuntime, true
+	case record.DependencyFamily == localEnvironmentFamilyNativeSherpaONNX && record.DependencyID == sherpaONNXPackageDependencyID && record.Version == engine.SherpaPackageSelectedSourceVersion:
+		return engine.EngineSherpaONNX, true
+	default:
+		return "", false
+	}
+}
+
 func bundledInferenceArtifacts(paths engine.InferencePackagePaths) []string {
 	if paths.Metallib != "" {
 		return []string{paths.Binary, paths.Metallib}
+	}
+	if paths.PairedORT != "" {
+		return []string{paths.Binary, paths.PairedORT}
 	}
 	return []string{paths.Binary}
 }
 
 func validateBundledInferenceReceipt(record localEnvironmentSelectedSourceRecordState) error {
 	_, paths, ok := bundledInferenceReceipt(record)
-	if !ok || record.SourceKind != localEnvironmentSourceBundled || record.CanonicalRoot != paths.Root ||
+	if !ok {
+		return fmt.Errorf("bundled inference receipt differs from the Runtime-owned package")
+	}
+	return validateBundledInferenceReceiptWithPaths(record, paths)
+}
+
+func validateBundledInferenceReceiptWithPaths(record localEnvironmentSelectedSourceRecordState, paths engine.InferencePackagePaths) error {
+	if record.SourceKind != localEnvironmentSourceBundled || record.CanonicalRoot != paths.Root ||
 		!checkSyncArtifactSetsEqual(record.VerifiedArtifacts, bundledInferenceArtifacts(paths)) {
 		return fmt.Errorf("bundled inference receipt differs from the Runtime-owned package")
 	}
@@ -98,12 +116,24 @@ func restoreBundledInferenceReceipt(record localEnvironmentSelectedSourceRecordS
 		detachLocalEnvironmentSelectedSourceForStorage(&record)
 		return record
 	}
+	return applyBundledInferenceReceiptStatus(record, kind, paths, status)
+}
+
+func applyBundledInferenceReceiptStatus(record localEnvironmentSelectedSourceRecordState, kind engine.EngineKind, paths engine.InferencePackagePaths, status engine.EngineBinaryDependencyStatus) localEnvironmentSelectedSourceRecordState {
 	record.SourceKind = localEnvironmentSourceBundled
 	record.CanonicalRoot = paths.Root
-	record.VerifiedArtifacts = bundledInferenceArtifacts(paths)
-	if kind == engine.EngineMLX {
+	record.VerifiedArtifacts = normalizeStringSlice(bundledInferenceArtifacts(paths))
+	switch kind {
+	case engine.EngineMLX:
 		record.Hashes = map[string]string{"package_digest": status.SHA256, "runner_sha256": status.PackageFileSHA256[engine.MLXRunnerExecutableName], "metallib_sha256": status.PackageFileSHA256[engine.MLXMetallibFilename]}
-	} else {
+	case engine.EngineSherpaONNX:
+		identity, _ := engine.SherpaPackageForPlatform(status.Platform)
+		record.Hashes = map[string]string{
+			"archive_sha256":     identity.ArchiveSHA256,
+			"ort_archive_sha256": identity.ORTArchiveSHA256,
+			"package_digest":     engine.SherpaPackageCompositeDigest(identity),
+		}
+	default:
 		identity, _ := engine.ONNXRuntimePackageForPlatform(status.Platform)
 		record.Hashes = map[string]string{"archive_sha256": identity.ArchiveSHA256, "library_sha256": identity.ExpectedFileSHA256[identity.LibraryName]}
 	}
