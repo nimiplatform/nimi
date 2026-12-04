@@ -7,6 +7,29 @@ import {
   type SessionRouteCandidate,
   type WorkSessionRecord,
 } from '@nimiplatform/sdk/runtime/generated';
+import type { NimiRuntimeAgentAIConfigSnapshot } from '../../infra/runtime-agent-ai-config.js';
+
+export type HomeOmniExternalLocality = 'same_host' | 'lan' | 'cloud';
+
+export type HomeOmniRouteStatus =
+  | 'cloud'
+  | 'external-same-host'
+  | 'external-lan'
+  | 'external-cloud'
+  | 'local'
+  | 'loading'
+  | 'unknown';
+
+export type ProjectedHomeCommittedTextRoute = Readonly<{
+  /** True when a ready Cloud or External route is committed for text.generate. */
+  readyNonLocal: boolean;
+  /** Route status derived from the snapshot alone (before query loading/error state). */
+  status: Exclude<HomeOmniRouteStatus, 'loading'>;
+  /** Display label for the active cloud model or external target/executor. */
+  modelLabel: string | null;
+  /** External executor locality when status is an external variant. */
+  externalLocality: HomeOmniExternalLocality | null;
+}>;
 
 export type OmniTriggerKind = 'human' | 'partner' | 'session';
 
@@ -454,4 +477,91 @@ export function projectSessionOverviewAttention(input: {
   }
 
   return result;
+}
+
+function normalizeExternalLocality(value: unknown): HomeOmniExternalLocality | null {
+  return value === 'same_host' || value === 'lan' || value === 'cloud' ? value : null;
+}
+
+export function projectHomeCommittedTextRoute(
+  snapshot: Pick<NimiRuntimeAgentAIConfigSnapshot, 'config' | 'effectiveSelections'> | undefined,
+): ProjectedHomeCommittedTextRoute {
+  const selection = snapshot?.effectiveSelections.find((item) => item.capabilityContract === 'text.generate');
+  const capabilities = snapshot?.config?.capabilities ?? [];
+  const textIntent = capabilities.find((entry) => entry.capabilityContract === 'text.generate');
+  if (snapshot && !snapshot.config && snapshot.effectiveSelections.length === 0) {
+    return { readyNonLocal: false, status: 'local', modelLabel: null, externalLocality: null };
+  }
+  if (!selection || selection.state !== 'ready') {
+    return { readyNonLocal: false, status: 'unknown', modelLabel: null, externalLocality: null };
+  }
+  if (textIntent?.route?.oneofKind === 'cloud') {
+    const cloud = textIntent.route.cloud;
+    const fields = cloud.providerModelTarget?.fields;
+    let modelLabel: string | null = null;
+    for (const key of ['providerModelId', 'modelId', 'model', 'id', 'name']) {
+      const val = fields?.[key]?.kind;
+      if (val && val.oneofKind === 'stringValue' && val.stringValue.trim()) {
+        modelLabel = val.stringValue.trim();
+        break;
+      }
+    }
+    if (!modelLabel && selection.resource?.oneofKind === 'cloud') {
+      modelLabel = selection.resource.cloud.target.label.trim() || null;
+    }
+    if (!modelLabel && cloud.implementation?.implementationId?.trim()) {
+      modelLabel = cloud.implementation.implementationId.trim();
+    }
+    return { readyNonLocal: true, status: 'cloud', modelLabel, externalLocality: null };
+  }
+  if (textIntent?.route?.oneofKind === 'external') {
+    const effectiveExternal = selection.resource?.oneofKind === 'external' ? selection.resource.external : null;
+    const externalLocality = normalizeExternalLocality(effectiveExternal?.target.locality)
+      ?? normalizeExternalLocality(effectiveExternal?.executor.locality);
+    if (!effectiveExternal || !externalLocality) {
+      return { readyNonLocal: false, status: 'unknown', modelLabel: null, externalLocality: null };
+    }
+    const targetLabel = effectiveExternal.target.displayName.trim() || textIntent.route.external.targetRef.trim();
+    const executorLabel = effectiveExternal.executor.displayName.trim() || textIntent.route.external.executorRef.trim();
+    const modelLabel = targetLabel && executorLabel && targetLabel !== executorLabel
+      ? `${targetLabel} · ${executorLabel}`
+      : targetLabel || executorLabel || null;
+    const status: Exclude<HomeOmniRouteStatus, 'loading'> = externalLocality === 'same_host'
+      ? 'external-same-host'
+      : externalLocality === 'lan'
+        ? 'external-lan'
+        : 'external-cloud';
+    return { readyNonLocal: true, status, modelLabel, externalLocality };
+  }
+  if (textIntent?.route?.oneofKind === 'local' || (!textIntent && selection.resource?.oneofKind === 'local')) {
+    return { readyNonLocal: false, status: 'local', modelLabel: null, externalLocality: null };
+  }
+  return { readyNonLocal: false, status: 'unknown', modelLabel: null, externalLocality: null };
+}
+
+export function resolveHomeOmniRouteStatus(input: {
+  readonly isPending: boolean;
+  readonly isFetching: boolean;
+  readonly isError: boolean;
+  readonly route: ProjectedHomeCommittedTextRoute;
+}): HomeOmniRouteStatus {
+  if (input.isPending || input.isFetching) return 'loading';
+  if (input.isError) return 'unknown';
+  return input.route.status;
+}
+
+export function isHomeTextSetupNeeded(input: {
+  readonly inventoryPending: boolean;
+  readonly preparationPending: boolean;
+  readonly inventoryError: boolean;
+  readonly sharedAIConfigLoading: boolean;
+  readonly committedTextRoute: ProjectedHomeCommittedTextRoute;
+  readonly effectiveTextState: string;
+}): boolean {
+  return !input.inventoryPending
+    && !input.preparationPending
+    && !input.inventoryError
+    && !input.sharedAIConfigLoading
+    && !input.committedTextRoute.readyNonLocal
+    && (input.effectiveTextState === 'unset' || input.effectiveTextState === 'attention');
 }

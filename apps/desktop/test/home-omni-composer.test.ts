@@ -7,12 +7,15 @@ import {
   buildRouteAndSubmitRequest,
   EMPTY_OMNI_ATTACHMENTS,
   isAmbiguousRouteOutcome,
+  isHomeTextSetupNeeded,
   isLightQaRouteResponse,
   isPcWorkRouteResponse,
   parseBrainSessionEvent,
   parseOmniTriggerToken,
+  projectHomeCommittedTextRoute,
   projectSessionOverviewAttention,
   resolveEffectivePartnerMode,
+  resolveHomeOmniRouteStatus,
   stripOmniTriggerToken,
   toggleOmniPartnerMode,
   type OmniTargetSelection,
@@ -288,4 +291,140 @@ test('Attention projection hides expired approvals and projects os.pc.workspace 
   assert.equal(items[0]?.remainingLabel, '18h');
   assert.equal(items[1]?.id, 'session-offline:ws-offline');
   assert.equal(items[1]?.kind, 'body_offline');
+});
+
+test('Home text route projection recognizes ready External targets, preserves locality, and suppresses false textNeedsSetup', () => {
+  const makeExternalSnapshot = (
+    locality: 'same_host' | 'lan' | 'cloud' | undefined,
+    state: 'ready' | 'blocked' | 'missing' = 'ready',
+  ) => ({
+    config: {
+      capabilities: [{
+        capabilityContract: 'text.generate',
+        requiredFeatures: [],
+        defaults: undefined,
+        route: {
+          oneofKind: 'external' as const,
+          external: { executorRef: 'exec-ollama', targetRef: 'qwen3:8b' },
+        },
+      }],
+    },
+    effectiveSelections: [{
+      capabilityContract: 'text.generate',
+      state,
+      resource: state === 'ready'
+        ? {
+            oneofKind: 'external' as const,
+            external: {
+              executor: {
+                executorRef: 'exec-ollama',
+                displayName: 'Studio Ollama',
+                adapterKind: 'ollama' as const,
+                locality: locality as 'same_host' | 'lan' | 'cloud',
+                state: 'ready' as const,
+                reasons: [],
+              },
+              target: {
+                executorRef: 'exec-ollama',
+                targetRef: 'qwen3:8b',
+                displayName: 'Qwen3 8B',
+                capabilityContract: 'text.generate',
+                adapterKind: 'ollama' as const,
+                locality: locality as 'same_host' | 'lan' | 'cloud',
+                supportedFeatures: [],
+                state: 'ready' as const,
+                reasons: [],
+              },
+            },
+          }
+        : null,
+      reasons: [],
+    }],
+  });
+
+  // same_host external is ready, suppresses local textNeedsSetup, and is NEVER mislabeled as 'local'.
+  const sameHost = projectHomeCommittedTextRoute(makeExternalSnapshot('same_host'));
+  assert.deepEqual(sameHost, {
+    readyNonLocal: true,
+    status: 'external-same-host',
+    modelLabel: 'Qwen3 8B · Studio Ollama',
+    externalLocality: 'same_host',
+  });
+  assert.equal(
+    isHomeTextSetupNeeded({
+      inventoryPending: false,
+      preparationPending: false,
+      inventoryError: false,
+      sharedAIConfigLoading: false,
+      committedTextRoute: sameHost,
+      effectiveTextState: 'unset',
+    }),
+    false,
+  );
+
+  // lan & cloud external targets preserve their outbound localities and suppress false textNeedsSetup.
+  const lan = projectHomeCommittedTextRoute(makeExternalSnapshot('lan'));
+  assert.equal(lan.readyNonLocal, true);
+  assert.equal(lan.status, 'external-lan');
+  assert.equal(lan.externalLocality, 'lan');
+  assert.equal(
+    resolveHomeOmniRouteStatus({ isPending: false, isFetching: false, isError: false, route: lan }),
+    'external-lan',
+  );
+
+  const cloudExt = projectHomeCommittedTextRoute(makeExternalSnapshot('cloud'));
+  assert.equal(cloudExt.readyNonLocal, true);
+  assert.equal(cloudExt.status, 'external-cloud');
+  assert.equal(cloudExt.externalLocality, 'cloud');
+
+  // Blocked external target must NOT suppress textNeedsSetup and must fail closed as unknown.
+  const blockedExt = projectHomeCommittedTextRoute(makeExternalSnapshot('lan', 'blocked'));
+  assert.equal(blockedExt.readyNonLocal, false);
+  assert.equal(blockedExt.status, 'unknown');
+  assert.equal(
+    isHomeTextSetupNeeded({
+      inventoryPending: false,
+      preparationPending: false,
+      inventoryError: false,
+      sharedAIConfigLoading: false,
+      committedTextRoute: blockedExt,
+      effectiveTextState: 'unset',
+    }),
+    true,
+  );
+
+  // Missing locality on ready external fails closed as unknown (never assumes local or same_host).
+  const missingLocality = projectHomeCommittedTextRoute(makeExternalSnapshot(undefined, 'ready'));
+  assert.equal(missingLocality.readyNonLocal, false);
+  assert.equal(missingLocality.status, 'unknown');
+
+  // Empty unconfigured snapshot resolves to local and still flags unset local text setup.
+  const empty = projectHomeCommittedTextRoute({ config: null, effectiveSelections: [] });
+  assert.deepEqual(empty, {
+    readyNonLocal: false,
+    status: 'local',
+    modelLabel: null,
+    externalLocality: null,
+  });
+  assert.equal(
+    isHomeTextSetupNeeded({
+      inventoryPending: false,
+      preparationPending: false,
+      inventoryError: false,
+      sharedAIConfigLoading: false,
+      committedTextRoute: empty,
+      effectiveTextState: 'unset',
+    }),
+    true,
+  );
+
+  // Loading / error query states override snapshot status cleanly.
+  assert.equal(
+    resolveHomeOmniRouteStatus({ isPending: true, isFetching: false, isError: false, route: sameHost }),
+    'loading',
+  );
+  assert.equal(
+    resolveHomeOmniRouteStatus({ isPending: false, isFetching: false, isError: true, route: sameHost }),
+    'unknown',
+  );
 });

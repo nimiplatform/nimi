@@ -850,11 +850,8 @@ function ReadOnlyCapabilityIntentView(props: CapabilityIntentEditorProps) {
 
 function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
   const currentChoice = useMemo(
-    () => {
-      const choice = currentRouteChoice(props.currentIntent, props.selection, props.copy);
-      return choice && props.allowedRoutes.includes(choice.route) ? choice : null;
-    },
-    [props.copy, props.currentIntent, props.selection, props.allowedRoutes],
+    () => currentRouteChoice(props.currentIntent, props.selection, props.copy),
+    [props.copy, props.currentIntent, props.selection],
   );
   const currentDefaults = useMemo(
     () => sanitizeCapabilityDefaults(
@@ -1087,7 +1084,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
     : [];
 
   const commit = async () => {
-    if (saving || !props.descriptor || !draftChoice || !props.onOverwrite) return;
+    if (saving || !props.descriptor || !draftChoice || !props.allowedRoutes.includes(draftChoice.route) || !props.onOverwrite) return;
     setSaveFailure(null);
     try {
       const requiredFeatures = [...(props.currentIntent?.requiredFeatures || [])];

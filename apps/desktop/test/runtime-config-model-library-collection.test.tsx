@@ -26,6 +26,7 @@ import {
   communityFeedCategories,
   initialModelLibraryCategory,
   mergeCommunityFeeds,
+  modelLibraryCategoryForCapability,
   nimiCollectionForCategory,
   nimiCollectionPreview,
   type ModelLibraryCategory,
@@ -269,10 +270,41 @@ test('categories: capability deep links open their category and only chat, image
   assert.equal(initialModelLibraryCategory('text.generate'), 'chat');
   assert.equal(initialModelLibraryCategory('audio.synthesize'), 'voice');
   assert.equal(initialModelLibraryCategory('audio.separate'), 'music');
+  assert.equal(initialModelLibraryCategory('vision.hand_landmarks'), 'image');
+  assert.equal(initialModelLibraryCategory('image.normal_map'), 'image');
+  assert.equal(modelLibraryCategoryForCapability('vision.hand_landmarks'), 'image');
+  assert.equal(modelLibraryCategoryForCapability('image.normal_map'), 'image');
   assert.equal(initialModelLibraryCategory('text.embed'), 'other');
   assert.deepEqual(communityFeedCategories('all'), ['chat', 'image', 'video']);
   assert.deepEqual(communityFeedCategories('image'), ['image']);
   assert.deepEqual(communityFeedCategories('voice'), []);
+
+  const handLandmarks = descriptor({
+    templateId: 'vision.mediapipe-hand',
+    title: 'mediapipe-hand-landmarker-local (F16)',
+    logicalModelId: 'mediapipe-hand-landmarker-local',
+    contentId: 'sha256:hand-landmarks',
+    capabilities: ['vision.hand_landmarks'],
+    entry: 'hand_landmarker.task',
+  });
+  const normalMap = descriptor({
+    templateId: 'image.normal-map-gen',
+    title: 'material-normal-map-local (F16)',
+    logicalModelId: 'material-normal-map-local',
+    contentId: 'sha256:normal-map',
+    capabilities: ['image.normal_map'],
+    entry: 'normal_map.onnx',
+  });
+  const collection = buildNimiCollection({ catalog: [handLandmarks, normalMap], recipes: [] });
+  assert.deepEqual(
+    collection.models.map((item) => [item.capability, item.category]),
+    [
+      ['image.normal_map', 'image'],
+      ['vision.hand_landmarks', 'image'],
+    ],
+  );
+  assert.equal(nimiCollectionForCategory(collection, 'image').models.length, 2);
+  assert.equal(nimiCollectionForCategory(collection, 'other').models.length, 0);
 });
 
 test('community feeds merge in order, drop repeated offers and keep the weakest source state', () => {

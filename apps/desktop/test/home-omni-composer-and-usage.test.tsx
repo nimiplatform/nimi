@@ -349,3 +349,126 @@ test('SystemEntryDetailsView replaces misleading Cost estimate unavailable on 0 
   const enUnpriced = JSDOM.fragment(renderDetails(unpricedCloud));
   assert.match(enUnpriced.querySelector('[data-testid="home-usage-cost-card"] dd')!.textContent ?? '', /Cost estimate unavailable/);
 });
+
+test('HomeOmniComposer shows outbound privacy warnings for LAN/cloud External targets and accurately identifies same_host External executors', async (t) => {
+  const dom = installDomGlobals(t);
+  const { createRoot } = await import('react-dom/client');
+  const { initI18n, changeLocale } = await import('../src/shell/renderer/i18n/index.js');
+  const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
+  const { HomeOmniComposer } = await import('../src/shell/renderer/features/home/home-omni-composer.js');
+
+  await initI18n();
+
+  const bindings = {
+    app: { commands: {} },
+    sdk: {
+      accountProduct: () => ({
+        sessions: {
+          listSessions: async () => ({ items: [] }),
+        },
+      }),
+    },
+  } as unknown as DesktopCanonicalRendererBindings;
+
+  const doc = dom.window.document;
+  const root = createRoot(doc.getElementById('root')!);
+  let switchCalls = 0;
+
+  const renderWithRoute = async (
+    routeStatus: 'cloud' | 'external-same-host' | 'external-lan' | 'external-cloud' | 'local',
+    modelLabel: string | null,
+    locale: 'en' | 'zh' = 'en',
+  ) => {
+    await act(async () => {
+      await changeLocale(locale);
+      root.render(
+        <DesktopRendererBindingProvider bindings={bindings}>
+          <HomeOmniComposer
+            accountKey="acct-ext-notice"
+            partners={[]}
+            partnersLoaded
+            cloudRouteStatus={routeStatus}
+            cloudModelLabel={modelLabel}
+            onOpenHarness={() => {}}
+            onOpenModelSwitch={() => { switchCalls += 1; }}
+            onOpenHumanChatDraft={() => {}}
+            onOpenPartnerZhiyu={() => {}}
+          />
+        </DesktopRendererBindingProvider>,
+      );
+    });
+  };
+
+  const dropReadOnlyFile = async (filePath: string) => {
+    const form = doc.querySelector<HTMLFormElement>('[data-testid="home-quick-start-bar"]')!;
+    const dropEvent = new dom.window.Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(dropEvent, 'dataTransfer', {
+      value: {
+        types: ['Files'],
+        files: [{ name: 'notes.md', path: filePath }],
+      },
+    });
+    await act(async () => {
+      form.dispatchEvent(dropEvent);
+    });
+  };
+
+  try {
+    // No notice before files are attached.
+    await renderWithRoute('external-lan', 'Qwen3 8B · Office Ollama', 'en');
+    assert.equal(doc.querySelector('[data-testid="home-omni-cloud-notice"]'), null);
+
+    // Attach a local file via drop.
+    await dropReadOnlyFile('/Users/tester/docs/notes.md');
+
+    // LAN external target shows outbound privacy warning.
+    const lanNotice = doc.querySelector('[data-testid="home-omni-cloud-notice"]');
+    assert.ok(lanNotice, 'LAN external target should show outbound privacy warning when files are attached');
+    assert.equal(lanNotice.getAttribute('data-route-status'), 'external-lan');
+    assert.equal(lanNotice.getAttribute('data-notice-tone'), 'warning');
+    assert.match(lanNotice.textContent ?? '', /local network \(LAN\)/);
+    assert.match(lanNotice.textContent ?? '', /Qwen3 8B · Office Ollama/);
+    assert.match(lanNotice.textContent ?? '', /do not inherit Nimi on-device privacy guarantees/);
+
+    // Remote/cloud external target shows outbound privacy warning.
+    await renderWithRoute('external-cloud', 'Flux Pro · Remote Comfy', 'en');
+    const cloudExtNotice = doc.querySelector('[data-testid="home-omni-cloud-notice"]');
+    assert.ok(cloudExtNotice, 'Cloud external target should show outbound privacy warning when files are attached');
+    assert.equal(cloudExtNotice.getAttribute('data-route-status'), 'external-cloud');
+    assert.equal(cloudExtNotice.getAttribute('data-notice-tone'), 'warning');
+    assert.match(cloudExtNotice.textContent ?? '', /remote external executor/);
+    assert.match(cloudExtNotice.textContent ?? '', /Flux Pro · Remote Comfy/);
+
+    // same_host external target is accurately displayed as a same-host external executor (NOT mislabeled as local).
+    await renderWithRoute('external-same-host', 'Qwen3 8B · Local Ollama', 'en');
+    const sameHostNotice = doc.querySelector('[data-testid="home-omni-cloud-notice"]');
+    assert.ok(sameHostNotice, 'same_host external target must remain disclosed as an external executor');
+    assert.equal(sameHostNotice.getAttribute('data-route-status'), 'external-same-host');
+    assert.equal(sameHostNotice.getAttribute('data-notice-tone'), 'info');
+    assert.match(sameHostNotice.textContent ?? '', /same-host external executor/);
+    assert.match(sameHostNotice.textContent ?? '', /Qwen3 8B · Local Ollama/);
+    assert.match(sameHostNotice.textContent ?? '', /outside Nimi/);
+
+    // Clicking switch button opens model switch.
+    const switchBtn = sameHostNotice.querySelector('button');
+    assert.ok(switchBtn);
+    await act(async () => { switchBtn.click(); });
+    assert.equal(switchCalls, 1);
+
+    // Chinese locale copy also distinguishes LAN, cloud, and same_host external executors accurately.
+    await renderWithRoute('external-lan', 'Qwen3 8B · 工作室 Ollama', 'zh');
+    assert.match(doc.querySelector('[data-testid="home-omni-cloud-notice"]')?.textContent ?? '', /局域网发往外部执行器/);
+    await renderWithRoute('external-cloud', 'Flux Pro · 远程 Comfy', 'zh');
+    assert.match(doc.querySelector('[data-testid="home-omni-cloud-notice"]')?.textContent ?? '', /远程外部执行器/);
+    await renderWithRoute('external-same-host', 'Qwen3 8B · 本机 Ollama', 'zh');
+    const zhSameHost = doc.querySelector('[data-testid="home-omni-cloud-notice"]');
+    assert.match(zhSameHost?.textContent ?? '', /本机外部执行器/);
+    assert.match(zhSameHost?.textContent ?? '', /不继承 Nimi 本机隐私承诺/);
+
+    // Nimi on-device local route hides the notice.
+    await renderWithRoute('local', null, 'en');
+    assert.equal(doc.querySelector('[data-testid="home-omni-cloud-notice"]'), null);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});

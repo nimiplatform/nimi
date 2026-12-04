@@ -55,7 +55,12 @@ import { useHomeRecentPartners } from './home-agent-card.js';
 import { HomePartnersHeroCardView } from './home-partners-hero-card.js';
 import { buildHomeQuickJumpItems, HomeQuickJumpModal } from './home-quick-jump-modal.js';
 import { HomeOmniComposer, type OmniHumanContactOption } from './home-omni-composer.js';
-import { projectSessionOverviewAttention } from './home-omni-composer-model.js';
+import {
+  isHomeTextSetupNeeded,
+  projectHomeCommittedTextRoute,
+  projectSessionOverviewAttention,
+  resolveHomeOmniRouteStatus,
+} from './home-omni-composer-model.js';
 import { BUNDLED_ZHIYU_RECENT_KEY, recordHomeRecentAppOpen } from './home-recent-apps-model.js';
 import { createDesktopAppsLiveBridge } from '../apps/apps-live-bridge.js';
 import { installedLaunchFailureMessage } from '../apps/apps-panel-controller.js';
@@ -281,31 +286,10 @@ export function NimiOverview() {
     refetchOnMount: 'always',
     retry: false,
   });
-  const committedCloudRoute = useMemo(() => {
-    const snapshot = sharedAgentAIConfigQuery.data;
-    const selection = snapshot?.effectiveSelections.find(item => item.capabilityContract === 'text.generate');
-    const capabilities = snapshot?.config?.capabilities ?? [];
-    const textIntent = capabilities.find((entry) => entry.capabilityContract === 'text.generate');
-    if (snapshot && !snapshot.config && snapshot.effectiveSelections.length === 0) return { active: false, unknown: false, modelLabel: null };
-    if (!selection || selection.state !== 'ready') return { active: false, unknown: true, modelLabel: null };
-    if (textIntent?.route?.oneofKind !== 'cloud') {
-      return { active: false, modelLabel: null as string | null };
-    }
-    const cloud = textIntent.route.cloud;
-    const fields = cloud.providerModelTarget?.fields;
-    let modelLabel: string | null = null;
-    for (const key of ['providerModelId', 'modelId', 'model', 'id', 'name']) {
-      const val = fields?.[key]?.kind;
-      if (val && val.oneofKind === 'stringValue' && val.stringValue.trim()) {
-        modelLabel = val.stringValue.trim();
-        break;
-      }
-    }
-    if (!modelLabel && cloud.implementation?.implementationId?.trim()) {
-      modelLabel = cloud.implementation.implementationId.trim();
-    }
-    return { active: true, modelLabel };
-  }, [sharedAgentAIConfigQuery.data]);
+  const committedTextRoute = useMemo(
+    () => projectHomeCommittedTextRoute(sharedAgentAIConfigQuery.data),
+    [sharedAgentAIConfigQuery.data],
+  );
 
   const integrationsQuery = useQuery({
     queryKey: ['nimi-overview', 'integration-management'],
@@ -404,11 +388,14 @@ export function NimiOverview() {
     unavailable: inventory.isError,
   });
   const effectiveTextState = inventory.isPending ? 'unknown' : textPreparation.state;
-  const textNeedsSetup = !inventory.isPending
-    && !inventory.preparationPending
-    && !inventory.isError
-    && !committedCloudRoute.active
-    && (effectiveTextState === 'unset' || effectiveTextState === 'attention');
+  const textNeedsSetup = isHomeTextSetupNeeded({
+    inventoryPending: inventory.isPending,
+    preparationPending: inventory.preparationPending,
+    inventoryError: inventory.isError,
+    sharedAIConfigLoading: sharedAgentAIConfigQuery.isLoading,
+    committedTextRoute,
+    effectiveTextState,
+  });
 
   const openApp = (appId: string, entryKey: string) => {
     recordHomeRecentAppOpen(messagesAccountKey, appId);
@@ -849,17 +836,14 @@ export function NimiOverview() {
             partnerArtworkByRef={partnerArtworkByRef}
             humanContacts={omniHumanContacts}
             recentSessions={sessionOverview.sessions}
-            cloudRouteActive={committedCloudRoute.active}
-            cloudRouteStatus={
-              sharedAgentAIConfigQuery.isPending || sharedAgentAIConfigQuery.isFetching
-                ? 'loading'
-                : sharedAgentAIConfigQuery.isError || committedCloudRoute.unknown
-                  ? 'unknown'
-                  : committedCloudRoute.active
-                    ? 'cloud'
-                    : 'local'
-            }
-            cloudModelLabel={committedCloudRoute.modelLabel}
+            cloudRouteActive={committedTextRoute.status === 'cloud'}
+            cloudRouteStatus={resolveHomeOmniRouteStatus({
+              isPending: sharedAgentAIConfigQuery.isPending,
+              isFetching: sharedAgentAIConfigQuery.isFetching,
+              isError: sharedAgentAIConfigQuery.isError,
+              route: committedTextRoute,
+            })}
+            cloudModelLabel={committedTextRoute.modelLabel}
             onOpenHumanChatDraft={openHumanChatDraft}
             onOpenPartnerZhiyu={openPartnerZhiyu}
             onOpenHarness={openHarness}

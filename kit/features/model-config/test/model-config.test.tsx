@@ -120,7 +120,9 @@ it('limits the session-bound App editor to Local while preserving a stored Cloud
   await act(async () => node.querySelector<HTMLButtonElement>('button[data-nimi-model-config-capability="text.generate"]')!.click());
   const save = node.querySelector<HTMLButtonElement>('[data-testid="model-config-save:text.generate"]')!;
   expect(save.disabled).toBe(true);
-  expect(node.querySelector('[data-nimi-model-config-cloud]')).toBeNull();
+  expect(node.querySelector('[data-nimi-model-config-cloud]')).toBeTruthy();
+  expect(node.querySelector('[data-testid="model-config-model-trigger:text.generate"]')?.textContent).toContain('old-model');
+  expect(node.querySelector<HTMLButtonElement>('[data-testid="model-config-clear:text.generate"]')?.disabled).toBe(false);
   await act(async () => node.querySelector<HTMLButtonElement>('[data-testid="model-config-model-trigger:text.generate"]')!.click());
   expect(document.querySelector('[data-nimi-model-picker-source="local"]')).toBeTruthy();
   expect(document.querySelector('[data-nimi-model-picker-source="cloud"]')).toBeNull();
@@ -137,7 +139,7 @@ async function renderSurface(
     readonly onOpenOwnerConfiguration?: () => void;
     readonly capabilityContracts?: readonly string[];
     readonly capabilitySections?: readonly ModelConfigCapabilitySection[];
-    readonly allowedRoutes?: readonly ('local' | 'cloud')[];
+    readonly allowedRoutes?: readonly ('local' | 'cloud' | 'external')[];
     readonly capabilities?: readonly NimiCapabilityAIConfigIntent[];
     readonly effectiveSelections?: readonly NimiAIConfigEffectiveSelection[] | null;
     readonly loading?: boolean;
@@ -1606,5 +1608,167 @@ describe('Model Config capability sections', () => {
     const blocked = node.querySelector('[data-nimi-model-config-external-blocked="true"]');
     expect(blocked?.textContent).toContain('This External selection cannot run right now');
     expect(blocked?.textContent).toContain('AI_EXTERNAL_EXECUTOR_DISABLED');
+  });
+
+  it('keeps an already-committed External route visible, clearable, and changeable when allowedRoutes is local and cloud', async () => {
+    const onOverwrite = committedOverwrite();
+    const listOptions = vi.fn<ModelConfigListOptions>(async (query) => {
+      if (query.kind === 'external-executors' || query.kind === 'external-targets') {
+        throw new Error(`Unexpected external query: ${query.kind}`);
+      }
+      if (query.kind === 'local-loadouts') {
+        return {
+          kind: query.kind,
+          options: [{
+            loadoutRef: 'machine-image',
+            label: 'Machine image model',
+            capabilityContract: query.capabilityContract,
+            implementation: { implementationId: 'local-image', driverId: 'local', driverDialect: 'test/local/v1' },
+            implementationSupportedFeatures: [],
+            configuredFeatures: [],
+            textBehaviors: [],
+            state: 'ready' as const,
+            reasons: [],
+          }],
+          truncated: false,
+        };
+      }
+      return { kind: query.kind, options: [], truncated: false } as never;
+    });
+    const externalIntent = createNimiExternalAIConfigCapabilityIntent({
+      capabilityContract: 'image.generate',
+      executorRef: 'exec-comfy-local',
+      targetRef: 'target-sdxl',
+    });
+    const node = await renderSurface(onOverwrite, vi.fn(), {
+      listOptions,
+      allowedRoutes: ['local', 'cloud'],
+      capabilityContracts: ['image.generate'],
+      initialCapabilityContract: 'image.generate',
+      capabilities: [externalIntent],
+      effectiveSelections: [{
+        capabilityContract: 'image.generate',
+        state: 'ready',
+        resource: {
+          oneofKind: 'external',
+          external: {
+            executor: {
+              executorRef: 'exec-comfy-local',
+              displayName: 'Studio ComfyUI',
+              adapterKind: 'comfyui_server',
+              locality: 'same_host',
+              state: 'ready',
+              reasons: [],
+            },
+            target: {
+              executorRef: 'exec-comfy-local',
+              targetRef: 'target-sdxl',
+              displayName: 'SDXL Portrait',
+              capabilityContract: 'image.generate',
+              adapterKind: 'comfyui_server',
+              locality: 'same_host',
+              supportedFeatures: [],
+              state: 'ready',
+              reasons: [],
+            },
+          },
+        },
+        reasons: [],
+      }],
+    });
+
+    const trigger = node.querySelector('[data-testid="model-config-model-trigger:image.generate"]') as HTMLButtonElement;
+    expect(trigger.textContent).toContain('SDXL Portrait');
+    expect(trigger.textContent).toContain('External · ComfyUI Server');
+    expect(trigger.textContent).not.toContain('Not configured');
+
+    const externalCard = node.querySelector('[data-nimi-model-config-external="true"]');
+    expect(externalCard?.textContent).toContain('Studio ComfyUI');
+    expect(externalCard?.textContent).toContain('Same host');
+
+    const save = node.querySelector('[data-testid="model-config-save:image.generate"]') as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    const clear = node.querySelector('[data-testid="model-config-clear:image.generate"]') as HTMLButtonElement;
+    expect(clear.disabled).toBe(false);
+
+    // Picker remains restricted to allowedRoutes (local & cloud) without querying external options.
+    act(() => { trigger.click(); });
+    await flush();
+    const dialog = document.body.querySelector('[data-testid="nimi-model-picker-dialog"]') as HTMLElement;
+    expect(dialog.textContent).toContain('On-device');
+    expect(dialog.textContent).toContain('Cloud');
+    expect(dialog.textContent).not.toContain('External');
+    expect(listOptions.mock.calls.some(([q]) => q.kind === 'external-executors' || q.kind === 'external-targets')).toBe(false);
+
+    // User can change the committed external route to an allowed local route and save.
+    const localOption = dialog.querySelector('[data-nimi-model-picker-source="local"]') as HTMLButtonElement;
+    expect(localOption).toBeTruthy();
+    act(() => { localOption.click(); });
+    const confirm = Array.from(document.body.querySelectorAll('button')).find(
+      (button) => button.textContent?.trim() === 'Use selection',
+    ) as HTMLButtonElement;
+    act(() => { confirm.click(); });
+    await flush();
+
+    expect(save.disabled).toBe(false);
+    await act(async () => { save.click(); await Promise.resolve(); });
+    expect(onOverwrite).toHaveBeenCalledTimes(1);
+    expect(onOverwrite.mock.calls[0]?.[0].capabilities[0]?.route).toEqual({ oneofKind: 'local', local: {} });
+  });
+
+  it('allows clearing an already-committed External route when allowedRoutes excludes external', async () => {
+    const onOverwrite = committedOverwrite();
+    const externalIntent = createNimiExternalAIConfigCapabilityIntent({
+      capabilityContract: 'text.generate',
+      executorRef: 'exec-ollama-1',
+      targetRef: 'qwen3:8b',
+    });
+    const sibling = createNimiLocalAIConfigCapabilityIntent({
+      capabilityContract: 'audio.transcribe',
+    });
+    const node = await renderSurface(onOverwrite, vi.fn(), {
+      allowedRoutes: ['local', 'cloud'],
+      capabilityContracts: ['text.generate', 'audio.transcribe'],
+      initialCapabilityContract: 'text.generate',
+      capabilities: [externalIntent, sibling],
+      effectiveSelections: [{
+        capabilityContract: 'text.generate',
+        state: 'ready',
+        resource: {
+          oneofKind: 'external',
+          external: {
+            executor: {
+              executorRef: 'exec-ollama-1',
+              displayName: 'Studio Ollama',
+              adapterKind: 'ollama',
+              locality: 'lan',
+              state: 'ready',
+              reasons: [],
+            },
+            target: {
+              executorRef: 'exec-ollama-1',
+              targetRef: 'qwen3:8b',
+              displayName: 'qwen3:8b',
+              capabilityContract: 'text.generate',
+              adapterKind: 'ollama',
+              locality: 'lan',
+              supportedFeatures: [],
+              state: 'ready',
+              reasons: [],
+            },
+          },
+        },
+        reasons: [],
+      }],
+    });
+
+    expect(node.querySelector('[data-nimi-model-config-external="true"]')?.textContent).toContain('Studio Ollama');
+    const clear = node.querySelector('[data-testid="model-config-clear:text.generate"]') as HTMLButtonElement;
+    await act(async () => { clear.click(); await Promise.resolve(); });
+    expect(onOverwrite).toHaveBeenCalledTimes(1);
+    expect(onOverwrite.mock.calls[0]?.[0]).toEqual({
+      expectedRevision: '1',
+      capabilities: [sibling],
+    });
   });
 });

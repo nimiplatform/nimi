@@ -60,6 +60,7 @@ import {
   stripOmniTriggerToken,
   toggleOmniPartnerMode,
   writePinnedPartnerHandle,
+  type HomeOmniRouteStatus,
   type OmniAttachmentState,
   type OmniDisambiguationState,
   type OmniLightQaCardState,
@@ -81,7 +82,7 @@ export type HomeOmniComposerProps = Readonly<{
   humanContacts?: readonly OmniHumanContactOption[];
   recentSessions?: readonly WorkSessionRecord[];
   cloudRouteActive?: boolean;
-  cloudRouteStatus?: 'cloud' | 'local' | 'loading' | 'unknown';
+  cloudRouteStatus?: HomeOmniRouteStatus;
   cloudModelLabel?: string | null;
   onOpenHumanChatDraft: (contactId: string, draftText: string) => void;
   onOpenPartnerZhiyu: (localAgentRef: string, draftText?: string) => void;
@@ -792,13 +793,10 @@ export function HomeOmniComposer({
   const effectivePartnerMode = target.kind === 'partner'
     ? resolveEffectivePartnerMode(target.mode, attachments)
     : null;
-  const effectiveCloudRouteStatus = cloudRouteStatus ?? (cloudRouteActive ? 'cloud' : 'local');
+  const effectiveCloudRouteStatus: HomeOmniRouteStatus = cloudRouteStatus ?? (cloudRouteActive ? 'cloud' : 'local');
+  const isExternalSameHostRoute = effectiveCloudRouteStatus === 'external-same-host';
   const showCloudDataNotice = hasOmniFileContext(attachments)
-    && (
-      effectiveCloudRouteStatus === 'cloud'
-      || effectiveCloudRouteStatus === 'unknown'
-      || effectiveCloudRouteStatus === 'loading'
-    );
+    && effectiveCloudRouteStatus !== 'local';
 
   const hasTopPills = target.kind !== 'auto'
     || attachments.attachmentPaths.length > 0
@@ -1334,11 +1332,18 @@ export function HomeOmniComposer({
             </div>
           </div>
 
-        {/* Cloud Data Destination Transparency Notice (02 §2.2) */}
+        {/* Cloud / External Data Destination Transparency Notice (02 §2.2) */}
         {showCloudDataNotice ? (
           <div
             data-testid="home-omni-cloud-notice"
-            className="mx-3.5 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--nimi-status-warning-soft-bg)] px-3 py-1.5 text-[11px] text-[var(--nimi-status-warning-soft-text)]"
+            data-route-status={effectiveCloudRouteStatus}
+            data-notice-tone={isExternalSameHostRoute ? 'info' : 'warning'}
+            className={cn(
+              'mx-3.5 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-1.5 text-[11px]',
+              isExternalSameHostRoute
+                ? 'bg-[var(--nimi-status-info-soft-bg)] text-[var(--nimi-status-info-soft-text)]'
+                : 'bg-[var(--nimi-status-warning-soft-bg)] text-[var(--nimi-status-warning-soft-text)]',
+            )}
           >
             <span className="inline-flex items-center gap-1.5">
               <ShieldAlert size={12} aria-hidden="true" />
@@ -1351,9 +1356,21 @@ export function HomeOmniComposer({
                     ? t('runtimeConfig.overview.omni.cloudDataDestinationUnknown', {
                       defaultValue: 'Current model route could not be verified; review your active model before sharing local files.',
                     })
-                    : t('runtimeConfig.overview.omni.cloudDataDestinationNotice', {
-                      model: cloudModelLabel || t('runtimeConfig.systemEntry.cloud'),
-                    })}
+                    : effectiveCloudRouteStatus === 'external-lan'
+                      ? t('runtimeConfig.overview.omni.externalLanDataDestinationNotice', {
+                        model: cloudModelLabel || t('runtimeConfig.overview.omni.externalExecutorFallback'),
+                      })
+                      : effectiveCloudRouteStatus === 'external-cloud'
+                        ? t('runtimeConfig.overview.omni.externalCloudDataDestinationNotice', {
+                          model: cloudModelLabel || t('runtimeConfig.overview.omni.externalExecutorFallback'),
+                        })
+                        : effectiveCloudRouteStatus === 'external-same-host'
+                          ? t('runtimeConfig.overview.omni.externalSameHostDataDestinationNotice', {
+                            model: cloudModelLabel || t('runtimeConfig.overview.omni.externalExecutorFallback'),
+                          })
+                          : t('runtimeConfig.overview.omni.cloudDataDestinationNotice', {
+                            model: cloudModelLabel || t('runtimeConfig.systemEntry.cloud'),
+                          })}
               </span>
             </span>
             <button
