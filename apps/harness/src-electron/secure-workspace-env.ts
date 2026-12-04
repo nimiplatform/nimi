@@ -11,7 +11,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { lstat, mkdir, readdir, readFile, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, readdir, readFile, rm, rmdir, stat, unlink, writeFile, type FileHandle } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,6 +43,7 @@ import {
   createNimiElectronHarnessSecurityHost,
   type NimiElectronHarnessSecurityBinding,
   type NimiElectronHarnessSecurityHost,
+  type NimiHarnessJobProcessStatus,
 } from '@nimiplatform/kit/shell/electron/main';
 import {
   buildMinimalShellEnv,
@@ -59,7 +60,8 @@ import {
 export const SPILL_MAX_BYTES = 2 * 1024 * 1024 * 1024; // 2 GiB
 export const SPILL_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000; // 14 days
 export const MAX_CONTROL_FRAME_BYTES = 256 * 1024; // 256 KiB (UTF-8 bytes)
-const MAX_NATIVE_EXEC_OUTPUT_BYTES = 4 * 1024 * 1024; // 4 MiB per stream
+export const MAX_SPILL_FILE_BYTES = 64 * 1024 * 1024; // 64 MiB per spill log
+const MAX_NATIVE_EXEC_OUTPUT_BYTES = 4 * 1024 * 1024; // 4 MiB unread queue cap per stream
 const NATIVE_OUTPUT_READ_WAIT_MS = 250;
 const LINGERING_JOB_POLL_INTERVAL_MS = 100;
 
@@ -421,7 +423,7 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
   private readonly activeJobIds = new Set<string>();
   private readonly lingeringJobMonitors = new Map<string, {
     timer: ReturnType<typeof setTimeout> | null;
-    clearFrozen: () => void;
+    clearFrozenCallbacks: Array<() => void>;
     stopped: boolean;
   }>();
 
@@ -1480,39 +1482,126 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
         const stderrDecoder = new TextDecoder('utf-8', { fatal: false });
         const stdoutRedactor = new StreamingCanaryRedactor(canarySecrets);
         const stderrRedactor = new StreamingCanaryRedactor(canarySecrets);
-        let cleanStdout = '';
-        let cleanStderr = '';
-        let cleanStdoutBytes = 0;
-        let cleanStderrBytes = 0;
         let callbackError: unknown;
+        let nativeStdoutTruncated = false;
+        let nativeStderrTruncated = false;
 
-        const appendBounded = (stream: 'stdout' | 'stderr', piece: string): void => {
-          if (!piece) return;
-          const used = stream === 'stdout' ? cleanStdoutBytes : cleanStderrBytes;
-          const remaining = MAX_NATIVE_EXEC_OUTPUT_BYTES - used;
-          if (remaining <= 0) return;
-          const bounded = truncateUtf8Bytes(piece, remaining, false);
-          if (!bounded) return;
-          const addedBytes = Buffer.byteLength(bounded, 'utf8');
-          if (stream === 'stdout') {
-            cleanStdout += bounded;
-            cleanStdoutBytes += addedBytes;
-          } else {
-            cleanStderr += bounded;
-            cleanStderrBytes += addedBytes;
+        const spillConfig = options?.spill;
+        const pendingSpillParts: string[] = [];
+        let totalObservedBytes = 0;
+        let totalNewlines = 0;
+        let lastObservedCharWasNewline = true;
+        let spillActivated = false;
+        let spillPath: string | undefined;
+        let spillHandle: FileHandle | null = null;
+        let spillBytesWritten = 0;
+        let spillFileTruncated = false;
+        let spillWriteChain: Promise<void> = Promise.resolve();
+
+        const writeTextToSpillHandle = async (text: string): Promise<void> => {
+          if (!text || !spillHandle || spillFileTruncated) return;
+          const remaining = MAX_SPILL_FILE_BYTES - spillBytesWritten;
+          if (remaining <= 0) {
+            spillFileTruncated = true;
+            return;
+          }
+          const byteLen = Buffer.byteLength(text, 'utf8');
+          if (byteLen <= remaining) {
+            await spillHandle.write(text, null, 'utf8');
+            spillBytesWritten += byteLen;
+            return;
+          }
+          const clipped = truncateUtf8Bytes(text, remaining, false);
+          if (clipped) {
+            await spillHandle.write(clipped, null, 'utf8');
+            spillBytesWritten += Buffer.byteLength(clipped, 'utf8');
+          }
+          spillFileTruncated = true;
+        };
+
+        const closeSpillHandle = async (): Promise<boolean> => {
+          const handle = spillHandle;
+          if (!handle) return false;
+          spillHandle = null;
+          await handle.close().catch(() => {});
+          return true;
+        };
+
+        const activateSpillStreaming = (initialParts: string[], initialBytes: number): void => {
+          if (spillActivated) return;
+          spillActivated = true;
+          spillWriteChain = spillWriteChain.then(async () => {
+            try {
+              await this.enforceSpillQuota(initialBytes);
+              const temp = await this.createTempFile({ prefix: 'exec-', suffix: '.log' }, context);
+              if (!temp.ok) return;
+              spillHandle = await open(temp.value, 'a', 0o600);
+              spillPath = temp.value;
+              for (const part of initialParts) {
+                await writeTextToSpillHandle(part);
+              }
+            } catch {
+              await closeSpillHandle();
+            }
+          });
+        };
+
+        const queueSpillPiece = (piece: string): void => {
+          if (!spillConfig || !piece) return;
+          const pieceBytes = Buffer.byteLength(piece, 'utf8');
+          totalObservedBytes += pieceBytes;
+          for (let i = 0; i < piece.length; i += 1) {
+            if (piece.charCodeAt(i) === 10) totalNewlines += 1;
+          }
+          lastObservedCharWasNewline = piece.charCodeAt(piece.length - 1) === 10;
+
+          if (!spillActivated) {
+            pendingSpillParts.push(piece);
+            const exceededBytes = totalObservedBytes > spillConfig.afterBytes;
+            const exceededLines = typeof spillConfig.afterLines === 'number' && totalNewlines > spillConfig.afterLines;
+            if (exceededBytes || exceededLines) {
+              const initialParts = pendingSpillParts.splice(0);
+              activateSpillStreaming(initialParts, totalObservedBytes);
+            }
+          } else if (!spillFileTruncated) {
+            spillWriteChain = spillWriteChain.then(async () => {
+              try {
+                await writeTextToSpillHandle(piece);
+              } catch {
+                // Ignore transient spill write failures so command execution is not masked.
+              }
+            });
+          }
+        };
+
+        const emitOutputFrames = (stream: 'stdout' | 'stderr', piece: string): void => {
+          if (!piece || !options?.onOutput || callbackError !== undefined) return;
+          if (Buffer.byteLength(piece, 'utf8') <= MAX_CONTROL_FRAME_BYTES) {
+            try {
+              options.onOutput(piece, context, { stream });
+            } catch (error) {
+              callbackError = error;
+            }
+            return;
+          }
+          let rest = piece;
+          while (rest.length > 0 && callbackError === undefined) {
+            const frame = truncateUtf8Bytes(rest, MAX_CONTROL_FRAME_BYTES, false);
+            if (!frame) break;
+            try {
+              options.onOutput(frame, context, { stream });
+            } catch (error) {
+              callbackError = error;
+              break;
+            }
+            rest = rest.slice(frame.length);
           }
         };
 
         const emitSanitized = (stream: 'stdout' | 'stderr', piece: string): void => {
           if (!piece) return;
-          appendBounded(stream, piece);
-          if (options?.onOutput && callbackError === undefined) {
-            try {
-              options.onOutput(truncateUtf8Bytes(piece, MAX_CONTROL_FRAME_BYTES, true), context, { stream });
-            } catch (error) {
-              callbackError = error;
-            }
-          }
+          queueSpillPiece(piece);
+          emitOutputFrames(stream, piece);
         };
 
         const pushRawBytes = (stream: 'stdout' | 'stderr', raw: Uint8Array): void => {
@@ -1547,9 +1636,14 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
             } catch {
               break;
             }
+            if (batch.stdoutTruncated) nativeStdoutTruncated = true;
+            if (batch.stderrTruncated) nativeStderrTruncated = true;
             for (const chunk of batch.chunks) {
               if (!chunk.dataBase64) continue;
               pushRawBytes(chunk.stream, Buffer.from(chunk.dataBase64, 'base64'));
+            }
+            if (spillActivated) {
+              await spillWriteChain;
             }
             if (batch.eof || (stopStreamLoop && batch.chunks.length === 0)) break;
           }
@@ -1571,6 +1665,9 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
               waitErr instanceof Error ? waitErr : undefined,
             ));
           }
+
+          if (result.stdoutTruncated) nativeStdoutTruncated = true;
+          if (result.stderrTruncated) nativeStderrTruncated = true;
 
           if (result.activeProcessesRemaining > 0) {
             markFrozen();
@@ -1595,26 +1692,45 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
           feedLeftoverBase64('stderr', result.stderrBase64);
           flushStreams();
 
-          let spillPath: string | undefined;
-          const combinedText = cleanStdout + (cleanStderr ? `\n${cleanStderr}` : '');
-          const totalBytes = Buffer.byteLength(combinedText, 'utf8');
-          const totalLines = combinedText.length === 0
-            ? 0
-            : combinedText.split('\n').length - (combinedText.endsWith('\n') ? 1 : 0);
-          if (
-            options?.spill
-            && (
-              totalBytes > options.spill.afterBytes
-              || (typeof options.spill.afterLines === 'number' && totalLines > options.spill.afterLines)
-            )
-          ) {
-            await this.enforceSpillQuota(totalBytes);
-            const temp = await this.createTempFile({ prefix: 'exec-', suffix: '.log' }, context);
-            if (temp.ok) {
-              await writeFile(temp.value, combinedText, { encoding: 'utf8', mode: 0o600 });
-              await this.enforceSpillQuota();
-              spillPath = temp.value;
+          if (spillConfig && !spillActivated && totalObservedBytes > 0) {
+            const finalLines = totalNewlines + (lastObservedCharWasNewline ? 0 : 1);
+            if (
+              totalObservedBytes > spillConfig.afterBytes
+              || (typeof spillConfig.afterLines === 'number' && finalLines > spillConfig.afterLines)
+            ) {
+              const initialParts = pendingSpillParts.splice(0);
+              activateSpillStreaming(initialParts, totalObservedBytes);
             }
+          }
+          await spillWriteChain;
+
+          const appendSpillNotice = async (notice: string): Promise<void> => {
+            if (!spillHandle) return;
+            try {
+              await spillHandle.write(notice, null, 'utf8');
+            } catch {
+              // Ignore best-effort notice write errors.
+            }
+          };
+
+          if (nativeStdoutTruncated || nativeStderrTruncated) {
+            const streams = [
+              nativeStdoutTruncated ? 'stdout' : null,
+              nativeStderrTruncated ? 'stderr' : null,
+            ].filter(Boolean).join('/');
+            const notice = `\n[nimi-harness] Output truncated (${streams}): earlier unread bytes were dropped after exceeding the ${Math.round(MAX_NATIVE_EXEC_OUTPUT_BYTES / (1024 * 1024))} MiB native buffer limit; trailing output was preserved.\n`;
+            emitOutputFrames('stderr', notice);
+            await appendSpillNotice(notice);
+          }
+
+          if (spillFileTruncated) {
+            const notice = `\n[nimi-harness] Spill log truncated after reaching the ${Math.round(MAX_SPILL_FILE_BYTES / (1024 * 1024))} MiB file limit; live terminal output continued with trailing lines.\n`;
+            emitOutputFrames('stderr', notice);
+            await appendSpillNotice(notice);
+          }
+
+          if (await closeSpillHandle()) {
+            await this.enforceSpillQuota();
           }
 
           if (result.activeProcessesRemaining > 0) {
@@ -1644,6 +1760,8 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
           }
           return ok({ exitCode: result.exitCode ?? 1, ...(spillPath ? { spillPath } : {}) });
         } finally {
+          await spillWriteChain.catch(() => {});
+          await closeSpillHandle();
           abortSignal?.removeEventListener('abort', onAbort);
           if (!keepJobActiveAfterExec) {
             this.activeJobIds.delete(spawned.jobId);
@@ -1741,14 +1859,18 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
     jobId: string,
     clearFrozen: () => void,
   ): void {
-    if (this.lingeringJobMonitors.has(jobId)) return;
+    const existing = this.lingeringJobMonitors.get(jobId);
+    if (existing) {
+      existing.clearFrozenCallbacks.push(clearFrozen);
+      return;
+    }
     const entry: {
       timer: ReturnType<typeof setTimeout> | null;
-      clearFrozen: () => void;
+      clearFrozenCallbacks: Array<() => void>;
       stopped: boolean;
     } = {
       timer: null,
-      clearFrozen,
+      clearFrozenCallbacks: [clearFrozen],
       stopped: false,
     };
     this.lingeringJobMonitors.set(jobId, entry);
@@ -1763,7 +1885,9 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
           if (entry.timer) clearTimeout(entry.timer);
           this.lingeringJobMonitors.delete(jobId);
           this.activeJobIds.delete(jobId);
-          clearFrozen();
+          for (const cb of entry.clearFrozenCallbacks) {
+            cb();
+          }
           return;
         }
       } catch (error) {
@@ -1790,29 +1914,79 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
   }
 
   async cleanup(context: Context): Promise<void> {
-    for (const monitor of this.lingeringJobMonitors.values()) {
+    // Pause in-flight timers while we perform one immediate kill + poll pass.
+    // Any job still reporting activeProcessesRemaining > 0 resumes watching on
+    // an unref'd timer so the shared WorkspaceWriteCoordinator automatically
+    // unfreezes once OS confirms exit (while still failing closed on not-found).
+    const pausedMonitors = new Map(this.lingeringJobMonitors);
+    for (const monitor of pausedMonitors.values()) {
       monitor.stopped = true;
       if (monitor.timer) {
         clearTimeout(monitor.timer);
         monitor.timer = null;
       }
     }
+    this.lingeringJobMonitors.clear();
+
     if (this.nativeHost) {
       for (const jobId of [...this.activeJobIds]) {
-        const monitor = this.lingeringJobMonitors.get(jobId);
+        const monitor = pausedMonitors.get(jobId);
         let drained = false;
-        const killResult = await this.nativeHost.killJobProcess({ jobId }).catch(() => null);
+        let notFound = false;
+
+        const killResult = await this.nativeHost.killJobProcess({ jobId }).catch((error: unknown) => {
+          if ((error as { reasonCode?: unknown })?.reasonCode === 'not-found') {
+            notFound = true;
+          }
+          return null;
+        });
         if (killResult && killResult.activeProcessesRemaining === 0) {
           drained = true;
         }
-        const pollResult = await this.nativeHost.pollJobProcess({ jobId, releaseIfExited: true }).catch(() => null);
+
+        let pollResult: NimiHarnessJobProcessStatus | null = null;
+        try {
+          pollResult = await this.nativeHost.pollJobProcess({ jobId, releaseIfExited: true });
+        } catch (error: unknown) {
+          if ((error as { reasonCode?: unknown })?.reasonCode === 'not-found') {
+            notFound = true;
+          }
+        }
         if (pollResult && pollResult.activeProcessesRemaining === 0) {
           drained = true;
         }
+
         if (drained) {
-          monitor?.clearFrozen();
-          this.lingeringJobMonitors.delete(jobId);
+          if (monitor) {
+            for (const cb of monitor.clearFrozenCallbacks) {
+              cb();
+            }
+          }
           this.activeJobIds.delete(jobId);
+        } else if (notFound) {
+          // Never treat not-found as activeProcessesRemaining === 0; keep workspace
+          // frozen fail-closed and drop the missing job ID.
+          this.activeJobIds.delete(jobId);
+        } else {
+          let clearFrozen: () => void;
+          if (monitor) {
+            const callbacks = [...monitor.clearFrozenCallbacks];
+            clearFrozen = () => {
+              for (const cb of callbacks) {
+                cb();
+              }
+            };
+          } else {
+            let frozen = true;
+            this.coordinator.freezeWorkspace(this.workspaceRoot);
+            clearFrozen = () => {
+              if (frozen) {
+                frozen = false;
+                this.coordinator.unfreezeWorkspace(this.workspaceRoot);
+              }
+            };
+          }
+          this.watchLingeringJobUntilDrained(this.nativeHost, jobId, clearFrozen);
         }
       }
     }

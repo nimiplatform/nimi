@@ -64,6 +64,8 @@ pub const DEFAULT_MAX_JOB_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_HARD_JOB_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
 const MAX_READ_OUTPUT_BATCH_BYTES: usize = 256 * 1024;
 const MAX_READ_OUTPUT_WAIT_MS: u64 = 5_000;
+const INITIAL_BACKPRESSURE_WAIT_MS: u64 = 150;
+const ACTIVE_READER_BACKPRESSURE_WAIT_MS: u64 = 2_000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum HarnessJobOutputStream {
@@ -105,12 +107,14 @@ pub struct HarnessJobProcessStatus {
 
 struct OutputQueueState {
     chunks: VecDeque<HarnessJobOutputChunk>,
-    stdout_captured: usize,
-    stderr_captured: usize,
+    stdout_queued: usize,
+    stderr_queued: usize,
     stdout_truncated: bool,
     stderr_truncated: bool,
     stdout_eof: bool,
     stderr_eof: bool,
+    reader_attached: bool,
+    backpressure_timed_out: bool,
     closed: bool,
 }
 
@@ -118,6 +122,7 @@ pub(crate) struct HarnessJobOutputBuffer {
     max_output_bytes: usize,
     state: Mutex<OutputQueueState>,
     available: Condvar,
+    space_available: Condvar,
 }
 
 impl HarnessJobOutputBuffer {
@@ -131,19 +136,43 @@ impl HarnessJobOutputBuffer {
             max_output_bytes: cap,
             state: Mutex::new(OutputQueueState {
                 chunks: VecDeque::new(),
-                stdout_captured: 0,
-                stderr_captured: 0,
+                stdout_queued: 0,
+                stderr_queued: 0,
                 stdout_truncated: false,
                 stderr_truncated: false,
                 stdout_eof: false,
                 stderr_eof: false,
+                reader_attached: false,
+                backpressure_timed_out: false,
                 closed: false,
             }),
             available: Condvar::new(),
+            space_available: Condvar::new(),
+        }
+    }
+
+    fn stream_queued(state: &OutputQueueState, stream: HarnessJobOutputStream) -> usize {
+        match stream {
+            HarnessJobOutputStream::Stdout => state.stdout_queued,
+            HarnessJobOutputStream::Stderr => state.stderr_queued,
         }
     }
 
     pub(crate) fn push_chunk(&self, stream: HarnessJobOutputStream, data: &[u8]) {
+        self.push_chunk_internal(stream, data, true);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn push_chunk_nonblocking(&self, stream: HarnessJobOutputStream, data: &[u8]) {
+        self.push_chunk_internal(stream, data, false);
+    }
+
+    fn push_chunk_internal(
+        &self,
+        stream: HarnessJobOutputStream,
+        data: &[u8],
+        allow_backpressure: bool,
+    ) {
         if data.is_empty() {
             return;
         }
@@ -151,36 +180,114 @@ impl HarnessJobOutputBuffer {
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let state = &mut *state_guard;
-        if state.closed {
+        if state_guard.closed {
             return;
         }
-        let (captured, truncated) = match stream {
+        // Apply bounded backpressure when unread memory is full so active streaming
+        // consumers can drain fast output bursts (>4 MiB) without dropping bytes.
+        // If no reader drains within the bounded window (or the buffer closes),
+        // fall back to tail-preserving eviction so child writes never deadlock.
+        if allow_backpressure
+            && data.len() <= self.max_output_bytes
+            && (state_guard.reader_attached || !state_guard.backpressure_timed_out)
+            && Self::stream_queued(&state_guard, stream) + data.len() > self.max_output_bytes
+        {
+            let initial_budget = if state_guard.reader_attached {
+                Duration::from_millis(ACTIVE_READER_BACKPRESSURE_WAIT_MS)
+            } else {
+                Duration::from_millis(INITIAL_BACKPRESSURE_WAIT_MS)
+            };
+            let mut deadline = Instant::now() + initial_budget;
+            let mut extended_for_reader = state_guard.reader_attached;
+            while !state_guard.closed
+                && Self::stream_queued(&state_guard, stream) + data.len() > self.max_output_bytes
+            {
+                if state_guard.reader_attached && !extended_for_reader {
+                    extended_for_reader = true;
+                    deadline = Instant::now() + Duration::from_millis(ACTIVE_READER_BACKPRESSURE_WAIT_MS);
+                }
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    if !state_guard.reader_attached {
+                        state_guard.backpressure_timed_out = true;
+                    }
+                    break;
+                }
+                let (guard, timeout_result) = self
+                    .space_available
+                    .wait_timeout(state_guard, remaining)
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                state_guard = guard;
+                if timeout_result.timed_out() && (!state_guard.reader_attached || extended_for_reader)
+                {
+                    if !state_guard.reader_attached {
+                        state_guard.backpressure_timed_out = true;
+                    }
+                    break;
+                }
+            }
+            if state_guard.closed {
+                return;
+            }
+        }
+        let state = &mut *state_guard;
+        let (queued, truncated) = match stream {
             HarnessJobOutputStream::Stdout => {
-                (&mut state.stdout_captured, &mut state.stdout_truncated)
+                (&mut state.stdout_queued, &mut state.stdout_truncated)
             }
             HarnessJobOutputStream::Stderr => {
-                (&mut state.stderr_captured, &mut state.stderr_truncated)
+                (&mut state.stderr_queued, &mut state.stderr_truncated)
             }
         };
-        if *captured < self.max_output_bytes {
-            let remaining = self.max_output_bytes - *captured;
-            let take = remaining.min(data.len());
-            *captured += take;
-            if take < data.len() {
+        // Bound in-flight unread memory per stream to `max_output_bytes`. Reading
+        // chunks frees capacity so streaming consumers receive full long output
+        // without silent truncation; if unread output overflows before being read,
+        // evict oldest unread bytes of that stream to preserve the newest tail.
+        if data.len() >= self.max_output_bytes {
+            let had_queued = *queued > 0;
+            if had_queued {
+                state.chunks.retain(|chunk| chunk.stream != stream);
+                *queued = 0;
+            }
+            if had_queued || data.len() > self.max_output_bytes {
                 *truncated = true;
             }
-            if take > 0 {
-                state.chunks.push_back(HarnessJobOutputChunk {
-                    stream,
-                    bytes: data[..take].to_vec(),
-                });
-                self.available.notify_all();
-            }
-        } else if !*truncated {
-            *truncated = true;
+            let tail = &data[data.len() - self.max_output_bytes..];
+            state.chunks.push_back(HarnessJobOutputChunk {
+                stream,
+                bytes: tail.to_vec(),
+            });
+            *queued = tail.len();
             self.available.notify_all();
+            return;
         }
+        if *queued + data.len() > self.max_output_bytes {
+            let mut excess = (*queued + data.len()) - self.max_output_bytes;
+            *truncated = true;
+            let mut idx = 0usize;
+            while excess > 0 && idx < state.chunks.len() {
+                if state.chunks[idx].stream != stream {
+                    idx += 1;
+                    continue;
+                }
+                let chunk_len = state.chunks[idx].bytes.len();
+                if chunk_len <= excess {
+                    state.chunks.remove(idx);
+                    excess -= chunk_len;
+                    *queued = queued.saturating_sub(chunk_len);
+                } else {
+                    state.chunks[idx].bytes.drain(..excess);
+                    *queued = queued.saturating_sub(excess);
+                    excess = 0;
+                }
+            }
+        }
+        state.chunks.push_back(HarnessJobOutputChunk {
+            stream,
+            bytes: data.to_vec(),
+        });
+        *queued += data.len();
+        self.available.notify_all();
     }
 
     pub(crate) fn mark_eof(&self, stream: HarnessJobOutputStream) {
@@ -203,6 +310,11 @@ impl HarnessJobOutputBuffer {
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !state.reader_attached {
+            state.reader_attached = true;
+            state.backpressure_timed_out = false;
+            self.space_available.notify_all();
+        }
         if state.chunks.is_empty()
             && !state.closed
             && !(state.stdout_eof && state.stderr_eof)
@@ -234,9 +346,20 @@ impl HarnessJobOutputBuffer {
                 break;
             }
             if let Some(chunk) = state.chunks.pop_front() {
+                match chunk.stream {
+                    HarnessJobOutputStream::Stdout => {
+                        state.stdout_queued = state.stdout_queued.saturating_sub(chunk.bytes.len());
+                    }
+                    HarnessJobOutputStream::Stderr => {
+                        state.stderr_queued = state.stderr_queued.saturating_sub(chunk.bytes.len());
+                    }
+                }
                 batch_bytes += chunk.bytes.len();
                 chunks.push(chunk);
             }
+        }
+        if !chunks.is_empty() {
+            self.space_available.notify_all();
         }
         let eof = state.chunks.is_empty() && (state.closed || (state.stdout_eof && state.stderr_eof));
         HarnessJobOutputRead {
@@ -273,6 +396,8 @@ impl HarnessJobOutputBuffer {
             }
         }
         state.closed = true;
+        state.stdout_queued = 0;
+        state.stderr_queued = 0;
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
         while let Some(chunk) = state.chunks.pop_front() {
@@ -284,6 +409,7 @@ impl HarnessJobOutputBuffer {
         let stdout_truncated = state.stdout_truncated;
         let stderr_truncated = state.stderr_truncated;
         self.available.notify_all();
+        self.space_available.notify_all();
         (stdout, stderr, stdout_truncated, stderr_truncated)
     }
 }
@@ -2386,10 +2512,12 @@ mod job_streaming_and_lifecycle_tests {
     #[test]
     fn output_buffer_enforces_per_stream_bounds_and_order() {
         let buf = HarnessJobOutputBuffer::new(8);
-        buf.push_chunk(HarnessJobOutputStream::Stdout, b"12345");
-        buf.push_chunk(HarnessJobOutputStream::Stderr, b"abc");
-        buf.push_chunk(HarnessJobOutputStream::Stdout, b"67890");
-        buf.push_chunk(HarnessJobOutputStream::Stderr, b"defghijk");
+        // Without reading in between, unread overflow preserves the newest 8-byte tail
+        // per stream and marks truncated=true.
+        buf.push_chunk_nonblocking(HarnessJobOutputStream::Stdout, b"12345");
+        buf.push_chunk_nonblocking(HarnessJobOutputStream::Stderr, b"abc");
+        buf.push_chunk_nonblocking(HarnessJobOutputStream::Stdout, b"67890");
+        buf.push_chunk_nonblocking(HarnessJobOutputStream::Stderr, b"defghijk");
 
         let read1 = buf.read_chunks(0);
         assert!(!read1.eof);
@@ -2407,8 +2535,19 @@ mod job_streaming_and_lifecycle_tests {
             .filter(|c| c.stream == HarnessJobOutputStream::Stderr)
             .flat_map(|c| c.bytes.iter().copied())
             .collect();
-        assert_eq!(out, b"12345678");
-        assert_eq!(err, b"abcdefgh");
+        assert_eq!(out, b"34567890");
+        assert_eq!(err, b"defghijk");
+
+        // Reading freed queued capacity, so subsequent streaming pushes arrive intact.
+        buf.push_chunk(HarnessJobOutputStream::Stdout, b"TAIL_END");
+        let read_tail = buf.read_chunks(0);
+        let tail_out: Vec<u8> = read_tail
+            .chunks
+            .iter()
+            .filter(|c| c.stream == HarnessJobOutputStream::Stdout)
+            .flat_map(|c| c.bytes.iter().copied())
+            .collect();
+        assert_eq!(tail_out, b"TAIL_END");
 
         buf.mark_eof(HarnessJobOutputStream::Stdout);
         buf.mark_eof(HarnessJobOutputStream::Stderr);
@@ -2422,6 +2561,21 @@ mod job_streaming_and_lifecycle_tests {
         assert!(tail_err.is_empty());
         assert!(out_trunc);
         assert!(err_trunc);
+    }
+
+    #[test]
+    fn output_buffer_streaming_reads_free_capacity_without_truncation() {
+        let buf = HarnessJobOutputBuffer::new(8);
+        let mut collected = Vec::new();
+        for piece in [b"aaaa1111".as_slice(), b"bbbb2222", b"cccc3333", b"DONE"] {
+            buf.push_chunk(HarnessJobOutputStream::Stdout, piece);
+            let read = buf.read_chunks(0);
+            assert!(!read.stdout_truncated);
+            for chunk in read.chunks {
+                collected.extend_from_slice(&chunk.bytes);
+            }
+        }
+        assert_eq!(collected, b"aaaa1111bbbb2222cccc3333DONE");
     }
 
     #[cfg(unix)]
@@ -2544,13 +2698,15 @@ mod job_streaming_and_lifecycle_tests {
 
     #[cfg(unix)]
     #[test]
-    fn bounded_output_cap_sets_truncated_without_blocking_child() {
+    fn bounded_output_cap_preserves_tail_without_blocking_child() {
         let workspace = std::env::temp_dir();
+        // 1) Non-streaming wait_job_process keeps unread memory bounded to 256 bytes,
+        //    sets stdout_truncated=true, and preserves the trailing completion marker.
         let job = spawn_job_process(HarnessJobProcessRequest {
             executable: "/bin/sh".to_string(),
             args: vec![
                 "-c".to_string(),
-                "i=0; while [ $i -lt 400 ]; do printf '0123456789abcdef0123456789abcdef'; i=$((i+1)); done"
+                "i=0; while [ $i -lt 400 ]; do printf '0123456789abcdef0123456789abcdef'; i=$((i+1)); done; printf 'END_MARKER'"
                     .to_string(),
             ],
             working_directory: workspace.to_string_lossy().into_owned(),
@@ -2560,24 +2716,54 @@ mod job_streaming_and_lifecycle_tests {
         })
         .expect("spawn bounded job");
 
-        let mut total_bytes = 0usize;
-        let mut saw_truncated = false;
+        let result = wait_job_process(&job, 10_000).expect("wait bounded job");
+        assert_eq!(result.exit_code, Some(0));
+        assert_eq!(result.stdout.len(), 256);
+        assert!(result.stdout_truncated);
+        assert!(
+            String::from_utf8_lossy(&result.stdout).ends_with("END_MARKER"),
+            "expected tail-preserving cap to retain END_MARKER"
+        );
+
+        // 2) Streaming reader drains continuously past max_output_bytes and receives
+        //    the final marker cleanly without losing the tail.
+        let stream_job = spawn_job_process(HarnessJobProcessRequest {
+            executable: "/bin/sh".to_string(),
+            args: vec![
+                "-c".to_string(),
+                "i=0; while [ $i -lt 400 ]; do printf '0123456789abcdef0123456789abcdef'; i=$((i+1)); done; printf 'STREAM_END_MARKER'"
+                    .to_string(),
+            ],
+            working_directory: workspace.to_string_lossy().into_owned(),
+            env: BTreeMap::new(),
+            timeout_ms: 10_000,
+            max_output_bytes: 4_096,
+        })
+        .expect("spawn streaming long job");
+
+        let mut collected = Vec::new();
         loop {
-            let batch = read_job_output(&job, 200);
+            let batch = read_job_output(&stream_job, 200);
             for chunk in batch.chunks {
                 if chunk.stream == HarnessJobOutputStream::Stdout {
-                    total_bytes += chunk.bytes.len();
+                    collected.extend_from_slice(&chunk.bytes);
                 }
             }
-            saw_truncated |= batch.stdout_truncated;
             if batch.eof {
                 break;
             }
         }
-        let result = wait_job_process(&job, 10_000).expect("wait bounded job");
-        total_bytes += result.stdout.len();
-        assert_eq!(result.exit_code, Some(0));
-        assert_eq!(total_bytes, 256);
-        assert!(saw_truncated || result.stdout_truncated);
+        let stream_result = wait_job_process(&stream_job, 10_000).expect("wait streaming long job");
+        collected.extend_from_slice(&stream_result.stdout);
+        assert_eq!(stream_result.exit_code, Some(0));
+        assert!(
+            collected.len() > 4_096,
+            "expected streaming consumer to receive more than queue cap (got {} bytes)",
+            collected.len()
+        );
+        assert!(
+            String::from_utf8_lossy(&collected).ends_with("STREAM_END_MARKER"),
+            "expected streaming output to preserve final STREAM_END_MARKER"
+        );
     }
 }

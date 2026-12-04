@@ -819,3 +819,238 @@ test(
     }
   },
 );
+
+test(
+  'Native streaming exec > 5 MiB preserves trailing completion marker in both live output and spill log, and surfaces explicit truncation notice on native overflow',
+  { skip: process.platform !== 'darwin' },
+  async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), 'nimi-harness-long-log-'));
+    const workspace = join(baseDir, 'repo');
+    const dataRoot = join(baseDir, 'data');
+    try {
+      await mkdir(workspace, { recursive: true });
+      await mkdir(dataRoot, { recursive: true });
+
+      const env = new SecureWorkspaceExecutionEnv({
+        sessionId: 'sess-long-5mib',
+        workspaceRoot: workspace,
+        explicitDevWorkspace: true,
+        dataRoot,
+      });
+
+      // Emit ~5.2 MiB (> 4,194,304 bytes) followed by an explicit completion marker.
+      const marker = 'LONG_5MIB_COMPLETION_MARKER_END';
+      let streamedBytes = 0;
+      let sawMarkerInStream = false;
+      let sawTruncationNotice = false;
+
+      const execRes = await env.exec(
+        `${JSON.stringify(process.execPath)} -e "const chunk = 'x'.repeat(65536) + '\\n'; for (let i = 0; i < 84; i++) process.stdout.write(chunk); process.stdout.write('${marker}\\n');"`,
+        {
+          timeout: 30,
+          spill: { afterBytes: 1024, afterLines: 100 },
+          onOutput: (text) => {
+            streamedBytes += Buffer.byteLength(text, 'utf8');
+            if (text.includes(marker)) sawMarkerInStream = true;
+            if (text.includes('Output truncated')) sawTruncationNotice = true;
+          },
+        },
+        context,
+      );
+
+      assert.equal(execRes.ok, true);
+      assert.equal(execRes.value.exitCode, 0);
+      assert.ok(
+        streamedBytes > 4 * 1024 * 1024,
+        `expected > 4 MiB streamed to onOutput, got ${streamedBytes} bytes`,
+      );
+      assert.equal(sawMarkerInStream, true, 'live terminal stream must preserve trailing completion marker past 4 MiB');
+      assert.equal(sawTruncationNotice, false, 'active streaming reader must not trigger truncation on 5 MiB output');
+
+      assert.ok(execRes.value.spillPath, 'expected spillPath for 5 MiB output');
+      const spilled = await readFile(execRes.value.spillPath, 'utf8');
+      const spilledBytes = Buffer.byteLength(spilled, 'utf8');
+      assert.ok(
+        spilledBytes > 4 * 1024 * 1024,
+        `expected > 4 MiB in spill log file, got ${spilledBytes} bytes`,
+      );
+      assert.ok(
+        spilled.includes(marker),
+        'spill log file must contain trailing completion marker (not silently cut off at 4 MiB)',
+      );
+      await env.cleanup(context);
+
+      // Verify explicit truncation notice is surfaced in BOTH terminal stream and spill log
+      // whenever native unread buffer reports truncation.
+      const realHost = loadCompiledNativeHarnessHost();
+      let sentChunk = false;
+      const truncatedHost = {
+        ...realHost,
+        async spawnJobProcess() {
+          return { jobId: 'job-native-trunc', pid: 424242 };
+        },
+        async readJobOutput() {
+          if (!sentChunk) {
+            sentChunk = true;
+            return {
+              chunks: [{ stream: 'stdout', dataBase64: Buffer.from('TAIL_AFTER_OVERFLOW\n').toString('base64') }],
+              stdoutTruncated: true,
+              stderrTruncated: false,
+              eof: true,
+            };
+          }
+          return { chunks: [], stdoutTruncated: true, stderrTruncated: false, eof: true };
+        },
+        async waitJobProcess() {
+          return {
+            pid: 424242,
+            exitCode: 0,
+            timedOut: false,
+            killed: false,
+            stdoutBase64: '',
+            stderrBase64: '',
+            stdoutUtf8: '',
+            stderrUtf8: '',
+            stdoutTruncated: true,
+            stderrTruncated: false,
+            activeProcessesRemaining: 0,
+          };
+        },
+      };
+      const truncEnv = new SecureWorkspaceExecutionEnv({
+        sessionId: 'sess-trunc-notice',
+        workspaceRoot: workspace,
+        explicitDevWorkspace: true,
+        dataRoot,
+        securityHost: truncatedHost,
+      });
+      const truncEvents = [];
+      const truncRes = await truncEnv.exec(
+        'echo overflow',
+        {
+          timeout: 5,
+          spill: { afterBytes: 4 },
+          onOutput: (text, _ctx, info) => truncEvents.push({ stream: info.stream, text }),
+        },
+        context,
+      );
+      assert.equal(truncRes.ok, true);
+      assert.ok(
+        truncEvents.some(e => e.stream === 'stderr' && e.text.includes('Output truncated')),
+        `expected explicit truncation notice on stderr stream, got ${JSON.stringify(truncEvents)}`,
+      );
+      assert.ok(truncRes.value.spillPath);
+      const truncSpilled = await readFile(truncRes.value.spillPath, 'utf8');
+      assert.ok(truncSpilled.includes('TAIL_AFTER_OVERFLOW'));
+      assert.ok(
+        truncSpilled.includes('Output truncated'),
+        'spill log file must include explicit truncation notice when native buffer overflowed',
+      );
+      await truncEnv.cleanup(context);
+    } finally {
+      await rm(baseDir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  'cleanup() preserves lingering process watcher when child is still exiting and auto-unfreezes shared workspace once OS reports 0',
+  { skip: process.platform !== 'darwin' },
+  async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), 'nimi-harness-cleanup-watch-'));
+    const workspace = join(baseDir, 'repo');
+    const dataRoot = join(baseDir, 'data');
+    try {
+      await mkdir(workspace, { recursive: true });
+      await mkdir(dataRoot, { recursive: true });
+      const realHost = loadCompiledNativeHarnessHost();
+      const sharedCoordinator = new WorkspaceWriteCoordinator();
+
+      let pollCallsAfterCleanup = 0;
+      let cleanupFinished = false;
+      let remaining = 1;
+
+      const controlledHost = {
+        ...realHost,
+        async spawnJobProcess() {
+          return { jobId: 'job-cleanup-still-exiting', pid: 515151 };
+        },
+        async readJobOutput() {
+          return { chunks: [], stdoutTruncated: false, stderrTruncated: false, eof: true };
+        },
+        async waitJobProcess() {
+          return {
+            pid: 515151,
+            exitCode: null,
+            timedOut: true,
+            killed: true,
+            stdoutBase64: '',
+            stderrBase64: '',
+            stdoutUtf8: '',
+            stderrUtf8: '',
+            stdoutTruncated: false,
+            stderrTruncated: false,
+            activeProcessesRemaining: 1,
+          };
+        },
+        async killJobProcess() {
+          return { killed: true, activeProcessesRemaining: remaining };
+        },
+        async pollJobProcess() {
+          if (cleanupFinished) {
+            pollCallsAfterCleanup += 1;
+            if (pollCallsAfterCleanup >= 2) {
+              remaining = 0;
+            }
+          }
+          return {
+            pid: 515151,
+            activeProcessesRemaining: remaining,
+            exited: remaining === 0,
+            exitCode: remaining === 0 ? 0 : null,
+            killed: true,
+          };
+        },
+      };
+
+      const env = new SecureWorkspaceExecutionEnv({
+        sessionId: 'sess-cleanup-lingering',
+        workspaceRoot: workspace,
+        explicitDevWorkspace: true,
+        dataRoot,
+        securityHost: controlledHost,
+        writeCoordinator: sharedCoordinator,
+      });
+
+      const execRes = await env.exec('echo lingering', { timeout: 1 }, context);
+      assert.equal(execRes.ok, false);
+      assert.equal(sharedCoordinator.isFrozen(workspace), true);
+
+      // Call cleanup() while activeProcessesRemaining is STILL 1.
+      await env.cleanup(context);
+      cleanupFinished = true;
+      assert.equal(
+        sharedCoordinator.isFrozen(workspace),
+        true,
+        'shared workspace must stay frozen immediately after cleanup() while child is still alive',
+      );
+
+      // Watcher MUST continue polling after cleanup() and auto-unfreeze once remaining drops to 0.
+      const deadline = Date.now() + 2500;
+      while (sharedCoordinator.isFrozen(workspace) && Date.now() < deadline) {
+        await new Promise(r => setTimeout(r, 40));
+      }
+      assert.ok(
+        pollCallsAfterCleanup >= 2,
+        `expected watcher to continue polling after cleanup(), got ${pollCallsAfterCleanup} post-cleanup polls`,
+      );
+      assert.equal(
+        sharedCoordinator.isFrozen(workspace),
+        false,
+        'shared workspace must automatically unfreeze once lingering process exits after cleanup()',
+      );
+    } finally {
+      await rm(baseDir, { recursive: true, force: true });
+    }
+  },
+);
