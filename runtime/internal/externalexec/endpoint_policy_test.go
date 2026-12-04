@@ -2,9 +2,15 @@ package externalexec
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"errors"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +20,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
 )
@@ -76,9 +83,13 @@ func TestValidateBaseURL_LocalityRules(t *testing.T) {
 		{name: "lan 192.168/16 http", locality: LocalityLAN, rawURL: "http://192.168.1.20:8188/", wantOK: true, wantURL: "http://192.168.1.20:8188"},
 		{name: "lan 192.168/16 https", locality: LocalityLAN, rawURL: "https://192.168.1.20:8443", wantOK: true, wantURL: "https://192.168.1.20:8443"},
 		{name: "lan ipv6 ULA", locality: LocalityLAN, rawURL: "http://[fd12:3456:789a::1]:8188", wantOK: true, wantURL: "http://[fd12:3456:789a::1]:8188"},
+		{name: "lan CGNAT / Tailscale", locality: LocalityLAN, rawURL: "http://100.64.0.1:8188", wantOK: true, wantURL: "http://100.64.0.1:8188"},
+		{name: "lan Clash Fake-IP", locality: LocalityLAN, rawURL: "http://198.18.0.10:8188", wantOK: true, wantURL: "http://198.18.0.10:8188"},
 		{name: "lan dns hostname", locality: LocalityLAN, rawURL: "http://gpu-box.lan:8188", wantOK: true, wantURL: "http://gpu-box.lan:8188"},
 		// lan invalid
 		{name: "lan rejects cloud metadata 169.254.169.254", locality: LocalityLAN, rawURL: "http://169.254.169.254", wantOK: false},
+		{name: "lan rejects AWS IPv6 metadata fd00:ec2::254", locality: LocalityLAN, rawURL: "http://[fd00:ec2::254]:8188", wantOK: false},
+		{name: "lan rejects GCP metadata hostname", locality: LocalityLAN, rawURL: "http://metadata.google.internal", wantOK: false},
 		{name: "lan rejects link-local 169.254.1.1", locality: LocalityLAN, rawURL: "http://169.254.1.1:8188", wantOK: false},
 		{name: "lan rejects ipv6 link-local fe80", locality: LocalityLAN, rawURL: "http://[fe80::1]:8188", wantOK: false},
 		{name: "lan rejects ipv4-mapped metadata", locality: LocalityLAN, rawURL: "http://[::ffff:169.254.169.254]:8188", wantOK: false},
@@ -89,12 +100,15 @@ func TestValidateBaseURL_LocalityRules(t *testing.T) {
 		{name: "lan rejects multicast", locality: LocalityLAN, rawURL: "http://224.0.0.1:8188", wantOK: false},
 		{name: "lan rejects unspecified", locality: LocalityLAN, rawURL: "http://0.0.0.0:8188", wantOK: false},
 		{name: "lan rejects broadcast", locality: LocalityLAN, rawURL: "http://255.255.255.255:8188", wantOK: false},
-		{name: "lan rejects CGNAT", locality: LocalityLAN, rawURL: "http://100.64.0.1:8188", wantOK: false},
 
 		// cloud valid
 		{name: "cloud https public", locality: LocalityCloud, rawURL: "https://cloud.comfy.org/", wantOK: true, wantURL: "https://cloud.comfy.org"},
+		{name: "cloud https CGNAT / Tailscale", locality: LocalityCloud, rawURL: "https://100.64.10.20:8443", wantOK: true, wantURL: "https://100.64.10.20:8443"},
+		{name: "cloud https Clash Fake-IP", locality: LocalityCloud, rawURL: "https://198.18.0.42", wantOK: true, wantURL: "https://198.18.0.42"},
 		// cloud invalid
 		{name: "cloud rejects http scheme", locality: LocalityCloud, rawURL: "http://cloud.comfy.org", wantOK: false},
+		{name: "cloud rejects GCP metadata hostname", locality: LocalityCloud, rawURL: "https://metadata.google.internal", wantOK: false},
+		{name: "cloud rejects AWS IPv6 metadata", locality: LocalityCloud, rawURL: "https://[fd00:ec2::254]", wantOK: false},
 		{name: "cloud rejects loopback literal", locality: LocalityCloud, rawURL: "https://127.0.0.1:8443", wantOK: false},
 		{name: "cloud rejects ipv6 loopback", locality: LocalityCloud, rawURL: "https://[::1]:8443", wantOK: false},
 		{name: "cloud rejects lan 10/8", locality: LocalityCloud, rawURL: "https://10.0.0.1", wantOK: false},
@@ -435,5 +449,248 @@ func TestAccessWithdrawalStopsNextRequestOnAnOpenClient(t *testing.T) {
 	allowed = false
 	if _, err := client.Do(req); err == nil || hits.Load() != 1 {
 		t.Fatalf("access withdrawal allowed another poll: hits=%d err=%v", hits.Load(), err)
+	}
+}
+
+func TestValidateBaseURLOffline_NoDNSRequiredStillEnforcesPolicy(t *testing.T) {
+	// Hostnames that do NOT exist in DNS succeed offline.
+	validCases := []struct {
+		locality Locality
+		rawURL   string
+		want     string
+	}{
+		{LocalityLAN, "http://offline-gpu.tailnet.ts.net:8188/", "http://offline-gpu.tailnet.ts.net:8188"},
+		{LocalityLAN, "http://100.64.2.15:11434/", "http://100.64.2.15:11434"},
+		{LocalityLAN, "http://198.18.0.9:8188", "http://198.18.0.9:8188"},
+		{LocalityCloud, "https://offline-cloud.nonexistent.invalid/api/", "https://offline-cloud.nonexistent.invalid/api"},
+		{LocalitySameHost, "http://localhost:11434/", "http://localhost:11434"},
+	}
+	for _, tc := range validCases {
+		got, err := ValidateBaseURLOffline(tc.locality, tc.rawURL)
+		if err != nil {
+			t.Fatalf("ValidateBaseURLOffline(%s, %q): %v", tc.locality, tc.rawURL, err)
+		}
+		if got != tc.want {
+			t.Fatalf("ValidateBaseURLOffline(%s, %q) = %q, want %q", tc.locality, tc.rawURL, got, tc.want)
+		}
+	}
+
+	// Policy violations are still rejected immediately offline.
+	invalidCases := []struct {
+		locality Locality
+		rawURL   string
+	}{
+		{LocalityCloud, "http://cloud.comfy.org"},
+		{LocalityCloud, "https://localhost:8443"},
+		{LocalityCloud, "https://169.254.169.254"},
+		{LocalityCloud, "https://[fd00:ec2::254]"},
+		{LocalityCloud, "https://metadata.google.internal"},
+		{LocalityLAN, "http://169.254.169.254"},
+		{LocalityLAN, "http://localhost:8188"},
+		{LocalityLAN, "http://metadata.google.internal"},
+		{LocalitySameHost, "http://192.168.1.20:8188"},
+		{LocalitySameHost, "http://not-localhost.example:8188"},
+	}
+	for _, tc := range invalidCases {
+		if got, err := ValidateBaseURLOffline(tc.locality, tc.rawURL); !errors.Is(err, ErrEndpointPolicyRejected) {
+			t.Fatalf("ValidateBaseURLOffline(%s, %q) = (%q, %v), want ErrEndpointPolicyRejected", tc.locality, tc.rawURL, got, err)
+		}
+	}
+}
+
+func TestRedirectSafeTransport_ImplementsCloseIdleAndReusesPooledConnections(t *testing.T) {
+	var storageAddrs []string
+	storageSrv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		storageAddrs = append(storageAddrs, r.RemoteAddr)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write([]byte("PNG-BYTES"))
+	}))
+	storageSrv.EnableHTTP2 = true
+	storageSrv.StartTLS()
+	defer storageSrv.Close()
+
+	var originAddrs []string
+	originSrv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		originAddrs = append(originAddrs, r.RemoteAddr)
+		http.Redirect(w, r, storageSrv.URL+"/obj", http.StatusFound)
+	}))
+	originSrv.EnableHTTP2 = true
+	originSrv.StartTLS()
+	defer originSrv.Close()
+
+	pool := x509.NewCertPool()
+	pool.AddCert(originSrv.Certificate())
+	pool.AddCert(storageSrv.Certificate())
+
+	client, err := NewRedirectSafeDownloadClientWithOptions(
+		context.Background(),
+		LocalitySameHost,
+		originSrv.URL+"/dl",
+		5*time.Second,
+		ClientOptions{RootCAs: pool},
+	)
+	if err != nil {
+		t.Fatalf("NewRedirectSafeDownloadClientWithOptions: %v", err)
+	}
+	if _, ok := client.Transport.(interface{ CloseIdleConnections() }); !ok {
+		t.Fatalf("redirectSafeTransport must implement CloseIdleConnections(), got %T", client.Transport)
+	}
+	defer client.CloseIdleConnections()
+
+	// Two downloads on the same client reuse the owned pooled transports (no per-hop transport leak).
+	for i := 0; i < 2; i++ {
+		resp, err := client.Get(originSrv.URL + "/dl")
+		if err != nil {
+			t.Fatalf("download #%d: %v", i, err)
+		}
+		_, _ = io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+	}
+	if len(originAddrs) != 2 || originAddrs[0] != originAddrs[1] {
+		t.Fatalf("expected pooled origin connection reuse across downloads, got %v", originAddrs)
+	}
+	if len(storageAddrs) != 2 || storageAddrs[0] != storageAddrs[1] {
+		t.Fatalf("expected pooled redirect connection reuse across downloads, got %v", storageAddrs)
+	}
+
+	// After CloseIdleConnections(), the next request establishes fresh connections.
+	client.CloseIdleConnections()
+	resp, err := client.Get(originSrv.URL + "/dl")
+	if err != nil {
+		t.Fatalf("download after CloseIdleConnections: %v", err)
+	}
+	_, _ = io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if len(originAddrs) != 3 || originAddrs[2] == originAddrs[0] {
+		t.Fatalf("expected fresh origin connection after CloseIdleConnections, got %v", originAddrs)
+	}
+}
+
+func generateExternalExecTLSLeaf(t *testing.T, dnsName string) (*x509.CertPool, tls.Certificate) {
+	t.Helper()
+	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "nimi-externalexec-test-ca"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caCert, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafTmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(2),
+		Subject:      pkix.Name{CommonName: dnsName},
+		DNSNames:     []string{dnsName},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	leafDER, err := x509.CreateCertificate(rand.Reader, leafTmpl, caCert, &leafKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(caCert)
+	return pool, tls.Certificate{
+		Certificate: [][]byte{leafDER, caDER},
+		PrivateKey:  leafKey,
+	}
+}
+
+func TestNewPinnedClient_CloudRoutesThroughLayeredProxyWithoutLocalDNS(t *testing.T) {
+	const cloudHost = "cloud.comfy.example"
+	pool, cert := generateExternalExecTLSLeaf(t, cloudHost)
+	upstream := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "cloud-proxied-ok:"+r.Host)
+	}))
+	upstream.EnableHTTP2 = true
+	upstream.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
+	upstream.StartTLS()
+	defer upstream.Close()
+
+	var connects atomic.Int32
+	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect {
+			http.Error(w, "CONNECT required", http.StatusMethodNotAllowed)
+			return
+		}
+		connects.Add(1)
+		targetConn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(r.Context(), "tcp", upstream.Listener.Addr().String())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		hijacker, ok := w.(http.Hijacker)
+		if !ok {
+			_ = targetConn.Close()
+			return
+		}
+		clientConn, _, err := hijacker.Hijack()
+		if err != nil {
+			_ = targetConn.Close()
+			return
+		}
+		_, _ = io.WriteString(clientConn, "HTTP/1.1 200 Connection Established\r\n\r\n")
+		go func() {
+			defer func() { _ = targetConn.Close(); _ = clientConn.Close() }()
+			_, _ = io.Copy(targetConn, clientConn)
+		}()
+		go func() {
+			defer func() { _ = targetConn.Close(); _ = clientConn.Close() }()
+			_, _ = io.Copy(clientConn, targetConn)
+		}()
+	}))
+	defer proxySrv.Close()
+
+	noLocalDNS := &stubResolver{hosts: map[string][]string{}}
+	pr := endpointsec.NewProxyResolverWithOptions(endpointsec.ProxyResolverOptions{
+		Config:         endpointsec.ProxyConfig{HTTPSProxy: proxySrv.URL},
+		DisableOSProxy: true,
+	})
+
+	client, err := NewPinnedClientWithOptions(
+		context.Background(),
+		LocalityCloud,
+		"https://"+cloudHost,
+		5*time.Second,
+		ClientOptions{
+			Resolver:      noLocalDNS,
+			RootCAs:       pool,
+			ProxyResolver: pr,
+		},
+	)
+	if err != nil {
+		t.Fatalf("NewPinnedClientWithOptions via proxy: %v", err)
+	}
+	defer client.CloseIdleConnections()
+
+	resp, err := client.Get("https://" + cloudHost + "/v1/health")
+	if err != nil {
+		t.Fatalf("proxied GET failed: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if string(body) != "cloud-proxied-ok:"+cloudHost {
+		t.Fatalf("body = %q, want cloud-proxied-ok:%s", string(body), cloudHost)
+	}
+	if connects.Load() != 1 {
+		t.Fatalf("expected 1 proxy CONNECT, got %d", connects.Load())
 	}
 }

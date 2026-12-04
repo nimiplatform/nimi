@@ -440,7 +440,7 @@ func (s *Service) ResolveForCapabilityExecution(
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
 
-	normalizedOrigin, err := externalexec.ValidateBaseURLWithResolver(ctx, s.resolver, rec.Locality, rec.BaseURL)
+	normalizedOrigin, err := externalexec.ValidateBaseURLForDispatch(ctx, s.resolver, nil, rec.Locality, rec.BaseURL)
 	if err != nil {
 		return nil, err
 	}
@@ -541,7 +541,7 @@ func (s *Service) discoverTargetsForExecutor(
 	if capturedRec.Status != externalexec.StatusActive {
 		return nil, time.Time{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
 	}
-	normalizedOrigin, err := externalexec.ValidateBaseURLWithResolver(ctx, s.resolver, capturedRec.Locality, capturedRec.BaseURL)
+	normalizedOrigin, err := externalexec.ValidateBaseURLForDispatch(ctx, s.resolver, nil, capturedRec.Locality, capturedRec.BaseURL)
 	if err != nil {
 		return nil, time.Time{}, err
 	}

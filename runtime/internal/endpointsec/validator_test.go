@@ -94,14 +94,41 @@ func TestCheckIP_LinkLocal_IPv6(t *testing.T) {
 	}
 }
 
-func TestCheckIP_ULA_IPv6(t *testing.T) {
-	ip := net.ParseIP("fc00::1")
-	if err := checkIP(ip); err == nil {
-		t.Fatal("expected ULA IPv6 to be blocked")
+func TestCheckIP_ULA_IPv6_AllowedExceptAWSMetadata(t *testing.T) {
+	// D7=B: general IPv6 ULA (fc00::/7, e.g. Tailscale / Clash Fake-IPv6 / local ULA) is allowed.
+	for _, addr := range []string{"fc00::1", "fd12::1", "fd7a:115c:a1e0::1"} {
+		ip := net.ParseIP(addr)
+		if err := checkIP(ip); err != nil {
+			t.Fatalf("IPv6 ULA %s should be allowed: %v", addr, err)
+		}
 	}
-	ip2 := net.ParseIP("fd12::1")
-	if err := checkIP(ip2); err == nil {
-		t.Fatal("expected ULA IPv6 (fd) to be blocked")
+	// AWS EC2 IPv6 IMDS remains unconditionally blocked.
+	if err := checkIP(net.ParseIP("fd00:ec2::254")); err == nil {
+		t.Fatal("expected AWS EC2 IPv6 metadata address fd00:ec2::254 to be blocked")
+	}
+}
+
+func TestCheckIP_TailscaleAndClashFakeIP_Allowed(t *testing.T) {
+	for _, addr := range []string{"100.64.0.1", "100.100.100.100", "198.18.0.1", "198.19.255.254"} {
+		ip := net.ParseIP(addr)
+		if err := checkIP(ip); err != nil {
+			t.Fatalf("address %s should be allowed: %v", addr, err)
+		}
+	}
+}
+
+func TestValidateEndpoint_BlocksMetadataHostnames(t *testing.T) {
+	for _, raw := range []string{
+		"https://metadata.google.internal/computeMetadata/v1/",
+		"https://sub.metadata.google.internal/",
+		"https://metadata.goog/computeMetadata/v1/",
+		"https://[fd00:ec2::254]/latest/meta-data/",
+		"https://169.254.169.254/latest/meta-data/",
+	} {
+		err := ValidateEndpoint(context.Background(), raw, true)
+		if !errors.Is(err, ErrEndpointPolicy) {
+			t.Fatalf("expected ErrEndpointPolicy for %s, got %v", raw, err)
+		}
 	}
 }
 

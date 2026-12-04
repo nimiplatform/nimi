@@ -16,6 +16,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
 )
@@ -44,10 +45,12 @@ var (
 	prefixIPv4RFC1918C    = netip.MustParsePrefix("192.168.0.0/16")
 	prefixIPv4CGNAT       = netip.MustParsePrefix("100.64.0.0/10")
 	prefixIPv4LinkLocal   = netip.MustParsePrefix("169.254.0.0/16")
+	prefixIPv4FakeIP      = netip.MustParsePrefix("198.18.0.0/15")
 	prefixIPv4Reserved    = netip.MustParsePrefix("240.0.0.0/4")
 	addrIPv4Broadcast     = netip.AddrFrom4([4]byte{255, 255, 255, 255})
 	prefixIPv6ULA         = netip.MustParsePrefix("fc00::/7")
 	prefixIPv6LinkLocal   = netip.MustParsePrefix("fe80::/10")
+	addrAWSEC2MetadataV6  = netip.MustParseAddr("fd00:ec2::254")
 )
 
 var strippedRedirectHeaders = []string{
@@ -63,17 +66,95 @@ type HostResolver interface {
 	LookupHost(ctx context.Context, host string) ([]string, error)
 }
 
-// ClientOptions configures optional resolver, dialer, or trust-root overrides
-// (primarily for deterministic unit testing). Production callers leave it zero.
+// ClientOptions configures optional resolver, dialer, trust-root, or proxy
+// overrides. Production callers leave it zero to inherit the layered
+// endpointsec proxy resolver (configured -> env -> OS system proxy).
 type ClientOptions struct {
-	Resolver HostResolver
-	DialFn   func(ctx context.Context, network, addr string) (net.Conn, error)
-	RootCAs  *x509.CertPool
+	Resolver      HostResolver
+	DialFn        func(ctx context.Context, network, addr string) (net.Conn, error)
+	RootCAs       *x509.CertPool
+	ProxyConfig   endpointsec.ProxyConfig
+	ProxyResolver *endpointsec.ProxyResolver
+}
+
+func (opts ClientOptions) effectiveProxyResolver() *endpointsec.ProxyResolver {
+	if opts.ProxyResolver != nil {
+		return opts.ProxyResolver
+	}
+	if opts.ProxyConfig != (endpointsec.ProxyConfig{}) {
+		return endpointsec.NewProxyResolver(opts.ProxyConfig)
+	}
+	if opts.Resolver != nil || opts.DialFn != nil {
+		// Keep tests with custom resolver/dialer deterministic without pulling
+		// host developer OS proxy settings, while still honoring process env vars.
+		return endpointsec.NewProxyResolverWithOptions(endpointsec.ProxyResolverOptions{
+			DisableOSProxy: true,
+		})
+	}
+	return endpointsec.NewProxyResolver(endpointsec.ProxyConfig{})
+}
+
+// @nimi-authority: rule.nimi.runtime.security-core.external-executor-endpoint-policy
+// ValidateBaseURLOffline validates and canonicalizes a registered ExternalExecutor
+// base_url according to its declared locality WITHOUT performing a synchronous DNS
+// probe, allowing users to save or update configurations offline.
+//
+// Syntax, scheme, userinfo, query/fragment, cloud metadata hostnames, same_host
+// loopback hostname constraints, and literal IP locality rules are enforced
+// immediately; DNS-backed hostnames are validated at test/dispatch time.
+func ValidateBaseURLOffline(locality Locality, rawURL string) (string, error) {
+	parsed, err := validateExternalURLOffline(locality, rawURL, false, false)
+	if err != nil {
+		return "", err
+	}
+	return canonicalBaseURL(parsed), nil
+}
+
+// ValidateBaseURLForDispatch validates and canonicalizes base_url for live test,
+// discovery, or execution dispatch. When a layered proxy applies to a non-same_host
+// DNS hostname, local DNS resolution is not forced because the proxy resolves it.
+func ValidateBaseURLForDispatch(
+	ctx context.Context,
+	resolver HostResolver,
+	proxyResolver *endpointsec.ProxyResolver,
+	locality Locality,
+	rawURL string,
+) (string, error) {
+	parsed, err := validateExternalURLOffline(locality, rawURL, false, false)
+	if err != nil {
+		return "", err
+	}
+	if _, parseErr := netip.ParseAddr(strings.TrimSpace(parsed.Hostname())); parseErr == nil {
+		return canonicalBaseURL(parsed), nil
+	}
+	if locality != LocalitySameHost {
+		pr := proxyResolver
+		if pr == nil {
+			if resolver == nil {
+				pr = endpointsec.NewProxyResolver(endpointsec.ProxyConfig{})
+			} else {
+				pr = endpointsec.NewProxyResolverWithOptions(endpointsec.ProxyResolverOptions{DisableOSProxy: true})
+			}
+		}
+		if proxyURL, proxyErr := pr.ProxyURLForTarget(ctx, parsed); proxyErr != nil {
+			return "", wrapEndpointPolicyError(proxyErr)
+		} else if proxyURL != nil {
+			return canonicalBaseURL(parsed), nil
+		}
+	}
+	return ValidateBaseURLWithResolver(ctx, resolver, locality, rawURL)
+}
+
+func canonicalBaseURL(parsed *url.URL) string {
+	canonical := *parsed
+	canonical.Path = strings.TrimRight(canonical.Path, "/")
+	canonical.RawPath = ""
+	return canonical.String()
 }
 
 // @nimi-authority: rule.nimi.runtime.security-core.external-executor-endpoint-policy
 // ValidateBaseURL validates and canonicalizes a registered ExternalExecutor base_url
-// according to its declared locality. Query strings, fragments, and userinfo are rejected.
+// according to its declared locality, including live DNS resolution.
 func ValidateBaseURL(ctx context.Context, locality Locality, rawURL string) (string, error) {
 	return ValidateBaseURLWithResolver(ctx, nil, locality, rawURL)
 }
@@ -84,10 +165,7 @@ func ValidateBaseURLWithResolver(ctx context.Context, resolver HostResolver, loc
 	if err != nil {
 		return "", err
 	}
-	canonical := *parsed
-	canonical.Path = strings.TrimRight(canonical.Path, "/")
-	canonical.RawPath = ""
-	return canonical.String(), nil
+	return canonicalBaseURL(parsed), nil
 }
 
 // ValidateEndpoint validates an outbound HTTP(S) target URL under locality.
@@ -104,19 +182,33 @@ func ValidateWebSocketURL(ctx context.Context, locality Locality, rawURL string)
 }
 
 // ResolveValidatedEndpoint validates rawURL under locality and returns the
-// normalized URL plus all validated peer IP addresses for DNS pinning.
+// normalized URL plus all validated peer IP addresses.
 func ResolveValidatedEndpoint(ctx context.Context, resolver HostResolver, locality Locality, rawURL string) (*url.URL, []string, error) {
 	return resolveValidatedURL(ctx, resolver, locality, rawURL, true, false)
 }
 
-// NewPinnedTransport constructs an *http.Transport pinned to the DNS-resolved,
-// locality-validated IP addresses of rawURL while preserving Host and TLS SNI.
+// NewPinnedTransport constructs a pooled, HTTP/2-capable, proxy-aware *http.Transport
+// for rawURL under locality.
 func NewPinnedTransport(ctx context.Context, locality Locality, rawURL string) (*http.Transport, error) {
 	return NewPinnedTransportWithOptions(ctx, locality, rawURL, ClientOptions{})
 }
 
-// NewPinnedTransportWithOptions constructs a DNS-pinned *http.Transport with custom options.
+// NewPinnedTransportWithOptions constructs a pooled, HTTP/2-capable *http.Transport
+// with custom options (routing through layered proxy when applicable for lan/cloud,
+// or dialing validated locality-checked IPs directly).
 func NewPinnedTransportWithOptions(ctx context.Context, locality Locality, rawURL string, opts ClientOptions) (*http.Transport, error) {
+	parsed, err := validateExternalURLOffline(locality, rawURL, true, false)
+	if err != nil {
+		return nil, err
+	}
+	if locality != LocalitySameHost {
+		pr := opts.effectiveProxyResolver()
+		if proxyURL, proxyErr := pr.ProxyURLForTarget(ctx, parsed); proxyErr != nil {
+			return nil, wrapEndpointPolicyError(proxyErr)
+		} else if proxyURL != nil {
+			return buildProxiedTransport(parsed, proxyURL, opts), nil
+		}
+	}
 	parsed, safeIPs, err := ResolveValidatedEndpoint(ctx, opts.Resolver, locality, rawURL)
 	if err != nil {
 		return nil, err
@@ -125,12 +217,12 @@ func NewPinnedTransportWithOptions(ctx context.Context, locality Locality, rawUR
 }
 
 // NewPinnedDialContext validates rawURL (HTTP/HTTPS or WS/WSS) under locality
-// and returns a DNS-pinned DialContext plus TLSConfig suitable for WebSocket dialers.
+// and returns a validated DialContext plus TLSConfig suitable for WebSocket dialers.
 func NewPinnedDialContext(ctx context.Context, locality Locality, rawURL string, isWebSocket bool) (func(ctx context.Context, network, addr string) (net.Conn, error), *tls.Config, error) {
 	return NewPinnedDialContextWithOptions(ctx, locality, rawURL, isWebSocket, ClientOptions{})
 }
 
-// NewPinnedDialContextWithOptions validates rawURL and returns a DNS-pinned DialContext plus TLSConfig.
+// NewPinnedDialContextWithOptions validates rawURL and returns a validated DialContext plus TLSConfig.
 func NewPinnedDialContextWithOptions(ctx context.Context, locality Locality, rawURL string, isWebSocket bool, opts ClientOptions) (func(ctx context.Context, network, addr string) (net.Conn, error), *tls.Config, error) {
 	parsed, safeIPs, err := resolveValidatedURL(ctx, opts.Resolver, locality, rawURL, true, isWebSocket)
 	if err != nil {
@@ -148,20 +240,23 @@ func NewPinnedDialContextWithOptions(ctx context.Context, locality Locality, raw
 	return dialFn, tlsCfg, nil
 }
 
-// NewPinnedClient builds a DNS-pinned *http.Client for API calls to an
-// ExternalExecutor origin. Redirects are unconditionally refused, and requests
-// are confined to the validated origin.
+// NewPinnedClient builds a pooled, HTTP/2-capable, proxy-aware *http.Client for API
+// calls to an ExternalExecutor origin. Redirects are unconditionally refused, and
+// requests are confined to the validated origin.
 func NewPinnedClient(ctx context.Context, locality Locality, rawURL string, timeout time.Duration) (*http.Client, error) {
 	return NewPinnedClientWithOptions(ctx, locality, rawURL, timeout, ClientOptions{})
 }
 
-// NewPinnedClientWithOptions builds a DNS-pinned *http.Client with custom options.
+// NewPinnedClientWithOptions builds an origin-confined *http.Client with custom options.
 func NewPinnedClientWithOptions(ctx context.Context, locality Locality, rawURL string, timeout time.Duration, opts ClientOptions) (*http.Client, error) {
-	parsed, safeIPs, err := ResolveValidatedEndpoint(ctx, opts.Resolver, locality, rawURL)
+	parsed, err := validateExternalURLOffline(locality, rawURL, true, false)
 	if err != nil {
 		return nil, err
 	}
-	transport := buildPinnedTransport(parsed, safeIPs, opts)
+	transport, err := NewPinnedTransportWithOptions(ctx, locality, rawURL, opts)
+	if err != nil {
+		return nil, err
+	}
 	return &http.Client{
 		Timeout: timeout,
 		Transport: &originConfinedTransport{
@@ -179,29 +274,40 @@ func NewPinnedClientWithOptions(ctx context.Context, locality Locality, rawURL s
 // artifact downloads (such as Comfy API v2 signed object storage redirects).
 //
 // Security guarantees:
-//   - Initial request destination is validated under the executor's locality and DNS-pinned.
+//   - Initial request destination is validated under the executor's locality.
 //   - Permits only HTTP 302, 303, 307, and 308 redirects (up to 5 hops).
 //   - Every redirect target MUST use HTTPS (non-HTTPS redirects are rejected).
-//   - Every redirect target is freshly validated and DNS-pinned before dialing;
-//     link-local/metadata, multicast, unspecified, and disallowed private/loopback
-//     jumps (including any private/loopback jump from cloud locality) are rejected.
+//   - Every redirect target is validated against link-local/metadata, multicast,
+//     unspecified, and disallowed private/loopback jumps before dialing.
 //   - Authorization, Cookie, Proxy-Authorization, and API-key headers are ALWAYS
 //     stripped on every redirect before transmitting the redirected request.
+//   - Reuses owned pooled HTTP/2 transports and implements CloseIdleConnections
+//     so downloads do not leak per-hop transports or sockets.
 func NewRedirectSafeDownloadClient(ctx context.Context, locality Locality, initialURL string, timeout time.Duration) (*http.Client, error) {
 	return NewRedirectSafeDownloadClientWithOptions(ctx, locality, initialURL, timeout, ClientOptions{})
 }
 
 // NewRedirectSafeDownloadClientWithOptions builds a redirect-safe download client with custom options.
 func NewRedirectSafeDownloadClientWithOptions(ctx context.Context, locality Locality, initialURL string, timeout time.Duration, opts ClientOptions) (*http.Client, error) {
-	origin, _, err := ResolveValidatedEndpoint(ctx, opts.Resolver, locality, initialURL)
+	origin, err := validateExternalURLOffline(locality, initialURL, true, false)
 	if err != nil {
 		return nil, err
 	}
-	rt := &redirectSafeTransport{
-		initialLocality: locality,
-		initialOrigin:   origin,
-		opts:            opts,
+	proxyResolver := opts.effectiveProxyResolver()
+	var initialProxy *url.URL
+	if locality != LocalitySameHost {
+		initialProxy, err = proxyResolver.ProxyURLForTarget(ctx, origin)
+		if err != nil {
+			return nil, wrapEndpointPolicyError(err)
+		}
 	}
+	if initialProxy == nil {
+		if _, _, err = ResolveValidatedEndpoint(ctx, opts.Resolver, locality, initialURL); err != nil {
+			return nil, err
+		}
+	}
+
+	rt := newRedirectSafeTransport(locality, origin, opts, proxyResolver)
 	return &http.Client{
 		Timeout:   timeout,
 		Transport: rt,
@@ -220,8 +326,18 @@ func NewRedirectSafeDownloadClientWithOptions(ctx context.Context, locality Loca
 				return wrapRedirectPolicyError(errors.New("non-HTTPS download redirect is forbidden"))
 			}
 			stripSensitiveRedirectHeaders(req.Header)
-			if _, _, err := resolveValidatedRedirectURL(req.Context(), opts.Resolver, locality, req.URL.String()); err != nil {
-				return err
+			parsedRedir, redirErr := validateRedirectURLOffline(locality, req.URL.String())
+			if redirErr != nil {
+				return redirErr
+			}
+			redirProxy, proxyErr := proxyResolver.ProxyURLForTarget(req.Context(), parsedRedir)
+			if proxyErr != nil {
+				return wrapRedirectPolicyError(proxyErr)
+			}
+			if redirProxy == nil {
+				if _, _, err := resolveValidatedRedirectURL(req.Context(), opts.Resolver, locality, req.URL.String()); err != nil {
+					return err
+				}
 			}
 			// Mark this request as redirected so RoundTrip re-validates under
 			// strict HTTPS redirect policy even if redirected back to initialOrigin.
@@ -248,6 +364,7 @@ func CheckOutbound(ctx context.Context) error {
 }
 
 type redirectedDownloadContextKey struct{}
+type resolvedDownloadProxyCtxKey struct{}
 
 type originConfinedTransport struct {
 	origin    *url.URL
@@ -265,7 +382,7 @@ func (t *originConfinedTransport) RoundTrip(req *http.Request) (*http.Response, 
 		return nil, wrapEndpointPolicyError(errors.New("request Host header differs from validated destination"))
 	}
 	if !sameHTTPOrigin(req.URL, t.origin) {
-		return nil, wrapEndpointPolicyError(errors.New("request destination differs from pinned executor origin"))
+		return nil, wrapEndpointPolicyError(errors.New("request destination differs from executor origin"))
 	}
 	return t.transport.RoundTrip(req)
 }
@@ -280,6 +397,91 @@ type redirectSafeTransport struct {
 	initialLocality Locality
 	initialOrigin   *url.URL
 	opts            ClientOptions
+	proxyResolver   *endpointsec.ProxyResolver
+
+	directInitial  *http.Transport
+	directRedirect *http.Transport
+	proxied        *http.Transport
+}
+
+func newRedirectSafeTransport(
+	initialLocality Locality,
+	initialOrigin *url.URL,
+	opts ClientOptions,
+	proxyResolver *endpointsec.ProxyResolver,
+) *redirectSafeTransport {
+	resolver := opts.Resolver
+	if resolver == nil {
+		resolver = net.DefaultResolver
+	}
+	baseDial := opts.DialFn
+	if baseDial == nil {
+		dialer := &net.Dialer{Timeout: defaultDialTimeout, KeepAlive: 30 * time.Second}
+		baseDial = dialer.DialContext
+	}
+	makeTLS := func() *tls.Config {
+		return &tls.Config{
+			MinVersion: tls.VersionTLS12,
+			RootCAs:    opts.RootCAs,
+		}
+	}
+
+	directInitial := &http.Transport{
+		Proxy:                 nil,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          16,
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   defaultTLSHandshakeWait,
+		ExpectContinueTimeout: 1 * time.Second,
+		TLSClientConfig:       makeTLS(),
+		DialContext: buildPolicyDialContext(resolver, baseDial, func(addr netip.Addr) error {
+			return checkIPForLocality(initialLocality, addr)
+		}, wrapEndpointPolicyError),
+	}
+
+	directRedirect := &http.Transport{
+		Proxy:                 nil,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          16,
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   defaultTLSHandshakeWait,
+		ExpectContinueTimeout: 1 * time.Second,
+		TLSClientConfig:       makeTLS(),
+		DialContext: buildPolicyDialContext(resolver, baseDial, func(addr netip.Addr) error {
+			return checkIPForDownloadRedirect(initialLocality, addr)
+		}, wrapRedirectPolicyError),
+	}
+
+	proxied := &http.Transport{
+		Proxy: func(req *http.Request) (*url.URL, error) {
+			if req != nil {
+				if cached, ok := req.Context().Value(resolvedDownloadProxyCtxKey{}).(*url.URL); ok {
+					return cached, nil
+				}
+			}
+			return proxyResolver.ProxyURL(req)
+		},
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          16,
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   defaultTLSHandshakeWait,
+		ExpectContinueTimeout: 1 * time.Second,
+		TLSClientConfig:       makeTLS(),
+		DialContext:           buildProxySafeDialContext(resolver, baseDial),
+	}
+
+	return &redirectSafeTransport{
+		initialLocality: initialLocality,
+		initialOrigin:   initialOrigin,
+		opts:            opts,
+		proxyResolver:   proxyResolver,
+		directInitial:   directInitial,
+		directRedirect:  directRedirect,
+		proxied:         proxied,
+	}
 }
 
 func (t *redirectSafeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -294,35 +496,169 @@ func (t *redirectSafeTransport) RoundTrip(req *http.Request) (*http.Response, er
 	}
 	redirected, _ := req.Context().Value(redirectedDownloadContextKey{}).(bool)
 	if !redirected && sameHTTPOrigin(req.URL, t.initialOrigin) {
-		parsed, safeIPs, err := ResolveValidatedEndpoint(req.Context(), t.opts.Resolver, t.initialLocality, req.URL.String())
+		parsed, err := validateExternalURLOffline(t.initialLocality, req.URL.String(), true, false)
 		if err != nil {
 			return nil, err
 		}
-		tr := buildPinnedTransport(parsed, safeIPs, t.opts)
-		tr.MaxIdleConnsPerHost = -1
-		return tr.RoundTrip(req)
+		if t.initialLocality != LocalitySameHost {
+			proxyURL, proxyErr := t.proxyResolver.ProxyURLForTarget(req.Context(), parsed)
+			if proxyErr != nil {
+				return nil, wrapEndpointPolicyError(proxyErr)
+			}
+			if proxyURL != nil {
+				ctx := context.WithValue(req.Context(), resolvedDownloadProxyCtxKey{}, proxyURL)
+				return t.proxied.RoundTrip(req.WithContext(ctx))
+			}
+		}
+		return t.directInitial.RoundTrip(req)
 	}
+
 	if !strings.EqualFold(req.URL.Scheme, "https") {
 		return nil, wrapRedirectPolicyError(errors.New("non-HTTPS download redirect is forbidden"))
 	}
-	parsed, safeIPs, err := resolveValidatedRedirectURL(req.Context(), t.opts.Resolver, t.initialLocality, req.URL.String())
+	parsedRedir, err := validateRedirectURLOffline(t.initialLocality, req.URL.String())
 	if err != nil {
 		return nil, err
 	}
 	next := req.Clone(req.Context())
 	stripSensitiveRedirectHeaders(next.Header)
-	tr := buildPinnedTransport(parsed, safeIPs, t.opts)
-	tr.MaxIdleConnsPerHost = -1
-	return tr.RoundTrip(next)
+	proxyURL, proxyErr := t.proxyResolver.ProxyURLForTarget(next.Context(), parsedRedir)
+	if proxyErr != nil {
+		return nil, wrapRedirectPolicyError(proxyErr)
+	}
+	if proxyURL != nil {
+		ctx := context.WithValue(next.Context(), resolvedDownloadProxyCtxKey{}, proxyURL)
+		return t.proxied.RoundTrip(next.WithContext(ctx))
+	}
+	return t.directRedirect.RoundTrip(next)
+}
+
+func (t *redirectSafeTransport) CloseIdleConnections() {
+	if t == nil {
+		return
+	}
+	if t.directInitial != nil {
+		t.directInitial.CloseIdleConnections()
+	}
+	if t.directRedirect != nil {
+		t.directRedirect.CloseIdleConnections()
+	}
+	if t.proxied != nil {
+		t.proxied.CloseIdleConnections()
+	}
+}
+
+func buildPolicyDialContext(
+	resolver HostResolver,
+	dialFn func(ctx context.Context, network, addr string) (net.Conn, error),
+	checkAddr func(netip.Addr) error,
+	wrapPolicyErr func(error) error,
+) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, wrapPolicyErr(fmt.Errorf("invalid dial address %q: %w", addr, err))
+		}
+		if endpointsec.IsBlockedMetadataHost(host) {
+			return nil, wrapPolicyErr(fmt.Errorf("cloud metadata host %q is forbidden", host))
+		}
+		rawIPs, err := lookupHostAddresses(ctx, resolver, host)
+		if err != nil {
+			return nil, wrapDNSResolutionError(host, err)
+		}
+		safeIPs, err := validateResolvedIPs(rawIPs, checkAddr)
+		if err != nil {
+			return nil, wrapPolicyErr(err)
+		}
+		var lastErr error
+		for _, ip := range safeIPs {
+			conn, dialErr := dialFn(ctx, network, net.JoinHostPort(ip, port))
+			if dialErr == nil {
+				return conn, nil
+			}
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			lastErr = dialErr
+		}
+		return nil, lastErr
+	}
+}
+
+func buildProxySafeDialContext(
+	resolver HostResolver,
+	dialFn func(ctx context.Context, network, addr string) (net.Conn, error),
+) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, wrapEndpointPolicyError(fmt.Errorf("invalid proxy address %q: %w", addr, err))
+		}
+		if endpointsec.IsBlockedMetadataHost(host) {
+			return nil, wrapEndpointPolicyError(fmt.Errorf("proxy metadata host %q is forbidden", host))
+		}
+		rawIPs, err := lookupHostAddresses(ctx, resolver, host)
+		if err != nil {
+			return nil, wrapDNSResolutionError(host, err)
+		}
+		safeIPs, err := validateResolvedIPs(rawIPs, checkAlwaysForbiddenIP)
+		if err != nil {
+			return nil, wrapEndpointPolicyError(err)
+		}
+		var lastErr error
+		for _, ip := range safeIPs {
+			conn, dialErr := dialFn(ctx, network, net.JoinHostPort(ip, port))
+			if dialErr == nil {
+				return conn, nil
+			}
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			lastErr = dialErr
+		}
+		return nil, lastErr
+	}
+}
+
+func buildProxiedTransport(parsed *url.URL, proxyURL *url.URL, opts ClientOptions) *http.Transport {
+	resolver := opts.Resolver
+	if resolver == nil {
+		resolver = net.DefaultResolver
+	}
+	baseDial := opts.DialFn
+	if baseDial == nil {
+		dialer := &net.Dialer{Timeout: defaultDialTimeout, KeepAlive: 30 * time.Second}
+		baseDial = dialer.DialContext
+	}
+	transport := &http.Transport{
+		Proxy:                 http.ProxyURL(proxyURL),
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          16,
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   defaultTLSHandshakeWait,
+		ExpectContinueTimeout: 1 * time.Second,
+		DialContext:           buildProxySafeDialContext(resolver, baseDial),
+	}
+	if parsed.Scheme == "https" {
+		transport.TLSClientConfig = &tls.Config{
+			MinVersion: tls.VersionTLS12,
+			ServerName: parsed.Hostname(),
+			RootCAs:    opts.RootCAs,
+		}
+	}
+	return transport
 }
 
 func buildPinnedTransport(parsed *url.URL, safeIPs []string, opts ClientOptions) *http.Transport {
 	transport := &http.Transport{
-		MaxIdleConns:        10,
-		MaxIdleConnsPerHost: 5,
-		IdleConnTimeout:     90 * time.Second,
-		TLSHandshakeTimeout: defaultTLSHandshakeWait,
-		DialContext:         buildPinnedDialFunc(parsed, safeIPs, opts.DialFn),
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          16,
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   defaultTLSHandshakeWait,
+		ExpectContinueTimeout: 1 * time.Second,
+		DialContext:           buildPinnedDialFunc(parsed, safeIPs, opts.DialFn),
 	}
 	if parsed.Scheme == "https" {
 		transport.TLSClientConfig = &tls.Config{
@@ -338,7 +674,7 @@ func buildPinnedDialFunc(parsed *url.URL, safeIPs []string, customDial func(ctx 
 	port := defaultPortForURL(parsed)
 	dialFn := customDial
 	if dialFn == nil {
-		dialer := &net.Dialer{Timeout: defaultDialTimeout}
+		dialer := &net.Dialer{Timeout: defaultDialTimeout, KeepAlive: 30 * time.Second}
 		dialFn = dialer.DialContext
 	}
 	pinnedIPs := append([]string(nil), safeIPs...)
@@ -361,6 +697,68 @@ func buildPinnedDialFunc(parsed *url.URL, safeIPs []string, customDial func(ctx 
 	}
 }
 
+func validateExternalURLOffline(
+	locality Locality,
+	rawURL string,
+	allowQuery bool,
+	isWebSocket bool,
+) (*url.URL, error) {
+	if !locality.Valid() {
+		return nil, wrapEndpointPolicyError(fmt.Errorf("unsupported locality %q", locality))
+	}
+	allowedSchemes := allowedSchemesForLocality(locality, isWebSocket)
+	parsed, err := parseExternalURL(rawURL, allowedSchemes, allowQuery)
+	if err != nil {
+		return nil, wrapEndpointPolicyError(err)
+	}
+	host := parsed.Hostname()
+	if endpointsec.IsBlockedMetadataHost(host) {
+		return nil, wrapEndpointPolicyError(fmt.Errorf("cloud metadata host %q is forbidden", host))
+	}
+	if locality == LocalitySameHost {
+		if !isSameHostAllowedHostname(host) {
+			return nil, wrapEndpointPolicyError(fmt.Errorf("same_host locality requires loopback host, got %q", host))
+		}
+	} else if isLocalhostName(host) {
+		return nil, wrapEndpointPolicyError(fmt.Errorf("localhost host %q is forbidden for %s locality", host, locality))
+	}
+	if addr, parseErr := netip.ParseAddr(strings.TrimSpace(host)); parseErr == nil {
+		if addr.Zone() != "" {
+			return nil, wrapEndpointPolicyError(errors.New("scoped IP address with zone is forbidden"))
+		}
+		if err := checkIPForLocality(locality, addr.Unmap()); err != nil {
+			return nil, wrapEndpointPolicyError(err)
+		}
+	}
+	return parsed, nil
+}
+
+func validateRedirectURLOffline(initialLocality Locality, rawURL string) (*url.URL, error) {
+	if !initialLocality.Valid() {
+		return nil, wrapRedirectPolicyError(fmt.Errorf("unsupported locality %q", initialLocality))
+	}
+	parsed, err := parseExternalURL(rawURL, []string{"https"}, true)
+	if err != nil {
+		return nil, wrapRedirectPolicyError(err)
+	}
+	host := parsed.Hostname()
+	if endpointsec.IsBlockedMetadataHost(host) {
+		return nil, wrapRedirectPolicyError(fmt.Errorf("cloud metadata host %q is forbidden", host))
+	}
+	if initialLocality != LocalitySameHost && isLocalhostName(host) {
+		return nil, wrapRedirectPolicyError(fmt.Errorf("redirect to localhost %q is forbidden for %s locality", host, initialLocality))
+	}
+	if addr, parseErr := netip.ParseAddr(strings.TrimSpace(host)); parseErr == nil {
+		if addr.Zone() != "" {
+			return nil, wrapRedirectPolicyError(errors.New("scoped IP address with zone is forbidden"))
+		}
+		if err := checkIPForDownloadRedirect(initialLocality, addr.Unmap()); err != nil {
+			return nil, wrapRedirectPolicyError(err)
+		}
+	}
+	return parsed, nil
+}
+
 func resolveValidatedURL(
 	ctx context.Context,
 	resolver HostResolver,
@@ -369,9 +767,6 @@ func resolveValidatedURL(
 	allowQuery bool,
 	isWebSocket bool,
 ) (*url.URL, []string, error) {
-	if !locality.Valid() {
-		return nil, nil, wrapEndpointPolicyError(fmt.Errorf("unsupported locality %q", locality))
-	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -379,17 +774,12 @@ func resolveValidatedURL(
 		resolver = net.DefaultResolver
 	}
 
-	allowedSchemes := allowedSchemesForLocality(locality, isWebSocket)
-	parsed, err := parseExternalURL(rawURL, allowedSchemes, allowQuery)
+	parsed, err := validateExternalURLOffline(locality, rawURL, allowQuery, isWebSocket)
 	if err != nil {
-		return nil, nil, wrapEndpointPolicyError(err)
+		return nil, nil, err
 	}
 
 	host := parsed.Hostname()
-	if locality == LocalitySameHost && !isSameHostAllowedHostname(host) {
-		return nil, nil, wrapEndpointPolicyError(fmt.Errorf("same_host locality requires loopback host, got %q", host))
-	}
-
 	rawIPs, err := lookupHostAddresses(ctx, resolver, host)
 	if err != nil {
 		return nil, nil, wrapDNSResolutionError(host, err)
@@ -410,18 +800,15 @@ func resolveValidatedRedirectURL(
 	initialLocality Locality,
 	rawURL string,
 ) (*url.URL, []string, error) {
-	if !initialLocality.Valid() {
-		return nil, nil, wrapRedirectPolicyError(fmt.Errorf("unsupported locality %q", initialLocality))
-	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if resolver == nil {
 		resolver = net.DefaultResolver
 	}
-	parsed, err := parseExternalURL(rawURL, []string{"https"}, true)
+	parsed, err := validateRedirectURLOffline(initialLocality, rawURL)
 	if err != nil {
-		return nil, nil, wrapRedirectPolicyError(err)
+		return nil, nil, err
 	}
 	rawIPs, err := lookupHostAddresses(ctx, resolver, parsed.Hostname())
 	if err != nil {
@@ -494,8 +881,13 @@ func parseExternalURL(rawURL string, allowedSchemes []string, allowQuery bool) (
 	return parsed, nil
 }
 
+func isLocalhostName(host string) bool {
+	lower := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	return lower == "localhost" || strings.HasSuffix(lower, ".localhost")
+}
+
 func isSameHostAllowedHostname(host string) bool {
-	if strings.EqualFold(strings.TrimSpace(host), "localhost") {
+	if isLocalhostName(host) {
 		return true
 	}
 	addr, err := netip.ParseAddr(strings.TrimSpace(host))
@@ -557,28 +949,32 @@ func checkAlwaysForbiddenIP(addr netip.Addr) error {
 	if !addr.IsValid() {
 		return errors.New("invalid IP address")
 	}
-	if addr.IsUnspecified() || (addr.Is4() && prefixIPv4ThisNetwork.Contains(addr)) {
+	unmapped := addr.Unmap()
+	if unmapped.IsUnspecified() || (unmapped.Is4() && prefixIPv4ThisNetwork.Contains(unmapped)) {
 		return errors.New("unspecified address is forbidden")
 	}
-	if addr.IsMulticast() {
+	if unmapped.IsMulticast() {
 		return errors.New("multicast address is forbidden")
 	}
-	if addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() {
+	if unmapped.IsLinkLocalUnicast() || unmapped.IsLinkLocalMulticast() {
 		return errors.New("link-local or cloud metadata address is forbidden")
 	}
-	if addr.Is4() && prefixIPv4LinkLocal.Contains(addr) {
+	if unmapped.Is4() && prefixIPv4LinkLocal.Contains(unmapped) {
 		return errors.New("link-local or cloud metadata IPv4 address is forbidden")
 	}
-	if addr.Is6() && prefixIPv6LinkLocal.Contains(addr) {
+	if unmapped.Is6() && prefixIPv6LinkLocal.Contains(unmapped) {
 		return errors.New("link-local IPv6 address is forbidden")
 	}
-	if addr == addrIPv4Broadcast {
+	if unmapped == addrAWSEC2MetadataV6 {
+		return errors.New("cloud metadata IPv6 address (fd00:ec2::254) is forbidden")
+	}
+	if unmapped == addrIPv4Broadcast {
 		return errors.New("broadcast address is forbidden")
 	}
 	return nil
 }
 
-func isPrivateLANAddr(addr netip.Addr) bool {
+func isStrictPrivateLANAddr(addr netip.Addr) bool {
 	if addr.Is4() {
 		return prefixIPv4RFC1918A.Contains(addr) ||
 			prefixIPv4RFC1918B.Contains(addr) ||
@@ -590,15 +986,33 @@ func isPrivateLANAddr(addr netip.Addr) bool {
 	return false
 }
 
+// isLANAllowedAddr admits RFC 1918, IPv6 ULA (except AWS EC2 metadata),
+// RFC 6598 CGNAT/Tailscale (100.64.0.0/10), and Clash/Surge Fake-IP (198.18.0.0/15).
+func isLANAllowedAddr(addr netip.Addr) bool {
+	if isStrictPrivateLANAddr(addr) {
+		return true
+	}
+	if addr.Is4() {
+		return prefixIPv4CGNAT.Contains(addr) || prefixIPv4FakeIP.Contains(addr)
+	}
+	return false
+}
+
+// isPublicCloudAddr admits global unicast public IPs, RFC 6598 CGNAT/Tailscale
+// (100.64.0.0/10), and Clash/Surge Fake-IP (198.18.0.0/15), while rejecting
+// loopback, RFC 1918 LAN, IPv6 ULA, reserved, and always-forbidden addresses.
 func isPublicCloudAddr(addr netip.Addr) bool {
 	if checkAlwaysForbiddenIP(addr) != nil {
 		return false
 	}
-	if addr.IsLoopback() || isPrivateLANAddr(addr) {
+	if addr.IsLoopback() || isStrictPrivateLANAddr(addr) {
 		return false
 	}
 	if addr.Is4() {
-		if prefixIPv4CGNAT.Contains(addr) || prefixIPv4Reserved.Contains(addr) {
+		if prefixIPv4CGNAT.Contains(addr) || prefixIPv4FakeIP.Contains(addr) {
+			return true
+		}
+		if prefixIPv4Reserved.Contains(addr) {
 			return false
 		}
 	}
@@ -616,13 +1030,13 @@ func checkIPForLocality(locality Locality, addr netip.Addr) error {
 		}
 		return nil
 	case LocalityLAN:
-		if !isPrivateLANAddr(addr) {
-			return fmt.Errorf("address is not RFC 1918 or IPv6 ULA private LAN for lan locality")
+		if !isLANAllowedAddr(addr) {
+			return fmt.Errorf("address is not RFC 1918, IPv6 ULA, CGNAT/Tailscale, or Fake-IP for lan locality")
 		}
 		return nil
 	case LocalityCloud:
 		if !isPublicCloudAddr(addr) {
-			return fmt.Errorf("address is not a public cloud unicast IP for cloud locality")
+			return fmt.Errorf("address is not a public cloud, CGNAT/Tailscale, or Fake-IP unicast address for cloud locality")
 		}
 		return nil
 	default:
@@ -637,11 +1051,11 @@ func checkIPForDownloadRedirect(initialLocality Locality, addr netip.Addr) error
 	switch initialLocality {
 	case LocalityCloud:
 		if !isPublicCloudAddr(addr) {
-			return errors.New("cloud download redirect must resolve to a public IP")
+			return errors.New("cloud download redirect must resolve to a public, CGNAT/Tailscale, or Fake-IP address")
 		}
 		return nil
 	case LocalityLAN:
-		if isPublicCloudAddr(addr) || isPrivateLANAddr(addr) {
+		if isPublicCloudAddr(addr) || isLANAllowedAddr(addr) {
 			return nil
 		}
 		return errors.New("lan download redirect destination address is forbidden")

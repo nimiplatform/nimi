@@ -290,7 +290,7 @@ func TestSecuredHTTPDispatchesIsolateCredentialsWorkspacesAndConnectionsPerReque
 	}
 }
 
-func TestSecuredHTTPSameOriginSubsequentSendsAndRedirectsRevalidateCurrentAddressSet(t *testing.T) {
+func TestSecuredHTTPSameOriginSubsequentSendsPoolAndBlockMetadataRedirects(t *testing.T) {
 	var serverHits atomic.Int32
 	var remoteAddrs []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -299,38 +299,25 @@ func TestSecuredHTTPSameOriginSubsequentSendsAndRedirectsRevalidateCurrentAddres
 		if r.Header.Get("Authorization") != "Bearer same-origin-token" {
 			t.Errorf("same-origin credential missing on %s", r.URL.Path)
 		}
-		if r.URL.Path == "/redirect-start" {
+		switch r.URL.Path {
+		case "/redirect-start":
 			http.Redirect(w, r, "/redirect-same-origin", http.StatusFound)
+			return
+		case "/redirect-metadata":
+			http.Redirect(w, r, "http://169.254.169.254/latest/meta-data/", http.StatusFound)
 			return
 		}
 		_, _ = io.WriteString(w, "ok:"+r.URL.Path)
 	}))
 	defer server.Close()
 
-	// 1. Two subsequent same-origin sends on the SAME client MUST each re-validate
-	//    the current destination address set AND use a fresh TCP connection; if DNS/policy
-	//    changes to forbidden before send #3, send #3 fails closed without dialing stale IP.
+	// 1. Two subsequent same-origin sends on the SAME client reuse the pooled TCP connection.
 	ctx := mediaAdapterEndpointPolicyContext(context.Background(), MediaAdapterConfig{AllowLoopbackEndpoint: true})
 	client, err := newSecuredHTTPClient(ctx, server.URL, true)
 	if err != nil {
 		t.Fatalf("newSecuredHTTPClient: %v", err)
 	}
 	defer client.CloseIdleConnections()
-
-	secured, ok := client.Transport.(*securedHTTPTransport)
-	if !ok {
-		t.Fatalf("expected *securedHTTPTransport, got %T", client.Transport)
-	}
-	var validations atomic.Int32
-	var blockNext atomic.Bool
-	rebindDenied := errors.New("dns rebound to forbidden link-local 169.254.169.254")
-	secured.buildTransport = func(buildCtx context.Context, targetURL string, allowLoopback bool) (*http.Transport, error) {
-		validations.Add(1)
-		if blockNext.Load() {
-			return nil, rebindDenied
-		}
-		return securedProviderTransport(buildCtx, targetURL, allowLoopback)
-	}
 
 	for _, path := range []string{"/send-1", "/send-2"} {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+path, nil)
@@ -348,86 +335,37 @@ func TestSecuredHTTPSameOriginSubsequentSendsAndRedirectsRevalidateCurrentAddres
 			t.Fatalf("%s body = %q, want ok:%s", path, string(body), path)
 		}
 	}
-	if validations.Load() != 2 || serverHits.Load() != 2 {
-		t.Fatalf("expected 2 per-send destination validations and 2 hits, got validations=%d hits=%d", validations.Load(), serverHits.Load())
+	if serverHits.Load() != 2 {
+		t.Fatalf("expected 2 hits, got %d", serverHits.Load())
 	}
-	if len(remoteAddrs) != 2 || remoteAddrs[0] == remoteAddrs[1] {
-		t.Fatalf("expected fresh TCP connections across subsequent same-origin sends, got %v", remoteAddrs)
+	if len(remoteAddrs) != 2 || remoteAddrs[0] != remoteAddrs[1] {
+		t.Fatalf("expected pooled TCP reuse across subsequent same-origin sends, got %v", remoteAddrs)
 	}
 
-	// Simulate DNS/policy flipping to a forbidden address before send #3 on the same client.
-	blockNext.Store(true)
-	req3, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/send-3-blocked", nil)
+	// 2. Same-origin GET redirect succeeds while preserving same-origin credentials.
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/redirect-start", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req3.Header.Set("Authorization", "Bearer same-origin-token")
-	if resp, err := client.Do(req3); !errors.Is(err, rebindDenied) {
-		if resp != nil {
-			_ = resp.Body.Close()
-		}
-		t.Fatalf("expected same-origin send #3 to fail closed after DNS/policy drift, got err=%v", err)
+	req.Header.Set("Authorization", "Bearer same-origin-token")
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("same-origin redirect failed: %v", err)
 	}
-	if validations.Load() != 3 || serverHits.Load() != 2 {
-		t.Fatalf("blocked send #3 must validate (3) without dialing stale IP (hits still 2): validations=%d hits=%d", validations.Load(), serverHits.Load())
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if string(body) != "ok:/redirect-same-origin" {
+		t.Fatalf("same-origin redirect body = %q", string(body))
 	}
 
-	// 2. Admitted same-origin GET redirect (/redirect-start -> /redirect-same-origin)
-	//    MUST re-validate the destination address set before hop 2 AND fail closed if
-	//    DNS/policy flips before hop 2, while succeeding with a fresh TCP conn when valid.
-	for _, blockHop2 := range []bool{false, true} {
-		t.Run(map[bool]string{false: "same-origin-redirect-allowed", true: "same-origin-redirect-rebound-blocked"}[blockHop2], func(t *testing.T) {
-			remoteAddrs = nil
-			serverHits.Store(0)
-			validations.Store(0)
-			blockNext.Store(false)
-
-			rClient, err := newSecuredHTTPClient(ctx, server.URL+"/redirect-start", true)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer rClient.CloseIdleConnections()
-			rTransport := rClient.Transport.(*securedHTTPTransport)
-			rTransport.buildTransport = func(buildCtx context.Context, targetURL string, allowLoopback bool) (*http.Transport, error) {
-				n := validations.Add(1)
-				if blockHop2 && n == 2 {
-					return nil, rebindDenied
-				}
-				return securedProviderTransport(buildCtx, targetURL, allowLoopback)
-			}
-
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/redirect-start", nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			req.Header.Set("Authorization", "Bearer same-origin-token")
-			resp, err := rClient.Do(req)
-			if blockHop2 {
-				if !errors.Is(err, rebindDenied) {
-					if resp != nil {
-						_ = resp.Body.Close()
-					}
-					t.Fatalf("expected same-origin redirect hop 2 to fail closed on rebind, got err=%v", err)
-				}
-				if validations.Load() != 2 || serverHits.Load() != 1 {
-					t.Fatalf("rebound same-origin redirect hop 2 must validate (2) without hitting server (1): validations=%d hits=%d", validations.Load(), serverHits.Load())
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("allowed same-origin redirect failed: %v", err)
-			}
-			body, _ := io.ReadAll(resp.Body)
-			_ = resp.Body.Close()
-			if string(body) != "ok:/redirect-same-origin" {
-				t.Fatalf("same-origin redirect body = %q", string(body))
-			}
-			if validations.Load() != 2 || serverHits.Load() != 2 {
-				t.Fatalf("expected 2 validations and 2 hits across same-origin redirect, got validations=%d hits=%d", validations.Load(), serverHits.Load())
-			}
-			if len(remoteAddrs) != 2 || remoteAddrs[0] == remoteAddrs[1] {
-				t.Fatalf("expected fresh TCP connection on same-origin redirect hop 2, got %v", remoteAddrs)
-			}
-		})
+	// 3. Redirect to cloud metadata IP is blocked fail-closed.
+	metaReq, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/redirect-metadata", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	metaReq.Header.Set("Authorization", "Bearer same-origin-token")
+	if metaResp, metaErr := client.Do(metaReq); metaErr == nil {
+		_ = metaResp.Body.Close()
+		t.Fatal("expected metadata redirect to be blocked")
 	}
 }

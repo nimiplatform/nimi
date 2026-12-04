@@ -12,6 +12,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/bedrocktarget"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/textwire"
 )
@@ -35,11 +36,27 @@ type CloudProvider struct {
 
 	allowLoopbackEndpoint bool
 	chatGPTPlanInventory  *chatGPTPlanInventoryCache
-	connPool              *cloudConnectionPool
+	proxyResolver         *endpointsec.ProxyResolver
+	outboundTransport     *endpointsec.OutboundTransport
+	loopbackTransport     *endpointsec.OutboundTransport
 }
 
 // NewCloudProvider creates a CloudProvider from the given config.
 func NewCloudProvider(cfg CloudConfig) *CloudProvider {
+	proxyResolver := endpointsec.NewProxyResolver(cfg.ProxyConfig)
+	outboundTransport := endpointsec.NewOutboundTransport(endpointsec.OutboundTransportOptions{
+		AllowLoopback: false,
+		ProxyResolver: proxyResolver,
+	})
+	loopbackTransport := endpointsec.NewOutboundTransport(endpointsec.OutboundTransportOptions{
+		AllowLoopback: true,
+		ProxyResolver: proxyResolver,
+	})
+	probeTransport := outboundTransport
+	if cfg.AllowLoopbackEndpoint {
+		probeTransport = loopbackTransport
+	}
+
 	backends := make(map[string]*Backend, len(cfg.Providers))
 	for providerID, creds := range cfg.Providers {
 		canonical := ResolveProviderAlias(providerID)
@@ -62,7 +79,7 @@ func NewCloudProvider(cfg CloudConfig) *CloudProvider {
 				continue
 			}
 		}
-		b := NewSecuredBackendWithHeaders(backendName, baseURL, creds.APIKey, creds.Headers, cfg.HTTPTimeout, cfg.AllowLoopbackEndpoint)
+		b := newSecuredBackendWithOutbound(backendName, baseURL, creds.APIKey, creds.Headers, cfg.HTTPTimeout, cfg.AllowLoopbackEndpoint, probeTransport)
 		if b != nil {
 			b.azureOpenAI = canonical == "azure"
 			b.groqOpenAI = canonical == "groq"
@@ -74,18 +91,33 @@ func NewCloudProvider(cfg CloudConfig) *CloudProvider {
 		httpTimeout:           cfg.HTTPTimeout,
 		allowLoopbackEndpoint: cfg.AllowLoopbackEndpoint,
 		chatGPTPlanInventory:  newChatGPTPlanInventoryCache(),
-		connPool:              newCloudConnectionPool(),
+		proxyResolver:         proxyResolver,
+		outboundTransport:     outboundTransport,
+		loopbackTransport:     loopbackTransport,
 	}
 }
 
+func (p *CloudProvider) outboundTransportFor(allowLoopback bool) *endpointsec.OutboundTransport {
+	if p == nil {
+		return nil
+	}
+	if allowLoopback {
+		return p.loopbackTransport
+	}
+	return p.outboundTransport
+}
+
 // CloseIdleConnections closes all idle outbound HTTP connections held by this
-// CloudProvider's bounded connection pool and probe backends.
+// CloudProvider's pooled outbound transports and probe backends.
 func (p *CloudProvider) CloseIdleConnections() {
 	if p == nil {
 		return
 	}
-	if p.connPool != nil {
-		p.connPool.CloseIdleConnections()
+	if p.outboundTransport != nil {
+		p.outboundTransport.CloseIdleConnections()
+	}
+	if p.loopbackTransport != nil {
+		p.loopbackTransport.CloseIdleConnections()
 	}
 	for _, b := range p.backends {
 		if b != nil && b.client != nil {
@@ -323,8 +355,7 @@ func (p *CloudProvider) newTargetBackend(name string, baseURL string, target *Re
 	transport := &securedHTTPTransport{
 		origin:        origin,
 		allowLoopback: allowLoopback,
-		pool:          p.connPool,
-		poolScope:     newCloudConnectionScope(target),
+		outbound:      p.outboundTransportFor(allowLoopback),
 	}
 	return newBackend(name, normalized, target.APIKey, target.Headers, timeout, transport, true, allowLoopback)
 }

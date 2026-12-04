@@ -67,7 +67,7 @@ func TestWebSocketPinsValidatedAddressesAndPreservesTLSAndHost(t *testing.T) {
 func TestWebSocketRejectsUnsafeAddressesBeforeDial(t *testing.T) {
 	config, _ := websocket.NewConfig("wss://blocked.invalid/", "https://runtime.nimi.local")
 	_, _, err := dialWebSocket(context.Background(), config, false, testResolver{lookup: func(context.Context, string) ([]string, error) {
-		return []string{"169.254.1.1", "::", "fc00::1"}, nil
+		return []string{"169.254.1.1", "::", "fd00:ec2::254"}, nil
 	}}, func(context.Context, string, string) (net.Conn, error) { t.Fatal("unsafe dial"); return nil, nil })
 	if err == nil {
 		t.Fatal("unsafe endpoint accepted")

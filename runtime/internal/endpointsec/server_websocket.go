@@ -45,36 +45,70 @@ func dialServerWebSocket(ctx context.Context, endpoint string, headers http.Head
 	}
 	bounded, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	validatedURL, addresses, err := ResolveValidatedEndpoint(bounded, resolver, validated.String(), allowLoopback)
+	validatedURL, err := ValidateEndpointURL(validated.String(), allowLoopback)
 	if err != nil {
-		if errors.Is(err, ErrDNSResolution) {
-			return nil, nil, err
-		}
 		return nil, nil, fmt.Errorf("%w: %w", ErrWebSocketEndpoint, err)
 	}
-	if dial == nil {
-		dial = (&net.Dialer{Timeout: 10 * time.Second}).DialContext
+	var proxyURL *url.URL
+	if dial == nil && resolver == net.DefaultResolver && validated.Scheme == "https" {
+		pr := NewProxyResolver(ProxyConfig{})
+		pURL, proxyErr := pr.ProxyURLForTarget(bounded, validatedURL)
+		if proxyErr != nil {
+			return nil, nil, fmt.Errorf("%w: %w", ErrWebSocketEndpoint, proxyErr)
+		}
+		proxyURL = pURL
 	}
-	pinned := newPinnedTransport(validatedURL, addresses, dial)
+	var dialFn dialContextFunc
+	var tlsCfg *tls.Config
+	if proxyURL != nil {
+		baseDial := (&net.Dialer{Timeout: 10 * time.Second}).DialContext
+		dialFn = newProxySafeDialContext(net.DefaultResolver, baseDial)
+		tlsCfg = &tls.Config{
+			MinVersion: tls.VersionTLS12,
+			ServerName: validatedURL.Hostname(),
+		}
+	} else {
+		var addresses []string
+		validatedURL, addresses, err = ResolveValidatedEndpoint(bounded, resolver, validated.String(), allowLoopback)
+		if err != nil {
+			if errors.Is(err, ErrDNSResolution) {
+				return nil, nil, err
+			}
+			return nil, nil, fmt.Errorf("%w: %w", ErrWebSocketEndpoint, err)
+		}
+		if dial == nil {
+			dial = (&net.Dialer{Timeout: 10 * time.Second}).DialContext
+		}
+		pinned := newPinnedTransport(validatedURL, addresses, dial)
+		dialFn = pinned.DialContext
+		tlsCfg = pinned.TLSClientConfig
+	}
 	if security != nil {
-		pinned.TLSClientConfig = security.Clone()
-		pinned.TLSClientConfig.ServerName = validatedURL.Hostname()
-		if pinned.TLSClientConfig.MinVersion < tls.VersionTLS12 {
-			pinned.TLSClientConfig.MinVersion = tls.VersionTLS12
+		tlsCfg = security.Clone()
+		tlsCfg.ServerName = validatedURL.Hostname()
+		if tlsCfg.MinVersion < tls.VersionTLS12 {
+			tlsCfg.MinVersion = tls.VersionTLS12
 		}
 	}
 	var raw net.Conn
 	var stop func() bool
 	interrupted := make(chan struct{})
-	dialer := websocket.Dialer{NetDialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-		socket, dialErr := pinned.DialContext(ctx, network, address)
-		if dialErr == nil {
-			raw = socket
-			stop = context.AfterFunc(bounded, func() { _ = socket.Close(); close(interrupted) })
-		}
-		return socket, dialErr
-	}, TLSClientConfig: pinned.TLSClientConfig, HandshakeTimeout: 10 * time.Second}
-	conn, response, err := dialer.DialContext(bounded, endpoint, headers)
+	wsDialer := websocket.Dialer{
+		NetDialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			socket, dialErr := dialFn(ctx, network, address)
+			if dialErr == nil {
+				raw = socket
+				stop = context.AfterFunc(bounded, func() { _ = socket.Close(); close(interrupted) })
+			}
+			return socket, dialErr
+		},
+		TLSClientConfig:  tlsCfg,
+		HandshakeTimeout: 10 * time.Second,
+	}
+	if proxyURL != nil {
+		wsDialer.Proxy = http.ProxyURL(proxyURL)
+	}
+	conn, response, err := wsDialer.DialContext(bounded, endpoint, headers)
 	if stop != nil && !stop() {
 		<-interrupted
 	}

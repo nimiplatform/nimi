@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 	"github.com/nimiplatform/nimi/runtime/internal/providerregistry"
 )
 
@@ -21,13 +22,17 @@ type CloudConfig struct {
 	Providers   map[string]ProviderCredentials
 	HTTPTimeout time.Duration
 
-	// EnforceEndpointSecurity enables endpoint validation + DNS-pinned outbound
-	// transport for cloud requests (K-SEC-003/K-SEC-004).
+	// EnforceEndpointSecurity enables endpoint validation and protected outbound
+	// transport for cloud requests.
 	EnforceEndpointSecurity bool
 
 	// AllowLoopbackEndpoint allows HTTP loopback endpoints when endpoint
 	// security is enabled.
 	AllowLoopbackEndpoint bool
+
+	// ProxyConfig supplies optional explicit Runtime outbound proxy settings
+	// (Layer 1, taking precedence over process env and OS system proxy lookup).
+	ProxyConfig endpointsec.ProxyConfig
 }
 
 // ResolveProviderAlias returns the canonical provider ID for a given name.

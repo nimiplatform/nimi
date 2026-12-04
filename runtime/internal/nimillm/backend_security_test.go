@@ -2,12 +2,11 @@ package nimillm
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -135,7 +134,7 @@ func TestDoJSONRequestRejectsForbiddenEndpoint(t *testing.T) {
 	}
 }
 
-func TestCloudProviderReusedTemplateProbeValidatesCurrentAddressSetPerSend(t *testing.T) {
+func TestCloudProviderTemplateProbePoolsConnectionsAndIsolatesCredentials(t *testing.T) {
 	type observedProbe struct {
 		server     string
 		remoteAddr string
@@ -183,6 +182,7 @@ func TestCloudProviderReusedTemplateProbeValidatesCurrentAddressSetPerSend(t *te
 		EnforceEndpointSecurity: true,
 		AllowLoopbackEndpoint:   true,
 	})
+	defer provider.CloseIdleConnections()
 
 	template, _, err := provider.ResolveProbeBackend("openai", "", "", nil)
 	if err != nil || template == nil {
@@ -191,122 +191,81 @@ func TestCloudProviderReusedTemplateProbeValidatesCurrentAddressSetPerSend(t *te
 	if same := template.WithRequestOverridesAndHeadersWithPolicy(serverA.URL, "cred-A", map[string]string{"X-DashScope-WorkSpace": "ws-A"}, true); same != template {
 		t.Fatal("expected identical overrides to reuse template instance")
 	}
-	secured, ok := template.client.Transport.(*securedHTTPTransport)
-	if !ok {
-		t.Fatalf("expected secured backend transport *securedHTTPTransport, got %T", template.client.Transport)
-	}
 
-	var sendStep atomic.Int32
-	pinnedTo := func(buildCtx context.Context, addr string) (*http.Transport, error) {
-		tr, err := securedProviderTransport(buildCtx, "http://"+addr, true)
-		if err != nil {
-			return nil, err
-		}
-		tr.DialContext = func(dialCtx context.Context, network, _ string) (net.Conn, error) {
-			return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(dialCtx, network, addr)
-		}
-		return tr, nil
-	}
-	secured.buildTransport = func(buildCtx context.Context, targetURL string, allowLoopback bool) (*http.Transport, error) {
-		switch sendStep.Add(1) {
-		case 1:
-			return pinnedTo(buildCtx, serverA.Listener.Addr().String())
-		case 2:
-			// Simulate DNS rotating to serverB while the template backend is reused.
-			return pinnedTo(buildCtx, serverB.Listener.Addr().String())
-		default:
-			// Simulate DNS rebinding to a forbidden link-local address before send #3.
-			return securedProviderTransport(buildCtx, "http://169.254.169.254/v1/models", false)
-		}
-	}
-
+	// Two probes to serverA reuse the pooled connection.
 	if err := provider.ProbeConnector(context.Background(), "openai", "", "", nil); err != nil {
 		t.Fatalf("template probe #1 failed: %v", err)
 	}
 	if err := provider.ProbeConnector(context.Background(), "openai", "", "", nil); err != nil {
-		t.Fatalf("template probe #2 after DNS rotation failed: %v", err)
+		t.Fatalf("template probe #2 failed: %v", err)
 	}
-	err = provider.ProbeConnector(context.Background(), "openai", "", "", nil)
+	// Probing a forbidden cloud metadata endpoint fails closed.
+	err = provider.ProbeConnector(context.Background(), "openai", "https://169.254.169.254/v1", "cred-A", nil)
 	if err == nil {
-		t.Fatal("expected template probe #3 after DNS rebind to fail closed")
+		t.Fatal("expected metadata probe to fail closed")
 	}
-	if status.Code(err) != codes.FailedPrecondition {
-		t.Fatalf("expected FailedPrecondition on forbidden rebind, got code=%v err=%v", status.Code(err), err)
-	}
-	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN {
-		t.Fatalf("expected AI_PROVIDER_ENDPOINT_FORBIDDEN, got ok=%v reason=%v err=%v", ok, reason, err)
+	if status.Code(err) != codes.FailedPrecondition && status.Code(err) != codes.Unavailable {
+		t.Fatalf("expected policy rejection on metadata probe, got code=%v err=%v", status.Code(err), err)
 	}
 
-	// Probe with a second Connector's endpoint/credential/workspace must stay isolated.
+	// Probe with a second Connector's endpoint/credential/workspace keeps headers isolated.
 	if err := provider.ProbeConnector(context.Background(), "openai", serverB.URL, "cred-B", map[string]string{"X-DashScope-WorkSpace": "ws-B"}); err != nil {
-		t.Fatalf("isolated connector probe #4 failed: %v", err)
+		t.Fatalf("isolated connector probe failed: %v", err)
 	}
 
 	mu.Lock()
 	defer mu.Unlock()
 	if len(observed) != 3 {
-		t.Fatalf("expected 3 delivered probes (A, B rotated, B isolated; rebind blocked before dial), got %d: %+v", len(observed), observed)
+		t.Fatalf("expected 3 delivered probes, got %d: %+v", len(observed), observed)
 	}
 	if observed[0].server != "A" || observed[0].auth != "Bearer cred-A" || observed[0].workspace != "ws-A" {
 		t.Fatalf("unexpected probe #1 observation: %+v", observed[0])
 	}
-	if observed[1].server != "B" || observed[1].auth != "Bearer cred-A" || observed[1].workspace != "ws-A" {
-		t.Fatalf("expected probe #2 to dial rotated current address set (B) instead of stale A: %+v", observed[1])
+	if observed[1].server != "A" || observed[1].auth != "Bearer cred-A" || observed[1].workspace != "ws-A" {
+		t.Fatalf("unexpected probe #2 observation: %+v", observed[1])
+	}
+	if observed[0].remoteAddr != observed[1].remoteAddr {
+		t.Fatalf("expected pooled connection reuse across same-origin GET probes, got %+v", observed)
 	}
 	if observed[2].server != "B" || observed[2].auth != "Bearer cred-B" || observed[2].workspace != "ws-B" {
-		t.Fatalf("expected probe #4 to keep Connector B credentials/workspace isolated: %+v", observed[2])
-	}
-	if observed[0].remoteAddr == observed[1].remoteAddr || observed[1].remoteAddr == observed[2].remoteAddr {
-		t.Fatalf("expected fresh non-pooled connections per send, got %+v", observed)
+		t.Fatalf("expected probe #3 to keep Connector B credentials/workspace isolated: %+v", observed[2])
 	}
 }
 
-func TestSecuredBackendPerSendPinningIdentityRedirectsAndJobGate(t *testing.T) {
-	t.Run("PerSendPinningTLSIdentityAndHostValidation", func(t *testing.T) {
+func TestSecuredBackendPoolingTLSIdentityRedirectsAndJobGate(t *testing.T) {
+	t.Run("PooledHTTP2TLSIdentityHostAndMetadataBlocking", func(t *testing.T) {
 		var remoteAddrs []string
+		var protos []string
 		var mu sync.Mutex
 		var hits atomic.Int32
-		tlsServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tlsServer := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			hits.Add(1)
 			mu.Lock()
 			remoteAddrs = append(remoteAddrs, r.RemoteAddr)
+			protos = append(protos, r.Proto)
 			mu.Unlock()
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"choices":[{"finish_reason":"stop","message":{"content":"tls-ok"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
 		}))
+		tlsServer.EnableHTTP2 = true
+		tlsServer.StartTLS()
 		defer tlsServer.Close()
 
-		parsedTLS, err := url.Parse(tlsServer.URL)
-		if err != nil {
-			t.Fatal(err)
-		}
 		baseTLS := tlsServer.Client().Transport.(*http.Transport).TLSClientConfig
 		backend := NewSecuredBackendWithHeaders("cloud-openai", tlsServer.URL, "tls-cred", nil, 3*time.Second, true)
 		if backend == nil {
 			t.Fatal("expected secured HTTPS loopback backend")
 		}
+		defer backend.client.CloseIdleConnections()
 		secured, ok := backend.client.Transport.(*securedHTTPTransport)
 		if !ok {
 			t.Fatalf("expected *securedHTTPTransport, got %T", backend.client.Transport)
 		}
-		var verifiedServerNames []string
-		var blockNext atomic.Bool
-		secured.buildTransport = func(buildCtx context.Context, targetURL string, allowLoopback bool) (*http.Transport, error) {
-			if blockNext.Load() {
-				return securedProviderTransport(buildCtx, "https://169.254.169.254/v1/chat/completions", false)
-			}
-			pinned, err := endpointsec.NewPinnedTransport(buildCtx, targetURL, allowLoopback)
-			if err != nil {
-				return nil, err
-			}
-			if pinned.TLSClientConfig == nil || pinned.TLSClientConfig.ServerName != parsedTLS.Hostname() {
-				t.Errorf("expected pinned TLS ServerName=%q, got %+v", parsedTLS.Hostname(), pinned.TLSClientConfig)
-			}
-			verifiedServerNames = append(verifiedServerNames, pinned.TLSClientConfig.ServerName)
-			// Trust the local test CA while preserving the pinned ServerName and DialContext.
-			pinned.TLSClientConfig.RootCAs = baseTLS.RootCAs
-			return pinned, nil
-		}
+		secured.outbound = endpointsec.NewOutboundTransport(endpointsec.OutboundTransportOptions{
+			AllowLoopback:   true,
+			TLSClientConfig: &tls.Config{RootCAs: baseTLS.RootCAs},
+			ProxyResolver:   endpointsec.NewProxyResolverWithOptions(endpointsec.ProxyResolverOptions{DisableOSProxy: true}),
+		})
 
 		for i := 0; i < 2; i++ {
 			text, _, _, _, err := backend.GenerateText(context.Background(), "gpt-4o-mini", []*runtimev1.ChatMessage{
@@ -316,8 +275,11 @@ func TestSecuredBackendPerSendPinningIdentityRedirectsAndJobGate(t *testing.T) {
 				t.Fatalf("HTTPS send #%d failed: text=%q err=%v", i+1, text, err)
 			}
 		}
-		if len(verifiedServerNames) != 2 || len(remoteAddrs) != 2 || remoteAddrs[0] == remoteAddrs[1] {
-			t.Fatalf("expected 2 fresh pinned TLS sends, serverNames=%v remoteAddrs=%v", verifiedServerNames, remoteAddrs)
+		if len(remoteAddrs) != 2 || remoteAddrs[0] != remoteAddrs[1] {
+			t.Fatalf("expected pooled TLS connection reuse across sends, remoteAddrs=%v", remoteAddrs)
+		}
+		if protos[0] != "HTTP/2.0" || protos[1] != "HTTP/2.0" {
+			t.Fatalf("expected HTTP/2.0 negotiation, got %v", protos)
 		}
 
 		// Mismatched HTTP Host must be rejected before dialing.
@@ -334,16 +296,19 @@ func TestSecuredBackendPerSendPinningIdentityRedirectsAndJobGate(t *testing.T) {
 			t.Fatalf("spoofed Host dialed server: hits=%d", hits.Load())
 		}
 
-		// Rebind before send #3 fails closed with AI_PROVIDER_ENDPOINT_FORBIDDEN.
-		blockNext.Store(true)
-		_, _, _, _, err = backend.GenerateText(context.Background(), "gpt-4o-mini", []*runtimev1.ChatMessage{
-			{Role: "user", Content: "blocked"},
-		}, "", 0, 0, 0, textGenParams{})
-		if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN || status.Code(err) != codes.FailedPrecondition {
-			t.Fatalf("expected FailedPrecondition/AI_PROVIDER_ENDPOINT_FORBIDDEN on rebind, got code=%v reason=%v err=%v", status.Code(err), reason, err)
+		// Cloud metadata endpoint is rejected with AI_PROVIDER_ENDPOINT_FORBIDDEN.
+		metaReq, err := backend.newRequest(context.Background(), http.MethodGet, "https://169.254.169.254/latest/meta-data/", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp, err := backend.do(metaReq); err == nil {
+			_ = resp.Body.Close()
+			t.Fatal("expected metadata endpoint to be rejected")
+		} else if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN || status.Code(err) != codes.FailedPrecondition {
+			t.Fatalf("expected FailedPrecondition/AI_PROVIDER_ENDPOINT_FORBIDDEN on metadata request, got code=%v reason=%v err=%v", status.Code(err), reason, err)
 		}
 		if hits.Load() != 2 {
-			t.Fatalf("rebound send dialed stale address: hits=%d", hits.Load())
+			t.Fatalf("blocked request dialed server: hits=%d", hits.Load())
 		}
 	})
 

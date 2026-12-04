@@ -76,7 +76,7 @@ func TestServerWebSocketOmitsOriginAndPinsOriginalTLSHost(t *testing.T) {
 
 func TestServerWebSocketRejectsUnsafeAddressAndOriginOverrides(t *testing.T) {
 	for _, headers := range []http.Header{nil, {"Origin": []string{"https://runtime.nimi.local"}}, {"Host": []string{"other.invalid"}}} {
-		_, _, err := dialServerWebSocket(context.Background(), "wss://blocked.invalid/", headers, false, testResolver{lookup: func(context.Context, string) ([]string, error) { return []string{"169.254.1.1", "fc00::1"}, nil }}, func(context.Context, string, string) (net.Conn, error) { t.Fatal("unsafe dial"); return nil, nil }, nil)
+		_, _, err := dialServerWebSocket(context.Background(), "wss://blocked.invalid/", headers, false, testResolver{lookup: func(context.Context, string) ([]string, error) { return []string{"169.254.1.1", "fd00:ec2::254"}, nil }}, func(context.Context, string, string) (net.Conn, error) { t.Fatal("unsafe dial"); return nil, nil }, nil)
 		if !errors.Is(err, ErrWebSocketEndpoint) {
 			t.Fatalf("unexpected error: %v", err)
 		}

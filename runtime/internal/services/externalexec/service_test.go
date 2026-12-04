@@ -810,3 +810,80 @@ func TestService_ResolveForCapabilityExecutionDisambiguatesMultiCapabilityOllama
 		t.Fatalf("expected InvalidArgument on comfy capability mismatch, got %v", err)
 	}
 }
+
+type failingDNSResolver struct {
+	calls atomic.Int32
+}
+
+func (r *failingDNSResolver) LookupHost(_ context.Context, host string) ([]string, error) {
+	r.calls.Add(1)
+	return nil, errors.New("offline: DNS unavailable for " + host)
+}
+
+func TestService_CreateAndUpdateExternalExecutorOfflineWithoutDNS(t *testing.T) {
+	store := NewStoreWithMemorySecrets(t.TempDir())
+	reg := externalexec.NewRegistry()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	offlineDNS := &failingDNSResolver{}
+	svc := New(logger, store, reg, auditlog.New(256, 256), WithHostResolver(offlineDNS))
+	ctx := acctCtx("acct-offline")
+
+	// 1. Offline CreateExternalExecutor succeeds for LAN Tailscale/DNS and Cloud hostnames without invoking DNS.
+	lanResp, err := svc.CreateExternalExecutor(ctx, &runtimev1.CreateExternalExecutorRequest{
+		DisplayName: "Offline Tailscale Comfy",
+		AdapterKind: runtimev1.ExternalExecutorAdapterKind_EXTERNAL_EXECUTOR_ADAPTER_KIND_COMFYUI_SERVER,
+		Locality:    runtimev1.ExternalExecutorLocality_EXTERNAL_EXECUTOR_LOCALITY_LAN,
+		BaseUrl:     "http://gpu-box.tailnet.ts.net:8188/",
+		AuthKind:    runtimev1.ExternalExecutorAuthKind_EXTERNAL_EXECUTOR_AUTH_KIND_NONE,
+	})
+	if err != nil {
+		t.Fatalf("offline LAN create failed: %v", err)
+	}
+	if lanResp.GetExecutor().GetBaseUrl() != "http://gpu-box.tailnet.ts.net:8188" ||
+		lanResp.GetExecutor().GetLocality() != runtimev1.ExternalExecutorLocality_EXTERNAL_EXECUTOR_LOCALITY_LAN {
+		t.Fatalf("unexpected LAN executor: %+v", lanResp.GetExecutor())
+	}
+
+	// 2. Offline UpdateExternalExecutor updates base_url and locality to cloud without invoking DNS.
+	updResp, err := svc.UpdateExternalExecutor(ctx, &runtimev1.UpdateExternalExecutorRequest{
+		ExecutorId: lanResp.GetExecutor().GetExecutorId(),
+		Locality:   runtimev1.ExternalExecutorLocality_EXTERNAL_EXECUTOR_LOCALITY_CLOUD.Enum(),
+		BaseUrl:    proto.String("https://offline-cloud.comfy.example/"),
+	})
+	if err != nil {
+		t.Fatalf("offline cloud update failed: %v", err)
+	}
+	if updResp.GetExecutor().GetBaseUrl() != "https://offline-cloud.comfy.example" ||
+		updResp.GetExecutor().GetLocality() != runtimev1.ExternalExecutorLocality_EXTERNAL_EXECUTOR_LOCALITY_CLOUD {
+		t.Fatalf("unexpected updated executor: %+v", updResp.GetExecutor())
+	}
+
+	if offlineDNS.calls.Load() != 0 {
+		t.Fatalf("expected zero live DNS probes during offline create/update, got %d", offlineDNS.calls.Load())
+	}
+
+	// 3. Offline create still enforces scheme, metadata hostname, and literal IP locality policy.
+	for _, bad := range []struct {
+		locality runtimev1.ExternalExecutorLocality
+		baseURL  string
+	}{
+		{runtimev1.ExternalExecutorLocality_EXTERNAL_EXECUTOR_LOCALITY_CLOUD, "http://insecure-cloud.example"},
+		{runtimev1.ExternalExecutorLocality_EXTERNAL_EXECUTOR_LOCALITY_CLOUD, "https://metadata.google.internal"},
+		{runtimev1.ExternalExecutorLocality_EXTERNAL_EXECUTOR_LOCALITY_LAN, "http://169.254.169.254"},
+		{runtimev1.ExternalExecutorLocality_EXTERNAL_EXECUTOR_LOCALITY_LAN, "http://[fd00:ec2::254]:8188"},
+		{runtimev1.ExternalExecutorLocality_EXTERNAL_EXECUTOR_LOCALITY_SAME_HOST, "http://192.168.1.50:8188"},
+	} {
+		if _, err := svc.CreateExternalExecutor(ctx, &runtimev1.CreateExternalExecutorRequest{
+			DisplayName: "Bad Offline",
+			AdapterKind: runtimev1.ExternalExecutorAdapterKind_EXTERNAL_EXECUTOR_ADAPTER_KIND_COMFYUI_SERVER,
+			Locality:    bad.locality,
+			BaseUrl:     bad.baseURL,
+			AuthKind:    runtimev1.ExternalExecutorAuthKind_EXTERNAL_EXECUTOR_AUTH_KIND_NONE,
+		}); err == nil {
+			t.Fatalf("expected offline policy rejection for (%v, %s)", bad.locality, bad.baseURL)
+		}
+	}
+	if offlineDNS.calls.Load() != 0 {
+		t.Fatalf("expected zero DNS calls on offline rejections, got %d", offlineDNS.calls.Load())
+	}
+}

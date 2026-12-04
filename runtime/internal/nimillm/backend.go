@@ -271,17 +271,32 @@ func NewSecuredBackend(name string, baseURL string, apiKey string, timeout time.
 
 // NewSecuredBackendWithHeaders creates a secured backend with provider-native
 // request headers. It fails fast if the configured endpoint is forbidden and
-// validates + pins the current destination address set immediately before each
-// outbound send without pooled cross-send connection reuse.
+// dispatches requests over a pooled, HTTP/2-capable, proxy-aware transport.
 // @nimi-authority: rule.nimi.runtime.security-core.r034
 // @nimi-authority: rule.nimi.runtime.security-core.r035
 func NewSecuredBackendWithHeaders(name string, baseURL string, apiKey string, headers map[string]string, timeout time.Duration, allowLoopback bool) *Backend {
+	return newSecuredBackendWithOutbound(name, baseURL, apiKey, headers, timeout, allowLoopback, nil)
+}
+
+func newSecuredBackendWithOutbound(
+	name string,
+	baseURL string,
+	apiKey string,
+	headers map[string]string,
+	timeout time.Duration,
+	allowLoopback bool,
+	sharedOutbound *endpointsec.OutboundTransport,
+) *Backend {
 	normalized := normalizeBackendBaseURL(baseURL)
 	if normalized == "" {
 		return nil
 	}
 	started := time.Now()
-	if err := endpointsec.ValidateEndpoint(context.Background(), normalized, allowLoopback); err != nil {
+	var proxyResolver *endpointsec.ProxyResolver
+	if sharedOutbound != nil {
+		proxyResolver = sharedOutbound.ProxyResolver()
+	}
+	if err := endpointsec.ValidateEndpointWithProxy(context.Background(), nil, proxyResolver, normalized, allowLoopback); err != nil {
 		// Callers report this as an unavailable provider; the class and time
 		// tell a DNS failure or timeout apart from an endpoint the policy refused.
 		slog.Warn("provider endpoint resolution failed", "backend", name,
@@ -294,9 +309,19 @@ func NewSecuredBackendWithHeaders(name string, baseURL string, apiKey string, he
 			"failure_class", endpointResolutionFailureClass(err), "elapsed_ms", time.Since(started).Milliseconds())
 		return nil
 	}
+	outbound := sharedOutbound
+	owned := false
+	if outbound == nil {
+		outbound = endpointsec.NewOutboundTransport(endpointsec.OutboundTransportOptions{
+			AllowLoopback: allowLoopback,
+		})
+		owned = true
+	}
 	transport := &securedHTTPTransport{
 		origin:        origin,
 		allowLoopback: allowLoopback,
+		outbound:      outbound,
+		ownedOutbound: owned,
 	}
 	backend := newBackend(name, normalized, apiKey, headers, timeout, transport, true, allowLoopback)
 	if backend != nil {
@@ -420,7 +445,13 @@ func (b *Backend) WithRequestOverridesAndHeadersWithPolicy(endpoint string, apiK
 		return b
 	}
 	if b.enforceEndpointSecurity {
-		clone := NewSecuredBackendWithHeaders(b.Name, normalizedEndpoint, normalizedAPIKey, resolvedHeaders, b.timeout(), allowLoopback)
+		var sharedOutbound *endpointsec.OutboundTransport
+		if allowLoopback == b.allowLoopbackEndpoint && b.client != nil {
+			if secured, ok := b.client.Transport.(*securedHTTPTransport); ok && secured.outbound != nil {
+				sharedOutbound = secured.outbound
+			}
+		}
+		clone := newSecuredBackendWithOutbound(b.Name, normalizedEndpoint, normalizedAPIKey, resolvedHeaders, b.timeout(), allowLoopback, sharedOutbound)
 		if clone != nil {
 			clone.azureOpenAI = b.azureOpenAI
 			clone.groqOpenAI = b.groqOpenAI

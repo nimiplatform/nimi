@@ -139,7 +139,7 @@ func (s *Service) CreateExternalExecutor(
 		}
 	}
 
-	normalizedURL, err := externalexec.ValidateBaseURLWithResolver(ctx, s.resolver, locality, req.GetBaseUrl())
+	normalizedURL, err := externalexec.ValidateBaseURLOffline(locality, req.GetBaseUrl())
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +343,7 @@ func (s *Service) UpdateExternalExecutor(
 	}
 
 	if needEndpointValidation {
-		normalizedURL, valErr := externalexec.ValidateBaseURLWithResolver(ctx, s.resolver, nextLocality, nextBaseURL)
+		normalizedURL, valErr := externalexec.ValidateBaseURLOffline(nextLocality, nextBaseURL)
 		if valErr != nil {
 			return nil, valErr
 		}
@@ -554,7 +554,7 @@ func (s *Service) TestExternalExecutor(
 		}, auditPayload)
 	}
 
-	normalizedOrigin, valErr := externalexec.ValidateBaseURLWithResolver(ctx, s.resolver, captured.Locality, captured.BaseURL)
+	normalizedOrigin, valErr := externalexec.ValidateBaseURLForDispatch(ctx, s.resolver, nil, captured.Locality, captured.BaseURL)
 	if valErr != nil {
 		reason := runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN
 		if extracted, ok := grpcerr.ExtractReasonCode(valErr); ok {

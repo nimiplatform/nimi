@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"google.golang.org/grpc/codes"
@@ -45,7 +46,14 @@ func newSecuredHTTPClient(ctx context.Context, targetURL string, allowLoopback b
 	}
 	client := httpClientWithOutboundGate(ctx, &http.Client{Timeout: defaultHTTPTimeout})
 	origin, _ := url.Parse(strings.TrimSpace(targetURL)) // validated by endpointsec
-	client.Transport = &securedHTTPTransport{origin: origin, allowLoopback: allowLoopback}
+	client.Transport = &securedHTTPTransport{
+		origin:        origin,
+		allowLoopback: allowLoopback,
+		outbound: endpointsec.NewOutboundTransport(endpointsec.OutboundTransportOptions{
+			AllowLoopback: allowLoopback,
+		}),
+		ownedOutbound: true,
+	}
 	return client, nil
 }
 
@@ -63,6 +71,22 @@ func mapSecuredEndpointValidationError(err error) error {
 		return MapProviderRequestError(err)
 	}
 	return wrapSecuredEndpointForbidden(err)
+}
+
+func mapSecuredTransportError(ctx context.Context, err error) error {
+	if err == nil {
+		return nil
+	}
+	if ctx != nil && ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+		return ctx.Err()
+	}
+	if errors.Is(err, endpointsec.ErrEndpointPolicy) {
+		return wrapSecuredEndpointForbidden(err)
+	}
+	if errors.Is(err, endpointsec.ErrDNSResolution) {
+		return MapProviderRequestError(err)
+	}
+	return err
 }
 
 // ValidateProviderEndpoint applies the endpoint policy and reports lookup
@@ -85,90 +109,90 @@ func securedProviderTransport(ctx context.Context, targetURL string, allowLoopba
 	return transport, nil
 }
 
-// Every outbound send (initial request, subsequent same-origin send, same-origin
-// GET/HEAD redirect, or cross-origin artifact redirect) validates its actual
-// destination and current address set immediately before sending.
-// Standalone sends, redirects, cross-origin artifact fetches, and gated async
-// jobs always use a fresh pinned one-shot transport. Same-origin non-gated
-// non-empty-body POST sends on a CloudProvider target-bound backend may reuse a
-// bounded, strictly keyed HTTP/1.1 connection from pool after per-request
-// destination and peer-IP validation succeeds.
+// securedHTTPTransport dispatches outbound provider HTTP requests over a pooled,
+// HTTP/2-capable, proxy-aware endpointsec.OutboundTransport while enforcing
+// Host header integrity, HTTPS/metadata protections, cross-origin redirect
+// credential stripping, and optional Job outbound gates.
+// @nimi-authority: rule.nimi.runtime.security-core.r032
+// @nimi-authority: rule.nimi.runtime.security-core.r033
 // @nimi-authority: rule.nimi.runtime.security-core.r034
 // @nimi-authority: rule.nimi.runtime.security-core.r035
 type securedHTTPTransport struct {
 	origin          *url.URL
 	initial         http.RoundTripper
 	allowLoopback   bool
+	outboundMu      sync.Mutex
+	outbound        *endpointsec.OutboundTransport
+	ownedOutbound   bool
 	initialConsumed atomic.Bool
-	buildTransport  func(ctx context.Context, targetURL string, allowLoopback bool) (*http.Transport, error)
-	pool            *cloudConnectionPool
-	poolScope       *cloudConnectionScope
 }
 
-func (t *securedHTTPTransport) canUseBoundedPool(request *http.Request) bool {
-	if t.pool == nil || t.poolScope == nil || t.buildTransport != nil || t.initial != nil {
-		return false
+func (t *securedHTTPTransport) ensureOutbound() *endpointsec.OutboundTransport {
+	t.outboundMu.Lock()
+	defer t.outboundMu.Unlock()
+	if t.outbound == nil {
+		t.outbound = endpointsec.NewOutboundTransport(endpointsec.OutboundTransportOptions{
+			AllowLoopback: t.allowLoopback,
+		})
+		t.ownedOutbound = true
 	}
-	if request == nil || request.Method != http.MethodPost {
-		return false
-	}
-	if request.Body == nil || request.Body == http.NoBody || request.ContentLength == 0 {
-		return false
-	}
-	if gate, ok := request.Context().Value(outboundGateKey{}).(OutboundGate); ok && gate != nil {
-		return false
-	}
-	return true
-}
-
-func (t *securedHTTPTransport) newValidatedTransport(ctx context.Context, targetURL string) (*http.Transport, error) {
-	builder := t.buildTransport
-	if builder == nil {
-		builder = securedProviderTransport
-	}
-	transport, err := builder(ctx, targetURL, t.allowLoopback)
-	if err != nil {
-		return nil, err
-	}
-	// Each send owns a fresh connection bound to its just-validated address set.
-	// Use MaxIdleConnsPerHost = -1 so the single connection is never pooled
-	// after completion without forcing a Connection: close request header that
-	// alters server-side streaming body/disconnect handling.
-	transport.MaxIdleConnsPerHost = -1
-	return transport, nil
+	return t.outbound
 }
 
 func (t *securedHTTPTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	if request == nil || request.URL == nil {
+		return nil, wrapSecuredEndpointForbidden(fmt.Errorf("provider request URL is required"))
+	}
 	if request.Host != "" && !strings.EqualFold(request.Host, request.URL.Host) {
 		return nil, fmt.Errorf("provider request Host differs from its validated destination")
 	}
-	if t.origin != nil && sameProviderHTTPOrigin(request.URL, t.origin) {
-		if t.canUseBoundedPool(request) {
-			return t.pool.roundTrip(request, t.poolScope, t.allowLoopback)
-		}
-		if t.initial != nil && !t.initialConsumed.Swap(true) {
-			return httpClientWithOutboundGate(request.Context(), &http.Client{Transport: t.initial}).Transport.RoundTrip(request)
-		}
-		transport, err := t.newValidatedTransport(request.Context(), request.URL.String())
-		if err != nil {
-			return nil, err
-		}
-		return httpClientWithOutboundGate(request.Context(), &http.Client{Transport: transport}).Transport.RoundTrip(request)
+
+	sameOrigin := t.origin != nil && sameProviderHTTPOrigin(request.URL, t.origin)
+	if sameOrigin && t.initial != nil && !t.initialConsumed.Swap(true) {
+		return httpClientWithOutboundGate(request.Context(), &http.Client{Transport: t.initial}).Transport.RoundTrip(request)
 	}
-	transport, err := t.newValidatedTransport(request.Context(), request.URL.String())
+
+	dispatchReq := request
+	if !sameOrigin {
+		next := request.Clone(request.Context())
+		next.Header = make(http.Header)
+		// Connection credentials and provider-specific headers belong to the
+		// original authority. Artifact redirects may carry their own signed URL.
+		for _, name := range []string{"Accept", "Accept-Encoding", "Range", "If-Range"} {
+			if values := request.Header.Values(name); len(values) > 0 {
+				next.Header[name] = append([]string(nil), values...)
+			}
+		}
+		dispatchReq = next
+	}
+
+	outbound := t.ensureOutbound()
+	baseTransport, preparedReq, err := outbound.TransportForRequest(dispatchReq)
 	if err != nil {
-		return nil, err
+		return nil, mapSecuredTransportError(dispatchReq.Context(), err)
 	}
-	next := request.Clone(request.Context())
-	next.Header = make(http.Header)
-	// Connection credentials and provider-specific headers belong to the
-	// original authority. Artifact redirects may carry their own signed URL.
-	for _, name := range []string{"Accept", "Accept-Encoding", "Range", "If-Range"} {
-		if values := request.Header.Values(name); len(values) > 0 {
-			next.Header[name] = append([]string(nil), values...)
+
+	if gate, ok := preparedReq.Context().Value(outboundGateKey{}).(OutboundGate); ok && gate != nil {
+		resp, rtErr := httpClientWithOutboundGate(preparedReq.Context(), &http.Client{Transport: baseTransport}).Transport.RoundTrip(preparedReq)
+		if rtErr != nil {
+			return nil, mapSecuredTransportError(preparedReq.Context(), rtErr)
 		}
+		return resp, nil
 	}
-	return httpClientWithOutboundGate(next.Context(), &http.Client{Transport: transport}).Transport.RoundTrip(next)
+
+	// Clearing GetBody on body-bearing non-GET/HEAD requests ensures http.Transport
+	// never silently replays a non-idempotent POST if a peer closes an idle socket.
+	if preparedReq.Method != http.MethodGet && preparedReq.Method != http.MethodHead && preparedReq.Body != nil && preparedReq.Body != http.NoBody {
+		cloned := preparedReq.Clone(preparedReq.Context())
+		cloned.GetBody = nil
+		preparedReq = cloned
+	}
+
+	resp, rtErr := baseTransport.RoundTrip(preparedReq)
+	if rtErr != nil {
+		return nil, mapSecuredTransportError(preparedReq.Context(), rtErr)
+	}
+	return resp, nil
 }
 
 func sameProviderHTTPOrigin(a, b *url.URL) bool {
@@ -187,5 +211,12 @@ func sameProviderHTTPOrigin(a, b *url.URL) bool {
 func (t *securedHTTPTransport) CloseIdleConnections() {
 	if closer, ok := t.initial.(interface{ CloseIdleConnections() }); ok {
 		closer.CloseIdleConnections()
+	}
+	t.outboundMu.Lock()
+	outbound := t.outbound
+	owned := t.ownedOutbound
+	t.outboundMu.Unlock()
+	if owned && outbound != nil {
+		outbound.CloseIdleConnections()
 	}
 }
