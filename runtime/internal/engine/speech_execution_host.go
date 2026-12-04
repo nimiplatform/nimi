@@ -34,10 +34,7 @@ type SpeechExecutionHost struct {
 	workRoot     string
 	port         int
 	timeout      time.Duration
-	lease speechExecutionLease
-	// Deprecated: unused by non-Sherpa speech hosts (kept only until sibling
-	// speech_diarization_native*.go removes its Sherpa references).
-	poisoned error
+	lease        speechExecutionLease
 }
 
 func (host *SpeechExecutionHost) SetAudioCppExecutionHost(audioCppHost localexecution.SpeechExecutionHost) {

@@ -189,7 +189,7 @@ func (p *CloudProvider) ExecuteTextBehaviorWithTarget(
 	if err != nil {
 		return textbehavior.NormalizedResult{}, MapProviderRequestError(err)
 	}
-	if target.ProviderType == "anthropic" && resolvedModelID == capabilitydriver.AnthropicSonnet55Model && len(payload) > capabilitydriver.AnthropicMessagesMaxRequestBytes {
+	if target.ProviderType == "anthropic" && len(payload) > capabilitydriver.AnthropicMessagesMaxRequestBytes {
 		return textbehavior.NormalizedResult{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
 	endpoint := backend.baseURL + path

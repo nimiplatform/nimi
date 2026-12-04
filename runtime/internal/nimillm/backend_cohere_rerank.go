@@ -5,6 +5,7 @@ import (
 	"math"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
 )
@@ -89,7 +90,7 @@ func rankedDocuments(rows []rerankScore, count int) (*runtimev1.TextRerankOutput
 }
 
 func (p *CloudProvider) RerankWithTarget(ctx context.Context, spec *runtimev1.TextRerankScenarioSpec, target *RemoteTarget) (*runtimev1.TextRerankOutput, error) {
-	if target == nil || !(target.ProviderType == "cohere" && target.ProviderModelID == "rerank-v5.0-pro" && len(spec.GetImageArtifactIds()) == 0 || target.ProviderType == "dashscope" && target.ProviderModelID == "qwen3-vl-rerank") {
+	if target == nil || !capabilitydriver.SupportsCloudRerankTarget(target.ProviderType, target.ProviderModelID, len(spec.GetImageArtifactIds()) > 0) {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
 	backend, _ := p.resolveBackendForTarget(target.ProviderModelID, target)

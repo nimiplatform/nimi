@@ -43,3 +43,30 @@ func TestResolveCloudRerankTargetAcceptsCatalogModelsWithoutSingleModelHardcode(
 		}
 	}
 }
+
+func TestSupportsCloudRerankTargetEnforcesProviderModalityWithoutModelHardcode(t *testing.T) {
+	for _, tc := range []struct {
+		provider          string
+		model             string
+		hasImageArtifacts bool
+		want              bool
+	}{
+		{"cohere", "rerank-v5.0-pro", false, true},
+		{"cohere", "rerank-v4.0-fast", false, true},
+		{"cohere", "rerank-v5.0-pro", true, false},
+		{"cohere", "rerank-v4.0-fast", true, false},
+		{"dashscope", "qwen3-vl-rerank", false, true},
+		{"dashscope", "qwen3-vl-rerank", true, true},
+		{"dashscope", "gte-rerank-v2", false, true},
+		{"dashscope", "qwen3-vl-rerank-v2", true, true},
+		{"cohere", "", false, false},
+		{"cohere", " rerank-v5.0-pro ", false, false},
+		{"dashscope", "", false, false},
+		{"dashscope", " gte-rerank-v2", false, false},
+		{"openai", "rerank-v1", false, false},
+	} {
+		if got := SupportsCloudRerankTarget(tc.provider, tc.model, tc.hasImageArtifacts); got != tc.want {
+			t.Fatalf("SupportsCloudRerankTarget(%q, %q, %v) = %v, want %v", tc.provider, tc.model, tc.hasImageArtifacts, got, tc.want)
+		}
+	}
+}
