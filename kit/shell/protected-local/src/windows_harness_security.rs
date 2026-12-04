@@ -4,25 +4,27 @@ use std::mem::{size_of, zeroed};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{
-    CloseHandle, GetLastError, SetHandleInformation, ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS,
-    ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, GENERIC_READ, GENERIC_WRITE, HANDLE,
+    CloseHandle, GetLastError, SetHandleInformation, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS,
+    ERROR_FILE_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_INVALID_FUNCTION, ERROR_INVALID_PARAMETER,
+    ERROR_NOT_SUPPORTED, ERROR_PATH_NOT_FOUND, GENERIC_READ, GENERIC_WRITE, HANDLE,
     HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Globalization::{CompareStringOrdinal, CSTR_EQUAL};
 use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 use windows_sys::Win32::Storage::FileSystem::{
-    CreateFileW, FileDispositionInfo, FlushFileBuffers, GetFileInformationByHandle,
-    GetFinalPathNameByHandleW, ReadFile, SetEndOfFile, SetFileInformationByHandle,
-    SetFilePointerEx, WriteFile, BY_HANDLE_FILE_INFORMATION, CREATE_NEW, DELETE,
-    FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_REPARSE_POINT, FILE_BEGIN,
-    FILE_DISPOSITION_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-    FILE_LIST_DIRECTORY, FILE_NAME_NORMALIZED, FILE_SHARE_DELETE, FILE_SHARE_READ,
-    FILE_SHARE_WRITE, OPEN_EXISTING, VOLUME_NAME_DOS,
+    CreateFileW, DeleteFileW, FileDispositionInfo, FileRenameInfoEx, FlushFileBuffers,
+    GetFileInformationByHandle, GetFinalPathNameByHandleW, MoveFileExW, ReadFile, SetEndOfFile,
+    SetFileInformationByHandle, SetFilePointerEx, WriteFile, BY_HANDLE_FILE_INFORMATION,
+    CREATE_NEW, DELETE, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL,
+    FILE_ATTRIBUTE_REPARSE_POINT, FILE_BEGIN, FILE_DISPOSITION_INFO, FILE_FLAG_BACKUP_SEMANTICS,
+    FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY, FILE_NAME_NORMALIZED, FILE_RENAME_INFO,
+    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, MOVEFILE_REPLACE_EXISTING,
+    MOVEFILE_WRITE_THROUGH, OPEN_EXISTING, VOLUME_NAME_DOS,
 };
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
@@ -49,6 +51,62 @@ use crate::harness_security::{
 };
 
 const JOB_EXIT_POLL_TIMEOUT_MS: u64 = 5_000;
+const FILE_RENAME_FLAG_REPLACE_IF_EXISTS: u32 = 0x0000_0001;
+const FILE_RENAME_FLAG_POSIX_SEMANTICS: u32 = 0x0000_0002;
+const FILE_RENAME_FLAG_IGNORE_READONLY_ATTRIBUTE: u32 = 0x0000_0040;
+static BREAK_ON_WRITE_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+fn mark_handle_for_delete(raw: HANDLE) {
+    let disp = FILE_DISPOSITION_INFO { DeleteFile: true };
+    unsafe {
+        let _ = SetFileInformationByHandle(
+            raw,
+            FileDispositionInfo,
+            (&disp as *const FILE_DISPOSITION_INFO).cast(),
+            size_of::<FILE_DISPOSITION_INFO>() as u32,
+        );
+    }
+}
+
+fn rename_open_handle_posix_replace(
+    tmp_raw: HANDLE,
+    target_extended: &Path,
+) -> Result<(), u32> {
+    let name_u16: Vec<u16> = target_extended.as_os_str().encode_wide().collect();
+    if name_u16.is_empty() || name_u16.contains(&0) {
+        return Err(ERROR_INVALID_PARAMETER);
+    }
+    let name_bytes = u32::try_from(name_u16.len() * size_of::<u16>())
+        .map_err(|_| ERROR_INVALID_PARAMETER)?;
+    let name_offset = std::mem::offset_of!(FILE_RENAME_INFO, FileName);
+    let total_bytes = name_offset + (name_u16.len() + 1) * size_of::<u16>();
+    let total_bytes_u32 = u32::try_from(total_bytes).map_err(|_| ERROR_INVALID_PARAMETER)?;
+    let mut storage = vec![0_u64; total_bytes.div_ceil(size_of::<u64>())];
+    let info_ptr = storage.as_mut_ptr().cast::<FILE_RENAME_INFO>();
+    unsafe {
+        (*info_ptr).Anonymous.Flags = FILE_RENAME_FLAG_REPLACE_IF_EXISTS
+            | FILE_RENAME_FLAG_POSIX_SEMANTICS
+            | FILE_RENAME_FLAG_IGNORE_READONLY_ATTRIBUTE;
+        (*info_ptr).RootDirectory = std::ptr::null_mut();
+        (*info_ptr).FileNameLength = name_bytes;
+        let dst_name = std::ptr::addr_of_mut!((*info_ptr).FileName).cast::<u16>();
+        std::ptr::copy_nonoverlapping(name_u16.as_ptr(), dst_name, name_u16.len());
+        *dst_name.add(name_u16.len()) = 0;
+    }
+    let ok = unsafe {
+        SetFileInformationByHandle(
+            tmp_raw,
+            FileRenameInfoEx,
+            storage.as_ptr().cast(),
+            total_bytes_u32,
+        )
+    };
+    if ok != 0 {
+        Ok(())
+    } else {
+        Err(unsafe { GetLastError() })
+    }
+}
 
 struct WaitCompletionGuard<'a>(&'a AtomicBool);
 
@@ -983,7 +1041,13 @@ fn pin_parent_directories(
             ));
         }
         let owned = unsafe { OwnedHandle::from_raw_handle(handle.cast()) };
-        verify_open_file_handle(owned.as_raw_handle().cast(), root, &segments[..depth], true)?;
+        verify_open_file_handle(
+            owned.as_raw_handle().cast(),
+            root,
+            &segments[..depth],
+            true,
+            false,
+        )?;
         pins.push(owned);
     }
     Ok(pins)
@@ -1213,6 +1277,7 @@ fn verify_open_file_handle(
     canonical_root: &str,
     expected_segments: &[String],
     expect_directory: bool,
+    require_single_link: bool,
 ) -> Result<(String, String, BY_HANDLE_FILE_INFORMATION), HarnessSecurityError> {
     let info = file_info_from_handle(handle)?;
     if (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
@@ -1250,7 +1315,7 @@ fn verify_open_file_handle(
                 "target is a directory",
             ));
         }
-        if info.nNumberOfLinks != 1 {
+        if require_single_link && info.nNumberOfLinks != 1 {
             return Err(HarnessSecurityError::new(
                 "hardlink-rejected",
                 format!(
@@ -1308,6 +1373,7 @@ pub fn verify_workspace_path(
         &canonical_root,
         &segments,
         expect_directory,
+        false,
     )?;
     let size_bytes = ((info.nFileSizeHigh as u64) << 32) | (info.nFileSizeLow as u64);
     Ok(HarnessVerifiedPath {
@@ -1456,7 +1522,7 @@ pub fn secure_read_range(
     let owned = unsafe { OwnedHandle::from_raw_handle(handle.cast()) };
     let raw = owned.as_raw_handle().cast();
     let (final_path, _canonical_rel, info) =
-        verify_open_file_handle(raw, &canonical_root, &segments, false)?;
+        verify_open_file_handle(raw, &canonical_root, &segments, false, false)?;
     let total = ((info.nFileSizeHigh as u64) << 32) | info.nFileSizeLow as u64;
     let content = if let Some(start) = offset {
         use std::io::{Read, Seek, SeekFrom};
@@ -1507,7 +1573,10 @@ pub fn secure_write_file(
 
     if !request.must_not_exist {
         // Try opening existing file exclusively against concurrent writers/renamers/deleters.
-        let existing_handle = unsafe {
+        // If access is denied (e.g. read-only hardlinked store file), try GENERIC_READ only
+        // for break-on-write when nNumberOfLinks > 1.
+        let mut opened_read_only = false;
+        let mut existing_handle = unsafe {
             CreateFileW(
                 wide.as_ptr(),
                 GENERIC_READ | GENERIC_WRITE,
@@ -1518,11 +1587,39 @@ pub fn secure_write_file(
                 std::ptr::null_mut(),
             )
         };
+        let mut initial_open_code: u32 = 0;
+        if existing_handle == INVALID_HANDLE_VALUE || existing_handle.is_null() {
+            initial_open_code = unsafe { GetLastError() };
+            if initial_open_code == ERROR_ACCESS_DENIED {
+                let ro_handle = unsafe {
+                    CreateFileW(
+                        wide.as_ptr(),
+                        GENERIC_READ,
+                        FILE_SHARE_READ | FILE_SHARE_DELETE,
+                        std::ptr::null(),
+                        OPEN_EXISTING,
+                        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT,
+                        std::ptr::null_mut(),
+                    )
+                };
+                if ro_handle != INVALID_HANDLE_VALUE && !ro_handle.is_null() {
+                    existing_handle = ro_handle;
+                    opened_read_only = true;
+                }
+            }
+        }
         if existing_handle != INVALID_HANDLE_VALUE && !existing_handle.is_null() {
             let owned = unsafe { OwnedHandle::from_raw_handle(existing_handle.cast()) };
             let raw = owned.as_raw_handle().cast();
-            let (final_path, _canonical_rel, _info) =
-                verify_open_file_handle(raw, &canonical_root, &segments, false)?;
+            let (final_path, _canonical_rel, info) =
+                verify_open_file_handle(raw, &canonical_root, &segments, false, false)?;
+            if opened_read_only && info.nNumberOfLinks == 1 {
+                return Err(win32_err(
+                    "write-failed",
+                    "CreateFileW(OPEN_EXISTING)",
+                    initial_open_code,
+                ));
+            }
             let existing_bytes = read_all_from_handle(raw, 64 * 1024 * 1024)?;
             let existing_sha = sha256_hex(&existing_bytes);
 
@@ -1538,6 +1635,179 @@ pub fn secure_write_file(
             if let Some(snap) = request.snapshot_path.as_deref() {
                 write_snapshot_file(request.snapshot_root.as_deref(), snap, &existing_bytes)?;
                 snapshot_written = true;
+            }
+            if info.nNumberOfLinks > 1 {
+                // Break-on-write: never mutate a shared hardlink target (e.g. pnpm store).
+                // Write to a sibling temp file in the same pinned workspace directory and
+                // atomically replace the workspace directory entry via MoveFileExW.
+                let expected_id = (
+                    info.dwVolumeSerialNumber,
+                    info.nFileIndexHigh,
+                    info.nFileIndexLow,
+                );
+                let _parents = pin_parent_directories(
+                    &canonical_root,
+                    &segments[..segments.len() - 1],
+                    false,
+                )?;
+                let mut parent_dir = PathBuf::from(&canonical_root);
+                for seg in &segments[..segments.len() - 1] {
+                    parent_dir.push(seg);
+                }
+                let mut tmp_path: Option<PathBuf> = None;
+                let mut tmp_segments: Vec<String> = Vec::new();
+                let mut tmp_handle: HANDLE = INVALID_HANDLE_VALUE;
+                for _ in 0..32 {
+                    let seq = BREAK_ON_WRITE_COUNTER.fetch_add(1, Ordering::Relaxed);
+                    let tmp_name = format!(".nimi-bow-{}-{seq}.tmp", std::process::id());
+                    let candidate_path = parent_dir.join(&tmp_name);
+                    let candidate_wide = wide_extended_path(&candidate_path)?;
+                    let handle = unsafe {
+                        CreateFileW(
+                            candidate_wide.as_ptr(),
+                            GENERIC_READ | GENERIC_WRITE | DELETE,
+                            0,
+                            std::ptr::null(),
+                            CREATE_NEW,
+                            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT,
+                            std::ptr::null_mut(),
+                        )
+                    };
+                    if handle != INVALID_HANDLE_VALUE && !handle.is_null() {
+                        tmp_handle = handle;
+                        tmp_path = Some(candidate_path);
+                        tmp_segments = segments[..segments.len() - 1].to_vec();
+                        tmp_segments.push(tmp_name);
+                        break;
+                    }
+                    let code = unsafe { GetLastError() };
+                    if code == ERROR_FILE_EXISTS || code == ERROR_ALREADY_EXISTS {
+                        continue;
+                    }
+                    return Err(win32_err(
+                        "write-failed",
+                        "CreateFileW(break-on-write temp)",
+                        code,
+                    ));
+                }
+                let Some(tmp_path) = tmp_path else {
+                    return Err(HarnessSecurityError::new(
+                        "write-failed",
+                        "unable to allocate unique sibling temp file for break-on-write",
+                    ));
+                };
+                let tmp_wide = wide_extended_path(&tmp_path)?;
+                let target_extended = win32_extended_path(&target)?;
+                let tmp_owned = unsafe { OwnedHandle::from_raw_handle(tmp_handle.cast()) };
+                let tmp_raw = tmp_owned.as_raw_handle().cast();
+                let write_tmp_res = (|| -> Result<(), HarnessSecurityError> {
+                    verify_open_file_handle(
+                        tmp_raw,
+                        &canonical_root,
+                        &tmp_segments,
+                        false,
+                        true,
+                    )?;
+                    write_all_to_handle(tmp_raw, &request.content)?;
+                    Ok(())
+                })();
+                if let Err(err) = write_tmp_res {
+                    mark_handle_for_delete(tmp_raw);
+                    return Err(err);
+                }
+                // Release our open handle to the hardlinked target while keeping `tmp_owned`
+                // exclusively open (share 0) so no actor can swap or modify the temp file.
+                drop(owned);
+                // Re-verify target is still the exact same non-reparse regular file before replacing.
+                let probe_handle = unsafe {
+                    CreateFileW(
+                        wide.as_ptr(),
+                        0,
+                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                        std::ptr::null(),
+                        OPEN_EXISTING,
+                        FILE_FLAG_OPEN_REPARSE_POINT,
+                        std::ptr::null_mut(),
+                    )
+                };
+                if probe_handle == INVALID_HANDLE_VALUE || probe_handle.is_null() {
+                    mark_handle_for_delete(tmp_raw);
+                    return Err(HarnessSecurityError::new(
+                        "precondition-failed",
+                        "target file disappeared before break-on-write replace",
+                    ));
+                }
+                let probe_res = {
+                    let probe_owned = unsafe { OwnedHandle::from_raw_handle(probe_handle.cast()) };
+                    file_info_from_handle(probe_owned.as_raw_handle().cast())
+                };
+                let probe_ok = match probe_res {
+                    Ok(probe_info) => {
+                        (probe_info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0
+                            && (probe_info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0
+                            && (
+                                probe_info.dwVolumeSerialNumber,
+                                probe_info.nFileIndexHigh,
+                                probe_info.nFileIndexLow,
+                            ) == expected_id
+                    }
+                    Err(_) => false,
+                };
+                if !probe_ok {
+                    mark_handle_for_delete(tmp_raw);
+                    return Err(HarnessSecurityError::new(
+                        "precondition-failed",
+                        "target file changed before break-on-write replace",
+                    ));
+                }
+                // Atomically rename the open temp handle onto `target` with POSIX semantics and
+                // IGNORE_READONLY_ATTRIBUTE so read-only pnpm/Cargo hardlinked files replace
+                // cleanly without mutating the external hardlink's MFT attributes or content.
+                match rename_open_handle_posix_replace(tmp_raw, &target_extended) {
+                    Ok(()) => {
+                        drop(tmp_owned);
+                    }
+                    Err(code)
+                        if matches!(
+                            code,
+                            ERROR_INVALID_FUNCTION
+                                | ERROR_INVALID_PARAMETER
+                                | ERROR_NOT_SUPPORTED
+                        ) =>
+                    {
+                        drop(tmp_owned);
+                        if unsafe {
+                            MoveFileExW(
+                                tmp_wide.as_ptr(),
+                                wide.as_ptr(),
+                                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+                            )
+                        } == 0
+                        {
+                            let move_code = unsafe { GetLastError() };
+                            unsafe {
+                                let _ = DeleteFileW(tmp_wide.as_ptr());
+                            }
+                            return Err(win32_err("write-failed", "MoveFileExW", move_code));
+                        }
+                    }
+                    Err(code) => {
+                        mark_handle_for_delete(tmp_raw);
+                        return Err(win32_err(
+                            "write-failed",
+                            "SetFileInformationByHandle(FileRenameInfoEx)",
+                            code,
+                        ));
+                    }
+                }
+                return Ok(HarnessSecureWriteResult {
+                    final_path,
+                    sha256: sha256_hex(&request.content),
+                    previous_sha256: Some(existing_sha),
+                    bytes_written: request.content.len() as u64,
+                    created: false,
+                    snapshot_written,
+                });
             }
             // Rewind the exact verified handle, overwrite, truncate, and flush.
             if unsafe { SetFilePointerEx(raw, 0, std::ptr::null_mut(), FILE_BEGIN) } == 0 {
@@ -1561,7 +1831,11 @@ pub fn secure_write_file(
             });
         }
 
-        let open_code = unsafe { GetLastError() };
+        let open_code = if initial_open_code != 0 {
+            initial_open_code
+        } else {
+            unsafe { GetLastError() }
+        };
         if open_code != ERROR_FILE_NOT_FOUND && open_code != ERROR_PATH_NOT_FOUND {
             return Err(win32_err(
                 "write-failed",
@@ -1613,7 +1887,7 @@ pub fn secure_write_file(
     let owned = unsafe { OwnedHandle::from_raw_handle(new_handle.cast()) };
     let raw = owned.as_raw_handle().cast();
     let (final_path, _canonical_rel, _info) =
-        match verify_open_file_handle(raw, &canonical_root, &segments, false) {
+        match verify_open_file_handle(raw, &canonical_root, &segments, false, true) {
             Ok(v) => v,
             Err(err) => {
                 let disp = FILE_DISPOSITION_INFO { DeleteFile: true };
@@ -1677,7 +1951,7 @@ pub fn secure_delete_file(
     let owned = unsafe { OwnedHandle::from_raw_handle(handle.cast()) };
     let raw = owned.as_raw_handle().cast();
     let (final_path, _canonical_rel, _info) =
-        verify_open_file_handle(raw, &canonical_root, &segments, false)?;
+        verify_open_file_handle(raw, &canonical_root, &segments, false, false)?;
     let existing_bytes = read_all_from_handle(raw, 64 * 1024 * 1024)?;
     let existing_sha = sha256_hex(&existing_bytes);
 
@@ -1747,13 +2021,18 @@ mod tests {
         let pins = pin_parent_directories(&canonical, &["project".to_owned()], false).unwrap();
         let renamed = root.as_path().join("archive");
         assert!(std::fs::rename(&folder, &renamed).is_err());
-        let entries = list_workspace_directory(root.as_path(), "project").unwrap();
-        assert_eq!(entries.len(), 1);
+        let mut entries = list_workspace_directory(root.as_path(), "project").unwrap();
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(entries.len(), 2);
         assert_eq!(
             (&entries[0].0, entries[0].1, entries[0].2),
+            (&"alias.txt".to_owned(), false, 12)
+        );
+        assert_eq!(
+            (&entries[1].0, entries[1].1, entries[1].2),
             (&"one.txt".to_owned(), false, 12)
         );
-        assert!(entries[0].3 > 0);
+        assert!(entries[1].3 > 0);
         let preview = secure_read_range(root.as_path(), "project/one.txt", 5, Some(6)).unwrap();
         assert_eq!(preview.content, b"objec");
         assert_eq!(preview.size_bytes, 12);
@@ -1763,7 +2042,8 @@ mod tests {
     }
 
     #[test]
-    fn hardlink_inside_workspace_pointing_outside_is_rejected_by_handle_check() {
+    fn hardlink_inside_workspace_reads_freely_and_breaks_on_write_without_mutating_external_target()
+    {
         let workspace = unique_temp_dir("ws");
         let outside = unique_temp_dir("out");
         let outside_file = outside.join("secret.txt");
@@ -1771,22 +2051,63 @@ mod tests {
         let hardlink = workspace.join("linked.txt");
         std::fs::hard_link(&outside_file, &hardlink).unwrap();
 
-        let err = secure_read_file(&workspace, "linked.txt", 1024).unwrap_err();
-        assert_eq!(err.reason_code(), "hardlink-rejected");
+        let read = secure_read_file(&workspace, "linked.txt", 1024).unwrap();
+        assert_eq!(read.content, b"TOP_SECRET");
+        assert_eq!(read.n_number_of_links, 2);
 
-        let write_err = secure_write_file(HarnessSecureWriteRequest {
+        let written = secure_write_file(HarnessSecureWriteRequest {
             workspace_root: workspace.to_string_lossy().into_owned(),
             relative_path: "linked.txt".to_string(),
             content: b"OVERWRITTEN".to_vec(),
-            precondition_sha256: None,
+            precondition_sha256: Some(read.sha256.clone()),
             allow_create: false,
             must_not_exist: false,
             snapshot_path: None,
             snapshot_root: None,
         })
-        .unwrap_err();
-        assert_eq!(write_err.reason_code(), "hardlink-rejected");
+        .unwrap();
+        assert!(!written.created);
+        assert_eq!(written.sha256, sha256_hex(b"OVERWRITTEN"));
         assert_eq!(std::fs::read(&outside_file).unwrap(), b"TOP_SECRET");
+        let after_read = secure_read_file(&workspace, "linked.txt", 1024).unwrap();
+        assert_eq!(after_read.content, b"OVERWRITTEN");
+        assert_eq!(after_read.n_number_of_links, 1);
+
+        // Also verify read-only hardlinked store file (FILE_ATTRIBUTE_READONLY, e.g. pnpm/Cargo)
+        // performs break-on-write cleanly without mutating the external file's content OR attributes!
+        let ro_outside = outside.join("ro-store.txt");
+        std::fs::write(&ro_outside, b"READONLY_STORE_V1").unwrap();
+        let mut ro_perms = std::fs::metadata(&ro_outside).unwrap().permissions();
+        ro_perms.set_readonly(true);
+        std::fs::set_permissions(&ro_outside, ro_perms).unwrap();
+        let ro_hardlink = workspace.join("ro-linked.txt");
+        std::fs::hard_link(&ro_outside, &ro_hardlink).unwrap();
+
+        let ro_read = secure_read_file(&workspace, "ro-linked.txt", 1024).unwrap();
+        assert_eq!(ro_read.content, b"READONLY_STORE_V1");
+        assert_eq!(ro_read.n_number_of_links, 2);
+
+        let ro_written = secure_write_file(HarnessSecureWriteRequest {
+            workspace_root: workspace.to_string_lossy().into_owned(),
+            relative_path: "ro-linked.txt".to_string(),
+            content: b"WORKSPACE_WRITABLE_V2".to_vec(),
+            precondition_sha256: Some(ro_read.sha256.clone()),
+            allow_create: false,
+            must_not_exist: false,
+            snapshot_path: None,
+            snapshot_root: None,
+        })
+        .unwrap();
+        assert!(!ro_written.created);
+        assert_eq!(std::fs::read(&ro_outside).unwrap(), b"READONLY_STORE_V1");
+        assert!(std::fs::metadata(&ro_outside).unwrap().permissions().readonly());
+        let ro_after = secure_read_file(&workspace, "ro-linked.txt", 1024).unwrap();
+        assert_eq!(ro_after.content, b"WORKSPACE_WRITABLE_V2");
+        assert_eq!(ro_after.n_number_of_links, 1);
+
+        let mut rw_perms = std::fs::metadata(&ro_outside).unwrap().permissions();
+        rw_perms.set_readonly(false);
+        let _ = std::fs::set_permissions(&ro_outside, rw_perms);
 
         let _ = std::fs::remove_dir_all(&workspace);
         let _ = std::fs::remove_dir_all(&outside);

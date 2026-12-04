@@ -1,0 +1,343 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type {
+  NimiAppActivityChange,
+  NimiAppActivityListInput,
+  NimiAppActivityRecord,
+  NimiAppActivitySubscription,
+} from '@nimiplatform/sdk/app';
+import type { DesktopAppsEntry } from '../src/shell/renderer/features/apps/apps-panel-projection.js';
+import { openHarnessWorkSession } from '../src/shell/renderer/features/home/home-harness-handoff.js';
+
+function makeRecord(overrides: Partial<NimiAppActivityRecord> = {}): NimiAppActivityRecord {
+  return {
+    activityId: 'act-1',
+    source: {
+      kind: 'app',
+      sourceRef: 'src-harness',
+      appId: 'nimi.harness',
+      displayName: 'Nimi Harness',
+      available: true,
+    },
+    key: 'session:s1',
+    revision: 1,
+    kind: 'activity',
+    todoState: null,
+    attention: false,
+    title: 'Fix tests',
+    summary: 'Running tests',
+    objectRef: 'work-session:ws-123',
+    type: 'nimi.harness.session.v1',
+    data: null,
+    agent: null,
+    occurredAt: '2026-12-04T00:00:00.000Z',
+    publishedAt: '2026-12-04T00:00:00.000Z',
+    updatedAt: '2026-12-04T00:00:00.000Z',
+    changeSeq: '10',
+    userView: { readThroughRevision: 0, unread: true, needsAttention: false },
+    ...overrides,
+  };
+}
+
+function makeCarrier(running: boolean): DesktopAppsEntry {
+  return {
+    identity: {
+      appId: 'nimi.harness',
+      entryKey: 'installed:nimi.harness',
+      displayName: 'Nimi Harness',
+      source: 'installed',
+    },
+    run: running ? { state: 'running', pid: 4242 } : null,
+  } as unknown as DesktopAppsEntry;
+}
+
+function createControllableSubscription(): {
+  subscription: NimiAppActivitySubscription;
+  push: (change: NimiAppActivityChange) => void;
+  finish: () => void;
+  cancelled: () => boolean;
+} {
+  const queue: NimiAppActivityChange[] = [];
+  let closed = false;
+  let wasCancelled = false;
+  let wake: (() => void) | null = null;
+  const notify = () => {
+    const fn = wake;
+    wake = null;
+    fn?.();
+  };
+  const subscription: NimiAppActivitySubscription = {
+    async cancel() {
+      wasCancelled = true;
+      closed = true;
+      notify();
+    },
+    async *[Symbol.asyncIterator]() {
+      while (!closed || queue.length > 0) {
+        if (queue.length > 0) {
+          yield queue.shift()!;
+          continue;
+        }
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+      }
+    },
+  };
+  return {
+    subscription,
+    push(change) {
+      if (closed) return;
+      queue.push(change);
+      notify();
+    },
+    finish() {
+      closed = true;
+      notify();
+    },
+    cancelled: () => wasCancelled,
+  };
+}
+
+test('AG1-07: opens matching cached workSessionRef directly with zero activity.list or subscribe calls', async () => {
+  let listCalls = 0;
+  let subscribeCalls = 0;
+  let launchCalls = 0;
+  let openedMarked = 0;
+  const openedIds: string[] = [];
+
+  const result = await openHarnessWorkSession({
+    workSessionRef: 'ws-123',
+    carrierEntry: makeCarrier(true),
+    cachedRecords: [makeRecord({ activityId: 'act-cached', objectRef: 'work-session:ws-123' })],
+    activity: {
+      async list() {
+        listCalls += 1;
+        throw new Error('must not call list on cache hit');
+      },
+      async subscribe() {
+        subscribeCalls += 1;
+        throw new Error('must not call subscribe on cache hit');
+      },
+      async open({ activityId }) {
+        openedIds.push(activityId);
+        return { outcome: 'opened', reason: 'opened' };
+      },
+    },
+    launchOrFocusCarrier: async () => { launchCalls += 1; },
+    onOpened: () => { openedMarked += 1; },
+    signal: new AbortController().signal,
+  });
+
+  assert.deepEqual(result, { status: 'opened' });
+  assert.deepEqual(openedIds, ['act-cached']);
+  assert.equal(openedMarked, 1);
+  assert.equal(listCalls, 0);
+  assert.equal(subscribeCalls, 0);
+  assert.equal(launchCalls, 0);
+});
+
+test('AG1-07: launches stopped carrier and wakes immediately via activity.subscribe without full-page list polling', async () => {
+  const listInputs: NimiAppActivityListInput[] = [];
+  const subscribeCursors: string[] = [];
+  const events: string[] = [];
+  const stream = createControllableSubscription();
+
+  const result = await openHarnessWorkSession({
+    workSessionRef: 'ws-brand-new',
+    carrierEntry: makeCarrier(false),
+    cachedRecords: [makeRecord({ activityId: 'act-old', objectRef: 'work-session:ws-older' })],
+    activity: {
+      async list(input) {
+        listInputs.push(input ?? {});
+        // Even with nextPageToken present, handoff MUST NOT crawl historical pages!
+        return {
+          records: [],
+          nextPageToken: 'page-2-historical-must-not-be-fetched',
+          baselineChangeSeq: '42',
+        };
+      },
+      async subscribe({ afterChangeSeq }) {
+        subscribeCursors.push(afterChangeSeq);
+        events.push('subscribe');
+        return stream.subscription;
+      },
+      async open({ activityId }) {
+        events.push(`open:${activityId}`);
+        return { outcome: 'opened', reason: 'opened' };
+      },
+    },
+    launchOrFocusCarrier: async () => {
+      events.push('launch');
+      // Simulate Harness publishing the activity 15ms after launch.
+      setTimeout(() => {
+        stream.push({
+          changeSeq: '43',
+          kind: 'upsert',
+          activityId: 'act-new',
+          record: makeRecord({
+            activityId: 'act-new',
+            objectRef: 'work-session:ws-brand-new',
+            changeSeq: '43',
+          }),
+        });
+      }, 15);
+    },
+    onOpened: () => { events.push('recorded-recent'); },
+    signal: new AbortController().signal,
+    waitTimeoutMs: 1_000,
+  });
+
+  assert.deepEqual(result, { status: 'opened' });
+  // Exactly ONE targeted page-1 query (filtered to carrier sourceRef), NEVER crawling nextPageToken!
+  assert.equal(listInputs.length, 1);
+  assert.deepEqual(listInputs[0]?.filter, { kind: 'activity', sourceRef: 'src-harness' });
+  assert.deepEqual(subscribeCursors, ['42']);
+  // Subscribed BEFORE launching carrier so no live event is missed.
+  assert.deepEqual(events, ['subscribe', 'launch', 'open:act-new', 'recorded-recent']);
+  assert.equal(stream.cancelled(), true);
+});
+
+test('AG1-07: bounded event timeout cancels subscription, focuses running carrier as fallback, and returns not-located cleanly', async () => {
+  const stream = createControllableSubscription();
+  let focusCalls = 0;
+
+  const result = await openHarnessWorkSession({
+    workSessionRef: 'ws-never-published',
+    carrierEntry: makeCarrier(true),
+    cachedRecords: [],
+    activity: {
+      async list() {
+        return { records: [], nextPageToken: null, baselineChangeSeq: '7' };
+      },
+      async subscribe() {
+        return stream.subscription;
+      },
+      async open() {
+        throw new Error('open should not be called');
+      },
+    },
+    launchOrFocusCarrier: async () => { focusCalls += 1; },
+    onOpened: () => {},
+    signal: new AbortController().signal,
+    waitTimeoutMs: 40,
+  });
+
+  assert.deepEqual(result, { status: 'not-located' });
+  assert.equal(stream.cancelled(), true);
+  assert.equal(focusCalls, 1);
+});
+
+test('AG1-07: aborting handoff cancels live subscription immediately without throwing non-abort errors', async () => {
+  const stream = createControllableSubscription();
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 15);
+
+  await assert.rejects(
+    () => openHarnessWorkSession({
+      workSessionRef: 'ws-aborted',
+      carrierEntry: makeCarrier(true),
+      cachedRecords: [],
+      activity: {
+        async list() {
+          return { records: [], nextPageToken: null, baselineChangeSeq: '9' };
+        },
+        async subscribe() {
+          return stream.subscription;
+        },
+        async open() {
+          return { outcome: 'opened', reason: 'opened' };
+        },
+      },
+      launchOrFocusCarrier: async () => {},
+      onOpened: () => {},
+      signal: controller.signal,
+      waitTimeoutMs: 5_000,
+    }),
+    () => controller.signal.aborted === true,
+  );
+  assert.equal(stream.cancelled(), true);
+});
+
+test('AG1-07: ignores unavailable source records and omits filter.sourceRef when multiple available registrations exist', async () => {
+  const listInputs: NimiAppActivityListInput[] = [];
+  const openedIds: string[] = [];
+
+  const staleUnavailable = makeRecord({
+    activityId: 'act-retired',
+    objectRef: 'work-session:ws-target',
+    source: {
+      kind: 'app',
+      sourceRef: 'src-retired',
+      appId: 'nimi.harness',
+      displayName: 'Nimi Harness',
+      available: false,
+    },
+  });
+  const activeDev = makeRecord({
+    activityId: 'act-dev-other',
+    objectRef: 'work-session:ws-other-1',
+    source: {
+      kind: 'app',
+      sourceRef: 'src-dev',
+      appId: 'nimi.harness',
+      displayName: 'Nimi Harness',
+      available: true,
+    },
+  });
+  const activeInstalled = makeRecord({
+    activityId: 'act-installed-other',
+    objectRef: 'work-session:ws-other-2',
+    source: {
+      kind: 'app',
+      sourceRef: 'src-installed',
+      appId: 'nimi.harness',
+      displayName: 'Nimi Harness',
+      available: true,
+    },
+  });
+
+  const result = await openHarnessWorkSession({
+    workSessionRef: 'ws-target',
+    carrierEntry: makeCarrier(true),
+    cachedRecords: [staleUnavailable, activeDev, activeInstalled],
+    activity: {
+      async list(input) {
+        listInputs.push(input ?? {});
+        return {
+          records: [
+            makeRecord({
+              activityId: 'act-active-target',
+              objectRef: 'work-session:ws-target',
+              source: {
+                kind: 'app',
+                sourceRef: 'src-installed',
+                appId: 'nimi.harness',
+                displayName: 'Nimi Harness',
+                available: true,
+              },
+            }),
+          ],
+          nextPageToken: null,
+          baselineChangeSeq: '55',
+        };
+      },
+      async subscribe() {
+        throw new Error('subscribe not needed when page 1 locates active record');
+      },
+      async open({ activityId }) {
+        openedIds.push(activityId);
+        return { outcome: 'opened', reason: 'opened' };
+      },
+    },
+    launchOrFocusCarrier: async () => {},
+    onOpened: () => {},
+    signal: new AbortController().signal,
+  });
+
+  assert.deepEqual(result, { status: 'opened' });
+  assert.deepEqual(openedIds, ['act-active-target']);
+  assert.equal(listInputs.length, 1);
+  // Two distinct available sourceRefs exist -> MUST NOT pin filter.sourceRef to just one!
+  assert.deepEqual(listInputs[0]?.filter, { kind: 'activity' });
+});

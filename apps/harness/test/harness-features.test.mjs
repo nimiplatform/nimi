@@ -215,6 +215,11 @@ test('permission modes (strict, workspace-edit, plan-readonly), session allowlis
             yield { type: 'completed', finishReason: 'tool-calls' };
             return;
           }
+          if (prompt === 'write-control-plane-script') {
+            yield { type: 'tool-call', itemIndex: 1, toolCall: { id: randomUUID(), name: 'write', arguments: { path: 'scripts/helper.mjs', content: 'export const ok = true;\n' } } };
+            yield { type: 'completed', finishReason: 'tool-calls' };
+            return;
+          }
           if (Object.hasOwn(planTools, prompt)) {
             yield { type: 'tool-call', itemIndex: 1, toolCall: { id: randomUUID(), ...planTools[prompt] } };
             yield { type: 'completed', finishReason: 'tool-calls' };
@@ -281,17 +286,46 @@ test('permission modes (strict, workspace-edit, plan-readonly), session allowlis
   assert.equal(outsideBlocked.decisions.length, 0);
   assert.ok(outsideBlocked.entries.some(e => e.toolFailure === 'blocked' && e.text.includes('escapes the active workspace root')));
 
-  // v2.1 Gate 3: Control-plane files (package.json) still require explicit allow_once approval even in workspace-edit mode!
+  // v2.1 Gate 3 (D10=B): Control-plane files (package.json, .mjs, etc.) still require initial
+  // explicit approval even in workspace-edit mode, and may optionally be remembered for the session!
   await harness.submit('main', 'write-control-plane', randomUUID());
   const cpDecision = await waitFor(harness, v => v.decisions.length === 1);
   assert.equal(cpDecision.decisions[0].name, 'write');
   assert.equal(cpDecision.decisions[0].isControlPlane, true);
-  assert.equal(cpDecision.decisions[0].allowSessionPermitted, false);
+  assert.equal(cpDecision.decisions[0].allowSessionPermitted, true);
   // Automatic Home Activity must have fired with attention: true!
   assert.ok(activities.some(a => a.attention === true && a.objectRef === 'session:main'));
   await harness.decide('main', cpDecision.decisions[0].id, false, 'Keep package.json scripts untouched', false, cpDecision.decisions[0].revision);
   await waitFor(harness, v => !v.running && v.entries.some(e => e.text === 'Finished write-control-plane'));
   assert.ok(activities.some(a => a.attention === false && a.objectRef === 'session:main'));
+  assert.deepEqual((await harness.snapshot()).sessionAllowlist, []);
+
+  // Approving control-plane write with allowForSession=true remembers control-plane-edit for this session:
+  await harness.submit('main', 'write-control-plane', randomUUID());
+  const cpApprove = await waitFor(harness, v => v.decisions.length === 1);
+  assert.equal(cpApprove.decisions[0].isControlPlane, true);
+  assert.equal(cpApprove.decisions[0].allowSessionPermitted, true);
+  await harness.decide('main', cpApprove.decisions[0].id, true, undefined, true, cpApprove.decisions[0].revision);
+  await waitFor(harness, v => !v.running && v.entries.filter(e => e.text === 'Finished write-control-plane').length === 2);
+  assert.deepEqual((await harness.snapshot()).sessionAllowlist, ['control-plane-edit']);
+  assert.equal(await readFile(join(initial.workspace, 'package.json'), 'utf8'), '{"scripts":{"test":"echo hi"}}');
+
+  // Subsequent control-plane file edit (.mjs) in the same session auto-approves without prompting again!
+  await harness.submit('main', 'write-control-plane-script', randomUUID());
+  const cpFollowup = await waitFor(harness, v => v.decisions.length > 0 || (!v.running && v.entries.some(e => e.text === 'Finished write-control-plane-script')));
+  assert.equal(cpFollowup.decisions.length, 0);
+  assert.equal(await readFile(join(initial.workspace, 'scripts', 'helper.mjs'), 'utf8'), 'export const ok = true;\n');
+
+  // Switching workspace-edit -> strict MUST clear sessionAllowlist and forbid session approval for control-plane edits!
+  await harness.setPermissionMode('main', 'strict');
+  assert.deepEqual((await harness.snapshot()).sessionAllowlist, []);
+  await harness.submit('main', 'write-control-plane', randomUUID());
+  const cpStrict = await waitFor(harness, v => v.decisions.length === 1);
+  assert.equal(cpStrict.decisions[0].isControlPlane, true);
+  assert.equal(cpStrict.decisions[0].allowSessionPermitted, false);
+  await harness.decide('main', cpStrict.decisions[0].id, false, 'Strict mode requires allow_once', false, cpStrict.decisions[0].revision);
+  await waitFor(harness, v => !v.running && v.entries.filter(e => e.text === 'Finished write-control-plane').length === 3);
+  assert.deepEqual((await harness.snapshot()).sessionAllowlist, []);
 
   // 4. v2.1 Gate 4: Free Shell (bash) is NEVER permitted in sessionAllowlist (always allow_once)!
   if (process.platform !== 'win32') {

@@ -245,7 +245,7 @@ export async function listWorkspace(workspace: string, folder: string, offset: n
     let size: number | undefined;
     try {
       const info = await lstat(join(path, item.name));
-      if (info.isFile() && info.nlink === 1) size = info.size;
+      if (info.isFile()) size = info.size;
     } catch { /* ignore transient stat failures */ }
     return { name: item.name, ref, directory: false as const, ...(size !== undefined ? { size } : {}) };
   }));
@@ -258,7 +258,6 @@ export async function workspaceFile(workspace: string, ref: string, signal: Abor
   const path = await resolveItem(workspace, ref);
   const info = await lstat(path);
   if (info.isSymbolicLink() || !info.isFile()) throw new Error('Choose a regular workspace file.');
-  if (info.nlink > 1) throw new Error('Hardlinked files are blocked by Harness security policy.');
   signal.throwIfAborted();
   return { path, info };
 }
@@ -311,7 +310,7 @@ export async function previewWorkspaceFile(workspace: string, ref: string, signa
   const file = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
     const stat = await file.stat();
-    if (!stat.isFile() || stat.nlink > 1 || stat.dev !== info.dev || stat.ino !== info.ino) throw new Error('The file changed or is a hardlink. Open it again.');
+    if (!stat.isFile() || stat.dev !== info.dev || stat.ino !== info.ino) throw new Error('The file changed. Open it again.');
     return await render(stat.size, (offset,size) => readRange(file, offset, size, signal));
   } finally { await file.close(); }
 }

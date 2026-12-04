@@ -39,9 +39,23 @@ async function checkDarwinWorkspace(addon) {
     const restored = await ok(write(await fs.readFile(snapshotPath, 'utf8'), { preconditionSha256: updated.sha256 }));
     assert.equal(restored.sha256, created.sha256);
     await fs.link(path.join(workspaceRoot, location.relativePath), path.join(base, 'extra-link'));
-    assert.equal((await addon.harnessSecureReadFile(location)).reasonCode, 'hardlink-rejected');
+    const hlRead = await ok(addon.harnessSecureReadFile(location));
+    assert.equal(hlRead.nNumberOfLinks, 2);
+    assert.equal(Buffer.from(hlRead.contentBase64, 'base64').toString(), 'before');
+    const bowWritten = await ok(write('broken-on-write', { preconditionSha256: hlRead.sha256 }));
+    assert.equal(await fs.readFile(path.join(base, 'extra-link'), 'utf8'), 'before');
+    const postBowRead = await ok(addon.harnessSecureReadFile(location));
+    assert.equal(postBowRead.nNumberOfLinks, 1);
+    assert.notEqual(postBowRead.objectId, hlRead.objectId);
+    assert.equal(Buffer.from(postBowRead.contentBase64, 'base64').toString(), 'broken-on-write');
+    await fs.symlink(path.join(base, 'extra-link'), path.join(workspaceRoot, 'nested/escape-symlink'));
+    assert.equal(
+      (await addon.harnessSecureReadFile({ workspaceRoot, relativePath: 'nested/escape-symlink' })).reasonCode,
+      'reparse-point-rejected',
+    );
+    await fs.unlink(path.join(workspaceRoot, 'nested/escape-symlink'));
     await fs.unlink(path.join(base, 'extra-link'));
-    await ok(addon.harnessSecureDeleteFile({ ...location, snapshotRoot, preconditionSha256: restored.sha256 }));
+    await ok(addon.harnessSecureDeleteFile({ ...location, snapshotRoot, preconditionSha256: bowWritten.sha256 }));
     assert.deepEqual(await fs.readdir(path.join(workspaceRoot, 'nested')), []);
     assert.deepEqual(await fs.readdir(snapshotRoot), ['before']);
     console.log('Darwin workspace alias/canonical identity, range, hardlink, snapshot, conflicts, delete and custody cleanup passed');

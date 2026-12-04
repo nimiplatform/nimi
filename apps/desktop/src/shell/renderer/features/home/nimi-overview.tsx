@@ -66,6 +66,7 @@ import { createDesktopAppsLiveBridge } from '../apps/apps-live-bridge.js';
 import { installedLaunchFailureMessage } from '../apps/apps-panel-controller.js';
 import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
 import { focusRunningDesktopApp } from './home-active-work-card.js';
+import { openHarnessWorkSession } from './home-harness-handoff.js';
 
 const PC_BODY_CAPABILITY_DOMAIN = 'agent.body.pc';
 
@@ -139,7 +140,7 @@ export function NimiOverview() {
   const i18n = useDesktopI18nResource();
   const sdk = useDesktopRendererSdk();
   const commands = useDesktopRendererCommands();
-  const { hostContext } = useSystemEntry();
+  const { hostContext, appActivity } = useSystemEntry();
   const ai = useSystemEntryAI();
   const focusGeneration = hostContext?.state === 'ready' ? hostContext.generation : null;
 
@@ -436,39 +437,23 @@ export function NimiOverview() {
     };
 
     void (async () => {
-      // Zero-privilege Fork C deep-link: if a specific workSessionRef was requested, try
-      // opening its published App Activity record first so Runtime focuses/launches the owning
-      // PC Body App and delivers the exact work-session target to it.
+      // Zero-privilege Fork C deep-link: if a specific workSessionRef was requested, resolve
+      // its published App Activity record via Home's live projection + single targeted lookup
+      // + event-driven subscription (no full-page historical scan or polling timers).
       if (trimmedRef) {
         try {
           if (!carrierEntry) throw new Error(t('Apps.actionFailed'));
-          const activity = sdk.appProduct().activity;
-          const locate = async () => {
-            let pageToken: string | undefined;
-            do {
-              const page = await activity.list({ pageSize: 100, pageToken });
-              controller.signal.throwIfAborted();
-              const record = page.records.find(item => (
-                (item.objectRef === 'work-session:' + trimmedRef || item.objectRef === trimmedRef)
-                && item.source.appId === carrierEntry.identity.appId
-              ));
-              if (record) {
-                const result = await activity.open({ activityId: record.activityId });
-                if (result.outcome !== 'opened') throw new Error(t('Apps.actionFailed'));
-                recordHomeRecentAppOpen(messagesAccountKey, carrierEntry.identity.appId);
-                return true;
-              }
-              pageToken = page.nextPageToken ?? undefined;
-            } while (pageToken);
-            return false;
-          };
-          if (await locate()) return;
-          if (carrierEntry.run?.state !== 'running') await launchOrFocusCarrier(carrierEntry);
-          for (const delay of [200, 500, 1000, 2000, 3000]) {
-            await new Promise(resolve => setTimeout(resolve, delay));
-            controller.signal.throwIfAborted();
-            if (await locate()) return;
-          }
+          const handoff = await openHarnessWorkSession({
+            workSessionRef: trimmedRef,
+            carrierEntry,
+            cachedRecords: [...appActivity.recent.records, ...appActivity.pending.records],
+            activity: sdk.appProduct().activity,
+            launchOrFocusCarrier,
+            onOpened: () => recordHomeRecentAppOpen(messagesAccountKey, carrierEntry.identity.appId),
+            signal: controller.signal,
+          });
+          if (handoff.status === 'opened') return;
+          if (handoff.status === 'open-failed') throw new Error(t('Apps.actionFailed'));
           throw new Error(t('runtimeConfig.overview.omni.sessionNotLocated'));
         } catch (error) {
           if (controller.signal.aborted) return;

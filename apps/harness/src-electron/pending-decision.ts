@@ -40,8 +40,17 @@ const PC_ONLY_OUTBOUND_TOOLS = new Set([
   'web_fetch',
 ]);
 
-export function canAllowToolForSession(mode: string | undefined, tool: string, controlPlane: boolean, freeShell: boolean): boolean {
-  return mode === 'workspace-edit' && !controlPlane && !freeShell && !PC_ONLY_OUTBOUND_TOOLS.has(tool);
+export const CONTROL_PLANE_SESSION_ALLOWLIST_KEY = 'control-plane-edit';
+
+export function sessionAllowlistKeyForTool(tool: string, controlPlane: boolean): string {
+  return controlPlane && (tool === 'write' || tool === 'edit')
+    ? CONTROL_PLANE_SESSION_ALLOWLIST_KEY
+    : tool;
+}
+
+export function canAllowToolForSession(mode: string | undefined, tool: string, _controlPlane: boolean, freeShell: boolean): boolean {
+  if (freeShell || PC_ONLY_OUTBOUND_TOOLS.has(tool)) return false;
+  return mode === 'workspace-edit';
 }
 
 function buildDecisionMetadata(

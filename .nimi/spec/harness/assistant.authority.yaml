@@ -24,7 +24,7 @@ units:
     modality: must
     statement: SecureWorkspaceExecutionEnv and the protected-local Rust helpers enforce process containment, handle and path validation, workspace control-file and secret protection, developer shell approval, atomic approval revisions, recoverable workspace writes and bounded isolated workers. Package the native helpers in asarUnpack with the matching Electron ABI.
     condition: Whenever Harness resolves paths, reads/searches/modifies workspace files, executes shell commands, or processes local or remote approvals.
-    failure: Deny policy violations, path escapes, hard-link/symlink escapes, sensitive file reads, stale CAS revisions, or Job Object assignment failures before executing any file or process side effect.
+    failure: Deny policy violations, path escapes, symlink escapes, external hard-link mutations, sensitive file reads, stale CAS revisions, or Job Object assignment failures before executing any file or process side effect.
     relations:
       - type: applies_to
         target: definition.nimi.harness.assistant.core-app
@@ -52,7 +52,7 @@ units:
     kind: rule
     title: Validate the actual workspace file handle
     modality: must
-    statement: Use CreateFileW and GetFinalPathNameByHandleW for NTFS handle-level validation. Require nNumberOfLinks == 1 and enforce precondition_sha256. Reject paths with a leading @, file://, the Windows extended path prefix, ADS colons or trailing dots or spaces.
+    statement: Use CreateFileW and GetFinalPathNameByHandleW for NTFS handle-level validation and enforce precondition_sha256. Allow reading workspace files with multiple hard links inside the validated workspace root, and perform break-on-write via a sibling temporary file and atomic replace when writing to an existing hardlinked file so external link targets are never mutated. Reject symlinks or reparse points and paths with a leading @, file://, the Windows extended path prefix, ADS colons or trailing dots or spaces.
     condition: When resolving a workspace path or operating on an NTFS file.
     failure: Reject a path, link, final handle or content precondition that crosses the validated workspace boundary before the side effect.
     relations:
@@ -62,7 +62,7 @@ units:
     kind: rule
     title: Protect workspace control files and secrets
     modality: must
-    statement: Apply case-folded control-file checks and require allow_once for .git/**, .github/**, package.json scripts, test and build configs, Makefile, scripts, conftest.py and build.rs. Permit only safe git flags. Use the shared isSensitivePath() decision to deny .env* and keys across read, write, edit, grep and glob.
+    statement: Apply case-folded control-file checks and require initial explicit approval (optionally remembered for the current session) for .git/**, .github/**, package.json scripts, test and build configs, Makefile, scripts, conftest.py and build.rs. In non-developer workspaces, block mutating git subcommands and dangerous config, hook, exec, or external-path git flags while permitting read-only git inspection. Use the shared isSensitivePath() decision to deny .env* and keys across read, write, edit, grep and glob.
     condition: When a workspace tool resolves a control file, command flag or sensitive path.
     failure: Deny sensitive access or an unapproved control-file action before operating on it.
     relations:
@@ -72,7 +72,7 @@ units:
     kind: rule
     title: Constrain and disclose free shell execution
     modality: must
-    statement: Offer free Shell only in explicit developer workspaces. Each invocation requires allow_once, inheritEnv=false and a minimal environment allowlist. Its approval card highlights recently AI-modified scripts and tests. Redact high-entropy or credential .env* canary values from stdout and stderr as [REDACTED_WORKSPACE_SECRET]. This release makes no OS AppContainer guarantee.
+    statement: Offer free Shell only in explicit developer workspaces. Each invocation requires allow_once and inherits the user shell toolchain environment while stripping denylisted Nimi internal and credential environment variables. Its approval card highlights recently AI-modified scripts and tests. Scan only the workspace root and bounded working-directory ancestry for .env* canary values and redact high-entropy or explicit secret, token, key, or password values of at least 16 characters from stdout and stderr as [REDACTED_WORKSPACE_SECRET]. This release makes no OS AppContainer guarantee.
     condition: When Harness presents, runs or reports a free Shell request.
     failure: Refuse a shell request outside its workspace or approval boundary and withhold unredacted output.
     relations:

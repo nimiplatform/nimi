@@ -18,7 +18,7 @@ import { integrationTools, listGrantedIntegrations, lookupIntegrationOperation }
 import { searchTools } from './search-tools.js';
 import { transcriptionTools } from './transcribe.js';
 import { progressText, textPreview } from './text-preview.js';
-import { canAllowToolForSession, readPendingDecision, sanitizeDecisionArgsForDisplay, type PendingDecision } from './pending-decision.js';
+import { canAllowToolForSession, readPendingDecision, sanitizeDecisionArgsForDisplay, sessionAllowlistKeyForTool, type PendingDecision } from './pending-decision.js';
 import { needsCompaction } from './request-budget.js';
 import { HomeHistory, parseHomeHandoff } from './home-handoff.js';
 import { hashOutboxPayload, openDurableFullStorage, OutboxReceiptsDoc } from './durable-sqlite.js';
@@ -308,15 +308,19 @@ function createApprovalsExtension(options: {
           return { block: `Blocked by Plan Read-Only mode: "${call.name}" modifies files, runs commands, or accesses external networks. Switch permission mode to allow changes.` };
         }
 
-        // Gate 3: Control-plane files NEVER auto-approve under workspace-edit or sessionAllowlist.
+        // Gate 3: Control-plane files require initial user approval even under workspace-edit,
+        // but once explicitly approved for the session they are remembered in sessionAllowlist.
         const autoApprovedByWorkspaceEdit = mode === 'workspace-edit'
           && !isControlPlane
           && (call.name === 'write' || call.name === 'edit')
           && typeof targetPath === 'string'
           && await isInsideWorkspace(options.getWorkspace(), targetPath);
 
-        // Gate 4: Free Shell & control-plane files ALWAYS require explicit allow_once (never sessionAllowlist).
-        const autoApprovedBySession = canAllowToolForSession(mode, call.name, isControlPlane, isFreeShell) && options.sessionAllowlist.has(call.name);
+        // Gate 4: Free Shell ALWAYS requires explicit allow_once (never sessionAllowlist).
+        const allowlistKey = sessionAllowlistKeyForTool(call.name, isControlPlane);
+        const autoApprovedBySession = canAllowToolForSession(mode, call.name, isControlPlane, isFreeShell)
+          && options.sessionAllowlist.has(allowlistKey)
+          && (!isControlPlane || (typeof targetPath === 'string' && await isInsideWorkspace(options.getWorkspace(), targetPath)));
 
         if (!autoApprovedByWorkspaceEdit && !autoApprovedBySession) {
           const answer = await api.readSignal(decision, 'decision', ctx);
@@ -2200,6 +2204,9 @@ async function openSession(opts: OpenSessionOptions) {
       },
       setPermissionMode(mode: PermissionMode) {
         currentPermissionMode = mode;
+        if (mode !== 'workspace-edit') {
+          sessionAllowlist.clear();
+        }
       },
       setReasoningEffort(effort: string | undefined) {
         currentReasoningEffort = effort;
@@ -2213,6 +2220,9 @@ async function openSession(opts: OpenSessionOptions) {
           }
           await configure(tx, conversation.id, { cwd: nextWorkspace });
         }, context);
+        if (resolve(currentWorkspace) !== resolve(nextWorkspace) || explicitDevWorkspace !== isExplicitDev) {
+          sessionAllowlist.clear();
+        }
         currentWorkspace = nextWorkspace;
         explicitDevWorkspace = isExplicitDev;
         secureEnv = buildSecureEnv(currentWorkspace, explicitDevWorkspace);
@@ -2647,7 +2657,7 @@ async function openSession(opts: OpenSessionOptions) {
             return 'expired' as const;
           }
           if (allow && allowForSession && pending.allowSessionPermitted) {
-            allowedToolForSession = pending.tool;
+            allowedToolForSession = sessionAllowlistKeyForTool(pending.tool, pending.isControlPlane);
           }
           signal.throwIfAborted();
           return tx.signal(id as TaskId, decision, 'decision', trimmedFeedback ? { allow, feedback: trimmedFeedback } : { allow });

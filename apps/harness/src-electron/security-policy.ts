@@ -1,16 +1,17 @@
 // Shared PC Body security policy enforcing Plan Packet v2.1 Gates 2, 3, 4, and 5:
 //   - Strict path normalization rejecting @, file://, \\?\, NTFS ADS, Bidi, trailing dots/spaces (pre-trim)
 //   - Shared isSensitivePath() across read, write, edit, delete, grep, glob, and workspace-files
-//   - Case-folded control-plane file wall (at any depth, normalized against workspaceRoot) forcing allow_once
-//   - Free Shell minimal environment allowlist + recursive .env* secret canary extraction & streaming redaction
+//   - Case-folded control-plane file wall (at any depth, normalized against workspaceRoot) requiring initial approval
+//   - Free Shell toolchain environment inheritance + explicit secret denylist + bounded workspace/cwd .env* canary redaction
 // @nimi-authority: rule.nimi.harness.assistant.security-gates
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { lstat, readdir, readFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 const BIDI_CONTROL_RE = /[\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/gu;
 const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/u;
 
-const SENSITIVE_KEY_NAME_RE = /(?:KEY|SECRET|TOKEN|PASS|PWD|AUTH|CRED|PRIVATE|DSN|COOKIE|JWT)/i;
+const EXPLICIT_CANARY_KEY_NAME_RE = /(?:SECRET|TOKEN|KEY|PASSWORD)/i;
+const MIN_CANARY_SECRET_LENGTH = 16;
 const BENIGN_ENV_LITERALS = new Set([
   'true', 'false', 'yes', 'no', 'on', 'off', 'null', 'none', 'undefined',
   'development', 'production', 'staging', 'test', 'testing', 'local',
@@ -18,10 +19,52 @@ const BENIGN_ENV_LITERALS = new Set([
   'info', 'debug', 'warn', 'warning', 'error', 'trace', 'silent',
 ]);
 
-const CANARY_IGNORED_DIRS = new Set(['.git', 'node_modules', 'dist', '.next', 'target', 'build']);
-const MAX_CANARY_WALK_DEPTH = 4;
-const MAX_CANARY_WALK_DIRS = 500;
+const MAX_CANARY_ANCESTRY_DEPTH = 16;
 const MAX_CANARY_ENV_FILE_BYTES = 512 * 1024;
+
+const DENIED_SHELL_ENV_EXACT = new Set([
+  'ELECTRON_RUN_AS_NODE',
+  'ELECTRON_NO_ASAR',
+  'ELECTRON_ENABLE_LOGGING',
+  'ELECTRON_NO_ATTACH_CONSOLE',
+  'ELECTRON_ENABLE_STACK_DUMPING',
+  'ELECTRON_FORCE_IS_PACKAGED',
+  'ELECTRON_CRASHPAD_PIPE_NAME',
+  'NODE_CHANNEL_FD',
+  'NODE_CHANNEL_SERIALIZATION_MODE',
+  'PGPASSWORD',
+  'MYSQL_PWD',
+  'AWS_ACCESS_KEY_ID',
+  'AWS_SECRET_ACCESS_KEY',
+  'AWS_SESSION_TOKEN',
+  'AWS_SECURITY_TOKEN',
+  'GITHUB_TOKEN',
+  'GH_TOKEN',
+  'GITLAB_TOKEN',
+  'NPM_TOKEN',
+  'NODE_AUTH_TOKEN',
+  'PYPI_TOKEN',
+  'TWINE_PASSWORD',
+  'CARGO_REGISTRY_TOKEN',
+  'HF_TOKEN',
+  'HUGGING_FACE_HUB_TOKEN',
+  'OPENAI_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'GEMINI_API_KEY',
+  'GOOGLE_API_KEY',
+  'AZURE_OPENAI_API_KEY',
+  'DEEPSEEK_API_KEY',
+  'OPENROUTER_API_KEY',
+  'STRIPE_SECRET_KEY',
+  'STRIPE_API_KEY',
+  'SLACK_TOKEN',
+  'SLACK_BOT_TOKEN',
+  'DISCORD_TOKEN',
+  'TELEGRAM_BOT_TOKEN',
+  'GOOGLE_APPLICATION_CREDENTIALS',
+]);
+
+const DENIED_SHELL_ENV_SEGMENT_RE = /(?:^|_)(?:SECRET|TOKEN|PASSWORD|PASSWD|API_KEY|ACCESS_KEY|PRIVATE_KEY|SIGNING_KEY|CLIENT_SECRET|AUTH_TOKEN|BEARER_TOKEN|SESSION_KEY|SESSION_TOKEN|MASTER_KEY|ENCRYPTION_KEY|CREDENTIALS?)(?:$|_)/i;
 
 export function sanitizeBidi(text: string): string {
   return text.replace(BIDI_CONTROL_RE, '');
@@ -175,8 +218,9 @@ export function isSensitivePath(rawPath: string, workspaceRoot?: string): boolea
 
 /**
  * Gate 3: Windows case-folded control-plane file wall (checked at ANY depth and
- * normalized against workspaceRoot). Mutations targeting these files ALWAYS
- * require explicit allow_once approval, even under workspace-edit mode.
+ * normalized against workspaceRoot). Mutations targeting these files require
+ * initial explicit approval (and may be remembered for the current session),
+ * even under workspace-edit mode.
  */
 export function isControlPlanePath(rawPath: string, workspaceRoot?: string): boolean {
   const norm = normalizePosixForPolicy(rawPath, workspaceRoot);
@@ -224,37 +268,43 @@ export function safeGitArgs(args: readonly string[]): string[] {
     '-c', 'diff.external=',
     '-c', 'core.pager=cat',
     '-c', 'core.hooksPath=',
+    '-c', 'core.editor=false',
+    '-c', 'protocol.ext.allow=never',
+    '-c', 'credential.helper=',
     ...args,
   ];
 }
 
+export function isDeniedShellEnvKey(key: string): boolean {
+  const trimmed = key.trim();
+  if (!trimmed) return true;
+  const upper = trimmed.toUpperCase();
+  if (upper.startsWith('NIMI_')) return true;
+  if (DENIED_SHELL_ENV_EXACT.has(upper)) return true;
+  if (DENIED_SHELL_ENV_SEGMENT_RE.test(upper)) return true;
+  return false;
+}
+
 /**
- * Gate 4: Minimal environment allowlist for Free Shell execution (inheritEnv: false).
+ * Gate 4: Inherit user Shell toolchain environment (Windows profile/AppData/ProgramFiles,
+ * proxy vars, Go/Rust/Node/Python/SSH agent vars, etc.) while explicitly stripping Nimi
+ * internal runtime/session/host vars and well-known secret-bearing env vars.
  */
 export function buildMinimalShellEnv(sourceEnv: NodeJS.ProcessEnv = process.env): Record<string, string> {
-  const allowlist = process.platform === 'win32'
-    ? ['PATH', 'SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP', 'WINDIR']
-    : ['PATH', 'HOME', 'USER', 'TMPDIR', 'SHELL', 'TERM'];
   const out: Record<string, string> = {
     LANG: 'C.UTF-8',
     LC_ALL: 'C.UTF-8',
     NO_COLOR: '1',
   };
-  const sourceByUpper = new Map<string, string>();
-  for (const [k, v] of Object.entries(sourceEnv)) {
-    if (typeof v === 'string' && v.length > 0 && !sourceByUpper.has(k.toUpperCase())) {
-      sourceByUpper.set(k.toUpperCase(), v);
-    }
-  }
   const seenUpper = new Set<string>(Object.keys(out).map(k => k.toUpperCase()));
-  for (const key of allowlist) {
-    const upper = key.toUpperCase();
+  for (const [k, v] of Object.entries(sourceEnv)) {
+    if (typeof v !== 'string' || v.length === 0) continue;
+    if (!k || k.includes('=') || k.includes('\0') || v.includes('\0')) continue;
+    const upper = k.toUpperCase();
     if (seenUpper.has(upper)) continue;
-    const val = sourceByUpper.get(upper);
-    if (typeof val === 'string' && val.length > 0) {
-      out[key] = val;
-      seenUpper.add(upper);
-    }
+    if (isDeniedShellEnvKey(k)) continue;
+    out[k] = v;
+    seenUpper.add(upper);
   }
   return out;
 }
@@ -304,49 +354,66 @@ function parseEnvCanaryValue(rawVal: string): string {
   return (commentIdx >= 0 ? trimmed.slice(0, commentIdx) : trimmed).trim();
 }
 
+const BENIGN_PUBLIC_URL_RE = /^https?:\/\/[^@\s?]+$/i;
+
 function shouldTrackEnvCanary(key: string, val: string): boolean {
+  if (val.length < MIN_CANARY_SECRET_LENGTH) return false;
   const lower = val.toLowerCase();
   if (BENIGN_ENV_LITERALS.has(lower)) return false;
-  // Explicitly sensitive key names (e.g. API_KEY, PIN_SECRET, AUTH_TOKEN) are tracked
-  // even when short (4-7 chars) or numeric, before generic entropy/numeric heuristics run.
-  if (SENSITIVE_KEY_NAME_RE.test(key)) {
-    return val.length >= 4;
-  }
-  if (val.length < 8) return false;
   if (/^\d+$/.test(val)) return false;
-  if (val.length >= 16 && shannonEntropy(val) >= 3.2) return true;
+  if (EXPLICIT_CANARY_KEY_NAME_RE.test(key)) {
+    return true;
+  }
+  // Avoid false-redacting credential-free local/public URLs (e.g. APP_URL=http://localhost:3000)
+  // on generic non-secret keys; URLs with user:pass@ or ?query tokens are still evaluated.
+  if (BENIGN_PUBLIC_URL_RE.test(val)) return false;
+  if (shannonEntropy(val) >= 3.2) return true;
   return false;
 }
 
 /**
- * Gate 4 Layer 3: Walks workspace root and bounded subdirectories strictly in
- * memory right before executing an approved Free Shell command, extracting
- * high-risk/high-entropy `.env*` / `.envrc` secret values + Base64/URL-encoded variants.
- * The caller MUST wipe the returned array on process exit.
+ * Gate 4 Layer 3: Scans ONLY the workspace root and bounded cwd ancestry chain
+ * (workspaceRoot -> cwd) strictly in memory right before executing an approved
+ * Free Shell command, extracting high-entropy or explicit `*SECRET*`/`*TOKEN*`/
+ * `*KEY*`/`*PASSWORD*` `.env*` / `.envrc` values (>= 16 chars) plus Base64/URL
+ * variants. The caller MUST wipe the returned array on process exit.
  */
-export async function extractWorkspaceEnvCanarySecrets(workspaceRoot: string): Promise<string[]> {
+export async function extractWorkspaceEnvCanarySecrets(
+  workspaceRoot: string,
+  cwd?: string,
+): Promise<string[]> {
   const secrets = new Set<string>();
-  const queue: Array<{ dir: string; depth: number }> = [{ dir: resolve(workspaceRoot), depth: 0 }];
-  let visitedDirs = 0;
+  const root = resolve(workspaceRoot);
+  const targetDirs: string[] = [root];
 
-  while (queue.length > 0 && visitedDirs < MAX_CANARY_WALK_DIRS) {
-    const current = queue.shift()!;
-    visitedDirs += 1;
+  if (cwd) {
+    const resolvedCwd = isAbsolute(cwd) ? resolve(cwd) : resolve(root, cwd);
+    const rel = relative(root, resolvedCwd);
+    if (rel && rel !== '..' && !rel.startsWith('..' + sep) && !rel.startsWith('../') && !isAbsolute(rel)) {
+      const segments = rel.split(/[\\/]+/).filter(Boolean).slice(0, MAX_CANARY_ANCESTRY_DEPTH);
+      let cursor = root;
+      for (const seg of segments) {
+        cursor = join(cursor, seg);
+        try {
+          const info = await lstat(cursor);
+          if (info.isSymbolicLink() || !info.isDirectory()) break;
+          targetDirs.push(cursor);
+        } catch {
+          break;
+        }
+      }
+    }
+  }
+
+  for (const dir of targetDirs) {
     let entries;
     try {
-      entries = await readdir(current.dir, { withFileTypes: true });
+      entries = await readdir(dir, { withFileTypes: true });
     } catch {
       continue;
     }
     for (const entry of entries) {
-      if (entry.isSymbolicLink()) continue;
-      if (entry.isDirectory()) {
-        if (current.depth < MAX_CANARY_WALK_DEPTH && !CANARY_IGNORED_DIRS.has(entry.name.toLowerCase())) {
-          queue.push({ dir: join(current.dir, entry.name), depth: current.depth + 1 });
-        }
-        continue;
-      }
-      if (!entry.isFile()) continue;
+      if (entry.isSymbolicLink() || !entry.isFile()) continue;
       const lower = entry.name.toLowerCase();
       if (
         lower !== '.env'
@@ -356,9 +423,9 @@ export async function extractWorkspaceEnvCanarySecrets(workspaceRoot: string): P
         continue;
       }
       try {
-        const filePath = join(current.dir, entry.name);
-        const info = await stat(filePath);
-        if (!info.isFile() || info.size <= 0 || info.size > MAX_CANARY_ENV_FILE_BYTES) continue;
+        const filePath = join(dir, entry.name);
+        const info = await lstat(filePath);
+        if (info.isSymbolicLink() || !info.isFile() || info.size <= 0 || info.size > MAX_CANARY_ENV_FILE_BYTES) continue;
         const content = await readFile(filePath, 'utf8');
         for (const line of content.split(/\r?\n/)) {
           const trimmed = line.trim();
@@ -370,9 +437,9 @@ export async function extractWorkspaceEnvCanarySecrets(workspaceRoot: string): P
           if (!shouldTrackEnvCanary(key, val)) continue;
           secrets.add(val);
           const b64 = Buffer.from(val, 'utf8').toString('base64');
-          if (b64.length >= 12) secrets.add(b64);
+          if (b64.length >= MIN_CANARY_SECRET_LENGTH) secrets.add(b64);
           const urlEnc = encodeURIComponent(val);
-          if (urlEnc !== val && urlEnc.length >= 12) secrets.add(urlEnc);
+          if (urlEnc !== val && urlEnc.length >= MIN_CANARY_SECRET_LENGTH) secrets.add(urlEnc);
         }
       } catch {
         // Ignore unreadable env files; never fail open on redaction.

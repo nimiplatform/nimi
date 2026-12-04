@@ -1,9 +1,9 @@
 // SecureWorkspaceExecutionEnv replaces pi-durable's NodeExecutionEnv with all
 // 7 v2.1 PC Body Security Gates:
 //   Gate 1: Rust Win32 Job Object / POSIX process-group supervision (zero grandchild residue)
-//   Gate 2: Handle-level NTFS/POSIX file ops (GetFinalPathNameByHandleW + nNumberOfLinks == 1 + CAS)
+//   Gate 2: Handle-level NTFS/POSIX file ops (GetFinalPathNameByHandleW + hardlink read / break-on-write + CAS)
 //   Gate 3: Control-plane file wall + shared isSensitivePath() across read/write/edit/delete/grep/glob
-//   Gate 4: Free Shell minimal env allowlist (inheritEnv: false) + recursive .env* canary redaction
+//   Gate 4: Free Shell toolchain env inheritance with secret denylist + bounded workspace/cwd .env* canary redaction
 //   Gate 6: Overlapping workspace write mutex + persistent pre-write snapshots & conflict-checked restore
 //   Gate 7: Redirected Spill directory (2 GiB / 14d recursive LRU) + 256 KiB UTF-8 byte frame ceiling
 // Fail-closed invariant (Fork 4): on Windows & macOS, missing native security host NEVER silently falls back.
@@ -65,22 +65,272 @@ const MAX_NATIVE_EXEC_OUTPUT_BYTES = 4 * 1024 * 1024; // 4 MiB unread queue cap 
 const NATIVE_OUTPUT_READ_WAIT_MS = 250;
 const LINGERING_JOB_POLL_INTERVAL_MS = 100;
 
-const READ_ONLY_GIT_OPTIONS: Readonly<Record<string, readonly string[]>> = {
-  status: ['--short', '--branch', '--porcelain', '--porcelain=v1', '-s', '-b'],
-  diff: ['--stat', '--name-only', '--name-status', '--cached', '--staged'],
-  log: ['--oneline', '--decorate', '--all'],
-  show: ['--stat', '--name-only'],
-  'rev-parse': ['HEAD', '--show-toplevel', '--abbrev-ref'],
-  branch: ['--list', '--show-current', '--all'],
-  tag: ['--list'],
-  'ls-files': ['--cached', '--modified', '--deleted'],
+const READ_ONLY_GIT_SUBCOMMANDS = new Set([
+  'status',
+  'diff',
+  'log',
+  'show',
+  'rev-parse',
+  'rev-list',
+  'branch',
+  'tag',
+  'ls-files',
+  'ls-tree',
+  'blame',
+  'shortlog',
+  'describe',
+  'name-rev',
+  'merge-base',
+  'cat-file',
+  'for-each-ref',
+  'show-ref',
+  'show-branch',
+  'whatchanged',
+  'grep',
+  'diff-tree',
+  'diff-files',
+  'diff-index',
+  'cherry',
+  'count-objects',
+  'reflog',
+]);
+
+const DENIED_GIT_LONG_FLAGS: readonly string[] = [
+  '--config',
+  '--config-env',
+  '--exec',
+  '--exec-path',
+  '--upload-pack',
+  '--receive-pack',
+  '--ext-diff',
+  '--textconv',
+  '--filters',
+  '--output',
+  '--no-index',
+  '--git-dir',
+  '--work-tree',
+  '--open-files-in-pager',
+  '--paginate',
+  '--namespace',
+  '--super-prefix',
+  '--exclude-from',
+  '--exclude-per-directory',
+  '--mailmap-file',
+  '--ignore-revs-file',
+];
+
+const BENIGN_EXACT_GIT_LONG_FLAGS = new Set([
+  '--exclude',
+  '--exclude-standard',
+]);
+
+const SUBCOMMAND_DENIED_LONG_FLAGS: Readonly<Record<string, readonly string[]>> = {
+  grep: ['--untracked', '--file'],
+  blame: ['--contents'],
+  branch: [
+    '--delete', '--move', '--copy', '--force', '--set-upstream-to', '--unset-upstream',
+    '--track', '--no-track', '--edit-description', '--create-reflog', '--recurse-submodules',
+  ],
+  tag: [
+    '--delete', '--annotate', '--sign', '--local-user', '--force', '--message',
+    '--file', '--edit', '--verify', '--create-reflog', '--cleanup',
+  ],
 };
 
-function isAllowedNonDevExecCommand(command: string | readonly string[]): boolean {
-  if (typeof command === 'string' || !['git', 'git.exe'].includes(command[0]?.toLowerCase() ?? '')) return false;
+const SUBCOMMAND_DENIED_SHORT_CHARS: Readonly<Record<string, readonly string[]>> = {
+  grep: ['O', 'f'],
+  'ls-files': ['X'],
+  blame: ['S'],
+  diff: ['O'],
+  log: ['O'],
+  show: ['O'],
+  'diff-tree': ['O'],
+  'diff-files': ['O'],
+  'diff-index': ['O'],
+  branch: ['d', 'D', 'm', 'M', 'c', 'C', 'f', 'u', 't', 'l'],
+  tag: ['d', 'a', 's', 'u', 'f', 'm', 'F', 'e', 'v'],
+};
+
+const DENIED_GIT_CONFIG_TOKEN_RE = /(?:core\.fsmonitor|core\.hookspath|core\.sshcommand|core\.pager|core\.editor|diff\.external|credential\.helper|protocol\.ext\.allow|fsmonitor)/i;
+const GIT_CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/u;
+
+function matchesDeniedLongFlag(
+  flagHead: string,
+  deniedFlags: readonly string[],
+  benignExact?: ReadonlySet<string>,
+): boolean {
+  if (!flagHead.startsWith('--') || flagHead === '--') return false;
+  if (benignExact?.has(flagHead)) return false;
+  // Block both exact names and Git parse-options unambiguous prefix abbreviations (e.g. --open-files, --edit-desc, --textc).
+  return deniedFlags.some(denied => denied === flagHead || (flagHead.length >= 3 && denied.startsWith(flagHead)));
+}
+
+function stripGitPathspecMagic(token: string): string {
+  let current = token;
+  for (;;) {
+    const longMagic = /^:\([^)]*\)/.exec(current);
+    if (longMagic) {
+      current = current.slice(longMagic[0].length);
+      continue;
+    }
+    if (/^:[!^/]+/.test(current)) {
+      current = current.replace(/^:[!^/]+/, '');
+      continue;
+    }
+    break;
+  }
+  return current;
+}
+
+function extractGitPathCandidates(token: string): string[] {
+  const candidates = new Set<string>();
+  const addWithMagicStripped = (raw: string) => {
+    if (!raw) return;
+    candidates.add(raw);
+    const stripped = stripGitPathspecMagic(raw);
+    if (stripped) candidates.add(stripped);
+  };
+  addWithMagicStripped(token);
+  // Inspect every colon-delimited suffix so index-stage refs (e.g. `:0:.env`, `HEAD:.env`)
+  // and magic prefixes (`:(top).env`, `:(icase).ENV`) are all normalized before sensitivity/traversal checks.
+  for (let idx = token.indexOf(':'); idx >= 0; idx = token.indexOf(':', idx + 1)) {
+    addWithMagicStripped(token.slice(idx + 1));
+  }
+  return [...candidates];
+}
+
+function isSuspiciousGitPathToken(token: string): boolean {
+  if (!token) return false;
+  for (const candidate of extractGitPathCandidates(token)) {
+    if (candidate.startsWith('/') || candidate.startsWith('\\') || /^[A-Za-z]:[\\/]/.test(candidate)) return true;
+    if (/^file:/i.test(candidate)) return true;
+    // Allow git revision ranges like HEAD~1..HEAD or main...feature while rejecting filesystem .. path traversal.
+    const pathParts = candidate.split(/[\\/]/);
+    if (pathParts.some(part => part === '..')) return true;
+    if (isSensitivePath(candidate)) return true;
+  }
+  return false;
+}
+
+function hasUnsafeGitArg(arg: string, subcommand: string): boolean {
+  if (GIT_CONTROL_CHAR_RE.test(arg)) return true;
+  const lower = arg.toLowerCase();
+  if (DENIED_GIT_CONFIG_TOKEN_RE.test(lower)) return true;
+
+  const eqIndex = arg.indexOf('=');
+  const flagHead = eqIndex > 0 ? arg.slice(0, eqIndex).toLowerCase() : lower;
+  const flagValue = eqIndex > 0 ? arg.slice(eqIndex + 1) : '';
+
+  if (arg === '-c' || arg.startsWith('-c') || arg === '-o' || arg.startsWith('-o')) return true;
+  if (flagHead.startsWith('--')) {
+    if (matchesDeniedLongFlag(flagHead, DENIED_GIT_LONG_FLAGS, BENIGN_EXACT_GIT_LONG_FLAGS)) {
+      return true;
+    }
+    const subDeniedLong = SUBCOMMAND_DENIED_LONG_FLAGS[subcommand];
+    if (subDeniedLong && matchesDeniedLongFlag(flagHead, subDeniedLong)) {
+      return true;
+    }
+  } else if (arg.startsWith('-') && arg.length > 1) {
+    // Inspect bundled short-flag clusters (e.g. `-iOsh`, `-f.env`, `-X/etc/passwd`, `-S.env`).
+    const subDeniedShort = SUBCOMMAND_DENIED_SHORT_CHARS[subcommand];
+    if (subDeniedShort) {
+      const cluster = arg.slice(1);
+      for (const deniedChar of subDeniedShort) {
+        if (cluster.includes(deniedChar)) return true;
+      }
+    }
+  }
+
+  if (eqIndex > 0 && flagValue) {
+    if (isSuspiciousGitPathToken(flagValue)) return true;
+  } else if (!arg.startsWith('-')) {
+    if (isSuspiciousGitPathToken(arg)) return true;
+  }
+  return false;
+}
+
+function isReadOnlyBranchOrTagInvocation(subcommand: 'branch' | 'tag', args: readonly string[]): boolean {
+  const deniedLongFlags = SUBCOMMAND_DENIED_LONG_FLAGS[subcommand] ?? [];
+  const deniedShortChars = new Set(SUBCOMMAND_DENIED_SHORT_CHARS[subcommand] ?? []);
+  // Note: `--color` and `--column` ONLY accept `=<value>` in Git, NEVER a separate arg!
+  const flagsExpectingValue = new Set([
+    '--contains', '--no-contains', '--merged', '--no-merged', '--points-at',
+    '--sort', '--format', '-n',
+  ]);
+
+  let hasListFlag = false;
+  let hasPositionalArg = false;
+  let expectFlagValue = false;
+
+  for (const arg of args) {
+    if (arg === '--') {
+      expectFlagValue = false;
+      continue;
+    }
+    // Never let `expectFlagValue` skip flag inspection for any `-`-prefixed argument!
+    if (expectFlagValue && !arg.startsWith('-')) {
+      expectFlagValue = false;
+      continue;
+    }
+    expectFlagValue = false;
+    if (arg === '--list' || (subcommand === 'tag' && arg === '-l')) {
+      hasListFlag = true;
+      continue;
+    }
+    if (arg.startsWith('--')) {
+      const eqIdx = arg.indexOf('=');
+      const head = (eqIdx > 0 ? arg.slice(0, eqIdx) : arg).toLowerCase();
+      if (matchesDeniedLongFlag(head, deniedLongFlags)) return false;
+      if (head === '--list') hasListFlag = true;
+      if (eqIdx < 0 && flagsExpectingValue.has(head)) expectFlagValue = true;
+      continue;
+    }
+    if (arg.startsWith('-') && arg.length > 1) {
+      for (const ch of arg.slice(1)) {
+        if (deniedShortChars.has(ch)) return false;
+        if (subcommand === 'tag' && ch === 'l') hasListFlag = true;
+      }
+      if (arg === '-n') expectFlagValue = true;
+      continue;
+    }
+    hasPositionalArg = true;
+  }
+
+  return !hasPositionalArg || hasListFlag;
+}
+
+export function isAllowedNonDevExecCommand(command: string | readonly string[]): boolean {
+  if (typeof command === 'string' || command.length < 2) return false;
+  if (!['git', 'git.exe'].includes(command[0]?.toLowerCase() ?? '')) return false;
   const subcommand = command[1] ?? '';
-  const options = Object.hasOwn(READ_ONLY_GIT_OPTIONS, subcommand) ? READ_ONLY_GIT_OPTIONS[subcommand] : undefined;
-  return Boolean(options && command.slice(2).every(arg => options.includes(arg)));
+  // Reject global git flags before subcommand (e.g. -c, -C, --git-dir, --exec-path)
+  // as well as mutating subcommands, aliases, and external git-* helpers.
+  if (!subcommand || subcommand.startsWith('-') || !READ_ONLY_GIT_SUBCOMMANDS.has(subcommand)) {
+    return false;
+  }
+  const rest = command.slice(2);
+  let afterDoubleDash = false;
+  for (const arg of rest) {
+    if (!afterDoubleDash && arg === '--') {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (afterDoubleDash) {
+      if (GIT_CONTROL_CHAR_RE.test(arg) || isSuspiciousGitPathToken(arg)) return false;
+      continue;
+    }
+    if (hasUnsafeGitArg(arg, subcommand)) return false;
+  }
+  if (subcommand === 'branch' || subcommand === 'tag') {
+    return isReadOnlyBranchOrTagInvocation(subcommand, rest);
+  }
+  if (subcommand === 'reflog') {
+    // Reject mutating reflog actions anywhere in args (e.g. `git reflog -n 5 delete HEAD@{0}`).
+    if (rest.some(arg => ['expire', 'delete', 'drop'].includes(arg.toLowerCase()))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 const lineScanEncoder = new TextEncoder();
@@ -1397,13 +1647,22 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
       return err(new ExecutionError('spawn_error', error instanceof Error ? error.message : String(error)));
     }
 
-    const minimalEnv: Record<string, string> = {
-      ...buildMinimalShellEnv(),
-      ...filterSafeCallerEnvOverrides(options?.env),
+    const minimalEnv: Record<string, string> = { ...buildMinimalShellEnv() };
+    const setEnvCaseInsensitive = (entries: Record<string, string>) => {
+      for (const [k, v] of Object.entries(entries)) {
+        const upper = k.toUpperCase();
+        for (const existing of Object.keys(minimalEnv)) {
+          if (existing.toUpperCase() === upper) delete minimalEnv[existing];
+        }
+        minimalEnv[k] = v;
+      }
+    };
+    setEnvCaseInsensitive(filterSafeCallerEnvOverrides(options?.env));
+    setEnvCaseInsensitive({
       PAGER: 'cat',
       GIT_PAGER: 'cat',
       GIT_TERMINAL_PROMPT: '0',
-    };
+    });
 
     const commandSummary = isStringShell ? command : command.join(' ');
     if (this.authorizeSideEffect) {
@@ -1418,8 +1677,8 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
       }
     }
 
-    // Gate 4 Layer 3: Extract recursive .env* canary secrets strictly in memory; wipe in finally!
-    const canarySecrets = await extractWorkspaceEnvCanarySecrets(this.workspaceRoot);
+    // Gate 4 Layer 3: Extract bounded workspace-root / cwd-ancestry .env* canary secrets in memory; wipe in finally!
+    const canarySecrets = await extractWorkspaceEnvCanarySecrets(this.workspaceRoot, execCwd);
     // pi-durable ShellExecOptions.timeout is specified in SECONDS (convert to ms cleanly!).
     const timeoutSeconds = typeof options?.timeout === 'number' && Number.isFinite(options.timeout) && options.timeout > 0
       ? options.timeout
@@ -1461,6 +1720,14 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
         let aborted = false;
         let workspaceFrozenByJob = false;
         let keepJobActiveAfterExec = false;
+        let waitSettled = false;
+        const releaseNativeJobIfDrained = () => {
+          try {
+            void native!.pollJobProcess({ jobId: spawned.jobId, releaseIfExited: true }).catch(() => {});
+          } catch {
+            // Best-effort native registry cleanup; never block unfreeze.
+          }
+        };
         const clearFrozen = () => {
           if (workspaceFrozenByJob) {
             workspaceFrozenByJob = false;
@@ -1481,7 +1748,16 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
         const onAbort = () => {
           aborted = true;
           markFrozen();
-          void native!.killJobProcess({ jobId: spawned.jobId }).catch(() => {});
+          void native!.killJobProcess({ jobId: spawned.jobId })
+            .then(killRes => {
+              if (killRes && killRes.activeProcessesRemaining === 0) {
+                if (waitSettled) {
+                  releaseNativeJobIfDrained();
+                }
+                this.confirmJobDrained(spawned.jobId);
+              }
+            })
+            .catch(() => {});
         };
         const abortSignal = extractContextAbortSignal(context);
         if (abortSignal?.aborted) {
@@ -1688,7 +1964,9 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
           let result;
           try {
             result = await native.waitJobProcess({ jobId: spawned.jobId, timeoutMs });
+            waitSettled = true;
           } catch (waitErr) {
+            waitSettled = true;
             stopStreamLoop = true;
             await streamLoop.catch(() => {});
             if (!this.isJobDrained(spawned.jobId)) {
@@ -1697,6 +1975,9 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
               this.watchLingeringJobUntilDrained(native, spawned.jobId, clearFrozen);
             } else {
               clearFrozen();
+              if ((waitErr as { reasonCode?: unknown })?.reasonCode !== 'not-found') {
+                releaseNativeJobIfDrained();
+              }
             }
             return err(new ExecutionError(
               'unknown',
@@ -1715,6 +1996,7 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
               this.watchLingeringJobUntilDrained(native, spawned.jobId, clearFrozen);
             } else {
               clearFrozen();
+              releaseNativeJobIfDrained();
             }
             stopStreamLoop = true;
           } else {
@@ -1813,9 +2095,14 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
           }
 
           if (result.activeProcessesRemaining > 0) {
+            const stillFrozen = !this.isJobDrained(spawned.jobId);
             const frozenErr = new ExecutionError(
               aborted ? 'aborted' : 'timeout',
-              `Workspace writes remain frozen: ${result.activeProcessesRemaining} child process(es) did not terminate.`,
+              stillFrozen
+                ? `Workspace writes remain frozen: ${result.activeProcessesRemaining} child process(es) did not terminate.`
+                : aborted
+                  ? 'Command aborted; process tree exited and workspace writes are unfrozen.'
+                  : `Command timed out after ${timeoutMs}ms; process tree exited and workspace writes are unfrozen.`,
             );
             if (spillPath) frozenErr.spillPath = spillPath;
             return err(frozenErr);

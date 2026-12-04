@@ -193,7 +193,7 @@ export function ToolDecision({
             <Button size="sm" tone="secondary" disabled={submitting} onClick={() => void resolve(false)} leadingIcon={<X size={14} />}>
               {t('decision.decline')}
             </Button>
-            {allowSessionPermitted && !isFreeShell && !isControlPlane && (
+            {allowSessionPermitted && !isFreeShell && (
               <Button size="sm" tone="secondary" disabled={submitting} onClick={() => void resolve(true, undefined, true)} leadingIcon={<CheckCheck size={14} />}>
                 {t('decision.allowSession')}
               </Button>

@@ -696,9 +696,12 @@ mod non_windows_fallback {
     use super::*;
     use std::io::{Read, Seek, SeekFrom, Write};
     use std::process::{Command, Stdio};
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
+
+    #[cfg(unix)]
+    static BREAK_ON_WRITE_COUNTER: AtomicU64 = AtomicU64::new(1);
 
     #[cfg(unix)]
     use std::os::unix::fs::MetadataExt;
@@ -1179,23 +1182,134 @@ mod non_windows_fallback {
         Ok(())
     }
 
-    fn check_nlink_one(meta: &std::fs::Metadata) -> Result<u32, HarnessSecurityError> {
+    fn meta_nlink(meta: &std::fs::Metadata) -> u32 {
         #[cfg(unix)]
         {
-            let nlink = meta.nlink() as u32;
-            if nlink != 1 {
-                return Err(HarnessSecurityError::new(
-                    "hardlink-rejected",
-                    format!("hardlink rejected (nlink = {nlink}, must be 1)"),
-                ));
-            }
-            return Ok(nlink);
+            meta.nlink() as u32
         }
         #[cfg(not(unix))]
         {
             let _ = meta;
-            Ok(1)
+            1
         }
+    }
+
+    fn check_nlink_one(meta: &std::fs::Metadata) -> Result<u32, HarnessSecurityError> {
+        let nlink = meta_nlink(meta);
+        if nlink != 1 {
+            return Err(HarnessSecurityError::new(
+                "hardlink-rejected",
+                format!("hardlink rejected (nlink = {nlink}, must be 1)"),
+            ));
+        }
+        Ok(nlink)
+    }
+
+    #[cfg(unix)]
+    fn break_on_write_unix(
+        parent_fd: i32,
+        leaf_c: &std::ffi::CStr,
+        expected_dev_ino: (u64, u64),
+        create_mode: u32,
+        content: &[u8],
+    ) -> Result<(), HarnessSecurityError> {
+        use std::ffi::CString;
+        use std::os::unix::io::FromRawFd;
+
+        let mut tmp_c: Option<CString> = None;
+        let mut tmp_fd: i32 = -1;
+        for _ in 0..32 {
+            let seq = BREAK_ON_WRITE_COUNTER.fetch_add(1, Ordering::Relaxed);
+            let candidate_name = format!(".nimi-bow-{}-{seq}.tmp", std::process::id());
+            let candidate_c = CString::new(candidate_name.as_bytes()).map_err(|_| {
+                HarnessSecurityError::new("write-failed", "temp filename contains NUL")
+            })?;
+            let fd = unsafe {
+                libc::openat(
+                    parent_fd,
+                    candidate_c.as_ptr(),
+                    libc::O_WRONLY
+                        | libc::O_CREAT
+                        | libc::O_EXCL
+                        | libc::O_NONBLOCK
+                        | libc::O_NOFOLLOW
+                        | libc::O_CLOEXEC,
+                    create_mode as libc::c_uint,
+                )
+            };
+            if fd >= 0 {
+                tmp_fd = fd;
+                tmp_c = Some(candidate_c);
+                break;
+            }
+            let err = std::io::Error::last_os_error();
+            if err.kind() == std::io::ErrorKind::AlreadyExists {
+                continue;
+            }
+            return Err(HarnessSecurityError::new("write-failed", err.to_string()));
+        }
+        let Some(tmp_c) = tmp_c else {
+            return Err(HarnessSecurityError::new(
+                "write-failed",
+                "unable to allocate unique sibling temp file for break-on-write",
+            ));
+        };
+        let cleanup_tmp = || unsafe {
+            let _ = libc::unlinkat(parent_fd, tmp_c.as_ptr(), 0);
+        };
+        {
+            let mut tmp_file = unsafe { std::fs::File::from_raw_fd(tmp_fd) };
+            let tmp_meta = match tmp_file.metadata() {
+                Ok(m) => m,
+                Err(err) => {
+                    drop(tmp_file);
+                    cleanup_tmp();
+                    return Err(HarnessSecurityError::new("write-failed", err.to_string()));
+                }
+            };
+            if !tmp_meta.is_file() || check_nlink_one(&tmp_meta).is_err() {
+                drop(tmp_file);
+                cleanup_tmp();
+                return Err(HarnessSecurityError::new(
+                    "hardlink-rejected",
+                    "break-on-write temp file failed regular-file/nlink verification",
+                ));
+            }
+            if let Err(err) = tmp_file.write_all(content).and_then(|_| tmp_file.sync_all()) {
+                drop(tmp_file);
+                cleanup_tmp();
+                return Err(HarnessSecurityError::new("write-failed", err.to_string()));
+            }
+        }
+
+        // Re-verify target directory entry still refers to the exact same regular-file inode
+        // before atomically replacing it, preventing symlink/file swap races.
+        let mut st: libc::stat = unsafe { std::mem::zeroed() };
+        let rc = unsafe {
+            libc::fstatat(
+                parent_fd,
+                leaf_c.as_ptr(),
+                &mut st,
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        };
+        if rc != 0
+            || (st.st_mode & libc::S_IFMT) != libc::S_IFREG
+            || (st.st_dev as u64, st.st_ino as u64) != expected_dev_ino
+        {
+            cleanup_tmp();
+            return Err(HarnessSecurityError::new(
+                "precondition-failed",
+                "target file changed before break-on-write atomic replace",
+            ));
+        }
+
+        if unsafe { libc::renameat(parent_fd, tmp_c.as_ptr(), parent_fd, leaf_c.as_ptr()) } != 0 {
+            let err = std::io::Error::last_os_error();
+            cleanup_tmp();
+            return Err(HarnessSecurityError::new("write-failed", err.to_string()));
+        }
+        Ok(())
     }
 
     #[cfg(target_os = "macos")]
@@ -1288,7 +1402,10 @@ mod non_windows_fallback {
         let mut st: libc::stat = unsafe { std::mem::zeroed() };
         let checked =
             unsafe { libc::fstatat(dest, held.as_ptr(), &mut st, libc::AT_SYMLINK_NOFOLLOW) };
-        if checked != 0 || (st.st_dev as u64, st.st_ino as u64) != expected || st.st_nlink != 1 {
+        if checked != 0
+            || (st.st_dev as u64, st.st_ino as u64) != expected
+            || (st.st_mode & libc::S_IFMT) != libc::S_IFREG
+        {
             let restored = unsafe {
                 libc::renameatx_np(
                     dest,
@@ -1657,7 +1774,7 @@ mod non_windows_fallback {
                         "target is not a regular file",
                     ));
                 }
-                n_number_of_links = check_nlink_one(&meta)?;
+                n_number_of_links = meta_nlink(&meta);
             }
             return Ok(HarnessVerifiedPath {
                 canonical_workspace_root: root.to_string_lossy().into_owned(),
@@ -1709,7 +1826,7 @@ mod non_windows_fallback {
                         "target is a directory",
                     ));
                 }
-                n_number_of_links = check_nlink_one(&meta)?;
+                n_number_of_links = meta_nlink(&meta);
             }
             Ok(HarnessVerifiedPath {
                 canonical_workspace_root: root.to_string_lossy().into_owned(),
@@ -1771,7 +1888,7 @@ mod non_windows_fallback {
                 continue;
             }
             let kind = st.st_mode & libc::S_IFMT;
-            if kind == libc::S_IFDIR || (kind == libc::S_IFREG && st.st_nlink == 1) {
+            if kind == libc::S_IFDIR || kind == libc::S_IFREG {
                 entries.push((
                     text.to_owned(),
                     kind == libc::S_IFDIR,
@@ -1874,7 +1991,7 @@ mod non_windows_fallback {
                 "target is not a regular file",
             ));
         }
-        let nlink = check_nlink_one(&meta)?;
+        let nlink = meta_nlink(&meta);
         if offset.is_none() && meta.len() > max_bytes as u64 {
             return Err(HarnessSecurityError::new(
                 "file-too-large",
@@ -1948,16 +2065,40 @@ mod non_windows_fallback {
             let leaf_c = CString::new(leaf.as_bytes())
                 .map_err(|_| HarnessSecurityError::new("invalid-path", "leaf contains NUL"))?;
 
-            // Try opening existing file via anchored parent FD WITHOUT O_TRUNC so nlink,
-            // regular-file, and CAS precondition checks ALL succeed BEFORE any truncation!
+            // Try opening existing file via anchored parent FD WITHOUT O_TRUNC so regular-file,
+            // CAS precondition, and break-on-write checks ALL succeed BEFORE any mutation!
             if !request.must_not_exist {
-                let fd = unsafe {
+                let mut opened_read_only = false;
+                let mut fd = unsafe {
                     libc::openat(
                         parent_fd.as_raw_fd(),
                         leaf_c.as_ptr(),
                         libc::O_RDWR | libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_CLOEXEC,
                     )
                 };
+                let mut initial_open_err: Option<std::io::Error> = None;
+                if fd < 0 {
+                    let err = std::io::Error::last_os_error();
+                    if matches!(err.raw_os_error(), Some(libc::EACCES | libc::EROFS)) {
+                        let ro_fd = unsafe {
+                            libc::openat(
+                                parent_fd.as_raw_fd(),
+                                leaf_c.as_ptr(),
+                                libc::O_RDONLY
+                                    | libc::O_NONBLOCK
+                                    | libc::O_NOFOLLOW
+                                    | libc::O_CLOEXEC,
+                            )
+                        };
+                        if ro_fd >= 0 {
+                            fd = ro_fd;
+                            opened_read_only = true;
+                        }
+                    }
+                    if fd < 0 {
+                        initial_open_err = Some(err);
+                    }
+                }
                 if fd >= 0 {
                     let mut f = unsafe { std::fs::File::from_raw_fd(fd) };
                     let meta = f
@@ -1975,7 +2116,13 @@ mod non_windows_fallback {
                             "target is not a regular file",
                         ));
                     }
-                    check_nlink_one(&meta)?;
+                    let nlink = meta_nlink(&meta);
+                    if opened_read_only && nlink == 1 {
+                        return Err(HarnessSecurityError::new(
+                            "write-failed",
+                            "permission denied opening non-hardlinked read-only file",
+                        ));
+                    }
                     let mut existing_bytes = Vec::new();
                     (&f).take(64 * 1024 * 1024 + 1)
                         .read_to_end(&mut existing_bytes)
@@ -2004,13 +2151,29 @@ mod non_windows_fallback {
                         )?;
                         snapshot_written = true;
                     }
-                    f.seek(SeekFrom::Start(0))
-                        .and_then(|_| f.set_len(0))
-                        .and_then(|_| f.write_all(&request.content))
-                        .and_then(|_| f.sync_all())
-                        .map_err(|err| {
-                            HarnessSecurityError::new("write-failed", err.to_string())
-                        })?;
+                    if nlink > 1 {
+                        // Break-on-write: never mutate a shared hardlink inode (e.g. pnpm store).
+                        // Keep `f` open across break_on_write_unix so (st_dev, st_ino) cannot be
+                        // recycled mid-write before the atomic renameat completes.
+                        let expected_dev_ino = unix_fstat_dev_ino(&meta);
+                        let create_mode = (meta.mode() & 0o777) | 0o600;
+                        break_on_write_unix(
+                            parent_fd.as_raw_fd(),
+                            &leaf_c,
+                            expected_dev_ino,
+                            create_mode,
+                            &request.content,
+                        )?;
+                        drop(f);
+                    } else {
+                        f.seek(SeekFrom::Start(0))
+                            .and_then(|_| f.set_len(0))
+                            .and_then(|_| f.write_all(&request.content))
+                            .and_then(|_| f.sync_all())
+                            .map_err(|err| {
+                                HarnessSecurityError::new("write-failed", err.to_string())
+                            })?;
+                    }
                     return Ok(HarnessSecureWriteResult {
                         final_path: target.to_string_lossy().into_owned(),
                         sha256: sha256_hex(&request.content),
@@ -2020,7 +2183,7 @@ mod non_windows_fallback {
                         snapshot_written,
                     });
                 }
-                let open_err = std::io::Error::last_os_error();
+                let open_err = initial_open_err.unwrap_or_else(std::io::Error::last_os_error);
                 if open_err.raw_os_error() == Some(libc::ELOOP) {
                     return Err(HarnessSecurityError::new(
                         "reparse-point-rejected",
@@ -2168,7 +2331,7 @@ mod non_windows_fallback {
                                 "target is not a regular file",
                             ));
                         }
-                        check_nlink_one(&meta)?;
+                        let _ = meta_nlink(&meta);
                         let final_path = std::fs::canonicalize(&target).map_err(|err| {
                             HarnessSecurityError::new("write-failed", err.to_string())
                         })?;
@@ -2335,7 +2498,6 @@ mod non_windows_fallback {
                     "target is not a regular file",
                 ));
             }
-            check_nlink_one(&meta)?;
             let (open_dev, open_ino) = unix_fstat_dev_ino(&meta);
             let mut content = Vec::new();
             (&file)
@@ -2805,5 +2967,110 @@ mod job_streaming_and_lifecycle_tests {
             String::from_utf8_lossy(&result.stdout).ends_with("ABANDONED_READER_TAIL"),
             "expected tail-preserving eviction to keep ABANDONED_READER_TAIL"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hardlink_read_list_and_break_on_write_preserves_external_target_and_rejects_escaping_symlink()
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+        let base = std::env::temp_dir().join(format!(
+            "nimi-harness-hardlink-bow-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let workspace = base.join("ws");
+        let store = base.join("pnpm-store");
+        let snap_root = base.join("snapshots");
+        std::fs::create_dir_all(&workspace).unwrap();
+        std::fs::create_dir_all(&store).unwrap();
+        std::fs::create_dir_all(&snap_root).unwrap();
+
+        let store_file = store.join("pkg-index.js");
+        std::fs::write(&store_file, b"export const v = 1;\n").unwrap();
+        // Simulate read-only pnpm store file (0o444) hardlinked into workspace!
+        std::fs::set_permissions(&store_file, std::fs::Permissions::from_mode(0o444)).unwrap();
+        let ws_hardlink = workspace.join("linked.js");
+        std::fs::hard_link(&store_file, &ws_hardlink).unwrap();
+
+        // 1. Listing & verifying & reading hardlink inside workspace MUST succeed.
+        let listed = list_workspace_directory(&workspace, ".").unwrap();
+        assert!(listed.iter().any(|(name, is_dir, ..)| name == "linked.js" && !is_dir));
+        let verified = verify_workspace_path(&workspace, "linked.js", false).unwrap();
+        assert_eq!(verified.n_number_of_links, 2);
+        let read = secure_read_file(&workspace, "linked.js", 4096).unwrap();
+        assert_eq!(read.content, b"export const v = 1;\n");
+        assert_eq!(read.n_number_of_links, 2);
+
+        // 2. Precondition mismatch MUST fail closed without breaking link or writing snapshot.
+        let snap_file = snap_root.join("before.bak");
+        let mismatch = secure_write_file(HarnessSecureWriteRequest {
+            workspace_root: workspace.to_string_lossy().into_owned(),
+            relative_path: "linked.js".to_string(),
+            content: b"export const v = 999;\n".to_vec(),
+            precondition_sha256: Some("0000".to_string()),
+            allow_create: false,
+            must_not_exist: false,
+            snapshot_path: Some(snap_file.to_string_lossy().into_owned()),
+            snapshot_root: Some(snap_root.to_string_lossy().into_owned()),
+        })
+        .unwrap_err();
+        assert_eq!(mismatch.reason_code(), "precondition-failed");
+        assert!(!snap_file.exists());
+
+        // 3. Valid write performs break-on-write: replaces workspace entry with new nlink==1 inode
+        //    while leaving the external pnpm-store hardlink COMPLETELY UNTOUCHED!
+        let old_ino = std::fs::symlink_metadata(&ws_hardlink).unwrap().ino();
+        let written = secure_write_file(HarnessSecureWriteRequest {
+            workspace_root: workspace.to_string_lossy().into_owned(),
+            relative_path: "linked.js".to_string(),
+            content: b"export const v = 2;\n".to_vec(),
+            precondition_sha256: Some(read.sha256.clone()),
+            allow_create: false,
+            must_not_exist: false,
+            snapshot_path: Some(snap_file.to_string_lossy().into_owned()),
+            snapshot_root: Some(snap_root.to_string_lossy().into_owned()),
+        })
+        .unwrap();
+        assert!(!written.created);
+        assert!(written.snapshot_written);
+        assert_eq!(std::fs::read(&snap_file).unwrap(), b"export const v = 1;\n");
+
+        // External hardlink target MUST be untouched and now nlink == 1!
+        assert_eq!(std::fs::read(&store_file).unwrap(), b"export const v = 1;\n");
+        assert_eq!(std::fs::symlink_metadata(&store_file).unwrap().nlink(), 1);
+
+        // Workspace file MUST have new content, new inode, and nlink == 1!
+        let post_meta = std::fs::symlink_metadata(&ws_hardlink).unwrap();
+        assert_eq!(post_meta.nlink(), 1);
+        assert_ne!(post_meta.ino(), old_ino);
+        let read_after = secure_read_file(&workspace, "linked.js", 4096).unwrap();
+        assert_eq!(read_after.content, b"export const v = 2;\n");
+        assert_eq!(read_after.n_number_of_links, 1);
+
+        // 4. Symlink escaping workspace MUST STILL be rejected!
+        let escaping_symlink = workspace.join("escape-link.js");
+        std::os::unix::fs::symlink(&store_file, &escaping_symlink).unwrap();
+        let sym_read = secure_read_file(&workspace, "escape-link.js", 4096).unwrap_err();
+        assert_eq!(sym_read.reason_code(), "reparse-point-rejected");
+        let sym_write = secure_write_file(HarnessSecureWriteRequest {
+            workspace_root: workspace.to_string_lossy().into_owned(),
+            relative_path: "escape-link.js".to_string(),
+            content: b"pwned".to_vec(),
+            precondition_sha256: None,
+            allow_create: true,
+            must_not_exist: false,
+            snapshot_path: None,
+            snapshot_root: None,
+        })
+        .unwrap_err();
+        assert_eq!(sym_write.reason_code(), "reparse-point-rejected");
+
+        let _ = std::fs::set_permissions(&store_file, std::fs::Permissions::from_mode(0o644));
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

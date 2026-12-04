@@ -13,14 +13,17 @@ import {
   buildMinimalShellEnv,
   extractWorkspaceEnvCanarySecrets,
   isControlPlanePath,
+  isDeniedShellEnvKey,
   isSensitivePath,
   redactCanarySecrets,
   resolveSafeWorkspacePath,
+  safeGitArgs,
   sanitizeBidi,
   StreamingCanaryRedactor,
   truncateUtf8Bytes,
 } from '../dist-electron/security-policy.js';
 import {
+  isAllowedNonDevExecCommand,
   SecureWorkspaceExecutionEnv,
   WorkspaceWriteCoordinator,
 } from '../dist-electron/secure-workspace-env.js';
@@ -97,7 +100,7 @@ test('FT-11 & FT-12: Gates 2 & 3 path guards, trailing-space/sub-.git/..notes.md
   assert.equal(truncated, '你好');
 });
 
-test('FT-13 & FT-14: Gates 1, 2, 4, 6, 7 — Real NTFS write/snapshot persistence/delete-restore conflict, native fail-closed, hardlink reject, spill redirect, inheritEnv:false, .env canary redaction & Windows Job Object grandchild 0-residue', async () => {
+test('FT-13 & FT-14: Gates 1, 2, 4, 6, 7 — Real write/snapshot persistence/delete-restore conflict, native fail-closed, hardlink read + break-on-write, spill redirect, shell secret denylist, bounded .env canary redaction & Windows Job Object grandchild 0-residue', async () => {
   const baseDir = await mkdtemp(join(tmpdir(), 'nimi-harness-gates-'));
   const workspace = join(baseDir, 'repo');
   const dataRoot = join(baseDir, 'data');
@@ -123,18 +126,35 @@ test('FT-13 & FT-14: Gates 1, 2, 4, 6, 7 — Real NTFS write/snapshot persistenc
       assert.equal(execDenied.ok, false);
     }
 
-    // Seed .env (root + nested subdir) with secret canaries and normal benign vars.
+    // Seed .env (root + nested subdir) with secret canaries, short (<16) values, and normal benign vars.
     const canarySecret = 'sk_live_canary_998877665544332211';
     const nestedSecret = 'ghp_nested_subdir_secret_77665544';
+    const shortSecretVal = 'short_15_chars!';
     const canaryB64 = Buffer.from(canarySecret, 'utf8').toString('base64');
-    await writeFile(join(workspace, '.env'), `NODE_ENV=production\nAPI_SECRET_KEY=${canarySecret}\n`, 'utf8');
+    await writeFile(
+      join(workspace, '.env'),
+      `NODE_ENV=production\nAPP_URL=http://localhost:3000\nAPI_SECRET_KEY=${canarySecret}\nSHORT_API_KEY=${shortSecretVal}\nTOKEN_TTL=3600\n`,
+      'utf8',
+    );
     await mkdir(join(workspace, 'services', 'api'), { recursive: true });
     await writeFile(join(workspace, 'services', 'api', '.env.local'), `GITHUB_TOKEN=${nestedSecret}\n`, 'utf8');
+    await mkdir(join(workspace, 'unrelated', 'deep'), { recursive: true });
+    await writeFile(join(workspace, 'unrelated', 'deep', '.env'), 'OTHER_SECRET_TOKEN=sk_unrelated_deep_secret_12345678\n', 'utf8');
     await writeFile(join(workspace, 'hello.txt'), 'original-v1', 'utf8');
 
-    const extracted = await extractWorkspaceEnvCanarySecrets(workspace);
-    assert.ok(extracted.includes(canarySecret));
-    assert.ok(extracted.includes(nestedSecret));
+    // Bounded ancestry scan: workspace root alone reads root .env without crawling unrelated subdirs;
+    // passing cwd=services/api scans root + services + services/api ancestry only, and ignores <16-char values & benign public URLs!
+    const rootExtracted = await extractWorkspaceEnvCanarySecrets(workspace);
+    assert.ok(rootExtracted.includes(canarySecret));
+    assert.ok(!rootExtracted.includes(nestedSecret), 'root scan must not crawl arbitrary subdirs');
+    assert.ok(!rootExtracted.includes(shortSecretVal), 'values shorter than 16 chars must not be redacted');
+    assert.ok(!rootExtracted.includes('3600'), 'numeric/short values must not be redacted');
+    assert.ok(!rootExtracted.includes('http://localhost:3000'), 'credential-free local URL must not be false-redacted');
+
+    const nestedExtracted = await extractWorkspaceEnvCanarySecrets(workspace, join(workspace, 'services', 'api'));
+    assert.ok(nestedExtracted.includes(canarySecret));
+    assert.ok(nestedExtracted.includes(nestedSecret));
+    assert.ok(!nestedExtracted.includes('sk_unrelated_deep_secret_12345678'));
 
     const env = new SecureWorkspaceExecutionEnv({
       sessionId: 'sess-sec-1',
@@ -182,13 +202,24 @@ test('FT-13 & FT-14: Gates 1, 2, 4, 6, 7 — Real NTFS write/snapshot persistenc
     await writeFile(join(workspace, 'hello.txt'), 'user-created-new-file', 'utf8');
     await assert.rejects(() => restartedEnv.restorePreWriteSnapshot(delSnap.snapshotId));
 
-    // Gate 2: NTFS Hardlink escape (nNumberOfLinks > 1) MUST be rejected on Windows via compiled Rust addon!
-    if (process.platform === 'win32') {
-      const outsideTarget = join(outsideDir, 'secret-outside.txt');
-      await writeFile(outsideTarget, 'outside-secret', 'utf8');
-      await link(outsideTarget, join(workspace, 'hardlink-escape.txt'));
-      const hlRead = await env.readTextFile('hardlink-escape.txt', context);
-      assert.equal(hlRead.ok, false, 'Hardlink escape MUST be blocked by Rust nNumberOfLinks == 1 check');
+    // Gate 2 (D10=B): Hardlinks inside workspace read freely and perform break-on-write via
+    // sibling temp + atomic replace so external hardlink targets (e.g. pnpm store) are NEVER mutated!
+    if (process.platform === 'win32' || process.platform === 'darwin') {
+      const outsideTarget = join(outsideDir, 'pnpm-store-file.txt');
+      await writeFile(outsideTarget, 'outside-store-original', 'utf8');
+      await link(outsideTarget, join(workspace, 'hardlinked-pkg.txt'));
+      const hlRead = await env.readTextFile('hardlinked-pkg.txt', context);
+      assert.equal(hlRead.ok, true, 'Hardlinked workspace file must read cleanly');
+      assert.equal(hlRead.value, 'outside-store-original');
+
+      const hlWrite = await env.writeFile('hardlinked-pkg.txt', 'workspace-modified-copy', context);
+      assert.equal(hlWrite.ok, true, 'Writing hardlinked workspace file must succeed via break-on-write');
+      assert.equal(await readFile(join(workspace, 'hardlinked-pkg.txt'), 'utf8'), 'workspace-modified-copy');
+      assert.equal(
+        await readFile(outsideTarget, 'utf8'),
+        'outside-store-original',
+        'External hardlink target MUST NEVER be mutated by break-on-write',
+      );
     }
 
     // Gate 7: createTempFile redirects strictly inside <dataRoot>/spill/ (NEVER os.tmpdir()).
@@ -437,10 +468,162 @@ test('FT-19..22: HarnessBodySymbiosisClient decodes protobuf-ts payload oneof, e
   await symbiosis.stop();
 });
 
-test('Sanity: buildMinimalShellEnv omits arbitrary secrets & extractWorkspaceEnvCanarySecrets skips benign literals', async () => {
-  const minimal = buildMinimalShellEnv({ PATH: '/bin', AWS_SECRET_ACCESS_KEY: 'super-secret', LANG: 'en' });
-  assert.equal(minimal.AWS_SECRET_ACCESS_KEY, undefined);
+test('Sanity: buildMinimalShellEnv inherits toolchain env with explicit secret denylist & non-dev git uses dangerous-flag/mutating-subcommand denylist', async () => {
+  const minimal = buildMinimalShellEnv({
+    PATH: '/usr/local/bin:/bin',
+    HOME: '/Users/dev',
+    USERPROFILE: 'C:\\Users\\dev',
+    APPDATA: 'C:\\Users\\dev\\AppData\\Roaming',
+    LOCALAPPDATA: 'C:\\Users\\dev\\AppData\\Local',
+    HOMEDRIVE: 'C:',
+    HOMEPATH: '\\Users\\dev',
+    ProgramFiles: 'C:\\Program Files',
+    HTTP_PROXY: 'http://127.0.0.1:7890',
+    HTTPS_PROXY: 'http://127.0.0.1:7890',
+    ALL_PROXY: 'socks5://127.0.0.1:7891',
+    NO_PROXY: 'localhost,127.0.0.1',
+    GOPATH: '/Users/dev/go',
+    CARGO_HOME: '/Users/dev/.cargo',
+    NVM_DIR: '/Users/dev/.nvm',
+    VIRTUAL_ENV: '/Users/dev/.venv',
+    SSH_AUTH_SOCK: '/tmp/ssh-agent.sock',
+    LANG: 'en',
+    '=C:': 'C:\\work',
+    AWS_SECRET_ACCESS_KEY: 'super-secret',
+    GITHUB_TOKEN: 'ghp_12345678901234567890',
+    OPENAI_API_KEY: 'sk-12345678901234567890',
+    DB_PASSWORD: 'very-secret-password',
+    PGPASSWORD: 'pg-secret-password',
+    MYSQL_PWD: 'mysql-secret-password',
+    NIMI_RUNTIME_TOKEN: 'nimi-internal-secret',
+    ELECTRON_RUN_AS_NODE: '1',
+    ELECTRON_NO_ATTACH_CONSOLE: '1',
+    ELECTRON_ENABLE_STACK_DUMPING: '1',
+    ELECTRON_FORCE_IS_PACKAGED: '1',
+    ELECTRON_CRASHPAD_PIPE_NAME: 'pipe-name',
+  });
   assert.equal(minimal.LANG, 'C.UTF-8');
+  assert.equal(minimal.LC_ALL, 'C.UTF-8');
+  assert.equal(minimal.NO_COLOR, '1');
+  // User toolchain vars preserved
+  assert.equal(minimal.USERPROFILE, 'C:\\Users\\dev');
+  assert.equal(minimal.APPDATA, 'C:\\Users\\dev\\AppData\\Roaming');
+  assert.equal(minimal.LOCALAPPDATA, 'C:\\Users\\dev\\AppData\\Local');
+  assert.equal(minimal.HOMEDRIVE, 'C:');
+  assert.equal(minimal.HOMEPATH, '\\Users\\dev');
+  assert.equal(minimal.ProgramFiles, 'C:\\Program Files');
+  assert.equal(minimal.HTTP_PROXY, 'http://127.0.0.1:7890');
+  assert.equal(minimal.HTTPS_PROXY, 'http://127.0.0.1:7890');
+  assert.equal(minimal.ALL_PROXY, 'socks5://127.0.0.1:7891');
+  assert.equal(minimal.NO_PROXY, 'localhost,127.0.0.1');
+  assert.equal(minimal.GOPATH, '/Users/dev/go');
+  assert.equal(minimal.CARGO_HOME, '/Users/dev/.cargo');
+  assert.equal(minimal.NVM_DIR, '/Users/dev/.nvm');
+  assert.equal(minimal.VIRTUAL_ENV, '/Users/dev/.venv');
+  assert.equal(minimal.SSH_AUTH_SOCK, '/tmp/ssh-agent.sock');
+  // Internal & secret vars stripped
+  assert.equal(minimal.AWS_SECRET_ACCESS_KEY, undefined);
+  assert.equal(minimal.GITHUB_TOKEN, undefined);
+  assert.equal(minimal.OPENAI_API_KEY, undefined);
+  assert.equal(minimal.DB_PASSWORD, undefined);
+  assert.equal(minimal.PGPASSWORD, undefined);
+  assert.equal(minimal.MYSQL_PWD, undefined);
+  assert.equal(minimal.NIMI_RUNTIME_TOKEN, undefined);
+  assert.equal(minimal.ELECTRON_RUN_AS_NODE, undefined);
+  assert.equal(minimal.ELECTRON_NO_ATTACH_CONSOLE, undefined);
+  assert.equal(minimal.ELECTRON_ENABLE_STACK_DUMPING, undefined);
+  assert.equal(minimal.ELECTRON_FORCE_IS_PACKAGED, undefined);
+  assert.equal(minimal.ELECTRON_CRASHPAD_PIPE_NAME, undefined);
+  assert.equal(minimal['=C:'], undefined);
+  assert.equal(isDeniedShellEnvKey('SSH_AUTH_SOCK'), false);
+  assert.equal(isDeniedShellEnvKey('NIMI_SESSION_ID'), true);
+
+  // safeGitArgs hardens editor, ext protocol, and credential helpers in addition to hooks/pager/fsmonitor.
+  const hardenedGit = safeGitArgs(['status']);
+  assert.ok(hardenedGit.includes('core.editor=false'));
+  assert.ok(hardenedGit.includes('protocol.ext.allow=never'));
+  assert.ok(hardenedGit.includes('credential.helper='));
+
+  // Non-dev read-only Git denylist: benign inspections work, dangerous/mutating flags & parser bypasses blocked.
+  for (const allowed of [
+    ['git', 'log', '-n', '5'],
+    ['git', 'log', '--oneline', '-10'],
+    ['git', 'show', 'HEAD'],
+    ['git', 'show', 'HEAD:package.json'],
+    ['git', 'diff', '--stat'],
+    ['git', 'diff', 'HEAD~1..HEAD', '--', 'src/app.ts'],
+    ['git', 'status'],
+    ['git', 'status', '-sb'],
+    ['git', 'status', '--untracked-files=all'],
+    ['git', 'branch', '--show-current'],
+    ['git', 'branch', '-vv'],
+    ['git', 'branch', '--list', 'feat/*'],
+    ['git', 'tag', '--list', 'v*'],
+    ['git', 'tag', '-l', 'v*'],
+    ['git', 'ls-files', '--deleted'],
+    ['git', 'ls-files', '--exclude=*.tmp'],
+    ['git', 'rev-parse', '--short', 'HEAD'],
+    ['git', 'blame', '-L', '1,10', 'src/app.ts'],
+  ]) {
+    assert.equal(isAllowedNonDevExecCommand(allowed), true, `expected non-dev git allowed: ${allowed.join(' ')}`);
+  }
+  for (const blocked of [
+    'git status',
+    ['node', '-e', 'console.log(1)'],
+    ['git', '-c', 'core.fsmonitor=evil', 'status'],
+    ['git', '-C', '/tmp', 'status'],
+    ['git', 'status', '-c', 'core.fsmonitor=evil'],
+    ['git', 'log', '--exec=evil'],
+    ['git', 'log', '--upload-pack=evil'],
+    ['git', 'diff', '--ext-diff'],
+    ['git', 'diff', '--ext-d'],
+    ['git', 'diff', '--textconv'],
+    ['git', 'cat-file', '--textc', 'HEAD:a.txt'],
+    ['git', 'cat-file', '--filt', 'HEAD:a.txt'],
+    ['git', 'diff', '--no-index', '/etc/passwd', '/dev/null'],
+    ['git', 'diff', '--no-ind', '/etc/passwd', '/dev/null'],
+    ['git', 'diff', '--output=leak.txt'],
+    ['git', 'diff', '--out=leak.txt'],
+    ['git', 'show', 'HEAD:.env'],
+    ['git', 'show', ':0:.env'],
+    ['git', 'log', '-p', '--', ':(top).env'],
+    ['git', 'log', '-p', '--', ':(icase).ENV'],
+    ['git', 'log', '-p', '--', ':/.env'],
+    ['git', 'diff', '--', '../outside.txt'],
+    ['git', 'commit', '-m', 'nope'],
+    ['git', 'push'],
+    ['git', 'reset', '--hard'],
+    ['git', 'checkout', '.'],
+    ['git', 'config', 'user.name', 'x'],
+    ['git', 'branch', '-D', 'main'],
+    ['git', 'branch', '--del', 'main'],
+    ['git', 'branch', '--edit-desc'],
+    ['git', 'branch', '--color', '--edit-description'],
+    ['git', 'branch', '--color', 'evil-branch'],
+    ['git', 'branch', '--column', 'evil-branch'],
+    ['git', 'branch', '-l', 'evil-branch'],
+    ['git', 'branch', 'new-branch'],
+    ['git', 'tag', 'v9.9.9'],
+    ['git', 'tag', '-d', 'v1.0'],
+    ['git', 'tag', '--color', 'evil-tag'],
+    ['git', 'reflog', 'expire', '--all'],
+    ['git', 'reflog', '-n', '5', 'delete', 'HEAD@{0}'],
+    ['git', 'grep', '--open-files-in-pager=sh', 'secret'],
+    ['git', 'grep', '--open-files=sh -c id', 'pattern'],
+    ['git', 'grep', '-iOsh -c id', 'pattern'],
+    ['git', 'grep', '-f.env', 'secret'],
+    ['git', 'grep', '--untr', 'secret'],
+    ['git', 'ls-files', '-X/etc/passwd'],
+    ['git', 'blame', '-S.env', 'a.txt'],
+    ['git', 'custom-alias'],
+  ]) {
+    assert.equal(
+      isAllowedNonDevExecCommand(blocked),
+      false,
+      `expected non-dev exec blocked: ${Array.isArray(blocked) ? blocked.join(' ') : blocked}`,
+    );
+  }
+
   const redacted = redactCanarySecrets('token=abc1234567890 ok=production', ['abc1234567890']);
   assert.equal(redacted, 'token=[REDACTED_WORKSPACE_SECRET] ok=production');
 
@@ -756,11 +939,117 @@ test(
           false,
           'delayed onAbort killJobProcess must NOT cause permanent freeze via premature jobId removal',
         );
-        await assert.rejects(
-          () => realHost.pollJobProcess({ jobId: raceJobId, releaseIfExited: false }),
-          err => (err)?.reasonCode === 'not-found',
-        );
+        const evictDeadline = Date.now() + 1_000;
+        let evicted = false;
+        while (Date.now() < evictDeadline) {
+          try {
+            await realHost.pollJobProcess({ jobId: raceJobId, releaseIfExited: false });
+          } catch (err) {
+            if ((err)?.reasonCode === 'not-found') {
+              evicted = true;
+              break;
+            }
+            throw err;
+          }
+          await new Promise(r => setTimeout(r, 15));
+        }
+        assert.equal(evicted, true, 'native HARNESS_JOBS entry must be evicted without leaking after delayed onAbort kill');
         await raceEnv.cleanup(context);
+      }
+
+      // Regression (Codex Wave 1 polish):
+      // 1) onAbort killJobProcess returning 0 immediately unfreezes via confirmJobDrained AND
+      //    triggers background pollJobProcess({ releaseIfExited: true }) when wait already settled.
+      // 2) When waitJobProcess returns activeProcessesRemaining > 0 AFTER onAbort already confirmed 0,
+      //    exec() still returns aborted ExecutionError but does NOT claim "Workspace writes remain frozen".
+      {
+        const polishCoordinator = new WorkspaceWriteCoordinator();
+        let polishJobId = '';
+        let polishPid = 0;
+        let releaseWait;
+        const waitGate = new Promise(resolve => { releaseWait = resolve; });
+        let killConfirmed = false;
+        let releasePollCount = 0;
+
+        const polishHost = {
+          ...realHost,
+          async spawnJobProcess(input) {
+            const spawned = await realHost.spawnJobProcess(input);
+            polishJobId = spawned.jobId;
+            polishPid = spawned.pid;
+            return spawned;
+          },
+          async killJobProcess(input) {
+            const res = await realHost.killJobProcess(input);
+            killConfirmed = res.activeProcessesRemaining === 0;
+            // Release waitJobProcess ONLY AFTER killJobProcess confirmed 0!
+            setTimeout(() => releaseWait(), 20);
+            return res;
+          },
+          async waitJobProcess() {
+            await waitGate;
+            return {
+              pid: polishPid,
+              exitCode: null,
+              timedOut: false,
+              killed: true,
+              stdoutBase64: '',
+              stderrBase64: '',
+              stdoutUtf8: '',
+              stderrUtf8: '',
+              stdoutTruncated: false,
+              stderrTruncated: false,
+              activeProcessesRemaining: 1,
+            };
+          },
+          async pollJobProcess(input) {
+            if (input.releaseIfExited) releasePollCount += 1;
+            return realHost.pollJobProcess(input);
+          },
+        };
+        const polishEnv = new SecureWorkspaceExecutionEnv({
+          sessionId: 'sess-abort-already-drained-msg',
+          workspaceRoot: workspace,
+          explicitDevWorkspace: true,
+          dataRoot,
+          securityHost: polishHost,
+          writeCoordinator: polishCoordinator,
+        });
+        const polishAbort = new AbortController();
+        setTimeout(() => polishAbort.abort(), 30);
+        const polishRes = await polishEnv.exec(
+          '/bin/sleep 10',
+          { timeout: 5 },
+          withAbortSignal(polishAbort.signal, context),
+        );
+        assert.equal(killConfirmed, true);
+        assert.equal(polishRes.ok, false);
+        assert.equal(polishRes.error.code, 'aborted');
+        assert.doesNotMatch(
+          polishRes.error.message,
+          /Workspace writes remain frozen/u,
+          `already-drained abort error must not falsely claim writes remain frozen: ${polishRes.error.message}`,
+        );
+        assert.match(polishRes.error.message, /unfrozen/u);
+        assert.equal(polishCoordinator.isFrozen(workspace), false);
+
+        const evictDeadline = Date.now() + 1_000;
+        let evicted = false;
+        while (Date.now() < evictDeadline) {
+          try {
+            await realHost.pollJobProcess({ jobId: polishJobId, releaseIfExited: false });
+          } catch (err) {
+            if ((err)?.reasonCode === 'not-found') {
+              evicted = true;
+              break;
+            }
+            throw err;
+          }
+          await new Promise(r => setTimeout(r, 15));
+        }
+        assert.ok(releasePollCount >= 1, 'expected background releaseIfExited poll after drained wait > 0');
+        assert.equal(evicted, true, 'native HARNESS_JOBS entry must be evicted without leaking');
+        await polishEnv.cleanup(context);
       }
 
       // Hard invariant: missing/not-found job record MUST NEVER unfreeze workspace writes!

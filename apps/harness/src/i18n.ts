@@ -94,7 +94,7 @@ const en = {
   'permission.strict': 'Strict',
   'permission.strictDesc': 'Auto-approves read & search only. Asks before edits, shell commands, web fetch, or integrations.',
   'permission.workspaceEdit': 'Auto-Edit',
-  'permission.workspaceEditDesc': 'Auto-approves normal file writes & edits inside this workspace. Still requires one-time approval for control-plane files (.git/**, package.json, build/test configs, scripts), shell commands, external paths, and integrations.',
+  'permission.workspaceEditDesc': 'Auto-approves normal file writes & edits inside this workspace. Still requires initial approval (optionally remembered for the session) for control-plane files (.git/**, package.json, build/test configs, scripts), and one-time approval for shell commands, external paths, and integrations.',
   'permission.planReadonly': 'Plan Only',
   'permission.planReadonlyDesc': 'Read-only planning mode. Blocks file modifications, shell commands, and write integrations.',
 
@@ -167,8 +167,8 @@ const en = {
   'decision.fullArgs': 'Full arguments',
   'decision.readBadge': 'READ',
   'decision.writeBadge': 'WRITE',
-  'decision.controlPlaneWarning': 'Control-plane file protection: modifying build, script, or Git config files permits single-use approval (allow once) only.',
-  'decision.freeShellWarning': 'Security notice: approved commands run under your OS user account (with a minimal environment allowlist and .env credential redaction) and permit single-use approval only.',
+  'decision.controlPlaneWarning': 'Control-plane file protection: modifying build, script, or Git config files requires explicit approval (can be allowed for the current session).',
+  'decision.freeShellWarning': 'Security notice: approved commands run under your OS user account (inheriting your toolchain environment with a secret denylist and .env credential redaction) and permit single-use approval only.',
   'decision.recentAiEditedLabel': 'Files recently edited by AI in this session: ',
 
   // Model & Reasoning & Conflict
@@ -419,7 +419,7 @@ const zh: Record<TranslationKey, string> = {
   'permission.strict': '严格审批',
   'permission.strictDesc': '仅自动允许读取与搜索；写入、编辑、命令、联网与集成均需审批。',
   'permission.workspaceEdit': '自动编辑',
-  'permission.workspaceEditDesc': '自动允许工作区内普通文件的写入与编辑；控制面文件（.git/**、package.json、构建/测试配置、脚本）、终端命令、越界路径与集成仍需单次审批。',
+  'permission.workspaceEditDesc': '自动允许工作区内普通文件的写入与编辑；控制面文件（.git/**、package.json、构建/测试配置、脚本）仍需首次审批（可在本会话内记住），终端命令、越界路径与集成仍需单次审批。',
   'permission.planReadonly': '只读规划',
   'permission.planReadonlyDesc': '只读分析模式；禁止写入文件、执行命令及写入类集成操作。',
 
@@ -492,8 +492,8 @@ const zh: Record<TranslationKey, string> = {
   'decision.fullArgs': '完整参数',
   'decision.readBadge': '读取',
   'decision.writeBadge': '写入',
-  'decision.controlPlaneWarning': '控制面文件保护：修改构建/脚本/Git 配置仅允许单次授权（allow_once）。',
-  'decision.freeShellWarning': '安全提示：获批命令在当前操作系统用户权限下运行（已启用最小环境变量白名单与 .env 凭据输出脱敏），且仅支持单次授权。',
+  'decision.controlPlaneWarning': '控制面文件保护：修改构建/脚本/Git 配置需要显式审批（可选择本会话均允许）。',
+  'decision.freeShellWarning': '安全提示：获批命令在当前操作系统用户权限下运行（继承开发工具链环境并启用凭据黑名单与 .env 凭据输出脱敏），且仅支持单次授权。',
   'decision.recentAiEditedLabel': '本会话近期由 AI 改动的文件：',
 
   // Model & Reasoning & Conflict
