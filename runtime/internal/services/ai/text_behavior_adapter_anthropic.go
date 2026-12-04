@@ -24,8 +24,9 @@ func anthropicLegacyTextBehaviorRegistration(modelID string, adapterID string) t
 			StructuredOutput: &textBehaviorStructuredOutputSupport{Kinds: []runtimev1.ResponseFormatKind{runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_SCHEMA}, SupportsStrictJSONSchema: true},
 			Combinations:     []textBehaviorCombination{{ToolUse: true, Modes: modes}, {StructuredOutput: true, Modes: modes}},
 		},
-		ExecutionSemantics:  textBehaviorExecutionSemantics{ProcessIdentityImpact: textBehaviorProcessIdentityUnaffected},
-		RequestSerializerID: "anthropic/messages/request/v1", RequestSerializer: capabilitydriver.AnthropicTextBehaviorRequestSerializer,
+		ExecutionSemantics:      textBehaviorExecutionSemantics{ProcessIdentityImpact: textBehaviorProcessIdentityUnaffected},
+		PDFDocumentRequestLimit: capabilitydriver.AnthropicMessagesMaxRequestBytes,
+		RequestSerializerID:     "anthropic/messages/request/v1", RequestSerializer: capabilitydriver.AnthropicTextBehaviorRequestSerializer,
 		NonStreamParserID: "anthropic/messages/nonstream/v1", NonStreamParser: capabilitydriver.AnthropicTextBehaviorNonStreamParser,
 		StreamAssemblerID: "anthropic/messages/stream/v1", StreamAssembler: capabilitydriver.AnthropicTextBehaviorStreamAssembler,
 	}
@@ -57,8 +58,9 @@ func anthropicAdaptiveTextBehaviorRegistration(modelID string) textBehaviorAdapt
 				{StructuredOutput: true, Modes: modes}, {StructuredOutput: true, Reasoning: true, Modes: modes},
 			},
 		},
-		ExecutionSemantics:  textBehaviorExecutionSemantics{ProcessIdentityImpact: textBehaviorProcessIdentityUnaffected},
-		RequestSerializerID: "anthropic/messages-adaptive/request/v1", RequestSerializer: capabilitydriver.AnthropicAdaptiveTextBehaviorRequestSerializer,
+		ExecutionSemantics:      textBehaviorExecutionSemantics{ProcessIdentityImpact: textBehaviorProcessIdentityUnaffected},
+		PDFDocumentRequestLimit: capabilitydriver.AnthropicMessagesMaxRequestBytes,
+		RequestSerializerID:     "anthropic/messages-adaptive/request/v1", RequestSerializer: capabilitydriver.AnthropicAdaptiveTextBehaviorRequestSerializer,
 		NonStreamParserID: "anthropic/messages-adaptive/nonstream/v1", NonStreamParser: capabilitydriver.AnthropicAdaptiveTextBehaviorNonStreamParser,
 		StreamAssemblerID: "anthropic/messages-adaptive/stream/v1", StreamAssembler: capabilitydriver.AnthropicAdaptiveTextBehaviorStreamAssembler,
 	}
@@ -79,7 +81,6 @@ func anthropicTextBehaviorRegistrations() []textBehaviorAdapterRegistration {
 		if modelID == capabilitydriver.AnthropicSonnet55Model {
 			registration.RequestSerializerID = "anthropic/sonnet55/request/v1"
 			registration.RequestSerializer = capabilitydriver.AnthropicSonnet55TextBehaviorRequestSerializer
-			registration.PDFDocumentRequestLimit = capabilitydriver.AnthropicMessagesMaxRequestBytes
 		}
 		registrations = append(registrations, registration)
 	}

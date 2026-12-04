@@ -63,6 +63,9 @@ func TestGeminiImageMapRequestRejectsTargetsWithoutAdmittedContract(t *testing.T
 	if !errors.As(err, &invocationErr) || invocationErr.Kind != CloudInvocationFailureTarget {
 		t.Fatalf("unadmitted Gemini image target must fail as target configuration: %v", err)
 	}
+	if SupportsGeminiOwnedImageSet("gemini-2.5-flash-image", 2) {
+		t.Fatal("retired Gemini image target must not advertise owned multi-image set support")
+	}
 }
 
 func TestGeminiFlashLiteImageAdmitsOnlyItsDocumentedRatiosAndDefaultOneK(t *testing.T) {
@@ -122,6 +125,7 @@ func TestOrderedImageReferenceDriverAdmission(t *testing.T) {
 		{"gemini", "gemini-nano-banana-2.1", 14, true},
 		{"gemini", "gemini-3.1-flash-image", 2, true},
 		{"gemini", "gemini-3.1-flash-lite-image", 14, true},
+		{"gemini", "gemini-3.5-flash-image", 6, true},
 		{"gemini", "gemini-3.1-flash-image", 15, false},
 		{"gemini", "gemini-3-pro-image", 2, false},
 		{"openai", "gpt-image-1.5", 2, false},

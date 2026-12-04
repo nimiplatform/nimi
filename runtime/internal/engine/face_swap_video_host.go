@@ -55,9 +55,6 @@ func (host *FaceSwapExecutionHost) ExecuteVideoFaceSwap(ctx context.Context, pla
 		return nil, err
 	}
 	defer func() { release(); host.residentModelAssets.notifyIdle() }()
-	if host.poisoned != nil {
-		return nil, executionFailure(localexecution.FailureProcessCrash, host.poisoned)
-	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

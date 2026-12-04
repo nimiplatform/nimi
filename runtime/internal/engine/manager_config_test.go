@@ -323,7 +323,7 @@ func TestManagerStartEngineStopsSupersededUnhealthySupervisor(t *testing.T) {
 	}
 }
 
-func TestManagerStartEngineFailsClosedWhenSupersededSupervisorStopFails(t *testing.T) {
+func TestManagerStartEngineSelfHealsWhenSupersededSupervisorStopFails(t *testing.T) {
 	setSupervisorTestHome(t)
 
 	mgr, err := NewManager(testLogger(), testManagedRoots(t), nil)
@@ -346,6 +346,7 @@ func TestManagerStartEngineFailsClosedWhenSupersededSupervisorStopFails(t *testi
 		t.Fatalf("prior supervisor Start: %v", err)
 	}
 	t.Cleanup(func() { _ = prior.Stop() })
+	priorPID := prior.Info().PID
 	prior.SetStateForTesting(StatusUnhealthy, time.Time{})
 	process := prior.currentProcess()
 	if process == nil {
@@ -360,19 +361,39 @@ func TestManagerStartEngineFailsClosedWhenSupersededSupervisorStopFails(t *testi
 	nextCfg.StartupTimeout = 100 * time.Millisecond
 	nextCfg.MaxRestarts = 1
 	nextCfg.ExecutionHostIdentity = "replacement-host"
-	err = mgr.StartEngine(context.Background(), nextCfg)
-	if err == nil {
-		t.Fatal("StartEngine replaced a supervisor whose process tree did not stop cleanly")
+	if err := mgr.StartEngine(context.Background(), nextCfg); err != nil {
+		t.Fatalf("StartEngine did not self-heal when prior supervisor stop reported an error: %v", err)
 	}
-	if !strings.Contains(err.Error(), "stop superseded engine supervisor") {
-		t.Fatalf("StartEngine error=%v, want superseded stop failure", err)
-	}
+	t.Cleanup(func() { _ = mgr.StopEngine(EngineSpeech) })
 
 	mgr.mu.RLock()
 	managed := mgr.supervisors[EngineSpeech]
 	mgr.mu.RUnlock()
-	if managed != prior {
-		t.Fatal("failed supersede did not retain the poisoned prior supervisor")
+	if managed == nil || managed == prior {
+		t.Fatal("StartEngine did not replace the failed prior supervisor with a fresh supervisor")
+	}
+	if info := managed.Info(); info.PID <= 0 || info.PID == priorPID {
+		t.Fatalf("expected fresh supervisor PID distinct from prior %d, got %d", priorPID, info.PID)
+	}
+
+	// StopEngine also returns cleanup error honestly while detaching the supervisor so a fresh StartEngine succeeds.
+	if cur := managed.currentProcess(); cur != nil {
+		cur.recordLifecycleError(errors.New("injected stop cleanup error"))
+	}
+	if stopErr := mgr.StopEngine(EngineSpeech); stopErr == nil {
+		t.Fatal("expected StopEngine to surface injected cleanup error honestly")
+	}
+	if _, err := mgr.EngineStatus(EngineSpeech); err == nil || !strings.Contains(err.Error(), "not started") {
+		t.Fatalf("expected StopEngine to detach failed supervisor, got status err=%v", err)
+	}
+	mgr.mu.RLock()
+	_, stillRegistered := mgr.supervisors[EngineSpeech]
+	mgr.mu.RUnlock()
+	if stillRegistered {
+		t.Fatal("expected StopEngine to remove failed supervisor from manager map")
+	}
+	if err := mgr.StartEngine(context.Background(), nextCfg); err != nil {
+		t.Fatalf("StartEngine after failed StopEngine did not self-heal: %v", err)
 	}
 }
 

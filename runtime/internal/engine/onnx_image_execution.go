@@ -24,9 +24,6 @@ func (h *VisionExecutionHost) ExecuteImageAnalysis(ctx context.Context, plan *ca
 		return result, err
 	}
 	defer release()
-	if h.poisoned != nil {
-		return result, executionFailure(localexecution.FailureProcessCrash, h.poisoned)
-	}
 	o := plan.ORT
 	identity, err := ONNXRuntimePackageForPlatform(runtime.GOOS + "/" + runtime.GOARCH)
 	if err != nil {
@@ -56,7 +53,9 @@ func (h *VisionExecutionHost) ExecuteImageAnalysis(ctx context.Context, plan *ca
 	if client != nil {
 		defer func() {
 			if closeErr := client.Close(); closeErr != nil {
-				h.poisoned = closeErr
+				if h.manager != nil && h.manager.logger != nil {
+					h.manager.logger.Warn("image analysis ORT worker close failed; next call will spawn a fresh worker", "error", closeErr)
+				}
 				result = localexecution.ImageAnalysisResult{}
 				err = executionFailure(localexecution.FailureProcessCrash, closeErr)
 			}

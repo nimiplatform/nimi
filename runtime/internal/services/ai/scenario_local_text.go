@@ -11,6 +11,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
+	"github.com/nimiplatform/nimi/runtime/internal/riskcontrol"
 	"github.com/nimiplatform/nimi/runtime/internal/scheduler"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
@@ -78,7 +79,7 @@ func executeLocalTextGenerateScenario(
 
 	result, err := s.executeCapturedLocalText(requestCtx, executionEffective, nil)
 	if err == nil {
-		err = s.checkTextResultRisk(result.Text, result.Items, executionEffective.request.GetResponseFormat())
+		err = s.checkTextResultRiskForScope(riskcontrol.ScopeLocal, result.Text, result.Items, executionEffective.request.GetResponseFormat())
 	}
 	if err != nil {
 		s.finishLocalTextScenarioJobFailureWithUsage(requestCtx, jobID, err, result.MeasuredUsage())
@@ -211,7 +212,7 @@ func streamLocalTextGenerateScenario(
 	defer backendCancel()
 	var contentErr error
 	var observedUsage *runtimev1.UsageStats
-	risk := textRiskStream{s: s}
+	risk := textRiskStream{s: s, scope: riskcontrol.ScopeLocal}
 	firstPacketTimedOut := &atomic.Bool{}
 	idleTimedOut := &atomic.Bool{}
 	firstPacketSeen := &atomic.Bool{}
@@ -403,7 +404,7 @@ func streamLocalTextGenerateScenario(
 			err = &localexecution.ExecutionError{Kind: kind, Err: requestCtx.Err()}
 		}
 		if err == nil {
-			err = s.checkTextResultRisk(result.Text, result.Items, executionEffective.request.GetResponseFormat())
+			err = s.checkTextResultRiskForScope(riskcontrol.ScopeLocal, result.Text, result.Items, executionEffective.request.GetResponseFormat())
 			if err == nil {
 				err = risk.finish()
 			}

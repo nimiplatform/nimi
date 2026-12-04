@@ -83,6 +83,7 @@ type mlxRunnerProcess struct {
 	cmd             *exec.Cmd
 	stdin           io.WriteCloser
 	stdout          *bufio.Reader
+	stdoutCloser    io.Closer
 	stderr          *boundedAudioCppOutput
 	lifecycle       *supervisorProcessLifecycle
 	ownerRelease    *supervisorOwnerRelease
@@ -165,7 +166,6 @@ type MLXSpeechExecutionHost struct {
 	stopping atomic.Bool
 	procMu   sync.Mutex
 	proc     *mlxRunnerProcess
-	poisoned error
 }
 
 // NewMLXSpeechExecutionHost creates a supervised MLX speech execution host.
@@ -261,9 +261,6 @@ func (h *MLXSpeechExecutionHost) Synthesize(
 
 	if h.stopping.Load() {
 		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureCanceled, fmt.Errorf("MLX speech host is stopped"))
-	}
-	if poisoned := h.poisonError(); poisoned != nil {
-		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureProcessCrash, poisoned)
 	}
 	if err := beginSpeechExecution(ctx, onStart); err != nil {
 		return localexecution.SpeechSynthesisResult{}, err
@@ -426,9 +423,6 @@ func (h *MLXSpeechExecutionHost) Stop() error {
 }
 
 func (h *MLXSpeechExecutionHost) stopResidentWorker() error {
-	if err := h.poisonError(); err != nil {
-		return err
-	}
 	h.procMu.Lock()
 	proc := h.proc
 	h.proc = nil
@@ -453,20 +447,6 @@ func (h *MLXSpeechExecutionHost) releaseResident(id string, idleBefore time.Time
 	}
 	defer release()
 	return h.residentModelAssets.retire(id, idleBefore, h.stopResidentWorker)
-}
-
-func (h *MLXSpeechExecutionHost) poisonError() error {
-	h.procMu.Lock()
-	defer h.procMu.Unlock()
-	return h.poisoned
-}
-
-func (h *MLXSpeechExecutionHost) setPoisoned(err error) {
-	h.procMu.Lock()
-	defer h.procMu.Unlock()
-	if h.poisoned == nil {
-		h.poisoned = err
-	}
 }
 
 // @nimi-authority: rule.nimi.runtime.local-compute.r100
@@ -536,18 +516,20 @@ func (h *MLXSpeechExecutionHost) synthesisProcess(ctx context.Context, req MLXSp
 	if err != nil {
 		return nil, executionFailure(localexecution.FailureLoad, fmt.Errorf("create MLX runner stdin pipe: %w", err))
 	}
-	stdoutPipe, err := cmd.StdoutPipe()
+	stdoutRead, stdoutWrite, err := os.Pipe()
 	if err != nil {
 		_ = stdinPipe.Close()
 		return nil, executionFailure(localexecution.FailureLoad, fmt.Errorf("create MLX runner stdout pipe: %w", err))
 	}
+	cmd.Stdout = stdoutWrite
 	stderrBuf := &boundedAudioCppOutput{limit: mlxMaxStderrBytes}
 	cmd.Stderr = stderrBuf
 
 	ownerReader, ownerRelease, guardErr := guardStdioWorkerOwner(cmd, h.forceWaitTimeout)
 	if guardErr != nil {
 		_ = stdinPipe.Close()
-		_ = stdoutPipe.Close()
+		_ = stdoutRead.Close()
+		_ = stdoutWrite.Close()
 		return nil, executionFailure(localexecution.FailureLoad, fmt.Errorf("bind MLX runner owner guard: %w", guardErr))
 	}
 	if ownerReader != nil {
@@ -557,15 +539,18 @@ func (h *MLXSpeechExecutionHost) synthesisProcess(ctx context.Context, req MLXSp
 	if err := cmd.Start(); err != nil {
 		ownerRelease.release()
 		_ = stdinPipe.Close()
-		_ = stdoutPipe.Close()
+		_ = stdoutRead.Close()
+		_ = stdoutWrite.Close()
 		return nil, executionFailure(localexecution.FailureLoad, fmt.Errorf("start MLX runner: %w", err))
 	}
+	_ = stdoutWrite.Close()
 	if ownerReader != nil {
 		_ = ownerReader.Close()
 	}
 
 	lifecycle, err := bindSupervisorProcessLifecycle(cmd)
 	if err != nil {
+		_ = stdoutRead.Close()
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
 		ownerRelease.release()
@@ -581,7 +566,8 @@ func (h *MLXSpeechExecutionHost) synthesisProcess(ctx context.Context, req MLXSp
 	proc := &mlxRunnerProcess{
 		cmd:            cmd,
 		stdin:          stdinPipe,
-		stdout:         bufio.NewReaderSize(stdoutPipe, 16<<10),
+		stdout:         bufio.NewReaderSize(stdoutRead, 16<<10),
+		stdoutCloser:   stdoutRead,
 		stderr:         stderrBuf,
 		lifecycle:      lifecycle,
 		ownerRelease:   ownerRelease,
@@ -664,11 +650,12 @@ func (h *MLXSpeechExecutionHost) roundTrip(
 		return res.line, nil
 	case <-ctx.Done():
 		stopErr := h.killProcess(proc)
+		// terminateProcess always closes proc.stdoutCloser so the reader
+		// goroutine unblocks immediately even when a stuck child is detached.
+		<-resultCh
 		if stopErr != nil {
 			return nil, stopErr
 		}
-		// Child exit is confirmed so stdout pipe is closed; drain reader goroutine.
-		<-resultCh
 		return nil, &localexecution.ExecutionError{
 			Kind:                 mlxContextFailureKind(ctx.Err()),
 			Err:                  ctx.Err(),
@@ -691,6 +678,11 @@ func (h *MLXSpeechExecutionHost) terminateProcess(proc *mlxRunnerProcess, tryGra
 		return nil
 	}
 	proc.termOnce.Do(func() {
+		defer func() {
+			if proc.stdoutCloser != nil {
+				_ = proc.stdoutCloser.Close()
+			}
+		}()
 		sentShutdown := proc.closeStdin(tryGraceful)
 		if sentShutdown && !processExited(proc.exited) {
 			_ = waitMLXProcessExit(proc.exited, mlxGracefulShutdownWait)
@@ -700,9 +692,13 @@ func (h *MLXSpeechExecutionHost) terminateProcess(proc *mlxRunnerProcess, tryGra
 			if !waitMLXProcessExit(proc.exited, h.terminateTimeout) {
 				h.processKiller(proc)
 				if !waitMLXProcessExit(proc.exited, h.forceWaitTimeout) {
-					poisoned := fmt.Errorf("MLX runner failed to exit within stop budget; poisoning host")
-					h.setPoisoned(poisoned)
-					proc.termErr = executionFailure(localexecution.FailureProcessCrash, poisoned)
+					_ = releaseSupervisorProcessLifecycle(proc.lifecycle)
+					proc.ownerRelease.release()
+					stopErr := fmt.Errorf("MLX runner failed to exit within stop budget; detaching worker for clean respawn")
+					if h.logger != nil {
+						h.logger.Warn("MLX runner failed to exit within stop budget; detaching worker", "error", stopErr)
+					}
+					proc.termErr = executionFailure(localexecution.FailureProcessCrash, stopErr)
 					return
 				}
 			}
@@ -711,9 +707,12 @@ func (h *MLXSpeechExecutionHost) terminateProcess(proc *mlxRunnerProcess, tryGra
 		treeErr := waitMLXProcessTreeExitBounded(proc.lifecycle, h.treeExitTimeout)
 		proc.ownerRelease.release()
 		if treeErr != nil {
-			poisoned := fmt.Errorf("confirm MLX runner process-tree exit: %w", treeErr)
-			h.setPoisoned(poisoned)
-			proc.termErr = executionFailure(localexecution.FailureProcessCrash, poisoned)
+			_ = releaseSupervisorProcessLifecycle(proc.lifecycle)
+			stopErr := fmt.Errorf("confirm MLX runner process-tree exit: %w", treeErr)
+			if h.logger != nil {
+				h.logger.Warn("MLX runner process-tree exit not confirmed; detaching worker", "error", stopErr)
+			}
+			proc.termErr = executionFailure(localexecution.FailureProcessCrash, stopErr)
 		}
 	})
 	return proc.termErr

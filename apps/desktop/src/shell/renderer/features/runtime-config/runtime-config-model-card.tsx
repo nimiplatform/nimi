@@ -11,6 +11,7 @@ import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shel
 import { useRuntimeConfigLocalEnvironmentClient } from './runtime-config-local-environment-sdk-service';
 
 const HF_ORIGIN = 'https://huggingface.co';
+const HF_CDN_UPLOADS_ORIGIN = 'https://cdn-uploads.huggingface.co';
 const HF_MODEL_CARD_BASE_PATH = /^\/([^/]+)\/([^/]+)\/resolve\/([0-9a-f]{40})\/?$/;
 
 // Only img.src goes through the repository image policy.
@@ -84,7 +85,16 @@ export function modelCardUrl(value: string, baseUrl: string, image: boolean): st
     if (!scope) return '';
     try {
       const url = new URL(trimmed, `${HF_ORIGIN}${scope.resolvePrefix}`);
-      if (url.origin !== HF_ORIGIN || url.username || url.password) return '';
+      if (url.username || url.password) return '';
+      if (url.origin === HF_CDN_UPLOADS_ORIGIN) {
+        if (!url.pathname.startsWith('/')) return '';
+        const relativePath = url.pathname.slice(1);
+        if (!relativePath || !relativePath.split('/').every(isSafePathSegment)) return '';
+        const rawAfterOrigin = trimmed.replace(/^(?:https?:)?\/\/[^/?#]*/i, '').split(/[?#]/, 1)[0] ?? '';
+        if (!rawAfterOrigin.startsWith('/') || !rawAfterOrigin.slice(1).split('/').every(isSafePathSegment)) return '';
+        return url.href;
+      }
+      if (url.origin !== HF_ORIGIN) return '';
       // HF blob pages return HTML; embedded repository images need raw content.
       if (url.pathname.startsWith(scope.blobPrefix)) {
         url.pathname = scope.resolvePrefix + url.pathname.slice(scope.blobPrefix.length);

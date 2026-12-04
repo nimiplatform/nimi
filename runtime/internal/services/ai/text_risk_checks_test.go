@@ -17,9 +17,11 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
+	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/riskcontrol"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
 	"google.golang.org/grpc/codes"
@@ -102,10 +104,16 @@ func TestTextRiskInputBeforeJobDispatchAndMaterialization(t *testing.T) {
 			t.Run(map[bool]string{false: "local", true: "cloud"}[cloud]+map[bool]string{false: "Sync", true: "Stream"}[streaming], func(t *testing.T) {
 				s, ctx, req := riskService(t, cloud)
 				called := false
-				s.SetLocalTextExecutionHost(&localTextHostStub{streamFn: func(context.Context, func(localexecution.TextDelta) error) (localexecution.TextResult, error) {
-					called = true
-					return localexecution.TextResult{}, errors.New("unexpected dispatch")
-				}})
+				s.SetLocalTextExecutionHost(&localTextHostStub{
+					result: localexecution.TextResult{Text: "local ok", FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP},
+					streamFn: func(_ context.Context, emit func(localexecution.TextDelta) error) (localexecution.TextResult, error) {
+						called = true
+						if emit != nil {
+							_ = emit(localexecution.TextDelta{Text: "local ok"})
+						}
+						return localexecution.TextResult{Text: "local ok", FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP}, nil
+					},
+				})
 				s.SetRemoteTextExecutionHost(riskRemoteHost{fn: func(context.Context, func(textbehavior.OrderedDelta) error) (capabilitydriver.CloudTextTransportResponse, error) {
 					called = true
 					return capabilitydriver.CloudTextTransportResponse{}, errors.New("unexpected dispatch")
@@ -116,11 +124,20 @@ func TestTextRiskInputBeforeJobDispatchAndMaterialization(t *testing.T) {
 				if streaming {
 					out := &mockScenarioEventStream{ctx: ctx}
 					err = s.StreamScenario(riskStreamRequest(req), out)
-					if len(out.events) != 0 {
-						t.Fatal("input refusal fabricated stream")
+					if cloud && len(out.events) != 0 {
+						t.Fatal("cloud input refusal fabricated stream")
+					}
+					if !cloud && (err != nil || len(out.events) == 0 || out.events[len(out.events)-1].GetCompleted() == nil) {
+						t.Fatalf("pure-local offline stream should not block PEM prompt: err=%v events=%v", err, out.events)
 					}
 				} else {
 					_, err = s.ExecuteScenario(ctx, req)
+				}
+				if !cloud {
+					if err != nil {
+						t.Fatalf("pure-local offline execution must not hard-block developer PEM prompt: %v", err)
+					}
+					return
 				}
 				assertContentRefusal(t, err)
 				if called || len(s.scenarioJobs.jobs) != 0 {
@@ -128,11 +145,7 @@ func TestTextRiskInputBeforeJobDispatchAndMaterialization(t *testing.T) {
 				}
 				// A missing Artifact would fail differently if materialization ran first.
 				spec.Input = append(spec.Input, &runtimev1.ChatMessage{Role: "user", Parts: []*runtimev1.ChatContentPart{{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF, Content: &runtimev1.ChatContentPart_ArtifactRef{ArtifactRef: &runtimev1.ChatContentArtifactRef{ArtifactId: "not-present", MimeType: "image/png"}}}}})
-				if cloud {
-					_, err = s.captureCloudTextEffectiveInputs(ctx, req.Head, req, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC)
-				} else {
-					_, err = s.captureLocalTextEffectiveInputs(ctx, req.Head, spec, false)
-				}
+				_, err = s.captureCloudTextEffectiveInputs(ctx, req.Head, req, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC)
 				assertContentRefusal(t, err)
 			})
 		}
@@ -246,7 +259,13 @@ func TestTextRiskOutputOwners(t *testing.T) {
 					},
 				})
 				if mode == "sync" {
-					_, err := s.ExecuteScenario(ctx, req)
+					resp, err := s.ExecuteScenario(ctx, req)
+					if !cloud {
+						if err != nil || resp.GetOutput().GetTextGenerate().GetText() != token {
+							t.Fatalf("pure-local offline sync should not block PAT output: resp=%v err=%v", resp, err)
+						}
+						return
+					}
 					assertContentRefusal(t, err)
 					assertRiskJob(t, s)
 					if onlyScenarioJobForRestartTest(t, s).GetUsage().GetOutputTokens() != 7 {
@@ -258,16 +277,18 @@ func TestTextRiskOutputOwners(t *testing.T) {
 					t.Fatal(err)
 				}
 				last := out.events[len(out.events)-1]
-				if mode == "normal" {
+				if mode == "normal" || !cloud {
 					if last.GetCompleted() == nil {
-						t.Fatalf("normal stream failed: %v", last)
+						t.Fatalf("%s stream failed: %v", map[bool]string{false: "local", true: "normal"}[cloud], last)
 					}
-					var delivered strings.Builder
-					for _, event := range out.events {
-						delivered.WriteString(event.GetDelta().GetTextOutputItem().GetText().GetText())
-					}
-					if delivered.String() != text {
-						t.Fatal("normal chunks lost or duplicated")
+					if mode == "normal" {
+						var delivered strings.Builder
+						for _, event := range out.events {
+							delivered.WriteString(event.GetDelta().GetTextOutputItem().GetText().GetText())
+						}
+						if delivered.String() != text {
+							t.Fatal("normal chunks lost or duplicated")
+						}
 					}
 					return
 				}
@@ -358,55 +379,51 @@ func TestTextRiskLogicalItemsRemainIndependentAndReleaseState(t *testing.T) {
 }
 
 func TestTextRiskExternalCancelAndBackendFailureDoNotBecomeContentRefusal(t *testing.T) {
-	for _, cloud := range []bool{false, true} {
-		for _, external := range []bool{false, true} {
-			t.Run(map[bool]string{false: "local", true: "cloud"}[cloud]+map[bool]string{false: "Failure", true: "Cancel"}[external], func(t *testing.T) {
-				s, ctx, req := riskService(t, cloud)
-				ctx, cancel := context.WithCancel(ctx)
-				defer cancel()
-				fn := func(_ context.Context, emit func(textbehavior.OrderedDelta) error) (capabilitydriver.CloudTextTransportResponse, error) {
-					text := syntheticRiskToken()
-					if external {
-						text += " "
-					}
-					err := emit(textbehavior.OrderedDelta{Kind: textbehavior.OrderedItemText, Text: text})
-					if external {
-						if err == nil {
-							t.Fatal("expected content hit before external race")
-						}
-						cancel()
-						return capabilitydriver.CloudTextTransportResponse{}, context.Canceled
-					}
-					if err != nil {
-						t.Fatal("open block tail incorrectly completed")
-					}
-					return capabilitydriver.CloudTextTransportResponse{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	// Cloud outbound path exercises incremental risk cancellation vs external cancel / backend failure.
+	for _, external := range []bool{false, true} {
+		t.Run("cloud"+map[bool]string{false: "Failure", true: "Cancel"}[external], func(t *testing.T) {
+			s, ctx, req := riskService(t, true)
+			ctx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			fn := func(_ context.Context, emit func(textbehavior.OrderedDelta) error) (capabilitydriver.CloudTextTransportResponse, error) {
+				text := syntheticRiskToken()
+				if external {
+					text += " "
 				}
-				s.SetRemoteTextExecutionHost(riskRemoteHost{fn: fn})
-				s.SetLocalTextExecutionHost(&localTextHostStub{streamFn: func(c context.Context, emit func(localexecution.TextDelta) error) (localexecution.TextResult, error) {
-					_, err := fn(c, func(d textbehavior.OrderedDelta) error { return emit(localexecution.TextDelta{Text: d.Text}) })
-					return localexecution.TextResult{}, &localexecution.ExecutionError{Kind: localexecution.FailureInference, Err: err}
-				}})
-				out := &mockScenarioEventStream{ctx: ctx}
-				_ = s.StreamScenario(riskStreamRequest(req), out)
-				j := onlyScenarioJobForRestartTest(t, s)
-				if j.ReasonCode == runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED {
-					t.Fatal("external stop or failed backend became a normal content boundary")
-				}
-				if external && j.Status != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED {
-					t.Fatalf("external cancel = %v", j.Status)
-				}
-				for _, e := range out.events {
-					if e.GetCompleted() != nil || e.GetFailed().GetReasonCode() == runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED {
-						t.Fatal("false terminal")
+				err := emit(textbehavior.OrderedDelta{Kind: textbehavior.OrderedItemText, Text: text})
+				if external {
+					if err == nil {
+						t.Fatal("expected content hit before external race")
 					}
+					cancel()
+					return capabilitydriver.CloudTextTransportResponse{}, context.Canceled
 				}
-			})
-		}
+				if err != nil {
+					t.Fatal("open block tail incorrectly completed")
+				}
+				return capabilitydriver.CloudTextTransportResponse{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+			}
+			s.SetRemoteTextExecutionHost(riskRemoteHost{fn: fn})
+			out := &mockScenarioEventStream{ctx: ctx}
+			_ = s.StreamScenario(riskStreamRequest(req), out)
+			j := onlyScenarioJobForRestartTest(t, s)
+			if j.ReasonCode == runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED {
+				t.Fatal("external stop or failed backend became a normal content boundary")
+			}
+			if external && j.Status != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED {
+				t.Fatalf("external cancel = %v", j.Status)
+			}
+			for _, e := range out.events {
+				if e.GetCompleted() != nil || e.GetFailed().GetReasonCode() == runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED {
+					t.Fatal("false terminal")
+				}
+			}
+		})
 	}
 }
 
-func TestTextRiskFormalAppInputErrorAndOutputFailed(t *testing.T) {
+func TestTextRiskFormalAppLocalAllowsAndCloudBlocks(t *testing.T) {
+	// Pure-local offline formal App turns must NOT hard-block developer PEM/PAT material.
 	for _, input := range []bool{false, true} {
 		s := newTestService(nil)
 		if err := overwriteAIConfigStoreForTest(context.Background(), s.aiConfigStore, "account-1", &runtimev1.AIConfig{Owner: derivedAppAIConfigOwner("nimi.realm-persona-studio"), Capabilities: []*runtimev1.AIConfigCapabilityIntent{{CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Local{Local: &runtimev1.AIConfigLocalIntent{}}}}}); err != nil {
@@ -419,17 +436,21 @@ func TestTextRiskFormalAppInputErrorAndOutputFailed(t *testing.T) {
 			req.Messages[0].Text = syntheticRiskToken()
 		}
 		out := &mockLocalAppTextTurnStream{ctx: localAppTextTurnContext()}
-		err := s.StreamLocalAppTextTurn(req, out)
-		if input {
-			assertContentRefusal(t, err)
-			if len(out.events) != 0 || len(s.scenarioJobs.jobs) != 0 {
-				t.Fatal("input refusal opened execution")
-			}
-		} else {
-			if err != nil || len(out.events) != 1 || out.events[0].GetFailed().GetReasonCode() != runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED {
-				t.Fatalf("App output refusal = %v %v", err, out.events)
-			}
-			assertRiskJob(t, s)
+		if err := s.StreamLocalAppTextTurn(req, out); err != nil {
+			t.Fatalf("pure-local formal App turn unexpectedly errored (input=%v): %v", input, err)
+		}
+		if len(out.events) == 0 || out.events[len(out.events)-1].GetCompleted() == nil {
+			t.Fatalf("pure-local formal App turn did not complete (input=%v): %v", input, out.events)
+		}
+	}
+
+	// Same-host external executors (e.g. local Ollama) map to ScopeLocal; LAN/Cloud map to ScopeOutbound.
+	if got := externalTextRiskScope(externalexec.LocalitySameHost); got != riskcontrol.ScopeLocal {
+		t.Fatalf("LocalitySameHost risk scope = %v, want ScopeLocal", got)
+	}
+	for _, remote := range []externalexec.Locality{externalexec.LocalityLAN, externalexec.LocalityCloud} {
+		if got := externalTextRiskScope(remote); got != riskcontrol.ScopeOutbound {
+			t.Fatalf("locality %q risk scope = %v, want ScopeOutbound", remote, got)
 		}
 	}
 }
@@ -591,9 +612,9 @@ func TestTextRiskStructuredOutputJSONDecoding(t *testing.T) {
 
 						if !streaming {
 							resp, err := s.ExecuteScenario(ctx, req)
-							if tc.wantRule == "" {
+							if tc.wantRule == "" || !cloud {
 								if err != nil {
-									t.Fatalf("normal structured JSON unexpectedly refused: %v", err)
+									t.Fatalf("structured JSON unexpectedly refused (cloud=%v): %v", cloud, err)
 								}
 								if resp.GetOutput().GetTextGenerate().GetText() != payload {
 									t.Fatalf("unexpected sync structured output: %q", resp.GetOutput().GetTextGenerate().GetText())
@@ -617,9 +638,9 @@ func TestTextRiskStructuredOutputJSONDecoding(t *testing.T) {
 							t.Fatal("expected stream events")
 						}
 						last := out.events[len(out.events)-1]
-						if tc.wantRule == "" {
+						if tc.wantRule == "" || !cloud {
 							if last.GetCompleted() == nil {
-								t.Fatalf("normal structured JSON stream failed: %v", last)
+								t.Fatalf("structured JSON stream failed (cloud=%v): %v", cloud, last)
 							}
 							return
 						}

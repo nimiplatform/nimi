@@ -14,19 +14,37 @@ import (
 const geminiImageMaxReferenceImages = 14
 const geminiProImageMaxReferenceImages = 1
 
-// geminiImageAspectRatios lists the imageConfig aspect ratios each admitted
-// Gemini image target documents for generateContent. A target absent from this
-// table has no admitted request contract.
+var geminiImageDefaultAspectRatios = geminiImageRatioSet("1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9")
+
+var geminiImageRetiredModels = map[string]bool{
+	"gemini-2.5-flash-image": true,
+}
+
+// geminiImageAspectRatios holds known per-model aspect-ratio overrides for
+// Gemini image targets whose documented ratio set differs from the standard
+// generateContent image set. Catalog-declared Gemini image models outside this
+// override map inherit geminiImageDefaultAspectRatios instead of failing on a
+// hardcoded model-ID whitelist.
 // @nimi-authority: rule.nimi.runtime.ai-provider.r051
 var geminiImageAspectRatios = map[string]map[string]struct{}{
-	"gemini-nano-banana-2.1":      geminiImageRatioSet("1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"),
-	"gemini-3.1-flash-image":      geminiImageRatioSet("1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"),
+	"gemini-nano-banana-2.1":      geminiImageDefaultAspectRatios,
+	"gemini-3.1-flash-image":      geminiImageDefaultAspectRatios,
 	"gemini-3.1-flash-lite-image": geminiImageRatioSet("1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"),
 	"gemini-3-pro-image":          geminiImageRatioSet("1:1", "16:9"),
 }
 
+func geminiImageRatiosForModel(model string) (map[string]struct{}, bool) {
+	if strings.TrimSpace(model) == "" || geminiImageRetiredModels[model] {
+		return nil, false
+	}
+	if ratios, ok := geminiImageAspectRatios[model]; ok {
+		return ratios, true
+	}
+	return geminiImageDefaultAspectRatios, true
+}
+
 func SupportsGeminiOwnedImageSet(model string, count int) bool {
-	_, admitted := geminiImageAspectRatios[model]
+	_, admitted := geminiImageRatiosForModel(model)
 	return admitted && model != "gemini-3-pro-image" && count >= 2 && count <= geminiImageMaxReferenceImages
 }
 
@@ -43,7 +61,7 @@ func geminiImageRatioSet(values ...string) map[string]struct{} {
 // images, and a documented aspect ratio. Options the transport would ignore
 // fail before Job publication instead of returning a different result.
 func validateGeminiImageRequest(spec *runtimev1.ImageGenerateScenarioSpec, model string) error {
-	ratios, admitted := geminiImageAspectRatios[model]
+	ratios, admitted := geminiImageRatiosForModel(model)
 	if !admitted {
 		return cloudInvocationError(CloudInvocationFailureTarget, fmt.Errorf("gemini image target %q has no admitted request contract", model))
 	}

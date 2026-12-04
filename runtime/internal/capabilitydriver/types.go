@@ -141,17 +141,21 @@ type ModelAssetStructuredProbeDriver interface {
 // required by pinned llama.cpp b12648 chat templates and PEG parsers to prove
 // a Tier 1 Text Behavior protocol (BOS/EOS + control/user-defined tokens).
 type LlamaTokenizerFacts struct {
-	BOSToken      string   `json:"bosToken,omitempty"`
-	EOSToken      string   `json:"eosToken,omitempty"`
-	SpecialTokens []string `json:"specialTokens,omitempty"`
+	BOSToken          string   `json:"bosToken,omitempty"`
+	EOSToken          string   `json:"eosToken,omitempty"`
+	SpecialTokens     []string `json:"specialTokens,omitempty"`
+	TemplateToolUse   bool     `json:"templateToolUse,omitempty"`
+	TemplateReasoning bool     `json:"templateReasoning,omitempty"`
 }
 
 // CloneLlamaTokenizerFacts returns a deep copy of tokenizer facts.
 func CloneLlamaTokenizerFacts(facts LlamaTokenizerFacts) LlamaTokenizerFacts {
 	return LlamaTokenizerFacts{
-		BOSToken:      facts.BOSToken,
-		EOSToken:      facts.EOSToken,
-		SpecialTokens: append([]string(nil), facts.SpecialTokens...),
+		BOSToken:          facts.BOSToken,
+		EOSToken:          facts.EOSToken,
+		SpecialTokens:     append([]string(nil), facts.SpecialTokens...),
+		TemplateToolUse:   facts.TemplateToolUse,
+		TemplateReasoning: facts.TemplateReasoning,
 	}
 }
 

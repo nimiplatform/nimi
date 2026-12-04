@@ -868,20 +868,24 @@ func TestLlamaV3ThreeTierTextBehaviorResolution(t *testing.T) {
 			t.Fatalf("missing-tokenizer %s structured = adapter=%+v err=%v, want Tier 2 %s", tc.wantID, degraded, err, wantTier2)
 		}
 		for name, spec := range map[string]*runtimev1.TextGenerateScenarioSpec{
-			"tool": tool, "reasoning-enabled": reasoningEnabled, "plain-disabled": plainDisabledReasoning,
+			"tool": tool, "reasoning-enabled": reasoningEnabled,
 		} {
 			if _, err := resolveTextBehaviorAdapterForFacts(registrations, missingTokFacts, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, spec); textBehaviorReason(err) != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED {
 				t.Fatalf("missing-tokenizer %s %s = %v, want AI_TEXT_BEHAVIOR_UNSUPPORTED", tc.wantID, name, err)
 			}
 		}
+		if resolvedDisabled, err := resolveTextBehaviorAdapterForFacts(registrations, missingTokFacts, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, plainDisabledReasoning); err != nil || resolvedDisabled == nil || resolvedDisabled.registration.AdapterID != wantTier2 {
+			t.Fatalf("missing-tokenizer %s explicit DISABLED = adapter=%+v err=%v, want Tier 2 %s", tc.wantID, resolvedDisabled, err, wantTier2)
+		}
 	}
-	// Known Gemma 4 template copied onto a different architecture degrades cleanly to Tier 2 (never Tier 1 or AMBIGUOUS).
+	// Known Gemma 4 template copied onto a different architecture uses the generic template adapter (never Tier 1 or AMBIGUOUS),
+	// and detected special tokens enable tool use without requiring a hardcoded SHA-256 whitelist.
 	wrongArchFacts := makeFacts(capabilitydriver.LlamaGenericGGUFRecipeID, capabilitydriver.Gemma4E2BTemplateIdentity, "llama", capabilitydriver.LlamaTokenizerFactsForProtocol(capabilitydriver.LlamaTokenizerProtocolGemma4))
 	if resolved, err := resolveTextBehaviorAdapterForFacts(registrations, wrongArchFacts, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, structured); err != nil || resolved == nil || resolved.registration.AdapterID != "llama.cpp.gguf.structured-output" {
 		t.Fatalf("wrong-arch known template structured = adapter=%+v err=%v, want Tier 2", resolved, err)
 	}
-	if _, err := resolveTextBehaviorAdapterForFacts(registrations, wrongArchFacts, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, tool); textBehaviorReason(err) != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED {
-		t.Fatalf("wrong-arch known template tool = %v, want AI_TEXT_BEHAVIOR_UNSUPPORTED", err)
+	if resolved, err := resolveTextBehaviorAdapterForFacts(registrations, wrongArchFacts, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, tool); err != nil || resolved == nil || resolved.registration.AdapterID != "llama.cpp.gguf.structured-output" {
+		t.Fatalf("wrong-arch tool-capable template tool = adapter=%+v err=%v, want Tier 2", resolved, err)
 	}
 
 	// Tier 2: unknown non-empty template (including a known default template altered by an extra tool_use sub-key digest).
@@ -914,28 +918,85 @@ func TestLlamaV3ThreeTierTextBehaviorResolution(t *testing.T) {
 				t.Fatalf("Tier 2 structured output must not emit chat_template_kwargs: %v", body)
 			}
 		}
+		// Plain template without detected tool/reasoning markers still rejects tool and enabled reasoning,
+		// while NEVER rejecting explicit REASONING_ACTIVATION_DISABLED.
 		for name, rejected := range map[string]*runtimev1.TextGenerateScenarioSpec{
-			"tool":                tool,
-			"reasoning-required":  reasoningEnabled,
-			"plain-disabled":      plainDisabledReasoning,
-			"structured-disabled": structuredDisabledReasoning,
+			"tool":               tool,
+			"reasoning-required": reasoningEnabled,
 		} {
 			if _, err := resolveTextBehaviorAdapterForFacts(registrations, facts, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, rejected); textBehaviorReason(err) != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED {
 				t.Fatalf("Tier 2 %s %s = %v, want AI_TEXT_BEHAVIOR_UNSUPPORTED", tc.recipeID, name, err)
 			}
 		}
+		for name, disabledSpec := range map[string]*runtimev1.TextGenerateScenarioSpec{
+			"plain-disabled":      plainDisabledReasoning,
+			"structured-disabled": structuredDisabledReasoning,
+		} {
+			resolved, err := resolveTextBehaviorAdapterForFacts(registrations, facts, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, disabledSpec)
+			if err != nil || resolved == nil || resolved.registration.AdapterID != tc.wantID {
+				t.Fatalf("Tier 2 %s %s = adapter=%+v err=%v, want %s", tc.recipeID, name, resolved, err, tc.wantID)
+			}
+		}
+		// Community GGUF with template-detected Tool Use & Reasoning resolves cleanly without hardcoded SHA-256 lock!
+		capableFacts := makeFacts(tc.recipeID, unknownTemplateID, "llama", capabilitydriver.LlamaTokenizerFacts{
+			TemplateToolUse:   true,
+			TemplateReasoning: true,
+		})
+		toolAndReasoning := &runtimev1.TextGenerateScenarioSpec{
+			Input:     []*runtimev1.ChatMessage{{Role: "user", Content: "check weather"}},
+			Tools:     tool.GetTools(),
+			Reasoning: reasoningEnabled.GetReasoning(),
+		}
+		reasoningAndStructured := &runtimev1.TextGenerateScenarioSpec{
+			Input:          []*runtimev1.ChatMessage{{Role: "user", Content: "return json"}},
+			ResponseFormat: structured.GetResponseFormat(),
+			Reasoning:      reasoningEnabled.GetReasoning(),
+		}
+		toolAndStructured := &runtimev1.TextGenerateScenarioSpec{
+			Input:          []*runtimev1.ChatMessage{{Role: "user", Content: "check weather as json"}},
+			Tools:          tool.GetTools(),
+			ResponseFormat: structured.GetResponseFormat(),
+		}
+		toolReasoningAndStructured := &runtimev1.TextGenerateScenarioSpec{
+			Input:          []*runtimev1.ChatMessage{{Role: "user", Content: "check weather as json"}},
+			Tools:          tool.GetTools(),
+			ResponseFormat: structured.GetResponseFormat(),
+			Reasoning:      reasoningEnabled.GetReasoning(),
+		}
+		for name, capableSpec := range map[string]*runtimev1.TextGenerateScenarioSpec{
+			"tool":                 tool,
+			"reasoning-required":   reasoningEnabled,
+			"tool+reasoning":       toolAndReasoning,
+			"reasoning+structured": reasoningAndStructured,
+		} {
+			resolved, err := resolveTextBehaviorAdapterForFacts(registrations, capableFacts, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, capableSpec)
+			if err != nil || resolved == nil || resolved.registration.AdapterID != tc.wantID {
+				t.Fatalf("Tier 2 capable %s %s = adapter=%+v err=%v, want %s", tc.recipeID, name, resolved, err, tc.wantID)
+			}
+		}
+		for name, unsupportedCombo := range map[string]*runtimev1.TextGenerateScenarioSpec{
+			"tool+structured":           toolAndStructured,
+			"tool+reasoning+structured": toolReasoningAndStructured,
+		} {
+			if _, err := resolveTextBehaviorAdapterForFacts(registrations, capableFacts, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, unsupportedCombo); textBehaviorReason(err) != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED {
+				t.Fatalf("Tier 2 capable %s %s = %v, want AI_TEXT_BEHAVIOR_UNSUPPORTED", tc.recipeID, name, err)
+			}
+		}
 	}
 
-	// Tier 3: empty template falls back to base text only; StructuredOutput, ToolUse, Reasoning fail closed.
+	// Tier 3: empty template falls back to base text (and allows explicit DISABLED reasoning);
+	// StructuredOutput, ToolUse, and enabled Reasoning still fail closed.
 	tier3Facts := makeFacts(capabilitydriver.LlamaGenericGGUFRecipeID, "", "gemma4", capabilitydriver.LlamaTokenizerFacts{})
 	if adapter, err := resolveTextBehaviorAdapterForFacts(registrations, tier3Facts, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, plain); err != nil || adapter != nil {
 		t.Fatalf("Tier 3 plain text = adapter=%+v err=%v, want base path (nil, nil)", adapter, err)
+	}
+	if adapter, err := resolveTextBehaviorAdapterForFacts(registrations, tier3Facts, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, plainDisabledReasoning); err != nil || adapter != nil {
+		t.Fatalf("Tier 3 explicit DISABLED = adapter=%+v err=%v, want base path (nil, nil)", adapter, err)
 	}
 	for name, rejected := range map[string]*runtimev1.TextGenerateScenarioSpec{
 		"structured":          structured,
 		"tool":                tool,
 		"reasoning-required":  reasoningEnabled,
-		"plain-disabled":      plainDisabledReasoning,
 		"structured-disabled": structuredDisabledReasoning,
 	} {
 		if _, err := resolveTextBehaviorAdapterForFacts(registrations, tier3Facts, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, rejected); textBehaviorReason(err) != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED {

@@ -191,6 +191,26 @@ func TestAnthropicImageBlocksAreOrderedAndBounded(t *testing.T) {
 	}
 }
 
+func TestAnthropicPDFBlocksDrivenByCatalogNotSingleModelHardcode(t *testing.T) {
+	spec := &runtimev1.TextGenerateScenarioSpec{Input: []*runtimev1.ChatMessage{{Role: "user", Parts: []*runtimev1.ChatContentPart{
+		{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT, Content: &runtimev1.ChatContentPart_PdfDocument{PdfDocument: []byte("%PDF-1.7\n%%EOF")}},
+	}}}}
+	for name, serializer := range map[string]func(*runtimev1.TextGenerateScenarioSpec, bool) (textbehavior.SerializedRequest, error){
+		"legacy":   AnthropicTextBehaviorRequestSerializer,
+		"adaptive": AnthropicAdaptiveTextBehaviorRequestSerializer,
+		"sonnet55": AnthropicSonnet55TextBehaviorRequestSerializer,
+		"haiku55":  AnthropicHaiku55TextBehaviorRequestSerializer,
+	} {
+		body := decodeAnthropicBody(t, mustSerialize(t, serializer, spec))
+		content := body["messages"].([]any)[0].(map[string]any)["content"].([]any)
+		block := content[0].(map[string]any)
+		source := block["source"].(map[string]any)
+		if block["type"] != "document" || source["media_type"] != "application/pdf" {
+			t.Fatalf("%s PDF block = %v", name, block)
+		}
+	}
+}
+
 func mustSerialize(t *testing.T, serializer func(*runtimev1.TextGenerateScenarioSpec, bool) (textbehavior.SerializedRequest, error), spec *runtimev1.TextGenerateScenarioSpec) textbehavior.SerializedRequest {
 	t.Helper()
 	serialized, err := serializer(spec, false)

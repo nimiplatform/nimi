@@ -35,7 +35,6 @@ type FaceSwapExecutionHost struct {
 	manager                   *Manager
 	lease                     speechExecutionLease
 	identity, endpoint, token string
-	poisoned                  error
 }
 
 func NewFaceSwapExecutionHost(manager *Manager) *FaceSwapExecutionHost {
@@ -92,9 +91,6 @@ func (host *FaceSwapExecutionHost) ExecuteImageFaceSwap(ctx context.Context, pla
 		return localexecution.ImageArtifact{}, err
 	}
 	defer func() { release(); host.residentModelAssets.notifyIdle() }()
-	if host.poisoned != nil {
-		return localexecution.ImageArtifact{}, executionFailure(localexecution.FailureProcessCrash, host.poisoned)
-	}
 	if err := ctx.Err(); err != nil {
 		return localexecution.ImageArtifact{}, err
 	}
@@ -251,12 +247,11 @@ func (host *FaceSwapExecutionHost) start(ctx context.Context, plan capabilitydri
 }
 
 func (host *FaceSwapExecutionHost) stop() error {
+	host.identity, host.endpoint, host.token = "", "", ""
 	err := host.manager.StopEngine(engineFaceSwapExecutionHost)
 	if err != nil && !errors.Is(err, ErrEngineNotRunning) {
-		host.poisoned = fmt.Errorf("stop face replacement Worker before releasing capacity: %w", err)
-		return executionFailure(localexecution.FailureProcessCrash, host.poisoned)
+		return executionFailure(localexecution.FailureProcessCrash, fmt.Errorf("stop face replacement Worker before releasing capacity: %w", err))
 	}
-	host.identity, host.endpoint, host.token = "", "", ""
 	return nil
 }
 

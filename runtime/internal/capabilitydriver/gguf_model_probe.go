@@ -38,6 +38,8 @@ type llamaGGUFProbe struct {
 	EmbeddingLength          uint64                   `json:"embeddingLength,omitempty"`
 	DeepstackLayers          uint64                   `json:"deepstackLayers,omitempty"`
 	TemplateIdentity         string                   `json:"templateIdentity,omitempty"`
+	TemplateToolUse          bool                     `json:"templateToolUse,omitempty"`
+	TemplateReasoning        bool                     `json:"templateReasoning,omitempty"`
 	TokenizerBOSToken        string                   `json:"tokenizerBosToken,omitempty"`
 	TokenizerEOSToken        string                   `json:"tokenizerEosToken,omitempty"`
 	TokenizerSpecialTokens   []string                 `json:"tokenizerSpecialTokens,omitempty"`
@@ -324,6 +326,9 @@ func (driver LlamaTextDriver) ProbeModelAsset(input ModelAssetFormatProbeInput, 
 		facts.ContextWindow = contextWindow
 		facts.EmbeddingLength, _ = ggufmeta.LLMEmbeddingLength(summary)
 		facts.TemplateIdentity, _ = ggufmeta.LLMEffectiveChatTemplateIdentity(summary)
+		templateCaps := ggufmeta.LLMChatTemplateCapabilities(summary)
+		facts.TemplateToolUse = templateCaps.ToolUse
+		facts.TemplateReasoning = templateCaps.Reasoning
 		facts.TokenizerBOSToken = summary.Tokenizer.BOSToken
 		facts.TokenizerEOSToken = summary.Tokenizer.EOSToken
 		facts.TokenizerSpecialTokens = append([]string(nil), summary.Tokenizer.SpecialTokens...)

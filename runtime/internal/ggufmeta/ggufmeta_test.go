@@ -535,3 +535,40 @@ func TestInspectMetadataCapturesTokenizerFactsAndQwen3VLProjectorDimensions(t *t
 		t.Fatalf("Qwen3VLProjectorDimensions = width=%d deepstack=%d ok=%v, want 2560/3/true", mergerWidth, deepstackLayers, ok)
 	}
 }
+
+func TestLLMChatTemplateCapabilitiesDetectsToolsAndReasoning(t *testing.T) {
+	plain := Summary{Entries: []MetadataEntry{{Key: "tokenizer.chat_template", Type: ValueTypeString, HasStringValue: true, StringValue: "{{ messages }}"}}}
+	if caps := LLMChatTemplateCapabilities(plain); !caps.HasTemplate || caps.ToolUse || caps.Reasoning {
+		t.Fatalf("plain template caps = %+v, want HasTemplate=true ToolUse=false Reasoning=false", caps)
+	}
+	if caps := LLMChatTemplateCapabilities(Summary{}); caps.HasTemplate || caps.ToolUse || caps.Reasoning {
+		t.Fatalf("empty summary caps = %+v, want all false", caps)
+	}
+	toolTemplate := Summary{Entries: []MetadataEntry{{Key: "tokenizer.chat_template", Type: ValueTypeString, HasStringValue: true, StringValue: "{% if tools %}use tools{% endif %}"}}}
+	if caps := LLMChatTemplateCapabilities(toolTemplate); !caps.HasTemplate || !caps.ToolUse || caps.Reasoning {
+		t.Fatalf("tool template caps = %+v, want ToolUse=true Reasoning=false", caps)
+	}
+	toolUseSubKey := Summary{Entries: []MetadataEntry{
+		{Key: "tokenizer.chat_template", Type: ValueTypeString, HasStringValue: true, StringValue: "{{ messages }}"},
+		{Key: "tokenizer.chat_template.tool_use", Type: ValueTypeString, HasStringValue: true, StringValue: "{{ tools }}"},
+	}}
+	if caps := LLMChatTemplateCapabilities(toolUseSubKey); !caps.HasTemplate || !caps.ToolUse {
+		t.Fatalf("tool_use sub-key caps = %+v, want ToolUse=true", caps)
+	}
+	thinkingTemplate := Summary{Entries: []MetadataEntry{{Key: "tokenizer.chat_template", Type: ValueTypeString, HasStringValue: true, StringValue: "{% if enable_thinking %}<think>{% endif %}"}}}
+	if caps := LLMChatTemplateCapabilities(thinkingTemplate); !caps.HasTemplate || caps.ToolUse || !caps.Reasoning {
+		t.Fatalf("thinking template caps = %+v, want ToolUse=false Reasoning=true", caps)
+	}
+	specialTokens := Summary{
+		Entries:   []MetadataEntry{{Key: "tokenizer.chat_template", Type: ValueTypeString, HasStringValue: true, StringValue: "{{ messages }}"}},
+		Tokenizer: TokenizerFacts{SpecialTokens: []string{"<tool_call>", "<think>"}},
+	}
+	if caps := LLMChatTemplateCapabilities(specialTokens); !caps.HasTemplate || !caps.ToolUse || !caps.Reasoning {
+		t.Fatalf("special token caps = %+v, want ToolUse=true Reasoning=true", caps)
+	}
+	// Substring collision guard: "devtools" must not trigger ToolUse.
+	nonToolIdent := Summary{Entries: []MetadataEntry{{Key: "tokenizer.chat_template", Type: ValueTypeString, HasStringValue: true, StringValue: "{{ devtools }}"}}}
+	if caps := LLMChatTemplateCapabilities(nonToolIdent); caps.ToolUse {
+		t.Fatalf("devtools falsely detected as ToolUse: %+v", caps)
+	}
+}

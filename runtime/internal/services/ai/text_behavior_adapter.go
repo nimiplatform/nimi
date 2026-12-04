@@ -67,6 +67,7 @@ type textBehaviorLocalTarget struct {
 	TemplateMatchMode          textBehaviorLocalTemplateMatchMode
 	ExcludedTemplateIdentities []string
 	ExcludedTemplateCohorts    []textBehaviorTemplateCohort
+	GateByTemplateCapabilities bool
 }
 
 // textBehaviorModelContent names canonical bound content, not a catalog offer,
@@ -244,7 +245,7 @@ func resolveTextBehaviorAdapterForFacts(
 	}
 	explicitDisabled := normalizeReasoningConfig(spec.GetReasoning()).activation == runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED
 	if !validTextBehaviorResolutionFacts(facts) {
-		if !requested.any() && !(explicitDisabled && facts.LocalTarget != nil) {
+		if !requested.any() {
 			return nil, nil
 		}
 		return nil, textBehaviorUnavailableError()
@@ -261,19 +262,21 @@ func resolveTextBehaviorAdapterForFacts(
 	}
 	if !requested.any() {
 		// Explicit off is a control, not an enabled reasoning combination.
-		// Exact registered targets must admit its real mapping even on plain
-		// calls; local targets without a matching off-capable adapter fail closed.
+		// Exact registered targets admit its real mapping even on plain calls,
+		// and local targets never hard-reject explicit DISABLED.
 		if explicitDisabled {
 			if facts.LocalTarget != nil {
 				switch len(matches) {
 				case 0:
-					return nil, textBehaviorUnavailableError()
+					// llama-server starts with --reasoning off, so explicit DISABLED
+					// never hard-rejects local targets without a behavior adapter.
+					return nil, nil
 				case 1:
-					if !textBehaviorReasoningSupportsRequest(matches[0].Support.Reasoning, requested, spec) ||
-						!textBehaviorRegistrationSupportsMode(matches[0], mode) {
-						return nil, textBehaviorUnavailableError()
+					if textBehaviorReasoningSupportsRequest(matches[0].Support.Reasoning, requested, spec) &&
+						textBehaviorRegistrationSupportsMode(matches[0], mode) {
+						return &resolvedTextBehaviorAdapter{registration: matches[0], facts: facts, requested: requested, mode: mode}, nil
 					}
-					return &resolvedTextBehaviorAdapter{registration: matches[0], facts: facts, requested: requested, mode: mode}, nil
+					return nil, nil
 				default:
 					return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_AMBIGUOUS)
 				}
@@ -302,7 +305,7 @@ func resolveTextBehaviorAdapterForFacts(
 	case 0:
 		return nil, textBehaviorUnavailableError()
 	case 1:
-		if !textBehaviorAdapterSupportsRequest(matches[0], requested, mode, spec) {
+		if !textBehaviorAdapterSupportsRequestForFacts(matches[0], facts, requested, mode, spec) {
 			return nil, textBehaviorUnavailableError()
 		}
 		return &resolvedTextBehaviorAdapter{registration: matches[0], facts: facts, requested: requested, mode: mode}, nil
@@ -709,6 +712,18 @@ func containsAllTextBehaviorLoadOptions(actual, required []textBehaviorLoadOptio
 }
 
 func textBehaviorAdapterSupportsRequest(registration textBehaviorAdapterRegistration, requested requestedTextBehaviors, mode runtimev1.ExecutionMode, spec *runtimev1.TextGenerateScenarioSpec) bool {
+	return textBehaviorAdapterSupportsRequestForFacts(registration, textBehaviorAdapterResolutionFacts{}, requested, mode, spec)
+}
+
+func textBehaviorAdapterSupportsRequestForFacts(registration textBehaviorAdapterRegistration, facts textBehaviorAdapterResolutionFacts, requested requestedTextBehaviors, mode runtimev1.ExecutionMode, spec *runtimev1.TextGenerateScenarioSpec) bool {
+	if registration.LocalTarget != nil && registration.LocalTarget.GateByTemplateCapabilities && facts.LocalTarget != nil {
+		if requested.toolUse && !capabilitydriver.LlamaTemplateSupportsToolUse(facts.LocalTarget.TokenizerFacts) {
+			return false
+		}
+		if requested.reasoning && !capabilitydriver.LlamaTemplateSupportsReasoning(facts.LocalTarget.TokenizerFacts) {
+			return false
+		}
+	}
 	combinationSupported := false
 	for _, combination := range registration.Support.Combinations {
 		if combination.ToolUse == requested.toolUse && combination.Reasoning == requested.reasoning &&

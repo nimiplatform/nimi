@@ -332,6 +332,29 @@ func TestCloudMediaDriverHidesProviderURLsAndPollingMetadata(t *testing.T) {
 	}
 }
 
+func TestElevenLabsSoundEffectAcceptsCatalogDeclaredModelsWithoutHardcode(t *testing.T) {
+	for _, model := range []string{"eleven_text_to_sound_v2", "eleven_text_to_sound_v3"} {
+		driver, target := cloudMediaDriverTarget(t, "elevenlabs", model, "audio.sound_effect.generate")
+		dur := 2.5
+		req := &runtimev1.SubmitScenarioJobRequest{
+			ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE,
+			Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SoundEffectGenerate{SoundEffectGenerate: &runtimev1.SoundEffectGenerateScenarioSpec{
+				Prompt:          "rain on wood window",
+				DurationSeconds: &dur,
+			}}},
+		}
+		mapped, err := driver.MapRequest(target, req, nil, CloudMediaStreamNone)
+		if err != nil || mapped.Adapter() != CloudMediaAdapterElevenLabsSoundEffect || mapped.ProviderModelID() != model {
+			t.Fatalf("%s: mapped=%+v err=%v", model, mapped, err)
+		}
+		badDur := 45.0
+		req.GetSpec().GetSoundEffectGenerate().DurationSeconds = &badDur
+		if _, err := driver.MapRequest(target, req, nil, CloudMediaStreamNone); err == nil {
+			t.Fatalf("%s accepted out-of-range duration", model)
+		}
+	}
+}
+
 func cloudMediaDriverTarget(t *testing.T, provider string, model string, capability string) (CloudMediaDriver, CloudMediaTarget) {
 	t.Helper()
 	raw, _ := structpb.NewStruct(map[string]any{

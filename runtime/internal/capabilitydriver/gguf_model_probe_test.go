@@ -353,11 +353,11 @@ func TestLlamaGGUFProbeEnforcesAlignmentSlackAndTailBounds(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects non-zero header alignment slack", func(t *testing.T) {
+	t.Run("accepts benign non-zero header alignment slack", func(t *testing.T) {
 		prefix, end := buildWithAlignment(4096, 4, 0x5a)
 		src := &sparseGGUFReaderAt{prefix: prefix, totalSize: end}
-		if _, err := driver.ProbeModelAsset(input, src, end); err == nil {
-			t.Fatal("non-zero header slack was admitted")
+		if _, err := driver.ProbeModelAsset(input, src, end); err != nil {
+			t.Fatalf("benign non-zero header slack rejected: %v", err)
 		}
 	})
 
@@ -370,20 +370,21 @@ func TestLlamaGGUFProbeEnforcesAlignmentSlackAndTailBounds(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects non-zero byte inside 4KiB tail padding beyond 64MiB metadata window", func(t *testing.T) {
-		// >64 MiB model proves tail zero-check uses ReadAt outside ggufProbeReader's 64 MiB window.
+	t.Run("accepts benign non-zero byte inside 4KiB tail padding beyond 64MiB metadata window", func(t *testing.T) {
+		// >64 MiB model verifies tensor-end boundary reads outside ggufProbeReader's 64 MiB window
+		// while accepting benign non-zero alignment padding bytes within the 4 KiB tail.
 		prefix, end := buildWithAlignment(0, 20<<20, 0) // 80 MiB tensor
 		pageEnd := (end + 4095) &^ 4095
 		clean := &sparseGGUFReaderAt{prefix: prefix, totalSize: pageEnd}
 		if _, err := driver.ProbeModelAsset(input, clean, pageEnd); err != nil {
 			t.Fatalf("clean 80MiB 4KiB-zero-padded GGUF rejected: %v", err)
 		}
-		poisoned := &sparseGGUFReaderAt{
+		nonZeroTail := &sparseGGUFReaderAt{
 			prefix: prefix, totalSize: pageEnd,
 			tailOffset: pageEnd - 1, tail: []byte{0x4d},
 		}
-		if _, err := driver.ProbeModelAsset(input, poisoned, pageEnd); err == nil {
-			t.Fatal("non-zero byte in 4KiB tail past 64MiB window was admitted")
+		if _, err := driver.ProbeModelAsset(input, nonZeroTail, pageEnd); err != nil {
+			t.Fatalf("benign non-zero byte in 4KiB tail past 64MiB window rejected: %v", err)
 		}
 	})
 }

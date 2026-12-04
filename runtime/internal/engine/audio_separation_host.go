@@ -33,9 +33,6 @@ func (host *SpeechExecutionHost) ExecuteAudioSeparation(ctx context.Context, pla
 		return localexecution.AudioSeparationResult{}, speechHostError(localexecution.FailureCanceled, err)
 	}
 	defer func() { release(); host.residentModelAssets.notifyIdle() }()
-	if host.poisoned != nil {
-		return localexecution.AudioSeparationResult{}, speechHostError(localexecution.FailureProcessCrash, host.poisoned)
-	}
 	if err := beginSpeechExecution(ctx, onStart); err != nil {
 		return localexecution.AudioSeparationResult{}, err
 	}

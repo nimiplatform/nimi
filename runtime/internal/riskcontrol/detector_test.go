@@ -82,6 +82,42 @@ func TestIncrementalBoundaries(t *testing.T) {
 	}
 }
 
+func TestLocalScopeAllowsDeveloperKeyAndTokenMaterialWhileOutboundBlocks(t *testing.T) {
+	d := New()
+	_, ed, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkcs8, err := x509.MarshalPKCS8PrivateKey(ed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemKey := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}))
+	token := "ghp_" + strings.Repeat("aB3", 12)
+
+	if rule := d.TextForScope(ScopeLocal, pemKey); rule != "" {
+		t.Fatalf("ScopeLocal blocked PEM private key: %s", rule)
+	}
+	if rule := d.TextForScope(ScopeLocal, token); rule != "" {
+		t.Fatalf("ScopeLocal blocked PAT token: %s", rule)
+	}
+	if rule := d.TextForScope(ScopeOutbound, pemKey); rule != PrivateKeyRule {
+		t.Fatalf("ScopeOutbound missed PEM private key: got %q", rule)
+	}
+	if rule := d.TextForScope(ScopeOutbound, token); rule != TokenRule {
+		t.Fatalf("ScopeOutbound missed PAT token: got %q", rule)
+	}
+
+	var localStream Stream
+	if rule := localStream.FeedForScope(ScopeLocal, token+" "); rule != "" || localStream.FinishForScope(ScopeLocal) != "" {
+		t.Fatalf("ScopeLocal stream blocked PAT token: %s", rule)
+	}
+	var outboundStream Stream
+	if rule := outboundStream.FeedForScope(ScopeOutbound, token+" "); rule != TokenRule {
+		t.Fatalf("ScopeOutbound stream missed PAT token: got %q", rule)
+	}
+}
+
 func BenchmarkText(b *testing.B) {
 	text := strings.Repeat("ordinary text token: string; password: <redacted> 中文\n", 2048)
 	d := New()

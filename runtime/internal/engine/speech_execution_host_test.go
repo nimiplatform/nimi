@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -1043,12 +1044,18 @@ func TestSpeechExecutionHostCancellationAfterMaterializationStopsHost(t *testing
 	}
 }
 
-func TestSpeechExecutionHostStopFailurePoisonsHostAndBlocksReplacementExecution(t *testing.T) {
+func TestSpeechExecutionHostStopFailureSelfHealsNextExecution(t *testing.T) {
 	requestEntered := make(chan struct{})
 	handlerRelease := make(chan struct{})
+	var requestCount atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.URL.Path != "/v1/audio/transcriptions" {
 			writer.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if requestCount.Add(1) > 1 {
+			writer.Header().Set("Content-Type", "application/json")
+			_, _ = writer.Write([]byte(`{"text":"recovered"}`))
 			return
 		}
 		select {
@@ -1092,12 +1099,16 @@ func TestSpeechExecutionHostStopFailurePoisonsHostAndBlocksReplacementExecution(
 		t.Fatal("stop failure did not return")
 	}
 
-	_, err := host.ExecuteSpeechTranscription(context.Background(), speechTranscriptionPlanForHostTest(t, "poisoned"), nil)
-	if localexecution.FailureKindOf(err) != localexecution.FailureProcessCrash {
-		t.Fatalf("poisoned Host error=%v kind=%q", err, localexecution.FailureKindOf(err))
+	materializer.stopErr = nil
+	res, err := host.ExecuteSpeechTranscription(context.Background(), speechTranscriptionPlanForHostTest(t, "recovered"), nil)
+	if err != nil {
+		t.Fatalf("expected self-healing speech Host to recover on next call, got %v", err)
 	}
-	if got := len(materializer.capabilities); got != 1 {
-		t.Fatalf("poisoned Host materialization calls=%d, want 1", got)
+	if res.Transcript.GetText() != "recovered" {
+		t.Fatalf("recovered transcript=%q, want recovered", res.Transcript.GetText())
+	}
+	if got := len(materializer.capabilities); got != 2 {
+		t.Fatalf("self-healing Host materialization calls=%d, want 2", got)
 	}
 }
 

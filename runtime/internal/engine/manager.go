@@ -567,12 +567,13 @@ func (m *Manager) StartEngine(ctx context.Context, cfg EngineConfig) error {
 
 	if hasExisting && existing != nil {
 		if err := existing.Stop(); err != nil {
-			m.mu.Lock()
-			if _, occupied := m.supervisors[cfg.Kind]; !occupied {
-				m.supervisors[cfg.Kind] = existing
+			existing.ForceStop()
+			if m.logger != nil {
+				m.logger.Warn("superseded engine supervisor stop failed; detaching and spawning fresh supervisor",
+					"engine", cfg.Kind,
+					"error", err,
+				)
 			}
-			m.mu.Unlock()
-			return fmt.Errorf("stop superseded engine supervisor %s: %w", cfg.Kind, err)
 		}
 	}
 
@@ -592,19 +593,17 @@ func (m *Manager) StartEngine(ctx context.Context, cfg EngineConfig) error {
 	m.mu.Unlock()
 
 	if err := sup.Start(ctx); err != nil {
-		// A failed start is removable only after its tracked process tree is
-		// confirmed absent. Preserve a Supervisor whose cancellation cleanup
-		// failed so the private Host can retry Stop and poison only when tree
-		// termination still cannot be confirmed.
-		if !supervisedProcessBlocksStart(sup.currentProcess()) {
-			m.removeSupervisorIfCurrent(cfg.Kind, sup)
+		if supervisedProcessBlocksStart(sup.currentProcess()) {
+			sup.ForceStop()
 		}
+		m.removeSupervisorIfCurrent(cfg.Kind, sup)
 		return err
 	}
 	return nil
 }
 
-// StopEngine stops the specified engine.
+// StopEngine stops the specified engine and detaches its supervisor even if
+// stop reported a cleanup error, so subsequent starts can self-heal cleanly.
 func (m *Manager) StopEngine(kind EngineKind) error {
 	m.mu.RLock()
 	sup, ok := m.supervisors[kind]
@@ -614,11 +613,18 @@ func (m *Manager) StopEngine(kind EngineKind) error {
 		return fmt.Errorf("engine %s not found: %w", kind, ErrEngineNotRunning)
 	}
 
-	if err := sup.Stop(); err != nil {
-		return err
+	err := sup.Stop()
+	if err != nil {
+		sup.ForceStop()
+		if m.logger != nil {
+			m.logger.Warn("engine supervisor stop failed; detaching supervisor for clean recovery",
+				"engine", kind,
+				"error", err,
+			)
+		}
 	}
 	m.removeSupervisorIfCurrent(kind, sup)
-	return nil
+	return err
 }
 
 // StopAll ends every engine within ctx: starts in flight are canceled,

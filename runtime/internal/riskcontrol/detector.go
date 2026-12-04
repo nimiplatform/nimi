@@ -14,11 +14,30 @@ const (
 	TokenRule      = "github-classic-pat"
 )
 
+// Scope classifies whether text stays on the local machine or crosses an
+// outbound network boundary. Pure-local offline models and same-host loopback
+// executors (e.g. local Ollama) never hard-block developer key/token material;
+// outbound remote/cloud traffic retains full DLP protection.
+type Scope uint8
+
+const (
+	ScopeOutbound Scope = iota
+	ScopeLocal
+)
+
 // Detector has no mutable policy or external dependencies. The fixed rules use
 // parsers rather than runtime-compiled patterns, so construction cannot fail.
 type Detector struct{}
 
 func New() *Detector { return &Detector{} }
+
+// TextForScope checks text only when data crosses an outbound boundary.
+func (d *Detector) TextForScope(scope Scope, text string) string {
+	if scope == ScopeLocal {
+		return ""
+	}
+	return d.Text(text)
+}
 
 // Text checks a naturally complete value. PEM is deliberately complete-value
 // only: streams do not retain an entire private key just to parse it.
@@ -90,6 +109,21 @@ func (s *Stream) Feed(text string) string {
 		}
 	}
 	return ""
+}
+
+func (s *Stream) FeedForScope(scope Scope, text string) string {
+	if scope == ScopeLocal {
+		return ""
+	}
+	return s.Feed(text)
+}
+
+func (s *Stream) FinishForScope(scope Scope) string {
+	if scope == ScopeLocal {
+		s.n = 0
+		return ""
+	}
+	return s.Finish()
 }
 
 func (s *Stream) Finish() string {

@@ -386,7 +386,7 @@ func TestLlamaV3StructuralProjectorCompatibilityPairsFamiliesAndWidths(t *testin
 	}
 }
 
-func TestLlamaStructuredOutputSerializerOmitsTemplateKwargsAndRejectsExplicitDisabled(t *testing.T) {
+func TestLlamaStructuredOutputSerializerOmitsTemplateKwargsAndAdmitsExplicitDisabledAndDetectedBehaviors(t *testing.T) {
 	schema, _ := structpb.NewStruct(map[string]any{
 		"type":       "object",
 		"properties": map[string]any{"answer": map[string]any{"type": "integer"}},
@@ -410,14 +410,44 @@ func TestLlamaStructuredOutputSerializerOmitsTemplateKwargsAndRejectsExplicitDis
 		t.Fatal(err)
 	}
 	if _, hasKwargs := body["chat_template_kwargs"]; hasKwargs {
-		t.Fatalf("unknown-template serializer must not inject chat_template_kwargs: %s", wire.Payload)
+		t.Fatalf("generic template serializer must not inject chat_template_kwargs without enabled reasoning: %s", wire.Payload)
 	}
 	if body["response_format"] == nil {
 		t.Fatalf("missing response_format: %s", wire.Payload)
 	}
+	// Explicit REASONING_ACTIVATION_DISABLED must never be hard-rejected and keeps chat_template_kwargs omitted.
 	spec.Reasoning = &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED}
-	if _, err := LlamaStructuredOutputRequestSerializer(spec, false); err == nil {
-		t.Fatal("unknown-template serializer accepted explicit REASONING_ACTIVATION_DISABLED")
+	disabledWire, err := LlamaStructuredOutputRequestSerializer(spec, false)
+	if err != nil {
+		t.Fatalf("generic template serializer rejected explicit REASONING_ACTIVATION_DISABLED: %v", err)
+	}
+	var disabledBody map[string]any
+	if err := json.Unmarshal(disabledWire.Payload, &disabledBody); err != nil {
+		t.Fatal(err)
+	}
+	if _, hasKwargs := disabledBody["chat_template_kwargs"]; hasKwargs {
+		t.Fatalf("explicit DISABLED on generic template must not inject chat_template_kwargs: %s", disabledWire.Payload)
+	}
+	// Tool use and exact-budget reasoning serialize cleanly for template-capable community GGUFs.
+	toolSpec := &runtimev1.TextGenerateScenarioSpec{
+		Input: []*runtimev1.ChatMessage{{Role: "user", Content: "Lookup weather"}},
+		Tools: []*runtimev1.ToolSpec{{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "lookup", InputSchema: schema}},
+		Reasoning: &runtimev1.ReasoningConfig{
+			Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED,
+			Intensity:    &runtimev1.ReasoningConfig_ExactBudgetTokens{ExactBudgetTokens: 64},
+			Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
+		},
+	}
+	toolWire, err := LlamaStructuredOutputRequestSerializer(toolSpec, false)
+	if err != nil {
+		t.Fatalf("generic template serializer tool+reasoning failed: %v", err)
+	}
+	var toolBody map[string]any
+	if err := json.Unmarshal(toolWire.Payload, &toolBody); err != nil {
+		t.Fatal(err)
+	}
+	if toolBody["tools"] == nil || toolBody["reasoning_budget_tokens"] != float64(64) || toolBody["reasoning_format"] != "deepseek" {
+		t.Fatalf("generic template tool+reasoning body = %v", toolBody)
 	}
 }
 

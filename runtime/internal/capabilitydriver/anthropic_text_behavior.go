@@ -40,14 +40,14 @@ type anthropicMessagesProfile struct {
 }
 
 // Claude models whose thinking stays off unless requested.
-var anthropicLegacyMessages = &anthropicMessagesProfile{continuityKind: anthropicThinkingContinuityKind, samplingControls: true, forcedToolChoice: true, defaultMaxTokens: 4096}
+var anthropicLegacyMessages = &anthropicMessagesProfile{continuityKind: anthropicThinkingContinuityKind, pdfDocuments: true, samplingControls: true, forcedToolChoice: true, defaultMaxTokens: 4096}
 
 // Claude models that always think adaptively: they refuse non-default
 // sampling and forced tool use on every request, and thinking shares the
 // output budget, so the default limit leaves room for both.
-var anthropicAdaptiveMessages = &anthropicMessagesProfile{continuityKind: anthropicThinkingContinuityKind, adaptiveThinking: true, defaultMaxTokens: 16384}
+var anthropicAdaptiveMessages = &anthropicMessagesProfile{continuityKind: anthropicThinkingContinuityKind, adaptiveThinking: true, pdfDocuments: true, defaultMaxTokens: 16384}
 
-var anthropicHaiku55Messages = &anthropicMessagesProfile{continuityKind: anthropicThinkingContinuityKind, adaptiveThinking: true, forcedToolChoice: true, defaultMaxTokens: 16384, reasoningControls: applyAnthropicHaiku55Reasoning, rejectAssistantPrefill: true}
+var anthropicHaiku55Messages = &anthropicMessagesProfile{continuityKind: anthropicThinkingContinuityKind, adaptiveThinking: true, pdfDocuments: true, forcedToolChoice: true, defaultMaxTokens: 16384, reasoningControls: applyAnthropicHaiku55Reasoning, rejectAssistantPrefill: true}
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.anthropic-messages-text-behaviors
 func AnthropicTextBehaviorRequestSerializer(spec *runtimev1.TextGenerateScenarioSpec, stream bool) (textbehavior.SerializedRequest, error) {

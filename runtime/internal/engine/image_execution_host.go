@@ -72,7 +72,6 @@ type ImageExecutionHost struct {
 	queue          []*imageExecutionRequest
 	active         *imageExecutionRequest
 	stopping       bool
-	blockedErr     error
 	wake           chan struct{}
 	stop           chan struct{}
 	stopped        chan struct{}
@@ -141,9 +140,6 @@ func (h *ImageExecutionHost) ExecuteImage(
 	}
 	if h == nil || h.substrate == nil {
 		return localexecution.ImageResult{}, executionFailure(localexecution.FailureLoad, fmt.Errorf("image execution host is unavailable"))
-	}
-	if err := h.blockedError(); err != nil {
-		return localexecution.ImageResult{}, executionFailure(localexecution.FailureLoad, err)
 	}
 	if err := h.AdmitImage(plan); err != nil {
 		return localexecution.ImageResult{}, executionFailure(localexecution.FailureInference, err)
@@ -257,28 +253,21 @@ func (h *ImageExecutionHost) clearActive(request *imageExecutionRequest) {
 	h.mu.Unlock()
 }
 
-func (h *ImageExecutionHost) blockedError() error {
-	if h == nil {
-		return nil
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.blockedErr
-}
-
 // stopSubstrateForReset enforces single-owner cancellation and unclean-exit
-// cleanup inside the FIFO worker. If stopping the supervised process tree fails
-// to confirm exit, subsequent execution is blocked fail-closed.
+// cleanup inside the FIFO worker. If stopping the supervised process tree
+// returns an error, log it and allow subsequent requests to spawn a fresh
+// substrate cleanly rather than permanently wedging the host.
 func (h *ImageExecutionHost) stopSubstrateForReset(reason string) error {
 	if h == nil || h.substrate == nil {
 		return nil
 	}
 	if err := h.substrate.Stop(); err != nil {
-		h.mu.Lock()
-		if h.blockedErr == nil {
-			h.blockedErr = fmt.Errorf("image execution substrate failed to stop cleanly (%s): %w", reason, err)
+		if h.logger != nil {
+			h.logger.Warn("image execution substrate failed to stop cleanly; next request will self-heal",
+				"reason", reason,
+				"error", err,
+			)
 		}
-		h.mu.Unlock()
 		return err
 	}
 	return nil
@@ -301,11 +290,6 @@ func (h *ImageExecutionHost) run() {
 			h.deliver(request, imageExecutionOutcome{err: executionFailure(localexecution.FailureCanceled, fmt.Errorf("image execution host stopped"))})
 			return
 		default:
-		}
-		if err := h.blockedError(); err != nil {
-			h.clearActive(request)
-			h.deliver(request, imageExecutionOutcome{err: executionFailure(localexecution.FailureLoad, err)})
-			continue
 		}
 		if request.ctx.Err() != nil {
 			h.clearActive(request)

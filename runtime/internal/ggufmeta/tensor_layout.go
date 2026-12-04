@@ -1,7 +1,6 @@
 package ggufmeta
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"math"
@@ -70,12 +69,8 @@ func InspectModel(reader io.ReadSeeker, source io.ReaderAt, fileSize int64) (Sum
 		return Summary{}, 0, fmt.Errorf("GGUF tensor data extends past the file")
 	}
 	if slack := dataStart - uint64(headerEnd); slack > 0 {
-		padding := make([]byte, slack)
-		if _, err := io.ReadFull(reader, padding); err != nil {
+		if _, err := io.CopyN(io.Discard, reader, int64(slack)); err != nil {
 			return Summary{}, 0, fmt.Errorf("read GGUF header alignment slack: %w", err)
-		}
-		if len(bytes.Trim(padding, "\x00")) > 0 {
-			return Summary{}, 0, fmt.Errorf("GGUF header alignment slack contains non-zero data")
 		}
 	}
 	tensorEnd := dataStart + payloadEnd
@@ -84,14 +79,13 @@ func InspectModel(reader io.ReadSeeker, source io.ReaderAt, fileSize int64) (Sum
 	if uint64(fileSize) > max(alignedEnd, pageAlignedEnd) {
 		return Summary{}, 0, fmt.Errorf("GGUF file contains trailing data past tensor payload")
 	}
-	// The size bound above limits this read to at most one alignment unit.
+	// Verify the last tensor byte is physically readable on the full source.
+	// Benign non-zero alignment padding bytes within the bounded alignment/page
+	// slack are ignored by llama.cpp and accepted.
+	var lastByte [1]byte
 	tailOffset := int64(tensorEnd) - 1
-	suffix := make([]byte, fileSize-tailOffset)
-	if _, err := io.ReadFull(io.NewSectionReader(source, tailOffset, int64(len(suffix))), suffix); err != nil {
+	if _, err := io.ReadFull(io.NewSectionReader(source, tailOffset, 1), lastByte[:]); err != nil {
 		return Summary{}, 0, fmt.Errorf("read GGUF tensor data boundary: %w", err)
-	}
-	if len(bytes.Trim(suffix[1:], "\x00")) > 0 {
-		return Summary{}, 0, fmt.Errorf("GGUF trailing padding contains non-zero data")
 	}
 	return summary, int64(tensorEnd), nil
 }

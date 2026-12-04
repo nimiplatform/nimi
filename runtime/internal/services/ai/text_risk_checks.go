@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/riskcontrol"
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
@@ -76,6 +77,20 @@ func (s *Service) checkToolCallRisk(call *runtimev1.ToolCall, stage string) erro
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TOOL_CALL_INVALID)
 	}
 	return s.checkJSONValueRisk(&value, stage, "tool_arguments")
+}
+
+func externalTextRiskScope(locality externalexec.Locality) riskcontrol.Scope {
+	if locality == externalexec.LocalitySameHost {
+		return riskcontrol.ScopeLocal
+	}
+	return riskcontrol.ScopeOutbound
+}
+
+func (s *Service) checkTextInputRiskForScope(scope riskcontrol.Scope, spec *runtimev1.TextGenerateScenarioSpec) error {
+	if scope == riskcontrol.ScopeLocal {
+		return nil
+	}
+	return s.checkTextInputRisk(spec)
 }
 
 func (s *Service) checkTextInputRisk(spec *runtimev1.TextGenerateScenarioSpec) error {
@@ -161,6 +176,13 @@ func inspectJSONStrings(text string, inspect func(string) error) error {
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.text-content-rules
+func (s *Service) checkTextResultRiskForScope(scope riskcontrol.Scope, text string, items []textbehavior.OrderedItem, format *runtimev1.ResponseFormat) error {
+	if scope == riskcontrol.ScopeLocal {
+		return nil
+	}
+	return s.checkTextResultRisk(text, items, format)
+}
+
 func (s *Service) checkTextResultRisk(text string, items []textbehavior.OrderedItem, format *runtimev1.ResponseFormat) error {
 	part := "text_item"
 	if len(items) == 0 {
@@ -194,10 +216,14 @@ func (s *Service) checkTextResultRisk(text string, items []textbehavior.OrderedI
 // Each active item holds constant state, and completion releases it immediately.
 type textRiskStream struct {
 	s     *Service
+	scope riskcontrol.Scope
 	items map[uint32]*riskcontrol.Stream
 }
 
 func (r *textRiskStream) delta(delta textbehavior.OrderedDelta) error {
+	if r.scope == riskcontrol.ScopeLocal {
+		return nil
+	}
 	if delta.Kind == textbehavior.OrderedItemToolCall {
 		return r.s.checkToolCallRisk(delta.ToolCall, "output")
 	}
@@ -223,6 +249,9 @@ func (r *textRiskStream) delta(delta textbehavior.OrderedDelta) error {
 }
 
 func (r *textRiskStream) finish() error {
+	if r.scope == riskcontrol.ScopeLocal {
+		return nil
+	}
 	for index, state := range r.items {
 		delete(r.items, index)
 		if err := r.s.textRiskError(state.Finish(), "output", "text_item"); err != nil {

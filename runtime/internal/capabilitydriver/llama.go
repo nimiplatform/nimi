@@ -96,7 +96,7 @@ func (driver LlamaTextDriver) TextBehaviorCapabilitiesForBindings(recipeID strin
 			if KnownLlamaTemplateCohortAllowed(recipeID, templateID, arch, main[0].TokenizerFacts) {
 				return llamaFullTextBehaviorProjections(runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED), runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 			}
-			return llamaStructuredOnlyTextBehaviorProjections(), runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+			return llamaTemplateDetectedTextBehaviorProjections(main[0].TokenizerFacts), runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 		}
 		if KnownLlamaTemplateCohortAllowed(recipeID, templateID, arch, main[0].TokenizerFacts) {
 			if templateID == Qwen35Q4TemplateIdentity {
@@ -104,7 +104,7 @@ func (driver LlamaTextDriver) TextBehaviorCapabilitiesForBindings(recipeID strin
 			}
 			return llamaFullTextBehaviorProjections(runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED), runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 		}
-		return llamaStructuredOnlyTextBehaviorProjections(), runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+		return llamaTemplateDetectedTextBehaviorProjections(main[0].TokenizerFacts), runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 	default:
 		return llamaFullTextBehaviorProjections(runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_AMBIGUOUS), runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 	}
@@ -142,7 +142,9 @@ func qwen35TextBehaviorProjections(state runtimev1.TextBehaviorConfigurationStat
 	return result
 }
 
-func llamaStructuredOnlyTextBehaviorProjections() []*runtimev1.TextBehaviorCapabilityProjection {
+func llamaTemplateDetectedTextBehaviorProjections(facts LlamaTokenizerFacts) []*runtimev1.TextBehaviorCapabilityProjection {
+	toolSupported := LlamaTemplateSupportsToolUse(facts)
+	reasoningSupported := LlamaTemplateSupportsReasoning(facts)
 	result := make([]*runtimev1.TextBehaviorCapabilityProjection, 0, 3)
 	for _, kind := range []runtimev1.TextBehaviorKind{
 		runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_TOOL_USE,
@@ -150,14 +152,25 @@ func llamaStructuredOnlyTextBehaviorProjections() []*runtimev1.TextBehaviorCapab
 		runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_STRUCTURED_OUTPUT,
 	} {
 		projection := &runtimev1.TextBehaviorCapabilityProjection{Kind: kind, ImplementationSupported: true}
-		if kind == runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_STRUCTURED_OUTPUT {
+		switch kind {
+		case runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_STRUCTURED_OUTPUT:
 			projection.ConfigurationState = runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED
-		} else {
-			projection.ConfigurationState = runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE
-			projection.Reasons = []runtimev1.LocalCapabilityReason{runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_TEXT_BEHAVIOR_UNAVAILABLE}
-		}
-		if kind == runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_TOOL_USE {
+		case runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_TOOL_USE:
 			projection.ImplementationToolUse = LlamaFunctionToolUseCapabilityProjection()
+			if toolSupported {
+				projection.ConfigurationState = runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED
+				projection.ConfiguredToolUse = LlamaFunctionToolUseCapabilityProjection()
+			} else {
+				projection.ConfigurationState = runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE
+				projection.Reasons = []runtimev1.LocalCapabilityReason{runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_TEXT_BEHAVIOR_UNAVAILABLE}
+			}
+		case runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_REASONING:
+			if reasoningSupported {
+				projection.ConfigurationState = runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED
+			} else {
+				projection.ConfigurationState = runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE
+				projection.Reasons = []runtimev1.LocalCapabilityReason{runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_TEXT_BEHAVIOR_UNAVAILABLE}
+			}
 		}
 		result = append(result, projection)
 	}
@@ -288,9 +301,11 @@ func (driver LlamaTextDriver) ProjectModelAssetBinding(input ModelAssetBindingIn
 		projection.TemplateIdentity = facts.TemplateIdentity
 		projection.Architecture = facts.Architecture
 		projection.TokenizerFacts = LlamaTokenizerFacts{
-			BOSToken:      facts.TokenizerBOSToken,
-			EOSToken:      facts.TokenizerEOSToken,
-			SpecialTokens: append([]string(nil), facts.TokenizerSpecialTokens...),
+			BOSToken:          facts.TokenizerBOSToken,
+			EOSToken:          facts.TokenizerEOSToken,
+			SpecialTokens:     append([]string(nil), facts.TokenizerSpecialTokens...),
+			TemplateToolUse:   facts.TemplateToolUse,
+			TemplateReasoning: facts.TemplateReasoning,
 		}
 	}
 	return projection, reason
@@ -837,7 +852,9 @@ func validateLlamaReasoningConfig(reasoning *runtimev1.ReasoningConfig) error {
 		if presentation != runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN || reasoning.GetIntensity() != nil {
 			return invocationError(InvocationFailureInvalidRequest, fmt.Errorf("disabled reasoning admits only hidden presentation and no intensity"))
 		}
-		return invocationError(InvocationFailureTextBehaviorUnsupported, fmt.Errorf("llama base text path does not support explicit disabled reasoning without a verified behavior adapter"))
+		// llama-server starts with `--reasoning off`, so explicit DISABLED is
+		// always honored without requiring a hardcoded template whitelist.
+		return nil
 	case runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE,
 		runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED:
 		if err := validateLlamaReasoningIntensity(reasoning); err != nil {

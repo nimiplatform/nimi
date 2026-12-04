@@ -212,15 +212,15 @@ func (s *Supervisor) ForceStop() {
 }
 
 func (s *Supervisor) finishStoppedProcess(process *supervisedProcess, detail string) error {
+	s.clearStoppedProcess(process)
+	s.removePIDFile()
 	if process != nil {
 		if err := process.lifecycleError(); err != nil {
 			s.setStatus(StatusUnhealthy, fmt.Sprintf("shutdown failed: %v", err))
 			return fmt.Errorf("stop engine %s: %w", s.cfg.Kind, err)
 		}
 	}
-	s.clearStoppedProcess(process)
 	s.setStatus(StatusStopped, detail)
-	s.removePIDFile()
 	return nil
 }
 

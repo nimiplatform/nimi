@@ -203,6 +203,24 @@ test('model card blocks picture/source srcSet bypasses and non-pinned or externa
   assert.ok(defaultSchema.attributes?.img?.includes('longDesc'));
 });
 
+test('model card allows safe HTTPS cdn-uploads.huggingface.co images while rejecting unsafe variants', () => {
+  const cdnImage = 'https://cdn-uploads.huggingface.co/production/uploads/6502a0d5/benchmark.png';
+  assert.equal(modelCardUrl(cdnImage, baseUrl, true), cdnImage);
+
+  const html = renderToStaticMarkup(<ModelCardMarkdown markdown={`![Benchmark](${cdnImage})`} baseUrl={baseUrl} />);
+  const imgTags = [...html.matchAll(/<img\b[^>]*>/gi)].map((match) => match[0]);
+  assert.equal(imgTags.length, 1);
+  assert.ok(imgTags[0]!.includes(`src="${cdnImage}"`));
+
+  // Unsafe cdn-uploads variants remain rejected.
+  assert.equal(modelCardUrl('http://cdn-uploads.huggingface.co/production/uploads/a.png', baseUrl, true), '');
+  assert.equal(modelCardUrl('https://user@cdn-uploads.huggingface.co/production/uploads/a.png', baseUrl, true), '');
+  assert.equal(modelCardUrl('https://cdn-uploads.huggingface.co/', baseUrl, true), '');
+  assert.equal(modelCardUrl('https://cdn-uploads.huggingface.co/production/uploads/%2e%2e/secret.png', baseUrl, true), '');
+  assert.equal(modelCardUrl('https://cdn-uploads.huggingface.co.attacker.example/production/uploads/a.png', baseUrl, true), '');
+  assert.equal(modelCardUrl(cdnImage, 'https://huggingface.co/org/model/resolve/main/', true), '');
+});
+
 test('HF tables immediately after a list render as tables without changing code examples', () => {
   const table = '| Model | Score |\n| --- | --- |\n| A | 42 |';
   const markdown = '- View the notebooks.\n' + table;

@@ -85,7 +85,7 @@ func (s *Service) resolveExternalTextExecution(
 	if err := validateTextBehaviorTurnTranscriptShape(spec); err != nil {
 		return nil, err
 	}
-	if err := s.checkTextInputRisk(spec); err != nil {
+	if err := s.checkTextInputRiskForScope(externalTextRiskScope(resolved.Endpoint.Locality), spec); err != nil {
 		return nil, err
 	}
 	messages, err := s.buildExternalTextMessages(ctx, head, spec.GetInput(), supportedFeatures)
@@ -362,7 +362,7 @@ func executeExternalTextGenerateScenario(
 	}
 
 	items := orderedItemsFromExternalTextOutcome(outcome)
-	if err := s.checkTextResultRisk(outcome.Text, items, req.GetSpec().GetTextGenerate().GetResponseFormat()); err != nil {
+	if err := s.checkTextResultRiskForScope(externalTextRiskScope(resolvedExec.capture.Locality), outcome.Text, items, req.GetSpec().GetTextGenerate().GetResponseFormat()); err != nil {
 		return nil, err
 	}
 
@@ -572,7 +572,7 @@ func streamExternalTextGenerateScenario(
 	markImmediateCloudExecution(requestCtx)
 	markImmediateCloudDispatchPossible(requestCtx)
 
-	risk := textRiskStream{s: s}
+	risk := textRiskStream{s: s, scope: externalTextRiskScope(resolvedExec.capture.Locality)}
 	var (
 		hasTextItem   bool
 		streamEmitErr error

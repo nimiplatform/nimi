@@ -33,7 +33,6 @@ type TextAnnotationExecutionHost struct {
 	identity string
 	endpoint string
 	token    string
-	poisoned error
 }
 
 func NewTextAnnotationExecutionHost(manager *Manager) *TextAnnotationExecutionHost {
@@ -53,9 +52,6 @@ func (host *TextAnnotationExecutionHost) ExecuteTextAnnotation(ctx context.Conte
 	}
 	defer func() { release(); host.residentModelAssets.notifyIdle() }()
 	host.residentModelAssets.capture([]capabilitydriver.InvocationExactBinding{plan.Binding})
-	if host.poisoned != nil {
-		return nil, executionFailure(localexecution.FailureProcessCrash, host.poisoned)
-	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -174,12 +170,11 @@ func (host *TextAnnotationExecutionHost) start(ctx context.Context, plan *capabi
 }
 
 func (host *TextAnnotationExecutionHost) stop() error {
+	host.identity, host.token, host.endpoint = "", "", ""
 	err := host.manager.StopEngine(engineTextAnnotationHost)
 	if err != nil && !errors.Is(err, ErrEngineNotRunning) {
-		host.poisoned = fmt.Errorf("stop annotation Worker before releasing its lease: %w", err)
-		return executionFailure(localexecution.FailureProcessCrash, host.poisoned)
+		return executionFailure(localexecution.FailureProcessCrash, fmt.Errorf("stop annotation Worker before releasing its lease: %w", err))
 	}
-	host.identity, host.token, host.endpoint = "", "", ""
 	return nil
 }
 

@@ -230,21 +230,41 @@ func TestImageExecutionHostStopCancelsActiveAndQueuedRequests(t *testing.T) {
 	}
 }
 
-func TestImageHostFailedLoadWithUnconfirmedStopBlocksNextRequest(t *testing.T) {
+func TestImageHostFailedLoadWithUnconfirmedStopSelfHealsNextRequest(t *testing.T) {
 	substrate := &fakeImageInvocationSubstrate{stopErr: errors.New("unconfirmed process exit")}
+	attempts := 0
 	substrate.ensureFn = func(context.Context, *capabilitydriver.ImageInvocationPlan, func() error, localexecution.ImageProgressFunc) (bool, error) {
-		return false, errors.New("load failed")
+		attempts++
+		if attempts == 1 {
+			return false, errors.New("load failed")
+		}
+		substrate.healthy = true
+		return false, nil
+	}
+	substrate.generateFn = func(_ context.Context, _ *capabilitydriver.ImageInvocationPlan, index int32, seed int64) (localexecution.ImageArtifact, error) {
+		return localexecution.ImageArtifact{Index: index, Seed: seed, Bytes: testPNGBytes(), MediaType: "image/png"}, nil
 	}
 	host := newImageExecutionHostWithSubstrate(substrate, nil)
 	defer func() { _ = host.Stop() }()
 	plan := imagePlanForHostTest(t, "load-failure", 1)
-	for range 2 {
-		if _, err := host.ExecuteImage(context.Background(), plan, nil, nil, nil); err == nil {
-			t.Fatal("unexpected success")
-		}
+	if _, err := host.ExecuteImage(context.Background(), plan, nil, nil, nil); err == nil {
+		t.Fatal("unexpected success on first failed load")
 	}
 	if substrate.ensureCalls != 1 || substrate.stopCalls != 1 {
-		t.Fatalf("loads=%d stops=%d", substrate.ensureCalls, substrate.stopCalls)
+		t.Fatalf("after call 1: loads=%d stops=%d, want 1/1", substrate.ensureCalls, substrate.stopCalls)
+	}
+
+	// Subsequent request must self-heal rather than staying permanently blocked.
+	substrate.stopErr = nil
+	result, err := host.ExecuteImage(context.Background(), plan, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("expected second request to self-heal after unconfirmed stop, got %v", err)
+	}
+	if len(result.Artifacts) != 1 || len(result.Artifacts[0].Bytes) == 0 {
+		t.Fatalf("unexpected recovered artifacts: %+v", result.Artifacts)
+	}
+	if substrate.ensureCalls != 2 || substrate.stopCalls != 1 {
+		t.Fatalf("after recovery: loads=%d stops=%d, want 2/1", substrate.ensureCalls, substrate.stopCalls)
 	}
 }
 
@@ -729,7 +749,7 @@ func testPNGBytes() []byte {
 	return []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 0, 'I', 'H', 'D', 'R'}
 }
 
-func TestImageExecutionHostStopsSubstrateOnUncleanGenerateFailureAndBlocksWhenStopFails(t *testing.T) {
+func TestImageExecutionHostStopsSubstrateOnUncleanGenerateFailureAndSelfHealsWhenStopFails(t *testing.T) {
 	substrate := &fakeImageInvocationSubstrate{healthy: true, stopErr: errors.New("process remained alive after SIGKILL")}
 	substrate.generateFn = func(_ context.Context, _ *capabilitydriver.ImageInvocationPlan, _ int32, _ int64) (localexecution.ImageArtifact, error) {
 		return localexecution.ImageArtifact{}, errors.New("progress callback aborted")
@@ -743,19 +763,24 @@ func TestImageExecutionHostStopsSubstrateOnUncleanGenerateFailureAndBlocksWhenSt
 	substrate.mu.Lock()
 	stops := substrate.stopCalls
 	ensureBefore := substrate.ensureCalls
+	substrate.stopErr = nil
+	substrate.generateFn = func(_ context.Context, _ *capabilitydriver.ImageInvocationPlan, index int32, seed int64) (localexecution.ImageArtifact, error) {
+		return localexecution.ImageArtifact{Index: index, Seed: seed, Bytes: testPNGBytes(), MediaType: "image/png"}, nil
+	}
 	substrate.mu.Unlock()
 	if stops != 1 {
 		t.Fatalf("stop calls after unclean generate error = %d, want 1", stops)
 	}
-	// Subsequent request must be blocked fail-closed without reaching Ensure/Generate.
-	if _, err := host.ExecuteImage(context.Background(), imagePlanForHostTest(t, "blocked-next", 1), nil, nil, nil); localexecution.FailureKindOf(err) != localexecution.FailureLoad {
-		t.Fatalf("subsequent job after failed Stop = %v, want FailureLoad", err)
+	// Subsequent request must self-heal rather than staying permanently blocked.
+	result, err := host.ExecuteImage(context.Background(), imagePlanForHostTest(t, "recovered-next", 1), nil, nil, nil)
+	if err != nil || len(result.Artifacts) != 1 {
+		t.Fatalf("subsequent job after failed Stop did not self-heal: result=%+v err=%v", result, err)
 	}
 	substrate.mu.Lock()
 	ensureAfter := substrate.ensureCalls
 	substrate.mu.Unlock()
-	if ensureAfter != ensureBefore {
-		t.Fatalf("blocked host still ran Ensure: before=%d after=%d", ensureBefore, ensureAfter)
+	if ensureAfter != ensureBefore+1 {
+		t.Fatalf("self-healing host Ensure calls: before=%d after=%d, want %d", ensureBefore, ensureAfter, ensureBefore+1)
 	}
 }
 

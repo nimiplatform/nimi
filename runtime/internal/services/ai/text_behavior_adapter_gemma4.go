@@ -29,8 +29,10 @@ func productionTextBehaviorAdapterRegistrations() []textBehaviorAdapterRegistrat
 		lfm3TemplateTextBehaviorRegistration(),
 		// Tier 2 (LlamaGenericGGUFRecipeID): mutually exclusive unknown non-empty
 		// chat templates (or known templates on a different architecture) admit
-		// Structured Output (json_object / json_schema) only. Tool Use, Reasoning,
-		// and explicit REASONING_ACTIVATION_DISABLED stay unavailable.
+		// Structured Output (json_object / json_schema), explicit
+		// REASONING_ACTIVATION_DISABLED, and capability-gated Tool Use / Reasoning
+		// (excluding ToolUse+StructuredOutput) based on detected template/tokenizer
+		// facts without a hardcoded SHA-256 whitelist.
 		llamaUnknownTemplateStructuredOutputRegistration(
 			"llama.cpp.gguf.structured-output",
 			llamaGenericTextRecipeID,
@@ -413,6 +415,23 @@ func llamaUnknownTemplateStructuredOutputRegistration(adapterID, recipeID string
 			TokenizerProtocol: cohort.TokenizerProtocol,
 		})
 	}
+	tools := capabilitydriver.LlamaFunctionToolUseCapabilityProjection()
+	combinations := make([]textBehaviorCombination, 0, 5)
+	for _, tool := range []bool{false, true} {
+		for _, reasoning := range []bool{false, true} {
+			for _, structured := range []bool{false, true} {
+				if (!tool && !reasoning && !structured) || (tool && structured) {
+					continue
+				}
+				combinations = append(combinations, textBehaviorCombination{
+					ToolUse:          tool,
+					Reasoning:        reasoning,
+					StructuredOutput: structured,
+					Modes:            append([]runtimev1.ExecutionMode(nil), modes...),
+				})
+			}
+		}
+	}
 	return textBehaviorAdapterRegistration{
 		AdapterID:        adapterID,
 		Version:          "1",
@@ -420,12 +439,32 @@ func llamaUnknownTemplateStructuredOutputRegistration(adapterID, recipeID string
 		DriverID:         capabilitydriver.LlamaDriverID,
 		DriverDialect:    llamaTextDriverDialect,
 		LocalTarget: &textBehaviorLocalTarget{
-			RecipeID:                recipeID,
-			RecipeRevision:          llamaTextRecipeRevision,
-			TemplateMatchMode:       textBehaviorLocalTemplateMatchUnknownNonEmpty,
-			ExcludedTemplateCohorts: cohorts,
+			RecipeID:                   recipeID,
+			RecipeRevision:             llamaTextRecipeRevision,
+			TemplateMatchMode:          textBehaviorLocalTemplateMatchUnknownNonEmpty,
+			ExcludedTemplateCohorts:    cohorts,
+			GateByTemplateCapabilities: true,
 		},
 		Support: textBehaviorSupport{
+			ToolUse: &textBehaviorToolUseSupport{
+				SpecKinds:           append([]runtimev1.ToolSpecKind(nil), tools.GetSupportedToolSpecKinds()...),
+				ChoiceModes:         append([]runtimev1.ToolChoiceMode(nil), tools.GetSupportedToolChoiceModes()...),
+				SingleCall:          tools.GetSupportsSingleCall(),
+				MultipleCalls:       tools.GetSupportsMultipleCalls(),
+				ParallelCalls:       tools.GetSupportsParallelCalls(),
+				ToolOnlyResponse:    tools.GetSupportsToolOnlyResponse(),
+				MixedTextAndCall:    tools.GetSupportsMixedTextAndToolCalls(),
+				ToolResultRoundTrip: tools.GetSupportsToolResultRoundTrip(),
+			},
+			Reasoning: &textBehaviorReasoningSupport{
+				Activations: []runtimev1.ReasoningActivation{
+					runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED,
+					runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE,
+					runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED,
+				},
+				Presentations: []runtimev1.ReasoningPresentation{runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN},
+				ExactBudget:   true,
+			},
 			StructuredOutput: &textBehaviorStructuredOutputSupport{
 				Kinds: []runtimev1.ResponseFormatKind{
 					runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_OBJECT,
@@ -433,9 +472,7 @@ func llamaUnknownTemplateStructuredOutputRegistration(adapterID, recipeID string
 				},
 				SupportsStrictJSONSchema: true,
 			},
-			Combinations: []textBehaviorCombination{
-				{StructuredOutput: true, Modes: modes},
-			},
+			Combinations: combinations,
 		},
 		ExecutionSemantics: textBehaviorExecutionSemantics{
 			ProcessIdentityImpact: textBehaviorProcessIdentityUnaffected,

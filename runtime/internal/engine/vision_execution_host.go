@@ -41,7 +41,6 @@ type VisionExecutionHost struct {
 	identity string
 	endpoint string
 	token    string
-	poisoned error
 }
 
 func NewVisionExecutionHost(manager *Manager) *VisionExecutionHost {
@@ -61,9 +60,6 @@ func (host *VisionExecutionHost) ExecuteVisionLocate(ctx context.Context, plan *
 	}
 	defer func() { release(); host.residentModelAssets.notifyIdle() }()
 	host.residentModelAssets.capture([]capabilitydriver.InvocationExactBinding{plan.Binding})
-	if host.poisoned != nil {
-		return nil, executionFailure(localexecution.FailureProcessCrash, host.poisoned)
-	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -205,12 +201,11 @@ func (host *VisionExecutionHost) start(ctx context.Context, plan *capabilitydriv
 }
 
 func (host *VisionExecutionHost) stop() error {
+	host.identity, host.token, host.endpoint = "", "", ""
 	err := host.manager.StopEngine(engineVisionExecutionHost)
 	if err != nil && !errors.Is(err, ErrEngineNotRunning) {
-		host.poisoned = fmt.Errorf("stop Locate Worker before releasing its lease: %w", err)
-		return executionFailure(localexecution.FailureProcessCrash, host.poisoned)
+		return executionFailure(localexecution.FailureProcessCrash, fmt.Errorf("stop Locate Worker before releasing its lease: %w", err))
 	}
-	host.identity, host.token, host.endpoint = "", "", ""
 	return nil
 }
 

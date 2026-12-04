@@ -407,7 +407,7 @@ func TestLlamaV3ProductionRecipeOwnsStructuralProjectorPairingAndBehaviorProject
 		wrongArch[2].GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED {
 		t.Fatalf("wrong-arch known-template behavior projection = %#v", wrongArch)
 	}
-	// Unknown non-empty template -> Tier 2: StructuredOutput CONFIGURED; ToolUse & Reasoning UNAVAILABLE.
+	// Unknown non-empty plain template -> StructuredOutput CONFIGURED; ToolUse & Reasoning UNAVAILABLE.
 	unknownTemplate, _ := driver.TextBehaviorCapabilitiesForBindings(LlamaGenericGGUFRecipeID, []TextBehaviorBindingFacts{{
 		RequirementID: MainGGUFRequirementID, VerifiedContentID: "sha256:" + mainSHA,
 		EntrySHA256: mainSHA, TemplateIdentity: "sha256:" + strings.Repeat("f", 64),
@@ -416,6 +416,24 @@ func TestLlamaV3ProductionRecipeOwnsStructuralProjectorPairingAndBehaviorProject
 		unknownTemplate[1].GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE ||
 		unknownTemplate[2].GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED {
 		t.Fatalf("unknown-template behavior projection = %#v", unknownTemplate)
+	}
+	// Community GGUF template with detected tool & reasoning capabilities -> all three CONFIGURED without SHA-256 whitelist.
+	communityDetected, _ := driver.TextBehaviorCapabilitiesForBindings(LlamaGenericGGUFRecipeID, []TextBehaviorBindingFacts{{
+		RequirementID: MainGGUFRequirementID, VerifiedContentID: "sha256:" + mainSHA,
+		EntrySHA256: mainSHA, TemplateIdentity: "sha256:" + strings.Repeat("e", 64), Architecture: "llama",
+		TokenizerFacts: LlamaTokenizerFacts{TemplateToolUse: true, TemplateReasoning: true},
+	}})
+	for _, behavior := range communityDetected {
+		if behavior.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED {
+			t.Fatalf("community detected template behavior projection = %#v", communityDetected)
+		}
+	}
+	// Base path never hard-rejects explicit REASONING_ACTIVATION_DISABLED (hidden, no intensity).
+	if err := validateLlamaReasoningConfig(&runtimev1.ReasoningConfig{
+		Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED,
+		Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
+	}); err != nil {
+		t.Fatalf("base llama path rejected explicit REASONING_ACTIVATION_DISABLED: %v", err)
 	}
 	// Empty template -> Tier 3: all behaviors UNAVAILABLE.
 	noTemplate, _ := driver.TextBehaviorCapabilitiesForBindings(LlamaGenericGGUFRecipeID, []TextBehaviorBindingFacts{{
@@ -653,9 +671,16 @@ func TestLlamaReasoningConfigFailsClosedWithoutBehaviorAdapter(t *testing.T) {
 	for _, reasoning := range []*runtimev1.ReasoningConfig{
 		nil,
 		{},
+		{
+			Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED,
+			Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
+		},
+		{
+			Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED,
+		},
 	} {
 		if _, err := llamaTextRequestBody(request(reasoning), false, false, false); err != nil {
-			t.Fatalf("omitted/unspecified reasoning failed: %v", err)
+			t.Fatalf("omitted/unspecified/explicit-disabled reasoning failed: %v", err)
 		}
 	}
 
@@ -664,14 +689,6 @@ func TestLlamaReasoningConfigFailsClosedWithoutBehaviorAdapter(t *testing.T) {
 		reasoning *runtimev1.ReasoningConfig
 		want      InvocationFailureKind
 	}{
-		{
-			name: "explicit disabled requires verified behavior adapter",
-			reasoning: &runtimev1.ReasoningConfig{
-				Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED,
-				Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
-			},
-			want: InvocationFailureTextBehaviorUnsupported,
-		},
 		{
 			name: "disabled summary is invalid algebra",
 			reasoning: &runtimev1.ReasoningConfig{

@@ -799,6 +799,120 @@ func LLMEffectiveChatTemplateIdentity(summary Summary) (string, bool) {
 	return "sha256:" + hex.EncodeToString(hash.Sum(nil)), true
 }
 
+// ChatTemplateCapabilities summarizes tool-calling and reasoning support
+// detected from model-authored GGUF chat templates and tokenizer special tokens.
+type ChatTemplateCapabilities struct {
+	HasTemplate bool
+	ToolUse     bool
+	Reasoning   bool
+}
+
+// LLMChatTemplateCapabilities detects tool-use and reasoning capabilities from
+// GGUF chat-template metadata and tokenizer special tokens so community GGUFs
+// do not require a hardcoded template SHA-256 whitelist.
+func LLMChatTemplateCapabilities(summary Summary) ChatTemplateCapabilities {
+	defaultTemplate, ok := summary.StringValue("tokenizer.chat_template")
+	if !ok || strings.TrimSpace(defaultTemplate) == "" {
+		return ChatTemplateCapabilities{}
+	}
+	caps := ChatTemplateCapabilities{HasTemplate: true}
+	if toolTemplate, ok := summary.StringValue("tokenizer.chat_template.tool_use"); ok && strings.TrimSpace(toolTemplate) != "" {
+		caps.ToolUse = true
+	}
+	if !caps.ToolUse && templateDeclaresToolUse(defaultTemplate) {
+		caps.ToolUse = true
+	}
+	if templateDeclaresReasoning(defaultTemplate) {
+		caps.Reasoning = true
+	}
+	for _, token := range summary.Tokenizer.SpecialTokens {
+		if !caps.ToolUse && IsToolSpecialToken(token) {
+			caps.ToolUse = true
+		}
+		if !caps.Reasoning && IsReasoningSpecialToken(token) {
+			caps.Reasoning = true
+		}
+	}
+	return caps
+}
+
+func templateDeclaresToolUse(tmpl string) bool {
+	if containsTemplateIdentifier(tmpl, "tools") || containsTemplateIdentifier(tmpl, "tool_calls") {
+		return true
+	}
+	for _, marker := range []string{
+		"<tool_call>", "<|tool_call>", "<|tool_call_start|>", "[TOOL_CALLS]",
+		"<|python_tag|>", "<function_call>", "<|call|>",
+	} {
+		if strings.Contains(tmpl, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func templateDeclaresReasoning(tmpl string) bool {
+	for _, ident := range []string{"enable_thinking", "reasoning_content", "reasoning_effort"} {
+		if containsTemplateIdentifier(tmpl, ident) {
+			return true
+		}
+	}
+	for _, marker := range []string{"<think>", "</think>", "<|thought|>", "<|channel>", "<|start_thought|>"} {
+		if strings.Contains(tmpl, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsToolSpecialToken reports whether token is a standard tool-calling control token.
+func IsToolSpecialToken(token string) bool {
+	switch token {
+	case "<tool_call>", "</tool_call>", "<|tool_call>", "<tool_call|>",
+		"<|tool_call_start|>", "<|tool_call_end|>", "[TOOL_CALLS]",
+		"<|python_tag|>", "<function_call>", "<|call|>":
+		return true
+	default:
+		return false
+	}
+}
+
+// IsReasoningSpecialToken reports whether token is a standard reasoning/thinking control token.
+func IsReasoningSpecialToken(token string) bool {
+	switch token {
+	case "<think>", "</think>", "<|thought|>", "<|channel>", "<channel|>",
+		"<|start_thought|>", "<|end_thought|>":
+		return true
+	default:
+		return false
+	}
+}
+
+func containsTemplateIdentifier(text, ident string) bool {
+	if ident == "" || len(text) < len(ident) {
+		return false
+	}
+	for offset := 0; offset < len(text); {
+		idx := strings.Index(text[offset:], ident)
+		if idx < 0 {
+			return false
+		}
+		start := offset + idx
+		end := start + len(ident)
+		leftOK := start == 0 || !isTemplateIdentChar(text[start-1])
+		rightOK := end == len(text) || !isTemplateIdentChar(text[end])
+		if leftOK && rightOK {
+			return true
+		}
+		offset = start + 1
+	}
+	return false
+}
+
+func isTemplateIdentChar(b byte) bool {
+	return b == '_' || (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
+}
+
 var stableDiffusionIdentityKeys = []string{
 	"general.architecture",
 	"general.name",

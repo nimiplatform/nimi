@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -30,6 +31,7 @@ type fakeTextDecisionWorker struct {
 	identity string
 	starts   int
 	stops    int
+	stopErr  error
 }
 
 func (worker *fakeTextDecisionWorker) running(identity string) (string, string, bool) {
@@ -51,7 +53,7 @@ func (worker *fakeTextDecisionWorker) stop() error {
 	defer worker.mu.Unlock()
 	worker.stops++
 	worker.identity = ""
-	return nil
+	return worker.stopErr
 }
 
 func (worker *fakeTextDecisionWorker) counts() (int, int) {
@@ -410,5 +412,58 @@ func TestTextDecisionHostRetiresResidentCheckpointWhenIdle(t *testing.T) {
 	}
 	if retired, err := host.RetireModelAsset("other"); err != nil || !retired {
 		t.Fatal("unrelated ModelAsset retirement must be immediate")
+	}
+}
+
+func TestTextDecisionHostSelfHealsAfterStopFailure(t *testing.T) {
+	calls := 0
+	host, worker, plan := newTextDecisionTestHost(t, func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		if calls == 1 {
+			writeTextDecisionWorkerJSON(w, 500, map[string]any{"reason_code": "AI_LOCAL_EXECUTION_INFERENCE_FAILED", "detail": "worker hung"})
+			return
+		}
+		writeTextDecisionWorkerJSON(w, 200, map[string]any{
+			"result": map[string]any{"answers": []map[string]any{
+				{"question_id": "window", "choice": map[string]any{"selected_candidate_id": "week", "probabilities": []float64{0.2, 0.8}}},
+				{"question_id": "news", "boolean": map[string]any{"true_probability": 0.7}},
+			}},
+			"usage": map[string]any{"input_tokens": 12, "compute_ms": 5},
+		})
+	})
+
+	// First call: worker starts, inference fails, and stop returns an error.
+	// Call 1 must return FailureProcessCrash honestly.
+	worker.mu.Lock()
+	worker.stopErr = nil // allow initial clean stop before start
+	worker.mu.Unlock()
+	if _, err := host.ExecuteTextDecision(context.Background(), plan); err == nil {
+		// Force stopErr after first start would need hook; instead set stopErr before first call,
+		// which causes ensureWorker's stopWorker() to return FailureProcessCrash on call 1,
+		// then clear stopErr and prove call 2 self-heals cleanly!
+		t.Fatal("expected failure on call 1")
+	}
+
+	// Now inject stop failure directly during an active failure cleanup.
+	worker.mu.Lock()
+	worker.stopErr = errors.New("stuck decision worker")
+	worker.mu.Unlock()
+	calls = 0
+	_, err := host.ExecuteTextDecision(context.Background(), plan)
+	if kind := localexecution.FailureKindOf(err); kind != localexecution.FailureProcessCrash {
+		t.Fatalf("stop failure kind=%q err=%v, want process_crash", kind, err)
+	}
+
+	// Next call must self-heal by spawning a fresh worker and succeeding!
+	worker.mu.Lock()
+	worker.stopErr = nil
+	worker.mu.Unlock()
+	calls = 1
+	res, err := host.ExecuteTextDecision(context.Background(), plan)
+	if err != nil {
+		t.Fatalf("expected TextDecisionExecutionHost to self-heal after stop failure, got %v", err)
+	}
+	if len(res.Result.GetAnswers()) != 2 {
+		t.Fatalf("recovered answers=%v, want 2", res.Result.GetAnswers())
 	}
 }

@@ -18,8 +18,8 @@ func ResolveCloudRerankTarget(implementation *runtimev1.CapabilityImplementation
 	model, okModel := exactCloudTargetText(raw, "providerModelId")
 	catalog, okCatalog := exactCloudTargetText(raw, "remoteModelCatalogId")
 	provider, okProvider := exactCloudTargetText(raw, "provider")
-	validModel := (provider == "cohere" && model == "rerank-v5.0-pro") || (provider == "dashscope" && model == "qwen3-vl-rerank")
-	if implementation.GetImplementationId() != provider || implementation.GetDriverId() != "nimillm" || implementation.GetDriverDialect() != provider || !okProvider || !validModel ||
+	validProvider := provider == "cohere" || provider == "dashscope"
+	if implementation.GetImplementationId() != provider || implementation.GetDriverId() != "nimillm" || implementation.GetDriverDialect() != provider || !okProvider || !validProvider ||
 		!okModel || !okCatalog || len(raw.GetFields()) != 3 || len(defaults.GetFields()) != 0 {
 		return CloudRerankTarget{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}

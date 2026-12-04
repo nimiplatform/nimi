@@ -40,9 +40,6 @@ func (host *FaceSwapExecutionHost) OpenVideoFaceSwapSession(ctx context.Context,
 			host.residentModelAssets.notifyIdle()
 		}
 	}()
-	if host.poisoned != nil {
-		return nil, executionFailure(localexecution.FailureProcessCrash, host.poisoned)
-	}
 	if _, err := sealInvocationModelContentContext(ctx, models.Bindings); err != nil {
 		return nil, err
 	}

@@ -58,10 +58,9 @@ type textDecisionWorker interface {
 // captured plan and its verified profile manifest.
 type TextDecisionExecutionHost struct {
 	residentModelAssets
-	worker   textDecisionWorker
-	client   *http.Client
-	lease    speechExecutionLease
-	poisoned error
+	worker textDecisionWorker
+	client *http.Client
+	lease  speechExecutionLease
 	// Consecutive calls whose caller stopped waiting before the Worker replied,
 	// and when the Worker last started or answered; guarded by lease.
 	abandoned  int
@@ -86,9 +85,6 @@ func (host *TextDecisionExecutionHost) ExecuteTextDecision(ctx context.Context, 
 	}
 	defer func() { release(); host.residentModelAssets.notifyIdle() }()
 	host.residentModelAssets.capture([]capabilitydriver.InvocationExactBinding{plan.Binding})
-	if host.poisoned != nil {
-		return localexecution.TextDecisionResult{}, executionFailure(localexecution.FailureProcessCrash, host.poisoned)
-	}
 	if err := ctx.Err(); err != nil {
 		return localexecution.TextDecisionResult{}, textDecisionFailure(ctx, err)
 	}
@@ -195,8 +191,7 @@ func (host *TextDecisionExecutionHost) stopWorker() error {
 	// Abandonments counted against a Worker never carry over to its replacement.
 	host.abandoned = 0
 	if err := host.worker.stop(); err != nil {
-		host.poisoned = fmt.Errorf("stop decision Worker before releasing its lease: %w", err)
-		return executionFailure(localexecution.FailureProcessCrash, host.poisoned)
+		return executionFailure(localexecution.FailureProcessCrash, fmt.Errorf("stop decision Worker before releasing its lease: %w", err))
 	}
 	return nil
 }
@@ -479,10 +474,10 @@ func (worker *managedTextDecisionWorker) start(ctx context.Context, identity str
 }
 
 func (worker *managedTextDecisionWorker) stop() error {
+	worker.identity, worker.token, worker.endpoint = "", "", ""
 	err := worker.manager.StopEngine(engineTextDecisionHost)
 	if err != nil && !errors.Is(err, ErrEngineNotRunning) {
 		return err
 	}
-	worker.identity, worker.token, worker.endpoint = "", "", ""
 	return nil
 }

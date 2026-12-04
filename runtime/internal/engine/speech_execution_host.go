@@ -34,8 +34,10 @@ type SpeechExecutionHost struct {
 	workRoot     string
 	port         int
 	timeout      time.Duration
-	lease        speechExecutionLease
-	poisoned     error
+	lease speechExecutionLease
+	// Deprecated: unused by non-Sherpa speech hosts (kept only until sibling
+	// speech_diarization_native*.go removes its Sherpa references).
+	poisoned error
 }
 
 func (host *SpeechExecutionHost) SetAudioCppExecutionHost(audioCppHost localexecution.SpeechExecutionHost) {
@@ -137,9 +139,6 @@ func (host *SpeechExecutionHost) ExecuteSpeechSynthesis(ctx context.Context, pla
 		return localexecution.SpeechSynthesisResult{}, speechHostError(localexecution.FailureCanceled, err)
 	}
 	defer func() { release(); host.residentModelAssets.notifyIdle() }()
-	if host.poisoned != nil {
-		return localexecution.SpeechSynthesisResult{}, speechHostError(localexecution.FailureProcessCrash, host.poisoned)
-	}
 	if err := beginSpeechExecution(ctx, onStart); err != nil {
 		return localexecution.SpeechSynthesisResult{}, err
 	}
@@ -198,9 +197,6 @@ func (host *SpeechExecutionHost) ExecuteSpeechTranscription(ctx context.Context,
 		return localexecution.SpeechTranscriptionResult{}, speechHostError(localexecution.FailureCanceled, err)
 	}
 	defer func() { release(); host.residentModelAssets.notifyIdle() }()
-	if host.poisoned != nil {
-		return localexecution.SpeechTranscriptionResult{}, speechHostError(localexecution.FailureProcessCrash, host.poisoned)
-	}
 	if err := beginSpeechExecution(ctx, onStart); err != nil {
 		return localexecution.SpeechTranscriptionResult{}, err
 	}
@@ -251,9 +247,6 @@ func (host *SpeechExecutionHost) ExecuteVoiceCreate(ctx context.Context, plan *c
 		return localexecution.VoiceCreateResult{}, speechHostError(localexecution.FailureCanceled, err)
 	}
 	defer func() { release(); host.residentModelAssets.notifyIdle() }()
-	if host.poisoned != nil {
-		return localexecution.VoiceCreateResult{}, speechHostError(localexecution.FailureProcessCrash, host.poisoned)
-	}
 	if err := beginSpeechExecution(ctx, onStart); err != nil {
 		return localexecution.VoiceCreateResult{}, err
 	}
@@ -724,8 +717,7 @@ func (host *SpeechExecutionHost) stopCanceledExecution(cancelErr error, executio
 
 func (host *SpeechExecutionHost) stopInterruptedExecution(executionErr error) error {
 	if stopErr := host.stopResidentProcesses(); stopErr != nil {
-		host.poisoned = fmt.Errorf("stop interrupted local speech ExecutionHost after execution error %v: %w", executionErr, stopErr)
-		return speechHostError(localexecution.FailureProcessCrash, host.poisoned)
+		return speechHostError(localexecution.FailureProcessCrash, fmt.Errorf("stop interrupted local speech ExecutionHost after execution error %v: %w", executionErr, stopErr))
 	}
 	return nil
 }

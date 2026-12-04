@@ -17,6 +17,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/riskcontrol"
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -103,7 +104,7 @@ func (s *Service) captureLocalTextEffectiveInputs(
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkTextInputRisk(normalized); err != nil {
+	if err := s.checkTextInputRiskForScope(riskcontrol.ScopeLocal, normalized); err != nil {
 		return nil, err
 	}
 	if budgetDriver, ok := driver.(capabilitydriver.OwnedMediaRequestBudgetDriver); ok {

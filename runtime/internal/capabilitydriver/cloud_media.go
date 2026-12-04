@@ -826,7 +826,7 @@ func (d providerCloudMediaDriver) MapRequest(target CloudMediaTarget, request *r
 	}
 	if target.capabilityContract == "audio.sound_effect.generate" && d.provider == "elevenlabs" {
 		spec := mapped.GetSpec().GetSoundEffectGenerate()
-		if target.providerModelID != "eleven_text_to_sound_v2" || spec == nil || len(mapped.GetExtensions()) != 0 ||
+		if spec == nil || len(mapped.GetExtensions()) != 0 ||
 			(spec.DurationSeconds != nil && !(spec.GetDurationSeconds() >= 0.5 && spec.GetDurationSeconds() <= 30)) {
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 		}

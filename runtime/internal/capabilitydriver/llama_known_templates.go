@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/ggufmeta"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
 	"google.golang.org/grpc/codes"
@@ -461,29 +462,73 @@ func llamaProjectorCompatibleWithMain(mainFacts, projFacts llamaGGUFProbe, unifi
 	}
 }
 
-// LlamaStructuredOutputRequestSerializer serializes Tier 2 unknown-template
-// Structured Output requests (json_object / json_schema) for pinned llama.cpp
-// without injecting template-specific chat_template_kwargs. Tool Use, Reasoning,
-// explicit DISABLED reasoning, and ordered system messages are rejected closed.
+// LlamaTemplateSupportsToolUse reports whether the model's detected GGUF chat
+// template or tokenizer special tokens declare tool-calling support.
+func LlamaTemplateSupportsToolUse(facts LlamaTokenizerFacts) bool {
+	if facts.TemplateToolUse {
+		return true
+	}
+	for _, token := range facts.SpecialTokens {
+		if ggufmeta.IsToolSpecialToken(token) {
+			return true
+		}
+	}
+	return false
+}
+
+// LlamaTemplateSupportsReasoning reports whether the model's detected GGUF chat
+// template or tokenizer special tokens declare reasoning/thinking support.
+func LlamaTemplateSupportsReasoning(facts LlamaTokenizerFacts) bool {
+	if facts.TemplateReasoning {
+		return true
+	}
+	for _, token := range facts.SpecialTokens {
+		if ggufmeta.IsReasoningSpecialToken(token) {
+			return true
+		}
+	}
+	return false
+}
+
+// LlamaStructuredOutputRequestSerializer serializes generic non-Tier-1 GGUF
+// chat-template requests (Structured Output, detected Tool Use, detected
+// Reasoning, and explicit REASONING_ACTIVATION_DISABLED) for pinned llama.cpp.
+// When reasoning is unspecified or explicitly disabled, template-specific
+// chat_template_kwargs are omitted so llama-server's `--reasoning off` default
+// stays clean across arbitrary community templates.
 // @nimi-authority: rule.nimi.runtime.ai-provider.r088
 // @nimi-authority: rule.nimi.runtime.ai-provider.r120
 // @nimi-authority: rule.nimi.runtime.ai-provider.r123
 func LlamaStructuredOutputRequestSerializer(spec *runtimev1.TextGenerateScenarioSpec, stream bool) (textbehavior.SerializedRequest, error) {
 	if spec == nil {
-		return textbehavior.SerializedRequest{}, fmt.Errorf("llama structured output request is missing")
+		return textbehavior.SerializedRequest{}, fmt.Errorf("llama template behavior request is missing")
 	}
-	if len(spec.GetTools()) > 0 || spec.GetToolChoice() != runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_UNSPECIFIED ||
-		strings.TrimSpace(spec.GetToolChoiceName()) != "" || textbehavior.RequiresOrderedSystemMessages(spec) {
+	if textbehavior.RequiresOrderedSystemMessages(spec) {
 		return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
 	}
-	if reasoning := spec.GetReasoning(); reasoning != nil &&
-		reasoning.GetActivation() != runtimev1.ReasoningActivation_REASONING_ACTIVATION_UNSPECIFIED {
-		return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
-	}
-	format := spec.GetResponseFormat()
-	if format == nil || (format.GetKind() != runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_OBJECT &&
-		format.GetKind() != runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_SCHEMA) {
-		return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
+	if reasoning := spec.GetReasoning(); reasoning != nil {
+		presentation := reasoning.GetPresentation()
+		if presentation == runtimev1.ReasoningPresentation_REASONING_PRESENTATION_UNSPECIFIED {
+			presentation = runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN
+		}
+		if presentation != runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN {
+			return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
+		}
+		switch reasoning.GetActivation() {
+		case runtimev1.ReasoningActivation_REASONING_ACTIVATION_UNSPECIFIED,
+			runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED:
+			if reasoning.GetIntensity() != nil {
+				return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+			}
+		case runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE,
+			runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED:
+			budget, ok := reasoning.GetIntensity().(*runtimev1.ReasoningConfig_ExactBudgetTokens)
+			if !ok || budget.ExactBudgetTokens == 0 {
+				return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
+			}
+		default:
+			return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
 	}
 	messages, err := gemma4BehaviorMessages(spec)
 	if err != nil {
@@ -494,12 +539,24 @@ func LlamaStructuredOutputRequestSerializer(spec *runtimev1.TextGenerateScenario
 		body["stream_options"] = map[string]any{"include_usage": true}
 	}
 	gemma4ApplySampling(body, spec)
+	if err := gemma4ApplyTools(body, spec); err != nil {
+		return textbehavior.SerializedRequest{}, err
+	}
 	if err := gemma4ApplyResponseFormat(body, spec); err != nil {
 		return textbehavior.SerializedRequest{}, err
 	}
+	if reasoning := spec.GetReasoning(); reasoning != nil && llamaBehaviorReasoningEnabled(spec) {
+		budget, ok := reasoning.GetIntensity().(*runtimev1.ReasoningConfig_ExactBudgetTokens)
+		if !ok || budget.ExactBudgetTokens == 0 {
+			return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
+		}
+		body["reasoning_budget_tokens"] = budget.ExactBudgetTokens
+		body["reasoning_format"] = "deepseek"
+		body["chat_template_kwargs"] = map[string]any{"enable_thinking": true}
+	}
 	payload, err := json.Marshal(body)
 	if err != nil {
-		return textbehavior.SerializedRequest{}, fmt.Errorf("encode llama structured output request: %w", err)
+		return textbehavior.SerializedRequest{}, fmt.Errorf("encode llama template behavior request: %w", err)
 	}
 	return textbehavior.SerializedRequest{ContentType: "application/json", Payload: payload}, nil
 }

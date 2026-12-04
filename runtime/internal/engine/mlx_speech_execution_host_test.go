@@ -661,7 +661,7 @@ func TestMLXSpeechExecutionHostConcurrentStopDoesNotRace(t *testing.T) {
 	}
 }
 
-func TestMLXSpeechExecutionHostFailedStopPoisonsHost(t *testing.T) {
+func TestMLXSpeechExecutionHostFailedStopSelfHealsNextCall(t *testing.T) {
 	signalFile := filepath.Join(t.TempDir(), "poison-started")
 	host, bundleDir := newTestMLXHost(t, "hang_until_killed", signalFile, "")
 	host.terminateTimeout = 40 * time.Millisecond
@@ -689,7 +689,7 @@ func TestMLXSpeechExecutionHostFailedStopPoisonsHost(t *testing.T) {
 	errCh := make(chan error, 1)
 	go func() {
 		_, err := host.Synthesize(ctx, MLXSpeechSynthesizeRequest{
-			Text:              "Trigger failed stop poisoning",
+			Text:              "Trigger failed stop recovery",
 			BundleDir:         bundleDir,
 			VerifiedContentID: "sha256:model-v1",
 			DeclaredFiles:     []string{"config.json", "model.safetensors"},
@@ -708,12 +708,24 @@ func TestMLXSpeechExecutionHostFailedStopPoisonsHost(t *testing.T) {
 	if !errors.As(err, &execErr) || execErr.Kind != localexecution.FailureProcessCrash || execErr.ProcessExitConfirmed {
 		t.Fatalf("expected unconfirmed FailureProcessCrash on failed stop, got %#v (%v)", execErr, err)
 	}
-
-	// Poisoned host must refuse lease reuse until explicit recovery.
-	_, nextErr := host.Synthesize(context.Background(), MLXSpeechSynthesizeRequest{Text: "next", BundleDir: bundleDir, VerifiedContentID: "sha256:model-v1", DeclaredFiles: []string{"config.json", "model.safetensors"}}, nil)
-	if localexecution.FailureKindOf(nextErr) != localexecution.FailureProcessCrash {
-		t.Fatalf("expected poisoned host to reject next synthesis with FailureProcessCrash, got %v", nextErr)
+	if proc := leakedProc.Load(); proc == nil || proc.stdoutCloser == nil {
+		t.Fatal("expected detached MLX runner to retain stdoutCloser")
+	} else if _, readErr := proc.stdout.ReadByte(); readErr == nil {
+		t.Fatal("expected detached MLX runner stdout pipe to be closed to unblock reader goroutine")
 	}
+
+	// Host must self-heal: detached stuck worker does not permanently wedge
+	// the host, so the next synthesis spawns a fresh worker and succeeds.
+	t.Setenv(testMLXHelperModeEnv, "normal")
+	host.processKiller = defaultMLXProcessKiller
+	res, nextErr := host.Synthesize(context.Background(), MLXSpeechSynthesizeRequest{Text: "recovered", BundleDir: bundleDir, VerifiedContentID: "sha256:model-v1", DeclaredFiles: []string{"config.json", "model.safetensors"}}, nil)
+	if nextErr != nil {
+		t.Fatalf("expected self-healing host to recover on next synthesis, got %v", nextErr)
+	}
+	if res.SizeBytes <= 0 || res.StagingWAVPath == "" {
+		t.Fatalf("expected valid WAV result after self-heal, got %+v", res)
+	}
+	_ = os.Remove(res.StagingWAVPath)
 }
 
 func createTestDirLink(t *testing.T, target, linkPath string) {
