@@ -423,6 +423,7 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
   private readonly activeJobIds = new Set<string>();
   private readonly lingeringJobMonitors = new Map<string, {
     timer: ReturnType<typeof setTimeout> | null;
+    inFlightPoll: Promise<void> | null;
     clearFrozenCallbacks: Array<() => void>;
     stopped: boolean;
   }>();
@@ -1496,25 +1497,44 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
         let spillHandle: FileHandle | null = null;
         let spillBytesWritten = 0;
         let spillFileTruncated = false;
+        let spillWriteError: string | null = null;
         let spillWriteChain: Promise<void> = Promise.resolve();
 
+        const formatSpillWriteError = (error: unknown): string => {
+          const code = (error as NodeJS.ErrnoException | null)?.code;
+          if (typeof code === 'string' && code.length > 0) return code;
+          if (error instanceof Error && error.message) return error.message;
+          return 'write-failed';
+        };
+
+        const writeBufferFullyToSpill = async (buf: Buffer): Promise<void> => {
+          if (!spillHandle || buf.byteLength === 0) return;
+          let offset = 0;
+          while (offset < buf.byteLength) {
+            const { bytesWritten } = await spillHandle.write(buf, offset, buf.byteLength - offset);
+            if (!Number.isFinite(bytesWritten) || bytesWritten <= 0) {
+              throw new Error('short-write');
+            }
+            offset += bytesWritten;
+            spillBytesWritten += bytesWritten;
+          }
+        };
+
         const writeTextToSpillHandle = async (text: string): Promise<void> => {
-          if (!text || !spillHandle || spillFileTruncated) return;
+          if (!text || !spillHandle || spillFileTruncated || spillWriteError !== null) return;
           const remaining = MAX_SPILL_FILE_BYTES - spillBytesWritten;
           if (remaining <= 0) {
             spillFileTruncated = true;
             return;
           }
-          const byteLen = Buffer.byteLength(text, 'utf8');
-          if (byteLen <= remaining) {
-            await spillHandle.write(text, null, 'utf8');
-            spillBytesWritten += byteLen;
+          const buf = Buffer.from(text, 'utf8');
+          if (buf.byteLength <= remaining) {
+            await writeBufferFullyToSpill(buf);
             return;
           }
           const clipped = truncateUtf8Bytes(text, remaining, false);
           if (clipped) {
-            await spillHandle.write(clipped, null, 'utf8');
-            spillBytesWritten += Buffer.byteLength(clipped, 'utf8');
+            await writeBufferFullyToSpill(Buffer.from(clipped, 'utf8'));
           }
           spillFileTruncated = true;
         };
@@ -1534,14 +1554,17 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
             try {
               await this.enforceSpillQuota(initialBytes);
               const temp = await this.createTempFile({ prefix: 'exec-', suffix: '.log' }, context);
-              if (!temp.ok) return;
-              spillHandle = await open(temp.value, 'a', 0o600);
+              if (!temp.ok) {
+                spillWriteError = temp.error.message || 'create-temp-failed';
+                return;
+              }
+              spillHandle = await open(temp.value, 'a+', 0o600);
               spillPath = temp.value;
               for (const part of initialParts) {
                 await writeTextToSpillHandle(part);
               }
-            } catch {
-              await closeSpillHandle();
+            } catch (error) {
+              spillWriteError = formatSpillWriteError(error);
             }
           });
         };
@@ -1563,12 +1586,13 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
               const initialParts = pendingSpillParts.splice(0);
               activateSpillStreaming(initialParts, totalObservedBytes);
             }
-          } else if (!spillFileTruncated) {
+          } else if (!spillFileTruncated && spillWriteError === null) {
             spillWriteChain = spillWriteChain.then(async () => {
+              if (spillWriteError !== null) return;
               try {
                 await writeTextToSpillHandle(piece);
-              } catch {
-                // Ignore transient spill write failures so command execution is not masked.
+              } catch (error) {
+                spillWriteError = formatSpillWriteError(error);
               }
             });
           }
@@ -1706,10 +1730,39 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
 
           const appendSpillNotice = async (notice: string): Promise<void> => {
             if (!spillHandle) return;
+            const buf = Buffer.from(notice, 'utf8');
             try {
-              await spillHandle.write(notice, null, 'utf8');
+              await writeBufferFullyToSpill(buf);
+              return;
             } catch {
-              // Ignore best-effort notice write errors.
+              // If the file cannot grow (e.g. RLIMIT_FSIZE / EFBIG / ENOSPC), stamp
+              // the incomplete notice in place within existing bytes when possible
+              // so the log file never silently masquerades as complete output.
+            }
+            if (!spillPath) return;
+            let patchHandle: FileHandle | null = null;
+            try {
+              // Reopen r+ (without O_APPEND) so positional pwrite stays within the
+              // existing file size ceiling.
+              patchHandle = await open(spillPath, 'r+');
+              const actualSize = (await patchHandle.stat()).size;
+              if (actualSize < buf.byteLength) return;
+              const pos = actualSize - buf.byteLength;
+              let writtenTotal = 0;
+              while (writtenTotal < buf.byteLength) {
+                const { bytesWritten } = await patchHandle.write(
+                  buf,
+                  writtenTotal,
+                  buf.byteLength - writtenTotal,
+                  pos + writtenTotal,
+                );
+                if (!Number.isFinite(bytesWritten) || bytesWritten <= 0) break;
+                writtenTotal += bytesWritten;
+              }
+            } catch {
+              // Best-effort stamp; terminal stream still carries the explicit warning.
+            } finally {
+              await patchHandle?.close().catch(() => {});
             }
           };
 
@@ -1725,6 +1778,12 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
 
           if (spillFileTruncated) {
             const notice = `\n[nimi-harness] Spill log truncated after reaching the ${Math.round(MAX_SPILL_FILE_BYTES / (1024 * 1024))} MiB file limit; live terminal output continued with trailing lines.\n`;
+            emitOutputFrames('stderr', notice);
+            await appendSpillNotice(notice);
+          }
+
+          if (spillWriteError !== null) {
+            const notice = `\n[nimi-harness] Spill log incomplete (write failed: ${spillWriteError}; wrote ${spillBytesWritten} of ${totalObservedBytes} bytes); live terminal output preserved.\n`;
             emitOutputFrames('stderr', notice);
             await appendSpillNotice(notice);
           }
@@ -1866,47 +1925,74 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
     }
     const entry: {
       timer: ReturnType<typeof setTimeout> | null;
+      inFlightPoll: Promise<void> | null;
       clearFrozenCallbacks: Array<() => void>;
       stopped: boolean;
     } = {
       timer: null,
+      inFlightPoll: null,
       clearFrozenCallbacks: [clearFrozen],
       stopped: false,
     };
     this.lingeringJobMonitors.set(jobId, entry);
 
-    const pollOnce = async (): Promise<void> => {
-      if (entry.stopped) return;
-      try {
-        const status = await native.pollJobProcess({ jobId, releaseIfExited: true });
-        if (entry.stopped) return;
-        if (status.activeProcessesRemaining === 0) {
-          entry.stopped = true;
-          if (entry.timer) clearTimeout(entry.timer);
-          this.lingeringJobMonitors.delete(jobId);
-          this.activeJobIds.delete(jobId);
-          for (const cb of entry.clearFrozenCallbacks) {
-            cb();
+    const flushClearFrozen = (): void => {
+      const callbacks = entry.clearFrozenCallbacks.splice(0);
+      for (const cb of callbacks) {
+        cb();
+      }
+    };
+
+    const pollOnce = (): Promise<void> => {
+      if (entry.stopped) return Promise.resolve();
+      const run = (async (): Promise<void> => {
+        try {
+          const status = await native.pollJobProcess({ jobId, releaseIfExited: true });
+          // Always honor a real OS confirmation of 0 remaining processes even if
+          // cleanup() paused this monitor while the poll was already in flight —
+          // otherwise the native job record has already been evicted and a
+          // subsequent cleanup() poll would see `not-found` and leave writes frozen.
+          if (status.activeProcessesRemaining === 0) {
+            entry.stopped = true;
+            if (entry.timer) {
+              clearTimeout(entry.timer);
+              entry.timer = null;
+            }
+            if (this.lingeringJobMonitors.get(jobId) === entry) {
+              this.lingeringJobMonitors.delete(jobId);
+            }
+            this.activeJobIds.delete(jobId);
+            flushClearFrozen();
+            return;
           }
-          return;
+        } catch (error) {
+          const reason = (error as { reasonCode?: unknown })?.reasonCode;
+          // Never treat a missing/removed record as activeProcessesRemaining === 0;
+          // stop polling but keep workspace writes frozen fail-closed.
+          if (reason === 'not-found') {
+            entry.stopped = true;
+            if (entry.timer) {
+              clearTimeout(entry.timer);
+              entry.timer = null;
+            }
+            if (this.lingeringJobMonitors.get(jobId) === entry) {
+              this.lingeringJobMonitors.delete(jobId);
+            }
+            this.activeJobIds.delete(jobId);
+            return;
+          }
         }
-      } catch (error) {
-        if (entry.stopped) return;
-        const reason = (error as { reasonCode?: unknown })?.reasonCode;
-        // Never treat a missing/removed record as activeProcessesRemaining === 0;
-        // stop polling but keep workspace writes frozen fail-closed.
-        if (reason === 'not-found') {
-          entry.stopped = true;
-          if (entry.timer) clearTimeout(entry.timer);
-          this.lingeringJobMonitors.delete(jobId);
-          this.activeJobIds.delete(jobId);
-          return;
+        if (!entry.stopped) {
+          entry.timer = setTimeout(() => { void pollOnce(); }, LINGERING_JOB_POLL_INTERVAL_MS);
+          entry.timer.unref?.();
         }
-      }
-      if (!entry.stopped) {
-        entry.timer = setTimeout(() => { void pollOnce(); }, LINGERING_JOB_POLL_INTERVAL_MS);
-        entry.timer.unref?.();
-      }
+      })().finally(() => {
+        if (entry.inFlightPoll === run) {
+          entry.inFlightPoll = null;
+        }
+      });
+      entry.inFlightPoll = run;
+      return run;
     };
 
     entry.timer = setTimeout(() => { void pollOnce(); }, LINGERING_JOB_POLL_INTERVAL_MS);
@@ -1914,19 +2000,25 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
   }
 
   async cleanup(context: Context): Promise<void> {
-    // Pause in-flight timers while we perform one immediate kill + poll pass.
-    // Any job still reporting activeProcessesRemaining > 0 resumes watching on
-    // an unref'd timer so the shared WorkspaceWriteCoordinator automatically
-    // unfreezes once OS confirms exit (while still failing closed on not-found).
+    // Pause future timer ticks and await any already in-flight poll so an OS
+    // confirmation of activeProcessesRemaining === 0 is always delivered before
+    // cleanup() takes over polling ownership (preventing a not-found freeze race).
     const pausedMonitors = new Map(this.lingeringJobMonitors);
+    const inFlightPolls: Promise<void>[] = [];
     for (const monitor of pausedMonitors.values()) {
       monitor.stopped = true;
       if (monitor.timer) {
         clearTimeout(monitor.timer);
         monitor.timer = null;
       }
+      if (monitor.inFlightPoll) {
+        inFlightPolls.push(monitor.inFlightPoll);
+      }
     }
     this.lingeringJobMonitors.clear();
+    if (inFlightPolls.length > 0) {
+      await Promise.allSettled(inFlightPolls);
+    }
 
     if (this.nativeHost) {
       for (const jobId of [...this.activeJobIds]) {
@@ -1958,7 +2050,8 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
 
         if (drained) {
           if (monitor) {
-            for (const cb of monitor.clearFrozenCallbacks) {
+            const callbacks = monitor.clearFrozenCallbacks.splice(0);
+            for (const cb of callbacks) {
               cb();
             }
           }
@@ -1970,8 +2063,8 @@ export class SecureWorkspaceExecutionEnv implements ExecutionEnv {
         } else {
           let clearFrozen: () => void;
           if (monitor) {
-            const callbacks = [...monitor.clearFrozenCallbacks];
             clearFrozen = () => {
+              const callbacks = monitor.clearFrozenCallbacks.splice(0);
               for (const cb of callbacks) {
                 cb();
               }

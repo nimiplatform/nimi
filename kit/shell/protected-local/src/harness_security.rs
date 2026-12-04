@@ -185,11 +185,13 @@ impl HarnessJobOutputBuffer {
         }
         // Apply bounded backpressure when unread memory is full so active streaming
         // consumers can drain fast output bursts (>4 MiB) without dropping bytes.
-        // If no reader drains within the bounded window (or the buffer closes),
-        // fall back to tail-preserving eviction so child writes never deadlock.
+        // Once a single backpressure window expires without the reader freeing space
+        // (whether before first read or after a reader stopped consuming), latch
+        // `backpressure_timed_out` so subsequent chunks switch immediately to
+        // tail-preserving eviction until the reader actively resumes `read_chunks()`.
         if allow_backpressure
             && data.len() <= self.max_output_bytes
-            && (state_guard.reader_attached || !state_guard.backpressure_timed_out)
+            && !state_guard.backpressure_timed_out
             && Self::stream_queued(&state_guard, stream) + data.len() > self.max_output_bytes
         {
             let initial_budget = if state_guard.reader_attached {
@@ -208,9 +210,7 @@ impl HarnessJobOutputBuffer {
                 }
                 let remaining = deadline.saturating_duration_since(Instant::now());
                 if remaining.is_zero() {
-                    if !state_guard.reader_attached {
-                        state_guard.backpressure_timed_out = true;
-                    }
+                    state_guard.backpressure_timed_out = true;
                     break;
                 }
                 let (guard, timeout_result) = self
@@ -220,9 +220,7 @@ impl HarnessJobOutputBuffer {
                 state_guard = guard;
                 if timeout_result.timed_out() && (!state_guard.reader_attached || extended_for_reader)
                 {
-                    if !state_guard.reader_attached {
-                        state_guard.backpressure_timed_out = true;
-                    }
+                    state_guard.backpressure_timed_out = true;
                     break;
                 }
             }
@@ -310,7 +308,7 @@ impl HarnessJobOutputBuffer {
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !state.reader_attached {
+        if !state.reader_attached || state.backpressure_timed_out {
             state.reader_attached = true;
             state.backpressure_timed_out = false;
             self.space_available.notify_all();
@@ -2764,6 +2762,48 @@ mod job_streaming_and_lifecycle_tests {
         assert!(
             String::from_utf8_lossy(&collected).ends_with("STREAM_END_MARKER"),
             "expected streaming output to preserve final STREAM_END_MARKER"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn abandoned_reader_latches_backpressure_timeout_and_preserves_tail() {
+        let workspace = std::env::temp_dir();
+        // Emit ~512 KiB into a 4 KiB buffer, read ONLY the first batch, then stop reading.
+        // Backpressure must time out at most ONCE (~2s) instead of waiting 2s per 8 KiB chunk,
+        // completing well before timeout while preserving the trailing completion marker.
+        let started = Instant::now();
+        let job = spawn_job_process(HarnessJobProcessRequest {
+            executable: "/bin/sh".to_string(),
+            args: vec![
+                "-c".to_string(),
+                "i=0; while [ $i -lt 16000 ]; do printf '0123456789abcdef0123456789abcdef'; i=$((i+1)); done; printf 'ABANDONED_READER_TAIL'"
+                    .to_string(),
+            ],
+            working_directory: workspace.to_string_lossy().into_owned(),
+            env: BTreeMap::new(),
+            timeout_ms: 8_000,
+            max_output_bytes: 4_096,
+        })
+        .expect("spawn job for abandoned reader test");
+
+        // Attach reader with a single batch, then stop consuming.
+        let first = read_job_output(&job, 1_000);
+        assert!(!first.chunks.is_empty(), "expected initial batch");
+
+        let result = wait_job_process(&job, 8_000).expect("wait job after abandoned reader");
+        let elapsed = started.elapsed();
+        assert_eq!(result.exit_code, Some(0));
+        assert!(!result.timed_out, "abandoned reader must not cause command timeout");
+        assert!(
+            elapsed < Duration::from_secs(5),
+            "expected single backpressure latch (<5s), took {:?}",
+            elapsed
+        );
+        assert!(result.stdout_truncated);
+        assert!(
+            String::from_utf8_lossy(&result.stdout).ends_with("ABANDONED_READER_TAIL"),
+            "expected tail-preserving eviction to keep ABANDONED_READER_TAIL"
         );
     }
 }

@@ -1054,3 +1054,178 @@ test(
     }
   },
 );
+
+test(
+  'concurrent cleanup() while in-flight pollJobProcess returns 0 and evicts native record still delivers unfreeze cleanly',
+  { skip: process.platform !== 'darwin' },
+  async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), 'nimi-harness-cleanup-inflight-race-'));
+    const workspace = join(baseDir, 'repo');
+    const dataRoot = join(baseDir, 'data');
+    try {
+      await mkdir(workspace, { recursive: true });
+      await mkdir(dataRoot, { recursive: true });
+      const realHost = loadCompiledNativeHarnessHost();
+      const sharedCoordinator = new WorkspaceWriteCoordinator();
+
+      let trackedJobId = '';
+      let trackedPid = 0;
+      let releaseZeroReply;
+      const zeroReplyHeld = new Promise(resolve => {
+        releaseZeroReply = resolve;
+      });
+      let notifyZeroPollHitNative;
+      const zeroPollHitNative = new Promise(resolve => {
+        notifyZeroPollHitNative = resolve;
+      });
+      let heldOnce = false;
+
+      const racingHost = {
+        ...realHost,
+        async spawnJobProcess(input) {
+          const spawned = await realHost.spawnJobProcess(input);
+          trackedJobId = spawned.jobId;
+          trackedPid = spawned.pid;
+          return spawned;
+        },
+        async waitJobProcess() {
+          await new Promise(r => setTimeout(r, 80));
+          return {
+            pid: trackedPid,
+            exitCode: null,
+            timedOut: true,
+            killed: false,
+            stdoutBase64: '',
+            stderrBase64: '',
+            stdoutUtf8: '',
+            stderrUtf8: '',
+            stdoutTruncated: false,
+            stderrTruncated: false,
+            activeProcessesRemaining: 1,
+          };
+        },
+        async pollJobProcess(input) {
+          // Run the REAL native poll (which evicts jobId when OS confirms 0),
+          // then hold the JS promise return on the first 0 result so cleanup()
+          // runs concurrently AFTER Rust already evicted the native record!
+          const status = await realHost.pollJobProcess(input);
+          if (!heldOnce && status.activeProcessesRemaining === 0) {
+            heldOnce = true;
+            notifyZeroPollHitNative();
+            await zeroReplyHeld;
+          }
+          return status;
+        },
+      };
+
+      const env = new SecureWorkspaceExecutionEnv({
+        sessionId: 'sess-cleanup-inflight-zero',
+        workspaceRoot: workspace,
+        explicitDevWorkspace: true,
+        dataRoot,
+        securityHost: racingHost,
+        writeCoordinator: sharedCoordinator,
+      });
+
+      const execRes = await env.exec('/bin/sleep 0.25 & exit 0', { timeout: 2 }, context);
+      assert.equal(execRes.ok, false);
+      assert.equal(sharedCoordinator.isFrozen(workspace), true);
+
+      // Wait until the real native pollJobProcess({ releaseIfExited: true }) has
+      // confirmed remaining=0 and evicted trackedJobId in Rust, while its JS reply is held.
+      await zeroPollHitNative;
+
+      // Start cleanup() concurrently while the zero reply is still in flight;
+      // release the held zero reply right after cleanup() starts awaiting in-flight polls.
+      const cleanupPromise = env.cleanup(context);
+      setTimeout(() => releaseZeroReply(), 20);
+      await cleanupPromise;
+
+      assert.equal(
+        sharedCoordinator.isFrozen(workspace),
+        false,
+        'in-flight poll confirming 0 before cleanup() must unfreeze workspace instead of getting dropped as not-found',
+      );
+      // Confirm native record really was evicted.
+      await assert.rejects(
+        () => realHost.pollJobProcess({ jobId: trackedJobId, releaseIfExited: false }),
+        err => (err)?.reasonCode === 'not-found',
+      );
+      // Subsequent workspace write must succeed immediately.
+      const writeAfter = await env.writeFile('after-race.txt', 'ok\n', context);
+      assert.equal(writeAfter.ok, true);
+    } finally {
+      await rm(baseDir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  'spill disk write failure (RLIMIT_FSIZE 96 KiB / EFBIG) preserves exitCode=0, keeps terminal tail, and marks both terminal and spill log incomplete',
+  { skip: process.platform !== 'darwin' },
+  async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), 'nimi-harness-fsize-'));
+    const workspace = join(baseDir, 'repo');
+    const dataRoot = join(baseDir, 'data');
+    try {
+      await mkdir(workspace, { recursive: true });
+      await mkdir(dataRoot, { recursive: true });
+
+      const envModuleUrl = new URL('../dist-electron/secure-workspace-env.js', import.meta.url).href;
+      const probeScript = [
+        `import { readFile, stat } from 'node:fs/promises';`,
+        `import { SecureWorkspaceExecutionEnv } from ${JSON.stringify(envModuleUrl)};`,
+        `const env = new SecureWorkspaceExecutionEnv({`,
+        `  sessionId: 'sess-fsize',`,
+        `  workspaceRoot: ${JSON.stringify(workspace)},`,
+        `  explicitDevWorkspace: true,`,
+        `  dataRoot: ${JSON.stringify(dataRoot)},`,
+        `});`,
+        `const ctx = { get() { return undefined; } };`,
+        `let termOut = '';`,
+        `let termErr = '';`,
+        `const res = await env.exec(`,
+        `  process.execPath + " -e \\"const c='a'.repeat(4096)+'\\\\n'; for(let i=0;i<64;i++) process.stdout.write(c); process.stdout.write('FINAL_FSIZE_MARKER\\\\n');\\"",`,
+        `  {`,
+        `    timeout: 15,`,
+        `    spill: { afterBytes: 512, afterLines: 10 },`,
+        `    onOutput: (text, _c, info) => { if (info.stream === 'stdout') termOut += text; else termErr += text; },`,
+        `  },`,
+        `  ctx,`,
+        `);`,
+        `const spillSize = res.ok && res.value.spillPath ? (await stat(res.value.spillPath)).size : 0;`,
+        `const spillContent = res.ok && res.value.spillPath ? await readFile(res.value.spillPath, 'utf8') : '';`,
+        `await env.cleanup(ctx);`,
+        `process.stdout.write(JSON.stringify({`,
+        `  ok: res.ok,`,
+        `  exitCode: res.ok ? res.value.exitCode : null,`,
+        `  spillPath: res.ok ? res.value.spillPath : null,`,
+        `  termOutBytes: Buffer.byteLength(termOut, 'utf8'),`,
+        `  hasTailInTerm: termOut.includes('FINAL_FSIZE_MARKER'),`,
+        `  hasNoticeInTerm: termErr.includes('Spill log incomplete'),`,
+        `  spillSize,`,
+        `  hasNoticeInFile: spillContent.includes('Spill log incomplete'),`,
+        `}));`,
+      ].join('\n');
+
+      const { execFileSync } = await import('node:child_process');
+      // On macOS /bin/sh, `ulimit -f 96` sets a 96 KiB (98,304 byte) file-size limit
+      // (or 48 KiB on 512-byte-block shells — both strictly below our 256 KiB output).
+      const raw = execFileSync(
+        '/bin/sh',
+        ['-c', 'ulimit -f 96 && exec "$0" --input-type=module -e "$1"', process.execPath, probeScript],
+        { encoding: 'utf8', timeout: 20_000 },
+      );
+      const report = JSON.parse(raw.trim());
+      assert.equal(report.ok, true);
+      assert.equal(report.exitCode, 0, 'spill EFBIG must preserve command exitCode=0');
+      assert.ok(report.termOutBytes > 256 * 1024, `expected >256 KiB on terminal, got ${report.termOutBytes}`);
+      assert.equal(report.hasTailInTerm, true, 'terminal stream must preserve trailing marker');
+      assert.equal(report.hasNoticeInTerm, true, 'terminal stderr must carry explicit Spill log incomplete warning');
+      assert.ok(report.spillSize > 0 && report.spillSize <= 98_304, `expected spill size <= 96 KiB, got ${report.spillSize}`);
+      assert.equal(report.hasNoticeInFile, true, 'spill log file itself must be marked incomplete under EFBIG');
+    } finally {
+      await rm(baseDir, { recursive: true, force: true });
+    }
+  },
+);
