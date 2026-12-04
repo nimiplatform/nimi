@@ -7,7 +7,10 @@ import type {
   NimiAppActivitySubscription,
 } from '@nimiplatform/sdk/app';
 import type { DesktopAppsEntry } from '../src/shell/renderer/features/apps/apps-panel-projection.js';
-import { openHarnessWorkSession } from '../src/shell/renderer/features/home/home-harness-handoff.js';
+import {
+  MAX_ACTIVITY_LOOKUP_PAGES,
+  openHarnessWorkSession,
+} from '../src/shell/renderer/features/home/home-harness-handoff.js';
 
 function makeRecord(overrides: Partial<NimiAppActivityRecord> = {}): NimiAppActivityRecord {
   return {
@@ -137,7 +140,7 @@ test('AG1-07: opens matching cached workSessionRef directly with zero activity.l
   assert.equal(launchCalls, 0);
 });
 
-test('AG1-07: launches stopped carrier and wakes immediately via activity.subscribe without full-page list polling', async () => {
+test('AG1-07: launches stopped carrier and wakes immediately via activity.subscribe without retry polling', async () => {
   const listInputs: NimiAppActivityListInput[] = [];
   const subscribeCursors: string[] = [];
   const events: string[] = [];
@@ -150,10 +153,9 @@ test('AG1-07: launches stopped carrier and wakes immediately via activity.subscr
     activity: {
       async list(input) {
         listInputs.push(input ?? {});
-        // Even with nextPageToken present, handoff MUST NOT crawl historical pages!
         return {
           records: [],
-          nextPageToken: 'page-2-historical-must-not-be-fetched',
+          nextPageToken: null,
           baselineChangeSeq: '42',
         };
       },
@@ -189,7 +191,6 @@ test('AG1-07: launches stopped carrier and wakes immediately via activity.subscr
   });
 
   assert.deepEqual(result, { status: 'opened' });
-  // Exactly ONE targeted page-1 query (filtered to carrier sourceRef), NEVER crawling nextPageToken!
   assert.equal(listInputs.length, 1);
   assert.deepEqual(listInputs[0]?.filter, { kind: 'activity', sourceRef: 'src-harness' });
   assert.deepEqual(subscribeCursors, ['42']);
@@ -340,4 +341,140 @@ test('AG1-07: ignores unavailable source records and omits filter.sourceRef when
   assert.equal(listInputs.length, 1);
   // Two distinct available sourceRefs exist -> MUST NOT pin filter.sourceRef to just one!
   assert.deepEqual(listInputs[0]?.filter, { kind: 'activity' });
+});
+
+test('W2-07: follows nextPageToken to open quiescent existing session at record #51 with zero new events', async () => {
+  const listInputs: NimiAppActivityListInput[] = [];
+  const openedIds: string[] = [];
+  let subscribeCalls = 0;
+  let launchCalls = 0;
+  let openedMarked = 0;
+
+  const page1Records = Array.from({ length: 50 }, (_, index) => makeRecord({
+    activityId: `act-${index + 1}`,
+    key: `session:s-${index + 1}`,
+    objectRef: `work-session:ws-other-${index + 1}`,
+  }));
+  const targetRecord51 = makeRecord({
+    activityId: 'act-51',
+    key: 'session:s-51',
+    objectRef: 'work-session:ws-quiescent-51',
+  });
+
+  const result = await openHarnessWorkSession({
+    workSessionRef: 'ws-quiescent-51',
+    carrierEntry: makeCarrier(true),
+    cachedRecords: [page1Records[0]!],
+    activity: {
+      async list(input) {
+        listInputs.push(input ?? {});
+        if (!input?.pageToken) {
+          return {
+            records: page1Records,
+            nextPageToken: 'cursor-page-2',
+            baselineChangeSeq: '100',
+          };
+        }
+        assert.equal(input.pageToken, 'cursor-page-2');
+        return {
+          records: [targetRecord51],
+          nextPageToken: null,
+          baselineChangeSeq: '100',
+        };
+      },
+      async subscribe() {
+        subscribeCalls += 1;
+        throw new Error('subscribe must not be called when cursor lookup finds existing session');
+      },
+      async open({ activityId }) {
+        openedIds.push(activityId);
+        return { outcome: 'opened', reason: 'opened' };
+      },
+    },
+    launchOrFocusCarrier: async () => { launchCalls += 1; },
+    onOpened: () => { openedMarked += 1; },
+    signal: new AbortController().signal,
+  });
+
+  assert.deepEqual(result, { status: 'opened' });
+  assert.deepEqual(openedIds, ['act-51']);
+  assert.equal(openedMarked, 1);
+  assert.equal(subscribeCalls, 0);
+  assert.equal(launchCalls, 0);
+  assert.equal(listInputs.length, 2);
+  assert.equal(listInputs[0]?.pageToken, undefined);
+  assert.equal(listInputs[1]?.pageToken, 'cursor-page-2');
+  assert.deepEqual(listInputs[1]?.filter, { kind: 'activity', sourceRef: 'src-harness' });
+});
+
+test('W2-07: bounds cursor pagination to MAX_ACTIVITY_LOOKUP_PAGES, preserves page-1 baselineChangeSeq, and honors abort', async () => {
+  const listInputs: NimiAppActivityListInput[] = [];
+  const subscribeCursors: string[] = [];
+  const stream = createControllableSubscription();
+
+  const result = await openHarnessWorkSession({
+    workSessionRef: 'ws-not-in-first-20-pages',
+    carrierEntry: makeCarrier(true),
+    cachedRecords: [],
+    activity: {
+      async list(input) {
+        listInputs.push(input ?? {});
+        const pageNum = listInputs.length;
+        return {
+          records: [makeRecord({ activityId: `act-p${pageNum}`, objectRef: `work-session:ws-p${pageNum}` })],
+          nextPageToken: `cursor-${pageNum + 1}`,
+          // Simulate baseline advancing during pagination; subscribe must use page 1's baseline.
+          baselineChangeSeq: String(200 + pageNum),
+        };
+      },
+      async subscribe({ afterChangeSeq }) {
+        subscribeCursors.push(afterChangeSeq);
+        return stream.subscription;
+      },
+      async open() {
+        throw new Error('open should not be called');
+      },
+    },
+    launchOrFocusCarrier: async () => {},
+    onOpened: () => {},
+    signal: new AbortController().signal,
+    waitTimeoutMs: 25,
+  });
+
+  assert.deepEqual(result, { status: 'not-located' });
+  assert.equal(listInputs.length, MAX_ACTIVITY_LOOKUP_PAGES);
+  assert.deepEqual(subscribeCursors, ['201']);
+
+  // Aborting during pagination stops immediately before requesting page 2.
+  const controller = new AbortController();
+  let abortedListCalls = 0;
+  await assert.rejects(
+    () => openHarnessWorkSession({
+      workSessionRef: 'ws-abort-during-scan',
+      carrierEntry: makeCarrier(true),
+      cachedRecords: [],
+      activity: {
+        async list() {
+          abortedListCalls += 1;
+          controller.abort();
+          return {
+            records: [],
+            nextPageToken: 'cursor-should-not-fetch',
+            baselineChangeSeq: '300',
+          };
+        },
+        async subscribe() {
+          throw new Error('subscribe must not run after abort');
+        },
+        async open() {
+          throw new Error('open must not run after abort');
+        },
+      },
+      launchOrFocusCarrier: async () => {},
+      onOpened: () => {},
+      signal: controller.signal,
+    }),
+    () => controller.signal.aborted === true,
+  );
+  assert.equal(abortedListCalls, 1);
 });

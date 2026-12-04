@@ -135,6 +135,9 @@ const SUBCOMMAND_DENIED_LONG_FLAGS: Readonly<Record<string, readonly string[]>> 
     '--delete', '--annotate', '--sign', '--local-user', '--force', '--message',
     '--file', '--edit', '--verify', '--create-reflog', '--cleanup',
   ],
+  reflog: [
+    '--rewrite', '--updateref', '--stale-fix', '--expire', '--expire-unreachable',
+  ],
 };
 
 const SUBCOMMAND_DENIED_SHORT_CHARS: Readonly<Record<string, readonly string[]>> = {
@@ -147,9 +150,12 @@ const SUBCOMMAND_DENIED_SHORT_CHARS: Readonly<Record<string, readonly string[]>>
   'diff-tree': ['O'],
   'diff-files': ['O'],
   'diff-index': ['O'],
+  reflog: ['O'],
   branch: ['d', 'D', 'm', 'M', 'c', 'C', 'f', 'u', 't', 'l'],
   tag: ['d', 'a', 's', 'u', 'f', 'm', 'F', 'e', 'v'],
 };
+
+const DENIED_REFLOG_VERBS = new Set(['write', 'delete', 'drop', 'expire']);
 
 const DENIED_GIT_CONFIG_TOKEN_RE = /(?:core\.fsmonitor|core\.hookspath|core\.sshcommand|core\.pager|core\.editor|diff\.external|credential\.helper|protocol\.ext\.allow|fsmonitor)/i;
 const GIT_CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/u;
@@ -325,10 +331,21 @@ export function isAllowedNonDevExecCommand(command: string | readonly string[]):
     return isReadOnlyBranchOrTagInvocation(subcommand, rest);
   }
   if (subcommand === 'reflog') {
-    // Reject mutating reflog actions anywhere in args (e.g. `git reflog -n 5 delete HEAD@{0}`).
-    if (rest.some(arg => ['expire', 'delete', 'drop'].includes(arg.toLowerCase()))) {
-      return false;
-    }
+    return isReadOnlyReflogInvocation(rest);
+  }
+  return true;
+}
+
+function isReadOnlyReflogInvocation(args: readonly string[]): boolean {
+  // Read-only reflog modes are implicit show, `show`, `list`, and `exists`;
+  // reject mutating verbs (`write`, `delete`, `drop`, `expire`) and `--expire*`
+  // anywhere before `--` (denied long flags like `--rewrite`/`--updateref`/`--stale-fix`
+  // are also caught by SUBCOMMAND_DENIED_LONG_FLAGS.reflog).
+  for (const arg of args) {
+    if (arg === '--') break;
+    const lower = arg.toLowerCase();
+    if (lower.startsWith('--expire')) return false;
+    if (!arg.startsWith('-') && DENIED_REFLOG_VERBS.has(lower)) return false;
   }
   return true;
 }

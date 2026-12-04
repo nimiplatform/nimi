@@ -564,6 +564,12 @@ test('Sanity: buildMinimalShellEnv inherits toolchain env with explicit secret d
     ['git', 'ls-files', '--exclude=*.tmp'],
     ['git', 'rev-parse', '--short', 'HEAD'],
     ['git', 'blame', '-L', '1,10', 'src/app.ts'],
+    ['git', 'reflog'],
+    ['git', 'reflog', '-n', '5'],
+    ['git', 'reflog', 'HEAD'],
+    ['git', 'reflog', 'show', 'HEAD'],
+    ['git', 'reflog', 'list'],
+    ['git', 'reflog', 'exists', 'HEAD'],
   ]) {
     assert.equal(isAllowedNonDevExecCommand(allowed), true, `expected non-dev git allowed: ${allowed.join(' ')}`);
   }
@@ -608,6 +614,15 @@ test('Sanity: buildMinimalShellEnv inherits toolchain env with explicit secret d
     ['git', 'tag', '--color', 'evil-tag'],
     ['git', 'reflog', 'expire', '--all'],
     ['git', 'reflog', '-n', '5', 'delete', 'HEAD@{0}'],
+    ['git', 'reflog', 'drop', '--all'],
+    ['git', 'reflog', 'write', 'HEAD', '0000000', '1111111', 'injected'],
+    ['git', 'reflog', '-n', '5', 'write', 'HEAD', '0000000', '1111111', 'injected'],
+    ['git', 'reflog', '--rewrite', 'HEAD'],
+    ['git', 'reflog', '--updateref', 'HEAD'],
+    ['git', 'reflog', '--stale-fix'],
+    ['git', 'reflog', '--expire=now', '--all'],
+    ['git', 'reflog', '--expire-unreachable=now', '--all'],
+    ['git', 'reflog', '--exp=now', '--all'],
     ['git', 'grep', '--open-files-in-pager=sh', 'secret'],
     ['git', 'grep', '--open-files=sh -c id', 'pattern'],
     ['git', 'grep', '-iOsh -c id', 'pattern'],

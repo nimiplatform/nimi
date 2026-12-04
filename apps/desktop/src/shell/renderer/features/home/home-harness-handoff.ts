@@ -7,6 +7,7 @@ import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
 
 export const DEFAULT_HARNESS_HANDOFF_WAIT_MS = 5_000;
 const TARGETED_ACTIVITY_PAGE_SIZE = 50;
+export const MAX_ACTIVITY_LOOKUP_PAGES = 20;
 
 export function matchesHarnessWorkSessionActivity(
   record: NimiAppActivityRecord,
@@ -35,11 +36,14 @@ export type OpenHarnessWorkSessionResult =
 
 /**
  * Opens a Harness work session via zero-privilege App Activity deep-link without
- * scanning full historical activity pages or running blind retry polling timers:
+ * blind retry polling timers:
  *   1. Check the live in-memory Home activity projection first (0 RPCs).
- *   2. Issue at most one targeted page-1 query (filtered to `kind: 'activity'`
- *      and the carrier's `sourceRef` when known) to check newest items and capture
- *      an authoritative `baselineChangeSeq`.
+ *   2. Query page 1 (filtered to `kind: 'activity'` and the carrier's `sourceRef`
+ *      when known) to check newest items and capture the authoritative
+ *      `baselineChangeSeq`. If page 1 misses and `nextPageToken` is present,
+ *      follow cursors across the existing snapshot (bounded to
+ *      `MAX_ACTIVITY_LOOKUP_PAGES`, honoring `signal.aborted`) to locate older
+ *      quiescent sessions beyond the first 50 records.
  *   3. Subscribe once to live `activity.subscribe({ afterChangeSeq })` changes,
  *      launch the carrier if not running, and wake up immediately on the matching
  *      upsert event (with a bounded abortable timeout and clean focus fallback).
@@ -84,7 +88,9 @@ export async function openHarnessWorkSession(
     if (outcome === 'failed') return { status: 'open-failed' };
   }
 
-  // 2. Single targeted page-1 lookup to inspect newest records and establish baselineChangeSeq.
+  // 2. Targeted snapshot lookup: fetch page 1 to inspect newest records and establish
+  // baselineChangeSeq, then follow nextPageToken (bounded to MAX_ACTIVITY_LOOKUP_PAGES)
+  // to locate existing quiescent sessions beyond the first 50 records.
   // Only scope filter.sourceRef when cachedRecords identify exactly one available registration
   // for this carrierAppId (avoids hiding an active local-dev/installed sourceRef behind another).
   const availableSourceRefs = new Set(
@@ -93,21 +99,43 @@ export async function openHarnessWorkSession(
       .map((item) => item.source.sourceRef),
   );
   const knownSourceRef = availableSourceRefs.size === 1 ? [...availableSourceRefs][0] : undefined;
-  const page = await activity.list({
-    filter: knownSourceRef
-      ? { kind: 'activity', sourceRef: knownSourceRef }
-      : { kind: 'activity' },
-    pageSize: TARGETED_ACTIVITY_PAGE_SIZE,
-  });
-  signal.throwIfAborted();
+  const listFilter = knownSourceRef
+    ? { kind: 'activity' as const, sourceRef: knownSourceRef }
+    : { kind: 'activity' as const };
 
-  const recentMatch = page.records.find((item) =>
-    matchesHarnessWorkSessionActivity(item, workSessionRef, carrierAppId),
-  );
-  if (recentMatch) {
-    const outcome = await tryOpenRecord(recentMatch);
-    if (outcome === 'opened') return { status: 'opened' };
-    if (outcome === 'failed') return { status: 'open-failed' };
+  let baselineChangeSeq = '0';
+  let pageToken: string | undefined;
+  const seenPageTokens = new Set<string>();
+
+  for (let pageIndex = 0; pageIndex < MAX_ACTIVITY_LOOKUP_PAGES; pageIndex += 1) {
+    signal.throwIfAborted();
+    const page = await activity.list(
+      pageToken
+        ? { filter: listFilter, pageSize: TARGETED_ACTIVITY_PAGE_SIZE, pageToken }
+        : { filter: listFilter, pageSize: TARGETED_ACTIVITY_PAGE_SIZE },
+    );
+    signal.throwIfAborted();
+    if (pageIndex === 0) {
+      baselineChangeSeq = page.baselineChangeSeq;
+    }
+
+    const pageMatch = page.records.find((item) =>
+      matchesHarnessWorkSessionActivity(item, workSessionRef, carrierAppId),
+    );
+    if (pageMatch) {
+      const outcome = await tryOpenRecord(pageMatch);
+      if (outcome === 'opened') return { status: 'opened' };
+      if (outcome === 'failed') return { status: 'open-failed' };
+    }
+
+    const nextPageToken = typeof page.nextPageToken === 'string' && page.nextPageToken.length > 0
+      ? page.nextPageToken
+      : null;
+    if (!nextPageToken || seenPageTokens.has(nextPageToken)) {
+      break;
+    }
+    seenPageTokens.add(nextPageToken);
+    pageToken = nextPageToken;
   }
 
   // 3. Event-driven live handoff: subscribe BEFORE launching so no publication event is missed.
@@ -128,7 +156,7 @@ export async function openHarnessWorkSession(
 
   try {
     try {
-      subscription = await activity.subscribe({ afterChangeSeq: page.baselineChangeSeq });
+      subscription = await activity.subscribe({ afterChangeSeq: baselineChangeSeq });
     } catch {
       subscription = null;
     }

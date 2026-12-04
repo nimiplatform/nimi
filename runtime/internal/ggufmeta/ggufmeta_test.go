@@ -572,3 +572,101 @@ func TestLLMChatTemplateCapabilitiesDetectsToolsAndReasoning(t *testing.T) {
 		t.Fatalf("devtools falsely detected as ToolUse: %+v", caps)
 	}
 }
+
+func TestLLMChatTemplateCapabilitiesIgnoresJinjaCommentsAndProseIdentifiers(t *testing.T) {
+	makeSummary := func(tmpl string) Summary {
+		return Summary{Entries: []MetadataEntry{{
+			Key:            "tokenizer.chat_template",
+			Type:           ValueTypeString,
+			HasStringValue: true,
+			StringValue:    tmpl,
+		}}}
+	}
+
+	falseCases := []struct {
+		name string
+		tmpl string
+	}{
+		{
+			name: "standard jinja comment with identifiers and markers",
+			tmpl: "{# tools / tool_calls / enable_thinking / reasoning_content / reasoning_effort / <tool_call> / <think> #}{{ messages }}",
+		},
+		{
+			name: "whitespace-trimmed jinja comment",
+			tmpl: "{#- TODO: consider tools and enable_thinking with <tool_call> and <think> -#}{{ messages }}",
+		},
+		{
+			name: "unclosed trailing jinja comment",
+			tmpl: "{{ messages }}{# trailing note mentioning tools enable_thinking <tool_call> <think>",
+		},
+		{
+			name: "plain prose outside jinja tags mentioning identifiers",
+			tmpl: "System: You do not have tools, tool_calls, enable_thinking, reasoning_content, or reasoning_effort.\n{{ messages }}",
+		},
+	}
+	for _, tc := range falseCases {
+		caps := LLMChatTemplateCapabilities(makeSummary(tc.tmpl))
+		if !caps.HasTemplate || caps.ToolUse || caps.Reasoning {
+			t.Fatalf("%s: got %+v, want HasTemplate=true ToolUse=false Reasoning=false", tc.name, caps)
+		}
+	}
+
+	trueCases := []struct {
+		name          string
+		tmpl          string
+		wantToolUse   bool
+		wantReasoning bool
+	}{
+		{
+			name:        "real tool tag after comment",
+			tmpl:        "{# header comment #}{% if tools %}{{ messages }}{% endif %}",
+			wantToolUse: true,
+		},
+		{
+			name:          "real enable_thinking tag with whitespace trimming",
+			tmpl:          "{#- header -#}{%- if enable_thinking -%}{{ messages }}{%- endif -%}",
+			wantReasoning: true,
+		},
+		{
+			name:          "real reasoning_content lookup inside jinja tag",
+			tmpl:          "{% for m in messages %}{% if m['reasoning_content'] %}{{ m['reasoning_content'] }}{% endif %}{% endfor %}",
+			wantReasoning: true,
+		},
+		{
+			name:        "real tool marker outside comments",
+			tmpl:        "{# ignored <think> #}{{ messages }}<tool_call>",
+			wantToolUse: true,
+		},
+		{
+			name:          "real think marker outside comments",
+			tmpl:          "{# ignored <tool_call> #}{{ messages }}<think>",
+			wantReasoning: true,
+		},
+		{
+			name:        "comment-like string inside jinja expression does not swallow following tag",
+			tmpl:        `{{ "{# not a comment #}" }}{% if tools %}{{ messages }}{% endif %}`,
+			wantToolUse: true,
+		},
+		{
+			name:        "nested dict literal inside jinja expression does not prematurely close tag",
+			tmpl:        `{{ {'a': {'b': 1}} if tools else {} }}`,
+			wantToolUse: true,
+		},
+		{
+			name:        "nested dict literal adjacent to string with comment delimiters keeps tag intact",
+			tmpl:        `{{ {'a': {'b': 1}} + "{# " + tools + " #}" }}`,
+			wantToolUse: true,
+		},
+		{
+			name:        "dict literal directly before closing tag braces closes cleanly before next tag",
+			tmpl:        `{{ {'a': 1}}}{% if tools %}{{ messages }}{% endif %}`,
+			wantToolUse: true,
+		},
+	}
+	for _, tc := range trueCases {
+		caps := LLMChatTemplateCapabilities(makeSummary(tc.tmpl))
+		if !caps.HasTemplate || caps.ToolUse != tc.wantToolUse || caps.Reasoning != tc.wantReasoning {
+			t.Fatalf("%s: got %+v, want HasTemplate=true ToolUse=%v Reasoning=%v", tc.name, caps, tc.wantToolUse, tc.wantReasoning)
+		}
+	}
+}

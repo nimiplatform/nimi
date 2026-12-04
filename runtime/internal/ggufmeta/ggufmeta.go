@@ -819,10 +819,11 @@ func LLMChatTemplateCapabilities(summary Summary) ChatTemplateCapabilities {
 	if toolTemplate, ok := summary.StringValue("tokenizer.chat_template.tool_use"); ok && strings.TrimSpace(toolTemplate) != "" {
 		caps.ToolUse = true
 	}
-	if !caps.ToolUse && templateDeclaresToolUse(defaultTemplate) {
+	stripped, tags := splitJinjaTemplate(defaultTemplate)
+	if !caps.ToolUse && templateDeclaresToolUse(stripped, tags) {
 		caps.ToolUse = true
 	}
-	if templateDeclaresReasoning(defaultTemplate) {
+	if templateDeclaresReasoning(stripped, tags) {
 		caps.Reasoning = true
 	}
 	for _, token := range summary.Tokenizer.SpecialTokens {
@@ -836,33 +837,111 @@ func LLMChatTemplateCapabilities(summary Summary) ChatTemplateCapabilities {
 	return caps
 }
 
-func templateDeclaresToolUse(tmpl string) bool {
-	if containsTemplateIdentifier(tmpl, "tools") || containsTemplateIdentifier(tmpl, "tool_calls") {
+func templateDeclaresToolUse(stripped, tags string) bool {
+	if containsTemplateIdentifier(tags, "tools") || containsTemplateIdentifier(tags, "tool_calls") {
 		return true
 	}
 	for _, marker := range []string{
 		"<tool_call>", "<|tool_call>", "<|tool_call_start|>", "[TOOL_CALLS]",
 		"<|python_tag|>", "<function_call>", "<|call|>",
 	} {
-		if strings.Contains(tmpl, marker) {
+		if strings.Contains(stripped, marker) {
 			return true
 		}
 	}
 	return false
 }
 
-func templateDeclaresReasoning(tmpl string) bool {
+func templateDeclaresReasoning(stripped, tags string) bool {
 	for _, ident := range []string{"enable_thinking", "reasoning_content", "reasoning_effort"} {
-		if containsTemplateIdentifier(tmpl, ident) {
+		if containsTemplateIdentifier(tags, ident) {
 			return true
 		}
 	}
 	for _, marker := range []string{"<think>", "</think>", "<|thought|>", "<|channel>", "<|start_thought|>"} {
-		if strings.Contains(tmpl, marker) {
+		if strings.Contains(stripped, marker) {
 			return true
 		}
 	}
 	return false
+}
+
+// splitJinjaTemplate strips Jinja comment blocks ({# ... #}, including {#- ... -#}
+// and unclosed trailing {# ...), returning the comment-stripped template text for
+// special marker checks and the extracted {{ ... }} / {% ... %} tag bodies for
+// identifier checks outside plain prose.
+func splitJinjaTemplate(tmpl string) (stripped string, tags string) {
+	var textBuf, tagBuf strings.Builder
+	textBuf.Grow(len(tmpl))
+	for i := 0; i < len(tmpl); {
+		if i+1 < len(tmpl) && tmpl[i] == '{' {
+			switch tmpl[i+1] {
+			case '#':
+				end := strings.Index(tmpl[i+2:], "#}")
+				if end < 0 {
+					return textBuf.String(), tagBuf.String()
+				}
+				i += 2 + end + 2
+				continue
+			case '{', '%':
+				closeByte := byte('}')
+				if tmpl[i+1] == '%' {
+					closeByte = '%'
+				}
+				j := findJinjaTagEnd(tmpl, i+2, closeByte)
+				textBuf.WriteString(tmpl[i:j])
+				if tagBuf.Len() > 0 {
+					tagBuf.WriteByte('\n')
+				}
+				innerEnd := j
+				if j >= i+4 && tmpl[j-2] == closeByte && tmpl[j-1] == '}' {
+					innerEnd = j - 2
+				}
+				tagBuf.WriteString(tmpl[i+2 : innerEnd])
+				i = j
+				continue
+			}
+		}
+		textBuf.WriteByte(tmpl[i])
+		i++
+	}
+	return textBuf.String(), tagBuf.String()
+}
+
+func findJinjaTagEnd(tmpl string, start int, closeByte byte) int {
+	var quote byte
+	braceDepth := 0
+	for j := start; j < len(tmpl); j++ {
+		c := tmpl[j]
+		if quote != 0 {
+			if c == '\\' && j+1 < len(tmpl) {
+				j++
+				continue
+			}
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		if c == '\'' || c == '"' {
+			quote = c
+			continue
+		}
+		if closeByte == '}' {
+			if c == '{' {
+				braceDepth++
+				continue
+			}
+			if c == '}' && braceDepth > 0 {
+				braceDepth--
+				continue
+			}
+		}
+		if c == closeByte && j+1 < len(tmpl) && tmpl[j+1] == '}' {
+			return j + 2
+		}
+	}
+	return len(tmpl)
 }
 
 // IsToolSpecialToken reports whether token is a standard tool-calling control token.
