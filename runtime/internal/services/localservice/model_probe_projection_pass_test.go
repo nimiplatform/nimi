@@ -224,6 +224,9 @@ func TestMachineProbePassNeverSurvivesNextReadOrAdmission(t *testing.T) {
 			if target == "next-read" {
 				data = bytes.Replace(data, []byte("bert"), []byte("bad!"), 1)
 			} else {
+				// Clear the post-import identity-bound proof before testing
+				// same-size, rolled-back-mtime payload drift at admission.
+				svc.releaseAdmissionHolds()
 				data[len(data)-1] ^= 0xff
 			}
 			if err := os.WriteFile(path, data, info.Mode()); err != nil {

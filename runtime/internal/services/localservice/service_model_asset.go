@@ -82,12 +82,14 @@ type modelAssetManifest struct {
 }
 
 type modelAssetSource struct {
-	transferOwned bool // bytes already sealed in this transfer's exclusive quarantine
-	Path          string
-	DisplayName   string
-	IsDir         bool
-	SizeBytes     int64
-	FileIdentity  modelAssetSourceFileIdentity
+	transferOwned     bool // bytes already sealed in this transfer's exclusive quarantine
+	precomputedSHA256 string
+	precomputedSize   int64
+	Path              string
+	DisplayName       string
+	IsDir             bool
+	SizeBytes         int64
+	FileIdentity      modelAssetSourceFileIdentity
 }
 
 type modelAssetSourceSafetyError struct {
@@ -472,15 +474,43 @@ func (s *Service) identifyModelAssetSource(ctx context.Context, source modelAsse
 			return identifiedModelAssetSource{}, err
 		}
 		entry := &entries[index]
-		digest, size, err := hashVerifiedModelAssetSourceFile(entry.absolute, entry.identity, func(delta int64) error {
-			processed += delta
-			if onProgress != nil {
-				return onProgress(processed)
+		var digest string
+		var size int64
+		var err error
+		if !source.IsDir && source.transferOwned && source.precomputedSHA256 != "" && len(entries) == 1 {
+			verifiedHandle, openErr := openVerifiedModelAssetSourceFile(entry.absolute, entry.identity)
+			if openErr != nil {
+				return identifiedModelAssetSource{}, openErr
 			}
-			return nil
-		})
-		if err != nil {
-			return identifiedModelAssetSource{}, err
+			statInfo, statErr := verifiedHandle.Stat()
+			closeErr := verifiedHandle.Close()
+			if statErr != nil {
+				return identifiedModelAssetSource{}, statErr
+			}
+			if closeErr != nil {
+				return identifiedModelAssetSource{}, fmt.Errorf("close ModelAsset source file: %w", closeErr)
+			}
+			if !statInfo.Mode().IsRegular() || statInfo.Size() != source.precomputedSize {
+				return identifiedModelAssetSource{}, fmt.Errorf("selected model file changed in quarantine before publication")
+			}
+			digest, size = source.precomputedSHA256, source.precomputedSize
+			processed += size
+			if onProgress != nil {
+				if err := onProgress(processed); err != nil {
+					return identifiedModelAssetSource{}, err
+				}
+			}
+		} else {
+			digest, size, err = hashVerifiedModelAssetSourceFile(entry.absolute, entry.identity, func(delta int64) error {
+				processed += delta
+				if onProgress != nil {
+					return onProgress(processed)
+				}
+				return nil
+			})
+			if err != nil {
+				return identifiedModelAssetSource{}, err
+			}
 		}
 		entry.digest, entry.size = digest, size
 		extension := strings.ToLower(filepath.Ext(entry.relative))

@@ -24,7 +24,10 @@ func sha256HexForTest(content []byte) string {
 
 func newAdmissionHoldTestService(t *testing.T) *Service {
 	t.Helper()
-	svc := &Service{entryHashCache: make(map[string]entryHashCacheState), admissionHolds: make(map[string]*admissionPayloadHold)}
+	svc := &Service{
+		entryHashCache:         make(map[string]entryHashCacheState),
+		admissionPayloadProofs: make(map[string]admissionPayloadProof),
+	}
 	t.Cleanup(svc.releaseAdmissionHolds)
 	return svc
 }
@@ -43,143 +46,138 @@ func admitForTest(t *testing.T, svc *Service, path string) string {
 	return sum
 }
 
-func retainedHoldsForTest(svc *Service) int {
+func retainedProofsForTest(svc *Service) int {
 	svc.mu.RLock()
 	defer svc.mu.RUnlock()
-	return len(svc.admissionHolds)
+	return len(svc.admissionPayloadProofs)
 }
 
-// A writer that stays open can rewrite a payload without advancing any file
-// system change marker (audit 12), so no admission reuses a digest across it.
-func TestAdmissionPayloadSeesRewritesThroughAWriterThatStaysOpen(t *testing.T) {
+func TestAdmissionPayloadReusesIdentityBoundProofAndRehashesOnChangeOrInvalidation(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "payload.bin")
 	first := bytes.Repeat([]byte("A"), 4096)
-	second := bytes.Repeat([]byte("B"), len(first))
-	third := bytes.Repeat([]byte("C"), len(first))
+	second := bytes.Repeat([]byte("B"), len(first)+64)
+	third := bytes.Repeat([]byte("C"), len(second))
 	if err := os.WriteFile(path, first, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	held := holdsAdmissionPayloadsForTest(t, path)
-	t.Logf("payload hold available on this volume: %v", held)
-	writer, err := os.OpenFile(path, os.O_RDWR, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = writer.Close() }()
-	if _, err := writer.WriteAt(first, 0); err != nil {
-		t.Fatal(err)
-	}
-	if err := writer.Sync(); err != nil {
-		t.Fatal(err)
-	}
 	svc := newAdmissionHoldTestService(t)
+	hashed := 0
+	svc.mu.Lock()
+	svc.entryFileSHA256 = func(p string) (string, error) {
+		hashed++
+		return computeFileSHA256(p)
+	}
+	svc.mu.Unlock()
+
+	// Cold admission hashes once and caches the proof bound to (path, identity, size, mtime, generation).
 	if got := admitForTest(t, svc, path); got != sha256HexForTest(first) {
 		t.Fatalf("first admission digest = %s", got)
 	}
-	if retainedHoldsForTest(svc) != 0 {
-		t.Fatal("admission held a payload that a writer keeps open")
-	}
-	if _, err := writer.WriteAt(second, 0); err != nil {
-		t.Fatal(err)
-	}
-	if err := writer.Sync(); err != nil {
-		t.Fatal(err)
-	}
-	if actual, err := os.ReadFile(path); err != nil || !bytes.Equal(actual, second) {
-		t.Fatalf("the rewrite is not visible: %v", err)
-	}
-	if got, want := admitForTest(t, svc, path), sha256HexForTest(second); got != want {
-		t.Fatalf("admission after a rewrite through the open writer = %s, want %s", got, want)
+	if hashed != 1 || retainedProofsForTest(svc) != 1 {
+		t.Fatalf("after cold admission hashed=%d proofs=%d, want 1, 1", hashed, retainedProofsForTest(svc))
 	}
 
-	// Without a writer the payload is held: writes are refused and the digest
-	// is reused until a ModelAsset change releases the hold.
-	if err := writer.Close(); err != nil {
+	// Repeated hot-path admissions reuse the proof with zero SHA-256 reads on all platforms.
+	for range 3 {
+		if got := admitForTest(t, svc, path); got != sha256HexForTest(first) {
+			t.Fatalf("warm admission digest = %s", got)
+		}
+	}
+	if hashed != 1 {
+		t.Fatalf("warm admissions hashed %d times, want 1", hashed)
+	}
+
+	// Size/mtime change invalidates reuse and rehashes cleanly.
+	if err := os.WriteFile(path, second, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := admitForTest(t, svc, path); got != sha256HexForTest(second) {
-		t.Fatalf("admission after the writer closed = %s", got)
+	if got, want := admitForTest(t, svc, path), sha256HexForTest(second); got != want {
+		t.Fatalf("admission after size/mtime change = %s, want %s", got, want)
 	}
-	if held {
-		if retainedHoldsForTest(svc) != 1 {
-			t.Fatal("admission retained no hold on a payload without writers")
-		}
-		if err := os.WriteFile(path, third, 0o600); err == nil {
-			t.Fatal("a held payload accepted a write")
-		}
-		if got := admitForTest(t, svc, path); got != sha256HexForTest(second) {
-			t.Fatalf("held admission digest = %s", got)
-		}
-		svc.lockModelAssetMutation()
-		svc.modelAssetMutationMu.Unlock()
-		if retainedHoldsForTest(svc) != 0 {
-			t.Fatal("a ModelAsset change kept admission holds")
-		}
-	} else if retainedHoldsForTest(svc) != 0 {
-		t.Fatal("a platform without payload holds retained one")
+	if hashed != 2 {
+		t.Fatalf("after size/mtime change hashed=%d, want 2", hashed)
 	}
-	if err := os.WriteFile(path, third, 0o600); err != nil {
+
+	// Inode replacement with identical size and restored mtime still triggers rehash.
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, third, info.Mode().Perm()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := admitForTest(t, svc, path), sha256HexForTest(third); got != want {
-		t.Fatalf("admission after the released payload changed = %s, want %s", got, want)
+		t.Fatalf("admission after inode replacement = %s, want %s", got, want)
+	}
+	if hashed != 3 {
+		t.Fatalf("after inode replacement hashed=%d, want 3", hashed)
+	}
+
+	// Managed ModelAsset mutation invalidates every cached proof even if file metadata is unchanged.
+	svc.lockModelAssetMutation()
+	svc.modelAssetMutationMu.Unlock()
+	if retainedProofsForTest(svc) != 0 {
+		t.Fatal("a ModelAsset mutation kept cached admission proofs")
+	}
+	if got, want := admitForTest(t, svc, path), sha256HexForTest(third); got != want {
+		t.Fatalf("admission after managed mutation invalidation = %s, want %s", got, want)
+	}
+	if hashed != 4 {
+		t.Fatalf("after managed mutation invalidation hashed=%d, want 4", hashed)
 	}
 }
 
-// A digest borrowed before the locks stays valid only while the very hold it
-// came from does (audit 13): after a release the bytes can change in place
-// with the same file identity and verification generation.
-func TestAdmissionPayloadBorrowedDigestNeedsTheSameHoldUnderTheLocks(t *testing.T) {
+func TestAdmissionPayloadCachedPreLockProofInvalidatedByManagedMutationUnderLocks(t *testing.T) {
 	first := bytes.Repeat([]byte("A"), 4096)
 	second := bytes.Repeat([]byte("B"), len(first))
 	for _, test := range []struct {
-		name            string
-		release, rehold bool
-		want            []byte
-		wantHashes      int
+		name               string
+		invalidate, reseed bool
+		want               []byte
+		wantHashes         int
 	}{
-		{name: "hold kept", want: first},
-		{name: "hold released", release: true, want: second, wantHashes: 1},
-		{name: "path held again after the release", release: true, rehold: true, want: second},
+		{name: "no invalidation reuses pre-lock proof", want: first, wantHashes: 0},
+		{name: "managed mutation invalidates pre-lock proof", invalidate: true, want: second, wantHashes: 1},
+		{name: "re-verified after invalidation reuses new proof", invalidate: true, reseed: true, want: second, wantHashes: 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "payload.bin")
 			if err := os.WriteFile(path, first, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if !holdsAdmissionPayloadsForTest(t, path) {
-				t.Skip("this platform or volume gives admission no payload hold")
-			}
 			svc := newAdmissionHoldTestService(t)
 			ctx := context.Background()
-			if admitForTest(t, svc, path) != sha256HexForTest(first) || retainedHoldsForTest(svc) != 1 {
-				t.Fatal("the first admission retained no hold")
+			if admitForTest(t, svc, path) != sha256HexForTest(first) || retainedProofsForTest(svc) != 1 {
+				t.Fatal("the first admission did not retain a proof")
 			}
 			info, err := os.Lstat(path)
 			if err != nil {
 				t.Fatal(err)
 			}
-			// The next admission borrows that digest before taking the locks.
 			earlier, err := svc.verifyAdmissionPayload(ctx, path, info, "generation")
-			if err != nil || earlier.borrowed == nil {
-				t.Fatalf("pre-lock verification did not borrow the retained hold: %+v err=%v", earlier, err)
+			if err != nil || !earlier.fromCache {
+				t.Fatalf("pre-lock verification did not reuse cached proof: %+v err=%v", earlier, err)
 			}
 			pass := admissionPass{admissionPayloadKey(path): earlier}
 			defer pass.close()
-			if test.release {
-				// Another ModelAsset change releases every hold; then the bytes
-				// change in place under the same identity and generation.
+			if test.invalidate {
 				svc.lockModelAssetMutation()
 				svc.modelAssetMutationMu.Unlock()
 				if err := os.WriteFile(path, second, 0o600); err != nil {
 					t.Fatal(err)
 				}
-				if identity, _, err := modelFileIdentityOf(path); err != nil || identity != earlier.identity {
-					t.Fatalf("the rewrite changed the file identity: %v", err)
+				if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+					t.Fatal(err)
 				}
 			}
-			if test.rehold && admitForTest(t, svc, path) != sha256HexForTest(second) {
-				t.Fatal("the admission that holds the new bytes hashed something else")
+			if test.reseed && admitForTest(t, svc, path) != sha256HexForTest(second) {
+				t.Fatal("re-verifying admission hashed unexpected bytes")
 			}
 			hashed := 0
 			svc.mu.Lock()
@@ -204,26 +202,20 @@ func TestAdmissionPayloadBorrowedDigestNeedsTheSameHoldUnderTheLocks(t *testing.
 			if hashed != test.wantHashes {
 				t.Fatalf("locked capture hashed %d times, want %d", hashed, test.wantHashes)
 			}
-			if retainedHoldsForTest(svc) != 1 {
-				t.Fatalf("retained holds = %d, want one on the current bytes", retainedHoldsForTest(svc))
+			if retainedProofsForTest(svc) != 1 {
+				t.Fatalf("retained proofs = %d, want 1", retainedProofsForTest(svc))
 			}
 		})
 	}
 }
 
-// The same interleaving through the production pre-lock verification and the
-// locked capture: payload drift behind a released borrowed hold is rejected,
-// not admitted under the old digest.
-func TestCaptureRejectsDriftBehindABorrowedHoldReleasedBeforeTheLocks(t *testing.T) {
+func TestCaptureRejectsDriftBehindPreLockProofInvalidatedBeforeLocks(t *testing.T) {
 	svc, asset := loadoutEmbeddingFixture(t)
-	prepared := prepareEmbeddingLoadoutForTest(t, svc, context.Background(), "", "Embedding borrowed hold", asset)
+	prepared := prepareEmbeddingLoadoutForTest(t, svc, context.Background(), "", "Embedding prelock invalidation", asset)
 	committed := commitLoadoutForTest(t, svc, context.Background(), prepared.GetPrepareId(), false)
 	svc.mu.RLock()
 	entryPath := filepath.Join(svc.modelAssetDirectories[asset.GetModelAssetId()], filepath.FromSlash(asset.GetEntry()))
 	svc.mu.RUnlock()
-	if !holdsAdmissionPayloadsForTest(t, entryPath) {
-		t.Skip("this platform or volume gives admission no payload hold")
-	}
 	ctx := context.Background()
 	contract := capabilitydriver.TextEmbedCapabilityContract
 	selected, err := svc.CaptureLocalExecution(ctx, contract, committed.GetLoadoutId())
@@ -237,8 +229,8 @@ func TestCaptureRejectsDriftBehindABorrowedHoldReleasedBeforeTheLocks(t *testing
 		t.Fatal(err)
 	}
 	defer pass.close()
-	if earlier := pass[admissionPayloadKey(entryPath)]; earlier.borrowed == nil {
-		t.Fatalf("pre-lock verification did not borrow the retained hold: %+v", earlier)
+	if earlier := pass[admissionPayloadKey(entryPath)]; !earlier.fromCache {
+		t.Fatalf("pre-lock verification did not reuse cached proof: %+v", earlier)
 	}
 	svc.lockModelAssetMutation()
 	svc.modelAssetMutationMu.Unlock()
@@ -264,27 +256,17 @@ func TestCaptureRejectsDriftBehindABorrowedHoldReleasedBeforeTheLocks(t *testing
 	svc.modelAssetMutationMu.Unlock()
 	svc.loadoutMutationMu.Unlock()
 	if captured != nil || grpcReasonForTest(err) != runtimev1.ReasonCode_AI_LOADOUT_MODEL_ASSET_CONTENT_MISMATCH {
-		t.Fatalf("capture after the borrowed hold ended = %+v reason:%s err:%v", captured, grpcReasonForTest(err), err)
+		t.Fatalf("capture after pre-lock invalidation = %+v reason:%s err:%v", captured, grpcReasonForTest(err), err)
 	}
 }
 
-func TestCaptureLocalExecutionKeepsOnlyTheHoldsOfACompletedCapture(t *testing.T) {
+func TestCaptureLocalExecutionKeepsOnlyProofsOfCompletedCapture(t *testing.T) {
 	svc, asset := loadoutEmbeddingFixture(t)
-	prepared := prepareEmbeddingLoadoutForTest(t, svc, context.Background(), "", "Embedding holds", asset)
+	prepared := prepareEmbeddingLoadoutForTest(t, svc, context.Background(), "", "Embedding proofs", asset)
 	committed := commitLoadoutForTest(t, svc, context.Background(), prepared.GetPrepareId(), false)
-	svc.mu.RLock()
-	entryPath := filepath.Join(svc.modelAssetDirectories[asset.GetModelAssetId()], filepath.FromSlash(asset.GetEntry()))
-	svc.mu.RUnlock()
-	held := holdsAdmissionPayloadsForTest(t, entryPath)
-	writable := func() error {
-		writer, err := os.OpenFile(entryPath, os.O_RDWR, 0)
-		if err == nil {
-			_ = writer.Close()
-		}
-		return err
-	}
+	svc.releaseAdmissionHolds()
 
-	// A capture that gives up waiting behind a ModelAsset change keeps nothing open.
+	// A capture that gives up waiting behind a ModelAsset change retains no proofs.
 	svc.modelAssetMutationMu.Lock()
 	deadline, stop := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	selected, err := svc.CaptureLocalExecution(deadline, capabilitydriver.TextEmbedCapabilityContract, committed.GetLoadoutId())
@@ -293,11 +275,8 @@ func TestCaptureLocalExecutionKeepsOnlyTheHoldsOfACompletedCapture(t *testing.T)
 	if selected != nil || status.Code(err) != codes.DeadlineExceeded {
 		t.Fatalf("capture past its deadline = %+v err=%v", selected, err)
 	}
-	if retainedHoldsForTest(svc) != 0 {
-		t.Fatal("an abandoned capture retained holds")
-	}
-	if err := writable(); err != nil {
-		t.Fatalf("an abandoned capture left the payload held: %v", err)
+	if retainedProofsForTest(svc) != 0 {
+		t.Fatal("an abandoned capture retained admission proofs")
 	}
 
 	svc.OpenModelAssetReclamation()
@@ -306,33 +285,20 @@ func TestCaptureLocalExecutionKeepsOnlyTheHoldsOfACompletedCapture(t *testing.T)
 		t.Fatalf("capture = %+v err=%v", selected, err)
 	}
 	selected.ModelAssetUse.Release()
-	if !held {
-		if retainedHoldsForTest(svc) != 0 {
-			t.Fatal("a platform without payload holds retained one")
-		}
-		return
+	if retainedProofsForTest(svc) != len(asset.GetFiles()) {
+		t.Fatalf("completed capture retained %d proofs, want %d", retainedProofsForTest(svc), len(asset.GetFiles()))
 	}
-	if retainedHoldsForTest(svc) != len(asset.GetFiles()) {
-		t.Fatalf("completed capture retained %d holds, want %d", retainedHoldsForTest(svc), len(asset.GetFiles()))
-	}
-	if err := writable(); err == nil {
-		t.Fatal("a retained hold let a writer open the payload")
-	}
-	// Every execution Host that goes idle retries cleanup; with nothing to
-	// clean up, that changes no file and keeps the holds.
+	// Idle cleanup retry without cleanup work preserves proofs.
 	svc.retryModelAssetCleanupObligations()
-	if retainedHoldsForTest(svc) != len(asset.GetFiles()) {
-		t.Fatal("an idle cleanup retry without cleanup work released admission holds")
+	if retainedProofsForTest(svc) != len(asset.GetFiles()) {
+		t.Fatal("an idle cleanup retry without cleanup work invalidated admission proofs")
 	}
-	// Runtime's own inventory changes release every hold first.
+	// Runtime's own inventory changes invalidate cached proofs.
 	if err := svc.reclaimUnreferencedModelObjects(); err != nil {
 		t.Fatal(err)
 	}
-	if retainedHoldsForTest(svc) != 0 {
-		t.Fatal("object reclamation ran with admission holds open")
-	}
-	if err := writable(); err != nil {
-		t.Fatalf("payload stayed held after a ModelAsset change: %v", err)
+	if retainedProofsForTest(svc) != 0 {
+		t.Fatal("object reclamation did not invalidate cached admission proofs")
 	}
 }
 

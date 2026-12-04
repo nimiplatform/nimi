@@ -30,8 +30,9 @@ func (h *ExecutionHost) ExecuteRerank(ctx context.Context, plan *capabilitydrive
 	h.residentModelAssets.capture(plan.ModelFiles)
 	endpoint, _, err := h.ensureSubstrateInvocation(ctx, llamaInvocationEnsureRequest{
 		processKey: plan.ProcessKey, processArgs: plan.ProcessArgs, modelFiles: plan.ModelFiles,
-		validateDependencies: func() error { return validateInvocationDependencySources(h.substrate, plan.DependencySources) },
-		validateModelContent: func(ctx context.Context) error { return h.validateInvocationModelContent(ctx, plan.ModelFiles) },
+		allowWarmModelContentSkip: true,
+		validateDependencies:      func() error { return validateInvocationDependencySources(h.substrate, plan.DependencySources) },
+		validateModelContent:      func(ctx context.Context) error { return h.validateInvocationModelContent(ctx, plan.ModelFiles) },
 	}, nil)
 	if err != nil {
 		return nil, err

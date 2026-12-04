@@ -2,6 +2,8 @@ package localservice
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
@@ -163,8 +165,15 @@ func TestSelectedModelFilePausedReceiverResumesAtSameOffset(t *testing.T) {
 	stream := &selectedFileTestStream{ctx: ctx, frames: queue}
 	control := newLocalTransferControl()
 	control.pause()
-	done := make(chan error, 1)
-	go func() { done <- receiveSelectedModelFrames(ctx, stream, control, file, 3, func(int64) {}) }()
+	type frameResult struct {
+		digest string
+		err    error
+	}
+	done := make(chan frameResult, 1)
+	go func() {
+		digest, err := receiveSelectedModelFrames(ctx, stream, control, file, 3, func(int64) {})
+		done <- frameResult{digest: digest, err: err}
+	}()
 	queue <- selectedData([]byte("abc"))
 	// The source can offer one in-flight frame. A second frame must wait behind
 	// it until Resume lets the receiver persist the first one.
@@ -180,8 +189,13 @@ func TestSelectedModelFilePausedReceiverResumesAtSameOffset(t *testing.T) {
 	control.resume()
 	queue <- selectedSeal()
 	close(queue)
-	if err := <-done; err != nil {
-		t.Fatal(err)
+	res := <-done
+	if res.err != nil {
+		t.Fatal(res.err)
+	}
+	wantSum := sha256.Sum256([]byte("abc"))
+	if res.digest != hex.EncodeToString(wantSum[:]) {
+		t.Fatalf("streaming digest = %q, want %q", res.digest, hex.EncodeToString(wantSum[:]))
 	}
 	got, err := os.ReadFile(path)
 	if err != nil || string(got) != "abc" {

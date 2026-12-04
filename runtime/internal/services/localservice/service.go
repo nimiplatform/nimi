@@ -173,7 +173,8 @@ type Service struct {
 	entryHashCache                   map[string]entryHashCacheState
 	entryFileSHA256                  func(string) (string, error)
 	admissionDeviceProfile           func(context.Context) *runtimev1.LocalDeviceProfile
-	admissionHolds                   map[string]*admissionPayloadHold
+	admissionPayloadProofs           map[string]admissionPayloadProof
+	admissionProofGen                uint64
 	adoptResolvedModelImports        bool
 	managedPortAvailable             func(int) bool
 	modelIndexRefreshMu              sync.Mutex
@@ -196,6 +197,7 @@ type Service struct {
 }
 
 type entryHashCacheState struct {
+	identity         modelFileIdentity
 	size             int64
 	modTimeUnixNano  int64
 	generationDigest string
@@ -355,7 +357,7 @@ func newService(logger *slog.Logger, store *auditlog.Store, stateStorePath strin
 		transferRates:                           make(map[string]*filedownload.RateTracker),
 		transferSubscribers:                     make(map[uint64]chan *runtimev1.LocalTransferProgressEvent),
 		entryHashCache:                          make(map[string]entryHashCacheState),
-		admissionHolds:                          make(map[string]*admissionPayloadHold),
+		admissionPayloadProofs:                  make(map[string]admissionPayloadProof),
 		adoptResolvedModelImports:               mode.adoptResolvedModelImports,
 		managedPortAvailable:                    loopbackPortAvailable,
 	}

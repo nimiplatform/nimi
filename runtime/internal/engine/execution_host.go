@@ -189,7 +189,7 @@ func (h *ExecutionHost) ExecuteEmbed(
 		processKey:                plan.ProcessKey(),
 		processArgs:               plan.ProcessArgs(),
 		modelFiles:                modelFiles,
-		allowWarmModelContentSkip: false,
+		allowWarmModelContentSkip: true,
 		validateDependencies: func() error {
 			return validateInvocationDependencySources(h.substrate, dependencySources)
 		},
@@ -390,6 +390,11 @@ func (h *ExecutionHost) ensureSubstrateInvocation(
 func (h *ExecutionHost) validateInvocationModelContent(ctx context.Context, files []capabilitydriver.InvocationExactBinding) error {
 	if h != nil && h.modelContentValidator != nil {
 		return h.modelContentValidator(ctx, files)
+	}
+	if h != nil {
+		if managed, ok := h.substrate.(*managerLlamaInvocationSubstrate); ok && managed != nil {
+			return validateInvocationModelContentWithProofs(ctx, &managed.verifiedFileProofs, files)
+		}
 	}
 	return validateInvocationModelContentContext(ctx, files)
 }
@@ -854,9 +859,8 @@ type managerLlamaInvocationSubstrate struct {
 	manager  llamaExecutionManager
 	lifetime context.Context
 	config   EngineConfig
-	// warmSkipPathEligible optionally overrides windowsLocalNTFSModelFilesEligible
-	// in package tests without global mutable state.
-	warmSkipPathEligible func([]capabilitydriver.InvocationExactBinding) bool
+
+	verifiedFileProofs verifiedFileProofCache
 
 	mu                      sync.Mutex
 	currentKey              string
@@ -904,10 +908,7 @@ func newManagerLlamaInvocationSubstrateWithConfig(manager *Manager, config Engin
 }
 
 func (s *managerLlamaInvocationSubstrate) isWarmSkipPathEligible(bindings []capabilitydriver.InvocationExactBinding) bool {
-	if s != nil && s.warmSkipPathEligible != nil {
-		return s.warmSkipPathEligible(bindings)
-	}
-	return windowsLocalNTFSModelFilesEligible(bindings)
+	return executionHostModelFilesCanonical(bindings)
 }
 
 func (s *managerLlamaInvocationSubstrate) InvalidateModelAssetVerification(modelAssetID string) {
@@ -915,6 +916,7 @@ func (s *managerLlamaInvocationSubstrate) InvalidateModelAssetVerification(model
 		return
 	}
 	trimmed := strings.TrimSpace(modelAssetID)
+	s.verifiedFileProofs.invalidateAsset(trimmed)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if trimmed == "" {
@@ -958,6 +960,7 @@ func (s *managerLlamaInvocationSubstrate) invalidateResidencyOnContentMismatch()
 	if s == nil {
 		return
 	}
+	s.verifiedFileProofs.clear()
 	s.mu.Lock()
 	s.invalidationGen++
 	s.currentKey = ""
@@ -1403,7 +1406,7 @@ func (m *Manager) ValidateLlamaDependencySources(config EngineConfig, sources []
 		if !ok || err != nil || codec.ConsumerScope != "media-codec" || codec.Version != spec.version || !sameCleanPath(codec.CanonicalRoot, filepath.Join(m.depsDir, "media-codec", spec.directory)) {
 			return fmt.Errorf("captured llama media codec identity mismatch")
 		}
-		status, err := mediaCodecStatus(codec.CanonicalRoot, spec)
+		status, err := verifyHotMediaCodecStatus(codec.CanonicalRoot, spec)
 		if err != nil {
 			return fmt.Errorf("verify captured llama media codec: %w", err)
 		}

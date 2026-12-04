@@ -232,3 +232,70 @@ func TestFinderViewPreservesExistingReadGrant(t *testing.T) {
 		t.Fatal("pre-existing read ACL changed", err)
 	}
 }
+
+func TestFinderViewsCorruptAndStaleJournalRecoveryIsNonFatal(t *testing.T) {
+	state := t.TempDir()
+	journal := filepath.Join(state, "finder-reveal-journal")
+	if err := os.Mkdir(journal, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Populate corrupt JSON, malformed record, stale missing-target record,
+	// non-empty staging directory, leftover .prepare file, and stray symlink.
+	if err := os.WriteFile(filepath.Join(journal, "Nimi Finder corrupt.json"), []byte("{not-json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(journal, "Nimi Finder malformed.json"), []byte(`{"Key":{"UID":0},"Path":"relative","Source":"relative"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(journal, "Nimi Finder missing.json"), []byte(`{"Key":{"UID":501},"Path":"/nonexistent/Nimi Finder missing","Source":"/nonexistent/missing.wav","AddRead":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(journal, ".prepare-leftover"), []byte("partial"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	nonEmptyBase := filepath.Join(journal, ".base-stale")
+	if err := os.Mkdir(nonEmptyBase, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nonEmptyBase, "leftover"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/tmp", filepath.Join(journal, "stray-link")); err != nil {
+		t.Fatal(err)
+	}
+
+	views, err := NewFinderViews(state)
+	if err != nil {
+		t.Fatalf("NewFinderViews failed fatally on corrupt/stale journal: %v", err)
+	}
+	defer closeFinderTestResource(t, views)
+	if !views.Recovered() {
+		t.Fatal("expected Recovered() to report stale journal entries were processed")
+	}
+	remaining, err := os.ReadDir(journal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(remaining) != 0 {
+		t.Fatalf("corrupt/stale journal entries survived recovery (would loop launchd QueueDirectories): %v", remaining)
+	}
+
+	// Verify FinderViews remains fully usable after non-fatal recovery.
+	data := t.TempDir()
+	store, err := NewAssetStore(data, assetTestPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.SetRevealViews(views)
+	owner := ManagedOwner{AccountID: "acct", RegisteredAppSubject: "subj"}
+	if _, err := store.Write(context.Background(), owner, "ok.wav", "audio/wav", false, io.NopCloser(strings.NewReader("audio"))); err != nil {
+		t.Fatal(err)
+	}
+	_, view, err := store.PublishVerifiedReveal(context.Background(), owner, "ok.wav", "session-1", 1, func(commit func() error) error { return commit() })
+	if err != nil {
+		t.Fatalf("publish after non-fatal recovery: %v", err)
+	}
+	if _, err := os.Stat(view); err != nil {
+		t.Fatalf("published view missing: %v", err)
+	}
+}

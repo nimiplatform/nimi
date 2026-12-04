@@ -50,17 +50,26 @@ func runProductionDaemon(version string) (resultErr error) {
 			_ = state.Close()
 		}
 	}()
+	logger := newMacOSRuntimeLogger()
+	// Package-level diagnostics log through the Runtime logger too.
+	slog.SetDefault(logger)
+
 	var reveals appstorage.AssetRevealViews
 	if !state.SourceLocalDevelopment() {
 		owner, err := appstorage.NewFinderViews(state.ServiceStatePath())
 		if err != nil {
-			return fmt.Errorf("recover Finder handoffs: %w", err)
+			logger.Warn("Finder preview initialization failed; continuing Runtime startup without Finder reveal views", "error", err)
+		} else {
+			defer func() {
+				if closeErr := owner.Close(); closeErr != nil {
+					logger.Warn("close Finder reveal views failed", "error", closeErr)
+				}
+			}()
+			if owner.Recovered() {
+				logger.Info("recovered stale Finder reveal handoffs during startup; continuing Runtime startup")
+			}
+			reveals = owner
 		}
-		defer func() { resultErr = errors.Join(resultErr, owner.Close()) }()
-		if owner.Recovered() {
-			return nil
-		}
-		reveals = owner
 	}
 	desktopListener, err := protectedlocal.OpenMacOSVerifiedDesktopListener(ctx, state)
 	if err != nil {
@@ -76,9 +85,6 @@ func runProductionDaemon(version string) (resultErr error) {
 	if err != nil {
 		return fmt.Errorf("load protected macOS Runtime configuration: %w", err)
 	}
-	logger := newMacOSRuntimeLogger()
-	// Package-level diagnostics log through the Runtime logger too.
-	slog.SetDefault(logger)
 
 	// The daemon must derive its one interactive user/audit-session partition
 	// from an already verified Desktop connection. No console-user lookup or

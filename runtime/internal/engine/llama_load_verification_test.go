@@ -140,6 +140,9 @@ func newTestLlamaChatAndEmbedServer(t *testing.T) *httptest.Server {
 		case "/v1/embeddings":
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"data":[{"index":0,"embedding":[0.1,0.2]},{"index":1,"embedding":[0.3,0.4]}],"usage":{"prompt_tokens":4}}`))
+		case "/v1/rerank":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"results":[{"index":0,"relevance_score":1.5},{"index":1,"relevance_score":-0.5}]}`))
 		default:
 			if strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
 				w.Header().Set("Content-Type", "text/event-stream")
@@ -238,13 +241,11 @@ func llamaEmbedPlanWithDependenciesForTest(t *testing.T, name string) *capabilit
 func newTrackedExecutionHostForTest(
 	t *testing.T,
 	server *httptest.Server,
-	warmEligibleFn func([]capabilitydriver.InvocationExactBinding) bool,
 ) (*ExecutionHost, *trackedLlamaExecutionManager, *managerLlamaInvocationSubstrate, *atomic.Int32) {
 	t.Helper()
 	mgr := newTrackedLlamaExecutionManager(server.URL)
 	substrate := newManagerLlamaInvocationSubstrate(nil)
 	substrate.manager = mgr
-	substrate.warmSkipPathEligible = warmEligibleFn
 	var modelChecks atomic.Int32
 	host := newExecutionHostWithSubstrate(substrate, server.Client())
 	host.idle.after = time.Hour
@@ -271,9 +272,7 @@ func assertContentMismatchWithRepairGuidance(t *testing.T, err error) {
 
 func TestLlamaLoadVerificationModelSwitchReverifiesAndRejectsCorruption(t *testing.T) {
 	server := newTestLlamaChatAndEmbedServer(t)
-	host, mgr, _, modelChecks := newTrackedExecutionHostForTest(t, server, func([]capabilitydriver.InvocationExactBinding) bool {
-		return true
-	})
+	host, mgr, _, modelChecks := newTrackedExecutionHostForTest(t, server)
 
 	planA := llamaTextPlanWithDependenciesForTest(t, "model-a", false)
 	planB := llamaTextPlanWithDependenciesForTest(t, "model-b", false)
@@ -330,9 +329,7 @@ func TestLlamaLoadVerificationModelSwitchReverifiesAndRejectsCorruption(t *testi
 
 func TestLlamaLoadVerificationIdleReleaseAndReopenReverifies(t *testing.T) {
 	server := newTestLlamaChatAndEmbedServer(t)
-	host, mgr, _, modelChecks := newTrackedExecutionHostForTest(t, server, func([]capabilitydriver.InvocationExactBinding) bool {
-		return true
-	})
+	host, mgr, _, modelChecks := newTrackedExecutionHostForTest(t, server)
 	host.idle.after = 50 * time.Millisecond
 
 	plan := llamaTextPlanWithDependenciesForTest(t, "idle-reopen", false)
@@ -383,9 +380,7 @@ func TestLlamaLoadVerificationIdleReleaseAndReopenReverifies(t *testing.T) {
 
 func TestLlamaLoadVerificationSameConfigNewProcessReverifiesEvenWithSamePortAndPID(t *testing.T) {
 	server := newTestLlamaChatAndEmbedServer(t)
-	host, mgr, _, modelChecks := newTrackedExecutionHostForTest(t, server, func([]capabilitydriver.InvocationExactBinding) bool {
-		return true
-	})
+	host, mgr, _, modelChecks := newTrackedExecutionHostForTest(t, server)
 
 	plan := llamaTextPlanWithDependenciesForTest(t, "same-config-new-proc", false)
 	if _, err := host.ExecuteText(context.Background(), plan, nil); err != nil {
@@ -438,9 +433,7 @@ func TestLlamaLoadVerificationManagedMutationInvalidatesWhilePreservingCapturedJ
 	}))
 	defer server.Close()
 
-	host, mgr, _, modelChecks := newTrackedExecutionHostForTest(t, server, func([]capabilitydriver.InvocationExactBinding) bool {
-		return true
-	})
+	host, mgr, _, modelChecks := newTrackedExecutionHostForTest(t, server)
 	plan := llamaTextPlanWithDependenciesForTest(t, "managed-mutation", false)
 
 	// Cold load + warm hit.
@@ -526,26 +519,25 @@ func TestLlamaLoadVerificationManagedMutationInvalidatesWhilePreservingCapturedJ
 	assertContentMismatchWithRepairGuidance(t, err)
 }
 
-func TestLlamaLoadVerificationRetainsFullCheckForEmbedNonEligibleAndDynamicArgs(t *testing.T) {
+func TestLlamaLoadVerificationCrossPlatformWarmSkipForEmbedRerankAndDynamicArgs(t *testing.T) {
 	server := newTestLlamaChatAndEmbedServer(t)
 
-	t.Run("text.embed always re-verifies even when path is eligible", func(t *testing.T) {
-		host, mgr, _, modelChecks := newTrackedExecutionHostForTest(t, server, func([]capabilitydriver.InvocationExactBinding) bool {
-			return true
-		})
-		embedPlan := llamaEmbedPlanWithDependenciesForTest(t, "embed-always-verify")
+	t.Run("text.embed reuses verified live instance across platforms and rejects drift after invalidation", func(t *testing.T) {
+		host, mgr, _, modelChecks := newTrackedExecutionHostForTest(t, server)
+		embedPlan := llamaEmbedPlanWithDependenciesForTest(t, "embed-warm-skip")
 		for turn := 1; turn <= 3; turn++ {
 			if _, err := host.ExecuteEmbed(context.Background(), embedPlan, nil); err != nil {
 				t.Fatalf("embed turn %d: %v", turn, err)
 			}
 		}
-		if got := modelChecks.Load(); got != 3 {
-			t.Fatalf("embed modelChecks = %d, want 3 (never skip text.embed)", got)
+		if got := modelChecks.Load(); got != 1 {
+			t.Fatalf("embed modelChecks = %d, want 1 (warm turns skip rehash)", got)
 		}
 		if starts, _, deps := mgr.snapshotCounts(); starts != 1 || deps != 3 {
 			t.Fatalf("embed starts=%d deps=%d, want 1, 3", starts, deps)
 		}
-		// Corrupting file before next embed turn must reject with FailureContentMismatch + repair guidance.
+		// Managed invalidation forces re-verification and catches corruption.
+		host.InvalidateModelAssetVerification()
 		if err := os.WriteFile(embedPlan.ModelFiles()[0].AbsolutePath, []byte("corrupted embed"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -553,48 +545,184 @@ func TestLlamaLoadVerificationRetainsFullCheckForEmbedNonEligibleAndDynamicArgs(
 		assertContentMismatchWithRepairGuidance(t, err)
 	})
 
-	t.Run("non-eligible path or platform retains full re-verification", func(t *testing.T) {
-		host, mgr, _, modelChecks := newTrackedExecutionHostForTest(t, server, func([]capabilitydriver.InvocationExactBinding) bool {
-			return false
-		})
-		plan := llamaTextPlanWithDependenciesForTest(t, "non-eligible-path", false)
+	t.Run("text.rerank reuses verified live instance across platforms", func(t *testing.T) {
+		host, mgr, _, modelChecks := newTrackedExecutionHostForTest(t, server)
+		modelBytes := []byte("captured rerank model bytes")
+		digest := sha256.Sum256(modelBytes)
+		digestHex := fmt.Sprintf("%x", digest[:])
+		modelPath := filepath.Join(t.TempDir(), "rerank.gguf")
+		if err := os.WriteFile(modelPath, modelBytes, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		rerankPlan := &capabilitydriver.RerankInvocationPlan{
+			ProcessKey:    "rerank-proc-key",
+			ProcessArgs:   []string{"--model", modelPath, "--reranking", "--ctx-size", "2048"},
+			RequestBody:   []byte(`{"query":"q","documents":["a","b"]}`),
+			ExpectedCount: 2,
+			ModelFiles: []capabilitydriver.InvocationExactBinding{{
+				RequirementID:     "main.gguf",
+				ModelAssetID:      "asset-rerank",
+				AbsolutePath:      modelPath,
+				VerifiedContentID: "sha256:" + digestHex,
+				EntrySHA256:       digestHex,
+			}},
+			DependencySources: llamaDependencySourcesForTest(),
+		}
 		for turn := 1; turn <= 3; turn++ {
-			if _, err := host.ExecuteText(context.Background(), plan, nil); err != nil {
-				t.Fatalf("text turn %d: %v", turn, err)
+			out, err := host.ExecuteRerank(context.Background(), rerankPlan)
+			if err != nil || len(out.GetResults()) != 2 {
+				t.Fatalf("rerank turn %d = (%+v, %v)", turn, out, err)
 			}
 		}
-		if got := modelChecks.Load(); got != 3 {
-			t.Fatalf("non-eligible path modelChecks = %d, want 3", got)
+		if got := modelChecks.Load(); got != 1 {
+			t.Fatalf("rerank modelChecks = %d, want 1 (warm turns skip rehash)", got)
 		}
 		if starts, _, deps := mgr.snapshotCounts(); starts != 1 || deps != 3 {
-			t.Fatalf("non-eligible path starts=%d deps=%d, want 1, 3", starts, deps)
+			t.Fatalf("rerank starts=%d deps=%d, want 1, 3", starts, deps)
 		}
 	})
 
-	t.Run("dynamic weight-reopening args disable warm skip", func(t *testing.T) {
+	t.Run("file identity cache avoids rehashing across model switch and detects disk drift", func(t *testing.T) {
+		mgr := newTrackedLlamaExecutionManager(server.URL)
+		substrate := newManagerLlamaInvocationSubstrate(nil)
+		substrate.manager = mgr
+		host := newExecutionHostWithSubstrate(substrate, server.Client())
+		host.idle.after = time.Hour
+
+		planA := llamaTextPlanWithDependenciesForTest(t, "proof-a", false)
+		planB := llamaTextPlanWithDependenciesForTest(t, "proof-b", false)
+		// Cold loads populate verifiedFileProofs for A and B.
+		if _, err := host.ExecuteText(context.Background(), planA, nil); err != nil {
+			t.Fatalf("cold A: %v", err)
+		}
+		if _, err := host.ExecuteText(context.Background(), planB, nil); err != nil {
+			t.Fatalf("cold B: %v", err)
+		}
+		// Switch back to A -> verifiedFileProofs already holds A's (dev/ino, size, mtime) proof.
+		if _, err := host.ExecuteText(context.Background(), planA, nil); err != nil {
+			t.Fatalf("switch back to A: %v", err)
+		}
+		if _, ok := substrate.verifiedFileProofs.get(planA.ModelFiles()[0].AbsolutePath); !ok {
+			t.Fatal("expected verified file identity proof to remain cached for A")
+		}
+		// Corrupt B on disk (changing size/mtime) -> switch to B must miss proof cache and fail closed.
+		if err := os.WriteFile(planB.ModelFiles()[0].AbsolutePath, []byte("corrupted B"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := host.ExecuteText(context.Background(), planB, nil)
+		assertContentMismatchWithRepairGuidance(t, err)
+		if _, ok := substrate.verifiedFileProofs.get(planB.ModelFiles()[0].AbsolutePath); ok {
+			t.Fatal("corrupted file proof was not evicted")
+		}
+	})
+
+	t.Run("RetireModelAsset evicts non-resident cached file proof while keeping unrelated resident model warm", func(t *testing.T) {
+		mgr := newTrackedLlamaExecutionManager(server.URL)
+		substrate := newManagerLlamaInvocationSubstrate(nil)
+		substrate.manager = mgr
+		host := newExecutionHostWithSubstrate(substrate, server.Client())
+		host.idle.after = time.Hour
+
+		planA := llamaTextPlanWithDependenciesForTest(t, "retire-nonresident-a", false)
+		planB := llamaTextPlanWithDependenciesForTest(t, "retire-nonresident-b", false)
+		pathA := planA.ModelFiles()[0].AbsolutePath
+		assetA := planA.ModelFiles()[0].ModelAssetID
+
+		// Load A (populates verifiedFileProofs for A), then idle-release synchronously so A is no longer resident.
+		if _, err := host.ExecuteText(context.Background(), planA, nil); err != nil {
+			t.Fatalf("cold A: %v", err)
+		}
+		if released, err := host.releaseResident("", time.Now().Add(time.Second)); !released || err != nil {
+			t.Fatalf("idle release of A = (%v, %v), want (true, nil)", released, err)
+		}
+		// Load B so B is resident while A is non-resident but still cached in verifiedFileProofs.
+		if _, err := host.ExecuteText(context.Background(), planB, nil); err != nil {
+			t.Fatalf("load B: %v", err)
+		}
+		if host.residentModelAssets.uses(assetA) {
+			t.Fatal("expected A to be non-resident after idle release and loading B")
+		}
+		if _, ok := substrate.verifiedFileProofs.get(pathA); !ok {
+			t.Fatal("expected cached file proof for non-resident A before RetireModelAsset")
+		}
+		substrate.mu.Lock()
+		genBefore := substrate.invalidationGen
+		substrate.mu.Unlock()
+
+		// Retire non-resident A: hits early-return branch and must evict A's file proof WITHOUT disturbing resident B.
+		retired, err := host.RetireModelAsset(assetA)
+		if !retired || err != nil {
+			t.Fatalf("RetireModelAsset(non-resident A) = (%v, %v), want (true, nil)", retired, err)
+		}
+		if _, ok := substrate.verifiedFileProofs.get(pathA); ok {
+			t.Fatal("RetireModelAsset left stale verifiedFileProofs entry for non-resident asset")
+		}
+		substrate.mu.Lock()
+		genAfter := substrate.invalidationGen
+		substrate.mu.Unlock()
+		if genAfter != genBefore {
+			t.Fatalf("RetireModelAsset on non-resident asset bumped invalidationGen %d -> %d", genBefore, genAfter)
+		}
+		if _, ok := substrate.verifiedFileProofs.get(planB.ModelFiles()[0].AbsolutePath); !ok {
+			t.Fatal("RetireModelAsset on A evicted unrelated B proof")
+		}
+		// Resident B remains warm (no restart).
+		startsBeforeWarmB, stopsBeforeWarmB, _ := mgr.snapshotCounts()
+		if _, err := host.ExecuteText(context.Background(), planB, nil); err != nil {
+			t.Fatalf("warm B after retiring A: %v", err)
+		}
+		if startsAfterWarmB, stopsAfterWarmB, _ := mgr.snapshotCounts(); startsAfterWarmB != startsBeforeWarmB || stopsAfterWarmB != stopsBeforeWarmB {
+			t.Fatalf("retiring non-resident A disturbed resident B: starts %d->%d stops %d->%d", startsBeforeWarmB, startsAfterWarmB, stopsBeforeWarmB, stopsAfterWarmB)
+		}
+
+		// Same-size, rolled-back-mtime in-place corruption on retired A must be
+		// caught on reload because A's verifiedFileProofs entry was evicted.
+		infoA, err := os.Stat(pathA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		driftedA, err := os.ReadFile(pathA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		driftedA[len(driftedA)-1] ^= 0xff
+		if err := os.WriteFile(pathA, driftedA, infoA.Mode().Perm()); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(pathA, infoA.ModTime(), infoA.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+		_, err = host.ExecuteText(context.Background(), planA, nil)
+		assertContentMismatchWithRepairGuidance(t, err)
+	})
+
+	t.Run("dynamic weight-reopening args disable warm skip while embed and rerank allow it", func(t *testing.T) {
 		for _, args := range [][]string{
 			{"--model", "a.gguf", "--lora", "adapter.gguf"},
 			{"--model", "a.gguf", "--models-dir", "/models"},
 			{"--model", "a.gguf", "--models-preset=/preset.ini"},
-			{"--model", "a.gguf", "--embedding"},
 			{"--model", "a.gguf", "--control-vector", "cv.gguf"},
 		} {
 			if llamaTextProcessArgsAllowWarmSkip(args) {
 				t.Fatalf("expected llamaTextProcessArgsAllowWarmSkip(%v) == false", args)
 			}
 		}
-		standard := []string{"--reasoning", "off", "--no-prefill-assistant", "--model", `C:\models\a.gguf`, "--alias", "nimi-selected-local", "--ctx-size", "32768"}
-		if !llamaTextProcessArgsAllowWarmSkip(standard) {
-			t.Fatalf("expected standard llama args to allow warm skip")
+		for _, allowed := range [][]string{
+			{"--reasoning", "off", "--no-prefill-assistant", "--model", `C:\models\a.gguf`, "--alias", "nimi-selected-local", "--ctx-size", "32768"},
+			{"--model", "/models/embed.gguf", "--embedding", "--ctx-size", "8192"},
+			{"--model", "/models/embed.gguf", "--embeddings"},
+			{"--model", "/models/rerank.gguf", "--reranking"},
+		} {
+			if !llamaTextProcessArgsAllowWarmSkip(allowed) {
+				t.Fatalf("expected llamaTextProcessArgsAllowWarmSkip(%v) == true", allowed)
+			}
 		}
 	})
 }
 
 func TestLlamaLoadVerificationDependencyValidationStillRunsAndFailsClosedOnWarmHit(t *testing.T) {
 	server := newTestLlamaChatAndEmbedServer(t)
-	host, mgr, _, modelChecks := newTrackedExecutionHostForTest(t, server, func([]capabilitydriver.InvocationExactBinding) bool {
-		return true
-	})
+	host, mgr, _, modelChecks := newTrackedExecutionHostForTest(t, server)
 	plan := llamaTextPlanWithDependenciesForTest(t, "dep-check-warm", false)
 
 	if _, err := host.ExecuteText(context.Background(), plan, nil); err != nil {
@@ -629,9 +757,7 @@ func TestLlamaLoadVerificationDependencyValidationStillRunsAndFailsClosedOnWarmH
 
 func TestLlamaLoadVerificationConcurrencySafety(t *testing.T) {
 	server := newTestLlamaChatAndEmbedServer(t)
-	host, mgr, _, _ := newTrackedExecutionHostForTest(t, server, func([]capabilitydriver.InvocationExactBinding) bool {
-		return true
-	})
+	host, mgr, _, _ := newTrackedExecutionHostForTest(t, server)
 	planA := llamaTextPlanWithDependenciesForTest(t, "conc-a", false)
 	planB := llamaTextPlanWithDependenciesForTest(t, "conc-b", true)
 
@@ -865,7 +991,6 @@ func TestLlamaLoadVerificationSupervisorCrashAutoRestart(t *testing.T) {
 		mgr, crashTrigger, spawnLog := newHelperManager(t)
 		substrate := newManagerLlamaInvocationSubstrate(nil)
 		substrate.manager = mgr
-		substrate.warmSkipPathEligible = func([]capabilitydriver.InvocationExactBinding) bool { return true }
 		var modelChecks atomic.Int32
 		host := newExecutionHostWithSubstrate(substrate, &http.Client{Timeout: 3 * time.Second})
 		host.idle.after = time.Hour
@@ -937,7 +1062,6 @@ func TestLlamaLoadVerificationSupervisorCrashAutoRestart(t *testing.T) {
 		mgr, crashTrigger, spawnLog := newHelperManager(t)
 		substrate := newManagerLlamaInvocationSubstrate(nil)
 		substrate.manager = mgr
-		substrate.warmSkipPathEligible = func([]capabilitydriver.InvocationExactBinding) bool { return true }
 		host := newExecutionHostWithSubstrate(substrate, &http.Client{Timeout: 3 * time.Second})
 		host.idle.after = time.Hour
 
@@ -986,7 +1110,6 @@ func TestLlamaLoadVerificationSupervisorCrashAutoRestart(t *testing.T) {
 		mgr, crashTrigger, spawnLog := newHelperManager(t)
 		substrate := newManagerLlamaInvocationSubstrate(nil)
 		substrate.manager = mgr
-		substrate.warmSkipPathEligible = func([]capabilitydriver.InvocationExactBinding) bool { return true }
 		var modelChecks atomic.Int32
 		host := newExecutionHostWithSubstrate(substrate, &http.Client{Timeout: 3 * time.Second})
 		host.idle.after = time.Hour

@@ -151,6 +151,9 @@ func (h *ExecutionHost) RetireModelAsset(id string) (bool, error) {
 
 func (h *ExecutionHost) releaseResident(id string, idleBefore time.Time) (bool, error) {
 	if idleBefore.IsZero() && !h.residentModelAssets.uses(id) {
+		if managed, ok := h.substrate.(*managerLlamaInvocationSubstrate); ok && managed != nil {
+			managed.verifiedFileProofs.invalidateAsset(id)
+		}
 		return true, nil
 	}
 	// Invalidate warm verification immediately even if the Host lease is busy

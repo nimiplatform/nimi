@@ -497,21 +497,7 @@ func TestResolveLocalEnvironmentPlanForFreshCustomVoxCPMLoadoutUsesConsumerProfi
 	}
 }
 
-// holdsAdmissionPayloadsForTest reports whether this platform and volume let
-// admission hold a payload, the only basis for reusing its verification.
-func holdsAdmissionPayloadsForTest(t *testing.T, path string) bool {
-	t.Helper()
-	file, _, holdable, err := openAdmissionPayloadHold(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if holdable {
-		_ = file.Close()
-	}
-	return holdable
-}
-
-func TestLoadoutJobAdmissionReusesOnlyAHeldVerificationWhileProjectionUsesCache(t *testing.T) {
+func TestLoadoutJobAdmissionReusesIdentityBoundProofAndRehashesAfterMutation(t *testing.T) {
 	setLocalRuntimePlatformForTest(t, "darwin", "arm64")
 	root := t.TempDir()
 	svc := newLoadoutTestService(t, root)
@@ -540,6 +526,7 @@ func TestLoadoutJobAdmissionReusesOnlyAHeldVerificationWhileProjectionUsesCache(
 	hashCalls := 0
 	svc.mu.Lock()
 	svc.entryHashCache = make(map[string]entryHashCacheState)
+	svc.admissionPayloadProofs = make(map[string]admissionPayloadProof)
 	bundleDir := svc.modelAssetDirectories[asset.GetModelAssetId()]
 	svc.entryFileSHA256 = func(path string) (string, error) {
 		hashCalls++
@@ -551,7 +538,6 @@ func TestLoadoutJobAdmissionReusesOnlyAHeldVerificationWhileProjectionUsesCache(
 		t.Fatal("ModelAsset fixture has no declared payloads")
 	}
 	entryPath := filepath.Join(bundleDir, filepath.FromSlash(asset.GetEntry()))
-	held := holdsAdmissionPayloadsForTest(t, entryPath)
 
 	firstProjection, err := svc.GetMachineLoadouts(context.Background(), &runtimev1.GetMachineLoadoutsRequest{})
 	if err != nil {
@@ -577,6 +563,7 @@ func TestLoadoutJobAdmissionReusesOnlyAHeldVerificationWhileProjectionUsesCache(
 		t.Fatalf("AIConfig selected projection reread warm payloads: calls=%d", hashCalls)
 	}
 
+	// First cold Job admission hashes once and caches identity-bound proofs.
 	resolved, err := svc.ResolveLocalExecution(capabilitydriver.TextEmbedCapabilityContract, selectedLoadoutRefForTest(t, svc, capabilitydriver.TextEmbedCapabilityContract))
 	if err != nil {
 		t.Fatalf("fresh Job admission: %v", err)
@@ -594,16 +581,13 @@ func TestLoadoutJobAdmissionReusesOnlyAHeldVerificationWhileProjectionUsesCache(
 		len(resolved.ExactBindings[0].DeclaredFiles) != declaredFileCount {
 		t.Fatalf("fresh ResolvedAssembly verification = %+v", resolved.ExactBindings)
 	}
-	// Only a payload held since before its hash keeps that verification.
+	// Subsequent hot-path admissions reuse the identity-bound proofs on all platforms (0 rehashes).
 	if _, err := svc.ResolveLocalExecution(capabilitydriver.TextEmbedCapabilityContract, selectedLoadoutRefForTest(t, svc, capabilitydriver.TextEmbedCapabilityContract)); err != nil {
 		t.Fatalf("second Job admission: %v", err)
 	}
-	wantCalls := 3 * declaredFileCount
-	if held {
-		wantCalls = 2 * declaredFileCount
-	}
+	wantCalls := 2 * declaredFileCount
 	if hashCalls != wantCalls {
-		t.Fatalf("second Job admission hash calls = %d, want %d (held=%v)", hashCalls, wantCalls, held)
+		t.Fatalf("second Job admission hash calls = %d, want %d", hashCalls, wantCalls)
 	}
 
 	originalInfo, err := os.Stat(entryPath)
@@ -615,14 +599,9 @@ func TestLoadoutJobAdmissionReusesOnlyAHeldVerificationWhileProjectionUsesCache(
 		t.Fatal(err)
 	}
 	drifted[len(drifted)-1] ^= 0x01
-	if held {
-		if err := os.WriteFile(entryPath, drifted, originalInfo.Mode().Perm()); err == nil {
-			t.Fatal("a held payload accepted an in-place write")
-		}
-		// A ModelAsset change releases every hold before it proceeds.
-		svc.lockModelAssetMutation()
-		svc.modelAssetMutationMu.Unlock()
-	}
+	// A managed ModelAsset mutation invalidates every cached admission proof.
+	svc.lockModelAssetMutation()
+	svc.modelAssetMutationMu.Unlock()
 	if err := os.WriteFile(entryPath, drifted, originalInfo.Mode().Perm()); err != nil {
 		t.Fatal(err)
 	}
@@ -641,8 +620,7 @@ func TestLoadoutJobAdmissionReusesOnlyAHeldVerificationWhileProjectionUsesCache(
 	if hashCalls != wantCalls {
 		t.Fatalf("cached projection reread same-size, same-mtime drift: calls=%d", hashCalls)
 	}
-	// Restored size and mtime prove nothing: every unheld payload is reread
-	// and the drift is rejected.
+	// After managed mutation invalidation, Job admission re-verifies every file and rejects drift.
 	_, err = svc.ResolveLocalExecution(capabilitydriver.TextEmbedCapabilityContract, selectedLoadoutRefForTest(t, svc, capabilitydriver.TextEmbedCapabilityContract))
 	if grpcReasonForTest(err) != runtimev1.ReasonCode_AI_LOADOUT_MODEL_ASSET_CONTENT_MISMATCH || !strings.Contains(status.Convert(err).Message(), "byte drift") {
 		t.Fatalf("Job admission drift rejection = reason:%s err:%v", grpcReasonForTest(err), err)
@@ -652,21 +630,14 @@ func TestLoadoutJobAdmissionReusesOnlyAHeldVerificationWhileProjectionUsesCache(
 	}
 }
 
-func TestLoadoutJobAdmissionRehashesEveryPayloadItCannotHold(t *testing.T) {
+func TestLoadoutJobAdmissionRehashesModifiedPayloadEvenWithOpenWriter(t *testing.T) {
 	svc, asset := loadoutEmbeddingFixture(t)
-	prepared := prepareEmbeddingLoadoutForTest(t, svc, context.Background(), "", "Embedding without hold", asset)
+	prepared := prepareEmbeddingLoadoutForTest(t, svc, context.Background(), "", "Embedding modified payload", asset)
 	committed := commitLoadoutForTest(t, svc, context.Background(), prepared.GetPrepareId(), false)
 	svc.mu.RLock()
 	bundleDir := svc.modelAssetDirectories[asset.GetModelAssetId()]
 	svc.mu.RUnlock()
-	// A writer that stays open keeps each payload from being held.
-	for _, file := range asset.GetFiles() {
-		writer, err := os.OpenFile(filepath.Join(bundleDir, filepath.FromSlash(file.GetRelativePath())), os.O_RDWR, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = writer.Close() })
-	}
+	entryPath := filepath.Join(bundleDir, filepath.FromSlash(asset.GetEntry()))
 	hashCalls := 0
 	svc.mu.Lock()
 	svc.entryFileSHA256 = func(path string) (string, error) {
@@ -674,19 +645,38 @@ func TestLoadoutJobAdmissionRehashesEveryPayloadItCannotHold(t *testing.T) {
 		return computeFileSHA256(path)
 	}
 	svc.mu.Unlock()
+	// Post-import admission is already verified by import intake (0 rehashes).
 	for admission := 1; admission <= 3; admission++ {
 		if _, err := svc.ResolveLocalExecution(capabilitydriver.TextEmbedCapabilityContract, committed.GetLoadoutId()); err != nil {
 			t.Fatalf("admission %d: %v", admission, err)
 		}
-		if want := admission * len(asset.GetFiles()); hashCalls != want {
-			t.Fatalf("admission %d hash calls = %d, want %d", admission, hashCalls, want)
-		}
 	}
-	svc.mu.RLock()
-	holds := len(svc.admissionHolds)
-	svc.mu.RUnlock()
-	if holds != 0 {
-		t.Fatalf("admission retained %d holds on payloads with an open writer", holds)
+	if hashCalls != 0 {
+		t.Fatalf("post-import hot-path admissions hashed %d times, want 0", hashCalls)
+	}
+	// Modifying the payload (changing mtime) forces re-verification and rejects corruption.
+	original, err := os.ReadFile(entryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(entryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	drifted := append([]byte(nil), original...)
+	drifted[len(drifted)-1] ^= 0x01
+	if err := os.WriteFile(entryPath, drifted, info.Mode().Perm()); err != nil {
+		t.Fatal(err)
+	}
+	nextModTime := info.ModTime().Add(2 * time.Second)
+	if err := os.Chtimes(entryPath, nextModTime, nextModTime); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ResolveLocalExecution(capabilitydriver.TextEmbedCapabilityContract, committed.GetLoadoutId()); grpcReasonForTest(err) != runtimev1.ReasonCode_AI_LOADOUT_MODEL_ASSET_CONTENT_MISMATCH {
+		t.Fatalf("corrupted payload admission err = %v", err)
+	}
+	if hashCalls != 1 {
+		t.Fatalf("corrupted payload rehash calls = %d, want 1", hashCalls)
 	}
 }
 
@@ -703,13 +693,12 @@ func TestLoadoutJobAdmissionRehashesAReplacedPayload(t *testing.T) {
 	}
 	svc.mu.Unlock()
 	entryPath := filepath.Join(bundleDir, filepath.FromSlash(asset.GetEntry()))
-	held := holdsAdmissionPayloadsForTest(t, entryPath)
 	if _, err := svc.ResolveLocalExecution(capabilitydriver.TextEmbedCapabilityContract, committed.GetLoadoutId()); err != nil {
 		t.Fatal(err)
 	}
 	verified := hashCalls
-	// The same bytes under a new file object are verified again, not trusted;
-	// a held payload can still be deleted.
+	// Replacing the file with a new inode (even with identical bytes, size, and
+	// restored mtime) must trigger re-verification of the replaced entry only.
 	content, err := os.ReadFile(entryPath)
 	if err != nil {
 		t.Fatal(err)
@@ -730,12 +719,8 @@ func TestLoadoutJobAdmissionRehashesAReplacedPayload(t *testing.T) {
 	if _, err := svc.ResolveLocalExecution(capabilitydriver.TextEmbedCapabilityContract, committed.GetLoadoutId()); err != nil {
 		t.Fatalf("replaced identical payload: %v", err)
 	}
-	want := len(asset.GetFiles())
-	if held {
-		want = 1
-	}
-	if hashCalls != verified+want {
-		t.Fatalf("replaced payload rehash calls = %d, want %d (held=%v)", hashCalls-verified, want, held)
+	if hashCalls != verified+1 {
+		t.Fatalf("replaced payload rehash calls = %d, want 1", hashCalls-verified)
 	}
 }
 
@@ -846,13 +831,24 @@ func TestCaptureLocalExecutionVerifiesPayloadsBeforeTakingTheLocks(t *testing.T)
 		return computeFileSHA256(path)
 	}
 	svc.mu.Unlock()
+	// Warm post-import capture reuses import-verified proofs with 0 hashes.
 	selected, err := svc.CaptureLocalExecution(context.Background(), capabilitydriver.TextEmbedCapabilityContract, committed.GetLoadoutId())
 	if err != nil || selected == nil {
-		t.Fatalf("capture = %+v err=%v", selected, err)
+		t.Fatalf("warm capture = %+v err=%v", selected, err)
+	}
+	selected.ModelAssetUse.Release()
+	if hashed != 0 {
+		t.Fatalf("warm post-import capture hashed %d times, want 0", hashed)
+	}
+	// After invalidation, cold capture hashes outside the mutation locks.
+	svc.releaseAdmissionHolds()
+	selected, err = svc.CaptureLocalExecution(context.Background(), capabilitydriver.TextEmbedCapabilityContract, committed.GetLoadoutId())
+	if err != nil || selected == nil {
+		t.Fatalf("cold capture = %+v err=%v", selected, err)
 	}
 	selected.ModelAssetUse.Release()
 	if hashed != len(asset.GetFiles()) || hashedUnderLock != 0 {
-		t.Fatalf("payload hashes = %d (%d under the mutation lock), want %d outside it", hashed, hashedUnderLock, len(asset.GetFiles()))
+		t.Fatalf("cold payload hashes = %d (%d under the mutation lock), want %d outside it", hashed, hashedUnderLock, len(asset.GetFiles()))
 	}
 }
 

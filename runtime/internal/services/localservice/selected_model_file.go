@@ -2,6 +2,8 @@ package localservice
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -107,7 +109,7 @@ func (s *Service) receiveSelectedModelFile(ctx context.Context, stream grpc.Clie
 	if err != nil {
 		return nil, err
 	}
-	receiveErr := receiveSelectedModelFrames(ctx, stream, control, file, size, func(received int64) {
+	streamDigest, receiveErr := receiveSelectedModelFrames(ctx, stream, control, file, size, func(received int64) {
 		s.updateTransferReuse(id, "copy", received, 0, "receiving selected model file")
 	})
 	if err := file.Close(); receiveErr == nil {
@@ -126,6 +128,8 @@ func (s *Service) receiveSelectedModelFile(ctx context.Context, stream grpc.Clie
 		return nil, err
 	}
 	source.transferOwned = true
+	source.precomputedSHA256 = streamDigest
+	source.precomputedSize = size
 	record, err := s.importModelAssetContent(ctx, id, root, source)
 	if err == nil {
 		// Equivalent-distribution reuse can finish without entering publication.
@@ -141,7 +145,7 @@ type selectedModelFrame struct {
 	err     error
 }
 
-func receiveSelectedModelFrames(ctx context.Context, stream grpc.ClientStreamingServer[runtimev1.ImportSelectedModelFileRequest, runtimev1.ImportSelectedModelFileResponse], control *localTransferControl, file *os.File, size int64, progress func(int64)) error {
+func receiveSelectedModelFrames(ctx context.Context, stream grpc.ClientStreamingServer[runtimev1.ImportSelectedModelFileRequest, runtimev1.ImportSelectedModelFileResponse], control *localTransferControl, file *os.File, size int64, progress func(int64)) (string, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	frames := make(chan selectedModelFrame)
@@ -158,6 +162,7 @@ func receiveSelectedModelFrames(ctx context.Context, stream grpc.ClientStreaming
 			}
 		}
 	}()
+	hasher := sha256.New()
 	var received int64
 	sealed := false
 	for {
@@ -165,7 +170,7 @@ func receiveSelectedModelFrames(ctx context.Context, stream grpc.ClientStreaming
 		paused, cancelled, changed := control.paused, control.cancelled, control.signal
 		control.mu.Unlock()
 		if cancelled {
-			return errLocalTransferCancelled
+			return "", errLocalTransferCancelled
 		}
 		var ready <-chan selectedModelFrame
 		if !paused {
@@ -173,37 +178,41 @@ func receiveSelectedModelFrames(ctx context.Context, stream grpc.ClientStreaming
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return "", ctx.Err()
 		case <-changed:
 			continue
 		case frame := <-ready:
 			if errors.Is(frame.err, io.EOF) && sealed {
-				return file.Sync()
+				if err := file.Sync(); err != nil {
+					return "", err
+				}
+				return hex.EncodeToString(hasher.Sum(nil)), nil
 			}
 			if frame.err != nil {
-				return fmt.Errorf("selected file stream ended before publication: %w", frame.err)
+				return "", fmt.Errorf("selected file stream ended before publication: %w", frame.err)
 			}
 			if sealed {
-				return errors.New("unexpected frame after the selected file seal")
+				return "", errors.New("unexpected frame after the selected file seal")
 			}
 			switch part := frame.message.GetFrame().(type) {
 			case *runtimev1.ImportSelectedModelFileRequest_Data:
 				n := int64(len(part.Data))
 				if n == 0 || n > selectedModelFileChunkLimit || n > size-received {
-					return errors.New("invalid selected file frame length")
+					return "", errors.New("invalid selected file frame length")
 				}
 				if _, err := file.Write(part.Data); err != nil {
-					return err
+					return "", err
 				}
+				_, _ = hasher.Write(part.Data)
 				received += n
 				progress(received)
 			case *runtimev1.ImportSelectedModelFileRequest_Seal:
 				if !part.Seal || received != size {
-					return errors.New("selected file does not match its declared length")
+					return "", errors.New("selected file does not match its declared length")
 				}
 				sealed = true
 			default:
-				return errors.New("expected selected file bytes or seal")
+				return "", errors.New("expected selected file bytes or seal")
 			}
 		}
 	}

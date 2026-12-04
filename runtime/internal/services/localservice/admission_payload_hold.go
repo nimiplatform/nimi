@@ -11,40 +11,41 @@ import (
 	"strings"
 )
 
-// admissionPayloadHold is a bound payload file this Runtime process has kept
-// open without write sharing since before it hashed the file. While the hold
-// stays open no write open or writable mapping of the file can succeed, so the
-// digest stays true for later admissions of the same file identity.
-type admissionPayloadHold struct {
-	file       *os.File
-	identity   modelFileIdentity
-	generation string
-	sha256     string
+// admissionPayloadProof binds a strong SHA-256 verification made at ingestion,
+// download, import, Check & Sync, or first admission to one canonical regular
+// file's physical identity (dev/ino on Unix, volume/index on Windows), size,
+// modification time, and verification generation. Managed ModelAsset mutations
+// clear all proofs and advance admissionProofGen immediately.
+type admissionPayloadProof struct {
+	identity        modelFileIdentity
+	size            int64
+	modTimeUnixNano int64
+	generation      string
+	sha256          string
 }
 
-// admittedPayload is one payload verification made during an admission. hold
-// is a new hold this admission opened before hashing and owns until it is
-// retained. borrowed is set instead when the digest comes from an earlier
-// admission and stays valid only while that retained hold does.
+// admittedPayload is one payload verification produced for a Job admission.
+// When fromCache is true, proofGen records the service's admissionProofGen at
+// lookup time so any intervening managed ModelAsset mutation invalidates reuse
+// before the locked capture accepts it.
 type admittedPayload struct {
-	identity   modelFileIdentity
-	generation string
-	sha256     string
-	hold       *os.File
-	borrowed   *admissionPayloadHold
+	identity        modelFileIdentity
+	size            int64
+	modTimeUnixNano int64
+	generation      string
+	sha256          string
+	fromCache       bool
+	proofGen        uint64
 }
 
 // admissionPass carries the verifications one admission made before it took
-// the mutation locks. The locked capture accepts one only for the same file
-// identity and generation, and a borrowed digest only while the same hold is
-// still retained; close releases every hold it did not retain.
+// the mutation locks. The locked capture accepts one only when the canonical
+// path still matches the same file identity, size, mtime, and generation (and
+// no managed mutation invalidated a cached lookup).
 type admissionPass map[string]admittedPayload
 
 func (pass admissionPass) close() {
-	for key, payload := range pass {
-		if payload.hold != nil {
-			_ = payload.hold.Close()
-		}
+	for key := range pass {
 		delete(pass, key)
 	}
 }
@@ -55,75 +56,69 @@ func admissionPayloadKey(path string) string {
 
 // @nimi-authority: rule.nimi.runtime.local-compute.r100
 // verifyAdmissionPayload verifies one bound payload for Local Job admission and
-// returns its digest with the file identity it verified. An earlier admission's
-// digest is reused only through a retained hold on the same file; otherwise the
-// file is hashed, through a new hold when it can be held. File-system change
-// markers never justify reuse, so a payload that cannot be held is hashed by
-// every admission.
-func (s *Service) verifyAdmissionPayload(ctx context.Context, path string, info os.FileInfo, generationDigest string) (admittedPayload, error) {
+// returns its digest with the file identity it verified. Across macOS, Linux,
+// and Windows, a prior strong SHA-256 verification (from import, download,
+// Check & Sync, startup restore, or earlier admission) is reused on the hot
+// path when the canonical non-symlink path still matches the same physical file
+// identity (dev/ino or volume/index), size, mtime, and verification generation.
+// Uncached, invalidated, or changed files are hashed cleanly.
+func (s *Service) verifyAdmissionPayload(ctx context.Context, path string, _ os.FileInfo, generationDigest string) (admittedPayload, error) {
+	if err := ctx.Err(); err != nil {
+		return admittedPayload{}, err
+	}
 	key := admissionPayloadKey(path)
+	if !filepath.IsAbs(key) || filepath.Clean(key) != key {
+		return admittedPayload{}, fmt.Errorf("payload path is not canonical and absolute: %s", key)
+	}
 	generation := strings.TrimSpace(generationDigest)
-	if reused, ok := s.reuseAdmissionHold(key, generation); ok {
+	identity, currentInfo, err := modelFileIdentityOf(key)
+	if err != nil {
+		return admittedPayload{}, err
+	}
+	if !currentInfo.Mode().IsRegular() || currentInfo.Mode()&os.ModeSymlink != 0 {
+		return admittedPayload{}, fmt.Errorf("payload is not a direct regular file: %s", key)
+	}
+	size := currentInfo.Size()
+	modTimeUnixNano := currentInfo.ModTime().UnixNano()
+	if reused, ok := s.reuseAdmissionProof(key, identity, size, modTimeUnixNano, generation); ok {
 		return reused, nil
 	}
-	file, identity, holdable, err := openAdmissionPayloadHold(key)
+	sum, err := s.freshFileSHA256Context(ctx, key, currentInfo, generation)
 	if err != nil {
 		return admittedPayload{}, err
 	}
-	if !holdable {
-		// Nothing keeps writers out, so this digest serves this admission only.
-		before, _, err := modelFileIdentityOf(key)
-		if err != nil {
-			return admittedPayload{}, err
-		}
-		sum, err := s.freshFileSHA256Context(ctx, key, info, generation, nil)
-		if err != nil {
-			return admittedPayload{}, err
-		}
-		after, _, err := modelFileIdentityOf(key)
-		if err != nil {
-			return admittedPayload{}, err
-		}
-		if after != before {
-			return admittedPayload{}, fmt.Errorf("file changed during sha256 verification: %s", key)
-		}
-		return admittedPayload{identity: before, generation: generation, sha256: sum}, nil
-	}
-	sum, err := s.freshFileSHA256Context(ctx, key, info, generation, file)
-	if err == nil {
-		// The digest describes the held file, so the path must still name it.
-		current, _, identityErr := modelFileIdentityOf(key)
-		switch {
-		case identityErr != nil:
-			err = identityErr
-		case current != identity:
-			err = fmt.Errorf("file changed during sha256 verification: %s", key)
-		}
-	}
+	afterIdentity, afterInfo, err := modelFileIdentityOf(key)
 	if err != nil {
-		_ = file.Close()
 		return admittedPayload{}, err
 	}
-	return admittedPayload{identity: identity, generation: generation, sha256: sum, hold: file}, nil
+	if afterIdentity != identity || !afterInfo.Mode().IsRegular() || afterInfo.Mode()&os.ModeSymlink != 0 ||
+		afterInfo.Size() != size || afterInfo.ModTime().UnixNano() != modTimeUnixNano {
+		return admittedPayload{}, fmt.Errorf("file changed during sha256 verification: %s", key)
+	}
+	return admittedPayload{
+		identity:        identity,
+		size:            size,
+		modTimeUnixNano: modTimeUnixNano,
+		generation:      generation,
+		sha256:          sum,
+	}, nil
 }
 
 // admitPayloadLocked verifies one payload inside the locked capture. It accepts
-// this admission's earlier verification only while it still stands, and
-// retains any new hold for later admissions; otherwise it verifies again.
-// Callers hold modelAssetMutationMu, so a hold is never retained during a
-// ModelAsset change.
+// this admission's earlier verification only while its canonical file identity,
+// size, mtime, generation, and mutation epoch still stand, and retains any new
+// proof for later hot-path admissions; otherwise it verifies again. Callers
+// hold modelAssetMutationMu, so proofs are never retained during a ModelAsset
+// change.
 func (s *Service) admitPayloadLocked(ctx context.Context, pass admissionPass, path string, info os.FileInfo, generationDigest string) (string, error) {
 	key := admissionPayloadKey(path)
 	generation := strings.TrimSpace(generationDigest)
 	if earlier, ok := pass[key]; ok {
 		if s.admittedPayloadStands(key, generation, earlier) {
-			s.retainAdmissionPayload(key, earlier)
-			earlier.hold = nil
-			pass[key] = earlier
+			if !earlier.fromCache {
+				s.retainAdmissionProof(key, earlier)
+			}
 			return earlier.sha256, nil
-		}
-		if earlier.hold != nil {
-			_ = earlier.hold.Close()
 		}
 		delete(pass, key)
 	}
@@ -131,100 +126,116 @@ func (s *Service) admitPayloadLocked(ctx context.Context, pass admissionPass, pa
 	if err != nil {
 		return "", err
 	}
-	s.retainAdmissionPayload(key, payload)
-	payload.hold = nil
+	if !payload.fromCache {
+		s.retainAdmissionProof(key, payload)
+	}
 	if pass != nil {
 		pass[key] = payload
 	}
 	return payload.sha256, nil
 }
 
-// admittedPayloadStands reports whether an earlier verification of this
-// admission still holds for the path under the mutation locks. A digest the
-// admission hashed itself needs the same file identity and generation. A
-// borrowed digest also needs the very hold it came from to be retained and open
-// still: any release ends the hold's proof, even if another hold now exists
-// for the path, and file identity says nothing about the bytes.
+// admittedPayloadStands reports whether an earlier pre-lock verification of
+// this admission still holds under the mutation locks.
 func (s *Service) admittedPayloadStands(key string, generation string, earlier admittedPayload) bool {
-	if earlier.generation != generation {
+	if earlier.generation != generation || strings.TrimSpace(earlier.sha256) == "" {
 		return false
 	}
-	current, _, err := modelFileIdentityOf(key)
-	if err != nil || current != earlier.identity {
+	currentIdentity, currentInfo, err := modelFileIdentityOf(key)
+	if err != nil || !currentInfo.Mode().IsRegular() || currentInfo.Mode()&os.ModeSymlink != 0 {
 		return false
 	}
-	if earlier.borrowed == nil {
+	if currentIdentity != earlier.identity ||
+		currentInfo.Size() != earlier.size ||
+		currentInfo.ModTime().UnixNano() != earlier.modTimeUnixNano {
+		return false
+	}
+	if !earlier.fromCache {
 		return true
 	}
 	s.mu.RLock()
-	retained := s.admissionHolds[key] == earlier.borrowed
+	currentGen := s.admissionProofGen
+	proof, ok := s.admissionPayloadProofs[key]
 	s.mu.RUnlock()
-	held, heldOK := heldPayloadIdentity(earlier.borrowed.file)
-	return retained && heldOK && held == earlier.identity
+	return ok &&
+		currentGen == earlier.proofGen &&
+		proof.identity == earlier.identity &&
+		proof.size == earlier.size &&
+		proof.modTimeUnixNano == earlier.modTimeUnixNano &&
+		proof.generation == generation &&
+		proof.sha256 == earlier.sha256
 }
 
-// reuseAdmissionHold returns a retained digest, with the hold it depends on,
-// while the hold still refers to the file the path names. A hold whose file the
-// path no longer names is closed.
-func (s *Service) reuseAdmissionHold(key string, generation string) (admittedPayload, bool) {
+// reuseAdmissionProof returns a cached strong SHA-256 verification when the
+// canonical path still matches the exact verified file identity, size, mtime,
+// and verification generation. Stale proofs are evicted on mismatch.
+func (s *Service) reuseAdmissionProof(key string, identity modelFileIdentity, size int64, modTimeUnixNano int64, generation string) (admittedPayload, bool) {
 	s.mu.RLock()
-	hold := s.admissionHolds[key]
+	proof, ok := s.admissionPayloadProofs[key]
+	proofGen := s.admissionProofGen
 	s.mu.RUnlock()
-	if hold == nil || hold.generation != generation {
+	if !ok || strings.TrimSpace(proof.sha256) == "" {
 		return admittedPayload{}, false
 	}
-	held, heldOK := heldPayloadIdentity(hold.file)
-	current, _, err := modelFileIdentityOf(key)
-	if heldOK && err == nil && held == hold.identity && current == hold.identity {
-		return admittedPayload{identity: hold.identity, generation: generation, sha256: hold.sha256, borrowed: hold}, true
+	if proof.generation == generation &&
+		proof.identity == identity &&
+		proof.size == size &&
+		proof.modTimeUnixNano == modTimeUnixNano {
+		return admittedPayload{
+			identity:        proof.identity,
+			size:            proof.size,
+			modTimeUnixNano: proof.modTimeUnixNano,
+			generation:      generation,
+			sha256:          proof.sha256,
+			fromCache:       true,
+			proofGen:        proofGen,
+		}, true
 	}
 	s.mu.Lock()
-	retained := s.admissionHolds[key] == hold
-	if retained {
-		delete(s.admissionHolds, key)
+	if current, exists := s.admissionPayloadProofs[key]; exists && current == proof {
+		delete(s.admissionPayloadProofs, key)
 	}
 	s.mu.Unlock()
-	if retained {
-		_ = hold.file.Close()
-	}
 	return admittedPayload{}, false
 }
 
-// retainAdmissionPayload keeps a verification's new hold for later admissions.
-// Callers hold modelAssetMutationMu.
-func (s *Service) retainAdmissionPayload(key string, payload admittedPayload) {
-	if payload.hold == nil {
+// retainAdmissionProof records a fresh strong verification for subsequent
+// hot-path admissions. Callers hold modelAssetMutationMu (or record directly
+// after a completed import/download/Check & Sync/startup restore).
+func (s *Service) retainAdmissionProof(key string, payload admittedPayload) {
+	if s == nil || !payload.identity.valid() || strings.TrimSpace(payload.sha256) == "" {
 		return
 	}
-	hold := &admissionPayloadHold{file: payload.hold, identity: payload.identity, generation: payload.generation, sha256: payload.sha256}
 	s.mu.Lock()
-	if s.admissionHolds == nil {
-		s.admissionHolds = make(map[string]*admissionPayloadHold)
+	if s.admissionPayloadProofs == nil {
+		s.admissionPayloadProofs = make(map[string]admissionPayloadProof)
 	}
-	previous := s.admissionHolds[key]
-	s.admissionHolds[key] = hold
+	s.admissionPayloadProofs[key] = admissionPayloadProof{
+		identity:        payload.identity,
+		size:            payload.size,
+		modTimeUnixNano: payload.modTimeUnixNano,
+		generation:      payload.generation,
+		sha256:          strings.ToLower(strings.TrimSpace(payload.sha256)),
+	}
 	s.mu.Unlock()
-	if previous != nil {
-		_ = previous.file.Close()
-	}
 }
 
-// releaseAdmissionHolds closes every retained hold, after which admissions
-// hash their payloads again.
+// releaseAdmissionHolds invalidates every cached hot-path admission proof and
+// advances the proof epoch, so subsequent admissions perform fresh strong
+// verification.
 func (s *Service) releaseAdmissionHolds() {
-	s.mu.Lock()
-	holds := s.admissionHolds
-	s.admissionHolds = make(map[string]*admissionPayloadHold)
-	s.mu.Unlock()
-	for _, hold := range holds {
-		_ = hold.file.Close()
+	if s == nil {
+		return
 	}
+	s.mu.Lock()
+	s.admissionProofGen++
+	s.admissionPayloadProofs = make(map[string]admissionPayloadProof)
+	s.mu.Unlock()
 }
 
 // lockModelAssetMutation takes modelAssetMutationMu for a ModelAsset change and
-// first releases every admission hold and invalidates cached Host verification
-// tokens, so the change never meets a payload file that admission keeps open
-// and managed mutations immediately invalidate resident warm-skip verification.
+// first invalidates every cached admission proof and Host verification token,
+// so managed mutations immediately force fresh strong verification.
 func (s *Service) lockModelAssetMutation() {
 	s.modelAssetMutationMu.Lock()
 	s.releaseAdmissionHolds()
