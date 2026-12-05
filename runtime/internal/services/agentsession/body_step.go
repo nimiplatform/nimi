@@ -1462,6 +1462,7 @@ func (s *Service) ReportBodySessionProjection(ctx context.Context, req *runtimev
 	}
 	if req.GetMilestoneKind() != "" {
 		if err := s.deliverMilestones(ctx, req.GetWorkSessionRef()); err != nil {
+			s.notifyBackgroundWork()
 			return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 		}
 	}

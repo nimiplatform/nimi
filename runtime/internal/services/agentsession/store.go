@@ -1139,6 +1139,52 @@ func (st *Store) ListDistinctActiveAgentBindings(ctx context.Context) ([]pending
 	return out, rows.Err()
 }
 
+// NextBackgroundSchedule reports whether any durable background recovery queue
+// has pending work (deleting sessions, pending agent purges, or queued
+// milestones when a milestone hook is configured) and returns the earliest due
+// timestamp among active alarms (respecting crash-recovery claim leases).
+func (st *Store) NextBackgroundSchedule(ctx context.Context, includeMilestones bool) (hasPendingRecovery bool, nextAlarmDue time.Time, hasAlarm bool, err error) {
+	if st == nil || st.readDB == nil {
+		return false, time.Time{}, false, nil
+	}
+	checkMilestones := 0
+	if includeMilestones {
+		checkMilestones = 1
+	}
+	var (
+		pendingFlag  int
+		nextAlarmRaw string
+	)
+	err = st.readDB.QueryRowContext(ctx, `
+		SELECT
+			(
+				EXISTS(SELECT 1 FROM runtime_session WHERE status = 'deleting' OR (deleted_at <> '' AND forgotten_memory_count IS NULL))
+				OR EXISTS(SELECT 1 FROM runtime_pending_agent_purge)
+				OR (? != 0 AND EXISTS(SELECT 1 FROM runtime_session_milestone))
+			),
+			COALESCE((
+				SELECT MIN(CASE WHEN last_claimed_occurrence = next_fire_at AND claim_expires_at != '' THEN claim_expires_at ELSE next_fire_at END)
+				FROM runtime_session_alarm
+				WHERE status = 'active' AND next_fire_at != ''
+				  AND (last_claimed_occurrence != next_fire_at OR claim_expires_at != '')
+			), '')`,
+		checkMilestones,
+	).Scan(&pendingFlag, &nextAlarmRaw)
+	if err != nil {
+		return false, time.Time{}, false, err
+	}
+	hasPendingRecovery = pendingFlag != 0
+	if trimmed := strings.TrimSpace(nextAlarmRaw); trimmed != "" {
+		parsed, parseErr := time.Parse(time.RFC3339Nano, trimmed)
+		if parseErr != nil {
+			return hasPendingRecovery, time.Time{}, false, fmt.Errorf("parse next alarm due %q: %w", trimmed, parseErr)
+		}
+		nextAlarmDue = parsed.UTC()
+		hasAlarm = true
+	}
+	return hasPendingRecovery, nextAlarmDue, hasAlarm, nil
+}
+
 // ListRecentBrainEvents returns the LATEST `limit` brain events in ascending
 // chronological seq order (never the oldest N events!).
 func (st *Store) ListRecentBrainEvents(ctx context.Context, workSessionRef string, limit int) ([]*runtimev1.BrainSessionEventEnvelope, error) {

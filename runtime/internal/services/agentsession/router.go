@@ -1266,6 +1266,7 @@ func (s *Service) DeleteSession(ctx context.Context, req *runtimev1.DeleteSessio
 
 	deletedRow, outboxID, forgottenCount, err := s.completeSessionDeletion(ctx, decision.AccountID, existing)
 	if err != nil {
+		s.notifyBackgroundWork()
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 	}
 

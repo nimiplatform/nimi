@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -174,6 +175,8 @@ type Service struct {
 	alarmTickerInterval   time.Duration
 	alarmTickerCancel     context.CancelFunc
 	alarmTickerDone       chan struct{}
+	bgWakeup              chan struct{}
+	bgSweeps              atomic.Int64
 	overviewMu            sync.Mutex
 }
 
@@ -261,6 +264,7 @@ func Open(opts Options) (*Service, error) {
 		brainEventSubscribers:     make(map[string]map[*brainEventSubscriber]struct{}),
 		brainTurnCancels:          make(map[string]brainTurnCancelEntry),
 		sessionStepLocks:          make(map[string]*sessionLock),
+		bgWakeup:                  make(chan struct{}, 1),
 	}, nil
 }
 
@@ -343,12 +347,14 @@ func (s *Service) SetMilestoneHook(fn MilestoneHook) {
 	s.mu.Lock()
 	s.milestoneHook = fn
 	s.mu.Unlock()
+	s.notifyBackgroundWork()
 }
 
 func (s *Service) SetMemoryCleanupHook(fn MemoryCleanupHook) {
 	s.mu.Lock()
 	s.memoryCleanupHook = fn
 	s.mu.Unlock()
+	s.notifyBackgroundWork()
 }
 
 func (s *Service) SetBrainTurnExecutor(fn BrainTurnExecutor) {
@@ -367,6 +373,7 @@ func (s *Service) SetAlarmDeliverySender(fn AlarmDeliverySender) {
 	s.mu.Lock()
 	s.alarmDeliverySender = fn
 	s.mu.Unlock()
+	s.notifyBackgroundWork()
 }
 
 func (s *Service) SetAlarmLLMRunner(fn AlarmLLMRunner) {
@@ -523,8 +530,84 @@ func (s *Service) EligibleOfflineRecallSlotKeys(ctx context.Context, decision ac
 	return slots, nil
 }
 
-// StartAlarmTicker launches a cancelable background loop calling TickAlarms
-// on startup and on every interval tick until ctx or Service.Close cancels it.
+func (s *Service) notifyBackgroundWork() {
+	if s == nil || s.bgWakeup == nil {
+		return
+	}
+	select {
+	case s.bgWakeup <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Service) runBackgroundSweep(ctx context.Context, reconcileTerminated bool) (int, error) {
+	defer s.bgSweeps.Add(1)
+	if s == nil || s.store == nil {
+		return 0, nil
+	}
+	delErr := s.RecoverPendingDeletions(ctx)
+	purgeErr := s.recoverPendingAgentPurgesOnly(ctx)
+	var reconcileErr error
+	if reconcileTerminated {
+		reconcileErr = s.reconcileTerminatedAgents(ctx)
+	}
+	mileErr := s.deliverMilestones(ctx, "")
+	fired, alarmErr := s.TickAlarms(ctx, s.now().UTC())
+	return len(fired), errors.Join(delErr, purgeErr, reconcileErr, mileErr, alarmErr)
+}
+
+func (s *Service) computeBackgroundWait(ctx context.Context, interval time.Duration, firedCount int, sweepErr error) (time.Duration, bool) {
+	if s == nil || s.store == nil {
+		return 0, false
+	}
+	s.mu.Lock()
+	hasMilestoneHook := s.milestoneHook != nil
+	s.mu.Unlock()
+
+	hasPendingRecovery, nextAlarmDue, hasAlarm, err := s.store.NextBackgroundSchedule(ctx, hasMilestoneHook)
+	if err != nil {
+		return interval, true
+	}
+	if !hasPendingRecovery && !hasAlarm {
+		return 0, false
+	}
+	if sweepErr != nil {
+		return interval, true
+	}
+
+	now := s.now().UTC()
+	var waitDur time.Duration
+	haveWait := false
+	if hasPendingRecovery {
+		waitDur = interval
+		haveWait = true
+	}
+	if hasAlarm {
+		untilDue := nextAlarmDue.Sub(now)
+		if untilDue <= 0 {
+			if firedCount > 0 {
+				// Forward progress was made (e.g. LIMIT 100 overflow); drain remaining due alarms.
+				untilDue = 0
+			} else {
+				// No alarm advanced during the sweep; guard against hot-spinning.
+				untilDue = interval
+			}
+		} else if untilDue > interval {
+			// Cap active-alarm wait at interval to preserve wake-from-suspend
+			// responsiveness while keeping idle polling strictly zero.
+			untilDue = interval
+		}
+		if !haveWait || untilDue < waitDur {
+			waitDur = untilDue
+			haveWait = true
+		}
+	}
+	return waitDur, haveWait
+}
+
+// StartAlarmTicker launches a cancelable event-driven background loop that runs
+// startup/resume recovery and alarm evaluation, then blocks with zero polling
+// when all pending recovery and active alarm sets are empty.
 func (s *Service) StartAlarmTicker(parent context.Context, interval time.Duration) {
 	if s == nil {
 		return
@@ -559,23 +642,72 @@ func (s *Service) StartAlarmTicker(parent context.Context, interval time.Duratio
 
 	go func() {
 		defer close(done)
-		// Run immediate startup recovery for interrupted deletes/purges and wake-merge alarm sweep.
-		_ = s.RecoverPendingDeletions(ctx)
-		_ = s.RecoverPendingAgentPurges(ctx)
-		_ = s.deliverMilestones(ctx, "")
-		_, _ = s.TickAlarms(ctx, s.now().UTC())
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
+		// Drain any wakeup queued before the startup sweep starts; wakeups
+		// arriving during the sweep stay buffered so none are lost.
+		if s.bgWakeup != nil {
+			select {
+			case <-s.bgWakeup:
+			default:
+			}
+		}
+		// Run immediate startup/resume recovery for interrupted deletes/purges,
+		// terminated agents, pending milestones, and wake-merge alarm sweep.
+		firedCount, sweepErr := s.runBackgroundSweep(ctx, true)
+
+		var timer *time.Timer
+		stopTimer := func() {
+			if timer != nil {
+				if !timer.Stop() {
+					select {
+					case <-timer.C:
+					default:
+					}
+				}
+				timer = nil
+			}
+		}
+		defer stopTimer()
+
 		for {
+			if ctx.Err() != nil {
+				return
+			}
+			waitDur, useTimer := s.computeBackgroundWait(ctx, interval, firedCount, sweepErr)
+			var timerCh <-chan time.Time
+			if useTimer {
+				if waitDur <= 0 {
+					select {
+					case <-ctx.Done():
+						return
+					default:
+					}
+					if s.bgWakeup != nil {
+						select {
+						case <-s.bgWakeup:
+						default:
+						}
+					}
+					firedCount, sweepErr = s.runBackgroundSweep(ctx, false)
+					continue
+				}
+				timer = time.NewTimer(waitDur)
+				timerCh = timer.C
+			}
+
 			select {
 			case <-ctx.Done():
+				stopTimer()
 				return
-			case <-ticker.C:
-				_ = s.RecoverPendingDeletions(ctx)
-				_ = s.RecoverPendingAgentPurges(ctx)
-				_ = s.deliverMilestones(ctx, "")
-				_, _ = s.TickAlarms(ctx, s.now().UTC())
+			case <-s.bgWakeup:
+				stopTimer()
+			case <-timerCh:
+				timer = nil
 			}
+
+			if ctx.Err() != nil {
+				return
+			}
+			firedCount, sweepErr = s.runBackgroundSweep(ctx, false)
 		}
 	}()
 }
@@ -696,6 +828,10 @@ func (s *Service) NotifyDesktopAlarm(alarm *runtimev1.SessionAlarmRecord, title,
 // EnqueueAndPurgeAgent durably records a pending agent purge BEFORE cascading
 // into sessions.db so a transient failure or crash always converges on restart.
 func (s *Service) EnqueueAndPurgeAgent(ctx context.Context, accountID, agentBinding string) error {
+	return s.enqueueAndPurgeAgent(ctx, accountID, agentBinding, true)
+}
+
+func (s *Service) enqueueAndPurgeAgent(ctx context.Context, accountID, agentBinding string, notify bool) error {
 	if s == nil || s.store == nil || strings.TrimSpace(accountID) == "" || strings.TrimSpace(agentBinding) == "" {
 		return nil
 	}
@@ -705,9 +841,21 @@ func (s *Service) EnqueueAndPurgeAgent(ctx context.Context, accountID, agentBind
 		return err
 	}
 	if err := s.PurgeAgent(ctx, acct, agent); err != nil {
+		if notify {
+			s.notifyBackgroundWork()
+		}
 		return err
 	}
-	return s.store.DeletePendingAgentPurge(ctx, acct, agent)
+	if err := s.store.DeletePendingAgentPurge(ctx, acct, agent); err != nil {
+		if notify {
+			s.notifyBackgroundWork()
+		}
+		return err
+	}
+	if notify {
+		s.notifyBackgroundWork()
+	}
+	return nil
 }
 
 // RecoverPendingDeletions finishes any sessions left in durable 'deleting' state
@@ -737,6 +885,15 @@ func (s *Service) RecoverPendingDeletions(ctx context.Context) error {
 // any active sessions/alarms whose LocalAgent is already terminated (closing the
 // startup hook-ordering window).
 func (s *Service) RecoverPendingAgentPurges(ctx context.Context) error {
+	purgeErr := s.recoverPendingAgentPurgesOnly(ctx)
+	reconcileErr := s.reconcileTerminatedAgents(ctx)
+	if purgeErr != nil {
+		return purgeErr
+	}
+	return reconcileErr
+}
+
+func (s *Service) recoverPendingAgentPurgesOnly(ctx context.Context) error {
 	if s == nil || s.store == nil {
 		return nil
 	}
@@ -755,23 +912,35 @@ func (s *Service) RecoverPendingAgentPurges(ctx context.Context) error {
 			}
 			continue
 		}
-		_ = s.store.DeletePendingAgentPurge(ctx, item.AccountID, item.AgentBinding)
+		if delErr := s.store.DeletePendingAgentPurge(ctx, item.AccountID, item.AgentBinding); delErr != nil && firstErr == nil {
+			firstErr = delErr
+		}
+	}
+	return firstErr
+}
+
+func (s *Service) reconcileTerminatedAgents(ctx context.Context) error {
+	if s == nil || s.store == nil {
+		return nil
 	}
 	s.mu.Lock()
 	checker := s.agentTerminatedChecker
 	s.mu.Unlock()
-	if checker != nil {
-		active, listErr := s.store.ListDistinctActiveAgentBindings(ctx)
-		if listErr == nil {
-			for _, item := range active {
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				if checker(item.AccountID, item.AgentBinding) {
-					if err := s.EnqueueAndPurgeAgent(ctx, item.AccountID, item.AgentBinding); err != nil && firstErr == nil {
-						firstErr = err
-					}
-				}
+	if checker == nil {
+		return nil
+	}
+	active, listErr := s.store.ListDistinctActiveAgentBindings(ctx)
+	if listErr != nil {
+		return listErr
+	}
+	var firstErr error
+	for _, item := range active {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if checker(item.AccountID, item.AgentBinding) {
+			if err := s.enqueueAndPurgeAgent(ctx, item.AccountID, item.AgentBinding, false); err != nil && firstErr == nil {
+				firstErr = err
 			}
 		}
 	}

@@ -10,9 +10,11 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
+	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 )
 
 // The 1147 C API owns options, contexts, tensors and results.
@@ -44,6 +46,7 @@ type sdVideoAPI struct {
 	supports    func(uintptr) bool
 	generate    func(uintptr, uintptr, *uintptr) int32
 	setProgress func(uintptr, uintptr, uintptr)
+	setLog      func(uintptr, uintptr)
 	cancel      func(uintptr, int32)
 	resultKind  func(uintptr) int32
 	imageCount  func(uintptr) uintptr
@@ -71,7 +74,7 @@ func (api *sdVideoAPI) bind(find func(string) (uintptr, error)) error {
 		{"sd_opt_set_float", &api.setFloat}, {"sd_opt_set_floats", &api.setFloats},
 		{"sd_opt_set_tensor", &api.setTensor}, {"sd_opt_set_tensors", &api.setTensors},
 		{"sd_ctx_create", &api.createCtx}, {"sd_ctx_free", &api.freeCtx}, {"sd_ctx_supports_video_generation", &api.supports},
-		{"sd_generate_video", &api.generate}, {"sd_set_generation_progress_callback", &api.setProgress}, {"sd_cancel_generation", &api.cancel},
+		{"sd_generate_video", &api.generate}, {"sd_set_generation_progress_callback", &api.setProgress}, {"sd_set_log_callback", &api.setLog}, {"sd_cancel_generation", &api.cancel},
 		{"sd_result_get_kind", &api.resultKind}, {"sd_result_get_image_count", &api.imageCount}, {"sd_result_get_image", &api.imageAt},
 		{"sd_result_get_audio", &api.resultAudio}, {"sd_result_get_fps", &api.resultFPS}, {"sd_result_free", &api.freeResult},
 		{"sd_tensor_create", &api.newTensor}, {"sd_tensor_free", &api.freeTensor},
@@ -87,8 +90,25 @@ func (api *sdVideoAPI) bind(find func(string) (uintptr, error)) error {
 	return nil
 }
 
+func (api *sdVideoAPI) lastErrorText() string {
+	if api == nil || api.lastError == nil {
+		return ""
+	}
+	return strings.TrimSpace(api.lastError())
+}
+
 func (api *sdVideoAPI) failure(kind, action string, status int32) error {
-	return videoError(kind, fmt.Errorf("stable-diffusion %s (status %d): %s", action, status, api.lastError()))
+	if detail := api.lastErrorText(); detail != "" {
+		return videoError(kind, fmt.Errorf("stable-diffusion %s (status %d): %s", action, status, detail))
+	}
+	return videoError(kind, fmt.Errorf("stable-diffusion %s (status %d)", action, status))
+}
+
+func (api *sdVideoAPI) outOfMemoryFailure(kind, summary string, status int32) error {
+	if detail := api.lastErrorText(); detail != "" {
+		return videoError(kind, fmt.Errorf("%s (status %d): %s", summary, status, detail))
+	}
+	return videoError(kind, fmt.Errorf("%s (status %d)", summary, status))
 }
 
 type opaqueVideoEngine struct {
@@ -108,6 +128,15 @@ type opaqueVideoEngine struct {
 	progressContext context.Context
 	progress        func(VideoGenerateProgress)
 	callback        uintptr
+	logCallback     uintptr
+	outOfMemory     atomic.Bool
+}
+
+func (e *opaqueVideoEngine) ensureLogCallback() uintptr {
+	if e.logCallback == 0 {
+		e.logCallback = purego.NewCallback(e.reportLog)
+	}
+	return e.logCallback
 }
 
 func (e *opaqueVideoEngine) Load(model VideoModelRequest) (bool, error) {
@@ -145,6 +174,9 @@ func (e *opaqueVideoEngine) Load(model VideoModelRequest) (bool, error) {
 		if e.callback == 0 {
 			e.callback = purego.NewCallback(e.reportProgress)
 		}
+		if e.logCallback == 0 {
+			e.logCallback = purego.NewCallback(e.reportLog)
+		}
 	}
 
 	// The native diagnostics are thread-local.
@@ -175,8 +207,16 @@ func (e *opaqueVideoEngine) Load(model VideoModelRequest) (bool, error) {
 		api.freeCtx(e.ctx)
 		e.ctx = 0
 	}
+	e.outOfMemory.Store(false)
+	if api.setLog != nil {
+		api.setLog(e.ensureLogCallback(), 0)
+		defer api.setLog(0, 0)
+	}
 	var ctx uintptr
 	if status := api.createCtx(opts, &ctx); status != 0 {
+		if e.outOfMemory.Load() {
+			return false, api.outOfMemoryFailure(VideoErrorLoad, "video model load ran out of memory", status)
+		}
 		return false, api.failure(VideoErrorLoad, "create video context", status)
 	}
 	if !api.supports(ctx) {
@@ -234,6 +274,11 @@ func (e *opaqueVideoEngine) Generate(ctx context.Context, request VideoGenerateR
 	}
 	e.active, e.canceled = true, false
 	e.stateMu.Unlock()
+	e.outOfMemory.Store(false)
+	if api.setLog != nil {
+		api.setLog(e.ensureLogCallback(), 0)
+		defer api.setLog(0, 0)
+	}
 	var result uintptr
 	status := api.generate(e.ctx, opts, &result)
 	e.stateMu.Lock()
@@ -247,6 +292,9 @@ func (e *opaqueVideoEngine) Generate(ctx context.Context, request VideoGenerateR
 		return VideoCandidate{}, videoError(VideoErrorCanceled, fmt.Errorf("stable-diffusion video generation canceled"))
 	}
 	if status != 0 || result == 0 {
+		if e.outOfMemory.Load() {
+			return VideoCandidate{}, api.outOfMemoryFailure(VideoErrorInference, "video generation ran out of memory", status)
+		}
 		return VideoCandidate{}, api.failure(VideoErrorInference, "generate video", status)
 	}
 	return api.copyVideo(result, request)
@@ -372,6 +420,33 @@ func (e *opaqueVideoEngine) reportProgress(event *sdGenerationProgress, _ uintpt
 		callback(VideoGenerateProgress{CurrentStep: int32(event.Completed), TotalSteps: int32(event.Total)})
 	}
 	return 0
+}
+
+const maxSDLogMessageBytes = 4096
+
+func (e *opaqueVideoEngine) reportLog(level int32, message *byte, _ uintptr) uintptr {
+	if level < 2 || message == nil {
+		return 0
+	}
+	if localexecution.IsMemoryAllocationFailure(readCStringBounded(message, maxSDLogMessageBytes)) {
+		e.outOfMemory.Store(true)
+	}
+	return 0
+}
+
+func readCStringBounded(ptr *byte, maxLen int) string {
+	if ptr == nil || maxLen <= 0 {
+		return ""
+	}
+	buf := make([]byte, 0, min(maxLen, 256))
+	for i := 0; i < maxLen; i++ {
+		b := *(*byte)(unsafe.Add(unsafe.Pointer(ptr), i))
+		if b == 0 {
+			break
+		}
+		buf = append(buf, b)
+	}
+	return string(buf)
 }
 
 func isVideoStepUnit(unit *byte) bool {

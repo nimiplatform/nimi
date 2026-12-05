@@ -382,9 +382,8 @@ func startProductionAgentSessionBackgroundWork(svc *agentsession.Service) {
 	if svc == nil {
 		return
 	}
-	// Run immediate startup reconciliation for any sessions stuck in 'deleting'
-	// or any agents terminated before SetAgentTerminatedHook was registered.
-	_ = svc.RecoverPendingDeletions(context.Background())
-	_ = svc.RecoverPendingAgentPurges(context.Background())
+	// StartAlarmTicker runs the immediate startup reconciliation/recovery sweep
+	// (deleting sessions, pending/terminated agent purges, queued milestones,
+	// and due alarms) before entering zero-polling event-driven wait.
 	svc.StartAlarmTicker(context.Background(), 15*time.Second)
 }

@@ -484,6 +484,7 @@ func (s *Service) CreateAlarm(ctx context.Context, req *runtimev1.CreateAlarmReq
 	if err != nil {
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 	}
+	s.notifyBackgroundWork()
 	return &runtimev1.CreateAlarmResponse{Alarm: saved}, nil
 }
 
@@ -791,6 +792,7 @@ func (s *Service) UpdateAlarm(ctx context.Context, req *runtimev1.UpdateAlarmReq
 	if err != nil {
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 	}
+	s.notifyBackgroundWork()
 	return &runtimev1.UpdateAlarmResponse{Alarm: s.projectAlarmForReader(ctx, decision, updated)}, nil
 }
 
@@ -822,6 +824,7 @@ func (s *Service) DeleteAlarm(ctx context.Context, req *runtimev1.DeleteAlarmReq
 	if err != nil {
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
 	}
+	s.notifyBackgroundWork()
 	return &runtimev1.DeleteAlarmResponse{AlarmId: existing.GetAlarmId(), Deleted: true}, nil
 }
 

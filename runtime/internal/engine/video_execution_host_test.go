@@ -380,12 +380,18 @@ func TestVideoExecutionHostCrashRecoversOnNextJob(t *testing.T) {
 func TestVideoExecutionHostClassifiesExplicitOOM(t *testing.T) {
 	substrate := &fakeVideoInvocationSubstrate{healthy: true}
 	substrate.generateFn = func(_ context.Context, _ *capabilitydriver.VideoInvocationPlan) (localexecution.RawAVCandidate, error) {
-		return localexecution.RawAVCandidate{}, errors.New("CUDA_ERROR_OUT_OF_MEMORY")
+		return localexecution.RawAVCandidate{}, errors.New("video generation ran out of memory (status 1): CUDA_ERROR_OUT_OF_MEMORY")
 	}
 	host := newVideoExecutionHostWithSubstrate(substrate, nil, time.Second)
 	defer func() { _ = host.Stop() }()
 	if _, err := host.ExecuteVideo(context.Background(), videoPlanForHostTest(t, "oom"), nil, nil); localexecution.FailureKindOf(err) != localexecution.FailureOutOfMemory {
 		t.Fatalf("video OOM error = %v (%s)", err, localexecution.FailureKindOf(err))
+	}
+	substrate.mu.Lock()
+	stops := substrate.stopCalls
+	substrate.mu.Unlock()
+	if stops != 1 {
+		t.Fatalf("video OOM stopCalls = %d, want 1", stops)
 	}
 }
 
