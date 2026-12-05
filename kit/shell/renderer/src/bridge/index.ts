@@ -104,20 +104,74 @@ export type {
   FloatingWindowMoveDelta,
   FloatingWindowConstrainResult,
 } from './floating-window.js';
+export { createNimiLocalAppStandardShellSurface } from './local-app.js';
+export type { NimiLocalAppStandardShellSurface } from './local-app.js';
+export { getNimiLocalAppSessionStatus } from './local-app-validation.js';
+export type { NimiLocalAppSessionStatus } from './local-app-validation.js';
+export type {
+  NimiLocalAppConversationSubscription,
+  NimiLocalAppRealtimeSubscription,
+} from './local-app-streams.js';
+export { generateNimiLocalAppTextCandidate } from './local-app-ai.js';
+export type {
+  NimiLocalAppTextCandidateInput,
+  NimiLocalAppTextTurnInput,
+  NimiLocalAppTextCandidateMessage,
+  NimiLocalAppTextCandidateResult,
+} from './local-app-ai.js';
 export {
-  createNimiLocalAppStandardShellSurface,
+  getNimiLocalAppSharedAgentAIConfig,
+  overwriteNimiLocalAppSharedAgentAIConfig,
+} from './local-app-ai-config.js';
+export {
+  cancelNimiLocalAppConversationFollowUp,
+  getNimiLocalAppConversationSnapshot,
+  openNimiLocalAppConversation,
+  readNimiLocalAppConversationMessage,
+  sendNimiLocalAppConversationTurn,
+  subscribeNimiLocalAppConversation,
+} from './local-app-conversation.js';
+export type { NimiLocalAppConversationScopeInput } from './local-app-conversation.js';
+export {
+  openNimiLocalAppAssetMediaUrl,
+  readNimiLocalAppStorageJson,
+  removeNimiLocalAppStorageJson,
+  writeNimiLocalAppStorageJson,
+} from './local-app-storage.js';
+export type {
+  NimiLocalAppStorageDocument,
+  NimiLocalAppStorageRemoveResult,
+} from './local-app-storage.js';
+export {
   createNimiLocalAppWorldCore,
-  generateNimiLocalAppTextCandidate,
+  getNimiLocalAppWorldCore,
+  getNimiLocalAppWorldCreationEligibility,
+  replaceNimiLocalAppWorldCore,
+  listNimiLocalAppWorldCores,
+  listNimiLocalAppRealmChats,
+  listNimiLocalAppWorldCharacters,
+  getNimiLocalAppWorldCharacter,
+  createNimiLocalAppWorldCharacter,
+  replaceNimiLocalAppWorldCharacter,
+  listNimiLocalAppWorldEntities,
+  getNimiLocalAppWorldEntity,
+  createNimiLocalAppWorldEntity,
+  listNimiLocalAppWorldRelationships,
+  getNimiLocalAppWorldRelationship,
+} from './local-app-realm.js';
+export type {
+  NimiLocalAppWorldCoreListInput,
+  NimiLocalAppWorldCharacterListInput,
+  NimiLocalAppWorldEntityListInput,
+  NimiLocalAppWorldRelationshipListInput,
+} from './local-app-realm.js';
+export {
   getNimiLocalAppAgentAutonomySnapshot,
   getNimiLocalAppAgentPresentationSnapshot,
   readNimiLocalAppAgentPresentationAsset,
-  getNimiLocalAppConversationSnapshot,
-  readNimiLocalAppConversationMessage,
-  getNimiLocalAppSessionStatus,
-  getNimiLocalAppSharedAgentAIConfig,
-  listNimiLocalAppWorldCores,
-  listNimiLocalAppRealmChats,
-  openNimiLocalAppConversation,
+  commitNimiLocalAppAgentPresentation,
+  updateNimiLocalAppAgentAutonomy,
+  updateNimiLocalAppAgentConversationContext,
   openNimiLocalAppAiRealtime,
   openNimiLocalAppRealmRealtime,
   subscribeNimiLocalAppRealmRealtime,
@@ -135,18 +189,18 @@ export {
   interruptNimiLocalAppAgentRealtimeOutput,
   closeNimiLocalAppAiRealtime,
   closeNimiLocalAppAgentRealtime,
-  overwriteNimiLocalAppSharedAgentAIConfig,
-  readNimiLocalAppStorageJson,
-  removeNimiLocalAppStorageJson,
-  openNimiLocalAppAssetMediaUrl,
-  sendNimiLocalAppConversationTurn,
-  subscribeNimiLocalAppConversation,
-  commitNimiLocalAppAgentPresentation,
-  updateNimiLocalAppAgentAutonomy,
-  updateNimiLocalAppAgentConversationContext,
-  cancelNimiLocalAppConversationFollowUp,
-  writeNimiLocalAppStorageJson,
-} from './local-app.js';
+  putNimiLocalAppActivity,
+  listNimiLocalAppActivities,
+  subscribeNimiLocalAppActivityChanges,
+  markNimiLocalAppActivityRead,
+  openNimiLocalAppActivity,
+  subscribeNimiLocalAppActivityOpenRequests,
+  completeNimiLocalAppActivityOpenRequest,
+} from './local-app-agent-activity.js';
+export type {
+  NimiLocalAppAgentConfigureShellSurface,
+  NimiLocalAppActivityShellSurface,
+} from './local-app-agent-activity.js';
 export {
   openDesktopIntent,
 } from './desktop-open.js';
@@ -180,21 +234,6 @@ export type {
   AgentCenterShellBridge,
 } from './agent-center.js';
 export type {
-  NimiLocalAppAgentConfigureShellSurface,
-  NimiLocalAppConversationScopeInput,
-  NimiLocalAppConversationSubscription,
-  NimiLocalAppRealtimeSubscription,
-  NimiLocalAppSessionStatus,
-  NimiLocalAppStorageDocument,
-  NimiLocalAppStorageRemoveResult,
-  NimiLocalAppStandardShellSurface,
-  NimiLocalAppTextCandidateInput,
-  NimiLocalAppTextTurnInput,
-  NimiLocalAppTextCandidateMessage,
-  NimiLocalAppTextCandidateResult,
-  NimiLocalAppWorldCoreListInput,
-} from './local-app.js';
-export type {
   JsonPrimitive,
   JsonValue,
   JsonObject,
@@ -221,20 +260,5 @@ export {
   parseConfirmDialogResult,
 } from './types.js';
 
-export { getNimiLocalAppWorldCore, replaceNimiLocalAppWorldCore, listNimiLocalAppWorldCharacters, getNimiLocalAppWorldCharacter, createNimiLocalAppWorldCharacter, replaceNimiLocalAppWorldCharacter, listNimiLocalAppWorldEntities, getNimiLocalAppWorldEntity, createNimiLocalAppWorldEntity, listNimiLocalAppWorldRelationships, getNimiLocalAppWorldRelationship } from './local-app.js';
-export type { NimiLocalAppWorldCharacterListInput, NimiLocalAppWorldEntityListInput, NimiLocalAppWorldRelationshipListInput } from './local-app.js';
-
-export { getNimiLocalAppWorldCreationEligibility } from './local-app.js';
-
-export {
-  putNimiLocalAppActivity,
-  listNimiLocalAppActivities,
-  subscribeNimiLocalAppActivityChanges,
-  markNimiLocalAppActivityRead,
-  openNimiLocalAppActivity,
-  subscribeNimiLocalAppActivityOpenRequests,
-  completeNimiLocalAppActivityOpenRequest,
-} from './local-app.js';
-export type { NimiLocalAppActivityShellSurface } from './local-app.js';
 export { getNimiContentRefusalNotice, subscribeNimiContentRefusalNotice, dismissNimiContentRefusalNotice, retireNimiContentRefusalPresentation } from './content-refusal.js';
 export type { NimiContentRefusalNotice } from './content-refusal.js';

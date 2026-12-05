@@ -1,21 +1,27 @@
-import { parseNimiAppRerankOutput } from '@nimiplatform/kit/core/sdk-contract';
-import { RuntimeReasonCode, validateNimiAppTextConfigCapture, type NimiLocalAppClient } from '@nimiplatform/kit/core/sdk-contract';
-import { projectNimiLocalAppConversationMessageReadResult, validateNimiLocalAppConversationQuoteInput } from '@nimiplatform/kit/core/sdk-contract';
-import { isIntegrationOwnerReasonMetadata } from './integration-owner-errors.js';
 import {
   NIMI_APP_ACTIVITY_LAUNCH_FAILURE_GRACE_MS,
-  validateNimiLocalAppTextAnnotationResult,
+  exactNimiLocalAppBytes,
+  isNimiLocalAppByteView,
+  projectNimiLocalAppArtifactReadResult,
+  projectNimiLocalAppConversationEvent,
+  projectNimiLocalAppConversationMessageReadResult,
+  projectNimiLocalAppConversationSnapshot,
+  projectNimiLocalAppScenarioExecuteResult,
+  projectNimiLocalAppScenarioJobEnvelope,
+  projectNimiLocalAppScenarioJobEvent,
+  projectNimiLocalAppScenarioJobGetResult,
+  projectNimiLocalAppScenarioJobSubmitResult,
+  projectNimiLocalAppTextCandidateResult,
+  projectNimiLocalAppTextTurnEvent,
+  projectNimiLocalAppVoiceAssetsListResult,
+  validateNimiLocalAppArtifactUploadResult,
+  validateNimiLocalAppArtifactUploadShellInput,
+  validateNimiLocalAppSpeechAlignment,
+  validateNimiLocalAppTextDecideShellSpec,
+  type NimiLocalAppArtifactUploadShellInput,
+  type NimiLocalAppTextDecideShellSpec,
 } from '@nimiplatform/kit/core/sdk-contract';
-import { validateNimiLocalAppSpeechTranscript, validateNimiLocalAppAudioSeparation } from '@nimiplatform/kit/core/sdk-contract';
-import { validateNimiLocalAppHandLandmarks, validateNimiLocalAppSpeakerEmbedding } from '@nimiplatform/kit/core/sdk-contract';
-import { validateNimiLocalAppSpeechAlignment } from '@nimiplatform/kit/core/sdk-contract';
-import { validateNimiLocalAppMusicGeneration, validateNimiLocalAppMusicTranscription, validateNimiLocalAppVoiceConversion } from '@nimiplatform/kit/core/sdk-contract';
-import { validateNimiLocalAppArtifactUploadShellInput, validateNimiLocalAppArtifactUploadResult,
-  type NimiLocalAppArtifactUploadShellInput } from '@nimiplatform/kit/core/sdk-contract';
-import { exactNimiLocalAppBytes, isNimiLocalAppByteView } from '@nimiplatform/kit/core/sdk-contract';
-import { validateNimiLocalAppTextDecideOutput, validateNimiLocalAppTextDecideShellSpec,
-  type NimiLocalAppTextDecideShellSpec } from '@nimiplatform/kit/core/sdk-contract';
-import { parseNimiDocumentLayout, parseNimiDocumentOcr } from '@nimiplatform/kit/core/sdk-contract';
+import { isIntegrationOwnerReasonMetadata } from './integration-owner-errors.js';
 import { loadNimiElectronProtectedLocalPackage } from './protected-local-binding-loader.js';
 import {
   requestElectronAppActivitySourceLaunch,
@@ -1859,428 +1865,35 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
 
 }
 
-class LazyElectronLocalAppHost implements NimiElectronLocalAppHost {
-  private host: NimiElectronLocalAppHost | undefined;
-
-  constructor(
-    private readonly onSessionChange: () => void = () => undefined,
-    private readonly onSessionReady: () => void = () => undefined,
-    private readonly lifetime?: AbortSignal,
-  ) {}
-
-  private resolve(): NimiElectronLocalAppHost {
-    this.host ??= new ElectronLocalAppHost(loadPlatformBinding(), this.onSessionChange, () => { notifySessionReady(this); this.onSessionReady(); }, undefined, this.lifetime);
-    return this.host;
-  }
-
-  sessionStatus(): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().sessionStatus();
-  }
-
-  renewTechnicalSession(): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().renewTechnicalSession();
-  }
-
-  aiConfigGet(query?: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().aiConfigGet(query);
-  }
-
-  aiConfigOverwrite(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().aiConfigOverwrite(input);
-  }
-
-  aiConfigLocalOptions(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().aiConfigLocalOptions(input);
-  }
-
-  textGenerateCandidate(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().textGenerateCandidate(input);
-  }
-
-  textTurnSubscribe(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().textTurnSubscribe(input);
-  }
-
-  textTurnStreamNext(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().textTurnStreamNext(input);
-  }
-
-  textTurnStreamClose(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().textTurnStreamClose(input);
-  }
-
-  scenarioExecute(
-    input: NimiElectronLocalAppRecord,
-    options?: NimiElectronLocalAppCallOptions,
-  ): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().scenarioExecute(input, options);
-  }
-
-  scenarioJobSubmit(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().scenarioJobSubmit(input);
-  }
-
-  scenarioJobGet(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().scenarioJobGet(input);
-  }
-
-  scenarioJobSubscribe(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().scenarioJobSubscribe(input);
-  }
-
-  scenarioJobStreamNext(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().scenarioJobStreamNext(input);
-  }
-
-  scenarioJobStreamClose(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().scenarioJobStreamClose(input);
-  }
-
-  scenarioJobCancel(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().scenarioJobCancel(input);
-  }
-
-  artifactRead(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().artifactRead(input);
-  }
-
-  artifactUpload(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().artifactUpload(input);
-  }
-
-  voiceAssetsDelete(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().voiceAssetsDelete(input);
-  }
-
-  voiceAssetsList(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().voiceAssetsList(input);
-  }
-
-  realmWorldCoreList(input: NimiElectronLocalAppRecord): Promise<readonly NimiElectronLocalAppRecord[]> {
-    return this.resolve().realmWorldCoreList(input);
-  }
-
-  realmWorldCoreCreate(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().realmWorldCoreCreate(input);
-  }
-
-  realmWorldCreationEligibilityGet(): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().realmWorldCreationEligibilityGet();
-  }
-
-  realmWorldCoreGet(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().realmWorldCoreGet(input);
-  }
-
-  realmWorldCoreReplace(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().realmWorldCoreReplace(input);
-  }
-
-  realmWorldCharacterList(input: NimiElectronLocalAppRecord): Promise<readonly NimiElectronLocalAppRecord[]> {
-    return this.resolve().realmWorldCharacterList(input);
-  }
-
-  realmWorldCharacterGet(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().realmWorldCharacterGet(input);
-  }
-
-  realmWorldCharacterCreate(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().realmWorldCharacterCreate(input);
-  }
-
-  realmWorldCharacterReplace(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().realmWorldCharacterReplace(input);
-  }
-
-  realmWorldEntityList(input: NimiElectronLocalAppRecord): Promise<readonly NimiElectronLocalAppRecord[]> {
-    return this.resolve().realmWorldEntityList(input);
-  }
-
-  realmWorldEntityGet(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().realmWorldEntityGet(input);
-  }
-
-  realmWorldEntityCreate(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().realmWorldEntityCreate(input);
-  }
-
-  realmWorldRelationshipList(input: NimiElectronLocalAppRecord): Promise<readonly NimiElectronLocalAppRecord[]> {
-    return this.resolve().realmWorldRelationshipList(input);
-  }
-
-  realmWorldRelationshipGet(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().realmWorldRelationshipGet(input);
-  }
-
-  realmPersonaCharacterListOwned(input: NimiElectronLocalAppRecord): Promise<readonly NimiElectronLocalAppRecord[]> {
-    return this.resolve().realmPersonaCharacterListOwned(input);
-  }
-
-  realmPersonaCharacterGetOwned(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().realmPersonaCharacterGetOwned(input);
-  }
-
-  realmPersonaCharacterCreate(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().realmPersonaCharacterCreate(input);
-  }
-
-  realmPersonaCharacterReplace(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().realmPersonaCharacterReplace(input);
-  }
-
-  realmPersonaCharacterDelete(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().realmPersonaCharacterDelete(input);
-  }
-
-  characterSourceList(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().characterSourceList(input); }
-
-  characterSourceConnect(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().characterSourceConnect(input); }
-
-  agentIntroductionGet(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().agentIntroductionGet(input);
-  }
-
-  agentReferenceList(): Promise<readonly NimiElectronLocalAppRecord[]> {
-    return this.resolve().agentReferenceList();
-  }
-  avatarHostTargetResolve(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().avatarHostTargetResolve(input);
-  }
-  storageReadJson(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().storageReadJson(input);
-  }
-
-  storageWriteJson(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().storageWriteJson(input);
-  }
-
-  storageRemoveJson(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().storageRemoveJson(input);
-  }
-
-  assetStat(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().assetStat(input); }
-  assetList(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().assetList(input); }
-  assetWriteOpen(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().assetWriteOpen(input); }
-  assetWriteChunk(input: Readonly<Record<string, unknown>>): Promise<NimiElectronLocalAppRecord> { return this.resolve().assetWriteChunk(input); }
-  assetWriteCommit(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().assetWriteCommit(input); }
-  assetWriteAbort(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().assetWriteAbort(input); }
-  assetReadOpen(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().assetReadOpen(input); }
-  assetReadNext(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppAssetReadNext> { return this.resolve().assetReadNext(input); }
-  assetReadClose(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().assetReadClose(input); }
-  assetRemove(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().assetRemove(input); }
-  assetMove(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().assetMove(input); }
-  assetReveal(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().assetReveal(input); }
-  assetAdopt(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().assetAdopt(input); }
-
-  agentWorkReferenceList(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentWorkReferenceList(input); }
-  agentWorkStart(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentWorkStart(input); }
-  agentWorkGet(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentWorkGet(input); }
-  agentWorkStatus(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentWorkStatus(input); }
-  agentWorkToolCallsList(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentWorkToolCallsList(input); }
-  agentWorkToolResultSubmit(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentWorkToolResultSubmit(input); }
-  agentWorkCancel(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentWorkCancel(input); }
-  agentWorkSubscribe(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentWorkSubscribe(input); }
-  integrationListCatalog(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationListCatalog(input); }
-  integrationListConnections(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationListConnections(input); }
-  integrationInvoke(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationInvoke(input); }
-  integrationGetCall(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationGetCall(input); }
-  integrationListCalls(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationListCalls(input); }
-  integrationCancelCall(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationCancelCall(input); }
-  integrationRegisterProvider(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationRegisterProvider(input); }
-  integrationUnregisterProvider(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationUnregisterProvider(input); }
-  integrationPollProvider(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationPollProvider(input); }
-  integrationCompleteProvider(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationCompleteProvider(input); }
-  integrationGetManagement(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationGetManagement(input); }
-  integrationPutConnection(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationPutConnection(input); }
-  integrationRemoveConnection(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationRemoveConnection(input); }
-  integrationSetPermission(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationSetPermission(input); }
-  integrationStartConnectionSetup(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationStartConnectionSetup(input); }
-  integrationGetConnectionSetup(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationGetConnectionSetup(input); }
-  integrationSubmitConnectionSetup(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationSubmitConnectionSetup(input); }
-  integrationCancelConnectionSetup(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().integrationCancelConnectionSetup(input); }
-  conversationOpen(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().conversationOpen(input);
-  }
-
-  conversationSendTurn(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().conversationSendTurn(input);
-  }
-
-  conversationAttachmentUpload(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().conversationAttachmentUpload(input);
-  }
-
-  conversationArtifactRead(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().conversationArtifactRead(input);
-  }
-
-  conversationVoiceTranscribe(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().conversationVoiceTranscribe(input);
-  }
-
-  conversationVoiceRender(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().conversationVoiceRender(input);
-  }
-
-  conversationInterruptTurn(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().conversationInterruptTurn(input);
-  }
-
-  conversationSubscribe(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().conversationSubscribe(input);
-  }
-
-  conversationStreamNext(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().conversationStreamNext(input);
-  }
-
-  conversationStreamClose(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().conversationStreamClose(input);
-  }
-
-  conversationSnapshot(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().conversationSnapshot(input);
-  }
-
-  conversationMessageRead(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().conversationMessageRead(input);
-  }
-
-  embodimentSnapshot(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().embodimentSnapshot(input);
-  }
-
-  embodimentSubscribe(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().embodimentSubscribe(input);
-  }
-
-  activityPut(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().activityPut(input);
-  }
-
-  activityList(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().activityList(input);
-  }
-
-  activitySubscribe(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().activitySubscribe(input);
-  }
-
-  activityMarkRead(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().activityMarkRead(input);
-  }
-
-  activityOpen(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().activityOpen(input);
-  }
-
-  activityOpenDeliveriesSubscribe(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().activityOpenDeliveriesSubscribe(input);
-  }
-
-  activityOpenDeliveryComplete(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().activityOpenDeliveryComplete(input);
-  }
-
-  activityStreamNext(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().activityStreamNext(input);
-  }
-
-  activityStreamClose(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().activityStreamClose(input);
-  }
-
-  realmChatList(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().realmChatList(input); }
-  realmRealtimeOpen(): Promise<NimiElectronLocalAppRecord> { return this.resolve().realmRealtimeOpen(); }
-  realmRealtimeSubscribe(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().realmRealtimeSubscribe(input); }
-  realmRealtimeAck(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().realmRealtimeAck(input); }
-  realmRealtimeSubscriptionClose(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().realmRealtimeSubscriptionClose(input); }
-  realmRealtimeChannelClose(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().realmRealtimeChannelClose(input); }
-
-  aiRealtimeOpen(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().aiRealtimeOpen(input); }
-  videoSessionOpen(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().videoSessionOpen(input); }
-  videoSessionSubmit(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().videoSessionSubmit(input); }
-  videoSessionRead(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().videoSessionRead(input); }
-  videoSessionClose(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().videoSessionClose(input); }
-  aiRealtimeAppendInput(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().aiRealtimeAppendInput(input); }
-  aiRealtimeSubmitOwnerControl(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().aiRealtimeSubmitOwnerControl(input); }
-  aiRealtimeSubscribe(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().aiRealtimeSubscribe(input); }
-  aiRealtimeInterruptOutput(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().aiRealtimeInterruptOutput(input); }
-  aiRealtimeClose(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().aiRealtimeClose(input); }
-  agentRealtimeOpen(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentRealtimeOpen(input); }
-  agentRealtimeAppendInput(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentRealtimeAppendInput(input); }
-  agentRealtimeSubscribe(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentRealtimeSubscribe(input); }
-  agentRealtimeStatus(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentRealtimeStatus(input); }
-  agentRealtimeInterruptOutput(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentRealtimeInterruptOutput(input); }
-  agentRealtimeClose(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentRealtimeClose(input); }
-  realtimeStreamNext(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().realtimeStreamNext(input); }
-  realtimeStreamClose(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().realtimeStreamClose(input); }
-
-  sharedAgentAIConfigGet(): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().sharedAgentAIConfigGet();
-  }
-
-  sharedAgentAIConfigOverwrite(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().sharedAgentAIConfigOverwrite(input);
-  }
-
-  sharedAgentAIConfigLocalOptions(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().sharedAgentAIConfigLocalOptions(input);
-  }
-
-  agentManagerSnapshot(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().agentManagerSnapshot(input);
-  }
-  agentUtopiaSnapshot(): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().agentUtopiaSnapshot();
-  }
-  agentUtopiaUpdate(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().agentUtopiaUpdate(input);
-  }
-
-  agentAutonomySnapshot(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().agentAutonomySnapshot(input);
-  }
-
-  agentUpdateAutonomy(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().agentUpdateAutonomy(input);
-  }
-
-  conversationFollowUpCancel(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {return this.resolve().conversationFollowUpCancel(input);}
-
-  agentUpdateConversationContext(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().agentUpdateConversationContext(input);
-  }
-
-  agentPresentationSnapshot(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().agentPresentationSnapshot(input);
-  }
-
-  agentPresentationReadAsset(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().agentPresentationReadAsset(input);
-  }
-
-  agentCommitPresentation(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    return this.resolve().agentCommitPresentation(input);
-  }
-  agentMemoryInspect(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentMemoryInspect(input); }
-  agentMemoryCorrect(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentMemoryCorrect(input); }
-  agentMemoryForget(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentMemoryForget(input); }
-  agentMemorySwitch(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentMemorySwitch(input); }
-  agentMemoryDelete(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> { return this.resolve().agentMemoryDelete(input); }
-  agentSessionUnary(input: { readonly methodId: string; readonly requestBytes: Uint8Array; readonly timeoutMs?: number }): Promise<Uint8Array> { return this.resolve().agentSessionUnary(input); }
-  agentSessionStreamOpen(input: { readonly methodId: string; readonly requestBytes: Uint8Array; readonly timeoutMs?: number }): Promise<{ readonly streamId: string }> { return this.resolve().agentSessionStreamOpen(input); }
-  agentSessionStreamNext(input: { readonly streamId: string }): Promise<{ readonly completed: true } | { readonly completed: false; readonly chunk: Uint8Array }> { return this.resolve().agentSessionStreamNext(input); }
-  agentSessionStreamClose(input: { readonly streamId: string }): Promise<{ readonly closed: boolean }> { return this.resolve().agentSessionStreamClose(input); }
-
-}
-
 export function createNimiElectronLocalAppHost(
   onSessionChange: () => void = () => undefined,
   onSessionReady: () => void = () => undefined,
   lifetime?: AbortSignal,
 ): NimiElectronLocalAppHost {
-  return new LazyElectronLocalAppHost(onSessionChange, onSessionReady, lifetime);
+  let host: ElectronLocalAppHost | undefined;
+  const resolve = (): ElectronLocalAppHost => {
+    host ??= new ElectronLocalAppHost(
+      loadPlatformBinding(),
+      onSessionChange,
+      () => { notifySessionReady(proxy); onSessionReady(); },
+      undefined,
+      lifetime,
+    );
+    return host;
+  };
+  const proto = ElectronLocalAppHost.prototype as unknown as Record<string, unknown>;
+  const proxy: NimiElectronLocalAppHost = new Proxy({} as NimiElectronLocalAppHost, {
+    get(_target, prop) {
+      if (typeof prop !== 'string' || prop === 'constructor' || typeof proto[prop] !== 'function') {
+        return undefined;
+      }
+      return (...args: unknown[]) => {
+        const target = resolve() as unknown as Record<string, (...params: unknown[]) => unknown>;
+        return target[prop]!(...args);
+      };
+    },
+  });
+  return proxy;
 }
 
 /**
@@ -2465,91 +2078,43 @@ function rejectPortableAppAIConfigProjection(value: unknown): void {
   }
 }
 
+function projectUntrusted<T>(project: () => T): NimiElectronLocalAppRecord {
+  try {
+    return project() as unknown as NimiElectronLocalAppRecord;
+  } catch {
+    throw untrustedRuntimeError();
+  }
+}
+
+function decodeNativeScenarioJob(value: unknown): unknown {
+  if (!isPlainRecord(value) || !Array.isArray(value.artifacts) || value.artifacts.length > 16) return value;
+  const artifacts = value.artifacts.map((entry) => {
+    if (!isPlainRecord(entry)) throw untrustedRuntimeError();
+    return { ...entry, bytes: decodeNativeBytes(entry.bytes, 32 * 1024 * 1024) };
+  });
+  return { ...value, artifacts };
+}
+
+function decodeNativeJobEnvelope(value: unknown): unknown {
+  if (!isPlainRecord(value) || !Object.hasOwn(value, 'job')) return value;
+  return { ...value, job: decodeNativeScenarioJob(value.job) };
+}
+
 async function invokeTextCandidate(
   call: () => Promise<NativeLocalAppOutcome>,
 ): Promise<NimiElectronLocalAppRecord> {
   const value = await invoke(call);
-  if (!isPlainRecord(value)
-    || !hasExactKeys(value, ['text', 'finishReason', 'traceId'])
-    || typeof value.text !== 'string'
-    || !value.text.trim()
-    || Buffer.byteLength(value.text, 'utf8') > 256 * 1024
-    || (value.finishReason !== 'stop'
-      && value.finishReason !== 'length'
-      && value.finishReason !== 'content-filter')) {
-    throw untrustedRuntimeError();
-  }
-  const traceId = exactText(value.traceId);
-  return Object.freeze({ text: value.text, finishReason: value.finishReason, traceId });
+  return projectUntrusted(() => projectNimiLocalAppTextCandidateResult(value));
 }
 
+// @nimi-authority: rule.nimi.runtime.ai-provider.text-decision
+// @nimi-authority: rule.nimi.runtime.ai-provider.local-app-text-behaviors
 async function invokeScenarioExecute(
   call: () => Promise<NativeLocalAppOutcome>,
   decide?: NimiLocalAppTextDecideShellSpec,
 ): Promise<NimiElectronLocalAppRecord> {
   const value = await invoke(call);
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['output', 'traceId']) || !isPlainRecord(value.output)) {
-    throw untrustedRuntimeError();
-  }
-  const traceId = boundedExactText(value.traceId, 512, false);
-  const output = value.output;
-  if ((output.type === 'text-decide') !== Boolean(decide)) throw untrustedRuntimeError();
-  if (decide) {
-    // @nimi-authority: rule.nimi.runtime.ai-provider.text-decision
-    let decision: unknown;
-    try {
-      decision = validateNimiLocalAppTextDecideOutput(output, decide);
-    } catch {
-      throw untrustedRuntimeError();
-    }
-    return Object.freeze({ output: decision as NimiElectronLocalAppJson, traceId });
-  }
-  if (output.type === 'text-generate') {
-    if (!hasExactKeys(output, ['type', 'items', 'finishReason', ...(output.usage !== undefined ? ['usage'] : [])]) || !Array.isArray(output.items)
-      || output.items.length === 0 || !['stop', 'length', 'tool-calls', 'content-filter'].includes(String(output.finishReason))) throw untrustedRuntimeError();
-    const ids = new Set<string>();
-    const items = output.items.map((item) => {
-      if (!isPlainRecord(item)) throw untrustedRuntimeError();
-      if ((item.type === 'text' || item.type === 'reasoning-summary') && hasExactKeys(item, ['type', 'text'])) {
-        return Object.freeze({ type: item.type, text: boundedUtf8Content(item.text, 256 * 1024) });
-      }
-      if (item.type === 'reasoning-continuity' && hasExactKeys(item, ['type', 'carrier'])) {
-        return Object.freeze({ type: 'reasoning-continuity', carrier: validateTextContinuity(item.carrier) });
-      }
-      if (item.type !== 'tool-call' || !hasExactKeys(item, ['type', 'toolCall'])) throw untrustedRuntimeError();
-      const toolCall = validateTextToolCall(item.toolCall);
-      if (ids.has(String(toolCall.id))) throw untrustedRuntimeError();
-      ids.add(String(toolCall.id));
-      return Object.freeze({ type: 'tool-call', toolCall });
-    });
-    if (!items.some((item) => item.type === 'text' || item.type === 'tool-call') || (output.finishReason === 'tool-calls' && ids.size === 0)) throw untrustedRuntimeError();
-    return Object.freeze({ output: Object.freeze({ type: 'text-generate', items: Object.freeze(items), finishReason: String(output.finishReason), ...(output.usage === undefined ? {} : { usage: validateTokenUsage(output.usage) }) }), traceId });
-  }
-  if (output.type === 'text-rerank') {
-    try { return Object.freeze({ output: parseNimiAppRerankOutput(output), traceId }); } catch { throw untrustedRuntimeError(); }
-  }
-  if (output.type === 'text-embed') {
-    if (!hasExactKeys(output, ['type', 'vectors', 'spaceId', ...(output.usage !== undefined ? ['usage'] : [])]) || !Array.isArray(output.vectors)
-      || output.vectors.length === 0 || output.vectors.length > 16) throw untrustedRuntimeError();
-    const spaceId = boundedExactText(output.spaceId, 128, false);
-    const vectors = output.vectors.map((vector) => {
-      if (!Array.isArray(vector) || vector.length === 0 || vector.length > 8192
-        || vector.some((entry) => typeof entry !== 'number' || !Number.isFinite(entry))) {
-        throw untrustedRuntimeError();
-      }
-      return Object.freeze([...vector]);
-    });
-    const usage = output.usage === undefined ? undefined : validateTokenUsage(output.usage);
-    return Object.freeze({ output: Object.freeze({ type: 'text-embed', vectors: Object.freeze(vectors), spaceId, ...(usage ? { usage } : {}) }), traceId });
-  }
-  if (output.type === 'image-generate') {
-    if (!hasExactKeys(output, ['type', 'artifacts']) || !Array.isArray(output.artifacts)) throw untrustedRuntimeError();
-    return Object.freeze({
-      output: Object.freeze({ type: 'image-generate', artifacts: validateScenarioArtifacts(output.artifacts) }),
-      traceId,
-    });
-  }
-  throw untrustedRuntimeError();
+  return projectUntrusted(() => projectNimiLocalAppScenarioExecuteResult(value, decide ? { decide } : undefined));
 }
 
 const MAX_SCENARIO_EXECUTE_TIMEOUT_MS = 120_000;
@@ -2595,69 +2160,35 @@ function scenarioExecuteCanceledError(): NimiElectronLocalAppHostError {
   return new NimiElectronLocalAppHostError('canceled', false);
 }
 
+// @nimi-authority: rule.nimi.sdks.feature-clients.r102
 async function invokeScenarioJobSubmit(
   call: () => Promise<NativeLocalAppOutcome>,
 ): Promise<NimiElectronLocalAppRecord> {
   const value = await invoke(call);
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['job'])) throw untrustedRuntimeError();
-  return Object.freeze({ job: validateScenarioJob(value.job) });
+  return projectUntrusted(() => projectNimiLocalAppScenarioJobSubmitResult(decodeNativeJobEnvelope(value)));
 }
 
 async function invokeScenarioJobGet(
   call: () => Promise<NativeLocalAppOutcome>,
 ): Promise<NimiElectronLocalAppRecord> {
   const value = await invoke(call);
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['job', 'asset', 'voiceReference', ...(Object.hasOwn(value, 'visionLocate') ? ['visionLocate'] : []), ...(Object.hasOwn(value, 'documentLayout') ? ['documentLayout'] : []), ...(Object.hasOwn(value, 'documentOcr') ? ['documentOcr'] : []), ...(Object.hasOwn(value, 'observationIssue') ? ['observationIssue'] : [])])) {
-    throw untrustedRuntimeError();
-  }
-  const job = validateScenarioJob(value.job);
-  const observationIssue = value.observationIssue === undefined ? undefined : validateJobObservationIssue(value.observationIssue);
-  const documentLayout = value.documentLayout === undefined ? undefined : parseNimiDocumentLayout(value.documentLayout);
-  const documentOcr = value.documentOcr === undefined ? undefined : parseNimiDocumentOcr(value.documentOcr);
-  if ((job.status === 'completed' && job.scenarioType === 'document-layout') !== Boolean(documentLayout) ||
-      (job.status === 'completed' && job.scenarioType === 'document-ocr') !== Boolean(documentOcr) ||
-      ((documentLayout || documentOcr) && (job.artifacts as readonly unknown[]).length)) throw untrustedRuntimeError();
-  const visionLocate = value.visionLocate === undefined ? undefined : validateVisionLocateResult(value.visionLocate);
-  if ((job.scenarioType === 'vision-locate' && job.status === 'completed') !== Boolean(visionLocate) || (visionLocate && (job.artifacts as readonly unknown[]).length !== 0)) throw untrustedRuntimeError();
-  const asset = value.asset === null ? null : validateVoiceAsset(value.asset);
-  const voiceReference = value.voiceReference === null
-    ? null
-    : validateVoiceAssetReference(value.voiceReference);
-  if ((asset === null) !== (voiceReference === null)
-    || (asset !== null && (asset.status !== 'active' || voiceReference?.voiceAssetId !== asset.voiceAssetId))
-    || ((job.scenarioType === 'voice-create' && job.status === 'completed') !== (asset !== null))) {
-    throw untrustedRuntimeError();
-  }
-  return Object.freeze({
-    job,
-    ...(observationIssue ? { observationIssue } : {}),
-    asset,
-    voiceReference,
-    ...(documentLayout ? { documentLayout } : {}),
-    ...(documentOcr ? { documentOcr } : {}),
-    ...(visionLocate ? { visionLocate } : {}),
-  });
+  return projectUntrusted(() => projectNimiLocalAppScenarioJobGetResult(decodeNativeJobEnvelope(value)));
 }
 
 async function invokeScenarioJobEnvelope(
   call: () => Promise<NativeLocalAppOutcome>,
 ): Promise<NimiElectronLocalAppRecord> {
   const value = await invoke(call);
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['job'])) throw untrustedRuntimeError();
-  return Object.freeze({ job: validateScenarioJob(value.job) });
+  return projectUntrusted(() => projectNimiLocalAppScenarioJobEnvelope(decodeNativeJobEnvelope(value)));
 }
 
 async function invokeArtifactRead(
   call: () => Promise<NativeLocalAppOutcome>,
 ): Promise<NimiElectronLocalAppRecord> {
   const value = await invoke(call);
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['bytes', 'mimeType', 'sizeBytes'])) {
-    throw untrustedRuntimeError();
-  }
+  if (!isPlainRecord(value)) throw untrustedRuntimeError();
   const bytes = decodeNativeBytes(value.bytes, 32 * 1024 * 1024);
-  const sizeBytes = boundedInteger(value.sizeBytes, 0, 32 * 1024 * 1024);
-  if (sizeBytes !== bytes.byteLength) throw untrustedRuntimeError();
-  return Object.freeze({ bytes, mimeType: boundedMime(value.mimeType), sizeBytes });
+  return projectUntrusted(() => projectNimiLocalAppArtifactReadResult({ ...value, bytes }));
 }
 
 async function invokeArtifactUpload(
@@ -2706,15 +2237,7 @@ async function invokeVoiceAssetsList(
   call: () => Promise<NativeLocalAppOutcome>,
 ): Promise<NimiElectronLocalAppRecord> {
   const value = await invoke(call);
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['assets', 'nextPageToken'])
-    || !Array.isArray(value.assets) || value.assets.length > 200
-    || typeof value.nextPageToken !== 'string' || !/^[0-9]{0,10}$/u.test(value.nextPageToken)) {
-    throw untrustedRuntimeError();
-  }
-  return Object.freeze({
-    assets: Object.freeze(value.assets.map(validateVoiceAsset)),
-    nextPageToken: value.nextPageToken,
-  });
+  return projectUntrusted(() => projectNimiLocalAppVoiceAssetsListResult(value));
 }
 
 async function invokeScenarioStreamNext(
@@ -2731,308 +2254,12 @@ async function invokeScenarioStreamNext(
   return Object.freeze({ completed: false, event: validateEvent(value.event) });
 }
 
-function validateScenarioJob(value: unknown): NimiElectronLocalAppRecord {
-  if (!isPlainRecord(value) || !hasExactKeys(value, [
-    ...(Object.hasOwn(value, 'submissionOutcome') ? ['submissionOutcome'] : []),
-    ...(Object.hasOwn(value, 'stopOutcome') ? ['stopOutcome'] : []),
-    ...(Object.hasOwn(value, 'recoveryExpiresAt') ? ['recoveryExpiresAt'] : []),
-    'jobId', 'scenarioType', 'status', 'progressPercent', 'progressCurrentStep',
-    'progressTotalSteps', 'reasonCode', 'reasonDetail', 'artifacts', 'traceId',
-    'createdAt', 'updatedAt', 'transcriptionText',
-    ...(Object.hasOwn(value, 'transcription') ? ['transcription'] : []),
-    ...(Object.hasOwn(value, 'speakerEmbedding') ? ['speakerEmbedding'] : []),
-    ...(Object.hasOwn(value, 'handLandmarks') ? ['handLandmarks'] : []),
-    ...(Object.hasOwn(value, 'textAnnotation') ? ['textAnnotation'] : []),
-    ...(Object.hasOwn(value, 'audioSeparation') ? ['audioSeparation'] : []),
-    ...(Object.hasOwn(value, 'musicGeneration') ? ['musicGeneration'] : []),
-    ...(Object.hasOwn(value, 'musicTranscription') ? ['musicTranscription'] : []),
-    ...(Object.hasOwn(value, 'voiceConversion') ? ['voiceConversion'] : []),
-    ...(Object.hasOwn(value, 'interruption') ? ['interruption'] : []),
-    ...(Object.hasOwn(value, 'videoFaceSwapSummary') ? ['videoFaceSwapSummary'] : []),
-  ])) throw untrustedRuntimeError();
-  const scenarioTypes = [
-    'image-upscale',
-    'video-upscale',
-    'video-face-swap',
-    'image-face-swap',
-    'document-layout',
-    'document-ocr',
-    'vision-hand-landmarks',
-    'image-normal-map',
-    'vision-locate',
-    'image-generate',
-    'video-generate',
-    'speech-synthesize',
-    'speech-transcribe', 'text-annotate', 'audio-speaker-embed', 'audio-separate',
-    'voice-create',
-    'music-generate', 'music-transcribe', 'audio-voice-convert',
-    'sound-effect-generate',
-    'world-generate',
-  ];
-  const statuses = ['submitted', 'queued', 'running', 'completed', 'failed', 'canceled', 'timeout'];
-  if (!scenarioTypes.includes(String(value.scenarioType)) || !statuses.includes(String(value.status))) {
-    throw untrustedRuntimeError();
-  }
-  const progressPercent = boundedInteger(value.progressPercent, 0, 100);
-  const progressCurrentStep = boundedInteger(value.progressCurrentStep, 0, Number.MAX_SAFE_INTEGER);
-  const progressTotalSteps = boundedInteger(value.progressTotalSteps, 0, Number.MAX_SAFE_INTEGER);
-  if (progressCurrentStep > progressTotalSteps) throw untrustedRuntimeError();
-  if ((value.videoFaceSwapSummary !== undefined) !== (value.scenarioType === 'video-face-swap' && value.status === 'completed')) throw untrustedRuntimeError();
-  const videoFaceSwapSummary = value.videoFaceSwapSummary === undefined ? undefined : validateVideoFaceSwapSummary(value.videoFaceSwapSummary);
-  const interruption = value.interruption;
-  if ((interruption !== undefined) !== (value.reasonCode === 'ai-execution-interrupted') || (interruption !== undefined && value.status !== 'failed')) throw untrustedRuntimeError();
-  if (interruption !== undefined && (!isPlainRecord(interruption) || !hasExactKeys(interruption, ['cause', 'resubmitDisposition']) || interruption.cause !== 'runtime-restart' || (interruption.resubmitDisposition !== 'caller-may-resubmit' && interruption.resubmitDisposition !== 'outcome-uncertain'))) throw untrustedRuntimeError();
-  const transcription = value.transcription === undefined ? undefined : validateNimiLocalAppSpeechTranscript(value.transcription);
-  if (transcription && (value.scenarioType !== 'speech-transcribe' || value.status !== 'completed' || transcription.text !== value.transcriptionText)) throw untrustedRuntimeError();
-  const artifacts = validateScenarioArtifacts(value.artifacts);
-  const handJob = value.scenarioType === 'vision-hand-landmarks';
-  if (Object.hasOwn(value, 'handLandmarks') !== (handJob && value.status === 'completed')
-    || (handJob && artifacts.length !== 0)) throw untrustedRuntimeError();
-  let handLandmarks;
-  if (handJob && value.status === 'completed') {
-    try { handLandmarks = validateNimiLocalAppHandLandmarks(value.handLandmarks); }
-    catch { throw untrustedRuntimeError(); }
-  }
-  if (value.scenarioType === 'image-normal-map') {
-    if (value.status === 'completed') {
-      const [png] = artifacts;
-      if (artifacts.length !== 1 || png?.mimeType !== 'image/png' || !png.width || !png.height || !png.sizeBytes) throw untrustedRuntimeError();
-    } else if (artifacts.length !== 0) throw untrustedRuntimeError();
-  }
-  if ((value.speakerEmbedding !== undefined) !== (value.scenarioType === 'audio-speaker-embed' && value.status === 'completed')) throw untrustedRuntimeError();
-  if (value.scenarioType === 'audio-speaker-embed' && artifacts.length !== 0) throw untrustedRuntimeError();
-  const speakerEmbedding = value.speakerEmbedding === undefined ? undefined : validateNimiLocalAppSpeakerEmbedding(value.speakerEmbedding);
-  if ((value.audioSeparation !== undefined) !== (value.scenarioType === 'audio-separate' && value.status === 'completed')) throw untrustedRuntimeError();
-  if ((value.textAnnotation !== undefined) !== (value.scenarioType === 'text-annotate' && value.status === 'completed')) throw untrustedRuntimeError();
-  const textAnnotation = value.textAnnotation === undefined ? undefined : validateNimiLocalAppTextAnnotationResult(value.textAnnotation);
-  const audioSeparation = value.audioSeparation === undefined ? undefined : validateNimiLocalAppAudioSeparation(value.audioSeparation, artifacts);
-  if ((value.musicGeneration !== undefined) !== (value.scenarioType === 'music-generate' && value.status === 'completed')) throw untrustedRuntimeError();
-  if ((value.musicTranscription !== undefined) !== (value.scenarioType === 'music-transcribe' && value.status === 'completed')) throw untrustedRuntimeError();
-  const musicTranscription = value.musicTranscription === undefined ? undefined : validateNimiLocalAppMusicTranscription(value.musicTranscription, artifacts);
-  if ((value.voiceConversion !== undefined) !== (value.scenarioType === 'audio-voice-convert' && value.status === 'completed')) throw untrustedRuntimeError();
-  const voiceConversion = value.voiceConversion === undefined ? undefined : validateNimiLocalAppVoiceConversion(value.voiceConversion, artifacts);
-  const musicGeneration = value.musicGeneration === undefined ? undefined : validateNimiLocalAppMusicGeneration(value.musicGeneration, artifacts);
-  const recoveryExpiresAt = value.recoveryExpiresAt === undefined ? undefined : validateTimestamp(value.recoveryExpiresAt);
-  if (value.recoveryExpiresAt !== undefined && (!recoveryExpiresAt || !['music-generate', 'music-transcribe', 'audio-voice-convert', 'voice-create'].includes(String(value.scenarioType)) || !['completed', 'failed', 'canceled', 'timeout'].includes(String(value.status)))) throw untrustedRuntimeError();
-  const facts = validateJobFacts(value);
-  return Object.freeze({
-    ...facts,
-    ...(recoveryExpiresAt ? { recoveryExpiresAt } : {}),
-    ...(textAnnotation ? { textAnnotation } : {}),
-    ...(audioSeparation ? { audioSeparation } : {}),
-    ...(musicGeneration ? { musicGeneration } : {}),
-    ...(musicTranscription ? { musicTranscription } : {}),
-    ...(voiceConversion ? { voiceConversion } : {}),
-    ...(transcription ? { transcription } : {}),
-    ...(speakerEmbedding ? { speakerEmbedding } : {}),
-    ...(handLandmarks ? { handLandmarks } : {}),
-    ...(videoFaceSwapSummary ? { videoFaceSwapSummary } : {}),
-    ...(interruption !== undefined ? { interruption: Object.freeze({ ...(interruption as Record<string, unknown>) }) } : {}),
-    jobId: boundedExactText(value.jobId, 128, false),
-    scenarioType: value.scenarioType,
-    status: value.status,
-    progressPercent,
-    progressCurrentStep,
-    progressTotalSteps,
-    reasonCode: boundedExactText(value.reasonCode, 128, true),
-    reasonDetail: boundedExactText(value.reasonDetail, 1024, true),
-    artifacts,
-    traceId: boundedExactText(value.traceId, 512, true),
-    createdAt: validateTimestamp(value.createdAt),
-    updatedAt: validateTimestamp(value.updatedAt),
-    transcriptionText: boundedUtf8Content(value.transcriptionText, 1 << 20, true),
-  }) as NimiElectronLocalAppRecord;
-}
-
-function validateVideoFaceSwapSummary(value: unknown): NimiElectronLocalAppRecord {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['totalFrames', 'transformedFrames', 'preservedFrames', 'durationUs', 'frameRate', 'audioPreserved'])) throw untrustedRuntimeError();
-  const totalFrames = boundedInteger(value.totalFrames, 1, 9000);
-  const transformedFrames = boundedInteger(value.transformedFrames, 0, totalFrames);
-  const preservedFrames = boundedInteger(value.preservedFrames, 0, totalFrames);
-  const frameRate = boundedInteger(value.frameRate, 24, 30);
-  if (transformedFrames + preservedFrames !== totalFrames || ![24, 25, 30].includes(frameRate) || typeof value.audioPreserved !== 'boolean') throw untrustedRuntimeError();
-  return Object.freeze({ totalFrames, transformedFrames, preservedFrames, frameRate, durationUs: boundedInteger(value.durationUs, 1, 300000000), audioPreserved: value.audioPreserved });
-}
-
-function validateVisionLocateResult(value: unknown): NimiElectronLocalAppRecord {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['imageArtifactId', 'width', 'height', 'locations']) || !Array.isArray(value.locations)) throw untrustedRuntimeError();
-  const locations = value.locations.map(entry => {
-    if (!isPlainRecord(entry)) throw untrustedRuntimeError();
-    const axes = entry.type === 'box' ? ['x1','y1','x2','y2'] : entry.type === 'point' ? ['x','y'] : [];
-    if (!axes.length || !hasExactKeys(entry, ['type', ...axes, ...(Object.hasOwn(entry, 'label') ? ['label'] : [])])) throw untrustedRuntimeError();
-    for (const axis of axes) if (typeof entry[axis] !== 'number' || !Number.isFinite(entry[axis]) || (entry[axis] as number) < 0 || (entry[axis] as number) > 1) throw untrustedRuntimeError();
-    if (entry.type === 'box' && !((entry.x1 as number) < (entry.x2 as number) && (entry.y1 as number) < (entry.y2 as number))) throw untrustedRuntimeError();
-    if (Object.hasOwn(entry, 'label') && typeof entry.label !== 'string') throw untrustedRuntimeError();
-    return Object.freeze({ ...entry });
-  });
-  return Object.freeze({ imageArtifactId: boundedExactText(value.imageArtifactId, 128, false), width: boundedInteger(value.width, 1, 4294967295), height: boundedInteger(value.height, 1, 4294967295), locations: Object.freeze(locations) }) as NimiElectronLocalAppRecord;
-}
-
-function validateScenarioArtifacts(value: unknown): readonly NimiElectronLocalAppRecord[] {
-  if (!Array.isArray(value) || value.length > 16) throw untrustedRuntimeError();
-  return Object.freeze(value.map((entry) => {
-    if (!isPlainRecord(entry)) throw untrustedRuntimeError();
-    const hasSeed = Object.hasOwn(entry, 'seed');
-    const hasAlignment = Object.hasOwn(entry, 'speechAlignment');
-    if (!hasExactKeys(entry, [
-      'artifactId', 'mimeType', 'bytes', 'sizeBytes', 'sha256', 'durationMs',
-      'width', 'height', 'sampleRateHz', 'channels', ...(Object.hasOwn(entry, 'frameCount') ? ['frameCount'] : []), ...(hasSeed ? ['seed'] : []), ...(hasAlignment ? ['speechAlignment'] : []),
-    ])) throw untrustedRuntimeError();
-    const bytes = decodeNativeBytes(entry.bytes, 32 * 1024 * 1024);
-    const sizeBytes = boundedInteger(entry.sizeBytes, 0, Number.MAX_SAFE_INTEGER);
-    if (bytes.byteLength > 0 && sizeBytes !== bytes.byteLength) throw untrustedRuntimeError();
-    const mimeType = boundedMime(entry.mimeType);
-    const seed = hasSeed ? boundedInteger(entry.seed, 0, 2_147_483_647) : undefined;
-    if (hasSeed && !mimeType.startsWith('image/')) throw untrustedRuntimeError();
-    if (hasAlignment && !mimeType.startsWith('audio/')) throw untrustedRuntimeError();
-    let speechAlignment;
-    if (hasAlignment) {
-      try { speechAlignment = validateNimiLocalAppSpeechAlignment(entry.speechAlignment); } catch { throw untrustedRuntimeError(); }
-    }
-    const frameCount = entry.frameCount === undefined ? undefined : boundedInteger(entry.frameCount, 1, Number.MAX_SAFE_INTEGER);
-    if (frameCount !== undefined && (!mimeType.startsWith('audio/') || !(Number(entry.sampleRateHz) > 0) || !(Number(entry.channels) > 0))) throw untrustedRuntimeError();
-    return Object.freeze({
-      artifactId: boundedExactText(entry.artifactId, 128, false),
-      mimeType,
-      bytes,
-      sizeBytes,
-      sha256: boundedExactText(entry.sha256, 128, true),
-      durationMs: boundedInteger(entry.durationMs, 0, Number.MAX_SAFE_INTEGER),
-      width: boundedInteger(entry.width, 0, Number.MAX_SAFE_INTEGER),
-      height: boundedInteger(entry.height, 0, Number.MAX_SAFE_INTEGER),
-      sampleRateHz: boundedInteger(entry.sampleRateHz, 0, Number.MAX_SAFE_INTEGER),
-      channels: boundedInteger(entry.channels, 0, Number.MAX_SAFE_INTEGER),
-      ...(frameCount !== undefined ? { frameCount } : {}),
-      ...(seed !== undefined ? { seed } : {}),
-      ...(speechAlignment ? { speechAlignment } : {}),
-    }) as NimiElectronLocalAppRecord;
-  }));
-}
-
-function validateVoiceAsset(value: unknown): NimiElectronLocalAppRecord {
-  if (!isPlainRecord(value) || !hasExactKeys(value, [
-    'voiceAssetId', 'creationSource', 'status', 'createdAt', 'updatedAt', 'expiresAt',
-  ]) || (value.creationSource !== 'reference-audio' && value.creationSource !== 'text-description')
-    || !['active', 'expired', 'deleted', 'failed'].includes(String(value.status))) {
-    throw untrustedRuntimeError();
-  }
-  return Object.freeze({
-    voiceAssetId: boundedExactText(value.voiceAssetId, 128, false),
-    creationSource: value.creationSource,
-    status: value.status,
-    createdAt: validateTimestamp(value.createdAt),
-    updatedAt: validateTimestamp(value.updatedAt),
-    expiresAt: validateTimestamp(value.expiresAt),
-  }) as NimiElectronLocalAppRecord;
-}
-
-function validateVoiceAssetReference(value: unknown): NimiElectronLocalAppRecord {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['kind', 'voiceAssetId'])
-    || value.kind !== 'voice_asset_id') {
-    throw untrustedRuntimeError();
-  }
-  return Object.freeze({
-    kind: 'voice_asset_id',
-    voiceAssetId: boundedExactText(value.voiceAssetId, 128, false),
-  });
-}
-
 function validateScenarioJobEvent(value: unknown): NimiElectronLocalAppRecord {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['eventType', 'sequence', 'traceId', 'timestamp', 'job'])
-    || !['submitted', 'queued', 'running', 'completed', 'failed', 'canceled', 'timeout'].includes(String(value.eventType))
-    || typeof value.sequence !== 'string' || !/^[1-9][0-9]*$/u.test(value.sequence)) {
-    throw untrustedRuntimeError();
-  }
-  return Object.freeze({
-    eventType: value.eventType,
-    sequence: value.sequence,
-    traceId: boundedExactText(value.traceId, 512, true),
-    timestamp: validateTimestamp(value.timestamp),
-    job: validateScenarioJob(value.job),
-  }) as NimiElectronLocalAppRecord;
-}
-
-function validateTextContinuity(value: unknown): NimiElectronLocalAppRecord {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['kind', 'version', 'payload'])
-    || !Array.isArray(value.payload) || value.payload.length === 0 || value.payload.length > 64 * 1024
-    || value.payload.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255)) throw untrustedRuntimeError();
-  return Object.freeze({ kind: boundedExactText(value.kind, 128, false), version: boundedInteger(value.version, 1, 0xffff_ffff), payload: Object.freeze([...value.payload]) });
+  return projectUntrusted(() => projectNimiLocalAppScenarioJobEvent(decodeNativeJobEnvelope(value)));
 }
 
 function validateTextTurnEvent(value: unknown): NimiElectronLocalAppRecord {
-  if (!isPlainRecord(value) || typeof value.type !== 'string'
-    || typeof value.sequence !== 'string' || !/^[1-9][0-9]*$/u.test(value.sequence)) {
-    throw untrustedRuntimeError();
-  }
-  const traceId = boundedExactText(value.traceId, 512, false);
-  if (value.type === 'delta') {
-    if (!hasExactKeys(value, ['type', 'sequence', 'traceId', 'text', 'itemIndex'])) throw untrustedRuntimeError();
-    return Object.freeze({ type: 'delta', sequence: value.sequence, traceId,
-      text: boundedUtf8Content(value.text, 64 * 1024), itemIndex: boundedInteger(value.itemIndex, 0, 4_294_967_295) });
-  }
-  if (value.type === 'tool-call') {
-    if (!hasExactKeys(value, ['type', 'sequence', 'traceId', 'itemIndex', 'toolCall'])) throw untrustedRuntimeError();
-    return Object.freeze({ type: 'tool-call', sequence: value.sequence, traceId,
-      itemIndex: boundedInteger(value.itemIndex, 0, 4_294_967_295), toolCall: validateTextToolCall(value.toolCall) });
-  }
-  if (value.type === 'reasoning-summary') {
-    if (!hasExactKeys(value, ['type', 'sequence', 'traceId', 'itemIndex', 'text', 'itemCompleted'])
-      || typeof value.itemCompleted !== 'boolean' || typeof value.text !== 'string' || value.text === '' && !value.itemCompleted) throw untrustedRuntimeError();
-    return Object.freeze({ type: 'reasoning-summary', sequence: value.sequence, traceId,
-      itemIndex: boundedInteger(value.itemIndex, 0, 4_294_967_295), text: value.text === '' ? '' : boundedUtf8Content(value.text, 64 * 1024), itemCompleted: value.itemCompleted });
-  }
-  if (value.type === 'reasoning-continuity') {
-    if (!hasExactKeys(value, ['type', 'sequence', 'traceId', 'itemIndex', 'carrier'])) throw untrustedRuntimeError();
-    return Object.freeze({ type: 'reasoning-continuity', sequence: value.sequence, traceId,
-      itemIndex: boundedInteger(value.itemIndex, 0, 4_294_967_295), carrier: validateTextContinuity(value.carrier) });
-  }
-  if (value.type === 'completed') {
-    if (!hasExactKeys(value, ['type', 'sequence', 'traceId', 'finishReason', ...(value.configuration === undefined ? [] : ['configuration']), ...(value.usage !== undefined ? ['usage'] : [])])
-      || !['stop', 'length', 'tool-calls', 'content-filter'].includes(String(value.finishReason))) throw untrustedRuntimeError();
-    return Object.freeze({ type: 'completed', sequence: value.sequence, traceId, finishReason: String(value.finishReason), ...(value.configuration===undefined?{}:{configuration:validateNimiAppTextConfigCapture(value.configuration)}), ...(value.usage === undefined ? {} : { usage: validateTokenUsage(value.usage) }) });
-  }
-  if (value.type === 'failed') {
-    if (!hasExactKeys(value, ['type', 'sequence', 'traceId', 'reasonCode', 'actionHint', ...(Object.hasOwn(value, 'interruption') ? ['interruption'] : [])])) throw untrustedRuntimeError();
-    const interruption = value.interruption == null ? undefined : value.interruption;
-    if (value.reasonCode === 'ai-execution-interrupted') {
-      if (interruption === undefined || !isPlainRecord(interruption) || !hasExactKeys(interruption, ['cause', 'resubmitDisposition'])
-        || interruption.cause !== 'runtime-restart'
-        || (interruption.resubmitDisposition !== 'caller-may-resubmit' && interruption.resubmitDisposition !== 'outcome-uncertain')) throw untrustedRuntimeError();
-    } else if (interruption !== undefined && (!isPlainRecord(interruption) || !hasExactKeys(interruption, ['cause', 'resubmitDisposition'])
-      || interruption.cause !== 'unspecified'
-      || interruption.resubmitDisposition !== 'outcome-uncertain')) {
-      throw untrustedRuntimeError();
-    }
-    return Object.freeze({ type: 'failed', sequence: value.sequence, traceId,
-      reasonCode: boundedExactText(value.reasonCode, 128, false),
-      actionHint: boundedExactText(value.actionHint, 512, true), ...(interruption ? { interruption: interruption as NimiElectronLocalAppRecord } : {}) });
-  }
-  throw untrustedRuntimeError();
-}
-
-// @nimi-authority: rule.nimi.runtime.ai-provider.local-app-text-behaviors
-function validateTokenUsage(value: unknown) {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['promptTokens', 'completionTokens', 'totalTokens'])) throw untrustedRuntimeError();
-  const { promptTokens, completionTokens, totalTokens } = value;
-  if (typeof promptTokens !== 'number' || typeof completionTokens !== 'number' || typeof totalTokens !== 'number'
-    || [promptTokens, completionTokens, totalTokens].some((count) => !Number.isSafeInteger(count) || count < 0)
-    || totalTokens !== promptTokens + completionTokens) throw untrustedRuntimeError();
-  return Object.freeze({ promptTokens, completionTokens, totalTokens });
-}
-
-function validateTextToolCall(value: unknown): NimiElectronLocalAppRecord {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['id', 'name', 'arguments']) || !isPlainRecord(value.arguments)) throw untrustedRuntimeError();
-  validateJsonValue(value.arguments);
-  return Object.freeze({ id: boundedExactText(value.id, 128, false), name: boundedExactText(value.name, 128, false), arguments: value.arguments });
-}
-
-function validateTimestamp(value: unknown): NimiElectronLocalAppRecord | null {
-  if (value === null) return null;
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['seconds', 'nanos'])
-    || typeof value.seconds !== 'string' || !/^-?(?:0|[1-9][0-9]*)$/u.test(value.seconds)) {
-    throw untrustedRuntimeError();
-  }
-  return Object.freeze({ seconds: value.seconds, nanos: boundedInteger(value.nanos, 0, 999_999_999) });
+  return projectUntrusted(() => projectNimiLocalAppTextTurnEvent(value));
 }
 
 // Inline Job audio crosses the JSON-only native Scenario boundary as standard
@@ -3098,13 +2325,6 @@ function boundedInteger(value: unknown, minimum: number, maximum: number): numbe
 function boundedExactText(value: unknown, maximumBytes: number, allowEmpty: boolean): string {
   if (typeof value !== 'string' || (!allowEmpty && !value) || value.trim() !== value
     || Buffer.byteLength(value, 'utf8') > maximumBytes || /[\u0000-\u001f\u007f]/u.test(value)) {
-    throw untrustedRuntimeError();
-  }
-  return value;
-}
-
-function boundedUtf8Content(value: unknown, maximumBytes: number, allowEmpty = false): string {
-  if (typeof value !== 'string' || (!allowEmpty && !value) || Buffer.byteLength(value, 'utf8') > maximumBytes || value.includes('\0')) {
     throw untrustedRuntimeError();
   }
   return value;
@@ -3377,7 +2597,7 @@ async function invokeConversationStreamNext(call: () => Promise<NativeLocalAppOu
     return Object.freeze({ completed: true });
   }
   if (!hasExactKeys(value, ['completed', 'event']) || !isPlainRecord(value.event)) throw untrustedRuntimeError();
-  const event = validateConversationEvent(value.event);
+  const event = projectUntrusted(() => projectNimiLocalAppConversationEvent(value.event));
   return Object.freeze({ completed: false, event });
 }
 
@@ -3444,270 +2664,11 @@ async function invokeConversationStreamClose(call: () => Promise<NativeLocalAppO
   return Object.freeze({ closed: value.closed });
 }
 
-function validateConversationEvent(value: Record<string, unknown>): NimiElectronLocalAppRecord {
-  if (typeof value.sequence !== 'string'
-    || !/^[1-9][0-9]*$/u.test(value.sequence)
-    || typeof value.type !== 'string') {
-    throw untrustedRuntimeError();
-  }
-  exactText(value.conversationAnchorId);
-  if (value.type === 'state-changed') {if (!hasExactKeys(value,['type','conversationAnchorId','sequence','state'])) throw untrustedRuntimeError(); validateConversationState(value.state); return Object.freeze({...value}) as NimiElectronLocalAppRecord;}
-  exactText(value.turnId);
-  const common = ['type', 'conversationAnchorId', 'sequence', 'turnId'];
-  switch (value.type) {
-    case 'turn-accepted':
-      if (!hasExactKeys(value,[...common,'requestId','origin']) || !['user','app','follow_up','life','contact'].includes(String(value.origin))) throw untrustedRuntimeError();
-      if(value.requestId!==null) exactText(value.requestId);
-      break;
-    case 'turn-started':
-      if (!hasExactKeys(value, common)) throw untrustedRuntimeError();
-      break;
-    case 'text-delta':
-      if (!hasExactKeys(value, [...common, 'delta'])) throw untrustedRuntimeError();
-      boundedUtf8Content(value.delta, 16 * 1024);
-      break;
-    case 'reasoning-status':
-      if (!hasExactKeys(value, [...common, 'state'])
-        || !['started', 'active', 'completed'].includes(String(value.state))) throw untrustedRuntimeError();
-      break;
-    case 'live-action':
-      if (!hasExactKeys(value, [...common, 'action'])) throw untrustedRuntimeError();
-      validateConversationLiveChild(value.action, 'actionId');
-      break;
-    case 'live-tool':
-      if (!hasExactKeys(value, [...common, 'tool'])) throw untrustedRuntimeError();
-      validateConversationLiveChild(value.tool, 'toolId');
-      break;
-    case 'message-committed':
-      if (!hasExactKeys(value, [...common, 'message'])) throw untrustedRuntimeError();
-      validateConversationMessage(value.message);
-      break;
-    case 'action-planned':
-    case 'action-started':
-    case 'action-completed':
-    case 'action-failed':
-      if (!hasExactKeys(value, [...common, 'action'])) throw untrustedRuntimeError();
-      validateConversationAction(value.action);
-      break;
-    case 'artifact-ready':
-      if (!hasExactKeys(value, [...common, 'actionId', 'capabilityContract', 'projectionMessageId', 'artifactId'])
-        || value.capabilityContract !== 'image.generate') throw untrustedRuntimeError();
-      exactText(value.actionId);
-      exactText(value.projectionMessageId);
-      exactText(value.artifactId);
-      break;
-    case 'voice-ready':
-    case 'voice-failed':
-      if (!hasExactKeys(value, [...common, 'voice'])) throw untrustedRuntimeError();
-      validateConversationVoice(value.voice);
-      break;
-    case 'turn-completed':
-      if (!hasExactKeys(value, [...common, 'terminalReason', 'reasonCode', 'message'])
-        || typeof value.terminalReason !== 'string'
-        || (value.reasonCode !== null && (typeof value.reasonCode !== 'string' || !/^[A-Z0-9_-]{1,128}$/u.test(value.reasonCode)))
-        || (value.message !== null && (typeof value.message !== 'string' || value.message.length > 1024))
-        || !['', 'stop', 'length', 'tool_call', 'content_filter', 'error', 'unspecified'].includes(value.terminalReason)) {
-        throw untrustedRuntimeError();
-      }
-      break;
-    case 'turn-failed':
-      if (!hasExactKeys(value, [...common, 'reasonCode', 'message'])
-        || typeof value.reasonCode !== 'string'
-        || !/^[A-Z0-9_-]{1,128}$/u.test(value.reasonCode)
-        || (value.message !== null && typeof value.message !== 'string')) {
-        throw untrustedRuntimeError();
-      }
-      if (typeof value.message === 'string') exactText(value.message);
-      break;
-    case 'turn-interrupted':
-      if (!hasExactKeys(value, [...common, 'reason'])
-        || typeof value.reason !== 'string'
-        || !['user_cancel', 'room_closed', 'superseded_turn', 'budget_exhausted', 'timeout', 'gateway_revoked', 'policy_refusal', 'foreground_user_input', 'free_contact_disabled'].includes(value.reason)) {
-        throw untrustedRuntimeError();
-      }
-      break;
-    default:
-      throw untrustedRuntimeError();
-  }
-  return Object.freeze({ ...value }) as NimiElectronLocalAppRecord;
-}
-
-function validateConversationLiveChild(value: unknown, idField: 'actionId' | 'toolId'): void {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['turnId', idField, 'name', 'lifecycle', 'progress', 'result', 'reasonCode'])) {
-    throw untrustedRuntimeError();
-  }
-  exactText(value.turnId);
-  exactText(value[idField]);
-  boundedExactText(value.name, 256, false);
-  const lifecycle = value.lifecycle;
-  if (!['started', 'updated', 'completed', 'failed'].includes(String(lifecycle))
-    || (value.progress !== null && typeof value.progress !== 'string')
-    || (value.result !== null && typeof value.result !== 'string')
-    || (value.reasonCode !== null && (typeof value.reasonCode !== 'string' || !/^[A-Z0-9_-]{1,128}$/u.test(value.reasonCode)))) {
-    throw untrustedRuntimeError();
-  }
-  if (typeof value.progress === 'string') boundedUtf8Content(value.progress, 16 * 1024);
-  if (typeof value.result === 'string') boundedUtf8Content(value.result, 16 * 1024);
-  const valid = lifecycle === 'started'
-    ? value.progress === null && value.result === null && value.reasonCode === null
-    : lifecycle === 'updated'
-      ? ((value.progress === null) !== (value.result === null)) && value.reasonCode === null
-      : lifecycle === 'completed'
-        ? value.progress === null && value.reasonCode === null
-        : value.result === null && value.reasonCode !== null;
-  if (!valid) throw untrustedRuntimeError();
-}
-
 async function invokeConversationSnapshot(
   call: () => Promise<NativeLocalAppOutcome>,
 ): Promise<NimiElectronLocalAppRecord> {
   const value = await invoke(call);
-  if (!isPlainRecord(value)
-    || !hasExactKeys(value, ['conversationAnchorId', 'throughSequence', 'turns', 'messages', 'actions', 'voices', 'truncatedBefore', 'state'])
-    || typeof value.throughSequence !== 'string'
-    || !/^(0|[1-9][0-9]*)$/u.test(value.throughSequence)
-    || !Array.isArray(value.turns)
-    || value.turns.length > 202
-    || !Array.isArray(value.messages)
-    || value.messages.length > 203
-    || !Array.isArray(value.actions)
-    || value.actions.length > 201
-    || !Array.isArray(value.voices)
-    || value.voices.length > 201
-    || typeof value.truncatedBefore !== 'boolean') {
-    throw untrustedRuntimeError();
-  }
-  const conversationAnchorId = exactText(value.conversationAnchorId);
-  const turns = value.turns.map(validateConversationTurn);
-  const messages = value.messages.map(validateConversationMessage);
-  if (messages.reduce((size, message) => size + conversationMessageContentBytes(message), 0) > 1212416) throw untrustedRuntimeError();
-  const actions = value.actions.map(validateConversationAction);
-  const voices = value.voices.map(validateConversationVoice);
-  return Object.freeze({
-    conversationAnchorId,
-    throughSequence: value.throughSequence,
-    state: validateConversationState(value.state),
-    turns: Object.freeze(turns),
-    messages: Object.freeze(messages),
-    actions: Object.freeze(actions),
-    voices: Object.freeze(voices),
-    truncatedBefore: value.truncatedBefore,
-  });
-}
-
-function validateConversationMessage(value: unknown): NimiElectronLocalAppRecord {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['messageId', 'turnId', 'role', 'parts', 'partial', 'quote'])
-    || typeof value.partial !== 'boolean' || (value.role !== 'user' && value.role !== 'assistant' && value.role !== 'app')
-    || !Array.isArray(value.parts) || value.parts.length < 1 || value.parts.length > 2) {
-    throw untrustedRuntimeError();
-  }
-  const messageId = exactText(value.messageId);
-  const turnId = exactText(value.turnId);
-  let textCount = 0;
-  let artifactCount = 0;
-  const parts = value.parts.map((part) => {
-    if (!isPlainRecord(part) || typeof part.kind !== 'string') throw untrustedRuntimeError();
-    if (part.kind === 'text') {
-      if (!hasExactKeys(part, ['kind', 'text'])) throw untrustedRuntimeError();
-      textCount++;
-      if (value.partial && (typeof part.text !== 'string' || !part.text || part.text.includes('\0') || new TextEncoder().encode(part.text).byteLength > 64 * 1024)) throw untrustedRuntimeError();
-      const text = value.partial ? part.text as string : boundedUtf8Content(part.text, 64 * 1024);
-      return Object.freeze({ kind: 'text', text });
-    }
-    if (part.kind === 'artifact-ref') {
-      if (!hasExactKeys(part, ['kind', 'artifactId', 'mediaKind', 'mimeType', 'displayName'])
-        || part.mediaKind !== 'image'
-        || typeof part.mimeType !== 'string'
-        || !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(part.mimeType)
-        || (part.displayName !== null && typeof part.displayName !== 'string')) throw untrustedRuntimeError();
-      artifactCount++;
-      return Object.freeze({
-        kind: 'artifact-ref',
-        artifactId: exactText(part.artifactId),
-        mediaKind: 'image',
-        mimeType: part.mimeType,
-        displayName: part.displayName === null ? null : exactText(part.displayName),
-      });
-    }
-    throw untrustedRuntimeError();
-  });
-  if ((value.partial && (value.role !== 'assistant' || textCount !== 1 || artifactCount !== 0)) || textCount > 1 || artifactCount > 1 || (value.role === 'assistant' && textCount === 1 && artifactCount === 1)) {
-    throw untrustedRuntimeError();
-  }
-  const quote = value.quote === null ? null : validateConversationQuote(value.quote);
-  return Object.freeze({ messageId, turnId, role: value.role, parts: Object.freeze(parts), partial: value.partial, quote });
-}
-
-function validateConversationQuote(value: unknown): NimiElectronLocalAppRecord {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['sourceMessageId', 'sourceRole', 'sourcePartial', 'format', 'startByte', 'endByte', 'text'])
-    || !['user', 'assistant', 'app'].includes(String(value.sourceRole)) || typeof value.sourcePartial !== 'boolean'
-    || typeof value.text !== 'string' || !value.text || value.text.includes('\0') || Array.from(value.text).length > 4096) throw untrustedRuntimeError();
-  try {
-    const range = validateNimiLocalAppConversationQuoteInput({ sourceMessageId: value.sourceMessageId, format: value.format, startByte: value.startByte, endByte: value.endByte });
-    if (new TextEncoder().encode(value.text).byteLength !== range.endByte - range.startByte) throw untrustedRuntimeError();
-    return Object.freeze({ ...range, sourceRole: value.sourceRole as string, sourcePartial: value.sourcePartial, text: value.text });
-  } catch { throw untrustedRuntimeError(); }
-}
-
-function conversationMessageContentBytes(message: NimiElectronLocalAppRecord): number {
-  const parts = message.parts as readonly NimiElectronLocalAppRecord[];
-  let size = parts.reduce((sum, part) => sum + (part.kind === 'text' ? new TextEncoder().encode(part.text as string).byteLength : 0), 0);
-  if (message.quote !== null) {
-    const quote = message.quote as NimiElectronLocalAppRecord;
-    size += new TextEncoder().encode(String(quote.text)).byteLength + new TextEncoder().encode(String(quote.sourceMessageId)).byteLength + new TextEncoder().encode(String(quote.format)).byteLength;
-  }
-  return size;
-}
-
-function validateConversationTurn(value: unknown): NimiElectronLocalAppRecord {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['turnId', 'status', 'phase', 'terminalReason', 'reasonCode', 'message', 'requestId', 'retryOfTurnId', 'inputTurnId', 'canRegenerate', 'origin'])
-    || !['user','app','follow_up','life','contact'].includes(String(value.origin))
-    || !['active', 'completed', 'failed', 'interrupted'].includes(String(value.status))
-    || (value.phase !== null && value.phase !== 'accepted' && value.phase !== 'started')
-    || (value.terminalReason !== null && typeof value.terminalReason !== 'string')
-    || (value.reasonCode !== null && (typeof value.reasonCode !== 'string' || !/^[A-Z0-9_-]{1,128}$/u.test(value.reasonCode)))
-    || (value.message !== null && typeof value.message !== 'string')
-    || ((value.status === 'active') !== (value.phase === 'accepted' || value.phase === 'started'))) throw untrustedRuntimeError();
-  if (typeof value.canRegenerate !== 'boolean' || (value.canRegenerate && (value.status === 'active' || value.inputTurnId === null))) throw untrustedRuntimeError();
-  for (const key of ['requestId', 'retryOfTurnId', 'inputTurnId']) { if (value[key] !== null) exactText(value[key]); }
-  return Object.freeze({ ...value, turnId: exactText(value.turnId) }) as NimiElectronLocalAppRecord;
-}
-
-function validateConversationAction(value: unknown): NimiElectronLocalAppRecord {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['actionId', 'turnId', 'capabilityContract', 'status', 'projectionMessageId', 'artifactId', 'reasonCode', 'message'])
-    || value.capabilityContract !== 'image.generate'
-    || !['planned', 'started', 'completed', 'failed'].includes(String(value.status))
-    || (value.projectionMessageId !== null && typeof value.projectionMessageId !== 'string')
-    || (value.artifactId !== null && typeof value.artifactId !== 'string')
-    || (value.reasonCode !== null && (typeof value.reasonCode !== 'string' || !/^[A-Z0-9_-]{1,128}$/u.test(value.reasonCode)))
-    || (value.message !== null && typeof value.message !== 'string')
-    || ((value.status === 'completed') !== (value.projectionMessageId !== null && value.artifactId !== null))
-    || ((value.status === 'failed') !== (value.reasonCode !== null))
-    || (value.status !== 'failed' && value.message !== null)) throw untrustedRuntimeError();
-  return Object.freeze({
-    ...value,
-    actionId: exactText(value.actionId),
-    turnId: exactText(value.turnId),
-    projectionMessageId: optionalExactText(value.projectionMessageId),
-    artifactId: optionalExactText(value.artifactId),
-  }) as NimiElectronLocalAppRecord;
-}
-
-function validateConversationVoice(value: unknown): NimiElectronLocalAppRecord {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['voiceId', 'turnId', 'messageId', 'state', 'artifactId', 'reasonCode', 'message'])
-    || (value.state !== 'ready' && value.state !== 'failed')
-    || (value.artifactId !== null && typeof value.artifactId !== 'string')
-    || (value.reasonCode !== null && (typeof value.reasonCode !== 'string' || !/^[A-Z0-9_-]{1,128}$/u.test(value.reasonCode)))
-    || (value.message !== null && typeof value.message !== 'string')
-    || ((value.state === 'ready') !== (value.artifactId !== null))
-    || ((value.state === 'failed') !== (value.reasonCode !== null))) throw untrustedRuntimeError();
-  return Object.freeze({
-    ...value,
-    voiceId: exactText(value.voiceId),
-    turnId: exactText(value.turnId),
-    messageId: exactText(value.messageId),
-    artifactId: optionalExactText(value.artifactId),
-  }) as NimiElectronLocalAppRecord;
+  return projectUntrusted(() => projectNimiLocalAppConversationSnapshot(value, { requireTurnReferences: false }));
 }
 
 
@@ -3846,45 +2807,4 @@ function worldCreatorRecord(value: unknown): NimiElectronLocalAppRecord {
     validateProjectionValue(source.assets.externalRefs);
   }
   return Object.freeze({ ...value }) as NimiElectronLocalAppRecord;
-}
-
-type LocalAppJobFacts = Pick<Awaited<ReturnType<NimiLocalAppClient['ai']['scenarioJobs']['get']>>['job'], 'submissionOutcome' | 'stopOutcome'>;
-
-// @nimi-authority: rule.nimi.sdks.feature-clients.r102
-function validateJobFacts(record: Record<string, unknown>): LocalAppJobFacts {
-  const submission = record.submissionOutcome as LocalAppJobFacts['submissionOutcome'];
-  const stop = record.stopOutcome as LocalAppJobFacts['stopOutcome'];
-  if (!([undefined, 'not-dispatched', 'unknown', 'accepted', 'rejected'] as const).includes(submission)
-    || !([undefined, 'not-dispatched', 'confirmed', 'unconfirmed'] as const).includes(stop)) throw untrustedRuntimeError();
-  if (record.status !== 'canceled' && stop !== undefined) throw untrustedRuntimeError();
-  if (submission !== undefined) {
-    const valid = record.status === 'submitted' || record.status === 'queued' ? submission === 'not-dispatched'
-      : record.status === 'running' ? submission === 'unknown' || submission === 'accepted'
-      : record.status === 'completed' ? submission === 'accepted'
-      : record.status === 'timeout' ? submission !== 'rejected'
-      : record.status === 'canceled' ? submission === 'not-dispatched' ? stop === 'not-dispatched'
-        : submission === 'unknown' ? stop === 'unconfirmed' : stop === 'confirmed' || stop === 'unconfirmed'
-      : record.status === 'failed';
-    if (!valid) throw untrustedRuntimeError();
-    if (record.reasonCode === 'ai-provider-task-canceled' && (record.status !== 'canceled' || submission !== 'accepted' || stop !== 'confirmed')) throw untrustedRuntimeError();
-    if (record.reasonCode === 'ai-provider-task-expired' && (record.status !== 'timeout' || submission !== 'accepted')) throw untrustedRuntimeError();
-  }
-  return { ...(submission !== undefined ? { submissionOutcome: submission } : {}), ...(stop !== undefined ? { stopOutcome: stop } : {}) };
-}
-
-function validateJobObservationIssue(value: unknown): NimiElectronLocalAppRecord {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['reasonCode', 'observedAt'])) throw untrustedRuntimeError();
-  const reasonCode = boundedExactText(value.reasonCode, 128, false);
-  const key = reasonCode.replace(/[^a-z0-9]+/giu, '_').replace(/^_|_$/gu, '').toUpperCase();
-  const code = RuntimeReasonCode[key as keyof typeof RuntimeReasonCode];
-  const observedAt = validateTimestamp(value.observedAt);
-  if (typeof code !== 'number' || code === RuntimeReasonCode.REASON_CODE_UNSPECIFIED || !observedAt) throw untrustedRuntimeError();
-  return Object.freeze({ reasonCode, observedAt });
-}
-
-function validateConversationState(value:unknown):NimiElectronLocalAppRecord {
- if(!isPlainRecord(value)||!hasExactKeys(value,['freeContactEnabled','maxFollowUpTurns','pendingFollowUp','textTurnId'])||typeof value.freeContactEnabled!=='boolean'||typeof value.maxFollowUpTurns!=='number'||!Number.isSafeInteger(value.maxFollowUpTurns)||value.maxFollowUpTurns<1)throw untrustedRuntimeError();
- if(value.textTurnId!==null)exactText(value.textTurnId);
- if(value.pendingFollowUp!==null){const task=value.pendingFollowUp;if(!isPlainRecord(task)||!hasExactKeys(task,['taskId','revision','scheduledFor','sourceTurnId'])||typeof task.revision!=='string'||!/^[1-9][0-9]*$/u.test(task.revision)||!isPlainRecord(task.scheduledFor)||!hasExactKeys(task.scheduledFor,['seconds','nanos'])||typeof task.scheduledFor.seconds!=='string'||!Number.isInteger(task.scheduledFor.nanos))throw untrustedRuntimeError();exactText(task.taskId);exactText(task.sourceTurnId);}
- return Object.freeze({...value}) as NimiElectronLocalAppRecord;
 }

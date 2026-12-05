@@ -1,16 +1,26 @@
-import { parseNimiAppRerankSpec } from '@nimiplatform/kit/core/sdk-contract';
-import { validateAIConfigEdit } from '@nimiplatform/kit/core/sdk-contract';
-import { validateNimiAppCharacterQuery, validateNimiAppCharacterConnect } from '@nimiplatform/kit/core/sdk-contract';
-import { validateNimiLocalAppAgentWorkStart, validateNimiLocalAppAgentWorkScope, validateNimiLocalAppAgentWorkToolResult, validateNimiLocalAppAgentWorkSubscribe, validateNimiLocalAppIntegrationInput, type NimiLocalAppIntegrationMethod } from '@nimiplatform/kit/core/sdk-contract';
-import { validateNimiLocalAppMusicGenerateSpec, validateNimiLocalAppMusicTranscribeSpec, validateNimiLocalAppVoiceConvertSpec } from '@nimiplatform/kit/core/sdk-contract';
 import { Buffer } from 'node:buffer';
 import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabilities';
-import { validateNimiLocalAppTextInput } from '@nimiplatform/kit/core/sdk-contract';
-import { validateNimiLocalAppArtifactUploadShellInput } from '@nimiplatform/kit/core/sdk-contract';
-import { isNimiLocalAppByteView } from '@nimiplatform/kit/core/sdk-contract';
-import { validateNimiLocalAppConversationQuoteInput } from '@nimiplatform/kit/core/sdk-contract';
-import { validateNimiLocalAppTextDecideShellSpec } from '@nimiplatform/kit/core/sdk-contract';
-import { validateNimiLocalAppSpeakerEmbedSpec } from '@nimiplatform/kit/core/sdk-contract';
+import {
+  isNimiLocalAppByteView,
+  validateAIConfigEdit,
+  validateNimiAppActivityShellListInput,
+  validateNimiAppActivityShellPutInput,
+  validateNimiAppCharacterConnect,
+  validateNimiAppCharacterQuery,
+  validateNimiLocalAppAIConfigCapabilities,
+  validateNimiLocalAppAgentWorkScope,
+  validateNimiLocalAppAgentWorkStart,
+  validateNimiLocalAppAgentWorkSubscribe,
+  validateNimiLocalAppAgentWorkToolResult,
+  validateNimiLocalAppArtifactUploadShellInput,
+  validateNimiLocalAppConversationInputParts,
+  validateNimiLocalAppConversationQuoteInput,
+  validateNimiLocalAppIntegrationInput,
+  validateNimiLocalAppScenarioSpec,
+  validateNimiLocalAppTextCandidateInput,
+  validateNimiLocalAppTextInput,
+  type NimiLocalAppIntegrationMethod,
+} from '@nimiplatform/kit/core/sdk-contract';
 import {
   NimiElectronLocalAppHostError,
   type NimiElectronLocalAppHost,
@@ -33,10 +43,6 @@ const AIC_COMMANDS = {
 } as const;
 
 const MAX_IDENTIFIER_LENGTH = 512;
-const MAX_TEXT_CANDIDATE_MESSAGES = 8;
-const MAX_TEXT_CANDIDATE_MESSAGE_BYTES = 32 * 1024;
-const MAX_TEXT_CANDIDATE_PROMPT_BYTES = 64 * 1024;
-const MAX_TEXT_CANDIDATE_TOKENS = 4096;
 const LOCAL_APP_PRESENTATION_COMMIT_MAX_BYTES = 32 * 1024 * 1024;
 const FORBIDDEN_PORTABLE_APP_AI_CONFIG_FIELDS = new Set([
   'account', 'accountid', 'accesstoken', 'apipromptjson', 'authorization', 'baseurl',
@@ -1210,82 +1216,11 @@ function presentationIntentPayload(
 }
 
 function validateAIConfigCapabilities(capabilities: readonly unknown[], command: string): void {
-  for (let index = 0; index < capabilities.length; index += 1) {
-    const entry = capabilities[index];
-    if (!isPlainRecord(entry)) {
-      throw invalidPayload(command, `capabilities[${index}] is invalid`);
-    }
-    assertAllowedKeys(
-      entry,
-      ['capabilityContract', 'requiredFeatures', 'defaults', 'route'],
-      ['capabilityContract', 'requiredFeatures', 'route'],
-      command,
-    );
-    requiredText(entry.capabilityContract, `capabilities[${index}].capabilityContract`, command, MAX_IDENTIFIER_LENGTH);
-    if (!Array.isArray(entry.requiredFeatures)) {
-      throw invalidPayload(command, `capabilities[${index}].requiredFeatures is invalid`);
-    }
-    for (const feature of entry.requiredFeatures) {
-      requiredText(feature, `capabilities[${index}].requiredFeatures`, command, MAX_IDENTIFIER_LENGTH);
-    }
-    if (entry.defaults !== undefined && !isPlainRecord(entry.defaults)) {
-      throw invalidPayload(command, `capabilities[${index}].defaults is invalid`);
-    }
-    validateAIConfigRoute(entry.route, index, command);
+  try {
+    validateNimiLocalAppAIConfigCapabilities(capabilities as never, { requireRuntimeStruct: false });
+  } catch {
+    throw invalidPayload(command, 'capabilities are invalid');
   }
-}
-
-function validateAIConfigRoute(value: unknown, index: number, command: string): void {
-  if (!isPlainRecord(value)) {
-    throw invalidPayload(command, `capabilities[${index}].route is invalid`);
-  }
-  if (value.oneofKind === 'local') {
-    assertExactKeys(value, ['oneofKind', 'local'], command);
-    if (!isPlainRecord(value.local)) {
-      throw invalidPayload(command, `capabilities[${index}].route.local is invalid`);
-    }
-    assertExactKeys(value.local, [], command);
-    return;
-  }
-  if (value.oneofKind === 'cloud') {
-    assertExactKeys(value, ['oneofKind', 'cloud'], command);
-    if (!isPlainRecord(value.cloud)) {
-      throw invalidPayload(command, `capabilities[${index}].route.cloud is invalid`);
-    }
-    assertAllowedKeys(
-      value.cloud,
-      ['connectorRef', 'implementation', 'providerModelTarget'],
-      ['connectorRef', 'implementation'],
-      command,
-    );
-    requiredText(value.cloud.connectorRef, 'connectorRef', command, MAX_IDENTIFIER_LENGTH);
-    if (!isPlainRecord(value.cloud.implementation)) {
-      throw invalidPayload(command, `capabilities[${index}].route.cloud.implementation is invalid`);
-    }
-    assertExactKeys(
-      value.cloud.implementation,
-      ['implementationId', 'driverId', 'driverDialect'],
-      command,
-    );
-    requiredText(value.cloud.implementation.implementationId, 'implementationId', command, MAX_IDENTIFIER_LENGTH);
-    requiredText(value.cloud.implementation.driverId, 'driverId', command, MAX_IDENTIFIER_LENGTH);
-    requiredText(value.cloud.implementation.driverDialect, 'driverDialect', command, MAX_IDENTIFIER_LENGTH);
-    if (value.cloud.providerModelTarget !== undefined && !isPlainRecord(value.cloud.providerModelTarget)) {
-      throw invalidPayload(command, `capabilities[${index}].route.cloud.providerModelTarget is invalid`);
-    }
-    return;
-  }
-  if (value.oneofKind === 'external') {
-    assertExactKeys(value, ['oneofKind', 'external'], command);
-    if (!isPlainRecord(value.external)) {
-      throw invalidPayload(command, `capabilities[${index}].route.external is invalid`);
-    }
-    assertExactKeys(value.external, ['executorRef', 'targetRef'], command);
-    requiredText(value.external.executorRef, 'executorRef', command, MAX_IDENTIFIER_LENGTH);
-    requiredText(value.external.targetRef, 'targetRef', command, MAX_IDENTIFIER_LENGTH);
-    return;
-  }
-  throw invalidPayload(command, `capabilities[${index}].route is invalid`);
 }
 
 function aiConfigOptionsPayload(
@@ -1349,11 +1284,11 @@ function textCandidatePayload(
   payload: Readonly<Record<string, unknown>>,
   command: string,
 ): NimiElectronLocalAppRecord {
-  return textInputBasePayload(
-    payload,
-    command,
-    ['messages', 'temperature', 'topP', 'maxTokens'],
-  );
+  try {
+    return validateNimiLocalAppTextCandidateInput(payload) as unknown as NimiElectronLocalAppRecord;
+  } catch {
+    throw invalidPayload(command, 'text candidate input is invalid');
+  }
 }
 
 function textTurnPayload(
@@ -1368,431 +1303,32 @@ function textTurnPayload(
   }
 }
 
-function textInputBasePayload(
-  payload: Readonly<Record<string, unknown>>,
-  command: string,
-  allowedKeys: readonly string[],
-): Record<string, NimiElectronLocalAppJson> {
-  assertAllowedKeys(
-    payload,
-    allowedKeys,
-    ['messages'],
-    command,
-  );
-  if (!Array.isArray(payload.messages)
-    || payload.messages.length === 0
-    || payload.messages.length > MAX_TEXT_CANDIDATE_MESSAGES) {
-    throw invalidPayload(command, 'messages is invalid');
-  }
-  let promptBytes = 0;
-  let sawSystem = false;
-  let sawUser = false;
-  const messages = payload.messages.map((entry, index) => {
-    if (!isPlainRecord(entry)) throw invalidPayload(command, `messages[${index}] is invalid`);
-    assertExactKeys(entry, ['role', 'text'], command);
-    const role = entry.role;
-    if (role === 'system') {
-      if (sawSystem || sawUser) throw invalidPayload(command, 'system message order is invalid');
-      sawSystem = true;
-    } else if (role === 'user') {
-      sawUser = true;
-    } else {
-      throw invalidPayload(command, `messages[${index}].role is invalid`);
-    }
-    const text = requiredUtf8Text(
-      entry.text,
-      `messages[${index}].text`,
-      command,
-      MAX_TEXT_CANDIDATE_MESSAGE_BYTES,
-    );
-    promptBytes += Buffer.byteLength(role, 'utf8') + Buffer.byteLength(text, 'utf8');
-    if (promptBytes > MAX_TEXT_CANDIDATE_PROMPT_BYTES) {
-      throw invalidPayload(command, 'messages exceed the prompt bound');
-    }
-    return { role, text };
-  });
-  if (!sawUser) throw invalidPayload(command, 'at least one user message is required');
-  const output: Record<string, NimiElectronLocalAppJson> = {
-    messages: messages as unknown as NimiElectronLocalAppRecord[string],
-  };
-  if (payload.temperature !== undefined) output.temperature = boundedFiniteNumber(payload.temperature, 'temperature', command, 0, 2);
-  if (payload.topP !== undefined) output.topP = boundedFiniteNumber(payload.topP, 'topP', command, 0, 1);
-  if (payload.maxTokens !== undefined) output.maxTokens = boundedSafeInteger(payload.maxTokens, 'maxTokens', command, 0, MAX_TEXT_CANDIDATE_TOKENS);
-  return output;
-}
-
+// @nimi-authority: rule.nimi.runtime.ai-provider.text-decision
+// @nimi-authority: rule.nimi.runtime.ai-provider.text-annotation
+// @nimi-authority: rule.nimi.runtime.ai-provider.audio-separation
+// @nimi-authority: rule.nimi.runtime.ai-provider.media-upscale-contract
+// @nimi-authority: rule.nimi.runtime.ai-provider.face-swap-video-job
+// @nimi-authority: rule.nimi.runtime.ai-provider.face-swap-image-job
+// @nimi-authority: rule.nimi.runtime.ai-provider.r126
 function validateScenarioSpec(value: unknown, command: string, execute: boolean): NimiElectronLocalAppJson {
-  if (isPlainRecord(value) && value.type === 'audio-speaker-embed') {
-    if (execute) throw invalidPayload(command, 'Speaker representation requires an asynchronous Job');
-    try { return validateNimiLocalAppSpeakerEmbedSpec(value) as unknown as NimiElectronLocalAppJson; }
-    catch { throw invalidPayload(command, 'Speaker representation input is invalid'); }
-  }
-  if (isPlainRecord(value) && value.type === 'text-decide') {
-    // @nimi-authority: rule.nimi.runtime.ai-provider.text-decision
-    // JSON content is canonical text, so App keys never read as authority
-    // fields. The validated carrier form omits absent optional fields.
-    if (!execute) throw invalidPayload(command, 'text-decide is a synchronous Scenario');
-    try {
-      return validateNimiLocalAppTextDecideShellSpec(value) as unknown as NimiElectronLocalAppJson;
-    } catch {
-      throw invalidPayload(command, 'text decision input is invalid');
-    }
-  }
-  assertScenarioSpec(value, command, execute);
-  return value as NimiElectronLocalAppJson;
-}
-
-function assertScenarioSpec(value: unknown, command: string, execute: boolean): void {
   if (!isPlainRecord(value) || typeof value.type !== 'string') {
     throw invalidPayload(command, 'scenario spec is invalid');
   }
-  if (value.type === 'text-generate' && execute) {
-    const { type: _type, ...input } = value;
-    textTurnPayload(input, command);
-    return;
+  if (value.type !== 'text-decide' && value.type !== 'text-generate') {
+    assertNoForbiddenAuthorityValue(value, command);
+    const acceptsInlineAudio = !execute
+      && (value.type === 'local-speech-transcribe'
+        || value.type === 'speech-transcribe'
+        || value.type === 'voice-create'
+        || value.type === 'audio-separate'
+        || value.type === 'audio-speaker-embed');
+    validateJsonValue(value, command, 40 * 1024 * 1024, acceptsInlineAudio);
   }
-  assertNoForbiddenAuthorityValue(value, command);
-  const acceptsInlineAudio = !execute
-    && (value.type === 'local-speech-transcribe' || value.type === 'speech-transcribe' || value.type === 'voice-create' || value.type === 'audio-separate');
-  validateJsonValue(value, command, 40 * 1024 * 1024, acceptsInlineAudio);
-  if (value.type === 'text-rerank' && execute) {
-    parseNimiAppRerankSpec(value);
-    return;
+  try {
+    return validateNimiLocalAppScenarioSpec(value, execute) as unknown as NimiElectronLocalAppJson;
+  } catch {
+    throw invalidPayload(command, 'scenario spec is invalid');
   }
-  if (value.type === 'text-embed' && execute) {
-    const images = value.imageArtifactIds !== undefined;
-    assertExactKeys(value, ['type', images ? 'imageArtifactIds' : 'inputs', ...(value.dimensions !== undefined ? ['dimensions'] : []), ...(value.purpose !== undefined ? ['purpose'] : [])], command);
-    if (value.purpose !== undefined && value.purpose !== 'retrieval-document' && value.purpose !== 'retrieval-query') throw invalidPayload(command, 'embed purpose is invalid');
-    if (value.dimensions !== undefined) boundedSafeInteger(value.dimensions, 'dimensions', command, 1, 0xffff_ffff);
-    if (images) {
-      if (!Array.isArray(value.imageArtifactIds) || !value.imageArtifactIds.length || value.imageArtifactIds.length > 16) throw invalidPayload(command, 'invalid embedding image batch');
-      for (const id of value.imageArtifactIds) {
-        if (!optionalBoundedIdentifier(id, 'embedding image artifact', command)) throw invalidPayload(command, 'embedding image artifact is required');
-      }
-      return;
-    }
-    if (!Array.isArray(value.inputs) || value.inputs.length === 0 || value.inputs.length > 16) {
-      throw invalidPayload(command, 'embed inputs are invalid');
-    }
-    let total = 0;
-    for (const input of value.inputs) {
-      requiredUtf8Text(input, 'inputs', command, 32 * 1024);
-      total += Buffer.byteLength(String(input), 'utf8');
-    }
-    if (total > 64 * 1024) throw invalidPayload(command, 'embed inputs exceed the prompt bound');
-    return;
-  }
-  if (value.type === 'image-generate') {
-    validateImageSpec(value, command);
-    return;
-  }
-  if (execute) throw invalidPayload(command, 'execute scenario type is invalid');
-  switch (value.type) {
-    // @nimi-authority: rule.nimi.runtime.ai-provider.text-annotation
-    case 'text-annotate': {
-      assertExactKeys(value, ['type', 'language', 'texts'], command);
-      if (typeof value.language !== 'string' || !/^[a-z-]{2,16}$/.test(value.language)
-        || !Array.isArray(value.texts) || value.texts.length < 1 || value.texts.length > 64) {
-        throw invalidPayload(command, 'annotation language or document batch is invalid');
-      }
-      let bytes = 0;
-      for (const text of value.texts) {
-        if (typeof text !== 'string' || /[\uD800-\uDFFF]/u.test(text)) throw invalidPayload(command, 'annotation requires valid Unicode');
-        bytes += Buffer.byteLength(text, 'utf8');
-      }
-      if (bytes > 512 * 1024) throw invalidPayload(command, 'annotation input exceeds 512 KiB');
-      return;
-    }
-    // @nimi-authority: rule.nimi.runtime.ai-provider.audio-separation
-    case 'audio-separate': {
-      assertAllowedKeys(value, ['type', 'mimeType', 'audioSource', 'sourceAudio', 'includeInstrumentParts'], ['type', 'mimeType'], command);
-      if ((value.audioSource === undefined) === (value.sourceAudio === undefined)) throw invalidPayload(command, 'Audio separation requires exactly one source');
-      if (value.includeInstrumentParts !== undefined && typeof value.includeInstrumentParts !== 'boolean') throw invalidPayload(command, 'Audio separation instrument request is invalid');
-      if (value.sourceAudio !== undefined) {
-        const source = value.sourceAudio;
-        if (!isPlainRecord(source)) throw invalidPayload(command, 'Audio separation source is invalid');
-        assertAllowedKeys(source, ['artifactId', 'range'], ['artifactId'], command);
-        if (!optionalBoundedIdentifier(source.artifactId, 'sourceAudio artifactId', command)) throw invalidPayload(command, 'Audio separation source artifact is required');
-        if (source.range !== undefined) {
-          const range = source.range;
-          if (!isPlainRecord(range)) throw invalidPayload(command, 'Audio separation range is invalid');
-          assertExactKeys(range, ['startFrame', 'endFrame'], command);
-          const startFrame = boundedSafeInteger(range.startFrame, 'sourceAudio startFrame', command, 0, 57600000);
-          const endFrame = boundedSafeInteger(range.endFrame, 'sourceAudio endFrame', command, 1, 57600000);
-          if (startFrame >= endFrame) throw invalidPayload(command, 'Audio separation source range is invalid');
-        }
-        return;
-      }
-      validateSpeechTranscribeSpec({ type: value.type, mimeType: value.mimeType, language: '', prompt: '', responseFormat: '', audioSource: value.audioSource }, command);
-      return;
-    }
-    // @nimi-authority: rule.nimi.runtime.ai-provider.media-upscale-contract
-    case 'image-upscale':
-    case 'video-upscale':
-      assertAllowedKeys(value, ['type', 'sourceArtifactId', 'scale', 'seed'], ['type', 'sourceArtifactId', 'scale'], command);
-      if (!optionalBoundedIdentifier(value.sourceArtifactId, 'sourceArtifactId', command) || (value.scale !== 2 && value.scale !== 4)) throw invalidPayload(command, 'Super-resolution requires a source artifact and scale 2 or 4');
-      if (value.seed !== undefined && (typeof value.seed !== 'number' || !Number.isInteger(value.seed) || value.seed < 0 || value.seed > 2147483647)) throw invalidPayload(command, 'Super-resolution seed is invalid');
-      return;
-    // @nimi-authority: rule.nimi.runtime.ai-provider.face-swap-video-job
-    case 'video-face-swap':
-      assertExactKeys(value, ['type', 'referenceImageArtifactId', 'targetVideoArtifactId', 'noFacePolicy'], command);
-      if (!optionalBoundedIdentifier(value.referenceImageArtifactId, 'referenceImageArtifactId', command) || !optionalBoundedIdentifier(value.targetVideoArtifactId, 'targetVideoArtifactId', command) || (value.noFacePolicy !== 'fail' && value.noFacePolicy !== 'preserve-frame')) throw invalidPayload(command, 'video face replacement references and policy are required');
-      return;
-    // @nimi-authority: rule.nimi.runtime.ai-provider.face-swap-image-job
-    case 'image-face-swap':
-      assertExactKeys(value, ['type', 'referenceImageArtifactId', 'targetImageArtifactId'], command);
-      if (!optionalBoundedIdentifier(value.referenceImageArtifactId, 'referenceImageArtifactId', command) || !optionalBoundedIdentifier(value.targetImageArtifactId, 'targetImageArtifactId', command)) throw invalidPayload(command, 'reference and target artifacts are required');
-      return;
-    // @nimi-authority: rule.nimi.runtime.ai-provider.r126
-    case 'document-layout':
-    case 'document-ocr':
-      assertExactKeys(value, value.type === 'document-ocr' ? ['type','imageArtifactId','languages'] : ['type','imageArtifactId'], command);
-      if (!optionalBoundedIdentifier(value.imageArtifactId, 'imageArtifactId', command)) throw invalidPayload(command, 'Document page image is required');
-      if (value.type === 'document-ocr' && (!Array.isArray(value.languages) || !value.languages.length || value.languages.length > 8 ||
-          value.languages.some(l => typeof l !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(l)) || new Set(value.languages).size !== value.languages.length)) throw invalidPayload(command, 'Invalid OCR language selection');
-      return;
-    case 'vision-hand-landmarks':
-    case 'image-normal-map':
-      assertExactKeys(value, value.type === 'image-normal-map' ? ['type', 'imageArtifactId', ...(value.convention === undefined ? [] : ['convention']), ...(value.strength === undefined ? [] : ['strength'])] : ['type', 'imageArtifactId'], command);
-      if (!optionalBoundedIdentifier(value.imageArtifactId, 'imageArtifactId', command)) throw invalidPayload(command, 'an input image is required');
-      if (value.type === 'image-normal-map') {
-        if (value.convention !== undefined && value.convention !== 'opengl' && value.convention !== 'directx') throw invalidPayload(command, 'invalid normal convention');
-        if (value.strength !== undefined) boundedFiniteNumber(value.strength, 'strength', command, 0.1, 2);
-      }
-      return;
-    case 'vision-locate':
-      assertExactKeys(value, ['type', 'imageArtifactId', 'query', 'geometry'], command);
-      if (!optionalBoundedIdentifier(value.imageArtifactId, 'imageArtifactId', command)) throw invalidPayload(command, 'Locate image artifact is required');
-      requiredUtf8Text(value.query, 'query', command, 8 * 1024);
-      if (value.geometry !== 'box' && value.geometry !== 'point') throw invalidPayload(command, 'Locate geometry is invalid');
-      return;
-    case 'video-generate': validateVideoSpec(value, command); return;
-    case 'speech-synthesize': validateSpeechSynthesizeSpec(value, command); return;
-    case 'local-speech-transcribe':
-    case 'speech-transcribe': validateSpeechTranscribeSpec(value, command); return;
-    case 'voice-create': validateVoiceCreateSpec(value, command); return;
-    case 'music-transcribe':
-      try { validateNimiLocalAppMusicTranscribeSpec(value); } catch { throw invalidPayload(command, 'Music transcription input is invalid'); }
-      return;
-    case 'audio-voice-convert':
-      try { validateNimiLocalAppVoiceConvertSpec(value); } catch { throw invalidPayload(command, 'Voice conversion input is invalid'); }
-      return;
-    case 'music-generate': validateMusicSpec(value, command); return;
-    case 'sound-effect-generate':
-      assertAllowedKeys(value, ['type', 'prompt', 'durationSeconds', 'loop', 'promptInfluence'], ['type', 'prompt'], command);
-      requiredUtf8Text(value.prompt, 'prompt', command, 16 * 1024);
-      if (value.durationSeconds !== undefined) boundedFiniteNumber(value.durationSeconds, 'durationSeconds', command, Number.MIN_VALUE, 600);
-      if (value.promptInfluence !== undefined) boundedFiniteNumber(value.promptInfluence, 'promptInfluence', command, 0, 1);
-      if (value.loop !== undefined && typeof value.loop !== 'boolean') throw invalidPayload(command, 'Invalid loop intent');
-      return;
-    case 'world-generate':
-      assertAllowedKeys(value, ['type', 'prompt', 'displayName', 'image'], ['type', 'displayName'], command);
-      optionalExactText(value.prompt, 'prompt', command, 32 * 1024);
-      if (value.image !== undefined) {
-        if (!isPlainRecord(value.image)) throw invalidPayload(command, 'World image is invalid');
-        assertExactKeys(value.image, ['artifactId', 'projection'], command);
-        if (!optionalBoundedIdentifier(value.image.artifactId, 'artifactId', command) ||
-            !['ordinary', 'equirectangular-360'].includes(String(value.image.projection))) throw invalidPayload(command, 'World image requires its owned artifact and explicit projection');
-      } else requiredUtf8Text(value.prompt, 'prompt', command, 32 * 1024);
-      optionalExactText(value.displayName, 'displayName', command, 256);
-      return;
-    default: throw invalidPayload(command, 'job scenario type is invalid');
-  }
-}
-
-function validateMusicSpec(value: Record<string, unknown>, command: string): void {
-  try { validateNimiLocalAppMusicGenerateSpec(value); }
-  catch { throw invalidPayload(command, 'Music generation input is invalid'); }
-}
-
-function validateImageSpec(value: Record<string, unknown>, command: string): void {
-  assertAllowedKeys(
-    value,
-    ['type', 'prompt', 'negativePrompt', 'n', 'size', 'aspectRatio', 'quality', 'style', 'seed', 'referenceImages', 'referenceImageArtifactId', 'referenceImageArtifactIds', 'mask', 'responseFormat', 'maskArtifactId', 'strength', 'complexity', 'outputFormat', 'markup', 'markupArtifactId', 'frameCount', 'frameDurationMs', 'controlImage'],
-    ['type', 'prompt', 'negativePrompt', 'size', 'aspectRatio', 'quality', 'style', 'referenceImages', 'referenceImageArtifactId', 'mask', 'responseFormat'],
-    command,
-  );
-  requiredUtf8Text(value.prompt, 'prompt', command, 32 * 1024);
-  if (value.controlImage !== undefined) {
-    if (!isPlainRecord(value.controlImage)) throw invalidPayload(command, 'controlImage must be an object');
-    const control = value.controlImage;
-    assertAllowedKeys(control, ['imageArtifactId', 'type', 'strength'], ['imageArtifactId', 'type'], command);
-    if (!optionalBoundedIdentifier(control.imageArtifactId, 'control image artifact', command)) throw invalidPayload(command, 'control image artifact is required');
-    boundedSafeInteger(control.type, 'control image type', command, 1, 8);
-    if (control.strength !== undefined && (typeof control.strength !== 'number' || !Number.isFinite(control.strength) || control.strength < 0 || control.strength > 2)) {
-      throw invalidPayload(command, 'control image strength must be between zero and two');
-    }
-  }
-  optionalExactText(value.negativePrompt, 'negativePrompt', command, 32 * 1024);
-  for (const key of ['size', 'aspectRatio', 'quality', 'style']) optionalExactText(value[key], key, command, 128);
-  if (value.n !== undefined) boundedSafeInteger(value.n, 'n', command, 0, 4);
-  if (value.seed !== undefined) boundedSafeInteger(value.seed, 'seed', command, Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
-  if (!Array.isArray(value.referenceImages) || value.referenceImages.length > 1) {
-    throw invalidPayload(command, 'referenceImages is invalid');
-  }
-  for (const reference of value.referenceImages) requiredHttpsUrl(reference, 'referenceImages', command);
-  const referenceImageArtifactId = optionalBoundedIdentifier(
-    value.referenceImageArtifactId,
-    'referenceImageArtifactId',
-    command,
-  );
-  if (value.referenceImageArtifactIds !== undefined) {
-    const ids = value.referenceImageArtifactIds;
-    if (!Array.isArray(ids) || ids.length < 2 || ids.length > 14 || referenceImageArtifactId || value.referenceImages.length) {
-      throw invalidPayload(command, 'ordered image references require 2 to 14 owned images and no other reference carrier');
-    }
-    for (const id of ids) {
-      if (!optionalBoundedIdentifier(id, 'referenceImageArtifactIds', command)) throw invalidPayload(command, 'empty image reference');
-    }
-  }
-  if (referenceImageArtifactId !== '' && value.referenceImages.length !== 0) {
-    throw invalidPayload(command, 'image reference carriers are mutually exclusive');
-  }
-  const mask = optionalExactText(value.mask, 'mask', command, 2048);
-  if (mask !== '') requiredHttpsUrl(mask, 'mask', command);
-  const maskArtifactId = value.maskArtifactId === undefined ? '' : optionalBoundedIdentifier(value.maskArtifactId, 'maskArtifactId', command);
-  if (mask && maskArtifactId || maskArtifactId && !referenceImageArtifactId) throw invalidPayload(command, 'mask requires one compatible source carrier');
-  if (value.strength !== undefined && (typeof value.strength !== 'number' || !Number.isFinite(value.strength) || !referenceImageArtifactId)) throw invalidPayload(command, 'image strength requires a source artifact and finite value');
-  const complexity = value.complexity === undefined ? '' : optionalExactText(value.complexity, 'complexity', command, 16);
-  const outputFormat = value.outputFormat === undefined ? '' : optionalExactText(value.outputFormat, 'outputFormat', command, 16);
-  if (!['', 'low', 'medium', 'high'].includes(complexity) || !['', 'png', 'jpeg', 'webp', 'gif', 'svg'].includes(outputFormat)) throw invalidPayload(command, 'image render options are invalid');
-  const markup = value.markup === undefined ? '' : optionalExactText(value.markup, 'markup', command, 2048);
-  if (markup) requiredHttpsUrl(markup, 'markup', command);
-  const markupArtifactId = value.markupArtifactId === undefined ? '' : optionalBoundedIdentifier(value.markupArtifactId, 'markupArtifactId', command);
-  if (markup && markupArtifactId || (markup || markupArtifactId) && (mask || maskArtifactId || !referenceImageArtifactId && value.referenceImages.length === 0)) throw invalidPayload(command, 'markup requires a source and excludes masks');
-  if (value.frameCount !== undefined) boundedSafeInteger(value.frameCount, 'frameCount', command, 2, 16);
-  if (value.frameDurationMs !== undefined) boundedSafeInteger(value.frameDurationMs, 'frameDurationMs', command, 20, 2000);
-  if ((value.frameCount !== undefined || value.frameDurationMs !== undefined) && outputFormat !== 'gif') throw invalidPayload(command, 'animation controls require GIF output');
-  if (!['', 'b64_json', 'url'].includes(String(value.responseFormat))) {
-    throw invalidPayload(command, 'responseFormat is invalid');
-  }
-}
-
-function validateVideoSpec(value: Record<string, unknown>, command: string): void {
-  assertExactKeys(value, ['type', 'prompt', 'negativePrompt', 'mode', 'content', 'options'], command);
-  optionalExactText(value.prompt, 'prompt', command, 32 * 1024);
-  optionalExactText(value.negativePrompt, 'negativePrompt', command, 32 * 1024);
-  if (!['t2v', 'i2v-first-frame', 'i2v-first-last', 'i2v-reference'].includes(String(value.mode))
-    || !Array.isArray(value.content) || value.content.length > 51
-    || (value.prompt === '' && value.content.length === 0)) throw invalidPayload(command, 'video spec is invalid');
-  for (const itemValue of value.content) {
-    if (!isPlainRecord(itemValue) || typeof itemValue.type !== 'string'
-      || !['prompt', 'first-frame', 'last-frame', 'reference-image', 'reference-video', 'reference-audio'].includes(String(itemValue.role))) {
-      throw invalidPayload(command, 'video content is invalid');
-    }
-    if (itemValue.type === 'text') {
-      assertExactKeys(itemValue, ['type', 'role', 'text'], command);
-      requiredUtf8Text(itemValue.text, 'content.text', command, 8 * 1024);
-    } else if (['image-url', 'video-url', 'audio-url'].includes(itemValue.type)) {
-      assertExactKeys(itemValue, ['type', 'role', 'url'], command);
-      requiredHttpsUrl(itemValue.url, 'content.url', command);
-    } else if (itemValue.type === 'artifact-ref') {
-      assertExactKeys(itemValue, ['type', 'role', 'artifactId'], command);
-      requiredText(itemValue.artifactId, 'artifactId', command, 128);
-    } else throw invalidPayload(command, 'video content type is invalid');
-  }
-  if (!isPlainRecord(value.options)) throw invalidPayload(command, 'video options are invalid');
-  assertAllowedKeys(
-    value.options,
-    ['resolution', 'ratio', 'durationSec', 'frames', 'fps', 'seed', 'cameraFixed', 'watermark', 'generateAudio', 'draft', 'returnLastFrame'],
-    ['resolution', 'ratio'],
-    command,
-  );
-  optionalExactText(value.options.resolution, 'resolution', command, 64);
-  optionalExactText(value.options.ratio, 'ratio', command, 64);
-  if (value.options.durationSec !== undefined) boundedSafeInteger(value.options.durationSec, 'durationSec', command, -1, 600);
-  if (value.options.frames !== undefined) boundedSafeInteger(value.options.frames, 'frames', command, 0, 100_000);
-  if (value.options.fps !== undefined) boundedSafeInteger(value.options.fps, 'fps', command, 0, 120);
-  if (value.options.seed !== undefined) boundedSafeInteger(value.options.seed, 'seed', command, -1, 4_294_967_295);
-  for (const key of ['cameraFixed', 'watermark', 'generateAudio', 'draft', 'returnLastFrame']) {
-    if (value.options[key] !== undefined && typeof value.options[key] !== 'boolean') throw invalidPayload(command, `${key} is invalid`);
-  }
-}
-
-function validateSpeechSynthesizeSpec(value: Record<string, unknown>, command: string): void {
-  assertAllowedKeys(
-    value,
-    ['type', 'text', 'language', 'audioFormat', 'sampleRateHz', 'speed', 'pitch', 'volume', 'emotion', 'voiceRef', 'timingMode', 'voiceRenderHints'],
-    ['type', 'text', 'language', 'audioFormat', 'emotion', 'voiceRef', 'timingMode', 'voiceRenderHints'],
-    command,
-  );
-  requiredUtf8Text(value.text, 'text', command, 32 * 1024);
-  optionalExactText(value.language, 'language', command, 64);
-  optionalExactText(value.audioFormat, 'audioFormat', command, 64);
-  optionalExactText(value.emotion, 'emotion', command, 128);
-  if (value.sampleRateHz !== undefined) boundedSafeInteger(value.sampleRateHz, 'sampleRateHz', command, 0, 192_000);
-  if (!['none', 'word', 'char'].includes(String(value.timingMode))) throw invalidPayload(command, 'speech options are invalid');
-  if (value.speed !== undefined) boundedFiniteNumber(value.speed, 'speed', command, 0, 4);
-  if (value.pitch !== undefined) boundedFiniteNumber(value.pitch, 'pitch', command, -24, 24);
-  if (value.volume !== undefined) boundedFiniteNumber(value.volume, 'volume', command, 0, 4);
-  if (value.voiceRef !== null) {
-    if (!isPlainRecord(value.voiceRef)) throw invalidPayload(command, 'voiceRef is invalid');
-    assertExactKeys(value.voiceRef, ['type', 'id'], command);
-    if (!['preset', 'voice-asset'].includes(String(value.voiceRef.type))) throw invalidPayload(command, 'voiceRef type is invalid');
-    requiredText(value.voiceRef.id, 'voiceRef.id', command, 128);
-  }
-  if (value.voiceRenderHints !== null) {
-    if (!isPlainRecord(value.voiceRenderHints)) throw invalidPayload(command, 'voiceRenderHints is invalid');
-    assertExactKeys(value.voiceRenderHints, ['stability', 'similarityBoost', 'style', 'useSpeakerBoost', 'speed'], command);
-    for (const key of ['stability', 'similarityBoost', 'style', 'speed']) boundedFiniteNumber(value.voiceRenderHints[key], key, command, 0, 10);
-    if (typeof value.voiceRenderHints.useSpeakerBoost !== 'boolean') throw invalidPayload(command, 'useSpeakerBoost is invalid');
-  }
-}
-
-function validateSpeechTranscribeSpec(value: Record<string, unknown>, command: string): void {
-  assertAllowedKeys(
-    value,
-    ['type', 'mimeType', 'language', 'timestamps', 'diarization', 'speakerCount', 'prompt', 'audioSource', 'responseFormat'],
-    ['type', 'mimeType', 'language', 'prompt', 'audioSource', 'responseFormat'],
-    command,
-  );
-  optionalExactText(value.mimeType, 'mimeType', command, 128);
-  optionalExactText(value.language, 'language', command, 64);
-  optionalExactText(value.prompt, 'prompt', command, 4 * 1024);
-  optionalExactText(value.responseFormat, 'responseFormat', command, 64);
-  if ((value.timestamps !== undefined && typeof value.timestamps !== 'boolean')
-    || (value.diarization !== undefined && typeof value.diarization !== 'boolean')
-    || !isPlainRecord(value.audioSource)) throw invalidPayload(command, 'transcription spec is invalid');
-  if (value.speakerCount !== undefined) boundedSafeInteger(value.speakerCount, 'speakerCount', command, 0, 32);
-  if (value.audioSource.type === 'bytes') {
-    assertExactKeys(value.audioSource, ['type', 'bytes'], command);
-    validateInputBytes(value.audioSource.bytes, 32 * 1024 * 1024, command);
-    if (value.mimeType === '') throw invalidPayload(command, 'mimeType is required for bytes');
-  } else if (value.audioSource.type === 'uri') {
-    assertExactKeys(value.audioSource, ['type', 'uri'], command);
-    requiredHttpsUrl(value.audioSource.uri, 'audioSource.uri', command);
-  } else throw invalidPayload(command, 'audioSource type is invalid');
-}
-
-function validateVoiceCreateSpec(value: Record<string, unknown>, command: string): void {
-  if (value.creationSource === 'reference-audio') {
-    assertExactKeys(value, ['type', 'creationSource', 'referenceAudio', 'referenceAudioMime', 'languageHints', 'preferredName', 'text'], command);
-    optionalExactText(value.referenceAudioMime, 'referenceAudioMime', command, 128);
-    optionalExactText(value.preferredName, 'preferredName', command, 256);
-    optionalExactText(value.text, 'text', command, 32 * 1024);
-    if (!Array.isArray(value.languageHints) || value.languageHints.length > 8 || !isPlainRecord(value.referenceAudio)) {
-      throw invalidPayload(command, 'voice reference-audio input is invalid');
-    }
-    for (const hint of value.languageHints) requiredText(hint, 'languageHint', command, 64);
-    if (value.referenceAudio.type === 'bytes') {
-      assertExactKeys(value.referenceAudio, ['type', 'bytes'], command);
-      validateInputBytes(value.referenceAudio.bytes, 20 * 1024 * 1024, command);
-      if (value.referenceAudioMime === '') throw invalidPayload(command, 'referenceAudioMime is required');
-    } else if (value.referenceAudio.type === 'uri') {
-      assertExactKeys(value.referenceAudio, ['type', 'uri'], command);
-      requiredHttpsUrl(value.referenceAudio.uri, 'referenceAudio.uri', command);
-    } else throw invalidPayload(command, 'referenceAudio type is invalid');
-    return;
-  }
-  if (value.creationSource === 'text-description') {
-    assertExactKeys(value, ['type', 'creationSource', 'instructionText', 'previewText', 'language', 'preferredName'], command);
-    requiredUtf8Text(value.instructionText, 'instructionText', command, 8 * 1024);
-    optionalExactText(value.previewText, 'previewText', command, 8 * 1024);
-    optionalExactText(value.language, 'language', command, 64);
-    optionalExactText(value.preferredName, 'preferredName', command, 256);
-    return;
-  }
-  throw invalidPayload(command, 'voice creationSource is invalid');
 }
 
 function optionalExactText(value: unknown, field: string, command: string, maxBytes: number): string {
@@ -1801,47 +1337,11 @@ function optionalExactText(value: unknown, field: string, command: string, maxBy
   return value;
 }
 
-function optionalBoundedIdentifier(value: unknown, field: string, command: string): string {
-  const text = optionalExactText(value, field, command, 128);
-  if (/[\u0000-\u001f\u007f]/u.test(text)) throw invalidPayload(command, `${field} is invalid`);
-  return text;
-}
-
 function memoryPageToken(value: unknown, command: string): string {
   if (typeof value !== 'string' || value.trim() !== value
     || Buffer.byteLength(value, 'utf8') > 1024
     || /[\u0000-\u001f\u007f]/u.test(value)) {
     throw invalidPayload(command, 'pageToken is invalid');
-  }
-  return value;
-}
-
-function validateInputBytes(value: unknown, maximum: number, command: string): void {
-  if (!isNimiLocalAppByteView(value) || value.byteLength === 0 || value.byteLength > maximum) {
-    throw invalidPayload(command, 'inline bytes are invalid');
-  }
-}
-
-function requiredHttpsUrl(value: unknown, field: string, command: string): string {
-  const text = requiredText(value, field, command, 2048);
-  try {
-    const parsed = new URL(text);
-    if (parsed.protocol !== 'https:' || !parsed.hostname) throw new Error('invalid');
-  } catch {
-    throw invalidPayload(command, `${field} is invalid`);
-  }
-  return text;
-}
-
-function boundedFiniteNumber(
-  value: unknown,
-  field: string,
-  command: string,
-  minimum: number,
-  maximum: number,
-): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < minimum || value > maximum) {
-    throw invalidPayload(command, `${field} is invalid`);
   }
   return value;
 }
@@ -2151,35 +1651,11 @@ function requiredUtf8Text(value: unknown, field: string, command: string, maxByt
 }
 
 function conversationInputParts(value: unknown, command: string): NimiElectronLocalAppJson {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 2) {
+  try {
+    return validateNimiLocalAppConversationInputParts(value) as unknown as NimiElectronLocalAppJson;
+  } catch {
     throw invalidPayload(command, 'conversation parts are invalid');
   }
-  let textSeen = false;
-  let artifactSeen = false;
-  return value.map((part, index) => {
-    if (!isPlainRecord(part) || typeof part.kind !== 'string') {
-      throw invalidPayload(command, `conversation part ${index} is invalid`);
-    }
-    if (part.kind === 'text') {
-      assertExactKeys(part, ['kind', 'text'], command);
-      if (textSeen || artifactSeen || index !== 0 || typeof part.text !== 'string'
-        || !part.text.trim() || part.text.includes('\0') || Buffer.byteLength(part.text, 'utf8') > 64 * 1024) {
-        throw invalidPayload(command, `conversation text part ${index} is invalid`);
-      }
-      textSeen = true;
-      return { kind: 'text', text: part.text } as NimiElectronLocalAppRecord;
-    }
-    if (part.kind === 'artifact-ref') {
-      assertExactKeys(part, ['kind', 'artifactId'], command);
-      if (artifactSeen) throw invalidPayload(command, `conversation artifact part ${index} is invalid`);
-      artifactSeen = true;
-      return {
-        kind: 'artifact-ref',
-        artifactId: requiredText(part.artifactId, 'artifactId', command, MAX_IDENTIFIER_LENGTH),
-      } as NimiElectronLocalAppRecord;
-    }
-    throw invalidPayload(command, `conversation part ${index} kind is invalid`);
-  });
 }
 
 function boundedImageMime(value: unknown, command: string): string {
@@ -2774,11 +2250,6 @@ function carrierRequired(command: string): NimiElectronShellHostError {
   });
 }
 
-const ACTIVITY_PUT_FIELDS = [
-  'key', 'revision', 'kind', 'todoState', 'attention', 'title', 'summary', 'objectRef', 'type', 'dataJson',
-  'occurredAt', 'agentHandle',
-] as const;
-
 function activityRevision(value: unknown, field: string, command: string): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
     throw invalidPayload(command, `App activity ${field} is invalid`);
@@ -2786,66 +2257,21 @@ function activityRevision(value: unknown, field: string, command: string): numbe
   return value;
 }
 
-function activityNullableString(value: unknown, field: string, command: string, maxBytes: number): string | null {
-  if (value === null) return null;
-  if (typeof value !== 'string' || value.length === 0 || Buffer.byteLength(value, 'utf8') > maxBytes) {
-    throw invalidPayload(command, `App activity ${field} is invalid`);
-  }
-  return value;
-}
-
-function requiredActivityString(value: unknown, field: string, command: string, maxBytes: number): string {
-  const text = activityNullableString(value, field, command, maxBytes);
-  if (text === null) throw invalidPayload(command, `App activity ${field} is required`);
-  return text;
-}
-
 // Publisher data travels as opaque JSON text; only its size is checked here.
 function validateActivityPut(payload: Readonly<Record<string, unknown>>, command: string): NimiElectronLocalAppRecord {
-  assertExactKeys(payload, [...ACTIVITY_PUT_FIELDS], command);
-  if ((payload.kind !== 'activity' && payload.kind !== 'todo') || typeof payload.attention !== 'boolean') {
-    throw invalidPayload(command, 'App activity kind or attention is invalid');
+  try {
+    return validateNimiAppActivityShellPutInput(payload) as NimiElectronLocalAppRecord;
+  } catch {
+    throw invalidPayload(command, 'App activity put input is invalid');
   }
-  return {
-    key: requiredText(payload.key, 'key', command, MAX_IDENTIFIER_LENGTH),
-    revision: activityRevision(payload.revision, 'revision', command),
-    kind: payload.kind,
-    todoState: activityNullableString(payload.todoState, 'todoState', command, 16),
-    attention: payload.attention,
-    title: requiredActivityString(payload.title, 'title', command, 4096),
-    summary: activityNullableString(payload.summary, 'summary', command, 4096),
-    objectRef: activityNullableString(payload.objectRef, 'objectRef', command, MAX_IDENTIFIER_LENGTH),
-    type: requiredText(payload.type, 'type', command, 128),
-    dataJson: activityNullableString(payload.dataJson, 'dataJson', command, 32 * 1024),
-    occurredAt: requiredText(payload.occurredAt, 'occurredAt', command, 64),
-    agentHandle: activityNullableString(payload.agentHandle, 'agentHandle', command, MAX_IDENTIFIER_LENGTH),
-  };
 }
 
 function validateActivityList(payload: Readonly<Record<string, unknown>>, command: string): NimiElectronLocalAppRecord {
-  assertExactKeys(payload, ['filter', 'pageSize', 'pageToken'], command);
-  const filter = payload.filter;
-  if (!isPlainRecord(filter)) throw invalidPayload(command, 'App activity filter is invalid');
-  assertExactKeys(filter, ['sourceRef', 'kind', 'todoStates', 'agentRef', 'occurredAfter', 'occurredBefore'], command);
-  if (!Array.isArray(filter.todoStates) || filter.todoStates.length > 3
-    || filter.todoStates.some((state) => state !== 'open' && state !== 'completed' && state !== 'cancelled')) {
-    throw invalidPayload(command, 'App activity todo states are invalid');
+  try {
+    return validateNimiAppActivityShellListInput(payload) as NimiElectronLocalAppRecord;
+  } catch {
+    throw invalidPayload(command, 'App activity list input is invalid');
   }
-  if (typeof payload.pageSize !== 'number' || !Number.isSafeInteger(payload.pageSize) || payload.pageSize < 1 || payload.pageSize > 100) {
-    throw invalidPayload(command, 'App activity page size is invalid');
-  }
-  return {
-    filter: {
-      sourceRef: activityNullableString(filter.sourceRef, 'sourceRef', command, 64),
-      kind: activityNullableString(filter.kind, 'kind', command, 16),
-      todoStates: [...filter.todoStates] as string[],
-      agentRef: activityNullableString(filter.agentRef, 'agentRef', command, 64),
-      occurredAfter: activityNullableString(filter.occurredAfter, 'occurredAfter', command, 64),
-      occurredBefore: activityNullableString(filter.occurredBefore, 'occurredBefore', command, 64),
-    },
-    pageSize: payload.pageSize,
-    pageToken: activityNullableString(payload.pageToken, 'pageToken', command, 512),
-  };
 }
 
 function invalidPayload(command: string, reason: string): NimiElectronShellHostError {

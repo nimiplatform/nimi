@@ -16,7 +16,7 @@ import {
 } from '../src/bridge/index.js';
 import { createNimiElectronLocalAppHostForBinding } from '../../electron/src/main/local-app-host.js';
 import { dispatchElectronLocalAppCommand } from '../../electron/src/main/local-app-commands.js';
-import { getNimiLocalAppScenarioJob, submitNimiLocalAppScenarioJob, type NimiLocalAppScenarioJobSpec } from '../src/bridge/local-app.js';
+import { getNimiLocalAppScenarioJob, submitNimiLocalAppScenarioJob, type NimiLocalAppScenarioJobSpec } from '../src/bridge/local-app-ai.js';
 
 afterEach(() => {
   delete (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__;
@@ -830,7 +830,10 @@ describe('renderer local-app standard-shell surface', () => {
       kind: 'cloud-targets',
       capabilityContract: 'text.generate',
       connectorRef: 'connector-deepseek',
-    })).rejects.toThrow('Cloud target resource text behaviors are invalid');
+    })).rejects.toMatchObject({
+      reasonCode: 'renderer-standard-shell-result-invalid',
+      message: expect.stringMatching(/Cloud target.*textBehaviors/u),
+    });
   });
 
   it('carries App preset voice options without a capability or owner selector', async () => {
@@ -971,12 +974,18 @@ describe('renderer local-app standard-shell surface', () => {
     });
   });
 
-  it('forwards the typed artifact-owned image reference without another carrier', async () => {
+  it('forwards the typed artifact-owned image reference through scenarioJobs.submit and rejects dead sync image-generate', async () => {
     const invocations: Array<{ command: string; payload: unknown }> = [];
+    const job = {
+      jobId: 'job-image-1', scenarioType: 'image-generate', status: 'submitted',
+      progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 1,
+      reasonCode: 'action-executed', reasonDetail: '', artifacts: [], traceId: 'trace-image-1',
+      createdAt: null, updatedAt: null, transcriptionText: '',
+    };
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
       invoke: async (command: string, payload: unknown) => {
         invocations.push({ command, payload });
-        return { output: { type: 'image-generate', artifacts: [] }, traceId: 'trace-image-1' };
+        return { job };
       },
       listen: () => () => {},
     };
@@ -987,12 +996,12 @@ describe('renderer local-app standard-shell surface', () => {
       mask: '', responseFormat: '',
     } as const;
 
-    await expect(createNimiLocalAppStandardShellSurface().ai.scenario.execute(spec)).resolves.toEqual({
-      output: { type: 'image-generate', artifacts: [] }, traceId: 'trace-image-1',
-    });
+    const surface = createNimiLocalAppStandardShellSurface().ai;
+    expect(() => surface.scenario.execute(spec as never)).toThrow();
+    await expect(surface.scenarioJobs.submit(spec)).resolves.toEqual({ job });
     expect(invocations).toEqual([{
-      command: 'nimi.shell.localApp.scenarioExecute',
-      payload: { payload: { spec } },
+      command: 'nimi.shell.localApp.scenarioJobSubmit',
+      payload: { payload: { spec, timeoutMs: 0 } },
     }]);
   });
 
@@ -1514,7 +1523,7 @@ describe('renderer local-app standard-shell surface', () => {
     expect(() => createNimiLocalAppStandardShellSurface().ai.text.generateCandidate({
       messages: [{ role: 'user', text: 'Create one persona.' }],
       topK: 0,
-    } as never)).toThrow(/input fields/u);
+    } as never)).toThrow(/unsupported fields/u);
     expect(invocations).toHaveLength(1);
   });
 
