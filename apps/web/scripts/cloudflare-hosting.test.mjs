@@ -139,7 +139,9 @@ test('dynamic sitemap applies full security headers on GET, HEAD, and static fal
   const getRes = await worker.fetch(new Request('https://nimi.ai/sitemap.xml'), env);
   assert.equal(getRes.status, 200);
   assert.equal(getRes.headers.get('content-type'), 'application/xml; charset=utf-8');
-  assert.equal(getRes.headers.get('cache-control'), 'no-store');
+  assert.equal(getRes.headers.get('cache-control'), 'public, max-age=60, must-revalidate');
+  const sitemapEtag = getRes.headers.get('etag');
+  assert.ok(sitemapEtag);
   assertProductionSecurityHeaders(getRes, 'dynamic sitemap GET');
   const xml = await getRes.text();
   assert.ok(xml.includes('<loc>https://nimi.ai/</loc>'));
@@ -150,9 +152,19 @@ test('dynamic sitemap applies full security headers on GET, HEAD, and static fal
   assert.ok(!xml.includes('/apps/home</loc>'));
   assert.ok(!xml.includes('Bad_Slug'));
 
+  const revalidatedSitemap = await worker.fetch(
+    new Request('https://nimi.ai/sitemap.xml', { headers: { 'If-None-Match': sitemapEtag } }),
+    env,
+  );
+  assert.equal(revalidatedSitemap.status, 304);
+  assert.equal(revalidatedSitemap.body, null);
+  assert.equal(revalidatedSitemap.headers.get('etag'), sitemapEtag);
+  assertProductionSecurityHeaders(revalidatedSitemap, 'dynamic sitemap 304');
+
   const headRes = await worker.fetch(new Request('https://nimi.ai/sitemap.xml', { method: 'HEAD' }), env);
   assert.equal(headRes.status, 200);
   assert.equal(headRes.body, null);
+  assert.equal(headRes.headers.get('etag'), sitemapEtag);
   assertProductionSecurityHeaders(headRes, 'dynamic sitemap HEAD');
 
   const fallbackEnv = {
@@ -342,4 +354,43 @@ test('edge /apps/:slug metadata rewrite honors default_locale fallback, ?lang=zh
       globalThis.HTMLRewriter = previousRewriter;
     }
   }
+});
+
+test('portal worker forwards If-None-Match and passes 304 through for all /.well-known/nimi-apps* paths', async () => {
+  const seen = [];
+  const env = {
+    APP_HOST: {
+      fetch: async (request) => {
+        const u = new URL(request.url);
+        seen.push({ pathname: u.pathname, ifNoneMatch: request.headers.get('If-None-Match') });
+        if (request.headers.get('If-None-Match') === '"etag-match"') {
+          return new Response(null, {
+            status: 304,
+            headers: { ETag: '"etag-match"', 'Cache-Control': 'public, max-age=60, must-revalidate' },
+          });
+        }
+        return Response.json({ ok: true }, { headers: { ETag: '"etag-match"' } });
+      },
+    },
+  };
+
+  for (const pathname of [
+    '/.well-known/nimi-apps',
+    '/.well-known/nimi-apps/home',
+    '/.well-known/nimi-apps/shijing',
+    '/.well-known/nimi-apps/media/nimi.shijing/abc.webp',
+  ]) {
+    const res = await worker.fetch(
+      new Request(`https://nimi.ai${pathname}`, { headers: { 'If-None-Match': '"etag-match"' } }),
+      env,
+    );
+    assert.equal(res.status, 304, pathname);
+    assert.equal(res.body, null, pathname);
+  }
+  assert.deepEqual(seen, [
+    { pathname: '/.well-known/nimi-apps', ifNoneMatch: '"etag-match"' },
+    { pathname: '/.well-known/nimi-apps/home', ifNoneMatch: '"etag-match"' },
+    { pathname: '/.well-known/nimi-apps/shijing', ifNoneMatch: '"etag-match"' },
+    { pathname: '/.well-known/nimi-apps/media/nimi.shijing/abc.webp', ifNoneMatch: '"etag-match"' },
+  ]);
 });

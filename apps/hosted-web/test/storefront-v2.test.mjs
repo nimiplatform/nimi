@@ -148,7 +148,6 @@ test('complete public catalog revision selects posters, derivatives and current 
           compatibilityDate: '2026-08-01',
           d1Databases: ['DB'],
           r2Buckets: ['ASSETS_BUCKET'],
-          bindings: { NIMI_STOREFRONT_V2: '1' },
         },
       ],
     }),
@@ -179,26 +178,60 @@ test('complete public catalog revision selects posters, derivatives and current 
   };
   const result = await syncPublicStorefronts(root, commit, store, info);
   assert.equal(result.products, 2);
-  const get = (q) => mf.dispatchFetch('https://catalog.internal/.well-known/nimi-apps' + q);
-  const h = await (await get('/home')).json();
+  const get = (q, opts) => mf.dispatchFetch('https://catalog.internal/.well-known/nimi-apps' + q, opts);
+  const homeRes = await get('/home');
+  assert.equal(homeRes.status, 200);
+  assert.equal(homeRes.headers.get('cache-control'), 'public, max-age=60, must-revalidate');
+  const homeEtag = homeRes.headers.get('etag');
+  assert.ok(homeEtag);
+  const home304 = await get('/home', { headers: { 'If-None-Match': homeEtag } });
+  assert.equal(home304.status, 304);
+  assert.equal(await home304.text(), '');
+  const homeHead304 = await get('/home', { method: 'HEAD', headers: { 'If-None-Match': homeEtag } });
+  assert.equal(homeHead304.status, 304);
+  const h = await homeRes.json();
   assert.deepEqual(h.hero_spotlight[0].product.web, { url: 'https://garden.nimi.xyz/', version: '1.0.0', client_id: 'web.garden' });
   assert.equal(h.shelves[0].items.length, 1);
-  const first = await (await get('?limit=1')).json();
+  const firstRes = await get('?limit=1');
+  assert.equal(firstRes.headers.get('cache-control'), 'public, max-age=60, must-revalidate');
+  const firstEtag = firstRes.headers.get('etag');
+  assert.ok(firstEtag);
+  assert.equal((await get('?limit=1', { headers: { 'If-None-Match': firstEtag } })).status, 304);
+  const first = await firstRes.json();
   assert.equal(first.products.length, 1);
   assert.ok(first.next);
   const next = await (await get('?limit=1&after=' + first.next)).json();
   assert.equal(next.products[0].slug, 'notes');
   assert.equal(next.next, null);
-  assert.equal((await get('?genre=research&after=' + first.next)).status, 400);
-  const details = await (await get('/garden')).json();
+  const badFilterRes = await get('?genre=research&after=' + first.next);
+  assert.equal(badFilterRes.status, 400);
+  assert.equal(badFilterRes.headers.get('cache-control'), 'no-store');
+  const detailRes = await get('/garden');
+  assert.equal(detailRes.headers.get('cache-control'), 'public, max-age=60, must-revalidate');
+  const detailEtag = detailRes.headers.get('etag');
+  assert.ok(detailEtag);
+  assert.equal((await get('/garden', { headers: { 'If-None-Match': detailEtag } })).status, 304);
+  const details = await detailRes.json();
   assert.equal(details.detail_status, 'storefront_only');
   assert.equal(details.storefront.locales.zh.introduction_markdown, '# 花园');
+  // Immutable presentation doc is edge-cached in caches.default after D1 admission: deleting from R2 still serves cached doc while unblocked.
+  await bucket.delete('storefront-docs/studio.garden/storefront-1.json');
+  const cachedDetailRes = await get('/garden');
+  assert.equal(cachedDetailRes.status, 200);
+  assert.equal((await cachedDetailRes.json()).storefront.locales.zh.introduction_markdown, '# 花园');
   const variant = details.media.capsule_wide.default.variants.w480;
   const image = await mf.dispatchFetch(variant);
   assert.equal(image.status, 200);
   assert.equal(image.headers.get('content-type'), 'image/webp');
   await db.prepare('UPDATE products SET blocked=1 WHERE slug=?').bind('garden').run();
-  assert.equal((await (await get('/garden')).json()).detail_status, 'blocked');
+  // Blocked product returns no-store and never returns stale 304 even with prior ETag.
+  const blockedRes = await get('/garden', { headers: { 'If-None-Match': detailEtag } });
+  assert.equal(blockedRes.status, 200);
+  assert.equal(blockedRes.headers.get('cache-control'), 'no-store');
+  const blockedBody = await blockedRes.json();
+  assert.equal(blockedBody.detail_status, 'blocked');
+  assert.equal(blockedBody.storefront, null);
+  assert.equal(blockedBody.technical, null);
   assert.deepEqual((await (await get('/home')).json()).hero_spotlight, []);
   assert.equal((await mf.dispatchFetch(variant)).status, 404);
 });
@@ -221,7 +254,6 @@ async function createV2WorkerFixture(t) {
           compatibilityDate: '2026-08-01',
           d1Databases: ['DB'],
           r2Buckets: ['ASSETS_BUCKET'],
-          bindings: { NIMI_STOREFRONT_V2: '1' },
         },
       ],
     }),
@@ -587,12 +619,22 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
   assert.ok(await bucket.head('storefront-docs/nimi.shijing/0.2.0.json'));
   assert.ok(await bucket.head('storefront-docs/nimi.shijing/0.1.0.json'));
 
-  const get = (q) => mf.dispatchFetch('https://catalog.internal/.well-known/nimi-apps' + q);
-  const defaultDetail = await (await get('/shijing')).json();
+  const get = (q, opts) => mf.dispatchFetch('https://catalog.internal/.well-known/nimi-apps' + q, opts);
+  const defaultRes = await get('/shijing');
+  assert.equal(defaultRes.headers.get('cache-control'), 'public, max-age=60, must-revalidate');
+  const defaultEtag = defaultRes.headers.get('etag');
+  assert.ok(defaultEtag);
+  assert.equal((await get('/shijing', { headers: { 'If-None-Match': defaultEtag } })).status, 304);
+  const defaultDetail = await defaultRes.json();
   assert.equal(defaultDetail.detail_status, 'published');
   assert.equal(defaultDetail.technical.version, '0.2.0');
   assert.equal(defaultDetail.technical.readme_markdown, '# 时镜 0.2.0');
   assert.equal(defaultDetail.technical.admission_trust_tier, 'community');
+  // Immutable technical doc is edge-cached in caches.default after D1 admission.
+  await bucket.delete('storefront-docs/nimi.shijing/0.2.0.json');
+  const cachedTechDetail = await (await get('/shijing')).json();
+  assert.equal(cachedTechDetail.detail_status, 'published');
+  assert.equal(cachedTechDetail.technical.readme_markdown, '# 时镜 0.2.0');
 
   const macDetail = await (await get('/shijing?version=0.1.0')).json();
   assert.equal(macDetail.detail_status, 'published');

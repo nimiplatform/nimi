@@ -13,6 +13,25 @@ const HOSTED_WEB_MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024;
 const versionPattern =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/u;
 
+export const HOSTED_WEB_ROUTING_MODES = Object.freeze(['spa', 'static-pages']);
+
+export function validateHostedWebRoutingMode(value) {
+  if (value === undefined) return undefined;
+  if (value !== 'spa' && value !== 'static-pages') {
+    throw new Error('Invalid hosted Web routing_mode; expected "spa" or "static-pages".');
+  }
+  return value;
+}
+
+function hasExportedHtmlPages(entryNames) {
+  for (const name of entryNames) {
+    if (name !== 'index.html' && name.endsWith('.html') && !name.startsWith('_releases/')) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // @nimi-authority: rule.nimi.platform.app-ecosystem.hosted-web-publication
 export function hostedWebViteConfig(manifest, env, credentialMode) {
   validateWebCredentialMode(credentialMode);
@@ -40,6 +59,12 @@ export function hostedWebViteConfig(manifest, env, credentialMode) {
     if (env[key] !== undefined && env[key] !== expected)
       throw new Error(key + ' conflicts with hosted Web identity.');
   }
+  const manifestRoutingMode = validateHostedWebRoutingMode(manifest.routing_mode);
+  const envRoutingMode = validateHostedWebRoutingMode(env.NIMI_WEB_ROUTING_MODE);
+  if (manifestRoutingMode && envRoutingMode && manifestRoutingMode !== envRoutingMode) {
+    throw new Error('NIMI_WEB_ROUTING_MODE conflicts with manifest routing_mode.');
+  }
+  const routingMode = envRoutingMode ?? manifestRoutingMode;
   const info = {
     format: 'nimi.web-bundle/v1',
     app_id: identity.appId,
@@ -51,6 +76,7 @@ export function hostedWebViteConfig(manifest, env, credentialMode) {
     official_web_url: config.officialWebBaseUrl,
     realm_environment_id: config.realmEnvironmentId,
     entry: 'index.html',
+    ...(routingMode ? { routing_mode: routingMode } : {}),
     app_access: manifest.app_access,
     capability_contract_refs: manifest.capability_contract_refs ?? [],
   };
@@ -115,11 +141,19 @@ export async function packHostedWeb(directory, outputFile) {
     }
   }
   await collect('');
-  if (
-    !entries.some((e) => e.name === 'index.html') ||
-    !entries.some((e) => e.name === 'nimi-web-bundle.json')
-  )
+  const bundleEntry = entries.find((e) => e.name === 'nimi-web-bundle.json');
+  if (!entries.some((e) => e.name === 'index.html') || !bundleEntry)
     throw new Error('Missing hosted Web entry or release manifest.');
+  let bundleInfo;
+  try {
+    bundleInfo = JSON.parse(bundleEntry.bytes.toString('utf8'));
+  } catch {
+    throw new Error('Invalid hosted Web release manifest.');
+  }
+  const bundleRoutingMode = validateHostedWebRoutingMode(bundleInfo?.routing_mode);
+  if (bundleRoutingMode === 'spa' && hasExportedHtmlPages(entries.map((e) => e.name))) {
+    throw new Error('Hosted Web bundle declares spa routing_mode but contains exported HTML pages.');
+  }
   const archive = writeNimiAppArchive(entries, {
     compress: true,
     maxArchiveBytes: HOSTED_WEB_MAX_ARCHIVE_BYTES,

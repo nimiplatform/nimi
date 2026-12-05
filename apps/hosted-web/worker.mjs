@@ -3,7 +3,6 @@ import {
   isWebCoordinationCleanup,
   isWebCoordinationPath,
 } from '../../app-tools/lib/web-coordination.mjs';
-import { compareSemverDesc } from './semver.mjs';
 import { REALM_PROFILES } from '../../app-tools/lib/realm-environments.generated.mjs';
 import { publicStorefrontResponse } from './storefront-api-v2.mjs';
 
@@ -41,158 +40,13 @@ const types = {
 };
 const readProduct =
   'SELECT p.* FROM products p CROSS JOIN registry_state s WHERE s.singleton = 1 AND p.slug = ?';
-const readCatalogRow =
-  'SELECT p.*, sf.primary_version, sf.target_releases_json, sf.capabilities_json AS sf_capabilities_json, sf.has_storefront, sf.category, sf.default_locale, sf.summary_en AS sf_summary_en, sf.summary_zh AS sf_summary_zh, sf.tags_json, sf.icon_asset, sf.cover_assets_json FROM products p CROSS JOIN registry_state s LEFT JOIN storefront_catalog sf ON sf.app_id = p.app_id WHERE s.singleton = 1 AND p.slug = ?';
-const listCatalogRows =
-  'SELECT p.*, sf.primary_version, sf.target_releases_json, sf.capabilities_json AS sf_capabilities_json, sf.has_storefront, sf.category, sf.default_locale, sf.summary_en AS sf_summary_en, sf.summary_zh AS sf_summary_zh, sf.tags_json, sf.icon_asset, sf.cover_assets_json FROM products p CROSS JOIN registry_state s LEFT JOIN storefront_catalog sf ON sf.app_id = p.app_id WHERE s.singleton = 1 AND p.visible = 1 AND p.slug > ? ORDER BY p.slug LIMIT 51';
 
 const appIdPattern = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/u;
-const mediaFilenamePattern = /^[0-9a-f]{64}\.(?:png|webp)$/u;
 const publicMediaFilenamePattern = /^[0-9a-f]{64}(?:\.(?:png|webp)|\.w(?:480|960)\.webp)$/u;
 
 function webSourceAvailable(row) {
   return Boolean(!row.blocked && row.source_active);
 }
-
-function published(row) {
-  return Boolean(webSourceAvailable(row) && row.client_id && row.active_version && row.ready);
-}
-
-function parseJsonSafe(raw, fallback) {
-  if (!raw || typeof raw !== 'string') return fallback;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return fallback;
-  }
-}
-
-function mediaUrl(appId, filename) {
-  return filename ? `${catalogPath}/media/${encodeURIComponent(appId)}/${filename}` : null;
-}
-
-function mapCoverUrls(appId, coverAssets) {
-  if (!coverAssets?.default) return null;
-  const out = { default: mediaUrl(appId, coverAssets.default) };
-  if (coverAssets.locales && typeof coverAssets.locales === 'object') {
-    const locales = {};
-    for (const [locale, filename] of Object.entries(coverAssets.locales)) {
-      if (typeof filename === 'string' && filename) locales[locale] = mediaUrl(appId, filename);
-    }
-    if (Object.keys(locales).length > 0) out.locales = locales;
-  }
-  return out;
-}
-
-function mapDocStorefrontMediaUrls(appId, media) {
-  if (!media) return null;
-  const mapRef = (ref) => ({
-    ...ref,
-    url: mediaUrl(appId, `${ref.sha256}.${ref.media_type === 'image/png' ? 'png' : 'webp'}`),
-  });
-  const out = {};
-  if (media.cover) {
-    out.cover = {
-      default: mapRef(media.cover.default),
-      ...(media.cover.locales
-        ? {
-            locales: Object.fromEntries(
-              Object.entries(media.cover.locales).map(([locale, ref]) => [locale, mapRef(ref)]),
-            ),
-          }
-        : {}),
-    };
-  }
-  if (Array.isArray(media.gallery) && media.gallery.length > 0) {
-    out.gallery = media.gallery.map((item) => ({
-      id: item.id,
-      kind: item.kind,
-      default: mapRef(item.default),
-      ...(item.locales
-        ? {
-            locales: Object.fromEntries(
-              Object.entries(item.locales).map(([locale, ref]) => [locale, mapRef(ref)]),
-            ),
-          }
-        : {}),
-      ...(item.caption ? { caption: item.caption } : {}),
-    }));
-  }
-  return out;
-}
-
-function resolvePolicyTargetVersions(row, blocked) {
-  if (blocked) return {};
-  const parsed = parseJsonSafe(row.pc_target_versions_json, {});
-  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-}
-
-function resolveAuthoritativeTargetReleases(policyVersions, sfReleases) {
-  const policyKeys = Object.keys(policyVersions).sort();
-  const out = {};
-  for (const tid of policyKeys) {
-    const version = policyVersions[tid];
-    if (typeof version !== 'string' || !version) continue;
-    const synced = sfReleases?.[tid];
-    out[tid] = {
-      version,
-      ...(synced?.version === version && typeof synced?.size === 'number' ? { size: synced.size } : {}),
-    };
-  }
-  return out;
-}
-
-function resolveExpectedPrimaryVersion(policyVersions) {
-  const versions = Array.from(new Set(Object.values(policyVersions).filter((v) => typeof v === 'string' && v.length > 0)));
-  versions.sort(compareSemverDesc);
-  return versions[0] ?? null;
-}
-
-function publicProduct(row) {
-  const blocked = Boolean(row.blocked);
-  const pcTargets = blocked ? [] : parseJsonSafe(row.pc_targets, []);
-  const policyTargetVersions = resolvePolicyTargetVersions(row, blocked);
-  const sfTargetReleases = blocked ? {} : parseJsonSafe(row.target_releases_json, {});
-  const targetReleases = resolveAuthoritativeTargetReleases(policyTargetVersions, sfTargetReleases);
-  const expectedPrimaryVersion = resolveExpectedPrimaryVersion(policyTargetVersions);
-  const storefrontSynced = expectedPrimaryVersion !== null && row.primary_version === expectedPrimaryVersion;
-  const hasStorefront = !blocked && storefrontSynced && Boolean(row.has_storefront);
-  const summary =
-    !blocked && storefrontSynced && (hasStorefront || (row.sf_summary_en && row.sf_summary_zh))
-      ? { en: row.sf_summary_en ?? row.summary_en, zh: row.sf_summary_zh ?? row.summary_zh }
-      : { en: row.summary_en, zh: row.summary_zh };
-  const coverAssets = !blocked && storefrontSynced ? parseJsonSafe(row.cover_assets_json, null) : null;
-  const webCapabilities = parseJsonSafe(row.capabilities, []);
-  const sfCapabilities = storefrontSynced ? parseJsonSafe(row.sf_capabilities_json, []) : [];
-  const mergedCapabilities = blocked ? [] : Array.from(new Set([...webCapabilities, ...sfCapabilities])).sort();
-  return {
-    app_id: row.app_id,
-    slug: row.slug,
-    display_name: row.display_name,
-    publisher: row.publisher,
-    repository: row.repository,
-    license: row.license,
-    summary,
-    origin: row.origin ?? null,
-    upstream: parseJsonSafe(row.upstream_json, null),
-    pc_targets: pcTargets,
-    pc_target_releases: targetReleases,
-    displayed_version: blocked ? null : expectedPrimaryVersion,
-    capabilities: mergedCapabilities,
-    blocked,
-    web: published(row)
-      ? { url: 'https://' + row.slug + '.nimi.xyz/', version: row.active_version, client_id: row.client_id }
-      : null,
-    has_storefront: hasStorefront,
-    category: !blocked && storefrontSynced ? row.category ?? null : null,
-    default_locale: !blocked && storefrontSynced ? row.default_locale ?? null : null,
-    tags: !blocked && storefrontSynced ? parseJsonSafe(row.tags_json, {}) : {},
-    icon_url: !blocked && storefrontSynced ? mediaUrl(row.app_id, row.icon_asset) : null,
-    cover_urls: mapCoverUrls(row.app_id, coverAssets),
-  };
-}
-
-const catalogPath = '/.well-known/nimi-apps';
 
 function etagMatches(ifNoneMatch, httpEtag) {
   if (!ifNoneMatch || !httpEtag) return false;
@@ -203,7 +57,7 @@ function etagMatches(ifNoneMatch, httpEtag) {
     .some((candidate) => candidate.trim() === '*' || stripWeak(candidate) === target);
 }
 
-async function serveCatalogMedia(suffix, filenamePattern, method, ifNoneMatch, db, bucket) {
+async function serveCatalogMedia(suffix, filenamePattern, method, ifNoneMatch, db, bucket, context) {
   const parts = suffix.split('/');
   if (parts.length !== 2) return error(404, 'not_found', method);
   let appId;
@@ -218,6 +72,28 @@ async function serveCatalogMedia(suffix, filenamePattern, method, ifNoneMatch, d
   }
   const product = await db.prepare('SELECT visible, blocked FROM products WHERE app_id = ?').bind(appId).first();
   if (!product || !product.visible || product.blocked) return error(404, 'not_found', method);
+
+  const cache = globalThis.caches?.default ?? null;
+  const cacheKey = cache
+    ? new Request(`https://media.nimi.ai/_cache/${encodeURIComponent(appId)}/${filename}`)
+    : null;
+  if (cache && cacheKey) {
+    const hit = await cache.match(cacheKey);
+    if (hit) {
+      const headers = new Headers(hit.headers);
+      headers.set('Cache-Control', 'public, max-age=3600, must-revalidate');
+      if (ifNoneMatch && etagMatches(ifNoneMatch, headers.get('ETag'))) {
+        await hit.body?.cancel();
+        return new Response(null, { status: 304, headers });
+      }
+      if (method === 'HEAD') {
+        await hit.body?.cancel();
+        return new Response(null, { status: 200, headers });
+      }
+      return new Response(hit.body, { status: 200, headers });
+    }
+  }
+
   const key = `storefront-media/${appId}/${filename}`;
   const object = method === 'HEAD' || ifNoneMatch ? await bucket.head(key) : await bucket.get(key);
   if (!object) return error(404, 'not_found', method);
@@ -234,148 +110,17 @@ async function serveCatalogMedia(suffix, filenamePattern, method, ifNoneMatch, d
   }
   const bodyObject = method === 'HEAD' ? null : object.body ? object : await bucket.get(key);
   if (method !== 'HEAD' && !bodyObject) return error(404, 'not_found', method);
-  return new Response(method === 'HEAD' ? null : bodyObject.body, {
+  const response = new Response(method === 'HEAD' ? null : bodyObject.body, {
     status: 200,
     headers,
   });
-}
-
-function versionDisplayFields(appId, doc, mappedMedia, row) {
-  const sf = doc.storefront ?? null;
-  if (!sf) {
-    return {
-      display_name: doc.display_name,
-      summary: {
-        en: row.summary_en || doc.summary,
-        zh: row.summary_zh || doc.summary,
-      },
-      has_storefront: false,
-      category: null,
-      default_locale: null,
-      tags: {},
-      cover_urls: null,
-    };
+  if (cache && cacheKey && method === 'GET' && context?.waitUntil) {
+    const clone = response.clone();
+    const cacheHeaders = new Headers(headers);
+    cacheHeaders.set('Cache-Control', 'public, max-age=86400');
+    context.waitUntil(cache.put(cacheKey, new Response(clone.body, { status: 200, headers: cacheHeaders })));
   }
-  const defaultLocale = sf.default_locale;
-  const locales = sf.locales ?? {};
-  const summaryFor = (locale) => (defaultLocale === locale ? doc.summary : locales[locale]?.summary || doc.summary);
-  const tags = {};
-  for (const [locale, entry] of Object.entries(locales)) {
-    if (Array.isArray(entry?.tags) && entry.tags.length > 0) tags[locale] = entry.tags;
-  }
-  let coverUrls = null;
-  if (mappedMedia?.cover?.default?.url) {
-    coverUrls = { default: mappedMedia.cover.default.url };
-    if (mappedMedia.cover.locales && Object.keys(mappedMedia.cover.locales).length > 0) {
-      coverUrls.locales = Object.fromEntries(
-        Object.entries(mappedMedia.cover.locales).map(([locale, ref]) => [locale, ref.url]),
-      );
-    }
-  }
-  return {
-    display_name: doc.display_name,
-    summary: { en: summaryFor('en'), zh: summaryFor('zh') },
-    has_storefront: true,
-    category: sf.category ?? null,
-    default_locale: defaultLocale ?? null,
-    tags,
-    cover_urls: coverUrls,
-  };
-}
-
-async function catalog(url, method, ifNoneMatch, db, bucket) {
-  if (url.pathname.startsWith(catalogPath + '/media/')) {
-    return serveCatalogMedia(url.pathname.slice((catalogPath + '/media/').length), mediaFilenamePattern, method, ifNoneMatch, db, bucket);
-  }
-  if (url.pathname === catalogPath) {
-    const cursor = url.searchParams.get('after') ?? '';
-    const { results } = await db.prepare(listCatalogRows).bind(cursor).all();
-    return json(
-      {
-        products: results.slice(0, 50).map((row) => publicProduct(row)),
-        next: results.length > 50 ? results[49].slug : null,
-      },
-      200,
-      method,
-    );
-  }
-  const slug = url.pathname.slice(catalogPath.length + 1);
-  if (!url.pathname.startsWith(catalogPath + '/') || !/^[a-z0-9-]{1,63}$/u.test(slug)) {
-    return error(404, 'not_found', method);
-  }
-  const row = await db.prepare(readCatalogRow).bind(slug).first();
-  if (!row || !row.visible) return error(404, 'not_found', method);
-  const base = publicProduct(row);
-  if (base.blocked) {
-    return json({ ...base, detail_status: 'blocked', detail: null }, 200, method);
-  }
-  const requestedVersion = url.searchParams.get('version');
-  const pcTargets = base.pc_targets;
-  const expectedPrimaryVersion = base.displayed_version;
-  if (pcTargets.length === 0 && !expectedPrimaryVersion) {
-    if (requestedVersion) return error(404, 'version_not_found', method);
-    return json({ ...base, detail_status: 'product_only', detail: null }, 200, method);
-  }
-  const targetReleases = base.pc_target_releases;
-  const activeVersions = new Set(
-    Object.values(targetReleases)
-      .map((entry) => entry?.version)
-      .filter((v) => typeof v === 'string' && v.length > 0),
-  );
-  const version = requestedVersion ?? expectedPrimaryVersion ?? null;
-  if (requestedVersion && !activeVersions.has(requestedVersion)) {
-    return error(404, 'version_not_found', method);
-  }
-  if (!version) {
-    return json({ ...base, detail_status: 'pending', detail: null }, 200, method);
-  }
-  const docKey = `storefront-docs/${row.app_id}/${version}.json`;
-  const docObject = await bucket.get(docKey);
-  if (!docObject) {
-    return json({ ...base, displayed_version: version, detail_status: 'pending', detail: null }, 200, method);
-  }
-  const doc = JSON.parse(await docObject.text());
-  const mappedMedia = doc.storefront ? mapDocStorefrontMediaUrls(row.app_id, doc.storefront.media) : null;
-  const displayFields = versionDisplayFields(row.app_id, doc, mappedMedia, row);
-  const detail = {
-    version: doc.version,
-    display_name: doc.display_name,
-    summary: doc.summary,
-    readme_markdown: doc.readme_markdown,
-    release_notes_markdown: doc.release_notes_markdown ?? '',
-    license: doc.license,
-    author: doc.author ?? '',
-    homepage_url: doc.homepage_url ?? '',
-    support_url: doc.support_url ?? '',
-    app_access: doc.app_access ?? [],
-    capability_contract_refs: doc.capability_contract_refs ?? [],
-    required_standardized_feature_refs: doc.required_standardized_feature_refs ?? [],
-    storage_policy: doc.storage_policy ?? null,
-    safety_profile: doc.safety_profile ?? null,
-    admission_trust_tier: doc.admission_trust_tier ?? null,
-    icon_url: mediaUrl(row.app_id, doc.icon_asset),
-    storefront: doc.storefront
-      ? {
-          category: doc.storefront.category,
-          default_locale: doc.storefront.default_locale,
-          locales: doc.storefront.locales ?? {},
-          media: mappedMedia,
-        }
-      : null,
-  };
-  return json(
-    {
-      ...base,
-      ...displayFields,
-      displayed_version: version,
-      capabilities: Array.from(new Set([...parseJsonSafe(row.capabilities, []), ...(detail.capability_contract_refs || [])])).sort(),
-      icon_url: detail.icon_url,
-      detail_status: 'published',
-      detail,
-    },
-    200,
-    method,
-  );
+  return response;
 }
 
 function resourcePath(pathname) {
@@ -401,8 +146,15 @@ export async function serveHostedWeb(request, env, context) {
     } else if (url.search) {
       response = error(404, 'not_found', request.method);
     } else {
-      response = await serveCatalogMedia(url.pathname.slice(1), publicMediaFilenamePattern, request.method,
-        request.headers.get('If-None-Match'), env.DB, env.ASSETS_BUCKET);
+      response = await serveCatalogMedia(
+        url.pathname.slice(1),
+        publicMediaFilenamePattern,
+        request.method,
+        request.headers.get('If-None-Match'),
+        env.DB,
+        env.ASSETS_BUCKET,
+        context,
+      );
     }
     response.headers.set('Access-Control-Allow-Origin', '*');
     response.headers.set('Content-Security-Policy', "default-src 'none'; sandbox");
@@ -412,15 +164,19 @@ export async function serveHostedWeb(request, env, context) {
     return response;
   }
   if (url.hostname === 'catalog.internal' && (request.method === 'GET' || request.method === 'HEAD')) {
-    if (env.NIMI_STOREFRONT_V2 === '1') {
-      return publicStorefrontResponse(url, request.method, env.DB, env.ASSETS_BUCKET);
-    }
-    return catalog(url, request.method, request.headers.get('If-None-Match'), env.DB, env.ASSETS_BUCKET);
+    return publicStorefrontResponse(
+      url,
+      request.method,
+      env.DB,
+      env.ASSETS_BUCKET,
+      request.headers.get('If-None-Match'),
+      context,
+    );
   }
   const match = /^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.nimi\.xyz$/u.exec(url.hostname);
-  if (!match || url.protocol !== 'https:' || url.port) return error(404, 'unknown_host');
+  if (!match || url.protocol !== 'https:' || url.port) return error(404, 'unknown_host', request.method);
   const row = await env.DB.prepare(readProduct).bind(match[1]).first();
-  if (!row?.client_id) return error(404, 'unknown_host');
+  if (!row?.client_id) return error(404, 'unknown_host', request.method);
   const cleanup = isWebCoordinationCleanup(request.method, url.pathname);
   const available = webSourceAvailable(row);
   if (!available && !cleanup) return error(403, 'hosted_source_unavailable', request.method);
@@ -443,18 +199,18 @@ export async function serveHostedWeb(request, env, context) {
     return response;
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') return error(405, 'method_not_allowed');
-  if (!row.active_version) return error(404, 'not_published');
+  if (!row.active_version) return error(404, 'not_published', request.method);
   let file = resourcePath(url.pathname);
   if (file === null || /^(?:api|\.well-known)(?:\/|$)/u.test(file) || file === 'nimi-web-bundle.json')
-    return error(404, 'not_found');
+    return error(404, 'not_found', request.method);
   const versioned = file.startsWith('_releases/');
   const version = versioned ? file.split('/')[1] : row.active_version;
   const release = await env.DB.prepare(
-    'SELECT digest FROM releases WHERE app_id=? AND version=? AND source_revision=?',
+    'SELECT digest, routing_mode FROM releases WHERE app_id=? AND version=? AND source_revision=?',
   )
     .bind(row.app_id, version, row.source_revision)
     .first();
-  if (!release) return error(404, 'release_unavailable');
+  if (!release) return error(404, 'release_unavailable', request.method);
   const key = row.app_id + '/' + release.digest + '/';
   const navigation =
     !versioned &&
@@ -462,19 +218,56 @@ export async function serveHostedWeb(request, env, context) {
       request.headers.get('Sec-Fetch-Mode') === 'navigate' ||
       request.headers.get('Accept')?.includes('text/html')) &&
     !/\.[^/]+$/u.test(file.split('/').at(-1));
-  const page = navigation && file ? file : null;
-  if (page) file = page.endsWith('/') ? page + 'index.html' : page + '.html';
-  if (!file) file = 'index.html';
-  const isolated = env.NIMI_ISOLATED_WEB_APPS?.split(',').includes(row.app_id);
-  const cache = versioned && request.method === 'GET' ? globalThis.caches?.default : null;
-  const cacheKey = new Request(url.origin + (isolated ? '/_cache-isolated/' : '/_cache/') + release.digest + '/' + file);
-  if (cache) {
-    const hit = await cache.match(cacheKey);
-    if (hit) return hit;
+  const spa = release.routing_mode === 'spa';
+  let page = null;
+  if (navigation) {
+    if (spa || !file) {
+      file = 'index.html';
+    } else {
+      page = file;
+      file = page.endsWith('/') ? page + 'index.html' : page + '.html';
+    }
+  } else if (!file) {
+    file = 'index.html';
   }
-  const read = name => request.method === 'HEAD'
-    ? env.ASSETS_BUCKET.head(key + name)
-    : env.ASSETS_BUCKET.get(key + name);
+  const isolated = Boolean(
+    env.NIMI_ISOLATED_WEB_APPS?.split(',').map((id) => id.trim()).includes(row.app_id),
+  );
+  const ifNoneMatch = request.headers.get('If-None-Match');
+  const clientCacheControl = versioned ? 'public, max-age=31536000, immutable' : 'no-cache';
+  const cache = globalThis.caches?.default ?? null;
+  const makeCacheKey = (name) =>
+    new Request(
+      url.origin +
+        (isolated ? '/_cache-isolated/' : '/_cache/') +
+        release.digest +
+        '/' +
+        name.split('/').map(encodeURIComponent).join('/'),
+    );
+  const matchCached = async (name) => {
+    if (!cache) return null;
+    const hit = await cache.match(makeCacheKey(name));
+    if (!hit) return null;
+    const headers = new Headers(hit.headers);
+    headers.set('Cache-Control', clientCacheControl);
+    if (ifNoneMatch && etagMatches(ifNoneMatch, headers.get('ETag'))) {
+      await hit.body?.cancel();
+      return new Response(null, { status: 304, headers });
+    }
+    if (request.method === 'HEAD') {
+      await hit.body?.cancel();
+      return new Response(null, { status: 200, headers });
+    }
+    return new Response(hit.body, { status: 200, headers });
+  };
+
+  const cachedHit = await matchCached(file);
+  if (cachedHit) return cachedHit;
+
+  const read = (name) =>
+    request.method === 'HEAD'
+      ? env.ASSETS_BUCKET.head(key + name)
+      : env.ASSETS_BUCKET.get(key + name);
   let object = await read(file);
   if (!object && page) {
     // The canonical slash keeps relative links in directory and flat exports working.
@@ -485,25 +278,53 @@ export async function serveHostedWeb(request, env, context) {
       return new Response(null, { status: 307, headers: { Location: url.href, 'Cache-Control': 'no-store' } });
     }
     file = 'index.html';
+    const fallbackHit = await matchCached(file);
+    if (fallbackHit) return fallbackHit;
     object = await read(file);
   }
-  if (!object) return error(404, 'not_found');
-  const response = new Response(request.method === 'HEAD' ? null : object.body, {
-    headers: {
-      'Content-Type': types[file.split('.').at(-1)] ?? 'application/octet-stream',
-      'Cache-Control': versioned ? 'public, max-age=31536000, immutable' : 'no-cache',
-      ETag: object.httpEtag,
-      ...(isolated ? { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' } : {}),
-      'X-Nimi-Web-Version': version,
-      'X-Nimi-Web-Digest': release.digest,
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy':
-        "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
-      'Strict-Transport-Security': 'max-age=31536000',
-    },
+  if (!object) return error(404, 'not_found', request.method);
+  const clientHeaders = new Headers({
+    'Content-Type': types[file.split('.').at(-1)] ?? 'application/octet-stream',
+    'Cache-Control': clientCacheControl,
+    ...(object.httpEtag ? { ETag: object.httpEtag } : {}),
+    ...(isolated
+      ? { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' }
+      : {}),
+    'X-Nimi-Web-Version': version,
+    'X-Nimi-Web-Digest': release.digest,
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy':
+      "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+    'Strict-Transport-Security': 'max-age=31536000',
   });
-  if (cache) context.waitUntil(cache.put(cacheKey, response.clone()));
+  if (ifNoneMatch && etagMatches(ifNoneMatch, object.httpEtag)) {
+    if (cache && request.method === 'GET' && object.body) {
+      const cacheHeaders = new Headers(clientHeaders);
+      cacheHeaders.set('Cache-Control', 'public, max-age=86400');
+      const putPromise = cache.put(
+        makeCacheKey(file),
+        new Response(object.body, { status: 200, headers: cacheHeaders }),
+      );
+      if (context?.waitUntil) context.waitUntil(putPromise);
+      else await putPromise;
+    } else {
+      await object.body?.cancel();
+    }
+    return new Response(null, { status: 304, headers: clientHeaders });
+  }
+  const response = new Response(request.method === 'HEAD' ? null : object.body, {
+    status: 200,
+    headers: clientHeaders,
+  });
+  if (cache && request.method === 'GET' && context?.waitUntil) {
+    const clone = response.clone();
+    const cacheHeaders = new Headers(clientHeaders);
+    cacheHeaders.set('Cache-Control', 'public, max-age=86400');
+    context.waitUntil(
+      cache.put(makeCacheKey(file), new Response(clone.body, { status: 200, headers: cacheHeaders })),
+    );
+  }
   return response;
 }
 

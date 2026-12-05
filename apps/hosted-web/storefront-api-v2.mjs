@@ -23,6 +23,63 @@ function json(value, status, method) {
     },
   });
 }
+function etagMatches(ifNoneMatch, etag) {
+  if (!ifNoneMatch || !etag) return false;
+  const stripWeak = (value) => value.trim().replace(/^W\//u, '');
+  const target = stripWeak(etag);
+  return ifNoneMatch
+    .split(',')
+    .some((candidate) => candidate.trim() === '*' || stripWeak(candidate) === target);
+}
+async function sha256Hex(bytes) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function cacheableJson(value, method, ifNoneMatch) {
+  const body = JSON.stringify(value);
+  const etag = '"' + (await sha256Hex(new TextEncoder().encode(body))).slice(0, 32) + '"';
+  const headers = {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'public, max-age=60, must-revalidate',
+    ETag: etag,
+    'X-Content-Type-Options': 'nosniff',
+    'Access-Control-Allow-Origin': '*',
+  };
+  if (ifNoneMatch && etagMatches(ifNoneMatch, etag)) {
+    return new Response(null, { status: 304, headers });
+  }
+  return new Response(method === 'HEAD' ? null : body, { status: 200, headers });
+}
+async function readCachedR2Json(bucket, objectKey, context) {
+  if (!objectKey) return null;
+  const cache = globalThis.caches?.default ?? null;
+  const cacheKey = cache
+    ? new Request(
+        'https://catalog.internal/_r2-doc-cache/' +
+          objectKey.split('/').map(encodeURIComponent).join('/'),
+      )
+    : null;
+  if (cache && cacheKey) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit.json();
+  }
+  const object = await bucket.get(objectKey);
+  if (!object) return null;
+  const text = await object.text();
+  const parsed = JSON.parse(text);
+  if (cache && cacheKey) {
+    const cached = new Response(text, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'public, max-age=86400',
+      },
+    });
+    if (context?.waitUntil) context.waitUntil(cache.put(cacheKey, cached));
+    else await cache.put(cacheKey, cached);
+  }
+  return parsed;
+}
 function card(row) {
   const p = JSON.parse(row.card_json),
     blocked = Boolean(row.live_blocked);
@@ -91,7 +148,7 @@ function requestFilter(url) {
     return null;
   return { sort, carrier, os, origin, genre, tag, q, limit };
 }
-async function list(url, rev, db, method) {
+async function list(url, rev, db, method, ifNoneMatch) {
   const f = requestFilter(url);
   if (!f) return json({ error: 'invalid_filter' }, 400, method);
   const [column, direction] = orderColumns[f.sort];
@@ -155,9 +212,9 @@ async function list(url, rev, db, method) {
     last = rows.at(-1);
   const next =
     results.length > f.limit ? cursorEncode({ scope, value: last[column], slug: last.slug }) : null;
-  return json({ schema_version: 2, revision: rev, products: rows.map(card), next }, 200, method);
+  return cacheableJson({ schema_version: 2, revision: rev, products: rows.map(card), next }, method, ifNoneMatch);
 }
-async function home(rev, db, method) {
+async function home(rev, db, method, ifNoneMatch) {
   const [h, t] = await Promise.all([
     db.prepare('SELECT document_json FROM storefront_home WHERE revision=?').bind(rev).first(),
     db.prepare('SELECT document_json FROM storefront_taxonomy WHERE revision=?').bind(rev).first(),
@@ -213,7 +270,7 @@ async function home(rev, db, method) {
       shelves.push({ ...publicShelf, items: items.slice(0, shelf.max_items) });
     }
   }
-  return json(
+  return cacheableJson(
     {
       schema_version: 2,
       revision: rev,
@@ -223,16 +280,16 @@ async function home(rev, db, method) {
         .map((s) => ({ ...s, slug: featured.get(s.app_id).slug, product: featured.get(s.app_id) })),
       shelves,
     },
-    200,
     method,
+    ifNoneMatch,
   );
 }
-export async function publicStorefrontResponse(url, method, db, bucket) {
+export async function publicStorefrontResponse(url, method, db, bucket, ifNoneMatch = null, context = null) {
   const state = await db.prepare('SELECT revision FROM storefront_active_catalog WHERE singleton=1').first();
   if (!state) return json({ error: 'catalog_pending' }, 503, method);
   const rev = state.revision;
-  if (url.pathname === root) return list(url, rev, db, method);
-  if (url.pathname === root + '/home') return home(rev, db, method);
+  if (url.pathname === root) return list(url, rev, db, method, ifNoneMatch);
+  if (url.pathname === root + '/home') return home(rev, db, method, ifNoneMatch);
   const key = url.pathname.slice(root.length + 1);
   if (!url.pathname.startsWith(root + '/') || !validSlug.test(key))
     return json({ error: 'not_found' }, 404, method);
@@ -272,25 +329,23 @@ export async function publicStorefrontResponse(url, method, db, bucket) {
     }
     version = requestedVersion;
   }
-  const [pub, doc, native] = await Promise.all([
+  const [pub, storefront, nativeInfo] = await Promise.all([
     row.publisher_id
       ? db
           .prepare('SELECT document_json FROM storefront_publishers WHERE revision=? AND publisher_id=?')
           .bind(rev, row.publisher_id)
           .first()
       : null,
-    row.detail_key ? bucket.get(row.detail_key) : null,
-    version ? bucket.get('storefront-docs/' + p.app_id + '/' + version + '.json') : null,
+    readCachedR2Json(bucket, row.detail_key, context),
+    readCachedR2Json(bucket, version ? 'storefront-docs/' + p.app_id + '/' + version + '.json' : null, context),
   ]);
-  const nativeInfo = native ? JSON.parse(await native.text()) : null;
   let technical = null;
   if (nativeInfo) {
     const { storefront: _oldMarketing, icon_asset: _oldIcon, ...facts } = nativeInfo;
     technical = { ...facts, pc_target_releases: p.pc_target_releases };
   }
-  const storefront = doc ? JSON.parse(await doc.text()) : null;
   const status =
-    (row.detail_key && !doc) || (version && !native)
+    (row.detail_key && !storefront) || (version && !nativeInfo)
       ? 'pending'
       : storefront
         ? technical
@@ -299,7 +354,7 @@ export async function publicStorefrontResponse(url, method, db, bucket) {
         : technical
           ? 'published'
           : 'product_only';
-  return json(
+  return cacheableJson(
     {
       schema_version: 2,
       ...p,
@@ -308,7 +363,7 @@ export async function publicStorefrontResponse(url, method, db, bucket) {
       storefront,
       technical,
     },
-    200,
     method,
+    ifNoneMatch,
   );
 }

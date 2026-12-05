@@ -131,10 +131,29 @@ async function storeMetadata(response, url, slug, env) {
   }
 }
 
+function etagMatches(ifNoneMatch, etag) {
+  if (!ifNoneMatch || !etag) return false;
+  const stripWeak = (value) => value.trim().replace(/^W\//u, '');
+  const target = stripWeak(etag);
+  return ifNoneMatch
+    .split(',')
+    .some((candidate) => candidate.trim() === '*' || stripWeak(candidate) === target);
+}
+
+async function computeEtag(body) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body));
+  return '"' + Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32) + '"';
+}
+
 async function storeSitemap(request, url, env, productionHost) {
-  const original = await env.ASSETS.fetch(request);
+  const original = await env.ASSETS.fetch(new Request(request.url, { method: 'GET' }));
   const securedOriginal = () =>
-    applySecurityHeaders(new Response(original.body, original), url, productionHost, false);
+    applySecurityHeaders(
+      new Response(request.method === 'HEAD' ? null : original.body, original),
+      url,
+      productionHost,
+      false,
+    );
   if (!original.ok) return securedOriginal();
   try {
     let after = null;
@@ -164,19 +183,27 @@ async function storeSitemap(request, url, env, productionHost) {
       }
       seen.add(after);
     } while (after);
-    const headers = {
-      'Content-Type': 'application/xml; charset=utf-8',
-      'Cache-Control': 'no-store',
-    };
-    if (request.method === 'HEAD') {
-      return applySecurityHeaders(new Response(null, { headers }), url, productionHost, false);
-    }
     const xml = (await original.text()).replace(
       /<url>[\s\S]*?<\/url>/gu,
       (item) => (/<loc>https:\/\/nimi\.ai\/apps\/[^<]+<\/loc>/u.test(item) ? '' : item),
     );
     const body = xml.replace('</urlset>', urls.join('\n') + '\n</urlset>');
-    return applySecurityHeaders(new Response(body, { headers }), url, productionHost, false);
+    const etag = await computeEtag(body);
+    const headers = {
+      'Content-Type': 'application/xml; charset=utf-8',
+      'Cache-Control': 'public, max-age=60, must-revalidate',
+      ETag: etag,
+    };
+    const ifNoneMatch = request.headers.get('If-None-Match');
+    if (ifNoneMatch && etagMatches(ifNoneMatch, etag)) {
+      return applySecurityHeaders(new Response(null, { status: 304, headers }), url, productionHost, false);
+    }
+    return applySecurityHeaders(
+      new Response(request.method === 'HEAD' ? null : body, { status: 200, headers }),
+      url,
+      productionHost,
+      false,
+    );
   } catch {
     return securedOriginal();
   }
@@ -212,10 +239,8 @@ export default {
     }
     if (url.pathname === '/.well-known/nimi-apps' || url.pathname.startsWith('/.well-known/nimi-apps/')) {
       const forwardHeaders = new Headers();
-      if (url.pathname.startsWith('/.well-known/nimi-apps/media/')) {
-        const ifNoneMatch = request.headers.get('If-None-Match');
-        if (ifNoneMatch) forwardHeaders.set('If-None-Match', ifNoneMatch);
-      }
+      const ifNoneMatch = request.headers.get('If-None-Match');
+      if (ifNoneMatch) forwardHeaders.set('If-None-Match', ifNoneMatch);
       if (env.APP_HOST) {
         if (productionHost && url.origin !== PORTAL_ORIGIN) {
           return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } });

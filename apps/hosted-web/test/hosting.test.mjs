@@ -9,11 +9,81 @@ import test from 'node:test';
 import { build } from 'esbuild';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { writeNimiAppArchive } from '../../../app-tools/lib/app-pack.mjs';
-import { deflateSync } from 'node:zlib';
-import { compareSemverDesc, migrateStorefrontSchema, reconcilePolicies, publishProduct, syncStorefronts } from '../publish.mjs';
+import { compareSemverDesc, migrateStorefrontSchema, reconcilePolicies, publishProduct } from '../publish.mjs';
 import { serveHostedWeb } from '../worker.mjs';
 
 const here = fileURLToPath(new URL('../', import.meta.url));
+
+function makeTestWebp(width, height) {
+  const payload = Buffer.alloc(6);
+  payload[0] = 0x2f;
+  const bits = ((width - 1) & 0x3fff) | (((height - 1) & 0x3fff) << 14);
+  payload.writeUInt32LE(bits >>> 0, 1);
+  const chunk = Buffer.alloc(8);
+  chunk.write('VP8L', 0, 'ascii');
+  chunk.writeUInt32LE(payload.length, 4);
+  const body = Buffer.concat([Buffer.from('WEBP', 'ascii'), chunk, payload]);
+  const riff = Buffer.alloc(8);
+  riff.write('RIFF', 0, 'ascii');
+  riff.writeUInt32LE(body.length, 4);
+  return Buffer.concat([riff, body]);
+}
+
+async function seedV2Catalog(db, slugs, rev = 'a'.repeat(64), commit = 'b'.repeat(40)) {
+  await db
+    .prepare('INSERT OR REPLACE INTO storefront_active_catalog(singleton,revision,registry_commit) VALUES(1,?,?)')
+    .bind(rev, commit)
+    .run();
+  await db
+    .prepare('INSERT OR REPLACE INTO storefront_taxonomy(revision,document_json) VALUES(?,?)')
+    .bind(rev, JSON.stringify({ schema_version: 2, genres: [], tags: [] }))
+    .run();
+  await db
+    .prepare('INSERT OR REPLACE INTO storefront_home(revision,document_json) VALUES(?,?)')
+    .bind(rev, JSON.stringify({ hero_spotlight: [], shelves: [] }))
+    .run();
+  for (const [rank, slug] of slugs.entries()) {
+    const appId = 'test.' + slug;
+    const card = {
+      app_id: appId,
+      slug,
+      publisher_id: null,
+      display_name: slug,
+      names: { en: slug, zh: slug },
+      taglines: { en: slug, zh: slug },
+      summaries: { en: slug, zh: slug },
+      default_locale: 'en',
+      origin: 'community',
+      upstream: null,
+      distribution_modes: ['hosted-web'],
+      bundled_target: null,
+      pc_targets: [],
+      pc_target_releases: {},
+      capabilities: [],
+      primary_genre: null,
+      secondary_genres: [],
+      tag_ids: [],
+      accent_color: null,
+      surface_tone: null,
+      has_storefront: false,
+      active_revision: null,
+      updated_at: '2026-11-01T00:00:00Z',
+      published_at: '2026-11-01T00:00:00Z',
+      blocked: false,
+      media: null,
+      license: 'MIT',
+      repository: 'https://github.com/test/' + slug,
+      safety_summary: null,
+    };
+    await db
+      .prepare(
+        'INSERT OR REPLACE INTO storefront_products_v2(revision,app_id,slug,publisher_id,primary_genre,featured_rank,updated_at,sort_name,search_text,genres_json,tags_json,modes_json,card_json,detail_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      )
+      .bind(rev, appId, slug, null, null, rank, card.updated_at, slug, slug, '[]', '[]', '["hosted-web"]', JSON.stringify(card), null)
+      .run();
+  }
+}
+
 test('one gateway stages immutable assets, switches and rolls back versions, and preserves suspension and tenant isolation', async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), 'nimi-hosted-registry-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -33,7 +103,7 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
           compatibilityDate: '2026-08-01',
           d1Databases: ['DB'],
           r2Buckets: ['ASSETS_BUCKET'],
-          bindings: { NIMI_REALM_URL: 'https://realm.example', NIMI_ISOLATED_WEB_APPS: 'test.alpha' },
+          bindings: { NIMI_REALM_URL: 'https://realm.example', NIMI_ISOLATED_WEB_APPS: ' test.alpha , test.other ' },
           outboundService(request) {
             assert.equal(request.headers.get('cookie'), null);
             const origin = 'https://alpha.nimi.xyz';
@@ -42,10 +112,10 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
                 appId: 'test.alpha', clientId: 'test.alpha.web', accountId: 'alpha', displayName: 'Alpha',
                 contextId: 'context-a', expiresAt: '2099-01-02T00:00:00Z', realmEnvironmentId: 'production',
               };
-              const path = new URL(request.url).pathname;
-              if (path.endsWith('/token')) return Response.json({ ...identity, contextToken: 'X'.repeat(43) });
+              const p = new URL(request.url).pathname;
+              if (p.endsWith('/token')) return Response.json({ ...identity, contextToken: 'X'.repeat(43) });
               assert.equal(request.headers.get('authorization'), 'Bearer ' + 'X'.repeat(43));
-              if (path.endsWith('/context')) {
+              if (p.endsWith('/context')) {
                 return Response.json({
                   ...identity, primary: null, stunUrls: [],
                   source: { kind: 'web', role: 'app', appId: identity.appId, clientId: identity.clientId, origin, redirectUri: origin + '/', sourceRevision: 1 },
@@ -87,17 +157,22 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
     await writeFile(file, JSON.stringify(data));
   };
   const bodies = new Map();
-  async function product(slug, version, paused = false, blocked = false) {
+  async function product(slug, version, paused = false, blocked = false, { spaOnly = false } = {}) {
     const id = 'test.' + slug,
       stem = 'products/' + id;
     const info = { app_id: id, client_id: id + '.web', version };
-    const zip = writeNimiAppArchive([
+    const files = [
       { name: 'index.html', bytes: 'entry-' + slug + '-' + version },
-      { name: 'reader.html', bytes: 'reader-' + slug + '-' + version },
-      { name: 'guide/index.html', bytes: 'guide-' + slug + '-' + version },
+      ...(!spaOnly
+        ? [
+            { name: 'reader.html', bytes: 'reader-' + slug + '-' + version },
+            { name: 'guide/index.html', bytes: 'guide-' + slug + '-' + version },
+          ]
+        : []),
       { name: 'nimi-web-bundle.json', bytes: JSON.stringify(info) },
       { name: '_releases/' + version + '/assets/lazy.js', bytes: slug + '-' + version },
-    ]);
+    ];
+    const zip = writeNimiAppArchive(files);
     const digest = createHash('sha256').update(zip).digest('hex');
     bodies.set(slug + '/' + version, zip);
     await write(stem + '/product.json', {
@@ -165,9 +240,19 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   };
   await apply();
   for (const slug of ['alpha', 'beta']) await publishProduct(root, head, store, await row(slug), io);
+  await seedV2Catalog(db, ['alpha', 'beta'], 'a'.repeat(64), head);
+
+  assert.equal((await row('alpha')).active_routing_mode, 'static-pages');
   const portal = await mf.getWorker('portal');
   const directory = await portal.fetch('https://nimi.ai/.well-known/nimi-apps/alpha');
   assert.equal(directory.status, 200);
+  assert.equal(directory.headers.get('cache-control'), 'public, max-age=60, must-revalidate');
+  const directoryEtag = directory.headers.get('etag');
+  assert.ok(directoryEtag);
+  const directory304 = await portal.fetch('https://nimi.ai/.well-known/nimi-apps/alpha', {
+    headers: { 'If-None-Match': directoryEtag },
+  });
+  assert.equal(directory304.status, 304);
   assert.equal((await directory.json()).web.version, '1.0.0');
   assert.equal(
     (await (await get('https://catalog.internal/.well-known/nimi-apps/alpha')).json()).web.version,
@@ -179,8 +264,17 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   );
   const reader = await get('https://alpha.nimi.xyz/reader?book=1', { headers: { Accept: 'text/html' } });
   assert.equal(await reader.text(), 'reader-alpha-1.0.0');
+  assert.equal(reader.headers.get('Cache-Control'), 'no-cache');
   assert.equal(reader.headers.get('Cross-Origin-Opener-Policy'), 'same-origin');
   assert.equal(reader.headers.get('Cross-Origin-Embedder-Policy'), 'require-corp');
+  const readerEtag = reader.headers.get('ETag');
+  assert.ok(readerEtag);
+  const reader304 = await get('https://alpha.nimi.xyz/reader?book=1', {
+    headers: { Accept: 'text/html', 'If-None-Match': readerEtag },
+  });
+  assert.equal(reader304.status, 304);
+  assert.equal(reader304.headers.get('Cache-Control'), 'no-cache');
+  assert.equal(await reader304.text(), '');
   for (const [requested, canonical, content] of [
     ['/guide', '/guide/', 'guide-alpha-1.0.0'],
     ['/reader/', '/reader', 'reader-alpha-1.0.0'],
@@ -188,6 +282,7 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
     const headers = { Accept: 'text/html' };
     const redirect = await get('https://alpha.nimi.xyz' + requested + '?book=1', { headers, redirect: 'manual' });
     assert.equal(redirect.status, 307);
+    assert.equal(redirect.headers.get('Cache-Control'), 'no-store');
     const location = redirect.headers.get('Location');
     assert.equal(location, 'https://alpha.nimi.xyz' + canonical + '?book=1');
     assert.equal(await (await get(location, { headers })).text(), content);
@@ -197,10 +292,17 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   assert.equal(legacy.headers.get('Cross-Origin-Embedder-Policy'), null);
   assert.equal(reader.headers.get('Content-Security-Policy'), legacy.headers.get('Content-Security-Policy'));
   const readerHead = await get('https://alpha.nimi.xyz/reader', { method: 'HEAD', headers: { Accept: 'text/html' } });
-  assert.equal(readerHead.headers.get('ETag'), reader.headers.get('ETag'));
+  assert.equal(readerHead.headers.get('ETag'), readerEtag);
   assert.equal(await readerHead.text(), '');
   const lazy = '/_releases/1.0.0/assets/lazy.js';
-  assert.equal(await (await get('https://alpha.nimi.xyz' + lazy)).text(), 'alpha-1.0.0');
+  const lazyRes = await get('https://alpha.nimi.xyz' + lazy);
+  assert.equal(lazyRes.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
+  const lazyEtag = lazyRes.headers.get('ETag');
+  assert.ok(lazyEtag);
+  assert.equal(await lazyRes.text(), 'alpha-1.0.0');
+  const lazy304 = await get('https://alpha.nimi.xyz' + lazy, { headers: { 'If-None-Match': lazyEtag } });
+  assert.equal(lazy304.status, 304);
+  assert.equal(lazy304.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
   assert.equal(await (await get('https://beta.nimi.xyz' + lazy)).text(), 'beta-1.0.0');
   assert.equal((await get('https://unknown.nimi.xyz/')).status, 404);
   assert.equal(
@@ -224,7 +326,9 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   await apply();
   assert.equal((await row('alpha')).policy_commit, alphaPolicy);
   assert.equal((await row('beta')).policy_commit, betaPolicy);
-  await product('alpha', '1.0.1');
+
+  // Switch alpha 1.0.1 to a SPA-only bundle -> routing_mode becomes 'spa'.
+  await product('alpha', '1.0.1', false, false, { spaOnly: true });
   await apply();
   await assert.rejects(
     publishProduct(root, head, store, await row('alpha'), {
@@ -235,6 +339,7 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   );
   assert.equal((await row('alpha')).active_version, '1.0.0');
   await publishProduct(root, head, store, await row('alpha'), io);
+  assert.equal((await row('alpha')).active_routing_mode, 'spa');
   const alpha = 'https://alpha.nimi.xyz';
   const exchange = {
     method: 'POST',
@@ -259,6 +364,8 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   assert.equal((await (await get(api + 'token', exchange)).json()).contextToken, 'X'.repeat(43));
   assert.equal(await (await get('https://alpha.nimi.xyz' + lazy)).text(), 'alpha-1.0.0');
   assert.equal((await get('https://alpha.nimi.xyz/')).headers.get('X-Nimi-Web-Version'), '1.0.1');
+
+  // Rollback from 1.0.1 (spa) back to 1.0.0 (static-pages) preserves retained routing_mode without re-downloading.
   await product('alpha', '1.0.0');
   await apply();
   await publishProduct(root, head, store, await row('alpha'), {
@@ -267,7 +374,10 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
       throw Error('rollback must use retained assets');
     },
   });
+  assert.equal((await row('alpha')).active_routing_mode, 'static-pages');
   assert.equal((await get('https://alpha.nimi.xyz/')).headers.get('X-Nimi-Web-Version'), '1.0.0');
+  assert.equal(await (await get('https://alpha.nimi.xyz/reader', { headers: { Accept: 'text/html' } })).text(), 'reader-alpha-1.0.0');
+
   await product('alpha', '1.0.2');
   await apply();
   const staleHead = head,
@@ -322,64 +432,233 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   assert.equal((await get('https://beta.nimi.xyz/')).status, 200);
 });
 
-function pngCrc32(buf) {
-  let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i += 1) {
-    c ^= buf[i];
-    for (let k = 0; k < 8; k += 1) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-function pngChunk(type, data) {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length, 0);
-  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(pngCrc32(body), 0);
-  return Buffer.concat([len, body, crc]);
-}
-
-function makeTestPng(width, height) {
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // 8-bit
-  ihdr[9] = 6; // RGBA
-  const row = Buffer.alloc(1 + width * 4);
-  for (let x = 0; x < width; x += 1) {
-    row[1 + x * 4] = 32;
-    row[1 + x * 4 + 1] = 140;
-    row[1 + x * 4 + 2] = 210;
-    row[1 + x * 4 + 3] = 255;
-  }
-  const raw = Buffer.concat(Array.from({ length: height }, () => row));
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    pngChunk('IHDR', ihdr),
-    pngChunk('IDAT', deflateSync(raw)),
-    pngChunk('IEND', Buffer.alloc(0)),
-  ]);
-}
-
-function makeTestWebp(width, height) {
-  const payload = Buffer.alloc(6);
-  payload[0] = 0x2f;
-  const bits = ((width - 1) & 0x3fff) | (((height - 1) & 0x3fff) << 14);
-  payload.writeUInt32LE(bits >>> 0, 1);
-  const chunk = Buffer.alloc(8);
-  chunk.write('VP8L', 0, 'ascii');
-  chunk.writeUInt32LE(payload.length, 4);
-  const body = Buffer.concat([Buffer.from('WEBP', 'ascii'), chunk, payload]);
-  const riff = Buffer.alloc(8);
-  riff.write('RIFF', 0, 'ascii');
-  riff.writeUInt32LE(body.length, 4);
-  return Buffer.concat([riff, body]);
-}
-
-test('storefront sync projects immutable version docs, handles heterogeneous targets, product_only, blocked, and media D1 gate', async (t) => {
-  const root = await mkdtemp(path.join(tmpdir(), 'nimi-hosted-storefront-'));
+test('SPA routing_mode performs 1 R2 lookup with zero speculative probes, validates bundle metadata strictly, and caches HTML with 304 + 0ms takedown', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'nimi-hosted-spa-'));
   t.after(() => rm(root, { recursive: true, force: true }));
+  const mf = new Miniflare(
+    convertV4MiniflareOptions({
+      workers: [{ name: 'db-only', modules: true, script: 'export default { fetch() { return new Response("ok"); } }', compatibilityDate: '2026-08-01', d1Databases: ['DB'], r2Buckets: ['ASSETS_BUCKET'] }],
+    }),
+  );
+  t.after(() => mf.dispose());
+  const db = await mf.getD1Database('DB');
+  const bucket = await mf.getR2Bucket('ASSETS_BUCKET');
+  for (const stmt of (await readFile(path.join(here, 'schema.sql'), 'utf8')).split(/\n(?=CREATE )/u)) {
+    await db.prepare(stmt).run();
+  }
+  const store = {
+    query: (sql, ...params) => db.prepare(sql).bind(...params).all(),
+    put: (key, bytes) => bucket.put(key, bytes),
+  };
+  const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', windowsHide: true }).trim();
+  const write = async (name, data) => {
+    const file = path.join(root, name);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify(data));
+  };
+  git('init', '-qb', 'main');
+  git('config', 'user.name', 'Fixture');
+  git('config', 'user.email', 'fixture@example.invalid');
+  await write('index.json', { apps: {} });
+
+  const stageBundle = async (slug, version, files, routingMode) => {
+    const id = 'test.' + slug;
+    const stem = 'products/' + id;
+    const info = { app_id: id, client_id: id + '.web', version, ...(routingMode !== undefined ? { routing_mode: routingMode } : {}) };
+    const zip = writeNimiAppArchive([...files, { name: 'nimi-web-bundle.json', bytes: JSON.stringify(info) }]);
+    const digest = createHash('sha256').update(zip).digest('hex');
+    await write(stem + '/product.json', {
+      app_id: id, slug, display_name: slug, publisher: 'test',
+      repository: 'https://github.com/test/' + slug, license: 'MIT',
+      summary: { en: slug, zh: slug }, visibility: 'public', kill_switch: { active: false },
+    });
+    await write(stem + '/sources/' + id + '.web.json', {
+      client_id: id + '.web', kind: 'hosted-web', source_revision: 1, status: 'active', stable_version: version,
+    });
+    await write(stem + '/web/releases/' + version + '.json', {
+      app_id: id, client_id: id + '.web', version, source_revision: 1, sha256: digest, size: zip.length,
+    });
+    git('add', '.');
+    git('commit', '-qm', `${slug}@${version}`);
+    const head = git('rev-parse', 'HEAD');
+    await reconcilePolicies(root, head, store, async () => head);
+    return { head, zip, digest };
+  };
+
+  // Reject unknown routing_mode.
+  const badMode = await stageBundle('badmode', '1.0.0', [{ name: 'index.html', bytes: '<html></html>' }], 'bogus');
+  await assert.rejects(
+    publishProduct(root, badMode.head, store, (await store.query('SELECT * FROM products WHERE slug=?', 'badmode')).results[0], {
+      head: async () => badMode.head,
+      download: async () => badMode.zip,
+      probe: async () => { throw new Error('must fail before probe'); },
+    }),
+    /Invalid hosted Web routing_mode/,
+  );
+
+  // Reject spa routing_mode when exported HTML pages are present.
+  const conflict = await stageBundle(
+    'conflict',
+    '1.0.0',
+    [{ name: 'index.html', bytes: '<html></html>' }, { name: 'docs/page.html', bytes: '<html>docs</html>' }],
+    'spa',
+  );
+  await assert.rejects(
+    publishProduct(root, conflict.head, store, (await store.query('SELECT * FROM products WHERE slug=?', 'conflict')).results[0], {
+      head: async () => conflict.head,
+      download: async () => conflict.zip,
+      probe: async () => { throw new Error('must fail before probe'); },
+    }),
+    /exported HTML pages/,
+  );
+
+  // Direct serveHostedWeb test counting exact R2 probes and cache operations.
+  const originalCaches = globalThis.caches;
+  t.after(() => {
+    if (originalCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = originalCaches;
+  });
+
+  const cacheStore = new Map();
+  let cacheMatchCalls = 0;
+  let cachePutCalls = 0;
+  globalThis.caches = {
+    default: {
+      async match(req) {
+        cacheMatchCalls += 1;
+        const stored = cacheStore.get(req.url);
+        return stored ? new Response(stored.body.slice(0), { status: stored.status, headers: new Headers(stored.headers) }) : undefined;
+      },
+      async put(req, res) {
+        cachePutCalls += 1;
+        const body = await res.arrayBuffer();
+        cacheStore.set(req.url, { body, status: res.status, headers: new Headers(res.headers) });
+      },
+    },
+  };
+
+  const r2Calls = [];
+  let currentRow = {
+    slug: 'spa',
+    app_id: 'test.spa',
+    client_id: 'test.spa.web',
+    source_revision: 1,
+    active_version: '1.0.0',
+    ready: 1,
+    visible: 1,
+    blocked: 0,
+    source_active: 1,
+  };
+  const mockEnv = {
+    NIMI_REALM_URL: 'https://realm.example',
+    DB: {
+      prepare(sql) {
+        return {
+          bind() {
+            return {
+              async first() {
+                if (sql.includes('FROM releases')) return { digest: 'cafebabe', routing_mode: 'spa' };
+                return currentRow;
+              },
+            };
+          },
+        };
+      },
+    },
+    ASSETS_BUCKET: {
+      async get(key) {
+        r2Calls.push('get:' + key);
+        if (key === 'test.spa/cafebabe/index.html') {
+          return {
+            httpEtag: '"spa-etag-1"',
+            body: new Response('<!doctype html><main>SPA</main>').body,
+          };
+        }
+        return null;
+      },
+      async head(key) {
+        r2Calls.push('head:' + key);
+        return null;
+      },
+    },
+  };
+  const pending = [];
+  const ctx = { waitUntil(p) { pending.push(p); } };
+
+  // 1. Cold SPA deep link -> 1 R2 lookup (index.html), 0 speculative probes, client receives no-cache + ETag.
+  const cold = await serveHostedWeb(
+    new Request('https://spa.nimi.xyz/deep/nested/route', { headers: { Accept: 'text/html' } }),
+    mockEnv,
+    ctx,
+  );
+  assert.equal(cold.status, 200);
+  const [coldText] = await Promise.all([cold.text(), ...pending.splice(0)]);
+  assert.equal(coldText, '<!doctype html><main>SPA</main>');
+  assert.equal(cold.headers.get('Cache-Control'), 'no-cache');
+  assert.equal(cold.headers.get('ETag'), '"spa-etag-1"');
+  assert.deepEqual(r2Calls, ['get:test.spa/cafebabe/index.html']);
+  assert.equal(cachePutCalls, 1);
+  // Stored internal cache copy uses public, max-age=86400 for Cloudflare Cache API compatibility.
+  assert.equal([...cacheStore.values()][0].headers.get('Cache-Control'), 'public, max-age=86400');
+
+  // 2. Warm SPA deep link on a DIFFERENT route hits the same index.html cache entry with 0 R2 lookups.
+  r2Calls.length = 0;
+  const warm = await serveHostedWeb(
+    new Request('https://spa.nimi.xyz/other/page', { headers: { Accept: 'text/html' } }),
+    mockEnv,
+    ctx,
+  );
+  assert.equal(warm.status, 200);
+  assert.equal(warm.headers.get('Cache-Control'), 'no-cache');
+  assert.equal(await warm.text(), '<!doctype html><main>SPA</main>');
+  assert.deepEqual(r2Calls, []);
+
+  // 3. Matching If-None-Match on warm cache returns 304 Not Modified with 0 R2 lookups.
+  const warm304 = await serveHostedWeb(
+    new Request('https://spa.nimi.xyz/other/page', {
+      headers: { Accept: 'text/html', 'If-None-Match': '"spa-etag-1"' },
+    }),
+    mockEnv,
+    ctx,
+  );
+  assert.equal(warm304.status, 304);
+  assert.equal(warm304.headers.get('Cache-Control'), 'no-cache');
+  assert.equal(warm304.body, null);
+  assert.deepEqual(r2Calls, []);
+
+  // 4. Cold R2 read with matching If-None-Match also returns 304 Not Modified and warms cache.
+  cacheStore.clear();
+  const cold304 = await serveHostedWeb(
+    new Request('https://spa.nimi.xyz/fresh/link', {
+      headers: { Accept: 'text/html', 'If-None-Match': '"spa-etag-1"' },
+    }),
+    mockEnv,
+    ctx,
+  );
+  await Promise.all(pending.splice(0));
+  assert.equal(cold304.status, 304);
+  assert.equal(cold304.body, null);
+  assert.deepEqual(r2Calls, ['get:test.spa/cafebabe/index.html']);
+  assert.equal(cacheStore.size, 1);
+
+  // 5. Suspending product rejects BEFORE cache lookup even when If-None-Match matches!
+  cacheMatchCalls = 0;
+  r2Calls.length = 0;
+  currentRow = { ...currentRow, blocked: 1 };
+  const suspended = await serveHostedWeb(
+    new Request('https://spa.nimi.xyz/other/page', {
+      headers: { Accept: 'text/html', 'If-None-Match': '"spa-etag-1"' },
+    }),
+    mockEnv,
+    ctx,
+  );
+  assert.equal(suspended.status, 403);
+  assert.equal(suspended.headers.get('Cache-Control'), 'no-store');
+  assert.equal(cacheMatchCalls, 0);
+  assert.deepEqual(r2Calls, []);
+});
+
+test('media.nimi.ai enforces D1 visibility/suspension gate before caches.default, supports ETag 304 and rendition variants', async (t) => {
   const bundle = await build({
     entryPoints: [path.join(here, 'worker.mjs')],
     bundle: true,
@@ -398,13 +677,6 @@ test('storefront sync projects immutable version docs, handles heterogeneous tar
           r2Buckets: ['ASSETS_BUCKET'],
           bindings: { NIMI_REALM_URL: 'https://realm.example' },
         },
-        {
-          name: 'portal',
-          modules: true,
-          script: await readFile(path.join(here, '../web/public/_worker.js'), 'utf8'),
-          compatibilityDate: '2026-08-01',
-          serviceBindings: { APP_HOST: 'hosted-web' },
-        },
       ],
     }),
   );
@@ -414,458 +686,65 @@ test('storefront sync projects immutable version docs, handles heterogeneous tar
   for (const stmt of (await readFile(path.join(here, 'schema.sql'), 'utf8')).split(/\n(?=CREATE )/u)) {
     await db.prepare(stmt).run();
   }
-  const store = {
-    query: (sql, ...params) => db.prepare(sql).bind(...params).all(),
-    put: (key, bytes) => bucket.put(key, bytes),
-  };
+  await db
+    .prepare(
+      "INSERT INTO products(slug,app_id,display_name,publisher,repository,license,summary_en,summary_zh,pc_targets,capabilities,visible,blocked,origin,source_active,policy_commit) VALUES('shijing','nimi.shijing','时镜','nimiplatform','https://github.com/nimiplatform/shijing','MIT','','','[]','[]',1,0,'nimi-official',0,'commit1')",
+    )
+    .run();
 
-  const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', windowsHide: true }).trim();
-  const write = async (name, data) => {
-    const file = path.join(root, name);
-    await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, JSON.stringify(data));
-  };
-
-  const iconBytes = makeTestPng(128, 128);
   const coverBytes = makeTestWebp(1280, 720);
   const coverSha = createHash('sha256').update(coverBytes).digest('hex');
-  const mediaZip = writeNimiAppArchive([{ name: `${coverSha}.webp`, bytes: coverBytes, mode: 0o644 }]);
-  const mediaZipSha = createHash('sha256').update(mediaZip).digest('hex');
+  const thumbnail = makeTestWebp(480, 270);
+  const coverKey = `storefront-media/nimi.shijing/${coverSha}.webp`;
+  const thumbName = `${coverSha}.w480.webp`;
+  await bucket.put(coverKey, coverBytes);
+  await bucket.put(`storefront-media/nimi.shijing/${thumbName}`, thumbnail);
 
-  const appInfoV2 = Buffer.from(JSON.stringify({
-    format: 'nimi.app-info/v1',
-    app_id: 'nimi.shijing',
-    version: '0.2.0',
-    target_id: 'windows-x86_64',
-    display_name: '时镜',
-    summary: '新版本内置中文摘要。',
-    icon: { media_type: 'image/png', data_base64: iconBytes.toString('base64') },
-    readme_markdown: '# 时镜 0.2.0\n\n中文详情。',
-    release_notes_markdown: 'Added storefront.',
-    license: { identifier: 'MIT', text: 'MIT License' },
-    app_access: ['runtime.consume'],
-    capability_contract_refs: ['text.generate'],
-    required_standardized_feature_refs: [],
-    storage_policy: { kind: 'nimi-mediated-default', os_storage_disclosure: null },
-    author: 'Nimi Team',
-    homepage_url: 'https://nimi.ai/apps/shijing',
-    support_url: 'https://github.com/nimiplatform/nimiapp-shijing/issues',
-    storefront: {
-      category: 'companions-worlds',
-      default_locale: 'zh',
-      locales: {
-        zh: { tags: ['节律观察'], highlights: [{ title: '排盘', description: '确定性排盘。' }] },
-        en: {
-          display_name: 'ShiJing',
-          summary: 'New version English summary.',
-          tags: ['Rhythm'],
-          introduction_markdown: '# ShiJing 0.2.0\n\nEnglish detail.',
-          highlights: [{ title: 'Charting', description: 'Deterministic charting.' }],
-        },
-      },
-      media: {
-        cover: { default: { media_type: 'image/webp', width: 1280, height: 720, size: coverBytes.length, sha256: coverSha } },
-      },
-    },
-  }));
-  const appInfoV2Sha = createHash('sha256').update(appInfoV2).digest('hex');
-
-  const appInfoV1 = Buffer.from(JSON.stringify({
-    format: 'nimi.app-info/v1',
-    app_id: 'nimi.shijing',
-    version: '0.1.0',
-    target_id: 'macos-aarch64',
-    display_name: '时镜',
-    summary: 'Legacy 0.1.0 summary.',
-    icon: { media_type: 'image/png', data_base64: iconBytes.toString('base64') },
-    readme_markdown: '# 时镜 0.1.0',
-    release_notes_markdown: 'Legacy release.',
-    license: { identifier: 'MIT', text: 'MIT License' },
-    app_access: ['runtime.consume'],
-    capability_contract_refs: ['text.generate'],
-    required_standardized_feature_refs: [],
-    storage_policy: { kind: 'nimi-mediated-default', os_storage_disclosure: null },
-    author: 'Nimi Team',
-    homepage_url: '',
-    support_url: '',
-  }));
-  const appInfoV1Sha = createHash('sha256').update(appInfoV1).digest('hex');
-
-  const downloads = new Map([
-    ['https://example.invalid/v0.2.0.app-info.json', appInfoV2],
-    ['https://example.invalid/v0.2.0-storefront-media.zip', mediaZip],
-    ['https://example.invalid/v0.1.0.app-info.json', appInfoV1],
-  ]);
-
-  git('init', '-qb', 'main');
-  git('config', 'user.name', 'Fixture');
-  git('config', 'user.email', 'fixture@example.invalid');
-
-  await write('products/nimi.shijing/product.json', {
-    app_id: 'nimi.shijing',
-    slug: 'shijing',
-    display_name: '时镜',
-    publisher: 'nimiplatform',
-    repository: 'https://github.com/nimiplatform/nimiapp-shijing',
-    license: 'MIT',
-    summary: { en: 'OLD PRODUCT SUMMARY EN', zh: '旧产品摘要中文' },
-    visibility: 'public',
-    origin: 'nimi-official',
-    kill_switch: { active: false, reason: null, revision: 0 },
-  });
-  await write('products/nimi.zhiyu/product.json', {
-    app_id: 'nimi.zhiyu',
-    slug: 'zhiyu',
-    display_name: '织羽',
-    publisher: 'nimiplatform',
-    repository: 'https://github.com/nimiplatform/nimi',
-    license: 'MIT',
-    summary: { en: 'Bundled companion', zh: '随桌面端内置' },
-    visibility: 'public',
-    origin: 'nimi-official',
-    kill_switch: { active: false, reason: null, revision: 0 },
-  });
-  await write('descriptors/nimi.shijing/0.2.0.json', {
-    admission: { trust_tier: 'community' },
-    candidate: {
-      app_id: 'nimi.shijing',
-      version: '0.2.0',
-      storefront_media: {
-        asset_name: 'nimi.shijing-0.2.0-storefront-media.zip',
-        asset_url: 'https://example.invalid/v0.2.0-storefront-media.zip',
-        size: mediaZip.length,
-        sha256: mediaZipSha,
-      },
-      targets: [{
-        target_id: 'windows-x86_64',
-        os: 'windows',
-        arch: 'x86_64',
-        size: 123456789,
-        app_info: { asset_url: 'https://example.invalid/v0.2.0.app-info.json', size: appInfoV2.length, sha256: appInfoV2Sha },
-      }],
-    },
-  });
-  await write('descriptors/nimi.shijing/0.1.0.json', {
-    admission: { trust_tier: 'community' },
-    candidate: {
-      app_id: 'nimi.shijing',
-      version: '0.1.0',
-      targets: [{
-        target_id: 'macos-aarch64',
-        os: 'macos',
-        arch: 'arm64',
-        size: 98765432,
-        app_info: { asset_url: 'https://example.invalid/v0.1.0.app-info.json', size: appInfoV1.length, sha256: appInfoV1Sha },
-      }],
-    },
-  });
-  await write('index.json', {
-    schema_version: 1,
-    apps: {
-      'nimi.shijing': {
-        visibility: 'public',
-        origin: 'nimi-official',
-        latest_admitted_release_by_target: {
-          'windows-x86_64': { descriptor_id: 'nimi.shijing@0.2.0', path: 'descriptors/nimi.shijing/0.2.0.json' },
-          'macos-aarch64': { descriptor_id: 'nimi.shijing@0.1.0', path: 'descriptors/nimi.shijing/0.1.0.json' },
-        },
-      },
-    },
-  });
-
-  git('add', '.');
-  git('commit', '-qm', 'initial');
-  let head = git('rev-parse', 'HEAD');
-  await reconcilePolicies(root, head, store, async () => head);
-
-  let downloadCalls = 0;
-  await syncStorefronts(root, head, store, {
-    head: async () => head,
-    download: async (url) => {
-      downloadCalls += 1;
-      return downloads.get(url);
-    },
-  });
-  assert.equal(downloadCalls, 3);
-
-  // Repeat sync at same commit skips all downloads.
-  await syncStorefronts(root, head, store, {
-    head: async () => head,
-    download: async () => { throw new Error('must skip already-synced versions'); },
-  });
-
-  const portal = await mf.getWorker('portal');
-  // Preview origin with APP_HOST binding works and supports HEAD.
-  const previewList = await portal.fetch('https://preview-branch.nimi-web.pages.dev/.well-known/nimi-apps');
-  assert.equal(previewList.status, 200);
-  const listBody = await previewList.json();
-  assert.equal(listBody.products.length, 2);
-  const shijingCard = listBody.products.find((p) => p.slug === 'shijing');
-  // Storefront version overrides product.json.summary!
-  assert.equal(shijingCard.summary.zh, '新版本内置中文摘要。');
-  assert.equal(shijingCard.summary.en, 'New version English summary.');
-  assert.equal(shijingCard.displayed_version, '0.2.0');
-  assert.equal(shijingCard.origin, 'nimi-official');
-  assert.deepEqual(shijingCard.capabilities, ['text.generate']);
-  assert.equal(shijingCard.cover_urls.default, `/.well-known/nimi-apps/media/nimi.shijing/${coverSha}.webp`);
-
-  // Detail for primary version (0.2.0) and heterogeneous Mac version (0.1.0).
-  const detailV2 = await (await portal.fetch('https://nimi.ai/.well-known/nimi-apps/shijing')).json();
-  assert.equal(detailV2.detail_status, 'published');
-  assert.equal(detailV2.displayed_version, '0.2.0');
-  assert.equal(detailV2.has_storefront, true);
-  assert.equal(detailV2.pc_target_releases['windows-x86_64'].size, 123456789);
-  assert.equal(detailV2.pc_target_releases['macos-aarch64'].version, '0.1.0');
-  assert.equal(detailV2.detail.storefront.media.cover.default.url, `/.well-known/nimi-apps/media/nimi.shijing/${coverSha}.webp`);
-
-  const detailV1 = await (await portal.fetch('https://nimi.ai/.well-known/nimi-apps/shijing?version=0.1.0')).json();
-  assert.equal(detailV1.detail_status, 'published');
-  assert.equal(detailV1.displayed_version, '0.1.0');
-  assert.equal(detailV1.has_storefront, false);
-  assert.equal(detailV1.category, null);
-  assert.equal(detailV1.cover_urls, null);
-  assert.deepEqual(detailV1.tags, {});
-  assert.deepEqual(detailV1.summary, { en: 'OLD PRODUCT SUMMARY EN', zh: '旧产品摘要中文' });
-  assert.equal(detailV1.detail.summary, 'Legacy 0.1.0 summary.');
-  assert.equal(detailV1.detail.storefront, null);
-
-  assert.equal((await portal.fetch('https://nimi.ai/.well-known/nimi-apps/shijing?version=9.9.9')).status, 404);
-
-  // product_only state (nimi.zhiyu).
-  const zhiyuDetail = await (await portal.fetch('https://nimi.ai/.well-known/nimi-apps/zhiyu')).json();
-  assert.equal(zhiyuDetail.detail_status, 'product_only');
-  assert.equal(zhiyuDetail.summary.zh, '随桌面端内置');
-
-  // Media route GET/HEAD, cache header, CORP, If-None-Match 304, and path traversal rejection.
-  const mediaHead = await portal.fetch(`https://nimi.ai/.well-known/nimi-apps/media/nimi.shijing/${coverSha}.webp`, { method: 'HEAD' });
-  assert.equal(mediaHead.status, 200);
-  assert.equal(mediaHead.headers.get('Content-Type'), 'image/webp');
-  assert.equal(mediaHead.headers.get('Cache-Control'), 'public, max-age=3600, must-revalidate');
-  assert.equal(mediaHead.headers.get('Cross-Origin-Resource-Policy'), 'cross-origin');
-  const mediaEtag = mediaHead.headers.get('ETag');
-  assert.ok(mediaEtag);
-  const media304 = await portal.fetch(`https://nimi.ai/.well-known/nimi-apps/media/nimi.shijing/${coverSha}.webp`, {
-    headers: { 'If-None-Match': mediaEtag },
-  });
-  assert.equal(media304.status, 304);
-  const publicCover = 'https://media.nimi.ai/nimi.shijing/' + coverSha + '.webp';
+  const publicCover = `https://media.nimi.ai/nimi.shijing/${coverSha}.webp`;
   const publicImage = await mf.dispatchFetch(publicCover, { headers: { Origin: 'https://nimi.ai' } });
-  assert.equal(publicImage.status, 200, publicImage.ok ? undefined : await publicImage.text());
+  assert.equal(publicImage.status, 200);
   assert.deepEqual(Buffer.from(await publicImage.arrayBuffer()), coverBytes);
+  assert.equal(publicImage.headers.get('Content-Type'), 'image/webp');
+  assert.equal(publicImage.headers.get('Cache-Control'), 'public, max-age=3600, must-revalidate');
+  assert.equal(publicImage.headers.get('Cross-Origin-Resource-Policy'), 'cross-origin');
   assert.equal(publicImage.headers.get('Access-Control-Allow-Origin'), '*');
   assert.equal(publicImage.headers.get('Content-Security-Policy'), "default-src 'none'; sandbox");
   assert.equal(publicImage.headers.get('Set-Cookie'), null);
-  const revalidated = await mf.dispatchFetch(publicCover, {
-    method: 'HEAD', headers: { 'If-None-Match': publicImage.headers.get('ETag') },
-  });
-  assert.equal(revalidated.status, 304);
-  assert.equal(revalidated.headers.get('Access-Control-Allow-Origin'), '*');
+  const mediaEtag = publicImage.headers.get('ETag');
+  assert.ok(mediaEtag);
+
+  // Confirm media.nimi.ai caches immutable bytes in caches.default after D1 admission.
+  await bucket.delete(coverKey);
+  const cachedImage = await mf.dispatchFetch(publicCover);
+  assert.equal(cachedImage.status, 200);
+  assert.equal(cachedImage.headers.get('Cache-Control'), 'public, max-age=3600, must-revalidate');
+  assert.equal(cachedImage.headers.get('Access-Control-Allow-Origin'), '*');
+  assert.deepEqual(Buffer.from(await cachedImage.arrayBuffer()), coverBytes);
+
+  const revalidatedGet = await mf.dispatchFetch(publicCover, { headers: { 'If-None-Match': mediaEtag } });
+  assert.equal(revalidatedGet.status, 304);
+  assert.equal(revalidatedGet.headers.get('Access-Control-Allow-Origin'), '*');
+  const revalidatedHead = await mf.dispatchFetch(publicCover, { method: 'HEAD', headers: { 'If-None-Match': mediaEtag } });
+  assert.equal(revalidatedHead.status, 304);
+  assert.equal(revalidatedHead.headers.get('Access-Control-Allow-Origin'), '*');
+
+  // Rendition variant & error paths.
+  const publicThumb = await mf.dispatchFetch(`https://media.nimi.ai/nimi.shijing/${thumbName}`);
+  assert.equal(publicThumb.status, 200);
+  assert.deepEqual(Buffer.from(await publicThumb.arrayBuffer()), thumbnail);
   assert.equal((await mf.dispatchFetch(publicCover, { method: 'POST' })).status, 405);
+  assert.equal((await mf.dispatchFetch(publicCover + '?v=1')).status, 404);
   assert.equal((await mf.dispatchFetch('https://media.nimi.ai/.well-known/nimi-apps')).status, 404);
-  const thumbnail = makeTestWebp(480, 270);
-  const thumbnailName = coverSha + '.w480.webp';
-  await bucket.put('storefront-media/nimi.shijing/' + thumbnailName, thumbnail);
-  const publicThumbnail = await mf.dispatchFetch('https://media.nimi.ai/nimi.shijing/' + thumbnailName);
-  assert.deepEqual(Buffer.from(await publicThumbnail.arrayBuffer()), thumbnail);
-  assert.equal((await portal.fetch('https://nimi.ai/.well-known/nimi-apps/media/nimi.shijing/../../secret.png')).status, 404);
+  assert.equal((await mf.dispatchFetch('https://media.nimi.ai/nimi.shijing/../../secret.png')).status, 404);
 
-  // Mid-upload kill switch: start a slow storefront sync on a second app while reconciling an emergency suspension.
-  await write('products/nimi.slowapp/product.json', {
-    app_id: 'nimi.slowapp',
-    slug: 'slowapp',
-    display_name: 'Slow App',
-    publisher: 'nimiplatform',
-    repository: 'https://github.com/nimiplatform/slowapp',
-    license: 'MIT',
-    summary: { en: 'Slow', zh: '慢应用' },
-    visibility: 'public',
-    origin: 'nimi-official',
-    kill_switch: { active: false, reason: null, revision: 0 },
-  });
-  const slowInfoBytes = Buffer.from(JSON.stringify({
-    ...JSON.parse(appInfoV1.toString('utf8')),
-    app_id: 'nimi.slowapp',
-    display_name: 'Slow App',
-    summary: 'Single-language slowapp summary.',
-  }));
-  const slowInfoSha = createHash('sha256').update(slowInfoBytes).digest('hex');
-  await write('descriptors/nimi.slowapp/0.1.0.json', {
-    admission: { trust_tier: 'community' },
-    candidate: {
-      app_id: 'nimi.slowapp',
-      version: '0.1.0',
-      targets: [{
-        target_id: 'windows-x86_64',
-        os: 'windows',
-        arch: 'x86_64',
-        size: 1000,
-        app_info: { asset_url: 'https://example.invalid/slow.app-info.json', size: slowInfoBytes.length, sha256: slowInfoSha },
-      }],
-    },
-  });
-  await write('index.json', {
-    schema_version: 1,
-    apps: {
-      'nimi.shijing': {
-        visibility: 'public',
-        origin: 'nimi-official',
-        latest_admitted_release_by_target: {
-          'windows-x86_64': { descriptor_id: 'nimi.shijing@0.2.0', path: 'descriptors/nimi.shijing/0.2.0.json' },
-          'macos-aarch64': { descriptor_id: 'nimi.shijing@0.1.0', path: 'descriptors/nimi.shijing/0.1.0.json' },
-        },
-      },
-      'nimi.slowapp': {
-        visibility: 'public',
-        origin: 'nimi-official',
-        latest_admitted_release_by_target: {
-          'windows-x86_64': { descriptor_id: 'nimi.slowapp@0.1.0', path: 'descriptors/nimi.slowapp/0.1.0.json' },
-        },
-      },
-    },
-  });
-  git('add', '.');
-  git('commit', '-qm', 'add slowapp');
-  const slowRev = git('rev-parse', 'HEAD');
-  await reconcilePolicies(root, slowRev, store, async () => slowRev);
-
-  let currentHead = slowRev;
-  let downloadStarted;
-  const startedPromise = new Promise((resolve) => { downloadStarted = resolve; });
-  let releaseDownload;
-  const downloadGate = new Promise((resolve) => { releaseDownload = resolve; });
-  const inFlightSync = syncStorefronts(root, slowRev, store, {
-    head: async () => currentHead,
-    download: async () => {
-      downloadStarted();
-      await downloadGate;
-      throw new Error('simulated slowapp failure');
-    },
-  }).catch((err) => err);
-
-  await startedPromise;
-
-  // Kill switch runs independently WHILE syncStorefronts is blocked mid-download!
-  await write('products/nimi.shijing/product.json', {
-    app_id: 'nimi.shijing',
-    slug: 'shijing',
-    display_name: '时镜',
-    publisher: 'nimiplatform',
-    repository: 'https://github.com/nimiplatform/nimiapp-shijing',
-    license: 'MIT',
-    summary: { en: 'OLD PRODUCT SUMMARY EN', zh: '旧产品摘要中文' },
-    visibility: 'public',
-    origin: 'nimi-official',
-    kill_switch: { active: true, reason: 'emergency stop', revision: 1 },
-  });
-  git('add', '.');
-  git('commit', '-qm', 'suspend');
-  head = git('rev-parse', 'HEAD');
-  currentHead = head;
-  await reconcilePolicies(root, head, store, async () => head);
-
-  const blockedRes = await portal.fetch('https://nimi.ai/.well-known/nimi-apps/shijing');
-  assert.equal(blockedRes.status, 200);
-  assert.equal(blockedRes.headers.get('Cache-Control'), 'no-store');
-  const blockedJson = await blockedRes.json();
-  assert.equal(blockedJson.detail_status, 'blocked');
-  assert.equal(blockedJson.blocked, true);
-  assert.equal(blockedJson.publisher, 'nimiplatform');
-  assert.deepEqual(blockedJson.pc_targets, []);
+  // Blocking product rejects immediately BEFORE caches.default hit (even with matching ETag).
+  await db.prepare('UPDATE products SET blocked=1 WHERE app_id=?').bind('nimi.shijing').run();
+  assert.equal((await mf.dispatchFetch(publicCover)).status, 404);
   assert.equal((await mf.dispatchFetch(publicCover, { headers: { 'If-None-Match': mediaEtag } })).status, 404);
-  assert.equal(blockedJson.web, null);
-  assert.equal((await portal.fetch(`https://nimi.ai/.well-known/nimi-apps/media/nimi.shijing/${coverSha}.webp`)).status, 404);
 
-  releaseDownload();
-  const syncError = await inFlightSync;
-  assert.ok(syncError instanceof Error);
-  assert.match(syncError.message, /nimi\.slowapp/);
-
-  // Now sync slowapp cleanly (unmigrated app without storefront) and verify detail keeps frozen bilingual product summary.
-  await syncStorefronts(root, head, store, {
-    head: async () => head,
-    download: async (url) => {
-      if (url === 'https://example.invalid/slow.app-info.json') return slowInfoBytes;
-      throw new Error('unexpected download: ' + url);
-    },
-  });
-  const slowDetail = await (await portal.fetch('https://nimi.ai/.well-known/nimi-apps/slowapp')).json();
-  assert.equal(slowDetail.detail_status, 'published');
-  assert.equal(slowDetail.has_storefront, false);
-  assert.deepEqual(slowDetail.summary, { en: 'Slow', zh: '慢应用' });
-  assert.equal(slowDetail.detail.summary, 'Single-language slowapp summary.');
-
-  // Version bump with failed storefront sync must report pending for the new version instead of serving retired 0.1.0 as current.
-  await write('descriptors/nimi.slowapp/0.2.0.json', {
-    admission: { trust_tier: 'community' },
-    candidate: {
-      app_id: 'nimi.slowapp',
-      version: '0.2.0',
-      targets: [{
-        target_id: 'windows-x86_64',
-        os: 'windows',
-        arch: 'x86_64',
-        size: 2000,
-        app_info: { asset_url: 'https://example.invalid/slow-v2.app-info.json', size: appInfoV1.length, sha256: appInfoV1Sha },
-      }],
-    },
-  });
-  await write('index.json', {
-    schema_version: 1,
-    apps: {
-      'nimi.shijing': {
-        visibility: 'public',
-        origin: 'nimi-official',
-        latest_admitted_release_by_target: {
-          'windows-x86_64': { descriptor_id: 'nimi.shijing@0.2.0', path: 'descriptors/nimi.shijing/0.2.0.json' },
-          'macos-aarch64': { descriptor_id: 'nimi.shijing@0.1.0', path: 'descriptors/nimi.shijing/0.1.0.json' },
-        },
-      },
-      'nimi.slowapp': {
-        visibility: 'public',
-        origin: 'nimi-official',
-        latest_admitted_release_by_target: {
-          'windows-x86_64': { descriptor_id: 'nimi.slowapp@0.2.0', path: 'descriptors/nimi.slowapp/0.2.0.json' },
-        },
-      },
-    },
-  });
-  git('add', '.');
-  git('commit', '-qm', 'bump slowapp to 0.2.0');
-  head = git('rev-parse', 'HEAD');
-  await reconcilePolicies(root, head, store, async () => head);
-  await assert.rejects(
-    syncStorefronts(root, head, store, {
-      head: async () => head,
-      download: async () => {
-        throw new Error('simulated v2 outage');
-      },
-    }),
-    /nimi\.slowapp/,
-  );
-
-  const pendingDefault = await (await portal.fetch('https://nimi.ai/.well-known/nimi-apps/slowapp')).json();
-  assert.equal(pendingDefault.detail_status, 'pending');
-  assert.equal(pendingDefault.displayed_version, '0.2.0');
-  assert.deepEqual(pendingDefault.pc_target_releases, { 'windows-x86_64': { version: '0.2.0' } });
-  const pendingExplicit = await portal.fetch('https://nimi.ai/.well-known/nimi-apps/slowapp?version=0.2.0');
-  assert.equal(pendingExplicit.status, 200);
-  assert.equal((await pendingExplicit.json()).detail_status, 'pending');
-  const retiredExplicit = await portal.fetch('https://nimi.ai/.well-known/nimi-apps/slowapp?version=0.1.0');
-  assert.equal(retiredExplicit.status, 404);
-
-  const indexAfterWithdrawal = JSON.parse(await readFile(path.join(root, 'index.json'), 'utf8'));
-  delete indexAfterWithdrawal.apps['nimi.slowapp'];
-  await write('index.json', indexAfterWithdrawal);
-  git('add', 'index.json');
-  git('commit', '-qm', 'withdraw the last native target');
-  head = git('rev-parse', 'HEAD');
-  await reconcilePolicies(root, head, store, async () => head);
-  const withdrawn = await (await portal.fetch('https://nimi.ai/.well-known/nimi-apps/slowapp')).json();
-  assert.deepEqual(withdrawn.pc_target_releases, {});
-  assert.equal(withdrawn.displayed_version, null);
-  assert.equal(withdrawn.detail_status, 'product_only');
-  assert.equal(withdrawn.icon_url, null);
-  assert.equal((await portal.fetch('https://nimi.ai/.well-known/nimi-apps/slowapp?version=0.1.0')).status, 404);
+  // Unblocking + hiding also rejects before cache hit.
+  await db.prepare('UPDATE products SET blocked=0, visible=0 WHERE app_id=?').bind('nimi.shijing').run();
+  assert.equal((await mf.dispatchFetch(publicCover)).status, 404);
 });
 
 test('reconcilePolicies requires migrateStorefrontSchema on pre-migration D1 tables', async (t) => {
@@ -883,6 +762,9 @@ test('reconcilePolicies requires migrateStorefrontSchema on pre-migration D1 tab
   await db.prepare('CREATE TABLE registry_state (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), revision TEXT NOT NULL, checked_at INTEGER NOT NULL)').run();
   await db.prepare(
     'CREATE TABLE products (slug TEXT PRIMARY KEY, app_id TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL, publisher TEXT NOT NULL, repository TEXT NOT NULL, license TEXT NOT NULL, summary_en TEXT NOT NULL, summary_zh TEXT NOT NULL, pc_targets TEXT NOT NULL, capabilities TEXT NOT NULL, visible INTEGER NOT NULL, blocked INTEGER NOT NULL, client_id TEXT, source_revision INTEGER, source_active INTEGER NOT NULL, policy_commit TEXT NOT NULL, active_version TEXT, active_digest TEXT, pending INTEGER NOT NULL DEFAULT 0, ready INTEGER NOT NULL DEFAULT 0)',
+  ).run();
+  await db.prepare(
+    'CREATE TABLE releases (app_id TEXT NOT NULL, version TEXT NOT NULL, source_revision INTEGER NOT NULL, digest TEXT NOT NULL, PRIMARY KEY (app_id, version))',
   ).run();
   const root = await mkdtemp(path.join(tmpdir(), 'nimi-migrate-order-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -922,9 +804,14 @@ test('reconcilePolicies requires migrateStorefrontSchema on pre-migration D1 tab
   await migrateStorefrontSchema(root, rev, store, async () => rev);
   await migrateStorefrontSchema(root, rev, store, async () => rev); // same checkpoint
   await reconcilePolicies(root, rev, store, async () => rev);
-  const row = await db.prepare('SELECT origin, pc_target_versions_json FROM products WHERE app_id = ?').bind('nimi.one').first();
+  const row = await db.prepare('SELECT origin, pc_target_versions_json, active_routing_mode FROM products WHERE app_id = ?').bind('nimi.one').first();
   assert.equal(row.origin, 'nimi-official');
+  assert.equal(row.active_routing_mode, 'static-pages');
   assert.deepEqual(JSON.parse(row.pc_target_versions_json), { 'windows-x86_64': '1.0.0' });
+  // Trigger persists active_routing_mode into releases.routing_mode.
+  await db.prepare("UPDATE products SET source_revision=1, active_version='1.0.0', active_digest='abc', active_routing_mode='spa' WHERE app_id=?").bind('nimi.one').run();
+  const rel = await db.prepare('SELECT digest, routing_mode FROM releases WHERE app_id=? AND version=?').bind('nimi.one', '1.0.0').first();
+  assert.deepEqual(rel, { digest: 'abc', routing_mode: 'spa' });
 });
 
 test('compareSemverDesc orders release and numeric prerelease identifiers per SemVer 2.0', () => {
@@ -1068,6 +955,7 @@ test('explicit publish/suspend delivery continues past 24h checked_at, rejects s
   for (const slug of ['alpha', 'beta', 'gamma']) {
     await publishProduct(root, head, store, await row(slug), io);
   }
+  await seedV2Catalog(db, ['alpha', 'beta', 'gamma'], 'e'.repeat(64), head);
 
   const portal = await mf.getWorker('portal');
   const lazy = '/_releases/1.0.0/assets/lazy.js';
@@ -1111,13 +999,25 @@ test('explicit publish/suspend delivery continues past 24h checked_at, rejects s
     assert.equal(tokenRes.status, 200);
   }
 
-  // 2. Warm workerd caches.default for immutable versioned scripts and confirm live cache hits before suspension.
+  // 2. Warm workerd caches.default for BOTH unversioned HTML and immutable versioned scripts, delete from R2, and confirm cache hits while active.
+  const alphaPageWarm = await get('https://alpha.nimi.xyz/');
+  const alphaPageEtag = alphaPageWarm.headers.get('ETag');
+  assert.equal(alphaPageWarm.headers.get('Cache-Control'), 'no-cache');
+  assert.equal(await alphaPageWarm.text(), 'entry-alpha-1.0.0');
   assert.equal(await (await get('https://alpha.nimi.xyz' + lazy)).text(), 'alpha-1.0.0');
+  assert.equal(await (await get('https://beta.nimi.xyz/')).text(), 'entry-beta-1.0.0');
   assert.equal(await (await get('https://beta.nimi.xyz' + lazy)).text(), 'beta-1.0.0');
+  await bucket.delete(`test.alpha/${digests.get('alpha/1.0.0')}/index.html`);
   await bucket.delete(`test.alpha/${digests.get('alpha/1.0.0')}${lazy}`);
+  await bucket.delete(`test.beta/${digests.get('beta/1.0.0')}/index.html`);
   await bucket.delete(`test.beta/${digests.get('beta/1.0.0')}${lazy}`);
-  // Serving from caches.default while still active proves cached responses actually exist in workerd cache.
+  // Serving from caches.default while still active proves both HTML and versioned scripts actually exist in workerd cache.
+  const alphaPageHit = await get('https://alpha.nimi.xyz/');
+  assert.equal(alphaPageHit.headers.get('Cache-Control'), 'no-cache');
+  assert.equal(await alphaPageHit.text(), 'entry-alpha-1.0.0');
+  assert.equal((await get('https://alpha.nimi.xyz/', { headers: { 'If-None-Match': alphaPageEtag } })).status, 304);
   assert.equal(await (await get('https://alpha.nimi.xyz' + lazy)).text(), 'alpha-1.0.0');
+  assert.equal(await (await get('https://beta.nimi.xyz/')).text(), 'entry-beta-1.0.0');
   assert.equal(await (await get('https://beta.nimi.xyz' + lazy)).text(), 'beta-1.0.0');
 
   // Explicitly suspend alpha (kill_switch) and disable beta's Web source (paused).
@@ -1125,8 +1025,8 @@ test('explicit publish/suspend delivery continues past 24h checked_at, rejects s
   await writeProduct('beta', '1.0.0', { paused: true });
   await apply();
 
-  // Suspended product: page and cached script rejected BEFORE cache hit; cleanup paths remain available.
-  const suspendedPage = await get('https://alpha.nimi.xyz/');
+  // Suspended product: cached HTML (even with ETag) and cached script rejected BEFORE cache hit; cleanup paths remain available.
+  const suspendedPage = await get('https://alpha.nimi.xyz/', { headers: { 'If-None-Match': alphaPageEtag } });
   assert.equal(suspendedPage.status, 403);
   assert.equal(suspendedPage.headers.get('Cache-Control'), 'no-store');
   assert.deepEqual(await suspendedPage.json(), { error: 'hosted_source_unavailable' });
@@ -1151,7 +1051,7 @@ test('explicit publish/suspend delivery continues past 24h checked_at, rejects s
   assert.equal(suspendedCatalog.detail_status, 'blocked');
   assert.equal(suspendedCatalog.web, null);
 
-  // Disabled Web source: page and cached script rejected BEFORE cache hit; cleanup paths remain available.
+  // Disabled Web source: cached page and cached script rejected BEFORE cache hit; cleanup paths remain available.
   const disabledPage = await get('https://beta.nimi.xyz/');
   assert.equal(disabledPage.status, 403);
   assert.deepEqual(await disabledPage.json(), { error: 'hosted_source_unavailable' });
@@ -1216,7 +1116,7 @@ test('serveHostedWeb never consults caches.default when product is suspended or 
           bind() {
             return {
               async first() {
-                if (sql.includes('FROM releases')) return { digest: 'deadbeef' };
+                if (sql.includes('FROM releases')) return { digest: 'deadbeef', routing_mode: 'spa' };
                 return currentRow;
               },
             };

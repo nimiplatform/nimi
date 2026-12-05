@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS products (
   policy_commit TEXT NOT NULL,
   active_version TEXT,
   active_digest TEXT,
+  active_routing_mode TEXT NOT NULL DEFAULT 'static-pages',
   pending INTEGER NOT NULL DEFAULT 0,
   ready INTEGER NOT NULL DEFAULT 0
 );
@@ -35,32 +36,17 @@ CREATE TABLE IF NOT EXISTS releases (
   version TEXT NOT NULL,
   source_revision INTEGER NOT NULL,
   digest TEXT NOT NULL,
+  routing_mode TEXT NOT NULL DEFAULT 'static-pages',
   PRIMARY KEY (app_id, version)
 );
-CREATE TRIGGER IF NOT EXISTS activate_release AFTER UPDATE OF active_version, active_digest ON products
-WHEN NEW.active_version IS NOT NULL AND (OLD.active_version IS NOT NEW.active_version OR OLD.active_digest IS NOT NEW.active_digest) BEGIN
+CREATE TRIGGER IF NOT EXISTS activate_release AFTER UPDATE OF active_version, active_digest, active_routing_mode ON products
+WHEN NEW.active_version IS NOT NULL AND (OLD.active_version IS NOT NEW.active_version OR OLD.active_digest IS NOT NEW.active_digest OR OLD.active_routing_mode IS NOT NEW.active_routing_mode) BEGIN
   SELECT RAISE(ABORT,'Conflicting immutable Web release') WHERE EXISTS (
-    SELECT 1 FROM releases WHERE app_id=NEW.app_id AND version=NEW.active_version AND (digest<>NEW.active_digest OR source_revision<>NEW.source_revision));
-  INSERT INTO releases(app_id,version,source_revision,digest)
-    SELECT NEW.app_id,NEW.active_version,NEW.source_revision,NEW.active_digest
+    SELECT 1 FROM releases WHERE app_id=NEW.app_id AND version=NEW.active_version AND (digest<>NEW.active_digest OR source_revision<>NEW.source_revision OR routing_mode<>NEW.active_routing_mode));
+  INSERT INTO releases(app_id,version,source_revision,digest,routing_mode)
+    SELECT NEW.app_id,NEW.active_version,NEW.source_revision,NEW.active_digest,NEW.active_routing_mode
     WHERE NOT EXISTS (SELECT 1 FROM releases WHERE app_id=NEW.app_id AND version=NEW.active_version);
 END;
-CREATE TABLE IF NOT EXISTS storefront_catalog (
-  app_id TEXT PRIMARY KEY,
-  primary_version TEXT NOT NULL,
-  target_releases_json TEXT NOT NULL,
-  capabilities_json TEXT NOT NULL DEFAULT '[]',
-  has_storefront INTEGER NOT NULL DEFAULT 0,
-  category TEXT,
-  default_locale TEXT,
-  summary_en TEXT NOT NULL,
-  summary_zh TEXT NOT NULL,
-  tags_json TEXT NOT NULL DEFAULT '{}',
-  icon_asset TEXT,
-  cover_assets_json TEXT,
-  synced_commit TEXT NOT NULL,
-  updated_at INTEGER NOT NULL
-);
 CREATE TABLE IF NOT EXISTS storefront_active_catalog (
   singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
   revision TEXT NOT NULL,

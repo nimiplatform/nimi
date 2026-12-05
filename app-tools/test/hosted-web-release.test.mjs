@@ -111,3 +111,75 @@ test('hosted input pins product, official account and release asset paths togeth
   const entries = readNimiAppArchive(await readFile(archive));
   assert.deepEqual([...entries.keys()], ['index.html', 'nimi-web-bundle.json']);
 });
+
+test('hosted Web release validates optional routing_mode in bundle metadata and archive packing', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'nimi-hosted-routing-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const writeManifest = (extra = '') =>
+    writeFile(
+      path.join(root, 'nimi.app.yaml'),
+      `app_id: 3d.studio\npublic_slug: studio\nversion: 1.0.0\napp_access: [runtime.consume]\n${extra}`,
+    );
+  const emitInfo = (vite) => {
+    let info;
+    vite.plugins[0].generateBundle.call({
+      emitFile(file) {
+        info = JSON.parse(file.source);
+      },
+    });
+    return info;
+  };
+
+  await writeManifest('routing_mode: spa\n');
+  const spaVite = nimiWebViteConfig({ root, serve: false, release: true, env: {} });
+  const spaInfo = emitInfo(spaVite);
+  assert.equal(spaInfo.routing_mode, 'spa');
+
+  await writeManifest('routing_mode: static-pages\n');
+  const staticVite = nimiWebViteConfig({ root, serve: false, release: true, env: {} });
+  assert.equal(emitInfo(staticVite).routing_mode, 'static-pages');
+
+  assert.throws(
+    () => nimiWebViteConfig({ root, serve: false, release: true, env: { NIMI_WEB_ROUTING_MODE: 'spa' } }),
+    /conflicts/,
+  );
+
+  await writeManifest('routing_mode: invalid\n');
+  assert.throws(() => nimiWebViteConfig({ root, serve: false, release: true, env: {} }), /routing_mode/);
+
+  await writeManifest('');
+  const envSpaVite = nimiWebViteConfig({ root, serve: false, release: true, env: { NIMI_WEB_ROUTING_MODE: 'spa' } });
+  assert.equal(emitInfo(envSpaVite).routing_mode, 'spa');
+  assert.throws(
+    () => nimiWebViteConfig({ root, serve: false, release: true, env: { NIMI_WEB_ROUTING_MODE: 'custom' } }),
+    /routing_mode/,
+  );
+
+  // packHostedWeb rejects invalid routing_mode or spa with exported HTML pages, while permitting _releases/*.html and static-pages.
+  const badDir = path.join(root, 'dist-bad-mode');
+  await mkdir(badDir);
+  await writeFile(path.join(badDir, 'index.html'), '<main>App</main>');
+  await writeFile(path.join(badDir, 'nimi-web-bundle.json'), JSON.stringify({ ...spaInfo, routing_mode: 'bogus' }));
+  await assert.rejects(packHostedWeb(badDir, path.join(root, 'bad-mode.zip')), /routing_mode/);
+
+  const conflictDir = path.join(root, 'dist-conflict');
+  await mkdir(conflictDir);
+  await writeFile(path.join(conflictDir, 'index.html'), '<main>App</main>');
+  await writeFile(path.join(conflictDir, 'about.html'), '<main>About</main>');
+  await writeFile(path.join(conflictDir, 'nimi-web-bundle.json'), JSON.stringify(spaInfo));
+  await assert.rejects(packHostedWeb(conflictDir, path.join(root, 'conflict.zip')), /exported HTML pages/);
+
+  const staticDir = path.join(root, 'dist-static');
+  await mkdir(staticDir);
+  await writeFile(path.join(staticDir, 'index.html'), '<main>App</main>');
+  await writeFile(path.join(staticDir, 'about.html'), '<main>About</main>');
+  await writeFile(path.join(staticDir, 'nimi-web-bundle.json'), JSON.stringify({ ...spaInfo, routing_mode: 'static-pages' }));
+  await packHostedWeb(staticDir, path.join(root, 'static.zip'));
+
+  const spaDir = path.join(root, 'dist-spa');
+  await mkdir(path.join(spaDir, '_releases/1.0.0/assets'), { recursive: true });
+  await writeFile(path.join(spaDir, 'index.html'), '<main>App</main>');
+  await writeFile(path.join(spaDir, '_releases/1.0.0/assets/template.html'), '<p>chunk</p>');
+  await writeFile(path.join(spaDir, 'nimi-web-bundle.json'), JSON.stringify(spaInfo));
+  await packHostedWeb(spaDir, path.join(root, 'spa.zip'));
+});
