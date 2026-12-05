@@ -414,11 +414,9 @@ func (s *Service) localEnvironmentSelectedSourceRecordForDependency(environmentK
 			continue
 		}
 		matched = canonicalLocalEnvironmentPythonSelectedSourceRecord(record)
-		if matched.SourceKind == localEnvironmentSourceManaged && s.productControlDataRootSecurity.usesPrivateEngines() {
-			locator, ok := localEnvironmentOwnerRelativeLocator(s.runtimeDataRoot, matched.CanonicalRoot)
-			if !ok || !strings.HasPrefix(locator, "core/") {
-				// An earlier selection may identify shared installation material.
-				// It cannot make the fixed service's execution environment ready.
+		if matched.SourceKind == localEnvironmentSourceManaged {
+			if locator, ok := localEnvironmentOwnerRelativeLocator(s.runtimeDataRoot, matched.CanonicalRoot); ok && !localEnvironmentManagedOwnerLocator(locator) {
+				// Legacy private core/engines selections are retired under single-track D5.
 				matched.RepairState = localEnvironmentRepairRequired
 			}
 		}
@@ -589,7 +587,7 @@ func localEnvironmentArtifactUsesOwnerLocator(storedRoot string, artifact string
 
 func localEnvironmentManagedOwnerLocator(value string) bool {
 	cleaned := filepath.ToSlash(filepath.Clean(filepath.FromSlash(strings.TrimSpace(value))))
-	for _, prefix := range []string{"environments", "dependencies", "core/engines", "core/engine-dependencies", "core/uv-cache"} {
+	for _, prefix := range []string{"environments", "dependencies"} {
 		if cleaned == prefix || strings.HasPrefix(cleaned, prefix+"/") {
 			return true
 		}

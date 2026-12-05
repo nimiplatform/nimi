@@ -391,7 +391,7 @@ func (m *Manager) EnsurePythonRuntimeDependency(ctx context.Context, uvPath stri
 			return PythonRuntimeDependencyStatus{}, err
 		}
 		if !sameManagedPath(uvPath, managedUVPath(filepath.Join(m.depsDir, "uv"))) {
-			return PythonRuntimeDependencyStatus{}, errors.New("fixed service requires its verified private uv")
+			return PythonRuntimeDependencyStatus{}, errors.New("fixed service requires its verified managed uv")
 		}
 		if pythonVersion == "" {
 			pythonVersion = ManagedPythonVersion
@@ -416,6 +416,12 @@ func (m *Manager) EnsurePythonRuntimeDependency(ctx context.Context, uvPath stri
 	}
 	if err := writeManagedPythonRuntimeManifest(root, interpreterPath, observedVersion); err != nil {
 		return PythonRuntimeDependencyStatus{}, fmt.Errorf("write managed Python owner manifest: %w", err)
+	}
+	if err := ensureSharedOwnedDirMode(filepath.Dir(root)); err != nil {
+		return PythonRuntimeDependencyStatus{}, fmt.Errorf("prepare shared managed Python parent permissions: %w", err)
+	}
+	if err := normalizeSharedTreePermissions(root); err != nil {
+		return PythonRuntimeDependencyStatus{}, fmt.Errorf("prepare shared managed Python permissions: %w", err)
 	}
 	return PythonRuntimeDependencyStatus{
 		PythonVersion:   observedVersion,

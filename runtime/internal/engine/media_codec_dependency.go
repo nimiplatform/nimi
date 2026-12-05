@@ -319,6 +319,10 @@ func (m *Manager) EnsureMediaCodecDependency(ctx context.Context) (MediaCodecDep
 	if err != nil {
 		return MediaCodecDependencyStatus{}, err
 	}
+	archiveCtx := m.archiveContext(ctx)
+	for _, archive := range spec.archives {
+		reclaimConsumedReleaseArchive(archiveCtx, archive.sha256)
+	}
 	ffmpeg, probe := filepath.Join(target, "bin", "ffmpeg"+spec.suffix), filepath.Join(target, "bin", "ffprobe"+spec.suffix)
 	if fID, fErr := engineFileIdentityOf(ffmpeg); fErr == nil {
 		if pID, pErr := engineFileIdentityOf(probe); pErr == nil {

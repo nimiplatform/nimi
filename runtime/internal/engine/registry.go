@@ -329,12 +329,15 @@ func (r *Registry) persist() error {
 	if err := os.MkdirAll(filepath.Dir(r.path), 0o755); err != nil {
 		return fmt.Errorf("create engine registry directory: %w", err)
 	}
+	if err := ensureSharedOwnedDirMode(filepath.Dir(r.path)); err != nil {
+		return fmt.Errorf("prepare engine registry directory: %w", err)
+	}
 
 	tmpPath := r.path + ".tmp"
 	if err := os.WriteFile(tmpPath, data, 0o644); err != nil {
 		return fmt.Errorf("write engine registry temp: %w", err)
 	}
-	if err := os.Chmod(tmpPath, 0644); err != nil {
+	if err := os.Chmod(tmpPath, 0o644); err != nil {
 		_ = os.Remove(tmpPath)
 		return fmt.Errorf("prepare shared engine registry: %w", err)
 	}

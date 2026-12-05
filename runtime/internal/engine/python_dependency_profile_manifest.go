@@ -33,7 +33,11 @@ func writePythonDependencyProfileManifest(profileRoot string, consumer string, i
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(profileRoot, PythonDependencyProfileManifestFileName), payload, 0o444)
+	filename := filepath.Join(profileRoot, PythonDependencyProfileManifestFileName)
+	if err := os.WriteFile(filename, payload, 0o444); err != nil {
+		return err
+	}
+	return os.Chmod(filename, 0o444)
 }
 
 func ReadPythonDependencyProfileManifest(profileRoot string) (PythonDependencyProfileManifest, error) {

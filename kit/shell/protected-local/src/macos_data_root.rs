@@ -20,6 +20,8 @@ const ACL_SELECTED_ROOT: i32 = 8;
 const ACL_MODIFY_FILE: i32 = 4;
 #[cfg(not(feature = "macos-source-local-development"))]
 const ACL_SHARED_DIRECTORY: i32 = 6;
+#[cfg(not(feature = "macos-source-local-development"))]
+const ACL_SHARED_EXECUTABLE_DIRECTORY: i32 = 7;
 const PROFILE_BUFFER_BYTES: usize = 4096;
 
 unsafe extern "C" {
@@ -255,16 +257,11 @@ pub fn prepare_fixed_runtime_data_root(path: &Path) -> Result<(), FixedRuntimeDa
             fs::create_dir_all(&directory).map_err(|error| {
                 FixedRuntimeDataRootError::new("create-shared-directory", error.to_string())
             })?;
-            let shared_publication = matches!(
-                relative,
-                "models" | "environments" | "dependencies" | "apps/packages"
-            );
-            let policy = if relative == "apps" {
-                ACL_SELECTED_ROOT
-            } else if shared_publication {
-                ACL_SHARED_DIRECTORY
-            } else {
-                ACL_DATA_DIRECTORY
+            let policy = match relative {
+                "apps" => ACL_SELECTED_ROOT,
+                "models" | "apps/packages" => ACL_SHARED_DIRECTORY,
+                "environments" | "dependencies" => ACL_SHARED_EXECUTABLE_DIRECTORY,
+                _ => ACL_DATA_DIRECTORY,
             };
             let metadata = fs::symlink_metadata(&directory).map_err(|error| {
                 FixedRuntimeDataRootError::new("prepare-shared-directory", error.to_string())
@@ -472,14 +469,25 @@ mod tests {
         for relative in ["logs", "audit"] {
             validate_native_acl(&selected.join(relative), ACL_DATA_DIRECTORY);
         }
-        for directory in [
-            &selected.join("models"),
-            &selected.join("environments"),
-            &selected.join("dependencies"),
-            &selected.join("apps/packages"),
-        ] {
+        for directory in [&selected.join("models"), &selected.join("apps/packages")] {
             validate_native_acl(directory, ACL_SHARED_DIRECTORY);
         }
+        for directory in [
+            &selected.join("environments"),
+            &selected.join("dependencies"),
+        ] {
+            validate_native_acl(directory, ACL_SHARED_EXECUTABLE_DIRECTORY);
+        }
+        let env_nested = selected.join("environments/llama/b12823");
+        fs::create_dir_all(&env_nested).expect("create engine directory after root preparation");
+        validate_native_acl(&env_nested, ACL_SHARED_EXECUTABLE_DIRECTORY);
+        let engine_bin = env_nested.join("llama-server");
+        fs::write(&engine_bin, b"#!/bin/sh\n").expect("write inherited engine binary");
+        fs::set_permissions(&engine_bin, fs::Permissions::from_mode(0o755))
+            .expect("apply executable mode");
+        let encoded_bin = path_c_string(&engine_bin, "test-path").unwrap();
+        // SAFETY: the operand is a fixture file with a live C path.
+        assert_eq!(unsafe { libc::access(encoded_bin.as_ptr(), libc::X_OK) }, 0);
         let first = selected.join("models/new-publisher");
         let second = first.join("model-view");
         fs::create_dir_all(&second).expect("create model directories after root preparation");

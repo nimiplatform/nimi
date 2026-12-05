@@ -28,10 +28,6 @@ type ProductControlDataRootSecurityBinding struct {
 	PerUserRuntime     bool
 }
 
-func (binding ProductControlDataRootSecurityBinding) usesPrivateEngines() bool {
-	return !binding.PerUserRuntime && (binding.RuntimeServiceUID != 0 || binding.RuntimeServiceSID != "")
-}
-
 // PrepareEnvironmentStateDirectory creates a private directory for the verified
 // Runtime identity. It never grants access to an existing directory.
 func PrepareEnvironmentStateDirectory(root, directory string, security ProductControlDataRootSecurityBinding) error {

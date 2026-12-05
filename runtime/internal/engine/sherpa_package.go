@@ -213,6 +213,7 @@ func (m *Manager) ensureSherpaONNXBinaryDependencyWithBundled(ctx context.Contex
 	}); err != nil {
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("persist sherpa-onnx package registry entry: %w", err)
 	}
+	reclaimConsumedReleaseArchive(m.archiveContext(ctx), identity.ArchiveSHA256, identity.ORTArchiveSHA256)
 	entry := m.registry.Get(EngineSherpaONNX, cfg.Version)
 	return m.sherpaONNXStatusFromRegistryEntry(entry)
 }
@@ -749,22 +750,19 @@ func (m *Manager) persistSherpaFileIdentities(entry *RegistryEntry, observed map
 	if sherpaFileIdentitiesEqual(entry.SherpaFileIdentities, observed) {
 		return
 	}
-	for _, reg := range []*Registry{m.registry, m.sharedRegistry} {
-		if reg == nil {
-			continue
-		}
-		existing := reg.Get(entry.Engine, entry.Version)
-		if existing == nil || !sameManagedPath(existing.BinaryPath, entry.BinaryPath) {
-			continue
-		}
-		if sherpaFileIdentitiesEqual(existing.SherpaFileIdentities, observed) {
-			return
-		}
-		updated := cloneRegistryEntry(existing)
-		updated.SherpaFileIdentities = cloneSherpaFileIdentities(observed)
-		_ = reg.Put(updated)
+	if m.registry == nil {
 		return
 	}
+	existing := m.registry.Get(entry.Engine, entry.Version)
+	if existing == nil || !sameManagedPath(existing.BinaryPath, entry.BinaryPath) {
+		return
+	}
+	if sherpaFileIdentitiesEqual(existing.SherpaFileIdentities, observed) {
+		return
+	}
+	updated := cloneRegistryEntry(existing)
+	updated.SherpaFileIdentities = cloneSherpaFileIdentities(observed)
+	_ = m.registry.Put(updated)
 }
 
 func sherpaPackageFilesSHA256AndIdentities(root string, files []string) (map[string]string, map[string]SherpaFileIdentity, error) {

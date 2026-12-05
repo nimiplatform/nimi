@@ -189,9 +189,6 @@ func (m *Manager) ensureResolvedPythonDependencyProfile(
 
 	profileRoot := filepath.Join(m.baseDir, "python-profiles", identity.ProfileDigest)
 	cacheRoot := filepath.Join(m.depsDir, "python-package-cache")
-	if m.fixedService {
-		cacheRoot = filepath.Join(m.privateState, "uv-cache")
-	}
 	// A failed or interrupted build owns only its own unfinished generation.
 	marker := pythonProfileBuildMarker(profileRoot)
 	if pending, err := os.Lstat(marker); err == nil && pending.IsDir() {
@@ -335,40 +332,22 @@ func (m *Manager) cachePythonDependencyProfileVerification(profileDigest string,
 	m.pythonProfileVerifications[strings.TrimSpace(profileDigest)] = entry
 }
 
-// A promoted private profile is immutable and only the service can replace it.
-// Its receipt, interpreter and declared inputs identify the generation without
-// walking every installed wheel on each diagnostic or explicit preparation.
-func (m *Manager) pythonDependencyProfileGenerationDigest(profileRoot, consumer string, identity PythonDependencyProfileIdentity) (string, error) {
+// Both fixed-service and source Runtime execute from the same shared
+// environments/python-profiles/<digest> capsule, so both hash the full tree
+// metadata to invalidate cached verification whenever any file changes.
+func (m *Manager) pythonDependencyProfileGenerationDigest(profileRoot, _ string, _ PythonDependencyProfileIdentity) (string, error) {
 	var facts strings.Builder
 	stamp := func(path string, info os.FileInfo) {
 		fmt.Fprintf(&facts, "%s\x00%d\x00%d\x00%d\n", path, info.Mode(), info.Size(), info.ModTime().UnixNano())
 	}
-	if m.fixedService {
-		inputs, err := PythonDependencyProfileStaticFiles(consumer, identity)
-		if err != nil {
-			return "", err
-		}
-		paths := []string{profileRoot, filepath.Join(profileRoot, PythonDependencyProfileManifestFileName), managedPythonPath(profileRoot)}
-		for _, input := range inputs {
-			paths = append(paths, filepath.Join(profileRoot, input.RelativePath))
-		}
-		for _, path := range paths {
-			info, err := os.Stat(path)
-			if err != nil {
-				return "", err
-			}
+	err := filepath.Walk(profileRoot, func(path string, info os.FileInfo, err error) error {
+		if err == nil {
 			stamp(path, info)
 		}
-	} else {
-		err := filepath.Walk(profileRoot, func(path string, info os.FileInfo, err error) error {
-			if err == nil {
-				stamp(path, info)
-			}
-			return err
-		})
-		if err != nil {
-			return "", fmt.Errorf("capture python dependency profile generation metadata: %w", err)
-		}
+		return err
+	})
+	if err != nil {
+		return "", fmt.Errorf("capture python dependency profile generation metadata: %w", err)
 	}
 	return sha256Hex([]byte(facts.String())), nil
 }
@@ -440,8 +419,14 @@ func materializePythonDependencyProfile(
 	if err := os.MkdirAll(profileParent, 0o755); err != nil {
 		return PythonDependencyProfileStatus{}, fmt.Errorf("create python dependency profile root: %w", err)
 	}
+	if err := ensureSharedOwnedDirMode(profileParent); err != nil {
+		return PythonDependencyProfileStatus{}, fmt.Errorf("prepare python dependency profile root: %w", err)
+	}
 	if err := os.MkdirAll(cacheRoot, 0o755); err != nil {
 		return PythonDependencyProfileStatus{}, fmt.Errorf("create python dependency package cache: %w", err)
+	}
+	if err := ensureSharedOwnedDirMode(cacheRoot); err != nil {
+		return PythonDependencyProfileStatus{}, fmt.Errorf("prepare python dependency package cache: %w", err)
 	}
 	// A venv embeds its final prefix in its scripts. Publication is the
 	// verified profile manifest, not a rename of an already built interpreter.
@@ -535,6 +520,12 @@ func materializePythonDependencyProfile(
 	}
 	if err := writePythonDependencyProfileManifest(profileRoot, consumer, identity); err != nil {
 		return PythonDependencyProfileStatus{}, err
+	}
+	if err := normalizeSharedTreePermissions(profileRoot); err != nil {
+		return PythonDependencyProfileStatus{}, fmt.Errorf("prepare shared python dependency profile permissions: %w", err)
+	}
+	if err := normalizeSharedTreePermissions(cacheRoot); err != nil {
+		return PythonDependencyProfileStatus{}, fmt.Errorf("prepare shared python package cache permissions: %w", err)
 	}
 	ready = true
 	if err := os.Remove(marker); err != nil {
@@ -786,8 +777,12 @@ func writePythonDependencyProfileInputs(projectRoot string, identity PythonDepen
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(projectRoot, name), content, 0o444); err != nil {
+		path := filepath.Join(projectRoot, name)
+		if err := os.WriteFile(path, content, 0o444); err != nil {
 			return fmt.Errorf("write python dependency profile input %s: %w", name, err)
+		}
+		if err := os.Chmod(path, 0o444); err != nil {
+			return fmt.Errorf("prepare python dependency profile input %s: %w", name, err)
 		}
 	}
 	return verifyPythonDependencyProfileInputs(projectRoot, identity)

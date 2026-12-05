@@ -55,7 +55,7 @@ func TestSelectedSpeechPackageSetSourceRequiresCurrentProfileConsumptionEvidence
 	}
 }
 
-func TestFixedRuntimeConsumesOnlyItsPreparedPythonProfile(t *testing.T) {
+func TestFixedRuntimeConsumesSharedPythonProfileAndRejectsLegacyPrivateCorePath(t *testing.T) {
 	setLocalRuntimePlatformForTest(t, "darwin", "arm64")
 	setManagedImageHostForTest(t, "Apple M4 Max")
 	svc := newLocalEnvironmentTestService(t)
@@ -65,21 +65,21 @@ func TestFixedRuntimeConsumesOnlyItsPreparedPythonProfile(t *testing.T) {
 	}
 	consumer := "speech.qwen3-tts.python"
 	shared := currentSpeechDependencyProfileRootForTest(t, svc, consumer)
-	private := filepath.Join(svc.localEnvironmentRuntimeDataRoot(), "core", "engines", "python-profiles", filepath.Base(shared))
+	legacyPrivate := filepath.Join(svc.localEnvironmentRuntimeDataRoot(), "core", "engines", "python-profiles", filepath.Base(shared))
 	identity := pythonDependencyProfileIdentityForConsumerTest(t, consumer)
 	host := localEnvironmentHostProfileFromDeviceProfile(hostProfileOrCollected(nil))
-	for _, root := range []string{shared, private} {
+	for _, root := range []string{shared, legacyPrivate} {
 		upsertVerifiedSpeechPackageSetForTest(t, svc, consumer, root, "NIMI_RUNTIME_SPEECH_QWEN3_TTS_CMD", engine.SpeechQwen3TTSDriverPath)
 		dep := svc.resolveLocalEnvironmentDependencyWithID(localComputePackDefinition{}, localEnvironmentFamilyPythonPackageSet, identity.DependencyID, true, host, identity.PlatformTuple, svc.localEnvironmentRuntimeDataRoot(), consumer)
 		want := localEnvironmentStateRepairRequired
-		if root == private {
+		if root == shared {
 			want = localEnvironmentStateReadyManaged
 		}
 		if dep.State != want {
-			t.Fatalf("plan readiness before Check & Sync for %s = %s, want %s", root, dep.State, want)
+			t.Fatalf("plan readiness for %s = %s, want %s", root, dep.State, want)
 		}
 		_, _, ready, detail := svc.selectedPythonPackageSetSourceForConsumer(consumer, engine.SpeechQwen3TTSDriverPath)
-		if ready != (root == private) {
+		if ready != (root == shared) {
 			t.Fatalf("consume %s: ready=%t, %s", root, ready, detail)
 		}
 	}

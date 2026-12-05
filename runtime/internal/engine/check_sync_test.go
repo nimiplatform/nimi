@@ -391,3 +391,40 @@ func TestManagedEnvironmentCheckSyncRequiresAndVerifiesRegistrySHAAndPlatform(t 
 	}
 	t.Fatalf("verified registry result missing: %+v", results)
 }
+
+func TestCheckSyncSingleTrackSweepsRetiredReleaseArchivesWithoutDuplicateFixedServiceScan(t *testing.T) {
+	dataRoot := t.TempDir()
+	envDir := filepath.Join(dataRoot, "environments")
+	depsDir := filepath.Join(dataRoot, "dependencies")
+	archivesDir := filepath.Join(depsDir, "release-archives")
+	if err := os.MkdirAll(archivesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := NewManager(nil, ManagedRoots{Environments: envDir, Dependencies: depsDir}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retiredArchive := filepath.Join(archivesDir, "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc")
+	staleTemp := filepath.Join(archivesDir, ".archive-leftover")
+	unknownUserFile := filepath.Join(archivesDir, "keep.bin")
+	for _, file := range []string{retiredArchive, staleTemp, unknownUserFile} {
+		if err := os.WriteFile(file, []byte("payload"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	results := manager.CheckSyncManagedEnvironment(context.Background(), dataRoot)
+	for _, result := range results {
+		if result.InstallationMaterialOnly {
+			t.Fatalf("single-track Check & Sync emitted dual-track InstallationMaterialOnly result: %+v", result)
+		}
+	}
+	if _, err := os.Lstat(retiredArchive); !os.IsNotExist(err) {
+		t.Fatalf("Check & Sync did not reclaim retired release archive: %v", err)
+	}
+	if _, err := os.Lstat(staleTemp); !os.IsNotExist(err) {
+		t.Fatalf("Check & Sync did not reclaim stale release archive temp file: %v", err)
+	}
+	if _, err := os.Stat(unknownUserFile); err != nil {
+		t.Fatalf("Check & Sync deleted unknown non-64-hex user file: %v", err)
+	}
+}

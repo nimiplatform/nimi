@@ -527,6 +527,11 @@ func TestSherpaPackagePromoteVerifyCheckSyncAndTamper(t *testing.T) {
 	if !strings.EqualFold(status.SHA256, identity.ArchiveSHA256) {
 		t.Fatalf("status SHA256 = %q, want %q", status.SHA256, identity.ArchiveSHA256)
 	}
+	for _, consumed := range []string{identity.ArchiveSHA256, identity.ORTArchiveSHA256} {
+		if _, err := os.Lstat(filepath.Join(archivesDir, consumed)); !os.IsNotExist(err) {
+			t.Fatalf("consumed sherpa release archive %s was not reclaimed after promotion: %v", consumed, err)
+		}
+	}
 	pkgRoot := filepath.Dir(status.BinaryPath)
 	if err := VerifySherpaONNXPackageRoot(pkgRoot); err != nil {
 		t.Fatalf("VerifySherpaONNXPackageRoot: %v", err)
@@ -667,10 +672,10 @@ func TestSherpaPackageRetirePrivateNativeVersion(t *testing.T) {
 	}
 	mgr := &Manager{
 		baseDir:                  baseDir,
+		depsDir:                  filepath.Join(root, "dependencies"),
 		fixedService:             true,
 		registry:                 reg,
 		managedImageBackendsPath: filepath.Join(baseDir, "managed-image-backends"),
-		sharedDepsDir:            filepath.Join(root, "dependencies"),
 	}
 	if err := mgr.retirePrivateNativeVersions(); err != nil {
 		t.Fatalf("retirePrivateNativeVersions: %v", err)

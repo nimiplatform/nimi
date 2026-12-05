@@ -118,6 +118,7 @@ func (m *Manager) ensureAudioCppBinaryDependency(ctx context.Context, cfg Engine
 	}); err != nil {
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("persist audio.cpp package registry entry: %w", err)
 	}
+	reclaimConsumedReleaseArchive(m.archiveContext(ctx), identity.ArchiveSHA256)
 	entry := m.registry.Get(EngineAudioCPP, cfg.Version)
 	return m.audioCppStatusFromRegistryEntry(entry)
 }

@@ -102,6 +102,7 @@ func (m *Manager) ensureONNXRuntimeBinaryDependency(ctx context.Context, cfg Eng
 	}); err != nil {
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("persist ONNX Runtime registry entry: %w", err)
 	}
+	reclaimConsumedReleaseArchive(m.archiveContext(ctx), identity.ArchiveSHA256)
 	entry := m.registry.Get(EngineONNXRuntime, cfg.Version)
 	return m.onnxRuntimeStatusFromRegistryEntry(entry)
 }

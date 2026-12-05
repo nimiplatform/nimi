@@ -84,6 +84,9 @@ func downloadManagedBinary(ctx context.Context, destDir string, spec managedBina
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return "", "", "", fmt.Errorf("%w: create engine directory: %v", ErrEngineBinaryDownloadFailed, err)
 	}
+	if err := ensureSharedOwnedDirMode(filepath.Dir(destDir)); err != nil {
+		return "", "", "", fmt.Errorf("%w: prepare engine parent directory: %v", ErrEngineBinaryDownloadFailed, err)
+	}
 
 	tmpDir, err := os.MkdirTemp(filepath.Dir(destDir), "."+filepath.Base(destDir)+".bootstrap-*")
 	if err != nil {
@@ -118,6 +121,7 @@ func downloadManagedBinary(ctx context.Context, destDir string, spec managedBina
 	if err := installManagedBinaryPayload(destDir, stagedPayloadDir); err != nil {
 		return "", "", "", err
 	}
+	reclaimConsumedReleaseArchive(ctx, asset.SHA256)
 
 	destPath := filepath.Join(destDir, spec.BinaryName)
 	return destPath, finalHash, asset.Name, nil
@@ -399,6 +403,9 @@ func installManagedBinaryPayload(destDir string, stagedDir string) error {
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return fmt.Errorf("%w: create engine payload parent: %v", ErrEngineBinaryDownloadFailed, err)
 	}
+	if err := ensureSharedOwnedDirMode(parent); err != nil {
+		return fmt.Errorf("%w: prepare engine payload parent: %v", ErrEngineBinaryDownloadFailed, err)
+	}
 	candidate, err := os.MkdirTemp(parent, "."+filepath.Base(destDir)+".promote-*")
 	if err != nil {
 		return fmt.Errorf("%w: create engine promotion candidate: %v", ErrEngineBinaryDownloadFailed, err)
@@ -408,7 +415,7 @@ func installManagedBinaryPayload(destDir string, stagedDir string) error {
 		return err
 	}
 
-	if err := os.Chmod(candidate, 0755); err != nil {
+	if err := os.Chmod(candidate, 0o755); err != nil {
 		return fmt.Errorf("prepare published engine directory: %w", err)
 	}
 
@@ -480,7 +487,7 @@ func copyManagedBinaryPayload(destDir string, stagedDir string) error {
 			return fmt.Errorf("%w: open staged payload file: %v", ErrEngineBinaryDownloadFailed, err)
 		}
 		defer func() { _ = source.Close() }()
-		if err := copyReaderToFileWithMode(source, destPath, info.Mode().Perm()); err != nil {
+		if err := copyReaderToFileWithMode(source, destPath, normalizeSharedFileMode(info.Mode().Perm())); err != nil {
 			return err
 		}
 		return nil

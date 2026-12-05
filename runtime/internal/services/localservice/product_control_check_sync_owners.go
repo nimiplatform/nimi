@@ -1180,7 +1180,7 @@ func productControlCheckSyncEnvironmentMaterialSupportsRecord(record localEnviro
 		}
 		expectedRoot := filepath.Clean(status.CanonicalRoot)
 		parent := filepath.Dir(expectedRoot)
-		if !productControlPathsEqual(parent, filepath.Join(dataRoot, "dependencies", "accelerator-dependencies")) && !productControlPathsEqual(parent, filepath.Join(dataRoot, "core", "engine-dependencies", "accelerator-dependencies")) {
+		if !productControlPathsEqual(parent, filepath.Join(dataRoot, "dependencies", "accelerator-dependencies")) {
 			return false
 		}
 		if !productControlPathsEqual(record.CanonicalRoot, expectedRoot) ||
@@ -1206,7 +1206,7 @@ func productControlCheckSyncEnvironmentMaterialSupportsRecord(record localEnviro
 		digest := strings.TrimSpace(record.Hashes["profile_digest"])
 		locator, ok := localEnvironmentOwnerRelativeLocator(dataRoot, record.CanonicalRoot)
 		expected := filepath.ToSlash(filepath.Join("environments", "python-profiles", digest))
-		return ok && (locator == expected || locator == filepath.ToSlash(filepath.Join("core", "engines", "python-profiles", digest))) && match("python_profile", digest, locator, "PYTHON_PROFILE_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", false)
+		return ok && locator == expected && match("python_profile", digest, locator, "PYTHON_PROFILE_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", false)
 	case localEnvironmentFamilyPythonTorchWheel:
 		return productControlCheckSyncTorchMaterialSupportsRecord(record, ownerMaterial, dataRoot, match)
 	case localEnvironmentFamilyMediaCodec, localEnvironmentFamilyNativeSDCPP:

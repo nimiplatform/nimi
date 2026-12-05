@@ -181,9 +181,8 @@ func TestMediaCodecCleanAcquisition(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, archive := range spec.archives {
-		info, err := os.Stat(filepath.Join(root, "dependencies", "release-archives", archive.sha256))
-		if err != nil || info.Size() != archive.bytes {
-			t.Fatalf("pinned codec archive was not published for reuse: %v", err)
+		if _, err := os.Lstat(filepath.Join(root, "dependencies", "release-archives", archive.sha256)); !os.IsNotExist(err) {
+			t.Fatalf("consumed codec archive was not reclaimed after promotion: %v", err)
 		}
 	}
 	ffmpeg, probe, err := manager.ResolveMediaCodecDependency(context.Background())

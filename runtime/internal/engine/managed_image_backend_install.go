@@ -469,6 +469,9 @@ func installManagedImageBackendFromDirectArchive(ctx context.Context, backendsPa
 	if err := installManagedBinaryPayload(targetDir, stagedDir); err != nil {
 		return fmt.Errorf("install managed image backend %s: %w", backendName, err)
 	}
+	if spec.DevelopmentArchive == "" {
+		reclaimConsumedReleaseArchive(ctx, expectedArchiveSHA256)
+	}
 	return nil
 }
 

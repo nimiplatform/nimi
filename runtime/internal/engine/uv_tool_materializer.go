@@ -157,5 +157,6 @@ func installManagedUVTool(ctx context.Context, root string, spec managedUVArchiv
 	if err := installManagedBinaryPayload(root, stagedDir); err != nil {
 		return fmt.Errorf("install uv tool: %w", err)
 	}
+	reclaimConsumedReleaseArchive(ctx, spec.SHA256)
 	return nil
 }

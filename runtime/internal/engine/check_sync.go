@@ -27,28 +27,21 @@ func (m *Manager) checkSyncManagedEnvironment(ctx context.Context, dataRoot stri
 	}
 	expectedEnvironments := filepath.Join(filepath.Clean(strings.TrimSpace(dataRoot)), "environments")
 	expectedDependencies := filepath.Join(filepath.Clean(strings.TrimSpace(dataRoot)), "dependencies")
-	base, deps, registry := m.baseDir, m.depsDir, m.registry
-	if m.fixedService && m.sharedRegistry != nil {
-		base, deps, registry = m.sharedBaseDir, m.sharedDepsDir, m.sharedRegistry
-	}
-	if !sameManagedPath(base, expectedEnvironments) || !sameManagedPath(deps, expectedDependencies) {
+	if !sameManagedPath(m.baseDir, expectedEnvironments) || !sameManagedPath(m.depsDir, expectedDependencies) {
 		return []ManagedEnvironmentCheckResult{{Kind: "environment_owner", Status: "failed", Reason: "ENVIRONMENT_MANAGER_ROOT_MISMATCH"}}
 	}
-	fixed := m.fixedService && m.sharedRegistry != nil
-	results := m.inspectEnvironmentRoots(ctx, dataRoot, platform, base, deps, filepath.Join(deps, "python-package-cache"), registry, fixed)
-	if fixed {
-		for i := range results {
-			results[i].InstallationMaterialOnly = true
-		}
+	if m.fixedService {
 		if err := m.verifyExecutionState(); err != nil {
-			return append(results, ManagedEnvironmentCheckResult{Kind: "environment_owner", Status: "failed", Reason: "ENVIRONMENT_MANAGER_ROOT_MISMATCH"})
+			return []ManagedEnvironmentCheckResult{{Kind: "environment_owner", Status: "failed", Reason: "ENVIRONMENT_MANAGER_ROOT_MISMATCH"}}
 		}
-		results = append(results, m.inspectEnvironmentRoots(ctx, dataRoot, platform, m.baseDir, m.depsDir, filepath.Join(m.privateState, "uv-cache"), m.registry, false)...)
 	}
-	return results
+	if err := m.sweepReleaseArchives(); err != nil && m.logger != nil {
+		m.logger.Warn("check-sync release archive sweep pending", "error", err)
+	}
+	return m.inspectEnvironmentRoots(ctx, dataRoot, platform, m.baseDir, m.depsDir, filepath.Join(m.depsDir, "python-package-cache"), m.registry)
 }
 
-func (m *Manager) inspectEnvironmentRoots(ctx context.Context, dataRoot, platform, base, deps, cacheRoot string, registry *Registry, materialOnly bool) []ManagedEnvironmentCheckResult {
+func (m *Manager) inspectEnvironmentRoots(ctx context.Context, dataRoot, platform, base, deps, cacheRoot string, registry *Registry) []ManagedEnvironmentCheckResult {
 	baseScope, _ := filepath.Rel(dataRoot, base)
 	depsScope, _ := filepath.Rel(dataRoot, deps)
 	cacheScope, _ := filepath.Rel(dataRoot, cacheRoot)
@@ -239,7 +232,7 @@ func (m *Manager) inspectEnvironmentRoots(ctx context.Context, dataRoot, platfor
 		}
 		results = append(results, result)
 	}
-	results = append(results, checkSyncFixedDependencies(ctx, dataRoot, baseScope, depsScope, !materialOnly)...)
+	results = append(results, checkSyncFixedDependencies(ctx, dataRoot, baseScope, depsScope, true)...)
 	results = append(results, unclaimedManagedRootEntries(base, filepath.ToSlash(baseScope), claimedEnvironmentEntries)...)
 	results = append(results, unclaimedManagedRootEntries(filepath.Join(deps, "accelerator-dependencies"), filepath.ToSlash(filepath.Join(depsScope, "accelerator-dependencies")), map[string]struct{}{
 		nvidiaCUDAUserSpaceRuntimeManagedSource.InstallDirName: {}, nvidiaCUDA13UserSpaceRuntimeManagedSource.InstallDirName: {},
@@ -361,8 +354,6 @@ func checkSyncProfileInterpreter(profileRoot, verifiedPython string, pythonReady
 }
 
 func (m *Manager) verifyExistingPythonDependencyProfileForCheckSync(ctx context.Context, profileRoot, cacheRoot, uvPath string, manifest PythonDependencyProfileManifest) (PythonDependencyProfileStatus, error) {
-	// Discovery by the fixed service requires its own verification of this
-	// generation for both copied interpreters and venv links.
 	if m.fixedService && (m.privateHandle == nil || !managedPathWithin(m.baseDir, profileRoot)) {
 		return PythonDependencyProfileStatus{}, errPythonProfileActivationCheckRequired
 	}
@@ -394,7 +385,9 @@ func (m *Manager) verifyExistingPythonDependencyProfileForCheckSync(ctx context.
 
 func (m *Manager) rebuildPythonDependencyProfileFromLocal(ctx context.Context, manifest PythonDependencyProfileManifest) (PythonDependencyProfileStatus, bool) {
 	if m.fixedService {
-		return PythonDependencyProfileStatus{}, false
+		if err := m.verifyExecutionState(); err != nil {
+			return PythonDependencyProfileStatus{}, false
+		}
 	}
 	spec, ok := managedUVArchiveSpecForCurrentHost()
 	if !ok {

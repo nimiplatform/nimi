@@ -541,13 +541,10 @@ func (s *Service) selectedPythonPackageSetSourceForConsumerAndPlaneOnHost(consum
 	return record, identity, true, ""
 }
 
-// The same private selection can only authorize a profile in this Runtime's execution partition.
+// Both fixed-service and source Runtime execute from the shared environments tree.
 func (s *Service) managedPythonProfileRoot(digest string) string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	if s.productControlDataRootSecurity.usesPrivateEngines() {
-		return filepath.Join(s.runtimeDataRoot, "core", "engines", "python-profiles", digest)
-	}
 	return filepath.Join(s.runtimeDataRoot, "environments", "python-profiles", digest)
 }
 

@@ -584,6 +584,10 @@ pub fn prepare_fixed_runtime_data_root(path: &Path) -> Result<(), FixedRuntimeDa
             )?;
             continue;
         }
+        // FIXED_RUNTIME_SERVICE_MODIFY_ACCESS includes FILE_GENERIC_EXECUTE
+        // (which grants FILE_EXECUTE), so both the interactive user and the
+        // fixed Runtime service can execute shared engine binaries and load
+        // DLLs directly from `environments` and `dependencies`.
         let access = FIXED_RUNTIME_SERVICE_MODIFY_ACCESS | 0x40; // FILE_DELETE_CHILD
         grant_principal_access(&directory, &user, access, SHARED_INHERITANCE, false)?;
         grant_principal_access(&directory, &service, access, SHARED_INHERITANCE, false)?;
@@ -684,6 +688,11 @@ mod tests {
         assert_eq!(
             FIXED_RUNTIME_SERVICE_MODIFY_ACCESS,
             FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE | DELETE,
+        );
+        assert_ne!(
+            FIXED_RUNTIME_SERVICE_MODIFY_ACCESS & FILE_GENERIC_EXECUTE,
+            0,
+            "shared environments and dependencies must grant execute access for single-track engines",
         );
     }
 

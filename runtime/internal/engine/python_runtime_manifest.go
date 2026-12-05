@@ -48,7 +48,10 @@ func writeManagedPythonRuntimeManifest(root string, interpreterPath string, vers
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	return os.WriteFile(filename, payload, 0o444)
+	if err := os.WriteFile(filename, payload, 0o444); err != nil {
+		return err
+	}
+	return os.Chmod(filename, 0o444)
 }
 
 func verifyManagedPythonRuntimeManifest(root string, interpreterPath string) bool {

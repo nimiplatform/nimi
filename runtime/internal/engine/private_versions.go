@@ -1,101 +1,92 @@
 package engine
 
 import (
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 )
 
-// A preexisting expanded llama bundle has independent release pins for the
-// loader inputs. Adopt it once even if its original archive was not retained.
-// @nimi-authority: rule.nimi.runtime.local-compute.r037
-func (m *Manager) adoptSharedLlama(ctx context.Context, version string, asset managedBinaryReleaseAsset) (string, error) {
-	source, err := os.OpenRoot(filepath.Join(m.sharedBaseDir, string(EngineLlama), version))
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = source.Close() }()
-	parent := filepath.Join(m.baseDir, string(EngineLlama))
-	if err = os.MkdirAll(parent, 0700); err != nil {
-		return "", err
-	}
-	staged, err := os.MkdirTemp(parent, ".prepare-")
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = os.RemoveAll(staged) }()
-	entries, err := fs.ReadDir(source.FS(), ".")
-	if err != nil {
-		return "", err
-	}
-	bundle := sha256.New()
-	for _, entry := range entries {
-		if err := ctx.Err(); err != nil {
-			return "", err
-		}
-		name := entry.Name()
-		if !llamaLoaderFile(name) {
-			continue
-		}
-		dest := filepath.Join(staged, name)
-		var record string
-		if entry.Type()&os.ModeSymlink != 0 {
-			link, err := source.Readlink(name)
-			if err != nil || filepath.Base(link) != link || !llamaLoaderFile(link) {
-				return "", fmt.Errorf("invalid llama library link %s", name)
-			}
-			if err = os.Symlink(link, dest); err != nil {
-				return "", err
-			}
-			record = "l:" + link
-		} else {
-			if !entry.Type().IsRegular() {
-				return "", ErrEngineBinaryHashMismatch
-			}
-			input, err := source.Open(name)
-			if err != nil {
-				return "", err
-			}
-			output, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0700)
-			if err != nil {
-				return "", errors.Join(err, input.Close())
-			}
-			sum := sha256.New()
-			_, copyErr := io.Copy(io.MultiWriter(output, sum), input)
-			if err = errors.Join(copyErr, output.Close(), input.Close()); err != nil {
-				return "", err
-			}
-			record = "f:" + hex.EncodeToString(sum.Sum(nil))
-		}
-		_, _ = fmt.Fprintf(bundle, "%s\x00%s\x00", name, record)
-	}
-	if hex.EncodeToString(bundle.Sum(nil)) != asset.ExecutionSHA256 {
-		return "", ErrEngineBinaryHashMismatch
-	}
-	dir := filepath.Join(parent, version)
-	if err = promoteManagedBinaryDirectory(dir, staged); err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, llamaBinaryName()), nil
+// legacyPrivateEngineDirs lists the pre-D5 duplicate directories formerly
+// materialized inside <dataRoot>/core by fixed-service Runtime.
+var legacyPrivateEngineDirs = []string{
+	"engines",
+	"engine-dependencies",
+	"uv-cache",
 }
 
-func llamaLoaderFile(name string) bool {
-	switch strings.ToLower(filepath.Ext(name)) {
-	case ".dll", ".dylib", ".metal", ".metallib":
-		return true
+// reclaimLegacyPrivateEngines removes pre-upgrade duplicate engine, dependency,
+// and uv-cache directories from <dataRoot>/core once all supervised engines
+// have stopped and no active selection or process needs them. It never follows
+// symlinks and never touches core DB/state/job files.
+// @nimi-authority: rule.nimi.runtime.local-compute.r037
+func (m *Manager) reclaimLegacyPrivateEngines() error {
+	if m == nil || !m.fixedService || strings.TrimSpace(m.privateState) == "" {
+		return nil
 	}
-	return name == llamaBinaryName()
+	root, err := os.OpenRoot(m.privateState)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	var errs []error
+	for _, name := range legacyPrivateEngineDirs {
+		trash := ".legacy-retired-" + name
+		if err := removeLegacyPrivateTree(root, m.privateState, trash); err != nil {
+			errs = append(errs, err)
+		}
+		info, err := root.Lstat(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if !info.IsDir() || info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			continue
+		}
+		if err := root.Rename(name, trash); err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				errs = append(errs, err)
+			}
+			continue
+		}
+		if err := removeLegacyPrivateTree(root, m.privateState, trash); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func removeLegacyPrivateTree(root *os.Root, basePath, name string) error {
+	info, err := root.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+		return nil
+	}
+	if err := root.RemoveAll(name); err == nil {
+		return nil
+	} else if currentGOOS() != "windows" {
+		return err
+	}
+	// On Windows, legacy Python profiles contain 0444 read-only manifests/inputs
+	// that must be made writable before removal.
+	return removePythonDependencyProfileTree(filepath.Join(basePath, name))
 }
 
 // Shutdown drains engine users before withdrawing a superseded, owner-recorded
-// private version. Keep the receipt until deletion succeeds so a lock is retryable.
+// version. Keep the receipt until deletion succeeds so a lock is retryable.
 func (m *Manager) retirePrivateNativeVersions() error {
 	if !m.fixedService {
 		return nil
@@ -121,7 +112,7 @@ func (m *Manager) retirePrivateNativeVersions() error {
 		}
 		expected, ok, err := registryBinaryPathForOwnerIdentity(m.baseDir, entry.Engine, entry.Version)
 		if err != nil || !ok || !sameManagedPath(entry.BinaryPath, expected) {
-			return fmt.Errorf("invalid private engine retirement record %s/%s", entry.Engine, entry.Version)
+			return fmt.Errorf("invalid engine retirement record %s/%s", entry.Engine, entry.Version)
 		}
 		parent := filepath.Dir(filepath.Dir(expected))
 		family, err := os.OpenRoot(parent)
@@ -147,8 +138,8 @@ func (m *Manager) retirePrivateNativeVersions() error {
 }
 
 // All currently admitted variants remain usable, including an explicitly
-// selected non-default variant. Remove an old private payload only when an
-// installed replacement exists for that backend.
+// selected non-default variant. Remove an old payload only when an installed
+// replacement exists for that backend.
 func (m *Manager) retirePrivateImageVersions() error {
 	root, err := os.OpenRoot(m.managedImageBackendsPath)
 	if errors.Is(err, fs.ErrNotExist) {

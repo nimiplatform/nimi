@@ -184,18 +184,27 @@ func TestProductControlCheckSyncRejectsMismatchedCUDACustody(t *testing.T) {
 	}
 }
 
-func TestPrivateExecutionSourceLocatorRoundTrip(t *testing.T) {
+func TestSingleTrackManagedSourceLocatorRoundTripAndRejectsLegacyPrivateCorePaths(t *testing.T) {
 	root := t.TempDir()
-	for _, relative := range []string{"core/engines/llama/b12823/llama-server", "core/engine-dependencies/accelerator-dependencies/version", "core/uv-cache"} {
+	for _, relative := range []string{"environments/llama/b12823/llama-server", "dependencies/accelerator-dependencies/version", "dependencies/python-package-cache"} {
 		expected := filepath.Join(root, filepath.FromSlash(relative))
 		record := localEnvironmentSelectedSourceRecordState{SourceKind: localEnvironmentSourceManaged, CanonicalRoot: expected, VerifiedArtifacts: []string{expected}}
 		stored := localEnvironmentSelectedSourceRecordForStorage(record, root)
 		loaded := localEnvironmentSelectedSourceRecordFromStorage(stored, root)
 		if stored.CanonicalRoot != relative || !productControlPathsEqual(loaded.CanonicalRoot, expected) {
-			t.Fatalf("private execution selection did not reopen: %+v / %+v", stored, loaded)
+			t.Fatalf("shared managed execution selection did not reopen: %+v / %+v", stored, loaded)
 		}
 	}
-	if localEnvironmentManagedOwnerLocator("core/memory.db") {
-		t.Fatal("account storage accepted as executable material")
+	for _, forbidden := range []string{"core/memory.db", "core/engines/llama/b12823/llama-server", "core/engine-dependencies/accelerator-dependencies/version", "core/uv-cache"} {
+		if localEnvironmentManagedOwnerLocator(forbidden) {
+			t.Fatalf("private core path %q must not be accepted as executable material", forbidden)
+		}
+		loaded := localEnvironmentSelectedSourceRecordFromStorage(localEnvironmentSelectedSourceRecordState{
+			SourceKind:    localEnvironmentSourceManaged,
+			CanonicalRoot: forbidden,
+		}, root)
+		if loaded.CanonicalRoot != "" || loaded.RepairState != localEnvironmentRepairRequired {
+			t.Fatalf("legacy core path %q was not detached for single-track repair: %+v", forbidden, loaded)
+		}
 	}
 }

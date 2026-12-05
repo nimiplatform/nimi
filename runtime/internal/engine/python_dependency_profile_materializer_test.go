@@ -272,7 +272,7 @@ func TestInterruptedPythonProfilePreparationKeepsOnlyPublishedGeneration(t *test
 	}
 }
 
-func TestPrivateProfileGenerationUsesOnlyPromotedInputs(t *testing.T) {
+func TestSharedProfileGenerationDetectsContentMutationAcrossPrincipals(t *testing.T) {
 	const consumer = "speech.qwen3-tts.python"
 	identity, err := ResolvePythonDependencyProfileIdentity(consumer, "darwin/arm64", "cpu")
 	if err != nil {
@@ -286,7 +286,7 @@ func TestPrivateProfileGenerationUsesOnlyPromotedInputs(t *testing.T) {
 	}
 	manager.fixedService = true
 	nested := filepath.Join(profile.ProfileRoot, "wheel-data")
-	if err := os.Mkdir(nested, 0700); err != nil {
+	if err := os.Mkdir(nested, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	generation := func() string {
@@ -298,19 +298,20 @@ func TestPrivateProfileGenerationUsesOnlyPromotedInputs(t *testing.T) {
 		return sum
 	}
 	original := generation()
-	if err := os.WriteFile(filepath.Join(nested, "unrelated"), []byte("wheel data"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(nested, "unrelated"), []byte("wheel data"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if generation() != original {
-		t.Fatal("private profile verification traversed undeclared wheel contents")
+	if generation() == original {
+		t.Fatal("shared profile verification failed to detect content change inside profile tree")
 	}
+	afterWheel := generation()
 	driver := SpeechQwen3TTSDriverPath(profile.ProfileRoot)
 	changed := time.Now().Add(2 * time.Second)
 	if err := os.Chtimes(driver, changed, changed); err != nil {
 		t.Fatal(err)
 	}
-	if generation() == original {
-		t.Fatal("updated private driver was reused as the same generation")
+	if generation() == afterWheel {
+		t.Fatal("updated driver was reused as the same generation")
 	}
 }
 
