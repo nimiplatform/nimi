@@ -240,6 +240,7 @@ const (
 )
 
 type RefreshTokenDto struct {
+	AttemptId    string `json:"attemptId,omitempty"`
 	RefreshToken string `json:"refreshToken"`
 }
 

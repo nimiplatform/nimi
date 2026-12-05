@@ -93,6 +93,7 @@ func TestRealmTokenRefresherConsumesCurrentQuartetAndPreservesCustodiedIdentity(
 		decoder.DisallowUnknownFields()
 		var body struct {
 			RefreshToken string `json:"refreshToken"`
+			AttemptId    string `json:"attemptId"`
 		}
 		if err := decoder.Decode(&body); err != nil {
 			t.Fatalf("decode refresh request: %v", err)
@@ -103,6 +104,9 @@ func TestRealmTokenRefresherConsumesCurrentQuartetAndPreservesCustodiedIdentity(
 		}
 		if body.RefreshToken != "refresh-old" {
 			t.Fatalf("refresh request token = %q", body.RefreshToken)
+		}
+		if len(body.AttemptId) < 16 {
+			t.Fatalf("refresh request attemptId = %q, want >= 16 chars", body.AttemptId)
 		}
 		response.Header().Set("content-type", "application/json")
 		_, _ = response.Write([]byte(`{"accessToken":"access-rotated","refreshToken":"refresh-rotated","tokenType":"Bearer","expiresIn":300}`))
@@ -263,8 +267,12 @@ func TestRefreshHTTPFailurePreservesOnlyConfirmedNonExecution(t *testing.T) {
 			stopAccountRefreshTimer(t, service)
 			current = service.material
 			result, err := service.refreshAccountSessionInternal(context.Background(), true)
-			if err != nil || result.accepted || requests.Load() != 1 {
-				t.Fatalf("unexpected refresh result: %+v %v requests=%d", result, err, requests.Load())
+			wantRequests := int64(1)
+			if test.status == http.StatusBadGateway || test.status == http.StatusServiceUnavailable {
+				wantRequests = int64(len(refreshRetryBackoffs) + 1)
+			}
+			if err != nil || result.accepted || requests.Load() != wantRequests {
+				t.Fatalf("unexpected refresh result: %+v %v requests=%d want=%d", result, err, requests.Load(), wantRequests)
 			}
 			if test.retains {
 				if result.accountReasonCode != runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_REFRESH_RETRY_DEFERRED ||
@@ -276,8 +284,8 @@ func TestRefreshHTTPFailurePreservesOnlyConfirmedNonExecution(t *testing.T) {
 					t.Fatalf("unknown outcome misclassified: %+v", result)
 				}
 				_, _ = service.refreshAccountSessionInternal(context.Background(), true)
-				if requests.Load() != 1 {
-					t.Fatal("uncertain refresh was replayed")
+				if requests.Load() != wantRequests {
+					t.Fatalf("uncertain refresh was replayed in subsequent transaction: requests=%d want=%d", requests.Load(), wantRequests)
 				}
 			}
 		})
@@ -829,7 +837,7 @@ func TestRefreshPreDispatchTransientDialAndDNSRetrySucceedsWithoutClearingCreden
 	}
 }
 
-func TestRefreshPostDispatchErrorAfterWroteHeaderFieldOrHeadersDoesNotRetryAndRemainsAmbiguous(t *testing.T) {
+func TestRefreshPostDispatchErrorRetriesWithSameAttemptIDAndRecoversOrFencesOnExhaustion(t *testing.T) {
 	cases := []struct {
 		name  string
 		stage func(*httptrace.ClientTrace)
@@ -852,14 +860,23 @@ func TestRefreshPostDispatchErrorAfterWroteHeaderFieldOrHeadersDoesNotRetryAndRe
 		},
 	}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var attempts atomic.Int32
+		t.Run(tc.name+"_exhausted_fences_online_credentials", func(t *testing.T) {
+			var (
+				mu         sync.Mutex
+				attemptIDs []string
+			)
 			client := &http.Client{
 				Transport: refreshRoundTripFunc(func(req *http.Request) (*http.Response, error) {
-					attempts.Add(1)
+					bodyBytes, _ := io.ReadAll(req.Body)
+					var payload realmv1.RefreshTokenDto
+					if err := json.Unmarshal(bodyBytes, &payload); err != nil {
+						t.Errorf("decode refresh payload: %v", err)
+					}
+					mu.Lock()
+					attemptIDs = append(attemptIDs, payload.AttemptId)
+					mu.Unlock()
 					tc.stage(httptrace.ContextClientTrace(req.Context()))
-					// Even if the returned error wraps a dial-like/network error, dispatched=true MUST stop retries.
-					return nil, &net.OpError{Op: "dial", Net: "tcp", Err: io.ErrUnexpectedEOF}
+					return nil, &net.OpError{Op: "read", Net: "tcp", Err: io.ErrUnexpectedEOF}
 				}),
 			}
 			current := testMaterial("acct-refresh", "access-old", "refresh-old")
@@ -879,8 +896,17 @@ func TestRefreshPostDispatchErrorAfterWroteHeaderFieldOrHeadersDoesNotRetryAndRe
 			if err != nil || result.accepted {
 				t.Fatalf("post-dispatch refresh = (%+v, %v), want ambiguous failure", result, err)
 			}
-			if attempts.Load() != 1 {
-				t.Fatalf("post-dispatch refresh attempts = %d, want 1", attempts.Load())
+			wantAttempts := len(refreshRetryBackoffs) + 1
+			if len(attemptIDs) != wantAttempts {
+				t.Fatalf("post-dispatch refresh attempts = %d, want %d", len(attemptIDs), wantAttempts)
+			}
+			if len(attemptIDs[0]) < 16 {
+				t.Fatalf("attemptId too short: %q", attemptIDs[0])
+			}
+			for i := 1; i < len(attemptIDs); i++ {
+				if attemptIDs[i] != attemptIDs[0] {
+					t.Fatalf("attempt %d used attemptId %q, want %q", i, attemptIDs[i], attemptIDs[0])
+				}
 			}
 			if result.accountReasonCode != runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_REFRESH_OUTCOME_AMBIGUOUS {
 				t.Fatalf("post-dispatch accountReasonCode = %s, want REFRESH_OUTCOME_AMBIGUOUS", result.accountReasonCode)
@@ -889,12 +915,96 @@ func TestRefreshPostDispatchErrorAfterWroteHeaderFieldOrHeadersDoesNotRetryAndRe
 				t.Fatalf("post-dispatch ambiguous failure did not fence online credentials: %+v", custody.material)
 			}
 		})
+
+		t.Run(tc.name+"_recovers_on_retry_with_same_attempt_id", func(t *testing.T) {
+			var (
+				mu         sync.Mutex
+				attemptIDs []string
+			)
+			client := &http.Client{
+				Transport: refreshRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+					bodyBytes, _ := io.ReadAll(req.Body)
+					var payload realmv1.RefreshTokenDto
+					if err := json.Unmarshal(bodyBytes, &payload); err != nil {
+						t.Errorf("decode refresh payload: %v", err)
+					}
+					mu.Lock()
+					attemptIDs = append(attemptIDs, payload.AttemptId)
+					call := len(attemptIDs)
+					mu.Unlock()
+					tc.stage(httptrace.ContextClientTrace(req.Context()))
+					if call == 1 {
+						return nil, io.ErrUnexpectedEOF
+					}
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Header:     http.Header{"Content-Type": []string{"application/json"}},
+						Body:       io.NopCloser(strings.NewReader(`{"accessToken":"access-recovered","refreshToken":"refresh-recovered","tokenType":"Bearer","expiresIn":300}`)),
+					}, nil
+				}),
+			}
+			refresher := newRealmTokenRefresher(resolveProductionConfig(ProductionConfig{
+				RealmBaseURL: "https://realm.test",
+				HTTPClient:   client,
+			}))
+			got, err := refresher.Refresh(context.Background(), testMaterial("acct-refresh", "access-old", "refresh-old"))
+			if err != nil {
+				t.Fatalf("post-dispatch retry refresh failed: %v", err)
+			}
+			if got.AccessToken != "access-recovered" || got.RefreshToken != "refresh-recovered" {
+				t.Fatalf("unexpected recovered tokens: %+v", got)
+			}
+			if len(attemptIDs) != 2 || attemptIDs[0] == "" || attemptIDs[0] != attemptIDs[1] {
+				t.Fatalf("attemptIDs = %v, want 2 identical non-empty attempt IDs", attemptIDs)
+			}
+		})
 	}
 }
 
-func TestRefreshGateway502And503MakeSingleAttemptOnly(t *testing.T) {
-	for _, statusCode := range []int{http.StatusBadGateway, http.StatusServiceUnavailable} {
-		t.Run(fmt.Sprintf("http_%d", statusCode), func(t *testing.T) {
+func TestRefreshGateway502And503RetryWithSameAttemptIDAndNeverDowngradeAmbiguous(t *testing.T) {
+	for _, statusCode := range []int{http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout} {
+		t.Run(fmt.Sprintf("http_%d_recovers_on_retry", statusCode), func(t *testing.T) {
+			var (
+				mu         sync.Mutex
+				attemptIDs []string
+			)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var payload realmv1.RefreshTokenDto
+				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+					t.Errorf("decode refresh payload: %v", err)
+				}
+				mu.Lock()
+				attemptIDs = append(attemptIDs, payload.AttemptId)
+				call := len(attemptIDs)
+				mu.Unlock()
+				w.Header().Set("Content-Type", "application/json")
+				if call == 1 {
+					w.WriteHeader(statusCode)
+					_, _ = w.Write([]byte(`{"statusCode":503,"message":"unavailable","reasonCode":"AUTH_TOKEN_VERIFICATION_UNAVAILABLE","traceId":"t-gw"}`))
+					return
+				}
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(`{"accessToken":"access-gw-ok","refreshToken":"refresh-gw-ok","tokenType":"Bearer","expiresIn":300}`))
+			}))
+			defer server.Close()
+
+			refresher := newRealmTokenRefresher(resolveProductionConfig(ProductionConfig{
+				RealmBaseURL: server.URL,
+				HTTPClient:   server.Client(),
+			}))
+			got, err := refresher.Refresh(context.Background(), testMaterial("acct-refresh", "access-old", "refresh-old"))
+			if err != nil {
+				t.Fatalf("http %d refresh recovery failed: %v", statusCode, err)
+			}
+			if got.RefreshToken != "refresh-gw-ok" {
+				t.Fatalf("http %d recovered refresh token = %q, want refresh-gw-ok", statusCode, got.RefreshToken)
+			}
+			if len(attemptIDs) != 2 || attemptIDs[0] == "" || attemptIDs[0] != attemptIDs[1] {
+				t.Fatalf("http %d attemptIDs = %v, want 2 identical IDs", statusCode, attemptIDs)
+			}
+		})
+
+		t.Run(fmt.Sprintf("http_%d_exhausted_stays_ambiguous", statusCode), func(t *testing.T) {
 			var attempts atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				attempts.Add(1)
@@ -909,14 +1019,91 @@ func TestRefreshGateway502And503MakeSingleAttemptOnly(t *testing.T) {
 				HTTPClient:   server.Client(),
 			}))
 			_, err := refresher.Refresh(context.Background(), testMaterial("acct-refresh", "access-old", "refresh-old"))
-			if attempts.Load() != 1 {
-				t.Fatalf("http %d refresh attempts = %d, want 1", statusCode, attempts.Load())
+			wantAttempts := int32(len(refreshRetryBackoffs) + 1)
+			if attempts.Load() != wantAttempts {
+				t.Fatalf("http %d refresh attempts = %d, want %d", statusCode, attempts.Load(), wantAttempts)
 			}
 			if refreshFailureDispositionOf(err) != refreshFailureOutcomeAmbiguous {
 				t.Fatalf("http %d refresh disposition = %v, want OutcomeAmbiguous (err=%v)", statusCode, refreshFailureDispositionOf(err), err)
 			}
 		})
 	}
+
+	t.Run("ambiguous_attempt_followed_by_pre_dispatch_or_429_never_downgrades", func(t *testing.T) {
+		var calls atomic.Int32
+		client := &http.Client{
+			Transport: refreshRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				call := calls.Add(1)
+				if call == 1 {
+					if trace := httptrace.ContextClientTrace(req.Context()); trace != nil && trace.WroteHeaders != nil {
+						trace.WroteHeaders()
+					}
+					return nil, io.ErrUnexpectedEOF
+				}
+				return &http.Response{
+					StatusCode: http.StatusTooManyRequests,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"statusCode":429,"message":"rate limited","reasonCode":"AUTH_RATE_LIMITED","traceId":"t-429"}`)),
+				}, nil
+			}),
+		}
+		refresher := newRealmTokenRefresher(resolveProductionConfig(ProductionConfig{
+			RealmBaseURL: "https://realm.test",
+			HTTPClient:   client,
+		}))
+		_, err := refresher.Refresh(context.Background(), testMaterial("acct-refresh", "access-old", "refresh-old"))
+		if calls.Load() != 2 {
+			t.Fatalf("calls = %d, want 2", calls.Load())
+		}
+		if refreshFailureDispositionOf(err) != refreshFailureOutcomeAmbiguous {
+			t.Fatalf("disposition after ambiguous->429 = %v, want OutcomeAmbiguous (err=%v)", refreshFailureDispositionOf(err), err)
+		}
+	})
+
+	t.Run("401_replay_and_429_rate_limited_never_retry", func(t *testing.T) {
+		for _, tc := range []struct {
+			name       string
+			statusCode int
+			body       string
+			want       refreshFailureDisposition
+		}{
+			{
+				name:       "401_replay_detected",
+				statusCode: http.StatusUnauthorized,
+				body:       `{"statusCode":401,"message":"revoked","reasonCode":"AUTH_REFRESH_TOKEN_REPLAY_DETECTED","traceId":"t-replay"}`,
+				want:       refreshFailureTokenInvalid,
+			},
+			{
+				name:       "429_rate_limited",
+				statusCode: http.StatusTooManyRequests,
+				body:       `{"statusCode":429,"message":"rate limited","reasonCode":"AUTH_RATE_LIMITED","traceId":"t-429"}`,
+				want:       refreshFailurePreDispatch,
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				var attempts atomic.Int32
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					attempts.Add(1)
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(tc.statusCode)
+					_, _ = w.Write([]byte(tc.body))
+				}))
+				defer server.Close()
+
+				refresher := newRealmTokenRefresher(resolveProductionConfig(ProductionConfig{
+					RealmBaseURL: server.URL,
+					HTTPClient:   server.Client(),
+				}))
+				_, err := refresher.Refresh(context.Background(), testMaterial("acct-refresh", "access-old", "refresh-old"))
+				if attempts.Load() != 1 {
+					t.Fatalf("%s attempts = %d, want 1", tc.name, attempts.Load())
+				}
+				if refreshFailureDispositionOf(err) != tc.want {
+					t.Fatalf("%s disposition = %v, want %v (err=%v)", tc.name, refreshFailureDispositionOf(err), tc.want, err)
+				}
+			})
+		}
+	})
 }
 
 func TestRefreshDisableKeepAlivesAvoidsStaleIdleConnectionCredentialWipe(t *testing.T) {

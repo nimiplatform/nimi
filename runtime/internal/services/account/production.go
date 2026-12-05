@@ -3,8 +3,10 @@ package account
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -243,9 +245,39 @@ func (r realmOAuthExchanger) exchangeForm(ctx context.Context, carrier realmv1.O
 	return material, nil
 }
 
-var refreshPreDispatchRetryBackoffs = [...]time.Duration{
+var refreshRetryBackoffs = [...]time.Duration{
 	150 * time.Millisecond,
 	400 * time.Millisecond,
+	900 * time.Millisecond,
+}
+
+func generateRefreshAttemptID() (string, error) {
+	var raw [32]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(raw[:]), nil
+}
+
+func isRetryableAmbiguousRefreshResponse(resp *http.Response, err error) bool {
+	if refreshFailureDispositionOf(err) != refreshFailureOutcomeAmbiguous {
+		return false
+	}
+	if resp != nil && resp.StatusCode == http.StatusTooManyRequests {
+		return false
+	}
+	return true
+}
+
+func waitRefreshRetryBackoff(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 func refreshTransportFor(base http.RoundTripper) http.RoundTripper {
@@ -311,7 +343,14 @@ func (r realmTokenRefresher) Refresh(ctx context.Context, material AccountMateri
 	if strings.TrimSpace(r.tokenURL) == "" || strings.TrimSpace(material.RefreshToken) == "" || r.httpClient == nil {
 		return AccountMaterial{}, ErrLoginExchangeFailure
 	}
-	body, err := json.Marshal(realmv1.RefreshTokenDto{RefreshToken: material.RefreshToken})
+	attemptID, err := generateRefreshAttemptID()
+	if err != nil {
+		return AccountMaterial{}, newRefreshFailure(refreshFailurePreDispatch, err)
+	}
+	body, err := json.Marshal(realmv1.RefreshTokenDto{
+		RefreshToken: material.RefreshToken,
+		AttemptId:    attemptID,
+	})
 	if err != nil {
 		return AccountMaterial{}, newRefreshFailure(refreshFailurePreDispatch, err)
 	}
@@ -320,10 +359,17 @@ func (r realmTokenRefresher) Refresh(ctx context.Context, material AccountMateri
 	client.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
-	for attempt := 0; attempt <= len(refreshPreDispatchRetryBackoffs); attempt++ {
+	everAmbiguous := false
+	failureDisposition := func(fallback refreshFailureDisposition) refreshFailureDisposition {
+		if everAmbiguous {
+			return refreshFailureOutcomeAmbiguous
+		}
+		return fallback
+	}
+	for attempt := 0; attempt <= len(refreshRetryBackoffs); attempt++ {
 		req, err := http.NewRequestWithContext(ctx, realmv1.RefreshTokenOperation.Method(), r.tokenURL, bytes.NewReader(body))
 		if err != nil {
-			return AccountMaterial{}, newRefreshFailure(refreshFailurePreDispatch, err)
+			return AccountMaterial{}, newRefreshFailure(failureDisposition(refreshFailurePreDispatch), err)
 		}
 		req.Header.Set("content-type", realmv1.RefreshTokenOperation.RequestContentType())
 		var dispatched atomic.Bool
@@ -340,28 +386,53 @@ func (r realmTokenRefresher) Refresh(ctx context.Context, material AccountMateri
 		}))
 		resp, err := client.Do(req)
 		if err == nil {
-			defer func() { _ = resp.Body.Close() }()
-			return materialFromRefreshTokenResponseAt(resp, material, r.now)
+			next, parseErr := materialFromRefreshTokenResponseAt(resp, material, r.now)
+			if resp != nil && resp.Body != nil {
+				_ = resp.Body.Close()
+			}
+			if parseErr == nil {
+				return next, nil
+			}
+			if isRetryableAmbiguousRefreshResponse(resp, parseErr) {
+				everAmbiguous = true
+				if attempt < len(refreshRetryBackoffs) && ctx.Err() == nil {
+					if waitErr := waitRefreshRetryBackoff(ctx, refreshRetryBackoffs[attempt]); waitErr != nil {
+						return AccountMaterial{}, newRefreshFailure(refreshFailureOutcomeAmbiguous, waitErr)
+					}
+					continue
+				}
+				return AccountMaterial{}, newRefreshFailure(refreshFailureOutcomeAmbiguous, parseErr)
+			}
+			if everAmbiguous && refreshFailureDispositionOf(parseErr) == refreshFailurePreDispatch {
+				return AccountMaterial{}, newRefreshFailure(refreshFailureOutcomeAmbiguous, parseErr)
+			}
+			return AccountMaterial{}, parseErr
 		}
 		if dispatched.Load() {
+			everAmbiguous = true
+			if ctx.Err() != nil {
+				return AccountMaterial{}, newRefreshFailure(refreshFailureOutcomeAmbiguous, err)
+			}
+			if attempt < len(refreshRetryBackoffs) {
+				if waitErr := waitRefreshRetryBackoff(ctx, refreshRetryBackoffs[attempt]); waitErr != nil {
+					return AccountMaterial{}, newRefreshFailure(refreshFailureOutcomeAmbiguous, waitErr)
+				}
+				continue
+			}
 			return AccountMaterial{}, newRefreshFailure(refreshFailureOutcomeAmbiguous, err)
 		}
 		if ctx.Err() != nil {
-			return AccountMaterial{}, newRefreshFailure(refreshFailurePreDispatch, err)
+			return AccountMaterial{}, newRefreshFailure(failureDisposition(refreshFailurePreDispatch), err)
 		}
-		if attempt < len(refreshPreDispatchRetryBackoffs) && isRetryablePreDispatchRefreshError(err, tlsHandshakeFailed.Load()) {
-			timer := time.NewTimer(refreshPreDispatchRetryBackoffs[attempt])
-			select {
-			case <-ctx.Done():
-				timer.Stop()
-				return AccountMaterial{}, newRefreshFailure(refreshFailurePreDispatch, ctx.Err())
-			case <-timer.C:
+		if attempt < len(refreshRetryBackoffs) && isRetryablePreDispatchRefreshError(err, tlsHandshakeFailed.Load()) {
+			if waitErr := waitRefreshRetryBackoff(ctx, refreshRetryBackoffs[attempt]); waitErr != nil {
+				return AccountMaterial{}, newRefreshFailure(failureDisposition(refreshFailurePreDispatch), waitErr)
 			}
 			continue
 		}
-		return AccountMaterial{}, newRefreshFailure(refreshFailurePreDispatch, err)
+		return AccountMaterial{}, newRefreshFailure(failureDisposition(refreshFailurePreDispatch), err)
 	}
-	return AccountMaterial{}, newRefreshFailure(refreshFailurePreDispatch, errors.New("refresh retry attempts exhausted"))
+	return AccountMaterial{}, newRefreshFailure(failureDisposition(refreshFailurePreDispatch), errors.New("refresh retry attempts exhausted"))
 }
 
 // @nimi-authority: rule.nimi.runtime.protected-session.r031

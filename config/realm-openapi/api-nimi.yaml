@@ -4345,6 +4345,14 @@ components:
       type: object
     RefreshTokenDto:
       properties:
+        attemptId:
+          description: >-
+            Optional client-generated idempotency identifier (16-128 URL-safe
+            characters) enabling bounded retry recovery of one in-flight refresh
+            rotation
+          maxLength: 128
+          minLength: 16
+          type: string
         refreshToken:
           description: Refresh credential held by this bearer client
           type: string

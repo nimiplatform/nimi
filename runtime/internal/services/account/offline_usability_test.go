@@ -740,10 +740,14 @@ func TestRefreshCustodyThreeWayDistinctionNotDispatchedVsUnknownVsRevoked(t *tes
 				if timer != nil {
 					t.Fatal("ambiguous refresh must stop background refresh timer")
 				}
-				// Zero replay attempts on subsequent refresh or cold-start restart.
+				// Bounded in-transaction retries exhausted; zero replay attempts on subsequent refresh or cold-start restart.
+				wantBoundedCalls := int32(len(refreshRetryBackoffs) + 1)
+				if refreshCalls.Load() != wantBoundedCalls {
+					t.Fatalf("ambiguous refresh initial bounded calls = %d, want %d", refreshCalls.Load(), wantBoundedCalls)
+				}
 				replayRes, replayErr := svc.refreshAccountSessionInternal(context.Background(), true)
-				if replayErr != nil || replayRes.accepted || refreshCalls.Load() != 1 {
-					t.Fatalf("ambiguous refresh replayed token: res=%+v err=%v calls=%d", replayRes, replayErr, refreshCalls.Load())
+				if replayErr != nil || replayRes.accepted || refreshCalls.Load() != wantBoundedCalls {
+					t.Fatalf("ambiguous refresh replayed token: res=%+v err=%v calls=%d want=%d", replayRes, replayErr, refreshCalls.Load(), wantBoundedCalls)
 				}
 				restarted := New(nil,
 					WithProductionActivation(),
@@ -758,8 +762,8 @@ func TestRefreshCustodyThreeWayDistinctionNotDispatchedVsUnknownVsRevoked(t *tes
 				if !rLive || rGen == 0 || proj.GetAccountId() != "acct-custody" {
 					t.Fatalf("cold-start restart after ambiguous refresh lost local identity: proj=%+v gen=%d live=%v", proj, rGen, rLive)
 				}
-				if _, _, _, credOK, credErr := restarted.realmUnaryCredential(context.Background()); credErr != nil || credOK || refreshCalls.Load() != 1 {
-					t.Fatalf("cold-start restart after ambiguous refresh allowed online call or replayed refresh: ok=%v err=%v calls=%d", credOK, credErr, refreshCalls.Load())
+				if _, _, _, credOK, credErr := restarted.realmUnaryCredential(context.Background()); credErr != nil || credOK || refreshCalls.Load() != wantBoundedCalls {
+					t.Fatalf("cold-start restart after ambiguous refresh allowed online call or replayed refresh: ok=%v err=%v calls=%d want=%d", credOK, credErr, refreshCalls.Load(), wantBoundedCalls)
 				}
 			} else {
 				if custody.has || custody.clearCalls != 1 {
@@ -850,8 +854,9 @@ func TestAmbiguousRefreshPreservesLocalIdentityAcrossRestartAndBlocksOnlineUntil
 		firstResp.GetAccountReasonCode() != runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_REFRESH_OUTCOME_AMBIGUOUS {
 		t.Fatalf("503 InvokeRealmUnary = (%+v, %v), want REFRESH_OUTCOME_AMBIGUOUS", firstResp, err)
 	}
-	if transport.refreshCalls.Load() != 1 || transport.apiCalls.Load() != 0 {
-		t.Fatalf("after 503: refreshCalls=%d apiCalls=%d, want 1 and 0", transport.refreshCalls.Load(), transport.apiCalls.Load())
+	wantBoundedCalls := int32(len(refreshRetryBackoffs) + 1)
+	if transport.refreshCalls.Load() != wantBoundedCalls || transport.apiCalls.Load() != 0 {
+		t.Fatalf("after 503: refreshCalls=%d apiCalls=%d, want %d and 0", transport.refreshCalls.Load(), transport.apiCalls.Load(), wantBoundedCalls)
 	}
 
 	assertLocalPreservedAndOnlineBlocked := func(target *Service, wantGen uint64, wantFence <-chan struct{}, wantRevision string) {
