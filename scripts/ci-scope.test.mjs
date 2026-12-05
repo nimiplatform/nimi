@@ -369,11 +369,6 @@ test('first-party protected profiles, avatar isolation, and public account token
 });
 
 test('confirmed single-domain scripts avoid full workspace fan-out while preserving expected consumers', () => {
-  const desktopScript = selectCiScope(['scripts/check-desktop-scroll-shell.mjs']);
-  assert.equal(desktopScript.core_changed, true);
-  assert.deepEqual(desktopScript.workspace_filters, ['./apps/desktop']);
-  assert.equal(desktopScript.workspace_filters.includes('*'), false);
-
   for (const file of [
     'scripts/check-docs-source.mjs',
     'scripts/docs-source.test.mjs',
@@ -391,7 +386,6 @@ test('confirmed single-domain scripts avoid full workspace fan-out while preserv
   assert.deepEqual(profileCompiler.workspace_filters, []);
 
   for (const file of [
-    'scripts/check-ui-glass-boundary.mjs',
     'scripts/check-no-app-realm-rest-bypass.mjs',
     'scripts/source-boundary-checks.test.mjs',
   ]) {

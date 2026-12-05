@@ -205,10 +205,6 @@ jobs:
         run: pnpm check:no-app-realm-rest-bypass
       - name: gate.app.identity-surfaces
         run: pnpm check:app-identity-surfaces
-      - name: gate.product.no-desktop-as-user-facing-name
-        run: pnpm check:no-desktop-as-user-facing-name
-      - name: gate.ui.glass-boundary
-        run: pnpm check:ui-glass-boundary
       - name: gate.scripts.source-boundary-checks
         if: needs.changes.outputs.source_boundary_checks_changed == 'true'
         run: node --test scripts/source-boundary-checks.test.mjs

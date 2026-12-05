@@ -17,10 +17,6 @@ for (const gate of [
     ],
     bundles: ['dist-web', 'dist-electron', 'dist-mobile', 'dist-mobile-release', 'android/app/src/main/assets/public'],
     bypass: "fetch('/api/unadmitted-route');" },
-  { name: 'UI glass', script: 'check-ui-glass-boundary.mjs',
-    sources: ['apps/example/src/bypass.tsx', 'apps/example/android/app/src/main/assets/authored.js'],
-    bundles: ['dist-web', 'dist-electron', 'dist-mobile', 'dist-mobile-release', 'android/app/src/main/assets/public'],
-    bypass: '<div className="backdrop-blur-md" />' },
 ]) {
 test(`${gate.name} source gate ignores generated bundles while still rejecting source bypasses`, () => {
   const root = mkdtempSync(path.join(tmpdir(), 'nimi-source-gate-'));

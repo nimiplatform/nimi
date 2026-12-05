@@ -45,13 +45,12 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
     || sdkCheckerScripts.test(file)
     || kitCheckerScripts.test(file)
     || docsCheckerScripts.test(file)
-    || /^(?:scripts\/(?:source-boundary-checks\.test|check-(?:eol-noise|text-encoding-gate|apps-avatar-isolation|no-public-runtime-account-token|no-desktop-as-user-facing-name|ui-glass-boundary|no-app-realm-rest-bypass|app-identity-surfaces|no-private-repo-topology|license-headers|actionlint)|generate-runtime-realm-broker-policy|generate-first-party-protected-runtime-profiles(?:\.test)?)\.mjs|scripts\/lib\/(?:text-encoding-gate|first-party-protected-runtime-profile-compiler)\.mjs)$/u.test(file);
-  const desktopOnlyScript = /^scripts\/check-desktop-(?:scroll-shell|design-contract)\.mjs$/u;
-  const productScripts = full || codePaths.some((file) => file.startsWith('scripts/') && !checkerOnly(file) && !desktopOnlyScript.test(file));
+    || /^(?:scripts\/(?:source-boundary-checks\.test|check-(?:eol-noise|text-encoding-gate|apps-avatar-isolation|no-public-runtime-account-token|no-app-realm-rest-bypass|app-identity-surfaces|no-private-repo-topology|license-headers|actionlint)|generate-runtime-realm-broker-policy|generate-first-party-protected-runtime-profiles(?:\.test)?)\.mjs|scripts\/lib\/(?:text-encoding-gate|first-party-protected-runtime-profile-compiler)\.mjs)$/u.test(file);
+  const productScripts = full || codePaths.some((file) => file.startsWith('scripts/') && !checkerOnly(file));
   const firstPartyProtectedProfiles = shared || touches(/^(?:config\/runtime-(?:first-party-protected-runtime-profiles|rpc-methods)\.yaml|scripts\/generate-first-party-protected-runtime-profiles(?:\.test)?\.mjs|scripts\/lib\/first-party-protected-runtime-profile-compiler\.mjs|runtime\/internal\/(?:protectedlocal\/(?:first_party_profiles_generated|bundled_app_profiles_generated)|bundledavatar\/profile_generated)\.go|kit\/shell\/protected-local\/src\/(?:first_party_profiles_generated|bundled_app_profiles_generated)\.rs|kit\/shell\/electron\/src\/main\/(?:first-party-protected-runtime-profiles|bundled-avatar-profile|bundled-app-profiles)\.generated\.ts|sdks\/typescript\/runtime\/first-party-protected-runtime-profiles\.generated\.ts)$/u);
   const avatarIsolation = shared || touches(/^(?:apps\/avatar\/(?:src\/|tsconfig\.json$|vendored\/)|scripts\/check-apps-avatar-isolation\.mjs$)/u);
   const publicAccountToken = shared || touches(/^(?:proto\/runtime\/v1\/account\.proto$|runtime\/(?:gen\/runtime\/v1\/|internal\/(?:services\/account\/|grpcserver\/))|sdks\/typescript\/(?:core-generated\/|runtime\/)|kit\/|apps\/|scripts\/check-no-public-runtime-account-token\.mjs$)/u);
-  const sourceBoundaryChecks = shared || touches(/^scripts\/(?:check-no-app-realm-rest-bypass|check-ui-glass-boundary|source-boundary-checks\.test)\.mjs$/u);
+  const sourceBoundaryChecks = shared || touches(/^scripts\/(?:check-no-app-realm-rest-bypass|source-boundary-checks\.test)\.mjs$/u);
   const productAuthority = full || codePaths.some((file) => file.startsWith('.nimi/')
     && !file.startsWith('.nimi/methodology/')
     && file !== '.nimi/config/authority-verifiers.yaml'
@@ -91,7 +90,6 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   // pnpm resolves transitive workspace consumers; only source-copy dependencies
   // that are not package dependencies need an explicit edge here.
   if (shared || productScripts || config || productAuthority) filters.add('*');
-  if (touches(desktopOnlyScript)) filters.add('./apps/desktop');
   if (sdk) filters.add('...@nimiplatform/sdk');
   else if (kit) filters.add('...@nimiplatform/kit');
   else {
