@@ -299,12 +299,12 @@ function parseRegistration(value: unknown): LocalDevelopmentRegistration {
   };
 }
 
-function requireAIConfigAllowedRoutes(value: unknown): readonly ('local' | 'cloud')[] {
-  if (!Array.isArray(value) || value.length === 0 || value.length > 2) {
+function requireAIConfigAllowedRoutes(value: unknown): readonly ('local' | 'cloud' | 'external')[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 3) {
     throw new Error('Local development registration response is invalid');
   }
   const routes = value.map((route) => {
-    if (route !== 'local' && route !== 'cloud') {
+    if (route !== 'local' && route !== 'cloud' && route !== 'external') {
       throw new Error('Local development registration response is invalid');
     }
     return route;

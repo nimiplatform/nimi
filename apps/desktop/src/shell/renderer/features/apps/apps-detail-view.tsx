@@ -1130,7 +1130,7 @@ function InstalledAppsDetailView({
           {activeTab === 'ai-models' && aiModelsAvailable ? (
             <div role="tabpanel" id="apps-detail-panel-ai-models" aria-labelledby="apps-detail-tab-ai-models" tabIndex={0} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--nimi-focus-ring-color)]">
               <AppsAIConfigSection key={entry.identity.appId} appId={entry.identity.appId} appDisplayName={entry.identity.displayName}
-                allowedRoutes={['local', 'cloud']}
+                allowedRoutes={['local', 'cloud', 'external']}
                 declaredCapabilityRefs={entry.appInfo?.capabilityContractRefs ?? []}
                 onAIConfigChanged={onAIConfigChanged} />
             </div>

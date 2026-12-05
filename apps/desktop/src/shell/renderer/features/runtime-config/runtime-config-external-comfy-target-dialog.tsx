@@ -6,14 +6,19 @@ import { FileUp, Sparkles } from 'lucide-react';
 import { Button, RuntimeSelect } from './runtime-config-primitives';
 import {
   buildSaveExternalTargetRequest,
+  comfyDefaultOutputForCapability,
+  comfyInputFieldsForCapability,
+  comfyOutputSlotForCapability,
   computeSupportedFeaturesForComfyDraft,
   createDraftFromExternalTarget,
   createEmptyComfyTargetFormDraft,
-  EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE,
+  EXTERNAL_COMFY_CAPABILITY_CONTRACTS,
+  EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE,
   EXTERNAL_COMFY_FEATURE_INPUT_IMAGE,
   EXTERNAL_COMFY_INPUT_FIELDS,
   formatComfyNodeOptionLabel,
   listBindableInputsForNode,
+  normalizeComfyCapabilityContract,
   parseComfyWorkflowApiJson,
   suggestComfyBindings,
   type ComfyTargetFormDraft,
@@ -42,6 +47,7 @@ export function ExternalComfyTargetDialog(props: {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const displayNameId = useId();
+  const capabilityId = useId();
   const workflowJsonId = useId();
   const outputNodeId = useId();
   const outputKeyId = useId();
@@ -83,6 +89,68 @@ export function ExternalComfyTargetDialog(props: {
     [workflow],
   );
 
+  const capabilityOptions = useMemo(
+    () => EXTERNAL_COMFY_CAPABILITY_CONTRACTS.map((contract) => ({
+      value: contract,
+      label: contract,
+    })),
+    [],
+  );
+
+  const activeInputFields = useMemo(
+    () => comfyInputFieldsForCapability(draft.capabilityContract),
+    [draft.capabilityContract],
+  );
+  const activeCapability = normalizeComfyCapabilityContract(draft.capabilityContract);
+  const activeOutputSlot = comfyOutputSlotForCapability(activeCapability);
+
+  const handleCapabilityChange = (nextRawCapability: string) => {
+    const nextCapability = normalizeComfyCapabilityContract(nextRawCapability);
+    setDraft((prev) => {
+      const prevDefaults = comfyDefaultOutputForCapability(prev.capabilityContract);
+      const nextDefaults = comfyDefaultOutputForCapability(nextCapability);
+      const nextOutputKey = !prev.outputBinding.outputKey.trim()
+        || prev.outputBinding.outputKey === prevDefaults.outputKey
+        ? nextDefaults.outputKey
+        : prev.outputBinding.outputKey;
+      const nextExpectedMime = !prev.outputBinding.expectedMimeType.trim()
+        || prev.outputBinding.expectedMimeType === prevDefaults.expectedMimeType
+        ? nextDefaults.expectedMimeType
+        : prev.outputBinding.expectedMimeType;
+
+      if (workflow) {
+        const suggested = suggestComfyBindings(workflow, nextCapability);
+        return {
+          ...prev,
+          capabilityContract: nextCapability,
+          inputBindings: {
+            ...prev.inputBindings,
+            frames: prev.inputBindings.frames.nodeId ? prev.inputBindings.frames : suggested.inputBindings.frames,
+            fps: prev.inputBindings.fps.nodeId ? prev.inputBindings.fps : suggested.inputBindings.fps,
+            duration_sec: prev.inputBindings.duration_sec.nodeId ? prev.inputBindings.duration_sec : suggested.inputBindings.duration_sec,
+          },
+          outputBinding: prev.outputBinding.nodeId
+            ? {
+                ...prev.outputBinding,
+                outputKey: nextOutputKey,
+                expectedMimeType: nextExpectedMime,
+              }
+            : suggested.outputBinding,
+        };
+      }
+
+      return {
+        ...prev,
+        capabilityContract: nextCapability,
+        outputBinding: {
+          ...prev.outputBinding,
+          outputKey: nextOutputKey,
+          expectedMimeType: nextExpectedMime,
+        },
+      };
+    });
+  };
+
   const applyImportedJson = (rawJson: string, filename?: string) => {
     setFileReadError('');
     const parsed = parseComfyWorkflowApiJson(rawJson);
@@ -107,10 +175,14 @@ export function ExternalComfyTargetDialog(props: {
           apiPromptJson: rawJson,
         };
       }
-      const suggested = suggestComfyBindings(parsed.workflow);
+      const suggested = suggestComfyBindings(
+        parsed.workflow,
+        mode === 'edit' ? prev.capabilityContract : undefined,
+      );
       return {
         ...prev,
         displayName: nextDisplayName,
+        capabilityContract: mode === 'edit' ? prev.capabilityContract : suggested.capabilityContract,
         apiPromptJson: rawJson,
         inputBindings: suggested.inputBindings,
         outputBinding: suggested.outputBinding,
@@ -143,9 +215,13 @@ export function ExternalComfyTargetDialog(props: {
 
   const handleAutoDetectBindings = () => {
     if (!workflow) return;
-    const suggested = suggestComfyBindings(workflow);
+    const suggested = suggestComfyBindings(
+      workflow,
+      mode === 'edit' ? draft.capabilityContract : undefined,
+    );
     setDraft((prev) => ({
       ...prev,
+      capabilityContract: mode === 'edit' ? prev.capabilityContract : suggested.capabilityContract,
       inputBindings: suggested.inputBindings,
       outputBinding: suggested.outputBinding,
     }));
@@ -207,7 +283,7 @@ export function ExternalComfyTargetDialog(props: {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <StatusBadge tone="info" shape="soft">
-              {draft.capabilityContract || EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE}
+              {activeCapability}
             </StatusBadge>
             {supportedFeatures.includes(EXTERNAL_COMFY_FEATURE_INPUT_IMAGE) ? (
               <StatusBadge tone="success" shape="soft" data-testid="comfy-feature-input-image-badge">
@@ -215,7 +291,11 @@ export function ExternalComfyTargetDialog(props: {
               </StatusBadge>
             ) : (
               <StatusBadge tone="neutral" shape="soft">
-                {t('runtimeConfig.externalExecutors.comfy.textToImageOnly')}
+                {t(
+                  activeCapability === EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE
+                    ? 'runtimeConfig.externalExecutors.comfy.textToVideoOnly'
+                    : 'runtimeConfig.externalExecutors.comfy.textToImageOnly',
+                )}
               </StatusBadge>
             )}
           </div>
@@ -253,7 +333,7 @@ export function ExternalComfyTargetDialog(props: {
             <ul className="list-disc space-y-1 pl-4 text-xs">
               {validationErrors.map((error, index) => (
                 <li key={`${error.code}-${error.field ?? 'form'}-${index}`}>
-                  {translateValidationError(error, t)}
+                  {translateValidationError(error, activeOutputSlot, t)}
                 </li>
               ))}
             </ul>
@@ -274,13 +354,19 @@ export function ExternalComfyTargetDialog(props: {
               data-testid="external-comfy-display-name-input"
             />
           </div>
-          <div>
-            <p className="mb-1.5 block text-xs font-medium text-[var(--nimi-text-secondary)]">
+          <div data-testid="external-comfy-capability-select">
+            <label htmlFor={capabilityId} className="mb-1.5 block text-xs font-medium text-[var(--nimi-text-secondary)]">
               {t('runtimeConfig.externalExecutors.comfy.capabilityLabel')}
-            </p>
-            <div className="flex min-h-10 items-center rounded-xl border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3 font-mono text-xs text-[var(--nimi-text-primary)]">
-              {draft.capabilityContract || EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE}
-            </div>
+            </label>
+            <RuntimeSelect
+              id={capabilityId}
+              size="sm"
+              value={activeCapability}
+              onChange={handleCapabilityChange}
+              disabled={props.saving || mode === 'edit'}
+              ariaLabel={t('runtimeConfig.externalExecutors.comfy.capabilityLabel')}
+              options={capabilityOptions}
+            />
           </div>
         </div>
 
@@ -396,12 +482,14 @@ export function ExternalComfyTargetDialog(props: {
                   {t('runtimeConfig.externalExecutors.comfy.inputBindingsTitle')}
                 </h3>
                 <p className="text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-muted)]">
-                  {t('runtimeConfig.externalExecutors.comfy.inputBindingsHint')}
+                  {t('runtimeConfig.externalExecutors.comfy.inputBindingsHint', {
+                    capability: activeCapability,
+                  })}
                 </p>
               </div>
 
               <div className="divide-y divide-[var(--nimi-border-subtle)]">
-                {EXTERNAL_COMFY_INPUT_FIELDS.map((field) => {
+                {activeInputFields.map((field) => {
                   const binding = draft.inputBindings[field];
                   const isPrompt = field === 'prompt';
                   const isSeed = field === 'seed';
@@ -512,7 +600,9 @@ export function ExternalComfyTargetDialog(props: {
                   {t('runtimeConfig.externalExecutors.comfy.outputBindingTitle')}
                 </h3>
                 <p className="text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-text-muted)]">
-                  {t('runtimeConfig.externalExecutors.comfy.outputBindingHint')}
+                  {t('runtimeConfig.externalExecutors.comfy.outputBindingHint', {
+                    outputSlot: activeOutputSlot,
+                  })}
                 </p>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -597,6 +687,7 @@ function translateParseError(
 
 function translateValidationError(
   error: ComfyWorkflowValidationError,
+  outputSlot: string,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): string {
   const fieldLabel = error.field && (EXTERNAL_COMFY_INPUT_FIELDS as readonly string[]).includes(error.field)
@@ -624,7 +715,7 @@ function translateValidationError(
         slot: error.detail ?? '',
       });
     case 'output_node_required':
-      return t('runtimeConfig.externalExecutors.comfy.validation.outputNodeRequired');
+      return t('runtimeConfig.externalExecutors.comfy.validation.outputNodeRequired', { outputSlot });
     case 'output_node_missing':
       return t('runtimeConfig.externalExecutors.comfy.validation.outputNodeMissing');
     case 'output_key_required':

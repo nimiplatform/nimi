@@ -11,12 +11,15 @@ import {
 } from '@nimiplatform/sdk/runtime/wire-types';
 import {
   buildSaveExternalTargetRequest,
+  comfyInputFieldsForCapability,
   computeSupportedFeaturesForComfyDraft,
   createDraftFromExternalTarget,
   createEmptyComfyTargetFormDraft,
   EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE,
+  EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE,
   EXTERNAL_COMFY_FEATURE_INPUT_IMAGE,
   EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_IMAGE,
+  EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_VIDEO,
   listBindableInputsForNode,
   parseComfyWorkflowApiJson,
   suggestComfyBindings,
@@ -344,6 +347,144 @@ test('buildSaveExternalTargetRequest rejects linked slots, duplicate slots, and 
     assert.equal(updated.request.targetId, 'target-img2img-01');
     assert.deepEqual(updated.request.supportedFeatures, []);
   }
+});
+
+test('suggestComfyBindings and buildSaveExternalTargetRequest support video.generate workflows (SaveVideo, VHS_VideoCombine, SaveAnimatedWEBP) with frames/fps/duration_sec and result_video', () => {
+  const saveVideoWorkflowJson = JSON.stringify({
+    '1': {
+      class_type: 'LoadImage',
+      inputs: { image: 'first_frame.png' },
+    },
+    '3': {
+      class_type: 'KSampler',
+      inputs: { seed: 42, steps: 20, positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] },
+    },
+    '5': {
+      class_type: 'EmptyMochiLatentVideo',
+      inputs: { width: 832, height: 480, length: 49 },
+    },
+    '6': {
+      class_type: 'CLIPTextEncode',
+      inputs: { text: 'a train moving across alpine snow' },
+      _meta: { title: 'Positive Prompt' },
+    },
+    '7': {
+      class_type: 'CLIPTextEncode',
+      inputs: { text: 'flicker, distorted' },
+      _meta: { title: 'Negative Prompt' },
+    },
+    '9': {
+      class_type: 'SaveVideo',
+      inputs: { video: ['3', 0], fps: 16, duration: 3, filename_prefix: 'NimiVid' },
+    },
+  });
+
+  const parsedSaveVideo = parseComfyWorkflowApiJson(saveVideoWorkflowJson);
+  assert.equal(parsedSaveVideo.ok, true);
+  if (!parsedSaveVideo.ok) return;
+
+  const suggestedSaveVideo = suggestComfyBindings(parsedSaveVideo.workflow);
+  assert.equal(suggestedSaveVideo.capabilityContract, EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE);
+  assert.equal(suggestedSaveVideo.inputBindings.prompt.nodeId, '6');
+  assert.equal(suggestedSaveVideo.inputBindings.negative_prompt.nodeId, '7');
+  assert.equal(suggestedSaveVideo.inputBindings.width.nodeId, '5');
+  assert.equal(suggestedSaveVideo.inputBindings.height.nodeId, '5');
+  assert.equal(suggestedSaveVideo.inputBindings.frames.enabled, true);
+  assert.equal(suggestedSaveVideo.inputBindings.frames.nodeId, '5');
+  assert.equal(suggestedSaveVideo.inputBindings.frames.inputKey, 'length');
+  assert.equal(suggestedSaveVideo.inputBindings.fps.enabled, true);
+  assert.equal(suggestedSaveVideo.inputBindings.fps.nodeId, '9');
+  assert.equal(suggestedSaveVideo.inputBindings.fps.inputKey, 'fps');
+  assert.equal(suggestedSaveVideo.inputBindings.duration_sec.enabled, true);
+  assert.equal(suggestedSaveVideo.inputBindings.duration_sec.nodeId, '9');
+  assert.equal(suggestedSaveVideo.inputBindings.duration_sec.inputKey, 'duration');
+  assert.equal(suggestedSaveVideo.inputBindings.reference_image.enabled, true);
+  assert.equal(suggestedSaveVideo.outputBinding.nodeId, '9');
+  assert.equal(suggestedSaveVideo.outputBinding.outputKey, 'videos');
+  assert.equal(suggestedSaveVideo.outputBinding.expectedMimeType, 'video/mp4');
+
+  const builtVideo = buildSaveExternalTargetRequest({
+    executorId: 'ext-comfy-vid',
+    draft: {
+      ...createEmptyComfyTargetFormDraft(EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE),
+      displayName: 'Wan I2V Workflow',
+      capabilityContract: suggestedSaveVideo.capabilityContract,
+      apiPromptJson: saveVideoWorkflowJson,
+      inputBindings: suggestedSaveVideo.inputBindings,
+      outputBinding: suggestedSaveVideo.outputBinding,
+    },
+  });
+  assert.equal(builtVideo.ok, true);
+  if (!builtVideo.ok) return;
+  assert.equal(builtVideo.request.capabilityContract, EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE);
+  assert.deepEqual(builtVideo.request.supportedFeatures, [EXTERNAL_COMFY_FEATURE_INPUT_IMAGE]);
+  assert.equal(builtVideo.request.spec.oneofKind, 'comfyWorkflow');
+  if (builtVideo.request.spec.oneofKind === 'comfyWorkflow') {
+    const byField = new Map(builtVideo.request.spec.comfyWorkflow.inputBindings.map((b) => [b.logicalField, b]));
+    assert.equal(byField.get('frames')?.valueType, ExternalComfyValueType.INT64);
+    assert.equal(byField.get('frames')?.inputKey, 'length');
+    assert.equal(byField.get('fps')?.valueType, ExternalComfyValueType.INT64);
+    assert.equal(byField.get('duration_sec')?.valueType, ExternalComfyValueType.INT64);
+    assert.deepEqual(builtVideo.request.spec.comfyWorkflow.outputBindings, [{
+      outputSlot: EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_VIDEO,
+      nodeId: '9',
+      outputKey: 'videos',
+      expectedMimeType: 'video/mp4',
+      required: true,
+    }]);
+
+    // Round-trip existing video target in place.
+    const existingVideoTarget: ExternalTarget = {
+      targetId: 'target-vid-01',
+      executorId: 'ext-comfy-vid',
+      displayName: 'Wan I2V Workflow',
+      capabilityContract: EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE,
+      supportedFeatures: [EXTERNAL_COMFY_FEATURE_INPUT_IMAGE],
+      contentSha256: 'b'.repeat(64),
+      spec: builtVideo.request.spec,
+    };
+    const hydratedVideo = createDraftFromExternalTarget(existingVideoTarget);
+    assert.equal(hydratedVideo.capabilityContract, EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE);
+    assert.equal(hydratedVideo.inputBindings.frames.enabled, true);
+    assert.equal(hydratedVideo.inputBindings.fps.enabled, true);
+    assert.equal(hydratedVideo.inputBindings.duration_sec.enabled, true);
+    assert.equal(hydratedVideo.outputBinding.outputKey, 'videos');
+    assert.equal(hydratedVideo.outputBinding.expectedMimeType, 'video/mp4');
+  }
+
+  // VHS_VideoCombine defaults to gifs bucket + format-derived MIME (webm).
+  const vhsJson = JSON.stringify({
+    '6': { class_type: 'CLIPTextEncode', inputs: { text: 'ocean waves' } },
+    '12': { class_type: 'VHS_VideoCombine', inputs: { images: ['6', 0], frame_rate: 24, format: 'video/webm' } },
+  });
+  const parsedVhs = parseComfyWorkflowApiJson(vhsJson);
+  assert.equal(parsedVhs.ok, true);
+  if (!parsedVhs.ok) return;
+  const suggestedVhs = suggestComfyBindings(parsedVhs.workflow);
+  assert.equal(suggestedVhs.capabilityContract, EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE);
+  assert.equal(suggestedVhs.inputBindings.fps.nodeId, '12');
+  assert.equal(suggestedVhs.inputBindings.fps.inputKey, 'frame_rate');
+  assert.equal(suggestedVhs.outputBinding.nodeId, '12');
+  assert.equal(suggestedVhs.outputBinding.outputKey, 'gifs');
+  assert.equal(suggestedVhs.outputBinding.expectedMimeType, 'video/webm');
+
+  // SaveAnimatedWEBP defaults to images bucket + image/webp MIME.
+  const animWebpJson = JSON.stringify({
+    '6': { class_type: 'CLIPTextEncode', inputs: { text: 'looping fireflies' } },
+    '15': { class_type: 'SaveAnimatedWEBP', inputs: { images: ['6', 0], fps: 12 } },
+  });
+  const parsedWebp = parseComfyWorkflowApiJson(animWebpJson);
+  assert.equal(parsedWebp.ok, true);
+  if (!parsedWebp.ok) return;
+  const suggestedWebp = suggestComfyBindings(parsedWebp.workflow);
+  assert.equal(suggestedWebp.capabilityContract, EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE);
+  assert.equal(suggestedWebp.outputBinding.nodeId, '15');
+  assert.equal(suggestedWebp.outputBinding.outputKey, 'images');
+  assert.equal(suggestedWebp.outputBinding.expectedMimeType, 'image/webp');
+
+  // Image capability exposes only image fields (not frames/fps/duration_sec).
+  assert.equal(comfyInputFieldsForCapability(EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE).includes('frames'), false);
+  assert.equal(comfyInputFieldsForCapability(EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE).includes('frames'), true);
 });
 
 test('ExternalExecutor form validation and update request builder enforce cloud HTTPS and write-only token rotation', () => {

@@ -255,7 +255,7 @@
   },
   "aiConfig": {
     "title": "AI models",
-    "description": "Choose the Local or Cloud implementation Nimi uses when this app calls an AI capability.",
+    "description": "Choose the Local, Cloud, or External executor implementation Nimi uses when this app calls an AI capability.",
     "configuredSummary": "Model settings complete",
     "emptySummary": "No model selected",
     "summary": {

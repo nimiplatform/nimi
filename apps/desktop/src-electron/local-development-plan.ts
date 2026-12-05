@@ -29,7 +29,7 @@ export type ElectronLocalDevelopmentPlan = {
   readonly carrierScript?: string;
 };
 
-export type ElectronAIConfigAllowedRoute = 'local' | 'cloud';
+export type ElectronAIConfigAllowedRoute = 'local' | 'cloud' | 'external';
 
 export async function resolveElectronLocalDevelopmentPlan(
   rawRoot: string,
@@ -206,13 +206,13 @@ function parseCapabilityContractRefs(value: unknown): readonly string[] {
 }
 
 function parseAIConfigAllowedRoutes(value: unknown): readonly ElectronAIConfigAllowedRoute[] {
-  if (value === undefined) return ['local', 'cloud'];
+  if (value === undefined) return ['local', 'cloud', 'external'];
   const ui = record(value);
-  if (!Array.isArray(ui.allowed_routes) || ui.allowed_routes.length === 0 || ui.allowed_routes.length > 2) {
+  if (!Array.isArray(ui.allowed_routes) || ui.allowed_routes.length === 0 || ui.allowed_routes.length > 3) {
     fail('local-development-project-changed');
   }
   const routes = ui.allowed_routes.map((route) => {
-    if (route !== 'local' && route !== 'cloud') fail('local-development-project-changed');
+    if (route !== 'local' && route !== 'cloud' && route !== 'external') fail('local-development-project-changed');
     return route;
   });
   if (new Set(routes).size !== routes.length) fail('local-development-project-changed');

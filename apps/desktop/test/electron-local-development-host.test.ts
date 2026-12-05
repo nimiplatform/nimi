@@ -498,13 +498,22 @@ describe('Desktop Electron local-development registration host', () => {
     assert.throws(() => localDevelopmentCdpPort(80), /local-development-cdp-port-invalid/u);
   });
 
-  it('defaults route presentation to both and rejects an invalid declared set', async () => {
+  it('defaults route presentation to local, cloud, and external and rejects an invalid declared set', async () => {
     const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'nimi-ai-config-routes-test-'));
     const manifestPath = path.join(projectRoot, 'nimi.app.yaml');
     try {
       await writeFile(manifestPath, 'app_id: example.local-app\n', 'utf8');
-      assert.deepEqual(await readElectronAIConfigAllowedRoutes(manifestPath), ['local', 'cloud']);
+      assert.deepEqual(await readElectronAIConfigAllowedRoutes(manifestPath), ['local', 'cloud', 'external']);
+      await writeFile(manifestPath, 'ai_config_ui:\n  allowed_routes:\n    - local\n    - external\n', 'utf8');
+      assert.deepEqual(await readElectronAIConfigAllowedRoutes(manifestPath), ['local', 'external']);
+      await writeFile(manifestPath, 'ai_config_ui:\n  allowed_routes:\n    - local\n    - cloud\n    - external\n', 'utf8');
+      assert.deepEqual(await readElectronAIConfigAllowedRoutes(manifestPath), ['local', 'cloud', 'external']);
       await writeFile(manifestPath, 'ai_config_ui:\n  allowed_routes:\n    - local\n    - local\n', 'utf8');
+      await assert.rejects(
+        readElectronAIConfigAllowedRoutes(manifestPath),
+        /local-development-project-changed/u,
+      );
+      await writeFile(manifestPath, 'ai_config_ui:\n  allowed_routes:\n    - unknown\n', 'utf8');
       await assert.rejects(
         readElectronAIConfigAllowedRoutes(manifestPath),
         /local-development-project-changed/u,
@@ -521,7 +530,7 @@ describe('Desktop Electron local-development registration host', () => {
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.appId, 'example.local-app');
     assert.deepEqual(rows[0]?.appAccess, ['realm.data', 'future.unknown']);
-    assert.deepEqual(rows[0]?.aiConfigAllowedRoutes, ['local', 'cloud']);
+    assert.deepEqual(rows[0]?.aiConfigAllowedRoutes, ['local', 'cloud', 'external']);
     assert.equal(rows[0]?.sourceGeneration, 3);
     assert.equal(rows[0]?.declarationGeneration, 4);
     assert.match(String(rows[0]?.selector), /^dev-project-/u);

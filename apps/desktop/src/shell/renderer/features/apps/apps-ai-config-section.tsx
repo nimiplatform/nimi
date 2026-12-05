@@ -172,7 +172,7 @@ function useAppsModelConfigCopy(appDisplayName: string): ModelConfigCopy {
   return useMemo(() => ({
     title: t('Apps.aiConfig.title', { defaultValue: 'AI models' }),
     description: t('Apps.aiConfig.description', {
-      defaultValue: 'Choose the Local or Cloud implementation Nimi uses when this app calls an AI capability.',
+      defaultValue: 'Choose the Local, Cloud, or External executor implementation Nimi uses when this app calls an AI capability.',
     }),
     backLabel: t('Chat.settingsModelConfigBack', { defaultValue: 'Back' }),
     detailTitle: (capabilityLabel: string) => t('Chat.settingsModelConfigTitle', {
@@ -330,7 +330,7 @@ function useAppsModelConfigCopy(appDisplayName: string): ModelConfigCopy {
 export interface AppsAIConfigSectionProps {
   readonly appId: string;
   readonly appDisplayName: string;
-  readonly allowedRoutes: readonly ('local' | 'cloud')[];
+  readonly allowedRoutes: readonly ('local' | 'cloud' | 'external')[];
   /** App-declared capability_contract_refs; empty means the App declares none. */
   readonly declaredCapabilityRefs?: readonly string[];
   readonly onAIConfigChanged: (result: NimiAIConfigOverwriteResult) => void;
@@ -464,7 +464,7 @@ export function AppsAIConfigSection({
 
   return (
     <section data-testid={`apps-ai-config-${appId}`}>
-      {recordsSnapshot?.records && <AIConfigRecordControls snapshot={recordsSnapshot} selectedRef={recordRef} busy={overwriteAppAIConfig.isPending} readPending={appAIConfig.isFetching || !appAIConfig.data} language={i18n.language}
+      {recordsSnapshot?.records && <AIConfigRecordControls snapshot={recordsSnapshot} selectedRef={recordRef} busy={overwriteAppAIConfig.isPending} readPending={appAIConfig.isFetching || !appAIConfig.data} language={i18n.language} allowedRoutes={allowedRoutes}
         onSelect={ref=>{setRecordError('');setRecordRef(ref);}} onEdit={async (edit, copyCapabilities = true)=>{
           try {
             setRecordError('');

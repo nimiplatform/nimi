@@ -5,7 +5,7 @@ export type LocalDevelopmentRegistration = {
   readonly canonicalProjectRoot: string;
   readonly shell: 'electron';
   readonly appAccess: readonly string[];
-  readonly aiConfigAllowedRoutes: readonly ('local' | 'cloud')[];
+  readonly aiConfigAllowedRoutes: readonly ('local' | 'cloud' | 'external')[];
   /** App-declared capability_contract_refs from nimi.app.yaml; presentation grouping only. */
   readonly capabilityContractRefs: readonly string[];
   readonly sourceGeneration: number;

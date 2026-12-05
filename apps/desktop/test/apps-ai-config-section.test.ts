@@ -36,7 +36,7 @@ test('an observed empty AIConfig still shows declared capabilities before the co
     const html = renderToStaticMarkup(React.createElement(QueryClientProvider, { client: queryClient },
       React.createElement(AppStoreProvider, { store }, React.createElement(DesktopRendererBindingProvider, { bindings },
         React.createElement(AppsAIConfigSection, {
-          appId, appDisplayName: 'Unconfigured App', allowedRoutes: ['local', 'cloud'],
+          appId, appDisplayName: 'Unconfigured App', allowedRoutes: ['local', 'cloud', 'external'],
           declaredCapabilityRefs: ['text.generate'], onAIConfigChanged: () => undefined,
         })))));
     assert.match(html, /data-nimi-model-config-section="declared"/u);
@@ -109,12 +109,14 @@ test('Apps detail mounts the Nimi-owned first-party surface with the exact app i
   assert.doesNotMatch(detailSource.slice(accessPanelStart, aiModelsPanelStart), /AppsAIConfigSection/u);
   assert.match(detailSource, /appId=\{identity\.appId\}/u);
   assert.match(detailSource, /allowedRoutes=\{registration\.aiConfigAllowedRoutes\}/u);
+  assert.match(detailSource, /allowedRoutes=\{\['local', 'cloud', 'external'\]\}/u);
   assert.match(detailSource, /declaredCapabilityRefs=\{registration\.capabilityContractRefs\}/u);
   assert.match(detailSource, /declaredCapabilityRefs=\{entry\.appInfo\?\.capabilityContractRefs/u);
   assert.doesNotMatch(sectionSource, /consumer:\s*'nimi-first-party'/u);
   assert.match(sectionSource, /capabilityContracts=\{CANONICAL_CAPABILITY_IDS\}/u);
   assert.match(sectionSource, /capabilitySections=\{capabilitySections\}/u);
-  assert.match(sectionSource, /allowedRoutes=\{allowedRoutes\}/u);
+  assert.match(sectionSource, /<AIConfigRecordControls[\s\S]*allowedRoutes=\{allowedRoutes\}/u);
+  assert.match(sectionSource, /<ModelConfigAIConfigSurface[\s\S]*allowedRoutes=\{allowedRoutes\}/u);
   assert.doesNotMatch(sectionSource, /headerSlot=/u);
   assert.doesNotMatch(sectionSource, /parentos/iu);
   assert.match(sectionSource, /useDesktopNimiAppAIConfig\(appId,\s*\{includeRecords:\s*true,\s*configRef:\s*recordRef\}\)/u);

@@ -7,12 +7,34 @@ import {
 } from '@nimiplatform/sdk/runtime/wire-types';
 
 export const EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE = 'image.generate';
+export const EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE = 'video.generate';
+export const EXTERNAL_COMFY_CAPABILITY_CONTRACTS = [
+  EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE,
+  EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE,
+] as const;
+export type ExternalComfyCapabilityContract = typeof EXTERNAL_COMFY_CAPABILITY_CONTRACTS[number];
+
 export const EXTERNAL_COMFY_FEATURE_INPUT_IMAGE = 'input.image';
 export const EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_IMAGE = 'result_image';
+export const EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_VIDEO = 'result_video';
 export const EXTERNAL_COMFY_DEFAULT_OUTPUT_KEY = 'images';
 export const EXTERNAL_COMFY_DEFAULT_EXPECTED_MIME = 'image/png';
+export const EXTERNAL_COMFY_DEFAULT_VIDEO_OUTPUT_KEY = 'videos';
+export const EXTERNAL_COMFY_DEFAULT_VIDEO_EXPECTED_MIME = 'video/mp4';
 
 export const EXTERNAL_COMFY_INPUT_FIELDS = [
+  'prompt',
+  'negative_prompt',
+  'width',
+  'height',
+  'frames',
+  'fps',
+  'duration_sec',
+  'seed',
+  'reference_image',
+] as const;
+
+export const EXTERNAL_COMFY_IMAGE_INPUT_FIELDS = [
   'prompt',
   'negative_prompt',
   'width',
@@ -22,6 +44,40 @@ export const EXTERNAL_COMFY_INPUT_FIELDS = [
 ] as const;
 
 export type ExternalComfyLogicalInputField = typeof EXTERNAL_COMFY_INPUT_FIELDS[number];
+
+export function normalizeComfyCapabilityContract(raw?: string): ExternalComfyCapabilityContract {
+  return raw?.trim() === EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE
+    ? EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE
+    : EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE;
+}
+
+export function comfyInputFieldsForCapability(capabilityContract?: string): readonly ExternalComfyLogicalInputField[] {
+  return normalizeComfyCapabilityContract(capabilityContract) === EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE
+    ? EXTERNAL_COMFY_INPUT_FIELDS
+    : EXTERNAL_COMFY_IMAGE_INPUT_FIELDS;
+}
+
+export function comfyOutputSlotForCapability(capabilityContract?: string): string {
+  return normalizeComfyCapabilityContract(capabilityContract) === EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE
+    ? EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_VIDEO
+    : EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_IMAGE;
+}
+
+export function comfyDefaultOutputForCapability(capabilityContract?: string): {
+  readonly outputKey: string;
+  readonly expectedMimeType: string;
+} {
+  if (normalizeComfyCapabilityContract(capabilityContract) === EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE) {
+    return {
+      outputKey: EXTERNAL_COMFY_DEFAULT_VIDEO_OUTPUT_KEY,
+      expectedMimeType: EXTERNAL_COMFY_DEFAULT_VIDEO_EXPECTED_MIME,
+    };
+  }
+  return {
+    outputKey: EXTERNAL_COMFY_DEFAULT_OUTPUT_KEY,
+    expectedMimeType: EXTERNAL_COMFY_DEFAULT_EXPECTED_MIME,
+  };
+}
 
 export type ComfyNodeInputValueKind = 'string' | 'number' | 'boolean' | 'null' | 'other';
 
@@ -107,14 +163,24 @@ const INPUT_FIELD_VALUE_TYPES: Readonly<Record<ExternalComfyLogicalInputField, E
   negative_prompt: ExternalComfyValueType.STRING,
   width: ExternalComfyValueType.INT64,
   height: ExternalComfyValueType.INT64,
+  frames: ExternalComfyValueType.INT64,
+  fps: ExternalComfyValueType.INT64,
+  duration_sec: ExternalComfyValueType.INT64,
   seed: ExternalComfyValueType.INT64,
   reference_image: ExternalComfyValueType.IMAGE_REF,
 };
 
-const OUTPUT_NODE_CLASS_PRIORITY = [
+const IMAGE_OUTPUT_NODE_CLASS_PRIORITY = [
   'SaveImage',
   'SaveImageWebsocket',
   'PreviewImage',
+];
+
+const VIDEO_OUTPUT_NODE_CLASS_PRIORITY = [
+  'SaveVideo',
+  'VHS_VideoCombine',
+  'SaveWEBM',
+  'SaveAnimatedWEBP',
 ];
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -265,22 +331,29 @@ export function createEmptyComfyInputBindings(): Record<ExternalComfyLogicalInpu
     negative_prompt: { enabled: false, nodeId: '', inputKey: '', randomizeWhenOmitted: false },
     width: { enabled: false, nodeId: '', inputKey: '', randomizeWhenOmitted: false },
     height: { enabled: false, nodeId: '', inputKey: '', randomizeWhenOmitted: false },
+    frames: { enabled: false, nodeId: '', inputKey: '', randomizeWhenOmitted: false },
+    fps: { enabled: false, nodeId: '', inputKey: '', randomizeWhenOmitted: false },
+    duration_sec: { enabled: false, nodeId: '', inputKey: '', randomizeWhenOmitted: false },
     seed: { enabled: false, nodeId: '', inputKey: '', randomizeWhenOmitted: true },
     reference_image: { enabled: false, nodeId: '', inputKey: '', randomizeWhenOmitted: false },
   };
 }
 
-export function createEmptyComfyTargetFormDraft(): ComfyTargetFormDraft {
+export function createEmptyComfyTargetFormDraft(
+  capabilityContract: ExternalComfyCapabilityContract = EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE,
+): ComfyTargetFormDraft {
+  const normalized = normalizeComfyCapabilityContract(capabilityContract);
+  const defaults = comfyDefaultOutputForCapability(normalized);
   return {
     targetId: '',
     displayName: '',
-    capabilityContract: EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE,
+    capabilityContract: normalized,
     apiPromptJson: '',
     inputBindings: createEmptyComfyInputBindings(),
     outputBinding: {
       nodeId: '',
-      outputKey: EXTERNAL_COMFY_DEFAULT_OUTPUT_KEY,
-      expectedMimeType: EXTERNAL_COMFY_DEFAULT_EXPECTED_MIME,
+      outputKey: defaults.outputKey,
+      expectedMimeType: defaults.expectedMimeType,
     },
   };
 }
@@ -304,11 +377,74 @@ function isNegativeNodeHint(node: ParsedComfyNode): boolean {
   return haystack.includes('negative') || haystack.includes('neg');
 }
 
-export function suggestComfyBindings(workflow: ParsedComfyWorkflow): {
+function inferVideoOutputDefaults(node: ParsedComfyNode): {
+  readonly outputKey: string;
+  readonly expectedMimeType: string;
+} {
+  const formatInput = findLiteralInput(node, ['format'], ['string']);
+  const formatHint = formatInput?.preview.toLowerCase() ?? '';
+  if (node.classType === 'VHS_VideoCombine' || /videocombine/i.test(node.classType)) {
+    let expectedMimeType = EXTERNAL_COMFY_DEFAULT_VIDEO_EXPECTED_MIME;
+    if (formatHint.includes('webm')) {
+      expectedMimeType = 'video/webm';
+    } else if (formatHint.includes('gif')) {
+      expectedMimeType = 'image/gif';
+    } else if (formatHint.includes('webp')) {
+      expectedMimeType = 'image/webp';
+    }
+    return { outputKey: 'gifs', expectedMimeType };
+  }
+  if (node.classType === 'SaveAnimatedWEBP' || /saveanimatedwebp/i.test(node.classType)) {
+    return { outputKey: 'images', expectedMimeType: 'image/webp' };
+  }
+  if (node.classType === 'SaveWEBM' || /savewebm/i.test(node.classType) || formatHint.includes('webm')) {
+    return { outputKey: 'videos', expectedMimeType: 'video/webm' };
+  }
+  return {
+    outputKey: EXTERNAL_COMFY_DEFAULT_VIDEO_OUTPUT_KEY,
+    expectedMimeType: EXTERNAL_COMFY_DEFAULT_VIDEO_EXPECTED_MIME,
+  };
+}
+
+function findVideoOutputNode(workflow: ParsedComfyWorkflow): ParsedComfyNode | null {
+  for (const preferredClass of VIDEO_OUTPUT_NODE_CLASS_PRIORITY) {
+    const match = workflow.nodes.find((node) => node.classType === preferredClass);
+    if (match) return match;
+  }
+  return workflow.nodes.find((node) => /savevideo|videocombine|savewebm|saveanimatedwebp/i.test(node.classType)) ?? null;
+}
+
+function findImageOutputNode(workflow: ParsedComfyWorkflow): ParsedComfyNode | null {
+  for (const preferredClass of IMAGE_OUTPUT_NODE_CLASS_PRIORITY) {
+    const match = workflow.nodes.find((node) => node.classType === preferredClass);
+    if (match) return match;
+  }
+  return workflow.nodes.find((node) => /saveimage|previewimage/i.test(node.classType)) ?? null;
+}
+
+export function suggestComfyBindings(
+  workflow: ParsedComfyWorkflow,
+  preferredCapability?: string,
+): {
+  readonly capabilityContract: ExternalComfyCapabilityContract;
   readonly inputBindings: Record<ExternalComfyLogicalInputField, ComfyInputBindingDraft>;
   readonly outputBinding: ComfyOutputBindingDraft;
 } {
   const bindings = createEmptyComfyInputBindings();
+  const usedSlots = new Set<string>();
+  const claimSlot = (nodeId: string, inputKey: string): boolean => {
+    const sig = `${nodeId}::${inputKey}`;
+    if (usedSlots.has(sig)) return false;
+    usedSlots.add(sig);
+    return true;
+  };
+
+  // Detect output node and capability contract first so video-specific inputs only activate for video.generate.
+  const videoOutputNode = findVideoOutputNode(workflow);
+  const imageOutputNode = findImageOutputNode(workflow);
+  const capabilityContract: ExternalComfyCapabilityContract = preferredCapability
+    ? normalizeComfyCapabilityContract(preferredCapability)
+    : (videoOutputNode ? EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE : EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE);
 
   // 1. Prompt & negative prompt (CLIPTextEncode* or nodes with text/prompt literal string)
   const textCandidates: Array<{ node: ParsedComfyNode; input: ParsedComfyNodeInput; isTextEncode: boolean }> = [];
@@ -320,7 +456,7 @@ export function suggestComfyBindings(workflow: ParsedComfyWorkflow): {
     }
   }
   const positiveCandidate = textCandidates.find((item) => !isNegativeNodeHint(item.node)) ?? textCandidates[0] ?? null;
-  if (positiveCandidate) {
+  if (positiveCandidate && claimSlot(positiveCandidate.node.nodeId, positiveCandidate.input.key)) {
     bindings.prompt = {
       enabled: true,
       nodeId: positiveCandidate.node.nodeId,
@@ -333,7 +469,7 @@ export function suggestComfyBindings(workflow: ParsedComfyWorkflow): {
       item.node.nodeId !== positiveCandidate?.node.nodeId
       && isNegativeNodeHint(item.node),
   ) ?? textCandidates.find((item) => item.node.nodeId !== positiveCandidate?.node.nodeId) ?? null;
-  if (negativeCandidate) {
+  if (negativeCandidate && claimSlot(negativeCandidate.node.nodeId, negativeCandidate.input.key)) {
     bindings.negative_prompt = {
       enabled: true,
       nodeId: negativeCandidate.node.nodeId,
@@ -342,11 +478,11 @@ export function suggestComfyBindings(workflow: ParsedComfyWorkflow): {
     };
   }
 
-  // 2. Width & Height (EmptyLatentImage* first, else any node having both literal numeric width & height)
+  // 2. Width & Height (EmptyLatent* first, else any node having both literal numeric width & height)
   const latentNode =
     workflow.nodes.find(
       (node) =>
-        /latent/i.test(node.classType)
+        /latent|video/i.test(node.classType)
         && findLiteralInput(node, ['width'], ['number'])
         && findLiteralInput(node, ['height'], ['number']),
     )
@@ -357,18 +493,81 @@ export function suggestComfyBindings(workflow: ParsedComfyWorkflow): {
     )
     ?? null;
   if (latentNode) {
-    bindings.width = {
-      enabled: true,
-      nodeId: latentNode.nodeId,
-      inputKey: 'width',
-      randomizeWhenOmitted: false,
-    };
-    bindings.height = {
-      enabled: true,
-      nodeId: latentNode.nodeId,
-      inputKey: 'height',
-      randomizeWhenOmitted: false,
-    };
+    if (claimSlot(latentNode.nodeId, 'width')) {
+      bindings.width = {
+        enabled: true,
+        nodeId: latentNode.nodeId,
+        inputKey: 'width',
+        randomizeWhenOmitted: false,
+      };
+    }
+    if (claimSlot(latentNode.nodeId, 'height')) {
+      bindings.height = {
+        enabled: true,
+        nodeId: latentNode.nodeId,
+        inputKey: 'height',
+        randomizeWhenOmitted: false,
+      };
+    }
+  }
+
+  // 2b. Video timing inputs (frames / fps / duration_sec) for video.generate workflows
+  if (capabilityContract === EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE) {
+    const framesNode =
+      workflow.nodes.find(
+        (node) =>
+          /latent|video|wan|mochi|hunyuan|ltx|cogvideo/i.test(node.classType)
+          && Boolean(findLiteralInput(node, ['length', 'num_frames', 'frames', 'frame_count'], ['number'])),
+      )
+      ?? workflow.nodes.find((node) => Boolean(findLiteralInput(node, ['length', 'num_frames', 'frames', 'frame_count'], ['number'])))
+      ?? null;
+    if (framesNode) {
+      const framesInput = findLiteralInput(framesNode, ['length', 'num_frames', 'frames', 'frame_count'], ['number']);
+      if (framesInput && claimSlot(framesNode.nodeId, framesInput.key)) {
+        bindings.frames = {
+          enabled: true,
+          nodeId: framesNode.nodeId,
+          inputKey: framesInput.key,
+          randomizeWhenOmitted: false,
+        };
+      }
+    }
+
+    const fpsNode =
+      (videoOutputNode && findLiteralInput(videoOutputNode, ['fps', 'frame_rate'], ['number']) ? videoOutputNode : null)
+      ?? workflow.nodes.find(
+        (node) =>
+          /video|webp|webm|gif/i.test(node.classType)
+          && Boolean(findLiteralInput(node, ['fps', 'frame_rate'], ['number'])),
+      )
+      ?? workflow.nodes.find((node) => Boolean(findLiteralInput(node, ['fps', 'frame_rate'], ['number'])))
+      ?? null;
+    if (fpsNode) {
+      const fpsInput = findLiteralInput(fpsNode, ['fps', 'frame_rate'], ['number']);
+      if (fpsInput && claimSlot(fpsNode.nodeId, fpsInput.key)) {
+        bindings.fps = {
+          enabled: true,
+          nodeId: fpsNode.nodeId,
+          inputKey: fpsInput.key,
+          randomizeWhenOmitted: false,
+        };
+      }
+    }
+
+    const durationNode =
+      workflow.nodes.find((node) => Boolean(findLiteralInput(node, ['duration_sec', 'duration', 'seconds'], ['number'])))
+      ?? null;
+    if (durationNode) {
+      const durationInput = findLiteralInput(durationNode, ['duration_sec', 'duration', 'seconds'], ['number']);
+      if (durationInput && claimSlot(durationNode.nodeId, durationInput.key)) {
+        bindings.duration_sec = {
+          enabled: true,
+          nodeId: durationNode.nodeId,
+          inputKey: durationInput.key,
+          randomizeWhenOmitted: false,
+        };
+      }
+    }
   }
 
   // 3. Seed (KSampler*, SamplerCustom*, RandomNoise)
@@ -382,7 +581,7 @@ export function suggestComfyBindings(workflow: ParsedComfyWorkflow): {
     ?? null;
   if (seedNode) {
     const seedInput = findLiteralInput(seedNode, ['seed', 'noise_seed'], ['number']);
-    if (seedInput) {
+    if (seedInput && claimSlot(seedNode.nodeId, seedInput.key)) {
       bindings.seed = {
         enabled: true,
         nodeId: seedNode.nodeId,
@@ -398,7 +597,7 @@ export function suggestComfyBindings(workflow: ParsedComfyWorkflow): {
       node.classType === 'LoadImage'
       && Boolean(findLiteralInput(node, ['image'], ['string'])),
   ) ?? null;
-  if (loadImageNode) {
+  if (loadImageNode && claimSlot(loadImageNode.nodeId, 'image')) {
     bindings.reference_image = {
       enabled: true,
       nodeId: loadImageNode.nodeId,
@@ -407,23 +606,28 @@ export function suggestComfyBindings(workflow: ParsedComfyWorkflow): {
     };
   }
 
-  // 5. Output node (SaveImage > SaveImageWebsocket > PreviewImage)
-  let outputNode: ParsedComfyNode | null = null;
-  for (const preferredClass of OUTPUT_NODE_CLASS_PRIORITY) {
-    const match = workflow.nodes.find((node) => node.classType === preferredClass);
-    if (match) {
-      outputNode = match;
-      break;
-    }
-  }
-  if (!outputNode) {
-    outputNode = workflow.nodes.find((node) => /saveimage|previewimage/i.test(node.classType)) ?? null;
+  // 5. Output node & defaults matching the resolved capability contract
+  if (capabilityContract === EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE) {
+    const resolvedVideoNode = videoOutputNode ?? imageOutputNode;
+    const videoDefaults = resolvedVideoNode
+      ? inferVideoOutputDefaults(resolvedVideoNode)
+      : comfyDefaultOutputForCapability(EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE);
+    return {
+      capabilityContract,
+      inputBindings: bindings,
+      outputBinding: {
+        nodeId: resolvedVideoNode?.nodeId ?? '',
+        outputKey: videoDefaults.outputKey,
+        expectedMimeType: videoDefaults.expectedMimeType,
+      },
+    };
   }
 
   return {
+    capabilityContract,
     inputBindings: bindings,
     outputBinding: {
-      nodeId: outputNode?.nodeId ?? '',
+      nodeId: imageOutputNode?.nodeId ?? '',
       outputKey: EXTERNAL_COMFY_DEFAULT_OUTPUT_KEY,
       expectedMimeType: EXTERNAL_COMFY_DEFAULT_EXPECTED_MIME,
     },
@@ -431,7 +635,8 @@ export function suggestComfyBindings(workflow: ParsedComfyWorkflow): {
 }
 
 export function createDraftFromExternalTarget(target: ExternalTarget): ComfyTargetFormDraft {
-  const base = createEmptyComfyTargetFormDraft();
+  const capabilityContract = normalizeComfyCapabilityContract(target.capabilityContract);
+  const base = createEmptyComfyTargetFormDraft(capabilityContract);
   const template = target.spec.oneofKind === 'comfyWorkflow' ? target.spec.comfyWorkflow : null;
   const inputBindings = createEmptyComfyInputBindings();
 
@@ -450,8 +655,15 @@ export function createDraftFromExternalTarget(target: ExternalTarget): ComfyTarg
     }
   }
 
+  const expectedSlot = comfyOutputSlotForCapability(capabilityContract);
+  const defaultOutput = comfyDefaultOutputForCapability(capabilityContract);
   const primaryOutput =
-    template?.outputBindings.find((item) => item.outputSlot === EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_IMAGE)
+    template?.outputBindings.find((item) => item.outputSlot === expectedSlot)
+    ?? template?.outputBindings.find(
+      (item) =>
+        item.outputSlot === EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_VIDEO
+        || item.outputSlot === EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_IMAGE,
+    )
     ?? template?.outputBindings[0]
     ?? null;
 
@@ -459,13 +671,13 @@ export function createDraftFromExternalTarget(target: ExternalTarget): ComfyTarg
     ...base,
     targetId: target.targetId,
     displayName: target.displayName,
-    capabilityContract: target.capabilityContract || EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE,
+    capabilityContract,
     apiPromptJson: template?.apiPromptJson ?? '',
     inputBindings,
     outputBinding: {
       nodeId: primaryOutput?.nodeId ?? '',
-      outputKey: primaryOutput?.outputKey || EXTERNAL_COMFY_DEFAULT_OUTPUT_KEY,
-      expectedMimeType: primaryOutput?.expectedMimeType || EXTERNAL_COMFY_DEFAULT_EXPECTED_MIME,
+      outputKey: primaryOutput?.outputKey || defaultOutput.outputKey,
+      expectedMimeType: primaryOutput?.expectedMimeType || defaultOutput.expectedMimeType,
     },
   };
 }
@@ -520,11 +732,14 @@ export function buildSaveExternalTargetRequest(input: {
   }
 
   const { workflow } = parsed;
+  const capabilityContract = normalizeComfyCapabilityContract(input.draft.capabilityContract);
+  const activeFields = comfyInputFieldsForCapability(capabilityContract);
+  const defaultOutput = comfyDefaultOutputForCapability(capabilityContract);
   const nodeMap = new Map(workflow.nodes.map((node) => [node.nodeId, node]));
   const seenSlots = new Set<string>();
   const compiledInputs: ExternalComfyInputBinding[] = [];
 
-  for (const field of EXTERNAL_COMFY_INPUT_FIELDS) {
+  for (const field of activeFields) {
     const binding = input.draft.inputBindings[field];
     const isPrompt = field === 'prompt';
     if (!isPrompt && !binding.enabled) {
@@ -578,7 +793,7 @@ export function buildSaveExternalTargetRequest(input: {
 
   const outputNodeId = input.draft.outputBinding.nodeId.trim();
   const outputKey = input.draft.outputBinding.outputKey.trim();
-  const expectedMimeType = input.draft.outputBinding.expectedMimeType.trim() || EXTERNAL_COMFY_DEFAULT_EXPECTED_MIME;
+  const expectedMimeType = input.draft.outputBinding.expectedMimeType.trim() || defaultOutput.expectedMimeType;
 
   if (!outputNodeId) {
     errors.push({ code: 'output_node_required', field: 'outputBinding' });
@@ -595,7 +810,7 @@ export function buildSaveExternalTargetRequest(input: {
 
   const compiledOutputs: ExternalComfyOutputBinding[] = [
     {
-      outputSlot: EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_IMAGE,
+      outputSlot: comfyOutputSlotForCapability(capabilityContract),
       nodeId: outputNodeId,
       outputKey,
       expectedMimeType,
@@ -612,7 +827,7 @@ export function buildSaveExternalTargetRequest(input: {
     executorId: input.executorId,
     targetId: input.draft.targetId.trim(),
     displayName,
-    capabilityContract: input.draft.capabilityContract.trim() || EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE,
+    capabilityContract,
     supportedFeatures,
     spec: {
       oneofKind: 'comfyWorkflow',
