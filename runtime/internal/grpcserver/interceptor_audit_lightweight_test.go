@@ -86,34 +86,292 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 	}
 	server, err := newServer(cfg, health.NewState(), slog.New(slog.NewTextHandler(io.Discard, nil)), "test", nil, productControlRoot, localservice.ProductControlDataRootSecurityBinding{})
 	if err != nil {
-		t.Fatalf("construct server for service inventory verification: %v", err)
+		t.Fatalf("construct public server for service inventory verification: %v", err)
 	}
 	t.Cleanup(func() { _ = server.Stop(context.Background()) })
 
+	protectedSrv, _ := newProtectedAuditServerForTest(
+		t,
+		t.TempDir(),
+		filepath.Join(t.TempDir(), ".nimi"),
+		filepath.Join(t.TempDir(), "local-development.db"),
+		&capturedPeerRejections{},
+	)
+	t.Cleanup(func() { _ = protectedSrv.Stop(context.Background()) })
+
 	registeredUnary := make(map[string]bool)
 	registeredStream := make(map[string]bool)
-	for serviceName, serviceInfo := range server.grpcServer.GetServiceInfo() {
-		for _, method := range serviceInfo.Methods {
-			fullMethod := "/" + serviceName + "/" + method.Name
-			if method.IsClientStream || method.IsServerStream {
-				registeredStream[fullMethod] = true
-			} else {
-				registeredUnary[fullMethod] = true
+	collect := func(gs *grpc.Server) {
+		if gs == nil {
+			return
+		}
+		for serviceName, serviceInfo := range gs.GetServiceInfo() {
+			for _, method := range serviceInfo.Methods {
+				fullMethod := "/" + serviceName + "/" + method.Name
+				if method.IsClientStream || method.IsServerStream {
+					registeredStream[fullMethod] = true
+				} else {
+					registeredUnary[fullMethod] = true
+				}
 			}
 		}
 	}
+	collect(server.grpcServer)
+	collect(protectedSrv.grpcServer)
+	collect(protectedSrv.protectedServer)
+	collect(protectedSrv.localAppServer)
 
-	// Every allowlisted lightweight unary read must exist on g, must never be a
-	// write or protected-capability method, and must fail closed to durable on error.
+	// Exhaustive set of every registered mutation, AI/tool execution, and
+	// auth/session action across ALL services — explicitly including all
+	// mutation RPCs in AgentSessionService, RuntimeAppActivityService,
+	// RuntimeAppPackageService, and RuntimeRealmRealtimeService that are NOT in
+	// isWriteMethod(m). Every one MUST stay durably audited on success & failure.
+	expectedDurableMutations := map[string]bool{
+		// RuntimeAccountService
+		"/nimi.runtime.v1.RuntimeAccountService/PreparePrimaryRuntime":       true,
+		"/nimi.runtime.v1.RuntimeAccountService/BeginLogin":                  true,
+		"/nimi.runtime.v1.RuntimeAccountService/CompleteLogin":               true,
+		"/nimi.runtime.v1.RuntimeAccountService/RequestPresenceVerification": true,
+		"/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary":            true,
+		"/nimi.runtime.v1.RuntimeAccountService/Logout":                      true,
+		"/nimi.runtime.v1.RuntimeAccountService/SwitchAccount":               true,
+
+		// RuntimeAgentService
+		"/nimi.runtime.v1.RuntimeAgentService/MaterializeRealmSource":                   true,
+		"/nimi.runtime.v1.RuntimeAgentService/TerminateAgent":                           true,
+		"/nimi.runtime.v1.RuntimeAgentService/ConnectLocalAppCharacterSource":           true,
+		"/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentUtopiaSettings":        true,
+		"/nimi.runtime.v1.RuntimeAgentService/RevalidateLocalAppAvatarHostTarget":       true,
+		"/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppConversation":                 true,
+		"/nimi.runtime.v1.RuntimeAgentService/SendLocalAppConversationTurn":             true,
+		"/nimi.runtime.v1.RuntimeAgentService/StartLocalAppAgentWork":                   true,
+		"/nimi.runtime.v1.RuntimeAgentService/SubmitLocalAppAgentWorkToolResult":        true,
+		"/nimi.runtime.v1.RuntimeAgentService/CancelLocalAppAgentWork":                  true,
+		"/nimi.runtime.v1.RuntimeAgentService/UploadLocalAppConversationAttachment":     true,
+		"/nimi.runtime.v1.RuntimeAgentService/TranscribeLocalAppConversationVoice":      true,
+		"/nimi.runtime.v1.RuntimeAgentService/RenderLocalAppConversationVoice":          true,
+		"/nimi.runtime.v1.RuntimeAgentService/InterruptLocalAppConversationTurn":        true,
+		"/nimi.runtime.v1.RuntimeAgentService/CancelLocalAppConversationFollowUp":       true,
+		"/nimi.runtime.v1.RuntimeAgentService/OpenLocalAppAgentRealtime":                true,
+		"/nimi.runtime.v1.RuntimeAgentService/AppendLocalAppAgentRealtimeInput":         true,
+		"/nimi.runtime.v1.RuntimeAgentService/InterruptLocalAppAgentRealtimeOutput":     true,
+		"/nimi.runtime.v1.RuntimeAgentService/CloseLocalAppAgentRealtime":               true,
+		"/nimi.runtime.v1.RuntimeAgentService/OpenConversationAnchor":                   true,
+		"/nimi.runtime.v1.RuntimeAgentService/UpdateAgentState":                         true,
+		"/nimi.runtime.v1.RuntimeAgentService/SetAgentPresentationProfile":              true,
+		"/nimi.runtime.v1.RuntimeAgentService/EnableAutonomy":                           true,
+		"/nimi.runtime.v1.RuntimeAgentService/DisableAutonomy":                          true,
+		"/nimi.runtime.v1.RuntimeAgentService/SetAutonomyConfig":                        true,
+		"/nimi.runtime.v1.RuntimeAgentService/SubmitDelegatedApprovalDecision":          true,
+		"/nimi.runtime.v1.RuntimeAgentService/TranscribeAgentVoiceInput":                true,
+		"/nimi.runtime.v1.RuntimeAgentService/OverwriteSharedLocalAgentAIConfig":        true,
+		"/nimi.runtime.v1.RuntimeAgentService/ApplySharedLocalAgentAIProfile":           true,
+		"/nimi.runtime.v1.RuntimeAgentService/ImportPortableAIProfile":                  true,
+		"/nimi.runtime.v1.RuntimeAgentService/DeletePortableAIProfile":                  true,
+		"/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentConversationContext":   true,
+		"/nimi.runtime.v1.RuntimeAgentService/OverwriteLocalAppSharedLocalAgentAIConfig": true,
+		"/nimi.runtime.v1.RuntimeAgentService/UpdateLocalAppAgentAutonomy":              true,
+		"/nimi.runtime.v1.RuntimeAgentService/CommitLocalAppAgentPresentation":          true,
+		"/nimi.runtime.v1.RuntimeAgentService/CorrectLocalAppAgentMemory":               true,
+		"/nimi.runtime.v1.RuntimeAgentService/ForgetLocalAppAgentMemory":                true,
+		"/nimi.runtime.v1.RuntimeAgentService/SetLocalAppAgentMemoryEnabled":            true,
+		"/nimi.runtime.v1.RuntimeAgentService/DeleteAllLocalAppAgentMemory":             true,
+
+		// AgentSessionService (mutations NOT in isWriteMethod!)
+		"/nimi.runtime.v1.AgentSessionService/RouteAndSubmitInput":         true,
+		"/nimi.runtime.v1.AgentSessionService/SplitOrRedirectInput":        true,
+		"/nimi.runtime.v1.AgentSessionService/UpdateSession":               true,
+		"/nimi.runtime.v1.AgentSessionService/DeleteSession":               true,
+		"/nimi.runtime.v1.AgentSessionService/StopBrainSessionTurn":        true,
+		"/nimi.runtime.v1.AgentSessionService/RegisterBodyCarrier":         true,
+		"/nimi.runtime.v1.AgentSessionService/UnregisterBodyCarrier":       true,
+		"/nimi.runtime.v1.AgentSessionService/AckBodyOutbox":               true,
+		"/nimi.runtime.v1.AgentSessionService/AuthorizeBodySideEffect":     true,
+		"/nimi.runtime.v1.AgentSessionService/ReportBodySessionProjection": true,
+		"/nimi.runtime.v1.AgentSessionService/CreateAlarm":                 true,
+		"/nimi.runtime.v1.AgentSessionService/UpdateAlarm":                 true,
+		"/nimi.runtime.v1.AgentSessionService/DeleteAlarm":                 true,
+		"/nimi.runtime.v1.AgentSessionService/StreamLocalAgentBodyStep":    true,
+
+		// RuntimeAiService / Realtime / VideoSession
+		"/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig":          true,
+		"/nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate": true,
+		"/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario":       true,
+		"/nimi.runtime.v1.RuntimeAiService/SubmitLocalAppScenarioJob":     true,
+		"/nimi.runtime.v1.RuntimeAiService/CancelLocalAppScenarioJob":     true,
+		"/nimi.runtime.v1.RuntimeAiService/UploadLocalAppArtifact":        true,
+		"/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset":      true,
+		"/nimi.runtime.v1.RuntimeAiService/ExecuteScenario":               true,
+		"/nimi.runtime.v1.RuntimeAiService/SubmitScenarioJob":             true,
+		"/nimi.runtime.v1.RuntimeAiService/CancelScenarioJob":             true,
+		"/nimi.runtime.v1.RuntimeAiService/DeleteVoiceAsset":              true,
+		"/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn":        true,
+		"/nimi.runtime.v1.RuntimeAiService/StreamScenario":                true,
+		"/nimi.runtime.v1.RuntimeAiService/UploadArtifact":                true,
+		"/nimi.runtime.v1.RuntimeAiRealtimeService/OpenRealtimeSession":   true,
+		"/nimi.runtime.v1.RuntimeAiRealtimeService/AppendRealtimeInput":   true,
+		"/nimi.runtime.v1.RuntimeAiRealtimeService/SubmitRealtimeOwnerControl": true,
+		"/nimi.runtime.v1.RuntimeAiRealtimeService/InterruptRealtimeOutput":    true,
+		"/nimi.runtime.v1.RuntimeAiRealtimeService/CloseRealtimeSession":       true,
+		"/nimi.runtime.v1.RuntimeAiVideoSessionService/OpenVideoSession":       true,
+		"/nimi.runtime.v1.RuntimeAiVideoSessionService/SubmitVideoSessionFrame": true,
+		"/nimi.runtime.v1.RuntimeAiVideoSessionService/CloseVideoSession":      true,
+
+		// RuntimeAppActivityService (mutations NOT in isWriteMethod!)
+		"/nimi.runtime.v1.RuntimeAppActivityService/PutAppActivity":                 true,
+		"/nimi.runtime.v1.RuntimeAppActivityService/MarkAppActivityRead":            true,
+		"/nimi.runtime.v1.RuntimeAppActivityService/CompleteAppActivityOpenRequest": true,
+		"/nimi.runtime.v1.RuntimeAppActivityService/ResolveAppActivityOpenLaunch":   true,
+		"/nimi.runtime.v1.RuntimeAppActivityService/OpenAppActivity":                true,
+
+		// RuntimeAppPackageService (mutations NOT in isWriteMethod!)
+		"/nimi.runtime.v1.RuntimeAppPackageService/PrepareLocalAppPackage":      true,
+		"/nimi.runtime.v1.RuntimeAppPackageService/DiscardLocalAppPackage":      true,
+		"/nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageInstall": true,
+		"/nimi.runtime.v1.RuntimeAppPackageService/StartLocalAppPackageUpdate":  true,
+		"/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageInstall":      true,
+		"/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageRepair":       true,
+		"/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUpdate":       true,
+		"/nimi.runtime.v1.RuntimeAppPackageService/StartAppPackageUninstall":    true,
+		"/nimi.runtime.v1.RuntimeAppPackageService/CancelAppPackageJob":         true,
+		"/nimi.runtime.v1.RuntimeAppPackageService/PauseAppPackageJob":          true,
+		"/nimi.runtime.v1.RuntimeAppPackageService/ResumeAppPackageJob":         true,
+		"/nimi.runtime.v1.RuntimeAppPackageService/ReorderAppPackageJob":        true,
+
+		// RuntimeAppService
+		"/nimi.runtime.v1.RuntimeAppService/SendAppMessage":              true,
+		"/nimi.runtime.v1.RuntimeAppService/WriteLocalAppStorageJson":    true,
+		"/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppStorageJson":   true,
+		"/nimi.runtime.v1.RuntimeAppService/RemoveLocalAppAsset":         true,
+		"/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset":           true,
+		"/nimi.runtime.v1.RuntimeAppService/AdoptLocalAppArtifact":       true,
+		"/nimi.runtime.v1.RuntimeAppService/PrepareLocalAppLaunch":       true,
+		"/nimi.runtime.v1.RuntimeAppService/PrepareInstalledAppLaunch":   true,
+		"/nimi.runtime.v1.RuntimeAppService/BindLocalAppProcess":         true,
+		"/nimi.runtime.v1.RuntimeAppService/EndInstalledAppRun":          true,
+		"/nimi.runtime.v1.RuntimeAppService/CompleteAppPackageUninstall": true,
+		"/nimi.runtime.v1.RuntimeAppService/RebindLocalAppProcess":       true,
+		"/nimi.runtime.v1.RuntimeAppService/WriteLocalAppAsset":          true,
+
+		// RuntimeArtifactService
+		"/nimi.runtime.v1.RuntimeArtifactService/CleanupGeneratedVoiceArtifacts": true,
+		"/nimi.runtime.v1.RuntimeArtifactService/PutArtifact":                    true,
+
+		// RuntimeAuthService
+		"/nimi.runtime.v1.RuntimeAuthService/OpenDesktopSession":             true,
+		"/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession":            true,
+		"/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession":           true,
+		"/nimi.runtime.v1.RuntimeAuthService/RebindLocalAppSession":          true,
+		"/nimi.runtime.v1.RuntimeAuthService/WaitLocalAppSessionEnd":         true,
+		"/nimi.runtime.v1.RuntimeAuthService/RegisterExternalPrincipal":      true,
+		"/nimi.runtime.v1.RuntimeAuthService/OpenExternalPrincipalSession":   true,
+		"/nimi.runtime.v1.RuntimeAuthService/RevokeExternalPrincipalSession": true,
+
+		// RuntimeConnectorService
+		"/nimi.runtime.v1.RuntimeConnectorService/CreateConnector":           true,
+		"/nimi.runtime.v1.RuntimeConnectorService/UpdateConnector":           true,
+		"/nimi.runtime.v1.RuntimeConnectorService/DeleteConnector":           true,
+		"/nimi.runtime.v1.RuntimeConnectorService/TestConnector":             true,
+		"/nimi.runtime.v1.RuntimeConnectorService/UpsertModelCatalogProvider": true,
+		"/nimi.runtime.v1.RuntimeConnectorService/DeleteModelCatalogProvider": true,
+		"/nimi.runtime.v1.RuntimeConnectorService/UpsertCatalogModelOverlay": true,
+		"/nimi.runtime.v1.RuntimeConnectorService/DeleteCatalogModelOverlay": true,
+
+		// RuntimeDevelopmentService
+		"/nimi.runtime.v1.RuntimeDevelopmentService/SetDeveloperMode":                 true,
+		"/nimi.runtime.v1.RuntimeDevelopmentService/RegisterLocalDevelopmentProject":  true,
+		"/nimi.runtime.v1.RuntimeDevelopmentService/RemoveLocalDevelopmentRegistration": true,
+		"/nimi.runtime.v1.RuntimeDevelopmentService/EndLocalDevelopmentRun":           true,
+		"/nimi.runtime.v1.RuntimeDevelopmentService/ConnectLocalDevelopmentWebPeer":   true,
+		"/nimi.runtime.v1.RuntimeDevelopmentService/DisconnectLocalDevelopmentWebPeers": true,
+
+		// RuntimeExternalAgentService
+		"/nimi.runtime.v1.RuntimeExternalAgentService/IssueExternalAgentToken":  true,
+		"/nimi.runtime.v1.RuntimeExternalAgentService/RevokeExternalAgentToken": true,
+
+		// RuntimeExternalExecutorService
+		"/nimi.runtime.v1.RuntimeExternalExecutorService/CreateExternalExecutor":  true,
+		"/nimi.runtime.v1.RuntimeExternalExecutorService/UpdateExternalExecutor":  true,
+		"/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalExecutor":  true,
+		"/nimi.runtime.v1.RuntimeExternalExecutorService/TestExternalExecutor":    true,
+		"/nimi.runtime.v1.RuntimeExternalExecutorService/DiscoverExternalTargets": true,
+		"/nimi.runtime.v1.RuntimeExternalExecutorService/SaveExternalTarget":      true,
+		"/nimi.runtime.v1.RuntimeExternalExecutorService/DeleteExternalTarget":    true,
+
+		// RuntimeIntegrationService
+		"/nimi.runtime.v1.RuntimeIntegrationService/InvokeIntegrationCall":            true,
+		"/nimi.runtime.v1.RuntimeIntegrationService/CancelIntegrationCall":            true,
+		"/nimi.runtime.v1.RuntimeIntegrationService/RegisterIntegrationProvider":      true,
+		"/nimi.runtime.v1.RuntimeIntegrationService/UnregisterIntegrationProvider":    true,
+		"/nimi.runtime.v1.RuntimeIntegrationService/PollIntegrationProvider":          true,
+		"/nimi.runtime.v1.RuntimeIntegrationService/CompleteIntegrationProvider":      true,
+		"/nimi.runtime.v1.RuntimeIntegrationService/PutIntegrationConnection":         true,
+		"/nimi.runtime.v1.RuntimeIntegrationService/RemoveIntegrationConnection":      true,
+		"/nimi.runtime.v1.RuntimeIntegrationService/SetIntegrationPermission":         true,
+		"/nimi.runtime.v1.RuntimeIntegrationService/StartIntegrationConnectionSetup":  true,
+		"/nimi.runtime.v1.RuntimeIntegrationService/SubmitIntegrationConnectionSetup": true,
+		"/nimi.runtime.v1.RuntimeIntegrationService/CancelIntegrationConnectionSetup": true,
+
+		// RuntimeLocalService
+		"/nimi.runtime.v1.RuntimeLocalService/PrepareLoadout":                        true,
+		"/nimi.runtime.v1.RuntimeLocalService/CommitLoadout":                         true,
+		"/nimi.runtime.v1.RuntimeLocalService/UpdateLoadout":                         true,
+		"/nimi.runtime.v1.RuntimeLocalService/SelectLoadout":                         true,
+		"/nimi.runtime.v1.RuntimeLocalService/DeleteLoadout":                         true,
+		"/nimi.runtime.v1.RuntimeLocalService/ImportModelAsset":                      true,
+		"/nimi.runtime.v1.RuntimeLocalService/RemoveModelAsset":                      true,
+		"/nimi.runtime.v1.RuntimeLocalService/InstallModelFromPlan":                  true,
+		"/nimi.runtime.v1.RuntimeLocalService/PauseLocalTransfer":                    true,
+		"/nimi.runtime.v1.RuntimeLocalService/ResumeLocalTransfer":                   true,
+		"/nimi.runtime.v1.RuntimeLocalService/CancelLocalTransfer":                   true,
+		"/nimi.runtime.v1.RuntimeLocalService/ApplyLocalEnvironmentPlan":             true,
+		"/nimi.runtime.v1.RuntimeLocalService/ResolveLocalEnvironmentActivationGate": true,
+		"/nimi.runtime.v1.RuntimeLocalService/StartLocalEnvironmentDependencyJob":    true,
+		"/nimi.runtime.v1.RuntimeLocalService/CancelLocalEnvironmentDependencyJob":   true,
+		"/nimi.runtime.v1.RuntimeLocalService/RetryLocalEnvironmentDependencyJob":    true,
+		"/nimi.runtime.v1.RuntimeLocalService/RepairLocalEnvironmentDependency":      true,
+		"/nimi.runtime.v1.RuntimeLocalService/EnsureProductControlRecordCreated":     true,
+		"/nimi.runtime.v1.RuntimeLocalService/SelectProductControlDataRoot":          true,
+		"/nimi.runtime.v1.RuntimeLocalService/InitializeProductControlRootActivation": true,
+		"/nimi.runtime.v1.RuntimeLocalService/ReplaceProductControlDataRoot":         true,
+		"/nimi.runtime.v1.RuntimeLocalService/StartProductControlCheckSync":          true,
+		"/nimi.runtime.v1.RuntimeLocalService/AdmitProductControlReadyForUse":        true,
+		"/nimi.runtime.v1.RuntimeLocalService/AppendInferenceAudit":                  true,
+		"/nimi.runtime.v1.RuntimeLocalService/AppendRuntimeAudit":                    true,
+		"/nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile":               true,
+
+		// RuntimeRealmRealtimeService (mutations NOT in isWriteMethod!)
+		"/nimi.runtime.v1.RuntimeRealmRealtimeService/OpenRealmRealtimeChannel":       true,
+		"/nimi.runtime.v1.RuntimeRealmRealtimeService/AckRealmRealtimeEvents":         true,
+		"/nimi.runtime.v1.RuntimeRealmRealtimeService/CloseRealmRealtimeSubscription": true,
+		"/nimi.runtime.v1.RuntimeRealmRealtimeService/CloseRealmRealtimeChannel":      true,
+
+		// RuntimeRemoteAccessService
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/DisconnectRemoteConnection": true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteAccessEnabled":     true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/ConfirmRemoteSource":        true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/RejectRemoteSource":         true,
+		"/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteSourcePaused":      true,
+
+		// RuntimeServiceControlService
+		"/nimi.runtime.v1.RuntimeServiceControlService/RequestRuntimeRestart": true,
+		"/nimi.runtime.v1.RuntimeServiceControlService/RequestRuntimeStop":    true,
+	}
+
+	// 1. Every entry in ordinaryAuditUnaryReads / ordinaryAuditStreamReads / sensitiveAuditReads
+	// must be a real registered method and obey disjointness + fail-closed invariants.
 	for method := range ordinaryAuditUnaryReads {
 		if !registeredUnary[method] {
-			t.Errorf("allowlisted lightweight unary method %q is not a registered unary RPC on g", method)
+			t.Errorf("ordinaryAuditUnaryReads entry %q is not a registered unary RPC", method)
 		}
 		if isWriteMethod(method) {
-			t.Errorf("allowlisted lightweight unary method %q must not be a write method", method)
+			t.Errorf("ordinaryAuditUnaryReads entry %q must not be a write method", method)
 		}
-		if _, required := protectedCapabilityForUnary(method, nil); required {
-			t.Errorf("allowlisted lightweight unary method %q must not require a protected capability", method)
+		if _, sensitive := sensitiveAuditReads[method]; sensitive {
+			t.Errorf("ordinaryAuditUnaryReads entry %q overlaps sensitiveAuditReads", method)
+		}
+		if expectedDurableMutations[method] {
+			t.Errorf("ordinaryAuditUnaryReads entry %q overlaps expectedDurableMutations", method)
 		}
 		if requiresDurableAudit(method, true, ordinaryAuditUnaryReads) {
 			t.Errorf("ordinary unary read %q requires durable audit on success", method)
@@ -122,18 +380,18 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 			t.Errorf("ordinary unary read %q must retain durable failure attribution", method)
 		}
 	}
-
-	// Every allowlisted lightweight stream read must exist on g as a stream, must
-	// never be a write or protected-capability method, and must fail closed on error.
 	for method := range ordinaryAuditStreamReads {
 		if !registeredStream[method] {
-			t.Errorf("allowlisted lightweight stream method %q is not a registered stream RPC on g", method)
+			t.Errorf("ordinaryAuditStreamReads entry %q is not a registered stream RPC", method)
 		}
 		if isWriteMethod(method) {
-			t.Errorf("allowlisted lightweight stream method %q must not be a write method", method)
+			t.Errorf("ordinaryAuditStreamReads entry %q must not be a write method", method)
 		}
-		if _, required := protectedCapabilityForStream(method, nil); required {
-			t.Errorf("allowlisted lightweight stream method %q must not require a protected capability", method)
+		if _, sensitive := sensitiveAuditReads[method]; sensitive {
+			t.Errorf("ordinaryAuditStreamReads entry %q overlaps sensitiveAuditReads", method)
+		}
+		if expectedDurableMutations[method] {
+			t.Errorf("ordinaryAuditStreamReads entry %q overlaps expectedDurableMutations", method)
 		}
 		if requiresDurableAudit(method, true, ordinaryAuditStreamReads) {
 			t.Errorf("ordinary stream read %q requires durable audit on success", method)
@@ -142,91 +400,94 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 			t.Errorf("ordinary stream read %q must retain durable failure attribution", method)
 		}
 	}
-
-	// Sensitive reads, auth/credential actions, billing/AI execution, business
-	// mutations, and unclassified methods MUST stay durably audited even on success.
-	mustStayDurableUnary := []string{
-		// Private audit & usage/cloud history reads
-		"/nimi.runtime.v1.RuntimeAuditService/ListAuditEvents",
-		"/nimi.runtime.v1.RuntimeAuditService/ListDesktopAuditEvents",
-		"/nimi.runtime.v1.RuntimeAuditService/ListUsageStats",
-		"/nimi.runtime.v1.RuntimeAuditService/GetDesktopAIActivitySnapshot",
-		"/nimi.runtime.v1.RuntimeAuditService/GetDesktopAIUsageSummary",
-		"/nimi.runtime.v1.RuntimeAuditService/ListDesktopAICloudHistory",
-		"/nimi.runtime.v1.RuntimeLocalService/ListLocalAudits",
-		// Connector / credential / account-scoped catalog reads & writes
-		"/nimi.runtime.v1.RuntimeConnectorService/GetConnector",
-		"/nimi.runtime.v1.RuntimeConnectorService/ListConnectors",
-		"/nimi.runtime.v1.RuntimeConnectorService/ListConnectorModels",
-		"/nimi.runtime.v1.RuntimeConnectorService/ListModelCatalogProviders",
-		"/nimi.runtime.v1.RuntimeConnectorService/ListCatalogProviderModels",
-		"/nimi.runtime.v1.RuntimeConnectorService/GetCatalogModelDetail",
-		"/nimi.runtime.v1.RuntimeConnectorService/CreateConnector",
-		"/nimi.runtime.v1.RuntimeConnectorService/UpdateConnector",
-		"/nimi.runtime.v1.RuntimeConnectorService/DeleteConnector",
-		"/nimi.runtime.v1.RuntimeConnectorService/TestConnector",
-		// Account / auth / session / token / remote-access / lifecycle security
-		"/nimi.runtime.v1.RuntimeAccountService/GetAccountSessionStatus",
-		"/nimi.runtime.v1.RuntimeAccountService/GetPrimaryRuntimeState",
-		"/nimi.runtime.v1.RuntimeAccountService/BeginLogin",
-		"/nimi.runtime.v1.RuntimeAccountService/Logout",
-		"/nimi.runtime.v1.RuntimeAuthService/OpenDesktopSession",
-		"/nimi.runtime.v1.RuntimeAuthService/OpenExternalPrincipalSession",
-		"/nimi.runtime.v1.RuntimeAuthService/RegisterExternalPrincipal",
-		"/nimi.runtime.v1.RuntimeAuthService/RevokeExternalPrincipalSession",
-		"/nimi.runtime.v1.RuntimeExternalAgentService/GetExternalAgentGatewayStatus",
-		"/nimi.runtime.v1.RuntimeExternalAgentService/ListExternalAgentTokens",
-		"/nimi.runtime.v1.RuntimeRemoteAccessService/GetRemoteAccessState",
-		"/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteAccessEnabled",
-		"/nimi.runtime.v1.RuntimeServiceControlService/GetRuntimeServiceState",
-		"/nimi.runtime.v1.RuntimeServiceControlService/RequestRuntimeRestart",
-		// App / Agent / AI execution / billing / config / mutations
-		"/nimi.runtime.v1.RuntimeAppService/GetAppStorage",
-		"/nimi.runtime.v1.RuntimeAppService/SendAppMessage",
-		"/nimi.runtime.v1.RuntimeAgentService/GetAgentState",
-		"/nimi.runtime.v1.RuntimeAgentService/ListDelegatedApprovalRequests",
-		"/nimi.runtime.v1.RuntimeAgentService/ListDelegatedDiagnostics",
-		"/nimi.runtime.v1.RuntimeAgentService/ListDelegatedProviderProfiles",
-		"/nimi.runtime.v1.RuntimeAiService/ExecuteScenario",
-		"/nimi.runtime.v1.RuntimeAiService/SubmitScenarioJob",
-		"/nimi.runtime.v1.RuntimeAiService/GetAppAIConfig",
-		"/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig",
-		"/nimi.runtime.v1.RuntimeAiService/ListPresetVoices",
-		"/nimi.runtime.v1.RuntimeLocalService/GetProductControlRecord",
-		"/nimi.runtime.v1.RuntimeLocalService/GetProductControlSelectedDataRoot",
-		"/nimi.runtime.v1.RuntimeLocalService/GetProductControlCheckSync",
-		"/nimi.runtime.v1.RuntimeLocalService/ResolveLocalEnvironmentPlan",
-		"/nimi.runtime.v1.RuntimeLocalService/ResolveModelInstallPlan",
-		"/nimi.runtime.v1.RuntimeLocalService/InstallModelFromPlan",
-		"/nimi.runtime.v1.RuntimeLocalService/CommitLoadout",
-		"/nimi.runtime.v1.RuntimeLocalService/AppendInferenceAudit",
-		"/nimi.runtime.v1.RuntimeLocalService/AppendRuntimeAudit",
-		// Unclassified / unknown methods (fail-closed default)
-		"",
-		"/nimi.runtime.v1.RuntimeFutureService/ReadSomethingNew",
-		"/nimi.runtime.v1.RuntimeLocalService/UnclassifiedRead",
+	for method := range sensitiveAuditReads {
+		isUnary := registeredUnary[method]
+		isStream := registeredStream[method]
+		if !isUnary && !isStream {
+			t.Errorf("sensitiveAuditReads entry %q is not a registered RPC", method)
+		}
+		if expectedDurableMutations[method] {
+			t.Errorf("sensitiveAuditReads entry %q overlaps expectedDurableMutations", method)
+		}
+		// Defense-in-depth: even if passed in an ordinaryReads map, sensitiveAuditReads wins.
+		if !requiresDurableAudit(method, true, map[string]struct{}{method: {}}) {
+			t.Errorf("sensitive read %q failed defense-in-depth override", method)
+		}
+		if isUnary && (!requiresDurableAudit(method, true, ordinaryAuditUnaryReads) || !requiresDurableAudit(method, false, ordinaryAuditUnaryReads)) {
+			t.Errorf("sensitive unary read %q must audit on both success and failure", method)
+		}
+		if isStream && (!requiresDurableAudit(method, true, ordinaryAuditStreamReads) || !requiresDurableAudit(method, false, ordinaryAuditStreamReads)) {
+			t.Errorf("sensitive stream read %q must audit on both success and failure", method)
+		}
 	}
-	for _, method := range mustStayDurableUnary {
-		if !requiresDurableAudit(method, true, ordinaryAuditUnaryReads) {
-			t.Errorf("unary method %q must stay durably audited on success", method)
+	for method := range expectedDurableMutations {
+		if !registeredUnary[method] && !registeredStream[method] {
+			t.Errorf("expectedDurableMutations entry %q is not a registered RPC", method)
 		}
 	}
 
-	mustStayDurableStream := []string{
-		"/nimi.runtime.v1.RuntimeAuditService/ExportAuditEvents",
-		"/nimi.runtime.v1.RuntimeAuditService/SubscribeDesktopAIActivity",
-		"/nimi.runtime.v1.RuntimeAiService/StreamScenario",
-		"/nimi.runtime.v1.RuntimeAiService/SubscribeScenarioJobEvents",
-		"/nimi.runtime.v1.RuntimeAiService/UploadArtifact",
-		"/nimi.runtime.v1.RuntimeAccountService/SubscribeAccountSessionEvents",
-		"/nimi.runtime.v1.RuntimeAppService/SubscribeAppMessages",
-		"/nimi.runtime.v1.RuntimeLocalService/ImportSelectedModelFile",
-		"",
-		"/nimi.runtime.v1.RuntimeFutureService/WatchUnclassified",
+	// 2. Exhaustive partition check over EVERY registered gRPC method from GetServiceInfo():
+	// every registered method MUST belong to exactly one class (ordinary read, sensitive read,
+	// or mutation/execution), and ZERO mutations may ever skip durable audit.
+	checkRegistered := func(method string, ordinaryMap map[string]struct{}, kind string) {
+		_, isOrdinary := ordinaryMap[method]
+		_, isSensitive := sensitiveAuditReads[method]
+		isMutation := expectedDurableMutations[method]
+		classes := 0
+		if isOrdinary {
+			classes++
+		}
+		if isSensitive {
+			classes++
+		}
+		if isMutation {
+			classes++
+		}
+		if classes != 1 {
+			t.Errorf("registered %s method %q has %d audit classifications (ordinary=%v sensitive=%v mutation=%v); every registered RPC must be classified in exactly one bucket",
+				kind, method, classes, isOrdinary, isSensitive, isMutation)
+			return
+		}
+		if isOrdinary {
+			if requiresDurableAudit(method, true, ordinaryMap) {
+				t.Errorf("classified ordinary %s read %q unexpectedly audited on success", kind, method)
+			}
+			if !requiresDurableAudit(method, false, ordinaryMap) {
+				t.Errorf("classified ordinary %s read %q skipped audit on failure", kind, method)
+			}
+			return
+		}
+		if !requiresDurableAudit(method, true, ordinaryMap) {
+			t.Errorf("durable %s method %q (sensitive=%v mutation=%v) skipped audit on success", kind, method, isSensitive, isMutation)
+		}
+		if !requiresDurableAudit(method, false, ordinaryMap) {
+			t.Errorf("durable %s method %q (sensitive=%v mutation=%v) skipped audit on failure", kind, method, isSensitive, isMutation)
+		}
 	}
-	for _, method := range mustStayDurableStream {
-		if !requiresDurableAudit(method, true, ordinaryAuditStreamReads) {
-			t.Errorf("stream method %q must stay durably audited on success", method)
+	for method := range registeredUnary {
+		checkRegistered(method, ordinaryAuditUnaryReads, "unary")
+	}
+	for method := range registeredStream {
+		checkRegistered(method, ordinaryAuditStreamReads, "stream")
+	}
+
+	// 3. Verify unknown/future methods — even with read-like prefixes — ALWAYS fail closed (true).
+	unknownMethods := []string{
+		"",
+		"/nimi.runtime.v1.RuntimeFutureService/GetUnclassified",
+		"/nimi.runtime.v1.RuntimeFutureService/ListUnclassified",
+		"/nimi.runtime.v1.RuntimeFutureService/ReadSomethingNew",
+		"/nimi.runtime.v1.RuntimeFutureService/HeartbeatFuture",
+		"/nimi.runtime.v1.RuntimeFutureService/WatchUnclassified",
+		"/nimi.runtime.v1.RuntimeFutureService/SubscribeUnclassified",
+		"/nimi.runtime.v1.RuntimeLocalService/UnclassifiedRead",
+	}
+	for _, method := range unknownMethods {
+		if !requiresDurableAudit(method, true, ordinaryAuditUnaryReads) || !requiresDurableAudit(method, false, ordinaryAuditUnaryReads) {
+			t.Errorf("unknown unary method %q must fail closed to durable audit", method)
+		}
+		if !requiresDurableAudit(method, true, ordinaryAuditStreamReads) || !requiresDurableAudit(method, false, ordinaryAuditStreamReads) {
+			t.Errorf("unknown stream method %q must fail closed to durable audit", method)
 		}
 	}
 }
@@ -264,6 +525,24 @@ func TestUnaryAuditInterceptorLightweightReadSkipsSQLiteAndAuditsFailures(t *tes
 			req:    &runtimev1.ListModelAssetsRequest{},
 			resp:   &runtimev1.ListModelAssetsResponse{},
 			calls:  1,
+		},
+		{
+			method: "/nimi.runtime.v1.AgentSessionService/HeartbeatBodyCarrier",
+			req:    &runtimev1.HeartbeatBodyCarrierRequest{},
+			resp:   &runtimev1.HeartbeatBodyCarrierResponse{},
+			calls:  2,
+		},
+		{
+			method: "/nimi.runtime.v1.RuntimeAiService/ListPresetVoices",
+			req:    &runtimev1.ListPresetVoicesRequest{},
+			resp:   &runtimev1.ListPresetVoicesResponse{},
+			calls:  2,
+		},
+		{
+			method: "/nimi.runtime.v1.RuntimeAgentService/GetAgentState",
+			req:    &runtimev1.GetAgentStateRequest{},
+			resp:   &runtimev1.GetAgentStateResponse{},
+			calls:  2,
 		},
 	}
 
@@ -358,6 +637,8 @@ func TestStreamAuditInterceptorLightweightReadSkipsSQLiteAndAuditsFailures(t *te
 		"/grpc.health.v1.Health/Watch",
 		"/nimi.runtime.v1.RuntimeAuditService/SubscribeRuntimeHealthEvents",
 		"/nimi.runtime.v1.RuntimeLocalService/WatchLocalTransfers",
+		"/nimi.runtime.v1.AgentSessionService/SubscribeBodyOutbox",
+		"/nimi.runtime.v1.RuntimeAuditService/SubscribeDesktopAIActivity",
 	} {
 		err := interceptor(nil, &recordingServerStream{ctx: ctx}, &grpc.StreamServerInfo{
 			FullMethod:     method,

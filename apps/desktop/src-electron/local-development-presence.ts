@@ -118,6 +118,11 @@ class ElectronLocalDevelopmentPresencePublisher implements DesktopElectronLocalD
       startedAt: this.startedAt,
       lastHeartbeatAt: this.now().toISOString(),
     };
-    await writeOwnerPrivateAtomicJson(this.presencePath, descriptor, 'local-development-presence');
+    await writeOwnerPrivateAtomicJson(
+      this.presencePath,
+      descriptor,
+      'local-development-presence',
+      { durability: 'ephemeral-liveness' },
+    );
   }
 }
