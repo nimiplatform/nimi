@@ -1882,15 +1882,20 @@ export function createNimiElectronLocalAppHost(
     return host;
   };
   const proto = ElectronLocalAppHost.prototype as unknown as Record<string, unknown>;
+  const isHostMethod = (prop: string | symbol): prop is string =>
+    typeof prop === 'string' && prop !== 'constructor' && Object.hasOwn(proto, prop) && typeof proto[prop] === 'function';
   const proxy: NimiElectronLocalAppHost = new Proxy({} as NimiElectronLocalAppHost, {
-    get(_target, prop) {
-      if (typeof prop !== 'string' || prop === 'constructor' || typeof proto[prop] !== 'function') {
-        return undefined;
+    get(target, prop, receiver) {
+      if (!isHostMethod(prop)) {
+        return Reflect.get(target, prop, receiver);
       }
       return (...args: unknown[]) => {
-        const target = resolve() as unknown as Record<string, (...params: unknown[]) => unknown>;
-        return target[prop]!(...args);
+        const instance = resolve() as unknown as Record<string, (...params: unknown[]) => unknown>;
+        return instance[prop]!(...args);
       };
+    },
+    has(_target, prop) {
+      return isHostMethod(prop);
     },
   });
   return proxy;

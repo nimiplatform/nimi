@@ -20,7 +20,7 @@ models:
     source_ids: [opencv_palm_2023]
     install:
       repo: opencv/palm_detection_mediapipe
-      revision: 233e619dcea1759bf6de707b9b904fe30881ea55
+      revision: 233e619dcea1759bf6de707b9b904fe30881ea55 # pragma: allowlist secret -- public immutable model revision
       license: Apache-2.0
       install_kind: verified-hf-multi-file
       entry: palm_detection_mediapipe_2023feb.onnx
@@ -43,7 +43,7 @@ models:
     source_ids: [opencv_hand_2023]
     install:
       repo: opencv/handpose_estimation_mediapipe
-      revision: 4b2a0b446e5cf2f11fb6b2c7251091c035d2c1f7
+      revision: 4b2a0b446e5cf2f11fb6b2c7251091c035d2c1f7 # pragma: allowlist secret -- public immutable model revision
       license: Apache-2.0
       install_kind: verified-hf-multi-file
       entry: handpose_estimation_mediapipe_2023feb.onnx
@@ -66,7 +66,7 @@ models:
     source_ids: [deepbump_official]
     install:
       repo: HugoTini/DeepBump
-      revision: fad19ba87daed12b1d0410a57e74f3d79e82f78d
+      revision: fad19ba87daed12b1d0410a57e74f3d79e82f78d # pragma: allowlist secret -- public immutable model revision
       license: GPL-3.0
       install_kind: verified-github-commit-files
       entry: deepbump256.onnx

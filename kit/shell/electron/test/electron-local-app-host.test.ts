@@ -2,11 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { dispatchElectronLocalAppCommand } from '../src/main/local-app-commands.js';
 import {
+  createNimiElectronLocalAppHost,
   createNimiElectronLocalAppHostForBinding,
   primeNimiElectronLocalAppHost,
   resolveNimiElectronProtectedLocalBindingPackage,
   startNimiElectronLocalAppHostMaintenance,
 } from '../src/main/local-app-host.js';
+import * as protectedLocalBindingLoader from '../src/main/protected-local-binding-loader.js';
 
 describe('Electron protected local-app host', () => {
   it('retires an idle account view before another request and cancels the wait when the Host closes', async () => {
@@ -2243,4 +2245,31 @@ it.each(['life','contact'])('preserves %s origins across snapshot and terminal e
  const host=createNimiElectronLocalAppHostForBinding(candidate);
  await expect(host.conversationSnapshot({agentHandle:'agent_ref_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',conversationAnchorId:'anchor-1'})).resolves.toMatchObject({turns:[turn]});
  await expect(host.conversationStreamNext({streamId:'stream-1'})).resolves.toMatchObject({event:{type:'turn-failed'}});
+});
+
+it('keeps createNimiElectronLocalAppHost lazy across Object.prototype access and supports in checks', async () => {
+  const loadSpy = vi.spyOn(protectedLocalBindingLoader, 'loadNimiElectronProtectedLocalPackage').mockImplementation(() => {
+    throw new Error('protected-carrier-required');
+  });
+  try {
+    const host = createNimiElectronLocalAppHost();
+    expect(String(host)).toBe('[object Object]');
+    expect(host.valueOf()).toBe(host);
+    expect(Object.prototype.hasOwnProperty.call(host, 'sessionStatus')).toBe(false);
+    expect((host as unknown as { hasOwnProperty(prop: string): boolean }).hasOwnProperty('sessionStatus')).toBe(false);
+    expect('sessionStatus' in host).toBe(true);
+    expect('toString' in host).toBe(false);
+    expect('constructor' in host).toBe(false);
+    expect('nonExistentMethod' in host).toBe(false);
+    expect(typeof host.sessionStatus).toBe('function');
+    expect(await Promise.resolve(host)).toBe(host);
+    expect(loadSpy).not.toHaveBeenCalled();
+
+    expect(() => host.sessionStatus()).toThrow(expect.objectContaining({ reasonCode: 'protected-carrier-required' }));
+    if ((process.platform === 'darwin' && process.arch === 'arm64') || (process.platform === 'win32' && process.arch === 'x64')) {
+      expect(loadSpy).toHaveBeenCalledTimes(1);
+    }
+  } finally {
+    loadSpy.mockRestore();
+  }
 });

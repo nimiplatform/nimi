@@ -43,6 +43,7 @@ import {
 
 // Contract bounds mirrored from the Runtime App activity owner.
 const MAX_KEY_BYTES = 256;
+const MAX_OBJECT_REF_BYTES = 256;
 const MAX_TITLE_BYTES = 512;
 const MAX_SUMMARY_BYTES = 4096;
 const MAX_DATA_JSON_BYTES = 32 * 1024;
@@ -308,14 +309,14 @@ export function validateNimiAppActivityShellPutInput(value: unknown): JsonObject
     return resolved;
   };
   return {
-    key: canonicalShellText(record.key, 'key', 128),
+    key: canonicalShellText(record.key, 'key', MAX_KEY_BYTES),
     revision: positiveRevision(record.revision, 'revision'),
     kind: record.kind,
     todoState: nullableShellText(record.todoState, 'todoState', 16),
     attention: record.attention,
     title: requiredShellText(record.title, 'title', 4096),
     summary: nullableShellText(record.summary, 'summary', 4096),
-    objectRef: nullableShellText(record.objectRef, 'objectRef', 128),
+    objectRef: nullableShellText(record.objectRef, 'objectRef', MAX_OBJECT_REF_BYTES),
     type: canonicalShellText(record.type, 'type', 128),
     dataJson: nullableShellText(record.dataJson, 'dataJson', MAX_DATA_JSON_BYTES),
     occurredAt: canonicalShellText(record.occurredAt, 'occurredAt', 64),

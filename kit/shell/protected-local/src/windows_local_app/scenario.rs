@@ -767,7 +767,7 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
                     if end_frame <= start_frame || end_frame > 57_600_000 { return Err(invalid_payload()); }
                     Ok(crate::generated::AudioFrameRange { start_frame, end_frame })
                 }).transpose()?;
-                (required_text_field(&object, "mimeType", 128)?, None, Some(MusicAudioInput { artifact_id, range }))
+                (bounded_token_field(&object, "mimeType", 128)?, None, Some(MusicAudioInput { artifact_id, range }))
             } else {
                 let mut audio_input = Map::new();
                 audio_input.insert("type".into(), JsonValue::String("speech-transcribe".into()));
@@ -799,7 +799,7 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
                     if end_frame <= start_frame || end_frame > 9_007_199_254_740_991 { return Err(invalid_payload()); }
                     Ok(crate::generated::AudioFrameRange { start_frame, end_frame })
                 }).transpose()?;
-                (required_text_field(&object, "mimeType", 128)?, None, Some(MusicAudioInput { artifact_id, range }))
+                (bounded_token_field(&object, "mimeType", 128)?, None, Some(MusicAudioInput { artifact_id, range }))
             } else {
                 let mut input = Map::new();
                 input.insert("type".into(), JsonValue::String("speech-transcribe".into()));
@@ -843,7 +843,7 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
                 };
                 Some(WorldGenerateOwnedImageInput { artifact_id, projection: projection as i32 })
             } else { None };
-            let prompt = optional_text_field(&object, "prompt", MAX_PROMPT_BYTES)?;
+            let prompt = optional_present_text_field(&object, "prompt", MAX_PROMPT_BYTES)?;
             if image.is_none() && prompt.trim().is_empty() { return Err(invalid_payload()); }
             Ok(JobSpec::WorldGenerate(LocalAppWorldGenerateJobSpec {
                 prompt, image,
@@ -2898,7 +2898,15 @@ mod tests {
         })).is_err());
         for projection in ["ordinary", "equirectangular-360"] {
             assert!(parse_job_spec(json!({"type":"world-generate","prompt":"","displayName":"","image":{"artifactId":"owned-image","projection":projection}})).is_ok());
+            let omitted_prompt = parse_job_spec(json!({
+                "type": "world-generate",
+                "displayName": "From Image",
+                "image": {"artifactId": "owned-image", "projection": projection}
+            }))
+            .expect("image-conditioned world-generate allows omitted prompt");
+            assert!(matches!(omitted_prompt, JobSpec::WorldGenerate(spec) if spec.prompt.is_empty() && spec.image.is_some()));
         }
+        assert!(parse_job_spec(json!({"type": "world-generate", "displayName": "No Input"})).is_err());
         for image in [json!({"artifactId":"owned-image"}), json!({"artifactId":"owned-image","projection":"auto"}), json!({"artifactId":"owned-image","projection":"ordinary","uri":"https://example.invalid/input.png"}), json!({"mediaAssetId":"provider-id","projection":"ordinary"})] {
             assert!(parse_job_spec(json!({"type":"world-generate","prompt":"","displayName":"","image":image})).is_err());
         }
@@ -3300,6 +3308,12 @@ mod transcription_tests {
     fn separation_input_and_pair_keep_only_their_admitted_shape() {
         let input = json!({"type": "audio-separate", "mimeType": "audio/wav", "audioSource": {"type": "bytes", "bytes": "AQID"}});
         assert!(matches!(parse_job_spec(input.clone()).unwrap(), JobSpec::AudioSeparate(_)));
+        assert!(matches!(
+            parse_job_spec(json!({"type": "audio-separate", "mimeType": "", "sourceAudio": {"artifactId": "owned-audio"}})).unwrap(),
+            JobSpec::AudioSeparate(spec) if spec.mime_type.is_empty() && spec.source_audio.is_some()
+        ));
+        assert!(parse_job_spec(json!({"type": "audio-separate", "mimeType": " audio/wav ", "sourceAudio": {"artifactId": "owned-audio"}})).is_err());
+        assert!(parse_job_spec(json!({"type": "audio-separate", "mimeType": "", "audioSource": {"type": "bytes", "bytes": "AQID"}})).is_err());
         let mut invalid_input = input;
         invalid_input["provider"] = json!("private-provider");
         assert!(parse_job_spec(invalid_input).is_err());
@@ -3317,6 +3331,12 @@ mod transcription_tests {
     fn speaker_representation_preserves_space_and_rejects_nonterminal_or_invalid_output() {
         let input = json!({"type":"audio-speaker-embed", "mimeType":"audio/wav", "audioSource":{"type":"bytes", "bytes":"AQID"}});
         assert!(matches!(parse_job_spec(input.clone()).unwrap(), JobSpec::AudioSpeakerEmbed(_)));
+        assert!(matches!(
+            parse_job_spec(json!({"type": "audio-speaker-embed", "mimeType": "", "sourceAudio": {"artifactId": "owned-audio"}})).unwrap(),
+            JobSpec::AudioSpeakerEmbed(spec) if spec.mime_type.is_empty() && spec.source_audio.is_some()
+        ));
+        assert!(parse_job_spec(json!({"type": "audio-speaker-embed", "mimeType": " audio/wav ", "sourceAudio": {"artifactId": "owned-audio"}})).is_err());
+        assert!(parse_job_spec(json!({"type": "audio-speaker-embed", "mimeType": "", "audioSource": {"type": "bytes", "bytes": "AQID"}})).is_err());
         let mut forbidden = input; forbidden["model"] = json!("private");
         assert!(parse_job_spec(forbidden).is_err());
         let mut job = LocalAppScenarioJob {

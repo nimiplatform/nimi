@@ -4,6 +4,8 @@ import test from 'node:test';
 import {
   createNimiLocalAppActivityClient,
   runNimiLocalAppActivityOpen,
+  validateNimiAppActivityPutInput,
+  validateNimiAppActivityShellPutInput,
   type NimiAppActivityRecord,
   type NimiLocalAppActivityShell,
 } from './local-app-runtime-platform-activity.js';
@@ -141,6 +143,46 @@ test('activity client validates publication input and keeps publisher data as pr
     key: 'k', revision: 1, kind: 'activity', attention: true, title: 't', type: 'com.example.a.v1', occurredAt: new Date(),
     accountId: 'x',
   } as never), /unsupported fields/u);
+});
+
+test('activity shell put validator admits up to 256-byte key and objectRef and rejects values over 256 bytes', () => {
+  for (const length of [200, 256]) {
+    const key = 'k'.repeat(length);
+    const objectRef = 'o'.repeat(length);
+    const shellPayload = validateNimiAppActivityPutInput({
+      key,
+      revision: 1,
+      kind: 'todo',
+      todoState: 'open',
+      attention: true,
+      title: 'Review long identifiers',
+      objectRef,
+      type: 'com.example.studio.review-requested.v1',
+      occurredAt: '2026-09-20T09:00:00.000Z',
+    });
+    const validated = validateNimiAppActivityShellPutInput(shellPayload);
+    assert.equal(validated.key, key);
+    assert.equal(validated.objectRef, objectRef);
+  }
+  const basePayload = validateNimiAppActivityPutInput({
+    key: 'k'.repeat(200),
+    revision: 1,
+    kind: 'todo',
+    todoState: 'open',
+    attention: true,
+    title: 'Review long identifiers',
+    objectRef: 'o'.repeat(200),
+    type: 'com.example.studio.review-requested.v1',
+    occurredAt: '2026-09-20T09:00:00.000Z',
+  });
+  assert.throws(
+    () => validateNimiAppActivityShellPutInput({ ...basePayload, key: 'k'.repeat(257) }),
+    { reasonCode: 'SDK_LOCAL_APP_INPUT_INVALID', message: /key/u },
+  );
+  assert.throws(
+    () => validateNimiAppActivityShellPutInput({ ...basePayload, objectRef: 'o'.repeat(257) }),
+    { reasonCode: 'SDK_LOCAL_APP_INPUT_INVALID', message: /objectRef/u },
+  );
 });
 
 test('activity client rejects carrier projections that leak authority outside publisher data', async () => {

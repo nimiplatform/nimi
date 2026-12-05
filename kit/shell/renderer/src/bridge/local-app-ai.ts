@@ -432,9 +432,14 @@ function parseScenarioExecute(
   if (spec.type !== 'text-decide' && spec.type !== 'text-generate') {
     validateProjectionValue(record, command);
   }
+  const rerankItems = Array.isArray(spec.documents)
+    ? spec.documents
+    : Array.isArray(spec.imageArtifactIds)
+      ? spec.imageArtifactIds
+      : undefined;
   const projected = projectNimiLocalAppScenarioExecuteResult(record, {
     ...(spec.type === 'text-decide' ? { decide: spec as unknown as NimiLocalAppTextDecideShellSpec } : {}),
-    ...(spec.type === 'text-rerank' && Array.isArray(spec.documents) ? { rerankCount: spec.documents.length } : {}),
+    ...(spec.type === 'text-rerank' && rerankItems ? { rerankCount: rerankItems.length } : {}),
   });
   if (projected.output.type !== spec.type) {
     throw new Error(`${command}: execute output type does not match the submitted spec`);

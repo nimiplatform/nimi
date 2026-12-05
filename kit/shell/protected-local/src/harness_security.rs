@@ -2866,7 +2866,7 @@ mod job_streaming_and_lifecycle_tests {
             executable: "/bin/sh".to_string(),
             args: vec![
                 "-c".to_string(),
-                "i=0; while [ $i -lt 400 ]; do printf '0123456789abcdef0123456789abcdef'; i=$((i+1)); done; printf 'END_MARKER'"
+                "i=0; while [ $i -lt 400 ]; do printf '0123456789abcdef0123456789abcdef'; i=$((i+1)); done; printf 'END_MARKER'" // pragma: allowlist secret
                     .to_string(),
             ],
             working_directory: workspace.to_string_lossy().into_owned(),
@@ -2891,7 +2891,7 @@ mod job_streaming_and_lifecycle_tests {
             executable: "/bin/sh".to_string(),
             args: vec![
                 "-c".to_string(),
-                "i=0; while [ $i -lt 400 ]; do printf '0123456789abcdef0123456789abcdef'; i=$((i+1)); done; printf 'STREAM_END_MARKER'"
+                "i=0; while [ $i -lt 400 ]; do printf '0123456789abcdef0123456789abcdef'; i=$((i+1)); done; printf 'STREAM_END_MARKER'" // pragma: allowlist secret
                     .to_string(),
             ],
             working_directory: workspace.to_string_lossy().into_owned(),
@@ -2939,7 +2939,7 @@ mod job_streaming_and_lifecycle_tests {
             executable: "/bin/sh".to_string(),
             args: vec![
                 "-c".to_string(),
-                "i=0; while [ $i -lt 16000 ]; do printf '0123456789abcdef0123456789abcdef'; i=$((i+1)); done; printf 'ABANDONED_READER_TAIL'"
+                "i=0; while [ $i -lt 16000 ]; do printf '0123456789abcdef0123456789abcdef'; i=$((i+1)); done; printf 'ABANDONED_READER_TAIL'" // pragma: allowlist secret
                     .to_string(),
             ],
             working_directory: workspace.to_string_lossy().into_owned(),

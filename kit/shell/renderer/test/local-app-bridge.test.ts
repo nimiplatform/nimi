@@ -2203,3 +2203,27 @@ it('preserves uncertain restart outcomes through the real Host decoder without t
     await expect(surface.ai.scenarioJobs.get('original-job')).rejects.toMatchObject({ reasonCode: 'renderer-standard-shell-result-invalid' });
   }
 });
+
+it('enforces rerank result count for multimodal imageArtifactIds at the renderer bridge boundary', async () => {
+  let results: Array<{ index: number; relevanceScore: number }> = [
+    { index: 1, relevanceScore: 0.9 },
+    { index: 0, relevanceScore: 0.4 },
+  ];
+  (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
+    invoke: async () => ({
+      output: { type: 'text-rerank', results },
+      traceId: 'trace-rerank-images',
+    }),
+  };
+  const surface = createNimiLocalAppStandardShellSurface();
+  const spec = { type: 'text-rerank' as const, query: 'find cat', imageArtifactIds: ['art-1', 'art-2'] };
+  await expect(surface.ai.scenario.execute(spec)).resolves.toEqual({
+    output: { type: 'text-rerank', results },
+    traceId: 'trace-rerank-images',
+  });
+  results = [{ index: 0, relevanceScore: 0.9 }];
+  await expect(surface.ai.scenario.execute(spec)).rejects.toMatchObject({
+    reasonCode: 'renderer-standard-shell-result-invalid',
+    source: 'renderer',
+  });
+});

@@ -139,7 +139,7 @@ test('FT-13 & FT-14: Gates 1, 2, 4, 6, 7 — Real write/snapshot persistence/del
     await mkdir(join(workspace, 'services', 'api'), { recursive: true });
     await writeFile(join(workspace, 'services', 'api', '.env.local'), `GITHUB_TOKEN=${nestedSecret}\n`, 'utf8');
     await mkdir(join(workspace, 'unrelated', 'deep'), { recursive: true });
-    await writeFile(join(workspace, 'unrelated', 'deep', '.env'), 'OTHER_SECRET_TOKEN=sk_unrelated_deep_secret_12345678\n', 'utf8');
+    await writeFile(join(workspace, 'unrelated', 'deep', '.env'), 'OTHER_SECRET_TOKEN=sk_unrelated_deep_secret_12345678\n', 'utf8'); // pragma: allowlist secret
     await writeFile(join(workspace, 'hello.txt'), 'original-v1', 'utf8');
 
     // Bounded ancestry scan: workspace root alone reads root .env without crawling unrelated subdirs;
@@ -706,7 +706,7 @@ test(
       await mkdir(workspace, { recursive: true });
       await mkdir(dataRoot, { recursive: true });
 
-      const secret = 'sk_live_streaming_canary_9876543210abcdef';
+      const secret = 'sk_live_streaming_canary_9876543210abcdef'; // pragma: allowlist secret
       await writeFile(join(workspace, '.env'), `STREAM_API_SECRET=${secret}\n`, 'utf8');
 
       const env = new SecureWorkspaceExecutionEnv({
