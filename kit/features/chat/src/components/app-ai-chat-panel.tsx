@@ -18,6 +18,8 @@ export type AppAiChatPanelProps = {
   sendLabel?: string;
   streamingLabel?: string;
   cancelLabel?: string;
+  retryLabel?: string;
+  outcomeUncertainHint?: string;
   resetLabel?: string;
   /** Confirm before clearing non-empty conversation history. Defaults to `true`. */
   confirmReset?: boolean;
@@ -65,6 +67,8 @@ export function AppAiChatPanel({
   sendLabel = 'Send',
   streamingLabel = 'Streaming...',
   cancelLabel = 'Cancel',
+  retryLabel = 'Retry',
+  outcomeUncertainHint = 'Previous request outcome is unknown; retrying starts a new request and may incur charges.',
   resetLabel = 'Reset',
   confirmReset = true,
   resetConfirmTitle = 'Reset conversation?',
@@ -89,7 +93,17 @@ export function AppAiChatPanel({
 }: AppAiChatPanelProps) {
   const [input, setInput] = useState('');
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
-  const { messages, isStreaming, canCancel, sendPrompt, cancelCurrent, resetMessages } = session;
+  const {
+    messages,
+    isStreaming,
+    canCancel,
+    isOutcomeUncertain,
+    canManualRetry,
+    sendPrompt,
+    retryLastPrompt,
+    cancelCurrent,
+    resetMessages,
+  } = session;
   const resolvedMessagesClassName = messagesClassName ?? 'h-80';
 
   function executeReset() {
@@ -146,6 +160,14 @@ export function AppAiChatPanel({
               }
 
               const statusText = showMessageStatus ? formatMessageStatus(message) : null;
+              const isLatestFailedAssistant = index === messages.length - 1
+                && message.role === 'assistant'
+                && message.status === 'error';
+              const showManualRetry = isLatestFailedAssistant
+                && !isStreaming
+                && (message.canManualRetry ?? canManualRetry);
+              const showOutcomeUncertainHint = showManualRetry
+                && Boolean(message.isOutcomeUncertain ?? isOutcomeUncertain);
               return (
                 <div
                   key={message.id || index}
@@ -181,6 +203,24 @@ export function AppAiChatPanel({
                         )}
                       >
                         {statusText}
+                      </div>
+                    ) : null}
+                    {showManualRetry ? (
+                      <div className="mt-2 flex flex-wrap items-center gap-2 px-1">
+                        <Button
+                          tone="secondary"
+                          size="sm"
+                          onClick={() => {
+                            void retryLastPrompt();
+                          }}
+                        >
+                          {retryLabel}
+                        </Button>
+                        {showOutcomeUncertainHint ? (
+                          <span className="text-[length:var(--nimi-type-overline-size)] text-[color:var(--nimi-text-muted)]">
+                            {outcomeUncertainHint}
+                          </span>
+                        ) : null}
                       </div>
                     ) : null}
                   </div>

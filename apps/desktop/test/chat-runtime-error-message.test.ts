@@ -142,6 +142,8 @@ test('uncertain immediate cloud outcomes disclose unknown result and possible pr
     i18n.t,
   );
   assert.equal(fromInterruption.code, 'AI_PROVIDER_TIMEOUT');
+  assert.equal(fromInterruption.isOutcomeUncertain, true);
+  assert.equal(fromInterruption.canManualRetry, true);
   assert.match(fromInterruption.message, /outcome is unknown/i);
   assert.match(fromInterruption.message, /charges may already have accrued/i);
   assert.match(fromInterruption.message, /additional charges/i);
@@ -155,6 +157,8 @@ test('uncertain immediate cloud outcomes disclose unknown result and possible pr
     'Agent response failed',
     i18n.t,
   );
+  assert.equal(fromActionHint.isOutcomeUncertain, true);
+  assert.equal(fromActionHint.canManualRetry, true);
   assert.match(fromActionHint.message, /outcome is unknown/i);
   assert.match(fromActionHint.message, /charges may already have accrued/i);
   assert.match(fromActionHint.message, /additional charges/i);
@@ -170,6 +174,57 @@ test('uncertain immediate cloud outcomes disclose unknown result and possible pr
     i18n.t,
   );
   assert.equal(fromLocalPremature.code, 'SDK_AI_STREAM_TERMINAL_EVIDENCE_MISSING');
+  assert.equal(fromLocalPremature.isOutcomeUncertain, true);
+  assert.equal(fromLocalPremature.canManualRetry, true);
   assert.doesNotMatch(fromLocalPremature.message, /cloud|charges|bill/i);
   assert.match(fromLocalPremature.message, /do not assume local execution has already stopped/i);
+});
+
+test('uncertain cloud and local outcomes localize in zh without English fallback and classify manual retry', async () => {
+  await changeLocale('zh');
+  try {
+    const cloudZh = toChatUserFacingRuntimeError(
+      {
+        reasonCode: 'AI_PROVIDER_TIMEOUT',
+        message: 'request timed out',
+        interruption: { cause: 'unspecified', resubmitDisposition: 'outcome-uncertain' },
+      },
+      '请求失败',
+      i18n.t,
+    );
+    assert.equal(cloudZh.isOutcomeUncertain, true);
+    assert.equal(cloudZh.canManualRetry, true);
+    assert.match(cloudZh.message, /云端费用|额外费用/u);
+    assert.doesNotMatch(cloudZh.message, /Original request outcome|Confirm outcome/i);
+
+    const localZh = toChatUserFacingRuntimeError(
+      {
+        reasonCode: 'SDK_AI_STREAM_TERMINAL_EVIDENCE_MISSING',
+        actionHint: 'confirm_local_execution_before_new_request',
+        message: 'stream ended',
+        details: { route: 'local', outcomeStatus: 'unknown' },
+      },
+      '请求失败',
+      i18n.t,
+    );
+    assert.equal(localZh.isOutcomeUncertain, true);
+    assert.equal(localZh.canManualRetry, true);
+    assert.match(localZh.message, /本地请求|新任务/u);
+    assert.doesNotMatch(localZh.message, /Local request ended|云端|费用/i);
+
+    for (const reasonCode of [
+      'AI_INPUT_INVALID',
+      'AI_CONTENT_FILTER_BLOCKED',
+      'AI_PROVIDER_AUTH_FAILED',
+      'AI_MODEL_NOT_FOUND',
+      'AI_CONFIG_INVALID',
+      'AI_CONNECTOR_CREDENTIAL_MISSING',
+    ]) {
+      const deterministic = toChatUserFacingRuntimeError({ reasonCode, message: reasonCode }, '请求失败', i18n.t);
+      assert.equal(deterministic.canManualRetry, false, `expected ${reasonCode} to disallow manual retry`);
+      assert.equal(deterministic.isOutcomeUncertain, undefined);
+    }
+  } finally {
+    await changeLocale('en');
+  }
 });

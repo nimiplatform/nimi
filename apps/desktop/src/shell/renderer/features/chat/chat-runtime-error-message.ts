@@ -72,11 +72,46 @@ export function localAgentConfigurationFailure(reasonCode: string): boolean {
     .includes(reasonCode.trim().toUpperCase().replaceAll('-', '_'));
 }
 
+const DETERMINISTIC_NON_RETRYABLE_CHAT_REASONS = new Set<string>([
+  'AI_INPUT_INVALID',
+  'AI_CONTENT_FILTER_BLOCKED',
+  'AI_PROVIDER_AUTH_FAILED',
+  'AI_PROVIDER_ENDPOINT_FORBIDDEN',
+  'AI_MODEL_NOT_FOUND',
+  'AI_CONFIG_INVALID',
+  'AI_CONFIG_NOT_FOUND',
+  'AI_CONNECTOR_CREDENTIAL_MISSING',
+  'AI_CONNECTOR_DISABLED',
+  'AI_CONNECTOR_NOT_FOUND',
+  'AI_REMOTE_MODEL_CATALOG_STALE',
+  'CAPABILITY_CATALOG_MISMATCH',
+  'AI_LOCAL_CONFIGURATION_NOT_CONFIGURED',
+  'AI_TEXT_BEHAVIOR_UNSUPPORTED',
+  'AI_MODALITY_NOT_SUPPORTED',
+  'AI_MEDIA_OPTION_UNSUPPORTED',
+  'AI_ROUTE_UNSUPPORTED',
+  'APP_SCOPE_FORBIDDEN',
+  'AUTH_TOKEN_INVALID',
+  'AUTH_TOKEN_EXPIRED',
+  'SESSION_EXPIRED',
+]);
+
+function canManuallyRetryChatReason(normalizedReason: string | undefined): boolean {
+  if (!normalizedReason) {
+    return true;
+  }
+  return !DETERMINISTIC_NON_RETRYABLE_CHAT_REASONS.has(normalizedReason);
+}
+
 export type ChatUserFacingRuntimeError = {
   code: string;
   message: string;
   /** The signed-in ChatGPT plan reached its usage limit for Nimi. */
   chatGPTPlanUsageLimited?: true;
+  /** True when the previous request's upstream or local execution outcome is unknown. */
+  isOutcomeUncertain?: true;
+  /** True when explicit user-initiated manual retry is appropriate for this error. */
+  canManualRetry?: boolean;
 };
 
 // App carriers deliver the Runtime reason code but not its action hint, so a
@@ -114,6 +149,8 @@ export function toChatUserFacingRuntimeError(
         'Chat.localOutcomeUncertain',
         NIMI_LOCAL_OUTCOME_UNCERTAIN_NOTICE,
       ),
+      isOutcomeUncertain: true,
+      canManualRetry: true,
     };
   }
   if (interruption?.resubmitDisposition === 'outcome-uncertain' || actionHint === NIMI_OUTCOME_UNCERTAIN_ACTION_HINT) {
@@ -124,16 +161,26 @@ export function toChatUserFacingRuntimeError(
         'Chat.cloudOutcomeUncertain',
         NIMI_OUTCOME_UNCERTAIN_BILLING_NOTICE,
       ),
+      isOutcomeUncertain: true,
+      canManualRetry: true,
     };
   }
   if (normalizedReason && ['AI_INPUT_INVALID', 'AI_PROVIDER_AUTH_FAILED', 'AI_PROVIDER_ENDPOINT_FORBIDDEN'].includes(normalizedReason)) {
-    return { code: reportedReason!, message: chatRuntimeReasonCodeMessage(normalizedReason, t, context)! };
+    return {
+      code: reportedReason!,
+      message: chatRuntimeReasonCodeMessage(normalizedReason, t, context)!,
+      canManualRetry: false,
+    };
   }
   if ((context?.localAgent && normalizedReason && localAgentConfigurationFailure(normalizedReason)) || normalizedReason === 'AI_LOCAL_CONFIGURATION_NOT_CONFIGURED' || normalizedReason === 'AI_TEXT_BEHAVIOR_UNSUPPORTED') {
-    return { code: reportedReason!, message: chatRuntimeReasonCodeMessage(normalizedReason, t, context)! };
+    return {
+      code: reportedReason!,
+      message: chatRuntimeReasonCodeMessage(normalizedReason, t, context)!,
+      canManualRetry: false,
+    };
   }
   if (reason === 'AGENT_BUSY' || reason === 'agent-busy') {
-    return { code: reason, message: chatRuntimeReasonCodeMessage(reason, t)! };
+    return { code: reason, message: chatRuntimeReasonCodeMessage(reason, t)!, canManualRetry: true };
   }
   const chatGPTPlan = chatGPTPlanFailure(reason, actionHint, context);
   if (chatGPTPlan === 'usage-limited') {
@@ -141,22 +188,29 @@ export function toChatUserFacingRuntimeError(
       code: reason || 'AI_PROVIDER_RATE_LIMITED',
       message: translateMessage(t, 'Chat.chatgptPlanUsageLimited', 'Your ChatGPT plan has reached its usage limit for Nimi. Manage usage in ChatGPT, or choose another model in AI Capabilities.'),
       chatGPTPlanUsageLimited: true,
+      canManualRetry: false,
     };
   }
   if (chatGPTPlan === 'model-unavailable') {
     return {
       code: reason || 'AI_MODEL_NOT_FOUND',
       message: translateMessage(t, 'Chat.chatgptPlanModelUnavailable', "This ChatGPT account doesn't offer the selected model. Choose another model in AI Capabilities, then send your message."),
+      canManualRetry: false,
     };
   }
   if (chatGPTPlan === 'sign-in-ended') {
     return {
       code: reason || 'AI_CONNECTOR_CREDENTIAL_MISSING',
       message: translateMessage(t, 'Chat.chatgptPlanSignInEnded', 'ChatGPT sign-in has ended. Sign in to ChatGPT again in Cloud Services, then send your message.'),
+      canManualRetry: false,
     };
   }
-  return toNimiRuntimeUserFacingError(error, {
+  const projected = toNimiRuntimeUserFacingError(error, {
     fallbackMessage,
     resolveReasonCodeMessage: (reasonCode) => chatRuntimeReasonCodeMessage(reasonCode, t, context),
   });
+  return {
+    ...projected,
+    canManualRetry: canManuallyRetryChatReason(normalizedReason || projected.code?.trim().toUpperCase().replaceAll('-', '_')),
+  };
 }

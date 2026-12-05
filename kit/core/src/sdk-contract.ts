@@ -159,6 +159,10 @@ export {
 } from '@nimiplatform/sdk/runtime';
 export {
   NIMI_CHATGPT_PLAN_USAGE_URL,
+  NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT,
+  NIMI_OUTCOME_UNCERTAIN_ACTION_HINT,
+  isLocalOutcomeUnknownError,
+  isOutcomeUncertainError,
   nimiProviderUsesChatGPTPlan,
 } from '@nimiplatform/sdk/runtime';
 export {

@@ -43,7 +43,10 @@ function makeSession(overrides: Partial<UseAppAiChatSessionResult> = {}): UseApp
     isStreaming: false,
     canCancel: false,
     error: null,
+    isOutcomeUncertain: false,
+    canManualRetry: false,
     sendPrompt: vi.fn(async () => {}),
+    retryLastPrompt: vi.fn(async () => {}),
     cancelCurrent: vi.fn(),
     cancelAndWait: vi.fn(async () => overrides.messages ?? []),
     resetMessages: vi.fn(),
@@ -133,5 +136,86 @@ describe('AppAiChatPanel', () => {
     });
 
     expect(container.textContent).toContain('Canceled');
+  });
+
+  it('renders manual retry button with uncertain-outcome hint and calls retryLastPrompt', async () => {
+    const session = makeSession({
+      error: 'Request timed out',
+      isOutcomeUncertain: true,
+      canManualRetry: true,
+      messages: [
+        {
+          id: 'user-1',
+          role: 'user',
+          content: 'Hello cloud',
+          timestamp: new Date().toISOString(),
+          status: 'complete',
+        },
+        {
+          id: 'assistant-err',
+          role: 'assistant',
+          content: 'Error: Request timed out',
+          timestamp: new Date().toISOString(),
+          status: 'error',
+          error: 'Request timed out',
+          isOutcomeUncertain: true,
+          canManualRetry: true,
+        },
+      ],
+    });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    await act(async () => {
+      root?.render(<AppAiChatPanel session={session} retryLabel="Retry now" />);
+      await flush();
+    });
+
+    expect(container.textContent).toContain('Previous request outcome is unknown; retrying starts a new request and may incur charges.');
+    const retryButton = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent?.trim() === 'Retry now',
+    );
+    expect(retryButton).toBeTruthy();
+
+    await act(async () => {
+      retryButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await flush();
+    });
+
+    expect(session.retryLastPrompt).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides manual retry button for deterministic non-retryable errors', async () => {
+    const session = makeSession({
+      error: 'Invalid input',
+      isOutcomeUncertain: false,
+      canManualRetry: false,
+      messages: [
+        {
+          id: 'assistant-err',
+          role: 'assistant',
+          content: 'Error: Invalid input',
+          timestamp: new Date().toISOString(),
+          status: 'error',
+          error: 'Invalid input',
+          isOutcomeUncertain: false,
+          canManualRetry: false,
+        },
+      ],
+    });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    await act(async () => {
+      root?.render(<AppAiChatPanel session={session} retryLabel="Retry" />);
+      await flush();
+    });
+
+    const retryButton = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent?.trim() === 'Retry',
+    );
+    expect(retryButton).toBeUndefined();
   });
 });

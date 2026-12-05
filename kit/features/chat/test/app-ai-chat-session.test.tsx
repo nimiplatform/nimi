@@ -1,7 +1,12 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { NimiAiModel, Runtime } from '@nimiplatform/kit/core/sdk-contract';
+import {
+  createNimiError,
+  NIMI_OUTCOME_UNCERTAIN_ACTION_HINT,
+  type NimiAiModel,
+  type Runtime,
+} from '@nimiplatform/kit/core/sdk-contract';
 import { createNimiLocalAppTextModel } from '@nimiplatform/sdk/ai';
 import {
   useAppAiChatSession,
@@ -32,6 +37,7 @@ type HarnessProps = {
   requestOptions?: Omit<AppAiChatStreamRequest, 'input'>;
   onReady: (api: {
     sendPrompt: (input: string) => Promise<void>;
+    retryLastPrompt: () => Promise<void>;
     resetMessages: (messages?: readonly AppAiChatSessionMessage[]) => void;
     cancelCurrent: () => void;
     cancelAndWait: () => Promise<readonly AppAiChatSessionMessage[]>;
@@ -58,6 +64,7 @@ function Harness({ runtime, model, requestOptions, onReady }: HarnessProps) {
         onClick={() => {
           onReady({
             sendPrompt: (input) => session.sendPrompt(input),
+            retryLastPrompt: () => session.retryLastPrompt(),
             resetMessages: session.resetMessages,
             cancelCurrent: session.cancelCurrent,
             cancelAndWait: session.cancelAndWait,
@@ -71,6 +78,8 @@ function Harness({ runtime, model, requestOptions, onReady }: HarnessProps) {
       <div data-testid="status">{session.messages[session.messages.length - 1]?.status || ''}</div>
       <div data-testid="streaming">{String(session.isStreaming)}</div>
       <div data-testid="can-cancel">{String(session.canCancel)}</div>
+      <div data-testid="can-manual-retry">{String(session.canManualRetry)}</div>
+      <div data-testid="outcome-uncertain">{String(session.isOutcomeUncertain)}</div>
       <div data-testid="error">{session.error || ''}</div>
     </div>
   );
@@ -214,6 +223,133 @@ describe('useAppAiChatSession', () => {
     expect(container.querySelector('[data-testid="last"]')?.textContent).toContain('Error: overloaded');
     expect(container.querySelector('[data-testid="status"]')?.textContent).toBe('error');
     expect(container.querySelector('[data-testid="error"]')?.textContent).toBe('overloaded');
+    expect(container.querySelector('[data-testid="can-manual-retry"]')?.textContent).toBe('true');
+    expect(container.querySelector('[data-testid="outcome-uncertain"]')?.textContent).toBe('false');
+  });
+
+  it('tracks uncertain cloud failures without auto-retry and allows manual retryLastPrompt', async () => {
+    let attempt = 0;
+    const runtimeHarness = createRuntimeAiTestRuntime({
+      streamScenario: () => (async function* () {
+        attempt += 1;
+        if (attempt === 1) {
+          throw createNimiError({
+            message: 'stream timed out',
+            reasonCode: 'AI_PROVIDER_TIMEOUT',
+            actionHint: NIMI_OUTCOME_UNCERTAIN_ACTION_HINT,
+            retryable: false,
+            source: 'runtime',
+            interruption: {
+              cause: 'unspecified',
+              resubmitDisposition: 'outcome-uncertain',
+            },
+          });
+        }
+        yield runtimeTextDeltaEvent('Recovered reply');
+        yield runtimeDoneEvent();
+      })(),
+    });
+    let api: HarnessProps['onReady'] extends (input: infer T) => void ? T : never;
+
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    await act(async () => {
+      root?.render(<Harness runtime={runtimeHarness.runtime} onReady={(value) => { api = value; }} />);
+      await flush();
+    });
+    await act(async () => {
+      container?.querySelector('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await flush();
+    });
+
+    await act(async () => {
+      await api.sendPrompt('Tell me a story');
+      await flush();
+    });
+
+    // No automatic replay; error metadata discloses uncertain outcome and permits manual retry.
+    expect(runtimeHarness.streamScenario).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-testid="status"]')?.textContent).toBe('error');
+    expect(container.querySelector('[data-testid="outcome-uncertain"]')?.textContent).toBe('true');
+    expect(container.querySelector('[data-testid="can-manual-retry"]')?.textContent).toBe('true');
+
+    await act(async () => {
+      await api.retryLastPrompt();
+      await flush();
+    });
+
+    expect(runtimeHarness.streamScenario).toHaveBeenCalledTimes(2);
+    expect(container.querySelector('[data-testid="count"]')?.textContent).toBe('2');
+    expect(container.querySelector('[data-testid="last"]')?.textContent).toBe('Recovered reply');
+    expect(container.querySelector('[data-testid="status"]')?.textContent).toBe('complete');
+    expect(container.querySelector('[data-testid="outcome-uncertain"]')?.textContent).toBe('false');
+    expect(container.querySelector('[data-testid="can-manual-retry"]')?.textContent).toBe('false');
+    // Retry sends a clean fresh request without leaking the prior error placeholder into history.
+    const secondCall = runtimeHarness.streamScenario.mock.calls[1]?.[0];
+    const input = secondCall?.spec?.spec.oneofKind === 'textGenerate' ? secondCall.spec.spec.textGenerate.input : [];
+    expect(input.map((message) => [message.role, message.content])).toEqual([
+      ['user', 'Tell me a story'],
+    ]);
+  });
+
+  it('disables manual retry for deterministic rejection codes', async () => {
+    for (const reasonCode of [
+      'AI_INPUT_INVALID',
+      'AI_CONTENT_FILTER_BLOCKED',
+      'AI_PROVIDER_AUTH_FAILED',
+      'AI_MODEL_NOT_FOUND',
+      'AI_CONFIG_INVALID',
+      'AI_CONNECTOR_CREDENTIAL_MISSING',
+    ]) {
+      const runtimeHarness = createRuntimeAiTestRuntime({
+        streamScenario: () => (async function* () {
+          throw createNimiError({
+            message: `${reasonCode} rejected`,
+            reasonCode,
+            retryable: false,
+            source: 'runtime',
+          });
+        })(),
+      });
+      let api: HarnessProps['onReady'] extends (input: infer T) => void ? T : never;
+
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+
+      await act(async () => {
+        root?.render(<Harness runtime={runtimeHarness.runtime} onReady={(value) => { api = value; }} />);
+        await flush();
+      });
+      await act(async () => {
+        container?.querySelector('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await flush();
+      });
+
+      await act(async () => {
+        await api.sendPrompt('Rejected prompt');
+        await flush();
+      });
+
+      expect(container.querySelector('[data-testid="can-manual-retry"]')?.textContent).toBe('false');
+      expect(container.querySelector('[data-testid="outcome-uncertain"]')?.textContent).toBe('false');
+
+      await act(async () => {
+        await api.retryLastPrompt();
+        await flush();
+      });
+      expect(runtimeHarness.streamScenario).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        root?.unmount();
+        await flush();
+      });
+      container.remove();
+      root = null;
+      container = null;
+    }
   });
 
   it('cancels an active stream and marks the assistant message as canceled', async () => {

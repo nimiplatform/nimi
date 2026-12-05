@@ -6,6 +6,11 @@ import {
 } from 'react';
 import {
   createNimiRuntimeAIModel,
+  extractNimiErrorFields,
+  isLocalOutcomeUnknownError,
+  isOutcomeUncertainError,
+  NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT,
+  NIMI_OUTCOME_UNCERTAIN_ACTION_HINT,
   runNimiTextGenerate,
   streamNimiTextResponse,
   textPart,
@@ -79,6 +84,10 @@ export type AppAiChatSessionMessage = {
   timestamp: string;
   status?: 'streaming' | 'complete' | 'error' | 'canceled';
   error?: string;
+  /** True when the failed turn's upstream or local execution outcome is unknown. */
+  isOutcomeUncertain?: boolean;
+  /** True when explicit user-initiated manual retry is appropriate for this failed turn. */
+  canManualRetry?: boolean;
   /**
    * Set on a completed assistant message when the model returned opaque
    * reasoning continuity; pass it back as that message's `outputItems`.
@@ -136,7 +145,13 @@ export type UseAppAiChatSessionResult = {
   isStreaming: boolean;
   canCancel: boolean;
   error: string | null;
+  /** True when the latest failed turn's outcome is unknown (suppresses auto-retry; discloses retry consequence). */
+  isOutcomeUncertain: boolean;
+  /** True when the latest failed turn allows explicit user-initiated manual retry. */
+  canManualRetry: boolean;
   sendPrompt: (input: string | AppAiChatSessionSendInput) => Promise<void>;
+  /** Explicitly resend the last failed prompt as a fresh user request without automatic replay. */
+  retryLastPrompt: () => Promise<void>;
   cancelCurrent: () => void;
   /** Stop the active request and wait for its settled message projection. */
   cancelAndWait: () => Promise<readonly AppAiChatSessionMessage[]>;
@@ -234,7 +249,14 @@ export function useAppAiChatSession({
   const [messages, setMessagesState] = useState<readonly AppAiChatSessionMessage[]>(initialMessages);
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isOutcomeUncertain, setIsOutcomeUncertain] = useState(false);
+  const [canManualRetry, setCanManualRetry] = useState(false);
   const messagesRef = useRef(messages);
+  const failedPromptRef = useRef<{
+    readonly input: AppAiChatSessionSendInput;
+    readonly failedUserId: string;
+    readonly failedAssistantId: string;
+  } | null>(null);
   // The request that owns the session's streaming state. Only it may finish,
   // fail, cancel or clear that state; a reset or unmount revokes it, so a
   // revoked request that ends late cannot touch the next one.
@@ -264,16 +286,22 @@ export function useAppAiChatSession({
   }, []);
 
   const clearError = useCallback(() => {
+    failedPromptRef.current = null;
     setError(null);
+    setIsOutcomeUncertain(false);
+    setCanManualRetry(false);
   }, []);
 
   const resetMessages = useCallback((nextMessages: readonly AppAiChatSessionMessage[] = []) => {
     const active = activeRequestRef.current;
     activeRequestRef.current = null;
     active?.controller.abort();
+    failedPromptRef.current = null;
     commitMessages([...nextMessages]);
     setIsStreaming(false);
     setError(null);
+    setIsOutcomeUncertain(false);
+    setCanManualRetry(false);
   }, [commitMessages]);
 
   const cancelCurrent = useCallback(() => {
@@ -287,13 +315,17 @@ export function useAppAiChatSession({
     return messagesRef.current;
   }, []);
 
-  const sendPrompt = useCallback(async (input: string | AppAiChatSessionSendInput) => {
+  const executePrompt = useCallback(async (
+    input: string | AppAiChatSessionSendInput,
+    options: { readonly replaceTrailingIds?: readonly [string, string] } = {},
+  ) => {
     const payload = typeof input === 'string' ? { prompt: input } : input;
     const prompt = String(payload.prompt || '').trim();
     if (!prompt || activeRequestRef.current) {
       return;
     }
 
+    const baseMessages = stripTrailingFailedTurn(messagesRef.current, options.replaceTrailingIds);
     const userMessage: AppAiChatSessionMessage = {
       id: createAppAiChatSessionMessageId(),
       role: 'user',
@@ -309,15 +341,18 @@ export function useAppAiChatSession({
       timestamp: new Date().toISOString(),
       status: 'streaming',
     };
-    const nextMessages = [...messagesRef.current, userMessage];
+    const nextMessages = [...baseMessages, userMessage];
     let settle!: () => void;
     const active = { controller: new AbortController(), settled: new Promise<void>((resolve) => { settle = resolve; }) };
     const owns = () => activeRequestRef.current === active;
 
     activeRequestRef.current = active;
+    failedPromptRef.current = null;
     commitMessages([...nextMessages, assistantPlaceholder]);
     setIsStreaming(true);
     setError(null);
+    setIsOutcomeUncertain(false);
+    setCanManualRetry(false);
 
     try {
       const request = (payload.resolveRequest ?? resolveRequest)({
@@ -370,6 +405,8 @@ export function useAppAiChatSession({
             content: result.text,
             status: 'complete',
             error: undefined,
+            isOutcomeUncertain: undefined,
+            canManualRetry: undefined,
             ...(outputItems ? { outputItems } : {}),
           }
           : message
@@ -385,6 +422,8 @@ export function useAppAiChatSession({
               ...message,
               status: 'canceled',
               error: undefined,
+              isOutcomeUncertain: undefined,
+              canManualRetry: undefined,
             }
             : message
         )));
@@ -392,7 +431,17 @@ export function useAppAiChatSession({
       }
       const resolvedError = toAppAiChatError(nextError instanceof Error ? nextError : String(nextError));
       const errorMessage = resolvedError.message || 'app AI chat stream failed';
+      const classification = classifyAppAiChatError(nextError);
+      failedPromptRef.current = classification.canManualRetry
+        ? {
+          input: payload,
+          failedUserId: userMessage.id,
+          failedAssistantId: assistantMessageId,
+        }
+        : null;
       setError(errorMessage);
+      setIsOutcomeUncertain(classification.isOutcomeUncertain);
+      setCanManualRetry(classification.canManualRetry);
       commitMessages((current) => current.map((message) => (
         message.id === assistantMessageId
           ? {
@@ -400,6 +449,8 @@ export function useAppAiChatSession({
             content: `Error: ${errorMessage}`,
             status: 'error',
             error: errorMessage,
+            isOutcomeUncertain: classification.isOutcomeUncertain,
+            canManualRetry: classification.canManualRetry,
           }
           : message
       )));
@@ -413,12 +464,29 @@ export function useAppAiChatSession({
     }
   }, [appId, boundModel, commitMessages, onError, resolveRequest, runtime]);
 
+  const sendPrompt = useCallback(async (input: string | AppAiChatSessionSendInput) => {
+    await executePrompt(input);
+  }, [executePrompt]);
+
+  const retryLastPrompt = useCallback(async () => {
+    const failed = failedPromptRef.current;
+    if (!failed || activeRequestRef.current) {
+      return;
+    }
+    await executePrompt(failed.input, {
+      replaceTrailingIds: [failed.failedUserId, failed.failedAssistantId],
+    });
+  }, [executePrompt]);
+
   return {
     messages,
     isStreaming,
     canCancel: isStreaming,
     error,
+    isOutcomeUncertain,
+    canManualRetry,
     sendPrompt,
+    retryLastPrompt,
     cancelCurrent,
     cancelAndWait,
     resetMessages,
@@ -656,6 +724,82 @@ function combineAbortSignals(existing: AbortSignal | undefined, next: AbortSigna
     next.addEventListener('abort', abort, { once: true });
   }
   return fallback.signal;
+}
+
+const DETERMINISTIC_NON_RETRYABLE_CHAT_ERRORS = new Set<string>([
+  'AI_INPUT_INVALID',
+  'AI_CONTENT_FILTER_BLOCKED',
+  'AI_PROVIDER_AUTH_FAILED',
+  'AI_PROVIDER_ENDPOINT_FORBIDDEN',
+  'AI_MODEL_NOT_FOUND',
+  'AI_CONFIG_INVALID',
+  'AI_CONFIG_NOT_FOUND',
+  'AI_CONNECTOR_CREDENTIAL_MISSING',
+  'AI_CONNECTOR_DISABLED',
+  'AI_CONNECTOR_NOT_FOUND',
+  'AI_REMOTE_MODEL_CATALOG_STALE',
+  'CAPABILITY_CATALOG_MISMATCH',
+  'AI_LOCAL_CONFIGURATION_NOT_CONFIGURED',
+  'AI_TEXT_BEHAVIOR_UNSUPPORTED',
+  'AI_MODALITY_NOT_SUPPORTED',
+  'AI_MEDIA_OPTION_UNSUPPORTED',
+  'AI_ROUTE_UNSUPPORTED',
+  'APP_SCOPE_FORBIDDEN',
+  'AUTH_TOKEN_INVALID',
+  'AUTH_TOKEN_EXPIRED',
+  'SESSION_EXPIRED',
+  'SDK_AI_INPUT_INVALID',
+  'SDK_AI_RUNTIME_FEATURE_UNSUPPORTED',
+  'SDK_LOCAL_APP_INPUT_INVALID',
+]);
+
+function normalizeErrorReasonCode(value: unknown): string {
+  return typeof value === 'string'
+    ? value.trim().toUpperCase().replaceAll('-', '_')
+    : '';
+}
+
+function classifyAppAiChatError(error: unknown): {
+  readonly isOutcomeUncertain: boolean;
+  readonly canManualRetry: boolean;
+} {
+  const fields = extractNimiErrorFields(error);
+  const outcomeUncertain = isOutcomeUncertainError(error)
+    || isLocalOutcomeUnknownError(error)
+    || fields.interruption?.resubmitDisposition === 'outcome-uncertain'
+    || fields.actionHint === NIMI_OUTCOME_UNCERTAIN_ACTION_HINT
+    || fields.actionHint === NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT;
+  if (outcomeUncertain) {
+    // Wire retryable=false suppresses auto-retry while permitting explicit user
+    // manual retry after disclosing unknown outcome / possible additional charge.
+    return { isOutcomeUncertain: true, canManualRetry: true };
+  }
+  const errorRecord = error && typeof error === 'object'
+    ? error as { readonly code?: unknown; readonly name?: unknown }
+    : null;
+  const reasonCode = normalizeErrorReasonCode(fields.reasonCode)
+    || normalizeErrorReasonCode(errorRecord?.code)
+    || normalizeErrorReasonCode(errorRecord?.name);
+  if (reasonCode && DETERMINISTIC_NON_RETRYABLE_CHAT_ERRORS.has(reasonCode)) {
+    return { isOutcomeUncertain: false, canManualRetry: false };
+  }
+  return { isOutcomeUncertain: false, canManualRetry: true };
+}
+
+function stripTrailingFailedTurn(
+  current: readonly AppAiChatSessionMessage[],
+  replaceTrailingIds: readonly [string, string] | undefined,
+): readonly AppAiChatSessionMessage[] {
+  if (!replaceTrailingIds || current.length < 2) {
+    return current;
+  }
+  const [failedUserId, failedAssistantId] = replaceTrailingIds;
+  const secondLast = current[current.length - 2];
+  const last = current[current.length - 1];
+  if (secondLast?.id === failedUserId && last?.id === failedAssistantId) {
+    return current.slice(0, -2);
+  }
+  return current;
 }
 
 function isAbortLikeError(error: unknown): boolean {
