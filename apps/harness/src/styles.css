@@ -1943,8 +1943,7 @@ body {
 }
 
 /* Files Tree & Preview */
-.harness-file-tree ul,
-.harness-remote-file-list {
+.harness-file-tree ul {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -2394,14 +2393,9 @@ body {
 .harness-model-tab:focus-visible,
 .harness-draft-file__open:focus-visible,
 .harness-draft-file__remove:focus-visible,
-.harness-remote-session-item:focus-visible,
-.harness-download-link:focus-visible,
 .harness-decision-raw summary:focus-visible,
 .harness-queue-bar summary:focus-visible,
-.harness-remote-tool-pill summary:focus-visible,
-.harness-remote-legacy-dl summary:focus-visible,
 .harness-textarea:focus-visible,
-.harness-remote-composer__input:focus-visible,
 .harness-decision-feedback textarea:focus-visible {
   outline: 2px solid var(--nimi-focus-ring-color);
   outline-offset: 2px;
@@ -2422,8 +2416,7 @@ body {
 .harness-tab-btn:active:not(:disabled),
 .harness-effort-btn:active:not(:disabled),
 .harness-model-tab:active:not(:disabled),
-.harness-draft-file__remove:active:not(:disabled),
-.harness-download-link:active:not(:disabled) {
+.harness-draft-file__remove:active:not(:disabled) {
   transform: scale(var(--nimi-motion-pressed-scale, 0.97));
 }
 
@@ -2706,374 +2699,6 @@ body {
 }
 
 /* ============================================================
-   Remote Web / Mobile Companion UI
-   ============================================================ */
-.harness-remote-app {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  width: 100%;
-  overflow: hidden;
-  background: var(--harness-canvas);
-}
-
-.harness-remote-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--harness-hairline);
-  background: var(--harness-topbar-bg);
-  flex-shrink: 0;
-}
-
-.harness-remote-topbar h1 {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.harness-remote-topbar__controls {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.harness-remote-body {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.harness-remote-layout {
-  display: flex;
-  height: 100%;
-  width: 100%;
-  min-height: 0;
-}
-
-.harness-remote-sidebar {
-  display: flex;
-  flex-direction: column;
-  width: 300px;
-  min-width: 260px;
-  border-right: 1px solid var(--harness-hairline);
-  background: var(--harness-sidebar-bg);
-  flex-shrink: 0;
-}
-
-.harness-remote-sidebar__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px;
-  border-bottom: 1px solid var(--harness-hairline);
-}
-
-.harness-remote-sidebar__header h2 {
-  margin: 0;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.harness-remote-sidebar__actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.harness-remote-host-select {
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--harness-hairline);
-}
-
-.harness-remote-host-select label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  color: var(--nimi-text-muted);
-}
-
-.harness-remote-session-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.harness-remote-session-item {
-  width: 100%;
-}
-
-.harness-remote-session-item:hover {
-  background: var(--harness-row-hover);
-}
-
-.harness-remote-session-item--active {
-  background: var(--harness-row-active);
-  box-shadow: var(--harness-row-active-shadow);
-}
-
-.harness-remote-sidebar__empty,
-.harness-remote-sidebar__error {
-  padding: 14px 12px;
-}
-
-.harness-remote-main {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.harness-remote-main__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--harness-hairline);
-  background: var(--harness-topbar-bg);
-  flex-shrink: 0;
-}
-
-.harness-remote-main__title-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.harness-remote-main__title-group h2 {
-  margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.harness-remote-back-btn {
-  display: none !important;
-}
-
-.harness-remote-empty-pane {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 32px;
-  text-align: center;
-  color: var(--nimi-text-muted);
-}
-
-.harness-remote-tabpanel {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.harness-remote-chat {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.harness-remote-chat__thread-wrap {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.harness-remote-chat__status-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 14px;
-  border-bottom: 1px solid var(--harness-hairline);
-  background: var(--harness-step-bg);
-}
-
-.harness-remote-chat__thread {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.harness-remote-chat__load-older {
-  display: flex;
-  justify-content: center;
-}
-
-.harness-remote-chat__empty {
-  text-align: center;
-  padding: 32px 16px;
-}
-
-.harness-remote-tool-pill {
-  border: 1px solid var(--harness-hairline);
-  border-radius: 8px;
-  background: var(--harness-step-bg);
-  padding: 6px 10px;
-  font-size: 0.75rem;
-}
-
-.harness-remote-tool-pill summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-}
-
-.harness-remote-decision {
-  padding: 8px 14px;
-  border-top: 1px solid var(--nimi-status-warning-soft-border);
-  background: color-mix(in srgb, var(--nimi-status-warning-soft-bg) 45%, var(--harness-canvas));
-  max-height: 45%;
-  overflow-y: auto;
-}
-
-.harness-remote-composer {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 14px 14px;
-  border-top: 1px solid var(--harness-hairline);
-  background: var(--harness-topbar-bg);
-}
-
-.harness-remote-composer__row {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-}
-
-.harness-remote-composer__input {
-  flex: 1;
-  min-width: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--harness-hairline-strong);
-  border-radius: 8px;
-  background: var(--harness-canvas);
-  color: var(--nimi-field-text);
-  font-family: var(--nimi-font-sans);
-  font-size: 0.875rem;
-  resize: none;
-}
-
-.harness-remote-files {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.harness-remote-files__browser {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.harness-remote-file-row__dl {
-  color: var(--nimi-text-muted);
-  display: inline-flex;
-}
-
-.harness-remote-progress {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 0.75rem;
-  color: var(--nimi-text-secondary);
-}
-
-.harness-remote-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 12px;
-  border: 1px solid var(--harness-hairline);
-  background: var(--harness-canvas);
-}
-
-.harness-remote-preview__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.harness-remote-preview__img {
-  max-width: 100%;
-  border-radius: 8px;
-}
-
-.harness-remote-preview__audio {
-  width: 100%;
-}
-
-.harness-download-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 8px;
-  background: var(--nimi-action-primary-bg);
-  color: var(--nimi-action-primary-text);
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.harness-remote-legacy-dl {
-  padding-top: 8px;
-  border-top: 1px solid var(--harness-hairline);
-  font-size: 0.75rem;
-}
-
-.harness-remote-legacy-dl summary {
-  cursor: pointer;
-  color: var(--nimi-text-muted);
-}
-
-.harness-remote-legacy-dl__row {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.harness-remote-status--error {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 0.75rem;
-  color: var(--nimi-status-danger);
-}
-
-/* ============================================================
    Responsive Breakpoints
    ============================================================ */
 @media (max-width: 860px) {
@@ -3242,23 +2867,6 @@ body {
     font-size: 0.65625rem;
   }
 
-  .harness-remote-layout[data-has-session="false"] .harness-remote-sidebar {
-    width: 100%;
-    border-right: 0;
-  }
-
-  .harness-remote-layout[data-has-session="false"] .harness-remote-main {
-    display: none;
-  }
-
-  .harness-remote-layout[data-has-session="true"] .harness-remote-sidebar {
-    display: none;
-  }
-
-  .harness-remote-back-btn {
-    display: inline-flex !important;
-  }
-
   .harness-inspector {
     position: absolute;
     right: 0;
@@ -3412,8 +3020,7 @@ body {
   .harness-tab-btn:active:not(:disabled),
   .harness-effort-btn:active:not(:disabled),
   .harness-model-tab:active:not(:disabled),
-  .harness-draft-file__remove:active:not(:disabled),
-  .harness-download-link:active:not(:disabled) {
+  .harness-draft-file__remove:active:not(:disabled) {
     transform: none !important;
   }
 
@@ -3439,8 +3046,7 @@ body {
     --harness-row-hover: #1e293b;
   }
 
-  .harness-decisions-dock,
-  .harness-remote-decision {
+  .harness-decisions-dock {
     background: var(--nimi-status-warning-soft-bg);
   }
 }

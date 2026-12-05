@@ -4,10 +4,10 @@ Use Runtime’s audit records to trace a failed request, understand an access re
 
 ## What the Records Contain
 
-Runtime distinguishes actions that require **durable** audit rows from ordinary non-sensitive reads:
+Runtime distinguishes actions that write **durable SQLite audit rows** from ordinary non-sensitive reads:
 
-- **Durable audit records (persisted locally)**: Security-relevant authentication, authorization, credential changes, billing or usage accounting, lifecycle transitions, execution, resource changes, business writes, sensitive reads, failures, and protected host actions write owner-attributed durable audit rows with correlation and timestamp.
-- **Lightweight in-memory aggregation**: Ordinary successful non-sensitive health and display reads do not write a per-call durable audit row; Runtime aggregates them in memory with lightweight counters or failure-only diagnostics while preserving durable audit recording whenever a read is sensitive or any call fails.
+- **Durable SQLite audit rows**: All mutations, all failed or refused calls, and sensitive reads (such as audit, security, credential, and private-content reads) — along with authentication, authorization, billing or usage accounting, lifecycle transitions, execution, resource changes, and protected host actions — write owner-attributed durable rows to the local SQLite audit store with correlation and timestamp.
+- **In-memory usage recording for ordinary reads**: Successful ordinary non-sensitive display, catalog, status, and liveness reads skip per-call durable SQLite audit rows while Runtime still records call usage in the in-memory ring buffer exposed through `ListUsageStats`. Whenever any of those calls fails, or whenever a read touches sensitive data, Runtime writes a durable SQLite audit row.
 
 Diagnostic projections are bounded and redacted: credentials, session proofs, raw private content and provider secrets do not belong in them.
 

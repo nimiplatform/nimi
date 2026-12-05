@@ -159,7 +159,7 @@ test('derived SDK error-code manifests stay synchronized with category rows and 
     errorCodes.values,
     errorCodes.codes.map((entry) => entry.name),
   );
-  assert.equal(errorCodes.codes.length, 243);
+  assert.equal(errorCodes.codes.length, 233);
 
   const byName = new Map(errorCodes.codes.map((entry) => [entry.name, entry]));
   assert.deepEqual(byName.get('SDK_ADAPTER_FEATURE_UNSUPPORTED'), {

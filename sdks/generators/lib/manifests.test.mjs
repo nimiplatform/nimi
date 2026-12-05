@@ -28,7 +28,7 @@ test('extractErrorCodes derives values in category-row order from config/sdks-er
   const extracted = extractErrorCodes();
   assert.equal(extracted.contract, 'nimi.sdks.error-codes-manifest.v1');
   assert.deepEqual(extracted.source_paths, ['config/sdks-error-codes.yaml']);
-  assert.equal(extracted.codes.length, 243);
+  assert.equal(extracted.codes.length, 233);
   assert.deepEqual(
     extracted.values,
     extracted.codes.map((entry) => entry.name),

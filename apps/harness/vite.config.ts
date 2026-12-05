@@ -9,7 +9,7 @@ export default defineConfig({
   // The bootstrap creates the root once; only components participate in Fast Refresh.
   plugins: [react({ exclude: [/\/node_modules\//, /\/src\/main\.tsx$/] }), tailwindcss()],
   server: {
-    watch: { ignored: ['**/.nimi/local/**', '**/dist/**', '**/dist-electron/**', '**/dist-electron-package/**', '**/dist-web/**', '**/dist-mobile/**', '**/android/**/build/**', '**/android/app/src/main/assets/public/**'] },
+    watch: { ignored: ['**/.nimi/local/**', '**/dist/**', '**/dist-electron/**', '**/dist-electron-package/**'] },
   },
   resolve: {
     dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],

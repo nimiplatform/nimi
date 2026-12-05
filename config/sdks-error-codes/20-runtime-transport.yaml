@@ -38,36 +38,6 @@ codes:
   - name: SDK_RUNTIME_STREAM_DECODE_FAILED
     family: SDK_RUNTIME
     source_rule: S-ERROR-003
-  - name: SDK_RUNTIME_TAURI_INVOKE_MISSING
-    family: SDK_RUNTIME
-    source_rule: S-ERROR-003
-  - name: SDK_RUNTIME_TAURI_LISTEN_MISSING
-    family: SDK_RUNTIME
-    source_rule: S-ERROR-003
-  - name: SDK_RUNTIME_TAURI_STREAM_BACKPRESSURE
-    family: SDK_RUNTIME
-    source_rule: S-ERROR-003
-  - name: SDK_RUNTIME_TAURI_STREAM_CLOSE_FAILED
-    family: SDK_RUNTIME
-    source_rule: S-ERROR-003
-  - name: SDK_RUNTIME_TAURI_STREAM_FAILED
-    family: SDK_RUNTIME
-    source_rule: S-ERROR-003
-  - name: SDK_RUNTIME_TAURI_STREAM_ID_MISSING
-    family: SDK_RUNTIME
-    source_rule: S-ERROR-003
-  - name: SDK_RUNTIME_TAURI_STREAM_OPEN_FAILED
-    family: SDK_RUNTIME
-    source_rule: S-ERROR-003
-  - name: SDK_RUNTIME_TAURI_STREAM_REMOTE_ERROR
-    family: SDK_RUNTIME
-    source_rule: S-ERROR-003
-  - name: SDK_RUNTIME_TAURI_UNARY_BYTES_MISSING
-    family: SDK_RUNTIME
-    source_rule: S-ERROR-003
-  - name: SDK_RUNTIME_TAURI_UNARY_FAILED
-    family: SDK_RUNTIME
-    source_rule: S-ERROR-003
   - name: SDK_RUNTIME_ELECTRON_INVOKE_MISSING
     family: SDK_RUNTIME
     source_rule: S-ERROR-003

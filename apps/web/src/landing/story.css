@@ -742,7 +742,6 @@ body:has(.demo-window-dialog, [data-testid="demo-app-preview"]) .story-nav {
 .story-integration-skeleton--short { width: 72%; }
 .story-integration-skeleton-group { display: grid; gap: 10px; margin-top: 4px; }
 .story-integration-skeleton-group > .story-integration-skeleton:first-child { width: 82%; }
-.story-integration-sample--nimiday .story-integration-sample-body { padding: 0; }
 .story-integration-handoff-title { padding: 11px 13px; border: 1px solid #dfe8f1; border-radius: 10px; color: #26374b; background: #fff; font-size: 13px; line-height: 1.5; }
 .story-integration-handoff-list { padding: 13px; border: 1px solid #e1e9f1; border-radius: 11px; background: #fff; }
 .story-integration-save { justify-self: end; padding: 4px 12px; border: 1px dashed #9fc5de; border-radius: 999px; color: #3d637d; background: #f2f8fd; font-size: 11.5px; font-weight: 600; line-height: 1.45; }
