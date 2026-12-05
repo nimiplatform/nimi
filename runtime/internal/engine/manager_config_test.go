@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -394,6 +395,99 @@ func TestManagerStartEngineSelfHealsWhenSupersededSupervisorStopFails(t *testing
 	}
 	if err := mgr.StartEngine(context.Background(), nextCfg); err != nil {
 		t.Fatalf("StartEngine after failed StopEngine did not self-heal: %v", err)
+	}
+}
+
+func TestManagerWaitDoneExitOwnershipGate(t *testing.T) {
+	setSupervisorTestHome(t)
+
+	mgr, err := NewManager(testLogger(), testManagedRoots(t), nil)
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	executablePath, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
+	}
+
+	nextCfg := func(identity string) EngineConfig {
+		cfg := testSupervisorCfg(executablePath)
+		cfg.CommandArgs = []string{"-test.run=^TestSupervisorHelperProcess$", "--", "sleep"}
+		cfg.CommandEnv = map[string]string{"GO_WANT_SUPERVISOR_HELPER_PROCESS": "1"}
+		cfg.StartupTimeout = 100 * time.Millisecond
+		cfg.MaxRestarts = 1
+		cfg.ExecutionHostIdentity = identity
+		return cfg
+	}
+
+	// State 2: Process still alive after SIGKILL timeout (done channel stays open) ->
+	// StopEngine retains retiring handle and StartEngine returns retryable error
+	// WITHOUT spawning a duplicate process.
+	stuckDone := make(chan struct{})
+	stuckCfg := testSupervisorCfg(executablePath)
+	stuckCfg.ShutdownTimeout = 20 * time.Millisecond
+	stuckCfg.ForceTerminationTimeout = 30 * time.Millisecond
+	stuckSup := NewSupervisor(stuckCfg, testLogger(), nil)
+	stuckSup.mu.Lock()
+	stuckSup.status = StatusUnhealthy
+	stuckSup.cmd = &exec.Cmd{Process: &os.Process{Pid: 0}}
+	stuckSup.process = &supervisedProcess{
+		cmd:  stuckSup.cmd,
+		done: stuckDone,
+	}
+	stuckSup.mu.Unlock()
+	mgr.SetSupervisorForTesting(EngineSpeech, stuckSup)
+
+	if stopErr := mgr.StopEngine(EngineSpeech); stopErr == nil {
+		t.Fatal("State 2: expected StopEngine to return error when process remains alive after SIGKILL timeout")
+	}
+	mgr.mu.RLock()
+	retiring := mgr.retiring[EngineSpeech]
+	_, hasActive := mgr.supervisors[EngineSpeech]
+	mgr.mu.RUnlock()
+	if retiring != stuckSup || hasActive {
+		t.Fatalf("State 2: expected stuck supervisor in retiring map and cleared from active map; retiring=%v active=%v", retiring == stuckSup, hasActive)
+	}
+
+	// StartEngine while waitDone is still open must fail with retryable error and MUST NOT spawn.
+	if startErr := mgr.StartEngine(context.Background(), nextCfg("blocked-start")); startErr == nil || !strings.Contains(startErr.Error(), "still terminating") {
+		t.Fatalf("State 2: expected retryable still-terminating error, got %v", startErr)
+	}
+	mgr.mu.RLock()
+	_, spawnedWhileAlive := mgr.supervisors[EngineSpeech]
+	mgr.mu.RUnlock()
+	if spawnedWhileAlive {
+		t.Fatal("State 2: StartEngine spawned a duplicate supervisor while retiring process was still alive")
+	}
+
+	// State 3: Process exits later (waitDone closes) -> retiring gate clears
+	// automatically and the next StartEngine spawns cleanly.
+	close(stuckDone)
+	if err := mgr.StartEngine(context.Background(), nextCfg("recovered-after-exit")); err != nil {
+		t.Fatalf("State 3: StartEngine failed after retiring process exited: %v", err)
+	}
+	t.Cleanup(func() { _ = mgr.StopEngine(EngineSpeech) })
+
+	mgr.mu.RLock()
+	_, stillRetiring := mgr.retiring[EngineSpeech]
+	active := mgr.supervisors[EngineSpeech]
+	mgr.mu.RUnlock()
+	if stillRetiring || active == nil || active == stuckSup {
+		t.Fatalf("State 3: expected retiring cleared and fresh supervisor installed; stillRetiring=%v active=%v", stillRetiring, active)
+	}
+}
+
+func TestSignalSupervisorProcessIgnoresNonPositivePIDs(t *testing.T) {
+	for _, pid := range []int{0, -1, -42} {
+		if err := signalSupervisorProcess(pid, syscall.SIGKILL); err != nil {
+			t.Fatalf("signalSupervisorProcess(%d, SIGKILL) = %v, want nil", pid, err)
+		}
+		if err := signalSupervisorProcessDirect(pid, syscall.SIGKILL); err != nil {
+			t.Fatalf("signalSupervisorProcessDirect(%d, SIGKILL) = %v, want nil", pid, err)
+		}
+		if err := signalTrackedSupervisorProcess(nil, pid, syscall.SIGKILL); err != nil {
+			t.Fatalf("signalTrackedSupervisorProcess(nil, %d, SIGKILL) = %v, want nil", pid, err)
+		}
 	}
 }
 

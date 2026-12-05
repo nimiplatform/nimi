@@ -65,7 +65,7 @@ func (host *SpeakerEmbeddingExecutionHost) ExecuteSpeakerEmbedding(ctx context.C
 			return nil, err
 		}
 	}
-	if _, err := sealInvocationModelContentContext(ctx, []capabilitydriver.InvocationExactBinding{plan.Binding}); err != nil {
+	if _, err := sealInvocationModelContentWithProofs(ctx, host.manager.fileProofCache(), []capabilitydriver.InvocationExactBinding{plan.Binding}); err != nil {
 		return nil, err
 	}
 	if err := verifyCapturedSherpaPackage(plan.PackageRoot, plan.PackageVersion, plan.ArchiveSHA256, plan.PackageDigest); err != nil {

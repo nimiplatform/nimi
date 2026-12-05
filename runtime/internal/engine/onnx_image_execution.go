@@ -13,6 +13,47 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/ortworker"
 )
 
+func (h *VisionExecutionHost) retainRetiringORT(client *ortworker.Client) {
+	if h == nil || client == nil || client.Exited() {
+		return
+	}
+	waitDone := client.WaitDone()
+	h.retiringORTMu.Lock()
+	h.retiringORT = client
+	h.retiringORTMu.Unlock()
+	if waitDone == nil {
+		return
+	}
+	go func() {
+		<-waitDone
+		h.retiringORTMu.Lock()
+		if h.retiringORT == client {
+			h.retiringORT = nil
+		}
+		h.retiringORTMu.Unlock()
+	}()
+}
+
+func (h *VisionExecutionHost) checkRetiringORTClear() error {
+	if h == nil {
+		return nil
+	}
+	h.retiringORTMu.Lock()
+	client := h.retiringORT
+	if client != nil && client.Exited() {
+		h.retiringORT = nil
+		h.retiringORTMu.Unlock()
+		_ = client.Close()
+		return nil
+	}
+	h.retiringORTMu.Unlock()
+	if client == nil {
+		return nil
+	}
+	_ = client.Close()
+	return executionFailure(localexecution.FailureProcessCrash, fmt.Errorf("previous image analysis ORT worker is still terminating after forced stop; retry shortly"))
+}
+
 // @nimi-authority: rule.nimi.runtime.ai-provider.material-normal-map-job
 // @nimi-authority: rule.nimi.runtime.ai-provider.hand-landmarks-job
 func (h *VisionExecutionHost) ExecuteImageAnalysis(ctx context.Context, plan *capabilitydriver.ONNXImagePlan, onStart func() error) (result localexecution.ImageAnalysisResult, err error) {
@@ -24,6 +65,9 @@ func (h *VisionExecutionHost) ExecuteImageAnalysis(ctx context.Context, plan *ca
 		return result, err
 	}
 	defer release()
+	if err = h.checkRetiringORTClear(); err != nil {
+		return result, err
+	}
 	o := plan.ORT
 	identity, err := ONNXRuntimePackageForPlatform(runtime.GOOS + "/" + runtime.GOARCH)
 	if err != nil {
@@ -35,7 +79,7 @@ func (h *VisionExecutionHost) ExecuteImageAnalysis(ctx context.Context, plan *ca
 	if installed := ortworker.BundledORTLibraryPath(); installed != "" && !sameManagedPath(installed, o.LibraryPath) {
 		return result, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("captured ORT differs from installed package"))
 	}
-	if err = validateInvocationModelContentContext(ctx, plan.Bindings); err != nil {
+	if err = validateInvocationModelContentWithProofs(ctx, h.manager.fileProofCache(), plan.Bindings); err != nil {
 		return result, err
 	}
 	raster, err := visionRaster(ctx, plan.Source)
@@ -53,8 +97,13 @@ func (h *VisionExecutionHost) ExecuteImageAnalysis(ctx context.Context, plan *ca
 	if client != nil {
 		defer func() {
 			if closeErr := client.Close(); closeErr != nil {
-				if h.manager != nil && h.manager.logger != nil {
-					h.manager.logger.Warn("image analysis ORT worker close failed; next call will spawn a fresh worker", "error", closeErr)
+				if !client.Exited() {
+					h.retainRetiringORT(client)
+					if h.manager != nil && h.manager.logger != nil {
+						h.manager.logger.Warn("image analysis ORT worker still terminating after forced stop; retaining exit handle until exit", "error", closeErr)
+					}
+				} else if h.manager != nil && h.manager.logger != nil {
+					h.manager.logger.Warn("image analysis ORT worker close reported cleanup error after process exit; next call will spawn a fresh worker", "error", closeErr)
 				}
 				result = localexecution.ImageAnalysisResult{}
 				err = executionFailure(localexecution.FailureProcessCrash, closeErr)

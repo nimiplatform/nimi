@@ -46,6 +46,7 @@ type MLXSpeechHostConfig struct {
 	WorkRoot    string
 	Timeout     time.Duration
 	Logger      *slog.Logger
+	Manager     *Manager
 }
 
 // MLXSpeechSynthesizeRequest is the exact captured input passed to the MLX
@@ -131,6 +132,10 @@ func (p *mlxRunnerProcess) closeStdin(sendShutdownIfIdle bool) bool {
 	if p.stdinClosed {
 		return false
 	}
+	if p.stdin == nil {
+		p.stdinClosed = true
+		return false
+	}
 	sentShutdown := false
 	if sendShutdownIfIdle && !p.busy {
 		shutdownLine := fmt.Sprintf(
@@ -158,6 +163,7 @@ type MLXSpeechExecutionHost struct {
 	forceWaitTimeout time.Duration
 	treeExitTimeout  time.Duration
 	logger           *slog.Logger
+	proofs           *verifiedFileProofCache
 	commandBuilder   mlxCommandBuilder
 	processKiller    mlxProcessKiller
 
@@ -166,6 +172,7 @@ type MLXSpeechExecutionHost struct {
 	stopping atomic.Bool
 	procMu   sync.Mutex
 	proc     *mlxRunnerProcess
+	retiring *mlxRunnerProcess
 }
 
 // NewMLXSpeechExecutionHost creates a supervised MLX speech execution host.
@@ -213,6 +220,7 @@ func newMLXSpeechExecutionHost(cfg MLXSpeechHostConfig, builder mlxCommandBuilde
 		forceWaitTimeout: mlxProcessForceWait,
 		treeExitTimeout:  mlxProcessTreeExitMax,
 		logger:           logger,
+		proofs:           cfg.Manager.fileProofCache(),
 		commandBuilder:   builder,
 		processKiller:    defaultMLXProcessKiller,
 	}, nil
@@ -427,10 +435,45 @@ func (h *MLXSpeechExecutionHost) stopResidentWorker() error {
 	proc := h.proc
 	h.proc = nil
 	h.procMu.Unlock()
+	if proc != nil {
+		return h.terminateProcess(proc, true)
+	}
+	return h.checkRetiringClear()
+}
+
+func (h *MLXSpeechExecutionHost) retainRetiringProcess(proc *mlxRunnerProcess) bool {
+	if proc == nil || processExited(proc.exited) {
+		return false
+	}
+	h.procMu.Lock()
+	h.retiring = proc
+	h.procMu.Unlock()
+	go func() {
+		<-proc.exited
+		_ = releaseSupervisorProcessLifecycle(proc.lifecycle)
+		proc.ownerRelease.release()
+		h.procMu.Lock()
+		if h.retiring == proc {
+			h.retiring = nil
+		}
+		h.procMu.Unlock()
+	}()
+	return true
+}
+
+func (h *MLXSpeechExecutionHost) checkRetiringClear() error {
+	h.procMu.Lock()
+	proc := h.retiring
+	if proc != nil && processExited(proc.exited) {
+		h.retiring = nil
+		proc = nil
+	}
+	h.procMu.Unlock()
 	if proc == nil {
 		return nil
 	}
-	return h.terminateProcess(proc, true)
+	h.processKiller(proc)
+	return executionFailure(localexecution.FailureProcessCrash, fmt.Errorf("previous MLX runner process is still terminating after forced stop; retry shortly"))
 }
 
 func (h *MLXSpeechExecutionHost) RetireModelAsset(id string) (bool, error) {
@@ -438,6 +481,9 @@ func (h *MLXSpeechExecutionHost) RetireModelAsset(id string) (bool, error) {
 }
 
 func (h *MLXSpeechExecutionHost) releaseResident(id string, idleBefore time.Time) (bool, error) {
+	if idleBefore.IsZero() && h != nil {
+		h.proofs.invalidateAsset(id)
+	}
 	if idleBefore.IsZero() && !h.residentModelAssets.uses(id) {
 		return true, nil
 	}
@@ -458,6 +504,10 @@ func (h *MLXSpeechExecutionHost) HasVerifiedResidentMLXModel(directory, contentI
 }
 
 func (h *MLXSpeechExecutionHost) InvalidateModelAssetVerification() {
+	if h == nil {
+		return
+	}
+	h.proofs.invalidateAsset("")
 	h.procMu.Lock()
 	defer h.procMu.Unlock()
 	if h.proc != nil {
@@ -468,6 +518,9 @@ func (h *MLXSpeechExecutionHost) InvalidateModelAssetVerification() {
 // The synthesis lease serializes model dispatch. Only a live child which
 // acknowledged the same loaded model can use its previous verification.
 func (h *MLXSpeechExecutionHost) synthesisProcess(ctx context.Context, req MLXSpeechSynthesizeRequest, loadingIdentity string) (*mlxRunnerProcess, error) {
+	if err := h.checkRetiringClear(); err != nil {
+		return nil, err
+	}
 	h.procMu.Lock()
 	current := h.proc
 	reuse := current != nil && !current.invalidated && !processExited(current.exited) && current.loadingIdentity == loadingIdentity &&
@@ -483,7 +536,7 @@ func (h *MLXSpeechExecutionHost) synthesisProcess(ctx context.Context, req MLXSp
 		}
 	}
 	if len(req.ModelBindings) > 0 {
-		if _, err := sealInvocationModelContentContext(ctx, req.ModelBindings); err != nil {
+		if _, err := sealInvocationModelContentWithProofs(ctx, h.proofs, req.ModelBindings); err != nil {
 			return nil, speechContentSealError(ctx, err)
 		}
 	}
@@ -691,12 +744,10 @@ func (h *MLXSpeechExecutionHost) terminateProcess(proc *mlxRunnerProcess, tryGra
 			h.processKiller(proc)
 			if !waitMLXProcessExit(proc.exited, h.terminateTimeout) {
 				h.processKiller(proc)
-				if !waitMLXProcessExit(proc.exited, h.forceWaitTimeout) {
-					_ = releaseSupervisorProcessLifecycle(proc.lifecycle)
-					proc.ownerRelease.release()
-					stopErr := fmt.Errorf("MLX runner failed to exit within stop budget; detaching worker for clean respawn")
+				if !waitMLXProcessExit(proc.exited, h.forceWaitTimeout) && h.retainRetiringProcess(proc) {
+					stopErr := fmt.Errorf("MLX runner process is still terminating after forced stop; retry shortly")
 					if h.logger != nil {
-						h.logger.Warn("MLX runner failed to exit within stop budget; detaching worker", "error", stopErr)
+						h.logger.Warn("MLX runner failed to exit within stop budget; retaining exit handle until exit", "error", stopErr)
 					}
 					proc.termErr = executionFailure(localexecution.FailureProcessCrash, stopErr)
 					return

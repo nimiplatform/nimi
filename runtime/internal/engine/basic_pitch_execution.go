@@ -66,7 +66,7 @@ func (h *MusicExecutionHost) runNativeBasicPitchProcess(ctx context.Context, pla
 		!strings.EqualFold(identity.ExpectedFileSHA256[identity.LibraryName], o.LibrarySHA256) {
 		return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("captured ONNX Runtime package identity changed"))
 	}
-	if err := validateInvocationModelContentContext(ctx, []capabilitydriver.InvocationExactBinding{plan.ModelBinding()}); err != nil {
+	if err := validateInvocationModelContentWithProofs(ctx, h.proofs, []capabilitydriver.InvocationExactBinding{plan.ModelBinding()}); err != nil {
 		if ctx.Err() != nil {
 			return localexecution.MusicResult{}, musicContextFailure(ctx.Err())
 		}

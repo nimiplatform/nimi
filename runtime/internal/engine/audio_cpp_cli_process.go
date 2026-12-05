@@ -33,6 +33,7 @@ type audioCppProcessSpec struct {
 	args              []string
 	stagingOutputPath string
 	modelBindings     []capabilitydriver.InvocationExactBinding
+	fileProofs        *verifiedFileProofCache
 	outputObserver    capabilitydriver.MusicOutputObserver
 }
 
@@ -66,7 +67,7 @@ func runAudioCppProcess(ctx context.Context, spec audioCppProcessSpec) (audioCpp
 	if info, err := os.Stat(filepath.Dir(output)); err != nil || !info.IsDir() {
 		return audioCppProcessOutcome{}, executionFailure(localexecution.FailureLoad, fmt.Errorf("audio.cpp staging directory is unavailable"))
 	}
-	if err := validateInvocationModelContentContext(ctx, spec.modelBindings); err != nil {
+	if err := validateInvocationModelContentWithProofs(ctx, spec.fileProofs, spec.modelBindings); err != nil {
 		if ctx != nil && ctx.Err() != nil {
 			return audioCppProcessOutcome{}, audioCppContextFailure(ctx.Err())
 		}

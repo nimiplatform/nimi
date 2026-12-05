@@ -154,7 +154,7 @@ func (host *TextDecisionExecutionHost) ensureWorker(ctx context.Context, plan *c
 	if err := host.stopWorker(); err != nil {
 		return "", "", "", err
 	}
-	if _, err := sealInvocationModelContentContext(ctx, []capabilitydriver.InvocationExactBinding{plan.Binding}); err != nil {
+	if _, err := sealInvocationModelContentWithProofs(ctx, host.fileProofCache(), []capabilitydriver.InvocationExactBinding{plan.Binding}); err != nil {
 		return "", "", "", err
 	}
 	endpoint, token, err := host.worker.start(ctx, identity, plan.ProfileRoot)
@@ -223,11 +223,24 @@ func (host *TextDecisionExecutionHost) clock() time.Time {
 	return time.Now()
 }
 
+func (host *TextDecisionExecutionHost) fileProofCache() *verifiedFileProofCache {
+	if host == nil {
+		return nil
+	}
+	if managed, ok := host.worker.(*managedTextDecisionWorker); ok && managed != nil {
+		return managed.manager.fileProofCache()
+	}
+	return nil
+}
+
 func (host *TextDecisionExecutionHost) RetireModelAsset(id string) (bool, error) {
 	return host.releaseResident(id, time.Time{})
 }
 
 func (host *TextDecisionExecutionHost) releaseResident(id string, idleBefore time.Time) (bool, error) {
+	if idleBefore.IsZero() && host != nil {
+		host.fileProofCache().invalidateAsset(id)
+	}
 	if host == nil || (idleBefore.IsZero() && !host.residentModelAssets.uses(id)) {
 		return true, nil
 	}

@@ -293,6 +293,16 @@ func beginVideoExecution(ctx context.Context, onStart localexecution.VideoExecut
 	return nil
 }
 
+func (h *VideoExecutionHost) fileProofCache() *verifiedFileProofCache {
+	if h == nil {
+		return nil
+	}
+	if managed, ok := h.substrate.(*managerVideoInvocationSubstrate); ok && managed != nil {
+		return managed.manager.fileProofCache()
+	}
+	return nil
+}
+
 func (h *VideoExecutionHost) execute(request *videoExecutionRequest) (localexecution.RawAVCandidate, error) {
 	startedAt := time.Now()
 	h.releaseIdlePeersForCUDA(request.plan.DependencySources())
@@ -301,7 +311,7 @@ func (h *VideoExecutionHost) execute(request *videoExecutionRequest) (localexecu
 		if err := validateInvocationDependencySources(h.substrate, request.plan.DependencySources()); err != nil {
 			return err
 		}
-		return validateInvocationModelContentContext(request.ctx, request.plan.ExactBindings())
+		return validateInvocationModelContentWithProofs(request.ctx, h.fileProofCache(), request.plan.ExactBindings())
 	}, request.progress)
 	if err != nil {
 		if request.ctx.Err() != nil {

@@ -24,6 +24,20 @@ func modelContentMismatchFailure(err error) error {
 	return executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("%w; %s", err, modelContentMismatchGuidance))
 }
 
+// VerifiedFileProof binds one canonical regular model file's physical identity
+// (dev/ino on Unix, volume/file-index on Windows), size, modification time,
+// and strong SHA-256 digest so execution hosts can reuse a prior strong proof
+// without re-reading unchanged files on cold start or repeated invocations.
+type VerifiedFileProof struct {
+	Path            string
+	Volume          uint64
+	Index           uint64
+	Size            int64
+	ModTimeUnixNano int64
+	SHA256          string
+	ModelAssetID    string
+}
+
 // engineFileIdentity binds a verified canonical regular file to its physical
 // file identity (dev/ino on Unix, volume/file-index on Windows), size, and
 // modification time.
@@ -41,19 +55,64 @@ type verifiedEngineFileProof struct {
 }
 
 type verifiedFileProofCache struct {
-	mu      sync.RWMutex
-	entries map[string]verifiedEngineFileProof
+	mu       sync.RWMutex
+	entries  map[string]verifiedEngineFileProof
+	hashFile func(context.Context, string) (string, error)
 }
 
 func (c *verifiedFileProofCache) get(path string) (verifiedEngineFileProof, bool) {
+	if c == nil {
+		return verifiedEngineFileProof{}, false
+	}
 	c.mu.RLock()
 	proof, ok := c.entries[path]
 	c.mu.RUnlock()
 	return proof, ok
 }
 
+func (c *verifiedFileProofCache) hash(ctx context.Context, path string) (string, error) {
+	var hasher func(context.Context, string) (string, error)
+	if c != nil {
+		c.mu.RLock()
+		hasher = c.hashFile
+		c.mu.RUnlock()
+	}
+	if hasher != nil {
+		return hasher(ctx, path)
+	}
+	return hashInvocationContentFileContext(ctx, path)
+}
+
+func (c *verifiedFileProofCache) seed(proofs ...VerifiedFileProof) {
+	if c == nil || len(proofs) == 0 {
+		return
+	}
+	updates := make(map[string]verifiedEngineFileProof, len(proofs))
+	for _, proof := range proofs {
+		path := filepath.Clean(strings.TrimSpace(proof.Path))
+		digest := strings.ToLower(strings.TrimSpace(proof.SHA256))
+		if path == "" || !filepath.IsAbs(path) || len(digest) != 64 || proof.Size < 0 || (proof.Volume == 0 && proof.Index == 0) {
+			continue
+		}
+		if _, err := hex.DecodeString(digest); err != nil {
+			continue
+		}
+		updates[path] = verifiedEngineFileProof{
+			identity: engineFileIdentity{
+				volume:          proof.Volume,
+				index:           proof.Index,
+				size:            proof.Size,
+				modTimeUnixNano: proof.ModTimeUnixNano,
+			},
+			sha256:  digest,
+			assetID: strings.TrimSpace(proof.ModelAssetID),
+		}
+	}
+	c.setAll(updates)
+}
+
 func (c *verifiedFileProofCache) setAll(updates map[string]verifiedEngineFileProof) {
-	if len(updates) == 0 {
+	if c == nil || len(updates) == 0 {
 		return
 	}
 	c.mu.Lock()
@@ -67,7 +126,7 @@ func (c *verifiedFileProofCache) setAll(updates map[string]verifiedEngineFilePro
 }
 
 func (c *verifiedFileProofCache) evictPaths(paths []string) {
-	if len(paths) == 0 {
+	if c == nil || len(paths) == 0 {
 		return
 	}
 	c.mu.Lock()
@@ -78,6 +137,9 @@ func (c *verifiedFileProofCache) evictPaths(paths []string) {
 }
 
 func (c *verifiedFileProofCache) invalidateAsset(modelAssetID string) {
+	if c == nil {
+		return
+	}
 	trimmed := strings.TrimSpace(modelAssetID)
 	c.mu.Lock()
 	if trimmed == "" {
@@ -93,6 +155,9 @@ func (c *verifiedFileProofCache) invalidateAsset(modelAssetID string) {
 }
 
 func (c *verifiedFileProofCache) clear() {
+	if c == nil {
+		return
+	}
 	c.mu.Lock()
 	c.entries = nil
 	c.mu.Unlock()
@@ -222,31 +287,47 @@ func validateInvocationModelContentWithProofs(
 	cache *verifiedFileProofCache,
 	bindings []capabilitydriver.InvocationExactBinding,
 ) error {
+	_, err := sealInvocationModelContentWithProofs(ctx, cache, bindings)
+	return err
+}
+
+// sealInvocationModelContentWithProofs is the single-track model content
+// verification seam shared by all execution hosts. EntrySHA256 protects the
+// selected entry while VerifiedContentID seals every declared file in manifest
+// order. When cache is non-nil and holds a matching physical file identity
+// proof (volume/index, size, mtime), the verified digest is reused without
+// re-reading the file; any changed, uncached, or invalidated file is hashed
+// directly and fails closed on mismatch.
+func sealInvocationModelContentWithProofs(
+	ctx context.Context,
+	cache *verifiedFileProofCache,
+	bindings []capabilitydriver.InvocationExactBinding,
+) ([]invocationModelContentSeal, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if len(bindings) == 0 {
-		return modelContentMismatchFailure(fmt.Errorf("captured local invocation has no model files"))
+		return nil, modelContentMismatchFailure(fmt.Errorf("captured local invocation has no model files"))
 	}
-	if cache == nil {
-		return validateInvocationModelContentContext(ctx, bindings)
-	}
+	seals := make([]invocationModelContentSeal, 0, len(bindings))
 	for _, binding := range bindings {
 		if err := ctx.Err(); err != nil {
-			return err
+			return nil, err
 		}
-		if err := validateInvocationBindingWithProofs(ctx, cache, binding); err != nil {
-			return err
+		seal, err := sealInvocationBindingWithProofs(ctx, cache, binding)
+		if err != nil {
+			return nil, err
 		}
+		seals = append(seals, seal)
 	}
-	return nil
+	return seals, nil
 }
 
-func validateInvocationBindingWithProofs(
+func sealInvocationBindingWithProofs(
 	ctx context.Context,
 	cache *verifiedFileProofCache,
 	binding capabilitydriver.InvocationExactBinding,
-) error {
+) (invocationModelContentSeal, error) {
 	assetID := strings.TrimSpace(binding.ModelAssetID)
 	bundleDir := strings.TrimSpace(binding.BundleDir)
 	declared := binding.DeclaredFiles
@@ -254,31 +335,31 @@ func validateInvocationBindingWithProofs(
 		path := strings.TrimSpace(binding.AbsolutePath)
 		digest, proof, hashed, err := verifyOrHashEngineFile(ctx, cache, path, assetID)
 		if err != nil {
-			return err
+			return invocationModelContentSeal{}, err
 		}
 		if !strings.EqualFold(digest, strings.TrimSpace(binding.EntrySHA256)) ||
 			!strings.EqualFold("sha256:"+digest, strings.TrimSpace(binding.VerifiedContentID)) {
 			cache.evictPaths([]string{path})
-			return modelContentMismatchFailure(fmt.Errorf("captured model content identity changed"))
+			return invocationModelContentSeal{}, modelContentMismatchFailure(fmt.Errorf("captured model content identity changed"))
 		}
 		if hashed {
 			cache.setAll(map[string]verifiedEngineFileProof{path: proof})
 		}
-		return nil
+		return invocationModelContentSeal{declaredFileSHA256: map[string]string{filepath.Base(binding.AbsolutePath): digest}}, nil
 	}
 	if bundleDir == "" || len(declared) == 0 || !filepath.IsAbs(bundleDir) || filepath.Clean(bundleDir) != bundleDir {
-		return modelContentMismatchFailure(fmt.Errorf("captured model bundle identity is incomplete"))
+		return invocationModelContentSeal{}, modelContentMismatchFailure(fmt.Errorf("captured model bundle identity is incomplete"))
 	}
 	bundleInfo, err := os.Lstat(bundleDir)
 	if err != nil || !bundleInfo.IsDir() || bundleInfo.Mode()&os.ModeSymlink != 0 {
 		if err == nil {
 			err = fmt.Errorf("bundle path is not a direct directory")
 		}
-		return modelContentMismatchFailure(fmt.Errorf("open captured model bundle: %w", err))
+		return invocationModelContentSeal{}, modelContentMismatchFailure(fmt.Errorf("open captured model bundle: %w", err))
 	}
 	entryRelative, err := filepath.Rel(bundleDir, strings.TrimSpace(binding.AbsolutePath))
 	if err != nil || entryRelative == "." || filepath.IsAbs(entryRelative) || entryRelative == ".." || strings.HasPrefix(entryRelative, ".."+string(filepath.Separator)) {
-		return modelContentMismatchFailure(fmt.Errorf("captured model entry is outside its bundle"))
+		return invocationModelContentSeal{}, modelContentMismatchFailure(fmt.Errorf("captured model entry is outside its bundle"))
 	}
 	entryRelative = filepath.ToSlash(entryRelative)
 	contentHasher := sha256.New()
@@ -288,21 +369,21 @@ func validateInvocationBindingWithProofs(
 	entryObserved := false
 	for _, relative := range declared {
 		if err := ctx.Err(); err != nil {
-			return err
+			return invocationModelContentSeal{}, err
 		}
 		clean := filepath.Clean(filepath.FromSlash(relative))
 		if relative == "" || filepath.IsAbs(clean) || clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) || filepath.ToSlash(clean) != relative {
-			return modelContentMismatchFailure(fmt.Errorf("captured model bundle has an invalid declared file"))
+			return invocationModelContentSeal{}, modelContentMismatchFailure(fmt.Errorf("captured model bundle has an invalid declared file"))
 		}
 		if _, exists := fileHashes[relative]; exists {
-			return modelContentMismatchFailure(fmt.Errorf("captured model bundle has duplicate declared files"))
+			return invocationModelContentSeal{}, modelContentMismatchFailure(fmt.Errorf("captured model bundle has duplicate declared files"))
 		}
 		fullPath := filepath.Join(bundleDir, clean)
 		checkedPaths = append(checkedPaths, fullPath)
 		digest, proof, hashed, err := verifyOrHashEngineFile(ctx, cache, fullPath, assetID)
 		if err != nil {
 			cache.evictPaths(checkedPaths)
-			return err
+			return invocationModelContentSeal{}, err
 		}
 		if hashed {
 			newProofs[fullPath] = proof
@@ -314,13 +395,13 @@ func validateInvocationBindingWithProofs(
 			entryObserved = true
 			if !strings.EqualFold(digest, strings.TrimSpace(binding.EntrySHA256)) {
 				cache.evictPaths(checkedPaths)
-				return modelContentMismatchFailure(fmt.Errorf("captured model entry content changed"))
+				return invocationModelContentSeal{}, modelContentMismatchFailure(fmt.Errorf("captured model entry content changed"))
 			}
 		}
 	}
 	if !entryObserved {
 		cache.evictPaths(checkedPaths)
-		return modelContentMismatchFailure(fmt.Errorf("captured model entry is not declared"))
+		return invocationModelContentSeal{}, modelContentMismatchFailure(fmt.Errorf("captured model entry is not declared"))
 	}
 	contentDigest := fileHashes[declared[0]]
 	if len(declared) > 1 {
@@ -328,14 +409,14 @@ func validateInvocationBindingWithProofs(
 	}
 	if !strings.EqualFold("sha256:"+contentDigest, strings.TrimSpace(binding.VerifiedContentID)) {
 		cache.evictPaths(checkedPaths)
-		return modelContentMismatchFailure(fmt.Errorf("captured model bundle content identity changed"))
+		return invocationModelContentSeal{}, modelContentMismatchFailure(fmt.Errorf("captured model bundle content identity changed"))
 	}
 	if err := modelassetintegrity.ValidateDeclaredPayloadSet(bundleDir, declared); err != nil {
 		cache.evictPaths(checkedPaths)
-		return modelContentMismatchFailure(err)
+		return invocationModelContentSeal{}, modelContentMismatchFailure(err)
 	}
 	cache.setAll(newProofs)
-	return nil
+	return invocationModelContentSeal{declaredFileSHA256: fileHashes}, nil
 }
 
 func verifyOrHashEngineFile(
@@ -344,6 +425,13 @@ func verifyOrHashEngineFile(
 	path string,
 	assetID string,
 ) (string, verifiedEngineFileProof, bool, error) {
+	if cache == nil {
+		digest, err := hashInvocationContentFileContext(ctx, path)
+		if err != nil {
+			return "", verifiedEngineFileProof{}, false, err
+		}
+		return digest, verifiedEngineFileProof{}, false, nil
+	}
 	identity, err := engineFileIdentityOf(path)
 	if err != nil {
 		return "", verifiedEngineFileProof{}, false, modelContentMismatchFailure(fmt.Errorf("open captured model content: %w", err))
@@ -351,7 +439,7 @@ func verifyOrHashEngineFile(
 	if proof, ok := cache.get(path); ok && proof.identity == identity && proof.sha256 != "" {
 		return proof.sha256, proof, false, nil
 	}
-	digest, err := hashInvocationContentFileContext(ctx, path)
+	digest, err := cache.hash(ctx, path)
 	if err != nil {
 		return "", verifiedEngineFileProof{}, false, err
 	}

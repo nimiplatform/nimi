@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -483,5 +484,98 @@ func TestLiveORTDLLRejectsSHA256Mismatch(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "SHA-256 mismatch") {
 		t.Fatalf("expected SHA-256 mismatch error, got: %v", err)
+	}
+}
+
+func TestClientWaitDoneExitOwnershipGate(t *testing.T) {
+	// State 1: Process already exited (waitDone closed) -> Close returns nil and releases owner guard.
+	alreadyExited := make(chan struct{})
+	close(alreadyExited)
+	released1 := 0
+	c1 := &Client{
+		waitDone:         alreadyExited,
+		forceKillTimeout: 30 * time.Millisecond,
+		release:          func() { released1++ },
+	}
+	if !c1.Exited() {
+		t.Fatal("State 1: expected Exited()=true for closed waitDone")
+	}
+	if err := c1.Close(); err != nil {
+		t.Fatalf("State 1: Close returned %v, want nil", err)
+	}
+	if released1 != 1 {
+		t.Fatalf("State 1: released=%d, want 1", released1)
+	}
+
+	// State 2: Process still alive after forced-kill timeout (waitDone open) ->
+	// first Close returns retryable error without releasing owner guard; second
+	// Close fails fast non-blockingly while still alive.
+	stuckDone := make(chan struct{})
+	var released2 sync.Mutex
+	releaseCount := 0
+	releaseCh := make(chan struct{}, 1)
+	var terminateCalls int
+	c2 := &Client{
+		waitDone:         stuckDone,
+		forceKillTimeout: 30 * time.Millisecond,
+		terminate: func() error {
+			terminateCalls++
+			return nil
+		},
+		release: func() {
+			released2.Lock()
+			releaseCount++
+			released2.Unlock()
+			select {
+			case releaseCh <- struct{}{}:
+			default:
+			}
+		},
+	}
+	if err := c2.Close(); err == nil {
+		t.Fatal("State 2: expected retryable timeout error on open waitDone")
+	}
+	if c2.Exited() {
+		t.Fatal("State 2: expected Exited()=false while waitDone is open")
+	}
+	released2.Lock()
+	gotReleased := releaseCount
+	released2.Unlock()
+	if gotReleased != 0 {
+		t.Fatalf("State 2: released owner guard while process still alive (count=%d)", gotReleased)
+	}
+
+	// Subsequent Close while still retiring must fail fast without sleeping full timeout.
+	c2.forceKillTimeout = 5 * time.Second
+	start := time.Now()
+	if err := c2.Close(); err == nil {
+		t.Fatal("State 2 retry: expected retryable error while waitDone still open")
+	}
+	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+		t.Fatalf("State 2 retry blocked for %s, expected fast non-blocking check", elapsed)
+	}
+	if terminateCalls < 2 {
+		t.Fatalf("State 2 retry: expected terminate to be re-sent, got %d calls", terminateCalls)
+	}
+
+	// State 3: Process exits later (waitDone closes) -> background watcher releases
+	// owner guard automatically and subsequent Close succeeds cleanly.
+	close(stuckDone)
+	select {
+	case <-releaseCh:
+	case <-time.After(2 * time.Second):
+		t.Fatal("State 3: background watcher did not release owner guard after waitDone closed")
+	}
+	if !c2.Exited() {
+		t.Fatal("State 3: expected Exited()=true after waitDone closed")
+	}
+	if err := c2.Close(); err != nil {
+		t.Fatalf("State 3: Close after exit returned %v, want nil", err)
+	}
+	released2.Lock()
+	gotReleased = releaseCount
+	released2.Unlock()
+	if gotReleased != 1 {
+		t.Fatalf("State 3: owner guard release count=%d, want 1", gotReleased)
 	}
 }

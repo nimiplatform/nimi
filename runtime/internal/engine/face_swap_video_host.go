@@ -63,7 +63,7 @@ func (host *FaceSwapExecutionHost) ExecuteVideoFaceSwap(ctx context.Context, pla
 			return nil, err
 		}
 	}
-	if _, err := sealInvocationModelContentContext(ctx, plan.Models.Bindings); err != nil {
+	if _, err := sealInvocationModelContentWithProofs(ctx, host.manager.fileProofCache(), plan.Models.Bindings); err != nil {
 		return nil, err
 	}
 	if err := host.start(ctx, plan.Models); err != nil {

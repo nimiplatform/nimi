@@ -41,19 +41,23 @@ type ClientConfig struct {
 // binary-framed stdin/stdout. It enforces single-active-call isolation and
 // hard-terminates the worker on cancellation before releasing the lease.
 type Client struct {
-	mu        sync.Mutex
-	cmd       *exec.Cmd
-	stdin     io.WriteCloser
-	stdout    io.ReadCloser
-	reader    *bufio.Reader
-	stderr    *boundedDiagBuffer
-	waitDone  chan struct{}
-	terminate func() error
-	waitTree  func(context.Context) error
-	release   func()
-	closed    bool
-	poisoned  bool
-	closeErr  error
+	mu                sync.Mutex
+	cmd               *exec.Cmd
+	stdin             io.WriteCloser
+	stdout            io.ReadCloser
+	reader            *bufio.Reader
+	stderr            *boundedDiagBuffer
+	waitDone          chan struct{}
+	terminate         func() error
+	waitTree          func(context.Context) error
+	release           func()
+	releaseOnce       sync.Once
+	forceKillTimeout  time.Duration
+	closed            bool
+	poisoned          bool
+	retiring          bool
+	retiringWatchOnce sync.Once
+	closeErr          error
 }
 
 func StartClient(ctx context.Context, cfg ClientConfig) (*Client, error) {
@@ -149,11 +153,22 @@ func StartClient(ctx context.Context, cfg ClientConfig) (*Client, error) {
 			case <-bindTimer.C:
 			}
 			bindTimer.Stop()
+			if !exited {
+				retiringErr := fmt.Errorf("bind ort worker lifecycle (%w) and process exit timed out after %s; retry shortly", err, workerForceKillTimeout)
+				retiringClient := &Client{
+					cmd:      cmd,
+					waitDone: bindWaitDone,
+					release:  cfg.ReleaseOwnerGuard,
+					closed:   true,
+					poisoned: true,
+					retiring: true,
+					closeErr: retiringErr,
+				}
+				retiringClient.watchRetiringExitLocked()
+				return retiringClient, workerError(ErrCodeTerminationUnconfirmed, retiringErr)
+			}
 			if cfg.ReleaseOwnerGuard != nil {
 				cfg.ReleaseOwnerGuard()
-			}
-			if !exited {
-				return nil, workerError(ErrCodeTerminationUnconfirmed, fmt.Errorf("bind ort worker lifecycle (%w) and process exit timed out after %s", err, workerForceKillTimeout))
 			}
 			return nil, workerError(ErrCodeLibraryLoad, fmt.Errorf("bind ort worker lifecycle: %w", err))
 		}
@@ -249,6 +264,29 @@ func (c *Client) Poisoned() bool {
 	return c.closed || c.poisoned
 }
 
+// WaitDone returns the channel closed when the worker process has exited, or
+// nil if no worker process is attached.
+func (c *Client) WaitDone() <-chan struct{} {
+	if c == nil {
+		return nil
+	}
+	return c.waitDone
+}
+
+// Exited reports non-blockingly whether the underlying worker process has
+// exited (waitDone is closed or absent).
+func (c *Client) Exited() bool {
+	if c == nil || c.waitDone == nil {
+		return true
+	}
+	select {
+	case <-c.waitDone:
+		return true
+	default:
+		return false
+	}
+}
+
 func (c *Client) Close() error {
 	if c == nil {
 		return nil
@@ -329,6 +367,52 @@ func (c *Client) call(ctx context.Context, req wireRequest, tensors []TensorValu
 	}
 }
 
+func (c *Client) effectiveForceKillTimeout() time.Duration {
+	if c != nil && c.forceKillTimeout > 0 {
+		return c.forceKillTimeout
+	}
+	return workerForceKillTimeout
+}
+
+func (c *Client) releaseGuardOnce() {
+	if c == nil {
+		return
+	}
+	c.releaseOnce.Do(func() {
+		if c.release != nil {
+			c.release()
+			c.release = nil
+		}
+	})
+}
+
+func (c *Client) watchRetiringExitLocked() {
+	waitDone := c.waitDone
+	if waitDone == nil {
+		return
+	}
+	c.retiringWatchOnce.Do(func() {
+		go func() {
+			<-waitDone
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			c.retiring = false
+			if c.waitTree != nil {
+				waitCtx, cancelWait := context.WithTimeout(context.Background(), c.effectiveForceKillTimeout())
+				treeErr := c.waitTree(waitCtx)
+				cancelWait()
+				if treeErr != nil {
+					c.closeErr = treeErr
+					return
+				}
+				c.waitTree = nil
+			}
+			c.closeErr = nil
+			c.releaseGuardOnce()
+		}()
+	})
+}
+
 func (c *Client) closeLocked(graceful bool) error {
 	if c.closed && c.closeErr == nil {
 		return nil
@@ -344,11 +428,15 @@ func (c *Client) closeLocked(graceful bool) error {
 		c.stdin = nil
 	}
 
-	exited := false
-	select {
-	case <-c.waitDone:
-		exited = true
-	default:
+	exited := c.Exited()
+	killTimeout := c.effectiveForceKillTimeout()
+	if c.retiring && !exited {
+		// Previous forced termination already timed out and the process is
+		// still alive: re-signal and fail fast with a retryable error rather
+		// than blocking another full force-kill timeout.
+		c.forceKillLocked()
+		c.closeErr = fmt.Errorf("ort worker process is still terminating after forced stop (%s); retry shortly", killTimeout)
+		return c.closeErr
 	}
 	if graceful && !exited {
 		timer := time.NewTimer(workerShutdownGrace)
@@ -361,7 +449,7 @@ func (c *Client) closeLocked(graceful bool) error {
 	}
 	if !exited {
 		c.forceKillLocked()
-		killTimer := time.NewTimer(workerForceKillTimeout)
+		killTimer := time.NewTimer(killTimeout)
 		select {
 		case <-c.waitDone:
 			exited = true
@@ -372,22 +460,26 @@ func (c *Client) closeLocked(graceful bool) error {
 
 	var treeErr error
 	if !exited {
-		treeErr = fmt.Errorf("ort worker process exit timed out after %s", workerForceKillTimeout)
-	} else if c.waitTree != nil {
-		waitCtx, cancelWait := context.WithTimeout(context.Background(), workerForceKillTimeout)
-		treeErr = c.waitTree(waitCtx)
-		cancelWait()
-		if treeErr == nil {
-			c.waitTree = nil
+		c.retiring = true
+		c.watchRetiringExitLocked()
+		treeErr = fmt.Errorf("ort worker process is still terminating after forced stop (%s); retry shortly", killTimeout)
+	} else {
+		c.retiring = false
+		if c.waitTree != nil {
+			waitCtx, cancelWait := context.WithTimeout(context.Background(), killTimeout)
+			treeErr = c.waitTree(waitCtx)
+			cancelWait()
+			if treeErr == nil {
+				c.waitTree = nil
+			}
 		}
 	}
 	if c.stdout != nil {
 		_ = c.stdout.Close()
 		c.stdout = nil
 	}
-	if treeErr == nil && c.release != nil {
-		c.release()
-		c.release = nil
+	if treeErr == nil {
+		c.releaseGuardOnce()
 	}
 	c.closeErr = treeErr
 	return treeErr

@@ -921,7 +921,7 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 		modelAssetHosts = append(modelAssetHosts, speakerHost)
 		faceSwapHost := engine.NewFaceSwapExecutionHost(mgr)
 		aiSvc.SetLocalVisionExecutionHost(visionHost)
-		aiSvc.SetLocalDocumentExecutionHost(engine.DocumentPageHost{})
+		aiSvc.SetLocalDocumentExecutionHost(engine.NewDocumentPageHost(mgr))
 		aiSvc.SetLocalTextAnnotationExecutionHost(annotationHost)
 		aiSvc.SetLocalFaceSwapExecutionHost(faceSwapHost)
 		aiSvc.SetLocalUpscaleExecutionHost(engine.NewUpscaleExecutionHost(mgr, svc.ResolveMediaCodecDependency))
@@ -930,6 +930,7 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 		aiSvc.SetLocalTextDecisionExecutionHost(decisionHost)
 		modelAssetHosts = append(modelAssetHosts, decisionHost)
 		d.musicExecutionHost = engine.NewMusicExecutionHost(d.logger)
+		d.musicExecutionHost.SetModelProofManager(mgr)
 		aiSvc.SetLocalMusicExecutionHost(d.musicExecutionHost)
 		modelAssetHosts = append(modelAssetHosts, d.musicExecutionHost)
 		d.videoExecutionHost = engine.NewVideoExecutionHost(mgr, d.logger, engine.VideoExecutionHostConfig{
@@ -939,13 +940,15 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 		modelAssetHosts = append(modelAssetHosts, d.videoExecutionHost)
 		if svc != nil {
 			speechHost := engine.NewSpeechExecutionHost(svc, d.cfg.EngineSpeechPort, 0)
+			speechHost.SetModelProofManager(mgr)
 			d.audioCppSpeechHost = engine.NewAudioCppSpeechExecutionHost(d.logger)
+			d.audioCppSpeechHost.SetModelProofManager(mgr)
 			speechHost.SetAudioCppExecutionHost(d.audioCppSpeechHost)
 			if speechHost != nil && runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
 				trust, err := engine.RuntimeMLXBundleTrustConfig()
 				if err == nil {
 					d.mlxSpeechHost, err = engine.NewMLXSpeechExecutionHost(engine.MLXSpeechHostConfig{
-						TrustConfig: trust, WorkRoot: filepath.Join(filepath.Dir(d.cfg.LocalStatePath), "engine-work", "mlx"), Logger: d.logger,
+						TrustConfig: trust, WorkRoot: filepath.Join(filepath.Dir(d.cfg.LocalStatePath), "engine-work", "mlx"), Logger: d.logger, Manager: mgr,
 					})
 				}
 				if err != nil {

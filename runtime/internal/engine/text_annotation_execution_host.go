@@ -63,7 +63,7 @@ func (host *TextAnnotationExecutionHost) ExecuteTextAnnotation(ctx context.Conte
 			return nil, err
 		}
 	}
-	if _, err := sealInvocationModelContentContext(ctx, []capabilitydriver.InvocationExactBinding{plan.Binding}); err != nil {
+	if _, err := sealInvocationModelContentWithProofs(ctx, host.manager.fileProofCache(), []capabilitydriver.InvocationExactBinding{plan.Binding}); err != nil {
 		return nil, err
 	}
 	if err := host.start(ctx, plan); err != nil {

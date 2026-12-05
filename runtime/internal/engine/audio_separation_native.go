@@ -68,6 +68,7 @@ func (host *SpeechExecutionHost) executeNativeAudioSeparation(ctx context.Contex
 		args:              plan.NativeCLIArgs(),
 		stagingOutputPath: paths["vocals"],
 		modelBindings:     []capabilitydriver.InvocationExactBinding{plan.NativeModelBinding()},
+		fileProofs:        host.proofs,
 	})
 	if err != nil {
 		cleanupAll()

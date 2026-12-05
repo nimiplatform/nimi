@@ -661,27 +661,36 @@ func TestMLXSpeechExecutionHostConcurrentStopDoesNotRace(t *testing.T) {
 	}
 }
 
-func TestMLXSpeechExecutionHostFailedStopSelfHealsNextCall(t *testing.T) {
+func TestMLXSpeechExecutionHostWaitDoneExitOwnershipGate(t *testing.T) {
 	signalFile := filepath.Join(t.TempDir(), "poison-started")
-	host, bundleDir := newTestMLXHost(t, "hang_until_killed", signalFile, "")
+	spawnLog := filepath.Join(t.TempDir(), "spawns.log")
+	host, bundleDir := newTestMLXHost(t, "hang_until_killed", signalFile, spawnLog)
 	host.terminateTimeout = 40 * time.Millisecond
 	host.forceWaitTimeout = 40 * time.Millisecond
+
+	// State 1: Process already exited (proc.exited closed) -> retainRetiringProcess returns false
+	// so terminateProcess falls through cleanly to lifecycle/owner cleanup and next call respawns immediately.
+	alreadyExited := make(chan struct{})
+	close(alreadyExited)
+	if host.retainRetiringProcess(&mlxRunnerProcess{exited: alreadyExited}) {
+		t.Fatal("State 1: retainRetiringProcess must return false for already-exited proc")
+	}
+	host.procMu.Lock()
+	host.proc = &mlxRunnerProcess{exited: alreadyExited}
+	host.procMu.Unlock()
+	if err := host.stopResidentWorker(); err != nil {
+		t.Fatalf("State 1 stopResidentWorker on already-exited proc: %v", err)
+	}
 
 	var leakedProc atomic.Pointer[mlxRunnerProcess]
 	host.processKiller = func(proc *mlxRunnerProcess) {
 		leakedProc.Store(proc)
-		// Intentionally do not kill proc to simulate an unkillable stuck child.
+		// Intentionally do not kill proc yet to simulate a stuck child still alive after SIGKILL timeout.
 	}
 	t.Cleanup(func() {
 		if proc := leakedProc.Load(); proc != nil && proc.cmd != nil && proc.cmd.Process != nil {
 			defaultMLXProcessKiller(proc)
 			_ = waitMLXProcessExit(proc.exited, 3*time.Second)
-			if proc.lifecycle != nil {
-				_ = releaseSupervisorProcessLifecycle(proc.lifecycle)
-			}
-			if proc.ownerRelease != nil {
-				proc.ownerRelease.release()
-			}
 		}
 	})
 
@@ -709,21 +718,45 @@ func TestMLXSpeechExecutionHostFailedStopSelfHealsNextCall(t *testing.T) {
 		t.Fatalf("expected unconfirmed FailureProcessCrash on failed stop, got %#v (%v)", execErr, err)
 	}
 	if proc := leakedProc.Load(); proc == nil || proc.stdoutCloser == nil {
-		t.Fatal("expected detached MLX runner to retain stdoutCloser")
+		t.Fatal("expected retiring MLX runner to retain stdoutCloser")
 	} else if _, readErr := proc.stdout.ReadByte(); readErr == nil {
-		t.Fatal("expected detached MLX runner stdout pipe to be closed to unblock reader goroutine")
+		t.Fatal("expected retiring MLX runner stdout pipe to be closed to unblock reader goroutine")
 	}
 
-	// Host must self-heal: detached stuck worker does not permanently wedge
-	// the host, so the next synthesis spawns a fresh worker and succeeds.
+	// State 2: Process still alive (exited channel still open) -> next call MUST
+	// return a retryable error WITHOUT spawning a duplicate child process!
 	t.Setenv(testMLXHelperModeEnv, "normal")
+	_, blockedErr := host.Synthesize(context.Background(), MLXSpeechSynthesizeRequest{
+		Text:              "blocked while retiring",
+		BundleDir:         bundleDir,
+		VerifiedContentID: "sha256:model-v1",
+		DeclaredFiles:     []string{"config.json", "model.safetensors"},
+	}, nil)
+	if localexecution.FailureKindOf(blockedErr) != localexecution.FailureProcessCrash {
+		t.Fatalf("State 2 (still alive): got kind=%q err=%v, want retryable process_crash", localexecution.FailureKindOf(blockedErr), blockedErr)
+	}
+	if spawns := len(readNonEmptyLines(t, spawnLog)); spawns != 1 {
+		t.Fatalf("State 2 (still alive): spawn count=%d, want 1 (must not double-spawn)", spawns)
+	}
+
+	// State 3: Retiring process exits later -> gate clears automatically and
+	// next synthesis spawns a fresh worker and succeeds cleanly.
 	host.processKiller = defaultMLXProcessKiller
+	if proc := leakedProc.Load(); proc != nil {
+		defaultMLXProcessKiller(proc)
+		if !waitMLXProcessExit(proc.exited, 5*time.Second) {
+			t.Fatal("leaked MLX helper process did not exit after kill")
+		}
+	}
 	res, nextErr := host.Synthesize(context.Background(), MLXSpeechSynthesizeRequest{Text: "recovered", BundleDir: bundleDir, VerifiedContentID: "sha256:model-v1", DeclaredFiles: []string{"config.json", "model.safetensors"}}, nil)
 	if nextErr != nil {
-		t.Fatalf("expected self-healing host to recover on next synthesis, got %v", nextErr)
+		t.Fatalf("State 3 (exited later): expected host to recover on next synthesis, got %v", nextErr)
 	}
 	if res.SizeBytes <= 0 || res.StagingWAVPath == "" {
-		t.Fatalf("expected valid WAV result after self-heal, got %+v", res)
+		t.Fatalf("State 3: expected valid WAV result after recovery, got %+v", res)
+	}
+	if spawns := len(readNonEmptyLines(t, spawnLog)); spawns != 2 {
+		t.Fatalf("State 3: spawn count=%d, want 2", spawns)
 	}
 	_ = os.Remove(res.StagingWAVPath)
 }

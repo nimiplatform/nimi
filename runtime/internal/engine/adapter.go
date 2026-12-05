@@ -39,6 +39,20 @@ func NewServiceAdapter(mgr *Manager) *ServiceAdapter {
 	return &ServiceAdapter{mgr: mgr}
 }
 
+func (a *ServiceAdapter) SeedVerifiedFileProofs(proofs ...VerifiedFileProof) {
+	if a == nil || a.mgr == nil {
+		return
+	}
+	a.mgr.SeedVerifiedFileProofs(proofs...)
+}
+
+func (a *ServiceAdapter) InvalidateVerifiedFileProofs(modelAssetID string) {
+	if a == nil || a.mgr == nil {
+		return
+	}
+	a.mgr.InvalidateVerifiedFileProofs(modelAssetID)
+}
+
 // EngineInfo mirrors localservice.EngineInfo to avoid import.
 type EngineInfoDTO struct {
 	Engine  string

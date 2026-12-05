@@ -567,6 +567,18 @@ func (s *Service) reconcileOrphanedLocalTransfersLocked(modelsRoot string) int {
 // for its explicit resume, Check & Sync, or cancel; a cancelled intent's
 // material is discarded. It runs before reclamation opens.
 func (s *Service) reconcileTransferCommitIntents() {
+	s.mu.RLock()
+	hasPendingIntent := false
+	for key, private := range s.transferPrivate {
+		if private != nil && private.commitIntent != nil && s.transfers[key] != nil {
+			hasPendingIntent = true
+			break
+		}
+	}
+	s.mu.RUnlock()
+	if !hasPendingIntent {
+		return
+	}
 	s.lockModelAssetMutation()
 	defer s.modelAssetMutationMu.Unlock()
 	s.mu.Lock()

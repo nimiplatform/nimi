@@ -59,6 +59,8 @@ type Client struct {
 	cfg                  ClientConfig
 	sem                  chan struct{}
 	proc                 *workerProcess
+	retiringMu           sync.Mutex
+	retiring             *workerProcess
 	nextID               atomic.Uint64
 	forceKillWaitTimeout time.Duration
 }
@@ -166,7 +168,10 @@ func (c *Client) Close() error {
 	}
 	c.sem <- struct{}{}
 	defer func() { <-c.sem }()
-	return c.stopLocked(true)
+	if err := c.stopLocked(true); err != nil {
+		return err
+	}
+	return c.checkRetiringClear()
 }
 
 func (c *Client) callLocked(ctx context.Context, packageDir string, req Request) (Response, error) {
@@ -205,7 +210,63 @@ func (c *Client) callLocked(ctx context.Context, packageDir string, req Request)
 	return resp, nil
 }
 
+func workerProcessExited(proc *workerProcess) bool {
+	if proc == nil || proc.waitDone == nil {
+		return true
+	}
+	select {
+	case <-proc.waitDone:
+		return true
+	default:
+		return false
+	}
+}
+
+func (c *Client) retainRetiring(proc *workerProcess) {
+	if proc == nil || workerProcessExited(proc) {
+		if proc != nil {
+			proc.guard.close()
+		}
+		return
+	}
+	c.retiringMu.Lock()
+	c.retiring = proc
+	c.retiringMu.Unlock()
+	go func() {
+		<-proc.waitDone
+		proc.guard.close()
+		c.retiringMu.Lock()
+		if c.retiring == proc {
+			c.retiring = nil
+		}
+		c.retiringMu.Unlock()
+	}()
+}
+
+func (c *Client) checkRetiringClear() error {
+	c.retiringMu.Lock()
+	proc := c.retiring
+	if proc != nil && workerProcessExited(proc) {
+		c.retiring = nil
+		proc = nil
+	}
+	c.retiringMu.Unlock()
+	if proc == nil {
+		return nil
+	}
+	if proc.guard != nil {
+		_ = proc.guard.terminate()
+	}
+	if proc.cmd != nil && proc.cmd.Process != nil {
+		_ = proc.cmd.Process.Kill()
+	}
+	return wrapError(ErrorKindProcessCrash, fmt.Errorf("previous sherpa worker process is still terminating after forced stop; retry shortly"))
+}
+
 func (c *Client) ensureRunningLocked(ctx context.Context, packageDir string) error {
+	if err := c.checkRetiringClear(); err != nil {
+		return err
+	}
 	if c.proc != nil {
 		alive := false
 		select {
@@ -434,10 +495,14 @@ func (c *Client) stopLocked(graceful bool) error {
 		if proc.cmd != nil && proc.cmd.Process != nil {
 			_ = proc.cmd.Process.Kill()
 		}
-		proc.guard.close()
-		err := fmt.Errorf("sherpa worker process did not exit after forced termination; cleared worker handle for respawn")
+		if workerProcessExited(proc) {
+			proc.guard.close()
+			return nil
+		}
+		c.retainRetiring(proc)
+		err := fmt.Errorf("sherpa worker process is still terminating after forced stop; retry shortly")
 		if c.cfg.Logger != nil {
-			c.cfg.Logger.Warn("sherpa worker forced termination reap timed out; detaching for self-healing respawn")
+			c.cfg.Logger.Warn("sherpa worker forced termination reap timed out; retaining exit handle until process exits")
 		}
 		return wrapError(ErrorKindProcessCrash, err)
 	}

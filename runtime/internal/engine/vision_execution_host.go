@@ -16,12 +16,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"sync"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/ortworker"
 	"google.golang.org/grpc/codes"
 )
 
@@ -36,11 +38,13 @@ const maxVisionLocateJSONBytes = 2 * 1024 * 1024
 // All model/profile inputs come from the captured plan, including on cold start.
 type VisionExecutionHost struct {
 	residentModelAssets
-	manager  *Manager
-	lease    speechExecutionLease
-	identity string
-	endpoint string
-	token    string
+	manager       *Manager
+	lease         speechExecutionLease
+	identity      string
+	endpoint      string
+	token         string
+	retiringORTMu sync.Mutex
+	retiringORT   *ortworker.Client
 }
 
 func NewVisionExecutionHost(manager *Manager) *VisionExecutionHost {
@@ -68,7 +72,7 @@ func (host *VisionExecutionHost) ExecuteVisionLocate(ctx context.Context, plan *
 			return nil, err
 		}
 	}
-	if _, err := sealInvocationModelContentContext(ctx, []capabilitydriver.InvocationExactBinding{plan.Binding}); err != nil {
+	if _, err := sealInvocationModelContentWithProofs(ctx, host.manager.fileProofCache(), []capabilitydriver.InvocationExactBinding{plan.Binding}); err != nil {
 		return nil, err
 	}
 	if err := host.start(ctx, plan); err != nil {

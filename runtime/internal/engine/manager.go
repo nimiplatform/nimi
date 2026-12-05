@@ -90,7 +90,9 @@ type Manager struct {
 	pythonProfileMu            sync.Mutex
 	pythonProfileLocks         map[string]chan struct{}
 	pythonProfileVerifications map[string]pythonDependencyProfileVerificationCacheEntry
+	verifiedFileProofs         verifiedFileProofCache
 	supervisors                map[EngineKind]*Supervisor
+	retiring                   map[EngineKind]*Supervisor
 	starting                   map[EngineKind]bool
 	stopped                    bool
 	dataRootAdmissionClosed    bool
@@ -196,9 +198,39 @@ func NewManager(logger *slog.Logger, roots ManagedRoots, onState StateChangeFunc
 		pythonProfileLocks:                make(map[string]chan struct{}),
 		pythonProfileVerifications:        make(map[string]pythonDependencyProfileVerificationCacheEntry),
 		supervisors:                       make(map[EngineKind]*Supervisor),
+		retiring:                          make(map[EngineKind]*Supervisor),
 		starting:                          make(map[EngineKind]bool),
 		startStateChanged:                 make(chan struct{}),
 	}, nil
+}
+
+// fileProofCache returns the single shared verified-file proof store owned by
+// this Manager and consumed by all execution hosts.
+func (m *Manager) fileProofCache() *verifiedFileProofCache {
+	if m == nil {
+		return nil
+	}
+	return &m.verifiedFileProofs
+}
+
+// SeedVerifiedFileProofs records strong file-identity proofs verified by
+// localservice (on startup restore, import, download, Check & Sync, or first
+// admission) so cold-start and hot-path execution across all hosts can reuse
+// them without re-hashing unchanged files.
+func (m *Manager) SeedVerifiedFileProofs(proofs ...VerifiedFileProof) {
+	if m == nil {
+		return
+	}
+	m.verifiedFileProofs.seed(proofs...)
+}
+
+// InvalidateVerifiedFileProofs clears cached file-identity proofs for one
+// ModelAsset (or all assets when modelAssetID is empty).
+func (m *Manager) InvalidateVerifiedFileProofs(modelAssetID string) {
+	if m == nil {
+		return
+	}
+	m.verifiedFileProofs.invalidateAsset(modelAssetID)
 }
 
 // SetSupervisorForTesting allows higher-level package tests to seed a managed
@@ -519,6 +551,12 @@ func (m *Manager) StartEngine(ctx context.Context, cfg EngineConfig) error {
 		return err
 	}
 	defer m.finishEngineStart(cfg.Kind)
+	m.mu.Lock()
+	retiringErr := m.checkRetiringClearLocked(cfg.Kind)
+	m.mu.Unlock()
+	if retiringErr != nil {
+		return retiringErr
+	}
 	// A start still in flight when StopAll begins is canceled, not awaited.
 	ctx, cancelStart := context.WithCancel(ctx)
 	defer cancelStart()
@@ -550,6 +588,10 @@ func (m *Manager) StartEngine(ctx context.Context, cfg EngineConfig) error {
 		m.mu.Unlock()
 		return ErrEngineManagerDataRootQuiesced
 	}
+	if retiringErr := m.checkRetiringClearLocked(cfg.Kind); retiringErr != nil {
+		m.mu.Unlock()
+		return retiringErr
+	}
 	existing, hasExisting := m.supervisors[cfg.Kind]
 	if hasExisting {
 		if existing.Status() == StatusHealthy || existing.Status() == StatusStarting {
@@ -568,8 +610,17 @@ func (m *Manager) StartEngine(ctx context.Context, cfg EngineConfig) error {
 	if hasExisting && existing != nil {
 		if err := existing.Stop(); err != nil {
 			existing.ForceStop()
+			if m.retainIfStillAlive(cfg.Kind, existing) {
+				if m.logger != nil {
+					m.logger.Warn("superseded engine supervisor still terminating after SIGKILL; deferring respawn until exit",
+						"engine", cfg.Kind,
+						"error", err,
+					)
+				}
+				return fmt.Errorf("engine %s previous process is still terminating after forced stop; retry shortly", cfg.Kind)
+			}
 			if m.logger != nil {
-				m.logger.Warn("superseded engine supervisor stop failed; detaching and spawning fresh supervisor",
+				m.logger.Warn("superseded engine supervisor stop reported cleanup error after process exit; spawning fresh supervisor",
 					"engine", cfg.Kind,
 					"error", err,
 				)
@@ -597,33 +648,95 @@ func (m *Manager) StartEngine(ctx context.Context, cfg EngineConfig) error {
 			sup.ForceStop()
 		}
 		m.removeSupervisorIfCurrent(cfg.Kind, sup)
+		m.retainIfStillAlive(cfg.Kind, sup)
 		return err
 	}
 	return nil
 }
 
-// StopEngine stops the specified engine and detaches its supervisor even if
-// stop reported a cleanup error, so subsequent starts can self-heal cleanly.
+// retainIfStillAlive keeps sup in m.retiring when its OS process has not yet
+// exited after Stop/ForceStop so a duplicate process cannot be spawned on the
+// same port/GPU while the old one is alive. When waitDone closes, the entry is
+// cleared automatically.
+func (m *Manager) retainIfStillAlive(kind EngineKind, sup *Supervisor) bool {
+	waitDone := sup.processExitDone()
+	if waitDone == nil {
+		return false
+	}
+	sup.ForceStop()
+	m.mu.Lock()
+	if m.retiring == nil {
+		m.retiring = make(map[EngineKind]*Supervisor)
+	}
+	m.retiring[kind] = sup
+	m.mu.Unlock()
+	go func() {
+		<-waitDone
+		m.mu.Lock()
+		if m.retiring[kind] == sup {
+			delete(m.retiring, kind)
+		}
+		m.mu.Unlock()
+	}()
+	return true
+}
+
+// checkRetiringClearLocked checks non-blockingly whether a previously retiring
+// supervisor for kind has exited. Once waitDone closes it clears the entry and
+// allows respawn; while still alive it re-signals ForceStop and returns a
+// retryable error without double-spawning. Caller holds m.mu.
+func (m *Manager) checkRetiringClearLocked(kind EngineKind) error {
+	retiring := m.retiring[kind]
+	if retiring == nil {
+		return nil
+	}
+	if retiring.processExitDone() == nil {
+		delete(m.retiring, kind)
+		return nil
+	}
+	retiring.ForceStop()
+	return fmt.Errorf("engine %s previous process is still terminating after forced stop; retry shortly", kind)
+}
+
+// StopEngine stops the specified engine. If Stop reports a historical cleanup
+// error after the process has already exited (waitDone closed), the supervisor
+// is detached for immediate clean respawn; if the process is still alive after
+// SIGKILL timeout (waitDone open), its exit handle is retained in m.retiring
+// until exit so StartEngine cannot double-spawn.
 func (m *Manager) StopEngine(kind EngineKind) error {
-	m.mu.RLock()
+	m.mu.Lock()
 	sup, ok := m.supervisors[kind]
-	m.mu.RUnlock()
+	var retiringErr error
+	if !ok {
+		retiringErr = m.checkRetiringClearLocked(kind)
+	}
+	m.mu.Unlock()
 
 	if !ok {
+		if retiringErr != nil {
+			return retiringErr
+		}
 		return fmt.Errorf("engine %s not found: %w", kind, ErrEngineNotRunning)
 	}
 
 	err := sup.Stop()
+	m.removeSupervisorIfCurrent(kind, sup)
 	if err != nil {
 		sup.ForceStop()
-		if m.logger != nil {
-			m.logger.Warn("engine supervisor stop failed; detaching supervisor for clean recovery",
+		if m.retainIfStillAlive(kind, sup) {
+			if m.logger != nil {
+				m.logger.Warn("engine supervisor process remained alive after SIGKILL; retaining exit handle until exit",
+					"engine", kind,
+					"error", err,
+				)
+			}
+		} else if m.logger != nil {
+			m.logger.Warn("engine supervisor stop reported cleanup error after process exit; detached for clean recovery",
 				"engine", kind,
 				"error", err,
 			)
 		}
 	}
-	m.removeSupervisorIfCurrent(kind, sup)
 	return err
 }
 
@@ -667,9 +780,16 @@ func (m *Manager) StopAllWithin(ctx, forceCtx context.Context) error {
 		}
 		m.mu.Lock()
 	}
-	sups := make([]managedSupervisor, 0, len(m.supervisors))
+	sups := make([]managedSupervisor, 0, len(m.supervisors)+len(m.retiring))
 	for kind, s := range m.supervisors {
 		sups = append(sups, managedSupervisor{kind: kind, sup: s})
+	}
+	for kind, s := range m.retiring {
+		if s != nil && s.processExitDone() != nil {
+			sups = append(sups, managedSupervisor{kind: kind, sup: s})
+		} else {
+			delete(m.retiring, kind)
+		}
 	}
 	m.mu.Unlock()
 
@@ -775,6 +895,14 @@ func (m *Manager) QuiesceDataRoot(ctx context.Context) error {
 	for kind, supervisor := range m.supervisors {
 		supervisors = append(supervisors, managedSupervisor{kind: kind, sup: supervisor})
 	}
+	retiring := make([]managedSupervisor, 0, len(m.retiring))
+	for kind, supervisor := range m.retiring {
+		if supervisor != nil && supervisor.processExitDone() != nil {
+			retiring = append(retiring, managedSupervisor{kind: kind, sup: supervisor})
+		} else {
+			delete(m.retiring, kind)
+		}
+	}
 	m.mu.Unlock()
 	var errs []error
 	for _, entry := range supervisors {
@@ -787,6 +915,18 @@ func (m *Manager) QuiesceDataRoot(ctx context.Context) error {
 			continue
 		}
 		m.removeSupervisorIfCurrent(entry.kind, entry.sup)
+	}
+	for _, entry := range retiring {
+		waitDone := entry.sup.processExitDone()
+		if waitDone == nil {
+			continue
+		}
+		entry.sup.ForceStop()
+		select {
+		case <-waitDone:
+		case <-ctx.Done():
+			errs = append(errs, fmt.Errorf("wait for retiring engine %s exit before data-root handoff: %w", entry.kind, ctx.Err()))
+		}
 	}
 	return errors.Join(errs...)
 }

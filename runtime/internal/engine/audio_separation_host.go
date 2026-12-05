@@ -37,7 +37,7 @@ func (host *SpeechExecutionHost) ExecuteAudioSeparation(ctx context.Context, pla
 		return localexecution.AudioSeparationResult{}, err
 	}
 	files := plan.ModelFiles()
-	seals, err := sealInvocationModelContentContext(ctx, files)
+	seals, err := sealInvocationModelContentWithProofs(ctx, host.proofs, files)
 	if err != nil {
 		return localexecution.AudioSeparationResult{}, speechContentSealError(ctx, err)
 	}

@@ -117,6 +117,9 @@ func signalTrackedSupervisorProcess(process *supervisedProcess, pid int, sig sys
 		}
 		return signalSupervisorProcessLifecycle(process.lifecycle, sig)
 	}
+	if pid <= 0 {
+		return nil
+	}
 	if err := signalSupervisorProcess(pid, sig); err != nil {
 		return signalSupervisorProcessDirect(pid, sig)
 	}

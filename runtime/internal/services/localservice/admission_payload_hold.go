@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/nimiplatform/nimi/runtime/internal/engine"
 )
 
 // admissionPayloadProof binds a strong SHA-256 verification made at ingestion,
@@ -22,6 +24,7 @@ type admissionPayloadProof struct {
 	modTimeUnixNano int64
 	generation      string
 	sha256          string
+	modelAssetID    string
 }
 
 // admittedPayload is one payload verification produced for a Job admission.
@@ -206,18 +209,43 @@ func (s *Service) retainAdmissionProof(key string, payload admittedPayload) {
 	if s == nil || !payload.identity.valid() || strings.TrimSpace(payload.sha256) == "" {
 		return
 	}
+	normalizedDigest := strings.ToLower(strings.TrimSpace(payload.sha256))
 	s.mu.Lock()
 	if s.admissionPayloadProofs == nil {
 		s.admissionPayloadProofs = make(map[string]admissionPayloadProof)
 	}
+	assetID := s.modelAssetIDForPathLocked(key)
 	s.admissionPayloadProofs[key] = admissionPayloadProof{
 		identity:        payload.identity,
 		size:            payload.size,
 		modTimeUnixNano: payload.modTimeUnixNano,
 		generation:      payload.generation,
-		sha256:          strings.ToLower(strings.TrimSpace(payload.sha256)),
+		sha256:          normalizedDigest,
+		modelAssetID:    assetID,
 	}
 	s.mu.Unlock()
+	s.seedEngineVerifiedFileProofs(engine.VerifiedFileProof{
+		Path:            key,
+		Volume:          payload.identity.Volume,
+		Index:           payload.identity.Index,
+		Size:            payload.size,
+		ModTimeUnixNano: payload.modTimeUnixNano,
+		SHA256:          normalizedDigest,
+		ModelAssetID:    assetID,
+	})
+	if payload.generation != "" && strings.HasSuffix(payload.generation, "/"+normalizedDigest) {
+		s.recordPersistedFileProofs(map[string]persistedVerifiedFileProof{
+			key: {
+				Volume:          payload.identity.Volume,
+				Index:           payload.identity.Index,
+				Size:            payload.size,
+				ModTimeUnixNano: payload.modTimeUnixNano,
+				SHA256:          normalizedDigest,
+				Generation:      payload.generation,
+				ModelAssetID:    assetID,
+			},
+		})
+	}
 }
 
 // releaseAdmissionHolds invalidates every cached hot-path admission proof and
@@ -231,6 +259,7 @@ func (s *Service) releaseAdmissionHolds() {
 	s.admissionProofGen++
 	s.admissionPayloadProofs = make(map[string]admissionPayloadProof)
 	s.mu.Unlock()
+	s.invalidateEngineVerifiedFileProofs("")
 }
 
 // lockModelAssetMutation takes modelAssetMutationMu for a ModelAsset change and

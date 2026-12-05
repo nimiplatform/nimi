@@ -13,13 +13,21 @@ import (
 // Their canonical paths are enough to enumerate them after a crash; no second
 // inventory or permanent reference counter is needed.
 func (s *Service) reclaimUnreferencedModelObjects() error {
+	return s.reclaimUnreferencedModelObjectsInternal(true)
+}
+
+func (s *Service) reclaimUnreferencedModelObjectsInternal(invalidateOnNoop bool) error {
 	// Shared published objects can still be held by a different environment's
 	// paused transfers. The environment-neutral view inventory is not enough
 	// to prove that an object without a view may be swept.
 	if s.readPublishedModelManifests {
 		return nil
 	}
-	s.lockModelAssetMutation()
+	if invalidateOnNoop {
+		s.lockModelAssetMutation()
+	} else {
+		s.modelAssetMutationMu.Lock()
+	}
 	defer s.modelAssetMutationMu.Unlock()
 	s.mu.RLock()
 	open := s.modelAssetReclamationOpen && s.modelAssetStoreRestriction == nil && !s.modelAssetInventoryReconciliationRequired
@@ -51,6 +59,7 @@ func (s *Service) reclaimUnreferencedModelObjects() error {
 		return err
 	}
 	var cleanupErr error
+	reclaimedAny := false
 	for _, shard := range shards {
 		if !shard.IsDir() {
 			continue
@@ -77,6 +86,8 @@ func (s *Service) reclaimUnreferencedModelObjects() error {
 				if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
 					if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 						cleanupErr = errors.Join(cleanupErr, fmt.Errorf("reclaim model object %s: %w", digest, err))
+					} else if err == nil {
+						reclaimedAny = true
 					}
 				} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 					cleanupErr = errors.Join(cleanupErr, err)
@@ -86,6 +97,10 @@ func (s *Service) reclaimUnreferencedModelObjects() error {
 			s.mu.RUnlock()
 		}
 		_ = os.Remove(directory) // empty shard only
+	}
+	if reclaimedAny && !invalidateOnNoop {
+		s.releaseAdmissionHolds()
+		s.invalidateHostModelAssetVerificationsLocked()
 	}
 	return cleanupErr
 }

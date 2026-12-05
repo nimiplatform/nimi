@@ -56,6 +56,9 @@ func setSupervisorProcessGroup(cmd *exec.Cmd) {
 }
 
 func signalSupervisorProcess(pid int, sig syscall.Signal) error {
+	if pid <= 0 {
+		return nil
+	}
 	process, err := os.FindProcess(pid)
 	if err != nil {
 		return err

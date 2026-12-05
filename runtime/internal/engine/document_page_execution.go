@@ -23,11 +23,17 @@ const DocumentConsumerID = capabilitydriver.DocumentConsumerID
 //go:embed assets/document_pages.py
 var documentPageScript []byte
 
-type DocumentPageHost struct{}
+type DocumentPageHost struct {
+	proofs *verifiedFileProofCache
+}
+
+func NewDocumentPageHost(manager *Manager) DocumentPageHost {
+	return DocumentPageHost{proofs: manager.fileProofCache()}
+}
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.document-layout
 // @nimi-authority: rule.nimi.runtime.ai-provider.document-ocr
-func (DocumentPageHost) ExecuteDocumentPage(ctx context.Context, p *capabilitydriver.DocumentPlan, onStart func() error) (*runtimev1.DocumentLayoutResult, *runtimev1.DocumentOcrResult, error) {
+func (h DocumentPageHost) ExecuteDocumentPage(ctx context.Context, p *capabilitydriver.DocumentPlan, onStart func() error) (*runtimev1.DocumentLayoutResult, *runtimev1.DocumentOcrResult, error) {
 	manifest, err := ReadPythonDependencyProfileManifest(p.ProfileRoot)
 	if err != nil {
 		return nil, nil, executionFailure(localexecution.FailureLoad, err)
@@ -58,7 +64,7 @@ func (DocumentPageHost) ExecuteDocumentPage(ctx context.Context, p *capabilitydr
 	if err = onStart(); err != nil {
 		return nil, nil, err
 	}
-	if err = validateInvocationModelContentContext(ctx, []capabilitydriver.InvocationExactBinding{p.Binding}); err != nil {
+	if err = validateInvocationModelContentWithProofs(ctx, h.proofs, []capabilitydriver.InvocationExactBinding{p.Binding}); err != nil {
 		return nil, nil, err
 	}
 	stdout, err := cmd.StdoutPipe()

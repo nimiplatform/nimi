@@ -58,7 +58,7 @@ func (host *SpeechExecutionHost) executeSpleeterSeparation(ctx context.Context, 
 		}
 		_ = os.Remove(filepath.Join(out, "result.json"))
 	}
-	outcome, e := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: p.InterpreterPath, workingDir: p.ProfileRoot, pythonProfileRoot: p.ProfileRoot, args: plan.NativeCLIArgs(), stagingOutputPath: filepath.Join(out, "result.json"), modelBindings: plan.ModelFiles()})
+	outcome, e := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: p.InterpreterPath, workingDir: p.ProfileRoot, pythonProfileRoot: p.ProfileRoot, args: plan.NativeCLIArgs(), stagingOutputPath: filepath.Join(out, "result.json"), modelBindings: plan.ModelFiles(), fileProofs: host.proofs})
 	if e != nil {
 		cleanup()
 		return localexecution.AudioSeparationResult{}, e

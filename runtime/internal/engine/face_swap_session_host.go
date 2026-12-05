@@ -40,7 +40,7 @@ func (host *FaceSwapExecutionHost) OpenVideoFaceSwapSession(ctx context.Context,
 			host.residentModelAssets.notifyIdle()
 		}
 	}()
-	if _, err := sealInvocationModelContentContext(ctx, models.Bindings); err != nil {
+	if _, err := sealInvocationModelContentWithProofs(ctx, host.manager.fileProofCache(), models.Bindings); err != nil {
 		return nil, err
 	}
 	if err := host.start(ctx, models); err != nil {

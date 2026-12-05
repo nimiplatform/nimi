@@ -328,6 +328,16 @@ func beginImageExecution(ctx context.Context, onStart localexecution.ImageExecut
 	return nil
 }
 
+func (h *ImageExecutionHost) fileProofCache() *verifiedFileProofCache {
+	if h == nil {
+		return nil
+	}
+	if managed, ok := h.substrate.(*managerImageInvocationSubstrate); ok && managed != nil {
+		return managed.manager.fileProofCache()
+	}
+	return nil
+}
+
 func (h *ImageExecutionHost) execute(request *imageExecutionRequest) (localexecution.ImageResult, error) {
 	startedAt := time.Now()
 	h.releaseIdlePeersForCUDA(request.plan.DependencySources())
@@ -336,7 +346,7 @@ func (h *ImageExecutionHost) execute(request *imageExecutionRequest) (localexecu
 		if err := validateInvocationDependencySources(h.substrate, request.plan.DependencySources()); err != nil {
 			return err
 		}
-		return validateInvocationModelContentContext(request.ctx, request.plan.ModelFiles())
+		return validateInvocationModelContentWithProofs(request.ctx, h.fileProofCache(), request.plan.ModelFiles())
 	}, request.progress)
 	if err != nil {
 		_ = h.stopSubstrateForReset("ensure-failed")

@@ -78,7 +78,7 @@ func (host *UpscaleExecutionHost) ExecuteUpscale(ctx context.Context, plan *capa
 			return nil, err
 		}
 	}
-	if _, err := sealInvocationModelContentContext(ctx, plan.Bindings); err != nil {
+	if _, err := sealInvocationModelContentWithProofs(ctx, host.manager.fileProofCache(), plan.Bindings); err != nil {
 		return nil, err
 	}
 	host.manager.mu.RLock()

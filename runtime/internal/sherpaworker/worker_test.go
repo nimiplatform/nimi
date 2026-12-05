@@ -358,7 +358,7 @@ func TestClientSubprocessIsolationResidencyAndCancelKill(t *testing.T) {
 	_ = io.Discard
 }
 
-func TestClientSelfHealsAfterForcedTerminationTimeout(t *testing.T) {
+func TestClientWaitDoneExitOwnershipGate(t *testing.T) {
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -378,31 +378,57 @@ func TestClientSelfHealsAfterForcedTerminationTimeout(t *testing.T) {
 	})
 	defer func() { _ = client.Close() }()
 
-	// Inject a stuck process whose waitDone never closes before forceKillWaitTimeout.
-	// Close must fail honestly for this operation, clear c.proc, and NOT permanently poison Client.
-	client.forceKillWaitTimeout = 30 * time.Millisecond
+	// State 1: Process already exited (waitDone closed) -> respawns immediately.
+	alreadyExited := make(chan struct{})
+	close(alreadyExited)
 	client.proc = &workerProcess{
 		packageDir: dir,
 		guard:      &workerProcessGuard{},
-		waitDone:   make(chan struct{}),
+		waitDone:   alreadyExited,
+	}
+	info, err := client.Ping(context.Background(), dir)
+	if err != nil || info.SherpaVersion != PackageVersion {
+		t.Fatalf("State 1 (already exited): Ping got info=%+v err=%v", info, err)
+	}
+	if err := client.Close(); err != nil {
+		t.Fatalf("Close after State 1: %v", err)
+	}
+
+	// State 2: Process still alive after forced-termination timeout (waitDone open) ->
+	// Close fails honestly, retains retiring handle, and subsequent calls return a
+	// retryable error WITHOUT spawning a duplicate worker.
+	client.forceKillWaitTimeout = 30 * time.Millisecond
+	stuckWaitDone := make(chan struct{})
+	client.proc = &workerProcess{
+		packageDir: dir,
+		guard:      &workerProcessGuard{},
+		waitDone:   stuckWaitDone,
 	}
 	if err := client.Close(); KindOf(err) != ErrorKindProcessCrash {
-		t.Fatalf("Close on unconfirmed stop: got kind=%q err=%v, want process_crash", KindOf(err), err)
+		t.Fatalf("State 2 (still alive) Close: got kind=%q err=%v, want process_crash", KindOf(err), err)
 	}
 	client.forceKillWaitTimeout = 5 * time.Second
+	if _, err := client.Ping(context.Background(), dir); KindOf(err) != ErrorKindProcessCrash {
+		t.Fatalf("State 2 (still alive) Ping: got kind=%q err=%v, want retryable process_crash", KindOf(err), err)
+	}
+	if client.proc != nil {
+		t.Fatal("State 2 (still alive): spawned a duplicate worker while retiring process was still alive")
+	}
 
-	// Next call must self-heal by spawning a fresh resident worker cleanly.
-	info, err := client.Ping(context.Background(), dir)
+	// State 3: Process exits later (waitDone closes) -> gate clears automatically
+	// and the next call spawns a fresh resident worker and succeeds cleanly.
+	close(stuckWaitDone)
+	info, err = client.Ping(context.Background(), dir)
 	if err != nil {
-		t.Fatalf("Ping after forced-stop timeout failed to self-heal: %v", err)
+		t.Fatalf("State 3 (exited later) Ping failed to respawn cleanly: %v", err)
 	}
 	if info.SherpaVersion != PackageVersion {
-		t.Fatalf("Ping version = %q, want %q", info.SherpaVersion, PackageVersion)
+		t.Fatalf("State 3 Ping version = %q, want %q", info.SherpaVersion, PackageVersion)
 	}
 	vec, err := client.Embed(context.Background(), dir, EmbedRequest{
 		ModelPath: fastModel, ExpectedDim: 3, PCMPath: pcmPath, RawPCM: true, SampleRate: 16000, SampleCount: 16000,
 	})
 	if err != nil || len(vec) != 3 {
-		t.Fatalf("Embed after self-heal recovery failed: vec=%v err=%v", vec, err)
+		t.Fatalf("State 3 Embed after recovery failed: vec=%v err=%v", vec, err)
 	}
 }

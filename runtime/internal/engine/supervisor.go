@@ -211,6 +211,26 @@ func (s *Supervisor) ForceStop() {
 	}
 }
 
+// processExitDone returns the channel closed when the supervisor's tracked
+// process exits, or nil when no live process remains.
+func (s *Supervisor) processExitDone() <-chan struct{} {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	proc := s.process
+	s.mu.RUnlock()
+	if proc == nil || proc.done == nil {
+		return nil
+	}
+	select {
+	case <-proc.done:
+		return nil
+	default:
+		return proc.done
+	}
+}
+
 func (s *Supervisor) finishStoppedProcess(process *supervisedProcess, detail string) error {
 	s.clearStoppedProcess(process)
 	s.removePIDFile()

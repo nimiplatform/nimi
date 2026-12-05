@@ -99,7 +99,7 @@ func (host *FaceSwapExecutionHost) ExecuteImageFaceSwap(ctx context.Context, pla
 			return localexecution.ImageArtifact{}, err
 		}
 	}
-	if _, err := sealInvocationModelContentContext(ctx, plan.Bindings); err != nil {
+	if _, err := sealInvocationModelContentWithProofs(ctx, host.manager.fileProofCache(), plan.Bindings); err != nil {
 		return localexecution.ImageArtifact{}, err
 	}
 	if err := host.start(ctx, plan.Models()); err != nil {

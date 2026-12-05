@@ -152,7 +152,7 @@ func (h *ExecutionHost) RetireModelAsset(id string) (bool, error) {
 func (h *ExecutionHost) releaseResident(id string, idleBefore time.Time) (bool, error) {
 	if idleBefore.IsZero() && !h.residentModelAssets.uses(id) {
 		if managed, ok := h.substrate.(*managerLlamaInvocationSubstrate); ok && managed != nil {
-			managed.verifiedFileProofs.invalidateAsset(id)
+			managed.fileProofCache().invalidateAsset(id)
 		}
 		return true, nil
 	}
@@ -209,6 +209,9 @@ func (h *ImageExecutionHost) RetireModelAsset(id string) (bool, error) {
 }
 
 func (h *ImageExecutionHost) releaseResident(id string, idleBefore time.Time) (bool, error) {
+	if idleBefore.IsZero() {
+		h.fileProofCache().invalidateAsset(id)
+	}
 	if idleBefore.IsZero() && !h.residentModelAssets.uses(id) {
 		return true, nil
 	}
@@ -225,6 +228,9 @@ func (h *VideoExecutionHost) RetireModelAsset(id string) (bool, error) {
 }
 
 func (h *VideoExecutionHost) releaseResident(id string, idleBefore time.Time) (bool, error) {
+	if idleBefore.IsZero() {
+		h.fileProofCache().invalidateAsset(id)
+	}
 	if idleBefore.IsZero() && !h.residentModelAssets.uses(id) {
 		return true, nil
 	}
@@ -253,6 +259,9 @@ func (host *VisionExecutionHost) RetireModelAsset(id string) (bool, error) {
 }
 
 func (host *VisionExecutionHost) releaseResident(id string, idleBefore time.Time) (bool, error) {
+	if idleBefore.IsZero() && host != nil {
+		host.manager.fileProofCache().invalidateAsset(id)
+	}
 	if idleBefore.IsZero() && !host.residentModelAssets.uses(id) {
 		return true, nil
 	}
@@ -269,6 +278,9 @@ func (host *TextAnnotationExecutionHost) RetireModelAsset(id string) (bool, erro
 }
 
 func (host *TextAnnotationExecutionHost) releaseResident(id string, idleBefore time.Time) (bool, error) {
+	if idleBefore.IsZero() && host != nil {
+		host.manager.fileProofCache().invalidateAsset(id)
+	}
 	if idleBefore.IsZero() && !host.residentModelAssets.uses(id) {
 		return true, nil
 	}
@@ -285,6 +297,9 @@ func (host *SpeakerEmbeddingExecutionHost) RetireModelAsset(id string) (bool, er
 }
 
 func (host *SpeakerEmbeddingExecutionHost) releaseResident(id string, idleBefore time.Time) (bool, error) {
+	if idleBefore.IsZero() && host != nil {
+		host.manager.fileProofCache().invalidateAsset(id)
+	}
 	if host == nil || (idleBefore.IsZero() && !host.residentModelAssets.uses(id)) {
 		return true, nil
 	}
@@ -301,6 +316,9 @@ func (host *FaceSwapExecutionHost) RetireModelAsset(id string) (bool, error) {
 }
 
 func (host *FaceSwapExecutionHost) releaseResident(id string, idleBefore time.Time) (bool, error) {
+	if idleBefore.IsZero() && host != nil {
+		host.manager.fileProofCache().invalidateAsset(id)
+	}
 	if idleBefore.IsZero() && !host.residentModelAssets.uses(id) {
 		return true, nil
 	}
@@ -317,6 +335,9 @@ func (host *SpeechExecutionHost) RetireModelAsset(id string) (bool, error) {
 }
 
 func (host *SpeechExecutionHost) releaseResident(id string, idleBefore time.Time) (bool, error) {
+	if idleBefore.IsZero() && host != nil {
+		host.proofs.invalidateAsset(id)
+	}
 	if idleBefore.IsZero() && !host.residentModelAssets.uses(id) {
 		return true, nil
 	}

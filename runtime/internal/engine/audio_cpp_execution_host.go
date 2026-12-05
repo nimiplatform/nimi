@@ -37,6 +37,7 @@ type MusicExecutionHost struct {
 	residentModelAssets
 
 	logger *slog.Logger
+	proofs *verifiedFileProofCache
 	runCLI audioCppCLIRunner
 
 	// Optional test overrides for spawning/stopping the ort-worker binary.
@@ -93,11 +94,18 @@ func newMusicExecutionHostWithRunner(logger *slog.Logger, runner audioCppCLIRunn
 	return host
 }
 
+// SetModelProofManager binds this Host to the Manager's shared verified-file proof cache.
+func (h *MusicExecutionHost) SetModelProofManager(manager *Manager) {
+	if h != nil {
+		h.proofs = manager.fileProofCache()
+	}
+}
+
 func (h *MusicExecutionHost) runLocalMusicPlan(ctx context.Context, plan *capabilitydriver.MusicInvocationPlan) (localexecution.MusicResult, error) {
 	if plan.ONNXRuntimeTranscription() != nil {
 		return h.runNativeBasicPitchProcess(ctx, plan)
 	}
-	return runAudioCppCLIProcess(ctx, plan)
+	return runAudioCppCLIProcessWithProofs(ctx, plan, h.proofs)
 }
 
 func (h *MusicExecutionHost) closeORTWorkerWithError() error {
@@ -133,6 +141,9 @@ func (h *MusicExecutionHost) RetireModelAsset(id string) (bool, error) {
 }
 
 func (h *MusicExecutionHost) releaseResident(id string, idleBefore time.Time) (bool, error) {
+	if idleBefore.IsZero() && h != nil {
+		h.proofs.invalidateAsset(id)
+	}
 	if h == nil || (idleBefore.IsZero() && !h.residentModelAssets.uses(id)) {
 		return true, nil
 	}
@@ -311,6 +322,10 @@ func (h *MusicExecutionHost) run() {
 }
 
 func runAudioCppCLIProcess(ctx context.Context, plan *capabilitydriver.MusicInvocationPlan) (localexecution.MusicResult, error) {
+	return runAudioCppCLIProcessWithProofs(ctx, plan, nil)
+}
+
+func runAudioCppCLIProcessWithProofs(ctx context.Context, plan *capabilitydriver.MusicInvocationPlan, proofs *verifiedFileProofCache) (localexecution.MusicResult, error) {
 	if err := validateAudioCppMusicPlan(plan); err != nil {
 		return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, err)
 	}
@@ -377,7 +392,7 @@ func runAudioCppCLIProcess(ctx context.Context, plan *capabilitydriver.MusicInvo
 		}
 	}
 	observer := plan.NewOutputObserver()
-	outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: plan.AudioCppExecutablePath(), workingDir: plan.AudioCppRoot(), cuda13Root: plan.CUDA13Root(), nativeCPU: plan.AudioCppPackageID() == capabilitydriver.AudioCppMacOSPackageID, args: args, stagingOutputPath: plan.PrimaryStagingOutputPath(), modelBindings: []capabilitydriver.InvocationExactBinding{plan.ModelBinding()}, outputObserver: observer})
+	outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: plan.AudioCppExecutablePath(), workingDir: plan.AudioCppRoot(), cuda13Root: plan.CUDA13Root(), nativeCPU: plan.AudioCppPackageID() == capabilitydriver.AudioCppMacOSPackageID, args: args, stagingOutputPath: plan.PrimaryStagingOutputPath(), modelBindings: []capabilitydriver.InvocationExactBinding{plan.ModelBinding()}, fileProofs: proofs, outputObserver: observer})
 	if err != nil {
 		cleanupAudioCppStaging(plan.StagingOutputPaths()...)
 		return localexecution.MusicResult{}, err

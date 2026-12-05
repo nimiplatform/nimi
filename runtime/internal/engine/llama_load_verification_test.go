@@ -602,7 +602,7 @@ func TestLlamaLoadVerificationCrossPlatformWarmSkipForEmbedRerankAndDynamicArgs(
 		if _, err := host.ExecuteText(context.Background(), planA, nil); err != nil {
 			t.Fatalf("switch back to A: %v", err)
 		}
-		if _, ok := substrate.verifiedFileProofs.get(planA.ModelFiles()[0].AbsolutePath); !ok {
+		if _, ok := substrate.fileProofCache().get(planA.ModelFiles()[0].AbsolutePath); !ok {
 			t.Fatal("expected verified file identity proof to remain cached for A")
 		}
 		// Corrupt B on disk (changing size/mtime) -> switch to B must miss proof cache and fail closed.
@@ -611,7 +611,7 @@ func TestLlamaLoadVerificationCrossPlatformWarmSkipForEmbedRerankAndDynamicArgs(
 		}
 		_, err := host.ExecuteText(context.Background(), planB, nil)
 		assertContentMismatchWithRepairGuidance(t, err)
-		if _, ok := substrate.verifiedFileProofs.get(planB.ModelFiles()[0].AbsolutePath); ok {
+		if _, ok := substrate.fileProofCache().get(planB.ModelFiles()[0].AbsolutePath); ok {
 			t.Fatal("corrupted file proof was not evicted")
 		}
 	})
@@ -642,7 +642,7 @@ func TestLlamaLoadVerificationCrossPlatformWarmSkipForEmbedRerankAndDynamicArgs(
 		if host.residentModelAssets.uses(assetA) {
 			t.Fatal("expected A to be non-resident after idle release and loading B")
 		}
-		if _, ok := substrate.verifiedFileProofs.get(pathA); !ok {
+		if _, ok := substrate.fileProofCache().get(pathA); !ok {
 			t.Fatal("expected cached file proof for non-resident A before RetireModelAsset")
 		}
 		substrate.mu.Lock()
@@ -654,7 +654,7 @@ func TestLlamaLoadVerificationCrossPlatformWarmSkipForEmbedRerankAndDynamicArgs(
 		if !retired || err != nil {
 			t.Fatalf("RetireModelAsset(non-resident A) = (%v, %v), want (true, nil)", retired, err)
 		}
-		if _, ok := substrate.verifiedFileProofs.get(pathA); ok {
+		if _, ok := substrate.fileProofCache().get(pathA); ok {
 			t.Fatal("RetireModelAsset left stale verifiedFileProofs entry for non-resident asset")
 		}
 		substrate.mu.Lock()
@@ -663,7 +663,7 @@ func TestLlamaLoadVerificationCrossPlatformWarmSkipForEmbedRerankAndDynamicArgs(
 		if genAfter != genBefore {
 			t.Fatalf("RetireModelAsset on non-resident asset bumped invalidationGen %d -> %d", genBefore, genAfter)
 		}
-		if _, ok := substrate.verifiedFileProofs.get(planB.ModelFiles()[0].AbsolutePath); !ok {
+		if _, ok := substrate.fileProofCache().get(planB.ModelFiles()[0].AbsolutePath); !ok {
 			t.Fatal("RetireModelAsset on A evicted unrelated B proof")
 		}
 		// Resident B remains warm (no restart).

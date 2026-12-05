@@ -73,7 +73,7 @@ func (host *SpeechExecutionHost) executeNativeDiarizedFasterWhisper(
 	}
 
 	modelFiles := plan.ModelFiles()
-	seals, err := sealInvocationModelContentContext(ctx, modelFiles)
+	seals, err := sealInvocationModelContentWithProofs(ctx, host.proofs, modelFiles)
 	if err != nil {
 		return localexecution.SpeechTranscriptionResult{}, speechContentSealError(ctx, err)
 	}

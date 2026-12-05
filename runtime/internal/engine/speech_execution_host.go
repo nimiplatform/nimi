@@ -28,6 +28,7 @@ import (
 type SpeechExecutionHost struct {
 	residentModelAssets
 	materializer SpeechExecutionHostMaterializer
+	proofs       *verifiedFileProofCache
 	audioCppHost localexecution.SpeechExecutionHost
 	mlxHost      *MLXSpeechExecutionHost
 	sherpaWorker *sherpaworker.Client
@@ -35,6 +36,13 @@ type SpeechExecutionHost struct {
 	port         int
 	timeout      time.Duration
 	lease        speechExecutionLease
+}
+
+// SetModelProofManager binds this Host to the Manager's shared verified-file proof cache.
+func (host *SpeechExecutionHost) SetModelProofManager(manager *Manager) {
+	if host != nil {
+		host.proofs = manager.fileProofCache()
+	}
 }
 
 func (host *SpeechExecutionHost) SetAudioCppExecutionHost(audioCppHost localexecution.SpeechExecutionHost) {
@@ -140,7 +148,7 @@ func (host *SpeechExecutionHost) ExecuteSpeechSynthesis(ctx context.Context, pla
 		return localexecution.SpeechSynthesisResult{}, err
 	}
 	modelFiles := plan.ModelFiles()
-	seals, err := sealInvocationModelContentContext(ctx, modelFiles)
+	seals, err := sealInvocationModelContentWithProofs(ctx, host.proofs, modelFiles)
 	if err != nil {
 		return localexecution.SpeechSynthesisResult{}, speechContentSealError(ctx, err)
 	}
@@ -207,7 +215,7 @@ func (host *SpeechExecutionHost) ExecuteSpeechTranscription(ctx context.Context,
 		}
 		ctx = localexecution.WithCapturedSpeechSource(ctx, captured.DependencySources()[0])
 	}
-	seals, err := sealInvocationModelContentContext(ctx, modelFiles)
+	seals, err := sealInvocationModelContentWithProofs(ctx, host.proofs, modelFiles)
 	if err != nil {
 		return localexecution.SpeechTranscriptionResult{}, speechContentSealError(ctx, err)
 	}
@@ -248,7 +256,7 @@ func (host *SpeechExecutionHost) ExecuteVoiceCreate(ctx context.Context, plan *c
 		return localexecution.VoiceCreateResult{}, err
 	}
 	modelFiles := plan.ModelFiles()
-	seals, err := sealInvocationModelContentContext(ctx, modelFiles)
+	seals, err := sealInvocationModelContentWithProofs(ctx, host.proofs, modelFiles)
 	if err != nil {
 		return localexecution.VoiceCreateResult{}, speechContentSealError(ctx, err)
 	}
@@ -302,7 +310,7 @@ func (host *SpeechExecutionHost) executeAudioCppReferenceVoiceCreate(ctx context
 	if err := beginSpeechExecution(ctx, onStart); err != nil {
 		return localexecution.VoiceCreateResult{}, err
 	}
-	if _, err := sealInvocationModelContentContext(ctx, plan.ModelFiles()); err != nil {
+	if _, err := sealInvocationModelContentWithProofs(ctx, host.proofs, plan.ModelFiles()); err != nil {
 		return localexecution.VoiceCreateResult{}, speechContentSealError(ctx, err)
 	}
 	id := strings.TrimPrefix(plan.AudioCppProviderVoiceRef(), capabilitydriver.AudioCppReferenceVoicePrefix)

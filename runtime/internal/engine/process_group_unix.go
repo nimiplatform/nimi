@@ -103,10 +103,16 @@ func setSupervisorProcessGroup(cmd *exec.Cmd) {
 }
 
 func signalSupervisorProcess(pid int, sig syscall.Signal) error {
+	if pid <= 0 {
+		return nil
+	}
 	return syscall.Kill(-pid, sig)
 }
 
 func signalSupervisorProcessDirect(pid int, sig syscall.Signal) error {
+	if pid <= 0 {
+		return nil
+	}
 	return syscall.Kill(pid, sig)
 }
 

@@ -43,6 +43,7 @@ type audioCppSpeechRequest struct {
 // owns only physical CLI execution and bounded staging.
 type AudioCppSpeechExecutionHost struct {
 	logger           *slog.Logger
+	proofs           *verifiedFileProofCache
 	runSynthesis     audioCppSynthesisRunner
 	runTranscription audioCppTranscriptionRunner
 
@@ -60,7 +61,21 @@ type AudioCppSpeechExecutionHost struct {
 var _ localexecution.SpeechExecutionHost = (*AudioCppSpeechExecutionHost)(nil)
 
 func NewAudioCppSpeechExecutionHost(logger *slog.Logger) *AudioCppSpeechExecutionHost {
-	return newAudioCppSpeechExecutionHostWithRunners(logger, runAudioCppSpeechSynthesisCLIProcess, runAudioCppSpeechTranscriptionCLIProcess)
+	host := newAudioCppSpeechExecutionHostWithRunners(logger, nil, nil)
+	host.runSynthesis = func(ctx context.Context, plan capabilitydriver.SpeechSynthesizePlan) (localexecution.SpeechSynthesisResult, error) {
+		return runAudioCppSpeechSynthesisCLIProcessWithProofs(ctx, plan, host.proofs)
+	}
+	host.runTranscription = func(ctx context.Context, plan capabilitydriver.SpeechTranscribePlan) (localexecution.SpeechTranscriptionResult, error) {
+		return runAudioCppSpeechTranscriptionCLIProcessWithProofs(ctx, plan, host.proofs)
+	}
+	return host
+}
+
+// SetModelProofManager binds this Host to the Manager's shared verified-file proof cache.
+func (host *AudioCppSpeechExecutionHost) SetModelProofManager(manager *Manager) {
+	if host != nil {
+		host.proofs = manager.fileProofCache()
+	}
 }
 
 // newAudioCppSpeechExecutionHostWithRunner preserves the focused Qwen runner
@@ -277,9 +292,13 @@ func (host *AudioCppSpeechExecutionHost) run() {
 }
 
 func runAudioCppSpeechSynthesisCLIProcess(ctx context.Context, plan capabilitydriver.SpeechSynthesizePlan) (localexecution.SpeechSynthesisResult, error) {
+	return runAudioCppSpeechSynthesisCLIProcessWithProofs(ctx, plan, nil)
+}
+
+func runAudioCppSpeechSynthesisCLIProcessWithProofs(ctx context.Context, plan capabilitydriver.SpeechSynthesizePlan, proofs *verifiedFileProofCache) (localexecution.SpeechSynthesisResult, error) {
 	switch exact := plan.(type) {
 	case *capabilitydriver.Qwen3TTSAudioCppInvocationPlan:
-		return runQwen3TTSAudioCppCLIProcess(ctx, exact)
+		return runQwen3TTSAudioCppCLIProcessWithProofs(ctx, exact, proofs)
 	case *capabilitydriver.AudioCppTTSSynthesizePlan:
 		if err := validateAudioCppTTSSynthesizePlan(exact); err != nil {
 			return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureContentMismatch, err)
@@ -297,7 +316,7 @@ func runAudioCppSpeechSynthesisCLIProcess(ctx context.Context, plan capabilitydr
 			}
 			defer cleanupAudioCppStaging(referencePath, referencePath+".tmp")
 		}
-		outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: exact.AudioCppExecutablePath(), workingDir: exact.AudioCppRoot(), cuda13Root: exact.CUDA13Root(), args: exact.CLIArgs(), stagingOutputPath: exact.StagingWAVPath(), modelBindings: exact.ModelFiles()})
+		outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: exact.AudioCppExecutablePath(), workingDir: exact.AudioCppRoot(), cuda13Root: exact.CUDA13Root(), args: exact.CLIArgs(), stagingOutputPath: exact.StagingWAVPath(), modelBindings: exact.ModelFiles(), fileProofs: proofs})
 		if err != nil {
 			return localexecution.SpeechSynthesisResult{}, err
 		}
@@ -308,6 +327,10 @@ func runAudioCppSpeechSynthesisCLIProcess(ctx context.Context, plan capabilitydr
 }
 
 func runAudioCppSpeechTranscriptionCLIProcess(ctx context.Context, plan capabilitydriver.SpeechTranscribePlan) (localexecution.SpeechTranscriptionResult, error) {
+	return runAudioCppSpeechTranscriptionCLIProcessWithProofs(ctx, plan, nil)
+}
+
+func runAudioCppSpeechTranscriptionCLIProcessWithProofs(ctx context.Context, plan capabilitydriver.SpeechTranscribePlan, proofs *verifiedFileProofCache) (localexecution.SpeechTranscriptionResult, error) {
 	exact, ok := plan.(*capabilitydriver.AudioCppASRTranscribePlan)
 	if !ok {
 		return localexecution.SpeechTranscriptionResult{}, executionFailure(localexecution.FailureLoad, fmt.Errorf("audio.cpp speech transcription plan is unavailable"))
@@ -327,7 +350,7 @@ func runAudioCppSpeechTranscriptionCLIProcess(ctx context.Context, plan capabili
 		return localexecution.SpeechTranscriptionResult{}, executionFailure(localexecution.FailureLoad, fmt.Errorf("write audio.cpp ASR staging input"))
 	}
 	defer cleanupAudioCppStaging(audioPath, audioPath+".tmp")
-	outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: exact.AudioCppExecutablePath(), workingDir: exact.AudioCppRoot(), cuda13Root: exact.CUDA13Root(), args: exact.CLIArgs(), stagingOutputPath: textPath, modelBindings: exact.ModelFiles()})
+	outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: exact.AudioCppExecutablePath(), workingDir: exact.AudioCppRoot(), cuda13Root: exact.CUDA13Root(), args: exact.CLIArgs(), stagingOutputPath: textPath, modelBindings: exact.ModelFiles(), fileProofs: proofs})
 	if err != nil {
 		return localexecution.SpeechTranscriptionResult{}, err
 	}
@@ -347,11 +370,15 @@ func runAudioCppSpeechTranscriptionCLIProcess(ctx context.Context, plan capabili
 }
 
 func runQwen3TTSAudioCppCLIProcess(ctx context.Context, plan *capabilitydriver.Qwen3TTSAudioCppInvocationPlan) (localexecution.SpeechSynthesisResult, error) {
+	return runQwen3TTSAudioCppCLIProcessWithProofs(ctx, plan, nil)
+}
+
+func runQwen3TTSAudioCppCLIProcessWithProofs(ctx context.Context, plan *capabilitydriver.Qwen3TTSAudioCppInvocationPlan, proofs *verifiedFileProofCache) (localexecution.SpeechSynthesisResult, error) {
 	if err := validateQwen3TTSAudioCppPlan(plan); err != nil {
 		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureContentMismatch, err)
 	}
 	args := qwen3TTSAudioCppCLIArgs(plan)
-	outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: plan.AudioCppExecutablePath(), workingDir: plan.AudioCppRoot(), cuda13Root: plan.CUDA13Root(), args: args, stagingOutputPath: plan.StagingWAVPath(), modelBindings: plan.ModelFiles()})
+	outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: plan.AudioCppExecutablePath(), workingDir: plan.AudioCppRoot(), cuda13Root: plan.CUDA13Root(), args: args, stagingOutputPath: plan.StagingWAVPath(), modelBindings: plan.ModelFiles(), fileProofs: proofs})
 	if err != nil {
 		return localexecution.SpeechSynthesisResult{}, err
 	}

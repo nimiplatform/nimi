@@ -1168,22 +1168,27 @@ func (s *Service) registerCreatedModelAssetView(transferID string, asset *runtim
 }
 
 // cacheVerifiedViewFiles records the intake's verification proof for every
-// linked view file so projection paths can reuse it; admission still rereads.
+// linked view file and persists the file-identity sidecar once for the bundle.
 func (s *Service) cacheVerifiedViewFiles(asset *runtimev1.ModelAssetRecord, directory string) {
 	if s == nil || asset == nil {
 		return
 	}
+	assetID := strings.TrimSpace(asset.GetModelAssetId())
+	persistedUpdates := make(map[string]persistedVerifiedFileProof, len(asset.GetFiles()))
 	for _, file := range asset.GetFiles() {
 		if file == nil {
 			continue
 		}
-		viewPath := filepath.Join(directory, filepath.FromSlash(file.GetRelativePath()))
+		viewPath := filepath.Clean(filepath.Join(directory, filepath.FromSlash(file.GetRelativePath())))
 		info, err := os.Lstat(viewPath)
 		if err != nil || !info.Mode().IsRegular() || info.Size() != file.GetSizeBytes() {
 			continue
 		}
-		s.recordVerifiedFileSHA256(viewPath, info, file.GetSha256(), modelAssetFileVerificationGeneration(asset, file))
+		if proof, ok := s.recordVerifiedFileSHA256WithAsset(viewPath, info, file.GetSha256(), modelAssetFileVerificationGeneration(asset, file), assetID, false); ok {
+			persistedUpdates[viewPath] = proof
+		}
 	}
+	s.recordPersistedFileProofs(persistedUpdates)
 }
 
 func copyAndHashModelAssetFile(sourcePath string, destinationPath string, expectedIdentity modelAssetSourceFileIdentity, onProgress func(int64) error) (digest string, bytesCopied int64, resultErr error) {
@@ -1614,6 +1619,7 @@ func (s *Service) RemoveModelAsset(_ context.Context, req *runtimev1.RemoveModel
 		s.publishTransferEventLocked(localTransferEventFromSummary(staged.current))
 	}
 	s.mu.Unlock()
+	s.evictPersistedFileProofsForAsset(id, directory)
 
 	cleanupPending := !s.completeModelAssetCleanupLocked(id)
 	return &runtimev1.RemoveModelAssetResponse{Asset: asset, ReferencingLoadoutIds: references, CleanupPending: cleanupPending}, nil
@@ -1739,6 +1745,7 @@ func (s *Service) completeModelAssetCleanupLocked(modelAssetID string) bool {
 		case modelAssetCleanupPhaseRemoveView:
 			// Files change from here on, so admission holds go first.
 			s.releaseAdmissionHolds()
+			s.evictPersistedFileProofsForAsset(modelAssetID, obligation.ManagedDirectory)
 			if err := removeModelAssetView(obligation); err != nil {
 				var conflict *modelAssetCleanupConflict
 				if errors.As(err, &conflict) {
@@ -2070,6 +2077,7 @@ func (s *Service) restoreModelAssetStore() error {
 			return err
 		}
 	}
+	persistedProofs := loadVerifiedFileProofStore(s.verifiedFileProofStorePath())
 	s.mu.Lock()
 	s.modelAssets = decoded.Assets
 	s.modelAssetDirectories = decoded.Directories
@@ -2079,6 +2087,7 @@ func (s *Service) restoreModelAssetStore() error {
 	s.modelAssetPendingCleanupRebases = decoded.PendingCleanupRebases
 	s.modelAssetRetainedRecords = cloneQuarantinedStateRecords(decoded.retainedRecords)
 	s.modelAssetStoreRestriction = decoded.Restriction
+	s.persistedFileProofs = persistedProofs
 	s.modelAssetInventoryReconciliationRequired = !s.readPublishedModelManifests && decoded.Restriction == nil && len(decoded.Assets) == 0 && !decoded.RewriteRequired &&
 		modelAssetStoreAbsent(s.modelAssetStorePath) && resolvedRootHoldsManagedViews(s.localModelsPath)
 	s.recordStartupStateIsolationDiagnostics(decoded.Diagnostics)
@@ -2091,11 +2100,6 @@ func (s *Service) restoreModelAssetStore() error {
 	}
 	if decoded.Restriction != nil {
 		s.logger.Warn("ModelAsset inventory is restricted until explicit offline conversion", "path", decoded.Restriction.Path, "detail", decoded.Restriction.Reason)
-		return nil
-	}
-	if s.readPublishedModelManifests {
-		// Shared manifests describe content. The first use hashes the files
-		// before this Runtime caches a verification generation.
 		return nil
 	}
 	for id, asset := range decoded.Assets {
@@ -2247,7 +2251,7 @@ func (s *Service) OpenModelAssetReclamation() {
 	s.mu.Unlock()
 	s.retryModelAssetCleanupObligations()
 	s.retryAcquisitionMaterialCleanup()
-	if err := s.reclaimUnreferencedModelObjects(); err != nil {
+	if err := s.reclaimUnreferencedModelObjectsInternal(false); err != nil {
 		s.logger.Warn("unreferenced model object cleanup pending", "error", err)
 	}
 }
@@ -2606,6 +2610,7 @@ func (s *Service) isolateModelObjectGeneration(modelsRoot string, digest string,
 		return "", err
 	}
 	s.mu.Unlock()
+	s.evictPersistedFileProofsForDigest(key)
 	progressErr := s.progressModelObjectQuarantineLocked(modelsRoot, id)
 	s.mu.RLock()
 	current, exists := s.modelObjectQuarantines[id]

@@ -26,4 +26,5 @@ func (s *Service) SetEngineManager(mgr EngineManager) {
 	s.mu.Lock()
 	s.engineMgr = mgr
 	s.mu.Unlock()
+	s.syncAllAdmissionProofsToEngine()
 }

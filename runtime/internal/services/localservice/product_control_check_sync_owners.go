@@ -352,10 +352,15 @@ func (s *Service) projectMissingProductControlCheckSyncModelAssets(result Produc
 }
 
 func (s *Service) commitProductControlCheckSyncModelAssetRebases() (map[string]string, map[string]modelAssetCleanupObligation, error) {
+	s.mu.RLock()
+	hasRebases := len(s.modelAssetPendingDirectoryRebases) > 0 || len(s.modelAssetPendingCleanupRebases) > 0
+	s.mu.RUnlock()
+	if !hasRebases {
+		return map[string]string{}, map[string]modelAssetCleanupObligation{}, nil
+	}
 	s.lockModelAssetMutation()
 	defer s.modelAssetMutationMu.Unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	rebasedAssets := make(map[string]string, len(s.modelAssetPendingDirectoryRebases))
 	previousDirectories := make(map[string]string, len(s.modelAssetPendingDirectoryRebases))
 	for id, directory := range s.modelAssetPendingDirectoryRebases {
@@ -371,6 +376,7 @@ func (s *Service) commitProductControlCheckSyncModelAssetRebases() (map[string]s
 		s.modelAssetCleanupObligations[id] = obligation
 	}
 	if len(rebasedAssets) == 0 && len(rebasedCleanup) == 0 {
+		s.mu.Unlock()
 		return rebasedAssets, rebasedCleanup, nil
 	}
 	s.modelAssetPendingDirectoryRebases = make(map[string]string)
@@ -384,7 +390,12 @@ func (s *Service) commitProductControlCheckSyncModelAssetRebases() (map[string]s
 		}
 		s.modelAssetPendingDirectoryRebases = rebasedAssets
 		s.modelAssetPendingCleanupRebases = rebasedCleanup
+		s.mu.Unlock()
 		return nil, nil, err
+	}
+	s.mu.Unlock()
+	for id, previousDir := range previousDirectories {
+		s.evictPersistedFileProofsForAsset(id, previousDir)
 	}
 	return rebasedAssets, rebasedCleanup, nil
 }
@@ -542,12 +553,18 @@ func (s *Service) rebaseProductControlCheckSyncModelAsset(id string, directory s
 	s.lockModelAssetMutation()
 	defer s.modelAssetMutationMu.Unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.modelAssets[id] == nil {
+		s.mu.Unlock()
 		return errors.New("ModelAsset inventory record is unavailable")
 	}
+	previousDir := s.modelAssetDirectories[id]
 	s.modelAssetDirectories[id] = filepath.Clean(directory)
-	return s.persistModelAssetStoreLocked()
+	err := s.persistModelAssetStoreLocked()
+	s.mu.Unlock()
+	if err == nil {
+		s.evictPersistedFileProofsForAsset(id, previousDir)
+	}
+	return err
 }
 
 // @nimi-authority: rule.nimi.runtime.local-compute.r077

@@ -175,6 +175,8 @@ type Service struct {
 	admissionDeviceProfile           func(context.Context) *runtimev1.LocalDeviceProfile
 	admissionPayloadProofs           map[string]admissionPayloadProof
 	admissionProofGen                uint64
+	persistedFileProofs              map[string]persistedVerifiedFileProof
+	verifiedFileProofWriteMu         sync.Mutex
 	adoptResolvedModelImports        bool
 	managedPortAvailable             func(int) bool
 	modelIndexRefreshMu              sync.Mutex
@@ -358,6 +360,7 @@ func newService(logger *slog.Logger, store *auditlog.Store, stateStorePath strin
 		transferSubscribers:                     make(map[uint64]chan *runtimev1.LocalTransferProgressEvent),
 		entryHashCache:                          make(map[string]entryHashCacheState),
 		admissionPayloadProofs:                  make(map[string]admissionPayloadProof),
+		persistedFileProofs:                     make(map[string]persistedVerifiedFileProof),
 		adoptResolvedModelImports:               mode.adoptResolvedModelImports,
 		managedPortAvailable:                    loopbackPortAvailable,
 	}
