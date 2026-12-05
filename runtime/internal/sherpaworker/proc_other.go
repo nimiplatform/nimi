@@ -7,11 +7,14 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"syscall"
 )
 
 type workerProcessGuard struct {
-	pid int
+	mu     sync.Mutex
+	pid    int
+	closed bool
 }
 
 func configureWorkerCommand(cmd *exec.Cmd) {
@@ -36,7 +39,12 @@ func bindWorkerProcessGuard(cmd *exec.Cmd) (*workerProcessGuard, error) {
 }
 
 func (g *workerProcessGuard) terminate() error {
-	if g == nil || g.pid <= 0 {
+	if g == nil {
+		return nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.closed || g.pid <= 0 {
 		return nil
 	}
 	if err := syscall.Kill(-g.pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
@@ -45,4 +53,12 @@ func (g *workerProcessGuard) terminate() error {
 	return nil
 }
 
-func (g *workerProcessGuard) close() {}
+func (g *workerProcessGuard) close() {
+	if g == nil {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.closed = true
+	g.pid = 0
+}

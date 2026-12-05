@@ -254,10 +254,10 @@ func (c *Client) checkRetiringClear() error {
 	if proc == nil {
 		return nil
 	}
-	if proc.guard != nil {
+	if proc.guard != nil && !workerProcessExited(proc) {
 		_ = proc.guard.terminate()
 	}
-	if proc.cmd != nil && proc.cmd.Process != nil {
+	if proc.cmd != nil && proc.cmd.Process != nil && !workerProcessExited(proc) {
 		_ = proc.cmd.Process.Kill()
 	}
 	return wrapError(ErrorKindProcessCrash, fmt.Errorf("previous sherpa worker process is still terminating after forced stop; retry shortly"))
@@ -336,6 +336,7 @@ func (c *Client) ensureRunningLocked(ctx context.Context, packageDir string) err
 	waitDone := make(chan struct{})
 	go func() {
 		_ = cmd.Wait()
+		guard.close()
 		close(waitDone)
 	}()
 

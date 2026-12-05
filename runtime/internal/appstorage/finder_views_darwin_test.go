@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 func closeFinderTestResource(t *testing.T, resource io.Closer) {
@@ -298,4 +300,222 @@ func TestFinderViewsCorruptAndStaleJournalRecoveryIsNonFatal(t *testing.T) {
 	if _, err := os.Stat(view); err != nil {
 		t.Fatalf("published view missing: %v", err)
 	}
+}
+
+func simulateFinderCrashPublish(t *testing.T, state, data string) (originalPath, viewPath, recordPath string) {
+	t.Helper()
+	store, err := NewAssetStore(data, assetTestPolicy())
+	if err != nil {
+		t.Fatal(err)
+	}
+	views, err := NewFinderViews(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.SetRevealViews(views)
+	owner := ManagedOwner{AccountID: "acct-crash", RegisteredAppSubject: "subj-crash"}
+	if _, err := store.Write(context.Background(), owner, "audio/one.wav", "audio/wav", false, io.NopCloser(strings.NewReader("audio"))); err != nil {
+		t.Fatal(err)
+	}
+	_, originalPath, err = store.ResolveRevealTarget(context.Background(), owner, "audio/one.wav")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, viewPath, err = store.PublishVerifiedReveal(context.Background(), owner, "audio/one.wav", "session-crash", 1, func(commit func() error) error { return commit() })
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordPath = filepath.Join(state, "finder-reveal-journal", filepath.Base(filepath.Dir(viewPath))+".json")
+	if _, err := os.Stat(recordPath); err != nil {
+		t.Fatalf("expected journal record at %s: %v", recordPath, err)
+	}
+	// Simulate an ungraceful process crash: release fds and flock without calling revoke().
+	views.mu.Lock()
+	for v := range views.views {
+		_ = v.dir.Close()
+		_ = v.file.Close()
+		_ = v.base.Close()
+	}
+	_ = views.journal.Close()
+	views.mu.Unlock()
+	return originalPath, viewPath, recordPath
+}
+
+func TestFinderViewsRecoveryRetainsRecordOnTransientFailureAndForgetsStale(t *testing.T) {
+	t.Run("transient_unlink_failure_retains_live_record_while_stale_and_malformed_are_forgotten", func(t *testing.T) {
+		state := t.TempDir()
+		data := t.TempDir()
+		originalPath, viewPath, recordPath := simulateFinderCrashPublish(t, state, data)
+		viewDir := filepath.Dir(viewPath)
+		journal := filepath.Join(state, "finder-reveal-journal")
+
+		// Seed permanently stale/corrupt entries alongside the live crashed record.
+		for name, content := range map[string]string{
+			"Nimi Finder corrupt.json":   "{broken-json",
+			"Nimi Finder malformed.json": `{"Key":{"UID":0},"Path":"rel","Source":"rel"}`,
+			"Nimi Finder missing.json":   `{"Key":{"UID":501},"Path":"/nonexistent/Nimi Finder missing","Source":"/nonexistent/missing.wav","AddRead":true}`,
+		} {
+			if err := os.WriteFile(filepath.Join(journal, name), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		// Force transient Unlinkat EACCES inside the live view directory.
+		if err := os.Chmod(viewDir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(viewDir, 0o700) })
+
+		views, err := NewFinderViews(state)
+		if err != nil {
+			t.Fatalf("NewFinderViews must remain non-fatal on transient cleanup failure: %v", err)
+		}
+		closeFinderTestResource(t, views)
+
+		// Permanently stale/corrupt records must be forgotten; live failed record must be retained.
+		entries, err := os.ReadDir(journal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 1 || entries[0].Name() != filepath.Base(recordPath) {
+			t.Fatalf("journal entries after transient unlink failure = %v, want only %q retained", entries, filepath.Base(recordPath))
+		}
+		if _, err := os.Stat(viewPath); err != nil {
+			t.Fatalf("expected live hardlink to still exist after failed unlink: %v", err)
+		}
+
+		// Clear the transient condition; next startup recovery must finish cleanup and forget the record.
+		if err := os.Chmod(viewDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		viewsRetry, err := NewFinderViews(state)
+		if err != nil {
+			t.Fatalf("retry NewFinderViews failed: %v", err)
+		}
+		defer closeFinderTestResource(t, viewsRetry)
+
+		if _, err := os.Stat(viewPath); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("view hardlink survived retry recovery: %v", err)
+		}
+		if _, err := os.Stat(viewDir); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("view directory survived retry recovery: %v", err)
+		}
+		origFile, err := os.Open(originalPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer closeFinderTestResource(t, origFile)
+		if present, err := finderReadACE(origFile, 1, 0); err != nil || present {
+			t.Fatalf("temporary read ACE survived retry recovery: present=%v err=%v", present, err)
+		}
+		remaining, err := os.ReadDir(journal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(remaining) != 0 {
+			t.Fatalf("journal record survived completed retry cleanup: %v", remaining)
+		}
+	})
+
+	t.Run("transient_acl_revocation_failure_retains_record_until_retry", func(t *testing.T) {
+		state := t.TempDir()
+		data := t.TempDir()
+		originalPath, viewPath, recordPath := simulateFinderCrashPublish(t, state, data)
+
+		if err := unix.Chflags(originalPath, unix.UF_IMMUTABLE); err != nil {
+			if errors.Is(err, unix.ENOTSUP) || errors.Is(err, unix.EOPNOTSUPP) {
+				t.Skipf("UF_IMMUTABLE unsupported on temp filesystem: %v", err)
+			}
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = unix.Chflags(originalPath, 0) })
+
+		views, err := NewFinderViews(state)
+		if err != nil {
+			t.Fatalf("NewFinderViews must remain non-fatal on ACL revocation failure: %v", err)
+		}
+		closeFinderTestResource(t, views)
+
+		if _, err := os.Stat(recordPath); err != nil {
+			t.Fatalf("journal record was deleted despite failed ACL revocation: %v", err)
+		}
+		origFile, err := os.Open(originalPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		present, aceErr := finderReadACE(origFile, 1, 0)
+		closeFinderTestResource(t, origFile)
+		if aceErr != nil || !present {
+			t.Fatalf("expected read ACE to still be present before retry: present=%v err=%v", present, aceErr)
+		}
+
+		if err := unix.Chflags(originalPath, 0); err != nil {
+			t.Fatal(err)
+		}
+		viewsRetry, err := NewFinderViews(state)
+		if err != nil {
+			t.Fatalf("retry NewFinderViews failed: %v", err)
+		}
+		defer closeFinderTestResource(t, viewsRetry)
+
+		if _, err := os.Stat(viewPath); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("view hardlink survived retry recovery: %v", err)
+		}
+		origFile2, err := os.Open(originalPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer closeFinderTestResource(t, origFile2)
+		if present, err := finderReadACE(origFile2, 1, 0); err != nil || present {
+			t.Fatalf("temporary read ACE survived retry recovery: present=%v err=%v", present, err)
+		}
+		if _, err := os.Stat(recordPath); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("journal record survived completed ACL retry recovery: %v", err)
+		}
+	})
+
+	t.Run("transient_journal_read_failure_retains_record_until_readable", func(t *testing.T) {
+		state := t.TempDir()
+		data := t.TempDir()
+		originalPath, viewPath, recordPath := simulateFinderCrashPublish(t, state, data)
+
+		if err := os.Chmod(recordPath, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(recordPath, 0o600) })
+
+		views, err := NewFinderViews(state)
+		if err != nil {
+			t.Fatalf("NewFinderViews must remain non-fatal on journal read failure: %v", err)
+		}
+		closeFinderTestResource(t, views)
+
+		if _, err := os.Stat(recordPath); err != nil {
+			t.Fatalf("journal record was deleted on transient os.ReadFile failure: %v", err)
+		}
+
+		if err := os.Chmod(recordPath, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		viewsRetry, err := NewFinderViews(state)
+		if err != nil {
+			t.Fatalf("retry NewFinderViews failed: %v", err)
+		}
+		defer closeFinderTestResource(t, viewsRetry)
+
+		if _, err := os.Stat(viewPath); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("view hardlink survived retry recovery: %v", err)
+		}
+		origFile, err := os.Open(originalPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer closeFinderTestResource(t, origFile)
+		if present, err := finderReadACE(origFile, 1, 0); err != nil || present {
+			t.Fatalf("temporary read ACE survived retry recovery: present=%v err=%v", present, err)
+		}
+		if _, err := os.Stat(recordPath); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("journal record survived completed retry recovery: %v", err)
+		}
+	})
 }

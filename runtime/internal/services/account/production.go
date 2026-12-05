@@ -91,12 +91,20 @@ type realmOAuthExchanger struct {
 }
 
 type realmTokenRefresher struct {
-	httpClient *http.Client
-	tokenURL   string
-	now        func() time.Time
+	httpClient     *http.Client
+	tokenURL       string
+	now            func() time.Time
+	recoveryBudget time.Duration
 }
 
-const realmRefreshTokenResponseMaxBytes int64 = 1 << 20
+const (
+	realmRefreshTokenResponseMaxBytes int64 = 1 << 20
+	// defaultRefreshRecoveryBudget bounds total retry/recovery time within one
+	// refresh transaction strictly below Realm's 60s non-extending rotation
+	// recovery window so retries never cross 60s and trigger 401 replay
+	// family revocation.
+	defaultRefreshRecoveryBudget = 45 * time.Second
+)
 
 func NewProduction(logger *slog.Logger, cfg ProductionConfig) *Service {
 	resolved := resolveProductionConfig(cfg)
@@ -193,8 +201,9 @@ func newRealmOAuthExchanger(cfg ProductionConfig) realmOAuthExchanger {
 
 func newRealmTokenRefresher(cfg ProductionConfig) realmTokenRefresher {
 	return realmTokenRefresher{
-		httpClient: cfg.HTTPClient,
-		tokenURL:   realmv1.RefreshTokenOperation.ResolveBaseURL(cfg.RealmBaseURL),
+		httpClient:     cfg.HTTPClient,
+		tokenURL:       realmv1.RefreshTokenOperation.ResolveBaseURL(cfg.RealmBaseURL),
+		recoveryBudget: defaultRefreshRecoveryBudget,
 	}
 }
 
@@ -359,6 +368,18 @@ func (r realmTokenRefresher) Refresh(ctx context.Context, material AccountMateri
 	client.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
+	nowFn := r.now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	recoveryBudget := r.recoveryBudget
+	if recoveryBudget <= 0 {
+		recoveryBudget = defaultRefreshRecoveryBudget
+	}
+	txDeadline := nowFn().Add(recoveryBudget)
+	remainingBudget := func() time.Duration {
+		return txDeadline.Sub(nowFn())
+	}
 	everAmbiguous := false
 	failureDisposition := func(fallback refreshFailureDisposition) refreshFailureDisposition {
 		if everAmbiguous {
@@ -366,9 +387,20 @@ func (r realmTokenRefresher) Refresh(ctx context.Context, material AccountMateri
 		}
 		return fallback
 	}
+	var lastErr error
 	for attempt := 0; attempt <= len(refreshRetryBackoffs); attempt++ {
-		req, err := http.NewRequestWithContext(ctx, realmv1.RefreshTokenOperation.Method(), r.tokenURL, bytes.NewReader(body))
+		remaining := remainingBudget()
+		if remaining <= 0 {
+			budgetErr := lastErr
+			if budgetErr == nil {
+				budgetErr = context.DeadlineExceeded
+			}
+			return AccountMaterial{}, newRefreshFailure(failureDisposition(refreshFailurePreDispatch), budgetErr)
+		}
+		attemptCtx, cancelAttempt := context.WithTimeout(ctx, remaining)
+		req, err := http.NewRequestWithContext(attemptCtx, realmv1.RefreshTokenOperation.Method(), r.tokenURL, bytes.NewReader(body))
 		if err != nil {
+			cancelAttempt()
 			return AccountMaterial{}, newRefreshFailure(failureDisposition(refreshFailurePreDispatch), err)
 		}
 		req.Header.Set("content-type", realmv1.RefreshTokenOperation.RequestContentType())
@@ -390,13 +422,19 @@ func (r realmTokenRefresher) Refresh(ctx context.Context, material AccountMateri
 			if resp != nil && resp.Body != nil {
 				_ = resp.Body.Close()
 			}
+			cancelAttempt()
 			if parseErr == nil {
 				return next, nil
 			}
 			if isRetryableAmbiguousRefreshResponse(resp, parseErr) {
 				everAmbiguous = true
+				lastErr = parseErr
 				if attempt < len(refreshRetryBackoffs) && ctx.Err() == nil {
-					if waitErr := waitRefreshRetryBackoff(ctx, refreshRetryBackoffs[attempt]); waitErr != nil {
+					backoff := refreshRetryBackoffs[attempt]
+					if remainingBudget() <= backoff {
+						return AccountMaterial{}, newRefreshFailure(refreshFailureOutcomeAmbiguous, parseErr)
+					}
+					if waitErr := waitRefreshRetryBackoff(ctx, backoff); waitErr != nil {
 						return AccountMaterial{}, newRefreshFailure(refreshFailureOutcomeAmbiguous, waitErr)
 					}
 					continue
@@ -408,24 +446,35 @@ func (r realmTokenRefresher) Refresh(ctx context.Context, material AccountMateri
 			}
 			return AccountMaterial{}, parseErr
 		}
+		cancelAttempt()
 		if dispatched.Load() {
 			everAmbiguous = true
+			lastErr = err
 			if ctx.Err() != nil {
 				return AccountMaterial{}, newRefreshFailure(refreshFailureOutcomeAmbiguous, err)
 			}
 			if attempt < len(refreshRetryBackoffs) {
-				if waitErr := waitRefreshRetryBackoff(ctx, refreshRetryBackoffs[attempt]); waitErr != nil {
+				backoff := refreshRetryBackoffs[attempt]
+				if remainingBudget() <= backoff {
+					return AccountMaterial{}, newRefreshFailure(refreshFailureOutcomeAmbiguous, err)
+				}
+				if waitErr := waitRefreshRetryBackoff(ctx, backoff); waitErr != nil {
 					return AccountMaterial{}, newRefreshFailure(refreshFailureOutcomeAmbiguous, waitErr)
 				}
 				continue
 			}
 			return AccountMaterial{}, newRefreshFailure(refreshFailureOutcomeAmbiguous, err)
 		}
+		lastErr = err
 		if ctx.Err() != nil {
 			return AccountMaterial{}, newRefreshFailure(failureDisposition(refreshFailurePreDispatch), err)
 		}
 		if attempt < len(refreshRetryBackoffs) && isRetryablePreDispatchRefreshError(err, tlsHandshakeFailed.Load()) {
-			if waitErr := waitRefreshRetryBackoff(ctx, refreshRetryBackoffs[attempt]); waitErr != nil {
+			backoff := refreshRetryBackoffs[attempt]
+			if remainingBudget() <= backoff {
+				return AccountMaterial{}, newRefreshFailure(failureDisposition(refreshFailurePreDispatch), err)
+			}
+			if waitErr := waitRefreshRetryBackoff(ctx, backoff); waitErr != nil {
 				return AccountMaterial{}, newRefreshFailure(failureDisposition(refreshFailurePreDispatch), waitErr)
 			}
 			continue

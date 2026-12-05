@@ -931,7 +931,8 @@ func (s *Service) SetProductControlDataRootSecurityBinding(binding ProductContro
 	}
 	binding.InteractiveUserSID = strings.TrimSpace(binding.InteractiveUserSID)
 	binding.RuntimeServiceSID = strings.TrimSpace(binding.RuntimeServiceSID)
-	sidBound := binding.InteractiveUserSID != "" || binding.RuntimeServiceSID != ""
+	binding.ProductionServiceSID = strings.TrimSpace(binding.ProductionServiceSID)
+	sidBound := binding.InteractiveUserSID != "" || binding.RuntimeServiceSID != "" || binding.ProductionServiceSID != ""
 	uidBound := binding.InteractiveUserUID != 0 || binding.RuntimeServiceUID != 0
 	if (binding.InteractiveUserSID == "") != (binding.RuntimeServiceSID == "") {
 		return errors.New("Product Control data-root security binding requires both interactive-user and Runtime service SIDs")

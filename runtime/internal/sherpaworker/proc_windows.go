@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"unsafe"
 
@@ -15,7 +16,9 @@ import (
 )
 
 type workerProcessGuard struct {
-	job windows.Handle
+	mu     sync.Mutex
+	job    windows.Handle
+	closed bool
 }
 
 func configureWorkerCommand(cmd *exec.Cmd) {
@@ -84,16 +87,29 @@ func bindWorkerProcessGuard(cmd *exec.Cmd) (*workerProcessGuard, error) {
 }
 
 func (g *workerProcessGuard) terminate() error {
-	if g == nil || g.job == 0 {
+	if g == nil {
+		return nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.closed || g.job == 0 {
 		return nil
 	}
 	return windows.TerminateJobObject(g.job, 1)
 }
 
 func (g *workerProcessGuard) close() {
-	if g == nil || g.job == 0 {
+	if g == nil {
 		return
 	}
-	_ = windows.CloseHandle(g.job)
-	g.job = 0
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.closed {
+		return
+	}
+	g.closed = true
+	if g.job != 0 {
+		_ = windows.CloseHandle(g.job)
+		g.job = 0
+	}
 }

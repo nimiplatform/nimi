@@ -1200,3 +1200,191 @@ func TestRefreshDisableKeepAlivesAvoidsStaleIdleConnectionCredentialWipe(t *test
 		t.Fatal("realmTokenRefresher mutated caller-owned http.Transport.DisableKeepAlives")
 	}
 }
+
+func TestRefreshRecoveryBudgetStopsBeforeRealmWindowAndPreservesLocalIdentity(t *testing.T) {
+	t.Run("simulated_20s_stalls_cap_attempt_context_and_stop_within_45s", func(t *testing.T) {
+		t0 := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
+		var (
+			mu              sync.Mutex
+			now             = t0
+			attemptElapsed  []time.Duration
+			attemptHeadroom []time.Duration
+		)
+		nowFn := func() time.Time {
+			mu.Lock()
+			defer mu.Unlock()
+			return now
+		}
+		advance := func(d time.Duration) {
+			mu.Lock()
+			now = now.Add(d)
+			mu.Unlock()
+		}
+
+		client := &http.Client{
+			Transport: refreshRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				mu.Lock()
+				elapsed := now.Sub(t0)
+				attemptElapsed = append(attemptElapsed, elapsed)
+				call := len(attemptElapsed)
+				mu.Unlock()
+
+				deadline, ok := req.Context().Deadline()
+				if !ok {
+					t.Errorf("attempt %d missing recovery budget context deadline", call)
+				} else {
+					mu.Lock()
+					attemptHeadroom = append(attemptHeadroom, time.Until(deadline))
+					mu.Unlock()
+				}
+				if trace := httptrace.ContextClientTrace(req.Context()); trace != nil && trace.WroteHeaders != nil {
+					trace.WroteHeaders()
+				}
+				// Mirror Realm's 60s non-extending recovery window: any retry past 60s
+				// triggers 401 AUTH_REFRESH_TOKEN_REPLAY_DETECTED and family revocation.
+				if elapsed >= 60*time.Second {
+					return &http.Response{
+						StatusCode: http.StatusUnauthorized,
+						Header:     http.Header{"Content-Type": []string{"application/json"}},
+						Body:       io.NopCloser(strings.NewReader(`{"statusCode":401,"message":"replay","reasonCode":"AUTH_REFRESH_TOKEN_REPLAY_DETECTED","traceId":"t-late"}`)),
+					}, nil
+				}
+				if call <= 2 {
+					advance(20 * time.Second)
+				} else {
+					advance(5 * time.Second)
+				}
+				return nil, context.DeadlineExceeded
+			}),
+		}
+
+		refresher := newRealmTokenRefresher(resolveProductionConfig(ProductionConfig{
+			RealmBaseURL: "https://realm.test",
+			HTTPClient:   client,
+		}))
+		refresher.now = nowFn
+
+		current := testMaterial("acct-refresh", "access-old", "refresh-old")
+		custody := &refreshRestartProofCustody{material: current, has: true}
+		service := New(nil,
+			WithProductionActivation(),
+			WithCustody(custody),
+			WithCustodyPartition("refresh-recovery-budget"),
+			WithRefresher(refresher),
+		)
+		stopAccountRefreshTimer(t, service)
+
+		result, err := service.refreshAccountSessionInternal(context.Background(), true)
+		if err != nil || result.accepted {
+			t.Fatalf("budget-exhausted refresh = (%+v, %v), want ambiguous failure", result, err)
+		}
+		if len(attemptElapsed) != 3 {
+			t.Fatalf("dispatched attempts = %d (%v), want 3 (4th retry must not cross recovery budget)", len(attemptElapsed), attemptElapsed)
+		}
+		for i, elapsed := range attemptElapsed {
+			if elapsed >= defaultRefreshRecoveryBudget {
+				t.Fatalf("attempt %d dispatched at %v >= %v", i, elapsed, defaultRefreshRecoveryBudget)
+			}
+		}
+		if len(attemptHeadroom) != 3 || attemptHeadroom[2] > 5*time.Second+250*time.Millisecond {
+			t.Fatalf("attempt 2 context deadline was not capped to remaining budget (5s): %v", attemptHeadroom)
+		}
+		if result.state != runtimev1.AccountSessionState_ACCOUNT_SESSION_STATE_AUTHENTICATED ||
+			result.accountReasonCode != runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_REFRESH_OUTCOME_AMBIGUOUS {
+			t.Fatalf("budget-exhausted result = %+v, want AUTHENTICATED + REFRESH_OUTCOME_AMBIGUOUS", result)
+		}
+		if custody.clearCalls != 0 || !custody.material.OnlineCredentialsCleared {
+			t.Fatalf("budget exhaustion wiped local identity instead of fencing online credentials: %+v", custody)
+		}
+	})
+
+	t.Run("remaining_budget_smaller_than_backoff_stops_immediately", func(t *testing.T) {
+		var attempts atomic.Int32
+		client := &http.Client{
+			Transport: refreshRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+				attempts.Add(1)
+				return &http.Response{
+					StatusCode: http.StatusServiceUnavailable,
+					Header:     http.Header{"Content-Type": []string{"application/json"}},
+					Body:       io.NopCloser(strings.NewReader(`{"statusCode":503,"message":"unavailable","reasonCode":"AUTH_TOKEN_VERIFICATION_UNAVAILABLE","traceId":"t-budget"}`)),
+					Request:    req,
+				}, nil
+			}),
+		}
+		refresher := newRealmTokenRefresher(resolveProductionConfig(ProductionConfig{
+			RealmBaseURL: "https://realm.test",
+			HTTPClient:   client,
+		}))
+		refresher.recoveryBudget = 80 * time.Millisecond
+
+		start := time.Now()
+		_, err := refresher.Refresh(context.Background(), testMaterial("acct-refresh", "access-old", "refresh-old"))
+		elapsed := time.Since(start)
+		if attempts.Load() != 1 {
+			t.Fatalf("attempts = %d, want 1 when remaining budget cannot fit backoff", attempts.Load())
+		}
+		if refreshFailureDispositionOf(err) != refreshFailureOutcomeAmbiguous {
+			t.Fatalf("disposition = %v, want OutcomeAmbiguous (err=%v)", refreshFailureDispositionOf(err), err)
+		}
+		if elapsed >= refreshRetryBackoffs[0] {
+			t.Fatalf("Refresh slept backoff despite insufficient recovery budget: elapsed=%v backoff=%v", elapsed, refreshRetryBackoffs[0])
+		}
+	})
+
+	t.Run("stalled_server_cancelled_by_recovery_budget_without_retry", func(t *testing.T) {
+		var attempts atomic.Int32
+		release := make(chan struct{})
+		server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			attempts.Add(1)
+			_, _ = io.Copy(io.Discard, r.Body)
+			select {
+			case <-r.Context().Done():
+			case <-release:
+			}
+		}))
+		defer server.Close()
+		defer close(release)
+
+		refresher := newRealmTokenRefresher(resolveProductionConfig(ProductionConfig{
+			RealmBaseURL: server.URL,
+			HTTPClient:   &http.Client{},
+		}))
+		refresher.recoveryBudget = 80 * time.Millisecond
+
+		start := time.Now()
+		_, err := refresher.Refresh(context.Background(), testMaterial("acct-refresh", "access-old", "refresh-old"))
+		elapsed := time.Since(start)
+		if attempts.Load() != 1 {
+			t.Fatalf("attempts = %d, want 1 after recovery budget cancelled stalled request", attempts.Load())
+		}
+		if refreshFailureDispositionOf(err) != refreshFailureOutcomeAmbiguous {
+			t.Fatalf("disposition = %v, want OutcomeAmbiguous (err=%v)", refreshFailureDispositionOf(err), err)
+		}
+		if elapsed > time.Second {
+			t.Fatalf("stalled refresh took %v, expected cancellation near 80ms recovery budget", elapsed)
+		}
+	})
+
+	t.Run("pre_dispatch_budget_exhaustion_preserves_pre_dispatch_disposition", func(t *testing.T) {
+		var attempts atomic.Int32
+		client := &http.Client{
+			Transport: refreshRoundTripFunc(func(_ *http.Request) (*http.Response, error) {
+				attempts.Add(1)
+				return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
+			}),
+		}
+		refresher := newRealmTokenRefresher(resolveProductionConfig(ProductionConfig{
+			RealmBaseURL: "https://realm.test",
+			HTTPClient:   client,
+		}))
+		refresher.recoveryBudget = 80 * time.Millisecond
+
+		_, err := refresher.Refresh(context.Background(), testMaterial("acct-refresh", "access-old", "refresh-old"))
+		if attempts.Load() != 1 {
+			t.Fatalf("attempts = %d, want 1", attempts.Load())
+		}
+		if refreshFailureDispositionOf(err) != refreshFailurePreDispatch {
+			t.Fatalf("disposition = %v, want PreDispatch (err=%v)", refreshFailureDispositionOf(err), err)
+		}
+	})
+}

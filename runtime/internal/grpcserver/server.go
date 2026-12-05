@@ -386,17 +386,19 @@ func protectedProductControlDataRootSecurityBinding(bindings ProtectedServiceBin
 			return localservice.ProductControlDataRootSecurityBinding{}, fmt.Errorf("per-user Windows Product Control cannot carry a distinct Runtime service SID")
 		}
 		return localservice.ProductControlDataRootSecurityBinding{
-			InteractiveUserSID: interactiveUserSID,
-			RuntimeServiceSID:  interactiveUserSID,
-			PerUserRuntime:     true,
+			InteractiveUserSID:   interactiveUserSID,
+			RuntimeServiceSID:    interactiveUserSID,
+			ProductionServiceSID: protectedlocal.WindowsProductionServiceSID,
+			PerUserRuntime:       true,
 		}, nil
 	}
 	if !strings.HasPrefix(runtimeServiceSID, "S-1-5-80-") {
 		return localservice.ProductControlDataRootSecurityBinding{}, fmt.Errorf("protected Windows Product Control requires the verified Runtime service SID")
 	}
 	return localservice.ProductControlDataRootSecurityBinding{
-		InteractiveUserSID: interactiveUserSID,
-		RuntimeServiceSID:  runtimeServiceSID,
+		InteractiveUserSID:   interactiveUserSID,
+		RuntimeServiceSID:    runtimeServiceSID,
+		ProductionServiceSID: protectedlocal.WindowsProductionServiceSID,
 	}, nil
 }
 

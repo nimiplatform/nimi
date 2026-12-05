@@ -9,7 +9,6 @@ import (
 	"testing"
 	"unsafe"
 
-	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	"golang.org/x/sys/windows"
 )
 
@@ -307,9 +306,10 @@ func TestPrepareEnvironmentStateDirectoryGrantsWindowsDevContainerTraverseWithou
 	}
 	userSID := tokenUser.User.Sid.String()
 	security := ProductControlDataRootSecurityBinding{
-		InteractiveUserSID: userSID,
-		RuntimeServiceSID:  userSID,
-		PerUserRuntime:     true,
+		InteractiveUserSID:   userSID,
+		RuntimeServiceSID:    userSID,
+		ProductionServiceSID: windowsTestRuntimeServiceSID,
+		PerUserRuntime:       true,
 	}
 	root := t.TempDir()
 	devContainer := filepath.Join(root, "dev")
@@ -330,8 +330,8 @@ func TestPrepareEnvironmentStateDirectoryGrantsWindowsDevContainerTraverseWithou
 	if err := validatePrivateEnvironmentDirectory(leafSlot, leafInfo, security); err != nil {
 		t.Fatalf("leaf slot private validation failed: %v", err)
 	}
-	// Intermediate dev container must grant non-inheriting traverse/read to WindowsProductionServiceSID.
-	serviceSID, err := windows.StringToSid(protectedlocal.WindowsProductionServiceSID)
+	// Intermediate dev container must grant non-inheriting traverse/read to ProductionServiceSID.
+	serviceSID, err := windows.StringToSid(security.ProductionServiceSID)
 	if err != nil {
 		t.Fatal(err)
 	}

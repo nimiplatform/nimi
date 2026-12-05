@@ -10,7 +10,6 @@ import (
 	"strings"
 	"unsafe"
 
-	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	"golang.org/x/sys/windows"
 )
 
@@ -51,7 +50,9 @@ func prepareTraversableEnvironmentContainer(path string, security ProductControl
 	if !info.IsDir() || info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
 		return fmt.Errorf("Runtime state container %q must be a direct directory", path)
 	}
-	if security.RuntimeServiceSID == "" && security.InteractiveUserSID == "" {
+	if strings.TrimSpace(security.RuntimeServiceSID) == "" &&
+		strings.TrimSpace(security.InteractiveUserSID) == "" &&
+		strings.TrimSpace(security.ProductionServiceSID) == "" {
 		return nil
 	}
 	if err := validateWindowsDirectDirectoryChain(path); err != nil {
@@ -61,7 +62,7 @@ func prepareTraversableEnvironmentContainer(path string, security ProductControl
 		path,
 		security.InteractiveUserSID,
 		security.RuntimeServiceSID,
-		protectedlocal.WindowsProductionServiceSID,
+		security.ProductionServiceSID,
 	)
 }
 

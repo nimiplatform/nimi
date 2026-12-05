@@ -113,8 +113,9 @@ func NewFinderViews(stateRoot string) (*FinderViews, error) {
 		var record finderRecord
 		raw, err := os.ReadFile(entryPath)
 		if err != nil {
-			slog.Warn("failed to read Finder preview journal record; removing stale entry", "entry", item.Name(), "error", err)
-			_ = os.Remove(entryPath)
+			if !errors.Is(err, os.ErrNotExist) {
+				slog.Warn("failed to read Finder preview journal record; retaining entry for retry", "entry", item.Name(), "error", err)
+			}
 			continue
 		}
 		if err = json.Unmarshal(raw, &record); err != nil {
@@ -128,10 +129,7 @@ func NewFinderViews(stateRoot string) (*FinderViews, error) {
 			continue
 		}
 		if err := v.recover(record); err != nil {
-			slog.Warn("Finder preview recovery incomplete; clearing stale journal record", "entry", item.Name(), "path", record.Path, "error", err)
-			if forgetErr := v.forget(record); forgetErr != nil {
-				slog.Warn("failed to remove stale Finder preview journal record", "entry", item.Name(), "error", forgetErr)
-			}
+			slog.Warn("Finder preview recovery reported warnings", "entry", item.Name(), "path", record.Path, "error", err)
 		}
 	}
 	if v.recovered {
@@ -413,8 +411,19 @@ func (v *FinderViews) revoke(x *finderView) error {
 	}
 	return v.forget(x.record)
 }
+func isPermanentFinderStaleness(err error) bool {
+	return err == nil ||
+		errors.Is(err, unix.ENOENT) ||
+		errors.Is(err, os.ErrNotExist) ||
+		errors.Is(err, unix.ESTALE) ||
+		errors.Is(err, unix.ENOTDIR) ||
+		errors.Is(err, unix.ELOOP) ||
+		errors.Is(err, ErrAssetCorrupt)
+}
+
 func (v *FinderViews) recover(r finderRecord) error {
 	var warnings []error
+	cleanupFailed := false
 	var base *os.File
 	var dir *os.File
 	var f *os.File
@@ -424,34 +433,51 @@ func (v *FinderViews) recover(r finderRecord) error {
 			defer func() { _ = base.Close() }()
 		} else {
 			_ = candidateBase.Close()
+			cleanupFailed = true
 			warnings = append(warnings, valErr)
 		}
 	} else {
+		if !isPermanentFinderStaleness(err) {
+			cleanupFailed = true
+		}
 		warnings = append(warnings, err)
 	}
 	if base != nil {
 		candidateDir, err := openFinderDirectoryAt(base, filepath.Base(r.Path))
-		if err != nil && !errors.Is(err, unix.ENOENT) {
-			warnings = append(warnings, err)
+		if err != nil {
+			if !isPermanentFinderStaleness(err) {
+				cleanupFailed = true
+			}
+			if !errors.Is(err, unix.ENOENT) {
+				warnings = append(warnings, err)
+			}
 		} else if candidateDir != nil {
 			id, _, statErr := finderStat(candidateDir)
-			if statErr != nil || id != r.Directory {
+			if statErr != nil {
 				_ = candidateDir.Close()
-				if statErr != nil {
-					warnings = append(warnings, statErr)
-				} else {
-					warnings = append(warnings, ErrAssetCorrupt)
+				if !isPermanentFinderStaleness(statErr) {
+					cleanupFailed = true
 				}
+				warnings = append(warnings, statErr)
+			} else if id != r.Directory {
+				_ = candidateDir.Close()
+				warnings = append(warnings, ErrAssetCorrupt)
 			} else {
 				dir = candidateDir
 				defer func() { _ = dir.Close() }()
 				if err := setFinderDirectory(dir, 0); err != nil {
+					cleanupFailed = true
 					warnings = append(warnings, err)
 				}
 				fd, openErr := unix.Openat(int(dir.Fd()), filepath.Base(r.Source), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
-				if openErr != nil && !errors.Is(openErr, unix.ENOENT) {
-					warnings = append(warnings, openErr)
-				} else if openErr == nil {
+				if openErr != nil {
+					if !isPermanentFinderStaleness(openErr) {
+						cleanupFailed = true
+					}
+					if !errors.Is(openErr, unix.ENOENT) {
+						warnings = append(warnings, openErr)
+					}
+				} else {
 					f = os.NewFile(uintptr(fd), r.Source)
 				}
 			}
@@ -459,9 +485,14 @@ func (v *FinderViews) recover(r finderRecord) error {
 	}
 	if f == nil {
 		sourceFile, openErr := openFinderItem(r.Source, unix.O_RDONLY)
-		if openErr != nil && !errors.Is(openErr, unix.ENOENT) {
-			warnings = append(warnings, openErr)
-		} else if openErr == nil {
+		if openErr != nil {
+			if !isPermanentFinderStaleness(openErr) {
+				cleanupFailed = true
+			}
+			if !errors.Is(openErr, unix.ENOENT) {
+				warnings = append(warnings, openErr)
+			}
+		} else {
 			f = sourceFile
 		}
 	}
@@ -469,14 +500,19 @@ func (v *FinderViews) recover(r finderRecord) error {
 		defer func() { _ = f.Close() }()
 		id, st, statErr := finderStat(f)
 		if statErr != nil {
+			if !isPermanentFinderStaleness(statErr) {
+				cleanupFailed = true
+			}
 			warnings = append(warnings, statErr)
 		} else if id == r.Key.File && st.Uid == uint32(os.Geteuid()) {
 			if r.AddRead {
 				if _, aceErr := finderReadACE(f, r.Key.UID, -1); aceErr != nil {
+					cleanupFailed = true
 					warnings = append(warnings, aceErr)
 				}
 			}
 			if syncErr := f.Sync(); syncErr != nil {
+				cleanupFailed = true
 				warnings = append(warnings, syncErr)
 			}
 		} else {
@@ -485,20 +521,26 @@ func (v *FinderViews) recover(r finderRecord) error {
 	}
 	if dir != nil {
 		if err := unix.Unlinkat(int(dir.Fd()), filepath.Base(r.Source), 0); err != nil && !errors.Is(err, unix.ENOENT) {
+			cleanupFailed = true
 			warnings = append(warnings, err)
 		}
 		if err := dir.Sync(); err != nil {
+			cleanupFailed = true
 			warnings = append(warnings, err)
 		}
 		if err := unix.Unlinkat(int(base.Fd()), filepath.Base(r.Path), unix.AT_REMOVEDIR); err != nil && !errors.Is(err, unix.ENOENT) {
+			cleanupFailed = true
 			warnings = append(warnings, err)
 		}
 		if err := base.Sync(); err != nil {
+			cleanupFailed = true
 			warnings = append(warnings, err)
 		}
 	}
-	if err := v.forget(r); err != nil {
-		warnings = append(warnings, err)
+	if !cleanupFailed {
+		if err := v.forget(r); err != nil {
+			warnings = append(warnings, err)
+		}
 	}
 	return errors.Join(warnings...)
 }
@@ -510,14 +552,19 @@ func (v *FinderViews) recordedBase(r finderRecord) (*os.File, error) {
 			return nil, err
 		}
 		id, _, err := finderStat(f)
-		if err == nil && id == r.Base {
+		if err != nil {
+			return nil, errors.Join(err, f.Close())
+		}
+		if id == r.Base {
 			return f, nil
 		}
 		return nil, errors.Join(ErrAssetCorrupt, f.Close())
 	}
-	if base, err := open(filepath.Dir(r.Path)); err == nil {
+	base, directErr := open(filepath.Dir(r.Path))
+	if directErr == nil {
 		return base, nil
 	}
+	var fallbackErr error
 	for _, name := range []string{v.journal.Name(), filepath.Dir(filepath.Dir(r.Path)), filepath.Dir(r.Source)} {
 		volume, err := openFinderItem(name, unix.O_RDONLY|unix.O_DIRECTORY)
 		if err != nil {
@@ -525,14 +572,18 @@ func (v *FinderViews) recordedBase(r finderRecord) (*os.File, error) {
 		}
 		id, _, err := finderStat(volume)
 		if err == nil && id.Volume == r.Base.Volume {
-			path, err := recordedFinderPath(volume, r.Base)
+			path, pathErr := recordedFinderPath(volume, r.Base)
 			_ = volume.Close()
-			if err == nil {
+			if pathErr == nil {
 				return open(path)
 			}
-		} else {
-			_ = volume.Close()
+			fallbackErr = pathErr
+			break
 		}
+		_ = volume.Close()
 	}
-	return nil, ErrAssetUnavailable
+	if fallbackErr != nil {
+		return nil, fallbackErr
+	}
+	return nil, directErr
 }

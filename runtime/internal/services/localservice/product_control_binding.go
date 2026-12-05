@@ -21,11 +21,12 @@ type ProductControlDataRootBinding struct {
 // principal identities needed for independent platform access validation. An
 // empty binding is admitted only on non-protected/unit surfaces.
 type ProductControlDataRootSecurityBinding struct {
-	InteractiveUserSID string
-	RuntimeServiceSID  string
-	InteractiveUserUID uint32
-	RuntimeServiceUID  uint32
-	PerUserRuntime     bool
+	InteractiveUserSID   string
+	RuntimeServiceSID    string
+	ProductionServiceSID string
+	InteractiveUserUID   uint32
+	RuntimeServiceUID    uint32
+	PerUserRuntime       bool
 }
 
 // PrepareEnvironmentStateDirectory creates a private leaf slot directory
