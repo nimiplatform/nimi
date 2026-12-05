@@ -53,6 +53,18 @@ func ValidateCloudVideoMediaReferences(provider, model string, spec *runtimev1.V
 	if spec == nil || !capabilitydriver.SupportsCloudVideoArtifacts(provider, model) || len(references) > limit {
 		return invalid
 	}
+	jobBacked := 0
+	for i := range references {
+		if references[i].Reference.HasJobBody() {
+			jobBacked++
+		}
+	}
+	if jobBacked > 0 {
+		if jobBacked != len(references) {
+			return invalid
+		}
+		return validateCloudVideoMediaReferencesMetadata(provider, model, spec, references)
+	}
 	next := 0
 	total := 0
 	for index, item := range spec.GetContent() {
@@ -197,6 +209,124 @@ func ValidateCloudVideoMediaReferences(provider, model string, spec *runtimev1.V
 	if provider == "minimax" {
 		_, err := buildMiniMaxH3Payload(WithCloudVideoMediaReferences(context.Background(), references), model, spec)
 		return err
+	}
+	return nil
+}
+
+func validateCloudVideoMediaReferencesMetadata(provider, model string, spec *runtimev1.VideoGenerateScenarioSpec, references []CloudVideoMediaReference) error {
+	invalid := grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+	next := 0
+	var total int64
+	for index, item := range spec.GetContent() {
+		if item.GetType() != runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF {
+			continue
+		}
+		if next >= len(references) || references[next].ContentIndex != index {
+			return invalid
+		}
+		reference := &references[next].Reference
+		id := item.GetArtifactRef().GetArtifactId()
+		switch provider {
+		case "xai":
+			if err := validateCapturedMediaReferenceMetadata(reference, id, 32<<20); err != nil {
+				return err
+			}
+			total += reference.SizeBytes
+			if total > 64_000_000 {
+				return grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+			}
+			if !isAllowedRasterMIMEType(reference.MIMEType) {
+				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+			}
+		case "runway":
+			if err := validateCapturedMediaReferenceMetadata(reference, id, 5<<20); err != nil {
+				return err
+			}
+			if len("data:"+reference.MIMEType+";base64,")+base64.StdEncoding.EncodedLen(int(reference.SizeBytes)) > 5<<20 {
+				return grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+			}
+			if !isAllowedRasterMIMEType(reference.MIMEType) {
+				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+			}
+		case "pika":
+			if err := validateCapturedMediaReferenceMetadata(reference, id, 32<<20); err != nil {
+				return err
+			}
+			total += reference.SizeBytes
+			if total > 64_000_000 {
+				return grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+			}
+			switch item.GetRole() {
+			case runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_AUDIO:
+				if reference.MIMEType != "audio/wav" && reference.MIMEType != "audio/mpeg" {
+					return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+				}
+				if reference.SizeBytes > 20_000_000 {
+					return grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+				}
+			case runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_VIDEO:
+				if reference.MIMEType != "video/mp4" {
+					return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+				}
+			default:
+				if reference.SizeBytes > 20_000_000 {
+					return grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+				}
+				if !isAllowedRasterMIMEType(reference.MIMEType) {
+					return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+				}
+			}
+		case "kling":
+			if err := validateCapturedMediaReferenceMetadata(reference, id, 30_000_000); err != nil {
+				return err
+			}
+			if reference.MIMEType != "image/png" && reference.MIMEType != "image/jpeg" {
+				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+			}
+		case "luma", "flux":
+			if err := validateCapturedMediaReferenceMetadata(reference, id, 32<<20); err != nil {
+				return err
+			}
+			if !isAllowedRasterMIMEType(reference.MIMEType) {
+				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+			}
+		case "dashscope", "volcengine", "minimax":
+			if err := validateCapturedMediaReferenceMetadata(reference, id, 32<<20); err != nil {
+				return err
+			}
+			total += reference.SizeBytes
+			if total > 64_000_000 {
+				return grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+			}
+			switch item.GetRole() {
+			case runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_AUDIO:
+				if reference.MIMEType != "audio/wav" && reference.MIMEType != "audio/mpeg" {
+					return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+				}
+				if reference.SizeBytes > 15_000_000 {
+					return grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+				}
+			case runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_VIDEO:
+				if provider == "volcengine" || reference.MIMEType != "video/mp4" {
+					return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+				}
+			default:
+				if !isAllowedRasterMIMEType(reference.MIMEType) {
+					return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+				}
+			}
+		default:
+			if err := validateCapturedMediaReferenceMetadata(reference, id, 20<<20); err != nil {
+				return err
+			}
+			if reference.MIMEType != "image/png" && reference.MIMEType != "image/jpeg" {
+				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+			}
+		}
+		next++
+	}
+	if next != len(references) {
+		return invalid
 	}
 	return nil
 }

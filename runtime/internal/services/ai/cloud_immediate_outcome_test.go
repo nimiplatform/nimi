@@ -265,12 +265,11 @@ func TestCloudImmediateRuntimeRestartAfterDispatchReportsOutcomeUncertainWithout
 	if calls.Load() != 1 {
 		t.Fatalf("provider hits = %d, want 1 (no auto-replay)", calls.Load())
 	}
-	job := onlyScenarioJobForRestartTest(t, fixture.service)
-	if job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED ||
-		job.GetReasonCode() != runtimev1.ReasonCode_AI_EXECUTION_INTERRUPTED ||
-		job.GetInterruption().GetCause() != runtimev1.ExecutionInterruptionCause_EXECUTION_INTERRUPTION_CAUSE_RUNTIME_RESTART ||
-		job.GetInterruption().GetResubmitDisposition() != runtimev1.ExecutionResubmitDisposition_EXECUTION_RESUBMIT_DISPOSITION_OUTCOME_UNCERTAIN {
-		t.Fatalf("unexpected cloud restart job = %#v", job)
+	fixture.service.scenarioJobs.mu.RLock()
+	jobCount := len(fixture.service.scenarioJobs.jobs)
+	fixture.service.scenarioJobs.mu.RUnlock()
+	if jobCount != 0 {
+		t.Fatalf("immediate cloud restart persisted jobs = %d, want 0", jobCount)
 	}
 }
 

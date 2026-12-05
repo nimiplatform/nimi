@@ -10,11 +10,11 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
-	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/riskcontrol"
 	"github.com/nimiplatform/nimi/runtime/internal/scheduler"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
+	"github.com/nimiplatform/nimi/runtime/internal/usagemetrics"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -32,63 +32,39 @@ func executeLocalTextGenerateScenario(
 	}
 	defer effective.release()
 
-	job, jobCtx, err := s.captureImmediateLocalScenarioJob(
-		ctx, req.GetHead(), runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
-		runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, effective.modelResolved(), ignored,
-		effective.effectiveInputIdentity, effective.resolvedAssembly,
+	session, err := s.beginImmediateLocalExecution(
+		ctx, req.GetHead(), runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE, effective.resolvedAssembly,
 	)
 	if err != nil {
 		return nil, err
 	}
-	jobID := job.GetJobId()
-	defer s.finishScenarioJobExecution(jobID)
-	if err := s.queueImmediateScenarioJob(jobID); err != nil {
-		return nil, err
-	}
+	var finalUsage *runtimev1.UsageStats
+	defer func() { session.finish(finalUsage) }()
 
 	localEndpointKey := "local:" + strings.TrimSpace(effective.modelResolved())
-	admission, _ := scheduler.ExecutionAdmissionFromContext(jobCtx)
-	release, acquireResult, err := s.scheduler.AcquireForEndpoint(jobCtx, localEndpointKey, admission.Priority, admission.Preempt)
+	admission, _ := scheduler.ExecutionAdmissionFromContext(session.ctx)
+	release, acquireResult, err := s.scheduler.AcquireForEndpoint(session.ctx, localEndpointKey, admission.Priority, admission.Preempt)
 	if err != nil {
-		executionErr := schedulerAcquireError(err)
-		s.finishLocalTextScenarioJobFailure(jobCtx, jobID, executionErr)
-		return nil, executionErr
+		return nil, schedulerAcquireError(err)
 	}
 	defer release()
-	s.attachQueueWaitUnary(jobCtx, acquireResult)
-	if err := s.startImmediateScenarioJob(jobID); err != nil {
-		return nil, err
+	s.attachQueueWaitUnary(session.ctx, acquireResult)
+	if s.isRuntimeStopping() {
+		return nil, runtimeJobStopping()
 	}
-	captured, ok := s.scenarioJobs.resolvedAssembly(jobID)
-	if !ok {
-		err := grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-		s.finishLocalTextScenarioJobFailure(jobCtx, jobID, err)
-		return nil, err
-	}
-	executionEffective, err := s.localTextEffectiveInputsFromResolvedAssembly(captured)
+	requestCtx, cancel, err := withTimeout(session.ctx, req.GetHead().GetTimeoutMs(), defaultGenerateTimeout)
 	if err != nil {
-		s.finishLocalTextScenarioJobFailure(jobCtx, jobID, err)
-		return nil, err
-	}
-	requestCtx, cancel, err := withTimeout(jobCtx, req.GetHead().GetTimeoutMs(), defaultGenerateTimeout)
-	if err != nil {
-		s.finishLocalTextScenarioJobFailure(jobCtx, jobID, err)
 		return nil, err
 	}
 	defer cancel()
 
-	result, err := s.executeCapturedLocalText(requestCtx, executionEffective, nil)
+	result, err := s.executeCapturedLocalText(requestCtx, effective, nil)
+	usage := result.MeasuredUsage()
+	finalUsage = usage
 	if err == nil {
-		err = s.checkTextResultRiskForScope(riskcontrol.ScopeLocal, result.Text, result.Items, executionEffective.request.GetResponseFormat())
+		err = s.checkTextResultRiskForScope(riskcontrol.ScopeLocal, result.Text, result.Items, effective.request.GetResponseFormat())
 	}
 	if err != nil {
-		s.finishLocalTextScenarioJobFailureWithUsage(requestCtx, jobID, err, result.MeasuredUsage())
-		return nil, err
-	}
-	usage := result.MeasuredUsage()
-	artifact := nimillm.BinaryArtifact("text/plain; charset=utf-8", []byte(result.Text), map[string]any{"finish_reason": result.FinishReason.String()})
-	if err := s.completeImmediateScenarioJob(jobID, []*runtimev1.ScenarioArtifact{artifact}, usage); err != nil {
-		s.finishLocalTextScenarioJobFailure(requestCtx, jobID, err)
 		return nil, err
 	}
 	textOutput := canonicalTextGenerateOutput(result.Text, nil)
@@ -105,7 +81,7 @@ func executeLocalTextGenerateScenario(
 		Usage:                  localTextResponseUsage(ctx, result, usage),
 		RouteDecision:          runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL,
 		ModelResolved:          effective.modelResolved(),
-		TraceId:                job.GetTraceId(),
+		TraceId:                session.traceID,
 		IgnoredExtensions:      cloneIgnoredScenarioExtensions(ignored),
 		EffectiveInputIdentity: effective.effectiveInputIdentity,
 	}, nil
@@ -124,16 +100,15 @@ func streamLocalTextGenerateScenario(
 	}
 	defer effective.release()
 
-	job, jobCtx, err := s.captureImmediateLocalScenarioJob(
-		ctx, req.GetHead(), runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
-		runtimev1.ExecutionMode_EXECUTION_MODE_STREAM, effective.modelResolved(), nil,
-		effective.effectiveInputIdentity, effective.resolvedAssembly,
+	session, err := s.beginImmediateLocalExecution(
+		ctx, req.GetHead(), runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE, effective.resolvedAssembly,
 	)
 	if err != nil {
 		s.logScenarioStreamFailure("local-job-capture", req, err)
 		return err
 	}
-	jobID := job.GetJobId()
+	var observedUsage *runtimev1.UsageStats
+	defer func() { session.finish(observedUsage) }()
 	var deliveryFailureMu sync.Mutex
 	var deliveryFailure error
 	var deliveryTransportError error
@@ -158,52 +133,24 @@ func streamLocalTextGenerateScenario(
 		defer deliveryFailureMu.Unlock()
 		return deliveryTransportError
 	}
-	defer s.finishScenarioJobExecution(jobID)
-	defer func() {
-		if current, ok := s.scenarioJobs.get(jobID); ok && !isTerminalScenarioJobStatus(current.GetStatus()) {
-			cause := currentDeliveryFailure()
-			if cause == nil {
-				cause = streamErr
-			}
-			if cause == nil {
-				cause = grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-			}
-			s.finishLocalTextScenarioJobFailure(jobCtx, jobID, cause)
-		}
-	}()
-	if err := s.queueImmediateScenarioJob(jobID); err != nil {
-		return err
-	}
 
 	localEndpointKey := "local:" + strings.TrimSpace(effective.modelResolved())
-	admission, _ := scheduler.ExecutionAdmissionFromContext(jobCtx)
-	release, acquireResult, err := s.scheduler.AcquireForEndpoint(jobCtx, localEndpointKey, admission.Priority, admission.Preempt)
+	admission, _ := scheduler.ExecutionAdmissionFromContext(session.ctx)
+	release, acquireResult, err := s.scheduler.AcquireForEndpoint(session.ctx, localEndpointKey, admission.Priority, admission.Preempt)
 	if err != nil {
-		executionErr := schedulerAcquireError(err)
-		s.finishLocalTextScenarioJobFailure(jobCtx, jobID, executionErr)
-		return executionErr
+		return schedulerAcquireError(err)
 	}
 	defer release()
-	s.attachQueueWait(jobCtx, acquireResult)
-	if err := s.startImmediateScenarioJob(jobID); err != nil {
-		return err
-	}
-	captured, ok := s.scenarioJobs.resolvedAssembly(jobID)
-	if !ok {
-		err := grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-		s.finishLocalTextScenarioJobFailure(jobCtx, jobID, err)
-		return err
-	}
-	executionEffective, err := s.localTextEffectiveInputsFromResolvedAssembly(captured)
-	if err != nil {
-		s.finishLocalTextScenarioJobFailure(jobCtx, jobID, err)
-		return err
+	waitMs := s.attachQueueWait(session.ctx, acquireResult)
+	stream.SetTrailer(usagemetrics.QueueWaitTrailer(waitMs))
+	if s.isRuntimeStopping() {
+		return runtimeJobStopping()
 	}
 	totalTimeout, err := timeoutDuration(req.GetHead().GetTimeoutMs(), defaultStreamTotalTimeout)
 	if err != nil {
 		return err
 	}
-	requestBaseCtx, baseCancel := context.WithTimeout(jobCtx, totalTimeout)
+	requestBaseCtx, baseCancel := context.WithTimeout(session.ctx, totalTimeout)
 	defer baseCancel()
 	requestCtx, requestCancel := context.WithCancel(requestBaseCtx)
 	defer requestCancel()
@@ -211,7 +158,6 @@ func streamLocalTextGenerateScenario(
 	backendCtx, backendCancel := context.WithCancel(requestCtx)
 	defer backendCancel()
 	var contentErr error
-	var observedUsage *runtimev1.UsageStats
 	risk := textRiskStream{s: s, scope: riskcontrol.ScopeLocal}
 	firstPacketTimedOut := &atomic.Bool{}
 	idleTimedOut := &atomic.Bool{}
@@ -286,7 +232,7 @@ func streamLocalTextGenerateScenario(
 		resetIdleTimer()
 	}
 
-	traceID := job.GetTraceId()
+	traceID := session.traceID
 	var sequence atomic.Uint64
 	send := func(event *runtimev1.StreamScenarioEvent) error {
 		event.Sequence = sequence.Add(1)
@@ -386,7 +332,7 @@ func streamLocalTextGenerateScenario(
 			return nil
 		})
 		var result localexecution.TextResult
-		result, err = s.localTextHost.StreamText(streamCtx, executionEffective.plan, onDelta, func(progress localexecution.TextExecutionProgress) {
+		result, err = s.localTextHost.StreamText(streamCtx, effective.plan, onDelta, func(progress localexecution.TextExecutionProgress) {
 			if progress == localexecution.TextExecutionProgressReady || progress == localexecution.TextExecutionProgressReused {
 				startFirstPacketTimer()
 			}
@@ -404,7 +350,7 @@ func streamLocalTextGenerateScenario(
 			err = &localexecution.ExecutionError{Kind: kind, Err: requestCtx.Err()}
 		}
 		if err == nil {
-			err = s.checkTextResultRiskForScope(riskcontrol.ScopeLocal, result.Text, result.Items, executionEffective.request.GetResponseFormat())
+			err = s.checkTextResultRiskForScope(riskcontrol.ScopeLocal, result.Text, result.Items, effective.request.GetResponseFormat())
 			if err == nil {
 				err = risk.finish()
 			}
@@ -433,17 +379,11 @@ func streamLocalTextGenerateScenario(
 			if result.FinishReason == runtimev1.FinishReason_FINISH_REASON_UNSPECIFIED {
 				result.FinishReason = runtimev1.FinishReason_FINISH_REASON_STOP
 			}
-			usage := observedUsage
-			artifact := nimillm.BinaryArtifact("text/plain; charset=utf-8", []byte(result.Text), map[string]any{"finish_reason": result.FinishReason.String()})
-			if completeErr := s.completeImmediateScenarioJob(jobID, []*runtimev1.ScenarioArtifact{artifact}, usage); completeErr != nil {
-				s.finishLocalTextScenarioJobFailure(requestCtx, jobID, completeErr)
-				return completeErr
-			}
 			return send(&runtimev1.StreamScenarioEvent{
 				EventType: runtimev1.StreamEventType_STREAM_EVENT_COMPLETED,
 				Payload: &runtimev1.StreamScenarioEvent_Completed{Completed: &runtimev1.ScenarioStreamCompleted{
 					FinishReason: result.FinishReason,
-					Usage:        localTextResponseUsage(ctx, result, usage),
+					Usage:        localTextResponseUsage(ctx, result, observedUsage),
 				}},
 			})
 		}
@@ -454,13 +394,11 @@ func streamLocalTextGenerateScenario(
 		}
 	}
 	if requestCtx.Err() != nil && ctx.Err() != nil {
-		s.finishLocalTextScenarioJobFailure(requestCtx, jobID, err)
 		return err
 	}
 	if firstPacketTimedOut.Load() || idleTimedOut.Load() || requestCtx.Err() == context.DeadlineExceeded {
 		err = grpcerr.WithReasonCode(codes.DeadlineExceeded, runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT)
 	}
-	s.finishLocalTextScenarioJobFailureWithUsage(requestCtx, jobID, err, observedUsage)
 	if transportErr := currentDeliveryTransportError(); transportErr != nil {
 		return transportErr
 	}

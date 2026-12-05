@@ -940,14 +940,8 @@ func TestLocalSpeechSynthesisStreamUsesDeclaredSimulatedMode(t *testing.T) {
 	}
 	svc.scenarioJobs.mu.RLock()
 	defer svc.scenarioJobs.mu.RUnlock()
-	if len(svc.scenarioJobs.jobs) != 1 {
-		t.Fatalf("local speech stream durable jobs = %d, want 1", len(svc.scenarioJobs.jobs))
-	}
-	for _, record := range svc.scenarioJobs.jobs {
-		if record.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED ||
-			record.resolvedAssembly == nil || record.resolvedAssembly.Request.Kind != "speech.synthesize" {
-			t.Fatalf("local speech stream durable capture = job %+v assembly %+v", record.job, record.resolvedAssembly)
-		}
+	if len(svc.scenarioJobs.jobs) != 0 {
+		t.Fatalf("local speech stream durable jobs = %d, want 0", len(svc.scenarioJobs.jobs))
 	}
 }
 
@@ -974,14 +968,8 @@ func TestLocalSpeechStartedSendFailurePersistsStreamBroken(t *testing.T) {
 	}
 	svc.scenarioJobs.mu.RLock()
 	defer svc.scenarioJobs.mu.RUnlock()
-	if len(svc.scenarioJobs.jobs) != 1 {
-		t.Fatalf("local speech stream Jobs=%d, want 1", len(svc.scenarioJobs.jobs))
-	}
-	for _, record := range svc.scenarioJobs.jobs {
-		if record.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED ||
-			record.job.GetReasonCode() != runtimev1.ReasonCode_AI_STREAM_BROKEN {
-			t.Fatalf("local speech terminal=%s reason=%s", record.job.GetStatus(), record.job.GetReasonCode())
-		}
+	if len(svc.scenarioJobs.jobs) != 0 {
+		t.Fatalf("local speech stream Jobs=%d, want 0", len(svc.scenarioJobs.jobs))
 	}
 }
 

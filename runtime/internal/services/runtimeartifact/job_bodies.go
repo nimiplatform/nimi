@@ -63,8 +63,10 @@ func jobBodyOwnerOf(owner *ArtifactOwner) jobBodyOwner {
 	return jobBodyOwner{owner.SubjectUserID, subject}
 }
 
+const maxJobBodyBatchSlots = 64
+
 func validateJobBodySlots(jobID string, owner *ArtifactOwner, slots []JobBodySlot) error {
-	if strings.TrimSpace(jobID) == "" || owner == nil || len(slots) == 0 || len(slots) > 16 {
+	if strings.TrimSpace(jobID) == "" || owner == nil || len(slots) == 0 || len(slots) > maxJobBodyBatchSlots {
 		return ErrInvalidArtifactRecord
 	}
 	if _, err := normalizeArtifactOwner(*owner); err != nil {

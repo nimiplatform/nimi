@@ -69,9 +69,9 @@ func (input *cloudDecideEffectiveInputs) dispatchAudit() remoteexecution.DecideD
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.typesafe-cloud-decision
-// executeCloudTextDecision captures and runs one Cloud text.decide immediate
-// Job through the exact committed Connector and provider-model target. It
-// never retries through another provider, model, or route.
+// executeCloudTextDecision captures and runs one immediate Cloud text.decide
+// execution through the exact committed Connector and provider-model target.
+// It never retries through another provider, model, or route.
 func (s *Service) executeCloudTextDecision(
 	ctx context.Context,
 	head *runtimev1.ScenarioRequestHead,
@@ -82,21 +82,49 @@ func (s *Service) executeCloudTextDecision(
 	if err != nil {
 		return textDecisionExecution{}, err
 	}
-	job, jobCtx, err := s.captureImmediateCloudScenarioJob(
-		ctx, head, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_DECIDE,
-		runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, effective.modelResolved(), ignored, effective.resolvedAssembly,
+	session, err := s.beginImmediateCloudExecution(
+		ctx, head, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_DECIDE, effective.resolvedAssembly,
 	)
 	if err != nil {
 		return textDecisionExecution{}, err
 	}
-	result, err := s.runCapturedCloudDecideJob(jobCtx, job)
+	var finalUsage *runtimev1.UsageStats
+	defer func() { session.finish(finalUsage) }()
+
+	release, acquireResult, err := s.scheduler.Acquire(session.ctx, head.GetAppId())
+	if err != nil {
+		return textDecisionExecution{}, schedulerAcquireError(err)
+	}
+	defer release()
+	s.attachQueueWaitUnary(session.ctx, acquireResult)
+	if s.isRuntimeStopping() {
+		return textDecisionExecution{}, runtimeJobStopping()
+	}
+	effective.connector = session.connector
+	requestCtx, cancel, err := withTimeout(session.ctx, head.GetTimeoutMs(), defaultDecideTimeout)
 	if err != nil {
 		return textDecisionExecution{}, err
+	}
+	defer cancel()
+	result, err := s.executeCapturedCloudDecide(requestCtx, effective)
+	finalUsage = result.Usage
+	if err != nil {
+		s.logCloudDecideTransportFailure(requestCtx, session.opID, err)
+		return textDecisionExecution{}, err
+	}
+	if err := validateTextDecisionResult(effective.request, result.Result); err != nil {
+		return textDecisionExecution{}, err
+	}
+	if ctxErr := requestCtx.Err(); ctxErr != nil {
+		if scenarioDeadlineElapsed(requestCtx) {
+			ctxErr = context.DeadlineExceeded
+		}
+		return textDecisionExecution{}, effective.driver.NormalizeReason(ctxErr)
 	}
 	return textDecisionExecution{
 		result:        result.Result,
 		usage:         result.Usage,
-		job:           job,
+		traceID:       session.traceID,
 		route:         runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
 		modelResolved: effective.modelResolved(),
 	}, nil
@@ -278,66 +306,6 @@ func (s *Service) executeCapturedCloudDecide(ctx context.Context, effective *clo
 	result, err := effective.driver.NormalizeResponse(effective.mapped, response)
 	if err != nil {
 		return capabilitydriver.CloudDecideResult{}, cloudDecideDriverError(err)
-	}
-	return result, nil
-}
-
-// runCapturedCloudDecideJob executes the published immediate Job. The typed
-// result is validated against the captured request before the Job completes;
-// cancellation or timeout observed before completion publishes no success.
-func (s *Service) runCapturedCloudDecideJob(jobCtx context.Context, job *runtimev1.ScenarioJob) (capabilitydriver.CloudDecideResult, error) {
-	head := job.GetHead()
-	jobID := job.GetJobId()
-	defer s.finishScenarioJobExecution(jobID)
-	release, acquireResult, err := s.scheduler.Acquire(jobCtx, head.GetAppId())
-	if err != nil {
-		executionErr := schedulerAcquireError(err)
-		s.finishCloudScenarioJobFailure(jobCtx, jobID, executionErr)
-		return capabilitydriver.CloudDecideResult{}, executionErr
-	}
-	defer release()
-	s.attachQueueWaitUnary(jobCtx, acquireResult)
-	if err := s.startImmediateScenarioJob(jobID); err != nil {
-		return capabilitydriver.CloudDecideResult{}, err
-	}
-	assembly, ok := s.scenarioJobs.cloudResolvedAssembly(jobID)
-	if !ok {
-		err := grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-		s.finishCloudScenarioJobFailure(jobCtx, jobID, err)
-		return capabilitydriver.CloudDecideResult{}, err
-	}
-	executionEffective, err := s.cloudDecideEffectiveInputsFromResolvedAssembly(assembly)
-	if err != nil {
-		s.finishCloudScenarioJobFailure(jobCtx, jobID, err)
-		return capabilitydriver.CloudDecideResult{}, err
-	}
-	requestCtx, cancel, err := withTimeout(jobCtx, head.GetTimeoutMs(), defaultDecideTimeout)
-	if err != nil {
-		s.finishCloudScenarioJobFailure(jobCtx, jobID, err)
-		return capabilitydriver.CloudDecideResult{}, err
-	}
-	defer cancel()
-	result, err := s.executeCapturedCloudDecide(requestCtx, executionEffective)
-	if err != nil {
-		s.logCloudDecideTransportFailure(requestCtx, jobID, err)
-		s.finishCloudScenarioJobFailure(requestCtx, jobID, err)
-		return capabilitydriver.CloudDecideResult{}, err
-	}
-	if err := validateTextDecisionResult(executionEffective.request, result.Result); err != nil {
-		s.finishCloudScenarioJobFailure(requestCtx, jobID, err)
-		return capabilitydriver.CloudDecideResult{}, err
-	}
-	if ctxErr := requestCtx.Err(); ctxErr != nil {
-		if scenarioDeadlineElapsed(requestCtx) {
-			ctxErr = context.DeadlineExceeded
-		}
-		err := executionEffective.driver.NormalizeReason(ctxErr)
-		s.finishCloudScenarioJobFailure(requestCtx, jobID, err)
-		return capabilitydriver.CloudDecideResult{}, err
-	}
-	if err := s.completeImmediateScenarioJob(jobID, nil, result.Usage); err != nil {
-		s.finishCloudScenarioJobFailure(requestCtx, jobID, err)
-		return capabilitydriver.CloudDecideResult{}, err
 	}
 	return result, nil
 }

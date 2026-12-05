@@ -59,33 +59,33 @@ func (s *Service) bindCloudCredentialCustody(ctx context.Context, jobID string, 
 }
 
 // bindImmediateCloudCredentialCustody captures the exact Connector credential
-// in process-ephemeral memory under the Job-owned opaque reference for
+// in process-ephemeral memory under the operation's opaque reference for
 // immediate SYNC/STREAM calls that never resume across restart. No pending
 // disk custody record or per-request secret file is written.
-func (s *Service) bindImmediateCloudCredentialCustody(ctx context.Context, jobID string, assembly *cloudResolvedAssembly) error {
-	if s == nil || s.connStore == nil || s.scenarioJobs == nil || assembly == nil {
-		return fmt.Errorf("Cloud ScenarioJob credential custody is unavailable")
+func (s *Service) bindImmediateCloudCredentialCustody(ctx context.Context, opID string, assembly *cloudResolvedAssembly) error {
+	if s == nil || s.connStore == nil || assembly == nil {
+		return fmt.Errorf("Cloud execution credential custody is unavailable")
 	}
-	ref, err := connector.CredentialCustodyRefForJob(jobID)
+	ref, err := connector.CredentialCustodyRefForJob(opID)
 	if err != nil {
 		return err
 	}
 	var record connector.ConnectorRecord
 	var capturedRef string
 	if connector.IsChatGPTPlanRecord(assembly.Connector) {
-		record, capturedRef, err = s.connStore.CaptureImmediateChatGPTPlanRequestCredential(ctx, assembly.Connector.ConnectorID, jobID)
+		record, capturedRef, err = s.connStore.CaptureImmediateChatGPTPlanRequestCredential(ctx, assembly.Connector.ConnectorID, opID)
 	} else {
-		record, capturedRef, err = s.connStore.CaptureImmediateCredentialCustody(assembly.Connector.ConnectorID, jobID)
+		record, capturedRef, err = s.connStore.CaptureImmediateCredentialCustody(assembly.Connector.ConnectorID, opID)
 	}
 	if err != nil {
 		if _, typed := grpcerr.ExtractReasonCode(err); typed {
 			return err
 		}
-		return fmt.Errorf("capture immediate Cloud ScenarioJob credential custody: %w", err)
+		return fmt.Errorf("capture immediate Cloud execution credential custody: %w", err)
 	}
 	if capturedRef != ref {
 		_ = s.releaseCloudCredentialCustody(capturedRef)
-		return fmt.Errorf("captured immediate Cloud ScenarioJob credential custody reference does not match its Job identity")
+		return fmt.Errorf("captured immediate Cloud execution credential custody reference does not match its operation identity")
 	}
 	assembly.Connector = record
 	assembly.CredentialCustodyRef = capturedRef

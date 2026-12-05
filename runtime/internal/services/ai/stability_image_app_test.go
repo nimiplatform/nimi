@@ -44,8 +44,11 @@ func TestStabilityProtectedImageCapturesOwnedSourceAndStrength(t *testing.T) {
 			<-host.started
 			jobID := response.GetJob().GetJobId()
 			assembly, ok := f.service.scenarioJobs.cloudResolvedAssembly(jobID)
-			if !ok || assembly.ImageReference == nil || !bytes.Equal(assembly.ImageReference.Bytes, encoded.Bytes()) {
+			if !ok || assembly.ImageReference == nil {
 				t.Fatal("source not captured")
+			}
+			if got := readCapturedJobBodyBytesForTest(t, f.service, jobID, assembly.ImageReference); !bytes.Equal(got, encoded.Bytes()) {
+				t.Fatal("source body custody mismatch")
 			}
 			if err := f.service.runtimeArtifacts.Delete("source"); err != nil {
 				t.Fatal(err)

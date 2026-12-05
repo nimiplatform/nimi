@@ -682,16 +682,10 @@ func TestLocalTextStreamEmitsStartedDeltasAndRealUsage(t *testing.T) {
 		t.Fatalf("StreamScenario: %v", err)
 	}
 	svc.scenarioJobs.mu.RLock()
-	if len(svc.scenarioJobs.jobs) != 1 {
+	if len(svc.scenarioJobs.jobs) != 0 {
 		jobCount := len(svc.scenarioJobs.jobs)
 		svc.scenarioJobs.mu.RUnlock()
-		t.Fatalf("local stream persisted jobs = %d, want 1", jobCount)
-	}
-	for _, record := range svc.scenarioJobs.jobs {
-		if record.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || record.resolvedAssembly == nil || !record.resolvedAssembly.LoadPlan.Text.Stream {
-			svc.scenarioJobs.mu.RUnlock()
-			t.Fatalf("local stream durable capture = %+v assembly=%+v", record.job, record.resolvedAssembly)
-		}
+		t.Fatalf("local stream persisted jobs = %d, want 0", jobCount)
 	}
 	svc.scenarioJobs.mu.RUnlock()
 	if len(stream.events) < 3 || stream.events[0].GetStarted() == nil ||
@@ -814,21 +808,8 @@ func TestLocalTextStreamSendFailurePersistsFailedCause(t *testing.T) {
 			}
 			svc.scenarioJobs.mu.RLock()
 			defer svc.scenarioJobs.mu.RUnlock()
-			if len(svc.scenarioJobs.jobs) != 1 {
-				t.Fatalf("persisted stream Jobs=%d, want 1", len(svc.scenarioJobs.jobs))
-			}
-			for _, record := range svc.scenarioJobs.jobs {
-				if record.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED ||
-					record.job.GetReasonCode() != runtimev1.ReasonCode_AI_STREAM_BROKEN {
-					t.Fatalf("stream Send terminal status=%s reason=%s", record.job.GetStatus(), record.job.GetReasonCode())
-				}
-				if record.job.GetReasonDetail() != "stream delivery failed" {
-					t.Fatalf("stream Send terminal detail=%q", record.job.GetReasonDetail())
-				}
-				metadata := record.job.GetReasonMetadata().AsMap()
-				if metadata["action_hint"] != "retry_or_reopen_stream" || metadata["retryable"] != true {
-					t.Fatalf("stream Send terminal metadata=%v", metadata)
-				}
+			if len(svc.scenarioJobs.jobs) != 0 {
+				t.Fatalf("persisted stream Jobs=%d, want 0", len(svc.scenarioJobs.jobs))
 			}
 		})
 	}

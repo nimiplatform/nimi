@@ -87,12 +87,18 @@ func (s *Service) submitScenarioAsyncJob(
 		TraceId:           effective.traceID,
 		IgnoredExtensions: cloneIgnoredScenarioExtensions(ignored),
 	}
-	releasePlanned, err := s.admitPlannedCloudCapture(ctx, job, effective.resolvedAssembly, localAppMusicSubmissionFromContext(ctx))
+	stagedInputs, inputSlots := detachCloudMediaInputBodies(jobID, effective.resolvedAssembly)
+	releasePlanned, err := s.admitPlannedCloudCapture(ctx, job, effective.resolvedAssembly, localAppMusicSubmissionFromContext(ctx), inputSlots...)
 	if err != nil {
 		cancel()
 		return fail(err)
 	}
 	defer releasePlanned()
+	if err := s.stageCloudMediaInputBodies(ctx, jobID, runtimeArtifactOwnerForSubmission(ctx, job.GetHead()), stagedInputs); err != nil {
+		cancel()
+		return fail(err)
+	}
+	stagedInputs = nil
 	if err := s.bindCloudCredentialCustody(ctx, jobID, effective.resolvedAssembly); err != nil {
 		cancel()
 		return fail(cloudCredentialCustodyError(err, "Cloud ScenarioJob credential custody could not be captured"))

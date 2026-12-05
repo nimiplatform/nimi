@@ -84,17 +84,8 @@ func assertRiskJob(t *testing.T, s *Service) {
 	t.Helper()
 	s.scenarioJobs.mu.RLock()
 	defer s.scenarioJobs.mu.RUnlock()
-	if len(s.scenarioJobs.jobs) != 1 {
-		t.Fatalf("jobs = %d", len(s.scenarioJobs.jobs))
-	}
-	for _, r := range s.scenarioJobs.jobs {
-		j := r.job
-		if j.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED || j.GetReasonCode() != runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED {
-			t.Fatalf("job = %s / %s", j.Status, j.ReasonCode)
-		}
-		if j.ReasonDetail != "content filtering blocked this request or response" || j.GetReasonMetadata().GetFields()["retryable"].GetBoolValue() {
-			t.Fatalf("misleading failure = %v", j)
-		}
+	if len(s.scenarioJobs.jobs) != 0 {
+		t.Fatalf("immediate risk refusal persisted jobs = %d, want 0", len(s.scenarioJobs.jobs))
 	}
 }
 
@@ -268,9 +259,6 @@ func TestTextRiskOutputOwners(t *testing.T) {
 					}
 					assertContentRefusal(t, err)
 					assertRiskJob(t, s)
-					if onlyScenarioJobForRestartTest(t, s).GetUsage().GetOutputTokens() != 7 {
-						t.Fatal("known sync usage lost")
-					}
 					return
 				}
 				if err := s.StreamScenario(riskStreamRequest(req), out); err != nil {
@@ -302,8 +290,14 @@ func TestTextRiskOutputOwners(t *testing.T) {
 				}
 				assertRiskJob(t, s)
 				known := mode == "final-pem" || mode == "final-token"
-				if usage := onlyScenarioJobForRestartTest(t, s).GetUsage(); known && usage.GetOutputTokens() != 7 || !known && usage != nil {
-					t.Fatalf("failure usage = %v known=%v", usage, known)
+				var observedStreamUsage *runtimev1.UsageStats
+				for _, event := range out.events {
+					if event.GetUsage() != nil {
+						observedStreamUsage = event.GetUsage()
+					}
+				}
+				if known && observedStreamUsage.GetOutputTokens() != 7 || !known && observedStreamUsage != nil {
+					t.Fatalf("failure usage = %v known=%v", observedStreamUsage, known)
 				}
 				if (mode == "incremental" || mode == "empty-completion" || mode == "tool") && !backendCanceled {
 					t.Fatal("incremental rejection did not stop backend")
@@ -405,13 +399,18 @@ func TestTextRiskExternalCancelAndBackendFailureDoNotBecomeContentRefusal(t *tes
 			}
 			s.SetRemoteTextExecutionHost(riskRemoteHost{fn: fn})
 			out := &mockScenarioEventStream{ctx: ctx}
-			_ = s.StreamScenario(riskStreamRequest(req), out)
-			j := onlyScenarioJobForRestartTest(t, s)
-			if j.ReasonCode == runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED {
+			err := s.StreamScenario(riskStreamRequest(req), out)
+			if external && status.Code(err) != codes.Canceled {
+				t.Fatalf("external cancel err = %v, want Canceled", err)
+			}
+			if reason, _ := grpcerr.ExtractReasonCode(err); reason == runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED {
 				t.Fatal("external stop or failed backend became a normal content boundary")
 			}
-			if external && j.Status != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED {
-				t.Fatalf("external cancel = %v", j.Status)
+			s.scenarioJobs.mu.RLock()
+			jobCount := len(s.scenarioJobs.jobs)
+			s.scenarioJobs.mu.RUnlock()
+			if jobCount != 0 {
+				t.Fatalf("immediate stream persisted jobs = %d, want 0", jobCount)
 			}
 			for _, e := range out.events {
 				if e.GetCompleted() != nil || e.GetFailed().GetReasonCode() == runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED {

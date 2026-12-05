@@ -25,7 +25,17 @@ const stabilityAudioQueryPath = "/v2beta/audio/results/{task_id}"
 // 0.5. Range clipping has already happened in Runtime's owned input capture.
 func ValidateStabilityMusicReference(model string, reference *MusicReferenceAudio) error {
 	maximum := capabilitydriver.StabilityMusicMaxDuration(model)
-	if reference == nil || maximum == 0 || reference.MIMEType != "audio/wav" || len(reference.Bytes) == 0 || len(reference.Bytes) > 32<<20 || math.IsNaN(reference.DurationSeconds) || reference.DurationSeconds < 6 || reference.DurationSeconds > float64(maximum) {
+	if reference == nil || maximum == 0 || reference.MIMEType != "audio/wav" || math.IsNaN(reference.DurationSeconds) || reference.DurationSeconds < 6 || reference.DurationSeconds > float64(maximum) {
+		return grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, grpcerr.ReasonOptions{Message: "Stable Audio reference must be an owned WAV of 6 seconds up to the selected model limit, within 32 MiB"})
+	}
+	size := reference.EffectiveSizeBytes()
+	if reference.HasJobBody() {
+		if len(reference.Bytes) != 0 || size <= 0 || size > 32<<20 {
+			return grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, grpcerr.ReasonOptions{Message: "Stable Audio reference must be an owned WAV of 6 seconds up to the selected model limit, within 32 MiB"})
+		}
+		return nil
+	}
+	if len(reference.Bytes) == 0 || len(reference.Bytes) > 32<<20 {
 		return grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, grpcerr.ReasonOptions{Message: "Stable Audio reference must be an owned WAV of 6 seconds up to the selected model limit, within 32 MiB"})
 	}
 	return nil

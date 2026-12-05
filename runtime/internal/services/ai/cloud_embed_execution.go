@@ -319,23 +319,47 @@ func (s *Service) executeCapturedCloudEmbed(ctx context.Context, effective *clou
 	return result, nil
 }
 
-func (s *Service) executeCapturedCloudEmbedJob(
+func (s *Service) executeImmediateCloudEmbed(
 	ctx context.Context,
 	head *runtimev1.ScenarioRequestHead,
 	effective *cloudEmbedEffectiveInputs,
-	ignored []*runtimev1.IgnoredScenarioExtension,
-) (capabilitydriver.CloudEmbedResult, *runtimev1.ScenarioJob, error) {
+) (capabilitydriver.CloudEmbedResult, string, error) {
 	if s == nil || head == nil || effective == nil || effective.resolvedAssembly == nil {
-		return capabilitydriver.CloudEmbedResult{}, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+		return capabilitydriver.CloudEmbedResult{}, "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
-	job, jobCtx, err := s.captureImmediateCloudScenarioJob(
-		ctx, head, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED,
-		runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, effective.modelResolved(), ignored, effective.resolvedAssembly,
+	session, err := s.beginImmediateCloudExecution(
+		ctx, head, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED, effective.resolvedAssembly,
 	)
 	if err != nil {
-		return capabilitydriver.CloudEmbedResult{}, nil, err
+		return capabilitydriver.CloudEmbedResult{}, "", err
 	}
-	return s.runCapturedCloudEmbedJob(jobCtx, job)
+	var finalUsage *runtimev1.UsageStats
+	defer func() { session.finish(finalUsage) }()
+
+	release, acquireResult, err := s.scheduler.Acquire(session.ctx, head.GetAppId())
+	if err != nil {
+		return capabilitydriver.CloudEmbedResult{}, "", schedulerAcquireError(err)
+	}
+	defer release()
+	s.attachQueueWaitUnary(session.ctx, acquireResult)
+	if s.isRuntimeStopping() {
+		return capabilitydriver.CloudEmbedResult{}, "", runtimeJobStopping()
+	}
+	effective.connector = session.connector
+	requestCtx, cancel, err := withTimeout(session.ctx, head.GetTimeoutMs(), defaultEmbedTimeout)
+	if err != nil {
+		return capabilitydriver.CloudEmbedResult{}, "", err
+	}
+	defer cancel()
+	result, err := s.executeCapturedCloudEmbed(requestCtx, effective)
+	finalUsage = result.Usage
+	if err != nil {
+		return capabilitydriver.CloudEmbedResult{}, "", err
+	}
+	if err := validateEmbeddingOutput(result.Vectors, effective.mapped.InputCount(), effective.resolvedAssembly.EmbeddingDimension); err != nil {
+		return capabilitydriver.CloudEmbedResult{}, "", err
+	}
+	return result, session.traceID, nil
 }
 
 func (s *Service) runCapturedCloudEmbedJob(jobCtx context.Context, job *runtimev1.ScenarioJob, validate ...func(capabilitydriver.CloudEmbedResult) error) (capabilitydriver.CloudEmbedResult, *runtimev1.ScenarioJob, error) {

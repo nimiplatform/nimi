@@ -2,6 +2,8 @@ package ai
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -49,5 +51,6 @@ func (s *Service) captureCloudMusicReference(ctx context.Context, head *runtimev
 	if err != nil {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
-	return &nimillm.MusicReferenceAudio{ArtifactID: ref.GetArtifactId(), MIMEType: "audio/wav", Bytes: data, DurationSeconds: float64(end-start) / float64(info.SampleRateHz)}, nil
+	digest := sha256.Sum256(data)
+	return &nimillm.MusicReferenceAudio{ArtifactID: ref.GetArtifactId(), MIMEType: "audio/wav", SHA256: hex.EncodeToString(digest[:]), SizeBytes: int64(len(data)), Bytes: data, DurationSeconds: float64(end-start) / float64(info.SampleRateHz)}, nil
 }

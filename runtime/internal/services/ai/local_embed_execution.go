@@ -265,24 +265,50 @@ func qwen3EmbeddingVectorsNormalized(vectors []*runtimev1.EmbeddingVector) bool 
 	return true
 }
 
-func (s *Service) executeCapturedLocalEmbedJob(
+func (s *Service) executeImmediateLocalEmbed(
 	ctx context.Context,
 	head *runtimev1.ScenarioRequestHead,
 	effective *localEmbedEffectiveInputs,
-	ignored []*runtimev1.IgnoredScenarioExtension,
-) (localexecution.EmbedResult, *runtimev1.UsageStats, *runtimev1.ScenarioJob, error) {
-	if s == nil || head == nil || effective == nil {
-		return localexecution.EmbedResult{}, nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+) (localexecution.EmbedResult, *runtimev1.UsageStats, string, error) {
+	if s == nil || head == nil || effective == nil || effective.resolvedAssembly == nil {
+		return localexecution.EmbedResult{}, nil, "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
-	job, jobCtx, err := s.captureImmediateLocalScenarioJob(
-		ctx, head, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED,
-		runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, effective.modelResolved(), ignored,
-		effective.effectiveInputIdentity, effective.resolvedAssembly,
+	session, err := s.beginImmediateLocalExecution(
+		ctx, head, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED, effective.resolvedAssembly,
 	)
 	if err != nil {
-		return localexecution.EmbedResult{}, nil, nil, err
+		return localexecution.EmbedResult{}, nil, "", err
 	}
-	return s.runCapturedLocalEmbedJob(jobCtx, job)
+	var finalUsage *runtimev1.UsageStats
+	defer func() { session.finish(finalUsage) }()
+
+	release, acquireResult, err := s.scheduler.Acquire(session.ctx, head.GetAppId())
+	if err != nil {
+		return localexecution.EmbedResult{}, nil, "", schedulerAcquireError(err)
+	}
+	defer release()
+	s.attachQueueWaitUnary(session.ctx, acquireResult)
+	if s.isRuntimeStopping() {
+		return localexecution.EmbedResult{}, nil, "", runtimeJobStopping()
+	}
+	requestCtx, cancel, err := withTimeout(session.ctx, head.GetTimeoutMs(), defaultEmbedTimeout)
+	if err != nil {
+		return localexecution.EmbedResult{}, nil, "", err
+	}
+	defer cancel()
+	result, err := s.executeCapturedLocalEmbed(requestCtx, effective)
+	if err != nil {
+		return localexecution.EmbedResult{}, nil, "", err
+	}
+	if err := validateEmbeddingOutput(result.Vectors, len(effective.request.GetInputs()), effective.resolvedAssembly.EmbeddingDimension); err != nil {
+		return localexecution.EmbedResult{}, nil, "", err
+	}
+	var usage *runtimev1.UsageStats
+	if result.InputTokens != 0 || result.ComputeMS != 0 {
+		usage = &runtimev1.UsageStats{InputTokens: result.InputTokens, ComputeMs: result.ComputeMS}
+	}
+	finalUsage = usage
+	return result, usage, session.traceID, nil
 }
 
 func (s *Service) runCapturedLocalEmbedJob(jobCtx context.Context, job *runtimev1.ScenarioJob, validate ...func(localexecution.EmbedResult) error) (localexecution.EmbedResult, *runtimev1.UsageStats, *runtimev1.ScenarioJob, error) {
@@ -356,7 +382,7 @@ func executeLocalTextEmbedScenario(
 	if err != nil {
 		return nil, err
 	}
-	result, usage, job, err := s.executeCapturedLocalEmbedJob(ctx, req.GetHead(), effective, ignored)
+	result, usage, traceID, err := s.executeImmediateLocalEmbed(ctx, req.GetHead(), effective)
 	if err != nil {
 		return nil, err
 	}
@@ -372,7 +398,7 @@ func executeLocalTextEmbedScenario(
 		Usage:             usage,
 		RouteDecision:     runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL,
 		ModelResolved:     effective.modelResolved(),
-		TraceId:           job.GetTraceId(),
+		TraceId:           traceID,
 		IgnoredExtensions: cloneIgnoredScenarioExtensions(ignored),
 	}, nil
 }

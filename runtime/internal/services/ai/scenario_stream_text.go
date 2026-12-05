@@ -49,29 +49,15 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 		return err
 	}
 	defer effective.release()
-	job, jobCtx, err := s.captureImmediateCloudScenarioJob(
-		localCtx, req.GetHead(), runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
-		runtimev1.ExecutionMode_EXECUTION_MODE_STREAM, effective.modelResolved(), nil, effective.resolvedAssembly,
+	session, err := s.beginImmediateCloudExecution(
+		localCtx, req.GetHead(), runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE, effective.resolvedAssembly,
 	)
 	if err != nil {
 		return err
 	}
-	jobID := job.GetJobId()
 	var usage *runtimev1.UsageStats
 	deliveryFailure := &scenarioStreamDeliveryFailure{}
-	defer s.finishScenarioJobExecution(jobID)
-	defer func() {
-		if current, ok := s.scenarioJobs.get(jobID); ok && !isTerminalScenarioJobStatus(current.GetStatus()) {
-			cause := deliveryFailure.durableCause()
-			if cause == nil {
-				cause = streamErr
-			}
-			if cause == nil {
-				cause = context.Canceled
-			}
-			s.finishCloudScenarioJobFailureWithUsage(jobCtx, jobID, cause, usage)
-		}
-	}()
+	defer func() { session.finish(usage) }()
 	requestedModelID := effective.modelResolved()
 	modelResolved := effective.modelResolved()
 	routeDecision := runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD
@@ -91,43 +77,29 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 			endpointKey = "cloud:" + strings.TrimSpace(effective.modelResolved())
 		}
 	}
-	admission, _ := scheduler.ExecutionAdmissionFromContext(jobCtx)
-	release, acquireResult, acquireErr := s.scheduler.AcquireForEndpoint(jobCtx, endpointKey, admission.Priority, admission.Preempt)
+	admission, _ := scheduler.ExecutionAdmissionFromContext(session.ctx)
+	release, acquireResult, acquireErr := s.scheduler.AcquireForEndpoint(session.ctx, endpointKey, admission.Priority, admission.Preempt)
 	s.observeLatency("runtime.ai.scheduler_acquire_ms", schedulerStartedAt,
 		"caller_app_id", req.GetHead().GetAppId(),
 		"scenario_type", req.GetScenarioType().String(),
 		"requested_model_id", requestedModelID,
 	)
 	if acquireErr != nil {
-		executionErr := schedulerAcquireError(acquireErr)
-		s.finishCloudScenarioJobFailure(jobCtx, jobID, executionErr)
-		return executionErr
+		return schedulerAcquireError(acquireErr)
 	}
 	defer release()
-	waitMs := s.attachQueueWait(jobCtx, acquireResult)
+	waitMs := s.attachQueueWait(session.ctx, acquireResult)
 	stream.SetTrailer(usagemetrics.QueueWaitTrailer(waitMs))
 	s.logQueueWait("stream_scenario_text_generate", req.GetHead().GetAppId(), acquireResult)
 	totalTimeout, err := timeoutDuration(req.GetHead().GetTimeoutMs(), defaultStreamTotalTimeout)
 	if err != nil {
 		return err
 	}
-	if err := s.startImmediateScenarioJob(jobID); err != nil {
-		return err
+	if s.isRuntimeStopping() {
+		return runtimeJobStopping()
 	}
-	assembly, ok := s.scenarioJobs.cloudResolvedAssembly(jobID)
-	if !ok {
-		err := grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-		s.finishCloudScenarioJobFailure(jobCtx, jobID, err)
-		return err
-	}
-	executionEffective, err := s.cloudTextEffectiveInputsFromResolvedAssembly(assembly)
-	if err != nil {
-		s.finishCloudScenarioJobFailure(jobCtx, jobID, err)
-		return err
-	}
-	defer executionEffective.release()
-	effective = executionEffective
-	requestBaseCtx, baseCancel := context.WithTimeout(jobCtx, totalTimeout)
+	effective.connector = session.connector
+	requestBaseCtx, baseCancel := context.WithTimeout(session.ctx, totalTimeout)
 	defer baseCancel()
 	requestCtx, requestCancel := context.WithCancel(requestBaseCtx)
 	defer requestCancel()
@@ -215,7 +187,7 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 		"route_decision", routeDecision.String(),
 	)
 
-	traceID := job.GetTraceId()
+	traceID := session.traceID
 	var seq atomic.Uint64
 	send := func(event *runtimev1.StreamScenarioEvent) error {
 		event.Sequence = seq.Add(1)
@@ -240,7 +212,6 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 			cause = deliveryCause
 		}
 		projected := s.projectImmediateExecutionError(requestCtx, cause)
-		s.finishCloudScenarioJobFailureWithUsage(requestCtx, jobID, projected, usage)
 		if deliveryFailure.transportCause() != nil {
 			return projected
 		}
@@ -449,9 +420,6 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 			requestedModelID,
 			modelResolved,
 		)
-	}
-	if err := s.completeImmediateScenarioJob(jobID, nil, usage); err != nil {
-		return failAndStop(err)
 	}
 	s.observeLatency("runtime.ai.stream.total_ms", scenarioStartedAt,
 		"caller_app_id", req.GetHead().GetAppId(),

@@ -669,6 +669,9 @@ func (cloudScenarioJobRouteAdapter) AfterCancel(ctx context.Context, s *Service,
 			s.logger.Warn("Gemini resource cleanup could not be admitted after cancellation", "job_id", jobID, "error", cleanupErr)
 		}
 	}
+	if cleanupErr := s.releaseScenarioBodyCandidates(jobID); cleanupErr != nil {
+		s.logScenarioJobPersistenceFailure("Job body cleanup remains pending after cancel", "job_id", jobID, "error", cleanupErr)
+	}
 	s.releaseRouteCredentialCustodyForJob(jobID)
 	return job
 }

@@ -32,44 +32,29 @@ func streamLocalSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenar
 	if err != nil {
 		return err
 	}
-	defer func() { effective.synthesizePlan = nil }()
+	defer func() {
+		cleanupLocalSpeechStagingPaths(effective.stagingPaths)
+		effective.synthesizePlan = nil
+	}()
 	if effective.streamMode != capabilitydriver.SpeechStreamSimulated {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}
-	job, jobCtx, err := s.captureImmediateLocalScenarioJob(
-		stream.Context(), req.GetHead(), req.GetScenarioType(), runtimev1.ExecutionMode_EXECUTION_MODE_STREAM,
-		effective.modelResolved(), nil, effective.effectiveInputIdentity, effective.resolvedAssembly,
+	session, err := s.beginImmediateLocalExecution(
+		stream.Context(), req.GetHead(), req.GetScenarioType(), effective.resolvedAssembly,
 	)
 	if err != nil {
 		return err
 	}
-	jobID := job.GetJobId()
+	var finalUsage *runtimev1.UsageStats
 	deliveryFailure := &scenarioStreamDeliveryFailure{}
-	defer s.finishScenarioJobExecution(jobID)
-	defer func() {
-		if current, ok := s.scenarioJobs.get(jobID); ok && !isTerminalScenarioJobStatus(current.GetStatus()) {
-			cause := deliveryFailure.durableCause()
-			if cause == nil {
-				cause = streamErr
-			}
-			if cause == nil {
-				cause = context.Canceled
-			}
-			s.finishLocalSpeechJobFailure(jobCtx, jobID, cause)
-		}
-	}()
-	if err := s.queueImmediateScenarioJob(jobID); err != nil {
-		return err
-	}
+	defer func() { session.finish(finalUsage) }()
 
-	release, acquireResult, err := s.scheduler.Acquire(jobCtx, req.GetHead().GetAppId())
+	release, acquireResult, err := s.scheduler.Acquire(session.ctx, req.GetHead().GetAppId())
 	if err != nil {
-		executionErr := schedulerAcquireError(err)
-		s.finishLocalSpeechJobFailure(jobCtx, jobID, executionErr)
-		return executionErr
+		return schedulerAcquireError(err)
 	}
 	defer release()
-	waitMS := s.attachQueueWait(jobCtx, acquireResult)
+	waitMS := s.attachQueueWait(session.ctx, acquireResult)
 	stream.SetTrailer(usagemetrics.QueueWaitTrailer(waitMS))
 	s.logQueueWait("stream_scenario_local_speech_synthesize", req.GetHead().GetAppId(), acquireResult)
 
@@ -77,22 +62,10 @@ func streamLocalSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenar
 	if err != nil {
 		return err
 	}
-	if err := s.startImmediateScenarioJob(jobID); err != nil {
-		return err
+	if s.isRuntimeStopping() {
+		return runtimeJobStopping()
 	}
-	assembly, ok := s.scenarioJobs.resolvedAssembly(jobID)
-	if !ok {
-		err := grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-		s.finishLocalSpeechJobFailure(jobCtx, jobID, err)
-		return err
-	}
-	executionEffective, err := s.localSpeechEffectiveInputsFromResolvedAssembly(assembly)
-	if err != nil {
-		s.finishLocalSpeechJobFailure(jobCtx, jobID, err)
-		return err
-	}
-	effective = executionEffective
-	requestBaseCtx, baseCancel := context.WithTimeout(jobCtx, totalTimeout)
+	requestBaseCtx, baseCancel := context.WithTimeout(session.ctx, totalTimeout)
 	defer baseCancel()
 	requestCtx, requestCancel := context.WithCancel(requestBaseCtx)
 	defer requestCancel()
@@ -121,7 +94,7 @@ func streamLocalSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenar
 		return nil
 	}
 
-	traceID := job.GetTraceId()
+	traceID := session.traceID
 	modelResolved := effective.modelResolved()
 	var sequence atomic.Uint64
 	send := func(event *runtimev1.StreamScenarioEvent) error {
@@ -145,7 +118,6 @@ func streamLocalSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenar
 			cause = deliveryCause
 		}
 		reasonCode := reasonCodeFromStreamError(cause)
-		s.finishLocalSpeechJobFailure(requestCtx, jobID, cause)
 		if s.logger != nil {
 			s.logger.Warn(
 				"local speech stream failed",
@@ -179,6 +151,7 @@ func streamLocalSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenar
 	}
 
 	artifacts, bodies, usage, err := s.executeCapturedLocalSpeech(requestCtx, effective, startFirstPacketTimer)
+	finalUsage = usage
 	if err != nil {
 		return failAndStop(err)
 	}
@@ -227,9 +200,6 @@ func streamLocalSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenar
 		if err := send(&runtimev1.StreamScenarioEvent{EventType: runtimev1.StreamEventType_STREAM_EVENT_USAGE, Payload: &runtimev1.StreamScenarioEvent_Usage{Usage: usage}}); err != nil {
 			return err
 		}
-	}
-	if err := s.completeImmediateScenarioJob(jobID, nil, usage); err != nil {
-		return failAndStop(err)
 	}
 	return send(&runtimev1.StreamScenarioEvent{
 		EventType: runtimev1.StreamEventType_STREAM_EVENT_COMPLETED,

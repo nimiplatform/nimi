@@ -12,9 +12,23 @@ import (
 // request field or a provider/model selector.
 type MusicReferenceAudio struct {
 	ArtifactID      string  `json:"artifact_id"`
+	JobBodyID       string  `json:"job_body_id,omitempty"`
 	MIMEType        string  `json:"mime_type"`
-	Bytes           []byte  `json:"bytes"`
+	SHA256          string  `json:"sha256,omitempty"`
+	SizeBytes       int64   `json:"size_bytes,omitempty"`
+	Bytes           []byte  `json:"bytes,omitempty"`
 	DurationSeconds float64 `json:"duration_seconds"`
+}
+
+func (r MusicReferenceAudio) HasJobBody() bool {
+	return r.JobBodyID != ""
+}
+
+func (r MusicReferenceAudio) EffectiveSizeBytes() int64 {
+	if len(r.Bytes) > 0 {
+		return int64(len(r.Bytes))
+	}
+	return r.SizeBytes
 }
 type musicReferenceContextKey struct{}
 

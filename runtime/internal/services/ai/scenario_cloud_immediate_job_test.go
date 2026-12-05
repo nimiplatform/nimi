@@ -1,11 +1,11 @@
 package ai
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -66,49 +66,36 @@ func (h *deleteConnectorBeforeTextHost) StreamText(
 	return h.delegate.StreamText(ctx, record, target, request, onDelta, audit)
 }
 
-func (h *durableCaptureTextHost) assertCapturedBeforeDispatch(audit remoteexecution.TextDispatchAudit, request *capabilitydriver.CloudTextMappedRequest) error {
+func (h *durableCaptureTextHost) assertCapturedBeforeDispatch(record connector.ConnectorRecord, audit remoteexecution.TextDispatchAudit, request *capabilitydriver.CloudTextMappedRequest) error {
 	if h == nil || h.store == nil || request == nil {
 		return fmt.Errorf("test Host has no captured request or store")
 	}
 	if request.Spec().GetInput()[0].GetContent() != h.wantRequest {
 		return fmt.Errorf("Host request = %+v, want captured input %q", request.Spec(), h.wantRequest)
 	}
+	if record.CredentialCustodyRef == "" || audit.TraceID == "" {
+		return fmt.Errorf("Host started without in-memory captured custody ref or trace ID: ref=%q trace=%q", record.CredentialCustodyRef, audit.TraceID)
+	}
 	h.store.mu.RLock()
-	var matched *scenarioJobRecord
-	for _, record := range h.store.jobs {
-		if record != nil && record.job != nil && record.job.GetTraceId() == audit.TraceID {
-			matched = record
-			break
-		}
-	}
-	if matched == nil || matched.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_RUNNING ||
-		matched.job.GetExecutionMode() != h.wantMode || matched.cloudAssembly == nil ||
-		matched.cloudAssembly.RequestKind != cloudResolvedRequestText || matched.cloudAssembly.ExecutionMode != h.wantMode {
-		h.store.mu.RUnlock()
-		return fmt.Errorf("Host started without RUNNING durable Cloud capture: %+v", matched)
-	}
+	jobCount := len(h.store.jobs)
 	h.store.mu.RUnlock()
-	raw, err := readScenarioJobDocument(h.store.durablePath)
-	if err != nil {
-		return fmt.Errorf("read durable capture before Host: %w", err)
+	if jobCount != 0 {
+		return fmt.Errorf("immediate Cloud call persisted %d durable ScenarioJobs, want 0", jobCount)
 	}
-	if !bytes.Contains(raw, []byte(h.wantRequest)) || !bytes.Contains(raw, []byte("cloud_resolved_assembly")) {
-		return fmt.Errorf("durable snapshot before Host lacks exact request: %s", raw)
-	}
-	if bytes.Contains(raw, []byte("test-key")) {
-		return fmt.Errorf("durable snapshot before Host contains credential material")
+	if _, err := os.Stat(h.store.durablePath); !os.IsNotExist(err) {
+		return fmt.Errorf("immediate Cloud call created scenario-jobs.json: err=%v", err)
 	}
 	return nil
 }
 
 func (h *durableCaptureTextHost) ExecuteText(
 	_ context.Context,
-	_ connector.ConnectorRecord,
+	record connector.ConnectorRecord,
 	_ capabilitydriver.CloudTextTarget,
 	request *capabilitydriver.CloudTextMappedRequest,
 	audit remoteexecution.TextDispatchAudit,
 ) (capabilitydriver.CloudTextTransportResponse, error) {
-	if err := h.assertCapturedBeforeDispatch(audit, request); err != nil {
+	if err := h.assertCapturedBeforeDispatch(record, audit, request); err != nil {
 		return capabilitydriver.CloudTextTransportResponse{}, err
 	}
 	return capabilitydriver.CloudTextTransportResponse{
@@ -118,13 +105,13 @@ func (h *durableCaptureTextHost) ExecuteText(
 
 func (h *durableCaptureTextHost) StreamText(
 	_ context.Context,
-	_ connector.ConnectorRecord,
+	record connector.ConnectorRecord,
 	_ capabilitydriver.CloudTextTarget,
 	request *capabilitydriver.CloudTextMappedRequest,
 	onDelta func(textbehavior.OrderedDelta) error,
 	audit remoteexecution.TextDispatchAudit,
 ) (capabilitydriver.CloudTextTransportResponse, error) {
-	if err := h.assertCapturedBeforeDispatch(audit, request); err != nil {
+	if err := h.assertCapturedBeforeDispatch(record, audit, request); err != nil {
 		return capabilitydriver.CloudTextTransportResponse{}, err
 	}
 	if err := onDelta(textbehavior.OrderedDelta{Kind: textbehavior.OrderedItemText, Text: "stream result", ItemCompleted: true}); err != nil {
@@ -198,13 +185,8 @@ func TestCloudTextImmediatePathsPersistExactAssemblyBeforeHost(t *testing.T) {
 			}
 			store.mu.RLock()
 			defer store.mu.RUnlock()
-			if len(store.jobs) != 1 {
-				t.Fatalf("immediate Cloud jobs = %d, want 1", len(store.jobs))
-			}
-			for _, record := range store.jobs {
-				if record.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || record.cloudAssembly == nil {
-					t.Fatalf("terminal immediate Cloud capture = %+v", record)
-				}
+			if len(store.jobs) != 0 {
+				t.Fatalf("immediate Cloud jobs = %d, want 0", len(store.jobs))
 			}
 		})
 	}
@@ -249,36 +231,14 @@ func TestCapturedCloudJobExecutesAfterConnectorDeletionWithoutPersistingCredenti
 		t.Fatalf("deleted Connector lookup: found=%v err=%v", found, err)
 	}
 
-	raw, err := readScenarioJobDocument(store.durablePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if bytes.Contains(raw, []byte("test-key")) {
-		t.Fatalf("durable Job/assembly contains raw credential: %s", raw)
-	}
-	if !bytes.Contains(raw, []byte("credential_custody_ref")) {
-		t.Fatalf("durable Job/assembly lacks opaque credential custody ref: %s", raw)
+	if _, err := os.Stat(store.durablePath); !os.IsNotExist(err) {
+		t.Fatalf("immediate Cloud call unexpectedly wrote scenario-jobs.json: err=%v", err)
 	}
 	store.mu.RLock()
-	var job *runtimev1.ScenarioJob
-	var custodyRef string
-	for _, record := range store.jobs {
-		if record != nil && record.cloudAssembly != nil {
-			job = cloneScenarioJob(record.job)
-			custodyRef = record.cloudAssembly.CredentialCustodyRef
-			break
-		}
-	}
+	jobCount := len(store.jobs)
 	store.mu.RUnlock()
-	if job == nil || job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || custodyRef != "" {
-		t.Fatalf("captured terminal Job=%+v custodyRef=%q", job, custodyRef)
-	}
-	expectedRef, err := connector.CredentialCustodyRefForJob(job.GetJobId())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if captured, err := fixture.service.connStore.LoadCredentialCustody(expectedRef); err != nil || captured != "" {
-		t.Fatalf("terminal Job credential custody = %q, err=%v; want released", captured, err)
+	if jobCount != 0 {
+		t.Fatalf("immediate Cloud call persisted %d ScenarioJobs, want 0", jobCount)
 	}
 }
 
@@ -383,13 +343,7 @@ func TestCloudTextStartedSendFailurePersistsStreamBrokenWithoutCallingProvider(t
 	}
 	fixture.service.scenarioJobs.mu.RLock()
 	defer fixture.service.scenarioJobs.mu.RUnlock()
-	if len(fixture.service.scenarioJobs.jobs) != 1 {
-		t.Fatalf("stream Jobs=%d, want 1", len(fixture.service.scenarioJobs.jobs))
-	}
-	for _, record := range fixture.service.scenarioJobs.jobs {
-		if record.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED ||
-			record.job.GetReasonCode() != runtimev1.ReasonCode_AI_STREAM_BROKEN {
-			t.Fatalf("stream terminal=%s reason=%s", record.job.GetStatus(), record.job.GetReasonCode())
-		}
+	if len(fixture.service.scenarioJobs.jobs) != 0 {
+		t.Fatalf("stream Jobs=%d, want 0", len(fixture.service.scenarioJobs.jobs))
 	}
 }

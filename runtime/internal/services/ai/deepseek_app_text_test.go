@@ -281,21 +281,8 @@ func TestCloudTextStreamFailureRetainsReportedUsageWithoutCompletion(t *testing.
 			}
 			fixture.service.scenarioJobs.mu.RLock()
 			defer fixture.service.scenarioJobs.mu.RUnlock()
-			if len(fixture.service.scenarioJobs.jobs) != 1 {
-				t.Fatalf("jobs=%d", len(fixture.service.scenarioJobs.jobs))
-			}
-			for _, record := range fixture.service.scenarioJobs.jobs {
-				if record.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED {
-					t.Fatalf("job not failed: %v", record.job.GetStatus())
-				}
-				usage := record.job.GetUsage()
-				if mode == "unknown-usage" {
-					if usage != nil {
-						t.Fatalf("unknown usage invented: %v", usage)
-					}
-				} else if usage == nil || usage.GetInputTokens() != 17 || usage.GetOutputTokens() != 9 {
-					t.Fatalf("job usage lost: %v", usage)
-				}
+			if len(fixture.service.scenarioJobs.jobs) != 0 {
+				t.Fatalf("immediate stream persisted jobs=%d, want 0", len(fixture.service.scenarioJobs.jobs))
 			}
 		})
 	}

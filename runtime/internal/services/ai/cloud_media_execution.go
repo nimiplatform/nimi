@@ -286,7 +286,7 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 				return nil, grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
 			}
 			digest := sha256.Sum256(payload)
-			videoImages = append(videoImages, nimillm.CloudVideoMediaReference{ContentIndex: index, Reference: nimillm.CapturedMediaReference{ArtifactID: id, MIMEType: mimeType, SHA256: hex.EncodeToString(digest[:]), Bytes: payload}})
+			videoImages = append(videoImages, nimillm.CloudVideoMediaReference{ContentIndex: index, Reference: nimillm.CapturedMediaReference{ArtifactID: id, MIMEType: mimeType, SHA256: hex.EncodeToString(digest[:]), SizeBytes: int64(len(payload)), Bytes: payload}})
 		}
 		if err := nimillm.ValidateCloudVideoMediaReferences(target.Provider(), target.ProviderModelID(), effectiveRequest.GetSpec().GetVideoGenerate(), videoImages); err != nil {
 			return nil, err
@@ -310,7 +310,7 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 			remaining -= int64(len(payload))
 			digest := sha256.Sum256(payload)
 			orderedImageReferences = append(orderedImageReferences, nimillm.CapturedMediaReference{
-				ArtifactID: id, MIMEType: mimeType, Bytes: payload, SHA256: hex.EncodeToString(digest[:]),
+				ArtifactID: id, MIMEType: mimeType, SizeBytes: int64(len(payload)), Bytes: payload, SHA256: hex.EncodeToString(digest[:]),
 			})
 		}
 		if err := nimillm.ValidateGeminiOwnedImageSet(spec, orderedImageReferences); err != nil {
@@ -326,7 +326,7 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 		digest := sha256.Sum256(payload)
 		imageReference = &nimillm.CapturedMediaReference{
 			ArtifactID: spec.GetReferenceImageArtifactId(), MIMEType: mimeType,
-			Bytes: payload, SHA256: hex.EncodeToString(digest[:]),
+			SizeBytes: int64(len(payload)), Bytes: payload, SHA256: hex.EncodeToString(digest[:]),
 		}
 		if captureErr := nimillm.ValidateCloudImageReferenceRequest(target.Provider(), target.ProviderModelID(), spec, imageReference); captureErr != nil {
 			return nil, captureErr
@@ -339,7 +339,7 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 			return nil, captureErr
 		}
 		digest := sha256.Sum256(payload)
-		imageMask = &nimillm.CapturedMediaReference{ArtifactID: spec.GetMaskArtifactId(), MIMEType: mimeType, Bytes: payload, SHA256: hex.EncodeToString(digest[:])}
+		imageMask = &nimillm.CapturedMediaReference{ArtifactID: spec.GetMaskArtifactId(), MIMEType: mimeType, SizeBytes: int64(len(payload)), Bytes: payload, SHA256: hex.EncodeToString(digest[:])}
 		if captureErr := nimillm.ValidateCloudImageMaskReference(target.Provider(), target.ProviderModelID(), spec, imageReference, imageMask); captureErr != nil {
 			return nil, captureErr
 		}
@@ -351,7 +351,7 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 			return nil, captureErr
 		}
 		digest := sha256.Sum256(payload)
-		imageMarkup = &nimillm.CapturedMediaReference{ArtifactID: spec.GetMarkupArtifactId(), MIMEType: mimeType, Bytes: payload, SHA256: hex.EncodeToString(digest[:])}
+		imageMarkup = &nimillm.CapturedMediaReference{ArtifactID: spec.GetMarkupArtifactId(), MIMEType: mimeType, SizeBytes: int64(len(payload)), Bytes: payload, SHA256: hex.EncodeToString(digest[:])}
 		if captureErr := nimillm.ValidateCloudImageMarkupReference(target.Provider(), target.ProviderModelID(), spec, imageReference, imageMarkup); captureErr != nil {
 			return nil, captureErr
 		}
@@ -367,7 +367,7 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 			return nil, captureErr
 		}
 		digest := sha256.Sum256(payload)
-		imageReference = &nimillm.CapturedMediaReference{ArtifactID: artifactID, MIMEType: mimeType, Bytes: payload, SHA256: hex.EncodeToString(digest[:])}
+		imageReference = &nimillm.CapturedMediaReference{ArtifactID: artifactID, MIMEType: mimeType, SizeBytes: int64(len(payload)), Bytes: payload, SHA256: hex.EncodeToString(digest[:])}
 		if captureErr := nimillm.ValidateCloudWorldImageReference(target.Provider(), spec, imageReference); captureErr != nil {
 			return nil, captureErr
 		}
@@ -627,13 +627,11 @@ func (s *Service) executeCapturedCloudMedia(ctx context.Context, effective *clou
 		return capabilitydriver.CloudMediaResult{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 	}
 	if effective.resolvedAssembly != nil {
-		ctx = nimillm.WithMusicReferenceAudio(ctx, effective.resolvedAssembly.MusicReference)
-		ctx = nimillm.WithMusicReferenceVideo(ctx, effective.resolvedAssembly.MusicVideoReference)
-		ctx = nimillm.WithImageReference(ctx, effective.resolvedAssembly.ImageReference)
-		ctx = nimillm.WithOrderedImageReferences(ctx, effective.resolvedAssembly.OrderedImageReferences)
-		ctx = nimillm.WithImageMaskReference(ctx, effective.resolvedAssembly.ImageMaskReference)
-		ctx = nimillm.WithImageMarkupReference(ctx, effective.resolvedAssembly.ImageMarkupReference)
-		ctx = nimillm.WithCloudVideoMediaReferences(ctx, effective.resolvedAssembly.VideoMediaReferences)
+		var err error
+		ctx, err = s.materializeCloudMediaInputReferences(ctx, effective)
+		if err != nil {
+			return capabilitydriver.CloudMediaResult{}, err
+		}
 	}
 	if effective.target.Provider() == "pika" || effective.connector.MediaStorage != nil && nimillm.AlibabaVideoRequiresOSS(effective.request.GetSpec().GetVideoGenerate()) {
 		jobID, err := connector.JobIDForCredentialCustodyRef(effective.connector.CredentialCustodyRef)

@@ -2,6 +2,8 @@ package ai
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
@@ -45,5 +47,6 @@ func (s *Service) captureMusicVideoReference(ctx context.Context, head *runtimev
 	if budgetSeconds <= 0 || duration > time.Duration(budgetSeconds)*time.Second {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
-	return &nimillm.MusicReferenceVideo{ArtifactID: reference.GetArtifactId(), MIMEType: "video/mp4", Bytes: data}, nil
+	digest := sha256.Sum256(data)
+	return &nimillm.MusicReferenceVideo{ArtifactID: reference.GetArtifactId(), MIMEType: "video/mp4", SHA256: hex.EncodeToString(digest[:]), SizeBytes: int64(len(data)), Bytes: data}, nil
 }

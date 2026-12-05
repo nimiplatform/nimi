@@ -82,8 +82,11 @@ func TestWanOwnedAudioRequiresCapturedOSSAndCleanupJournalSurvivesRestart(t *tes
 	<-host.started
 	id := response.Job.JobId
 	assembly, ok := store.cloudResolvedAssembly(id)
-	if !ok || assembly.Connector.MediaStorage == nil || len(assembly.VideoMediaReferences) != 2 || !bytes.Equal(assembly.VideoMediaReferences[1].Reference.Bytes, wav) {
+	if !ok || assembly.Connector.MediaStorage == nil || len(assembly.VideoMediaReferences) != 2 {
 		t.Fatal("lost frozen storage or audio custody")
+	}
+	if got := readCapturedJobBodyBytesForTest(t, f.service, id, &assembly.VideoMediaReferences[1].Reference); !bytes.Equal(got, wav) {
+		t.Fatal("lost audio body custody")
 	}
 	result := nimillm.InputCleanupResult{State: "failed", Failed: 1, ReasonCode: runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED}
 	if err := store.recordInputCleanup(id, result); err != nil {

@@ -286,12 +286,15 @@ func TestCloudEmbedNativeDimensionsCaptureOutputAndRestoreContract(t *testing.T)
 	if effective.dimension != 256 || effective.request.GetDimensions() != 256 || effective.request.GetInputs()[0] != "hello" {
 		t.Fatal("captured request changed with caller state")
 	}
-	// Restore a submitted Job before terminal completion releases its custody.
-	job, jobCtx, err := f.service.captureImmediateCloudScenarioJob(ctx, request.Head,
+	// Restore a submitted durable Job before terminal completion releases its custody.
+	job, jobCtx, err := f.service.prepareCloudScenarioJob(ctx, request.Head,
 		runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC,
 		effective.modelResolved(), nil, effective.resolvedAssembly)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !f.service.scenarioJobs.startExecution(job.GetJobId()) {
+		t.Fatal("durable embed job failed to start execution")
 	}
 	published, ok := f.service.scenarioJobs.cloudResolvedAssembly(job.GetJobId())
 	if !ok {
@@ -342,24 +345,14 @@ func TestCloudEmbedNativeDimensionsCaptureOutputAndRestoreContract(t *testing.T)
 	}
 	f.service.scenarioJobs.mu.RLock()
 	defer f.service.scenarioJobs.mu.RUnlock()
-	completed := 0
-	reportedJobs := 0
-	for _, record := range f.service.scenarioJobs.jobs {
-		if record.job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
-			completed++
-			if record.job.GetUsage() != nil {
-				reportedJobs++
-				if record.job.GetUsage().GetInputTokens() != 7 || record.job.GetUsage().GetOutputTokens() != 0 {
-					t.Fatal("Job usage differs from the provider report")
-				}
-			}
-		}
+	// Immediate ExecuteScenario / ExecuteLocalAppScenario calls create no
+	// durable ScenarioJob records; only the explicitly prepared durable Job
+	// above is persisted.
+	if len(f.service.scenarioJobs.jobs) != 1 {
+		t.Fatalf("persisted jobs = %d, want 1 (only explicitly prepared durable Job)", len(f.service.scenarioJobs.jobs))
 	}
-	if completed != jobCount+3 {
-		t.Fatal("wrong actual width reached COMPLETED")
-	}
-	if reportedJobs != 1 {
-		t.Fatal("missing usage was estimated at Job completion")
+	if stored, ok := f.service.scenarioJobs.jobs[job.GetJobId()]; !ok || stored.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
+		t.Fatalf("prepared durable embed job = %+v ok=%v", stored, ok)
 	}
 }
 
@@ -413,15 +406,9 @@ func TestTextEmbedLocalIntentExecutesSelectedLlamaDriver(t *testing.T) {
 		t.Fatalf("local embedding response = %+v", response)
 	}
 	service.scenarioJobs.mu.RLock()
-	if len(service.scenarioJobs.jobs) != 1 {
+	if len(service.scenarioJobs.jobs) != 0 {
 		service.scenarioJobs.mu.RUnlock()
-		t.Fatalf("local sync embed persisted jobs = %d, want 1", len(service.scenarioJobs.jobs))
-	}
-	for _, record := range service.scenarioJobs.jobs {
-		if record.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || record.resolvedAssembly == nil || record.resolvedAssembly.Request.Kind != "text.embed" {
-			service.scenarioJobs.mu.RUnlock()
-			t.Fatalf("local sync embed durable capture = %+v assembly=%+v", record.job, record.resolvedAssembly)
-		}
+		t.Fatalf("local sync embed persisted jobs = %d, want 0 (zero-write immediate)", len(service.scenarioJobs.jobs))
 	}
 	service.scenarioJobs.mu.RUnlock()
 	host.mu.Lock()

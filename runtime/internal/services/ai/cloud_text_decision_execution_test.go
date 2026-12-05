@@ -21,7 +21,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 )
@@ -231,31 +230,11 @@ func TestCloudTextDecisionExecutesThroughCapturedImmediateJob(t *testing.T) {
 	}
 
 	records := harness.jobs()
-	if len(records) != 1 {
-		t.Fatalf("immediate jobs = %d, want 1", len(records))
+	if len(records) != 0 {
+		t.Fatalf("immediate jobs = %d, want 0 (zero-write immediate)", len(records))
 	}
-	record := records[0]
-	if record.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED ||
-		record.job.GetScenarioType() != runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_DECIDE ||
-		record.job.GetRouteDecision() != runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD ||
-		record.job.GetModelResolved() != cloudDecideModel || record.job.GetTraceId() != response.GetTraceId() {
-		t.Fatalf("terminal job = %+v", record.job)
-	}
-	assembly := record.cloudAssembly
-	if assembly == nil || assembly.RequestKind != cloudResolvedRequestDecide || assembly.CapabilityContract != "text.decide" ||
-		assembly.ExecutionMode != runtimev1.ExecutionMode_EXECUTION_MODE_SYNC || assembly.CredentialCustodyRef != "" {
-		t.Fatalf("captured assembly = %+v", assembly)
-	}
-	captured := &runtimev1.TextDecideScenarioSpec{}
-	if err := protojson.Unmarshal(assembly.Request, captured); err != nil || !proto.Equal(captured, cloudDecideSpec()) {
-		t.Fatalf("captured request = %v, err=%v", captured, err)
-	}
-	raw, err := readScenarioJobDocument(store.durablePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Contains(raw, []byte("cloud_resolved_assembly")) || bytes.Contains(raw, []byte("test-key")) {
-		t.Fatalf("durable capture must hold the assembly and no credential: %s", raw)
+	if _, err := readScenarioJobDocument(store.durablePath); err == nil {
+		t.Fatalf("immediate cloud text.decide wrote scenario-jobs.json")
 	}
 }
 
@@ -282,9 +261,8 @@ func TestCloudTextDecisionMapsProviderFailuresWithoutRetryOrSuccess(t *testing.T
 				t.Fatalf("provider calls = %d, want exactly one", harness.calls.Load())
 			}
 			records := harness.jobs()
-			if len(records) != 1 || records[0].job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED ||
-				records[0].job.GetReasonCode() != want {
-				t.Fatalf("terminal job = %+v", records)
+			if len(records) != 0 {
+				t.Fatalf("immediate failure persisted jobs = %+v, want 0", records)
 			}
 		})
 	}
@@ -316,9 +294,9 @@ func TestCloudTextDecisionLogsOnlyTheClassOfAFailureBeforeAnyProviderStatus(t *t
 	})
 	requireCloudDecideReason(t, err, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 	records := harness.jobs()
-	if len(records) != 1 || !strings.Contains(line, "failure_class=eof") || !strings.Contains(line, "job_id="+records[0].job.GetJobId()) ||
+	if len(records) != 0 || !strings.Contains(line, "failure_class=eof") || !strings.Contains(line, "job_id=") ||
 		strings.Contains(line, harness.server.URL) || strings.Contains(line, "127.0.0.1") {
-		t.Fatalf("transport failure log = %q", line)
+		t.Fatalf("transport failure log = %q (jobs=%d)", line, len(records))
 	}
 	// A provider that answers with a status is not a transport failure.
 	line, _, err = logged(t, func(w http.ResponseWriter, _ *http.Request) {
@@ -350,9 +328,8 @@ func TestCloudTextDecisionRejectsInvalidProviderOutputBeforeCompletingJob(t *tes
 			}
 			requireCloudDecideReason(t, err, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 			records := harness.jobs()
-			if len(records) != 1 || records[0].job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED ||
-				records[0].job.GetReasonCode() != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
-				t.Fatalf("terminal job = %+v", records)
+			if len(records) != 0 {
+				t.Fatalf("invalid output persisted jobs = %+v, want 0", records)
 			}
 		})
 	}
@@ -384,8 +361,8 @@ func TestCloudTextDecisionCancellationAndTimeoutPublishNoSuccess(t *testing.T) {
 			t.Fatalf("canceled decision = %+v, %v", response, err)
 		}
 		records := harness.jobs()
-		if len(records) != 1 || records[0].job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED {
-			t.Fatalf("canceled job = %+v", records)
+		if len(records) != 0 {
+			t.Fatalf("canceled immediate decision persisted jobs = %+v, want 0", records)
 		}
 	})
 	t.Run("timeout", func(t *testing.T) {
@@ -402,8 +379,8 @@ func TestCloudTextDecisionCancellationAndTimeoutPublishNoSuccess(t *testing.T) {
 			t.Fatalf("timeout took %s", elapsed)
 		}
 		records := harness.jobs()
-		if len(records) != 1 || records[0].job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_TIMEOUT {
-			t.Fatalf("timed-out job = %+v", records)
+		if len(records) != 0 {
+			t.Fatalf("timed-out immediate decision persisted jobs = %+v, want 0", records)
 		}
 	})
 }

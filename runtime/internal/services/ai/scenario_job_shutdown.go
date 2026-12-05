@@ -11,6 +11,10 @@ func runtimeJobStopping() error {
 	return status.Error(codes.Unavailable, "Runtime is shutting down")
 }
 
+func (s *Service) isRuntimeStopping() bool {
+	return s != nil && s.scenarioJobs != nil && s.scenarioJobs.runtimeStopping.Load()
+}
+
 // BeginRuntimeShutdown fences new claims, outbound intent, and publication.
 // The existing writer continues to own late receipts from dispatches that won.
 func (s *Service) BeginRuntimeShutdown() {

@@ -70,16 +70,22 @@ func TestAzureImageProtectedAppCapturesOwnedMaskAndDeployment(t *testing.T) {
 	<-host.started
 	jobID := response.GetJob().GetJobId()
 	assembly, ok := f.service.scenarioJobs.cloudResolvedAssembly(jobID)
-	if !ok || connector.AzureDeploymentForModel(assembly.Connector.AzureDeployments, model) != "original-image-deployment" || assembly.ImageMaskReference == nil || !bytes.Equal(assembly.ImageMaskReference.Bytes, encoded.Bytes()) {
+	if !ok || connector.AzureDeploymentForModel(assembly.Connector.AzureDeployments, model) != "original-image-deployment" || assembly.ImageMaskReference == nil {
 		t.Fatal("image inputs or deployment not captured")
+	}
+	if got := readCapturedJobBodyBytesForTest(t, f.service, jobID, assembly.ImageMaskReference); !bytes.Equal(got, encoded.Bytes()) {
+		t.Fatal("image mask body custody mismatch")
 	}
 	bind("replacement-image-deployment")
 	if err := f.service.runtimeArtifacts.Delete("mask"); err != nil {
 		t.Fatal(err)
 	}
 	effective, err := f.service.cloudMediaEffectiveInputsFromResolvedAssembly(assembly)
-	if err != nil || connector.AzureDeploymentForModel(effective.resolvedAssembly.Connector.AzureDeployments, model) != "original-image-deployment" || !bytes.Equal(effective.resolvedAssembly.ImageMaskReference.Bytes, encoded.Bytes()) {
+	if err != nil || connector.AzureDeploymentForModel(effective.resolvedAssembly.Connector.AzureDeployments, model) != "original-image-deployment" {
 		t.Fatal("captured media retargeted or lost", err)
+	}
+	if got := readCapturedJobBodyBytesForTest(t, f.service, jobID, effective.resolvedAssembly.ImageMaskReference); !bytes.Equal(got, encoded.Bytes()) {
+		t.Fatal("captured mask body lost after original delete")
 	}
 	if _, err := f.service.SubmitLocalAppScenarioJob(ctx, request("mask")); err == nil {
 		t.Fatal("stale deployment selection was admitted")

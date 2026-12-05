@@ -554,7 +554,7 @@ func scenarioJobDiskRecordForWithRegistry(registry *scenarioJobRouteRegistry, jo
 		InputCleanup:     cloneInputCleanup(record.inputCleanup),
 		PikaUploads:      append([]nimillm.PikaInputUpload(nil), record.pikaUploads...),
 		PublicEvicted:    record.publicEvicted,
-		DispatchPossible: cloneScenarioDispatch(record.dispatchPossible), NativeReceipt: receipt, NativeResult: record.nativeResult, BodyArtifactIDs: append([]string(nil), record.bodyArtifactIDs...), ResultCandidate: cloneScenarioResultCandidate(record.resultCandidate), Payload: cloneEmbeddingPayload(record.payload), Job: raw, Owner: cloneLocalAppJobOwner(record.localAppOwner),
+		DispatchPossible: cloneScenarioDispatch(record.dispatchPossible), NativeReceipt: receipt, NativeResult: record.nativeResult, BodyArtifactIDs: append([]string(nil), record.bodyArtifactIDs...), InputBodyArtifactIDs: append([]string(nil), record.inputBodyArtifactIDs...), ResultCandidate: cloneScenarioResultCandidate(record.resultCandidate), Payload: cloneEmbeddingPayload(record.payload), Job: raw, Owner: cloneLocalAppJobOwner(record.localAppOwner),
 		VoiceAsset: voiceAssetRaw, VoiceReference: voiceReferenceRaw,
 		MusicSubmission: cloneLocalAppMusicSubmission(record.musicSubmission),
 		VisionLocate:    visionRaw,

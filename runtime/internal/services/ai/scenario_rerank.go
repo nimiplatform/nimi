@@ -13,7 +13,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 func validateRerankSpec(spec *runtimev1.TextRerankScenarioSpec) error {
@@ -75,82 +75,49 @@ func (s *Service) executeTextRerank(ctx context.Context, req *runtimev1.ExecuteS
 	if err = s.validateScenarioCapability(ctx, req, target.ProviderModelID(), catalog, s.cloudTextProvider); err != nil {
 		return nil, err
 	}
-	assembly, err := newCloudResolvedAssembly(cloudResolvedRequestRerank, aicapabilities.TextRerank, intent.CloudImplementation, intent.ProviderModelTarget, record, intent.Defaults, spec, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, capabilitydriver.CloudMediaStreamNone, ulid.Make().String(), head.AppId, account, nil)
+	capturedSpec, _ := proto.Clone(spec).(*runtimev1.TextRerankScenarioSpec)
+	assembly, err := newCloudResolvedAssembly(cloudResolvedRequestRerank, aicapabilities.TextRerank, intent.CloudImplementation, intent.ProviderModelTarget, record, intent.Defaults, capturedSpec, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, capabilitydriver.CloudMediaStreamNone, ulid.Make().String(), head.AppId, account, nil)
 	if err != nil {
 		return nil, err
 	}
-	assembly.RetrievalImages, err = s.captureRetrievalImages(ctx, head, spec.ImageArtifactIds)
+	assembly.RetrievalImages, err = s.captureRetrievalImages(ctx, head, capturedSpec.ImageArtifactIds)
 	if err != nil {
 		return nil, err
 	}
-	job, jobCtx, err := s.captureImmediateCloudScenarioJob(ctx, head, req.ScenarioType, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, target.ProviderModelID(), ignored, assembly)
+	session, err := s.beginImmediateCloudExecution(ctx, head, req.ScenarioType, assembly)
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.runRerankJob(jobCtx, job)
-	if err != nil {
-		return nil, err
-	}
-	return &runtimev1.ExecuteScenarioResponse{
-		Output:       &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_TextRerank{TextRerank: result}},
-		FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP, RouteDecision: job.RouteDecision,
-		ModelResolved: job.ModelResolved, TraceId: job.TraceId, IgnoredExtensions: ignored,
-	}, nil
-}
+	defer session.finish(nil)
 
-func (s *Service) runRerankJob(jobCtx context.Context, job *runtimev1.ScenarioJob) (result *runtimev1.TextRerankOutput, err error) {
-	jobID := job.JobId
-	defer s.finishScenarioJobExecution(jobID)
-	defer func() {
-		if err != nil {
-			s.finishCloudScenarioJobFailure(jobCtx, jobID, err)
-		}
-	}()
-	release, wait, err := s.scheduler.Acquire(jobCtx, job.Head.AppId)
+	release, wait, err := s.scheduler.Acquire(session.ctx, head.GetAppId())
 	if err != nil {
 		return nil, schedulerAcquireError(err)
 	}
 	defer release()
-	s.attachQueueWaitUnary(jobCtx, wait)
-	if err = s.startImmediateScenarioJob(jobID); err != nil {
-		return nil, err
+	s.attachQueueWaitUnary(session.ctx, wait)
+	if s.isRuntimeStopping() {
+		return nil, runtimeJobStopping()
 	}
-	captured, ok := s.scenarioJobs.cloudResolvedAssembly(jobID)
-	if !ok {
-		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-	}
-	identity, err := captured.implementationProto()
-	if err != nil {
-		return nil, err
-	}
-	raw, err := captured.providerTargetProto()
-	if err != nil {
-		return nil, err
-	}
-	target, err := capabilitydriver.ResolveCloudRerankTarget(identity, raw, nil)
-	if err != nil {
-		return nil, err
-	}
-	var spec runtimev1.TextRerankScenarioSpec
-	if err = protojson.Unmarshal(captured.Request, &spec); err != nil {
-		return nil, err
-	}
-	requestCtx, cancel, err := withTimeout(jobCtx, job.Head.TimeoutMs, defaultEmbedTimeout)
+	requestCtx, cancel, err := withTimeout(session.ctx, head.GetTimeoutMs(), defaultEmbedTimeout)
 	if err != nil {
 		return nil, err
 	}
 	defer cancel()
-	record := connectorRecordWithCredentialCustody(captured.Connector, captured.CredentialCustodyRef)
-	requestCtx = nimillm.WithOrderedImageReferences(requestCtx, captured.RetrievalImages)
-	result, err = s.remoteRerankHost.Execute(requestCtx, captured.AccountID, record, target, &spec)
+	requestCtx = nimillm.WithOrderedImageReferences(requestCtx, assembly.RetrievalImages)
+	result, err := s.remoteRerankHost.Execute(requestCtx, assembly.AccountID, session.connector, target, capturedSpec)
 	if err != nil {
 		return nil, err
 	}
 	if err = requestCtx.Err(); err != nil {
 		return nil, err
 	}
-	if err = s.completeImmediateScenarioJob(jobID, nil, nil); err != nil {
-		return nil, err
-	}
-	return result, nil
+	return &runtimev1.ExecuteScenarioResponse{
+		Output:        &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_TextRerank{TextRerank: result}},
+		FinishReason:  runtimev1.FinishReason_FINISH_REASON_STOP,
+		RouteDecision: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
+		ModelResolved: target.ProviderModelID(),
+		TraceId:       session.traceID,
+		IgnoredExtensions: ignored,
+	}, nil
 }

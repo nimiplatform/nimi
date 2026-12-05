@@ -54,12 +54,16 @@ func TestWorldOwnedImageCaptureSurvivesOriginalRemovalAndStoreReopen(t *testing.
 		t.Fatal(err)
 	}
 	<-host.started
-	assembly, ok := f.service.scenarioJobs.cloudResolvedAssembly(response.GetJob().GetJobId())
+	jobID := response.GetJob().GetJobId()
+	assembly, ok := f.service.scenarioJobs.cloudResolvedAssembly(jobID)
 	if !ok || assembly == nil {
 		t.Fatal("Job lacks durable Cloud capture")
 	}
-	if got := assembly.ImageReference; got == nil || got.ArtifactID != "owned-image" || string(got.Bytes) != string(payload) || got.MIMEType != "image/png" {
+	if got := assembly.ImageReference; got == nil || got.ArtifactID != "owned-image" || len(got.Bytes) != 0 || got.JobBodyID == "" || got.SizeBytes != int64(len(payload)) || got.MIMEType != "image/png" {
 		t.Fatalf("image capture=%+v", got)
+	}
+	if gotBytes := readCapturedJobBodyBytesForTest(t, f.service, jobID, assembly.ImageReference); string(gotBytes) != string(payload) {
+		t.Fatal("JobBodyStore World image content mismatch")
 	}
 	// The input custody store no longer has the original record. Rehydrating the
 	// execution must use the durable snapshot, never look up mutable input truth.
@@ -97,12 +101,15 @@ func TestWorldOwnedImageCaptureSurvivesOriginalRemovalAndStoreReopen(t *testing.
 	if _, err := f.service.cloudMediaEffectiveInputsFromResolvedAssembly(&missing); err == nil {
 		t.Fatal("missing durable World capture was admitted")
 	}
-	if string(effective.resolvedAssembly.ImageReference.Bytes) != string(payload) {
-		t.Fatal("reopened content changed")
+	if len(effective.resolvedAssembly.ImageReference.Bytes) != 0 || effective.resolvedAssembly.ImageReference.JobBodyID != assembly.ImageReference.JobBodyID {
+		t.Fatal("reopened metadata changed")
 	}
-	effective.resolvedAssembly.ImageReference.Bytes[0] ^= 0xff
-	if string(retained.ImageReference.Bytes) != string(payload) {
-		t.Fatal("restored content aliases stored capture")
+	if gotBytes := readCapturedJobBodyBytesForTest(t, f.service, jobID, effective.resolvedAssembly.ImageReference); string(gotBytes) != string(payload) {
+		t.Fatal("reopened JobBodyStore content changed")
+	}
+	effective.resolvedAssembly.ImageReference.JobBodyID = "tampered-world-body"
+	if retained.ImageReference.JobBodyID != assembly.ImageReference.JobBodyID {
+		t.Fatal("restored metadata aliases stored capture")
 	}
 	closeOnce(host.release)
 	terminal := waitForScenarioJobTerminalForLocalTextTest(t, f.service, response.GetJob().GetJobId())

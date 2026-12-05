@@ -422,14 +422,36 @@ func validateCloudResolvedAssemblyRequest(assembly *cloudResolvedAssembly, provi
 		}
 		music := request.GetSpec().GetMusicGenerate()
 		if reference := assembly.MusicVideoReference; reference != nil {
-			if music == nil || music.GetVideoReference() == nil || reference.ArtifactID != music.GetVideoReference().GetArtifactId() || reference.MIMEType != "video/mp4" || len(reference.Bytes) == 0 || len(reference.Bytes) > 32<<20 {
+			valid := music != nil && music.GetVideoReference() != nil &&
+				reference.ArtifactID == music.GetVideoReference().GetArtifactId() &&
+				reference.MIMEType == "video/mp4"
+			if valid && reference.HasJobBody() {
+				valid = strings.TrimSpace(reference.JobBodyID) == reference.JobBodyID && len(reference.JobBodyID) <= 160 &&
+					len(reference.Bytes) == 0 && reference.SizeBytes > 0 && reference.SizeBytes <= 32<<20 &&
+					nimillm.IsLowerHexSHA256(reference.SHA256)
+			} else if valid {
+				valid = len(reference.Bytes) > 0 && len(reference.Bytes) <= 32<<20 &&
+					(reference.SizeBytes == 0 || reference.SizeBytes == int64(len(reference.Bytes)))
+			}
+			if !valid {
 				return fmt.Errorf("Cloud music video capture is invalid")
 			}
 		} else if music != nil && music.GetVideoReference() != nil && assembly.CredentialCustodyRef != "" {
 			return fmt.Errorf("Cloud music video capture is missing")
 		}
 		if reference := assembly.MusicReference; reference != nil {
-			if music == nil || music.GetAudioReference() == nil || reference.ArtifactID != music.GetAudioReference().GetArtifactId() || reference.MIMEType != "audio/wav" || len(reference.Bytes) == 0 || len(reference.Bytes) > 32<<20 {
+			valid := music != nil && music.GetAudioReference() != nil &&
+				reference.ArtifactID == music.GetAudioReference().GetArtifactId() &&
+				reference.MIMEType == "audio/wav"
+			if valid && reference.HasJobBody() {
+				valid = strings.TrimSpace(reference.JobBodyID) == reference.JobBodyID && len(reference.JobBodyID) <= 160 &&
+					len(reference.Bytes) == 0 && reference.SizeBytes > 0 && reference.SizeBytes <= 32<<20 &&
+					nimillm.IsLowerHexSHA256(reference.SHA256)
+			} else if valid {
+				valid = len(reference.Bytes) > 0 && len(reference.Bytes) <= 32<<20 &&
+					(reference.SizeBytes == 0 || reference.SizeBytes == int64(len(reference.Bytes)))
+			}
+			if !valid {
 				return fmt.Errorf("Cloud music reference capture is invalid")
 			}
 			if provider == "stability" {

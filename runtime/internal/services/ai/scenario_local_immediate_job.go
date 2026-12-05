@@ -5,34 +5,88 @@ package ai
 import (
 	"context"
 	"fmt"
+	"strings"
+	"sync/atomic"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/protectedprincipal"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-func (s *Service) captureImmediateLocalScenarioJob(
+// immediateLocalSession holds the purely in-memory ModelAssetUse pinning and
+// AI telemetry context for one immediate SYNC or STREAM Local call.
+// Immediate calls never create or persist ScenarioJob records.
+type immediateLocalSession struct {
+	opID    string
+	traceID string
+	ctx     context.Context
+	finish  func(usage *runtimev1.UsageStats)
+}
+
+func (s *Service) beginImmediateLocalExecution(
 	ctx context.Context,
 	head *runtimev1.ScenarioRequestHead,
 	scenarioType runtimev1.ScenarioType,
-	mode runtimev1.ExecutionMode,
-	modelResolved string,
-	ignored []*runtimev1.IgnoredScenarioExtension,
-	effectiveInputIdentity *runtimev1.LoadoutEffectiveInputIdentity,
 	assembly *localResolvedAssembly,
-) (*runtimev1.ScenarioJob, context.Context, error) {
-	job, jobCtx, err := s.prepareLocalScenarioJob(ctx, head, scenarioType, mode, modelResolved, ignored, effectiveInputIdentity, assembly)
+) (*immediateLocalSession, error) {
+	if s == nil || head == nil || assembly == nil {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	}
+	if s.isRuntimeStopping() {
+		return nil, runtimeJobStopping()
+	}
+	owner, protectedAvatar, err := canonicalScenarioJobOwnerWithProvider(ctx, s.runtimeAccountProjection)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	if !s.scenarioJobs.startExecution(job.GetJobId()) {
-		return nil, nil, grpcerr.WithReasonCode(codes.Canceled, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_CANCELED)
+	appID := strings.TrimSpace(head.GetAppId())
+	if protectedAvatar {
+		if principal, ok := protectedprincipal.FromContext(ctx); ok {
+			appID = principal.AppID
+		}
 	}
-	return job, jobCtx, nil
+	opID := ulid.Make().String()
+	traceID := ulid.Make().String()
+	var modelAssetReleases []func()
+	if assembly.modelAssetUse != nil {
+		use, err := assembly.modelAssetUse.Retain()
+		if err != nil {
+			return nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_MODEL_UNAVAILABLE, err, grpcerr.ReasonOptions{})
+		}
+		modelAssetReleases = []func(){use.Release}
+	} else if s.scenarioJobs != nil {
+		releases, err := s.scenarioJobs.acquireModelAssetUsesFor(opID, assembly)
+		if err != nil {
+			return nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_MODEL_UNAVAILABLE, err, grpcerr.ReasonOptions{})
+		}
+		modelAssetReleases = releases
+	}
+	if s.isRuntimeStopping() {
+		runModelAssetReleases(modelAssetReleases)
+		return nil, runtimeJobStopping()
+	}
+	execCtx := s.immediateObservationContext(ctx, opID, owner, appID, scenarioType, assembly, nil)
+	var finished atomic.Bool
+	finish := func(usage *runtimev1.UsageStats) {
+		if !finished.CompareAndSwap(false, true) {
+			return
+		}
+		if s.aiObservation != nil {
+			s.aiObservation.FinishOperation(opID, usage)
+		}
+		runModelAssetReleases(modelAssetReleases)
+	}
+	return &immediateLocalSession{
+		opID:    opID,
+		traceID: traceID,
+		ctx:     execCtx,
+		finish:  finish,
+	}, nil
 }
 
 func (s *Service) prepareLocalScenarioJob(

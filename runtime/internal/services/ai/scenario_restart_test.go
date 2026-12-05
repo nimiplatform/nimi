@@ -35,8 +35,12 @@ func TestExecuteScenarioRuntimeRestartFailsTypedAndTerminalizesCustody(t *testin
 		t.Fatal("synchronous execution did not stop for Runtime restart")
 	}
 	assertRuntimeRestartExecutionError(t, err)
-	job := onlyScenarioJobForRestartTest(t, svc)
-	assertRuntimeRestartJob(t, job)
+	svc.scenarioJobs.mu.RLock()
+	jobCount := len(svc.scenarioJobs.jobs)
+	svc.scenarioJobs.mu.RUnlock()
+	if jobCount != 0 {
+		t.Fatalf("immediate sync restart persisted jobs = %d, want 0", jobCount)
+	}
 }
 
 func TestStreamScenarioRuntimeRestartEmitsOneTypedTerminalFailure(t *testing.T) {
@@ -92,7 +96,12 @@ func TestStreamScenarioRuntimeRestartEmitsOneTypedTerminalFailure(t *testing.T) 
 	if terminalCount != 1 {
 		t.Fatalf("stream terminal failure count = %d, want 1", terminalCount)
 	}
-	assertRuntimeRestartJob(t, onlyScenarioJobForRestartTest(t, svc))
+	svc.scenarioJobs.mu.RLock()
+	jobCount := len(svc.scenarioJobs.jobs)
+	svc.scenarioJobs.mu.RUnlock()
+	if jobCount != 0 {
+		t.Fatalf("immediate stream restart persisted jobs = %d, want 0", jobCount)
+	}
 }
 
 func TestClientCancellationIsNotRuntimeRestartInterruption(t *testing.T) {
@@ -116,9 +125,11 @@ func TestClientCancellationIsNotRuntimeRestartInterruption(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("client-canceled execution did not stop")
 	}
-	job := onlyScenarioJobForRestartTest(t, svc)
-	if job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED || job.GetInterruption() != nil {
-		t.Fatalf("client-canceled Job = %#v", job)
+	svc.scenarioJobs.mu.RLock()
+	jobCount := len(svc.scenarioJobs.jobs)
+	svc.scenarioJobs.mu.RUnlock()
+	if jobCount != 0 {
+		t.Fatalf("client-canceled immediate execution persisted jobs = %d, want 0", jobCount)
 	}
 }
 

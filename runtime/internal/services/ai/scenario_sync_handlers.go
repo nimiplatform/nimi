@@ -34,57 +34,38 @@ func executeTextGenerateScenario(ctx context.Context, s *Service, req *runtimev1
 		return nil, err
 	}
 	defer effective.release()
-	job, jobCtx, err := s.captureImmediateCloudScenarioJob(
-		capturedCtx, req.GetHead(), runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
-		runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, effective.modelResolved(), ignored, effective.resolvedAssembly,
+	session, err := s.beginImmediateCloudExecution(
+		capturedCtx, req.GetHead(), runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE, effective.resolvedAssembly,
 	)
 	if err != nil {
 		return nil, err
 	}
-	jobID := job.GetJobId()
-	defer s.finishScenarioJobExecution(jobID)
+	var finalUsage *runtimev1.UsageStats
+	defer func() { session.finish(finalUsage) }()
 
-	release, acquireResult, acquireErr := s.scheduler.Acquire(jobCtx, req.GetHead().GetAppId())
+	release, acquireResult, acquireErr := s.scheduler.Acquire(session.ctx, req.GetHead().GetAppId())
 	if acquireErr != nil {
-		executionErr := schedulerAcquireError(acquireErr)
-		s.finishCloudScenarioJobFailure(jobCtx, jobID, executionErr)
-		return nil, executionErr
+		return nil, schedulerAcquireError(acquireErr)
 	}
 	defer release()
-	s.attachQueueWaitUnary(jobCtx, acquireResult)
+	s.attachQueueWaitUnary(session.ctx, acquireResult)
 	s.logQueueWait("execute_scenario_text_generate", req.GetHead().GetAppId(), acquireResult)
 
-	if err := s.startImmediateScenarioJob(jobID); err != nil {
-		return nil, err
+	if s.isRuntimeStopping() {
+		return nil, runtimeJobStopping()
 	}
-	assembly, ok := s.scenarioJobs.cloudResolvedAssembly(jobID)
-	if !ok {
-		err := grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-		s.finishCloudScenarioJobFailure(jobCtx, jobID, err)
-		return nil, err
-	}
-	executionEffective, err := s.cloudTextEffectiveInputsFromResolvedAssembly(assembly)
+	effective.connector = session.connector
+	requestCtx, cancel, err := withTimeout(session.ctx, req.GetHead().GetTimeoutMs(), defaultGenerateTimeout)
 	if err != nil {
-		s.finishCloudScenarioJobFailure(jobCtx, jobID, err)
-		return nil, err
-	}
-	defer executionEffective.release()
-	requestCtx, cancel, err := withTimeout(jobCtx, req.GetHead().GetTimeoutMs(), defaultGenerateTimeout)
-	if err != nil {
-		s.finishCloudScenarioJobFailure(jobCtx, jobID, err)
 		return nil, err
 	}
 	defer cancel()
-	result, err := s.executeCapturedCloudText(requestCtx, executionEffective)
+	result, err := s.executeCapturedCloudText(requestCtx, effective)
+	finalUsage = result.Usage
 	if err == nil {
-		err = s.checkTextResultRisk(result.Text, result.Items, executionEffective.request.GetResponseFormat())
+		err = s.checkTextResultRisk(result.Text, result.Items, effective.request.GetResponseFormat())
 	}
 	if err != nil {
-		s.finishCloudScenarioJobFailureWithUsage(requestCtx, jobID, err, result.Usage)
-		return nil, err
-	}
-	if err := s.completeImmediateScenarioJob(jobID, nil, result.Usage); err != nil {
-		s.finishCloudScenarioJobFailure(requestCtx, jobID, err)
 		return nil, err
 	}
 	return &runtimev1.ExecuteScenarioResponse{
@@ -94,8 +75,8 @@ func executeTextGenerateScenario(ctx context.Context, s *Service, req *runtimev1
 		FinishReason:      result.FinishReason,
 		Usage:             result.Usage,
 		RouteDecision:     runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
-		ModelResolved:     executionEffective.modelResolved(),
-		TraceId:           job.GetTraceId(),
+		ModelResolved:     effective.modelResolved(),
+		TraceId:           session.traceID,
 		IgnoredExtensions: ignored,
 	}, nil
 }
@@ -135,7 +116,7 @@ func executeTextEmbedScenario(ctx context.Context, s *Service, req *runtimev1.Ex
 		return nil, err
 	}
 	defer effective.release()
-	result, job, err := s.executeCapturedCloudEmbedJob(ctx, req.GetHead(), effective, ignored)
+	result, traceID, err := s.executeImmediateCloudEmbed(ctx, req.GetHead(), effective)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +132,7 @@ func executeTextEmbedScenario(ctx context.Context, s *Service, req *runtimev1.Ex
 		Usage:             result.Usage,
 		RouteDecision:     runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
 		ModelResolved:     effective.modelResolved(),
-		TraceId:           job.GetTraceId(),
+		TraceId:           traceID,
 		IgnoredExtensions: ignored,
 	}, nil
 }

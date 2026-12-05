@@ -2,8 +2,6 @@ package ai
 
 import (
 	"context"
-	"fmt"
-	"slices"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
@@ -50,81 +48,46 @@ func (s *Service) executeLocalRerank(ctx context.Context, req *runtimev1.Execute
 	assembly.LoadPlan = localResolvedAssemblyLoadPlan{Kind: "rerank"}
 	assembly.ProcessIdentity.ProcessKey = plan.ProcessKey
 	assembly.ProcessIdentity.ProcessArgs = plan.ProcessArgs
-	identity, err := projectResolvedAssemblyEffectiveInputIdentity(assembly)
+	if _, err := projectResolvedAssemblyEffectiveInputIdentity(assembly); err != nil {
+		return nil, err
+	}
+	session, err := s.beginImmediateLocalExecution(ctx, req.GetHead(), runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_RERANK, assembly)
 	if err != nil {
 		return nil, err
 	}
-	job, jobCtx, err := s.captureImmediateLocalScenarioJob(ctx, req.GetHead(), runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_RERANK, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, selected.DisplayName, ignored, identity, assembly)
-	if err != nil {
-		return nil, err
-	}
-	output, err := s.runLocalRerank(jobCtx, job, d)
-	if err != nil {
-		return nil, err
-	}
-	return &runtimev1.ExecuteScenarioResponse{Output: &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_TextRerank{TextRerank: output}}, FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP, RouteDecision: job.RouteDecision, ModelResolved: job.ModelResolved, TraceId: job.TraceId, IgnoredExtensions: cloneIgnoredScenarioExtensions(ignored)}, nil
-}
+	defer session.finish(nil)
 
-func (s *Service) runLocalRerank(ctx context.Context, job *runtimev1.ScenarioJob, driver capabilitydriver.LlamaRerankDriver) (result *runtimev1.TextRerankOutput, err error) {
-	id := job.JobId
-	defer s.finishScenarioJobExecution(id)
-	defer func() {
-		if err != nil {
-			s.finishLocalTextScenarioJobFailure(ctx, id, err)
-		}
-	}()
-	if err = s.queueImmediateScenarioJob(id); err != nil {
-		return nil, err
-	}
-	release, wait, err := s.scheduler.Acquire(ctx, job.Head.AppId)
+	release, wait, err := s.scheduler.Acquire(session.ctx, req.GetHead().GetAppId())
 	if err != nil {
 		return nil, schedulerAcquireError(err)
 	}
 	defer release()
-	s.attachQueueWaitUnary(ctx, wait)
-	if err = s.startImmediateScenarioJob(id); err != nil {
-		return nil, err
-	}
-	captured, ok := s.scenarioJobs.resolvedAssembly(id)
-	if !ok {
-		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-	}
-	if err = validateLocalResolvedAssembly(captured); err != nil {
-		return nil, err
-	}
-	var request runtimev1.TextRerankScenarioSpec
-	if err = protojson.Unmarshal(captured.Request.Payload, &request); err != nil {
-		return nil, err
-	}
-	portable, err := resolvedAssemblyPortableConfig(captured)
-	if err != nil {
-		return nil, err
-	}
-	plan, err := driver.Plan(captured.RecipeID, portable, resolvedAssemblyExactBindings(captured), resolvedAssemblyExactDependencySources(captured), &request)
-	if err != nil {
-		return nil, err
-	}
-	if captured.ProcessIdentity.ProcessKey != plan.ProcessKey || !slices.Equal(captured.ProcessIdentity.ProcessArgs, plan.ProcessArgs) {
-		return nil, fmt.Errorf("reranker process identity changed after admission")
+	s.attachQueueWaitUnary(session.ctx, wait)
+	if s.isRuntimeStopping() {
+		return nil, runtimeJobStopping()
 	}
 	host, ok := s.localTextHost.(localRerankHost)
 	if !ok {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_DRIVER_UNAVAILABLE)
 	}
-	requestCtx, cancel, err := withTimeout(ctx, job.Head.TimeoutMs, defaultEmbedTimeout)
+	requestCtx, cancel, err := withTimeout(session.ctx, req.GetHead().GetTimeoutMs(), defaultEmbedTimeout)
 	if err != nil {
 		return nil, err
 	}
 	defer cancel()
-	out, err := host.ExecuteRerank(requestCtx, plan)
+	output, err := host.ExecuteRerank(requestCtx, plan)
 	if err != nil {
 		return nil, localExecutionError(err)
 	}
 	if err = requestCtx.Err(); err != nil {
 		return nil, err
 	}
-	if err = s.completeImmediateScenarioJob(id, nil, nil); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return &runtimev1.ExecuteScenarioResponse{
+		Output:            &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_TextRerank{TextRerank: output}},
+		FinishReason:      runtimev1.FinishReason_FINISH_REASON_STOP,
+		RouteDecision:     runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL,
+		ModelResolved:     selected.DisplayName,
+		TraceId:           session.traceID,
+		IgnoredExtensions: cloneIgnoredScenarioExtensions(ignored),
+	}, nil
 }

@@ -38,10 +38,11 @@ func (s *Service) SetLocalTextDecisionExecutionHost(host localexecution.TextDeci
 type localDecisionEffectiveInputs struct {
 	assembly      *localResolvedAssembly
 	identity      *runtimev1.LoadoutEffectiveInputIdentity
+	plan          *capabilitydriver.TextDecisionInvocationPlan
 	modelResolved string
 }
 
-// executeLocalTextDecision captures and runs one Local text.decide immediate Job.
+// executeLocalTextDecision captures and runs one immediate Local text.decide execution.
 // @nimi-authority: rule.nimi.runtime.ai-provider.laya-local-decision
 func (s *Service) executeLocalTextDecision(
 	ctx context.Context,
@@ -53,20 +54,54 @@ func (s *Service) executeLocalTextDecision(
 	if err != nil {
 		return textDecisionExecution{}, err
 	}
-	job, jobCtx, err := s.captureImmediateLocalScenarioJob(
-		ctx, head, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_DECIDE,
-		runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, effective.modelResolved, ignored,
-		effective.identity, effective.assembly,
+	session, err := s.beginImmediateLocalExecution(
+		ctx, head, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_DECIDE, effective.assembly,
 	)
 	if err != nil {
 		return textDecisionExecution{}, err
 	}
-	result, usage, err := s.runCapturedLocalDecisionJob(jobCtx, job)
+	var finalUsage *runtimev1.UsageStats
+	defer func() { session.finish(finalUsage) }()
+
+	release, acquireResult, err := s.scheduler.Acquire(session.ctx, head.GetAppId())
+	if err != nil {
+		return textDecisionExecution{}, schedulerAcquireError(err)
+	}
+	defer release()
+	s.attachQueueWaitUnary(session.ctx, acquireResult)
+	if s.isRuntimeStopping() {
+		return textDecisionExecution{}, runtimeJobStopping()
+	}
+	requestCtx, cancel, err := withTimeout(session.ctx, head.GetTimeoutMs(), defaultDecideTimeout)
 	if err != nil {
 		return textDecisionExecution{}, err
 	}
+	defer cancel()
+	if s.localDecisionHost == nil {
+		return textDecisionExecution{}, localExecutionError(&localexecution.ExecutionError{Kind: localexecution.FailureLoad, Err: fmt.Errorf("local decision execution host is unavailable")})
+	}
+	result, err := s.localDecisionHost.ExecuteTextDecision(requestCtx, effective.plan)
+	if err != nil {
+		return textDecisionExecution{}, localTextDecisionError(err)
+	}
+	// A result that completed after cancellation or the deadline is never published.
+	if ctxErr := requestCtx.Err(); ctxErr != nil {
+		kind := localexecution.FailureCanceled
+		if scenarioDeadlineElapsed(requestCtx) {
+			kind = localexecution.FailureTimeout
+		}
+		return textDecisionExecution{}, localExecutionError(&localexecution.ExecutionError{Kind: kind, Err: ctxErr})
+	}
+	if err := validateTextDecisionResult(effective.plan.Request, result.Result); err != nil {
+		return textDecisionExecution{}, err
+	}
+	var usage *runtimev1.UsageStats
+	if result.InputTokens != 0 || result.ComputeMS != 0 {
+		usage = &runtimev1.UsageStats{InputTokens: result.InputTokens, ComputeMs: result.ComputeMS}
+	}
+	finalUsage = usage
 	return textDecisionExecution{
-		result: result, usage: usage, job: job,
+		result: result.Result, usage: usage, traceID: session.traceID,
 		route: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL, modelResolved: effective.modelResolved,
 	}, nil
 }
@@ -121,7 +156,7 @@ func (s *Service) captureLocalDecisionEffectiveInputs(ctx context.Context, head 
 	if modelResolved == "" {
 		modelResolved = strings.TrimSpace(selected.LoadoutID)
 	}
-	return &localDecisionEffectiveInputs{assembly: assembly, identity: identity, modelResolved: modelResolved}, nil
+	return &localDecisionEffectiveInputs{assembly: assembly, identity: identity, plan: plan, modelResolved: modelResolved}, nil
 }
 
 func localResolvedAssemblyForDecision(selected *localexecution.SelectedLocalExecution, plan *capabilitydriver.TextDecisionInvocationPlan) (*localResolvedAssembly, error) {
@@ -177,70 +212,6 @@ func decisionPlanFromResolvedAssembly(assembly *localResolvedAssembly) (*capabil
 		return nil, fmt.Errorf("captured decision load plan changed")
 	}
 	return plan, nil
-}
-
-func (s *Service) runCapturedLocalDecisionJob(jobCtx context.Context, job *runtimev1.ScenarioJob) (*runtimev1.TextDecisionResult, *runtimev1.UsageStats, error) {
-	head := job.GetHead()
-	jobID := job.GetJobId()
-	defer s.finishScenarioJobExecution(jobID)
-	if err := s.queueImmediateScenarioJob(jobID); err != nil {
-		return nil, nil, err
-	}
-	release, acquireResult, err := s.scheduler.Acquire(jobCtx, head.GetAppId())
-	if err != nil {
-		executionErr := schedulerAcquireError(err)
-		s.finishLocalTextScenarioJobFailure(jobCtx, jobID, executionErr)
-		return nil, nil, executionErr
-	}
-	defer release()
-	s.attachQueueWaitUnary(jobCtx, acquireResult)
-	if err := s.startImmediateScenarioJob(jobID); err != nil {
-		return nil, nil, err
-	}
-	requestCtx, cancel, err := withTimeout(jobCtx, head.GetTimeoutMs(), defaultDecideTimeout)
-	if err != nil {
-		s.finishLocalTextScenarioJobFailure(jobCtx, jobID, err)
-		return nil, nil, err
-	}
-	defer cancel()
-	fail := func(err error) (*runtimev1.TextDecisionResult, *runtimev1.UsageStats, error) {
-		s.finishLocalTextScenarioJobFailure(requestCtx, jobID, err)
-		return nil, nil, err
-	}
-	captured, ok := s.scenarioJobs.resolvedAssembly(jobID)
-	if !ok {
-		return fail(grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
-	}
-	plan, err := decisionPlanFromResolvedAssembly(captured)
-	if err != nil {
-		return fail(grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "captured decision ResolvedAssembly is invalid"}))
-	}
-	if s.localDecisionHost == nil {
-		return fail(localExecutionError(&localexecution.ExecutionError{Kind: localexecution.FailureLoad, Err: fmt.Errorf("local decision execution host is unavailable")}))
-	}
-	result, err := s.localDecisionHost.ExecuteTextDecision(requestCtx, plan)
-	if err != nil {
-		return fail(localTextDecisionError(err))
-	}
-	// A result that completed after cancellation or the deadline is never published.
-	if ctxErr := requestCtx.Err(); ctxErr != nil {
-		kind := localexecution.FailureCanceled
-		if scenarioDeadlineElapsed(requestCtx) {
-			kind = localexecution.FailureTimeout
-		}
-		return fail(localExecutionError(&localexecution.ExecutionError{Kind: kind, Err: ctxErr}))
-	}
-	if err := validateTextDecisionResult(plan.Request, result.Result); err != nil {
-		return fail(err)
-	}
-	var usage *runtimev1.UsageStats
-	if result.InputTokens != 0 || result.ComputeMS != 0 {
-		usage = &runtimev1.UsageStats{InputTokens: result.InputTokens, ComputeMs: result.ComputeMS}
-	}
-	if err := s.completeImmediateScenarioJob(jobID, nil, usage); err != nil {
-		return fail(err)
-	}
-	return result.Result, usage, nil
 }
 
 // localTextDecisionError maps private Host phases to the existing local

@@ -10,11 +10,11 @@ import (
 )
 
 // textDecisionExecution is the validated terminal outcome of one captured
-// text.decide immediate Job.
+// text.decide immediate execution.
 type textDecisionExecution struct {
 	result        *runtimev1.TextDecisionResult
 	usage         *runtimev1.UsageStats
-	job           *runtimev1.ScenarioJob
+	traceID       string
 	route         runtimev1.RoutePolicy
 	modelResolved string
 }
@@ -53,7 +53,7 @@ func executeTextDecideScenario(ctx context.Context, s *Service, req *runtimev1.E
 		Usage:             execution.usage,
 		RouteDecision:     execution.route,
 		ModelResolved:     execution.modelResolved,
-		TraceId:           execution.job.GetTraceId(),
+		TraceId:           execution.traceID,
 		IgnoredExtensions: cloneIgnoredScenarioExtensions(ignored),
 	}, nil
 }

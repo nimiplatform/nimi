@@ -85,6 +85,30 @@ func validateOpenAIMarkup(data []byte, mimeType string) (mediaimage.Info, error)
 }
 
 func ValidateCloudImageMaskReference(provider, model string, s *runtimev1.ImageGenerateScenarioSpec, source, mask *CapturedMediaReference) error {
+	if mask != nil && mask.HasJobBody() {
+		if source == nil {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+		}
+		if provider == "ideogram" && model == capabilitydriver.Ideogram45Model {
+			if err := validateCapturedMediaReferenceMetadata(mask, s.GetMaskArtifactId(), 25_000_000); err != nil {
+				return err
+			}
+			if !isAllowedRasterMIMEType(mask.MIMEType) {
+				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+			}
+			return nil
+		}
+		if !capabilitydriver.SupportsGPTImageOwnedInputs(provider, model) {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		}
+		if err := validateCapturedMediaReferenceMetadata(mask, s.GetMaskArtifactId(), 32<<20); err != nil {
+			return err
+		}
+		if mask.MIMEType != "image/png" {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+		}
+		return nil
+	}
 	if provider == "ideogram" && model == capabilitydriver.Ideogram45Model {
 		return ValidateIdeogram45OwnedMask(s, source, mask)
 	}
@@ -105,6 +129,15 @@ func ValidateCloudImageMaskReference(provider, model string, s *runtimev1.ImageG
 func ValidateCloudImageMarkupReference(provider, model string, s *runtimev1.ImageGenerateScenarioSpec, source, markup *CapturedMediaReference) error {
 	if provider != "openai" || !capabilitydriver.IsOpenAIImage26(model) {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+	}
+	if markup != nil && markup.HasJobBody() {
+		if err := validateCapturedMediaReferenceMetadata(markup, s.GetMarkupArtifactId(), 32<<20); err != nil {
+			return err
+		}
+		if markup.MIMEType != "image/png" {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+		}
+		return nil
 	}
 	if err := validateCapturedMediaReferenceIdentity(markup, s.GetMarkupArtifactId()); err != nil {
 		return err

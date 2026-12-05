@@ -25,6 +25,9 @@ func (s *Service) executeScenarioAsyncJob(
 	jobID string,
 ) {
 	if !s.scenarioJobs.startExecution(jobID) {
+		if err := s.releaseScenarioBodyCandidates(jobID); err != nil {
+			s.logScenarioJobPersistenceFailure("Job body cleanup remains pending", "job_id", jobID, "error", err)
+		}
 		return
 	}
 	ctx = s.scenarioJobOutboundContext(ctx, jobID)

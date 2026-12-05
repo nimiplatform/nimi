@@ -71,6 +71,7 @@ type scenarioJobRecord struct {
 	inputCleanup            *nimillm.InputCleanupResult
 	pikaUploads             []nimillm.PikaInputUpload
 	bodyArtifactIDs         []string
+	inputBodyArtifactIDs    []string
 	resultCandidate         *scenarioJobResultCandidate
 	nativeObservation       bool
 	nativeWorkVersion       uint64
@@ -81,8 +82,6 @@ type scenarioJobRecord struct {
 	resolvedAssembly        *localResolvedAssembly
 	cloudAssembly           *cloudResolvedAssembly
 	externalAssembly        *externalResolvedAssembly
-	ephemeralCustody        bool
-	ephemeralCustodyRelease func()
 	localAppOwner           *localAppJobOwner
 	musicSubmission         *localAppMusicSubmission
 	musicOutputReservations map[string]int64
@@ -124,24 +123,6 @@ func (record *scenarioJobRecord) takeModelAssetUses() []func() {
 	releases := record.modelAssetUses
 	record.modelAssetUses = nil
 	return releases
-}
-
-// Caller holds the Job store mutex. Invoked at most once after unlocking.
-func (record *scenarioJobRecord) takeEphemeralCustodyRelease() func() {
-	release := record.ephemeralCustodyRelease
-	record.ephemeralCustodyRelease = nil
-	return release
-}
-
-// The durable nonterminal assembly retains its opaque reference until a
-// terminal write commits, even if the live worker already released the secret.
-func (record *scenarioJobRecord) detachEphemeralCustodyRef() string {
-	if !record.ephemeralCustody || record.cloudAssembly == nil {
-		return ""
-	}
-	ref := record.cloudAssembly.CredentialCustodyRef
-	record.cloudAssembly.CredentialCustodyRef = ""
-	return ref
 }
 
 func runModelAssetReleases(releases []func()) {
@@ -271,19 +252,7 @@ func (s *scenarioJobStore) createOwnedAndBindCloudAssemblyChecked(
 	cloudAssembly *cloudResolvedAssembly,
 	payload ...*embeddingPayload,
 ) (*runtimev1.ScenarioJob, bool, error) {
-	return s.createOwnedAndBindCapturedInputsWithCustodyModeChecked(job, cancel, owner, idempotencyScope, nil, cloudAssembly, nil, true, nil, nil, payload...)
-}
-
-func (s *scenarioJobStore) createOwnedAndBindImmediateCloudAssemblyChecked(
-	job *runtimev1.ScenarioJob,
-	cancel context.CancelFunc,
-	owner *localAppJobOwner,
-	idempotencyScope string,
-	cloudAssembly *cloudResolvedAssembly,
-	releaseEphemeralCustody func(),
-	payload ...*embeddingPayload,
-) (*runtimev1.ScenarioJob, bool, error) {
-	return s.createOwnedAndBindCapturedInputsWithCustodyModeChecked(job, cancel, owner, idempotencyScope, nil, cloudAssembly, nil, false, releaseEphemeralCustody, nil, payload...)
+	return s.createOwnedAndBindCapturedInputsWithCustodyModeChecked(job, cancel, owner, idempotencyScope, nil, cloudAssembly, nil, true, nil, payload...)
 }
 
 func (s *scenarioJobStore) createOwnedAndBindCapturedInputsChecked(
@@ -299,7 +268,7 @@ func (s *scenarioJobStore) createOwnedAndBindCapturedInputsChecked(
 ) (*runtimev1.ScenarioJob, bool, error) {
 	return s.createOwnedAndBindCapturedInputsWithCustodyModeChecked(
 		job, cancel, owner, idempotencyScope, resolvedAssembly, cloudAssembly, nil,
-		consumePendingCloudCustody, nil, submission, payload...,
+		consumePendingCloudCustody, submission, payload...,
 	)
 }
 
@@ -312,7 +281,6 @@ func (s *scenarioJobStore) createOwnedAndBindCapturedInputsWithCustodyModeChecke
 	cloudAssembly *cloudResolvedAssembly,
 	externalAssembly *externalResolvedAssembly,
 	consumePendingCloudCustody bool,
-	releaseEphemeralCustody func(),
 	submission *localAppMusicSubmission,
 	payload ...*embeddingPayload,
 ) (*runtimev1.ScenarioJob, bool, error) {
@@ -376,8 +344,6 @@ func (s *scenarioJobStore) createOwnedAndBindCapturedInputsWithCustodyModeChecke
 		resolvedAssembly:        capturedAssembly,
 		cloudAssembly:           capturedCloudAssembly,
 		externalAssembly:        capturedExternal,
-		ephemeralCustody:        releaseEphemeralCustody != nil,
-		ephemeralCustodyRelease: releaseEphemeralCustody,
 		localAppOwner:           cloneLocalAppJobOwner(owner),
 		musicSubmission:         cloneLocalAppMusicSubmission(submission),
 		events:                  make([]*runtimev1.ScenarioJobEvent, 0, 8),
@@ -466,6 +432,7 @@ func (s *scenarioJobStore) createOwnedAndBindCapturedInputsWithCustodyModeChecke
 	}
 	if capture := s.captureRows[id]; capture != nil {
 		record.bodyArtifactIDs = append([]string(nil), capture.bodyArtifactIDs...)
+		record.inputBodyArtifactIDs = append([]string(nil), capture.inputBodyArtifactIDs...)
 	}
 	if err := s.admitJobCapacityLocked(record); err != nil {
 		s.mu.Unlock()
@@ -937,10 +904,6 @@ func (s *scenarioJobStore) transitionWithResults(
 	if status == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
 		record.resultCandidate = nil
 	}
-	clearedEphemeralCustodyRef := ""
-	if isTerminalScenarioJobStatus(record.job.GetStatus()) {
-		clearedEphemeralCustodyRef = record.detachEphemeralCustodyRef()
-	}
 	var persistenceErr error
 	var ids []string
 	if status == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
@@ -963,9 +926,6 @@ func (s *scenarioJobStore) transitionWithResults(
 		persistenceErr = persist()
 	}
 	if err := persistenceErr; err != nil {
-		if clearedEphemeralCustodyRef != "" && record.cloudAssembly != nil {
-			record.cloudAssembly.CredentialCustodyRef = clearedEphemeralCustodyRef
-		}
 		if isTerminalScenarioJobStatus(status) && status != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
 			record.pendingTerminal = cloneScenarioJob(record.job)
 		}
@@ -992,10 +952,6 @@ func (s *scenarioJobStore) transitionWithResults(
 	record.pendingTerminal = nil
 	record.observationIssue = nil
 	var releases []func()
-	var releaseEphemeral func()
-	if clearedEphemeralCustodyRef != "" {
-		releaseEphemeral = record.takeEphemeralCustodyRelease()
-	}
 	if becameTerminal {
 		record.doneClosed = true
 		close(record.done)
@@ -1010,9 +966,6 @@ func (s *scenarioJobStore) transitionWithResults(
 	job := cloneScenarioJob(record.job)
 	s.mu.Unlock()
 	runModelAssetReleases(releases)
-	if releaseEphemeral != nil {
-		releaseEphemeral()
-	}
 	return job, true, nil
 }
 
@@ -1548,39 +1501,6 @@ func (s *scenarioJobStore) requestCancel(jobID string, reason string) (*runtimev
 	return job, true, nil
 }
 
-// abortUnstartedImmediateExecution cleans up process-local resources (context
-// cancel, ephemeral credential custody, and unstarted work permit) when an
-// immediate cloud job fails to start execution before its defer is registered.
-func (s *scenarioJobStore) abortUnstartedImmediateExecution(jobID string) {
-	id := strings.TrimSpace(jobID)
-	if id == "" {
-		return
-	}
-	s.mu.Lock()
-	record := s.jobs[id]
-	if record == nil || record.executionStarted {
-		s.mu.Unlock()
-		return
-	}
-	cancel := record.cancel
-	record.cancel = nil
-	releaseEphemeral := record.takeEphemeralCustodyRelease()
-	var releaseWork func()
-	if record.localAppOwner != nil && record.localAppOwner.workPermit != nil {
-		releaseWork = record.localAppOwner.workPermit.authority.Release
-	}
-	s.mu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
-	if releaseEphemeral != nil {
-		releaseEphemeral()
-	}
-	if releaseWork != nil {
-		releaseWork()
-	}
-}
-
 func (s *scenarioJobStore) finishExecution(jobID string) (bool, error) {
 	id := strings.TrimSpace(jobID)
 	if id == "" {
@@ -1599,11 +1519,6 @@ func (s *scenarioJobStore) finishExecution(jobID string) (bool, error) {
 	record.executionStarted = false
 	cancel := record.cancel
 	record.cancel = nil
-	// Ephemeral credentials belong to live execution, independently of the
-	// durability of the last trustworthy Job status.
-	if releaseEphemeral := record.takeEphemeralCustodyRelease(); releaseEphemeral != nil {
-		defer releaseEphemeral()
-	}
 	if record.cancelRequested && !isTerminalScenarioJobStatus(record.job.GetStatus()) {
 		previousJob := cloneScenarioJob(record.job)
 		previousUpdatedAt := record.updatedAt
@@ -1617,15 +1532,11 @@ func (s *scenarioJobStore) finishExecution(jobID string) (bool, error) {
 		record.updatedAt = nowTime
 		record.terminalAt = nowTime
 		record.job.UpdatedAt = timestamppb.New(nowTime)
-		clearedEphemeralCustodyRef := record.detachEphemeralCustodyRef()
 		persistErr := s.retainTerminalMusicLocked(record)
 		if persistErr == nil {
 			persistErr = s.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: scenarioJobPersistCancellation, JobID: id, Status: record.job.GetStatus()})
 		}
 		if err := persistErr; err != nil {
-			if clearedEphemeralCustodyRef != "" && record.cloudAssembly != nil {
-				record.cloudAssembly.CredentialCustodyRef = clearedEphemeralCustodyRef
-			}
 			record.job = previousJob
 			record.updatedAt = previousUpdatedAt
 			record.terminalAt = previousTerminalAt
@@ -1929,7 +1840,7 @@ func (s *scenarioJobStore) evictScenarioJobPubliclyLocked(id string, record *sce
 	s.markDurableJobChangedLocked(id)
 	// Closing observation does not destroy late-receipt, active-use or cleanup
 	// ownership. These private rows keep their original quota and timestamps.
-	if record.executionStarted || record.nativeResult != nil || record.resultCandidate != nil || len(record.bodyArtifactIDs) > 0 || len(record.modelAssetUses) > 0 ||
+	if record.executionStarted || record.nativeResult != nil || record.resultCandidate != nil || len(record.bodyArtifactIDs) > 0 || len(record.inputBodyArtifactIDs) > 0 || len(record.modelAssetUses) > 0 ||
 		s.routeRegistry().hasPrivateRetentionDuty(record) ||
 		(record.payload != nil && record.payload.State != "disposed") {
 		return

@@ -107,7 +107,7 @@ func (s *Service) admitScenarioCaptureRow(record *scenarioJobRecord, slots []run
 // Cloud mapping fixes the current row before taking credential custody.
 // Include its deterministic custody identity in ordinary admission checks;
 // no future result or control allowance is promised.
-func (s *Service) admitPlannedCloudCapture(ctx context.Context, job *runtimev1.ScenarioJob, assembly *cloudResolvedAssembly, submission *localAppMusicSubmission) (func(), error) {
+func (s *Service) admitPlannedCloudCapture(ctx context.Context, job *runtimev1.ScenarioJob, assembly *cloudResolvedAssembly, submission *localAppMusicSubmission, inputSlots ...runtimeartifact.JobBodySlot) (func(), error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -127,8 +127,11 @@ func (s *Service) admitPlannedCloudCapture(ctx context.Context, job *runtimev1.S
 	}
 	planned.CredentialCustodyRef = ref
 	record := &scenarioJobRecord{job: cloneScenarioJob(job), cloudAssembly: planned, localAppOwner: cloneLocalAppJobOwner(localAppJobOwnerFromContext(ctx)), musicSubmission: cloneLocalAppMusicSubmission(submission), createdAt: job.GetCreatedAt().AsTime(), updatedAt: job.GetUpdatedAt().AsTime()}
+	for _, slot := range inputSlots {
+		record.inputBodyArtifactIDs = append(record.inputBodyArtifactIDs, slot.ArtifactID)
+	}
 	_, release := s.scenarioJobs.captureRowScope(ctx, job)
-	if err := s.admitScenarioCaptureRow(record, nil); err != nil {
+	if err := s.admitScenarioCaptureRow(record, inputSlots); err != nil {
 		release()
 		return nil, err
 	}
@@ -154,13 +157,18 @@ func localCanonicalCaptureError(err error) error {
 }
 
 func (s *scenarioJobStore) cleanupCaptureRowLocked(id string, r *scenarioJobRecord) bool {
-	if len(r.bodyArtifactIDs) == 0 {
+	if len(r.bodyArtifactIDs) == 0 && len(r.inputBodyArtifactIDs) == 0 {
 		return true
 	}
 	if s.jobBodies == nil {
 		return false
 	}
 	for _, body := range r.bodyArtifactIDs {
+		if err := s.jobBodies.DeleteJobBody(id, body); err != nil {
+			return false
+		}
+	}
+	for _, body := range r.inputBodyArtifactIDs {
 		if err := s.jobBodies.DeleteJobBody(id, body); err != nil {
 			return false
 		}

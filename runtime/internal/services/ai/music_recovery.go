@@ -116,10 +116,18 @@ func musicCapturedInputBytes(assembly *localResolvedAssembly, cloud *cloudResolv
 		result += int64((len(assembly.Request.BinaryInput) + 2) / 3 * 4)
 	}
 	if cloud != nil && cloud.MusicReference != nil {
-		result += int64((len(cloud.MusicReference.Bytes) + 2) / 3 * 4)
+		if len(cloud.MusicReference.Bytes) > 0 {
+			result += int64((len(cloud.MusicReference.Bytes) + 2) / 3 * 4)
+		} else {
+			result += cloud.MusicReference.SizeBytes
+		}
 	}
 	if cloud != nil && cloud.MusicVideoReference != nil {
-		result += int64((len(cloud.MusicVideoReference.Bytes) + 2) / 3 * 4)
+		if len(cloud.MusicVideoReference.Bytes) > 0 {
+			result += int64((len(cloud.MusicVideoReference.Bytes) + 2) / 3 * 4)
+		} else {
+			result += cloud.MusicVideoReference.SizeBytes
+		}
 	}
 	if cloud != nil && cloud.RequestKind == cloudResolvedRequestVoiceWorkflow {
 		result += int64(len(cloud.Request))

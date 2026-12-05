@@ -57,37 +57,22 @@ func streamSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenarioReq
 		return err
 	}
 	defer effective.release()
-	job, jobCtx, err := s.captureImmediateCloudScenarioJob(
-		stream.Context(), req.GetHead(), req.GetScenarioType(), runtimev1.ExecutionMode_EXECUTION_MODE_STREAM,
-		effective.modelResolved(), nil, effective.resolvedAssembly,
+	session, err := s.beginImmediateCloudExecution(
+		stream.Context(), req.GetHead(), req.GetScenarioType(), effective.resolvedAssembly,
 	)
 	if err != nil {
 		return err
 	}
-	jobID := job.GetJobId()
+	var finalUsage *runtimev1.UsageStats
 	deliveryFailure := &scenarioStreamDeliveryFailure{}
-	defer s.finishScenarioJobExecution(jobID)
-	defer func() {
-		if current, ok := s.scenarioJobs.get(jobID); ok && !isTerminalScenarioJobStatus(current.GetStatus()) {
-			cause := deliveryFailure.durableCause()
-			if cause == nil {
-				cause = streamErr
-			}
-			if cause == nil {
-				cause = context.Canceled
-			}
-			s.finishCloudScenarioJobFailure(jobCtx, jobID, cause)
-		}
-	}()
+	defer func() { session.finish(finalUsage) }()
 
-	release, acquireResult, acquireErr := s.scheduler.Acquire(jobCtx, req.GetHead().GetAppId())
+	release, acquireResult, acquireErr := s.scheduler.Acquire(session.ctx, req.GetHead().GetAppId())
 	if acquireErr != nil {
-		executionErr := schedulerAcquireError(acquireErr)
-		s.finishCloudScenarioJobFailure(jobCtx, jobID, executionErr)
-		return executionErr
+		return schedulerAcquireError(acquireErr)
 	}
 	defer release()
-	waitMs := s.attachQueueWait(jobCtx, acquireResult)
+	waitMs := s.attachQueueWait(session.ctx, acquireResult)
 	stream.SetTrailer(usagemetrics.QueueWaitTrailer(waitMs))
 	s.logQueueWait("stream_scenario_speech_synthesize", req.GetHead().GetAppId(), acquireResult)
 
@@ -95,23 +80,11 @@ func streamSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenarioReq
 	if err != nil {
 		return err
 	}
-	if err := s.startImmediateScenarioJob(jobID); err != nil {
-		return err
+	if s.isRuntimeStopping() {
+		return runtimeJobStopping()
 	}
-	assembly, ok := s.scenarioJobs.cloudResolvedAssembly(jobID)
-	if !ok {
-		err := grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-		s.finishCloudScenarioJobFailure(jobCtx, jobID, err)
-		return err
-	}
-	executionEffective, err := s.cloudMediaEffectiveInputsFromResolvedAssembly(assembly)
-	if err != nil {
-		s.finishCloudScenarioJobFailure(jobCtx, jobID, err)
-		return err
-	}
-	defer executionEffective.release()
-	effective = executionEffective
-	requestBaseCtx, baseCancel := context.WithTimeout(jobCtx, totalTimeout)
+	effective.connector = session.connector
+	requestBaseCtx, baseCancel := context.WithTimeout(session.ctx, totalTimeout)
 	defer baseCancel()
 	requestCtx, requestCancel := context.WithCancel(requestBaseCtx)
 	defer requestCancel()
@@ -135,7 +108,7 @@ func streamSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenarioReq
 		defer firstPacketTimer.Stop()
 	}
 
-	traceID := job.GetTraceId()
+	traceID := session.traceID
 	modelResolved := effective.modelResolved()
 	var seq atomic.Uint64
 	send := func(event *runtimev1.StreamScenarioEvent) error {
@@ -159,7 +132,6 @@ func streamSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenarioReq
 			cause = deliveryCause
 		}
 		projected := s.projectImmediateExecutionError(requestCtx, cause)
-		s.finishCloudScenarioJobFailure(requestCtx, jobID, projected)
 		if deliveryFailure.transportCause() != nil || stream.Context().Err() != nil {
 			return projected
 		}
@@ -214,6 +186,7 @@ func streamSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenarioReq
 			}},
 		})
 	})
+	finalUsage = result.Usage
 	if err != nil {
 		return failAndStop(err)
 	}
@@ -263,9 +236,6 @@ func streamSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenarioReq
 	finish := result.FinishReason
 	if finish == runtimev1.FinishReason_FINISH_REASON_UNSPECIFIED {
 		finish = runtimev1.FinishReason_FINISH_REASON_STOP
-	}
-	if err := s.completeImmediateScenarioJob(jobID, nil, result.Usage); err != nil {
-		return failAndStop(err)
 	}
 	return send(&runtimev1.StreamScenarioEvent{
 		EventType: runtimev1.StreamEventType_STREAM_EVENT_COMPLETED,

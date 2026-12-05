@@ -137,7 +137,7 @@ func TestCloudEmbedGeminiNativeProtocolCaptureAndProtectedOutput(t *testing.T) {
 	spec.Inputs[0] = "mutated caller"
 	spec.Purpose = runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_QUERY
 	*spec.Dimensions = 1536
-	job, _, err := f.service.captureImmediateCloudScenarioJob(ctx, request.Head, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, effective.modelResolved(), nil, effective.resolvedAssembly)
+	job, _, err := f.service.prepareCloudScenarioJob(ctx, request.Head, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, effective.modelResolved(), nil, effective.resolvedAssembly)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -18,11 +18,63 @@ import (
 
 // CapturedMediaReference contains owner-authorized execution material captured before
 // Job publication. It is never an App input or a provider file handle.
+// Persisted async Jobs hold private JobBodyStore custody metadata (JobBodyID +
+// SHA256 + SizeBytes with empty Bytes); inline Bytes are used only at capture,
+// immediate sync execution, and ephemeral dispatch materialization.
 type CapturedMediaReference struct {
 	ArtifactID string `json:"artifact_id"`
+	JobBodyID  string `json:"job_body_id,omitempty"`
 	MIMEType   string `json:"mime_type"`
 	SHA256     string `json:"sha256"`
-	Bytes      []byte `json:"bytes"`
+	SizeBytes  int64  `json:"size_bytes,omitempty"`
+	Bytes      []byte `json:"bytes,omitempty"`
+}
+
+func (r CapturedMediaReference) HasJobBody() bool {
+	return r.JobBodyID != ""
+}
+
+func (r CapturedMediaReference) EffectiveSizeBytes() int64 {
+	if len(r.Bytes) > 0 {
+		return int64(len(r.Bytes))
+	}
+	return r.SizeBytes
+}
+
+func IsLowerHexSHA256(digest string) bool {
+	if len(digest) != 64 {
+		return false
+	}
+	for i := 0; i < len(digest); i++ {
+		c := digest[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func validateCapturedMediaReferenceMetadata(reference *CapturedMediaReference, artifactID string, maxBytes int64) error {
+	if reference == nil || artifactID == "" || reference.ArtifactID != artifactID ||
+		reference.JobBodyID == "" || strings.TrimSpace(reference.JobBodyID) != reference.JobBodyID || len(reference.JobBodyID) > 160 ||
+		len(reference.Bytes) != 0 || reference.SizeBytes <= 0 || !IsLowerHexSHA256(reference.SHA256) {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+	}
+	if maxBytes <= 0 || maxBytes > 32<<20 {
+		maxBytes = 32 << 20
+	}
+	if reference.SizeBytes > maxBytes {
+		return grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+	}
+	return nil
+}
+
+func isAllowedRasterMIMEType(mimeType string) bool {
+	return mimeType == "image/png" || mimeType == "image/jpeg" || mimeType == "image/webp"
+}
+
+func isAllowedDecodedMediaImageMIME(mimeType string) bool {
+	return mimeType == "image/png" || mimeType == "image/jpeg"
 }
 
 func (r CapturedMediaReference) DataURL() string {
@@ -64,6 +116,22 @@ func geminiOwnedImageParts(spec *runtimev1.ImageGenerateScenarioSpec, references
 }
 
 func ValidateGeminiOwnedImageSet(spec *runtimev1.ImageGenerateScenarioSpec, references []CapturedMediaReference) error {
+	ids := spec.GetReferenceImageArtifactIds()
+	if len(ids) < 2 || len(ids) > 14 || len(ids) != len(references) || spec.GetReferenceImageArtifactId() != "" || len(spec.GetReferenceImages()) != 0 {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+	}
+	jobBacked := 0
+	for i := range references {
+		if references[i].HasJobBody() {
+			jobBacked++
+		}
+	}
+	if jobBacked > 0 {
+		if jobBacked != len(references) {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+		}
+		return validateGeminiOwnedImageSetMetadata(spec, references)
+	}
 	parts, err := geminiOwnedImageParts(spec, references)
 	if err != nil {
 		return err
@@ -73,6 +141,44 @@ func ValidateGeminiOwnedImageSet(spec *runtimev1.ImageGenerateScenarioSpec, refe
 		return err
 	}
 	return validateGeminiImagePayloadSize(payload)
+}
+
+func validateGeminiOwnedImageSetMetadata(spec *runtimev1.ImageGenerateScenarioSpec, references []CapturedMediaReference) error {
+	ids := spec.GetReferenceImageArtifactIds()
+	const maxRawTotal = int64(GeminiImagePayloadMaxBytes / 4 * 3)
+	remainingEncoded := GeminiImagePayloadMaxBytes
+	var rawTotal int64
+	placeholderParts := make([]map[string]any, 0, len(ids))
+	for i, id := range ids {
+		reference := &references[i]
+		if err := validateCapturedMediaReferenceMetadata(reference, id, maxRawTotal); err != nil {
+			return err
+		}
+		if !isAllowedDecodedMediaImageMIME(reference.MIMEType) {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+		}
+		rawTotal += reference.SizeBytes
+		if rawTotal > maxRawTotal {
+			return grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+		}
+		encodedLen := base64.StdEncoding.EncodedLen(int(reference.SizeBytes))
+		remainingEncoded -= encodedLen
+		if remainingEncoded <= 0 {
+			return grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+		}
+		placeholderParts = append(placeholderParts, map[string]any{"inlineData": map[string]any{
+			"mimeType": reference.MIMEType, "data": "",
+		}})
+	}
+	payload, err := geminiImageGeneratePayload(spec, placeholderParts)
+	if err != nil {
+		return err
+	}
+	overhead, err := json.Marshal(payload)
+	if err != nil || len(overhead)+(GeminiImagePayloadMaxBytes-remainingEncoded) > GeminiImagePayloadMaxBytes {
+		return grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+	}
+	return nil
 }
 
 func WithImageReference(ctx context.Context, reference *CapturedMediaReference) context.Context {
@@ -97,7 +203,10 @@ func ValidateImageReference(reference *CapturedMediaReference, artifactID string
 }
 
 func validateCapturedMediaReferenceIdentity(reference *CapturedMediaReference, artifactID string) error {
-	if reference == nil || artifactID == "" || reference.ArtifactID != artifactID || len(reference.Bytes) == 0 {
+	if reference == nil || artifactID == "" || reference.ArtifactID != artifactID || reference.JobBodyID != "" || len(reference.Bytes) == 0 {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+	}
+	if reference.SizeBytes != 0 && reference.SizeBytes != int64(len(reference.Bytes)) {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 	}
 	if len(reference.Bytes) > 32<<20 {
@@ -152,6 +261,24 @@ func ValidateGeminiImageReferenceRequest(spec *runtimev1.ImageGenerateScenarioSp
 	if spec == nil || len(spec.GetReferenceImages()) != 0 {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 	}
+	if reference != nil && reference.HasJobBody() {
+		const maxRaw = int64(GeminiImagePayloadMaxBytes / 4 * 3)
+		if err := validateCapturedMediaReferenceMetadata(reference, spec.GetReferenceImageArtifactId(), maxRaw); err != nil {
+			return err
+		}
+		if !isAllowedDecodedMediaImageMIME(reference.MIMEType) {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+		}
+		payload, err := geminiImageGeneratePayload(spec, []map[string]any{{"inlineData": map[string]any{"mimeType": reference.MIMEType, "data": ""}}})
+		if err != nil {
+			return err
+		}
+		overhead, err := json.Marshal(payload)
+		if err != nil || len(overhead)+base64.StdEncoding.EncodedLen(int(reference.SizeBytes)) > GeminiImagePayloadMaxBytes {
+			return grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+		}
+		return nil
+	}
 	if err := ValidateImageReference(reference, spec.GetReferenceImageArtifactId()); err != nil {
 		return err
 	}
@@ -162,7 +289,65 @@ func ValidateGeminiImageReferenceRequest(spec *runtimev1.ImageGenerateScenarioSp
 	return validateGeminiImagePayloadSize(payload)
 }
 
+func validateCloudImageReferenceMetadata(provider, model string, spec *runtimev1.ImageGenerateScenarioSpec, reference *CapturedMediaReference) error {
+	id := spec.GetReferenceImageArtifactId()
+	switch {
+	case provider == "volcengine" && capabilitydriver.IsSeedreamImageModel(model):
+		if err := validateCapturedMediaReferenceMetadata(reference, id, 30_000_000); err != nil {
+			return err
+		}
+		if !isAllowedRasterMIMEType(reference.MIMEType) {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+		}
+		return nil
+	case provider == "openrouter" && capabilitydriver.IsOpenRouterImageModel(model),
+		provider == "xai" && model == capabilitydriver.XAIImage2Model,
+		provider == "stability" && capabilitydriver.StabilityImageReferenceSupported(model),
+		provider == "luma" && capabilitydriver.IsLumaUniImageModel(model),
+		capabilitydriver.SupportsGPTImageOwnedInputs(provider, model),
+		provider == "flux" && capabilitydriver.IsFlux3ImageModel(model) && spec != nil && len(spec.GetReferenceImages()) == 0:
+		if err := validateCapturedMediaReferenceMetadata(reference, id, 32<<20); err != nil {
+			return err
+		}
+		if !isAllowedRasterMIMEType(reference.MIMEType) {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+		}
+		return nil
+	case provider == "kling" && capabilitydriver.IsKlingImageModel(model):
+		if err := validateCapturedMediaReferenceMetadata(reference, id, 10_000_000); err != nil {
+			return err
+		}
+		if reference.MIMEType != "image/png" && reference.MIMEType != "image/jpeg" {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+		}
+		return nil
+	case provider == "siliconflow" && model == capabilitydriver.SiliconFlowImageEditModel:
+		if err := validateCapturedMediaReferenceMetadata(reference, id, 32<<20); err != nil {
+			return err
+		}
+		if reference.MIMEType != "image/png" && reference.MIMEType != "image/jpeg" {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+		}
+		return nil
+	case provider == "ideogram" && model == capabilitydriver.Ideogram45Model:
+		if err := validateCapturedMediaReferenceMetadata(reference, id, 25_000_000); err != nil {
+			return err
+		}
+		if !isAllowedRasterMIMEType(reference.MIMEType) {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+		}
+		return nil
+	case provider == "gemini":
+		return ValidateGeminiImageReferenceRequest(spec, reference)
+	default:
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+	}
+}
+
 func ValidateCloudImageReferenceRequest(provider, model string, spec *runtimev1.ImageGenerateScenarioSpec, reference *CapturedMediaReference) error {
+	if reference != nil && reference.HasJobBody() {
+		return validateCloudImageReferenceMetadata(provider, model, spec, reference)
+	}
 	if provider == "volcengine" && capabilitydriver.IsSeedreamImageModel(model) {
 		if reference == nil || len(reference.Bytes) > 30_000_000 {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)

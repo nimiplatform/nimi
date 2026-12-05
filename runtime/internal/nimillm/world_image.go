@@ -59,8 +59,20 @@ func ValidateCloudWorldImageReference(provider string, spec *runtimev1.WorldGene
 func validateWorldImageReference(spec *runtimev1.WorldGenerateScenarioSpec, reference *CapturedMediaReference, maxBytes int) error {
 	image := spec.GetImagePrompt()
 	id := image.GetContent().GetArtifactId()
-	if image == nil || id == "" || reference == nil || reference.ArtifactID != id || len(reference.Bytes) == 0 ||
+	if image == nil || id == "" || reference == nil || reference.ArtifactID != id ||
 		(image.GetProjection() != runtimev1.WorldImageProjection_WORLD_IMAGE_PROJECTION_ORDINARY && image.GetProjection() != runtimev1.WorldImageProjection_WORLD_IMAGE_PROJECTION_EQUIRECTANGULAR_360) {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+	}
+	if reference.HasJobBody() {
+		if err := validateCapturedMediaReferenceMetadata(reference, id, int64(maxBytes)); err != nil {
+			return err
+		}
+		if !isAllowedRasterMIMEType(reference.MIMEType) {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+		}
+		return nil
+	}
+	if len(reference.Bytes) == 0 {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 	}
 	if len(reference.Bytes) > maxBytes {

@@ -471,7 +471,7 @@ func (s *Service) submitExternalMediaScenarioJob(
 
 	snapshot, created, persistErr := s.scenarioJobs.createOwnedAndBindCapturedInputsWithCustodyModeChecked(
 		job, cancel, localAppJobOwnerFromContext(ctx), idempotencyScope, nil, nil, assembly,
-		false, nil, localAppMusicSubmissionFromContext(ctx),
+		false, localAppMusicSubmissionFromContext(ctx),
 	)
 	if persistErr != nil {
 		cancel()

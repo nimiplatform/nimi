@@ -136,50 +136,45 @@ func TestDecisionResolvedAssemblyRoundTripsAndRejectsChangedCapture(t *testing.T
 	}
 }
 
-func decisionJobFixture(t *testing.T, host *fakeTextDecisionHost, timeoutMS int32) (*Service, *runtimev1.ScenarioJob, *runtimev1.TextDecideScenarioSpec) {
+func decisionImmediateFixture(t *testing.T, host *fakeTextDecisionHost, timeoutMS int32) (*Service, context.Context, *runtimev1.ExecuteScenarioRequest) {
 	t.Helper()
 	spec := decisionTestSpec()
-	assembly, _ := decisionTestAssembly(t, t.TempDir(), spec)
-	identity, err := projectResolvedAssemblyEffectiveInputIdentity(assembly)
-	if err != nil {
-		t.Fatal(err)
-	}
+	selected := decisionSelectedExecution(t.TempDir())
 	svc := newTestService(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: selected})
 	svc.SetLocalTextDecisionExecutionHost(host)
-	job := &runtimev1.ScenarioJob{
-		JobId: "decision-job", Head: &runtimev1.ScenarioRequestHead{AppId: "app", SubjectUserId: "user", TimeoutMs: timeoutMS},
-		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_DECIDE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_SYNC,
-		RouteDecision: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL, Status: runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_SUBMITTED,
-		ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED, TraceId: "decision-trace", EffectiveInputIdentity: identity,
+	ctx := withLocalScenarioTestIntent(scenarioJobUserContext("app", "user"), capabilitydriver.TextDecideContract)
+	req := &runtimev1.ExecuteScenarioRequest{
+		Head:          &runtimev1.ScenarioRequestHead{AppId: "app", SubjectUserId: "user", TimeoutMs: timeoutMS},
+		ScenarioType:  runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_DECIDE,
+		ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_SYNC,
+		Spec:          &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextDecide{TextDecide: spec}},
 	}
-	stored, created, err := svc.scenarioJobs.createOwnedAndBindAssemblyChecked(job, nil, nil, "", assembly)
-	if err != nil || !created {
-		t.Fatalf("create decision job: %v %v", created, err)
-	}
-	if !svc.scenarioJobs.startExecution(stored.GetJobId()) {
-		t.Fatal("decision job execution was not admitted")
-	}
-	return svc, stored, spec
+	return svc, ctx, req
 }
 
 func TestLocalDecisionJobPublishesOnlyValidatedCapturedResults(t *testing.T) {
 	host := &fakeTextDecisionHost{execute: func(_ context.Context, plan *capabilitydriver.TextDecisionInvocationPlan) (localexecution.TextDecisionResult, error) {
 		return localexecution.TextDecisionResult{Result: decisionTestResult(0.25, 0.75, 0.6), InputTokens: 12, ComputeMS: 3}, nil
 	}}
-	svc, job, _ := decisionJobFixture(t, host, 0)
-	result, usage, err := svc.runCapturedLocalDecisionJob(context.Background(), job)
+	svc, ctx, req := decisionImmediateFixture(t, host, 0)
+	resp, err := svc.ExecuteScenario(ctx, req)
 	if err != nil {
 		t.Fatal(err)
 	}
+	result := resp.GetOutput().GetTextDecision()
+	usage := resp.GetUsage()
 	if result.GetAnswers()[0].GetChoice().GetSelectedCandidateId() != "week" || usage.GetInputTokens() != 12 || usage.GetComputeMs() != 3 {
 		t.Fatalf("result=%v usage=%v", result, usage)
 	}
 	if len(host.plans) != 1 || host.plans[0].Request.GetQuestions()[1].GetId() != "news" {
-		t.Fatal("Host did not receive the rehydrated captured plan")
+		t.Fatal("Host did not receive the captured plan")
 	}
-	stored, _ := svc.scenarioJobs.get(job.GetJobId())
-	if stored.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || stored.GetUsage().GetInputTokens() != 12 {
-		t.Fatalf("job status=%s usage=%v", stored.GetStatus(), stored.GetUsage())
+	svc.scenarioJobs.mu.RLock()
+	jobCount := len(svc.scenarioJobs.jobs)
+	svc.scenarioJobs.mu.RUnlock()
+	if jobCount != 0 {
+		t.Fatalf("immediate local decision persisted jobs = %d, want 0", jobCount)
 	}
 }
 
@@ -202,14 +197,16 @@ func TestLocalDecisionJobFailsTypedWithoutPublishingSuccess(t *testing.T) {
 			host := &fakeTextDecisionHost{execute: func(context.Context, *capabilitydriver.TextDecisionInvocationPlan) (localexecution.TextDecisionResult, error) {
 				return test.result, test.err
 			}}
-			svc, job, _ := decisionJobFixture(t, host, 0)
-			_, _, err := svc.runCapturedLocalDecisionJob(context.Background(), job)
+			svc, ctx, req := decisionImmediateFixture(t, host, 0)
+			_, err := svc.ExecuteScenario(ctx, req)
 			if reason, _ := grpcerr.ExtractReasonCode(err); reason != test.reason || status.Code(err) != test.code {
 				t.Fatalf("reason=%s code=%s err=%v", reason, status.Code(err), err)
 			}
-			stored, _ := svc.scenarioJobs.get(job.GetJobId())
-			if stored.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED || stored.GetReasonCode() != test.reason {
-				t.Fatalf("job status=%s reason=%s", stored.GetStatus(), stored.GetReasonCode())
+			svc.scenarioJobs.mu.RLock()
+			jobCount := len(svc.scenarioJobs.jobs)
+			svc.scenarioJobs.mu.RUnlock()
+			if jobCount != 0 {
+				t.Fatalf("failed immediate local decision persisted jobs = %d, want 0", jobCount)
 			}
 		})
 	}
@@ -228,11 +225,11 @@ func TestLocalDecisionJobDiscardsResultCompletedAfterCancellation(t *testing.T) 
 		if deadline {
 			timeout = 200
 		}
-		svc, job, _ := decisionJobFixture(t, host, timeout)
-		ctx, cancel := context.WithCancel(context.Background())
+		svc, baseCtx, req := decisionImmediateFixture(t, host, timeout)
+		ctx, cancel := context.WithCancel(baseCtx)
 		done := make(chan error, 1)
 		go func() {
-			_, _, err := svc.runCapturedLocalDecisionJob(ctx, job)
+			_, err := svc.ExecuteScenario(ctx, req)
 			done <- err
 		}()
 		<-entered
@@ -246,16 +243,18 @@ func TestLocalDecisionJobDiscardsResultCompletedAfterCancellation(t *testing.T) 
 			t.Fatal("decision job did not observe cancellation")
 		}
 		cancel()
-		wantReason, wantStatus := runtimev1.ReasonCode_AI_LOCAL_EXECUTION_CANCELED, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED
+		wantReason := runtimev1.ReasonCode_AI_LOCAL_EXECUTION_CANCELED
 		if deadline {
-			wantReason, wantStatus = runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_TIMEOUT
+			wantReason = runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT
 		}
 		if reason, _ := grpcerr.ExtractReasonCode(err); reason != wantReason {
 			t.Fatalf("deadline=%v reason=%s err=%v", deadline, reason, err)
 		}
-		stored, _ := svc.scenarioJobs.get(job.GetJobId())
-		if stored.GetStatus() != wantStatus {
-			t.Fatalf("deadline=%v job status=%s", deadline, stored.GetStatus())
+		svc.scenarioJobs.mu.RLock()
+		jobCount := len(svc.scenarioJobs.jobs)
+		svc.scenarioJobs.mu.RUnlock()
+		if jobCount != 0 {
+			t.Fatalf("deadline=%v immediate local decision persisted jobs = %d, want 0", deadline, jobCount)
 		}
 	}
 }

@@ -51,12 +51,7 @@ func TestLocalRerankExecutesCapturedLoadout(t *testing.T) {
 	}
 	s.scenarioJobs.mu.RLock()
 	defer s.scenarioJobs.mu.RUnlock()
-	if len(s.scenarioJobs.jobs) != 1 {
-		t.Fatal("expected one captured reranking job")
-	}
-	for _, record := range s.scenarioJobs.jobs {
-		if record.resolvedAssembly == nil || record.resolvedAssembly.Request.Kind != "text.rerank" || record.job.Status != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
-			t.Fatal("local job did not retain its reranking assembly")
-		}
+	if len(s.scenarioJobs.jobs) != 0 {
+		t.Fatalf("immediate local rerank persisted %d jobs, want 0", len(s.scenarioJobs.jobs))
 	}
 }

@@ -122,14 +122,17 @@ func TestOpenAIImage26PublicMarkupCustody(t *testing.T) {
 	<-host.started
 	id := response.GetJob().GetJobId()
 	assembly, ok := f.service.scenarioJobs.cloudResolvedAssembly(id)
-	if !ok || assembly.ImageMarkupReference == nil || !bytes.Equal(assembly.ImageMarkupReference.Bytes, overlay) {
+	if !ok || assembly.ImageMarkupReference == nil {
 		t.Fatal("lost captured overlay")
+	}
+	if got := readCapturedJobBodyBytesForTest(t, f.service, id, assembly.ImageMarkupReference); !bytes.Equal(got, overlay) {
+		t.Fatal("captured overlay body custody mismatch")
 	}
 	retained, err := cloneCloudResolvedAssembly(assembly)
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained.ImageMarkupReference.Bytes[0] ^= 0xff
+	retained.ImageMarkupReference.SHA256 = "tampered"
 	if err := validateCloudResolvedAssembly(retained); err == nil {
 		t.Fatal("tampered overlay admitted")
 	}

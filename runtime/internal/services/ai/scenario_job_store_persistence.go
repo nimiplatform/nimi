@@ -86,6 +86,7 @@ type scenarioJobDiskRecord struct {
 	InputCleanup          *nimillm.InputCleanupResult    `json:"input_cleanup,omitempty"`
 	PikaUploads           []nimillm.PikaInputUpload      `json:"pika_input_uploads,omitempty"`
 	BodyArtifactIDs       []string                       `json:"body_artifact_ids,omitempty"`
+	InputBodyArtifactIDs  []string                       `json:"input_body_artifact_ids,omitempty"`
 	Payload               *embeddingPayload              `json:"embedding_payload,omitempty"`
 	Job                   json.RawMessage                `json:"job"`
 	ResolvedAssembly         json.RawMessage                `json:"resolved_assembly,omitempty"`
@@ -203,7 +204,8 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 			nativeResult:     item.NativeResult,
 			inputCleanup:     cloneInputCleanup(item.InputCleanup),
 			pikaUploads:      append([]nimillm.PikaInputUpload(nil), item.PikaUploads...),
-			bodyArtifactIDs:  item.BodyArtifactIDs,
+			bodyArtifactIDs:      item.BodyArtifactIDs,
+			inputBodyArtifactIDs: item.InputBodyArtifactIDs,
 			resultCandidate:  item.ResultCandidate,
 			localAppOwner:    item.Owner,
 			musicSubmission:  item.MusicSubmission,
@@ -301,6 +303,7 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 		loadedRecord.dispatchPossible = cloneScenarioDispatch(item.DispatchPossible)
 		loadedRecord.nativeResult = nimillm.CloneNativeTaskObservation(item.NativeResult)
 		loadedRecord.bodyArtifactIDs = append([]string(nil), item.BodyArtifactIDs...)
+		loadedRecord.inputBodyArtifactIDs = append([]string(nil), item.InputBodyArtifactIDs...)
 		loadedRecord.resultCandidate = cloneScenarioResultCandidate(item.ResultCandidate)
 		loadedRecord.payload = cloneEmbeddingPayload(item.Payload)
 		loadedRecord.job = cloneScenarioJob(&job)

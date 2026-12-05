@@ -49,7 +49,7 @@ func TestIdeogram45PublicMaskCustodyAndRestoration(t *testing.T) {
 	if !ok || assembly.ImageMaskReference == nil {
 		t.Fatal("mask not captured")
 	}
-	if !bytes.Equal(assembly.ImageMaskReference.Bytes, b.Bytes()) {
+	if got := readCapturedJobBodyBytesForTest(t, f.service, id, assembly.ImageMaskReference); !bytes.Equal(got, b.Bytes()) {
 		t.Fatal("canonical mask changed in custody")
 	}
 	for _, id := range []string{"source", "mask"} {
@@ -66,9 +66,9 @@ func TestIdeogram45PublicMaskCustodyAndRestoration(t *testing.T) {
 		t.Fatal("restoration reread inventory", err)
 	}
 	effective.release()
-	retained.ImageMaskReference.Bytes[0] ^= 0xff
+	retained.ImageMaskReference.SHA256 = "not-a-valid-sha256"
 	if err := validateCloudResolvedAssembly(retained); err == nil {
-		t.Fatal("tampered mask accepted")
+		t.Fatal("tampered mask metadata accepted")
 	}
 	closeOnce(host.release)
 	_ = waitForScenarioJobTerminalForLocalTextTest(t, f.service, id)

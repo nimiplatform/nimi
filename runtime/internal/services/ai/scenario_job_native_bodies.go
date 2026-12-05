@@ -144,11 +144,12 @@ func (s *Service) releaseScenarioBodyCandidates(jobID string) error {
 	s.scenarioJobs.mu.RLock()
 	r := s.scenarioJobs.jobs[jobID]
 	if r == nil || r.executionStarted || r.terminalUnpersisted || !isTerminalScenarioJobStatus(r.job.GetStatus()) ||
-		(r.nativeResult == nil && r.resultCandidate == nil && len(r.bodyArtifactIDs) == 0) {
+		(r.nativeResult == nil && r.resultCandidate == nil && len(r.bodyArtifactIDs) == 0 && len(r.inputBodyArtifactIDs) == 0) {
 		s.scenarioJobs.mu.RUnlock()
 		return nil
 	}
 	ids := append([]string(nil), r.bodyArtifactIDs...)
+	inputIDs := append([]string(nil), r.inputBodyArtifactIDs...)
 	published := map[string]bool{}
 	for _, artifact := range r.job.GetArtifacts() {
 		published[artifact.GetArtifactId()] = true
@@ -168,23 +169,31 @@ func (s *Service) releaseScenarioBodyCandidates(jobID string) error {
 			return err
 		}
 	}
+	for _, id := range inputIDs {
+		if err := store.DeleteJobBody(jobID, id); err != nil {
+			return err
+		}
+	}
 
 	s.scenarioJobs.mu.Lock()
 	defer s.scenarioJobs.mu.Unlock()
 	r = s.scenarioJobs.jobs[jobID]
-	if r == nil || r.executionStarted || (r.nativeResult == nil && r.resultCandidate == nil && len(r.bodyArtifactIDs) == 0) {
+	if r == nil || r.executionStarted || (r.nativeResult == nil && r.resultCandidate == nil && len(r.bodyArtifactIDs) == 0 && len(r.inputBodyArtifactIDs) == 0) {
 		return nil
 	}
 	previous := r.nativeResult
 	previousCandidate := r.resultCandidate
 	previousIDs := r.bodyArtifactIDs
+	previousInputIDs := r.inputBodyArtifactIDs
 	r.nativeResult = nil
 	r.resultCandidate = nil
 	r.bodyArtifactIDs = nil
+	r.inputBodyArtifactIDs = nil
 	if err := s.scenarioJobs.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: scenarioJobPersistMaintenance, JobID: jobID, Status: r.job.GetStatus()}); err != nil {
 		r.nativeResult = previous
 		r.resultCandidate = previousCandidate
 		r.bodyArtifactIDs = previousIDs
+		r.inputBodyArtifactIDs = previousInputIDs
 		return err
 	}
 	return nil
@@ -236,7 +245,7 @@ func (s *Service) ReconcileNativeBodyPublications() error {
 	s.scenarioJobs.mu.RLock()
 	var terminal []string
 	for id, r := range s.scenarioJobs.jobs {
-		if (r.nativeResult != nil || r.resultCandidate != nil || len(r.bodyArtifactIDs) > 0) && isTerminalScenarioJobStatus(r.job.GetStatus()) {
+		if (r.nativeResult != nil || r.resultCandidate != nil || len(r.bodyArtifactIDs) > 0 || len(r.inputBodyArtifactIDs) > 0) && isTerminalScenarioJobStatus(r.job.GetStatus()) {
 			terminal = append(terminal, id)
 		}
 	}

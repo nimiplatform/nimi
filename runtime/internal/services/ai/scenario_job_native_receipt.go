@@ -101,6 +101,9 @@ func validatePersistedNativeReceiptWithRegistry(registry *scenarioJobRouteRegist
 	if len(record.bodyArtifactIDs) > 0 && record.job.GetExecutionMode() != runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB {
 		return fmt.Errorf("Job body candidates require an ASYNC_JOB owner")
 	}
+	if err := validateScenarioJobInputBodyBindings(record); err != nil {
+		return err
+	}
 	adapter, ok := registry.lookup(record.job.GetRouteDecision())
 	if !ok {
 		return fmt.Errorf("persisted ScenarioJob route is invalid")

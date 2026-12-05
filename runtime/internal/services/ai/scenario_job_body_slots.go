@@ -9,8 +9,13 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 )
 
-func validateScenarioBodyIDs(ids []string) error {
-	if len(ids) > 16 {
+const (
+	maxScenarioBodySlots      = 16
+	maxScenarioInputBodySlots = 48
+)
+
+func validateScenarioBodyIDsWithLimit(ids []string, limit int) error {
+	if len(ids) > limit {
 		return fmt.Errorf("Job body set exceeds its admitted count")
 	}
 	seen := map[string]bool{}
@@ -21,6 +26,14 @@ func validateScenarioBodyIDs(ids []string) error {
 		seen[id] = true
 	}
 	return nil
+}
+
+func validateScenarioBodyIDs(ids []string) error {
+	return validateScenarioBodyIDsWithLimit(ids, maxScenarioBodySlots)
+}
+
+func validateScenarioInputBodyIDs(ids []string) error {
+	return validateScenarioBodyIDsWithLimit(ids, maxScenarioInputBodySlots)
 }
 
 func (s *Service) prepareScenarioBodySlots(ctx context.Context, jobID string, slots []runtimeartifact.JobBodySlot) error {

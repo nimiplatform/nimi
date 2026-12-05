@@ -42,8 +42,11 @@ func TestLumaUniImagePublicCaptureAndRestoration(t *testing.T) {
 	<-host.started
 	id := response.GetJob().GetJobId()
 	assembly, ok := f.service.scenarioJobs.cloudResolvedAssembly(id)
-	if !ok || assembly.ImageReference == nil || !bytes.Equal(assembly.ImageReference.Bytes, b.Bytes()) {
+	if !ok || assembly.ImageReference == nil {
 		t.Fatal("source not captured")
+	}
+	if got := readCapturedJobBodyBytesForTest(t, f.service, id, assembly.ImageReference); !bytes.Equal(got, b.Bytes()) {
+		t.Fatal("source body custody mismatch")
 	}
 	if err = validateCloudResolvedAssembly(assembly); err != nil {
 		t.Fatal(err)
@@ -52,7 +55,7 @@ func TestLumaUniImagePublicCaptureAndRestoration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	changed.ImageReference.Bytes[0] ^= 255
+	changed.ImageReference.SHA256 = "0000"
 	if err = validateCloudResolvedAssembly(changed); err == nil {
 		t.Fatal("altered capture restored")
 	}

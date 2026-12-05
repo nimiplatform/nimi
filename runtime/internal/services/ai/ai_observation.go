@@ -81,39 +81,69 @@ func (s *Service) scenarioObservationContext(ctx context.Context, jobID string) 
 	if !ok || job.GetHead() == nil {
 		return ctx
 	}
+	var localAsm *localResolvedAssembly
+	var cloudAsm *cloudResolvedAssembly
+	if assembly, ok := s.scenarioJobs.resolvedAssembly(jobID); ok {
+		localAsm = assembly
+	} else if assembly, ok := s.scenarioJobs.cloudResolvedAssembly(jobID); ok {
+		cloudAsm = assembly
+	}
+	return s.immediateObservationContext(
+		ctx,
+		jobID,
+		job.GetHead().GetSubjectUserId(),
+		job.GetHead().GetAppId(),
+		job.GetScenarioType(),
+		localAsm,
+		cloudAsm,
+	)
+}
+
+func (s *Service) immediateObservationContext(
+	ctx context.Context,
+	opID string,
+	accountID string,
+	appID string,
+	scenarioType runtimev1.ScenarioType,
+	localAsm *localResolvedAssembly,
+	cloudAsm *cloudResolvedAssembly,
+) context.Context {
+	if s == nil || s.aiObservation == nil {
+		return ctx
+	}
 	var models []*runtimev1.DesktopAIExecutionModel
 	var connectorRef string
 	route := runtimev1.DesktopAIExecutionRoute_DESKTOP_AI_EXECUTION_ROUTE_UNSPECIFIED
-	if assembly, ok := s.scenarioJobs.resolvedAssembly(jobID); ok {
+	if localAsm != nil {
 		route = runtimev1.DesktopAIExecutionRoute_DESKTOP_AI_EXECUTION_ROUTE_LOCAL
-		for _, axis := range assembly.ModelAxes {
+		for _, axis := range localAsm.ModelAxes {
 			if axis.ModelAssetID == "" {
 				continue
 			}
 			label := s.aiObservedModelName(ctx, axis.ModelAssetID)
 			models = append(models, &runtimev1.DesktopAIExecutionModel{ModelId: axis.ModelAssetID, DisplayName: label, Role: axis.RequirementRole.String()})
 		}
-	} else if assembly, ok := s.scenarioJobs.cloudResolvedAssembly(jobID); ok {
-		connectorRef = assembly.Connector.ConnectorID
+	} else if cloudAsm != nil {
+		connectorRef = cloudAsm.Connector.ConnectorID
 		target := &structpb.Struct{}
-		if protojson.Unmarshal(assembly.ProviderModelTarget, target) == nil {
+		if protojson.Unmarshal(cloudAsm.ProviderModelTarget, target) == nil {
 			provider := target.GetFields()["provider"].GetStringValue()
 			model := target.GetFields()["providerModelId"].GetStringValue()
 			if provider != "" && model != "" {
 				route = runtimev1.DesktopAIExecutionRoute_DESKTOP_AI_EXECUTION_ROUTE_CLOUD
 				models = []*runtimev1.DesktopAIExecutionModel{{ModelId: model, DisplayName: model, ProviderId: provider, Role: "primary"}}
-				if assembly.Connector.SVGAuthor != nil && assembly.RequestKind == cloudResolvedRequestMedia {
+				if cloudAsm.Connector.SVGAuthor != nil && cloudAsm.RequestKind == cloudResolvedRequestMedia {
 					request := &runtimev1.SubmitScenarioJobRequest{}
-					if protojson.Unmarshal(assembly.Request, request) == nil && request.GetSpec().GetImageGenerate().GetOutputFormat() == "svg" {
+					if protojson.Unmarshal(cloudAsm.Request, request) == nil && request.GetSpec().GetImageGenerate().GetOutputFormat() == "svg" {
 						models[0].Role = "image-render"
-						author := assembly.Connector.SVGAuthor.ProviderModelID
+						author := cloudAsm.Connector.SVGAuthor.ProviderModelID
 						models = append(models, &runtimev1.DesktopAIExecutionModel{ProviderId: provider, ModelId: author, DisplayName: author, Role: "svg-author"})
 					}
 				}
 			}
 		}
 	}
-	facts := s.aiObservationFacts(ctx, job.GetHead().GetSubjectUserId(), job.GetHead().GetAppId(), jobID, scenarioTargetCapability(job.GetScenarioType()), models, route)
+	facts := s.aiObservationFacts(ctx, accountID, appID, opID, scenarioTargetCapability(scenarioType), models, route)
 	facts.ConnectorRef = connectorRef
 	return aitelemetry.WithInvocation(ctx, s.aiObservation, facts)
 }
