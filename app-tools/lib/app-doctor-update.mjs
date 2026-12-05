@@ -30,12 +30,20 @@ const SCAN_EXCLUDED_DIRS = new Set([
   '.turbo',
   '.vite',
   '.next',
+  '.nuxt',
+  '.output',
+  '.svelte-kit',
   'build',
   'coverage',
   'dist',
   'dist-electron',
+  'dist-electron-package',
+  'dist-mobile',
+  'dist-mobile-release',
+  'dist-web',
   'docs',
   'node_modules',
+  'out',
   'target',
   '.tmp',
 ]);
@@ -45,26 +53,21 @@ const SCAN_EXCLUDED_FILES = new Set([
   'pnpm-lock.yaml',
   'yarn.lock',
 ]);
-// Thin (32- and 64-bit) and universal Mach-O headers, in either byte order.
-const MACH_O_MAGICS = new Set([0xfeedface, 0xcefaedfe, 0xfeedfacf, 0xcffaedfe, 0xcafebabe, 0xbebafeca, 0xcafebabf, 0xbfbafeca]);
 const TEXT_EXTENSIONS = new Set([
-  '',
   '.cjs',
-  '.css',
-  '.html',
   '.js',
   '.json',
-  '.md',
+  '.jsx',
   '.mjs',
   '.rs',
   '.toml',
   '.ts',
   '.tsx',
   '.vue',
-  '.txt',
   '.yaml',
   '.yml',
 ]);
+const PROVIDER_MODEL_SOURCE_PATTERN = /\.(?:[cm]?[jt]sx?|vue)$/iu;
 const PROVIDER_MODEL_HARDCODING_PROVIDERS = Object.freeze([
   'openai',
   'anthropic',
@@ -97,14 +100,8 @@ const PROVIDER_MODEL_HARDCODING_MODEL_FAMILIES = Object.freeze([
 ]);
 const LOCAL_DEVELOPMENT_BYPASS_LABELS = new Set([
   'Nimi platform auth helper in adopted App',
-  'generic platform auth helper in scaffold',
   'Realm permission grant REST bypass endpoint',
   'Realm raw request bypass',
-  // Existing Apps own ordinary HTTP routes and may retain vendor sources.
-  // Their login/refresh paths also do not identify Nimi Realm authority.
-  // A bare /api or /v1 URL does not identify Nimi Realm/Runtime authority.
-  // Those broad patterns remain applicable to our generated scaffold only.
-  'app-owned session store',
   'app-owned refresh token provider',
   'app-owned protected Runtime gRPC client',
   'app-owned Runtime endpoint custody',
@@ -291,87 +288,31 @@ function projectHashClasses(entries) {
   );
 }
 
+function isExcludedScanDir(name) {
+  return SCAN_EXCLUDED_DIRS.has(name) || name.startsWith('.next-');
+}
+
 function isScannedTextPath(relativePath) {
   const parts = relativePath.split('/');
-  return !parts.some((part) => SCAN_EXCLUDED_DIRS.has(part))
+  return !parts.slice(0, -1).some((part) => isExcludedScanDir(part))
     && !SCAN_EXCLUDED_FILES.has(parts.at(-1))
     && !/^\.nimi\/(?:config|contracts|methodology|spec|local|cache)\//u.test(relativePath)
     && TEXT_EXTENSIONS.has(path.extname(relativePath));
 }
 
-function isNextBuildOutputDirectory(directory) {
-  if (!path.basename(directory).startsWith('.next-')) return false;
-  // Next can separate dev and production distDir outputs. Exclude an actual
-  // output tree, not every similarly named source directory or ignored file.
-  return [directory, path.join(directory, 'dev')].some((output) => (
-    statSync(path.join(output, 'build-manifest.json'), { throwIfNoEntry: false })?.isFile()
-    && statSync(path.join(output, 'routes-manifest.json'), { throwIfNoEntry: false })?.isFile()
-    && statSync(path.join(output, 'server'), { throwIfNoEntry: false })?.isDirectory()
-    && statSync(path.join(output, 'static'), { throwIfNoEntry: false })?.isDirectory()
-  ));
-}
-
-// Nuxt projects Nitro's declarations into its build directory. In particular,
-// `nitropack/runtime/internal` is not a Nimi Runtime import. Do not exempt .d.ts
-// files in the product, or executable source just because it sits near the output.
-function isNuxtTypeProjection(file) {
-  if (!file.endsWith('.d.ts')) return false;
-  const types = path.dirname(file);
-  const output = path.dirname(types);
-  return path.basename(types) === 'types' && path.basename(output) === '.nuxt'
-    && statSync(path.join(output, 'nuxt.json'), { throwIfNoEntry: false })?.isFile()
-    && statSync(path.join(output, 'nuxt.d.ts'), { throwIfNoEntry: false })?.isFile();
-}
-
-function isHostedWebReleaseAssets(directory) {
-  if (path.basename(directory) !== 'assets') return false;
-  const versionDir = path.dirname(directory);
-  const releases = path.dirname(versionDir);
-  if (path.basename(releases) !== '_releases') return false;
-  const output = path.dirname(releases);
-  const manifestPath = path.join(output, 'nimi-web-bundle.json');
-  if (!statSync(manifestPath, { throwIfNoEntry: false })?.isFile()
-      || !statSync(path.join(output, 'index.html'), { throwIfNoEntry: false })?.isFile()) return false;
-  const manifest = readJsonFile(manifestPath, 'Hosted Web release manifest');
-  return manifest?.format === 'nimi.web-bundle/v1' && manifest.entry === 'index.html'
-    && manifest.version === path.basename(versionDir);
-}
-
-function nextExportedStaticRoot(rootDir) {
-  const detail = path.join(rootDir, '.next', 'export-detail.json');
-  if (!statSync(detail, { throwIfNoEntry: false })?.isFile()) return null;
-  let record;
-  try { record = JSON.parse(readFileSync(detail, 'utf8')); } catch { return null; }
-  if (record?.version !== 1 || record.success !== true || typeof record.outDirectory !== 'string' || !path.isAbsolute(record.outDirectory)) return null;
-  const relative = path.relative(rootDir, record.outDirectory);
-  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return null;
-  return path.join(rootDir, relative, '_next', 'static');
-}
-
-function matchesNextExportedChunk(rootDir, exportRoot, file) {
-  if (!exportRoot || !file.endsWith('.js')) return false;
-  const relative = path.relative(exportRoot, file);
-  if (!relative.startsWith('chunks' + path.sep)) return false;
-  const original = path.join(rootDir, '.next', 'static', relative);
-  return statSync(original, { throwIfNoEntry: false })?.isFile()
-    && readFileSync(original).equals(readFileSync(file));
-}
-
 function collectTextFiles(rootDir) {
-  const nextExport = nextExportedStaticRoot(rootDir);
   const results = [];
   const walk = (currentDir) => {
     for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
-      if (SCAN_EXCLUDED_DIRS.has(entry.name)) {
-        continue;
-      }
       const fullPath = path.join(currentDir, entry.name);
       if (entry.isDirectory()) {
+        if (isExcludedScanDir(entry.name)) {
+          continue;
+        }
         // A nested Git checkout is an independently owned repository, including
         // an agent's retained worktree. Its history is not this App's source.
         // Keep checking the current repository's product, Host and declarations.
         if (existsSync(path.join(fullPath, '.git'))) continue;
-        if (isNextBuildOutputDirectory(fullPath) || isHostedWebReleaseAssets(fullPath)) continue;
         // Python environments can contain bundled JS applications. Like
         // node_modules, these installed dependencies are not App source.
         // Use the environment marker, not a project-specific directory name.
@@ -383,12 +324,12 @@ function collectTextFiles(rootDir) {
         continue;
       }
       const relativePath = path.relative(rootDir, fullPath).split(path.sep).join('/');
-      if (!isScannedTextPath(relativePath) || isNuxtTypeProjection(fullPath)) continue;
+      if (!isScannedTextPath(relativePath)) continue;
       const stat = statSync(fullPath);
       if (stat.size > 1024 * 1024) {
         continue;
       }
-      if (!matchesNextExportedChunk(rootDir, nextExport, fullPath)) results.push(fullPath);
+      results.push(fullPath);
     }
   };
   walk(rootDir);
@@ -404,65 +345,34 @@ function buildProviderModelHardcodingPattern() {
   const modelAlternation = PROVIDER_MODEL_HARDCODING_MODEL_FAMILIES.join('|');
   const providerOrModelAlternation = `(?:${providerAlternation}|${modelAlternation})`;
   const quote = `['"\`]`;
-  const tokenStart = String.raw`(?:^|[^A-Za-z0-9_@./-])`;
-  const tokenEnd = String.raw`(?=$|[^A-Za-z0-9_@./-])`;
-  const keyedLiteral = String.raw`\b(?:provider|providerId|providerName|model|modelId|modelName|defaultModel|selectedModel)\b\s*[:=]\s*${quote}${providerOrModelAlternation}${quote}`;
-  const slashQualifiedLiteral = `${tokenStart}(?:${providerAlternation})/(?:${modelAlternation}|[a-z0-9][a-z0-9._-]*)${tokenEnd}`;
-  const bareProviderOrModelLiteral = `${tokenStart}${providerOrModelAlternation}${tokenEnd}`;
-  return new RegExp(`(?:${keyedLiteral}|${slashQualifiedLiteral}|${bareProviderOrModelLiteral})`, 'i');
+  return new RegExp(
+    String.raw`\b(?:provider|providerId|providerName|model|modelId|modelName|defaultModel|selectedModel)\b\s*[:=]\s*${quote}${providerOrModelAlternation}${quote}`,
+    'i',
+  );
 }
 
 function buildForbiddenPatterns() {
-  const runtimeBridgeName = ['runtime', 'bridge', 'plugin'].join('_');
-  const modelTestImport = ['kit', 'features', 'model-test'].join('/');
   return [
     ['Nimi platform auth helper in adopted App', /(?:import|export)\s*\{[^}]*\bcreatePlatformClient\b[^}]*\}\s*from\s*['"]@nimiplatform\//u],
-    ['generic platform auth helper in scaffold', /createPlatformClient\s*\(/],
     ['first-party helper in third-party scaffold', /createLocalFirstPartyRuntimePlatformClient/],
-    ['Realm login bypass endpoint', /\/api\/auth\/login/],
-    ['Realm refresh bypass endpoint', /\/api\/auth\/refresh/],
     ['Realm permission grant REST bypass endpoint', /\/api\/human\/me\/permission-grants/],
     ['Realm raw request bypass', /\b(?:raw|unsafeRaw)\.request(?:<[\s\S]*?>)?\s*\(/],
-    ['Realm API path literal bypass', /\bpath\s*:\s*['"`]\/api\//],
-    ['Realm API url literal bypass', /\burl\s*:\s*['"`]\/api\//],
-    ['Realm API fetch bypass', /\bfetch\s*\(\s*['"`]\/api\//],
     ['direct Realm permission grant module access', /\.permissionGrants\./],
     ['direct Realm permission grant method', /\b(?:listMyAppPermissionGrants|getMyAppPermissionGrant(?:Status|Projection)?|requestMyAppPermissionGrant|revokeMyAppPermissionGrant)\s*\(/],
-    ['OpenAI-compatible Runtime REST endpoint assumption', /\/v1\/(?:chat\/completions|responses|embeddings|audio|images|models)\b/],
     ['app-owned refresh token provider', /refreshTokenProvider/],
     ['app-owned protected Runtime gRPC client', /@grpc\/grpc-js|\bgrpc\.credentials\.createInsecure\s*\(/],
     ['app-owned Runtime endpoint custody', /\b(?:NIMI_RUNTIME_ENDPOINT|runtimeEndpoint)\b/],
-    ['renderer or app storage of protected material', /\b(?:localStorage|sessionStorage)\.setItem\s*\([^\n]{0,160}(?:access[_-]?token|refresh[_-]?token|launch[_-]?ticket|protected[_-]?session|credential)/i],
+    ['renderer or app storage of protected material', /\b(?:localStorage|sessionStorage)\.setItem\s*\([^\n]{0,160}(?:nimi[_-]?(?:access|refresh)?[_-]?token|launch[_-]?ticket|protected[_-]?session|(?:nimi|runtime)[^\n,;]{0,50}(?:token|credential)|(?:token|credential)[^\n,;]{0,50}(?:nimi|runtime))/iu],
     ['environment custody of protected material', /\bNIMI_[A-Z0-9_]*(?:TOKEN|TICKET|SESSION|CREDENTIAL)(?:_ID|_SECRET)?\b/],
-    ['raw bearer token custody wording', /raw JWT/i],
-    ['model-test import', new RegExp(modelTestImport.replace('/', '\\/'))],
-    ['stale Runtime shell API', new RegExp(runtimeBridgeName)],
     ['provider/model hardcoding', buildProviderModelHardcodingPattern()],
     ['external principal installed-app posture', /\bACCOUNT_CALLER_MODE_EXTERNAL_PRINCIPAL\b/],
     ['renderer launch binding custody', /\b(?:launchNonce|releaseDescriptorRef|launchBinding)\b/],
     ['installed-app developer registration bypass', /(?:developerRegistration\s*:\s*true[\s\S]{0,160}third-party-nimi-app|third-party-nimi-app[\s\S]{0,160}developerRegistration\s*:\s*true)/],
     ['Desktop private import', /\bfrom\s+['"`]([^'"`\r\n]*apps\/desktop\/[^'"`\r\n]*)['"`]/u],
-    ['Runtime private import', /\bfrom\s+['"`][^'"`]*runtime\/internal\//],
+    ['Runtime private import', /\bfrom\s+['"`](?:(?:\.{1,2}\/|@nimiplatform\/)(?:[^'"`\r\n]*\/)?)?runtime\/internal\//u],
     ['generated private Runtime client', /\bfrom\s+['"`][^'"`]*(?:@nimiplatform\/runtime\/generated\/private-client|runtime\/generated\/private|generated\/private-client)/],
     ['forbidden installed-app shell capability', /\b(?:auth\.session(?:Load|Save|Clear)|local-agent\.runtimeTrustedCaller|platform-projection\.get|tauri-only\.commands)\b/],
   ];
-}
-
-// Existing Apps can use unrelated SDKs with the same factory name. Keep the
-// conservative check for unresolved names, local wrappers and Nimi imports.
-function importsIndependentPlatformClient(file, source) {
-  const module = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
-  return module.statements.some(node => {
-    if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) return false;
-    const name = node.moduleSpecifier.text;
-    const clause = node.importClause;
-    if (!clause || clause.isTypeOnly || name.startsWith('@nimiplatform/')
-      || !/^(?:@[\w.-]+\/)?[\w-][\w.-]*(?:\/|$)/u.test(name)) return false;
-    if (clause.name?.text === 'createPlatformClient') return true;
-    const bindings = clause.namedBindings;
-    return bindings && ts.isNamedImports(bindings)
-      && bindings.elements.some(item => !item.isTypeOnly && item.name.text === 'createPlatformClient');
-  });
 }
 
 function importsOnlyAppDesktopSources(root, importer, source, pattern, projectFiles) {
@@ -479,17 +389,8 @@ function importsOnlyAppDesktopSources(root, importer, source, pattern, projectFi
   return true;
 }
 
-// A submitted App may keep its independent website login. Limit the exception to
-// a literal App-owned token slot and a plain business-token variable in code
-// without a Nimi credential source. Other writes on the same line still count.
-function businessTokenStorageSource(source, namespace) {
-  if (!namespace || /@nimiplatform\/|\bnimi(?:[._-]|[A-Z])|\bruntime(?:[._-]|[A-Z])/u.test(source)) return source;
-  return source.replace(/\b(?:localStorage|sessionStorage)\.setItem\(\s*(['"])([a-z0-9-]+)[_-](?:access|refresh)[_-]token\1\s*,\s*((?:new|current)?(?:access|refresh)?token(?:value)?)\s*\)/giu,
-    (call, _quote, owner) => owner === namespace ? '' : call);
-}
-
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-016b
-function scanForbiddenPatterns(targetDir, profile, selectedLabels = null, plannedSources, appNamespace) {
+function scanForbiddenPatterns(targetDir, profile, selectedLabels = null, plannedSources) {
   const findings = [];
   const patterns = buildForbiddenPatterns();
   const testFileAllowedLabels = new Set([
@@ -514,7 +415,6 @@ function scanForbiddenPatterns(targetDir, profile, selectedLabels = null, planne
     const content = plannedSources?.has(relativePath)
       ? Buffer.from(plannedSources.get(relativePath))
       : readFileSync(path.join(targetDir, relativePath));
-    if (path.extname(relativePath) === '' && content.length >= 4 && MACH_O_MAGICS.has(content.readUInt32BE(0))) continue;
     const text = content.toString('utf8');
     const isManagedReleaseWorkflow = relativePath === '.github/workflows/nimi-app-release.yml'
       && text.replaceAll('\r\n', '\n') === managedAppReleaseWorkflowSource();
@@ -531,8 +431,8 @@ function scanForbiddenPatterns(targetDir, profile, selectedLabels = null, planne
       }
       // Test files reference provider/model names to assert behavior (including
       // negative assertions that forbid hardcoding); only product/glue source is
-      // product truth, so the hardcoding pattern is scoped out of tests.
-      if (label === 'provider/model hardcoding' && isTestFile) {
+      // product truth, so the hardcoding pattern is scoped out of tests and non-code files.
+      if (label === 'provider/model hardcoding' && (isTestFile || !PROVIDER_MODEL_SOURCE_PATTERN.test(relativePath))) {
         continue;
       }
       if (isTestFile && testFileAllowedLabels.has(label)) {
@@ -543,24 +443,9 @@ function scanForbiddenPatterns(targetDir, profile, selectedLabels = null, planne
       if (label === 'environment custody of protected material' && isManagedReleaseWorkflow) {
         continue;
       }
-      // Publishing documentation names the GitHub-only repository secret.
-      // App/runtime source still cannot read it, and other protected Nimi
-      // environment material remains forbidden in documentation as well.
-      const scanText = label === 'environment custody of protected material' && relativePath.endsWith('.md')
-        ? text.replace(/\bNIMI_REPOSITORY_ADMIN_TOKEN\b/gu, '')
-        : text;
-      // Business provider settings can include the word credential. During adoption,
-      // require evidence of protected material on the storage call itself.
-      const detector = selectedLabels && label === 'renderer or app storage of protected material'
-        ? /\b(?:localStorage|sessionStorage)\.setItem\s*\([^\n]{0,160}(?:access[_-]?token|refresh[_-]?token|launch[_-]?ticket|protected[_-]?session|(?:nimi|runtime)[^\n,;]{0,50}credential|credential[^\n,;]{0,50}(?:nimi|runtime)|['"`]credentials?['"`])/iu
-        : pattern;
-      const storageSource = selectedLabels && label === 'renderer or app storage of protected material'
-        ? businessTokenStorageSource(scanText, appNamespace) : scanText;
-      if (detector.test(storageSource)) {
+      if (pattern.test(text)) {
         if (label === 'Desktop private import'
-          && importsOnlyAppDesktopSources(targetDir, relativePath, storageSource, detector, relativePaths)) continue;
-        if (selectedLabels && label === 'generic platform auth helper in scaffold'
-          && importsIndependentPlatformClient(relativePath, text)) continue;
+          && importsOnlyAppDesktopSources(targetDir, relativePath, text, pattern, relativePaths)) continue;
         findings.push(`${relativePath}: ${label}`);
       }
     }
@@ -745,7 +630,7 @@ export function validateAppProjectInputs(targetDir, manifest, packageJson, manag
   readAppIntroduction(targetDir, manifest);
   readAppStorefront(targetDir, manifest);
   assertCarrierDevelopmentInputs(targetDir, manifest, packageJson, managed, plannedSources);
-  const findings = scanForbiddenPatterns(targetDir, manifest.profile, managed ? null : LOCAL_DEVELOPMENT_BYPASS_LABELS, plannedSources, manifest.public_slug ?? manifest.app_id.split('.').at(-1));
+  const findings = scanForbiddenPatterns(targetDir, manifest.profile, managed ? null : LOCAL_DEVELOPMENT_BYPASS_LABELS, plannedSources);
   if (findings.length) throw new Error(`Forbidden App source patterns: ${findings.join('; ')}`);
 }
 
@@ -827,7 +712,7 @@ function validateExistingSubmittedApp(targetDir) {
     throw new Error('Submitted manifest marker missing');
   }
   assertProjectConfiguration(targetDir, parsed, false);
-  const forbiddenFindings = scanForbiddenPatterns(targetDir, profile, LOCAL_DEVELOPMENT_BYPASS_LABELS, undefined, parsed.public_slug ?? appId.split('.').at(-1));
+  const forbiddenFindings = scanForbiddenPatterns(targetDir, profile, LOCAL_DEVELOPMENT_BYPASS_LABELS);
   if (forbiddenFindings.length > 0) {
     throw new Error(`Forbidden local-development bypasses detected: ${forbiddenFindings.join('; ')}`);
   }

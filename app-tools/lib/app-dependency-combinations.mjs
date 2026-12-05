@@ -1,5 +1,5 @@
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-018c
-import { gt, intersects, minVersion, satisfies, subset, valid, validRange } from 'semver';
+import { gt, gte, intersects, lt, minVersion, satisfies, subset, valid, validRange } from 'semver';
 
 // The manifest names the tested candidate/default combination. Explicitly selected
 // development pairs use the same current Host, never an older template.
@@ -9,28 +9,31 @@ import { gt, intersects, minVersion, satisfies, subset, valid, validRange } from
 const SDK = '@nimiplatform/sdk';
 const KIT = '@nimiplatform/kit';
 
-export const ADDITIONAL_DEPENDENCY_COMBINATIONS = Object.freeze([
-  Object.freeze({ sdkVersion: '^0.24.0-rc.18', kitVersion: '^0.24.0-rc.30', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.24.0-rc.17', kitVersion: '^0.24.0-rc.30', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.24.0-rc.16', kitVersion: '^0.24.0-rc.28', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.24.0-rc.13', kitVersion: '^0.24.0-rc.22', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.24.0-rc.13', kitVersion: '^0.24.0-rc.21', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.24.0-rc.11', kitVersion: '^0.24.0-rc.18', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.24.0-rc.10', kitVersion: '^0.24.0-rc.16', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.24.0-rc.7', kitVersion: '^0.24.0-rc.11', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.24.0-rc.2', kitVersion: '^0.24.0-rc.1', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.22.2', kitVersion: '^0.22.1', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.22.1', kitVersion: '^0.22.1', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.22.1', kitVersion: '^0.22.0', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.22.0', kitVersion: '^0.22.0', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.21.0', kitVersion: '^0.21.0', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.21.0', kitVersion: '^0.20.0', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.21.0', kitVersion: '^0.19.0', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.21.0', kitVersion: '^0.18.1', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.21.0', kitVersion: '^0.18.0', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.20.0', kitVersion: '^0.17.0', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.18.1', kitVersion: '^0.15.3', source: 'existing' }),
-  Object.freeze({ sdkVersion: '^0.19.0', kitVersion: '^0.16.0', source: 'existing' }),
+export const DEPENDENCY_COMPATIBILITY_RULES = Object.freeze([
+  Object.freeze({
+    sdkRange: '^0.24.0-rc.2',
+    kitRange: '^0.24.0-rc.1',
+    sdkFloorsByKit: Object.freeze([
+      Object.freeze({ kitAtLeast: '0.24.0-rc.11', minSdk: '0.24.0-rc.7' }),
+      Object.freeze({ kitAtLeast: '0.24.0-rc.16', minSdk: '0.24.0-rc.10' }),
+      Object.freeze({ kitAtLeast: '0.24.0-rc.18', minSdk: '0.24.0-rc.11' }),
+      Object.freeze({ kitAtLeast: '0.24.0-rc.21', minSdk: '0.24.0-rc.13' }),
+      Object.freeze({ kitAtLeast: '0.24.0-rc.23', minSdk: '0.24.0-rc.14' }),
+      Object.freeze({ kitAtLeast: '0.24.0-rc.28', minSdk: '0.24.0-rc.16' }),
+      Object.freeze({ kitAtLeast: '0.24.0-rc.30', minSdk: '0.24.0-rc.17' }),
+    ]),
+  }),
+  Object.freeze({
+    sdkRange: '^0.22.0',
+    kitRange: '^0.22.0',
+    kitFloorsBySdk: Object.freeze([
+      Object.freeze({ sdkAtLeast: '0.22.2', minKit: '0.22.1' }),
+    ]),
+  }),
+  Object.freeze({ sdkRange: '^0.21.0', kitRange: '>=0.18.0 <0.22.0' }),
+  Object.freeze({ sdkRange: '^0.20.0', kitRange: '^0.17.0' }),
+  Object.freeze({ sdkRange: '^0.19.0', kitRange: '^0.16.0' }),
+  Object.freeze({ sdkRange: '^0.18.1', kitRange: '^0.15.3' }),
 ]);
 
 export function isLocalDependencySpec(value) {
@@ -78,18 +81,35 @@ export function matchesRecordedHostDependencies(npm, combination) {
     && selectionsOverlap(npm[KIT], combination.kitVersion);
 }
 
-// Some verified pairs share a minor line. Match each
-// declaration to its most specific admitted floor, then validate the pair.
-function matchingLine(spec, lines) {
+function isWithinRange(spec, domain) {
   const range = typeof spec === 'string' && validRange(spec);
-  if (!range || !minVersion(range)) return undefined;
+  if (!range || !minVersion(range)) return false;
   const pin = valid(range);
-  let best;
-  for (const line of new Set(lines)) {
-    const admitted = pin ? satisfies(pin, line) : subset(range, line);
-    if (admitted && (!best || gt(minVersion(line), minVersion(best)))) best = line;
+  return pin ? satisfies(pin, domain) : subset(range, domain);
+}
+
+function satisfiesRuleFloors(sdk, kit, rule, fallback) {
+  const sdkMin = minVersion(sdk);
+  const kitMin = minVersion(kit);
+  const sdkFloors = rule.sdkFloorsByKit ? [...rule.sdkFloorsByKit] : [];
+  if (
+    rule.sdkFloorsByKit
+    && isWithinRange(fallback.sdkVersion, rule.sdkRange)
+    && isWithinRange(fallback.kitVersion, rule.kitRange)
+  ) {
+    const fallbackSdkMin = minVersion(fallback.sdkVersion);
+    const fallbackKitMin = minVersion(fallback.kitVersion);
+    if (fallbackSdkMin && fallbackKitMin && !sdkFloors.some((floor) => floor.kitAtLeast === fallbackKitMin.version)) {
+      sdkFloors.push({ kitAtLeast: fallbackKitMin.version, minSdk: fallbackSdkMin.version });
+    }
   }
-  return best;
+  for (const { kitAtLeast, minSdk } of sdkFloors) {
+    if (gte(kitMin, kitAtLeast) && lt(sdkMin, minSdk)) return false;
+  }
+  for (const { sdkAtLeast, minKit } of rule.kitFloorsBySdk ?? []) {
+    if (gte(sdkMin, sdkAtLeast) && lt(kitMin, minKit)) return false;
+  }
+  return true;
 }
 
 export function resolveDependencyCombination(packageJson, versions) {
@@ -100,10 +120,18 @@ export function resolveDependencyCombination(packageJson, versions) {
   const sdk = declaredSdk === undefined || isLocalDependencySpec(declaredSdk) ? fallback.sdkVersion : declaredSdk;
   const kit = declaredKit === undefined || isLocalDependencySpec(declaredKit) ? fallback.kitVersion : declaredKit;
   if (sdk === fallback.sdkVersion && kit === fallback.kitVersion) return fallback;
-  const pairs = [fallback, ...ADDITIONAL_DEPENDENCY_COMBINATIONS];
-  const sdkLine = matchingLine(sdk, pairs.map(pair => pair.sdkVersion));
-  const kitLine = matchingLine(kit, pairs.map(pair => pair.kitVersion));
-  const selected = pairs.find(pair => pair.sdkVersion === sdkLine && pair.kitVersion === kitLine);
-  if (selected) return { ...selected, sdkVersion: sdk, kitVersion: kit };
+  const rule = DEPENDENCY_COMPATIBILITY_RULES.find(
+    (candidate) => isWithinRange(sdk, candidate.sdkRange) && isWithinRange(kit, candidate.kitRange),
+  );
+  if (rule) {
+    if (satisfiesRuleFloors(sdk, kit, rule, fallback)) {
+      const source = isWithinRange(sdk, fallback.sdkVersion) && isWithinRange(kit, fallback.kitVersion)
+        ? 'default'
+        : 'existing';
+      return { sdkVersion: sdk, kitVersion: kit, source };
+    }
+  } else if (isWithinRange(sdk, fallback.sdkVersion) && isWithinRange(kit, fallback.kitVersion)) {
+    return { sdkVersion: sdk, kitVersion: kit, source: 'default' };
+  }
   throw new Error(`Unsupported SDK/Kit combination: ${describe({ sdkVersion: sdk, kitVersion: kit })}. Select a verified pair explicitly before sync. Tool default: ${describe(fallback)}.`);
 }

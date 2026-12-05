@@ -83,3 +83,44 @@ test('equivalent or narrower selections keep the App declarations and the matchi
     assert.throws(() => resolveDependencyCombination(app(sdk, kit), versions), /Unsupported SDK\/Kit combination/);
   }
 });
+
+test('declarative compatibility rules admit unlisted compatible RC pairs while enforcing static and dynamic floors', () => {
+  const current = { sdkVersion: '^0.24.0-rc.20', kitVersion: '^0.24.0-rc.32' };
+  for (const [sdkVersion, kitVersion] of [
+    ['^0.24.0-rc.19', '^0.24.0-rc.31'],
+    ['0.24.0-rc.19', '0.24.0-rc.31'],
+    ['^0.24.0-rc.17', '^0.24.0-rc.30'],
+    ['^0.24.0-rc.18', '^0.24.0-rc.30'],
+    ['^0.24.0-rc.2', '^0.24.0-rc.1'],
+  ]) {
+    assert.deepEqual(resolveDependencyCombination(app(sdkVersion, kitVersion), current), {
+      sdkVersion, kitVersion, source: 'existing',
+    });
+  }
+  assert.deepEqual(resolveDependencyCombination(app('0.24.0-rc.20', '0.24.0-rc.32'), current), {
+    sdkVersion: '0.24.0-rc.20', kitVersion: '0.24.0-rc.32', source: 'default',
+  });
+  assert.deepEqual(resolveDependencyCombination(app('^0.24.0', '^0.24.0'), current), {
+    sdkVersion: '^0.24.0', kitVersion: '^0.24.0', source: 'default',
+  });
+  for (const [sdk, kit] of [
+    ['^0.24.0-rc.19', '^0.24.0-rc.32'],
+    ['0.24.0-rc.16', '0.24.0-rc.30'],
+    ['^0.24.0-rc.15', '^0.24.0-rc.28'],
+    ['^0.24.0-rc.1', '^0.24.0-rc.1'],
+    ['>=0.24.0-rc.19', '^0.24.0-rc.31'],
+    ['*', '^0.24.0-rc.31'],
+    ['', '^0.24.0-rc.31'],
+  ]) {
+    assert.throws(() => resolveDependencyCombination(app(sdk, kit), current), /Unsupported SDK\/Kit combination/);
+  }
+  const ga = { sdkVersion: '^0.24.0', kitVersion: '^0.24.0' };
+  assert.throws(() => resolveDependencyCombination(app('^0.24.0-rc.20', '^0.24.0'), ga), /Unsupported SDK\/Kit combination/);
+  const zeroTwentyTwo = { sdkVersion: '^0.22.0', kitVersion: '^0.22.0' };
+  assert.throws(() => resolveDependencyCombination(app('^0.22.2', '^0.22.0'), zeroTwentyTwo), /Unsupported SDK\/Kit combination/);
+  const future = { sdkVersion: '^0.25.0', kitVersion: '^0.25.0' };
+  assert.deepEqual(resolveDependencyCombination(app('0.25.0', '~0.25.0'), future), {
+    sdkVersion: '0.25.0', kitVersion: '~0.25.0', source: 'default',
+  });
+  assert.throws(() => resolveDependencyCombination(app('>=0.25.0', '^0.25.0'), future), /Unsupported SDK\/Kit combination/);
+});

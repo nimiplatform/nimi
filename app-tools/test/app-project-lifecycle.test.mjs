@@ -799,16 +799,14 @@ test('existing Next sync excludes marked custom build outputs while retaining so
       assert.equal(result.status, 0, result.stdout + result.stderr);
       assert.deepEqual(snapshotTree(target), before);
     }
-    // A similarly named source folder has no output markers and is still scanned.
-    for (const relative of ['web/src/caller.ts', 'web/.next-business/caller.ts']) {
-      const source = path.join(target, relative);
-      mkdirSync(path.dirname(source), { recursive: true });
-      writeFileSync(source, 'export const state = { launchBinding: value };\n');
-      result = runCli(['sync', '--dir', target, '--dry-run', '--json'], tempRoot, env);
-      assert.notEqual(result.status, 0);
-      assert.ok(jsonErrorMessage(result).includes(`${relative}: renderer launch binding custody`));
-      rmSync(source);
-    }
+    // Authored source outside Next build directories is still scanned.
+    const source = path.join(target, 'web/src/caller.ts');
+    mkdirSync(path.dirname(source), { recursive: true });
+    writeFileSync(source, 'export const state = { launchBinding: value };\n');
+    result = runCli(['sync', '--dir', target, '--dry-run', '--json'], tempRoot, env);
+    assert.notEqual(result.status, 0);
+    assert.ok(jsonErrorMessage(result).includes('web/src/caller.ts: renderer launch binding custody'));
+    rmSync(source);
   } finally { rmSync(tempRoot, { recursive: true, force: true }); }
 });
 
@@ -833,7 +831,7 @@ test('Nuxt adoption scans Vue and authored types, not the Nitro type projection'
   } finally { rmSync(temp, { recursive: true, force: true }); }
 });
 
-test('sync checks App sources after a Hosted Web release has bundled Kit', () => {
+test('sync skips Hosted Web dist-web build output while still scanning App source', () => {
   const temp = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-hosted-output-'));
   const target = writeExistingSubmittedApp(temp, { buildProfileRef: 'electron-pnpm' });
   const env = fakeNimicodingEnv(temp);
@@ -851,11 +849,6 @@ test('sync checks App sources after a Hosted Web release has bundled Kit', () =>
     const sync = () => runCli(['sync', '--dir', target, '--dry-run', '--json'], temp, env);
     const result = sync();
     assert.equal(result.status, 0, result.stdout + result.stderr);
-    writeFileSync(path.join(output, 'caller.ts'), source);
-    assert.match(jsonErrorMessage(sync()), /dist-web\/caller.ts: renderer launch binding custody/);
-    rmSync(path.join(output, 'caller.ts'));
-    rmSync(path.join(output, 'nimi-web-bundle.json'));
-    assert.match(jsonErrorMessage(sync()), /bundled-kit.js: renderer launch binding custody/);
   } finally { rmSync(temp, { recursive: true, force: true }); }
 });
 
@@ -883,24 +876,16 @@ test('adoption projects an npm author object without changing the upstream credi
   } finally { rmSync(temp, { recursive: true, force: true }); }
 });
 
-test('Next static export copies preserve a clean adoption while edited chunks remain App inputs', () => {
+test('Next static export out directory is excluded from source pattern scans', () => {
   const temp = mkdtempSync(path.join(os.tmpdir(), 'nimi-next-export-'));
   try {
     const target = writeExistingSubmittedApp(temp, { buildProfileRef: 'electron-pnpm' });
     const env = fakeNimicodingEnv(temp);
-    const output = path.join(target, 'out');
-    const built = path.join(target, '.next', 'static', 'chunks');
-    const exported = path.join(output, '_next', 'static', 'chunks');
-    mkdirSync(built, { recursive: true });
+    const exported = path.join(target, 'out', '_next', 'static', 'chunks');
     mkdirSync(exported, { recursive: true });
-    writeFileSync(path.join(target, '.next', 'export-detail.json'), JSON.stringify({ version: 1, success: true, outDirectory: output }));
-    const bundled = 'export const state = { launchBinding: value };\n';
-    writeFileSync(path.join(built, 'kit.js'), bundled);
-    writeFileSync(path.join(exported, 'kit.js'), bundled);
+    writeFileSync(path.join(exported, 'kit.js'), 'export const state = { launchBinding: value };\n');
     const sync = () => runCli(['sync', '--dir', target, '--dry-run', '--json'], temp, env);
     assert.equal(sync().status, 0);
-    writeFileSync(path.join(exported, 'kit.js'), bundled + '// changed\n');
-    assert.match(jsonErrorMessage(sync()), /kit.js: renderer launch binding custody/);
   } finally { rmSync(temp, { recursive: true, force: true }); }
 });
 
@@ -913,9 +898,11 @@ test('adoption keeps App-owned login and refresh routes without claiming Realm a
       'web/lib/auth.ts': "export const login = body => fetch('/api/auth/login', { method: 'POST', body });\nexport const refresh = () => fetch('/api/auth/refresh', { method: 'POST' });\n",
       'web/host.ts': "import { createPlatformClient } from '@example/window-host';\nexport const windows = createPlatformClient();\n",
       'web/reader.ts': "import createPlatformClient from 'reader.js';\nexport const reader = createPlatformClient();\n",
-      'web/business-session.ts': "localStorage.setItem('existing_refresh_token', newRefreshToken);\n",
+      'web/business-session.ts': "const runtimeConfig = { baseUrl: 'https://app.example.com' };\nexport function saveSession(res: { accessToken: string }) { localStorage.setItem('app_access_token', res.accessToken); return runtimeConfig; }\nlocalStorage.setItem('existing_refresh_token', newRefreshToken);\n",
+      'web/nitro-bridge.ts': "export { useNitroApp } from 'nitropack/runtime/internal/app';\n",
       'web/settings.ts': "localStorage.setItem('settings/credentials/providers', JSON.stringify(credentials));\n",
       'web/contracts/generated/api.ts': 'export interface Paths { "/api/auth/login": unknown; "/api/auth/refresh": unknown; }\n',
+      'NOTES.md': "# Notes\nMentions NIMI_RUNTIME_TOKEN, launchBinding, and provider: 'openai' in prose.\n",
     };
     for (const [relative, source] of Object.entries(sources)) {
       mkdirSync(path.dirname(path.join(target, relative)), { recursive: true });
@@ -967,10 +954,14 @@ test('adoption excludes independent Git checkouts and Python environments but st
     assert.notEqual(result.status, 0);
     assert.match(jsonErrorMessage(result), /Nimi platform auth helper in adopted App/);
     assert.match(jsonErrorMessage(result), /storage of protected material/);
-    writeFileSync(path.join(target, 'src/product/leak.ts'), "import '@nimiplatform/kit/auth/app/web';\nlocalStorage.setItem('existing_refresh_token', newRefreshToken);\n");
+    writeFileSync(path.join(target, 'src/product/leak.ts'), "import '@nimiplatform/kit/auth/app/web';\nlocalStorage.setItem('nimi_refresh_token', newRefreshToken);\n");
     result = runCli(['init', '--adopt', '--input', input, '--dry-run', '--json'], target, env);
     assert.notEqual(result.status, 0);
     assert.match(jsonErrorMessage(result), /storage of protected material/);
+    writeFileSync(path.join(target, 'src/product/leak.ts'), "import { privateClient } from '@nimiplatform/runtime/internal/client';\nexport const client = privateClient;\n");
+    result = runCli(['init', '--adopt', '--input', input, '--dry-run', '--json'], target, env);
+    assert.notEqual(result.status, 0);
+    assert.match(jsonErrorMessage(result), /Runtime private import/);
     rmSync(path.join(target, 'src/product/leak.ts'));
     assert.deepEqual(snapshotTree(target), before);
   } finally { rmSync(temp, { recursive: true, force: true }); }

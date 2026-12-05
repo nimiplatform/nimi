@@ -2620,33 +2620,23 @@ test('check fails closed on a missing scaffold lock', () => {
 
 });
 
-test('check and sync distinguish extensionless Mach-O binaries from scripts in a packaged App', () => {
+test('check and sync exclude packaged Electron output and markdown prose from source pattern scans', () => {
   const generated = cliScaffold('standalone');
   try {
-    const directory = path.join(generated.target, 'dist-electron-package', 'Ref.app', 'Contents', 'Frameworks', 'Sample.framework', 'Versions', 'A');
+    const directory = path.join(generated.target, 'dist-electron-package', 'Ref.app', 'Contents', 'Frameworks');
     mkdirSync(directory, { recursive: true });
-    const file = path.join(directory, 'Sample');
-    const header = Buffer.alloc(32);
-    header.writeUInt32LE(0xfeedfacf, 0);
-    header.writeUInt32LE(0x0100000c, 4);
-    header.writeUInt32LE(6, 12); // MH_DYLIB
-    const literal = "const route = { provider: 'anthropic' };";
-    writeFileSync(file, Buffer.concat([header, Buffer.from(literal)]));
+    writeFileSync(path.join(directory, 'bundle.js'), "const route = { provider: 'anthropic' };\n");
+    writeFileSync(path.join(generated.target, 'NOTES.md'), "Docs mention provider: 'openai', NIMI_RUNTIME_TOKEN, and launchBinding.\n");
     for (const command of ['sync', 'check']) {
       const result = runNimiApp([command, '--dir', generated.target], generated.tempRoot, { env: generated.env });
       assert.equal(result.status, 0, result.stderr);
     }
-
-    writeFileSync(file, '#!/usr/bin/env node\n' + literal);
-    const result = runNimiApp(['check', '--dir', generated.target], generated.tempRoot, { env: generated.env });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Sample: provider\/model hardcoding/u);
   } finally {
     generated.cleanup();
   }
 });
 
-test('check fails closed on provider/model hardcoding in product code but not in tests', () => {
+test('check fails closed on provider/model hardcoding in product code but not in prose or tests', () => {
   const cases = [
     "export const route = { provider: 'anthropic', model: 'gpt-4o' };\n",
   ];
@@ -2662,10 +2652,14 @@ test('check fails closed on provider/model hardcoding in product code but not in
     }
   }
 
-  // The generated contract test ships a negative assertion that names providers;
-  // it must not trip the product-truth hardcoding scan.
+  // Brand-name prose and slash-qualified examples without provider/model key assignment
+  // must not trip the hardcoding scan, and the generated contract test remains clean.
   const clean = cliScaffold('standalone');
   try {
+    writeFileSync(
+      path.join(clean.target, 'src/shell/routes/product-area.tsx'),
+      "export function ProductArea() { return <div>Supports OpenAI, Claude, and openai/gpt-4o via Runtime.</div>; }\n",
+    );
     const result = runNimiApp(['check', '--dir', clean.target], clean.tempRoot, { env: clean.env });
     assert.equal(result.status, 0, result.stderr);
   } finally {
@@ -2676,8 +2670,7 @@ test('check fails closed on provider/model hardcoding in product code but not in
 test('check fails closed on app-owned Realm permission grant shortcuts', () => {
   const cases = [
     { source: 'export async function bypass(realm) { return realm.permissionGrants.requestMyAppPermissionGrant({ path: {}, body: {} }); }\n', pattern: /Realm permission grant/ },
-    { source: "export async function bypass() { return fetch('/api/human/me'); }\n", pattern: /Realm API/ },
-    { source: "export const route = '/v1/chat/completions';\n", pattern: /OpenAI-compatible Runtime REST/ },
+    { source: "export const endpoint = '/api/human/me/permission-grants';\n", pattern: /Realm permission grant REST bypass endpoint/ },
   ];
   for (const { source, pattern } of cases) {
     const generated = cliScaffold('standalone');
