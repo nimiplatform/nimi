@@ -6,10 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"reflect"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -759,5 +762,254 @@ func TestFailedRefreshClearsDurableCustodyBeforeRestart(t *testing.T) {
 				t.Fatal("restart exposed an authenticated security context after failed refresh")
 			}
 		})
+	}
+}
+
+type refreshRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (fn refreshRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return fn(req)
+}
+
+func TestRefreshPreDispatchTransientDialAndDNSRetrySucceedsWithoutClearingCredentials(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+	}{
+		{
+			name: "dial_op_error",
+			err:  &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")},
+		},
+		{
+			name: "dns_lookup_error",
+			err:  &net.DNSError{Err: "no such host", Name: "realm.test", IsTemporary: true},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var attempts atomic.Int32
+			client := &http.Client{
+				Transport: refreshRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+					n := attempts.Add(1)
+					if n == 1 {
+						return nil, tc.err
+					}
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Header:     http.Header{"Content-Type": []string{"application/json"}},
+						Body:       io.NopCloser(strings.NewReader(`{"accessToken":"access-rotated","refreshToken":"refresh-rotated","tokenType":"Bearer","expiresIn":300}`)),
+						Request:    req,
+					}, nil
+				}),
+			}
+			current := testMaterial("acct-refresh", "access-old", "refresh-old")
+			custody := &refreshRestartProofCustody{material: current, has: true}
+			service := New(nil,
+				WithProductionActivation(),
+				WithCustody(custody),
+				WithCustodyPartition("pre-dispatch-retry-"+tc.name),
+				WithRefresher(newRealmTokenRefresher(resolveProductionConfig(ProductionConfig{
+					RealmBaseURL: "https://realm.test",
+					HTTPClient:   client,
+				}))),
+			)
+			stopAccountRefreshTimer(t, service)
+
+			result, err := service.refreshAccountSessionInternal(context.Background(), true)
+			if err != nil || !result.accepted || result.state != runtimev1.AccountSessionState_ACCOUNT_SESSION_STATE_AUTHENTICATED {
+				t.Fatalf("refresh after transient pre-dispatch error = (%+v, %v)", result, err)
+			}
+			if attempts.Load() != 2 {
+				t.Fatalf("attempts = %d, want 2", attempts.Load())
+			}
+			if custody.clearCalls != 0 || custody.material.RefreshToken != "refresh-rotated" || custody.material.OnlineCredentialsCleared {
+				t.Fatalf("custody unexpectedly cleared or unrotated: %+v", custody)
+			}
+		})
+	}
+}
+
+func TestRefreshPostDispatchErrorAfterWroteHeaderFieldOrHeadersDoesNotRetryAndRemainsAmbiguous(t *testing.T) {
+	cases := []struct {
+		name  string
+		stage func(*httptrace.ClientTrace)
+	}{
+		{
+			name: "wrote_header_field",
+			stage: func(trace *httptrace.ClientTrace) {
+				if trace != nil && trace.WroteHeaderField != nil {
+					trace.WroteHeaderField("Content-Type", []string{"application/json"})
+				}
+			},
+		},
+		{
+			name: "wrote_headers",
+			stage: func(trace *httptrace.ClientTrace) {
+				if trace != nil && trace.WroteHeaders != nil {
+					trace.WroteHeaders()
+				}
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var attempts atomic.Int32
+			client := &http.Client{
+				Transport: refreshRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+					attempts.Add(1)
+					tc.stage(httptrace.ContextClientTrace(req.Context()))
+					// Even if the returned error wraps a dial-like/network error, dispatched=true MUST stop retries.
+					return nil, &net.OpError{Op: "dial", Net: "tcp", Err: io.ErrUnexpectedEOF}
+				}),
+			}
+			current := testMaterial("acct-refresh", "access-old", "refresh-old")
+			custody := &refreshRestartProofCustody{material: current, has: true}
+			service := New(nil,
+				WithProductionActivation(),
+				WithCustody(custody),
+				WithCustodyPartition("post-dispatch-"+tc.name),
+				WithRefresher(newRealmTokenRefresher(resolveProductionConfig(ProductionConfig{
+					RealmBaseURL: "https://realm.test",
+					HTTPClient:   client,
+				}))),
+			)
+			stopAccountRefreshTimer(t, service)
+
+			result, err := service.refreshAccountSessionInternal(context.Background(), true)
+			if err != nil || result.accepted {
+				t.Fatalf("post-dispatch refresh = (%+v, %v), want ambiguous failure", result, err)
+			}
+			if attempts.Load() != 1 {
+				t.Fatalf("post-dispatch refresh attempts = %d, want 1", attempts.Load())
+			}
+			if result.accountReasonCode != runtimev1.AccountReasonCode_ACCOUNT_REASON_CODE_REFRESH_OUTCOME_AMBIGUOUS {
+				t.Fatalf("post-dispatch accountReasonCode = %s, want REFRESH_OUTCOME_AMBIGUOUS", result.accountReasonCode)
+			}
+			if !custody.material.OnlineCredentialsCleared {
+				t.Fatalf("post-dispatch ambiguous failure did not fence online credentials: %+v", custody.material)
+			}
+		})
+	}
+}
+
+func TestRefreshGateway502And503MakeSingleAttemptOnly(t *testing.T) {
+	for _, statusCode := range []int{http.StatusBadGateway, http.StatusServiceUnavailable} {
+		t.Run(fmt.Sprintf("http_%d", statusCode), func(t *testing.T) {
+			var attempts atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				attempts.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(statusCode)
+				_, _ = w.Write([]byte(`{"statusCode":503,"message":"unavailable","reasonCode":"AUTH_TOKEN_VERIFICATION_UNAVAILABLE","traceId":"t-gw"}`))
+			}))
+			defer server.Close()
+
+			refresher := newRealmTokenRefresher(resolveProductionConfig(ProductionConfig{
+				RealmBaseURL: server.URL,
+				HTTPClient:   server.Client(),
+			}))
+			_, err := refresher.Refresh(context.Background(), testMaterial("acct-refresh", "access-old", "refresh-old"))
+			if attempts.Load() != 1 {
+				t.Fatalf("http %d refresh attempts = %d, want 1", statusCode, attempts.Load())
+			}
+			if refreshFailureDispositionOf(err) != refreshFailureOutcomeAmbiguous {
+				t.Fatalf("http %d refresh disposition = %v, want OutcomeAmbiguous (err=%v)", statusCode, refreshFailureDispositionOf(err), err)
+			}
+		})
+	}
+}
+
+func TestRefreshDisableKeepAlivesAvoidsStaleIdleConnectionCredentialWipe(t *testing.T) {
+	var (
+		mu              sync.Mutex
+		conns           []net.Conn
+		healthRemote    string
+		refreshRemote   string
+		refreshCloseHdr bool
+	)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		healthRemote = r.RemoteAddr
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
+	mux.HandleFunc("/api/auth/refresh", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		refreshRemote = r.RemoteAddr
+		refreshCloseHdr = r.Close
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"accessToken":"access-fresh-conn","refreshToken":"refresh-fresh-conn","tokenType":"Bearer","expiresIn":300}`))
+	})
+	server := httptest.NewUnstartedServer(mux)
+	server.Config.ConnState = func(c net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			mu.Lock()
+			conns = append(conns, c)
+			mu.Unlock()
+		}
+	}
+	server.Start()
+	defer server.Close()
+
+	// Shared keep-alive transport mimicking production Realm HTTP client.
+	baseTransport := &http.Transport{
+		DisableKeepAlives: false,
+		MaxIdleConns:      4,
+	}
+	sharedClient := &http.Client{Transport: baseTransport}
+	defer baseTransport.CloseIdleConnections()
+
+	// Warm an idle keep-alive socket on sharedClient.
+	healthResp, err := sharedClient.Get(server.URL + "/api/health")
+	if err != nil {
+		t.Fatalf("warm keep-alive connection: %v", err)
+	}
+	_, _ = io.ReadAll(healthResp.Body)
+	_ = healthResp.Body.Close()
+
+	// Silently close the server side of all accepted connections so the pooled idle socket is dead.
+	mu.Lock()
+	for _, c := range conns {
+		_ = c.Close()
+	}
+	mu.Unlock()
+
+	current := testMaterial("acct-refresh", "access-old", "refresh-old")
+	custody := &refreshRestartProofCustody{material: current, has: true}
+	service := New(nil,
+		WithProductionActivation(),
+		WithCustody(custody),
+		WithCustodyPartition("disable-keep-alives"),
+		WithRefresher(newRealmTokenRefresher(resolveProductionConfig(ProductionConfig{
+			RealmBaseURL: server.URL,
+			HTTPClient:   sharedClient,
+		}))),
+	)
+	stopAccountRefreshTimer(t, service)
+
+	result, err := service.refreshAccountSessionInternal(context.Background(), true)
+	if err != nil || !result.accepted || result.state != runtimev1.AccountSessionState_ACCOUNT_SESSION_STATE_AUTHENTICATED {
+		t.Fatalf("refresh with dead idle keep-alive socket failed = (%+v, %v)", result, err)
+	}
+	if custody.material.RefreshToken != "refresh-fresh-conn" || custody.material.OnlineCredentialsCleared {
+		t.Fatalf("refresh wiped or failed to rotate credentials: %+v", custody.material)
+	}
+	mu.Lock()
+	gotHealthRemote := healthRemote
+	gotRefreshRemote := refreshRemote
+	gotRefreshClose := refreshCloseHdr
+	mu.Unlock()
+	if !gotRefreshClose {
+		t.Fatal("POST /api/auth/refresh did not disable keep-alives (expected Connection: close)")
+	}
+	if gotHealthRemote == "" || gotRefreshRemote == "" || gotHealthRemote == gotRefreshRemote {
+		t.Fatalf("POST /api/auth/refresh reused pooled socket: health=%q refresh=%q", gotHealthRemote, gotRefreshRemote)
+	}
+	if baseTransport.DisableKeepAlives {
+		t.Fatal("realmTokenRefresher mutated caller-owned http.Transport.DisableKeepAlives")
 	}
 }

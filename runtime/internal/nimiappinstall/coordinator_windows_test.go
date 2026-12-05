@@ -389,10 +389,18 @@ func TestInstalledLaunchChecksHostCurrentPolicyAndReservationWithoutScanningReso
 	if err := coordinator.WithInstalledLaunch(ctx, handle, bind); err != nil {
 		t.Fatalf("Registry head alone invalidated installed release: %v", err)
 	}
-	called = false
+	coordinator.policyRefreshWG.Wait()
+	coordinator.policyRefreshMu.Lock()
+	clear(coordinator.policyRefreshLastAt)
+	coordinator.policyRefreshMu.Unlock()
 	transport.blocked = true
 	transport.policyRevision = 1
 	transport.revision = strings.Repeat("d", 40)
+	if err := coordinator.WithInstalledLaunch(ctx, handle, bind); err != nil && !errors.Is(err, publicappregistry.ErrPolicyBlocked) {
+		t.Fatalf("local-first launch triggering background revocation refresh: %v", err)
+	}
+	coordinator.policyRefreshWG.Wait()
+	called = false
 	if err := coordinator.WithInstalledLaunch(ctx, handle, bind); !errors.Is(err, publicappregistry.ErrPolicyBlocked) || called {
 		t.Fatalf("policy bypass: %v", err)
 	}
@@ -471,9 +479,14 @@ func (registry pausedLaunchRegistry) RevalidateInstalled(ctx context.Context, se
 }
 
 func TestInstalledLaunchRechecksUninstallAfterSlowRegistryWithoutHoldingMutationLock(t *testing.T) {
-	coordinator, client, _, _ := newInstallFixture(t, false)
-	installed, err := coordinator.Install(t.Context(), resolveInstallFixture(t, client))
+	coordinator, client, kernel, _ := newInstallFixture(t, false)
+	selector := resolveInstallFixture(t, client)
+	installed, err := coordinator.Install(t.Context(), selector)
 	if err != nil {
+		t.Fatal(err)
+	}
+	// Remove the local approval row so launch performs synchronous online revalidation.
+	if err := kernel.PackageLifecycle().DeleteVerifiedPolicy(t.Context(), installed.Release.AppID, installed.Release.ReleaseRef, selector.DescriptorID(), selector.TargetID()); err != nil {
 		t.Fatal(err)
 	}
 	// Measure the coordination under test, not fixture creation and installation.

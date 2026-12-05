@@ -327,7 +327,6 @@ func (coordinator *Coordinator) clearVerifiedPolicyStateForRelease(appID, releas
 		return
 	}
 	coordinator.policyMu.Lock()
-	defer coordinator.policyMu.Unlock()
 	for key := range coordinator.policyDenyBarriers {
 		if key.appID == appID && key.releaseRef == releaseRef {
 			delete(coordinator.policyDenyBarriers, key)
@@ -338,6 +337,15 @@ func (coordinator *Coordinator) clearVerifiedPolicyStateForRelease(appID, releas
 			delete(coordinator.policyAllowedWatermarks, key)
 		}
 	}
+	coordinator.policyMu.Unlock()
+
+	coordinator.policyRefreshMu.Lock()
+	for key := range coordinator.policyRefreshLastAt {
+		if key.appID == appID && key.releaseRef == releaseRef {
+			delete(coordinator.policyRefreshLastAt, key)
+		}
+	}
+	coordinator.policyRefreshMu.Unlock()
 }
 
 func (coordinator *Coordinator) recordCommittedInitialAllowedPolicy(record localappkernel.VerifiedPolicyVerification) {
@@ -866,13 +874,187 @@ func (coordinator *Coordinator) recordVerifiedAllowed(
 }
 
 const (
-	// verifiedPolicyProbeMaxBudget bounds online Registry revalidation when the
-	// caller provides a deadline (e.g. the 15s local-app session rebind budget)
-	// so stalled networks still leave headroom for offline SQLite lookup and
-	// host/process verification.
-	verifiedPolicyProbeMaxBudget   = 10 * time.Second
-	verifiedPolicyProbeMinHeadroom = 2 * time.Second
+	// verifiedPolicyProbeMaxBudget bounds online Registry revalidation when local
+	// state requires synchronous verification (known deny, absent row, or missing
+	// prior approval) and the caller provides a deadline.
+	verifiedPolicyProbeMaxBudget    = 10 * time.Second
+	verifiedPolicyProbeMinHeadroom  = 2 * time.Second
+	verifiedPolicyBackgroundTimeout = 15 * time.Second
+	verifiedPolicyRefreshCooldown   = 60 * time.Second
+	verifiedPolicyMaxConcurrent     = 4
 )
+
+func (coordinator *Coordinator) stopBackgroundPolicyRefreshesLocked() context.CancelFunc {
+	coordinator.policyRefreshMu.Lock()
+	defer coordinator.policyRefreshMu.Unlock()
+	coordinator.policyRefreshStopped = true
+	cancel := coordinator.policyRefreshCancel
+	coordinator.policyRefreshCancel = nil
+	return cancel
+}
+
+func (coordinator *Coordinator) resumeBackgroundPolicyRefreshesLocked() {
+	coordinator.policyRefreshMu.Lock()
+	defer coordinator.policyRefreshMu.Unlock()
+	if coordinator.policyRefreshCancel != nil {
+		coordinator.policyRefreshCancel()
+	}
+	coordinator.policyRefreshCtx, coordinator.policyRefreshCancel = context.WithCancel(context.Background())
+	coordinator.policyRefreshStopped = false
+	clear(coordinator.policyRefreshLastAt)
+}
+
+func (coordinator *Coordinator) recordPolicyRefreshCompleted(key verifiedPolicyKey, now time.Time) {
+	if coordinator == nil {
+		return
+	}
+	coordinator.policyRefreshMu.Lock()
+	defer coordinator.policyRefreshMu.Unlock()
+	if coordinator.policyRefreshStopped {
+		return
+	}
+	if coordinator.policyRefreshLastAt == nil {
+		coordinator.policyRefreshLastAt = make(map[verifiedPolicyKey]time.Time)
+	}
+	coordinator.policyRefreshLastAt[key] = now.UTC()
+}
+
+func (coordinator *Coordinator) scheduleBackgroundPolicyRefresh(
+	key verifiedPolicyKey,
+	release localappkernel.CommittedRelease,
+	selector publicappregistry.ApprovedTargetSelector,
+	packageExpected nimiapppackage.Expected,
+	expectedOS, expectedArch string,
+) {
+	if coordinator == nil || coordinator.registry == nil || coordinator.lifecycle == nil {
+		return
+	}
+	now := coordinator.now()
+	coordinator.policyRefreshMu.Lock()
+	if coordinator.policyRefreshStopped || coordinator.policyRefreshCtx == nil || coordinator.policyRefreshCtx.Err() != nil {
+		coordinator.policyRefreshMu.Unlock()
+		return
+	}
+	if _, running := coordinator.policyRefreshInFlight[key]; running {
+		coordinator.policyRefreshMu.Unlock()
+		return
+	}
+	if len(coordinator.policyRefreshInFlight) >= verifiedPolicyMaxConcurrent {
+		coordinator.policyRefreshMu.Unlock()
+		return
+	}
+	if lastAt, ok := coordinator.policyRefreshLastAt[key]; ok {
+		if elapsed := now.Sub(lastAt); elapsed >= 0 && elapsed < verifiedPolicyRefreshCooldown {
+			coordinator.policyRefreshMu.Unlock()
+			return
+		}
+	}
+	if coordinator.policyRefreshInFlight == nil {
+		coordinator.policyRefreshInFlight = make(map[verifiedPolicyKey]uint64)
+	}
+	coordinator.policyRefreshSeq++
+	flightID := coordinator.policyRefreshSeq
+	coordinator.policyRefreshInFlight[key] = flightID
+	parentCtx := coordinator.policyRefreshCtx
+	coordinator.policyRefreshWG.Add(1)
+	coordinator.policyRefreshMu.Unlock()
+
+	go coordinator.runBackgroundPolicyRefresh(parentCtx, flightID, key, release, selector, packageExpected, expectedOS, expectedArch)
+}
+
+func (coordinator *Coordinator) runBackgroundPolicyRefresh(
+	parentCtx context.Context,
+	flightID uint64,
+	key verifiedPolicyKey,
+	release localappkernel.CommittedRelease,
+	selector publicappregistry.ApprovedTargetSelector,
+	packageExpected nimiapppackage.Expected,
+	expectedOS, expectedArch string,
+) {
+	defer func() {
+		coordinator.policyRefreshMu.Lock()
+		if currentID, ok := coordinator.policyRefreshInFlight[key]; ok && currentID == flightID {
+			delete(coordinator.policyRefreshInFlight, key)
+		}
+		if parentCtx.Err() == nil && !coordinator.policyRefreshStopped {
+			if coordinator.policyRefreshLastAt == nil {
+				coordinator.policyRefreshLastAt = make(map[verifiedPolicyKey]time.Time)
+			}
+			coordinator.policyRefreshLastAt[key] = coordinator.now()
+		}
+		coordinator.policyRefreshMu.Unlock()
+		coordinator.policyRefreshWG.Done()
+	}()
+
+	if parentCtx.Err() != nil {
+		return
+	}
+	refreshCtx, cancel := context.WithTimeout(parentCtx, verifiedPolicyBackgroundTimeout)
+	defer cancel()
+
+	observedSeq, observedAt := coordinator.BeginPolicyObservation()
+	resolved, err := coordinator.registry.RevalidateInstalled(refreshCtx, selector)
+	if parentCtx.Err() != nil {
+		return
+	}
+	if err == nil {
+		if resolved.AppID != release.AppID || resolved.Version != release.Version || resolved.Selector != selector ||
+			resolved.DescriptorID != selector.DescriptorID() || resolved.Target.TargetID != selector.TargetID() ||
+			!publicappregistry.TargetCompatibleWithPlatform(resolved.Target, expectedOS, expectedArch) ||
+			resolved.Target.OS != packageExpected.OS || resolved.Target.Arch != packageExpected.Arch ||
+			!reflect.DeepEqual(packageExpected, packageExpectation(resolved)) {
+			if coordinator.logger != nil {
+				coordinator.logger.Warn("background verified App policy refresh returned mismatched descriptor; keeping stored policy",
+					"app_id", key.appID,
+					"release_ref", key.releaseRef,
+				)
+			}
+			return
+		}
+		if blockErr := coordinator.recordVerifiedAllowed(refreshCtx, key, resolved.KillSwitch.Revision, resolved.RegistryRevision, observedSeq, observedAt); blockErr != nil && coordinator.logger != nil {
+			coordinator.logger.Info("background verified App policy allow superseded by newer deny",
+				"app_id", key.appID,
+				"release_ref", key.releaseRef,
+				"error", blockErr,
+			)
+		}
+		return
+	}
+	var blocked *publicappregistry.PolicyBlockedError
+	if errors.As(err, &blocked) {
+		coordinator.recordObservedPolicyDeny(
+			refreshCtx,
+			key,
+			localappkernel.VerifiedPolicyBlocked,
+			blocked.Reason,
+			blocked.Revision,
+			"",
+			observedSeq,
+			observedAt,
+		)
+		return
+	}
+	if errors.Is(err, publicappregistry.ErrCatalogAppNotFound) {
+		coordinator.recordObservedPolicyDeny(
+			refreshCtx,
+			key,
+			localappkernel.VerifiedPolicyRowAbsent,
+			"",
+			0,
+			"",
+			observedSeq,
+			observedAt,
+		)
+		return
+	}
+	if coordinator.logger != nil && !errors.Is(err, context.Canceled) {
+		coordinator.logger.Debug("background verified App policy refresh deferred",
+			"app_id", key.appID,
+			"release_ref", key.releaseRef,
+			"error", err,
+		)
+	}
+}
 
 func verifiedPolicyProbeBudget(remaining time.Duration) time.Duration {
 	if remaining <= 0 {
@@ -907,9 +1089,13 @@ func verifiedPolicyRevalidateProbeContext(ctx context.Context) (context.Context,
 
 // enforceVerifiedInstalledPolicy verifies official Registry policy for an exact
 // installed verified target and persists the official result across restarts.
-// When the Registry is unavailable, a stored approval for that exact target
-// remains usable without a time limit. An observed denial or missing approval
-// still blocks, and offline use never changes the stored verification.
+// When a valid prior approval exists locally with no deny barrier, launch is
+// admitted immediately without waiting on the network and a bounded,
+// deduplicated, cooldown-throttled asynchronous background revocation refresh
+// is scheduled on the Coordinator lifecycle. When local state is blocked,
+// row-absent, has a deny barrier, or lacks a prior approval, bounded online
+// official revalidation runs synchronously while hard-blocking offline on known
+// denies or missing approval.
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-040a
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-napp-040c
 func (coordinator *Coordinator) enforceVerifiedInstalledPolicy(
@@ -929,6 +1115,30 @@ func (coordinator *Coordinator) enforceVerifiedInstalledPolicy(
 		targetID:     selector.TargetID(),
 	}
 	coordinator.retryPendingDenyBarrier(ctx, key)
+	localDenyErr := coordinator.checkOfflineDenyBarrier(ctx, key)
+	if localDenyErr == nil {
+		record, recordErr := coordinator.lifecycle.GetVerifiedPolicy(ctx, release.AppID, release.ReleaseRef, selector.DescriptorID(), selector.TargetID())
+		if recordErr == nil {
+			switch record.Status {
+			case localappkernel.VerifiedPolicyAllowed:
+				coordinator.scheduleBackgroundPolicyRefresh(key, release, selector, packageExpected, expectedOS, expectedArch)
+				return true, nil
+			case localappkernel.VerifiedPolicyBlocked:
+				coordinator.hydratePersistedDenyBarrier(key, record)
+				localDenyErr = &publicappregistry.PolicyBlockedError{Reason: record.PolicyReason, Revision: record.PolicyRevision}
+			case localappkernel.VerifiedPolicyRowAbsent:
+				coordinator.hydratePersistedDenyBarrier(key, record)
+				localDenyErr = publicappregistry.ErrCatalogAppNotFound
+			default:
+				return false, ErrInstalledLaunch
+			}
+		} else if errors.Is(recordErr, context.Canceled) || errors.Is(recordErr, context.DeadlineExceeded) {
+			return false, recordErr
+		} else if !errors.Is(recordErr, localappkernel.ErrVerifiedPolicyNotFound) {
+			return false, errors.Join(ErrInstalledLaunch, recordErr)
+		}
+	}
+
 	observedSeq, observedAt := coordinator.BeginPolicyObservation()
 	probeCtx, probeCancel := verifiedPolicyRevalidateProbeContext(ctx)
 	resolved, err := coordinator.registry.RevalidateInstalled(probeCtx, selector)
@@ -947,6 +1157,7 @@ func (coordinator *Coordinator) enforceVerifiedInstalledPolicy(
 		if blockErr := coordinator.recordVerifiedAllowed(ctx, key, resolved.KillSwitch.Revision, resolved.RegistryRevision, observedSeq, observedAt); blockErr != nil {
 			return false, blockErr
 		}
+		coordinator.recordPolicyRefreshCompleted(key, coordinator.now())
 		return false, nil
 	}
 	var blocked *publicappregistry.PolicyBlockedError
@@ -986,28 +1197,13 @@ func (coordinator *Coordinator) enforceVerifiedInstalledPolicy(
 	if !errors.Is(err, publicappregistry.ErrRegistryUnavailable) {
 		return false, err
 	}
+	if localDenyErr != nil {
+		return false, localDenyErr
+	}
 	if barrierErr := coordinator.checkOfflineDenyBarrier(ctx, key); barrierErr != nil {
 		return false, barrierErr
 	}
-	record, recordErr := coordinator.lifecycle.GetVerifiedPolicy(ctx, release.AppID, release.ReleaseRef, selector.DescriptorID(), selector.TargetID())
-	if recordErr != nil {
-		if errors.Is(recordErr, context.Canceled) || errors.Is(recordErr, context.DeadlineExceeded) {
-			return false, recordErr
-		}
-		return false, err
-	}
-	switch record.Status {
-	case localappkernel.VerifiedPolicyBlocked:
-		coordinator.hydratePersistedDenyBarrier(key, record)
-		return false, &publicappregistry.PolicyBlockedError{Reason: record.PolicyReason, Revision: record.PolicyRevision}
-	case localappkernel.VerifiedPolicyRowAbsent:
-		coordinator.hydratePersistedDenyBarrier(key, record)
-		return false, publicappregistry.ErrCatalogAppNotFound
-	case localappkernel.VerifiedPolicyAllowed:
-		return true, nil
-	default:
-		return false, err
-	}
+	return false, err
 }
 
 func (coordinator *Coordinator) recordObservedPolicyBlock(

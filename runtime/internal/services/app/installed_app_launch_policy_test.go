@@ -1,5 +1,3 @@
-//go:build windows
-
 package app
 
 import (
@@ -20,8 +18,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -38,14 +34,14 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/nimiapppackage"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	"github.com/nimiplatform/nimi/runtime/internal/publicappregistry"
-	"golang.org/x/sys/windows"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	_ "modernc.org/sqlite"
 )
 
-type serviceOfflineGraceTransport struct {
+type serviceLaunchPolicyTransport struct {
 	mu              sync.Mutex
+	appID           string
 	revision        string
 	revSeq          uint64
 	documents       map[string][]byte
@@ -54,16 +50,17 @@ type serviceOfflineGraceTransport struct {
 	offline         bool
 	blocked         bool
 	killSwitchRev   uint64
+	infoRefsCalls   atomic.Int32
 	beforeRoundTrip func(request *http.Request) (*http.Response, error, bool)
 }
 
-func (tr *serviceOfflineGraceTransport) setOffline(offline bool) {
+func (tr *serviceLaunchPolicyTransport) setOffline(offline bool) {
 	tr.mu.Lock()
 	tr.offline = offline
 	tr.mu.Unlock()
 }
 
-func (tr *serviceOfflineGraceTransport) setBlocked(blocked bool) {
+func (tr *serviceLaunchPolicyTransport) setBlocked(blocked bool) {
 	tr.mu.Lock()
 	tr.blocked = blocked
 	tr.killSwitchRev++
@@ -72,7 +69,13 @@ func (tr *serviceOfflineGraceTransport) setBlocked(blocked bool) {
 	tr.mu.Unlock()
 }
 
-func (tr *serviceOfflineGraceTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+func (tr *serviceLaunchPolicyTransport) setBeforeRoundTrip(fn func(request *http.Request) (*http.Response, error, bool)) {
+	tr.mu.Lock()
+	tr.beforeRoundTrip = fn
+	tr.mu.Unlock()
+}
+
+func (tr *serviceLaunchPolicyTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	tr.mu.Lock()
 	hook := tr.beforeRoundTrip
 	tr.mu.Unlock()
@@ -89,7 +92,11 @@ func (tr *serviceOfflineGraceTransport) RoundTrip(request *http.Request) (*http.
 	documents := tr.documents
 	assetURL := tr.assetURL
 	asset := tr.asset
+	appID := tr.appID
 	tr.mu.Unlock()
+	if request.URL.String() == "https://github.com/nimiplatform/nimi-app-registry.git/info/refs?service=git-upload-pack" {
+		tr.infoRefsCalls.Add(1)
+	}
 	if offline {
 		return nil, errors.New("simulated registry unreachable")
 	}
@@ -116,7 +123,7 @@ func (tr *serviceOfflineGraceTransport) RoundTrip(request *http.Request) (*http.
 				return nil, err
 			}
 			apps := index["apps"].(map[string]any)
-			row := apps["publisher.grace-app"].(map[string]any)
+			row := apps[appID].(map[string]any)
 			var reason any
 			if blocked {
 				reason = "security-review-revoked"
@@ -138,7 +145,7 @@ func (tr *serviceOfflineGraceTransport) RoundTrip(request *http.Request) (*http.
 	return &http.Response{StatusCode: http.StatusNotFound, Header: make(http.Header), Body: io.NopCloser(bytes.NewReader(nil)), Request: request}, nil
 }
 
-func serviceGraceTestAppInfoJSON(t *testing.T, appID, version string) []byte {
+func servicePolicyTestAppInfoJSON(t *testing.T, appID, version string) []byte {
 	t.Helper()
 	icon := image.NewNRGBA(image.Rect(0, 0, 128, 128))
 	icon.Set(64, 64, color.NRGBA{R: 35, G: 165, B: 220, A: 255})
@@ -147,10 +154,10 @@ func serviceGraceTestAppInfoJSON(t *testing.T, appID, version string) []byte {
 		t.Fatal(err)
 	}
 	raw, err := json.Marshal(nimiapppackage.AppInfo{
-		Format: "nimi.app-info/v1", AppID: appID, Version: version, TargetID: "windows-x86_64",
-		DisplayName: "Grace App", Summary: "Offline grace test App.",
+		Format: "nimi.app-info/v1", AppID: appID, Version: version, TargetID: nimiapppackage.ManagedWebTargetID,
+		DisplayName: "Policy App", Summary: "Installed app launch policy test App.",
 		Icon:           nimiapppackage.AppInfoIcon{MediaType: "image/png", DataBase64: base64.StdEncoding.EncodeToString(iconBuf.Bytes())},
-		ReadmeMarkdown: "Grace test.", ReleaseNotesMarkdown: "Release " + version,
+		ReadmeMarkdown: "Launch policy test.", ReleaseNotesMarkdown: "Release " + version,
 		License:   nimiapppackage.AppInfoLicense{Identifier: "MIT", Text: "MIT\n"},
 		AppAccess: []string{"runtime.consume"}, CapabilityContractRefs: []string{}, RequiredStandardizedFeatureRefs: []string{},
 		StoragePolicy: nimiapppackage.AppInfoStoragePolicy{Kind: "nimi-mediated-default"},
@@ -161,57 +168,29 @@ func serviceGraceTestAppInfoJSON(t *testing.T, appID, version string) []byte {
 	return raw
 }
 
-func buildServiceGraceTestPackage(t *testing.T, appID, version string) []byte {
+func buildServicePolicyTestPackage(t *testing.T, appID, version string) []byte {
 	t.Helper()
-	windowsDir, err := windows.GetSystemWindowsDirectory()
-	if err != nil {
-		t.Fatal(err)
-	}
-	compiler := filepath.Join(windowsDir, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe")
-	if _, err := os.Stat(compiler); err != nil {
-		compiler = filepath.Join(windowsDir, "Microsoft.NET", "Framework", "v4.0.30319", "csc.exe")
-	}
-	root := t.TempDir()
-	exePath := filepath.Join(root, "grace-app.exe")
-	srcPath := filepath.Join(root, "Program.cs")
-	manifestPath := filepath.Join(root, "app.manifest")
-	if err := os.WriteFile(srcPath, []byte("internal static class Program { [System.STAThread] private static void Main() {} }\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(manifestPath, []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
-    <requestedExecutionLevel level="asInvoker" uiAccess="false" />
-  </requestedPrivileges></security></trustInfo>
-</assembly>
-`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if output, err := exec.Command(compiler, "/nologo", "/target:winexe", "/platform:x64", "/out:"+exePath, "/win32manifest:"+manifestPath, srcPath).CombinedOutput(); err != nil {
-		t.Fatalf("compile grace test PE: %v\n%s", err, output)
-	}
-	exeBytes, err := os.ReadFile(exePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	appInfoBytes := serviceGraceTestAppInfoJSON(t, appID, version)
-	manifestBytes, _ := json.Marshal(map[string]any{
+	appInfoBytes := servicePolicyTestAppInfoJSON(t, appID, version)
+	manifestBytes, err := json.Marshal(map[string]any{
 		"format": "nimi.app-package/v2", "app_id": appID, "version": version,
-		"target_id": "windows-x86_64", "os": "windows", "arch": "x86_64", "runtime_entry": "payload/grace-app.exe",
-		"native_trust":      map[string]any{"posture": "production-unsigned", "windows_authenticode": "unsigned", "certificate_subject": nil},
-		"execution_profile": map[string]any{"requested_execution_level": "asInvoker", "ui_access": false},
+		"target_id": nimiapppackage.ManagedWebTargetID, "os": "any", "arch": "any", "runtime_entry": nimiapppackage.ManagedWebRuntimeEntry,
+		"native_trust":      map[string]any{"posture": "nimi-managed-carrier", "certificate_subject": nil},
+		"execution_profile": map[string]any{"launch_mode": nimiapppackage.ManagedWebExecutionProfileRef},
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	type entry struct {
 		name string
 		data []byte
-		mode uint32
 	}
 	entries := []entry{
-		{"app-info.json", appInfoBytes, 0o644},
-		{"LICENSE", []byte("MIT\n"), 0o644},
-		{"manifest.json", manifestBytes, 0o644},
-		{"nimi.app.yaml", []byte("app_id: " + appID + "\nversion: " + version + "\ndisplay_name: Grace App\ncapability_contract_refs: []\nrequired_standardized_feature_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\n"), 0o644},
-		{"payload/grace-app.exe", exeBytes, 0o755},
+		{"LICENSE", []byte("MIT\n")},
+		{"app-info.json", appInfoBytes},
+		{"manifest.json", manifestBytes},
+		{"nimi.app.yaml", []byte("app_id: " + appID + "\nversion: " + version + "\ndisplay_name: Policy App\ncapability_contract_refs: []\nrequired_standardized_feature_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\n")},
+		{"payload/assets/app.js", []byte("console.log('policy-app');\n")},
+		{nimiapppackage.ManagedWebRuntimeEntry, []byte("<!doctype html><html><body>policy-app</body></html>")},
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].name < entries[j].name })
 	var out bytes.Buffer
@@ -222,7 +201,7 @@ func buildServiceGraceTestPackage(t *testing.T, appID, version string) []byte {
 			CreatorVersion: 0x0314, ReaderVersion: 20, CRC32: crc32.ChecksumIEEE(e.data),
 			CompressedSize: uint32(len(e.data)), UncompressedSize: uint32(len(e.data)),
 			CompressedSize64: uint64(len(e.data)), UncompressedSize64: uint64(len(e.data)),
-			ExternalAttrs: (0o100000 | e.mode) << 16,
+			ExternalAttrs: (0o100644) << 16,
 		}
 		w, err := zw.CreateRaw(h)
 		if err != nil {
@@ -238,7 +217,7 @@ func buildServiceGraceTestPackage(t *testing.T, appID, version string) []byte {
 	return out.Bytes()
 }
 
-func buildServiceGraceRegistryDocs(t *testing.T, appID, version string, pkgBytes []byte, assetName, assetURL, repo string) map[string][]byte {
+func buildServicePolicyRegistryDocs(t *testing.T, appID, version string, pkgBytes []byte, assetName, assetURL, repo string) map[string][]byte {
 	t.Helper()
 	mustJSON := func(v any) []byte {
 		b, err := json.Marshal(v)
@@ -254,9 +233,9 @@ func buildServiceGraceRegistryDocs(t *testing.T, appID, version string, pkgBytes
 	tag := "v" + version
 	sourceCommit := strings.Repeat("c", 40)
 
-	infoRaw := serviceGraceTestAppInfoJSON(t, appID, version)
+	infoRaw := servicePolicyTestAppInfoJSON(t, appID, version)
 	infoSHA := sha256.Sum256(infoRaw)
-	infoName := appID + "-" + version + "-windows-x86_64.app-info.json"
+	infoName := appID + "-" + version + "-" + publicappregistry.ManagedWebTargetID + ".app-info.json"
 
 	descriptor := map[string]any{
 		"schema_version":       1,
@@ -268,32 +247,32 @@ func buildServiceGraceRegistryDocs(t *testing.T, appID, version string, pkgBytes
 			"review":               map[string]any{"decision": "approved", "adjudicator_login": "maintainer", "adjudicator_actor_id": 42, "reason_code": "approved-review", "decided_at": "2026-09-04T00:00:00Z"},
 		},
 		"candidate": map[string]any{
-			"app_id": appID, "display_name": "Grace App", "version": version,
+			"app_id": appID, "display_name": "Policy App", "version": version,
 			"publisher":  map[string]any{"github_namespace": "publisher", "namespace_kind": "organization", "assurance": "pseudonymous", "verified_domain_ref": nil, "kyc_ref": nil},
 			"source":     map[string]any{"repository": repo, "license": map[string]any{"spdx_expression": "MIT", "files": []any{map[string]any{"path": "LICENSE", "sha256": strings.Repeat("1", 64)}}}},
-			"release":    map[string]any{"tag": tag, "tag_protection_ref": "https://api.github.com/repos/publisher/grace-app/rulesets/1", "commit_sha": sourceCommit, "release_id": 21, "release_url": repo + "/releases/tag/" + tag, "release_notes_url": repo + "/releases/tag/" + tag, "immutable": true, "prerelease": false},
+			"release":    map[string]any{"tag": tag, "tag_protection_ref": "https://api.github.com/repos/publisher/policy-app/rulesets/1", "commit_sha": sourceCommit, "release_id": 21, "release_url": repo + "/releases/tag/" + tag, "release_notes_url": repo + "/releases/tag/" + tag, "immutable": true, "prerelease": false},
 			"aggregate":  map[string]any{"asset_id": 100, "asset_name": "candidate.json", "asset_url": repo + "/releases/download/" + tag + "/candidate.json", "size": 10, "sha256": strings.Repeat("2", 64)},
-			"package":    map[string]any{"kind": "nimiapp", "runtime_kind": "native", "registration_mode": "app-managed", "sandbox_ref": "windows-current-user-v1"},
+			"package":    map[string]any{"kind": "nimiapp", "runtime_kind": "managed-web", "registration_mode": "app-managed", "sandbox_ref": publicappregistry.ManagedWebExecutionProfileRef},
 			"app_access": []string{"runtime.consume"}, "capability_contract_refs": []string{}, "required_standardized_feature_refs": []string{},
 			"storage_policy": map[string]any{"kind": "nimi-mediated-default", "os_storage_disclosure": nil},
 			"update_channel": "stable", "rollback_marker": "none",
 			"support": map[string]any{"diagnostics_bundle_fields": []string{}, "redaction_rules": []string{}, "issue_categories": []string{}, "escalation_url": repo + "/issues", "kill_switch_visibility": "visible", "recovery_instructions": "Reinstall."},
 			"targets": []any{map[string]any{
-				"target_id": "windows-x86_64", "os": "windows", "arch": "x86_64", "asset_id": 101,
+				"target_id": publicappregistry.ManagedWebTargetID, "os": "any", "arch": "any", "asset_id": 101,
 				"app_info":   map[string]any{"asset_id": 102, "asset_name": infoName, "asset_url": repo + "/releases/download/" + tag + "/" + infoName, "size": len(infoRaw), "sha256": hex.EncodeToString(infoSHA[:])},
 				"asset_name": assetName, "asset_url": assetURL, "size": len(pkgBytes), "sha256": pkgSHAHex,
-				"runtime_entry": "payload/grace-app.exe", "provenance_attestation_refs": []string{"https://api.github.com/repos/publisher/grace-app/attestations/sha256:" + pkgSHAHex},
-				"execution_profile_ref": "windows-user-mode-as-invoker-v1",
-				"native_trust":          map[string]any{"signing_subject": nil, "observed_subject": nil, "entitlements_ref": nil, "windows_code_signing": "unsigned", "macos_notarization": "not-applicable", "macos_developer_id_subject": nil},
+				"runtime_entry": publicappregistry.ManagedWebRuntimeEntry, "provenance_attestation_refs": []string{"https://api.github.com/repos/publisher/policy-app/attestations/sha256:" + pkgSHAHex},
+				"execution_profile_ref": publicappregistry.ManagedWebExecutionProfileRef,
+				"native_trust":          map[string]any{"signing_subject": nil, "observed_subject": nil, "entitlements_ref": nil, "windows_code_signing": "not-applicable", "macos_notarization": "not-applicable", "macos_developer_id_subject": nil},
 			}},
 		},
 	}
 	index := map[string]any{
 		"schema_version": 1,
 		"apps": map[string]any{appID: map[string]any{
-			"display_name": "Grace App", "visibility": "public", "admission_status": "approved",
+			"display_name": "Policy App", "visibility": "public", "admission_status": "approved",
 			"kill_switch":                       map[string]any{"active": false, "reason": nil, "revision": 0},
-			"latest_admitted_release_by_target": map[string]any{"windows-x86_64": map[string]any{"descriptor_id": descriptorID, "path": descriptorPath}},
+			"latest_admitted_release_by_target": map[string]any{publicappregistry.ManagedWebTargetID: map[string]any{"descriptor_id": descriptorID, "path": descriptorPath}},
 		}},
 	}
 	schema := func(id string) []byte {
@@ -308,17 +287,23 @@ func buildServiceGraceRegistryDocs(t *testing.T, appID, version string, pkgBytes
 	}
 }
 
-func TestInstalledAppPrepareAndBindOfflineApprovalAccountPermissionsAndKillSwitch(t *testing.T) {
-	ctx := context.Background()
-	appID := "publisher.grace-app"
-	version := "1.0.0"
-	repo := "https://github.com/publisher/grace-app"
-	assetName := appID + "-" + version + "-windows-x86_64.nimiapp"
-	assetURL := repo + "/releases/download/v" + version + "/" + assetName
-	pkgBytes := buildServiceGraceTestPackage(t, appID, version)
-	docs := buildServiceGraceRegistryDocs(t, appID, version, pkgBytes, assetName, assetURL, repo)
+func TestInstalledAppPrepareAndBindLocalApprovalAccountPermissionsAndKillSwitch(t *testing.T) {
+	_, expectedOS, expectedArch, platformErr := publicappregistry.CurrentPlatformTarget()
+	if platformErr != nil {
+		t.Skip("requires admitted desktop platform")
+	}
 
-	transport := &serviceOfflineGraceTransport{
+	ctx := context.Background()
+	appID := "publisher.policy-app"
+	version := "1.0.0"
+	repo := "https://github.com/publisher/policy-app"
+	assetName := appID + "-" + version + "-" + publicappregistry.ManagedWebTargetID + ".nimiapp"
+	assetURL := repo + "/releases/download/v" + version + "/" + assetName
+	pkgBytes := buildServicePolicyTestPackage(t, appID, version)
+	docs := buildServicePolicyRegistryDocs(t, appID, version, pkgBytes, assetName, assetURL, repo)
+
+	transport := &serviceLaunchPolicyTransport{
+		appID:     appID,
 		revision:  strings.Repeat("a", 40),
 		documents: docs,
 		assetURL:  assetURL,
@@ -326,6 +311,7 @@ func TestInstalledAppPrepareAndBindOfflineApprovalAccountPermissionsAndKillSwitc
 	}
 	prevTransport := http.DefaultTransport
 	http.DefaultTransport = transport
+	// Restore DefaultTransport AFTER coordinator closes (t.Cleanup runs LIFO).
 	t.Cleanup(func() { http.DefaultTransport = prevTransport })
 
 	var clockMu sync.Mutex
@@ -351,7 +337,7 @@ func TestInstalledAppPrepareAndBindOfflineApprovalAccountPermissionsAndKillSwitc
 		t.Fatal(err)
 	}
 	kernel, err := localappkernel.OpenSQLite(ctx, dbPath, identity, localappkernel.Options{
-		HostInstallID: "service-grace-host",
+		HostInstallID: "service-policy-host",
 		DataRoot:      dataRoot,
 		Now:           now,
 	})
@@ -366,13 +352,20 @@ func TestInstalledAppPrepareAndBindOfflineApprovalAccountPermissionsAndKillSwitc
 		t.Fatal(err)
 	}
 	coordinator.SetClock(now)
+	carrier := protectedlocal.ManagedWebCarrier{
+		ExecutablePath:   filepath.Join(dataRoot, "Product", "0.3.0", "NimiAppHost"),
+		ExecutableDigest: localAppSessionTestIdentifier(0x47),
+	}
+	coordinator.SetManagedWebCarrierResolver(protectedlocal.ManagedWebCarrierResolverFunc(func(context.Context) (protectedlocal.ManagedWebCarrier, error) {
+		return carrier, nil
+	}))
 	t.Cleanup(func() { _ = coordinator.Close() })
 
 	snapshot, err := registryClient.Load(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolved, err := snapshot.Resolve(ctx, appID, "windows-x86_64", "windows", "x86_64")
+	resolved, err := snapshot.Resolve(ctx, appID, publicappregistry.ManagedWebTargetID, expectedOS, expectedArch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,7 +423,7 @@ func TestInstalledAppPrepareAndBindOfflineApprovalAccountPermissionsAndKillSwitc
 		}, childLiveness, nil
 	}
 
-	// 1. The exact verified target still prepares and binds after 30 days offline.
+	// 1. The exact verified target prepares and binds locally after 30 days offline.
 	transport.setOffline(true)
 	advance(30 * 24 * time.Hour)
 	prepared, err := service.PrepareInstalledAppLaunch(desktopCtx, &runtimev1.PrepareInstalledAppLaunchRequest{
@@ -540,19 +533,67 @@ func TestInstalledAppPrepareAndBindOfflineApprovalAccountPermissionsAndKillSwitc
 		t.Fatal(err)
 	}
 
-	// 6. Reconnecting re-verifies the installed target before prepare and bind.
+	// 6. Stalled Registry (5s stall): Prepare + Bind BOTH complete in <50ms with valid local approval,
+	// and background revocation refresh is deduped to 1 call across Prepare + Bind.
 	transport.setOffline(false)
 	advance(time.Hour)
+	stallEntered := make(chan struct{}, 1)
+	releaseStall := make(chan struct{})
+	var stallCalls atomic.Int32
+	transport.setBeforeRoundTrip(func(request *http.Request) (*http.Response, error, bool) {
+		if request.URL.String() == "https://github.com/nimiplatform/nimi-app-registry.git/info/refs?service=git-upload-pack" {
+			stallCalls.Add(1)
+			select {
+			case stallEntered <- struct{}{}:
+			default:
+			}
+			select {
+			case <-releaseStall:
+			case <-time.After(5 * time.Second):
+			case <-request.Context().Done():
+				return nil, request.Context().Err(), true
+			}
+		}
+		return nil, nil, false
+	})
+
+	startLaunch := time.Now()
 	prepared, err = service.PrepareInstalledAppLaunch(desktopCtx, &runtimev1.PrepareInstalledAppLaunchRequest{LaunchSelector: []byte(handle)})
 	if err != nil {
-		t.Fatalf("online prepare after reconnect failed: %v", err)
+		t.Fatalf("local-first prepare under 5s stall failed: %v", err)
 	}
-	if _, err := service.BindLocalAppProcess(desktopCtx, &runtimev1.BindLocalAppProcessRequest{LaunchId: prepared.GetLaunchId(), ChildProcessId: 6005}); err != nil {
-		t.Fatalf("online bind after reconnect failed: %v", err)
+	bound, err = service.BindLocalAppProcess(desktopCtx, &runtimev1.BindLocalAppProcessRequest{LaunchId: prepared.GetLaunchId(), ChildProcessId: 6005})
+	if err != nil || bound.GetReasonCode() != runtimev1.ReasonCode_ACTION_EXECUTED {
+		t.Fatalf("local-first bind under 5s stall failed: resp=%+v err=%v", bound, err)
 	}
+	if elapsed := time.Since(startLaunch); elapsed >= 50*time.Millisecond {
+		t.Fatalf("Prepare+Bind blocked for %v under 5s Registry stall, want <50ms", elapsed)
+	}
+	select {
+	case <-stallEntered:
+	case <-time.After(time.Second):
+		t.Fatal("background policy refresh did not start during stalled Prepare+Bind")
+	}
+	close(releaseStall)
+	transport.setBeforeRoundTrip(nil)
 	_ = childLiveness.Close()
 	if _, err := service.EndInstalledAppRun(desktopCtx, &runtimev1.EndInstalledAppRunRequest{LaunchId: prepared.GetLaunchId()}); err != nil {
 		t.Fatal(err)
+	}
+	// Poll briefly until background refresh finishes and verify only 1 fetch was issued.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		rec, getErr := kernel.PackageLifecycle().GetVerifiedPolicy(ctx, installed.Release.AppID, installed.Release.ReleaseRef, resolved.Selector.DescriptorID(), resolved.Selector.TargetID())
+		if getErr == nil && rec.VerifiedAt.Equal(now()) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for background refresh to persist updated VerifiedAt (last rec=%+v err=%v)", rec, getErr)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := stallCalls.Load(); got != 1 {
+		t.Fatalf("background refresh calls across Prepare+Bind = %d, want 1", got)
 	}
 
 	// 7. Known kill-switch observed via live catalog fetch immediately blocks subsequent offline launch.
@@ -568,9 +609,8 @@ func TestInstalledAppPrepareAndBindOfflineApprovalAccountPermissionsAndKillSwitc
 		t.Fatalf("offline prepare after catalog-observed kill-switch = code:%s reason:%s err:%v", status.Code(err), reason, err)
 	}
 
-	// 8. Lift kill-switch with incremented revision, then verify concurrent catalog kill-switch
-	// beats an in-flight older PrepareInstalledAppLaunch allow AND deny persistence failures stay fail-closed
-	// for both PrepareInstalledAppLaunch and BindLocalAppProcess.
+	// 8. Lift kill-switch with incremented revision, then verify deny persistence failures
+	// stay fail-closed for both PrepareInstalledAppLaunch and BindLocalAppProcess.
 	transport.setOffline(false)
 	transport.setBlocked(false)
 	advance(time.Hour)
@@ -582,102 +622,34 @@ func TestInstalledAppPrepareAndBindOfflineApprovalAccountPermissionsAndKillSwitc
 		t.Fatal(err)
 	}
 
-	// Capture current allowed revision for Request A, pause Request A while Request B (catalog fetch) observes kill-switch.
-	transport.mu.Lock()
-	oldRev := transport.revision
-	oldKillSwitchRev := transport.killSwitchRev
-	transport.mu.Unlock()
-	enteredOldLaunch := make(chan struct{})
-	releaseOldLaunch := make(chan struct{})
-	var gateUsed atomic.Bool
-	transport.mu.Lock()
-	transport.beforeRoundTrip = func(request *http.Request) (*http.Response, error, bool) {
-		if request.URL.String() == "https://github.com/nimiplatform/nimi-app-registry.git/info/refs?service=git-upload-pack" {
-			if gateUsed.CompareAndSwap(false, true) {
-				close(enteredOldLaunch)
-				<-releaseOldLaunch
-				ref := oldRev + " refs/heads/main\x00object-format=sha1\n"
-				adv := fmt.Sprintf("001e# service=git-upload-pack\n0000%04x%s0000", len(ref)+4, ref)
-				resp := &http.Response{
-					StatusCode: http.StatusOK, Status: http.StatusText(http.StatusOK), Header: make(http.Header),
-					Body: io.NopCloser(strings.NewReader(adv)), ContentLength: int64(len(adv)), Request: request,
-				}
-				resp.Header.Set("Content-Type", "application/x-git-upload-pack-advertisement")
-				return resp, nil, true
-			}
-		}
-		if request.URL.Host == "raw.githubusercontent.com" && strings.HasPrefix(request.URL.Path, "/nimiplatform/nimi-app-registry/"+oldRev+"/") {
-			path := strings.TrimPrefix(request.URL.Path, "/nimiplatform/nimi-app-registry/"+oldRev+"/")
-			if raw, ok := docs[path]; ok {
-				if path == "index.json" {
-					var index map[string]any
-					_ = json.Unmarshal(raw, &index)
-					apps := index["apps"].(map[string]any)
-					row := apps[appID].(map[string]any)
-					row["kill_switch"] = map[string]any{"active": false, "reason": nil, "revision": oldKillSwitchRev}
-					raw, _ = json.Marshal(index)
-				}
-				return &http.Response{
-					StatusCode: http.StatusOK, Status: http.StatusText(http.StatusOK), Header: make(http.Header),
-					Body: io.NopCloser(bytes.NewReader(raw)), ContentLength: int64(len(raw)), Request: request,
-				}, nil, true
-			}
-		}
-		return nil, nil, false
-	}
-	transport.mu.Unlock()
-
-	launchErrCh := make(chan error, 1)
-	go func() {
-		_, launchErr := service.PrepareInstalledAppLaunch(desktopCtx, &runtimev1.PrepareInstalledAppLaunchRequest{LaunchSelector: []byte(handle)})
-		launchErrCh <- launchErr
-	}()
-	<-enteredOldLaunch
-
-	// Inject SQLite write+delete failure so catalog-observed kill-switch fails to persist on disk,
-	// leaving the prior approval in SQLite.
 	rawDB, err := sql.Open("sqlite", dbPath+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = rawDB.Close() }()
 	if _, err := rawDB.ExecContext(ctx, `CREATE TRIGGER test_fail_policy_update BEFORE UPDATE ON verified_app_policy_verification BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
-		_ = rawDB.Close()
 		t.Fatal(err)
 	}
 	if _, err := rawDB.ExecContext(ctx, `CREATE TRIGGER test_fail_policy_delete BEFORE DELETE ON verified_app_policy_verification BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
-		_ = rawDB.Close()
 		t.Fatal(err)
 	}
 
 	transport.setBlocked(true)
 	if _, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{ForceRefresh: true}); err != nil {
-		_ = rawDB.Close()
 		t.Fatalf("catalog refresh with kill-switch failed: %v", err)
-	}
-	close(releaseOldLaunch)
-	errA := <-launchErrCh
-	reason, _ = grpcerr.ExtractReasonCode(errA)
-	if status.Code(errA) != codes.FailedPrecondition || reason != runtimev1.ReasonCode_APP_PACKAGE_POLICY_BLOCKED {
-		_ = rawDB.Close()
-		t.Fatalf("late in-flight PrepareInstalledAppLaunch after catalog kill-switch = code:%s reason:%s err:%v", status.Code(errA), reason, errA)
 	}
 
 	// Going offline while SQLite STILL holds the stale allow MUST still block PrepareInstalledAppLaunch.
-	transport.mu.Lock()
-	transport.beforeRoundTrip = nil
-	transport.mu.Unlock()
 	transport.setOffline(true)
 	advance(time.Minute)
 	_, err = service.PrepareInstalledAppLaunch(desktopCtx, &runtimev1.PrepareInstalledAppLaunchRequest{LaunchSelector: []byte(handle)})
 	reason, _ = grpcerr.ExtractReasonCode(err)
 	if status.Code(err) != codes.FailedPrecondition || reason != runtimev1.ReasonCode_APP_PACKAGE_POLICY_BLOCKED {
-		_ = rawDB.Close()
 		t.Fatalf("offline prepare after failed catalog deny persistence = code:%s reason:%s err:%v", status.Code(err), reason, err)
 	}
 
-	// Drop triggers so SQLite recovers, then verify lift -> prepare -> catalog deny (with DB write failure) -> offline bind blocked!
+	// Drop triggers so SQLite recovers, lift -> prepare -> catalog deny (with DB write failure) -> offline bind blocked.
 	if _, err := rawDB.ExecContext(ctx, `DROP TRIGGER test_fail_policy_update; DROP TRIGGER test_fail_policy_delete;`); err != nil {
-		_ = rawDB.Close()
 		t.Fatal(err)
 	}
 	transport.setOffline(false)
@@ -685,16 +657,13 @@ func TestInstalledAppPrepareAndBindOfflineApprovalAccountPermissionsAndKillSwitc
 	advance(time.Minute)
 	prepared, err = service.PrepareInstalledAppLaunch(desktopCtx, &runtimev1.PrepareInstalledAppLaunchRequest{LaunchSelector: []byte(handle)})
 	if err != nil {
-		_ = rawDB.Close()
 		t.Fatalf("prepare before bind deny test failed: %v", err)
 	}
 	if _, err := rawDB.ExecContext(ctx, `CREATE TRIGGER test_fail_policy_update BEFORE UPDATE ON verified_app_policy_verification BEGIN SELECT RAISE(ABORT, 'disk full'); END; CREATE TRIGGER test_fail_policy_delete BEFORE DELETE ON verified_app_policy_verification BEGIN SELECT RAISE(ABORT, 'disk full'); END;`); err != nil {
-		_ = rawDB.Close()
 		t.Fatal(err)
 	}
 	transport.setBlocked(true)
 	if _, err := service.ListApprovedAppCatalogTargets(ctx, &runtimev1.ListApprovedAppCatalogTargetsRequest{ForceRefresh: true}); err != nil {
-		_ = rawDB.Close()
 		t.Fatalf("catalog refresh before bind failed: %v", err)
 	}
 	transport.setOffline(true)
@@ -703,76 +672,27 @@ func TestInstalledAppPrepareAndBindOfflineApprovalAccountPermissionsAndKillSwitc
 	})
 	reason, _ = grpcerr.ExtractReasonCode(err)
 	if status.Code(err) != codes.FailedPrecondition || reason != runtimev1.ReasonCode_APP_PACKAGE_POLICY_BLOCKED {
-		_ = rawDB.Close()
 		t.Fatalf("offline bind after failed deny persistence = code:%s reason:%s err:%v", status.Code(err), reason, err)
 	}
 	_, _ = rawDB.ExecContext(ctx, `DROP TRIGGER test_fail_policy_update; DROP TRIGGER test_fail_policy_delete;`)
-	_ = rawDB.Close()
 	if _, err := service.EndInstalledAppRun(desktopCtx, &runtimev1.EndInstalledAppRunRequest{LaunchId: prepared.GetLaunchId()}); err != nil {
 		t.Fatal(err)
 	}
 
-	// 9. Stalled Registry under a short caller deadline can use the stored approval
-	// before exhausting the parent deadline, while explicit parent cancellation still fails closed.
+	// 9. Explicit parent cancellation during synchronous online revalidation (when local state is blocked)
+	// MUST still fail closed with codes.Canceled.
 	transport.setOffline(false)
-	transport.setBlocked(false)
-	advance(time.Minute)
-	prepared, err = service.PrepareInstalledAppLaunch(desktopCtx, &runtimev1.PrepareInstalledAppLaunchRequest{LaunchSelector: []byte(handle)})
-	if err != nil {
-		t.Fatalf("re-verify online before stalled-deadline test failed: %v", err)
-	}
-	if _, err := service.EndInstalledAppRun(desktopCtx, &runtimev1.EndInstalledAppRunRequest{LaunchId: prepared.GetLaunchId()}); err != nil {
-		t.Fatal(err)
-	}
-
-	var stallEntered chan struct{}
-	var stallEnteredMu sync.Mutex
-	transport.mu.Lock()
-	transport.beforeRoundTrip = func(request *http.Request) (*http.Response, error, bool) {
-		stallEnteredMu.Lock()
-		ch := stallEntered
-		stallEnteredMu.Unlock()
-		if ch != nil {
-			select {
-			case ch <- struct{}{}:
-			default:
-			}
+	enteredCh := make(chan struct{}, 1)
+	transport.setBeforeRoundTrip(func(request *http.Request) (*http.Response, error, bool) {
+		select {
+		case enteredCh <- struct{}{}:
+		default:
 		}
 		<-request.Context().Done()
 		return nil, request.Context().Err(), true
-	}
-	transport.mu.Unlock()
-	defer func() {
-		transport.mu.Lock()
-		transport.beforeRoundTrip = nil
-		transport.mu.Unlock()
-	}()
-
-	advance(time.Hour)
-	deadlineCtx, deadlineCancel := context.WithTimeout(desktopCtx, 500*time.Millisecond)
-	defer deadlineCancel()
-	prepared, err = service.PrepareInstalledAppLaunch(deadlineCtx, &runtimev1.PrepareInstalledAppLaunchRequest{LaunchSelector: []byte(handle)})
-	if err != nil || len(prepared.GetLaunchId()) == 0 {
-		t.Fatalf("stalled-Registry PrepareInstalledAppLaunch under deadline failed: resp=%+v err=%v", prepared, err)
-	}
-	bindDeadlineCtx, bindDeadlineCancel := context.WithTimeout(desktopCtx, 500*time.Millisecond)
-	defer bindDeadlineCancel()
-	bound, err = service.BindLocalAppProcess(bindDeadlineCtx, &runtimev1.BindLocalAppProcessRequest{
-		LaunchId: prepared.GetLaunchId(), ChildProcessId: 6007,
 	})
-	if err != nil || bound.GetReasonCode() != runtimev1.ReasonCode_ACTION_EXECUTED {
-		t.Fatalf("stalled-Registry BindLocalAppProcess under deadline failed: resp=%+v err=%v", bound, err)
-	}
-	_ = childLiveness.Close()
-	if _, err := service.EndInstalledAppRun(desktopCtx, &runtimev1.EndInstalledAppRunRequest{LaunchId: prepared.GetLaunchId()}); err != nil {
-		t.Fatal(err)
-	}
+	defer transport.setBeforeRoundTrip(nil)
 
-	// Explicit parent cancellation during stalled Registry probe MUST fail closed with Canceled.
-	enteredCh := make(chan struct{}, 1)
-	stallEnteredMu.Lock()
-	stallEntered = enteredCh
-	stallEnteredMu.Unlock()
 	cancelCtx, cancelParent := context.WithTimeout(desktopCtx, 2*time.Second)
 	defer cancelParent()
 	cancelErrCh := make(chan error, 1)

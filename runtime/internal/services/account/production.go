@@ -3,6 +3,8 @@ package account
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -241,6 +243,70 @@ func (r realmOAuthExchanger) exchangeForm(ctx context.Context, carrier realmv1.O
 	return material, nil
 }
 
+var refreshPreDispatchRetryBackoffs = [...]time.Duration{
+	150 * time.Millisecond,
+	400 * time.Millisecond,
+}
+
+func refreshTransportFor(base http.RoundTripper) http.RoundTripper {
+	if base == nil {
+		if dt, ok := http.DefaultTransport.(*http.Transport); ok && dt != nil {
+			cloned := dt.Clone()
+			cloned.DisableKeepAlives = true
+			return cloned
+		}
+		return nil
+	}
+	if tr, ok := base.(*http.Transport); ok {
+		cloned := tr.Clone()
+		cloned.DisableKeepAlives = true
+		return cloned
+	}
+	return base
+}
+
+func isRetryablePreDispatchRefreshError(err error, tlsHandshakeFailed bool) bool {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return true
+	}
+	var opErr *net.OpError
+	if errors.As(err, &opErr) && opErr.Op == "dial" {
+		return true
+	}
+	if isUnsentSyscallError(err) {
+		return true
+	}
+	return isRetryableTLSHandshakeError(err, tlsHandshakeFailed)
+}
+
+func isRetryableTLSHandshakeError(err error, tlsHandshakeFailed bool) bool {
+	var certVerifyErr *tls.CertificateVerificationError
+	var unknownAuthErr x509.UnknownAuthorityError
+	var certInvalidErr x509.CertificateInvalidError
+	var hostnameErr x509.HostnameError
+	var sysRootsErr x509.SystemRootsError
+	if errors.As(err, &certVerifyErr) ||
+		errors.As(err, &unknownAuthErr) ||
+		errors.As(err, &certInvalidErr) ||
+		errors.As(err, &hostnameErr) ||
+		errors.As(err, &sysRootsErr) {
+		return false
+	}
+	var recordHeaderErr tls.RecordHeaderError
+	if errors.As(err, &recordHeaderErr) {
+		return true
+	}
+	if tlsHandshakeFailed {
+		return true
+	}
+	return strings.Contains(err.Error(), "TLS handshake timeout")
+}
+
+// @nimi-authority: rule.nimi.runtime.protected-session.r031
 func (r realmTokenRefresher) Refresh(ctx context.Context, material AccountMaterial) (AccountMaterial, error) {
 	if strings.TrimSpace(r.tokenURL) == "" || strings.TrimSpace(material.RefreshToken) == "" || r.httpClient == nil {
 		return AccountMaterial{}, ErrLoginExchangeFailure
@@ -249,29 +315,53 @@ func (r realmTokenRefresher) Refresh(ctx context.Context, material AccountMateri
 	if err != nil {
 		return AccountMaterial{}, newRefreshFailure(refreshFailurePreDispatch, err)
 	}
-	req, err := http.NewRequestWithContext(ctx, realmv1.RefreshTokenOperation.Method(), r.tokenURL, bytes.NewReader(body))
-	if err != nil {
-		return AccountMaterial{}, newRefreshFailure(refreshFailurePreDispatch, err)
-	}
-	req.Header.Set("content-type", realmv1.RefreshTokenOperation.RequestContentType())
-	var dispatched atomic.Bool
-	req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
-		WroteHeaders: func() { dispatched.Store(true) },
-		WroteRequest: func(httptrace.WroteRequestInfo) { dispatched.Store(true) },
-	}))
 	client := *r.httpClient
+	client.Transport = refreshTransportFor(client.Transport)
 	client.CheckRedirect = func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}
-	resp, err := client.Do(req)
-	if err != nil {
+	for attempt := 0; attempt <= len(refreshPreDispatchRetryBackoffs); attempt++ {
+		req, err := http.NewRequestWithContext(ctx, realmv1.RefreshTokenOperation.Method(), r.tokenURL, bytes.NewReader(body))
+		if err != nil {
+			return AccountMaterial{}, newRefreshFailure(refreshFailurePreDispatch, err)
+		}
+		req.Header.Set("content-type", realmv1.RefreshTokenOperation.RequestContentType())
+		var dispatched atomic.Bool
+		var tlsHandshakeFailed atomic.Bool
+		req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
+			WroteHeaderField: func(string, []string) { dispatched.Store(true) },
+			WroteHeaders:     func() { dispatched.Store(true) },
+			WroteRequest:     func(httptrace.WroteRequestInfo) { dispatched.Store(true) },
+			TLSHandshakeDone: func(_ tls.ConnectionState, handshakeErr error) {
+				if handshakeErr != nil {
+					tlsHandshakeFailed.Store(true)
+				}
+			},
+		}))
+		resp, err := client.Do(req)
+		if err == nil {
+			defer func() { _ = resp.Body.Close() }()
+			return materialFromRefreshTokenResponseAt(resp, material, r.now)
+		}
 		if dispatched.Load() {
 			return AccountMaterial{}, newRefreshFailure(refreshFailureOutcomeAmbiguous, err)
 		}
+		if ctx.Err() != nil {
+			return AccountMaterial{}, newRefreshFailure(refreshFailurePreDispatch, err)
+		}
+		if attempt < len(refreshPreDispatchRetryBackoffs) && isRetryablePreDispatchRefreshError(err, tlsHandshakeFailed.Load()) {
+			timer := time.NewTimer(refreshPreDispatchRetryBackoffs[attempt])
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return AccountMaterial{}, newRefreshFailure(refreshFailurePreDispatch, ctx.Err())
+			case <-timer.C:
+			}
+			continue
+		}
 		return AccountMaterial{}, newRefreshFailure(refreshFailurePreDispatch, err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	return materialFromRefreshTokenResponseAt(resp, material, r.now)
+	return AccountMaterial{}, newRefreshFailure(refreshFailurePreDispatch, errors.New("refresh retry attempts exhausted"))
 }
 
 // @nimi-authority: rule.nimi.runtime.protected-session.r031

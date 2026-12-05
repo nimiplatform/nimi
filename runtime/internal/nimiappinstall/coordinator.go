@@ -97,6 +97,14 @@ type Coordinator struct {
 	policyObservedSeq       uint64
 	policyDenyBarriers      map[verifiedPolicyKey]verifiedPolicyDenyBarrier
 	policyAllowedWatermarks map[verifiedPolicyKey]verifiedPolicyAllowedWatermark
+	policyRefreshMu         sync.Mutex
+	policyRefreshCtx        context.Context
+	policyRefreshCancel     context.CancelFunc
+	policyRefreshWG         sync.WaitGroup
+	policyRefreshSeq        uint64
+	policyRefreshInFlight   map[verifiedPolicyKey]uint64
+	policyRefreshLastAt     map[verifiedPolicyKey]time.Time
+	policyRefreshStopped    bool
 }
 
 func (coordinator *Coordinator) SetClock(now func() time.Time) {
@@ -239,11 +247,14 @@ func openPackageOwner(kernel *localappkernel.Kernel) (*Coordinator, error) {
 	if err != nil {
 		return nil, errors.Join(err, workRoot.Close(), packagesRoot.Close())
 	}
+	policyRefreshCtx, policyRefreshCancel := context.WithCancel(context.Background())
 	return &Coordinator{
 		kernel: kernel, lifecycle: kernel.PackageLifecycle(),
 		workRoot: workRoot, workPath: workPath,
 		reservedPrograms: make(map[string]string), programsRoot: programsRoot, usageSlot: slot, packagesRoot: packagesRoot, packagesPath: packagesPath, workers: make(map[string]*installWorker), localCandidates: make(map[string]*localPackageCandidate), uninstalls: make(map[string]uninstallReservation),
 		policyDenyBarriers: make(map[verifiedPolicyKey]verifiedPolicyDenyBarrier), policyAllowedWatermarks: make(map[verifiedPolicyKey]verifiedPolicyAllowedWatermark),
+		policyRefreshCtx: policyRefreshCtx, policyRefreshCancel: policyRefreshCancel,
+		policyRefreshInFlight: make(map[verifiedPolicyKey]uint64), policyRefreshLastAt: make(map[verifiedPolicyKey]time.Time),
 	}, nil
 }
 
@@ -254,10 +265,16 @@ func (coordinator *Coordinator) Close() error {
 	coordinator.workersMu.Lock()
 	alreadyQuiesced := coordinator.quiesced
 	coordinator.closing = true
+	cancelRefresh := coordinator.stopBackgroundPolicyRefreshesLocked()
 	coordinator.workersMu.Unlock()
+	if cancelRefresh != nil {
+		cancelRefresh()
+	}
 	var stopErr error
 	if !alreadyQuiesced {
 		stopErr = coordinator.quiesce(context.Background())
+	} else {
+		coordinator.policyRefreshWG.Wait()
 	}
 	coordinator.operations.Lock()
 	defer coordinator.operations.Unlock()

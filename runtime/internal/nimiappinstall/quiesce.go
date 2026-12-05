@@ -25,7 +25,11 @@ func (coordinator *Coordinator) quiesce(ctx context.Context) error {
 	for _, worker := range coordinator.workers {
 		worker.requestPause("runtime-interrupted")
 	}
+	cancelRefresh := coordinator.stopBackgroundPolicyRefreshesLocked()
 	coordinator.workersMu.Unlock()
+	if cancelRefresh != nil {
+		cancelRefresh()
+	}
 	// Sync API calls may have crossed their admission check before quiescing.
 	// Drain those calls before taking the final durable queue snapshot.
 	acquired := make(chan struct{})
@@ -50,7 +54,11 @@ func (coordinator *Coordinator) quiesce(ctx context.Context) error {
 		return nil
 	}
 	finished := make(chan struct{})
-	go func() { coordinator.workersWG.Wait(); close(finished) }()
+	go func() {
+		coordinator.workersWG.Wait()
+		coordinator.policyRefreshWG.Wait()
+		close(finished)
+	}()
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -76,5 +84,6 @@ func (coordinator *Coordinator) ResumeDataRootAfterAbort() {
 	defer coordinator.workersMu.Unlock()
 	if !coordinator.closing {
 		coordinator.quiescing, coordinator.quiesced = false, false
+		coordinator.resumeBackgroundPolicyRefreshesLocked()
 	}
 }
