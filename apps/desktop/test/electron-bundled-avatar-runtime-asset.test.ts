@@ -2020,11 +2020,16 @@ test('bundled Avatar asset command carries the reminted formal App handle into H
   assert.match(source, /preservesPendingPreview/u);
   assert.match(source, /desktopAvatarPreviewRequestMatchesActivePresentation/u);
   assert.match(source, /hostHandoff\.closeAndWait\(AVATAR_HOST_HANDOFF_SHUTDOWN_WAIT_MS\)/u);
-  assert.match(
-    mainSource,
-    /operation: 'formal-app-resources', critical: true, abortRemainingOnFailure: false, timeoutMs: DESKTOP_FORMAL_RESOURCE_SHUTDOWN_TIMEOUT_MS, run: \(\) => runtimeBridge\?\.disposeFormalAppResources/u,
+  const shutdownSource = await readFile(
+    new URL('../src-electron/desktop-quit-shutdown.ts', import.meta.url),
+    'utf8',
   );
-  assert.match(mainSource, /if \(!report\.criticalCleanupComplete\)\s*\{\s*throw new DesktopShutdownBlockedError\(report\)/u);
+  assert.match(
+    shutdownSource,
+    /operation: 'formal-app-resources', critical: true, abortRemainingOnFailure: false, timeoutMs: deps\.formalResourceShutdownTimeoutMs, run: \(\) => runtimeBridge\?\.disposeFormalAppResources/u,
+  );
+  assert.match(shutdownSource, /if \(!report\.criticalCleanupComplete\)\s*\{\s*throw new DesktopShutdownBlockedError\(report\)/u);
+  assert.doesNotMatch(shutdownSource, /await runtimeBridge\?\.disposeFormalAppResources/u);
   assert.doesNotMatch(mainSource, /await runtimeBridge\?\.disposeFormalAppResources/u);
   assert.match(source, /AVATAR_MATERIALIZATION_RELEASE_COMMAND[\s\S]*assetHost\.releaseMaterialization\(lease\.materializationRef\)/u);
   assert.match(source, /powerMonitor\.on\('suspend', handleHostSuspend\)/u);

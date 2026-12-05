@@ -1,23 +1,19 @@
-import { useHomeNavigation, useHomeDestination } from '../../app-shell/providers/app-store.js';
+import { useHomeNavigation, useHomeDestination, useAppStore } from '../../app-shell/providers/app-store.js';
 import type { IntegrationsPanelIntent } from '../integrations/integrations-panel.js';
 import { useQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
-import { lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DesktopStageContent, DesktopUnifiedStageLayout } from '../../components/desktop-unified-stage-shell.js';
-import { useAppStore } from '../../app-shell/providers/app-store.js';
 import { invokeChecked } from '../../bridge/runtime-bridge/invoke.js';
-import { formatBytes, formatTransferRate } from '../../components/download-format.js';
 import { useDesktopI18nResource } from '../../i18n/i18n-context.js';
 import { useDesktopRendererCommands, useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
-import { fetchLocalAgentList, localAgentListQueryKey } from '../agents/local-agent-list-model.js';
 import { hasAvailableCatalogUpdate } from '../apps/apps-card-actions.js';
 import { appIconUrlsForEntries } from '../apps/apps-entry-groups.js';
 import { useAppsOverview } from '../apps/use-apps-overview.js';
 import { useGlobalDownloads } from '../runtime-config/global-downloads-context.js';
 import { capabilityPreparationState, useCapabilityInventory } from '../runtime-config/runtime-capability-inventory.js';
-import { displayRuntimeConfigCapabilityLabel } from '../runtime-config/runtime-config-capability-labels.js';
 import { isDownloadTerminal } from '../runtime-config/runtime-config-model-center-utils.js';
 import type { RuntimeAdvancedDiagnosticsPane } from '../runtime-config/runtime-config-state-types.js';
 import { useSystemResources } from '../runtime-config/runtime-config-system-resources.js';
@@ -29,7 +25,7 @@ import type { ExecutionNoticeAppArtworkResolver } from './execution-notices.js';
 import { activeExecutionsFromAI, type HomeActiveDownloadItem } from './home-active-work-card.js';
 import { HomeAmbientStatusStrip } from './home-ambient-status-strip.js';
 import { HomeAppsWorkbench } from './home-apps-workbench.js';
-import type { HomeAttentionItem, HomeAttentionStripProps } from './home-attention-strip.js';
+import type { HomeAttentionStripProps } from './home-attention-strip.js';
 import { resolveHomeGreetingName } from './home-greeting-model.js';
 import { deriveHomeRemoteSummary } from './home-host-status-card.js';
 import { HOME_RESOURCE_WARN_PERCENT, homeRuntimeState } from './home-machine-status.js';
@@ -42,64 +38,20 @@ import {
   useHomeMessagesDrawerFilter,
   useHomeMessagesDrawerOpen,
 } from './home-messages-drawer-state.js';
+import type { HomeMessageFilter, HomeSystemItemMessage } from './home-messages-model.js';
+import { HomeOmniComposer } from './home-omni-composer.js';
+import { resolveHomeOmniRouteStatus } from './home-omni-composer-model.js';
 import {
-  systemMessage,
-  type HomeMessageFilter,
-  type HomeSystemItemMessage,
-} from './home-messages-model.js';
-import type { PendingAttentionRecord, WorkSessionRecord } from '@nimiplatform/sdk/runtime/generated';
-import { createRuntimeAgentAIConfigAdapter } from '../../infra/runtime-agent-ai-config.js';
-import { useHumanChatList } from '../chat/use-human-chat-list.js';
-import { loadHumanContactPage } from '../relationship/human-contact-data.js';
-import { useHomeRecentPartners } from './home-agent-card.js';
+  buildHomeDrawerAttention,
+  buildHomeSystemMessages,
+  selectFailedSetupTasks,
+  selectInstalledAppEntries,
+} from './home-overview-attention.js';
 import { HomePartnersHeroCardView } from './home-partners-hero-card.js';
 import { buildHomeQuickJumpItems, HomeQuickJumpModal } from './home-quick-jump-modal.js';
-import { HomeOmniComposer, type OmniHumanContactOption } from './home-omni-composer.js';
-import {
-  isHomeTextSetupNeeded,
-  projectHomeCommittedTextRoute,
-  projectSessionOverviewAttention,
-  resolveHomeOmniRouteStatus,
-} from './home-omni-composer-model.js';
 import { BUNDLED_ZHIYU_RECENT_KEY, recordHomeRecentAppOpen } from './home-recent-apps-model.js';
-import { createDesktopAppsLiveBridge } from '../apps/apps-live-bridge.js';
-import { installedLaunchFailureMessage } from '../apps/apps-panel-controller.js';
-import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
-import { focusRunningDesktopApp } from './home-active-work-card.js';
-import { openHarnessWorkSession } from './home-harness-handoff.js';
-
-const PC_BODY_CAPABILITY_DOMAIN = 'agent.body.pc';
-
-function entryDeclaresPcBodyCapability(entry: DesktopAppsEntry): boolean {
-  if (entry.localDevelopment?.appAccess?.includes(PC_BODY_CAPABILITY_DOMAIN)) return true;
-  if (entry.committedRelease?.appAccess?.includes(PC_BODY_CAPABILITY_DOMAIN)) return true;
-  if (entry.appInfo?.appAccess?.includes(PC_BODY_CAPABILITY_DOMAIN)) return true;
-  return false;
-}
-
-function entryLaunchPriority(entry: DesktopAppsEntry): number {
-  if (entry.run?.state === 'running') return 3;
-  if (entry.localDevelopment) return 2;
-  if (entry.committedRelease) return 1;
-  return 0;
-}
-
-function resolvePcBodyCarrierEntry(
-  entries: readonly DesktopAppsEntry[],
-  activePcCarrierAppId: string,
-): DesktopAppsEntry | undefined {
-  const activeId = activePcCarrierAppId.trim();
-  if (activeId) {
-    const activeMatches = entries
-      .filter((entry) => entry.identity.appId === activeId)
-      .sort((a, b) => entryLaunchPriority(b) - entryLaunchPriority(a));
-    if (activeMatches[0]) return activeMatches[0];
-  }
-  const declaredMatches = entries
-    .filter((entry) => entryLaunchPriority(entry) > 0 && entryDeclaresPcBodyCapability(entry))
-    .sort((a, b) => entryLaunchPriority(b) - entryLaunchPriority(a));
-  return declaredMatches[0];
-}
+import { useHomeOmniContext } from './use-home-omni-context.js';
+import { useHomeSessionOverview } from './use-home-session-overview.js';
 
 const HOME_RESOURCE_POLL_MS = 15_000;
 const IntegrationsPanel = lazy(async () => ({
@@ -157,140 +109,53 @@ export function NimiOverview() {
 
   const ownerUserId = String(authUser?.id || '').trim();
   const realmBaseUrl = String(authUser?.realmEnvironmentId || '').trim();
+  const displayName = resolveHomeGreetingName(authUser);
+  const messagesAccountKey = (authStatus === 'authenticated' || authStatus === 'refresh-pending') && authUser?.id
+    ? JSON.stringify([authUser.realmEnvironmentId, authUser.id])
+    : null;
+  const now = new Date();
 
-  const [sessionOverview, setSessionOverview] = useState<{
-    readonly sessions: readonly WorkSessionRecord[];
-    readonly attentionItems: readonly PendingAttentionRecord[];
-    readonly carrierOnline: boolean;
-    readonly activePcCarrierAppId: string;
-  }>({ sessions: [], attentionItems: [], carrierOnline: false, activePcCarrierAppId: '' });
+  const entries = apps.data?.status === 'loaded' ? apps.data.entries : [];
+  const iconUrls = appIconUrlsForEntries(entries);
+  const openApp = (appId: string, entryKey: string) => {
+    recordHomeRecentAppOpen(messagesAccountKey, appId);
+    void navigation.push({ id: 'apps', appId, appEntryKey: entryKey });
+  };
+  const openDiagnostics = (pane: RuntimeAdvancedDiagnosticsPane) => {
+    commands.runtimeConfigNavigation.openPage('advancedDiagnostics', { pane });
+  };
 
-  useEffect(() => {
-    setSessionOverview({ sessions: [], attentionItems: [], carrierOnline: false, activePcCarrierAppId: '' });
-    if (!isOverviewActive || authStatus !== 'authenticated' || !ownerUserId) return;
-    const controller = new AbortController();
-    void (async () => {
-      let retryMs = 250;
-      while (!controller.signal.aborted) {
-        try {
-          let lastSeq = 0n;
-          const stream = await sdk.accountProduct().sessions.watchSessionOverview(
-            { agentHandle: '', includeArchived: false, afterOverviewSeq: '0' },
-            { signal: controller.signal },
-          );
-          for await (const delta of stream) {
-            if (controller.signal.aborted) break;
-            const seq = BigInt(delta.overviewSeq);
-            if (!delta.fullBaseline && seq !== lastSeq + 1n) break;
-            lastSeq = seq;
-            retryMs = 250;
-            setSessionOverview((prev) => {
-              const byRef = new Map<string, WorkSessionRecord>(
-                delta.fullBaseline ? [] : prev.sessions.map((item) => [item.workSessionRef, item]),
-              );
-              for (const removed of delta.removedWorkSessionRefs ?? []) {
-                byRef.delete(removed);
-              }
-              for (const upserted of delta.upsertedSessions ?? []) {
-                byRef.set(upserted.workSessionRef, upserted);
-              }
-              return {
-                sessions: [...byRef.values()],
-                attentionItems: delta.attentionItems ?? [],
-                carrierOnline: delta.carrierOnline === true,
-                activePcCarrierAppId: typeof delta.activePcCarrierAppId === 'string'
-                  ? delta.activePcCarrierAppId.trim()
-                  : '',
-              };
-            });
-          }
-        } catch {
-          if (controller.signal.aborted) return;
-        }
-        if (controller.signal.aborted) return;
-        await new Promise<void>(resolve => {
-          const done = () => { clearTimeout(timer); controller.signal.removeEventListener('abort', done); resolve(); };
-          const timer = setTimeout(done, retryMs);
-          controller.signal.addEventListener('abort', done, { once: true });
-        });
-        retryMs = Math.min(5000, retryMs * 2);
-      }
-    })();
-    return () => {
-      controller.abort();
-    };
-  }, [authStatus, isOverviewActive, ownerUserId, sdk]);
-
-  const agents = useQuery({
-    queryKey: localAgentListQueryKey(ownerUserId),
-    queryFn: () => fetchLocalAgentList(ownerUserId, sdk),
-    enabled: authStatus === 'authenticated' && Boolean(ownerUserId) && isOverviewActive,
-    staleTime: 30_000,
+  const { sessionOverview, openHarness } = useHomeSessionOverview({
+    authStatus,
+    isOverviewActive,
+    ownerUserId,
+    sdk,
+    entries,
+    messagesAccountKey,
+    focusGeneration,
+    appActivity,
+    openApp,
+    onOpenAllApps: () => void navigation.push({ id: 'apps' }),
+    t,
   });
-  const recentPartnersState = useHomeRecentPartners(isOverviewActive, 12);
-  const partnerArtworkByRef = useMemo(
-    () => new Map(
-      recentPartnersState.partners.map((partner) => [
-        partner.localAgentRef,
-        { avatarUrl: partner.avatarUrl, media: partner.media },
-      ]),
-    ),
-    [recentPartnersState.partners],
-  );
 
-  const humanFriendsQuery = useQuery({
-    queryKey: ['nimi-overview', 'human-friends', realmBaseUrl, ownerUserId],
-    queryFn: () => loadHumanContactPage(sdk.realm(), 'friends', '', ''),
-    enabled: authStatus === 'authenticated' && Boolean(ownerUserId) && isOverviewActive,
-    staleTime: 30_000,
-    retry: false,
+  const {
+    agents,
+    recentPartnersState,
+    partnerArtworkByRef,
+    omniHumanContacts,
+    sharedAgentAIConfigQuery,
+    committedTextRoute,
+    effectiveTextState,
+    textNeedsSetup,
+  } = useHomeOmniContext({
+    authStatus,
+    isOverviewActive,
+    ownerUserId,
+    realmBaseUrl,
+    sdk,
+    inventory,
   });
-  const humanChatsQuery = useHumanChatList(isOverviewActive ? authStatus : 'anonymous');
-  const omniHumanContacts = useMemo<OmniHumanContactOption[]>(() => {
-    const byId = new Map<string, OmniHumanContactOption>();
-    for (const friend of humanFriendsQuery.data?.items ?? []) {
-      const id = String(friend.id || '').trim();
-      if (!id || friend.isDeleted) continue;
-      byId.set(id, {
-        contactId: id,
-        displayName: String(friend.displayName || friend.handle || id).trim(),
-        handle: friend.handle ? String(friend.handle).trim() : null,
-      });
-    }
-    for (const chat of humanChatsQuery.data?.items ?? []) {
-      const other = chat.otherUser;
-      const id = String(other?.id || '').trim();
-      if (!id || byId.has(id) || other?.status === 'SUSPENDED') continue;
-      byId.set(id, {
-        contactId: id,
-        displayName: String(other?.displayName || other?.handle || id).trim(),
-        handle: other?.handle ? String(other.handle).trim() : null,
-      });
-    }
-    return [...byId.values()];
-  }, [humanFriendsQuery.data, humanChatsQuery.data]);
-
-  const sharedAgentAIConfig = useMemo(() => createRuntimeAgentAIConfigAdapter({
-    runtime: {
-      get appId() { return sdk.appId(); },
-      get auth() { return sdk.accountRuntime().auth; },
-      get agent() { return sdk.accountProduct().agents; },
-    },
-    getSubjectUserId: () => ownerUserId,
-    withScopes: sdk.withRuntimeProtectedScopes,
-  }), [ownerUserId, sdk]);
-  const sharedAgentAIConfigQuery = useQuery({
-    queryKey: ['nimi-overview', 'shared-agent-ai-config', ownerUserId],
-    queryFn: async () => sharedAgentAIConfig.get({ subjectUserId: ownerUserId }),
-    enabled: authStatus === 'authenticated' && Boolean(ownerUserId) && isOverviewActive,
-    staleTime: 0,
-    refetchOnMount: 'always',
-    retry: false,
-  });
-  const committedTextRoute = useMemo(
-    () => projectHomeCommittedTextRoute(sharedAgentAIConfigQuery.data),
-    [sharedAgentAIConfigQuery.data],
-  );
 
   const integrationsQuery = useQuery({
     queryKey: ['nimi-overview', 'integration-management'],
@@ -337,20 +202,8 @@ export function NimiOverview() {
     queryFn: () => sdk.machineProduct().audit.getRuntimeHealth({}),
     staleTime: 15_000,
   });
-  const entries = apps.data?.status === 'loaded' ? apps.data.entries : [];
-  const iconUrls = appIconUrlsForEntries(entries);
-  const unique = [
-    ...new Map(
-      entries
-        .filter((entry) => entry.committedRelease || entry.localDevelopment)
-        .sort(
-          (left, right) =>
-            Number(hasAvailableCatalogUpdate(left)) - Number(hasAvailableCatalogUpdate(right)) ||
-            Number(Boolean(left.committedRelease)) - Number(Boolean(right.committedRelease)),
-        )
-        .map((entry) => [entry.identity.appId, entry]),
-    ).values(),
-  ];
+
+  const unique = selectInstalledAppEntries(entries);
   const updates = unique.filter(hasAvailableCatalogUpdate);
   const prepared = inventory.capabilities.filter((capability) =>
     capabilityPreparationState({
@@ -360,13 +213,7 @@ export function NimiOverview() {
       unavailable: inventory.isError,
     }).state === 'ready',
   );
-  const failed = inventory.tasks.filter(task => {
-    if (task.supersededBy || (task.status !== 'failed' && task.status !== 'needs-attention')) return false;
-    // An App route save can still need attention after the machine model is ready.
-    if (task.source.kind !== 'runtime' || !inventory.data || inventory.isError) return true;
-    const current = capabilityPreparationState({ capability: task.capabilityContract, inventory: inventory.data, tasks: inventory.tasks });
-    return current.task?.taskId === task.taskId && (current.state !== 'ready' || current.replacement);
-  });
+  const failed = selectFailedSetupTasks(inventory);
   const activeTransfers = downloads?.transfers.filter((item) => !isDownloadTerminal(item.state)) ?? [];
   const activeDownloads: HomeActiveDownloadItem[] = activeTransfers.map((item) => ({
     id: item.installSessionId,
@@ -377,108 +224,6 @@ export function NimiOverview() {
   }));
   const activeExecutions = activeExecutionsFromAI(ai);
 
-  const displayName = resolveHomeGreetingName(authUser);
-  const messagesAccountKey = (authStatus === 'authenticated' || authStatus === 'refresh-pending') && authUser?.id
-    ? JSON.stringify([authUser.realmEnvironmentId, authUser.id])
-    : null;
-  const now = new Date();
-  const textPreparation = capabilityPreparationState({
-    capability: 'text.generate',
-    inventory: inventory.data,
-    tasks: inventory.tasks,
-    unavailable: inventory.isError,
-  });
-  const effectiveTextState = inventory.isPending ? 'unknown' : textPreparation.state;
-  const textNeedsSetup = isHomeTextSetupNeeded({
-    inventoryPending: inventory.isPending,
-    preparationPending: inventory.preparationPending,
-    inventoryError: inventory.isError,
-    sharedAIConfigLoading: sharedAgentAIConfigQuery.isLoading,
-    committedTextRoute,
-    effectiveTextState,
-  });
-
-  const openApp = (appId: string, entryKey: string) => {
-    recordHomeRecentAppOpen(messagesAccountKey, appId);
-    void navigation.push({ id: 'apps', appId, appEntryKey: entryKey });
-  };
-  const openDiagnostics = (pane: RuntimeAdvancedDiagnosticsPane) => {
-    commands.runtimeConfigNavigation.openPage('advancedDiagnostics', { pane });
-  };
-  const locatingSession = useRef<AbortController | null>(null);
-  useEffect(() => () => locatingSession.current?.abort(), [messagesAccountKey]);
-  const openHarness = (workSessionRef?: string) => {
-    locatingSession.current?.abort();
-    const controller = new AbortController();
-    locatingSession.current = controller;
-    const carrierEntry = resolvePcBodyCarrierEntry(entries, sessionOverview.activePcCarrierAppId);
-    const trimmedRef = workSessionRef?.trim() ?? '';
-
-    const launchOrFocusCarrier = async (targetEntry: DesktopAppsEntry) => {
-      recordHomeRecentAppOpen(messagesAccountKey, targetEntry.identity.appId);
-      const liveBridge = createDesktopAppsLiveBridge();
-      const running = targetEntry.run?.state === 'running';
-      if (running) {
-        await focusRunningDesktopApp(targetEntry, focusGeneration);
-        return;
-      }
-      if (targetEntry.localDevelopment) {
-        await liveBridge.startRegistration(targetEntry.localDevelopment.selector);
-        return;
-      }
-      if (targetEntry.committedRelease && liveBridge.launchInstalled) {
-        const run = await liveBridge.launchInstalled(targetEntry.committedRelease.launchSelector.slice());
-        if (run.state === 'crashed' || run.state === 'stopped') {
-          throw new Error(installedLaunchFailureMessage(run, t));
-        }
-        return;
-      }
-      openApp(targetEntry.identity.appId, targetEntry.identity.entryKey);
-    };
-
-    void (async () => {
-      // Zero-privilege Fork C deep-link: if a specific workSessionRef was requested, resolve
-      // its published App Activity record via Home's live projection + single targeted lookup
-      // + event-driven subscription (no full-page historical scan or polling timers).
-      if (trimmedRef) {
-        try {
-          if (!carrierEntry) throw new Error(t('Apps.actionFailed'));
-          const handoff = await openHarnessWorkSession({
-            workSessionRef: trimmedRef,
-            carrierEntry,
-            cachedRecords: [...appActivity.recent.records, ...appActivity.pending.records],
-            activity: sdk.appProduct().activity,
-            launchOrFocusCarrier,
-            onOpened: () => recordHomeRecentAppOpen(messagesAccountKey, carrierEntry.identity.appId),
-            signal: controller.signal,
-          });
-          if (handoff.status === 'opened') return;
-          if (handoff.status === 'open-failed') throw new Error(t('Apps.actionFailed'));
-          throw new Error(t('runtimeConfig.overview.omni.sessionNotLocated'));
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          emitFeedbackToast({ kind: 'error', message: error instanceof Error ? error.message : t('Apps.actionFailed') });
-          return;
-        }
-      }
-
-      if (carrierEntry) {
-        try {
-          await launchOrFocusCarrier(carrierEntry);
-        } catch (error) {
-          emitFeedbackToast({
-            kind: 'error',
-            message: error instanceof Error && error.message.trim()
-              ? error.message
-              : t('Apps.actionFailed'),
-          });
-          openApp(carrierEntry.identity.appId, carrierEntry.identity.entryKey);
-        }
-        return;
-      }
-      void navigation.push({ id: 'apps' });
-    })();
-  };
   const openHumanChatDraft = (contactId: string, draftText: string) => {
     const trimmed = draftText.trim();
     void navigation.push({
@@ -552,43 +297,19 @@ export function NimiOverview() {
     { kind: 'download', status: downloads?.transferStatus ?? 'unavailable', retry: downloads?.refresh },
     { kind: 'update', status: apps.updatesStatus, retry: apps.refreshUpdates },
   ];
-  const systemMessages: HomeSystemItemMessage[] = [
-    ...activeTransfers.map((item) => systemMessage({
-      kind: 'download',
-      id: item.installSessionId,
-      title: item.sourceLabel || item.modelAssetId || item.installSessionId,
-      detail: downloads?.transferStatus === 'unavailable' ? t('runtimeConfig.downloads.readFailed') : [
-        item.bytesTotal ? `${formatBytes(item.bytesReceived + item.bytesReused)} / ${formatBytes(item.bytesTotal)}` : formatBytes(item.bytesReceived + item.bytesReused),
-        formatTransferRate(item.speedBytesPerSec),
-      ].filter(Boolean).join(' · '),
-      progress: downloads?.transferStatus === 'ready' && item.bytesTotal ? { value: item.bytesReceived + item.bytesReused, max: item.bytesTotal } : null,
-      time: item.createdAt || null,
-      app: null,
-      open: () => navigation.push({ id: 'downloads' }),
-    })),
-    ...failed.map((task) => systemMessage({
-      kind: 'setup',
-      id: task.taskId,
-      title: t('runtimeConfig.overview.setupFailed', { capability: displayRuntimeConfigCapabilityLabel(task.capabilityContract, t) }),
-      detail: t('runtimeConfig.overview.messages.setupNeedsReview'),
-      progress: null,
-      time: task.updatedAt || null,
-      app: null,
-      open: () => {
-        commands.runtimeConfigNavigation.openSetupTask(task.taskId);
-      },
-    })),
-    ...updates.map((entry) => systemMessage({
-      kind: 'update',
-      id: entry.identity.appId,
-      title: t('runtimeConfig.overview.messages.system.updateTitle', { app: entry.identity.displayName }),
-      detail: entry.catalogTarget?.version ? t('runtimeConfig.overview.messages.system.updateDetail', { version: entry.catalogTarget.version }) : '',
-      progress: null,
-      time: null,
-      app: { appId: entry.identity.appId, displayName: entry.identity.displayName, iconUrl: iconUrls.get(entry.identity.appId) ?? null },
-      open: () => openApp(entry.identity.appId, entry.identity.entryKey),
-    })),
-  ];
+  const systemMessages = buildHomeSystemMessages({
+    activeTransfers,
+    transferStatus: downloads?.transferStatus,
+    failedTasks: failed,
+    updates,
+    iconUrls,
+    t,
+    onOpenDownloads: () => void navigation.push({ id: 'downloads' }),
+    onOpenSetupTask: (taskId) => {
+      commands.runtimeConfigNavigation.openSetupTask(taskId);
+    },
+    onOpenApp: openApp,
+  });
 
   const appArtworkForNotice: ExecutionNoticeAppArtworkResolver = (noticeDisplayName) => {
     const matches = entries.filter((entry) => entry.identity.displayName === noticeDisplayName);
@@ -639,144 +360,33 @@ export function NimiOverview() {
   const diskCritical = diskPercent !== null && diskPercent >= HOME_RESOURCE_WARN_PERCENT.disk;
   const memoryCritical = resourceSnapshot?.memoryPressure === 'critical';
 
-  const buildDrawerAttention = (messages: HomeMessages | null): HomeAttentionStripProps => {
-    const attentionItems: HomeAttentionItem[] = [];
-    const deferredOfflineAttentionItems: HomeAttentionItem[] = [];
-    const closeAndRun = (action: () => void) => () => {
-      setHomeMessagesDrawerOpen(false);
-      action();
-    };
-
-    if (runtimeState === 'unavailable') {
-      attentionItems.push({
-        id: 'runtime-unavailable',
-        tone: 'danger',
-        message: t('runtimeConfig.overview.attention.runtimeUnavailable'),
-        actionLabel: t('runtimeConfig.overview.attention.diagnoseAction'),
-        onAction: closeAndRun(() => openDiagnostics('services')),
-      });
-    } else if (runtimeState === 'attention') {
-      attentionItems.push({
-        id: 'runtime-attention',
-        tone: 'warning',
-        message: t('runtimeConfig.overview.attention.runtimeAttention'),
-        actionLabel: t('runtimeConfig.overview.attention.diagnoseAction'),
-        onAction: closeAndRun(() => openDiagnostics('services')),
-      });
-    }
-
-    if (diskCritical && diskPercent !== null) {
-      attentionItems.push({
-        id: 'disk-critical',
-        tone: 'warning',
-        message: t('runtimeConfig.overview.attention.diskCritical', { percent: diskPercent }),
-        actionLabel: t('runtimeConfig.overview.attention.manageStorageAction'),
-        onAction: closeAndRun(() => void openHomeSettings(navigation, 'data')),
-      });
-    } else if (memoryCritical) {
-      attentionItems.push({
-        id: 'memory-critical',
-        tone: 'warning',
-        message: t('runtimeConfig.overview.attention.memoryCritical'),
-        actionLabel: t('runtimeConfig.overview.attention.diagnoseAction'),
-        onAction: closeAndRun(() => openDiagnostics('services')),
-      });
-    }
-
-    // Reader-authorized Runtime session attention items (02 §2.3):
-    // Urgent approvals/interruptions stay visible right after critical system health alerts;
-    // low-priority body_offline items are appended after system alerts so they never mask critical notices.
-    const sessionAttention = projectSessionOverviewAttention({
-      attentionItems: sessionOverview.attentionItems,
-      sessions: sessionOverview.sessions,
-      carrierOnline: sessionOverview.carrierOnline,
-    });
-    for (const item of sessionAttention) {
-      const prefix = item.kind === 'pending_approval'
-        ? item.remainingLabel
-          ? t('runtimeConfig.overview.attention.sessionApprovalTtl', { ttl: item.remainingLabel })
-          : t('runtimeConfig.overview.attention.sessionApproval')
-        : item.kind === 'body_offline'
-          ? t('runtimeConfig.overview.attention.sessionBodyOffline')
-          : item.kind === 'interrupted'
-            ? t('runtimeConfig.overview.attention.sessionInterrupted')
-            : t('runtimeConfig.overview.attention.sessionAlarm');
-      const entry: HomeAttentionItem = {
-        id: item.id,
-        tone: item.tone,
-        message: `${prefix} · ${item.title}`,
-        actionLabel: item.kind === 'body_offline'
-          ? t('runtimeConfig.overview.attention.openHarnessAction')
-          : t('runtimeConfig.overview.attention.reviewAction'),
-        onAction: closeAndRun(() => openHarness(item.workSessionRef)),
-      };
-      if (item.kind === 'body_offline') {
-        deferredOfflineAttentionItems.push(entry);
-      } else {
-        attentionItems.push(entry);
-      }
-    }
-
-    // When signed in, HomeMessagesColumn in this same drawer already lists pending
-    // remote access requests, failed setup tasks, and active downloads individually.
-    const hasFailedTextSetup = failed.some((task) => task.capabilityContract === 'text.generate');
-    if (!messages && remoteSummary.pendingConfirmCount > 0) {
-      attentionItems.push({
-        id: 'remote-pending',
-        tone: 'warning',
-        message: t('runtimeConfig.overview.attention.remotePending', { count: remoteSummary.pendingConfirmCount }),
-        actionLabel: t('runtimeConfig.overview.attention.reviewAction'),
-        onAction: closeAndRun(() => void navigation.push({ id: 'connections' })),
-      });
-    }
-
-    if (!messages && failed.length > 0) {
-      const firstFailed = failed[0]!;
-      attentionItems.push({
-        id: `setup-failed:${firstFailed.taskId}`,
-        tone: 'warning',
-        message: t('runtimeConfig.overview.setupFailed', {
-          capability: displayRuntimeConfigCapabilityLabel(firstFailed.capabilityContract, t),
-        }),
-        actionLabel: t('runtimeConfig.overview.attention.reviewAction'),
-        onAction: closeAndRun(() => commands.runtimeConfigNavigation.openSetupTask(firstFailed.taskId)),
-      });
-    } else if (!hasFailedTextSetup && textNeedsSetup) {
-      attentionItems.push({
-        id: 'text-setup',
-        tone: effectiveTextState === 'attention' ? 'warning' : 'setup',
-        message: t(
-          effectiveTextState === 'attention'
-            ? 'runtimeConfig.overview.attention.textSetupAttention'
-            : 'runtimeConfig.overview.attention.textSetupUnset',
-        ),
-        actionLabel: t('runtimeConfig.overview.attention.configureAction'),
-        onAction: closeAndRun(() =>
-          void navigation.push({ id: 'runtime', runtime: { page: 'aiSettings', capabilityContract: 'text.generate' } }),
-        ),
-      });
-    }
-
-    if (localAppsUnavailable) {
-      attentionItems.push({
-        id: 'apps-unavailable',
-        tone: 'warning',
-        message: t('runtimeConfig.overview.attention.appsReadFailed'),
-        actionLabel: t('runtimeConfig.overview.attention.retryAction'),
-        onAction: () => void apps.refreshUpdates(),
-      });
-    }
-
-    attentionItems.push(...deferredOfflineAttentionItems);
-
-    return {
-      attention: attentionItems,
-      executions: activeExecutions,
-      downloads: activeDownloads,
-      onOpenActivity: () => setView('ai-activity'),
-      onOpenDownloads: () => void navigation.push({ id: 'downloads' }),
-    };
-  };
+  const buildDrawerAttention = (messages: HomeMessages | null): HomeAttentionStripProps => buildHomeDrawerAttention({
+    messages,
+    runtimeState,
+    diskCritical,
+    diskPercent,
+    memoryCritical,
+    sessionOverview,
+    remoteSummary,
+    failedTasks: failed,
+    textNeedsSetup,
+    effectiveTextState,
+    localAppsUnavailable,
+    activeExecutions,
+    activeDownloads,
+    t,
+    onCloseDrawer: () => setHomeMessagesDrawerOpen(false),
+    onOpenDiagnostics: openDiagnostics,
+    onOpenDataStorage: () => void openHomeSettings(navigation, 'data'),
+    onOpenHarness: openHarness,
+    onOpenConnections: () => void navigation.push({ id: 'connections' }),
+    onOpenSetupTask: (taskId) => commands.runtimeConfigNavigation.openSetupTask(taskId),
+    onOpenTextSettings: () =>
+      void navigation.push({ id: 'runtime', runtime: { page: 'aiSettings', capabilityContract: 'text.generate' } }),
+    onRetryApps: () => void apps.refreshUpdates(),
+    onOpenActivity: () => setView('ai-activity'),
+    onOpenDownloads: () => void navigation.push({ id: 'downloads' }),
+  });
 
   const renderOverview = (messages: HomeMessages | null, drawerAttention: HomeAttentionStripProps) => {
     return (

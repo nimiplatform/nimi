@@ -5,6 +5,12 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 
 import {
+  createDesktopBootstrapError,
+  desktopBootstrapFailureCode,
+  desktopBootstrapFailureMessage,
+  resolveDesktopBootstrapFailurePresentation,
+} from '../src-electron/desktop-bootstrap-failure.js';
+import {
   DesktopSourceRuntimeUnavailableError,
   sourceRuntimeBootstrapFailureMessage,
 } from '../src-electron/source-runtime-bootstrap.js';
@@ -26,46 +32,8 @@ function transpileMainFunctions(...names: string[]): string {
   }).outputText;
 }
 
-type BootstrapFailurePresentation = Readonly<{
-  readonly failureCode: string;
-  readonly failureMessage: string;
-  readonly isSourceRuntimeUnavailable: boolean;
-  readonly stderrLines: readonly string[];
-  readonly dialog: Readonly<{ readonly title: string; readonly message: string }> | null;
-}>;
-
-function loadBootstrapFailureHelpers() {
-  const code = transpileMainFunctions(
-    'createDesktopBootstrapError',
-    'desktopBootstrapFailureCode',
-    'desktopBootstrapFailureMessage',
-    'extractBootstrapErrorText',
-    'resolveDesktopBootstrapFailurePresentation',
-  );
-  return runInNewContext(
-    `${code}\n({ createDesktopBootstrapError, desktopBootstrapFailureCode, desktopBootstrapFailureMessage, resolveDesktopBootstrapFailurePresentation });`,
-    {
-      DesktopSourceRuntimeUnavailableError,
-      sourceRuntimeBootstrapFailureMessage,
-    },
-  ) as {
-    createDesktopBootstrapError(reasonCode: string, message: string): Error & { readonly reasonCode: string };
-    desktopBootstrapFailureCode(error: unknown): string;
-    desktopBootstrapFailureMessage(error: unknown): string;
-    resolveDesktopBootstrapFailurePresentation(
-      error: unknown,
-      options: Readonly<{
-        readonly sourcePerUserRuntimeD2: boolean;
-
-        readonly avatarOnlyDevelopmentMode: boolean;
-      }>,
-    ): BootstrapFailurePresentation;
-  };
-}
-
 function loadBootstrapHostCatchFixture(options: {
   readonly sourcePerUserRuntimeD2: boolean;
-
   readonly avatarOnlyDevelopmentMode: boolean;
   readonly agentReferences?: ReadonlyArray<{ readonly agentHandle: string }>;
   readonly bootstrapError?: unknown;
@@ -75,21 +43,16 @@ function loadBootstrapHostCatchFixture(options: {
   const exits: number[] = [];
   let shutdownCalled = 0;
 
-  const code = transpileMainFunctions(
-    'bootstrapDesktopElectronHost',
-    'createDesktopBootstrapError',
-    'desktopBootstrapFailureCode',
-    'desktopBootstrapFailureMessage',
-    'extractBootstrapErrorText',
-    'resolveDesktopBootstrapFailurePresentation',
-    'normalizeText',
-  );
+  const code = transpileMainFunctions('bootstrapDesktopElectronHost', 'normalizeText');
 
   const state: Record<string, unknown> = {
     DesktopSourceRuntimeUnavailableError,
     sourceRuntimeBootstrapFailureMessage,
+    createDesktopBootstrapError,
+    desktopBootstrapFailureCode,
+    desktopBootstrapFailureMessage,
+    resolveDesktopBootstrapFailurePresentation,
     SOURCE_PER_USER_RUNTIME_D2: options.sourcePerUserRuntimeD2,
-
     AVATAR_ONLY_DEVELOPMENT_MODE: options.avatarOnlyDevelopmentMode,
     app: {
       whenReady: async () => {
@@ -102,8 +65,10 @@ function loadBootstrapHostCatchFixture(options: {
       isPackaged: false,
       on: () => undefined,
     },
-    shutdownBeforeQuit: async () => {
-      shutdownCalled += 1;
+    desktopShutdown: {
+      shutdownBeforeQuit: async () => {
+        shutdownCalled += 1;
+      },
     },
     writeDesktopStderr: (line: string) => {
       stderr.push(line);
@@ -140,16 +105,13 @@ function loadBootstrapHostCatchFixture(options: {
 }
 
 test('Source Runtime unavailable message is gated strictly on DesktopSourceRuntimeUnavailableError', () => {
-  const helpers = loadBootstrapFailureHelpers();
-
   const sourceError = new DesktopSourceRuntimeUnavailableError(
     Object.assign(new Error('runtime-service-unavailable'), {
       reasonCode: 'runtime-service-unavailable',
     }),
   );
-  const sourceReport = helpers.resolveDesktopBootstrapFailurePresentation(sourceError, {
+  const sourceReport = resolveDesktopBootstrapFailurePresentation(sourceError, {
     sourcePerUserRuntimeD2: true,
-
     avatarOnlyDevelopmentMode: false,
   });
   assert.equal(sourceReport.isSourceRuntimeUnavailable, true);
@@ -160,9 +122,8 @@ test('Source Runtime unavailable message is gated strictly on DesktopSourceRunti
   assert.match(sourceReport.dialog.message, /pnpm dev:runtime/u);
 
   const nonRuntimeError = new Error('Local companion catalog failed to initialize.');
-  const nonRuntimeReport = helpers.resolveDesktopBootstrapFailurePresentation(nonRuntimeError, {
+  const nonRuntimeReport = resolveDesktopBootstrapFailurePresentation(nonRuntimeError, {
     sourcePerUserRuntimeD2: true,
-
     avatarOnlyDevelopmentMode: false,
   });
   assert.equal(nonRuntimeReport.isSourceRuntimeUnavailable, false);
@@ -177,15 +138,13 @@ test('Source Runtime unavailable message is gated strictly on DesktopSourceRunti
 });
 
 test('AVATAR_ONLY_DEVELOPMENT_MODE skips blocking dialog.showErrorBox and emits structured stderr diagnostics', () => {
-  const helpers = loadBootstrapFailureHelpers();
-  const missingPartnerError = helpers.createDesktopBootstrapError(
+  const missingPartnerError = createDesktopBootstrapError(
     'avatar-only-no-partner-available',
     'Avatar-only Electron dev requires at least one local partner, but 0 formal App Agent references are present. Add a local partner in Nimi Home first.',
   );
 
-  const report = helpers.resolveDesktopBootstrapFailurePresentation(missingPartnerError, {
+  const report = resolveDesktopBootstrapFailurePresentation(missingPartnerError, {
     sourcePerUserRuntimeD2: true,
-
     avatarOnlyDevelopmentMode: true,
   });
   assert.equal(report.dialog, null, 'avatar-only mode must not block on dialog.showErrorBox');
@@ -212,7 +171,6 @@ test('bootstrapDesktopElectronHost catch path exits cleanly without dialog in av
   );
   const avatarOnlyFixture = loadBootstrapHostCatchFixture({
     sourcePerUserRuntimeD2: true,
-
     avatarOnlyDevelopmentMode: true,
     bootstrapError: missingPartner,
   });
@@ -231,7 +189,6 @@ test('bootstrapDesktopElectronHost catch path exits cleanly without dialog in av
   );
   const desktopRuntimeFailureFixture = loadBootstrapHostCatchFixture({
     sourcePerUserRuntimeD2: true,
-
     avatarOnlyDevelopmentMode: false,
     bootstrapError: runtimeUnavailable,
   });
@@ -242,7 +199,6 @@ test('bootstrapDesktopElectronHost catch path exits cleanly without dialog in av
 
   const otherDesktopFailureFixture = loadBootstrapHostCatchFixture({
     sourcePerUserRuntimeD2: true,
-
     avatarOnlyDevelopmentMode: false,
     bootstrapError: new Error('Unexpected local host startup error.'),
   });
@@ -254,12 +210,10 @@ test('bootstrapDesktopElectronHost catch path exits cleanly without dialog in av
 });
 
 test('packaged production error dialog remains intact', () => {
-  const helpers = loadBootstrapFailureHelpers();
   const error = new Error('Native carrier signature check failed.');
 
-  const packagedReport = helpers.resolveDesktopBootstrapFailurePresentation(error, {
+  const packagedReport = resolveDesktopBootstrapFailurePresentation(error, {
     sourcePerUserRuntimeD2: false,
-
     avatarOnlyDevelopmentMode: false,
   });
   assert.ok(packagedReport.dialog);

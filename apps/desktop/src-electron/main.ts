@@ -4,21 +4,13 @@ import { parseZhiyuConversationOpenTarget } from '../../zhiyu/src/shell/app/conv
 import { createDesktopExecutionNoticesHost } from './execution-notices-host.js';
 import { writeDesktopStderr } from './stderr-log.js';
 import { showSourceDataRootRepair } from './source-data-root-repair.js';
-import { DesktopProductUpdateHost } from './product-update-host.js';
-import { MacOSProductUpdateAdapter } from './macos-product-update-adapter.js';
-import { WindowsProductUpdateAdapter } from './windows-product-update-adapter.js';
-import { ProductUpdateFailureStore, readUpdateFailureDiagnostic } from './product-update-failure-store.js';
 import desktopPackage from '../package.json' with { type: 'json' };
 import zhiyuPackage from '../../zhiyu/package.json' with { type: 'json' };
 import { createDesktopBundledZhiyuHost } from './bundled-zhiyu-host.js';
-import { getRuntimeWireCodec, RuntimeHealthStatus } from '@nimiplatform/sdk/runtime/generated';
-import { ProductUpdateError } from '../../../config/product-update-contract.mjs';
-import { verifyProductInstaller } from './product-update-installer-verification.js';
-import { DesktopShutdownBlockedError, runDesktopProductShutdown, type DesktopShutdownReport } from './product-update-shutdown.js';
+import { getRuntimeWireCodec } from '@nimiplatform/sdk/runtime/generated';
 import { createDesktopFinalExit } from './desktop-final-exit.js';
 import { createDesktopHomeCommandPolicy } from './home-host-policy.js';
 import { installDesktopPermissionPolicy } from './desktop-permission-policy.js';
-import { installNativeEditContextMenu } from './context-menu.js';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -30,15 +22,12 @@ import {
   ipcMain,
   Menu,
   Notification,
-  nativeImage,
-  nativeTheme,
   protocol,
   powerMonitor,
   screen,
   session,
   shell,
   Tray,
-  type MessageBoxOptions,
 } from 'electron';
 import {
   NIMI_ELECTRON_SHELL_FILE_PROTOCOL_REGISTRATION,
@@ -50,13 +39,8 @@ import {
   createNimiElectronDeveloperModeStatusProbe,
   createNimiElectronRuntimeLifecycleHost,
   createNimiElectronAppChromeHost,
-  createNimiElectronAppChromeWindowOptions,
   type NimiElectronAppChromeHost,
-  isAllowedElectronRendererUrl,
   registerNimiElectronRuntimeBridge,
-  type NimiElectronFileDialogOpenPayload,
-  type NimiElectronFileDialogOpenResult,
-  type NimiElectronIpcMainInvokeEvent,
   type NimiElectronShellFileProtocolHost,
   type RegisteredNimiElectronRuntimeBridge,
 } from '@nimiplatform/kit/shell/electron/main';
@@ -65,7 +49,6 @@ import {
   readOrCreateDesktopConnectorAuthHostId,
   startDesktopConnectorAuthCallback,
 } from './connector-auth-callback-host.js';
-import type { NimiDesktopOpenIntentEnvelope } from '@nimiplatform/kit/core/desktop-open';
 import {
   createDesktopElectronLocalDevelopmentHost,
   type DesktopElectronLocalDevelopmentHost,
@@ -83,14 +66,9 @@ import {
 } from './runtime-maintenance.js';
 import { createDesktopInstalledAppHost, type DesktopInstalledAppHost } from './installed-app-host.js';
 import { storefrontDirectoryCommands } from './storefront-directory-host.js';
-import {
-  DesktopSourceRuntimeUnavailableError,
-  requireDesktopSourceRuntime,
-  sourceRuntimeBootstrapFailureMessage,
-} from './source-runtime-bootstrap.js';
+import { requireDesktopSourceRuntime } from './source-runtime-bootstrap.js';
 import {
   createDesktopElectronOpenIntentHost,
-  DESKTOP_OPEN_INTENT_EVENT,
   type DesktopElectronOpenIntentHost,
 } from './desktop-open-intent-host.js';
 import { requestRunningZhiyuResourcePackPlacement } from './zhiyu-resource-pack-placement.js';
@@ -124,7 +102,6 @@ import {
 import { createDesktopHostLocaleStore, type DesktopHostLocaleStore } from './host-locale-store.js';
 import { createDesktopElectronHttpHost } from './http-request-host.js';
 import {
-  bindDesktopSenderInvalidation,
   createDesktopElectronConnectorAuthAcquisitionHost,
   createDesktopManagedConnectorCredentialRuntime,
   type DesktopElectronConnectorAuthAcquisitionHost,
@@ -140,11 +117,16 @@ import {
   NIMI_DESKTOP_APP_PROTOCOL_PRIVILEGES,
   NIMI_DESKTOP_APP_PROTOCOL_SCHEME,
 } from './app-origin-protocol.js';
-import { HOME_FOCUS_APP_WINDOW, parseHomeAppFocusRequest, SYSTEM_ENTRY_ACTION_EVENT, SYSTEM_ENTRY_HOME_COMMANDS, SYSTEM_ENTRY_VISIBILITY_EVENT, parseSystemEntryActionResult,
-  type SystemEntryAction, type SystemEntryActionContext, type SystemEntryActionDispatch,
-} from '../src/shell/shared/system-entry-types.js';
-import { createHumanChatNoticeRegistry } from './human-chat-notice-registry.js';
-import { CLOSE_PARTNER_CHAT_NOTICE, OPEN_PARTNER_CHAT_NOTICE, SHOW_PARTNER_CHAT_NOTICE, partnerChatNoticeClose, partnerChatNoticeRequest, OPEN_HUMAN_CHAT_NOTICE, SHOW_HUMAN_CHAT_NOTICE, FOCUS_HUMAN_CHAT_NOTICE, humanChatNoticeFocus, humanChatNoticeRequest } from '../src/shell/shared/human-chat-notice.js';
+import {
+  createDesktopBootstrapError,
+  desktopBootstrapFailureCode,
+  desktopBootstrapFailureMessage,
+  resolveDesktopBootstrapFailurePresentation,
+} from './desktop-bootstrap-failure.js';
+import { createDesktopMainWindowController } from './desktop-main-window.js';
+import { createDesktopProductUpdateWiring } from './desktop-product-update-wiring.js';
+import { createDesktopShutdownController } from './desktop-quit-shutdown.js';
+import { createDesktopSystemEntryBridge } from './desktop-system-entry-bridge.js';
 
 const APP_ID = 'nimi.desktop';
 const ELECTRON_RUNTIME_EVENT_CHANNEL_PREFIX = 'nimi:runtime:event:';
@@ -202,30 +184,8 @@ const localAssetProtocolHost: NimiElectronShellFileProtocolHost = createElectron
       protocol.handle(scheme, async (request) => (await handler(request)) as Response),
   },
 });
-let mainWindow: BrowserWindow | undefined;
-let mainWindowCreation: Promise<BrowserWindow> | undefined;
-let mainWindowRecovery: Promise<void> | undefined;
-let mainRendererUnavailable = false;
-let mainRendererUnresponsive = false;
-let systemEntryRendererReady = false;
 const systemEntryDeniedWebContents = new Set<number>();
-const desktopSenderInvalidationListeners = new Set<() => void>();
 const systemNotices = new Set<Notification>();
-const humanChatNotices = createHumanChatNoticeRegistry();
-const partnerChatNotices = createHumanChatNoticeRegistry();
-const executionNotices = createDesktopExecutionNoticesHost({
-  supported: () => Notification.isSupported(),
-  readAdmission: async () => systemEntryAdmission?.read() ?? { generation: 'unavailable', state: 'unknown' },
-  notify: (title, body, outcome) => {
-    const notification = new Notification({ title, body });
-    systemNotices.add(notification);
-    notification.once('show', () => outcome('shown'));
-    notification.once('failed', () => { outcome('failed'); systemNotices.delete(notification); });
-    notification.once('close', () => systemNotices.delete(notification));
-    notification.on('click', () => focusDesktopMainWindow());
-    notification.show();
-  },
-});
 let localDevelopmentHost: DesktopElectronLocalDevelopmentHost | undefined;
 let installedAppHost: DesktopInstalledAppHost | undefined;
 let desktopOpenIntentHost: DesktopElectronOpenIntentHost | undefined;
@@ -252,23 +212,12 @@ const desktopFinalExit = createDesktopFinalExit({
 // windows close; synchronous app.exit paths use the same finalizer directly.
 app.on('will-quit', desktopFinalExit.finish);
 let homeChromeHost: NimiElectronAppChromeHost | undefined;
-let quitCleanup: Promise<void> | undefined;
 let stopProductRuntime: (() => Promise<void>) | undefined;
-let quitCleanupComplete = false;
-let ownerQuitRequested = false;
-let exitHomeOnly = false;
-let systemSessionEnding = false;
-let entryUnavailableNoticeOpen = false;
 type DesktopRuntimeStatus = { readonly running: boolean; readonly managed: boolean; readonly launchMode: string; readonly version?: string; readonly lastError?: string };
-let productUpdateHost: DesktopProductUpdateHost | undefined;
 const runtimeLifecycleProfile = SOURCE_PER_USER_RUNTIME_D2 ? 'source' : 'fixed';
 const runtimeCommandNames = createElectronRuntimeBridgeCommandNames();
 let earlyWindowsRuntime: Promise<WindowsHomeRuntimeStart> | undefined;
 let fixedRuntimeHost: ReturnType<typeof createNimiElectronRuntimeLifecycleHost> | undefined;
-let productUpdateAdapter: MacOSProductUpdateAdapter | WindowsProductUpdateAdapter | undefined;
-let reconcileProductActivation: (() => Promise<void>) | undefined;
-let productUpdateHomeReady = false;
-let productRetentionBusy = false;
 const DESKTOP_FORMAL_RESOURCE_SHUTDOWN_TIMEOUT_MS = 5_000;
 // Home's own Host technical profile (P-MIG-006d / P-COLD-017a).
 const HOME_PROFILE_RELAUNCH_ARGUMENT = '--nimi-home-profile-relaunch';
@@ -298,6 +247,75 @@ let maintenanceRelaunchRequested = false;
 // Until startup finished constructing its hosts, a requested relaunch waits
 // for startup's own checkpoint so shutdown sees every host it must dispose.
 let desktopStartupSettled = false;
+
+const executionNotices = createDesktopExecutionNoticesHost({
+  supported: () => Notification.isSupported(),
+  readAdmission: async () => systemEntryAdmission?.read() ?? { generation: 'unavailable', state: 'unknown' },
+  notify: (title, body, outcome) => {
+    const notification = new Notification({ title, body });
+    systemNotices.add(notification);
+    notification.once('show', () => outcome('shown'));
+    notification.once('failed', () => { outcome('failed'); systemNotices.delete(notification); });
+    notification.once('close', () => systemNotices.delete(notification));
+    notification.on('click', () => mainWindowController.focusDesktopMainWindow());
+    notification.show();
+  },
+});
+
+const desktopShutdown = createDesktopShutdownController({
+  app,
+  dialog,
+  platform: process.platform,
+  argv: process.argv,
+  sourcePerUserRuntimeD2: SOURCE_PER_USER_RUNTIME_D2,
+  avatarOnlyDevelopmentMode: AVATAR_ONLY_DEVELOPMENT_MODE,
+  homeProfileRelaunchArgument: HOME_PROFILE_RELAUNCH_ARGUMENT,
+  homeProfileRelaunchExitCode: HOME_PROFILE_RELAUNCH_EXIT_CODE,
+  formalResourceShutdownTimeoutMs: DESKTOP_FORMAL_RESOURCE_SHUTDOWN_TIMEOUT_MS,
+  desktopFinalExit,
+  releaseDesktopHomeBootstrapSlot,
+  writeDesktopStderr,
+  hosts: {
+    getLocalDevelopmentHost: () => localDevelopmentHost,
+    clearLocalDevelopmentHost: (expected) => { if (localDevelopmentHost === expected) localDevelopmentHost = undefined; },
+    getInstalledAppHost: () => installedAppHost,
+    clearInstalledAppHost: (expected) => { if (installedAppHost === expected) installedAppHost = undefined; },
+    getDesktopOpenIntentHost: () => desktopOpenIntentHost,
+    clearDesktopOpenIntentHost: (expected) => { if (desktopOpenIntentHost === expected) desktopOpenIntentHost = undefined; },
+    getBundledAvatarHost: () => bundledAvatarHost,
+    clearBundledAvatarHost: (expected) => { if (bundledAvatarHost === expected) bundledAvatarHost = undefined; },
+    getBundledZhiyuHost: () => bundledZhiyuHost,
+    getSystemEntryHost: () => systemEntryHost,
+    clearSystemEntryHost: (expected) => { if (systemEntryHost === expected) systemEntryHost = undefined; },
+    getConnectorAuthAcquisitionHost: () => connectorAuthAcquisitionHost,
+    clearConnectorAuthAcquisitionHost: (expected) => { if (connectorAuthAcquisitionHost === expected) connectorAuthAcquisitionHost = undefined; },
+    getRegisteredRuntimeBridge: () => registeredRuntimeBridge,
+    getProductUpdateHost: () => productUpdate.getHost(),
+    getStopProductRuntime: () => stopProductRuntime,
+    cleanupSystemEntryObservation: () => {
+      systemEntryAccountUnsubscribe?.();
+      systemEntryAccountUnsubscribe = undefined;
+      systemEntryAdmission?.invalidate();
+      systemEntryActionRelay?.invalidate();
+      systemEntryBridge.setRendererReady(false);
+      systemEntryBridge.detachPowerMonitor();
+    },
+  },
+  getMainWindow: () => mainWindowController.getMainWindow(),
+  focusDesktopMainWindow: () => mainWindowController.focusDesktopMainWindow(),
+  getLocale: () => systemEntryLocale,
+  getHomeHostProfile: () => homeHostProfile,
+  getHomeTemporaryEnvironment: () => homeTemporaryEnvironment,
+  isDesktopStartupSettled: () => desktopStartupSettled,
+  normalHomeWorkAllowed,
+  canSafelyReopenUpdate: () => productUpdate.canSafelyReopen(),
+  getHomeRelaunchRequested: () => homeRelaunchRequested,
+  setHomeRelaunchRequested: (requested) => { homeRelaunchRequested = requested; },
+  getMaintenanceRelaunchRequested: () => maintenanceRelaunchRequested,
+  setMaintenanceRelaunchRequested: (requested) => { maintenanceRelaunchRequested = requested; },
+  getQuitCoordinator: () => desktopQuitCoordinator,
+});
+
 const desktopQuitCoordinator = createDesktopQuitCoordinator({
   readImpact: async () => {
     const view = await systemEntryHost?.snapshot();
@@ -310,14 +328,88 @@ const desktopQuitCoordinator = createDesktopQuitCoordinator({
       workComplete: work?.status === 'available' && work.total !== null,
     };
   },
-  confirm: confirmDesktopUserQuit,
-  shutdown: prepareDesktopQuit,
-  finishQuit: async () => { quitCleanupComplete = true; await finishDesktopHomeProfileBeforeExit(); },
-  recoverAfterFailedQuit: recoverDesktopAfterFailedQuit,
+  confirm: desktopShutdown.confirmDesktopUserQuit,
+  shutdown: desktopShutdown.prepareDesktopQuit,
+  finishQuit: async () => {
+    desktopShutdown.setQuitCleanupComplete(true);
+    await desktopShutdown.finishDesktopHomeProfileBeforeExit();
+  },
+  recoverAfterFailedQuit: desktopShutdown.recoverDesktopAfterFailedQuit,
   phaseChanged: (phase) => {
     systemEntryHost?.setQuitPhase(phase);
     if (phase === 'stopping' || phase === 'system-ending') systemEntryAdmission?.invalidate();
   },
+});
+
+const mainWindowController = createDesktopMainWindowController({
+  appId: APP_ID,
+  appRoot,
+  preloadPath,
+  rendererUrl,
+  desktopOriginUrl: () => appOriginProtocol.rendererUrl('desktop'),
+  runtimeEventChannelPrefix: ELECTRON_RUNTIME_EVENT_CHANNEL_PREFIX,
+  electronDevelopmentBuild: ELECTRON_DEVELOPMENT_BUILD,
+  avatarOnlyDevelopmentMode: AVATAR_ONLY_DEVELOPMENT_MODE,
+  isDesktopStartupSettled: () => desktopStartupSettled,
+  isQuitCleanupComplete: () => desktopShutdown.isQuitCleanupComplete(),
+  isSystemSessionEnding: () => desktopShutdown.isSystemSessionEnding(),
+  isLaunchBlocked: () => desktopQuitCoordinator.isLaunchBlocked(),
+  requestUserQuit: () => desktopQuitCoordinator.requestUserQuit(),
+  getHomeChromeHost: () => homeChromeHost,
+  getSystemEntryHost: () => systemEntryHost,
+  getSystemEntryAdmission: () => systemEntryAdmission,
+  getLocale: () => systemEntryLocale,
+  disableExecutionNotifications: () => executionNotices.disableNotifications(),
+  setSystemEntryRendererReady: (ready) => systemEntryBridge.setRendererReady(ready),
+  publishDesktopHomeVisibility: () => systemEntryBridge.publishHomeVisibility(),
+  handleDesktopSystemSessionEnd: () => desktopShutdown.handleDesktopSystemSessionEnd(),
+});
+
+const systemEntryBridge = createDesktopSystemEntryBridge({
+  app,
+  Notification,
+  powerMonitor,
+  runtimeEventChannelPrefix: ELECTRON_RUNTIME_EVENT_CHANNEL_PREFIX,
+  authorizeRendererSender: mainWindowController.authorizeDesktopRendererSender,
+  getMainWindow: mainWindowController.getMainWindow,
+  isMainRendererUnavailable: mainWindowController.isRendererUnavailable,
+  focusDesktopMainWindow: mainWindowController.focusDesktopMainWindow,
+  getSystemEntryHost: () => systemEntryHost,
+  getSystemEntryAdmission: () => systemEntryAdmission,
+  getSystemEntryActionRelay: () => systemEntryActionRelay,
+  getInstalledAppHost: () => installedAppHost,
+  getLocalDevelopmentHost: () => localDevelopmentHost,
+  getBundledZhiyuHost: () => bundledZhiyuHost,
+  getLocale: () => systemEntryLocale,
+  onLocalePublished: async (nextLocale) => {
+    systemEntryLocale = nextLocale;
+    await desktopHostLocaleStore?.sync(nextLocale);
+  },
+  onSystemSessionEnd: desktopShutdown.handleDesktopSystemSessionEnd,
+});
+
+const productUpdate = createDesktopProductUpdateWiring({
+  app,
+  electronDevelopmentBuild: ELECTRON_DEVELOPMENT_BUILD,
+  packageVersion: desktopPackage.version,
+  authorizeRendererSender: mainWindowController.authorizeDesktopRendererSender,
+  normalHomeWorkAllowed,
+  blockHomeProfileWork: () => { homeProfileWorkBlocked = true; },
+  invalidateSystemEntryAdmission: () => systemEntryAdmission?.invalidate(),
+  shutdownBeforeQuit: desktopShutdown.shutdownBeforeQuit,
+  prepareCurrentVersionReopenQuit: async () => {
+    await desktopShutdown.shutdownBeforeQuit();
+    maintenanceRelaunchRequested = true;
+    desktopShutdown.setQuitCleanupComplete(true);
+    await desktopShutdown.finishDesktopHomeProfileBeforeExit();
+  },
+  finalizeUpdateQuit: () => {
+    desktopShutdown.setQuitCleanupComplete(true);
+    app.quit();
+  },
+  getRuntimeStartupFailure: () => runtimeStartupFailure,
+  clearRuntimeStartupFailure: () => { runtimeStartupFailure = null; },
+  requestDesktopMaintenanceRelaunch,
 });
 
 app.setName('Nimi');
@@ -328,8 +420,8 @@ if (process.platform === 'win32') {
 }
 if (SOURCE_PER_USER_RUNTIME_D2) {
   const quitFromOwner = () => {
-    if (ownerQuitRequested) return;
-    ownerQuitRequested = true;
+    if (desktopShutdown.isOwnerQuitRequested()) return;
+    desktopShutdown.setOwnerQuitRequested(true);
     app.quit();
   };
   if (process.platform === 'darwin' && process.connected) process.once('disconnect', quitFromOwner);
@@ -356,7 +448,7 @@ if (!ownsDesktopInstanceLock) {
   });
 } else {
   app.on('second-instance', () => {
-    void focusDesktopMainWindow();
+    void mainWindowController.focusDesktopMainWindow();
   });
 
   protocol.registerSchemesAsPrivileged([
@@ -380,8 +472,7 @@ if (!ownsDesktopInstanceLock) {
 async function configureDesktopHomeHostProfile(): Promise<boolean> {
   const temporaryEnvironment = captureDesktopTemporaryEnvironment();
   if (process.platform === 'win32' && runtimeLifecycleProfile === 'fixed' && !unregisterProductionService) {
-    const updates = new WindowsProductUpdateAdapter(windowsUpdateCacheRoot(), app.isPackaged && !ELECTRON_DEVELOPMENT_BUILD);
-    productUpdateAdapter = updates;
+    const updates = productUpdate.ensureEarlyWindowsAdapter();
     const host = createNimiElectronRuntimeLifecycleHost(PROTECTED_DESKTOP_RUNTIME_TRANSPORT_REF, 'fixed');
     fixedRuntimeHost = host;
     earlyWindowsRuntime = startWindowsHomeRuntime(
@@ -440,10 +531,6 @@ function requestDesktopMaintenanceRelaunch(): void {
   setTimeout(() => app.quit(), 250);
 }
 
-function windowsUpdateCacheRoot(): string {
-  return path.join(app.getPath('appData'), 'Nimi', 'product-updates');
-}
-
 // Bootstrap serves setup and repair only: App launches are refused until Home
 // relaunches into the selected root's profile.
 function normalHomeWorkAllowed(): boolean {
@@ -453,7 +540,10 @@ function normalHomeWorkAllowed(): boolean {
 
 function desktopAppLaunchGate(gate: DesktopDataRootOperationGate): DesktopDataRootOperationGate {
   const requireNormalHomeWork = <T>(operation: () => Promise<T>) => async (): Promise<T> => {
-    if (desktopQuitCoordinator.isLaunchBlocked() || ownerQuitRequested || quitCleanup || systemSessionEnding) throw new Error('desktop-home-quit-in-progress');
+    if (desktopQuitCoordinator.isLaunchBlocked() || desktopShutdown.isOwnerQuitRequested()
+      || desktopShutdown.hasQuitCleanup() || desktopShutdown.isSystemSessionEnding()) {
+      throw new Error('desktop-home-quit-in-progress');
+    }
     if (!normalHomeWorkAllowed()) throw new Error('desktop-home-profile-repair-required');
     return operation();
   };
@@ -518,55 +608,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
     if (process.platform === 'darwin' && !app.isPackaged) {
       app.dock?.setIcon(path.join(appRoot, 'assets', 'macos-icon.png'));
     }
-    const updateCacheRoot = process.platform === 'darwin'
-      ? path.join(app.getPath('home'), 'Library', 'Caches', 'ai.nimi.product-update')
-      : process.platform === 'win32' ? windowsUpdateCacheRoot() : path.join(app.getPath('userData'), 'product-updates');
-    const productionUpdate = app.isPackaged && !ELECTRON_DEVELOPMENT_BUILD;
-    productUpdateAdapter ??= process.platform === 'win32' ? new WindowsProductUpdateAdapter(updateCacheRoot, productionUpdate) : new MacOSProductUpdateAdapter(updateCacheRoot, productionUpdate);
-    const windowsUpdate = productUpdateAdapter instanceof WindowsProductUpdateAdapter ? productUpdateAdapter : undefined;
-    const updateFailureStore = new ProductUpdateFailureStore(updateCacheRoot, windowsUpdate ? (file) => windowsUpdate.validatePrivateFile(file) : undefined);
-    // @nimi-authority: rule.nimi.platform.product-lifecycle.p-pkgrel-002
-    const productVersion = ELECTRON_DEVELOPMENT_BUILD ? desktopPackage.version : app.getVersion();
-    productUpdateHost = new DesktopProductUpdateHost({
-      currentVersion: productVersion,
-      maintenanceAvailable: Boolean(windowsUpdate && productionUpdate),
-      target: process.platform === 'darwin' && process.arch === 'arm64' ? 'macos-arm64'
-        : process.platform === 'win32' && process.arch === 'x64' ? 'windows-amd64' : 'unsupported',
-      osVersion: process.getSystemVersion(),
-      cacheRoot: updateCacheRoot,
-      prepareCache: windowsUpdate ? () => windowsUpdate.prepareCache() : undefined,
-      verifyInstaller: verifyProductInstaller,
-      installation: {
-        ready: () => productUpdateAdapter!.ready(),
-        preflight: (candidate) => productUpdateAdapter!.preflight(candidate),
-        shutdown: async () => {
-          homeProfileWorkBlocked = true;
-          systemEntryAdmission?.invalidate();
-          return shutdownBeforeQuit('update');
-        },
-        handoff: (candidate, report) => productUpdateAdapter!.handoff(candidate, report),
-        preserveFailure: async (failure) => {
-          try { await updateFailureStore.save(failure); }
-          catch (error) { writeDesktopStderr('[product-update] diagnostic-write-unavailable\n'); throw error; }
-        },
-        reopenCurrentVersion: async () => {
-          await productUpdateAdapter!.prepareCurrentVersionReopen();
-          await shutdownBeforeQuit();
-          maintenanceRelaunchRequested = true;
-          quitCleanupComplete = true;
-          await finishDesktopHomeProfileBeforeExit();
-        },
-        quit: () => { quitCleanupComplete = true; app.quit(); },
-      },
-    });
-    let updateDiagnosticUnavailable = false;
-    const previousUpdateFailure = await readUpdateFailureDiagnostic(updateFailureStore, () => {
-      updateDiagnosticUnavailable = true;
-      writeDesktopStderr('[product-update] diagnostic-read-unavailable\n');
-    });
-    if (previousUpdateFailure) productUpdateHost.restorePreinstallationFailure(previousUpdateFailure);
-    if (!await productUpdateAdapter.hasPending()) productUpdateHost.start(!previousUpdateFailure);
-    if (updateDiagnosticUnavailable) productUpdateHost.projectDiagnosticUnavailable();
+    await productUpdate.initializeHost();
     if (SOURCE_PER_USER_RUNTIME_D2) {
       runtimeMaintenance = await requireDesktopSourceRuntime(createNimiElectronDeveloperModeStatusProbe())
         === 'maintenance';
@@ -574,7 +616,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
     localAssetProtocolHost.registerProtocolHandler();
     appOriginProtocol.register();
     installDesktopPermissionPolicy(session.defaultSession, new Set([
-      ...allowedRendererOrigins(),
+      ...mainWindowController.allowedRendererOrigins(),
       desktopRendererOrigin(bundledAvatarRendererUrl),
     ]), systemEntryDeniedWebContents);
     const dataRootOperationGate = createDesktopDataRootOperationGate();
@@ -599,19 +641,15 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
           const read = registeredRuntimeBridge?.readDesktopAccountSessionStatus;
           return read ? read() : null;
         },
-        focusHomeWindow: focusDesktopMainWindow,
+        focusHomeWindow: mainWindowController.focusDesktopMainWindow,
         onPendingWebApprovalsChanged: () => {
-          const window = mainWindow;
-          if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-            window.webContents.send(`${ELECTRON_RUNTIME_EVENT_CHANNEL_PREFIX}${LOCAL_DEVELOPMENT_WEB_APPROVALS_CHANGED_EVENT}`, null);
-          }
+          mainWindowController.sendRuntimeEvent(LOCAL_DEVELOPMENT_WEB_APPROVALS_CHANGED_EVENT, null);
         },
       },
     });
     installedAppHost = createDesktopInstalledAppHost(undefined, appLaunchGate, executionNotices.observe, authorizeSystemEntryFocus);
     const runtimeDeploymentProfile = resolveElectronRuntimeDeploymentProfile({
       electronDevelopmentBuild: ELECTRON_DEVELOPMENT_BUILD,
-
     });
     const fixedRuntimeLifecycleHost = fixedRuntimeHost ?? createNimiElectronRuntimeLifecycleHost(
       PROTECTED_DESKTOP_RUNTIME_TRANSPORT_REF,
@@ -635,9 +673,9 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
           },
           showApproval: async () => (await dialog.showMessageBox({
             type: 'info',
-            title: systemEntryLocale === 'zh' ? "批准 Nimi 本地 AI 服务" : 'Approve Nimi Runtime',
-            message: systemEntryLocale === 'zh' ? "Nimi 本地 AI 服务需要批准才能在后台运行。" : 'Nimi Runtime needs approval to run in the background.',
-            detail: systemEntryLocale === 'zh' ? "请在“系统设置 → 登录项与扩展”中允许 Nimi 在后台运行。等待批准期间 Nimi 会先关闭，允许后重新打开 Nimi 即可。只需 Mac 管理员批准一次，日常使用无需管理员权限。这不会让 Nimi 在登录时自动打开：本地 AI 服务会随 Nimi Home 一同运行（即使窗口已隐藏），并在你选择“退出 Nimi”时停止。" : "Allow Nimi in System Settings → Login Items & Extensions. Nimi will close while waiting for approval—once allowed, open Nimi again. A Mac administrator only needs to approve this once, and daily use requires no administrator privileges. This does not set Nimi to launch at login: the local AI service runs alongside Nimi Home (even when its window is hidden) and stops when you choose Quit Nimi.",
+            title: systemEntryLocale === 'zh' ? '批准 Nimi 本地 AI 服务' : 'Approve Nimi Runtime',
+            message: systemEntryLocale === 'zh' ? 'Nimi 本地 AI 服务需要批准才能在后台运行。' : 'Nimi Runtime needs approval to run in the background.',
+            detail: systemEntryLocale === 'zh' ? '请在“系统设置 → 登录项与扩展”中允许 Nimi 在后台运行。等待批准期间 Nimi 会先关闭，允许后重新打开 Nimi 即可。只需 Mac 管理员批准一次，日常使用无需管理员权限。这不会让 Nimi 在登录时自动打开：本地 AI 服务会随 Nimi Home 一同运行（即使窗口已隐藏），并在你选择“退出 Nimi”时停止。' : 'Allow Nimi in System Settings → Login Items & Extensions. Nimi will close while waiting for approval—once allowed, open Nimi again. A Mac administrator only needs to approve this once, and daily use requires no administrator privileges. This does not set Nimi to launch at login: the local AI service runs alongside Nimi Home (even when its window is hidden) and stops when you choose Quit Nimi.',
             buttons: systemEntryLocale === 'zh' ? ['打开系统设置', '稍后'] : ['Open System Settings', 'Later'],
             defaultId: 0,
             cancelId: 1,
@@ -653,14 +691,13 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       try {
         const prepared = await macOSProductionService.prepare(runtimeCommandNames);
         if (prepared === 'approval-pending') {
-          if (await productUpdateAdapter.hasPending()) {
+          if (await productUpdate.hasPending()) {
             runtimeStartupFailure = 'runtime-service-approval-required';
             homeProfileWorkBlocked = true;
           } else { app.quit(); return; }
         }
         runtimeMaintenance = prepared === 'maintenance';
-      }
-      catch (error) {
+      } catch (error) {
         // Home's bootstrap profile and repair UI remain usable. This failure
         // says nothing about stored-data compatibility or ordinary readiness.
         runtimeStartupFailure = desktopBootstrapFailureCode(error);
@@ -677,43 +714,8 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
     );
     if (!SOURCE_PER_USER_RUNTIME_D2) stopProductRuntime = () => runtimeLifecycleHost.stop();
     const machineControl = createNimiElectronDesktopControlHost();
-    let activationInFlight: Promise<void> | undefined;
-    const readProductRuntimeHealth = async () => {
-          const lifecycle = await runtimeLifecycleHost.invoke(runtimeCommandNames.status, runtimeCommandNames) as { running: boolean; managed?: boolean; launchMode?: string; version?: string; lastError?: string };
-          if (!lifecycle.running) return { ...lifecycle, healthy: false, homeReady: false, approvalPending: lifecycle.lastError === 'runtime-service-approval-required' };
-          if (runtimeStartupFailure === 'runtime-service-approval-required') {
-            runtimeStartupFailure = null;
-            requestDesktopMaintenanceRelaunch();
-          }
-          const method = '/nimi.runtime.v1.RuntimeAuditService/GetRuntimeHealth';
-          const codec = getRuntimeWireCodec(method);
-          const bytes = await machineControl.machineProductUnary({ methodId: method, requestBytes: codec.encodeRequest({}), timeoutMs: 2_000 });
-          const health = codec.decodeResponse(bytes) as { status?: number };
-          return { ...lifecycle, healthy: lifecycle.managed === true && lifecycle.launchMode === 'RELEASE' && health.status === RuntimeHealthStatus.READY, homeReady: productUpdateHomeReady && normalHomeWorkAllowed() };
-    };
-    const assertProductRetentionReady = async (expected?: { currentVersion: string; runtimeVersion: string }) => {
-      if (!productUpdateHomeReady || !normalHomeWorkAllowed() || !(productUpdateAdapter instanceof WindowsProductUpdateAdapter)
-        || await productUpdateAdapter.hasPending()
-        || ['quiescing', 'handoff', 'awaiting-activation', 'recovery-required'].includes(productUpdateHost?.status().phase ?? '')) {
-        throw new ProductUpdateError('UPDATE_RETENTION_UNAVAILABLE');
-      }
-      const facts = await readProductRuntimeHealth();
-      if (!facts.healthy || !facts.homeReady || (expected && (expected.currentVersion !== app.getVersion() || expected.runtimeVersion !== facts.version))) {
-        throw new ProductUpdateError('UPDATE_RETENTION_UNAVAILABLE');
-      }
-    };
-    reconcileProductActivation = () => {
-      activationInFlight ??= (async () => {
-        const result = await productUpdateAdapter?.reconcile(readProductRuntimeHealth);
-        if (result) productUpdateHost?.projectActivation(result.phase, result.release, result.reason);
-        if (result?.phase === 'completed') productUpdateHost?.start(false);
-      })().catch((error: unknown) => {
-        productUpdateHost?.projectRecoveryFailure(error instanceof ProductUpdateError ? error.code : 'UPDATE_ACTIVATION_IDENTITY_FAILED');
-        writeDesktopStderr(`[product-update] activation:${desktopBootstrapFailureCode(error)}\n`);
-      }).finally(() => { activationInFlight = undefined; });
-      return activationInFlight;
-    };
-    if (await productUpdateAdapter.hasPending()) await reconcileProductActivation();
+    productUpdate.bindRuntime({ runtimeLifecycleHost, runtimeCommandNames, machineControl });
+    await productUpdate.reconcileIfPending();
     const invokeRuntimeLifecycle = async (
       command: string,
     ): Promise<DesktopRuntimeStatus> => (
@@ -831,14 +833,11 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       openExternalUrl: openDesktopExternalUrl,
       startAuthorizationCallback: startDesktopConnectorAuthCallback,
       hostIdentifier: () => readOrCreateDesktopConnectorAuthHostId(app.getPath('userData')),
-      authorizeSender: authorizeDesktopRendererSender,
-      subscribeSenderInvalidation: (listener) => {
-        desktopSenderInvalidationListeners.add(listener);
-        return () => desktopSenderInvalidationListeners.delete(listener);
-      },
+      authorizeSender: mainWindowController.authorizeDesktopRendererSender,
+      subscribeSenderInvalidation: mainWindowController.subscribeSenderInvalidation,
     });
     const rendererLogHost = createDesktopElectronRendererLogHost();
-    systemEntryActionRelay = createSystemEntryActionRelay({ send: emitDesktopSystemEntryAction });
+    systemEntryActionRelay = createSystemEntryActionRelay({ send: systemEntryBridge.emitAction });
     systemEntryAdmission = createSystemEntryAdmission({
       readAccount: async () => {
         const read = registeredRuntimeBridge?.readDesktopAccountSessionStatus;
@@ -848,23 +847,24 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       readProduct: () => productControlHost.commandHandlers.product_control_record_get({ command: 'product_control_record_get', payload: {} }),
       normalWorkAllowed: () => normalHomeWorkAllowed()
         && !['stopping', 'committed', 'system-ending'].includes(desktopQuitCoordinator.phase())
-        && !ownerQuitRequested && !quitCleanup && !systemSessionEnding,
+        && !desktopShutdown.isOwnerQuitRequested() && !desktopShutdown.hasQuitCleanup() && !desktopShutdown.isSystemSessionEnding(),
       onInvalidated: () => {
-        void bundledZhiyuHost?.close().catch(error => writeDesktopStderr(`[bundled-zhiyu] ${desktopBootstrapFailureCode(error)}\n`));
+        void bundledZhiyuHost?.close().catch((error) => writeDesktopStderr(`[bundled-zhiyu] ${desktopBootstrapFailureCode(error)}\n`));
         executionNotices.disableNotifications();
-        clearHumanChatNotices();
-        systemEntryHost?.invalidate(); systemEntryActionRelay?.invalidate();
+        systemEntryBridge.clearHumanChatNotices();
+        systemEntryHost?.invalidate();
+        systemEntryActionRelay?.invalidate();
       },
       onScopeChanged: (previous) => {
-        if (previous.state === 'ready') void bundledZhiyuHost?.close().catch(error => writeDesktopStderr(`[bundled-zhiyu] ${desktopBootstrapFailureCode(error)}\n`));
+        if (previous.state === 'ready') void bundledZhiyuHost?.close().catch((error) => writeDesktopStderr(`[bundled-zhiyu] ${desktopBootstrapFailureCode(error)}\n`));
         if (previous.state === 'ready') executionNotices.disableNotifications();
-        if (previous.state === 'ready') clearHumanChatNotices();
+        if (previous.state === 'ready') systemEntryBridge.clearHumanChatNotices();
         systemEntryActionRelay?.invalidate();
       },
     });
     systemEntryHost = createDesktopSystemEntryHost({
       electron: { Menu, Tray, BrowserWindow, ipcMain, screen },
-      icon: process.platform === 'darwin' ? createDesktopMenuBarIcon() : createDesktopIcon(),
+      icon: process.platform === 'darwin' ? mainWindowController.createDesktopMenuBarIcon() : mainWindowController.createDesktopIcon(),
       popup: { url: new URL('system-entry.html', rendererUrl || appOriginProtocol.rendererUrl('desktop')).href, preloadPath: systemEntryPreloadPath },
       configurePopup: (window) => {
         const id = window.webContents.id;
@@ -872,9 +872,9 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         window.webContents.once('destroyed', () => systemEntryDeniedWebContents.delete(id));
       },
       getAdmission: () => systemEntryAdmission!.read(),
-      executeAction: dispatchDesktopSystemEntryAction,
-      ensureHomeWindow: focusDesktopMainWindow,
-      hideHomeWindow: hideDesktopMainWindow,
+      executeAction: systemEntryBridge.dispatchAction,
+      ensureHomeWindow: mainWindowController.focusDesktopMainWindow,
+      hideHomeWindow: mainWindowController.hideDesktopMainWindow,
       requestQuit: () => desktopQuitCoordinator.requestUserQuit(),
       locale: systemEntryLocale,
       reportError: (operation, error) => {
@@ -960,8 +960,8 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       preloadPath: path.join(currentDir, 'zhiyu-preload.cjs'),
       version: zhiyuPackage.version,
       canOpen: () => normalHomeWorkAllowed() && !desktopQuitCoordinator.isLaunchBlocked(),
-      onFocus: clearPartnerChatNotices,
-      reportError: error => writeDesktopStderr(`[bundled-zhiyu] ${desktopBootstrapFailureCode(error)}\n`),
+      onFocus: systemEntryBridge.clearPartnerChatNotices,
+      reportError: (error) => writeDesktopStderr(`[bundled-zhiyu] ${desktopBootstrapFailureCode(error)}\n`),
     });
     const appActivitySourceLaunch = createDesktopAppActivitySourceLaunch({
       isAvailable: normalHomeWorkAllowed,
@@ -971,8 +971,8 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
     });
     desktopOpenIntentHost = await createDesktopElectronOpenIntentHost({
       homeDirectory: app.getPath('home'),
-      focusMainWindow: focusDesktopMainWindow,
-      emitIntent: emitDesktopOpenIntent,
+      focusMainWindow: mainWindowController.focusDesktopMainWindow,
+      emitIntent: mainWindowController.emitDesktopOpenIntent,
       avatarHostHandoff: bundledAvatarHost.hostHandoff,
       appActivitySourceLaunch,
       openPartnerConversation: async (target) => {
@@ -992,7 +992,8 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
     // @nimi-authority: rule.nimi.desktop.command-execution.r006
     homeChromeHost = createNimiElectronAppChromeHost({
       metadata: { name: 'Nimi Home', version: desktopPackage.version },
-      allowedRendererUrls: allowedRendererUrls(), app: { quit: requestHomeExit },
+      allowedRendererUrls: mainWindowController.allowedRendererUrls(),
+      app: { quit: desktopShutdown.requestHomeExit },
       appCommands: [
         { id: 'home.open-settings', menu: 'file', labels: { en: 'Settings', zh: '设置' }, shortcut: 'Ctrl+,', macShortcut: 'Cmd+,' },
         { id: 'home.open-troubleshooting', menu: 'help', labels: { en: 'Troubleshooting', zh: '故障排查' } },
@@ -1003,192 +1004,57 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         { id: 'home.open-docs', menu: 'help', labels: { en: 'Documentation', zh: '文档' } },
         { id: 'home.check-update', menu: 'help', labels: { en: 'Check for updates', zh: '检查更新' } },
       ],
-      menu: { buildFromTemplate: template => Menu.buildFromTemplate(template as Electron.MenuItemConstructorOptions[]), setApplicationMenu: menu => Menu.setApplicationMenu(menu as Electron.Menu | null) },
+      menu: {
+        buildFromTemplate: (template) => Menu.buildFromTemplate(template as Electron.MenuItemConstructorOptions[]),
+        setApplicationMenu: (menu) => Menu.setApplicationMenu(menu as Electron.Menu | null),
+      },
     });
     registeredRuntimeBridge = registerNimiElectronRuntimeBridge({
       appId: APP_ID,
       commandPolicy: createDesktopHomeCommandPolicy(normalHomeWorkAllowed),
       onDesktopFormalSessionInvalidated: () => {
-        const window = mainWindow;
-        if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
-          window.webContents.send(`${ELECTRON_RUNTIME_EVENT_CHANNEL_PREFIX}${DESKTOP_FORMAL_SESSION_INVALIDATED_EVENT}`, null);
-        }
+        mainWindowController.sendRuntimeEvent(DESKTOP_FORMAL_SESSION_INVALIDATED_EVENT, null);
       },
       runtimeEndpoint: PROTECTED_DESKTOP_RUNTIME_TRANSPORT_REF,
       runtimeDeploymentProfile,
       runtimeLifecycleProfile,
-      allowedOrigins: allowedRendererOrigins(),
-      allowedRendererUrls: allowedRendererUrls(),
+      allowedOrigins: mainWindowController.allowedRendererOrigins(),
+      allowedRendererUrls: mainWindowController.allowedRendererUrls(),
       ipcMain,
       desktopHost: {
         runtimeLifecycle: runtimeLifecycleHost,
-        authorizeSender: authorizeDesktopRendererSender,
-        subscribeSenderInvalidation: (listener) => {
-          desktopSenderInvalidationListeners.add(listener);
-          return () => desktopSenderInvalidationListeners.delete(listener);
-        },
+        authorizeSender: mainWindowController.authorizeDesktopRendererSender,
+        subscribeSenderInvalidation: mainWindowController.subscribeSenderInvalidation,
       },
       commandHandlers: {
-        ...storefrontDirectoryCommands(authorizeDesktopRendererSender),
+        ...storefrontDirectoryCommands(mainWindowController.authorizeDesktopRendererSender),
         desktop_import_selected_model_file: ({ event, payload }) => {
-          if (!authorizeDesktopRendererSender(event) || Object.keys(payload).length !== 0) {
+          if (!mainWindowController.authorizeDesktopRendererSender(event) || Object.keys(payload).length !== 0) {
             throw new Error('desktop-model-file-picker-required');
           }
-          return dataRootOperationGate.runShared(() => importPickedModelFile(openDesktopStandardFileDialog, async (sourcePath) => {
-            if (process.platform === 'darwin' && runtimeLifecycleProfile === 'fixed') {
-              await machineControl.importSelectedModelFile(sourcePath);
-              return;
-            }
-            const methodId = '/nimi.runtime.v1.RuntimeLocalService/ImportModelAsset';
-            await machineControl.machineProductUnary({
-              methodId,
-              requestBytes: getRuntimeWireCodec(methodId).encodeRequest({ sourcePath, displayName: path.basename(sourcePath) }),
-              timeoutMs: 30_000,
-            });
-          }));
+          return dataRootOperationGate.runShared(() => importPickedModelFile(
+            mainWindowController.openDesktopStandardFileDialog,
+            async (sourcePath) => {
+              if (process.platform === 'darwin' && runtimeLifecycleProfile === 'fixed') {
+                await machineControl.importSelectedModelFile(sourcePath);
+                return;
+              }
+              const methodId = '/nimi.runtime.v1.RuntimeLocalService/ImportModelAsset';
+              await machineControl.machineProductUnary({
+                methodId,
+                requestBytes: getRuntimeWireCodec(methodId).encodeRequest({ sourcePath, displayName: path.basename(sourcePath) }),
+                timeoutMs: 30_000,
+              });
+            },
+          ));
         },
-        // @nimi-authority: rule.nimi.desktop.shell-ui.r038
-        [HOME_FOCUS_APP_WINDOW]: async ({ payload, event }) => {
-          assertSystemEntryHomeRequest(payload, event, true);
-          const { source, generation } = parseHomeAppFocusRequest(payload.payload);
-          const authorize = async () => {
-            if (!systemEntryAdmission) throw new Error('system-entry-admission-required');
-            const assertAdmitted = await systemEntryAdmission.authorizeFocus(generation);
-            return () => {
-              assertSystemEntryHomeRequest(payload, event, true);
-              assertAdmitted();
-            };
-          };
-          if (source.kind === 'installed') {
-            if (!installedAppHost) throw new Error('installed-app-run-unavailable');
-            await installedAppHost.focusRunningSelector(Uint8Array.from(source.launchSelector), authorize);
-          } else {
-            if (!localDevelopmentHost) throw new Error('local-development-run-not-found');
-            await localDevelopmentHost.focusRunningRegistration(source.selector, authorize);
-          }
-          return { focused: true };
-        },
-        [SYSTEM_ENTRY_HOME_COMMANDS.context]: async ({ payload, event }) => {
-          assertSystemEntryHomeRequest(payload, event, false);
-          if (!systemEntryHost) throw new Error('system-entry-unavailable');
-          const context = await systemEntryHost.context();
-          assertSystemEntryHomeRequest(payload, event, false);
-          return context;
-        },
-        [SYSTEM_ENTRY_HOME_COMMANDS.publish]: async ({ payload, event }) => {
-          assertSystemEntryHomeRequest(payload, event, true);
-          if (!systemEntryHost) throw new Error('system-entry-unavailable');
-          await systemEntryHost.publish(payload.payload);
-          assertSystemEntryHomeRequest(payload, event, true);
-          const nextLocale = (payload.payload as { locale: 'en' | 'zh' }).locale;
-          systemEntryLocale = nextLocale;
-          systemEntryRendererReady = true;
-          await desktopHostLocaleStore?.sync(nextLocale);
-          assertSystemEntryHomeRequest(payload, event, true);
-          return { accepted: true };
-        },
-        [SYSTEM_ENTRY_HOME_COMMANDS.heartbeat]: async ({ payload, event }) => {
-          assertSystemEntryHomeRequest(payload, event, true);
-          if (!systemEntryHost) throw new Error('system-entry-unavailable');
-          await systemEntryHost.heartbeat(payload.payload);
-          return { accepted: true };
-        },
-        [SYSTEM_ENTRY_HOME_COMMANDS.actionResult]: async ({ payload, event }) => {
-          assertSystemEntryHomeRequest(payload, event, true);
-          const result = parseSystemEntryActionResult(payload.payload);
-          const current = await systemEntryAdmission?.read();
-          assertSystemEntryHomeRequest(payload, event, true);
-          if (!current || current.generation !== result.generation || current.state !== 'ready' || !systemEntryActionRelay) throw new Error('system-entry-action-stale');
-          systemEntryActionRelay.settle(result);
-          return { accepted: true };
-        },
-        [SHOW_PARTNER_CHAT_NOTICE]: ({ payload, event }) => showPartnerChatNotice(payload, event),
-        [CLOSE_PARTNER_CHAT_NOTICE]: async ({ payload, event }) => {
-          assertSystemEntryHomeRequest(payload, event, true);
-          const { generation, activityId } = partnerChatNoticeClose.parse(payload.payload);
-          const current = await systemEntryAdmission?.read();
-          assertSystemEntryHomeRequest(payload, event, true);
-          if (current?.state === 'ready' && current.generation === generation) partnerChatNotices.closeTarget(activityId);
-          return { accepted: true };
-        },
-        [SHOW_HUMAN_CHAT_NOTICE]: ({ payload, event }) => showHumanChatNotice(payload, event),
-        [FOCUS_HUMAN_CHAT_NOTICE]: async ({ payload, event }) => {
-          assertSystemEntryHomeRequest(payload, event, true);
-          const { generation } = humanChatNoticeFocus.parse(payload.payload);
-          if (!systemEntryAdmission) throw new Error('system-entry-unavailable');
-          const assertCurrent = await systemEntryAdmission.authorizeFocus(generation);
-          assertSystemEntryHomeRequest(payload, event, true);
-          assertCurrent();
-          if (process.platform === 'darwin') app.focus({ steal: true });
-          await focusDesktopMainWindow();
-          assertCurrent();
-          return { focused: true };
-        },
-        // @nimi-authority: rule.nimi.platform.product-lifecycle.p-supd-009
-        nimi_product_update_status: async ({ payload, event }) => {
-          assertProductUpdateRequest(payload, event);
-          if (productUpdateHost?.status().phase !== 'failed' && await productUpdateAdapter?.hasPending()) await reconcileProductActivation?.();
-          return productUpdateHost?.status();
-        },
-        nimi_product_update_install: ({ payload, event }) => {
-          if (!authorizeDesktopRendererSender(event) || Object.keys(payload).sort().join(',') !== 'consentApproved,releaseId'
-            || payload.consentApproved !== true || typeof payload.releaseId !== 'string' || !productUpdateHost || productRetentionBusy) throw new Error('desktop-product-update-request-rejected');
-          void productUpdateHost.install(payload.releaseId, true);
-          return productUpdateHost.status();
-        },
-        nimi_product_update_home_ready: async ({ payload, event }) => {
-          assertProductUpdateRequest(payload, event);
-          productUpdateHomeReady = true;
-          if (productUpdateHost?.status().phase !== 'failed' && await productUpdateAdapter?.hasPending()) await reconcileProductActivation?.();
-          return productUpdateHost?.status();
-        },
-        nimi_product_update_check: async ({ payload, event }) => {
-          assertProductUpdateRequest(payload, event);
-          if (!productUpdateHost?.status().checkAvailable) throw new ProductUpdateError('UPDATE_CHECK_UNAVAILABLE');
-          if (await productUpdateAdapter?.hasPending()) {
-            await productUpdateHost?.checkAfterFailedHandoffCleared(normalHomeWorkAllowed, () => productUpdateAdapter!.clearFailedPending());
-          } else if (normalHomeWorkAllowed()) {
-            await productUpdateHost?.checkAfterFailedHandoffCleared(normalHomeWorkAllowed, async () => true);
-          } else { void productUpdateHost?.check(); }
-          return productUpdateHost?.status();
-        },
-        nimi_product_update_cancel: ({ payload, event }) => {
-          assertProductUpdateRequest(payload, event);
-          productUpdateHost?.cancel();
-          return productUpdateHost?.status();
-        },
-        nimi_product_update_reopen_current: async ({ payload, event }) => {
-          assertProductUpdateRequest(payload, event);
-          await productUpdateHost?.reopenCurrentVersion();
-          return productUpdateHost?.status();
-        },
-        // @nimi-authority: rule.nimi.platform.product-lifecycle.p-supd-013
-        nimi_product_retention_preview: async ({ payload, event }) => {
-          assertProductUpdateRequest(payload, event);
-          if (productRetentionBusy) throw new ProductUpdateError('UPDATE_HANDOFF_IN_PROGRESS');
-          productRetentionBusy = true;
-          try {
-            await assertProductRetentionReady();
-            const adapter = productUpdateAdapter as WindowsProductUpdateAdapter;
-            const preview = await adapter.previewRetention();
-            await assertProductRetentionReady(preview);
-            return preview;
-          } finally { productRetentionBusy = false; }
-        },
-        nimi_product_retention_cleanup: async ({ payload, event }) => {
-          if (!authorizeDesktopRendererSender(event) || Object.keys(payload).sort().join(',') !== 'consentApproved,versions'
-            || payload.consentApproved !== true || !Array.isArray(payload.versions) || payload.versions.length > 256
-            || payload.versions.some((value: unknown) => typeof value !== 'string') || productRetentionBusy
-            || !(productUpdateAdapter instanceof WindowsProductUpdateAdapter)) throw new ProductUpdateError('UPDATE_RETENTION_SELECTION_INVALID');
-          productRetentionBusy = true;
-          try {
-            await assertProductRetentionReady(productUpdateAdapter.retentionIdentity());
-            return await productUpdateAdapter.cleanupRetention(payload.versions as string[]);
-          } finally { productRetentionBusy = false; }
-        },
+        ...systemEntryBridge.createCommandHandlers(),
+        ...productUpdate.createCommandHandlers(),
         // @nimi-authority: rule.nimi.platform.product-lifecycle.p-pkgrel-009
         bundled_zhiyu_open: async ({ payload, event }) => {
-          if (!authorizeDesktopRendererSender(event) || Object.keys(payload).some(key => key !== 'target')) throw new Error('bundled-zhiyu-home-request-required');
+          if (!mainWindowController.authorizeDesktopRendererSender(event) || Object.keys(payload).some((key) => key !== 'target')) {
+            throw new Error('bundled-zhiyu-home-request-required');
+          }
           if (!bundledZhiyuHost) throw new Error('bundled-zhiyu-host-unavailable');
           if (payload.target === undefined) await bundledZhiyuHost.open();
           else await bundledZhiyuHost.openConversation(parseZhiyuConversationOpenTarget(payload.target));
@@ -1196,7 +1062,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         },
         // @nimi-authority: rule.nimi.runtime.agent-participation.r197
         desktop_agent_reference_resolve: async ({ payload, event }) => {
-          if (!authorizeDesktopRendererSender(event)) throw new Error('Desktop sender is required.');
+          if (!mainWindowController.authorizeDesktopRendererSender(event)) throw new Error('Desktop sender is required.');
           if (Object.keys(payload).length !== 1 || typeof payload.localAgentRef !== 'string'
             || !payload.localAgentRef || payload.localAgentRef !== payload.localAgentRef.trim()
             || payload.localAgentRef.length > 512 || payload.localAgentRef.includes('\0')) {
@@ -1264,13 +1130,13 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
           source: 'product-control-projection',
           resolveDataRoot: resolveProductControlDataRoot,
         },
-        localAssetRoots: resolveStandardLocalAssetRoots(),
+        localAssetRoots: mainWindowController.resolveStandardLocalAssetRoots(),
         localAssetProtocolHost,
-        openFileDialog: openDesktopStandardFileDialog,
+        openFileDialog: mainWindowController.openDesktopStandardFileDialog,
         revealInOs: (targetPath) => shell.showItemInFolder(targetPath),
         openExternalUrl: openDesktopExternalUrl,
-        confirmDialog: confirmDesktopDialog,
-        focusMainWindow: focusDesktopMainWindow,
+        confirmDialog: mainWindowController.confirmDesktopDialog,
+        focusMainWindow: mainWindowController.focusDesktopMainWindow,
         appActivitySourceLaunch,
         agentCenterResourcePackPlacement: (payload) => (
           desktopOpenIntentHost?.requestZhiyuResourcePackPlacement({
@@ -1288,11 +1154,7 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
       systemEntryAdmission?.observeAccount(projection);
       localDevelopmentHost?.observeAccountProjection(projection);
     });
-    powerMonitor.on('lock-screen', lockDesktopSystemEntry);
-    powerMonitor.on('unlock-screen', unlockDesktopSystemEntry);
-    powerMonitor.on('suspend', suspendDesktopSystemEntry);
-    powerMonitor.on('resume', resumeDesktopSystemEntry);
-    powerMonitor.on('shutdown', handleDesktopSystemSessionEnd);
+    systemEntryBridge.attachPowerMonitor();
 
     desktopStartupSettled = true;
     if (homeRelaunchRequested) {
@@ -1376,15 +1238,15 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
         try { await systemEntryHost.initialize(); }
         catch (error) { writeDesktopStderr(`[desktop-system-entry] initialize:${desktopBootstrapFailureCode(error)}\n`); }
       }
-      await createMainWindow();
+      await mainWindowController.createMainWindow();
     }
 
     app.on('activate', () => {
       if (AVATAR_ONLY_DEVELOPMENT_MODE) return;
-      void focusDesktopMainWindow();
+      void mainWindowController.focusDesktopMainWindow();
     });
   } catch (error: unknown) {
-    await shutdownBeforeQuit().catch(() => undefined);
+    await desktopShutdown.shutdownBeforeQuit().catch(() => undefined);
     const failure = resolveDesktopBootstrapFailurePresentation(error, {
       sourcePerUserRuntimeD2: SOURCE_PER_USER_RUNTIME_D2,
       avatarOnlyDevelopmentMode: AVATAR_ONLY_DEVELOPMENT_MODE,
@@ -1399,106 +1261,6 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
   }
 }
 
-type DesktopBootstrapFailurePresentation = Readonly<{
-  readonly failureCode: string;
-  readonly failureMessage: string;
-  readonly isSourceRuntimeUnavailable: boolean;
-  readonly stderrLines: readonly string[];
-  readonly dialog: Readonly<{ readonly title: string; readonly message: string }> | null;
-}>;
-
-function createDesktopBootstrapError(
-  reasonCode: string,
-  message: string,
-): Error & { readonly reasonCode: string } {
-  return Object.assign(new Error(message), { reasonCode });
-}
-
-function desktopBootstrapFailureCode(error: unknown): string {
-  if (!error || typeof error !== 'object') return 'desktop-bootstrap-failed';
-  for (const key of ['reasonCode', 'code', 'message'] as const) {
-    const value = (error as Readonly<Record<string, unknown>>)[key];
-    if (typeof value === 'string' && /^[a-z][a-z0-9-]{0,127}$/u.test(value)) return value;
-  }
-  return 'desktop-bootstrap-failed';
-}
-
-function desktopBootstrapFailureMessage(error: unknown): string {
-  if (error instanceof DesktopSourceRuntimeUnavailableError) {
-    return sourceRuntimeBootstrapFailureMessage(error.runtimeReasonCode);
-  }
-  const direct = extractBootstrapErrorText(error);
-  if (direct) return direct;
-  if (error && typeof error === 'object' && 'cause' in error) {
-    const nested = extractBootstrapErrorText((error as { readonly cause?: unknown }).cause);
-    if (nested) return nested;
-  }
-  return desktopBootstrapFailureCode(error);
-}
-
-function extractBootstrapErrorText(value: unknown): string {
-  const raw = value instanceof Error
-    ? value.message
-    : typeof value === 'string'
-      ? value
-      : value && typeof value === 'object' && 'message' in value && typeof value.message === 'string'
-        ? value.message
-        : '';
-  const sanitized = raw.replace(/[\r\n\t]+/gu, ' ').replace(/\s{2,}/gu, ' ').trim();
-  return sanitized ? sanitized.slice(0, 512) : '';
-}
-
-function resolveDesktopBootstrapFailurePresentation(
-  error: unknown,
-  options: Readonly<{
-    readonly sourcePerUserRuntimeD2: boolean;
-    readonly avatarOnlyDevelopmentMode: boolean;
-  }>,
-): DesktopBootstrapFailurePresentation {
-  const failureCode = desktopBootstrapFailureCode(error);
-  const failureMessage = desktopBootstrapFailureMessage(error);
-  const isSourceRuntimeUnavailable = error instanceof DesktopSourceRuntimeUnavailableError;
-  const diagnostic: Record<string, unknown> = {
-    status: 'failed',
-    mode: options.avatarOnlyDevelopmentMode ? 'avatar-only' : 'desktop',
-    failureCode,
-    message: failureMessage,
-  };
-  if (isSourceRuntimeUnavailable) {
-    diagnostic.runtimeReasonCode = error.runtimeReasonCode;
-  }
-  const stderrLines: string[] = [
-    `[desktop-bootstrap] ${failureCode}: ${failureMessage}\n`,
-    `[desktop-bootstrap] ${JSON.stringify(diagnostic)}\n`,
-  ];
-  if (options.avatarOnlyDevelopmentMode) {
-    return {
-      failureCode,
-      failureMessage,
-      isSourceRuntimeUnavailable,
-      stderrLines,
-      dialog: null,
-    };
-  }
-  const dialogMessage = isSourceRuntimeUnavailable
-    ? sourceRuntimeBootstrapFailureMessage(error.runtimeReasonCode || failureCode)
-    : options.sourcePerUserRuntimeD2
-      ? (failureMessage && failureMessage !== failureCode
-        ? `Nimi Home bootstrap failed (${failureCode}): ${failureMessage}`
-        : `Nimi Home bootstrap failed (${failureCode}). Inspect the terminal output for details.`)
-      : 'The verified Desktop carrier could not be initialized. Repair the Nimi installation and try again.';
-  return {
-    failureCode,
-    failureMessage,
-    isSourceRuntimeUnavailable,
-    stderrLines,
-    dialog: {
-      title: 'Nimi could not start safely',
-      message: dialogMessage,
-    },
-  };
-}
-
 function configureDesktopElectronChromiumRuntime(): void {
   app.commandLine.appendSwitch('disable-background-networking');
   assertMacOSElectronSecurity({
@@ -1508,573 +1270,24 @@ function configureDesktopElectronChromiumRuntime(): void {
 }
 
 app.on('window-all-closed', () => {
-  if (quitCleanupComplete || systemSessionEnding || !desktopStartupSettled || AVATAR_ONLY_DEVELOPMENT_MODE) {
-    ownerQuitRequested = true;
+  if (desktopShutdown.isQuitCleanupComplete() || desktopShutdown.isSystemSessionEnding()
+    || !desktopStartupSettled || AVATAR_ONLY_DEVELOPMENT_MODE) {
+    desktopShutdown.setOwnerQuitRequested(true);
     app.quit();
     return;
   }
   if (!systemEntryHost?.hasRecoverableEntry()) {
-    void focusDesktopMainWindow().catch((error) => writeDesktopStderr(`[desktop-system-entry] restore:${desktopBootstrapFailureCode(error)}\n`));
+    void mainWindowController.focusDesktopMainWindow().catch((error) =>
+      writeDesktopStderr(`[desktop-system-entry] restore:${desktopBootstrapFailureCode(error)}\n`),
+    );
   }
 });
 
-// @nimi-authority: rule.nimi.platform.product-lifecycle.p-home-runtime-lifecycle
-function requestHomeExit() {
-  if (process.platform !== 'darwin' || !normalHomeWorkAllowed()) { app.quit(); return; }
-  if (quitCleanup || systemSessionEnding || productUpdateAdapter && !productUpdateAdapter.canSafelyReopen()) return;
-  exitHomeOnly = true;
-  app.quit();
-}
-
-app.on('before-quit', (event) => {
-  if (systemSessionEnding) return;
-  if (productUpdateAdapter && !productUpdateAdapter.canSafelyReopen()) {
-    event.preventDefault();
-    dialog.showErrorBox('Nimi could not close safely', 'The canceled update helper has not stopped yet. Nimi remains open to prevent an unintended installation. Try closing Nimi again after it stops.');
-    return;
-  }
-  if (quitCleanupComplete) return;
-  event.preventDefault();
-  if (exitHomeOnly || ownerQuitRequested || homeRelaunchRequested || maintenanceRelaunchRequested || !desktopStartupSettled || AVATAR_ONLY_DEVELOPMENT_MODE) {
-    void prepareDesktopQuit().then(async () => {
-      quitCleanupComplete = true;
-      await finishDesktopHomeProfileBeforeExit();
-    }).catch(recoverDesktopAfterFailedQuit);
-    return;
-  }
-  void desktopQuitCoordinator.requestUserQuit().catch((error) => writeDesktopStderr(`[desktop-quit] ${desktopBootstrapFailureCode(error)}\n`));
-});
-
-function prepareDesktopQuit(): Promise<void> {
-  if (!quitCleanup) {
-    const cleanup = shutdownBeforeQuit(homeRelaunchRequested || maintenanceRelaunchRequested ? 'handoff' : 'quit').then(() => undefined);
-    const tracked = cleanup.catch((error: unknown) => { if (quitCleanup === tracked) quitCleanup = undefined; throw error; });
-    quitCleanup = tracked;
-  }
-  return quitCleanup;
-}
-
-async function recoverDesktopAfterFailedQuit(error: unknown): Promise<void> {
-  ownerQuitRequested = false;
-  exitHomeOnly = false;
-  homeRelaunchRequested = false;
-  maintenanceRelaunchRequested = false;
-  // @nimi-authority: rule.nimi.desktop.shell-ui.r066
-  // IPC can still be registered after later shutdown steps fail, while its
-  // formal Agent owners have already been disposed. Replace those owners and
-  // discard renderer-held handles before allowing ordinary Home work again.
-  try {
-    const replaced = await registeredRuntimeBridge?.restoreFormalAppResources?.();
-    if (replaced && mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload();
-  } catch (recoveryError) {
-    writeDesktopStderr(`[desktop-quit] work-recovery:${desktopBootstrapFailureCode(recoveryError)}\n`);
-  }
-  systemEntryHost?.setQuitPhase('idle');
-  bundledZhiyuHost?.resumeAfterFailedShutdown();
-  installedAppHost?.resume();
-  try { await localDevelopmentHost?.resumeAfterFailedShutdown(); }
-  catch (error) { writeDesktopStderr(`[desktop-quit] supervisor-recovery:${desktopBootstrapFailureCode(error)}\n`); }
-  productUpdateHost?.start();
-  await focusDesktopMainWindow().catch((error) => writeDesktopStderr(`[desktop-quit] window-recovery:${desktopBootstrapFailureCode(error)}\n`));
-  const chinese = systemEntryLocale === 'zh';
-  const failed = error instanceof DesktopShutdownBlockedError ? error.report.criticalFailures.map(failure => failure.operation) : [];
-  const labels: Record<string, string> = chinese
-    ? { 'formal-app-resources': 'App 的运行连接', 'local-app-host': '开发中的 App', 'installed-app-host': '已安装的 App',
-        'avatar-host': 'Avatar', 'product-update-download': '更新下载', 'runtime-service': '本地 AI 服务' }
-    : { 'formal-app-resources': 'App connections', 'local-app-host': 'development Apps', 'installed-app-host': 'installed Apps',
-        'avatar-host': 'Avatar', 'product-update-download': 'the update download', 'runtime-service': 'the local AI service' };
-  const owners = failed.map(key => labels[key] ?? key).join(chinese ? '、' : ', ');
-  dialog.showErrorBox(chinese ? 'Nimi Home 尚未退出' : 'Nimi Home could not close',
-    (owners ? (chinese ? `尚未确认以下项目已关闭：${owners}。` : `Still waiting for ${owners} to close. `) : '')
-    + (chinese ? '请再次选择“退出 Nimi”。' : 'Choose Quit Nimi to try again.'));
-}
-
-async function confirmDesktopUserQuit(): Promise<boolean> {
-  const chinese = systemEntryLocale === 'zh';
-  const detail = SOURCE_PER_USER_RUNTIME_D2
-    ? (chinese ? 'Home 和正在运行的 App 将关闭。' : 'Home and running Apps will close.')
-    : (chinese ? 'Home、正在运行的 App 和本地 AI 服务将关闭，进行中的任务可能中断。'
-      : 'Home, running Apps, and the local AI service will close. Active tasks may be interrupted.');
-  const options: MessageBoxOptions = { type: 'question', title: chinese ? '退出 Nimi' : 'Quit Nimi',
-    message: chinese ? '退出 Nimi？' : 'Quit Nimi?', detail,
-    buttons: chinese ? ['取消', '退出'] : ['Cancel', 'Quit'], defaultId: 0, cancelId: 0, noLink: true };
-  // A sheet on a hidden window is inaccessible; a standalone macOS dialog
-  // can merely bounce the Dock icon while the app is inactive. Explicit quit
-  // must restore the owner window before asking the user to confirm.
-  if (systemSessionEnding) return false;
-  const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
-  // Keep native quit independent of a crashed/unresponsive renderer: do not
-  // await Home creation or loadURL just to make the confirmation actionable.
-  if (window) {
-    if (window.isMinimized()) window.restore();
-    window.show();
-    window.moveTop();
-    window.focus();
-  }
-  if (process.platform === 'darwin') app.focus({ steal: true });
-  const result = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
-  return result.response === 1;
-}
-
-function assertSystemEntryHomeRequest(payload: Readonly<Record<string, unknown>>, event: NimiElectronIpcMainInvokeEvent, hasPayload: boolean): void {
-  if (!authorizeDesktopRendererSender(event) || Object.keys(payload).sort().join('|') !== (hasPayload ? 'payload' : '')) {
-    throw new Error('system-entry-home-request-rejected');
-  }
-}
-
-function clearPartnerChatNotices(): void {
-  partnerChatNotices.clear();
-}
+app.on('before-quit', desktopShutdown.handleBeforeQuit);
 
 app.on('browser-window-focus', (_event, window) => {
-  if (window === mainWindow) clearPartnerChatNotices();
+  if (window === mainWindowController.getMainWindow()) systemEntryBridge.clearPartnerChatNotices();
 });
-
-function clearHumanChatNotices(): void {
-  humanChatNotices.clear();
-  clearPartnerChatNotices();
-}
-
-// @nimi-authority: rule.nimi.desktop.product-surfaces.human-chat-notice
-async function showHumanChatNotice(payload: Readonly<Record<string, unknown>>, event: NimiElectronIpcMainInvokeEvent) {
-  assertSystemEntryHomeRequest(payload, event, true);
-  const { generation, notice } = humanChatNoticeRequest.parse(payload.payload);
-  const window = mainWindow;
-  const admission = systemEntryAdmission;
-  if (!window || window.isDestroyed() || window.isFocused() || !admission || !Notification.isSupported()) return { requested: false };
-  const assertCurrent = await admission.authorizeFocus(generation);
-  const view = await systemEntryHost?.snapshot();
-  assertCurrent();
-  assertSystemEntryHomeRequest(payload, event, true);
-  if (window.isFocused() || view?.projection?.generation !== generation
-    || view.projection.notificationsPausedUntil > Date.now()) return { requested: false };
-
-  const zh = systemEntryLocale === 'zh';
-  const title = notice.kind === 'summary' ? (zh ? '有未读私聊' : 'Unread direct messages')
-    : notice.kind === 'arrival' ? (zh ? `${notice.sender} 发来私信` : `New message from ${notice.sender}`)
-    : (zh ? `来自 ${notice.sender} 的未读私聊` : `Unread message from ${notice.sender}`);
-  const notification = new Notification({ title, body: zh ? '在 Nimi 查看' : 'Open in Nimi' });
-  humanChatNotices.retain(notification);
-  notification.once('click', () => {
-    void (async () => {
-      const assertClickCurrent = await admission.authorizeFocus(generation);
-      assertClickCurrent();
-      if (window !== mainWindow || window.isDestroyed() || window.webContents.isDestroyed()) return;
-      window.webContents.send(`${ELECTRON_RUNTIME_EVENT_CHANNEL_PREFIX}${OPEN_HUMAN_CHAT_NOTICE}`, {
-        generation,
-        chatId: notice.kind === 'summary' ? null : notice.chatId,
-      });
-    })().catch(error => {
-      if (process.env.ELECTRON_DEBUG_NOTIFICATIONS) {
-        writeDesktopStderr(`[human-chat-notice] open:${desktopBootstrapFailureCode(error)}\n`);
-      }
-    });
-  });
-  notification.show();
-  return { requested: true };
-}
-
-// @nimi-authority: rule.nimi.desktop.product-surfaces.partner-chat-notice
-async function showPartnerChatNotice(payload: Readonly<Record<string, unknown>>, event: NimiElectronIpcMainInvokeEvent) {
-  assertSystemEntryHomeRequest(payload, event, true);
-  const { sender, ...target } = partnerChatNoticeRequest.parse(payload.payload);
-  const window = mainWindow;
-  const admission = systemEntryAdmission;
-  if (!window || window.isDestroyed() || window.isFocused() || bundledZhiyuHost?.isFocused() || !admission || !Notification.isSupported()) return { requested: false };
-  const assertCurrent = await admission.authorizeFocus(target.generation);
-  const view = await systemEntryHost?.snapshot();
-  assertCurrent();
-  assertSystemEntryHomeRequest(payload, event, true);
-  if (window !== mainWindow || window.isDestroyed() || window.isFocused() || bundledZhiyuHost?.isFocused() || partnerChatNotices.hasTarget(target.activityId)
-    || view?.projection?.generation !== target.generation || view.projection.notificationsPausedUntil > Date.now()) return { requested: false };
-
-  const zh = systemEntryLocale === 'zh';
-  const notice = new Notification({ title: zh ? `${sender} 回复了你` : `New reply from ${sender}`, body: zh ? '在 Nimi 查看' : 'Open in Nimi' });
-  partnerChatNotices.retain(notice, target.activityId);
-  notice.once('click', () => {
-    void (async () => {
-      const assertClickCurrent = await admission.authorizeFocus(target.generation);
-      assertClickCurrent();
-      if (window !== mainWindow || window.isDestroyed() || window.webContents.isDestroyed()) return;
-      window.webContents.send(`${ELECTRON_RUNTIME_EVENT_CHANNEL_PREFIX}${OPEN_PARTNER_CHAT_NOTICE}`, target);
-    })().catch(() => undefined);
-  });
-  notice.show();
-  return { requested: true };
-}
-
-async function dispatchDesktopSystemEntryAction(action: SystemEntryAction, context: SystemEntryActionContext): Promise<void> {
-  const admission = await systemEntryAdmission?.read().catch(() => null);
-  if (!admission || admission.state !== 'ready') {
-    if (action.kind === 'home' || action.kind === 'support' || action.kind === 'refresh') {
-      await focusDesktopMainWindow();
-      return;
-    }
-    throw new Error('system-entry-admission-required');
-  }
-  if (context.generation !== admission.generation) {
-    await focusDesktopMainWindow();
-    throw new Error('system-entry-view-stale');
-  }
-  if (!mainWindow || mainWindow.isDestroyed() || mainRendererUnavailable || !systemEntryRendererReady) {
-    await focusDesktopMainWindow();
-    throw new Error('system-entry-view-stale');
-  }
-  // macOS panels do not activate their owning application. Cooperative
-  // activation can only be yielded by the active owner; activate Home's
-  // application for this explicit action without showing its hidden window.
-  if (process.platform === 'darwin' && action.kind === 'focus-app') app.focus({ steal: true });
-  if (!['focus-app', 'open-activity', 'pause-notifications', 'resume-notifications', 'refresh'].includes(action.kind)) {
-    await focusDesktopMainWindow();
-  }
-  if (!systemEntryActionRelay) throw new Error('system-entry-action-unavailable');
-  await systemEntryActionRelay.dispatch(action, context);
-}
-
-function emitDesktopSystemEntryAction(request: SystemEntryActionDispatch): void {
-  const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
-  if (!window || window.webContents.isDestroyed() || mainRendererUnavailable || !systemEntryRendererReady) throw new Error('system-entry-renderer-unavailable');
-  window.webContents.send(`${ELECTRON_RUNTIME_EVENT_CHANNEL_PREFIX}${SYSTEM_ENTRY_ACTION_EVENT}`, request);
-}
-
-function publishDesktopHomeVisibility(): void {
-  const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
-  const homeVisible = Boolean(window && window.isVisible() && !window.isMinimized());
-  systemEntryHost?.setHomeVisibility(homeVisible);
-  const admission = systemEntryAdmission?.snapshot();
-  if (window && !window.webContents.isDestroyed() && admission) {
-    window.webContents.send(`${ELECTRON_RUNTIME_EVENT_CHANNEL_PREFIX}${SYSTEM_ENTRY_VISIBILITY_EVENT}`, { generation: admission.generation, homeVisible });
-  }
-}
-
-function lockDesktopSystemEntry(): void { systemEntryAdmission?.setLocked(true); }
-function unlockDesktopSystemEntry(): void { systemEntryAdmission?.setLocked(false); }
-function suspendDesktopSystemEntry(): void { systemEntryAdmission?.invalidate(); }
-function resumeDesktopSystemEntry(): void { systemEntryAdmission?.invalidate(); publishDesktopHomeVisibility(); }
-
-function handleDesktopSystemSessionEnd(): void {
-  if (systemSessionEnding) return;
-  systemSessionEnding = true;
-  desktopQuitCoordinator.beginSystemEnd();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // The OS owns process termination. Best-effort cleanup is bounded and
-  // never invokes ordinary confirmation or a Home relaunch. Runtime stop is
-  // attempted within the same bound; system shutdown retains final OS control.
-  void Promise.race([
-    prepareDesktopQuit().catch((error) => writeDesktopStderr(`[desktop-session-end] ${desktopBootstrapFailureCode(error)}\n`)),
-    new Promise<void>((resolve) => { timer = setTimeout(resolve, 2_000); }),
-  ]).finally(() => {
-    if (timer) clearTimeout(timer);
-    desktopFinalExit.exit(0);
-  });
-}
-
-// Relaunch only after supervised Apps stopped. The original temporary
-// environment is restored first so the next Home never nests its bootstrap
-// slot inside this profile; it re-reads Product Control itself.
-async function finishDesktopHomeProfileBeforeExit(): Promise<void> {
-  if (homeHostProfile?.mode === 'bootstrap') {
-    await Promise.race([
-      releaseDesktopHomeBootstrapSlot(homeHostProfile.profileRoot),
-      new Promise((resolve) => setTimeout(resolve, 1_000)),
-    ]);
-  }
-  if (maintenanceRelaunchRequested) {
-    // A fresh Home reads the committed root from Runtime like any other start,
-    // so this relaunch carries no Home-profile relaunch marker.
-    homeTemporaryEnvironment?.restore();
-    if (SOURCE_PER_USER_RUNTIME_D2) {
-      desktopFinalExit.exit(HOME_PROFILE_RELAUNCH_EXIT_CODE);
-      return;
-    }
-    app.relaunch({
-      args: process.argv.slice(1).filter((argument) => argument !== HOME_PROFILE_RELAUNCH_ARGUMENT),
-    });
-    app.quit();
-    return;
-  }
-  if (!homeRelaunchRequested) {
-    app.quit();
-    return;
-  }
-  homeTemporaryEnvironment?.restore();
-  if (SOURCE_PER_USER_RUNTIME_D2) {
-    // The source dev launcher owns the renderer and restarts this host.
-    desktopFinalExit.exit(HOME_PROFILE_RELAUNCH_EXIT_CODE);
-    return;
-  }
-  app.relaunch({
-    args: [
-      ...process.argv.slice(1).filter((argument) => argument !== HOME_PROFILE_RELAUNCH_ARGUMENT),
-      HOME_PROFILE_RELAUNCH_ARGUMENT,
-    ],
-  });
-  app.quit();
-}
-
-function assertProductUpdateRequest(payload: Readonly<Record<string, unknown>>, event: NimiElectronIpcMainInvokeEvent): void {
-  if (!authorizeDesktopRendererSender(event) || Object.keys(payload).length !== 0 || !productUpdateHost) {
-    throw new Error('desktop-product-update-request-rejected');
-  }
-}
-
-async function shutdownBeforeQuit(mode: 'quit' | 'handoff' | 'update' = 'handoff'): Promise<DesktopShutdownReport> {
-  const forUpdate = mode === 'update';
-  const formalShutdownMode = mode === 'quit' ? 'process-exit' : undefined;
-  const localHost = localDevelopmentHost;
-  const installedHost = installedAppHost;
-  const openIntentHost = desktopOpenIntentHost;
-  const avatarHost = bundledAvatarHost;
-  const currentSystemEntryHost = systemEntryHost;
-  currentSystemEntryHost?.setQuitPhase('stopping');
-  const connectorAuthHost = connectorAuthAcquisitionHost;
-  const runtimeBridge = registeredRuntimeBridge;
-  const ordinaryDiagnostics: Array<{ operation: string; reason: string }> = [];
-  const stopAvatar = async (): Promise<void> => {
-    if (!avatarHost) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      if (forUpdate) await avatarHost.shutdown();
-      else await Promise.race([
-        avatarHost.shutdown(),
-        new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error('avatar-resource-cleanup-timeout')), 25_000); }),
-      ]);
-    } catch (error) {
-      if (forUpdate || avatarHost.hasUnclosedProcesses()) throw error;
-      // Native processes are already confirmed closed. Ordinary exit may
-      // retain a resource-release diagnostic; update installation may not.
-      ordinaryDiagnostics.push({ operation: 'avatar-resources', reason: desktopBootstrapFailureCode(error) });
-    } finally { if (timer) clearTimeout(timer); }
-  };
-  const steps = [
-    { operation: 'product-update-download', critical: true, abortRemainingOnFailure: false, timeoutMs: 30_000, run: () => productUpdateHost?.stop() },
-    { operation: 'local-app-host', critical: true, timeoutMs: 30_000, run: () => localHost?.shutdown() },
-    { operation: 'installed-app-host', critical: true, timeoutMs: 30_000, run: () => exitHomeOnly && !forUpdate ? installedHost?.detach() : installedHost?.shutdown(
-      forUpdate || homeRelaunchRequested || maintenanceRelaunchRequested ? 'required' : 'quit-after-process-exit',
-    ) },
-    { operation: 'bundled-zhiyu-host', critical: true, timeoutMs: 30_000, run: () => bundledZhiyuHost?.shutdown(formalShutdownMode) },
-    { operation: 'formal-app-resources', critical: true, abortRemainingOnFailure: false, timeoutMs: DESKTOP_FORMAL_RESOURCE_SHUTDOWN_TIMEOUT_MS, run: () => runtimeBridge?.disposeFormalAppResources?.(formalShutdownMode) },
-    { operation: 'avatar-host', critical: true, timeoutMs: 30_000, run: stopAvatar },
-    { operation: 'system-entry-observation', critical: false, timeoutMs: 5_000, run: () => {
-      systemEntryAccountUnsubscribe?.(); systemEntryAccountUnsubscribe = undefined;
-      systemEntryAdmission?.invalidate(); systemEntryActionRelay?.invalidate();
-      systemEntryRendererReady = false;
-      powerMonitor.removeListener('lock-screen', lockDesktopSystemEntry);
-      powerMonitor.removeListener('unlock-screen', unlockDesktopSystemEntry);
-      powerMonitor.removeListener('suspend', suspendDesktopSystemEntry);
-      powerMonitor.removeListener('resume', resumeDesktopSystemEntry);
-      powerMonitor.removeListener('shutdown', handleDesktopSystemSessionEnd);
-    } },
-    { operation: 'open-intent', critical: false, timeoutMs: 5_000, run: () => openIntentHost?.shutdown() },
-    { operation: 'connector-auth', critical: false, timeoutMs: 5_000, run: () => connectorAuthHost?.shutdown() },
-    { operation: 'system-entry', critical: false, timeoutMs: 5_000, run: () => currentSystemEntryHost?.dispose() },
-  ];
-  const result = await runDesktopProductShutdown({
-    steps, forUpdate,
-    stopRuntime: exitHomeOnly || homeRelaunchRequested || maintenanceRelaunchRequested ? undefined : stopProductRuntime,
-  });
-  const report: DesktopShutdownReport = { ...result, diagnostics: [...result.diagnostics, ...ordinaryDiagnostics] };
-  for (const failure of [...report.criticalFailures, ...report.diagnostics]) {
-    writeDesktopStderr(`[desktop-shutdown] ${failure.operation}:${failure.reason}\n`);
-  }
-  if (forUpdate) return report;
-  // Product exit requires complete critical cleanup and verified Runtime stop.
-  // Keep the bridge and system entry on failure so the same quit can be retried.
-  // Updates consume their separate critical report before installer handoff.
-  if (!report.criticalCleanupComplete) {
-    throw new DesktopShutdownBlockedError(report);
-  }
-  if (localDevelopmentHost === localHost) localDevelopmentHost = undefined;
-  if (installedAppHost === installedHost) installedAppHost = undefined;
-  if (desktopOpenIntentHost === openIntentHost) desktopOpenIntentHost = undefined;
-  if (bundledAvatarHost === avatarHost) bundledAvatarHost = undefined;
-  if (systemEntryHost === currentSystemEntryHost) systemEntryHost = undefined;
-  if (connectorAuthAcquisitionHost === connectorAuthHost) connectorAuthAcquisitionHost = undefined;
-  return report;
-}
-
-// @nimi-authority: rule.nimi.platform.core-protocol.p-dopen-002
-async function createMainWindow(): Promise<BrowserWindow> {
-  if (mainWindowCreation) return mainWindowCreation;
-  if (mainWindow && !mainWindow.isDestroyed()) return mainWindow;
-  const creating = buildMainWindow();
-  mainWindowCreation = creating;
-  try { return await creating; }
-  finally { if (mainWindowCreation === creating) mainWindowCreation = undefined; }
-}
-
-async function buildMainWindow(): Promise<BrowserWindow> {
-  const window = new BrowserWindow({
-    ...createNimiElectronAppChromeWindowOptions(),
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0b1220' : '#f1f6fb',
-    width: 1440,
-    height: 940,
-    minWidth: 390,
-    minHeight: 600,
-    title: 'Nimi Home',
-    icon: createDesktopIcon(),
-    // Apply the native icon before Explorer sees the window.
-    show: process.platform !== 'win32',
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: preloadPath,
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      // The mounted Desktop Open listener must keep its readiness heartbeat
-      // while Home is hidden/minimized, so another App can wake it once.
-      backgroundThrottling: false,
-    },
-  });
-  mainWindow = window;
-  homeChromeHost?.bindWindow(window);
-  if (process.platform === 'win32' && !ELECTRON_DEVELOPMENT_BUILD) {
-    window.setAppDetails({
-      appId: APP_ID,
-      // Keep the installed taskbar icon, name and relaunch target together.
-      appIconPath: process.execPath,
-      appIconIndex: 0,
-      relaunchCommand: `"${process.execPath}"`,
-      relaunchDisplayName: app.getName(),
-    });
-  }
-  window.on('close', (event) => {
-    if (quitCleanupComplete || systemSessionEnding) return;
-    event.preventDefault();
-    if (systemEntryHost?.hideHomeWindowOnClose()) return;
-    if (desktopQuitCoordinator.isLaunchBlocked() || entryUnavailableNoticeOpen) return;
-    entryUnavailableNoticeOpen = true;
-    const chinese = systemEntryLocale === 'zh';
-    void dialog.showMessageBox(window, { type: 'info',
-      title: chinese ? 'Home 将保持打开' : 'Home will stay open',
-      message: chinese ? '系统入口暂不可用，关闭窗口后将无法从该入口恢复。' : 'The system entry is unavailable, so Home cannot be safely hidden.',
-      detail: chinese ? '可以继续使用 Home，或明确退出并关闭其托管的 App。' : 'You can continue using Home, or explicitly quit and close its supervised Apps.',
-      buttons: chinese ? ['继续使用', '退出 Home'] : ['Keep open', 'Quit Home'], defaultId: 0, cancelId: 0,
-    }).then((result) => { if (result.response === 1) return desktopQuitCoordinator.requestUserQuit(); return false; })
-      .catch((error) => writeDesktopStderr(`[desktop-close] ${desktopBootstrapFailureCode(error)}\n`))
-      .finally(() => { entryUnavailableNoticeOpen = false; });
-  });
-  window.on('show', publishDesktopHomeVisibility);
-  window.on('hide', publishDesktopHomeVisibility);
-  window.on('minimize', publishDesktopHomeVisibility);
-  window.on('restore', publishDesktopHomeVisibility);
-  window.on('session-end', handleDesktopSystemSessionEnd);
-  window.on('unresponsive', () => {
-    mainRendererUnavailable = true; mainRendererUnresponsive = true;
-    systemEntryAdmission?.invalidate();
-  });
-  window.on('responsive', () => { mainRendererUnresponsive = false; mainRendererUnavailable = false; });
-  window.webContents.on('render-process-gone', () => {
-    mainRendererUnavailable = true; systemEntryRendererReady = false;
-    systemEntryAdmission?.invalidate();
-  });
-  window.webContents.on('did-finish-load', () => {
-    mainRendererUnavailable = false; mainRendererUnresponsive = false;
-    publishDesktopHomeVisibility();
-  });
-  const invalidateDesktopSender = () => {
-    systemEntryRendererReady = false;
-    systemEntryAdmission?.invalidate();
-    homeChromeHost?.invalidateAll();
-    executionNotices.disableNotifications();
-    for (const listener of desktopSenderInvalidationListeners) listener();
-  };
-  bindDesktopSenderInvalidation(window.webContents, invalidateDesktopSender);
-  window.on('closed', () => {
-    invalidateDesktopSender();
-    if (mainWindow === window) {
-      mainWindow = undefined;
-    }
-    publishDesktopHomeVisibility();
-  });
-  secureDesktopWindow(window);
-  installNativeEditContextMenu(window, () => systemEntryLocale);
-  if (process.platform === 'win32') window.show();
-  await window.loadURL(rendererUrl || appOriginProtocol.rendererUrl('desktop'));
-  return window;
-}
-
-async function openDesktopStandardFileDialog(
-  payload: NimiElectronFileDialogOpenPayload,
-): Promise<NimiElectronFileDialogOpenResult> {
-  const properties: Electron.OpenDialogOptions['properties'] = [
-    payload.kind === 'directory' ? 'openDirectory' : 'openFile',
-  ];
-  if (payload.multiple) properties.push('multiSelections');
-  const options: Electron.OpenDialogOptions = {
-    title: payload.title,
-    properties,
-    filters: payload.filters?.map((filter) => ({
-      name: filter.name,
-      extensions: [...filter.extensions],
-    })),
-  };
-  const result = mainWindow
-    ? await dialog.showOpenDialog(mainWindow, options)
-    : await dialog.showOpenDialog(options);
-  return {
-    canceled: result.canceled,
-    paths: result.filePaths,
-  };
-}
-
-function secureDesktopWindow(window: BrowserWindow): void {
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  window.webContents.on('will-navigate', (event, url) => {
-    if (!isDesktopRendererUrl(url)) {
-      event.preventDefault();
-    }
-  });
-}
-
-function allowedRendererOrigins(): string[] {
-  const origins = new Set<string>();
-  for (const url of allowedRendererUrls()) {
-    origins.add(desktopRendererOrigin(url));
-  }
-  const configured = ELECTRON_DEVELOPMENT_BUILD
-    ? normalizeText(process.env.NIMI_DESKTOP_ELECTRON_ALLOWED_ORIGINS)
-    : '';
-  for (const origin of configured.split(',')) {
-    const normalized = normalizeText(origin);
-    if (normalized) {
-      origins.add(normalized);
-    }
-  }
-  return [...origins];
-}
-
-function allowedRendererUrls(): string[] {
-  const urls = new Set<string>([rendererUrl || appOriginProtocol.rendererUrl('desktop')]);
-  const configured = ELECTRON_DEVELOPMENT_BUILD
-    ? normalizeText(process.env.NIMI_DESKTOP_ELECTRON_ALLOWED_RENDERER_URLS)
-    : '';
-  for (const url of configured.split(',')) {
-    const normalized = normalizeText(url);
-    if (normalized) {
-      urls.add(normalized);
-    }
-  }
-  return [...urls];
-}
-
-function isDesktopRendererUrl(url: string): boolean {
-  return isAllowedElectronRendererUrl(url, allowedRendererUrls());
-}
-
-function resolveStandardLocalAssetRoots(): string[] {
-  const fromEnv = ELECTRON_DEVELOPMENT_BUILD
-    ? normalizeText(process.env.NIMI_DESKTOP_ELECTRON_STANDARD_LOCAL_ASSET_ROOTS)
-    : '';
-  if (!fromEnv) {
-    return [path.resolve(app.getPath('downloads'))];
-  }
-  return fromEnv
-    .split(path.delimiter)
-    .map((filePath) => normalizeText(filePath))
-    .filter(Boolean)
-    .map((filePath) => path.resolve(filePath));
-}
 
 function createDesktopProductControlDataRootResolver(
   resolveSelectedDataRoot: () => Promise<string>,
@@ -2111,121 +1324,6 @@ function createDesktopProductControlDataRootResolver(
 
 async function openDesktopExternalUrl(url: string): Promise<void> {
   await shell.openExternal(url);
-}
-
-function authorizeDesktopRendererSender(event: NimiElectronIpcMainInvokeEvent): boolean {
-  const window = mainWindow;
-  return Boolean(window && !window.isDestroyed()
-    && event.sender === window.webContents
-    && event.senderFrame === window.webContents.mainFrame);
-}
-
-async function confirmDesktopDialog(payload: {
-  readonly title: string;
-  readonly description: string;
-  readonly level?: string;
-}): Promise<{ readonly confirmed: boolean }> {
-  const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
-  const options: MessageBoxOptions = {
-    type: payload.level === 'error' ? 'error' : payload.level === 'warning' ? 'warning' : 'info',
-    buttons: ['Cancel', 'OK'],
-    cancelId: 0,
-    defaultId: 1,
-    title: payload.title,
-    message: payload.title,
-    detail: payload.description,
-  };
-  const result = window
-    ? await dialog.showMessageBox(window, options)
-    : await dialog.showMessageBox(options);
-  return { confirmed: result.response === 1 };
-}
-
-// @nimi-authority: rule.nimi.desktop.bridge-ipc.r014
-async function focusDesktopMainWindow(): Promise<void> {
-  if (!desktopStartupSettled || AVATAR_ONLY_DEVELOPMENT_MODE || quitCleanupComplete || systemSessionEnding) return;
-  let window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
-  if (window?.webContents.isDestroyed()) {
-    window.destroy();
-    window = undefined;
-  }
-  if (!window) window = await createMainWindow();
-  if (mainWindowRecovery) await mainWindowRecovery;
-  else if (mainRendererUnavailable) {
-    const recoveringWindow = window;
-    const recovering = (async () => {
-      systemEntryRendererReady = false;
-      systemEntryAdmission?.invalidate();
-      if (mainRendererUnresponsive) recoveringWindow.webContents.forcefullyCrashRenderer();
-      await recoveringWindow.loadURL(rendererUrl || appOriginProtocol.rendererUrl('desktop'));
-      mainRendererUnavailable = false;
-      mainRendererUnresponsive = false;
-    })();
-    mainWindowRecovery = recovering;
-    try { await recovering; }
-    finally { if (mainWindowRecovery === recovering) mainWindowRecovery = undefined; }
-  }
-  if (window.isMinimized()) {
-    window.restore();
-  }
-  // A browser callback can arrive while Windows still keeps the browser in front.
-  // Keep the raise across a native event-loop turn before restoring normal stacking.
-  const raiseTemporarily = process.platform === 'win32' && !window.isAlwaysOnTop();
-  try {
-    if (raiseTemporarily) window.setAlwaysOnTop(true);
-    window.show();
-    window.moveTop();
-    window.focus();
-    if (raiseTemporarily) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 100));
-    }
-  } finally {
-    if (raiseTemporarily && !window.isDestroyed()) {
-      window.setAlwaysOnTop(false);
-      window.moveTop();
-      window.focus();
-    }
-  }
-  publishDesktopHomeVisibility();
-}
-
-function hideDesktopMainWindow(): void {
-  const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
-  window?.hide();
-}
-
-function emitDesktopOpenIntent(envelope: NimiDesktopOpenIntentEnvelope): void {
-  const window = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
-  if (!window || window.webContents.isDestroyed()) {
-    throw new Error('desktop-open-desktop-not-ready');
-  }
-  window.webContents.send(
-    `${ELECTRON_RUNTIME_EVENT_CHANNEL_PREFIX}${DESKTOP_OPEN_INTENT_EVENT}`,
-    envelope,
-  );
-}
-
-function desktopIconPath(): string {
-  if (process.platform === 'win32') {
-    return app.isPackaged
-      ? path.join(process.resourcesPath, 'nimi-home-symbol.ico')
-      : path.join(appRoot, 'assets', 'nimi-home-symbol.ico');
-  }
-  return app.isPackaged
-    ? path.join(process.resourcesPath, 'favicon-32x32.png')
-    : path.join(appRoot, 'src', 'shell', 'renderer', 'assets', 'favicon-32x32.png');
-}
-
-function createDesktopIcon(): Electron.NativeImage {
-  const icon = nativeImage.createFromPath(desktopIconPath());
-  if (icon.isEmpty()) {
-    throw new Error('desktop-icon-unavailable');
-  }
-  return icon;
-}
-
-function createDesktopMenuBarIcon(): Electron.NativeImage {
-  return createDesktopIcon().resize({ width: 18, height: 18 });
 }
 
 function normalizeText(value: unknown): string {
