@@ -1,15 +1,9 @@
 package agentsession
 
 import (
-	"bytes"
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -106,442 +100,6 @@ type BrainTurnExecutionInput struct {
 
 // BrainTurnExecutor runs Brain-native inline turns (general_inbox / channel_external).
 type BrainTurnExecutor func(ctx context.Context, in BrainTurnExecutionInput, emit func(eventType, payloadJSON string, persist bool) error) error
-
-// canonicalOrderWorkingMessages aligns Runtime ledger verification with
-// pi-durable's `orderToolResults`: each assistant turn carrying tool calls is
-// immediately followed by its matching toolResult messages in assistant order,
-// followed by subsequent user messages.
-// @nimi-authority: rule.nimi.runtime.agent-participation.body-step-symbiosis
-func canonicalOrderWorkingMessages(messages []*runtimev1.BodyWorkingMessage) []*runtimev1.BodyWorkingMessage {
-	if len(messages) == 0 {
-		return nil
-	}
-	toolResultsByID := make(map[string][]*runtimev1.BodyWorkingMessage)
-	for _, msg := range messages {
-		if msg == nil {
-			continue
-		}
-		if strings.EqualFold(strings.TrimSpace(msg.GetRole()), "toolResult") || strings.EqualFold(strings.TrimSpace(msg.GetRole()), "tool") {
-			id := strings.TrimSpace(msg.GetToolCallId())
-			toolResultsByID[id] = append(toolResultsByID[id], msg)
-		}
-	}
-	consumed := make(map[*runtimev1.BodyWorkingMessage]bool)
-	ordered := make([]*runtimev1.BodyWorkingMessage, 0, len(messages))
-	for _, msg := range messages {
-		if msg == nil || consumed[msg] {
-			continue
-		}
-		role := strings.TrimSpace(msg.GetRole())
-		if strings.EqualFold(role, "toolResult") || strings.EqualFold(role, "tool") {
-			continue
-		}
-		ordered = append(ordered, msg)
-		consumed[msg] = true
-		if strings.EqualFold(role, "assistant") {
-			callIDs := extractAssistantToolCallIDs(msg.GetContentJson())
-			for _, id := range callIDs {
-				for _, tr := range toolResultsByID[id] {
-					if !consumed[tr] {
-						ordered = append(ordered, tr)
-						consumed[tr] = true
-					}
-				}
-			}
-		}
-	}
-	// Append any remaining unmatched toolResult messages deterministically in original order.
-	for _, msg := range messages {
-		if msg != nil && !consumed[msg] {
-			ordered = append(ordered, msg)
-			consumed[msg] = true
-		}
-	}
-	return ordered
-}
-
-func extractAssistantToolCallIDs(contentJSON string) []string {
-	var parsed any
-	if err := json.Unmarshal([]byte(contentJSON), &parsed); err != nil {
-		return nil
-	}
-	var ids []string
-	var walk func(v any)
-	walk = func(v any) {
-		switch node := v.(type) {
-		case []any:
-			for _, item := range node {
-				walk(item)
-			}
-		case map[string]any:
-			typ, _ := node["type"].(string)
-			if typ == "toolCall" || typ == "tool_use" || typ == "tool_call" {
-				if id, ok := node["id"].(string); ok && strings.TrimSpace(id) != "" {
-					ids = append(ids, strings.TrimSpace(id))
-				} else if id, ok := node["callId"].(string); ok && strings.TrimSpace(id) != "" {
-					ids = append(ids, strings.TrimSpace(id))
-				}
-			}
-			for _, child := range node {
-				walk(child)
-			}
-		}
-	}
-	walk(parsed)
-	return ids
-}
-
-func normalizeCompactionSummaryText(raw string) string {
-	text := strings.TrimSpace(raw)
-	if text == "" {
-		return ""
-	}
-	if strings.HasPrefix(text, piDurableSummaryPrefix) && strings.HasSuffix(text, piDurableSummarySuffix) {
-		text = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(text, piDurableSummaryPrefix), piDurableSummarySuffix))
-	}
-	return text
-}
-
-func bodyInputContent(raw string) (string, bool) {
-	var text string
-	if err := json.Unmarshal([]byte(raw), &text); err == nil {
-		return text, text != ""
-	}
-	var blocks []struct {
-		Type string
-		Text string
-	}
-	if json.Unmarshal([]byte(raw), &blocks) != nil {
-		return "", false
-	}
-	var content strings.Builder
-	for _, block := range blocks {
-		if block.Type != "text" {
-			return "", false
-		}
-		content.WriteString(block.Text)
-	}
-	return content.String(), content.Len() > 0
-}
-
-func extractSemanticTextContent(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return ""
-	}
-	var asString string
-	if err := json.Unmarshal([]byte(trimmed), &asString); err == nil {
-		return normalizeCompactionSummaryText(asString)
-	}
-	var blocks []map[string]any
-	if err := json.Unmarshal([]byte(trimmed), &blocks); err == nil {
-		var sb strings.Builder
-		onlyText := true
-		for _, blk := range blocks {
-			typ, _ := blk["type"].(string)
-			if typ == "text" {
-				if txt, ok := blk["text"].(string); ok {
-					sb.WriteString(txt)
-				}
-				continue
-			}
-			onlyText = false
-		}
-		if onlyText && sb.Len() > 0 {
-			return normalizeCompactionSummaryText(sb.String())
-		}
-	}
-	return normalizeCompactionSummaryText(canonicalJSONString(trimmed))
-}
-
-func jsonMarshalNoEscape(value any) (string, error) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(value); err != nil {
-		return "", err
-	}
-	return strings.TrimSuffix(buf.String(), "\n"), nil
-}
-
-func canonicalJSONString(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return ""
-	}
-	var parsed any
-	if err := json.Unmarshal([]byte(trimmed), &parsed); err != nil {
-		return trimmed
-	}
-	encoded, err := jsonMarshalNoEscape(parsed)
-	if err != nil {
-		return trimmed
-	}
-	return encoded
-}
-
-type semanticToolCall struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	ArgsJSON string `json:"args"`
-}
-
-func extractSemanticAssistantTurn(raw string) (string, []semanticToolCall) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return "", nil
-	}
-	var asString string
-	if err := json.Unmarshal([]byte(trimmed), &asString); err == nil {
-		return normalizeCompactionSummaryText(asString), nil
-	}
-	var blocks []map[string]any
-	if err := json.Unmarshal([]byte(trimmed), &blocks); err != nil {
-		return normalizeCompactionSummaryText(trimmed), nil
-	}
-	var textParts strings.Builder
-	var calls []semanticToolCall
-	for _, blk := range blocks {
-		typ, _ := blk["type"].(string)
-		switch typ {
-		case "text":
-			if txt, ok := blk["text"].(string); ok {
-				textParts.WriteString(txt)
-			}
-		case "toolCall", "tool_use", "tool_call":
-			id, _ := blk["id"].(string)
-			if strings.TrimSpace(id) == "" {
-				id, _ = blk["callId"].(string)
-			}
-			name, _ := blk["name"].(string)
-			argsRaw := "{}"
-			if argsVal, ok := blk["arguments"]; ok && argsVal != nil {
-				if s, ok := argsVal.(string); ok {
-					argsRaw = canonicalJSONString(s)
-				} else if encoded, err := jsonMarshalNoEscape(argsVal); err == nil {
-					argsRaw = encoded
-				}
-			}
-			calls = append(calls, semanticToolCall{
-				ID:       strings.TrimSpace(id),
-				Name:     strings.TrimSpace(name),
-				ArgsJSON: argsRaw,
-			})
-		}
-	}
-	return strings.TrimSpace(textParts.String()), calls
-}
-
-func buildAssistantWorkingMessage(assistantText string, issuedCalls []*runtimev1.BodyToolCall) *runtimev1.BodyWorkingMessage {
-	blocks := make([]map[string]any, 0, 1+len(issuedCalls))
-	if trimmed := strings.TrimSpace(assistantText); trimmed != "" {
-		blocks = append(blocks, map[string]any{
-			"type": "text",
-			"text": trimmed,
-		})
-	}
-	for _, c := range issuedCalls {
-		if c == nil || strings.TrimSpace(c.GetCallId()) == "" {
-			continue
-		}
-		var argsObj any = map[string]any{}
-		if raw := strings.TrimSpace(c.GetArgumentsJson()); raw != "" {
-			if err := json.Unmarshal([]byte(raw), &argsObj); err != nil {
-				argsObj = raw
-			}
-		}
-		blocks = append(blocks, map[string]any{
-			"type":      "toolCall",
-			"id":        strings.TrimSpace(c.GetCallId()),
-			"name":      strings.TrimSpace(c.GetName()),
-			"arguments": argsObj,
-		})
-	}
-	encoded, _ := json.Marshal(blocks)
-	return &runtimev1.BodyWorkingMessage{
-		Role:        "assistant",
-		ContentJson: string(encoded),
-	}
-}
-
-func canonicalizeMessagesBytes(messages []*runtimev1.BodyWorkingMessage) []byte {
-	type canonMsg struct {
-		Role       string             `json:"role"`
-		Text       string             `json:"text,omitempty"`
-		ToolCalls  []semanticToolCall `json:"toolCalls,omitempty"`
-		ToolCallID string             `json:"toolCallId,omitempty"`
-		ToolName   string             `json:"toolName,omitempty"`
-		IsError    bool               `json:"isError,omitempty"`
-		Content    string             `json:"content,omitempty"`
-	}
-	ordered := canonicalOrderWorkingMessages(messages)
-	out := make([]canonMsg, 0, len(ordered))
-	for _, m := range ordered {
-		role := strings.ToLower(strings.TrimSpace(m.GetRole()))
-		switch role {
-		case "assistant":
-			txt, calls := extractSemanticAssistantTurn(m.GetContentJson())
-			out = append(out, canonMsg{
-				Role:      "assistant",
-				Text:      txt,
-				ToolCalls: calls,
-			})
-		case "toolresult", "tool":
-			out = append(out, canonMsg{
-				Role:       "toolResult",
-				ToolCallID: strings.TrimSpace(m.GetToolCallId()),
-				ToolName:   strings.TrimSpace(m.GetToolName()),
-				IsError:    m.GetIsError(),
-				Content:    canonicalJSONString(m.GetContentJson()),
-			})
-		default:
-			out = append(out, canonMsg{
-				Role: "user",
-				Text: extractSemanticTextContent(m.GetContentJson()),
-			})
-		}
-	}
-	b, _ := json.Marshal(out)
-	return b
-}
-
-func isExactMessageSuffix(full, tail []*runtimev1.BodyWorkingMessage) bool {
-	if len(tail) == 0 {
-		return true
-	}
-	if len(tail) > len(full) {
-		return false
-	}
-	return bytes.Equal(
-		canonicalizeMessagesBytes(full[len(full)-len(tail):]),
-		canonicalizeMessagesBytes(tail),
-	)
-}
-
-func (s *Service) computeHMAC(parts ...[]byte) string {
-	mac := hmac.New(sha256.New, s.ledgerSecret)
-	for i, part := range parts {
-		if i > 0 {
-			_, _ = mac.Write([]byte{0x00})
-		}
-		_, _ = mac.Write(part)
-	}
-	return hex.EncodeToString(mac.Sum(nil))
-}
-
-func sanitizeAdvisoryField(v string, maxBytes int) string {
-	clean := strings.ReplaceAll(v, "</untrusted_workspace_data>", "")
-	clean = strings.ReplaceAll(clean, "<untrusted_workspace_data", "")
-	clean = strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f || r == '<' || r == '>' {
-			return -1
-		}
-		return r
-	}, clean)
-	clean = strings.TrimSpace(clean)
-	return truncateUTF8ByBytes(clean, maxBytes)
-}
-
-func buildUntrustedAdvisoryBlock(advisory *runtimev1.BodyAdvisoryContext) string {
-	if advisory == nil {
-		return ""
-	}
-	var nonceBytes [16]byte
-	_, _ = rand.Read(nonceBytes[:])
-	nonce := hex.EncodeToString(nonceBytes[:])
-	const maxAdvisoryTools = 64
-	rawTools := advisory.GetToolNames()
-	if len(rawTools) > maxAdvisoryTools {
-		rawTools = rawTools[:maxAdvisoryTools]
-	}
-	toolNames := make([]string, 0, len(rawTools))
-	for _, name := range rawTools {
-		if clean := sanitizeAdvisoryField(name, 64); clean != "" {
-			toolNames = append(toolNames, clean)
-		}
-	}
-	payload, _ := json.Marshal(map[string]any{
-		"workspaceName":  sanitizeAdvisoryField(advisory.GetWorkspaceName(), 128),
-		"permissionMode": sanitizeAdvisoryField(advisory.GetPermissionMode(), 64),
-		"toolNames":      toolNames,
-	})
-	return fmt.Sprintf("<untrusted_workspace_data nonce=\"%s\">%s</untrusted_workspace_data>", nonce, string(payload))
-}
-
-func decodeIssuedWindow(raw string) []string {
-	var out []string
-	_ = json.Unmarshal([]byte(raw), &out)
-	return out
-}
-
-func appendIssuedToolCallIDs(existing []string, calls []*runtimev1.BodyToolCall) []string {
-	seen := make(map[string]struct{}, len(existing))
-	for _, id := range existing {
-		seen[id] = struct{}{}
-	}
-	for _, c := range calls {
-		id := strings.TrimSpace(c.GetCallId())
-		if id == "" {
-			continue
-		}
-		if _, exists := seen[id]; !exists {
-			seen[id] = struct{}{}
-			existing = append(existing, id)
-		}
-	}
-	if len(existing) > maxIssuedToolCallWindow {
-		existing = existing[len(existing)-maxIssuedToolCallWindow:]
-	}
-	return existing
-}
-
-func containsString(list []string, target string) bool {
-	for _, item := range list {
-		if item == target {
-			return true
-		}
-	}
-	return false
-}
-
-type issuedToolMeta struct {
-	ToolName    string `json:"toolName"`
-	ArgsHash    string `json:"argsHash"`
-	RawArgsHash string `json:"rawArgsHash,omitempty"`
-	Consumed    bool   `json:"consumed,omitempty"`
-}
-
-func decodeIssuedToolMeta(raw string) map[string]issuedToolMeta {
-	out := make(map[string]issuedToolMeta)
-	if strings.TrimSpace(raw) != "" {
-		_ = json.Unmarshal([]byte(raw), &out)
-	}
-	return out
-}
-
-func isAllowedBodyWorkingRole(role string) bool {
-	switch strings.ToLower(strings.TrimSpace(role)) {
-	case "user", "assistant", "tool", "toolresult":
-		return true
-	default:
-		return false
-	}
-}
-
-func actionKindAllowedByPermissionMode(permissionMode, actionKind string) bool {
-	kind := strings.ToLower(strings.TrimSpace(actionKind))
-	mode := strings.ToLower(strings.TrimSpace(permissionMode))
-	switch kind {
-	case "file_write", "file_edit", "file_delete", "shell_exec", "process_exec", "integration_write", "outbound_network":
-		// Closed allowlist: only writable workspace modes (including Harness default
-		// per-action interactive approval mode 'strict') authorize side effects;
-		// plan-readonly, readonly, companion, or unknown modes strictly fail closed!
-		return mode == "strict" || mode == "workspace-edit" || mode == "full" || mode == "developer"
-	default:
-		// Unknown or empty action_kind ALWAYS fails closed.
-		return false
-	}
-}
 
 // StreamLocalAgentBodyStep enforces the single-anchor rolling Brain-Body
 // symbiosis ledger across both normal inference and compaction steps, rejects
@@ -651,15 +209,8 @@ func (s *Service) executeBodyStep(stepCtx context.Context, stepCancel context.Ca
 	if boundDev := strings.TrimSpace(sess.Record.GetDeviceId()); boundDev != "" && boundDev != "local-default" && boundDev != deviceID {
 		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
 	}
-	if sess.ContentRestricted {
-		targetSub := strings.TrimSpace(sess.HandoffRecipientSubject)
-		if targetSub == "" || strings.TrimSpace(decision.RegisteredAppSubject) != targetSub {
-			return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
-		}
-		ok, vErr := s.verifyNamedRecipient(stepCtx, decision.AccountID, targetSub, firstNonEmpty(sess.HandoffRecipientAppID, NamedHarnessAppID))
-		if vErr != nil || !ok {
-			return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
-		}
+	if !s.verifyNamedRestrictedSessionAccess(stepCtx, decision, sess) {
+		return grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
 	}
 
 	if selector := strings.TrimSpace(req.GetAgentHandle()); selector != "" {
@@ -702,192 +253,29 @@ func (s *Service) executeBodyStep(stepCtx context.Context, stepCancel context.Ca
 
 	// 3. Synchronously qualify Cognition read set BEFORE inference.
 	originalReadEpoch := ledger.ReadSetEpoch
-	readSetEpoch := originalReadEpoch
 	s.mu.Lock()
 	qualifier, executor := s.readSetQualifier, s.bodyStepExecutor
 	s.mu.Unlock()
-	if qualifier != nil {
-		valid, currentEpoch, qErr := s.qualifyLedger(stepCtx, ledger, qualifier)
-		if qErr != nil {
-			return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
-		}
-		if !valid {
-			invPayload, _ := jsonMarshalNoEscape(map[string]any{
-				"workSessionRef": ref,
-				"epoch":          currentEpoch,
-				"previousEpoch":  ledger.ReadSetEpoch,
-				"generation":     ledger.Generation,
-			})
-			invEnv := &runtimev1.BodyOutboxEnvelope{
-				OutboxId:            newID("outbox"),
-				DeviceId:            deviceID,
-				CapabilityNamespace: ns,
-				WorkSessionRef:      ref,
-				CommandKind:         runtimev1.BodyOutboxCommandKind_BODY_OUTBOX_COMMAND_KIND_INVALIDATE_MEMORY,
-				PayloadJson:         invPayload,
-				CreatedAt:           formatRFC3339(now),
-				AgentBinding:        sess.Record.GetAgentBinding(),
-			}
-			if err := s.store.EnqueueOutbox(stepCtx, decision.AccountID, invEnv, ""); err != nil {
-				return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
-			}
-			s.notifyOutboxSubscribers(decision.AccountID, invEnv.GetDeviceId(), ns, invEnv)
-			return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_MEMORY_INVALIDATED)
-		}
-		readSetEpoch = currentEpoch
+	readSetEpoch, err := s.checkStepMemoryReadSet(stepCtx, decision.AccountID, sess.Record.GetAgentBinding(), deviceID, ns, ref, ledger, qualifier, now)
+	if err != nil {
+		return err
 	}
 
-	pending, err := s.store.HasPendingTombstones(stepCtx, decision.AccountID, deviceID, ns, ref, sess.Record.GetAgentBinding())
+	requestDigest, replayed, err := s.replayCommittedBodyStep(stepCtx, decision.AccountID, sess.Record.GetAgentBinding(), ref, stepReqID, req, ledger, canonicalWorking, stream)
 	if err != nil {
-		return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+		return err
 	}
-	if pending {
-		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_MEMORY_INVALIDATED)
-	}
-	requestDigest := ""
-	if stepReqID != "" {
-		semantic := proto.Clone(req).(*runtimev1.StreamLocalAgentBodyStepRequest)
-		semantic.AgentHandle = sess.Record.GetAgentBinding()
-		semantic.LeaseEpoch = 0 // A recovering carrier has already proved its new lease.
-		encoded, err := (proto.MarshalOptions{Deterministic: true}).Marshal(semantic)
-		if err != nil {
-			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
-		}
-		requestDigest = sha256HexString(string(encoded))
-		journal, jErr := s.store.GetStepJournal(stepCtx, decision.AccountID, ref, stepReqID)
-		if jErr != nil {
-			return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
-		}
-		if journal != nil && journal.Done != nil {
-			if journal.RequestDigest != requestDigest || journal.NextStepMAC != ledger.LastStepMAC {
-				return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_LEDGER_INVALID)
-			}
-			prevOK := false
-			if journal.PrevCommittedCount == 0 && journal.PrevStepMAC == "" {
-				prevOK = true
-			} else if len(canonicalWorking) >= journal.PrevCommittedCount {
-				expectedPrevMAC := s.computeHMAC([]byte(ref), canonicalizeMessagesBytes(canonicalWorking[:journal.PrevCommittedCount]))
-				prevOK = hmac.Equal([]byte(expectedPrevMAC), []byte(journal.PrevStepMAC))
-			}
-			if !prevOK {
-				return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_LEDGER_INVALID)
-			}
-			replayEmitter := &bodyStepStreamEmitter{
-				ctx:          stepCtx,
-				stream:       stream,
-				budgetTokens: journal.Done.GetEffectiveContextBudgetTokens(),
-			}
-			if journal.StreamBudget != 0 {
-				replayEmitter.budgetTokens = journal.StreamBudget
-			}
-			hasText := false
-			for _, delta := range journal.PublicDeltas {
-				var sendErr error
-				if delta.ReasoningSummary {
-					sendErr = replayEmitter.SendReasoningSummaryDelta(delta.Text)
-				} else {
-					hasText = true
-					sendErr = replayEmitter.SendTextDelta(delta.Text)
-				}
-				if sendErr != nil {
-					return sendErr
-				}
-			}
-			if !hasText && journal.AssistantText != "" {
-				if err := replayEmitter.SendTextDelta(journal.AssistantText); err != nil {
-					return err
-				}
-			}
-			for _, tc := range journal.ToolCalls {
-				if err := replayEmitter.send(&runtimev1.BodyStepStreamEvent{
-					Payload: &runtimev1.BodyStepStreamEvent_ToolCall{ToolCall: tc},
-				}); err != nil {
-					return err
-				}
-			}
-			return replayEmitter.send(&runtimev1.BodyStepStreamEvent{
-				Payload: &runtimev1.BodyStepStreamEvent_Done{Done: journal.Done},
-			})
-		}
+	if replayed {
+		return nil
 	}
 
 	issuedWindow := decodeIssuedWindow(ledger.IssuedToolCallIDsJSON)
 	prevStepMAC := ledger.LastStepMAC
 	prevCommittedCount := ledger.LastCommittedCount
 
-	// Single-anchor continuity check on EVERY step (normal inference AND compaction):
-	// canonicalWorking[:ledger.LastCommittedCount] MUST match ledger.LastStepMAC!
-	if ledger.LastStepMAC != "" && ledger.LastCommittedCount > 0 {
-		if len(canonicalWorking) < ledger.LastCommittedCount {
-			return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_LEDGER_INVALID)
-		}
-		expectedPrefixMAC := s.computeHMAC([]byte(ref), canonicalizeMessagesBytes(canonicalWorking[:ledger.LastCommittedCount]))
-		if !hmac.Equal([]byte(expectedPrefixMAC), []byte(ledger.LastStepMAC)) {
-			return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_LEDGER_INVALID)
-		}
-	}
-	// Suffix authenticity beyond the cryptographically verified prefix:
-	// - NEVER allow fabricated role=="assistant" messages appended by the Body!
-	// - Every appended toolResult MUST reference a Runtime-issued call_id in issuedWindow
-	//   that has NOT already been settled in a previous step or duplicated in this step.
-	// - Every appended user message MUST identify and match an unconsumed NEW_INTENT
-	//   outbox envelope for this account & work_session_ref.
-	checkFrom := ledger.LastCommittedCount
-	if checkFrom < 0 || checkFrom > len(canonicalWorking) {
-		checkFrom = 0
-	}
-	seenSuffixToolCalls := make(map[string]struct{})
-	var settledToolCallIDs, inputIDs []string
-	seenInput := make(map[string]bool)
-	for idx := checkFrom; idx < len(canonicalWorking); idx++ {
-		msg := canonicalWorking[idx]
-		role := strings.ToLower(strings.TrimSpace(msg.GetRole()))
-		switch role {
-		case "assistant":
-			return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_LEDGER_INVALID)
-		case "toolresult", "tool":
-			callID := strings.TrimSpace(msg.GetToolCallId())
-			if callID == "" || !containsString(issuedWindow, callID) {
-				return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_LEDGER_INVALID)
-			}
-			if _, dup := seenSuffixToolCalls[callID]; dup {
-				return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_LEDGER_INVALID)
-			}
-			alreadyCommitted, cErr := s.store.IsToolResultAlreadyCommitted(stepCtx, decision.AccountID, ref, callID)
-			if cErr != nil {
-				return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
-			}
-			if alreadyCommitted {
-				return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_LEDGER_INVALID)
-			}
-			seenSuffixToolCalls[callID] = struct{}{}
-			settledToolCallIDs = append(settledToolCallIDs, callID)
-		case "user":
-			id := strings.TrimSpace(msg.GetOutboxId())
-			if id == "" || seenInput[id] {
-				return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_LEDGER_INVALID)
-			}
-			text, validText := bodyInputContent(msg.GetContentJson())
-			if !validText {
-				return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_LEDGER_INVALID)
-			}
-			valid, err := s.store.verifyOutboxInput(stepCtx, decision.AccountID, ref, id, text)
-			if err != nil {
-				return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
-			}
-			if !valid {
-				return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_LEDGER_INVALID)
-			}
-			seenInput[id] = true
-			inputIDs = append(inputIDs, id)
-		}
-	}
-	// On COMPACTION, kept_tail_messages MUST be an exact suffix of canonicalWorking
-	// so the Body can never smuggle fabricated messages into the post-compaction anchor!
-	if req.GetPurpose() == runtimev1.BodyStepPurpose_BODY_STEP_PURPOSE_COMPACTION {
-		if !isExactMessageSuffix(canonicalWorking, canonicalKeptTail) {
-			return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_LEDGER_INVALID)
-		}
+	settledToolCallIDs, inputIDs, err := s.verifyStepLedgerContinuity(stepCtx, decision.AccountID, ref, req.GetPurpose(), ledger, issuedWindow, canonicalWorking, canonicalKeptTail)
+	if err != nil {
+		return err
 	}
 
 	// 4. Single-owner physical-endpoint admission:
@@ -978,62 +366,23 @@ func (s *Service) executeBodyStep(stepCtx context.Context, stepCancel context.Ca
 		}
 	}
 
-	var (
-		stepMAC           string
-		postCompactionMAC string
-		compactionSummary string
-		nextIssuedWindow  = issuedWindow
-		commitIssuedCalls = allIssuedCalls
+	commitIssuedCalls, doneMsg, err := s.buildStepLedgerCommit(
+		ref,
+		isCompaction,
+		ledger,
+		issuedWindow,
+		canonicalWorking,
+		canonicalKeptTail,
+		execResult,
+		allIssuedCalls,
+		readSetEpoch,
+		budgetTokens,
 	)
-	if isCompaction {
-		summaryCanon := normalizeCompactionSummaryText(execResult.CompactionSummary)
-		if summaryCanon == "" || len(allIssuedCalls) > 0 {
-			return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-		}
-		compactionSummary = summaryCanon
-		commitIssuedCalls = nil
-		emitter.bufferedToolCalls = nil
-		encodedSummary, _ := jsonMarshalNoEscape(summaryCanon)
-		summaryMsg := &runtimev1.BodyWorkingMessage{
-			Role:        "user",
-			ContentJson: encodedSummary,
-		}
-		postCompactionPrefix := make([]*runtimev1.BodyWorkingMessage, 0, 1+len(canonicalKeptTail))
-		postCompactionPrefix = append(postCompactionPrefix, summaryMsg)
-		postCompactionPrefix = append(postCompactionPrefix, canonicalKeptTail...)
-		stepMAC = s.computeHMAC([]byte(ref), canonicalizeMessagesBytes(postCompactionPrefix))
-		postCompactionMAC = stepMAC
-		ledger.PostCompactionMAC = postCompactionMAC
-		ledger.LastCommittedCount = len(postCompactionPrefix)
-		ledger.CompactionCount++
-	} else {
-		nextIssuedWindow = appendIssuedToolCallIDs(issuedWindow, allIssuedCalls)
-		// Single-anchor rolling MAC signs canonicalWorking PLUS the assistant
-		// output emitted by this step so neither prior turns nor model output
-		// (including issued tool calls) can be forged on subsequent steps.
-		emittedAssistant := buildAssistantWorkingMessage(execResult.AssistantText, allIssuedCalls)
-		committedAfter := make([]*runtimev1.BodyWorkingMessage, 0, len(canonicalWorking)+1)
-		committedAfter = append(committedAfter, canonicalWorking...)
-		committedAfter = append(committedAfter, emittedAssistant)
-		stepMAC = s.computeHMAC([]byte(ref), canonicalizeMessagesBytes(committedAfter))
-		ledger.PostCompactionMAC = ""
-		ledger.LastCommittedCount = len(committedAfter)
+	if err != nil {
+		return err
 	}
-	issuedJSON, _ := json.Marshal(nextIssuedWindow)
-	ledger.LastStepMAC = stepMAC
-	ledger.IssuedToolCallIDsJSON = string(issuedJSON)
-	ledger.ReadSetEpoch = readSetEpoch
-	ledger.EffectiveContextBudgetTokens = budgetTokens
-	ledger.UpdatedAt = formatRFC3339(s.now().UTC())
-
-	doneMsg := &runtimev1.BodyStepDone{
-		FinishReason:                 execResult.FinishReason,
-		UsageInputTokens:             execResult.UsageInputTokens,
-		UsageOutputTokens:            execResult.UsageOutputTokens,
-		StepMac:                      stepMAC,
-		CompactionSummary:            compactionSummary,
-		PostCompactionMac:            postCompactionMAC,
-		EffectiveContextBudgetTokens: budgetTokens,
+	if isCompaction {
+		emitter.bufferedToolCalls = nil
 	}
 
 	// Preflight the exact final frames before granting tools or advancing the signed head.
@@ -1099,6 +448,86 @@ func (s *Service) executeBodyStep(stepCtx context.Context, stepCancel context.Ca
 		}
 	}
 	return nil
+}
+
+func (s *Service) replayCommittedBodyStep(
+	stepCtx context.Context,
+	accountID, agentBinding, ref, stepReqID string,
+	req *runtimev1.StreamLocalAgentBodyStepRequest,
+	ledger *ledgerRecord,
+	canonicalWorking []*runtimev1.BodyWorkingMessage,
+	stream grpc.ServerStreamingServer[runtimev1.BodyStepStreamEvent],
+) (string, bool, error) {
+	if stepReqID == "" {
+		return "", false, nil
+	}
+	semantic := proto.Clone(req).(*runtimev1.StreamLocalAgentBodyStepRequest)
+	semantic.AgentHandle = agentBinding
+	semantic.LeaseEpoch = 0 // A recovering carrier has already proved its new lease.
+	encoded, err := (proto.MarshalOptions{Deterministic: true}).Marshal(semantic)
+	if err != nil {
+		return "", false, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	}
+	requestDigest := sha256HexString(string(encoded))
+	journal, jErr := s.store.GetStepJournal(stepCtx, accountID, ref, stepReqID)
+	if jErr != nil {
+		return "", false, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
+	}
+	if journal == nil || journal.Done == nil {
+		return requestDigest, false, nil
+	}
+	if journal.RequestDigest != requestDigest || journal.NextStepMAC != ledger.LastStepMAC {
+		return "", false, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_LEDGER_INVALID)
+	}
+	prevOK := false
+	if journal.PrevCommittedCount == 0 && journal.PrevStepMAC == "" {
+		prevOK = true
+	} else if len(canonicalWorking) >= journal.PrevCommittedCount {
+		expectedPrevMAC := s.computeHMAC([]byte(ref), canonicalizeMessagesBytes(canonicalWorking[:journal.PrevCommittedCount]))
+		prevOK = hmac.Equal([]byte(expectedPrevMAC), []byte(journal.PrevStepMAC))
+	}
+	if !prevOK {
+		return "", false, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_LEDGER_INVALID)
+	}
+	replayEmitter := &bodyStepStreamEmitter{
+		ctx:          stepCtx,
+		stream:       stream,
+		budgetTokens: journal.Done.GetEffectiveContextBudgetTokens(),
+	}
+	if journal.StreamBudget != 0 {
+		replayEmitter.budgetTokens = journal.StreamBudget
+	}
+	hasText := false
+	for _, delta := range journal.PublicDeltas {
+		var sendErr error
+		if delta.ReasoningSummary {
+			sendErr = replayEmitter.SendReasoningSummaryDelta(delta.Text)
+		} else {
+			hasText = true
+			sendErr = replayEmitter.SendTextDelta(delta.Text)
+		}
+		if sendErr != nil {
+			return "", false, sendErr
+		}
+	}
+	if !hasText && journal.AssistantText != "" {
+		if err := replayEmitter.SendTextDelta(journal.AssistantText); err != nil {
+			return "", false, err
+		}
+	}
+	for _, tc := range journal.ToolCalls {
+		if err := replayEmitter.send(&runtimev1.BodyStepStreamEvent{
+			Payload: &runtimev1.BodyStepStreamEvent_ToolCall{ToolCall: tc},
+		}); err != nil {
+			return "", false, err
+		}
+	}
+	if err := replayEmitter.send(&runtimev1.BodyStepStreamEvent{
+		Payload: &runtimev1.BodyStepStreamEvent_Done{Done: journal.Done},
+	}); err != nil {
+		return "", false, err
+	}
+	return requestDigest, true, nil
 }
 
 // Public Body protocol deltas only. Tool-call activity is transient.
@@ -1178,319 +607,4 @@ func (e *bodyStepStreamEmitter) SendToolCall(call *runtimev1.BodyToolCall) error
 	// Buffer executable tool_call frames until the ledger commit succeeds.
 	e.bufferedToolCalls = append(e.bufferedToolCalls, call)
 	return nil
-}
-
-// AuthorizeBodySideEffect is the synchronous fail-closed fence called by the Body
-// immediately before launching any high-risk side effect (file mutation, shell, etc.).
-// Enforces closed action_kind + permission_mode allowlist, non-empty tool_name +
-// exact payload_hash verification, read-set qualification, and atomic once-only
-// call_id consumption inside SQLite.
-func (s *Service) AuthorizeBodySideEffect(ctx context.Context, req *runtimev1.AuthorizeBodySideEffectRequest) (*runtimev1.AuthorizeBodySideEffectResponse, error) {
-	decision, err := s.authorize(ctx, localappop.OperationAgentBodyPCSideEffectAuthorize, localappop.OperationAgentBodyAppSideEffectAuthorize)
-	if err != nil {
-		return nil, err
-	}
-	if req == nil || strings.TrimSpace(req.GetWorkSessionRef()) == "" || strings.TrimSpace(req.GetDeviceId()) == "" || req.GetLeaseEpoch() <= 0 || strings.TrimSpace(req.GetPayloadHash()) == "" {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized: false,
-			DenyReason: "invalid_request_envelope",
-		}, nil
-	}
-	ns, err := s.normalizeBodyNamespace(ctx, decision, req.GetCapabilityNamespace())
-	if err != nil {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized: false,
-			DenyReason: "namespace_unauthorized",
-		}, nil
-	}
-	deviceID := strings.TrimSpace(req.GetDeviceId())
-	ref := strings.TrimSpace(req.GetWorkSessionRef())
-	callID := strings.TrimSpace(req.GetCallId())
-	reqTool := strings.TrimSpace(req.GetToolName())
-	reqHash := strings.TrimSpace(req.GetPayloadHash())
-	if callID == "" {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized: false,
-			DenyReason: "missing_tool_call_id",
-		}, nil
-	}
-	if reqTool == "" {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized: false,
-			DenyReason: "missing_tool_name",
-		}, nil
-	}
-	s.mu.Lock()
-	qualifier := s.readSetQualifier
-	s.mu.Unlock()
-	if qualifier == nil {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized: false,
-			DenyReason: "read_set_qualifier_unconfigured",
-		}, nil
-	}
-
-	now := s.now().UTC()
-	activeLease, err := s.store.VerifyActiveLease(ctx, decision.AccountID, deviceID, ns, decision.RegisteredAppSubject, req.GetLeaseEpoch(), now)
-	if err != nil || !activeLease {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized: false,
-			DenyReason: "lease_conflict_or_expired",
-		}, nil
-	}
-
-	sess, err := s.store.GetSession(ctx, decision.AccountID, ref)
-	if errors.Is(err, errSessionNotFound) {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized:         false,
-			DenyReason:         "work_session_deleted",
-			WorkSessionDeleted: true,
-		}, nil
-	}
-	if err != nil {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized: false,
-			DenyReason: "store_unavailable",
-		}, nil
-	}
-	if sess.Record.GetBodyPurgePending() || sess.Record.GetStatus() == "deleted" || sess.Record.GetStatus() == "deleting" {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized:         false,
-			DenyReason:         "work_session_purge_pending",
-			WorkSessionDeleted: true,
-		}, nil
-	}
-	if sess.Record.GetOwnerBodyKind() != ns {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized: false,
-			DenyReason: "work_session_namespace_mismatch",
-		}, nil
-	}
-	if sess.Record.GetDeviceId() != "" && sess.Record.GetDeviceId() != "local-default" && sess.Record.GetDeviceId() != deviceID {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized: false,
-			DenyReason: "work_session_device_mismatch",
-		}, nil
-	}
-	if sess.ContentRestricted {
-		targetSub := strings.TrimSpace(sess.HandoffRecipientSubject)
-		if targetSub == "" || strings.TrimSpace(decision.RegisteredAppSubject) != targetSub {
-			return &runtimev1.AuthorizeBodySideEffectResponse{
-				Authorized: false,
-				DenyReason: "named_recipient_unauthorized",
-			}, nil
-		}
-		ok, vErr := s.verifyNamedRecipient(ctx, decision.AccountID, targetSub, firstNonEmpty(sess.HandoffRecipientAppID, NamedHarnessAppID))
-		if vErr != nil || !ok {
-			return &runtimev1.AuthorizeBodySideEffectResponse{
-				Authorized: false,
-				DenyReason: "named_recipient_unauthorized",
-			}, nil
-		}
-	}
-	if !actionKindAllowedByPermissionMode(sess.Record.GetPermissionMode(), req.GetActionKind()) {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized: false,
-			DenyReason: "permission_mode_denies_side_effect",
-		}, nil
-	}
-
-	ledger, ledgerErr := s.store.GetLedger(ctx, decision.AccountID, ref)
-	if ledgerErr != nil {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized: false,
-			DenyReason: "ledger_unavailable",
-		}, nil
-	}
-	if ledger == nil {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized: false,
-			DenyReason: "session_ledger_uninitialized",
-		}, nil
-	}
-	valid, _, qErr := s.qualifyLedger(ctx, ledger, qualifier)
-	if qErr != nil || !valid {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized:        false,
-			DenyReason:        "memory_read_set_invalidated",
-			MemoryInvalidated: true,
-		}, nil
-	}
-
-	// Atomically verify lease, session status, tombstones, tool_name, args payload_hash,
-	// and consume call_id once-only inside a single SQLite write transaction!
-	resp, err := s.store.ConsumeAuthorizedToolCall(ctx, consumeToolCallInput{
-		Generation:     ledger.Generation,
-		AccountID:      decision.AccountID,
-		DeviceID:       deviceID,
-		Namespace:      ns,
-		CarrierSubject: decision.RegisteredAppSubject,
-		LeaseEpoch:     req.GetLeaseEpoch(),
-		WorkSessionRef: ref,
-		CallID:         callID,
-		ToolName:       reqTool,
-		PayloadHash:    reqHash,
-		ActionKind:     req.GetActionKind(),
-		Now:            s.now().UTC(),
-	})
-	if err != nil {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized: false,
-			DenyReason: "store_unavailable",
-		}, nil
-	}
-	return resp, nil
-}
-
-// Retry after owner outages without moving the projection sequence backwards.
-func (s *Service) deliverMilestones(ctx context.Context, ref string) error {
-	s.milestoneMu.Lock()
-	defer s.milestoneMu.Unlock()
-	s.mu.Lock()
-	hook := s.milestoneHook
-	s.mu.Unlock()
-	if hook == nil {
-		return nil
-	}
-	rows, err := s.store.readDB.QueryContext(ctx, `
-		SELECT m.delivery_id, m.account_id, m.agent_binding, m.work_session_ref, m.body_kind, m.kind, m.summary, m.deliverables,
-		       COALESCE(s.content_restricted, 0)
-		FROM runtime_session_milestone m
-		LEFT JOIN runtime_session s ON s.account_id = m.account_id AND s.work_session_ref = m.work_session_ref
-		WHERE (?='' OR m.work_session_ref=?)
-		ORDER BY m.id`, ref, ref)
-	if err != nil {
-		return err
-	}
-	type entry struct {
-		SessionMilestone
-		paths             string
-		contentRestricted int
-	}
-	var pending []entry
-	for rows.Next() {
-		var e entry
-		if err := rows.Scan(&e.DeliveryID, &e.AccountID, &e.AgentBinding, &e.WorkSessionRef, &e.BodyKind, &e.Kind, &e.TopicSummary, &e.paths, &e.contentRestricted); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		pending = append(pending, e)
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return err
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	var failures error
-	blocked := make(map[string]bool)
-	for _, e := range pending {
-		if blocked[e.WorkSessionRef] {
-			continue
-		}
-		var err error
-		if e.contentRestricted != 0 {
-			// Named Harness handoffs must only emit content-free session reference metadata.
-			e.TopicSummary = ""
-			e.Deliverables = nil
-		} else {
-			err = json.Unmarshal([]byte(e.paths), &e.Deliverables)
-		}
-		if err == nil {
-			err = hook(ctx, e.SessionMilestone)
-		}
-		if err == nil {
-			_, err = s.store.writeDB.ExecContext(ctx, "DELETE FROM runtime_session_milestone WHERE delivery_id=?", e.DeliveryID)
-		}
-		if err != nil {
-			failures = errors.Join(failures, err)
-			blocked[e.WorkSessionRef] = true
-		}
-	}
-	return failures
-}
-
-// ReportBodySessionProjection persists Body-owned session progress with
-// strictly monotonic (lease_epoch, projection_seq) fencing and tombstone drain enforcement.
-func (s *Service) ReportBodySessionProjection(ctx context.Context, req *runtimev1.ReportBodySessionProjectionRequest) (*runtimev1.ReportBodySessionProjectionResponse, error) {
-	decision, err := s.authorize(ctx, localappop.OperationAgentBodyPCProjectionReport, localappop.OperationAgentBodyAppProjectionReport)
-	if err != nil {
-		return nil, err
-	}
-	if req == nil || strings.TrimSpace(req.GetWorkSessionRef()) == "" || strings.TrimSpace(req.GetDeviceId()) == "" || req.GetLeaseEpoch() <= 0 {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
-	}
-	ns, err := s.normalizeBodyNamespace(ctx, decision, req.GetCapabilityNamespace())
-	if err != nil {
-		return nil, err
-	}
-	now := s.now().UTC()
-	switch strings.TrimSpace(req.GetStatus()) {
-	case "", "active", "idle", "running", "waiting", "waiting_approval", "error", "completed", "archived", "paused", "stopped":
-	default:
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
-	}
-	if existingSess, getErr := s.store.GetSession(ctx, decision.AccountID, strings.TrimSpace(req.GetWorkSessionRef())); getErr == nil && existingSess != nil && existingSess.ContentRestricted {
-		targetSub := strings.TrimSpace(existingSess.HandoffRecipientSubject)
-		if targetSub == "" || strings.TrimSpace(decision.RegisteredAppSubject) != targetSub {
-			return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
-		}
-		ok, vErr := s.verifyNamedRecipient(ctx, decision.AccountID, targetSub, firstNonEmpty(existingSess.HandoffRecipientAppID, NamedHarnessAppID))
-		if vErr != nil || !ok {
-			return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
-		}
-	}
-	resp, updatedRow, err := s.store.ApplyBodyProjection(ctx, decision.AccountID, ns, decision.RegisteredAppSubject, req, now)
-	if errors.Is(err, errLeaseConflict) {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_BODY_LEASE_CONFLICT)
-	}
-	if errors.Is(err, errTombstoneFence) {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AGENT_SESSION_CONFLICT)
-	}
-	if errors.Is(err, errBodyNamespaceMismatch) || errors.Is(err, errAttentionScopeConflict) {
-		return nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_LOCAL_APP_ACCESS_DENIED)
-	}
-	if errors.Is(err, errSessionNotFound) {
-		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AGENT_SESSION_NOT_FOUND)
-	}
-	if err != nil {
-		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
-	}
-	if resp.GetApplied() && updatedRow != nil {
-		s.notifyOverviewChange(decision.AccountID, []*runtimev1.WorkSessionRecord{updatedRow.Record}, nil)
-	}
-	if req.GetMilestoneKind() != "" {
-		if err := s.deliverMilestones(ctx, req.GetWorkSessionRef()); err != nil {
-			s.notifyBackgroundWork()
-			return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_APP_STORAGE_UNAVAILABLE)
-		}
-	}
-	return resp, nil
-}
-
-func (s *Service) qualifyLedger(ctx context.Context, ledger *ledgerRecord, qualifier ReadSetQualifier) (bool, int64, error) {
-	valid, epoch, err := qualifier(ctx, ledger.AccountID, ledger.AgentBinding, ledger.WorkSessionRef, ledger.ReadSetEpoch)
-	if !valid || err != nil {
-		return valid, epoch, err
-	}
-	reads, err := s.store.sessionMemoryReads(ctx, ledger.AccountID, ledger.WorkSessionRef)
-	if err != nil {
-		return false, epoch, err
-	}
-	for _, read := range reads {
-		if s.qualifyMemory == nil {
-			return false, epoch, nil
-		}
-		qualified, err := s.qualifyMemory(ctx, ledger.AgentBinding, read)
-		if err != nil {
-			return false, epoch, err
-		}
-		for _, ref := range read.Refs {
-			if !qualified[ref] {
-				return false, epoch, nil
-			}
-		}
-	}
-	return true, epoch, nil
 }
