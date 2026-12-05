@@ -136,8 +136,11 @@ func (m *Manager) sweepReleaseArchives() error {
 	if err != nil {
 		return err
 	}
-	admitted := admittedReleaseArchiveDigests()
-	installed := m.installedAdmittedArchiveDigests()
+	if len(entries) == 0 {
+		return nil
+	}
+	var admitted map[string]bool
+	var installed map[string]bool
 	var sweepErr error
 	for _, entry := range entries {
 		name := entry.Name()
@@ -146,8 +149,18 @@ func (m *Manager) sweepReleaseArchives() error {
 		if !isTemp && !isDigest {
 			continue
 		}
-		if isDigest && admitted[name] && !installed[name] {
-			continue
+		if isDigest {
+			if admitted == nil {
+				admitted = admittedReleaseArchiveDigests()
+			}
+			if admitted[name] {
+				if installed == nil {
+					installed = m.installedAdmittedArchiveDigests()
+				}
+				if !installed[name] {
+					continue
+				}
+			}
 		}
 		entryInfo, statErr := root.Lstat(name)
 		if errors.Is(statErr, os.ErrNotExist) {
@@ -239,7 +252,7 @@ func (m *Manager) installedAdmittedArchiveDigests() map[string]bool {
 	if m.registry != nil {
 		if asset, err := llamaReleaseAsset(defaultLlamaVersion); err == nil {
 			if entry := m.registry.Get(EngineLlama, defaultLlamaVersion); entry != nil &&
-				verifyLlamaRegistryEntryForCurrentHost(entry, asset.Name) == nil {
+				verifyLlamaRegistryEntryWithCache(&m.llamaBundleCache, entry, asset.Name) == nil {
 				add(asset.SHA256)
 			}
 		}

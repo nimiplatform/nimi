@@ -165,7 +165,8 @@ export function AppAiChatPanel({
                 && message.status === 'error';
               const showManualRetry = isLatestFailedAssistant
                 && !isStreaming
-                && (message.canManualRetry ?? canManualRetry);
+                && canManualRetry
+                && (message.canManualRetry ?? true);
               const showOutcomeUncertainHint = showManualRetry
                 && Boolean(message.isOutcomeUncertain ?? isOutcomeUncertain);
               return (

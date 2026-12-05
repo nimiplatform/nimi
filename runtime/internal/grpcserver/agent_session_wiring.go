@@ -370,12 +370,27 @@ func openProductionAgentSessionService(
 
 	if agentSvc != nil {
 		agentSvc.SetAgentTerminatedHook(func(ctx context.Context, accountID, localAgentRef string) {
-			if err := svc.EnqueueAndPurgeAgent(ctx, accountID, localAgentRef); err != nil && logger != nil {
-				logger.Warn("purge agent sessions on agent termination failed (queued for retry)", "agent", localAgentRef, "error", err)
-			}
+			purgeTerminatedAgentSessions(ctx, svc, logger, accountID, localAgentRef)
 		})
 	}
 	return svc, nil
+}
+
+func purgeTerminatedAgentSessions(
+	ctx context.Context,
+	svc *agentsession.Service,
+	logger *slog.Logger,
+	accountID string,
+	localAgentRef string,
+) {
+	if svc == nil {
+		return
+	}
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if err := svc.EnqueueAndPurgeAgent(cleanupCtx, accountID, localAgentRef); err != nil && logger != nil {
+		logger.Warn("purge agent sessions on agent termination deferred for background reconciliation", "agent", localAgentRef, "error", err)
+	}
 }
 
 func startProductionAgentSessionBackgroundWork(svc *agentsession.Service) {

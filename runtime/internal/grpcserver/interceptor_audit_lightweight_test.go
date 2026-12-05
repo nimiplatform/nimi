@@ -490,6 +490,28 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 			t.Errorf("unknown stream method %q must fail closed to durable audit", method)
 		}
 	}
+
+	// Private conversation snapshot and stream subscription RPCs return private
+	// message content and MUST write a durable audit row even on success.
+	privateConversationUnary := []string{
+		"/nimi.runtime.v1.RuntimeAgentService/GetLocalAppConversationSnapshot",
+		"/nimi.runtime.v1.RuntimeAgentService/GetPublicChatSessionSnapshot",
+		"/nimi.runtime.v1.AgentSessionService/GetSession",
+	}
+	for _, method := range privateConversationUnary {
+		if !requiresDurableAudit(method, true, ordinaryAuditUnaryReads) {
+			t.Errorf("private conversation unary read %q must write durable audit on success", method)
+		}
+	}
+	privateConversationStreams := []string{
+		"/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppConversationEvents",
+		"/nimi.runtime.v1.AgentSessionService/SubscribeBrainSessionEvents",
+	}
+	for _, method := range privateConversationStreams {
+		if !requiresDurableAudit(method, true, ordinaryAuditStreamReads) {
+			t.Errorf("private conversation stream %q must write durable audit on success", method)
+		}
+	}
 }
 
 func TestUnaryAuditInterceptorLightweightReadSkipsSQLiteAndAuditsFailures(t *testing.T) {

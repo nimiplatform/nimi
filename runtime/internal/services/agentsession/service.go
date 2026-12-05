@@ -175,9 +175,10 @@ type Service struct {
 	alarmTickerInterval   time.Duration
 	alarmTickerCancel     context.CancelFunc
 	alarmTickerDone       chan struct{}
-	bgWakeup              chan struct{}
-	bgSweeps              atomic.Int64
-	overviewMu            sync.Mutex
+	bgWakeup                   chan struct{}
+	bgSweeps                   atomic.Int64
+	reconcileTerminatedPending atomic.Bool
+	overviewMu                 sync.Mutex
 }
 
 type brainTurnCancelEntry struct {
@@ -548,8 +549,11 @@ func (s *Service) runBackgroundSweep(ctx context.Context, reconcileTerminated bo
 	delErr := s.RecoverPendingDeletions(ctx)
 	purgeErr := s.recoverPendingAgentPurgesOnly(ctx)
 	var reconcileErr error
-	if reconcileTerminated {
+	if reconcileTerminated || s.reconcileTerminatedPending.Swap(false) {
 		reconcileErr = s.reconcileTerminatedAgents(ctx)
+		if reconcileErr != nil {
+			s.reconcileTerminatedPending.Store(true)
+		}
 	}
 	mileErr := s.deliverMilestones(ctx, "")
 	fired, alarmErr := s.TickAlarms(ctx, s.now().UTC())
@@ -567,6 +571,9 @@ func (s *Service) computeBackgroundWait(ctx context.Context, interval time.Durat
 	hasPendingRecovery, nextAlarmDue, hasAlarm, err := s.store.NextBackgroundSchedule(ctx, hasMilestoneHook)
 	if err != nil {
 		return interval, true
+	}
+	if s.reconcileTerminatedPending.Load() {
+		hasPendingRecovery = true
 	}
 	if !hasPendingRecovery && !hasAlarm {
 		return 0, false
@@ -592,10 +599,6 @@ func (s *Service) computeBackgroundWait(ctx context.Context, interval time.Durat
 				// No alarm advanced during the sweep; guard against hot-spinning.
 				untilDue = interval
 			}
-		} else if untilDue > interval {
-			// Cap active-alarm wait at interval to preserve wake-from-suspend
-			// responsiveness while keeping idle polling strictly zero.
-			untilDue = interval
 		}
 		if !haveWait || untilDue < waitDur {
 			waitDur = untilDue
@@ -838,6 +841,10 @@ func (s *Service) enqueueAndPurgeAgent(ctx context.Context, accountID, agentBind
 	acct := strings.TrimSpace(accountID)
 	agent := strings.TrimSpace(agentBinding)
 	if err := s.store.EnqueuePendingAgentPurge(ctx, acct, agent, s.now().UTC()); err != nil {
+		if notify {
+			s.reconcileTerminatedPending.Store(true)
+			s.notifyBackgroundWork()
+		}
 		return err
 	}
 	if err := s.PurgeAgent(ctx, acct, agent); err != nil {

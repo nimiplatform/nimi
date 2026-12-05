@@ -303,3 +303,41 @@ func TestProductionDesktopAlarmChannels(t *testing.T) {
 		delete(refs, delivery.ProviderMessageRef)
 	}
 }
+
+func TestPurgeTerminatedAgentSessionsDetachesFromCanceledCallerContext(t *testing.T) {
+	svc, err := openProductionAgentSessionService(config.Config{LocalStatePath: filepath.Join(t.TempDir(), "state.json")}, nil, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = svc.Close() })
+
+	app := smokeLocalAppAppService{
+		appID: "example.cleanup", accountID: "acct-terminate", subject: "sub-terminate",
+		allowedDomains: map[localappop.Domain]bool{"agent.local": true},
+	}
+	routeCtx, err := app.AuthorizeLocalAppIngress(t.Context(), localappop.IngressAgentSessionRouteSubmit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RouteAndSubmitInput(routeCtx, &runtimev1.RouteAndSubmitInputRequest{
+		AgentHandle:  "agent-terminated",
+		RequestId:    "req-terminated-1",
+		Text:         "active session before termination",
+		EntrySurface: "new_session",
+	}); err != nil {
+		t.Fatalf("RouteAndSubmitInput: %v", err)
+	}
+	bindingsBefore, err := svc.Store().ListDistinctActiveAgentBindings(t.Context())
+	if err != nil || len(bindingsBefore) != 1 {
+		t.Fatalf("active bindings before purge: len=%d err=%v", len(bindingsBefore), err)
+	}
+
+	canceledCtx, cancel := context.WithCancel(t.Context())
+	cancel()
+	purgeTerminatedAgentSessions(canceledCtx, svc, nil, "acct-terminate", "agent-terminated")
+
+	bindingsAfter, err := svc.Store().ListDistinctActiveAgentBindings(t.Context())
+	if err != nil || len(bindingsAfter) != 0 {
+		t.Fatalf("active bindings after purge with canceled caller ctx: len=%d err=%v", len(bindingsAfter), err)
+	}
+}

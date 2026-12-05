@@ -263,7 +263,7 @@ func (m *Manager) checkSyncEngineRelease(entry *RegistryEntry) (retired bool, er
 		if err != nil {
 			return retired, err
 		}
-		return retired, verifyLlamaRegistryEntryForCurrentHost(entry, name)
+		return retired, verifyLlamaRegistryEntryWithCache(&m.llamaBundleCache, entry, name)
 	case EngineAudioCPP:
 		if entry.Version == AudioCppPackageVersion {
 			_, err := m.audioCppStatusFromRegistryEntry(entry)

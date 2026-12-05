@@ -2,6 +2,7 @@ package grpcserver
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -157,5 +158,25 @@ func TestStartupMigrateLegacyRemoteModelCatalogIDsAcrossConnectorAndAIConfigStor
 	// Second startup migration must succeed cleanly as a no-op.
 	if err := migrateLegacyRemoteModelCatalogIDs(ctx, nil, connStore, catalog, aiConfigStore, aiSvc); err != nil {
 		t.Fatalf("second migrateLegacyRemoteModelCatalogIDs: %v", err)
+	}
+
+	// Corrupt single App row in runtime_ai_config must not block Runtime startup migration.
+	if err := backend.WriteTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx,
+			`INSERT INTO runtime_ai_config (account_namespace, owner_kind, owner_id, config_ref, display_name, is_default, config_blob, revision)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			"user-startup", 1, "app.broken", "main", "Broken", 1, []byte{0xfe, 0xff}, 1,
+		)
+		return err
+	}); err != nil {
+		t.Fatalf("seed corrupt app config row: %v", err)
+	}
+	if err := migrateLegacyRemoteModelCatalogIDs(ctx, nil, connStore, catalog, aiConfigStore, aiSvc); err != nil {
+		t.Fatalf("migrateLegacyRemoteModelCatalogIDs failed with one corrupt App row: %v", err)
+	}
+	if _, _, found, err := aiConfigStore.Get(ctx, "user-startup", &runtimev1.AIConfigOwner{
+		Owner: &runtimev1.AIConfigOwner_App{App: &runtimev1.AIConfigAppOwner{AppId: "nimi.desktop"}},
+	}); err != nil || !found {
+		t.Fatalf("healthy desktop AIConfig unreadable after corrupt sibling row: found=%v err=%v", found, err)
 	}
 }

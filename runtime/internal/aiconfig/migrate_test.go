@@ -2,6 +2,8 @@ package aiconfig
 
 import (
 	"context"
+	"database/sql"
+	"path/filepath"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -137,5 +139,71 @@ func TestSQLiteStoreMigratesLegacyRemoteModelCatalogIDsFailClosedAndIdempotently
 	migratedAgain, err := store.MigrateRemoteModelCatalogIDs(ctx, rewriter)
 	if err != nil || migratedAgain != 0 {
 		t.Fatalf("second MigrateRemoteModelCatalogIDs = (%d, %v), want (0, nil)", migratedAgain, err)
+	}
+}
+
+func TestSQLiteStoreMigrateSkipsCorruptSingleRowAndMigratesHealthyRows(t *testing.T) {
+	ctx := context.Background()
+	statePath := filepath.Join(t.TempDir(), "local-state.json")
+	backend, err := runtimepersistence.Open(nil, statePath)
+	if err != nil {
+		t.Fatalf("runtimepersistence.Open: %v", err)
+	}
+	defer func() { _ = backend.Close() }()
+
+	store, err := NewSQLiteStore(backend)
+	if err != nil {
+		t.Fatalf("NewSQLiteStore: %v", err)
+	}
+
+	healthyCfg := &runtimev1.AIConfig{
+		Owner: appOwner("app.healthy"),
+		Capabilities: []*runtimev1.AIConfigCapabilityIntent{
+			cloudIntentWithCatalogID(t, "text.generate", "conn-valid", "openai", "gpt-4o-mini", "remote-model-catalog_legacy_valid"),
+		},
+	}
+	if _, _, ok, err := store.Overwrite(ctx, "acct-1", InitialRevision, healthyCfg); err != nil || !ok {
+		t.Fatalf("seed healthy app config: ok=%v err=%v", ok, err)
+	}
+
+	// Inject a truncated/corrupt protobuf row for a separate App directly into SQLite.
+	if err := backend.WriteTx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx,
+			`INSERT INTO runtime_ai_config (account_namespace, owner_kind, owner_id, config_ref, display_name, is_default, config_blob, revision)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			"acct-1", storeOwnerKindApp, "app.corrupt", "main", "Corrupt", 1, []byte{0xff, 0xff, 0xff}, 1,
+		)
+		return err
+	}); err != nil {
+		t.Fatalf("insert corrupt row: %v", err)
+	}
+
+	rewriter := func(account, connectorRef, provider, modelID, oldID string) (string, bool) {
+		if account == "acct-1" && connectorRef == "conn-valid" && provider == "openai" && modelID == "gpt-4o-mini" && oldID == "remote-model-catalog_legacy_valid" {
+			return "remote-model-catalog_new_decoupled", true
+		}
+		return "", false
+	}
+
+	migrated, err := store.MigrateRemoteModelCatalogIDs(ctx, rewriter)
+	if err != nil {
+		t.Fatalf("MigrateRemoteModelCatalogIDs failed on single corrupt row: %v", err)
+	}
+	if migrated != 1 {
+		t.Fatalf("migrated rows = %d, want 1", migrated)
+	}
+
+	// Healthy App row migrated cleanly.
+	gotHealthy, _, found, err := store.Get(ctx, "acct-1", appOwner("app.healthy"))
+	if err != nil || !found {
+		t.Fatalf("Get healthy app: found=%v err=%v", found, err)
+	}
+	if got := gotHealthy.GetCapabilities()[0].GetCloud().GetProviderModelTarget().GetFields()["remoteModelCatalogId"].GetStringValue(); got != "remote-model-catalog_new_decoupled" {
+		t.Fatalf("healthy app migrated ID = %q, want remote-model-catalog_new_decoupled", got)
+	}
+
+	// Corrupt App row remains isolated to that App's own Get/repair path.
+	if _, _, _, err := store.Get(ctx, "acct-1", appOwner("app.corrupt")); err == nil {
+		t.Fatal("expected corrupt app Get to still surface its own decode error")
 	}
 }

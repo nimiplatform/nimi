@@ -88,6 +88,7 @@ type Manager struct {
 	pythonProfileLocks         map[string]chan struct{}
 	pythonProfileVerifications map[string]pythonDependencyProfileVerificationCacheEntry
 	verifiedFileProofs         verifiedFileProofCache
+	llamaBundleCache           llamaLoaderBundleCache
 	supervisors                map[EngineKind]*Supervisor
 	retiring                   map[EngineKind]*Supervisor
 	starting                   map[EngineKind]bool
@@ -190,6 +191,11 @@ func NewManager(logger *slog.Logger, roots ManagedRoots, onState StateChangeFunc
 		retiring:                          make(map[EngineKind]*Supervisor),
 		starting:                          make(map[EngineKind]bool),
 		startStateChanged:                 make(chan struct{}),
+	}
+	if mgr.fixedService {
+		if _, err := mgr.adoptLegacyPrivateEngines(); err != nil {
+			logger.Warn("startup legacy private engine adoption pending", "error", err)
+		}
 	}
 	if err := mgr.sweepReleaseArchives(); err != nil {
 		logger.Warn("startup release archive sweep pending", "error", err)
@@ -354,7 +360,7 @@ func (m *Manager) EnsureEngineBinaryDependency(ctx context.Context, cfg EngineCo
 		if err != nil {
 			return EngineBinaryDependencyStatus{}, err
 		}
-		if err := verifyLlamaRegistryEntryForCurrentHost(entry, preferredAssetName); err != nil {
+		if err := verifyLlamaRegistryEntryWithCache(&m.llamaBundleCache, entry, preferredAssetName); err != nil {
 			return EngineBinaryDependencyStatus{}, fmt.Errorf("verify llama registry entry: %w", err)
 		}
 		fi, err := os.Stat(entry.BinaryPath)
@@ -406,7 +412,7 @@ func (m *Manager) ensureLlamaWithDownloader(ctx context.Context, cfg EngineConfi
 	// Check registry first.
 	entry := m.registry.Get(EngineLlama, cfg.Version)
 	if entry != nil {
-		if err := verifyLlamaRegistryEntryForCurrentHost(entry, preferredAssetName); err == nil {
+		if err := verifyLlamaRegistryEntryWithCache(&m.llamaBundleCache, entry, preferredAssetName); err == nil {
 			cfg.BinaryPath = entry.BinaryPath
 			m.logger.Info("llama binary found in registry",
 				"version", cfg.Version,
@@ -430,11 +436,17 @@ func (m *Manager) ensureLlamaWithDownloader(ctx context.Context, cfg EngineConfi
 		return cfg, fmt.Errorf("prepare llama: %w", err)
 	}
 
+	executionSHA256 := ""
+	if asset, assetErr := llamaReleaseAssetByName(cfg.Version, assetName); assetErr == nil &&
+		strings.EqualFold(sha256hex, asset.BinarySHA256) && asset.ExecutionSHA256 != "" {
+		executionSHA256 = asset.ExecutionSHA256
+	}
 	if err := m.registry.Put(&RegistryEntry{
 		Engine:           EngineLlama,
 		Version:          cfg.Version,
 		BinaryPath:       binaryPath,
 		SHA256:           sha256hex,
+		ExecutionSHA256:  executionSHA256,
 		Platform:         PlatformString(),
 		AssetName:        assetName,
 		AcceleratorPlane: llamaAcceleratorPlaneForAsset(assetName),
@@ -470,7 +482,7 @@ func (m *Manager) requireLlamaBinaryDependency(cfg EngineConfig) (EngineConfig, 
 		detail = detail + "; preferred_asset=" + preferredAssetName
 		return cfg, fmt.Errorf("%w: %s", ErrEngineBinaryDependencyNotReady, detail)
 	}
-	if err := verifyLlamaRegistryEntryForCurrentHost(entry, preferredAssetName); err != nil {
+	if err := verifyLlamaRegistryEntryWithCache(&m.llamaBundleCache, entry, preferredAssetName); err != nil {
 		return cfg, fmt.Errorf("%w: state=repair_required; dependency_family=native-engine-package.llama; dependency_id=llama.cpp.package; detail=%v", ErrEngineBinaryDependencyNotReady, err)
 	}
 	binaryPath := strings.TrimSpace(entry.BinaryPath)
@@ -478,6 +490,11 @@ func (m *Manager) requireLlamaBinaryDependency(cfg EngineConfig) (EngineConfig, 
 		asset, err := llamaReleaseAssetByName(cfg.Version, preferredAssetName)
 		if err != nil || entry.SHA256 != asset.BinarySHA256 || !sameManagedPath(binaryPath, filepath.Join(m.baseDir, string(EngineLlama), cfg.Version, llamaBinaryName())) {
 			return cfg, fmt.Errorf("%w: llama version does not match the approved release", ErrEngineBinaryDependencyNotReady)
+		}
+		if asset.ExecutionSHA256 != "" {
+			if err := verifyLlamaLoaderBundleWithCache(&m.llamaBundleCache, binaryPath, entry.SHA256, asset.ExecutionSHA256); err != nil {
+				return cfg, fmt.Errorf("%w: state=repair_required; dependency_family=native-engine-package.llama; dependency_id=llama.cpp.package; detail=%v", ErrEngineBinaryDependencyNotReady, err)
+			}
 		}
 		if err := m.verifyExecutionState(); err != nil {
 			return cfg, err

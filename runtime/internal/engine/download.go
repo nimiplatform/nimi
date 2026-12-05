@@ -117,6 +117,11 @@ func downloadManagedBinary(ctx context.Context, destDir string, spec managedBina
 	if err != nil {
 		return "", "", "", err
 	}
+	if expectedExec := strings.TrimSpace(asset.ExecutionSHA256); expectedExec != "" {
+		if err := verifyLlamaLoaderBundleWithCache(nil, finalTmpPath, finalHash, expectedExec); err != nil {
+			return "", "", "", err
+		}
+	}
 
 	if err := installManagedBinaryPayload(destDir, stagedPayloadDir); err != nil {
 		return "", "", "", err

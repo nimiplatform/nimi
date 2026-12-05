@@ -1,10 +1,13 @@
 package engine
 
 import (
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -26,6 +29,7 @@ type RegistryEntry struct {
 	Version              string                        `json:"version"`
 	BinaryPath           string                        `json:"binary_path"`
 	SHA256               string                        `json:"sha256,omitempty"`
+	ExecutionSHA256      string                        `json:"execution_sha256,omitempty"`
 	BinarySHA256         string                        `json:"binary_sha256,omitempty"`
 	AudioCppFileSHA256   map[string]string             `json:"audio_cpp_file_sha256,omitempty"`
 	PackageFileSHA256    map[string]string             `json:"package_file_sha256,omitempty"`
@@ -414,7 +418,227 @@ func registryBinaryPathForOwnerIdentity(root string, kind EngineKind, version st
 	}
 }
 
+type verifiedLlamaBundleProof struct {
+	binarySHA256    string
+	executionSHA256 string
+	snapshot        string
+}
+
+type llamaLoaderBundleCache struct {
+	mu      sync.RWMutex
+	entries map[string]verifiedLlamaBundleProof
+	hashes  int64 // incremented on full bundle SHA-256 computation (for tests)
+}
+
+func (c *llamaLoaderBundleCache) get(dir string) (verifiedLlamaBundleProof, bool) {
+	if c == nil {
+		return verifiedLlamaBundleProof{}, false
+	}
+	c.mu.RLock()
+	proof, ok := c.entries[dir]
+	c.mu.RUnlock()
+	return proof, ok
+}
+
+func (c *llamaLoaderBundleCache) set(dir string, proof verifiedLlamaBundleProof) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	if c.entries == nil {
+		c.entries = make(map[string]verifiedLlamaBundleProof)
+	}
+	c.entries[dir] = proof
+	c.mu.Unlock()
+}
+
+func (c *llamaLoaderBundleCache) delete(dir string) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	delete(c.entries, dir)
+	c.mu.Unlock()
+}
+
+func (c *llamaLoaderBundleCache) recordHash() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.hashes++
+	c.mu.Unlock()
+}
+
+func (c *llamaLoaderBundleCache) hashCount() int64 {
+	if c == nil {
+		return 0
+	}
+	c.mu.RLock()
+	n := c.hashes
+	c.mu.RUnlock()
+	return n
+}
+
+func llamaLoaderFile(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".dll", ".dylib", ".metal", ".metallib":
+		return true
+	}
+	return name == llamaBinaryName()
+}
+
+func snapshotLlamaLoaderBundle(root *os.Root, dir string, entries []fs.DirEntry) (string, error) {
+	var b strings.Builder
+	for _, entry := range entries {
+		name := entry.Name()
+		if !llamaLoaderFile(name) {
+			continue
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			link, err := root.Readlink(name)
+			if err != nil || filepath.Base(link) != link || !llamaLoaderFile(link) {
+				return "", fmt.Errorf("invalid llama library link %s", name)
+			}
+			_, _ = fmt.Fprintf(&b, "%s\x00l:%s\x00", name, link)
+			continue
+		}
+		if !entry.Type().IsRegular() {
+			return "", ErrEngineBinaryHashMismatch
+		}
+		id, err := engineFileIdentityOf(filepath.Join(dir, name))
+		if err != nil {
+			return "", err
+		}
+		_, _ = fmt.Fprintf(&b, "%s\x00f:%d:%d:%d:%d\x00", name, id.volume, id.index, id.size, id.modTimeUnixNano)
+	}
+	return b.String(), nil
+}
+
+func computeLlamaLoaderBundleHashes(dir string, binaryName string) (binarySHA string, executionSHA string, err error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", "", err
+	}
+	defer func() { _ = root.Close() }()
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return "", "", err
+	}
+	bundle := sha256.New()
+	for _, entry := range entries {
+		name := entry.Name()
+		if !llamaLoaderFile(name) {
+			continue
+		}
+		var record string
+		if entry.Type()&os.ModeSymlink != 0 {
+			link, linkErr := root.Readlink(name)
+			if linkErr != nil || filepath.Base(link) != link || !llamaLoaderFile(link) {
+				return "", "", fmt.Errorf("invalid llama library link %s", name)
+			}
+			record = "l:" + link
+		} else {
+			if !entry.Type().IsRegular() {
+				return "", "", ErrEngineBinaryHashMismatch
+			}
+			input, openErr := root.Open(name)
+			if openErr != nil {
+				return "", "", openErr
+			}
+			sum := sha256.New()
+			_, copyErr := io.Copy(sum, input)
+			closeErr := input.Close()
+			if copyErr != nil {
+				return "", "", copyErr
+			}
+			if closeErr != nil {
+				return "", "", closeErr
+			}
+			fileDigest := hex.EncodeToString(sum.Sum(nil))
+			if name == binaryName {
+				binarySHA = fileDigest
+			}
+			record = "f:" + fileDigest
+		}
+		_, _ = fmt.Fprintf(bundle, "%s\x00%s\x00", name, record)
+	}
+	if binarySHA == "" {
+		return "", "", errors.New("llama registry binary is unavailable")
+	}
+	return binarySHA, hex.EncodeToString(bundle.Sum(nil)), nil
+}
+
+func verifyLlamaLoaderBundleWithCache(cache *llamaLoaderBundleCache, binaryPath string, expectedBinarySHA256 string, expectedExecutionSHA256 string) error {
+	cleanBinary := filepath.Clean(strings.TrimSpace(binaryPath))
+	dir := filepath.Dir(cleanBinary)
+	binaryName := filepath.Base(cleanBinary)
+	expectedBin := strings.ToLower(strings.TrimSpace(expectedBinarySHA256))
+	expectedExec := strings.ToLower(strings.TrimSpace(expectedExecutionSHA256))
+
+	info, err := os.Lstat(cleanBinary)
+	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		cache.delete(dir)
+		return errors.New("llama registry binary is unavailable")
+	}
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		cache.delete(dir)
+		return errors.New("llama registry binary directory is unavailable")
+	}
+	entries, readErr := fs.ReadDir(root.FS(), ".")
+	if readErr != nil {
+		_ = root.Close()
+		cache.delete(dir)
+		return readErr
+	}
+	beforeSnap, snapErr := snapshotLlamaLoaderBundle(root, dir, entries)
+	_ = root.Close()
+	if snapErr != nil {
+		cache.delete(dir)
+		return snapErr
+	}
+	if proof, ok := cache.get(dir); ok && proof.snapshot == beforeSnap && proof.binarySHA256 == expectedBin && proof.executionSHA256 == expectedExec {
+		return nil
+	}
+
+	cache.recordHash()
+	actualBin, actualExec, err := computeLlamaLoaderBundleHashes(dir, binaryName)
+	if err != nil {
+		cache.delete(dir)
+		return err
+	}
+	if !strings.EqualFold(actualBin, expectedBin) {
+		cache.delete(dir)
+		return errors.New("llama registry binary SHA-256 evidence does not match")
+	}
+	if !strings.EqualFold(actualExec, expectedExec) {
+		cache.delete(dir)
+		return fmt.Errorf("%w: llama loader bundle SHA-256 evidence does not match", ErrEngineBinaryHashMismatch)
+	}
+
+	rootAfter, err := os.OpenRoot(dir)
+	if err == nil {
+		if entriesAfter, rErr := fs.ReadDir(rootAfter.FS(), "."); rErr == nil {
+			if afterSnap, sErr := snapshotLlamaLoaderBundle(rootAfter, dir, entriesAfter); sErr == nil && afterSnap == beforeSnap {
+				cache.set(dir, verifiedLlamaBundleProof{
+					binarySHA256:    expectedBin,
+					executionSHA256: expectedExec,
+					snapshot:        afterSnap,
+				})
+			}
+		}
+		_ = rootAfter.Close()
+	}
+	return nil
+}
+
 func verifyLlamaRegistryEntryForCurrentHost(entry *RegistryEntry, preferredAssetName string) error {
+	return verifyLlamaRegistryEntryWithCache(nil, entry, preferredAssetName)
+}
+
+func verifyLlamaRegistryEntryWithCache(cache *llamaLoaderBundleCache, entry *RegistryEntry, preferredAssetName string) error {
 	if entry == nil || entry.Engine != EngineLlama || strings.TrimSpace(entry.Version) == "" {
 		return errors.New("llama registry owner identity is incomplete")
 	}
@@ -431,6 +655,22 @@ func verifyLlamaRegistryEntryForCurrentHost(entry *RegistryEntry, preferredAsset
 	decoded, err := hex.DecodeString(digest)
 	if err != nil || len(decoded) != 32 {
 		return errors.New("llama registry binary SHA-256 evidence is incomplete")
+	}
+	expectedExec := strings.ToLower(strings.TrimSpace(entry.ExecutionSHA256))
+	asset, assetErr := llamaReleaseAssetByName(entry.Version, entry.AssetName)
+	if expectedExec != "" {
+		execDecoded, execErr := hex.DecodeString(expectedExec)
+		if execErr != nil || len(execDecoded) != 32 {
+			return errors.New("llama registry loader bundle SHA-256 evidence is incomplete")
+		}
+		if assetErr == nil && strings.EqualFold(digest, asset.BinarySHA256) && asset.ExecutionSHA256 != "" && !strings.EqualFold(expectedExec, asset.ExecutionSHA256) {
+			return fmt.Errorf("%w: llama loader bundle SHA-256 does not match the approved release", ErrEngineBinaryHashMismatch)
+		}
+	} else if assetErr == nil && strings.EqualFold(digest, asset.BinarySHA256) && asset.ExecutionSHA256 != "" {
+		expectedExec = strings.ToLower(strings.TrimSpace(asset.ExecutionSHA256))
+	}
+	if expectedExec != "" {
+		return verifyLlamaLoaderBundleWithCache(cache, entry.BinaryPath, digest, expectedExec)
 	}
 	info, err := os.Lstat(strings.TrimSpace(entry.BinaryPath))
 	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {

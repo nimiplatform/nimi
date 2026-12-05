@@ -1347,15 +1347,21 @@ func migrateLegacyRemoteModelCatalogIDs(
 	}
 	svgMigrated, err := connStore.MigrateLegacyRemoteModelCatalogIDs(modelCatalog)
 	if err != nil {
-		return fmt.Errorf("migrate connector SVGAuthor remoteModelCatalogId: %w", err)
+		if logger != nil {
+			logger.Warn("skipping legacy remoteModelCatalogId migration because connector registry could not be read", "error", err)
+		}
+		return nil
 	}
 	rewriter, err := connectorservice.NewLegacyRemoteModelCatalogMigrator(connStore, modelCatalog)
 	if err != nil {
-		return fmt.Errorf("build legacy remoteModelCatalogId migrator: %w", err)
+		if logger != nil {
+			logger.Warn("skipping legacy remoteModelCatalogId migration because connector migrator could not be initialized", "error", err)
+		}
+		return nil
 	}
 	var configMigrated int
 	if aiConfigStore != nil {
-		configMigrated, err = aiConfigStore.MigrateRemoteModelCatalogIDs(ctx, rewriter)
+		configMigrated, err = aiConfigStore.MigrateRemoteModelCatalogIDsWithLogger(ctx, logger, rewriter)
 		if err != nil {
 			return fmt.Errorf("migrate runtime_ai_config remoteModelCatalogId: %w", err)
 		}

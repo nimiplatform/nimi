@@ -218,4 +218,44 @@ describe('AppAiChatPanel', () => {
     );
     expect(retryButton).toBeUndefined();
   });
+
+  it('hides manual retry button for restored historical failed messages when session has no live retry payload', async () => {
+    const session = makeSession({
+      error: null,
+      isOutcomeUncertain: false,
+      canManualRetry: false,
+      messages: [
+        {
+          id: 'user-restored',
+          role: 'user',
+          content: 'Earlier question',
+          timestamp: new Date().toISOString(),
+          status: 'complete',
+        },
+        {
+          id: 'assistant-restored-err',
+          role: 'assistant',
+          content: 'Error: Request timed out',
+          timestamp: new Date().toISOString(),
+          status: 'error',
+          error: 'Request timed out',
+          isOutcomeUncertain: true,
+          canManualRetry: true,
+        },
+      ],
+    });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    await act(async () => {
+      root?.render(<AppAiChatPanel session={session} retryLabel="Retry" />);
+      await flush();
+    });
+
+    const retryButton = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent?.trim() === 'Retry',
+    );
+    expect(retryButton).toBeUndefined();
+  });
 });

@@ -252,7 +252,7 @@ func TestBackgroundLoopEventDrivenWakesAllFourQueues(t *testing.T) {
 		waitForCondition(t, 2*time.Second, "queued milestone delivered after SetMilestoneHook", func() bool {
 			mu.Lock()
 			defer mu.Unlock()
-			return len(delivered) == 1
+			return len(delivered) == 1 && svc.bgSweeps.Load() > sweepsBeforeIdle
 		})
 
 		// Now install a hook that fails once (during ReportBodySessionProjection) then succeeds on background retry.
@@ -550,4 +550,84 @@ func TestBackgroundLoopQuiesceAndResumeDataRootAfterAbort(t *testing.T) {
 	if got := svc.bgSweeps.Load(); got != stableSweeps {
 		t.Fatalf("loop kept polling after resume+fire: got=%d want=%d", got, stableSweeps)
 	}
+}
+
+func TestBackgroundLoopEnqueueFailureTriggersTerminatedReconcileAndFarAlarmDoesNotPoll(t *testing.T) {
+	t.Run("enqueue_failure_on_canceled_ctx_triggers_reconcile_and_returns_to_idle", func(t *testing.T) {
+		var terminated atomic.Bool
+		svc := newStage2Service(t, Options{
+			AgentTerminatedChecker: func(_ string, agentBinding string) bool {
+				return terminated.Load() && agentBinding == "agent-canceled-purge"
+			},
+		})
+		routeCtx := testCallerCtx("nimi.desktop", "subj-home", DomainAgentLocal, localappop.OperationAgentSessionRouteSubmit)
+		if _, err := svc.RouteAndSubmitInput(routeCtx, &runtimev1.RouteAndSubmitInputRequest{
+			AgentHandle:  "agent-canceled-purge",
+			RequestId:    "req-cancel-1",
+			Text:         "active before termination",
+			EntrySurface: "new_session",
+		}); err != nil {
+			t.Fatalf("RouteAndSubmitInput: %v", err)
+		}
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		svc.StartAlarmTicker(ctx, 10*time.Second)
+		waitForCondition(t, 2*time.Second, "startup sweep", func() bool {
+			return svc.bgSweeps.Load() >= 1
+		})
+
+		// Commit termination, then call EnqueueAndPurgeAgent with an already-canceled context.
+		// EnqueuePendingAgentPurge fails with context.Canceled, leaving 0 rows in
+		// runtime_pending_agent_purge, yet reconcileTerminatedPending must wake the
+		// background loop and converge active sessions to 0.
+		terminated.Store(true)
+		canceledCtx, cancelReq := context.WithCancel(context.Background())
+		cancelReq()
+		if err := svc.EnqueueAndPurgeAgent(canceledCtx, "acct-1", "agent-canceled-purge"); err == nil {
+			t.Fatal("expected EnqueueAndPurgeAgent to fail with canceled context")
+		}
+		waitForCondition(t, 2*time.Second, "terminated agent reconciled after enqueue failure", func() bool {
+			bindings, err := svc.Store().ListDistinctActiveAgentBindings(context.Background())
+			return err == nil && len(bindings) == 0
+		})
+		time.Sleep(25 * time.Millisecond)
+		stableSweeps := svc.bgSweeps.Load()
+		time.Sleep(120 * time.Millisecond)
+		if got := svc.bgSweeps.Load(); got != stableSweeps {
+			t.Fatalf("loop kept polling after reconcile drained: got=%d want=%d", got, stableSweeps)
+		}
+	})
+
+	t.Run("far_future_alarm_waits_for_true_due_time_without_15s_polling", func(t *testing.T) {
+		svc := newStage2Service(t, Options{})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		svc.StartAlarmTicker(ctx, 15*time.Millisecond)
+		waitForCondition(t, 2*time.Second, "startup sweep", func() bool {
+			return svc.bgSweeps.Load() >= 1
+		})
+
+		createCtx := testCallerCtx("nimi.desktop", "subj-home", DomainAgentTriggerDelegate, localappop.OperationAgentTriggerAlarmCreate)
+		tomorrow := time.Now().UTC().Add(24 * time.Hour).Format(time.RFC3339Nano)
+		if _, err := svc.CreateAlarm(createCtx, &runtimev1.CreateAlarmRequest{
+			AgentHandle:   "agent-far",
+			AlarmKind:     runtimev1.AlarmKind_ALARM_KIND_AT,
+			FireAt:        tomorrow,
+			TimeZone:      "UTC",
+			TemplateTitle: "Tomorrow",
+		}); err != nil {
+			t.Fatalf("CreateAlarm tomorrow: %v", err)
+		}
+		waitForCondition(t, 2*time.Second, "create alarm wakeup sweep", func() bool {
+			return svc.bgSweeps.Load() >= 2
+		})
+		time.Sleep(20 * time.Millisecond)
+		afterCreateSweeps := svc.bgSweeps.Load()
+		// Wait 10x the 15ms retry interval; far-future alarm must NOT wake every interval.
+		time.Sleep(150 * time.Millisecond)
+		if got := svc.bgSweeps.Load(); got != afterCreateSweeps {
+			t.Fatalf("far-future alarm polled every interval: sweeps=%d want=%d", got, afterCreateSweeps)
+		}
+	})
 }

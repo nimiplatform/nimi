@@ -17,25 +17,264 @@ var legacyPrivateEngineDirs = []string{
 	"uv-cache",
 }
 
-// reclaimLegacyPrivateEngines removes pre-upgrade duplicate engine, dependency,
-// and uv-cache directories from <dataRoot>/core once all supervised engines
-// have stopped and no active selection or process needs them. It never follows
-// symlinks and never touches core DB/state/job files.
+// adoptLegacyPrivateEngines performs a single-track one-time migration of
+// pre-D5 fixed-service installations from <dataRoot>/core/{engines,engine-dependencies,uv-cache}
+// into the shared <dataRoot>/environments and <dataRoot>/dependencies roots.
+// Existing entries already present in the shared roots are preserved untouched.
+// It returns a set of legacy directory names that still have unmigrated or
+// failed items so shutdown reclamation never deletes an unmigrated engine.
 // @nimi-authority: rule.nimi.runtime.local-compute.r037
-func (m *Manager) reclaimLegacyPrivateEngines() error {
+func (m *Manager) adoptLegacyPrivateEngines() (map[string]bool, error) {
+	incomplete := make(map[string]bool)
 	if m == nil || !m.fixedService || strings.TrimSpace(m.privateState) == "" {
+		return incomplete, nil
+	}
+	var errs []error
+
+	// 1. Adopt legacy <dataRoot>/core/engines registered native engines + relocatable families.
+	legacyEnginesDir := filepath.Join(m.privateState, "engines")
+	if info, err := os.Lstat(legacyEnginesDir); err == nil && info.IsDir() && info.Mode()&(os.ModeSymlink|os.ModeIrregular) == 0 {
+		if err := m.adoptLegacyRegisteredEngines(legacyEnginesDir); err != nil {
+			incomplete["engines"] = true
+			errs = append(errs, err)
+		}
+		for _, family := range []string{"managed-image-backends", "python"} {
+			if err := adoptLegacyChildDirectories(filepath.Join(legacyEnginesDir, family), filepath.Join(m.baseDir, family)); err != nil {
+				incomplete["engines"] = true
+				errs = append(errs, err)
+			}
+		}
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		incomplete["engines"] = true
+		errs = append(errs, err)
+	}
+
+	// 2. Adopt legacy <dataRoot>/core/engine-dependencies relocatable families.
+	legacyDepsDir := filepath.Join(m.privateState, "engine-dependencies")
+	if info, err := os.Lstat(legacyDepsDir); err == nil && info.IsDir() && info.Mode()&(os.ModeSymlink|os.ModeIrregular) == 0 {
+		for _, family := range []string{"uv", "media-codec", "accelerator-dependencies"} {
+			if err := adoptLegacyChildDirectories(filepath.Join(legacyDepsDir, family), filepath.Join(m.depsDir, family)); err != nil {
+				incomplete["engine-dependencies"] = true
+				errs = append(errs, err)
+			}
+		}
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		incomplete["engine-dependencies"] = true
+		errs = append(errs, err)
+	}
+
+	// 3. Adopt legacy <dataRoot>/core/uv-cache if shared python-package-cache does not exist yet.
+	legacyUVCacheDir := filepath.Join(m.privateState, "uv-cache")
+	if info, err := os.Lstat(legacyUVCacheDir); err == nil && info.IsDir() && info.Mode()&(os.ModeSymlink|os.ModeIrregular) == 0 {
+		sharedCacheDir := filepath.Join(m.depsDir, "python-package-cache")
+		if _, dstErr := os.Lstat(sharedCacheDir); errors.Is(dstErr, fs.ErrNotExist) {
+			if err := publishLegacyDirectoryToShared(legacyUVCacheDir, sharedCacheDir); err != nil {
+				incomplete["uv-cache"] = true
+				errs = append(errs, err)
+			}
+		} else if dstErr != nil {
+			incomplete["uv-cache"] = true
+			errs = append(errs, dstErr)
+		}
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		incomplete["uv-cache"] = true
+		errs = append(errs, err)
+	}
+
+	return incomplete, errors.Join(errs...)
+}
+
+func (m *Manager) adoptLegacyRegisteredEngines(legacyEnginesDir string) error {
+	if m == nil || m.registry == nil {
 		return nil
 	}
-	root, err := os.OpenRoot(m.privateState)
+	legacyRegPath := filepath.Join(legacyEnginesDir, "registry.json")
+	if _, err := os.Lstat(legacyRegPath); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	legacyReg, err := openRegistry(legacyEnginesDir, legacyRegPath)
+	if err != nil {
+		return fmt.Errorf("open legacy private engine registry: %w", err)
+	}
+	var errs []error
+	for _, entry := range legacyReg.List() {
+		if entry == nil {
+			continue
+		}
+		if existing := m.registry.Get(entry.Engine, entry.Version); existing != nil && verifyRegisteredEngineAtPath(existing, existing.BinaryPath) {
+			continue
+		}
+		expectedDstBinary, known, err := registryBinaryPathForOwnerIdentity(m.baseDir, entry.Engine, entry.Version)
+		if err != nil || !known {
+			continue
+		}
+		srcVersionDir := filepath.Join(legacyEnginesDir, string(entry.Engine), entry.Version)
+		srcInfo, statErr := os.Lstat(srcVersionDir)
+		if errors.Is(statErr, fs.ErrNotExist) {
+			continue
+		}
+		if statErr != nil {
+			errs = append(errs, statErr)
+			continue
+		}
+		if !srcInfo.IsDir() || srcInfo.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			continue
+		}
+
+		// Verify legacy binary/bundle completeness before adopting so a corrupt
+		// partial legacy install is never registered as ready in shared roots.
+		migrated := cloneRegistryEntry(entry)
+		srcBinary := filepath.Join(srcVersionDir, filepath.Base(expectedDstBinary))
+		if !verifyRegisteredEngineAtPath(migrated, srcBinary) {
+			continue
+		}
+		if migrated.Engine == EngineLlama {
+			if asset, assetErr := llamaReleaseAssetByName(migrated.Version, migrated.AssetName); assetErr == nil &&
+				strings.EqualFold(migrated.SHA256, asset.BinarySHA256) && asset.ExecutionSHA256 != "" {
+				migrated.ExecutionSHA256 = asset.ExecutionSHA256
+			}
+		}
+
+		dstVersionDir := filepath.Dir(expectedDstBinary)
+		if _, dstErr := os.Lstat(dstVersionDir); errors.Is(dstErr, fs.ErrNotExist) {
+			if err := publishLegacyDirectoryToShared(srcVersionDir, dstVersionDir); err != nil {
+				errs = append(errs, fmt.Errorf("adopt legacy engine %s/%s: %w", entry.Engine, entry.Version, err))
+				continue
+			}
+		} else if dstErr != nil {
+			errs = append(errs, dstErr)
+			continue
+		} else if !verifyRegisteredEngineAtPath(migrated, expectedDstBinary) {
+			if err := installManagedBinaryPayload(dstVersionDir, srcVersionDir); err != nil {
+				errs = append(errs, fmt.Errorf("replace incomplete shared engine %s/%s: %w", entry.Engine, entry.Version, err))
+				continue
+			}
+			if err := normalizeSharedTreePermissions(dstVersionDir); err != nil {
+				errs = append(errs, fmt.Errorf("normalize replaced shared engine %s/%s: %w", entry.Engine, entry.Version, err))
+				continue
+			}
+		}
+
+		migrated.BinaryPath = expectedDstBinary
+		if err := m.registry.Put(migrated); err != nil {
+			errs = append(errs, fmt.Errorf("register adopted engine %s/%s: %w", entry.Engine, entry.Version, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func verifyRegisteredEngineAtPath(entry *RegistryEntry, binaryPath string) bool {
+	if entry == nil || strings.TrimSpace(binaryPath) == "" {
+		return false
+	}
+	if entry.Engine == EngineLlama {
+		preferredAsset, err := preferredLlamaAssetNameForCurrentHost(entry.Version)
+		if err != nil {
+			return false
+		}
+		candidate := cloneRegistryEntry(entry)
+		candidate.BinaryPath = binaryPath
+		return verifyLlamaRegistryEntryWithCache(nil, candidate, preferredAsset) == nil
+	}
+	info, err := os.Lstat(binaryPath)
+	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		return false
+	}
+	if digest := strings.TrimSpace(entry.SHA256); digest != "" {
+		actual, hashErr := sha256File(binaryPath)
+		if hashErr != nil || !strings.EqualFold(actual, digest) {
+			return false
+		}
+	}
+	return true
+}
+
+func adoptLegacyChildDirectories(srcFamilyDir, dstFamilyDir string) error {
+	srcInfo, err := os.Lstat(srcFamilyDir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
+	if !srcInfo.IsDir() || srcInfo.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+		return nil
+	}
+	entries, err := os.ReadDir(srcFamilyDir)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasPrefix(name, ".") || entry.Type()&os.ModeSymlink != 0 || !entry.IsDir() {
+			continue
+		}
+		dstDir := filepath.Join(dstFamilyDir, name)
+		if _, dstErr := os.Lstat(dstDir); dstErr == nil {
+			continue
+		} else if !errors.Is(dstErr, fs.ErrNotExist) {
+			errs = append(errs, dstErr)
+			continue
+		}
+		srcDir := filepath.Join(srcFamilyDir, name)
+		if err := publishLegacyDirectoryToShared(srcDir, dstDir); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func publishLegacyDirectoryToShared(srcDir, dstDir string) error {
+	parent := filepath.Dir(dstDir)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return err
+	}
+	if err := ensureSharedOwnedDirMode(parent); err != nil {
+		return err
+	}
+	if currentGOOS() == "windows" {
+		// Copy into a fresh staged dir under environments/dependencies on Windows
+		// so inherited shared DACLs apply instead of preserving core's protected DACL.
+		return installManagedBinaryPayload(dstDir, srcDir)
+	}
+	if err := os.Rename(srcDir, dstDir); err != nil {
+		if installErr := installManagedBinaryPayload(dstDir, srcDir); installErr != nil {
+			return fmt.Errorf("move legacy dir %s -> %s: %w (copy fallback: %v)", srcDir, dstDir, err, installErr)
+		}
+	}
+	return normalizeSharedTreePermissions(dstDir)
+}
+
+// reclaimLegacyPrivateEngines removes pre-upgrade duplicate engine, dependency,
+// and uv-cache directories from <dataRoot>/core once all supervised engines
+// have stopped and every adoptable installation has been verified in shared
+// roots. It never follows symlinks, never touches core DB/state/job files, and
+// retains any legacy directory whose adoption has not completed cleanly.
+// @nimi-authority: rule.nimi.runtime.local-compute.r037
+func (m *Manager) reclaimLegacyPrivateEngines() error {
+	if m == nil || !m.fixedService || strings.TrimSpace(m.privateState) == "" {
+		return nil
+	}
+	incomplete, adoptErr := m.adoptLegacyPrivateEngines()
+	root, err := os.OpenRoot(m.privateState)
+	if errors.Is(err, fs.ErrNotExist) {
+		return adoptErr
+	}
+	if err != nil {
+		return errors.Join(adoptErr, err)
+	}
 	defer func() { _ = root.Close() }()
 	var errs []error
+	if adoptErr != nil {
+		errs = append(errs, adoptErr)
+	}
 	for _, name := range legacyPrivateEngineDirs {
+		if incomplete[name] {
+			continue
+		}
 		trash := ".legacy-retired-" + name
 		if err := removeLegacyPrivateTree(root, m.privateState, trash); err != nil {
 			errs = append(errs, err)

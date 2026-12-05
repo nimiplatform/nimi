@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -89,9 +90,17 @@ func (s *MemoryStore) MigrateRemoteModelCatalogIDs(ctx context.Context, rewrite 
 }
 
 // MigrateRemoteModelCatalogIDs rewrites matching cloud target catalog IDs
-// atomically across all rows in runtime_ai_config. It is idempotent and performs
-// zero UPDATEs when no rows require migration.
+// atomically across healthy rows in runtime_ai_config. Corrupt individual rows
+// are skipped and left for their owning App's repair path rather than blocking
+// Runtime startup. It is idempotent and performs zero UPDATEs when no rows
+// require migration.
 func (s *SQLiteStore) MigrateRemoteModelCatalogIDs(ctx context.Context, rewrite RemoteModelCatalogIDRewriter) (int, error) {
+	return s.MigrateRemoteModelCatalogIDsWithLogger(ctx, nil, rewrite)
+}
+
+// MigrateRemoteModelCatalogIDsWithLogger migrates healthy runtime_ai_config
+// rows while logging any skipped corrupt individual rows.
+func (s *SQLiteStore) MigrateRemoteModelCatalogIDsWithLogger(ctx context.Context, logger *slog.Logger, rewrite RemoteModelCatalogIDRewriter) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
@@ -122,13 +131,25 @@ func (s *SQLiteStore) MigrateRemoteModelCatalogIDs(ctx context.Context, rewrite 
 			}
 			cfg := &runtimev1.AIConfig{}
 			if err := proto.Unmarshal(raw, cfg); err != nil {
-				_ = rows.Close()
-				return invalidPersistedConfig("migration decode: %v", err)
+				if logger != nil {
+					logger.Warn("skipping corrupt runtime_ai_config row during remoteModelCatalogId migration",
+						"owner_id", ownerID,
+						"config_ref", configRef,
+						"error", err,
+					)
+				}
+				continue
 			}
 			updated, changed, err := rewriteAIConfigRemoteModelCatalogIDs(accountNamespace, cfg, rewrite)
 			if err != nil {
-				_ = rows.Close()
-				return err
+				if logger != nil {
+					logger.Warn("skipping invalid runtime_ai_config row during remoteModelCatalogId migration",
+						"owner_id", ownerID,
+						"config_ref", configRef,
+						"error", err,
+					)
+				}
+				continue
 			}
 			if changed == 0 {
 				continue
