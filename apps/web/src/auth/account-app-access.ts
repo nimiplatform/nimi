@@ -2,7 +2,6 @@ import type { CardStatusBadge } from '@nimiplatform/storefront-ui';
 import type { StorefrontCard } from '@nimiplatform/storefront-ui/core';
 import { readRuntimeClientSource } from '@nimiplatform/sdk/realm/runtime-client';
 import { RemoteSourceAccessState, type GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
-import { isRecord, readProductSummary } from '../pages/hosted-directory-data.js';
 
 export type AdmittedSource = Awaited<ReturnType<typeof readRuntimeClientSource>>;
 export type AppAccessStatus =
@@ -17,52 +16,6 @@ export type AppAccessStatus =
   | 'paused';
 
 type PublishedApp = Pick<StorefrontCard, 'app_id' | 'web'>;
-
-export type WorkspaceApp = Pick<
-  StorefrontCard,
-  | 'app_id'
-  | 'slug'
-  | 'web'
-  | 'names'
-  | 'display_name'
-  | 'summaries'
-  | 'taglines'
-  | 'default_locale'
-  | 'distribution_modes'
-  | 'bundled_target'
-  | 'pc_targets'
-  | 'media'
-> & { legacyIcon?: string };
-
-export function readWorkspaceApp(value: unknown): WorkspaceApp | null {
-  if (!isRecord(value)) return null;
-  const summary = readProductSummary(value);
-  if (!summary || summary.blocked) return null;
-  if (summary.storefront) return summary.storefront;
-  if (
-    typeof value.app_id !== 'string'
-    || !value.app_id.trim()
-    || !Array.isArray(value.pc_targets)
-    || !value.pc_targets.every((v) => typeof v === 'string')
-  ) {
-    return null;
-  }
-  return {
-    app_id: value.app_id,
-    slug: summary.slug,
-    web: summary.web,
-    display_name: summary.display_name,
-    names: {},
-    taglines: {},
-    summaries: summary.summary,
-    default_locale: null,
-    media: null,
-    legacyIcon: summary.icon_url ?? undefined,
-    distribution_modes: value.pc_targets.length ? ['desktop'] : [],
-    bundled_target: null,
-    pc_targets: value.pc_targets,
-  };
-}
 
 export function matchesPublishedSource(app: PublishedApp, source: AdmittedSource | undefined): boolean {
   const web = app.web;

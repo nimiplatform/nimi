@@ -710,3 +710,285 @@ test('ContactsPage compact mode back button opens the Contacts sidebar drawer fo
     }
   }
 });
+
+test('ContactsPage lazy-loads partner inventory, agent references, unmatched resolutions, and friends by active side', async () => {
+  const dom = new JSDOM('<html><body><div id="root"></div></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
+  class Observer { observe() {} unobserve() {} disconnect() {} }
+  dom.window.HTMLElement.prototype.scrollIntoView = () => {};
+  const globals = {
+    window: dom.window,
+    document: dom.window.document,
+    navigator: dom.window.navigator,
+    HTMLElement: dom.window.HTMLElement,
+    HTMLButtonElement: dom.window.HTMLButtonElement,
+    HTMLInputElement: dom.window.HTMLInputElement,
+    HTMLFormElement: dom.window.HTMLFormElement,
+    Element: dom.window.Element,
+    Node: dom.window.Node,
+    NodeFilter: dom.window.NodeFilter,
+    DocumentFragment: dom.window.DocumentFragment,
+    MutationObserver: dom.window.MutationObserver,
+    CustomEvent: dom.window.CustomEvent,
+    Event: dom.window.Event,
+    KeyboardEvent: dom.window.KeyboardEvent,
+    getComputedStyle: dom.window.getComputedStyle,
+    ResizeObserver: Observer,
+    IntersectionObserver: Observer,
+    requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window),
+    cancelAnimationFrame: dom.window.cancelAnimationFrame.bind(dom.window),
+    React,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  const previous = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  }
+
+  const { createRoot } = await import('react-dom/client');
+  const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+  const { TooltipProvider } = await import('@nimiplatform/kit/ui');
+  const { initI18n, changeLocale, productionDesktopI18n } = await import('../src/shell/renderer/i18n/index.js');
+  const { AppStoreProvider } = await import('../src/shell/renderer/app-shell/providers/app-store.js');
+  const { createAppStore } = await import('../src/shell/renderer/app-shell/providers/app-store-factory.js');
+  const { DesktopRendererBindingProvider } = await import('../src/shell/renderer/renderer/binding-context.js');
+  const { RealmHumanChatDataProvider } = await import('../src/shell/renderer/features/chat/data/realm-human-chat-data-context.js');
+  const { RealmSocialDataProvider } = await import('../src/shell/renderer/features/social/data/realm-social-data-context.js');
+  const { ChatUploadPlaceholderProvider } = await import('../src/shell/renderer/features/turns/chat-upload-placeholder-context.js');
+  const { createChatUploadPlaceholderStore } = await import('../src/shell/renderer/features/turns/chat-upload-placeholder-store.js');
+  const { DesktopI18nResourceProvider } = await import('../src/shell/renderer/i18n/i18n-context.js');
+  const { DesktopMotionProvider } = await import('../src/shell/renderer/ui/motion/desktop-motion-context.js');
+  const { SystemEntryProviderContext } = await import('../src/shell/renderer/features/system-entry/system-entry-context.js');
+  const { ContactsPage } = await import('../src/shell/renderer/features/chat/contacts-page.js');
+  const { NIMI_APP_ACTIVITY_RUNTIME_TURN_TYPE } = await import('@nimiplatform/sdk/app');
+
+  await initI18n();
+  await changeLocale('en');
+
+  const accountId = 'account-lazy';
+  const partnerRefA = 'local-agent:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const partnerRefB = 'local-agent:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+  const makeHarness = async (options: {
+    initialDestination: Record<string, unknown>;
+    recentRecords?: Array<Record<string, unknown>>;
+  }) => {
+    const counts = {
+      listFriends: 0,
+      listReferences: 0,
+      listAgents: 0,
+      resolveReference: 0,
+    };
+    const store = createAppStore({ initialChatThinkingPreference: 'off', persistChatThinkingPreference: () => {} });
+    store.setState({
+      auth: {
+        status: 'authenticated',
+        sequence: '1',
+        reasonCode: 0,
+        accountReasonCode: 0,
+        authorizationRevision: 'rev-1',
+        user: { id: accountId },
+      },
+    });
+    await store.navigation.replace(options.initialDestination as never);
+
+    const realm = {
+      generated: {
+        listMyFriendsWithDetails: async () => {
+          counts.listFriends += 1;
+          return { items: [], nextCursor: null, total: 0 };
+        },
+        getMyPendingFriendRequests: async () => ({ items: [], nextCursor: null, total: 0 }),
+      },
+      social: {
+        getMyRelationshipWithUser: async () => ({
+          userId: 'u',
+          relationshipId: 'rel-u',
+          state: 'active',
+          blockedByMe: false,
+          canMessage: true,
+          canRequest: false,
+        }),
+      },
+    };
+    const sdk = {
+      realm: () => realm,
+      appProduct: () => ({
+        agents: {
+          listReferences: async () => {
+            counts.listReferences += 1;
+            return [{
+              agentHandle: 'handle-a',
+              activityAgentRef: 'activity-a',
+              agentBinding: 'binding-a',
+              displayName: 'Partner A',
+              avatarUrl: null,
+            }];
+          },
+        },
+      }),
+      accountProduct: () => ({
+        agents: {
+          listAgents: async () => {
+            counts.listAgents += 1;
+            return {
+              agents: [
+                { localAgentRef: partnerRefA, ownerUserId: accountId, runtimeSourceRef: 'src-a', displayName: 'Partner A', lifecycleStatus: AgentLifecycleStatus.ACTIVE },
+                { localAgentRef: partnerRefB, ownerUserId: accountId, runtimeSourceRef: 'src-b', displayName: 'Partner B', lifecycleStatus: AgentLifecycleStatus.ACTIVE },
+              ],
+              nextPageToken: '',
+            };
+          },
+          getAgent: async () => ({ agent: undefined }),
+        },
+      }),
+      withRuntimeProtectedScopes: async (_scopes: string[], fn: (opts: Record<string, never>) => Promise<unknown>) => fn({}),
+      resolveDesktopAgentReference: async ({ localAgentRef }: { localAgentRef: string }) => {
+        counts.resolveReference += 1;
+        return { reference: localAgentRef === partnerRefA ? { agentHandle: 'handle-a', avatarUrl: null } : null };
+      },
+    };
+    const bindings = { sdk, app: { commands: { avatarHandoff: { available: () => false } } } };
+    const socialResource = { contacts: () => ({ friends: [] }) };
+    const chatResource = {
+      loadChatList: async () => ({ items: [], nextCursor: null }),
+      startChatWithTarget: async (id: string) => ({ chatId: `thread-${id}` }),
+    };
+    const uploadPlaceholderStore = createChatUploadPlaceholderStore();
+    const emptySnapshot = { status: 'ready' as const, records: [], hasMore: false, loadingMore: false, errorMessage: null };
+    const systemEntry = {
+      hostContext: null,
+      homeVisible: true,
+      projection: null,
+      appActivity: {
+        pending: emptySnapshot,
+        recent: { ...emptySnapshot, records: (options.recentRecords ?? []) as never[] },
+        busy: {},
+        notices: {},
+        open: () => {},
+        markRead: () => {},
+        retry: () => {},
+        loadMore: () => {},
+      },
+      recentPartners: [],
+      ai: null,
+      refresh: async () => {},
+      openAIActivity: async () => {},
+    };
+
+    const container = dom.window.document.getElementById('root')!;
+    const root = createRoot(container);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+    const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <AppStoreProvider store={store}>
+            <DesktopRendererBindingProvider bindings={bindings as never}>
+              <ChatUploadPlaceholderProvider store={uploadPlaceholderStore}>
+                <RealmHumanChatDataProvider resource={chatResource as never}>
+                  <RealmSocialDataProvider resource={socialResource as never}>
+                    <DesktopI18nResourceProvider resource={productionDesktopI18n}>
+                      <DesktopMotionProvider>
+                        <TooltipProvider>
+                          <SystemEntryProviderContext.Provider value={systemEntry}>
+                            <ContactsPage />
+                          </SystemEntryProviderContext.Provider>
+                        </TooltipProvider>
+                      </DesktopMotionProvider>
+                    </DesktopI18nResourceProvider>
+                  </RealmSocialDataProvider>
+                </RealmHumanChatDataProvider>
+              </ChatUploadPlaceholderProvider>
+            </DesktopRendererBindingProvider>
+          </AppStoreProvider>
+        </QueryClientProvider>,
+      );
+    });
+    await settle();
+    return {
+      counts,
+      settle,
+      cleanup: async () => {
+        await act(async () => {
+          root.unmount();
+          await new Promise(resolve => setTimeout(resolve, 20));
+        });
+        client.clear();
+        store.navigation.dispose();
+      },
+    };
+  };
+
+  try {
+    // 1. Default Friends side with no unread companion replies: loads friends, 0 Runtime agent / inventory / resolve calls.
+    const friendsSide = await makeHarness({ initialDestination: { id: 'contacts' } });
+    try {
+      assert.equal(friendsSide.counts.listFriends, 1);
+      assert.equal(friendsSide.counts.listAgents, 0);
+      assert.equal(friendsSide.counts.listReferences, 0);
+      assert.equal(friendsSide.counts.resolveReference, 0);
+
+      // Flipping to Companion side lazily triggers partnerInventory, references, and unmatched resolveDesktopAgentReference.
+      const flip = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-flip"]');
+      assert.ok(flip);
+      await act(async () => { flip.click(); });
+      await friendsSide.settle();
+      await friendsSide.settle();
+      assert.equal(friendsSide.counts.listAgents, 1);
+      assert.equal(friendsSide.counts.listReferences, 1);
+      assert.ok(friendsSide.counts.resolveReference >= 1);
+    } finally {
+      await friendsSide.cleanup();
+    }
+
+    // 2. Friends side WITH unread companion activity: fetches references for accurate flip unread dot, still 0 listAgents & 0 resolveReference.
+    const unreadDot = await makeHarness({
+      initialDestination: { id: 'contacts' },
+      recentRecords: [{
+        activityId: 'act-1',
+        changeSequence: '1',
+        kind: 'notice',
+        type: NIMI_APP_ACTIVITY_RUNTIME_TURN_TYPE,
+        occurredAt: '2026-12-05T09:00:00Z',
+        source: { kind: 'runtime-agent', appId: null, displayName: 'Partner A' },
+        agent: { agentRef: 'activity-a', displayName: 'Partner A' },
+        userView: { unread: true },
+      }],
+    });
+    try {
+      assert.equal(unreadDot.counts.listFriends, 1);
+      assert.equal(unreadDot.counts.listReferences, 1);
+      assert.equal(unreadDot.counts.listAgents, 0);
+      assert.equal(unreadDot.counts.resolveReference, 0);
+      assert.ok(
+        dom.window.document.querySelector('[data-testid="contacts-sidebar"] [role="status"]'),
+        'flip button shows unread dot for active companion reply',
+      );
+    } finally {
+      await unreadDot.cleanup();
+    }
+
+    // 3. Direct Companion side entry: 0 listMyFriendsWithDetails calls until flipping to Friends side.
+    const companionSide = await makeHarness({ initialDestination: { id: 'contacts', conversationFilter: 'partner' } });
+    try {
+      assert.equal(companionSide.counts.listFriends, 0);
+      assert.equal(companionSide.counts.listAgents, 1);
+      assert.equal(companionSide.counts.listReferences, 1);
+
+      const flip = dom.window.document.querySelector<HTMLButtonElement>('[data-testid="chat-side-flip"]');
+      assert.ok(flip);
+      await act(async () => { flip.click(); });
+      await companionSide.settle();
+      assert.equal(companionSide.counts.listFriends, 1);
+    } finally {
+      await companionSide.cleanup();
+    }
+  } finally {
+    dom.window.close();
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete (globalThis as Record<string, unknown>)[key];
+    }
+  }
+});

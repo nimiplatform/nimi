@@ -27,7 +27,7 @@ import {
   PublicSiteShell,
   applyPublicDocumentMetadata,
 } from '../src/pages/public-site-shell.js';
-import { InertMarkdownBlocks } from '../src/pages/hosted-directory.js';
+import { InertMarkdownBlocks } from '../src/pages/inert-markdown-blocks.js';
 import { StaticPage } from '../src/pages/static-page.js';
 
 const WEB_ROOT = path.resolve(import.meta.dirname, '..');

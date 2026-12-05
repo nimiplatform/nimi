@@ -23,7 +23,7 @@ import {
   usePublicDocumentMetadata,
   useResolvedPublicLinks,
 } from '../public-site-shell.js';
-import { InertMarkdownBlocks } from '../hosted-directory.js';
+import { InertMarkdownBlocks } from '../inert-markdown-blocks.js';
 import { publicStorefrontDirectory as api } from './web-storefront-api.js';
 
 type Props = {

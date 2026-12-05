@@ -29,7 +29,13 @@ import { AccountDownloadView } from '../src/auth/account-download.js';
 import { AccountRuntimeView } from '../src/auth/account-runtime.js';
 import { AccountRuntimeManagerView, deriveLivePhase } from '../src/auth/account-runtime-manager.js';
 import {
+  ACCESS_POLL_IDLE_INTERVAL_MS,
+  ACCESS_POLL_PENDING_INTERVAL_MS,
+  MAX_CONCURRENT_VERIFICATIONS,
+  resolveAccessPollIntervalMs,
   runVerifiedPublishedSourcesRefresh,
+  SOURCE_VERIFICATION_TTL_MS,
+  type VerifiedSourceCache,
   type VerifiedSourcesEvidence,
 } from '../src/auth/account-apps.js';
 import {
@@ -270,99 +276,125 @@ test('visitor platform detection classifies desktop, mobile, and linux user agen
   assert.equal(detectVisitorPlatform(''), null);
 });
 
-test('hosted web app parser keeps only unblocked products with verified slug-matched Web URLs', () => {
+test('hosted web app parser keeps only unblocked v2 storefront cards with verified slug-matched Web URLs', () => {
+  const hash = 'a'.repeat(64);
+  const baseCard = {
+    app_id: 'nimi.zhiyu',
+    slug: 'zhiyu',
+    publisher_id: 'nimi',
+    display_name: '织羽',
+    names: { zh: '织羽', en: 'Zhiyu' },
+    taglines: {},
+    summaries: { zh: '日常陪伴应用', en: 'Companion chat app' },
+    default_locale: 'zh',
+    origin: 'nimi-official',
+    upstream: null,
+    distribution_modes: ['hosted-web'],
+    bundled_target: null,
+    pc_targets: [],
+    pc_target_releases: {},
+    displayed_version: null,
+    web: { url: 'https://zhiyu.nimi.xyz/', version: '0.4.0' },
+    capabilities: [],
+    primary_genre: 'companions-worlds',
+    secondary_genres: [],
+    tag_ids: [],
+    accent_color: null,
+    surface_tone: null,
+    has_storefront: true,
+    active_revision: 1,
+    updated_at: null,
+    blocked: false,
+    media: {
+      icon: {
+        alt: { zh: '织羽' },
+        default: { url: `https://media.nimi.ai/nimi.zhiyu/${hash}.png`, width: 256, height: 256, media_type: 'image/png' },
+      },
+      capsule_wide: {
+        alt: { zh: '织羽' },
+        default: { url: `https://media.nimi.ai/nimi.zhiyu/${hash}.webp`, width: 1280, height: 720, media_type: 'image/webp' },
+      },
+      hero_banner: {
+        alt: { zh: '织羽' },
+        default: { url: `https://media.nimi.ai/nimi.zhiyu/${hash}.webp`, width: 1920, height: 620, media_type: 'image/webp' },
+      },
+    },
+    license: 'MIT',
+    repository: 'https://github.com/nimiplatform/nimi',
+    safety_summary: null,
+  };
   const parsed = hostedWebAppsFromProducts([
+    baseCard,
+    { ...baseCard, slug: 'blocked-app', app_id: 'nimi.blocked', blocked: true, web: { url: 'https://blocked-app.nimi.xyz/', version: '1.0.0' } },
+    { ...baseCard, slug: 'desktop-only', app_id: 'nimi.desktop', web: null },
+    { ...baseCard, slug: 'spoofed', app_id: 'nimi.spoofed', web: { url: 'https://evil.example/', version: '1.0.0' } },
+    // Legacy v1 shape must be rejected.
     {
-      slug: 'zhiyu',
-      display_name: '织羽',
-      summary: { zh: '日常陪伴应用', en: 'Companion chat app' },
+      slug: 'legacy-v1',
+      display_name: 'Legacy',
+      summary: { zh: '旧格式', en: 'Legacy' },
       blocked: false,
-      icon_url: '/.well-known/nimi-apps/media/abc',
-      web: { url: 'https://zhiyu.nimi.xyz/', version: '0.4.0' },
-    },
-    {
-      slug: 'blocked-app',
-      display_name: 'Suspended',
-      summary: { zh: '已停用', en: 'Suspended' },
-      blocked: true,
-      web: { url: 'https://blocked-app.nimi.xyz/', version: '1.0.0' },
-    },
-    {
-      slug: 'desktop-only',
-      display_name: 'Desktop Only',
-      summary: { zh: '仅桌面', en: 'Desktop only' },
-      blocked: false,
-      web: null,
-    },
-    {
-      slug: 'spoofed',
-      display_name: 'Spoofed',
-      summary: { zh: '异常', en: 'Bad' },
-      blocked: false,
-      web: { url: 'https://evil.example/', version: '1.0.0' },
+      web: { url: 'https://legacy-v1.nimi.xyz/', version: '0.1.0' },
     },
   ]);
-  assert.deepEqual(parsed, [
-    {
-      slug: 'zhiyu',
-      displayName: '织羽',
-      summary: { zh: '日常陪伴应用', en: 'Companion chat app' },
-      iconUrl: '/.well-known/nimi-apps/media/abc',
-      web: { url: 'https://zhiyu.nimi.xyz/', version: '0.4.0' },
-    },
-  ]);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0]?.slug, 'zhiyu');
+  assert.equal(parsed[0]?.displayName, '织羽');
+  assert.deepEqual(parsed[0]?.summary, { zh: '日常陪伴应用', en: 'Companion chat app' });
+  assert.equal(parsed[0]?.iconUrl, `https://media.nimi.ai/nimi.zhiyu/${hash}.png`);
+  assert.deepEqual(parsed[0]?.web, { url: 'https://zhiyu.nimi.xyz/', version: '0.4.0' });
 });
 
-test('launchpad follows directory cursors and requires an explicit unblocked release on every page', async (t) => {
-  const product = (slug: string) => ({
-    slug, display_name: slug, summary: { zh: slug, en: slug },
-    web: { url: `https://${slug}.nimi.xyz/`, version: '1.0' },
-  });
-  const urls: string[] = [];
-  t.mock.method(globalThis, 'fetch', async (url: string) => {
-    urls.push(url);
-    if (url === '/.well-known/nimi-apps') {
-      return Response.json({ products: [
-        product('missing-flag'), { ...product('wrong-flag'), blocked: 'false' },
-        { ...product('first'), blocked: false },
-      ], next: 'first' });
-    }
-    assert.equal(url, '/.well-known/nimi-apps?after=first');
-    return Response.json({ products: [
-      { ...product('second'), blocked: false }, { ...product('blocked'), blocked: true },
-    ], next: null });
-  });
-  const apps = await loadHostedWebApps(new AbortController().signal);
-  assert.deepEqual(apps.map(app => app.slug), ['first', 'second']);
-  assert.equal(urls.length, 2);
-});
-
-test('the launchpad follows a v2 cursor, localizes games and keeps only eligible web actions', async (t) => {
-  const genre = { id:'ai-games', slug:'ai-games', label:{ en:'Games', zh:'游戏' }, description:{en:'Play', zh:'游玩'}, icon_token:'gamepad', display_order:1 };
-  const tag = {id:'adventure', label:{en:'Adventure',zh:'冒险'}, group:'experience'};
+test('the launchpad loads hosted-web apps via v2 list(carrier=hosted-web) + home(), localizes genres/tags, and tolerates home() failure', async (t) => {
+  const revision = 'a'.repeat(64);
+  const genre = { id: 'ai-games', slug: 'ai-games', label: { en: 'Games', zh: '游戏' }, description: { en: 'Play', zh: '游玩' }, icon_token: 'gamepad', display_order: 1 };
+  const tag = { id: 'adventure', label: { en: 'Adventure', zh: '冒险' }, group: 'experience' };
   const card = {
-    app_id:'studio.garden', slug:'garden', publisher_id:'studio', display_name:'Garden', names:{en:'Garden',zh:'花园'},
-    taglines:{}, summaries:{en:'Visit a garden',zh:'游览花园'}, default_locale:'en', origin:'community', upstream:null,
-    distribution_modes:['hosted-web'], bundled_target:null, pc_targets:[], pc_target_releases:{}, displayed_version:null,
-    web:{url:'https://garden.nimi.xyz/',version:'1.1.0'}, capabilities:[], primary_genre:'ai-games', secondary_genres:[],
-    tag_ids:['adventure'], accent_color:null, surface_tone:null, has_storefront:false, active_revision:null, updated_at:null,
-    blocked:false, media:null, license:'MIT',repository:'https://github.com/studio/garden',safety_summary:null,
+    app_id: 'studio.garden', slug: 'garden', publisher_id: 'studio', display_name: 'Garden', names: { en: 'Garden', zh: '花园' },
+    taglines: {}, summaries: { en: 'Visit a garden', zh: '游览花园' }, default_locale: 'en', origin: 'community', upstream: null,
+    distribution_modes: ['hosted-web'], bundled_target: null, pc_targets: [], pc_target_releases: {}, displayed_version: null,
+    web: { url: 'https://garden.nimi.xyz/', version: '1.1.0' }, capabilities: [], primary_genre: 'ai-games', secondary_genres: [],
+    tag_ids: ['adventure'], accent_color: null, surface_tone: null, has_storefront: false, active_revision: null, updated_at: null,
+    blocked: false, media: null, license: 'MIT', repository: 'https://github.com/studio/garden', safety_summary: null,
   };
   const cursor = 'R2F0ZV9BRDU6MTIz-AB_9';
   const urls: string[] = [];
-  t.mock.method(globalThis, 'fetch', async (url:string) => {
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
     urls.push(url);
-    if (url.endsWith('/home')) return Response.json({schema_version:2,revision:'a'.repeat(64),taxonomy:{genres:[genre],tags:[tag]},hero_spotlight:[],shelves:[]});
-    if (url.endsWith('?after='+cursor)) return Response.json({schema_version:2,products:[{...card,blocked:true},{...card,web:null}],next:null});
-    return Response.json({schema_version:2,products:[card,{...card,web:{url:'https://other.nimi.xyz/',version:'1'}}],next:cursor});
+    if (url === '/.well-known/nimi-apps/home') {
+      return Response.json({ schema_version: 2, revision, taxonomy: { genres: [genre], tags: [tag] }, hero_spotlight: [], shelves: [] });
+    }
+    if (url === `/.well-known/nimi-apps?carrier=hosted-web&after=${cursor}`) {
+      return Response.json({ schema_version: 2, revision, products: [{ ...card, blocked: true }, { ...card, web: null }], next: null });
+    }
+    assert.equal(url, '/.well-known/nimi-apps?carrier=hosted-web');
+    return Response.json({ schema_version: 2, revision, products: [card], next: cursor });
   });
-  const [app,...rest] = await loadHostedWebApps(new AbortController().signal);
-  assert.equal(rest.length,0);
-  assert.equal(app?.names?.zh,'花园');
-  assert.equal(app?.genre?.label.en,'Games');
-  assert.deepEqual(app?.tags,{en:['Adventure'],zh:['冒险']});
-  assert.equal(app?.web.url,'https://garden.nimi.xyz/');
-  assert.deepEqual(urls,['/.well-known/nimi-apps','/.well-known/nimi-apps/home','/.well-known/nimi-apps?after='+cursor]);
+  const [app, ...rest] = await loadHostedWebApps(new AbortController().signal);
+  assert.equal(rest.length, 0);
+  assert.equal(app?.names?.zh, '花园');
+  assert.equal(app?.genre?.label.en, 'Games');
+  assert.equal(app?.category, 'ai-games');
+  assert.deepEqual(app?.tags, { en: ['Adventure'], zh: ['冒险'] });
+  assert.equal(app?.web.url, 'https://garden.nimi.xyz/');
+  assert.deepEqual(
+    urls.sort(),
+    [
+      '/.well-known/nimi-apps/home',
+      '/.well-known/nimi-apps?carrier=hosted-web',
+      `/.well-known/nimi-apps?carrier=hosted-web&after=${cursor}`,
+    ],
+  );
+
+  // Temporary /home failure leaves valid launch URLs usable without taxonomy labels.
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url === '/.well-known/nimi-apps/home') return new Response('unavailable', { status: 503 });
+    return Response.json({ schema_version: 2, revision, products: [card], next: null });
+  });
+  const fallbackApps = await loadHostedWebApps(new AbortController().signal);
+  assert.equal(fallbackApps.length, 1);
+  assert.equal(fallbackApps[0]?.web.url, 'https://garden.nimi.xyz/');
+  assert.equal(fallbackApps[0]?.genre, undefined);
 });
 
 test('unbound account overview guides new desktop users with honest Beta disclosures and next steps', () => {
@@ -496,26 +528,61 @@ test('bound account overview surfaces primary host management, verified Web apps
   assert.ok(!html.includes('v0.4.0'), 'Launchpad app tiles omit semver clutter on the main face');
 });
 
-test('hosted web app parser extracts canonical categories and tags while ignoring unknown categories', () => {
-  const parsed = hostedWebAppsFromProducts([
-    {
-      slug: 'open-notebook',
-      display_name: 'Open Notebook',
-      summary: { zh: '个人研究工作区', en: 'Private research workspace' },
-      blocked: false,
-      category: 'research-learning',
-      tags: { zh: ['隐私研究', ''], en: ['Research'] },
-      web: { url: 'https://open-notebook.nimi.xyz/', version: '1.15.1' },
-    },
-    {
-      slug: 'mystery',
-      display_name: 'Mystery',
-      summary: { zh: '测试', en: 'Test' },
-      blocked: false,
-      category: 'not-a-real-category',
-      web: { url: 'https://mystery.nimi.xyz/', version: '0.1.0' },
-    },
-  ]);
+test('hosted web app parser maps v2 taxonomy genres and tags while omitting unknown genres', () => {
+  const taxonomy = {
+    genres: [
+      {
+        id: 'research-learning',
+        slug: 'research-learning',
+        label: { en: 'Research & Learning', zh: '研究与学习' },
+        description: { en: 'Research', zh: '研究' },
+        icon_token: 'book',
+        display_order: 1,
+      },
+    ],
+    tags: [
+      { id: 'privacy-research', label: { en: 'Research', zh: '隐私研究' }, group: 'privacy' as const },
+    ],
+  };
+  const makeCard = (slug: string, primaryGenre: string | null, tagIds: string[]) => ({
+    app_id: `nimi.${slug}`,
+    slug,
+    publisher_id: 'nimi',
+    display_name: slug,
+    names: { en: slug, zh: slug },
+    taglines: {},
+    summaries: { zh: '工作区', en: 'Workspace' },
+    default_locale: 'en',
+    origin: 'nimi-official',
+    upstream: null,
+    distribution_modes: ['hosted-web'],
+    bundled_target: null,
+    pc_targets: [],
+    pc_target_releases: {},
+    displayed_version: null,
+    web: { url: `https://${slug}.nimi.xyz/`, version: '1.0.0' },
+    capabilities: [],
+    primary_genre: primaryGenre,
+    secondary_genres: [],
+    tag_ids: tagIds,
+    accent_color: null,
+    surface_tone: null,
+    has_storefront: true,
+    active_revision: 1,
+    updated_at: null,
+    blocked: false,
+    media: null,
+    license: 'MIT',
+    repository: `https://github.com/nimiplatform/${slug}`,
+    safety_summary: null,
+  });
+  const parsed = hostedWebAppsFromProducts(
+    [
+      makeCard('open-notebook', 'research-learning', ['privacy-research']),
+      makeCard('mystery', 'unlisted-genre', []),
+    ],
+    taxonomy,
+  );
   assert.equal(parsed.length, 2);
   assert.equal(parsed[0]?.category, 'research-learning');
   assert.deepEqual(parsed[0]?.tags, { zh: ['隐私研究'], en: ['Research'] });
@@ -1027,7 +1094,7 @@ test('single-locale v2 summaries fall back via default_locale and media.nimi.ai 
   assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/nimi.shijing/${hash}.w480.webp`), true);
   assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/nimi.odd-bureau/${hash}.w960.webp`), true);
   assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/nimi.shijing/${hash}.png`), true);
-  assert.equal(isDirectoryMediaUrl('/.well-known/nimi-apps/media/legacy-icon'), true);
+  assert.equal(isDirectoryMediaUrl('/.well-known/nimi-apps/media/legacy-icon'), false);
   assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/-bad.app/${hash}.webp`), false);
   assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/nimi.-bad/${hash}.webp`), false);
   assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/nimi.bad-/${hash}.webp`), false);
@@ -1261,4 +1328,124 @@ test('source refresh retains previous evidence while in flight and reverts faile
   releasePeer2();
   await peer2Promise;
   assert.equal(state.evidence, null, 'Aborted refresh never commits stale results');
+});
+
+test('source refresh bounds concurrency to 4, reuses 5-minute per-clientId freshness cache across pagination, and honors force refresh', async () => {
+  type FakePeer = { closed: boolean };
+  const makeTarget = (idx: number) => ({
+    app_id: `nimi.app-${idx}`,
+    web: { url: `https://app-${idx}.nimi.xyz/`, version: '1.0.0', client_id: `nimi.app-${idx}.web` },
+  });
+  const makeSource = (idx: number): AdmittedSource => ({
+    clientId: `nimi.app-${idx}.web`,
+    appId: `nimi.app-${idx}`,
+    displayName: `App ${idx}`,
+    kind: 'web',
+    role: 'app',
+    origin: `https://app-${idx}.nimi.xyz`,
+    redirectUri: `https://app-${idx}.nimi.xyz/`,
+    sourceRevision: 1,
+    appAccess: [],
+    capabilityContractRefs: [],
+  });
+
+  const peer: FakePeer = { closed: false };
+  const cache: VerifiedSourceCache = new Map();
+  let fakeNow = 10_000_000;
+  const state: { evidence: VerifiedSourcesEvidence<FakePeer> | null } = { evidence: null };
+  const setEvidence = (
+    updater: (prev: VerifiedSourcesEvidence<FakePeer> | null) => VerifiedSourcesEvidence<FakePeer> | null,
+  ) => {
+    state.evidence = updater(state.evidence);
+  };
+
+  // 1. Concurrency is capped at MAX_CONCURRENT_VERIFICATIONS (4) across 10 targets.
+  const firstTen = Array.from({ length: 10 }, (_, idx) => makeTarget(idx + 1));
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const verifiedCalls: string[] = [];
+  await runVerifiedPublishedSourcesRefresh({
+    connection: peer,
+    webTargets: firstTen,
+    signal: new AbortController().signal,
+    setEvidence,
+    cache,
+    now: () => fakeNow,
+    verify: async (product) => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      verifiedCalls.push(product.app_id);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight -= 1;
+      const idx = Number(product.app_id.split('-')[1]);
+      return makeSource(idx);
+    },
+  });
+  assert.equal(MAX_CONCURRENT_VERIFICATIONS, 4);
+  assert.equal(maxInFlight, 4);
+  assert.equal(verifiedCalls.length, 10);
+  assert.equal(state.evidence?.sources.size, 10);
+
+  // 2. Pagination adds 2 new targets within 5 minutes -> only the 2 new clientIds are verified.
+  fakeNow += 60_000;
+  verifiedCalls.length = 0;
+  const twelve = [...firstTen, makeTarget(11), makeTarget(12)];
+  await runVerifiedPublishedSourcesRefresh({
+    connection: peer,
+    webTargets: twelve,
+    signal: new AbortController().signal,
+    setEvidence,
+    cache,
+    now: () => fakeNow,
+    verify: async (product) => {
+      verifiedCalls.push(product.app_id);
+      const idx = Number(product.app_id.split('-')[1]);
+      return makeSource(idx);
+    },
+  });
+  assert.deepEqual(verifiedCalls, ['nimi.app-11', 'nimi.app-12']);
+  assert.equal(state.evidence?.sources.size, 12);
+
+  // 3. Explicit Refresh (force: true) re-verifies all 12 targets even while fresh.
+  verifiedCalls.length = 0;
+  await runVerifiedPublishedSourcesRefresh({
+    connection: peer,
+    webTargets: twelve,
+    signal: new AbortController().signal,
+    setEvidence,
+    cache,
+    force: true,
+    now: () => fakeNow,
+    verify: async (product) => {
+      verifiedCalls.push(product.app_id);
+      const idx = Number(product.app_id.split('-')[1]);
+      return makeSource(idx);
+    },
+  });
+  assert.equal(verifiedCalls.length, 12);
+
+  // 4. After 5-minute TTL expires, stale entries are re-verified even with force: false.
+  fakeNow += SOURCE_VERIFICATION_TTL_MS;
+  verifiedCalls.length = 0;
+  await runVerifiedPublishedSourcesRefresh({
+    connection: peer,
+    webTargets: [makeTarget(1), makeTarget(2)],
+    signal: new AbortController().signal,
+    setEvidence,
+    cache,
+    force: false,
+    now: () => fakeNow,
+    verify: async (product) => {
+      verifiedCalls.push(product.app_id);
+      const idx = Number(product.app_id.split('-')[1]);
+      return makeSource(idx);
+    },
+  });
+  assert.deepEqual(verifiedCalls, ['nimi.app-1', 'nimi.app-2']);
+
+  // 5. Adaptive WebRTC polling interval: 5s when pending, 30s when idle.
+  assert.equal(resolveAccessPollIntervalMs(true), ACCESS_POLL_PENDING_INTERVAL_MS);
+  assert.equal(resolveAccessPollIntervalMs(true), 5_000);
+  assert.equal(resolveAccessPollIntervalMs(false), ACCESS_POLL_IDLE_INTERVAL_MS);
+  assert.equal(resolveAccessPollIntervalMs(false), 30_000);
 });

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Surface } from '@nimiplatform/kit/ui';
-import { storefrontImage, storefrontText, type StorefrontHome } from '@nimiplatform/storefront-ui/core';
+import { storefrontImage, storefrontText, type StorefrontCard, type StorefrontHome } from '@nimiplatform/storefront-ui/core';
 import { RemoteSourceAccessState, type GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
 import {
   ArrowDownToLine,
@@ -27,7 +27,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { fetchDirectoryPage, isRecord, readProductSummary } from '../pages/hosted-directory-data.js';
+import { isRecord, readProductSummary } from '../pages/hosted-directory-data.js';
 import { editorialSlugs } from '../pages/catalog-slugs.js';
 import { publicStorefrontDirectory } from '../pages/storefront/web-storefront-api.js';
 import { useAccountManager, type PrimaryPresence } from './account-manager-session.js';
@@ -76,8 +76,6 @@ export const HOSTED_WEB_APP_CATEGORIES = [
 
 export type HostedWebAppCategory = (typeof HOSTED_WEB_APP_CATEGORIES)[number];
 
-const HOSTED_CATEGORY_SET = new Set<string>(HOSTED_WEB_APP_CATEGORIES);
-
 const HOSTED_CATEGORY_LABELS: Readonly<Record<HostedWebAppCategory, readonly [en: string, zh: string]>> = {
   'companions-worlds': ['Companions & Worlds', '伙伴与世界'],
   lifestyle: ['Lifestyle & Personal', '生活与个人'],
@@ -104,89 +102,57 @@ export type HostedWebAppEntry = {
   tags?: { zh?: string[]; en?: string[] };
 };
 
-function parseLocalizedTags(value: unknown): { zh?: string[]; en?: string[] } | undefined {
-  if (!isRecord(value)) return undefined;
-  const parseList = (raw: unknown): string[] | undefined => {
-    if (!Array.isArray(raw)) return undefined;
-    const cleaned = raw
-      .filter((item): item is string => typeof item === 'string')
-      .map((item) => item.trim())
-      .filter(Boolean);
-    return cleaned.length > 0 ? cleaned : undefined;
-  };
-  const zh = parseList(value.zh);
-  const en = parseList(value.en);
-  if (!zh && !en) return undefined;
-  return {
-    ...(zh ? { zh } : {}),
-    ...(en ? { en } : {}),
-  };
-}
-
 export function hostedWebAppsFromProducts(products: readonly unknown[], taxonomy?: StorefrontHome['taxonomy']): HostedWebAppEntry[] {
   const entries: HostedWebAppEntry[] = [];
   for (const item of products) {
     if (!isRecord(item)) continue;
     const summary = readProductSummary(item);
     if (!summary || summary.blocked || !summary.web) continue;
-    if (summary.storefront) {
-      const card = summary.storefront;
-      const genre = taxonomy?.genres.find((entry) => entry.id === card.primary_genre);
-      const tagLabels = taxonomy?.tags.filter((tag) => card.tag_ids.includes(tag.id)).map((tag) => tag.label) ?? [];
-      const icon = card.media?.icon;
-      entries.push({
-        slug: card.slug,
-        displayName: card.display_name,
-        names: card.names,
-        defaultLocale: card.default_locale,
-        summary: summary.summary,
-        iconUrl: summary.icon_url,
-        web: summary.web,
-        ...(icon && { icons: { en: storefrontImage(icon, 'en').url, zh: storefrontImage(icon, 'zh').url } }),
-        ...(genre && { category: genre.id, genre }),
-        ...(tagLabels.length > 0 && {
-          tags: {
-            en: tagLabels.map((t) => storefrontText(t, 'en')),
-            zh: tagLabels.map((t) => storefrontText(t, 'zh')),
-          },
-        }),
-      });
-      continue;
-    }
-    const category = typeof item.category === 'string' && HOSTED_CATEGORY_SET.has(item.category)
-      ? (item.category as HostedWebAppCategory)
-      : undefined;
-    const tags = parseLocalizedTags(item.tags);
+    const card = summary.storefront;
+    const genre = taxonomy?.genres.find((entry) => entry.id === card.primary_genre);
+    const tagLabels = taxonomy?.tags.filter((tag) => card.tag_ids.includes(tag.id)).map((tag) => tag.label) ?? [];
+    const icon = card.media?.icon;
     entries.push({
-      slug: summary.slug,
-      displayName: summary.display_name,
+      slug: card.slug,
+      displayName: card.display_name,
+      names: card.names,
+      defaultLocale: card.default_locale,
       summary: summary.summary,
       iconUrl: summary.icon_url,
       web: summary.web,
-      ...(category ? { category } : {}),
-      ...(tags ? { tags } : {}),
+      ...(icon && { icons: { en: storefrontImage(icon, 'en').url, zh: storefrontImage(icon, 'zh').url } }),
+      ...(genre && { category: genre.id, genre }),
+      ...(tagLabels.length > 0 && {
+        tags: {
+          en: tagLabels.map((t) => storefrontText(t, 'en')),
+          zh: tagLabels.map((t) => storefrontText(t, 'zh')),
+        },
+      }),
     });
   }
   return entries;
 }
 
 export async function loadHostedWebApps(signal: AbortSignal): Promise<HostedWebAppEntry[]> {
-  const apps: HostedWebAppEntry[] = [];
   const cursors = new Set<string>();
-  let after: string | null = null;
-  let taxonomy: StorefrontHome['taxonomy'] | undefined;
+  const products: StorefrontCard[] = [];
+  let after: string | undefined;
+  // Category labels are optional here. A temporary home-page failure must leave valid launch URLs usable.
+  const taxonomyPromise = publicStorefrontDirectory
+    .home(signal)
+    .then((home) => home.taxonomy, () => undefined);
   do {
-    const page = await fetchDirectoryPage(after, signal);
-    if (!after && page.version === 2) {
-      // Category labels are optional here. A temporary home-page failure must leave valid launch URLs usable.
-      taxonomy = await publicStorefrontDirectory.home(signal).then((home) => home.taxonomy, () => undefined);
-    }
-    apps.push(...hostedWebAppsFromProducts(page.products, taxonomy));
-    after = page.next;
+    const page = await publicStorefrontDirectory.list(
+      after ? { carrier: 'hosted-web', after } : { carrier: 'hosted-web' },
+      signal,
+    );
+    products.push(...page.products);
+    after = page.next ?? undefined;
     if (after && cursors.has(after)) throw Error('Repeated directory cursor');
     if (after) cursors.add(after);
   } while (after);
-  return apps;
+  const taxonomy = await taxonomyPromise;
+  return hostedWebAppsFromProducts(products, taxonomy);
 }
 
 function copyForLocale(locale: 'zh' | 'en') {

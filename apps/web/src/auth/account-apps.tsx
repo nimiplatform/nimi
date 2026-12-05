@@ -15,6 +15,7 @@ import {
 import { HomeRecessedWell } from '@nimiplatform/home-shell-ui';
 import { Button, InlineAlert, NimiText, StatusBadge } from '@nimiplatform/kit/ui';
 import { readRuntimeClientSource } from '@nimiplatform/sdk/realm/runtime-client';
+import { RemoteSourceAccessState } from '@nimiplatform/sdk/runtime/wire-types';
 import {
   StorefrontCatalog,
   StorefrontDetailPage,
@@ -30,7 +31,7 @@ import {
 } from '@nimiplatform/storefront-ui/core';
 import { publicStorefrontDirectory } from '../pages/storefront/web-storefront-api.js';
 import { formatDesktopAvailability } from '../pages/storefront/public-storefront-page.js';
-import { InertMarkdownBlocks } from '../pages/hosted-directory.js';
+import { InertMarkdownBlocks } from '../pages/inert-markdown-blocks.js';
 import { withLocaleQuery } from '../landing/config/landing-links.js';
 import { webRealmOrigin } from './browser-realm.js';
 import { buildAppLaunchUrl } from './account-center-model.js';
@@ -80,6 +81,40 @@ const ACCESS_STATUS_META: Readonly<
   'no-web': { icon: Monitor, tone: 'neutral', zh: '暂无网页版', en: 'No Web edition' },
 };
 
+export const MAX_CONCURRENT_VERIFICATIONS = 4;
+export const SOURCE_VERIFICATION_TTL_MS = 5 * 60_000;
+export const ACCESS_POLL_PENDING_INTERVAL_MS = 5_000;
+export const ACCESS_POLL_IDLE_INTERVAL_MS = 30_000;
+export const SOURCE_FOREGROUND_COOLDOWN_MS = 30_000;
+export const SOURCE_REGISTRY_REFRESH_INTERVAL_MS = 300_000;
+
+const EMPTY_PRODUCTS: readonly PublishedWebProduct[] = [];
+
+export function resolveAccessPollIntervalMs(hasPending: boolean): number {
+  return hasPending ? ACCESS_POLL_PENDING_INTERVAL_MS : ACCESS_POLL_IDLE_INTERVAL_MS;
+}
+
+export type CachedVerifiedSource = {
+  readonly appId: string;
+  readonly clientId: string;
+  readonly url: string;
+  readonly source: AdmittedSource;
+  readonly verifiedAt: number;
+};
+
+export type VerifiedSourceCache = Map<string, CachedVerifiedSource>;
+
+const connectionSourceCaches = new WeakMap<object, VerifiedSourceCache>();
+
+function getConnectionSourceCache(connection: object): VerifiedSourceCache {
+  let cache = connectionSourceCaches.get(connection);
+  if (!cache) {
+    cache = new Map();
+    connectionSourceCaches.set(connection, cache);
+  }
+  return cache;
+}
+
 export type VerifiedSourcesEvidence<TPeer extends { readonly closed: boolean } = ManagerConnection> = {
   readonly peer: TPeer;
   readonly sources: ReadonlyMap<string, AdmittedSource>;
@@ -93,8 +128,22 @@ export async function runVerifiedPublishedSourcesRefresh<TPeer extends { readonl
     updater: (prev: VerifiedSourcesEvidence<TPeer> | null) => VerifiedSourcesEvidence<TPeer> | null,
   ) => void;
   readonly verify?: (product: PublishedWebProduct, signal?: AbortSignal) => Promise<AdmittedSource | undefined>;
+  readonly cache?: VerifiedSourceCache;
+  readonly force?: boolean;
+  readonly ttlMs?: number;
+  readonly now?: () => number;
 }): Promise<void> {
-  const { connection, webTargets, signal, setEvidence, verify = verifyPublishedSource } = input;
+  const {
+    connection,
+    webTargets,
+    signal,
+    setEvidence,
+    verify = verifyPublishedSource,
+    cache,
+    force = false,
+    ttlMs = SOURCE_VERIFICATION_TTL_MS,
+    now = Date.now,
+  } = input;
   if (!connection) {
     setEvidence(() => null);
     return;
@@ -104,12 +153,51 @@ export async function runVerifiedPublishedSourcesRefresh<TPeer extends { readonl
   setEvidence((prev) => (prev && prev.peer === connection ? prev : null));
   if (webTargets.length === 0) return;
   const next = new Map<string, AdmittedSource>();
-  await Promise.all(
-    webTargets.map(async (product) => {
-      const source = await verify(product, signal).catch(() => undefined);
-      if (source) next.set(product.app_id, source);
-    }),
-  );
+  const toVerify: PublishedWebProduct[] = [];
+  const startNow = now();
+  for (const product of webTargets) {
+    const clientId = product.web?.client_id;
+    if (!clientId) continue;
+    const cached = !force && cache ? cache.get(clientId) : undefined;
+    if (
+      cached
+      && cached.appId === product.app_id
+      && cached.url === product.web?.url
+      && startNow - cached.verifiedAt < ttlMs
+    ) {
+      next.set(product.app_id, cached.source);
+    } else {
+      toVerify.push(product);
+    }
+  }
+  if (toVerify.length > 0) {
+    let cursor = 0;
+    const workerCount = Math.min(MAX_CONCURRENT_VERIFICATIONS, toVerify.length);
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (!signal.aborted && !connection.closed) {
+          const index = cursor++;
+          if (index >= toVerify.length) return;
+          const product = toVerify[index]!;
+          const clientId = product.web?.client_id;
+          const source = await verify(product, signal).catch(() => undefined);
+          if (signal.aborted || connection.closed) return;
+          if (source && clientId) {
+            next.set(product.app_id, source);
+            cache?.set(clientId, {
+              appId: product.app_id,
+              clientId,
+              url: product.web?.url ?? '',
+              source,
+              verifiedAt: now(),
+            });
+          } else if (clientId) {
+            cache?.delete(clientId);
+          }
+        }
+      }),
+    );
+  }
   if (!signal.aborted && !connection.closed) {
     setEvidence(() => ({ peer: connection, sources: next }));
   }
@@ -119,12 +207,14 @@ function useVerifiedPublishedSources(
   products: readonly PublishedWebProduct[],
   connection: ManagerConnection | null,
   refreshGeneration: number,
+  enabled = true,
 ) {
   const [evidence, setEvidence] = useState<VerifiedSourcesEvidence<ManagerConnection> | null>(null);
+  const lastGenerationRef = useRef(refreshGeneration);
 
   const webTargets = useMemo(
-    () => products.filter((product) => Boolean(product.web?.client_id)),
-    [products],
+    () => (enabled ? products.filter((product) => Boolean(product.web?.client_id)) : EMPTY_PRODUCTS),
+    [enabled, products],
   );
   const targetKey = useMemo(
     () => webTargets.map((p) => `${p.app_id}:${p.web?.client_id ?? ''}:${p.web?.url ?? ''}`).sort().join('|'),
@@ -132,17 +222,75 @@ function useVerifiedPublishedSources(
   );
 
   useEffect(() => {
+    if (!enabled) return;
+    const force = refreshGeneration !== lastGenerationRef.current;
+    lastGenerationRef.current = refreshGeneration;
     const controller = new AbortController();
+    const cache = connection ? getConnectionSourceCache(connection) : undefined;
     void runVerifiedPublishedSourcesRefresh({
       connection,
       webTargets,
       signal: controller.signal,
       setEvidence,
+      cache,
+      force,
     });
     return () => controller.abort();
-  }, [connection, targetKey, refreshGeneration]);
+  }, [connection, enabled, targetKey, refreshGeneration]);
 
-  return evidence && evidence.peer === connection ? evidence.sources : undefined;
+  return enabled && evidence && evidence.peer === connection ? evidence.sources : undefined;
+}
+
+function useAccountAppsRefreshLoop(input: {
+  readonly active: boolean;
+  readonly connection: ManagerConnection | null;
+  readonly hasPendingAccess: boolean;
+  readonly refreshAccess: () => Promise<unknown>;
+  readonly onBumpSources: () => void;
+}) {
+  const { active, connection, hasPendingAccess, refreshAccess, onBumpSources } = input;
+  const pollAccess = useEffectEvent(refreshAccess);
+  const bump = useEffectEvent(onBumpSources);
+  const runningRef = useRef(false);
+  const pollIntervalMs = resolveAccessPollIntervalMs(hasPendingAccess);
+
+  const poll = useEffectEvent(async () => {
+    if (!active || runningRef.current || document.visibilityState !== 'visible') return;
+    runningRef.current = true;
+    try {
+      await pollAccess();
+    } catch {
+      /* Stale permission evidence is cleared by the controller if the peer fails. */
+    } finally {
+      runningRef.current = false;
+    }
+  });
+
+  useEffect(() => {
+    if (!active || !connection) return;
+    void poll();
+  }, [active, connection]);
+
+  useEffect(() => {
+    if (!active || !connection) return;
+    const timer = setInterval(() => void poll(), pollIntervalMs);
+    return () => clearInterval(timer);
+  }, [active, connection, pollIntervalMs]);
+
+  useEffect(() => {
+    if (!active || !connection) return;
+    const bumpSources = () => {
+      if (document.visibilityState === 'visible') bump();
+    };
+    const stopForeground = onAccountForeground(bumpSources, {
+      cooldownMs: SOURCE_FOREGROUND_COOLDOWN_MS,
+    });
+    const registryRefresh = setInterval(bumpSources, SOURCE_REGISTRY_REFRESH_INTERVAL_MS);
+    return () => {
+      clearInterval(registryRefresh);
+      stopForeground();
+    };
+  }, [active, connection]);
 }
 
 function HomeStorefrontDetail({
@@ -150,19 +298,21 @@ function HomeStorefrontDetail({
   locale,
   onBack,
   refreshGeneration,
+  onBumpSources,
   onRefreshAll,
 }: {
   product: StorefrontDetail;
   locale: 'zh' | 'en';
   onBack: () => void;
   refreshGeneration: number;
+  onBumpSources: () => void;
   onRefreshAll: () => void;
 }) {
   const zh = locale === 'zh';
   const manager = useAccountManager();
   const [now, setNow] = useState(Date.now);
   const trackedProducts = useMemo(() => [product], [product]);
-  const sources = useVerifiedPublishedSources(trackedProducts, manager.connection, refreshGeneration);
+  const sources = useVerifiedPublishedSources(trackedProducts, manager.connection, refreshGeneration, true);
   const bindingId = manager.primary === null ? null : manager.primary?.bindingId;
   const projected = projectAppAccess(
     product,
@@ -172,6 +322,14 @@ function HomeStorefrontDetail({
     sources?.get(product.app_id),
     Math.max(now, Date.now()),
   );
+
+  useAccountAppsRefreshLoop({
+    active: Boolean(manager.connection && product.web?.client_id),
+    connection: manager.connection,
+    hasPendingAccess: projected.status === 'pending',
+    refreshAccess: () => manager.refreshAccess(),
+    onBumpSources,
+  });
 
   useEffect(() => {
     if (!projected.expiresAt || !Number.isFinite(projected.expiresAt)) return;
@@ -387,42 +545,16 @@ export function AccountApps() {
     detail: (targetSlug, signal) => publicStorefrontDirectory.detail(targetSlug, signal),
   }), [catalogVersion]);
 
-  const sources = useVerifiedPublishedSources(observedCards, manager.connection, sourceRefreshKey);
+  const listActive = !slug;
+  const sources = useVerifiedPublishedSources(observedCards, manager.connection, sourceRefreshKey, listActive);
   const hasPublishedSources = observedCards.some((card) => Boolean(card.web?.client_id));
-
-  const pollAccess = useEffectEvent(() => manager.refreshAccess());
-  useEffect(() => {
-    if (!manager.connection || !hasPublishedSources) return;
-    let active = true;
-    let running = false;
-    const poll = async () => {
-      if (!active || running || document.visibilityState !== 'visible') return;
-      running = true;
-      try {
-        await pollAccess();
-      } catch {
-        /* Stale permission evidence is cleared by the controller if the peer fails. */
-      } finally {
-        running = false;
-      }
-    };
-    void poll();
-    const timer = setInterval(() => void poll(), 5_000);
-    const bumpSources = () => {
-      if (document.visibilityState === 'visible') setSourceRefreshKey((value) => value + 1);
-    };
-    const stopForeground = onAccountForeground(bumpSources);
-    const registryRefresh = setInterval(bumpSources, 60_000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-      clearInterval(registryRefresh);
-      stopForeground();
-    };
-  }, [manager.connection, hasPublishedSources]);
+  const bumpSources = useCallback(() => {
+    setSourceRefreshKey((value) => value + 1);
+  }, []);
 
   const bindingId = manager.primary === null ? null : manager.primary?.bindingId;
   const earliestExpiry = useMemo(() => {
+    if (!listActive) return Number.POSITIVE_INFINITY;
     const times = observedCards.flatMap((card) => {
       const result = projectAppAccess(
         card,
@@ -435,13 +567,35 @@ export function AccountApps() {
       return result.expiresAt ? [result.expiresAt] : [];
     });
     return times.length > 0 ? Math.min(...times) : Number.POSITIVE_INFINITY;
-  }, [observedCards, bindingId, manager.presence, manager.connection, manager.access, sources]);
+  }, [listActive, observedCards, bindingId, manager.presence, manager.connection, manager.access, sources]);
+
+  const hasPendingAccess = useMemo(() => {
+    if (!listActive) return false;
+    if (Number.isFinite(earliestExpiry)) return true;
+    const currentNow = Math.max(now, Date.now());
+    return Boolean(
+      manager.access?.sources.some((row) => {
+        if (row.state !== RemoteSourceAccessState.PENDING || !row.pendingRequestId) return false;
+        const expiry = row.pendingExpiresAt;
+        const expiresAt = expiry ? Number(expiry.seconds) * 1000 + Math.floor(expiry.nanos / 1e6) : 0;
+        return Number.isSafeInteger(expiresAt) && expiresAt > currentNow;
+      }),
+    );
+  }, [listActive, earliestExpiry, manager.access, now]);
+
+  useAccountAppsRefreshLoop({
+    active: listActive && Boolean(manager.connection) && hasPublishedSources,
+    connection: manager.connection,
+    hasPendingAccess,
+    refreshAccess: () => manager.refreshAccess(),
+    onBumpSources: bumpSources,
+  });
 
   useEffect(() => {
-    if (!Number.isFinite(earliestExpiry)) return;
+    if (!listActive || !Number.isFinite(earliestExpiry)) return;
     const timer = setTimeout(() => setNow(Date.now()), Math.max(0, earliestExpiry - Date.now() + 1));
     return () => clearTimeout(timer);
-  }, [earliestExpiry]);
+  }, [listActive, earliestExpiry]);
 
   const handleRefreshAll = useCallback(() => {
     setCatalogVersion((value) => value + 1);
@@ -507,6 +661,7 @@ export function AccountApps() {
             locale={locale}
             onBack={goBack}
             refreshGeneration={sourceRefreshKey}
+            onBumpSources={bumpSources}
             onRefreshAll={handleRefreshAll}
           />
         )}

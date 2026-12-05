@@ -226,6 +226,7 @@ export function chatSidebarQueryAuthStatus(authStatus: AuthStatus, ownerUserId: 
 
 export function useChatSidebarData(
   authStatus: AuthStatus,
+  options?: { friendsEnabled?: boolean },
 ) {
   const realmHumanChatData = useRealmHumanChatData();
   const sdk = useDesktopRendererSdk();
@@ -235,6 +236,7 @@ export function useChatSidebarData(
   const realmBaseUrl = useAppStore((state) => state.runtimeDefaults?.realm.realmBaseUrl);
   const authorizationRevision = useAppStore((state) => state.auth.authorizationRevision);
   const canRead = authStatus === 'authenticated' && Boolean(ownerUserId);
+  const friendsEnabled = options?.friendsEnabled ?? true;
 
   const humanChatsQuery = useHumanChatList(authStatus);
   const position = useHomeDestination().chat;
@@ -250,7 +252,7 @@ export function useChatSidebarData(
     initialPageParam: '',
     queryFn: ({ pageParam }) => loadHumanContactPage(sdk.realm(), 'friends', pageParam, ''),
     getNextPageParam: page => page.nextCursor || undefined,
-    enabled: canRead,
+    enabled: canRead && friendsEnabled,
     staleTime: 30_000,
   });
 

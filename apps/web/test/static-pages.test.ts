@@ -1,4 +1,3 @@
-import { PublicProduct } from '../src/pages/hosted-directory.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -6,11 +5,10 @@ import test from 'node:test';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { HOME_PAGE_INITIAL_DEMO, projectDirectoryApps, resolveAppsDetailDecision, StaticPage, TransitionalAppsPage } from '../src/pages/static-page.js';
+import { HOME_PAGE_INITIAL_DEMO, StaticPage } from '../src/pages/static-page.js';
 import { HeroDemoSessionProvider } from '../src/landing/components/hero-demo-session.js';
 import { HeroDemoView } from '../src/landing/components/hero-demo.js';
 import { createCoreHeroDemo } from '../src/landing/content/core-hero-demo.js';
-import { getEcosystemApps, INITIAL_VISIBLE_APP_COUNT } from '../src/pages/app-ecosystem-data.js';
 import { PlatformPage } from '../src/pages/platform-page.js';
 import { PlatformCapabilityPreview } from '../src/pages/platform-capability-preview.js';
 import {
@@ -39,55 +37,17 @@ function renderRoute(path: string, routePath: string, element: ReactElement): st
   );
 }
 
-test('apps page lists admitted apps as informational entries without install actions', () => {
-  const html = renderRoute('/apps', '/apps', createElement(TransitionalAppsPage));
-  assert.match(html, /ParentOS/);
-  assert.match(html, /OpenMontage/);
-  assert.match(html, /macOS arm64/);
-  assert.match(html, /Windows x86_64/);
-  assert.match(html, /href="\/apps\/parentos\?lang=(en|zh)"/);
-  assert.doesNotMatch(html, /Install now|立即安装/i);
-});
+test('apps routes render the v2 storefront shell directly for list and detail paths', () => {
+  for (const locale of ['zh', 'en'] as const) {
+    const listHtml = renderRoute(`/apps?lang=${locale}`, '/apps', createElement(StaticPage, { kind: 'apps' }));
+    assert.ok(listHtml.includes('public-storefront-shell'));
+    assert.match(listHtml, locale === 'zh' ? /探索应用/ : /Explore Apps/);
+    assert.doesNotMatch(listHtml, /Install now|立即安装/i);
 
-test('a valid unfamiliar slug waits for the live directory before showing not found', () => {
-  const html = renderRoute('/apps/definitely-not-an-app', '/apps/:slug', createElement(TransitionalAppsPage));
-  assert.match(html, /Loading app details|正在读取应用介绍/);
-  assert.doesNotMatch(html, /App not found|未找到这个应用/);
-  const retired = renderRoute('/apps/nimi.parentos', '/apps/:slug', createElement(TransitionalAppsPage));
-  assert.match(retired, /App not found|未找到这个应用/);
-  assert.doesNotMatch(html, /Explore apps|探索应用/);
-});
-
-test('app detail renders the catalog or bundled platform, license, and source', () => {
-  const catalogHtml = renderRoute('/apps/parentos', '/apps/:slug', createElement(TransitionalAppsPage));
-  assert.match(catalogHtml, /ParentOS/);
-  assert.match(catalogHtml, /Transcription|语音转写/);
-  assert.match(catalogHtml, /MIT/);
-  assert.match(catalogHtml, /github\.com\/nimiplatform\/nimiapp-parentos/);
-
-  const bundledHtml = renderRoute('/apps/zhiyu?lang=zh', '/apps/:slug', createElement(TransitionalAppsPage));
-  assert.match(bundledHtml, /织羽/);
-  assert.match(bundledHtml, /随桌面端内置/);
-  assert.match(bundledHtml, /MIT（随 Nimi 发行）/);
-  assert.doesNotMatch(bundledHtml, /Apache-2\.0/);
-  assert.match(bundledHtml, /github\.com\/nimiplatform\/nimi/);
-  assert.doesNotMatch(bundledHtml, /未找到这个应用/);
-
-  const utopiaHtml = renderRoute('/apps/utopia?lang=zh', '/apps/:slug', createElement(TransitionalAppsPage));
-  assert.match(utopiaHtml, /NimiUtopia/);
-  assert.match(utopiaHtml, /交互预览 · 开发者预览/);
-  assert.match(utopiaHtml, /MIT/);
-  assert.match(utopiaHtml, /github\.com\/nimiplatform\/nimi/);
-  assert.doesNotMatch(utopiaHtml, /立即安装/i);
-
-  const sillyTavern = renderRoute('/apps/sillytavern?lang=en', '/apps/:slug', createElement(TransitionalAppsPage));
-  assert.match(sillyTavern, /In Desktop Catalog/);
-  assert.match(sillyTavern, /github\.com\/nimiplatform\/SillyTavern/);
-  assert.match(sillyTavern, /<dd>macOS arm64 · Windows x86_64<\/dd>/);
-
-  const openWhispr = renderRoute('/apps/openwhispr?lang=en', '/apps/:slug', createElement(TransitionalAppsPage));
-  assert.match(openWhispr, /In Desktop Catalog/);
-  assert.match(openWhispr, /<dd>Windows x86_64<\/dd>/);
+    const detailHtml = renderRoute(`/apps/shijing?lang=${locale}`, '/apps/:slug', createElement(StaticPage, { kind: 'apps' }));
+    assert.ok(detailHtml.includes('public-storefront-shell'));
+    assert.match(detailHtml, locale === 'zh' ? /正在读取应用详情/ : /Loading app details/);
+  }
 });
 
 test('home page exposes the worlds anchor and download link without release disclaimer copy', () => {
@@ -143,80 +103,6 @@ test('home page renders StoryWorlds gallery and LocalAgent architecture in both 
     if (locale === 'en') {
       assert.doesNotMatch(worlds, /\p{Script=Han}/u);
       assert.doesNotMatch(localAgent, /\p{Script=Han}/u);
-      assert.doesNotMatch(html, /\p{Script=Han}/u);
-    }
-  }
-});
-
-test('apps page orders integrations before a collapsible featured catalog across 24 curated entries and renders scoped StoryIntegrations', () => {
-  for (const locale of ['zh', 'en'] as const) {
-    const ecosystemApps = getEcosystemApps(locale);
-    assert.equal(ecosystemApps.length, 24);
-    assert.equal(ecosystemApps.filter((app) => app.origin === 'nimi-official').length, 11);
-    assert.equal(ecosystemApps.filter((app) => app.origin === 'open-source-adapted').length, 13);
-    assert.equal(ecosystemApps.filter((app) => app.posture === 'catalog-admitted').length, 22);
-    assert.equal(
-      ecosystemApps.filter((app) => app.catalog?.platforms.length === 1 && app.catalog.platforms[0] === 'Windows x86_64').length,
-      6,
-    );
-    assert.equal(ecosystemApps.filter((app) => app.posture === 'interactive-preview').length, 1);
-    assert.equal(ecosystemApps.find((app) => app.id === 'nimi.utopia')?.posture, 'interactive-preview');
-
-    const html = renderRoute(`/apps?lang=${locale}`, '/apps', createElement(TransitionalAppsPage));
-    const copy = getStoryCopy(locale);
-    const localizedLinks = resolveLocalizedLinks(resolveLandingLinks({}), locale);
-    const stageIdx = html.indexOf('class="public-apps-foundation-stage"');
-    const integrationsIdx = html.indexOf('<section id="integrations"');
-    const catalogIdx = html.indexOf('id="apps-catalog"');
-    const createIdx = html.indexOf('id="create-your-own"');
-    assert.ok(stageIdx > -1 && integrationsIdx > stageIdx, 'StoryIntegrations appears after hero foundation stage');
-    assert.ok(catalogIdx > integrationsIdx, '#apps-catalog appears after StoryIntegrations');
-    assert.ok(createIdx > catalogIdx, '#create-your-own closes the page after #apps-catalog');
-    assert.doesNotMatch(html, /public-apps-hero-showcase|public-apps-compare-section|public-compare-foundation-bar/);
-    assert.ok(html.includes('data-mode="shared"'));
-    if (locale === 'en') {
-      assert.doesNotMatch(html, /\p{Script=Han}/u);
-    }
-
-    const officialCards = html.match(/<li class="public-app-card" data-origin="nimi-official" data-posture="[^"]+">/g) ?? [];
-    const adaptedCards = html.match(/<li class="public-app-card" data-origin="open-source-adapted" data-posture="[^"]+">/g) ?? [];
-    const filterButtons = html.match(/class="public-filter-pills"[\s\S]*?<\/div>/)?.[0].match(/<button\b/g) ?? [];
-    assert.equal(officialCards.length, 3);
-    assert.equal(adaptedCards.length, 3);
-    assert.equal(officialCards.length + adaptedCards.length, INITIAL_VISIBLE_APP_COUNT);
-    assert.equal(filterButtons.length, 3);
-    assert.ok(html.includes('data-collapsed="true"'));
-    assert.ok(html.includes('class="public-apps-expand-btn"'));
-    assert.ok(html.includes('class="public-apps-expand-icons"'));
-    assert.doesNotMatch(html, /public-apps-expand-status|public-apps-expand-count|public-apps-expand-divider/);
-    assert.ok(html.includes('class="public-apps-notes-disclosure"'));
-    assert.ok(html.includes('type="search"'));
-    assert.doesNotMatch(html, /public-app-card-play|public-app-card-origin/);
-    assert.match(html, /data-posture="interactive-preview"/);
-    assert.match(html, /NimiUtopia/);
-    assert.match(html, /Vane/);
-    assert.match(html, /OpenMontage/);
-
-    const integrations = html.match(/<section id="integrations"[\s\S]*?<\/section>/)?.[0];
-    assert.ok(integrations);
-    const integrationHeading = integrations.match(/<h2 id="integrations-heading">(.*?)<\/h2>/)?.[1];
-    assert.equal(integrationHeading?.replaceAll(/<\/?span>/g, ''), copy['integrations.title']);
-    const cards = integrations.match(/<article\b[^>]*>[\s\S]*?<\/article>/g) ?? [];
-    assert.equal(cards.length, 3);
-    const [scopes, sources, messaging] = cards;
-    assert.ok(scopes && sources && messaging);
-    assert.ok(scopes.includes(copy['integrations.app']));
-    assert.ok(scopes.includes('story-integration-perm-badges'));
-    assert.ok(scopes.includes('Vane') && scopes.includes('ParentOS'));
-    assert.doesNotMatch(integrations, /NimiGo|NimiDay/);
-    assert.ok(sources.includes(copy['integrations.mcp']) && sources.includes('Microsoft Learn'));
-    assert.ok(sources.includes('story-integration-source-picker'));
-    assert.ok(messaging.includes(copy['integrations.wechat']) && messaging.includes(copy['integrations.feishu']));
-    assert.ok(messaging.includes(copy['integrations.connected']) && messaging.includes(copy['integrations.connect']));
-    assert.doesNotMatch(integrations, /<(?:button|input|select)\b/);
-    assert.ok(integrations.includes(`href="${localizedLinks.integrationsUrl}"`));
-    if (locale === 'en') {
-      assert.doesNotMatch(integrations, /\p{Script=Han}/u);
       assert.doesNotMatch(html, /\p{Script=Han}/u);
     }
   }
@@ -494,276 +380,7 @@ test('public landing page hero headings omit trailing periods and match overview
   assert.doesNotMatch(siteCss, /\.public-platform-page \.public-platform-vision-header h1\s*\{[^}]*font-size:/);
 });
 
-test('an external product without a demo shows the verified publisher and an eligible Web launch', () => {
-  const item = {app_id:'example.notes',slug:'notes',display_name:'Paper Notes',publisher:'paper-team',repository:'https://github.com/paper-team/notes',license:'MIT',summary:{en:'Take notes',zh:'笔记'},pc_targets:[],capabilities:[],blocked:false,web:{url:'https://notes.nimi.xyz/',version:'1.0.0'}};
-  const render = (product: typeof item | Omit<typeof item,'web'> & {web:null}) => renderRoute('/apps/notes','/apps/:slug',createElement(PublicProduct,{item:product,locale:'en',detail:true}));
-  const html = render(item);
-  assert.match(html,/paper-team/);
-  assert.match(html,/href="https:\/\/notes\.nimi\.xyz\/"/);
-  assert.doesNotMatch(html,/Nimi Adapted|interactive preview/i);
-  assert.doesNotMatch(render({...item,web:null}),/Open in browser/);
-});
-
-test('PublicProduct renders Storefront media, highlights, platform sizes, and blocked suspension states', () => {
-  const published = {
-    app_id: 'nimi.shijing',
-    slug: 'shijing',
-    display_name: 'ShiJing',
-    publisher: 'nimiplatform',
-    repository: 'https://github.com/nimiplatform/nimiapp-shijing',
-    license: 'MIT',
-    summary: { zh: '时镜中文摘要', en: 'ShiJing English summary' },
-    origin: 'nimi-official' as const,
-    upstream: null,
-    pc_targets: ['windows-x86_64', 'macos-aarch64'],
-    pc_target_releases: {
-      'windows-x86_64': { version: '0.2.0', size: 18_874_368 },
-      'macos-aarch64': { version: '0.1.9', size: 15_728_640 },
-    },
-    displayed_version: '0.2.0',
-    capabilities: ['text.generate'],
-    blocked: false,
-    web: { url: 'https://shijing.nimi.xyz/', version: '0.2.0' },
-    has_storefront: true,
-    category: 'lifestyle',
-    default_locale: 'zh',
-    tags: { zh: ['命理', '本地隐私'], en: ['Bazi', 'Local-First'] },
-    icon_url: `/.well-known/nimi-apps/media/nimi.shijing/${'1'.repeat(64)}.png`,
-    cover_urls: {
-      default: `/.well-known/nimi-apps/media/nimi.shijing/${'a'.repeat(64)}.webp`,
-      locales: { en: `/.well-known/nimi-apps/media/nimi.shijing/${'b'.repeat(64)}.webp` },
-    },
-    detail_status: 'published' as const,
-    detail: {
-      version: '0.2.0',
-      display_name: '时镜',
-      summary: '时镜中文摘要',
-      readme_markdown: '# 时镜\n\n通过本地 AI 运行时进行多镜头推演。',
-      release_notes_markdown: '新增 Storefront 展示资源。',
-      license: { identifier: 'MIT', text: '' },
-      author: 'Nimi Team',
-      homepage_url: 'https://nimi.ai',
-      support_url: 'https://github.com/nimiplatform/nimiapp-shijing/issues',
-      app_access: ['text.generate'],
-      capability_contract_refs: ['text.generate'],
-      required_standardized_feature_refs: [],
-      storage_policy: { kind: 'nimi-mediated-default' },
-      safety_profile: null,
-      admission_trust_tier: 'reviewed',
-      icon_url: `/.well-known/nimi-apps/media/nimi.shijing/${'1'.repeat(64)}.png`,
-      storefront: {
-        category: 'lifestyle',
-        default_locale: 'zh',
-        locales: {
-          zh: {
-            tags: ['命理', '本地隐私'],
-            highlights: [{ title: '六镜视角', description: '从日镜到年镜多维观察节奏。' }],
-          },
-          en: {
-            display_name: 'ShiJing',
-            summary: 'ShiJing English summary',
-            tags: ['Bazi', 'Local-First'],
-            highlights: [{ title: 'Six Lenses', description: 'Inspect daily to yearly rhythms locally.' }],
-            introduction_markdown: '# ShiJing\n\nLocal-first temporal reflection powered by Nimi.',
-          },
-        },
-        media: {
-          cover: {
-            default: {
-              media_type: 'image/webp',
-              width: 1280,
-              height: 720,
-              size: 10000,
-              sha256: 'a'.repeat(64),
-              url: `/.well-known/nimi-apps/media/nimi.shijing/${'a'.repeat(64)}.webp`,
-            },
-            locales: {
-              en: {
-                media_type: 'image/webp',
-                width: 1280,
-                height: 720,
-                size: 10000,
-                sha256: 'b'.repeat(64),
-                url: `/.well-known/nimi-apps/media/nimi.shijing/${'b'.repeat(64)}.webp`,
-              },
-            },
-          },
-          gallery: [
-            {
-              id: 'overview',
-              kind: 'image',
-              default: {
-                media_type: 'image/webp',
-                width: 1280,
-                height: 720,
-                size: 12000,
-                sha256: 'c'.repeat(64),
-                url: `/.well-known/nimi-apps/media/nimi.shijing/${'c'.repeat(64)}.webp`,
-              },
-              caption: { zh: '日镜主视图', en: 'Daily Lens view' },
-            },
-          ],
-        },
-      },
-    },
-  };
-
-  const enHtml = renderRoute('/apps/shijing?lang=en', '/apps/:slug', createElement(PublicProduct, { item: published, locale: 'en', detail: true }));
-  assert.match(enHtml, /data-testid="web-storefront-gallery"/);
-  assert.match(enHtml, /Six Lenses/);
-  assert.match(enHtml, /Daily Lens view/);
-  assert.match(enHtml, /18\.0 MB/);
-  assert.match(enHtml, /15\.0 MB/);
-  assert.match(enHtml, /Local-first temporal reflection powered by Nimi/);
-  assert.match(enHtml, /https:\/\/shijing\.nimi\.xyz\//);
-
-  const blockedHtml = renderRoute(
-    '/apps/shijing?lang=en',
-    '/apps/:slug',
-    createElement(PublicProduct, { item: { ...published, blocked: true, detail_status: 'blocked', web: null, detail: null }, locale: 'en', detail: true }),
-  );
-  assert.match(blockedHtml, /data-testid="web-product-blocked"/);
-  assert.match(blockedHtml, /Distribution suspended/);
-  assert.doesNotMatch(blockedHtml, /web-storefront-gallery/);
-  assert.doesNotMatch(blockedHtml, /Open in browser/);
-
-  const managedWebHtml = renderRoute(
-    '/apps/shijing?lang=en',
-    '/apps/:slug',
-    createElement(PublicProduct, {
-      item: {
-        ...published,
-        pc_targets: ['desktop-universal'],
-        pc_target_releases: { 'desktop-universal': { version: '0.1.12', size: 5_242_880 } },
-        displayed_version: '0.1.12',
-      },
-      locale: 'en',
-      detail: true,
-    }),
-  );
-  assert.match(managedWebHtml, /macOS · Windows/);
-  assert.match(managedWebHtml, /5\.0 MB/);
-});
-
-test('apps directory routing and list projection unify live states while preserving special non-native identities', () => {
-  const appsEn = getEcosystemApps('en');
-  const shijingEditorial = appsEn.find((a) => a.id === 'nimi.shijing')!;
-  const zhiyuEditorial = appsEn.find((a) => a.id === 'nimi.zhiyu')!;
-  const utopiaEditorial = appsEn.find((a) => a.id === 'nimi.utopia')!;
-
-  const legacyPublished = {
-    app_id: 'nimi.shijing',
-    slug: 'shijing',
-    display_name: '时镜',
-    publisher: 'nimiplatform',
-    repository: 'https://github.com/nimiplatform/nimiapp-shijing',
-    license: 'MIT',
-    summary: { zh: '新版直播摘要', en: 'Live updated summary token-xyz' },
-    origin: 'nimi-official' as const,
-    pc_targets: ['windows-x86_64'],
-    capabilities: ['text.generate'],
-    blocked: false,
-    web: null,
-    displayed_version: '0.1.10',
-    has_storefront: false,
-    tags: { en: ['live-tag-abc'], zh: ['实时标签'] },
-    detail_status: 'published' as const,
-    detail: null,
-  };
-
-  // Ordinary catalog app: published (even without storefront), pending, blocked, and live 404 all follow live catalog truth.
-  assert.equal(
-    resolveAppsDetailDecision({ slug: 'shijing', directoryStatus: 'ok', liveProduct: legacyPublished, selectedEcosystemEntry: shijingEditorial }),
-    'live-detail',
-  );
-  assert.equal(
-    resolveAppsDetailDecision({ slug: 'shijing', directoryStatus: 'ok', liveProduct: { ...legacyPublished, detail_status: 'pending' }, selectedEcosystemEntry: shijingEditorial }),
-    'live-detail',
-  );
-  assert.equal(
-    resolveAppsDetailDecision({ slug: 'shijing', directoryStatus: 'missing', liveProduct: undefined, selectedEcosystemEntry: shijingEditorial }),
-    'not-found',
-  );
-  assert.equal(
-    resolveAppsDetailDecision({ slug: 'shijing', directoryStatus: 'unavailable', liveProduct: undefined, selectedEcosystemEntry: shijingEditorial }),
-    'status-placeholder',
-  );
-  // Special identities (zhiyu first-party-companion, utopia interactive-preview) never turn into 404 or hide on missing/unavailable catalog rows.
-  assert.equal(
-    resolveAppsDetailDecision({ slug: 'zhiyu', directoryStatus: 'missing', liveProduct: undefined, selectedEcosystemEntry: zhiyuEditorial }),
-    'editorial',
-  );
-  assert.equal(
-    resolveAppsDetailDecision({ slug: 'zhiyu', directoryStatus: 'unavailable', liveProduct: undefined, selectedEcosystemEntry: zhiyuEditorial }),
-    'editorial',
-  );
-  assert.equal(
-    resolveAppsDetailDecision({ slug: 'utopia', directoryStatus: 'missing', liveProduct: undefined, selectedEcosystemEntry: utopiaEditorial }),
-    'editorial',
-  );
-
-  // Unified list projection merges live summary/tags for search/filter, respects community origin, avoids stale cover/tags when storefront is present, and omits hidden apps.
-  const projected = projectDirectoryApps(appsEn, [legacyPublished], true, false, 'en');
-  assert.equal(projected.mergedApps.some((a) => a.id === 'nimi.shijing'), true);
-  assert.equal(projected.mergedApps.some((a) => a.id === 'nimi.zhiyu'), true);
-  assert.equal(projected.mergedApps.some((a) => a.id === 'nimi.utopia'), true);
-  assert.equal(projected.mergedApps.some((a) => a.id === 'nimi.openmontage'), false);
-  const projectedShijing = projected.mergedApps.find((a) => a.id === 'nimi.shijing')!;
-  assert.equal(projectedShijing.description, 'Live updated summary token-xyz');
-  assert.deepEqual(projectedShijing.tags, ['live-tag-abc']);
-
-  const communityStorefrontWithoutMedia = projectDirectoryApps(
-    appsEn,
-    [{ ...legacyPublished, origin: 'community' as const, has_storefront: true, tags: {}, cover_urls: null }],
-    true,
-    false,
-    'en',
-  );
-  const communityEntry = communityStorefrontWithoutMedia.mergedApps.find((a) => a.id === 'nimi.shijing')!;
-  assert.equal(communityEntry.origin, 'community');
-  assert.deepEqual(communityEntry.tags, []);
-  assert.equal(communityEntry.previewImageSrc, '');
-
-  // Pure-PC product detail shows explicit Nimi Home install guidance when web is absent, with canonical Download Nimi copy.
-  const pcOnlyHtml = renderToStaticMarkup(
-    createElement(MemoryRouter, null, createElement(PublicProduct, { item: legacyPublished, locale: 'en', detail: true })),
-  );
-  assert.match(pcOnlyHtml, /web-pc-install-guidance/);
-  assert.match(pcOnlyHtml, /Open Nimi Home on your computer/);
-  assert.match(pcOnlyHtml, /Download Nimi/);
-  assert.doesNotMatch(pcOnlyHtml, /Download Nimi Home/);
-
-  // Public ?from=<slug> bridge surfaces "Check access in Nimi Home" only when matching a hosted Web product slug.
-  const webBridgeHtml = renderToStaticMarkup(
-    createElement(
-      MemoryRouter,
-      null,
-      createElement(PublicProduct, {
-        item: { ...legacyPublished, web: { url: 'https://shijing.nimi.xyz/', version: '0.3.0' } },
-        locale: 'zh',
-        detail: true,
-        fromSlug: 'shijing',
-      }),
-    ),
-  );
-  assert.match(webBridgeHtml, /在 Nimi Home 查看接入状态/);
-  assert.match(webBridgeHtml, /href="\/account\/apps\/shijing\?lang=zh"/);
-
-  const mismatchedFromHtml = renderToStaticMarkup(
-    createElement(
-      MemoryRouter,
-      null,
-      createElement(PublicProduct, {
-        item: { ...legacyPublished, web: { url: 'https://shijing.nimi.xyz/', version: '0.3.0' } },
-        locale: 'zh',
-        detail: true,
-        fromSlug: 'other',
-      }),
-    ),
-  );
-  assert.doesNotMatch(mismatchedFromHtml, /在 Nimi Home 查看接入状态/);
-
-  // Public /download page exposes the SPA Nimi Home bridge to /account/apps.
+test('download page exposes the Nimi Home Web bridge to /account/apps with canonical copy', () => {
   const downloadHtml = renderToStaticMarkup(
     createElement(
       MemoryRouter,

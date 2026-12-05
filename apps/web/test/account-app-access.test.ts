@@ -5,7 +5,6 @@ import {
   appAccessBadgeForCard,
   matchesPublishedSource,
   projectAppAccess,
-  readWorkspaceApp,
   type AdmittedSource,
 } from '../src/auth/account-app-access.js';
 
@@ -202,20 +201,4 @@ test('appAccessBadgeForCard provides localized Option A badges for every status'
   assert.equal(appAccessBadgeForCard('pending', 'zh').label, '请在电脑端确认');
   assert.equal(appAccessBadgeForCard('paused', 'en').label, 'Access paused');
   assert.equal(appAccessBadgeForCard('no-web', 'zh').label, '仅桌面版');
-});
-
-test('readWorkspaceApp rejects blocked entries and parses valid legacy products', () => {
-  assert.equal(readWorkspaceApp({ slug: 'x', blocked: true }), null);
-  const parsed = readWorkspaceApp({
-    app_id: 'nimi.shijing',
-    slug: 'shijing',
-    display_name: '时镜',
-    summary: { zh: '历史对话', en: 'History mirror' },
-    blocked: false,
-    pc_targets: ['macos-aarch64'],
-    web: { url: 'https://shijing.nimi.xyz/', version: '0.3.0', client_id: 'nimi.shijing.web' },
-  });
-  assert.ok(parsed);
-  assert.equal(parsed.app_id, 'nimi.shijing');
-  assert.equal(parsed.web?.client_id, 'nimi.shijing.web');
 });

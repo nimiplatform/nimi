@@ -23,6 +23,7 @@ import { useReceivedFriendRequests } from '../relationship/human-contact-data.js
 import { ProfilePanel } from '../profile/profile-panel.js';
 import { HumanContactsPanel, type HumanContactsManageView } from '../relationship/human-contacts-panel.js';
 import { useSystemEntry } from '../system-entry/system-entry-context.js';
+import { unreadCompanionReplies } from '../home/home-app-activity-model.js';
 import { useRealmHumanChatData } from './data/realm-human-chat-data-context.js';
 import { ChatHumanModeContent } from './chat-human-mode-content.js';
 import { ContactsSidebar, type SidebarInventoryPartner } from './chat-relationship-rail.js';
@@ -119,8 +120,6 @@ export function ContactsPage() {
   const realmHumanChatData = useRealmHumanChatData();
   const { auth, accountId, realm, scope } = useContactsScope();
   const { appActivity, recentPartners } = useSystemEntry();
-  const { humanTargets, humans, friends } = useChatSidebarData(auth.status);
-  const requests = useReceivedFriendRequests().data?.pages[0]?.total ?? 0;
 
   const hasPartnerProfile = Boolean(destination.partnerManagerAnchorId || destination.partner);
   const hasUserProfile = Boolean(destination.profileId);
@@ -134,6 +133,9 @@ export function ContactsPage() {
     : 'human';
   const [sideState, setSideState] = useState<{ entryKey: string; side: 'human' | 'companion' } | null>(null);
   const side: 'human' | 'companion' = sideState?.entryKey === entryKey ? sideState.side : defaultSide;
+
+  const { humanTargets, humans, friends } = useChatSidebarData(auth.status, { friendsEnabled: side === 'human' });
+  const requests = useReceivedFriendRequests().data?.pages[0]?.total ?? 0;
 
   const routeManageSection: HumanContactsManageView | null =
     humanChat?.contactsSection === 'received'
@@ -159,10 +161,16 @@ export function ContactsPage() {
   const [openFailure, setOpenFailure] = useState<{ scope: string; entryKey: string; message: string } | null>(null);
   const openingTarget = useRef(0);
 
+  const companionActive = auth.status === 'authenticated' && side === 'companion';
+  const hasUnreadCompanionActivity = useMemo(
+    () => unreadCompanionReplies(appActivity.recent.records).size > 0,
+    [appActivity.recent.records],
+  );
+
   const references = useQuery({
     queryKey: ['home-rail-agent-references', scope],
     queryFn: () => sdk.appProduct().agents.listReferences(),
-    enabled: auth.status === 'authenticated',
+    enabled: companionActive || (auth.status === 'authenticated' && hasUnreadCompanionActivity),
     staleTime: 15_000,
     retry: false,
   });
@@ -172,7 +180,7 @@ export function ContactsPage() {
     queryFn: ({ pageParam }) => readPartnerDirectoryPage(sdk, accountId, pageParam),
     initialPageParam: '',
     getNextPageParam: page => page.nextPageToken || undefined,
-    enabled: auth.status === 'authenticated',
+    enabled: companionActive,
     staleTime: 15_000,
     networkMode: 'always',
   });
@@ -195,16 +203,17 @@ export function ContactsPage() {
     [partnerInventory.data],
   );
   const scopeKey = `${realm}:${auth.authorizationRevision}`;
-  const enabled = auth.status === 'authenticated';
   const targetsByActivity = new Map(partnerTargets.map(target => [target.metadata?.activityAgentRef, target]));
   const knownActivities = new Map(recentPartners?.map(partner => [partner.localAgentRef, partner.activityAgentRef]));
-  const unmatched = allInventoryPartners.filter(partner => partnerTargets.length > 0
-    && partner.lifecycle === AgentLifecycleStatus.ACTIVE
-    && !targetsByActivity.has(knownActivities.get(partner.localAgentRef)));
+  const unmatched = companionActive
+    ? allInventoryPartners.filter(partner => partnerTargets.length > 0
+        && partner.lifecycle === AgentLifecycleStatus.ACTIVE
+        && !targetsByActivity.has(knownActivities.get(partner.localAgentRef)))
+    : [];
   const resolved = useQueries({ queries: unmatched.map(partner => ({
     queryKey: ['home-partner-reference', accountId, scopeKey, partner.localAgentRef],
     queryFn: () => sdk.resolveDesktopAgentReference({ localAgentRef: partner.localAgentRef }),
-    enabled, staleTime: 15_000, retry: false, networkMode: 'always' as const,
+    enabled: companionActive, staleTime: 15_000, retry: false, networkMode: 'always' as const,
   })) });
   const handles = new Map(unmatched.map((partner, index) => [partner.localAgentRef, resolved[index]?.data?.reference?.agentHandle]));
   const targetsByHandle = new Map(partnerTargets.map(target => [target.id, target]));
@@ -215,7 +224,7 @@ export function ContactsPage() {
       ? targetsByActivity.get(knownActivities.get(partner.localAgentRef)) ?? targetsByHandle.get(handles.get(partner.localAgentRef) ?? '')
       : undefined;
     if (target) inventoryByHandle.set(target.id, partner);
-    else sidebarInventoryPartners.push({ partner, accountId, scopeKey, enabled });
+    else sidebarInventoryPartners.push({ partner, accountId, scopeKey, enabled: companionActive });
   }
   // An inventory page owns membership. A reference from a separately timed read
   // supplies recency and attention only when its identity matches a loaded row.
