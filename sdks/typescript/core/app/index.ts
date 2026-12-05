@@ -5,9 +5,48 @@ export {
   projectLocalAppTextItems as validateNimiLocalAppTextOutputItems,
   projectLocalAppContinuity as validateNimiLocalAppReasoningContinuityCarrier,
 } from './local-app-text.js';
-export { createNimiLocalAppAIConsumptionClient, type NimiLocalAppAIConsumptionClient } from './local-app-runtime-platform-ai.js';
-export { validateNimiLocalAppSpeakerEmbedSpec } from './local-app-runtime-platform-ai.js';
-export { createNimiLocalAppAIConfigClient } from './local-app-runtime-platform-ai-config.js';
+export {
+  createNimiLocalAppAIConsumptionClient,
+  validateNimiLocalAppSpeakerEmbedSpec,
+  validateNimiLocalAppScenarioSpec,
+  projectNimiLocalAppScenarioExecuteResult,
+  projectNimiLocalAppScenarioJobSubmitResult,
+  projectNimiLocalAppScenarioJobGetResult,
+  projectNimiLocalAppScenarioJobEnvelope,
+  projectNimiLocalAppScenarioJob,
+  projectNimiLocalAppScenarioArtifacts,
+  projectNimiLocalAppArtifactReadResult,
+  projectNimiLocalAppVoiceAsset,
+  projectNimiLocalAppVoiceAssetsListResult,
+  projectNimiLocalAppScenarioJobEvent,
+  projectNimiLocalAppTextTurnEvent,
+  type NimiLocalAppAIConsumptionClient,
+  type NimiLocalAppVoiceAssetsListInput,
+  type NimiLocalAppVoiceAssetsListResult,
+} from './local-app-runtime-platform-ai.js';
+export {
+  validateNimiLocalAppTextCandidateInput,
+  projectNimiLocalAppTextCandidateResult,
+} from './local-app-text-candidate.js';
+export {
+  createNimiLocalAppAIConfigClient,
+  validateCapabilityIntents as validateNimiLocalAppAIConfigCapabilities,
+  validateOptionsQuery as validateNimiLocalAppAIConfigOptionsQuery,
+  projectAppAIConfigSnapshot as projectNimiLocalAppAIConfigSnapshot,
+  projectAppAIConfigOverwrite as projectNimiLocalAppAIConfigOverwrite,
+  projectAppAIConfigOptions as projectNimiLocalAppAIConfigOptions,
+  type NimiLocalAppAIConfigIntentInput,
+} from './local-app-runtime-platform-ai-config.js';
+export {
+  projectSharedAIConfigSnapshot as projectNimiLocalAppSharedAgentAIConfigSnapshot,
+  projectSharedAIConfigOverwrite as projectNimiLocalAppSharedAgentAIConfigOverwrite,
+  projectSharedAIConfigOptions as projectNimiLocalAppSharedAgentAIConfigOptions,
+} from './local-app-runtime-platform-configure.js';
+export {
+  validateNimiLocalAppConversationInputParts,
+  projectNimiLocalAppConversationEvent,
+  projectNimiLocalAppConversationSnapshot,
+} from './local-app-runtime-platform-conversation.js';
 export { createNimiAppRuntimeStorageClient } from './local-app-runtime-platform-protected-operations.js';
 export { createNimiLocalAppAssetsClient } from './local-app-runtime-platform-assets.js';
 import {
@@ -118,6 +157,10 @@ export {
   createNimiLocalAppActivityClient,
   createNimiLocalAppActivityRuntimeShell,
   projectNimiAppActivityRecord,
+  validateNimiAppActivityPutInput,
+  validateNimiAppActivityListInput,
+  validateNimiAppActivityShellPutInput,
+  validateNimiAppActivityShellListInput,
   runNimiLocalAppActivityOpen,
   runtimeActivityChangeJson,
   runtimeActivityRecordJson,

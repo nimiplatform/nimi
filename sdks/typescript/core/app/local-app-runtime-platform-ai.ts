@@ -77,6 +77,7 @@ import {
   type UploadLocalAppArtifactRequest,
   type UploadLocalAppArtifactResponse,
   type VoiceReference,
+  type WorldGenerateResult,
 } from '../../core-generated/runtime-typed-client.js';
 import type { Timestamp } from '../../core-generated/runtime-protobuf/google/protobuf/timestamp.js';
 import { toRuntimeMessages, toRuntimeTools, toRuntimeStruct, toNimiToolCall, toNimiTextOutputItems } from '../ai/runtime-model-text-projection.js';
@@ -87,6 +88,7 @@ import {
   type NimiLocalAppTextOutputItem, type NimiLocalAppToolCall, type NimiLocalAppReasoningContinuityCarrier,
   type NimiLocalAppTextPart,
 } from './local-app-text.js';
+import { validateNimiLocalAppTextDecideShellSpec } from './local-app-text-decision.js';
 import type {
   NimiProtectedLocalScenarioJobClient,
   NimiProtectedLocalVoiceAsset,
@@ -651,6 +653,7 @@ export function createNimiLocalAppAIConsumptionClient(
           (shellOptions) => shell.scenario.execute(prepared.shellSpec, shellOptions),
           (value) => {
             const projected = projectScenarioExecute(value, prepared.decide, prepared.shellSpec.type === 'text-rerank' ? (prepared.shellSpec.documents ?? prepared.shellSpec.imageArtifactIds).length : undefined);
+            if (projected.output.type !== prepared.shellSpec.type) localAppProjectionError('scenario execute output type');
             if (prepared.shellSpec.type === 'text-generate' && projected.output.type === 'text-generate'
               && prepared.shellSpec.reasoning?.presentation !== 'summary' && projected.output.items.some((item) => item.type === 'reasoning-summary')) localAppProjectionError('unrequested reasoning summary');
             if (prepared.shellSpec.type === 'text-embed') {
@@ -1058,9 +1061,14 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
       const images = record.imageArtifactIds !== undefined;
       const values = images ? record.imageArtifactIds : record.inputs;
       if ((images && record.inputs !== undefined) || !Array.isArray(values) || values.length === 0 || values.length > 16) invalidAIInput('invalid embedding batch');
+      let totalBytes = 0;
       for (const value of values) {
         if (images) boundedIdentifier(value, 'embedding image artifact');
-        else boundedContent(value, 'text embed input', 32 * 1024);
+        else {
+          const text = boundedContent(value, 'text embed input', 32 * 1024);
+          totalBytes += utf8Length(text);
+          if (totalBytes > 64 * 1024) invalidAIInput('text embed inputs exceed the prompt bound');
+        }
       }
       return Object.freeze({
         type: 'text-embed',
@@ -1152,7 +1160,10 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
       assertExactKeys(record, ['type', 'mimeType', 'audioSource', 'sourceAudio', 'includeInstrumentParts'], 'audio separation spec');
       boundedToken(record.mimeType, 'audio separation mimeType', 128);
       if ((record.audioSource === undefined) === (record.sourceAudio === undefined)) invalidAIInput('audio separation requires exactly one source');
-      if (record.audioSource !== undefined) validateAudioSource(record.audioSource, MAX_ARTIFACT_BYTES, 'audio separation audioSource');
+      if (record.audioSource !== undefined) {
+        validateAudioSource(record.audioSource, MAX_ARTIFACT_BYTES, 'audio separation audioSource');
+        if (asRecord(record.audioSource)?.type === 'bytes' && record.mimeType === '') invalidAIInput('audio separation mimeType is required for bytes');
+      }
       if (record.sourceAudio !== undefined) validateMusicAudioInput(record.sourceAudio, 'audio separation sourceAudio');
       if (record.includeInstrumentParts !== undefined && typeof record.includeInstrumentParts !== 'boolean') invalidAIInput('audio separation includeInstrumentParts');
       break;
@@ -1448,6 +1459,9 @@ function validateSpeechTranscribeSpec(record: Record<string, unknown>): void {
   if ((record.timestamps !== undefined && typeof record.timestamps !== 'boolean')
     || (record.diarization !== undefined && typeof record.diarization !== 'boolean')) invalidAIInput('transcription flags are invalid');
   validateAudioSource(record.audioSource, MAX_ARTIFACT_BYTES, 'transcription audioSource');
+  if (asRecord(record.audioSource)?.type === 'bytes' && record.mimeType === '') {
+    invalidAIInput('transcription mimeType is required for bytes');
+  }
 }
 
 function validateVoiceCreateSpec(record: Record<string, unknown>): void {
@@ -1573,8 +1587,13 @@ function projectScenarioExecute(
   const output = asRecord(record.output);
   if (!output) localAppProjectionError('scenario execute output');
   const traceId = boundedProjectionText(record.traceId, 'scenario execute traceId', 512);
-  if ((output.type === 'text-rerank') !== (rerankCount !== undefined)) localAppProjectionError('scenario execute output type');
-  if (rerankCount !== undefined) return Object.freeze({ output: parseNimiAppRerankOutput(output, rerankCount), traceId });
+  if (rerankCount !== undefined) {
+    if (output.type !== 'text-rerank') localAppProjectionError('scenario execute output type');
+    return Object.freeze({ output: parseNimiAppRerankOutput(output, rerankCount), traceId });
+  }
+  if (output.type === 'text-rerank') {
+    return Object.freeze({ output: parseNimiAppRerankOutput(output), traceId });
+  }
   if ((output.type === 'text-decide') !== Boolean(decide)) localAppProjectionError('scenario execute output type');
   if (decide) {
     return Object.freeze({ output: validateNimiLocalAppTextDecideOutput(output, decide), traceId });
@@ -1660,15 +1679,25 @@ function projectScenarioJob(value: unknown): NimiLocalAppScenarioJob {
   const transcription = record.transcription === undefined ? undefined : validateNimiLocalAppSpeechTranscript(record.transcription);
   if (transcription && (record.scenarioType !== 'speech-transcribe' || record.status !== 'completed' || transcription.text !== record.transcriptionText)) localAppProjectionError('speech transcription state');
   const artifacts = projectArtifacts(record.artifacts, speechAlignments);
+  if (record.scenarioType === 'image-normal-map') {
+    if (record.status === 'completed') {
+      const [png] = artifacts;
+      if (artifacts.length !== 1 || png?.mimeType !== 'image/png' || !png.width || !png.height || !png.sizeBytes) {
+        localAppProjectionError('normal map artifact');
+      }
+    } else if (artifacts.length !== 0) {
+      localAppProjectionError('normal map artifacts');
+    }
+  }
   if ((record.audioSeparation !== undefined) !== (record.scenarioType === 'audio-separate' && record.status === 'completed')) localAppProjectionError('audio separation state');
   if ((record.textAnnotation !== undefined) !== (record.scenarioType === 'text-annotate' && record.status === 'completed')) localAppProjectionError('text annotation state');
   const textAnnotation = record.textAnnotation === undefined ? undefined : validateNimiLocalAppTextAnnotationResult(record.textAnnotation);
   if ((record.speakerEmbedding !== undefined) !== (record.scenarioType === 'audio-speaker-embed' && record.status === 'completed')) localAppProjectionError('speaker representation state');
   if ((record.handLandmarks !== undefined) !== (record.scenarioType === 'vision-hand-landmarks' && record.status === 'completed')) localAppProjectionError('hand landmarks Job state');
   const handLandmarks = record.handLandmarks === undefined ? undefined : validateNimiLocalAppHandLandmarks(record.handLandmarks);
-  if (handLandmarks && artifacts.length) localAppProjectionError('hand landmarks artifacts');
+  if (record.scenarioType === 'vision-hand-landmarks' && artifacts.length) localAppProjectionError('hand landmarks artifacts');
   const speakerEmbedding = record.speakerEmbedding === undefined ? undefined : validateNimiLocalAppSpeakerEmbedding(record.speakerEmbedding);
-  if (speakerEmbedding && artifacts.length) localAppProjectionError('speaker representation artifacts');
+  if (record.scenarioType === 'audio-speaker-embed' && artifacts.length) localAppProjectionError('speaker representation artifacts');
   const audioSeparation = record.audioSeparation === undefined ? undefined : validateNimiLocalAppAudioSeparation(record.audioSeparation, artifacts);
   if ((record.musicGeneration !== undefined) !== (record.scenarioType === 'music-generate' && record.status === 'completed')) localAppProjectionError('music generation state');
   if ((record.musicTranscription !== undefined) !== (record.scenarioType === 'music-transcribe' && record.status === 'completed')) localAppProjectionError('music transcription state');
@@ -2863,14 +2892,99 @@ function runtimeOutput(type: NimiLocalAppScenarioJob['scenarioType'], artifacts:
       if ((!transcriptionText.trim() && transcription?.status !== 'no-speech') || utf8Length(transcriptionText) > (1 << 20)) localAppProjectionError('speech transcription text');
       return { output: { oneofKind: 'speechTranscribe', speechTranscribe: { text: transcriptionText, artifacts, transcription: runtimeTranscriptionFromLocal(transcription) } } };
     }
-    case 'text-annotate': return { output: { oneofKind: 'textAnnotation', textAnnotation: copyTextAnnotationResult(textAnnotation)! } };
+    case 'text-annotate': {
+      const copied = copyTextAnnotationResult(textAnnotation);
+      return copied ? { output: { oneofKind: 'textAnnotation', textAnnotation: copied } } : undefined;
+    }
     case 'audio-speaker-embed': return speakerEmbedding ? { output: { oneofKind: 'audioSpeakerEmbed', audioSpeakerEmbed: { vector: { values: [...speakerEmbedding.vector] }, spaceId: speakerEmbedding.spaceId } } } : undefined;
     case 'audio-separate': return { output: { oneofKind: 'audioSeparate', audioSeparate: { artifacts, separation: runtimeAudioSeparation(audioSeparation) } } };
     case 'music-transcribe': return { output: { oneofKind: 'musicTranscribe', musicTranscribe: { artifacts, transcription: runtimeMusicTranscription(musicTranscription) } } };
     case 'audio-voice-convert': return { output: { oneofKind: 'audioVoiceConvert', audioVoiceConvert: { artifacts, conversion: runtimeVoiceConversion(voiceConversion) } } };
     case 'music-generate': return { output: { oneofKind: 'musicGenerate', musicGenerate: { artifacts, generation: runtimeMusicGeneration(musicGeneration) } } };
+    case 'world-generate': return { output: { oneofKind: 'worldGenerate', worldGenerate: buildWorldGenerateResult(artifacts) } };
     default: return undefined;
   }
+}
+
+const WORLD_MANIFEST_MIME = 'application/vnd.nimi.world+json';
+
+function buildWorldGenerateResult(artifacts: readonly ScenarioArtifact[]): WorldGenerateResult {
+  const result: WorldGenerateResult = {
+    worldId: '',
+    displayName: '',
+    worldMarbleUrl: '',
+    caption: '',
+    thumbnailUrl: '',
+    panoUrl: '',
+    colliderMeshUrl: '',
+    spzUrls: {},
+    artifacts: [...artifacts],
+  };
+  for (const artifact of artifacts) {
+    if (artifact.mimeType.trim().toLowerCase() !== WORLD_MANIFEST_MIME || artifact.bytes.byteLength === 0) {
+      continue;
+    }
+    let raw: unknown;
+    try {
+      raw = JSON.parse(new TextDecoder().decode(artifact.bytes));
+    } catch {
+      continue;
+    }
+    const payload = asRecord(raw);
+    if (!payload) continue;
+    const spzUrls: Record<string, string> = {};
+    if (payload.spz_urls !== undefined && payload.spz_urls !== null) {
+      const spzRecord = asRecord(payload.spz_urls);
+      if (!spzRecord || Object.values(spzRecord).some((value) => typeof value !== 'string')) continue;
+      for (const [key, value] of Object.entries(spzRecord)) {
+        spzUrls[key] = value as string;
+      }
+    }
+    const trimStr = (value: unknown): string | null =>
+      value === undefined || value === null ? '' : typeof value === 'string' ? value.trim() : null;
+    const worldId = trimStr(payload.world_id);
+    const displayName = trimStr(payload.display_name);
+    const worldMarbleUrl = trimStr(payload.world_marble_url);
+    const caption = trimStr(payload.caption);
+    const thumbnailUrl = trimStr(payload.thumbnail_url);
+    const panoUrl = trimStr(payload.pano_url);
+    const colliderMeshUrl = trimStr(payload.collider_mesh_url);
+    if (worldId === null || displayName === null || worldMarbleUrl === null || caption === null
+      || thumbnailUrl === null || panoUrl === null || colliderMeshUrl === null) {
+      continue;
+    }
+    let semanticsMetadata: WorldGenerateResult['semanticsMetadata'];
+    if (payload.semantics_metadata !== undefined && payload.semantics_metadata !== null) {
+      const semantics = asRecord(payload.semantics_metadata);
+      if (!semantics) continue;
+      const groundPlaneOffset = semantics.ground_plane_offset === undefined || semantics.ground_plane_offset === null
+        ? 0 : semantics.ground_plane_offset;
+      const metricScaleFactor = semantics.metric_scale_factor === undefined || semantics.metric_scale_factor === null
+        ? 0 : semantics.metric_scale_factor;
+      if (typeof groundPlaneOffset !== 'number' || !Number.isFinite(groundPlaneOffset)
+        || typeof metricScaleFactor !== 'number' || !Number.isFinite(metricScaleFactor)) {
+        continue;
+      }
+      if (groundPlaneOffset !== 0 || metricScaleFactor !== 0) {
+        semanticsMetadata = { groundPlaneOffset, metricScaleFactor };
+      }
+    }
+    result.worldId = worldId;
+    result.displayName = displayName;
+    result.worldMarbleUrl = worldMarbleUrl;
+    result.caption = caption;
+    result.thumbnailUrl = thumbnailUrl;
+    result.panoUrl = panoUrl;
+    result.colliderMeshUrl = colliderMeshUrl;
+    if (Object.keys(spzUrls).length > 0) {
+      result.spzUrls = spzUrls;
+    }
+    if (semanticsMetadata) {
+      result.semanticsMetadata = semanticsMetadata;
+    }
+    break;
+  }
+  return result;
 }
 
 function runtimeScenarioType(type: NimiLocalAppScenarioJob['scenarioType']): ScenarioType {
@@ -3034,18 +3148,18 @@ function boundedProjectionText(value: unknown, field: string, maximum: number): 
 }
 
 function optionalProjectionText(value: unknown, field: string, maximum: number): string {
-  if (typeof value !== 'string' || value.trim() !== value || utf8Length(value) > maximum || hasControl(value)) localAppProjectionError(field);
+  if (typeof value !== 'string' || value.trim() !== value || utf8Length(value) > maximum || hasControl(value)) localAppProjectionError(`${field} text`);
   return value;
 }
 
 function boundedProjectionContent(value: unknown, field: string, maximum: number): string {
   const text = optionalProjectionContent(value, field, maximum);
-  if (!text) localAppProjectionError(field);
+  if (!text) localAppProjectionError(`${field} content`);
   return text;
 }
 
 function optionalProjectionContent(value: unknown, field: string, maximum: number): string {
-  if (typeof value !== 'string' || utf8Length(value) > maximum || value.includes('\0')) localAppProjectionError(field);
+  if (typeof value !== 'string' || utf8Length(value) > maximum || value.includes('\0')) localAppProjectionError(`${field} content`);
   return value;
 }
 
@@ -3083,4 +3197,63 @@ function runtimeTranscriptionFromLocal(value: NimiLocalAppSpeechTranscript | und
 function copyTextAnnotationResult(value?: NimiLocalAppTextAnnotationResult) {
   return value ? { documents: value.documents.map((doc) => ({ text: doc.text, language: doc.language,
     tokens: doc.tokens.map((token) => ({ ...token })), sentences: doc.sentences.map((sentence) => ({ ...sentence })) })) } : undefined;
+}
+
+export function validateNimiLocalAppScenarioSpec(
+  value: unknown,
+  execute: boolean,
+): NimiLocalAppScenarioExecuteShellSpec | NimiLocalAppScenarioJobSpec {
+  const record = asRecord(value);
+  if (record?.type === 'text-decide') {
+    if (!execute) invalidAIInput('text-decide is a synchronous Scenario, not an async Job');
+    return validateNimiLocalAppTextDecideShellSpec(record);
+  }
+  return validateScenarioSpec(value as Exclude<NimiLocalAppScenarioExecuteSpec, NimiLocalAppTextDecideSpec> | NimiLocalAppScenarioJobSpec, execute);
+}
+
+export function projectNimiLocalAppScenarioExecuteResult(
+  value: unknown,
+  options?: { readonly decide?: NimiLocalAppTextDecideShellSpec; readonly rerankCount?: number },
+): NimiLocalAppScenarioExecuteResult {
+  return projectScenarioExecute(value, options?.decide, options?.rerankCount);
+}
+
+export function projectNimiLocalAppScenarioJobSubmitResult(value: unknown): NimiLocalAppScenarioJobSubmitResult {
+  return projectScenarioJobSubmit(value);
+}
+
+export function projectNimiLocalAppScenarioJobGetResult(value: unknown): NimiLocalAppScenarioJobGetResult {
+  return projectScenarioJobGet(value);
+}
+
+export function projectNimiLocalAppScenarioJobEnvelope(value: unknown): { readonly job: NimiLocalAppScenarioJob } {
+  return projectScenarioJobEnvelope(value);
+}
+
+export function projectNimiLocalAppScenarioJob(value: unknown): NimiLocalAppScenarioJob {
+  return projectScenarioJob(value);
+}
+
+export function projectNimiLocalAppScenarioArtifacts(value: unknown): readonly NimiLocalAppScenarioArtifact[] {
+  return projectArtifacts(value);
+}
+
+export function projectNimiLocalAppArtifactReadResult(value: unknown): { readonly bytes: Uint8Array; readonly mimeType: string; readonly sizeBytes: number } {
+  return projectArtifactRead(value);
+}
+
+export function projectNimiLocalAppVoiceAsset(value: unknown): NimiLocalAppVoiceAsset {
+  return projectVoiceAsset(value);
+}
+
+export function projectNimiLocalAppVoiceAssetsListResult(value: unknown): NimiLocalAppVoiceAssetsListResult {
+  return projectVoiceAssetsList(value);
+}
+
+export function projectNimiLocalAppScenarioJobEvent(value: unknown): NimiLocalAppScenarioJobEvent {
+  return projectScenarioJobEvent(value);
+}
+
+export function projectNimiLocalAppTextTurnEvent(value: unknown): NimiLocalAppTextTurnEvent {
+  return projectTextTurnEvent(value);
 }

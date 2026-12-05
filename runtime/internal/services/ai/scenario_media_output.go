@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 const worldManifestMIME = "application/vnd.nimi.world+json"
@@ -25,7 +26,17 @@ func buildScenarioOutputFromArtifacts(
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE:
 		return &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_VideoUpscale{VideoUpscale: &runtimev1.MediaUpscaleResult{Artifacts: clonedArtifacts}}}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_FACE_SWAP:
-		return &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_VideoFaceSwap{VideoFaceSwap: &runtimev1.VideoFaceSwapResult{Artifacts: clonedArtifacts, Summary: job.GetVideoFaceSwapSummary()}}}
+		if job.GetVideoFaceSwapSummary() == nil {
+			return nil
+		}
+		return &runtimev1.ScenarioOutput{
+			Output: &runtimev1.ScenarioOutput_VideoFaceSwap{
+				VideoFaceSwap: &runtimev1.VideoFaceSwapResult{
+					Artifacts: clonedArtifacts,
+					Summary:   proto.Clone(job.GetVideoFaceSwapSummary()).(*runtimev1.VideoFaceSwapSummary),
+				},
+			},
+		}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP:
 		return &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_ImageFaceSwap{ImageFaceSwap: &runtimev1.ImageFaceSwapResult{Artifacts: clonedArtifacts}}}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE:
@@ -86,6 +97,24 @@ func buildScenarioOutputFromArtifacts(
 		}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE:
 		return &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_SoundEffectGenerate{SoundEffectGenerate: &runtimev1.SoundEffectGenerateResult{Artifacts: clonedArtifacts}}}
+	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE:
+		if job.GetTextAnnotation() == nil {
+			return nil
+		}
+		return &runtimev1.ScenarioOutput{
+			Output: &runtimev1.ScenarioOutput_TextAnnotation{
+				TextAnnotation: cloneTextAnnotationResult(job.GetTextAnnotation()),
+			},
+		}
+	case runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SPEAKER_EMBED:
+		if job.GetSpeakerEmbedding() == nil {
+			return nil
+		}
+		return &runtimev1.ScenarioOutput{
+			Output: &runtimev1.ScenarioOutput_AudioSpeakerEmbed{
+				AudioSpeakerEmbed: cloneAudioSpeakerEmbedResult(job.GetSpeakerEmbedding()),
+			},
+		}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE:
 		return &runtimev1.ScenarioOutput{
 			Output: &runtimev1.ScenarioOutput_WorldGenerate{

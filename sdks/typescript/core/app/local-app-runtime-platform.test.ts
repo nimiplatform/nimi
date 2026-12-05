@@ -2943,3 +2943,197 @@ test('local-app video transports fifty-one parts and automatic duration without 
   await assert.rejects(() => client.ai.scenarioJobs.submit({ ...spec, options: { ...spec.options, durationSec: -2 } }));
   assert.equal(calls.length, 1);
 });
+
+test('runtimeOutput aligns world-generate, text-annotate, and video-face-swap with Go buildScenarioOutputFromArtifacts', async () => {
+  const base = standardShell([]);
+  const baseJob = {
+    jobId: 'parity-job',
+    progressPercent: 100,
+    progressCurrentStep: 1,
+    progressTotalSteps: 1,
+    reasonCode: '',
+    reasonDetail: '',
+    artifacts: [] as unknown[],
+    traceId: 'trace-parity',
+    createdAt: null,
+    updatedAt: null,
+    transcriptionText: '',
+  };
+  let currentJob: Record<string, unknown> = baseJob;
+  const client = createNimiLocalAppClient({
+    standardShell: {
+      ...base,
+      ai: {
+        ...base.ai,
+        scenarioJobs: {
+          ...base.ai.scenarioJobs,
+          async get() {
+            return { job: currentJob, asset: null, voiceReference: null };
+          },
+        },
+      },
+    },
+  });
+  const adapter = createNimiLocalAppRuntimeScenarioJobClient(client.ai);
+
+  // 1. world-generate bundle-only
+  const zipBytes = Uint8Array.of(0x50, 0x4b, 0x03, 0x04);
+  currentJob = {
+    ...baseJob,
+    scenarioType: 'world-generate',
+    status: 'completed',
+    artifacts: [{
+      artifactId: 'world-zip-1',
+      mimeType: 'application/vnd.nimi.world+zip',
+      bytes: zipBytes,
+      sizeBytes: zipBytes.byteLength,
+      sha256: '',
+      durationMs: 0,
+      width: 0,
+      height: 0,
+      sampleRateHz: 0,
+      channels: 0,
+    }],
+  };
+  const worldBundleOnly = await adapter.getScenarioArtifacts({ jobId: 'parity-job' });
+  assert.equal(worldBundleOnly.output?.output.oneofKind, 'worldGenerate');
+  if (worldBundleOnly.output?.output.oneofKind === 'worldGenerate') {
+    assert.equal(worldBundleOnly.output.output.worldGenerate.worldId, '');
+    assert.deepEqual(worldBundleOnly.output.output.worldGenerate.spzUrls, {});
+    assert.equal(worldBundleOnly.output.output.worldGenerate.semanticsMetadata, undefined);
+    assert.equal(worldBundleOnly.output.output.worldGenerate.artifacts.length, 1);
+  }
+
+  // 2. world-generate with manifest JSON (and ignores provider-only model field)
+  const manifestBytes = new TextEncoder().encode(JSON.stringify({
+    world_id: ' world-123 ',
+    display_name: 'Demo World',
+    world_marble_url: 'https://marble.worldlabs.ai/world/world-123',
+    caption: 'A test world',
+    thumbnail_url: 'https://example.com/thumb.jpg',
+    pano_url: 'https://example.com/pano.jpg',
+    collider_mesh_url: 'https://example.com/collider.glb',
+    spz_urls: { full_res: 'https://example.com/world.spz' },
+    model: 'marble-1.1',
+    semantics_metadata: { ground_plane_offset: 1.25, metric_scale_factor: 2.5 },
+  }));
+  currentJob = {
+    ...baseJob,
+    scenarioType: 'world-generate',
+    status: 'completed',
+    artifacts: [{
+      artifactId: 'world-manifest-1',
+      mimeType: 'application/vnd.nimi.world+json',
+      bytes: manifestBytes,
+      sizeBytes: manifestBytes.byteLength,
+      sha256: '',
+      durationMs: 0,
+      width: 0,
+      height: 0,
+      sampleRateHz: 0,
+      channels: 0,
+    }],
+  };
+  const worldWithManifest = await adapter.getScenarioArtifacts({ jobId: 'parity-job' });
+  assert.equal(worldWithManifest.output?.output.oneofKind, 'worldGenerate');
+  if (worldWithManifest.output?.output.oneofKind === 'worldGenerate') {
+    const wg = worldWithManifest.output.output.worldGenerate;
+    assert.equal(wg.worldId, 'world-123');
+    assert.equal(wg.displayName, 'Demo World');
+    assert.equal(wg.worldMarbleUrl, 'https://marble.worldlabs.ai/world/world-123');
+    assert.deepEqual(wg.spzUrls, { full_res: 'https://example.com/world.spz' });
+    assert.deepEqual(wg.semanticsMetadata, { groundPlaneOffset: 1.25, metricScaleFactor: 2.5 });
+    assert.equal('model' in wg, false);
+  }
+
+  // 3. text-annotate present vs absent
+  const textAnnotation = {
+    documents: [{
+      text: 'Hi',
+      language: 'en',
+      tokens: [{ text: 'Hi', start: 0, end: 2, headIndex: 0, partOfSpeech: 'INTJ', dependency: 'ROOT', isPunctuation: false }],
+      sentences: [{ startToken: 0, endToken: 1 }],
+    }],
+  };
+  currentJob = { ...baseJob, scenarioType: 'text-annotate', status: 'completed', textAnnotation };
+  const annotated = await adapter.getScenarioArtifacts({ jobId: 'parity-job' });
+  assert.equal(annotated.output?.output.oneofKind, 'textAnnotation');
+  if (annotated.output?.output.oneofKind === 'textAnnotation') {
+    assert.equal(annotated.output.output.textAnnotation.documents[0]?.text, 'Hi');
+  }
+  currentJob = { ...baseJob, scenarioType: 'text-annotate', status: 'running' };
+  const unannotated = await adapter.getScenarioArtifacts({ jobId: 'parity-job' });
+  assert.equal(unannotated.output, undefined);
+
+  // 4. video-face-swap summary present vs absent
+  const summary = {
+    totalFrames: 24,
+    transformedFrames: 20,
+    preservedFrames: 4,
+    durationUs: 1_000_000,
+    frameRate: 24,
+    audioPreserved: true,
+  };
+  currentJob = { ...baseJob, scenarioType: 'video-face-swap', status: 'completed', videoFaceSwapSummary: summary };
+  const swapped = await adapter.getScenarioArtifacts({ jobId: 'parity-job' });
+  assert.equal(swapped.output?.output.oneofKind, 'videoFaceSwap');
+  currentJob = { ...baseJob, scenarioType: 'video-face-swap', status: 'running' };
+  const swapping = await adapter.getScenarioArtifacts({ jobId: 'parity-job' });
+  assert.equal(swapping.output, undefined);
+});
+
+test('image-normal-map enforces completed PNG artifact invariant in SDK projection', async () => {
+  const base = standardShell([]);
+  const baseJob = {
+    jobId: 'drift-job',
+    progressPercent: 100,
+    progressCurrentStep: 1,
+    progressTotalSteps: 1,
+    reasonCode: '',
+    reasonDetail: '',
+    artifacts: [] as unknown[],
+    traceId: 'trace-drift',
+    createdAt: null,
+    updatedAt: null,
+    transcriptionText: '',
+  };
+  const pngArtifact = {
+    artifactId: 'normal-png-1',
+    mimeType: 'image/png',
+    bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+    sizeBytes: 4,
+    sha256: '',
+    durationMs: 0,
+    width: 64,
+    height: 64,
+    sampleRateHz: 0,
+    channels: 0,
+  };
+  let returnedJob: Record<string, unknown> = { ...baseJob, scenarioType: 'image-normal-map', status: 'completed', artifacts: [pngArtifact] };
+  const client = createNimiLocalAppClient({
+    standardShell: {
+      ...base,
+      ai: {
+        ...base.ai,
+        scenarioJobs: {
+          ...base.ai.scenarioJobs,
+          async get() {
+            return { job: returnedJob, asset: null, voiceReference: null };
+          },
+        },
+      },
+    },
+  });
+
+  assert.equal((await client.ai.scenarioJobs.get('drift-job')).job.artifacts.length, 1);
+  for (const badJob of [
+    { ...baseJob, scenarioType: 'image-normal-map', status: 'completed', artifacts: [] },
+    { ...baseJob, scenarioType: 'image-normal-map', status: 'completed', artifacts: [{ ...pngArtifact, mimeType: 'image/jpeg' }] },
+    { ...baseJob, scenarioType: 'image-normal-map', status: 'completed', artifacts: [{ ...pngArtifact, width: 0 }] },
+    { ...baseJob, scenarioType: 'image-normal-map', status: 'completed', artifacts: [pngArtifact, pngArtifact] },
+    { ...baseJob, scenarioType: 'image-normal-map', status: 'running', artifacts: [pngArtifact] },
+  ]) {
+    returnedJob = badJob;
+    await assert.rejects(() => client.ai.scenarioJobs.get('drift-job'));
+  }
+});

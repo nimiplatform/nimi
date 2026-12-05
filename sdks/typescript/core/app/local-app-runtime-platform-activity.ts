@@ -38,6 +38,7 @@ import {
   localAppError,
   localAppProjectionError,
   projectTimestamp,
+  requireText,
 } from './local-app-runtime-platform-validation.js';
 
 // Contract bounds mirrored from the Runtime App activity owner.
@@ -270,6 +271,90 @@ export function createNimiLocalAppActivityClient(shell: NimiLocalAppActivityShel
     },
     onOpenRequest: (handler: NimiAppActivityOpenHandler) => registerOpenHandler(shell, handler),
   });
+}
+
+export function validateNimiAppActivityPutInput(input: NimiAppActivityPutInput): JsonObject {
+  return validatePutInput(input);
+}
+
+export function validateNimiAppActivityListInput(input: NimiAppActivityListInput): JsonObject {
+  return validateListInput(input);
+}
+
+export function validateNimiAppActivityShellPutInput(value: unknown): JsonObject {
+  const record = asRecord(value);
+  assertExactKeys(record, [
+    'key', 'revision', 'kind', 'todoState', 'attention', 'title', 'summary', 'objectRef', 'type', 'dataJson',
+    'occurredAt', 'agentHandle',
+  ], 'App activity put input');
+  if ((record.kind !== 'activity' && record.kind !== 'todo') || typeof record.attention !== 'boolean') {
+    invalidInput('kind or attention');
+  }
+  const nullableShellText = (candidate: unknown, field: string, maxBytes: number): string | null => {
+    if (candidate === null) return null;
+    if (typeof candidate !== 'string' || candidate.length === 0 || byteLength(candidate) > maxBytes) {
+      invalidInput(field);
+    }
+    return candidate;
+  };
+  const requiredShellText = (candidate: unknown, field: string, maxBytes: number): string => {
+    const resolved = nullableShellText(candidate, field, maxBytes);
+    if (resolved === null) invalidInput(field);
+    return resolved;
+  };
+  const canonicalShellText = (candidate: unknown, field: string, maxBytes: number): string => {
+    const resolved = requireText(candidate, field);
+    if (byteLength(resolved) > maxBytes) invalidInput(field);
+    return resolved;
+  };
+  return {
+    key: canonicalShellText(record.key, 'key', 128),
+    revision: positiveRevision(record.revision, 'revision'),
+    kind: record.kind,
+    todoState: nullableShellText(record.todoState, 'todoState', 16),
+    attention: record.attention,
+    title: requiredShellText(record.title, 'title', 4096),
+    summary: nullableShellText(record.summary, 'summary', 4096),
+    objectRef: nullableShellText(record.objectRef, 'objectRef', 128),
+    type: canonicalShellText(record.type, 'type', 128),
+    dataJson: nullableShellText(record.dataJson, 'dataJson', MAX_DATA_JSON_BYTES),
+    occurredAt: canonicalShellText(record.occurredAt, 'occurredAt', 64),
+    agentHandle: nullableShellText(record.agentHandle, 'agentHandle', 128),
+  };
+}
+
+export function validateNimiAppActivityShellListInput(value: unknown): JsonObject {
+  const record = asRecord(value);
+  assertExactKeys(record, ['filter', 'pageSize', 'pageToken'], 'App activity list input');
+  const filter = asRecord(record.filter);
+  assertExactKeys(filter, ['sourceRef', 'kind', 'todoStates', 'agentRef', 'occurredAfter', 'occurredBefore'], 'App activity filter');
+  if (!Array.isArray(filter.todoStates) || filter.todoStates.length > 3
+    || filter.todoStates.some((state) => !isTodoState(state))) {
+    invalidInput('filter.todoStates');
+  }
+  if (typeof record.pageSize !== 'number' || !Number.isSafeInteger(record.pageSize)
+    || record.pageSize < 1 || record.pageSize > MAX_PAGE_SIZE) {
+    invalidInput('pageSize');
+  }
+  const nullableShellText = (candidate: unknown, field: string, maxBytes: number): string | null => {
+    if (candidate === null) return null;
+    if (typeof candidate !== 'string' || candidate.length === 0 || byteLength(candidate) > maxBytes) {
+      invalidInput(field);
+    }
+    return candidate;
+  };
+  return {
+    filter: {
+      sourceRef: nullableShellText(filter.sourceRef, 'sourceRef', 64),
+      kind: nullableShellText(filter.kind, 'kind', 16),
+      todoStates: [...filter.todoStates] as string[],
+      agentRef: nullableShellText(filter.agentRef, 'agentRef', 64),
+      occurredAfter: nullableShellText(filter.occurredAfter, 'occurredAfter', 64),
+      occurredBefore: nullableShellText(filter.occurredBefore, 'occurredBefore', 64),
+    },
+    pageSize: record.pageSize,
+    pageToken: nullableShellText(record.pageToken, 'pageToken', 512),
+  };
 }
 
 function validatePutInput(input: NimiAppActivityPutInput): JsonObject {

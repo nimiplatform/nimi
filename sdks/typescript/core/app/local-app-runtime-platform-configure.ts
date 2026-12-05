@@ -8,7 +8,8 @@ import type {
   NimiSharedLocalAgentCapabilityParticipation,
   NimiCapabilityAIConfig,
 } from '../ai/capability-configuration.js';
-import { validateCapabilityIntents } from './local-app-runtime-platform-ai-config.js';
+import { projectAppAIConfigOptions, projectEffectiveSelection, validateCapabilityIntents } from './local-app-runtime-platform-ai-config.js';
+import type { NimiMusicInputCapabilities } from '../ai/music-input.js';
 import { Struct as RuntimeStruct } from '../../core-generated/runtime-protobuf/google/protobuf/struct.js';
 import {
   AIConfigEffectiveState,
@@ -667,11 +668,6 @@ const MAX_RESOURCE_PACK_CONTENT_BYTES = 2 * 1024 * 1024;
 const RESOURCE_PACK_MEDIA_TYPE = 'application/vnd.nimi.resource-pack+zip' as const;
 const RESOURCE_PACK_TARGET_ID = 'zhiyu-experience-surface' as const;
 const RESOURCE_PACK_TARGET_VERSION = 1 as const;
-const SHARED_PRESET_VOICE_OPTIONS_LIMIT = 100;
-const SHARED_PRESET_VOICE_ID_MAX_SCALARS = 128;
-const SHARED_PRESET_VOICE_NAME_MAX_SCALARS = 256;
-const SHARED_PRESET_VOICE_LANGS_LIMIT = 32;
-const SHARED_PRESET_VOICE_LANG_MAX_SCALARS = 64;
 const SHARED_VOICE_ASSET_OPTIONS_LIMIT = 100;
 const SHARED_VOICE_ASSET_ID_MAX_SCALARS = 128;
 
@@ -2176,19 +2172,20 @@ function projectSharedAIConfig(value: unknown): NimiCapabilityAIConfig {
   return config as unknown as NimiCapabilityAIConfig;
 }
 
-function projectSharedAIConfigSnapshot(value: unknown): NimiSharedLocalAgentAIConfigSnapshot {
+export function projectSharedAIConfigSnapshot(value: unknown): NimiSharedLocalAgentAIConfigSnapshot {
   const snapshot = asRecord(value);
   assertExactProjectionKeys(snapshot, ['config', 'revision', 'effectiveSelections', 'participation'], 'shared LocalAgent AIConfig snapshot');
-  assertSafeProjection(snapshot);
+  const musicInputs = new Map<object, NimiMusicInputCapabilities>();
+  assertSafeProjection(snapshot, new Set(), false, { musicInputs });
   const config = snapshot.config === null ? null : projectSharedAIConfig(snapshot.config);
   const revision = projectionRevision(snapshot.revision, 'shared LocalAgent AIConfig revision');
-  if (!Array.isArray(snapshot.effectiveSelections)) localAppProjectionError('shared LocalAgent AIConfig effective selections');
-  snapshot.effectiveSelections.forEach(projectSharedEffectiveSelection);
+  if (!Array.isArray(snapshot.effectiveSelections) || snapshot.effectiveSelections.length > 128) localAppProjectionError('shared LocalAgent AIConfig effective selections');
+  const effectiveSelections = snapshot.effectiveSelections.map((selection, index) => projectEffectiveSelection(selection, index, musicInputs));
   const participation = projectSharedParticipation(snapshot.participation);
-  return Object.freeze({ config, revision, effectiveSelections: Object.freeze([...snapshot.effectiveSelections]), participation }) as NimiSharedLocalAgentAIConfigSnapshot;
+  return Object.freeze({ config, revision, effectiveSelections: Object.freeze(effectiveSelections), participation }) as NimiSharedLocalAgentAIConfigSnapshot;
 }
 
-function projectSharedAIConfigOverwrite(value: unknown): NimiSharedLocalAgentAIConfigOverwriteResult {
+export function projectSharedAIConfigOverwrite(value: unknown): NimiSharedLocalAgentAIConfigOverwriteResult {
   const result = asRecord(value);
   if (!result) return localAppProjectionError('shared LocalAgent AIConfig overwrite');
   assertSafeProjection(result);
@@ -2229,44 +2226,22 @@ function projectSharedParticipation(value: unknown): readonly NimiSharedLocalAge
   }));
 }
 
-function projectSharedAIConfigOptions(value: unknown): NimiSharedLocalAgentAIConfigOptionsResult {
+export function projectSharedAIConfigOptions(value: unknown): NimiSharedLocalAgentAIConfigOptionsResult {
   const result = asRecord(value);
   if (!result) return localAppProjectionError('shared LocalAgent AIConfig options');
+  if (result.kind !== 'voice-assets') {
+    return projectAppAIConfigOptions(value);
+  }
   assertSafeProjection(result);
-  if (!['local-loadouts', 'cloud-connectors', 'cloud-targets', 'external-executors', 'external-targets', 'preset-voices', 'voice-assets'].includes(String(result.kind))
-    || !Array.isArray(result.options)
-    || result.options.length > SHARED_PRESET_VOICE_OPTIONS_LIMIT
+  if (!Array.isArray(result.options)
+    || result.options.length > SHARED_VOICE_ASSET_OPTIONS_LIMIT
     || typeof result.truncated !== 'boolean') {
-    return localAppProjectionError('shared LocalAgent AIConfig options');
+    return localAppProjectionError('shared LocalAgent VoiceAsset options');
   }
-  if (result.kind === 'preset-voices') {
-    if (result.options.length > SHARED_PRESET_VOICE_OPTIONS_LIMIT) return localAppProjectionError('shared LocalAgent preset voice options');
-    assertExactProjectionKeys(result, ['kind', 'options', 'truncated'], 'shared LocalAgent preset voice options');
-    result.options.forEach(projectSharedPresetVoiceOption);
-    return Object.freeze({
-      kind: result.kind,
-      options: Object.freeze([...result.options]),
-      truncated: result.truncated,
-    }) as NimiSharedLocalAgentAIConfigOptionsResult;
-  }
-  if (result.kind === 'voice-assets') {
-    if (result.options.length > SHARED_VOICE_ASSET_OPTIONS_LIMIT) return localAppProjectionError('shared LocalAgent VoiceAsset options');
-    assertExactProjectionKeys(result, ['kind', 'options', 'truncated'], 'shared LocalAgent VoiceAsset options');
-    result.options.forEach(projectSharedVoiceAssetOption);
-    return Object.freeze({
-      kind: result.kind,
-      options: Object.freeze([...result.options]),
-      truncated: result.truncated,
-    }) as NimiSharedLocalAgentAIConfigOptionsResult;
-  }
-  assertExactProjectionKeys(result, ['kind', 'options', 'truncated'], 'shared LocalAgent AIConfig options');
-  if (result.kind === 'local-loadouts') result.options.forEach(projectSharedLocalOption);
-  else if (result.kind === 'cloud-connectors') result.options.forEach(projectSharedCloudConnectorOption);
-  else if (result.kind === 'cloud-targets') result.options.forEach(projectSharedCloudTargetOption);
-  else if (result.kind === 'external-executors') result.options.forEach(projectSharedExternalExecutorOption);
-  else result.options.forEach(projectSharedExternalTargetOption);
+  assertExactProjectionKeys(result, ['kind', 'options', 'truncated'], 'shared LocalAgent VoiceAsset options');
+  result.options.forEach(projectSharedVoiceAssetOption);
   return Object.freeze({
-    kind: result.kind,
+    kind: 'voice-assets',
     options: Object.freeze([...result.options]),
     truncated: result.truncated,
   }) as NimiSharedLocalAgentAIConfigOptionsResult;
@@ -2280,142 +2255,9 @@ function projectSharedVoiceAssetOption(value: unknown, index: number): void {
   }
 }
 
-function projectSharedPresetVoiceOption(value: unknown, index: number): void {
-  const option = asRecord(value);
-  assertExactProjectionKeys(option, ['voiceId', 'name', 'supportedLangs'], `shared LocalAgent preset voice ${index}`);
-  if (!validVoiceOptionText(option.voiceId, SHARED_PRESET_VOICE_ID_MAX_SCALARS)
-    || !validVoiceOptionText(option.name, SHARED_PRESET_VOICE_NAME_MAX_SCALARS)
-    || !Array.isArray(option.supportedLangs)
-    || option.supportedLangs.length > SHARED_PRESET_VOICE_LANGS_LIMIT
-    || option.supportedLangs.some((lang) => !validVoiceOptionText(lang, SHARED_PRESET_VOICE_LANG_MAX_SCALARS))) {
-    localAppProjectionError(`shared LocalAgent preset voice ${index}`);
-  }
-}
-
 function validVoiceOptionText(value: unknown, maxScalars: number): value is string {
-  return typeof value === 'string' && value.length > 0 && value.trim() === value && Array.from(value).length <= maxScalars;
-}
-
-function projectSharedEffectiveSelection(value: unknown, index: number): void {
-  const selection = asRecord(value);
-  assertExactProjectionKeys(selection, ['capabilityContract', 'state', 'resource', 'reasons'], `shared AIConfig effective selection ${index}`);
-  if (typeof selection.capabilityContract !== 'string' || !selection.capabilityContract.trim()
-    || !['ready', 'missing', 'blocked', 'unavailable'].includes(String(selection.state))
-    || !Array.isArray(selection.reasons)) {
-    localAppProjectionError(`shared AIConfig effective selection ${index}`);
-  }
-  if (selection.resource !== null) {
-    const resource = asRecord(selection.resource);
-    if (!resource) localAppProjectionError(`shared AIConfig effective resource ${index}`);
-    if (resource.oneofKind === 'local') {
-      assertExactProjectionKeys(resource, ['oneofKind', 'local'], `shared AIConfig effective Local resource ${index}`);
-      projectSharedLocalOption(resource.local, index);
-    } else if (resource.oneofKind === 'cloud') {
-      assertExactProjectionKeys(resource, ['oneofKind', 'cloud'], `shared AIConfig effective Cloud resource ${index}`);
-      const cloud = asRecord(resource.cloud);
-      assertExactProjectionKeys(cloud, ['connector', 'target'], `shared AIConfig effective Cloud resource ${index}`);
-      projectSharedCloudConnectorOption(cloud.connector, index);
-      projectSharedCloudTargetOption(cloud.target, index);
-    } else if (resource.oneofKind === 'external') {
-      assertExactProjectionKeys(resource, ['oneofKind', 'external'], `shared AIConfig effective External resource ${index}`);
-      const external = asRecord(resource.external);
-      assertExactProjectionKeys(external, ['executor', 'target'], `shared AIConfig effective External resource ${index}`);
-      projectSharedExternalExecutorOption(external.executor, index);
-      projectSharedExternalTargetOption(external.target, index);
-    } else localAppProjectionError(`shared AIConfig effective resource ${index}`);
-  }
-}
-
-function projectSharedCloudConnectorOption(value: unknown, index: number): void {
-  const option = asRecord(value);
-  assertExactProjectionKeys(option, ['connectorRef', 'label', 'provider', 'state', 'reasons'], `shared AIConfig Cloud Connector ${index}`);
-  if (typeof option.connectorRef !== 'string' || !option.connectorRef.trim()
-    || typeof option.label !== 'string' || !option.label.trim()
-    || typeof option.provider !== 'string' || !option.provider.trim()
-    || !['ready', 'blocked'].includes(String(option.state)) || !Array.isArray(option.reasons)) {
-    localAppProjectionError(`shared AIConfig Cloud Connector ${index}`);
-  }
-}
-
-function projectSharedCloudTargetOption(value: unknown, index: number): void {
-  const option = asRecord(value);
-  assertExactProjectionKeys(option, [
-    'connectorRef', 'label', 'capabilityContract', 'implementation', 'providerModelTarget',
-    'supportedFeatures', 'state', 'reasons',
-  ], `shared AIConfig Cloud target ${index}`);
-  const implementation = asRecord(option.implementation);
-  assertExactProjectionKeys(implementation, ['implementationId', 'driverId', 'driverDialect'], `shared AIConfig Cloud target ${index} implementation`);
-  if (typeof option.connectorRef !== 'string' || !option.connectorRef.trim()
-    || typeof option.label !== 'string' || !option.label.trim()
-    || typeof option.capabilityContract !== 'string' || !option.capabilityContract.trim()
-    || !asRecord(option.providerModelTarget) || !Array.isArray(option.supportedFeatures)
-    || !['ready', 'blocked'].includes(String(option.state)) || !Array.isArray(option.reasons)) {
-    localAppProjectionError(`shared AIConfig Cloud target ${index}`);
-  }
-}
-
-function projectSharedExternalExecutorOption(value: unknown, index: number): void {
-  const option = asRecord(value);
-  assertExactProjectionKeys(
-    option,
-    ['executorRef', 'displayName', 'adapterKind', 'locality', 'state', 'reasons'],
-    `shared AIConfig External executor ${index}`,
-  );
-  if (typeof option.executorRef !== 'string' || !option.executorRef.trim() || option.executorRef.trim() !== option.executorRef
-    || typeof option.displayName !== 'string' || !option.displayName.trim() || option.displayName.trim() !== option.displayName
-    || !['comfyui_server', 'comfy_api_v2', 'ollama'].includes(String(option.adapterKind))
-    || !['same_host', 'lan', 'cloud'].includes(String(option.locality))
-    || !['ready', 'blocked'].includes(String(option.state))
-    || !Array.isArray(option.reasons)) {
-    localAppProjectionError(`shared AIConfig External executor ${index}`);
-  }
-}
-
-function projectSharedExternalTargetOption(value: unknown, index: number): void {
-  const option = asRecord(value);
-  assertExactProjectionKeys(option, [
-    'executorRef', 'targetRef', 'displayName', 'capabilityContract', 'adapterKind', 'locality',
-    'supportedFeatures', 'state', 'reasons',
-    ...(option && Object.hasOwn(option, 'contentSha256') ? ['contentSha256'] : []),
-    ...(option && Object.hasOwn(option, 'modelName') ? ['modelName'] : []),
-    ...(option && Object.hasOwn(option, 'contextLength') ? ['contextLength'] : []),
-    ...(option && Object.hasOwn(option, 'embeddingDimensions') ? ['embeddingDimensions'] : []),
-    ...(option && Object.hasOwn(option, 'textBehaviors') ? ['textBehaviors'] : []),
-  ], `shared AIConfig External target ${index}`);
-  if (typeof option.executorRef !== 'string' || !option.executorRef.trim() || option.executorRef.trim() !== option.executorRef
-    || typeof option.targetRef !== 'string' || !option.targetRef.trim() || option.targetRef.trim() !== option.targetRef
-    || typeof option.displayName !== 'string' || !option.displayName.trim() || option.displayName.trim() !== option.displayName
-    || typeof option.capabilityContract !== 'string' || !option.capabilityContract.trim() || option.capabilityContract.trim() !== option.capabilityContract
-    || !['comfyui_server', 'comfy_api_v2', 'ollama'].includes(String(option.adapterKind))
-    || !['same_host', 'lan', 'cloud'].includes(String(option.locality))
-    || !Array.isArray(option.supportedFeatures)
-    || !['ready', 'blocked'].includes(String(option.state))
-    || !Array.isArray(option.reasons)
-    || (Object.hasOwn(option, 'contentSha256') && (typeof option.contentSha256 !== 'string' || !option.contentSha256.trim() || option.contentSha256.trim() !== option.contentSha256))
-    || (Object.hasOwn(option, 'modelName') && (typeof option.modelName !== 'string' || !option.modelName.trim() || option.modelName.trim() !== option.modelName))
-    || (Object.hasOwn(option, 'contextLength') && (typeof option.contextLength !== 'number' || !Number.isSafeInteger(option.contextLength) || option.contextLength <= 0))
-    || (Object.hasOwn(option, 'embeddingDimensions') && (typeof option.embeddingDimensions !== 'number' || !Number.isSafeInteger(option.embeddingDimensions) || option.embeddingDimensions <= 0))
-    || (Object.hasOwn(option, 'textBehaviors') && (option.capabilityContract !== 'text.generate' || !Array.isArray(option.textBehaviors)))) {
-    localAppProjectionError(`shared AIConfig External target ${index}`);
-  }
-}
-
-function projectSharedLocalOption(value: unknown, index: number): void {
-  const option = asRecord(value);
-  assertExactProjectionKeys(option, [
-    'loadoutRef', 'label', 'capabilityContract', 'implementation',
-    'implementationSupportedFeatures', 'configuredFeatures', 'textBehaviors', 'state', 'reasons',
-  ], `shared AIConfig Local option ${index}`);
-  if (typeof option.loadoutRef !== 'string' || !option.loadoutRef.trim()
-    || typeof option.label !== 'string' || !option.label.trim()
-    || typeof option.capabilityContract !== 'string' || !option.capabilityContract.trim()
-    || !['ready', 'blocked'].includes(String(option.state))
-    || !Array.isArray(option.implementationSupportedFeatures) || !Array.isArray(option.configuredFeatures)
-    || !Array.isArray(option.textBehaviors) || !Array.isArray(option.reasons)) {
-    localAppProjectionError(`shared AIConfig Local option ${index}`);
-  }
-  const implementation = asRecord(option.implementation);
-  assertExactProjectionKeys(implementation, ['implementationId', 'driverId', 'driverDialect'], `shared AIConfig Local option ${index} implementation`);
+  return typeof value === 'string' && value.length > 0 && value.trim() === value
+    && Array.from(value).length <= maxScalars && !/[\u0000-\u001f\u007f]/u.test(value);
 }
 
 function projectionRevision(value: unknown, field: string): string {

@@ -131,6 +131,112 @@ func TestBuildScenarioOutputFromArtifactsForWorld(t *testing.T) {
 	}
 }
 
+func TestBuildScenarioOutputFromArtifactsForTextAnnotationAndSpeakerEmbedAndVideoFaceSwap(t *testing.T) {
+	t.Run("text_annotate_present", func(t *testing.T) {
+		job := &runtimev1.ScenarioJob{
+			ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE,
+			TextAnnotation: &runtimev1.TextAnnotationResult{
+				Documents: []*runtimev1.TextAnnotationDocument{{
+					Text:     "Hi",
+					Language: "en",
+					Tokens: []*runtimev1.TextAnnotationToken{{
+						Text:         "Hi",
+						End:          2,
+						PartOfSpeech: "INTJ",
+						Dependency:   "ROOT",
+					}},
+					Sentences: []*runtimev1.TextAnnotationSentence{{EndToken: 1}},
+				}},
+			},
+		}
+		output := buildScenarioOutputFromArtifacts(job, nil)
+		value, ok := output.GetOutput().(*runtimev1.ScenarioOutput_TextAnnotation)
+		if !ok {
+			t.Fatalf("expected text_annotation output, got %#v", output.GetOutput())
+		}
+		if len(value.TextAnnotation.GetDocuments()) != 1 || value.TextAnnotation.GetDocuments()[0].GetText() != "Hi" {
+			t.Fatalf("unexpected text annotation output: %#v", value.TextAnnotation)
+		}
+		if value.TextAnnotation == job.TextAnnotation {
+			t.Fatalf("expected cloned text annotation result")
+		}
+	})
+
+	t.Run("text_annotate_nil_returns_nil", func(t *testing.T) {
+		output := buildScenarioOutputFromArtifacts(&runtimev1.ScenarioJob{
+			ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE,
+		}, nil)
+		if output != nil {
+			t.Fatalf("expected nil output when text annotation is nil, got %#v", output)
+		}
+	})
+
+	t.Run("audio_speaker_embed_present", func(t *testing.T) {
+		job := &runtimev1.ScenarioJob{
+			ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SPEAKER_EMBED,
+			SpeakerEmbedding: &runtimev1.AudioSpeakerEmbedResult{
+				Vector:  &runtimev1.EmbeddingVector{Values: []float64{0.25, -0.75}},
+				SpaceId: "speaker-space-1",
+			},
+		}
+		output := buildScenarioOutputFromArtifacts(job, nil)
+		value, ok := output.GetOutput().(*runtimev1.ScenarioOutput_AudioSpeakerEmbed)
+		if !ok {
+			t.Fatalf("expected audio_speaker_embed output, got %#v", output.GetOutput())
+		}
+		if value.AudioSpeakerEmbed.GetSpaceId() != "speaker-space-1" || len(value.AudioSpeakerEmbed.GetVector().GetValues()) != 2 {
+			t.Fatalf("unexpected speaker embedding output: %#v", value.AudioSpeakerEmbed)
+		}
+		if value.AudioSpeakerEmbed == job.SpeakerEmbedding {
+			t.Fatalf("expected cloned speaker embedding result")
+		}
+	})
+
+	t.Run("audio_speaker_embed_nil_returns_nil", func(t *testing.T) {
+		output := buildScenarioOutputFromArtifacts(&runtimev1.ScenarioJob{
+			ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SPEAKER_EMBED,
+		}, nil)
+		if output != nil {
+			t.Fatalf("expected nil output when speaker embedding is nil, got %#v", output)
+		}
+	})
+
+	t.Run("video_face_swap_present", func(t *testing.T) {
+		job := &runtimev1.ScenarioJob{
+			ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_FACE_SWAP,
+			VideoFaceSwapSummary: &runtimev1.VideoFaceSwapSummary{
+				TotalFrames:       24,
+				TransformedFrames: 20,
+				PreservedFrames:   4,
+				DurationUs:        1_000_000,
+				FrameRate:         24,
+				AudioPreserved:    true,
+			},
+		}
+		output := buildScenarioOutputFromArtifacts(job, []*runtimev1.ScenarioArtifact{{ArtifactId: "vfs-art-1"}})
+		value, ok := output.GetOutput().(*runtimev1.ScenarioOutput_VideoFaceSwap)
+		if !ok {
+			t.Fatalf("expected video_face_swap output, got %#v", output.GetOutput())
+		}
+		if len(value.VideoFaceSwap.GetArtifacts()) != 1 || value.VideoFaceSwap.GetArtifacts()[0].GetArtifactId() != "vfs-art-1" {
+			t.Fatalf("unexpected video face swap artifacts: %#v", value.VideoFaceSwap.GetArtifacts())
+		}
+		if value.VideoFaceSwap.GetSummary().GetTotalFrames() != 24 || value.VideoFaceSwap.GetSummary() == job.VideoFaceSwapSummary {
+			t.Fatalf("unexpected video face swap summary: %#v", value.VideoFaceSwap.GetSummary())
+		}
+	})
+
+	t.Run("video_face_swap_nil_summary_returns_nil", func(t *testing.T) {
+		output := buildScenarioOutputFromArtifacts(
+			&runtimev1.ScenarioJob{ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_FACE_SWAP},
+			[]*runtimev1.ScenarioArtifact{{ArtifactId: "vfs-art-1"}},
+		)
+		if output != nil {
+			t.Fatalf("expected nil output when video face swap summary is nil, got %#v", output)
+		}
+	})
+}
+
 func TestBuildScenarioOutputFromArtifactsReturnsNilForUnsupportedScenarioTypes(t *testing.T) {
 	cases := []struct {
 		name         string

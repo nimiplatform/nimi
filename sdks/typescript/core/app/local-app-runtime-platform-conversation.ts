@@ -573,6 +573,23 @@ function conversationScope(
   };
 }
 
+export function projectNimiLocalAppConversationEvent(value: unknown): NimiLocalAppConversationEvent {
+  return projectEvent(value);
+}
+
+export function projectNimiLocalAppConversationSnapshot(
+  value: unknown,
+  options?: { readonly requireTurnReferences?: boolean },
+): NimiLocalAppConversationSnapshot {
+  return projectSnapshot(value, options?.requireTurnReferences ?? true);
+}
+
+export function validateNimiLocalAppConversationInputParts(
+  value: unknown,
+): readonly NimiLocalAppConversationInputPart[] {
+  return conversationInputParts(value);
+}
+
 function projectOpen(value: unknown): NimiLocalAppConversationOpenResult {
   const record = asRecord(value);
   assertExactProjectionKeys(
@@ -717,7 +734,7 @@ function projectEvent(value: unknown): NimiLocalAppConversationEvent {
   }
 }
 
-function projectSnapshot(value: unknown): NimiLocalAppConversationSnapshot {
+function projectSnapshot(value: unknown, requireTurnReferences = true): NimiLocalAppConversationSnapshot {
   const record = asRecord(value);
   assertExactProjectionKeys(
     record,
@@ -740,12 +757,14 @@ function projectSnapshot(value: unknown): NimiLocalAppConversationSnapshot {
   const turns = record.turns.map(projectTurn);
   const actions = record.actions.map(projectAction);
   const voices = record.voices.map(projectVoice);
-  const turnIds = new Set(turns.map((turn) => turn.turnId));
-  if (turnIds.size !== turns.length
-    || messages.some((message) => !turnIds.has(message.turnId))
-    || actions.some((action) => !turnIds.has(action.turnId))
-    || voices.some((voice) => !turnIds.has(voice.turnId))) {
-    return localAppProjectionError('conversation snapshot references');
+  if (requireTurnReferences) {
+    const turnIds = new Set(turns.map((turn) => turn.turnId));
+    if (turnIds.size !== turns.length
+      || messages.some((message) => !turnIds.has(message.turnId))
+      || actions.some((action) => !turnIds.has(action.turnId))
+      || voices.some((voice) => !turnIds.has(voice.turnId))) {
+      return localAppProjectionError('conversation snapshot references');
+    }
   }
   return Object.freeze({
     conversationAnchorId: boundedProjectionSelector(record.conversationAnchorId, 'conversationAnchorId'),
@@ -930,6 +949,7 @@ function projectTurn(value: unknown): NimiLocalAppConversationTurn {
   if (typeof turn.canRegenerate !== 'boolean' || (turn.canRegenerate && (turn.status === 'active' || turn.inputTurnId === null))
     || !['active', 'completed', 'failed', 'interrupted'].includes(String(turn.status))
     || (turn.phase !== null && turn.phase !== 'accepted' && turn.phase !== 'started')
+    || ((turn.status === 'active') !== (turn.phase === 'accepted' || turn.phase === 'started'))
     || (turn.terminalReason !== null && typeof turn.terminalReason !== 'string')
     || (turn.message !== null && typeof turn.message !== 'string')) {
     return localAppProjectionError('conversation turn');
