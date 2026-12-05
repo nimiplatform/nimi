@@ -14,6 +14,7 @@ import (
 
 	"github.com/nimiplatform/nimi/nimi-cognition/memoryv1"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
 	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
 	"github.com/nimiplatform/nimi/runtime/internal/aiprofile"
 	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
@@ -838,6 +839,9 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		return nil, fmt.Errorf("init AIProfile store: %w", err)
 	}
 	aiSvc.SetAIConfigStore(aiConfigStore)
+	if err := migrateLegacyRemoteModelCatalogIDs(context.Background(), logger, connStore, aiSvc.SpeechCatalogResolver(), aiConfigStore, aiSvc); err != nil {
+		return nil, fmt.Errorf("migrate legacy remoteModelCatalogId state: %w", err)
+	}
 	agentSvc, err := runtimeagentservice.NewWithBackend(logger, cfg.LocalStatePath, backend)
 	if err != nil {
 		return nil, fmt.Errorf("init agent core service: %w", err)
@@ -1328,4 +1332,47 @@ func NewDefaultExternalExecutorRegistry() (*externalexec.Registry, error) {
 		return nil, err
 	}
 	return reg, nil
+}
+
+func migrateLegacyRemoteModelCatalogIDs(
+	ctx context.Context,
+	logger *slog.Logger,
+	connStore *connectorservice.ConnectorStore,
+	modelCatalog *aicatalog.Resolver,
+	aiConfigStore *aiconfig.SQLiteStore,
+	aiSvc *aiservice.Service,
+) error {
+	if connStore == nil || modelCatalog == nil {
+		return nil
+	}
+	svgMigrated, err := connStore.MigrateLegacyRemoteModelCatalogIDs(modelCatalog)
+	if err != nil {
+		return fmt.Errorf("migrate connector SVGAuthor remoteModelCatalogId: %w", err)
+	}
+	rewriter, err := connectorservice.NewLegacyRemoteModelCatalogMigrator(connStore, modelCatalog)
+	if err != nil {
+		return fmt.Errorf("build legacy remoteModelCatalogId migrator: %w", err)
+	}
+	var configMigrated int
+	if aiConfigStore != nil {
+		configMigrated, err = aiConfigStore.MigrateRemoteModelCatalogIDs(ctx, rewriter)
+		if err != nil {
+			return fmt.Errorf("migrate runtime_ai_config remoteModelCatalogId: %w", err)
+		}
+	}
+	var voiceMigrated int
+	if aiSvc != nil {
+		voiceMigrated, err = aiSvc.MigrateLegacyRemoteModelCatalogIDs(rewriter)
+		if err != nil {
+			return fmt.Errorf("migrate voice asset remoteModelCatalogId: %w", err)
+		}
+	}
+	if logger != nil && (svgMigrated > 0 || configMigrated > 0 || voiceMigrated > 0) {
+		logger.Info("migrated legacy remoteModelCatalogId references",
+			"connector_svg_authors", svgMigrated,
+			"ai_config_rows", configMigrated,
+			"voice_assets", voiceMigrated,
+		)
+	}
+	return nil
 }

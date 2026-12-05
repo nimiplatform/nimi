@@ -10,6 +10,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	runtimecfg "github.com/nimiplatform/nimi/runtime/internal/config"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimeidentity"
@@ -445,5 +446,174 @@ func writeVoiceAssetDiskTestFile(t *testing.T, localStatePath string, raw []byte
 	}
 	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestVoiceAssetStoreMigratesLegacyRemoteModelCatalogIDInLockstepFailClosed(t *testing.T) {
+	dir := t.TempDir()
+	localStatePath := filepath.Join(dir, "local-state.json")
+	connStore := connector.NewConnectorStore(filepath.Join(dir, "connectors"))
+	catalog, err := aicatalog.NewResolver(aicatalog.ResolverConfig{})
+	if err != nil {
+		t.Fatalf("aicatalog.NewResolver: %v", err)
+	}
+
+	validConn, err := connStore.Create(connector.ConnectorRecord{
+		ConnectorID:   "conn-dashscope-valid",
+		Kind:          runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED,
+		OwnerType:     runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER,
+		OwnerID:       "user-1",
+		Provider:      "dashscope",
+		Endpoint:      "https://dashscope.aliyuncs.com",
+		AuthKind:      runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY,
+		Status:        runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
+		HasCredential: true,
+	}, "")
+	if err != nil {
+		t.Fatalf("create valid connector: %v", err)
+	}
+	staleConn, err := connStore.Create(connector.ConnectorRecord{
+		ConnectorID:   "conn-dashscope-stale",
+		Kind:          runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED,
+		OwnerType:     runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER,
+		OwnerID:       "user-1",
+		Provider:      "dashscope",
+		Endpoint:      "https://dashscope-new.example.test",
+		AuthKind:      runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY,
+		Status:        runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
+		HasCredential: true,
+	}, "")
+	if err != nil {
+		t.Fatalf("create stale connector: %v", err)
+	}
+
+	models, _, err := catalog.ListModelsForProviderForSubject("user-1", "dashscope")
+	if err != nil {
+		t.Fatalf("ListModelsForProviderForSubject: %v", err)
+	}
+	var providerRec aicatalog.CatalogProviderRecord
+	for _, p := range catalog.ListProvidersForSubject("user-1") {
+		if p.Provider == "dashscope" {
+			providerRec = p
+			break
+		}
+	}
+	var ttsModel aicatalog.CatalogModelRecord
+	for _, m := range models {
+		if m.Model.ModelID == "qwen3-tts-flash" || m.Model.ApiModelID == "qwen3-tts-flash" {
+			ttsModel = m
+			break
+		}
+	}
+	if ttsModel.Model.ModelID == "" {
+		t.Fatal("expected built-in dashscope qwen3-tts-flash model")
+	}
+	providerModelID := ttsModel.Model.ApiModelID
+	if strings.TrimSpace(providerModelID) == "" {
+		providerModelID = ttsModel.Model.ModelID
+	}
+
+	legacyValidID := connector.LegacyRemoteModelCatalogID(validConn, providerRec, ttsModel)
+	oldEndpointConn := staleConn
+	oldEndpointConn.Endpoint = "https://dashscope-old.example.test"
+	legacyStaleEndpointID := connector.LegacyRemoteModelCatalogID(oldEndpointConn, providerRec, ttsModel)
+	legacyRetiredID := connector.LegacyRemoteModelCatalogID(validConn, providerRec, aicatalog.CatalogModelRecord{
+		Model: aicatalog.ModelEntry{ModelID: "qwen-retired-voice", ApiModelID: "qwen-retired-voice"},
+	})
+
+	store, err := newVoiceAssetStoreForLocalStatePath(localStatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seedVoice := func(assetID string, connID string, modelID string, remoteID string) {
+		t.Helper()
+		asset := testActiveProviderPersistentVoiceAsset(assetID)
+		asset.Provider = "dashscope"
+		asset.ModelId = modelID
+		target := &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
+			ConnectorID:          connID,
+			RemoteModelCatalogID: remoteID,
+			ProviderModelID:      modelID,
+			Provider:             "dashscope",
+		}}
+		store.mu.Lock()
+		store.assets[assetID] = asset
+		store.targets[assetID] = target
+		store.cloudBindings[assetID] = testVoiceAssetCloudBinding(target)
+		err := store.persistDurableAssetsLocked()
+		store.mu.Unlock()
+		if err != nil {
+			t.Fatalf("seed voice asset %s: %v", assetID, err)
+		}
+	}
+	seedVoice("voice-valid", validConn.ConnectorID, providerModelID, legacyValidID)
+	seedVoice("voice-stale-endpoint", staleConn.ConnectorID, providerModelID, legacyStaleEndpointID)
+	seedVoice("voice-retired", validConn.ConnectorID, "qwen-retired-voice", legacyRetiredID)
+
+	migrator, err := connector.NewLegacyRemoteModelCatalogMigrator(connStore, catalog)
+	if err != nil {
+		t.Fatalf("NewLegacyRemoteModelCatalogMigrator: %v", err)
+	}
+	migrated, err := store.migrateRemoteModelCatalogIDs(migrator)
+	if err != nil {
+		t.Fatalf("migrateRemoteModelCatalogIDs: %v", err)
+	}
+	if migrated != 1 {
+		t.Fatalf("migrated voice assets = %d, want 1", migrated)
+	}
+
+	// Reopen from disk to prove lockstep persistence across restarts.
+	reopened, err := newVoiceAssetStoreForLocalStatePath(localStatePath)
+	if err != nil {
+		t.Fatalf("reopen voice asset store: %v", err)
+	}
+	_, gotTarget, gotBinding, ok := reopened.getAssetCloudBinding("voice-valid")
+	if !ok || gotTarget == nil || gotTarget.Cloud == nil || gotBinding == nil {
+		t.Fatalf("reopened voice-valid missing binding: ok=%v target=%+v binding=%+v", ok, gotTarget, gotBinding)
+	}
+	if gotTarget.Cloud.RemoteModelCatalogID == legacyValidID {
+		t.Fatalf("voice-valid target remained on legacy ID %q", legacyValidID)
+	}
+	bindingCatalogID := gotBinding.ProviderModelTarget.GetFields()["remoteModelCatalogId"].GetStringValue()
+	if bindingCatalogID != gotTarget.Cloud.RemoteModelCatalogID {
+		t.Fatalf("voice-valid target and cloudBinding out of lockstep: target=%q binding=%q", gotTarget.Cloud.RemoteModelCatalogID, bindingCatalogID)
+	}
+
+	// Migrated voice-valid resolves cleanly against ResolveRemoteModelCatalogBinding and matches runtimeidentity.Equal.
+	resolvedBinding, err := connector.ResolveRemoteModelCatalogBinding(catalog, "user-1", validConn, connector.RemoteModelCatalogRef{
+		ConnectorID:          validConn.ConnectorID,
+		RemoteModelCatalogID: gotTarget.Cloud.RemoteModelCatalogID,
+		ProviderModelID:      providerModelID,
+		Provider:             "dashscope",
+	})
+	if err != nil {
+		t.Fatalf("ResolveRemoteModelCatalogBinding for migrated voice asset: %v", err)
+	}
+	expectedTarget := &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
+		ConnectorID:          resolvedBinding.ConnectorID,
+		RemoteModelCatalogID: resolvedBinding.RemoteModelCatalogID,
+		ProviderModelID:      resolvedBinding.ProviderModelID,
+		Provider:             resolvedBinding.Provider,
+	}}
+	if !runtimeidentity.Equal(gotTarget, expectedTarget) {
+		t.Fatalf("migrated voice target failed runtimeidentity.Equal: got=%+v want=%+v", gotTarget.Cloud, expectedTarget.Cloud)
+	}
+
+	// Truly stale endpoint and retired model rows MUST remain untouched (fail closed).
+	_, staleTarget, staleBinding, _ := reopened.getAssetCloudBinding("voice-stale-endpoint")
+	if staleTarget.Cloud.RemoteModelCatalogID != legacyStaleEndpointID ||
+		staleBinding.ProviderModelTarget.GetFields()["remoteModelCatalogId"].GetStringValue() != legacyStaleEndpointID {
+		t.Fatalf("endpoint-changed voice asset was unexpectedly resurrected: target=%+v binding=%+v", staleTarget.Cloud, staleBinding.ProviderModelTarget)
+	}
+	_, retiredTarget, retiredBinding, _ := reopened.getAssetCloudBinding("voice-retired")
+	if retiredTarget.Cloud.RemoteModelCatalogID != legacyRetiredID ||
+		retiredBinding.ProviderModelTarget.GetFields()["remoteModelCatalogId"].GetStringValue() != legacyRetiredID {
+		t.Fatalf("retired-model voice asset was unexpectedly resurrected: target=%+v binding=%+v", retiredTarget.Cloud, retiredBinding.ProviderModelTarget)
+	}
+
+	// Second migration run is a strict idempotent no-op.
+	migratedAgain, err := reopened.migrateRemoteModelCatalogIDs(migrator)
+	if err != nil || migratedAgain != 0 {
+		t.Fatalf("second voice asset migration = (%d, %v), want (0, nil)", migratedAgain, err)
 	}
 }

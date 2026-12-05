@@ -315,7 +315,6 @@ func remoteModelCatalogIdentityForConnector(rec ConnectorRecord, providerRecord 
 		providerModelID,
 		connectorSnapshotID,
 		endpointProfileID,
-		inventorySnapshotID,
 	}
 	if provider == "azure" {
 		modelIdentityParts = append(modelIdentityParts, "azure-deployment", AzureDeploymentForModel(rec.AzureDeployments, providerModelID))
@@ -329,6 +328,207 @@ func remoteModelCatalogIdentityForConnector(rec ConnectorRecord, providerRecord 
 		endpointProfileID:    endpointProfileID,
 		inventorySnapshotID:  inventorySnapshotID,
 	}
+}
+
+// LegacyRemoteModelCatalogID computes the pre-RST-02 remoteModelCatalogID that
+// included inventorySnapshotID (CatalogVersion/Source/OverlayUpdatedAt).
+// It exists strictly for the fail-closed one-time startup migration.
+func LegacyRemoteModelCatalogID(rec ConnectorRecord, providerRecord aicatalog.CatalogProviderRecord, model aicatalog.CatalogModelRecord) string {
+	provider := strings.TrimSpace(rec.Provider)
+	providerModelID := catalogProviderModelID(model.Model)
+	connectorSnapshotID := stableID("connector-snapshot",
+		strings.TrimSpace(rec.ConnectorID),
+		provider,
+		strings.TrimSpace(rec.Endpoint),
+		rec.AuthKind.String(),
+		strings.TrimSpace(rec.ProviderAuthProfile),
+	)
+	endpointProfileID := stableID("endpoint-profile",
+		provider,
+		strings.TrimSpace(rec.Endpoint),
+		rec.AuthKind.String(),
+		strings.TrimSpace(rec.ProviderAuthProfile),
+	)
+	inventorySnapshotID := stableID("remote-inventory",
+		provider,
+		fmt.Sprintf("%d", providerRecord.Version),
+		strings.TrimSpace(providerRecord.CatalogVersion),
+		fmt.Sprintf("%s", providerRecord.Source),
+		strings.TrimSpace(providerRecord.OverlayUpdatedAt),
+	)
+	modelIdentityParts := []string{
+		strings.TrimSpace(rec.ConnectorID),
+		provider,
+		providerModelID,
+		connectorSnapshotID,
+		endpointProfileID,
+		inventorySnapshotID,
+	}
+	if provider == "azure" {
+		modelIdentityParts = append(modelIdentityParts, "azure-deployment", AzureDeploymentForModel(rec.AzureDeployments, providerModelID))
+	}
+	if provider == "bedrock" {
+		modelIdentityParts = append(modelIdentityParts, "bedrock-invocation", BedrockInvocationForModel(rec.BedrockInvocations, providerModelID))
+	}
+	return stableID("remote-model-catalog", modelIdentityParts...)
+}
+
+type legacyCatalogProviderCacheEntry struct {
+	providerRecord aicatalog.CatalogProviderRecord
+	models         []aicatalog.CatalogModelRecord
+	ok             bool
+}
+
+type legacyCatalogProviderCacheKey struct {
+	subjectUserID string
+	provider      string
+}
+
+func resolveLegacyRemoteModelCatalogMigrationForRecord(
+	modelCatalog *aicatalog.Resolver,
+	cache map[legacyCatalogProviderCacheKey]legacyCatalogProviderCacheEntry,
+	subjectUserID string,
+	rec ConnectorRecord,
+	providerModelID string,
+	oldRemoteModelCatalogID string,
+) (string, bool) {
+	provider := strings.TrimSpace(rec.Provider)
+	providerModelID = strings.TrimSpace(providerModelID)
+	oldRemoteModelCatalogID = strings.TrimSpace(oldRemoteModelCatalogID)
+	if modelCatalog == nil || provider == "" || providerModelID == "" || oldRemoteModelCatalogID == "" {
+		return "", false
+	}
+	cacheKey := legacyCatalogProviderCacheKey{
+		subjectUserID: strings.TrimSpace(subjectUserID),
+		provider:      provider,
+	}
+	entry, cached := cache[cacheKey]
+	if !cached {
+		models, _, err := modelCatalog.ListModelsForProviderForSubject(cacheKey.subjectUserID, provider)
+		if err != nil {
+			entry = legacyCatalogProviderCacheEntry{ok: false}
+		} else {
+			entry = legacyCatalogProviderCacheEntry{
+				providerRecord: catalogProviderRecordForSubject(modelCatalog, cacheKey.subjectUserID, provider),
+				models:         models,
+				ok:             true,
+			}
+		}
+		if cache != nil {
+			cache[cacheKey] = entry
+		}
+	}
+	if !entry.ok {
+		return "", false
+	}
+	for _, model := range entry.models {
+		if catalogProviderModelID(model.Model) != providerModelID {
+			continue
+		}
+		if LegacyRemoteModelCatalogID(rec, entry.providerRecord, model) != oldRemoteModelCatalogID {
+			continue
+		}
+		next := remoteModelCatalogIdentityForConnector(rec, entry.providerRecord, model).remoteModelCatalogID
+		if next == "" || next == oldRemoteModelCatalogID {
+			return "", false
+		}
+		return next, true
+	}
+	return "", false
+}
+
+// NewLegacyRemoteModelCatalogMigrator builds a fail-closed rewriter that maps a
+// persisted pre-RST-02 remoteModelCatalogID to its decoupled RST-02 ID only when
+// the connector exists, belongs to accountID, matches provider, the model is
+// still present in the current catalog, and oldID == LegacyRemoteModelCatalogID.
+func NewLegacyRemoteModelCatalogMigrator(
+	store *ConnectorStore,
+	modelCatalog *aicatalog.Resolver,
+) (func(accountID, connectorID, provider, providerModelID, oldRemoteModelCatalogID string) (string, bool), error) {
+	if store == nil || modelCatalog == nil {
+		return func(string, string, string, string, string) (string, bool) { return "", false }, nil
+	}
+	records, err := store.Load()
+	if err != nil {
+		return nil, fmt.Errorf("load connectors for legacy remoteModelCatalogId migration: %w", err)
+	}
+	byID := make(map[string]ConnectorRecord, len(records))
+	for _, rec := range records {
+		byID[strings.TrimSpace(rec.ConnectorID)] = rec
+	}
+	cache := make(map[legacyCatalogProviderCacheKey]legacyCatalogProviderCacheEntry)
+	return func(accountID, connectorID, provider, providerModelID, oldRemoteModelCatalogID string) (string, bool) {
+		accountID = strings.TrimSpace(accountID)
+		connectorID = strings.TrimSpace(connectorID)
+		provider = strings.TrimSpace(provider)
+		rec, found := byID[connectorID]
+		if !found || rec.DeletePending || rec.Kind != runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED {
+			return "", false
+		}
+		if !strings.EqualFold(strings.TrimSpace(rec.Provider), provider) {
+			return "", false
+		}
+		subjectUserID := ""
+		if accountID != "" {
+			if rec.OwnerType != runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER || strings.TrimSpace(rec.OwnerID) != accountID {
+				return "", false
+			}
+			subjectUserID = accountID
+		} else if rec.OwnerType == runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER {
+			subjectUserID = strings.TrimSpace(rec.OwnerID)
+		}
+		return resolveLegacyRemoteModelCatalogMigrationForRecord(modelCatalog, cache, subjectUserID, rec, providerModelID, oldRemoteModelCatalogID)
+	}, nil
+}
+
+// MigrateLegacyRemoteModelCatalogIDs rewrites persisted ConnectorRecord.SVGAuthor
+// remoteModelCatalogID values in connector-registry.json using the fail-closed
+// RST-02 migration rule. It is idempotent and writes to disk only if rows changed.
+func (s *ConnectorStore) MigrateLegacyRemoteModelCatalogIDs(modelCatalog *aicatalog.Resolver) (int, error) {
+	if s == nil || modelCatalog == nil {
+		return 0, nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	records, err := s.loadRegistryLocked()
+	if err != nil {
+		return 0, fmt.Errorf("load connector registry for migration: %w", err)
+	}
+	cache := make(map[legacyCatalogProviderCacheKey]legacyCatalogProviderCacheEntry)
+	migrated := 0
+	for i := range records {
+		rec := &records[i]
+		if rec.DeletePending || rec.SVGAuthor == nil || rec.Kind != runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED {
+			continue
+		}
+		subjectUserID := ""
+		if rec.OwnerType == runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER {
+			subjectUserID = strings.TrimSpace(rec.OwnerID)
+		}
+		nextID, ok := resolveLegacyRemoteModelCatalogMigrationForRecord(
+			modelCatalog,
+			cache,
+			subjectUserID,
+			*rec,
+			rec.SVGAuthor.ProviderModelID,
+			rec.SVGAuthor.RemoteModelCatalogID,
+		)
+		if !ok {
+			continue
+		}
+		rec.SVGAuthor = &SVGAuthorConfig{
+			ProviderModelID:      rec.SVGAuthor.ProviderModelID,
+			RemoteModelCatalogID: nextID,
+		}
+		migrated++
+	}
+	if migrated == 0 {
+		return 0, nil
+	}
+	if err := s.persistRegistryLocked(records); err != nil {
+		return 0, fmt.Errorf("persist migrated connector registry: %w", err)
+	}
+	return migrated, nil
 }
 
 func stableID(namespace string, values ...string) string {
