@@ -1530,3 +1530,140 @@ func TestServerAdapter_ProxyOnlyCloudWSSAndLANWS_ZeroLocalDNS(t *testing.T) {
 		t.Fatalf("expected 0 local DNS lookups for proxy-only ComfyUI targets, got %d", noDNS.calls.Load())
 	}
 }
+
+func TestServerAdapter_VideoGenerateOutputRetrievalAndValidation(t *testing.T) {
+	mp4Bytes := makeTestMP4Payload("isom")
+	webmBytes := makeTestWebMPayload("webm")
+
+	cases := []struct {
+		name         string
+		outputKey    string
+		filename     string
+		expectedMime string
+		payload      []byte
+		wantMime     string
+		wantErr      bool
+	}{
+		{
+			name:         "save_video_mp4",
+			outputKey:    "videos",
+			filename:     "ComfyUI_00001_.mp4",
+			expectedMime: "video/mp4",
+			payload:      mp4Bytes,
+			wantMime:     "video/mp4",
+		},
+		{
+			name:         "vhs_video_combine_gifs_bucket_webm",
+			outputKey:    "gifs",
+			filename:     "AnimateDiff_00001_.webm",
+			expectedMime: "video/webm",
+			payload:      webmBytes,
+			wantMime:     "video/webm",
+		},
+		{
+			name:         "reject_still_png_on_video_generate",
+			outputKey:    "videos",
+			filename:     "fake.mp4",
+			expectedMime: "video/mp4",
+			payload:      testPNGPayload,
+			wantErr:      true,
+		},
+		{
+			name:         "reject_html_error_on_video_generate",
+			outputKey:    "videos",
+			filename:     "broken.mp4",
+			expectedMime: "video/mp4",
+			payload:      []byte("<html>not a video</html>"),
+			wantErr:      true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.Method == http.MethodGet && r.URL.Path == "/history/prompt-vid-1":
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = fmt.Fprintf(w, `{
+						"prompt-vid-1": {
+							"outputs": {
+								"9": {
+									%q: [
+										{"filename": %q, "subfolder": "video_out", "type": "output"}
+									]
+								}
+							},
+							"status": {"status_str": "success", "completed": true}
+						}
+					}`, tc.outputKey, tc.filename)
+				case r.Method == http.MethodGet && r.URL.Path == "/view":
+					if r.URL.Query().Get("filename") != tc.filename || r.URL.Query().Get("subfolder") != "video_out" {
+						http.Error(w, "bad view query", http.StatusBadRequest)
+						return
+					}
+					w.Header().Set("Content-Type", "application/octet-stream")
+					_, _ = w.Write(tc.payload)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+
+			cap := &externalexec.MediaJobCapture{
+				JobID:              "job-vid-" + tc.name,
+				TargetID:           "t-vid",
+				CapabilityContract: aicapabilities.VideoGenerate,
+				FrozenAPIPromptJSON: `{
+					"6": {"class_type": "CLIPTextEncode", "inputs": {"text": "waves"}},
+					"9": {"class_type": "SaveVideo", "inputs": {"video": ["6", 0]}}
+				}`,
+				OutputBindings: []externalexec.ComfyOutputBinding{
+					{OutputSlot: "result_video", NodeID: "9", OutputKey: tc.outputKey, ExpectedMimeType: tc.expectedMime, Required: true},
+				},
+			}
+
+			adapter := NewServerAdapterWithOptions(ServerOptions{
+				HistoryPollInterval: 10 * time.Millisecond,
+				WSFallbackPoll:      10 * time.Millisecond,
+			})
+			defer adapter.Close()
+
+			ep := testSameHostServerEndpoint(srv.URL, 1)
+			obs, err := adapter.ObserveMediaJob(context.Background(), ep, cap, externalexec.ExternalJobReceipt{RemoteJobID: "prompt-vid-1"}, nil)
+			if err != nil {
+				t.Fatalf("ObserveMediaJob: %v", err)
+			}
+			if obs.State != externalexec.ExternalJobStateCompleted || len(obs.Outputs) != 1 {
+				t.Fatalf("unexpected observation: %+v", obs)
+			}
+
+			var saved []byte
+			sinkCalled := false
+			sink := externalexec.ArtifactSinkFunc(func(_ context.Context, slot, mime string, body io.Reader, _ int64) (externalexec.CollectedArtifact, error) {
+				sinkCalled = true
+				b, err := io.ReadAll(body)
+				saved = b
+				return externalexec.CollectedArtifact{ArtifactID: "art-vid", OutputSlot: slot, MimeType: mime, SizeBytes: int64(len(b))}, err
+			})
+			collected, err := adapter.CollectMediaArtifacts(context.Background(), ep, cap, obs, sink)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected validation error for %s, got collected=%+v", tc.name, collected)
+				}
+				if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
+					t.Fatalf("reason = %v (ok=%v), want AI_OUTPUT_INVALID", reason, ok)
+				}
+				if sinkCalled {
+					t.Fatalf("ArtifactSink must not be called for invalid video payload")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("CollectMediaArtifacts(%s): %v", tc.name, err)
+			}
+			if len(collected) != 1 || collected[0].OutputSlot != "result_video" || collected[0].MimeType != tc.wantMime || !bytes.Equal(saved, tc.payload) {
+				t.Fatalf("unexpected collected video: %+v (saved=%d bytes)", collected, len(saved))
+			}
+		})
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -22,9 +23,11 @@ import (
 )
 
 const (
-	defaultDialTimeout      = 10 * time.Second
-	defaultTLSHandshakeWait = 10 * time.Second
-	maxDownloadRedirects    = 5
+	defaultDialTimeout             = 10 * time.Second
+	defaultTLSHandshakeWait        = 10 * time.Second
+	maxDownloadRedirects           = 5
+	defaultTransportPoolMaxEntries = 16
+	defaultTransportPoolTTL        = 2 * time.Minute
 )
 
 var (
@@ -268,6 +271,10 @@ func NewPinnedClient(ctx context.Context, locality Locality, rawURL string, time
 	return NewPinnedClientWithOptions(ctx, locality, rawURL, timeout, ClientOptions{})
 }
 
+func refuseAPIRedirect(*http.Request, []*http.Request) error {
+	return wrapRedirectPolicyError(errors.New("redirects are not permitted on API control requests"))
+}
+
 // NewPinnedClientWithOptions builds an origin-confined *http.Client with custom options.
 func NewPinnedClientWithOptions(ctx context.Context, locality Locality, rawURL string, timeout time.Duration, opts ClientOptions) (*http.Client, error) {
 	parsed, err := validateExternalURLOffline(locality, rawURL, true, false)
@@ -284,10 +291,163 @@ func NewPinnedClientWithOptions(ctx context.Context, locality Locality, rawURL s
 			origin:    parsed,
 			transport: transport,
 		},
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return wrapRedirectPolicyError(errors.New("redirects are not permitted on API control requests"))
-		},
+		CheckRedirect: refuseAPIRedirect,
 	}, nil
+}
+
+type transportPoolKey struct {
+	locality Locality
+	origin   string
+}
+
+type pooledTransportEntry struct {
+	rt        *originConfinedTransport
+	createdAt time.Time
+	lastUsed  time.Time
+}
+
+// PinnedClientPool caches bounded origin-confined http.RoundTripper instances
+// keyed by (locality, canonical origin) so repeated API requests reuse keep-alive
+// connections without recreating Transports or redoing DNS lookups per call.
+// Every request still enforces CheckOutbound, Host-header matching, origin
+// confinement, and redirect refusal.
+type PinnedClientPool struct {
+	mu         sync.Mutex
+	opts       ClientOptions
+	maxEntries int
+	ttl        time.Duration
+	now        func() time.Time
+	entries    map[transportPoolKey]*pooledTransportEntry
+}
+
+// NewPinnedClientPool constructs a bounded pool of origin-confined API transports.
+func NewPinnedClientPool(opts ClientOptions, maxEntries int, ttl time.Duration, now func() time.Time) *PinnedClientPool {
+	if maxEntries <= 0 {
+		maxEntries = defaultTransportPoolMaxEntries
+	}
+	if ttl <= 0 {
+		ttl = defaultTransportPoolTTL
+	}
+	if now == nil {
+		now = time.Now
+	}
+	return &PinnedClientPool{
+		opts:       opts,
+		maxEntries: maxEntries,
+		ttl:        ttl,
+		now:        now,
+		entries:    make(map[transportPoolKey]*pooledTransportEntry),
+	}
+}
+
+func canonicalOriginKey(parsed *url.URL) string {
+	return strings.ToLower(strings.TrimSpace(parsed.Scheme)) + "://" +
+		net.JoinHostPort(strings.ToLower(strings.TrimSpace(parsed.Hostname())), defaultPortForURL(parsed))
+}
+
+// Client returns an origin-confined *http.Client backed by a pooled RoundTripper
+// for (locality, rawURL). Callers must NOT call CloseIdleConnections per request.
+func (p *PinnedClientPool) Client(ctx context.Context, locality Locality, rawURL string, timeout time.Duration) (*http.Client, error) {
+	parsed, err := validateExternalURLOffline(locality, rawURL, true, false)
+	if err != nil {
+		return nil, err
+	}
+	key := transportPoolKey{
+		locality: locality,
+		origin:   canonicalOriginKey(parsed),
+	}
+	now := p.now()
+
+	var expired *originConfinedTransport
+	p.mu.Lock()
+	if entry, ok := p.entries[key]; ok {
+		if now.Sub(entry.createdAt) < p.ttl {
+			entry.lastUsed = now
+			rt := entry.rt
+			p.mu.Unlock()
+			return &http.Client{
+				Timeout:       timeout,
+				Transport:     rt,
+				CheckRedirect: refuseAPIRedirect,
+			}, nil
+		}
+		expired = entry.rt
+		delete(p.entries, key)
+	}
+	p.mu.Unlock()
+	if expired != nil {
+		expired.CloseIdleConnections()
+	}
+
+	transport, err := NewPinnedTransportWithOptions(ctx, locality, rawURL, p.opts)
+	if err != nil {
+		return nil, err
+	}
+	rt := &originConfinedTransport{
+		origin:    parsed,
+		transport: transport,
+	}
+
+	var toClose []*originConfinedTransport
+	now = p.now()
+	p.mu.Lock()
+	if existing, ok := p.entries[key]; ok && now.Sub(existing.createdAt) < p.ttl {
+		existing.lastUsed = now
+		toClose = append(toClose, rt)
+		rt = existing.rt
+	} else {
+		if existing != nil {
+			toClose = append(toClose, existing.rt)
+			delete(p.entries, key)
+		}
+		for len(p.entries) >= p.maxEntries {
+			var oldestKey transportPoolKey
+			var oldest *pooledTransportEntry
+			for k, candidate := range p.entries {
+				if oldest == nil || candidate.lastUsed.Before(oldest.lastUsed) {
+					oldestKey = k
+					oldest = candidate
+				}
+			}
+			if oldest == nil {
+				break
+			}
+			toClose = append(toClose, oldest.rt)
+			delete(p.entries, oldestKey)
+		}
+		p.entries[key] = &pooledTransportEntry{
+			rt:        rt,
+			createdAt: now,
+			lastUsed:  now,
+		}
+	}
+	p.mu.Unlock()
+
+	for _, stale := range toClose {
+		stale.CloseIdleConnections()
+	}
+	return &http.Client{
+		Timeout:       timeout,
+		Transport:     rt,
+		CheckRedirect: refuseAPIRedirect,
+	}, nil
+}
+
+// CloseIdleConnections closes all idle connections held by pooled transports and clears the pool.
+func (p *PinnedClientPool) CloseIdleConnections() {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	transports := make([]*originConfinedTransport, 0, len(p.entries))
+	for k, entry := range p.entries {
+		transports = append(transports, entry.rt)
+		delete(p.entries, k)
+	}
+	p.mu.Unlock()
+	for _, rt := range transports {
+		rt.CloseIdleConnections()
+	}
 }
 
 // @nimi-authority: rule.nimi.runtime.security-core.external-executor-endpoint-policy

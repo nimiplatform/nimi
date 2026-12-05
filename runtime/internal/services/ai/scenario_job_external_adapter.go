@@ -21,6 +21,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
+	"github.com/nimiplatform/nimi/runtime/internal/scheduler"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
@@ -360,6 +361,11 @@ func (s *Service) submitExternalMediaScenarioJob(
 			return nil, err
 		}
 	}
+	if spec := req.GetSpec().GetVideoGenerate(); spec != nil {
+		if err := validateExternalVideoControls(spec, resolved.Target.ComfyWorkflow); err != nil {
+			return nil, err
+		}
+	}
 	supportedFeatures := resolvedSupportedFeatures(resolved)
 	if err := validateExternalRequiredFeatures(intent.RequiredFeatures, supportedFeatures); err != nil {
 		return nil, err
@@ -580,6 +586,157 @@ func validateExternalImageControls(spec *runtimev1.ImageGenerateScenarioSpec, tp
 				return unsupported()
 			}
 		}
+	}
+	return nil
+}
+
+// Only video controls and artifact roles mapped by this target can affect the
+// rendered video; unbound options or unsupported roles fail closed pre-dispatch.
+func validateExternalVideoControls(spec *runtimev1.VideoGenerateScenarioSpec, tpl *externalexec.ComfyWorkflowTemplate) error {
+	fields := make(map[string]bool, len(tpl.InputBindings))
+	hasImageRef := false
+	for _, b := range tpl.InputBindings {
+		fields[b.LogicalField] = true
+		if b.ValueType == externalexec.ComfyValueImageRef {
+			hasImageRef = true
+		}
+	}
+	unsupported := func() error {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+	}
+	invalid := func() error {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+	}
+
+	switch spec.GetMode() {
+	case runtimev1.VideoMode_VIDEO_MODE_UNSPECIFIED,
+		runtimev1.VideoMode_VIDEO_MODE_T2V:
+	case runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME,
+		runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE:
+		if !hasImageRef {
+			return unsupported()
+		}
+	default:
+		return unsupported()
+	}
+
+	if spec.GetNegativePrompt() != "" && !fields["negative_prompt"] {
+		return unsupported()
+	}
+
+	artifactCount := 0
+	for _, item := range spec.GetContent() {
+		if item == nil {
+			continue
+		}
+		if item.GetImageUrl() != nil || item.GetVideoUrl() != nil || item.GetAudioUrl() != nil {
+			return invalid()
+		}
+		switch item.GetType() {
+		case runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_UNSPECIFIED:
+			if item.GetArtifactRef() != nil {
+				if err := validateExternalVideoArtifactContentItem(item, spec.GetMode()); err != nil {
+					return err
+				}
+				artifactCount++
+			} else if strings.TrimSpace(item.GetText()) != "" {
+				if item.GetRole() != runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_UNSPECIFIED &&
+					item.GetRole() != runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT {
+					return unsupported()
+				}
+			}
+		case runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT:
+			if item.GetRole() != runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_UNSPECIFIED &&
+				item.GetRole() != runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT {
+				return unsupported()
+			}
+		case runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF:
+			if item.GetArtifactRef() == nil {
+				return invalid()
+			}
+			if err := validateExternalVideoArtifactContentItem(item, spec.GetMode()); err != nil {
+				return err
+			}
+			artifactCount++
+		case runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_IMAGE_URL,
+			runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_VIDEO_URL,
+			runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_AUDIO_URL:
+			return invalid()
+		default:
+			return unsupported()
+		}
+	}
+	if artifactCount > 1 {
+		return unsupported()
+	}
+	if (spec.GetMode() == runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME ||
+		spec.GetMode() == runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE) && artifactCount == 0 {
+		return invalid()
+	}
+
+	if opts := spec.GetOptions(); opts != nil {
+		if opts.GetRatio() != "" ||
+			opts.CameraFixed != nil ||
+			opts.Watermark != nil ||
+			opts.GenerateAudio != nil ||
+			opts.Draft != nil ||
+			opts.GetServiceTier() != "" ||
+			opts.GetExecutionExpiresAfterSec() != 0 ||
+			opts.ReturnLastFrame != nil {
+			return unsupported()
+		}
+		if opts.Seed != nil && !fields["seed"] {
+			return unsupported()
+		}
+		if opts.Frames != nil {
+			if opts.GetFrames() <= 0 {
+				return invalid()
+			}
+			if !fields["frames"] {
+				return unsupported()
+			}
+		}
+		if opts.Fps != nil {
+			if opts.GetFps() <= 0 {
+				return invalid()
+			}
+			if !fields["fps"] {
+				return unsupported()
+			}
+		}
+		if opts.DurationSec != nil {
+			if opts.GetDurationSec() <= 0 {
+				return invalid()
+			}
+			if !fields["duration_sec"] {
+				return unsupported()
+			}
+		}
+		if opts.GetResolution() != "" {
+			if _, _, validSize := parseWidthHeightSize(opts.GetResolution()); !validSize {
+				return invalid()
+			}
+			if !fields["width"] || !fields["height"] {
+				return unsupported()
+			}
+		}
+	}
+	return nil
+}
+
+func validateExternalVideoArtifactContentItem(item *runtimev1.VideoContentItem, mode runtimev1.VideoMode) error {
+	if mode == runtimev1.VideoMode_VIDEO_MODE_T2V {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+	}
+	if strings.TrimSpace(item.GetArtifactRef().GetArtifactId()) == "" {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+	}
+	switch item.GetRole() {
+	case runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_UNSPECIFIED,
+		runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME,
+		runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE:
+	default:
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
 	return nil
 }
@@ -1128,12 +1285,33 @@ func (s *Service) executeExternalScenarioAsyncJob(ctx context.Context, jobID str
 		return
 	}
 
-	release, err := s.acquireAsyncScenarioJobLease(ctx, job.GetHead().GetAppId(), "scenario_job_external_media")
+	endpointKey := scheduler.ExternalEndpointKey(string(assembly.Capture.Locality), assembly.Capture.ExecutorID)
+	admission, hasAdmission := scheduler.ExecutionAdmissionFromContext(ctx)
+	priority := admission.Priority
+	if !hasAdmission {
+		priority = scheduler.PriorityP1Interactive
+	}
+	release, acquireResult, err := s.scheduler.AcquireForEndpoint(ctx, endpointKey, priority, admission.Preempt)
 	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			err = grpcerr.WrapWithReasonCode(
+				codes.DeadlineExceeded,
+				runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT,
+				err,
+				grpcerr.ReasonOptions{
+					ActionHint: "retry_with_a_longer_timeout",
+					Message:    "runtime scheduler wait exceeded the scenario job deadline",
+				},
+			)
+		} else {
+			err = schedulerAcquireError(err)
+		}
 		s.finishExternalScenarioJobFailure(jobID, err, runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_NOT_DISPATCHED)
 		return
 	}
 	defer release()
+	s.attachQueueWait(ctx, acquireResult)
+	s.logQueueWait("scenario_job_external_media", job.GetHead().GetAppId(), acquireResult)
 
 	registry := s.ExternalExecutorRegistry()
 	if registry == nil {

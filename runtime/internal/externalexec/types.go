@@ -585,35 +585,54 @@ func (t *ComfyWorkflowTemplate) Clone() *ComfyWorkflowTemplate {
 	return cp
 }
 
+// TextToolSpec describes one function tool definition forwarded on external text execution.
+type TextToolSpec struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty"`
+	Parameters  map[string]any `json:"parameters,omitempty"`
+}
+
+// TextToolCall describes one function tool invocation in assistant history or model output.
+type TextToolCall struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	ArgumentsJSON string `json:"arguments_json"`
+}
+
 // TextMessage represents one ordered chat turn captured for external text execution.
 type TextMessage struct {
-	Role    string   `json:"role"`
-	Content string   `json:"content"`
-	Name    string   `json:"name,omitempty"`
-	Images  [][]byte `json:"images,omitempty"`
+	Role       string         `json:"role"`
+	Content    string         `json:"content"`
+	Name       string         `json:"name,omitempty"`
+	ToolCallID string         `json:"tool_call_id,omitempty"`
+	ToolCalls  []TextToolCall `json:"tool_calls,omitempty"`
+	Images     [][]byte       `json:"images,omitempty"`
 }
 
 // TextCapture freezes all validated inputs for one synchronous or streaming text execution.
 type TextCapture struct {
-	ModelName        string        `json:"model_name"`
-	ModelDigest      string        `json:"model_digest,omitempty"`
-	SystemPrompt     string        `json:"system_prompt,omitempty"`
-	Messages         []TextMessage `json:"messages"`
-	Temperature      *float64      `json:"temperature,omitempty"`
-	TopP             *float64      `json:"top_p,omitempty"`
-	TopK             *int32        `json:"top_k,omitempty"`
-	MaxTokens        *int32        `json:"max_tokens,omitempty"`
-	PresencePenalty  *float64      `json:"presence_penalty,omitempty"`
-	FrequencyPenalty *float64      `json:"frequency_penalty,omitempty"`
-	Stop             []string      `json:"stop,omitempty"`
-	Seed             *int64        `json:"seed,omitempty"`
-	ResponseFormat   string        `json:"response_format,omitempty"`
-	JSONSchema       string        `json:"json_schema,omitempty"`
+	ModelName        string         `json:"model_name"`
+	ModelDigest      string         `json:"model_digest,omitempty"`
+	SystemPrompt     string         `json:"system_prompt,omitempty"`
+	Messages         []TextMessage  `json:"messages"`
+	Tools            []TextToolSpec `json:"tools,omitempty"`
+	ToolChoice       string         `json:"tool_choice,omitempty"`
+	Temperature      *float64       `json:"temperature,omitempty"`
+	TopP             *float64       `json:"top_p,omitempty"`
+	TopK             *int32         `json:"top_k,omitempty"`
+	MaxTokens        *int32         `json:"max_tokens,omitempty"`
+	PresencePenalty  *float64       `json:"presence_penalty,omitempty"`
+	FrequencyPenalty *float64       `json:"frequency_penalty,omitempty"`
+	Stop             []string       `json:"stop,omitempty"`
+	Seed             *int64         `json:"seed,omitempty"`
+	ResponseFormat   string         `json:"response_format,omitempty"`
+	JSONSchema       string         `json:"json_schema,omitempty"`
 }
 
-// TextDelta carries one incremental text chunk emitted by ExecuteTextStream.
+// TextDelta carries one incremental text or tool-call chunk emitted by ExecuteTextStream.
 type TextDelta struct {
 	Text            string
+	ToolCall        *TextToolCall
 	PrivateActivity bool
 }
 
@@ -623,6 +642,7 @@ type TextDeltaFunc func(delta TextDelta) error
 // TextOutcome carries the validated terminal output of synchronous or streaming text execution.
 type TextOutcome struct {
 	Text          string
+	ToolCalls     []TextToolCall
 	FinishReason  runtimev1.FinishReason
 	RawDoneReason string
 	Usage         *runtimev1.UsageStats

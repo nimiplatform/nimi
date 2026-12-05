@@ -8,6 +8,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
+	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimeidentity"
 	"github.com/nimiplatform/nimi/runtime/internal/services/cognitionmemory"
@@ -69,6 +70,7 @@ type publicChatExecutionBinding struct {
 	ModelID             string
 	RoutePolicy         runtimev1.RoutePolicy
 	ConnectorID         string
+	ExternalLocality    externalexec.Locality
 	TargetRef           *runtimeidentity.Target
 	ExecutionIntent     executionintent.Intent                 `json:"-"`
 	LocalExecution      *localexecution.SelectedLocalExecution `json:"-"`

@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -38,8 +39,13 @@ const (
 	// unbounded remote payloads.
 	DefaultMaxArtifactBytes int64 = 256 * 1024 * 1024
 
+	// DefaultMaxVideoArtifactBytes caps a single downloaded ComfyUI video artifact
+	// (matching services/ai maxExternalMediaOutputArtifactBytes = 512 MiB).
+	DefaultMaxVideoArtifactBytes int64 = 512 * 1024 * 1024
+
 	maxWorkflowJSONBytes = 4 * 1024 * 1024
 	imageMagicSniffBytes = 16
+	videoMagicSniffBytes = 64
 	maxErrorBodyBytes    = 16 * 1024
 )
 
@@ -64,6 +70,10 @@ var (
 	// ErrInvalidImageArtifact reports that downloaded bytes were empty or did not
 	// match supported PNG, JPEG, WebP, or GIF image magic bytes.
 	ErrInvalidImageArtifact = errors.New("comfyui: downloaded artifact is not a valid image")
+
+	// ErrInvalidVideoArtifact reports that downloaded bytes were empty or did not
+	// match supported MP4, QuickTime, WebM/Matroska, or animated GIF/WebP video magic bytes.
+	ErrInvalidVideoArtifact = errors.New("comfyui: downloaded artifact is not a valid video")
 )
 
 // SubmissionError carries structured submission failure metadata so services/ai
@@ -988,6 +998,244 @@ func ValidateAndStreamImageArtifact(
 	return artifact, nil
 }
 
+// SniffVideoMagic detects MP4 (ftyp), QuickTime (ftyp qt  ), WebM/Matroska (EBML),
+// animated GIF (GIF87a/GIF89a), or animated WebP (RIFF....WEBPVP8X with ANIM flag
+// or ANIM chunk) magic bytes from a sniff buffer (up to 64 bytes).
+func SniffVideoMagic(header []byte) (string, error) {
+	if len(header) == 0 {
+		return "", fmt.Errorf("%w: empty payload", ErrInvalidVideoArtifact)
+	}
+	// ISO Base Media File Format (MP4 / QuickTime): <4-byte size> "ftyp" <4-byte brand>
+	if len(header) >= 12 && bytes.Equal(header[4:8], []byte("ftyp")) {
+		boxSize := binary.BigEndian.Uint32(header[:4])
+		if boxSize == 0 || boxSize == 1 || boxSize >= 12 {
+			brand := string(header[8:12])
+			if isPrintableASCII4(header[8:12]) {
+				switch brand {
+				case "qt  ":
+					return "video/quicktime", nil
+				case "avif", "heic", "heix", "hevc", "hevx", "mif1", "msf1":
+					return "", fmt.Errorf("%w: still-image ISOBMFF brand %q is not video", ErrInvalidVideoArtifact, brand)
+				default:
+					return "video/mp4", nil
+				}
+			}
+		}
+	}
+	// EBML container (WebM / Matroska): 1A 45 DF A3
+	if len(header) >= 4 && bytes.Equal(header[:4], []byte{0x1A, 0x45, 0xDF, 0xA3}) {
+		lower := bytes.ToLower(header)
+		if bytes.Contains(lower, []byte("matroska")) {
+			return "video/x-matroska", nil
+		}
+		return "video/webm", nil
+	}
+	// Animated GIF: GIF87a or GIF89a
+	if len(header) >= 6 && (bytes.Equal(header[:6], []byte("GIF87a")) || bytes.Equal(header[:6], []byte("GIF89a"))) {
+		return "image/gif", nil
+	}
+	// Animated WebP: RIFF....WEBPVP8X (flags bit 0x02 = Animation) or ANIM chunk
+	if len(header) >= 12 && bytes.Equal(header[:4], []byte("RIFF")) && bytes.Equal(header[8:12], []byte("WEBP")) {
+		if (len(header) >= 21 && bytes.Equal(header[12:16], []byte("VP8X")) && (header[20]&0x02) != 0) ||
+			bytes.Contains(header[12:], []byte("ANIM")) {
+			return "image/webp", nil
+		}
+		return "", fmt.Errorf("%w: non-animated WebP image is not valid video output", ErrInvalidVideoArtifact)
+	}
+	return "", fmt.Errorf("%w: unrecognized video header magic bytes", ErrInvalidVideoArtifact)
+}
+
+func isPrintableASCII4(b []byte) bool {
+	if len(b) != 4 {
+		return false
+	}
+	for _, c := range b {
+		if c < 0x20 || c > 0x7E {
+			return false
+		}
+	}
+	return true
+}
+
+func effectiveMaxArtifactBytes(configured int64, capabilityContract string) int64 {
+	if configured > 0 {
+		return configured
+	}
+	if strings.TrimSpace(capabilityContract) == aicapabilities.VideoGenerate {
+		return DefaultMaxVideoArtifactBytes
+	}
+	return DefaultMaxArtifactBytes
+}
+
+// ValidateAndStreamMediaArtifact validates and streams a downloaded ComfyUI
+// media artifact according to capabilityContract. image.generate delegates to
+// ValidateAndStreamImageArtifact; video.generate validates video/animated media
+// magic (MP4, QuickTime, WebM/MKV, animated GIF, animated WebP), optional
+// expectedMimeType, non-empty size, Content-Length consistency, and maxBytes
+// (defaulting to DefaultMaxVideoArtifactBytes = 512 MiB).
+func ValidateAndStreamMediaArtifact(
+	ctx context.Context,
+	capabilityContract string,
+	body io.Reader,
+	sizeHint int64,
+	outputSlot string,
+	expectedMimeType string,
+	maxBytes int64,
+	sink externalexec.ArtifactSink,
+) (externalexec.CollectedArtifact, error) {
+	if strings.TrimSpace(capabilityContract) != aicapabilities.VideoGenerate {
+		return ValidateAndStreamImageArtifact(ctx, body, sizeHint, outputSlot, expectedMimeType, maxBytes, sink)
+	}
+	if body == nil {
+		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
+			codes.Internal,
+			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
+			ErrInvalidVideoArtifact,
+			grpcerr.ReasonOptions{Message: "downloaded video stream is nil"},
+		)
+	}
+	if sink == nil {
+		return externalexec.CollectedArtifact{}, grpcerr.WithReasonCodeOptions(
+			codes.Internal,
+			runtimev1.ReasonCode_AI_PROVIDER_INTERNAL,
+			grpcerr.ReasonOptions{Message: "artifact sink is required"},
+		)
+	}
+	if maxBytes <= 0 {
+		maxBytes = DefaultMaxVideoArtifactBytes
+	}
+	if sizeHint > maxBytes {
+		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
+			codes.ResourceExhausted,
+			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
+			ErrArtifactTooLarge,
+			grpcerr.ReasonOptions{Message: "downloaded video artifact exceeds maximum allowed byte budget"},
+		)
+	}
+
+	headerBuf := make([]byte, videoMagicSniffBytes)
+	n, readErr := io.ReadFull(body, headerBuf)
+	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
+		_, _, _, wrapped := sanitizeTransportError(readErr, "downloaded video artifact header read")
+		return externalexec.CollectedArtifact{}, wrapped
+	}
+	header := headerBuf[:n]
+	if len(header) == 0 {
+		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
+			codes.Internal,
+			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
+			ErrInvalidVideoArtifact,
+			grpcerr.ReasonOptions{Message: "downloaded video artifact is empty"},
+		)
+	}
+	if int64(len(header)) > maxBytes {
+		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
+			codes.ResourceExhausted,
+			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
+			ErrArtifactTooLarge,
+			grpcerr.ReasonOptions{Message: "downloaded video artifact exceeds maximum allowed byte budget"},
+		)
+	}
+
+	detectedMime, err := SniffVideoMagic(header)
+	if err != nil {
+		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
+			codes.Internal,
+			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
+			err,
+			grpcerr.ReasonOptions{Message: "downloaded output failed video format validation"},
+		)
+	}
+
+	expectedTrimmed := strings.ToLower(strings.TrimSpace(expectedMimeType))
+	if expectedTrimmed != "" && expectedTrimmed != detectedMime {
+		wildcardMatch := (expectedTrimmed == "video/*" && strings.HasPrefix(detectedMime, "video/")) ||
+			(expectedTrimmed == "image/*" && strings.HasPrefix(detectedMime, "image/"))
+		if !wildcardMatch {
+			return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
+				codes.Internal,
+				runtimev1.ReasonCode_AI_OUTPUT_INVALID,
+				fmt.Errorf("%w: expected %q, got %q", ErrInvalidVideoArtifact, expectedTrimmed, detectedMime),
+				grpcerr.ReasonOptions{Message: "downloaded output MIME type does not match expected video output"},
+			)
+		}
+	}
+
+	var combined io.Reader
+	if errors.Is(readErr, io.EOF) || errors.Is(readErr, io.ErrUnexpectedEOF) {
+		combined = bytes.NewReader(header)
+	} else {
+		combined = io.MultiReader(bytes.NewReader(header), body)
+	}
+
+	budgeted := &budgetedReader{
+		src:      combined,
+		maxBytes: maxBytes,
+	}
+
+	reader, writer := io.Pipe()
+	verified := make(chan error, 1)
+	go func() {
+		_, copyErr := io.Copy(writer, budgeted)
+		if copyErr == nil && sizeHint >= 0 && budgeted.readBytes != sizeHint {
+			copyErr = io.ErrUnexpectedEOF
+		}
+		if copyErr != nil && !errors.Is(copyErr, ErrArtifactTooLarge) && !errors.Is(copyErr, io.ErrClosedPipe) {
+			copyErr = grpcerr.WrapWithReasonCode(
+				codes.DataLoss,
+				runtimev1.ReasonCode_AI_OUTPUT_INVALID,
+				fmt.Errorf("%w: %v", ErrInvalidVideoArtifact, copyErr),
+				grpcerr.ReasonOptions{Message: "invalid or truncated Comfy video"},
+			)
+		}
+		_ = writer.CloseWithError(copyErr)
+		verified <- copyErr
+	}()
+
+	artifact, putErr := sink.PutStream(ctx, outputSlot, detectedMime, reader, sizeHint)
+	_ = reader.CloseWithError(putErr)
+	if verifyErr := <-verified; verifyErr != nil && (putErr == nil || errors.Is(verifyErr, ErrInvalidVideoArtifact) || errors.Is(verifyErr, ErrArtifactTooLarge)) {
+		putErr = verifyErr
+	}
+	if putErr != nil {
+		if errors.Is(putErr, ErrArtifactTooLarge) || budgeted.exceeded {
+			return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
+				codes.ResourceExhausted,
+				runtimev1.ReasonCode_AI_OUTPUT_INVALID,
+				ErrArtifactTooLarge,
+				grpcerr.ReasonOptions{Message: "downloaded video artifact exceeded maximum allowed byte budget"},
+			)
+		}
+		return externalexec.CollectedArtifact{}, putErr
+	}
+	if budgeted.exceeded {
+		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
+			codes.ResourceExhausted,
+			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
+			ErrArtifactTooLarge,
+			grpcerr.ReasonOptions{Message: "downloaded video artifact exceeded maximum allowed byte budget"},
+		)
+	}
+	if budgeted.readBytes <= 0 && artifact.SizeBytes <= 0 {
+		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
+			codes.Internal,
+			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
+			ErrInvalidVideoArtifact,
+			grpcerr.ReasonOptions{Message: "collected video artifact is empty"},
+		)
+	}
+	if artifact.MimeType == "" {
+		artifact.MimeType = detectedMime
+	}
+	if artifact.OutputSlot == "" {
+		artifact.OutputSlot = outputSlot
+	}
+	if artifact.SizeBytes <= 0 {
+		artifact.SizeBytes = budgeted.readBytes
+	}
+	return artifact, nil
+}
+
 // VerifyRequiredOutputsCollected verifies that collected artifacts satisfy every
 // required output binding slot with at least one non-empty artifact.
 func VerifyRequiredOutputsCollected(
@@ -998,7 +1246,7 @@ func VerifyRequiredOutputsCollected(
 		return grpcerr.WithReasonCodeOptions(
 			codes.Internal,
 			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			grpcerr.ReasonOptions{Message: "external ComfyUI job produced no image artifacts"},
+			grpcerr.ReasonOptions{Message: "external ComfyUI job produced no media artifacts"},
 		)
 	}
 	required := RequiredOutputBindings(outputBindings)

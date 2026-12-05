@@ -193,6 +193,9 @@ func (s *Service) ResolveAgentEndpointKey(localAgentRef string) string {
 	if err != nil {
 		return "default"
 	}
+	if binding.RoutePolicy == runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL {
+		return scheduler.ExternalEndpointKey(string(binding.ExternalLocality), binding.BindingAlias)
+	}
 	modelID := strings.TrimSpace(binding.ModelID)
 	if modelID == "" {
 		return "default"

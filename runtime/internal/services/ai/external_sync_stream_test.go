@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
@@ -442,5 +443,141 @@ func TestExternalTextEmbedAndDigestSpaceID(t *testing.T) {
 	}
 	if resp3.GetOutput().GetTextEmbed().GetSpaceId() != space2 {
 		t.Fatalf("expected identical space_id for same digest: %q vs %q", resp3.GetOutput().GetTextEmbed().GetSpaceId(), space2)
+	}
+}
+
+func TestExternalTextAndEmbedPhysicalEndpointBucketing(t *testing.T) {
+	adapter := &stubExternalTextEmbedAdapter{
+		discovered: []externalexec.DiscoveredTarget{
+			{
+				TargetID:           "qwen3:0.6b",
+				DisplayName:        "qwen3:0.6b",
+				CapabilityContract: aicapabilities.TextGenerate,
+				SupportedFeatures:  []string{"text.generate"},
+				OllamaModel: &externalexec.OllamaTargetMetadata{
+					ModelName:             "qwen3:0.6b",
+					Digest:                "sha256:bucket-text",
+					DeclaredCapabilities:  []string{"completion"},
+					SupportedCapabilities: []string{aicapabilities.TextGenerate},
+				},
+			},
+			{
+				TargetID:           "nomic-embed-text:latest",
+				DisplayName:        "nomic-embed-text:latest",
+				CapabilityContract: aicapabilities.TextEmbed,
+				SupportedFeatures:  []string{"text.embed"},
+				OllamaModel: &externalexec.OllamaTargetMetadata{
+					ModelName:             "nomic-embed-text:latest",
+					Digest:                "sha256:bucket-embed",
+					DeclaredCapabilities:  []string{"embedding"},
+					SupportedCapabilities: []string{aicapabilities.TextEmbed},
+				},
+			},
+		},
+	}
+	svc, extSvc, lanExecID := newExternalSyncTestFixture(t, adapter)
+	sameHostRec, err := extSvc.Store().CreateExecutor(externalexecservice.ExecutorRecord{
+		OwnerAccountID: "acct-ext-1",
+		DisplayName:    "Local Ollama",
+		AdapterKind:    externalexec.AdapterOllama,
+		Locality:       externalexec.LocalitySameHost,
+		BaseURL:        "http://127.0.0.1:11434",
+		AuthKind:       externalexec.AuthNone,
+	}, "", 64)
+	if err != nil {
+		t.Fatalf("CreateExecutor same_host: %v", err)
+	}
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	adapter.syncFn = func(ctx context.Context, ep externalexec.ResolvedEndpoint, cap *externalexec.TextCapture) (externalexec.TextOutcome, error) {
+		if ep.Locality == externalexec.LocalitySameHost {
+			select {
+			case <-entered:
+			default:
+				close(entered)
+			}
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return externalexec.TextOutcome{}, ctx.Err()
+			}
+		}
+		return externalexec.TextOutcome{
+			Text:          "ok-" + string(ep.Locality),
+			FinishReason:  runtimev1.FinishReason_FINISH_REASON_STOP,
+			ModelResolved: cap.ModelName,
+		}, nil
+	}
+
+	baseCtx := scenarioJobUserContext("app.ext", "acct-ext-1")
+	sameHostTextCtx := executionintent.WithIntent(baseCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.TextGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: sameHostRec.ExecutorID,
+		ExternalTargetRef:   "qwen3:0.6b",
+	})
+	sameHostEmbedCtx := executionintent.WithIntent(baseCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.TextEmbed,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: sameHostRec.ExecutorID,
+		ExternalTargetRef:   "nomic-embed-text:latest",
+	})
+	lanTextCtx := executionintent.WithIntent(baseCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.TextGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: lanExecID,
+		ExternalTargetRef:   "qwen3:0.6b",
+	})
+
+	textReq := &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ext", SubjectUserId: "acct-ext-1"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{Role: "user", Content: "hold slot"}},
+			},
+		}},
+	}
+	embedReq := &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ext", SubjectUserId: "acct-ext-1"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextEmbed{
+			TextEmbed: &runtimev1.TextEmbedScenarioSpec{Inputs: []string{"hello"}},
+		}},
+	}
+
+	firstDone := make(chan error, 1)
+	go func() {
+		_, err := svc.ExecuteScenario(sameHostTextCtx, textReq)
+		firstDone <- err
+	}()
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first same_host text call did not start")
+	}
+
+	// Same-host embed shares external:same_host (cap=1) and must wait until timeout while text holds the slot.
+	shortEmbedCtx, cancelShort := context.WithTimeout(sameHostEmbedCtx, 80*time.Millisecond)
+	defer cancelShort()
+	if _, err := svc.ExecuteScenario(shortEmbedCtx, embedReq); err == nil {
+		t.Fatal("expected same_host text.embed to block behind same_host text.generate on external:same_host")
+	}
+
+	// LAN executor uses external:lan:<id> and proceeds concurrently while same_host is busy.
+	lanCtx, cancelLan := context.WithTimeout(lanTextCtx, time.Second)
+	defer cancelLan()
+	resp, err := svc.ExecuteScenario(lanCtx, textReq)
+	if err != nil {
+		t.Fatalf("expected LAN executor to proceed concurrently while same_host is busy: %v", err)
+	}
+	if resp.GetOutput().GetTextGenerate().GetText() != "ok-lan" {
+		t.Fatalf("unexpected LAN output: %q", resp.GetOutput().GetTextGenerate().GetText())
+	}
+
+	close(release)
+	if err := <-firstDone; err != nil {
+		t.Fatalf("first same_host text call failed: %v", err)
 	}
 }

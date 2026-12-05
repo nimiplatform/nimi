@@ -457,6 +457,7 @@ func clonePublicChatExecutionBindings(input publicChatExecutionBindings) publicC
 			ModelID:             strings.TrimSpace(binding.ModelID),
 			RoutePolicy:         binding.RoutePolicy,
 			ConnectorID:         strings.TrimSpace(binding.ConnectorID),
+			ExternalLocality:    binding.ExternalLocality,
 			TargetRef:           clonePublicChatTargetRef(binding.TargetRef),
 			ExecutionIntent:     executionintent.Clone(binding.ExecutionIntent),
 			LocalExecution:      localexecution.CloneSelectedLocalExecution(binding.LocalExecution),

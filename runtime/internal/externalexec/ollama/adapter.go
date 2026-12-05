@@ -13,6 +13,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -39,10 +40,10 @@ const (
 // @nimi-authority: rule.nimi.runtime.ai-provider.external-ollama-execution
 // dialectImplementedCapabilities defines the exact Nimi CapabilityContracts
 // currently implemented by this Ollama wire dialect (text.generate via /api/chat
-// and text.embed via /api/embed). Unimplemented Ollama model capabilities (such
-// as tools, vision, thinking, or insert) are intentionally absent so capability
-// projection is strictly the intersection of /api/show declarations and
-// implemented dialect support — never a per-model hardcoded whitelist.
+// and text.embed via /api/embed). Capability features (vision -> input.image)
+// and text behaviors (tools -> TOOL_USE) are projected strictly as the
+// intersection of /api/show declarations and implemented dialect support —
+// never a per-model hardcoded whitelist. Reasoning remains unexposed separately.
 var dialectImplementedCapabilities = map[string]string{
 	"completion": aicapabilities.TextGenerate,
 	"embedding":  aicapabilities.TextEmbed,
@@ -64,6 +65,7 @@ type Options struct {
 // for native Ollama HTTP endpoints.
 type Adapter struct {
 	clientOptions   externalexec.ClientOptions
+	transportPool   *externalexec.PinnedClientPool
 	probeTimeout    time.Duration
 	discoverTimeout time.Duration
 	requestTimeout  time.Duration
@@ -101,11 +103,19 @@ func NewAdapterWithOptions(opts Options) *Adapter {
 	}
 	return &Adapter{
 		clientOptions:   opts.ClientOptions,
+		transportPool:   externalexec.NewPinnedClientPool(opts.ClientOptions, 0, 0, nowFn),
 		probeTimeout:    probeTimeout,
 		discoverTimeout: discoverTimeout,
 		requestTimeout:  requestTimeout,
 		streamTimeout:   opts.StreamTimeout,
 		now:             nowFn,
+	}
+}
+
+// Close releases idle connections held by pooled origin-confined transports.
+func (a *Adapter) Close() {
+	if a != nil && a.transportPool != nil {
+		a.transportPool.CloseIdleConnections()
 	}
 }
 
@@ -147,7 +157,6 @@ func (a *Adapter) CheckEndpoint(ctx context.Context, ep externalexec.ResolvedEnd
 	if err != nil {
 		return makeUnhealthy(err, "ollama endpoint rejected by locality policy")
 	}
-	defer client.CloseIdleConnections()
 
 	statusCode, body, err := a.doRequest(probeCtx, client, ep, http.MethodGet, "/api/version", nil, "application/json", maxMetadataResponseBytes)
 	if err != nil {
@@ -215,7 +224,6 @@ func (a *Adapter) DiscoverTargets(ctx context.Context, ep externalexec.ResolvedE
 	if err != nil {
 		return nil, err
 	}
-	defer client.CloseIdleConnections()
 
 	tags, err := a.fetchTags(discCtx, client, ep)
 	if err != nil {
@@ -533,7 +541,10 @@ func buildDiscoveredTargets(tag ollamaTagModel, show ollamaShowResponse) []exter
 			Warnings:           append([]string(nil), warnings...),
 		}
 		if contract == aicapabilities.TextGenerate {
-			target.TextBehaviors = unavailableOllamaTextBehaviors()
+			if slices.Contains(declaredCaps, "vision") {
+				target.SupportedFeatures = []string{aicapabilities.FeatureInputImage}
+			}
+			target.TextBehaviors = ollamaTextBehaviors(declaredCaps)
 		}
 		targets = append(targets, target)
 	}
@@ -610,28 +621,64 @@ func hasStructuralEmbeddingPooling(modelInfo map[string]any) bool {
 	return false
 }
 
-// unavailableOllamaTextBehaviors explicitly marks tool-use, reasoning, and
-// structured-output text behaviors as unavailable until implemented in the
-// Ollama dialect — ensuring unimplemented capabilities (e.g. `tools`) are never
-// mis-projected to consumer Apps even when a model declares them in /api/show.
-func unavailableOllamaTextBehaviors() []*runtimev1.TextBehaviorCapabilityProjection {
-	kinds := []runtimev1.TextBehaviorKind{
-		runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_TOOL_USE,
-		runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_REASONING,
-		runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_STRUCTURED_OUTPUT,
+// ollamaTextBehaviors projects text behaviors strictly as the intersection of
+// /api/show declared capabilities and implemented Ollama dialect support.
+// TOOL_USE becomes READY when /api/show declares "tools"; REASONING and
+// STRUCTURED_OUTPUT remain explicitly UNAVAILABLE.
+func ollamaTextBehaviors(declaredCaps []string) []*runtimev1.TextBehaviorCapabilityProjection {
+	toolUse := &runtimev1.TextBehaviorCapabilityProjection{
+		Kind:                    runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_TOOL_USE,
+		ImplementationSupported: false,
+		ConfigurationState:      runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE,
+		Reasons: []runtimev1.LocalCapabilityReason{
+			runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_TEXT_BEHAVIOR_UNAVAILABLE,
+		},
 	}
-	out := make([]*runtimev1.TextBehaviorCapabilityProjection, len(kinds))
-	for i, kind := range kinds {
-		out[i] = &runtimev1.TextBehaviorCapabilityProjection{
-			Kind:                    kind,
+	if slices.Contains(declaredCaps, "tools") {
+		makeToolUseProjection := func() *runtimev1.ToolUseCapabilityProjection {
+			return &runtimev1.ToolUseCapabilityProjection{
+				SupportedToolSpecKinds: []runtimev1.ToolSpecKind{
+					runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION,
+				},
+				SupportedToolChoiceModes: []runtimev1.ToolChoiceMode{
+					runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO,
+					runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_NONE,
+				},
+				SupportsSingleCall:            true,
+				SupportsMultipleCalls:         true,
+				SupportsParallelCalls:         true,
+				SupportsSync:                  true,
+				SupportsStream:                true,
+				SupportsToolOnlyResponse:      true,
+				SupportsToolResultRoundTrip:   true,
+				SupportsMixedTextAndToolCalls: true,
+			}
+		}
+		toolUse.ImplementationSupported = true
+		toolUse.ConfigurationState = runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED
+		toolUse.Reasons = nil
+		toolUse.ImplementationToolUse = makeToolUseProjection()
+		toolUse.ConfiguredToolUse = makeToolUseProjection()
+	}
+	return []*runtimev1.TextBehaviorCapabilityProjection{
+		toolUse,
+		{
+			Kind:                    runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_REASONING,
 			ImplementationSupported: false,
 			ConfigurationState:      runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE,
 			Reasons: []runtimev1.LocalCapabilityReason{
 				runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_TEXT_BEHAVIOR_UNAVAILABLE,
 			},
-		}
+		},
+		{
+			Kind:                    runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_STRUCTURED_OUTPUT,
+			ImplementationSupported: false,
+			ConfigurationState:      runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE,
+			Reasons: []runtimev1.LocalCapabilityReason{
+				runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_TEXT_BEHAVIOR_UNAVAILABLE,
+			},
+		},
 	}
-	return out
 }
 
 func extractModelInfoMetrics(modelInfo map[string]any) (contextLength *uint64, embeddingDimensions *uint32) {
@@ -774,6 +821,9 @@ func validateEndpointMeta(ep externalexec.ResolvedEndpoint) error {
 }
 
 func (a *Adapter) newPinnedClient(ctx context.Context, ep externalexec.ResolvedEndpoint, timeout time.Duration) (*http.Client, error) {
+	if a.transportPool != nil {
+		return a.transportPool.Client(ctx, ep.Locality, ep.BaseURL, timeout)
+	}
 	return externalexec.NewPinnedClientWithOptions(ctx, ep.Locality, ep.BaseURL, timeout, a.clientOptions)
 }
 

@@ -90,8 +90,30 @@ func normalizeEndpointKey(endpointKey string) string {
 	return key
 }
 
+// ExternalEndpointKey maps an external executor's locality and ID to its
+// physical scheduler endpoint bucket key. Same-host (and empty/unknown
+// localities, failing closed) share the single-GPU "external:same_host" bucket;
+// independent LAN and Cloud executors get per-executor multi-slot buckets.
+// @nimi-authority: rule.nimi.runtime.agent-participation.shared-execution-admission
+func ExternalEndpointKey(locality, executorID string) string {
+	id := strings.TrimSpace(executorID)
+	switch strings.ToLower(strings.TrimSpace(locality)) {
+	case "lan":
+		if id != "" {
+			return "external:lan:" + id
+		}
+	case "cloud":
+		if id != "" {
+			return "external:cloud:" + id
+		}
+	}
+	return "external:same_host"
+}
+
 func defaultEndpointCapacity(endpointKey string) int {
-	if strings.HasPrefix(endpointKey, "cloud:") {
+	if strings.HasPrefix(endpointKey, "cloud:") ||
+		strings.HasPrefix(endpointKey, "external:cloud:") ||
+		strings.HasPrefix(endpointKey, "external:lan:") {
 		return defaultCloudEndpointConcurrency
 	}
 	return defaultLocalEndpointConcurrency

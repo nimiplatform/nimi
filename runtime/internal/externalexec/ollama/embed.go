@@ -84,7 +84,6 @@ func (a *Adapter) ExecuteEmbed(
 	if err != nil {
 		return externalexec.EmbedOutcome{}, err
 	}
-	defer client.CloseIdleConnections()
 
 	statusCode, body, err := a.doRequest(reqCtx, client, ep, http.MethodPost, "/api/embed", payload, "application/json", maxEmbedResponseBytes)
 	if err != nil {

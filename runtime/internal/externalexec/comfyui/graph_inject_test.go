@@ -454,3 +454,195 @@ func TestImageArtifactValidation_MagicBytesAndByteBudget(t *testing.T) {
 		}
 	})
 }
+
+func makeTestMP4Payload(brand string) []byte {
+	out := make([]byte, 0, 32)
+	// 20-byte ftyp box: size(4) + "ftyp"(4) + major_brand(4) + minor_version(4) + compatible_brand(4)
+	out = append(out, 0x00, 0x00, 0x00, 0x14)
+	out = append(out, []byte("ftyp")...)
+	out = append(out, []byte(brand)...)
+	out = append(out, 0x00, 0x00, 0x02, 0x00)
+	out = append(out, []byte(brand)...)
+	// Minimal moov box payload
+	out = append(out, 0x00, 0x00, 0x00, 0x08)
+	out = append(out, []byte("moov")...)
+	return out
+}
+
+func makeTestWebMPayload(docType string) []byte {
+	// EBML header magic 1A 45 DF A3 + docType marker
+	out := []byte{0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81, 0x01, 0x42, 0x82, byte(len(docType))}
+	out = append(out, []byte(docType)...)
+	out = append(out, 0x18, 0x53, 0x80, 0x67, 0x01, 0x00, 0x00, 0x00)
+	return out
+}
+
+func makeTestAnimatedWebPPayload() []byte {
+	// RIFF....WEBPVP8X (chunk size 10, flags byte 0x02 = animation) + ANIM chunk
+	out := make([]byte, 0, 44)
+	out = append(out, []byte("RIFF")...)
+	out = append(out, 0x24, 0x00, 0x00, 0x00)
+	out = append(out, []byte("WEBP")...)
+	out = append(out, []byte("VP8X")...)
+	out = append(out, 0x0A, 0x00, 0x00, 0x00)
+	out = append(out, 0x02, 0x00, 0x00, 0x00) // flags=0x02 (animation)
+	out = append(out, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00)
+	out = append(out, []byte("ANIM")...)
+	out = append(out, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00)
+	return out
+}
+
+func TestVideoArtifactValidation_SniffMagicAndStream(t *testing.T) {
+	mp4Bytes := makeTestMP4Payload("isom")
+	mp42Bytes := makeTestMP4Payload("mp42")
+	qtBytes := makeTestMP4Payload("qt  ")
+	webmBytes := makeTestWebMPayload("webm")
+	mkvBytes := makeTestWebMPayload("matroska")
+	animWebpBytes := makeTestAnimatedWebPPayload()
+	gifBytes, err := base64.StdEncoding.DecodeString("R0lGODdhAgACAIEAABkySwAAAAAAAAAAACwAAAAAAgACAAAIBgABCAQQEAA7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stillWebpBytes, err := base64.StdEncoding.DecodeString("UklGRjIAAABXRUJQVlA4ICYAAACQAQCdASoCAAIAAUAmJQBOl0AAjNAA/vmo78WxSG5nxC72MKAAAA==")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	validCases := []struct {
+		name         string
+		data         []byte
+		expectedMime string
+		wantMime     string
+	}{
+		{name: "mp4_isom", data: mp4Bytes, expectedMime: "video/mp4", wantMime: "video/mp4"},
+		{name: "mp4_mp42_wildcard", data: mp42Bytes, expectedMime: "video/*", wantMime: "video/mp4"},
+		{name: "quicktime", data: qtBytes, expectedMime: "video/quicktime", wantMime: "video/quicktime"},
+		{name: "webm", data: webmBytes, expectedMime: "video/webm", wantMime: "video/webm"},
+		{name: "matroska", data: mkvBytes, expectedMime: "video/x-matroska", wantMime: "video/x-matroska"},
+		{name: "animated_gif", data: gifBytes, expectedMime: "image/gif", wantMime: "image/gif"},
+		{name: "animated_webp", data: animWebpBytes, expectedMime: "image/webp", wantMime: "image/webp"},
+	}
+
+	for _, tc := range validCases {
+		t.Run("valid_"+tc.name, func(t *testing.T) {
+			sniffed, err := SniffVideoMagic(tc.data)
+			if err != nil || sniffed != tc.wantMime {
+				t.Fatalf("SniffVideoMagic(%s) = (%q, %v), want (%q, nil)", tc.name, sniffed, err, tc.wantMime)
+			}
+			var gotBytes []byte
+			var gotMime string
+			sink := externalexec.ArtifactSinkFunc(func(_ context.Context, slot, mime string, body io.Reader, _ int64) (externalexec.CollectedArtifact, error) {
+				b, err := io.ReadAll(body)
+				if err != nil {
+					return externalexec.CollectedArtifact{}, err
+				}
+				gotBytes = b
+				gotMime = mime
+				return externalexec.CollectedArtifact{
+					ArtifactID: "vid-1",
+					OutputSlot: slot,
+					MimeType:   mime,
+					SizeBytes:  int64(len(b)),
+				}, nil
+			})
+			art, err := ValidateAndStreamMediaArtifact(context.Background(), aicapabilities.VideoGenerate, bytes.NewReader(tc.data), int64(len(tc.data)), "result_video", tc.expectedMime, 4096, sink)
+			if err != nil {
+				t.Fatalf("ValidateAndStreamMediaArtifact(%s): %v", tc.name, err)
+			}
+			if gotMime != tc.wantMime || art.MimeType != tc.wantMime || art.OutputSlot != "result_video" {
+				t.Fatalf("got mime=%q art=%+v, want mime=%q slot=result_video", gotMime, art, tc.wantMime)
+			}
+			if !bytes.Equal(gotBytes, tc.data) {
+				t.Fatalf("streamed video bytes mismatch for %s", tc.name)
+			}
+		})
+	}
+
+	// Non-video / invalid payloads MUST fail BEFORE calling ArtifactSink.
+	invalidPayloads := []struct {
+		name string
+		data []byte
+	}{
+		{name: "empty", data: nil},
+		{name: "html_error", data: []byte("<html>502 Bad Gateway</html>")},
+		{name: "still_png", data: testPNGPayload},
+		{name: "still_jpeg", data: testJPEGPayload},
+		{name: "still_webp", data: stillWebpBytes},
+		{name: "still_avif", data: makeTestMP4Payload("avif")},
+		{name: "still_heic", data: makeTestMP4Payload("heic")},
+	}
+	for _, tc := range invalidPayloads {
+		t.Run("invalid_"+tc.name, func(t *testing.T) {
+			if _, err := SniffVideoMagic(tc.data); !errors.Is(err, ErrInvalidVideoArtifact) {
+				t.Fatalf("SniffVideoMagic(%s) err = %v, want ErrInvalidVideoArtifact", tc.name, err)
+			}
+			sinkCalled := false
+			sink := externalexec.ArtifactSinkFunc(func(context.Context, string, string, io.Reader, int64) (externalexec.CollectedArtifact, error) {
+				sinkCalled = true
+				return externalexec.CollectedArtifact{}, nil
+			})
+			_, err := ValidateAndStreamMediaArtifact(context.Background(), aicapabilities.VideoGenerate, bytes.NewReader(tc.data), int64(len(tc.data)), "result_video", "video/mp4", 4096, sink)
+			if !errors.Is(err, ErrInvalidVideoArtifact) {
+				t.Fatalf("ValidateAndStreamMediaArtifact(%s) err = %v, want ErrInvalidVideoArtifact", tc.name, err)
+			}
+			if sinkCalled {
+				t.Fatalf("ArtifactSink must not be called for invalid video payload %s", tc.name)
+			}
+		})
+	}
+
+	t.Run("mime_mismatch_and_content_length_truncation", func(t *testing.T) {
+		sinkCalled := false
+		sink := externalexec.ArtifactSinkFunc(func(_ context.Context, _, _ string, body io.Reader, _ int64) (externalexec.CollectedArtifact, error) {
+			sinkCalled = true
+			_, err := io.Copy(io.Discard, body)
+			return externalexec.CollectedArtifact{}, err
+		})
+		// Expected video/mp4 but got video/webm -> fail before sink.
+		if _, err := ValidateAndStreamMediaArtifact(context.Background(), aicapabilities.VideoGenerate, bytes.NewReader(webmBytes), int64(len(webmBytes)), "result_video", "video/mp4", 4096, sink); !errors.Is(err, ErrInvalidVideoArtifact) {
+			t.Fatalf("expected ErrInvalidVideoArtifact on mime mismatch, got %v", err)
+		}
+		if sinkCalled {
+			t.Fatal("sink should not be invoked on mime mismatch")
+		}
+		// Content-Length declares more bytes than stream delivers -> truncated error.
+		if _, err := ValidateAndStreamMediaArtifact(context.Background(), aicapabilities.VideoGenerate, bytes.NewReader(mp4Bytes), int64(len(mp4Bytes)+100), "result_video", "video/mp4", 4096, sink); !errors.Is(err, ErrInvalidVideoArtifact) {
+			t.Fatalf("expected ErrInvalidVideoArtifact on Content-Length mismatch, got %v", err)
+		}
+	})
+
+	t.Run("exceeds_video_budget_and_default_cap", func(t *testing.T) {
+		if got := effectiveMaxArtifactBytes(0, aicapabilities.VideoGenerate); got != DefaultMaxVideoArtifactBytes {
+			t.Fatalf("video default cap = %d, want %d (512 MiB)", got, DefaultMaxVideoArtifactBytes)
+		}
+		if got := effectiveMaxArtifactBytes(0, aicapabilities.ImageGenerate); got != DefaultMaxArtifactBytes {
+			t.Fatalf("image default cap = %d, want %d (256 MiB)", got, DefaultMaxArtifactBytes)
+		}
+		oversized := append(append([]byte(nil), mp4Bytes...), bytes.Repeat([]byte{0xBB}, 200)...)
+		sink := externalexec.ArtifactSinkFunc(func(_ context.Context, _, _ string, body io.Reader, _ int64) (externalexec.CollectedArtifact, error) {
+			_, err := io.ReadAll(body)
+			return externalexec.CollectedArtifact{}, err
+		})
+		_, err := ValidateAndStreamMediaArtifact(context.Background(), aicapabilities.VideoGenerate, bytes.NewReader(oversized), -1, "result_video", "video/mp4", 100, sink)
+		if !errors.Is(err, ErrArtifactTooLarge) {
+			t.Fatalf("expected ErrArtifactTooLarge, got %v", err)
+		}
+		if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
+			t.Fatalf("reason = %v (ok=%v), want AI_OUTPUT_INVALID", reason, ok)
+		}
+	})
+
+	t.Run("image_generate_delegates_and_rejects_mp4", func(t *testing.T) {
+		sink := externalexec.ArtifactSinkFunc(func(_ context.Context, slot, mime string, body io.Reader, _ int64) (externalexec.CollectedArtifact, error) {
+			b, err := io.ReadAll(body)
+			return externalexec.CollectedArtifact{ArtifactID: "img-1", OutputSlot: slot, MimeType: mime, SizeBytes: int64(len(b))}, err
+		})
+		art, err := ValidateAndStreamMediaArtifact(context.Background(), aicapabilities.ImageGenerate, bytes.NewReader(testPNGPayload), int64(len(testPNGPayload)), "result_image", "image/png", 4096, sink)
+		if err != nil || art.MimeType != "image/png" {
+			t.Fatalf("image.generate delegation failed: art=%+v err=%v", art, err)
+		}
+		if _, err := ValidateAndStreamMediaArtifact(context.Background(), aicapabilities.ImageGenerate, bytes.NewReader(mp4Bytes), int64(len(mp4Bytes)), "result_image", "image/png", 4096, sink); !errors.Is(err, ErrInvalidImageArtifact) {
+			t.Fatalf("expected image.generate to reject MP4 with ErrInvalidImageArtifact, got %v", err)
+		}
+	})
+}

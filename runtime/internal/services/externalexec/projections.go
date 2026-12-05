@@ -26,6 +26,7 @@ type ResolvedExecution struct {
 	Endpoint   externalexec.ResolvedEndpoint
 	Target     *TargetRecord
 	Discovered *externalexec.DiscoveredTarget
+	FromCache  bool
 }
 
 type discoveryCacheKey struct {
@@ -474,16 +475,12 @@ func (s *Service) ResolveForCapabilityExecution(
 		}, nil
 	}
 
-	// Embedding compatibility is determined by the model served for this call.
-	// Never use the options picker's cached digest for the execution capture.
-	if capabilityContract != aicapabilities.TextEmbed {
-		discovered, _, err := s.discoverTargetsWithEndpoint(ctx, rec, ep, false)
-		if err != nil {
-			return nil, err
-		}
-		if match := findDiscoveredTarget(discovered, targetID, capabilityContract); match != nil {
-			return &ResolvedExecution{Executor: rec, Endpoint: ep, Discovered: match}, nil
-		}
+	discovered, _, fromCache, err := s.discoverTargetsWithEndpoint(ctx, rec, ep, false)
+	if err != nil {
+		return nil, err
+	}
+	if match := findDiscoveredTarget(discovered, targetID, capabilityContract); match != nil {
+		return &ResolvedExecution{Executor: rec, Endpoint: ep, Discovered: match, FromCache: fromCache}, nil
 	}
 	refreshed, refreshErr := s.inspectTargets(ctx, rec.OwnerAccountID, ep, targetID)
 	if refreshErr != nil {
@@ -495,9 +492,23 @@ func (s *Service) ResolveForCapabilityExecution(
 			Executor:   rec,
 			Endpoint:   ep,
 			Discovered: match,
+			FromCache:  false,
 		}, nil
 	}
 	return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_MODEL_NOT_FOUND)
+}
+
+// InvalidateDiscoveryCache drops cached live target discovery entries for
+// executorID so subsequent execution resolution re-inspects live metadata.
+func (s *Service) InvalidateDiscoveryCache(executorID string) {
+	if s == nil {
+		return
+	}
+	trimmed := strings.TrimSpace(executorID)
+	if trimmed == "" {
+		return
+	}
+	s.invalidateDiscoveryCache(trimmed)
 }
 
 // CheckExecutionAccess checks ownership, active status, credential presence, and
@@ -554,7 +565,8 @@ func (s *Service) discoverTargetsForExecutor(
 		BearerToken: token,
 		Generation:  capturedRec.Generation,
 	}
-	return s.discoverTargetsWithEndpoint(ctx, capturedRec, ep, forceRefresh)
+	targets, discoveredAt, _, err := s.discoverTargetsWithEndpoint(ctx, capturedRec, ep, forceRefresh)
+	return targets, discoveredAt, err
 }
 
 func (s *Service) discoverTargetsWithEndpoint(
@@ -562,7 +574,7 @@ func (s *Service) discoverTargetsWithEndpoint(
 	rec ExecutorRecord,
 	ep externalexec.ResolvedEndpoint,
 	forceRefresh bool,
-) ([]externalexec.DiscoveredTarget, time.Time, error) {
+) ([]externalexec.DiscoveredTarget, time.Time, bool, error) {
 	key := discoveryCacheKey{executorID: rec.ExecutorID, generation: rec.Generation}
 	now := s.store.now()
 	if !forceRefresh {
@@ -570,13 +582,13 @@ func (s *Service) discoverTargetsWithEndpoint(
 		entry, ok := s.discoveryCache[key]
 		s.cacheMu.RUnlock()
 		if ok && now.Sub(entry.discoveredAt) < discoveryCacheTTL {
-			return cloneDiscoveredTargets(entry.targets), entry.discoveredAt, nil
+			return cloneDiscoveredTargets(entry.targets), entry.discoveredAt, true, nil
 		}
 	}
 
 	targets, err := s.inspectTargets(ctx, rec.OwnerAccountID, ep, "")
 	if err != nil {
-		return nil, time.Time{}, err
+		return nil, time.Time{}, false, err
 	}
 	discoveredAt := s.store.now()
 	s.cacheMu.Lock()
@@ -588,7 +600,7 @@ func (s *Service) discoverTargetsWithEndpoint(
 		discoveredAt: discoveredAt,
 	}
 	s.cacheMu.Unlock()
-	return cloneDiscoveredTargets(targets), discoveredAt, nil
+	return cloneDiscoveredTargets(targets), discoveredAt, false, nil
 }
 
 // inspectTargets bypasses the picker cache when capturing a specific model.

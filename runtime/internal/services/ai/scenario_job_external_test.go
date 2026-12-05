@@ -1035,3 +1035,715 @@ func TestExternalMediaJobVerifierRegressions(t *testing.T) {
 		t.Fatalf("multi-binding seeds diverged: node3=%d node13=%d resolved=%d", seed3, seed13, *capturedResolvedSeed)
 	}
 }
+
+func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
+	f := newExternalMediaTestFixture(t, externalexec.AdapterComfyUIServer, externalexec.AuthNone)
+	ownerCtx := scenarioJobUserContext("app.studio", "acct-media")
+
+	const videoT2VWorkflowJSON = `{
+  "3": {"class_type": "KSampler", "inputs": {"seed": 42, "steps": 20}},
+  "5": {"class_type": "EmptyMochiLatentVideo", "inputs": {"width": 832, "height": 480, "length": 49}},
+  "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "default video prompt"}},
+  "7": {"class_type": "CLIPTextEncode", "inputs": {"text": "default neg"}},
+  "9": {"class_type": "SaveVideo", "inputs": {"video": ["3", 0], "fps": 16, "duration": 3}}
+}`
+	const videoMinimalWorkflowJSON = `{
+  "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "default video prompt"}},
+  "9": {"class_type": "SaveVideo", "inputs": {"video": ["6", 0]}}
+}`
+	const videoI2VWorkflowJSON = `{
+  "3": {"class_type": "KSampler", "inputs": {"seed": 42}},
+  "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "default i2v prompt"}},
+  "10": {"class_type": "LoadImage", "inputs": {"image": "start.png"}},
+  "9": {"class_type": "SaveVideo", "inputs": {"video": ["3", 0]}}
+}`
+
+	t2vTpl := externalexec.ComfyWorkflowTemplate{
+		APIPromptJSON: videoT2VWorkflowJSON,
+		InputBindings: []externalexec.ComfyInputBinding{
+			{LogicalField: "prompt", NodeID: "6", InputKey: "text", ValueType: externalexec.ComfyValueString, Required: true},
+			{LogicalField: "negative_prompt", NodeID: "7", InputKey: "text", ValueType: externalexec.ComfyValueString},
+			{LogicalField: "width", NodeID: "5", InputKey: "width", ValueType: externalexec.ComfyValueInt64},
+			{LogicalField: "height", NodeID: "5", InputKey: "height", ValueType: externalexec.ComfyValueInt64},
+			{LogicalField: "frames", NodeID: "5", InputKey: "length", ValueType: externalexec.ComfyValueInt64},
+			{LogicalField: "fps", NodeID: "9", InputKey: "fps", ValueType: externalexec.ComfyValueInt64},
+			{LogicalField: "duration_sec", NodeID: "9", InputKey: "duration", ValueType: externalexec.ComfyValueInt64},
+			{LogicalField: "seed", NodeID: "3", InputKey: "seed", ValueType: externalexec.ComfyValueInt64, RandomizeWhenOmitted: true},
+		},
+		OutputBindings: []externalexec.ComfyOutputBinding{
+			{OutputSlot: "result_video", NodeID: "9", OutputKey: "videos", ExpectedMimeType: "video/mp4", Required: true},
+		},
+	}
+	t2vValidated, err := externalexec.ValidateComfyWorkflowTemplate(aicapabilities.VideoGenerate, nil, t2vTpl)
+	if err != nil {
+		t.Fatalf("ValidateComfyWorkflowTemplate t2v: %v", err)
+	}
+	t2vTarget, err := f.extStore.SaveTarget(externalexecservice.TargetRecord{
+		OwnerAccountID:     "acct-media",
+		ExecutorID:         f.execID,
+		DisplayName:        "Wan T2V",
+		CapabilityContract: aicapabilities.VideoGenerate,
+		SupportedFeatures:  t2vValidated.SupportedFeatures,
+		ContentSHA256:      t2vValidated.ContentSHA256,
+		ComfyWorkflow:      &t2vValidated.Template,
+	})
+	if err != nil {
+		t.Fatalf("SaveTarget t2v: %v", err)
+	}
+
+	minTpl := externalexec.ComfyWorkflowTemplate{
+		APIPromptJSON: videoMinimalWorkflowJSON,
+		InputBindings: []externalexec.ComfyInputBinding{
+			{LogicalField: "prompt", NodeID: "6", InputKey: "text", ValueType: externalexec.ComfyValueString, Required: true},
+		},
+		OutputBindings: []externalexec.ComfyOutputBinding{
+			{OutputSlot: "result_video", NodeID: "9", OutputKey: "videos", ExpectedMimeType: "video/mp4", Required: true},
+		},
+	}
+	minValidated, err := externalexec.ValidateComfyWorkflowTemplate(aicapabilities.VideoGenerate, nil, minTpl)
+	if err != nil {
+		t.Fatalf("ValidateComfyWorkflowTemplate min: %v", err)
+	}
+	minTarget, err := f.extStore.SaveTarget(externalexecservice.TargetRecord{
+		OwnerAccountID:     "acct-media",
+		ExecutorID:         f.execID,
+		DisplayName:        "Minimal T2V",
+		CapabilityContract: aicapabilities.VideoGenerate,
+		SupportedFeatures:  minValidated.SupportedFeatures,
+		ContentSHA256:      minValidated.ContentSHA256,
+		ComfyWorkflow:      &minValidated.Template,
+	})
+	if err != nil {
+		t.Fatalf("SaveTarget min: %v", err)
+	}
+
+	i2vTpl := externalexec.ComfyWorkflowTemplate{
+		APIPromptJSON: videoI2VWorkflowJSON,
+		InputBindings: []externalexec.ComfyInputBinding{
+			{LogicalField: "prompt", NodeID: "6", InputKey: "text", ValueType: externalexec.ComfyValueString, Required: true},
+			{LogicalField: "reference_image", NodeID: "10", InputKey: "image", ValueType: externalexec.ComfyValueImageRef, Required: true},
+		},
+		OutputBindings: []externalexec.ComfyOutputBinding{
+			{OutputSlot: "result_video", NodeID: "9", OutputKey: "videos", ExpectedMimeType: "video/mp4", Required: true},
+		},
+	}
+	i2vValidated, err := externalexec.ValidateComfyWorkflowTemplate(aicapabilities.VideoGenerate, []string{"input.image"}, i2vTpl)
+	if err != nil {
+		t.Fatalf("ValidateComfyWorkflowTemplate i2v: %v", err)
+	}
+	i2vTarget, err := f.extStore.SaveTarget(externalexecservice.TargetRecord{
+		OwnerAccountID:     "acct-media",
+		ExecutorID:         f.execID,
+		DisplayName:        "Wan I2V",
+		CapabilityContract: aicapabilities.VideoGenerate,
+		SupportedFeatures:  i2vValidated.SupportedFeatures,
+		ContentSHA256:      i2vValidated.ContentSHA256,
+		ComfyWorkflow:      &i2vValidated.Template,
+	})
+	if err != nil {
+		t.Fatalf("SaveTarget i2v: %v", err)
+	}
+
+	t2vCtx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.VideoGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: f.execID,
+		ExternalTargetRef:   t2vTarget.TargetID,
+	})
+	minCtx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.VideoGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: f.execID,
+		ExternalTargetRef:   minTarget.TargetID,
+	})
+	i2vCtx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.VideoGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: f.execID,
+		ExternalTargetRef:   i2vTarget.TargetID,
+	})
+
+	ownedImgID := "art-owned-video-ref"
+	ownedAudioID := "art-owned-audio-ref"
+	_ = f.svc.runtimeArtifacts.Put(ownedImgID, runtimeartifact.ArtifactRecord{
+		MimeType: "image/png",
+		Bytes:    []byte("\x89PNG\r\n\x1a\nfirst-frame"),
+		Owner:    &runtimeartifact.ArtifactOwner{AppID: "app.studio", SubjectUserID: "acct-media"},
+	})
+	_ = f.svc.runtimeArtifacts.Put(ownedAudioID, runtimeartifact.ArtifactRecord{
+		MimeType: "audio/mpeg",
+		Bytes:    []byte("ID3fake-mp3"),
+		Owner:    &runtimeartifact.ArtifactOwner{AppID: "app.studio", SubjectUserID: "acct-media"},
+	})
+
+	i32 := func(v int32) *int32 { return &v }
+	i64 := func(v int64) *int64 { return &v }
+	boolPtr := func(v bool) *bool { return &v }
+	promptItem := func(text string) *runtimev1.VideoContentItem {
+		return &runtimev1.VideoContentItem{
+			Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT,
+			Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT,
+			Text: text,
+		}
+	}
+
+	// Fail-closed pre-dispatch rejection matrix (adapter.submitCalls MUST stay 0).
+	rejectCases := []struct {
+		name       string
+		ctx        context.Context
+		spec       *runtimev1.VideoGenerateScenarioSpec
+		wantReason runtimev1.ReasonCode
+	}{
+		{
+			name: "unbound_frames",
+			ctx:  minCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
+				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
+				Options: &runtimev1.VideoGenerationOptions{Frames: i32(33)},
+			},
+			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		},
+		{
+			name: "unbound_fps",
+			ctx:  minCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
+				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
+				Options: &runtimev1.VideoGenerationOptions{Fps: i32(24)},
+			},
+			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		},
+		{
+			name: "unbound_duration_sec",
+			ctx:  minCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
+				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
+				Options: &runtimev1.VideoGenerationOptions{DurationSec: i32(5)},
+			},
+			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		},
+		{
+			name: "unbound_seed",
+			ctx:  minCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
+				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
+				Options: &runtimev1.VideoGenerationOptions{Seed: i64(7)},
+			},
+			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		},
+		{
+			name: "unbound_resolution",
+			ctx:  minCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
+				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
+				Options: &runtimev1.VideoGenerationOptions{Resolution: "1280x720"},
+			},
+			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		},
+		{
+			name: "unbound_negative_prompt",
+			ctx:  minCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode:           runtimev1.VideoMode_VIDEO_MODE_T2V,
+				Content:        []*runtimev1.VideoContentItem{promptItem("ocean")},
+				NegativePrompt: "blurry",
+				Options:        &runtimev1.VideoGenerationOptions{},
+			},
+			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		},
+		{
+			name: "unsupported_ratio",
+			ctx:  t2vCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
+				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
+				Options: &runtimev1.VideoGenerationOptions{Ratio: "16:9"},
+			},
+			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		},
+		{
+			name: "unsupported_generate_audio",
+			ctx:  t2vCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
+				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
+				Options: &runtimev1.VideoGenerationOptions{GenerateAudio: boolPtr(true)},
+			},
+			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		},
+		{
+			name: "unsupported_watermark",
+			ctx:  t2vCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
+				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
+				Options: &runtimev1.VideoGenerationOptions{Watermark: boolPtr(false)},
+			},
+			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		},
+		{
+			name: "unsupported_camera_fixed",
+			ctx:  t2vCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
+				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
+				Options: &runtimev1.VideoGenerationOptions{CameraFixed: boolPtr(true)},
+			},
+			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		},
+		{
+			name: "unsupported_return_last_frame",
+			ctx:  t2vCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
+				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
+				Options: &runtimev1.VideoGenerationOptions{ReturnLastFrame: boolPtr(true)},
+			},
+			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		},
+		{
+			name: "unsupported_mode_i2v_first_last",
+			ctx:  i2vCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_LAST,
+				Content: []*runtimev1.VideoContentItem{
+					promptItem("ocean"),
+					{
+						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
+						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME,
+						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedImgID},
+					},
+					{
+						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
+						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_LAST_FRAME,
+						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedImgID},
+					},
+				},
+				Options: &runtimev1.VideoGenerationOptions{},
+			},
+			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		},
+		{
+			name: "i2v_mode_on_t2v_only_target",
+			ctx:  t2vCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME,
+				Content: []*runtimev1.VideoContentItem{
+					promptItem("ocean"),
+					{
+						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
+						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME,
+						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedImgID},
+					},
+				},
+				Options: &runtimev1.VideoGenerationOptions{},
+			},
+			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		},
+		{
+			name: "unsupported_role_reference_video",
+			ctx:  i2vCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE,
+				Content: []*runtimev1.VideoContentItem{
+					promptItem("ocean"),
+					{
+						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
+						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_VIDEO,
+						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedImgID},
+					},
+				},
+				Options: &runtimev1.VideoGenerationOptions{},
+			},
+			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		},
+		{
+			name: "unsupported_role_reference_audio",
+			ctx:  i2vCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE,
+				Content: []*runtimev1.VideoContentItem{
+					promptItem("ocean"),
+					{
+						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
+						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_AUDIO,
+						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedAudioID},
+					},
+				},
+				Options: &runtimev1.VideoGenerationOptions{},
+			},
+			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		},
+		{
+			name: "multiple_artifacts_unsupported",
+			ctx:  i2vCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE,
+				Content: []*runtimev1.VideoContentItem{
+					promptItem("ocean"),
+					{
+						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
+						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE,
+						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedImgID},
+					},
+					{
+						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
+						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE,
+						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedImgID},
+					},
+				},
+				Options: &runtimev1.VideoGenerationOptions{},
+			},
+			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		},
+		{
+			name: "raw_image_url_rejected",
+			ctx:  i2vCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME,
+				Content: []*runtimev1.VideoContentItem{
+					promptItem("ocean"),
+					{
+						Type:     runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_IMAGE_URL,
+						Role:     runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME,
+						ImageUrl: &runtimev1.VideoContentImageURL{Url: "https://example.com/frame.png"},
+					},
+				},
+				Options: &runtimev1.VideoGenerationOptions{},
+			},
+			wantReason: runtimev1.ReasonCode_AI_INPUT_INVALID,
+		},
+		{
+			name: "non_image_artifact_mime_rejected",
+			ctx:  i2vCtx,
+			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME,
+				Content: []*runtimev1.VideoContentItem{
+					promptItem("ocean"),
+					{
+						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
+						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME,
+						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedAudioID},
+					},
+				},
+				Options: &runtimev1.VideoGenerationOptions{},
+			},
+			wantReason: runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH,
+		},
+	}
+
+	for _, tc := range rejectCases {
+		t.Run("reject_"+tc.name, func(t *testing.T) {
+			_, err := f.svc.SubmitScenarioJob(tc.ctx, &runtimev1.SubmitScenarioJobRequest{
+				Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+				ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
+				Spec:         &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: tc.spec}},
+			})
+			if err == nil {
+				t.Fatalf("expected %s to fail closed", tc.name)
+			}
+			if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != tc.wantReason {
+				t.Fatalf("%s reason = %v (ok=%v), want %v (err=%v)", tc.name, reason, ok, tc.wantReason, err)
+			}
+		})
+	}
+	if f.adapter.submitCalls.Load() != 0 {
+		t.Fatalf("adapter should never be invoked for rejected video requests, got %d calls", f.adapter.submitCalls.Load())
+	}
+
+	// Positive T2V execution (frames + fps + resolution + explicit seed=0) and collects video/mp4.
+	var capturedT2VPrompt string
+	f.adapter.submitFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+		capturedT2VPrompt = cap.FrozenAPIPromptJSON
+		_ = cap.OnDispatchPossible()
+		r := externalexec.ExternalJobReceipt{RemoteJobID: "prompt-vid-t2v", SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED}
+		_ = cap.OnReceiptAccepted(r)
+		return r, nil
+	}
+	f.adapter.observeFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.MediaJobCapture, _ externalexec.ExternalJobReceipt, _ externalexec.ProgressFunc) (externalexec.ExternalJobObservation, error) {
+		return externalexec.ExternalJobObservation{
+			State: externalexec.ExternalJobStateCompleted,
+			Outputs: []externalexec.ExternalOutputLocator{
+				{OutputSlot: "result_video", NodeID: "9", OutputKey: "videos", Filename: "clip.mp4", ExpectedMimeType: "video/mp4"},
+			},
+		}, nil
+	}
+	f.adapter.collectFn = func(ctx context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.MediaJobCapture, _ externalexec.ExternalJobObservation, sink externalexec.ArtifactSink) ([]externalexec.CollectedArtifact, error) {
+		payload := []byte("\x00\x00\x00\x14ftypisom\x00\x00\x02\x00isom\x00\x00\x00\x08moov")
+		art, err := sink.PutStream(ctx, "result_video", "video/mp4", bytes.NewReader(payload), int64(len(payload)))
+		if err != nil {
+			return nil, err
+		}
+		return []externalexec.CollectedArtifact{art}, nil
+	}
+
+	subT2V, err := f.svc.SubmitScenarioJob(t2vCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{
+			VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
+				Prompt:         "alpine train crossing bridge",
+				NegativePrompt: "flicker",
+				Mode:           runtimev1.VideoMode_VIDEO_MODE_T2V,
+				Content:        []*runtimev1.VideoContentItem{promptItem("alpine train crossing bridge")},
+				Options: &runtimev1.VideoGenerationOptions{
+					Resolution: "1280x720",
+					Frames:     i32(81),
+					Fps:        i32(24),
+					Seed:       i64(0),
+				},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob(video t2v): %v", err)
+	}
+	t2vDone := waitForScenarioJobStatus(t, f.svc, ownerCtx, subT2V.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
+	if len(t2vDone.GetJob().GetArtifacts()) != 1 || t2vDone.GetJob().GetArtifacts()[0].GetMimeType() != "video/mp4" {
+		t.Fatalf("unexpected T2V video artifacts: %+v", t2vDone.GetJob().GetArtifacts())
+	}
+	dec := json.NewDecoder(strings.NewReader(capturedT2VPrompt))
+	dec.UseNumber()
+	var t2vGraph map[string]map[string]any
+	if err := dec.Decode(&t2vGraph); err != nil {
+		t.Fatalf("decode t2v frozen prompt: %v", err)
+	}
+	node5 := t2vGraph["5"]["inputs"].(map[string]any)
+	node9 := t2vGraph["9"]["inputs"].(map[string]any)
+	node3 := t2vGraph["3"]["inputs"].(map[string]any)
+	if node5["width"].(json.Number).String() != "1280" ||
+		node5["height"].(json.Number).String() != "720" ||
+		node5["length"].(json.Number).String() != "81" ||
+		node9["fps"].(json.Number).String() != "24" ||
+		node3["seed"].(json.Number).String() != "0" {
+		t.Fatalf("unexpected frozen T2V bindings: node5=%v node9=%v node3=%v", node5, node9, node3)
+	}
+
+	// Positive T2V execution with duration_sec (mutually exclusive with frames per r075).
+	subDur, err := f.svc.SubmitScenarioJob(t2vCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{
+			VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
+				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
+				Content: []*runtimev1.VideoContentItem{promptItem("sunset over lake")},
+				Options: &runtimev1.VideoGenerationOptions{DurationSec: i32(4)},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob(video duration_sec): %v", err)
+	}
+	waitForScenarioJobStatus(t, f.svc, ownerCtx, subDur.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
+	decDur := json.NewDecoder(strings.NewReader(capturedT2VPrompt))
+	decDur.UseNumber()
+	var durGraph map[string]map[string]any
+	if err := decDur.Decode(&durGraph); err != nil {
+		t.Fatalf("decode duration frozen prompt: %v", err)
+	}
+	if durGraph["9"]["inputs"].(map[string]any)["duration"].(json.Number).String() != "4" {
+		t.Fatalf("duration_sec not frozen into node 9: %v", durGraph["9"]["inputs"])
+	}
+
+	// Positive I2V execution with owned image ArtifactRef.
+	var i2vUploaded []byte
+	f.adapter.submitFn = func(ctx context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+		rc, _, _, openErr := cap.OpenInputArtifact(ctx, ownedImgID)
+		if openErr != nil {
+			return externalexec.ExternalJobReceipt{}, openErr
+		}
+		i2vUploaded, _ = io.ReadAll(rc)
+		_ = rc.Close()
+		_ = cap.OnDispatchPossible()
+		r := externalexec.ExternalJobReceipt{RemoteJobID: "prompt-vid-i2v", SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED}
+		_ = cap.OnReceiptAccepted(r)
+		return r, nil
+	}
+	subI2V, err := f.svc.SubmitScenarioJob(i2vCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{
+			VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
+				Prompt: "camera pans gently",
+				Mode:   runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME,
+				Content: []*runtimev1.VideoContentItem{
+					promptItem("camera pans gently"),
+					{
+						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
+						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME,
+						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedImgID},
+					},
+				},
+				Options: &runtimev1.VideoGenerationOptions{},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob(video i2v): %v", err)
+	}
+	waitForScenarioJobStatus(t, f.svc, ownerCtx, subI2V.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
+	if !bytes.Equal(i2vUploaded, []byte("\x89PNG\r\n\x1a\nfirst-frame")) {
+		t.Fatalf("I2V uploaded bytes = %q, want exact first-frame artifact", string(i2vUploaded))
+	}
+}
+
+func TestExternalMediaJobPhysicalSchedulerBucketing(t *testing.T) {
+	t.Run("same_host_comfyui_serializes_cap_1", func(t *testing.T) {
+		f := newExternalMediaTestFixture(t, externalexec.AdapterComfyUIServer, externalexec.AuthNone)
+		ownerCtx := scenarioJobUserContext("app.studio", "acct-media")
+		ctx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+			CapabilityContract:  aicapabilities.ImageGenerate,
+			Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+			ExternalExecutorRef: f.execID,
+			ExternalTargetRef:   f.targetBasicID,
+		})
+
+		var inFlight, maxInFlight atomic.Int32
+		firstEntered := make(chan struct{})
+		releaseFirst := make(chan struct{})
+		var firstOnce sync.Once
+
+		f.adapter.submitFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+			cur := inFlight.Add(1)
+			for {
+				prev := maxInFlight.Load()
+				if cur <= prev || maxInFlight.CompareAndSwap(prev, cur) {
+					break
+				}
+			}
+			firstOnce.Do(func() {
+				close(firstEntered)
+				<-releaseFirst
+			})
+			_ = cap.OnDispatchPossible()
+			r := externalexec.ExternalJobReceipt{RemoteJobID: "remote-" + cap.JobID, SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED}
+			_ = cap.OnReceiptAccepted(r)
+			return r, nil
+		}
+		f.adapter.observeFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.MediaJobCapture, _ externalexec.ExternalJobReceipt, _ externalexec.ProgressFunc) (externalexec.ExternalJobObservation, error) {
+			defer inFlight.Add(-1)
+			return externalexec.ExternalJobObservation{
+				State: externalexec.ExternalJobStateCompleted,
+				Outputs: []externalexec.ExternalOutputLocator{
+					{OutputSlot: "primary_image", NodeID: "9", OutputKey: "images", Filename: "out.png"},
+				},
+			}, nil
+		}
+
+		sub1, err := f.svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
+			Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+			ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+			Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+				ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "same-host 1"},
+			}},
+		})
+		if err != nil {
+			t.Fatalf("SubmitScenarioJob(1): %v", err)
+		}
+		<-firstEntered
+
+		sub2, err := f.svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
+			Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+			ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+			Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+				ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "same-host 2"},
+			}},
+		})
+		if err != nil {
+			t.Fatalf("SubmitScenarioJob(2): %v", err)
+		}
+		time.Sleep(60 * time.Millisecond)
+		if got := maxInFlight.Load(); got != 1 {
+			t.Fatalf("same_host ComfyUI max in-flight = %d, want 1 (must serialize on external:same_host)", got)
+		}
+		close(releaseFirst)
+
+		waitForScenarioJobStatus(t, f.svc, ownerCtx, sub1.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
+		waitForScenarioJobStatus(t, f.svc, ownerCtx, sub2.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
+		if got := maxInFlight.Load(); got != 1 {
+			t.Fatalf("same_host ComfyUI final max in-flight = %d, want 1", got)
+		}
+	})
+
+	t.Run("cloud_comfyui_runs_concurrently", func(t *testing.T) {
+		f := newExternalMediaTestFixture(t, externalexec.AdapterComfyAPIV2, externalexec.AuthBearerToken)
+		ownerCtx := scenarioJobUserContext("app.studio", "acct-media")
+		ctx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+			CapabilityContract:  aicapabilities.ImageGenerate,
+			Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+			ExternalExecutorRef: f.execID,
+			ExternalTargetRef:   f.targetBasicID,
+		})
+
+		var inFlight, maxInFlight atomic.Int32
+		bothEntered := make(chan struct{})
+		releaseAll := make(chan struct{})
+		var enteredOnce sync.Once
+
+		f.adapter.submitFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+			cur := inFlight.Add(1)
+			for {
+				prev := maxInFlight.Load()
+				if cur <= prev || maxInFlight.CompareAndSwap(prev, cur) {
+					break
+				}
+			}
+			if cur >= 2 {
+				enteredOnce.Do(func() { close(bothEntered) })
+			}
+			<-releaseAll
+			_ = cap.OnDispatchPossible()
+			r := externalexec.ExternalJobReceipt{RemoteJobID: "remote-" + cap.JobID, SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED}
+			_ = cap.OnReceiptAccepted(r)
+			return r, nil
+		}
+		f.adapter.observeFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.MediaJobCapture, _ externalexec.ExternalJobReceipt, _ externalexec.ProgressFunc) (externalexec.ExternalJobObservation, error) {
+			defer inFlight.Add(-1)
+			return externalexec.ExternalJobObservation{
+				State: externalexec.ExternalJobStateCompleted,
+				Outputs: []externalexec.ExternalOutputLocator{
+					{OutputSlot: "primary_image", NodeID: "9", OutputKey: "images", Filename: "out.png"},
+				},
+			}, nil
+		}
+
+		sub1, err := f.svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
+			Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+			ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+			Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+				ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "cloud 1"},
+			}},
+		})
+		if err != nil {
+			t.Fatalf("SubmitScenarioJob(cloud 1): %v", err)
+		}
+		sub2, err := f.svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
+			Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+			ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+			Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+				ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "cloud 2"},
+			}},
+		})
+		if err != nil {
+			t.Fatalf("SubmitScenarioJob(cloud 2): %v", err)
+		}
+
+		select {
+		case <-bothEntered:
+		case <-time.After(2 * time.Second):
+			close(releaseAll)
+			t.Fatalf("timed out waiting for two cloud ComfyUI jobs to run concurrently (maxInFlight=%d)", maxInFlight.Load())
+		}
+		close(releaseAll)
+
+		waitForScenarioJobStatus(t, f.svc, ownerCtx, sub1.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
+		waitForScenarioJobStatus(t, f.svc, ownerCtx, sub2.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
+		if got := maxInFlight.Load(); got < 2 {
+			t.Fatalf("cloud ComfyUI max in-flight = %d, want >= 2", got)
+		}
+	})
+}

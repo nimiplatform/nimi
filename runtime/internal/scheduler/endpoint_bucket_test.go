@@ -209,3 +209,93 @@ func TestEndpointBucketSingleSlotQueuedP2HasPreemptInstalledAtomically(t *testin
 	<-p2Started
 	<-p2Done
 }
+
+func TestExternalEndpointKeyAndDefaultCapacities(t *testing.T) {
+	cases := []struct {
+		locality   string
+		executorID string
+		wantKey    string
+		wantCap    int
+	}{
+		{"same_host", "exec-ollama-1", "external:same_host", 1},
+		{"", "exec-ollama-1", "external:same_host", 1},
+		{"unknown", "exec-ollama-1", "external:same_host", 1},
+		{"lan", "", "external:same_host", 1},
+		{"cloud", "", "external:same_host", 1},
+		{"lan", "exec-lan-1", "external:lan:exec-lan-1", defaultCloudEndpointConcurrency},
+		{"cloud", "exec-cloud-1", "external:cloud:exec-cloud-1", defaultCloudEndpointConcurrency},
+	}
+	sched := New(Config{GlobalConcurrency: 16, PerAppConcurrency: 8})
+	for _, tc := range cases {
+		got := ExternalEndpointKey(tc.locality, tc.executorID)
+		if got != tc.wantKey {
+			t.Fatalf("ExternalEndpointKey(%q, %q) = %q, want %q", tc.locality, tc.executorID, got, tc.wantKey)
+		}
+		snap := sched.EndpointSnapshot(got)
+		if snap.Cap != tc.wantCap {
+			t.Fatalf("EndpointSnapshot(%q).Cap = %d, want %d", got, snap.Cap, tc.wantCap)
+		}
+	}
+
+	// Same-host Ollama and ComfyUI share the single cap=1 bucket; P0 cooperatively preempts P2.
+	sameHostKey := ExternalEndpointKey("same_host", "exec-ollama-local")
+	if sameHostKey != ExternalEndpointKey("same_host", "exec-comfy-local") {
+		t.Fatal("same_host executors must share external:same_host bucket")
+	}
+	preempted := make(chan struct{})
+	relP2, _, err := sched.AcquireForEndpoint(context.Background(), sameHostKey, PriorityP2Background, func() {
+		close(preempted)
+	})
+	if err != nil {
+		t.Fatalf("acquire same_host P2: %v", err)
+	}
+	go func() {
+		<-preempted
+		relP2()
+	}()
+	p0Ctx, cancelP0 := context.WithTimeout(context.Background(), time.Second)
+	defer cancelP0()
+	relP0, _, err := sched.AcquireForEndpoint(p0Ctx, sameHostKey, PriorityP0Foreground, nil)
+	if err != nil {
+		t.Fatalf("same_host P0 must preempt P2: %v", err)
+	}
+	defer relP0()
+
+	// LAN and Cloud executors run concurrently while same_host is occupied, and reserve 1 P0 slot.
+	lanKey := ExternalEndpointKey("lan", "exec-lan-1")
+	cloudKey := ExternalEndpointKey("cloud", "exec-cloud-1")
+	var releases []func()
+	defer func() {
+		for _, r := range releases {
+			r()
+		}
+	}()
+	for i := 0; i < defaultCloudEndpointConcurrency-1; i++ {
+		rel, _, err := sched.AcquireForEndpoint(context.Background(), lanKey, PriorityP1Interactive, nil)
+		if err != nil {
+			t.Fatalf("lan P1 slot %d blocked: %v", i, err)
+		}
+		releases = append(releases, rel)
+	}
+	blockedCtx, cancelBlocked := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancelBlocked()
+	if rel, _, err := sched.AcquireForEndpoint(blockedCtx, lanKey, PriorityP1Interactive, nil); err == nil {
+		rel()
+		t.Fatal("expected lan P1 to wait for reserved P0 slot")
+	}
+	lanP0Ctx, cancelLanP0 := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancelLanP0()
+	relLanP0, _, err := sched.AcquireForEndpoint(lanP0Ctx, lanKey, PriorityP0Foreground, nil)
+	if err != nil {
+		t.Fatalf("lan P0 must acquire reserved slot: %v", err)
+	}
+	releases = append(releases, relLanP0)
+
+	cloudCtx, cancelCloud := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancelCloud()
+	relCloud, _, err := sched.AcquireForEndpoint(cloudCtx, cloudKey, PriorityP1Interactive, nil)
+	if err != nil {
+		t.Fatalf("cloud executor must not be blocked by same_host or lan: %v", err)
+	}
+	releases = append(releases, relCloud)
+}

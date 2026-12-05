@@ -2,6 +2,7 @@ package ollama
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -247,6 +248,12 @@ func TestDiscoverTargets_CapabilityIntersectionAndNoWhitelist(t *testing.T) {
 						"digest": "sha256:deadbeef"
 					},
 					{
+						"name": "plain-chat:1b",
+						"model": "plain-chat:1b",
+						"size": 500000,
+						"digest": "sha256:plain1111"
+					},
+					{
 						"name": "empty-caps:v1",
 						"model": "empty-caps:v1",
 						"size": 500000,
@@ -295,6 +302,11 @@ func TestDiscoverTargets_CapabilityIntersectionAndNoWhitelist(t *testing.T) {
 				_, _ = w.Write([]byte(`{
 					"capabilities": ["insert", "vision"]
 				}`))
+			case "plain-chat:1b":
+				_, _ = w.Write([]byte(`{
+					"capabilities": ["completion"],
+					"model_info": {"llama.context_length": 4096}
+				}`))
 			case "empty-caps:v1":
 				_, _ = w.Write([]byte(`{
 					"capabilities": []
@@ -318,19 +330,20 @@ func TestDiscoverTargets_CapabilityIntersectionAndNoWhitelist(t *testing.T) {
 		t.Fatalf("DiscoverTargets: %v", err)
 	}
 	// Expected targets:
-	// 1. brandnew-unseen-model-2099:14b -> text.generate ONLY (tools/vision/thinking NOT exposed!)
-	// 2. dual-capable:v2 -> text.embed + text.generate
+	// 1. brandnew-unseen-model-2099:14b -> text.generate (with input.image + TOOL_USE; thinking NOT exposed)
+	// 2. dual-capable:v2 -> text.embed + text.generate (TOOL_USE, no vision)
 	// 3. nomic-embed-text:latest -> text.embed ONLY
+	// 4. plain-chat:1b -> text.generate ONLY (no vision, no tools)
 	// insert-only:v1 and empty-caps:v1 -> 0 targets!
-	if len(targets) != 4 {
-		t.Fatalf("got %d targets, want 4: %+v", len(targets), targets)
+	if len(targets) != 5 {
+		t.Fatalf("got %d targets, want 5: %+v", len(targets), targets)
 	}
-	if seenAuthCount.Load() != 6 {
-		t.Fatalf("expected 6 authenticated HTTP calls (1 tags + 5 show), got %d", seenAuthCount.Load())
+	if seenAuthCount.Load() != 7 {
+		t.Fatalf("expected 7 authenticated HTTP calls (1 tags + 6 show), got %d", seenAuthCount.Load())
 	}
 
 	selected, err := adapter.DiscoverTargets(context.Background(), ep, "nomic-embed-text:latest")
-	if err != nil || len(selected) != 1 || selected[0].TargetID != "nomic-embed-text:latest" || seenAuthCount.Load() != 8 {
+	if err != nil || len(selected) != 1 || selected[0].TargetID != "nomic-embed-text:latest" || seenAuthCount.Load() != 9 {
 		t.Fatalf("selected-model capture must inspect only the requested model: %+v, %d calls, %v", selected, seenAuthCount.Load(), err)
 	}
 	byKey := make(map[string]externalexec.DiscoveredTarget, len(targets))
@@ -346,8 +359,8 @@ func TestDiscoverTargets_CapabilityIntersectionAndNoWhitelist(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing newly pulled brandnew-unseen-model-2099:14b text.generate target")
 	}
-	if len(chatTgt.SupportedFeatures) != 0 {
-		t.Fatalf("unimplemented vision/input.image must NOT be exposed in SupportedFeatures, got %v", chatTgt.SupportedFeatures)
+	if !slices.Equal(chatTgt.SupportedFeatures, []string{aicapabilities.FeatureInputImage}) {
+		t.Fatalf("vision model SupportedFeatures = %v, want [%s]", chatTgt.SupportedFeatures, aicapabilities.FeatureInputImage)
 	}
 	if chatTgt.ContentSHA256 != chatDigest || chatTgt.OllamaModel.Digest != chatDigest {
 		t.Fatalf("digest mismatch: sha=%q meta=%q", chatTgt.ContentSHA256, chatTgt.OllamaModel.Digest)
@@ -366,13 +379,32 @@ func TestDiscoverTargets_CapabilityIntersectionAndNoWhitelist(t *testing.T) {
 	if chatTgt.OllamaModel.EmbeddingDimensions != nil {
 		t.Fatalf("text.generate target should not set EmbeddingDimensions, got %v", *chatTgt.OllamaModel.EmbeddingDimensions)
 	}
-	// Verify all TextBehaviors (especially TOOL_USE) are explicitly unavailable.
+	// Verify TOOL_USE is CONFIGURED when /api/show declares "tools", while REASONING & STRUCTURED_OUTPUT remain UNAVAILABLE.
 	if len(chatTgt.TextBehaviors) != 3 {
 		t.Fatalf("expected 3 TextBehaviors on text.generate target, got %d", len(chatTgt.TextBehaviors))
 	}
 	for _, tb := range chatTgt.TextBehaviors {
+		if tb.GetKind() == runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_TOOL_USE {
+			if !tb.GetImplementationSupported() || tb.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED {
+				t.Fatalf("tools-capable model must project TOOL_USE as CONFIGURED, got %+v", tb)
+			}
+			continue
+		}
 		if tb.GetImplementationSupported() || tb.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE {
 			t.Fatalf("unimplemented text behavior %v must remain UNAVAILABLE, got %+v", tb.GetKind(), tb)
+		}
+	}
+
+	plainTgt, ok := byKey["plain-chat:1b|"+aicapabilities.TextGenerate]
+	if !ok {
+		t.Fatalf("missing plain-chat:1b text.generate target")
+	}
+	if len(plainTgt.SupportedFeatures) != 0 {
+		t.Fatalf("non-vision model must not expose input.image, got %v", plainTgt.SupportedFeatures)
+	}
+	for _, tb := range plainTgt.TextBehaviors {
+		if tb.GetImplementationSupported() || tb.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE {
+			t.Fatalf("non-tools model must keep %v UNAVAILABLE, got %+v", tb.GetKind(), tb)
 		}
 	}
 
@@ -676,22 +708,27 @@ func TestExecuteTextSync_MultiTurnOptionsUsageAndErrors(t *testing.T) {
 			}
 		}
 
-		// Unsupported role ("tool") must fail pre-dispatch.
-		if _, err := adapter.ExecuteTextSync(context.Background(), ep, &externalexec.TextCapture{
-			ModelName: "qwen3:8b",
-			Messages:  []externalexec.TextMessage{{Role: "tool", Content: "{}"}},
-		}); err == nil {
-			t.Fatalf("expected error for unsupported tool role")
-		} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
-			t.Fatalf("reason = %v, want AI_INPUT_INVALID", reason)
+		// Unsupported role ("developer") and tool role without tool name must fail pre-dispatch.
+		for _, badMsg := range []externalexec.TextMessage{
+			{Role: "developer", Content: "hi"},
+			{Role: "tool", Content: "{}"},
+		} {
+			if _, err := adapter.ExecuteTextSync(context.Background(), ep, &externalexec.TextCapture{
+				ModelName: "qwen3:8b",
+				Messages:  []externalexec.TextMessage{badMsg},
+			}); err == nil {
+				t.Fatalf("expected error for invalid message %+v", badMsg)
+			} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
+				t.Fatalf("reason = %v, want AI_INPUT_INVALID", reason)
+			}
 		}
 
-		// Image input must fail pre-dispatch since vision is not exposed/implemented.
+		// Image input on non-user role must fail pre-dispatch.
 		if _, err := adapter.ExecuteTextSync(context.Background(), ep, &externalexec.TextCapture{
 			ModelName: "qwen3:8b",
-			Messages:  []externalexec.TextMessage{{Role: "user", Content: "describe", Images: [][]byte{{0x89, 'P', 'N', 'G'}}}},
+			Messages:  []externalexec.TextMessage{{Role: "assistant", Content: "describe", Images: [][]byte{{0x89, 'P', 'N', 'G'}}}},
 		}); err == nil {
-			t.Fatalf("expected error for unimplemented vision image input")
+			t.Fatalf("expected error for non-user vision image input")
 		} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
 			t.Fatalf("reason = %v, want AI_INPUT_INVALID", reason)
 		}
@@ -1515,6 +1552,265 @@ func TestLocalityLAN_WithPinnedClientOptions(t *testing.T) {
 				})
 				assertNoIPLeak("ExecuteEmbed", err)
 			})
+		}
+	})
+}
+
+func TestExecuteText_VisionToolsAndPooledConnectionReuse(t *testing.T) {
+	t.Run("vision user images base64 encoded on /api/chat", func(t *testing.T) {
+		rawPNG := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3, 4}
+		var capturedReq map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(body, &capturedReq)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"model":"llava:latest","message":{"role":"assistant","content":"looks like a test png"},"done":true,"done_reason":"stop"}`))
+		}))
+		defer srv.Close()
+
+		adapter := NewAdapter()
+		defer adapter.Close()
+		out, err := adapter.ExecuteTextSync(context.Background(), testEndpoint(srv.URL), &externalexec.TextCapture{
+			ModelName: "llava:latest",
+			Messages: []externalexec.TextMessage{
+				{Role: "user", Content: "describe", Images: [][]byte{rawPNG}},
+			},
+		})
+		if err != nil {
+			t.Fatalf("ExecuteTextSync(vision): %v", err)
+		}
+		if out.Text != "looks like a test png" {
+			t.Fatalf("Text = %q", out.Text)
+		}
+		msgs := capturedReq["messages"].([]any)
+		imgs := msgs[0].(map[string]any)["images"].([]any)
+		if len(imgs) != 1 || imgs[0] != base64.StdEncoding.EncodeToString(rawPNG) {
+			t.Fatalf("unexpected encoded images: %+v", imgs)
+		}
+	})
+
+	t.Run("tools sync, stream, fallback IDs, tool_choice modes, and tool result round-trip", func(t *testing.T) {
+		var capturedReqs []map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			var req map[string]any
+			_ = json.Unmarshal(body, &req)
+			capturedReqs = append(capturedReqs, req)
+
+			stream, _ := req["stream"].(bool)
+			msgs, _ := req["messages"].([]any)
+			hasToolResult := false
+			for _, m := range msgs {
+				if m.(map[string]any)["role"] == "tool" {
+					hasToolResult = true
+				}
+			}
+			if !stream {
+				w.Header().Set("Content-Type", "application/json")
+				if hasToolResult {
+					_, _ = w.Write([]byte(`{"model":"qwen3:8b","message":{"role":"assistant","content":"It is 22C in Tokyo."},"done":true,"done_reason":"stop"}`))
+					return
+				}
+				if _, hasTools := req["tools"]; !hasTools {
+					_, _ = w.Write([]byte(`{"model":"qwen3:8b","message":{"role":"assistant","content":"no tools offered"},"done":true,"done_reason":"stop"}`))
+					return
+				}
+				// Deliberately omit id and use done_reason="stop" as real Ollama often does!
+				_, _ = w.Write([]byte(`{
+					"model": "qwen3:8b",
+					"message": {
+						"role": "assistant",
+						"content": "",
+						"tool_calls": [
+							{"function": {"name": "get_weather", "arguments": {"city": "Tokyo"}}}
+						]
+					},
+					"done": true,
+					"done_reason": "stop"
+				}`))
+				return
+			}
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			flusher, _ := w.(http.Flusher)
+			frames := []string{
+				`{"model":"qwen3:8b","message":{"role":"assistant","content":"Checking "},"done":false}`,
+				`{"model":"qwen3:8b","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"get_weather","arguments":{"city":"Osaka"}}}]},"done":false}`,
+				`{"model":"qwen3:8b","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","prompt_eval_count":15,"eval_count":8}`,
+			}
+			for _, f := range frames {
+				_, _ = fmt.Fprintln(w, f)
+				if flusher != nil {
+					flusher.Flush()
+				}
+			}
+		}))
+		defer srv.Close()
+
+		adapter := NewAdapter()
+		defer adapter.Close()
+		ep := testEndpoint(srv.URL)
+		tools := []externalexec.TextToolSpec{{
+			Name:        "get_weather",
+			Description: "Lookup city weather",
+			Parameters: map[string]any{
+				"type":       "object",
+				"properties": map[string]any{"city": map[string]any{"type": "string"}},
+			},
+		}}
+
+		// Forced tool_choice must fail closed with AI_MEDIA_OPTION_UNSUPPORTED.
+		for _, forced := range []string{"required", "tool"} {
+			_, err := adapter.ExecuteTextSync(context.Background(), ep, &externalexec.TextCapture{
+				ModelName:  "qwen3:8b",
+				Messages:   []externalexec.TextMessage{{Role: "user", Content: "weather?"}},
+				Tools:      tools,
+				ToolChoice: forced,
+			})
+			if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
+				t.Fatalf("tool_choice=%s reason=%v, want AI_MEDIA_OPTION_UNSUPPORTED", forced, reason)
+			}
+		}
+
+		// tool_choice="none" omits tools on /api/chat.
+		noneOut, err := adapter.ExecuteTextSync(context.Background(), ep, &externalexec.TextCapture{
+			ModelName:  "qwen3:8b",
+			Messages:   []externalexec.TextMessage{{Role: "user", Content: "weather?"}},
+			Tools:      tools,
+			ToolChoice: "none",
+		})
+		if err != nil || noneOut.Text != "no tools offered" {
+			t.Fatalf("tool_choice=none out=%+v err=%v", noneOut, err)
+		}
+		if _, hasTools := capturedReqs[len(capturedReqs)-1]["tools"]; hasTools {
+			t.Fatal("tool_choice=none must omit tools from /api/chat payload")
+		}
+
+		// Sync tool call with fallback ID + promoted FINISH_REASON_TOOL_CALL.
+		callOut, err := adapter.ExecuteTextSync(context.Background(), ep, &externalexec.TextCapture{
+			ModelName:  "qwen3:8b",
+			Messages:   []externalexec.TextMessage{{Role: "user", Content: "Tokyo weather?"}},
+			Tools:      tools,
+			ToolChoice: "auto",
+		})
+		if err != nil {
+			t.Fatalf("ExecuteTextSync(tools): %v", err)
+		}
+		if callOut.FinishReason != runtimev1.FinishReason_FINISH_REASON_TOOL_CALL {
+			t.Fatalf("FinishReason = %v, want FINISH_REASON_TOOL_CALL", callOut.FinishReason)
+		}
+		if len(callOut.ToolCalls) != 1 || callOut.ToolCalls[0].ID != "ollama_call_0" ||
+			callOut.ToolCalls[0].Name != "get_weather" || callOut.ToolCalls[0].ArgumentsJSON != `{"city":"Tokyo"}` {
+			t.Fatalf("unexpected sync ToolCalls: %+v", callOut.ToolCalls)
+		}
+
+		// Round-trip assistant tool_call + role="tool" result.
+		rtOut, err := adapter.ExecuteTextSync(context.Background(), ep, &externalexec.TextCapture{
+			ModelName: "qwen3:8b",
+			Tools:     tools,
+			Messages: []externalexec.TextMessage{
+				{Role: "user", Content: "Tokyo weather?"},
+				{Role: "assistant", ToolCalls: callOut.ToolCalls},
+				{Role: "tool", Name: "get_weather", ToolCallID: callOut.ToolCalls[0].ID, Content: `{"temp_c":22}`},
+			},
+		})
+		if err != nil || rtOut.Text != "It is 22C in Tokyo." {
+			t.Fatalf("round-trip out=%+v err=%v", rtOut, err)
+		}
+		lastMsgs := capturedReqs[len(capturedReqs)-1]["messages"].([]any)
+		assistantWire := lastMsgs[1].(map[string]any)
+		toolWire := lastMsgs[2].(map[string]any)
+		if len(assistantWire["tool_calls"].([]any)) != 1 || toolWire["tool_name"] != "get_weather" || toolWire["tool_call_id"] != "ollama_call_0" {
+			t.Fatalf("unexpected wire messages: assistant=%+v tool=%+v", assistantWire, toolWire)
+		}
+
+		// Streaming mixed text + tool_call delta.
+		var sawText strings.Builder
+		var streamedCalls []externalexec.TextToolCall
+		streamOut, err := adapter.ExecuteTextStream(context.Background(), ep, &externalexec.TextCapture{
+			ModelName: "qwen3:8b",
+			Messages:  []externalexec.TextMessage{{Role: "user", Content: "Osaka weather?"}},
+			Tools:     tools,
+		}, func(d externalexec.TextDelta) error {
+			sawText.WriteString(d.Text)
+			if d.ToolCall != nil {
+				streamedCalls = append(streamedCalls, *d.ToolCall)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("ExecuteTextStream(tools): %v", err)
+		}
+		if streamOut.FinishReason != runtimev1.FinishReason_FINISH_REASON_TOOL_CALL || sawText.String() != "Checking " {
+			t.Fatalf("unexpected streamOut=%+v text=%q", streamOut, sawText.String())
+		}
+		if len(streamedCalls) != 1 || streamedCalls[0].ID != "ollama_call_0" || streamedCalls[0].ArgumentsJSON != `{"city":"Osaka"}` {
+			t.Fatalf("unexpected streamedCalls: %+v", streamedCalls)
+		}
+	})
+
+	t.Run("pooled origin-confined transport reuses TCP connections and checks outbound on every call", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch r.URL.Path {
+			case "/api/version":
+				_, _ = w.Write([]byte(`{"version":"0.12.0"}`))
+			case "/api/chat":
+				_, _ = w.Write([]byte(`{"model":"qwen3:8b","message":{"role":"assistant","content":"ok"},"done":true,"done_reason":"stop"}`))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer srv.Close()
+
+		var dialCount atomic.Int32
+		adapter := NewAdapterWithOptions(Options{
+			ClientOptions: externalexec.ClientOptions{
+				DialFn: func(ctx context.Context, network, addr string) (net.Conn, error) {
+					dialCount.Add(1)
+					var d net.Dialer
+					return d.DialContext(ctx, network, addr)
+				},
+			},
+		})
+		defer adapter.Close()
+
+		ep := testEndpoint(srv.URL)
+		var outboundAllowed atomic.Bool
+		outboundAllowed.Store(true)
+		var outboundChecks atomic.Int32
+		ctx := externalexec.WithOutboundCheck(context.Background(), func() error {
+			outboundChecks.Add(1)
+			if !outboundAllowed.Load() {
+				return grpcerr.WithReasonCode(0, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+			}
+			return nil
+		})
+
+		if health, err := adapter.CheckEndpoint(ctx, ep); err != nil || !health.OK {
+			t.Fatalf("CheckEndpoint: %+v, %v", health, err)
+		}
+		for i := 0; i < 3; i++ {
+			if _, err := adapter.ExecuteTextSync(ctx, ep, &externalexec.TextCapture{
+				ModelName: "qwen3:8b",
+				Messages:  []externalexec.TextMessage{{Role: "user", Content: "ping"}},
+			}); err != nil {
+				t.Fatalf("ExecuteTextSync #%d: %v", i, err)
+			}
+		}
+		if gotDials := dialCount.Load(); gotDials != 1 {
+			t.Fatalf("expected pooled transport to reuse single TCP connection (dialCount=1), got %d", gotDials)
+		}
+		if gotChecks := outboundChecks.Load(); gotChecks != 4 {
+			t.Fatalf("expected CheckOutbound on every pooled request (4), got %d", gotChecks)
+		}
+
+		// Revoking outbound check must block subsequent calls on the already-pooled transport!
+		outboundAllowed.Store(false)
+		if _, err := adapter.ExecuteTextSync(ctx, ep, &externalexec.TextCapture{
+			ModelName: "qwen3:8b",
+			Messages:  []externalexec.TextMessage{{Role: "user", Content: "blocked"}},
+		}); err == nil {
+			t.Fatal("expected revoked outbound check to fail on pooled transport")
 		}
 	})
 }

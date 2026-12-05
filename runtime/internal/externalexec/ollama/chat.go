@@ -2,9 +2,12 @@ package ollama
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -22,15 +25,43 @@ const (
 	maxStreamFrameBytes      = 16 * 1024 * 1024
 )
 
+type ollamaTool struct {
+	Type     string             `json:"type"`
+	Function ollamaToolFunction `json:"function"`
+}
+
+type ollamaToolFunction struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description,omitempty"`
+	Parameters  map[string]any `json:"parameters,omitempty"`
+}
+
+type ollamaToolCall struct {
+	ID       string                 `json:"id,omitempty"`
+	Type     string                 `json:"type,omitempty"`
+	Function ollamaToolCallFunction `json:"function"`
+}
+
+type ollamaToolCallFunction struct {
+	Index     int             `json:"index,omitempty"`
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments,omitempty"`
+}
+
 type ollamaChatMessage struct {
-	Role     string `json:"role"`
-	Content  string `json:"content"`
-	Thinking string `json:"thinking,omitempty"`
+	Role       string           `json:"role"`
+	Content    string           `json:"content"`
+	Images     []string         `json:"images,omitempty"`
+	Thinking   string           `json:"thinking,omitempty"`
+	ToolCalls  []ollamaToolCall `json:"tool_calls,omitempty"`
+	ToolName   string           `json:"tool_name,omitempty"`
+	ToolCallID string           `json:"tool_call_id,omitempty"`
 }
 
 type ollamaChatRequest struct {
 	Model    string              `json:"model"`
 	Messages []ollamaChatMessage `json:"messages"`
+	Tools    []ollamaTool        `json:"tools,omitempty"`
 	Stream   bool                `json:"stream"`
 	Format   any                 `json:"format,omitempty"`
 	Options  map[string]any      `json:"options,omitempty"`
@@ -77,7 +108,6 @@ func (a *Adapter) ExecuteTextSync(
 	if err != nil {
 		return externalexec.TextOutcome{}, err
 	}
-	defer client.CloseIdleConnections()
 
 	statusCode, body, err := a.doRequest(reqCtx, client, ep, http.MethodPost, "/api/chat", payload, "application/json", maxChatResponseBytes)
 	if err != nil {
@@ -101,7 +131,18 @@ func (a *Adapter) ExecuteTextSync(
 		return externalexec.TextOutcome{}, invalidOutputError("execute_text_sync.message", "ollama chat response missing assistant message", nil)
 	}
 
+	toolCallSeq := 0
+	seenToolIDs := make(map[string]struct{}, len(parsed.Message.ToolCalls))
+	toolCalls, err := decodeOllamaToolCalls(parsed.Message.ToolCalls, &toolCallSeq, seenToolIDs)
+	if err != nil {
+		return externalexec.TextOutcome{}, err
+	}
+
 	finishReason, rawDoneReason, err := mapDoneReason(parsed.DoneReason, false)
+	if err != nil {
+		return externalexec.TextOutcome{}, err
+	}
+	finishReason, err = reconcileToolCallFinishReason(finishReason, len(toolCalls))
 	if err != nil {
 		return externalexec.TextOutcome{}, err
 	}
@@ -121,6 +162,7 @@ func (a *Adapter) ExecuteTextSync(
 
 	return externalexec.TextOutcome{
 		Text:          parsed.Message.Content,
+		ToolCalls:     toolCalls,
 		FinishReason:  finishReason,
 		RawDoneReason: rawDoneReason,
 		Usage:         usage,
@@ -161,7 +203,6 @@ func (a *Adapter) ExecuteTextStream(
 	if err != nil {
 		return externalexec.TextOutcome{}, err
 	}
-	defer client.CloseIdleConnections()
 
 	req, err := newHTTPRequest(streamCtx, ep, http.MethodPost, "/api/chat", payload, "application/x-ndjson, application/json")
 	if err != nil {
@@ -186,6 +227,9 @@ func (a *Adapter) ExecuteTextStream(
 
 	var (
 		fullText      strings.Builder
+		allToolCalls  []externalexec.TextToolCall
+		toolCallSeq   int
+		seenToolIDs   = make(map[string]struct{})
 		doneReceived  bool
 		rawDoneReason string
 		usage         *runtimev1.UsageStats
@@ -226,6 +270,23 @@ func (a *Adapter) ExecuteTextStream(
 					}
 				}
 			}
+			if len(frame.Message.ToolCalls) > 0 {
+				decoded, decodeErr := decodeOllamaToolCalls(frame.Message.ToolCalls, &toolCallSeq, seenToolIDs)
+				if decodeErr != nil {
+					return externalexec.TextOutcome{}, decodeErr
+				}
+				for _, tc := range decoded {
+					allToolCalls = append(allToolCalls, tc)
+					if emit != nil {
+						callCopy := tc
+						if emitErr := emit(externalexec.TextDelta{
+							ToolCall: &callCopy,
+						}); emitErr != nil {
+							return externalexec.TextOutcome{}, emitErr
+						}
+					}
+				}
+			}
 		}
 
 		if frame.Done {
@@ -236,6 +297,8 @@ func (a *Adapter) ExecuteTextStream(
 			if usageErr != nil {
 				return externalexec.TextOutcome{}, usageErr
 			}
+			// Drain bounded trailing bytes/newlines so HTTP/1.1 keep-alive connections return cleanly to the pool.
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 			break
 		}
 	}
@@ -264,9 +327,14 @@ func (a *Adapter) ExecuteTextStream(
 	if err != nil {
 		return externalexec.TextOutcome{}, err
 	}
+	finishReason, err = reconcileToolCallFinishReason(finishReason, len(allToolCalls))
+	if err != nil {
+		return externalexec.TextOutcome{}, err
+	}
 
 	return externalexec.TextOutcome{
 		Text:          fullText.String(),
+		ToolCalls:     allToolCalls,
 		FinishReason:  finishReason,
 		RawDoneReason: normalizedDoneReason,
 		Usage:         usage,
@@ -294,20 +362,116 @@ func buildChatRequest(cap *externalexec.TextCapture, stream bool) (ollamaChatReq
 	for _, msg := range cap.Messages {
 		role := strings.ToLower(strings.TrimSpace(msg.Role))
 		switch role {
-		case "system", "user", "assistant":
+		case "system", "user", "assistant", "tool":
 		default:
-			return ollamaChatRequest{}, invalidInputError("ollama chat message role must be system, user, or assistant")
+			return ollamaChatRequest{}, invalidInputError("ollama chat message role must be system, user, assistant, or tool")
 		}
-		if len(msg.Images) > 0 {
-			return ollamaChatRequest{}, invalidInputError("ollama adapter does not support image inputs")
-		}
-		messages = append(messages, ollamaChatMessage{
+		wireMsg := ollamaChatMessage{
 			Role:    role,
 			Content: msg.Content,
-		})
+		}
+		if len(msg.Images) > 0 {
+			if role != "user" {
+				return ollamaChatRequest{}, invalidInputError("ollama chat images are supported on user messages only")
+			}
+			encoded := make([]string, 0, len(msg.Images))
+			for _, rawImg := range msg.Images {
+				if len(rawImg) == 0 {
+					return ollamaChatRequest{}, invalidInputError("ollama chat image payload must not be empty")
+				}
+				encoded = append(encoded, base64.StdEncoding.EncodeToString(rawImg))
+			}
+			wireMsg.Images = encoded
+		}
+		if len(msg.ToolCalls) > 0 {
+			if role != "assistant" {
+				return ollamaChatRequest{}, invalidInputError("ollama tool_calls are supported on assistant messages only")
+			}
+			wireCalls := make([]ollamaToolCall, 0, len(msg.ToolCalls))
+			for idx, tc := range msg.ToolCalls {
+				name := strings.TrimSpace(tc.Name)
+				if name == "" {
+					return ollamaChatRequest{}, invalidInputError("ollama assistant tool_call name is required")
+				}
+				argsJSON := strings.TrimSpace(tc.ArgumentsJSON)
+				if argsJSON == "" {
+					argsJSON = "{}"
+				}
+				var argObj map[string]any
+				if err := json.Unmarshal([]byte(argsJSON), &argObj); err != nil || argObj == nil {
+					return ollamaChatRequest{}, invalidInputError("ollama assistant tool_call arguments must be a valid JSON object")
+				}
+				canonicalArgs, err := json.Marshal(argObj)
+				if err != nil {
+					return ollamaChatRequest{}, invalidInputError("failed to encode ollama assistant tool_call arguments")
+				}
+				wireCalls = append(wireCalls, ollamaToolCall{
+					ID:   strings.TrimSpace(tc.ID),
+					Type: "function",
+					Function: ollamaToolCallFunction{
+						Index:     idx,
+						Name:      name,
+						Arguments: json.RawMessage(canonicalArgs),
+					},
+				})
+			}
+			wireMsg.ToolCalls = wireCalls
+		}
+		if role == "tool" {
+			toolName := strings.TrimSpace(msg.Name)
+			if toolName == "" {
+				return ollamaChatRequest{}, invalidInputError("ollama tool message requires tool name")
+			}
+			wireMsg.ToolName = toolName
+			wireMsg.ToolCallID = strings.TrimSpace(msg.ToolCallID)
+		}
+		messages = append(messages, wireMsg)
 	}
 	if len(messages) == 0 {
 		return ollamaChatRequest{}, invalidInputError("at least one chat message is required")
+	}
+
+	var wireTools []ollamaTool
+	switch strings.ToLower(strings.TrimSpace(cap.ToolChoice)) {
+	case "", "auto":
+		if len(cap.Tools) > 0 {
+			wireTools = make([]ollamaTool, 0, len(cap.Tools))
+			for _, tool := range cap.Tools {
+				name := strings.TrimSpace(tool.Name)
+				if name == "" {
+					return ollamaChatRequest{}, invalidInputError("ollama tool name is required")
+				}
+				params := tool.Parameters
+				if params == nil {
+					params = map[string]any{
+						"type":       "object",
+						"properties": map[string]any{},
+					}
+				}
+				wireTools = append(wireTools, ollamaTool{
+					Type: "function",
+					Function: ollamaToolFunction{
+						Name:        name,
+						Description: strings.TrimSpace(tool.Description),
+						Parameters:  params,
+					},
+				})
+			}
+		}
+	case "none":
+		// Explicitly omit tools from /api/chat payload.
+	case "required", "tool":
+		return ollamaChatRequest{}, grpcerr.WithReasonCodeOptions(
+			codes.InvalidArgument,
+			runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+			grpcerr.ReasonOptions{Message: "ollama adapter does not support forced tool_choice"},
+		)
+	default:
+		return ollamaChatRequest{}, grpcerr.WithReasonCodeOptions(
+			codes.InvalidArgument,
+			runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+			grpcerr.ReasonOptions{Message: "unsupported tool_choice mode for ollama adapter"},
+		)
 	}
 
 	options := make(map[string]any)
@@ -384,6 +548,7 @@ func buildChatRequest(cap *externalexec.TextCapture, stream bool) (ollamaChatReq
 	req := ollamaChatRequest{
 		Model:    modelName,
 		Messages: messages,
+		Tools:    wireTools,
 		Stream:   stream,
 		Format:   format,
 	}
@@ -391,6 +556,97 @@ func buildChatRequest(cap *externalexec.TextCapture, stream bool) (ollamaChatReq
 		req.Options = options
 	}
 	return req, nil
+}
+
+func decodeOllamaToolCalls(
+	rawCalls []ollamaToolCall,
+	nextIndex *int,
+	seenIDs map[string]struct{},
+) ([]externalexec.TextToolCall, error) {
+	if len(rawCalls) == 0 {
+		return nil, nil
+	}
+	out := make([]externalexec.TextToolCall, 0, len(rawCalls))
+	for _, raw := range rawCalls {
+		name := strings.TrimSpace(raw.Function.Name)
+		if name == "" {
+			return nil, invalidOutputError("chat.tool_call.name", "ollama tool call missing function name", nil)
+		}
+		argsJSON, err := normalizeOllamaToolCallArguments(raw.Function.Arguments)
+		if err != nil {
+			return nil, err
+		}
+		id := strings.TrimSpace(raw.ID)
+		if id == "" {
+			for {
+				candidate := fmt.Sprintf("ollama_call_%d", *nextIndex)
+				*nextIndex++
+				if _, exists := seenIDs[candidate]; !exists {
+					id = candidate
+					break
+				}
+			}
+		} else {
+			*nextIndex++
+			if _, dup := seenIDs[id]; dup {
+				return nil, invalidOutputError("chat.tool_call.duplicate_id", "ollama returned duplicate tool call id", nil)
+			}
+		}
+		seenIDs[id] = struct{}{}
+		out = append(out, externalexec.TextToolCall{
+			ID:            id,
+			Name:          name,
+			ArgumentsJSON: argsJSON,
+		})
+	}
+	return out, nil
+}
+
+func normalizeOllamaToolCallArguments(raw json.RawMessage) (string, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return "{}", nil
+	}
+	var obj map[string]any
+	switch trimmed[0] {
+	case '{':
+		if err := json.Unmarshal(trimmed, &obj); err != nil || obj == nil {
+			return "", invalidOutputError("chat.tool_call.arguments", "ollama tool call arguments are invalid JSON object", err)
+		}
+	case '"':
+		var encoded string
+		if err := json.Unmarshal(trimmed, &encoded); err != nil {
+			return "", invalidOutputError("chat.tool_call.arguments", "ollama tool call arguments string is invalid JSON", err)
+		}
+		inner := strings.TrimSpace(encoded)
+		if inner == "" {
+			return "{}", nil
+		}
+		if err := json.Unmarshal([]byte(inner), &obj); err != nil || obj == nil {
+			return "", invalidOutputError("chat.tool_call.arguments", "ollama tool call arguments string is not a JSON object", err)
+		}
+	default:
+		return "", invalidOutputError("chat.tool_call.arguments", "ollama tool call arguments must be a JSON object", nil)
+	}
+	canonical, err := json.Marshal(obj)
+	if err != nil {
+		return "", invalidOutputError("chat.tool_call.arguments", "failed to marshal ollama tool call arguments", err)
+	}
+	return string(canonical), nil
+}
+
+func reconcileToolCallFinishReason(finishReason runtimev1.FinishReason, toolCallCount int) (runtimev1.FinishReason, error) {
+	if toolCallCount > 0 {
+		if finishReason == runtimev1.FinishReason_FINISH_REASON_STOP ||
+			finishReason == runtimev1.FinishReason_FINISH_REASON_UNSPECIFIED {
+			return runtimev1.FinishReason_FINISH_REASON_TOOL_CALL, nil
+		}
+		return finishReason, nil
+	}
+	if finishReason == runtimev1.FinishReason_FINISH_REASON_TOOL_CALL {
+		return runtimev1.FinishReason_FINISH_REASON_ERROR, invalidOutputError("chat.tool_call.missing", "ollama returned tool_call finish reason without tool calls", nil)
+	}
+	return finishReason, nil
 }
 
 func mapDoneReason(raw string, streaming bool) (runtimev1.FinishReason, string, error) {

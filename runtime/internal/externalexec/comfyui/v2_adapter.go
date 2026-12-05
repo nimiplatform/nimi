@@ -15,6 +15,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
@@ -107,9 +108,6 @@ func NewV2AdapterWithOptions(opts V2Options) *V2Adapter {
 	}
 	if a.pollInterval <= 0 {
 		a.pollInterval = defaultV2PollInterval
-	}
-	if a.maxArtifactBytes <= 0 {
-		a.maxArtifactBytes = DefaultMaxArtifactBytes
 	}
 	if a.now == nil {
 		a.now = func() time.Time { return time.Now().UTC() }
@@ -680,13 +678,14 @@ func (a *V2Adapter) CollectMediaArtifacts(
 			return nil, grpcerr.WithReasonCodeOptions(grpcCode, reason, grpcerr.ReasonOptions{Message: detail})
 		}
 
-		artifact, streamErr := ValidateAndStreamImageArtifact(
+		artifact, streamErr := ValidateAndStreamMediaArtifact(
 			ctx,
+			cap.CapabilityContract,
 			resp.Body,
 			resp.ContentLength,
 			loc.OutputSlot,
 			loc.ExpectedMimeType,
-			a.maxArtifactBytes,
+			effectiveMaxArtifactBytes(a.maxArtifactBytes, cap.CapabilityContract),
 			sink,
 		)
 		_ = resp.Body.Close()
@@ -932,7 +931,7 @@ func (a *V2Adapter) queryJobStatus(
 		}, true, nil
 
 	case "completed", "succeeded":
-		locators := extractV2Outputs(ep.BaseURL, cap.OutputBindings, parsed.Outputs)
+		locators := extractV2Outputs(ep.BaseURL, cap.CapabilityContract, cap.OutputBindings, parsed.Outputs)
 		if err := VerifyRequiredOutputLocators(cap.OutputBindings, locators); err != nil {
 			return externalexec.ExternalJobObservation{
 				State:      externalexec.ExternalJobStateFailed,
@@ -1102,7 +1101,7 @@ type v2OutputItem struct {
 }
 
 // v2 identifies outputs by their producing node and media type.
-func extractV2Outputs(baseURL string, bindings []externalexec.ComfyOutputBinding, raw json.RawMessage) []externalexec.ExternalOutputLocator {
+func extractV2Outputs(baseURL string, capabilityContract string, bindings []externalexec.ComfyOutputBinding, raw json.RawMessage) []externalexec.ExternalOutputLocator {
 	var outputs []v2OutputItem
 	if json.Unmarshal(raw, &outputs) != nil {
 		return nil
@@ -1110,7 +1109,7 @@ func extractV2Outputs(baseURL string, bindings []externalexec.ComfyOutputBinding
 	var locators []externalexec.ExternalOutputLocator
 	for _, binding := range bindings {
 		for _, output := range outputs {
-			if output.NodeID != binding.NodeID || output.Type != "image" || binding.OutputKey != "images" {
+			if !v2OutputMatchesBinding(capabilityContract, binding, output) {
 				continue
 			}
 			downloadURL, err := resolveV2DownloadURL(baseURL, output.URL)
@@ -1121,6 +1120,27 @@ func extractV2Outputs(baseURL string, bindings []externalexec.ComfyOutputBinding
 		}
 	}
 	return locators
+}
+
+func v2OutputMatchesBinding(capabilityContract string, binding externalexec.ComfyOutputBinding, output v2OutputItem) bool {
+	if strings.TrimSpace(output.NodeID) != strings.TrimSpace(binding.NodeID) {
+		return false
+	}
+	outType := strings.ToLower(strings.TrimSpace(output.Type))
+	outKey := strings.ToLower(strings.TrimSpace(binding.OutputKey))
+	if strings.TrimSpace(capabilityContract) == aicapabilities.VideoGenerate {
+		switch outKey {
+		case "videos":
+			return outType == "video"
+		case "gifs":
+			return outType == "gif" || outType == "video" || outType == "image"
+		case "images":
+			return outType == "image" || outType == "gif"
+		default:
+			return false
+		}
+	}
+	return outKey == "images" && outType == "image"
 }
 
 func resolveV2IdempotencyKey(cap *externalexec.MediaJobCapture) string {

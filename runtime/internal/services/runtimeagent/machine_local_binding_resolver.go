@@ -220,7 +220,8 @@ func (r *selectedLocalMachineExecutionBindingResolver) resolveExternalMachineExe
 	if r == nil || r.owner == nil || r.owner.externalExecSvc == nil {
 		return publicChatExecutionBinding{}, machineExecutionProjectionError(runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE, "ExternalExecutor service is unavailable", nil)
 	}
-	if _, err := r.owner.externalExecSvc.CheckExecutionAccess(accountNamespace, intent.ExternalExecutorRef, 0); err != nil {
+	execRec, err := r.owner.externalExecSvc.CheckExecutionAccess(accountNamespace, intent.ExternalExecutorRef, 0)
+	if err != nil {
 		reason := runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE
 		if extracted, ok := grpcerr.ExtractReasonCode(err); ok {
 			reason = extracted
@@ -231,6 +232,7 @@ func (r *selectedLocalMachineExecutionBindingResolver) resolveExternalMachineExe
 		BindingAlias:       intent.ExternalExecutorRef,
 		ModelID:            intent.ExternalTargetRef,
 		RoutePolicy:        runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalLocality:   execRec.Locality,
 		ExecutionIntent:    executionintent.Clone(intent),
 		SelectedParams:     clonePublicChatSelectedParams(intent.Defaults),
 		CapabilityContract: intent.CapabilityContract,

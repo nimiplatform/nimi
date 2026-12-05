@@ -186,3 +186,112 @@ func TestSharedLocalAgentExternalAIConfigOptionsValidationAndProjections(t *test
 		t.Fatalf("publicChatRouteLabel(EXTERNAL) = %q, want external", label)
 	}
 }
+
+func TestResolveAgentEndpointKeyExternalLocalities(t *testing.T) {
+	svc := newSharedAIConfigTestService(t)
+	svc.SetRuntimeAccountProjectionProvider(machineExecutionAccountProjectionStub{accountID: "acct-agent-loc"})
+
+	inspector := &stubRuntimeAgentExternalInspector{
+		targets: []externalexec.DiscoveredTarget{
+			{
+				TargetID:           "llama3.2:latest",
+				DisplayName:        "llama3.2:latest",
+				CapabilityContract: aicapabilities.TextGenerate,
+				SupportedFeatures:  []string{"text.generate"},
+				OllamaModel: &externalexec.OllamaTargetMetadata{
+					ModelName:             "llama3.2:latest",
+					Digest:                "sha256:locdigest1",
+					DeclaredCapabilities:  []string{"completion"},
+					SupportedCapabilities: []string{aicapabilities.TextGenerate},
+				},
+			},
+		},
+	}
+	reg := externalexec.NewRegistry()
+	if err := reg.RegisterInspector(inspector); err != nil {
+		t.Fatal(err)
+	}
+	extStore := externalexecservice.NewStoreWithMemorySecrets(t.TempDir())
+	extSvc := externalexecservice.New(slog.New(slog.NewTextHandler(io.Discard, nil)), extStore, reg, nil)
+	svc.SetExternalExecutorService(extSvc)
+
+	const agentRef = "local-agent-ext-loc"
+	svc.mu.Lock()
+	svc.agents[agentRef] = &agentEntry{
+		Agent: &runtimev1.LocalAgentRecord{
+			LocalAgentRef:   agentRef,
+			OwnerUserId:     "acct-agent-loc",
+			LifecycleStatus: runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE,
+		},
+	}
+	svc.mu.Unlock()
+
+	ctx, reqCtx := sharedAIConfigTestContext("acct-agent-loc", "nimi.desktop")
+	cases := []struct {
+		name     string
+		locality externalexec.Locality
+		baseURL  string
+		wantKey  func(execID string) string
+	}{
+		{
+			name:     "same_host",
+			locality: externalexec.LocalitySameHost,
+			baseURL:  "http://127.0.0.1:11434",
+			wantKey:  func(_ string) string { return "external:same_host" },
+		},
+		{
+			name:     "lan",
+			locality: externalexec.LocalityLAN,
+			baseURL:  "http://192.168.1.50:11434",
+			wantKey:  func(execID string) string { return "external:lan:" + execID },
+		},
+		{
+			name:     "cloud",
+			locality: externalexec.LocalityCloud,
+			baseURL:  "https://ollama.example.com",
+			wantKey:  func(execID string) string { return "external:cloud:" + execID },
+		},
+	}
+
+	revision := "0"
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec, err := extStore.CreateExecutor(externalexecservice.ExecutorRecord{
+				OwnerAccountID: "acct-agent-loc",
+				DisplayName:    "Ollama " + tc.name,
+				AdapterKind:    externalexec.AdapterOllama,
+				Locality:       tc.locality,
+				BaseURL:        tc.baseURL,
+				AuthKind:       externalexec.AuthNone,
+			}, "", 64)
+			if err != nil {
+				t.Fatalf("CreateExecutor(%s): %v", tc.name, err)
+			}
+			owResp, err := svc.OverwriteSharedLocalAgentAIConfig(ctx, &runtimev1.OverwriteSharedLocalAgentAIConfigRequest{
+				Context:          reqCtx,
+				ExpectedRevision: revision,
+				Capabilities: []*runtimev1.AIConfigCapabilityIntent{
+					{
+						CapabilityContract: aicapabilities.TextGenerate,
+						Route: &runtimev1.AIConfigCapabilityIntent_External{
+							External: &runtimev1.AIConfigExternalIntent{
+								ExecutorRef: rec.ExecutorID,
+								TargetRef:   "llama3.2:latest",
+							},
+						},
+					},
+				},
+			})
+			if err != nil || !owResp.GetCommitted() {
+				t.Fatalf("OverwriteSharedLocalAgentAIConfig(%s): committed=%v err=%v", tc.name, owResp.GetCommitted(), err)
+			}
+			revision = owResp.GetRevision()
+
+			got := svc.ResolveAgentEndpointKey(agentRef)
+			want := tc.wantKey(rec.ExecutorID)
+			if got != want {
+				t.Fatalf("ResolveAgentEndpointKey(%s) = %q, want %q", tc.name, got, want)
+			}
+		})
+	}
+}

@@ -247,9 +247,6 @@ func NewServerAdapterWithOptions(opts ServerOptions) *ServerAdapter {
 	if a.sessionIdleTTL <= 0 {
 		a.sessionIdleTTL = defaultServerSessionIdleTTL
 	}
-	if a.maxArtifactBytes <= 0 {
-		a.maxArtifactBytes = DefaultMaxArtifactBytes
-	}
 	if a.now == nil {
 		a.now = func() time.Time { return time.Now().UTC() }
 	}
@@ -1107,13 +1104,14 @@ func (a *ServerAdapter) CollectMediaArtifacts(
 			return nil, grpcerr.WithReasonCodeOptions(grpcCode, reason, grpcerr.ReasonOptions{Message: detail})
 		}
 
-		artifact, streamErr := ValidateAndStreamImageArtifact(
+		artifact, streamErr := ValidateAndStreamMediaArtifact(
 			ctx,
+			cap.CapabilityContract,
 			resp.Body,
 			resp.ContentLength,
 			loc.OutputSlot,
 			loc.ExpectedMimeType,
-			a.maxArtifactBytes,
+			effectiveMaxArtifactBytes(a.maxArtifactBytes, cap.CapabilityContract),
 			sink,
 		)
 		_ = resp.Body.Close()

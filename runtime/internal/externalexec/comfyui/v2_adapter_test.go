@@ -695,3 +695,145 @@ func TestV2Adapter_V07_CancelInputImageRejectionAndOutputShapes(t *testing.T) {
 		}
 	})
 }
+
+func TestV2Adapter_VideoGenerateOutputsAndRedirectValidation(t *testing.T) {
+	mp4Bytes := makeTestMP4Payload("isom")
+	animWebpBytes := makeTestAnimatedWebPPayload()
+
+	var storageAuth string
+	signedStorage := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		storageAuth = r.Header.Get("Authorization")
+		switch r.URL.Path {
+		case "/signed/clip.mp4":
+			w.Header().Set("Content-Type", "video/mp4")
+			_, _ = w.Write(mp4Bytes)
+		case "/signed/anim.webp":
+			w.Header().Set("Content-Type", "image/webp")
+			_, _ = w.Write(animWebpBytes)
+		case "/signed/fake.mp4":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(testPNGPayload)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer signedStorage.Close()
+
+	v2Origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v2/jobs/job-vid-mp4":
+			_, _ = w.Write([]byte(`{"id":"job-vid-mp4","status":"succeeded","outputs":[{"node_id":"9","type":"video","name":"clip.mp4","url":"/api/v2/outputs/mp4"}]}`))
+		case "/api/v2/jobs/job-vid-gif-bucket":
+			_, _ = w.Write([]byte(`{"id":"job-vid-gif-bucket","status":"succeeded","outputs":[{"node_id":"9","type":"image","name":"anim.webp","url":"/api/v2/outputs/anim"}]}`))
+		case "/api/v2/jobs/job-vid-audio-mismatch":
+			_, _ = w.Write([]byte(`{"id":"job-vid-audio-mismatch","status":"succeeded","outputs":[{"node_id":"9","type":"audio","name":"sound.wav","url":"/api/v2/outputs/mp4"}]}`))
+		case "/api/v2/jobs/job-img-gets-video":
+			_, _ = w.Write([]byte(`{"id":"job-img-gets-video","status":"succeeded","outputs":[{"node_id":"9","type":"video","name":"clip.mp4","url":"/api/v2/outputs/mp4"}]}`))
+		case "/api/v2/jobs/job-vid-bad-payload":
+			_, _ = w.Write([]byte(`{"id":"job-vid-bad-payload","status":"succeeded","outputs":[{"node_id":"9","type":"video","name":"fake.mp4","url":"/api/v2/outputs/fake"}]}`))
+		case "/api/v2/outputs/mp4":
+			http.Redirect(w, r, signedStorage.URL+"/signed/clip.mp4", http.StatusFound)
+		case "/api/v2/outputs/anim":
+			http.Redirect(w, r, signedStorage.URL+"/signed/anim.webp", http.StatusFound)
+		case "/api/v2/outputs/fake":
+			http.Redirect(w, r, signedStorage.URL+"/signed/fake.mp4", http.StatusFound)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer v2Origin.Close()
+
+	pool := x509.NewCertPool()
+	pool.AddCert(v2Origin.Certificate())
+	pool.AddCert(signedStorage.Certificate())
+
+	adapter := NewV2AdapterWithOptions(V2Options{
+		ClientOptions: externalexec.ClientOptions{RootCAs: pool},
+		DisableSSE:    true,
+	})
+	ep := testV2Endpoint(v2Origin.URL, "secret-v2-video-token")
+
+	// 1. Valid MP4 across 302 HTTPS redirect (with Bearer stripped).
+	mp4Cap := &externalexec.MediaJobCapture{
+		JobID:               "job-v2-mp4",
+		CapabilityContract:  aicapabilities.VideoGenerate,
+		FrozenAPIPromptJSON: `{"9":{"class_type":"SaveVideo","inputs":{}}}`,
+		OutputBindings: []externalexec.ComfyOutputBinding{
+			{OutputSlot: "result_video", NodeID: "9", OutputKey: "videos", ExpectedMimeType: "video/mp4", Required: true},
+		},
+	}
+	obsMP4, err := adapter.ObserveMediaJob(context.Background(), ep, mp4Cap, externalexec.ExternalJobReceipt{RemoteJobID: "job-vid-mp4"}, nil)
+	if err != nil || obsMP4.State != externalexec.ExternalJobStateCompleted || len(obsMP4.Outputs) != 1 {
+		t.Fatalf("ObserveMediaJob(video mp4): obs=%+v err=%v", obsMP4, err)
+	}
+	var savedMP4 []byte
+	sink := externalexec.ArtifactSinkFunc(func(_ context.Context, slot, mime string, body io.Reader, _ int64) (externalexec.CollectedArtifact, error) {
+		b, err := io.ReadAll(body)
+		savedMP4 = b
+		return externalexec.CollectedArtifact{ArtifactID: "v2-vid", OutputSlot: slot, MimeType: mime, SizeBytes: int64(len(b))}, err
+	})
+	collected, err := adapter.CollectMediaArtifacts(context.Background(), ep, mp4Cap, obsMP4, sink)
+	if err != nil {
+		t.Fatalf("CollectMediaArtifacts(video mp4): %v", err)
+	}
+	if len(collected) != 1 || collected[0].MimeType != "video/mp4" || !bytes.Equal(savedMP4, mp4Bytes) {
+		t.Fatalf("unexpected collected video: %+v", collected)
+	}
+	if storageAuth != "" {
+		t.Fatalf("302 redirect leaked Authorization header on video download: %q", storageAuth)
+	}
+
+	// 2. gifs/images bucket with animated WebP on video.generate succeeds.
+	gifCap := &externalexec.MediaJobCapture{
+		JobID:               "job-v2-anim-webp",
+		CapabilityContract:  aicapabilities.VideoGenerate,
+		FrozenAPIPromptJSON: `{"9":{"class_type":"SaveAnimatedWEBP","inputs":{}}}`,
+		OutputBindings: []externalexec.ComfyOutputBinding{
+			{OutputSlot: "result_video", NodeID: "9", OutputKey: "gifs", ExpectedMimeType: "image/webp", Required: true},
+		},
+	}
+	obsAnim, err := adapter.ObserveMediaJob(context.Background(), ep, gifCap, externalexec.ExternalJobReceipt{RemoteJobID: "job-vid-gif-bucket"}, nil)
+	if err != nil || obsAnim.State != externalexec.ExternalJobStateCompleted || len(obsAnim.Outputs) != 1 {
+		t.Fatalf("ObserveMediaJob(anim webp): obs=%+v err=%v", obsAnim, err)
+	}
+	collectedAnim, err := adapter.CollectMediaArtifacts(context.Background(), ep, gifCap, obsAnim, sink)
+	if err != nil || len(collectedAnim) != 1 || collectedAnim[0].MimeType != "image/webp" {
+		t.Fatalf("CollectMediaArtifacts(anim webp): collected=%+v err=%v", collectedAnim, err)
+	}
+
+	// 3. Audio output on video.generate videos binding fails closed as empty/mismatched output.
+	obsAudio, err := adapter.ObserveMediaJob(context.Background(), ep, mp4Cap, externalexec.ExternalJobReceipt{RemoteJobID: "job-vid-audio-mismatch"}, nil)
+	if err != nil || obsAudio.State != externalexec.ExternalJobStateFailed || obsAudio.ReasonCode != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
+		t.Fatalf("expected Failed + AI_OUTPUT_INVALID for audio output on videos binding, got obs=%+v err=%v", obsAudio, err)
+	}
+
+	// 4. Video output on image.generate images binding still fails closed.
+	imgCap := &externalexec.MediaJobCapture{
+		JobID:               "job-v2-img-mismatch",
+		CapabilityContract:  aicapabilities.ImageGenerate,
+		FrozenAPIPromptJSON: `{"9":{"class_type":"SaveImage","inputs":{}}}`,
+		OutputBindings: []externalexec.ComfyOutputBinding{
+			{OutputSlot: "result_image", NodeID: "9", OutputKey: "images", ExpectedMimeType: "image/png", Required: true},
+		},
+	}
+	obsImgMismatch, err := adapter.ObserveMediaJob(context.Background(), ep, imgCap, externalexec.ExternalJobReceipt{RemoteJobID: "job-img-gets-video"}, nil)
+	if err != nil || obsImgMismatch.State != externalexec.ExternalJobStateFailed || obsImgMismatch.ReasonCode != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
+		t.Fatalf("expected Failed + AI_OUTPUT_INVALID for video output on image.generate, got obs=%+v err=%v", obsImgMismatch, err)
+	}
+
+	// 5. Still PNG returned for video.generate fails magic validation without writing to sink.
+	obsBadPayload, err := adapter.ObserveMediaJob(context.Background(), ep, mp4Cap, externalexec.ExternalJobReceipt{RemoteJobID: "job-vid-bad-payload"}, nil)
+	if err != nil || obsBadPayload.State != externalexec.ExternalJobStateCompleted {
+		t.Fatalf("ObserveMediaJob(bad payload): obs=%+v err=%v", obsBadPayload, err)
+	}
+	_, err = adapter.CollectMediaArtifacts(context.Background(), ep, mp4Cap, obsBadPayload, externalexec.ArtifactSinkFunc(func(context.Context, string, string, io.Reader, int64) (externalexec.CollectedArtifact, error) {
+		t.Fatal("sink must not be called for invalid video payload")
+		return externalexec.CollectedArtifact{}, nil
+	}))
+	if err == nil {
+		t.Fatal("expected CollectMediaArtifacts to reject still PNG on video.generate")
+	}
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
+		t.Fatalf("reason = %v (ok=%v), want AI_OUTPUT_INVALID", reason, ok)
+	}
+}

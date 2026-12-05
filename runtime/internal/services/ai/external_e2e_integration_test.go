@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1091,6 +1092,8 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 		embedDigest     = "sha256:embed-digest-aaa"
 		breakNextStream atomic.Bool
 		lastEmbedReq    map[string]any
+		lastChatReq     map[string]any
+		showCalls       atomic.Int32
 		rejectOverLen   atomic.Bool
 	)
 
@@ -1106,18 +1109,27 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = fmt.Fprintf(w, `{"models":[
 				{"name":"custom-chat:latest","model":"custom-chat:latest","digest":"sha256:chat-digest-1","size":1000000},
+				{"name":"plain-chat:latest","model":"plain-chat:latest","digest":"sha256:plain-digest-1","size":800000},
 				{"name":"nomic-embed-text:latest","model":"nomic-embed-text:latest","digest":"%s","size":500000}
 			]}`, d)
 		case "/api/show":
+			showCalls.Add(1)
 			var body struct {
 				Model string `json:"model"`
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			w.Header().Set("Content-Type", "application/json")
-			if body.Model == "custom-chat:latest" {
+			switch body.Model {
+			case "custom-chat:latest":
 				_, _ = w.Write([]byte(`{
-					"capabilities":["completion","tools","thinking"],
+					"capabilities":["completion","tools","vision","thinking"],
 					"model_info":{"llama.context_length":8192}
+				}`))
+				return
+			case "plain-chat:latest":
+				_, _ = w.Write([]byte(`{
+					"capabilities":["completion"],
+					"model_info":{"llama.context_length":4096}
 				}`))
 				return
 			}
@@ -1126,18 +1138,58 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 				"model_info":{"nomic-bert.embedding_length":4}
 			}`))
 		case "/api/chat":
-			var req struct {
-				Stream   bool              `json:"stream"`
-				Messages []json.RawMessage `json:"messages"`
+			rawBody, _ := io.ReadAll(r.Body)
+			var payload map[string]any
+			_ = json.Unmarshal(rawBody, &payload)
+			mu.Lock()
+			lastChatReq = payload
+			mu.Unlock()
+
+			stream, _ := payload["stream"].(bool)
+			msgs, _ := payload["messages"].([]any)
+			_, hasTools := payload["tools"]
+			hasToolResult := false
+			hasVisionImage := false
+			for _, rawMsg := range msgs {
+				m, _ := rawMsg.(map[string]any)
+				if m["role"] == "tool" {
+					hasToolResult = true
+				}
+				if imgs, ok := m["images"].([]any); ok && len(imgs) > 0 {
+					hasVisionImage = true
+				}
 			}
-			_ = json.NewDecoder(r.Body).Decode(&req)
-			if !req.Stream {
+			if !stream {
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = fmt.Fprintf(w, `{"model":"custom-chat:latest","message":{"role":"assistant","content":"sync turns=%d"},"done":true,"done_reason":"stop","prompt_eval_count":10,"eval_count":5}`, len(req.Messages))
+				if hasVisionImage {
+					_, _ = w.Write([]byte(`{"model":"custom-chat:latest","message":{"role":"assistant","content":"vision ok"},"done":true,"done_reason":"stop","prompt_eval_count":12,"eval_count":3}`))
+					return
+				}
+				if hasTools && !hasToolResult {
+					_, _ = w.Write([]byte(`{"model":"custom-chat:latest","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"lookup","arguments":{"city":"Tokyo"}}}]},"done":true,"done_reason":"stop","prompt_eval_count":10,"eval_count":4}`))
+					return
+				}
+				if hasToolResult {
+					_, _ = w.Write([]byte(`{"model":"custom-chat:latest","message":{"role":"assistant","content":"tool roundtrip ok"},"done":true,"done_reason":"stop","prompt_eval_count":14,"eval_count":4}`))
+					return
+				}
+				_, _ = fmt.Fprintf(w, `{"model":"custom-chat:latest","message":{"role":"assistant","content":"sync turns=%d"},"done":true,"done_reason":"stop","prompt_eval_count":10,"eval_count":5}`, len(msgs))
 				return
 			}
 			w.Header().Set("Content-Type", "application/x-ndjson")
 			flusher, _ := w.(http.Flusher)
+			if hasTools {
+				_, _ = w.Write([]byte(`{"model":"custom-chat:latest","message":{"role":"assistant","content":"calling "},"done":false}` + "\n"))
+				if flusher != nil {
+					flusher.Flush()
+				}
+				_, _ = w.Write([]byte(`{"model":"custom-chat:latest","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"lookup","arguments":{"city":"Kyoto"}}}]},"done":false}` + "\n"))
+				if flusher != nil {
+					flusher.Flush()
+				}
+				_, _ = w.Write([]byte(`{"model":"custom-chat:latest","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","prompt_eval_count":9,"eval_count":5}` + "\n"))
+				return
+			}
 			_, _ = w.Write([]byte(`{"model":"custom-chat:latest","message":{"role":"assistant","content":"hello "},"done":false}` + "\n"))
 			if flusher != nil {
 				flusher.Flush()
@@ -1182,24 +1234,41 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 	}
 	execID := execResp.GetExecutor().GetExecutorId()
 
-	// V05.1: DiscoverExternalTargets strict capability intersection (tools/thinking NOT exposed).
+	// V05.1: DiscoverExternalTargets strict capability intersection (vision -> input.image, thinking NOT exposed).
 	discResp, err := stack.extSvc.DiscoverExternalTargets(desktopCtx, &runtimev1.DiscoverExternalTargetsRequest{ExecutorId: execID})
 	if err != nil {
 		t.Fatalf("DiscoverExternalTargets: %v", err)
 	}
 	var chatTarget *runtimev1.ExternalTarget
+	var plainTarget *runtimev1.ExternalTarget
 	for _, tgt := range discResp.GetTargets() {
-		if tgt.GetTargetId() == "custom-chat:latest" {
+		switch tgt.GetTargetId() {
+		case "custom-chat:latest":
 			chatTarget = tgt
+		case "plain-chat:latest":
+			plainTarget = tgt
 		}
 	}
 	if chatTarget == nil || chatTarget.GetCapabilityContract() != aicapabilities.TextGenerate {
 		t.Fatalf("expected custom-chat:latest text.generate target, got %+v", discResp.GetTargets())
 	}
+	if plainTarget == nil || plainTarget.GetCapabilityContract() != aicapabilities.TextGenerate {
+		t.Fatalf("expected plain-chat:latest text.generate target, got %+v", discResp.GetTargets())
+	}
+	if len(plainTarget.GetSupportedFeatures()) != 0 {
+		t.Fatalf("non-vision plain-chat:latest must not expose input.image, got %v", plainTarget.GetSupportedFeatures())
+	}
+	sawInputImage := false
 	for _, f := range chatTarget.GetSupportedFeatures() {
-		if f == "tools" || f == "thinking" {
-			t.Fatalf("unimplemented capability %q leaked into SupportedFeatures", f)
+		if f == aicapabilities.FeatureInputImage {
+			sawInputImage = true
 		}
+		if f == "tools" || f == "thinking" {
+			t.Fatalf("raw Ollama capability %q leaked into SupportedFeatures", f)
+		}
+	}
+	if !sawInputImage {
+		t.Fatalf("vision model custom-chat:latest missing input.image in SupportedFeatures: %v", chatTarget.GetSupportedFeatures())
 	}
 
 	// Verify READY External text.generate AIConfigEffectiveSelection preserves target.ContextLength
@@ -1305,14 +1374,22 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 	if turnStream.events[len(turnStream.events)-1].GetEventType() != runtimev1.StreamEventType_STREAM_EVENT_COMPLETED {
 		t.Fatalf("expected COMPLETED for TurnItems stream, got %+v", turnStream.events)
 	}
-	// Unsupported TurnItems (reasoning / tool calls / tool results) must still fail closed.
+	// Non-tools target (plain-chat:latest) MUST keep rejecting tool_call, tool_result, tools, and vision inputs.
+	plainChatCtx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.TextGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: execID,
+		ExternalTargetRef:   "plain-chat:latest",
+	})
 	for _, badCase := range []struct {
 		name   string
+		ctx    context.Context
 		msg    *runtimev1.ChatMessage
 		reason runtimev1.ReasonCode
 	}{
 		{
 			name: "reasoning_summary",
+			ctx:  chatCtx,
 			msg: &runtimev1.ChatMessage{
 				Role: "assistant",
 				TurnItems: []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_Output{Output: &runtimev1.TextOutputItem{
@@ -1322,7 +1399,8 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 			reason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
 		},
 		{
-			name: "tool_call",
+			name: "non_tools_tool_call",
+			ctx:  plainChatCtx,
 			msg: &runtimev1.ChatMessage{
 				Role: "assistant",
 				TurnItems: []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_Output{Output: &runtimev1.TextOutputItem{
@@ -1332,7 +1410,8 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 			reason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
 		},
 		{
-			name: "tool_result",
+			name: "non_tools_tool_result",
+			ctx:  plainChatCtx,
 			msg: &runtimev1.ChatMessage{
 				Role:      "tool",
 				TurnItems: []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_ToolResult{ToolResult: &runtimev1.ToolResult{ToolCallId: "c1", ToolName: "lookup", Result: structpb.NewStringValue("ok")}}}},
@@ -1341,6 +1420,7 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 		},
 		{
 			name: "mixed_content_and_turn_items",
+			ctx:  chatCtx,
 			msg: &runtimev1.ChatMessage{
 				Role:    "assistant",
 				Content: "duplicate",
@@ -1351,7 +1431,7 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 			reason: runtimev1.ReasonCode_AI_INPUT_INVALID,
 		},
 	} {
-		_, badErr := stack.aiSvc.ExecuteScenario(chatCtx, &runtimev1.ExecuteScenarioRequest{
+		_, badErr := stack.aiSvc.ExecuteScenario(badCase.ctx, &runtimev1.ExecuteScenarioRequest{
 			Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ollama", SubjectUserId: "acct-ollama"},
 			ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
 			Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
@@ -1365,6 +1445,177 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 		if gotReason, ok := grpcerr.ExtractReasonCode(badErr); !ok || gotReason != badCase.reason {
 			t.Fatalf("TurnItems negative case %s: got err=%v reason=%v, want %v", badCase.name, badErr, gotReason, badCase.reason)
 		}
+	}
+
+	// V05.2c: Positive Vision via owned RuntimeArtifact on custom-chat:latest; rejected on plain-chat:latest.
+	if err := stack.aiSvc.runtimeArtifacts.Put("art-vision-1", runtimeartifact.ArtifactRecord{
+		MimeType: "image/png",
+		Bytes:    e2ePNGBytes,
+		Owner:    &runtimeartifact.ArtifactOwner{AppID: "app.ollama", SubjectUserID: "acct-ollama"},
+	}); err != nil {
+		t.Fatalf("Put vision artifact: %v", err)
+	}
+	visionReq := &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ollama", SubjectUserId: "acct-ollama"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{
+					Role: "user",
+					Parts: []*runtimev1.ChatContentPart{
+						{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_TEXT, Content: &runtimev1.ChatContentPart_Text{Text: "what is this?"}},
+						{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF, Content: &runtimev1.ChatContentPart_ArtifactRef{ArtifactRef: &runtimev1.ChatContentArtifactRef{ArtifactId: "art-vision-1", MimeType: "image/png"}}},
+					},
+				}},
+			},
+		}},
+	}
+	if _, err := stack.aiSvc.ExecuteScenario(plainChatCtx, visionReq); err == nil {
+		t.Fatal("expected non-vision model plain-chat:latest to reject image artifact")
+	} else if gotReason, _ := grpcerr.ExtractReasonCode(err); gotReason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
+		t.Fatalf("plain vision reason = %v, want AI_MEDIA_OPTION_UNSUPPORTED", gotReason)
+	}
+	visionResp, err := stack.aiSvc.ExecuteScenario(chatCtx, visionReq)
+	if err != nil || visionResp.GetOutput().GetTextGenerate().GetText() != "vision ok" {
+		t.Fatalf("vision ExecuteScenario = %+v, err=%v", visionResp, err)
+	}
+	mu.Lock()
+	visionImgs := lastChatReq["messages"].([]any)[0].(map[string]any)["images"].([]any)
+	mu.Unlock()
+	if len(visionImgs) != 1 || visionImgs[0] != base64.StdEncoding.EncodeToString(e2ePNGBytes) {
+		t.Fatalf("unexpected vision base64 payload: %+v", visionImgs)
+	}
+
+	// V05.2d: Positive Tools sync + round-trip + streaming on custom-chat:latest; forced tool_choice & non-tools rejected.
+	toolSchema, err := structpb.NewStruct(map[string]any{
+		"type":       "object",
+		"properties": map[string]any{"city": map[string]any{"type": "string"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lookupTools := []*runtimev1.ToolSpec{{
+		Kind:        runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION,
+		Name:        "lookup",
+		Description: "Lookup weather",
+		InputSchema: toolSchema,
+	}}
+	// Non-tools model rejects tool definitions.
+	if _, err := stack.aiSvc.ExecuteScenario(plainChatCtx, &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ollama", SubjectUserId: "acct-ollama"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{Role: "user", Content: "weather"}},
+				Tools: lookupTools,
+			},
+		}},
+	}); err == nil {
+		t.Fatal("expected plain-chat:latest to reject tools")
+	} else if gotReason, _ := grpcerr.ExtractReasonCode(err); gotReason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
+		t.Fatalf("non-tools reason = %v, want AI_MEDIA_OPTION_UNSUPPORTED", gotReason)
+	}
+	// Forced tool_choice (REQUIRED / TOOL) fails closed on custom-chat:latest.
+	for _, forced := range []struct {
+		mode runtimev1.ToolChoiceMode
+		name string
+	}{
+		{runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED, ""},
+		{runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_TOOL, "lookup"},
+	} {
+		_, err := stack.aiSvc.ExecuteScenario(chatCtx, &runtimev1.ExecuteScenarioRequest{
+			Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ollama", SubjectUserId: "acct-ollama"},
+			ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+			Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+				TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+					Input:          []*runtimev1.ChatMessage{{Role: "user", Content: "weather"}},
+					Tools:          lookupTools,
+					ToolChoice:     forced.mode,
+					ToolChoiceName: forced.name,
+				},
+			}},
+		})
+		if gotReason, _ := grpcerr.ExtractReasonCode(err); gotReason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
+			t.Fatalf("forced tool_choice=%v reason=%v, want AI_MEDIA_OPTION_UNSUPPORTED", forced.mode, gotReason)
+		}
+	}
+	// Sync tool call -> fallback ID + FINISH_REASON_TOOL_CALL.
+	toolCallResp, err := stack.aiSvc.ExecuteScenario(chatCtx, &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ollama", SubjectUserId: "acct-ollama"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input:      []*runtimev1.ChatMessage{{Role: "user", Content: "Tokyo weather?"}},
+				Tools:      lookupTools,
+				ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO,
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("ExecuteScenario(tools sync): %v", err)
+	}
+	if toolCallResp.GetFinishReason() != runtimev1.FinishReason_FINISH_REASON_TOOL_CALL {
+		t.Fatalf("FinishReason = %v, want FINISH_REASON_TOOL_CALL", toolCallResp.GetFinishReason())
+	}
+	gotCalls := toolCallResp.GetOutput().GetTextGenerate().GetToolCalls()
+	if len(gotCalls) != 1 || gotCalls[0].GetId() != "ollama_call_0" || gotCalls[0].GetName() != "lookup" || gotCalls[0].GetArgumentsJson() != `{"city":"Tokyo"}` {
+		t.Fatalf("unexpected sync tool calls: %+v", gotCalls)
+	}
+	// Multi-turn tool result round-trip.
+	toolResultResp, err := stack.aiSvc.ExecuteScenario(chatCtx, &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ollama", SubjectUserId: "acct-ollama"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Tools: lookupTools,
+				Input: []*runtimev1.ChatMessage{
+					{Role: "user", Content: "Tokyo weather?"},
+					{
+						Role: "assistant",
+						TurnItems: []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_Output{Output: &runtimev1.TextOutputItem{
+							Item: &runtimev1.TextOutputItem_ToolCall{ToolCall: gotCalls[0]},
+						}}}},
+					},
+					{
+						Role: "tool",
+						TurnItems: []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_ToolResult{ToolResult: &runtimev1.ToolResult{
+							ToolCallId: gotCalls[0].GetId(),
+							ToolName:   "lookup",
+							Result:     structpb.NewStringValue("22C sunny"),
+						}}}},
+					},
+				},
+			},
+		}},
+	})
+	if err != nil || toolResultResp.GetOutput().GetTextGenerate().GetText() != "tool roundtrip ok" {
+		t.Fatalf("tool roundtrip resp=%+v err=%v", toolResultResp, err)
+	}
+	// Streaming tool call emits text delta, closes text item, emits ToolCall delta, completes with FINISH_REASON_TOOL_CALL.
+	toolStream := &recordingScenarioStream{ctx: chatCtx}
+	if err := stack.aiSvc.StreamScenario(&runtimev1.StreamScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ollama", SubjectUserId: "acct-ollama"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{Role: "user", Content: "Kyoto weather?"}},
+				Tools: lookupTools,
+			},
+		}},
+	}, toolStream); err != nil {
+		t.Fatalf("StreamScenario(tools): %v", err)
+	}
+	var streamedToolCall *runtimev1.ToolCall
+	for _, ev := range toolStream.events {
+		if tc := ev.GetDelta().GetTextOutputItem().GetToolCall(); tc != nil {
+			streamedToolCall = tc
+		}
+	}
+	lastToolEv := toolStream.events[len(toolStream.events)-1]
+	if streamedToolCall == nil || streamedToolCall.GetName() != "lookup" || streamedToolCall.GetArgumentsJson() != `{"city":"Kyoto"}` ||
+		lastToolEv.GetEventType() != runtimev1.StreamEventType_STREAM_EVENT_COMPLETED ||
+		lastToolEv.GetCompleted().GetFinishReason() != runtimev1.FinishReason_FINISH_REASON_TOOL_CALL {
+		t.Fatalf("unexpected tool stream: call=%+v last=%+v", streamedToolCall, lastToolEv)
 	}
 
 	// V05.3: Streaming NDJSON happy path + truncated stream failure (never COMPLETED).
@@ -1418,9 +1669,13 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 			TextEmbed: &runtimev1.TextEmbedScenarioSpec{Inputs: []string{"first", "second"}},
 		}},
 	}
+	showBeforeSteadyEmbed := showCalls.Load()
 	embResp1, err := stack.aiSvc.ExecuteScenario(embedCtx, embedReq)
 	if err != nil {
 		t.Fatalf("ExecuteScenario(embed 1): %v", err)
+	}
+	if showCalls.Load() != showBeforeSteadyEmbed {
+		t.Fatalf("expected steady-state text.embed to hit discoveryCache without extra /api/show calls, delta=%d", showCalls.Load()-showBeforeSteadyEmbed)
 	}
 	mu.Lock()
 	truncVal, hasTrunc := lastEmbedReq["truncate"]
