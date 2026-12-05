@@ -4,7 +4,7 @@ export interface NimiRealmBaseUrlViewInput {
   readonly realmBaseUrl?: unknown;
 }
 
-const NIMI_REALM_LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+const NIMI_REALM_LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
 function endpointError(message: string, protocol?: string): Error {
   return createNimiError({

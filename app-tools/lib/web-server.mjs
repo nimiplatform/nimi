@@ -7,6 +7,17 @@ import { isAppId } from './app-identifiers.mjs';
 const PUBLIC_SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u;
 const LOCAL_WEB_PORT_MIN = 4400;
 const LOCAL_WEB_PORT_RANGE = 600; // 4400..4999 inclusive
+const TRUE_LOOPBACK_SOCKET_ADDRESSES = new Set([
+  '127.0.0.1',
+  '::1',
+  '::ffff:127.0.0.1',
+  '::ffff:7f00:1',
+  '::ffff:7f00:0001',
+]);
+
+function isTrueLoopbackSocketAddress(address) {
+  return typeof address === 'string' && TRUE_LOOPBACK_SOCKET_ADDRESSES.has(address.toLowerCase());
+}
 
 export function normalizeLocalWebHost(appId, publicSlug, root = process.cwd()) {
   if (!isAppId(appId)) throw new Error('Invalid Web app_id.');
@@ -112,7 +123,11 @@ export async function createNimiLocalWebDevServer({ root, publicDir }) {
     port: localWeb.port,
     config: localWeb.config,
     middleware(req, res, next) {
-      if (req.socket.localAddress !== host || req.socket.remoteAddress !== host || req.socket.localPort !== localWeb.port) {
+      if (
+        !isTrueLoopbackSocketAddress(req.socket?.localAddress)
+        || !isTrueLoopbackSocketAddress(req.socket?.remoteAddress)
+        || req.socket?.localPort !== localWeb.port
+      ) {
         res.writeHead(403, { 'Cache-Control': 'no-store' });
         res.end();
         return;

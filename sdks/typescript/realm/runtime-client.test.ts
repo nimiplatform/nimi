@@ -352,7 +352,7 @@ test('active tabs receive the context end after the local dev server stops answe
   { timeout: 5000 }, t => assertTabsCloseTogether(t, true));
 
 test('localDev allows http loopback origins and callbacks only when opted in and fails closed otherwise', async () => {
-  for (const redirectUri of ['http://127.0.0.1:4401/', 'http://localhost:4401/', 'http://shijing.localhost:4401/']) {
+  for (const redirectUri of ['http://127.0.0.1:4401/', 'http://[::1]:4401/', 'http://localhost:4401/', 'http://shijing.localhost:4401/']) {
     assert.equal(isRuntimeClientRedirectUri(redirectUri), false);
     assert.equal(isRuntimeClientRedirectUri(redirectUri, true), true);
     assert.equal(matchesRuntimeClientCallback(`${redirectUri}?code=${'c'.repeat(43)}&state=${'s'.repeat(43)}`, redirectUri), false);
@@ -364,6 +364,13 @@ test('localDev allows http loopback origins and callbacks only when opted in and
     'http://.localhost:4401/',
     'http://-bad.localhost:4401/',
     'http://127.0.0.2:4401/',
+    'http://[::]:4401/',
+    'http://[fe80::1]:4401/',
+    'http://[fc00::1]:4401/',
+    'http://[fd00::1]:4401/',
+    'http://[2001:db8::1]:4401/',
+    'http://[::ffff:127.0.0.1]:4401/',
+    'http://[::ffff:127.0.0.2]:4401/',
   ]) {
     assert.equal(isRuntimeClientRedirectUri(nonLoopback, true), false);
     assert.equal(matchesRuntimeClientCallback(`${nonLoopback}?code=${'c'.repeat(43)}&state=${'s'.repeat(43)}`, nonLoopback, true), false);
@@ -416,6 +423,29 @@ test('localDev allows http loopback origins and callbacks only when opted in and
     await assert.rejects(restoreRuntimeClientSession({ ...localOptions, localDev: undefined }), { reasonCode: 'RUNTIME_CLIENT_INPUT_INVALID' });
     // Non-loopback http rejects even with localDev: true.
     await assert.rejects(prepareRuntimeClientLogin({ ...localOptions, realmBaseUrl: 'http://evil.test', redirectUri: 'http://evil.test/' }), { reasonCode: 'RUNTIME_CLIENT_INPUT_INVALID' });
+    for (const nonLoopbackIpv6 of [
+      'http://[::]:4401',
+      'http://[fe80::1]:4401',
+      'http://[fc00::1]:4401',
+      'http://[fd00::1]:4401',
+      'http://[2001:db8::1]:4401',
+      'http://[::ffff:127.0.0.1]:4401',
+    ]) {
+      await assert.rejects(
+        prepareRuntimeClientLogin({ ...localOptions, realmBaseUrl: nonLoopbackIpv6, redirectUri: `${nonLoopbackIpv6}/` }),
+        { reasonCode: 'RUNTIME_CLIENT_INPUT_INVALID' },
+      );
+    }
+
+    // IPv6 loopback [::1] is admitted when opted into localDev on a loopback browser origin.
+    Object.defineProperty(globalThis, 'location', { configurable: true, value: { origin: 'http://[::1]:4401' } });
+    const ipv6Prepared = await prepareRuntimeClientLogin({
+      ...localOptions,
+      realmBaseUrl: 'http://[::1]:4401',
+      officialWebBaseUrl: 'http://[::1]:4401',
+      redirectUri: 'http://[::1]:4401/',
+    });
+    assert.equal(new URL(ipv6Prepared.authorizationUrl).origin, 'http://[::1]:4401');
 
     // Non-loopback browser page fails closed even if localDev: true is passed.
     Object.defineProperty(globalThis, 'location', { configurable: true, value: { origin: 'https://shijing.nimi.xyz' } });

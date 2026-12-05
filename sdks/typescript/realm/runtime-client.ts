@@ -437,7 +437,7 @@ async function loadClient(options: Pick<RuntimeClientLoginOptions, 'realmBaseUrl
 }
 const LOCAL_DEV_SUBDOMAIN_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.localhost$/;
 function isLocalDevLoopbackHost(hostname: string): boolean {
-  return hostname === '127.0.0.1' || hostname === 'localhost' || LOCAL_DEV_SUBDOMAIN_HOST.test(hostname);
+  return hostname === '127.0.0.1' || hostname === '[::1]' || hostname === 'localhost' || LOCAL_DEV_SUBDOMAIN_HOST.test(hostname);
 }
 function isLocalDevLoopbackUrl(url: URL): boolean {
   return url.protocol === 'http:' && isLocalDevLoopbackHost(url.hostname);
@@ -455,7 +455,7 @@ function trustedOrigin(value: string, allowLocalDevLoopback = false): string {
   let url: URL;
   try { url = new URL(value); } catch { throw invalidLogin(); }
   const allowedHttp = url.protocol === 'http:' && (
-    ['localhost', '127.0.0.1'].includes(url.hostname)
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
     || (allowLocalDevLoopback === true && isBrowserLocalDevLoopback() && isLocalDevLoopbackHost(url.hostname))
   );
   if ((url.protocol !== 'https:' && !allowedHttp)

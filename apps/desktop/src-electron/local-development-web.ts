@@ -162,7 +162,7 @@ export function parseWebDevOrigin(value: unknown): string {
 
 function isAllowedLoopbackHostname(hostname: string): boolean {
   const lower = hostname.toLowerCase();
-  if (lower === '127.0.0.1' || lower === 'localhost') return true;
+  if (lower === '127.0.0.1' || lower === '[::1]' || lower === 'localhost') return true;
   if (!lower.endsWith('.localhost') || lower.length <= '.localhost'.length) return false;
   const labels = lower.slice(0, -'.localhost'.length).split('.');
   return labels.length > 0 && labels.every((label) => (

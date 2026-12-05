@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineAlert, NimiText, OverlayShell } from '@nimiplatform/kit/ui';
 import type { AuthStatus } from '../../app-shell/providers/app-store.js';
@@ -27,16 +27,7 @@ export function LocalDevelopmentWebApprovalModal({ authStatus }: { readonly auth
 
   const listApprovals = bindings.app.commands.listLocalDevelopmentWebApprovals;
   const resolveApproval = bindings.app.commands.resolveLocalDevelopmentWebApproval;
-
-  const refresh = useCallback(async () => {
-    if (!available || !signedIn || !developerModeEnabled || !listApprovals) return;
-    try {
-      const pending = await listApprovals();
-      setApprovals(pending);
-    } catch {
-      // Transient IPC/Runtime unavailability leaves the modal idle until the next poll.
-    }
-  }, [available, developerModeEnabled, listApprovals, signedIn]);
+  const subscribeApprovalsChanged = bindings.app.events.subscribeLocalDevelopmentWebApprovalsChanged;
 
   useEffect(() => {
     if (!available || !signedIn || !developerModeEnabled || !listApprovals) {
@@ -44,9 +35,41 @@ export function LocalDevelopmentWebApprovalModal({ authStatus }: { readonly auth
       return;
     }
     let active = true;
+    let inFlight = false;
+    let pendingRefresh = false;
+    const load = async () => {
+      if (inFlight) {
+        pendingRefresh = true;
+        return;
+      }
+      inFlight = true;
+      try {
+        do {
+          pendingRefresh = false;
+          try {
+            const pending = await listApprovals();
+            if (active) setApprovals(pending);
+          } catch {
+            // Transient IPC/Runtime unavailability leaves the modal idle until the next update.
+          }
+        } while (active && pendingRefresh);
+      } finally {
+        inFlight = false;
+      }
+    };
+    if (subscribeApprovalsChanged) {
+      const unsubscribe = subscribeApprovalsChanged(() => {
+        if (active) void load();
+      });
+      void load();
+      return () => {
+        active = false;
+        unsubscribe();
+      };
+    }
     let cancelNext: (() => void) | null = null;
     const poll = async () => {
-      await refresh();
+      await load();
       if (!active) return;
       cancelNext = bindings.clock.schedule(1_000, (result) => {
         cancelNext = null;
@@ -58,7 +81,7 @@ export function LocalDevelopmentWebApprovalModal({ authStatus }: { readonly auth
       active = false;
       cancelNext?.();
     };
-  }, [available, bindings.clock, developerModeEnabled, listApprovals, refresh, signedIn]);
+  }, [available, bindings.clock, developerModeEnabled, listApprovals, signedIn, subscribeApprovalsChanged]);
 
   const current = approvals[0] ?? null;
   if (!available || !signedIn || !developerModeEnabled || !current || !resolveApproval) return null;

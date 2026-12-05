@@ -95,6 +95,7 @@ const PROJECT_ICON_MAX_BYTES = 512 * 1024;
 const PROJECT_STOREFRONT_IMAGE_MAX_BYTES = 512 * 1024;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const HEALTH_MS = 2_000;
+const WEB_HEALTH_MS = 10_000;
 const LAUNCHER_LEASE_MS = 10_000;
 const WEB_LAUNCHER_LEASE_MS = 30_000;
 const WEB_APPROVAL_TIMEOUT_MS = 120_000;
@@ -181,6 +182,7 @@ export type LocalDevelopmentWebHostDependencies = {
   readonly readAccountSessionStatus?: () => Promise<WebDevAccountStatusInput | null>;
   readonly confirmWebDevelopment?: (request: PublicWebDevelopmentApproval) => Promise<boolean>;
   readonly focusHomeWindow?: () => Promise<void>;
+  readonly onPendingWebApprovalsChanged?: () => void;
   readonly webApprovalTimeoutMs?: number;
   readonly webLauncherLeaseMs?: number;
 };
@@ -286,7 +288,8 @@ export class ElectronLocalDevelopmentHost {
   private readonly webRegistrationSelectors = new Map<string, string>();
   private readonly pendingWebApprovals = new Map<string, PendingWebApprovalContext>();
   private readonly webApprovalStore: WebDevApprovalStore;
-  private webHealthTimer: ReturnType<typeof setInterval> | undefined;
+  private webHealthTimer: ReturnType<typeof setTimeout> | undefined;
+  private webHealthTimerIntervalMs: number | undefined;
   private webHealthRefreshing = false;
   private readonly storefrontAssetGrants = new Map<string, Set<string>>();
   private readonly webStorefrontOwners = new Map<string, { handle: string; account: WebDevAccountSummary }>();
@@ -496,8 +499,9 @@ export class ElectronLocalDevelopmentHost {
 
   private async performShutdown(): Promise<void> {
     this.rejectAllPendingWebApprovals();
-    if (this.webHealthTimer) clearInterval(this.webHealthTimer);
+    if (this.webHealthTimer) clearTimeout(this.webHealthTimer);
     this.webHealthTimer = undefined;
+    this.webHealthTimerIntervalMs = undefined;
     const failures: unknown[] = [];
     const stopped = await Promise.allSettled([
       ...[...this.runs.values()].map(async (run) => {
@@ -2332,7 +2336,9 @@ export class ElectronLocalDevelopmentHost {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        this.pendingWebApprovals.delete(input.projection.requestId);
+        if (this.pendingWebApprovals.delete(input.projection.requestId)) {
+          this.notifyPendingWebApprovalsChanged();
+        }
         resolve(approved);
       };
       this.pendingWebApprovals.set(input.projection.requestId, {
@@ -2343,8 +2349,17 @@ export class ElectronLocalDevelopmentHost {
         registrationHandle: input.registrationHandle,
         settle,
       });
+      this.notifyPendingWebApprovalsChanged();
       void this.webHostDeps.focusHomeWindow?.().catch(() => undefined);
     });
+  }
+
+  private notifyPendingWebApprovalsChanged(): void {
+    try {
+      this.webHostDeps.onPendingWebApprovalsChanged?.();
+    } catch {
+      // Event notification failures must not prevent approval state transitions.
+    }
   }
 
   private rejectAllPendingWebApprovals(): void {
@@ -2377,23 +2392,40 @@ export class ElectronLocalDevelopmentHost {
     webRun.launcherLeaseTimer = undefined;
   }
 
+  private desiredWebHealthIntervalMs(): number | undefined {
+    if (this.closing || (this.webDevRuns.size === 0 && this.webStorefrontOwners.size === 0)) return undefined;
+    for (const run of this.webDevRuns.values()) {
+      if (!run.stopped && run.stopping) return HEALTH_MS;
+    }
+    return WEB_HEALTH_MS;
+  }
+
   private ensureWebHealthTimer(): void {
-    if (this.webHealthTimer || this.closing || (this.webDevRuns.size === 0 && this.webStorefrontOwners.size === 0)) return;
-    this.webHealthTimer = setInterval(() => {
+    const desired = this.desiredWebHealthIntervalMs();
+    if (desired === undefined) {
+      if (this.webHealthTimer) clearTimeout(this.webHealthTimer);
+      this.webHealthTimer = undefined;
+      this.webHealthTimerIntervalMs = undefined;
+      return;
+    }
+    if (this.webHealthRefreshing) return;
+    if (this.webHealthTimer && this.webHealthTimerIntervalMs === desired) return;
+    if (this.webHealthTimer) clearTimeout(this.webHealthTimer);
+    this.webHealthTimerIntervalMs = desired;
+    this.webHealthTimer = setTimeout(() => {
+      this.webHealthTimer = undefined;
+      this.webHealthTimerIntervalMs = undefined;
       if (this.webHealthRefreshing || this.closing) return;
       this.webHealthRefreshing = true;
       void this.refreshWebRunsHealth().finally(() => {
         this.webHealthRefreshing = false;
-        this.clearWebHealthTimerIfIdle();
+        this.ensureWebHealthTimer();
       });
-    }, HEALTH_MS);
+    }, desired);
   }
 
   private clearWebHealthTimerIfIdle(): void {
-    if (this.webDevRuns.size === 0 && this.webStorefrontOwners.size === 0 && this.webHealthTimer) {
-      clearInterval(this.webHealthTimer);
-      this.webHealthTimer = undefined;
-    }
+    this.ensureWebHealthTimer();
   }
 
   private async refreshWebRunsHealth(): Promise<void> {
@@ -2448,6 +2480,7 @@ export class ElectronLocalDevelopmentHost {
       this.clearWebHealthTimerIfIdle();
     })().finally(() => {
       if (webRun.stopPromise === stopping) webRun.stopPromise = undefined;
+      if (!webRun.stopped) this.ensureWebHealthTimer();
     });
     webRun.stopPromise = stopping;
     return stopping;

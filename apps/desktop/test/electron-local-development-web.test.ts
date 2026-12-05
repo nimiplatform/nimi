@@ -865,4 +865,113 @@ describe('Desktop local-development Web WebRTC bridge', () => {
       await fixture.cleanup();
     }
   });
+
+  it('admits [::1] loopback origin, rejects non-loopback IPv6, pushes pending approval changes, and uses 10s web health cadence except 2s during stopping retry', async () => {
+    const fixture = await createTempProject();
+    let approvalChangeEvents = 0;
+    let failStop = false;
+
+    const host = makeHost(
+      fixture.projectRoot,
+      fixture.homeDir,
+      {
+        endRun: async () => {
+          if (failStop) throw new Error('runtime-service-unavailable');
+        },
+      },
+      {
+        readDeveloperModeStatus: async () => ({ state: 'enabled' }),
+        readAccountSessionStatus: async () => makeAccountStatus(),
+        onPendingWebApprovalsChanged: () => { approvalChangeEvents += 1; },
+      },
+    );
+
+    try {
+      await host.start();
+      const presence = await readPresence(fixture.homeDir);
+
+      // Non-loopback IPv6 and non-127.0.0.1 IPv4 origins must be rejected.
+      for (const badOrigin of [
+        'http://[::]:4512',
+        'http://[fe80::1]:4512',
+        'http://[fc00::1]:4512',
+        'http://[fd00::1]:4512',
+        'http://[2001:db8::1]:4512',
+        'http://[::ffff:127.0.0.1]:4512',
+        'http://127.0.0.2:4512',
+      ]) {
+        const rejected = await postBridge(presence, '/v1/web/start', {
+          schemaVersion: 1,
+          appId: 'nimi.shijing',
+          projectRoot: fixture.projectRoot,
+          origin: badOrigin,
+        });
+        assert.equal(rejected.json.status, 'error');
+        assert.equal(rejected.json.reasonCode, 'local-development-origin-invalid');
+      }
+      assert.equal(approvalChangeEvents, 0);
+
+      // True IPv6 loopback [::1] origin is admitted and triggers onPendingWebApprovalsChanged on enqueue & settle.
+      const ipv6Origin = 'http://[::1]:4512';
+      const startPromise = postBridge(presence, '/v1/web/start', {
+        schemaVersion: 1,
+        appId: 'nimi.shijing',
+        projectRoot: fixture.projectRoot,
+        origin: ipv6Origin,
+      });
+
+      let approvals: Array<{ requestId: string; origin: string }> = [];
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        approvals = await host.invoke('local_development_web_approvals_list', {}) as typeof approvals;
+        if (approvals.length > 0) break;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.equal(approvals.length, 1);
+      assert.equal(approvals[0]?.origin, ipv6Origin);
+      assert.equal(approvalChangeEvents, 1);
+
+      await host.invoke('local_development_web_approval_resolve', {
+        payload: { requestId: approvals[0]!.requestId, approved: true },
+      });
+      assert.equal(approvalChangeEvents, 2);
+
+      const started = await startPromise;
+      assert.equal(started.json.status, 'ok');
+      const runId = String(started.json.runId);
+
+      // Healthy Web run uses 10_000ms health timer, not Electron's 2_000ms timer.
+      const internal = host as unknown as {
+        webHealthTimerIntervalMs?: number;
+        refreshWebRunsHealth(): Promise<void>;
+      };
+      assert.equal(internal.webHealthTimerIntervalMs, 10_000);
+
+      // /v1/web/connect accepts the matching [::1] origin.
+      const connected = await postBridge(presence, '/v1/web/connect', {
+        schemaVersion: 1,
+        runId,
+        origin: ipv6Origin,
+        offerSdp: 'v=0\r\nipv6-offer\r\n',
+        expectedAccountId: 'acct-1',
+        expectedAccountGeneration: 'rev-account-1',
+      });
+      assert.equal(connected.json.status, 'ok');
+
+      // Failed /v1/web/stop leaves run.stopping === true and switches health retry timer to 2_000ms.
+      failStop = true;
+      const failedStop = await postBridge(presence, '/v1/web/stop', { schemaVersion: 1, runId });
+      assert.equal(failedStop.json.status, 'error');
+      assert.equal(failedStop.json.reasonCode, 'runtime-service-unavailable');
+      assert.equal(internal.webHealthTimerIntervalMs, 2_000);
+
+      // Once stop retry succeeds and no web runs remain, health timer clears cleanly.
+      failStop = false;
+      await internal.refreshWebRunsHealth();
+      assert.equal(host.hasActiveRuns(), false);
+      assert.equal(internal.webHealthTimerIntervalMs, undefined);
+    } finally {
+      await host.shutdown();
+      await fixture.cleanup();
+    }
+  });
 });

@@ -19,7 +19,7 @@ export function resolveDevelopmentRealm(selection, env = process.env) {
 export function exactDevelopmentOrigin(value, label) {
   const url = new URL(value);
   if (value !== url.origin || url.username || url.password || (url.protocol !== 'https:'
-    && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)))) {
+    && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) {
     throw new Error(`${label} requires an exact HTTPS origin (HTTP only for loopback).`);
   }
   return url.origin;

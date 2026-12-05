@@ -148,6 +148,7 @@ import { CLOSE_PARTNER_CHAT_NOTICE, OPEN_PARTNER_CHAT_NOTICE, SHOW_PARTNER_CHAT_
 
 const APP_ID = 'nimi.desktop';
 const ELECTRON_RUNTIME_EVENT_CHANNEL_PREFIX = 'nimi:runtime:event:';
+const LOCAL_DEVELOPMENT_WEB_APPROVALS_CHANGED_EVENT = 'local-development.web-approvals.changed';
 declare const __NIMI_ELECTRON_DEVELOPMENT_BUILD__: boolean;
 const ELECTRON_DEVELOPMENT_BUILD = typeof __NIMI_ELECTRON_DEVELOPMENT_BUILD__ !== 'undefined'
   && __NIMI_ELECTRON_DEVELOPMENT_BUILD__;
@@ -599,6 +600,12 @@ async function bootstrapDesktopElectronHost(): Promise<void> {
           return read ? read() : null;
         },
         focusHomeWindow: focusDesktopMainWindow,
+        onPendingWebApprovalsChanged: () => {
+          const window = mainWindow;
+          if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) {
+            window.webContents.send(`${ELECTRON_RUNTIME_EVENT_CHANNEL_PREFIX}${LOCAL_DEVELOPMENT_WEB_APPROVALS_CHANGED_EVENT}`, null);
+          }
+        },
       },
     });
     installedAppHost = createDesktopInstalledAppHost(undefined, appLaunchGate, executionNotices.observe, authorizeSystemEntryFocus);

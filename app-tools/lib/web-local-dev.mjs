@@ -18,13 +18,14 @@ const MAX_HEARTBEAT_AGE_MS = 10_000;
 const DEFAULT_START_TIMEOUT_MS = 135_000;
 const DEFAULT_BRIDGE_TIMEOUT_MS = 5_000;
 const DEFAULT_CONNECT_TIMEOUT_MS = 15_000;
-const HEARTBEAT_INTERVAL_MS = 5_000;
+const HEARTBEAT_INTERVAL_MS = 10_000;
 const AUTH_REQUEST_TTL_MS = 5 * 60 * 1000;
 const AUTH_CODE_TTL_MS = 60 * 1000;
 const CONTEXT_TTL_MS = 12 * 60 * 60 * 1000;
 const MAX_JSON_BODY_BYTES = 256 * 1024;
 const MAX_FORM_BODY_BYTES = 8 * 1024;
 
+const RUNTIME_ACCESS_PREFIX = '/api/runtime-access';
 const BROWSER_PREFIX = '/api/runtime-access/browser/v1/';
 const LOCAL_CONTEXT_END_PATH = '/_nimi/local-web/context-end';
 const DEV_COOKIE_NAME = 'nimi_dev_rc';
@@ -365,13 +366,20 @@ export function createDesktopWebBridgeClient(options = {}) {
     },
 
     async stopWebRun(runId, timeoutMs = DEFAULT_BRIDGE_TIMEOUT_MS) {
-      if (!runId) return { ok: true, stopped: true };
+      if (!runId) return { ok: true, stopped: true, reasonCode: null };
       try {
         const { httpStatus, body } = await post('/v1/web/stop', { schemaVersion: 1, runId }, timeoutMs);
         const stopped = httpStatus === 200 && body?.status === 'ok' && body.stopped === true;
-        return { ok: stopped, stopped };
-      } catch {
-        return { ok: false, stopped: false };
+        const reasonCode = stopped
+          ? null
+          : (typeof body?.reasonCode === 'string' && body.reasonCode ? body.reasonCode : 'local-development-stop-unconfirmed');
+        return { ok: stopped, stopped, reasonCode };
+      } catch (error) {
+        return {
+          ok: false,
+          stopped: false,
+          reasonCode: error instanceof LocalWebDevError ? error.reasonCode : 'local-development-launcher-unavailable',
+        };
       }
     },
   };
@@ -479,7 +487,11 @@ export async function runLocalWebDevelopment({ root, manifest, pkg, options = {}
 
   let stopPromise = null;
   const stopRunOnce = () => {
-    stopPromise ??= bridge.stopWebRun(started.runId).catch(() => ({ ok: false, stopped: false }));
+    stopPromise ??= bridge.stopWebRun(started.runId).catch((error) => ({
+      ok: false,
+      stopped: false,
+      reasonCode: error instanceof LocalWebDevError ? error.reasonCode : 'local-development-launcher-unavailable',
+    }));
     return stopPromise;
   };
 
@@ -502,6 +514,7 @@ export async function runLocalWebDevelopment({ root, manifest, pkg, options = {}
   };
 
   let checking = false;
+  let lastNotifiedAccountKey = started.account ? accountStatusKey(started.account) : null;
   async function notifyRenderer(notice) {
     // The launcher and middleware live in different processes. Wait until the
     // middleware has flushed the active pages' responses before stopping it.
@@ -512,7 +525,11 @@ export async function runLocalWebDevelopment({ root, manifest, pkg, options = {}
         body: JSON.stringify({ runId: started.runId, ...notice }),
       });
       await reply.body?.cancel();
-    } catch { /* The renderer may already have exited. */ }
+      return reply.ok;
+    } catch {
+      /* The renderer may already have exited. */
+      return false;
+    }
   }
   const heartbeat = async () => {
     if (checking || stopping) return;
@@ -527,11 +544,19 @@ export async function runLocalWebDevelopment({ root, manifest, pkg, options = {}
         handleTermination();
       } else if (status.active && (status.account || status.reasonCode === 'local-development-account-required')) {
         const account = status.account;
-        await notifyRenderer({ kind: 'account-status', account: account
-          ? { accountId: account.accountId, accountGeneration: account.accountGeneration } : null });
+        const currentAccountKey = accountStatusKey(account);
+        if (currentAccountKey !== lastNotifiedAccountKey) {
+          const delivered = await notifyRenderer({ kind: 'account-status', account: account
+            ? { accountId: account.accountId, accountGeneration: account.accountGeneration } : null });
+          if (delivered) lastNotifiedAccountKey = currentAccountKey;
+        }
+      } else {
+        lastNotifiedAccountKey = null;
       }
     } catch {
-      // Keep the launcher alive while Home restarts or a status request times out.
+      // Keep the launcher alive while Home restarts or a status request times out,
+      // and reconcile account state once when Home responds again.
+      lastNotifiedAccountKey = null;
     } finally {
       checking = false;
     }
@@ -594,11 +619,19 @@ export async function runLocalWebDevelopment({ root, manifest, pkg, options = {}
     removeSignalHandlers();
     const [, stop] = await Promise.all([termination ?? terminateRendererTree(child), stopRunOnce()]);
     if (!stop.ok) {
-      const message = 'Nimi Home did not confirm that the Web run stopped. Check the run in Home.';
-      if (!rendererFailed) throw new Error(message);
-      output.write(`[nimi-app] ${message}\n`);
+      if (stopping && stop.reasonCode === 'local-development-desktop-not-running') {
+        output.write('[nimi-app] Nimi Home is not running; local Web development server stopped.\n');
+      } else {
+        const message = 'Nimi Home did not confirm that the Web run stopped. Check the run in Home.';
+        if (!rendererFailed) throw new Error(message);
+        output.write(`[nimi-app] ${message}\n`);
+      }
     }
   }
+}
+
+function accountStatusKey(account) {
+  return account ? `${account.accountId}\0${account.accountGeneration}` : 'signed-out';
 }
 
 function escapeHtml(value) {
@@ -647,6 +680,46 @@ function readDevSessionCookie(req) {
 function readAuthCsrfCookie(req, cookieName) {
   const matches = parseCookies(req.headers.cookie).filter(([name]) => name === cookieName);
   return matches.length === 1 ? matches[0][1] : null;
+}
+
+function stripDevCookieHeaderValue(headerValue) {
+  if (typeof headerValue !== 'string' || !headerValue) return null;
+  const kept = [];
+  for (const part of headerValue.split(';')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const eq = trimmed.indexOf('=');
+    const name = (eq < 0 ? trimmed : trimmed.slice(0, eq)).trim();
+    if (name === DEV_COOKIE_NAME) continue;
+    kept.push(trimmed);
+  }
+  return kept.length > 0 ? kept.join('; ') : null;
+}
+
+function stripDevSessionCookie(req) {
+  if (typeof req.headers?.cookie === 'string') {
+    const cleaned = stripDevCookieHeaderValue(req.headers.cookie);
+    if (cleaned === null) delete req.headers.cookie;
+    else req.headers.cookie = cleaned;
+  } else if (Array.isArray(req.headers?.cookie)) {
+    const cleaned = req.headers.cookie.map(stripDevCookieHeaderValue).filter(Boolean);
+    if (cleaned.length === 0) delete req.headers.cookie;
+    else req.headers.cookie = cleaned.join('; ');
+  }
+  if (req.headersDistinct && Array.isArray(req.headersDistinct.cookie)) {
+    const cleaned = req.headersDistinct.cookie.map(stripDevCookieHeaderValue).filter(Boolean);
+    if (cleaned.length === 0) delete req.headersDistinct.cookie;
+    else req.headersDistinct.cookie = cleaned;
+  }
+  if (Array.isArray(req.rawHeaders)) {
+    for (let i = req.rawHeaders.length - 2; i >= 0; i -= 2) {
+      if (typeof req.rawHeaders[i] === 'string' && req.rawHeaders[i].toLowerCase() === 'cookie') {
+        const cleaned = stripDevCookieHeaderValue(req.rawHeaders[i + 1]);
+        if (cleaned === null) req.rawHeaders.splice(i, 2);
+        else req.rawHeaders[i + 1] = cleaned;
+      }
+    }
+  }
 }
 
 async function readBodyBuffer(req, maxBytes) {
@@ -1511,7 +1584,7 @@ export function createLocalWebDevMiddleware({
         await handleBrowserCoordination(req, res, url);
         return;
       }
-      if (url.pathname.startsWith('/api/')) {
+      if (url.pathname === RUNTIME_ACCESS_PREFIX || url.pathname.startsWith(`${RUNTIME_ACCESS_PREFIX}/`)) {
         res.writeHead(404, { 'Cache-Control': 'no-store' });
         res.end();
         return;
@@ -1530,12 +1603,8 @@ export function createLocalWebDevMiddleware({
         return;
       }
       // Framework request handlers can also read Node's raw and distinct headers.
-      // Keep the carrier's HttpOnly cookie inside this server boundary.
-      delete req.headers.cookie;
-      delete req.headersDistinct.cookie;
-      for (let i = req.rawHeaders.length - 2; i >= 0; i -= 2) {
-        if (req.rawHeaders[i].toLowerCase() === 'cookie') req.rawHeaders.splice(i, 2);
-      }
+      // Keep only the carrier's HttpOnly cookie inside this server boundary.
+      stripDevSessionCookie(req);
       return next();
     })().catch(() => {
       if (!res.headersSent) {

@@ -61,12 +61,22 @@ export function LocalDevelopmentRegistrations({ onPreview }: {
       return;
     }
     let active = true;
+    let visible = bindings.app.projection.documentVisible ? bindings.app.projection.documentVisible() : true;
     let cancelNext: (() => void) | null = null;
-    const poll = async (showLoading: boolean) => {
-      await refresh(showLoading);
-      if (!active) return;
-      cancelNext = bindings.clock.schedule(2_000, (result) => {
+    let inFlight = false;
+    let pendingPoll = false;
+
+    const clearScheduled = () => {
+      cancelNext?.();
+      cancelNext = null;
+    };
+
+    const scheduleNext = () => {
+      clearScheduled();
+      if (!active || !visible) return;
+      cancelNext = bindings.clock.schedule(5_000, (result) => {
         cancelNext = null;
+        if (!active || !visible) return;
         if (!result.ok) {
           setError(result.error);
           return;
@@ -74,12 +84,53 @@ export function LocalDevelopmentRegistrations({ onPreview }: {
         void poll(false);
       });
     };
-    void poll(true);
+
+    const poll = async (showLoading: boolean) => {
+      if (!active) return;
+      if (inFlight) {
+        pendingPoll = true;
+        return;
+      }
+      clearScheduled();
+      inFlight = true;
+      try {
+        do {
+          pendingPoll = false;
+          await refresh(showLoading);
+          showLoading = false;
+        } while (active && visible && pendingPoll);
+      } finally {
+        inFlight = false;
+      }
+      scheduleNext();
+    };
+
+    const stopVisibility = bindings.app.events?.subscribeDocumentVisibility?.((nextVisible) => {
+      const wasHidden = !visible;
+      visible = nextVisible;
+      if (!visible) {
+        clearScheduled();
+        return;
+      }
+      if (wasHidden) void poll(false);
+    });
+    const stopFocus = bindings.app.events?.subscribeWindowFocus?.((focused) => {
+      if (focused && visible && !inFlight) void poll(false);
+    });
+
+    if (visible) {
+      void poll(true);
+    } else {
+      setLoading(false);
+    }
+
     return () => {
       active = false;
-      cancelNext?.();
+      clearScheduled();
+      stopVisibility?.();
+      stopFocus?.();
     };
-  }, [available, bindings.clock, refresh]);
+  }, [available, bindings.app.events, bindings.app.projection, bindings.clock, refresh]);
 
   if (!available) return null;
 

@@ -142,6 +142,7 @@ export interface DesktopRendererEventPort {
   ): () => void;
   subscribeAttention(listener: () => void): () => void;
   subscribeDeveloperMode(listener: (enabled: boolean) => void): () => void;
+  subscribeLocalDevelopmentWebApprovalsChanged?(listener: () => void): () => void;
   subscribeFormalSessionInvalidation(listener: () => void): () => void;
   subscribeProductControlRecord(
     listener: (result:

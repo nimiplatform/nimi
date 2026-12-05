@@ -27,6 +27,7 @@ import {
   createLocalWebDevMiddleware,
   runLocalWebDevelopment,
 } from '../lib/web-local-dev.mjs';
+import { exactDevelopmentOrigin } from '../lib/development-environment.mjs';
 
 function httpRequest({ port, method = 'GET', path: reqPath = '/', headers = {}, body, signal }) {
   return new Promise((resolve, reject) => {
@@ -451,8 +452,8 @@ for (const stopReason of ['local-development-run-stopped', 'local-development-de
         assert.ok(heartbeats > previous);
         assert.equal((await httpRequest({ port })).text, 'ready');
       }
-      // A page can sign in under another account between two identical samples.
-      // Each healthy heartbeat must give the renderer an opportunity to retire it.
+      // Recovery after transient unavailability reconciles once, and unchanged
+      // healthy heartbeats do not re-post redundant notices.
       reasonCode = null;
       const observed = heartbeats;
       while (heartbeats < observed + 3 && Date.now() < deadline) await delay(20);
@@ -465,11 +466,114 @@ for (const stopReason of ['local-development-run-stopped', 'local-development-de
     if (!terminalSignal) assert.match(output, /Stopping the development server/);
     const notices = readFileSync(path.join(root, 'notices.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
     assert.deepEqual(notices.pop(), { runId: 'tree', kind: 'run-ended' });
-    assert.ok(notices.length >= 2);
-    for (const notice of notices) assert.deepEqual(notice, { runId: 'tree', kind: 'account-status', account: alice });
+    assert.deepEqual(notices, [{ runId: 'tree', kind: 'account-status', account: alice }]);
     await assertLocalPortAvailable(port, `http://nimi-tree.localhost:${port}`);
   });
 }
+
+test('CLI deduplicates heartbeat account notices, reconciles on change/recovery, and exits cleanly on Ctrl+C when Home is stopped', async (t) => {
+  const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'nimi-web-cli-dedup-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const pkg = { scripts: { 'dev:web-renderer': 'node server.cjs' } };
+  writeFileSync(path.join(root, 'package.json'), JSON.stringify(pkg));
+  writeFileSync(path.join(root, 'server.cjs'), [
+    "require('node:http').createServer(async (req, res) => {",
+    "  if (req.url === '/') return res.end('ready');",
+    "  if (req.url !== '/_nimi/local-web/context-end' || req.headers.authorization !== 'Bearer ' + process.env.NIMI_WEB_LOCAL_DEV_NOTICE_TOKEN) return res.writeHead(403).end();",
+    "  const chunks = []; for await (const chunk of req) chunks.push(chunk);",
+    "  require('node:fs').appendFileSync('notices.jsonl', Buffer.concat(chunks).toString() + '\\n');",
+    "  res.writeHead(204).end();",
+    "}).listen(Number(process.env.NIMI_WEB_LOCAL_DEV_PORT), '127.0.0.1');",
+  ].join('\n'));
+  const probe = net.createServer();
+  await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
+  const port = probe.address().port;
+  await new Promise(resolve => probe.close(resolve));
+  const manifest = { app_id: 'nimi.dedup', local_development: { web: { command: 'pnpm run dev:web-renderer' } } };
+  const alice = { accountId: 'alice', accountGeneration: 'gen-1' };
+  const bob = { accountId: 'bob', accountGeneration: 'gen-2' };
+  let statusResponse = { active: true, account: alice, reasonCode: null };
+  let heartbeats = 0;
+  let output = '';
+  const desktop = http.createServer((req, res) => {
+    req.resume();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ status: 'ok', stopped: true }));
+  });
+  await new Promise(resolve => desktop.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => desktop.close(resolve)));
+  const { descriptorPath } = writePresenceFile(root, `http://127.0.0.1:${desktop.address().port}`);
+  const realClient = createDesktopWebBridgeClient({ descriptorPath });
+  const bridge = {
+    startWebRun: async () => ({ runId: 'dedup-run', registrationHandle: 'c'.repeat(64), sourceRevision: 1, account: { displayName: 'Alice', ...alice }, app: { appId: 'nimi.dedup', displayName: 'Dedup', appAccess: [], capabilityContractRefs: [] } }),
+    getWebStatus: async () => {
+      heartbeats++;
+      return statusResponse;
+    },
+    stopWebRun: (runId) => realClient.stopWebRun(runId),
+  };
+
+  const run = runLocalWebDevelopment({
+    root, manifest, pkg,
+    options: {
+      port, bridge, heartbeatIntervalMs: 25, installSignalHandlers: true,
+      output: { write(chunk) { output += chunk; } },
+    },
+  });
+  const deadline = Date.now() + 12_000;
+  let ready = false;
+  while (!ready && Date.now() < deadline) {
+    ready = await httpRequest({ port }).then(r => r.text === 'ready', () => false);
+    if (!ready) await delay(30);
+  }
+  assert.ok(ready);
+  const waitHeartbeats = async (delta) => {
+    const start = heartbeats;
+    while (heartbeats < start + delta && Date.now() < deadline) await delay(20);
+    assert.ok(heartbeats >= start + delta);
+  };
+  // 1. Steady state matching started.account sends zero account-status notices.
+  await waitHeartbeats(3);
+  // 2. Account switch posts once, not on every subsequent heartbeat.
+  statusResponse = { active: true, account: bob, reasonCode: null };
+  await waitHeartbeats(3);
+  // 3. Sign-out posts once, not on every subsequent heartbeat.
+  statusResponse = { active: true, account: null, reasonCode: 'local-development-account-required' };
+  await waitHeartbeats(3);
+  // 4. Simulate Nimi Home shutting down before Ctrl+C (presence removed).
+  rmSync(descriptorPath);
+  process.emit('SIGINT');
+  await run;
+  assert.match(output, /Nimi Home is not running; local Web development server stopped/u);
+  const notices = readFileSync(path.join(root, 'notices.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(notices, [
+    { runId: 'dedup-run', kind: 'account-status', account: bob },
+    { runId: 'dedup-run', kind: 'account-status', account: null },
+    { runId: 'dedup-run', kind: 'run-ended' },
+  ]);
+
+  // Live Home failing /v1/web/stop during Ctrl+C MUST still throw.
+  const failingBridge = {
+    startWebRun: async () => ({ runId: 'fail-stop', registrationHandle: 'd'.repeat(64), sourceRevision: 1, account: { displayName: 'Alice', ...alice }, app: { appId: 'nimi.dedup', displayName: 'Dedup', appAccess: [], capabilityContractRefs: [] } }),
+    getWebStatus: async () => ({ active: true, account: alice, reasonCode: null }),
+    stopWebRun: async () => ({ ok: false, stopped: false, reasonCode: 'runtime-service-unavailable' }),
+  };
+  const failingRun = runLocalWebDevelopment({
+    root, manifest, pkg,
+    options: {
+      port, bridge: failingBridge, heartbeatIntervalMs: 0, installSignalHandlers: true,
+      output: { write() {} },
+    },
+  });
+  let failingReady = false;
+  while (!failingReady && Date.now() < deadline) {
+    failingReady = await httpRequest({ port }).then(r => r.text === 'ready', () => false);
+    if (!failingReady) await delay(30);
+  }
+  assert.ok(failingReady);
+  process.emit('SIGINT');
+  await assert.rejects(failingRun, /Home did not confirm that the Web run stopped/u);
+});
 
 test('bridge distinguishes missing Home presence from a failed online disconnect', async (t) => {
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'nimi-web-presence-')));
@@ -559,6 +663,8 @@ test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, coo
   const officialOrigin = localWeb.official.origin;
 
   let observedStaticCookie = 'not-called';
+  let observedStaticDistinct = 'not-called';
+  let observedStaticRawCookies = 'not-called';
   vite = await createViteServer({
     root,
     configFile: false,
@@ -583,10 +689,15 @@ test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, coo
         name: 'observe-static',
         configureServer(server) {
           server.middlewares.use((req, res, next) => {
-            if (req.url === '/public-asset.txt') {
+            if (req.url === '/public-asset.txt' || req.url === '/api/orders' || req.url === '/api/runtime-access-extra') {
               observedStaticCookie = req.headers.cookie;
+              observedStaticDistinct = req.headersDistinct?.cookie;
+              observedStaticRawCookies = [];
+              for (let i = 0; i < req.rawHeaders.length; i += 2) {
+                if (req.rawHeaders[i].toLowerCase() === 'cookie') observedStaticRawCookies.push(req.rawHeaders[i + 1]);
+              }
               res.writeHead(200, { 'Content-Type': 'text/plain' });
-              res.end('ok-asset');
+              res.end(req.url === '/public-asset.txt' ? 'ok-asset' : `app:${req.url}`);
               return;
             }
             next();
@@ -597,10 +708,18 @@ test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, coo
   });
   t.after(() => vite.close());
 
-  // 1. Host isolation & sensitive path blocking
+  // 1. Host isolation, Nimi coordination namespace isolation, App /api/* passthrough & sensitive path blocking
   assert.equal((await httpRequest({ port, headers: { Host: 'evil.localhost:' + port } })).status, 421);
   assert.equal((await httpRequest({ port, headers: { Host: officialHost }, path: '/' })).status, 421);
-  assert.equal((await httpRequest({ port, headers: { Host: siteHost }, path: '/api/other' })).status, 404);
+  const appApiRes = await httpRequest({ port, headers: { Host: siteHost }, path: '/api/orders' });
+  assert.equal(appApiRes.status, 200);
+  assert.equal(appApiRes.text, 'app:/api/orders');
+  const appPrefixSiblingRes = await httpRequest({ port, headers: { Host: siteHost }, path: '/api/runtime-access-extra' });
+  assert.equal(appPrefixSiblingRes.status, 200);
+  assert.equal(appPrefixSiblingRes.text, 'app:/api/runtime-access-extra');
+  for (const isolatedPath of ['/api/runtime-access', '/api/runtime-access/', '/api/runtime-access/token', '/api/runtime-access/browser/v2/context']) {
+    assert.equal((await httpRequest({ port, headers: { Host: siteHost }, path: isolatedPath })).status, 404);
+  }
   assert.equal((await httpRequest({ port, headers: { Host: siteHost }, path: '/.nimi/local/secret.txt' })).status, 403);
   assert.equal((await httpRequest({ port, headers: { Host: siteHost }, path: '/.env' })).status, 403);
 
@@ -851,14 +970,54 @@ test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, coo
     }),
   })).status, 401);
 
-  // Static asset requests strip Cookie header before reaching Vite
+  // Non-coordination requests strip ONLY nimi_dev_rc across headers.cookie, headersDistinct.cookie, and rawHeaders
   const assetRes = await httpRequest({
     port,
     path: '/public-asset.txt',
-    headers: { Host: siteHost, Cookie: devCookie },
+    headers: { Host: siteHost, Cookie: `; ${devCookie}; nimi_dev_rc; nimi_dev_rc=; ` },
   });
   assert.equal(assetRes.status, 200);
   assert.equal(observedStaticCookie, undefined);
+  assert.equal(observedStaticDistinct, undefined);
+  assert.deepEqual(observedStaticRawCookies, []);
+
+  const mixedCookieRes = await httpRequest({
+    port,
+    path: '/api/orders',
+    headers: {
+      Host: siteHost,
+      Cookie: `${devCookie}; app_session=keep-1; ; nimi_dev_rc ; nimi_dev_rc= ; other_nimi_dev_rc=keep-2; nimi_dev_rc_extra=keep-3; ${devCookie} `,
+    },
+  });
+  assert.equal(mixedCookieRes.status, 200);
+  assert.equal(mixedCookieRes.text, 'app:/api/orders');
+  assert.equal(observedStaticCookie, 'app_session=keep-1; other_nimi_dev_rc=keep-2; nimi_dev_rc_extra=keep-3');
+  assert.deepEqual(observedStaticDistinct, ['app_session=keep-1; other_nimi_dev_rc=keep-2; nimi_dev_rc_extra=keep-3']);
+  assert.deepEqual(observedStaticRawCookies, ['app_session=keep-1; other_nimi_dev_rc=keep-2; nimi_dev_rc_extra=keep-3']);
+
+  // Multiple raw Cookie headers: pure nimi_dev_rc header is removed while sibling headers retain non-Nimi crumbs.
+  const multiHeaderText = await new Promise((resolve, reject) => {
+    const socket = net.connect(port, '127.0.0.1', () => {
+      socket.write([
+        'GET /api/orders HTTP/1.1',
+        `Host: ${siteHost}`,
+        `Cookie: ${devCookie}`,
+        `Cookie: app_session=keep-1; ${devCookie}`,
+        'Cookie: other_nimi_dev_rc=keep-2; nimi_dev_rc; nimi_dev_rc_extra=keep-3',
+        'Connection: close',
+        '',
+        '',
+      ].join('\r\n'));
+    });
+    const chunks = [];
+    socket.on('error', reject);
+    socket.on('data', (chunk) => chunks.push(chunk));
+    socket.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+  });
+  assert.match(multiHeaderText, /^HTTP\/1\.1 200 /u);
+  assert.equal(observedStaticCookie, 'app_session=keep-1; other_nimi_dev_rc=keep-2; nimi_dev_rc_extra=keep-3');
+  assert.deepEqual(observedStaticDistinct, ['app_session=keep-1', 'other_nimi_dev_rc=keep-2; nimi_dev_rc_extra=keep-3']);
+  assert.deepEqual(observedStaticRawCookies, ['app_session=keep-1', 'other_nimi_dev_rc=keep-2; nimi_dev_rc_extra=keep-3']);
 
   // 7. GET /context restores session; X-Nimi-Expected-Context-Id mismatch returns 409 without clearing cookie
   const healthyStatus = bridgeState;
@@ -1298,12 +1457,113 @@ test('App-owned Node servers mount the supervised carrier before their framework
     assert.equal((await httpRequest({ port, path: '/failed-page', headers })).status, 500);
     await assert.rejects(httpRequest({ port, path: '/failed-stream', headers, signal: AbortSignal.timeout(2_000) }),
       { code: 'ECONNRESET' });
-    assert.equal((await httpRequest({ port, path: '/api/app-private', headers })).status, 404);
+    assert.equal((await httpRequest({ port, path: '/api/app-private', headers })).text, 'next:/api/app-private');
+    assert.equal((await httpRequest({ port, path: '/api/runtime-access', headers })).status, 404);
+    assert.equal((await httpRequest({ port, path: '/api/runtime-access/token', headers })).status, 404);
     const cold = await httpRequest({ port, path: '/api/runtime-access/browser/v1/context', headers });
     assert.equal(cold.status, 401);
     assert.deepEqual(cold.json(), { reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' });
     assert.equal((await httpRequest({ port, path: '/api/runtime-access/browser/v1/context',
       headers: { ...headers, 'X-Nimi-Optional-Context': '1' } })).status, 204);
+  });
+
+  await t.test('supervised carrier middleware admits true IPv6/dual-stack loopback and rejects non-loopback sockets with 403', async (t) => {
+    let dev;
+    const server = http.createServer((req, res) => dev.middleware(req, res, () => res.end('loopback-ok')));
+    let ipv6Ready = false;
+    try {
+      await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '::1', resolve);
+      });
+      ipv6Ready = true;
+    } catch {
+      await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    }
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const port = server.address().port;
+    const { site } = readLocalWebDevelopment(manifest, { root, port });
+    process.env.NIMI_WEB_LOCAL_DEV_ORIGIN = site.origin;
+    process.env.NIMI_WEB_LOCAL_DEV_PORT = String(port);
+    dev = await createNimiLocalWebDevServer({ root });
+
+    if (ipv6Ready) {
+      const ipv6Res = await new Promise((resolve, reject) => {
+        const req = http.request({ host: '::1', family: 6, port, path: '/workspace', headers: { Host: site.host } }, (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+        });
+        req.on('error', reject);
+        req.end();
+      });
+      assert.equal(ipv6Res.status, 200);
+      assert.equal(ipv6Res.text, 'loopback-ok');
+    }
+
+    const invokeMiddleware = (localAddress, remoteAddress, localPort = port) => new Promise((resolve) => {
+      let calledNext = false;
+      const req = {
+        url: '/workspace',
+        method: 'GET',
+        headers: { host: site.host },
+        headersDistinct: {},
+        rawHeaders: ['Host', site.host],
+        socket: { localAddress, remoteAddress, localPort },
+      };
+      const res = {
+        statusCode: 0,
+        headersSent: false,
+        writableEnded: false,
+        writeHead(status) { this.statusCode = status; this.headersSent = true; },
+        end() { this.writableEnded = true; resolve({ status: this.statusCode, calledNext }); },
+      };
+      dev.middleware(req, res, () => {
+        calledNext = true;
+        resolve({ status: 200, calledNext });
+      });
+    });
+
+    for (const [localAddr, remoteAddr] of [
+      ['127.0.0.1', '127.0.0.1'],
+      ['::1', '::1'],
+      ['::ffff:127.0.0.1', '::ffff:127.0.0.1'],
+      ['::FFFF:127.0.0.1', '::ffff:7f00:1'],
+      ['::ffff:7f00:0001', '::FFFF:7F00:0001'],
+    ]) {
+      const outcome = await invokeMiddleware(localAddr, remoteAddr);
+      assert.equal(outcome.status, 200, `${localAddr} / ${remoteAddr} should be admitted`);
+      assert.equal(outcome.calledNext, true);
+    }
+
+    for (const badAddr of [
+      '::',
+      '0.0.0.0',
+      'fe80::1',
+      'fc00::1',
+      'fd00::1',
+      '2001:db8::1',
+      '::ffff:192.168.1.10',
+      '::ffff:127.0.0.2',
+      '127.0.0.2',
+      '192.168.1.10',
+      undefined,
+    ]) {
+      assert.deepEqual(await invokeMiddleware('127.0.0.1', badAddr), { status: 403, calledNext: false });
+      assert.deepEqual(await invokeMiddleware(badAddr, '127.0.0.1'), { status: 403, calledNext: false });
+    }
+    assert.deepEqual(await invokeMiddleware('::1', '::1', port + 1), { status: 403, calledNext: false });
+
+    assert.equal(exactDevelopmentOrigin('http://[::1]:3002', 'NIMI_DEV_REALM_URL'), 'http://[::1]:3002');
+    for (const badOrigin of [
+      'http://[::]:3002',
+      'http://[fe80::1]:3002',
+      'http://[fc00::1]:3002',
+      'http://[2001:db8::1]:3002',
+      'http://[::ffff:127.0.0.1]:3002',
+    ]) {
+      assert.throws(() => exactDevelopmentOrigin(badOrigin, 'NIMI_DEV_REALM_URL'), /HTTPS origin/u);
+    }
   });
 
   ownerStatus.app.appId = 'nimi.other';

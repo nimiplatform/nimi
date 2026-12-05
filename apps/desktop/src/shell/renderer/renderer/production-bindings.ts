@@ -86,6 +86,8 @@ import { createDesktopBrowserRoutePort } from './browser-route-port.js';
 import { resolveAccountManagementUrl } from '../features/settings/account-management-url.js';
 import { createDesktopProductUpdatePort } from './product-update-port.js';
 
+const LOCAL_DEVELOPMENT_WEB_APPROVALS_CHANGED_EVENT = 'local-development.web-approvals.changed';
+
 export function createDesktopProductionBindings(
   kit: NimiRendererHostFacadeV1<NimiRendererHostMethodMap>,
 ): DesktopCanonicalRendererBindings {
@@ -366,6 +368,19 @@ export function createDesktopProductionBindings(
         },
         subscribeAttention: attention.subscribe,
         subscribeDeveloperMode,
+        subscribeLocalDevelopmentWebApprovalsChanged(listener: () => void) {
+          let active = true;
+          const subscription = listenShell(LOCAL_DEVELOPMENT_WEB_APPROVALS_CHANGED_EVENT, () => {
+            if (active) listener();
+          }).catch((error: unknown) => {
+            logRendererEvent({ level: 'warn', area: 'shell', message: 'local-development:web-approvals-listener-failed',
+              details: { error: error instanceof Error ? error.message : String(error) } });
+          });
+          return () => {
+            active = false;
+            void subscription.then(unsubscribe => unsubscribe?.());
+          };
+        },
         subscribeFormalSessionInvalidation(listener: () => void) {
           let active = true;
           const subscription = listenShell(DESKTOP_FORMAL_SESSION_INVALIDATED_EVENT, () => {
