@@ -1262,6 +1262,54 @@ func TestExecuteEmbed_V06PositiveDigestUpdateAndNegatives(t *testing.T) {
 			t.Fatalf("reason = %v, want AI_OUTPUT_INVALID", reason)
 		}
 	})
+
+	t.Run("V06 simultaneous digest and dimension change defers cached ExpectedDimensions to live digest", func(t *testing.T) {
+		var liveDigest atomic.Value
+		liveDigest.Store("sha256:digest-v1")
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch r.URL.Path {
+			case "/api/embed":
+				_, _ = w.Write([]byte(`{"model":"nomic-embed-text:latest","embeddings":[[0.1,0.2,0.3]]}`))
+			case "/api/tags":
+				_, _ = fmt.Fprintf(w, `{"models":[{"name":"nomic-embed-text:latest","digest":%q}]}`, liveDigest.Load().(string))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer srv.Close()
+
+		adapter := NewAdapter()
+		defer adapter.Close()
+		ep := testEndpoint(srv.URL)
+
+		// Same digest as cache but wrong dimension (3 != 4) MUST still fail closed with AI_OUTPUT_INVALID.
+		if _, err := adapter.ExecuteEmbed(context.Background(), ep, &externalexec.EmbedCapture{
+			ModelName:          "nomic-embed-text:latest",
+			ModelDigest:        "sha256:digest-v1",
+			Inputs:             []string{"alpha"},
+			ExpectedDimensions: 4,
+		}); err == nil {
+			t.Fatal("expected dimension mismatch under unchanged digest to fail")
+		} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
+			t.Fatalf("reason = %v, want AI_OUTPUT_INVALID", reason)
+		}
+
+		// Live digest changed (v1 -> v2) alongside dimension change (4 -> 3): adapter returns live digest + 3-dim vector.
+		liveDigest.Store("sha256:digest-v2")
+		out, err := adapter.ExecuteEmbed(context.Background(), ep, &externalexec.EmbedCapture{
+			ModelName:          "nomic-embed-text:latest",
+			ModelDigest:        "sha256:digest-v1",
+			Inputs:             []string{"alpha"},
+			ExpectedDimensions: 4,
+		})
+		if err != nil {
+			t.Fatalf("ExecuteEmbed after simultaneous digest+dim change: %v", err)
+		}
+		if out.ModelDigest != "sha256:digest-v2" || out.Dimensions != 3 || len(out.Vectors) != 1 || len(out.Vectors[0]) != 3 {
+			t.Fatalf("unexpected outcome: %+v", out)
+		}
+	})
 }
 
 func TestBearerAuthAndZeroSecretLeakage(t *testing.T) {
@@ -1698,7 +1746,7 @@ func TestExecuteText_VisionToolsAndPooledConnectionReuse(t *testing.T) {
 		if callOut.FinishReason != runtimev1.FinishReason_FINISH_REASON_TOOL_CALL {
 			t.Fatalf("FinishReason = %v, want FINISH_REASON_TOOL_CALL", callOut.FinishReason)
 		}
-		if len(callOut.ToolCalls) != 1 || callOut.ToolCalls[0].ID != "ollama_call_0" ||
+		if len(callOut.ToolCalls) != 1 || !isSyntheticOllamaToolCallID(callOut.ToolCalls[0].ID, 0) ||
 			callOut.ToolCalls[0].Name != "get_weather" || callOut.ToolCalls[0].ArgumentsJSON != `{"city":"Tokyo"}` {
 			t.Fatalf("unexpected sync ToolCalls: %+v", callOut.ToolCalls)
 		}
@@ -1719,7 +1767,7 @@ func TestExecuteText_VisionToolsAndPooledConnectionReuse(t *testing.T) {
 		lastMsgs := capturedReqs[len(capturedReqs)-1]["messages"].([]any)
 		assistantWire := lastMsgs[1].(map[string]any)
 		toolWire := lastMsgs[2].(map[string]any)
-		if len(assistantWire["tool_calls"].([]any)) != 1 || toolWire["tool_name"] != "get_weather" || toolWire["tool_call_id"] != "ollama_call_0" {
+		if len(assistantWire["tool_calls"].([]any)) != 1 || toolWire["tool_name"] != "get_weather" || toolWire["tool_call_id"] != callOut.ToolCalls[0].ID {
 			t.Fatalf("unexpected wire messages: assistant=%+v tool=%+v", assistantWire, toolWire)
 		}
 
@@ -1743,8 +1791,9 @@ func TestExecuteText_VisionToolsAndPooledConnectionReuse(t *testing.T) {
 		if streamOut.FinishReason != runtimev1.FinishReason_FINISH_REASON_TOOL_CALL || sawText.String() != "Checking " {
 			t.Fatalf("unexpected streamOut=%+v text=%q", streamOut, sawText.String())
 		}
-		if len(streamedCalls) != 1 || streamedCalls[0].ID != "ollama_call_0" || streamedCalls[0].ArgumentsJSON != `{"city":"Osaka"}` {
-			t.Fatalf("unexpected streamedCalls: %+v", streamedCalls)
+		if len(streamedCalls) != 1 || !isSyntheticOllamaToolCallID(streamedCalls[0].ID, 0) ||
+			streamedCalls[0].ID == callOut.ToolCalls[0].ID || streamedCalls[0].ArgumentsJSON != `{"city":"Osaka"}` {
+			t.Fatalf("unexpected streamedCalls: %+v (syncID=%q)", streamedCalls, callOut.ToolCalls[0].ID)
 		}
 	})
 
@@ -1813,4 +1862,236 @@ func TestExecuteText_VisionToolsAndPooledConnectionReuse(t *testing.T) {
 			t.Fatal("expected revoked outbound check to fail on pooled transport")
 		}
 	})
+}
+
+func isSyntheticOllamaToolCallID(id string, seq int) bool {
+	const prefix = "ollama_call_"
+	suffix := fmt.Sprintf("_%d", seq)
+	if !strings.HasPrefix(id, prefix) || !strings.HasSuffix(id, suffix) {
+		return false
+	}
+	hexPart := strings.TrimSuffix(strings.TrimPrefix(id, prefix), suffix)
+	if len(hexPart) != 16 {
+		return false
+	}
+	for i := 0; i < len(hexPart); i++ {
+		c := hexPart[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+func TestExecuteText_ToolCallLargeIntegersUpstreamIDAndInvalidArguments(t *testing.T) {
+	const wantArgs = `{"order_id":9007199254740993,"nested":{"ticket":9223372036854775807}}`
+	const spacedArgs = `{ "order_id": 9007199254740993 , "nested": { "ticket": 9223372036854775807 } }`
+
+	var (
+		mode        atomic.Value
+		lastRawWire atomic.Value
+	)
+	mode.Store("sync_object")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		lastRawWire.Store(string(raw))
+
+		var req map[string]any
+		_ = json.Unmarshal(raw, &req)
+		stream, _ := req["stream"].(bool)
+
+		if stream {
+			w.Header().Set("Content-Type", "application/x-ndjson")
+			flusher, _ := w.(http.Flusher)
+			frames := []string{
+				`{"model":"qwen3:8b","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"lookup_order","arguments":` + spacedArgs + `}}]},"done":false}`,
+				`{"model":"qwen3:8b","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop"}`,
+			}
+			for _, f := range frames {
+				_, _ = fmt.Fprintln(w, f)
+				if flusher != nil {
+					flusher.Flush()
+				}
+			}
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		switch mode.Load().(string) {
+		case "sync_object":
+			_, _ = w.Write([]byte(`{
+				"model": "qwen3:8b",
+				"message": {
+					"role": "assistant",
+					"content": "",
+					"tool_calls": [
+						{"function": {"name": "lookup_order", "arguments": ` + spacedArgs + `}}
+					]
+				},
+				"done": true,
+				"done_reason": "stop"
+			}`))
+		case "sync_string_args_and_upstream_id":
+			encodedArgs, _ := json.Marshal(spacedArgs)
+			_, _ = w.Write([]byte(`{
+				"model": "qwen3:8b",
+				"message": {
+					"role": "assistant",
+					"content": "",
+					"tool_calls": [
+						{"id": "upstream_call_42", "function": {"name": "lookup_order", "arguments": ` + string(encodedArgs) + `}}
+					]
+				},
+				"done": true,
+				"done_reason": "stop"
+			}`))
+		case "replay_ok":
+			_, _ = w.Write([]byte(`{"model":"qwen3:8b","message":{"role":"assistant","content":"order confirmed"},"done":true,"done_reason":"stop"}`))
+		case "bad_array_args":
+			_, _ = w.Write([]byte(`{"model":"qwen3:8b","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"lookup_order","arguments":[1,2,3]}}]},"done":true,"done_reason":"stop"}`))
+		case "bad_string_trailing_args":
+			_, _ = w.Write([]byte(`{"model":"qwen3:8b","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"lookup_order","arguments":"{} {}"}}]},"done":true,"done_reason":"stop"}`))
+		case "bad_string_null_trailing_args":
+			_, _ = w.Write([]byte(`{"model":"qwen3:8b","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"lookup_order","arguments":"{} null"}}]},"done":true,"done_reason":"stop"}`))
+		case "bad_string_non_object_args":
+			_, _ = w.Write([]byte(`{"model":"qwen3:8b","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"lookup_order","arguments":"[1,2]"}}]},"done":true,"done_reason":"stop"}`))
+		}
+	}))
+	defer srv.Close()
+
+	adapter := NewAdapter()
+	defer adapter.Close()
+	ep := testEndpoint(srv.URL)
+	tools := []externalexec.TextToolSpec{{Name: "lookup_order"}}
+
+	// 1. Sync JSON object decode preserves >2^53 and int64 max verbatim.
+	mode.Store("sync_object")
+	syncOut, err := adapter.ExecuteTextSync(context.Background(), ep, &externalexec.TextCapture{
+		ModelName: "qwen3:8b",
+		Tools:     tools,
+		Messages:  []externalexec.TextMessage{{Role: "user", Content: "check order"}},
+	})
+	if err != nil {
+		t.Fatalf("ExecuteTextSync(large int): %v", err)
+	}
+	if len(syncOut.ToolCalls) != 1 || !isSyntheticOllamaToolCallID(syncOut.ToolCalls[0].ID, 0) {
+		t.Fatalf("unexpected sync tool calls: %+v", syncOut.ToolCalls)
+	}
+	if syncOut.ToolCalls[0].ArgumentsJSON != wantArgs {
+		t.Fatalf("sync ArgumentsJSON = %s, want %s", syncOut.ToolCalls[0].ArgumentsJSON, wantArgs)
+	}
+
+	// 2. Sync string-encoded JSON arguments preserve >2^53 verbatim and preserve upstream ID verbatim.
+	mode.Store("sync_string_args_and_upstream_id")
+	strOut, err := adapter.ExecuteTextSync(context.Background(), ep, &externalexec.TextCapture{
+		ModelName: "qwen3:8b",
+		Tools:     tools,
+		Messages:  []externalexec.TextMessage{{Role: "user", Content: "check order string args"}},
+	})
+	if err != nil {
+		t.Fatalf("ExecuteTextSync(string args): %v", err)
+	}
+	if len(strOut.ToolCalls) != 1 || strOut.ToolCalls[0].ID != "upstream_call_42" || strOut.ToolCalls[0].ArgumentsJSON != wantArgs {
+		t.Fatalf("unexpected string-args ToolCalls: %+v", strOut.ToolCalls)
+	}
+
+	// 3. Streaming decode preserves >2^53 verbatim and synthesizes a distinct per-request ID.
+	var streamed []externalexec.TextToolCall
+	streamOut, err := adapter.ExecuteTextStream(context.Background(), ep, &externalexec.TextCapture{
+		ModelName: "qwen3:8b",
+		Tools:     tools,
+		Messages:  []externalexec.TextMessage{{Role: "user", Content: "stream order"}},
+	}, func(d externalexec.TextDelta) error {
+		if d.ToolCall != nil {
+			streamed = append(streamed, *d.ToolCall)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("ExecuteTextStream(large int): %v", err)
+	}
+	if len(streamed) != 1 || len(streamOut.ToolCalls) != 1 {
+		t.Fatalf("expected 1 streamed tool call, got delta=%+v outcome=%+v", streamed, streamOut.ToolCalls)
+	}
+	if !isSyntheticOllamaToolCallID(streamed[0].ID, 0) || streamed[0].ID == syncOut.ToolCalls[0].ID {
+		t.Fatalf("expected distinct synthetic ID across requests: sync=%q stream=%q", syncOut.ToolCalls[0].ID, streamed[0].ID)
+	}
+	if streamed[0].ArgumentsJSON != wantArgs || streamOut.ToolCalls[0].ArgumentsJSON != wantArgs {
+		t.Fatalf("stream ArgumentsJSON = %s / %s, want %s", streamed[0].ArgumentsJSON, streamOut.ToolCalls[0].ArgumentsJSON, wantArgs)
+	}
+
+	// 4. Assistant tool-call history replay preserves >2^53 and int64 max verbatim on the outbound wire.
+	mode.Store("replay_ok")
+	replayOut, err := adapter.ExecuteTextSync(context.Background(), ep, &externalexec.TextCapture{
+		ModelName: "qwen3:8b",
+		Tools:     tools,
+		Messages: []externalexec.TextMessage{
+			{Role: "user", Content: "check order"},
+			{Role: "assistant", ToolCalls: []externalexec.TextToolCall{{
+				ID:            syncOut.ToolCalls[0].ID,
+				Name:          "lookup_order",
+				ArgumentsJSON: spacedArgs,
+			}}},
+			{Role: "tool", Name: "lookup_order", ToolCallID: syncOut.ToolCalls[0].ID, Content: `{"status":"shipped"}`},
+		},
+	})
+	if err != nil || replayOut.Text != "order confirmed" {
+		t.Fatalf("replay failed: out=%+v err=%v", replayOut, err)
+	}
+	wirePayload := lastRawWire.Load().(string)
+	if !strings.Contains(wirePayload, `"arguments":`+wantArgs) {
+		t.Fatalf("assistant history replay corrupted large integer arguments on wire: %s", wirePayload)
+	}
+
+	// 5. Invalid / non-object / trailing-token JSON fails closed on decode (AI_OUTPUT_INVALID).
+	for _, badMode := range []string{
+		"bad_array_args",
+		"bad_string_trailing_args",
+		"bad_string_null_trailing_args",
+		"bad_string_non_object_args",
+	} {
+		mode.Store(badMode)
+		_, err := adapter.ExecuteTextSync(context.Background(), ep, &externalexec.TextCapture{
+			ModelName: "qwen3:8b",
+			Tools:     tools,
+			Messages:  []externalexec.TextMessage{{Role: "user", Content: badMode}},
+		})
+		if err == nil {
+			t.Fatalf("%s: expected invalid output error", badMode)
+		}
+		if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
+			t.Fatalf("%s: reason = %v, want AI_OUTPUT_INVALID (err=%v)", badMode, reason, err)
+		}
+	}
+
+	// 6. Invalid / non-object / trailing-token JSON fails closed on history replay (AI_INPUT_INVALID).
+	for _, badArgs := range []string{
+		`[1,2,3]`,
+		`123`,
+		`null`,
+		`{bad json`,
+		`{} {}`,
+		`{} null`,
+		`{} trailing`,
+	} {
+		_, err := adapter.ExecuteTextSync(context.Background(), ep, &externalexec.TextCapture{
+			ModelName: "qwen3:8b",
+			Tools:     tools,
+			Messages: []externalexec.TextMessage{
+				{Role: "user", Content: "check"},
+				{Role: "assistant", ToolCalls: []externalexec.TextToolCall{{
+					ID:            "call_1",
+					Name:          "lookup_order",
+					ArgumentsJSON: badArgs,
+				}}},
+			},
+		})
+		if err == nil {
+			t.Fatalf("replay badArgs=%q: expected invalid input error", badArgs)
+		}
+		if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
+			t.Fatalf("replay badArgs=%q: reason = %v, want AI_INPUT_INVALID (err=%v)", badArgs, reason, err)
+		}
+	}
 }

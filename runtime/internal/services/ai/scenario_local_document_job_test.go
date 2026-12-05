@@ -3,16 +3,20 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type emptyPageRecognizer struct {
@@ -180,5 +184,240 @@ func TestDocumentLayoutJobCapturesAndRehydratesORTPlan(t *testing.T) {
 	tamperedProfile.LoadPlan.Document = &tamperedDoc2
 	if _, err := documentPlanFromAssembly(&tamperedProfile); err == nil {
 		t.Fatal("expected injected Python ProfileDigest on layout assembly to fail closed")
+	}
+}
+
+func TestDocumentLayoutLegacyCompletedJobSurvivesUpgradeReload(t *testing.T) {
+	const layoutSHA = "fece9af02f618b603ff7921ccec6861d13e7e1f9830e091dfb7e8ad9311e5b21" // pragma: allowlist secret -- public model SHA-256
+	root := t.TempDir()
+	localStatePath := filepath.Join(root, "local-state.json")
+	storePath := scenarioJobStorePathForLocalStatePath(localStatePath)
+
+	pngBytes := l1CarrierPNGBytes(t)
+	w, h, err := localexecution.VisionLocateImageSize(pngBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profileDigest := strings.Repeat("a", 64)
+	driverDigest := strings.Repeat("b", 64)
+	driver := capabilitydriver.LayoutDriver
+	spec := &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_DocumentLayout{
+		DocumentLayout: &runtimev1.DocumentLayoutScenarioSpec{ImageArtifactId: "legacy-page-1"},
+	}}
+	specRaw, err := protojson.Marshal(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	legacyAssembly := &localResolvedAssembly{
+		Version:            localResolvedAssemblyVersion,
+		LoadoutID:          "layout",
+		CapabilityContract: driver.Contract,
+		RecipeID:           driver.Recipe,
+		RecipeRevision:     "1",
+		DriverIdentity: localResolvedAssemblyDriverIdentity{
+			ImplementationID: driver.Identity.ImplementationID,
+			DriverID:         driver.Identity.DriverID,
+			DriverDialect:    driver.Identity.DriverDialect,
+		},
+		ModelAxes: []localResolvedAssemblyModelAxis{{
+			RequirementID:     capabilitydriver.DocumentSlot,
+			RequirementRole:   runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+			Presence:          runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
+			ModelAssetID:      "layout-model",
+			AbsolutePath:      filepath.Join(root, "doclayout.onnx"),
+			BundleDir:         root,
+			DeclaredFiles:     []string{"doclayout.onnx"},
+			VerifiedContentID: "sha256:" + layoutSHA,
+			EntrySHA256:       layoutSHA,
+		}},
+		DependencySources: []localResolvedAssemblyDependencySource{{
+			DependencyFamily:       "python.package-set",
+			DependencyID:           "python-profile." + profileDigest,
+			ConsumerScope:          capabilitydriver.DocumentConsumerID,
+			SelectedSourceRecordID: "legacy-layout-profile",
+			CanonicalRoot:          filepath.Join(root, "py-profile"),
+			Version:                profileDigest,
+			Hashes: map[string]string{
+				"profile_digest":       profileDigest,
+				"driver_bundle_sha256": driverDigest,
+			},
+		}},
+		Request: localResolvedAssemblyRequest{
+			Kind:        driver.Contract,
+			Payload:     specRaw,
+			BinaryInput: pngBytes,
+		},
+		LoadPlan: localResolvedAssemblyLoadPlan{
+			Kind: "document",
+			Document: &localResolvedDocumentPlan{
+				Width:         w,
+				Height:        h,
+				ProfileDigest: profileDigest,
+				DriverDigest:  driverDigest,
+				ONNXRuntime:   nil,
+			},
+		},
+		ProcessIdentity: localResolvedAssemblyProcessIdentity{
+			DriverID:     driver.Identity.DriverID,
+			ModelAssetID: "layout-model",
+		},
+	}
+
+	identity, err := projectResolvedAssemblyEffectiveInputIdentity(legacyAssembly)
+	if err != nil {
+		t.Fatalf("projectResolvedAssemblyEffectiveInputIdentity(legacyAssembly): %v", err)
+	}
+
+	regions := make([]*runtimev1.DocumentLayoutRegion, 0, 10)
+	for i := 0; i < 10; i++ {
+		y1 := float64(i) * 0.09
+		regions = append(regions, &runtimev1.DocumentLayoutRegion{
+			Role:       runtimev1.DocumentRegionRole(i + 1),
+			Box:        &runtimev1.VisionLocateBox{X1: 0.05, Y1: y1, X2: 0.95, Y2: y1 + 0.08},
+			Confidence: proto.Float64(0.95 - 0.02*float64(i)),
+		})
+	}
+
+	head := &runtimev1.ScenarioRequestHead{AppId: "app.layout", SubjectUserId: "user-001"}
+	ctx := withLocalScenarioTestIntent(scenarioJobUserContext(head.AppId, head.SubjectUserId), driver.Contract)
+	createdAt := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
+	updatedAt := createdAt.Add(time.Second)
+
+	job := &runtimev1.ScenarioJob{
+		JobId:                  "job-legacy-doc-layout-1",
+		Head:                   cloneScenarioHead(head),
+		ScenarioType:           runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT,
+		ExecutionMode:          runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
+		Status:                 runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED,
+		SubmissionOutcome:      runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED,
+		RouteDecision:          runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL,
+		ModelResolved:          driver.Label,
+		ReasonCode:             runtimev1.ReasonCode_ACTION_EXECUTED,
+		ProgressPercent:        100,
+		TraceId:                "trace-legacy-doc-layout-1",
+		CreatedAt:              timestamppb.New(createdAt),
+		UpdatedAt:              timestamppb.New(updatedAt),
+		EffectiveInputIdentity: identity,
+		DocumentLayout: &runtimev1.DocumentLayoutResult{
+			ImageArtifactId: "legacy-page-1",
+			Width:           w,
+			Height:          h,
+			Regions:         regions,
+		},
+	}
+
+	replayReq := &runtimev1.SubmitScenarioJobRequest{
+		Head:           head,
+		IdempotencyKey: "legacy-layout-idem-1",
+		ScenarioType:   runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT,
+		ExecutionMode:  runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
+		Spec:           spec,
+	}
+	scope, err := buildScenarioJobIdempotencyScope(ctx, replayReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	jobRaw, err := (protojson.MarshalOptions{UseProtoNames: true}).Marshal(job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assemblyRaw, err := json.Marshal(legacyAssembly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot := scenarioJobDiskSnapshot{
+		Version: scenarioJobDiskStoreVersion,
+		Records: []scenarioJobDiskRecord{{
+			Job:              jobRaw,
+			ResolvedAssembly: assemblyRaw,
+			CreatedAt:        createdAt,
+			UpdatedAt:        updatedAt,
+			TerminalAt:       updatedAt,
+		}},
+		Idempotency: []scenarioJobDiskIdempotencyEntry{{
+			ScopeKey: scope,
+			JobID:    job.JobId,
+			BoundAt:  createdAt,
+		}},
+	}
+	snapshotBytes, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(storePath), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(storePath, append(snapshotBytes, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	reloaded, err := newScenarioJobStoreForLocalStatePath(localStatePath)
+	if err != nil {
+		t.Fatalf("newScenarioJobStoreForLocalStatePath: %v", err)
+	}
+	// (a) 0 quarantined records.
+	if diags := reloaded.IsolationDiagnostics(); len(diags) != 0 {
+		t.Fatalf("expected 0 quarantined records, got %+v", diags)
+	}
+	if reloaded.recoveryIncomplete {
+		t.Fatal("expected recoveryIncomplete=false after reloading valid legacy completed layout job")
+	}
+
+	// (b) GetScenarioJob returns the completed 10-region layout result intact.
+	svc := newTestService(nil)
+	svc.scenarioJobs = reloaded
+	got, err := svc.GetScenarioJob(ctx, &runtimev1.GetScenarioJobRequest{JobId: job.JobId})
+	if err != nil {
+		t.Fatalf("GetScenarioJob: %v", err)
+	}
+	if got.GetJob().GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || got.GetJob().GetDocumentLayout() != nil {
+		t.Fatalf("unexpected GetScenarioJob envelope: %+v", got.GetJob())
+	}
+	layout := got.GetDocumentLayout()
+	if layout == nil || layout.GetImageArtifactId() != "legacy-page-1" || layout.GetWidth() != w || layout.GetHeight() != h || len(layout.GetRegions()) != 10 {
+		t.Fatalf("expected 10-region completed layout result intact, got %+v", layout)
+	}
+	for i := 0; i < 10; i++ {
+		if layout.GetRegions()[i].GetRole() != runtimev1.DocumentRegionRole(i+1) {
+			t.Fatalf("region[%d].Role = %v, want %v", i, layout.GetRegions()[i].GetRole(), runtimev1.DocumentRegionRole(i+1))
+		}
+	}
+
+	// Verify validateDocumentJobResult validates the completed legacy job intact and still rejects mismatched results.
+	loadedJob, ok := reloaded.get(job.JobId)
+	if !ok {
+		t.Fatalf("reloaded store missing job %q", job.JobId)
+	}
+	loadedAssembly, ok := reloaded.resolvedAssembly(job.JobId)
+	if !ok {
+		t.Fatalf("reloaded store missing resolved assembly for %q", job.JobId)
+	}
+	if err := validateDocumentJobResult(loadedJob, loadedAssembly); err != nil {
+		t.Fatalf("validateDocumentJobResult rejected valid legacy completed job: %v", err)
+	}
+	badJob := cloneScenarioJob(loadedJob)
+	badJob.DocumentLayout.ImageArtifactId = "wrong-page"
+	if err := validateDocumentJobResult(badJob, loadedAssembly); err == nil {
+		t.Fatal("validateDocumentJobResult accepted mismatched ImageArtifactId on legacy completed job")
+	}
+
+	// (c) Idempotency binding is preserved.
+	bound, ok := reloaded.getByIdempotency(scope)
+	if !ok || bound.GetJobId() != job.JobId {
+		t.Fatalf("expected preserved idempotency binding for %q, got ok=%v job=%+v", scope, ok, bound)
+	}
+	replayed, err := svc.SubmitScenarioJob(ctx, replayReq)
+	if err != nil || replayed.GetJob().GetJobId() != job.JobId || replayed.GetJob().GetDocumentLayout() != nil {
+		t.Fatalf("expected idempotent replay of legacy completed job, got resp=%+v err=%v", replayed, err)
+	}
+
+	// (d) Attempting documentPlanFromAssembly on the legacy assembly still fails closed (no legacy Python execution path).
+	if loadedAssembly.LoadPlan.Document == nil || loadedAssembly.LoadPlan.Document.ONNXRuntime != nil {
+		t.Fatalf("expected legacy assembly without ONNXRuntime, got %+v", loadedAssembly.LoadPlan.Document)
+	}
+	if _, err := documentPlanFromAssembly(loadedAssembly); err == nil {
+		t.Fatal("expected documentPlanFromAssembly to fail closed on legacy Python layout assembly")
 	}
 }

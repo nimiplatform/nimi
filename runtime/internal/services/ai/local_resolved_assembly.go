@@ -1058,7 +1058,7 @@ func validateLocalResolvedAssembly(assembly *localResolvedAssembly) error {
 			return err
 		}
 	case "document":
-		if _, err := documentPlanFromAssembly(assembly); err != nil {
+		if err := validatePersistedDocumentAssembly(assembly); err != nil {
 			return err
 		}
 	case "annotation":

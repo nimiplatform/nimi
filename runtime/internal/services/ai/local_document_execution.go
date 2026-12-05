@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"runtime"
@@ -165,6 +166,73 @@ func documentPlanFromAssembly(a *localResolvedAssembly) (*capabilitydriver.Docum
 	return plan, nil
 }
 
+func completedDocumentPageExpectation(a *localResolvedAssembly) (*capabilitydriver.DocumentPlan, error) {
+	if a == nil || a.LoadPlan.Kind != "document" || a.LoadPlan.Document == nil || a.LoadPlan.Document.Width == 0 || a.LoadPlan.Document.Height == 0 || a.Request.Kind != a.CapabilityContract {
+		return nil, fmt.Errorf("captured document page is incomplete")
+	}
+	spec := &runtimev1.ScenarioSpec{}
+	if err := protojson.Unmarshal(a.Request.Payload, spec); err != nil {
+		return nil, err
+	}
+	if err := validateDocumentSpec(spec); err != nil {
+		return nil, err
+	}
+	contract, artifactID := documentTask(spec)
+	if contract != a.CapabilityContract {
+		return nil, fmt.Errorf("document task differs from captured route")
+	}
+	return &capabilitydriver.DocumentPlan{
+		Contract:   contract,
+		ArtifactID: artifactID,
+		Width:      a.LoadPlan.Document.Width,
+		Height:     a.LoadPlan.Document.Height,
+	}, nil
+}
+
+func validatePersistedDocumentAssembly(a *localResolvedAssembly) error {
+	expectation, err := completedDocumentPageExpectation(a)
+	if err != nil {
+		return err
+	}
+	if len(a.Request.BinaryInput) == 0 || len(a.Request.BinaryInput) > localexecution.MaxVisionLocateImageBytes {
+		return fmt.Errorf("captured document page is incomplete")
+	}
+	if strings.TrimSpace(a.ProcessIdentity.ModelAssetID) == "" || len(a.ModelAxes) != 1 || a.ModelAxes[0].RequirementID != capabilitydriver.DocumentSlot || !filepath.IsAbs(a.ModelAxes[0].AbsolutePath) || a.ModelAxes[0].ModelAssetID != a.ProcessIdentity.ModelAssetID {
+		return fmt.Errorf("captured document model axis is incomplete")
+	}
+	load := a.LoadPlan.Document
+	if expectation.Contract == "document.layout" {
+		if load.ONNXRuntime != nil {
+			_, err := documentPlanFromAssembly(a)
+			return err
+		}
+		if a.RecipeID != capabilitydriver.LayoutDriver.Recipe ||
+			a.DriverIdentity.ImplementationID != capabilitydriver.LayoutDriver.Identity.ImplementationID ||
+			a.DriverIdentity.DriverID != capabilitydriver.LayoutDriver.Identity.DriverID ||
+			a.DriverIdentity.DriverDialect != capabilitydriver.LayoutDriver.Identity.DriverDialect ||
+			strings.TrimSpace(load.ProfileDigest) == "" ||
+			strings.TrimSpace(load.DriverDigest) == "" {
+			return fmt.Errorf("captured document layout load plan is incomplete")
+		}
+		matched := false
+		for _, source := range a.DependencySources {
+			if source.ConsumerScope != capabilitydriver.DocumentConsumerID || source.DependencyFamily != "python.package-set" {
+				continue
+			}
+			if matched || source.SelectedSourceRecordID == "" || !filepath.IsAbs(source.CanonicalRoot) || source.Version == "" || source.Version != load.ProfileDigest || source.Hashes["profile_digest"] != source.Version || source.Hashes["driver_bundle_sha256"] != load.DriverDigest {
+				return fmt.Errorf("invalid captured document execution profile")
+			}
+			matched = true
+		}
+		if !matched {
+			return fmt.Errorf("missing document execution profile")
+		}
+		return nil
+	}
+	_, err = documentPlanFromAssembly(a)
+	return err
+}
+
 func validateDocumentJobResult(job *runtimev1.ScenarioJob, a *localResolvedAssembly) error {
 	isDocument := job.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT || job.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR
 	if !isDocument || job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
@@ -176,7 +244,7 @@ func validateDocumentJobResult(job *runtimev1.ScenarioJob, a *localResolvedAssem
 	if len(job.GetArtifacts()) != 0 {
 		return fmt.Errorf("document Job has unexpected artifacts")
 	}
-	plan, err := documentPlanFromAssembly(a)
+	plan, err := completedDocumentPageExpectation(a)
 	if err != nil {
 		return err
 	}

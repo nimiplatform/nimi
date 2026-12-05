@@ -106,38 +106,50 @@ func (a *Adapter) ExecuteEmbed(
 		modelResolved = modelName
 	}
 
-	expectedDims := 0
+	explicitDims := 0
 	if cap.Dimensions != nil {
-		expectedDims = *cap.Dimensions
-	} else if cap.ExpectedDimensions > 0 {
-		expectedDims = cap.ExpectedDimensions
+		explicitDims = *cap.Dimensions
 	}
 
-	dims, err := validateEmbeddings(parsed.Embeddings, len(cap.Inputs), expectedDims)
+	dims, err := validateEmbeddings(parsed.Embeddings, len(cap.Inputs), explicitDims)
 	if err != nil {
 		return externalexec.EmbedOutcome{}, err
 	}
 
 	modelDigest := strings.TrimSpace(parsed.Digest)
+	showDims := 0
 	if modelDigest == "" {
 		// Always observe live model digest from /api/tags (with /api/show fallback)
 		// when /api/embed omits "digest": never short-circuit on cached cap.ModelDigest,
 		// so same-name/same-dimension model updates immediately rotate space_id (V06).
-		observedDigest, showDims, resolveErr := a.resolveModelDigestAndDims(reqCtx, client, ep, modelResolved, modelName)
+		observedDigest, observedShowDims, resolveErr := a.resolveModelDigestAndDims(reqCtx, client, ep, modelResolved, modelName)
 		if resolveErr != nil {
 			return externalexec.EmbedOutcome{}, resolveErr
 		}
 		modelDigest = strings.TrimSpace(observedDigest)
-		if expectedDims == 0 && showDims > 0 && dims != showDims {
+		showDims = observedShowDims
+	}
+	if modelDigest == "" {
+		return externalexec.EmbedOutcome{}, invalidOutputError("execute_embed.digest", "ollama embedding model digest could not be observed", nil)
+	}
+
+	if cap.Dimensions == nil {
+		cachedDigest := strings.TrimSpace(cap.ModelDigest)
+		if cap.ExpectedDimensions > 0 && (cachedDigest == "" || modelDigest == cachedDigest) {
+			if dims != cap.ExpectedDimensions {
+				return externalexec.EmbedOutcome{}, invalidOutputError(
+					"execute_embed.expected_dims",
+					fmt.Sprintf("ollama returned embedding dimension %d, expected %d", dims, cap.ExpectedDimensions),
+					nil,
+				)
+			}
+		} else if showDims > 0 && dims != showDims {
 			return externalexec.EmbedOutcome{}, invalidOutputError(
 				"execute_embed.show_dims_mismatch",
 				fmt.Sprintf("ollama returned embedding dimension %d, expected %d from model metadata", dims, showDims),
 				nil,
 			)
 		}
-	}
-	if modelDigest == "" {
-		return externalexec.EmbedOutcome{}, invalidOutputError("execute_embed.digest", "ollama embedding model digest could not be observed", nil)
 	}
 
 	usage, err := buildEmbedUsageStats(parsed.PromptEvalCount, parsed.TotalDuration)

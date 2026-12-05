@@ -281,6 +281,74 @@ func TestDocumentLayoutPreprocess1024CapLetterboxAndBGR(t *testing.T) {
 	})
 }
 
+func TestDocumentLayoutTransparentBackgroundPreservesWhiteAfterResize(t *testing.T) {
+	// 200x140 triggers bilinear downscale (side=128, scale=0.64 -> 128x90, top=3, canvas=128x96).
+	src := image.NewNRGBA(image.Rect(0, 0, 200, 140))
+	transparentWhite := color.NRGBA{R: 255, G: 255, B: 255, A: 0}
+	opaqueBlack := color.NRGBA{R: 0, G: 0, B: 0, A: 255}
+	for y := 0; y < 140; y++ {
+		for x := 0; x < 200; x++ {
+			if x >= 40 && x < 160 && y >= 50 && y < 90 {
+				src.SetNRGBA(x, y, opaqueBlack)
+			} else {
+				src.SetNRGBA(x, y, transparentWhite)
+			}
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, src); err != nil {
+		t.Fatal(err)
+	}
+
+	page, err := decodeDocumentPageNRGBA(context.Background(), buf.Bytes())
+	if err != nil {
+		t.Fatalf("decodeDocumentPageNRGBA: %v", err)
+	}
+	if p := page.NRGBAAt(10, 10); p != (color.NRGBA{R: 255, G: 255, B: 255, A: 255}) {
+		t.Fatalf("decoded transparent white background pixel = %+v, want opaque white", p)
+	}
+	if p := page.NRGBAAt(100, 70); p != opaqueBlack {
+		t.Fatalf("decoded opaque black text pixel = %+v, want opaque black", p)
+	}
+
+	tensor, lb, err := preprocessDocumentLayoutPage(page)
+	if err != nil {
+		t.Fatalf("preprocessDocumentLayoutPage: %v", err)
+	}
+	if lb.scaledW >= 200 || lb.scaledH >= 140 {
+		t.Fatalf("expected downscale in letterbox, got %+v", lb)
+	}
+	values, err := tensor.Float32Data()
+	if err != nil {
+		t.Fatalf("Float32Data: %v", err)
+	}
+	plane := lb.canvasW * lb.canvasH
+
+	bgSamples := [][2]int{
+		{lb.left + 8, lb.top + 8},
+		{lb.left + lb.scaledW - 8, lb.top + lb.scaledH - 8},
+	}
+	for _, pt := range bgSamples {
+		idx := pt[1]*lb.canvasW + pt[0]
+		for c := 0; c < 3; c++ {
+			got := values[c*plane+idx]
+			if math.Abs(float64(got)-1.0) > 1e-4 {
+				t.Fatalf("resized background pixel (%d,%d) plane %d = %v, want ~1.0 (not premultiplied black)", pt[0], pt[1], c, got)
+			}
+		}
+	}
+
+	textX := lb.left + lb.scaledW/2
+	textY := lb.top + lb.scaledH/2
+	textIdx := textY*lb.canvasW + textX
+	for c := 0; c < 3; c++ {
+		got := values[c*plane+textIdx]
+		if got >= 0.2 {
+			t.Fatalf("resized dark text pixel (%d,%d) plane %d = %v, want < 0.2", textX, textY, c, got)
+		}
+	}
+}
+
 func TestDocumentLayoutPostprocessRestorationSkipAndFailClosed(t *testing.T) {
 	lb := documentLayoutLetterbox{
 		width:   800,

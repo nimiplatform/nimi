@@ -50,7 +50,7 @@ type documentLayoutLetterbox struct {
 }
 
 // decodeDocumentPageNRGBA decodes a static page within the document page limits
-// (32 MiB / 64 MP) and applies its EXIF orientation into a 0-origin NRGBA raster.
+// (32 MiB / 64 MP) and applies its EXIF orientation into an opaque 0-origin NRGBA raster.
 func decodeDocumentPageNRGBA(ctx context.Context, source []byte) (*image.NRGBA, error) {
 	info, raster, err := mediaimage.Decode(source, localexecution.MaxVisionLocateImageBytes, localexecution.MaxVisionLocateImagePixels)
 	if err != nil {
@@ -105,7 +105,18 @@ func transposeDocumentPageNRGBA(ctx context.Context, raster image.Image, orienta
 			case 8:
 				sx, sy = srcW-1-y, x
 			}
-			pixel := color.NRGBAModel.Convert(raster.At(minX+sx, minY+sy)).(color.NRGBA)
+			var pixel color.NRGBA
+			switch c := raster.At(minX+sx, minY+sy).(type) {
+			case color.NRGBA:
+				pixel = c
+			case color.NRGBA64:
+				pixel = color.NRGBA{R: uint8(c.R >> 8), G: uint8(c.G >> 8), B: uint8(c.B >> 8), A: 255}
+			default:
+				pixel = color.NRGBAModel.Convert(c).(color.NRGBA)
+			}
+			// Discard alpha before scaling so transparent RGB pages match Pillow convert("RGB")
+			// instead of premultiplying transparent white into black during bilinear resize.
+			pixel.A = 255
 			out.SetNRGBA(x, y, pixel)
 		}
 	}

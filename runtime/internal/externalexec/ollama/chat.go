@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -92,6 +94,10 @@ func (a *Adapter) ExecuteTextSync(
 	if err := validateEndpointMeta(ep); err != nil {
 		return externalexec.TextOutcome{}, err
 	}
+	toolCallPrefix, err := newOllamaToolCallPrefix()
+	if err != nil {
+		return externalexec.TextOutcome{}, err
+	}
 	chatReq, err := buildChatRequest(cap, false)
 	if err != nil {
 		return externalexec.TextOutcome{}, err
@@ -133,7 +139,7 @@ func (a *Adapter) ExecuteTextSync(
 
 	toolCallSeq := 0
 	seenToolIDs := make(map[string]struct{}, len(parsed.Message.ToolCalls))
-	toolCalls, err := decodeOllamaToolCalls(parsed.Message.ToolCalls, &toolCallSeq, seenToolIDs)
+	toolCalls, err := decodeOllamaToolCalls(parsed.Message.ToolCalls, toolCallPrefix, &toolCallSeq, seenToolIDs)
 	if err != nil {
 		return externalexec.TextOutcome{}, err
 	}
@@ -183,6 +189,10 @@ func (a *Adapter) ExecuteTextStream(
 	emit externalexec.TextDeltaFunc,
 ) (externalexec.TextOutcome, error) {
 	if err := validateEndpointMeta(ep); err != nil {
+		return externalexec.TextOutcome{}, err
+	}
+	toolCallPrefix, err := newOllamaToolCallPrefix()
+	if err != nil {
 		return externalexec.TextOutcome{}, err
 	}
 	chatReq, err := buildChatRequest(cap, true)
@@ -271,7 +281,7 @@ func (a *Adapter) ExecuteTextStream(
 				}
 			}
 			if len(frame.Message.ToolCalls) > 0 {
-				decoded, decodeErr := decodeOllamaToolCalls(frame.Message.ToolCalls, &toolCallSeq, seenToolIDs)
+				decoded, decodeErr := decodeOllamaToolCalls(frame.Message.ToolCalls, toolCallPrefix, &toolCallSeq, seenToolIDs)
 				if decodeErr != nil {
 					return externalexec.TextOutcome{}, decodeErr
 				}
@@ -397,13 +407,9 @@ func buildChatRequest(cap *externalexec.TextCapture, stream bool) (ollamaChatReq
 				if argsJSON == "" {
 					argsJSON = "{}"
 				}
-				var argObj map[string]any
-				if err := json.Unmarshal([]byte(argsJSON), &argObj); err != nil || argObj == nil {
-					return ollamaChatRequest{}, invalidInputError("ollama assistant tool_call arguments must be a valid JSON object")
-				}
-				canonicalArgs, err := json.Marshal(argObj)
+				canonicalArgs, err := validateAndCompactJSONObject([]byte(argsJSON))
 				if err != nil {
-					return ollamaChatRequest{}, invalidInputError("failed to encode ollama assistant tool_call arguments")
+					return ollamaChatRequest{}, invalidInputError("ollama assistant tool_call arguments must be a valid JSON object")
 				}
 				wireCalls = append(wireCalls, ollamaToolCall{
 					ID:   strings.TrimSpace(tc.ID),
@@ -558,8 +564,22 @@ func buildChatRequest(cap *externalexec.TextCapture, stream bool) (ollamaChatReq
 	return req, nil
 }
 
+func newOllamaToolCallPrefix() (string, error) {
+	var raw [8]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", grpcerr.WrapWithReasonCode(
+			codes.Internal,
+			runtimev1.ReasonCode_AI_PROVIDER_INTERNAL,
+			fmt.Errorf("generate ollama tool call prefix: %w", err),
+			grpcerr.ReasonOptions{Message: "failed to generate tool call identifier"},
+		)
+	}
+	return hex.EncodeToString(raw[:]), nil
+}
+
 func decodeOllamaToolCalls(
 	rawCalls []ollamaToolCall,
+	reqPrefix string,
 	nextIndex *int,
 	seenIDs map[string]struct{},
 ) ([]externalexec.TextToolCall, error) {
@@ -579,7 +599,7 @@ func decodeOllamaToolCalls(
 		id := strings.TrimSpace(raw.ID)
 		if id == "" {
 			for {
-				candidate := fmt.Sprintf("ollama_call_%d", *nextIndex)
+				candidate := fmt.Sprintf("ollama_call_%s_%d", reqPrefix, *nextIndex)
 				*nextIndex++
 				if _, exists := seenIDs[candidate]; !exists {
 					id = candidate
@@ -602,17 +622,45 @@ func decodeOllamaToolCalls(
 	return out, nil
 }
 
+func validateAndCompactJSONObject(raw []byte) (string, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return "", errors.New("JSON value must be an object")
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.UseNumber()
+	var obj map[string]any
+	if err := dec.Decode(&obj); err != nil {
+		return "", err
+	}
+	if obj == nil {
+		return "", errors.New("JSON value must be a non-null object")
+	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return "", errors.New("JSON object contains trailing tokens")
+		}
+		return "", err
+	}
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, trimmed); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
+}
+
 func normalizeOllamaToolCallArguments(raw json.RawMessage) (string, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return "{}", nil
 	}
-	var obj map[string]any
 	switch trimmed[0] {
 	case '{':
-		if err := json.Unmarshal(trimmed, &obj); err != nil || obj == nil {
+		compact, err := validateAndCompactJSONObject(trimmed)
+		if err != nil {
 			return "", invalidOutputError("chat.tool_call.arguments", "ollama tool call arguments are invalid JSON object", err)
 		}
+		return compact, nil
 	case '"':
 		var encoded string
 		if err := json.Unmarshal(trimmed, &encoded); err != nil {
@@ -622,17 +670,14 @@ func normalizeOllamaToolCallArguments(raw json.RawMessage) (string, error) {
 		if inner == "" {
 			return "{}", nil
 		}
-		if err := json.Unmarshal([]byte(inner), &obj); err != nil || obj == nil {
+		compact, err := validateAndCompactJSONObject([]byte(inner))
+		if err != nil {
 			return "", invalidOutputError("chat.tool_call.arguments", "ollama tool call arguments string is not a JSON object", err)
 		}
+		return compact, nil
 	default:
 		return "", invalidOutputError("chat.tool_call.arguments", "ollama tool call arguments must be a JSON object", nil)
 	}
-	canonical, err := json.Marshal(obj)
-	if err != nil {
-		return "", invalidOutputError("chat.tool_call.arguments", "failed to marshal ollama tool call arguments", err)
-	}
-	return string(canonical), nil
 }
 
 func reconcileToolCallFinishReason(finishReason runtimev1.FinishReason, toolCallCount int) (runtimev1.FinishReason, error) {

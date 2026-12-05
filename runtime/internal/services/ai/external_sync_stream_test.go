@@ -3,11 +3,15 @@ package ai
 import (
 	"context"
 	"errors"
+	"fmt"
 	"google.golang.org/protobuf/proto"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,6 +19,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
+	"github.com/nimiplatform/nimi/runtime/internal/externalexec/ollama"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
 	"google.golang.org/grpc"
@@ -579,5 +584,118 @@ func TestExternalTextAndEmbedPhysicalEndpointBucketing(t *testing.T) {
 	close(release)
 	if err := <-firstDone; err != nil {
 		t.Fatalf("first same_host text call failed: %v", err)
+	}
+}
+
+func TestExternalTextEmbed_SimultaneousDigestAndDimensionChangeSucceedsFirstRequest(t *testing.T) {
+	var (
+		mu         sync.Mutex
+		liveDigest = "sha256:digest-v1"
+		liveDims   = 4
+		showCalls  atomic.Int32
+	)
+
+	ollamaSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		mu.Lock()
+		d := liveDigest
+		dims := liveDims
+		mu.Unlock()
+
+		switch r.URL.Path {
+		case "/api/tags":
+			_, _ = fmt.Fprintf(w, `{"models":[{"name":"nomic-embed-text:latest","model":"nomic-embed-text:latest","digest":%q,"size":500000}]}`, d)
+		case "/api/show":
+			showCalls.Add(1)
+			_, _ = fmt.Fprintf(w, `{"capabilities":["embedding"],"model_info":{"nomic-bert.embedding_length":%d}}`, dims)
+		case "/api/embed":
+			if dims == 4 {
+				_, _ = w.Write([]byte(`{"model":"nomic-embed-text:latest","embeddings":[[0.1,0.2,0.3,0.4]],"prompt_eval_count":4}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"model":"nomic-embed-text:latest","embeddings":[[0.7,0.8,0.9]],"prompt_eval_count":4}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ollamaSrv.Close()
+
+	svc := newTestService(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	adapter := ollama.NewAdapter()
+	defer adapter.Close()
+
+	reg := externalexec.NewRegistry()
+	if err := reg.RegisterInspector(adapter); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.RegisterTextEmbed(adapter.Kind(), adapter); err != nil {
+		t.Fatal(err)
+	}
+	store := externalexecservice.NewStoreWithMemorySecrets(t.TempDir())
+	extSvc := externalexecservice.New(slog.New(slog.NewTextHandler(io.Discard, nil)), store, reg, nil)
+	svc.SetExternalExecutorRegistry(reg)
+	svc.SetExternalExecutorService(extSvc)
+
+	rec, err := store.CreateExecutor(externalexecservice.ExecutorRecord{
+		OwnerAccountID: "acct-ext-drift",
+		DisplayName:    "Local Ollama",
+		AdapterKind:    externalexec.AdapterOllama,
+		Locality:       externalexec.LocalitySameHost,
+		BaseURL:        ollamaSrv.URL,
+		AuthKind:       externalexec.AuthNone,
+	}, "", 64)
+	if err != nil {
+		t.Fatalf("CreateExecutor: %v", err)
+	}
+
+	ctx := executionintent.WithIntent(scenarioJobUserContext("app.ext", "acct-ext-drift"), executionintent.Intent{
+		CapabilityContract:  aicapabilities.TextEmbed,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: rec.ExecutorID,
+		ExternalTargetRef:   "nomic-embed-text:latest",
+	})
+	req := &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ext", SubjectUserId: "acct-ext-drift"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextEmbed{
+			TextEmbed: &runtimev1.TextEmbedScenarioSpec{Inputs: []string{"hello"}},
+		}},
+	}
+
+	// 1. Warm discovery cache with (digest-v1, dim=4).
+	resp1, err := svc.ExecuteScenario(ctx, req)
+	if err != nil {
+		t.Fatalf("warm ExecuteScenario embed v1 failed: %v", err)
+	}
+	vecs1 := resp1.GetOutput().GetTextEmbed().GetVectors()
+	space1 := resp1.GetOutput().GetTextEmbed().GetSpaceId()
+	if len(vecs1) != 1 || len(vecs1[0].GetValues()) != 4 || !strings.HasPrefix(space1, "emb-v1-") {
+		t.Fatalf("unexpected v1 output: vectors=%+v space_id=%q", vecs1, space1)
+	}
+	if showCalls.Load() != 1 {
+		t.Fatalf("expected 1 /api/show call to warm cache, got %d", showCalls.Load())
+	}
+
+	// 2. Mutate mock Ollama server simultaneously to (digest-v2, dim=3) while cache holds (digest-v1, dim=4).
+	mu.Lock()
+	liveDigest = "sha256:digest-v2"
+	liveDims = 3
+	mu.Unlock()
+
+	// 3. VERY FIRST ExecuteScenario request after simultaneous digest+dimension change MUST succeed immediately!
+	resp2, err := svc.ExecuteScenario(ctx, req)
+	if err != nil {
+		t.Fatalf("first ExecuteScenario after simultaneous digest+dim change failed: %v", err)
+	}
+	vecs2 := resp2.GetOutput().GetTextEmbed().GetVectors()
+	space2 := resp2.GetOutput().GetTextEmbed().GetSpaceId()
+	if len(vecs2) != 1 || len(vecs2[0].GetValues()) != 3 {
+		t.Fatalf("expected 1 vector of dim=3, got %+v", vecs2)
+	}
+	if !strings.HasPrefix(space2, "emb-v1-") || space2 == space1 {
+		t.Fatalf("expected new space_id after simultaneous digest+dim change: v1=%q v2=%q", space1, space2)
+	}
+	if showCalls.Load() != 2 {
+		t.Fatalf("expected live re-discovery (/api/show count=2), got %d", showCalls.Load())
 	}
 }

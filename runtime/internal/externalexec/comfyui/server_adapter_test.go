@@ -1667,3 +1667,163 @@ func TestServerAdapter_VideoGenerateOutputRetrievalAndValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestServerAdapter_VideoGenerateOfficialSaveVideoAndVHSUpstreamHistoryFormat(t *testing.T) {
+	mp4Bytes := makeTestMP4Payload("isom")
+	webmBytes := makeTestWebMPayload("webm")
+
+	t.Run("official_save_video_default_images_bucket_mp4", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && r.URL.Path == "/history/prompt-save-video-upstream":
+				// Fixed upstream ComfyUI SaveVideo / PreviewVideo /history format:
+				// files are emitted under outputs[node_id].images alongside animated:[true].
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{
+					"prompt-save-video-upstream": {
+						"outputs": {
+							"9": {
+								"images": [
+									{"filename": "out.mp4", "subfolder": "video", "type": "output"}
+								],
+								"animated": [true]
+							}
+						},
+						"status": {"status_str": "success", "completed": true}
+					}
+				}`))
+			case r.Method == http.MethodGet && r.URL.Path == "/view":
+				if r.URL.Query().Get("filename") != "out.mp4" ||
+					r.URL.Query().Get("subfolder") != "video" ||
+					r.URL.Query().Get("type") != "output" {
+					http.Error(w, "bad view query", http.StatusBadRequest)
+					return
+				}
+				w.Header().Set("Content-Type", "video/mp4")
+				_, _ = w.Write(mp4Bytes)
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer srv.Close()
+
+		cap := &externalexec.MediaJobCapture{
+			JobID:              "job-upstream-save-video",
+			TargetID:           "t-save-video",
+			CapabilityContract: aicapabilities.VideoGenerate,
+			FrozenAPIPromptJSON: `{
+				"6": {"class_type": "CLIPTextEncode", "inputs": {"text": "alpine train"}},
+				"9": {"class_type": "SaveVideo", "inputs": {"video": ["6", 0]}}
+			}`,
+			OutputBindings: []externalexec.ComfyOutputBinding{
+				{OutputSlot: "result_video", NodeID: "9", OutputKey: "images", ExpectedMimeType: "video/mp4", Required: true},
+			},
+		}
+
+		adapter := NewServerAdapterWithOptions(ServerOptions{
+			HistoryPollInterval: 10 * time.Millisecond,
+			WSFallbackPoll:      10 * time.Millisecond,
+		})
+		defer adapter.Close()
+
+		ep := testSameHostServerEndpoint(srv.URL, 1)
+		obs, err := adapter.ObserveMediaJob(context.Background(), ep, cap, externalexec.ExternalJobReceipt{RemoteJobID: "prompt-save-video-upstream"}, nil)
+		if err != nil {
+			t.Fatalf("ObserveMediaJob(SaveVideo): %v", err)
+		}
+		if obs.State != externalexec.ExternalJobStateCompleted || len(obs.Outputs) != 1 {
+			t.Fatalf("unexpected observation: %+v", obs)
+		}
+
+		var saved []byte
+		sink := externalexec.ArtifactSinkFunc(func(_ context.Context, slot, mime string, body io.Reader, _ int64) (externalexec.CollectedArtifact, error) {
+			b, err := io.ReadAll(body)
+			saved = b
+			return externalexec.CollectedArtifact{ArtifactID: "art-save-video", OutputSlot: slot, MimeType: mime, SizeBytes: int64(len(b))}, err
+		})
+		collected, err := adapter.CollectMediaArtifacts(context.Background(), ep, cap, obs, sink)
+		if err != nil {
+			t.Fatalf("CollectMediaArtifacts(SaveVideo): %v", err)
+		}
+		if len(collected) != 1 || collected[0].OutputSlot != "result_video" || collected[0].MimeType != "video/mp4" || !bytes.Equal(saved, mp4Bytes) {
+			t.Fatalf("unexpected collected SaveVideo artifact: %+v (saved=%d bytes)", collected, len(saved))
+		}
+	})
+
+	t.Run("vhs_video_combine_gifs_bucket_webm", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodGet && r.URL.Path == "/history/prompt-vhs-upstream":
+				// Fixed upstream VHS_VideoCombine /history format emits under outputs[node_id].gifs.
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{
+					"prompt-vhs-upstream": {
+						"outputs": {
+							"12": {
+								"gifs": [
+									{"filename": "vhs_out.webm", "subfolder": "video", "type": "output"}
+								],
+								"animated": [true]
+							}
+						},
+						"status": {"status_str": "success", "completed": true}
+					}
+				}`))
+			case r.Method == http.MethodGet && r.URL.Path == "/view":
+				if r.URL.Query().Get("filename") != "vhs_out.webm" ||
+					r.URL.Query().Get("subfolder") != "video" ||
+					r.URL.Query().Get("type") != "output" {
+					http.Error(w, "bad view query", http.StatusBadRequest)
+					return
+				}
+				w.Header().Set("Content-Type", "video/webm")
+				_, _ = w.Write(webmBytes)
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer srv.Close()
+
+		cap := &externalexec.MediaJobCapture{
+			JobID:              "job-upstream-vhs",
+			TargetID:           "t-vhs",
+			CapabilityContract: aicapabilities.VideoGenerate,
+			FrozenAPIPromptJSON: `{
+				"6": {"class_type": "CLIPTextEncode", "inputs": {"text": "ocean waves"}},
+				"12": {"class_type": "VHS_VideoCombine", "inputs": {"images": ["6", 0]}}
+			}`,
+			OutputBindings: []externalexec.ComfyOutputBinding{
+				{OutputSlot: "result_video", NodeID: "12", OutputKey: "gifs", ExpectedMimeType: "video/webm", Required: true},
+			},
+		}
+
+		adapter := NewServerAdapterWithOptions(ServerOptions{
+			HistoryPollInterval: 10 * time.Millisecond,
+			WSFallbackPoll:      10 * time.Millisecond,
+		})
+		defer adapter.Close()
+
+		ep := testSameHostServerEndpoint(srv.URL, 1)
+		obs, err := adapter.ObserveMediaJob(context.Background(), ep, cap, externalexec.ExternalJobReceipt{RemoteJobID: "prompt-vhs-upstream"}, nil)
+		if err != nil {
+			t.Fatalf("ObserveMediaJob(VHS): %v", err)
+		}
+		if obs.State != externalexec.ExternalJobStateCompleted || len(obs.Outputs) != 1 {
+			t.Fatalf("unexpected observation: %+v", obs)
+		}
+
+		var saved []byte
+		sink := externalexec.ArtifactSinkFunc(func(_ context.Context, slot, mime string, body io.Reader, _ int64) (externalexec.CollectedArtifact, error) {
+			b, err := io.ReadAll(body)
+			saved = b
+			return externalexec.CollectedArtifact{ArtifactID: "art-vhs", OutputSlot: slot, MimeType: mime, SizeBytes: int64(len(b))}, err
+		})
+		collected, err := adapter.CollectMediaArtifacts(context.Background(), ep, cap, obs, sink)
+		if err != nil {
+			t.Fatalf("CollectMediaArtifacts(VHS): %v", err)
+		}
+		if len(collected) != 1 || collected[0].OutputSlot != "result_video" || collected[0].MimeType != "video/webm" || !bytes.Equal(saved, webmBytes) {
+			t.Fatalf("unexpected collected VHS artifact: %+v (saved=%d bytes)", collected, len(saved))
+		}
+	})
+}

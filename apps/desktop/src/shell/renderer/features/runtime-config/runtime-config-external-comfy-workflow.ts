@@ -19,7 +19,7 @@ export const EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_IMAGE = 'result_image';
 export const EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_VIDEO = 'result_video';
 export const EXTERNAL_COMFY_DEFAULT_OUTPUT_KEY = 'images';
 export const EXTERNAL_COMFY_DEFAULT_EXPECTED_MIME = 'image/png';
-export const EXTERNAL_COMFY_DEFAULT_VIDEO_OUTPUT_KEY = 'videos';
+export const EXTERNAL_COMFY_DEFAULT_VIDEO_OUTPUT_KEY = 'images';
 export const EXTERNAL_COMFY_DEFAULT_VIDEO_EXPECTED_MIME = 'video/mp4';
 
 export const EXTERNAL_COMFY_INPUT_FIELDS = [
@@ -398,7 +398,7 @@ function inferVideoOutputDefaults(node: ParsedComfyNode): {
     return { outputKey: 'images', expectedMimeType: 'image/webp' };
   }
   if (node.classType === 'SaveWEBM' || /savewebm/i.test(node.classType) || formatHint.includes('webm')) {
-    return { outputKey: 'videos', expectedMimeType: 'video/webm' };
+    return { outputKey: 'images', expectedMimeType: 'video/webm' };
   }
   return {
     outputKey: EXTERNAL_COMFY_DEFAULT_VIDEO_OUTPUT_KEY,

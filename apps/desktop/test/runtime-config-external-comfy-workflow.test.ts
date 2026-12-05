@@ -349,7 +349,7 @@ test('buildSaveExternalTargetRequest rejects linked slots, duplicate slots, and 
   }
 });
 
-test('suggestComfyBindings and buildSaveExternalTargetRequest support video.generate workflows (SaveVideo, VHS_VideoCombine, SaveAnimatedWEBP) with frames/fps/duration_sec and result_video', () => {
+test('suggestComfyBindings and buildSaveExternalTargetRequest support video.generate workflows (SaveVideo, SaveWEBM, VHS_VideoCombine, SaveAnimatedWEBP) with frames/fps/duration_sec and result_video', () => {
   const saveVideoWorkflowJson = JSON.stringify({
     '1': {
       class_type: 'LoadImage',
@@ -400,7 +400,7 @@ test('suggestComfyBindings and buildSaveExternalTargetRequest support video.gene
   assert.equal(suggestedSaveVideo.inputBindings.duration_sec.inputKey, 'duration');
   assert.equal(suggestedSaveVideo.inputBindings.reference_image.enabled, true);
   assert.equal(suggestedSaveVideo.outputBinding.nodeId, '9');
-  assert.equal(suggestedSaveVideo.outputBinding.outputKey, 'videos');
+  assert.equal(suggestedSaveVideo.outputBinding.outputKey, 'images');
   assert.equal(suggestedSaveVideo.outputBinding.expectedMimeType, 'video/mp4');
 
   const builtVideo = buildSaveExternalTargetRequest({
@@ -428,7 +428,7 @@ test('suggestComfyBindings and buildSaveExternalTargetRequest support video.gene
     assert.deepEqual(builtVideo.request.spec.comfyWorkflow.outputBindings, [{
       outputSlot: EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_VIDEO,
       nodeId: '9',
-      outputKey: 'videos',
+      outputKey: 'images',
       expectedMimeType: 'video/mp4',
       required: true,
     }]);
@@ -448,9 +448,44 @@ test('suggestComfyBindings and buildSaveExternalTargetRequest support video.gene
     assert.equal(hydratedVideo.inputBindings.frames.enabled, true);
     assert.equal(hydratedVideo.inputBindings.fps.enabled, true);
     assert.equal(hydratedVideo.inputBindings.duration_sec.enabled, true);
-    assert.equal(hydratedVideo.outputBinding.outputKey, 'videos');
+    assert.equal(hydratedVideo.outputBinding.outputKey, 'images');
     assert.equal(hydratedVideo.outputBinding.expectedMimeType, 'video/mp4');
+
+    // Manual override of outputKey (e.g. custom node emitting under 'videos') is preserved on build and round-trip.
+    const manualOverrideBuilt = buildSaveExternalTargetRequest({
+      executorId: 'ext-comfy-vid',
+      draft: {
+        ...hydratedVideo,
+        outputBinding: {
+          ...hydratedVideo.outputBinding,
+          outputKey: 'videos',
+        },
+      },
+    });
+    assert.equal(manualOverrideBuilt.ok, true);
+    if (manualOverrideBuilt.ok && manualOverrideBuilt.request.spec.oneofKind === 'comfyWorkflow') {
+      assert.equal(manualOverrideBuilt.request.spec.comfyWorkflow.outputBindings[0]?.outputKey, 'videos');
+      const rehydratedOverride = createDraftFromExternalTarget({
+        ...existingVideoTarget,
+        spec: manualOverrideBuilt.request.spec,
+      });
+      assert.equal(rehydratedOverride.outputBinding.outputKey, 'videos');
+    }
   }
+
+  // SaveWEBM emits under upstream ComfyUI 'images' bucket + video/webm MIME.
+  const saveWebmJson = JSON.stringify({
+    '6': { class_type: 'CLIPTextEncode', inputs: { text: 'lantern festival' } },
+    '11': { class_type: 'SaveWEBM', inputs: { images: ['6', 0], fps: 24 } },
+  });
+  const parsedSaveWebm = parseComfyWorkflowApiJson(saveWebmJson);
+  assert.equal(parsedSaveWebm.ok, true);
+  if (!parsedSaveWebm.ok) return;
+  const suggestedSaveWebm = suggestComfyBindings(parsedSaveWebm.workflow);
+  assert.equal(suggestedSaveWebm.capabilityContract, EXTERNAL_COMFY_CAPABILITY_VIDEO_GENERATE);
+  assert.equal(suggestedSaveWebm.outputBinding.nodeId, '11');
+  assert.equal(suggestedSaveWebm.outputBinding.outputKey, 'images');
+  assert.equal(suggestedSaveWebm.outputBinding.expectedMimeType, 'video/webm');
 
   // VHS_VideoCombine defaults to gifs bucket + format-derived MIME (webm).
   const vhsJson = JSON.stringify({

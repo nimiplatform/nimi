@@ -1558,7 +1558,9 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 		t.Fatalf("FinishReason = %v, want FINISH_REASON_TOOL_CALL", toolCallResp.GetFinishReason())
 	}
 	gotCalls := toolCallResp.GetOutput().GetTextGenerate().GetToolCalls()
-	if len(gotCalls) != 1 || gotCalls[0].GetId() != "ollama_call_0" || gotCalls[0].GetName() != "lookup" || gotCalls[0].GetArgumentsJson() != `{"city":"Tokyo"}` {
+	if len(gotCalls) != 1 || !strings.HasPrefix(gotCalls[0].GetId(), "ollama_call_") || !strings.HasSuffix(gotCalls[0].GetId(), "_0") ||
+		len(gotCalls[0].GetId()) != len("ollama_call_")+16+len("_0") ||
+		gotCalls[0].GetName() != "lookup" || gotCalls[0].GetArgumentsJson() != `{"city":"Tokyo"}` {
 		t.Fatalf("unexpected sync tool calls: %+v", gotCalls)
 	}
 	// Multi-turn tool result round-trip.
@@ -2233,5 +2235,247 @@ func TestExternalE2E_ProtectedLocalAppWorkPermitAdoptionAndRevocation(t *testing
 	if revokedJob == nil || revokedJob.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED ||
 		revokedJob.GetReasonCode() != runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN || len(revokedJob.GetArtifacts()) != 0 {
 		t.Fatalf("revoked job must fail with APP_SCOPE_FORBIDDEN and 0 artifacts, got %+v", revokedJob)
+	}
+}
+
+func TestExternalE2E_OllamaConsecutiveNoIDToolCalls(t *testing.T) {
+	var (
+		mu          sync.Mutex
+		chatReqRaw  []string
+		chatTurnNum int
+	)
+
+	ollamaSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/version":
+			_, _ = w.Write([]byte(`{"version":"0.40.19"}`))
+		case "/api/tags":
+			_, _ = w.Write([]byte(`{"models":[{"name":"tool-chat:latest","model":"tool-chat:latest","digest":"sha256:tool-chat-1","size":1000000}]}`))
+		case "/api/show":
+			_, _ = w.Write([]byte(`{"capabilities":["completion","tools"],"model_info":{"llama.context_length":8192}}`))
+		case "/api/chat":
+			rawBody, _ := io.ReadAll(r.Body)
+			mu.Lock()
+			chatReqRaw = append(chatReqRaw, string(rawBody))
+			chatTurnNum++
+			turn := chatTurnNum
+			mu.Unlock()
+			switch turn {
+			case 1:
+				// Turn 1: Ollama omits tool_call.id (matching official Ollama format).
+				_, _ = w.Write([]byte(`{
+					"model": "tool-chat:latest",
+					"message": {
+						"role": "assistant",
+						"content": "",
+						"tool_calls": [
+							{"function": {"name": "lookup_order", "arguments": {"order_id": 9007199254740993}}}
+						]
+					},
+					"done": true,
+					"done_reason": "stop",
+					"prompt_eval_count": 12,
+					"eval_count": 6
+				}`))
+			case 2:
+				// Turn 2: Ollama emits another tool call, again omitting tool_call.id.
+				_, _ = w.Write([]byte(`{
+					"model": "tool-chat:latest",
+					"message": {
+						"role": "assistant",
+						"content": "",
+						"tool_calls": [
+							{"function": {"name": "lookup_shipment", "arguments": {"ticket": 9223372036854775807}}}
+						]
+					},
+					"done": true,
+					"done_reason": "stop",
+					"prompt_eval_count": 20,
+					"eval_count": 6
+				}`))
+			case 3:
+				// Turn 3: Final assistant response after both consecutive tool calls complete.
+				_, _ = w.Write([]byte(`{
+					"model": "tool-chat:latest",
+					"message": {"role": "assistant", "content": "Order 9007199254740993 is delivered."},
+					"done": true,
+					"done_reason": "stop",
+					"prompt_eval_count": 28,
+					"eval_count": 9
+				}`))
+			default:
+				http.Error(w, "unexpected extra turn", http.StatusInternalServerError)
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ollamaSrv.Close()
+
+	stack := newE2EStack(t, nil)
+	desktopCtx := e2eDesktopPrincipalContext("acct-ollama-tools")
+	ownerCtx := scenarioJobUserContext("app.ollama.tools", "acct-ollama-tools")
+
+	execResp, err := stack.extSvc.CreateExternalExecutor(desktopCtx, &runtimev1.CreateExternalExecutorRequest{
+		DisplayName: "E2E Ollama Tools",
+		AdapterKind: runtimev1.ExternalExecutorAdapterKind_EXTERNAL_EXECUTOR_ADAPTER_KIND_OLLAMA,
+		Locality:    runtimev1.ExternalExecutorLocality_EXTERNAL_EXECUTOR_LOCALITY_SAME_HOST,
+		BaseUrl:     ollamaSrv.URL,
+		AuthKind:    runtimev1.ExternalExecutorAuthKind_EXTERNAL_EXECUTOR_AUTH_KIND_NONE,
+	})
+	if err != nil {
+		t.Fatalf("CreateExternalExecutor: %v", err)
+	}
+	execID := execResp.GetExecutor().GetExecutorId()
+
+	chatCtx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.TextGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: execID,
+		ExternalTargetRef:   "tool-chat:latest",
+	})
+
+	orderSchema, err := structpb.NewStruct(map[string]any{
+		"type":       "object",
+		"properties": map[string]any{"order_id": map[string]any{"type": "integer"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shipmentSchema, err := structpb.NewStruct(map[string]any{
+		"type":       "object",
+		"properties": map[string]any{"ticket": map[string]any{"type": "integer"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools := []*runtimev1.ToolSpec{
+		{
+			Kind:        runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION,
+			Name:        "lookup_order",
+			Description: "Lookup order details",
+			InputSchema: orderSchema,
+		},
+		{
+			Kind:        runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION,
+			Name:        "lookup_shipment",
+			Description: "Lookup shipment status",
+			InputSchema: shipmentSchema,
+		},
+	}
+
+	// Turn 1: initial user prompt -> no-ID tool call #1.
+	turn1Resp, err := stack.aiSvc.ExecuteScenario(chatCtx, &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ollama.tools", SubjectUserId: "acct-ollama-tools"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input:      []*runtimev1.ChatMessage{{Role: "user", Content: "Where is my order?"}},
+				Tools:      tools,
+				ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO,
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("turn 1 ExecuteScenario: %v", err)
+	}
+	if turn1Resp.GetFinishReason() != runtimev1.FinishReason_FINISH_REASON_TOOL_CALL {
+		t.Fatalf("turn 1 FinishReason = %v, want FINISH_REASON_TOOL_CALL", turn1Resp.GetFinishReason())
+	}
+	turn1Calls := turn1Resp.GetOutput().GetTextGenerate().GetToolCalls()
+	if len(turn1Calls) != 1 || turn1Calls[0].GetName() != "lookup_order" || turn1Calls[0].GetArgumentsJson() != `{"order_id":9007199254740993}` {
+		t.Fatalf("unexpected turn 1 tool calls: %+v", turn1Calls)
+	}
+	call1 := turn1Calls[0]
+
+	// Turn 2: pass turn 1 history + tool result -> receives no-ID tool call #2.
+	turn2History := []*runtimev1.ChatMessage{
+		{Role: "user", Content: "Where is my order?"},
+		{
+			Role: "assistant",
+			TurnItems: []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_Output{Output: &runtimev1.TextOutputItem{
+				Item: &runtimev1.TextOutputItem_ToolCall{ToolCall: call1},
+			}}}},
+		},
+		{
+			Role: "tool",
+			TurnItems: []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_ToolResult{ToolResult: &runtimev1.ToolResult{
+				ToolCallId: call1.GetId(),
+				ToolName:   "lookup_order",
+				Result:     structpb.NewStringValue("shipment ticket 9223372036854775807"),
+			}}}},
+		},
+	}
+	turn2Resp, err := stack.aiSvc.ExecuteScenario(chatCtx, &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ollama.tools", SubjectUserId: "acct-ollama-tools"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input:      turn2History,
+				Tools:      tools,
+				ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO,
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("turn 2 ExecuteScenario: %v", err)
+	}
+	if turn2Resp.GetFinishReason() != runtimev1.FinishReason_FINISH_REASON_TOOL_CALL {
+		t.Fatalf("turn 2 FinishReason = %v, want FINISH_REASON_TOOL_CALL", turn2Resp.GetFinishReason())
+	}
+	turn2Calls := turn2Resp.GetOutput().GetTextGenerate().GetToolCalls()
+	if len(turn2Calls) != 1 || turn2Calls[0].GetName() != "lookup_shipment" || turn2Calls[0].GetArgumentsJson() != `{"ticket":9223372036854775807}` {
+		t.Fatalf("unexpected turn 2 tool calls: %+v", turn2Calls)
+	}
+	call2 := turn2Calls[0]
+	if call1.GetId() == call2.GetId() {
+		t.Fatalf("consecutive no-ID Ollama tool calls collided on identical synthetic ID %q", call1.GetId())
+	}
+
+	// Turn 3: pass BOTH turns' complete history + tool results -> MUST NOT hit AI_TOOL_CALL_INVALID and returns final text!
+	turn3History := append(append([]*runtimev1.ChatMessage(nil), turn2History...),
+		&runtimev1.ChatMessage{
+			Role: "assistant",
+			TurnItems: []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_Output{Output: &runtimev1.TextOutputItem{
+				Item: &runtimev1.TextOutputItem_ToolCall{ToolCall: call2},
+			}}}},
+		},
+		&runtimev1.ChatMessage{
+			Role: "tool",
+			TurnItems: []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_ToolResult{ToolResult: &runtimev1.ToolResult{
+				ToolCallId: call2.GetId(),
+				ToolName:   "lookup_shipment",
+				Result:     structpb.NewStringValue("delivered"),
+			}}}},
+		},
+	)
+	turn3Resp, err := stack.aiSvc.ExecuteScenario(chatCtx, &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ollama.tools", SubjectUserId: "acct-ollama-tools"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input:      turn3History,
+				Tools:      tools,
+				ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO,
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("turn 3 ExecuteScenario failed (must not collide with AI_TOOL_CALL_INVALID): %v", err)
+	}
+	if turn3Resp.GetFinishReason() != runtimev1.FinishReason_FINISH_REASON_STOP ||
+		turn3Resp.GetOutput().GetTextGenerate().GetText() != "Order 9007199254740993 is delivered." {
+		t.Fatalf("unexpected turn 3 response: finish=%v text=%q", turn3Resp.GetFinishReason(), turn3Resp.GetOutput().GetTextGenerate().GetText())
+	}
+
+	mu.Lock()
+	finalWire := chatReqRaw[len(chatReqRaw)-1]
+	mu.Unlock()
+	if !strings.Contains(finalWire, `"order_id":9007199254740993`) || !strings.Contains(finalWire, `"ticket":9223372036854775807`) {
+		t.Fatalf("turn 3 wire replay lost >2^53 integer arguments: %s", finalWire)
+	}
+	if !strings.Contains(finalWire, call1.GetId()) || !strings.Contains(finalWire, call2.GetId()) {
+		t.Fatalf("turn 3 wire replay missing distinct tool call IDs (%q, %q): %s", call1.GetId(), call2.GetId(), finalWire)
 	}
 }
