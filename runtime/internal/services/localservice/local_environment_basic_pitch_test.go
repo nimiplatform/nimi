@@ -291,4 +291,106 @@ func TestONNXAdmissionsCaptureTheSelectedConsumersDependencies(t *testing.T) {
 			t.Fatalf("%s captured dependencies: %+v, error: %v", contract, sources, err)
 		}
 	}
+
+	// Document layout uses its own ORT consumer (onnxruntime.document), isolated from music/image ORT consumers.
+	layoutDriver := capabilitydriver.LayoutDriver
+	if _, err := svc.resolveSelectedLocalExecutionDependencySourcesWithContextAndProfile(context.Background(), layoutDriver.Contract, layoutDriver, layoutDriver.Identity.Proto(), profile); err == nil {
+		t.Fatal("document.layout admitted ORT selected only for music/image consumers")
+	}
+	ortRecord.SelectedConsumers = append(ortRecord.SelectedConsumers, engine.ONNXRuntimeDocumentConsumerID)
+	svc.upsertLocalEnvironmentSelectedSourceRecord(ortRecord)
+	docSources, err := svc.resolveSelectedLocalExecutionDependencySourcesWithContextAndProfile(context.Background(), layoutDriver.Contract, layoutDriver, layoutDriver.Identity.Proto(), profile)
+	if err != nil || len(docSources) != 1 || docSources[0].DependencyFamily != localEnvironmentFamilyNativeONNXRuntime ||
+		docSources[0].ConsumerScope != engine.ONNXRuntimeDocumentConsumerID ||
+		docSources[0].SelectedSourceRecordID != ortRecord.RecordID ||
+		docSources[0].Hashes["library_sha256"] != ortRecord.Hashes["library_sha256"] {
+		t.Fatalf("document.layout captured dependencies: %+v, error: %v", docSources, err)
+	}
+}
+
+func TestDocumentLayoutEnvironmentPlanGateAndNativeJobSplitFromOCR(t *testing.T) {
+	svc := newLocalEnvironmentTestService(t)
+	defer svc.Close()
+	svc.SetEngineManager(&mockEngineManager{})
+
+	for _, host := range []*runtimev1.LocalDeviceProfile{
+		{Os: "windows", Arch: "amd64"},
+		{Os: "darwin", Arch: "arm64"},
+	} {
+		hostState := localEnvironmentHostProfileFromDeviceProfile(host)
+		layoutPack, layoutConsumer, ok := localEnvironmentTargetForDriver(capabilitydriver.LayoutDriver, hostState)
+		if !ok || layoutPack != "local-document-layout" || layoutConsumer != engine.ONNXRuntimeDocumentConsumerID {
+			t.Fatalf("LayoutDriver target on %s/%s = (%q, %q, %v)", host.Os, host.Arch, layoutPack, layoutConsumer, ok)
+		}
+		ocrPack, ocrConsumer, ok := localEnvironmentTargetForDriver(capabilitydriver.OCRDriver, hostState)
+		if !ok || ocrPack != "local-document" || ocrConsumer != engine.DocumentConsumerID {
+			t.Fatalf("OCRDriver target on %s/%s = (%q, %q, %v)", host.Os, host.Arch, ocrPack, ocrConsumer, ok)
+		}
+
+		plan := resolveEnvironmentPlanForTest(t, svc, localEnvironmentPlanRequest{
+			PackID:          layoutPack,
+			ConsumerScope:   layoutConsumer,
+			HostProfile:     host,
+			RuntimeDataRoot: svc.runtimeDataRoot,
+		})
+		if plan.State == localEnvironmentStateUnsupported || len(plan.Dependencies) != 1 {
+			t.Fatalf("unexpected local-document-layout plan on %s/%s: %+v", host.Os, host.Arch, plan)
+		}
+		ortDep := findLocalEnvironmentDependency(t, plan, localEnvironmentFamilyNativeONNXRuntime)
+		if ortDep.DependencyID != engine.ONNXRuntimeDependencyID || ortDep.ConsumerScope != engine.ONNXRuntimeDocumentConsumerID || !ortDep.Required {
+			t.Fatalf("unexpected local-document-layout ORT dep: %+v", ortDep)
+		}
+
+		gate, err := svc.resolveLocalEnvironmentConsumerActivationGate(context.Background(), localEnvironmentConsumerActivationGateRequest{
+			ConsumerID:      engine.ONNXRuntimeDocumentConsumerID,
+			HostProfile:     host,
+			RuntimeDataRoot: svc.runtimeDataRoot,
+		})
+		if err != nil || gate.PackID != "local-document-layout" || gate.State == localEnvironmentActivationStateUnsupported {
+			t.Fatalf("activation gate for %s on %s/%s: gate=%+v err=%v", engine.ONNXRuntimeDocumentConsumerID, host.Os, host.Arch, gate, err)
+		}
+	}
+
+	for _, unsupported := range []localEnvironmentHostProfileState{
+		{OS: "linux", Arch: "amd64"},
+		{OS: "darwin", Arch: "amd64"},
+		{OS: "windows", Arch: "arm64"},
+	} {
+		if _, _, ok := localEnvironmentTargetForDriver(capabilitydriver.LayoutDriver, unsupported); ok {
+			t.Fatalf("LayoutDriver admitted unsupported host %+v", unsupported)
+		}
+	}
+
+	// Execute native ORT dependency job for onnxruntime.document consumer on supported host.
+	platform := localRuntimeGOOS + "/" + localRuntimeGOARCH
+	if identity, err := engine.ONNXRuntimePackageForPlatform(platform); err == nil {
+		ortDir := filepath.Join(svc.runtimeDataRoot, "engines", "onnxruntime", engine.ONNXRuntimePackageVersion)
+		libPath := filepath.Join(ortDir, identity.LibraryName)
+		envKey := localEnvironmentKey(localEnvironmentFamilyNativeONNXRuntime, engine.ONNXRuntimeDependencyID, "", platform, svc.runtimeDataRoot)
+		svc.SetEngineManager(&mockEngineManager{
+			engineBinaryDependencyStatus: &engine.EngineBinaryDependencyStatus{
+				Engine:           "onnxruntime",
+				Version:          engine.ONNXRuntimePackageVersion,
+				BinaryPath:       libPath,
+				BinarySizeBytes:  identity.ArchiveBytes,
+				SHA256:           identity.ArchiveSHA256,
+				Platform:         identity.Platform,
+				AssetName:        identity.AssetName,
+				AcceleratorPlane: identity.AcceleratorPlane,
+				Detail:           "ONNX Runtime verified",
+			},
+		})
+		res, err := svc.executeNativeONNXRuntimeEnvironmentDependencyJob(context.Background(), localEnvironmentDependencyJobState{
+			DependencyFamily: localEnvironmentFamilyNativeONNXRuntime,
+			DependencyID:     engine.ONNXRuntimeDependencyID,
+			ConsumerScope:    engine.ONNXRuntimeDocumentConsumerID,
+			EnvironmentKey:   envKey,
+		}, localEnvironmentDependencyJobProgressReporter{})
+		if err != nil {
+			t.Fatalf("executeNativeONNXRuntimeEnvironmentDependencyJob(onnxruntime.document): %v", err)
+		}
+		if res.State != localEnvironmentStateReadyManaged || len(res.SelectedConsumers) != 1 || res.SelectedConsumers[0] != engine.ONNXRuntimeDocumentConsumerID {
+			t.Fatalf("unexpected document ORT dependency job result: %+v", res)
+		}
+	}
 }

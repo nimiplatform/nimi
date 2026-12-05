@@ -579,6 +579,15 @@ func (s *Service) resolveSelectedLocalExecutionDependencySourcesWithContextAndPr
 		consumer = resolvedConsumer
 		required = append(required, requiredDependency{family: localEnvironmentFamilyNativeMLX, dependencyID: engine.MLXDependencyID, version: engine.MLXSelectedSourceVersion})
 	case capabilitydriver.DocumentDriver:
+		if typed.Contract == capabilitydriver.LayoutDriver.Contract {
+			_, resolvedConsumer, ok := localEnvironmentTargetForDriver(typed, host)
+			if !ok {
+				return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "ONNX Runtime native package is unsupported on the exact host tuple", nil)
+			}
+			consumer = resolvedConsumer
+			required = append(required, requiredDependency{family: localEnvironmentFamilyNativeONNXRuntime, dependencyID: engine.ONNXRuntimeDependencyID})
+			break
+		}
 		record, _, ok, detail := s.selectedPythonPackageSetSourceForConsumerOnHost(engine.DocumentConsumerID, func(root string) string { return filepath.Join(root, "document_pages.py") }, profile)
 		if !ok {
 			return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "Document analysis environment is not ready", map[string]string{"detail": detail})

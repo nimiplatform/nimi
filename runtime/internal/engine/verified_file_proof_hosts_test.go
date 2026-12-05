@@ -223,6 +223,51 @@ func TestConsecutiveVisionSpeakerAndDiarizationInvocationsHashZeroTimesAfterFirs
 		if delta := hashes.Load() - beforeONNX; delta != 1 {
 			t.Fatalf("3 consecutive ONNX-image ExecuteImageAnalysis invocations hashed %d times, want 1", delta)
 		}
+
+		// 2b. Consecutive DocumentPageHost (document.layout ORT) model content validations hash once total (0 on repeat).
+		docDir := t.TempDir()
+		docBinding, _ := writeVerifiedModelFixture(t, docDir, "doclayout.onnx", []byte("doclayout-onnx-model"), "asset-doc-layout-1", capabilitydriver.DocumentSlot)
+		if err := os.WriteFile(libPath, []byte("ort-lib"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		docHost := NewDocumentPageHost(mgr)
+		docPlan := &capabilitydriver.DocumentPlan{
+			Contract:   "document.layout",
+			ArtifactID: "doc-page-1",
+			Image:      []byte("not-a-valid-png"),
+			Width:      64,
+			Height:     64,
+			Binding:    docBinding,
+			ORT: &capabilitydriver.ONNXRuntimeInvocationPlan{
+				PackageVersion:         ONNXRuntimePackageVersion,
+				APIVersion:             ONNXRuntimeAPIVersion,
+				ConsumerID:             ONNXRuntimeDocumentConsumerID,
+				SelectedSourceRecordID: "ort-doc-selected",
+				PackageRoot:            ortRoot,
+				LibraryPath:            libPath,
+				ArchiveSHA256:          ortIdentity.ArchiveSHA256,
+				LibrarySHA256:          ortIdentity.ExpectedFileSHA256[ortIdentity.LibraryName],
+				ModelPath:              docBinding.AbsolutePath,
+			},
+		}
+		if installed := ortworker.BundledORTLibraryPath(); installed != "" {
+			docPlan.ORT.PackageRoot = filepath.Dir(installed)
+			docPlan.ORT.LibraryPath = installed
+		}
+		beforeDoc := hashes.Load()
+		for range 3 {
+			_, _, _ = docHost.ExecuteDocumentPage(context.Background(), docPlan, func() error { return nil })
+		}
+		if delta := hashes.Load() - beforeDoc; delta != 1 {
+			t.Fatalf("3 consecutive DocumentPageHost document.layout invocations hashed %d times, want 1", delta)
+		}
+		if retired, retireErr := docHost.RetireModelAsset(docBinding.ModelAssetID); !retired || retireErr != nil {
+			t.Fatalf("DocumentPageHost.RetireModelAsset: retired=%v err=%v", retired, retireErr)
+		}
+		_, _, _ = docHost.ExecuteDocumentPage(context.Background(), docPlan, func() error { return nil })
+		if delta := hashes.Load() - beforeDoc; delta != 2 {
+			t.Fatalf("post-retirement DocumentPageHost document.layout hashed %d times total, want 2", delta)
+		}
 	}
 
 	// 3. Consecutive SpeakerEmbeddingExecutionHost invocations hash once total (0 on repeat).

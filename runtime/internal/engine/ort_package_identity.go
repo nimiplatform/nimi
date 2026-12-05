@@ -3,6 +3,8 @@ package engine
 
 import (
 	"fmt"
+
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/ortworker"
 )
 
@@ -12,6 +14,7 @@ const (
 	ONNXRuntimeDependencyID          = "onnxruntime.package"
 	ONNXRuntimeCPUConsumerID         = "onnxruntime.cpu"
 	ONNXRuntimeImageConsumerID       = "onnxruntime.image"
+	ONNXRuntimeDocumentConsumerID    = capabilitydriver.DocumentLayoutORTConsumerID
 	ONNXRuntimeSelectedSourceVersion = "release-" + ONNXRuntimePackageVersion + "@ort-api-31"
 
 	ONNXRuntimeWinAssetName     = "onnxruntime-1.31.0-cp312-cp312-win_amd64.whl"

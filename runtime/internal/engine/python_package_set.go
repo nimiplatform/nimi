@@ -17,7 +17,7 @@ func resolvePythonPackageSetManifest(consumer string) (pythonPackageSetManifest,
 	trimmed := strings.TrimSpace(consumer)
 	switch {
 	case trimmed == DocumentConsumerID:
-		return pythonPackageSetManifest{ID: "document-page-python-core", ImportProbes: []string{"PIL", "numpy", "onnxruntime", "tesserocr", "document_pages"}}, nil
+		return pythonPackageSetManifest{ID: "document-page-python-core", ImportProbes: []string{"PIL", "numpy", "tesserocr", "document_pages"}}, nil
 	case trimmed == SpleeterConsumerID:
 		return pythonPackageSetManifest{ID: "audio-spleeter-python-core", ImportProbes: []string{"tensorflow", "numpy", "soundfile", "spleeter_driver"}}, nil
 	case trimmed == TextAnnotationConsumerID:

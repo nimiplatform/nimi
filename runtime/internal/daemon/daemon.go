@@ -52,6 +52,7 @@ type Daemon struct {
 	audioCppSpeechHost      *engine.AudioCppSpeechExecutionHost
 	mlxSpeechHost           *engine.MLXSpeechExecutionHost
 	videoExecutionHost      *engine.VideoExecutionHost
+	documentExecutionHost   *engine.DocumentPageHost
 	newEngineManager        func(logger *slog.Logger, roots engine.ManagedRoots, onState engine.StateChangeFunc) (*engine.Manager, error)
 	startupStatusMu         sync.Mutex
 	startupDegradedReason   string
@@ -728,6 +729,9 @@ func (d *Daemon) stopSupervisedEngines(ctx, forceCtx context.Context, reason str
 	if d.videoExecutionHost != nil {
 		stopHost("video execution host", d.videoExecutionHost.Stop)
 	}
+	if d.documentExecutionHost != nil {
+		stopHost("document execution host", d.documentExecutionHost.Stop)
+	}
 	if d.engineMgr != nil {
 		stopHost("managed engines", func() error { return d.engineMgr.StopAllWithin(ctx, forceCtx) })
 	}
@@ -920,12 +924,13 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 		aiSvc.SetLocalSpeakerEmbeddingExecutionHost(speakerHost)
 		modelAssetHosts = append(modelAssetHosts, speakerHost)
 		faceSwapHost := engine.NewFaceSwapExecutionHost(mgr)
+		d.documentExecutionHost = engine.NewDocumentPageHost(mgr)
 		aiSvc.SetLocalVisionExecutionHost(visionHost)
-		aiSvc.SetLocalDocumentExecutionHost(engine.NewDocumentPageHost(mgr))
+		aiSvc.SetLocalDocumentExecutionHost(d.documentExecutionHost)
 		aiSvc.SetLocalTextAnnotationExecutionHost(annotationHost)
 		aiSvc.SetLocalFaceSwapExecutionHost(faceSwapHost)
 		aiSvc.SetLocalUpscaleExecutionHost(engine.NewUpscaleExecutionHost(mgr, svc.ResolveMediaCodecDependency))
-		modelAssetHosts = append(modelAssetHosts, d.imageExecutionHost, visionHost, annotationHost, faceSwapHost)
+		modelAssetHosts = append(modelAssetHosts, d.imageExecutionHost, visionHost, d.documentExecutionHost, annotationHost, faceSwapHost)
 		decisionHost := engine.NewTextDecisionExecutionHost(mgr)
 		aiSvc.SetLocalTextDecisionExecutionHost(decisionHost)
 		modelAssetHosts = append(modelAssetHosts, decisionHost)

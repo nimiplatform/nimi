@@ -11,6 +11,7 @@ import (
 )
 
 const DocumentConsumerID = "document.page.python"
+const DocumentLayoutORTConsumerID = "onnxruntime.document"
 const DocumentProtocol = "nimi-document-page/1"
 const DocumentSlot = "document.model"
 const layoutDigest = "fece9af02f618b603ff7921ccec6861d13e7e1f9830e091dfb7e8ad9311e5b21" // pragma: allowlist secret -- public model SHA-256
@@ -55,6 +56,12 @@ func (d DocumentDriver) ProjectRecipe(recipe string, options *structpb.Struct, f
 	return []*runtimev1.LocalCapabilityRequirement{{RequirementId: DocumentSlot, DisplayLabel: d.Label, ResourceKind: "auxiliary",
 		Role: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
 		Policy: runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE, CompatibilityConstraints: constraints}}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
+func (d DocumentDriver) ProjectRecipeForHost(recipe string, options *structpb.Struct, features []string, platform string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+	if platform != "windows/amd64" && platform != "darwin/arm64" {
+		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	return d.ProjectRecipe(recipe, options, features)
 }
 func (d DocumentDriver) ProjectModelAssetBinding(in ModelAssetBindingInput) (ModelAssetBindingProjection, runtimev1.LocalCapabilityReason) {
 	invalid := runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE
@@ -112,9 +119,23 @@ type DocumentPlan struct {
 	Width, Height                            uint32
 	Binding                                  InvocationExactBinding
 	ProfileRoot, ProfileDigest, DriverDigest string
+	ORT                                      *ONNXRuntimeInvocationPlan
 }
 
-func (d DocumentDriver) Plan(recipe string, spec *runtimev1.ScenarioSpec, image []byte, w, h uint32, bindings []InvocationExactBinding, sources []InvocationExactDependencySource) (*DocumentPlan, error) {
+func isHexSHA256(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	for i := 0; i < len(value); i++ {
+		c := value[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
+
+func (d DocumentDriver) Plan(recipe, platform string, spec *runtimev1.ScenarioSpec, image []byte, w, h uint32, bindings []InvocationExactBinding, sources []InvocationExactDependencySource) (*DocumentPlan, error) {
 	if recipe != d.Recipe || len(bindings) != 1 || bindings[0].RequirementID != DocumentSlot || !filepath.IsAbs(bindings[0].AbsolutePath) || w == 0 || h == 0 {
 		return nil, fmt.Errorf("document Job requires its captured model and page")
 	}
@@ -122,9 +143,49 @@ func (d DocumentDriver) Plan(recipe string, spec *runtimev1.ScenarioSpec, image 
 	switch d.Contract {
 	case "document.layout":
 		plan.ArtifactID = spec.GetDocumentLayout().GetImageArtifactId()
+		if plan.ArtifactID == "" {
+			return nil, fmt.Errorf("page artifact required")
+		}
 		if plan.Binding.EntrySHA256 != layoutDigest {
 			return nil, fmt.Errorf("layout model content changed")
 		}
+		var ortSource *InvocationExactDependencySource
+		for index := range sources {
+			source := &sources[index]
+			if source.DependencyFamily == BasicPitchONNXRuntimeDependencyFamily && source.DependencyID == BasicPitchONNXRuntimeDependencyID && source.ConsumerScope == DocumentLayoutORTConsumerID {
+				if ortSource != nil {
+					return nil, fmt.Errorf("document layout ONNX Runtime capture is ambiguous")
+				}
+				ortSource = source
+			}
+		}
+		if ortSource == nil {
+			return nil, fmt.Errorf("missing captured ONNX Runtime for document layout")
+		}
+		archiveSHA := strings.TrimSpace(ortSource.Hashes["archive_sha256"])
+		librarySHA := strings.TrimSpace(ortSource.Hashes["library_sha256"])
+		if strings.TrimSpace(ortSource.SelectedSourceRecordID) == "" ||
+			!filepath.IsAbs(ortSource.CanonicalRoot) || filepath.Clean(ortSource.CanonicalRoot) != ortSource.CanonicalRoot ||
+			strings.TrimSpace(ortSource.Version) != BasicPitchONNXRuntimeSelectedVersion ||
+			!isHexSHA256(archiveSHA) || !isHexSHA256(librarySHA) {
+			return nil, fmt.Errorf("invalid captured document layout ONNX Runtime dependency")
+		}
+		lib, err := basicPitchORTLibraryPath(ortSource.CanonicalRoot, platform)
+		if err != nil {
+			return nil, err
+		}
+		plan.ORT = &ONNXRuntimeInvocationPlan{
+			PackageVersion:         BasicPitchONNXRuntimeVersion,
+			APIVersion:             BasicPitchONNXRuntimeAPIVersion,
+			ConsumerID:             DocumentLayoutORTConsumerID,
+			SelectedSourceRecordID: strings.TrimSpace(ortSource.SelectedSourceRecordID),
+			PackageRoot:            ortSource.CanonicalRoot,
+			LibraryPath:            lib,
+			ArchiveSHA256:          strings.ToLower(archiveSHA),
+			LibrarySHA256:          strings.ToLower(librarySHA),
+			ModelPath:              plan.Binding.AbsolutePath,
+		}
+		return plan, nil
 	case "document.ocr":
 		plan.ArtifactID = spec.GetDocumentOcr().GetImageArtifactId()
 		plan.Languages = append([]string(nil), spec.GetDocumentOcr().GetLanguages()...)

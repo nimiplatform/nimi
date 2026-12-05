@@ -3,7 +3,9 @@ package ai
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"regexp"
+	"runtime"
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -18,10 +20,11 @@ import (
 var ocrLanguageID = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,31}$`)
 
 type localResolvedDocumentPlan struct {
-	Width         uint32 `json:"width"`
-	Height        uint32 `json:"height"`
-	ProfileDigest string `json:"profile_digest"`
-	DriverDigest  string `json:"driver_digest"`
+	Width         uint32                                      `json:"width"`
+	Height        uint32                                      `json:"height"`
+	ProfileDigest string                                      `json:"profile_digest,omitempty"`
+	DriverDigest  string                                      `json:"driver_digest,omitempty"`
+	ONNXRuntime   *capabilitydriver.ONNXRuntimeInvocationPlan `json:"onnxruntime,omitempty"`
 }
 
 func documentTask(spec *runtimev1.ScenarioSpec) (string, string) {
@@ -95,7 +98,7 @@ func (s *Service) captureDocumentInputs(ctx context.Context, head *runtimev1.Sce
 	if err != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, err, grpcerr.ReasonOptions{})
 	}
-	plan, err := d.Plan(selected.RecipeID, spec, input.ImageBytes, w, h, projectInvocationExactBindings(selected.ExactBindings), invocationExactDependencySources(selected.ExactDependencySources))
+	plan, err := d.Plan(selected.RecipeID, runtime.GOOS+"/"+runtime.GOARCH, spec, input.ImageBytes, w, h, projectInvocationExactBindings(selected.ExactBindings), invocationExactDependencySources(selected.ExactDependencySources))
 	if err != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED, err, grpcerr.ReasonOptions{})
 	}
@@ -109,7 +112,13 @@ func (s *Service) captureDocumentInputs(ctx context.Context, head *runtimev1.Sce
 	}
 	assembly.Request.BinaryInput = append([]byte(nil), input.ImageBytes...)
 	assembly.ProcessIdentity.ModelAssetID = plan.Binding.ModelAssetID
-	assembly.LoadPlan = localResolvedAssemblyLoadPlan{Kind: "document", Document: &localResolvedDocumentPlan{w, h, plan.ProfileDigest, plan.DriverDigest}}
+	assembly.LoadPlan = localResolvedAssemblyLoadPlan{Kind: "document", Document: &localResolvedDocumentPlan{
+		Width:         w,
+		Height:        h,
+		ProfileDigest: plan.ProfileDigest,
+		DriverDigest:  plan.DriverDigest,
+		ONNXRuntime:   plan.ORT,
+	}}
 	identity, err := projectResolvedAssemblyEffectiveInputIdentity(assembly)
 	if err != nil {
 		return nil, err
@@ -137,12 +146,21 @@ func documentPlanFromAssembly(a *localResolvedAssembly) (*capabilitydriver.Docum
 		return nil, fmt.Errorf("captured document driver is unavailable")
 	}
 	load := a.LoadPlan.Document
-	plan, err := d.Plan(a.RecipeID, spec, a.Request.BinaryInput, load.Width, load.Height, resolvedAssemblyExactBindings(a), resolvedAssemblyExactDependencySources(a))
+	plan, err := d.Plan(a.RecipeID, runtime.GOOS+"/"+runtime.GOARCH, spec, a.Request.BinaryInput, load.Width, load.Height, resolvedAssemblyExactBindings(a), resolvedAssemblyExactDependencySources(a))
 	if err != nil {
 		return nil, err
 	}
-	if plan.ProfileDigest != load.ProfileDigest || plan.DriverDigest != load.DriverDigest || a.ProcessIdentity.ModelAssetID != plan.Binding.ModelAssetID {
+	if a.ProcessIdentity.ModelAssetID != plan.Binding.ModelAssetID {
 		return nil, fmt.Errorf("document load plan changed")
+	}
+	if plan.Contract == "document.layout" {
+		if plan.ORT == nil || load.ONNXRuntime == nil || !reflect.DeepEqual(plan.ORT, load.ONNXRuntime) || load.ProfileDigest != "" || load.DriverDigest != "" {
+			return nil, fmt.Errorf("document load plan changed")
+		}
+	} else {
+		if load.ONNXRuntime != nil || plan.ProfileDigest != load.ProfileDigest || plan.DriverDigest != load.DriverDigest {
+			return nil, fmt.Errorf("document load plan changed")
+		}
 	}
 	return plan, nil
 }

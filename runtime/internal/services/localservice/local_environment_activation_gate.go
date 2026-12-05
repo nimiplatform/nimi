@@ -273,6 +273,8 @@ func localEnvironmentConsumerRequirementByID(consumerID string) (localEnvironmen
 		return localEnvironmentConsumerRequirement{ConsumerID: engine.SpleeterConsumerID, PackID: "local-audio-separation"}, true
 	case engine.ONNXRuntimeImageConsumerID:
 		return localEnvironmentConsumerRequirement{ConsumerID: engine.ONNXRuntimeImageConsumerID, PackID: "local-image-analysis"}, true
+	case engine.ONNXRuntimeDocumentConsumerID:
+		return localEnvironmentConsumerRequirement{ConsumerID: engine.ONNXRuntimeDocumentConsumerID, PackID: "local-document-layout"}, true
 	case engine.ONNXRuntimeCPUConsumerID:
 		return localEnvironmentConsumerRequirement{ConsumerID: engine.ONNXRuntimeCPUConsumerID, PackID: "local-music-notes"}, true
 	case capabilitydriver.VoxCPMMLXConsumerID:

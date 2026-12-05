@@ -1,8 +1,7 @@
-"""CPU document page inference using resources selected by the Runtime host."""
+"""CPU document OCR inference using resources selected by the Runtime host."""
 
 from __future__ import annotations
 
-import ast
 import io
 import math
 from pathlib import Path
@@ -10,15 +9,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps
 
-# DocStructBench class IDs and the corresponding public document roles.
-_ROLES = (
-    "TITLE", "TEXT", "ABANDON", "FIGURE", "FIGURE_CAPTION",
-    "TABLE", "TABLE_CAPTION", "TABLE_FOOTNOTE", "ISOLATED_FORMULA", "FORMULA_CAPTION",
-)
-_MODEL_NAMES = (
-    "title", "plain text", "abandon", "figure", "figure_caption",
-    "table", "table_caption", "table_footnote", "isolate_formula", "formula_caption",
-)
+MAX_OCR_DIMENSION = 4096
 
 
 def _page(data: bytes) -> Image.Image:
@@ -36,52 +27,6 @@ def _box(left, top, right, bottom, width, height):
     if x1 >= x2 or y1 >= y2:
         raise ValueError("Document engine returned an empty region")
     return {"x1": x1, "y1": y1, "x2": x2, "y2": y2}
-
-
-# @nimi-authority: rule.nimi.runtime.ai-provider.document-layout
-class DocumentLayoutModel:
-    def __init__(self, model_path: Path):
-        import onnxruntime
-
-        self.session = onnxruntime.InferenceSession(
-            str(model_path), providers=["CPUExecutionProvider"],
-        )
-        metadata = self.session.get_modelmeta().custom_metadata_map
-        names = ast.literal_eval(metadata["names"])
-        if names != dict(enumerate(_MODEL_NAMES)) or int(metadata["stride"]) != 32:
-            raise ValueError("The selected layout model has an unsupported class map or stride")
-        inputs = self.session.get_inputs()
-        if len(inputs) != 1 or inputs[0].name != "images" or inputs[0].type != "tensor(float)":
-            raise ValueError("The selected layout model has an unsupported input")
-
-    def analyze(self, artifact_id: str, data: bytes):
-        page = _page(data)
-        width, height = page.size
-        # Retain the document engine's native page-height resolution and stride.
-        side = max(32, height // 32 * 32)
-        scale = side / max(width, height)
-        scaled_w, scaled_h = max(1, round(width * scale)), max(1, round(height * scale))
-        pad_x, pad_y = (-scaled_w) % 32, (-scaled_h) % 32
-        left, top = pad_x // 2, pad_y // 2
-        canvas = Image.new("RGB", (scaled_w + pad_x, scaled_h + pad_y), (114, 114, 114))
-        canvas.paste(page.resize((scaled_w, scaled_h), Image.Resampling.BILINEAR), (left, top))
-        pixels = np.asarray(canvas, dtype=np.float32)[:, :, ::-1].transpose(2, 0, 1)
-        outputs = self.session.run(None, {"images": np.ascontiguousarray(pixels[None] / 255)})
-        if len(outputs) != 1 or outputs[0].ndim != 3 or outputs[0].shape[0] != 1 or outputs[0].shape[2] != 6:
-            raise ValueError("The selected layout model returned an unsupported tensor")
-        regions = []
-        for x1, y1, x2, y2, score, index in outputs[0][0]:
-            if not np.isfinite(score) or not 0 <= score <= 1:
-                raise ValueError("Invalid document region confidence")
-            if score <= 0.25:
-                continue
-            if not float(index).is_integer() or not 0 <= index < len(_ROLES):
-                raise ValueError("Unknown document region class")
-            box = _box(x1-left, y1-top, x2-left, y2-top, scaled_w, scaled_h)
-            regions.append({"role": "DOCUMENT_REGION_ROLE_" + _ROLES[int(index)],
-                            "box": box, "confidence": float(score)})
-        regions.sort(key=lambda item: -item["confidence"])
-        return {"imageArtifactId": artifact_id, "width": width, "height": height, "regions": regions}
 
 
 def _word_quad(binary, bounds, baseline):
@@ -120,9 +65,17 @@ def recognize_page(artifact_id: str, data: bytes, languages: list[str], trained_
     from tesserocr import PyTessBaseAPI, RIL
 
     page = _page(data)
+    orig_w, orig_h = page.size
+    work = page
+    if max(orig_w, orig_h) > MAX_OCR_DIMENSION:
+        scale = MAX_OCR_DIMENSION / max(orig_w, orig_h)
+        work_w = max(1, round(orig_w * scale))
+        work_h = max(1, round(orig_h * scale))
+        work = page.resize((work_w, work_h), Image.Resampling.LANCZOS)
+    work_w, work_h = work.size
     words = []
     with PyTessBaseAPI(path=str(trained_data), lang="+".join(languages)) as api:
-        api.SetImage(page)
+        api.SetImage(work)
         api.Recognize()
         it = api.GetIterator()
         if it:
@@ -139,27 +92,28 @@ def recognize_page(artifact_id: str, data: bytes, languages: list[str], trained_
                         bounds = it.BoundingBox(RIL.WORD)
                         word = {"text": text, "blockIndex": block, "lineIndex": line,
                                 "confidence": it.Confidence(RIL.WORD) / 100,
-                                "box": _box(*bounds, page.width, page.height)}
+                                "box": _box(*bounds, work_w, work_h)}
                         quad = _word_quad(binary, bounds, it.Baseline(RIL.TEXTLINE))
                         if quad:
                             word["quad"] = quad
                         words.append(word)
                 if not it.Next(RIL.WORD):
                     break
-    return {"imageArtifactId": artifact_id, "width": page.width, "height": page.height, "words": words}
+    return {"imageArtifactId": artifact_id, "width": orig_w, "height": orig_h, "words": words}
 
 
 def probe_environment():
     import importlib.metadata
     import json
-    import onnxruntime
     import platform
     import struct
     import sys
     import sysconfig
+    from tesserocr import PyTessBaseAPI, RIL, tesseract_version
 
-    if "CPUExecutionProvider" not in onnxruntime.get_available_providers():
-        raise ValueError("Document analysis requires CPU execution")
+    if not tesseract_version() or PyTessBaseAPI is None or RIL is None:
+        raise ValueError("Document OCR requires a working tesserocr runtime")
+    _ = Image.new("RGB", (1, 1))
     print(json.dumps({
         "python_version": platform.python_version(), "python_implementation": platform.python_implementation(),
         "python_cache_tag": sys.implementation.cache_tag, "python_soabi": sysconfig.get_config_var("SOABI") or "",
@@ -178,9 +132,7 @@ if __name__ == "__main__":
     image = sys.stdin.buffer.read(32 * 1024 * 1024 + 1)
     if len(image) > 32 * 1024 * 1024:
         raise ValueError("Page exceeds the image limit")
-    if task == "document.layout":
-        result = DocumentLayoutModel(Path(model)).analyze(artifact, image)
-    elif task == "document.ocr":
+    if task == "document.ocr":
         result = recognize_page(artifact, image, languages, Path(model).parent)
     else:
         raise ValueError("Unsupported document job")

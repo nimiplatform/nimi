@@ -208,6 +208,12 @@ func localEnvironmentTargetForDriver(driver capabilitydriver.Driver, host localE
 	case capabilitydriver.DemucsDriver:
 		return "local-speech", "speech.demucs.python", true
 	case capabilitydriver.DocumentDriver:
+		if docDriver := driver.(capabilitydriver.DocumentDriver); docDriver.Contract == capabilitydriver.LayoutDriver.Contract {
+			if _, err := engine.ONNXRuntimePackageForPlatform(localEnvironmentPlatformTuple(host)); err == nil {
+				return "local-document-layout", engine.ONNXRuntimeDocumentConsumerID, true
+			}
+			return "", "", false
+		}
 		if strings.EqualFold(host.OS, "windows") && strings.EqualFold(host.Arch, "amd64") || strings.EqualFold(host.OS, "darwin") && strings.EqualFold(host.Arch, "arm64") {
 			return "local-document", engine.DocumentConsumerID, true
 		}
@@ -593,7 +599,11 @@ func (s *Service) resolveLocalEnvironmentDependencyWithID(def localComputePackDe
 		}
 	}
 	if family == localEnvironmentFamilyNativeONNXRuntime {
-		if _, err := engine.ONNXRuntimePackageForPlatform(platformTuple); err != nil || (strings.TrimSpace(consumerScope) != engine.ONNXRuntimeCPUConsumerID && strings.TrimSpace(consumerScope) != engine.ONNXRuntimeImageConsumerID) {
+		trimmedConsumer := strings.TrimSpace(consumerScope)
+		if _, err := engine.ONNXRuntimePackageForPlatform(platformTuple); err != nil ||
+			(trimmedConsumer != engine.ONNXRuntimeCPUConsumerID &&
+				trimmedConsumer != engine.ONNXRuntimeImageConsumerID &&
+				trimmedConsumer != engine.ONNXRuntimeDocumentConsumerID) {
 			dep.State, dep.SourceKind, dep.ReasonCode = localEnvironmentStateUnsupported, localEnvironmentSourceUnavailable, "LOCAL_ENVIRONMENT_DEPENDENCY_UNSUPPORTED"
 			dep.ConfirmationRequired = false
 			return dep
@@ -936,6 +946,7 @@ func localComputePackDefinitions() []localComputePackDefinition {
 		{PackID: "local-music-native-cpu", ProductLabel: "Local singing voice conversion", RequiredDependencyFamilies: []string{localEnvironmentFamilyNativeAudioCPP}, CloudOnlyImpact: "none"},
 		{PackID: "local-audio-separation", ProductLabel: "Audio separation", RequiredDependencyFamilies: []string{localEnvironmentFamilyPythonUV, localEnvironmentFamilyPythonRuntime, localEnvironmentFamilyPythonVenv, localEnvironmentFamilyPythonPackageSet}, CloudOnlyImpact: "none"},
 		{PackID: "local-image-analysis", ProductLabel: "Image analysis", RequiredDependencyFamilies: []string{localEnvironmentFamilyNativeONNXRuntime}, CloudOnlyImpact: "none"},
+		{PackID: "local-document-layout", ProductLabel: "Document layout analysis", RequiredDependencyFamilies: []string{localEnvironmentFamilyNativeONNXRuntime}, CloudOnlyImpact: "none"},
 		{PackID: "local-music-notes", ProductLabel: "Music note estimation", RequiredDependencyFamilies: []string{localEnvironmentFamilyNativeONNXRuntime, localEnvironmentFamilyMediaCodec}, CloudOnlyImpact: "none"},
 		{PackID: "local-document", ProductLabel: "Document page analysis", RequiredDependencyFamilies: []string{localEnvironmentFamilyPythonUV, localEnvironmentFamilyPythonRuntime, localEnvironmentFamilyPythonVenv, localEnvironmentFamilyPythonPackageSet}, CloudOnlyImpact: "none"},
 		{
