@@ -33,6 +33,7 @@ import {
   ACCESS_POLL_PENDING_INTERVAL_MS,
   MAX_CONCURRENT_VERIFICATIONS,
   resolveAccessPollIntervalMs,
+  resolveEarliestPendingExpiry,
   runVerifiedPublishedSourcesRefresh,
   SOURCE_VERIFICATION_TTL_MS,
   type VerifiedSourceCache,
@@ -1448,4 +1449,120 @@ test('source refresh bounds concurrency to 4, reuses 5-minute per-clientId fresh
   assert.equal(resolveAccessPollIntervalMs(true), 5_000);
   assert.equal(resolveAccessPollIntervalMs(false), ACCESS_POLL_IDLE_INTERVAL_MS);
   assert.equal(resolveAccessPollIntervalMs(false), 30_000);
+});
+
+test('resolveEarliestPendingExpiry advances across sequential expiries and drops to Infinity once all expire', () => {
+  const baseNow = Date.parse('2026-12-01T12:00:00.000Z');
+  const firstExpiryMs = baseNow + 10_000;
+  const secondExpiryMs = baseNow + 30_000;
+  const appA = {
+    app_id: 'nimi.alpha',
+    web: { url: 'https://alpha.nimi.xyz/', version: '1.0.0', client_id: 'nimi.alpha.web' },
+  };
+  const appB = {
+    app_id: 'nimi.beta',
+    web: { url: 'https://beta.nimi.xyz/', version: '1.0.0', client_id: 'nimi.beta.web' },
+  };
+  const sourceA: AdmittedSource = {
+    clientId: 'nimi.alpha.web',
+    appId: 'nimi.alpha',
+    displayName: 'Alpha',
+    kind: 'web',
+    role: 'app',
+    origin: 'https://alpha.nimi.xyz',
+    redirectUri: 'https://alpha.nimi.xyz/',
+    sourceRevision: 1,
+    appAccess: [],
+    capabilityContractRefs: [],
+  };
+  const sourceB: AdmittedSource = {
+    clientId: 'nimi.beta.web',
+    appId: 'nimi.beta',
+    displayName: 'Beta',
+    kind: 'web',
+    role: 'app',
+    origin: 'https://beta.nimi.xyz',
+    redirectUri: 'https://beta.nimi.xyz/',
+    sourceRevision: 1,
+    appAccess: [],
+    capabilityContractRefs: [],
+  };
+  const sources = new Map<string, AdmittedSource>([
+    [appA.app_id, sourceA],
+    [appB.app_id, sourceB],
+  ]);
+  const access: GetRemoteAccessStateResponse = {
+    enabled: true,
+    bindingId: 'binding-1',
+    connectionState: 3,
+    connectedPeers: 1,
+    reasonCode: '',
+    connections: [],
+    sources: [
+      {
+        clientId: sourceA.clientId,
+        appId: sourceA.appId,
+        displayName: sourceA.displayName,
+        origin: sourceA.origin,
+        sourceRevision: '1',
+        officialManager: false,
+        appAccess: [],
+        capabilityContractRefs: [],
+        state: RemoteSourceAccessState.PENDING,
+        pendingRequestId: 'req-a',
+        pendingExpiresAt: { seconds: String(Math.floor(firstExpiryMs / 1000)), nanos: 0 },
+      },
+      {
+        clientId: sourceB.clientId,
+        appId: sourceB.appId,
+        displayName: sourceB.displayName,
+        origin: sourceB.origin,
+        sourceRevision: '1',
+        officialManager: false,
+        appAccess: [],
+        capabilityContractRefs: [],
+        state: RemoteSourceAccessState.PENDING,
+        pendingRequestId: 'req-b',
+        pendingExpiresAt: { seconds: String(Math.floor(secondExpiryMs / 1000)), nanos: 0 },
+      },
+    ],
+  };
+
+  assert.equal(
+    resolveEarliestPendingExpiry({
+      active: true,
+      cards: [appA, appB],
+      bindingId: 'binding-1',
+      presence: 'recently_online',
+      access,
+      sources,
+      nowMs: baseNow,
+    }),
+    firstExpiryMs,
+  );
+  // Once App A expires, earliestExpiry advances to App B so its timer can be scheduled.
+  assert.equal(
+    resolveEarliestPendingExpiry({
+      active: true,
+      cards: [appA, appB],
+      bindingId: 'binding-1',
+      presence: 'recently_online',
+      access,
+      sources,
+      nowMs: firstExpiryMs + 1,
+    }),
+    secondExpiryMs,
+  );
+  // Once App B also expires, earliestExpiry drops to Infinity so polling backs off to 30s.
+  const afterAllExpired = resolveEarliestPendingExpiry({
+    active: true,
+    cards: [appA, appB],
+    bindingId: 'binding-1',
+    presence: 'recently_online',
+    access,
+    sources,
+    nowMs: secondExpiryMs + 1,
+  });
+  assert.equal(afterAllExpired, Number.POSITIVE_INFINITY);
+  assert.equal(resolveAccessPollIntervalMs(Number.isFinite(afterAllExpired)), ACCESS_POLL_IDLE_INTERVAL_MS);
 });

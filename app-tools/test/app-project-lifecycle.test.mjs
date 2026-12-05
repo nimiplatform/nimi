@@ -12,7 +12,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { observeWindowsExecutableFacts } from '../lib/windows-powershell.mjs';
 import { lifecycleSkillFiles } from '../lib/app-lifecycle-guidance.mjs';
 import { buildAppScaffoldSnapshot, hashScaffoldManagedContent, renderAppIdentityInput, SCAFFOLD_INTENT_PATH, SCAFFOLD_LOCK_PATH } from '../lib/app-scaffold.mjs';
-import { initApp, planManagedAppSync } from '../lib/app-doctor-update.mjs';
+import { initApp, planManagedAppSync, validateAppProjectInputs } from '../lib/app-doctor-update.mjs';
 import { checkAppProject, syncAppProject } from '../lib/app-project-lifecycle.mjs';
 import { rebaseLocalPackagePaths } from '../lib/app-scaffold-profiles.mjs';
 import { validateAppInitialization } from '../lib/app-project-lifecycle.mjs';
@@ -2057,4 +2057,142 @@ test('a tool update preserves the locked Host of a maintained combination and re
     writeFileSync(path.join(target, clientPath), priorClient + '// changed');
     assert.throws(() => planManagedAppSync(target, {}, selected), /Restore its locked source/);
   } finally { rmSync(target, { recursive: true, force: true }); }
+});
+
+test('doctor scanner catches provider/model hardcoding, multiline/comma storage, Nimi createPlatformClient, aliased/dynamic runtime/internal, and nested out/build dirs without regressing benign patterns', () => {
+  const temp = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-doctor-scanner-'));
+  try {
+    const target = writeExistingSubmittedApp(temp, { buildProfileRef: 'electron-pnpm' });
+    const manifest = parseYaml(readFileSync(path.join(target, 'nimi.app.yaml'), 'utf8'));
+    const pkg = JSON.parse(readFileSync(path.join(target, 'package.json'), 'utf8'));
+    const check = (relativePath, content, managed) => {
+      const file = path.join(target, relativePath);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, content);
+      try {
+        validateAppProjectInputs(target, manifest, pkg, managed);
+      } finally {
+        rmSync(file, { force: true });
+      }
+    };
+
+    // 1. Provider/model hardcoding (managed = true) — true positives
+    for (const source of [
+      "export const cfg = { model: 'openai/gpt-4o' };\n",
+      "export const cfg = { modelId: 'anthropic/claude-3-5-sonnet' };\n",
+      'export const cfg = { "model": "gpt-4o", "provider": "openai" };\n',
+      "export const cfg = { 'provider': 'anthropic' };\n",
+      "const model: string = 'gpt-4o';\n",
+      "const defaultModel: string | undefined = 'openai/gpt-4o';\n",
+    ]) {
+      assert.throws(
+        () => check('src/product/hardcoded.ts', source, true),
+        /provider\/model hardcoding/,
+        `expected hardcoding detection for: ${source}`,
+      );
+    }
+    // Provider/model hardcoding — benign non-regressions
+    for (const source of [
+      "export function Info() { return 'Supports OpenAI, Claude, and openai/gpt-4o via Runtime.'; }\n",
+      "const note = 'choose model: ok'; const label = 'openai';\n",
+      "const cfg = { title: 'model: any', other: 'openai' };\n",
+    ]) {
+      assert.doesNotThrow(
+        () => check('src/product/benign-model.ts', source, true),
+        `unexpected hardcoding false positive for: ${source}`,
+      );
+    }
+
+    // 2. Protected storage — multiline & comma-separated true positives
+    for (const source of [
+      "localStorage.setItem(\n  'nimi_access_token',\n  token,\n);\n",
+      "localStorage.setItem('nimi_auth', accessToken);\n",
+      "localStorage.setItem('access_token', nimiToken);\n",
+      "sessionStorage.setItem(\n  'runtime_auth',\n  userCredential,\n);\n",
+    ]) {
+      assert.throws(
+        () => check('src/product/storage.ts', source, false),
+        /renderer or app storage of protected material/,
+        `expected storage detection for: ${source}`,
+      );
+    }
+    // Protected storage — benign non-regressions
+    for (const source of [
+      "const runtimeConfig = { baseUrl: 'https://app.example.com' };\nexport function saveSession(res: { accessToken: string }) { localStorage.setItem('app_access_token', res.accessToken); return runtimeConfig; }\n",
+      "localStorage.setItem('nimi_theme', getTheme());\nlocalStorage.setItem('app_token', appToken);\n",
+    ]) {
+      assert.doesNotThrow(
+        () => check('src/product/benign-storage.ts', source, false),
+        `unexpected storage false positive for: ${source}`,
+      );
+    }
+
+    // 3. Nimi createPlatformClient — namespace, dynamic import(), and require() true positives
+    for (const source of [
+      "import * as sdk from '@nimiplatform/sdk';\nexport const client = sdk.createPlatformClient();\n",
+      "export async function load() { const { createPlatformClient } = await import('@nimiplatform/sdk'); return createPlatformClient(); }\n",
+      "const { createPlatformClient } = require('@nimiplatform/sdk');\nexport const client = createPlatformClient();\n",
+    ]) {
+      assert.throws(
+        () => check('src/product/platform-auth.ts', source, false),
+        /Nimi platform auth helper in adopted App/,
+        `expected createPlatformClient detection for: ${source}`,
+      );
+    }
+    // Non-Nimi createPlatformClient remains unflagged
+    assert.doesNotThrow(() => check(
+      'src/product/benign-platform.ts',
+      "import * as host from '@example/window-host';\nexport const client = host.createPlatformClient();\n",
+      false,
+    ));
+
+    // 4. Runtime private import — dynamic import(), require(), aliased/absolute prefixes
+    for (const source of [
+      "import { x } from '@/runtime/internal/secret';\n",
+      "import { x } from '~/runtime/internal/secret';\n",
+      "import { x } from '#runtime/internal/secret';\n",
+      "import { x } from '/runtime/internal/secret';\n",
+      "export const load = () => import('../../runtime/internal/secret.js');\n",
+      "const secret = require('@nimiplatform/runtime/internal/secret');\n",
+    ]) {
+      assert.throws(
+        () => check('src/product/private-import.ts', source, false),
+        /Runtime private import/,
+        `expected Runtime private import detection for: ${source}`,
+      );
+    }
+    // Benign third-party runtime/internal remains unflagged
+    assert.doesNotThrow(() => check(
+      'src/product/benign-nitro.ts',
+      "export { useNitroApp } from 'nitropack/runtime/internal/app';\n",
+      false,
+    ));
+
+    // 5. Generic build-output directory names under src/ are scanned, while root-level out/ and nested node_modules/ remain excluded
+    for (const nestedPath of [
+      'src/out/bypass.ts',
+      'src/build/bypass.ts',
+      'src/target/bypass.ts',
+      'src/dist/bypass.ts',
+      'src/.next-custom/bypass.ts',
+    ]) {
+      assert.throws(
+        () => check(nestedPath, "import x from '@nimiplatform/runtime/internal/foo';\n", false),
+        new RegExp(`${nestedPath.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: Runtime private import`),
+        `expected nested directory scan for: ${nestedPath}`,
+      );
+    }
+    assert.doesNotThrow(() => check(
+      'out/exported.js',
+      "import x from '@nimiplatform/runtime/internal/foo';\n",
+      false,
+    ));
+    assert.doesNotThrow(() => check(
+      'packages/sub/node_modules/vendor/index.js',
+      "import x from '@nimiplatform/runtime/internal/foo';\n",
+      false,
+    ));
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
 });

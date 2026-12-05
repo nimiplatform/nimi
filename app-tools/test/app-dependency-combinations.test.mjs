@@ -124,3 +124,32 @@ test('declarative compatibility rules admit unlisted compatible RC pairs while e
   });
   assert.throws(() => resolveDependencyCombination(app('>=0.25.0', '^0.25.0'), future), /Unsupported SDK\/Kit combination/);
 });
+
+test('compatibility rules reject strict lower bounds, disjunctive ranges, and mismatched RC/GA Kit floors', () => {
+  const current = { sdkVersion: '^0.24.0-rc.20', kitVersion: '^0.24.0-rc.32' };
+  const ga = { sdkVersion: '^0.24.0', kitVersion: '^0.24.0' };
+  for (const [sdk, kit, targetVersions] of [
+    // Strict > comparators must not bypass static or fallback floors via synthesized minVersion.
+    ['0.24.0-rc.2', '>0.24.0-rc.10 <0.25.0-0', current],
+    ['0.24.0-rc.19', '>0.24.0-rc.31 <0.24.0', current],
+    ['>0.24.0-rc.19 <0.25.0-0', '0.24.0-rc.31', current],
+    // Disjunctive || ranges must not bypass floors via a lower branch.
+    ['0.22.0 || 0.22.2', '0.22.0', current],
+    ['0.24.0-rc.2 || 0.24.0-rc.20', '0.24.0-rc.1', current],
+    ['0.24.0-rc.2', '0.24.0-rc.1 || 0.24.0-rc.32', current],
+    // Symmetric kitFloorsBySdk and fallback Kit floor enforcement for 0.24.0-rc and GA.
+    ['^0.24.0-rc.20', '^0.24.0-rc.1', current],
+    ['^0.24.0-rc.20', '^0.24.0-rc.31', current],
+    ['^0.24.0-rc.17', '^0.24.0-rc.28', current],
+    [undefined, '^0.24.0-rc.1', current],
+    ['workspace:*', '^0.24.0-rc.1', current],
+    ['^0.24.0', '^0.24.0-rc.1', ga],
+    ['^0.24.0', '^0.24.0-rc.32', ga],
+  ]) {
+    assert.throws(
+      () => resolveDependencyCombination(app(sdk, kit), targetVersions),
+      /Unsupported SDK\/Kit combination/,
+      `expected rejection for sdk=${String(sdk)} kit=${String(kit)}`,
+    );
+  }
+});

@@ -290,7 +290,18 @@ export function NimiOverview() {
           onOpenDataStorage: () => void openHomeSettings(navigation, 'data'),
         },
       }),
-    [t, entries, agents.data, inventory.capabilities, navigation],
+    [
+      t,
+      entries,
+      agents.data,
+      inventory.capabilities,
+      navigation,
+      messagesAccountKey,
+      appActivity,
+      sdk,
+      focusGeneration,
+      sessionOverview.activePcCarrierAppId,
+    ],
   );
 
   const systemSources: HomeSystemListing[] = [

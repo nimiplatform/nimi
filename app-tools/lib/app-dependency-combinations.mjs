@@ -1,5 +1,5 @@
 // @nimi-authority: rule.nimi.platform.app-ecosystem.p-scaf-018c
-import { gt, gte, intersects, lt, minVersion, satisfies, subset, valid, validRange } from 'semver';
+import { Range, gt, gte, intersects, lt, minVersion, satisfies, subset, valid, validRange } from 'semver';
 
 // The manifest names the tested candidate/default combination. Explicitly selected
 // development pairs use the same current Host, never an older template.
@@ -21,6 +21,15 @@ export const DEPENDENCY_COMPATIBILITY_RULES = Object.freeze([
       Object.freeze({ kitAtLeast: '0.24.0-rc.23', minSdk: '0.24.0-rc.14' }),
       Object.freeze({ kitAtLeast: '0.24.0-rc.28', minSdk: '0.24.0-rc.16' }),
       Object.freeze({ kitAtLeast: '0.24.0-rc.30', minSdk: '0.24.0-rc.17' }),
+    ]),
+    kitFloorsBySdk: Object.freeze([
+      Object.freeze({ sdkAtLeast: '0.24.0-rc.7', minKit: '0.24.0-rc.11' }),
+      Object.freeze({ sdkAtLeast: '0.24.0-rc.10', minKit: '0.24.0-rc.16' }),
+      Object.freeze({ sdkAtLeast: '0.24.0-rc.11', minKit: '0.24.0-rc.18' }),
+      Object.freeze({ sdkAtLeast: '0.24.0-rc.13', minKit: '0.24.0-rc.21' }),
+      Object.freeze({ sdkAtLeast: '0.24.0-rc.14', minKit: '0.24.0-rc.23' }),
+      Object.freeze({ sdkAtLeast: '0.24.0-rc.16', minKit: '0.24.0-rc.28' }),
+      Object.freeze({ sdkAtLeast: '0.24.0-rc.17', minKit: '0.24.0-rc.30' }),
     ]),
   }),
   Object.freeze({
@@ -84,6 +93,8 @@ export function matchesRecordedHostDependencies(npm, combination) {
 function isWithinRange(spec, domain) {
   const range = typeof spec === 'string' && validRange(spec);
   if (!range || !minVersion(range)) return false;
+  const parsed = new Range(range);
+  if (parsed.set.length !== 1 || parsed.set[0].some((comparator) => comparator.operator === '>')) return false;
   const pin = valid(range);
   return pin ? satisfies(pin, domain) : subset(range, domain);
 }
@@ -92,21 +103,26 @@ function satisfiesRuleFloors(sdk, kit, rule, fallback) {
   const sdkMin = minVersion(sdk);
   const kitMin = minVersion(kit);
   const sdkFloors = rule.sdkFloorsByKit ? [...rule.sdkFloorsByKit] : [];
+  const kitFloors = rule.kitFloorsBySdk ? [...rule.kitFloorsBySdk] : [];
   if (
-    rule.sdkFloorsByKit
-    && isWithinRange(fallback.sdkVersion, rule.sdkRange)
+    isWithinRange(fallback.sdkVersion, rule.sdkRange)
     && isWithinRange(fallback.kitVersion, rule.kitRange)
   ) {
     const fallbackSdkMin = minVersion(fallback.sdkVersion);
     const fallbackKitMin = minVersion(fallback.kitVersion);
-    if (fallbackSdkMin && fallbackKitMin && !sdkFloors.some((floor) => floor.kitAtLeast === fallbackKitMin.version)) {
-      sdkFloors.push({ kitAtLeast: fallbackKitMin.version, minSdk: fallbackSdkMin.version });
+    if (fallbackSdkMin && fallbackKitMin) {
+      if (rule.sdkFloorsByKit && !sdkFloors.some((floor) => floor.kitAtLeast === fallbackKitMin.version)) {
+        sdkFloors.push({ kitAtLeast: fallbackKitMin.version, minSdk: fallbackSdkMin.version });
+      }
+      if (rule.kitFloorsBySdk && !kitFloors.some((floor) => floor.sdkAtLeast === fallbackSdkMin.version)) {
+        kitFloors.push({ sdkAtLeast: fallbackSdkMin.version, minKit: fallbackKitMin.version });
+      }
     }
   }
   for (const { kitAtLeast, minSdk } of sdkFloors) {
     if (gte(kitMin, kitAtLeast) && lt(sdkMin, minSdk)) return false;
   }
-  for (const { sdkAtLeast, minKit } of rule.kitFloorsBySdk ?? []) {
+  for (const { sdkAtLeast, minKit } of kitFloors) {
     if (gte(sdkMin, sdkAtLeast) && lt(kitMin, minKit)) return false;
   }
   return true;

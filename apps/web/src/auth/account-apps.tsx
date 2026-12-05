@@ -15,7 +15,7 @@ import {
 import { HomeRecessedWell } from '@nimiplatform/home-shell-ui';
 import { Button, InlineAlert, NimiText, StatusBadge } from '@nimiplatform/kit/ui';
 import { readRuntimeClientSource } from '@nimiplatform/sdk/realm/runtime-client';
-import { RemoteSourceAccessState } from '@nimiplatform/sdk/runtime/wire-types';
+import { RemoteSourceAccessState, type GetRemoteAccessStateResponse } from '@nimiplatform/sdk/runtime/wire-types';
 import {
   StorefrontCatalog,
   StorefrontDetailPage,
@@ -92,6 +92,30 @@ const EMPTY_PRODUCTS: readonly PublishedWebProduct[] = [];
 
 export function resolveAccessPollIntervalMs(hasPending: boolean): number {
   return hasPending ? ACCESS_POLL_PENDING_INTERVAL_MS : ACCESS_POLL_IDLE_INTERVAL_MS;
+}
+
+export function resolveEarliestPendingExpiry(input: {
+  readonly active: boolean;
+  readonly cards: readonly PublishedWebProduct[];
+  readonly bindingId: string | null | undefined;
+  readonly presence: string;
+  readonly access: GetRemoteAccessStateResponse | null;
+  readonly sources: ReadonlyMap<string, AdmittedSource> | undefined;
+  readonly nowMs: number;
+}): number {
+  if (!input.active) return Number.POSITIVE_INFINITY;
+  const times = input.cards.flatMap((card) => {
+    const result = projectAppAccess(
+      card,
+      input.bindingId,
+      input.presence,
+      input.access,
+      input.sources?.get(card.app_id),
+      input.nowMs,
+    );
+    return result.expiresAt ? [result.expiresAt] : [];
+  });
+  return times.length > 0 ? Math.min(...times) : Number.POSITIVE_INFINITY;
 }
 
 export type CachedVerifiedSource = {
@@ -553,21 +577,19 @@ export function AccountApps() {
   }, []);
 
   const bindingId = manager.primary === null ? null : manager.primary?.bindingId;
-  const earliestExpiry = useMemo(() => {
-    if (!listActive) return Number.POSITIVE_INFINITY;
-    const times = observedCards.flatMap((card) => {
-      const result = projectAppAccess(
-        card,
+  const earliestExpiry = useMemo(
+    () =>
+      resolveEarliestPendingExpiry({
+        active: listActive,
+        cards: observedCards,
         bindingId,
-        manager.presence,
-        manager.connection ? manager.access : null,
-        sources?.get(card.app_id),
-        Date.now(),
-      );
-      return result.expiresAt ? [result.expiresAt] : [];
-    });
-    return times.length > 0 ? Math.min(...times) : Number.POSITIVE_INFINITY;
-  }, [listActive, observedCards, bindingId, manager.presence, manager.connection, manager.access, sources]);
+        presence: manager.presence,
+        access: manager.connection ? manager.access : null,
+        sources,
+        nowMs: Math.max(now, Date.now()),
+      }),
+    [listActive, observedCards, bindingId, manager.presence, manager.connection, manager.access, sources, now],
+  );
 
   const hasPendingAccess = useMemo(() => {
     if (!listActive) return false;

@@ -25,8 +25,11 @@ import { assertLifecycleGuidanceCurrent, LIFECYCLE_SKILL_PATH, lifecycleOwnerSte
 import { applyProjectFiles, assertProjectOutputPath, describeChanges, normalizedProjectText, plannedFile } from './app-project-files.mjs';
 import { appToolsDeclaration, matchesRecordedHostDependencies, resolveDependencyCombination } from './app-dependency-combinations.mjs';
 
-const SCAN_EXCLUDED_DIRS = new Set([
+const SCAN_EXCLUDED_ANY_DEPTH_DIRS = new Set([
   '.git',
+  'node_modules',
+]);
+const SCAN_EXCLUDED_ROOT_DIRS = new Set([
   '.turbo',
   '.vite',
   '.next',
@@ -42,7 +45,6 @@ const SCAN_EXCLUDED_DIRS = new Set([
   'dist-mobile-release',
   'dist-web',
   'docs',
-  'node_modules',
   'out',
   'target',
   '.tmp',
@@ -288,13 +290,30 @@ function projectHashClasses(entries) {
   );
 }
 
-function isExcludedScanDir(name) {
-  return SCAN_EXCLUDED_DIRS.has(name) || name.startsWith('.next-');
+function isExcludedScanDir(name, depth) {
+  if (SCAN_EXCLUDED_ANY_DEPTH_DIRS.has(name)) return true;
+  return depth === 0 && (SCAN_EXCLUDED_ROOT_DIRS.has(name) || name.startsWith('dist-') || name.startsWith('.next-'));
+}
+
+function isNestedFrameworkBuildDir(name, fullPath) {
+  if (name === '.next' || name.startsWith('.next-')) {
+    return [fullPath, path.join(fullPath, 'dev')].some((output) => (
+      statSync(path.join(output, 'build-manifest.json'), { throwIfNoEntry: false })?.isFile()
+      && statSync(path.join(output, 'routes-manifest.json'), { throwIfNoEntry: false })?.isFile()
+      && statSync(path.join(output, 'server'), { throwIfNoEntry: false })?.isDirectory()
+      && statSync(path.join(output, 'static'), { throwIfNoEntry: false })?.isDirectory()
+    ));
+  }
+  if (name === '.nuxt') {
+    return statSync(path.join(fullPath, 'nuxt.json'), { throwIfNoEntry: false })?.isFile()
+      && statSync(path.join(fullPath, 'nuxt.d.ts'), { throwIfNoEntry: false })?.isFile();
+  }
+  return false;
 }
 
 function isScannedTextPath(relativePath) {
   const parts = relativePath.split('/');
-  return !parts.slice(0, -1).some((part) => isExcludedScanDir(part))
+  return !parts.slice(0, -1).some((part, index) => isExcludedScanDir(part, index))
     && !SCAN_EXCLUDED_FILES.has(parts.at(-1))
     && !/^\.nimi\/(?:config|contracts|methodology|spec|local|cache)\//u.test(relativePath)
     && TEXT_EXTENSIONS.has(path.extname(relativePath));
@@ -302,11 +321,14 @@ function isScannedTextPath(relativePath) {
 
 function collectTextFiles(rootDir) {
   const results = [];
-  const walk = (currentDir) => {
+  const walk = (currentDir, depth = 0) => {
     for (const entry of readdirSync(currentDir, { withFileTypes: true })) {
       const fullPath = path.join(currentDir, entry.name);
       if (entry.isDirectory()) {
-        if (isExcludedScanDir(entry.name)) {
+        if (isExcludedScanDir(entry.name, depth)) {
+          continue;
+        }
+        if (depth > 0 && isNestedFrameworkBuildDir(entry.name, fullPath)) {
           continue;
         }
         // A nested Git checkout is an independently owned repository, including
@@ -317,7 +339,7 @@ function collectTextFiles(rootDir) {
         // node_modules, these installed dependencies are not App source.
         // Use the environment marker, not a project-specific directory name.
         if (existsSync(path.join(fullPath, 'pyvenv.cfg'))) continue;
-        walk(fullPath);
+        walk(fullPath, depth + 1);
         continue;
       }
       if (!entry.isFile()) {
@@ -343,17 +365,20 @@ function escapeRegExp(value) {
 function buildProviderModelHardcodingPattern() {
   const providerAlternation = PROVIDER_MODEL_HARDCODING_PROVIDERS.map(escapeRegExp).join('|');
   const modelAlternation = PROVIDER_MODEL_HARDCODING_MODEL_FAMILIES.join('|');
-  const providerOrModelAlternation = `(?:${providerAlternation}|${modelAlternation})`;
+  const providerOrModelAlternation = `(?:${providerAlternation}|(?:(?:${providerAlternation})\\/)?(?:${modelAlternation}))`;
   const quote = `['"\`]`;
   return new RegExp(
-    String.raw`\b(?:provider|providerId|providerName|model|modelId|modelName|defaultModel|selectedModel)\b\s*[:=]\s*${quote}${providerOrModelAlternation}${quote}`,
+    String.raw`['"]?\b(?:provider|providerId|providerName|model|modelId|modelName|defaultModel|selectedModel)\b['"]?\s*(?:(?::\s*[^;=\r\n]{1,40})?=|:)\s*${quote}${providerOrModelAlternation}${quote}`,
     'i',
   );
 }
 
 function buildForbiddenPatterns() {
   return [
-    ['Nimi platform auth helper in adopted App', /(?:import|export)\s*\{[^}]*\bcreatePlatformClient\b[^}]*\}\s*from\s*['"]@nimiplatform\//u],
+    ['Nimi platform auth helper in adopted App', {
+      test: (text) => /\bcreatePlatformClient\b/u.test(text)
+        && /(?:\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*)['"`]@nimiplatform\//u.test(text),
+    }],
     ['first-party helper in third-party scaffold', /createLocalFirstPartyRuntimePlatformClient/],
     ['Realm permission grant REST bypass endpoint', /\/api\/human\/me\/permission-grants/],
     ['Realm raw request bypass', /\b(?:raw|unsafeRaw)\.request(?:<[\s\S]*?>)?\s*\(/],
@@ -362,14 +387,14 @@ function buildForbiddenPatterns() {
     ['app-owned refresh token provider', /refreshTokenProvider/],
     ['app-owned protected Runtime gRPC client', /@grpc\/grpc-js|\bgrpc\.credentials\.createInsecure\s*\(/],
     ['app-owned Runtime endpoint custody', /\b(?:NIMI_RUNTIME_ENDPOINT|runtimeEndpoint)\b/],
-    ['renderer or app storage of protected material', /\b(?:localStorage|sessionStorage)\.setItem\s*\([^\n]{0,160}(?:nimi[_-]?(?:access|refresh)?[_-]?token|launch[_-]?ticket|protected[_-]?session|(?:nimi|runtime)[^\n,;]{0,50}(?:token|credential)|(?:token|credential)[^\n,;]{0,50}(?:nimi|runtime))/iu],
+    ['renderer or app storage of protected material', /\b(?:localStorage|sessionStorage)\.setItem\s*\([^)]{0,160}(?:nimi[_-]?(?:access|refresh)?[_-]?token|launch[_-]?ticket|protected[_-]?session|(?:nimi|runtime)[^);]{0,80}(?:token|credential)|(?:token|credential)[^);]{0,80}(?:nimi|runtime))/iu],
     ['environment custody of protected material', /\bNIMI_[A-Z0-9_]*(?:TOKEN|TICKET|SESSION|CREDENTIAL)(?:_ID|_SECRET)?\b/],
     ['provider/model hardcoding', buildProviderModelHardcodingPattern()],
     ['external principal installed-app posture', /\bACCOUNT_CALLER_MODE_EXTERNAL_PRINCIPAL\b/],
     ['renderer launch binding custody', /\b(?:launchNonce|releaseDescriptorRef|launchBinding)\b/],
     ['installed-app developer registration bypass', /(?:developerRegistration\s*:\s*true[\s\S]{0,160}third-party-nimi-app|third-party-nimi-app[\s\S]{0,160}developerRegistration\s*:\s*true)/],
     ['Desktop private import', /\bfrom\s+['"`]([^'"`\r\n]*apps\/desktop\/[^'"`\r\n]*)['"`]/u],
-    ['Runtime private import', /\bfrom\s+['"`](?:(?:\.{1,2}\/|@nimiplatform\/)(?:[^'"`\r\n]*\/)?)?runtime\/internal\//u],
+    ['Runtime private import', /\b(?:from\s+|import\s*\(\s*|require\s*\(\s*)['"`](?:(?:\.{1,2}\/|@nimiplatform\/|@\/|~\/|#|\/)(?:[^'"`\r\n]*\/)?)?runtime\/internal\//u],
     ['generated private Runtime client', /\bfrom\s+['"`][^'"`]*(?:@nimiplatform\/runtime\/generated\/private-client|runtime\/generated\/private|generated\/private-client)/],
     ['forbidden installed-app shell capability', /\b(?:auth\.session(?:Load|Save|Clear)|local-agent\.runtimeTrustedCaller|platform-projection\.get|tauri-only\.commands)\b/],
   ];
