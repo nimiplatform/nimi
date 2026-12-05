@@ -17,6 +17,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
+	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 )
@@ -116,8 +117,8 @@ func TestCloudEmbedExecutionUsesCapturedAIConfigConnectorWithoutFallback(t *test
 	}
 	spaceID := response.GetOutput().GetTextEmbed().GetSpaceId()
 
-	// Admission tracks the whole inventory, but a chat-only catalog change
-	// must not change the embedding space after the same target is recommitted.
+	// Under RST-02, a chat-only catalog_version / overlay update must NOT
+	// invalidate an unrelated embedding target or change its embedding space.
 	_, err = fixture.connectorService.UpsertModelCatalogProvider(fixture.context, &runtimev1.UpsertModelCatalogProviderRequest{
 		Provider: "openai",
 		Yaml: `version: 1
@@ -146,21 +147,39 @@ voices: []
 	if err != nil {
 		t.Fatalf("update chat catalog: %v", err)
 	}
-	_, err = fixture.service.ExecuteScenario(ctx, request)
-	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE || calls.Load() != 1 {
-		t.Fatalf("stale catalog must fail before dispatch: calls=%d err=%v", calls.Load(), err)
-	}
 	descriptor := connectorModelDescriptorForAITest(t, fixture.connectorService, fixture.context, fixture.connectorID, "text-embedding-3-small")
+	if descriptor.GetRemoteModelCatalogId() != fixture.descriptor.GetRemoteModelCatalogId() {
+		t.Fatalf("chat-only catalog update changed remoteModelCatalogId: before=%q after=%q", fixture.descriptor.GetRemoteModelCatalogId(), descriptor.GetRemoteModelCatalogId())
+	}
+	response, err = fixture.service.ExecuteScenario(ctx, request)
+	if err != nil {
+		t.Fatalf("embed after chat-only catalog update: %v", err)
+	}
+	if got := response.GetOutput().GetTextEmbed().GetSpaceId(); got != spaceID {
+		t.Fatalf("chat-only catalog change invalidated embedding space: before=%q after=%q", spaceID, got)
+	}
+
+	// An actual connector endpoint change must still invalidate to AI_REMOTE_MODEL_CATALOG_STALE before dispatch.
+	if _, err := fixture.service.connStore.Update(fixture.connectorID, connector.ConnectorMutations{
+		Endpoint: proto.String(server.URL + "/v1"),
+	}); err != nil {
+		t.Fatalf("update connector endpoint: %v", err)
+	}
+	_, err = fixture.service.ExecuteScenario(ctx, request)
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE || calls.Load() != 2 {
+		t.Fatalf("endpoint-changed stale binding must fail before dispatch: calls=%d err=%v", calls.Load(), err)
+	}
+	descriptor = connectorModelDescriptorForAITest(t, fixture.connectorService, fixture.context, fixture.connectorID, "text-embedding-3-small")
 	target.Fields["remoteModelCatalogId"] = structpb.NewStringValue(descriptor.GetRemoteModelCatalogId())
 	if err := overwriteAIConfigStoreForTest(ctx, fixture.service.aiConfigStore, "user-001", config); err != nil {
 		t.Fatalf("recommit embedding target: %v", err)
 	}
 	response, err = fixture.service.ExecuteScenario(ctx, request)
 	if err != nil {
-		t.Fatalf("embed after catalog refresh: %v", err)
+		t.Fatalf("embed after endpoint recommit: %v", err)
 	}
-	if got := response.GetOutput().GetTextEmbed().GetSpaceId(); got != spaceID {
-		t.Fatalf("chat-only catalog change invalidated embedding space: before=%q after=%q", spaceID, got)
+	if got := response.GetOutput().GetTextEmbed().GetSpaceId(); got == "" || got == spaceID {
+		t.Fatalf("endpoint change must produce a distinct embedding space: before=%q after=%q", spaceID, got)
 	}
 
 	failAuth.Store(true)
@@ -169,8 +188,8 @@ voices: []
 		t.Fatalf("embedding auth reason = %v present=%v err=%v", reason, ok, err)
 	}
 	failAuth.Store(false)
-	if calls.Load() != 3 {
-		t.Fatalf("provider calls = %d, want exactly three and no fallback dispatch", calls.Load())
+	if calls.Load() != 4 {
+		t.Fatalf("provider calls = %d, want exactly four and no fallback dispatch", calls.Load())
 	}
 }
 
