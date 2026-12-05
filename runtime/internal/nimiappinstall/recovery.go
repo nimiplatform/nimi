@@ -306,10 +306,16 @@ func (coordinator *Coordinator) recoverLocked(ctx context.Context) error {
 		recoveryErr = errors.Join(recoveryErr, err)
 	}
 	if recoveryErr != nil {
+		// Ensure a newly created slot does not remain on disk without an initial
+		// usage lease file even if unrelated job recovery failed.
+		if _, statErr := coordinator.packagesRoot.Lstat(filepath.Join("leases", coordinator.usageSlot+".json")); errors.Is(statErr, fs.ErrNotExist) {
+			_, _ = coordinator.publishUsage(ctx, "")
+		}
 		return recoveryErr
 	}
 	// A busy file or an unreadable foreign slot cannot prevent Home from starting.
-	// Refresh this slot even if recovery cannot settle foreign use yet.
+	// Always publish this slot's usage lease (including [] when empty) even if
+	// recovery cannot settle foreign use yet.
 	if err := coordinator.reconcileUnusedPrograms(ctx); err != nil {
 		if coordinator.logger != nil {
 			coordinator.logger.Warn("App program cleanup pending", "error", err)

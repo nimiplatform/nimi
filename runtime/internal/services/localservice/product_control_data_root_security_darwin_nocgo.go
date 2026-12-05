@@ -3,10 +3,12 @@
 package localservice
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 func validateProductControlRootPlatform(_ string, security ProductControlDataRootSecurityBinding) error {
@@ -36,6 +38,34 @@ func validateProductControlDataRootPlatform(root string, security ProductControl
 		}
 		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("data root component is not a direct directory")
+		}
+	}
+	return nil
+}
+
+func prepareTraversableEnvironmentContainer(path string, _ ProductControlDataRootSecurityBinding) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		if err := os.Mkdir(path, 0o755); err != nil {
+			return err
+		}
+		if err := os.Chmod(path, 0o755); err != nil {
+			return err
+		}
+		info, err = os.Lstat(path)
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+		return fmt.Errorf("Runtime state container %q must be a direct directory", path)
+	}
+	if stat, ok := info.Sys().(*syscall.Stat_t); ok && stat.Uid == uint32(os.Geteuid()) {
+		desired := info.Mode().Perm() | 0o755
+		if info.Mode().Perm() != desired {
+			if err := os.Chmod(path, desired); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

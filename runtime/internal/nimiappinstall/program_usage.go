@@ -140,6 +140,9 @@ func (c *Coordinator) usedProgramDigests(ctx context.Context, recovery *programR
 		state := filepath.Join(c.kernel.DataRoot(), strings.Replace(slot, "-", string(filepath.Separator), 1))
 		info, statErr := os.Lstat(state)
 		absent := errors.Is(statErr, fs.ErrNotExist)
+		if statErr != nil && !absent {
+			return nil, fmt.Errorf("inspect App environment %s: %w", slot, statErr)
+		}
 		if absent && recovery == nil {
 			continue
 		}
@@ -221,7 +224,15 @@ func (c *Coordinator) reconcileUnusedPrograms(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	hasActiveJob := false
 	for _, job := range jobs {
+		if !terminalPackagePhase(job.Phase) {
+			hasActiveJob = true
+			if job.PreviousRelease != nil {
+				used[job.PreviousRelease.PayloadRootDigest] = true
+			}
+			continue
+		}
 		if job.PreviousRelease != nil {
 			recovery.candidates[job.PreviousRelease.PayloadRootDigest] = true
 		}
@@ -258,6 +269,40 @@ func (c *Coordinator) reconcileUnusedPrograms(ctx context.Context) error {
 		}
 		if err != nil {
 			pending = errors.Join(pending, fmt.Errorf("clean shared App %s: %w", digest, err))
+		}
+	}
+	// When every existing slot has a known readable lease (zero unknown slots)
+	// and no active/pending package job is in flight, also sweep unreferenced
+	// verified release directories under apps/packages/releases/sha256-*.
+	if !hasActiveJob {
+		if entries, readErr := fs.ReadDir(c.programsRoot.FS(), "."); readErr != nil {
+			pending = errors.Join(pending, fmt.Errorf("enumerate shared App releases: %w", readErr))
+		} else {
+			for _, entry := range entries {
+				if err = ctx.Err(); err != nil {
+					return err
+				}
+				suffix, ok := strings.CutPrefix(entry.Name(), "sha256-")
+				if !ok {
+					continue
+				}
+				digest := "sha256:" + suffix
+				name, nameErr := sharedProgramName(digest)
+				if nameErr != nil || used[digest] || recovery.candidates[digest] {
+					continue
+				}
+				info, statErr := c.programsRoot.Lstat(name)
+				if statErr != nil || !info.IsDir() || info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+					continue
+				}
+				dir := filepath.Join(c.programsRoot.Name(), name)
+				if verifyErr := nimiapppackage.VerifyUnclaimedProgram(ctx, dir, digest); verifyErr != nil {
+					continue
+				}
+				if removeErr := c.removeUnusedProgram(digest); removeErr != nil {
+					pending = errors.Join(pending, fmt.Errorf("clean orphaned shared App %s: %w", digest, removeErr))
+				}
+			}
 		}
 	}
 	if pending != nil {

@@ -307,14 +307,44 @@ func TestEnvironmentStateDoesNotInheritSharedDirectoryAccess(t *testing.T) {
 	installMacOSTestACLEntry(t, root, "user:"+name+" allow list,search,file_inherit,directory_inherit")
 	uid := uint32(os.Geteuid())
 	security := ProductControlDataRootSecurityBinding{InteractiveUserUID: uid, RuntimeServiceUID: uid, PerUserRuntime: true}
-	state := filepath.Join(root, "dev", "local")
+	devContainer := filepath.Join(root, "dev")
+	state := filepath.Join(devContainer, "local")
 	if err := PrepareEnvironmentStateDirectory(root, state, security); err != nil {
 		t.Fatal(err)
+	}
+	devInfo, err := os.Lstat(devContainer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := devInfo.Mode().Perm(); got != 0o755 {
+		t.Fatalf("intermediate dev container mode = %04o, want 0755", got)
+	}
+	stateInfo, err := os.Lstat(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stateInfo.Mode().Perm(); got != 0o700 {
+		t.Fatalf("leaf private slot mode = %04o, want 0700", got)
 	}
 	if acl, err := readMacOSACLEntries(state); err != nil || len(acl) != 0 {
 		t.Fatalf("private state inherited shared access: %v, %v", acl, err)
 	}
 	if err := PrepareEnvironmentStateDirectory(root, state, security); err != nil {
 		t.Fatal("reopen private state:", err)
+	}
+	// Legacy 0700 <dataRoot>/dev container from prior runs must be relaxed to 0755
+	// while preserving leaf slot 0700 privacy.
+	if err := os.Chmod(devContainer, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := PrepareEnvironmentStateDirectory(root, state, security); err != nil {
+		t.Fatal("reconcile legacy 0700 dev container:", err)
+	}
+	devInfo, err = os.Lstat(devContainer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := devInfo.Mode().Perm(); got != 0o755 {
+		t.Fatalf("reconciled dev container mode = %04o, want 0755", got)
 	}
 }

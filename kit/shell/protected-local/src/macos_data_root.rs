@@ -4,8 +4,7 @@ use std::ffi::CString;
 use std::fmt::{Display, Formatter};
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
-#[cfg(not(feature = "macos-source-local-development"))]
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 
 #[cfg(not(feature = "macos-source-local-development"))]
@@ -272,8 +271,49 @@ pub fn prepare_fixed_runtime_data_root(path: &Path) -> Result<(), FixedRuntimeDa
                 prepare_native_acl(&directory, policy, "prepare-shared-directory")?;
             }
         }
+        // If a prior source Runtime run created `<dataRoot>/dev` with mode 0700,
+        // relax only the intermediate container so `_nimiruntime` can Lstat
+        // `<dataRoot>/dev/local` and `<dataRoot>/dev/official` without EACCES
+        // while leaf slot directories remain private (0700, empty ACL).
+        prepare_existing_dev_container_for_fixed_runtime(&root)?;
         Ok(())
     }
+}
+
+#[cfg(not(feature = "macos-source-local-development"))]
+fn prepare_existing_dev_container_for_fixed_runtime(
+    root: &Path,
+) -> Result<(), FixedRuntimeDataRootError> {
+    let dev_dir = root.join("dev");
+    let metadata = match fs::symlink_metadata(&dev_dir) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => {
+            return Err(FixedRuntimeDataRootError::new(
+                "prepare-dev-container",
+                error.to_string(),
+            ));
+        }
+    };
+    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        return Err(FixedRuntimeDataRootError::new(
+            "prepare-dev-container",
+            "dev container is not a direct directory",
+        ));
+    }
+    if metadata.uid() == unsafe { libc::geteuid() } {
+        let mode = metadata.mode() & 0o777;
+        let desired = mode | 0o755;
+        if mode & 0o005 != 0o005 {
+            fs::set_permissions(&dev_dir, fs::Permissions::from_mode(desired)).map_err(
+                |error| FixedRuntimeDataRootError::new("prepare-dev-container", error.to_string()),
+            )?;
+        }
+        if desired & 0o022 == 0 {
+            prepare_native_acl(&dev_dir, ACL_SEARCH_DIRECTORY, "prepare-dev-container")?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(feature = "macos-source-local-development")]
@@ -315,6 +355,19 @@ fn prepare_source_local_development_data_root(
             "validate-selected-root",
             "source local development requires one non-root current user",
         ));
+    }
+    let dev_dir = root.join("dev");
+    if let Ok(metadata) = fs::symlink_metadata(&dev_dir) {
+        if metadata.is_dir() && !metadata.file_type().is_symlink() && metadata.uid() == uid {
+            let mode = metadata.mode() & 0o777;
+            if mode & 0o005 != 0o005 {
+                fs::set_permissions(&dev_dir, fs::Permissions::from_mode(mode | 0o755)).map_err(
+                    |error| {
+                        FixedRuntimeDataRootError::new("prepare-dev-container", error.to_string())
+                    },
+                )?;
+            }
+        }
     }
     Ok(())
 }
@@ -463,8 +516,31 @@ mod tests {
             .expect("material metadata")
             .uid();
 
+        let legacy_dev = selected.join("dev");
+        let legacy_slot = legacy_dev.join("local");
+        fs::create_dir_all(&legacy_slot).expect("create legacy dev slot");
+        fs::set_permissions(&legacy_dev, fs::Permissions::from_mode(0o700))
+            .expect("apply legacy 0700 mode to dev container");
+        fs::set_permissions(&legacy_slot, fs::Permissions::from_mode(0o700))
+            .expect("apply private 0700 mode to dev/local");
+
         prepare_fixed_runtime_data_root(&selected).expect("prepare preseeded tree");
         prepare_fixed_runtime_data_root(&selected).expect("repeat without duplicate service ACEs");
+        assert_eq!(
+            fs::symlink_metadata(&legacy_dev)
+                .expect("dev container metadata")
+                .mode()
+                & 0o777,
+            0o755
+        );
+        validate_native_acl(&legacy_dev, ACL_SEARCH_DIRECTORY);
+        assert_eq!(
+            fs::symlink_metadata(&legacy_slot)
+                .expect("dev/local metadata")
+                .mode()
+                & 0o777,
+            0o700
+        );
         validate_native_acl(&selected, ACL_SELECTED_ROOT);
         for relative in ["logs", "audit"] {
             validate_native_acl(&selected.join(relative), ACL_DATA_DIRECTORY);
@@ -589,6 +665,29 @@ mod tests {
                 .mode()
                 & 0o777,
             0o775
+        );
+        let legacy_dev = selected.join("dev");
+        let legacy_slot = legacy_dev.join("local");
+        fs::create_dir_all(&legacy_slot).expect("create legacy dev slot");
+        fs::set_permissions(&legacy_dev, fs::Permissions::from_mode(0o700))
+            .expect("simulate legacy 0700 dev container");
+        fs::set_permissions(&legacy_slot, fs::Permissions::from_mode(0o700))
+            .expect("keep dev/local private");
+        prepare_fixed_runtime_data_root(&selected)
+            .expect("source root preparation must relax legacy 0700 dev container");
+        assert_eq!(
+            fs::symlink_metadata(&legacy_dev)
+                .expect("dev container metadata")
+                .mode()
+                & 0o777,
+            0o755
+        );
+        assert_eq!(
+            fs::symlink_metadata(&legacy_slot)
+                .expect("dev/local metadata")
+                .mode()
+                & 0o777,
+            0o700
         );
         fs::remove_dir_all(&root).expect("remove fixture");
     }

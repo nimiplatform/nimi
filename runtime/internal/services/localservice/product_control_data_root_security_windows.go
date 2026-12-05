@@ -3,12 +3,14 @@
 package localservice
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"unsafe"
 
+	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	"golang.org/x/sys/windows"
 )
 
@@ -27,6 +29,119 @@ const windowsProductControlBroadMutationAccess = windows.FILE_WRITE_DATA |
 	windows.WRITE_OWNER |
 	windows.GENERIC_WRITE |
 	windows.GENERIC_ALL
+
+const windowsContainerTraverseReadAccess = windows.FILE_GENERIC_READ | windows.FILE_GENERIC_EXECUTE
+
+// prepareTraversableEnvironmentContainer ensures an intermediate slot container
+// such as <dataRoot>/dev exists as a direct directory and grants non-inheriting
+// read/traverse access to both the interactive user and the fixed production
+// Runtime service SID so cross-slot Lstat checks succeed without exposing leaf
+// slot contents.
+func prepareTraversableEnvironmentContainer(path string, security ProductControlDataRootSecurityBinding) error {
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		if err := os.Mkdir(path, 0o755); err != nil {
+			return err
+		}
+		info, err = os.Lstat(path)
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+		return fmt.Errorf("Runtime state container %q must be a direct directory", path)
+	}
+	if security.RuntimeServiceSID == "" && security.InteractiveUserSID == "" {
+		return nil
+	}
+	if err := validateWindowsDirectDirectoryChain(path); err != nil {
+		return err
+	}
+	return grantWindowsContainerTraverseAccess(
+		path,
+		security.InteractiveUserSID,
+		security.RuntimeServiceSID,
+		protectedlocal.WindowsProductionServiceSID,
+	)
+}
+
+func grantWindowsContainerTraverseAccess(path string, rawSIDs ...string) error {
+	descriptor, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		return err
+	}
+	if descriptor == nil {
+		return fmt.Errorf("read container security descriptor: unavailable")
+	}
+	currentDACL, _, err := descriptor.DACL()
+	if err != nil {
+		return err
+	}
+	if currentDACL == nil {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(rawSIDs))
+	var additions []windows.EXPLICIT_ACCESS
+	for _, raw := range rawSIDs {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		key := strings.ToUpper(trimmed)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		sid, err := windows.StringToSid(trimmed)
+		if err != nil {
+			return fmt.Errorf("parse container SID %q: %w", trimmed, err)
+		}
+		var allowed, denied uint32
+		for index := uint32(0); index < uint32(currentDACL.AceCount); index++ {
+			var ace *windows.ACCESS_ALLOWED_ACE
+			if err := windows.GetAce(currentDACL, index, &ace); err != nil || ace == nil {
+				return fmt.Errorf("read container DACL entry %d: %w", index, err)
+			}
+			if ace.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0 ||
+				(ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE && ace.Header.AceType != windows.ACCESS_DENIED_ACE_TYPE) {
+				continue
+			}
+			entrySID := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
+			if !windows.EqualSid(entrySID, sid) {
+				continue
+			}
+			if ace.Header.AceType == windows.ACCESS_DENIED_ACE_TYPE {
+				denied |= uint32(ace.Mask)
+			} else {
+				allowed |= uint32(ace.Mask)
+			}
+		}
+		if denied&windowsContainerTraverseReadAccess != 0 {
+			return fmt.Errorf("container DACL denies traversal to %s", trimmed)
+		}
+		if allowed&windowsContainerTraverseReadAccess == windowsContainerTraverseReadAccess {
+			continue
+		}
+		additions = append(additions, windows.EXPLICIT_ACCESS{
+			AccessPermissions: windows.ACCESS_MASK(windowsContainerTraverseReadAccess),
+			AccessMode:        windows.GRANT_ACCESS,
+			Inheritance:       windows.NO_INHERITANCE,
+			Trustee: windows.TRUSTEE{
+				TrusteeForm:  windows.TRUSTEE_IS_SID,
+				TrusteeType:  windows.TRUSTEE_IS_UNKNOWN,
+				TrusteeValue: windows.TrusteeValueFromSID(sid),
+			},
+		})
+	}
+	if len(additions) == 0 {
+		return nil
+	}
+	nextDACL, err := windows.ACLFromEntries(additions, currentDACL)
+	if err != nil {
+		return fmt.Errorf("update container DACL: %w", err)
+	}
+	return windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION, nil, nil, nextDACL, nil)
+}
 
 func createPrivateEnvironmentDirectory(path string, security ProductControlDataRootSecurityBinding) error {
 	if security.RuntimeServiceSID == "" {

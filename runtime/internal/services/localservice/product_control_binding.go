@@ -28,16 +28,28 @@ type ProductControlDataRootSecurityBinding struct {
 	PerUserRuntime     bool
 }
 
-// PrepareEnvironmentStateDirectory creates a private directory for the verified
-// Runtime identity. It never grants access to an existing directory.
+// PrepareEnvironmentStateDirectory creates a private leaf slot directory
+// (<dataRoot>/core, <dataRoot>/dev/local, <dataRoot>/dev/official) for the
+// verified Runtime identity while keeping intermediate parent containers
+// (<dataRoot>/dev) traversable across principals so sibling slots can inspect
+// slot existence without EACCES. It never grants access to an existing private
+// leaf directory.
 func PrepareEnvironmentStateDirectory(root, directory string, security ProductControlDataRootSecurityBinding) error {
 	relative, err := filepath.Rel(root, directory)
 	if err != nil || relative == "." || !filepath.IsLocal(relative) {
 		return fmt.Errorf("private Runtime state must be beneath the selected data root")
 	}
+	parts := strings.Split(relative, string(filepath.Separator))
 	path := root
-	for _, part := range strings.Split(relative, string(filepath.Separator)) {
+	for i, part := range parts {
 		path = filepath.Join(path, part)
+		isLeaf := i == len(parts)-1
+		if !isLeaf {
+			if err := prepareTraversableEnvironmentContainer(path, security); err != nil {
+				return fmt.Errorf("prepare Runtime state container %q: %w", path, err)
+			}
+			continue
+		}
 		info, err := os.Lstat(path)
 		if errors.Is(err, os.ErrNotExist) {
 			if err := createPrivateEnvironmentDirectory(path, security); err != nil {

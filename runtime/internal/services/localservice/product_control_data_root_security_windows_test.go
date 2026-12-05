@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unsafe"
 
+	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	"golang.org/x/sys/windows"
 )
 
@@ -295,5 +297,73 @@ func installWindowsTestAccess(t *testing.T, root string, entries []windows.EXPLI
 		nil,
 	); err != nil {
 		t.Fatalf("install test DACL entries: %v", err)
+	}
+}
+
+func TestPrepareEnvironmentStateDirectoryGrantsWindowsDevContainerTraverseWithoutWeakeningLeaf(t *testing.T) {
+	tokenUser, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil || tokenUser == nil || tokenUser.User.Sid == nil {
+		t.Fatalf("resolve current user SID: %v", err)
+	}
+	userSID := tokenUser.User.Sid.String()
+	security := ProductControlDataRootSecurityBinding{
+		InteractiveUserSID: userSID,
+		RuntimeServiceSID:  userSID,
+		PerUserRuntime:     true,
+	}
+	root := t.TempDir()
+	devContainer := filepath.Join(root, "dev")
+	leafSlot := filepath.Join(devContainer, "local")
+
+	// Simulate a legacy <dataRoot>/dev created with a private single-principal protected DACL.
+	if err := createPrivateEnvironmentDirectory(devContainer, security); err != nil {
+		t.Fatalf("create legacy private dev container: %v", err)
+	}
+	if err := PrepareEnvironmentStateDirectory(root, leafSlot, security); err != nil {
+		t.Fatalf("PrepareEnvironmentStateDirectory(dev/local): %v", err)
+	}
+	// Leaf slot must retain strict single-principal protected DACL.
+	leafInfo, err := os.Lstat(leafSlot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validatePrivateEnvironmentDirectory(leafSlot, leafInfo, security); err != nil {
+		t.Fatalf("leaf slot private validation failed: %v", err)
+	}
+	// Intermediate dev container must grant non-inheriting traverse/read to WindowsProductionServiceSID.
+	serviceSID, err := windows.StringToSid(protectedlocal.WindowsProductionServiceSID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	descriptor, err := windows.GetNamedSecurityInfo(devContainer, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dacl, _, err := descriptor.DACL()
+	if err != nil || dacl == nil {
+		t.Fatalf("read dev container DACL: %v", err)
+	}
+	foundServiceTraverse := false
+	for index := uint32(0); index < uint32(dacl.AceCount); index++ {
+		var ace *windows.ACCESS_ALLOWED_ACE
+		if err := windows.GetAce(dacl, index, &ace); err != nil || ace == nil {
+			t.Fatal(err)
+		}
+		if ace.Header.AceType != windows.ACCESS_ALLOWED_ACE_TYPE {
+			continue
+		}
+		entrySID := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
+		if !windows.EqualSid(entrySID, serviceSID) {
+			continue
+		}
+		if ace.Header.AceFlags&(windows.OBJECT_INHERIT_ACE|windows.CONTAINER_INHERIT_ACE) != 0 {
+			t.Fatalf("dev container service ACE must not inherit to leaf slots: flags=%#x", ace.Header.AceFlags)
+		}
+		if uint32(ace.Mask)&windowsContainerTraverseReadAccess == windowsContainerTraverseReadAccess {
+			foundServiceTraverse = true
+		}
+	}
+	if !foundServiceTraverse {
+		t.Fatal("dev container lacks non-inheriting traverse/read grant for fixed production Runtime service SID")
 	}
 }

@@ -592,6 +592,27 @@ pub fn prepare_fixed_runtime_data_root(path: &Path) -> Result<(), FixedRuntimeDa
         grant_principal_access(&directory, &user, access, SHARED_INHERITANCE, false)?;
         grant_principal_access(&directory, &service, access, SHARED_INHERITANCE, false)?;
     }
+    // If `<dataRoot>/dev` already exists from prior runs (for example with a
+    // legacy single-principal protected DACL), grant non-inheriting read and
+    // traverse access on the container itself so NimiRuntime can Lstat
+    // `<dataRoot>/dev/local` and `<dataRoot>/dev/official` cleanly while leaf
+    // slot directories retain their own private DACLs.
+    let dev_dir = path.join("dev");
+    match fs::symlink_metadata(&dev_dir) {
+        Ok(_) => {
+            validate_selected_root_chain(&dev_dir, false)?;
+            let container_traverse = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
+            grant_principal_access(&dev_dir, &user, container_traverse, 0, false)?;
+            grant_principal_access(&dev_dir, &service, container_traverse, 0, false)?;
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(FixedRuntimeDataRootError::new(
+                "prepare-dev-container",
+                error.to_string(),
+            ));
+        }
+    }
     Ok(())
 }
 
