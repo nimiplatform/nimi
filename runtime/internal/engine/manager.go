@@ -598,19 +598,18 @@ func (m *Manager) StartEngine(ctx context.Context, cfg EngineConfig) error {
 			m.mu.Unlock()
 			return fmt.Errorf("engine %s already running", cfg.Kind)
 		}
-		// A non-healthy supervisor for this engine is still present: its
-		// monitor goroutine and crash/restart loop are alive and may keep
-		// spawning processes. Drop it from the map and stop it before
-		// installing a replacement so two supervision cycles never spawn the
-		// same engine concurrently (the port-8330 double-spawn).
-		delete(m.supervisors, cfg.Kind)
 	}
 	m.mu.Unlock()
 
 	if hasExisting && existing != nil {
-		if err := existing.Stop(); err != nil {
-			existing.ForceStop()
-			if m.retainIfStillAlive(cfg.Kind, existing) {
+		// A non-healthy supervisor for this engine is still present: stop it
+		// and atomically hand its exit handle into m.retiring (if still alive)
+		// before installing a replacement so two supervision cycles never spawn
+		// the same engine concurrently.
+		err := existing.Stop()
+		retained := m.detachOrRetireSupervisor(cfg.Kind, existing)
+		if err != nil {
+			if retained {
 				if m.logger != nil {
 					m.logger.Warn("superseded engine supervisor still terminating after SIGKILL; deferring respawn until exit",
 						"engine", cfg.Kind,
@@ -625,6 +624,8 @@ func (m *Manager) StartEngine(ctx context.Context, cfg EngineConfig) error {
 					"error", err,
 				)
 			}
+		} else if retained {
+			return fmt.Errorf("engine %s previous process is still terminating after forced stop; retry shortly", cfg.Kind)
 		}
 	}
 
@@ -634,11 +635,16 @@ func (m *Manager) StartEngine(ctx context.Context, cfg EngineConfig) error {
 	sup := NewSupervisor(cfg, m.logger, m.onState)
 	m.mu.Lock()
 	if m.stopped || m.dataRootAdmissionClosed {
+		stopped := m.stopped
 		m.mu.Unlock()
-		if m.stopped {
+		if stopped {
 			return ErrEngineManagerStopped
 		}
 		return ErrEngineManagerDataRootQuiesced
+	}
+	if retiringErr := m.checkRetiringClearLocked(cfg.Kind); retiringErr != nil {
+		m.mu.Unlock()
+		return retiringErr
 	}
 	m.supervisors[cfg.Kind] = sup
 	m.mu.Unlock()
@@ -647,29 +653,38 @@ func (m *Manager) StartEngine(ctx context.Context, cfg EngineConfig) error {
 		if supervisedProcessBlocksStart(sup.currentProcess()) {
 			sup.ForceStop()
 		}
-		m.removeSupervisorIfCurrent(cfg.Kind, sup)
-		m.retainIfStillAlive(cfg.Kind, sup)
+		m.detachOrRetireSupervisor(cfg.Kind, sup)
 		return err
 	}
 	return nil
 }
 
-// retainIfStillAlive keeps sup in m.retiring when its OS process has not yet
-// exited after Stop/ForceStop so a duplicate process cannot be spawned on the
-// same port/GPU while the old one is alive. When waitDone closes, the entry is
-// cleared automatically.
-func (m *Manager) retainIfStillAlive(kind EngineKind, sup *Supervisor) bool {
-	waitDone := sup.processExitDone()
+// detachOrRetireSupervisor atomically transfers ownership of sup from
+// m.supervisors[kind] to m.retiring[kind] under one m.mu lock whenever its OS
+// process has not yet exited, leaving no window where concurrent StartEngine
+// can observe both maps empty and double-spawn.
+func (m *Manager) detachOrRetireSupervisor(kind EngineKind, sup *Supervisor) bool {
+	if sup != nil && sup.processExitDone() != nil {
+		sup.ForceStop()
+	}
+	m.mu.Lock()
+	if current, exists := m.supervisors[kind]; exists && (sup == nil || current == sup) {
+		delete(m.supervisors, kind)
+	}
+	var waitDone <-chan struct{}
+	if sup != nil {
+		waitDone = sup.processExitDone()
+	}
+	if waitDone != nil {
+		if m.retiring == nil {
+			m.retiring = make(map[EngineKind]*Supervisor)
+		}
+		m.retiring[kind] = sup
+	}
+	m.mu.Unlock()
 	if waitDone == nil {
 		return false
 	}
-	sup.ForceStop()
-	m.mu.Lock()
-	if m.retiring == nil {
-		m.retiring = make(map[EngineKind]*Supervisor)
-	}
-	m.retiring[kind] = sup
-	m.mu.Unlock()
 	go func() {
 		<-waitDone
 		m.mu.Lock()
@@ -701,8 +716,8 @@ func (m *Manager) checkRetiringClearLocked(kind EngineKind) error {
 // StopEngine stops the specified engine. If Stop reports a historical cleanup
 // error after the process has already exited (waitDone closed), the supervisor
 // is detached for immediate clean respawn; if the process is still alive after
-// SIGKILL timeout (waitDone open), its exit handle is retained in m.retiring
-// until exit so StartEngine cannot double-spawn.
+// SIGKILL timeout (waitDone open), its exit handle is atomically moved from
+// m.supervisors to m.retiring until exit so StartEngine cannot double-spawn.
 func (m *Manager) StopEngine(kind EngineKind) error {
 	m.mu.Lock()
 	sup, ok := m.supervisors[kind]
@@ -720,10 +735,9 @@ func (m *Manager) StopEngine(kind EngineKind) error {
 	}
 
 	err := sup.Stop()
-	m.removeSupervisorIfCurrent(kind, sup)
+	retained := m.detachOrRetireSupervisor(kind, sup)
 	if err != nil {
-		sup.ForceStop()
-		if m.retainIfStillAlive(kind, sup) {
+		if retained {
 			if m.logger != nil {
 				m.logger.Warn("engine supervisor process remained alive after SIGKILL; retaining exit handle until exit",
 					"engine", kind,

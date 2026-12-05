@@ -1396,6 +1396,78 @@ class SpeechServerTests(unittest.TestCase):
                         runtime.synthesize_with_driver(model, {"input": "hello"})
                 driver_call.assert_not_called()
 
+    def test_verified_file_digest_cache_reuses_unchanged_weights_and_rejects_mutation(self) -> None:
+        runtime = sys.modules["speech_server_runtime"]
+        with tempfile.TemporaryDirectory() as temp_dir:
+            bundle_dir = pathlib.Path(temp_dir) / "loadout-qwen3-asr"
+            bundle_dir.mkdir()
+            weights_path = bundle_dir / "model.safetensors"
+            config_path = bundle_dir / "config.json"
+            weights_bytes = b"A" * (256 * 1024)
+            config_bytes = b'{"model_type":"qwen3_asr"}'
+            weights_path.write_bytes(weights_bytes)
+            config_path.write_bytes(config_bytes)
+            weights_digest = hashlib.sha256(weights_bytes).hexdigest()
+            config_digest = hashlib.sha256(config_bytes).hexdigest()
+            payload = {
+                "model": "model-asset/loadout-qwen3-asr",
+                "capability": "audio.transcribe",
+                "driver_id": "nimi.runtime.driver.qwen3-asr",
+                "driver": "qwen3_asr",
+                "family": "qwen3_asr",
+                "backend": "qwen_asr",
+                "bundle_dir": str(bundle_dir),
+                "entry_path": str(weights_path),
+                "declared_files": ["model.safetensors", "config.json"],
+                "declared_file_sha256": {
+                    "model.safetensors": weights_digest,
+                    "config.json": config_digest,
+                },
+                "verified_content_id": "modelasset-content:speech-cache-test",
+                "entry_sha256": weights_digest,
+            }
+            real_sha256 = runtime.sha256_file
+            hash_calls: list[str] = []
+
+            def counting_sha256(path: pathlib.Path) -> str:
+                hash_calls.append(path.name)
+                return real_sha256(path)
+
+            with mock.patch.dict(
+                os.environ,
+                {
+                    SPEECH_SERVER.MODELS_ROOT_ENV: temp_dir,
+                    SPEECH_SERVER.QWEN3_ASR_DRIVER_ENV: sys.executable,
+                },
+            ), mock.patch.object(runtime, "sha256_file", side_effect=counting_sha256), mock.patch.object(
+                runtime, "run_driver_command", return_value={"text": "hello cached"}
+            ) as driver_call:
+                # Request 1: register hashes each declared file once; transcribe reuses cache (0 hashes).
+                model1 = SPEECH_SERVER.registered_speech_model_state(payload)
+                self.assertEqual(len(hash_calls), 2)
+                result1 = runtime.transcribe_with_driver(model1, {"driver": "qwen3_asr"})
+                self.assertEqual(result1, {"text": "hello cached"})
+                self.assertEqual(len(hash_calls), 2)
+
+                # Request 2: re-register and transcribe unchanged files -> 0 additional hashes.
+                model2 = SPEECH_SERVER.registered_speech_model_state(payload)
+                result2 = runtime.transcribe_with_driver(model2, {"driver": "qwen3_asr"})
+                self.assertEqual(result2, {"text": "hello cached"})
+                self.assertEqual(len(hash_calls), 2)
+                self.assertEqual(driver_call.call_count, 2)
+
+                # Same-size atomic replacement with preserved mtime (different inode) must re-hash and fail closed.
+                orig_stat = weights_path.stat()
+                replacement = bundle_dir / "model.safetensors.new"
+                replacement.write_bytes(b"B" * len(weights_bytes))
+                os.utime(replacement, ns=(orig_stat.st_atime_ns, orig_stat.st_mtime_ns))
+                os.replace(replacement, weights_path)
+
+                with self.assertRaisesRegex(RuntimeError, "bytes changed before Driver load"):
+                    runtime.transcribe_with_driver(model2, {"driver": "qwen3_asr"})
+                self.assertEqual(len(hash_calls), 3)
+                self.assertEqual(driver_call.call_count, 2)
+
     def test_model_registration_rejects_missing_or_wrong_admission_token(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir, mock.patch.dict(
             os.environ,

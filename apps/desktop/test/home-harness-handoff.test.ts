@@ -8,7 +8,6 @@ import type {
 } from '@nimiplatform/sdk/app';
 import type { DesktopAppsEntry } from '../src/shell/renderer/features/apps/apps-panel-projection.js';
 import {
-  MAX_ACTIVITY_LOOKUP_PAGES,
   openHarnessWorkSession,
 } from '../src/shell/renderer/features/home/home-harness-handoff.js';
 
@@ -407,13 +406,61 @@ test('W2-07: follows nextPageToken to open quiescent existing session at record 
   assert.deepEqual(listInputs[1]?.filter, { kind: 'activity', sourceRef: 'src-harness' });
 });
 
-test('W2-07: bounds cursor pagination to MAX_ACTIVITY_LOOKUP_PAGES, preserves page-1 baselineChangeSeq, and honors abort', async () => {
+test('W2-07: scans past 20 pages to locate deep quiescent sessions, guards against cursor cycles, preserves page-1 baselineChangeSeq, and honors abort', async () => {
+  // (a) Session beyond 20 pages (record #1,001 on page 21) is still located and opened cleanly.
+  const deepListInputs: NimiAppActivityListInput[] = [];
+  const deepOpenedIds: string[] = [];
+  let deepSubscribeCalls = 0;
+  let deepLaunchCalls = 0;
+
+  const deepResult = await openHarnessWorkSession({
+    workSessionRef: 'ws-record-1001',
+    carrierEntry: makeCarrier(true),
+    cachedRecords: [],
+    activity: {
+      async list(input) {
+        deepListInputs.push(input ?? {});
+        const pageNum = deepListInputs.length;
+        if (pageNum < 21) {
+          return {
+            records: [makeRecord({ activityId: `act-p${pageNum}`, objectRef: `work-session:ws-p${pageNum}` })],
+            nextPageToken: `cursor-${pageNum + 1}`,
+            baselineChangeSeq: '150',
+          };
+        }
+        return {
+          records: [makeRecord({ activityId: 'act-1001', objectRef: 'work-session:ws-record-1001' })],
+          nextPageToken: null,
+          baselineChangeSeq: '150',
+        };
+      },
+      async subscribe() {
+        deepSubscribeCalls += 1;
+        throw new Error('subscribe must not be called when deep cursor lookup finds existing session');
+      },
+      async open({ activityId }) {
+        deepOpenedIds.push(activityId);
+        return { outcome: 'opened', reason: 'opened' };
+      },
+    },
+    launchOrFocusCarrier: async () => { deepLaunchCalls += 1; },
+    onOpened: () => {},
+    signal: new AbortController().signal,
+  });
+
+  assert.deepEqual(deepResult, { status: 'opened' });
+  assert.deepEqual(deepOpenedIds, ['act-1001']);
+  assert.equal(deepListInputs.length, 21);
+  assert.equal(deepSubscribeCalls, 0);
+  assert.equal(deepLaunchCalls, 0);
+
+  // (b) Cyclic nextPageToken terminates cleanly and subscribes using page-1 baselineChangeSeq.
   const listInputs: NimiAppActivityListInput[] = [];
   const subscribeCursors: string[] = [];
   const stream = createControllableSubscription();
 
   const result = await openHarnessWorkSession({
-    workSessionRef: 'ws-not-in-first-20-pages',
+    workSessionRef: 'ws-missing-cyclic',
     carrierEntry: makeCarrier(true),
     cachedRecords: [],
     activity: {
@@ -421,8 +468,8 @@ test('W2-07: bounds cursor pagination to MAX_ACTIVITY_LOOKUP_PAGES, preserves pa
         listInputs.push(input ?? {});
         const pageNum = listInputs.length;
         return {
-          records: [makeRecord({ activityId: `act-p${pageNum}`, objectRef: `work-session:ws-p${pageNum}` })],
-          nextPageToken: `cursor-${pageNum + 1}`,
+          records: [makeRecord({ activityId: `act-c${pageNum}`, objectRef: `work-session:ws-c${pageNum}` })],
+          nextPageToken: pageNum < 3 ? `cursor-${pageNum + 1}` : 'cursor-2',
           // Simulate baseline advancing during pagination; subscribe must use page 1's baseline.
           baselineChangeSeq: String(200 + pageNum),
         };
@@ -442,10 +489,10 @@ test('W2-07: bounds cursor pagination to MAX_ACTIVITY_LOOKUP_PAGES, preserves pa
   });
 
   assert.deepEqual(result, { status: 'not-located' });
-  assert.equal(listInputs.length, MAX_ACTIVITY_LOOKUP_PAGES);
+  assert.equal(listInputs.length, 3);
   assert.deepEqual(subscribeCursors, ['201']);
 
-  // Aborting during pagination stops immediately before requesting page 2.
+  // (c) Aborting during pagination stops immediately before requesting page 2.
   const controller = new AbortController();
   let abortedListCalls = 0;
   await assert.rejects(

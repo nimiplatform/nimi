@@ -237,6 +237,102 @@ func TestRemoveModelAssetEvictsPersistedFileProofs(t *testing.T) {
 	}
 }
 
+func TestRemoveModelAssetPreviewPreservesVerifiedFileProofs(t *testing.T) {
+	setLocalRuntimePlatformForTest(t, "darwin", "arm64")
+	root := t.TempDir()
+	modelsRoot := filepath.Join(root, "models")
+	statePath := filepath.Join(root, "core", "local-state.json")
+
+	svc, err := NewWithProductControlDataRoot(nil, nil, statePath, 0, modelsRoot, root)
+	if err != nil {
+		t.Fatalf("NewWithProductControlDataRoot: %v", err)
+	}
+	defer svc.Close()
+	svc.OpenModelAssetReclamation()
+	seedLlamaSelectedSourcesForLoadoutTest(t, svc, root, capabilitydriver.LlamaEmbedDriver{})
+
+	source := filepath.Join(t.TempDir(), "preview-proof-embed.gguf")
+	if err := os.WriteFile(source, validEmbeddingTestGGUF(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	asset := importModelAssetForTest(t, svc, source, "Preview proof embedding")
+	prepared := prepareEmbeddingLoadoutForTest(t, svc, context.Background(), "", "Preview proof loadout", asset)
+	committed := commitLoadoutForTest(t, svc, context.Background(), prepared.GetPrepareId(), false)
+
+	mgr, err := engine.NewManager(nil, engine.ManagedRoots{
+		Environments: filepath.Join(t.TempDir(), "environments"),
+		Dependencies: filepath.Join(t.TempDir(), "dependencies"),
+	}, nil)
+	if err != nil {
+		t.Fatalf("engine.NewManager: %v", err)
+	}
+	spy := &spyEngineProofManager{EngineManager: engine.NewServiceAdapter(mgr)}
+	svc.SetEngineManager(spy)
+
+	hashCalls := 0
+	svc.mu.Lock()
+	svc.entryFileSHA256 = func(path string) (string, error) {
+		hashCalls++
+		return computeFileSHA256(path)
+	}
+	svc.mu.Unlock()
+
+	// Warm admission before deletion preview -> 0 hashes.
+	captured, err := svc.CaptureLocalExecution(context.Background(), capabilitydriver.TextEmbedCapabilityContract, committed.GetLoadoutId())
+	if err != nil || captured == nil {
+		t.Fatalf("pre-preview CaptureLocalExecution: err=%v", err)
+	}
+	captured.ModelAssetUse.Release()
+	if hashCalls != 0 {
+		t.Fatalf("pre-preview CaptureLocalExecution hashed %d times, want 0", hashCalls)
+	}
+
+	// Non-force RemoveModelAsset preview must NOT invalidate cached proofs.
+	preview, err := svc.RemoveModelAsset(context.Background(), &runtimev1.RemoveModelAssetRequest{
+		ModelAssetId: asset.GetModelAssetId(),
+		Force:        false,
+	})
+	if err != nil {
+		t.Fatalf("RemoveModelAsset preview: %v", err)
+	}
+	if !preview.GetConfirmationRequired() {
+		t.Fatal("expected ConfirmationRequired=true for non-force preview")
+	}
+	if len(preview.GetReferencingLoadoutIds()) != 1 || preview.GetReferencingLoadoutIds()[0] != committed.GetLoadoutId() {
+		t.Fatalf("preview referencing loadouts = %v, want [%s]", preview.GetReferencingLoadoutIds(), committed.GetLoadoutId())
+	}
+	if spy.invalidations != 0 {
+		t.Fatalf("non-force preview invalidated engine proof cache %d times, want 0", spy.invalidations)
+	}
+	if retainedProofsForTest(svc) == 0 {
+		t.Fatal("non-force preview cleared localservice admission proofs")
+	}
+
+	// Subsequent admission after preview must STILL hash 0 times!
+	captured, err = svc.CaptureLocalExecution(context.Background(), capabilitydriver.TextEmbedCapabilityContract, committed.GetLoadoutId())
+	if err != nil || captured == nil {
+		t.Fatalf("post-preview CaptureLocalExecution: err=%v", err)
+	}
+	captured.ModelAssetUse.Release()
+	if hashCalls != 0 {
+		t.Fatalf("post-preview CaptureLocalExecution hashed %d times, want 0", hashCalls)
+	}
+
+	// Forced removal MUST invalidate cached proofs and evict persisted sidecar.
+	if _, err := svc.RemoveModelAsset(context.Background(), &runtimev1.RemoveModelAssetRequest{
+		ModelAssetId: asset.GetModelAssetId(),
+		Force:        true,
+	}); err != nil {
+		t.Fatalf("RemoveModelAsset force: %v", err)
+	}
+	if spy.invalidations == 0 {
+		t.Fatal("forced RemoveModelAsset did not invalidate engine proof cache")
+	}
+	if proofs := loadVerifiedFileProofStore(svc.verifiedFileProofStorePath()); len(proofs) != 0 {
+		t.Fatalf("sidecar proofs after forced RemoveModelAsset = %d, want 0", len(proofs))
+	}
+}
+
 type spyEngineProofManager struct {
 	EngineManager
 	seeded        []engine.VerifiedFileProof

@@ -15,6 +15,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 from typing import Any
@@ -460,7 +461,7 @@ def registered_speech_model_state(payload: dict[str, Any]) -> SpeechModelState:
             raise ValueError(f"speech model registration declared file identity is invalid: {declared}")
         declared_file_sha256[declared] = digest
     observed_digests = {
-        declared: sha256_file(declared_paths[declared])
+        declared: verified_sha256_file(declared_paths[declared], declared_file_sha256[declared])
         for declared in declared_files
     }
     if observed_digests != declared_file_sha256:
@@ -516,12 +517,54 @@ def registered_speech_model_state(payload: dict[str, Any]) -> SpeechModelState:
     )
 
 
+_VERIFIED_FILE_DIGEST_LOCK = threading.Lock()
+_VERIFIED_FILE_DIGEST_CACHE: dict[str, tuple[tuple[int, int, int, int], str]] = {}
+_VERIFIED_FILE_DIGEST_CACHE_MAX_ENTRIES = 2048
+
+
+def _file_identity_from_stat(info: os.stat_result) -> tuple[int, int, int, int] | None:
+    if not stat.S_ISREG(info.st_mode) or info.st_ino == 0:
+        return None
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+
+
 def sha256_file(path: pathlib.Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         while chunk := handle.read(4 * 1024 * 1024):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def verified_sha256_file(path: pathlib.Path, expected_digest: str) -> str:
+    expected = expected_digest.strip().lower()
+    before_info = path.lstat()
+    if stat.S_ISLNK(before_info.st_mode) or not stat.S_ISREG(before_info.st_mode):
+        raise OSError(f"speech model file is not a regular file: {path}")
+    cache_key = str(path.resolve(strict=True))
+    before_identity = _file_identity_from_stat(before_info)
+    if before_identity is not None and exact_sha256_hex(expected):
+        with _VERIFIED_FILE_DIGEST_LOCK:
+            cached = _VERIFIED_FILE_DIGEST_CACHE.get(cache_key)
+        if cached is not None and cached[0] == before_identity and cached[1] == expected:
+            return cached[1]
+
+    observed = sha256_file(path)
+    after_info = path.lstat()
+    after_identity = _file_identity_from_stat(after_info)
+    with _VERIFIED_FILE_DIGEST_LOCK:
+        if (
+            before_identity is not None
+            and after_identity == before_identity
+            and exact_sha256_hex(expected)
+            and observed == expected
+        ):
+            if len(_VERIFIED_FILE_DIGEST_CACHE) >= _VERIFIED_FILE_DIGEST_CACHE_MAX_ENTRIES:
+                _VERIFIED_FILE_DIGEST_CACHE.clear()
+            _VERIFIED_FILE_DIGEST_CACHE[cache_key] = (after_identity, observed)
+        else:
+            _VERIFIED_FILE_DIGEST_CACHE.pop(cache_key, None)
+    return observed
 
 
 def assert_registered_model_content(model: SpeechModelState) -> None:
@@ -542,7 +585,7 @@ def assert_registered_model_content(model: SpeechModelState) -> None:
         info = candidate.lstat()
         if candidate.is_symlink() or not stat.S_ISREG(info.st_mode):
             raise RuntimeError(f"registered speech model file is unavailable: {declared}")
-        observed[declared] = sha256_file(candidate)
+        observed[declared] = verified_sha256_file(candidate, model.declared_file_sha256[declared])
     if observed != model.declared_file_sha256:
         raise RuntimeError("registered speech model bytes changed before Driver load")
     entry_relative = pathlib.Path(model.entry_path).resolve(strict=True).relative_to(bundle_dir.resolve(strict=True)).as_posix()

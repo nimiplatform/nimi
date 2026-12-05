@@ -7,7 +7,6 @@ import type { DesktopAppsEntry } from '../apps/apps-panel-projection.js';
 
 export const DEFAULT_HARNESS_HANDOFF_WAIT_MS = 5_000;
 const TARGETED_ACTIVITY_PAGE_SIZE = 50;
-export const MAX_ACTIVITY_LOOKUP_PAGES = 20;
 
 export function matchesHarnessWorkSessionActivity(
   record: NimiAppActivityRecord,
@@ -41,9 +40,9 @@ export type OpenHarnessWorkSessionResult =
  *   2. Query page 1 (filtered to `kind: 'activity'` and the carrier's `sourceRef`
  *      when known) to check newest items and capture the authoritative
  *      `baselineChangeSeq`. If page 1 misses and `nextPageToken` is present,
- *      follow cursors across the existing snapshot (bounded to
- *      `MAX_ACTIVITY_LOOKUP_PAGES`, honoring `signal.aborted`) to locate older
- *      quiescent sessions beyond the first 50 records.
+ *      follow cursors across the existing snapshot (guarding against repeated
+ *      tokens and honoring `signal.aborted`) to locate older quiescent sessions
+ *      beyond the first 50 records.
  *   3. Subscribe once to live `activity.subscribe({ afterChangeSeq })` changes,
  *      launch the carrier if not running, and wake up immediately on the matching
  *      upsert event (with a bounded abortable timeout and clean focus fallback).
@@ -89,7 +88,7 @@ export async function openHarnessWorkSession(
   }
 
   // 2. Targeted snapshot lookup: fetch page 1 to inspect newest records and establish
-  // baselineChangeSeq, then follow nextPageToken (bounded to MAX_ACTIVITY_LOOKUP_PAGES)
+  // baselineChangeSeq, then follow nextPageToken (with cycle guard and abort check)
   // to locate existing quiescent sessions beyond the first 50 records.
   // Only scope filter.sourceRef when cachedRecords identify exactly one available registration
   // for this carrierAppId (avoids hiding an active local-dev/installed sourceRef behind another).
@@ -107,7 +106,7 @@ export async function openHarnessWorkSession(
   let pageToken: string | undefined;
   const seenPageTokens = new Set<string>();
 
-  for (let pageIndex = 0; pageIndex < MAX_ACTIVITY_LOOKUP_PAGES; pageIndex += 1) {
+  for (let pageIndex = 0; ; pageIndex += 1) {
     signal.throwIfAborted();
     const page = await activity.list(
       pageToken

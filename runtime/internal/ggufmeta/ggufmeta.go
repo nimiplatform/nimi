@@ -971,19 +971,44 @@ func containsTemplateIdentifier(text, ident string) bool {
 	if ident == "" || len(text) < len(ident) {
 		return false
 	}
-	for offset := 0; offset < len(text); {
-		idx := strings.Index(text[offset:], ident)
-		if idx < 0 {
-			return false
+	allowExactQuotedKey := ident != "tools"
+	for i := 0; i < len(text); {
+		c := text[i]
+		if c == '\'' || c == '"' {
+			quote := c
+			litStart := i + 1
+			j := litStart
+			for j < len(text) {
+				if text[j] == '\\' && j+1 < len(text) {
+					j += 2
+					continue
+				}
+				if text[j] == quote {
+					break
+				}
+				j++
+			}
+			if allowExactQuotedKey && j < len(text) && text[litStart:j] == ident {
+				return true
+			}
+			if j < len(text) {
+				i = j + 1
+			} else {
+				break
+			}
+			continue
 		}
-		start := offset + idx
-		end := start + len(ident)
-		leftOK := start == 0 || !isTemplateIdentChar(text[start-1])
-		rightOK := end == len(text) || !isTemplateIdentChar(text[end])
-		if leftOK && rightOK {
-			return true
+		if isTemplateIdentChar(c) {
+			start := i
+			for i < len(text) && isTemplateIdentChar(text[i]) {
+				i++
+			}
+			if text[start:i] == ident {
+				return true
+			}
+			continue
 		}
-		offset = start + 1
+		i++
 	}
 	return false
 }

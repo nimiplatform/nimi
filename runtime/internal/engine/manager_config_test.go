@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -475,6 +476,88 @@ func TestManagerWaitDoneExitOwnershipGate(t *testing.T) {
 	if stillRetiring || active == nil || active == stuckSup {
 		t.Fatalf("State 3: expected retiring cleared and fresh supervisor installed; stillRetiring=%v active=%v", stillRetiring, active)
 	}
+}
+
+func TestManagerAtomicSupervisorToRetiringHandoff(t *testing.T) {
+	setSupervisorTestHome(t)
+
+	mgr, err := NewManager(testLogger(), testManagedRoots(t), nil)
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	executablePath, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
+	}
+
+	stuckDone := make(chan struct{})
+	stuckCfg := testSupervisorCfg(executablePath)
+	stuckCfg.ShutdownTimeout = 20 * time.Millisecond
+	stuckCfg.ForceTerminationTimeout = 30 * time.Millisecond
+	stuckSup := NewSupervisor(stuckCfg, testLogger(), nil)
+	stuckSup.mu.Lock()
+	stuckSup.status = StatusHealthy
+	stuckSup.cmd = &exec.Cmd{Process: &os.Process{Pid: 0}}
+	stuckSup.process = &supervisedProcess{
+		cmd:  stuckSup.cmd,
+		done: stuckDone,
+	}
+	stuckSup.mu.Unlock()
+	mgr.SetSupervisorForTesting(EngineSpeech, stuckSup)
+
+	// Hammer StartEngine concurrently while StopEngine hands stuckSup from
+	// supervisors -> retiring. Neither map may ever be observed empty simultaneously.
+	startCfg := testSupervisorCfg(executablePath)
+	startCfg.CommandArgs = []string{"-test.run=^TestSupervisorHelperProcess$", "--", "sleep"}
+	startCfg.CommandEnv = map[string]string{"GO_WANT_SUPERVISOR_HELPER_PROCESS": "1"}
+	startCfg.StartupTimeout = 100 * time.Millisecond
+	startCfg.MaxRestarts = 1
+
+	stopDone := make(chan error, 1)
+	go func() {
+		stopDone <- mgr.StopEngine(EngineSpeech)
+	}()
+
+	var wg sync.WaitGroup
+	unexpectedStart := make(chan error, 16)
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 25 {
+				err := mgr.StartEngine(context.Background(), startCfg)
+				if err == nil {
+					unexpectedStart <- errors.New("StartEngine succeeded while stuck supervisor was still alive")
+					return
+				}
+				time.Sleep(time.Millisecond)
+			}
+		}()
+	}
+
+	if stopErr := <-stopDone; stopErr == nil {
+		t.Fatal("expected StopEngine to report still-alive error")
+	}
+	wg.Wait()
+	close(unexpectedStart)
+	for err := range unexpectedStart {
+		t.Fatal(err)
+	}
+
+	mgr.mu.RLock()
+	retiring := mgr.retiring[EngineSpeech]
+	_, hasActive := mgr.supervisors[EngineSpeech]
+	mgr.mu.RUnlock()
+	if retiring != stuckSup || hasActive {
+		t.Fatalf("expected atomic handoff to retiring map; retiring=%v hasActive=%v", retiring == stuckSup, hasActive)
+	}
+
+	// Once the retiring process exits, StartEngine recovers cleanly.
+	close(stuckDone)
+	if err := mgr.StartEngine(context.Background(), startCfg); err != nil {
+		t.Fatalf("StartEngine after retiring exit failed: %v", err)
+	}
+	t.Cleanup(func() { _ = mgr.StopEngine(EngineSpeech) })
 }
 
 func TestSignalSupervisorProcessIgnoresNonPositivePIDs(t *testing.T) {

@@ -1578,6 +1578,17 @@ func (s *Service) RemoveModelAsset(_ context.Context, req *runtimev1.RemoveModel
 	if id == "" {
 		return nil, status.Error(codes.InvalidArgument, "model_asset_id is required")
 	}
+	if !req.GetForce() {
+		s.mu.RLock()
+		asset := cloneModelAsset(s.modelAssets[id])
+		if asset == nil {
+			s.mu.RUnlock()
+			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_LOCAL_ASSET_NOT_FOUND)
+		}
+		references := s.modelAssetReferenceIDsLocked(id)
+		s.mu.RUnlock()
+		return &runtimev1.RemoveModelAssetResponse{Asset: asset, ReferencingLoadoutIds: references, ConfirmationRequired: true}, nil
+	}
 	s.lockModelAssetMutation()
 	defer s.modelAssetMutationMu.Unlock()
 	s.mu.Lock()
@@ -1587,10 +1598,6 @@ func (s *Service) RemoveModelAsset(_ context.Context, req *runtimev1.RemoveModel
 		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_LOCAL_ASSET_NOT_FOUND)
 	}
 	references := s.modelAssetReferenceIDsLocked(id)
-	if !req.GetForce() {
-		s.mu.Unlock()
-		return &runtimev1.RemoveModelAssetResponse{Asset: asset, ReferencingLoadoutIds: references, ConfirmationRequired: true}, nil
-	}
 	directory := s.modelAssetDirectories[id]
 	obligation, captureErr := captureModelAssetCleanupObligation(id, asset, directory)
 	if captureErr != nil {

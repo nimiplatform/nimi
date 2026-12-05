@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -377,10 +379,62 @@ func TestVisionExecutionHostORTWaitDoneExitOwnershipGate(t *testing.T) {
 		t.Fatalf("State 1 (already exited): checkRetiringORTClear got %v, want nil", err)
 	}
 
-	// State 2 & 3 tested via real ortworker.Client with open/closed WaitDone in ortworker_test.go;
-	// verify VisionExecutionHost refuses ExecuteImageAnalysis while retiringORT is non-exited.
-	// Use a real subprocess whose BindLifecycle/waitDone we control via ortworker.StartClient?
-	// Even cleaner: verify JSON error structure doesn't panic and checkRetiringORTClear is nil-safe.
+	// State 2: Real child process exits (waitDone closed) while bound waitTree
+	// still reports unconfirmed tree cleanup -> VisionExecutionHost MUST retain
+	// retiringORT and refuse respawn until waitTree confirms exit.
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
+	}
+	fakeLib := filepath.Join(t.TempDir(), "libonnxruntime.dylib")
+	if err := os.WriteFile(fakeLib, []byte("ort"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var waitTreeCalls atomic.Int32
+	client, startErr := ortworker.StartClient(context.Background(), ortworker.ClientConfig{
+		ExecutablePath:  exe,
+		ExtraArgsPrefix: []string{"-test.run=^TestNonexistentORTHelper$", "--"},
+		LibraryPath:     fakeLib,
+		BindLifecycle: func(*exec.Cmd) (func() error, func(context.Context) error, error) {
+			terminate := func() error { return nil }
+			waitTree := func(context.Context) error {
+				if waitTreeCalls.Add(1) <= 2 {
+					return errors.New("descendant worker process still alive")
+				}
+				return nil
+			}
+			return terminate, waitTree, nil
+		},
+	})
+	if startErr == nil || client == nil {
+		t.Fatalf("expected StartClient to return retiring client on waitTree failure; client=%v err=%v", client, startErr)
+	}
+	select {
+	case <-client.WaitDone():
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected child process WaitDone to be closed")
+	}
+	if client.Exited() {
+		t.Fatal("expected client.Exited()=false while waitTree remains unconfirmed")
+	}
+
+	host.retainRetiringORT(client)
+	if err := host.checkRetiringORTClear(); err == nil {
+		t.Fatal("expected checkRetiringORTClear to block respawn while waitTree still fails (call #2)")
+	}
+	if client.Exited() {
+		t.Fatal("expected client.Exited()=false after failed waitTree retry")
+	}
+	if err := host.checkRetiringORTClear(); err != nil {
+		t.Fatalf("expected checkRetiringORTClear to succeed once waitTree confirms exit (call #3), got %v", err)
+	}
+	if !client.Exited() {
+		t.Fatal("expected client.Exited()=true after waitTree confirmation")
+	}
+	if got := waitTreeCalls.Load(); got != 3 {
+		t.Fatalf("waitTreeCalls = %d, want 3", got)
+	}
+
 	var nilHost *VisionExecutionHost
 	if err := nilHost.checkRetiringORTClear(); err != nil {
 		t.Fatalf("nil host checkRetiringORTClear: %v", err)

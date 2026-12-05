@@ -603,6 +603,22 @@ func TestLLMChatTemplateCapabilitiesIgnoresJinjaCommentsAndProseIdentifiers(t *t
 			name: "plain prose outside jinja tags mentioning identifiers",
 			tmpl: "System: You do not have tools, tool_calls, enable_thinking, reasoning_content, or reasoning_effort.\n{{ messages }}",
 		},
+		{
+			name: "quoted prose string inside jinja expression mentioning tools",
+			tmpl: `{{ "This model does not support tools" }}{{ messages }}`,
+		},
+		{
+			name: "raise_exception error string inside jinja expression mentioning tools",
+			tmpl: `{% if false %}{{ raise_exception("This model does not support tools.") }}{% endif %}{{ messages }}`,
+		},
+		{
+			name: "quoted literal tools inside jinja expression",
+			tmpl: `{{ "tools" }}{{ messages }}`,
+		},
+		{
+			name: "quoted prose string mentioning tool_calls, reasoning_content, and escaped quotes",
+			tmpl: `{{ "don't mention \"tools\", tool_calls, reasoning_content, or enable_thinking here" }}{% set notice = 'reasoning_effort is unsupported' %}{{ messages }}`,
+		},
 	}
 	for _, tc := range falseCases {
 		caps := LLMChatTemplateCapabilities(makeSummary(tc.tmpl))
@@ -660,6 +676,16 @@ func TestLLMChatTemplateCapabilitiesIgnoresJinjaCommentsAndProseIdentifiers(t *t
 		{
 			name:        "dict literal directly before closing tag braces closes cleanly before next tag",
 			tmpl:        `{{ {'a': 1}}}{% if tools %}{{ messages }}{% endif %}`,
+			wantToolUse: true,
+		},
+		{
+			name:        "exact quoted tool_calls dictionary key inside jinja tag",
+			tmpl:        `{% for m in messages %}{% if 'tool_calls' in m %}{{ m.get("tool_calls") }}{% endif %}{% endfor %}`,
+			wantToolUse: true,
+		},
+		{
+			name:        "quoted string mentioning tools does not mask later real tools identifier",
+			tmpl:        `{{ "This notice mentions tools" }}{% if tools %}{{ messages }}{% endif %}`,
 			wantToolUse: true,
 		},
 	}

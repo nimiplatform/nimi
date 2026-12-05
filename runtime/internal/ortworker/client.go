@@ -273,9 +273,7 @@ func (c *Client) WaitDone() <-chan struct{} {
 	return c.waitDone
 }
 
-// Exited reports non-blockingly whether the underlying worker process has
-// exited (waitDone is closed or absent).
-func (c *Client) Exited() bool {
+func (c *Client) processExited() bool {
 	if c == nil || c.waitDone == nil {
 		return true
 	}
@@ -285,6 +283,20 @@ func (c *Client) Exited() bool {
 	default:
 		return false
 	}
+}
+
+// Exited reports non-blockingly whether the underlying worker process and any
+// bound process-tree exit handle have both completed.
+func (c *Client) Exited() bool {
+	if c == nil {
+		return true
+	}
+	if !c.processExited() {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.waitTree == nil
 }
 
 func (c *Client) Close() error {
@@ -428,7 +440,7 @@ func (c *Client) closeLocked(graceful bool) error {
 		c.stdin = nil
 	}
 
-	exited := c.Exited()
+	exited := c.processExited()
 	killTimeout := c.effectiveForceKillTimeout()
 	if c.retiring && !exited {
 		// Previous forced termination already timed out and the process is
@@ -466,6 +478,9 @@ func (c *Client) closeLocked(graceful bool) error {
 	} else {
 		c.retiring = false
 		if c.waitTree != nil {
+			if c.closeErr != nil {
+				c.forceKillLocked()
+			}
 			waitCtx, cancelWait := context.WithTimeout(context.Background(), killTimeout)
 			treeErr = c.waitTree(waitCtx)
 			cancelWait()

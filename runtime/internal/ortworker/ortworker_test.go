@@ -579,3 +579,55 @@ func TestClientWaitDoneExitOwnershipGate(t *testing.T) {
 		t.Fatalf("State 3: owner guard release count=%d, want 1", gotReleased)
 	}
 }
+
+func TestClientExitedTracksWaitTreeConfirmation(t *testing.T) {
+	alreadyExited := make(chan struct{})
+	close(alreadyExited)
+
+	waitTreeCalls := 0
+	terminateCalls := 0
+	released := 0
+	client := &Client{
+		waitDone:         alreadyExited,
+		forceKillTimeout: 30 * time.Millisecond,
+		terminate: func() error {
+			terminateCalls++
+			return nil
+		},
+		waitTree: func(context.Context) error {
+			waitTreeCalls++
+			if waitTreeCalls == 1 {
+				return errors.New("descendant process still running")
+			}
+			return nil
+		},
+		release: func() { released++ },
+	}
+
+	if client.Exited() {
+		t.Fatal("expected Exited()=false before waitTree confirms process-tree exit")
+	}
+	if err := client.Close(); err == nil {
+		t.Fatal("first Close should surface waitTree error")
+	}
+	if client.Exited() {
+		t.Fatal("expected Exited()=false after waitTree failure even though main waitDone is closed")
+	}
+	if released != 0 {
+		t.Fatalf("released=%d after waitTree failure, want 0", released)
+	}
+
+	// Second Close re-signals terminate and retries waitTree -> succeeds and marks Exited()=true.
+	if err := client.Close(); err != nil {
+		t.Fatalf("second Close returned %v, want nil", err)
+	}
+	if terminateCalls != 1 {
+		t.Fatalf("expected second Close after waitTree failure to re-signal terminate once, got %d", terminateCalls)
+	}
+	if !client.Exited() {
+		t.Fatal("expected Exited()=true once waitTree confirms process-tree exit")
+	}
+	if released != 1 {
+		t.Fatalf("released=%d after waitTree confirmation, want 1", released)
+	}
+}

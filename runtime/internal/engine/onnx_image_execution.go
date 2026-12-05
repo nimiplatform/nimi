@@ -17,15 +17,25 @@ func (h *VisionExecutionHost) retainRetiringORT(client *ortworker.Client) {
 	if h == nil || client == nil || client.Exited() {
 		return
 	}
-	waitDone := client.WaitDone()
 	h.retiringORTMu.Lock()
 	h.retiringORT = client
 	h.retiringORTMu.Unlock()
+	waitDone := client.WaitDone()
 	if waitDone == nil {
 		return
 	}
+	select {
+	case <-waitDone:
+		// Main process already exited; only process-tree exit confirmation
+		// remains, which checkRetiringORTClear will verify via client.Close().
+		return
+	default:
+	}
 	go func() {
 		<-waitDone
+		if client.Close() != nil || !client.Exited() {
+			return
+		}
 		h.retiringORTMu.Lock()
 		if h.retiringORT == client {
 			h.retiringORT = nil
@@ -40,17 +50,18 @@ func (h *VisionExecutionHost) checkRetiringORTClear() error {
 	}
 	h.retiringORTMu.Lock()
 	client := h.retiringORT
-	if client != nil && client.Exited() {
-		h.retiringORT = nil
-		h.retiringORTMu.Unlock()
-		_ = client.Close()
-		return nil
-	}
 	h.retiringORTMu.Unlock()
 	if client == nil {
 		return nil
 	}
-	_ = client.Close()
+	if err := client.Close(); err == nil && client.Exited() {
+		h.retiringORTMu.Lock()
+		if h.retiringORT == client {
+			h.retiringORT = nil
+		}
+		h.retiringORTMu.Unlock()
+		return nil
+	}
 	return executionFailure(localexecution.FailureProcessCrash, fmt.Errorf("previous image analysis ORT worker is still terminating after forced stop; retry shortly"))
 }
 
