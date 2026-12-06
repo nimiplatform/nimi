@@ -118,6 +118,23 @@ test('declarative compatibility rules admit unlisted compatible RC pairs while e
   assert.throws(() => resolveDependencyCombination(app('^0.24.0-rc.20', '^0.24.0'), ga), /Unsupported SDK\/Kit combination/);
   const zeroTwentyTwo = { sdkVersion: '^0.22.0', kitVersion: '^0.22.0' };
   assert.throws(() => resolveDependencyCombination(app('^0.22.2', '^0.22.0'), zeroTwentyTwo), /Unsupported SDK\/Kit combination/);
+  for (const [sdk, kit] of [['0.22.0', '0.22.1'], ['^0.22.0', '^0.22.1']]) {
+    assert.throws(() => resolveDependencyCombination(app(sdk, kit), current), /Unsupported SDK\/Kit combination/);
+    assert.throws(() => resolveDependencyCombination(app(sdk, kit), zeroTwentyTwo), /Unsupported SDK\/Kit combination/);
+  }
+  for (const [sdkVersion, kitVersion] of [
+    ['0.22.0', '0.22.0'],
+    ['0.22.1', '0.22.0'],
+    ['0.22.1', '0.22.1'],
+    ['0.22.2', '0.22.1'],
+  ]) {
+    assert.deepEqual(resolveDependencyCombination(app(sdkVersion, kitVersion), current), {
+      sdkVersion, kitVersion, source: 'existing',
+    });
+    assert.deepEqual(resolveDependencyCombination(app(sdkVersion, kitVersion), zeroTwentyTwo), {
+      sdkVersion, kitVersion, source: 'default',
+    });
+  }
   const future = { sdkVersion: '^0.25.0', kitVersion: '^0.25.0' };
   assert.deepEqual(resolveDependencyCombination(app('0.25.0', '~0.25.0'), future), {
     sdkVersion: '0.25.0', kitVersion: '~0.25.0', source: 'default',

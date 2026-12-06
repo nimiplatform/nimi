@@ -35,6 +35,9 @@ export const DEPENDENCY_COMPATIBILITY_RULES = Object.freeze([
   Object.freeze({
     sdkRange: '^0.22.0',
     kitRange: '^0.22.0',
+    sdkFloorsByKit: Object.freeze([
+      Object.freeze({ kitAtLeast: '0.22.1', minSdk: '0.22.1' }),
+    ]),
     kitFloorsBySdk: Object.freeze([
       Object.freeze({ sdkAtLeast: '0.22.2', minKit: '0.22.1' }),
     ]),

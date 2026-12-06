@@ -77,7 +77,6 @@ import {
   type UploadLocalAppArtifactRequest,
   type UploadLocalAppArtifactResponse,
   type VoiceReference,
-  type WorldGenerateResult,
 } from '../../core-generated/runtime-typed-client.js';
 import type { Timestamp } from '../../core-generated/runtime-protobuf/google/protobuf/timestamp.js';
 import { toRuntimeMessages, toRuntimeTools, toRuntimeStruct, toNimiToolCall, toNimiTextOutputItems } from '../ai/runtime-model-text-projection.js';
@@ -2901,90 +2900,9 @@ function runtimeOutput(type: NimiLocalAppScenarioJob['scenarioType'], artifacts:
     case 'music-transcribe': return { output: { oneofKind: 'musicTranscribe', musicTranscribe: { artifacts, transcription: runtimeMusicTranscription(musicTranscription) } } };
     case 'audio-voice-convert': return { output: { oneofKind: 'audioVoiceConvert', audioVoiceConvert: { artifacts, conversion: runtimeVoiceConversion(voiceConversion) } } };
     case 'music-generate': return { output: { oneofKind: 'musicGenerate', musicGenerate: { artifacts, generation: runtimeMusicGeneration(musicGeneration) } } };
-    case 'world-generate': return { output: { oneofKind: 'worldGenerate', worldGenerate: buildWorldGenerateResult(artifacts) } };
+    case 'world-generate': return { output: { oneofKind: 'worldGenerate', worldGenerate: { worldId: '', displayName: '', worldMarbleUrl: '', caption: '', thumbnailUrl: '', panoUrl: '', colliderMeshUrl: '', spzUrls: {}, artifacts: [...artifacts] } } };
     default: return undefined;
   }
-}
-
-const WORLD_MANIFEST_MIME = 'application/vnd.nimi.world+json';
-
-function buildWorldGenerateResult(artifacts: readonly ScenarioArtifact[]): WorldGenerateResult {
-  const result: WorldGenerateResult = {
-    worldId: '',
-    displayName: '',
-    worldMarbleUrl: '',
-    caption: '',
-    thumbnailUrl: '',
-    panoUrl: '',
-    colliderMeshUrl: '',
-    spzUrls: {},
-    artifacts: [...artifacts],
-  };
-  for (const artifact of artifacts) {
-    if (artifact.mimeType.trim().toLowerCase() !== WORLD_MANIFEST_MIME || artifact.bytes.byteLength === 0) {
-      continue;
-    }
-    let raw: unknown;
-    try {
-      raw = JSON.parse(new TextDecoder().decode(artifact.bytes));
-    } catch {
-      continue;
-    }
-    const payload = asRecord(raw);
-    if (!payload) continue;
-    const spzUrls: Record<string, string> = {};
-    if (payload.spz_urls !== undefined && payload.spz_urls !== null) {
-      const spzRecord = asRecord(payload.spz_urls);
-      if (!spzRecord || Object.values(spzRecord).some((value) => typeof value !== 'string')) continue;
-      for (const [key, value] of Object.entries(spzRecord)) {
-        spzUrls[key] = value as string;
-      }
-    }
-    const trimStr = (value: unknown): string | null =>
-      value === undefined || value === null ? '' : typeof value === 'string' ? value.trim() : null;
-    const worldId = trimStr(payload.world_id);
-    const displayName = trimStr(payload.display_name);
-    const worldMarbleUrl = trimStr(payload.world_marble_url);
-    const caption = trimStr(payload.caption);
-    const thumbnailUrl = trimStr(payload.thumbnail_url);
-    const panoUrl = trimStr(payload.pano_url);
-    const colliderMeshUrl = trimStr(payload.collider_mesh_url);
-    if (worldId === null || displayName === null || worldMarbleUrl === null || caption === null
-      || thumbnailUrl === null || panoUrl === null || colliderMeshUrl === null) {
-      continue;
-    }
-    let semanticsMetadata: WorldGenerateResult['semanticsMetadata'];
-    if (payload.semantics_metadata !== undefined && payload.semantics_metadata !== null) {
-      const semantics = asRecord(payload.semantics_metadata);
-      if (!semantics) continue;
-      const groundPlaneOffset = semantics.ground_plane_offset === undefined || semantics.ground_plane_offset === null
-        ? 0 : semantics.ground_plane_offset;
-      const metricScaleFactor = semantics.metric_scale_factor === undefined || semantics.metric_scale_factor === null
-        ? 0 : semantics.metric_scale_factor;
-      if (typeof groundPlaneOffset !== 'number' || !Number.isFinite(groundPlaneOffset)
-        || typeof metricScaleFactor !== 'number' || !Number.isFinite(metricScaleFactor)) {
-        continue;
-      }
-      if (groundPlaneOffset !== 0 || metricScaleFactor !== 0) {
-        semanticsMetadata = { groundPlaneOffset, metricScaleFactor };
-      }
-    }
-    result.worldId = worldId;
-    result.displayName = displayName;
-    result.worldMarbleUrl = worldMarbleUrl;
-    result.caption = caption;
-    result.thumbnailUrl = thumbnailUrl;
-    result.panoUrl = panoUrl;
-    result.colliderMeshUrl = colliderMeshUrl;
-    if (Object.keys(spzUrls).length > 0) {
-      result.spzUrls = spzUrls;
-    }
-    if (semanticsMetadata) {
-      result.semanticsMetadata = semanticsMetadata;
-    }
-    break;
-  }
-  return result;
 }
 
 function runtimeScenarioType(type: NimiLocalAppScenarioJob['scenarioType']): ScenarioType {

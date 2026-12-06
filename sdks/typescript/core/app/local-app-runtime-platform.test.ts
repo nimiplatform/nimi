@@ -2976,7 +2976,7 @@ test('runtimeOutput aligns world-generate, text-annotate, and video-face-swap wi
   });
   const adapter = createNimiLocalAppRuntimeScenarioJobClient(client.ai);
 
-  // 1. world-generate bundle-only
+  // 1. world-generate Local App ZIP bundle projection (Go projects only application/vnd.nimi.world+zip)
   const zipBytes = Uint8Array.of(0x50, 0x4b, 0x03, 0x04);
   currentJob = {
     ...baseJob,
@@ -2998,55 +2998,23 @@ test('runtimeOutput aligns world-generate, text-annotate, and video-face-swap wi
   const worldBundleOnly = await adapter.getScenarioArtifacts({ jobId: 'parity-job' });
   assert.equal(worldBundleOnly.output?.output.oneofKind, 'worldGenerate');
   if (worldBundleOnly.output?.output.oneofKind === 'worldGenerate') {
-    assert.equal(worldBundleOnly.output.output.worldGenerate.worldId, '');
-    assert.deepEqual(worldBundleOnly.output.output.worldGenerate.spzUrls, {});
-    assert.equal(worldBundleOnly.output.output.worldGenerate.semanticsMetadata, undefined);
-    assert.equal(worldBundleOnly.output.output.worldGenerate.artifacts.length, 1);
+    const wg = worldBundleOnly.output.output.worldGenerate;
+    assert.equal(wg.worldId, '');
+    assert.equal(wg.displayName, '');
+    assert.equal(wg.worldMarbleUrl, '');
+    assert.equal(wg.caption, '');
+    assert.equal(wg.thumbnailUrl, '');
+    assert.equal(wg.panoUrl, '');
+    assert.equal(wg.colliderMeshUrl, '');
+    assert.deepEqual(wg.spzUrls, {});
+    assert.equal(wg.semanticsMetadata, undefined);
+    assert.equal(wg.artifacts.length, 1);
+    assert.equal(wg.artifacts[0]?.artifactId, 'world-zip-1');
+    assert.equal(wg.artifacts[0]?.mimeType, 'application/vnd.nimi.world+zip');
+    assert.deepEqual(wg.artifacts[0]?.bytes, zipBytes);
   }
 
-  // 2. world-generate with manifest JSON (and ignores provider-only model field)
-  const manifestBytes = new TextEncoder().encode(JSON.stringify({
-    world_id: ' world-123 ',
-    display_name: 'Demo World',
-    world_marble_url: 'https://marble.worldlabs.ai/world/world-123',
-    caption: 'A test world',
-    thumbnail_url: 'https://example.com/thumb.jpg',
-    pano_url: 'https://example.com/pano.jpg',
-    collider_mesh_url: 'https://example.com/collider.glb',
-    spz_urls: { full_res: 'https://example.com/world.spz' },
-    model: 'marble-1.1',
-    semantics_metadata: { ground_plane_offset: 1.25, metric_scale_factor: 2.5 },
-  }));
-  currentJob = {
-    ...baseJob,
-    scenarioType: 'world-generate',
-    status: 'completed',
-    artifacts: [{
-      artifactId: 'world-manifest-1',
-      mimeType: 'application/vnd.nimi.world+json',
-      bytes: manifestBytes,
-      sizeBytes: manifestBytes.byteLength,
-      sha256: '',
-      durationMs: 0,
-      width: 0,
-      height: 0,
-      sampleRateHz: 0,
-      channels: 0,
-    }],
-  };
-  const worldWithManifest = await adapter.getScenarioArtifacts({ jobId: 'parity-job' });
-  assert.equal(worldWithManifest.output?.output.oneofKind, 'worldGenerate');
-  if (worldWithManifest.output?.output.oneofKind === 'worldGenerate') {
-    const wg = worldWithManifest.output.output.worldGenerate;
-    assert.equal(wg.worldId, 'world-123');
-    assert.equal(wg.displayName, 'Demo World');
-    assert.equal(wg.worldMarbleUrl, 'https://marble.worldlabs.ai/world/world-123');
-    assert.deepEqual(wg.spzUrls, { full_res: 'https://example.com/world.spz' });
-    assert.deepEqual(wg.semanticsMetadata, { groundPlaneOffset: 1.25, metricScaleFactor: 2.5 });
-    assert.equal('model' in wg, false);
-  }
-
-  // 3. text-annotate present vs absent
+  // 2. text-annotate present vs absent
   const textAnnotation = {
     documents: [{
       text: 'Hi',
@@ -3065,7 +3033,7 @@ test('runtimeOutput aligns world-generate, text-annotate, and video-face-swap wi
   const unannotated = await adapter.getScenarioArtifacts({ jobId: 'parity-job' });
   assert.equal(unannotated.output, undefined);
 
-  // 4. video-face-swap summary present vs absent
+  // 3. video-face-swap summary present vs absent
   const summary = {
     totalFrames: 24,
     transformedFrames: 20,

@@ -2127,24 +2127,49 @@ test('doctor scanner catches provider/model hardcoding, multiline/comma storage,
       );
     }
 
-    // 3. Nimi createPlatformClient — namespace, dynamic import(), and require() true positives
-    for (const source of [
-      "import * as sdk from '@nimiplatform/sdk';\nexport const client = sdk.createPlatformClient();\n",
-      "export async function load() { const { createPlatformClient } = await import('@nimiplatform/sdk'); return createPlatformClient(); }\n",
-      "const { createPlatformClient } = require('@nimiplatform/sdk');\nexport const client = createPlatformClient();\n",
+    // 3. Nimi createPlatformClient — named, aliased, re-export, namespace/default, dynamic import(), require(), and Vue SFC true positives
+    for (const [relativePath, source] of [
+      ['src/product/platform-auth.ts', "import { createPlatformClient } from '@nimiplatform/sdk';\nexport const client = createPlatformClient();\n"],
+      ['src/product/platform-auth.ts', "import { createPlatformClient as makeClient } from '@nimiplatform/sdk';\nexport const client = makeClient();\n"],
+      ['src/product/platform-auth.ts', "export { createPlatformClient } from '@nimiplatform/sdk';\n"],
+      ['src/product/platform-auth.ts', "export { createPlatformClient as makeClient } from '@nimiplatform/sdk';\n"],
+      ['src/product/platform-auth.ts', "import * as sdk from '@nimiplatform/sdk';\nexport const client = sdk.createPlatformClient();\n"],
+      ['src/product/platform-auth.ts', "import * as sdk from '@nimiplatform/sdk';\nexport const client = sdk['createPlatformClient']();\n"],
+      ['src/product/platform-auth.ts', "import * as sdk from '@nimiplatform/sdk';\nconst { createPlatformClient } = sdk;\nexport const client = createPlatformClient();\n"],
+      ['src/product/platform-auth.ts', "import sdk from '@nimiplatform/sdk';\nexport const client = sdk.createPlatformClient();\n"],
+      ['src/product/platform-auth.ts', "export async function load() { const { createPlatformClient } = await import('@nimiplatform/sdk'); return createPlatformClient(); }\n"],
+      ['src/product/platform-auth.ts', "export async function load() { return (await import('@nimiplatform/sdk')).createPlatformClient(); }\n"],
+      ['src/product/platform-auth.ts', "export async function load() { const mod = await import('@nimiplatform/sdk'); return mod['createPlatformClient'](); }\n"],
+      ['src/product/platform-auth.ts', "export const load = () => import('@nimiplatform/sdk').then(({ createPlatformClient }) => createPlatformClient());\n"],
+      ['src/product/platform-auth.ts', "const { createPlatformClient } = require('@nimiplatform/sdk');\nexport const client = createPlatformClient();\n"],
+      ['src/product/platform-auth.ts', "const mod = require('@nimiplatform/sdk');\nexport const client = mod.createPlatformClient();\n"],
+      ['src/product/platform-auth.ts', "export const client = require('@nimiplatform/sdk').createPlatformClient();\n"],
+      ['src/product/platform-auth.vue', "<template><div /></template>\n<script setup lang=\"ts\">\nimport { createPlatformClient } from '@nimiplatform/sdk';\ncreatePlatformClient();\n</script>\n"],
     ]) {
-      assert.throws(
-        () => check('src/product/platform-auth.ts', source, false),
-        /Nimi platform auth helper in adopted App/,
-        `expected createPlatformClient detection for: ${source}`,
-      );
+      for (const managed of [false, true]) {
+        assert.throws(
+          () => check(relativePath, source, managed),
+          /Nimi platform auth helper in adopted App/,
+          `expected createPlatformClient detection (managed=${managed}) for: ${source}`,
+        );
+      }
     }
-    // Non-Nimi createPlatformClient remains unflagged
-    assert.doesNotThrow(() => check(
-      'src/product/benign-platform.ts',
-      "import * as host from '@example/window-host';\nexport const client = host.createPlatformClient();\n",
-      false,
-    ));
+    // App-owned or non-Nimi createPlatformClient alongside @nimiplatform/* imports remains unflagged in both managed and adopted modes
+    for (const [relativePath, source] of [
+      ['src/product/benign-platform.ts', "import * as host from '@example/window-host';\nexport const client = host.createPlatformClient();\n"],
+      ['src/product/benign-platform.tsx', "import { Button } from '@nimiplatform/kit';\nexport function createPlatformClient() { return {}; }\nexport const View = () => <Button />;\n"],
+      ['src/product/benign-platform.ts', "import type { NimiApp } from '@nimiplatform/sdk';\ndeclare function createPlatformClient(): NimiApp;\nexport const client = createPlatformClient();\n"],
+      ['src/product/benign-platform.ts', "import * as kit from '@nimiplatform/kit';\nimport * as host from '@example/window-host';\nexport const ui = kit.Button;\nexport const client = host.createPlatformClient();\n"],
+      ['src/product/benign-platform.ts', "export async function loadKit() { const kit = await import('@nimiplatform/kit'); return kit.Button; }\nexport function createPlatformClient() { return {}; }\n"],
+      ['src/product/benign-platform.vue', "<template><Button /></template>\n<script setup lang=\"ts\">\nimport { Button } from '@nimiplatform/kit';\nexport function createPlatformClient() { return {}; }\n</script>\n"],
+    ]) {
+      for (const managed of [false, true]) {
+        assert.doesNotThrow(
+          () => check(relativePath, source, managed),
+          `unexpected createPlatformClient false positive (managed=${managed}) for: ${source}`,
+        );
+      }
+    }
 
     // 4. Runtime private import — dynamic import(), require(), aliased/absolute prefixes
     for (const source of [

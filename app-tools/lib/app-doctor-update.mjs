@@ -373,11 +373,131 @@ function buildProviderModelHardcodingPattern() {
   );
 }
 
+const NIMI_CREATE_PLATFORM_CLIENT = 'createPlatformClient';
+
+function unwrapJsExpr(node) {
+  let current = node;
+  while (current && (
+    ts.isParenthesizedExpression(current) || ts.isAwaitExpression(current)
+    || ts.isAsExpression(current) || ts.isSatisfiesExpression(current)
+    || ts.isNonNullExpression(current) || ts.isTypeAssertionExpression(current)
+  )) current = current.expression;
+  return current;
+}
+
+function stringLiteralText(node) {
+  const expr = unwrapJsExpr(node);
+  return expr && (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) ? expr.text : null;
+}
+
+function jsPropertyName(node) {
+  if (!node) return null;
+  if (ts.isIdentifier(node)) return node.text;
+  if (ts.isComputedPropertyName(node)) return stringLiteralText(node.expression);
+  return stringLiteralText(node);
+}
+
+function isNimiModuleLoad(node) {
+  const expr = unwrapJsExpr(node);
+  if (!expr || !ts.isCallExpression(expr) || expr.arguments.length === 0) return false;
+  const callee = expr.expression;
+  const isLoad = callee.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(callee) && callee.text === 'require');
+  return isLoad && Boolean(stringLiteralText(expr.arguments[0])?.startsWith('@nimiplatform/'));
+}
+
+function destructuresCreatePlatformClient(node) {
+  if (ts.isObjectBindingPattern(node)) {
+    return node.elements.some((el) => jsPropertyName(el.propertyName ?? el.name) === NIMI_CREATE_PLATFORM_CLIENT);
+  }
+  return ts.isObjectLiteralExpression(node) && node.properties.some((prop) => (
+    ts.isShorthandPropertyAssignment(prop)
+      ? prop.name.text === NIMI_CREATE_PLATFORM_CLIENT
+      : ts.isPropertyAssignment(prop) && jsPropertyName(prop.name) === NIMI_CREATE_PLATFORM_CLIENT
+  ));
+}
+
+function importsNimiCreatePlatformClient(text, relativePath = '') {
+  if (!/\bcreatePlatformClient\b/u.test(text) || !text.includes('@nimiplatform/')) return false;
+  if (relativePath && !PROVIDER_MODEL_SOURCE_PATTERN.test(relativePath)) return false;
+  const ext = path.extname(relativePath).toLowerCase();
+  const sources = ext === '.vue'
+    ? [...text.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/giu)].map(([, attrs, code]) => ({
+        code,
+        kind: /\blang\s*=\s*['"]?tsx/iu.test(attrs) ? ts.ScriptKind.TSX
+          : /\blang\s*=\s*['"]?ts/iu.test(attrs) ? ts.ScriptKind.TS
+          : ts.ScriptKind.JSX,
+      }))
+    : [{
+        code: text,
+        kind: ext === '.ts' || ext === '.mts' || ext === '.cts' ? ts.ScriptKind.TS
+          : ext === '.js' || ext === '.mjs' || ext === '.cjs' || ext === '.jsx' ? ts.ScriptKind.JSX
+          : ts.ScriptKind.TSX,
+      }];
+  const nimiBindings = new Set();
+  const accessedBases = new Set();
+  let found = false;
+  const inspectBinding = (target, rhs) => {
+    if (isNimiModuleLoad(rhs)) {
+      if (ts.isIdentifier(target)) nimiBindings.add(target.text);
+      else if (destructuresCreatePlatformClient(target)) found = true;
+      return;
+    }
+    if (destructuresCreatePlatformClient(target)) {
+      const base = unwrapJsExpr(rhs);
+      if (base && ts.isIdentifier(base)) accessedBases.add(base.text);
+    }
+  };
+  const visit = (node) => {
+    if (found) return;
+    if (ts.isImportDeclaration(node) && stringLiteralText(node.moduleSpecifier)?.startsWith('@nimiplatform/') && node.importClause) {
+      if (node.importClause.name) nimiBindings.add(node.importClause.name.text);
+      const named = node.importClause.namedBindings;
+      if (named && ts.isNamespaceImport(named)) nimiBindings.add(named.name.text);
+      else if (named && ts.isNamedImports(named)
+        && named.elements.some((el) => jsPropertyName(el.propertyName ?? el.name) === NIMI_CREATE_PLATFORM_CLIENT)) {
+        found = true;
+        return;
+      }
+    } else if (ts.isExportDeclaration(node) && stringLiteralText(node.moduleSpecifier)?.startsWith('@nimiplatform/')
+      && node.exportClause && ts.isNamedExports(node.exportClause)
+      && node.exportClause.elements.some((el) => jsPropertyName(el.propertyName ?? el.name) === NIMI_CREATE_PLATFORM_CLIENT)) {
+      found = true;
+      return;
+    } else if (ts.isVariableDeclaration(node) && node.initializer) {
+      inspectBinding(node.name, node.initializer);
+    } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      inspectBinding(node.left, node.right);
+    } else if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+      && node.expression.name.text === 'then' && isNimiModuleLoad(node.expression.expression)) {
+      const cb = node.arguments[0];
+      const param = cb && (ts.isArrowFunction(cb) || ts.isFunctionExpression(cb)) ? cb.parameters[0]?.name : null;
+      if (param && ts.isIdentifier(param)) nimiBindings.add(param.text);
+      else if (param && destructuresCreatePlatformClient(param)) { found = true; return; }
+    } else {
+      const accessBase = ts.isPropertyAccessExpression(node) && node.name.text === NIMI_CREATE_PLATFORM_CLIENT
+        ? node.expression
+        : ts.isElementAccessExpression(node) && stringLiteralText(node.argumentExpression) === NIMI_CREATE_PLATFORM_CLIENT
+          ? node.expression
+          : null;
+      if (accessBase) {
+        if (isNimiModuleLoad(accessBase)) { found = true; return; }
+        const base = unwrapJsExpr(accessBase);
+        if (base && ts.isIdentifier(base)) accessedBases.add(base.text);
+      }
+    }
+    if (!found) ts.forEachChild(node, visit);
+  };
+  for (const { code, kind } of sources) {
+    visit(ts.createSourceFile(relativePath || 'source.tsx', code, ts.ScriptTarget.Latest, false, kind));
+    if (found) return true;
+  }
+  return [...accessedBases].some((name) => nimiBindings.has(name));
+}
+
 function buildForbiddenPatterns() {
   return [
     ['Nimi platform auth helper in adopted App', {
-      test: (text) => /\bcreatePlatformClient\b/u.test(text)
-        && /(?:\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*)['"`]@nimiplatform\//u.test(text),
+      test: (text, relativePath) => importsNimiCreatePlatformClient(text, relativePath),
     }],
     ['first-party helper in third-party scaffold', /createLocalFirstPartyRuntimePlatformClient/],
     ['Realm permission grant REST bypass endpoint', /\/api\/human\/me\/permission-grants/],
@@ -468,7 +588,7 @@ function scanForbiddenPatterns(targetDir, profile, selectedLabels = null, planne
       if (label === 'environment custody of protected material' && isManagedReleaseWorkflow) {
         continue;
       }
-      if (pattern.test(text)) {
+      if (pattern.test(text, relativePath)) {
         if (label === 'Desktop private import'
           && importsOnlyAppDesktopSources(targetDir, relativePath, text, pattern, relativePaths)) continue;
         findings.push(`${relativePath}: ${label}`);
