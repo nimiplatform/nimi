@@ -4,6 +4,7 @@ package appstorage
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -516,6 +517,300 @@ func TestFinderViewsRecoveryRetainsRecordOnTransientFailureAndForgetsStale(t *te
 		}
 		if _, err := os.Stat(recordPath); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("journal record survived completed retry recovery: %v", err)
+		}
+	})
+}
+
+func TestFinderViewsOfflineVolumeDeferredRecovery(t *testing.T) {
+	t.Run("offline_volume_record_moves_from_journal_to_deferred_without_queue_loop", func(t *testing.T) {
+		state := t.TempDir()
+		journal := filepath.Join(state, "finder-reveal-journal")
+		deferred := filepath.Join(state, "finder-reveal-deferred")
+		if err := os.Mkdir(journal, 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		journalDir, err := openFinderItem(journal, unix.O_RDONLY|unix.O_DIRECTORY)
+		if err != nil {
+			t.Fatal(err)
+		}
+		jid, _, err := finderStat(journalDir)
+		closeFinderTestResource(t, journalDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		// Construct a non-zero synthetic volume UUID distinct from the host journal volume.
+		offlineVol := jid.Volume
+		offlineVol[0] ^= 0xff
+		if offlineVol == ([16]byte{}) {
+			offlineVol[1] = 0x5a
+		}
+		record := finderRecord{
+			Key: finderViewKey{
+				File: finderIdentity{Volume: offlineVol, Inode: 424242},
+				UID:  1,
+			},
+			Base:      finderIdentity{Volume: offlineVol, Inode: 1001},
+			Directory: finderIdentity{Volume: offlineVol, Inode: 1002},
+			Path:      "/Volumes/NimiOfflineVolumeTest/Nimi Finder Items-501/Nimi Finder offline001",
+			Source:    "/Volumes/NimiOfflineVolumeTest/assets/one.wav",
+			AddRead:   true,
+		}
+		raw, err := json.Marshal(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recordName := filepath.Base(record.Path) + ".json"
+		if err := os.WriteFile(filepath.Join(journal, recordName), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		views, err := NewFinderViews(state)
+		if err != nil {
+			t.Fatalf("NewFinderViews failed on offline volume record: %v", err)
+		}
+		closeFinderTestResource(t, views)
+
+		// Journal must be empty so launchd QueueDirectories does not wake-loop.
+		journalEntries, err := os.ReadDir(journal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(journalEntries) != 0 {
+			t.Fatalf("offline volume record remained in QueueDirectories journal: %v", journalEntries)
+		}
+
+		// Record must be preserved intact in finder-reveal-deferred/.
+		deferredPath := filepath.Join(deferred, recordName)
+		deferredRaw, err := os.ReadFile(deferredPath)
+		if err != nil {
+			t.Fatalf("expected deferred record at %s: %v", deferredPath, err)
+		}
+		var got finderRecord
+		if err := json.Unmarshal(deferredRaw, &got); err != nil {
+			t.Fatalf("unmarshal deferred record: %v", err)
+		}
+		if got != record {
+			t.Fatalf("deferred record = %+v, want %+v", got, record)
+		}
+		if info, err := os.Lstat(deferred); err != nil || info.Mode().Perm() != 0o700 {
+			t.Fatalf("deferred dir mode = %v (err=%v), want 0700", info, err)
+		}
+
+		// Subsequent restart while volume is still offline must keep the deferred record
+		// without reporting recovered work or touching the empty journal.
+		viewsAgain, err := NewFinderViews(state)
+		if err != nil {
+			t.Fatalf("second NewFinderViews failed: %v", err)
+		}
+		defer closeFinderTestResource(t, viewsAgain)
+		if viewsAgain.Recovered() {
+			t.Fatal("expected Recovered() == false when only still-offline deferred records exist")
+		}
+		if _, err := os.Stat(deferredPath); err != nil {
+			t.Fatalf("still-offline deferred record was prematurely deleted: %v", err)
+		}
+	})
+
+	t.Run("online_volume_missing_target_is_forgotten_from_both_journal_and_deferred", func(t *testing.T) {
+		state := t.TempDir()
+		journal := filepath.Join(state, "finder-reveal-journal")
+		deferred := filepath.Join(state, "finder-reveal-deferred")
+		if err := os.Mkdir(journal, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(deferred, 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		journalDir, err := openFinderItem(journal, unix.O_RDONLY|unix.O_DIRECTORY)
+		if err != nil {
+			t.Fatal(err)
+		}
+		jid, _, err := finderStat(journalDir)
+		closeFinderTestResource(t, journalDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		missingRoot := filepath.Join(t.TempDir(), "deleted-data-root")
+		journalRec := finderRecord{
+			Key:       finderViewKey{File: finderIdentity{Volume: jid.Volume, Inode: 990001}, UID: 1},
+			Base:      finderIdentity{Volume: jid.Volume, Inode: 990002},
+			Directory: finderIdentity{Volume: jid.Volume, Inode: 990003},
+			Path:      filepath.Join(missingRoot, "Nimi Finder Items-501", "Nimi Finder gonejournal"),
+			Source:    filepath.Join(missingRoot, "assets", "gone.wav"),
+			AddRead:   true,
+		}
+		deferredRec := finderRecord{
+			Key:       finderViewKey{File: finderIdentity{Volume: jid.Volume, Inode: 990011}, UID: 1},
+			Base:      finderIdentity{Volume: jid.Volume, Inode: 990012},
+			Directory: finderIdentity{Volume: jid.Volume, Inode: 990013},
+			Path:      filepath.Join(missingRoot, "Nimi Finder Items-501", "Nimi Finder gonedeferred"),
+			Source:    filepath.Join(missingRoot, "assets", "gone2.wav"),
+			AddRead:   true,
+		}
+		rawJ, err := json.Marshal(journalRec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rawD, err := json.Marshal(deferredRec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(journal, filepath.Base(journalRec.Path)+".json"), rawJ, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(deferred, filepath.Base(deferredRec.Path)+".json"), rawD, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		views, err := NewFinderViews(state)
+		if err != nil {
+			t.Fatalf("NewFinderViews failed: %v", err)
+		}
+		defer closeFinderTestResource(t, views)
+
+		if entries, err := os.ReadDir(journal); err != nil || len(entries) != 0 {
+			t.Fatalf("online deleted-target journal record survived: entries=%v err=%v", entries, err)
+		}
+		if entries, err := os.ReadDir(deferred); err != nil || len(entries) != 0 {
+			t.Fatalf("online deleted-target deferred record survived: entries=%v err=%v", entries, err)
+		}
+	})
+
+	t.Run("deferred_record_is_swept_and_recovered_on_startup_when_volume_is_online", func(t *testing.T) {
+		state := t.TempDir()
+		data := t.TempDir()
+		originalPath, viewPath, recordPath := simulateFinderCrashPublish(t, state, data)
+		viewDir := filepath.Dir(viewPath)
+
+		// Move crashed journal record into finder-reveal-deferred to simulate a volume
+		// that was offline on an earlier restart and is now remounted before restart.
+		deferred := filepath.Join(state, "finder-reveal-deferred")
+		if err := os.Mkdir(deferred, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		deferredRecordPath := filepath.Join(deferred, filepath.Base(recordPath))
+		if err := os.Rename(recordPath, deferredRecordPath); err != nil {
+			t.Fatal(err)
+		}
+
+		views, err := NewFinderViews(state)
+		if err != nil {
+			t.Fatalf("NewFinderViews failed sweeping deferred record: %v", err)
+		}
+		defer closeFinderTestResource(t, views)
+		if !views.Recovered() {
+			t.Fatal("expected Recovered() == true after sweeping online deferred record")
+		}
+		if _, err := os.Stat(viewPath); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("orphan hardlink survived deferred startup sweep: %v", err)
+		}
+		if _, err := os.Stat(viewDir); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("orphan view directory survived deferred startup sweep: %v", err)
+		}
+		origFile, err := os.Open(originalPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer closeFinderTestResource(t, origFile)
+		if present, err := finderReadACE(origFile, 1, 0); err != nil || present {
+			t.Fatalf("orphan temporary read ACE survived deferred startup sweep: present=%v err=%v", present, err)
+		}
+		if entries, err := os.ReadDir(deferred); err != nil || len(entries) != 0 {
+			t.Fatalf("recovered deferred record was not removed: entries=%v err=%v", entries, err)
+		}
+	})
+
+	t.Run("deferred_record_is_swept_and_recovered_on_publish_before_nlink_check", func(t *testing.T) {
+		crashState := t.TempDir()
+		liveState := t.TempDir()
+		data := t.TempDir()
+		originalPath, orphanViewPath, crashRecordPath := simulateFinderCrashPublish(t, crashState, data)
+		orphanViewDir := filepath.Dir(orphanViewPath)
+
+		// Open a live FinderViews first (simulating Runtime already running while the
+		// external data volume was offline), then place the deferred record into its
+		// deferred directory as if an earlier restart had deferred it before remount.
+		views, err := NewFinderViews(liveState)
+		if err != nil {
+			t.Fatalf("NewFinderViews(liveState): %v", err)
+		}
+		defer closeFinderTestResource(t, views)
+
+		deferred := filepath.Join(liveState, "finder-reveal-deferred")
+		if err := os.Mkdir(deferred, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(crashRecordPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(deferred, filepath.Base(crashRecordPath)), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		// Confirm orphan hardlink (Nlink == 2) and stale read ACE exist before publish().
+		var stBefore unix.Stat_t
+		if err := unix.Lstat(originalPath, &stBefore); err != nil {
+			t.Fatal(err)
+		}
+		if stBefore.Nlink != 2 {
+			t.Fatalf("expected orphan hardlink Nlink == 2 before publish, got %d", stBefore.Nlink)
+		}
+		origBefore, err := os.Open(originalPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hasACEBefore, aceErr := finderReadACE(origBefore, 1, 0)
+		closeFinderTestResource(t, origBefore)
+		if aceErr != nil || !hasACEBefore {
+			t.Fatalf("expected stale read ACE before publish: present=%v err=%v", hasACEBefore, aceErr)
+		}
+
+		store, err := NewAssetStore(data, assetTestPolicy())
+		if err != nil {
+			t.Fatal(err)
+		}
+		store.SetRevealViews(views)
+		owner := ManagedOwner{AccountID: "acct-crash", RegisteredAppSubject: "subj-crash"}
+		_, newViewPath, err := store.PublishVerifiedReveal(context.Background(), owner, "audio/one.wav", "session-after-remount", 1, func(commit func() error) error {
+			return commit()
+		})
+		if err != nil {
+			t.Fatalf("publish after deferred sweep failed (would fail ErrAssetCorrupt without sweep): %v", err)
+		}
+		if newViewPath == orphanViewPath {
+			t.Fatalf("expected fresh view path distinct from recovered orphan %q", orphanViewPath)
+		}
+		if _, err := os.Stat(orphanViewPath); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("orphan hardlink survived publish() deferred sweep: %v", err)
+		}
+		if _, err := os.Stat(orphanViewDir); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("orphan view dir survived publish() deferred sweep: %v", err)
+		}
+		if entries, err := os.ReadDir(deferred); err != nil || len(entries) != 0 {
+			t.Fatalf("deferred record survived publish() sweep: entries=%v err=%v", entries, err)
+		}
+
+		// Releasing the new session must also revoke the read ACE, proving publish()
+		// observed the cleaned inode (AddRead=true) rather than mistaking the stale
+		// orphan ACE for a pre-existing user read grant.
+		if err := views.Release("session-after-remount"); err != nil {
+			t.Fatalf("Release: %v", err)
+		}
+		if _, err := os.Stat(newViewPath); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("new view survived Release: %v", err)
+		}
+		origAfter, err := os.Open(originalPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer closeFinderTestResource(t, origAfter)
+		if present, err := finderReadACE(origAfter, 1, 0); err != nil || present {
+			t.Fatalf("temporary read ACE leaked after deferred sweep + publish + release: present=%v err=%v", present, err)
 		}
 	})
 }

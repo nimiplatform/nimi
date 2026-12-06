@@ -427,6 +427,260 @@ func TestFixedServiceAdoptsLegacyPrivateEnginesBeforeReclaimingOnShutdown(t *tes
 	}
 }
 
+func TestFixedServiceAdoptsLegacyFlatUVToolBeforeReclaimingOnShutdown(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("POSIX fixed-service core handle fixture")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("requires non-root process identity")
+	}
+	spec, ok := managedUVArchiveSpecForCurrentHost()
+	if !ok {
+		t.Skip("host has no managed uv archive spec")
+	}
+
+	seedLegacyUV := func(t *testing.T, uvDir string, payload []byte) {
+		t.Helper()
+		if err := os.MkdirAll(uvDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(managedUVPath(uvDir), payload, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeManagedUVManifest(uvDir, spec); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(filepath.Join(uvDir, managedUVManifestFileName), 0o400); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("adopts_missing_shared_uv_and_survives_shutdown_reclaim", func(t *testing.T) {
+		root := t.TempDir()
+		coreDir := filepath.Join(root, "core")
+		envDir := filepath.Join(root, "environments")
+		depsDir := filepath.Join(root, "dependencies")
+		if err := os.MkdirAll(coreDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(coreDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		legacyUVDir := filepath.Join(coreDir, "engine-dependencies", "uv")
+		seedLegacyUV(t, legacyUVDir, []byte("legacy-uv-executable"))
+
+		mgr, err := NewManager(nil, ManagedRoots{
+			FixedService: true,
+			PrivateState: coreDir,
+			Environments: envDir,
+			Dependencies: depsDir,
+		}, nil)
+		if err != nil {
+			t.Fatalf("NewManager: %v", err)
+		}
+
+		sharedUVDir := filepath.Join(depsDir, "uv")
+		status, verified := verifiedManagedUVToolStatus(sharedUVDir, spec)
+		if !verified {
+			t.Fatalf("legacy flat uv tool was not adopted into %s", sharedUVDir)
+		}
+		if !sameManagedPath(status.ExecutablePath, managedUVPath(sharedUVDir)) {
+			t.Fatalf("adopted uv ExecutablePath = %q, want %q", status.ExecutablePath, managedUVPath(sharedUVDir))
+		}
+		if info, err := os.Lstat(managedUVPath(sharedUVDir)); err != nil || info.Mode().Perm() != 0o755 {
+			t.Fatalf("adopted uv executable mode = %v (err=%v), want 0755", info, err)
+		}
+		if info, err := os.Lstat(filepath.Join(sharedUVDir, managedUVManifestFileName)); err != nil || info.Mode().Perm() != 0o444 {
+			t.Fatalf("adopted uv manifest mode = %v (err=%v), want 0444", info, err)
+		}
+
+		if err := mgr.StopAll(context.Background()); err != nil {
+			t.Fatalf("StopAll: %v", err)
+		}
+		if _, err := os.Lstat(filepath.Join(coreDir, "engine-dependencies")); !os.IsNotExist(err) {
+			t.Fatalf("legacy core/engine-dependencies survived shutdown reclamation: %v", err)
+		}
+		if _, verified := verifiedManagedUVToolStatus(sharedUVDir, spec); !verified {
+			t.Fatalf("adopted shared uv tool failed verification after shutdown reclamation")
+		}
+	})
+
+	t.Run("replaces_incomplete_shared_uv_and_preserves_verified_shared_uv", func(t *testing.T) {
+		root := t.TempDir()
+		coreDir := filepath.Join(root, "core")
+		envDir := filepath.Join(root, "environments")
+		depsDir := filepath.Join(root, "dependencies")
+		if err := os.MkdirAll(coreDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(coreDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		// Seed an incomplete shared uv dir (missing manifest) alongside a valid legacy uv.
+		sharedUVDir := filepath.Join(depsDir, "uv")
+		if err := os.MkdirAll(sharedUVDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(managedUVPath(sharedUVDir), []byte("partial-uv"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		legacyUVDir := filepath.Join(coreDir, "engine-dependencies", "uv")
+		seedLegacyUV(t, legacyUVDir, []byte("legacy-complete-uv"))
+
+		mgr, err := NewManager(nil, ManagedRoots{
+			FixedService: true,
+			PrivateState: coreDir,
+			Environments: envDir,
+			Dependencies: depsDir,
+		}, nil)
+		if err != nil {
+			t.Fatalf("NewManager: %v", err)
+		}
+		if _, verified := verifiedManagedUVToolStatus(sharedUVDir, spec); !verified {
+			t.Fatal("incomplete shared uv directory was not replaced by verified legacy uv")
+		}
+		gotBytes, err := os.ReadFile(managedUVPath(sharedUVDir))
+		if err != nil || string(gotBytes) != "legacy-complete-uv" {
+			t.Fatalf("shared uv payload = %q (err=%v), want legacy-complete-uv", string(gotBytes), err)
+		}
+		if err := mgr.StopAll(context.Background()); err != nil {
+			t.Fatalf("StopAll: %v", err)
+		}
+
+		// Re-seed a different verified legacy uv while shared uv is already verified: shared must win.
+		seedLegacyUV(t, legacyUVDir, []byte("different-legacy-uv"))
+		mgr2, err := NewManager(nil, ManagedRoots{
+			FixedService: true,
+			PrivateState: coreDir,
+			Environments: envDir,
+			Dependencies: depsDir,
+		}, nil)
+		if err != nil {
+			t.Fatalf("second NewManager: %v", err)
+		}
+		defer func() { _ = mgr2.StopAll(context.Background()) }()
+		gotBytes2, err := os.ReadFile(managedUVPath(sharedUVDir))
+		if err != nil || string(gotBytes2) != "legacy-complete-uv" {
+			t.Fatalf("already-verified shared uv was overwritten: got %q (err=%v)", string(gotBytes2), err)
+		}
+	})
+}
+
+func TestFixedServiceRecoversInterruptedLegacyEngineMigrationBeforeReclaimingOnShutdown(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("POSIX fixed-service core handle fixture")
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("requires non-root process identity")
+	}
+	identity, err := AudioCppPackageForPlatform(currentGOOS() + "/" + currentGOARCH())
+	if err != nil {
+		t.Skipf("host has no supported audio.cpp package: %v", err)
+	}
+
+	root := t.TempDir()
+	coreDir := filepath.Join(root, "core")
+	envDir := filepath.Join(root, "environments")
+	depsDir := filepath.Join(root, "dependencies")
+	if err := os.MkdirAll(coreDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(coreDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate an interrupted D5 migration where the audio.cpp directory was
+	// already moved into shared <environments>/audio.cpp/<ver>, but Runtime
+	// crashed before writing the shared registry entry (legacy registry.json
+	// still exists, shared registry.json does not).
+	sharedAudioDir := filepath.Join(envDir, string(EngineAudioCPP), AudioCppPackageVersion)
+	if err := os.MkdirAll(sharedAudioDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range identity.AdmittedFiles {
+		mode := os.FileMode(0o600)
+		if name == identity.ExecutableName {
+			mode = 0o700
+		}
+		if err := os.WriteFile(filepath.Join(sharedAudioDir, name), []byte("audio-cpp-"+name), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fileHashes, err := audioCppFilesSHA256(sharedAudioDir, identity.AdmittedFiles)
+	if err != nil {
+		t.Fatalf("audioCppFilesSHA256: %v", err)
+	}
+	legacyBin := filepath.Join(coreDir, "engines", string(EngineAudioCPP), AudioCppPackageVersion, identity.ExecutableName)
+	legacyReg, err := NewRegistry(filepath.Join(coreDir, "engines"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := legacyReg.Put(&RegistryEntry{
+		Engine:             EngineAudioCPP,
+		Version:            AudioCppPackageVersion,
+		BinaryPath:         legacyBin,
+		SHA256:             identity.ArchiveSHA256,
+		BinarySHA256:       fileHashes[identity.ExecutableName],
+		AudioCppFileSHA256: fileHashes,
+		Platform:           identity.Platform,
+		AssetName:          identity.AssetName,
+		AcceleratorPlane:   identity.AcceleratorPlane,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Confirm source directory is genuinely absent before restart.
+	if _, statErr := os.Lstat(filepath.Dir(legacyBin)); !os.IsNotExist(statErr) {
+		t.Fatalf("expected legacy audio.cpp dir to already be moved: %v", statErr)
+	}
+
+	mgr, err := NewManager(nil, ManagedRoots{
+		FixedService: true,
+		PrivateState: coreDir,
+		Environments: envDir,
+		Dependencies: depsDir,
+	}, nil)
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+
+	adopted := mgr.registry.Get(EngineAudioCPP, AudioCppPackageVersion)
+	if adopted == nil {
+		t.Fatal("interrupted audio.cpp migration was not backfilled into shared registry at startup")
+	}
+	wantSharedBin := filepath.Join(sharedAudioDir, identity.ExecutableName)
+	if !sameManagedPath(adopted.BinaryPath, wantSharedBin) {
+		t.Fatalf("adopted audio.cpp BinaryPath = %q, want %q", adopted.BinaryPath, wantSharedBin)
+	}
+	if _, err := mgr.audioCppStatusFromRegistryEntry(adopted); err != nil {
+		t.Fatalf("backfilled audio.cpp entry failed readiness verification: %v", err)
+	}
+	if info, err := os.Lstat(wantSharedBin); err != nil || info.Mode().Perm() != 0o755 {
+		t.Fatalf("backfilled audio.cpp executable mode = %v (err=%v), want 0755", info, err)
+	}
+
+	// Shutdown reclamation deletes legacy core/engines while leaving shared audio.cpp registered and ready.
+	if err := mgr.StopAll(context.Background()); err != nil {
+		t.Fatalf("StopAll: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(coreDir, "engines")); !os.IsNotExist(err) {
+		t.Fatalf("legacy core/engines survived shutdown reclamation: %v", err)
+	}
+	reloadedReg, err := NewRegistry(envDir)
+	if err != nil {
+		t.Fatalf("reload shared registry: %v", err)
+	}
+	persisted := reloadedReg.Get(EngineAudioCPP, AudioCppPackageVersion)
+	if persisted == nil || !sameManagedPath(persisted.BinaryPath, wantSharedBin) {
+		t.Fatalf("shared registry lost audio.cpp after shutdown reclamation: %#v", persisted)
+	}
+	if _, err := mgr.audioCppStatusFromRegistryEntry(persisted); err != nil {
+		t.Fatalf("persisted audio.cpp entry failed verification after shutdown reclamation: %v", err)
+	}
+}
+
 func TestLlamaLoaderBundleVerificationDetectsMissingOrMutatedLibraryAndCachesWarmCalls(t *testing.T) {
 	version := DefaultLlamaConfig().Version
 	assetName, err := preferredLlamaAssetNameForCurrentHost(version)

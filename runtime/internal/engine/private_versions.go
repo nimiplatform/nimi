@@ -52,7 +52,11 @@ func (m *Manager) adoptLegacyPrivateEngines() (map[string]bool, error) {
 	// 2. Adopt legacy <dataRoot>/core/engine-dependencies relocatable families.
 	legacyDepsDir := filepath.Join(m.privateState, "engine-dependencies")
 	if info, err := os.Lstat(legacyDepsDir); err == nil && info.IsDir() && info.Mode()&(os.ModeSymlink|os.ModeIrregular) == 0 {
-		for _, family := range []string{"uv", "media-codec", "accelerator-dependencies"} {
+		if err := adoptLegacyUVDirectory(filepath.Join(legacyDepsDir, "uv"), filepath.Join(m.depsDir, "uv")); err != nil {
+			incomplete["engine-dependencies"] = true
+			errs = append(errs, err)
+		}
+		for _, family := range []string{"media-codec", "accelerator-dependencies"} {
 			if err := adoptLegacyChildDirectories(filepath.Join(legacyDepsDir, family), filepath.Join(m.depsDir, family)); err != nil {
 				incomplete["engine-dependencies"] = true
 				errs = append(errs, err)
@@ -110,9 +114,36 @@ func (m *Manager) adoptLegacyRegisteredEngines(legacyEnginesDir string) error {
 		if err != nil || !known {
 			continue
 		}
+		dstVersionDir := filepath.Dir(expectedDstBinary)
 		srcVersionDir := filepath.Join(legacyEnginesDir, string(entry.Engine), entry.Version)
 		srcInfo, statErr := os.Lstat(srcVersionDir)
 		if errors.Is(statErr, fs.ErrNotExist) {
+			// Recover interrupted migrations where the legacy directory was
+			// already moved into the shared root before m.registry.Put ran.
+			dstInfo, dstErr := os.Lstat(dstVersionDir)
+			if errors.Is(dstErr, fs.ErrNotExist) {
+				continue
+			}
+			if dstErr != nil {
+				errs = append(errs, dstErr)
+				continue
+			}
+			if !dstInfo.IsDir() || dstInfo.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+				continue
+			}
+			migrated := cloneRegistryEntry(entry)
+			if !verifyRegisteredEngineAtPath(migrated, expectedDstBinary) {
+				continue
+			}
+			populateAdoptedLlamaExecutionSHA(migrated)
+			if err := normalizeSharedTreePermissions(dstVersionDir); err != nil {
+				errs = append(errs, fmt.Errorf("normalize adopted engine %s/%s: %w", entry.Engine, entry.Version, err))
+				continue
+			}
+			migrated.BinaryPath = expectedDstBinary
+			if err := m.registry.Put(migrated); err != nil {
+				errs = append(errs, fmt.Errorf("register adopted engine %s/%s: %w", entry.Engine, entry.Version, err))
+			}
 			continue
 		}
 		if statErr != nil {
@@ -130,14 +161,8 @@ func (m *Manager) adoptLegacyRegisteredEngines(legacyEnginesDir string) error {
 		if !verifyRegisteredEngineAtPath(migrated, srcBinary) {
 			continue
 		}
-		if migrated.Engine == EngineLlama {
-			if asset, assetErr := llamaReleaseAssetByName(migrated.Version, migrated.AssetName); assetErr == nil &&
-				strings.EqualFold(migrated.SHA256, asset.BinarySHA256) && asset.ExecutionSHA256 != "" {
-				migrated.ExecutionSHA256 = asset.ExecutionSHA256
-			}
-		}
+		populateAdoptedLlamaExecutionSHA(migrated)
 
-		dstVersionDir := filepath.Dir(expectedDstBinary)
 		if _, dstErr := os.Lstat(dstVersionDir); errors.Is(dstErr, fs.ErrNotExist) {
 			if err := publishLegacyDirectoryToShared(srcVersionDir, dstVersionDir); err != nil {
 				errs = append(errs, fmt.Errorf("adopt legacy engine %s/%s: %w", entry.Engine, entry.Version, err))
@@ -165,24 +190,111 @@ func (m *Manager) adoptLegacyRegisteredEngines(legacyEnginesDir string) error {
 	return errors.Join(errs...)
 }
 
+func populateAdoptedLlamaExecutionSHA(migrated *RegistryEntry) {
+	if migrated == nil || migrated.Engine != EngineLlama {
+		return
+	}
+	if asset, assetErr := llamaReleaseAssetByName(migrated.Version, migrated.AssetName); assetErr == nil &&
+		strings.EqualFold(migrated.SHA256, asset.BinarySHA256) && asset.ExecutionSHA256 != "" {
+		migrated.ExecutionSHA256 = asset.ExecutionSHA256
+	}
+}
+
+func adoptLegacyUVDirectory(srcUVDir, dstUVDir string) error {
+	srcInfo, err := os.Lstat(srcUVDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !srcInfo.IsDir() || srcInfo.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+		return nil
+	}
+	if spec, hasSpec := managedUVArchiveSpecForCurrentHost(); hasSpec {
+		if _, ok := verifiedManagedUVToolStatus(dstUVDir, spec); ok {
+			return nil
+		}
+		if _, ok := verifiedManagedUVToolStatus(srcUVDir, spec); !ok {
+			return nil
+		}
+		if _, dstErr := os.Lstat(dstUVDir); errors.Is(dstErr, fs.ErrNotExist) {
+			if err := publishLegacyDirectoryToShared(srcUVDir, dstUVDir); err != nil {
+				return fmt.Errorf("adopt legacy uv tool: %w", err)
+			}
+			return nil
+		} else if dstErr != nil {
+			return dstErr
+		}
+		if err := installManagedBinaryPayload(dstUVDir, srcUVDir); err != nil {
+			return fmt.Errorf("replace incomplete shared uv tool: %w", err)
+		}
+		if err := normalizeSharedTreePermissions(dstUVDir); err != nil {
+			return fmt.Errorf("normalize replaced shared uv tool: %w", err)
+		}
+		return nil
+	}
+	if _, dstErr := os.Lstat(dstUVDir); dstErr == nil {
+		return nil
+	} else if !errors.Is(dstErr, fs.ErrNotExist) {
+		return dstErr
+	}
+	if err := publishLegacyDirectoryToShared(srcUVDir, dstUVDir); err != nil {
+		return fmt.Errorf("adopt legacy uv tool: %w", err)
+	}
+	return nil
+}
+
 func verifyRegisteredEngineAtPath(entry *RegistryEntry, binaryPath string) bool {
 	if entry == nil || strings.TrimSpace(binaryPath) == "" {
 		return false
 	}
-	if entry.Engine == EngineLlama {
+	candidate := cloneRegistryEntry(entry)
+	candidate.BinaryPath = binaryPath
+	switch entry.Engine {
+	case EngineLlama:
 		preferredAsset, err := preferredLlamaAssetNameForCurrentHost(entry.Version)
 		if err != nil {
 			return false
 		}
-		candidate := cloneRegistryEntry(entry)
-		candidate.BinaryPath = binaryPath
 		return verifyLlamaRegistryEntryWithCache(nil, candidate, preferredAsset) == nil
+	case EngineAudioCPP:
+		if len(entry.AudioCppFileSHA256) > 0 {
+			identity, err := AudioCppPackageForPlatform(currentGOOS() + "/" + currentGOARCH())
+			if err != nil {
+				return false
+			}
+			_, err = verifyAudioCppRecordedFiles(candidate, identity)
+			return err == nil
+		}
+	case EngineONNXRuntime:
+		if len(entry.PackageFileSHA256) > 0 {
+			identity, err := ONNXRuntimePackageForPlatform(currentGOOS() + "/" + currentGOARCH())
+			if err != nil {
+				return false
+			}
+			_, err = verifyONNXRuntimeRecordedFiles(candidate, identity)
+			return err == nil
+		}
+	case EngineSherpaONNX:
+		if len(entry.SherpaFileSHA256) > 0 {
+			identity, err := SherpaPackageForPlatform(currentGOOS() + "/" + currentGOARCH())
+			if err != nil {
+				return false
+			}
+			_, _, err = verifySherpaONNXRecordedFiles(candidate, identity, true)
+			return err == nil
+		}
 	}
 	info, err := os.Lstat(binaryPath)
 	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
 		return false
 	}
-	if digest := strings.TrimSpace(entry.SHA256); digest != "" {
+	digest := strings.TrimSpace(entry.BinarySHA256)
+	if digest == "" {
+		digest = strings.TrimSpace(entry.SHA256)
+	}
+	if digest != "" {
 		actual, hashErr := sha256File(binaryPath)
 		if hashErr != nil || !strings.EqualFold(actual, digest) {
 			return false
