@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { StreamEventType } from '@nimiplatform/sdk/runtime/wire-types';
 import type {
   NimiGenerateTextResult,
   NimiRunEvent,
@@ -29,11 +30,11 @@ const FINISH_REASON = {
 } as const;
 
 const STREAM_EVENT = {
-  STARTED: 1,
-  DELTA: 2,
-  USAGE: 5,
-  COMPLETED: 6,
-  FAILED: 7,
+  STARTED: StreamEventType.STREAM_EVENT_STARTED,
+  DELTA: StreamEventType.STREAM_EVENT_DELTA,
+  USAGE: StreamEventType.STREAM_EVENT_USAGE,
+  COMPLETED: StreamEventType.STREAM_EVENT_COMPLETED,
+  FAILED: StreamEventType.STREAM_EVENT_FAILED,
 } as const;
 
 export type RuntimeAiTestRuntimeOptions = {

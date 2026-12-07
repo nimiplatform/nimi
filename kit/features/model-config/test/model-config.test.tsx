@@ -1968,7 +1968,7 @@ describe('Model Config capability sections', () => {
               capabilityContract: 'text.generate',
               target: { provider: 'openai', modelId: 'gpt-5.4', wireDialect: 'openai.responses', targetSource: 'catalog' },
               verificationState: 'verified',
-              capabilityProfile: { wireDialect: 'openai.responses', inputRoles: [], silentIgnoreFields: [], hints: {} },
+              capabilityProfile: { wireDialect: 'openai.responses', inputRoles: [], silentIgnoreFields: [] },
               supportedFeatures: [],
               state: 'ready',
               reasons: [],

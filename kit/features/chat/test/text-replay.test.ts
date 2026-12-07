@@ -51,7 +51,6 @@ it('a common Host transcript preserves ordered tools and results without re-exec
     wireDialect: 'openai.responses',
     inputRoles: [],
     silentIgnoreFields: [],
-    hints: {},
     detail: {
       oneofKind: 'text' as const,
       text: {
@@ -77,7 +76,6 @@ it('reads replay, reasoning, toolUse, and structuredOutput from capabilityProfil
       wireDialect: 'openai.responses',
       inputRoles: [],
       silentIgnoreFields: [],
-      hints: {},
       detail: {
         oneofKind: 'text',
         text: {
@@ -122,7 +120,6 @@ it('unsupported historical media requires an explicit action and preserves its s
     wireDialect: 'openai.responses',
     inputRoles: [],
     silentIgnoreFields: [],
-    hints: {},
     detail: {
       oneofKind: 'text' as const,
       text: {
