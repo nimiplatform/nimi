@@ -14,6 +14,7 @@ export const BASELINE_RECORD_PATH = 'runtime/proto/runtime-v1.baseline.json';
 export const BASELINE_IMAGE_PATH = 'runtime/proto/runtime-v1.baseline.binpb';
 export const BASELINE_RECORD_SCHEMA = 'nimi.proto-wire-baseline/v1';
 export const BASELINE_IMAGE_FORMAT = 'file-descriptor-set-without-source-info';
+export const PRE_V1_FREEZE_SOURCE_KIND = 'pre-v1-freeze';
 
 // Buf images carry release-specific metadata; a descriptor set without source
 // info is identical across Buf releases, so provenance can compare bytes.
@@ -21,6 +22,7 @@ const IMAGE_BUILD_FLAGS = ['--as-file-descriptor-set', '--exclude-source-info'];
 // Families whose published artifacts carry the Runtime wire: SDK generated
 // protobuf, Kit native carriers and the Rust shell crates packaging the proto.
 export const WIRE_SOURCE_TAG = /^(?:sdk|kit|nimi-shell-protected-local|nimi-shell-tauri)\/v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u;
+export const PRE_V1_FREEZE_TAG = /^proto\/v1-freeze(?:-[0-9a-f]{7,12})?$/u;
 const COMMIT = /^[0-9a-f]{40}$/u;
 const SHA256 = /^[0-9a-f]{64}$/u;
 export const PUBLISHED_ARTIFACT = /^(?:npm|crates):(?:@[a-z0-9-]+\/)?[a-z0-9-]+@(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/u;
@@ -65,6 +67,28 @@ export function findingKey(finding) {
   return JSON.stringify([finding.rule, finding.path.replaceAll('\\', '/'), finding.message]);
 }
 
+export function isPreV1FreezeSource(source) {
+  return Boolean(source && typeof source === 'object' && !Array.isArray(source) && source.kind === PRE_V1_FREEZE_SOURCE_KIND);
+}
+
+export function baselineSourceTag(record) {
+  return record.source.tag;
+}
+
+export function baselineSourceTags(record) {
+  if (isPreV1FreezeSource(record.source)) {
+    return [record.source.tag, record.source.previousTag];
+  }
+  return [record.source.tag];
+}
+
+export function describeBaselineSource(record) {
+  if (isPreV1FreezeSource(record.source)) {
+    return `the pre-v1 freeze baseline at ${record.source.tag} (${record.source.commit.slice(0, 12)}, replacing ${record.source.previousTag} @ ${record.source.previousCommit.slice(0, 12)})`;
+  }
+  return `the wire published at ${record.source.tag} (${record.source.commit.slice(0, 12)})`;
+}
+
 // Structural validation only; provenance and migration notes are checked
 // against the repository separately.
 export function validateBaselineRecord(record) {
@@ -76,13 +100,22 @@ export function validateBaselineRecord(record) {
   if (record.image.format !== BASELINE_IMAGE_FORMAT) fail(`image.format must be ${BASELINE_IMAGE_FORMAT}`);
   matching(record.image.sha256, SHA256, 'image.sha256');
 
-  exactKeys(record.source, ['tag', 'commit', 'publishedArtifacts'], 'source');
-  matching(record.source.tag, WIRE_SOURCE_TAG, 'source.tag');
-  matching(record.source.commit, COMMIT, 'source.commit');
-  if (!Array.isArray(record.source.publishedArtifacts) || record.source.publishedArtifacts.length === 0) {
-    fail('source.publishedArtifacts must name the published artifacts that carry this wire');
+  if (isPreV1FreezeSource(record.source)) {
+    exactKeys(record.source, ['kind', 'tag', 'commit', 'previousTag', 'previousCommit', 'reason'], 'source');
+    matching(record.source.tag, PRE_V1_FREEZE_TAG, 'source.tag');
+    matching(record.source.commit, COMMIT, 'source.commit');
+    matching(record.source.previousTag, WIRE_SOURCE_TAG, 'source.previousTag');
+    matching(record.source.previousCommit, COMMIT, 'source.previousCommit');
+    text(record.source.reason, 'source.reason');
+  } else {
+    exactKeys(record.source, ['tag', 'commit', 'publishedArtifacts'], 'source');
+    matching(record.source.tag, WIRE_SOURCE_TAG, 'source.tag');
+    matching(record.source.commit, COMMIT, 'source.commit');
+    if (!Array.isArray(record.source.publishedArtifacts) || record.source.publishedArtifacts.length === 0) {
+      fail('source.publishedArtifacts must name the published artifacts that carry this wire');
+    }
+    record.source.publishedArtifacts.forEach((item, index) => matching(item, PUBLISHED_ARTIFACT, `source.publishedArtifacts[${index}]`));
   }
-  record.source.publishedArtifacts.forEach((item, index) => matching(item, PUBLISHED_ARTIFACT, `source.publishedArtifacts[${index}]`));
 
   exactKeys(record.refresh, ['previous', 'breakingFromPrevious', 'adjudication'], 'refresh');
   exactKeys(record.refresh.previous, ['source', 'imageSha256'], 'refresh.previous');
@@ -220,7 +253,7 @@ export function breakingFindings({ buf, protoDir, againstImage }) {
     }
     return {
       rule: text(annotation.type, 'buf finding type'),
-      path: text(annotation.path, 'buf finding path'),
+      path: text(annotation.path, 'buf finding path').replaceAll('\\', '/'),
       message: text(annotation.message, 'buf finding message'),
       line: Number(annotation.start_line) || 0,
     };
@@ -285,12 +318,56 @@ export function resolveTagCommit(repoRoot, tag) {
   return commit;
 }
 
-// The committed image must be exactly the wire of the recorded published tag.
+// The committed image must match its recorded digest and provenance chain:
+// - published tag records rebuild byte-for-byte from the recorded tag commit;
+// - pre-v1 freeze records rebuild byte-for-byte from the immutable freeze tag
+//   commit, anchor the replaced baseline digest to the recorded previous
+//   published tag commit, and verify breakingFromPrevious against it.
 export function verifyBaselineProvenance({ repoRoot, record, buf, imagePath = path.join(repoRoot, record.image.path) }) {
   const imageBytes = fs.readFileSync(imagePath);
   if (sha256(imageBytes) !== record.image.sha256) {
     fail(`${record.image.path} does not match the sha256 recorded in ${BASELINE_RECORD_PATH}; `
-      + 'change the baseline only through pnpm proto:baseline:refresh');
+      + 'rebuild the baseline image and update its record together');
+  }
+  if (isPreV1FreezeSource(record.source)) {
+    const freezeTagCommit = resolveTagCommit(repoRoot, record.source.tag);
+    if (freezeTagCommit !== record.source.commit) {
+      fail(`${record.source.tag} resolves to ${freezeTagCommit}, not the recorded freeze commit ${record.source.commit}`);
+    }
+    const previousTagCommit = resolveTagCommit(repoRoot, record.source.previousTag);
+    if (previousTagCommit !== record.source.previousCommit) {
+      fail(`${record.source.previousTag} resolves to ${previousTagCommit}, not the recorded previous published commit ${record.source.previousCommit}`);
+    }
+    const rebuiltFreeze = buildWireImageFromCommit({ repoRoot, buf, commit: record.source.commit });
+    if (!rebuiltFreeze.equals(imageBytes)) {
+      fail(`${record.image.path} is not the wire frozen at ${record.source.tag} (${record.source.commit}); rebuild it from that commit`);
+    }
+    withTempDir('nimi-proto-freeze-', (dir) => {
+      const prevDir = path.join(dir, 'prev');
+      const freezeDir = path.join(dir, 'freeze');
+      fs.mkdirSync(prevDir, { recursive: true });
+      fs.mkdirSync(freezeDir, { recursive: true });
+      const prevImagePath = path.join(dir, 'previous.binpb');
+      const rebuiltPrevious = buildWireImage({
+        buf,
+        protoDir: extractProtoAtCommit(repoRoot, record.source.previousCommit, prevDir),
+        outputPath: prevImagePath,
+      });
+      if (sha256(rebuiltPrevious) !== record.refresh.previous.imageSha256) {
+        fail(`refresh.previous.imageSha256 does not match the wire published at ${record.source.previousTag}`);
+      }
+      const actualBreaking = breakingFindings({
+        buf,
+        protoDir: extractProtoAtCommit(repoRoot, record.source.commit, freezeDir),
+        againstImage: prevImagePath,
+      });
+      const diff = classifyFindings(actualBreaking, record.refresh.breakingFromPrevious);
+      if (diff.undeclared.length > 0 || diff.stale.length > 0) {
+        fail(`refresh.breakingFromPrevious (${record.refresh.breakingFromPrevious.length} recorded) does not match `
+          + `the ${actualBreaking.length} breaking difference(s) between ${record.source.previousTag} and ${record.source.tag}`);
+      }
+    });
+    return imageBytes;
   }
   const tagCommit = resolveTagCommit(repoRoot, record.source.tag);
   if (tagCommit !== record.source.commit) {

@@ -5,8 +5,11 @@ import { fileURLToPath } from 'node:url';
 
 import {
   BASELINE_RECORD_PATH,
+  baselineSourceTag,
+  baselineSourceTags,
   breakingFindings,
   classifyFindings,
+  describeBaselineSource,
   formatFinding,
   readBaselineRecord,
   recordMigrations,
@@ -23,7 +26,11 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 function main(argv) {
   const record = readBaselineRecord(repoRoot);
   if (argv.length === 1 && argv[0] === '--source-tag') {
-    process.stdout.write(`${record.source.tag}\n`);
+    process.stdout.write(`${baselineSourceTag(record)}\n`);
+    return 0;
+  }
+  if (argv.length === 1 && argv[0] === '--source-tags') {
+    process.stdout.write(`${baselineSourceTags(record).join('\n')}\n`);
     return 0;
   }
   if (argv.length > 0) throw new Error(`unknown arguments: ${argv.join(' ')}`);
@@ -37,7 +44,7 @@ function main(argv) {
     againstImage: path.join(repoRoot, record.image.path),
   });
   const { declared, undeclared, stale } = classifyFindings(findings, record.declaredBreaking);
-  const source = `the wire published at ${record.source.tag} (${record.source.commit.slice(0, 12)})`;
+  const source = describeBaselineSource(record);
 
   if (undeclared.length > 0) {
     process.stderr.write(`[proto:breaking] failed: ${undeclared.length} undeclared breaking change(s) against ${source}:\n`);
