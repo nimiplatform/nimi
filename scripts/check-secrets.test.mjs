@@ -69,24 +69,24 @@ test('generated Platform AI profile projection is excluded while sources remain 
 
 test('generated Runtime provider catalogs are excluded while catalog sources remain scanned', () => {
   assert.equal(
-    secretScanExclusion('runtime/catalog/providers/local.yaml')?.label,
+    secretScanExclusion('runtime/catalog/local/offers.yaml')?.label,
     'Runtime provider catalog projection',
   );
 
   const { scanned, excluded } = filterSecretScanFiles([
-    'runtime/catalog/source/providers/local/50-models-embedding-and-asr.yaml',
-    'runtime/catalog/source/providers/openai_chatgpt_plan.source.yaml',
-    'runtime/catalog/providers/local.yaml',
-    'runtime/catalog/providers/openai_chatgpt_plan.yaml',
+    'runtime/catalog/source/local/50-models-embedding-and-asr.yaml',
+    'runtime/catalog/source/cloud/openai_chatgpt_plan.yaml',
+    'runtime/catalog/local/offers.yaml',
+    'runtime/catalog/cloud/openai_chatgpt_plan.yaml',
   ]);
 
   assert.deepEqual(scanned, [
-    'runtime/catalog/source/providers/local/50-models-embedding-and-asr.yaml',
-    'runtime/catalog/source/providers/openai_chatgpt_plan.source.yaml',
+    'runtime/catalog/source/local/50-models-embedding-and-asr.yaml',
+    'runtime/catalog/source/cloud/openai_chatgpt_plan.yaml',
   ]);
   assert.deepEqual(excluded.map((entry) => entry.file), [
-    'runtime/catalog/providers/local.yaml',
-    'runtime/catalog/providers/openai_chatgpt_plan.yaml',
+    'runtime/catalog/local/offers.yaml',
+    'runtime/catalog/cloud/openai_chatgpt_plan.yaml',
   ]);
 });
 

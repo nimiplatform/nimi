@@ -118,6 +118,19 @@ export function scanBuffer({
   const normalizedPath = normalizeRepoPath(relativePath);
   const allowlistHits = new Set();
   const violations = [];
+  const nulOffset = buffer.indexOf(0);
+  if (nulOffset !== -1) {
+    const location = locateByteOffset(buffer, nulOffset);
+    violations.push({
+      relativePath: normalizedPath,
+      line: location.line,
+      col: location.col,
+      ruleId: 'nul_byte',
+      value: '\u0000',
+      message: 'Raw NUL (0x00) byte detected in text file.',
+      snippet: '',
+    });
+  }
   let text;
 
   try {
@@ -133,6 +146,10 @@ export function scanBuffer({
       snippet: '',
     });
     return { violations, allowlistHits, bytes: buffer.length };
+  }
+
+  if (nulOffset !== -1) {
+    violations[0].snippet = getLine(text, violations[0].line).replaceAll('\0', '\\u0000').trim().slice(0, 240);
   }
 
   for (const rule of SUSPICIOUS_PATTERNS) {
@@ -317,6 +334,20 @@ function listGitFiles(cwd, stagedOnly) {
     throw new Error(`git ${args.join(' ')} failed${stderr ? `: ${stderr}` : ''}`);
   }
   return result.stdout.toString('utf8').split('\0').filter(Boolean);
+}
+
+function locateByteOffset(buffer, offset) {
+  let line = 1;
+  let col = 1;
+  for (let i = 0; i < offset; i += 1) {
+    if (buffer[i] === 10) {
+      line += 1;
+      col = 1;
+    } else {
+      col += 1;
+    }
+  }
+  return { line, col };
 }
 
 function locate(text, index) {

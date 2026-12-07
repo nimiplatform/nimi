@@ -32,7 +32,7 @@ test('Web promotion binds security to the artifact source and skips superseded a
   assert.equal(canPromoteWebBuild(build), true);
   assert.throws(() => canPromoteWebBuild({ ...build, securitySha: desktop }), /same commit/u);
   assert.throws(() => canPromoteWebBuild({ ...build, securitySha: '' }), /same commit/u);
-  commit('runtime/catalog/providers/xai.yaml');
+  commit('runtime/catalog/cloud/xai.yaml');
   assert.equal(canPromoteWebBuild(build), false);
   assert.equal(canPromoteWebBuild({ ...build, event: 'workflow_dispatch' }), true);
   git('-C', runner, 'remote', 'set-url', 'origin', path.join(root, 'unavailable'));

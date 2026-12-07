@@ -211,7 +211,7 @@ jobs:
             echo '### Signed macOS candidate'
             echo "Source: ${SOURCE_SHA}"
             echo "Realm: ${NIMI_MACOS_RELEASE_REALM_URL}"
-            echo 'Built on macos-15 arm64 using the same production entry as local builds.'
+            echo 'Built on macos-26 arm64 using the same production entry as local builds.'
             echo 'Signing, notarization, staple and native artifact checks passed.'
             echo 'Real download/first-open, installation/use and public OS support acceptance remain separate.'
             echo 'This workflow creates a candidate artifact; it does not publish a GitHub Release or change release tags.'

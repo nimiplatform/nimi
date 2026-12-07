@@ -211,8 +211,10 @@ jobs:
       - name: Check Kit contracts
         if: needs.changes.outputs.kit_changed == 'true'
         run: pnpm check:nimi-kit
+      - name: Check UI contrast matrix
+        if: needs.changes.outputs.kit_changed == 'true' || needs.changes.outputs.scripts_changed == 'true'
+        run: pnpm check:ui-contrast-matrix
       - name: Check text-only repository gates
-        if: needs.changes.outputs.scripts_changed == 'true' && needs.changes.outputs.workspace_changed != 'true'
         run: pnpm check:text-encoding
       - name: Check license file map
         run: pnpm check:license-file-map
@@ -331,7 +333,7 @@ jobs:
         if: needs.changes.outputs.windows_runtime_changed == 'true'
         working-directory: runtime
         run: |
-          go test -count=1 -timeout=15m ./cmd/nimi ./cmd/nimi-source-supervisor ./internal/appstorage ./internal/daemon ./internal/daemonctl ./internal/engine ./internal/entrypoint ./internal/grpcserver ./internal/nimiappinstall ./internal/nimiappnative ./internal/nimiapppackage ./internal/productrelease ./internal/protectedlocal ./internal/services/app ./internal/services/localservice ./internal/videomedia ./tools/local-model-recovery ./tools/repair-local-agent-chat ./tools/windows-product-updater
+          go test -count=1 -timeout=15m ./cmd/nimi ./cmd/nimi-source-supervisor ./internal/appstorage ./internal/daemon ./internal/daemonctl ./internal/engine ./internal/entrypoint ./internal/grpcserver ./internal/nimiappinstall ./internal/nimiappnative ./internal/nimiapppackage ./internal/productrelease ./internal/protectedlocal ./internal/services/app ./internal/services/localservice ./internal/videomedia ./tools/windows-product-updater
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go test -count=1 -timeout=10m -tags=nimi_windows_source_local_development ./internal/protectedlocal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -378,6 +380,8 @@ jobs:
     timeout-minutes: 45
     env:
       CARGO_BUILD_JOBS: '2'
+      # Match the macos-15 CI runner SDK; production release builds target macOS 26 (26.0).
+      MACOSX_DEPLOYMENT_TARGET: '15.0'
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -543,6 +547,9 @@ jobs:
       - name: gate.runtime.catalog-drift
         run: pnpm check:runtime-catalog-drift
 
+      - name: gate.runtime.provider-activation-alignment
+        run: pnpm check:runtime-provider-activation-alignment
+
       - name: gate.runtime.managed-image-backend-package-drift
         run: pnpm check:managed-image-backend-package-drift
 
@@ -605,8 +612,10 @@ jobs:
       - name: Fetch the published wire baseline source
         run: |
           set -euo pipefail
-          source_tag="$(node scripts/proto-breaking.mjs --source-tag)"
-          git fetch --no-tags --depth=1 origin "+refs/tags/${source_tag}:refs/tags/${source_tag}"
+          while IFS= read -r source_tag; do
+            [ -n "${source_tag}" ] || continue
+            git fetch --no-tags --depth=1 origin "+refs/tags/${source_tag}:refs/tags/${source_tag}"
+          done < <(node scripts/proto-breaking.mjs --source-tags)
 
       - name: Proto breaking-change gate tests
         env:

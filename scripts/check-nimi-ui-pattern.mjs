@@ -23,24 +23,13 @@ const themesTable = readYaml('config/platform-nimi-ui-themes.yaml');
 const compositionsTable = readYaml('config/platform-nimi-ui-compositions.yaml');
 const primitivesTable = readYaml('config/platform-nimi-ui-primitives.yaml');
 
-function discoverAppKitTables(fileName) {
-  const rels = [];
-  const migratedConfigsByFileName = {
-    'nimi-kit-compositions.yaml': [
-      'config/desktop-shell-ui-kit-compositions.yaml',
-      'config/avatar-nimi-kit-compositions.yaml',
-    ],
-    'nimi-kit-adoption.yaml': ['config/avatar-nimi-kit-adoption.yaml'],
-  };
-  rels.push(...(migratedConfigsByFileName[fileName] ?? []));
-  const nimiSpecRoot = path.join(repoRoot, '.nimi', 'spec');
-  if (fs.existsSync(nimiSpecRoot)) {
-    rels.push(...fs
-      .readdirSync(nimiSpecRoot, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && !['platform', '_meta'].includes(entry.name))
-      .map((entry) => path.join('.nimi', 'spec', entry.name, 'kernel', 'tables', fileName)));
-  }
-  return rels
+const APP_COMPOSITION_TABLE_PATHS = [
+  'config/desktop-shell-ui-kit-compositions.yaml',
+  'config/avatar-nimi-kit-compositions.yaml',
+];
+
+function loadAppCompositionTables() {
+  return APP_COMPOSITION_TABLE_PATHS
     .filter((rel) => fs.existsSync(path.join(repoRoot, rel)))
     .map((rel) => ({ rel, doc: readYaml(rel) }));
 }
@@ -64,11 +53,7 @@ for (const [rel, doc, key] of [
   }
 }
 
-const appThemeTables = discoverAppKitTables('nimi-kit-themes.yaml');
-const themeRows = [
-  ...(Array.isArray(themesTable?.packs) ? themesTable.packs : []),
-  ...appThemeTables.flatMap(({ doc }) => (Array.isArray(doc?.packs) ? doc.packs : [])),
-];
+const themeRows = Array.isArray(themesTable?.packs) ? themesTable.packs : [];
 const themeCoverage = new Map();
 const themeKinds = new Map();
 for (const row of themeRows) {
@@ -174,7 +159,7 @@ for (const selector of generatedSelectors) {
   }
 }
 
-const appCompositionTables = discoverAppKitTables('nimi-kit-compositions.yaml');
+const appCompositionTables = loadAppCompositionTables();
 const compositionRows = [
   ...(Array.isArray(compositionsTable?.components) ? compositionsTable.components : []),
   ...appCompositionTables.flatMap(({ doc }) => (Array.isArray(doc?.components) ? doc.components : [])),

@@ -261,5 +261,5 @@ jobs:
         run: |
           set -euo pipefail
           test -n "${GH_TOKEN}"
-          printf '%s\n' 'Nimi public Beta. This release contains the admitted macOS arm64 PKG and Windows x86_64 unsigned installer with authenticated product metadata. See the compatibility and recovery material before installing.' > "${RUNNER_TEMP}/nimi-release-notes.txt"
+          printf '%s\n' 'Nimi public Beta. This release contains the admitted macOS arm64 PKG (macOS 26 and macOS 27 on Apple Silicon) and Windows x86_64 unsigned installer with authenticated product metadata. See the compatibility and recovery material before installing.' > "${RUNNER_TEMP}/nimi-release-notes.txt"
           node scripts/release/publish-product-release.mjs --directory .nimi/local/product-release/ready --source "${SOURCE_SHA}" --notes "${RUNNER_TEMP}/nimi-release-notes.txt"

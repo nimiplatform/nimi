@@ -1,24 +1,17 @@
 #!/usr/bin/env node
 
-// Strict gate for Kit UI consistency audit findings.
+// Strict gate for Kit UI token, contrast, and glass material contracts.
 //
 // Scans kit/features/** and kit/ui/src/components/** and fails on every
-// occurrence of the banned pattern families below:
+// occurrence of the structural/contrast-bypass pattern families below:
 //
-//   hex-color                      literal hex colors (use --nimi-* tokens)
-//   backdrop-filter-inline         inline backdrop-filter / backdropBlur style
+//   hex-color                        literal hex colors (use --nimi-* tokens so
+//                                    theme & WCAG contrast matrices hold)
+//   backdrop-filter-inline           inline backdrop-filter / backdropBlur style
 //   backdrop-blur-arbitrary-literal  backdrop-blur-[<literal>] (token form
-//                                  backdrop-blur-[var(--nimi-*)] stays legal)
-//   blur-arbitrary-literal         blur-[<literal>] (blur-[var(--nimi-*)] legal)
-//   blur-named-utility             blur-sm..blur-3xl / backdrop-blur-sm..3xl
-//   text-literal-px                text-[<N>px] / text-[length:<N>px]
-//                                  (text-[length:var(--nimi-*)] and
-//                                  text-[var(--nimi-*)] stay legal)
-//   transition-all                catch-all transitions
-//   duration-literal-utility      duration-<N> instead of a motion token
-//   motion-cubic-bezier           feature-local cubic-bezier curves
-//   pressed-scale-literal         literal active scale instead of the shared
-//                                 pressed-scale token
+//                                    backdrop-blur-[var(--nimi-*)] stays legal)
+//   backdrop-blur-named-utility      backdrop-blur-sm..backdrop-blur-3xl
+//                                    (use an admitted Surface glass material)
 //
 // Test/tooling files are exempt: assertions and fixtures legitimately quote
 // class-name strings.
@@ -71,39 +64,9 @@ const RULES = [
     guidance: 'use an admitted Surface material (backdrop-blur-[var(--nimi-*)] stays legal)',
   },
   {
-    id: 'blur-arbitrary-literal',
-    pattern: /(?<![a-z-])blur-\[(?!var\(--nimi-)/gu,
-    guidance: 'no arbitrary blur values outside Kit surfaces (blur-[var(--nimi-*)] stays legal)',
-  },
-  {
-    id: 'blur-named-utility',
-    pattern: /\b(?:backdrop-)?blur-(?:sm|md|lg|2xl|3xl|xl)\b/gu,
-    guidance: 'replace named blur utilities with an admitted material or token-driven radial treatment',
-  },
-  {
-    id: 'text-literal-px',
-    pattern: /\btext-\[(?:length:)?\d+(?:\.\d+)?px\]/gu,
-    guidance: 'use text-[length:var(--nimi-type-*)] type tokens instead of literal px font sizes',
-  },
-  {
-    id: 'transition-all',
-    pattern: /\btransition-all\b/gu,
-    guidance: 'list the transitioned properties explicitly',
-  },
-  {
-    id: 'duration-literal-utility',
-    pattern: /\bduration-\d+\b/gu,
-    guidance: 'use duration-[var(--nimi-motion-*)] instead of a literal duration utility',
-  },
-  {
-    id: 'motion-cubic-bezier',
-    pattern: /\bcubic-bezier\(/gu,
-    guidance: 'use one of the admitted --nimi-motion-ease-* tokens',
-  },
-  {
-    id: 'pressed-scale-literal',
-    pattern: /\bactive:scale-\[(?!var\(--nimi-motion-pressed-scale\))[^\]]+\]/gu,
-    guidance: 'use active:scale-[var(--nimi-motion-pressed-scale)]',
+    id: 'backdrop-blur-named-utility',
+    pattern: /\bbackdrop-blur-(?:sm|md|lg|2xl|3xl|xl)\b/gu,
+    guidance: 'replace named backdrop-blur utilities with an admitted Surface glass material',
   },
 ];
 

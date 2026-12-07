@@ -230,13 +230,14 @@ jobs:
     name: Kit macOS native validate and dry-run
     needs: validate
     if: github.event_name != 'pull_request' || needs.validate.outputs.macos_package_changed == 'true'
-    runs-on: macos-15
+    runs-on: macos-26
     permissions:
       contents: read
       id-token: none
     env:
       NIMI_MACOS_TEAM_ID: RMZJPQQR3X
       CARGO_BUILD_JOBS: '2'
+      MACOSX_DEPLOYMENT_TARGET: '26.0'
     outputs:
       artifact_name: ${{ steps.release.outputs.artifact_name }}
     steps:

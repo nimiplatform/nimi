@@ -126,7 +126,7 @@ test('Web generator inputs, shared TypeScript config and lockfile reach their co
   const componentDocs = selectCiScope(['kit/CHANGELOG.md', 'sdks/typescript/CHANGELOG.md']);
   assert.equal(componentDocs.docs_changed, true);
   assert.equal(componentDocs.web_changed, false);
-  const catalog = selectCiScope(['runtime/catalog/providers/xai.yaml']);
+  const catalog = selectCiScope(['runtime/catalog/cloud/xai.yaml']);
   assert.equal(catalog.web_changed, true);
   assert.ok(catalog.workspace_filters.includes('./apps/web'));
   assert.equal(catalog.runtime_changed, true);
@@ -178,7 +178,7 @@ test('known check-only and methodology changes do not rebuild product workspaces
 test('Windows Runtime and App Tools changes select the native Windows lane', () => {
   for (const file of [
     'runtime/internal/protectedlocal/windows_pipe.go',
-    'runtime/tools/repair-local-agent-chat/repair.go',
+    'runtime/tools/prepare-source-partitions/main.go',
     'scripts/install-windows-runtime-service.ps1',
     'scripts/accept-runtime-fixed-service.mjs',
     'scripts/lib/windows-powershell.mjs',

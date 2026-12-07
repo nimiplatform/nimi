@@ -25,8 +25,8 @@ export const secretScanExcludes = [
   },
   {
     label: 'Runtime provider catalog projection',
-    pattern: /^runtime\/catalog\/providers\/[^/]+\.yaml$/u,
-    source: 'runtime/catalog/source/providers/**/*.source.yaml and runtime/catalog/source/providers/local/*.yaml',
+    pattern: /^runtime\/catalog\/(?:cloud\/[^/]+|local\/offers)\.yaml$/u,
+    source: 'runtime/catalog/source/cloud/*.yaml and runtime/catalog/source/local/*.yaml',
     driftGate: 'pnpm check:runtime-catalog-drift',
   },
   {
