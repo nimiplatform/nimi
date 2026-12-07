@@ -131,6 +131,29 @@ function satisfiesRuleFloors(sdk, kit, rule, fallback) {
   return true;
 }
 
+function isCompatibleCombination(sdk, kit, fallback) {
+  const rule = DEPENDENCY_COMPATIBILITY_RULES.find(
+    (candidate) => isWithinRange(sdk, candidate.sdkRange) && isWithinRange(kit, candidate.kitRange),
+  );
+  if (rule) {
+    return satisfiesRuleFloors(sdk, kit, rule, fallback);
+  }
+  return isWithinRange(sdk, fallback.sdkVersion) && isWithinRange(kit, fallback.kitVersion);
+}
+
+export function assertCompatibleLockedDependencies(lockedSdk, lockedKit, versions) {
+  const fallback = defaultDependencyCombination(versions);
+  const sdk = typeof lockedSdk === 'string' ? valid(lockedSdk) : null;
+  const kit = typeof lockedKit === 'string' ? valid(lockedKit) : null;
+  if (sdk && kit && isCompatibleCombination(sdk, kit, fallback)) {
+    return { sdkVersion: sdk, kitVersion: kit };
+  }
+  throw new Error(
+    `Unsupported locked SDK/Kit combination: ${describe({ sdkVersion: lockedSdk, kitVersion: lockedKit })}. `
+    + `Update pnpm-lock.yaml to a compatible pair. Tool default: ${describe(fallback)}.`,
+  );
+}
+
 export function resolveDependencyCombination(packageJson, versions) {
   const fallback = defaultDependencyCombination(versions);
   const section = packageJson?.dependencies;
@@ -139,18 +162,11 @@ export function resolveDependencyCombination(packageJson, versions) {
   const sdk = declaredSdk === undefined || isLocalDependencySpec(declaredSdk) ? fallback.sdkVersion : declaredSdk;
   const kit = declaredKit === undefined || isLocalDependencySpec(declaredKit) ? fallback.kitVersion : declaredKit;
   if (sdk === fallback.sdkVersion && kit === fallback.kitVersion) return fallback;
-  const rule = DEPENDENCY_COMPATIBILITY_RULES.find(
-    (candidate) => isWithinRange(sdk, candidate.sdkRange) && isWithinRange(kit, candidate.kitRange),
-  );
-  if (rule) {
-    if (satisfiesRuleFloors(sdk, kit, rule, fallback)) {
-      const source = isWithinRange(sdk, fallback.sdkVersion) && isWithinRange(kit, fallback.kitVersion)
-        ? 'default'
-        : 'existing';
-      return { sdkVersion: sdk, kitVersion: kit, source };
-    }
-  } else if (isWithinRange(sdk, fallback.sdkVersion) && isWithinRange(kit, fallback.kitVersion)) {
-    return { sdkVersion: sdk, kitVersion: kit, source: 'default' };
+  if (isCompatibleCombination(sdk, kit, fallback)) {
+    const source = isWithinRange(sdk, fallback.sdkVersion) && isWithinRange(kit, fallback.kitVersion)
+      ? 'default'
+      : 'existing';
+    return { sdkVersion: sdk, kitVersion: kit, source };
   }
   throw new Error(`Unsupported SDK/Kit combination: ${describe({ sdkVersion: sdk, kitVersion: kit })}. Select a verified pair explicitly before sync. Tool default: ${describe(fallback)}.`);
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveDependencyCombination } from '../lib/app-dependency-combinations.mjs';
+import { assertCompatibleLockedDependencies, resolveDependencyCombination } from '../lib/app-dependency-combinations.mjs';
 
 const versions={sdkVersion:'^0.18.1',kitVersion:'^0.15.3'};
 const app=(sdk,kit)=>({dependencies:{'@nimiplatform/sdk':sdk,'@nimiplatform/kit':kit}});
@@ -167,6 +167,37 @@ test('compatibility rules reject strict lower bounds, disjunctive ranges, and mi
       () => resolveDependencyCombination(app(sdk, kit), targetVersions),
       /Unsupported SDK\/Kit combination/,
       `expected rejection for sdk=${String(sdk)} kit=${String(kit)}`,
+    );
+  }
+});
+
+test('assertCompatibleLockedDependencies enforces declarative compatibility floors on actual locked versions', () => {
+  const current = { sdkVersion: '^0.24.0-rc.20', kitVersion: '^0.24.0-rc.32' };
+  for (const [sdk, kit] of [
+    ['0.24.0-rc.2', '0.24.0-rc.1'],
+    ['0.24.0-rc.17', '0.24.0-rc.30'],
+    ['0.24.0-rc.20', '0.24.0-rc.32'],
+    ['0.24.0-rc.21', '0.24.0-rc.32'],
+    ['0.22.1', '0.22.1'],
+  ]) {
+    assert.deepEqual(assertCompatibleLockedDependencies(sdk, kit, current), {
+      sdkVersion: sdk,
+      kitVersion: kit,
+    });
+  }
+  for (const [sdk, kit] of [
+    ['0.24.0-rc.2', '0.24.0-rc.30'],
+    ['0.24.0-rc.16', '0.24.0-rc.30'],
+    ['0.24.0-rc.17', '0.24.0-rc.1'],
+    ['0.24.0-rc.19', '0.24.0-rc.32'],
+    ['0.22.0', '0.22.1'],
+    ['0.22.2', '0.22.0'],
+    ['', '0.24.0-rc.32'],
+  ]) {
+    assert.throws(
+      () => assertCompatibleLockedDependencies(sdk, kit, current),
+      /Unsupported locked SDK\/Kit combination/,
+      `expected locked rejection for sdk=${sdk} kit=${kit}`,
     );
   }
 });

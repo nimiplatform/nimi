@@ -16,7 +16,7 @@ import { lockedRegistryVersion, planToolchainUpdates } from './app-toolchain-upd
 import { parse as parseYaml, parseDocument as parseYamlDocument, stringify as stringifyYaml } from 'yaml';
 
 import { assertManifestAppAccessDeclaration } from './app-access-declaration.mjs';
-import { appToolsDeclaration, defaultDependencyCombination, isLocalDependencySpec, resolveDependencyCombination } from './app-dependency-combinations.mjs';
+import { appToolsDeclaration, assertCompatibleLockedDependencies, defaultDependencyCombination, isLocalDependencySpec, resolveDependencyCombination } from './app-dependency-combinations.mjs';
 import { SAFETY_PROFILE_FIELD, normalizeSafetyProfile } from './app-safety-profile.mjs';
 import { planManagedAppSync, validateAppProject, validateAppProjectInputs, validateManagedAppFiles } from './app-doctor-update.mjs';
 import { LIFECYCLE_SKILL_PATH, hasLifecycleGuidanceOwner, lifecycleOwnerSteps, planLifecycleGuidance } from './app-lifecycle-guidance.mjs';
@@ -658,7 +658,7 @@ function localDependencyConsumers(targetDir, importers, packageJson, name, requi
   return consumers;
 }
 
-function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, combination) {
+function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, combination, toolVersions = versions) {
   const lockPath = path.join(targetDir, 'pnpm-lock.yaml');
   if (!existsSync(lockPath)) {
     throw installRequiredError('pnpm-lock.yaml is missing');
@@ -689,6 +689,7 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
   }
   const requiredPackages = expectedNimiDependencies(versions, combination, packageJson);
   const installedLock = localPackages.size > 0 ? readInstalledPnpmLock(targetDir) : null;
+  const lockedNimiVersions = new Map();
   for (const [name, selected] of localPackages) {
     if (lock.overrides?.[name] !== selected) throw installRequiredError(`pnpm-lock.yaml local package override does not match pnpm-workspace.yaml: ${name}`);
     if (archivePath(targetDir, installedLock?.overrides?.[name]) !== archivePath(targetDir, selected)) {
@@ -699,6 +700,7 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
     if (installedResolution.version !== locked.version || installedResolution.resolution.integrity !== locked.resolution.integrity) {
       throw installRequiredError(`Local Nimi package installation is stale: ${name}`);
     }
+    lockedNimiVersions.set(name, locked.version);
     let consumers;
     if (KIT_OWNED_NATIVE_CARRIERS.includes(name)) {
       const kitManifest = path.join(targetDir, 'node_modules', '@nimiplatform', 'kit', 'package.json');
@@ -740,9 +742,14 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
       if (!entry || (!localPackages.has(name) && entry.specifier !== specifier)) {
         throw installRequiredError(`pnpm-lock.yaml ${sectionName}.${name} specifier does not match package.json`);
       }
-      if (!localPackages.has(name) && requiredPackages.some(dep => dep.name === name)
-        && !satisfies(lockedRegistryVersion(lockSection[name]), specifier)) {
-        throw installRequiredError(`pnpm-lock.yaml ${sectionName}.${name} does not resolve the declared range ${specifier}`);
+      if (!localPackages.has(name) && requiredPackages.some(dep => dep.name === name)) {
+        const resolved = lockedRegistryVersion(lockSection[name]);
+        if (!satisfies(resolved, specifier)) {
+          throw installRequiredError(`pnpm-lock.yaml ${sectionName}.${name} does not resolve the declared range ${specifier}`);
+        }
+        if (sectionName === 'dependencies' && resolved) {
+          lockedNimiVersions.set(name, resolved);
+        }
       }
     }
     for (const name of Object.keys(lockSection || {})) {
@@ -750,6 +757,11 @@ function assertPnpmLockCurrent(targetDir, packageJson, localPackages, versions, 
         throw installRequiredError(`pnpm-lock.yaml retains stale Nimi dependency: ${sectionName}.${name}`);
       }
     }
+  }
+  const lockedSdk = lockedNimiVersions.get('@nimiplatform/sdk');
+  const lockedKit = lockedNimiVersions.get('@nimiplatform/kit');
+  if (lockedSdk && lockedKit) {
+    assertCompatibleLockedDependencies(lockedSdk, lockedKit, toolVersions);
   }
   for (const [importerName, child] of Object.entries(lock.importers)) {
     for (const sectionName of NPM_DEPENDENCY_SECTIONS) {
@@ -1167,7 +1179,7 @@ function assertProjectLifecycleCurrent(targetDir, versions, options = {}) {
   if (descriptor.platform !== 'web') assertManagedWorkflowCurrent(targetDir, sources, descriptor);
   const localPackages = assertPnpmWorkspaceCurrent(targetDir, sources, options.production === true);
   if (options.requireInstalledLock === true) {
-    assertPnpmLockCurrent(targetDir, files.packageJson, localPackages, versions, combination);
+    assertPnpmLockCurrent(targetDir, files.packageJson, localPackages, versions, combination, options.toolVersions ?? versions);
   }
   return { descriptor, files, version, buildProfile, authoring, combination };
 }
@@ -1468,11 +1480,11 @@ export function checkAppProject(cwd, options = {}, versions, runners = {}) {
   assertNoRetiredScaffoldState(targetDir);
   const managed = existsSync(path.join(targetDir, SCAFFOLD_LOCK_PATH));
   const effective = managed ? managedProjectVersions(targetDir, versions) : versions;
-  const existingState = managed ? null : assertProjectLifecycleCurrent(targetDir, effective, { requireInstalledLock: true, production: options.production === true, managed });
+  const existingState = managed ? null : assertProjectLifecycleCurrent(targetDir, effective, { requireInstalledLock: true, production: options.production === true, managed, toolVersions: versions });
   const validation = validateAppProject(cwd, { dir: targetDir, silent: true }, effective, runners);
   let nimicoding = null;
   if (!managed) nimicoding = runNimicodingSync(targetDir, 'check', runners);
-  const { descriptor, buildProfile, combination } = existingState || assertProjectLifecycleCurrent(targetDir, effective, { requireInstalledLock: true, production: options.production === true, managed });
+  const { descriptor, buildProfile, combination } = existingState || assertProjectLifecycleCurrent(targetDir, effective, { requireInstalledLock: true, production: options.production === true, managed, toolVersions: versions });
   if (options.production === true) {
     if (descriptor.platform === 'web' && !descriptor.publicSlug) throw new Error('Web release preflight requires a hosted public_slug; use development check for other Web sources.');
     if (descriptor.platform !== 'web') for (const target of Object.keys(buildProfile.targets)) readAppInfo(targetDir, target);

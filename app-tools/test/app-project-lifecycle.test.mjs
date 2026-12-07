@@ -2221,3 +2221,39 @@ test('doctor scanner catches provider/model hardcoding, multiline/comma storage,
     rmSync(temp, { recursive: true, force: true });
   }
 });
+
+test('installed lockfile validation rejects incompatible locked SDK/Kit version pairs even when declared ranges pass', () => {
+  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-app-locked-pair-'));
+  const target = writeExistingSubmittedApp(tempRoot, { buildProfileRef: 'electron-pnpm' });
+  const env = fakeNimicodingEnv(tempRoot);
+  try {
+    const packagePath = path.join(target, 'package.json');
+    const pkg = JSON.parse(readFileSync(packagePath, 'utf8'));
+    // Declared pair passes range-min compatibility (`0.24.0-rc.2` + `^0.24.0-rc.1`).
+    pkg.dependencies['@nimiplatform/sdk'] = '0.24.0-rc.2';
+    pkg.dependencies['@nimiplatform/kit'] = '^0.24.0-rc.1';
+    writeFileSync(packagePath, `${JSON.stringify(pkg, null, 2)}\n`);
+
+    let result = runCli(['sync', '--dir', target, '--json'], tempRoot, env);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    writePublicRegistryLock(target);
+
+    // Compatible locked pair (`0.24.0-rc.2` + `0.24.0-rc.1`) passes check.
+    result = runCli(['check', '--dir', target, '--json'], tempRoot, env);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+
+    // Incompatible locked pair (`0.24.0-rc.2` + `0.24.0-rc.30`) satisfies `^0.24.0-rc.1`
+    // individually, yet violates `sdkFloorsByKit` (`kit >= rc.30` requires `sdk >= rc.17`).
+    const lockPath = path.join(target, 'pnpm-lock.yaml');
+    for (const lockedKit of ['0.24.0-rc.30', '0.24.0-rc.30(@nimiplatform/sdk@0.24.0-rc.2)']) {
+      const lock = parseYaml(readFileSync(lockPath, 'utf8'));
+      lock.importers['.'].dependencies['@nimiplatform/kit'].version = lockedKit;
+      writeFileSync(lockPath, stringifyYaml(lock));
+      result = runCli(['check', '--dir', target, '--json'], tempRoot, env);
+      assert.notEqual(result.status, 0, `expected locked kit ${lockedKit} with sdk 0.24.0-rc.2 to fail`);
+      assert.match(jsonErrorMessage(result), /Unsupported locked SDK\/Kit combination/);
+    }
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
