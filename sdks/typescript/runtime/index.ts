@@ -16,13 +16,14 @@ import type {
   RuntimeTypedCallOptions,
 } from '../core-generated/runtime-typed-client';
 import { createNimiError, ReasonCode } from '../types';
-import { assertRouteOnlyLocalAIConfigIntents } from '../core/ai/capability-configuration-local-intent.js';
+import {
+  assertCanonicalCloudAIConfigIntents,
+  assertRouteOnlyLocalAIConfigIntents,
+} from '../core/ai/capability-configuration-local-intent.js';
 import type {
   CoreMetadata,
   CoreResponseMetadata,
   CoreResponseMetadataObserver,
-  CoreStreamRequest,
-  CoreUnaryRequest,
 } from '../types';
 import { createRuntimeElectronIpcTransport, type RuntimeElectronIpcTransportOptions } from './electron-ipc';
 import {
@@ -60,6 +61,7 @@ import {
   type RuntimeTypedMethodName,
 } from './runtime-method-modules';
 import type { RuntimeNodeGrpcTransportOptions } from './node-grpc';
+import { createDeferredRuntimeNodeGrpcTransport } from './node-grpc-deferred';
 import type { NimiRuntimeAgentSourceRef } from './runtime-agent-context-projections';
 import {
   NIMI_FIRST_PARTY_PROTECTED_RUNTIME_TYPED_METHOD_GROUPS,
@@ -131,6 +133,7 @@ export * from './chatgpt-plan';
 export * from './connector-inventory';
 export * from './cloud-ai-config.js';
 export * from './config-projections';
+export * from './execution-diagnostic';
 export * from './external-agent';
 export * from './health-coordinator';
 export * from './immediate-execution-outcome';
@@ -234,110 +237,6 @@ function requireCommittedRuntimeMaterialization(
     });
   }
   return response;
-}
-
-type RuntimeNodeGrpcModule = typeof import('./node-grpc');
-
-let runtimeNodeGrpcModulePromise: Promise<RuntimeNodeGrpcModule> | undefined;
-
-function loadRuntimeNodeGrpcModule(): Promise<RuntimeNodeGrpcModule> {
-  if (!runtimeNodeGrpcModulePromise) {
-    const dynamicImport = new Function('specifier', 'return import(specifier)') as (
-      specifier: string,
-    ) => Promise<RuntimeNodeGrpcModule>;
-    runtimeNodeGrpcModulePromise = dynamicImport('./node-grpc.js');
-  }
-  return runtimeNodeGrpcModulePromise;
-}
-
-function createDeferredRuntimeNodeGrpcTransport(
-  options: RuntimeNodeGrpcTransportOptions = {},
-): CoreTransport {
-  const transportOptions = options;
-  let transportPromise: Promise<CoreTransport> | undefined;
-  const ensureTransport = async (): Promise<CoreTransport> => {
-    transportPromise ??= loadRuntimeNodeGrpcModule()
-      .then((module) => module.createRuntimeNodeGrpcTransport(transportOptions));
-    return transportPromise;
-  };
-  return {
-    async unary<Response = unknown, Body = unknown>(request: CoreUnaryRequest<Body>): Promise<Response> {
-      return (await ensureTransport()).unary<Response, Body>(request);
-    },
-    serverStream<Response = unknown, Body = unknown>(
-      request: CoreStreamRequest<Body>,
-    ): AsyncIterable<Response> {
-      return forwardDeferredRuntimeServerStream(async () => (await ensureTransport()).serverStream<Response, Body>(request));
-    },
-  };
-}
-
-function forwardDeferredRuntimeServerStream<Response>(
-  open: () => Promise<AsyncIterable<Response>>,
-): AsyncIterable<Response> {
-  return {
-    [Symbol.asyncIterator](): AsyncIterator<Response> {
-      let closed = false;
-      let source: Promise<AsyncIterable<Response>> | undefined;
-      let sourceIterator: AsyncIterator<Response> | undefined;
-
-      const ensureIterator = async (): Promise<AsyncIterator<Response>> => {
-        source ??= open();
-        const stream = await source;
-        sourceIterator ??= stream[Symbol.asyncIterator]();
-        return sourceIterator;
-      };
-
-      const closeSource = () => {
-        const closeIterator = (iterator: AsyncIterator<Response>) => {
-          if (typeof iterator.return === 'function') {
-            void Promise.resolve(iterator.return()).catch(() => undefined);
-          }
-        };
-        if (sourceIterator) {
-          closeIterator(sourceIterator);
-          return;
-        }
-        if (source) {
-          void source.then((stream) => {
-            sourceIterator ??= stream[Symbol.asyncIterator]();
-            closeIterator(sourceIterator);
-          }).catch(() => undefined);
-        }
-      };
-
-      return {
-        next: async (): Promise<IteratorResult<Response>> => {
-          if (closed) {
-            return { done: true, value: undefined };
-          }
-          try {
-            const iterator = await ensureIterator();
-            if (closed) {
-              return { done: true, value: undefined };
-            }
-            const result = await iterator.next();
-            if (closed) {
-              return { done: true, value: undefined };
-            }
-            return result;
-          } catch (error) {
-            if (closed) {
-              return { done: true, value: undefined };
-            }
-            throw error;
-          }
-        },
-        return: async (): Promise<IteratorResult<Response>> => {
-          if (!closed) {
-            closed = true;
-            closeSource();
-          }
-          return { done: true, value: undefined };
-        },
-      };
-    },
-  };
 }
 
 export interface RuntimeReadyOptions extends RuntimeTypedCallOptions {
@@ -570,6 +469,7 @@ function guardAppAIConfigOverwrite(
   return async (request, options) => {
     if (Array.isArray(request?.config?.capabilities)) {
       assertRouteOnlyLocalAIConfigIntents(request.config.capabilities, invalidRawAIConfigMutation);
+      assertCanonicalCloudAIConfigIntents(request.config.capabilities, invalidRawAIConfigMutation);
     }
     return method(request, options);
   };
@@ -581,6 +481,7 @@ function guardSharedLocalAgentAIConfigOverwrite(
   return async (request, options) => {
     if (Array.isArray(request?.capabilities)) {
       assertRouteOnlyLocalAIConfigIntents(request.capabilities, invalidRawAIConfigMutation);
+      assertCanonicalCloudAIConfigIntents(request.capabilities, invalidRawAIConfigMutation);
     }
     return method(request, options);
   };

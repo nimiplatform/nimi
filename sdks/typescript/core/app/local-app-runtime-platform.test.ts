@@ -7,6 +7,7 @@ import {
   RenewLocalAppSessionRequest,
 } from '../../core-generated/runtime-protobuf/runtime/v1/auth.js';
 import { Timestamp } from '../../core-generated/runtime-protobuf/google/protobuf/timestamp.js';
+import { MediaInputRole, MediaKind } from '../../core-generated/runtime-protobuf/runtime/v1/common.js';
 import {
   ExecutionMode,
   FaceSwapNoFacePolicy,
@@ -31,7 +32,7 @@ import {
 } from './local-app-runtime-platform.js';
 import { createNimiLocalAppAIConsumptionRuntimeClient, createNimiLocalAppVoiceAssetsClient, createNimiLocalAppVoiceAssetsRuntimeClient, type NimiLocalAppAIConsumptionRuntime } from './local-app-runtime-platform-ai.js';
 
-test('local-only transcription reaches Runtime as a distinct protected Job request', async () => {
+test('local-only transcription reaches Runtime with SpeechTranscribeScenarioSpec.localOnly', async () => {
   const calls: unknown[] = [];
   const terminal = new Error('stop after observing the wire request');
   const runtime = {
@@ -41,16 +42,20 @@ test('local-only transcription reaches Runtime as a distinct protected Job reque
     },
   } as unknown as NimiLocalAppAIConsumptionRuntime;
   const client = createNimiLocalAppAIConsumptionRuntimeClient(runtime);
-  const bytes = Uint8Array.of(1, 2, 3);
   await assert.rejects(client.scenarioJobs.submit({
-    type: 'local-speech-transcribe', mimeType: 'audio/wav', language: 'zh', timestamps: true,
-    prompt: '', responseFormat: '', audioSource: { type: 'bytes', bytes },
+    type: 'speech-transcribe', localOnly: true, mimeType: 'audio/wav', language: 'zh', timestamps: true,
+    prompt: '', responseFormat: '', inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'audio-source-1' } }],
   }), terminal);
   assert.deepEqual(calls, [{
-    timeoutMs: 0, configRef: '', clientSubmissionId: '',
-    spec: { oneofKind: 'localSpeechTranscribe', localSpeechTranscribe: {
-      mimeType: 'audio/wav', language: 'zh', timestamps: true, prompt: '', responseFormat: '',
-      audioSource: { source: { oneofKind: 'audioBytes', audioBytes: bytes } },
+    configRef: '', clientSubmissionId: '',
+    spec: { oneofKind: 'speechTranscribe', speechTranscribe: {
+      mimeType: 'audio/wav', language: 'zh', timestamps: true,
+      prompt: '', responseFormat: '', localOnly: true,
+      inputs: [{
+        role: MediaInputRole.SOURCE,
+        mediaKind: MediaKind.AUDIO,
+        ref: { source: { oneofKind: 'artifactId', artifactId: 'audio-source-1' }, displayName: '' },
+      }],
     } },
   }]);
 });
@@ -58,7 +63,7 @@ test('local-only transcription reaches Runtime as a distinct protected Job reque
 test('image analysis keeps the source and convention and exposes only complete landmark results', async () => {
   const shell = standardShell([]);
   const inputs: unknown[] = [];
-  const baseJob = { jobId: 'analysis', progressPercent: 100, progressCurrentStep: 1, progressTotalSteps: 1, reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'test', createdAt: null, updatedAt: null, transcriptionText: '' };
+  const baseJob = { jobId: 'analysis', progressPercent: 100, progressCurrentStep: 1, progressTotalSteps: 1, reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'test', createdAt: null, updatedAt: null };
   let handResult: unknown = { imageArtifactId: 'hand', width: 100, height: 80, hands: [{ joints: Array.from({ length: 21 }, (_, i) => ({ x: i, y: i + 1 })) }] };
   const client = createNimiLocalAppClient({ standardShell: { ...shell, ai: { ...shell.ai, scenarioJobs: { ...shell.ai.scenarioJobs,
     async submit(spec) { inputs.push(spec); return { job: { ...baseJob, scenarioType: 'image-normal-map', status: 'submitted' } }; },
@@ -83,7 +88,7 @@ for (const type of ['image-upscale', 'video-upscale'] as const) {
     const captured: unknown[] = [];
     const job = { jobId: 'upscale-job', scenarioType: type, status: 'submitted' as const,
       progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0, reasonCode: '', reasonDetail: '', artifacts: [], traceId: '',
-      createdAt: null, updatedAt: null, transcriptionText: '' };
+      createdAt: null, updatedAt: null };
     const client = createNimiLocalAppClient({ standardShell: {
       ...base, ai: { ...base.ai, scenarioJobs: { ...base.ai.scenarioJobs,
         async submit(spec) { captured.push(spec); return { job }; },
@@ -130,14 +135,14 @@ test('protected speaker representation carries complete input and terminal vecto
   let result: unknown = { vector: [0.25, -0.75], spaceId: 'speaker-actual-fixture-space' };
   const job = () => ({ jobId: 'speaker-job', scenarioType: 'audio-speaker-embed', status: 'completed',
     progressPercent: 100, progressCurrentStep: 1, progressTotalSteps: 1, reasonCode: 'ACTION_EXECUTED', reasonDetail: '',
-    artifacts: [], traceId: 'trace', createdAt: null, updatedAt: null, transcriptionText: '', speakerEmbedding: result });
+    artifacts: [], traceId: 'trace', createdAt: null, updatedAt: null, speakerEmbedding: result });
   const client = createNimiLocalAppClient({ standardShell: { ...base, ai: { ...base.ai, scenarioJobs: { ...base.ai.scenarioJobs,
     async submit(spec) { calls++; assert.equal(spec.type, 'audio-speaker-embed');
-      if (spec.type === 'audio-speaker-embed') assert.deepEqual(spec.audioSource, { type: 'bytes', bytes: new Uint8Array([1, 2, 3]) });
+      if (spec.type === 'audio-speaker-embed') assert.deepEqual(spec.inputs, [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'owned-audio' } }]);
       return { job: job() };
     }, async get() { return { job: job(), asset: null, voiceReference: null }; },
   } } } });
-  const spec = { type: 'audio-speaker-embed' as const, mimeType: 'audio/wav', audioSource: { type: 'bytes' as const, bytes: new Uint8Array([1, 2, 3]) } };
+  const spec = { type: 'audio-speaker-embed' as const, mimeType: 'audio/wav', inputs: [{ role: 'source', mediaKind: 'audio' as const, ref: { artifactId: 'owned-audio' } }] };
   assert.deepEqual((await client.ai.scenarioJobs.submit(spec)).job.speakerEmbedding, result);
   assert.deepEqual((await client.ai.scenarioJobs.get('speaker-job')).job.speakerEmbedding, result);
   for (const invalid of [{ vector: [], spaceId: 'space' }, { vector: [0, 0], spaceId: 'space' }, { vector: [NaN], spaceId: 'space' }, { vector: [1], spaceId: '' }, { vector: [1], spaceId: 'space', person: 'fake' }]) {
@@ -152,17 +157,15 @@ test('Runtime-style speaker Job adapter projects each original source and the ty
   const speakerEmbedding = { vector: [0.125, -0.625], spaceId: 'speaker-declared-fixture' };
   const job = { jobId: 'speaker-job', scenarioType: 'audio-speaker-embed', status: 'completed',
     progressPercent: 100, progressCurrentStep: 1, progressTotalSteps: 1, reasonCode: '', reasonDetail: '',
-    artifacts: [], traceId: 'trace', createdAt: null, updatedAt: null, transcriptionText: '', speakerEmbedding };
+    artifacts: [], traceId: 'trace', createdAt: null, updatedAt: null, speakerEmbedding };
   const client = createNimiLocalAppClient({ standardShell: { ...base, ai: { ...base.ai, scenarioJobs: { ...base.ai.scenarioJobs,
     async submit(spec) { calls.push(spec); return { job }; },
     async get() { return { job, asset: null, voiceReference: null }; },
   } } } });
   const adapter = createNimiLocalAppRuntimeScenarioJobClient(client.ai);
-  const media = new Uint8Array([7, 8, 9]);
   const sources = [
-    { audioSource: { source: { oneofKind: 'audioBytes' as const, audioBytes: media } } },
-    { audioSource: { source: { oneofKind: 'audioUri' as const, audioUri: 'https://assets.example.test/speaker.wav' } } },
-    { sourceAudio: { artifactId: 'owned-audio', range: { startFrame: '57600001', endFrame: '57616001' } } },
+    { inputs: [{ role: MediaInputRole.SOURCE, mediaKind: MediaKind.AUDIO, ref: { source: { oneofKind: 'httpsUrl' as const, httpsUrl: 'https://assets.example.test/speaker.wav' }, displayName: '' } }] },
+    { inputs: [{ role: MediaInputRole.SOURCE, mediaKind: MediaKind.AUDIO, ref: { source: { oneofKind: 'artifactId' as const, artifactId: 'owned-audio' }, displayName: '' }, attributes: { controlType: 0, transcriptText: '', worldProjection: 0, scoreFormat: 0, audioRange: { startFrame: '57600001', endFrame: '57616001' } } }] },
   ];
   for (const source of sources) {
     await adapter.submitScenarioJob({ scenarioType: ScenarioType.AUDIO_SPEAKER_EMBED, executionMode: ExecutionMode.ASYNC_JOB,
@@ -170,41 +173,35 @@ test('Runtime-style speaker Job adapter projects each original source and the ty
       requestId: '', idempotencyKey: '', labels: {}, extensions: [] });
   }
   assert.deepEqual(calls, [
-    { type: 'audio-speaker-embed', mimeType: 'audio/wav', audioSource: { type: 'bytes', bytes: media } },
-    { type: 'audio-speaker-embed', mimeType: 'audio/wav', audioSource: { type: 'uri', uri: 'https://assets.example.test/speaker.wav' } },
-    { type: 'audio-speaker-embed', mimeType: 'audio/wav', sourceAudio: { artifactId: 'owned-audio', range: { startFrame: 57600001, endFrame: 57616001 } } },
+    { type: 'audio-speaker-embed', mimeType: 'audio/wav', inputs: [{ role: 'source', mediaKind: 'audio', ref: { httpsUrl: 'https://assets.example.test/speaker.wav' } }] },
+    { type: 'audio-speaker-embed', mimeType: 'audio/wav', inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'owned-audio' }, attributes: { audioRange: { startFrame: '57600001', endFrame: '57616001' } } }] },
   ]);
   const output = await adapter.getScenarioArtifacts({ jobId: 'speaker-job' });
   assert.deepEqual(output.output?.output, { oneofKind: 'audioSpeakerEmbed', audioSpeakerEmbed: { vector: { values: speakerEmbedding.vector }, spaceId: speakerEmbedding.spaceId } });
   await assert.rejects(adapter.submitScenarioJob({ scenarioType: ScenarioType.SPEECH_TRANSCRIBE, executionMode: ExecutionMode.ASYNC_JOB,
     spec: { spec: { oneofKind: 'audioSpeakerEmbed', audioSpeakerEmbed: { mimeType: 'audio/wav', ...sources[0] } } }, requestId: '', idempotencyKey: '', labels: {}, extensions: [] }));
-  assert.equal(calls.length, 3);
-  for (const audioSource of [
-    { source: { oneofKind: 'audioChunks', audioChunks: { chunks: [] } } },
-    { source: { oneofKind: undefined } },
-    {},
+  assert.equal(calls.length, 2);
+  for (const invalidInputs of [
+    [],
+    [{ role: MediaInputRole.UNSPECIFIED, mediaKind: MediaKind.AUDIO, ref: { source: { oneofKind: 'artifactId' as const, artifactId: 'owned-audio' }, displayName: '' } }],
+    [{ role: MediaInputRole.SOURCE, mediaKind: MediaKind.AUDIO, ref: { source: { oneofKind: undefined }, displayName: '' } }],
   ]) {
-    for (const owned of [undefined, { artifactId: 'owned-audio' }]) {
-      await assert.rejects(adapter.submitScenarioJob({ scenarioType: ScenarioType.AUDIO_SPEAKER_EMBED, executionMode: ExecutionMode.ASYNC_JOB,
-        spec: { spec: { oneofKind: 'audioSpeakerEmbed', audioSpeakerEmbed: { mimeType: 'audio/wav', audioSource, ...(owned ? { sourceAudio: owned } : {}) } } },
-        requestId: '', idempotencyKey: '', labels: {}, extensions: [] } as never));
-    }
+    await assert.rejects(adapter.submitScenarioJob({ scenarioType: ScenarioType.AUDIO_SPEAKER_EMBED, executionMode: ExecutionMode.ASYNC_JOB,
+      spec: { spec: { oneofKind: 'audioSpeakerEmbed', audioSpeakerEmbed: { mimeType: 'audio/wav', inputs: invalidInputs } } },
+      requestId: '', idempotencyKey: '', labels: {}, extensions: [] } as never));
   }
-  await assert.rejects(adapter.submitScenarioJob({ scenarioType: ScenarioType.AUDIO_SPEAKER_EMBED, executionMode: ExecutionMode.ASYNC_JOB,
-    spec: { spec: { oneofKind: 'audioSpeakerEmbed', audioSpeakerEmbed: { mimeType: 'audio/wav', ...sources[0], sourceAudio: { artifactId: 'owned-audio' } } } },
-    requestId: '', idempotencyKey: '', labels: {}, extensions: [] }));
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 2);
   await assert.rejects(adapter.submitScenarioJob({ scenarioType: ScenarioType.AUDIO_SPEAKER_EMBED, executionMode: ExecutionMode.ASYNC_JOB,
     spec: { spec: { oneofKind: 'audioSpeakerEmbed', audioSpeakerEmbed: { mimeType: 'audio/wav', ...sources[0], model: 'private-selector' } } },
     requestId: '', idempotencyKey: '', labels: {}, extensions: [] } as never));
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 2);
 });
 
 test('typed transcription carries source-local speaker intervals through App and Runtime result adapters', async () => {
   const base=standardShell([]);
   let diarization: unknown={status:'diarized',durationSeconds:8,intervals:[{speakerId:'speaker_1',startSeconds:0.6,endSeconds:6.8},{speakerId:'speaker_2',startSeconds:6.5,endSeconds:8}]};
   const transcription=()=>({status:'transcribed',text:'Declared recording fixture.',language:'',words:[],diarization});
-  const job=()=>({jobId:'diarized-job',scenarioType:'speech-transcribe',status:'completed',progressPercent:100,progressCurrentStep:1,progressTotalSteps:1,reasonCode:'',reasonDetail:'',artifacts:[],traceId:'trace',createdAt:null,updatedAt:null,transcriptionText:'Declared recording fixture.',transcription:transcription()});
+  const job=()=>({jobId:'diarized-job',scenarioType:'speech-transcribe',status:'completed',progressPercent:100,progressCurrentStep:1,progressTotalSteps:1,reasonCode:'',reasonDetail:'',artifacts:[],traceId:'trace',createdAt:null,updatedAt:null,transcription:transcription()});
   const client=createNimiLocalAppClient({standardShell:{...base,ai:{...base.ai,scenarioJobs:{...base.ai.scenarioJobs,
     async get(){return {job:job(),asset:null,voiceReference:null};},
   }}}});
@@ -310,7 +307,7 @@ test('Job facts and observation issues preserve uncertainty without changing sta
   const base = standardShell([]);
   let job: Record<string, unknown> = { jobId: 'original-job', scenarioType: 'image-generate', status: 'running',
     submissionOutcome: 'accepted', progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0,
-    reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'trace', createdAt: null, updatedAt: null, transcriptionText: '' };
+    reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'trace', createdAt: null, updatedAt: null };
   const issue = { reasonCode: 'ai-provider-timeout', observedAt: { seconds: '123', nanos: 0 } };
   const client = createNimiLocalAppClient({ standardShell: { ...base, ai: { ...base.ai, scenarioJobs: { ...base.ai.scenarioJobs,
     async get() { return { job, observationIssue: issue, asset: null, voiceReference: null }; },
@@ -337,7 +334,7 @@ test('music action identity survives the shell carrier and lookup never submits'
   const base = standardShell([]);
   const job = { jobId: 'song-job', scenarioType: 'music-generate', status: 'submitted', progressPercent: 0,
     progressCurrentStep: 0, progressTotalSteps: 0, reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'trace',
-    createdAt: null, updatedAt: null, transcriptionText: '' };
+    createdAt: null, updatedAt: null };
   const client = createNimiLocalAppClient({ standardShell: { ...base, ai: { ...base.ai, scenarioJobs: { ...base.ai.scenarioJobs,
     async submit(spec, options) { calls.push(['submit', spec, options]); return { job: { ...job, scenarioType: spec.type } }; },
     async get(id, action) { calls.push(['get', id, action]); return { job, asset: null, voiceReference: null }; },
@@ -376,7 +373,7 @@ test('image face replacement uses owned artifact Job input and rejects extra sel
     jobId: 'face-job-1', scenarioType: 'image-face-swap' as const, status: 'submitted' as const,
     progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0, reasonCode: '',
     reasonDetail: '', artifacts: [], traceId: 'face-trace-1', createdAt: null,
-    updatedAt: null, transcriptionText: '',
+    updatedAt: null,
   };
   const client = createNimiLocalAppClient({ standardShell: {
     ...base, ai: { ...base.ai, scenarioJobs: { ...base.ai.scenarioJobs,
@@ -1678,20 +1675,21 @@ test('App AIConfig exposes self-owner CAS and bounded Local/Cloud/preset options
     loadoutRef: 'loadout:text', label: 'Local text', capabilityContract: 'text.generate',
     implementation: { implementationId: 'local.text', driverId: 'driver.local', driverDialect: 'v1' },
     implementationSupportedFeatures: [], configuredFeatures: [],
-    textBehaviors: [
-      { kind: 'tool-use', implementationSupported: false, configurationState: 'unavailable', reasons: ['DRIVER_DIALECT_UNSUPPORTED'], implementationToolUse: null, configuredToolUse: null },
-      { kind: 'reasoning', implementationSupported: false, configurationState: 'unavailable', reasons: ['DRIVER_DIALECT_UNSUPPORTED'], implementationToolUse: null, configuredToolUse: null },
-      { kind: 'structured-output', implementationSupported: false, configurationState: 'unavailable', reasons: ['DRIVER_DIALECT_UNSUPPORTED'], implementationToolUse: null, configuredToolUse: null },
-    ],
+    verificationState: 'verified',
     state: 'ready', reasons: [],
   } as const;
   const cloudConnector = {
-    connectorRef: 'connector:work', label: 'Work', provider: 'openai', state: 'ready', reasons: [],
+    connectorRef: 'connector:work',
+    label: 'Work',
+    provider: 'openai',
+    state: 'ready',
+    reasons: [],
+    selectableDialects: ['openai.responses', 'openai.chat_completions'],
   } as const;
   const cloudTarget = {
     connectorRef: 'connector:work', label: 'GPT Test', capabilityContract: 'text.generate',
-    implementation: { implementationId: 'openai', driverId: 'nimillm', driverDialect: 'openai' },
-    providerModelTarget: { provider: 'openai', providerModelId: 'gpt-test', remoteModelCatalogId: 'catalog:gpt-test' },
+    target: { provider: 'openai', modelId: 'gpt-test', wireDialect: 'openai.chat_completions', targetSource: 'catalog' },
+    verificationState: 'verified',
     supportedFeatures: [], state: 'ready', reasons: [],
   } as const;
   const presetVoice = {
@@ -1918,9 +1916,10 @@ test('canonical protected operations reach typed ingress and preserve owner-unav
     () => client.ai.scenarioJobs.submit({
       type: 'image-generate', prompt: 'hello', negativePrompt: '', n: 1,
       size: '', aspectRatio: '', quality: '', style: '', seed: 0,
-      referenceImages: ['https://example.com/reference.png'],
-      referenceImageArtifactId: '',
-      mask: 'https://example.com/mask.png', responseFormat: 'b64_json',
+      inputs: [
+        { role: 'reference', mediaKind: 'image', ref: { httpsUrl: 'https://example.com/reference.png' } },
+        { role: 'mask', mediaKind: 'image', ref: { httpsUrl: 'https://example.com/mask.png' } },
+      ],
     }),
     () => client.ai.scenarioJobs.get('job-1'),
     () => client.ai.scenarioJobs.subscribe('job-1'),
@@ -2020,7 +2019,6 @@ test('local-app image generation preserves the random or nonnegative int32 seed 
   const spec = {
     type: 'image-generate' as const,
     prompt: 'hello', negativePrompt: '', size: '', aspectRatio: '', quality: '', style: '',
-    referenceImages: [], referenceImageArtifactId: '', mask: '', responseFormat: '' as const,
   };
   for (const seed of [0, 2_147_483_647]) {
     await assert.rejects(() => jobs.submit({ ...spec, seed }), isTypedOwnerUnavailable);
@@ -2048,7 +2046,7 @@ test('protected image Job preserves omitted, zero and random seed at the shell b
   } }).ai.scenarioJobs;
   for (const seed of [undefined, 0, -1]) {
     await assert.rejects(jobs.submit({ type:'image-generate',prompt:'portrait',negativePrompt:'',size:'512x512',aspectRatio:'',quality:'',style:'',
-      referenceImages:[],referenceImageArtifactId:'',mask:'',responseFormat:'',...(seed === undefined ? {} : {seed}) }), isTypedOwnerUnavailable);
+      ...(seed === undefined ? {} : {seed}) }), isTypedOwnerUnavailable);
   }
   assert.deepEqual(captured, [undefined, 0, -1]);
 });
@@ -2057,7 +2055,7 @@ test('protected synthesis alignment retains zero, validates typed units and surv
   const base = standardShell([]);
   const alignment = {unit:'word',tokens:[{token:'Hello',startMs:0,endMs:400},{token:' ',startMs:400,endMs:650},{token:'Nimi',startMs:650,endMs:1050}]};
   const artifact = {artifactId:'aligned-audio',mimeType:'audio/wav',bytes:new Uint8Array(),sizeBytes:58,sha256:'digest',durationMs:1200,width:0,height:0,sampleRateHz:24000,channels:1,speechAlignment:alignment as unknown};
-  const job = {jobId:'aligned-job',scenarioType:'speech-synthesize',status:'completed',progressPercent:100,progressCurrentStep:1,progressTotalSteps:1,reasonCode:'',reasonDetail:'',traceId:'trace',artifacts:[artifact],createdAt:null,updatedAt:null,transcriptionText:''};
+  const job = {jobId:'aligned-job',scenarioType:'speech-synthesize',status:'completed',progressPercent:100,progressCurrentStep:1,progressTotalSteps:1,reasonCode:'',reasonDetail:'',traceId:'trace',artifacts:[artifact],createdAt:null,updatedAt:null};
   const client = createNimiLocalAppClient({standardShell:{...base,ai:{...base.ai,scenarioJobs:{...base.ai.scenarioJobs,async get(){return {job,asset:null,voiceReference:null}}}}}});
   const get = await client.ai.scenarioJobs.get('aligned-job');
   assert.deepEqual(get.job.artifacts[0]!.speechAlignment,alignment);
@@ -2074,7 +2072,7 @@ test('protected synthesis alignment retains zero, validates typed units and surv
   await assert.rejects(client.ai.scenarioJobs.get('aligned-job'));
 });
 
-test('protected image controls reach the shell and reject incompatible markup and animation carriers', async () => {
+test('protected image controls reach the shell and reject invalid animation carriers', async () => {
   const base = standardShell([]);
   const captured: unknown[] = [];
   const jobs = createNimiLocalAppClient({ standardShell: {
@@ -2083,23 +2081,33 @@ test('protected image controls reach the shell and reject incompatible markup an
       throw Object.assign(new Error('isolated owner boundary'), { reasonCode: 'local-app-owner-unavailable', retryable: false });
     } } },
   } }).ai.scenarioJobs;
-  const spec = { type: 'image-generate' as const, prompt: 'edit', negativePrompt: '', size: '', aspectRatio: '', quality: 'low', style: '', referenceImages: [], referenceImageArtifactId: 'source', mask: '', responseFormat: '' as const };
-  const markup = { ...spec, complexity: 'high' as const, outputFormat: 'webp' as const, markupArtifactId: 'overlay' };
-  const gif = { ...spec, referenceImageArtifactId: '', outputFormat: 'gif' as const, frameCount: 16, frameDurationMs: 36 };
+  const spec = { type: 'image-generate' as const, prompt: 'edit', negativePrompt: '', size: '', aspectRatio: '', quality: 'low', style: '' };
+  const markup = {
+    ...spec,
+    complexity: 'high' as const,
+    outputFormat: 'webp' as const,
+    inputs: [
+      { role: 'reference', mediaKind: 'image' as const, ref: { artifactId: 'source' } },
+      { role: 'markup', mediaKind: 'image' as const, ref: { artifactId: 'overlay' } },
+    ],
+  };
+  const gif = { ...spec, outputFormat: 'gif' as const, frameCount: 16, frameDurationMs: 36 };
   await assert.rejects(jobs.submit(markup), isTypedOwnerUnavailable);
   await assert.rejects(jobs.submit(gif), isTypedOwnerUnavailable);
   assert.deepEqual(captured, [markup, gif]);
   for (const invalid of [
-    { ...markup, maskArtifactId: 'mask' }, { ...markup, referenceImageArtifactId: '' },
-    { ...markup, markup: 'https://example.com/overlay.png' }, { ...gif, frameCount: 17 },
-    { ...gif, frameDurationMs: 19 }, { ...gif, outputFormat: 'png' as const },
+    { ...gif, frameCount: 17 },
+    { ...gif, frameDurationMs: 19 },
+    { ...gif, outputFormat: 'png' as const },
+    { ...spec, referenceImageArtifactId: 'legacy' } as never,
+    { ...spec, markupArtifactId: 'legacy' } as never,
   ]) {
     await assert.rejects(jobs.submit(invalid), (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_INPUT_INVALID');
   }
   assert.equal(captured.length, 2);
 });
 
-test('image runner preserves new controls through the Runtime-to-protected-App conversion', async () => {
+test('image runner preserves canonical inputs and controls through the Runtime-to-protected-App conversion', async () => {
   const base = standardShell([]);
   const captured: Array<Record<string, unknown>> = [];
   const client = createNimiLocalAppClient({ standardShell: {
@@ -2110,9 +2118,25 @@ test('image runner preserves new controls through the Runtime-to-protected-App c
   } });
   const runtime = { ai: createNimiLocalAppRuntimeScenarioJobClient(client.ai) };
   const controls = [
-    { referenceImageArtifactIds: ['second-selected', 'first-selected'] },
-    { referenceImageArtifactId: 'source', complexity: 'high' as const, outputFormat: 'svg' as const },
-    { referenceImageArtifactId: 'source', markupArtifactId: 'overlay', complexity: 'low' as const, outputFormat: 'webp' as const },
+    {
+      inputs: [
+        { role: 'reference', mediaKind: 'image' as const, ref: { artifactId: 'second-selected' } },
+        { role: 'reference', mediaKind: 'image' as const, ref: { artifactId: 'first-selected' } },
+      ],
+    },
+    {
+      inputs: [{ role: 'reference', mediaKind: 'image' as const, ref: { artifactId: 'source' } }],
+      complexity: 'high' as const,
+      outputFormat: 'svg' as const,
+    },
+    {
+      inputs: [
+        { role: 'reference', mediaKind: 'image' as const, ref: { artifactId: 'source' } },
+        { role: 'markup', mediaKind: 'image' as const, ref: { artifactId: 'overlay' } },
+      ],
+      complexity: 'low' as const,
+      outputFormat: 'webp' as const,
+    },
     { outputFormat: 'gif' as const, frameCount: 16, frameDurationMs: 36 },
   ];
   for (const value of controls) {
@@ -2123,32 +2147,36 @@ test('image runner preserves new controls through the Runtime-to-protected-App c
   }
 });
 
-test('local-app image generation admits one artifact custody carrier and rejects URL XOR', async () => {
+test('local-app image generation admits ordered MediaInputItem[] without 2..=14 clamp and rejects malformed items', async () => {
   const calls: string[] = [];
   const jobs = createNimiLocalAppClient({ standardShell: standardShell(calls) }).ai.scenarioJobs;
   const spec = {
     type: 'image-generate' as const,
     prompt: 'edit this image', negativePrompt: '', size: '', aspectRatio: '', quality: '', style: '',
-    referenceImages: [], referenceImageArtifactId: 'artifact-image-source-1', mask: '', responseFormat: '' as const,
+    inputs: [{ role: 'reference', mediaKind: 'image' as const, ref: { artifactId: 'artifact-image-source-1' } }],
   };
   await assert.rejects(() => jobs.submit(spec), isTypedOwnerUnavailable);
-  assert.deepEqual(calls, ['ai.scenarioJobs.submit']);
+  const fifteenRefs = Array.from({ length: 15 }, (_, index) => ({
+    role: 'reference',
+    mediaKind: 'image' as const,
+    ref: { artifactId: `artifact-ref-${index}` },
+  }));
+  await assert.rejects(() => jobs.submit({ ...spec, inputs: fifteenRefs }), isTypedOwnerUnavailable);
+  assert.deepEqual(calls, ['ai.scenarioJobs.submit', 'ai.scenarioJobs.submit']);
 
   await assert.rejects(
-    () => jobs.submit({ ...spec, referenceImages: ['https://example.test/reference.png'] }),
+    () => jobs.submit({ ...spec, inputs: [{ role: 'reference', mediaKind: 'image', ref: { artifactId: ' artifact-image-source-1 ' } }] }),
     (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_INPUT_INVALID',
   );
   await assert.rejects(
-    () => jobs.submit({ ...spec, referenceImageArtifactId: ' artifact-image-source-1 ' }),
+    () => jobs.submit({ ...spec, inputs: [{ role: 'reference', mediaKind: 'image', ref: { httpsUrl: 'http://insecure.example.test/ref.png' } }] }),
     (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_INPUT_INVALID',
   );
-  for (const ids of [[], ['one'], ['ok', ''], Array(15).fill('ref')]) {
-    await assert.rejects(jobs.submit({ ...spec, referenceImageArtifactId: '', referenceImageArtifactIds: ids }),
-      (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_INPUT_INVALID');
-  }
-  await assert.rejects(jobs.submit({ ...spec, referenceImageArtifactIds: ['a', 'b'] }),
-    (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_INPUT_INVALID');
-  assert.deepEqual(calls, ['ai.scenarioJobs.submit']);
+  await assert.rejects(
+    () => jobs.submit({ ...spec, referenceImages: ['https://example.test/reference.png'] } as never),
+    (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_INPUT_INVALID',
+  );
+  assert.deepEqual(calls, ['ai.scenarioJobs.submit', 'ai.scenarioJobs.submit']);
 });
 
 test('local-app artifact upload validates the closed media input and exact custody projection', async () => {
@@ -2201,7 +2229,7 @@ test('local-app artifact upload validates the closed media input and exact custo
 test('video face replacement requires an explicit policy through both App and Runtime SDK inputs', async () => {
   const captured: unknown[] = [];
   const base = standardShell([]);
-  const job = { jobId: 'face-video-job', scenarioType: 'video-face-swap', status: 'submitted', progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0, reasonCode: '', reasonDetail: '', artifacts: [], traceId: '', createdAt: null, updatedAt: null, transcriptionText: '' };
+  const job = { jobId: 'face-video-job', scenarioType: 'video-face-swap', status: 'submitted', progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0, reasonCode: '', reasonDetail: '', artifacts: [], traceId: '', createdAt: null, updatedAt: null };
   const client = createNimiLocalAppClient({ standardShell: { ...base, ai: { ...base.ai, scenarioJobs: { ...base.ai.scenarioJobs, async submit(spec) { captured.push(spec); return { job }; } } } } });
   const spec = { type: 'video-face-swap' as const, referenceImageArtifactId: 'reference-1', targetVideoArtifactId: 'video-1', noFacePolicy: 'preserve-frame' as const };
   assert.equal((await client.ai.scenarioJobs.submit(spec)).job.scenarioType, 'video-face-swap');
@@ -2225,8 +2253,8 @@ test('local-app T2V forwards reference audio without requiring a visual input', 
   const spec = {
     type: 'video-generate' as const, mode: 't2v' as const,
     prompt: 'A harbor.', negativePrompt: '',
-    content: [{ type: 'audio-url' as const, role: 'reference-audio' as const, url: 'https://media.example.test/reference.mp3' }],
-    options: { resolution: '720p', ratio: '16:9', durationSec: 4 },
+    inputs: [{ role: 'reference', mediaKind: 'audio' as const, ref: { httpsUrl: 'https://media.example.test/reference.mp3' } }],
+    options: { resolution: '720p', ratio: '16:9', durationSeconds: 4 },
   };
   await assert.rejects(() => client.ai.scenarioJobs.submit(spec), error => error === ownerFailure);
   assert.deepEqual(calls, [spec]);
@@ -2239,7 +2267,7 @@ test('local-app video jobs admit only the canonical seed range', async () => {
     jobId: 'job-video-1', scenarioType: 'video-generate' as const, status: 'submitted' as const,
     progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0,
     reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'trace-video-1',
-    createdAt: null, updatedAt: null, transcriptionText: '',
+    createdAt: null, updatedAt: null,
   };
   const client = createNimiLocalAppClient({
     standardShell: {
@@ -2261,7 +2289,7 @@ test('local-app video jobs admit only the canonical seed range', async () => {
     prompt: 'draw a moon',
     negativePrompt: '',
     mode: 't2v' as const,
-    content: [],
+    inputs: [],
     options: { resolution: '720p', ratio: '16:9', seed: -1 },
   };
 
@@ -2296,7 +2324,7 @@ test('local-app World jobs carry text through the async SDK and reject provider 
     jobId: 'job-world-1', scenarioType: 'world-generate' as const, status: 'submitted' as const,
     progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0,
     reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'trace-world-1',
-    createdAt: null, updatedAt: null, transcriptionText: '',
+    createdAt: null, updatedAt: null,
   };
   const client = createNimiLocalAppClient({ standardShell: {
     ...base, ai: { ...base.ai, scenarioJobs: { ...base.ai.scenarioJobs,
@@ -2310,7 +2338,7 @@ test('local-app World jobs carry text through the async SDK and reject provider 
     head: { appId: 'nimi.lab', subjectUserId: '', timeoutMs: 0 },
     scenarioType: ScenarioType.WORLD_GENERATE, executionMode: ExecutionMode.ASYNC_JOB,
     spec: { spec: { oneofKind: 'worldGenerate', worldGenerate: {
-      textPrompt: spec.prompt, displayName: spec.displayName, tags: [], seed: '0', conditioning: { oneofKind: undefined },
+      textPrompt: spec.prompt, displayName: spec.displayName, tags: [], seed: '0', inputs: [],
     } } }, requestId: 'request-world', idempotencyKey: 'idempotency-world', labels: {}, extensions: [],
   });
   assert.deepEqual(calls[1], [spec, { clientSubmissionId: 'idempotency-world' }]);
@@ -2321,7 +2349,7 @@ test('local-app World jobs carry text through the async SDK and reject provider 
 test('World owned image projection is explicit and foreign carriers fail before transport', async () => {
   const calls: unknown[] = []; const base = standardShell([]);
   const job = { jobId: 'world-image', scenarioType: 'world-generate' as const, status: 'submitted' as const,
-    progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0, reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'trace-world-image', createdAt: null, updatedAt: null, transcriptionText: '' };
+    progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0, reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'trace-world-image', createdAt: null, updatedAt: null };
   const client = createNimiLocalAppClient({ standardShell: { ...base, ai: { ...base.ai, scenarioJobs: { ...base.ai.scenarioJobs,
     async submit(spec) { calls.push(spec); return { job }; },
   } } } });
@@ -2344,7 +2372,7 @@ test('local-app Music adapter carries prompt, lyrics and bounded duration throug
     jobId: 'job-music-1', scenarioType: 'music-generate' as const, status: 'submitted' as const,
     progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0,
     reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'trace-music-1',
-    createdAt: null, updatedAt: null, transcriptionText: '',
+    createdAt: null, updatedAt: null,
   };
   const client = createNimiLocalAppClient({
     standardShell: {
@@ -2363,7 +2391,7 @@ test('local-app Music adapter carries prompt, lyrics and bounded duration throug
     head: { appId: 'nimi.lab', subjectUserId: '', timeoutMs: 0 },
     scenarioType: ScenarioType.MUSIC_GENERATE,
     executionMode: ExecutionMode.ASYNC_JOB,
-    spec: { spec: { oneofKind: 'musicGenerate', musicGenerate: { prompt: 'bright synth-pop', negativePrompt: '', lyrics: '[Verse]\nCity lights.', style: '', title: '', durationSeconds: 0, instrumental: false, scoreConditioning: 0, returnGeneratedScore: false } } },
+    spec: { spec: { oneofKind: 'musicGenerate', musicGenerate: { prompt: 'bright synth-pop', negativePrompt: '', lyrics: '[Verse]\nCity lights.', style: '', title: '', durationSeconds: 0, instrumental: false, scoreConditioning: 0, returnGeneratedScore: false, inputs: [] } } },
     requestId: 'request-music', idempotencyKey: 'idempotency-music', labels: {}, extensions: [],
   };
   await adapter.submitScenarioJob(request);
@@ -2386,7 +2414,7 @@ test('local-app voice creation uses one canonical contract with typed source pro
     jobId: 'job-voice-1', scenarioType: 'voice-create' as const, status: 'submitted' as const,
     progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0,
     reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'trace-voice-1',
-    createdAt: null, updatedAt: null, transcriptionText: '',
+    createdAt: null, updatedAt: null,
   };
   const asset = {
     voiceAssetId: 'voice-asset-1', creationSource: 'reference-audio' as const, status: 'active' as const,
@@ -2419,8 +2447,8 @@ test('local-app voice creation uses one canonical contract with typed source pro
   const referenceAudioSpec = {
     type: 'voice-create' as const,
     creationSource: 'reference-audio' as const,
-    referenceAudio: { type: 'bytes' as const, bytes: new Uint8Array([1, 2, 3]) },
-    referenceAudioMime: 'audio/wav', languageHints: ['en'], preferredName: 'Nimi', text: 'Hello',
+    inputs: [{ role: 'reference' as const, mediaKind: 'audio' as const, ref: { artifactId: 'art-voice-ref-0' } }],
+    languageHints: ['en'], preferredName: 'Nimi', text: 'Hello',
   };
   assert.deepEqual(await client.ai.scenarioJobs.submit(referenceAudioSpec), { job });
   assert.deepEqual(await client.ai.scenarioJobs.get(job.jobId), {
@@ -2438,12 +2466,15 @@ test('local-app voice creation uses one canonical contract with typed source pro
     spec: {
       oneofKind: 'voiceCreate',
       voiceCreate: {
-        targetModelId: '',
+        inputs: [{
+          role: MediaInputRole.REFERENCE,
+          mediaKind: MediaKind.AUDIO,
+          ref: { source: { oneofKind: 'artifactId', artifactId: 'art-voice-ref-1' }, displayName: '' },
+        }],
         source: {
           oneofKind: 'referenceAudio',
           referenceAudio: {
-            referenceAudioBytes: Uint8Array.from([4, 5]), referenceAudioUri: '', referenceAudioMime: 'audio/wav',
-            languageHints: ['zh'], preferredName: 'Reference', text: 'Preview',
+            languageHints: ['en'], preferredName: 'ArtifactVoice', text: 'Sample transcript',
           },
         },
       },
@@ -2453,7 +2484,7 @@ test('local-app voice creation uses one canonical contract with typed source pro
     spec: {
       oneofKind: 'voiceCreate',
       voiceCreate: {
-        targetModelId: '',
+        inputs: [],
         source: {
           oneofKind: 'textDescription',
           textDescription: { instructionText: 'Warm and calm', previewText: 'Hello', language: 'en', preferredName: 'Designed' },
@@ -2466,8 +2497,8 @@ test('local-app voice creation uses one canonical contract with typed source pro
     referenceAudioSpec,
     {
       type: 'voice-create', creationSource: 'reference-audio',
-      referenceAudio: { type: 'bytes', bytes: new Uint8Array([4, 5]) }, referenceAudioMime: 'audio/wav',
-      languageHints: ['zh'], preferredName: 'Reference', text: 'Preview',
+      inputs: [{ role: 'reference', mediaKind: 'audio', ref: { artifactId: 'art-voice-ref-1' } }],
+      languageHints: ['en'], preferredName: 'ArtifactVoice', text: 'Sample transcript',
     },
     {
       type: 'voice-create', creationSource: 'text-description',
@@ -2476,7 +2507,8 @@ test('local-app voice creation uses one canonical contract with typed source pro
   ]);
 
   for (const invalid of [
-    { ...referenceAudioSpec, referenceAudioMime: '' },
+    { ...referenceAudioSpec, inputs: [] },
+    { ...referenceAudioSpec, referenceAudioMime: 'audio/wav' } as never,
     { ...referenceAudioSpec, languageHints: [''] },
   ]) {
     await assert.rejects(
@@ -2488,22 +2520,7 @@ test('local-app voice creation uses one canonical contract with typed source pro
     () => adapter.submitScenarioJob(request({
       spec: {
         oneofKind: 'voiceCreate',
-        voiceCreate: { targetModelId: '', source: undefined as never },
-      },
-    })),
-    (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_INPUT_INVALID',
-  );
-  await assert.rejects(
-    () => adapter.submitScenarioJob(request({
-      spec: {
-        oneofKind: 'voiceCreate',
-        voiceCreate: {
-          targetModelId: 'caller-selected-model',
-          source: {
-            oneofKind: 'textDescription',
-            textDescription: { instructionText: 'Warm', previewText: '', language: '', preferredName: '' },
-          },
-        },
+        voiceCreate: { inputs: [], source: undefined as never },
       },
     })),
     (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_INPUT_INVALID',
@@ -2518,7 +2535,7 @@ test('local-app voice runner preserves the trimmed terminal result and consumes 
     jobId: 'job-voice-terminal', scenarioType: 'voice-create' as const, status: 'submitted' as const,
     progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 1,
     reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'trace-voice-terminal',
-    createdAt: { seconds: '10', nanos: 1 }, updatedAt: { seconds: '10', nanos: 1 }, transcriptionText: '',
+    createdAt: { seconds: '10', nanos: 1 }, updatedAt: { seconds: '10', nanos: 1 },
   };
   const completedJob = {
     ...submittedJob,
@@ -2572,7 +2589,7 @@ test('local-app voice runner preserves the trimmed terminal result and consumes 
         spec: {
           oneofKind: 'voiceCreate',
           voiceCreate: {
-            targetModelId: '',
+            inputs: [],
             source: {
               oneofKind: 'textDescription',
               textDescription: {
@@ -2622,7 +2639,7 @@ test('local-app Scenario Job adapter runs the unchanged SDK image runner without
       sha256: 'sha256', durationMs: 0, width: 1, height: 1, sampleRateHz: 0, channels: 0,
       seed: 41,
     }],
-    createdAt: null, updatedAt: null, transcriptionText: '',
+    createdAt: null, updatedAt: null,
   };
   const shell: NimiLocalAppStandardShell = {
     ...base,
@@ -2670,7 +2687,6 @@ test('local-app Scenario Job adapter runs the unchanged SDK image runner without
     type: 'image-generate', prompt: 'draw a moon', negativePrompt: '',
     size: '', aspectRatio: '', quality: '', style: '',
     seed: 0,
-    referenceImages: [], referenceImageArtifactId: '', mask: '', responseFormat: '',
   }]);
   assert.deepEqual(calls.slice(1), [
     ['get', 'job-1'],
@@ -2800,11 +2816,11 @@ test('typed transcription timing and no-speech survive the Local App and Runtime
   const base = standardShell([]);
   let transcription = { status: 'transcribed', text: 'Hello,\nworld.', language: 'en', words: [{ text: 'Hello,', startSeconds: 0.2, endSeconds: 0.7 }, { text: 'world.', startSeconds: 1.1, endSeconds: 1.6 }] };
   const client = createNimiLocalAppClient({ standardShell: { ...base, ai: { ...base.ai, scenarioJobs: { ...base.ai.scenarioJobs,
-    async get() { return { job: { jobId: 'transcribed-1', scenarioType: 'speech-transcribe', status: 'completed', progressPercent: 100, progressCurrentStep: 1, progressTotalSteps: 1, reasonCode: '', reasonDetail: '', artifacts: [], traceId: '', createdAt: null, updatedAt: null, transcriptionText: transcription.text, transcription }, asset: null, voiceReference: null }; },
+    async get() { return { job: { jobId: 'transcribed-1', scenarioType: 'speech-transcribe', status: 'completed', progressPercent: 100, progressCurrentStep: 1, progressTotalSteps: 1, reasonCode: '', reasonDetail: '', artifacts: [], traceId: '', createdAt: null, updatedAt: null, transcription }, asset: null, voiceReference: null }; },
   } } } });
   const result = await client.ai.scenarioJobs.get('transcribed-1');
   assert.deepEqual(result.job.transcription, transcription);
-  assert.equal(result.job.transcriptionText, 'Hello,\nworld.');
+  assert.equal(result.job.transcription?.text, 'Hello,\nworld.');
   const adapter = createNimiLocalAppRuntimeScenarioJobClient(client.ai);
   const artifacts = await adapter.getScenarioArtifacts({ jobId: 'transcribed-1' });
   assert.equal(artifacts.output?.output.oneofKind, 'speechTranscribe');
@@ -2822,7 +2838,7 @@ test('completed sound effect exposes the owned audio in the typed Runtime result
     sha256: 'a'.repeat(64), durationMs: 250, width: 0, height: 0, sampleRateHz: 44100, channels: 2 };
   const job = { jobId: 'effect-job', scenarioType: 'sound-effect-generate', status: 'completed', progressPercent: 100,
     progressCurrentStep: 1, progressTotalSteps: 1, reasonCode: '', reasonDetail: '', artifacts: [artifact],
-    traceId: 'trace', createdAt: null, updatedAt: null, transcriptionText: '' };
+    traceId: 'trace', createdAt: null, updatedAt: null };
   const client = createNimiLocalAppClient({ standardShell: { ...base, ai: { ...base.ai, scenarioJobs: {
     ...base.ai.scenarioJobs, async get() { return { job, asset: null, voiceReference: null }; },
   } } } });
@@ -2831,27 +2847,30 @@ test('completed sound effect exposes the owned audio in the typed Runtime result
   assert.deepEqual(result.output?.output, { oneofKind: 'soundEffectGenerate', soundEffectGenerate: { artifacts: result.artifacts } });
 });
 
-test('large separation input reaches the carrier at the declared 32 MiB limit', async () => {
+test('large audio upload reaches the carrier at the declared 32 MiB limit and speech-transcribe uses inputs[]', async () => {
   const base = standardShell([]);
-  const boundary = new Error('carrier intentionally refuses inference');
+  const boundary = new Error('carrier intentionally refuses upload');
   let calls = 0;
   let sent: Uint8Array | undefined;
-  const client = createNimiLocalAppClient({ standardShell: { ...base, ai: { ...base.ai, scenarioJobs: { ...base.ai.scenarioJobs,
-    async submit(spec) { calls++; sent = (spec as { audioSource: { bytes: Uint8Array } }).audioSource.bytes; throw boundary; },
+  const client = createNimiLocalAppClient({ standardShell: { ...base, ai: { ...base.ai, artifacts: { ...base.ai.artifacts,
+    async upload(input) { calls++; sent = input.bytes; throw boundary; },
   } } } });
   // The supported bound travels as one detached byte view, never a number array.
   const backing = new Uint8Array(32 * 1024 * 1024 + 2).fill(255);
   const bytes = backing.subarray(1, 1 + 32 * 1024 * 1024);
-  const spec = { type: 'audio-separate' as const, mimeType: 'audio/wav', audioSource: { type: 'bytes' as const, bytes } };
-  await assert.rejects(client.ai.scenarioJobs.submit(spec), error => error === boundary);
+  await assert.rejects(client.ai.artifacts.upload({ mimeType: 'audio/wav', bytes }), error => error === boundary);
   assert.equal(calls, 1);
   assert.equal(sent?.byteLength, 32 * 1024 * 1024);
   assert.equal(sent?.byteOffset, 0);
   assert.equal(sent?.buffer.byteLength, 32 * 1024 * 1024);
   assert.notEqual(sent, bytes);
   for (const invalid of [backing.subarray(0, 32 * 1024 * 1024 + 1), Array.from(bytes.subarray(0, 4)), new Float64Array(4), new DataView(new ArrayBuffer(4))]) {
-    await assert.rejects(client.ai.scenarioJobs.submit({ ...spec, audioSource: { type: 'bytes', bytes: invalid as Uint8Array } }), { reasonCode: 'SDK_LOCAL_APP_INPUT_INVALID' });
+    await assert.rejects(client.ai.artifacts.upload({ mimeType: 'audio/wav', bytes: invalid as Uint8Array }), { reasonCode: 'SDK_LOCAL_APP_INPUT_INVALID' });
   }
+  await assert.rejects(client.ai.scenarioJobs.submit({
+    type: 'speech-transcribe', mimeType: 'audio/wav', language: '', prompt: '', responseFormat: '',
+    audioSource: { type: 'bytes', bytes: new Uint8Array([1]) },
+  } as never), { reasonCode: 'SDK_LOCAL_APP_INPUT_INVALID' });
   assert.equal(calls, 1);
 });
 
@@ -2861,10 +2880,10 @@ test('array authority checks inspect indexed content instead of a caller supplie
   const client = createNimiLocalAppClient({ standardShell: { ...base, ai: { ...base.ai, scenarioJobs: { ...base.ai.scenarioJobs,
     async submit() { calls++; throw new Error('carrier must not be reached'); },
   } } } });
-  const bytes = [{ accountId: 'not-caller-authority' }];
-  bytes[Symbol.iterator] = function* () {};
-  await assert.rejects(client.ai.scenarioJobs.submit({ type: 'audio-separate', mimeType: 'audio/wav',
-    audioSource: { type: 'bytes', bytes: bytes as unknown as number[] } }), { reasonCode: 'SDK_LOCAL_APP_AUTHORITY_FIELD_FORBIDDEN' });
+  const inputs = [{ accountId: 'not-caller-authority' }];
+  inputs[Symbol.iterator] = function* () {};
+  await assert.rejects(client.ai.scenarioJobs.submit({ type: 'speech-transcribe', mimeType: 'audio/wav', language: '', prompt: '', responseFormat: '',
+    inputs: inputs as never } as never), { reasonCode: 'SDK_LOCAL_APP_AUTHORITY_FIELD_FORBIDDEN' });
   assert.equal(calls, 0);
 });
 
@@ -2876,12 +2895,12 @@ test('audio separation retains both owned artifacts through submit and Runtime p
   let audioSeparation = { vocalsArtifactId: 'vocals-1', backgroundArtifactId: 'background-1' };
   const result = () => ({ job: { jobId: 'separation-1', scenarioType: 'audio-separate', status: 'completed', progressPercent: 100,
     progressCurrentStep: 1, progressTotalSteps: 1, reasonCode: '', reasonDetail: '', artifacts, traceId: '', createdAt: null,
-    updatedAt: null, transcriptionText: '', audioSeparation }, asset: null, voiceReference: null });
+    updatedAt: null, audioSeparation }, asset: null, voiceReference: null });
   const client = createNimiLocalAppClient({ standardShell: { ...base, ai: { ...base.ai, scenarioJobs: { ...base.ai.scenarioJobs,
     async submit(spec) { calls.push(spec); return { job: result().job }; }, async get() { return result(); },
   } } } });
-  await client.ai.scenarioJobs.submit({ type: 'audio-separate', mimeType: 'audio/wav', audioSource: { type: 'bytes', bytes: new Uint8Array([1, 2]) } });
-  assert.deepEqual(calls, [{ type: 'audio-separate', mimeType: 'audio/wav', audioSource: { type: 'bytes', bytes: new Uint8Array([1, 2]) } }]);
+  await client.ai.scenarioJobs.submit({ type: 'audio-separate', mimeType: 'audio/wav', inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'owned-audio' } }] });
+  assert.deepEqual(calls, [{ type: 'audio-separate', mimeType: 'audio/wav', inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'owned-audio' } }] }]);
   const output = await createNimiLocalAppRuntimeScenarioJobClient(client.ai).getScenarioArtifacts({ jobId: 'separation-1' });
   assert.equal(output.output?.output.oneofKind, 'audioSeparate');
   if (output.output?.output.oneofKind === 'audioSeparate') assert.deepEqual(output.output.output.audioSeparate.separation,
@@ -2910,19 +2929,19 @@ test('reference voice action carries retained submission identity and expiry', a
   const base = standardShell([]); const calls: unknown[] = [];
   const job = { jobId: 'reference-voice-job', scenarioType: 'voice-create', status: 'submitted', progressPercent: 0,
     progressCurrentStep: 0, progressTotalSteps: 0, reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'trace',
-    createdAt: null, updatedAt: null, transcriptionText: '' };
+    createdAt: null, updatedAt: null };
   const client = createNimiLocalAppClient({ standardShell: { ...base, ai: { ...base.ai, scenarioJobs: { ...base.ai.scenarioJobs,
     async submit(spec, options) { calls.push(options); return { job }; },
     async get(id, action) { calls.push([id, action]); return { job, asset: null, voiceReference: null }; },
   } } } });
-  await client.ai.scenarioJobs.submit({ type: 'voice-create', creationSource: 'reference-audio', referenceAudio: { type: 'uri', uri: 'https://assets.example.test/greeting.wav' }, referenceAudioMime: '', languageHints: [], preferredName: '', text: '' }, { clientSubmissionId: 'reference-action' });
+  await client.ai.scenarioJobs.submit({ type: 'voice-create', creationSource: 'reference-audio', inputs: [{ role: 'reference', mediaKind: 'audio', ref: { httpsUrl: 'https://assets.example.test/greeting.wav' } }], languageHints: [], preferredName: '', text: '' }, { clientSubmissionId: 'reference-action' });
   assert.equal((calls[0] as {clientSubmissionId:string}).clientSubmissionId, 'reference-action');
   assert.equal((await client.ai.scenarioJobs.lookupSubmission('reference-action')).job.jobId, job.jobId);
   assert.deepEqual(calls[1], ['', 'reference-action']);
   Object.assign(job, { status: 'failed', recoveryExpiresAt: { seconds: '1790086467', nanos: 0 } });
   assert.ok((await client.ai.scenarioJobs.lookupSubmission('reference-action')).job.recoveryExpiresAt);
 });
-test('local-app video transports fifty-one parts and automatic duration without widening model admission', async () => {
+test('local-app video transports sixty-four canonical inputs and automatic duration without widening model admission', async () => {
   const base = standardShell([]);
   const calls: unknown[] = [];
   const ownerFailure = Object.assign(new Error('provider rejected reference audio'), { reasonCode: 'upstream-failed' });
@@ -2934,13 +2953,13 @@ test('local-app video transports fifty-one parts and automatic duration without 
   const spec = {
     type: 'video-generate' as const, mode: 'i2v-reference' as const,
     prompt: 'A harbor.', negativePrompt: '',
-    content: Array.from({length: 51}, (_, i) => ({ type: 'artifact-ref' as const, role: 'reference-image' as const, artifactId: `owned-${i}` })),
-    options: { resolution: '720p', ratio: '16:9', durationSec: -1, watermark: false, generateAudio: false },
+    inputs: Array.from({length: 64}, (_, i) => ({ role: 'reference', mediaKind: 'image' as const, ref: { artifactId: `owned-${i}` } })),
+    options: { resolution: '720p', ratio: '16:9', durationSeconds: -1, watermark: false, generateAudio: false },
   };
   await assert.rejects(() => client.ai.scenarioJobs.submit(spec), error => error === ownerFailure);
   assert.deepEqual(calls, [spec]);
-  await assert.rejects(() => client.ai.scenarioJobs.submit({ ...spec, content: [...spec.content, spec.content[0]!] }));
-  await assert.rejects(() => client.ai.scenarioJobs.submit({ ...spec, options: { ...spec.options, durationSec: -2 } }));
+  await assert.rejects(() => client.ai.scenarioJobs.submit({ ...spec, inputs: [...spec.inputs, spec.inputs[0]!] }));
+  await assert.rejects(() => client.ai.scenarioJobs.submit({ ...spec, options: { ...spec.options, durationSeconds: -2 } }));
   assert.equal(calls.length, 1);
 });
 
@@ -2957,7 +2976,6 @@ test('runtimeOutput aligns world-generate, text-annotate, and video-face-swap wi
     traceId: 'trace-parity',
     createdAt: null,
     updatedAt: null,
-    transcriptionText: '',
   };
   let currentJob: Record<string, unknown> = baseJob;
   const client = createNimiLocalAppClient({
@@ -3063,7 +3081,6 @@ test('image-normal-map enforces completed PNG artifact invariant in SDK projecti
     traceId: 'trace-drift',
     createdAt: null,
     updatedAt: null,
-    transcriptionText: '',
   };
   const pngArtifact = {
     artifactId: 'normal-png-1',

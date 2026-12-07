@@ -12,9 +12,16 @@ import {
   prepareNimiLocalAppTextDecideSpec, validateNimiLocalAppTextDecideOutput, runtimeTextDecideSpec, localTextDecideOutputFromRuntime,
   type NimiLocalAppTextDecideSpec, type NimiLocalAppTextDecideShellSpec, type NimiLocalAppTextDecideOutput,
 } from './local-app-text-decision.js';
-import { ReasonCode, createNimiError } from '../../types/index.js';
+import { ReasonCode, createNimiError, validateNimiExecutionDiagnostic, type NimiExecutionDiagnostic } from '../../types/index.js';
 import { withTextStreamCleanupFailure } from '../text-stream-cleanup.js';
 import { projectImmediateExecutionFailure } from '../../runtime/immediate-execution-outcome.js';
+import { projectRuntimeExecutionDiagnostic, toRuntimeExecutionDiagnostic } from '../../runtime/execution-diagnostic.js';
+import {
+  fromRuntimeMediaInputItem,
+  toRuntimeMediaInputItem,
+  validateMediaInputItem,
+  type NimiMediaInputItem,
+} from '../ai/capability-profile.js';
 import { NormalMapConvention, TextEmbedPurpose } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
 import type { NimiUsage } from '../contracts/index.js';
 import { copyNimiLocalAppBytes, exactNimiLocalAppBytes, isNimiLocalAppByteView } from './local-app-bytes.js';
@@ -24,6 +31,10 @@ import {
   ExecutionMode,
   FaceSwapNoFacePolicy,
   FinishReason,
+  ImageControlType,
+  MediaInputRole,
+  MediaKind,
+  MusicScoreFormat,
   ResponseFormatKind,
   ToolChoiceMode,
   ReasonCode as RuntimeReasonCode,
@@ -36,8 +47,6 @@ import {
   SpeechTimingMode,
   SpeechTranscriptStatus,
   SpeechDiarizationStatus,
-  VideoContentRole,
-  VideoContentType,
   VideoMode,
   VoiceAssetStatus,
   VoiceCreationSource,
@@ -45,7 +54,6 @@ import {
   VisionLocateGeometry,
   WorldImageProjection,
   type CancelLocalAppScenarioJobRequest,
-  type ImageControlInput,
   type ChatContentPart,
   type CancelLocalAppScenarioJobResponse,
   type ExecuteLocalAppScenarioRequest,
@@ -60,6 +68,7 @@ import {
   type LocalAppVoiceAsset,
   type LocalAppScenarioJob,
   type LocalAppScenarioJobEvent,
+  type MediaInputItem,
   type ReadLocalAppArtifactRequest,
   type ReadLocalAppArtifactResponse,
   type RuntimeTypedCallOptions,
@@ -89,6 +98,7 @@ import {
 } from './local-app-text.js';
 import { validateNimiLocalAppTextDecideShellSpec } from './local-app-text-decision.js';
 import type {
+  NimiProtectedLocalGetScenarioJobResponse,
   NimiProtectedLocalScenarioJobClient,
   NimiProtectedLocalVoiceAsset,
 } from '../../runtime/scenario-jobs.js';
@@ -117,7 +127,6 @@ import type {
 } from './local-app-runtime-platform.js';
 
 export type NimiLocalAppImageGenerateSpec = {
-  readonly controlImage?: ImageControlInput;
   readonly type: 'image-generate';
   readonly prompt: string;
   readonly negativePrompt: string;
@@ -127,17 +136,10 @@ export type NimiLocalAppImageGenerateSpec = {
   readonly quality: string;
   readonly style: string;
   readonly seed?: number;
-  readonly referenceImages: readonly string[];
-  readonly referenceImageArtifactIds?: readonly string[];
-  readonly referenceImageArtifactId: string;
-  readonly mask: string;
-  readonly maskArtifactId?: string;
+  readonly inputs?: readonly NimiMediaInputItem[];
   readonly strength?: number;
-  readonly responseFormat: '' | 'b64_json' | 'url';
   readonly complexity?: '' | 'low' | 'medium' | 'high';
   readonly outputFormat?: '' | 'png' | 'jpeg' | 'webp' | 'gif' | 'svg';
-  readonly markup?: string;
-  readonly markupArtifactId?: string;
   readonly frameCount?: number;
   readonly frameDurationMs?: number;
 };
@@ -170,19 +172,6 @@ export type NimiLocalAppScenarioExecuteOptions = {
   readonly timeoutMs?: number;
 };
 
-export type NimiLocalAppVideoContentRole =
-  | 'prompt'
-  | 'first-frame'
-  | 'last-frame'
-  | 'reference-image'
-  | 'reference-video'
-  | 'reference-audio';
-
-export type NimiLocalAppVideoContent =
-  | { readonly type: 'text'; readonly role: NimiLocalAppVideoContentRole; readonly text: string }
-  | { readonly type: 'image-url' | 'video-url' | 'audio-url'; readonly role: NimiLocalAppVideoContentRole; readonly url: string }
-  | { readonly type: 'artifact-ref'; readonly role: NimiLocalAppVideoContentRole; readonly artifactId: string };
-
 export type NimiLocalAppScenarioJobSpec =
   | NimiLocalAppImageGenerateSpec
   | { readonly type: 'image-face-swap'; readonly referenceImageArtifactId: string; readonly targetImageArtifactId: string }
@@ -200,11 +189,11 @@ export type NimiLocalAppScenarioJobSpec =
       readonly prompt: string;
       readonly negativePrompt: string;
       readonly mode: 't2v' | 'i2v-first-frame' | 'i2v-first-last' | 'i2v-reference';
-      readonly content: readonly NimiLocalAppVideoContent[];
+      readonly inputs: readonly NimiMediaInputItem[];
       readonly options: {
         readonly resolution: string;
         readonly ratio: string;
-        readonly durationSec?: number;
+        readonly durationSeconds?: number;
         readonly frames?: number;
         readonly fps?: number;
         readonly seed?: number;
@@ -217,8 +206,7 @@ export type NimiLocalAppScenarioJobSpec =
     }
   | {
       readonly type: 'speech-synthesize';
-      readonly identityAudio?: { readonly artifactId: string };
-      readonly performanceAudio?: { readonly artifactId: string; readonly text: string };
+      readonly inputs?: readonly NimiMediaInputItem[];
       readonly text: string;
       readonly language: string;
       readonly audioFormat: string;
@@ -237,7 +225,9 @@ export type NimiLocalAppScenarioJobSpec =
         readonly speed: number;
       } | null;
     }
-  | (({ readonly type: 'speech-transcribe' } | { readonly type: 'local-speech-transcribe' }) & {
+  | {
+      readonly type: 'speech-transcribe';
+      readonly localOnly?: boolean;
       readonly mimeType: string;
       readonly language: string;
       readonly timestamps?: boolean;
@@ -245,34 +235,26 @@ export type NimiLocalAppScenarioJobSpec =
       readonly speakerCount?: number;
       readonly prompt: string;
       readonly responseFormat: string;
-      readonly audioSource:
-        | { readonly type: 'bytes'; readonly bytes: Uint8Array }
-        | { readonly type: 'uri'; readonly uri: string };
-    })
+      readonly inputs: readonly NimiMediaInputItem[];
+    }
   | {
       readonly type: 'text-annotate'; readonly language: string; readonly texts: readonly string[];
     }
   | {
-      readonly type: 'audio-speaker-embed'; readonly mimeType: string;
-      readonly audioSource?: { readonly type: 'bytes'; readonly bytes: Uint8Array } | { readonly type: 'uri'; readonly uri: string };
-      readonly sourceAudio?: { readonly artifactId: string; readonly range?: { readonly startFrame: number; readonly endFrame: number } };
+      readonly type: 'audio-speaker-embed';
+      readonly mimeType: string;
+      readonly inputs: readonly NimiMediaInputItem[];
     }
   | {
       readonly type: 'audio-separate';
       readonly mimeType: string;
-      readonly audioSource?:
-        | { readonly type: 'bytes'; readonly bytes: Uint8Array }
-        | { readonly type: 'uri'; readonly uri: string };
-      readonly sourceAudio?: { readonly artifactId: string; readonly range?: { readonly startFrame: number; readonly endFrame: number } };
+      readonly inputs: readonly NimiMediaInputItem[];
       readonly includeInstrumentParts?: boolean;
     }
   | {
       readonly type: 'voice-create';
       readonly creationSource: 'reference-audio';
-      readonly referenceAudio:
-        | { readonly type: 'bytes'; readonly bytes: Uint8Array }
-        | { readonly type: 'uri'; readonly uri: string };
-      readonly referenceAudioMime: string;
+      readonly inputs: readonly NimiMediaInputItem[];
       readonly languageHints: readonly string[];
       readonly preferredName: string;
       readonly text: string;
@@ -348,13 +330,13 @@ export type NimiLocalAppScenarioJob = {
   readonly traceId: string;
   readonly createdAt: NimiLocalAppScenarioTimestamp | null;
   readonly updatedAt: NimiLocalAppScenarioTimestamp | null;
-  readonly transcriptionText: string;
   readonly transcription?: NimiLocalAppSpeechTranscript;
   readonly textAnnotation?: NimiLocalAppTextAnnotationResult;
   readonly audioSeparation?: NimiLocalAppAudioSeparation;
   readonly handLandmarks?: NimiLocalAppHandLandmarks;
   readonly speakerEmbedding?: NimiLocalAppSpeakerEmbedding;
   readonly interruption?: NimiLocalAppExecutionInterruption;
+  readonly diagnostic?: NimiExecutionDiagnostic;
 };
 
 export type NimiLocalAppVoiceAsset = {
@@ -432,7 +414,7 @@ export type NimiLocalAppTextTurnEvent =
   | { readonly type: 'delta'; readonly sequence: string; readonly traceId: string; readonly text: string; readonly itemIndex: number }
   | { readonly type: 'tool-call'; readonly sequence: string; readonly traceId: string; readonly itemIndex: number; readonly toolCall: NimiLocalAppToolCall }
   | { readonly type: 'completed'; readonly configuration?: { readonly configRef:string; readonly revision:string; readonly localLoadoutRef?:string; readonly localLoadoutRevision?:string }; readonly sequence: string; readonly traceId: string; readonly finishReason: 'stop' | 'length' | 'tool-calls' | 'content-filter'; readonly usage?: NimiUsage }
-  | { readonly type: 'failed'; readonly sequence: string; readonly traceId: string; readonly reasonCode: string; readonly actionHint: string; readonly interruption?: NimiLocalAppExecutionInterruption };
+  | { readonly type: 'failed'; readonly sequence: string; readonly traceId: string; readonly reasonCode: string; readonly actionHint: string; readonly interruption?: NimiLocalAppExecutionInterruption; readonly diagnostic?: NimiExecutionDiagnostic };
 
 export type NimiLocalAppScenarioJobEvent = {
   readonly eventType: 'submitted' | 'queued' | 'running' | 'completed' | 'failed' | 'canceled' | 'timeout';
@@ -569,7 +551,6 @@ export type NimiLocalAppAIConsumptionRuntime = {
   readonly deleteLocalAppVoiceAsset: NimiLocalAppVoiceAssetsRuntime['deleteLocalAppVoiceAsset'];
 };
 
-const MAX_RESULT_BYTES = 256 * 1024;
 const MAX_ARTIFACT_BYTES = 32 * 1024 * 1024;
 const MAX_IDENTIFIER_BYTES = 128;
 
@@ -672,7 +653,7 @@ export function createNimiLocalAppAIConsumptionClient(
     scenarioJobs: Object.freeze({
       submit: async (spec, options = {}) => projectScenarioJobSubmit(
         await shell.scenarioJobs.submit(
-          detachScenarioJobSpecBytes(validateScenarioSpec(spec, false)),
+          validateScenarioSpec(spec, false),
           validateScenarioJobSubmitOptions(options),
         ),
       ),
@@ -756,7 +737,6 @@ export function createNimiLocalAppAIConsumptionRuntimeClient(
       async submit(spec, options = {}) {
         const response = await runtime.submitLocalAppScenarioJob({
           spec: runtimeLocalJobSpec(spec),
-          timeoutMs: 0,
           clientSubmissionId: options.clientSubmissionId ?? '',
           configRef: options.configRef ?? '',
         });
@@ -764,15 +744,17 @@ export function createNimiLocalAppAIConsumptionRuntimeClient(
       },
       async get(jobId, clientSubmissionId = '') {
         const response = await runtime.getLocalAppScenarioJob({ jobId, clientSubmissionId });
+        const result = response.result ?? { oneofKind: undefined };
+        const voiceCreate = result.oneofKind === 'voiceCreate' ? result.voiceCreate : undefined;
         return {
-          ...(response.documentLayout ? { documentLayout: fromRuntimeLayout(response.documentLayout) } : {}),
-          ...(response.documentOcr ? { documentOcr: parseNimiDocumentOcr(response.documentOcr) } : {}),
-          ...(response.visionLocate ? { visionLocate: localVisionLocateFromRuntime(response.visionLocate) } : {}),
+          ...(result.oneofKind === 'documentLayout' ? { documentLayout: fromRuntimeLayout(result.documentLayout) } : {}),
+          ...(result.oneofKind === 'documentOcr' ? { documentOcr: parseNimiDocumentOcr(result.documentOcr) } : {}),
+          ...(result.oneofKind === 'visionLocate' ? { visionLocate: localVisionLocateFromRuntime(result.visionLocate) } : {}),
           ...(response.observationIssue ? { observationIssue: { reasonCode: runtimeReasonToken(response.observationIssue.reasonCode), observedAt: plainRuntimeTimestamp(response.observationIssue.observedAt) } } : {}),
           job: projectRuntimeLocalJob(requiredRuntimeValue(response.job, 'scenario Job')),
-          asset: response.asset ? projectRuntimeLocalAppVoiceAsset(response.asset) : null,
-          voiceReference: response.voiceReference
-            ? projectRuntimeVoiceReference(response.voiceReference)
+          asset: voiceCreate?.asset ? projectRuntimeLocalAppVoiceAsset(voiceCreate.asset) : null,
+          voiceReference: voiceCreate?.voiceReference
+            ? projectRuntimeVoiceReference(voiceCreate.voiceReference)
             : null,
         };
       },
@@ -913,20 +895,32 @@ export function createNimiLocalAppRuntimeScenarioJobClient(
     async getScenarioJob(request) {
       assertExactKeys(request, ['jobId'], 'local-app Scenario Job get request');
       const result = await ai.scenarioJobs.get(request.jobId);
+      const resultOneof: NimiProtectedLocalGetScenarioJobResponse['result'] =
+        result.documentLayout
+          ? { oneofKind: 'documentLayout', documentLayout: toRuntimeLayout(result.documentLayout) }
+          : result.documentOcr
+            ? { oneofKind: 'documentOcr', documentOcr: toRuntimeOcr(result.documentOcr) }
+            : result.visionLocate
+              ? { oneofKind: 'visionLocate', visionLocate: runtimeVisionLocateFromLocal(result.visionLocate) }
+              : result.asset && result.voiceReference
+                ? {
+                    oneofKind: 'voiceCreate',
+                    voiceCreate: {
+                      asset: runtimeVoiceAssetFromLocal(result.asset),
+                      voiceReference: {
+                        kind: VoiceReferenceKind.VOICE_ASSET,
+                        reference: {
+                          oneofKind: 'voiceAssetId',
+                          voiceAssetId: result.voiceReference.voiceAssetId,
+                        },
+                      },
+                    },
+                  }
+                : { oneofKind: undefined };
       return {
-        ...(result.documentLayout ? { documentLayout: toRuntimeLayout(result.documentLayout) } : {}),
-        ...(result.documentOcr ? { documentOcr: toRuntimeOcr(result.documentOcr) } : {}),
-        ...(result.visionLocate ? { visionLocate: runtimeVisionLocateFromLocal(result.visionLocate) } : {}),
         ...(result.observationIssue ? { observationIssue: { reasonCode: runtimeReasonCode(result.observationIssue.reasonCode), observedAt: runtimeTimestamp(result.observationIssue.observedAt) } } : {}),
         job: runtimeJobFromLocal(result.job),
-        asset: result.asset ? runtimeVoiceAssetFromLocal(result.asset) : undefined,
-        voiceReference: result.voiceReference ? {
-          kind: VoiceReferenceKind.VOICE_ASSET,
-          reference: {
-            oneofKind: 'voiceAssetId',
-            voiceAssetId: result.voiceReference.voiceAssetId,
-          },
-        } : undefined,
+        result: resultOneof,
       };
     },
     async cancelScenarioJob(request) {
@@ -964,20 +958,6 @@ export function createNimiLocalAppRuntimeScenarioJobClient(
     },
   };
   return Object.freeze(client);
-}
-
-// The shell receives a detached exact byte range, so IPC carries neither a
-// larger backing buffer nor later caller writes. Each Job spec has at most one
-// inline audio field.
-function detachScenarioJobSpecBytes<T extends NimiLocalAppScenarioJobSpec>(spec: T): T {
-  const record = spec as unknown as Record<string, unknown>;
-  for (const key of ['audioSource', 'referenceAudio'] as const) {
-    const source = asRecord(record[key]);
-    if (source?.type === 'bytes' && isNimiLocalAppByteView(source.bytes)) {
-      return { ...record, [key]: { type: 'bytes', bytes: copyNimiLocalAppBytes(source.bytes) } } as unknown as T;
-    }
-  }
-  return spec;
 }
 
 function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLocalAppScenarioJobSpec>(
@@ -1075,69 +1055,37 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
         ...(record.dimensions !== undefined ? { dimensions: record.dimensions } : {}),
         ...(record.purpose !== undefined ? { purpose: record.purpose } : {}),
       }) as T;
-    case 'image-generate':
+    case 'image-generate': {
       if (execute) invalidAIInput('image-generate requires an async Job');
-      assertExactKeys(record, ['type', 'prompt', 'negativePrompt', 'n', 'size', 'aspectRatio', 'quality', 'style', 'seed', 'referenceImages', 'referenceImageArtifactId', 'referenceImageArtifactIds', 'mask', 'maskArtifactId', 'strength', 'responseFormat', 'complexity', 'outputFormat', 'markup', 'markupArtifactId', 'frameCount', 'frameDurationMs', 'controlImage'], 'image spec');
-      if (record.controlImage !== undefined) {
-        const control = asRecord(record.controlImage);
-        assertExactKeys(control, ['imageArtifactId', 'type', 'strength'], 'image control');
-        boundedIdentifier(control.imageArtifactId, 'control image artifact');
-        if (typeof control.type !== 'number' || !Number.isInteger(control.type) || control.type < 1 || control.type > 8) invalidAIInput('image control type is invalid');
-        if (control.strength !== undefined && (typeof control.strength !== 'number' || !Number.isFinite(control.strength) || control.strength < 0 || control.strength > 2)) invalidAIInput('image control strength is invalid');
-      }
+      assertExactKeys(record, ['type', 'prompt', 'negativePrompt', 'n', 'size', 'aspectRatio', 'quality', 'style', 'seed', 'inputs', 'strength', 'complexity', 'outputFormat', 'frameCount', 'frameDurationMs'], 'image spec');
       boundedContent(record.prompt, 'image prompt', 32 * 1024);
       optionalBoundedText(record.negativePrompt, 'image negativePrompt', 32 * 1024);
-      optionalBoundedInteger(record.n, 'image n', 0, 4);
+      optionalBoundedInteger(record.n, 'image n', 0, 16);
       boundedToken(record.size, 'image size', 128);
       boundedToken(record.aspectRatio, 'image aspectRatio', 128);
       boundedToken(record.quality, 'image quality', 128);
       boundedToken(record.style, 'image style', 128);
       optionalBoundedInteger(record.seed, 'image seed', -1, 2_147_483_647);
-      if (!Array.isArray(record.referenceImages) || record.referenceImages.length > 1) invalidAIInput('image referenceImages are invalid');
-      record.referenceImages.forEach((value, index) => boundedHttpsUrl(value, `image reference ${index}`));
-      if (typeof record.referenceImageArtifactId !== 'string') invalidAIInput('image referenceImageArtifactId is invalid');
-      if (record.referenceImageArtifactId !== '') boundedIdentifier(record.referenceImageArtifactId, 'image referenceImageArtifactId');
-      if (record.referenceImageArtifactIds !== undefined) {
-        const ids = record.referenceImageArtifactIds;
-        if (!Array.isArray(ids) || ids.length < 2 || ids.length > 14 || record.referenceImages.length || record.referenceImageArtifactId) {
-          invalidAIInput('image referenceImageArtifactIds requires 2 to 14 owned images and no other reference carrier');
-        }
-        ids.forEach(id => boundedIdentifier(id, 'image reference artifact'));
-      }
-      if (record.referenceImages.length > 0 && record.referenceImageArtifactId !== '') {
-        invalidAIInput('image referenceImages and referenceImageArtifactId are mutually exclusive');
-      }
-      if (record.mask !== '') boundedHttpsUrl(record.mask, 'image mask');
-      if (record.maskArtifactId !== undefined && typeof record.maskArtifactId !== 'string') invalidAIInput('image maskArtifactId is invalid');
-      if (record.maskArtifactId !== undefined && record.maskArtifactId !== '') boundedIdentifier(record.maskArtifactId, 'image maskArtifactId');
-      if (record.mask !== '' && record.maskArtifactId !== undefined && record.maskArtifactId !== '') invalidAIInput('image mask and maskArtifactId are mutually exclusive');
-      if (record.maskArtifactId !== undefined && record.maskArtifactId !== '' && record.referenceImageArtifactId === '') invalidAIInput('image maskArtifactId requires referenceImageArtifactId');
+      const inputs = record.inputs !== undefined
+        ? validateLocalMediaInputs(record.inputs, 'image inputs', 'image', false)
+        : undefined;
       if (record.strength !== undefined && (typeof record.strength !== 'number' || !Number.isFinite(record.strength))) invalidAIInput('image strength is invalid');
-      if (record.strength !== undefined && record.referenceImageArtifactId === '') invalidAIInput('image strength requires referenceImageArtifactId');
-      if (!['', 'b64_json', 'url'].includes(String(record.responseFormat))) invalidAIInput('image responseFormat is invalid');
       if (record.complexity !== undefined && (typeof record.complexity !== 'string' || !['', 'low', 'medium', 'high'].includes(record.complexity))) invalidAIInput('image complexity is invalid');
       if (record.outputFormat !== undefined && (typeof record.outputFormat !== 'string' || !['', 'png', 'jpeg', 'webp', 'gif', 'svg'].includes(record.outputFormat))) invalidAIInput('image outputFormat is invalid');
-      if (record.markup !== undefined && record.markup !== '') boundedHttpsUrl(record.markup, 'image markup');
-      if (record.markupArtifactId !== undefined && record.markupArtifactId !== '') boundedIdentifier(record.markupArtifactId, 'image markupArtifactId');
-      if (record.markup && record.markupArtifactId) invalidAIInput('image markup carriers are mutually exclusive');
-      if ((record.markup || record.markupArtifactId) && (record.mask || record.maskArtifactId || (record.referenceImages.length === 0 && record.referenceImageArtifactId === ''))) invalidAIInput('image markup requires a source and excludes masks');
       optionalBoundedInteger(record.frameCount, 'image frameCount', 2, 16);
       optionalBoundedInteger(record.frameDurationMs, 'image frameDurationMs', 20, 2000);
       if ((record.frameCount !== undefined || record.frameDurationMs !== undefined) && record.outputFormat !== 'gif') invalidAIInput('image animation controls require GIF output');
-      break;
+      return (inputs !== undefined ? Object.freeze({ ...record, inputs }) : spec) as T;
+    }
     case 'video-generate':
       if (execute) invalidAIInput('video-generate is not a synchronous spec');
-      validateVideoSpec(record);
-      break;
+      return validateVideoSpec(record) as unknown as T;
     case 'speech-synthesize':
       if (execute) invalidAIInput('speech-synthesize is not a synchronous spec');
-      validateSpeechSynthesizeSpec(record);
-      break;
-    case 'local-speech-transcribe':
+      return validateSpeechSynthesizeSpec(record) as unknown as T;
     case 'speech-transcribe':
       if (execute) invalidAIInput('speech-transcribe is not a synchronous spec');
-      validateSpeechTranscribeSpec(record);
-      break;
+      return validateSpeechTranscribeSpec(record) as unknown as T;
     case 'text-annotate':
       if (execute) invalidAIInput('text-annotate is not a synchronous spec');
       assertExactKeys(record, ['type', 'language', 'texts'], 'text annotation spec');
@@ -1146,30 +1094,24 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
         || record.texts.some((text) => typeof text !== 'string' || /[\uD800-\uDFFF]/u.test(text))
         || record.texts.reduce((sum, text) => sum + new TextEncoder().encode(text as string).byteLength, 0) > 524288) invalidAIInput('text annotation requires bounded Unicode documents');
       break;
-    case 'audio-speaker-embed':
+    case 'audio-speaker-embed': {
       if (execute) invalidAIInput('audio-speaker-embed is not a synchronous spec');
-      assertExactKeys(record, ['type', 'mimeType', 'audioSource', 'sourceAudio'], 'speaker representation spec');
+      assertExactKeys(record, ['type', 'mimeType', 'inputs'], 'speaker representation spec');
       boundedToken(record.mimeType, 'speaker mimeType', 128);
-      if ((record.audioSource === undefined) === (record.sourceAudio === undefined)) invalidAIInput('speaker encoding requires exactly one source');
-      if (record.audioSource !== undefined) validateAudioSource(record.audioSource, MAX_ARTIFACT_BYTES, 'speaker audioSource');
-      if (record.sourceAudio !== undefined) validateMusicAudioInput(record.sourceAudio, 'speaker sourceAudio', Number.MAX_SAFE_INTEGER);
-      break;
-    case 'audio-separate':
+      const inputs = validateLocalMediaInputs(record.inputs, 'speaker inputs', 'audio', true);
+      return Object.freeze({ ...record, inputs }) as unknown as T;
+    }
+    case 'audio-separate': {
       if (execute) invalidAIInput('audio-separate is not a synchronous spec');
-      assertExactKeys(record, ['type', 'mimeType', 'audioSource', 'sourceAudio', 'includeInstrumentParts'], 'audio separation spec');
+      assertExactKeys(record, ['type', 'mimeType', 'inputs', 'includeInstrumentParts'], 'audio separation spec');
       boundedToken(record.mimeType, 'audio separation mimeType', 128);
-      if ((record.audioSource === undefined) === (record.sourceAudio === undefined)) invalidAIInput('audio separation requires exactly one source');
-      if (record.audioSource !== undefined) {
-        validateAudioSource(record.audioSource, MAX_ARTIFACT_BYTES, 'audio separation audioSource');
-        if (asRecord(record.audioSource)?.type === 'bytes' && record.mimeType === '') invalidAIInput('audio separation mimeType is required for bytes');
-      }
-      if (record.sourceAudio !== undefined) validateMusicAudioInput(record.sourceAudio, 'audio separation sourceAudio');
+      const inputs = validateLocalMediaInputs(record.inputs, 'audio separation inputs', 'audio', true);
       if (record.includeInstrumentParts !== undefined && typeof record.includeInstrumentParts !== 'boolean') invalidAIInput('audio separation includeInstrumentParts');
-      break;
+      return Object.freeze({ ...record, inputs }) as unknown as T;
+    }
     case 'voice-create':
       if (execute) invalidAIInput('voice-create is not a synchronous spec');
-      validateVoiceCreateSpec(record);
-      break;
+      return validateVoiceCreateSpec(record) as unknown as T;
     case 'music-transcribe':
       if (execute) invalidAIInput('music-transcribe is not a synchronous spec');
       validateNimiLocalAppMusicTranscribeSpec(record);
@@ -1379,52 +1321,53 @@ function validateClientSubmissionId(value: string): string {
   return value;
 }
 
-function validateVideoSpec(record: Record<string, unknown>): void {
-  assertExactKeys(record, ['type', 'prompt', 'negativePrompt', 'mode', 'content', 'options'], 'video spec');
+function validateLocalMediaInputs(
+  value: unknown,
+  field: string,
+  defaultMediaKind: 'image' | 'audio' | undefined,
+  requireNonEmpty: boolean,
+): readonly NimiMediaInputItem[] {
+  if (!Array.isArray(value) || value.length > 64 || (requireNonEmpty && value.length === 0)) {
+    invalidAIInput(`${field} is invalid`);
+  }
+  const normalized: NimiMediaInputItem[] = [];
+  for (let index = 0; index < value.length; index++) {
+    normalized.push(validateMediaInputItem(value[index], {
+      defaultMediaKind,
+      fail: (detail) => invalidAIInput(`${field}[${index}]: ${detail}`),
+    }));
+  }
+  return Object.freeze(normalized);
+}
+
+function validateVideoSpec(record: Record<string, unknown>): Record<string, unknown> {
+  assertExactKeys(record, ['type', 'prompt', 'negativePrompt', 'mode', 'inputs', 'options'], 'video spec');
   optionalBoundedText(record.prompt, 'video prompt', 32 * 1024);
   optionalBoundedText(record.negativePrompt, 'video negativePrompt', 32 * 1024);
-  if (!['t2v', 'i2v-first-frame', 'i2v-first-last', 'i2v-reference'].includes(String(record.mode))
-    || !Array.isArray(record.content) || record.content.length > 51) invalidAIInput('video spec is invalid');
-  record.content.forEach((entry, index) => {
-    const content = asRecord(entry);
-    if (!content || !['prompt', 'first-frame', 'last-frame', 'reference-image', 'reference-video', 'reference-audio'].includes(String(content.role))) {
-      invalidAIInput(`video content ${index} is invalid`);
-    }
-    if (content.type === 'text') {
-      assertExactKeys(content, ['type', 'role', 'text'], `video content ${index}`);
-      boundedContent(content.text, `video content ${index} text`, 8 * 1024);
-    } else if (['image-url', 'video-url', 'audio-url'].includes(String(content.type))) {
-      assertExactKeys(content, ['type', 'role', 'url'], `video content ${index}`);
-      boundedHttpsUrl(content.url, `video content ${index} url`);
-    } else if (content.type === 'artifact-ref') {
-      assertExactKeys(content, ['type', 'role', 'artifactId'], `video content ${index}`);
-      boundedIdentifier(content.artifactId, `video content ${index} artifactId`);
-    } else invalidAIInput(`video content ${index} type is invalid`);
-  });
-  if (!String(record.prompt).trim() && record.content.length === 0) invalidAIInput('video prompt or content is required');
+  if (!['t2v', 'i2v-first-frame', 'i2v-first-last', 'i2v-reference'].includes(String(record.mode))) {
+    invalidAIInput('video spec is invalid');
+  }
+  const inputs = validateLocalMediaInputs(record.inputs, 'video inputs', undefined, false);
+  if (!String(record.prompt).trim() && inputs.length === 0) invalidAIInput('video prompt or inputs is required');
   const options = asRecord(record.options);
-  assertExactKeys(options, ['resolution', 'ratio', 'durationSec', 'frames', 'fps', 'seed', 'cameraFixed', 'watermark', 'generateAudio', 'draft', 'returnLastFrame'], 'video options');
+  assertExactKeys(options, ['resolution', 'ratio', 'durationSeconds', 'frames', 'fps', 'seed', 'cameraFixed', 'watermark', 'generateAudio', 'draft', 'returnLastFrame'], 'video options');
   boundedToken(options.resolution, 'video resolution', 64);
   boundedToken(options.ratio, 'video ratio', 64);
-  optionalBoundedInteger(options.durationSec, 'video durationSec', -1, 600);
+  optionalBoundedInteger(options.durationSeconds, 'video durationSeconds', -1, 600);
   optionalBoundedInteger(options.frames, 'video frames', 0, 100_000);
   optionalBoundedInteger(options.fps, 'video fps', 0, 120);
   optionalBoundedInteger(options.seed, 'video seed', -1, 4_294_967_295);
   for (const field of ['cameraFixed', 'watermark', 'generateAudio', 'draft', 'returnLastFrame']) {
     if (options[field] !== undefined && typeof options[field] !== 'boolean') invalidAIInput(`video ${field} is invalid`);
   }
+  return Object.freeze({ ...record, inputs });
 }
 
-function validateSpeechSynthesizeSpec(record: Record<string, unknown>): void {
-  assertExactKeys(record, ['type', 'text', 'language', 'audioFormat', 'sampleRateHz', 'speed', 'pitch', 'volume', 'emotion', 'voiceRef', 'timingMode', 'voiceRenderHints', 'identityAudio', 'performanceAudio'], 'speech synthesize spec');
-  for (const key of ['identityAudio','performanceAudio']) {
-    if(record[key] !== undefined) {
-      const reference = asRecord(record[key]);
-      assertExactKeys(reference, key === 'identityAudio' ? ['artifactId'] : ['artifactId','text'], key);
-      boundedIdentifier(reference.artifactId, key + ' artifactId');
-      if(key === 'performanceAudio') { boundedContent(reference.text, 'performance transcript', 32768); if(!String(reference.text).trim()) invalidAIInput('Performance transcript is required'); }
-    }
-  }
+function validateSpeechSynthesizeSpec(record: Record<string, unknown>): Record<string, unknown> {
+  assertExactKeys(record, ['type', 'text', 'language', 'audioFormat', 'sampleRateHz', 'speed', 'pitch', 'volume', 'emotion', 'voiceRef', 'timingMode', 'voiceRenderHints', 'inputs'], 'speech synthesize spec');
+  const inputs = record.inputs !== undefined
+    ? validateLocalMediaInputs(record.inputs, 'speech inputs', 'audio', false)
+    : undefined;
   boundedContent(record.text, 'speech text', 32 * 1024);
   boundedToken(record.language, 'speech language', 64);
   boundedToken(record.audioFormat, 'speech audioFormat', 64);
@@ -1446,10 +1389,12 @@ function validateSpeechSynthesizeSpec(record: Record<string, unknown>): void {
     for (const field of ['stability', 'similarityBoost', 'style', 'speed']) boundedNumber(hints[field], `speech ${field}`, 0, 10);
     if (typeof hints.useSpeakerBoost !== 'boolean') invalidAIInput('speech useSpeakerBoost is invalid');
   }
+  return inputs !== undefined ? Object.freeze({ ...record, inputs }) : record;
 }
 
-function validateSpeechTranscribeSpec(record: Record<string, unknown>): void {
-  assertExactKeys(record, ['type', 'mimeType', 'language', 'timestamps', 'diarization', 'speakerCount', 'prompt', 'responseFormat', 'audioSource'], 'speech transcribe spec');
+function validateSpeechTranscribeSpec(record: Record<string, unknown>): Record<string, unknown> {
+  assertExactKeys(record, ['type', 'localOnly', 'mimeType', 'language', 'timestamps', 'diarization', 'speakerCount', 'prompt', 'responseFormat', 'inputs'], 'speech transcribe spec');
+  if (record.localOnly !== undefined && typeof record.localOnly !== 'boolean') invalidAIInput('transcription localOnly is invalid');
   boundedToken(record.mimeType, 'transcription mimeType', 128);
   boundedToken(record.language, 'transcription language', 64);
   optionalBoundedInteger(record.speakerCount, 'transcription speakerCount', 0, 32);
@@ -1457,26 +1402,22 @@ function validateSpeechTranscribeSpec(record: Record<string, unknown>): void {
   boundedToken(record.responseFormat, 'transcription responseFormat', 64);
   if ((record.timestamps !== undefined && typeof record.timestamps !== 'boolean')
     || (record.diarization !== undefined && typeof record.diarization !== 'boolean')) invalidAIInput('transcription flags are invalid');
-  validateAudioSource(record.audioSource, MAX_ARTIFACT_BYTES, 'transcription audioSource');
-  if (asRecord(record.audioSource)?.type === 'bytes' && record.mimeType === '') {
-    invalidAIInput('transcription mimeType is required for bytes');
-  }
+  const inputs = validateLocalMediaInputs(record.inputs, 'transcription inputs', 'audio', true);
+  return Object.freeze({ ...record, inputs });
 }
 
-function validateVoiceCreateSpec(record: Record<string, unknown>): void {
+function validateVoiceCreateSpec(record: Record<string, unknown>): Record<string, unknown> {
   if (record.creationSource === 'reference-audio') {
-    assertExactKeys(record, ['type', 'creationSource', 'referenceAudio', 'referenceAudioMime', 'languageHints', 'preferredName', 'text'], 'voice create reference-audio spec');
-    const referenceAudio = asRecord(record.referenceAudio);
-    validateAudioSource(record.referenceAudio, 20 * 1024 * 1024, 'voice referenceAudio');
-    const referenceAudioMime = boundedToken(record.referenceAudioMime, 'voice referenceAudioMime', 128);
-    if (referenceAudio?.type === 'bytes' && !referenceAudioMime) invalidAIInput('voice referenceAudioMime is required for bytes');
+    assertExactKeys(record, ['type', 'creationSource', 'inputs', 'languageHints', 'preferredName', 'text'], 'voice create reference-audio spec');
+    const inputs = validateLocalMediaInputs(record.inputs, 'voice reference inputs', 'audio', true);
+    if (inputs.length > 4) invalidAIInput('voice reference inputs exceed maximum count');
     if (!Array.isArray(record.languageHints) || record.languageHints.length > 8) invalidAIInput('voice languageHints are invalid');
     record.languageHints.forEach((hint, index) => {
       if (!boundedToken(hint, `voice languageHint ${index}`, 64)) invalidAIInput(`voice languageHint ${index} is empty`);
     });
     boundedToken(record.preferredName, 'voice preferredName', 256);
     optionalBoundedText(record.text, 'voice text', 32 * 1024);
-    return;
+    return Object.freeze({ ...record, inputs });
   }
   if (record.creationSource === 'text-description') {
     assertExactKeys(record, ['type', 'creationSource', 'instructionText', 'previewText', 'language', 'preferredName'], 'voice create text-description spec');
@@ -1484,34 +1425,9 @@ function validateVoiceCreateSpec(record: Record<string, unknown>): void {
     optionalBoundedText(record.previewText, 'voice previewText', 8 * 1024);
     boundedToken(record.language, 'voice language', 64);
     boundedToken(record.preferredName, 'voice preferredName', 256);
-    return;
+    return record;
   }
   invalidAIInput('voice creationSource is invalid');
-}
-
-function validateAudioSource(value: unknown, maxBytes: number, field: string): void {
-  const source = asRecord(value);
-  if (!source) invalidAIInput(`${field} is invalid`);
-  if (source.type === 'bytes') {
-    assertExactKeys(source, ['type', 'bytes'], field);
-    validateInputBytes(source.bytes, field, maxBytes, false);
-  } else if (source.type === 'uri') {
-    assertExactKeys(source, ['type', 'uri'], field);
-    boundedHttpsUrl(source.uri, `${field} uri`);
-  } else invalidAIInput(`${field} type is invalid`);
-}
-
-function validateMusicAudioInput(value: unknown, field: string, maxFrame = 57600000): void {
-  const source = asRecord(value);
-  assertExactKeys(source, ['artifactId', 'range'], field);
-  boundedIdentifier(source?.artifactId, `${field} artifactId`);
-  if (source?.range !== undefined) {
-    const range = asRecord(source.range);
-    assertExactKeys(range, ['startFrame', 'endFrame'], field);
-    if (!range || !Number.isSafeInteger(range.startFrame) || (range.startFrame as number) < 0 || (range.startFrame as number) > maxFrame
-      || !Number.isSafeInteger(range.endFrame) || (range.endFrame as number) < 1 || (range.endFrame as number) > maxFrame
-      || (range.startFrame as number) >= (range.endFrame as number)) invalidAIInput(`${field} range`);
-  }
 }
 
 function projectSubscription<T>(
@@ -1539,6 +1455,10 @@ export function projectCapture(value: unknown) {
     (r.localLoadoutRef!==undefined && (typeof r.localLoadoutRef!=='string'||typeof r.localLoadoutRevision!=='string'))) return localAppProjectionError('invalid configuration capture');
   assertExactProjectionKeys(r,['configRef','revision',...(r.localLoadoutRef===undefined?[]:['localLoadoutRef','localLoadoutRevision'])],'configuration capture');
   return {configRef:r.configRef,revision:r.revision,...(typeof r.localLoadoutRef==='string'?{localLoadoutRef:r.localLoadoutRef,localLoadoutRevision:r.localLoadoutRevision as string}:{})};
+}
+
+function projectLocalExecutionDiagnostic(value: unknown): NimiExecutionDiagnostic {
+  return validateNimiExecutionDiagnostic(value, localAppProjectionError);
 }
 
 function projectTextTurnEvent(value: unknown): NimiLocalAppTextTurnEvent {
@@ -1569,9 +1489,10 @@ function projectTextTurnEvent(value: unknown): NimiLocalAppTextTurnEvent {
     return Object.freeze({ ...base, type: 'completed', finishReason: record.finishReason, ...(record.configuration ? {configuration:projectCapture(record.configuration)} : {}), ...(record.usage === undefined ? {} : { usage: projectTokenUsage(record.usage) }) }) as NimiLocalAppTextTurnEvent;
   }
   if (record.type === 'failed') {
-    assertExactProjectionKeys(record, ['type', 'sequence', 'traceId', 'reasonCode', 'actionHint', ...(Object.hasOwn(record, 'interruption') ? ['interruption'] : [])], 'text-turn failed');
+    assertExactProjectionKeys(record, ['type', 'sequence', 'traceId', 'reasonCode', 'actionHint', ...(Object.hasOwn(record, 'interruption') ? ['interruption'] : []), ...(Object.hasOwn(record, 'diagnostic') ? ['diagnostic'] : [])], 'text-turn failed');
     const interruption = projectLocalTextTurnInterruption(record.interruption ?? undefined, record.reasonCode);
-    return Object.freeze({ ...base, type: 'failed', reasonCode: boundedProjectionText(record.reasonCode, 'text-turn reasonCode', 128), actionHint: optionalProjectionText(record.actionHint, 'text-turn actionHint', 512), ...(interruption ? { interruption } : {}) });
+    const diagnostic = record.diagnostic === undefined ? undefined : projectLocalExecutionDiagnostic(record.diagnostic);
+    return Object.freeze({ ...base, type: 'failed', reasonCode: boundedProjectionText(record.reasonCode, 'text-turn reasonCode', 128), actionHint: optionalProjectionText(record.actionHint, 'text-turn actionHint', 512), ...(interruption ? { interruption } : {}), ...(diagnostic ? { diagnostic } : {}) });
   }
   return localAppProjectionError('text-turn event type');
 }
@@ -1628,7 +1549,17 @@ function projectScenarioJobSubmit(value: unknown): NimiLocalAppScenarioJobSubmit
 
 function projectScenarioJobGet(value: unknown): NimiLocalAppScenarioJobGetResult {
   const record = asRecord(value);
-  assertExactProjectionKeys(record, ['job', 'asset', 'voiceReference', ...(record && Object.hasOwn(record, 'visionLocate') ? ['visionLocate'] : []), ...(record && Object.hasOwn(record, 'documentLayout') ? ['documentLayout'] : []), ...(record && Object.hasOwn(record, 'documentOcr') ? ['documentOcr'] : []), ...(record && Object.hasOwn(record, 'observationIssue') ? ['observationIssue'] : [])], 'scenario Job result');
+  const hasVoiceCreate = Boolean(record && Object.hasOwn(record, 'voiceCreate'));
+  const hasFlatVoice = Boolean(record && (Object.hasOwn(record, 'asset') || Object.hasOwn(record, 'voiceReference')));
+  if (hasVoiceCreate && hasFlatVoice) localAppProjectionError('scenario Job voice result shape');
+  assertExactProjectionKeys(record, [
+    'job',
+    ...(hasVoiceCreate ? ['voiceCreate'] : hasFlatVoice ? ['asset', 'voiceReference'] : []),
+    ...(record && Object.hasOwn(record, 'visionLocate') ? ['visionLocate'] : []),
+    ...(record && Object.hasOwn(record, 'documentLayout') ? ['documentLayout'] : []),
+    ...(record && Object.hasOwn(record, 'documentOcr') ? ['documentOcr'] : []),
+    ...(record && Object.hasOwn(record, 'observationIssue') ? ['observationIssue'] : []),
+  ], 'scenario Job result');
   const observationIssue = record.observationIssue === undefined ? undefined : projectJobObservationIssue(record.observationIssue);
   const job = projectScenarioJob(record.job);
   const documentLayout = record.documentLayout === undefined ? undefined : parseNimiDocumentLayout(record.documentLayout);
@@ -1638,8 +1569,21 @@ function projectScenarioJobGet(value: unknown): NimiLocalAppScenarioJobGetResult
       ((documentLayout || documentOcr) && job.artifacts.length)) localAppProjectionError('document terminal result');
   const visionLocate = record.visionLocate === undefined ? undefined : projectVisionLocateResult(record.visionLocate);
   if ((job.scenarioType === 'vision-locate' && job.status === 'completed') !== (visionLocate !== undefined) || (visionLocate && job.artifacts.length !== 0)) localAppProjectionError('Locate terminal result');
-  const asset = record.asset === null ? null : projectVoiceAsset(record.asset);
-  const voiceReference = record.voiceReference === null ? null : projectVoiceAssetReference(record.voiceReference);
+  let asset: NimiLocalAppVoiceAsset | null = null;
+  let voiceReference: { readonly kind: 'voice_asset_id'; readonly voiceAssetId: string } | null = null;
+  if (hasVoiceCreate) {
+    const voiceCreate = asRecord(record.voiceCreate);
+    assertExactProjectionKeys(voiceCreate, ['asset', 'voiceReference'], 'scenario Job voiceCreate result');
+    asset = projectVoiceAsset(voiceCreate.asset);
+    voiceReference = projectVoiceAssetReference(voiceCreate.voiceReference);
+  } else if (hasFlatVoice) {
+    asset = record.asset === null ? null : projectVoiceAsset(record.asset);
+    voiceReference = record.voiceReference === null ? null : projectVoiceAssetReference(record.voiceReference);
+  }
+  const presentResultCount = [asset !== null, Boolean(visionLocate), Boolean(documentLayout), Boolean(documentOcr)]
+    .filter(Boolean)
+    .length;
+  if (presentResultCount > 1) localAppProjectionError('scenario Job result variant');
   if ((asset === null) !== (voiceReference === null)
     || (asset && (asset.status !== 'active' || voiceReference?.voiceAssetId !== asset.voiceAssetId))
     || ((job.scenarioType === 'voice-create' && job.status === 'completed') !== (asset !== null))) {
@@ -1664,7 +1608,7 @@ function projectScenarioJobEnvelope(value: unknown): { readonly job: NimiLocalAp
 
 function projectScenarioJob(value: unknown): NimiLocalAppScenarioJob {
   const record = asRecord(value);
-  assertExactProjectionKeys(record, [...(record && Object.hasOwn(record, 'submissionOutcome') ? ['submissionOutcome'] : []), ...(record && Object.hasOwn(record, 'stopOutcome') ? ['stopOutcome'] : []), ...(record && Object.hasOwn(record, 'recoveryExpiresAt') ? ['recoveryExpiresAt'] : []), 'jobId', 'scenarioType', 'status', 'progressPercent', 'progressCurrentStep', 'progressTotalSteps', 'reasonCode', 'reasonDetail', 'artifacts', 'traceId', 'createdAt', 'updatedAt', 'transcriptionText', ...(record && Object.hasOwn(record, 'textAnnotation') ? ['textAnnotation'] : []), ...(record && Object.hasOwn(record, 'audioSeparation') ? ['audioSeparation'] : []), ...(record && Object.hasOwn(record, 'handLandmarks') ? ['handLandmarks'] : []), ...(record && Object.hasOwn(record, 'speakerEmbedding') ? ['speakerEmbedding'] : []), ...(record && Object.hasOwn(record, 'musicGeneration') ? ['musicGeneration'] : []), ...(record && Object.hasOwn(record, 'musicTranscription') ? ['musicTranscription'] : []), ...(record && Object.hasOwn(record, 'voiceConversion') ? ['voiceConversion'] : []), ...(record && Object.hasOwn(record, 'transcription') ? ['transcription'] : []), ...(record && Object.hasOwn(record, 'interruption') ? ['interruption'] : []), ...(record && Object.hasOwn(record, 'videoFaceSwapSummary') ? ['videoFaceSwapSummary'] : [])], 'scenario Job');
+  assertExactProjectionKeys(record, [...(record && Object.hasOwn(record, 'submissionOutcome') ? ['submissionOutcome'] : []), ...(record && Object.hasOwn(record, 'stopOutcome') ? ['stopOutcome'] : []), ...(record && Object.hasOwn(record, 'recoveryExpiresAt') ? ['recoveryExpiresAt'] : []), 'jobId', 'scenarioType', 'status', 'progressPercent', 'progressCurrentStep', 'progressTotalSteps', 'reasonCode', 'reasonDetail', 'artifacts', 'traceId', 'createdAt', 'updatedAt', ...(record && Object.hasOwn(record, 'textAnnotation') ? ['textAnnotation'] : []), ...(record && Object.hasOwn(record, 'audioSeparation') ? ['audioSeparation'] : []), ...(record && Object.hasOwn(record, 'handLandmarks') ? ['handLandmarks'] : []), ...(record && Object.hasOwn(record, 'speakerEmbedding') ? ['speakerEmbedding'] : []), ...(record && Object.hasOwn(record, 'musicGeneration') ? ['musicGeneration'] : []), ...(record && Object.hasOwn(record, 'musicTranscription') ? ['musicTranscription'] : []), ...(record && Object.hasOwn(record, 'voiceConversion') ? ['voiceConversion'] : []), ...(record && Object.hasOwn(record, 'transcription') ? ['transcription'] : []), ...(record && Object.hasOwn(record, 'interruption') ? ['interruption'] : []), ...(record && Object.hasOwn(record, 'diagnostic') ? ['diagnostic'] : []), ...(record && Object.hasOwn(record, 'videoFaceSwapSummary') ? ['videoFaceSwapSummary'] : [])], 'scenario Job');
   const speechAlignments = new Map<object, NonNullable<NimiLocalAppScenarioArtifact['speechAlignment']>>();
   assertSafeProjection(record, new Set(), false, { speechAlignments });
   if (!LOCAL_SCENARIO_TYPES.includes(record.scenarioType as never) || !LOCAL_JOB_STATUSES.includes(record.status as never)) localAppProjectionError('scenario Job enum');
@@ -1672,11 +1616,12 @@ function projectScenarioJob(value: unknown): NimiLocalAppScenarioJob {
   const total = projectionInteger(record.progressTotalSteps, 'scenario Job total steps', 0, Number.MAX_SAFE_INTEGER);
   if (current > total) localAppProjectionError('scenario Job progress');
   const interruption = projectLocalExecutionInterruption(record.interruption, record.reasonCode, record.status);
+  const diagnostic = record.diagnostic === undefined ? undefined : projectLocalExecutionDiagnostic(record.diagnostic);
   const hasVideoSummary = record.videoFaceSwapSummary !== undefined;
   if (hasVideoSummary !== (record.scenarioType === 'video-face-swap' && record.status === 'completed')) localAppProjectionError('video face replacement summary state');
   const videoFaceSwapSummary = hasVideoSummary ? projectVideoFaceSwapSummary(record.videoFaceSwapSummary) : undefined;
   const transcription = record.transcription === undefined ? undefined : validateNimiLocalAppSpeechTranscript(record.transcription);
-  if (transcription && (record.scenarioType !== 'speech-transcribe' || record.status !== 'completed' || transcription.text !== record.transcriptionText)) localAppProjectionError('speech transcription state');
+  if (transcription && (record.scenarioType !== 'speech-transcribe' || record.status !== 'completed')) localAppProjectionError('speech transcription state');
   const artifacts = projectArtifacts(record.artifacts, speechAlignments);
   if (record.scenarioType === 'image-normal-map') {
     if (record.status === 'completed') {
@@ -1719,6 +1664,7 @@ function projectScenarioJob(value: unknown): NimiLocalAppScenarioJob {
     ...(videoFaceSwapSummary ? { videoFaceSwapSummary } : {}),
     ...(transcription ? { transcription } : {}),
     ...(interruption ? { interruption } : {}),
+    ...(diagnostic ? { diagnostic } : {}),
     jobId: boundedProjectionText(record.jobId, 'scenario Job id', MAX_IDENTIFIER_BYTES),
     scenarioType: record.scenarioType,
     status: record.status,
@@ -1731,7 +1677,6 @@ function projectScenarioJob(value: unknown): NimiLocalAppScenarioJob {
     traceId: optionalProjectionText(record.traceId, 'scenario Job traceId', 512),
     createdAt: projectTimestamp(record.createdAt, 'scenario Job createdAt'),
     updatedAt: projectTimestamp(record.updatedAt, 'scenario Job updatedAt'),
-    transcriptionText: optionalProjectionContent(record.transcriptionText, 'scenario Job transcriptionText', 1 << 20),
   }) as NimiLocalAppScenarioJob;
 }
 
@@ -2008,7 +1953,7 @@ function runtimeLocalTextPart(part: NimiLocalAppTextPart): ChatContentPart {
   if (part.type === 'image-url') return { type: ChatContentPartType.IMAGE_URL, content: { oneofKind: 'imageUrl', imageUrl: { url: part.url, detail: '' } } };
   return {
     type: ChatContentPartType.ARTIFACT_REF,
-    content: { oneofKind: 'artifactRef', artifactRef: { artifactId: part.artifactId, localArtifactId: '', mimeType: part.mediaType, displayName: part.displayName ?? '' } },
+    content: { oneofKind: 'artifactRef', artifactRef: { artifactId: part.artifactId, mimeType: part.mediaType, displayName: part.displayName ?? '' } },
   };
 }
 
@@ -2125,19 +2070,11 @@ function runtimeLocalJobSpec(
           prompt: spec.prompt,
           negativePrompt: spec.negativePrompt,
           mode: runtimeVideoMode(spec.mode),
-          content: spec.content.map((entry) => ({
-            type: runtimeVideoContentType(entry.type),
-            role: runtimeVideoRole(entry.role),
-            text: entry.type === 'text' ? entry.text : '',
-            ...(entry.type === 'image-url' ? { imageUrl: { url: entry.url } } : {}),
-            ...(entry.type === 'video-url' ? { videoUrl: { url: entry.url } } : {}),
-            ...(entry.type === 'audio-url' ? { audioUrl: { url: entry.url } } : {}),
-            ...(entry.type === 'artifact-ref' ? { artifactRef: { artifactId: entry.artifactId } } : {}),
-          })),
+          inputs: spec.inputs.map((entry) => toRuntimeMediaInputItem(entry, { fail: invalidAIInput })),
           options: {
             resolution: spec.options.resolution,
             ratio: spec.options.ratio,
-            ...(spec.options.durationSec === undefined ? {} : { durationSec: spec.options.durationSec }),
+            ...(spec.options.durationSeconds === undefined ? {} : { durationSeconds: spec.options.durationSeconds }),
             ...(spec.options.frames === undefined ? {} : { frames: spec.options.frames }),
             ...(spec.options.fps === undefined ? {} : { fps: spec.options.fps }),
             ...(spec.options.seed === undefined ? {} : { seed: String(spec.options.seed) }),
@@ -2145,6 +2082,8 @@ function runtimeLocalJobSpec(
             ...(spec.options.watermark === undefined ? {} : { watermark: spec.options.watermark }),
             ...(spec.options.generateAudio === undefined ? {} : { generateAudio: spec.options.generateAudio }),
             ...(spec.options.draft === undefined ? {} : { draft: spec.options.draft }),
+            serviceTier: '',
+            executionExpiresAfterSeconds: 0,
             ...(spec.options.returnLastFrame === undefined ? {} : { returnLastFrame: spec.options.returnLastFrame }),
           },
         },
@@ -2164,44 +2103,43 @@ function runtimeLocalJobSpec(
           ...(spec.voiceRef === null ? {} : { voiceRef: runtimeVoiceReference(spec.voiceRef) }),
           timingMode: runtimeSpeechTimingMode(spec.timingMode),
           ...(spec.voiceRenderHints === null ? {} : { voiceRenderHints: { ...spec.voiceRenderHints } }),
-          ...(spec.identityAudio ? { identityAudio: { ...spec.identityAudio } } : {}),
-          ...(spec.performanceAudio ? { performanceAudio: { ...spec.performanceAudio } } : {}),
+          inputs: (spec.inputs ?? []).map((entry) => toRuntimeMediaInputItem(entry, { defaultMediaKind: 'audio', fail: invalidAIInput })),
         },
       };
     case 'text-annotate':
       return { oneofKind: 'textAnnotate', textAnnotate: { language: spec.language, texts: [...spec.texts] } };
     case 'audio-speaker-embed':
-      return { oneofKind: 'audioSpeakerEmbed', audioSpeakerEmbed: { mimeType: spec.mimeType,
-        audioSource: spec.audioSource ? { source: spec.audioSource.type === 'bytes' ? { oneofKind: 'audioBytes', audioBytes: spec.audioSource.bytes } : { oneofKind: 'audioUri', audioUri: spec.audioSource.uri } } : undefined,
-        sourceAudio: spec.sourceAudio ? { artifactId: spec.sourceAudio.artifactId, range: spec.sourceAudio.range ? { startFrame: String(spec.sourceAudio.range.startFrame), endFrame: String(spec.sourceAudio.range.endFrame) } : undefined } : undefined } };
-    case 'audio-separate':
-      return { oneofKind: 'audioSeparate', audioSeparate: { mimeType: spec.mimeType,
-        audioSource: spec.audioSource ? { source: spec.audioSource.type === 'bytes'
-          ? { oneofKind: 'audioBytes', audioBytes: spec.audioSource.bytes }
-          : { oneofKind: 'audioUri', audioUri: spec.audioSource.uri } } : undefined,
-        sourceAudio: spec.sourceAudio ? { artifactId: spec.sourceAudio.artifactId,
-          range: spec.sourceAudio.range ? { startFrame: String(spec.sourceAudio.range.startFrame), endFrame: String(spec.sourceAudio.range.endFrame) } : undefined } : undefined,
-        includeInstrumentParts: spec.includeInstrumentParts ?? false } };
-    case 'local-speech-transcribe':
-    case 'speech-transcribe': {
-      const transcription: Extract<SubmitLocalAppScenarioJobRequest['spec'], { oneofKind: 'speechTranscribe' }>['speechTranscribe'] = {
-        mimeType: spec.mimeType,
-        language: spec.language,
-        ...(spec.timestamps === undefined ? {} : { timestamps: spec.timestamps }),
-        ...(spec.diarization === undefined ? {} : { diarization: spec.diarization }),
-        ...(spec.speakerCount === undefined ? {} : { speakerCount: spec.speakerCount }),
-        prompt: spec.prompt,
-        responseFormat: spec.responseFormat,
-        audioSource: {
-          source: spec.audioSource.type === 'bytes'
-            ? { oneofKind: 'audioBytes', audioBytes: spec.audioSource.bytes }
-            : { oneofKind: 'audioUri', audioUri: spec.audioSource.uri },
+      return {
+        oneofKind: 'audioSpeakerEmbed',
+        audioSpeakerEmbed: {
+          mimeType: spec.mimeType,
+          inputs: spec.inputs.map((entry) => toRuntimeMediaInputItem(entry, { defaultMediaKind: 'audio', fail: invalidAIInput })),
         },
       };
-      return spec.type === 'local-speech-transcribe'
-        ? { oneofKind: 'localSpeechTranscribe', localSpeechTranscribe: transcription }
-        : { oneofKind: 'speechTranscribe', speechTranscribe: transcription };
-    }
+    case 'audio-separate':
+      return {
+        oneofKind: 'audioSeparate',
+        audioSeparate: {
+          mimeType: spec.mimeType,
+          includeInstrumentParts: spec.includeInstrumentParts ?? false,
+          inputs: spec.inputs.map((entry) => toRuntimeMediaInputItem(entry, { defaultMediaKind: 'audio', fail: invalidAIInput })),
+        },
+      };
+    case 'speech-transcribe':
+      return {
+        oneofKind: 'speechTranscribe',
+        speechTranscribe: {
+          mimeType: spec.mimeType,
+          language: spec.language,
+          ...(spec.timestamps === undefined ? {} : { timestamps: spec.timestamps }),
+          ...(spec.diarization === undefined ? {} : { diarization: spec.diarization }),
+          ...(spec.speakerCount === undefined ? {} : { speakerCount: spec.speakerCount }),
+          prompt: spec.prompt,
+          responseFormat: spec.responseFormat,
+          localOnly: Boolean(spec.localOnly),
+          inputs: spec.inputs.map((entry) => toRuntimeMediaInputItem(entry, { defaultMediaKind: 'audio', fail: invalidAIInput })),
+        },
+      };
     case 'voice-create':
       if (spec.creationSource === 'reference-audio') {
         return {
@@ -2210,16 +2148,12 @@ function runtimeLocalJobSpec(
             source: {
               oneofKind: 'referenceAudio',
               referenceAudio: {
-                referenceAudioBytes: spec.referenceAudio.type === 'bytes'
-                  ? spec.referenceAudio.bytes
-                  : new Uint8Array(),
-                referenceAudioUri: spec.referenceAudio.type === 'uri' ? spec.referenceAudio.uri : '',
-                referenceAudioMime: spec.referenceAudioMime,
                 languageHints: [...spec.languageHints],
                 preferredName: spec.preferredName,
                 text: spec.text,
               },
             },
+            inputs: spec.inputs.map((entry) => toRuntimeMediaInputItem(entry, { defaultMediaKind: 'audio', fail: invalidAIInput })),
           },
         };
       }
@@ -2235,6 +2169,7 @@ function runtimeLocalJobSpec(
               preferredName: spec.preferredName,
             },
           },
+          inputs: [],
         },
       };
     case 'music-transcribe':
@@ -2250,14 +2185,36 @@ function runtimeLocalJobSpec(
       return { oneofKind: 'soundEffectGenerate', soundEffectGenerate: {
         prompt: spec.prompt, durationSeconds: spec.durationSeconds, loop: spec.loop ?? false, promptInfluence: spec.promptInfluence,
       } };
-    case 'world-generate':
-      return { oneofKind: 'worldGenerate', worldGenerate: { prompt: spec.prompt ?? '', displayName: spec.displayName, ...(spec.image ? { image: { artifactId: spec.image.artifactId, projection: spec.image.projection === 'ordinary' ? WorldImageProjection.ORDINARY : WorldImageProjection.EQUIRECTANGULAR_360 } } : {}) } };
+    case 'world-generate': {
+      const inputs: MediaInputItem[] = spec.image
+        ? [{
+            role: MediaInputRole.SOURCE,
+            mediaKind: MediaKind.IMAGE,
+            ref: { source: { oneofKind: 'artifactId', artifactId: spec.image.artifactId }, displayName: '' },
+            attributes: {
+              controlType: ImageControlType.UNSPECIFIED,
+              transcriptText: '',
+              worldProjection: spec.image.projection === 'ordinary' ? WorldImageProjection.ORDINARY : WorldImageProjection.EQUIRECTANGULAR_360,
+              scoreFormat: MusicScoreFormat.UNSPECIFIED,
+            },
+          }]
+        : [];
+      return {
+        oneofKind: 'worldGenerate',
+        worldGenerate: {
+          displayName: spec.displayName,
+          textPrompt: spec.prompt ?? '',
+          tags: [],
+          seed: '0',
+          inputs,
+        },
+      };
+    }
   }
 }
 
 function runtimeImageSpec(spec: NimiLocalAppImageGenerateSpec) {
   return {
-    ...(spec.controlImage === undefined ? {} : { controlImage: { ...spec.controlImage } }),
     prompt: spec.prompt,
     negativePrompt: spec.negativePrompt,
     ...(spec.n === undefined ? {} : { n: spec.n }),
@@ -2266,19 +2223,12 @@ function runtimeImageSpec(spec: NimiLocalAppImageGenerateSpec) {
     quality: spec.quality,
     style: spec.style,
     ...(spec.seed === undefined ? {} : { seed: String(spec.seed) }),
-    referenceImages: [...spec.referenceImages],
-    referenceImageArtifactIds: [...(spec.referenceImageArtifactIds ?? [])],
-    mask: spec.mask,
-    maskArtifactId: spec.maskArtifactId ?? '',
     ...(spec.strength === undefined ? {} : { strength: spec.strength }),
-    responseFormat: spec.responseFormat,
-    referenceImageArtifactId: spec.referenceImageArtifactId,
     complexity: spec.complexity ?? '',
     outputFormat: spec.outputFormat ?? '',
-    markup: spec.markup ?? '',
-    markupArtifactId: spec.markupArtifactId ?? '',
     ...(spec.frameCount === undefined ? {} : { frameCount: spec.frameCount }),
     ...(spec.frameDurationMs === undefined ? {} : { frameDurationMs: spec.frameDurationMs }),
+    inputs: (spec.inputs ?? []).map((entry) => toRuntimeMediaInputItem(entry, { defaultMediaKind: 'image', fail: invalidAIInput })),
   };
 }
 
@@ -2288,27 +2238,6 @@ function runtimeVideoMode(value: Extract<NimiLocalAppScenarioJobSpec, { type: 'v
     'i2v-first-frame': VideoMode.I2V_FIRST_FRAME,
     'i2v-first-last': VideoMode.I2V_FIRST_LAST,
     'i2v-reference': VideoMode.I2V_REFERENCE,
-  })[value];
-}
-
-function runtimeVideoRole(value: NimiLocalAppVideoContentRole): VideoContentRole {
-  return ({
-    'prompt': VideoContentRole.PROMPT,
-    'first-frame': VideoContentRole.FIRST_FRAME,
-    'last-frame': VideoContentRole.LAST_FRAME,
-    'reference-image': VideoContentRole.REFERENCE_IMAGE,
-    'reference-video': VideoContentRole.REFERENCE_VIDEO,
-    'reference-audio': VideoContentRole.REFERENCE_AUDIO,
-  })[value];
-}
-
-function runtimeVideoContentType(value: NimiLocalAppVideoContent['type']): VideoContentType {
-  return ({
-    'text': VideoContentType.TEXT,
-    'image-url': VideoContentType.IMAGE_URL,
-    'video-url': VideoContentType.VIDEO_URL,
-    'audio-url': VideoContentType.AUDIO_URL,
-    'artifact-ref': VideoContentType.ARTIFACT_REF,
   })[value];
 }
 
@@ -2365,14 +2294,17 @@ function projectRuntimeTextTurnEvent(event: StreamLocalAppTextTurnEvent): unknow
         ...(usage ? { usage: runtimeTokenUsage(usage) } : {}),
       };
     }
-    case 'failed':
+    case 'failed': {
+      const diagnostic = projectRuntimeExecutionDiagnostic(event.payload.failed.diagnostic);
       return {
         ...base,
         type: 'failed',
         reasonCode: runtimeReasonToken(event.payload.failed.reasonCode),
         actionHint: event.payload.failed.actionHint,
         ...(event.payload.failed.interruption ? { interruption: localTextTurnInterruptionFromRuntime(event.payload.failed.interruption) } : {}),
+        ...(diagnostic ? { diagnostic } : {}),
       };
+    }
     default:
       return localAppProjectionError('text-turn Runtime event');
   }
@@ -2403,10 +2335,12 @@ function projectRuntimeScenarioExecuteResponse(response: ExecuteLocalAppScenario
 
 function projectRuntimeLocalJob(job: LocalAppScenarioJob): unknown {
   const interruption = localInterruptionFromRuntime(job.interruption);
+  const diagnostic = projectRuntimeExecutionDiagnostic(job.diagnostic);
   return {
     ...localJobFactsFromRuntime(job),
     ...(job.videoFaceSwapSummary ? { videoFaceSwapSummary: { ...job.videoFaceSwapSummary, durationUs: runtimeSafeInteger(job.videoFaceSwapSummary.durationUs, 'video duration') } } : {}),
     ...(interruption ? { interruption } : {}),
+    ...(diagnostic ? { diagnostic } : {}),
     jobId: job.jobId,
     scenarioType: runtimeScenarioTypeName(job.scenarioType),
     status: runtimeJobStatusName(job.status),
@@ -2420,7 +2354,6 @@ function projectRuntimeLocalJob(job: LocalAppScenarioJob): unknown {
     createdAt: plainRuntimeTimestamp(job.createdAt),
     updatedAt: plainRuntimeTimestamp(job.updatedAt),
     ...(job.recoveryExpiresAt ? { recoveryExpiresAt: plainRuntimeTimestamp(job.recoveryExpiresAt) } : {}),
-    transcriptionText: job.transcriptionText,
     ...(job.textAnnotation ? { textAnnotation: copyTextAnnotationResult(job.textAnnotation) } : {}),
     ...(job.handLandmarks ? { handLandmarks: {
       imageArtifactId: job.handLandmarks.imageArtifactId, width: job.handLandmarks.width, height: job.handLandmarks.height,
@@ -2595,23 +2528,11 @@ function localJobSpecFromRuntimeRequest(request: SubmitScenarioJobRequest): Nimi
   switch (spec.oneofKind) {
     case 'audioSpeakerEmbed': {
       requireScenarioType(request, ScenarioType.AUDIO_SPEAKER_EMBED);
-      assertExactKeys(spec.audioSpeakerEmbed, ['mimeType', 'audioSource', 'sourceAudio'], 'Runtime speaker representation spec');
-      const inline = spec.audioSpeakerEmbed.audioSource?.source;
-      const owned = spec.audioSpeakerEmbed.sourceAudio;
-      if ((spec.audioSpeakerEmbed.audioSource !== undefined) === (owned !== undefined)) adapterInputError('Local App speaker representation requires exactly one source');
-      if (spec.audioSpeakerEmbed.audioSource !== undefined && (!inline || (inline.oneofKind !== 'audioBytes' && inline.oneofKind !== 'audioUri'))) adapterInputError('Local App speaker representation requires bytes or URI audio');
-      if (inline) {
-        assertExactKeys(spec.audioSpeakerEmbed.audioSource!, ['source'], 'Runtime speaker audio source');
-        assertExactKeys(inline, ['oneofKind', inline.oneofKind!], 'Runtime speaker audio content');
-      }
-      if (owned) {
-        assertExactKeys(owned, ['artifactId', 'range'], 'Runtime speaker owned audio');
-        if (owned.range) assertExactKeys(owned.range, ['startFrame', 'endFrame'], 'Runtime speaker frame range');
-      }
-      return validateNimiLocalAppSpeakerEmbedSpec({ type: 'audio-speaker-embed', mimeType: spec.audioSpeakerEmbed.mimeType,
-        ...(inline?.oneofKind === 'audioBytes' ? { audioSource: { type: 'bytes', bytes: inline.audioBytes } }
-          : inline?.oneofKind === 'audioUri' ? { audioSource: { type: 'uri', uri: inline.audioUri } } : {}),
-        ...(owned ? { sourceAudio: { artifactId: owned.artifactId, ...(owned.range ? { range: { startFrame: safeOptionalInt64(owned.range.startFrame, 'speaker source start frame'), endFrame: safeOptionalInt64(owned.range.endFrame, 'speaker source end frame') } } : {}) } } : {}),
+      assertExactKeys(spec.audioSpeakerEmbed, ['mimeType', 'inputs'], 'Runtime speaker representation spec');
+      return validateNimiLocalAppSpeakerEmbedSpec({
+        type: 'audio-speaker-embed',
+        mimeType: spec.audioSpeakerEmbed.mimeType,
+        inputs: spec.audioSpeakerEmbed.inputs.map((entry) => fromRuntimeMediaInputItem(entry, adapterInputError)),
       });
     }
     case 'videoFaceSwap':
@@ -2651,32 +2572,29 @@ function localJobSpecFromRuntimeRequest(request: SubmitScenarioJobRequest): Nimi
     case 'imageGenerate':
       requireScenarioType(request, ScenarioType.IMAGE_GENERATE);
       return validateScenarioSpec({
-        type: 'image-generate', prompt: spec.imageGenerate.prompt,
+        type: 'image-generate',
+        prompt: spec.imageGenerate.prompt,
         negativePrompt: spec.imageGenerate.negativePrompt,
         ...(spec.imageGenerate.n !== undefined ? { n: spec.imageGenerate.n } : {}),
-        size: spec.imageGenerate.size, aspectRatio: spec.imageGenerate.aspectRatio,
-        quality: spec.imageGenerate.quality, style: spec.imageGenerate.style,
+        size: spec.imageGenerate.size,
+        aspectRatio: spec.imageGenerate.aspectRatio,
+        quality: spec.imageGenerate.quality,
+        style: spec.imageGenerate.style,
         ...(spec.imageGenerate.seed !== undefined
           ? { seed: safeOptionalSignedInt64(spec.imageGenerate.seed, 'image seed') }
           : {}),
-        referenceImages: spec.imageGenerate.referenceImages,
-        ...(spec.imageGenerate.referenceImageArtifactIds?.length ? { referenceImageArtifactIds: spec.imageGenerate.referenceImageArtifactIds } : {}),
-        referenceImageArtifactId: spec.imageGenerate.referenceImageArtifactId,
-        mask: spec.imageGenerate.mask,
-        ...(spec.imageGenerate.maskArtifactId === '' ? {} : { maskArtifactId: spec.imageGenerate.maskArtifactId }),
+        ...(spec.imageGenerate.inputs.length > 0
+          ? { inputs: spec.imageGenerate.inputs.map((entry) => fromRuntimeMediaInputItem(entry, adapterInputError)) }
+          : {}),
         ...(spec.imageGenerate.strength === undefined ? {} : { strength: spec.imageGenerate.strength }),
-        responseFormat: spec.imageGenerate.responseFormat as '' | 'b64_json' | 'url',
         ...(spec.imageGenerate.complexity === '' || spec.imageGenerate.complexity === undefined ? {} : { complexity: spec.imageGenerate.complexity as NimiLocalAppImageGenerateSpec['complexity'] }),
         ...(spec.imageGenerate.outputFormat === '' || spec.imageGenerate.outputFormat === undefined ? {} : { outputFormat: spec.imageGenerate.outputFormat as NimiLocalAppImageGenerateSpec['outputFormat'] }),
-        ...(spec.imageGenerate.markup === '' || spec.imageGenerate.markup === undefined ? {} : { markup: spec.imageGenerate.markup }),
-        ...(spec.imageGenerate.markupArtifactId === '' || spec.imageGenerate.markupArtifactId === undefined ? {} : { markupArtifactId: spec.imageGenerate.markupArtifactId }),
         ...(spec.imageGenerate.frameCount === undefined ? {} : { frameCount: spec.imageGenerate.frameCount }),
         ...(spec.imageGenerate.frameDurationMs === undefined ? {} : { frameDurationMs: spec.imageGenerate.frameDurationMs }),
-        ...(spec.imageGenerate.controlImage === undefined ? {} : { controlImage: { ...spec.imageGenerate.controlImage } }),
       }, false);
     case 'videoGenerate':
       requireScenarioType(request, ScenarioType.VIDEO_GENERATE);
-      if (!spec.videoGenerate.options || spec.videoGenerate.options.serviceTier || spec.videoGenerate.options.executionExpiresAfterSec) adapterInputError('video private scheduling fields are unavailable to Local Apps');
+      if (!spec.videoGenerate.options || spec.videoGenerate.options.serviceTier || spec.videoGenerate.options.executionExpiresAfterSeconds) adapterInputError('video private scheduling fields are unavailable to Local Apps');
       return validateScenarioSpec(runtimeVideoSpec(spec.videoGenerate), false);
     case 'speechSynthesize':
       requireScenarioType(request, ScenarioType.SPEECH_SYNTHESIZE);
@@ -2689,27 +2607,27 @@ function localJobSpecFromRuntimeRequest(request: SubmitScenarioJobRequest): Nimi
       return validateScenarioSpec({ type: 'text-annotate', language: spec.textAnnotate.language, texts: [...spec.textAnnotate.texts] }, false);
     case 'audioSeparate': {
       requireScenarioType(request, ScenarioType.AUDIO_SEPARATE);
-      const inline = spec.audioSeparate.audioSource?.source;
-      const owned = spec.audioSeparate.sourceAudio;
-      if ((inline !== undefined) === (owned !== undefined)) adapterInputError('Local App separation requires exactly one source');
-      if (inline && (inline.oneofKind === undefined || inline.oneofKind === 'audioChunks')) adapterInputError('Local App separation requires bytes or URI audio');
-      return validateScenarioSpec({ type: 'audio-separate', mimeType: spec.audioSeparate.mimeType,
-        ...(inline ? { audioSource: inline.oneofKind === 'audioBytes'
-          ? { type: 'bytes', bytes: exactNimiLocalAppBytes(inline.audioBytes) } : { type: 'uri', uri: inline.audioUri } } : {}),
-        ...(owned ? { sourceAudio: { artifactId: owned.artifactId,
-          ...(owned.range ? { range: { startFrame: Number(owned.range.startFrame), endFrame: Number(owned.range.endFrame) } } : {}) } } : {}),
-        ...(spec.audioSeparate.includeInstrumentParts ? { includeInstrumentParts: true } : {}) }, false);
+      return validateScenarioSpec({
+        type: 'audio-separate',
+        mimeType: spec.audioSeparate.mimeType,
+        inputs: spec.audioSeparate.inputs.map((entry) => fromRuntimeMediaInputItem(entry, adapterInputError)),
+        ...(spec.audioSeparate.includeInstrumentParts ? { includeInstrumentParts: true } : {}),
+      }, false);
     }
     case 'voiceCreate': {
       requireScenarioType(request, ScenarioType.VOICE_CREATE);
-      if (spec.voiceCreate.targetModelId) adapterInputError('voice target model is Runtime-derived');
+      const voiceCreateRecord = asRecord(spec.voiceCreate);
+      if (!voiceCreateRecord || Object.keys(voiceCreateRecord).some((key) => key !== 'source' && key !== 'inputs')) {
+        return adapterInputError('voice create spec contains unsupported fields');
+      }
       const source = spec.voiceCreate.source;
       if (!source || source.oneofKind === undefined) return adapterInputError('voice create source is missing');
       if (source.oneofKind === 'referenceAudio') {
+        const inputs = (spec.voiceCreate.inputs ?? []).map((entry) => fromRuntimeMediaInputItem(entry, adapterInputError));
         return validateScenarioSpec({
-          type: 'voice-create', creationSource: 'reference-audio',
-          referenceAudio: runtimeVoiceAudio(source.referenceAudio.referenceAudioBytes, source.referenceAudio.referenceAudioUri),
-          referenceAudioMime: source.referenceAudio.referenceAudioMime,
+          type: 'voice-create',
+          creationSource: 'reference-audio',
+          inputs,
           languageHints: source.referenceAudio.languageHints,
           preferredName: source.referenceAudio.preferredName,
           text: source.referenceAudio.text,
@@ -2741,12 +2659,24 @@ function localJobSpecFromRuntimeRequest(request: SubmitScenarioJobRequest): Nimi
     case 'worldGenerate':
       requireScenarioType(request, ScenarioType.WORLD_GENERATE);
       if (spec.worldGenerate.tags.length > 0 || spec.worldGenerate.seed !== '0') return adapterInputError('Local App worlds do not accept tags or seed');
-      { const conditioning = spec.worldGenerate.conditioning; let image;
-        if (conditioning.oneofKind !== undefined) {
-          if (conditioning.oneofKind !== 'imagePrompt' || conditioning.imagePrompt.content?.source.oneofKind !== 'artifactId') return adapterInputError('Local App worlds require an owned image');
-          const projection = conditioning.imagePrompt.projection;
-          if (projection !== WorldImageProjection.ORDINARY && projection !== WorldImageProjection.EQUIRECTANGULAR_360) return adapterInputError('World projection is required');
-          image = { artifactId: conditioning.imagePrompt.content.source.artifactId, projection: projection === WorldImageProjection.ORDINARY ? 'ordinary' as const : 'equirectangular-360' as const };
+      {
+        let image: { readonly artifactId: string; readonly projection: 'ordinary' | 'equirectangular-360' } | undefined;
+        if (spec.worldGenerate.inputs.length > 0) {
+          if (spec.worldGenerate.inputs.length !== 1) {
+            return adapterInputError('Local App worlds accept at most one owned source image');
+          }
+          const item = spec.worldGenerate.inputs[0]!;
+          if (item.role !== MediaInputRole.SOURCE || item.ref?.source.oneofKind !== 'artifactId') {
+            return adapterInputError('Local App worlds require an owned source image');
+          }
+          const projection = item.attributes?.worldProjection;
+          if (projection !== WorldImageProjection.ORDINARY && projection !== WorldImageProjection.EQUIRECTANGULAR_360) {
+            return adapterInputError('World projection is required');
+          }
+          image = {
+            artifactId: item.ref.source.artifactId,
+            projection: projection === WorldImageProjection.ORDINARY ? 'ordinary' : 'equirectangular-360',
+          };
         }
         return validateScenarioSpec({ type: 'world-generate', prompt: spec.worldGenerate.textPrompt, displayName: spec.worldGenerate.displayName, ...(image ? { image } : {}) }, false);
       }
@@ -2758,19 +2688,14 @@ function localJobSpecFromRuntimeRequest(request: SubmitScenarioJobRequest): Nimi
 function runtimeVideoSpec(spec: Extract<ScenarioSpec['spec'], { oneofKind: 'videoGenerate' }>['videoGenerate']): NimiLocalAppScenarioJobSpec {
   const options = spec.options!;
   return {
-    type: 'video-generate', prompt: spec.prompt, negativePrompt: spec.negativePrompt,
-    mode: videoModeName(spec.mode), content: spec.content.map((entry) => {
-      const role = videoRoleName(entry.role);
-      if (entry.type === VideoContentType.TEXT) return { type: 'text', role, text: entry.text };
-      if (entry.type === VideoContentType.IMAGE_URL && entry.imageUrl) return { type: 'image-url', role, url: entry.imageUrl.url };
-      if (entry.type === VideoContentType.VIDEO_URL && entry.videoUrl) return { type: 'video-url', role, url: entry.videoUrl.url };
-      if (entry.type === VideoContentType.AUDIO_URL && entry.audioUrl) return { type: 'audio-url', role, url: entry.audioUrl.url };
-      if (entry.type === VideoContentType.ARTIFACT_REF && entry.artifactRef) return { type: 'artifact-ref', role, artifactId: entry.artifactRef.artifactId };
-      return adapterInputError('video content does not match its type');
-    }),
+    type: 'video-generate',
+    prompt: spec.prompt,
+    negativePrompt: spec.negativePrompt,
+    mode: videoModeName(spec.mode),
+    inputs: spec.inputs.map((entry) => fromRuntimeMediaInputItem(entry, adapterInputError)),
     options: {
       resolution: options.resolution, ratio: options.ratio,
-      ...(options.durationSec !== undefined ? { durationSec: options.durationSec } : {}),
+      ...(options.durationSeconds !== undefined ? { durationSeconds: options.durationSeconds } : {}),
       ...(options.frames !== undefined ? { frames: options.frames } : {}),
       ...(options.fps !== undefined ? { fps: options.fps } : {}),
       ...(options.seed !== undefined ? { seed: safeOptionalVideoSeed(options.seed) } : {}),
@@ -2799,35 +2724,34 @@ function runtimeSpeechSynthesizeSpec(spec: Extract<ScenarioSpec['spec'], { oneof
     ...(spec.volume !== undefined ? { volume: spec.volume } : {}),
     emotion: spec.emotion, voiceRef, timingMode: speechTimingName(spec.timingMode),
     voiceRenderHints: spec.voiceRenderHints ? { ...spec.voiceRenderHints } : null,
-    ...(spec.identityAudio ? { identityAudio: { ...spec.identityAudio } } : {}),
-    ...(spec.performanceAudio ? { performanceAudio: { ...spec.performanceAudio } } : {}),
+    ...(spec.inputs.length > 0 ? { inputs: spec.inputs.map((entry) => fromRuntimeMediaInputItem(entry, adapterInputError)) } : {}),
   };
 }
 
 function runtimeSpeechTranscribeSpec(spec: Extract<ScenarioSpec['spec'], { oneofKind: 'speechTranscribe' }>['speechTranscribe']): NimiLocalAppScenarioJobSpec {
-  const source = spec.audioSource?.source;
-  if (!source || source.oneofKind === undefined || source.oneofKind === 'audioChunks') adapterInputError('Local App transcription requires bytes or URI audio');
+  const inputs = spec.inputs.map((entry) => fromRuntimeMediaInputItem(entry, adapterInputError));
+  if (inputs.length === 0) {
+    adapterInputError('Local App transcription requires MediaInputItem audio inputs');
+  }
   return {
-    type: 'speech-transcribe', mimeType: spec.mimeType, language: spec.language,
+    type: 'speech-transcribe',
+    ...(spec.localOnly ? { localOnly: true } : {}),
+    mimeType: spec.mimeType,
+    language: spec.language,
     ...(spec.timestamps !== undefined ? { timestamps: spec.timestamps } : {}),
     ...(spec.diarization !== undefined ? { diarization: spec.diarization } : {}),
     ...(spec.speakerCount !== undefined ? { speakerCount: spec.speakerCount } : {}),
-    prompt: spec.prompt, responseFormat: spec.responseFormat,
-    audioSource: source.oneofKind === 'audioBytes'
-      ? { type: 'bytes', bytes: exactNimiLocalAppBytes(source.audioBytes) }
-      : { type: 'uri', uri: source.audioUri },
+    prompt: spec.prompt,
+    responseFormat: spec.responseFormat,
+    inputs,
   };
-}
-
-function runtimeVoiceAudio(bytes: Uint8Array, uri: string): Extract<NimiLocalAppScenarioJobSpec, { creationSource: 'reference-audio' }>['referenceAudio'] {
-  if (bytes.length > 0 === Boolean(uri)) adapterInputError('voice reference audio must select exactly one source');
-  return bytes.length > 0 ? { type: 'bytes', bytes: exactNimiLocalAppBytes(bytes) } : { type: 'uri', uri };
 }
 
 function runtimeJobFromLocal(job: NimiLocalAppScenarioJob): ScenarioJob {
   return {
     ...(job.videoFaceSwapSummary ? { videoFaceSwapSummary: { ...job.videoFaceSwapSummary, durationUs: String(job.videoFaceSwapSummary.durationUs) } } : {}),
     ...(job.interruption ? { interruption: runtimeInterruptionFromLocal(job.interruption) } : {}),
+    ...(job.diagnostic ? { diagnostic: toRuntimeExecutionDiagnostic(job.diagnostic) } : {}),
     jobId: job.jobId, head: undefined, scenarioType: runtimeScenarioType(job.scenarioType), executionMode: ExecutionMode.ASYNC_JOB,
     routeDecision: RoutePolicy.UNSPECIFIED, modelResolved: '', status: runtimeJobStatus(job.status), providerJobId: '',
     submissionOutcome: SUBMISSION_OUTCOMES.indexOf(job.submissionOutcome) as ScenarioJobSubmissionOutcome,
@@ -2836,9 +2760,8 @@ function runtimeJobFromLocal(job: NimiLocalAppScenarioJob): ScenarioJob {
     createdAt: runtimeTimestamp(job.createdAt), updatedAt: runtimeTimestamp(job.updatedAt), nextPollAt: undefined,
     recoveryExpiresAt: runtimeTimestamp(job.recoveryExpiresAt ?? null),
     artifacts: job.artifacts.map((artifact) => runtimeArtifactFromLocal(artifact)), usage: undefined, traceId: job.traceId,
-    ignoredExtensions: [], reasonMetadata: undefined, progressPercent: job.progressPercent,
+    ignoredExtensions: [], progressPercent: job.progressPercent,
     progressCurrentStep: job.progressCurrentStep, progressTotalSteps: job.progressTotalSteps,
-    transcriptionText: job.transcriptionText,
     transcription: runtimeTranscriptionFromLocal(job.transcription),
     audioSeparation: runtimeAudioSeparation(job.audioSeparation),
     handLandmarks: job.handLandmarks ? { ...job.handLandmarks, hands: job.handLandmarks.hands.map(hand => ({ joints: hand.joints.map(point => ({ ...point })) })) } : undefined,
@@ -2873,11 +2796,11 @@ function runtimeJobEventFromLocal(event: NimiLocalAppScenarioJobEvent): Scenario
 }
 
 function runtimeArtifactResponse(job: NimiLocalAppScenarioJob, artifacts: ScenarioArtifact[]): GetScenarioArtifactsResponse {
-  const output = runtimeOutput(job.scenarioType, artifacts, job.transcriptionText, job.videoFaceSwapSummary, job.transcription, job.audioSeparation, job.textAnnotation, job.musicGeneration, job.musicTranscription, job.voiceConversion, job.speakerEmbedding);
+  const output = runtimeOutput(job.scenarioType, job.status, artifacts, job.videoFaceSwapSummary, job.transcription, job.audioSeparation, job.textAnnotation, job.musicGeneration, job.musicTranscription, job.voiceConversion, job.speakerEmbedding);
   return { jobId: job.jobId, artifacts, traceId: job.traceId, output };
 }
 
-function runtimeOutput(type: NimiLocalAppScenarioJob['scenarioType'], artifacts: ScenarioArtifact[], transcriptionText: string, videoFaceSwapSummary?: NimiLocalAppVideoFaceSwapSummary, transcription?: NimiLocalAppSpeechTranscript, audioSeparation?: NimiLocalAppAudioSeparation, textAnnotation?: NimiLocalAppTextAnnotationResult, musicGeneration?: NimiLocalAppMusicGeneration, musicTranscription?: NimiLocalAppMusicTranscription, voiceConversion?: NimiLocalAppVoiceConversion, speakerEmbedding?: NimiLocalAppSpeakerEmbedding): ScenarioOutput | undefined {
+function runtimeOutput(type: NimiLocalAppScenarioJob['scenarioType'], status: NimiLocalAppScenarioJob['status'], artifacts: ScenarioArtifact[], videoFaceSwapSummary?: NimiLocalAppVideoFaceSwapSummary, transcription?: NimiLocalAppSpeechTranscript, audioSeparation?: NimiLocalAppAudioSeparation, textAnnotation?: NimiLocalAppTextAnnotationResult, musicGeneration?: NimiLocalAppMusicGeneration, musicTranscription?: NimiLocalAppMusicTranscription, voiceConversion?: NimiLocalAppVoiceConversion, speakerEmbedding?: NimiLocalAppSpeakerEmbedding): ScenarioOutput | undefined {
   switch (type) {
     case 'video-face-swap': return videoFaceSwapSummary ? { output: { oneofKind: 'videoFaceSwap', videoFaceSwap: { artifacts, summary: { ...videoFaceSwapSummary, durationUs: String(videoFaceSwapSummary.durationUs) } } } } : undefined;
     case 'image-face-swap': return { output: { oneofKind: 'imageFaceSwap', imageFaceSwap: { artifacts } } };
@@ -2888,8 +2811,14 @@ function runtimeOutput(type: NimiLocalAppScenarioJob['scenarioType'], artifacts:
     case 'speech-synthesize': return { output: { oneofKind: 'speechSynthesize', speechSynthesize: { artifacts } } };
     case 'sound-effect-generate': return { output: { oneofKind: 'soundEffectGenerate', soundEffectGenerate: { artifacts } } };
     case 'speech-transcribe': {
-      if ((!transcriptionText.trim() && transcription?.status !== 'no-speech') || utf8Length(transcriptionText) > (1 << 20)) localAppProjectionError('speech transcription text');
-      return { output: { oneofKind: 'speechTranscribe', speechTranscribe: { text: transcriptionText, artifacts, transcription: runtimeTranscriptionFromLocal(transcription) } } };
+      if (status !== 'completed') {
+        if (transcription) localAppProjectionError('speech transcription state');
+        return undefined;
+      }
+      if (!transcription) localAppProjectionError('speech transcription result');
+      const text = transcription.text;
+      if ((!text.trim() && transcription.status !== 'no-speech') || utf8Length(text) > (1 << 20)) localAppProjectionError('speech transcription text');
+      return { output: { oneofKind: 'speechTranscribe', speechTranscribe: { text, artifacts, transcription: runtimeTranscriptionFromLocal(transcription) } } };
     }
     case 'text-annotate': {
       const copied = copyTextAnnotationResult(textAnnotation);
@@ -2967,11 +2896,6 @@ function videoModeName(value: VideoMode): Extract<NimiLocalAppScenarioJobSpec, {
   return adapterInputError('video mode is invalid');
 }
 
-function videoRoleName(value: VideoContentRole): NimiLocalAppVideoContentRole {
-  const roles: Partial<Record<VideoContentRole, NimiLocalAppVideoContentRole>> = { [VideoContentRole.PROMPT]: 'prompt', [VideoContentRole.FIRST_FRAME]: 'first-frame', [VideoContentRole.LAST_FRAME]: 'last-frame', [VideoContentRole.REFERENCE_IMAGE]: 'reference-image', [VideoContentRole.REFERENCE_VIDEO]: 'reference-video', [VideoContentRole.REFERENCE_AUDIO]: 'reference-audio' };
-  return roles[value] ?? adapterInputError('video content role is invalid');
-}
-
 function speechTimingName(value: SpeechTimingMode): Extract<NimiLocalAppScenarioJobSpec, { type: 'speech-synthesize' }>['timingMode'] {
   if (value === SpeechTimingMode.NONE || value === SpeechTimingMode.UNSPECIFIED) return 'none';
   if (value === SpeechTimingMode.WORD) return 'word';
@@ -3020,12 +2944,6 @@ function boundedToken(value: unknown, field: string, maximum: number): string {
   return value;
 }
 
-function boundedHttpsUrl(value: unknown, field: string): string {
-  const text = boundedContent(value, field, 2048);
-  try { if (new URL(text).protocol !== 'https:') invalidAIInput(`${field} must use https`); } catch { invalidAIInput(`${field} is invalid`); }
-  return text;
-}
-
 function boundedInteger(value: unknown, field: string, minimum: number, maximum: number): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < minimum || value > maximum) invalidAIInput(`${field} is invalid`);
   return value;
@@ -3042,11 +2960,6 @@ function optionalBoundedInteger(value: unknown, field: string, minimum: number, 
 
 function optionalBoundedNumber(value: unknown, field: string, minimum: number, maximum: number): number | undefined {
   return value === undefined ? undefined : boundedNumber(value, field, minimum, maximum);
-}
-
-function validateInputBytes(value: unknown, field: string, maximum: number, allowEmpty: boolean): Uint8Array {
-  if (!isNimiLocalAppByteView(value) || (!allowEmpty && value.byteLength === 0) || value.byteLength > maximum) invalidAIInput(`${field} is invalid`);
-  return value;
 }
 
 function validateProjectionBytes(value: unknown, field: string): Uint8Array {

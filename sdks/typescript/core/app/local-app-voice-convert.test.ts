@@ -3,7 +3,7 @@ import test from 'node:test';
 import { localVoiceConvertSpec, runtimeVoiceConvertSpec, localVoiceConversion, runtimeVoiceConversion,
   validateNimiLocalAppVoiceConvertSpec, validateNimiLocalAppVoiceConversion } from './local-app-voice-convert.js';
 import { validateNimiLocalAppAudioSeparation } from './local-app-audio-separation.js';
-import { projectMusicInputCapabilities } from '../ai/music-input.js';
+import { projectPlainCapabilityProfile } from '../ai/capability-profile.js';
 
 test('voice conversion keeps source vocal and target voice as distinct bounded inputs', () => {
   const spec = validateNimiLocalAppVoiceConvertSpec({ type: 'audio-voice-convert', sourceVocal: { artifactId: 'source-1', range: { startFrame: 960000, endFrame: 10158504 } },
@@ -57,14 +57,41 @@ test('instrument parts are committed stems, never a substituted mixture', () => 
   assert.throws(() => validateNimiLocalAppAudioSeparation({ vocalsArtifactId: 'vocals-1', backgroundArtifactId: 'background-1' }, artifacts));
 });
 
-test('voice convert profiles declare kinds and shift bounds without inventing a generation profile', () => {
-  const profile = { sourceKinds: ['singing'], targetKinds: ['reference-audio', 'preset', 'voice-asset'], maxSourceSeconds: 600, maxTargetSeconds: 60,
-    supportsRange: true, supportsSemitoneShift: true, minSemitoneShift: -12, maxSemitoneShift: 12, maxSourceBytes: 536870912, maxTargetBytes: 33554432 };
-  const result = projectMusicInputCapabilities({ generation: [], voiceConvert: [profile] });
-  assert.equal(result.generation.length, 0);
-  assert.deepEqual(result.voiceConvert?.[0]?.targetKinds, ['reference-audio', 'preset', 'voice-asset']);
-  assert.throws(() => projectMusicInputCapabilities({ generation: [], voiceConvert: [] }));
-  assert.throws(() => projectMusicInputCapabilities({ generation: [], voiceConvert: [{ ...profile, minSemitoneShift: -13 }] }));
-  assert.throws(() => projectMusicInputCapabilities({ generation: [], voiceConvert: [{ ...profile, maxSourceBytes: 536870913 }] }));
-  assert.throws(() => projectMusicInputCapabilities({ generation: [], voiceConvert: [{ ...profile, targetKinds: ['clone'] }] }));
+test('voice convert CapabilityProfile declares source and reference input roles cleanly', () => {
+  const projected = projectPlainCapabilityProfile({
+    wireDialect: 'local.voice.convert',
+    inputRoles: [
+      { role: 'source', mediaKind: 'audio', minItems: 1, maxItems: 1, carrierMode: 'artifact_only', acceptedMimeTypes: ['audio/wav'], maxItemBytes: 536870912 },
+      { role: 'reference', mediaKind: 'audio', minItems: 0, maxItems: 1, carrierMode: 'artifact_only', acceptedMimeTypes: ['audio/wav'], maxItemBytes: 33554432 },
+    ],
+    silentIgnoreFields: [],
+    detail: {
+      oneofKind: 'speech',
+      speech: {
+        supportedAudioFormats: ['wav'],
+        supportedLanguages: [],
+        supportsNativeStreaming: false,
+        supportsLanguageSelection: false,
+        supportsTimestamps: false,
+        supportsDiarization: false,
+        supportsVoiceCloning: false,
+        supportsLocalOnly: true,
+        supportedVoiceRefKinds: ['preset', 'voice_asset'],
+        maxReferenceDurationSeconds: 25,
+        minSemitoneShift: -12,
+        maxSemitoneShift: 12,
+        maxSourceDurationSeconds: 600,
+        supportsSemitoneShift: true,
+        supportsRange: true,
+      },
+    },
+  });
+  assert.deepEqual(projected?.inputRoles.map((role) => role.role), ['source', 'reference']);
+  assert.equal(projected.detail?.oneofKind === 'speech' ? projected.detail.speech.maxReferenceDurationSeconds : undefined, 25);
+  assert.equal(projected.detail?.oneofKind === 'speech' ? projected.detail.speech.minSemitoneShift : undefined, -12);
+  assert.throws(() => projectPlainCapabilityProfile({
+    wireDialect: 'local.voice.convert',
+    inputRoles: [{ role: 'source', mediaKind: 'unknown_kind', minItems: 1, maxItems: 1, carrierMode: 'artifact_only', acceptedMimeTypes: [] }],
+    silentIgnoreFields: [],
+  }));
 });

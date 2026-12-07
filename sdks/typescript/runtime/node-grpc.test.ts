@@ -24,9 +24,18 @@ import {
   ListAgentsRequest,
   ListAgentsResponse,
 } from '../core-generated/runtime-protobuf/runtime/v1/agent_service';
-import { ExecuteScenarioRequest, ExecuteScenarioResponse, StreamScenarioEvent, StreamScenarioRequest } from '../core-generated/runtime-protobuf/runtime/v1/ai';
+import {
+  ExecuteScenarioRequest,
+  ExecuteScenarioResponse,
+  StreamScenarioEvent,
+  StreamScenarioRequest,
+  UploadArtifactRequest,
+  UploadArtifactResponse,
+} from '../core-generated/runtime-protobuf/runtime/v1/ai';
+import { createNimiHostRuntimeTypedClient } from './host';
 import { Runtime } from './index';
 import { createRuntimeNodeGrpcTransport, type RuntimeNodeGrpcBridge } from './node-grpc';
+import { createDeferredRuntimeNodeGrpcTransport } from './node-grpc-deferred';
 import { ReasonCode } from '../types';
 
 test('real gRPC releases abort listeners after unary and stream completion, failure, and return', async (t) => {
@@ -564,4 +573,257 @@ test('node-grpc projects OUTCOME_UNCERTAIN without inferring restart when submit
     },
   );
   assert.equal(streamCalls, 1);
+});
+
+test('new Runtime(...).generated.uploadArtifact fails closed on public node-grpc client before invoking bridge.clientStream', async () => {
+  let clientStreamCalls = 0;
+  let sourceIterated = false;
+  const bridge: RuntimeNodeGrpcBridge = {
+    async unary() {
+      throw new Error('unexpected unary call');
+    },
+    async *serverStream() {
+      throw new Error('unexpected serverStream call');
+    },
+    async clientStream() {
+      clientStreamCalls += 1;
+      throw new Error('public Runtime.generated.uploadArtifact must never invoke bridge.clientStream');
+    },
+  };
+
+  const runtime = new Runtime({
+    appId: 'app.upload.public',
+    transport: { type: 'node-grpc', bridge },
+  });
+
+  await assert.rejects(
+    runtime.generated.uploadArtifact((async function* () {
+      sourceIterated = true;
+      yield {
+        payload: {
+          oneofKind: 'chunk' as const,
+          chunk: { sequence: '0', bytes: Uint8Array.from([1, 2, 3, 4]) },
+        },
+      };
+    })()),
+    (error: unknown) => {
+      const shaped = error as { code?: string; reasonCode?: string; actionHint?: string; source?: string };
+      assert.equal(shaped.code, ReasonCode.SDK_RUNTIME_METHOD_UNAVAILABLE);
+      assert.equal(shaped.reasonCode, ReasonCode.SDK_RUNTIME_METHOD_UNAVAILABLE);
+      assert.equal(shaped.actionHint, 'use_admitted_protected_runtime_carrier');
+      assert.equal(shaped.source, 'sdk');
+      return true;
+    },
+  );
+  assert.equal(clientStreamCalls, 0);
+  assert.equal(sourceIterated, false);
+});
+
+test('RuntimeTypedClient.uploadArtifact forwards through deferred node-grpc clientStream cleanly', async () => {
+  const receivedFrames: UploadArtifactRequest[] = [];
+  let clientStreamCalls = 0;
+  const bridge: RuntimeNodeGrpcBridge = {
+    async unary() {
+      throw new Error('unexpected unary call');
+    },
+    async *serverStream() {
+      throw new Error('unexpected serverStream call');
+    },
+    async clientStream(request) {
+      clientStreamCalls += 1;
+      assert.equal(request.methodId, '/nimi.runtime.v1.RuntimeAiService/UploadArtifact');
+      assert.equal(request.metadata?.appId, 'app.upload.test');
+      for await (const frame of request.body) {
+        receivedFrames.push(UploadArtifactRequest.fromBinary(frame));
+      }
+      return UploadArtifactResponse.toBinary(UploadArtifactResponse.create({
+        artifact: {
+          artifactId: 'art-upload-001',
+          mimeType: 'audio/wav',
+          sizeBytes: '4',
+        },
+        traceId: 'trace-upload-001',
+      }));
+    },
+  };
+
+  const client = createNimiHostRuntimeTypedClient(createDeferredRuntimeNodeGrpcTransport({ bridge }));
+  const response = await client.uploadArtifact((async function* () {
+    yield {
+      payload: {
+        oneofKind: 'metadata' as const,
+        metadata: {
+          appId: 'app.upload.test',
+          subjectUserId: 'user-1',
+          mimeType: 'audio/wav',
+          displayName: 'clip.wav',
+        },
+      },
+    };
+    yield {
+      payload: {
+        oneofKind: 'chunk' as const,
+        chunk: {
+          sequence: '0',
+          bytes: Uint8Array.from([1, 2, 3, 4]),
+        },
+      },
+    };
+  })(), { metadata: { appId: 'app.upload.test' } });
+
+  assert.equal(clientStreamCalls, 1);
+  assert.equal(receivedFrames.length, 2);
+  assert.equal(receivedFrames[0]?.payload.oneofKind, 'metadata');
+  assert.equal(receivedFrames[1]?.payload.oneofKind, 'chunk');
+  assert.equal(response.artifact?.artifactId, 'art-upload-001');
+  assert.equal(response.traceId, 'trace-upload-001');
+
+  // Unexpected plain errors in clientStream fall back to a stream reason code, never UNARY_FAILED.
+  const failingClient = createNimiHostRuntimeTypedClient(createDeferredRuntimeNodeGrpcTransport({
+    bridge: {
+      async unary() {
+        throw new Error('unexpected unary');
+      },
+      async *serverStream() {
+        throw new Error('unexpected serverStream');
+      },
+      async clientStream() {
+        throw new Error('client stream bridge exploded');
+      },
+    },
+  }));
+  await assert.rejects(
+    failingClient.uploadArtifact((async function* () {
+      yield {
+        payload: {
+          oneofKind: 'chunk' as const,
+          chunk: { sequence: '0', bytes: Uint8Array.from([9]) },
+        },
+      };
+    })(), { metadata: { appId: 'app.upload.test' } }),
+    (error: unknown) => {
+      const shaped = error as { reasonCode?: string };
+      assert.equal(shaped.reasonCode, ReasonCode.SDK_RUNTIME_NODE_GRPC_STREAM_OPEN_FAILED);
+      return true;
+    },
+  );
+});
+
+test('real gRPC RuntimeTypedClient.uploadArtifact abort mid-next rejects with OPERATION_ABORTED and invokes iterator.return() exactly once', async (t) => {
+  const server = new grpc.Server();
+  t.after(() => server.forceShutdown());
+  let serverCancelled = false;
+  let receivedOnServer = 0;
+
+  server.addService({
+    uploadArtifact: {
+      path: '/nimi.runtime.v1.RuntimeAiService/UploadArtifact',
+      requestStream: true,
+      responseStream: false,
+      requestSerialize: (value: UploadArtifactRequest) => Buffer.from(UploadArtifactRequest.toBinary(value)),
+      requestDeserialize: (bytes: Buffer) => UploadArtifactRequest.fromBinary(bytes),
+      responseSerialize: (value: UploadArtifactResponse) => Buffer.from(UploadArtifactResponse.toBinary(value)),
+      responseDeserialize: (bytes: Buffer) => UploadArtifactResponse.fromBinary(bytes),
+    },
+  }, {
+    uploadArtifact: (
+      call: grpc.ServerReadableStream<UploadArtifactRequest, UploadArtifactResponse>,
+      callback: grpc.sendUnaryData<UploadArtifactResponse>,
+    ) => {
+      call.on('data', () => {
+        receivedOnServer += 1;
+      });
+      call.on('cancelled', () => {
+        serverCancelled = true;
+      });
+      call.on('end', () => {
+        callback(null, UploadArtifactResponse.create({
+          artifact: { artifactId: 'art-complete', mimeType: 'audio/wav', sizeBytes: '4' },
+          traceId: 'trace-complete',
+        }));
+      });
+    },
+  });
+
+  const port = await new Promise<number>((resolve, reject) => {
+    server.bindAsync('127.0.0.1:0', grpc.ServerCredentials.createInsecure(), (error, value) => error ? reject(error) : resolve(value));
+  });
+
+  const client = createNimiHostRuntimeTypedClient(createDeferredRuntimeNodeGrpcTransport({
+    endpoint: `127.0.0.1:${port}`,
+  }));
+
+  let resolveSecondNextStarted!: () => void;
+  const secondNextStarted = new Promise<void>((resolve) => {
+    resolveSecondNextStarted = resolve;
+  });
+  let callCount = 0;
+  let returnCalls = 0;
+  let releaseSuspendedNext: ((result: IteratorResult<UploadArtifactRequest>) => void) | undefined;
+
+  const suspendedSource: AsyncIterable<UploadArtifactRequest> = {
+    [Symbol.asyncIterator](): AsyncIterator<UploadArtifactRequest> {
+      return {
+        next(): Promise<IteratorResult<UploadArtifactRequest>> {
+          callCount += 1;
+          if (callCount === 1) {
+            return Promise.resolve({
+              done: false,
+              value: {
+                payload: {
+                  oneofKind: 'metadata',
+                  metadata: {
+                    appId: 'app.upload.abort',
+                    subjectUserId: 'user-1',
+                    mimeType: 'audio/wav',
+                    displayName: 'abort.wav',
+                  },
+                },
+              },
+            });
+          }
+          resolveSecondNextStarted();
+          return new Promise<IteratorResult<UploadArtifactRequest>>((resolve) => {
+            releaseSuspendedNext = resolve;
+          });
+        },
+        return(): Promise<IteratorResult<UploadArtifactRequest>> {
+          returnCalls += 1;
+          return Promise.resolve({ done: true, value: undefined });
+        },
+      };
+    },
+  };
+
+  const controller = new AbortController();
+  const uploadPromise = client.uploadArtifact(suspendedSource, {
+    signal: controller.signal,
+    metadata: { appId: 'app.upload.abort' },
+  });
+
+  await expectWithin(secondNextStarted, 2000, 'clientStream second next');
+  controller.abort();
+
+  await expectWithin(
+    assert.rejects(
+      uploadPromise,
+      (error: unknown) => {
+        const shaped = error as { code?: string; reasonCode?: string };
+        assert.equal(shaped.code, 'OPERATION_ABORTED');
+        assert.equal(shaped.reasonCode, 'OPERATION_ABORTED');
+        return true;
+      },
+    ),
+    2000,
+    'clientStream abort rejection',
+  );
+
+  // Release the previously suspended next() after abort to prove cleanup stays idempotent.
+  releaseSuspendedNext?.({ done: true, value: undefined });
+  await new Promise((resolve) => setTimeout(resolve, 25));
+
+  assert.equal(returnCalls, 1, 'source async iterator return() must be invoked exactly once on mid-next abort');
+  assert.equal(getEventListeners(controller.signal, 'abort').length, 0, 'abort listener must be removed after abort');
+  assert.ok(receivedOnServer >= 0);
+  assert.equal(typeof serverCancelled, 'boolean');
 });

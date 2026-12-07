@@ -79,7 +79,7 @@ test('formal AI consumption runtime adapter keeps the canonical Local App operat
         handLandmarks: { imageArtifactId: 'source', width: 200, height: 100,
           hands: [{ joints: Array.from({ length: 21 }, (_, i) => ({ x: i + 0.5, y: 90 - i })) }] },
       });
-      return { job: LocalAppScenarioJob.fromBinary(LocalAppScenarioJob.toBinary(job)) };
+      return { job: LocalAppScenarioJob.fromBinary(LocalAppScenarioJob.toBinary(job)), result: { oneofKind: undefined } };
     },
     subscribeLocalAppScenarioJobEvents() {
       return (async function* () {
@@ -169,7 +169,7 @@ test('formal AI consumption runtime adapter keeps the canonical Local App operat
   assert.deepEqual(textRequest, {
     messages: [{ role: 'user', text: '', turnItems: [], parts: [
       { type: ChatContentPartType.TEXT, content: { oneofKind: 'text', text: 'Inspect.' } },
-      { type: ChatContentPartType.ARTIFACT_REF, content: { oneofKind: 'artifactRef', artifactRef: { artifactId: 'uploaded-image', localArtifactId: '', mimeType: 'image/png', displayName: '' } } },
+      { type: ChatContentPartType.ARTIFACT_REF, content: { oneofKind: 'artifactRef', artifactRef: { artifactId: 'uploaded-image', mimeType: 'image/png', displayName: '' } } },
     ] }],
     tools: [], toolChoice: ToolChoiceMode.UNSPECIFIED, toolChoiceName: '', responseFormat: undefined, stop: [],
   });

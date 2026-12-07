@@ -21,6 +21,7 @@ import {
   CallerKind,
   ExecutionMode,
   ReasonCode as RuntimeGeneratedReasonCode,
+  RejectionLayer,
   ScenarioJobStatus,
   ScenarioJobEventType,
   ScenarioType,
@@ -200,7 +201,7 @@ test('Runtime voice job runner fetches one full Get when idempotent Submit alrea
       return { job: terminalJob };
     },
     async getScenarioJob() {
-      return { job: terminalJob, asset, voiceReference };
+      return { job: terminalJob, result: { oneofKind: 'voiceCreate' as const, voiceCreate: { asset, voiceReference } } };
     },
     async cancelScenarioJob() { return {}; },
     async *subscribeScenarioJobEvents() {
@@ -256,19 +257,37 @@ test('Runtime scenario job runner preserves typed terminal status and safe failu
       status: ScenarioJobStatus.FAILED,
       reasonCode: RuntimeGeneratedReasonCode.SESSION_EXPIRED,
       reasonDetail: 'session expired',
-      reasonMetadata: { action_hint: 'reauthenticate', retryable: false, failure_stage: 'runtime' },
+      diagnostic: {
+        layer: RejectionLayer.CONFIG_OR_ROUTING,
+        dialect: 'openai.images',
+        field: 'connector_ref',
+        upstreamCode: 'session_expired',
+        upstreamMessage: 'session expired',
+        retryable: false,
+      },
+      expectedLayer: 'config_or_routing',
     },
     {
       status: ScenarioJobStatus.CANCELED,
       reasonCode: RuntimeGeneratedReasonCode.ACTION_EXECUTED,
       reasonDetail: 'acceptance cancellation',
-      reasonMetadata: undefined,
+      diagnostic: undefined,
+      expectedLayer: undefined,
     },
     {
       status: ScenarioJobStatus.TIMEOUT,
       reasonCode: RuntimeGeneratedReasonCode.AI_PROVIDER_TIMEOUT,
       reasonDetail: 'provider request timed out',
-      reasonMetadata: { action_hint: 'retry_provider_request', retryable: true },
+      diagnostic: {
+        layer: RejectionLayer.UPSTREAM_OR_ENGINE,
+        dialect: 'openai.images',
+        field: '',
+        upstreamStatus: 504,
+        upstreamCode: 'timeout',
+        upstreamMessage: 'upstream timed out',
+        retryable: true,
+      },
+      expectedLayer: 'upstream_or_engine',
     },
   ] as const;
 
@@ -280,9 +299,7 @@ test('Runtime scenario job runner preserves typed terminal status and safe failu
           reasonCode: expected.reasonCode,
           reasonDetail: expected.reasonDetail,
           traceId: 'trace-terminal-1',
-          reasonMetadata: expected.reasonMetadata
-            ? toNimiRuntimeProtoStruct(expected.reasonMetadata)
-            : undefined,
+          ...(expected.diagnostic ? { diagnostic: expected.diagnostic } : {}),
         },
       },
     ]);
@@ -294,8 +311,7 @@ test('Runtime scenario job runner preserves typed terminal status and safe failu
       }),
       (error: unknown) => {
         const shaped = error as {
-          actionHint?: string;
-          details?: { reasonMetadata?: unknown };
+          diagnostic?: { layer?: string; dialect?: string; upstreamStatus?: number; retryable?: boolean };
           message?: string;
           retryable?: boolean;
           traceId?: string;
@@ -303,10 +319,11 @@ test('Runtime scenario job runner preserves typed terminal status and safe failu
         assert.equal(getNimiRuntimeScenarioJobTerminalStatusFromError(error), expected.status);
         assert.equal(shaped.message, expected.reasonDetail);
         assert.equal(shaped.traceId, 'trace-terminal-1');
-        if (expected.reasonMetadata) {
-          assert.equal(shaped.actionHint, expected.reasonMetadata.action_hint);
-          assert.equal(shaped.retryable, expected.reasonMetadata.retryable);
-          assert.deepEqual(shaped.details?.reasonMetadata, expected.reasonMetadata);
+        if (expected.diagnostic) {
+          assert.equal(shaped.retryable, expected.diagnostic.retryable);
+          assert.equal(shaped.diagnostic?.layer, expected.expectedLayer);
+          assert.equal(shaped.diagnostic?.dialect, expected.diagnostic.dialect);
+          assert.equal(shaped.diagnostic?.retryable, expected.diagnostic.retryable);
         }
         return true;
       },
@@ -399,7 +416,7 @@ test('Runtime voice job runner rejects malformed terminal result pairs', async (
   };
   const incomplete: NimiRuntimeScenarioJobClient = {
     ...base,
-    async getScenarioJob() { return { job: terminalJob, asset }; },
+    async getScenarioJob() { return { job: terminalJob, result: { oneofKind: 'voiceCreate' as const, voiceCreate: { asset } } }; },
   };
   await assert.rejects(
     runNimiRuntimeScenarioJob({ ai: incomplete, request: { ...createScenarioJobRequest(), scenarioType: ScenarioType.VOICE_CREATE } }),
@@ -411,9 +428,14 @@ test('Runtime voice job runner rejects malformed terminal result pairs', async (
     async getScenarioJob() {
       return {
         job: terminalJob,
-        voiceReference: {
-          kind: VoiceReferenceKind.VOICE_ASSET,
-          reference: { oneofKind: 'voiceAssetId' as const, voiceAssetId: asset.voiceAssetId },
+        result: {
+          oneofKind: 'voiceCreate' as const,
+          voiceCreate: {
+            voiceReference: {
+              kind: VoiceReferenceKind.VOICE_ASSET,
+              reference: { oneofKind: 'voiceAssetId' as const, voiceAssetId: asset.voiceAssetId },
+            },
+          },
         },
       };
     },
@@ -425,7 +447,7 @@ test('Runtime voice job runner rejects malformed terminal result pairs', async (
 
   const missingPair: NimiRuntimeScenarioJobClient = {
     ...base,
-    async getScenarioJob() { return { job: terminalJob }; },
+    async getScenarioJob() { return { job: terminalJob, result: { oneofKind: undefined } }; },
   };
   await assert.rejects(
     runNimiRuntimeScenarioJob({ ai: missingPair, request: { ...createScenarioJobRequest(), scenarioType: ScenarioType.VOICE_CREATE } }),
@@ -437,10 +459,15 @@ test('Runtime voice job runner rejects malformed terminal result pairs', async (
     async getScenarioJob() {
       return {
         job: terminalJob,
-        asset,
-        voiceReference: {
-          kind: VoiceReferenceKind.VOICE_ASSET,
-          reference: { oneofKind: 'voiceAssetId' as const, voiceAssetId: 'voice-asset-other' },
+        result: {
+          oneofKind: 'voiceCreate' as const,
+          voiceCreate: {
+            asset,
+            voiceReference: {
+              kind: VoiceReferenceKind.VOICE_ASSET,
+              reference: { oneofKind: 'voiceAssetId' as const, voiceAssetId: 'voice-asset-other' },
+            },
+          },
         },
       };
     },
@@ -455,10 +482,15 @@ test('Runtime voice job runner rejects malformed terminal result pairs', async (
     async getScenarioJob() {
       return {
         job: terminalJob,
-        asset: { ...asset, status: VoiceAssetStatus.DELETED },
-        voiceReference: {
-          kind: VoiceReferenceKind.VOICE_ASSET,
-          reference: { oneofKind: 'voiceAssetId' as const, voiceAssetId: asset.voiceAssetId },
+        result: {
+          oneofKind: 'voiceCreate' as const,
+          voiceCreate: {
+            asset: { ...asset, status: VoiceAssetStatus.DELETED },
+            voiceReference: {
+              kind: VoiceReferenceKind.VOICE_ASSET,
+              reference: { oneofKind: 'voiceAssetId' as const, voiceAssetId: asset.voiceAssetId },
+            },
+          },
         },
       };
     },
@@ -473,10 +505,15 @@ test('Runtime voice job runner rejects malformed terminal result pairs', async (
     async getScenarioJob() {
       return {
         job: terminalJob,
-        asset: { ...asset, voiceAssetId: '' },
-        voiceReference: {
-          kind: VoiceReferenceKind.VOICE_ASSET,
-          reference: { oneofKind: 'voiceAssetId' as const, voiceAssetId: '' },
+        result: {
+          oneofKind: 'voiceCreate' as const,
+          voiceCreate: {
+            asset: { ...asset, voiceAssetId: '' },
+            voiceReference: {
+              kind: VoiceReferenceKind.VOICE_ASSET,
+              reference: { oneofKind: 'voiceAssetId' as const, voiceAssetId: '' },
+            },
+          },
         },
       };
     },
@@ -500,10 +537,15 @@ test('Runtime voice job runner rejects malformed terminal result pairs', async (
     async getScenarioJob() {
       return {
         job: nonVoiceJob,
-        asset,
-        voiceReference: {
-          kind: VoiceReferenceKind.VOICE_ASSET,
-          reference: { oneofKind: 'voiceAssetId' as const, voiceAssetId: asset.voiceAssetId },
+        result: {
+          oneofKind: 'voiceCreate' as const,
+          voiceCreate: {
+            asset,
+            voiceReference: {
+              kind: VoiceReferenceKind.VOICE_ASSET,
+              reference: { oneofKind: 'voiceAssetId' as const, voiceAssetId: asset.voiceAssetId },
+            },
+          },
         },
       };
     },
@@ -536,7 +578,7 @@ test('Runtime voice job runner rejects incomplete or cross-owner full VoiceAsset
   ]) {
     const client: NimiRuntimeScenarioJobClient = {
       ...base,
-      async getScenarioJob() { return { job: terminalJob, asset, voiceReference }; },
+      async getScenarioJob() { return { job: terminalJob, result: { oneofKind: 'voiceCreate' as const, voiceCreate: { asset, voiceReference } } }; },
     };
     await assert.rejects(
       runNimiRuntimeScenarioJob({

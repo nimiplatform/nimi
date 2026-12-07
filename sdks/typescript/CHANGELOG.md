@@ -2,6 +2,10 @@
 
 # SDK migration notes
 
+## Unreleased — Unified model access proto hard-cut (breaking)
+
+Freezes the Pre-v1 unified model access Runtime v1 protobuf contract. Moves shared leaf types (`ImageControlType`, `AudioFrameRange`, `MusicScoreFormat`, `WorldImageProjection`) to `common.proto` and adds unified `MediaInputItem`, 2-state `VerificationState`, 6-layer `ExecutionDiagnostic`, and `InputCleanupDisposition`. Replaces untyped `provider_model_target` and `remote_model_catalog_id` with typed `CloudModelTarget` and single-source `CapabilityProfile` across `AIConfigCloudIntent`, `AIConfigEffectiveSelection`, resource projections, `ConnectorModelDescriptor`, `ConnectorSVGAuthor`, `ProviderCatalogEntry`, and `CatalogModelDetail`. Retires the four YAML overlay RPCs (`UpsertModelCatalogProvider`, `DeleteModelCatalogProvider`, `UpsertCatalogModelOverlay`, `DeleteCatalogModelOverlay`), their request/response messages, and `CatalogModelInput`/`CatalogVideoGeneration*`/`CatalogOverlayWarning`. Removes the nine duplicate `LocalApp*` scenario spec/options messages so protected requests reuse canonical `*ScenarioSpec` (with `SpeechTranscribeScenarioSpec.local_only`), unifies media spec carriers onto `repeated MediaInputItem inputs`, cleans internal `ChatContentPart` fields (`local_artifact_id`, `pdf_document`), replaces `ScenarioJob.reason_metadata` with typed `diagnostic` and `input_cleanup`, and groups Get-only terminal results (`vision_locate`, `document_layout`, `document_ocr`, paired `voice_create`) into `oneof result` while keeping `observation_issue` independent. All retired field numbers and names remain reserved. Update matching Runtime, native carrier, SDK, and Kit builds together.
+
 ## Unreleased — Local Web development
 
 Web App Tools sets `localDev` for same-machine Runtime-client login. This enables the SDK’s loopback HTTP callback and same-origin cookie exchange for the local browser entry. Realm-backed Apps continue to use their registered callback.

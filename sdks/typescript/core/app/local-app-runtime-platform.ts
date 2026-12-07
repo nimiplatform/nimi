@@ -242,8 +242,6 @@ export type {
   NimiLocalAppSubscription,
   NimiLocalAppTextDecideResult,
   NimiLocalAppTextTurnEvent,
-  NimiLocalAppVideoContent,
-  NimiLocalAppVideoContentRole,
   NimiLocalAppVoiceAsset,
 } from './local-app-runtime-platform-ai.js';
 export type {

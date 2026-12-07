@@ -21,6 +21,7 @@ import {
 } from '../../core-generated/runtime-protobuf/runtime/v1/common';
 import type { LoadoutEffectiveInputIdentity } from '../../core-generated/runtime-protobuf/runtime/v1/capability_configuration';
 import type { RuntimeTypedCallOptions } from '../../core-generated/runtime-typed-client';
+import { projectRuntimeExecutionDiagnostic } from '../../runtime/execution-diagnostic';
 import { withNimiRuntimeIdempotencyMetadata } from '../../runtime/scenario-jobs';
 import {
   createPostTerminalCleanupError,
@@ -424,6 +425,7 @@ export async function* runtimeScenarioStreamToNimiEvents(
         event.payload.failed.reasonCode,
         event.payload.failed.interruption,
       );
+      const diagnostic = projectRuntimeExecutionDiagnostic(event.payload.failed.diagnostic);
       const outcomeUncertain = interruption?.resubmitDisposition === 'outcome-uncertain'
         || normalizeText(event.payload.failed.actionHint) === NIMI_OUTCOME_UNCERTAIN_ACTION_HINT;
       const rawMessage = normalizeText(event.payload.failed.actionHint) || 'Runtime Scenario stream failed';
@@ -434,6 +436,7 @@ export async function* runtimeScenarioStreamToNimiEvents(
           message: ensureLocalOutcomeUnknownMessage(rawMessage),
           actionHint: NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT,
           routeDecision: 'local',
+          ...(diagnostic ? { diagnostic } : {}),
         };
         return;
       }
@@ -450,6 +453,7 @@ export async function* runtimeScenarioStreamToNimiEvents(
               ? { routeDecision: 'external' as const }
               : {}),
         ...(interruption ? { interruption } : {}),
+        ...(diagnostic ? { diagnostic } : {}),
       };
       return;
     }

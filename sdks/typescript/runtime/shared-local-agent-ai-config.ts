@@ -1,6 +1,3 @@
-import type { NimiMusicInputCapabilities } from '../core/ai/music-input.js';
-import { projectRuntimeMusicInput } from '../core/ai/music-input-wire.js';
-import { projectVoiceReferenceInput } from '../core/ai/voice-reference-input.js';
 import type { AgentRequestContext } from '../core-generated/runtime-protobuf/runtime/v1/agent_common';
 import type {
   AIConfig,
@@ -17,7 +14,6 @@ import {
   ExternalExecutorAdapterKind,
   ExternalExecutorLocality,
 } from '../core-generated/runtime-protobuf/runtime/v1/external_executor';
-import { Struct as RuntimeStruct } from '../core-generated/runtime-protobuf/google/protobuf/struct';
 import type {
   NimiAIConfigEffectiveSelection,
   NimiAIConfigCloudConnectorOption,
@@ -33,6 +29,11 @@ import type {
   NimiSharedLocalAgentAIConfigSnapshot,
   NimiSharedLocalAgentAIConfigOverwriteResult,
 } from '../core/ai/capability-configuration';
+import {
+  projectCapabilityProfile,
+  projectCloudModelTarget,
+  projectVerificationState,
+} from '../core/ai/capability-profile.js';
 import type { LocalAgentCapabilityParticipation } from '../core-generated/runtime-protobuf/runtime/v1/agent_configure';
 import { LocalAgentCapabilityParticipationRole } from '../core-generated/runtime-protobuf/runtime/v1/agent_configure';
 import type {
@@ -56,12 +57,12 @@ import {
   type NimiPortableAIProfileInput,
 } from '../core/ai/config-profile';
 import {
+  assertCanonicalCloudAIConfigIntents,
   assertExactExternalAIConfigIntents,
   assertRouteOnlyLocalAIConfigIntents,
 } from '../core/ai/capability-configuration-local-intent.js';
 import { createNimiClientId, createNimiError } from '../types';
 import { withNimiRuntimeIdempotencyMetadata } from './scenario-jobs';
-import { projectNimiTextBehaviorCapabilities } from './text-behavior-projections';
 import {
   resolveNimiRuntimeAgentSubjectUserId,
   withNimiRuntimeAgentScopes,
@@ -217,6 +218,7 @@ export function createNimiSharedLocalAgentAISurface(
         inputError('Shared LocalAgent AIConfig capabilities must be an array');
       }
       assertRouteOnlyLocalAIConfigIntents(input.capabilities, inputError);
+      assertCanonicalCloudAIConfigIntents(input.capabilities, inputError);
       assertExactExternalAIConfigIntents(input.capabilities, inputError);
       requireRevision(input.expectedRevision, 'OverwriteSharedLocalAgentAIConfig');
       const method = requireMethod(runtime.agent.overwriteSharedLocalAgentAIConfig, 'overwriteSharedLocalAgentAIConfig');
@@ -402,65 +404,81 @@ function requireRevision(value: unknown, operation: string): string {
 function projectEffectiveSelections(
   values: readonly AIConfigEffectiveSelection[],
 ): readonly NimiAIConfigEffectiveSelection[] {
-  return Object.freeze(values.map((selection) => Object.freeze({
-    capabilityContract: selection.capabilityContract,
-    state: projectEffectiveState(selection.state),
-    resource: selection.resource.oneofKind === 'local'
-      ? Object.freeze({ oneofKind: 'local' as const, local: projectLocalOption(selection.resource.local) })
-      : selection.resource.oneofKind === 'cloud'
-        ? Object.freeze({
-            oneofKind: 'cloud' as const,
-            cloud: Object.freeze({
-              connector: projectCloudConnectorOption(selection.resource.cloud.connector!),
-              target: projectCloudTargetOption(selection.resource.cloud.target!),
-            }),
-          })
-        : selection.resource.oneofKind === 'external'
-          ? (() => {
-              if (!selection.resource.external.executor || !selection.resource.external.target) {
-                invalidResponse('Shared LocalAgent AIConfig External resource is incomplete');
-              }
-              return Object.freeze({
-                oneofKind: 'external' as const,
-                external: Object.freeze({
-                  executor: projectExternalExecutorOption(selection.resource.external.executor),
-                  target: projectExternalTargetOption(selection.resource.external.target),
-                }),
-              });
-            })()
-      : null,
-    reasons: Object.freeze([...selection.reasons]),
-  })));
+  return Object.freeze(values.map((selection) => {
+    const verificationState = projectVerificationState(selection.verificationState);
+    const capabilityProfile = projectCapabilityProfile(selection.capabilityProfile, invalidResponse);
+    return Object.freeze({
+      capabilityContract: selection.capabilityContract,
+      state: projectEffectiveState(selection.state),
+      resource: selection.resource.oneofKind === 'local'
+        ? Object.freeze({ oneofKind: 'local' as const, local: projectLocalOption(selection.resource.local) })
+        : selection.resource.oneofKind === 'cloud'
+          ? Object.freeze({
+              oneofKind: 'cloud' as const,
+              cloud: Object.freeze({
+                connector: projectCloudConnectorOption(selection.resource.cloud.connector!),
+                target: projectCloudTargetOption(selection.resource.cloud.target!),
+              }),
+            })
+          : selection.resource.oneofKind === 'external'
+            ? (() => {
+                if (!selection.resource.external.executor || !selection.resource.external.target) {
+                  invalidResponse('Shared LocalAgent AIConfig External resource is incomplete');
+                }
+                return Object.freeze({
+                  oneofKind: 'external' as const,
+                  external: Object.freeze({
+                    executor: projectExternalExecutorOption(selection.resource.external.executor),
+                    target: projectExternalTargetOption(selection.resource.external.target),
+                  }),
+                });
+              })()
+        : null,
+      reasons: Object.freeze([...selection.reasons]),
+      ...(selection.localLoadoutRevision ? { localLoadoutRevision: selection.localLoadoutRevision } : {}),
+      ...(verificationState ? { verificationState } : {}),
+      ...(capabilityProfile ? { capabilityProfile } : {}),
+    });
+  }));
 }
 
 function projectCloudConnectorOption(value: AIConfigCloudConnectorProjection): NimiAIConfigCloudConnectorOption {
   const state = projectEffectiveState(value.state);
   if (state !== 'ready' && state !== 'blocked') invalidResponse('Shared AIConfig Cloud Connector state is invalid');
+  const selectableDialects = (value.selectableDialects ?? []).map((dialect) => {
+    if (typeof dialect !== 'string' || !dialect || dialect.trim() !== dialect) {
+      invalidResponse('Shared AIConfig Cloud Connector selectableDialects is invalid');
+    }
+    return dialect;
+  });
   return Object.freeze({
     connectorRef: value.connectorRef,
     label: value.label,
     provider: value.provider,
     state,
     reasons: Object.freeze([...value.reasons]),
+    selectableDialects: Object.freeze(selectableDialects),
+    supportsLiveDiscovery: Boolean(value.supportsLiveDiscovery),
   });
 }
 
 function projectCloudTargetOption(value: AIConfigCloudTargetProjection): NimiAIConfigCloudTargetOption {
-  if (!value.implementation || !value.providerModelTarget) invalidResponse('Shared AIConfig Cloud target identity is missing');
+  const target = projectCloudModelTarget(value.target, invalidResponse);
+  if (!target) invalidResponse('Shared AIConfig Cloud target identity is missing');
   const state = projectEffectiveState(value.state);
   if (state !== 'ready' && state !== 'blocked') invalidResponse('Shared AIConfig Cloud target state is invalid');
+  const verificationState = projectVerificationState(value.verificationState);
+  const capabilityProfile = projectCapabilityProfile(value.capabilityProfile, invalidResponse);
   return Object.freeze({
     connectorRef: value.connectorRef,
     label: value.label,
     capabilityContract: value.capabilityContract,
-    implementation: Object.freeze({ ...value.implementation }),
-    providerModelTarget: RuntimeStruct.toJson(value.providerModelTarget) as NimiAIConfigCloudTargetOption['providerModelTarget'],
-		supportedFeatures: Object.freeze([...value.supportedFeatures]),
-    ...(value.musicInput ? { musicInput: projectRuntimeMusicInput(value.musicInput) } : {}),
-    ...(value.referenceAudioInput ? { referenceAudioInput: projectVoiceReferenceInput(value.referenceAudioInput) } : {}),
-    ...(value.textBehaviors?.length ? { textBehaviors: projectNimiTextBehaviorCapabilities(value.textBehaviors) } : {}),
+    target,
+    supportedFeatures: Object.freeze([...value.supportedFeatures]),
     state,
     reasons: Object.freeze([...value.reasons]),
+    ...(verificationState ? { verificationState } : {}),
+    ...(capabilityProfile ? { capabilityProfile } : {}),
   });
 }
 
@@ -522,9 +540,8 @@ function projectExternalTargetOption(value: AIConfigExternalTargetProjection): N
     }
     embeddingDimensions = value.embeddingDimensions;
   }
-  if (value.textBehaviors?.length && value.capabilityContract !== 'text.generate') {
-    invalidResponse('Shared AIConfig External target textBehaviors are only valid for text.generate');
-  }
+  const verificationState = projectVerificationState(value.verificationState);
+  const capabilityProfile = projectCapabilityProfile(value.capabilityProfile, invalidResponse);
   return Object.freeze({
     executorRef: value.executorRef,
     targetRef: value.targetRef,
@@ -539,7 +556,8 @@ function projectExternalTargetOption(value: AIConfigExternalTargetProjection): N
     ...(value.modelName ? { modelName: value.modelName } : {}),
     ...(contextLength !== undefined ? { contextLength } : {}),
     ...(embeddingDimensions !== undefined ? { embeddingDimensions } : {}),
-    ...(value.textBehaviors?.length ? { textBehaviors: projectNimiTextBehaviorCapabilities(value.textBehaviors) } : {}),
+    ...(verificationState ? { verificationState } : {}),
+    ...(capabilityProfile ? { capabilityProfile } : {}),
   });
 }
 
@@ -549,6 +567,8 @@ function projectLocalOption(value: AIConfigLocalResourceProjection): NimiAIConfi
   if (state !== 'ready' && state !== 'blocked') {
     invalidResponse('Shared LocalAgent AIConfig Local option state is invalid');
   }
+  const verificationState = projectVerificationState(value.verificationState);
+  const capabilityProfile = projectCapabilityProfile(value.capabilityProfile, invalidResponse);
   return Object.freeze({
     loadoutRef: value.loadoutRef,
     label: value.label,
@@ -556,11 +576,10 @@ function projectLocalOption(value: AIConfigLocalResourceProjection): NimiAIConfi
     implementation: Object.freeze({ ...value.implementation }),
     implementationSupportedFeatures: Object.freeze([...value.implementationSupportedFeatures]),
     configuredFeatures: Object.freeze([...value.configuredFeatures]),
-    textBehaviors: projectNimiTextBehaviorCapabilities(value.textBehaviors),
-    ...(value.musicInput ? { musicInput: projectRuntimeMusicInput(value.musicInput) } : {}),
-    ...(value.referenceAudioInput ? { referenceAudioInput: projectVoiceReferenceInput(value.referenceAudioInput) } : {}),
     state,
     reasons: Object.freeze([...value.reasons]),
+    ...(verificationState ? { verificationState } : {}),
+    ...(capabilityProfile ? { capabilityProfile } : {}),
   });
 }
 

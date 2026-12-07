@@ -17,7 +17,7 @@ test('speaker Job uses the common observer and preserves complete typed Get and 
         return { job: { jobId: 'speaker-original', scenarioType: 'audio-speaker-embed', status: 'completed',
           submissionOutcome: 'accepted', artifacts: [], progressPercent: 100, progressCurrentStep: 0, progressTotalSteps: 0,
           reasonCode: 'action-executed', reasonDetail: '', traceId: 'trace', createdAt: null, updatedAt: null,
-          transcriptionText: '', speakerEmbedding }, asset: null, voiceReference: null };
+          speakerEmbedding }, asset: null, voiceReference: null };
       },
     },
     artifacts: { read: unexpected, upload: unexpected },
@@ -157,7 +157,7 @@ test('protected adapter closes a silent event subscription on view detach withou
   const ready = new Promise<void>(resolve => { opened = resolve; });
   const localJob = { jobId: 'original', scenarioType: 'image-generate', status: 'running', artifacts: [],
     progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0, reasonCode: '', reasonDetail: '',
-    traceId: 'trace', createdAt: null, updatedAt: null, transcriptionText: '' };
+    traceId: 'trace', createdAt: null, updatedAt: null };
   const ai = createNimiLocalAppRuntimeScenarioJobClient({ scenarioJobs: {
     get: async () => ({ job: localJob, asset: null, voiceReference: null }),
     cancel: async () => { cancels++; throw new Error('observer must never Cancel'); },

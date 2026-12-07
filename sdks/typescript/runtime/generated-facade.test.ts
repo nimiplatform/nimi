@@ -10,6 +10,8 @@ import {
   DesktopAIExecutionRoute,
   DesktopAIExecutionState,
 } from './generated';
+import { Runtime } from './index';
+import { ReasonCode } from '../types';
 
 const HOST_PRIVATE_AVATAR_METHOD_IDS = [
   '/nimi.runtime.v1.RuntimeAgentService/ResolveLocalAppAvatarHostTarget',
@@ -45,4 +47,50 @@ test('Home observation DTO exports retain exact protected operation posture', ()
     assert.equal(runtimeRpcAuthPosture(methodId), 'protected_origin_required');
     assert.equal(hasRuntimeWireCodec(methodId), true);
   }
+  assert.equal(
+    runtimeRpcAuthPosture('/nimi.runtime.v1.RuntimeAiService/UploadArtifact'),
+    'protected_origin_required',
+  );
+});
+
+test('public Runtime.generated.uploadArtifact fails closed with SDK_RUNTIME_METHOD_UNAVAILABLE', async () => {
+  let clientStreamCalls = 0;
+  let sourceIterated = false;
+  const runtime = new Runtime({
+    appId: 'app.upload.public-denied',
+    transport: {
+      async unary() {
+        throw new Error('unexpected unary call');
+      },
+      async *serverStream() {
+        throw new Error('unexpected serverStream call');
+      },
+      async clientStream() {
+        clientStreamCalls += 1;
+        throw new Error('uploadArtifact must not reach transport on public generated client');
+      },
+    },
+  });
+
+  await assert.rejects(
+    runtime.generated.uploadArtifact((async function* () {
+      sourceIterated = true;
+      yield {
+        payload: {
+          oneofKind: 'chunk' as const,
+          chunk: { sequence: '0', bytes: Uint8Array.from([1]) },
+        },
+      };
+    })()),
+    (error: unknown) => {
+      const shaped = error as { code?: string; reasonCode?: string; actionHint?: string; source?: string };
+      assert.equal(shaped.code, ReasonCode.SDK_RUNTIME_METHOD_UNAVAILABLE);
+      assert.equal(shaped.reasonCode, ReasonCode.SDK_RUNTIME_METHOD_UNAVAILABLE);
+      assert.equal(shaped.actionHint, 'use_admitted_protected_runtime_carrier');
+      assert.equal(shaped.source, 'sdk');
+      return true;
+    },
+  );
+  assert.equal(clientStreamCalls, 0);
+  assert.equal(sourceIterated, false);
 });

@@ -12,6 +12,12 @@ import { createNimiError } from '../../types/index.js';
 import { sha256Hex } from '../../types/sha256.js';
 import type { NimiLoadoutRecipe } from '../../runtime/machine-loadouts.js';
 import {
+  projectCloudModelTarget,
+  projectPlainCloudModelTarget,
+  toRuntimeCloudModelTarget,
+  type NimiCloudModelTarget,
+} from './capability-profile.js';
+import {
   parseNimiPortableAIProfile,
   runtimeAIConfigStructToJson,
   serializeNimiPortableAIProfile,
@@ -21,13 +27,14 @@ import {
   type NimiPortableAIProfileInput,
   type NimiPortableAIProfileLoadoutIntent,
   type NimiPortableAIProfileResourceOccurrence,
+  type NimiPortableCloudModelTarget,
+  type NimiPortableCloudModelTargetInput,
 } from './config-profile.js';
 
 /** Cloud recommendation content is intentionally grantless and connectorless. */
 const CLOUD_RECOMMENDATION_FIELDS = Object.freeze([
-  'implementation',
+  'target',
   'supportedFeatures',
-  'providerModelTarget',
 ] as const);
 
 export interface NimiAIProfileLocalImplementationAuthoringInput {
@@ -40,9 +47,8 @@ export interface NimiAIProfileLocalImplementationAuthoringInput {
 }
 
 export interface NimiAIProfileCloudRecommendationAuthoringInput {
-  readonly implementation: CapabilityImplementationIdentity;
+  readonly target: NimiPortableCloudModelTargetInput;
   readonly supportedFeatures?: readonly string[];
-  readonly providerModelTarget: NimiJsonObject;
 }
 
 // @nimi-authority: rule.nimi.sdks.feature-clients.r013
@@ -246,9 +252,8 @@ export interface NimiAIProfileFeatureSubsetResult {
 }
 
 export interface NimiAIProfileSelectionCloudAlternative {
-  readonly implementation: CapabilityImplementationIdentity;
+  readonly target: NimiPortableCloudModelTargetInput;
   readonly supportedFeatures: readonly string[];
-  readonly providerModelTarget: NimiJsonObject;
 }
 
 export interface NimiAIProfileSelectionMismatchPreview {
@@ -271,8 +276,7 @@ export interface NimiAIProfileSelectionMismatchPreview {
     },
     {
       readonly kind: 'use-cloud';
-      readonly implementation: CapabilityImplementationIdentity | null;
-      readonly providerModelTarget: NimiJsonObject | null;
+      readonly target: NimiCloudModelTarget | null;
       readonly featureSubset: NimiAIProfileFeatureSubsetResult;
       readonly prerequisite: 'apply-cloud-intent' | 'cloud-recommendation-unavailable';
     },
@@ -465,16 +469,17 @@ export class NimiAIProfileAuthoringBuilder {
       ? undefined
       : normalizeAuthoringJsonObject(input.defaults, `${capabilityContract} defaults`);
     const recommendation = normalizeCloudRecommendation(input.recommendation);
-    assertFeatureSubset(requiredFeatures, recommendation.supportedFeatures, capabilityContract);
+    if (recommendation.supportedFeatures !== undefined) {
+      assertFeatureSubset(requiredFeatures, recommendation.supportedFeatures, capabilityContract);
+    }
     this.#capabilities[capabilityContract] = Object.freeze({
       route: 'cloud' as const,
       requiredFeatures,
       ...(defaults !== undefined ? { defaults } : {}),
-      implementation: Object.freeze({
-        ...recommendation.implementation,
-        supportedFeatures: recommendation.supportedFeatures,
-      }),
-      providerModelTarget: recommendation.providerModelTarget,
+      target: recommendation.target,
+      ...(recommendation.supportedFeatures !== undefined && recommendation.supportedFeatures.length > 0
+        ? { supportedFeatures: recommendation.supportedFeatures }
+        : {}),
     });
     return this;
   }
@@ -644,8 +649,7 @@ export function deriveNimiAIProfileApplyPreview(input: {
       route: {
         oneofKind: 'cloud' as const,
         cloud: {
-          implementation: implementationContent(capability.implementation),
-          providerModelTarget: RuntimeStruct.fromJson(capability.providerModelTarget as ProtoJsonValue),
+          target: toRuntimeCloudModelTarget(capability.target, authoringError),
         },
       },
     };
@@ -823,9 +827,8 @@ export function deriveNimiAIProfileSelectionMismatchPreview(input: {
 
   const cloud = capability.route === 'cloud'
     ? {
-      implementation: capability.implementation,
-      supportedFeatures: capability.implementation.supportedFeatures,
-      providerModelTarget: capability.providerModelTarget,
+      target: capability.target,
+      supportedFeatures: capability.supportedFeatures ?? capability.requiredFeatures,
     }
     : input.cloudAlternative === undefined
       ? null
@@ -882,14 +885,7 @@ export function deriveNimiAIProfileSelectionMismatchPreview(input: {
       }),
       Object.freeze({
         kind: 'use-cloud' as const,
-        implementation: cloud
-          ? Object.freeze({
-            implementationId: cloud.implementation.implementationId,
-            driverId: cloud.implementation.driverId,
-            driverDialect: cloud.implementation.driverDialect,
-          })
-          : null,
-        providerModelTarget: cloud?.providerModelTarget ?? null,
+        target: cloud?.target ?? null,
         featureSubset: cloudFeatureSubset,
         prerequisite: cloud
           ? 'apply-cloud-intent' as const
@@ -961,69 +957,67 @@ function normalizeLocalImplementationInput(
 function normalizeCloudRecommendation(
   input: NimiAIProfileCloudRecommendationAuthoringInput,
 ): {
-  readonly implementation: CapabilityImplementationIdentity;
-  readonly supportedFeatures: readonly string[];
-  readonly providerModelTarget: NimiJsonObject;
+  readonly target: NimiPortableCloudModelTarget;
+  readonly supportedFeatures?: readonly string[];
 } {
   assertExactRecord(
     input,
     new Set(CLOUD_RECOMMENDATION_FIELDS),
     'Cloud recommendation',
   );
-  const providerModelTarget = normalizeAuthoringJsonObject(
-    input.providerModelTarget,
-    'Cloud providerModelTarget',
-  );
-  assertExactCloudRecommendationTarget(providerModelTarget, 'Cloud providerModelTarget');
+  const projectedTarget = projectPlainCloudModelTarget(input.target, authoringError);
+  assertAuthoringPortableValue(projectedTarget, 'Cloud target');
+  if (projectedTarget.providerBindingId !== undefined) {
+    authoringError('Cloud target.providerBindingId is forbidden in portable AIProfile');
+  }
+  const target: NimiPortableCloudModelTarget = Object.freeze({
+    provider: projectedTarget.provider,
+    modelId: projectedTarget.modelId,
+    wireDialect: projectedTarget.wireDialect,
+    targetSource: projectedTarget.targetSource,
+  });
   return Object.freeze({
-    implementation: normalizeImplementation(input.implementation, 'Cloud implementation'),
-    supportedFeatures: normalizeFeatureSet(
-      input.supportedFeatures ?? [],
-      'Cloud supportedFeatures',
-    ),
-    providerModelTarget,
+    target,
+    ...(input.supportedFeatures !== undefined
+      ? {
+          supportedFeatures: normalizeFeatureSet(
+            input.supportedFeatures,
+            'Cloud supportedFeatures',
+          ),
+        }
+      : {}),
   });
 }
 
 function normalizeSelectionCloudAlternative(
   input: NimiAIProfileSelectionCloudAlternative,
-): NimiAIProfileSelectionCloudAlternative {
+): {
+  readonly target: NimiPortableCloudModelTarget;
+  readonly supportedFeatures: readonly string[];
+} {
   assertExactRecord(
     input,
-    new Set(['implementation', 'supportedFeatures', 'providerModelTarget']),
+    new Set(['target', 'supportedFeatures']),
     'Cloud selection alternative',
   );
-  const providerModelTarget = normalizeAuthoringJsonObject(
-    input.providerModelTarget,
-    'Cloud selection providerModelTarget',
-  );
-  assertExactCloudRecommendationTarget(
-    providerModelTarget,
-    'Cloud selection providerModelTarget',
-  );
+  const projectedTarget = projectPlainCloudModelTarget(input.target, authoringError);
+  assertAuthoringPortableValue(projectedTarget, 'Cloud selection target');
+  if (projectedTarget.providerBindingId !== undefined) {
+    authoringError('Cloud selection target.providerBindingId is forbidden in portable AIProfile');
+  }
+  const target: NimiPortableCloudModelTarget = Object.freeze({
+    provider: projectedTarget.provider,
+    modelId: projectedTarget.modelId,
+    wireDialect: projectedTarget.wireDialect,
+    targetSource: projectedTarget.targetSource,
+  });
   return Object.freeze({
-    implementation: normalizeImplementation(input.implementation, 'Cloud selection implementation'),
+    target,
     supportedFeatures: normalizeFeatureSet(
       input.supportedFeatures,
       'Cloud selection supportedFeatures',
     ),
-    providerModelTarget,
   });
-}
-
-function assertExactCloudRecommendationTarget(
-  target: NimiJsonObject,
-  label: string,
-): void {
-  if (Object.hasOwn(target, 'model')) {
-    return authoringError(`${label}.model is not supported`);
-  }
-  for (const key of ['provider', 'providerModelId', 'remoteModelCatalogId'] as const) {
-    const value = target[key];
-    if (typeof value !== 'string' || value.length === 0 || value.trim() !== value) {
-      return authoringError(`${label}.${key} is required`);
-    }
-  }
 }
 
 function projectRuntimeRecipeRequirements(
@@ -1163,11 +1157,11 @@ function portableProfileContent(profile: NimiPortableAIProfile): unknown {
       route: capability.route,
       requiredFeatures: [...capability.requiredFeatures],
       ...(capability.defaults !== undefined ? { defaults: capability.defaults } : {}),
-      ...(capability.implementation !== undefined
-        ? { implementation: capability.implementation }
-        : {}),
       ...(capability.route === 'local'
         ? {
+          ...(capability.implementation !== undefined
+            ? { implementation: capability.implementation }
+            : {}),
           ...(capability.driverPortableConfig !== undefined
             ? { driverPortableConfig: capability.driverPortableConfig }
             : {}),
@@ -1176,7 +1170,12 @@ function portableProfileContent(profile: NimiPortableAIProfile): unknown {
             : {}),
           ...(capability.loadout !== undefined ? { loadout: capability.loadout } : {}),
         }
-        : { providerModelTarget: capability.providerModelTarget }),
+        : {
+          target: capability.target,
+          ...(capability.supportedFeatures !== undefined
+            ? { supportedFeatures: capability.supportedFeatures }
+            : {}),
+        }),
     })),
   };
 }
@@ -1598,6 +1597,10 @@ function canonicalAIConfigIntentValue(intent: AIConfigCapabilityIntent | NimiAIP
     };
   }
   if (intent.route.oneofKind === 'cloud') {
+    const target = projectCloudModelTarget(intent.route.cloud.target, authoringError);
+    if (!target) {
+      return authoringError(`AIConfig ${capabilityContract} Cloud target is missing`);
+    }
     return {
       capabilityContract,
       requiredFeatures,
@@ -1606,13 +1609,21 @@ function canonicalAIConfigIntentValue(intent: AIConfigCapabilityIntent | NimiAIP
         : {}),
       route: {
         kind: 'cloud',
-        implementation: normalizeImplementation(
-          intent.route.cloud.implementation,
-          `${capabilityContract} Cloud implementation`,
-        ),
-        providerModelTarget: runtimeAIConfigStructToJson(
-          intent.route.cloud.providerModelTarget,
-        ),
+        target,
+      },
+    };
+  }
+  if (intent.route.oneofKind === 'external') {
+    return {
+      capabilityContract,
+      requiredFeatures,
+      ...(intent.defaults !== undefined
+        ? { defaults: runtimeAIConfigStructToJson(intent.defaults) }
+        : {}),
+      route: {
+        kind: 'external',
+        executorRef: requireExactNonEmptyText(intent.route.external.executorRef, `${capabilityContract} External executorRef`),
+        targetRef: requireExactNonEmptyText(intent.route.external.targetRef, `${capabilityContract} External targetRef`),
       },
     };
   }

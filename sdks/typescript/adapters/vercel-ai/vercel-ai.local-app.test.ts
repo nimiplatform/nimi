@@ -139,7 +139,7 @@ test('Vercel binary images use the existing protected App upload before text gen
   assert.deepEqual(f.inputs[0].messages[0].parts?.[1], { type: 'artifact-ref', artifactId: 'uploaded-1', mediaType: 'image/png' });
 });
 
-for (const mime of ['audio/wav', 'audio/mpeg'] as const) {
+for (const mime of ['audio/wav', 'audio/mpeg', 'video/mp4'] as const) {
   test(`uploads a user ${mime} attachment before dispatching its protected turn`, async () => {
     const f = fixture(async function* () {
       yield { type: 'delta', sequence: '1', traceId: 'trace', itemIndex: 0, text: 'Received.' };
@@ -156,11 +156,37 @@ for (const mime of ['audio/wav', 'audio/mpeg'] as const) {
   });
 }
 
+test('uploads multiple user attachments in order on a single turn', async () => {
+  const f = fixture(async function* () {
+    yield { type: 'delta', sequence: '1', traceId: 'trace', itemIndex: 0, text: 'All received.' };
+    yield { type: 'completed', sequence: '2', traceId: 'trace', finishReason: 'stop' };
+  });
+  const imageBytes = new Uint8Array([137, 80, 78, 71]);
+  const videoBytes = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112]);
+  await generateText({
+    model: f.model,
+    messages: [{
+      role: 'user',
+      content: [
+        { type: 'text', text: 'Compare these.' },
+        { type: 'image', image: imageBytes, mediaType: 'image/png' },
+        { type: 'file', data: videoBytes, mediaType: 'video/mp4', filename: 'clip.mp4' },
+      ],
+    }],
+  });
+  assert.equal(f.uploads.length, 2);
+  assert.deepEqual(f.inputs[0].messages[0].parts, [
+    { type: 'text', text: 'Compare these.' },
+    { type: 'artifact-ref', artifactId: 'uploaded-1', mediaType: 'image/png' },
+    { type: 'artifact-ref', artifactId: 'uploaded-2', mediaType: 'video/mp4', displayName: 'clip.mp4' },
+  ]);
+});
+
 test('rejects other file formats before upload or inference', async () => {
   const f = fixture(async function* () { throw new Error('unexpected dispatch'); });
   await assert.rejects(generateText({ model: f.model, maxRetries: 0, messages: [{ role: 'user', content: [
     { type: 'file', data: new Uint8Array([1]), mediaType: 'application/zip' },
-  ] }] }), /user image, WAV, MP3 or PDF/);
+  ] }] }), /user image, WAV, MP3, MP4 or PDF/);
   assert.equal(f.uploads.length, 0);
   assert.equal(f.inputs.length, 0);
 });

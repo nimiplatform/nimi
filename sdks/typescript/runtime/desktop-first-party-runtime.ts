@@ -171,10 +171,6 @@ export type NimiDesktopAccountProductRuntimeClient = {
     | 'listModelCatalogProviders'
     | 'listCatalogProviderModels'
     | 'getCatalogModelDetail'
-    | 'upsertModelCatalogProvider'
-    | 'deleteModelCatalogProvider'
-    | 'upsertCatalogModelOverlay'
-    | 'deleteCatalogModelOverlay'
     | 'listConnectors'
     | 'createConnector'
     | 'updateConnector'
@@ -604,10 +600,6 @@ export function createNimiDesktopFirstPartyRuntimeClients(
         listModelCatalogProviders: runtime.connectors.listModelCatalogProviders,
         listCatalogProviderModels: runtime.connectors.listCatalogProviderModels,
         getCatalogModelDetail: runtime.connectors.getCatalogModelDetail,
-        upsertModelCatalogProvider: runtime.connectors.upsertModelCatalogProvider,
-        deleteModelCatalogProvider: runtime.connectors.deleteModelCatalogProvider,
-        upsertCatalogModelOverlay: runtime.connectors.upsertCatalogModelOverlay,
-        deleteCatalogModelOverlay: runtime.connectors.deleteCatalogModelOverlay,
         listConnectors: accountIntentRuntime.connectors.listConnectors,
         createConnector: runtime.connectors.createConnector,
         updateConnector: runtime.connectors.updateConnector,

@@ -4,7 +4,7 @@ import { createNimiLocalAppAgentIntroductionClient, createNimiLocalAppAgentIntro
 import type { NimiLocalAppAgentHandle } from './local-app-agent-selector.js';
 
 const agentHandle = `agent_ref_${'A'.repeat(43)}` as NimiLocalAppAgentHandle;
-const value = { worldName: '清代', era: 'qing', role: '学者', greeting: '你好', referenceImageUrl: 'https://cdn.example.test/full.png', voiceSampleUrl: null, voicePreviewUrl: null, voiceSampleContentHash: null, voiceSampleMimeType: null, voiceSampleDurationSec: null, questionTopics: [{kind: 'work', text: '潜研堂集'}] };
+const value = { worldName: '清代', era: 'qing', role: '学者', greeting: '你好', referenceImageUrl: 'https://cdn.example.test/full.png', voiceSampleUrl: null, voicePreviewUrl: null, voiceSampleContentHash: null, voiceSampleMimeType: null, voiceSampleDurationSeconds: null, questionTopics: [{kind: 'work', text: '潜研堂集'}] };
 
 test('Agent introduction uses the exact handle and preserves optional display facts', async () => {
  const client = createNimiLocalAppAgentIntroductionClient({ getIntroduction: async input => { assert.deepEqual(input, {agentHandle}); return value; } });
@@ -14,7 +14,7 @@ test('Agent introduction uses the exact handle and preserves optional display fa
 });
 
 test('Agent introduction rejects identity leakage, unsafe media and invalid topics or duration', async () => {
- for (const invalid of [ {...value, worldId:'private'}, {...value, referenceImageUrl:'https://cdn.example.test/full?token=secret'}, {...value, voiceSampleUrl:'file:///private/audio'}, {...value, voiceSampleDurationSec:3}, {...value, greeting:'x'.repeat(4097)}, {...value, questionTopics:[{kind:'prompt',text:'private'}]}, {...value, questionTopics:[{kind:'topic',text:'ok', sourceId:'private'}]} ]) {
+ for (const invalid of [ {...value, worldId:'private'}, {...value, referenceImageUrl:'https://cdn.example.test/full?token=secret'}, {...value, voiceSampleUrl:'file:///private/audio'}, {...value, voiceSampleDurationSeconds:3}, {...value, greeting:'x'.repeat(4097)}, {...value, questionTopics:[{kind:'prompt',text:'private'}]}, {...value, questionTopics:[{kind:'topic',text:'ok', sourceId:'private'}]} ]) {
   const client = createNimiLocalAppAgentIntroductionClient({getIntroduction: async () => invalid});
   await assert.rejects(() => client.getIntroduction({agentHandle}));
  }
@@ -46,7 +46,7 @@ test('Introduction rejects coerced topic kinds and browser-normalized unsafe med
 test('introduction keeps hash-bound original capabilities separate from playback previews', async () => {
  const hash='a'.repeat(64); const grant=`${Buffer.from('{}').toString('base64url')}.${'A'.repeat(43)}`;
  const original=`https://assets.example.test/m/voice-1/${hash}/v1/original.bin?grant=${grant}`;
- const projection={...value,voiceSampleUrl:original,voicePreviewUrl:'https://assets.example.test/preview.mp3',voiceSampleContentHash:hash,voiceSampleDurationSec:8};
+ const projection={...value,voiceSampleUrl:original,voicePreviewUrl:'https://assets.example.test/preview.mp3',voiceSampleContentHash:hash,voiceSampleDurationSeconds:8};
  const client=createNimiLocalAppAgentIntroductionClient({getIntroduction:async()=>projection});
  const result=await client.getIntroduction({agentHandle});
  assert.equal(result.voiceSampleUrl,original); assert.equal(result.voicePreviewUrl,projection.voicePreviewUrl);

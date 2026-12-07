@@ -296,7 +296,7 @@ test('Runtime speech transcription helper runs Scenario job and extracts typed t
   const result = await runNimiRuntimeSpeechTranscription({
     runtime,
     head: { appId: 'app-1' },
-    audio: { type: 'bytes', bytes: new Uint8Array([1, 2, 3]) },
+    inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'audio-art-1' } }],
     mimeType: 'audio/webm',
     requestId: 'req-stt',
     idempotencyKey: 'idem-stt',
@@ -309,7 +309,8 @@ test('Runtime speech transcription helper runs Scenario job and extracts typed t
   assert.equal(submitRequests[0]?.spec.spec.oneofKind, 'speechTranscribe');
   if (submitRequests[0]?.spec.spec.oneofKind === 'speechTranscribe') {
     assert.equal(submitRequests[0].spec.spec.speechTranscribe.mimeType, 'audio/webm');
-    assert.equal(submitRequests[0].spec.spec.speechTranscribe.audioSource?.source.oneofKind, 'audioBytes');
+    assert.equal(submitRequests[0].spec.spec.speechTranscribe.inputs.length, 1);
+    assert.equal(submitRequests[0].spec.spec.speechTranscribe.inputs[0]?.ref?.source.oneofKind, 'artifactId');
   }
 });
 
@@ -464,8 +465,8 @@ test('generation feature builds video speech and transcription Runtime scenarios
         kind: 'video',
         mode: 'i2v-first-frame',
         prompt: 'animate',
-        content: [{ type: 'image-url', role: 'first-frame', url: 'https://example.com/frame.png' }],
-        options: { durationSec: 5, seed: 42 },
+        inputs: [{ role: 'first_frame', mediaKind: 'image', ref: { httpsUrl: 'https://example.com/frame.png' } }],
+        options: { durationSeconds: 5, seed: 42 },
       }),
       requestId: 'req-video',
       idempotencyKey: 'idem-video',
@@ -474,8 +475,13 @@ test('generation feature builds video speech and transcription Runtime scenarios
   assert.equal(video.scenarioType, ScenarioType.VIDEO_GENERATE);
   assert.equal(video.spec.spec.oneofKind, 'videoGenerate');
   assert.equal(video.spec.spec.videoGenerate.mode, 2);
-  assert.equal(video.spec.spec.videoGenerate.content[0]?.imageUrl?.url, 'https://example.com/frame.png');
-  assert.equal(video.spec.spec.videoGenerate.options?.durationSec, 5);
+  assert.equal(
+    video.spec.spec.videoGenerate.inputs[0]?.ref?.source.oneofKind === 'httpsUrl'
+      ? video.spec.spec.videoGenerate.inputs[0].ref.source.httpsUrl
+      : '',
+    'https://example.com/frame.png',
+  );
+  assert.equal(video.spec.spec.videoGenerate.options?.durationSeconds, 5);
   assert.equal(video.spec.spec.videoGenerate.options?.seed, '42');
 
   const textVideo = buildNimiRuntimeGenerationSubmitRequest(
@@ -491,7 +497,8 @@ test('generation feature builds video speech and transcription Runtime scenarios
     },
   );
   assert.equal(textVideo.spec.spec.oneofKind, 'videoGenerate');
-  assert.equal(textVideo.spec.spec.videoGenerate.content[0]?.text, 'sunrise');
+  assert.equal(textVideo.spec.spec.videoGenerate.prompt, 'sunrise');
+  assert.deepEqual(textVideo.spec.spec.videoGenerate.inputs, []);
 
   const speech = buildNimiRuntimeGenerationSubmitRequest(
     { appId: 'app-1' },
@@ -517,7 +524,8 @@ test('generation feature builds video speech and transcription Runtime scenarios
       scenario: createNimiSpeechTranscriptionScenario({
         kind: 'speech-transcribe',
         mimeType: 'audio/wav',
-        audio: { type: 'chunks', chunks: [Uint8Array.from([1]), new Uint8Array()] },
+        inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'audio-art-2' } }],
+        localOnly: true,
         timestamps: true,
       }),
       requestId: 'req-stt',
@@ -526,10 +534,9 @@ test('generation feature builds video speech and transcription Runtime scenarios
   );
   assert.equal(stt.scenarioType, ScenarioType.SPEECH_TRANSCRIBE);
   assert.equal(stt.spec.spec.oneofKind, 'speechTranscribe');
-  assert.equal(stt.spec.spec.speechTranscribe.audioSource?.source.oneofKind, 'audioChunks');
-  if (stt.spec.spec.speechTranscribe.audioSource?.source.oneofKind === 'audioChunks') {
-    assert.equal(stt.spec.spec.speechTranscribe.audioSource.source.audioChunks.chunks.length, 1);
-  }
+  assert.equal(stt.spec.spec.speechTranscribe.localOnly, true);
+  assert.equal(stt.spec.spec.speechTranscribe.inputs.length, 1);
+  assert.equal(stt.spec.spec.speechTranscribe.inputs[0]?.ref?.source.oneofKind, 'artifactId');
 
   assert.throws(
     () => buildNimiRuntimeGenerationSubmitRequest(
@@ -538,13 +545,13 @@ test('generation feature builds video speech and transcription Runtime scenarios
         scenario: createNimiVideoGenerationScenario({
           kind: 'video',
           mode: 'i2v-first-frame',
-          content: [{ type: 'image-url', role: 'first-frame', url: 'https://127.0.0.1/frame.png' }],
+          inputs: [{ role: 'first_frame', mediaKind: 'image', ref: { httpsUrl: 'https://127.0.0.1/frame.png' } }],
         }),
         requestId: 'req-bad',
         idempotencyKey: 'idem-bad',
       },
     ),
-    (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_GENERATION_URL_UNSAFE',
+    (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_GENERATION_SCENARIO_INVALID',
   );
 });
 

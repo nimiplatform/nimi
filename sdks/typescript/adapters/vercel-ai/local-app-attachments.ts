@@ -24,9 +24,13 @@ export async function prepareLocalAppAttachments(request: NimiGenerateTextReques
         content.push(part);
         continue;
       }
-      const audio = part.mediaType === 'audio/wav' || part.mediaType === 'audio/mpeg';
-      if (message.role !== 'user' || (!part.mediaType.startsWith('image/') && !audio && part.mediaType !== 'application/pdf')) {
-        invalid('Local App framework uploads require a user image, WAV, MP3 or PDF.');
+      const supportedMedia = part.mediaType.startsWith('image/')
+        || part.mediaType === 'audio/wav'
+        || part.mediaType === 'audio/mpeg'
+        || part.mediaType === 'video/mp4'
+        || part.mediaType === 'application/pdf';
+      if (message.role !== 'user' || !supportedMedia) {
+        invalid('Local App framework uploads require a user image, WAV, MP3, MP4 or PDF.');
       }
       let encoded = part.data;
       if (encoded.startsWith('data:')) {

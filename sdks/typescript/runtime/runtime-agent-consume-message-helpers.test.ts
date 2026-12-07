@@ -2,10 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  AgentEventType,
   ConversationAnchorStatus,
   DelegatedApprovalDecision,
-  HookAdmissionState,
   NIMI_RUNTIME_AGENT_RESOLVED_MESSAGE_ACTION_SCHEMA_ID,
   asyncEvents,
   buildNimiRuntimeAgentConsumeContext,

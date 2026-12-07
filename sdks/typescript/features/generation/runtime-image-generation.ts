@@ -1,11 +1,11 @@
 import {
   type RuntimeTypedCallOptions,
-  type ImageControlInput,
   type ScenarioArtifact,
   type ScenarioExtension,
   type ScenarioJob,
   type ScenarioOutput,
 } from '../../core-generated/runtime-typed-client';
+import type { NimiMediaInputItem } from '../../core/ai/capability-profile.js';
 import { runNimiRuntimeScenarioJob, type NimiScenarioJobClient, type NimiRuntimeScenarioJobObservation } from '../../runtime/scenario-jobs';
 import { createNimiError, ReasonCode } from '../../types';
 import { buildNimiRuntimeGenerationSubmitRequest, type NimiRuntimeGenerationHeadInput } from './runtime-generation-build';
@@ -17,7 +17,6 @@ export interface NimiRuntimeImageGenerationInput {
   readonly runtime: NimiRuntimeImageScenarioRuntime;
   readonly head: NimiRuntimeGenerationHeadInput;
   readonly prompt: string;
-  readonly controlImage?: ImageControlInput;
   readonly negativePrompt?: string;
   readonly count?: number;
   readonly size?: string;
@@ -25,20 +24,12 @@ export interface NimiRuntimeImageGenerationInput {
   readonly quality?: string;
   readonly style?: string;
   readonly seed?: string | number | bigint;
-  readonly referenceImages?: readonly string[];
-  readonly referenceImageArtifactIds?: readonly string[];
-  readonly referenceImageArtifactId?: string;
-  readonly mask?: string;
-  readonly maskArtifactId?: string;
+  readonly inputs?: readonly NimiMediaInputItem[];
   readonly complexity?: '' | 'low' | 'medium' | 'high';
   readonly outputFormat?: '' | 'png' | 'jpeg' | 'webp' | 'gif' | 'svg';
-  readonly markup?: string;
-  readonly markupArtifactId?: string;
   readonly frameCount?: number;
   readonly frameDurationMs?: number;
-
   readonly strength?: number;
-  readonly responseFormat?: string;
   readonly requestId: string;
   readonly idempotencyKey: string;
   readonly labels?: Readonly<Record<string, string>>;
@@ -80,20 +71,12 @@ export async function runNimiRuntimeImageGeneration(
         quality: input.quality,
         style: input.style,
         seed: input.seed,
-        referenceImages: input.referenceImages,
-        referenceImageArtifactId: input.referenceImageArtifactId,
-        referenceImageArtifactIds: input.referenceImageArtifactIds,
-        mask: input.mask,
-        maskArtifactId: input.maskArtifactId,
+        inputs: input.inputs,
         complexity: input.complexity,
         outputFormat: input.outputFormat,
-        markup: input.markup,
-        markupArtifactId: input.markupArtifactId,
         frameCount: input.frameCount,
         frameDurationMs: input.frameDurationMs,
-        controlImage: input.controlImage,
         strength: input.strength,
-        responseFormat: input.responseFormat,
       }),
       requestId: input.requestId,
       idempotencyKey: input.idempotencyKey,

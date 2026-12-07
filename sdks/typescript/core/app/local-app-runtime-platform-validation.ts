@@ -1,11 +1,9 @@
 import { createNimiError } from '../../types';
-import { projectMusicInputCapabilities, type NimiMusicInputCapabilities } from '../ai/music-input.js';
 import { isNimiLocalAppByteView } from './local-app-bytes.js';
 import type { NimiLocalAppScenarioArtifact } from './local-app-runtime-platform-ai.js';
 
 export type LocalAppValidatedSubprojections = {
   readonly speechAlignments?: Map<object, NonNullable<NimiLocalAppScenarioArtifact['speechAlignment']>>;
-  readonly musicInputs?: Map<object, NimiMusicInputCapabilities>;
 };
 
 const FORBIDDEN_AUTHORITY_FIELDS = new Set([
@@ -131,37 +129,39 @@ export function assertSafeProjection(
   seen = new Set<object>(),
   productContent = false,
   validated?: LocalAppValidatedSubprojections,
+  verified = new Set<object>(),
 ): void {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return;
   if (typeof value === 'number' && Number.isFinite(value)) return;
   if (!value || typeof value !== 'object') localAppProjectionError('unsafe value');
   if (seen.has(value)) localAppProjectionError('cyclic value');
-  seen.add(value);
-  if (isNimiLocalAppByteView(value)) return;
-  if (Array.isArray(value)) {
-    for (const entry of value) assertSafeProjection(entry, seen, productContent, validated);
+  if (verified.has(value)) return;
+  if (isNimiLocalAppByteView(value)) {
+    verified.add(value);
     return;
   }
-  const record = asRecord(value);
-  if (!record) localAppProjectionError('unsafe object');
-  for (const [key, entry] of Object.entries(record)) {
-    if (!productContent && key === 'speechAlignment') {
-      const alignment = projectLocalAppSpeechAlignment(entry);
-      if (entry && typeof entry === 'object') validated?.speechAlignments?.set(entry, alignment);
-      continue;
+  seen.add(value);
+  try {
+    if (Array.isArray(value)) {
+      for (const entry of value) assertSafeProjection(entry, seen, productContent, validated, verified);
+    } else {
+      const record = asRecord(value);
+      if (!record) localAppProjectionError('unsafe object');
+      for (const [key, entry] of Object.entries(record)) {
+        if (!productContent && key === 'speechAlignment') {
+          const alignment = projectLocalAppSpeechAlignment(entry);
+          if (entry && typeof entry === 'object') validated?.speechAlignments?.set(entry, alignment);
+          continue;
+        }
+        if (!productContent && FORBIDDEN_AUTHORITY_FIELDS.has(normalizeFieldName(key))) {
+          localAppProjectionError(`forbidden ${key}`);
+        }
+        assertSafeProjection(entry, seen, productContent, validated, verified);
+      }
     }
-    if (!productContent && key === 'musicInput') {
-      // This closed musical descriptor contains a generation profile list,
-      // never an authority generation counter. Validate it before treating
-      // its exact scalar/enum fields as product content.
-      const musicInput = projectMusicInputCapabilities(entry);
-      if (entry && typeof entry === 'object') validated?.musicInputs?.set(entry, musicInput);
-      continue;
-    }
-    if (!productContent && FORBIDDEN_AUTHORITY_FIELDS.has(normalizeFieldName(key))) {
-      localAppProjectionError(`forbidden ${key}`);
-    }
-    assertSafeProjection(entry, seen, productContent, validated);
+    verified.add(value);
+  } finally {
+    seen.delete(value);
   }
 }
 

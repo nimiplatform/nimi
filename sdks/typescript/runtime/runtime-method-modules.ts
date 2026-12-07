@@ -138,12 +138,8 @@ export const RUNTIME_CONNECTOR_METHODS = [
   'listConnectorModels',
   'listProviderCatalog',
   'listModelCatalogProviders',
-  'upsertModelCatalogProvider',
-  'deleteModelCatalogProvider',
   'listCatalogProviderModels',
   'getCatalogModelDetail',
-  'upsertCatalogModelOverlay',
-  'deleteCatalogModelOverlay',
 ] as const satisfies readonly RuntimeTypedMethodName[];
 
 export const RUNTIME_AUTH_METHODS = [

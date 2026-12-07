@@ -5,13 +5,18 @@ import {
   ExecutionInterruptionCause,
   ExecutionResubmitDisposition,
 } from '../core-generated/runtime-protobuf/runtime/v1/ai.js';
+import {
+  ExecutionDiagnostic as RuntimeExecutionDiagnostic,
+} from '../core-generated/runtime-protobuf/runtime/v1/common.js';
 import { asNimiError } from '../types';
 import type {
   CoreResponseMetadata,
   JsonObject,
   NimiError,
+  NimiExecutionDiagnostic,
   NimiExecutionInterruption,
 } from '../types';
+import { projectRuntimeExecutionDiagnostic } from './execution-diagnostic';
 import {
   ensureOutcomeUncertainMessage,
   NIMI_OUTCOME_UNCERTAIN_ACTION_HINT,
@@ -29,15 +34,18 @@ type StructuredGrpcDetails = {
   readonly retryable?: boolean;
   readonly message?: string;
   readonly interruption?: NimiExecutionInterruption;
+  readonly diagnostic?: NimiExecutionDiagnostic;
 };
 
 type ParsedGrpcStatusDetail =
-  | { readonly kind: 'error-info'; readonly value: Omit<StructuredGrpcDetails, 'message' | 'interruption'> }
-  | { readonly kind: 'execution-interruption'; readonly value: NimiExecutionInterruption };
+  | { readonly kind: 'error-info'; readonly value: Omit<StructuredGrpcDetails, 'message' | 'interruption' | 'diagnostic'> }
+  | { readonly kind: 'execution-interruption'; readonly value: NimiExecutionInterruption }
+  | { readonly kind: 'execution-diagnostic'; readonly value: NimiExecutionDiagnostic };
 
 const GRPC_STATUS_DETAILS_BIN = 'grpc-status-details-bin';
 const GOOGLE_RPC_ERROR_INFO_TYPE_URL = 'type.googleapis.com/google.rpc.ErrorInfo';
 const NIMI_EXECUTION_INTERRUPTION_TYPE_URL = 'type.googleapis.com/nimi.runtime.v1.ExecutionInterruption';
+const NIMI_EXECUTION_DIAGNOSTIC_TYPE_URL = 'type.googleapis.com/nimi.runtime.v1.ExecutionDiagnostic';
 const NIMI_RUNTIME_ERROR_INFO_DOMAIN = 'nimi.runtime.v1';
 const MAX_STATUS_DETAILS_BYTES = 64 * 1024;
 const MAX_STATUS_MESSAGE_BYTES = 2 * 1024;
@@ -60,6 +68,7 @@ export class RuntimeNodeGrpcTransportError extends Error {
   readonly retryable: boolean;
   readonly source = 'runtime';
   readonly details?: JsonObject;
+  readonly diagnostic?: NimiExecutionDiagnostic;
 
   constructor(
     code: string,
@@ -70,6 +79,7 @@ export class RuntimeNodeGrpcTransportError extends Error {
       readonly actionHint?: string;
       readonly traceId?: string;
       readonly retryable?: boolean;
+      readonly diagnostic?: NimiExecutionDiagnostic;
     } = {},
   ) {
     super(message);
@@ -80,6 +90,7 @@ export class RuntimeNodeGrpcTransportError extends Error {
     this.traceId = fields.traceId ?? '';
     this.retryable = Boolean(fields.retryable);
     this.details = details;
+    this.diagnostic = fields.diagnostic;
   }
 }
 
@@ -155,12 +166,14 @@ export function normalizeServiceError(grpc: GrpcModule, error: ServiceError): Ni
     actionHint,
     traceId: structured?.traceId,
     retryable,
+    ...(structured?.diagnostic ? { diagnostic: structured.diagnostic } : {}),
   }, {
     reasonCode,
     actionHint,
     traceId: structured?.traceId,
     retryable,
     interruption: structured?.interruption,
+    diagnostic: structured?.diagnostic,
     source: 'runtime',
     details: {
       grpcCode: error.code,
@@ -235,8 +248,9 @@ function parseGoogleRpcStatus(bytes: Uint8Array, expectedCode: number): Structur
   let message = '';
   let messageSeen = false;
   let detailCount = 0;
-  let errorInfo: Omit<StructuredGrpcDetails, 'message'> | null = null;
+  let errorInfo: Omit<StructuredGrpcDetails, 'message' | 'interruption' | 'diagnostic'> | null = null;
   let interruption: NimiExecutionInterruption | undefined;
+  let executionDiagnostic: NimiExecutionDiagnostic | undefined;
 
   while (reader.pos < reader.len) {
     const [fieldNo, wireType] = reader.tag();
@@ -274,6 +288,11 @@ function parseGoogleRpcStatus(bytes: Uint8Array, expectedCode: number): Structur
             throw new Error('duplicate nimi.runtime.v1 ExecutionInterruption');
           }
           interruption = candidate.value;
+        } else if (candidate?.kind === 'execution-diagnostic') {
+          if (executionDiagnostic) {
+            throw new Error('duplicate nimi.runtime.v1 ExecutionDiagnostic');
+          }
+          executionDiagnostic = candidate.value;
         }
         break;
       }
@@ -298,6 +317,7 @@ function parseGoogleRpcStatus(bytes: Uint8Array, expectedCode: number): Structur
     ...errorInfo,
     message: publicStatusMessage(message) || undefined,
     ...(interruption ? { interruption } : {}),
+    ...(executionDiagnostic ? { diagnostic: executionDiagnostic } : {}),
   };
 }
 
@@ -368,7 +388,18 @@ function parseGoogleProtobufAny(bytes: Uint8Array): ParsedGrpcStatusDetail | nul
   if (typeUrl === NIMI_EXECUTION_INTERRUPTION_TYPE_URL) {
     return { kind: 'execution-interruption', value: parseRuntimeExecutionInterruption(value) };
   }
+  if (typeUrl === NIMI_EXECUTION_DIAGNOSTIC_TYPE_URL) {
+    return { kind: 'execution-diagnostic', value: parseRuntimeExecutionDiagnostic(value) };
+  }
   return null;
+}
+
+function parseRuntimeExecutionDiagnostic(bytes: Uint8Array): NimiExecutionDiagnostic {
+  const diagnostic = projectRuntimeExecutionDiagnostic(RuntimeExecutionDiagnostic.fromBinary(bytes));
+  if (!diagnostic) {
+    throw new Error('invalid nimi.runtime.v1 ExecutionDiagnostic');
+  }
+  return diagnostic;
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.r122
@@ -390,7 +421,7 @@ function parseRuntimeExecutionInterruption(bytes: Uint8Array): NimiExecutionInte
   throw new Error('invalid nimi.runtime.v1 ExecutionInterruption');
 }
 
-function parseGoogleRpcErrorInfo(bytes: Uint8Array): Omit<StructuredGrpcDetails, 'message'> | null {
+function parseGoogleRpcErrorInfo(bytes: Uint8Array): Omit<StructuredGrpcDetails, 'message' | 'interruption' | 'diagnostic'> | null {
   const reader = new BinaryReader(bytes);
   let reason = '';
   let reasonSeen = false;

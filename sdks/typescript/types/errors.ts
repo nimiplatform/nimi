@@ -2,6 +2,24 @@ import type { JsonObject } from './json';
 
 export type NimiErrorSource = 'realm' | 'runtime' | 'sdk';
 
+export type NimiRejectionLayer =
+  | 'config_or_routing'
+  | 'custody_or_input'
+  | 'dialect_surface'
+  | 'upstream_or_engine'
+  | 'wire_decode'
+  | 'transport';
+
+export interface NimiExecutionDiagnostic {
+  readonly layer: NimiRejectionLayer;
+  readonly dialect: string;
+  readonly field: string;
+  readonly upstreamStatus?: number;
+  readonly upstreamCode: string;
+  readonly upstreamMessage: string;
+  readonly retryable: boolean;
+}
+
 export interface NimiExecutionInterruption {
   readonly cause: 'runtime-restart' | 'unspecified';
   readonly resubmitDisposition: 'caller-may-resubmit' | 'outcome-uncertain';
@@ -16,6 +34,7 @@ export type NimiError = Error & {
   source: NimiErrorSource;
   details?: JsonObject;
   interruption?: NimiExecutionInterruption;
+  diagnostic?: NimiExecutionDiagnostic;
 };
 
 export interface CreateNimiErrorInput {
@@ -28,6 +47,7 @@ export interface CreateNimiErrorInput {
   readonly source?: NimiErrorSource;
   readonly details?: JsonObject;
   readonly interruption?: NimiExecutionInterruption;
+  readonly diagnostic?: NimiExecutionDiagnostic;
   readonly cause?: unknown;
 }
 
@@ -40,6 +60,7 @@ type ExtractedNimiErrorFields = {
   message?: string;
   details?: JsonObject;
   interruption?: NimiExecutionInterruption;
+  diagnostic?: NimiExecutionDiagnostic;
 };
 
 export type NimiErrorFields = Omit<ExtractedNimiErrorFields, 'details'>;
@@ -53,6 +74,7 @@ export type CreateOfflineNimiErrorInput = {
   traceId?: string;
   details?: JsonObject;
   interruption?: NimiExecutionInterruption;
+  diagnostic?: NimiExecutionDiagnostic;
 };
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -96,6 +118,192 @@ function readExecutionInterruption(value: unknown): NimiExecutionInterruption | 
     return { cause: 'unspecified', resubmitDisposition: 'outcome-uncertain' };
   }
   return undefined;
+}
+
+export function parseNimiRejectionLayer(value: unknown): NimiRejectionLayer | undefined {
+  if (typeof value === 'number') {
+    switch (value) {
+      case 1: return 'config_or_routing';
+      case 2: return 'custody_or_input';
+      case 3: return 'dialect_surface';
+      case 4: return 'upstream_or_engine';
+      case 5: return 'wire_decode';
+      case 6: return 'transport';
+      default: return undefined;
+    }
+  }
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const normalized = value.trim().toLowerCase().replace(/^rejection_layer_/, '').replaceAll('-', '_');
+  switch (normalized) {
+    case 'config_or_routing':
+    case 'custody_or_input':
+    case 'dialect_surface':
+    case 'upstream_or_engine':
+    case 'wire_decode':
+    case 'transport':
+      return normalized;
+    default:
+      return undefined;
+  }
+}
+
+const MAX_DIAGNOSTIC_DIALECT_BYTES = 128;
+const MAX_DIAGNOSTIC_FIELD_BYTES = 128;
+const MAX_DIAGNOSTIC_UPSTREAM_CODE_BYTES = 64;
+const MAX_DIAGNOSTIC_UPSTREAM_MESSAGE_BYTES = 256;
+const DIAGNOSTIC_ALLOWED_KEYS = new Set([
+  'layer',
+  'dialect',
+  'field',
+  'upstreamStatus',
+  'upstreamCode',
+  'upstreamMessage',
+  'retryable',
+]);
+const DIAGNOSTIC_REQUIRED_KEYS = [
+  'layer',
+  'dialect',
+  'field',
+  'upstreamCode',
+  'upstreamMessage',
+  'retryable',
+] as const;
+const DIAGNOSTIC_UTF8_ENCODER = new TextEncoder();
+
+function diagnosticUtf8ByteLength(value: string): number {
+  return DIAGNOSTIC_UTF8_ENCODER.encode(value).byteLength;
+}
+
+function defaultInvalidDiagnosticFail(detail: string): never {
+  throw createNimiError({
+    message: detail,
+    code: 'SDK_AI_RUNTIME_OUTPUT_INVALID',
+    reasonCode: 'SDK_AI_RUNTIME_OUTPUT_INVALID',
+    actionHint: 'inspect_runtime_execution_diagnostic',
+    source: 'sdk',
+    retryable: false,
+  });
+}
+
+function validateDiagnosticToken(
+  value: unknown,
+  label: string,
+  maxBytes: number,
+  fail: (detail: string) => never,
+): string {
+  if (
+    typeof value !== 'string'
+    || value.trim() !== value
+    || /[\u0000-\u001f\u007f]/u.test(value)
+    || diagnosticUtf8ByteLength(value) > maxBytes
+  ) {
+    return fail(`Invalid execution diagnostic ${label}`);
+  }
+  return value;
+}
+
+/**
+ * Strictly validates a canonical 7-field NimiExecutionDiagnostic aligned with
+ * Go Runtime (aidiagnostic) and Rust protected-local (grpc_status) bounds.
+ */
+export function validateNimiExecutionDiagnostic(
+  value: unknown,
+  fail: (detail: string) => never = defaultInvalidDiagnosticFail,
+): NimiExecutionDiagnostic {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return fail('Execution diagnostic must be an object');
+  }
+  const record = value as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!DIAGNOSTIC_ALLOWED_KEYS.has(key)) {
+      return fail(`Execution diagnostic contains unsupported field "${key}"`);
+    }
+  }
+  for (const key of DIAGNOSTIC_REQUIRED_KEYS) {
+    if (!Object.hasOwn(record, key)) {
+      return fail(`Execution diagnostic is missing required field "${key}"`);
+    }
+  }
+  const layer = typeof record.layer === 'string' && record.layer === record.layer.trim()
+    ? parseNimiRejectionLayer(record.layer)
+    : undefined;
+  if (!layer || record.layer !== layer) {
+    return fail('Invalid execution diagnostic layer');
+  }
+  if (typeof record.retryable !== 'boolean') {
+    return fail('Invalid execution diagnostic retryable');
+  }
+  const dialect = validateDiagnosticToken(record.dialect, 'dialect', MAX_DIAGNOSTIC_DIALECT_BYTES, fail);
+  const field = validateDiagnosticToken(record.field, 'field', MAX_DIAGNOSTIC_FIELD_BYTES, fail);
+  const upstreamCode = validateDiagnosticToken(
+    record.upstreamCode,
+    'upstreamCode',
+    MAX_DIAGNOSTIC_UPSTREAM_CODE_BYTES,
+    fail,
+  );
+  if (
+    typeof record.upstreamMessage !== 'string'
+    || /[\u0000-\u001f\u007f]/u.test(record.upstreamMessage)
+    || diagnosticUtf8ByteLength(record.upstreamMessage) > MAX_DIAGNOSTIC_UPSTREAM_MESSAGE_BYTES
+  ) {
+    return fail('Invalid execution diagnostic upstreamMessage');
+  }
+  let upstreamStatus: number | undefined;
+  if (record.upstreamStatus !== undefined) {
+    if (
+      typeof record.upstreamStatus !== 'number'
+      || !Number.isSafeInteger(record.upstreamStatus)
+      || record.upstreamStatus < 100
+      || record.upstreamStatus > 599
+    ) {
+      return fail('Invalid execution diagnostic upstreamStatus');
+    }
+    upstreamStatus = record.upstreamStatus;
+  }
+  return Object.freeze({
+    layer,
+    dialect,
+    field,
+    ...(upstreamStatus !== undefined ? { upstreamStatus } : {}),
+    upstreamCode,
+    upstreamMessage: record.upstreamMessage,
+    retryable: record.retryable,
+  });
+}
+
+function tryValidateNimiExecutionDiagnostic(value: unknown): NimiExecutionDiagnostic | undefined {
+  try {
+    return validateNimiExecutionDiagnostic(value);
+  } catch {
+    return undefined;
+  }
+}
+
+export function readNimiExecutionDiagnostic(value: unknown): NimiExecutionDiagnostic | undefined {
+  const record = asRecord(value);
+  if (record.diagnostic !== undefined) {
+    return tryValidateNimiExecutionDiagnostic(record.diagnostic);
+  }
+  if (Object.keys(record).length === 0) {
+    return undefined;
+  }
+  return tryValidateNimiExecutionDiagnostic(record);
+}
+
+function cloneExecutionDiagnostic(diagnostic: NimiExecutionDiagnostic): NimiExecutionDiagnostic {
+  return {
+    layer: diagnostic.layer,
+    dialect: normalizeText(diagnostic.dialect),
+    field: normalizeText(diagnostic.field),
+    ...(diagnostic.upstreamStatus !== undefined && Number.isInteger(diagnostic.upstreamStatus) && diagnostic.upstreamStatus > 0
+      ? { upstreamStatus: diagnostic.upstreamStatus }
+      : {}),
+    upstreamCode: normalizeText(diagnostic.upstreamCode),
+    upstreamMessage: normalizeText(diagnostic.upstreamMessage),
+    retryable: Boolean(diagnostic.retryable),
+  };
 }
 
 function parseJsonObject(input: unknown): Record<string, unknown> {
@@ -184,6 +392,9 @@ function extractErrorFields(error: unknown): ExtractedNimiErrorFields {
     result.traceId ||= readString(candidate, ['traceId', 'trace_id']);
     result.retryable ??= readBoolean(candidate, ['retryable']);
     result.interruption ??= readExecutionInterruption(candidate.interruption);
+    result.diagnostic ??= candidate.diagnostic !== undefined
+      ? tryValidateNimiExecutionDiagnostic(candidate.diagnostic)
+      : undefined;
     result.message ||= readString(candidate, ['message']);
     const details = asRecord(candidate.details);
     if (!result.details && Object.keys(details).length > 0) {
@@ -216,6 +427,9 @@ export function createNimiError(input: CreateNimiErrorInput): NimiError {
   if (input.interruption) {
     error.interruption = { ...input.interruption };
   }
+  if (input.diagnostic) {
+    error.diagnostic = cloneExecutionDiagnostic(input.diagnostic);
+  }
   return error;
 }
 
@@ -229,10 +443,6 @@ export function isNimiError(error: unknown): error is NimiError {
     && typeof record.source === 'string';
 }
 
-export function isNimiErrorLike(error: unknown): error is NimiError {
-  return isNimiError(error);
-}
-
 export function extractNimiErrorFields(error: unknown): NimiErrorFields {
   const fields = extractErrorFields(error);
   return {
@@ -243,6 +453,7 @@ export function extractNimiErrorFields(error: unknown): NimiErrorFields {
     retryable: fields.retryable,
     message: fields.message,
     ...(fields.interruption ? { interruption: { ...fields.interruption } } : {}),
+    ...(fields.diagnostic ? { diagnostic: cloneExecutionDiagnostic(fields.diagnostic) } : {}),
   };
 }
 
@@ -261,6 +472,7 @@ export function asNimiError(error: unknown, defaults: Partial<CreateNimiErrorInp
     source: defaults.source || 'runtime',
     details: fields.details || defaults.details,
     interruption: fields.interruption || defaults.interruption,
+    diagnostic: fields.diagnostic || defaults.diagnostic,
     ...(defaults.cause !== undefined ? { cause: defaults.cause } : (error !== undefined ? { cause: error } : {})),
   });
 }
@@ -286,5 +498,6 @@ export function createOfflineNimiError(input: CreateOfflineNimiErrorInput): Nimi
     source: input.source,
     details: input.details,
     interruption: input.interruption,
+    diagnostic: input.diagnostic,
   });
 }

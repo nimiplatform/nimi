@@ -39,6 +39,7 @@ import {
   projectRuntimeReasonCode,
   projectRuntimeRealtimeControl,
 } from './local-app-runtime-platform-direct-realtime-shared.js';
+import { projectRuntimeExecutionDiagnostic } from '../../runtime/execution-diagnostic.js';
 
 export type NimiAiRealtimeRuntime = {
   readonly openRealtimeSession: (request: OpenRealtimeSessionRequest) => Promise<OpenRealtimeSessionResponse>;
@@ -49,8 +50,8 @@ export type NimiAiRealtimeRuntime = {
   readonly closeRealtimeSession: (request: CloseRealtimeSessionRequest) => Promise<CloseRealtimeSessionResponse>;
 };
 
-// @nimi-authority: rule.nimi.runtime.ai-provider.gpt-live-continuous
-// @nimi-authority: rule.nimi.runtime.ai-provider.gemini-live-owner-controls
+// @nimi-authority: rule.nimi.runtime.ai-provider.dialect-cloud-video-music
+// @nimi-authority: rule.nimi.runtime.ai-provider.dialect-gemini-native
 export function createNimiAiRealtimeRuntimeClient(
   runtime: NimiAiRealtimeRuntime,
 ): NimiAiRealtimeClient {
@@ -226,13 +227,16 @@ function outputEvent(value: AiRealtimeEvent) {
       return { control, event: { type: 'context-request', contextRequestId: value.event.contextRequest.contextRequestId, offsetMs: Number(value.event.contextRequest.offsetMs) } };
     case 'sessionUsage':
       return { control, event: { type: 'session-usage', usage: sessionUsage(value.event.sessionUsage) } };
-    case 'failure':
+    case 'failure': {
+      const diagnostic = projectRuntimeExecutionDiagnostic(value.event.failure.diagnostic);
       return { control, event: {
         type: 'failure',
         requestId: value.event.failure.requestId,
         outputTrackId: value.event.failure.outputTrackId,
         reasonCode: projectRuntimeReasonCode(value.event.failure.reasonCode),
+        ...(diagnostic ? { diagnostic } : {}),
       } };
+    }
     default:
       return invalid('AI Realtime event kind');
   }

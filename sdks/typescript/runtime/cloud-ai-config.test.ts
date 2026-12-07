@@ -10,17 +10,11 @@ function provider(overrides: Partial<NimiRuntimeModelCatalogProvider>): NimiRunt
     version: 1,
     catalogVersion: '1',
     source: 'builtin',
-    inventoryMode: 'static_source',
     modelCount: 1,
     voiceCount: 0,
     defaultTextModel: 'gpt-test',
     capabilities: ['text.generate'],
-    hasOverlay: false,
-    customModelCount: 0,
-    overriddenModelCount: 0,
-    overlayUpdatedAt: '',
     yaml: '',
-    effectiveYaml: '',
     defaultEndpoint: 'https://example.test',
     requiresExplicitEndpoint: false,
     runtimePlane: 'remote',
@@ -40,7 +34,7 @@ test('Cloud implementation choices come only from the admitted Runtime provider 
 
   assert.deepEqual(options, [{
     optionId: 'openai_compatible',
-    label: 'Openai Compatible',
+    label: 'OpenAI Compatible',
     capabilityContract: 'text.generate',
     provider: 'openai_compatible',
     implementation: {

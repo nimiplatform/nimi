@@ -20,6 +20,7 @@ import {
 } from '../../core-generated/runtime-typed-client';
 import type { RuntimeTypedCallOptions } from '../../core-generated/runtime-typed-client';
 import type { NimiJsonObject, NimiJsonValue } from '../../core/contracts';
+import type { NimiMediaInputItem } from '../../core/ai/capability-profile.js';
 import { createNimiError, ReasonCode } from '../../types';
 import {
   runNimiRuntimeScenarioJob,
@@ -34,8 +35,6 @@ import {
 } from './runtime-scenarios';
 import type {
   NimiRuntimeGenerationScenario,
-  NimiRuntimeSpeechTranscriptionAudioSource,
-  NimiRuntimeVideoContentPart,
   NimiRuntimeVideoGenerationOptions,
 } from './runtime-scenarios';
 import {
@@ -52,10 +51,17 @@ export {
 } from './runtime-scenarios';
 export type {
   NimiRuntimeGenerationScenario,
-  NimiRuntimeSpeechTranscriptionAudioSource,
-  NimiRuntimeVideoContentPart,
   NimiRuntimeVideoGenerationOptions,
 } from './runtime-scenarios';
+export type {
+  NimiImageControlType,
+  NimiMediaAudioFrameRange,
+  NimiMediaInputAttributes,
+  NimiMediaInputItem,
+  NimiMediaInputRef,
+  NimiMediaInputRole,
+  NimiMediaKind,
+} from '../../core/ai/capability-profile.js';
 export * from './media-params';
 export * from './runtime-generation-build';
 export * from './runtime-image-generation';
@@ -213,6 +219,7 @@ export interface NimiRuntimeSpeechSynthesisInput {
   readonly volume?: number;
   readonly emotion?: string;
   readonly timingMode?: NimiRuntimeSpeechSynthesisScenarioInput['timingMode'];
+  readonly inputs?: readonly NimiMediaInputItem[];
   readonly requestId: string;
   readonly idempotencyKey: string;
   readonly labels?: Readonly<Record<string, string>>;
@@ -240,7 +247,8 @@ export interface NimiRuntimeSpeechSynthesisResult extends NimiRuntimeSpeechSynth
 export interface NimiRuntimeSpeechTranscriptionInput {
   readonly runtime: NimiRuntimeSpeechScenarioRuntime;
   readonly head: NimiRuntimeGenerationHeadInput;
-  readonly audio: NimiRuntimeSpeechTranscriptionAudioSource;
+  readonly inputs: readonly NimiMediaInputItem[];
+  readonly localOnly?: boolean;
   readonly mimeType: string;
   readonly language?: string;
   readonly timestamps?: boolean;
@@ -280,7 +288,7 @@ export interface NimiRuntimeVideoGenerationInput {
   readonly mode: Extract<NimiRuntimeGenerationScenario, { readonly kind: 'video' }>['mode'];
   readonly prompt: string;
   readonly negativePrompt?: string;
-  readonly content?: readonly NimiRuntimeVideoContentPart[];
+  readonly inputs?: readonly NimiMediaInputItem[];
   readonly options?: NimiRuntimeVideoGenerationOptions;
   readonly requestId: string;
   readonly idempotencyKey: string;
@@ -384,6 +392,7 @@ export async function runNimiRuntimeSpeechSynthesis(
         volume: input.volume,
         emotion: input.emotion,
         timingMode: input.timingMode,
+        inputs: input.inputs,
       }),
       requestId: input.requestId,
       idempotencyKey: input.idempotencyKey,
@@ -446,7 +455,8 @@ export async function runNimiRuntimeSpeechTranscription(
       scenario: createNimiSpeechTranscriptionScenario({
         kind: 'speech-transcribe',
         mimeType: input.mimeType,
-        audio: input.audio,
+        inputs: input.inputs,
+        localOnly: input.localOnly,
         language: input.language,
         timestamps: input.timestamps,
         diarization: input.diarization,
@@ -494,7 +504,7 @@ export async function runNimiRuntimeVideoGeneration(
         mode: input.mode,
         prompt: input.prompt,
         negativePrompt: input.negativePrompt,
-        content: input.content,
+        inputs: input.inputs,
         options: input.options,
       }),
       requestId: input.requestId,

@@ -904,7 +904,7 @@ test('Runtime-backed Nimi AI maps file message parts onto Runtime content parts'
           filePart('image/jpeg', 'https://example.com/photo.jpg'),
           filePart('audio/wav', 'https://example.com/audio.wav'),
           filePart('video/mp4', 'https://example.com/video.mp4'),
-          artifactRefPart({ localArtifactId: 'local-artifact-1', mediaType: 'image/png', displayName: 'image' }),
+          artifactRefPart({ artifactId: 'artifact-1', mediaType: 'image/png', displayName: 'image' }),
         ],
       },
     ],
@@ -941,8 +941,8 @@ test('Runtime-backed Nimi AI maps file message parts onto Runtime content parts'
   );
   assert.equal(parts[4]?.type, ChatContentPartType.ARTIFACT_REF);
   assert.equal(
-    parts[4]?.content.oneofKind === 'artifactRef' ? parts[4].content.artifactRef.localArtifactId : '',
-    'local-artifact-1',
+    parts[4]?.content.oneofKind === 'artifactRef' ? parts[4].content.artifactRef.artifactId : '',
+    'artifact-1',
   );
 });
 

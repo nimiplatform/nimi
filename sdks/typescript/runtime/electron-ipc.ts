@@ -1,12 +1,13 @@
 import type { CoreTransport } from '../core-client';
 import { getRuntimeWireCodec } from '../core-generated/runtime-wire-codecs';
-import { asNimiError, ReasonCode } from '../types';
+import { asNimiError, ReasonCode, validateNimiExecutionDiagnostic } from '../types';
 import type {
   CoreMetadata,
   CoreResponseMetadata,
   CoreStreamRequest,
   CoreUnaryRequest,
   JsonObject,
+  NimiExecutionDiagnostic,
   NimiExecutionInterruption,
 } from '../types';
 import {
@@ -162,6 +163,7 @@ export class RuntimeElectronIpcTransportError extends Error {
   readonly source = 'runtime';
   readonly details?: JsonObject;
   readonly interruption?: NimiExecutionInterruption;
+  readonly diagnostic?: NimiExecutionDiagnostic;
 
   constructor(
     code: string,
@@ -173,6 +175,7 @@ export class RuntimeElectronIpcTransportError extends Error {
       readonly traceId?: string;
       readonly retryable?: boolean;
       readonly interruption?: NimiExecutionInterruption;
+      readonly diagnostic?: NimiExecutionDiagnostic;
     } = {},
   ) {
     super(message);
@@ -184,6 +187,7 @@ export class RuntimeElectronIpcTransportError extends Error {
     this.retryable = fields.interruption?.resubmitDisposition === 'outcome-uncertain' ? false : Boolean(fields.retryable);
     this.details = details;
     this.interruption = fields.interruption;
+    this.diagnostic = fields.diagnostic;
   }
 }
 
@@ -443,10 +447,22 @@ function readStreamInterruption(value: unknown): NimiExecutionInterruption | und
   return undefined;
 }
 
+function readStreamDiagnostic(value: unknown): NimiExecutionDiagnostic | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  try {
+    return validateNimiExecutionDiagnostic(value);
+  } catch {
+    return undefined;
+  }
+}
+
 function toStreamError(error: unknown): RuntimeElectronIpcTransportError {
   const input = asObject(error);
   const reasonCode = normalizeText(input.reasonCode ?? input.reason_code) ?? 'SDK_RUNTIME_ELECTRON_STREAM_REMOTE_ERROR';
   const interruption = readStreamInterruption(input.interruption);
+  const diagnostic = readStreamDiagnostic(input.diagnostic);
   return new RuntimeElectronIpcTransportError(
     reasonCode,
     normalizeText(input.message) ?? 'Runtime stream reported an error',
@@ -462,6 +478,7 @@ function toStreamError(error: unknown): RuntimeElectronIpcTransportError {
       traceId: normalizeText(input.traceId ?? input.trace_id),
       retryable: typeof input.retryable === 'boolean' ? input.retryable : undefined,
       interruption,
+      diagnostic,
     },
   );
 }

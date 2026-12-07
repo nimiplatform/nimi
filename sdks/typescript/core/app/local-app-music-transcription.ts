@@ -1,6 +1,12 @@
 import { asRecord, assertExactKeys, assertExactProjectionKeys, localAppError, localAppProjectionError } from './local-app-runtime-platform-validation.js';
-import { MusicScoreFormat, MusicScoreOrigin, MusicTranscriptionCompleteness, MusicTranscriptionFormat, MusicTranscriptionPart,
-  type MusicTranscribeScenarioSpec, type MusicTranscription } from '../../core-generated/runtime-typed-client.js';
+import {
+  ImageControlType,
+  MediaInputRole,
+  MediaKind,
+  MusicScoreFormat, MusicScoreOrigin, MusicTranscriptionCompleteness, MusicTranscriptionFormat, MusicTranscriptionPart,
+  WorldImageProjection,
+  type MusicTranscribeScenarioSpec, type MusicTranscription,
+} from '../../core-generated/runtime-typed-client.js';
 
 export type NimiMusicTranscriptionFormat = 'abc' | 'midi' | 'timeline';
 export type NimiMusicTranscriptionPart = 'vocal-melody' | 'lead-sheet' | 'full-arrangement' | 'note-events';
@@ -70,13 +76,48 @@ export function validateNimiLocalAppMusicTranscription(value: unknown, artifactV
 }
 
 export function runtimeMusicTranscribeSpec(value: NimiLocalAppMusicTranscribeSpec): MusicTranscribeScenarioSpec {
-  return { sourceAudio: { artifactId: value.sourceAudio.artifactId, range: value.sourceAudio.range ? { startFrame: String(value.sourceAudio.range.startFrame), endFrame: String(value.sourceAudio.range.endFrame) } : undefined },
-    requestedFormats: value.requestedFormats.map(v => formats[v]), requestedParts: value.requestedParts.map(v => parts[v]) };
+  return {
+    requestedFormats: value.requestedFormats.map(v => formats[v]),
+    requestedParts: value.requestedParts.map(v => parts[v]),
+    inputs: [{
+      role: MediaInputRole.SOURCE,
+      mediaKind: MediaKind.AUDIO,
+      ref: { source: { oneofKind: 'artifactId', artifactId: value.sourceAudio.artifactId }, displayName: '' },
+      ...(value.sourceAudio.range
+        ? {
+            attributes: {
+              controlType: ImageControlType.UNSPECIFIED,
+              transcriptText: '',
+              worldProjection: WorldImageProjection.UNSPECIFIED,
+              scoreFormat: MusicScoreFormat.UNSPECIFIED,
+              audioRange: {
+                startFrame: String(value.sourceAudio.range.startFrame),
+                endFrame: String(value.sourceAudio.range.endFrame),
+              },
+            },
+          }
+        : {}),
+    }],
+  };
 }
 export function localMusicTranscribeSpec(value: MusicTranscribeScenarioSpec): NimiLocalAppMusicTranscribeSpec {
-  return validateNimiLocalAppMusicTranscribeSpec({ type: 'music-transcribe', sourceAudio: { artifactId: value.sourceAudio?.artifactId,
-    ...(value.sourceAudio?.range ? { range: { startFrame: Number(value.sourceAudio.range.startFrame), endFrame: Number(value.sourceAudio.range.endFrame) } } : {}) },
-    requestedFormats: value.requestedFormats.map(v => fromEnum(formats, v)), requestedParts: value.requestedParts.map(v => fromEnum(parts, v)) });
+  if (value.inputs.length !== 1) return inputError();
+  const sourceItem = value.inputs[0];
+  if (!sourceItem || sourceItem.role !== MediaInputRole.SOURCE
+    || (sourceItem.mediaKind !== MediaKind.AUDIO && sourceItem.mediaKind !== MediaKind.UNSPECIFIED)
+    || sourceItem.ref?.source.oneofKind !== 'artifactId') {
+    return inputError();
+  }
+  const range = sourceItem.attributes?.audioRange;
+  return validateNimiLocalAppMusicTranscribeSpec({
+    type: 'music-transcribe',
+    sourceAudio: {
+      artifactId: sourceItem.ref.source.artifactId,
+      ...(range ? { range: { startFrame: Number(range.startFrame), endFrame: Number(range.endFrame) } } : {}),
+    },
+    requestedFormats: value.requestedFormats.map(v => fromEnum(formats, v)),
+    requestedParts: value.requestedParts.map(v => fromEnum(parts, v)),
+  });
 }
 export function localMusicTranscription(value: MusicTranscription): unknown {
   return { scores: value.scores.map(score => ({ artifactId: score.artifactId, format: score.format === MusicScoreFormat.ABC ? 'abc' : score.format === MusicScoreFormat.MIDI ? 'midi' : undefined, part: fromEnum(parts, score.part) })),

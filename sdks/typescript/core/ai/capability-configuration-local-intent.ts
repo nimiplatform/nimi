@@ -1,3 +1,5 @@
+import { projectPlainCloudModelTarget } from './capability-profile.js';
+
 /**
  * Rejects the retired exact-Loadout Local mutation shape before protobuf
  * serialization can silently discard it. Full AIConfig validation remains
@@ -19,6 +21,35 @@ export function assertRouteOnlyLocalAIConfigIntents(
     if (!local || Object.keys(local).length !== 0) {
       invalid(`AIConfig capability ${index} Local intent must not contain a Loadout reference`);
     }
+  });
+}
+
+/**
+ * Rejects retired Cloud intent shapes (implementation, providerModelTarget,
+ * connectorGrantId, remoteModelCatalogId) and enforces canonical CloudModelTarget.
+ */
+export function assertCanonicalCloudAIConfigIntents(
+  capabilities: readonly unknown[],
+  invalid: (message: string) => never,
+): void {
+  capabilities.forEach((value, index) => {
+    const intent = asRecord(value);
+    const route = asRecord(intent?.route);
+    if (route?.oneofKind !== 'cloud') return;
+
+    if (!hasExactKeys(route, ['oneofKind', 'cloud'])) {
+      invalid(`AIConfig capability ${index} Cloud route must contain only the Cloud intent`);
+    }
+    const cloud = asRecord(route.cloud);
+    if (!cloud || !hasExactKeys(cloud, ['connectorRef', 'target'])) {
+      invalid(`AIConfig capability ${index} Cloud intent must contain only connectorRef and target`);
+    }
+    if (typeof cloud.connectorRef !== 'string' || !cloud.connectorRef.trim() || cloud.connectorRef.trim() !== cloud.connectorRef) {
+      invalid(`AIConfig capability ${index} Cloud connectorRef is invalid`);
+    }
+    projectPlainCloudModelTarget(cloud.target, (detail) => (
+      invalid(`AIConfig capability ${index} Cloud target is invalid: ${detail}`)
+    ));
   });
 }
 

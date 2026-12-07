@@ -3,72 +3,98 @@ import test from 'node:test';
 import { createNimiLocalAppAIConfigClient } from './local-app-runtime-platform-ai-config.js';
 import { assertSafeProjection } from './local-app-runtime-platform-validation.js';
 
-test('protected AIConfig retains exact reference inputs and rejects malformed metadata', async () => {
-  const referenceAudioInput = { supportsBytes: false, supportsUri: true, textMode: 'unsupported', mimeTypes: ['audio/wav'] };
-  const target = { connectorRef: 'connector', label: 'Voice', capabilityContract: 'voice.create',
-    implementation: { implementationId: 'cloud.voice', driverId: 'voice', driverDialect: 'media-v1' },
-    providerModelTarget: { providerModelId: 'voice' }, supportedFeatures: ['input.audio'], state: 'ready', reasons: [], referenceAudioInput };
+test('protected AIConfig retains exact CloudModelTarget and CapabilityProfile inputRoles while rejecting malformed metadata', async () => {
+  const capabilityProfile = {
+    wireDialect: 'dashscope.voice',
+    inputRoles: [{
+      role: 'reference' as const,
+      mediaKind: 'audio' as const,
+      minItems: 1,
+      maxItems: 1,
+      acceptedMimeTypes: ['audio/wav'],
+      carrierMode: 'https_url_only' as const,
+    }],
+    silentIgnoreFields: [],
+  };
+  const target = {
+    connectorRef: 'connector',
+    label: 'Voice',
+    capabilityContract: 'voice.create',
+    target: { provider: 'dashscope', modelId: 'voice-v1', wireDialect: 'dashscope.voice', targetSource: 'catalog' as const },
+    supportedFeatures: ['input.audio'],
+    state: 'ready',
+    reasons: [],
+    verificationState: 'verified' as const,
+    capabilityProfile,
+  };
   let result: unknown = { kind: 'cloud-targets', options: [target], truncated: false };
   const client = createNimiLocalAppAIConfigClient({ get: async () => ({}), overwrite: async () => ({}), listOptions: async () => structuredClone(result) });
   const query = { kind: 'cloud-targets' as const, capabilityContract: 'voice.create', connectorRef: 'connector' };
   const projected = await client.listOptions(query);
   assert.equal(projected.kind, 'cloud-targets');
-  if (projected.kind === 'cloud-targets') assert.deepEqual(projected.options[0]?.referenceAudioInput, referenceAudioInput);
-  for (const malformed of [{ ...referenceAudioInput, textMode: 'guess' }, { ...referenceAudioInput, endpoint: 'private' }, { ...referenceAudioInput, supportsUri: false }, { ...referenceAudioInput, mimeTypes: Array(17).fill('audio/wav') }]) {
-    result = { kind: 'cloud-targets', options: [{ ...target, referenceAudioInput: malformed }], truncated: false };
+  if (projected.kind === 'cloud-targets') {
+    assert.deepEqual(projected.options[0]?.capabilityProfile, capabilityProfile);
+    assert.equal(projected.options[0]?.verificationState, 'verified');
+    assert.equal(projected.options[0]?.capabilityProfile?.contextWindowTokens, undefined);
+  }
+  for (const malformed of [
+    { ...capabilityProfile, inputRoles: [{ role: 'bogus', mediaKind: 'audio', minItems: 0, acceptedMimeTypes: [], carrierMode: 'artifact_only' }] },
+    { ...capabilityProfile, hints: { endpoint: 'private' } },
+    { ...capabilityProfile, contextWindowTokens: 0 },
+  ]) {
+    result = { kind: 'cloud-targets', options: [{ ...target, capabilityProfile: malformed }], truncated: false };
     await assert.rejects(client.listOptions(query));
   }
-  const { referenceAudioInput: _input, ...unknownTarget } = target;
+  const { capabilityProfile: _profile, ...unknownTarget } = target;
   result = { kind: 'cloud-targets', options: [unknownTarget], truncated: false };
   const unknown = await client.listOptions(query);
-  if (unknown.kind === 'cloud-targets') assert.equal(unknown.options[0]?.referenceAudioInput, undefined);
+  if (unknown.kind === 'cloud-targets') assert.equal(unknown.options[0]?.capabilityProfile, undefined);
 });
 
-test('protected AIConfig accepts bounded music generation profiles without admitting authority generations', async () => {
-  const profile = { lyricsMode: 'required', scoreMode: 'unsupported', scoreFormats: [], scoreConditioning: [],
-    supportsSeed: true, supportsInstrumental: false, supportsGeneratedScore: false, supportsAudioReference: false,
-    maxDurationSeconds: 180, defaultDurationSeconds: 20, maxPromptBytes: 32768, maxLyricsBytes: 32768, maxScoreBytes: 0, maxAudioReferenceBytes: 0, videoReferenceMode: 'unsupported', maxVideoReferenceBytes: 0 };
-  const resource = { loadoutRef: 'music-resource', label: 'Music', capabilityContract: 'music.generate',
-    implementation: { implementationId: 'local.music', driverId: 'driver', driverDialect: 'v1' },
-    implementationSupportedFeatures: [], configuredFeatures: [], textBehaviors: [], state: 'ready', reasons: [],
-    musicInput: { generation: [profile] } };
+test('protected AIConfig projects Local CapabilityProfile without admitting authority fields', async () => {
+  const capabilityProfile = {
+    wireDialect: 'audiocpp.cli',
+    inputRoles: [{
+      role: 'reference' as const,
+      mediaKind: 'audio' as const,
+      minItems: 0,
+      maxItems: 1,
+      acceptedMimeTypes: ['audio/wav'],
+      carrierMode: 'artifact_only' as const,
+    }],
+    silentIgnoreFields: [],
+  };
+  const resource = {
+    loadoutRef: 'music-resource',
+    label: 'Music',
+    capabilityContract: 'music.generate',
+    implementation: { implementationId: 'local.music', driverId: 'driver', driverDialect: 'audiocpp.cli' },
+    implementationSupportedFeatures: [],
+    configuredFeatures: [],
+    state: 'ready',
+    reasons: [],
+    verificationState: 'verified' as const,
+    capabilityProfile,
+  };
   let options: unknown = { kind: 'local-loadouts', options: [resource], truncated: false };
   const client = createNimiLocalAppAIConfigClient({ get: async () => ({}), overwrite: async () => ({}), listOptions: async () => structuredClone(options) });
   const query = { kind: 'local-loadouts' as const, capabilityContract: 'music.generate' };
   const projected = await client.listOptions(query);
   assert.equal(projected.kind, 'local-loadouts');
   if (projected.kind === 'local-loadouts') {
-    assert.deepEqual(projected.options[0]?.musicInput, resource.musicInput);
-    assert.equal(Object.isFrozen(projected.options[0]?.musicInput), true);
+    assert.deepEqual(projected.options[0]?.capabilityProfile, capabilityProfile);
+    assert.equal(Object.isFrozen(projected.options[0]?.capabilityProfile), true);
   }
   assert.throws(() => assertSafeProjection({ generation: 1 }));
   assert.throws(() => assertSafeProjection({ musicInput: { generation: 1 } }));
-  options = { kind: 'local-loadouts', options: [{ ...resource, musicInput: { generation: [{ ...profile, accountId: 'hidden' }] } }], truncated: false };
+  options = { kind: 'local-loadouts', options: [{ ...resource, capabilityProfile: { ...capabilityProfile, hints: { accountId: 'hidden' } } }], truncated: false };
   await assert.rejects(client.listOptions(query));
-  // Sparse generation array, sparse token list, and explicit undefined optional sections must fail closed.
-  const sparseGeneration = new Array(1);
-  const directClient = createNimiLocalAppAIConfigClient({
-    get: async () => ({}),
-    overwrite: async () => ({}),
-    listOptions: async () => options,
-  });
-  options = { kind: 'local-loadouts', options: [{ ...resource, musicInput: { generation: sparseGeneration } }], truncated: false };
-  await assert.rejects(directClient.listOptions(query));
-  const sparseTokens = new Array(1);
-  options = {
-    kind: 'local-loadouts',
-    options: [{ ...resource, musicInput: { generation: [{ ...profile, scoreMode: 'required', scoreFormats: sparseTokens, scoreConditioning: ['melody-only'], maxScoreBytes: 1024 }] } }],
-    truncated: false,
-  };
-  await assert.rejects(directClient.listOptions(query));
-  options = { kind: 'local-loadouts', options: [{ ...resource, musicInput: { generation: [profile], transcription: undefined } }], truncated: false };
-  await assert.rejects(directClient.listOptions(query));
 });
 
-test('protected AIConfig retains exact Cloud target textBehaviors for text.generate and rejects malformed or non-text entries', async () => {
+test('protected AIConfig retains exact Cloud CapabilityProfile text detail and rejects malformed entries', async () => {
   const toolUse = {
-    supportedToolSpecKinds: ['function'],
-    supportedToolChoiceModes: ['auto', 'none', 'required', 'tool'],
+    supportedToolSpecKinds: ['function' as const],
+    supportedToolChoiceModes: ['auto' as const, 'none' as const, 'required' as const, 'tool' as const],
     supportsSingleCall: true,
     supportsMultipleCalls: true,
     supportsParallelCalls: true,
@@ -78,34 +104,52 @@ test('protected AIConfig retains exact Cloud target textBehaviors for text.gener
     supportsToolResultRoundTrip: true,
     supportsMixedTextAndToolCalls: true,
   };
-  const textBehaviors = [
-    { kind: 'tool-use', implementationSupported: true, configurationState: 'configured', reasons: [], implementationToolUse: structuredClone(toolUse), configuredToolUse: structuredClone(toolUse) },
-    { kind: 'reasoning', implementationSupported: true, configurationState: 'configured', reasons: [] },
-    { kind: 'structured-output', implementationSupported: false, configurationState: 'unavailable', reasons: ['TEXT_BEHAVIOR_UNAVAILABLE'] },
-  ];
+  const textDetail = {
+    oneofKind: 'text' as const,
+    text: {
+      toolUse,
+      supportsStreaming: true,
+      acceptedAttachmentMimes: ['image/png', 'application/pdf'],
+    },
+  };
   const target = {
     connectorRef: 'connector-ds',
     label: 'deepseek-v4-flash',
     capabilityContract: 'text.generate',
-    implementation: { implementationId: 'deepseek', driverId: 'nimillm', driverDialect: 'deepseek' },
-    providerModelTarget: { provider: 'deepseek', providerModelId: 'deepseek-v4-flash', remoteModelCatalogId: 'cat-1' },
+    target: { provider: 'deepseek', modelId: 'deepseek-v4-flash', wireDialect: 'openai.chat_completions', targetSource: 'catalog' as const },
     supportedFeatures: [],
     state: 'ready',
     reasons: [],
-    textBehaviors,
+    verificationState: 'verified' as const,
+    capabilityProfile: {
+      contextWindowTokens: 131072,
+      wireDialect: 'openai.chat_completions',
+      inputRoles: [],
+      silentIgnoreFields: [],
+      detail: textDetail,
+    },
   };
   let result: unknown = { kind: 'cloud-targets', options: [target], truncated: false };
   const client = createNimiLocalAppAIConfigClient({ get: async () => ({}), overwrite: async () => ({}), listOptions: async () => structuredClone(result) });
   const query = { kind: 'cloud-targets' as const, capabilityContract: 'text.generate', connectorRef: 'connector-ds' };
   const projected = await client.listOptions(query);
   assert.equal(projected.kind, 'cloud-targets');
-  if (projected.kind === 'cloud-targets') assert.deepEqual(projected.options[0]?.textBehaviors, textBehaviors);
+  if (projected.kind === 'cloud-targets') {
+    assert.deepEqual(projected.options[0]?.capabilityProfile?.detail, textDetail);
+    assert.equal(projected.options[0]?.capabilityProfile?.contextWindowTokens, 131072);
+  }
 
-  // Reject textBehaviors on non-text.generate capability.
-  result = { kind: 'cloud-targets', options: [{ ...target, capabilityContract: 'audio.transcribe' }], truncated: false };
-  await assert.rejects(client.listOptions({ kind: 'cloud-targets', capabilityContract: 'audio.transcribe', connectorRef: 'connector-ds' }));
-
-  // Reject malformed textBehaviors entry.
-  result = { kind: 'cloud-targets', options: [{ ...target, textBehaviors: [{ kind: 'bogus', implementationSupported: true, configurationState: 'configured', reasons: [] }] }], truncated: false };
+  // Reject malformed text detail toolUse entry.
+  result = {
+    kind: 'cloud-targets',
+    options: [{
+      ...target,
+      capabilityProfile: {
+        ...target.capabilityProfile,
+        detail: { oneofKind: 'text', text: { ...textDetail.text, toolUse: { ...toolUse, supportedToolSpecKinds: ['bogus'] } } },
+      },
+    }],
+    truncated: false,
+  };
   await assert.rejects(client.listOptions(query));
 });

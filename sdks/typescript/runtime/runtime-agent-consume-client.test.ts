@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  AgentEventType,
   ConversationAnchorStatus,
   DelegatedApprovalDecision,
   DelegatedProviderKind,
@@ -10,7 +9,6 @@ import {
   DelegatedProviderTrustTier,
   DelegatedTransportKind,
   EffectClass,
-  HookAdmissionState,
   NIMI_RUNTIME_AGENT_RESOLVED_MESSAGE_ACTION_SCHEMA_ID,
   SensitivityClass,
   asyncEvents,

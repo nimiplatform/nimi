@@ -7,14 +7,11 @@ import type {
   TerminateAgentRequest,
 } from '../core-generated/runtime-typed-client';
 import {
-  AgentEventType,
   AgentContextProjectionReasonCode,
   AgentLifecycleStatus,
   AgentLocalSourceContextSchemaVersion,
   AgentLocalSourceContextState,
   AgentLocalSourceSnapshotSchemaVersion,
-  AgentPresentationEventFamily,
-  AgentVoiceTimingPhase,
   CharacterSourceKindV3,
   ReasonCode as RuntimeGeneratedReasonCode,
   WorldEntityRefKindV3,
@@ -39,14 +36,11 @@ export type {
 };
 
 export {
-  AgentEventType,
   AgentContextProjectionReasonCode,
   AgentLifecycleStatus,
   AgentLocalSourceContextSchemaVersion,
   AgentLocalSourceContextState,
   AgentLocalSourceSnapshotSchemaVersion,
-  AgentPresentationEventFamily,
-  AgentVoiceTimingPhase,
   CharacterSourceKindV3,
   WorldEntityRefKindV3,
   RuntimeGeneratedReasonCode,

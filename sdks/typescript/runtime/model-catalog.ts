@@ -2,14 +2,11 @@ import {
   CatalogModelSource,
   ModelCatalogProviderSource,
   type CatalogModelDetail,
-  type CatalogModelInput,
   type CatalogModelSummary,
   type CatalogModelWorkflowBinding,
-  type CatalogOverlayWarning,
   type CatalogPricing,
   type CatalogSourceRef,
   CatalogSourceKind,
-  type CatalogVideoGenerationCapability,
   type CatalogVoiceEntry,
   type CatalogWorkflowModel,
   type GetCatalogModelDetailResponse,
@@ -23,25 +20,19 @@ import type {
   Struct,
   Value,
 } from '../core-generated/runtime-protobuf/google/protobuf/struct';
+import {
+  projectCapabilityProfile,
+  type NimiCapabilityProfile,
+} from '../core/ai/capability-profile.js';
 import { createNimiError, type JsonObject } from '../types';
 
 export type NimiRuntimeModelCatalogProviderSource =
   | 'builtin'
-  | 'custom'
-  | 'overridden'
-  | 'remote'
   | 'unknown';
 
 export type NimiRuntimeCatalogModelSource =
   | 'builtin'
-  | 'custom'
-  | 'overridden'
   | 'unknown';
-
-export interface NimiRuntimeCatalogOverlayWarning {
-  readonly code: string;
-  readonly message: string;
-}
 
 export interface NimiRuntimeCatalogPricing {
   readonly unit: string;
@@ -85,37 +76,16 @@ export interface NimiRuntimeCatalogWorkflowBinding {
   readonly workflowTypes: readonly string[];
 }
 
-export interface NimiRuntimeCatalogVideoGeneration {
-  readonly modes: readonly string[];
-  readonly inputRoles: readonly {
-    readonly key: string;
-    readonly values: readonly string[];
-  }[];
-  readonly limits: JsonObject;
-  readonly optionSupports: readonly string[];
-  readonly optionConstraints: JsonObject;
-  readonly outputs: {
-    readonly videoUrl: boolean;
-    readonly lastFrameUrl: boolean;
-  };
-}
-
 export interface NimiRuntimeModelCatalogProvider {
   readonly provider: string;
   readonly version: number;
   readonly catalogVersion: string;
   readonly source: NimiRuntimeModelCatalogProviderSource;
-  readonly inventoryMode: string;
   readonly modelCount: number;
   readonly voiceCount: number;
   readonly defaultTextModel: string;
   readonly capabilities: readonly string[];
-  readonly hasOverlay: boolean;
-  readonly customModelCount: number;
-  readonly overriddenModelCount: number;
-  readonly overlayUpdatedAt: string;
   readonly yaml: string;
-  readonly effectiveYaml: string;
   readonly defaultEndpoint: string;
   readonly requiresExplicitEndpoint: boolean;
   readonly runtimePlane: string;
@@ -130,10 +100,8 @@ export interface NimiRuntimeCatalogModelSummary {
   readonly updatedAt: string;
   readonly capabilities: readonly string[];
   readonly source: NimiRuntimeCatalogModelSource;
-  readonly userScoped: boolean;
   readonly sourceNote: string;
   readonly hasVoiceCatalog: boolean;
-  readonly hasVideoGeneration: boolean;
 }
 
 export interface NimiRuntimeCatalogModelDetail extends NimiRuntimeCatalogModelSummary {
@@ -141,32 +109,22 @@ export interface NimiRuntimeCatalogModelDetail extends NimiRuntimeCatalogModelSu
   readonly voiceSetId: string;
   readonly voiceDiscoveryMode: string;
   readonly voiceRefKinds: readonly string[];
-  readonly videoGeneration: NimiRuntimeCatalogVideoGeneration | null;
   readonly sourceRef: NimiRuntimeCatalogSourceRef;
-  readonly warnings: readonly NimiRuntimeCatalogOverlayWarning[];
   readonly voices: readonly NimiRuntimeCatalogVoiceEntry[];
   readonly voiceWorkflowModels: readonly NimiRuntimeCatalogWorkflowModel[];
   readonly modelWorkflowBinding: NimiRuntimeCatalogWorkflowBinding | null;
+  readonly capabilityProfile?: NimiCapabilityProfile;
 }
 
 export interface NimiRuntimeCatalogProviderModelsResponse {
   readonly provider: NimiRuntimeModelCatalogProvider;
   readonly models: readonly NimiRuntimeCatalogModelSummary[];
   readonly nextPageToken: string;
-  readonly warnings: readonly NimiRuntimeCatalogOverlayWarning[];
 }
 
 export interface NimiRuntimeCatalogModelDetailResponse {
   readonly provider: NimiRuntimeModelCatalogProvider;
   readonly model: NimiRuntimeCatalogModelDetail;
-  readonly warnings: readonly NimiRuntimeCatalogOverlayWarning[];
-}
-
-export interface NimiRuntimeCatalogModelOverlayInput {
-  readonly model: NimiRuntimeCatalogModelDetail;
-  readonly voices?: readonly NimiRuntimeCatalogVoiceEntry[];
-  readonly voiceWorkflowModels?: readonly NimiRuntimeCatalogWorkflowModel[];
-  readonly modelWorkflowBinding?: NimiRuntimeCatalogWorkflowBinding | null;
 }
 
 export type NimiRuntimeModelCatalogConnectorClient = Pick<
@@ -174,10 +132,6 @@ export type NimiRuntimeModelCatalogConnectorClient = Pick<
   | 'listModelCatalogProviders'
   | 'listCatalogProviderModels'
   | 'getCatalogModelDetail'
-  | 'upsertModelCatalogProvider'
-  | 'deleteModelCatalogProvider'
-  | 'upsertCatalogModelOverlay'
-  | 'deleteCatalogModelOverlay'
 >;
 
 export interface NimiRuntimeModelCatalogClientOptions {
@@ -193,13 +147,6 @@ export interface NimiRuntimeModelCatalogClient {
     pageToken?: string,
   ): Promise<NimiRuntimeCatalogProviderModelsResponse>;
   getModelDetail(provider: string, modelId: string): Promise<NimiRuntimeCatalogModelDetailResponse>;
-  upsertProvider(provider: string, yaml: string): Promise<NimiRuntimeModelCatalogProvider>;
-  deleteProvider(provider: string): Promise<void>;
-  upsertModelOverlay(
-    provider: string,
-    input: NimiRuntimeCatalogModelOverlayInput,
-  ): Promise<NimiRuntimeCatalogModelDetailResponse>;
-  deleteModelOverlay(provider: string, modelId: string): Promise<NimiRuntimeModelCatalogProvider>;
 }
 
 export function createNimiRuntimeModelCatalogClient(
@@ -224,7 +171,6 @@ export function createNimiRuntimeModelCatalogClient(
         provider: normalizeNimiRuntimeModelCatalogProvider(response.provider),
         models: response.models.map(normalizeNimiRuntimeCatalogModelSummary),
         nextPageToken: normalizeText(response.nextPageToken),
-        warnings: normalizeNimiRuntimeCatalogWarnings(response.warnings),
       };
     },
     async getModelDetail(provider, modelId) {
@@ -235,48 +181,7 @@ export function createNimiRuntimeModelCatalogClient(
       return {
         provider: normalizeNimiRuntimeModelCatalogProvider(response.provider),
         model: normalizeNimiRuntimeCatalogModelDetail(response.model),
-        warnings: normalizeNimiRuntimeCatalogWarnings(response.warnings),
       };
-    },
-    async upsertProvider(provider, yaml) {
-      const response = await connectors.upsertModelCatalogProvider({
-        provider: requireCatalogText(provider, 'Runtime model catalog provider is required', 'provide_catalog_provider'),
-        yaml: requireCatalogText(yaml, 'Runtime model catalog provider yaml is required', 'provide_catalog_provider_yaml'),
-      }, callOptions);
-      return normalizeNimiRuntimeModelCatalogProvider(response.provider);
-    },
-    async deleteProvider(provider) {
-      await connectors.deleteModelCatalogProvider({
-        provider: requireCatalogText(provider, 'Runtime model catalog provider is required', 'provide_catalog_provider'),
-      }, callOptions);
-    },
-    async upsertModelOverlay(provider, input) {
-      const normalizedProvider = requireCatalogText(
-        provider,
-        'Runtime model catalog provider is required',
-        'provide_catalog_provider',
-      );
-      const response = await connectors.upsertCatalogModelOverlay({
-        provider: normalizedProvider,
-        model: nimiRuntimeCatalogModelDetailToInput(normalizedProvider, input.model),
-        voices: (input.voices ?? []).map((voice) => nimiRuntimeCatalogVoiceToInput(normalizedProvider, voice)),
-        voiceWorkflowModels: (input.voiceWorkflowModels ?? []).map(nimiRuntimeCatalogWorkflowToInput),
-        modelWorkflowBinding: input.modelWorkflowBinding
-          ? nimiRuntimeCatalogWorkflowBindingToInput(input.modelWorkflowBinding)
-          : undefined,
-      }, callOptions);
-      return {
-        provider: normalizeNimiRuntimeModelCatalogProvider(response.provider),
-        model: normalizeNimiRuntimeCatalogModelDetail(response.model),
-        warnings: normalizeNimiRuntimeCatalogWarnings(response.warnings),
-      };
-    },
-    async deleteModelOverlay(provider, modelId) {
-      const response = await connectors.deleteCatalogModelOverlay({
-        provider: requireCatalogText(provider, 'Runtime model catalog provider is required', 'provide_catalog_provider'),
-        modelId: requireCatalogText(modelId, 'Runtime catalog model id is required', 'provide_catalog_model_id'),
-      }, callOptions);
-      return normalizeNimiRuntimeModelCatalogProvider(response.provider);
     },
   };
 }
@@ -285,26 +190,12 @@ export function modelCatalogProviderSourceToNimiSource(
   source?: ModelCatalogProviderSource,
 ): NimiRuntimeModelCatalogProviderSource {
   if (source === ModelCatalogProviderSource.BUILTIN) return 'builtin';
-  if (source === ModelCatalogProviderSource.CUSTOM) return 'custom';
-  if (source === ModelCatalogProviderSource.OVERRIDDEN) return 'overridden';
-  if (source === ModelCatalogProviderSource.REMOTE) return 'remote';
   return 'unknown';
 }
 
 export function catalogModelSourceToNimiSource(source?: CatalogModelSource): NimiRuntimeCatalogModelSource {
   if (source === CatalogModelSource.BUILTIN) return 'builtin';
-  if (source === CatalogModelSource.CUSTOM) return 'custom';
-  if (source === CatalogModelSource.OVERRIDDEN) return 'overridden';
   return 'unknown';
-}
-
-export function normalizeNimiRuntimeCatalogWarnings(
-  warnings: readonly CatalogOverlayWarning[] | undefined,
-): readonly NimiRuntimeCatalogOverlayWarning[] {
-  return (warnings ?? []).map((warning) => ({
-    code: normalizeText(warning.code),
-    message: normalizeText(warning.message),
-  }));
 }
 
 export function normalizeNimiRuntimeCatalogSourceRef(
@@ -322,16 +213,6 @@ export function normalizeNimiRuntimeCatalogSourceRef(
   };
 }
 
-function nimiRuntimeCatalogSourceKindToProto(
-  sourceKind: NimiRuntimeCatalogSourceRef['sourceKind'],
-): CatalogSourceKind {
-  if (sourceKind === 'provider_documentation') return CatalogSourceKind.PROVIDER_DOCUMENTATION;
-  if (sourceKind === 'authenticated_provider_inventory') {
-    return CatalogSourceKind.AUTHENTICATED_PROVIDER_INVENTORY;
-  }
-  return CatalogSourceKind.UNSPECIFIED;
-}
-
 export function normalizeNimiRuntimeModelCatalogProvider(
   entry: ModelCatalogProviderEntry | undefined,
 ): NimiRuntimeModelCatalogProvider {
@@ -340,17 +221,11 @@ export function normalizeNimiRuntimeModelCatalogProvider(
     version: Number(entry?.version ?? 0),
     catalogVersion: normalizeText(entry?.catalogVersion),
     source: modelCatalogProviderSourceToNimiSource(entry?.source),
-    inventoryMode: normalizeText(entry?.inventoryMode),
     modelCount: Number(entry?.modelCount ?? 0),
     voiceCount: Number(entry?.voiceCount ?? 0),
     defaultTextModel: normalizeText(entry?.defaultTextModel),
     capabilities: normalizeTextList(entry?.capabilities),
-    hasOverlay: Boolean(entry?.hasOverlay),
-    customModelCount: Number(entry?.customModelCount ?? 0),
-    overriddenModelCount: Number(entry?.overriddenModelCount ?? 0),
-    overlayUpdatedAt: normalizeText(entry?.overlayUpdatedAt),
     yaml: normalizeText(entry?.yaml),
-    effectiveYaml: normalizeText(entry?.effectiveYaml),
     defaultEndpoint: normalizeText(entry?.defaultEndpoint),
     requiresExplicitEndpoint: Boolean(entry?.requiresExplicitEndpoint),
     runtimePlane: normalizeText(entry?.runtimePlane),
@@ -369,10 +244,8 @@ export function normalizeNimiRuntimeCatalogModelSummary(
     updatedAt: normalizeText(entry.updatedAt),
     capabilities: normalizeTextList(entry.capabilities),
     source: catalogModelSourceToNimiSource(entry.source),
-    userScoped: Boolean(entry.userScoped),
     sourceNote: normalizeText(entry.sourceNote),
     hasVoiceCatalog: Boolean(entry.hasVoiceCatalog),
-    hasVideoGeneration: Boolean(entry.hasVideoGeneration),
   };
 }
 
@@ -380,6 +253,7 @@ export function normalizeNimiRuntimeCatalogModelDetail(
   entry: CatalogModelDetail | undefined,
 ): NimiRuntimeCatalogModelDetail {
   const summary = normalizeNimiRuntimeCatalogModelCore(entry);
+  const capabilityProfile = projectCapabilityProfile(entry?.capabilityProfile);
   return {
     ...summary,
     pricing: {
@@ -393,55 +267,13 @@ export function normalizeNimiRuntimeCatalogModelDetail(
     voiceSetId: normalizeText(entry?.voiceSetId),
     voiceDiscoveryMode: normalizeText(entry?.voiceDiscoveryMode),
     voiceRefKinds: normalizeTextList(entry?.voiceRefKinds),
-    videoGeneration: normalizeNimiRuntimeCatalogVideoGeneration(entry?.videoGeneration),
     sourceRef: normalizeNimiRuntimeCatalogSourceRef(entry?.sourceRef),
-    warnings: normalizeNimiRuntimeCatalogWarnings(entry?.warnings),
     voices: (entry?.voices ?? []).map(nimiRuntimeCatalogVoiceFromRuntime),
     voiceWorkflowModels: (entry?.voiceWorkflowModels ?? []).map(nimiRuntimeCatalogWorkflowFromRuntime),
     modelWorkflowBinding: entry?.modelWorkflowBinding
       ? nimiRuntimeCatalogWorkflowBindingFromRuntime(entry.modelWorkflowBinding)
       : null,
-  };
-}
-
-export function nimiRuntimeCatalogModelDetailToInput(
-  provider: string,
-  detail: NimiRuntimeCatalogModelDetail,
-): CatalogModelInput {
-  return {
-    provider: normalizeText(provider),
-    modelId: requireCatalogText(detail.modelId, 'Runtime catalog model id is required', 'provide_catalog_model_id'),
-    modelType: normalizeText(detail.modelType),
-    updatedAt: normalizeText(detail.updatedAt),
-    capabilities: mutableTextList(detail.capabilities),
-    pricing: {
-      unit: normalizeText(detail.pricing.unit),
-      input: normalizeText(detail.pricing.input),
-      output: normalizeText(detail.pricing.output),
-      currency: normalizeText(detail.pricing.currency),
-      asOf: normalizeText(detail.pricing.asOf),
-      notes: normalizeText(detail.pricing.notes),
-    },
-    voiceSetId: normalizeText(detail.voiceSetId),
-    voiceDiscoveryMode: normalizeText(detail.voiceDiscoveryMode),
-    voiceRefKinds: mutableTextList(detail.voiceRefKinds),
-    videoGeneration: detail.videoGeneration ? {
-      modes: mutableTextList(detail.videoGeneration.modes),
-      inputRoles: detail.videoGeneration.inputRoles.map((entry) => ({
-        key: normalizeText(entry.key),
-        values: mutableTextList(entry.values),
-      })),
-      limits: nimiRuntimeJsonToProtoStruct(detail.videoGeneration.limits),
-      optionSupports: mutableTextList(detail.videoGeneration.optionSupports),
-      optionConstraints: nimiRuntimeJsonToProtoStruct(detail.videoGeneration.optionConstraints),
-      outputs: { ...detail.videoGeneration.outputs },
-    } : undefined,
-    sourceRef: {
-      sourceKind: nimiRuntimeCatalogSourceKindToProto(detail.sourceRef.sourceKind),
-      url: normalizeText(detail.sourceRef.url),
-      retrievedAt: normalizeText(detail.sourceRef.retrievedAt),
-      note: normalizeText(detail.sourceRef.note),
-    },
+    ...(capabilityProfile ? { capabilityProfile } : {}),
   };
 }
 
@@ -471,30 +303,8 @@ function normalizeNimiRuntimeCatalogModelCore(
     updatedAt: normalizeText(entry?.updatedAt),
     capabilities: normalizeTextList(entry?.capabilities),
     source: catalogModelSourceToNimiSource(entry?.source),
-    userScoped: Boolean(entry?.userScoped),
     sourceNote: normalizeText(entry?.sourceNote),
     hasVoiceCatalog: Boolean(entry?.hasVoiceCatalog),
-    hasVideoGeneration: Boolean(entry?.hasVideoGeneration),
-  };
-}
-
-function normalizeNimiRuntimeCatalogVideoGeneration(
-  video?: CatalogVideoGenerationCapability,
-): NimiRuntimeCatalogVideoGeneration | null {
-  if (!video) return null;
-  return {
-    modes: normalizeTextList(video.modes),
-    inputRoles: video.inputRoles.map((item) => ({
-      key: normalizeText(item.key),
-      values: normalizeTextList(item.values),
-    })),
-    limits: nimiRuntimeProtoStructToJson(video.limits),
-    optionSupports: normalizeTextList(video.optionSupports),
-    optionConstraints: nimiRuntimeProtoStructToJson(video.optionConstraints),
-    outputs: {
-      videoUrl: Boolean(video.outputs?.videoUrl),
-      lastFrameUrl: Boolean(video.outputs?.lastFrameUrl),
-    },
   };
 }
 
@@ -525,55 +335,6 @@ function nimiRuntimeCatalogWorkflowFromRuntime(workflow: CatalogWorkflowModel): 
 function nimiRuntimeCatalogWorkflowBindingFromRuntime(
   binding: CatalogModelWorkflowBinding,
 ): NimiRuntimeCatalogWorkflowBinding {
-  return {
-    modelId: normalizeText(binding.modelId),
-    workflowModelRefs: mutableTextList(binding.workflowModelRefs),
-    workflowTypes: mutableTextList(binding.workflowTypes),
-  };
-}
-
-function nimiRuntimeCatalogVoiceToInput(
-  provider: string,
-  voice: NimiRuntimeCatalogVoiceEntry,
-): CatalogVoiceEntry {
-  return {
-    voiceSetId: normalizeText(voice.voiceSetId),
-    provider: normalizeText(provider),
-    voiceId: normalizeText(voice.voiceId),
-    name: normalizeText(voice.name),
-    langs: mutableTextList(voice.langs),
-    modelIds: mutableTextList(voice.modelIds),
-    sourceRef: {
-      sourceKind: nimiRuntimeCatalogSourceKindToProto(voice.sourceRef.sourceKind),
-      url: normalizeText(voice.sourceRef.url),
-      retrievedAt: normalizeText(voice.sourceRef.retrievedAt),
-      note: normalizeText(voice.sourceRef.note),
-    },
-  };
-}
-
-function nimiRuntimeCatalogWorkflowToInput(
-  workflow: NimiRuntimeCatalogWorkflowModel,
-): CatalogWorkflowModel {
-  return {
-    workflowModelId: normalizeText(workflow.workflowModelId),
-    workflowType: normalizeText(workflow.workflowType),
-    inputContractRef: normalizeText(workflow.inputContractRef),
-    outputPersistence: normalizeText(workflow.outputPersistence),
-    targetModelRefs: mutableTextList(workflow.targetModelRefs),
-    langs: mutableTextList(workflow.langs),
-    sourceRef: {
-      sourceKind: nimiRuntimeCatalogSourceKindToProto(workflow.sourceRef.sourceKind),
-      url: normalizeText(workflow.sourceRef.url),
-      retrievedAt: normalizeText(workflow.sourceRef.retrievedAt),
-      note: normalizeText(workflow.sourceRef.note),
-    },
-  };
-}
-
-function nimiRuntimeCatalogWorkflowBindingToInput(
-  binding: NimiRuntimeCatalogWorkflowBinding,
-): CatalogModelWorkflowBinding {
   return {
     modelId: normalizeText(binding.modelId),
     workflowModelRefs: mutableTextList(binding.workflowModelRefs),

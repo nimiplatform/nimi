@@ -1,4 +1,4 @@
-import type { JsonValue } from '../../types';
+import { validateNimiExecutionDiagnostic, type JsonValue, type NimiExecutionDiagnostic } from '../../types';
 import type { NimiLocalAppAgentHandle } from './local-app-agent-selector.js';
 import {
   asRecord,
@@ -70,7 +70,7 @@ export type NimiAiRealtimeEvent = NimiRealtimeEventCommon
   | { readonly type: 'session-usage'; readonly usage: NimiRealtimeSessionUsage }
   | { readonly type: 'request-terminal'; readonly requestId: string; readonly finishReason: 'stop' | 'length' | 'tool-call' | 'content-filter' | 'error' | 'unspecified'; readonly usage: NimiRealtimeUsage | null; readonly reasonCode: string }
   | { readonly type: 'session-terminal'; readonly reasonCode: string; readonly usage?: NimiRealtimeSessionUsage; readonly closure: NimiRealtimeSessionClosure }
-  | { readonly type: 'failure'; readonly requestId: string; readonly outputTrackId: string; readonly reasonCode: string };
+  | { readonly type: 'failure'; readonly requestId: string; readonly outputTrackId: string; readonly reasonCode: string; readonly diagnostic?: NimiExecutionDiagnostic };
 
 export type NimiAgentRealtimeEvent = NimiRealtimeEventCommon | { readonly type: 'terminal'; readonly reasonCode: string };
 
@@ -258,7 +258,20 @@ function projectAiEvent(value: unknown): NimiAiRealtimeEvent {
   if (type === 'session-usage') { assertExactProjectionKeys(record,['type','usage'],type);return Object.freeze({type,usage:projectSessionUsage(record.usage)}); }
   if (type === 'request-terminal') { assertExactProjectionKeys(record, ['type','requestId','finishReason','usage','reasonCode'], 'AI Realtime request terminal'); return Object.freeze({type,requestId:selectorProjection(record.requestId),finishReason:oneOf(record.finishReason,['stop','length','tool-call','content-filter','error','unspecified']),usage:record.usage===null?null:projectUsage(record.usage),reasonCode:projectionText(record.reasonCode,128,true)}); }
   if (type === 'session-terminal') { assertExactProjectionKeys(record,['type','reasonCode','closure',...(record && Object.hasOwn(record,'usage')?['usage']:[])],'AI Realtime session terminal'); return Object.freeze({type,reasonCode:projectionText(record.reasonCode,128,true),closure:projectSessionClosure(record.closure),...(record.usage===undefined?{}:{usage:projectSessionUsage(record.usage)})}); }
-  if (type === 'failure') { assertExactProjectionKeys(record,['type','requestId','outputTrackId','reasonCode'],'AI Realtime failure'); return Object.freeze({type,requestId:projectionText(record.requestId,256,true),outputTrackId:projectionText(record.outputTrackId,256,true),reasonCode:projectionText(record.reasonCode,128,true)}); }
+  if (type === 'failure') {
+    const hasDiagnostic = record !== undefined && Object.hasOwn(record, 'diagnostic');
+    assertExactProjectionKeys(record, ['type', 'requestId', 'outputTrackId', 'reasonCode', ...(hasDiagnostic ? ['diagnostic'] : [])], 'AI Realtime failure');
+    const diagnostic = hasDiagnostic && record.diagnostic !== undefined
+      ? validateNimiExecutionDiagnostic(record.diagnostic, localAppProjectionError)
+      : undefined;
+    return Object.freeze({
+      type,
+      requestId: projectionText(record.requestId, 256, true),
+      outputTrackId: projectionText(record.outputTrackId, 256, true),
+      reasonCode: projectionText(record.reasonCode, 128, true),
+      ...(diagnostic ? { diagnostic } : {}),
+    });
+  }
   return projectCommonEvent(record, true) as NimiAiRealtimeEvent;
 }
 

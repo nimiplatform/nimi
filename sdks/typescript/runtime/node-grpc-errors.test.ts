@@ -3,6 +3,10 @@ import { BinaryWriter, WireType } from '@protobuf-ts/runtime';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import {
+  ExecutionDiagnostic as RuntimeExecutionDiagnostic,
+  RejectionLayer,
+} from '../core-generated/runtime-protobuf/runtime/v1/common';
 import { ReasonCode } from '../types';
 import { projectImmediateExecutionFailure } from './immediate-execution-outcome';
 import { collectResponseMetadata, normalizeServiceError } from './node-grpc-errors';
@@ -327,4 +331,85 @@ test('normalizeServiceError decodes OUTCOME_UNCERTAIN on restart and non-restart
   ));
   assert.equal(invalidPair.reasonCode, 'RUNTIME_GRPC_DEADLINE_EXCEEDED');
   assert.equal(invalidPair.interruption, undefined);
+});
+
+test('normalizeServiceError parses ExecutionDiagnostic strictly from typed Proto Any and ignores flat ErrorInfo diagnostic_* keys', () => {
+  // 1. Flat ErrorInfo diagnostic_* keys without typed Proto Any MUST NOT synthesize ExecutionDiagnostic.
+  const flatOnly = normalizeServiceError(grpc, createServiceError(
+    grpc.status.INVALID_ARGUMENT,
+    'Bad request',
+    encodeStatus(grpc.status.INVALID_ARGUMENT, 'Bad request', {
+      reason: ReasonCode.AI_INPUT_INVALID,
+      metadata: {
+        action_hint: 'fix_request',
+        trace_id: 'trace-flat-only',
+        retryable: 'false',
+        diagnostic_layer: 'dialect_surface',
+        diagnostic_dialect: 'openai.images',
+        diagnostic_field: 'aspectRatio',
+        upstream_status: '400',
+        upstream_code: 'invalid_aspect',
+        upstream_message: 'Bad aspect ratio',
+      },
+    }),
+  ));
+  assert.equal(flatOnly.reasonCode, ReasonCode.AI_INPUT_INVALID);
+  assert.equal(flatOnly.actionHint, 'fix_request');
+  assert.equal(flatOnly.traceId, 'trace-flat-only');
+  assert.equal(flatOnly.diagnostic, undefined);
+
+  // 2. Typed Proto Any ExecutionDiagnostic decodes strictly when valid.
+  const validAnyBytes = RuntimeExecutionDiagnostic.toBinary({
+    layer: RejectionLayer.UPSTREAM_OR_ENGINE,
+    dialect: 'openai.images',
+    field: 'inputs[0]',
+    upstreamStatus: 429,
+    upstreamCode: 'rate_limit',
+    upstreamMessage: 'Too many requests',
+    retryable: true,
+  });
+  const typedValid = normalizeServiceError(grpc, createServiceError(
+    grpc.status.RESOURCE_EXHAUSTED,
+    'Rate limited',
+    encodeStatus(grpc.status.RESOURCE_EXHAUSTED, 'Rate limited', {
+      reason: ReasonCode.AI_PROVIDER_RATE_LIMITED,
+      metadata: { retryable: 'true', trace_id: 'trace-typed-valid' },
+    }, [{
+      typeUrl: 'type.googleapis.com/nimi.runtime.v1.ExecutionDiagnostic',
+      value: validAnyBytes,
+    }]),
+  ));
+  assert.equal(typedValid.reasonCode, ReasonCode.AI_PROVIDER_RATE_LIMITED);
+  assert.deepEqual(typedValid.diagnostic, {
+    layer: 'upstream_or_engine',
+    dialect: 'openai.images',
+    field: 'inputs[0]',
+    upstreamStatus: 429,
+    upstreamCode: 'rate_limit',
+    upstreamMessage: 'Too many requests',
+    retryable: true,
+  });
+
+  // 3. Invalid typed Proto Any ExecutionDiagnostic (out-of-range upstreamStatus) fails closed.
+  const invalidStatusAnyBytes = RuntimeExecutionDiagnostic.toBinary({
+    layer: RejectionLayer.UPSTREAM_OR_ENGINE,
+    dialect: 'openai.images',
+    field: 'inputs[0]',
+    upstreamStatus: 999,
+    upstreamCode: 'bogus',
+    upstreamMessage: 'Bogus status',
+    retryable: false,
+  });
+  const typedInvalid = normalizeServiceError(grpc, createServiceError(
+    grpc.status.INTERNAL,
+    'Invalid diagnostic',
+    encodeStatus(grpc.status.INTERNAL, 'Invalid diagnostic', {
+      reason: ReasonCode.AI_PROVIDER_INTERNAL,
+    }, [{
+      typeUrl: 'type.googleapis.com/nimi.runtime.v1.ExecutionDiagnostic',
+      value: invalidStatusAnyBytes,
+    }]),
+  ));
+  assert.equal(typedInvalid.reasonCode, 'RUNTIME_GRPC_INTERNAL');
+  assert.equal(typedInvalid.diagnostic, undefined);
 });

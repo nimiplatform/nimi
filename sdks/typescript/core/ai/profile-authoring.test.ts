@@ -109,16 +109,11 @@ test('AIProfile authoring round-trips while Runtime Recipe owns Local identity a
     requiredFeatures: ['voice.reference'],
     defaults: { format: 'wav' },
     recommendation: {
-      implementation: {
-        implementationId: 'cloud.audio.example',
-        driverId: 'nimi.runtime.driver.example-audio',
-        driverDialect: 'example/audio/v1',
-      },
-      supportedFeatures: ['voice.reference'],
-      providerModelTarget: {
+      target: {
         provider: 'example',
-        providerModelId: 'voice-v1',
-        remoteModelCatalogId: 'remote-model-catalog-voice-v1',
+        modelId: 'voice-v1',
+        wireDialect: 'openai.audio_speech',
+        targetSource: 'catalog',
       },
     },
   });
@@ -274,16 +269,11 @@ test('Import and Apply previews stay owner-specific and non-committing', () => {
     capabilityContract: 'text.generate',
     requiredFeatures: ['input.image'],
     recommendation: {
-      implementation: {
-        implementationId: 'cloud.text.example',
-        driverId: 'nimi.runtime.driver.example',
-        driverDialect: 'example/text/v1',
-      },
-      supportedFeatures: ['input.image'],
-      providerModelTarget: {
+      target: {
         provider: 'example',
-        providerModelId: 'text-v1',
-        remoteModelCatalogId: 'remote-model-catalog-text-v1',
+        modelId: 'text-v1',
+        wireDialect: 'openai.chat_completions',
+        targetSource: 'catalog',
       },
     },
   }).build();
@@ -394,16 +384,12 @@ test('selection mismatch preview remains generic across implementation identitie
     capabilityContract: 'text.generate',
     machine,
     cloudAlternative: {
-      implementation: {
-        implementationId: 'cloud.text.example',
-        driverId: 'nimi.runtime.driver.example',
-        driverDialect: 'example/text/v1',
-      },
       supportedFeatures: ['input.image'],
-      providerModelTarget: {
+      target: {
         provider: 'example',
-        providerModelId: 'vision-text',
-        remoteModelCatalogId: 'remote-model-catalog-vision-text',
+        modelId: 'vision-text',
+        wireDialect: 'openai.responses',
+        targetSource: 'discovered',
       },
     },
   });

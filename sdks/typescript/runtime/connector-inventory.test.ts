@@ -67,8 +67,8 @@ test('OSS configuration uses the typed management carrier and projects no storag
   assert.deepEqual(requests, [setup, remove]);
 });
 
-test('SVG author selection preserves exact catalog identity and explicit removal', async () => {
-  const author = { providerModelId: 'gpt-6.1-sol', remoteModelCatalogId: 'exact-catalog' };
+test('SVG author selection preserves exact dialect identity, strips retired fields, and supports explicit removal', async () => {
+  const author = { providerModelId: 'gpt-6.1-sol', wireDialect: 'openai.responses' };
   const calls: unknown[] = [];
   const client = createNimiRuntimeConnectorInventoryClient({ connectors: {
     async listProviderCatalog() { return { providers: [] }; },
@@ -77,12 +77,15 @@ test('SVG author selection preserves exact catalog identity and explicit removal
       return { connector: { connectorId: 'connection', provider: 'openai', endpoint: 'https://api.openai.com/v1', label: 'OpenAI',
         hasCredential: true, authKind: ConnectorAuthKind.API_KEY, ownerType: ConnectorOwnerType.REALM_USER,
         kind: ConnectorKind.REMOTE_MANAGED, status: ConnectorStatus.ACTIVE,
-        svgAuthor: request.svgAuthor?.change.oneofKind === 'author' ? author : undefined } };
+        svgAuthor: request.svgAuthor?.change.oneofKind === 'author'
+          ? { ...author, remoteModelCatalogId: 'retired-must-not-project' } as never
+          : undefined } };
     },
   } as NimiRuntimeConnectorClient });
   const setup = { change: { oneofKind: 'author' as const, author } };
   const result = await client.updateConnector({ connectorId: 'connection', svgAuthor: setup });
   assert.deepEqual(result?.svgAuthor, author);
+  assert.ok(!JSON.stringify(result).includes('remoteModelCatalogId'));
   const remove = { change: { oneofKind: 'remove' as const, remove: true } };
   assert.equal((await client.updateConnector({ connectorId: 'connection', svgAuthor: remove }))?.svgAuthor, undefined);
   assert.deepEqual(calls, [setup, remove]);
@@ -138,13 +141,13 @@ test('catalog reads preserve unavailable models and never perform a connection c
       requested.push(request.pageToken);
       assert.equal(request.forceRefresh, false, 'cache bypass does not request provider discovery');
       return { models: [{ modelLabel: 'Same name', provider: 'test-provider', providerModelId: request.pageToken ? 'model-b' : 'model-a',
-        remoteModelCatalogId: request.pageToken ? 'catalog-b' : 'catalog-a', available: !request.pageToken, capabilities: ['text.generate'] }],
+        available: !request.pageToken, capabilities: ['text.generate'], targetSource: 1, verificationState: 1, defaultWireDialectByCapability: {}, selectableDialects: [] }],
         nextPageToken: request.pageToken ? '' : 'next' };
     },
     async testConnector() { assert.fail('catalog browsing must not test connectivity'); },
   } as NimiRuntimeConnectorClient });
   const rows = await inventory.listConnectorCatalog('connection', true);
-  assert.deepEqual(rows.map(row => [row.remoteModelCatalogId, row.available]), [['catalog-a', true], ['catalog-b', false]]);
+  assert.deepEqual(rows.map(row => [row.providerModelId, row.available]), [['model-a', true], ['model-b', false]]);
   assert.deepEqual(requested, ['', 'next']);
   assert.deepEqual((await inventory.listConnectorModelDescriptors('connection')).map(row => row.providerModelId), ['model-a']);
   assert.equal(requested.length, 2, 'descriptor projection reuses the same snapshot');
@@ -185,7 +188,7 @@ test('incomplete or cyclic model pagination is rejected instead of cached as com
 
 test('a malformed catalog identity cannot turn a nonempty owner response into empty success', async () => {
   const inventory = createNimiRuntimeConnectorInventoryClient({ connectors: {
-    async listConnectorModels() { return { models: [{ provider: 'test', providerModelId: 'model', remoteModelCatalogId: '', capabilities: [], available: true }], nextPageToken: '' }; },
+    async listConnectorModels() { return { models: [{ provider: 'test', providerModelId: '', capabilities: [], available: true, modelLabel: '', targetSource: 0, verificationState: 0, defaultWireDialectByCapability: {}, selectableDialects: [] }], nextPageToken: '' }; },
   } as NimiRuntimeConnectorClient });
   await assert.rejects(inventory.listConnectorCatalog('connection'), /did not complete pagination/);
 });
@@ -293,9 +296,12 @@ test('Nimi Runtime connector inventory caches connectors and model descriptors a
           modelLabel: 'OpenRouter Auto',
           available: true,
           capabilities: ['text.generate'],
-          remoteModelCatalogId: 'rmc_openrouter_auto',
           providerModelId: 'openrouter/auto',
           provider: 'openrouter',
+          targetSource: 1,
+          verificationState: 1,
+          defaultWireDialectByCapability: { 'text.generate': 'openai.chat_completions' },
+          selectableDialects: [{ capabilityContract: 'text.generate', wireDialects: ['openai.chat_completions'] }],
         }],
         nextPageToken: '',
       };
@@ -326,8 +332,11 @@ test('Nimi Runtime connector inventory caches connectors and model descriptors a
     modelLabel: 'OpenRouter Auto',
     provider: 'openrouter',
     providerModelId: 'openrouter/auto',
-    remoteModelCatalogId: 'rmc_openrouter_auto',
     capabilities: ['text.generate'],
+    targetSource: 'catalog',
+    verificationState: 'verified',
+    defaultWireDialectByCapability: { 'text.generate': 'openai.chat_completions' },
+    selectableDialects: [{ capabilityContract: 'text.generate', wireDialects: ['openai.chat_completions'] }],
   }]);
   assert.deepEqual(calls, ['catalog', 'connectors', 'models:conn-1:false']);
 });

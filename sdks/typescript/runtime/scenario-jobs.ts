@@ -5,6 +5,8 @@ import {
   ScenarioType,
   type CancelScenarioJobRequest,
   type CancelScenarioJobResponse,
+  type DocumentLayoutResult,
+  type DocumentOcrResult,
   type GetScenarioArtifactsRequest,
   type GetScenarioArtifactsResponse,
   type GetScenarioJobRequest,
@@ -12,6 +14,7 @@ import {
   type ScenarioArtifact,
   type ScenarioJob,
   type ScenarioJobEvent,
+  type ScenarioJobObservationIssue,
   type ScenarioOutput,
   type SubmitScenarioJobRequest,
   type SubmitScenarioJobResponse,
@@ -26,8 +29,12 @@ import {
   type VisionLocateScenarioSpec,
 } from '../core-generated/runtime-typed-client';
 import { localVisionLocateFromRuntime, localLocateGeometry, localInterruptionFromRuntime } from '../core/app/local-app-runtime-platform-vision.js';
-import { asNimiError, createNimiError, ReasonCode, type JsonObject } from '../types';
-import { fromNimiRuntimeProtoStruct } from './runtime-agent-values';
+import { asNimiError, createNimiError, ReasonCode } from '../types';
+import {
+  projectRuntimeExecutionDiagnostic,
+  projectRuntimeInputCleanup,
+  type NimiRuntimeInputCleanupDisposition,
+} from './execution-diagnostic';
 
 const NIMI_RUNTIME_SCENARIO_JOB_STATUS_DETAIL_KEY = 'scenarioJobStatus';
 export const NIMI_RUNTIME_SCENARIO_JOB_STREAM_INTERRUPTED_REASON = 'SDK_RUNTIME_SCENARIO_JOB_STREAM_INTERRUPTED';
@@ -50,8 +57,15 @@ export type NimiProtectedLocalVoiceAsset = Pick<
   'voiceAssetId' | 'status' | 'creationSource' | 'createdAt' | 'updatedAt' | 'expiresAt'
 >;
 
-type NimiProtectedLocalGetScenarioJobResponse = Omit<GetScenarioJobResponse, 'asset'> & {
+export type NimiProtectedLocalVoiceCreateJobResult = {
   readonly asset?: NimiProtectedLocalVoiceAsset;
+  readonly voiceReference?: VoiceReference;
+};
+
+export type NimiProtectedLocalGetScenarioJobResponse = Omit<GetScenarioJobResponse, 'result'> & {
+  readonly result:
+    | Extract<GetScenarioJobResponse['result'], { readonly oneofKind: 'visionLocate' | 'documentLayout' | 'documentOcr' | undefined }>
+    | { readonly oneofKind: 'voiceCreate'; readonly voiceCreate: NimiProtectedLocalVoiceCreateJobResult };
 };
 
 export interface NimiRuntimeScenarioJobClient {
@@ -100,6 +114,10 @@ export interface NimiRuntimeScenarioJobResult {
   readonly asset?: VoiceAsset | NimiProtectedLocalVoiceAsset;
   readonly voiceReference?: VoiceReference;
   readonly visionLocate?: VisionLocateResult;
+  readonly documentLayout?: DocumentLayoutResult;
+  readonly documentOcr?: DocumentOcrResult;
+  readonly observationIssue?: ScenarioJobObservationIssue;
+  readonly inputCleanup?: NimiRuntimeInputCleanupDisposition;
 }
 
 export interface NimiRuntimeScenarioJobRunnerInput {
@@ -356,23 +374,43 @@ async function observeSubmittedScenarioJob(
     throwIfAborted(signal);
     const job = validateJob(terminalResponse.job);
     ensureCompletedNimiRuntimeScenarioJob(job);
-    validateScenarioJobTerminalResult(job, terminalResponse.asset, terminalResponse.voiceReference, input.ai.terminalVoiceAssetProjection ?? 'runtime-full');
+    const resultOneof = terminalResponse.result;
+    const voiceCreate = resultOneof?.oneofKind === 'voiceCreate' ? resultOneof.voiceCreate : undefined;
+    const visionLocate = resultOneof?.oneofKind === 'visionLocate' ? resultOneof.visionLocate : undefined;
+    const documentLayout = resultOneof?.oneofKind === 'documentLayout' ? resultOneof.documentLayout : undefined;
+    const documentOcr = resultOneof?.oneofKind === 'documentOcr' ? resultOneof.documentOcr : undefined;
+    validateScenarioJobTerminalResult(job, voiceCreate?.asset, voiceCreate?.voiceReference, input.ai.terminalVoiceAssetProjection ?? 'runtime-full');
     if (job.scenarioType === ScenarioType.VISION_LOCATE) {
       const spec = input.expectedVision;
-      if (!terminalResponse.visionLocate || !spec || job.artifacts.length !== 0) throw runtimeScenarioJobResponseError('Locate Job omitted its typed result');
-      const result = localVisionLocateFromRuntime(terminalResponse.visionLocate);
+      if (!visionLocate || !spec || job.artifacts.length !== 0) throw runtimeScenarioJobResponseError('Locate Job omitted its typed result');
+      const result = localVisionLocateFromRuntime(visionLocate);
       if (result.imageArtifactId !== spec.imageArtifactId || result.locations.some(location => location.type !== localLocateGeometry(spec.geometry))) throw runtimeScenarioJobResponseError('Locate result does not match the submitted image and geometry');
-    } else if (terminalResponse.visionLocate) throw runtimeScenarioJobResponseError('Non-Locate Job returned a Locate result');
-    const artifacts = job.scenarioType === ScenarioType.VOICE_CREATE || job.scenarioType === ScenarioType.VISION_LOCATE
+    } else if (visionLocate) throw runtimeScenarioJobResponseError('Non-Locate Job returned a Locate result');
+    if (job.scenarioType === ScenarioType.DOCUMENT_LAYOUT) {
+      if (!documentLayout || job.artifacts.length !== 0) throw runtimeScenarioJobResponseError('DocumentLayout Job omitted its typed result');
+    } else if (documentLayout) throw runtimeScenarioJobResponseError('Non-DocumentLayout Job returned a DocumentLayout result');
+    if (job.scenarioType === ScenarioType.DOCUMENT_OCR) {
+      if (!documentOcr || job.artifacts.length !== 0) throw runtimeScenarioJobResponseError('DocumentOcr Job omitted its typed result');
+    } else if (documentOcr) throw runtimeScenarioJobResponseError('Non-DocumentOcr Job returned a DocumentOcr result');
+    const skipArtifactsRpc = job.scenarioType === ScenarioType.VOICE_CREATE
+      || job.scenarioType === ScenarioType.VISION_LOCATE
+      || job.scenarioType === ScenarioType.DOCUMENT_LAYOUT
+      || job.scenarioType === ScenarioType.DOCUMENT_OCR;
+    const artifacts = skipArtifactsRpc
       ? { artifacts: job.artifacts, traceId: job.traceId, output: undefined }
       : await observationCall(input.ai.getScenarioArtifacts({ jobId }, options), signal, jobId);
     await cancellation;
     if (cancelFailure) throw cancelFailure;
     throwIfAborted(signal);
+    const inputCleanup = projectRuntimeInputCleanup(job.inputCleanup);
     return { response: terminalResponse, job, artifacts: artifacts.artifacts, traceId: normalizeText(artifacts.traceId) || undefined, output: artifacts.output,
-      ...(terminalResponse.asset ? { asset: terminalResponse.asset } : {}),
-      ...(terminalResponse.voiceReference ? { voiceReference: terminalResponse.voiceReference } : {}),
-      ...(terminalResponse.visionLocate ? { visionLocate: terminalResponse.visionLocate } : {}),
+      ...(voiceCreate?.asset ? { asset: voiceCreate.asset } : {}),
+      ...(voiceCreate?.voiceReference ? { voiceReference: voiceCreate.voiceReference } : {}),
+      ...(visionLocate ? { visionLocate } : {}),
+      ...(documentLayout ? { documentLayout } : {}),
+      ...(documentOcr ? { documentOcr } : {}),
+      ...(terminalResponse.observationIssue ? { observationIssue: terminalResponse.observationIssue } : {}),
+      ...(inputCleanup ? { inputCleanup } : {}),
     };
   } catch (cause) {
     // Release observation immediately, but settle the one explicit Cancel that
@@ -380,7 +418,13 @@ async function observeSubmittedScenarioJob(
     disposeObservation();
     await cancellation;
     const error = asNimiError(cancelFailure ?? cause);
-    throw createNimiError({ ...error, message: error.message, details: { ...error.details, jobId } });
+    throw createNimiError({
+      ...error,
+      message: error.message,
+      interruption: error.interruption,
+      diagnostic: error.diagnostic,
+      details: { ...error.details, jobId },
+    });
   } finally {
     disposeObservation();
   }
@@ -484,45 +528,37 @@ function ensureCompletedNimiRuntimeScenarioJob(
   if (job.status !== ScenarioJobStatus.COMPLETED) {
     const interruption = localInterruptionFromRuntime(job.interruption);
     if ((job.reasonCode === RuntimeGeneratedReasonCode.AI_EXECUTION_INTERRUPTED) !== Boolean(interruption) || (interruption && job.status !== ScenarioJobStatus.FAILED)) throw runtimeScenarioJobResponseError('Scenario Job interruption does not match its failure');
-    const reasonMetadata = safeScenarioJobReasonMetadata(job.reasonMetadata);
-    const actionHint = normalizeText(reasonMetadata.action_hint) || 'check_runtime_scenario_job';
-    const retryable = typeof reasonMetadata.retryable === 'boolean'
-      ? reasonMetadata.retryable
-      : false;
+    const diagnostic = projectRuntimeExecutionDiagnostic(job.diagnostic);
+    const inputCleanup = projectRuntimeInputCleanup(job.inputCleanup);
+    const outcomeUncertain = interruption?.resubmitDisposition === 'outcome-uncertain';
+    const retryable = outcomeUncertain
+      ? false
+      : interruption?.resubmitDisposition === 'caller-may-resubmit'
+        ? true
+        : Boolean(diagnostic?.retryable);
     throw createNimiError({
       message: normalizeText(job.reasonDetail) || `Runtime Scenario job ended with status ${String(job.status)}`,
       reasonCode: runtimeReasonCodeName(job.reasonCode) || 'RUNTIME_SCENARIO_JOB_FAILED',
-      actionHint,
+      actionHint: 'check_runtime_scenario_job',
       traceId: normalizeText(job.traceId),
       retryable,
       source: 'runtime',
+      interruption,
+      diagnostic,
       details: {
         jobId: job.jobId,
         [NIMI_RUNTIME_SCENARIO_JOB_STATUS_DETAIL_KEY]: ScenarioJobStatus[job.status] || String(job.status),
-        ...(Object.keys(reasonMetadata).length > 0 ? { reasonMetadata } : {}),
         ...(interruption ? { interruption: { ...interruption } } : {}),
+        ...(inputCleanup ? {
+          inputCleanup: {
+            scope: inputCleanup.scope,
+            state: inputCleanup.state,
+            ...(inputCleanup.reasonCode ? { reasonCode: inputCleanup.reasonCode } : {}),
+          },
+        } : {}),
       },
     });
   }
-}
-
-function safeScenarioJobReasonMetadata(
-  value: NimiRuntimeScenarioJob['reasonMetadata'],
-): JsonObject {
-  const raw = fromNimiRuntimeProtoStruct(value);
-  const actionHint = safeScenarioJobReasonMetadataToken(raw.action_hint);
-  const failureStage = safeScenarioJobReasonMetadataToken(raw.failure_stage);
-  const retryable = typeof raw.retryable === 'boolean' ? raw.retryable : undefined;
-  return {
-    ...(actionHint ? { action_hint: actionHint } : {}),
-    ...(retryable !== undefined ? { retryable } : {}),
-    ...(failureStage ? { failure_stage: failureStage } : {}),
-  };
-}
-
-function safeScenarioJobReasonMetadataToken(value: unknown): string {
-  const token = normalizeText(value);
-  return token.length <= 120 && /^[A-Za-z0-9_.-]+$/u.test(token) ? token : '';
 }
 
 function runtimeReasonCodeName(reasonCode: RuntimeGeneratedReasonCode): string {

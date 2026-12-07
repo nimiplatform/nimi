@@ -3,10 +3,11 @@ import test from 'node:test';
 
 import {
   ExecutionMode,
+  MediaInputRole,
+  MediaKind,
   ScenarioJobEventType,
   ScenarioJobStatus,
   ScenarioType,
-  VideoContentType,
 } from '../../core-generated/runtime-typed-client';
 import { runNimiRuntimeImageGeneration, runNimiRuntimeVideoGeneration } from './index';
 
@@ -82,10 +83,11 @@ test('runNimiRuntimeImageGeneration submits an image scenario job and returns im
     negativePrompt: 'low quality',
     size: '1024x1024',
     seed: 42,
-    referenceImageArtifactId: 'artifact-image-source-1',
-    maskArtifactId: 'artifact-image-mask-1',
+    inputs: [
+      { role: 'reference', ref: { artifactId: 'artifact-image-source-1' }, mediaKind: 'image' },
+      { role: 'mask', ref: { artifactId: 'artifact-image-mask-1' }, mediaKind: 'image' },
+    ],
     strength: 0.7,
-    responseFormat: 'b64_json',
     requestId: 'request-image-1',
     idempotencyKey: 'idem-image-1',
     labels: { gateway: 'openai-compatible' },
@@ -109,15 +111,17 @@ test('runNimiRuntimeImageGeneration submits an image scenario job and returns im
   assert.equal(submitted[0].request.spec.spec.imageGenerate.size, '1024x1024');
   assert.equal(submitted[0].request.spec.spec.imageGenerate.n, undefined);
   assert.equal(submitted[0].request.spec.spec.imageGenerate.seed, '42');
-  assert.equal(submitted[0].request.spec.spec.imageGenerate.referenceImageArtifactId, 'artifact-image-source-1');
-  assert.equal(submitted[0].request.spec.spec.imageGenerate.maskArtifactId, 'artifact-image-mask-1');
+  assert.equal(submitted[0].request.spec.spec.imageGenerate.inputs.length, 2);
+  assert.equal(submitted[0].request.spec.spec.imageGenerate.inputs[0].role, MediaInputRole.REFERENCE);
+  assert.equal(submitted[0].request.spec.spec.imageGenerate.inputs[0].ref.source.artifactId, 'artifact-image-source-1');
+  assert.equal(submitted[0].request.spec.spec.imageGenerate.inputs[1].role, MediaInputRole.MASK);
+  assert.equal(submitted[0].request.spec.spec.imageGenerate.inputs[1].ref.source.artifactId, 'artifact-image-mask-1');
   assert.equal(submitted[0].request.spec.spec.imageGenerate.strength, 0.7);
-  assert.equal(submitted[0].request.spec.spec.imageGenerate.responseFormat, 'b64_json');
   assert.equal(submitted[0].request.labels.gateway, 'openai-compatible');
   assert.equal(submitted[0].options.metadata['x-nimi-idempotency-key'], 'idem-image-1');
 });
 
-test('runNimiRuntimeImageGeneration rejects reference URL and artifact custody carriers together', async () => {
+test('runNimiRuntimeImageGeneration rejects MediaInputRef specifying both httpsUrl and artifactId', async () => {
   let submitCalls = 0;
   await assert.rejects(
     () => runNimiRuntimeImageGeneration({
@@ -129,8 +133,10 @@ test('runNimiRuntimeImageGeneration rejects reference URL and artifact custody c
       } as any,
       head: { appId: 'app.test' },
       prompt: 'edit this image',
-      referenceImages: ['https://example.test/reference.png'],
-      referenceImageArtifactId: 'artifact-image-source-1',
+      inputs: [{
+        role: 'reference',
+        ref: { httpsUrl: 'https://example.test/reference.png', artifactId: 'artifact-image-source-1' } as any,
+      }],
       requestId: 'request-image-xor',
       idempotencyKey: 'idem-image-xor',
     }),
@@ -145,7 +151,7 @@ test('runNimiRuntimeImageGeneration rejects a non-canonical artifact custody ide
       runtime: {} as any,
       head: { appId: 'app.test' },
       prompt: 'edit this image',
-      referenceImageArtifactId: ' artifact-image-source-1 ',
+      inputs: [{ role: 'reference', ref: { artifactId: ' artifact-image-source-1 ' } }],
       requestId: 'request-image-artifact-invalid',
       idempotencyKey: 'idem-image-artifact-invalid',
     }),
@@ -153,15 +159,11 @@ test('runNimiRuntimeImageGeneration rejects a non-canonical artifact custody ide
   );
 });
 
-test('runNimiRuntimeImageGeneration rejects ambiguous or source-less mask custody', async () => {
+test('runNimiRuntimeImageGeneration rejects invalid MediaInputItem carriers', async () => {
   for (const input of [
-    {
-      referenceImageArtifactId: 'artifact-image-source-1',
-      mask: 'https://example.test/mask.png',
-      maskArtifactId: 'artifact-image-mask-1',
-    },
-    { maskArtifactId: 'artifact-image-mask-1' },
-    { strength: 0.5 },
+    { inputs: [{ role: 'mask', ref: { httpsUrl: 'http://insecure.example/mask.png' } }] },
+    { inputs: [{ role: 'reference', ref: {} as any }] },
+    { inputs: [{ role: 'invalid-role' as any, ref: { artifactId: 'artifact-1' } }] },
   ]) {
     await assert.rejects(
       () => runNimiRuntimeImageGeneration({
@@ -249,13 +251,12 @@ test('runNimiRuntimeVideoGeneration submits a video scenario job and returns vid
     mode: 't2v',
     prompt: 'Generate a moving product shot',
     negativePrompt: 'blur',
-    content: [
-      { type: 'text', role: 'prompt', text: 'Generate a moving product shot' },
-      { type: 'artifact-ref', role: 'first-frame', artifactId: 'artifact-image-source-1' },
+    inputs: [
+      { role: 'first_frame', ref: { artifactId: 'artifact-image-source-1' }, mediaKind: 'image' },
     ],
     options: {
       ratio: '9:16',
-      durationSec: 6,
+      durationSeconds: 6,
       resolution: '720p',
       fps: 24,
       seed: '42',
@@ -283,10 +284,11 @@ test('runNimiRuntimeVideoGeneration submits a video scenario job and returns vid
   assert.equal(submitted[0].request.spec.spec.videoGenerate.prompt, 'Generate a moving product shot');
   assert.equal(submitted[0].request.spec.spec.videoGenerate.negativePrompt, 'blur');
   assert.equal(submitted[0].request.spec.spec.videoGenerate.mode, 1);
-  assert.equal(submitted[0].request.spec.spec.videoGenerate.content[1].type, VideoContentType.ARTIFACT_REF);
-  assert.equal(submitted[0].request.spec.spec.videoGenerate.content[1].artifactRef.artifactId, 'artifact-image-source-1');
+  assert.equal(submitted[0].request.spec.spec.videoGenerate.inputs[0].role, MediaInputRole.FIRST_FRAME);
+  assert.equal(submitted[0].request.spec.spec.videoGenerate.inputs[0].mediaKind, MediaKind.IMAGE);
+  assert.equal(submitted[0].request.spec.spec.videoGenerate.inputs[0].ref.source.artifactId, 'artifact-image-source-1');
   assert.equal(submitted[0].request.spec.spec.videoGenerate.options.ratio, '9:16');
-  assert.equal(submitted[0].request.spec.spec.videoGenerate.options.durationSec, 6);
+  assert.equal(submitted[0].request.spec.spec.videoGenerate.options.durationSeconds, 6);
   assert.equal(submitted[0].request.spec.spec.videoGenerate.options.resolution, '720p');
   assert.equal(submitted[0].request.spec.spec.videoGenerate.options.fps, 24);
   assert.equal(submitted[0].request.spec.spec.videoGenerate.options.seed, '42');
@@ -382,7 +384,7 @@ test('runNimiRuntimeImageGeneration enforces the 2..16 GIF frameCount authority 
       requestId: 'request-gif-2',
       idempotencyKey: 'idem-gif-2',
     }),
-    /SDK_GENERATION_SCENARIO_INVALID|Image render controls or annotation source are invalid/u,
+    /SDK_GENERATION_SCENARIO_INVALID|Image render controls are invalid/u,
   );
   assert.equal(submitted.length, 1);
 });

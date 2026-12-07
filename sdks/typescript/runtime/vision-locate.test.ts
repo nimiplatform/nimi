@@ -10,7 +10,7 @@ function locateClient(result?: ReturnType<typeof VisionLocateResult.create>) {
   const terminal = ScenarioJob.create({ jobId:'locate-job', scenarioType:ScenarioType.VISION_LOCATE, executionMode:ExecutionMode.ASYNC_JOB, status:ScenarioJobStatus.COMPLETED, reasonCode:ReasonCode.ACTION_EXECUTED, traceId:'locate-trace' });
   const client: NimiRuntimeScenarioJobClient = {
     async submitScenarioJob() { return {job:ScenarioJob.create({...terminal,status:ScenarioJobStatus.SUBMITTED})}; },
-    async getScenarioJob() { return {job:terminal,...(result ? {visionLocate:result} : {})}; },
+    async getScenarioJob() { return {job:terminal,result:result ? {oneofKind:'visionLocate' as const,visionLocate:result} : {oneofKind:undefined}}; },
     async *subscribeScenarioJobEvents() { yield {job:terminal,eventType:ScenarioJobEventType.SCENARIO_JOB_EVENT_COMPLETED,sequence:'1',traceId:'locate-trace'}; },
     async cancelScenarioJob() { return {job:terminal}; },
     async getScenarioArtifacts() { artifactReads++; return {artifacts:[],traceId:'locate-trace'}; },

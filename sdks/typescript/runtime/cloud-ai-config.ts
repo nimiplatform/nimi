@@ -1,4 +1,5 @@
 import type { CapabilityImplementationIdentity } from '../core-generated/runtime-protobuf/runtime/v1/capability_configuration.js';
+import { nimiRuntimeConfigConnectorVendorLabel } from './config-projections.js';
 import type { NimiRuntimeModelCatalogProvider } from './model-catalog.js';
 
 export interface NimiRuntimeCloudImplementationOption {
@@ -40,7 +41,7 @@ export function projectNimiRuntimeCloudImplementationOptions(
     }
     options.set(provider, Object.freeze({
       optionId: provider,
-      label: providerLabel(provider),
+      label: nimiRuntimeConfigConnectorVendorLabel(provider),
       capabilityContract: capability,
       provider,
       implementation: Object.freeze({
@@ -54,14 +55,6 @@ export function projectNimiRuntimeCloudImplementationOptions(
   return Object.freeze(
     [...options.values()].sort((left, right) => left.label.localeCompare(right.label)),
   );
-}
-
-function providerLabel(provider: string): string {
-  return provider
-    .replace(/[_-]+/gu, ' ')
-    .replace(/\s+/gu, ' ')
-    .trim()
-    .replace(/\b\p{L}/gu, (letter) => letter.toUpperCase());
 }
 
 function exactText(value: unknown): string {

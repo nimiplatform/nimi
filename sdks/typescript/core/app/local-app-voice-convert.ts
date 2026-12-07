@@ -1,6 +1,13 @@
 import { asRecord, assertExactKeys, assertExactProjectionKeys, localAppError, localAppProjectionError } from './local-app-runtime-platform-validation.js';
-import { VoiceConversionLengthRelation, VoiceConvertSourceKind,
-  type AudioVoiceConvertScenarioSpec, type VoiceConversion, type VoiceConvertTargetVoice } from '../../core-generated/runtime-typed-client.js';
+import {
+  ImageControlType,
+  MediaInputRole,
+  MediaKind,
+  MusicScoreFormat,
+  VoiceConversionLengthRelation, VoiceConvertSourceKind,
+  WorldImageProjection,
+  type AudioVoiceConvertScenarioSpec, type MediaInputItem, type VoiceConversion, type VoiceConvertTargetVoice,
+} from '../../core-generated/runtime-typed-client.js';
 
 export type NimiVoiceConvertSourceKind = 'singing';
 export type NimiVoiceConvertTargetKind = 'reference-audio' | 'preset' | 'voice-asset';
@@ -50,12 +57,35 @@ function musicAudio(value: unknown, field: string): NimiLocalAppVoiceConvertSour
   return value as NimiLocalAppVoiceConvertSource;
 }
 
-function musicAudioInput(value: NimiLocalAppVoiceConvertSource) {
-  return { artifactId: value.artifactId, range: value.range ? { startFrame: String(value.range.startFrame), endFrame: String(value.range.endFrame) } : undefined };
+function mediaAudioItem(role: MediaInputRole, value: NimiLocalAppVoiceConvertSource): MediaInputItem {
+  return {
+    role,
+    mediaKind: MediaKind.AUDIO,
+    ref: { source: { oneofKind: 'artifactId', artifactId: value.artifactId }, displayName: '' },
+    ...(value.range
+      ? {
+          attributes: {
+            controlType: ImageControlType.UNSPECIFIED,
+            transcriptText: '',
+            worldProjection: WorldImageProjection.UNSPECIFIED,
+            scoreFormat: MusicScoreFormat.UNSPECIFIED,
+            audioRange: { startFrame: String(value.range.startFrame), endFrame: String(value.range.endFrame) },
+          },
+        }
+      : {}),
+  };
 }
 
-function localMusicAudio(value: { readonly artifactId?: string; readonly range?: { readonly startFrame: string; readonly endFrame: string } }): NimiLocalAppVoiceConvertSource {
-  return { artifactId: value.artifactId ?? '', ...(value.range ? { range: { startFrame: Number(value.range.startFrame), endFrame: Number(value.range.endFrame) } } : {}) };
+function localAudioFromMediaItem(item: MediaInputItem): NimiLocalAppVoiceConvertSource {
+  if ((item.mediaKind !== MediaKind.AUDIO && item.mediaKind !== MediaKind.UNSPECIFIED)
+    || item.ref?.source.oneofKind !== 'artifactId') {
+    return inputError();
+  }
+  const range = item.attributes?.audioRange;
+  return {
+    artifactId: item.ref.source.artifactId,
+    ...(range ? { range: { startFrame: Number(range.startFrame), endFrame: Number(range.endFrame) } } : {}),
+  };
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.voice-conversion
@@ -105,24 +135,51 @@ export function validateNimiLocalAppVoiceConversion(value: unknown, artifactValu
 }
 
 export function runtimeVoiceConvertSpec(value: NimiLocalAppVoiceConvertSpec): AudioVoiceConvertScenarioSpec {
-  const target: VoiceConvertTargetVoice = value.targetVoice.kind === 'reference-audio'
-    ? { target: { oneofKind: 'referenceAudio', referenceAudio: musicAudioInput(value.targetVoice) } }
-    : value.targetVoice.kind === 'preset'
-      ? { target: { oneofKind: 'presetVoiceId', presetVoiceId: value.targetVoice.presetVoiceId } }
-      : { target: { oneofKind: 'voiceAssetId', voiceAssetId: value.targetVoice.voiceAssetId } };
-  return { sourceVocal: musicAudioInput(value.sourceVocal), sourceKind: sourceKinds[value.sourceKind], targetVoice: target, semitoneShift: value.semitoneShift };
+  const inputs: MediaInputItem[] = [mediaAudioItem(MediaInputRole.SOURCE, value.sourceVocal)];
+  let targetVoice: VoiceConvertTargetVoice | undefined;
+  if (value.targetVoice.kind === 'reference-audio') {
+    inputs.push(mediaAudioItem(MediaInputRole.REFERENCE, value.targetVoice));
+  } else if (value.targetVoice.kind === 'preset') {
+    targetVoice = { target: { oneofKind: 'presetVoiceId', presetVoiceId: value.targetVoice.presetVoiceId } };
+  } else {
+    targetVoice = { target: { oneofKind: 'voiceAssetId', voiceAssetId: value.targetVoice.voiceAssetId } };
+  }
+  return { sourceKind: sourceKinds[value.sourceKind], targetVoice, semitoneShift: value.semitoneShift, inputs };
 }
 
 export function localVoiceConvertSpec(value: AudioVoiceConvertScenarioSpec): NimiLocalAppVoiceConvertSpec {
   const sourceKind = fromEnum(sourceKinds, value.sourceKind);
+  let sourceVocal: NimiLocalAppVoiceConvertSource | undefined;
+  let referenceAudio: NimiLocalAppVoiceConvertSource | undefined;
+  for (const item of value.inputs) {
+    if (item.role === MediaInputRole.SOURCE) {
+      if (sourceVocal) inputError();
+      sourceVocal = localAudioFromMediaItem(item);
+    } else if (item.role === MediaInputRole.REFERENCE) {
+      if (referenceAudio) inputError();
+      referenceAudio = localAudioFromMediaItem(item);
+    } else {
+      inputError();
+    }
+  }
   const target = value.targetVoice?.target;
-  const targetVoice = target && target.oneofKind === 'referenceAudio' ? { kind: 'reference-audio' as const, ...localMusicAudio(target.referenceAudio) }
-    : target && target.oneofKind === 'presetVoiceId' ? { kind: 'preset' as const, presetVoiceId: target.presetVoiceId }
-    : target && target.oneofKind === 'voiceAssetId' ? { kind: 'voice-asset' as const, voiceAssetId: target.voiceAssetId }
-    : undefined;
-  return validateNimiLocalAppVoiceConvertSpec({ type: 'audio-voice-convert', sourceVocal: localMusicAudio(value.sourceVocal ?? {}),
-    ...(sourceKind ? { sourceKind } : {}), ...(targetVoice ? { targetVoice } : {}),
-    ...(value.semitoneShift !== undefined ? { semitoneShift: value.semitoneShift } : {}) });
+  if (referenceAudio && target && target.oneofKind !== undefined) {
+    inputError();
+  }
+  const targetVoice = referenceAudio
+    ? { kind: 'reference-audio' as const, ...referenceAudio }
+    : target && target.oneofKind === 'presetVoiceId'
+      ? { kind: 'preset' as const, presetVoiceId: target.presetVoiceId }
+      : target && target.oneofKind === 'voiceAssetId'
+        ? { kind: 'voice-asset' as const, voiceAssetId: target.voiceAssetId }
+        : undefined;
+  return validateNimiLocalAppVoiceConvertSpec({
+    type: 'audio-voice-convert',
+    ...(sourceVocal ? { sourceVocal } : {}),
+    ...(sourceKind ? { sourceKind } : {}),
+    ...(targetVoice ? { targetVoice } : {}),
+    ...(value.semitoneShift !== undefined ? { semitoneShift: value.semitoneShift } : {}),
+  });
 }
 
 export function localVoiceConversion(value: VoiceConversion): unknown {

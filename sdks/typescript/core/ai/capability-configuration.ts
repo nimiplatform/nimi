@@ -1,20 +1,11 @@
-import { projectSpeechInputCapabilities, type NimiSpeechInputCapabilities } from './speech-input.js';
-import { projectReasoningInputCapabilities } from './reasoning.js';
-import { SpeechInputCapabilities } from '../../core-generated/runtime-protobuf/runtime/v1/capability_configuration';
-import type { NimiMusicInputCapabilities } from './music-input.js';
-import { projectRuntimeMusicInput } from './music-input-wire.js';
-import { projectVoiceReferenceInput, type NimiVoiceReferenceInputCapabilities } from './voice-reference-input.js';
 import type {
   AIConfig,
   AIConfigCapabilityIntent,
-  AIConfigCloudIntent,
   AIConfigCloudConnectorProjection,
   AIConfigCloudTargetProjection,
   AIConfigExternalExecutorProjection,
-  AIConfigExternalIntent,
   AIConfigExternalTargetProjection,
   AIConfigLocalResourceProjection,
-  AIConfigLocalIntent,
   AIConfigOwner,
   AppAIConfigPresetVoiceOption,
   GetAppAIConfigRequest,
@@ -24,7 +15,6 @@ import type {
   OverwriteAppAIConfigRequest,
   OverwriteAppAIConfigResponse,
 } from '../../core-generated/runtime-protobuf/runtime/v1/capability_configuration';
-import { Struct as RuntimeStruct } from '../../core-generated/runtime-protobuf/google/protobuf/struct';
 import { AIConfigEffectiveState } from '../../core-generated/runtime-protobuf/runtime/v1/capability_configuration';
 import {
   ExternalExecutorAdapterKind,
@@ -33,16 +23,29 @@ import {
 import { ReasonCode as RuntimeReasonCode } from '../../core-generated/runtime-protobuf/runtime/v1/common';
 import type { RuntimeTypedCallOptions } from '../../core-generated/runtime-typed-client';
 import { withNimiRuntimeIdempotencyMetadata } from '../../runtime/scenario-jobs';
-import {
-  projectNimiTextBehaviorCapabilities,
-  type NimiTextBehaviorCapabilityProjection,
-} from '../../runtime/text-behavior-projections';
 import { createNimiClientId, createNimiError, ReasonCode } from '../../types';
-import type { NimiJsonObject } from '../contracts/index.js';
 import {
+  assertCanonicalCloudAIConfigIntents,
   assertExactExternalAIConfigIntents,
   assertRouteOnlyLocalAIConfigIntents,
 } from './capability-configuration-local-intent.js';
+import {
+  projectCapabilityProfile,
+  projectCloudModelTarget,
+  projectStructuredOutputCapabilities,
+  projectVerificationState,
+  type NimiCapabilityProfile,
+  type NimiCloudModelTarget,
+  type NimiStructuredOutputCapabilities,
+  type NimiTextReplayCompatibility,
+  type NimiVerificationState,
+} from './capability-profile.js';
+
+export {
+  projectStructuredOutputCapabilities,
+  type NimiStructuredOutputCapabilities,
+  type NimiTextReplayCompatibility,
+};
 
 const APP_PRESET_VOICE_OPTIONS_LIMIT = 100;
 const APP_PRESET_VOICE_ID_MAX_SCALARS = 128;
@@ -131,11 +134,6 @@ export type NimiAIConfigEffectiveState = 'ready' | 'missing' | 'blocked' | 'unav
 
 export type NimiAIConfigEffectiveSelection = {
   readonly localLoadoutRevision?: string;
-  readonly contextWindowTokens?: number;
-  readonly requestCapacityFloorTokens?: number;
-  readonly structuredOutput?: NimiStructuredOutputCapabilities;
-  readonly reasoningInput?: import('./reasoning').NimiReasoningInputCapabilities;
-  readonly textReplay?: NimiTextReplayCompatibility;
   readonly capabilityContract: string;
   readonly state: NimiAIConfigEffectiveState;
   readonly resource:
@@ -144,14 +142,8 @@ export type NimiAIConfigEffectiveSelection = {
     | { readonly oneofKind: 'external'; readonly external: NimiAIConfigExternalResource }
     | null;
   readonly reasons: readonly string[];
-};
-
-export type NimiTextReplayCompatibility = {
-  readonly acceptedCarriers: readonly {
-    readonly kind: string;
-    readonly version: number;
-    readonly executionModes: readonly ('sync' | 'stream')[];
-  }[];
+  readonly verificationState?: NimiVerificationState;
+  readonly capabilityProfile?: NimiCapabilityProfile;
 };
 
 export type NimiAIConfigOverwriteInput = {
@@ -192,9 +184,6 @@ export type NimiSharedLocalAgentAIConfigOptionsQuery =
   | { readonly kind: 'voice-assets' };
 
 export type NimiAIConfigLocalLoadoutOption = {
-  readonly referenceAudioInput?: NimiVoiceReferenceInputCapabilities;
-  readonly musicInput?: NimiMusicInputCapabilities;
-  readonly speechInput?: NimiSpeechInputCapabilities;
   readonly loadoutRef: string;
   readonly label: string;
   readonly capabilityContract: string;
@@ -205,9 +194,10 @@ export type NimiAIConfigLocalLoadoutOption = {
   };
   readonly implementationSupportedFeatures: readonly string[];
   readonly configuredFeatures: readonly string[];
-  readonly textBehaviors: readonly NimiTextBehaviorCapabilityProjection[];
   readonly state: 'ready' | 'blocked';
   readonly reasons: readonly string[];
+  readonly verificationState?: NimiVerificationState;
+  readonly capabilityProfile?: NimiCapabilityProfile;
 };
 
 export type NimiAIConfigCloudConnectorOption = {
@@ -216,25 +206,20 @@ export type NimiAIConfigCloudConnectorOption = {
   readonly provider: string;
   readonly state: 'ready' | 'blocked';
   readonly reasons: readonly string[];
+  readonly selectableDialects?: readonly string[];
+  readonly supportsLiveDiscovery?: boolean;
 };
 
 export type NimiAIConfigCloudTargetOption = {
-  readonly referenceAudioInput?: NimiVoiceReferenceInputCapabilities;
-  readonly musicInput?: NimiMusicInputCapabilities;
-  readonly speechInput?: NimiSpeechInputCapabilities;
-  readonly textBehaviors?: readonly NimiTextBehaviorCapabilityProjection[];
   readonly connectorRef: string;
   readonly label: string;
   readonly capabilityContract: string;
-  readonly implementation: {
-    readonly implementationId: string;
-    readonly driverId: string;
-    readonly driverDialect: string;
-  };
-  readonly providerModelTarget: NimiJsonObject;
+  readonly target: NimiCloudModelTarget;
   readonly supportedFeatures: readonly string[];
   readonly state: 'ready' | 'blocked';
   readonly reasons: readonly string[];
+  readonly verificationState?: NimiVerificationState;
+  readonly capabilityProfile?: NimiCapabilityProfile;
 };
 
 export type NimiSharedLocalAgentPresetVoiceOption = {
@@ -280,7 +265,8 @@ export type NimiAIConfigExternalTargetOption = {
   readonly modelName?: string;
   readonly contextLength?: number;
   readonly embeddingDimensions?: number;
-  readonly textBehaviors?: readonly NimiTextBehaviorCapabilityProjection[];
+  readonly verificationState?: NimiVerificationState;
+  readonly capabilityProfile?: NimiCapabilityProfile;
 };
 
 export type NimiAIConfigExternalResource = {
@@ -413,6 +399,7 @@ function createAppAIConfigOperations(
         return invalidConfiguration('App AIConfig capabilities must be an array');
       }
       assertRouteOnlyLocalAIConfigIntents(input.capabilities, invalidConfiguration);
+      assertCanonicalCloudAIConfigIntents(input.capabilities, invalidConfiguration);
       assertExactExternalAIConfigIntents(input.capabilities, invalidConfiguration);
       const response = await client.overwriteAppAIConfig(
         {
@@ -538,45 +525,10 @@ function createAppAIConfigOperations(
   });
 }
 
-export type NimiStructuredOutputCapabilities = {
-  readonly jsonObjectSync: boolean;
-  readonly jsonObjectStream: boolean;
-  readonly strictJsonSchemaSync: boolean;
-  readonly strictJsonSchemaStream: boolean;
-};
-
-// @nimi-authority: rule.nimi.runtime.ai-provider.r121
-export function projectStructuredOutputCapabilities(value: unknown, fail: (detail: string) => never): NimiStructuredOutputCapabilities {
-  const fields = ['jsonObjectSync', 'jsonObjectStream', 'strictJsonSchemaSync', 'strictJsonSchemaStream'] as const;
-  const record = value as Record<string, unknown> | null;
-  if (!record || typeof record !== 'object' || Object.keys(record).length !== fields.length || fields.some(field => !Object.hasOwn(record, field) || typeof record[field] !== 'boolean')) {
-    return fail('Invalid structured output projection');
-  }
-  return Object.freeze({ ...record }) as NimiStructuredOutputCapabilities;
-}
-
 function projectEffectiveSelection(value: GetAppAIConfigResponse['effectiveSelections'][number]): NimiAIConfigEffectiveSelection {
   const state = projectEffectiveState(value.state);
-  const tokenCount = (raw: string | undefined, route: 'local' | 'cloud') => {
-    if (raw === undefined) return undefined;
-    const count = Number(raw);
-    if (!Number.isSafeInteger(count) || count <= 0 || value.resource.oneofKind !== route || value.capabilityContract !== 'text.generate' || state !== 'ready') return invalidConfiguration('Text context capacity is invalid');
-    return count;
-  };
-  const capacity = tokenCount(value.contextWindowTokens, 'local');
-  const floor = tokenCount(value.requestCapacityFloorTokens, 'cloud');
-  if (value.structuredOutput && (value.capabilityContract !== 'text.generate' || state !== 'ready')) return invalidConfiguration('Structured output selection is invalid');
-  if (value.reasoningInput && (value.capabilityContract !== 'text.generate' || state !== 'ready')) return invalidConfiguration('Reasoning input selection is invalid');
-  if (value.textReplay && (value.capabilityContract !== 'text.generate' || state !== 'ready' || value.textReplay.acceptedCarriers.length > 16)) return invalidConfiguration('Text replay selection is invalid');
-  const replayIdentities = new Set<string>();
-  for (const format of value.textReplay?.acceptedCarriers ?? []) {
-    const identity = JSON.stringify([format.kind, format.version]);
-    if (!format.kind || format.kind.trim() !== format.kind || new TextEncoder().encode(format.kind).byteLength > 128 || /[\u0000-\u001f\u007f]/u.test(format.kind)
-      || !Number.isSafeInteger(format.version) || format.version < 1 || format.version > 0xffff_ffff || replayIdentities.has(identity)
-      || !format.executionModes.length || format.executionModes.length > 2 || new Set(format.executionModes).size !== format.executionModes.length
-      || !format.executionModes.every((mode) => mode === 1 || mode === 2)) return invalidConfiguration('Text replay carrier format is invalid');
-    replayIdentities.add(identity);
-  }
+  const verificationState = projectVerificationState(value.verificationState);
+  const capabilityProfile = projectCapabilityProfile(value.capabilityProfile, invalidConfiguration);
   const resource = value.resource.oneofKind === 'local'
     ? { oneofKind: 'local' as const, local: projectLocalResource(value.resource.local) }
     : value.resource.oneofKind === 'cloud'
@@ -606,56 +558,44 @@ function projectEffectiveSelection(value: GetAppAIConfigResponse['effectiveSelec
     state,
     resource,
     reasons: Object.freeze([...value.reasons]),
-    ...(value.localLoadoutRevision ? {localLoadoutRevision:value.localLoadoutRevision} : {}),
-    ...(capacity === undefined ? {} : { contextWindowTokens: capacity }),
-    ...(floor === undefined ? {} : { requestCapacityFloorTokens: floor }),
-    ...(value.structuredOutput ? { structuredOutput: projectStructuredOutputCapabilities(value.structuredOutput, invalidConfiguration) } : {}),
-    ...(value.reasoningInput ? { reasoningInput: projectReasoningInputCapabilities(value.reasoningInput, invalidConfiguration) } : {}),
-    ...(value.textReplay ? { textReplay: {
-      acceptedCarriers: value.textReplay.acceptedCarriers.map((format) => ({
-        kind: requireText(format.kind, 'Text replay carrier kind is invalid'),
-        version: format.version,
-        executionModes: format.executionModes.map((mode): 'sync' | 'stream' => {
-          if (mode === 1) return 'sync';
-          if (mode === 2) return 'stream';
-          return invalidConfiguration('Text replay execution mode is invalid');
-        }),
-      })),
-    } } : {}),
+    ...(value.localLoadoutRevision ? { localLoadoutRevision: value.localLoadoutRevision } : {}),
+    ...(verificationState ? { verificationState } : {}),
+    ...(capabilityProfile ? { capabilityProfile } : {}),
   });
 }
 
 function projectCloudConnectorResource(value: AIConfigCloudConnectorProjection): NimiAIConfigCloudConnectorOption {
+  const selectableDialects = (value.selectableDialects ?? []).map((dialect) =>
+    requireText(dialect, 'AIConfig Cloud Connector selectableDialects is invalid'),
+  );
   return Object.freeze({
     connectorRef: requireText(value.connectorRef, 'AIConfig Cloud connectorRef is invalid'),
     label: requireText(value.label, 'AIConfig Cloud Connector label is invalid'),
     provider: requireText(value.provider, 'AIConfig Cloud Connector provider is invalid'),
     state: value.state === AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY ? 'ready' : 'blocked',
     reasons: Object.freeze([...value.reasons]),
+    selectableDialects: Object.freeze(selectableDialects),
+    supportsLiveDiscovery: Boolean(value.supportsLiveDiscovery),
   });
 }
 
 function projectCloudTargetResource(value: AIConfigCloudTargetProjection): NimiAIConfigCloudTargetOption {
-  if (!value.implementation || !value.providerModelTarget) {
+  const target = projectCloudModelTarget(value.target, invalidConfiguration);
+  if (!target) {
     return invalidConfiguration('AIConfig Cloud target identity is missing');
   }
+  const verificationState = projectVerificationState(value.verificationState);
+  const capabilityProfile = projectCapabilityProfile(value.capabilityProfile, invalidConfiguration);
   return Object.freeze({
     connectorRef: requireText(value.connectorRef, 'AIConfig Cloud target connectorRef is invalid'),
     label: requireText(value.label, 'AIConfig Cloud target label is invalid'),
     capabilityContract: requireText(value.capabilityContract, 'AIConfig Cloud target capability is invalid'),
-    implementation: Object.freeze({
-      implementationId: requireText(value.implementation.implementationId, 'AIConfig Cloud target implementation is invalid'),
-      driverId: requireText(value.implementation.driverId, 'AIConfig Cloud target driver is invalid'),
-      driverDialect: requireText(value.implementation.driverDialect, 'AIConfig Cloud target dialect is invalid'),
-		}),
-		providerModelTarget: RuntimeStruct.toJson(value.providerModelTarget) as NimiJsonObject,
-		supportedFeatures: Object.freeze([...value.supportedFeatures]),
-    ...(value.musicInput ? { musicInput: projectRuntimeMusicInput(value.musicInput) } : {}),
-    ...(value.speechInput ? { speechInput: projectSpeechInputCapabilities(SpeechInputCapabilities.toJson(value.speechInput,{emitDefaultValues:true})) } : {}),
-    ...(value.referenceAudioInput ? { referenceAudioInput: projectVoiceReferenceInput(value.referenceAudioInput) } : {}),
-    ...(value.textBehaviors?.length ? { textBehaviors: projectNimiTextBehaviorCapabilities(value.textBehaviors) } : {}),
+    target,
+    supportedFeatures: Object.freeze([...value.supportedFeatures]),
     state: value.state === AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY ? 'ready' : 'blocked',
     reasons: Object.freeze([...value.reasons]),
+    ...(verificationState ? { verificationState } : {}),
+    ...(capabilityProfile ? { capabilityProfile } : {}),
   });
 }
 
@@ -711,9 +651,8 @@ function projectExternalTargetResource(value: AIConfigExternalTargetProjection):
     }
     embeddingDimensions = value.embeddingDimensions;
   }
-  if (value.textBehaviors?.length && capabilityContract !== 'text.generate') {
-    return invalidConfiguration('AIConfig External target textBehaviors are only valid for text.generate');
-  }
+  const verificationState = projectVerificationState(value.verificationState);
+  const capabilityProfile = projectCapabilityProfile(value.capabilityProfile, invalidConfiguration);
   return Object.freeze({
     executorRef: requireText(value.executorRef, 'AIConfig External target executorRef is invalid'),
     targetRef: requireText(value.targetRef, 'AIConfig External target targetRef is invalid'),
@@ -728,12 +667,15 @@ function projectExternalTargetResource(value: AIConfigExternalTargetProjection):
     ...(modelName !== undefined ? { modelName } : {}),
     ...(contextLength !== undefined ? { contextLength } : {}),
     ...(embeddingDimensions !== undefined ? { embeddingDimensions } : {}),
-    ...(value.textBehaviors?.length ? { textBehaviors: projectNimiTextBehaviorCapabilities(value.textBehaviors) } : {}),
+    ...(verificationState ? { verificationState } : {}),
+    ...(capabilityProfile ? { capabilityProfile } : {}),
   });
 }
 
 function projectLocalResource(value: AIConfigLocalResourceProjection): NimiAIConfigLocalLoadoutOption {
   if (!value.implementation) return invalidConfiguration('AIConfig Local option implementation is missing');
+  const verificationState = projectVerificationState(value.verificationState);
+  const capabilityProfile = projectCapabilityProfile(value.capabilityProfile, invalidConfiguration);
   return Object.freeze({
     loadoutRef: requireText(value.loadoutRef, 'AIConfig Local option loadoutRef is invalid'),
     label: requireText(value.label, 'AIConfig Local option label is invalid'),
@@ -745,12 +687,10 @@ function projectLocalResource(value: AIConfigLocalResourceProjection): NimiAICon
     }),
     implementationSupportedFeatures: Object.freeze([...value.implementationSupportedFeatures]),
     configuredFeatures: Object.freeze([...value.configuredFeatures]),
-    textBehaviors: projectNimiTextBehaviorCapabilities(value.textBehaviors),
-    ...(value.musicInput ? { musicInput: projectRuntimeMusicInput(value.musicInput) } : {}),
-    ...(value.speechInput ? { speechInput: projectSpeechInputCapabilities(SpeechInputCapabilities.toJson(value.speechInput,{emitDefaultValues:true})) } : {}),
-    ...(value.referenceAudioInput ? { referenceAudioInput: projectVoiceReferenceInput(value.referenceAudioInput) } : {}),
     state: value.state === AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY ? 'ready' : 'blocked',
     reasons: Object.freeze([...value.reasons]),
+    ...(verificationState ? { verificationState } : {}),
+    ...(capabilityProfile ? { capabilityProfile } : {}),
   });
 }
 

@@ -1,6 +1,7 @@
 import {
   ConnectorAuthKind,
   ConnectorKind,
+  ConnectorModelListMode,
   ConnectorOwnerType,
   ConnectorStatus,
   type Connector,
@@ -14,12 +15,21 @@ import {
   type RuntimeTypedCallOptions,
   type RuntimeTypedClient,
 } from '../core-generated/runtime-typed-client';
+import {
+  projectCloudModelTargetSource,
+  projectVerificationState,
+  toRuntimeConnectorModelListMode,
+  type NimiCloudModelTargetSource,
+  type NimiConnectorModelListMode,
+  type NimiVerificationState,
+} from '../core/ai/capability-profile.js';
 import { createNimiError } from '../types';
 import {
   CONNECTOR_AUTH_PROFILES,
   type ConnectorAuthProfileSpec,
 } from './connector-auth-profiles.generated.js';
 import {
+  nimiRuntimeConfigConnectorVendorLabel,
   type NimiRuntimeConnectorAuthMode,
   type NimiRuntimeConnectorProjection,
   type NimiRuntimeConnectorScope,
@@ -47,12 +57,26 @@ export interface NimiRuntimeConnectorAuthOption {
   readonly providerAuthProfile?: string;
 }
 
+export interface NimiRuntimeProviderCapabilityDialects {
+  readonly capabilityContract: string;
+  readonly wireDialects: readonly string[];
+}
+
+export interface NimiRuntimeConnectorModelListOptions {
+  readonly mode?: NimiConnectorModelListMode;
+  readonly forceRefresh?: boolean;
+}
+
 export interface NimiRuntimeConnectorModelInfo {
   readonly modelLabel: string;
   readonly provider: string;
   readonly providerModelId: string;
-  readonly remoteModelCatalogId: string;
   readonly capabilities: readonly string[];
+  readonly targetSource?: NimiCloudModelTargetSource;
+  readonly verificationState?: NimiVerificationState;
+  readonly defaultWireDialectByCapability: Readonly<Record<string, string>>;
+  readonly selectableDialects: readonly NimiRuntimeProviderCapabilityDialects[];
+  readonly contextWindowTokens?: number;
 }
 
 /** Runtime catalog facts for browsing, independently of a connection diagnostic. */
@@ -118,7 +142,6 @@ export interface NimiRuntimeConnectorInventoryClient {
     readonly provider: string;
     readonly endpoint: string;
     readonly label: string;
-    readonly apiKey?: string;
     readonly credentialValue?: string;
     readonly authMode?: 'api_key';
     readonly mediaStorage?: ConnectorMediaStorageUpdate;
@@ -127,7 +150,6 @@ export interface NimiRuntimeConnectorInventoryClient {
     readonly connectorId: string;
     readonly label?: string;
     readonly endpoint?: string;
-    readonly apiKey?: string;
     readonly credentialValue?: string;
     readonly authMode?: 'api_key';
     readonly mediaStorage?: ConnectorMediaStorageUpdate;
@@ -137,26 +159,49 @@ export interface NimiRuntimeConnectorInventoryClient {
   }): Promise<NimiRuntimeConnectorProjection | null>;
   deleteConnector(connectorId: string): Promise<NimiRuntimeConnectorDeleteResult>;
   testConnector(connectorId: string): Promise<NimiRuntimeConnectorProjection>;
-  listConnectorModels(connectorId: string, forceRefresh?: boolean): Promise<readonly string[]>;
-  listConnectorCatalog(connectorId: string, bypassCache?: boolean): Promise<readonly NimiRuntimeConnectorCatalogEntry[]>;
+  listConnectorModels(
+    connectorId: string,
+    options?: boolean | NimiRuntimeConnectorModelListOptions,
+  ): Promise<readonly string[]>;
+  listConnectorCatalog(
+    connectorId: string,
+    options?: boolean | NimiRuntimeConnectorModelListOptions,
+  ): Promise<readonly NimiRuntimeConnectorCatalogEntry[]>;
   listConnectorModelDescriptors(
     connectorId: string,
-    forceRefresh?: boolean,
+    options?: boolean | NimiRuntimeConnectorModelListOptions,
   ): Promise<readonly NimiRuntimeConnectorModelInfo[]>;
 }
 
 function cloneProviderCatalog(catalog: readonly ProviderCatalogEntry[]): ProviderCatalogEntry[] {
-  return catalog.map((entry) => ({ ...entry }));
+  return catalog.map((entry) => ({
+    ...entry,
+    defaultWireDialectByCapability: { ...(entry.defaultWireDialectByCapability ?? {}) },
+    selectableDialects: (entry.selectableDialects ?? []).map((item) => ({
+      capabilityContract: item.capabilityContract,
+      wireDialects: [...item.wireDialects],
+    })),
+  }));
+}
+
+function projectSvgAuthor(
+  author: Readonly<{ providerModelId?: unknown; wireDialect?: unknown }> | undefined,
+): Readonly<{ providerModelId: string; wireDialect: string }> | undefined {
+  if (!author) return undefined;
+  return {
+    providerModelId: normalizeText(author.providerModelId),
+    wireDialect: normalizeText(author.wireDialect),
+  };
 }
 
 function cloneConnector(connector: NimiRuntimeConnectorProjection): NimiRuntimeConnectorProjection {
   return {
     ...connector,
     lastCheck: connector.lastCheck ? { ...connector.lastCheck } : undefined,
-    ...(connector.mediaStorage ? { mediaStorage: { ...connector.mediaStorage } } : {}),
-    ...(connector.svgAuthor ? { svgAuthor: { ...connector.svgAuthor } } : {}),
-    ...(connector.azureDeployments ? { azureDeployments: { deployments: connector.azureDeployments.deployments.map(binding => ({ ...binding })) } } : {}),
-    ...(connector.bedrockInvocations ? { bedrockInvocations: { invocations: connector.bedrockInvocations.invocations.map(binding => ({ ...binding })) } } : {}),
+    ...(connector.mediaStorage ? { mediaStorage: { region: connector.mediaStorage.region, bucket: connector.mediaStorage.bucket, keyPrefix: connector.mediaStorage.keyPrefix } } : {}),
+    ...(connector.svgAuthor ? { svgAuthor: { providerModelId: connector.svgAuthor.providerModelId, wireDialect: connector.svgAuthor.wireDialect } } : {}),
+    ...(connector.azureDeployments ? { azureDeployments: { deployments: connector.azureDeployments.deployments.map((binding) => ({ providerModelId: binding.providerModelId, deploymentName: binding.deploymentName })) } } : {}),
+    ...(connector.bedrockInvocations ? { bedrockInvocations: { invocations: connector.bedrockInvocations.invocations.map((binding) => ({ providerModelId: binding.providerModelId, invocationModelId: binding.invocationModelId })) } } : {}),
     models: [...connector.models],
   };
 }
@@ -172,8 +217,15 @@ function cloneConnectorModelInfo(model: NimiRuntimeConnectorModelInfo): NimiRunt
     modelLabel: model.modelLabel,
     provider: model.provider,
     providerModelId: model.providerModelId,
-    remoteModelCatalogId: model.remoteModelCatalogId,
     capabilities: [...model.capabilities],
+    ...(model.targetSource ? { targetSource: model.targetSource } : {}),
+    ...(model.verificationState ? { verificationState: model.verificationState } : {}),
+    defaultWireDialectByCapability: { ...model.defaultWireDialectByCapability },
+    selectableDialects: model.selectableDialects.map((entry) => ({
+      capabilityContract: entry.capabilityContract,
+      wireDialects: [...entry.wireDialects],
+    })),
+    ...(model.contextWindowTokens !== undefined ? { contextWindowTokens: model.contextWindowTokens } : {}),
   };
 }
 
@@ -222,15 +274,7 @@ function assertRendererSafeConnectorMutation(input: object): void {
 }
 
 export function nimiRuntimeConnectorVendorLabel(vendor: string): string {
-  const normalized = normalizeText(vendor);
-  if (!normalized) {
-    return 'Custom';
-  }
-  return normalized
-    .replace(/[_-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/\b\w/g, (segment) => segment.toUpperCase());
+  return nimiRuntimeConfigConnectorVendorLabel(vendor);
 }
 
 export function providerToNimiRuntimeConnectorVendor(provider: string): string {
@@ -360,9 +404,9 @@ export function nimiRuntimeConnectorToProjection(
     scope,
     hasCredential: Boolean(connector.hasCredential),
     ...(connector.mediaStorage ? { mediaStorage: { region: connector.mediaStorage.region, bucket: connector.mediaStorage.bucket, keyPrefix: connector.mediaStorage.keyPrefix } } : {}),
-    ...(connector.svgAuthor ? { svgAuthor: { ...connector.svgAuthor } } : {}),
-    ...(connector.azureDeployments ? { azureDeployments: { deployments: connector.azureDeployments.deployments.map(binding => ({ ...binding })) } } : {}),
-    ...(connector.bedrockInvocations ? { bedrockInvocations: { invocations: connector.bedrockInvocations.invocations.map(binding => ({ ...binding })) } } : {}),
+    ...(connector.svgAuthor ? { svgAuthor: projectSvgAuthor(connector.svgAuthor) } : {}),
+    ...(connector.azureDeployments ? { azureDeployments: { deployments: connector.azureDeployments.deployments.map((binding) => ({ providerModelId: normalizeText(binding.providerModelId), deploymentName: normalizeText(binding.deploymentName) })) } } : {}),
+    ...(connector.bedrockInvocations ? { bedrockInvocations: { invocations: connector.bedrockInvocations.invocations.map((binding) => ({ providerModelId: normalizeText(binding.providerModelId), invocationModelId: normalizeText(binding.invocationModelId) })) } } : {}),
     isSystemOwned: scope !== 'user',
     managementStatus: connector.status === ConnectorStatus.ACTIVE ? 'active' : connector.status === ConnectorStatus.DISABLED ? 'disabled' : 'unknown',
     configurationVersion: connector.updatedAt ? `${connector.updatedAt.seconds}:${connector.updatedAt.nanos}` : '',
@@ -474,13 +518,12 @@ export function createNimiRuntimeConnectorInventoryClient(
     readonly provider: string;
     readonly endpoint: string;
     readonly label: string;
-    readonly apiKey?: string;
     readonly credentialValue?: string;
     readonly authMode?: 'api_key';
     readonly mediaStorage?: ConnectorMediaStorageUpdate;
   }): Promise<NimiRuntimeConnectorProjection | null> {
     assertRendererSafeConnectorMutation(input);
-    const credentialValue = normalizeText(input.credentialValue ?? input.apiKey);
+    const credentialValue = normalizeText(input.credentialValue);
     const response = await connectors().createConnector({
       provider: input.provider,
       endpoint: input.endpoint,
@@ -502,7 +545,6 @@ export function createNimiRuntimeConnectorInventoryClient(
     readonly connectorId: string;
     readonly label?: string;
     readonly endpoint?: string;
-    readonly apiKey?: string;
     readonly credentialValue?: string;
     readonly authMode?: 'api_key';
     readonly mediaStorage?: ConnectorMediaStorageUpdate;
@@ -511,12 +553,12 @@ export function createNimiRuntimeConnectorInventoryClient(
     readonly bedrockInvocations?: ConnectorBedrockInvocations;
   }): Promise<NimiRuntimeConnectorProjection | null> {
     assertRendererSafeConnectorMutation(input);
-    const credentialValue = normalizeText(input.credentialValue ?? input.apiKey);
+    const credentialValue = normalizeText(input.credentialValue);
     const response = await connectors().updateConnector({
       connectorId: input.connectorId,
       label: input.label === undefined ? undefined : normalizeText(input.label),
       endpoint: input.endpoint === undefined ? undefined : normalizeText(input.endpoint),
-      apiKey: input.credentialValue === undefined && input.apiKey === undefined ? undefined : credentialValue,
+      apiKey: input.credentialValue === undefined ? undefined : credentialValue,
       status: ConnectorStatus.UNSPECIFIED,
       authKind: input.authMode
         ? ConnectorAuthKind.API_KEY
@@ -578,51 +620,100 @@ export function createNimiRuntimeConnectorInventoryClient(
     });
   }
 
+  function resolveListModelsOptions(
+    raw?: boolean | NimiRuntimeConnectorModelListOptions,
+  ): { readonly mode: NimiConnectorModelListMode; readonly forceRefresh: boolean; readonly bypassCache: boolean } {
+    if (typeof raw === 'boolean') {
+      // Boolean cache bypass reloads the passive snapshot without requesting provider discovery.
+      return { mode: 'snapshot', forceRefresh: false, bypassCache: raw };
+    }
+    const mode: NimiConnectorModelListMode = raw?.mode === 'live' ? 'live' : 'snapshot';
+    const forceRefresh = mode === 'live' ? Boolean(raw?.forceRefresh) : false;
+    return { mode, forceRefresh, bypassCache: Boolean(raw?.forceRefresh) || mode === 'live' };
+  }
+
+  function parseOptionalContextWindowTokens(value: string | undefined): number | undefined {
+    const trimmed = normalizeText(value);
+    if (!trimmed || trimmed === '0' || !/^[1-9][0-9]*$/u.test(trimmed)) {
+      return undefined;
+    }
+    const parsed = Number(trimmed);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
+  }
+
   // @nimi-authority: rule.nimi.runtime.ai-provider.r024
   async function listConnectorCatalog(
     connectorId: string,
-    forceRefresh = false,
+    rawOptions?: boolean | NimiRuntimeConnectorModelListOptions,
   ): Promise<NimiRuntimeConnectorCatalogEntry[]> {
     const normalizedConnectorId = normalizeText(connectorId);
+    const listOptions = resolveListModelsOptions(rawOptions);
+    const cacheKey = normalizedConnectorId;
     const currentTime = now();
-    if (!forceRefresh) {
-      const cached = cachedConnectorModels.get(normalizedConnectorId);
+    if (!listOptions.bypassCache) {
+      const cached = cachedConnectorModels.get(cacheKey);
       if (cached && currentTime - cached.at < connectorModelCacheTtlMs) {
         return cloneConnectorCatalog(cached.value);
       }
-      const pending = pendingConnectorModels.get(normalizedConnectorId);
+      const pending = pendingConnectorModels.get(cacheKey);
       if (pending) {
         return cloneConnectorCatalog(await pending);
       }
     }
     const cacheGeneration = connectorInventoryCacheGeneration;
+    const wireMode: ConnectorModelListMode = toRuntimeConnectorModelListMode(listOptions.mode);
     const pending = (async () => {
       const descriptors: NimiRuntimeConnectorCatalogEntry[] = [];
-      const seenCatalogIds = new Set<string>();
+      const seenModelKeys = new Set<string>();
       const seenTokens = new Set<string>();
       let pageToken = '';
       for (let pageIndex = 0; pageIndex < maxModelPages; pageIndex += 1) {
         const response = await connectors().listConnectorModels({
           connectorId: normalizedConnectorId,
-          forceRefresh: false,
+          forceRefresh: listOptions.forceRefresh,
           pageSize: modelPageSize,
           pageToken,
+          mode: wireMode,
         }, options.callOptions);
         const pageItems = (response.models ?? [])
-          .map((item: ConnectorModelDescriptor) => ({
-            modelLabel: normalizeText(item.modelLabel) || normalizeText(item.providerModelId),
-            provider: normalizeLower(item.provider),
-            providerModelId: normalizeText(item.providerModelId),
-            remoteModelCatalogId: normalizeText(item.remoteModelCatalogId),
-            capabilities: (item.capabilities ?? []).map(normalizeText).filter(Boolean),
-            available: Boolean(item.available),
-          }));
-        if (pageItems.some(item => !item.provider || !item.providerModelId || !item.remoteModelCatalogId)) incompleteConnectorInventory();
+          .map((item: ConnectorModelDescriptor): NimiRuntimeConnectorCatalogEntry => {
+            const targetSource = projectCloudModelTargetSource(item.targetSource);
+            const verificationState = projectVerificationState(item.verificationState);
+            const contextWindowTokens = parseOptionalContextWindowTokens(item.contextWindowTokens);
+            const defaultWireDialectByCapability: Record<string, string> = {};
+            for (const [capability, dialect] of Object.entries(item.defaultWireDialectByCapability ?? {})) {
+              const normalizedCap = normalizeText(capability);
+              const normalizedDialect = normalizeText(dialect);
+              if (normalizedCap && normalizedDialect) {
+                defaultWireDialectByCapability[normalizedCap] = normalizedDialect;
+              }
+            }
+            const selectableDialects: NimiRuntimeProviderCapabilityDialects[] = (item.selectableDialects ?? [])
+              .map((entry) => ({
+                capabilityContract: normalizeText(entry.capabilityContract),
+                wireDialects: (entry.wireDialects ?? []).map(normalizeText).filter(Boolean),
+              }))
+              .filter((entry) => Boolean(entry.capabilityContract));
+            return {
+              modelLabel: normalizeText(item.modelLabel) || normalizeText(item.providerModelId),
+              provider: normalizeLower(item.provider),
+              providerModelId: normalizeText(item.providerModelId),
+              capabilities: (item.capabilities ?? []).map(normalizeText).filter(Boolean),
+              ...(targetSource ? { targetSource } : {}),
+              ...(verificationState ? { verificationState } : {}),
+              defaultWireDialectByCapability,
+              selectableDialects,
+              ...(contextWindowTokens !== undefined ? { contextWindowTokens } : {}),
+              available: Boolean(item.available),
+            };
+          });
+        if (pageItems.some((item) => !item.provider || !item.providerModelId)) incompleteConnectorInventory();
         for (const item of pageItems) {
-          if (seenCatalogIds.has(item.remoteModelCatalogId)) {
+          const dedupeKey = `${item.provider}\u0000${item.providerModelId}`;
+          if (seenModelKeys.has(dedupeKey)) {
             continue;
           }
-          seenCatalogIds.add(item.remoteModelCatalogId);
+          seenModelKeys.add(dedupeKey);
           descriptors.push(item);
         }
         pageToken = normalizeText(response.nextPageToken);
@@ -633,36 +724,39 @@ export function createNimiRuntimeConnectorInventoryClient(
         seenTokens.add(pageToken);
       }
       if (pageToken) incompleteConnectorInventory();
-      if (cacheGeneration === connectorInventoryCacheGeneration) {
-        cachedConnectorModels.set(normalizedConnectorId, {
+      if (listOptions.mode === 'snapshot' && cacheGeneration === connectorInventoryCacheGeneration) {
+        cachedConnectorModels.set(cacheKey, {
           at: now(),
           value: cloneConnectorCatalog(descriptors),
         });
       }
       return descriptors;
     })();
-    if (!forceRefresh) {
-      pendingConnectorModels.set(normalizedConnectorId, pending);
+    if (!listOptions.bypassCache) {
+      pendingConnectorModels.set(cacheKey, pending);
     }
     try {
       return cloneConnectorCatalog(await pending);
     } finally {
-      if (!forceRefresh && pendingConnectorModels.get(normalizedConnectorId) === pending) {
-        pendingConnectorModels.delete(normalizedConnectorId);
+      if (!listOptions.bypassCache && pendingConnectorModels.get(cacheKey) === pending) {
+        pendingConnectorModels.delete(cacheKey);
       }
     }
   }
 
-  async function listConnectorModelDescriptors(connectorId: string, forceRefresh = false): Promise<NimiRuntimeConnectorModelInfo[]> {
-    const catalog = await listConnectorCatalog(connectorId, forceRefresh);
+  async function listConnectorModelDescriptors(
+    connectorId: string,
+    rawOptions?: boolean | NimiRuntimeConnectorModelListOptions,
+  ): Promise<NimiRuntimeConnectorModelInfo[]> {
+    const catalog = await listConnectorCatalog(connectorId, rawOptions);
     return cloneConnectorModelInfos(catalog.filter((entry) => entry.available));
   }
 
   async function listConnectorModels(
     connectorId: string,
-    forceRefresh = false,
+    rawOptions?: boolean | NimiRuntimeConnectorModelListOptions,
   ): Promise<string[]> {
-    const descriptors = await listConnectorModelDescriptors(connectorId, forceRefresh);
+    const descriptors = await listConnectorModelDescriptors(connectorId, rawOptions);
     return descriptors.map((item) => item.providerModelId);
   }
 

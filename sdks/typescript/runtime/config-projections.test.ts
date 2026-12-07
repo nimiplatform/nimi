@@ -66,10 +66,8 @@ test('Runtime local config projection normalizes nodes without ranking', () => {
     capability: 'chat',
     serviceId: 'tester-runtime-local',
     provider: 'Runtime-Local',
-    adapter: 'media_native_adapter',
     available: true,
   });
   assert.equal(node.provider, 'runtime-local');
-  assert.equal(node.adapter, 'media_native_adapter');
   assert.equal(node.available, true);
 });

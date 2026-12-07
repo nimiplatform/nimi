@@ -58,8 +58,8 @@ function localInput(request: NimiGenerateTextRequest, configuration?: NimiLocalA
           return { type: 'image-url', url: part.data };
         }
         if (part?.type === 'artifact-ref') {
-          assertExactKeys(part, ['type', 'artifactId', 'localArtifactId', 'mediaType', 'displayName'], 'Local App media artifact');
-          if (part.localArtifactId !== undefined || typeof part.artifactId !== 'string' || !part.artifactId || !isLocalAppTextMediaMime(part.mediaType)
+          assertExactKeys(part, ['type', 'artifactId', 'mediaType', 'displayName'], 'Local App media artifact');
+          if (typeof part.artifactId !== 'string' || !part.artifactId || !isLocalAppTextMediaMime(part.mediaType)
             || (part.displayName !== undefined && typeof part.displayName !== 'string')) return invalid('media artifact reference; use the App artifact upload result');
           return { type: 'artifact-ref', artifactId: part.artifactId, mediaType: part.mediaType, ...(part.displayName === undefined ? {} : { displayName: part.displayName }) };
         }
@@ -212,7 +212,8 @@ export function createNimiLocalAppTextModel(
             traceId: event.traceId,
             source: 'runtime',
             interruption: event.interruption,
-            retryable: !outcomeUncertain && event.interruption?.resubmitDisposition === 'caller-may-resubmit',
+            ...(event.diagnostic ? { diagnostic: event.diagnostic } : {}),
+            retryable: !outcomeUncertain && (event.interruption?.resubmitDisposition === 'caller-may-resubmit' || Boolean(event.diagnostic?.retryable)),
           });
         }
       }

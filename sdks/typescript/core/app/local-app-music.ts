@@ -2,7 +2,12 @@ import {
   asRecord, assertExactKeys, assertExactProjectionKeys, localAppError, localAppProjectionError,
 } from './local-app-runtime-platform-validation.js';
 import {
+  ImageControlType,
+  MediaInputRole,
+  MediaKind,
   MusicGenerationTermination, MusicScoreConditioning, MusicScoreFormat, MusicScoreOrigin,
+  WorldImageProjection,
+  type MediaInputItem,
   type MusicGeneration, type MusicGenerateScenarioSpec,
 } from '../../core-generated/runtime-typed-client.js';
 
@@ -108,31 +113,99 @@ export function validateNimiLocalAppMusicGeneration(value: unknown, artifactsVal
 }
 
 export function runtimeMusicGenerateSpec(spec: NimiLocalAppMusicGenerateSpec): MusicGenerateScenarioSpec {
+  const inputs: MediaInputItem[] = [];
+  if (spec.score) {
+    inputs.push({
+      role: MediaInputRole.SCORE,
+      mediaKind: MediaKind.SCORE,
+      ref: { source: { oneofKind: 'artifactId', artifactId: spec.score.artifactId }, displayName: '' },
+      attributes: {
+        controlType: ImageControlType.UNSPECIFIED,
+        transcriptText: '',
+        worldProjection: WorldImageProjection.UNSPECIFIED,
+        scoreFormat: spec.score.format === 'abc' ? MusicScoreFormat.ABC : MusicScoreFormat.MIDI,
+      },
+    });
+  }
+  if (spec.audioReference) {
+    inputs.push({
+      role: MediaInputRole.REFERENCE,
+      mediaKind: MediaKind.AUDIO,
+      ref: { source: { oneofKind: 'artifactId', artifactId: spec.audioReference.artifactId }, displayName: '' },
+      ...(spec.audioReference.range
+        ? {
+            attributes: {
+              controlType: ImageControlType.UNSPECIFIED,
+              transcriptText: '',
+              worldProjection: WorldImageProjection.UNSPECIFIED,
+              scoreFormat: MusicScoreFormat.UNSPECIFIED,
+              audioRange: {
+                startFrame: String(spec.audioReference.range.startFrame),
+                endFrame: String(spec.audioReference.range.endFrame),
+              },
+            },
+          }
+        : {}),
+    });
+  }
+  if (spec.videoReference) {
+    inputs.push({
+      role: MediaInputRole.REFERENCE,
+      mediaKind: MediaKind.VIDEO,
+      ref: { source: { oneofKind: 'artifactId', artifactId: spec.videoReference.artifactId }, displayName: '' },
+    });
+  }
   return {
     prompt: spec.prompt, lyrics: spec.lyrics, durationSeconds: spec.durationSeconds ?? 0,
     instrumental: spec.instrumental ?? false, seed: spec.seed, negativePrompt: '', style: '', title: '',
     returnGeneratedScore: spec.returnGeneratedScore ?? false,
-    score: spec.score ? { artifactId: spec.score.artifactId, format: spec.score.format === 'abc' ? MusicScoreFormat.ABC : MusicScoreFormat.MIDI } : undefined,
     scoreConditioning: spec.scoreConditioning === 'melody-only' ? MusicScoreConditioning.MELODY_ONLY : spec.scoreConditioning === 'melody-and-harmony' ? MusicScoreConditioning.MELODY_AND_HARMONY : MusicScoreConditioning.UNSPECIFIED,
-    audioReference: spec.audioReference ? { artifactId: spec.audioReference.artifactId, range: spec.audioReference.range ? { startFrame: String(spec.audioReference.range.startFrame), endFrame: String(spec.audioReference.range.endFrame) } : undefined } : undefined,
-    videoReference: spec.videoReference ? { artifactId: spec.videoReference.artifactId } : undefined,
+    inputs,
   };
 }
 
 export function localMusicGenerateSpec(spec: MusicGenerateScenarioSpec): NimiLocalAppMusicGenerateSpec {
   if (spec.negativePrompt || spec.style || spec.title) inputError();
-  const format = spec.score?.format === MusicScoreFormat.ABC ? 'abc' : spec.score?.format === MusicScoreFormat.MIDI ? 'midi' : undefined;
+  let score: NimiLocalAppMusicGenerateSpec['score'];
+  let audioReference: NimiLocalAppMusicGenerateSpec['audioReference'];
+  let videoReference: NimiLocalAppMusicGenerateSpec['videoReference'];
+  for (const item of spec.inputs) {
+    if (item.ref?.source.oneofKind !== 'artifactId') return inputError();
+    const artifactId = item.ref.source.artifactId;
+    if (item.role === MediaInputRole.SCORE) {
+      if (score) return inputError();
+      const format = item.attributes?.scoreFormat === MusicScoreFormat.ABC
+        ? 'abc'
+        : item.attributes?.scoreFormat === MusicScoreFormat.MIDI
+          ? 'midi'
+          : undefined;
+      if (!format) return inputError();
+      score = { artifactId, format };
+    } else if (item.role === MediaInputRole.REFERENCE && item.mediaKind === MediaKind.AUDIO) {
+      if (audioReference) return inputError();
+      audioReference = {
+        artifactId,
+        ...(item.attributes?.audioRange
+          ? { range: { startFrame: Number(item.attributes.audioRange.startFrame), endFrame: Number(item.attributes.audioRange.endFrame) } }
+          : {}),
+      };
+    } else if (item.role === MediaInputRole.REFERENCE && item.mediaKind === MediaKind.VIDEO) {
+      if (videoReference) return inputError();
+      videoReference = { artifactId };
+    } else {
+      return inputError();
+    }
+  }
   const conditioning = spec.scoreConditioning === MusicScoreConditioning.MELODY_ONLY ? 'melody-only' : spec.scoreConditioning === MusicScoreConditioning.MELODY_AND_HARMONY ? 'melody-and-harmony' : undefined;
-  if ((spec.score && !format) || (!conditioning && spec.scoreConditioning !== MusicScoreConditioning.UNSPECIFIED)) inputError();
+  if (!conditioning && spec.scoreConditioning !== MusicScoreConditioning.UNSPECIFIED) inputError();
   return validateNimiLocalAppMusicGenerateSpec({
     type: 'music-generate', prompt: spec.prompt, lyrics: spec.lyrics,
     ...(spec.durationSeconds ? { durationSeconds: spec.durationSeconds } : {}), instrumental: spec.instrumental,
     ...(spec.seed !== undefined ? { seed: spec.seed } : {}), returnGeneratedScore: spec.returnGeneratedScore,
-    ...(spec.score ? { score: { artifactId: spec.score.artifactId, format } } : {}),
+    ...(score ? { score } : {}),
     ...(conditioning ? { scoreConditioning: conditioning } : {}),
-    ...(spec.audioReference ? { audioReference: { artifactId: spec.audioReference.artifactId,
-      ...(spec.audioReference.range ? { range: { startFrame: Number(spec.audioReference.range.startFrame), endFrame: Number(spec.audioReference.range.endFrame) } } : {}) } } : {}),
-    ...(spec.videoReference ? { videoReference: { artifactId: spec.videoReference.artifactId } } : {}),
+    ...(audioReference ? { audioReference } : {}),
+    ...(videoReference ? { videoReference } : {}),
   });
 }
 

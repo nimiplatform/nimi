@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { localMusicTranscribeSpec, runtimeMusicTranscribeSpec, localMusicTranscription, runtimeMusicTranscription,
   validateNimiLocalAppMusicTranscribeSpec, validateNimiLocalAppMusicTranscription } from './local-app-music-transcription.js';
-import { projectMusicInputCapabilities } from '../ai/music-input.js';
+import { projectPlainCapabilityProfile } from '../ai/capability-profile.js';
 
 test('music transcription preserves owned source ranges and requested symbolic output sets', () => {
   const spec = validateNimiLocalAppMusicTranscribeSpec({ type: 'music-transcribe', sourceAudio: { artifactId: 'source-1', range: { startFrame: 960000, endFrame: 10158504 } },
@@ -22,8 +22,28 @@ test('note-events survives public request/result and profile projection without 
     origin: 'transcribed-estimate', sourceArtifactId: 'source-1', sourceInfo: { sampleRateHz: 32000, channels: 1, frameCount: 256000, durationMs: 8000 },
     inputRange: spec.sourceAudio.range, completeness: 'unknown' }, artifacts);
   assert.deepEqual(localMusicTranscription(runtimeMusicTranscription(result)!), result);
-  const projected = projectMusicInputCapabilities({ transcription: [{ formats: ['midi', 'timeline'], parts: ['note-events'], maxDurationSeconds: 600, maxSourceBytes: 536870912, supportsRange: true }], generation: [] });
-  assert.deepEqual(projected?.transcription?.[0]?.parts, ['note-events']);
+  const projected = projectPlainCapabilityProfile({
+    wireDialect: 'local.music.transcribe',
+    inputRoles: [{ role: 'source', mediaKind: 'audio', minItems: 1, maxItems: 1, carrierMode: 'artifact_only', acceptedMimeTypes: ['audio/wav'], maxItemBytes: 536870912 }],
+    silentIgnoreFields: [],
+    detail: {
+      oneofKind: 'music',
+      music: {
+        lyricsMode: 'unsupported',
+        supportsSeed: false,
+        supportsInstrumental: false,
+        supportsGeneratedScore: false,
+        scoreMode: 'unsupported',
+        scoreFormats: [],
+        scoreConditioning: [],
+        transcriptionParts: ['note-events'],
+        transcriptionOutputFormats: ['midi', 'timeline'],
+        supportsRange: true,
+        supportedOutputFormats: [],
+      },
+    },
+  });
+  assert.deepEqual(projected.detail?.oneofKind === 'music' ? projected.detail.music.transcriptionParts : [], ['note-events']);
 });
 test('transcribed estimates retain source facts and reject missing or unrelated artifacts', () => {
   const artifacts = [{ artifactId: 'score-1', mimeType: 'text/vnd.abc', sizeBytes: 2223 }, { artifactId: 'timeline-1', mimeType: 'application/vnd.nimi.music-timeline+json', sizeBytes: 56791 }];
@@ -36,10 +56,34 @@ test('transcribed estimates retain source facts and reject missing or unrelated 
   assert.throws(() => validateNimiLocalAppMusicTranscription({ ...result, inputRange: { startFrame: 0, endFrame: 9198505 } }, artifacts));
   assert.throws(() => validateNimiLocalAppMusicTranscription({ ...result, confidence: 0.9 }, artifacts));
 });
-test('transcription profiles do not fabricate a generation profile or implicit format conversion', () => {
-  const profile = { formats: ['abc', 'timeline'], parts: ['lead-sheet'], maxDurationSeconds: 600, maxSourceBytes: 536870912, supportsRange: true };
-  const result = projectMusicInputCapabilities({ generation: [], transcription: [profile] });
-  assert.equal(result.generation.length, 0); assert.deepEqual(result.transcription?.[0]?.formats, ['abc', 'timeline']);
-  assert.throws(() => projectMusicInputCapabilities({ generation: [], transcription: [] }));
-  assert.throws(() => projectMusicInputCapabilities({ generation: [], transcription: [{ ...profile, maxSourceBytes: 536870913 }] }));
+test('transcription CapabilityProfile retains canonical input roles and rejects invalid shapes', () => {
+  const projected = projectPlainCapabilityProfile({
+    wireDialect: 'local.music.transcribe',
+    inputRoles: [{ role: 'source', mediaKind: 'audio', minItems: 1, maxItems: 1, carrierMode: 'artifact_only', acceptedMimeTypes: ['audio/wav'], maxItemBytes: 536870912 }],
+    silentIgnoreFields: [],
+    detail: {
+      oneofKind: 'music',
+      music: {
+        lyricsMode: 'unsupported',
+        supportsSeed: false,
+        supportsInstrumental: false,
+        supportsGeneratedScore: false,
+        scoreMode: 'unsupported',
+        scoreFormats: [],
+        scoreConditioning: [],
+        transcriptionParts: ['lead-sheet'],
+        transcriptionOutputFormats: ['abc', 'timeline'],
+        supportsRange: true,
+        supportedOutputFormats: [],
+      },
+    },
+  });
+  assert.equal(projected?.inputRoles.length, 1);
+  assert.equal(projected?.inputRoles[0]?.role, 'source');
+  assert.equal(projected?.inputRoles[0]?.mediaKind, 'audio');
+  assert.throws(() => projectPlainCapabilityProfile({
+    wireDialect: 'local.music.transcribe',
+    inputRoles: [{ role: 'invalid_role', mediaKind: 'audio', minItems: 1, maxItems: 1, carrierMode: 'artifact_only', acceptedMimeTypes: [] }],
+    silentIgnoreFields: [],
+  }));
 });

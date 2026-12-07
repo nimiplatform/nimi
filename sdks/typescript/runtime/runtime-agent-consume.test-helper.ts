@@ -29,7 +29,6 @@ import {
   toNimiRuntimeProtoStruct,
 } from './index';
 import {
-  AgentEventType,
   ConversationAnchorStatus,
   DelegatedApprovalDecision,
   DelegatedProviderKind,
@@ -37,7 +36,6 @@ import {
   DelegatedProviderTrustTier,
   DelegatedTransportKind,
   EffectClass,
-  HookAdmissionState,
   SensitivityClass,
 } from '../core-generated/runtime-typed-client';
 
@@ -49,7 +47,6 @@ export type {
 };
 
 export {
-  AgentEventType,
   ConversationAnchorStatus,
   DelegatedApprovalDecision,
   DelegatedProviderKind,
@@ -57,7 +54,6 @@ export {
   DelegatedProviderTrustTier,
   DelegatedTransportKind,
   EffectClass,
-  HookAdmissionState,
   NIMI_RUNTIME_AGENT_RESOLVED_MESSAGE_ACTION_SCHEMA_ID,
   SensitivityClass,
   buildNimiRuntimeAgentConsumeContext,

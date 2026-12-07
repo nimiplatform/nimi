@@ -1,5 +1,5 @@
-import type { NimiExecutionInterruption } from '../../types/errors';
-export type { NimiExecutionInterruption } from '../../types/errors';
+import type { NimiExecutionDiagnostic, NimiExecutionInterruption, NimiRejectionLayer } from '../../types/errors';
+export type { NimiExecutionDiagnostic, NimiExecutionInterruption, NimiRejectionLayer } from '../../types/errors';
 
 export type NimiJsonPrimitive = string | number | boolean | null;
 export type NimiJsonValue = NimiJsonPrimitive | readonly NimiJsonValue[] | { readonly [key: string]: NimiJsonValue };
@@ -34,8 +34,7 @@ export interface NimiFilePart {
 
 export interface NimiArtifactRefPart {
   readonly type: 'artifact-ref';
-  readonly artifactId?: string;
-  readonly localArtifactId?: string;
+  readonly artifactId: string;
   readonly mediaType: string;
   readonly displayName?: string;
 }
@@ -250,6 +249,7 @@ export type NimiRunEvent =
       readonly actionHint?: string;
       readonly routeDecision?: 'local' | 'cloud' | 'external' | 'unspecified';
       readonly interruption?: NimiExecutionInterruption;
+      readonly diagnostic?: NimiExecutionDiagnostic;
     };
 
 export interface NimiAiTraceStep {

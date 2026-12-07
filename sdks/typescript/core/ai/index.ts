@@ -184,11 +184,19 @@ export async function collectNimiTextStream(events: AsyncIterable<NimiRunEvent>)
           actionHint: NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT,
           source: 'sdk',
           retryable: false,
+          diagnostic: event.diagnostic,
           details: { route: 'local', outcomeStatus: 'unknown' },
           ...(event.cause !== undefined ? { cause: event.cause } : {}),
         });
       }
       const outcomeUncertain = event.interruption?.resubmitDisposition === 'outcome-uncertain';
+      const retryable = !outcomeUncertain && (
+        event.interruption?.resubmitDisposition === 'caller-may-resubmit'
+        || (
+          (event.interruption === undefined || event.interruption.resubmitDisposition === 'unspecified')
+          && event.diagnostic?.retryable === true
+        )
+      );
       throw createNimiError({
         message: outcomeUncertain ? ensureOutcomeUncertainMessage(event.message, route) : event.message,
         code: event.code,
@@ -197,8 +205,9 @@ export async function collectNimiTextStream(events: AsyncIterable<NimiRunEvent>)
           ? NIMI_OUTCOME_UNCERTAIN_ACTION_HINT
           : (event.actionHint || 'check_ai_stream_event'),
         source: 'sdk',
-        retryable: !outcomeUncertain && event.interruption?.resubmitDisposition === 'caller-may-resubmit',
+        retryable,
         interruption: event.interruption,
+        diagnostic: event.diagnostic,
         ...(event.interruption ? {
           details: {
             interruption: {
@@ -308,7 +317,11 @@ export async function collectNimiTextStream(events: AsyncIterable<NimiRunEvent>)
   };
 }
 
-export * from './config';
+export * from './capability-profile.js';
+export * from './capability-configuration.js';
+export * from './config-profile.js';
+export * from './profile-authoring.js';
+export * from './text-generation-params.js';
 export { projectStructuredOutputCapabilities, type NimiStructuredOutputCapabilities } from './capability-configuration.js';
 export {validateAIConfigEdit, validateAIConfigRecord, type NimiAIConfigQuery, type NimiAIConfigRecord, type NimiAIConfigRecordEdit} from './capability-configuration.js';
 export * from './embeddings';
@@ -316,7 +329,4 @@ export * from './runtime-model';
 export * from './text-runner';
 export * from './local-app-model';
 
-export { projectMusicInputCapabilities, type NimiMusicInputCapabilities, type NimiMusicGenerationInputProfile, type NimiMusicTranscriptionInputProfile, type NimiVoiceConvertInputProfile } from './music-input.js';
-
-export { projectSpeechInputCapabilities, type NimiSpeechInputCapabilities } from './speech-input.js';
 export { projectReasoningInputCapabilities } from './reasoning.js';

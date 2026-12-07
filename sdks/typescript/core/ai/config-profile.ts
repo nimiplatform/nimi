@@ -2,11 +2,16 @@ import type { JsonValue as ProtoJsonValue } from '@protobuf-ts/runtime';
 import { Struct as RuntimeStruct, type Struct } from '../../core-generated/runtime-protobuf/google/protobuf/struct';
 import {
   type AIConfigCapabilityIntent,
-  type CapabilityImplementationIdentity,
 } from '../../core-generated/runtime-protobuf/runtime/v1/capability_configuration';
 import type { NimiJsonObject, NimiJsonValue } from '../contracts/index.js';
 import { createNimiError } from '../../types/index.js';
 import type { NimiAppAIConfigClient, NimiPortableAppAIConfig } from './capability-configuration.js';
+import {
+  projectPlainCloudModelTarget,
+  toRuntimeCloudModelTarget,
+  type NimiCloudModelTarget,
+  type NimiCloudModelTargetInput,
+} from './capability-profile.js';
 
 export interface NimiPortableAIProfileImplementation {
   readonly implementationId: string;
@@ -41,6 +46,15 @@ export interface NimiPortableAIProfileLoadoutIntent {
   readonly options: NimiJsonObject;
 }
 
+/**
+ * Account-agnostic Cloud target admitted in portable AIProfile documents.
+ * Account-private `providerBindingId` (Azure deployment name / Bedrock ARN) is
+ * forbidden at both type level and runtime validation.
+ */
+export type NimiPortableCloudModelTarget = Omit<NimiCloudModelTarget, 'providerBindingId'>;
+
+export type NimiPortableCloudModelTargetInput = Omit<NimiCloudModelTargetInput, 'providerBindingId'>;
+
 export type NimiPortableAIProfileCapability =
   | {
     readonly route: 'local';
@@ -55,8 +69,8 @@ export type NimiPortableAIProfileCapability =
     readonly route: 'cloud';
     readonly requiredFeatures: readonly string[];
     readonly defaults?: NimiJsonObject;
-    readonly implementation: NimiPortableAIProfileImplementation;
-    readonly providerModelTarget: NimiJsonObject;
+    readonly target: NimiPortableCloudModelTarget;
+    readonly supportedFeatures?: readonly string[];
   };
 
 export interface NimiPortableAIProfile {
@@ -83,8 +97,7 @@ export interface NimiCloudAIConfigCapabilityInput {
   readonly connectorRef: string;
   readonly requiredFeatures?: readonly string[];
   readonly defaults?: NimiJsonObject;
-  readonly implementation: CapabilityImplementationIdentity;
-  readonly providerModelTarget: NimiJsonObject;
+  readonly target: NimiCloudModelTargetInput;
 }
 
 export interface NimiExternalAIConfigCapabilityInput {
@@ -151,7 +164,8 @@ export function parseNimiPortableAIProfile(
       'driverPortableConfig',
       'resourceOccurrences',
       'loadout',
-      'providerModelTarget',
+      'target',
+      'supportedFeatures',
     ], `AIProfile ${contract}`);
     const route = requireText(value.route, `AIProfile ${contract} route is required`);
     const requiredFeatures = parseRequiredFeatures(value.requiredFeatures, contract);
@@ -159,7 +173,7 @@ export function parseNimiPortableAIProfile(
       ? undefined
       : normalizeJsonObject(value.defaults, `AIProfile ${contract} defaults`);
     if (route === 'local') {
-      if (value.providerModelTarget !== undefined) {
+      if (value.target !== undefined || value.supportedFeatures !== undefined) {
         profileError(`AIProfile ${contract} Local intent cannot contain a Cloud recommendation`);
       }
       const implementation = value.implementation === undefined
@@ -193,21 +207,40 @@ export function parseNimiPortableAIProfile(
       continue;
     }
     if (route !== 'cloud') profileError(`AIProfile ${contract} route must be local or cloud`);
-    if (value.driverPortableConfig !== undefined || value.resourceOccurrences !== undefined || value.loadout !== undefined) {
+    if (
+      value.implementation !== undefined
+      || value.driverPortableConfig !== undefined
+      || value.resourceOccurrences !== undefined
+      || value.loadout !== undefined
+    ) {
       profileError(`AIProfile ${contract} Cloud recommendation cannot contain Local configuration intent`);
     }
-    const target = normalizeJsonObject(value.providerModelTarget, `AIProfile ${contract} providerModelTarget`);
-    assertExactCloudProviderModelTarget(target);
+    const projectedTarget = projectPlainCloudModelTarget(value.target, profileError);
+    if (projectedTarget.providerBindingId !== undefined) {
+      profileError(`AIProfile ${contract}.target.providerBindingId is forbidden in portable AIProfile`);
+    }
+    const target: NimiPortableCloudModelTarget = Object.freeze({
+      provider: projectedTarget.provider,
+      modelId: projectedTarget.modelId,
+      wireDialect: projectedTarget.wireDialect,
+      targetSource: projectedTarget.targetSource,
+    });
+    const supportedFeatures = value.supportedFeatures === undefined
+      ? undefined
+      : parseFeatureSet(value.supportedFeatures, `AIProfile ${contract} supportedFeatures`);
+    if (supportedFeatures) {
+      const supported = new Set(supportedFeatures);
+      const missing = requiredFeatures.find((feature) => !supported.has(feature));
+      if (missing) {
+        profileError(`AIProfile ${contract} Cloud recommendation does not support required feature ${missing}`);
+      }
+    }
     capabilities[contract] = Object.freeze({
       route: 'cloud',
       requiredFeatures,
       ...(defaults ? { defaults } : {}),
-      implementation: parsePortableImplementation(
-        value.implementation,
-        `AIProfile ${contract} implementation`,
-        requiredFeatures,
-      ),
-      providerModelTarget: target,
+      target,
+      ...(supportedFeatures ? { supportedFeatures } : {}),
     });
   }
   return Object.freeze({
@@ -252,8 +285,7 @@ export function createNimiCloudAIConfigCapabilityIntent(
 ): AIConfigCapabilityIntent {
   const capabilityContract = requireText(input.capabilityContract, 'Cloud CapabilityContract is required');
   const connectorRef = requireText(input.connectorRef, 'Cloud connectorRef is required');
-  const target = normalizeJsonObject(input.providerModelTarget, 'Cloud providerModelTarget');
-  assertExactCloudProviderModelTarget(target);
+  const target = toRuntimeCloudModelTarget(input.target, profileError);
   return {
     capabilityContract,
     requiredFeatures: [...parseRequiredFeatures(input.requiredFeatures, capabilityContract)],
@@ -262,23 +294,10 @@ export function createNimiCloudAIConfigCapabilityIntent(
       oneofKind: 'cloud',
       cloud: {
         connectorRef,
-        implementation: parseAIConfigImplementation(input.implementation, 'Cloud implementation'),
-        providerModelTarget: toRuntimeStruct(target),
+        target,
       },
     },
   };
-}
-
-function assertExactCloudProviderModelTarget(target: NimiJsonObject): void {
-  if (Object.hasOwn(target, 'model')) {
-    profileError('Cloud providerModelTarget.model is not supported');
-  }
-  for (const key of ['provider', 'providerModelId', 'remoteModelCatalogId'] as const) {
-    const value = target[key];
-    if (typeof value !== 'string' || value.length === 0 || /^\p{White_Space}|\p{White_Space}$/u.test(value)) {
-      profileError(`Cloud providerModelTarget.${key} is required`);
-    }
-  }
 }
 
 export function createNimiLocalAIConfigCapabilityIntent(input: {
@@ -367,16 +386,6 @@ function parsePortableImplementation(
     driverId: requireText(record.driverId, `${label}.driverId is required`),
     driverDialect: requireText(record.driverDialect, `${label}.driverDialect is required`),
     supportedFeatures,
-  });
-}
-
-function parseAIConfigImplementation(value: unknown, label: string): CapabilityImplementationIdentity {
-  const record = requireObject(value, `${label} is required`);
-  assertExactKeys(record, ['implementationId', 'driverId', 'driverDialect'], label);
-  return Object.freeze({
-    implementationId: requireText(record.implementationId, `${label}.implementationId is required`),
-    driverId: requireText(record.driverId, `${label}.driverId is required`),
-    driverDialect: requireText(record.driverDialect, `${label}.driverDialect is required`),
   });
 }
 
@@ -498,6 +507,19 @@ function normalizeJsonValue(value: unknown, label: string): NimiJsonValue {
   if (value && typeof value === 'object') return normalizeJsonObject(value, label);
   return profileError(`${label} is not portable JSON`);
 }
+
+/**
+ * Canonical normalized (lowercase, no `_`/`-`) keys that are forbidden in
+ * portable App AIConfig projections and carrier boundaries.
+ */
+export const FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS: ReadonlySet<string> = new Set([
+  'account', 'accountid', 'accesstoken', 'apipromptjson', 'authorization', 'baseurl',
+  'bearertoken', 'binding', 'bindingid', 'bootstrap', 'connectorgrant', 'connectorgrantid',
+  'credential', 'custody', 'custodymaterial', 'endpoint', 'grantid', 'launchlease',
+  'localappprincipalid', 'localapprecordid', 'processid', 'provenancerevision',
+  'providercredential', 'providermodeltarget', 'refreshtoken', 'remotemodelcatalogid',
+  'runtimebootepoch', 'sessionid', 'sessionproof', 'targetrevision', 'token', 'trustclass',
+]);
 
 const FORBIDDEN_PORTABLE_KEYS = new Set([
   'connectorgrantid', 'connectorgrant', 'grant', 'grantid', 'connectorid', 'connector',

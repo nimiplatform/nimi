@@ -408,8 +408,6 @@ export type {
   NimiLocalAppScenarioTimestamp,
   NimiLocalAppSubscription,
   NimiLocalAppTextTurnEvent,
-  NimiLocalAppVideoContent,
-  NimiLocalAppVideoContentRole,
   NimiLocalAppVoiceAsset,
   NimiAppRuntimeStorageDocument,
   NimiAppRuntimeStorageRemoveResult,
@@ -567,9 +565,6 @@ export { validateNimiLocalAppMusicTranscribeSpec, validateNimiLocalAppMusicTrans
 export type { NimiLocalAppMusicTranscribeSpec, NimiLocalAppMusicTranscription, NimiMusicTranscriptionFormat, NimiMusicTranscriptionPart } from './local-app-music-transcription.js';
 export { validateNimiLocalAppVoiceConvertSpec, validateNimiLocalAppVoiceConversion } from './local-app-voice-convert.js';
 export type { NimiLocalAppVoiceConvertSpec, NimiLocalAppVoiceConversion, NimiLocalAppVoiceConvertTargetVoice, NimiLocalAppVoiceConvertSource, NimiVoiceConvertSourceKind, NimiVoiceConvertTargetKind, NimiVoiceConversionLengthRelation } from './local-app-voice-convert.js';
-
-export { projectMusicInputCapabilities, type NimiMusicInputCapabilities, type NimiMusicGenerationInputProfile, type NimiMusicTranscriptionInputProfile, type NimiVoiceConvertInputProfile } from '../ai/music-input.js';
-
 
 export * from './local-app-runtime-platform-agent-work.js';
 export * from './local-app-runtime-platform-direct-agent-work.js';

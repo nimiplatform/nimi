@@ -264,9 +264,8 @@ function toRuntimeContentParts(content: readonly NimiMessagePart[]): ChatContent
     }
     if (part.type === 'artifact-ref') {
       const artifactId = normalizeText(part.artifactId);
-      const localArtifactId = normalizeText(part.localArtifactId);
-      if ((!artifactId && !localArtifactId) || (artifactId && localArtifactId)) {
-        runtimeInputInvalid('Runtime artifact ref requires exactly one artifactId or localArtifactId');
+      if (!artifactId) {
+        runtimeInputInvalid('Runtime artifact ref requires artifactId');
       }
       parts.push({
         type: ChatContentPartType.ARTIFACT_REF,
@@ -274,7 +273,6 @@ function toRuntimeContentParts(content: readonly NimiMessagePart[]): ChatContent
           oneofKind: 'artifactRef',
           artifactRef: {
             artifactId,
-            localArtifactId,
             mimeType: normalizeText(part.mediaType),
             displayName: normalizeText(part.displayName),
           },

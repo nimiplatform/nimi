@@ -11,6 +11,7 @@ import type { CoreTransport } from '../core-client';
 import { getRuntimeWireCodec } from '../core-generated/runtime-wire-codecs';
 import { asNimiError, ReasonCode } from '../types';
 import type {
+  CoreClientStreamRequest,
   CoreMetadata,
   CoreResponseMetadata,
   CoreStreamRequest,
@@ -58,9 +59,20 @@ export interface RuntimeNodeGrpcBridgeRequest {
   readonly responseMetadataObserver?: (metadata: CoreResponseMetadata) => void;
 }
 
+export interface RuntimeNodeGrpcBridgeClientStreamRequest {
+  readonly endpoint: string;
+  readonly methodId: string;
+  readonly body: AsyncIterable<Uint8Array>;
+  readonly metadata?: CoreMetadata;
+  readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
+  readonly responseMetadataObserver?: (metadata: CoreResponseMetadata) => void;
+}
+
 export interface RuntimeNodeGrpcBridge {
   unary(request: RuntimeNodeGrpcBridgeRequest): Promise<Uint8Array>;
   serverStream(request: RuntimeNodeGrpcBridgeRequest): AsyncIterable<Uint8Array>;
+  clientStream?(request: RuntimeNodeGrpcBridgeClientStreamRequest): Promise<Uint8Array>;
 }
 
 let grpcModulePromise: Promise<GrpcModule> | undefined;
@@ -439,6 +451,270 @@ export function createRuntimeNodeGrpcTransport(
     );
   };
 
+  const invokeClientStreamBytes = async (
+    request: RuntimeNodeGrpcBridgeClientStreamRequest,
+    onSubmitted?: () => void,
+  ): Promise<Uint8Array> => {
+    validateRuntimeMetadataSecurity(request.metadata);
+    if (request.signal?.aborted) {
+      throw toTransportError(
+        'OPERATION_ABORTED',
+        `${request.methodId} was aborted`,
+        { methodId: request.methodId },
+        {
+          actionHint: 'retry_if_still_needed',
+          retryable: false,
+        },
+      );
+    }
+    if (options.bridge) {
+      if (!options.bridge.clientStream) {
+        throw toTransportError(
+          'SDK_RUNTIME_METHOD_UNAVAILABLE',
+          `${request.methodId} requires bridge.clientStream`,
+          { methodId: request.methodId },
+        );
+      }
+      onSubmitted?.();
+      return options.bridge.clientStream(request);
+    }
+    const runtime = await ensureRuntime();
+    const callOptions = toCallOptions(request.timeoutMs);
+    if (request.signal?.aborted) {
+      throw toTransportError(
+        'OPERATION_ABORTED',
+        `${request.methodId} was aborted`,
+        { methodId: request.methodId },
+        {
+          actionHint: 'retry_if_still_needed',
+          retryable: false,
+        },
+      );
+    }
+    return new Promise<Uint8Array>((resolve, reject) => {
+      let responseBytes: Uint8Array | undefined;
+      let statusSeen = false;
+      let settled = false;
+      let abortHandler: (() => void) | undefined;
+      let iterator: AsyncIterator<Uint8Array> | undefined;
+      let iteratorClosed = false;
+      let streamError: unknown;
+      const stopController = new AbortController();
+
+      const closeIterator = () => {
+        if (iteratorClosed || !iterator) return;
+        iteratorClosed = true;
+        if (typeof iterator.return === 'function') {
+          try {
+            void Promise.resolve(iterator.return()).catch(() => undefined);
+          } catch {
+            // Best-effort producer cleanup on stream termination.
+          }
+        }
+      };
+
+      const stopPumping = () => {
+        if (!stopController.signal.aborted) {
+          stopController.abort();
+        }
+        closeIterator();
+      };
+
+      const cleanup = () => {
+        if (abortHandler) request.signal?.removeEventListener('abort', abortHandler);
+        stopPumping();
+      };
+
+      const rejectOnce = (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(error);
+      };
+
+      const resolveAfterStatus = () => {
+        if (settled || !statusSeen) return;
+        if (!responseBytes) {
+          rejectOnce(toTransportError(
+            'SDK_RUNTIME_NODE_GRPC_EMPTY_RESPONSE',
+            `${request.methodId} returned empty response payload`,
+            { methodId: request.methodId },
+          ));
+          return;
+        }
+        settled = true;
+        cleanup();
+        resolve(responseBytes);
+      };
+
+      onSubmitted?.();
+      const call = runtime.client.makeClientStreamRequest<Uint8Array, Uint8Array>(
+        request.methodId,
+        (value) => Buffer.from(value),
+        (value) => Uint8Array.from(value),
+        toGrpcMetadata(runtime.grpc, request.metadata),
+        callOptions,
+        (error: ServiceError | null, response?: Uint8Array) => {
+          if (error) {
+            rejectOnce(normalizeServiceError(runtime.grpc, error));
+            return;
+          }
+          responseBytes = response;
+          resolveAfterStatus();
+        },
+      );
+
+      call.on('error', (error: unknown) => {
+        stopPumping();
+        if (settled) return;
+        if (isGrpcServiceError(error)) {
+          rejectOnce(normalizeServiceError(runtime.grpc, error));
+          return;
+        }
+        streamError ??= error;
+        call.cancel();
+      });
+
+      call.on('close', () => {
+        stopPumping();
+        if (!settled && streamError !== undefined) {
+          queueMicrotask(() => {
+            if (!settled) {
+              rejectOnce(streamError);
+            }
+          });
+        }
+      });
+
+      call.on('metadata', (metadata: GrpcMetadataLike) => {
+        if (settled) return;
+        try {
+          emitResponseMetadata(request.responseMetadataObserver, collectResponseMetadata(metadata));
+        } catch (error) {
+          rejectOnce(error);
+          call.cancel();
+        }
+      });
+      call.on('status', (status: GrpcStatusLike) => {
+        if (settled) return;
+        try {
+          emitResponseMetadata(request.responseMetadataObserver, collectStatusResponseMetadata(status));
+        } catch (error) {
+          rejectOnce(error);
+          call.cancel();
+          return;
+        }
+        statusSeen = true;
+        resolveAfterStatus();
+      });
+
+      if (request.signal) {
+        abortHandler = () => {
+          rejectOnce(toTransportError(
+            'OPERATION_ABORTED',
+            `${request.methodId} was aborted`,
+            { methodId: request.methodId },
+            {
+              actionHint: 'retry_if_still_needed',
+              retryable: false,
+            },
+          ));
+          call.cancel();
+        };
+        if (!settled) request.signal.addEventListener('abort', abortHandler, { once: true });
+      }
+
+      const nextChunk = (source: AsyncIterator<Uint8Array>): Promise<IteratorResult<Uint8Array> | null> => {
+        if (stopController.signal.aborted || settled) {
+          return Promise.resolve(null);
+        }
+        return new Promise<IteratorResult<Uint8Array> | null>((resolveNext, rejectNext) => {
+          const onStop = () => {
+            stopController.signal.removeEventListener('abort', onStop);
+            resolveNext(null);
+          };
+          stopController.signal.addEventListener('abort', onStop, { once: true });
+          void Promise.resolve().then(() => source.next()).then(
+            (result) => {
+              stopController.signal.removeEventListener('abort', onStop);
+              if (stopController.signal.aborted || settled) {
+                resolveNext(null);
+                return;
+              }
+              resolveNext(result);
+            },
+            (error) => {
+              stopController.signal.removeEventListener('abort', onStop);
+              if (stopController.signal.aborted || settled) {
+                resolveNext(null);
+                return;
+              }
+              rejectNext(error);
+            },
+          );
+        });
+      };
+
+      const waitForDrain = (): Promise<boolean> => {
+        if (stopController.signal.aborted || settled) {
+          return Promise.resolve(false);
+        }
+        return new Promise<boolean>((resolveDrain) => {
+          const onDone = (canContinue: boolean) => {
+            call.off('drain', onDrain);
+            call.off('close', onStop);
+            call.off('error', onStop);
+            stopController.signal.removeEventListener('abort', onStop);
+            resolveDrain(canContinue);
+          };
+          const onDrain = () => onDone(!stopController.signal.aborted && !settled);
+          const onStop = () => onDone(false);
+          call.once('drain', onDrain);
+          call.once('close', onStop);
+          call.once('error', onStop);
+          stopController.signal.addEventListener('abort', onStop, { once: true });
+        });
+      };
+
+      void (async () => {
+        try {
+          iterator = request.body[Symbol.asyncIterator]();
+          if (stopController.signal.aborted || settled) {
+            closeIterator();
+            return;
+          }
+          for (;;) {
+            const step = await nextChunk(iterator);
+            if (!step || stopController.signal.aborted || settled) {
+              closeIterator();
+              return;
+            }
+            if (step.done) {
+              iteratorClosed = true;
+              break;
+            }
+            if (!call.write(step.value)) {
+              const drained = await waitForDrain();
+              if (!drained) {
+                closeIterator();
+                return;
+              }
+            }
+          }
+          if (!stopController.signal.aborted && !settled) {
+            call.end();
+          }
+        } catch (error) {
+          closeIterator();
+          if (!settled) {
+            rejectOnce(error);
+            call.cancel();
+          }
+        }
+      })();
+    });
+  };
+
   return {
     async unary<Response = unknown, Body = unknown>(request: CoreUnaryRequest<Body>): Promise<Response> {
       let submitted = false;
@@ -531,6 +807,76 @@ export function createRuntimeNodeGrpcTransport(
               source: 'runtime',
             })
       ));
+    },
+
+    async clientStream<Response = unknown, Body = unknown>(
+      request: CoreClientStreamRequest<Body>,
+    ): Promise<Response> {
+      try {
+        const codec = getRuntimeWireCodec(request.methodId);
+        assertMethodKind(request.methodId, codec.kind, 'client_stream');
+        const encodedBody: AsyncIterable<Uint8Array> = {
+          [Symbol.asyncIterator](): AsyncIterator<Uint8Array> {
+            const sourceIterator = request.body[Symbol.asyncIterator]();
+            let closed = false;
+            const closeSource = (): Promise<IteratorResult<Uint8Array>> => {
+              if (closed) {
+                return Promise.resolve({ done: true, value: undefined });
+              }
+              closed = true;
+              if (typeof sourceIterator.return !== 'function') {
+                return Promise.resolve({ done: true, value: undefined });
+              }
+              return Promise.resolve(sourceIterator.return()).then(() => ({ done: true, value: undefined }));
+            };
+            return {
+              async next(): Promise<IteratorResult<Uint8Array>> {
+                if (closed) {
+                  return { done: true, value: undefined };
+                }
+                const result = await sourceIterator.next();
+                if (closed || result.done) {
+                  closed = true;
+                  return { done: true, value: undefined };
+                }
+                return { done: false, value: codec.encodeRequest(result.value) };
+              },
+              return(): Promise<IteratorResult<Uint8Array>> {
+                return closeSource();
+              },
+              throw(error?: unknown): Promise<IteratorResult<Uint8Array>> {
+                if (closed) {
+                  return Promise.resolve({ done: true, value: undefined });
+                }
+                closed = true;
+                if (typeof sourceIterator.throw === 'function') {
+                  return Promise.resolve(sourceIterator.throw(error)).then(() => ({ done: true, value: undefined }));
+                }
+                if (typeof sourceIterator.return === 'function') {
+                  return Promise.resolve(sourceIterator.return()).then(() => ({ done: true, value: undefined }));
+                }
+                return Promise.resolve({ done: true, value: undefined });
+              },
+            };
+          },
+        };
+        const response = await invokeClientStreamBytes({
+          endpoint,
+          methodId: request.methodId,
+          body: encodedBody,
+          metadata: request.metadata,
+          timeoutMs: request.timeoutMs,
+          signal: request.signal,
+          responseMetadataObserver: request.responseMetadataObserver,
+        });
+        return codec.decodeResponse(response) as Response;
+      } catch (error) {
+        throw asNimiError(error, {
+          reasonCode: ReasonCode.SDK_RUNTIME_NODE_GRPC_STREAM_OPEN_FAILED,
+          actionHint: 'check_runtime_endpoint_and_network',
+          source: 'runtime',
+        });
+      }
     },
   };
 }
@@ -792,4 +1138,10 @@ function nodeGrpcReadableStream(
       };
     },
   };
+}
+
+function isGrpcServiceError(error: unknown): error is ServiceError {
+  return Boolean(error)
+    && typeof error === 'object'
+    && typeof (error as { code?: unknown }).code === 'number';
 }

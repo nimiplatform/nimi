@@ -10,7 +10,9 @@ export {
   createOfflineNimiError,
   extractNimiErrorFields,
   isNimiError,
-  isNimiErrorLike,
+  parseNimiRejectionLayer,
+  readNimiExecutionDiagnostic,
+  validateNimiExecutionDiagnostic,
 } from './types';
 export type {
   CoreErrorShape,
@@ -25,6 +27,9 @@ export type {
   NimiError,
   NimiErrorFields,
   NimiErrorSource,
+  NimiExecutionDiagnostic,
+  NimiExecutionInterruption,
+  NimiRejectionLayer,
 } from './types';
 export * from './core/contracts';
 export * from './core/ai';

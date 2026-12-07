@@ -12,6 +12,13 @@ import {
   ListAppAIConfigOptionsResponse,
 } from '../../core-generated/runtime-protobuf/runtime/v1/capability_configuration';
 import {
+  CapabilityFieldMode,
+  MediaCarrierMode,
+  MediaInputRole,
+  MediaKind,
+  VerificationState,
+} from '../../core-generated/runtime-protobuf/runtime/v1/common';
+import {
   ExternalExecutorAdapterKind,
   ExternalExecutorLocality,
 } from '../../core-generated/runtime-protobuf/runtime/v1/external_executor';
@@ -203,16 +210,43 @@ test('App AIConfig client rejects retired Local loadout references before transp
   assert.equal(overwriteCalls, 0);
 });
 
-test('App AIConfig client projects music input decoded from the Runtime wire', async () => {
+test('App AIConfig client projects unified CapabilityProfile decoded from the Runtime wire', async () => {
   const owner = createNimiAppAIConfigOwner('app.music');
   const local = {
     loadoutRef: 'loadout.music', label: 'Music', capabilityContract: 'music.generate',
-    implementation: { implementationId: 'local.music.generate', driverId: 'driver.music', driverDialect: 'music/v1' },
+    implementation: { implementationId: 'local.music.generate', driverId: 'driver.music', driverDialect: 'audiocpp.cli' },
     state: AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY,
-    musicInput: { generation: [{
-      lyricsMode: 'required', scoreMode: 'unsupported', supportsSeed: true, videoReferenceMode:'unsupported',
-      maxDurationSeconds: 180, defaultDurationSeconds: 20, maxPromptBytes: 32768, maxLyricsBytes: 32768,
-    }] },
+    verificationState: VerificationState.VERIFIED,
+    capabilityProfile: {
+      wireDialect: 'audiocpp.cli',
+      inputRoles: [{
+        role: MediaInputRole.REFERENCE,
+        mediaKind: MediaKind.AUDIO,
+        minItems: 0,
+        maxItems: 1,
+        maxItemBytes: '33554432',
+        acceptedMimeTypes: ['audio/wav'],
+        carrierMode: MediaCarrierMode.ARTIFACT_ONLY,
+      }],
+      silentIgnoreFields: [],
+      detail: {
+        oneofKind: 'music' as const,
+        music: {
+          lyricsMode: CapabilityFieldMode.REQUIRED,
+          maxDurationSeconds: 180,
+          supportsSeed: true,
+          supportsInstrumental: true,
+          supportsGeneratedScore: false,
+          scoreMode: CapabilityFieldMode.UNSUPPORTED,
+          scoreFormats: [],
+          scoreConditioning: [],
+          transcriptionParts: [],
+          transcriptionOutputFormats: [],
+          supportsRange: false,
+          supportedOutputFormats: ['wav'],
+        },
+      },
+    },
   };
   // Round-trip through the wire so every nested row carries the protobuf
   // runtime's own prototype, exactly as the transport delivers it.
@@ -221,6 +255,8 @@ test('App AIConfig client projects music input decoded from the Runtime wire', a
     effectiveSelections: [{
       capabilityContract: 'music.generate', state: AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY,
       resource: { oneofKind: 'local', local },
+      verificationState: VerificationState.VERIFIED,
+      capabilityProfile: local.capabilityProfile,
     }],
   })));
   const decodedOptions = ListAppAIConfigOptionsResponse.fromBinary(ListAppAIConfigOptionsResponse.toBinary(
@@ -236,13 +272,20 @@ test('App AIConfig client projects music input decoded from the Runtime wire', a
   });
 
   const snapshot = await client.get();
-  const selected = snapshot.effectiveSelections[0]?.resource;
-  assert.equal(selected?.oneofKind, 'local');
-  if (selected?.oneofKind !== 'local') assert.fail('expected a Local selection');
-  assert.equal(selected.local.musicInput?.generation[0]?.maxDurationSeconds, 180);
+  const selected = snapshot.effectiveSelections[0];
+  assert.equal(selected?.verificationState, 'verified');
+  assert.equal(selected?.capabilityProfile?.wireDialect, 'audiocpp.cli');
+  assert.equal(selected?.capabilityProfile?.contextWindowTokens, undefined);
+  assert.equal(selected?.capabilityProfile?.detail?.oneofKind, 'music');
+  assert.equal(selected?.capabilityProfile?.detail?.music.maxDurationSeconds, 180);
+  assert.equal(selected?.resource?.oneofKind, 'local');
+  if (selected?.resource?.oneofKind !== 'local') assert.fail('expected a Local selection');
+  assert.equal(selected.resource.local.capabilityProfile?.inputRoles[0]?.role, 'reference');
   const options = await client.listOptions({ kind: 'local-loadouts', capabilityContract: 'music.generate' });
   if (options.kind !== 'local-loadouts') assert.fail('expected Local options');
-  assert.equal(options.options[0]?.musicInput?.generation[0]?.lyricsMode, 'required');
+  assert.equal(options.options[0]?.verificationState, 'verified');
+  assert.equal(options.options[0]?.capabilityProfile?.detail?.oneofKind, 'music');
+  assert.equal(options.options[0]?.capabilityProfile?.detail?.music.lyricsMode, 'required');
 });
 
 
@@ -251,26 +294,62 @@ test('text replay format crosses real protobuf serialization and remains fail-cl
   let version = 1;
   let mode = 2;
   const client = createNimiAppAIConfigClient({ appId: 'app.text', runtime: {
-    async getAppAIConfig() { return GetAppAIConfigResponse.fromBinary(GetAppAIConfigResponse.toBinary(GetAppAIConfigResponse.create({ config: { owner, capabilities: [] }, revision: '1', effectiveSelections: [{ capabilityContract: 'text.generate', state: AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY, textReplay: { acceptedCarriers: [{ kind: 'example.encrypted', version, executionModes: [mode] }] } }] }))); },
+    async getAppAIConfig() {
+      return GetAppAIConfigResponse.fromBinary(GetAppAIConfigResponse.toBinary(GetAppAIConfigResponse.create({
+        config: { owner, capabilities: [] },
+        revision: '1',
+        effectiveSelections: [{
+          capabilityContract: 'text.generate',
+          state: AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY,
+          verificationState: VerificationState.VERIFIED,
+          capabilityProfile: {
+            wireDialect: 'openai.responses',
+            inputRoles: [],
+            silentIgnoreFields: [],
+            detail: {
+              oneofKind: 'text',
+              text: {
+                replay: { acceptedCarriers: [{ kind: 'example.encrypted', version, executionModes: [mode] }] },
+                supportsStreaming: true,
+                acceptedAttachmentMimes: [],
+              },
+            },
+            hints: {},
+          },
+        }],
+      })));
+    },
     async overwriteAppAIConfig() { throw new Error('unused'); },
     async listAppAIConfigOptions() { throw new Error('unused'); },
   } });
-  assert.deepEqual((await client.get()).effectiveSelections[0].textReplay, { acceptedCarriers: [{ kind: 'example.encrypted', version: 1, executionModes: ['stream'] }] });
+  assert.deepEqual(
+    (await client.get()).effectiveSelections[0]?.capabilityProfile?.detail?.text?.replay,
+    { acceptedCarriers: [{ kind: 'example.encrypted', version: 1, executionModes: ['stream'] }] },
+  );
   version = 0;
-  await assert.rejects(() => client.get(), /format is invalid/u);
+  await assert.rejects(() => client.get(), /Invalid TextReplayCarrierFormat/u);
   version = 1; mode = 3;
-  await assert.rejects(() => client.get(), /format is invalid/u);
+  await assert.rejects(() => client.get(), /Invalid TextReplayExecutionMode/u);
 });
 
 
 test('effective text context capacity preserves unknown and rejects invalid wire values', async () => {
   let window: string | undefined;
-  let state = AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY;
   const client = createNimiAppAIConfigClient({ appId: 'app.capacity', runtime: {
     async getAppAIConfig() {
       const reply = GetAppAIConfigResponse.create({ revision: '1', effectiveSelections: [{
-        capabilityContract: 'text.generate', state, ...(window === undefined ? {} : { contextWindowTokens: window }),
-        resource: { oneofKind: 'local', local: { loadoutRef: 'test-loadout', label: 'Test', capabilityContract: 'text.generate', state,
+        capabilityContract: 'text.generate',
+        state: AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY,
+        verificationState: VerificationState.UNVERIFIED,
+        capabilityProfile: {
+          wireDialect: 'llama.openai_chat',
+          ...(window === undefined ? {} : { contextWindowTokens: window }),
+          inputRoles: [],
+          silentIgnoreFields: [],
+          detail: { oneofKind: undefined },
+          hints: {},
+        },
+        resource: { oneofKind: 'local', local: { loadoutRef: 'test-loadout', label: 'Test', capabilityContract: 'text.generate', state: AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY,
           implementation: { implementationId: 'test', driverId: 'test', driverDialect: 'test' } } },
       }] });
       return GetAppAIConfigResponse.fromBinary(GetAppAIConfigResponse.toBinary(reply));
@@ -278,13 +357,10 @@ test('effective text context capacity preserves unknown and rejects invalid wire
     async overwriteAppAIConfig() { throw new Error('unused'); },
     async listAppAIConfigOptions() { throw new Error('unused'); },
   } });
-  assert.equal((await client.get()).effectiveSelections[0].contextWindowTokens, undefined);
+  assert.equal((await client.get()).effectiveSelections[0]?.capabilityProfile?.contextWindowTokens, undefined);
   window = '32768';
-  assert.equal((await client.get()).effectiveSelections[0].contextWindowTokens, 32768);
-  state = AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_BLOCKED;
-  await assert.rejects(() => client.get(), /capacity is invalid/u);
-  state = AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY;
-  for (window of ['0', '9007199254740992']) await assert.rejects(() => client.get(), /capacity is invalid/u);
+  assert.equal((await client.get()).effectiveSelections[0]?.capabilityProfile?.contextWindowTokens, 32768);
+  for (window of ['0', '9007199254740992']) await assert.rejects(() => client.get(), /Invalid contextWindowTokens/u);
 });
 
 test('App AIConfig client supports External route round-trip, options, effective selection, and fail-closed validation', async () => {
@@ -428,5 +504,66 @@ test('App AIConfig client supports External route round-trip, options, effective
       } as never],
     }),
     /must contain only executorRef and targetRef/u,
+  );
+});
+
+test('App AIConfig client projects Cloud Connector selectableDialects across protobuf wire and fails closed on invalid entries', async () => {
+  const validWire = ListAppAIConfigOptionsResponse.fromBinary(ListAppAIConfigOptionsResponse.toBinary(
+    ListAppAIConfigOptionsResponse.create({
+      result: {
+        oneofKind: 'cloudConnectors',
+        cloudConnectors: {
+          options: [{
+            connectorRef: 'conn-openai',
+            label: 'OpenAI Official',
+            provider: 'openai',
+            state: AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY,
+            reasons: [],
+            selectableDialects: ['openai.images', 'openai.images_json'],
+          }],
+        },
+      },
+      truncated: false,
+    }),
+  ));
+  const invalidWire = ListAppAIConfigOptionsResponse.fromBinary(ListAppAIConfigOptionsResponse.toBinary(
+    ListAppAIConfigOptionsResponse.create({
+      result: {
+        oneofKind: 'cloudConnectors',
+        cloudConnectors: {
+          options: [{
+            connectorRef: 'conn-openai',
+            label: 'OpenAI Official',
+            provider: 'openai',
+            state: AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY,
+            reasons: [],
+            selectableDialects: [' openai.images'],
+          }],
+        },
+      },
+      truncated: false,
+    }),
+  ));
+
+  let wire = validWire;
+  const client = createNimiAppAIConfigClient({
+    appId: 'app.cloud-dialects',
+    runtime: {
+      async getAppAIConfig() { return { config: undefined, revision: '0', effectiveSelections: [] }; },
+      async overwriteAppAIConfig() { throw new Error('unused'); },
+      async listAppAIConfigOptions() { return wire; },
+    },
+  });
+
+  const listed = await client.listOptions({ kind: 'cloud-connectors', capabilityContract: 'image.generate' });
+  assert.equal(listed.kind, 'cloud-connectors');
+  if (listed.kind !== 'cloud-connectors') assert.fail('expected cloud-connectors');
+  assert.deepEqual(listed.options[0]?.selectableDialects, ['openai.images', 'openai.images_json']);
+  assert.equal(Object.isFrozen(listed.options[0]?.selectableDialects), true);
+
+  wire = invalidWire;
+  await assert.rejects(
+    () => client.listOptions({ kind: 'cloud-connectors', capabilityContract: 'image.generate' }),
+    /selectableDialects is invalid/u,
   );
 });

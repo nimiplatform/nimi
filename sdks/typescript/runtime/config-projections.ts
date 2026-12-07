@@ -7,18 +7,9 @@ import {
 export const NIMI_RUNTIME_CONFIG_DEFAULT_LOCAL_ENDPOINT = '';
 export const NIMI_RUNTIME_CONFIG_DEFAULT_CONNECTOR_ENDPOINT = NIMI_RUNTIME_CONFIG_DEFAULT_LOCAL_ENDPOINT;
 
-export const NIMI_RUNTIME_LOCAL_PROVIDER_ADAPTER_IDS = [
-  'openai_compat_adapter',
-  'llama_native_adapter',
-  'media_native_adapter',
-  'speech_native_adapter',
-  'sidecar_music_adapter',
-] as const;
-
 export type NimiRuntimeConfigProviderStatus = 'idle' | 'healthy' | 'unreachable' | 'unsupported' | 'degraded';
 export type NimiRuntimeConnectorAuthMode = 'api_key' | 'oauth_managed';
 export type NimiRuntimeConnectorScope = 'user' | 'machine-global' | 'runtime-system';
-export type NimiRuntimeLocalProviderAdapterId = (typeof NIMI_RUNTIME_LOCAL_PROVIDER_ADAPTER_IDS)[number];
 
 export interface NimiRuntimeConnectorProjection {
   readonly id: string;
@@ -33,7 +24,7 @@ export interface NimiRuntimeConnectorProjection {
   readonly scope: NimiRuntimeConnectorScope;
   readonly hasCredential: boolean;
   readonly mediaStorage?: Readonly<{ region: string; bucket: string; keyPrefix: string }>;
-  readonly svgAuthor?: Readonly<{ providerModelId: string; remoteModelCatalogId: string }>;
+  readonly svgAuthor?: Readonly<{ providerModelId: string; wireDialect: string }>;
   readonly azureDeployments?: Readonly<{ deployments: readonly Readonly<{ providerModelId: string; deploymentName: string }>[] }>;
   readonly bedrockInvocations?: Readonly<{ invocations: readonly Readonly<{ providerModelId: string; invocationModelId: string }>[] }>;
   readonly isSystemOwned: boolean;
@@ -91,7 +82,6 @@ export interface NimiRuntimeConfigLocalNodeMatrixEntryProjection {
   readonly capability: NimiRuntimeConfigLocalNodeCapability;
   readonly serviceId: string;
   readonly provider: string;
-  readonly adapter?: NimiRuntimeLocalProviderAdapterId;
   readonly backend?: string;
   readonly backendSource?: string;
   readonly available: boolean;
@@ -128,15 +118,6 @@ function normalizeNimiRuntimeConfigLocalNodeCapability(value: unknown): NimiRunt
     return capability;
   }
   return 'chat';
-}
-
-export function normalizeNimiRuntimeLocalProviderAdapterId(
-  value: unknown,
-): NimiRuntimeLocalProviderAdapterId | undefined {
-  const normalized = normalizeText(value);
-  return (NIMI_RUNTIME_LOCAL_PROVIDER_ADAPTER_IDS as readonly string[]).includes(normalized)
-    ? normalized as NimiRuntimeLocalProviderAdapterId
-    : undefined;
 }
 
 function normalizeNimiRuntimeConfigLocalProviderHints(
@@ -294,9 +275,9 @@ export function normalizeNimiRuntimeConfigConnectorProjection(
     scope,
     hasCredential: Boolean(raw.hasCredential),
     ...(raw.mediaStorage ? { mediaStorage: { region: raw.mediaStorage.region, bucket: raw.mediaStorage.bucket, keyPrefix: raw.mediaStorage.keyPrefix } } : {}),
-    ...(raw.svgAuthor ? { svgAuthor: { ...raw.svgAuthor } } : {}),
-    ...(raw.azureDeployments ? { azureDeployments: { deployments: raw.azureDeployments.deployments.map(binding => ({ ...binding })) } } : {}),
-    ...(raw.bedrockInvocations ? { bedrockInvocations: { invocations: raw.bedrockInvocations.invocations.map(binding => ({ ...binding })) } } : {}),
+    ...(raw.svgAuthor ? { svgAuthor: { providerModelId: normalizeText(raw.svgAuthor.providerModelId), wireDialect: normalizeText(raw.svgAuthor.wireDialect) } } : {}),
+    ...(raw.azureDeployments ? { azureDeployments: { deployments: raw.azureDeployments.deployments.map((binding) => ({ providerModelId: normalizeText(binding.providerModelId), deploymentName: normalizeText(binding.deploymentName) })) } } : {}),
+    ...(raw.bedrockInvocations ? { bedrockInvocations: { invocations: raw.bedrockInvocations.invocations.map((binding) => ({ providerModelId: normalizeText(binding.providerModelId), invocationModelId: normalizeText(binding.invocationModelId) })) } } : {}),
     isSystemOwned: scope !== 'user' || Boolean(raw.isSystemOwned),
     managementStatus: raw.managementStatus === 'active' || raw.managementStatus === 'disabled' ? raw.managementStatus : 'unknown',
     configurationVersion: normalizeText(raw.configurationVersion),
@@ -329,7 +310,6 @@ export function normalizeNimiRuntimeConfigLocalNodeMatrixEntryProjection(
     capability: normalizeNimiRuntimeConfigLocalNodeCapability(raw.capability),
     serviceId: normalizeText(raw.serviceId),
     provider: normalizeText(raw.provider).toLowerCase(),
-    adapter: normalizeNimiRuntimeLocalProviderAdapterId(raw.adapter),
     backend: normalizeText(raw.backend) || undefined,
     backendSource: normalizeText(raw.backendSource) || undefined,
     available: Boolean(raw.available),

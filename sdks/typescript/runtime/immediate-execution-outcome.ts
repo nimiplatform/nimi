@@ -306,6 +306,7 @@ export function projectImmediateExecutionFailure(
           canceled: true,
           ...(cancelReasonText ? { cancelReason: cancelReasonText } : {}),
         },
+        diagnostic: normalized.diagnostic,
         ...(rawCause !== undefined ? { cause: rawCause } : {}),
       });
     }
@@ -364,6 +365,7 @@ function withOutcomeUncertain(
     source: error.source,
     details,
     interruption,
+    diagnostic: error.diagnostic,
     ...(rawCause !== undefined ? { cause: rawCause } : {}),
   });
 }
@@ -396,6 +398,7 @@ function withLocalOutcomeUnknown(
     retryable: false,
     source: error.source,
     details,
+    diagnostic: error.diagnostic,
     ...(rawCause !== undefined ? { cause: rawCause } : {}),
   });
 }

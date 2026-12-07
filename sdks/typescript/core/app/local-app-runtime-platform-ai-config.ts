@@ -1,9 +1,9 @@
 import { validateAIConfigRecord } from '../ai/capability-configuration.js';
-import { projectSpeechInputCapabilities } from '../ai/speech-input.js';
-import { projectStructuredOutputCapabilities } from '../ai/capability-configuration.js';
-import { projectReasoningInputCapabilities } from '../ai/reasoning.js';
-import { projectMusicInputCapabilities, type NimiMusicInputCapabilities } from '../ai/music-input.js';
-import { projectVoiceReferenceInput } from '../ai/voice-reference-input.js';
+import {
+  parseNimiVerificationState,
+  projectPlainCapabilityProfile,
+  projectPlainCloudModelTarget,
+} from '../ai/capability-profile.js';
 import type {
   NimiAIConfigQuery,
   NimiAIConfigOptionsQuery,
@@ -25,7 +25,7 @@ import {
   requireText,
 } from './local-app-runtime-platform-validation.js';
 
-const APP_PRESET_VOICE_OPTIONS_LIMIT = 100;
+const APP_AI_CONFIG_OPTIONS_LIMIT = 100;
 const APP_PRESET_VOICE_ID_MAX_SCALARS = 128;
 const APP_PRESET_VOICE_NAME_MAX_SCALARS = 256;
 const APP_PRESET_VOICE_LANG_MAX_SCALARS = 64;
@@ -62,9 +62,12 @@ export function createNimiLocalAppAIConfigClient(
   return Object.freeze({
     get: async (query) => projectAppAIConfigSnapshot(await shell.get(query)),
     overwrite: async (input) => {
-      validateCapabilityIntents(input.capabilities);
+      const capabilities = validateCapabilityIntents(input.capabilities);
       requireRevision(input.expectedRevision);
-      return projectAppAIConfigOverwrite(await shell.overwrite(input));
+      return projectAppAIConfigOverwrite(await shell.overwrite({
+        ...input,
+        capabilities,
+      }));
     },
     listOptions: async (query) => {
       validateOptionsQuery(query);
@@ -74,16 +77,16 @@ export function createNimiLocalAppAIConfigClient(
 }
 
 /** Shared intent validator reused by the separately authorized agent.configure surface. */
-export function validateCapabilityIntents(
-  capabilities: readonly NimiLocalAppAIConfigIntentInput[],
+export function validateCapabilityIntents<T extends NimiLocalAppAIConfigIntentInput>(
+  capabilities: readonly T[],
   options: { readonly requireRuntimeStruct?: boolean } = {},
-): void {
+): readonly T[] {
   const requireRuntimeStruct = options.requireRuntimeStruct ?? true;
   if (!Array.isArray(capabilities)) {
     invalidIntent('capabilities');
   }
   assertNoAuthorityMaterial(capabilities);
-  capabilities.forEach((intent, index) => {
+  return Object.freeze(capabilities.map((intent, index): T => {
     assertExactKeys(intent, ['capabilityContract', 'requiredFeatures', 'defaults', 'route'], `AIConfig capability ${index}`);
     requireText(intent.capabilityContract, `ai_config_capability_${index}`);
     if (!Array.isArray(intent.requiredFeatures)
@@ -99,7 +102,7 @@ export function validateCapabilityIntents(
       assertExactKeys(route, ['oneofKind', 'local'], `AIConfig capability ${index} route`);
       const local = asRecord(route.local);
       assertExactKeys(local, [], `AIConfig capability ${index} local route`);
-      return;
+      return intent as T;
     }
     if (route.oneofKind === 'external') {
       assertExactKeys(route, ['oneofKind', 'external'], `AIConfig capability ${index} route`);
@@ -107,22 +110,24 @@ export function validateCapabilityIntents(
       assertExactKeys(external, ['executorRef', 'targetRef'], `AIConfig capability ${index} external route`);
       requireText(external.executorRef, `ai_config_external_executor_ref_${index}`);
       requireText(external.targetRef, `ai_config_external_target_ref_${index}`);
-      return;
+      return intent as T;
     }
     assertExactKeys(route, ['oneofKind', 'cloud'], `AIConfig capability ${index} route`);
     const cloud = asRecord(route.cloud);
-    assertExactKeys(cloud, ['connectorRef', 'implementation', 'providerModelTarget'], `AIConfig capability ${index} cloud route`);
+    assertExactKeys(cloud, ['connectorRef', 'target'], `AIConfig capability ${index} cloud route`);
     requireText(cloud.connectorRef, `ai_config_connector_ref_${index}`);
-    const implementation = asRecord(cloud.implementation);
-    assertExactKeys(implementation, ['implementationId', 'driverId', 'driverDialect'], `AIConfig capability ${index} implementation`);
-    requireText(implementation.implementationId, `ai_config_implementation_${index}`);
-    requireText(implementation.driverId, `ai_config_driver_${index}`);
-    requireText(implementation.driverDialect, `ai_config_driver_dialect_${index}`);
-    if (cloud.providerModelTarget !== undefined
-      && (requireRuntimeStruct ? !isRuntimeStruct(cloud.providerModelTarget) : !isObjectRecord(cloud.providerModelTarget))) {
-      invalidIntent(`capability ${index} providerModelTarget`);
-    }
-  });
+    const normalizedTarget = projectPlainCloudModelTarget(cloud.target, () => invalidIntent(`capability ${index} target`));
+    return Object.freeze({
+      ...intent,
+      route: Object.freeze({
+        oneofKind: 'cloud' as const,
+        cloud: Object.freeze({
+          connectorRef: cloud.connectorRef,
+          target: normalizedTarget,
+        }),
+      }),
+    }) as unknown as T;
+  }));
 }
 
 function isObjectRecord(value: unknown): boolean {
@@ -177,12 +182,11 @@ export function validateOptionsQuery(query: NimiAIConfigOptionsQuery): void {
 export function projectAppAIConfigSnapshot(value: unknown): NimiAIConfigSnapshot {
   const snapshot = asRecord(value);
   assertExactProjectionKeys(snapshot, ['config', 'revision', 'effectiveSelections', ...(['record','records'].filter(k=>snapshot && Object.hasOwn(snapshot,k)))], 'App AIConfig snapshot');
-  const musicInputs = new Map<object, NimiMusicInputCapabilities>();
-  assertSafeProjection(snapshot, new Set(), false, { musicInputs });
+  assertSafeProjection(snapshot);
   const config = snapshot.config === null ? null : projectAppAIConfig(snapshot.config);
   const revision = requireProjectionRevision(snapshot.revision);
   if (!Array.isArray(snapshot.effectiveSelections) || snapshot.effectiveSelections.length > 128) localAppProjectionError('App AIConfig effective selections');
-  const effectiveSelections = snapshot.effectiveSelections.map((selection, index) => projectEffectiveSelection(selection, index, musicInputs));
+  const effectiveSelections = snapshot.effectiveSelections.map((selection, index) => projectEffectiveSelection(selection, index));
   return Object.freeze({
     config,
     revision,
@@ -213,10 +217,9 @@ export function projectAppAIConfigOverwrite(value: unknown): NimiAIConfigOverwri
 export function projectAppAIConfigOptions(value: unknown): NimiAIConfigOptionsResult {
   const result = asRecord(value);
   assertExactProjectionKeys(result, ['kind', 'options', 'truncated'], 'App AIConfig options');
-  const musicInputs = new Map<object, NimiMusicInputCapabilities>();
-  assertSafeProjection(result, new Set(), false, { musicInputs });
+  assertSafeProjection(result);
   if (!['local-loadouts', 'cloud-connectors', 'cloud-targets', 'external-executors', 'external-targets', 'preset-voices'].includes(String(result.kind))
-    || !Array.isArray(result.options) || result.options.length > APP_PRESET_VOICE_OPTIONS_LIMIT || typeof result.truncated !== 'boolean') {
+    || !Array.isArray(result.options) || result.options.length > APP_AI_CONFIG_OPTIONS_LIMIT || typeof result.truncated !== 'boolean') {
     return localAppProjectionError('App AIConfig options');
   }
   if (result.kind === 'preset-voices') {
@@ -227,11 +230,11 @@ export function projectAppAIConfigOptions(value: unknown): NimiAIConfigOptionsRe
     });
   }
   let options: readonly unknown[];
-  if (result.kind === 'local-loadouts') options = result.options.map((option, index) => projectLocalOption(option, index, musicInputs));
+  if (result.kind === 'local-loadouts') options = result.options.map((option, index) => projectLocalOption(option, index));
   else if (result.kind === 'cloud-connectors') { result.options.forEach(projectCloudConnectorOption); options = [...result.options]; }
-  else if (result.kind === 'cloud-targets') options = result.options.map((option, index) => projectCloudTargetOption(option, index, musicInputs));
+  else if (result.kind === 'cloud-targets') options = result.options.map((option, index) => projectCloudTargetOption(option, index));
   else if (result.kind === 'external-executors') { result.options.forEach(projectExternalExecutorOption); options = [...result.options]; }
-  else { result.options.forEach(projectExternalTargetOption); options = [...result.options]; }
+  else options = result.options.map((option, index) => projectExternalTargetOption(option, index));
   return Object.freeze({
     kind: result.kind,
     options: Object.freeze(options),
@@ -289,33 +292,25 @@ function projectCapabilityIntent(value: unknown, index: number): void {
   }
   assertExactProjectionKeys(route, ['oneofKind', 'cloud'], `App AIConfig capability ${index} Cloud route`);
   const cloud = asRecord(route.cloud);
-  assertExactProjectionKeys(cloud, ['connectorRef', 'implementation', ...(cloud && Object.hasOwn(cloud, 'providerModelTarget') ? ['providerModelTarget'] : [])], `App AIConfig capability ${index} Cloud resource`);
+  assertExactProjectionKeys(cloud, ['connectorRef', 'target'], `App AIConfig capability ${index} Cloud resource`);
   projectionText(cloud.connectorRef, `App AIConfig capability ${index} connectorRef`);
+  projectPlainCloudModelTarget(cloud.target, () => localAppProjectionError(`App AIConfig capability ${index} target`));
 }
 
 export function projectEffectiveSelection(
   value: unknown,
   index: number,
-  validatedMusicInputs?: ReadonlyMap<object, NimiMusicInputCapabilities>,
 ): unknown {
   const selection = asRecord(value);
-  assertExactProjectionKeys(selection, ['capabilityContract', 'state', 'resource', 'reasons', ...(selection && Object.hasOwn(selection,'localLoadoutRevision') ? ['localLoadoutRevision'] : []), ...(selection && Object.hasOwn(selection, 'textReplay') ? ['textReplay'] : []), ...(selection && Object.hasOwn(selection, 'structuredOutput') ? ['structuredOutput'] : []), ...(selection && Object.hasOwn(selection, 'reasoningInput') ? ['reasoningInput'] : []), ...(selection && Object.hasOwn(selection, 'contextWindowTokens') ? ['contextWindowTokens'] : []), ...(selection && Object.hasOwn(selection, 'requestCapacityFloorTokens') ? ['requestCapacityFloorTokens'] : [])], `App AIConfig effective selection ${index}`);
-  for (const [key, route] of [['contextWindowTokens', 'local'], ['requestCapacityFloorTokens', 'cloud']] as const) {
-    if (selection && Object.hasOwn(selection, key)) {
-      const count = selection[key];
-      if (selection.capabilityContract !== 'text.generate' || selection.state !== 'ready' || asRecord(selection.resource)?.oneofKind !== route
-        || typeof count !== 'number' || !Number.isSafeInteger(count) || count < 1) localAppProjectionError('text context capacity');
-    }
-  }
-  if (selection && Object.hasOwn(selection, 'structuredOutput')) {
-    if (selection.capabilityContract !== 'text.generate' || selection.state !== 'ready') localAppProjectionError('structured output selection');
-    projectStructuredOutputCapabilities(selection.structuredOutput, localAppProjectionError);
-  }
-  if (selection && Object.hasOwn(selection, 'reasoningInput')) {
-    if (selection.capabilityContract !== 'text.generate' || selection.state !== 'ready') localAppProjectionError('reasoning input selection');
-    projectReasoningInputCapabilities(selection.reasoningInput, localAppProjectionError);
-  }
-  if (selection && Object.hasOwn(selection, 'textReplay')) validateTextReplayProjection(selection.textReplay, selection.capabilityContract, selection.state);
+  assertExactProjectionKeys(selection, [
+    'capabilityContract',
+    'state',
+    'resource',
+    'reasons',
+    ...(selection && Object.hasOwn(selection, 'localLoadoutRevision') ? ['localLoadoutRevision'] : []),
+    ...(selection && Object.hasOwn(selection, 'verificationState') ? ['verificationState'] : []),
+    ...(selection && Object.hasOwn(selection, 'capabilityProfile') ? ['capabilityProfile'] : []),
+  ], `App AIConfig effective selection ${index}`);
   projectionText(selection.capabilityContract, `App AIConfig effective selection ${index} contract`);
   if (!['ready', 'missing', 'blocked', 'unavailable'].includes(String(selection.state))) {
     localAppProjectionError(`App AIConfig effective selection ${index} state`);
@@ -324,61 +319,75 @@ export function projectEffectiveSelection(
     || selection.reasons.some((reason) => typeof reason !== 'string' || !reason || reason.trim() !== reason)) {
     localAppProjectionError(`App AIConfig effective selection ${index} reasons`);
   }
+  const verificationState = Object.hasOwn(selection, 'verificationState') && selection.verificationState !== undefined
+    ? (parseNimiVerificationState(selection.verificationState) ?? localAppProjectionError(`App AIConfig effective selection ${index} verificationState`))
+    : undefined;
+  const capabilityProfile = Object.hasOwn(selection, 'capabilityProfile') && selection.capabilityProfile !== undefined
+    ? projectPlainCapabilityProfile(selection.capabilityProfile, localAppProjectionError)
+    : undefined;
+  let projectedResource: unknown = null;
   if (selection.resource !== null) {
     const resource = asRecord(selection.resource);
     if (!resource) localAppProjectionError(`App AIConfig effective selection ${index} resource`);
     if (resource.oneofKind === 'local') {
       assertExactProjectionKeys(resource, ['oneofKind', 'local'], `App AIConfig effective selection ${index} Local resource`);
-      const projectedLocal = projectLocalOption(resource.local, index, validatedMusicInputs);
-      return projectedLocal === resource.local
-        ? selection
-        : Object.freeze({ ...selection, resource: Object.freeze({ ...resource, local: projectedLocal }) });
+      projectedResource = Object.freeze({ oneofKind: 'local' as const, local: projectLocalOption(resource.local, index) });
     } else if (resource.oneofKind === 'cloud') {
       assertExactProjectionKeys(resource, ['oneofKind', 'cloud'], `App AIConfig effective selection ${index} Cloud resource`);
       const cloud = asRecord(resource.cloud);
       assertExactProjectionKeys(cloud, ['connector', 'target'], `App AIConfig effective selection ${index} Cloud resource`);
       projectCloudConnectorOption(cloud.connector, index);
-      const projectedTarget = projectCloudTargetOption(cloud.target, index, validatedMusicInputs);
-      return projectedTarget === cloud.target
-        ? selection
-        : Object.freeze({ ...selection, resource: Object.freeze({ ...resource, cloud: Object.freeze({ ...cloud, target: projectedTarget }) }) });
+      projectedResource = Object.freeze({
+        oneofKind: 'cloud' as const,
+        cloud: Object.freeze({ connector: cloud.connector, target: projectCloudTargetOption(cloud.target, index) }),
+      });
     } else if (resource.oneofKind === 'external') {
       assertExactProjectionKeys(resource, ['oneofKind', 'external'], `App AIConfig effective selection ${index} External resource`);
       const external = asRecord(resource.external);
       assertExactProjectionKeys(external, ['executor', 'target'], `App AIConfig effective selection ${index} External resource`);
       projectExternalExecutorOption(external.executor, index);
-      projectExternalTargetOption(external.target, index);
+      projectedResource = Object.freeze({
+        oneofKind: 'external' as const,
+        external: Object.freeze({ executor: external.executor, target: projectExternalTargetOption(external.target, index) }),
+      });
     } else {
       localAppProjectionError(`App AIConfig effective selection ${index} resource kind`);
     }
   }
-  return selection;
-}
-
-function validateTextReplayProjection(value: unknown, contract: unknown, state: unknown): void {
-  const replay = asRecord(value);
-  assertExactProjectionKeys(replay, ['acceptedCarriers'], 'text replay compatibility');
-  if (contract !== 'text.generate' || state !== 'ready' || !Array.isArray(replay.acceptedCarriers) || replay.acceptedCarriers.length > 16) localAppProjectionError('text replay selection');
-  const identities = new Set<string>();
-  for (const entry of replay.acceptedCarriers) {
-    const format = asRecord(entry);
-    assertExactProjectionKeys(format, ['kind', 'version', 'executionModes'], 'text replay carrier format');
-    const kind = projectionText(format.kind, 'text replay carrier kind');
-    if (new TextEncoder().encode(kind).byteLength > 128 || /[\u0000-\u001f\u007f]/u.test(kind) || !Number.isSafeInteger(format.version) || Number(format.version) < 1 || Number(format.version) > 0xffff_ffff
-      || !Array.isArray(format.executionModes) || format.executionModes.length === 0 || format.executionModes.length > 2 || new Set(format.executionModes).size !== format.executionModes.length
-      || !format.executionModes.every((mode) => mode === 'sync' || mode === 'stream')) localAppProjectionError('text replay carrier format');
-    const identity = JSON.stringify([kind, format.version]);
-    if (identities.has(identity)) localAppProjectionError('duplicate text replay carrier format');
-    identities.add(identity);
-  }
+  return Object.freeze({
+    capabilityContract: selection.capabilityContract,
+    state: selection.state,
+    resource: projectedResource,
+    reasons: Object.freeze([...selection.reasons]),
+    ...(Object.hasOwn(selection, 'localLoadoutRevision') && selection.localLoadoutRevision !== undefined
+      ? { localLoadoutRevision: selection.localLoadoutRevision }
+      : {}),
+    ...(verificationState ? { verificationState } : {}),
+    ...(capabilityProfile ? { capabilityProfile } : {}),
+  });
 }
 
 function projectCloudConnectorOption(value: unknown, index: number): void {
   const option = asRecord(value);
-  assertExactProjectionKeys(option, ['connectorRef', 'label', 'provider', 'state', 'reasons'], `App AIConfig Cloud Connector option ${index}`);
+  assertExactProjectionKeys(option, [
+    'connectorRef', 'label', 'provider', 'state', 'reasons',
+    ...(option && Object.hasOwn(option, 'selectableDialects') ? ['selectableDialects'] : []),
+    ...(option && Object.hasOwn(option, 'supportsLiveDiscovery') ? ['supportsLiveDiscovery'] : []),
+  ], `App AIConfig Cloud Connector option ${index}`);
   projectionText(option.connectorRef, `App AIConfig Cloud Connector option ${index} ref`);
   projectionText(option.label, `App AIConfig Cloud Connector option ${index} label`);
   projectionText(option.provider, `App AIConfig Cloud Connector option ${index} provider`);
+  if (Object.hasOwn(option, 'selectableDialects') && option.selectableDialects !== undefined) {
+    if (!Array.isArray(option.selectableDialects)
+      || option.selectableDialects.some((dialect) => typeof dialect !== 'string' || !dialect || dialect.trim() !== dialect)) {
+      localAppProjectionError(`App AIConfig Cloud Connector option ${index} selectableDialects`);
+    }
+  }
+  if (Object.hasOwn(option, 'supportsLiveDiscovery') && option.supportsLiveDiscovery !== undefined) {
+    if (typeof option.supportsLiveDiscovery !== 'boolean') {
+      localAppProjectionError(`App AIConfig Cloud Connector option ${index} supportsLiveDiscovery`);
+    }
+  }
   if (!Array.isArray(option.reasons) || !['ready', 'blocked'].includes(String(option.state))) {
     localAppProjectionError(`App AIConfig Cloud Connector option ${index}`);
   }
@@ -387,44 +396,39 @@ function projectCloudConnectorOption(value: unknown, index: number): void {
 function projectCloudTargetOption(
   value: unknown,
   index: number,
-  validatedMusicInputs?: ReadonlyMap<object, NimiMusicInputCapabilities>,
 ): Record<string, unknown> {
   const option = asRecord(value);
-  let musicInput: NimiMusicInputCapabilities | undefined;
-  if (option && Object.hasOwn(option, 'musicInput')) {
-    if (!['music.generate', 'music.transcribe', 'audio.voice.convert'].includes(String(option.capabilityContract))) localAppProjectionError('music input capability contract');
-    musicInput = option.musicInput && typeof option.musicInput === 'object'
-      ? validatedMusicInputs?.get(option.musicInput) ?? projectMusicInputCapabilities(option.musicInput)
-      : projectMusicInputCapabilities(option.musicInput);
-  }
-  if (option && Object.hasOwn(option, 'referenceAudioInput')) projectVoiceReferenceInput(option.referenceAudioInput);
-  if (option && Object.hasOwn(option,'speechInput')) { if(option.capabilityContract !== 'audio.synthesize') localAppProjectionError('speech input capability'); projectSpeechInputCapabilities(option.speechInput); }
-  if (option && Object.hasOwn(option, 'textBehaviors')) {
-    if (option.capabilityContract !== 'text.generate' || !Array.isArray(option.textBehaviors) || !option.textBehaviors.every(validTextBehaviorProjection)) {
-      localAppProjectionError(`App AIConfig Cloud target option ${index} textBehaviors`);
-    }
-  }
   assertExactProjectionKeys(option, [
-    'connectorRef', 'label', 'capabilityContract', 'implementation', 'providerModelTarget',
+    'connectorRef', 'label', 'capabilityContract', 'target',
     'supportedFeatures', 'state', 'reasons',
-    ...(option && Object.hasOwn(option, 'referenceAudioInput') ? ['referenceAudioInput'] : []),
-    ...(option && Object.hasOwn(option, 'musicInput') ? ['musicInput'] : []),
-    ...(option && Object.hasOwn(option,'speechInput') ? ['speechInput'] : []),
-    ...(option && Object.hasOwn(option, 'textBehaviors') ? ['textBehaviors'] : []),
+    ...(option && Object.hasOwn(option, 'verificationState') ? ['verificationState'] : []),
+    ...(option && Object.hasOwn(option, 'capabilityProfile') ? ['capabilityProfile'] : []),
   ], `App AIConfig Cloud target option ${index}`);
   projectionText(option.connectorRef, `App AIConfig Cloud target option ${index} connectorRef`);
   projectionText(option.label, `App AIConfig Cloud target option ${index} label`);
   projectionText(option.capabilityContract, `App AIConfig Cloud target option ${index} capability`);
-  const implementation = asRecord(option.implementation);
-  assertExactProjectionKeys(implementation, ['implementationId', 'driverId', 'driverDialect'], `App AIConfig Cloud target option ${index} implementation`);
-  projectionText(implementation.implementationId, `App AIConfig Cloud target option ${index} implementationId`);
-  projectionText(implementation.driverId, `App AIConfig Cloud target option ${index} driverId`);
-  projectionText(implementation.driverDialect, `App AIConfig Cloud target option ${index} dialect`);
-  if (!asRecord(option.providerModelTarget) || !Array.isArray(option.supportedFeatures)
+  const target = projectPlainCloudModelTarget(option.target, localAppProjectionError);
+  const verificationState = Object.hasOwn(option, 'verificationState') && option.verificationState !== undefined
+    ? (parseNimiVerificationState(option.verificationState) ?? localAppProjectionError(`App AIConfig Cloud target option ${index} verificationState`))
+    : undefined;
+  const capabilityProfile = Object.hasOwn(option, 'capabilityProfile') && option.capabilityProfile !== undefined
+    ? projectPlainCapabilityProfile(option.capabilityProfile, localAppProjectionError)
+    : undefined;
+  if (!Array.isArray(option.supportedFeatures)
     || !Array.isArray(option.reasons) || !['ready', 'blocked'].includes(String(option.state))) {
     localAppProjectionError(`App AIConfig Cloud target option ${index}`);
   }
-  return musicInput ? Object.freeze({ ...option, musicInput }) : option;
+  return Object.freeze({
+    connectorRef: option.connectorRef,
+    label: option.label,
+    capabilityContract: option.capabilityContract,
+    target,
+    supportedFeatures: Object.freeze([...option.supportedFeatures]),
+    state: option.state,
+    reasons: Object.freeze([...option.reasons]),
+    ...(verificationState ? { verificationState } : {}),
+    ...(capabilityProfile ? { capabilityProfile } : {}),
+  });
 }
 
 function projectExternalExecutorOption(value: unknown, index: number): void {
@@ -445,15 +449,8 @@ function projectExternalExecutorOption(value: unknown, index: number): void {
   }
 }
 
-function projectExternalTargetOption(value: unknown, index: number): void {
+function projectExternalTargetOption(value: unknown, index: number): Record<string, unknown> {
   const option = asRecord(value);
-  if (option && Object.hasOwn(option, 'textBehaviors')) {
-    if (option.capabilityContract !== 'text.generate'
-      || !Array.isArray(option.textBehaviors)
-      || !option.textBehaviors.every(validTextBehaviorProjection)) {
-      localAppProjectionError(`App AIConfig External target option ${index} textBehaviors`);
-    }
-  }
   assertExactProjectionKeys(option, [
     'executorRef', 'targetRef', 'displayName', 'capabilityContract', 'adapterKind', 'locality',
     'supportedFeatures', 'state', 'reasons',
@@ -461,7 +458,8 @@ function projectExternalTargetOption(value: unknown, index: number): void {
     ...(option && Object.hasOwn(option, 'modelName') ? ['modelName'] : []),
     ...(option && Object.hasOwn(option, 'contextLength') ? ['contextLength'] : []),
     ...(option && Object.hasOwn(option, 'embeddingDimensions') ? ['embeddingDimensions'] : []),
-    ...(option && Object.hasOwn(option, 'textBehaviors') ? ['textBehaviors'] : []),
+    ...(option && Object.hasOwn(option, 'verificationState') ? ['verificationState'] : []),
+    ...(option && Object.hasOwn(option, 'capabilityProfile') ? ['capabilityProfile'] : []),
   ], `App AIConfig External target option ${index}`);
   projectionText(option.executorRef, `App AIConfig External target option ${index} executorRef`);
   projectionText(option.targetRef, `App AIConfig External target option ${index} targetRef`);
@@ -481,6 +479,12 @@ function projectExternalTargetOption(value: unknown, index: number): void {
     && (typeof option.embeddingDimensions !== 'number' || !Number.isSafeInteger(option.embeddingDimensions) || option.embeddingDimensions <= 0)) {
     localAppProjectionError(`App AIConfig External target option ${index} embeddingDimensions`);
   }
+  const verificationState = Object.hasOwn(option, 'verificationState') && option.verificationState !== undefined
+    ? (parseNimiVerificationState(option.verificationState) ?? localAppProjectionError(`App AIConfig External target option ${index} verificationState`))
+    : undefined;
+  const capabilityProfile = Object.hasOwn(option, 'capabilityProfile') && option.capabilityProfile !== undefined
+    ? projectPlainCapabilityProfile(option.capabilityProfile, localAppProjectionError)
+    : undefined;
   if (!['comfyui_server', 'comfy_api_v2', 'ollama'].includes(String(option.adapterKind))
     || !['same_host', 'lan', 'cloud'].includes(String(option.locality))
     || !validCanonicalStrings(option.supportedFeatures)
@@ -489,29 +493,23 @@ function projectExternalTargetOption(value: unknown, index: number): void {
     || !['ready', 'blocked'].includes(String(option.state))) {
     localAppProjectionError(`App AIConfig External target option ${index}`);
   }
+  return Object.freeze({
+    ...option,
+    ...(verificationState ? { verificationState } : {}),
+    ...(capabilityProfile ? { capabilityProfile } : {}),
+  });
 }
 
 function projectLocalOption(
   value: unknown,
   index: number,
-  validatedMusicInputs?: ReadonlyMap<object, NimiMusicInputCapabilities>,
 ): Record<string, unknown> {
   const option = asRecord(value);
-  let musicInput: NimiMusicInputCapabilities | undefined;
-  if (option && Object.hasOwn(option, 'musicInput')) {
-    if (!['music.generate', 'music.transcribe', 'audio.voice.convert'].includes(String(option.capabilityContract))) localAppProjectionError('music input capability contract');
-    musicInput = option.musicInput && typeof option.musicInput === 'object'
-      ? validatedMusicInputs?.get(option.musicInput) ?? projectMusicInputCapabilities(option.musicInput)
-      : projectMusicInputCapabilities(option.musicInput);
-  }
-  if (option && Object.hasOwn(option, 'referenceAudioInput')) projectVoiceReferenceInput(option.referenceAudioInput);
-  if (option && Object.hasOwn(option,'speechInput')) { if(option.capabilityContract !== 'audio.synthesize') localAppProjectionError('speech input capability'); projectSpeechInputCapabilities(option.speechInput); }
   assertExactProjectionKeys(option, [
     'loadoutRef', 'label', 'capabilityContract', 'implementation',
-    'implementationSupportedFeatures', 'configuredFeatures', 'textBehaviors', 'state', 'reasons',
-    ...(option && Object.hasOwn(option, 'referenceAudioInput') ? ['referenceAudioInput'] : []),
-    ...(option && Object.hasOwn(option, 'musicInput') ? ['musicInput'] : []),
-    ...(option && Object.hasOwn(option,'speechInput') ? ['speechInput'] : []),
+    'implementationSupportedFeatures', 'configuredFeatures', 'state', 'reasons',
+    ...(option && Object.hasOwn(option, 'verificationState') ? ['verificationState'] : []),
+    ...(option && Object.hasOwn(option, 'capabilityProfile') ? ['capabilityProfile'] : []),
   ], `App AIConfig Local option ${index}`);
   projectionText(option.loadoutRef, `App AIConfig Local option ${index} loadoutRef`);
   projectionText(option.label, `App AIConfig Local option ${index} label`);
@@ -521,60 +519,29 @@ function projectLocalOption(
   projectionText(implementation.implementationId, `App AIConfig Local option ${index} implementationId`);
   projectionText(implementation.driverId, `App AIConfig Local option ${index} driverId`);
   projectionText(implementation.driverDialect, `App AIConfig Local option ${index} driverDialect`);
+  const verificationState = Object.hasOwn(option, 'verificationState') && option.verificationState !== undefined
+    ? (parseNimiVerificationState(option.verificationState) ?? localAppProjectionError(`App AIConfig Local option ${index} verificationState`))
+    : undefined;
+  const capabilityProfile = Object.hasOwn(option, 'capabilityProfile') && option.capabilityProfile !== undefined
+    ? projectPlainCapabilityProfile(option.capabilityProfile, localAppProjectionError)
+    : undefined;
   if (!validCanonicalStrings(option.implementationSupportedFeatures)
     || !validCanonicalStrings(option.configuredFeatures)
-    || !Array.isArray(option.textBehaviors)
-    || !option.textBehaviors.every(validTextBehaviorProjection)
     || !Array.isArray(option.reasons)
     || option.reasons.some((reason) => typeof reason !== 'string' || !reason || reason.trim() !== reason)
     || (option.state !== 'ready' && option.state !== 'blocked')) {
     localAppProjectionError(`App AIConfig Local option ${index}`);
   }
-  return musicInput ? Object.freeze({ ...option, musicInput }) : option;
+  return Object.freeze({
+    ...option,
+    ...(verificationState ? { verificationState } : {}),
+    ...(capabilityProfile ? { capabilityProfile } : {}),
+  });
 }
 
 function validCanonicalStrings(value: unknown): value is readonly string[] {
   return Array.isArray(value)
     && value.every((entry) => typeof entry === 'string' && entry.length > 0 && entry.trim() === entry);
-}
-
-function validTextBehaviorProjection(value: unknown): boolean {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const projection = value as Record<string, unknown>;
-  const keys = Object.keys(projection).sort();
-  const required = ['configurationState', 'implementationSupported', 'kind', 'reasons'];
-  const allowed = new Set([...required, 'configuredToolUse', 'implementationToolUse']);
-  const kind = String(projection.kind);
-  if (!required.every((key) => keys.includes(key)) || !keys.every((key) => allowed.has(key))
-    || !['tool-use', 'reasoning', 'structured-output'].includes(kind)
-    || typeof projection.implementationSupported !== 'boolean'
-    || !['unavailable', 'configured', 'ambiguous'].includes(String(projection.configurationState))
-    || !Array.isArray(projection.reasons)
-    || !projection.reasons.every((reason) => typeof reason === 'string' && reason.length > 0 && reason.trim() === reason)) {
-    return false;
-  }
-  if (kind !== 'tool-use') {
-    return projection.implementationToolUse == null && projection.configuredToolUse == null;
-  }
-  return (projection.implementationToolUse == null || validToolUseProjection(projection.implementationToolUse))
-    && (projection.configuredToolUse == null || validToolUseProjection(projection.configuredToolUse));
-}
-
-function validToolUseProjection(value: unknown): boolean {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const projection = value as Record<string, unknown>;
-  const expected = [
-    'supportedToolSpecKinds', 'supportedToolChoiceModes', 'supportsSingleCall', 'supportsMultipleCalls',
-    'supportsParallelCalls', 'supportsSync', 'supportsStream', 'supportsToolOnlyResponse',
-    'supportsToolResultRoundTrip', 'supportsMixedTextAndToolCalls',
-  ].sort();
-  const keys = Object.keys(projection).sort();
-  return keys.length === expected.length && keys.every((key, keyIndex) => key === expected[keyIndex])
-    && Array.isArray(projection.supportedToolSpecKinds)
-    && projection.supportedToolSpecKinds.every((kind) => kind === 'function' || kind === 'provider')
-    && Array.isArray(projection.supportedToolChoiceModes)
-    && projection.supportedToolChoiceModes.every((mode) => ['auto', 'none', 'required', 'tool'].includes(String(mode)))
-    && expected.slice(2).every((key) => typeof projection[key] === 'boolean');
 }
 
 function projectAppPresetVoiceOption(value: unknown, index: number) {

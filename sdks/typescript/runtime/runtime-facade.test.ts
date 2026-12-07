@@ -436,8 +436,14 @@ test('Runtime facade blocks origin-only methods and routes scoped artifact reads
   assert.equal('model' in runtime, false);
 
   await assert.rejects(
-    runtime.generated.uploadArtifact({}),
-    (error: unknown) => (error as { code?: string }).code === 'SDK_RUNTIME_METHOD_UNAVAILABLE',
+    runtime.generated.uploadArtifact((async function* () {})()),
+    (error: unknown) => {
+      const shaped = error as { code?: string; reasonCode?: string; actionHint?: string };
+      assert.equal(shaped.code, ReasonCode.SDK_RUNTIME_METHOD_UNAVAILABLE);
+      assert.equal(shaped.reasonCode, ReasonCode.SDK_RUNTIME_METHOD_UNAVAILABLE);
+      assert.equal(shaped.actionHint, 'use_admitted_protected_runtime_carrier');
+      return true;
+    },
   );
   await assert.rejects(
     runtime.generated.openDesktopSession({}),

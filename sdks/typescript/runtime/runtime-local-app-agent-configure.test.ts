@@ -5,6 +5,7 @@ import {
   AIConfigEffectiveState,
   AgentExecutionState,
   AgentLifecycleStatus,
+  CloudModelTargetSource,
   CognitionMemoryEpistemicStatus,
   CognitionMemoryLifecycle,
   CognitionMemoryOutcome,
@@ -14,6 +15,7 @@ import {
   LocalAppAgentManagerProductAction,
   LocalAppAgentAutonomyMode,
   ReasonCode,
+  VerificationState,
 } from '../core-generated/runtime-typed-client.js';
 import { Struct as RuntimeStruct } from '../core-generated/runtime-protobuf/google/protobuf/struct.js';
 import {
@@ -150,10 +152,14 @@ test('Runtime configure adapter carries all canonical Agent Product operations w
               connectorRef: 'connector-test',
               capabilityContract: 'text.generate',
               label: model,
-              implementation: { implementationId: 'cloud-test', driverId: 'nimillm', driverDialect: 'test' },
-              providerModelTarget: RuntimeStruct.fromJson({
-                provider: 'test', providerModelId: model, remoteModelCatalogId: 'shared-catalog',
-              }),
+              target: {
+                provider: 'test',
+                modelId: model,
+                wireDialect: 'openai.chat_completions',
+                targetSource: CloudModelTargetSource.CATALOG,
+                providerBindingId: '',
+              },
+              verificationState: VerificationState.VERIFIED,
               supportedFeatures: [],
               state: AIConfigEffectiveState.AI_CONFIG_EFFECTIVE_STATE_READY,
               reasons: [],
@@ -288,9 +294,12 @@ test('Runtime configure adapter carries all canonical Agent Product operations w
   });
   assert.equal(targets.kind, 'cloud-targets');
   if (targets.kind !== 'cloud-targets') throw new Error('Expected Cloud targets');
-  assert.deepEqual(targets.options.map((target) => target.providerModelTarget),
+  assert.deepEqual(targets.options.map((target) => target.target),
     ['model-a', 'model-b', 'model-c'].map((model) => ({
-      provider: 'test', providerModelId: model, remoteModelCatalogId: 'shared-catalog',
+      provider: 'test',
+      modelId: model,
+      wireDialect: 'openai.chat_completions',
+      targetSource: 'catalog',
     })));
 
   assert.equal(calls.length, 15);

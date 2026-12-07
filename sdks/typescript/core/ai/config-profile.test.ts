@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { CloudModelTargetSource } from '../../core-generated/runtime-protobuf/runtime/v1/capability_configuration';
 import {
   createNimiAppAIConfigOwner,
   type NimiAppAIConfigClient,
@@ -22,72 +23,59 @@ const CLOUD_PROFILE = {
     'text.generate': {
       route: 'cloud',
       requiredFeatures: [],
-      implementation: {
-        implementationId: 'cloud.text.example',
-        driverId: 'driver.example',
-        driverDialect: 'example/text/v1',
-        supportedFeatures: [],
-      },
-      providerModelTarget: {
+      target: {
         provider: 'example',
-        providerModelId: 'model-1',
-        remoteModelCatalogId: 'remote-model-catalog-model-1',
+        modelId: 'model-1',
+        wireDialect: 'openai.chat_completions',
+        targetSource: 'catalog',
       },
     },
   },
 } as const;
 
-test('Cloud AIConfig constructor contains exact Connector, implementation, and provider-model target', () => {
+test('Cloud AIConfig constructor contains exact Connector and 3-source CloudModelTarget', () => {
   const intent = createNimiCloudAIConfigCapabilityIntent({
     capabilityContract: 'text.generate',
     connectorRef: 'connector-work',
     requiredFeatures: ['input.image'],
     defaults: { temperature: 0.2 },
-    implementation: {
-      implementationId: 'openai',
-      driverId: 'nimillm',
-      driverDialect: 'openai',
-    },
-    providerModelTarget: {
+    target: {
       provider: 'openai',
-      providerModelId: 'gpt-test',
-      remoteModelCatalogId: 'remote-model-catalog-gpt-test',
+      modelId: 'gpt-test',
+      wireDialect: 'openai.responses',
+      targetSource: 'direct',
+      providerBindingId: 'deploy-gpt-test',
     },
   });
 
   assert.equal(intent.route.oneofKind, 'cloud');
   if (intent.route.oneofKind !== 'cloud') assert.fail('expected Cloud intent');
   assert.equal(intent.route.cloud.connectorRef, 'connector-work');
-  assert.deepEqual(intent.route.cloud.implementation, {
-    implementationId: 'openai',
-    driverId: 'nimillm',
-    driverDialect: 'openai',
-  });
-  assert.deepEqual(runtimeAIConfigStructToJson(intent.route.cloud.providerModelTarget), {
+  assert.deepEqual(intent.route.cloud.target, {
     provider: 'openai',
-    providerModelId: 'gpt-test',
-    remoteModelCatalogId: 'remote-model-catalog-gpt-test',
+    modelId: 'gpt-test',
+    wireDialect: 'openai.responses',
+    targetSource: CloudModelTargetSource.DIRECT,
+    providerBindingId: 'deploy-gpt-test',
   });
 });
 
-test('Cloud AIConfig constructor rejects alias or incomplete durable target identity', () => {
-  const implementation = {
-    implementationId: 'openai',
-    driverId: 'nimillm',
-    driverDialect: 'openai',
-  };
+test('Cloud AIConfig constructor rejects retired fields or incomplete CloudModelTarget', () => {
   assert.throws(() => createNimiCloudAIConfigCapabilityIntent({
     capabilityContract: 'text.generate',
     connectorRef: 'connector-work',
-    implementation,
-    providerModelTarget: { provider: 'openai', model: 'gpt-test', remoteModelCatalogId: 'catalog-1' },
-  }), /model is not supported/u);
+    target: { provider: 'openai', model: 'gpt-test', targetSource: 'catalog' } as never,
+  }), /unsupported field "model"/u);
   assert.throws(() => createNimiCloudAIConfigCapabilityIntent({
     capabilityContract: 'text.generate',
     connectorRef: 'connector-work',
-    implementation,
-    providerModelTarget: { provider: 'openai', providerModelId: 'gpt-test' },
-  }), /remoteModelCatalogId is required/u);
+    target: { provider: 'openai', modelId: 'gpt-test', remoteModelCatalogId: 'cat-1', targetSource: 'catalog' } as never,
+  }), /unsupported field "remoteModelCatalogId"/u);
+  assert.throws(() => createNimiCloudAIConfigCapabilityIntent({
+    capabilityContract: 'text.generate',
+    connectorRef: 'connector-work',
+    target: { provider: 'openai', modelId: 'gpt-test' } as never,
+  }), /targetSource/u);
 });
 
 test('External AIConfig constructor carries only executorRef and targetRef', () => {
@@ -117,21 +105,21 @@ test('External AIConfig constructor carries only executorRef and targetRef', () 
   }), /targetRef is required/u);
 });
 
-test('portable Cloud AIProfile uses the same exact provider-model target contract', () => {
+test('portable Cloud AIProfile uses the exact CloudModelTarget contract and rejects retired fields', () => {
   const capability = CLOUD_PROFILE.capabilities['text.generate'];
   assert.throws(() => parseNimiPortableAIProfile({
     ...CLOUD_PROFILE,
     capabilities: {
       'text.generate': {
         ...capability,
-        providerModelTarget: {
+        target: {
           provider: 'example',
           model: 'model-1',
-          remoteModelCatalogId: 'remote-model-catalog-model-1',
+          targetSource: 'catalog',
         },
       },
     },
-  }), /model is not supported/u);
+  }), /unsupported field "model"/u);
   assert.throws(() => parseNimiPortableAIProfile({
     ...CLOUD_PROFILE,
     capabilities: {
@@ -143,14 +131,14 @@ test('portable Cloud AIProfile uses the same exact provider-model target contrac
         },
       },
     },
-  }), /remoteModelCatalogId is required/u);
+  }), /unsupported field providerModelTarget/u);
   assert.throws(() => parseNimiPortableAIProfile({
     ...CLOUD_PROFILE,
     capabilities: {
       'text.generate': {
         ...capability,
-        providerModelTarget: {
-          ...capability.providerModelTarget,
+        target: {
+          ...capability.target,
           provider: '\u0085example',
         },
       },
@@ -338,16 +326,11 @@ test('portable AIProfile round trip preserves authored Local and Cloud intent', 
       'audio.synthesize': {
         route: 'cloud',
         requiredFeatures: ['voice.reference'],
-        implementation: {
-          implementationId: 'cloud.audio.example',
-          driverId: 'driver.example',
-          driverDialect: 'example/audio/v1',
-          supportedFeatures: ['voice.reference'],
-        },
-        providerModelTarget: {
+        target: {
           provider: 'example',
-          providerModelId: 'voice-v1',
-          remoteModelCatalogId: 'remote-model-catalog-voice-v1',
+          modelId: 'voice-v1',
+          wireDialect: 'openai.audio_speech',
+          targetSource: 'discovered',
         },
       },
     },
@@ -360,14 +343,21 @@ test('portable AIProfile round trip preserves authored Local and Cloud intent', 
   );
 });
 
-test('AIProfile required features must be supported by its implementation', () => {
+test('Local AIProfile required features must be supported by its implementation', () => {
   assert.throws(
     () => parseNimiPortableAIProfile({
-      ...CLOUD_PROFILE,
+      profileId: 'profile.local.mismatch',
+      title: 'Local mismatch',
       capabilities: {
         'text.generate': {
-          ...CLOUD_PROFILE.capabilities['text.generate'],
+          route: 'local',
           requiredFeatures: ['input.image'],
+          implementation: {
+            implementationId: 'local.text.llama-cpp',
+            driverId: 'driver.llama-cpp',
+            driverDialect: 'llama.openai_chat',
+            supportedFeatures: [],
+          },
         },
       },
     }),

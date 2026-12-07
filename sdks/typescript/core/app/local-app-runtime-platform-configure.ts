@@ -9,8 +9,11 @@ import type {
   NimiCapabilityAIConfig,
 } from '../ai/capability-configuration.js';
 import { projectAppAIConfigOptions, projectEffectiveSelection, validateCapabilityIntents } from './local-app-runtime-platform-ai-config.js';
-import type { NimiMusicInputCapabilities } from '../ai/music-input.js';
-import { Struct as RuntimeStruct } from '../../core-generated/runtime-protobuf/google/protobuf/struct.js';
+import {
+  projectCapabilityProfile,
+  projectCloudModelTarget,
+  projectVerificationState,
+} from '../ai/capability-profile.js';
 import {
   AIConfigEffectiveState,
   AgentContextProjectionReasonCode,
@@ -38,6 +41,8 @@ import {
   LocalAppAgentManagerProductAction,
   LocalAppAgentAutonomyMode,
   ReasonCode,
+  type CapabilityProfile,
+  type CloudModelTarget,
   type CommitLocalAppAgentPresentationRequest,
   type CorrectLocalAppAgentMemoryRequest,
   type CorrectLocalAppAgentMemoryResponse,
@@ -67,14 +72,13 @@ import {
   type OverwriteLocalAppSharedLocalAgentAIConfigRequest,
   type OverwriteLocalAppSharedLocalAgentAIConfigResponse,
   type RuntimeTypedCallOptions,
-  type TextBehaviorCapabilityProjection,
   type SetLocalAppAgentMemoryEnabledRequest,
   type SetLocalAppAgentMemoryEnabledResponse,
   type UpdateLocalAppAgentAutonomyRequest,
   type UpdateLocalAppAgentConversationContextRequest,
   type UpdateLocalAppAgentConversationContextResponse,
+  VerificationState,
 } from '../../core-generated/runtime-typed-client.js';
-import { projectNimiTextBehaviorCapabilities } from '../../runtime/text-behavior-projections.js';
 import {
   validateAgentHandle,
   type NimiLocalAppAgentHandle,
@@ -1358,10 +1362,13 @@ function runtimeLocalOption(value: {
   readonly implementation?: { readonly implementationId: string; readonly driverId: string; readonly driverDialect: string };
   readonly implementationSupportedFeatures: readonly string[];
   readonly configuredFeatures: readonly string[];
-  readonly textBehaviors: readonly TextBehaviorCapabilityProjection[];
   readonly state: AIConfigEffectiveState;
   readonly reasons: readonly string[];
+  readonly verificationState?: VerificationState;
+  readonly capabilityProfile?: CapabilityProfile;
 }) {
+  const verificationState = projectVerificationState(value.verificationState);
+  const capabilityProfile = projectCapabilityProfile(value.capabilityProfile, localAppProjectionError);
   return {
     loadoutRef: value.loadoutRef,
     label: value.label,
@@ -1369,9 +1376,10 @@ function runtimeLocalOption(value: {
     implementation: runtimeImplementation(value.implementation, 'shared LocalAgent Local option implementation'),
     implementationSupportedFeatures: [...value.implementationSupportedFeatures],
     configuredFeatures: [...value.configuredFeatures],
-    textBehaviors: projectNimiTextBehaviorCapabilities(value.textBehaviors),
     state: runtimeEffectiveState(value.state) === 'ready' ? 'ready' : 'blocked',
     reasons: [...value.reasons],
+    ...(verificationState ? { verificationState } : {}),
+    ...(capabilityProfile ? { capabilityProfile } : {}),
   };
 }
 
@@ -1381,13 +1389,23 @@ function runtimeCloudConnectorOption(value: {
   readonly provider: string;
   readonly state: AIConfigEffectiveState;
   readonly reasons: readonly string[];
+  readonly selectableDialects?: readonly string[];
+  readonly supportsLiveDiscovery?: boolean;
 }) {
+  const selectableDialects = (value.selectableDialects ?? []).map((dialect) => {
+    if (typeof dialect !== 'string' || !dialect || dialect.trim() !== dialect) {
+      localAppProjectionError('shared LocalAgent Cloud Connector selectableDialects');
+    }
+    return dialect;
+  });
   return {
     connectorRef: value.connectorRef,
     label: value.label,
     provider: value.provider,
     state: runtimeEffectiveState(value.state) === 'ready' ? 'ready' : 'blocked',
     reasons: [...value.reasons],
+    selectableDialects,
+    supportsLiveDiscovery: Boolean(value.supportsLiveDiscovery),
   };
 }
 
@@ -1395,21 +1413,29 @@ function runtimeCloudTargetOption(value: {
   readonly connectorRef: string;
   readonly label: string;
   readonly capabilityContract: string;
-  readonly implementation?: { readonly implementationId: string; readonly driverId: string; readonly driverDialect: string };
-  readonly providerModelTarget?: RuntimeStruct;
+  readonly target?: CloudModelTarget;
   readonly supportedFeatures: readonly string[];
   readonly state: AIConfigEffectiveState;
   readonly reasons: readonly string[];
+  readonly verificationState?: VerificationState;
+  readonly capabilityProfile?: CapabilityProfile;
 }) {
+  const target = projectCloudModelTarget(
+    requireWireProjection(value.target, 'shared LocalAgent Cloud target'),
+    localAppProjectionError,
+  );
+  const verificationState = projectVerificationState(value.verificationState);
+  const capabilityProfile = projectCapabilityProfile(value.capabilityProfile, localAppProjectionError);
   return {
     connectorRef: value.connectorRef,
     label: value.label,
     capabilityContract: value.capabilityContract,
-    implementation: runtimeImplementation(value.implementation, 'shared LocalAgent Cloud target implementation'),
-    providerModelTarget: RuntimeStruct.toJson(requireWireProjection(value.providerModelTarget, 'shared LocalAgent Cloud target')),
+    target,
     supportedFeatures: [...value.supportedFeatures],
     state: runtimeEffectiveState(value.state) === 'ready' ? 'ready' : 'blocked',
     reasons: [...value.reasons],
+    ...(verificationState ? { verificationState } : {}),
+    ...(capabilityProfile ? { capabilityProfile } : {}),
   };
 }
 
@@ -1463,7 +1489,8 @@ function runtimeExternalTargetOption(value: {
   readonly modelName: string;
   readonly contextLength?: string;
   readonly embeddingDimensions?: number;
-  readonly textBehaviors: readonly TextBehaviorCapabilityProjection[];
+  readonly verificationState?: VerificationState;
+  readonly capabilityProfile?: CapabilityProfile;
 }) {
   let contextLength: number | undefined;
   if (value.contextLength !== undefined) {
@@ -1480,6 +1507,8 @@ function runtimeExternalTargetOption(value: {
     }
     embeddingDimensions = value.embeddingDimensions;
   }
+  const verificationState = projectVerificationState(value.verificationState);
+  const capabilityProfile = projectCapabilityProfile(value.capabilityProfile, localAppProjectionError);
   return {
     executorRef: value.executorRef,
     targetRef: value.targetRef,
@@ -1494,7 +1523,8 @@ function runtimeExternalTargetOption(value: {
     ...(value.modelName ? { modelName: value.modelName } : {}),
     ...(contextLength !== undefined ? { contextLength } : {}),
     ...(embeddingDimensions !== undefined ? { embeddingDimensions } : {}),
-    ...(value.textBehaviors.length > 0 ? { textBehaviors: projectNimiTextBehaviorCapabilities(value.textBehaviors) } : {}),
+    ...(verificationState ? { verificationState } : {}),
+    ...(capabilityProfile ? { capabilityProfile } : {}),
   };
 }
 
@@ -1516,42 +1546,49 @@ function projectRuntimeSharedAIConfig(
   return {
     config: projection.config ? runtimePlainValue(projection.config) : null,
     revision: projection.revision,
-    effectiveSelections: projection.effectiveSelections.map((selection) => ({
-      capabilityContract: selection.capabilityContract,
-      state: runtimeEffectiveState(selection.state),
-      resource: selection.resource.oneofKind === 'local'
-        ? { oneofKind: 'local' as const, local: runtimeLocalOption(selection.resource.local) }
-        : selection.resource.oneofKind === 'cloud'
-          ? {
-              oneofKind: 'cloud' as const,
-              cloud: {
-                connector: runtimeCloudConnectorOption(requireWireProjection(
-                  selection.resource.cloud.connector,
-                  'shared LocalAgent effective Cloud connector',
-                )),
-                target: runtimeCloudTargetOption(requireWireProjection(
-                  selection.resource.cloud.target,
-                  'shared LocalAgent effective Cloud target',
-                )),
-              },
-            }
-          : selection.resource.oneofKind === 'external'
+    effectiveSelections: projection.effectiveSelections.map((selection) => {
+      const verificationState = projectVerificationState(selection.verificationState);
+      const capabilityProfile = projectCapabilityProfile(selection.capabilityProfile, localAppProjectionError);
+      return {
+        capabilityContract: selection.capabilityContract,
+        state: runtimeEffectiveState(selection.state),
+        resource: selection.resource.oneofKind === 'local'
+          ? { oneofKind: 'local' as const, local: runtimeLocalOption(selection.resource.local) }
+          : selection.resource.oneofKind === 'cloud'
             ? {
-                oneofKind: 'external' as const,
-                external: {
-                  executor: runtimeExternalExecutorOption(requireWireProjection(
-                    selection.resource.external.executor,
-                    'shared LocalAgent effective External executor',
+                oneofKind: 'cloud' as const,
+                cloud: {
+                  connector: runtimeCloudConnectorOption(requireWireProjection(
+                    selection.resource.cloud.connector,
+                    'shared LocalAgent effective Cloud connector',
                   )),
-                  target: runtimeExternalTargetOption(requireWireProjection(
-                    selection.resource.external.target,
-                    'shared LocalAgent effective External target',
+                  target: runtimeCloudTargetOption(requireWireProjection(
+                    selection.resource.cloud.target,
+                    'shared LocalAgent effective Cloud target',
                   )),
                 },
               }
-            : null,
-      reasons: [...selection.reasons],
-    })),
+            : selection.resource.oneofKind === 'external'
+              ? {
+                  oneofKind: 'external' as const,
+                  external: {
+                    executor: runtimeExternalExecutorOption(requireWireProjection(
+                      selection.resource.external.executor,
+                      'shared LocalAgent effective External executor',
+                    )),
+                    target: runtimeExternalTargetOption(requireWireProjection(
+                      selection.resource.external.target,
+                      'shared LocalAgent effective External target',
+                    )),
+                  },
+                }
+              : null,
+        reasons: [...selection.reasons],
+        ...(selection.localLoadoutRevision ? { localLoadoutRevision: selection.localLoadoutRevision } : {}),
+        ...(verificationState ? { verificationState } : {}),
+        ...(capabilityProfile ? { capabilityProfile } : {}),
+      };
+    }),
     participation: projection.participation.map((row) => ({
       role: runtimeParticipationRole(row.role),
       capabilityContract: row.capabilityContract,
@@ -2175,12 +2212,11 @@ function projectSharedAIConfig(value: unknown): NimiCapabilityAIConfig {
 export function projectSharedAIConfigSnapshot(value: unknown): NimiSharedLocalAgentAIConfigSnapshot {
   const snapshot = asRecord(value);
   assertExactProjectionKeys(snapshot, ['config', 'revision', 'effectiveSelections', 'participation'], 'shared LocalAgent AIConfig snapshot');
-  const musicInputs = new Map<object, NimiMusicInputCapabilities>();
-  assertSafeProjection(snapshot, new Set(), false, { musicInputs });
+  assertSafeProjection(snapshot);
   const config = snapshot.config === null ? null : projectSharedAIConfig(snapshot.config);
   const revision = projectionRevision(snapshot.revision, 'shared LocalAgent AIConfig revision');
   if (!Array.isArray(snapshot.effectiveSelections) || snapshot.effectiveSelections.length > 128) localAppProjectionError('shared LocalAgent AIConfig effective selections');
-  const effectiveSelections = snapshot.effectiveSelections.map((selection, index) => projectEffectiveSelection(selection, index, musicInputs));
+  const effectiveSelections = snapshot.effectiveSelections.map((selection, index) => projectEffectiveSelection(selection, index));
   const participation = projectSharedParticipation(snapshot.participation);
   return Object.freeze({ config, revision, effectiveSelections: Object.freeze(effectiveSelections), participation }) as NimiSharedLocalAgentAIConfigSnapshot;
 }
